@@ -41,9 +41,20 @@ vi.mock("../lib/egressQuota", () => ({
 vi.mock("../lib/customFieldDefs", () => ({
   defsForUserResponse: async () => ({}),
 }));
-vi.mock("../services/prisma", () => ({
-  default: { user: { findUnique: async () => row(), update } },
-}));
+vi.mock("../services/prisma", () => {
+  const user = {
+    findUnique: async () => row(),
+    findUniqueOrThrow: async () => row(),
+    update,
+  };
+  return {
+    default: {
+      user,
+      $transaction: (run: (tx: unknown) => unknown) =>
+        run({ user, $executeRaw: async () => 1 }),
+    },
+  };
+});
 
 import { errorHandler } from "../middleware/errorHandler";
 import usersRouter from "./users";

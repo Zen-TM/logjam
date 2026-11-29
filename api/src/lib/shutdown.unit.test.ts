@@ -105,8 +105,10 @@ describe("graceful shutdown", () => {
     server = express()
       .get("/hang", () => entered())
       .listen(0);
-    const socket = net.connect((server.address() as AddressInfo).port, () =>
-      socket.write("GET /hang HTTP/1.1\r\nHost: x\r\n\r\n"),
+    const socket = net.connect(
+      (server.address() as AddressInfo).port,
+      "localhost",
+      () => socket.write("GET /hang HTTP/1.1\r\nHost: x\r\n\r\n"),
     );
     socket.on("error", () => {});
     await held;
@@ -146,7 +148,9 @@ describe("graceful shutdown", () => {
     // Pipelining clients: a new request is written before the last answer
     // finishes, so no connection is ever idle for the server to drop.
     const sockets = Array.from({ length: 4 }, () => {
-      const socket = net.connect(port, () => socket.write(req + req));
+      const socket = net.connect(port, "localhost", () =>
+        socket.write(req + req),
+      );
       socket.on("data", () => socket.write(req));
       socket.on("error", () => {});
       return socket;

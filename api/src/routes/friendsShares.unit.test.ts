@@ -159,7 +159,7 @@ describe("selectRequested — what a bulk revoke body may narrow", () => {
   const MINE = [
     { entityType: "place", entityId: "c1" },
     { entityType: "place", entityId: "c2" },
-    { entityType: "waypoint", entityId: "w1" },
+    { entityType: "route", entityId: "w1" },
   ];
 
   it("leaves the set whole when the request named no items", () => {
@@ -176,7 +176,7 @@ describe("selectRequested — what a bulk revoke body may narrow", () => {
     expect(
       selectRequested(MINE, [
         { entityType: "place", entityId: "c2" },
-        { entityType: "waypoint", entityId: "w1" },
+        { entityType: "route", entityId: "w1" },
       ]),
     ).toEqual([MINE[1], MINE[2]]);
   });
