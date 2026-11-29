@@ -132,12 +132,40 @@ describe("a region's contour lines", () => {
     ]);
   });
 
+  // The two shapes the filter helpers emit, evaluated the way MapLibre does:
+  // `["==" | "!=", ["%", ["to-number", ["get", "elev"]], n], 0]`.
+  const passes = (filter: unknown[], elev: number): boolean => {
+    const [op, mod, zero] = filter as [string, unknown[], number];
+    const [percent, toNumber, n] = mod as [string, unknown[], number];
+    const [convert, get] = toNumber as [string, unknown[]];
+    expect([percent, convert, get, zero]).toEqual([
+      "%",
+      "to-number",
+      ["get", "elev"],
+      0,
+    ]);
+    return op === "==" ? elev % n === zero : elev % n !== zero;
+  };
+
   // Mutation: test `elev % 50` in `isMajorContour`: a 1000 ft line in Utah is
-  // major, a 1050 ft one is not (50 ft is no multiple of 200).
+  // major, a 1050 ft one is not (50 ft is no multiple of 200). Or test
+  // `elev % interval`: Utah's 40 ft line is major in the print while the map's
+  // filter leaves it minor. Or add `&& elev > 0` to `isMajorContour`: the print
+  // leaves 0 and -50 minor while the map's filter draws them major.
   it("picks a drawn print's major lines the way the map's filter does", () => {
     expect(isMajorContour(1000, utah)).toBe(true);
     expect(isMajorContour(1050, utah)).toBe(false);
     expect(isMajorContour(1050, nsw)).toBe(true);
     expect(isMajorContour(1040, nsw)).toBe(false);
+    let compared = 0;
+    for (const spec of [nsw, utah]) {
+      for (const elev of [-50, 0, 40, 50, 200, 1000, 1050]) {
+        const major = isMajorContour(elev, spec);
+        expect(passes(contourMajorFilter(spec), elev), `${elev}`).toBe(major);
+        expect(passes(contourMinorFilter(spec), elev), `${elev}`).toBe(!major);
+        compared += 1;
+      }
+    }
+    expect(compared).toBe(14);
   });
 });

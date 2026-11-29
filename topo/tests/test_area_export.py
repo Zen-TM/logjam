@@ -21,6 +21,7 @@ import _native_stub  # noqa: F401,E402
 import regions  # noqa: E402
 from _native_stub import is_stubbed  # noqa: E402
 
+from build_nsw_dem import NSW_CONTOURS as NSW_SPEC  # noqa: E402
 from area_export import (  # noqa: E402
     AREA_CELL_M,
     CELL_M,
@@ -369,7 +370,8 @@ class MbtilesSettings(unittest.TestCase):
     def test_the_snapshots_bands_and_contour_style(self):
         bands = [{"fromDeg": 30, "toDeg": 90, "colour": "#ff000080"}]
         settings = mbtiles_settings(
-            {STYLE_SLOPE_BANDS: bands, "contours": {"majorColour": "#112233ff"}}
+            {STYLE_SLOPE_BANDS: bands, "contours": {"majorColour": "#112233ff"}},
+            NSW_SPEC,
         )
         self.assertEqual(settings["slope"]["bands"], bands)
         self.assertEqual(settings["contours"]["majorColour"], "#112233ff")
@@ -379,7 +381,7 @@ class MbtilesSettings(unittest.TestCase):
     def test_contours_step_as_the_map_does(self):
         from build_nsw_dem import CONTOUR_ZOOMS
 
-        major, minor = mbtiles_settings({})["contours"]["zoomBands"]
+        major, minor = mbtiles_settings({}, NSW_SPEC)["contours"]["zoomBands"]
         self.assertEqual(
             (major["zoomMin"], major["intervalM"]), (CONTOUR_ZOOMS["major"][0], 50)
         )
@@ -402,7 +404,7 @@ class MbtilesSettings(unittest.TestCase):
         self.assertEqual((major["intervalM"], major["majorEveryN"]), (200, 1))
         self.assertEqual((minor["intervalM"], minor["majorEveryN"]), (40, 5))
         self.assertEqual(mbtiles_settings({}, UTAH_SPEC)["contours"]["unit"], "ft")
-        self.assertEqual(mbtiles_settings({})["contours"]["unit"], "m")
+        self.assertEqual(mbtiles_settings({}, NSW_SPEC)["contours"]["unit"], "m")
 
 
 def _label_texts(settings, elev):
@@ -438,7 +440,7 @@ class ContourLabelUnit(unittest.TestCase):
         self.assertEqual(
             _label_texts(mbtiles_settings({}, UTAH_SPEC), 1000), ["1000ft"]
         )
-        self.assertEqual(_label_texts(mbtiles_settings({}), 950), ["950m"])
+        self.assertEqual(_label_texts(mbtiles_settings({}, NSW_SPEC), 950), ["950m"])
 
 
 @unittest.skipIf(is_stubbed("numpy") or is_stubbed("PIL"), "needs numpy and Pillow")
@@ -452,7 +454,7 @@ class ContoursDrawnFromLines(unittest.TestCase):
         west, south, east, north = tile_to_bbox(15032, 9823, 14)
         line = [[west, (south + north) / 2], [east, (south + north) / 2]]
         tile = render_contours_tile(
-            {}, (west, south, east, north), 14, mbtiles_settings({}),
+            {}, (west, south, east, north), 14, mbtiles_settings({}, NSW_SPEC),
             [({"properties": {"elev": 950}}, line)],
         )  # fmt: skip
         self.assertGreater(int(np.asarray(tile)[..., 3].max()), 0)
@@ -601,7 +603,9 @@ class ContoursAlone(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             mock.patch("area_export.ProcessPoolExecutor", ThreadPoolExecutor),
         ):
-            path = render_mbtiles(archives, self.box, ["contours"], {}, Path(tmp))
+            path = render_mbtiles(
+                archives, self.box, ["contours"], {}, Path(tmp), spec=NSW_SPEC
+            )
             with closing(sqlite3.connect(path)) as db:
                 return dict(db.execute("SELECT name, value FROM metadata"))
 
@@ -938,7 +942,13 @@ class SharpenedAreaInAnExport(unittest.TestCase):
             mock.patch("area_export.ProcessPoolExecutor", ThreadPoolExecutor),
         ):
             path = render_mbtiles(
-                statewide or self.statewide, self.box, layers, {}, Path(tmp), areas
+                statewide or self.statewide,
+                self.box,
+                layers,
+                {},
+                Path(tmp),
+                areas,
+                spec=NSW_SPEC,
             )
             with closing(sqlite3.connect(path)) as db:
                 return dict(db.execute("SELECT name, value FROM metadata"))
@@ -1096,7 +1106,7 @@ class SharpenedAreaInAnExport(unittest.TestCase):
         ):
             path = render_mbtiles(
                 self.statewide, self.box, ["slope"], style, Path(tmp),
-                [(self.area, self.area_archives)],
+                [(self.area, self.area_archives)], spec=NSW_SPEC,
             )  # fmt: skip
             with closing(sqlite3.connect(path)) as db:
                 rows = db.execute(
@@ -1299,7 +1309,13 @@ class RegionExportFiles(unittest.TestCase):
                 ) as mosaic,
             ):
                 area_export.render_mbtiles(
-                    archives, box, ["slope"], {}, Path(tmp), top_zoom=top
+                    archives,
+                    box,
+                    ["slope"],
+                    {},
+                    Path(tmp),
+                    top_zoom=top,
+                    spec=NSW_SPEC,
                 )
             return {call.args[5] for call in mosaic.call_args_list}
 
@@ -1363,6 +1379,25 @@ class ExportGrid(unittest.TestCase):
         layers, area = self.render()
         self.assertEqual(layers.call_args.kwargs["epsg"], mga_epsg(168.65))
         self.assertEqual(area.call_args.args[5], mga_epsg(168.65))
+
+    # Mutation: drop `spec=spec` from render_area's make_layers call, or its
+    # area_made call, or its render_mbtiles call, and a foot region's
+    # contours are cut in metres. The mocks accept any arguments, so the
+    # forwarded spec is read off them.
+    def test_the_regions_contour_spec_reaches_every_step(self):
+        from unittest import mock
+
+        import area_export
+
+        layers, area = self.render(spec=UTAH_SPEC)
+        self.assertIs(layers.call_args.kwargs["spec"], UTAH_SPEC)
+        self.assertIs(area.call_args.args[8], UTAH_SPEC)
+        with mock.patch.object(area_export, "render_mbtiles") as mbtiles:
+            area_export.render_area(
+                {}, (0, 0, 1, 1), ["contours"], "mbtiles", Path("/work"),
+                spec=UTAH_SPEC,
+            )  # fmt: skip
+        self.assertIs(mbtiles.call_args.kwargs["spec"], UTAH_SPEC)
 
 
 class CutlineErrors(unittest.TestCase):

@@ -823,11 +823,8 @@ def slope_s3(bucket: str, work: Path, jobs: int, client=None) -> None:
 # ── contours ─────────────────────────────────────────────────────────────────
 
 METRES_PER_FOOT = 0.3048
-CONTOUR_INTERVAL_M = NSW_CONTOURS["interval"]
 # The cell heights are averaged to before contouring (see `contours`).
 CONTOUR_CELL_M = 10
-# The clients style a line on a multiple of its region's `majorEvery` as major.
-CONTOUR_MAJOR_M = NSW_CONTOURS["majorEvery"]
 # 50 m lines from z11 and the rest from z14, the zooms both clients draw them
 # at (the pattern a topo area's own contours have); a client overzooms past z14.
 CONTOUR_ZOOMS = {"major": (11, 14), "minor": (14, 14)}

@@ -453,7 +453,7 @@ def make_layers(
     cell: int = CELL_M,
     cutline: Optional[Path] = None,
     credit: Optional[str] = None,
-    spec: dict = NSW_CONTOURS,
+    spec: dict,
 ) -> Made:
     """Every requested layer as a file in the grid `epsg`, in `work`: the
     region's, at `zoom` and `cell` (z15 and 5 m by default), or an area's at its
@@ -661,7 +661,7 @@ def styled_tile(cog: Path, colours: np.ndarray, z: int, x: int, y: int) -> Image
 STYLE_SLOPE_BANDS = "slopeBands"
 
 
-def mbtiles_settings(style: dict, spec: dict = NSW_CONTOURS) -> dict:
+def mbtiles_settings(style: dict, spec: dict) -> dict:
     """The pipeline's render settings for an export's style snapshot: the
     statewide contours' colours, widths and label size, and the account's
     slope bands. Contours step as the map's do: the major lines (`majorEvery`
@@ -787,7 +787,7 @@ def area_made(
     epsg: int,
     statewide_credit: str,
     name: str,
-    spec: dict = NSW_CONTOURS,
+    spec: dict,
 ) -> Optional[Made]:
     """An area's own rasters over the part of the box its survey covers, at
     its cell and cut to its footprint, so its 5 m fill stays out. None when
@@ -860,7 +860,8 @@ def render_mbtiles(
     work: Path,
     areas: Sequence[AreaSource] = (),
     top_zoom: int = ZMAX,
-    spec: dict = NSW_CONTOURS,
+    *,
+    spec: dict,
 ) -> Path:
     """The box as one MBTiles, drawn with the export's style snapshot. Each
     tile reads the one archive the map would (`tile_archive`): the region's,
@@ -1087,7 +1088,7 @@ def render_area(
         raise AreaExportError(f"bad request: {fmt} {layers}")
     if fmt == "mbtiles":
         return render_mbtiles(
-            archives, bbox, layers, style or {}, work, areas, top_zoom, spec
+            archives, bbox, layers, style or {}, work, areas, top_zoom, spec=spec
         )
     epsg = epsg or mga_epsg((bbox[0] + bbox[2]) / 2)
     zoom, cell = export_zoom(top_zoom, bbox)
