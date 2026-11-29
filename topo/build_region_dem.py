@@ -7,7 +7,7 @@ them as a Logjam DEM archive: terrarium PNG, 256 px, heights rounded as ADR
 0030 says, in one PMTiles file. A tile Mapterhorn publishes is 512 px
 terrarium WebP; each one becomes four 256 px PNG tiles one zoom deeper, so the
 pixels line up and nothing is resampled.
-docs/decisions/0052-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md
+docs/decisions/0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md
 
     build_region_dem.py heights --bbox W,S,E,N --zmax 17 --credit "…" OUT.pmtiles
     build_region_dem.py heights --bbox=-112.2,40.5,-111.6,41 …   # a negative W: write "="

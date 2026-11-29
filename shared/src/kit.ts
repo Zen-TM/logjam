@@ -38,6 +38,8 @@ export const KIT_COMPONENTS = {
   ChipPicker: both,
   ChipRail: both,
   RangePills: both,
+  ColourScale: both, // a colour key as one strip with its numbers (the weather bar)
+  Scrubber: both, // a bounded run of steps dragged through, over the map (the weather bar)
   AttributeFilter: both,
   DateRangeFilter: gps(
     "a date range as two bounds that open the sheet's DatePicker; Logjam Web uses two date inputs in a FilterField",
@@ -119,6 +121,7 @@ export const KIT_COMPONENTS = {
   FieldBeside: web(
     "Logjam GPS stacks a button under the field instead of beside it",
   ),
+  FieldGroup: web("Logjam GPS's Field wraps several controls under one label"),
   SearchField: both,
   Select: web("a native select; touch uses ChipRail or a sheet"),
   Checkbox: web("a native checkbox; Logjam GPS uses Toggle or a chip"),

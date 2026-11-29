@@ -69,7 +69,9 @@ export function topoRegionsFile(): string {
     terrain: Object.fromEntries(
       (Object.keys(region.terrain) as (keyof RegionTerrain)[]).flatMap(
         (key) => {
-          const a = region.terrain[key];
+          // Weather's box is no archive, and no worker reads it from this file
+          // (topo/tests/test_weather.py reads it from the declaration).
+          const a = key === "weather" ? undefined : region.terrain[key];
           return a ? [[key, archive(a)]] : [];
         },
       ),

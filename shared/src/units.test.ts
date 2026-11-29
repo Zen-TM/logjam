@@ -12,6 +12,7 @@ import {
   formatArea,
   formatDistance,
   formatBoxSize,
+  formatWholeDistance,
   formatFixedMetres,
   formatGroundStep,
   formatHeight,
@@ -487,6 +488,17 @@ describe("one unit after two figures", () => {
     setDisplayUnits("imperial");
     expect(formatHeightRange(300, 600)).toBe("984–1969 ft");
     expect(formatBoxSize(16.09344, 8.04672)).toBe("10 × 5 mi");
+  });
+});
+
+describe("formatWholeDistance", () => {
+  // Mutation: round `km` after converting it to miles for metric as well, or
+  // write the metric figure with a decimal ("9.0 km").
+  it("writes metric whole kilometres and imperial whole miles", () => {
+    expect(formatWholeDistance(15_000)).toBe("15 km");
+    expect(formatWholeDistance(9000)).toBe("9 km");
+    setDisplayUnits("imperial");
+    expect(formatWholeDistance(15_000)).toBe("9 mi");
   });
 });
 

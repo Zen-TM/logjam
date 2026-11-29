@@ -39,7 +39,7 @@ export type SheetTerrain = {
  * from the wrong archives or none. Upgrade: plan the reads of each region in
  * `regionsTouching(box)` and draw each over its own part of the sheet.
  * Guard: sheetTerrain.test.ts ("takes all its Terrain from the one region at
- * its centre, though another touches the sheet"). ADR 0049 records it as the
+ * its centre, though another touches the sheet"). ADR 0051 records it as the
  * exception to its rule for a printed box.
  */
 export function sheetTerrain(

@@ -14,6 +14,8 @@ import { describe, expect, it } from "vitest";
 import {
   coverageAt,
   coverageFillLayer,
+  weatherArrowsLayer,
+  weatherFieldLayer,
   fireAt,
   fireEdgeLayer,
   fireFillLayer,
@@ -233,6 +235,15 @@ describe("the overlay layer ids", () => {
     }
   });
 
+  // Mutation: change how the Weather ids are built, and the layers Logjam Web
+  // has always drawn over NSW take new names under a map that holds the old
+  // ones.
+  it("names NSW's Weather layers as they have always been named", () => {
+    expect(weatherFieldLayer(NSW_REGION)).toBe("topo-nswweather-dem");
+    expect(weatherArrowsLayer(NSW_REGION)).toBe("topo-nswweather-arrows");
+    expect(weatherFieldLayer(SIM_NZ)).toBe("topo-simnzweather-dem");
+  });
+
   // Mutation: drop the region from a layer id, and a map that crosses into
   // another region keeps the first region's layer under the second's source.
   it("differ between regions", () => {
@@ -314,6 +325,8 @@ describe("moveTerrainIntoBasemap", () => {
       "topo-nswhillshade-dem",
       "topo-nswland-fill",
       "topo-nswslope-dem",
+      weatherFieldLayer(NSW_REGION),
+      weatherArrowsLayer(NSW_REGION),
       "topo-nswcontours-minor",
       "topo-nswcontours-labels",
       "topo-job-contours",
@@ -323,6 +336,10 @@ describe("moveTerrainIntoBasemap", () => {
       map,
       {
         contours: ["topo-nswcontours-minor", "topo-nswcontours-labels"],
+        weather: [
+          weatherFieldLayer(NSW_REGION),
+          weatherArrowsLayer(NSW_REGION),
+        ],
         coverage: [],
         fire: [],
         slope: ["topo-nswslope-dem"],
@@ -337,6 +354,8 @@ describe("moveTerrainIntoBasemap", () => {
       "topo-nswhillshade-dem",
       "pm-water",
       "topo-nswslope-dem",
+      weatherFieldLayer(NSW_REGION),
+      weatherArrowsLayer(NSW_REGION),
       "topo-nswland-fill",
       "topo-nswcontours-minor",
       "topo-nswcontours-labels",

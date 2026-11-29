@@ -5,7 +5,6 @@ import {
   MAP_POINT_NO_FIX_NOTE,
   WEATHER,
   mapPointFacts,
-  mapPointPosition,
   mapPointStepBack,
   mapPointVerbs,
   type MapPointView,
@@ -13,10 +12,10 @@ import {
   type Region,
   type MapPointCoord,
   type MapPointVerbId,
+  type WeatherPointSource,
 } from "@logjam/shared";
 import { useElevationPoint } from "../../placeUtils";
 import { useIsMobile } from "../../useIsMobile";
-import { useToast } from "../feedback/ToastProvider";
 import { WeatherView } from "../weather/WeatherView";
 import { useOnline, useWeather } from "../weather/useWeather";
 import {
@@ -29,6 +28,8 @@ import {
 } from "../../ui";
 import { coverageAt, fireAt, landClassAt } from "./layerOrder";
 import { PointAnchor } from "./PointAnchor";
+import { useFactStat } from "./useFactStat";
+import { useWeatherPoint } from "./weatherPoint";
 import classes from "./MapPointPopover.module.css";
 
 /**
@@ -50,6 +51,7 @@ export default function MapPointPopover({
   from,
   coverageCarrier,
   region,
+  weatherPoint,
   startAt,
   onClose,
   onAddPlace,
@@ -64,6 +66,8 @@ export default function MapPointPopover({
   coverageCarrier: CarrierId | null;
   /** The region whose Terrain group the map draws: its overlays answer the tap. */
   region: Region | null;
+  /** What the Weather overlay is drawing, or null with it off. */
+  weatherPoint: WeatherPointSource | null;
   /** A right-click opens the panel on Options, with no facts to go back to. */
   startAt?: "options";
   onClose: () => void;
@@ -71,7 +75,6 @@ export default function MapPointPopover({
   onMeasure: (point: MapPointCoord) => void;
   onDrawRoute: (point: MapPointCoord) => void;
 }) {
-  const toast = useToast();
   // On narrow web the tab bar owns the bottom of the screen, and a panel below
   // the point would cover it (and sit too close to its buttons to press): it
   // opens above the point there instead.
@@ -86,6 +89,7 @@ export default function MapPointPopover({
     point.latitude,
   );
   const metres = reading?.elevationM ?? null;
+  const weatherMap = useWeatherPoint(weatherPoint, point);
   const [{ land, fire, coverage }] = useState(() => {
     const { x, y } = map.project([point.longitude, point.latitude]);
     return {
@@ -130,12 +134,7 @@ export default function MapPointPopover({
   // for the cell's own DEM, which in canyon country can be far from the spot.
   const checkingHeight = loading;
 
-  const copyPosition = () => {
-    void navigator.clipboard
-      .writeText(mapPointPosition(point))
-      .then(() => toast.done(MAP_POINT.copy.coordinatesCopied))
-      .catch(() => toast.error("Couldn't copy the coordinates."));
-  };
+  const factStat = useFactStat();
   const stats: Stat[] = mapPointFacts({
     point,
     elevation:
@@ -149,13 +148,8 @@ export default function MapPointPopover({
     land,
     fire,
     coverage,
-  }).map((fact) => ({
-    label: fact.label,
-    value: fact.value,
-    ...(fact.note ? { note: fact.note } : {}),
-    ...(fact.span ? { span: true } : {}),
-    ...(fact.copyable ? { onCopy: copyPosition } : {}),
-  }));
+    weatherMap,
+  }).map(factStat);
 
   const close = () => {
     onClose();

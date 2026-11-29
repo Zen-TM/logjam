@@ -5,6 +5,7 @@
 // first sit on the page as buttons, every other one is behind the ⋯. A page
 // draws no verb of its own, so Delete and Remove are never a section.
 import { fieldValue } from "../fieldValues.js";
+import { isHttpUrl } from "../placeSources.js";
 import { isLengthField, SOURCES_FIELD_KEY } from "../placeTypes.js";
 import { lengthInputText, lengthUnitLabel } from "../units.js";
 import { ATTRIBUTE_NOUN } from "../tripLogFields.js";
@@ -66,7 +67,6 @@ export const PLACE_PAGE = {
     trips: "Your trips",
     sharedWith: "Shared with",
 
-    copyPosition: "Coordinates copied.",
     openInMaps: "Open in a maps app",
     sharedMarker: "visible to friends you share with",
 
@@ -137,13 +137,6 @@ export function placeSectionTitle(
     : title;
 }
 
-/** Decimals a position is written to: about a metre, on both clients. */
-const POSITION_DECIMALS = 5;
-
-export function formatPlacePosition(latitude: number, longitude: number) {
-  return `${latitude.toFixed(POSITION_DECIMALS)}, ${longitude.toFixed(POSITION_DECIMALS)}`;
-}
-
 /** A value as it is READ: the unit its definition declares ("15 m", or "49.2
  *  ft" where the account reads feet). Only a built-in carries one, and only
  *  where the label does not already say it. Guard: `units.test.ts` ("a length
@@ -208,14 +201,11 @@ export function placeSources(fieldValues: unknown): PlaceSource[] {
   if (!Array.isArray(stored)) return [];
   return (stored as [string, string][]).map(([label, url]) => {
     let host: string | undefined;
-    let linkable = false;
     try {
-      const parsed = new URL(url);
-      host = parsed.host;
-      linkable = parsed.protocol === "http:" || parsed.protocol === "https:";
+      host = new URL(url).host;
     } catch {
       // Not a URL: shown as a label, goes nowhere.
     }
-    return { label, url, host, linkable };
+    return { label, url, host, linkable: isHttpUrl(url) };
   });
 }

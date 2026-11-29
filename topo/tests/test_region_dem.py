@@ -218,7 +218,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class TestMapterhornIsOnlyTheBuildsToRead(unittest.TestCase):
-    """Guards for the rules of ADR 0052 that a test can hold: no client or
+    """Guards for the rules of ADR 0054 that a test can hold: no client or
     API code names Mapterhorn's hosts (so nothing reads them at run time), and
     the build's requests carry no project or person. No check holds "the build
     never runs from CI": review does. Mutations that turn it red: a
@@ -245,7 +245,7 @@ class TestMapterhornIsOnlyTheBuildsToRead(unittest.TestCase):
         self.assertEqual(
             named,
             [],
-            "ADR 0052: a region's heights are a Logjam archive; nothing reads"
+            "ADR 0054: a region's heights are a Logjam archive; nothing reads"
             " Mapterhorn at run time",
         )
 

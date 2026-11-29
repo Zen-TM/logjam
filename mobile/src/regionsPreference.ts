@@ -1,7 +1,7 @@
 // The regions the user chose (`uiPreferences.regions`): where the map first
 // opens, the first-run basemap, the canyon-list offers and which offline
 // place-name copies Logjam GPS keeps (`offline/placeRegistry.ts`), never what
-// draws, is offered or answers for a location (ADR 0049, shared/src/regions.ts).
+// draws, is offered or answers for a location (ADR 0051, shared/src/regions.ts).
 // Kept on the phone as last seen, so they are right with no signal, and for a
 // guest, who has no account to send it to.
 import { useSyncExternalStore } from "react";

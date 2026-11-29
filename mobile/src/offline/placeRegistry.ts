@@ -5,7 +5,7 @@
 // WHICH COPIES: one for each region the account chose or saved a map over, and
 // no other, so the chosen regions (`regionsPreference.ts`) also decide which
 // offline place-name copies the phone keeps; what a search offers at a location
-// still follows the map's view (ADR 0049). A saved map includes one still
+// still follows the map's view (ADR 0051). A saved map includes one still
 // queued, downloading or paused (`pendingRegionBoxes`). A copy of any other
 // region, and any folder named for one, is deleted by the next check. At every
 // wipe (`wipeAllLocalData`: at sign-out, and from `finishSignIn` when a
@@ -745,6 +745,7 @@ function requestCheck(): void {
   // foreground checks again. `=== "background"`, not `!== "active"`, as
   // `sync/syncEngine.ts` has it: Android reports "unknown" until the first
   // AppState event, and the check at launch runs inside that window.
+  // Guard: src/batteryRules.test.ts (the reconnect callbacks).
   if (AppState.currentState === "background") return;
   if (Date.now() - lastCheckAt < MIN_INTERVAL_MS) return;
   lastCheckAt = Date.now();

@@ -1,21 +1,26 @@
 // The last river gauge file of each feed on this phone (ADR 0044), under the
 // feed's own prefix (a region's `gauges`) so one feed's file is never read as
-// another's (guard: `gaugeStorage.test.ts`, "keeps each feed's file apart"). It is public and the same for everyone; it is wiped anyway
-// because every on-device store joins the wipe (ADR 0006).
+// another's (guard: `gaugeStorage.test.ts`, "keeps each feed's file apart"),
+// and the last rain gauge file (ADR 0050). All are public and the same for
+// everyone; they are wiped anyway because every on-device store joins the wipe
+// (ADR 0006).
 import * as FileSystem from "expo-file-system/legacy";
 import {
   gaugeHistoryUrl,
   gaugeLatestPath,
   parseGaugeHistory,
   parseGaugeLatest,
+  parseRainFile,
   type GaugeHistoryFile,
   type GaugeLatestFile,
+  type RainFile,
 } from "@logjam/shared";
 
 import { GAUGES_DIR } from "../offline/localStores";
 
 const latestPath = (feed: string): string =>
   `${GAUGES_DIR}${gaugeLatestPath(feed)}`;
+const RAIN_FILE = `${GAUGES_DIR}rain.json`;
 
 /** A gauge's history path in the feed, or null for an id that is not a gauge id. */
 const historyPath = (feed: string, id: string): string | null =>
@@ -28,6 +33,18 @@ export async function readCachedGauges(
   try {
     return parseGaugeLatest(
       JSON.parse(await FileSystem.readAsStringAsync(latestPath(feed))),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Sends nothing: the kept rain gauge file, or null. Its days are dated, so
+ *  an old one is still true: it only covers fewer of the days shown. */
+export async function readCachedRain(): Promise<RainFile | null> {
+  try {
+    return parseRainFile(
+      JSON.parse(await FileSystem.readAsStringAsync(RAIN_FILE)),
     );
   } catch {
     return null;
@@ -79,6 +96,11 @@ export function cacheGauges(
   fetchEpoch: number,
 ): Promise<void> {
   return keep(latestPath(feed), text, fetchEpoch);
+}
+
+/** Keeps an already parsed rain gauge file. */
+export function cacheRain(text: string, fetchEpoch: number): Promise<void> {
+  return keep(RAIN_FILE, text, fetchEpoch);
 }
 
 /** Keeps an already parsed history file for the gauge. */

@@ -19,6 +19,7 @@ import { BASEMAP_CATALOG } from "./geoPdfBaseLayers.js";
 import { REGIONS, WORLD, type Region } from "./regions.js";
 import { SHARPENED_LICENCE } from "./sharpen.js";
 import { WEATHER_LICENCE } from "./weather.js";
+import { WEATHER_MAP } from "./weatherMap.js";
 
 export type Licence = {
   name: string;
@@ -146,7 +147,8 @@ function unlicensed(
 /**
  * Every source of data the app reads, once each: the catalogue's basemaps, the
  * worldwide height tiles (while the world has no archive of its own), the
- * geocoder and the forecast, the sharpened heights of a user's own survey (one
+ * geocoder, the forecast and the Weather overlay's files, the sharpened heights
+ * of a user's own survey (one
  * entry for the kind), then each region's (and the world entry's) own. A height source that is also a Terrain archive counts
  * once. Throws for a region with a gauge feed or place registry and no licence
  * for it, which the type allows. Guard: `licences.test.ts` ("refuses a feed or
@@ -170,12 +172,13 @@ export function dataSources(
     add(`dem:${TERRARIUM.id}`, TERRARIUM.licence, TERRARIUM.credit);
   add("geocoder", GEOCODER_LICENCE);
   add("weather", WEATHER_LICENCE);
+  add("weatherMap", WEATHER_MAP.licence, WEATHER_MAP.credit);
   add("dem:sharpened", SHARPENED_LICENCE);
 
   for (const region of [...regions, world]) {
     for (const dem of region.dem) add(`dem:${dem.id}`, dem.licence, dem.credit);
     for (const [key, archive] of Object.entries(region.terrain))
-      if (key !== "heights")
+      if (key !== "heights" && "licence" in archive)
         add(`terrain:${archive.id}`, archive.licence, archive.credit);
     if (region.vector) add(`vector:${region.id}`, region.vector.licence);
     if (region.canyons) add(`canyons:${region.id}`, region.canyons.licence);

@@ -60,6 +60,7 @@ describe("dataSources", () => {
       "dem:terrarium",
       "geocoder",
       "weather",
+      "weatherMap",
       "dem:sharpened",
       "dem:nsw-5m",
       "terrain:nsw-5m-slope",
@@ -85,7 +86,9 @@ describe("dataSources", () => {
         ...region.dem.map(({ id }) => `dem:${id}`),
         ...Object.entries(region.terrain)
           .filter(([key]) => key !== "heights")
-          .map(([, archive]) => `terrain:${archive.id}`),
+          .flatMap(([, archive]) =>
+            "id" in archive ? [`terrain:${archive.id}`] : [],
+          ),
         ...(region.vector ? [`vector:${region.id}`] : []),
       ];
       checked += declared.length;
@@ -206,6 +209,15 @@ describe("dataSources", () => {
       const names = source.credit!.match(/CC BY \d\.\d(?: AU)?/g)!;
       expect(names, source.id).toContain(LICENCES[source.licence].name);
     }
+  });
+
+  // Mutation: tag the Weather overlay `open-meteo-free`: its files come from
+  // Open-Meteo's CC BY 4.0 bucket (ADR 0049), not its free API, and a commercial
+  // Logjam would wrongly list it for replacement.
+  it("lists the Weather overlay's files under CC BY 4.0, not the free API's terms", () => {
+    const listed = NSW_ONLY.find((source) => source.id === "weatherMap");
+    expect(listed?.licence).toBe("cc-by-4");
+    expect(listed?.credit).toContain(LICENCES["cc-by-4"].name);
   });
 
   // Mutation: write a licence into `sharpenedDemSource` instead of

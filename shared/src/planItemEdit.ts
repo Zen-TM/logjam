@@ -18,6 +18,7 @@ import {
 import type {
   TripPlanFilePatch,
   TripPlanItem,
+  TripPlanNewPlace,
   TripPlanPlace,
   TripPlanPlacePatch,
   TripPlanRoutePatch,
@@ -66,16 +67,17 @@ export const sameValue = (a: unknown, b: unknown) =>
  * "Logjam GPS's plan item sheet").
  */
 export function itemFieldDefs(
-  place: Pick<
-    TripPlanPlace,
-    "placeTypeId" | "latitude" | "longitude" | "fieldValues"
-  >,
+  place: Pick<TripPlanPlace, "placeTypeId"> & {
+    latitude?: number | null;
+    longitude?: number | null;
+    fieldValues?: unknown;
+  },
   regions: readonly Region[] = REGIONS,
 ): TripLogCustomFieldDef[] {
   const type = SYSTEM_PLACE_TYPES.find((each) => each.id === place.placeTypeId);
   const grades = gradeFieldsAt(
-    place.longitude,
-    place.latitude,
+    place.longitude ?? null,
+    place.latitude ?? null,
     place.fieldValues,
     regions,
   );
@@ -180,4 +182,112 @@ export function itemPatch(
     }
   }
   return Object.keys(patch).length > 0 ? patch : null;
+}
+
+/**
+ * The words of a place about to be made in a plan: blank but for where it is.
+ * The same words `itemWords` gives an existing one, so the edit form fills
+ * both; a different type has different attributes, so a type change asks
+ * for these again.
+ */
+export function newPlaceWords(
+  placeTypeId: string,
+  at?: { latitude: number; longitude: number },
+): ItemWords {
+  const words: ItemWords = {
+    name: "",
+    notes: "",
+    altNames: "",
+    latitude: at ? String(at.latitude) : "",
+    longitude: at ? String(at.longitude) : "",
+    elevation: "",
+  };
+  for (const def of newPlaceFieldDefs(placeTypeId, words))
+    words[ITEM_ATTR + def.key] = "";
+  return words;
+}
+
+/**
+ * The attributes a place being made offers: `itemFieldDefs` at the position
+ * typed so far (none until it reads as numbers, which is the French system's)
+ * and over the attributes already typed, so a value typed stays on the form.
+ * Guard: `planItemEdit.test.ts` ("a place made in a plan").
+ */
+export function newPlaceFieldDefs(
+  placeTypeId: string,
+  words: ItemWords,
+  regions: readonly Region[] = REGIONS,
+): TripLogCustomFieldDef[] {
+  const number = (text: string | undefined) =>
+    text?.trim() ? Number(text) : Number.NaN;
+  const finite = (value: number) => (Number.isFinite(value) ? value : null);
+  return itemFieldDefs(
+    {
+      placeTypeId,
+      latitude: finite(number(words.latitude)),
+      longitude: finite(number(words.longitude)),
+      fieldValues: Object.fromEntries(
+        Object.entries(words)
+          .filter(([key]) => key.startsWith(ITEM_ATTR))
+          .map(([key, text]) => [key.slice(ITEM_ATTR.length), text]),
+      ),
+    },
+    regions,
+  );
+}
+
+/**
+ * The body that makes a place in a plan from its form's words (POST
+ * /plans/:id/items, `new`), as `itemPatch` builds an edit's: the same
+ * trimming and splitting, an attribute left blank sent as no value. The
+ * fields are assumed valid (the form checks them first).
+ */
+export function newPlaceFromWords(
+  placeTypeId: string,
+  now: ItemWords,
+): TripPlanNewPlace {
+  const fieldValues: Record<string, unknown> = {};
+  for (const def of newPlaceFieldDefs(placeTypeId, now)) {
+    const value = coerceFieldInput(
+      def.key,
+      now[ITEM_ATTR + def.key] ?? "",
+      def.type,
+    );
+    if (value !== null) fieldValues[def.key] = value;
+  }
+  return {
+    placeTypeId,
+    name: now.name.trim(),
+    altNames: now.altNames
+      .split(",")
+      .map((each) => each.trim())
+      .filter(Boolean),
+    latitude: Number(now.latitude),
+    longitude: Number(now.longitude),
+    elevation:
+      now.elevation.trim() === ""
+        ? null
+        : lengthFromInput(Number(now.elevation)),
+    notes: now.notes.trim() || null,
+    fieldValues,
+  };
+}
+
+/**
+ * A new place's words after its type changed: a type has its own attributes,
+ * so the ones typed under the last one go and everything else stays.
+ */
+export function retypePlaceWords(
+  was: ItemWords,
+  placeTypeId: string,
+): ItemWords {
+  return {
+    ...newPlaceWords(placeTypeId),
+    name: was.name,
+    notes: was.notes,
+    altNames: was.altNames,
+    latitude: was.latitude,
+    longitude: was.longitude,
+    elevation: was.elevation,
+  };
 }

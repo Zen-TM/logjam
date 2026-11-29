@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  ITEM_ATTR,
   itemElevationLabel,
   itemFieldDefs,
   itemPatch,
   itemWords,
+  newPlaceFieldDefs,
+  newPlaceFromWords,
+  newPlaceWords,
+  retypePlaceWords,
   type ItemWords,
 } from "./planItemEdit.js";
 import { SYSTEM_PLACE_TYPE_IDS } from "./placeTypes.js";
@@ -215,6 +220,131 @@ describe("a place's elevation, typed in the display units", () => {
       expect(patchOf(high, { ...itemWords(high), elevation: "900" })).toEqual({
         elevation: { from: 812, to: 900 },
       });
+    } finally {
+      setDisplayUnits("metric");
+    }
+  });
+});
+
+describe("a place made in a plan", () => {
+  const canyon = SYSTEM_PLACE_TYPE_IDS.canyon;
+
+  // Mutation: build the body without trimming, or send a blank attribute.
+  it("sends the form's words as the place's fields", () => {
+    const words = {
+      ...newPlaceWords(canyon, { latitude: -33.5, longitude: 150.25 }),
+      name: "  Test drop ",
+      altNames: "a, , b",
+      elevation: "812",
+      notes: "  ",
+      "attr:v_grade": "3",
+    };
+    expect(newPlaceFromWords(canyon, words)).toEqual({
+      placeTypeId: canyon,
+      name: "Test drop",
+      altNames: ["a", "b"],
+      latitude: -33.5,
+      longitude: 150.25,
+      elevation: 812,
+      notes: null,
+      fieldValues: { v_grade: 3 },
+    });
+  });
+
+  // Mutation: build the blank from another type's attributes.
+  it("starts with the attributes of its type, and none for a marker", () => {
+    const keys = (id: string) =>
+      Object.keys(newPlaceWords(id)).filter((key) => key.startsWith("attr:"));
+    expect(keys(canyon)).toContain("attr:v_grade");
+    expect(keys(SYSTEM_PLACE_TYPE_IDS.marker)).toEqual([]);
+  });
+
+  // The same words as an edit would start from: a new place saved untouched
+  // beside an existing one would show no change.
+  it("is the shape an existing place's edit form starts from", () => {
+    expect(
+      Object.keys(newPlaceWords(SYSTEM_PLACE_TYPE_IDS.marker)).sort(),
+    ).toEqual(Object.keys(itemWords(place)).sort());
+  });
+});
+
+describe("retypePlaceWords", () => {
+  const canyon = SYSTEM_PLACE_TYPE_IDS.canyon;
+  const at = { latitude: -33.5, longitude: 150.4 };
+
+  // Mutation: drop `elevation` from the kept fields, or keep every key, and a
+  // retype loses a typed elevation or sends a Canyon's attribute for a Marker.
+  it("keeps the typed place details and drops the old type's attributes", () => {
+    const defs = itemFieldDefs({ placeTypeId: canyon });
+    expect(defs.length).toBeGreaterThan(0);
+    const attr = ITEM_ATTR + defs[0].key;
+    const was = {
+      ...newPlaceWords(canyon, at),
+      name: "Water drop",
+      notes: "Fills in March",
+      altNames: "The drop",
+      elevation: "412",
+      [attr]: "3",
+    };
+    const next = retypePlaceWords(was, SYSTEM_PLACE_TYPE_IDS.marker);
+    expect(next).toEqual({
+      name: "Water drop",
+      notes: "Fills in March",
+      altNames: "The drop",
+      elevation: "412",
+      latitude: String(at.latitude),
+      longitude: String(at.longitude),
+    });
+    expect(next[attr]).toBeUndefined();
+  });
+});
+
+describe("a place made in a plan, where the form is typed", () => {
+  const canyon = SYSTEM_PLACE_TYPE_IDS.canyon;
+  const regions = [NSW_REGION, ...SIM_REGIONS];
+  const keys = (words: ItemWords) =>
+    newPlaceFieldDefs(canyon, words, regions).map((def) => def.key);
+
+  // Mutation: read the position as unknown in `newPlaceFieldDefs`, and a new
+  // canyon in the simulated Utah offers the French grades.
+  it("offers the grades of the system used at the position typed", () => {
+    const nsw = newPlaceWords(canyon, { latitude: -33.5, longitude: 150.25 });
+    const utah = newPlaceWords(canyon, {
+      latitude: 37.285,
+      longitude: -112.945,
+    });
+    expect(keys(nsw)).toContain("v_grade");
+    expect(keys(nsw)).not.toContain("aca_water");
+    expect(keys(utah)).toContain("aca_water");
+    expect(keys(utah)).not.toContain("v_grade");
+    expect(keys(newPlaceWords(canyon))).toContain("v_grade");
+  });
+
+  // Mutation: build the body from `itemFieldDefs` without the typed
+  // attributes, and a grade typed for the other system is dropped on save.
+  it("keeps a grade the user has typed, whichever system is used where it is", () => {
+    const words = {
+      ...newPlaceWords(canyon, { latitude: -33.5, longitude: 150.25 }),
+      name: "Test drop",
+      "attr:aca_water": "5",
+    };
+    expect(keys(words)).toContain("aca_water");
+    expect(newPlaceFromWords(canyon, words).fieldValues).toEqual({
+      aca_water: 5,
+    });
+  });
+
+  // Mutation: send the typed elevation as it is, and a form of feet saves feet
+  // as metres.
+  it("is typed in the display units and sent in metres", () => {
+    setDisplayUnits("imperial");
+    try {
+      const words = {
+        ...newPlaceWords(canyon, { latitude: -33.5, longitude: 150.25 }),
+        name: "Test drop",
+        elevation: "100",
+      };
+      expect(newPlaceFromWords(canyon, words).elevation).toBeCloseTo(30.48, 10);
     } finally {
       setDisplayUnits("metric");
     }

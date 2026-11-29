@@ -11,11 +11,14 @@
 // ("from the CDN with nothing else sent"). A failure is a state, never a log
 // line.
 import {
+  RAIN_PATH,
   gaugeHistoryUrl,
   gaugeLatestPath,
   parseGaugeHistory,
   parseGaugeLatest,
+  parseRainFile,
   type GaugeLatestFile,
+  type RainFile,
 } from "@logjam/shared";
 
 import { config } from "../config";
@@ -24,6 +27,7 @@ import { isOfflineOnly } from "../offline/offlineOnlyMode";
 import {
   cacheGaugeHistory,
   cacheGauges,
+  cacheRain,
   gaugesEpoch,
   readCachedGaugeHistory,
 } from "./gaugeStorage";
@@ -74,6 +78,34 @@ async function run(feed: string): Promise<GaugeLatestFile | null> {
     if (!file) return null;
     await cacheGauges(feed, text, epoch).catch(() => {});
     lastOk.set(feed, { at: Date.now(), epoch });
+    return file;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The rain gauge file (ADR 0050), on the press that asks for a forecast: the
+ * new file, kept, or null when none was fetched (offline-only mode, no
+ * connection, a failure or a bad file). Same request rules as `latest.json`:
+ * only the public path, nothing else sent. Mobile data is allowed whatever the
+ * sync setting: the press is the user's own ask, as the forecast's is.
+ */
+export async function refreshRain(): Promise<RainFile | null> {
+  if (isOfflineOnly() || !(await canRunNow("sync", true))) return null;
+  const epoch = gaugesEpoch();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const response = await fetch(`${config.topoCdnBaseUrl}/${RAIN_PATH}`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const text = await response.text();
+    const file = parseRainFile(JSON.parse(text));
+    if (file) await cacheRain(text, epoch).catch(() => {});
     return file;
   } catch {
     return null;

@@ -99,7 +99,7 @@ found three problems:
   route. Everything else above stands.
 - **Update 2026-11-14: a map routes an area only inside the region that holds
   it.** Both clients draw the region the map shows
-  ([0049](0049-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md)),
+  ([0051](0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md)),
   so each client routes only the areas whose survey box shares ground with
   that region's border (`areasInRegion`, the test the area-export check
   uses): Logjam Web's `terrainTile` hands them to `terrainTileArchive`, and

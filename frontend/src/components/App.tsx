@@ -84,7 +84,10 @@ import {
   type SlotIncumbent,
 } from "./dialogs/addWayModel";
 import { useConfirm } from "./sidebar/panels/useConfirm";
-import LayersPopover from "./map/LayersPopover";
+import LayersPopover, { type LayersStart } from "./map/LayersPopover";
+import WeatherBar from "./map/WeatherBar";
+import { useWeatherMap } from "./map/useWeatherMap";
+import { useOnline } from "./weather/useWeather";
 import { findRouteById } from "./sidebar/panels/inboxModel";
 import type { MapToolActions } from "./map/mapToolList";
 import type { MapKind } from "./sidebar/panels/PlacesPanel";
@@ -130,7 +133,7 @@ import PlanDetailPanel from "./plans/PlanDetailPanel";
 import PlanInvitedPage from "./plans/PlanInvitedPage";
 import PlanInviteLinkDialog from "./plans/PlanInviteLinkDialog";
 import { planBounds, planMapPress } from "./plans/plansModel";
-import { usePlan, usePlans } from "../plansApi";
+import { addPlanItem, usePlan, usePlans } from "../plansApi";
 import ConfirmDialog from "./dialogs/ConfirmDialog";
 import {
   abandonConfirm,
@@ -145,17 +148,21 @@ import {
   normalizeTerrainLayers,
   normalizeCarrier,
   carriersOf,
+  layerIn,
+  WEATHER_LAYER_DEFAULT,
+  weatherLayer,
+  weatherTotalsNow,
   type TerrainSwitchKey,
   MAP_OVERLAY_DEFAULTS,
   MAP_TERRAIN,
   canyonOffersFor,
   opensPreview,
-  PLAN_ADD_VERBS,
-  planVerbsFor,
+  planItemAddMenu,
   TRIP_PLAN_PAGE,
   tripPlansBadgeCount,
   tripPlanTripLogPrefill,
   type TripPlanItemKind,
+  type TripPlanView,
   type TripPlanPageView,
   accountRegion,
   sharpenOfferFor,
@@ -238,10 +245,15 @@ function App() {
   );
   // What is on the map is a popover over the map, not a page.
   const [layersOpen, setLayersOpen] = useState(false);
-  // The Inbox's "Show" opens the popover on the sharpened areas.
-  const [layersStartView, setLayersStartView] = useState<{
-    view: "sharpened";
-  } | null>(null);
+  // A request to open it on a view (the Inbox's "Show" asks for the sharpened
+  // areas; the Weather bar asks for the Weather tab).
+  const [layersStartView, setLayersStartView] = useState<LayersStart | null>(
+    null,
+  );
+  const openLayers = (view: LayersStart["view"]) => {
+    setLayersStartView({ view });
+    setLayersOpen(true);
+  };
   const layersButtonRef = useRef<HTMLButtonElement>(null);
   // Vector by default: same OSM cartography as the old raster default, drawn
   // locally rather than fetched as pictures, and it carries the labels at every
@@ -262,6 +274,13 @@ function App() {
     null,
   );
   const coverageCarrier = normalizeCarrier(storedCarrier, carriersOf());
+  const [storedWeatherLayer, setWeatherLayer] = useStoredState<unknown>(
+    "logjam.weatherLayer",
+    WEATHER_LAYER_DEFAULT,
+  );
+  const weatherLayerKey = weatherLayer(
+    typeof storedWeatherLayer === "string" ? storedWeatherLayer : undefined,
+  ).key;
   const setTerrainLayer = (key: TerrainSwitchKey, on: boolean) =>
     setStoredTerrainLayers((prev: unknown) => ({
       ...normalizeTerrainLayers(prev),
@@ -321,6 +340,9 @@ function App() {
   // The place whose route slot a new drawing fills, when "Add a way" asked for
   // the pen; the save links it and the way out comes back to that place.
   const [drawPlaceId, setDrawPlaceId] = useState<string | null>(null);
+  // The plan a new drawing is for, when its page asked for the pen: the save
+  // adds the way to that plan alone, and the way out comes back to its page.
+  const [drawPlanId, setDrawPlanId] = useState<string | null>(null);
   const displaceConfirm = useConfirm();
   const [savingRoute, setSavingRoute] = useState(false);
   const [namingRoute, setNamingRoute] = useState(false);
@@ -354,6 +376,9 @@ function App() {
 
   // Coordinate picking mode for PlaceDialog
   const [pickingCoords, setPickingCoords] = useState(false);
+  // The pick is the Add a place tool's own, so the other tools may take over
+  // from it; a form's pick (false) is not theirs to end.
+  const [toolPick, setToolPick] = useState(false);
   const coordsCallbackRef = useRef<((lat: number, lng: number) => void) | null>(
     null,
   );
@@ -428,7 +453,7 @@ function App() {
   } | null>("logjam.mapView", null);
 
   // The ground the map shows decides the gallery, not the regions the account
-  // chose (ADR 0049). The state keeps its old value for a pan that offers the
+  // chose (ADR 0051). The state keeps its old value for a pan that offers the
   // same basemaps (`viewForBasemaps`), so the list below is stable.
   const [start] = useState(() =>
     startingView(mapCenter, currentUser?.uiPreferences),
@@ -562,17 +587,32 @@ function App() {
 
   // The Terrain group rides the same list, bottom first and underneath every
   // topo area's own layers, so the Map draws and styles it with the code it has.
-  const { contours, coverage, fire, slope, land, hillshade } = terrainLayers;
-  const sharpenedAreas = useMemo(
-    () => completedTopoJobs.flatMap((job) => job.sharpened ?? []),
-    [completedTopoJobs],
-  );
+  const { contours, weather, coverage, fire, slope, land, hillshade } =
+    terrainLayers;
   // The one region the map draws its Terrain group from: the one in view,
-  // changed only when the map moves into another (ADR 0049; `viewRegion.test.ts`
+  // changed only when the map moves into another (ADR 0051; `viewRegion.test.ts`
   // holds that a pan inside one keeps the same object). It starts as the
   // region of the starting view (`startingView`), not unknown, so the first
   // render already offers what that ground does.
   const [viewRegion, setViewRegion] = useState<Region | null>(start.region);
+  // Only a region with a forecast has a Weather overlay to draw.
+  const weatherOn = weather && layerIn(viewRegion, "weather") !== null;
+  const weatherMap = useWeatherMap(weatherOn, weatherLayerKey);
+  const weatherUrl = weatherMap.drawnUrl;
+  const { archiveGone: weatherArchiveGone } = weatherMap;
+  const mapWeather = useMemo(
+    () => ({
+      layer: weatherLayerKey,
+      arrows: weatherMap.arrows,
+      point: weatherMap.point,
+    }),
+    [weatherLayerKey, weatherMap.arrows, weatherMap.point],
+  );
+  const online = useOnline();
+  const sharpenedAreas = useMemo(
+    () => completedTopoJobs.flatMap((job) => job.sharpened ?? []),
+    [completedTopoJobs],
+  );
   // What sharpening offers for an action about `box`, else about the ground the
   // map shows (`sharpenOfferFor`).
   const sharpenFor = (box: LonLatBox | null) =>
@@ -586,13 +626,22 @@ function App() {
   const { shown, carrier: carrierHere } = useMemo(
     () =>
       terrainDrawn(
-        { contours, coverage, fire, slope, land, hillshade },
+        {
+          contours,
+          weather: weatherUrl !== null,
+          coverage,
+          fire,
+          slope,
+          land,
+          hillshade,
+        },
         activeLayerId,
         viewRegion,
         coverageCarrier,
       ),
     [
       contours,
+      weatherUrl,
       coverage,
       fire,
       slope,
@@ -612,10 +661,16 @@ function App() {
       ...[...TERRAIN_LAYER_KEYS]
         .reverse()
         .filter((key) => shown[key])
-        .flatMap((key) => entries[key] ?? []),
+        .flatMap((key) =>
+          key === "weather" && weatherUrl
+            ? entries.weather
+              ? [{ ...entries.weather, pmtilesUrl: weatherUrl }]
+              : []
+            : (entries[key] ?? []),
+        ),
       ...vegetationLayers,
     ];
-  }, [shown, vegetationLayers, sharpenedAreas, viewRegion]);
+  }, [shown, vegetationLayers, sharpenedAreas, viewRegion, weatherUrl]);
 
   // A PMTiles source failed to load (Map already tore it down to stop the
   // retry spam). Tell the user once.
@@ -625,6 +680,10 @@ function App() {
       // a reload retries it: the pmtiles protocol keeps the failed header for
       // the page's life.
       const terrainKey = terrainKeyOf(entryId);
+      if (terrainKey === "weather") {
+        weatherArchiveGone();
+        return;
+      }
       if (terrainKey) {
         toast.error(
           `${MAP_TERRAIN.copy[terrainKey]} couldn't be loaded — its map file is missing.`,
@@ -638,7 +697,7 @@ function App() {
         );
       }
     },
-    [toast],
+    [toast, weatherArchiveGone],
   );
 
   const startPickingCoords = useCallback(
@@ -653,11 +712,13 @@ function App() {
     coordsCallbackRef.current?.(lat, lng);
     coordsCallbackRef.current = null;
     setPickingCoords(false);
+    setToolPick(false);
   }, []);
 
   const cancelPickingCoords = useCallback(() => {
     coordsCallbackRef.current = null;
     setPickingCoords(false);
+    setToolPick(false);
   }, []);
 
   /**
@@ -811,7 +872,10 @@ function App() {
       (activePanel === "ways" || activePanel === "plan-detail" || showWays),
   );
   const { openPicker: openWayImportPicker, input: wayImportInput } =
-    useWayImport(refetchStandaloneFiles);
+    useWayImport(() => {
+      refetchStandaloneFiles();
+      refetchCurrentUser();
+    });
   const shownStandaloneIds = useMemo(
     () => (showWays ? standaloneFiles.map((file) => file.id) : []),
     [showWays, standaloneFiles],
@@ -883,9 +947,8 @@ function App() {
     if (
       pick &&
       planOnMap &&
-      planVerbsFor(PLAN_ADD_VERBS, "web", planOnMap.myRole, {
-        archived: planOnMap.archivedAt != null,
-      }).some((verb) => verb.id === "copy")
+      planItemAddMenu("web", planOnMap.myRole, planOnMap.archivedAt != null) !=
+        null
     )
       setPlanAddCopy(pick);
   };
@@ -1331,8 +1394,10 @@ function App() {
     // being edited, or to the list a new route came from. A save calls this
     // too and then opens the saved way, which wins.
     setDrawPlaceId(null);
+    setDrawPlanId(null);
     setActivePanel(
       drawExitPanel({
+        drawPlanId,
         drawPlaceId,
         editingRouteId,
         selectedWayId: selectedWay?.id ?? null,
@@ -1365,19 +1430,22 @@ function App() {
   const requestCancelRoute = () =>
     draftChanged ? setRouteConfirm("cancel") : cancelDrawingRoute();
 
-  // Escape leaves an armed Measure or Draw tool, as its × does (the route's
-  // goes through the discard confirm). Heard on the document because the user
-  // is on the map, where no panel holds the key; a layer above it (a dialog, a
-  // menu, a field) has already consumed the press.
-  const cancelArmedTool = useEffectEvent(() => {
-    if (drawingRoute) requestCancelRoute();
+  // Escape closes one layer per press. A pick armed over a tool is the top
+  // one, so it ends first; then an armed Measure or Draw tool leaves, as its ×
+  // does (the route's goes through the discard confirm). Heard on the document
+  // because the user is on the map, where no panel holds the key; a layer above
+  // it (a dialog, a menu, a field) has already consumed the press.
+  const escapeTopLayer = useEffectEvent(() => {
+    if (pickingCoords) cancelPickingCoords();
+    else if (drawingRoute) requestCancelRoute();
     else setActivePanel(null);
   });
   const toolArmed = measuring || drawingRoute;
   // The panel is a landmark to skip to only beside the map: a phone has a sheet.
   const isNarrow = useIsMobile();
+  const escapable = toolArmed || pickingCoords;
   useEffect(() => {
-    if (!toolArmed) return;
+    if (!escapable) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (
@@ -1387,11 +1455,11 @@ function App() {
       )
         return;
       event.preventDefault();
-      cancelArmedTool();
+      escapeTopLayer();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [toolArmed]);
+  }, [escapable]);
 
   // While checking for an existing session, show a branded splash instead of
   // a blank flash before the sign-in form or map appears.
@@ -1460,6 +1528,7 @@ function App() {
   const startDrawingRoute = (from?: MapPointCoord) => {
     setEditingRouteId(null);
     setDrawPlaceId(null);
+    setDrawPlanId(null);
     routeDraft.reset();
     if (from) routeDraft.addAnchor([from.longitude, from.latitude]);
     const nextColor = pickNextTrackColor(routes.map((r) => r.color));
@@ -1468,6 +1537,15 @@ function App() {
     // The tool is a PAGE now, not a card over the map: the panel is where a
     // route's figures already live, and the canvas stays clear for drawing.
     setActivePanel("way-draw");
+  };
+
+  /** "Draw a route" from a plan's page: the way is made in the plan, not in
+   *  the account, in a colour the plan's other ways lack. */
+  const startDrawingRouteForPlan = (plan: TripPlanView) => {
+    startDrawingRoute();
+    setDrawPlanId(plan.id);
+    setDrawColor(pickNextTrackColor(plan.routes.map((route) => route.color)));
+    setPlanView("items");
   };
 
   /** "Draw a route on the map" from a place's Add a way. */
@@ -1496,6 +1574,7 @@ function App() {
   const startEditingRoute = (route: TRoute) => {
     setEditingRouteId(route.id);
     setDrawPlaceId(null);
+    setDrawPlanId(null);
     // Anchors come back with the route, so a snapped line reopens with the
     // user's own handful of points rather than every snapped vertex.
     routeDraft.reset({ points: route.points, anchors: route.anchors });
@@ -1549,6 +1628,13 @@ function App() {
         ...(chosenColor ? { color: chosenColor } : {}),
       };
       let result: Awaited<ReturnType<typeof createRoute>> | undefined;
+      if (drawPlanId && !editingRouteId) {
+        await addPlanItem(drawPlanId, { kind: "route", new: payload });
+        setNamingRoute(false);
+        cancelDrawingRoute();
+        toast.done(TRIP_PLAN_PAGE.copy.routeAdded);
+        return;
+      }
       if (editingRouteId) result = await updateRoute(editingRouteId, payload);
       else if (placeId) {
         try {
@@ -1651,7 +1737,7 @@ function App() {
     setSelectedPlanId(null);
     setActivePanel(null);
   };
-  const notices = planOnMap ? (
+  const mapNotice = planOnMap ? (
     <Notice
       icon="plan"
       twoLines
@@ -1685,6 +1771,25 @@ function App() {
       Places filter: {filteredPlaces.length} of {allPlaces.length} shown
     </Notice>
   ) : null;
+  const notices = weatherOn ? (
+    <>
+      {mapNotice}
+      <WeatherBar
+        state={weatherMap.state}
+        layerKey={weatherLayerKey}
+        now={weatherMap.now}
+        settled={weatherMap.settled}
+        onSettle={weatherMap.settle}
+        online={online}
+        onRetry={weatherMap.retry}
+        onDismiss={() => setTerrainLayer("weather", false)}
+        onChooseLayer={() => openLayers("weather")}
+        onLayerChange={setWeatherLayer}
+      />
+    </>
+  ) : (
+    mapNotice
+  );
 
   // Opening Make a map anew: no stale form, and no pick result from last time.
   const freshExportDialog = () => {
@@ -1722,12 +1827,49 @@ function App() {
   // Verbs that START on the map; `MAP_TOOLS` names them and orders them.
   // Handed to Map as actions, not built here: `startMeasuring` writes a ref, and
   // react-hooks/refs refuses a function that does passed to a call in render.
+  // One tool cancels another, both ways: a tool chosen over the Add a place
+  // pick ends it first. (The tray is shut while a form's pick is armed.)
+  const endToolPick = () => {
+    if (toolPick) cancelPickingCoords();
+  };
   const mapToolActions: MapToolActions = {
-    measure: { onSelect: () => startMeasuring() },
-    route: { onSelect: () => startDrawingRoute() },
-    place: { onSelect: () => setShowAdd(true) },
+    measure: {
+      onSelect: () => {
+        endToolPick();
+        startMeasuring();
+      },
+    },
+    route: {
+      onSelect: () => {
+        endToolPick();
+        startDrawingRoute();
+      },
+    },
+    // Where first: the form opens on the spot picked, and a cancel opens
+    // nothing. It ends an armed Measure or Draw tool first, by that tool's own
+    // way out (a route with points asks before it goes), and closes the page
+    // beside the map, a plan's included, as a filter's area pick does. Chosen
+    // again over its own pick it does nothing.
+    place: {
+      onSelect: () => {
+        if (pickingCoords) return;
+        const pick = () => {
+          setActivePanel(null);
+          setToolPick(true);
+          startPickingCoords((latitude, longitude) => {
+            setAddPlaceAt({ latitude, longitude });
+            setShowAdd(true);
+          });
+        };
+        if (drawingRoute) {
+          afterRouteCancel.current = pick;
+          requestCancelRoute();
+        } else pick();
+      },
+    },
     makeMap: {
       onSelect: () => {
+        endToolPick();
         setBoxPick((pick) => endBox(pick, "export"));
         freshExportDialog();
         setShowGeoPdf(true);
@@ -1736,7 +1878,10 @@ function App() {
     // The dialog draws the area itself ("Draw the area"), as the Layers
     // popover's Sharpen button opens it.
     sharpen: {
-      onSelect: () => setShowTopo(true),
+      onSelect: () => {
+        endToolPick();
+        setShowTopo(true);
+      },
       unavailable: sharpenUnavailable(sharpenFor(null)) ?? undefined,
     },
   };
@@ -1851,10 +1996,7 @@ function App() {
             activePanel={activePanel}
             onClose={handlePanelClose}
             onTopoFlyTarget={setTopoFlyTarget}
-            onShowSharpened={() => {
-              setLayersStartView({ view: "sharpened" });
-              setLayersOpen(true);
-            }}
+            onShowSharpened={() => openLayers("sharpened")}
             logsView={logsView}
             onLogsViewChange={setLogsView}
             onStartDrawingRoute={() => startDrawingRoute()}
@@ -1987,6 +2129,8 @@ function App() {
                   }}
                   addCopyRequest={planAddCopy}
                   onAddCopyRequestConsumed={consumePlanAddCopy}
+                  onPickPoint={startPickingCoords}
+                  onDrawRoute={startDrawingRouteForPlan}
                   onBack={() => {
                     setSelectedPlanId(null);
                     setActivePanel("plans");
@@ -2238,6 +2382,7 @@ function App() {
             sharpenedAreas={sharpenedAreas}
             slopeBands={slopeBands.drawn}
             coverageCarrier={carrierHere}
+            weather={mapWeather}
             activeLayerId={mapLayerId}
             selectingGeoPdfExtent={selectingGeoPdfExtent}
             geoPdfPaperAspect={geoPdfPaperAspect}
@@ -2261,7 +2406,11 @@ function App() {
             onTopoFlyConsumed={() => setTopoFlyTarget(null)}
             flyToPlace={flyToPlace}
             onFlyToPlaceConsumed={() => setFlyToPlace(null)}
-            panelOpen={activePanel !== null}
+            // The page is out of sight while the UI is dimmed for a pick, so
+            // the map is measured from its own edge then: the pick's pill and
+            // Cancel centre on what shows. (A topo pick leaves it up.)
+            panelOpen={activePanel !== null && !dimUI}
+            toolsLocked={pickingCoords && !toolPick}
             sheetOpen={sidebarSheetOpen}
             placeHighlight={placeHighlight}
             placeTypes={placeTypes}
@@ -2322,6 +2471,13 @@ function App() {
           onTerrainLayerChange={setTerrainLayer}
           coverageCarrier={coverageCarrier}
           onCoverageCarrierChange={setCoverageCarrier}
+          weatherLayer={weatherLayerKey}
+          onWeatherLayerChange={setWeatherLayer}
+          weatherTotals={
+            weatherMap.state.status === "ready"
+              ? weatherTotalsNow(weatherMap.state.file, weatherMap.now)
+              : null
+          }
           slopeBands={slopeBands.bands}
           onSlopeBandsChange={slopeBands.setBands}
           mapView={mapCenter}
