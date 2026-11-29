@@ -589,10 +589,17 @@ router.post(
     // when the S3 lifecycle rule expires them and lib/fileSendReaper.ts sweeps
     // the rows.
     if (row.status === "pending") {
-      await prisma.fileSendRecipient.updateMany({
-        where: { id: row.id },
+      // Count 0 means the row went between the read above and this write
+      // (unfriending takes it, the reaper's cascade takes it). That is a send
+      // no longer addressed to this user: the same 404, and no S3 call after
+      // it. Not `status: "pending"` in the where: two accepts at once must both
+      // succeed.
+      const { count } = await prisma.fileSendRecipient.updateMany({
+        where: { id: row.id, status: { not: "declined" } },
         data: { status: "accepted", respondedAt: new Date() },
       });
+      if (count === 0)
+        throw new AppError(404, say`That file isn't available any more.`);
     }
 
     // DO NOT PROMISE BYTES THAT ARE NOT THERE. Everything above this point is
@@ -672,10 +679,17 @@ router.post(
     const row = await loadRecipientRow(user.id, fileSendId);
 
     await prisma.$transaction(async (tx) => {
-      await tx.fileSendRecipient.update({
+      // updateMany, not update: the row can go between the read above and here
+      // (the reaper's cascade, unfriending), and `update` would 500 on it.
+      // Count 0 is the same 404 as any missing send, and throwing rolls back
+      // before the notification below is touched: the reaper's stamped
+      // "expired" notice must survive.
+      const { count } = await tx.fileSendRecipient.updateMany({
         where: { id: row.id },
         data: { status: "declined", respondedAt: new Date() },
       });
+      if (count === 0)
+        throw new AppError(404, say`That file isn't available any more.`);
       // Drop the recipient's own notification, as share revoke does — the
       // read-time filter would hide it anyway, but a declined send should not
       // leave a row at rest.
