@@ -260,26 +260,31 @@ tiles and take the same memory as NSW's.
 
 ```bash
 python3 build_nsw_dem.py slope dem/zion-1m.pmtiles dem/zion-1m-slope.pmtiles --jobs 4
-python3 build_nsw_dem.py contours-archive dem/zion-1m.pmtiles dem/zion-contours-work \
-  dem/zion-contours.pmtiles --interval 10
+SIM_REGIONS=1 python3 build_nsw_dem.py contours-archive dem/zion-1m.pmtiles \
+  dem/zion-contours-work dem/zion-contours.pmtiles --region simutah
 ```
 
 `contours-archive` makes the same vector tiles `contours` does (one `contours`
-layer, `elev` in metres, a major line every 50 m, z11 to z14), from the archive's
-deepest tiles. Each block plus a tile around it is averaged to a cell, contoured,
-and clipped to the block, so the lines of two blocks line up at the edge. The
-cell is a power-of-two number of pixels, the one whose cell is nearest 10 m of
-ground as a ratio, worked out once from the archive's centre latitude so every block uses
-the same grid: a z17 pixel at 37° is 0.95 m, so 8 of them (a 7.6 m cell); at 44°
-it is 0.86 m, so 16 (13.8 m). It needs the `pmtiles` binary, and resumes like
-`slope`: a finished block's lines are kept in the work directory whatever
-interval or archive made them, so a changed `--interval` or a different archive
-needs a fresh work directory. `--interval` is a whole number of metres. A major
-line is a line on a multiple of 50 m, which is what the clients style, so an
-interval that does not divide 50 gives fewer of them (20 m: every 100 m; 12 m:
-every 300 m), and as minor lines draw only at the deepest styled zoom, the mid
-zooms get sparse. A region shown in feet gets metric lines too; the label is the
-clients' to convert.
+layer, `elev`, a major line on every multiple of the spec's `majorEvery`, z11 to
+z14), from the archive's deepest tiles. Each block plus a tile around it is
+averaged to a cell, contoured, and clipped to the block, so the lines of two
+blocks line up at the edge. The cell is a power-of-two number of pixels, the one
+whose cell is nearest 10 m of ground as a ratio, worked out once from the
+archive's centre latitude so every block uses the same grid: a z17 pixel at 37°
+is 0.95 m, so 8 of them (a 7.6 m cell); at 44° it is 0.86 m, so 16 (13.8 m). It
+needs the `pmtiles` binary, and resumes like `slope`: a finished block's lines
+are kept in the work directory whatever region or archive made them, so a
+changed `--region` or a different archive needs a fresh work directory.
+
+`--region` (default `nsw`) names the region whose `contourSpec` in
+`shared/src/regions.ts` the lines are cut to: its unit, its spacing and its major
+lines. A simulated region needs `SIM_REGIONS=1`. A region in feet gets lines in
+feet: `elev` holds whole feet, `gdal_contour` cuts at the metre equivalent of
+the spacing (40 ft is 12.192 m) and `ogr2ogr` writes the height back as the foot
+it is. Both clients, the GeoPDF and an area export draw `elev` in the unit the
+spec names and label it with that unit, so a foot region's lines read in feet
+and NSW's in metres, whatever units an account chose. A sharpened area in the
+region and an area export's GeoPackage are cut to the same spec.
 
 #### Building it in AWS
 
@@ -460,8 +465,9 @@ slope and contour builds after it, for the simulated regions.
 Every job is marked to sharpen at `/start` (`topo_jobs.sharpen`), and the
 worker runs `sharpen.py` on it. It writes the statewide terrain formats at the
 survey's own cell: `heights.pmtiles` and `slope.pmtiles` (terrarium PNG,
-z15 to z16 for 2 m ground or z17 for 1 m) and `contours.pmtiles` (10 m
-lines at z14). Where the survey has no ground, each tile holds the region's
+z15 to z16 for 2 m ground or z17 for 1 m) and `contours.pmtiles` (lines at
+z14 in the region's own spacing and unit, `contourSpec`: 10 m in NSW, 40 ft in
+simulated Utah). Where the survey has no ground, each tile holds the region's
 heights, so a client takes every tile from one archive. Ground is the ZIP's
 ELVIS DEM, or a TIN of the survey's class 2 when it has none, or of
 SMRF's ground for a survey with no class 2 at all; a ZIP with only 5 m DEMs

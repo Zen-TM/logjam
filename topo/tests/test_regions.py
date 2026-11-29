@@ -231,6 +231,54 @@ class TestExportRegion(unittest.TestCase):
                 self.assertEqual(found and found["id"], case["region"])
 
 
+class TestContourSpec(unittest.TestCase):
+    """The spec a region's builders cut its contours to, and its clients read
+    (shared/src/regions.ts `ContourSpec`; shared/src/regions.test.ts reads the
+    same rules for the declaration)."""
+
+    every = staticmethod(lambda: load({**DEV, "SIM_REGIONS": "1"}))
+
+    # Mutation: let a spec through whose `interval` is not a whole number, or
+    # whose `majorEvery` is not a multiple of it: `contour_lines` picks major
+    # lines by `cast(.. as integer) % majorEvery`, which a fraction breaks.
+    def test_every_region_declares_a_spec_the_builders_can_cut(self):
+        regions_seen = self.every()
+        self.assertEqual(len(regions_seen), 3)  # a floor: NSW and both simulated
+        for r in regions_seen:
+            spec = r["contourSpec"]
+            with self.subTest(r["id"]):
+                self.assertIn(spec["unit"], ("m", "ft"))
+                for key in ("interval", "majorEvery"):
+                    self.assertIsInstance(spec[key], int)
+                    self.assertGreater(spec[key], 0)
+                self.assertEqual(spec["majorEvery"] % spec["interval"], 0)
+
+    # Mutation: name Utah's archive `simutah-10m.pmtiles` again while its spec is
+    # 40 ft: a person reading the bucket, and a build skipping a file that
+    # exists, take a metre archive for the foot one.
+    def test_a_contour_archive_is_named_for_its_spacing(self):
+        named = 0
+        for r in self.every():
+            archive = r["terrain"].get("contours")
+            if archive:
+                spec = r["contourSpec"]
+                self.assertTrue(
+                    archive["archivePath"].endswith(
+                        f"-{spec['interval']}{spec['unit']}.pmtiles"
+                    ),
+                    r["id"],
+                )
+                named += 1
+        self.assertEqual(named, 3)
+
+    # Mutation: give simulated Utah metres in the declaration: the foot build
+    # has no region to test against, and nothing reads a foot archive.
+    def test_one_region_cuts_in_feet(self):
+        by_id = {r["id"]: r["contourSpec"] for r in self.every()}
+        self.assertEqual(by_id["nsw"], {"unit": "m", "interval": 10, "majorEvery": 50})
+        self.assertEqual(by_id["simutah"]["unit"], "ft")
+
+
 class TestSharpenEntry(unittest.TestCase):
     # Mutation: give a region whose heights go deeper than z15 (simnz, to z17)
     # `mode: "upload"` in shared/src/regions.ts and regenerate: sharpen.py

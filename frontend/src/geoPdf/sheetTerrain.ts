@@ -2,12 +2,14 @@
 // sheet is in. Imports only `@logjam/shared`, so the dialog can ask the same
 // question as the renderer without loading the render code.
 import {
+  contourSpecOf,
   layerIn,
   REGIONS,
   regionInView,
   vectorIn,
   WORLD,
   type LandArchive,
+  type ContourSpec,
   type LonLatBox,
   type Region,
   type TerrainArchive,
@@ -20,6 +22,8 @@ export type SheetTerrain = {
   heights: TerrainArchive | null;
   slope: TerrainArchive | null;
   contours: TerrainArchive | null;
+  /** How the contour archive's lines read: major on a multiple of `majorEvery`, labelled in `unit`. */
+  contourSpec: ContourSpec;
   land: LandArchive | null;
   /** The archive the vector basemap is drawn from; null where the region has none. */
   vector: VectorArchive | null;
@@ -52,6 +56,7 @@ export function sheetTerrain(
     heights: layerIn(region, "hillshade"),
     slope: layerIn(region, "slope"),
     contours: layerIn(region, "contours"),
+    contourSpec: contourSpecOf(region),
     land: layerIn(region, "land"),
     vector: vectorIn(region),
     credit: layerIn(region, "heights")?.credit ?? null,

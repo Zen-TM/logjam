@@ -147,7 +147,7 @@ export type SharpenedArea = {
   tiles15: readonly [number, number, number, number];
   /** [west, south, east, north] of the survey's ground. */
   coverage: readonly [number, number, number, number];
-  /** Whether it has a contour archive: none when no 10 m level crosses it. */
+  /** Whether it has a contour archive: none when no contour level crosses it. */
   contours: boolean;
   /** The survey's credit, as the worker wrote it into each archive. */
   credit: string;
