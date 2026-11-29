@@ -12,6 +12,7 @@ import {
   tileX2lon,
   tileY2lat,
   latToMercY,
+  wrapTileX,
 } from "./geoPdfTileMath.js";
 
 // Edge-case coverage for the GeoPDF projection math. These are the
@@ -238,5 +239,47 @@ describe("geoPdfMaxNativeZoom", () => {
     expect(geoPdfMaxNativeZoom("six-topo")).toBe(16);
     expect(geoPdfMaxNativeZoom("six-imagery")).toBe(20);
     expect(geoPdfMaxNativeZoom("no-such-layer")).toBe(18);
+  });
+});
+
+describe("a sheet across the 180° line", () => {
+  // Mutation: return `x` unchanged from `wrapTileX`, and the column past the
+  // last (or below the first) is read as a tile no server holds.
+  it("lists a column past the world's edge, which wraps to one that exists", () => {
+    const z = 12;
+    const n = 2 ** z;
+    const t = computeTileToMapTransform(
+      z,
+      -17,
+      -17.1,
+      180.05,
+      179.95,
+      800,
+      600,
+    );
+    const columns = [...new Set(t.tiles.map((tile) => tile.x))];
+    expect(columns).toEqual([n - 1, n]);
+    expect(columns.map((x) => wrapTileX(x, z))).toEqual([n - 1, 0]);
+    const west = computeTileToMapTransform(
+      z,
+      -17,
+      -17.1,
+      -179.95,
+      -180.05,
+      800,
+      600,
+    );
+    expect([...new Set(west.tiles.map((tile) => tile.x))]).toEqual([-1, 0]);
+    expect(wrapTileX(-1, z)).toBe(n - 1);
+  });
+
+  // Mutation: wrap with `x % n` alone, and a column below 0 stays negative.
+  it("leaves a column in range as it is, and wraps whole turns", () => {
+    expect(wrapTileX(0, 0)).toBe(0);
+    expect(wrapTileX(5, 3)).toBe(5);
+    expect(wrapTileX(8, 3)).toBe(0);
+    expect(wrapTileX(-1, 3)).toBe(7);
+    expect(wrapTileX(-9, 3)).toBe(7);
+    expect(wrapTileX(17, 3)).toBe(1);
   });
 });

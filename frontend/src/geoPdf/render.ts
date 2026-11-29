@@ -26,6 +26,7 @@ import {
   getPaperDimensions,
   nswContourStyle,
   TILE_SIZE,
+  wrapTileX,
   type SharpenedOverlay,
   type TerrainArchiveLayer,
   type TerrainLayerKey,
@@ -492,7 +493,7 @@ async function renderInner(
       const url = baseLayerCfg.urlTemplate
         .replace("{z}", String(tile.z))
         .replace("{y}", String(tile.y))
-        .replace("{x}", String(tile.x));
+        .replace("{x}", String(wrapTileX(tile.x, tile.z)));
       baseEntries.push({
         tile,
         rect,

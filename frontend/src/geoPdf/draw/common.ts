@@ -1,6 +1,6 @@
 // Constants and helpers shared by the drawing modules. Values are the
 // server's (api/src/services/generateGeoPdf.ts), kept so the look is identical.
-import { latToMercY } from "@logjam/shared";
+import { latToMercY, lonNear } from "@logjam/shared";
 
 export type Ctx = OffscreenCanvasRenderingContext2D;
 
@@ -52,7 +52,11 @@ export function latLonToCanvasPx(
   widthPx: number,
   heightPx: number,
 ): { x: number; y: number } {
-  const x = ((lon - extent.west) / (extent.east - extent.west)) * widthPx;
+  // A stored longitude is in [-180, 180]; the extent may be a world copy over.
+  const x =
+    ((lonNear(lon, (extent.west + extent.east) / 2) - extent.west) /
+      (extent.east - extent.west)) *
+    widthPx;
   const mY_north = latToMercY(extent.north);
   const mY_south = latToMercY(extent.south);
   const mY_pt = latToMercY(lat);

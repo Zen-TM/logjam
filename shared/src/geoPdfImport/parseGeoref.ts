@@ -26,6 +26,7 @@ import {
 } from "@cantoo/pdf-lib";
 import type { PDFContext, PDFObject } from "@cantoo/pdf-lib";
 
+import { wrapLon } from "../placeGeo.js";
 import { installFastStreamScan } from "./fastStreamScan.js";
 
 export interface GeoPdfControlPoint {
@@ -101,8 +102,60 @@ export const LOGJAM_PRODUCER = "Logjam GeoPDF Generator";
 
 /** GPTS lat/lon out-of-range beyond this is MALFORMED_GEOREF; within it, clamp + quirk. */
 const GPTS_CLAMP_EPSILON_DEG = 1e-6;
+/** A longitude's reach: a sheet across 180° is written to 360 either way round. */
+const MAX_GPTS_LON_DEG = 360;
 
 const name = PDFName.of.bind(PDFName);
+
+/**
+ * How the points map page to (lon, lat): `mirrored` when any triangle of them
+ * turns the other way in (lon, lat) than on the page, `map` when every one
+ * turns the same way (a map is never mirrored). Slivers on the page are
+ * skipped. The triangles are a wide base (the first point, the farthest from
+ * it, the farthest off that line) and each other point with each base edge,
+ * O(n) for a GPTS of any length. That sees a single corner across 180° on a
+ * rectangle or a grid at any rotation; a scatter of five or more points with
+ * one wrapped inside the base can turn every tested triangle the page's way,
+ * and is then read as written.
+ */
+function geoOrientation(
+  pts: readonly {
+    pagePt: { x: number; y: number };
+    lat: number;
+    lon: number;
+  }[],
+  lonOf: (lon: number) => number,
+): { mirrored: boolean; map: boolean } {
+  type P = (typeof pts)[number];
+  const page = (a: P, b: P, c: P) =>
+    (b.pagePt.x - a.pagePt.x) * (c.pagePt.y - a.pagePt.y) -
+    (b.pagePt.y - a.pagePt.y) * (c.pagePt.x - a.pagePt.x);
+  const geo = (a: P, b: P, c: P) =>
+    (lonOf(b.lon) - lonOf(a.lon)) * (c.lat - a.lat) -
+    (b.lat - a.lat) * (lonOf(c.lon) - lonOf(a.lon));
+  const farthest = (score: (p: P) => number) =>
+    pts.reduce((best, p) => (score(p) > score(best) ? p : best));
+  const a = pts[0];
+  const b = farthest((p) =>
+    Math.hypot(p.pagePt.x - a.pagePt.x, p.pagePt.y - a.pagePt.y),
+  );
+  const c = farthest((p) => Math.abs(page(a, b, p)));
+  const triangles: [P, P, P][] = [[a, b, c]];
+  for (const p of pts)
+    if (p !== a && p !== b && p !== c)
+      triangles.push([a, b, p], [b, c, p], [c, a, p]);
+  const base = Math.abs(page(a, b, c));
+  let mirrored = false;
+  let map = base > 1e-9;
+  for (const [x, y, z] of triangles) {
+    const turn = page(x, y, z);
+    if (Math.abs(turn) <= base * 1e-6) continue;
+    const s = Math.sign(turn) * Math.sign(geo(x, y, z));
+    if (s < 0) mirrored = true;
+    if (s <= 0) map = false;
+  }
+  return { mirrored, map };
+}
 
 function resolve(
   ctx: PDFContext,
@@ -243,24 +296,22 @@ function parseViewport(
     if (legacyPageNormalised) quirks.push("logjam-legacy-lpts");
   }
 
-  const controlPoints: GeoPdfControlPoint[] = [];
+  const rawPoints: {
+    pagePt: { x: number; y: number };
+    lat: number;
+    lon: number;
+  }[] = [];
   for (let i = 0; i < gpts.length; i += 2) {
-    let lat = gpts[i];
-    let lon = gpts[i + 1];
+    const lat = gpts[i];
+    const lon = gpts[i + 1];
     if (
       Math.abs(lat) > 90 + GPTS_CLAMP_EPSILON_DEG ||
-      Math.abs(lon) > 180 + GPTS_CLAMP_EPSILON_DEG
+      Math.abs(lon) > MAX_GPTS_LON_DEG
     ) {
       throw new GeoPdfParseError(
         "MALFORMED_GEOREF",
         "GPTS coordinate out of range",
       );
-    }
-    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-      lat = Math.max(-90, Math.min(90, lat));
-      lon = Math.max(-180, Math.min(180, lon));
-      if (!quirks.includes("gpts-out-of-range"))
-        quirks.push("gpts-out-of-range");
     }
     const u = lpts[i];
     const v = lpts[i + 1];
@@ -270,8 +321,37 @@ function parseViewport(
           x: bboxPt.x0 + u * (bboxPt.x1 - bboxPt.x0),
           y: bboxPt.y0 + v * (bboxPt.y1 - bboxPt.y0),
         };
-    controlPoints.push({ pagePt, lonLat: { lon, lat } });
+    rawPoints.push({ pagePt, lat, lon });
   }
+
+  // A sheet across the 180° line is written either way (east edge as 180.05 or
+  // as -179.95); both come out continuous from the first point, the way Logjam
+  // Web writes them. Longitudes far apart are the crossing only where the
+  // points as written run against the page (a map's longitude grows with page
+  // x) and unwrapping puts that right; a sheet written 340° wide stays as
+  // written. Guard: "a sheet across the 180° line" in parseGeoref.test.ts.
+  const lon0 = rawPoints[0].lon;
+  const unwrap = (lon: number) => lon0 + wrapLon(lon - lon0);
+  const crossing =
+    rawPoints.some((pt) => Math.abs(pt.lon - lon0) > 180) &&
+    geoOrientation(rawPoints, (lon) => lon).mirrored &&
+    geoOrientation(rawPoints, unwrap).map;
+
+  const controlPoints: GeoPdfControlPoint[] = rawPoints.map((pt) => {
+    let { lat, lon } = pt;
+    if (crossing) lon = unwrap(lon);
+    // A longitude past 180 by more than the epsilon is a crossing, never an
+    // overshoot to clamp.
+    const lonOvershoot =
+      Math.abs(lon) > 180 && Math.abs(lon) <= 180 + GPTS_CLAMP_EPSILON_DEG;
+    if (Math.abs(lat) > 90 || lonOvershoot) {
+      lat = Math.max(-90, Math.min(90, lat));
+      if (lonOvershoot) lon = Math.max(-180, Math.min(180, lon));
+      if (!quirks.includes("gpts-out-of-range"))
+        quirks.push("gpts-out-of-range");
+    }
+    return { pagePt: pt.pagePt, lonLat: { lon, lat } };
+  });
 
   // Collinear control points cannot anchor an affine fit.
   const [p0, p1] = [controlPoints[0].pagePt, controlPoints[1].pagePt];

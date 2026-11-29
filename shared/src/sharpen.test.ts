@@ -109,6 +109,23 @@ describe("terrainTileArchive", () => {
     expect(route("slope", 17, 120396, 77600)).toBe("absent");
   });
 
+  // Mutation: drop the `wrapTileX` call in `terrainTileArchive`, and a column
+  // past the 180° line finds no area on the far side of it.
+  it("routes a column past the 180° line as the one it wraps to", () => {
+    const far = area({ id: "far", tiles15: [0, 19400, 3, 19403] });
+    const near = area({
+      id: "near",
+      tiles15: [2 ** 15 - 4, 19400, 2 ** 15 - 1, 19403],
+    });
+    expect(route("heights", 15, 2 ** 15, 19400, [far, near])).toBe("far");
+    expect(route("heights", 15, 2 ** 15 + 4, 19400, [far, near])).toBe(
+      "statewide",
+    );
+    expect(route("heights", 15, -1, 19400, [far, near])).toBe("near");
+    expect(route("slope", 16, 2 ** 16 + 1, 2 * 19400, [far, near])).toBe("far");
+    expect(route("contours", 14, 2 ** 14, 9700, [far, near])).toBe("far");
+  });
+
   // Mutations: an off-by-one at either edge of the inclusive range, at z15
   // or at a descendant.
   it("holds exactly the range's tiles and their descendants", () => {

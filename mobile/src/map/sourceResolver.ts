@@ -244,7 +244,12 @@ function localArtifactSource(
     }),
     ...(artifact.minzoom != null && { minZoom: artifact.minzoom }),
     ...(artifact.maxzoom != null && { maxZoom: artifact.maxzoom }),
-    ...(artifact.bbox != null && { bounds: artifact.bbox }),
+    // A box over the 180° line (east past 180) has no bounds a tile source
+    // takes: it is left out, and the source loads whole. Guard: "leaves
+    // `bounds` off a sheet across the 180° line" in sourceResolver.test.ts.
+    ...(artifact.bbox != null &&
+      artifact.bbox[0] >= -180 &&
+      artifact.bbox[2] <= 180 && { bounds: artifact.bbox }),
     ...(attribution && { attribution }),
     origin: "local",
   };
