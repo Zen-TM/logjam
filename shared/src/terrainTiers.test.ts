@@ -5,6 +5,7 @@ import { layerIn, type Region } from "./regions.js";
 import { terrainTileArchive, type SharpenedArea } from "./sharpen.js";
 import { SIM_NZ, SIM_UTAH, SIM_WORLD } from "./simRegions.js";
 import {
+  CLAIM_ZOOM,
   claimAt,
   claimMeets,
   regionClaim,
@@ -59,8 +60,8 @@ const area = (over: Partial<SharpenedArea>): SharpenedArea => {
 };
 
 describe("regionClaim", () => {
-  // Mutation: claim the archive's coverage box instead of the border rings'
-  // boxes, and the sea between New Zealand's two islands is the region's.
+  // Mutation: return one box round every ring's box from `regionClaim`, and
+  // the sea between New Zealand's two islands is the region's.
   it("holds each border ring's box, not the one box round them", () => {
     const hillshade = layerIn(SIM_NZ, "hillshade")!;
     const ranges = regionClaim(SIM_NZ, hillshade);
@@ -73,8 +74,9 @@ describe("regionClaim", () => {
     expect(claimMeets(ranges, 15, between.x, between.y)).toBe(false);
   });
 
-  // Mutation: leave the archive's coverage out of the cut, and a ring that
-  // reaches past what the archive was built for claims tiles it cannot read.
+  // Mutation: delete the four `Math.max`/`Math.min` lines that cut a ring's box
+  // to the coverage in `regionClaim`, and a ring that reaches past what the
+  // archive was built for claims tiles it cannot read.
   it("stops at the archive's coverage", () => {
     const hillshade = layerIn(SIM_NZ, "hillshade")!;
     const coverage = [169.25, -44.08, 169.27, -44.06] as const;
@@ -85,7 +87,8 @@ describe("regionClaim", () => {
     ]);
   });
 
-  // Mutation: count a ring that only touches the coverage's edge from outside.
+  // Mutation: delete the `continue` on a ring outside the coverage in
+  // `regionClaim`, and it claims a range of tiles the archive has none of.
   it("drops a ring outside the archive's coverage", () => {
     const hillshade = layerIn(SIM_NZ, "hillshade")!;
     const elsewhere = { ...hillshade, coverage: [0, 0, 1, 1] as const };
@@ -93,9 +96,26 @@ describe("regionClaim", () => {
   });
 });
 
+describe("the 180° line", () => {
+  // Mutation: read the column as it comes (drop `wrapTileX` in `claimMeets`),
+  // and a sheet laid out past the line is told the region's ground is the
+  // world's, on the half it has wrapped to.
+  it("reads a column past the line as the one it wraps to", () => {
+    const ranges = regionClaim(SIM_NZ, layerIn(SIM_NZ, "slope")!);
+    for (const z of [9, 15, 16]) {
+      const { x, y } = tileAt(MAKARORA[0], MAKARORA[1], z);
+      for (const turn of [-1, 1])
+        expect(claimMeets(ranges, z, x + turn * 2 ** z, y)).toBe(true);
+      expect(claimMeets(ranges, z, x + 2 ** z + 4 * 2 ** (z - 8), y)).toBe(
+        false,
+      );
+    }
+  });
+});
+
 describe("claimMeets", () => {
-  // Mutation: read a shallow tile's x and y as z15 ones, or a deep tile's as
-  // its own: either misses the ground the claim is over.
+  // Mutation: read a deep tile's x and y as z15 ones (drop the shift in
+  // `claimMeets`), and a tile of z16 or deeper never meets the claim.
   it("asks a tile of any zoom against the z15 ranges", () => {
     const ranges = regionClaim(SIM_NZ, layerIn(SIM_NZ, "slope")!);
     for (const z of [8, 11, 15, 16, 17]) {
@@ -105,24 +125,36 @@ describe("claimMeets", () => {
     }
   });
 
-  // Mutation: round a shallow tile's range in (>> on the far edge only).
-  it("agrees with claimAt, the range a source's bounds are drawn from", () => {
+  // Mutation: take one off the far edge of the range `claimAt` gives (the
+  // `>> s` of `range[2]`), and a tile that holds part of the claim at its far
+  // edge is told it does not.
+  it("meets a tile of a shallower zoom exactly when it holds a z15 tile of the claim", () => {
     const [range] = regionClaim(SIM_NZ, layerIn(SIM_NZ, "slope")!);
+    let checked = 0;
     for (const z of [8, 10, 12, 14, 15]) {
+      const s = CLAIM_ZOOM - z;
       const [x0, y0, x1, y1] = claimAt(range!, z);
       for (let x = x0 - 1; x <= x1 + 1; x++)
-        for (let y = y0 - 1; y <= y1 + 1; y++)
-          expect(claimMeets([range!], z, x, y)).toBe(
-            x >= x0 && x <= x1 && y >= y0 && y <= y1,
-          );
+        for (let y = y0 - 1; y <= y1 + 1; y++) {
+          const holds =
+            x << s <= range![2] &&
+            ((x + 1) << s) - 1 >= range![0] &&
+            y << s <= range![3] &&
+            ((y + 1) << s) - 1 >= range![1];
+          expect(claimMeets([range!], z, x, y), `z${z} ${x},${y}`).toBe(holds);
+          checked++;
+        }
     }
+    expect(checked).toBeGreaterThan(100);
   });
 });
 
 describe("terrainTileSource", () => {
   for (const key of ["hillshade", "slope"] as const) {
-    // Mutations: answer the region where it does not meet the claim (the world
-    // tier disappears round it), or the world inside it (two shadings).
+    // Mutations: drop the claim test from the region's branch in
+    // `terrainTileSource` (the region answers wherever it is asked, and the
+    // world tier disappears round it), or make that branch never hold (the
+    // world answers inside the region, two shadings).
     it(`reads a ${key} tile inside the region from the region and one outside from the world`, () => {
       for (const z of [9, 12, 15, 16])
         expect(answer(key, MAKARORA, z)).toBe(
@@ -133,8 +165,8 @@ describe("terrainTileSource", () => {
       expect(answer(key, KAUAERANGA, 12)).toBe("statewide");
     });
 
-    // Mutation: ask the world for a zoom it has no tiles at, and the renderer
-    // never falls back to the parent over the ground the region leaves.
+    // Mutation: answer "world" without the zoom test, and the renderer never
+    // falls back to the parent over the ground the region leaves.
     it(`leaves a ${key} tile past the world's zooms to its parent outside the region`, () => {
       const world = layerIn(WORLD_WITH_SLOPE, key)!;
       expect(answer(key, BETWEEN, world.maxzoom)).toBe("world");
@@ -143,7 +175,7 @@ describe("terrainTileSource", () => {
     });
   }
 
-  // Mutation: let the region answer below its own first zoom, and a map
+  // Mutation: drop `z >= mine.minzoom` from the region's branch, and a map
   // zoomed out over it draws nothing where the world has tiles.
   it("reads the world below the region's first zoom", () => {
     const late: Region = {
@@ -159,18 +191,16 @@ describe("terrainTileSource", () => {
     expect(where(11)).toBe("statewide");
   });
 
-  // Mutation: let a world that declares only the other layer answer this one
-  // (the slope bands would draw nothing outside the region, where the region
-  // has no tile either way, but the router would read a file that is not
-  // there).
+  // Mutation: read the world's hillshade archive for every `key`, and the
+  // router asks a world that declares no slope for slope tiles it has not got.
   it("leaves a layer the world lacks to the region alone", () => {
     expect(answer("slope", BETWEEN, 12, [], SIM_WORLD)).toBe("statewide");
     expect(answer("hillshade", BETWEEN, 12, [], SIM_WORLD)).toBe("world");
   });
 
-  // Mutation: let the region win over an area (a tile in an area then shades
-  // twice), or the world win over one outside the claim (an area whose box
-  // runs past the border).
+  // Mutations: take no area in `terrainTileSource` (a tile in an area then
+  // shades twice), or only an area inside the claim (an area whose box runs
+  // past the border is drawn from the world's tile).
   it("reads a tile an area holds from the area, before the region and the world", () => {
     const held = area({});
     expect(answer("hillshade", MAKARORA, 15, [held])).toBe("a");
@@ -189,9 +219,9 @@ describe("terrainTileSource", () => {
     expect(answer("hillshade", BETWEEN, 15, [away])).toBe("a");
   });
 
-  // Mutation: let the world's presence change an answer where it declares
-  // nothing (prod: EMPTY_WORLD), and NSW's tiles are read differently from
-  // today's.
+  // Mutation: take the claim path whenever a world is given
+  // (`!theirs && !world` in place of `!theirs`), and NSW's tiles are read
+  // differently from today's where the world declares nothing (prod).
   it("answers as terrainTileArchive does where the world has no archive", () => {
     const bare = { ...SIM_WORLD, terrain: {} };
     const held = area({});
@@ -211,8 +241,8 @@ describe("terrainTileSource", () => {
     expect(checked).toBeGreaterThan(100);
   });
 
-  // Mutation: a region drawn as its own world (the world entry's tiles),
-  // which would claim nothing and answer "world" for every tile.
+  // Mutation: drop the `world.id !== region.id` test, and the world's own
+  // entry, which claims nothing, answers "world" for every tile.
   it("reads the world's own tiles from the world, with nothing under it", () => {
     const { x, y } = tileAt(BETWEEN[0], BETWEEN[1], 10);
     expect(
@@ -220,8 +250,8 @@ describe("terrainTileSource", () => {
     ).toBe("statewide");
   });
 
-  // Mutation: key the claim on the region and not its archive, and Utah's
-  // tiles are told apart by New Zealand's rings.
+  // Mutation: cache one claim for every archive (a single key in `claims`),
+  // and Utah's tiles are told apart by New Zealand's rings.
   it("tells one region's ground from another's", () => {
     const utah = tileAt(-112.945, 37.285, 12);
     expect(

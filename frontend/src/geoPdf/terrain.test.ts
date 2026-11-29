@@ -206,12 +206,12 @@ describe("vectorReadZoom", () => {
   });
 });
 
-// Made-up areas: one z14 tile's worth of z15 tiles, x 60000–60001, y
-// 39000–39001. The z15 column to their east (60002) is outside every area.
+// Made-up areas: one z14 tile's worth of z15 tiles, x 20000–20001, y
+// 39000–39001. The z15 column to their east (20002) is outside every area.
 const area = (zmax: 16 | 17, id = `area-${zmax}`): SharpenedArea => ({
   id,
   zmax,
-  tiles15: [60000, 39000, 60001, 39001],
+  tiles15: [20000, 39000, 20001, 39001],
   coverage: [0, 0, 0, 0],
   contours: true,
   credit: "Elevation: derived from a made-up survey. CC BY 3.0 AU.",
@@ -223,7 +223,7 @@ function acrossTheEdge(z: number, rows = 1): TileCoord[] {
   const k = 2 ** (z - 15);
   const tiles: TileCoord[] = [];
   for (let y = 39000 * k; y < 39000 * k + rows; y++)
-    for (let x = 60001 * k; x < 60003 * k; x++) tiles.push({ z, x, y });
+    for (let x = 20001 * k; x < 20003 * k; x++) tiles.push({ z, x, y });
   return tiles;
 }
 
@@ -257,7 +257,7 @@ describe("terrainGrid", () => {
     const decoded = decode(reads, (r) => (r.source === STATEWIDE ? 10 : 40));
     const grid = terrainGrid(
       17,
-      60001 * 4,
+      20001 * 4,
       39000 * 4,
       8,
       1,
@@ -280,7 +280,7 @@ describe("terrainGrid", () => {
     const tiles = acrossTheEdge(z, 2);
     const read = terrainTileReader([area(17)], "heights", 15);
     const reads = terrainTileReads(tiles, z, read, true);
-    const x0 = 60001 * 4 * 256;
+    const x0 = 20001 * 4 * 256;
     const y0 = 39000 * 4 * 256;
     // Metres at a z17 pixel centre: a steady slope, facing south-east.
     const height = (gx: number, gy: number) =>
@@ -294,7 +294,7 @@ describe("terrainGrid", () => {
     });
     const grid = terrainGrid(
       z,
-      60001 * 4,
+      20001 * 4,
       39000 * 4,
       8,
       2,
@@ -342,12 +342,63 @@ describe("terrainReadZoom", () => {
     const on = {
       north: lat(39000),
       south: lat(39001),
-      west: tileWest(60001.5),
-      east: tileWest(60002.5),
+      west: tileWest(20001.5),
+      east: tileWest(20002.5),
     };
-    const off = { ...on, west: tileWest(60003.5), east: tileWest(60004.5) };
+    const off = { ...on, west: tileWest(20003.5), east: tileWest(20004.5) };
     expect(areasOnPage([area(17)], on)).toHaveLength(1);
     expect(areasOnPage([area(17)], off)).toHaveLength(0);
+  });
+});
+
+describe("a sheet across the 180° line", () => {
+  const last = 2 ** 15 - 1;
+  const at = (id: string, x0: number, x1: number): SharpenedArea => ({
+    ...area(17, id),
+    tiles15: [x0, 39000, x1, 39001],
+  });
+  const lat = tileY2lat(39000.5, 15);
+  const lonOf = (x: number) => (x / 2 ** 15) * 360 - 180;
+  const across = {
+    north: lat + 0.001,
+    south: lat - 0.001,
+    west: lonOf(last - 1.5),
+    east: lonOf(2 ** 15 + 1.5),
+  };
+
+  // Mutation: compare the sheet's tile range against the areas' as it is
+  // (drop the `[-turn, 0, turn]` copies in `areasOnPage`), and an area on the
+  // far side of the line is left out, so its sharper tiles never print.
+  it("finds the areas on both sides of the 180° line", () => {
+    const east = at("east", last - 2, last);
+    const west = at("west", 0, 2);
+    const away = at("away", 1000, 1002);
+    const ids = areasOnPage([east, west, away], across).map((a) => a.id);
+    expect(ids).toEqual(["east", "west"]);
+    // The same sheet picked in the other world copy.
+    const under = {
+      ...across,
+      west: across.west - 360,
+      east: across.east - 360,
+    };
+    expect(areasOnPage([east, west, away], under).map((a) => a.id)).toEqual([
+      "east",
+      "west",
+    ]);
+  });
+
+  // Mutation: drop the wrap in `terrainTileArchive`, and the tile past the
+  // line reads statewide beside the area that holds its far side.
+  it("reads a tile past the line from the area on the far side, keeping its column", () => {
+    const west = at("west", 0, 2);
+    const read = terrainTileReader([west], "slope", 15);
+    const tile = read(16, 2 ** 16 + 1, 2 * 39000);
+    expect(tile).toEqual({
+      source: "west",
+      z: 16,
+      x: 2 ** 16 + 1,
+      y: 2 * 39000,
+    });
   });
 });
 
@@ -356,8 +407,8 @@ describe("contourTilesBySource", () => {
   // no contour archive (`contours: false`) to their own.
   it("reads each contour tile from the first area with contours that holds it, else statewide", () => {
     const tiles = [
-      { z: 14, x: 30000, y: 19500 }, // the areas' z14 tile
-      { z: 14, x: 30001, y: 19500 }, // east of every area
+      { z: 14, x: 10000, y: 19500 }, // the areas' z14 tile
+      { z: 14, x: 10001, y: 19500 }, // east of every area
     ];
     const none = { ...area(17, "no-contours"), contours: false };
     const grouped = contourTilesBySource([none, area(16)], tiles);

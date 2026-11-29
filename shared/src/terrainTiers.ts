@@ -11,6 +11,7 @@
 //
 // PRIVACY: an area's tile range says where its owner surveyed. Nothing here
 // logs.
+import { wrapTileX } from "./geoPdfTileMath.js";
 import { lonLatToTile } from "./mapRegionEstimate.js";
 import { layerIn, type Region, type TerrainArchive } from "./regions.js";
 import {
@@ -92,7 +93,11 @@ export function claimAt(range: TileRange, z: number): TileRange {
   return [range[0] >> s, range[1] >> s, range[2] >> s, range[3] >> s];
 }
 
-/** Whether tile (`z`, `x`, `y`) meets the claim: it holds, or is inside, a range. */
+/**
+ * Whether tile (`z`, `x`, `y`) meets the claim: it holds, or is inside, a
+ * range. A column past the 180° line is the one the world holds there
+ * (`wrapTileX`).
+ */
 export function claimMeets(
   ranges: readonly TileRange[],
   z: number,
@@ -100,7 +105,8 @@ export function claimMeets(
   y: number,
 ): boolean {
   const s = z - CLAIM_ZOOM;
-  const [cx, cy] = s >= 0 ? [x >> s, y >> s] : [x, y];
+  const col = wrapTileX(x, z);
+  const [cx, cy] = s >= 0 ? [col >> s, y >> s] : [col, y];
   return ranges.some((range) => {
     const [x0, y0, x1, y1] = s >= 0 ? range : claimAt(range, z);
     return cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1;

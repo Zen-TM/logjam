@@ -252,7 +252,12 @@ function localArtifactSource(
     }),
     ...(artifact.minzoom != null && { minZoom: artifact.minzoom }),
     ...(artifact.maxzoom != null && { maxZoom: artifact.maxzoom }),
-    ...(artifact.bbox != null && { bounds: artifact.bbox }),
+    // A box over the 180° line (east past 180) has no bounds a tile source
+    // takes: it is left out, and the source loads whole. Guard: "leaves
+    // `bounds` off a sheet across the 180° line" in sourceResolver.test.ts.
+    ...(artifact.bbox != null &&
+      artifact.bbox[0] >= -180 &&
+      artifact.bbox[2] <= 180 && { bounds: artifact.bbox }),
     ...(attribution && { attribution }),
     origin: "local",
   };
@@ -553,8 +558,8 @@ function routeTerrain(
   // holds no heights beyond its edge. Upgrade: fill a region tile's no-data
   // pixels from the world's tile, which here means decoding the PNG by hand
   // (`mobile/src/offline/demPng.ts`) in a tile source of our own: no protocol hook sits between
-  // the map and the archive, as one does in Logjam Web. ADR 0051 (Update on
-  // drawing the world tier round a region) names it.
+  // the map and the archive, as one does in Logjam Web. ADR 0051's
+  // 2026-11-30 Update names it.
   const claim = under ? regionClaim(region, archive) : undefined;
   const sourceOf = (
     id: string,

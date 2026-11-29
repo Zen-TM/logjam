@@ -157,8 +157,7 @@ export async function terrainTile(
   // holds no heights beyond its edge. Upgrade: fill a region tile's no-data
   // pixels from the world's tile here, decoding both in this handler, as
   // `terrainGrid` (frontend/src/geoPdf/terrain.ts) does for a sharpened area
-  // on the print. Guard: none; ADR 0051 (Update on drawing the world tier
-  // round a region) names it.
+  // on the print. ADR 0051's 2026-11-30 Update names it.
   const world = routedRegions.find(({ id }) => id === WORLD.id) ?? null;
   const answer =
     key === "contours"

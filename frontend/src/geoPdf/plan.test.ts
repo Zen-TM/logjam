@@ -3,6 +3,8 @@ import {
   lat2tileY,
   lon2tileX,
   getMapDimensions,
+  wrapTileX,
+  type Region,
   NSW_REGION,
   RASTER_TEMPLATE_DEFAULTS,
   SIM_NZ,
@@ -335,5 +337,58 @@ describe("vectorBasemap", () => {
     expect(paths(statewideReads(sheet, terrain))).toEqual([
       SIM_NZ.vector!.archivePath,
     ]);
+  });
+});
+
+describe("a sheet across the 180° line", () => {
+  // Made-up ground, a ring each side of the line as a region's borders are cut.
+  const fiji: Region = {
+    ...SIM_NZ,
+    id: "fiji",
+    borders: [
+      [
+        [177, -19],
+        [180, -19],
+        [180, -16],
+        [177, -16],
+      ],
+      [
+        [-180, -19],
+        [-178, -19],
+        [-178, -16],
+        [-180, -16],
+      ],
+    ],
+  };
+  const extent = { north: -17, south: -17.06, east: 180.03, west: 179.97 };
+
+  // Mutation: push `wrapTileX(x, zoom)` in place of `x` in
+  // `computeTileToMapTransform`'s tile list: the far half is laid over the
+  // near one's pixels, and the columns no longer run on past the world's edge.
+  it("keeps its tiles on one row of unwrapped columns, in a region that spans the line", () => {
+    const sheet = sheetTerrain(extent, [fiji]);
+    expect(sheet.heights).toBe(SIM_NZ.terrain.hillshade);
+    const reads = statewideReads(
+      input({ extent, scale: 50000 }, [], { lat: -17, lon: 180 }),
+      sheet,
+    );
+    expect(reads.length).toBeGreaterThan(0);
+    for (const path of paths(reads)) {
+      const columns = [
+        ...new Set(reads.filter((r) => r.path === path).map((r) => r.x)),
+      ];
+      const z = reads.find((r) => r.path === path)!.z;
+      const n = 2 ** z;
+      // Every column of the sheet is next to the one before it, across the line.
+      expect(Math.max(...columns) - Math.min(...columns)).toBe(
+        columns.length - 1,
+      );
+      expect(Math.max(...columns)).toBeGreaterThanOrEqual(n);
+      // And each wraps to a tile the archive holds, on both sides of the line.
+      const wrapped = columns.map((x) => wrapTileX(x, z));
+      expect(wrapped.every((x) => x >= 0 && x < n)).toBe(true);
+      expect(wrapped).toContain(0);
+      expect(wrapped).toContain(n - 1);
+    }
   });
 });

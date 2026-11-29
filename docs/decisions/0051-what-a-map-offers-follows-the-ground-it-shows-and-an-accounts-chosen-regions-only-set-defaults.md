@@ -51,7 +51,8 @@ read, none of them a location.)
   a strait or a gap between rings is outside the region.
 - **The declaration's shape.** A region's border is a list of rings; the
   worldwide entry `WORLD` sits outside `REGIONS`; and a map draws one region
-  at a time.
+  at a time (updated 2026-11-30: except the hillshade, slope and 3D heights,
+  drawn tile by tile; see the 2026-11-30 Update).
 - **Update 2026-11-15: a printed sheet's Terrain comes from one region.** A
   GeoPDF takes its hillshade, slope, contours and Land from the one region
   `regionInView` picks for the sheet's box (`sheetTerrain` in
@@ -142,7 +143,8 @@ read, none of them a location.)
   ("startingView") and `frontend/e2e/sharpen-region.spec.ts`. Everything else above stands.
 - **Update 2026-11-16: a link to an existing job is judged by the job.** The
   `?topoJob=<id>` link in the completion and failure emails opens the sharpen
-  dialog through `sharpenOfferForJob` (`shared/src/sharpen.ts`), not
+  dialog (updated 2026-11-29: only the failure email's does; see the last
+  Update) through `sharpenOfferForJob` (`shared/src/sharpen.ts`), not
   `sharpenOfferFor`: the job exists, so sharpening was offered where it ran,
   whatever ground the map shows, and "Not available here" belongs to starting a
   new sharpen. It is the job's own offer when the footprint's centre is in a
@@ -153,11 +155,10 @@ read, none of them a location.)
   is dropped when the dialog closes and when the user goes off to draw an
   area, so a later open is judged by the map or the drawn box. Guards:
   `shared/src/sharpen.test.ts` ("sharpenOfferForJob") and
-  `frontend/e2e/sharpen-region.spec.ts` ("a completion link opens the dialog
-  over ground the map's region cannot sharpen", "a failure link, whose job has
-  no footprint, opens the dialog the same way", "a link's job does not decide
-  the dialog once the user goes off to draw an area"). Everything else above
-  stands.
+  `frontend/e2e/sharpen-region.spec.ts` ("a failure link, whose job has no
+  footprint, opens the dialog over ground the map's region cannot sharpen", "a
+  link's job does not decide the dialog once the user goes off to draw an
+  area"). Everything else above stands.
 - **Update 2026-11-16: an area export's rasters come from one region.** An
   area export (GeoTIFF, GeoPackage, MBTiles) reads its heights, slope and
   contours from the one region `areaExportRegion` (`shared/src/areaExport.ts`)
@@ -170,6 +171,37 @@ read, none of them a location.)
   worker reads the archives from") and `topo/tests/test_regions.py`
   (`TestExportRegion`), both reading `shared/src/__fixtures__/export-region.json`.
   Everything else above stands.
+- **Update 2026-11-29: a completion link opens Sharpened areas.** The
+  `?topoJob=<id>` link in the completion email opens Layers on Sharpened
+  areas, where the finished area is listed, whatever the map shows; the
+  failure email's link keeps opening the sharpen dialog, because a failed job
+  is not in that list, and is judged by the job as the Update above says. The
+  page chooses by the fetched job's status (`frontend/src/components/App.tsx`),
+  and the emails' addresses are unchanged. Guard:
+  `frontend/e2e/sharpen-region.spec.ts` ("a completion link opens Sharpened
+  areas, whatever ground the map shows"). Everything else above stands.
+- **Update 2026-11-30: the hillshade, slope and 3D heights are drawn tile by
+  tile, each from the finest archive that holds it.** Where the world declares
+  one of these layers, `terrainTileSource` (`shared/src/terrainTiers.ts`)
+  answers every tile of the region in view: the first sharpened area that holds
+  it, else the region's archive where the tile meets the region's claim (a box
+  round each border ring, cut to the archive's coverage: `regionClaim`), else
+  the world's, so the world tier stays drawn round a region's ground and no
+  pixel is shaded twice. Logjam Web asks it in its terrain router; Logjam GPS
+  cuts its sources along the same claim (`mobile/src/map/terrainRoutes.ts`).
+  Prod's world declares no heights, so over New South Wales every source and
+  request is what it was. The contours, Land, Fire history, Coverage and the
+  vector basemap still come from the one region in view, and what a switch
+  offers is still `regionInView`'s. Along a region's border a strip up to one
+  tile wide can stay blank where the region's tile holds no heights beyond its
+  edge; filling a region tile's no-data pixels from the world's tile (as
+  `terrainGrid` in `frontend/src/geoPdf/terrain.ts` does for a sharpened area
+  on a printed sheet) is the upgrade if the strip shows on a real border.
+  Guards: `shared/src/terrainTiers.test.ts` ("terrainTileSource": "reads a
+  hillshade tile inside the region from the region and one outside from the
+  world"), `frontend/src/components/map/terrainRouter.test.ts` ("the world tier
+  under a region") and `mobile/src/map/sourceResolver.test.ts` ("puts the
+  world tier round a region"). Everything else above stands.
 
 ## Consequences
 
@@ -179,7 +211,8 @@ read, none of them a location.)
 - **Negative: one region is drawn at a time.** A map keeps one source for each
   Terrain layer, its id carrying the region id, so with two regions side by
   side on screen only the one under the centre draws its Terrain group and
-  vector basemap. No planned region is adjacent to NSW. The upgrade is a
+  vector basemap (updated 2026-11-30: its hillshade, slope and 3D heights are
+  routed tile by tile, and the world tier fills the ground round it). No planned region is adjacent to NSW. The upgrade is a
   source for each region for each layer, which multiplies every map source
   and layer id by the number of regions in both clients.
 - **Negative:** with one region in prod, a layer switch outside NSW reads "Not
@@ -203,10 +236,20 @@ read, none of them a location.)
   made, would read "Not available here" for a job that exists. Rejected: the
   off state is about starting a new sharpen, and the email's link is about an
   existing job.
+- **Opening the sharpen dialog from a completion link** (the Update of
+  2026-11-16, for both emails). Rejected: the dialog starts a new sharpen, and
+  a person following a "your area is ready" email wants the area, which
+  Sharpened areas lists with its actions.
 - **A source for each region on screen at once.** No gap at a border and no
   ceiling. Rejected for now: it multiplies sources and layer ids in both
   clients for a case no planned region has. Revisit when two regions are
   adjacent.
+- **Filling a region tile's no-data pixels from the world's tile** (the tile
+  rule in the 2026-11-30 Update, without its strip). No blank strip along a
+  border. Rejected for now: Logjam Web would decode both tiles in its protocol
+  handler, and Logjam GPS, which has no such hook, would decode PNGs by hand
+  (`mobile/src/offline/demPng.ts`), for a strip no one has seen on a real
+  border. Revisit when it shows.
 - **Every region touching the printed sheet** (the rule above, without its
   exception). A sheet over two regions would print both sides from their own
   archives. Rejected for now: the planner, the renderer's strips and the

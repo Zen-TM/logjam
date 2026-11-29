@@ -341,9 +341,9 @@ describe("the world tier under a region", () => {
   const INSIDE = [169.25, -44.05] as const;
   const OUTSIDE = [172.5, -40.5] as const;
 
-  // Mutations: answer the world where the region meets the claim (the
-  // region's ground reads the coarse world, as the demo showed), or the
-  // region where it does not (the world tier round it disappears).
+  // Mutations: ask `terrainTileSource` with no world in `terrainTile` (the
+  // world tier round the region disappears), or read the world's tile from the
+  // region's archive path.
   it("reads a tile inside the region from the region and one outside from the world", async () => {
     setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
     held.set(NZ, new Set([9, 12]));
@@ -355,8 +355,8 @@ describe("the world tier under a region", () => {
     expect(await at(...OUTSIDE, 9)).toBe(`${WORLD_URL}@9`);
   });
 
-  // Mutation: let the region answer before an area (drop `areaHolding`'s
-  // turn in `terrainTileSource`), and a tile in an area is shaded twice.
+  // Mutation: hand `terrainTileSource` no areas in `terrainTile`, and a tile
+  // in an area is read from the region and shaded twice.
   it("reads a tile an area holds from the area, inside the region", async () => {
     const { x, y } = tile(...INSIDE, 15);
     const nzArea: SharpenedOverlay = {
@@ -372,8 +372,9 @@ describe("the world tier under a region", () => {
     expect(await at(...INSIDE, 15)).toBe(`${nzArea.heightsUrl}@15`);
   });
 
-  // Mutation: ask the world for a zoom it has no tile at, and the map never
-  // draws the parent over the ground the region leaves.
+  // Mutation: ask `terrainTileSource` with no world in `terrainTile`, and a
+  // tile outside the region past the world's zooms is answered from the
+  // region's archive, not left to its parent.
   it("leaves a tile past the world's zooms to its parent outside the region", async () => {
     setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
     const top = SIM_WORLD.terrain.hillshade!.maxzoom;
@@ -384,8 +385,9 @@ describe("the world tier under a region", () => {
     );
   });
 
-  // Mutation: let the world file's failure through (drop `own` from the
-  // catch), and a missing world archive tears down the region's layer with it.
+  // Mutation: replace `own` in `terrainTile`'s catch with `true` (every
+  // archive's failure goes through), and a missing world archive tears down
+  // the region's layer with it.
   it("draws past a world archive that fails, and lets the region's through", async () => {
     setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
     failing.set(WORLD_URL, new Error("Bad response code: 404"));
@@ -394,8 +396,8 @@ describe("the world tier under a region", () => {
     await expect(at(...INSIDE, 12)).rejects.toThrow("Bad response code: 404");
   });
 
-  // Mutation: route NSW through the world check whatever the world declares
-  // (prod's declares nothing), and a tile asked of NSW's archive in prod is
+  // Mutation: take the claim path of `terrainTileSource` whenever a world is
+  // given (`!theirs && !world`), and a tile asked of NSW's archive in prod is
   // answered from another file, or absent where NSW's own is not.
   it("asks NSW's archive for every tile exactly as before, where the world declares nothing", async () => {
     let checked = 0;

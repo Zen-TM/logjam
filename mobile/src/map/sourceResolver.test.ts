@@ -374,6 +374,32 @@ describe("imports (always local)", () => {
     expect(r.bounds).toEqual([150, -34, 151, -33]);
   });
 
+  // Mutation: drop the `artifact.bbox[2] <= 180` test in `localArtifactSource`
+  // and the box east of 180 goes to the tile source as its bounds; drop the
+  // `artifact.bbox[0] >= -180` test and the box west of -180 does.
+  it.each([
+    ["east of 180", [179.95, -17.1, 180.05, -17]],
+    ["west of -180", [-180.05, -17.1, -179.95, -17]],
+  ])("leaves `bounds` off a sheet across the 180° line, %s", (_name, bbox) => {
+    const [r] = resolveMapSource(
+      { kind: "geopdf-import", importId: "imp1" },
+      ctx({
+        connectivity: "offline",
+        artifacts: [
+          artifact({
+            kind: "geopdf-import",
+            logicalKey: "imp1",
+            format: "mbtiles",
+            bbox: bbox as [number, number, number, number],
+          }),
+        ],
+      }),
+    );
+    expect(r.status).toBe("ok");
+    if (r.status !== "ok") return;
+    expect(r.bounds).toBeUndefined();
+  });
+
   it("missing import registry row: unavailable", () => {
     const [r] = resolveMapSource(
       { kind: "vector-import", importId: "nope" },
@@ -1358,9 +1384,10 @@ describe("puts the world tier round a region", () => {
     ["hillshade", "hillshade"],
     ["slope", "slope"],
   ] as const) {
-    // Mutations: leave the claim out of a world band's holes (the world is
-    // drawn under the region, two shadings), or draw the region's source over
-    // the whole archive's bounds (the region over the world).
+    // Mutations: leave the claim out of a world band's holes in `worldBands`
+    // (the world is drawn under the region, two shadings), or drop `claim`
+    // from the `terrainRoutes` call in `routeTerrain` (the region's source
+    // covers the whole world, over the world's).
     it(`draws every ${key} tile from exactly the archive terrainTileSource names`, () => {
       const sources = drawn(layer);
       let seen = { region: 0, world: 0 };
@@ -1404,8 +1431,10 @@ describe("puts the world tier round a region", () => {
     });
   }
 
-  // Mutation: stop the world's top band at its own deepest zoom, and the
-  // ground round the region is blank from z14, where the region draws on.
+  // Mutation: give the world's deepest band a `layerMaxZoom` like the shallower
+  // ones (`{ min: z, max: z + 1 }` for every `z` in `worldBands`), and the
+  // ground round the region is blank from the next zoom, where the region
+  // draws on.
   it("draws the world's deepest tile larger outside the region, past its zooms", () => {
     const sources = drawn("hillshade");
     for (const z of [14, 15, 16]) {
@@ -1416,9 +1445,32 @@ describe("puts the world tier round a region", () => {
     }
   });
 
-  // Mutations: let the region's source or the world's cover a tile an area
-  // holds; or drop the areas from the world's deepest band, and an area that
-  // reaches past the region's claim is drawn over the world's larger tile.
+  // Mutation: stop the bands at the world's own deepest zoom (`top` without the
+  // `Math.min` in `worldBands`), and a world that goes deeper than z15 gets
+  // bands whose holes are read at a zoom the claim has no tiles at.
+  it("cuts a deeper world's bands at z15 and draws its tile there larger", () => {
+    const deep: Region = {
+      ...WORLD_WITH_SLOPE,
+      terrain: {
+        ...WORLD_WITH_SLOPE.terrain,
+        hillshade: { ...WORLD_WITH_SLOPE.terrain.hillshade!, maxzoom: 17 },
+      },
+    };
+    const sources = drawn("hillshade", { world: deep });
+    for (const z of [15, 16, 17]) {
+      const { x, y } = lonLatToTile(172.5, -40.5, z);
+      expect(
+        sources.filter((s) => drawsTile(s, z, x, y)).map(archiveOf),
+      ).toEqual([WORLD_ARCHIVE]);
+    }
+    for (const s of sources)
+      if (archiveOf(s) === WORLD_ARCHIVE)
+        expect(s.tileJson!.maxzoom).toBeLessThanOrEqual(15);
+  });
+
+  // Mutation: drop the areas from the world's deepest band's holes (the
+  // `z === top` line of `worldBands`), and an area that reaches past the
+  // region's claim is drawn over the world's larger tile.
   it("draws an area's tiles from the area alone", () => {
     const inside = lonLatToTile(169.25, -44.05, 15);
     const east = lonLatToTile(169.32, -44.05, 15);
@@ -1469,7 +1521,44 @@ describe("puts the world tier round a region", () => {
     }
   });
 
-  // Mutation: read the world tier offline, where a save holds none of it.
+  // Mutation: widen every claim's far edge by one tile in `regionClaim`, and
+  // a region on the 180° line gets a source whose bounds run past 180, where a
+  // tile source takes none.
+  it("gives no source bounds past the 180° line, for a region that reaches it", () => {
+    const coverage = [179, -18, 180, -16] as const;
+    const edge: Region = {
+      ...SIM_NZ,
+      borders: [
+        [
+          [179.9, -17],
+          [180, -17],
+          [180, -16.9],
+          [179.9, -16.9],
+          [179.9, -17],
+        ],
+      ],
+      terrain: {
+        ...SIM_NZ.terrain,
+        hillshade: { ...SIM_NZ.terrain.hillshade!, coverage },
+      },
+    };
+    const sources = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: edge },
+        ctx({ world: WORLD_WITH_SLOPE }),
+      ),
+    );
+    const bounded = sources.filter((s) => s.tileJson?.bounds);
+    expect(bounded.length).toBeGreaterThan(10);
+    for (const s of bounded) {
+      const [west, , east] = s.tileJson!.bounds!;
+      expect(west).toBeGreaterThanOrEqual(-180);
+      expect(east).toBeLessThanOrEqual(180);
+    }
+  });
+
+  // Mutation: drop `online &&` from `under` in `routeTerrain`, and the world
+  // tier is read offline, where a save holds none of it.
   it("draws the region's saved clips alone offline", () => {
     const saved = ctx({
       connectivity: "offline",
@@ -1494,8 +1583,9 @@ describe("puts the world tier round a region", () => {
     ).toEqual(resolveMapSource(layer, { ...saved, world: EMPTY }));
   });
 
-  // Mutation: route where the world has no heights (prod), and NSW's map
-  // reads one TileJSON per claim instead of its archive.
+  // Mutation: fall back to the region's own archive where the world has none
+  // (`layerIn(world, ...) ?? archive` for `under`), and NSW's map reads one
+  // TileJSON per claim instead of its archive.
   it("draws NSW's archive whole where the world declares nothing", () => {
     for (const layer of ["hillshade", "slope", "contours"] as const) {
       const sources = ok(
@@ -1508,8 +1598,9 @@ describe("puts the world tier round a region", () => {
     }
   });
 
-  // Mutation: route the contours (they follow the region alone, as the
-  // clients' contour spec is the region's).
+  // Mutation: drop `layer !== "contours"` from `under`, and the contours are
+  // routed with the world's hillshade under them (they follow the region
+  // alone).
   it("leaves the contours to the region", () => {
     const sources = ok(
       resolveMapSource(
@@ -1521,8 +1612,8 @@ describe("puts the world tier round a region", () => {
     expect(sources[0].tileJson).toBeUndefined();
   });
 
-  // Mutation: draw the world over the world's own entry (a map over no
-  // region), which would claim no ground and cut the world from itself.
+  // Mutation: drop `region.id !== world.id` from `under`, and the world's
+  // own entry, which claims no ground, is cut from itself.
   it("draws the world's own archive whole where no region is in view", () => {
     const sources = ok(
       resolveMapSource(

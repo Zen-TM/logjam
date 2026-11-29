@@ -137,8 +137,9 @@ const CLAIM: readonly TileRange[] = [
 ];
 
 describe("terrainRoutes with a claim", () => {
-  // Mutations: leave the claim out of the cuts (a rectangle then widens
-  // across its edge), or keep the ground it does not meet (the world's).
+  // Mutations: drop the `claim` ranges from `terrainRoutes`' cuts (a rectangle
+  // then widens across its edge), or return the answer whatever `claimMeets`
+  // says (the world's ground is kept).
   for (const layer of ["heights", "slope"] as const)
     it(`gives each ${layer} tile of the claim the archive terrainTileArchive picks, and none outside it`, () => {
       const routes = terrainRoutes(AREAS, layer, CLAIM);
@@ -159,7 +160,8 @@ describe("terrainRoutes with a claim", () => {
       expect(inside).toBeGreaterThan(120);
     });
 
-  // Mutation: count an area whose range lies outside the claim as the world's.
+  // Mutation: drop a route that is an area's where the claim is not met, and
+  // an area whose range lies outside the claim is counted as the world's.
   it("still routes an area outside the claim", () => {
     const routes = terrainRoutes([BARE, FINE], "heights", CLAIM);
     expect(routes.some((r) => r.archive === FINE)).toBe(true);
@@ -168,8 +170,9 @@ describe("terrainRoutes with a claim", () => {
 });
 
 describe("tilesOutside", () => {
-  // Mutations: read a hole's range at the wrong zoom (>> by the wrong
-  // amount), or cut at the edge of the range and not one past it.
+  // Mutations: read a hole's range at the wrong zoom (`claimAt(h, z + 1)` in
+  // `tilesOutside`), or cut at the edge of a range and not one past it (`r[hi]`
+  // for `r[hi] + 1` in `cut`).
   it("leaves exactly the tiles of the zoom that no hole meets, once each", () => {
     for (const z of [8, 11, 13, 15]) {
       const rects = tilesOutside(z, CLAIM);
@@ -195,6 +198,8 @@ describe("tilesOutside", () => {
     }
   });
 
+  // Mutation: return no rectangle for an empty hole list, and the world's
+  // tier is drawn nowhere where a region has no claim.
   it("covers the whole zoom with no hole", () => {
     expect(tilesOutside(9, [])).toEqual([[0, 0, 511, 511]]);
   });

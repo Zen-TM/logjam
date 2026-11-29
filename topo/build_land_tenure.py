@@ -25,6 +25,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Iterable, List, Set
+from worker_common import written_whole
 
 SOURCE_LAYER = "land"
 ATTRIBUTE = "TenureClass"
@@ -120,7 +121,8 @@ def main() -> None:
         # is a hole: slow on a feature this size, and it warns as much.
         env={**os.environ, "OGR_ORGANIZE_POLYGONS": "ONLY_CCW"},
     )
-    subprocess.run(tippecanoe_command(fgb, args.out, work), check=True)
+    with written_whole(args.out) as part:
+        subprocess.run(tippecanoe_command(fgb, part, work), check=True)
     fgb.unlink()
     work.rmdir()
 

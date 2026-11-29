@@ -59,6 +59,7 @@ from typing import Callable, Iterable, List, Optional, Set, Tuple
 
 import shapely
 from osgeo import gdal, ogr, osr
+from worker_common import written_whole
 
 gdal.UseExceptions()
 ogr.UseExceptions()
@@ -428,7 +429,8 @@ def build_overlay(input_path: str, out_path: Path) -> int:
                 areas += 1
         del fires
         print(f"Tiling {areas} areas → {out_path} …", flush=True)
-        subprocess.run(tippecanoe_command(lines, out_path, Path(tmp)), check=True)
+        with written_whole(out_path) as part:
+            subprocess.run(tippecanoe_command(lines, part, Path(tmp)), check=True)
     return areas
 
 

@@ -237,9 +237,10 @@ describe("terrainSourceFor", () => {
       });
     });
 
-    // Mutations: leave `under` out of the routing test (the region's source
-    // reads its archive alone and the world's heights never draw round it),
-    // or bound the source by the region's coverage (no world tile is asked for).
+    // Mutations: leave `under` out of the `shade` test in `terrainSourceFor`
+    // (the region's source reads its archive alone and the world's heights
+    // never draw round it), or bound the source by the region's coverage (no
+    // world tile is asked for).
     it("routes the region's source over the whole world where the world declares heights", async () => {
       const map = fakeMap(...MAKARORA);
       const id = await ask(map, [], opens, SIM_WORLD);
@@ -256,8 +257,9 @@ describe("terrainSourceFor", () => {
       });
     });
 
-    // Mutation: route whatever the world declares, and prod's 3D source over
-    // NSW is the router's, not the archive's it has always been.
+    // Mutation: take `shade` whatever the world declares (drop `held.length
+    // || under`), and prod's 3D source over NSW is the router's, not the
+    // archive's it has always been.
     it("reads NSW's archive whole where the world declares nothing, as prod's does", async () => {
       const map = fakeMap(...KATOOMBA);
       expect(await terrainSourceFor(map, [], opens, "https://web.test")).toBe(
@@ -270,8 +272,8 @@ describe("terrainSourceFor", () => {
       );
     });
 
-    // Mutation: lay the world over itself (drop the `region.id` test), and
-    // a map over no region reads the everywhere tier through the router.
+    // Mutation: drop the `region.id === world.id` test, and a map over no
+    // region reads the everywhere tier through the router.
     it("reads the world's own heights plain where no region is in view", async () => {
       const map = fakeMap(0, 20);
       await ask(map, [], opens, SIM_WORLD);

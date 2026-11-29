@@ -203,10 +203,10 @@ describe("the world tier under a region", () => {
   const worldShade = SIM_WORLD.terrain.hillshade!;
   const bare: Region = { ...SIM_WORLD, terrain: {} };
 
-  // Mutations: leave `under` out of the routing test (a region's hillshade and
-  // slope read its archive whole, and the world tier never draws round it),
-  // or bound the source by the region's coverage (the world's tiles are
-  // asked for nowhere outside it).
+  // Mutations: leave `under` out of the `return plain` test in `terrainEntries`
+  // (a region's hillshade and slope read its archive whole, and the world tier
+  // never draws round it), or bound the source by the region's coverage (the
+  // world's tiles are asked for nowhere outside it).
   it("routes the hillshade over the whole world where the world declares it", () => {
     const entries = terrainEntries(SIM_NZ, [], SIM_WORLD);
     const nz = SIM_NZ.terrain.hillshade!;
@@ -225,8 +225,9 @@ describe("the world tier under a region", () => {
     expect(entries.hillshade?.attribution).toContain(worldShade.creditHtml);
   });
 
-  // Mutation: route the slope whatever the world declares, and a world with
-  // no slope archive is asked for tiles it does not have.
+  // Mutation: read the world's hillshade for the slope too (`layerIn(world,
+  // "hillshade")` for every key), and a world with no slope archive is asked
+  // for slope tiles it does not have.
   it("routes the slope only where the world declares a slope archive", () => {
     expect(terrainEntries(SIM_NZ, [], SIM_WORLD).slope?.tiles).toBeUndefined();
     const withSlope: Region = {
@@ -241,8 +242,8 @@ describe("the world tier under a region", () => {
     );
   });
 
-  // Mutation: route the contours too, and a region's contour lines are read
-  // through the router from the world's archive, which has none.
+  // Mutation: drop the `key === "hillshade" || key === "slope"` test, and a
+  // region's contour lines are routed with the world's hillshade under them.
   it("leaves the contours and the overlays with the region", () => {
     const over = terrainEntries(SIM_NZ, [], SIM_WORLD);
     const alone = terrainEntries(SIM_NZ, [], bare);
@@ -250,9 +251,9 @@ describe("the world tier under a region", () => {
       expect(over[key]).toEqual(alone[key]);
   });
 
-  // Mutation: route where the world declares nothing (drop the `layerIn`
-  // test on the world), and a map over NSW reads its archive through the
-  // router in prod, a request it never made.
+  // Mutation: fall back to the region's own archive where the world has none
+  // (`layerIn(world, key) ?? archive`), and a map over NSW reads its archive
+  // through the router in prod, a request it never made.
   it("reads NSW's archives whole where the world declares nothing, as prod's world does", () => {
     for (const world of [bare, WORLD]) {
       const entries = terrainEntries(NSW_REGION, [], world);
@@ -271,17 +272,17 @@ describe("the world tier under a region", () => {
     }
   });
 
-  // Mutation: lay the world's tier over itself (drop the `region.id` test),
-  // and the world's own hillshade is read through the router.
+  // Mutation: drop the `region.id !== world.id` test, and the world's own
+  // hillshade is read through the router.
   it("draws the world's own hillshade plain", () => {
     expect(terrainEntries(SIM_WORLD, [], SIM_WORLD).hillshade?.tiles).toBe(
       undefined,
     );
   });
 
-  // Mutation: take the world's zooms out of the source's (min and max), and
-  // a map zoomed out past the region's first zoom or in past its last asks
-  // for no world tile where the world has one.
+  // Mutations: take the world's `minzoom` or its `maxzoom` out of the
+  // source's, and a map zoomed out past the region's first zoom or in past
+  // its last asks for no world tile where the world has one.
   it("covers the zooms of both archives", () => {
     const deep: Region = {
       ...SIM_WORLD,
