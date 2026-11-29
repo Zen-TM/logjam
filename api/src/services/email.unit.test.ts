@@ -20,7 +20,11 @@ const msg = { to: "u@example.com", subject: "S", text: "T", html: "<p>T</p>" };
 
 let server: SMTPServer | undefined;
 let received: string[];
-let logins: { username?: string; password?: string; secure: boolean }[];
+let logins: {
+  username?: string | null;
+  password?: string | null;
+  secure: boolean;
+}[];
 
 // An SMTP server on a free port, with the env pointing at it.
 async function listen(options: SMTPServerOptions = {}): Promise<void> {
