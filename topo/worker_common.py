@@ -50,7 +50,7 @@ def written_whole(out: Path) -> Iterator[Path]:
     the block ends cleanly and removed when it does not, so `out` is never half
     a file and a good one already there stays until a whole one replaces it.
     Every writer of a final `.pmtiles` goes through it (guard:
-    tests/test_worker_common.py `TestWrittenWhole`)."""
+    tests/test_worker_common.py `TestEveryConversionIsWrittenWhole`)."""
     part = out.with_name(f"{out.stem}.part{out.suffix}")
     part.unlink(missing_ok=True)
     try:
