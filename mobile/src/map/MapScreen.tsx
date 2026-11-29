@@ -108,7 +108,6 @@ import {
   layerIn,
   slopeReliefColor,
   SLOPE_MIN_ZOOM,
-  hillshadeExaggeration,
   zoomFadeIn,
   terrainBeforeIds,
   type TerrainLayerKey,
@@ -284,6 +283,7 @@ import { useRegions } from "../regionsPreference";
 import { effectiveBasemap, mobileBasemaps } from "./basemapMeta";
 import { offlineCoverageMask, offlineMaskBoxes } from "./offlineMask";
 import { regionShown } from "./terrainRegion";
+import { hillshadeShading } from "./terrainRoutes";
 import { DraftToolPanel } from "./DraftToolPanel";
 import { FocusPulse } from "./FocusPulse";
 import { MapToolGroup, MapToolTray, type MapTool } from "./MapToolGroup";
@@ -1662,6 +1662,13 @@ export function MapScreen({
   const landArchive = layerIn(terrainRegion, "land");
   const fireArchive = layerIn(terrainRegion, "fire");
   const hillshadeMinZoom = layerIn(terrainRegion, "hillshade")?.minzoom ?? 0;
+  // Lit from the map, not the default viewport: MapLibre Native uploads a
+  // viewport light once (hillshade_layer_tweaker.cpp), so the shading would
+  // depend on the bearing the layer mounted at. One paint for every source.
+  const hillshadePaint = {
+    "hillshade-illumination-anchor": "map",
+    "hillshade-exaggeration": hillshadeShading(hillshadeMinZoom),
+  } as const;
   const coverageArchive = layerIn(terrainRegion, "coverage");
   const contoursResolved = useMemo(
     () =>
@@ -5514,15 +5521,7 @@ export function MapScreen({
               beforeId={groundBefore[`terrain-hillshade-${r.key}`]}
               minzoom={r.layerMinZoom ?? 0}
               maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
-              // Lit from the map, not the default viewport: MapLibre Native
-              // uploads a viewport light once (hillshade_layer_tweaker.cpp), so
-              // the shading would depend on the bearing the layer mounted at.
-              paint={{
-                "hillshade-illumination-anchor": "map",
-                "hillshade-exaggeration": hillshadeExaggeration(
-                  Math.max(r.layerMinZoom ?? 0, hillshadeMinZoom),
-                ) as unknown as number,
-              }}
+              paint={hillshadePaint}
             />
           </ResolvedSource>
         ))}

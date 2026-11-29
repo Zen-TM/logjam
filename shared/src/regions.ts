@@ -985,9 +985,11 @@ function declaresAnything(region: Region): boolean {
  * // ponytail: the vector basemap, the contours and the overlays of a map draw
  * from this one region, so with two regions on screen the one under the centre
  * wins. The hillshade, slope and 3D heights are drawn tile by tile, each from
- * the finest archive that holds it (`terrainTileSource`); contours wait on
- * regions' own contour specs. Upgrade: a source per region per layer for the
- * rest.
+ * the finest archive that holds it (`terrainTileSource`), so the tile fill
+ * covers the one region in view over the world tier: a second region in the
+ * same view draws from the world until the centre moves into it. Contours
+ * wait on regions' own contour specs. Upgrade: a source per region per layer
+ * for the rest.
  */
 export function regionInView(
   view: LonLatBox,

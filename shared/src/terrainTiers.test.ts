@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { lonLatToTile } from "./mapRegionEstimate.js";
-import { layerIn, type Region } from "./regions.js";
+import { layerIn, REGIONS, WORLD, type Region } from "./regions.js";
 import { terrainTileArchive, type SharpenedArea } from "./sharpen.js";
-import { SIM_NZ, SIM_UTAH, SIM_WORLD } from "./simRegions.js";
+import { SIM_NZ, SIM_REGIONS, SIM_UTAH, SIM_WORLD } from "./simRegions.js";
 import {
   CLAIM_ZOOM,
   claimAt,
@@ -102,7 +102,7 @@ describe("the 180° line", () => {
   // world's, on the half it has wrapped to.
   it("reads a column past the line as the one it wraps to", () => {
     const ranges = regionClaim(SIM_NZ, layerIn(SIM_NZ, "slope")!);
-    for (const z of [9, 15, 16]) {
+    for (const z of [13, 15, 16]) {
       const { x, y } = tileAt(MAKARORA[0], MAKARORA[1], z);
       for (const turn of [-1, 1])
         expect(claimMeets(ranges, z, x + turn * 2 ** z, y)).toBe(true);
@@ -118,34 +118,71 @@ describe("claimMeets", () => {
   // `claimMeets`), and a tile of z16 or deeper never meets the claim.
   it("asks a tile of any zoom against the z15 ranges", () => {
     const ranges = regionClaim(SIM_NZ, layerIn(SIM_NZ, "slope")!);
-    for (const z of [8, 11, 15, 16, 17]) {
+    for (const z of [13, 15, 16, 17]) {
       const { x, y } = tileAt(MAKARORA[0], MAKARORA[1], z);
       expect(claimMeets(ranges, z, x, y)).toBe(true);
       expect(claimMeets(ranges, z, x + 4 * 2 ** (z - 8), y)).toBe(false);
     }
   });
 
-  // Mutation: take one off the far edge of the range `claimAt` gives (the
-  // `>> s` of `range[2]`), and a tile that holds part of the claim at its far
-  // edge is told it does not.
-  it("meets a tile of a shallower zoom exactly when it holds a z15 tile of the claim", () => {
+  // Mutation: round `claimAt`'s `at` outward (`range[0] >> d` for the near
+  // edge, `range[2] >> d` for the far), and a tile only partly over the claim is
+  // told it is the claim's.
+  it("holds a tile of a shallower zoom exactly when it is wholly inside a range", () => {
     const [range] = regionClaim(SIM_NZ, layerIn(SIM_NZ, "slope")!);
-    let checked = 0;
-    for (const z of [8, 10, 12, 14, 15]) {
+    let held = 0;
+    let partly = 0;
+    for (const z of [8, 10, 12, 13, 14, 15]) {
       const s = CLAIM_ZOOM - z;
-      const [x0, y0, x1, y1] = claimAt(range!, z);
+      const [x0, y0, x1, y1] = claimAt(range!, z, "out")!;
       for (let x = x0 - 1; x <= x1 + 1; x++)
         for (let y = y0 - 1; y <= y1 + 1; y++) {
-          const holds =
+          const inside =
+            x << s >= range![0] &&
+            ((x + 1) << s) - 1 <= range![2] &&
+            y << s >= range![1] &&
+            ((y + 1) << s) - 1 <= range![3];
+          expect(claimMeets([range!], z, x, y), `z${z} ${x},${y}`).toBe(inside);
+          if (inside) held++;
+          else if (
             x << s <= range![2] &&
             ((x + 1) << s) - 1 >= range![0] &&
             y << s <= range![3] &&
-            ((y + 1) << s) - 1 >= range![1];
-          expect(claimMeets([range!], z, x, y), `z${z} ${x},${y}`).toBe(holds);
-          checked++;
+            ((y + 1) << s) - 1 >= range![1]
+          )
+            partly++;
         }
     }
-    expect(checked).toBeGreaterThan(100);
+    // Floors: tiles inside, and tiles only partly over, were both checked.
+    expect(held).toBeGreaterThan(50);
+    expect(partly).toBeGreaterThan(10);
+  });
+
+  // Mutation: return the range's tiles unrounded for a range smaller than a
+  // tile (drop the `at[0] <= at[2]` test in `claimAt`), and a z8 tile is
+  // claimed by a range of a few z15 tiles, as an inverted range.
+  it("holds no tile of a zoom a range is smaller than", () => {
+    expect(claimAt([31784, 20851, 31795, 20865], 8)).toBeNull();
+    expect(claimAt([31784, 20851, 31795, 20865], 13)).toEqual([
+      7946, 5213, 7948, 5215,
+    ]);
+    expect(claimAt([31784, 20851, 31795, 20865], 15)).toEqual([
+      31784, 20851, 31795, 20865,
+    ]);
+  });
+
+  // Mutation: judge the tile at its own zoom whatever `judgedAt` says (drop
+  // `Math.min(z, judgedAt)` in `claimMeets`), and a z14 tile whose z13 parent
+  // is only partly over the claim is the region's where the world cannot be
+  // cut finer than its z13 tile.
+  it("judges a tile deeper than `judgedAt` by its ancestor there", () => {
+    const ranges = regionClaim(SIM_NZ, layerIn(SIM_NZ, "slope")!);
+    // Inside the claim at z14, but its z13 parent runs past the claim's south edge.
+    const [x, y] = [15892, 10432];
+    expect(claimMeets(ranges, 14, x, y)).toBe(true);
+    expect(claimMeets(ranges, 14, x, y, 13)).toBe(false);
+    expect(claimMeets(ranges, 14, x, y, 14)).toBe(true);
+    expect(claimMeets(ranges, 15, x * 2, y * 2, 13)).toBe(true);
   });
 });
 
@@ -156,13 +193,44 @@ describe("terrainTileSource", () => {
     // world tier disappears round it), or make that branch never hold (the
     // world answers inside the region, two shadings).
     it(`reads a ${key} tile inside the region from the region and one outside from the world`, () => {
-      for (const z of [9, 12, 15, 16])
+      for (const z of [13, 15, 16])
         expect(answer(key, MAKARORA, z)).toBe(
           z > layerIn(SIM_NZ, key)!.maxzoom ? "absent" : "statewide",
         );
       expect(answer(key, BETWEEN, 9)).toBe("world");
       expect(answer(key, BETWEEN, 13)).toBe("world");
-      expect(answer(key, KAUAERANGA, 12)).toBe("statewide");
+      expect(answer(key, KAUAERANGA, 13)).toBe("statewide");
+    });
+
+    // Mutation: hold a tile where it meets the claim at every zoom (the old
+    // rule: `claimAt` rounding outward in `claimMeets`), and a world tile only
+    // partly over a region 0.1 degrees across is replaced by one that is mostly
+    // blank.
+    it(`reads a ${key} tile only partly over the region from the world`, () => {
+      for (const z of [8, 9, 10, 11])
+        expect(answer(key, MAKARORA, z), `z${z}`).toBe("world");
+      // Kauaeranga's ring holds no whole tile until z13.
+      expect(answer(key, KAUAERANGA, 12)).toBe("world");
+      // Makarora's holds one at z12.
+      expect(answer(key, MAKARORA, 12)).toBe("statewide");
+    });
+
+    // Mutation: leave `theirs.maxzoom` out of the `claimMeets` call in
+    // `terrainTileSource`, and a z14 tile whose z13 parent is only partly over the
+    // claim is the region's, where the world's z13 tile is what is drawn larger.
+    it("leaves a tile deeper than the world's to the world's parent where that is partly over the region", () => {
+      const [x, y] = [15892, 10432];
+      const at = (world: Region) =>
+        terrainTileSource(SIM_NZ, world, [], "hillshade", 14, x, y);
+      expect(at(WORLD_WITH_SLOPE)).toBe("absent");
+      const deep: Region = {
+        ...WORLD_WITH_SLOPE,
+        terrain: {
+          ...WORLD_WITH_SLOPE.terrain,
+          hillshade: { ...WORLD_WITH_SLOPE.terrain.hillshade!, maxzoom: 15 },
+        },
+      };
+      expect(at(deep)).toBe("statewide");
     });
 
     // Mutation: answer "world" without the zoom test, and the renderer never
@@ -182,13 +250,13 @@ describe("terrainTileSource", () => {
       ...SIM_NZ,
       terrain: {
         ...SIM_NZ.terrain,
-        hillshade: { ...SIM_NZ.terrain.hillshade!, minzoom: 11 },
+        hillshade: { ...SIM_NZ.terrain.hillshade!, minzoom: 13 },
       },
     };
     const where = (z: number) =>
       answer("hillshade", MAKARORA, z, [], WORLD_WITH_SLOPE, late);
-    expect(where(10)).toBe("world");
-    expect(where(11)).toBe("statewide");
+    expect(where(12)).toBe("world");
+    expect(where(13)).toBe("statewide");
   });
 
   // Mutation: read the world's hillshade archive for every `key`, and the
@@ -253,20 +321,36 @@ describe("terrainTileSource", () => {
   // Mutation: cache one claim for every archive (a single key in `claims`),
   // and Utah's tiles are told apart by New Zealand's rings.
   it("tells one region's ground from another's", () => {
-    const utah = tileAt(-112.945, 37.285, 12);
+    const utah = tileAt(-112.945, 37.285, 13);
     expect(
       terrainTileSource(
         SIM_UTAH,
         SIM_WORLD,
         [],
         "hillshade",
-        12,
+        13,
         utah.x,
         utah.y,
       ),
     ).toBe("statewide");
     expect(
-      terrainTileSource(SIM_NZ, SIM_WORLD, [], "hillshade", 12, utah.x, utah.y),
+      terrainTileSource(SIM_NZ, SIM_WORLD, [], "hillshade", 13, utah.x, utah.y),
     ).toBe("world");
+  });
+});
+
+describe("every region's hillshade", () => {
+  // Mutation: point a simulated region's hillshade at an archive of its own
+  // (`archivePath: heights.archivePath` in `simTerrain`), and Logjam Web's
+  // router reads that archive as heights.
+  it("is its heights archive, which is how the router reads it", () => {
+    let checked = 0;
+    for (const region of [...REGIONS, WORLD, ...SIM_REGIONS, SIM_WORLD]) {
+      const { heights, hillshade } = region.terrain;
+      if (!heights || !hillshade) continue;
+      expect(hillshade.archivePath, region.id).toBe(heights.archivePath);
+      checked++;
+    }
+    expect(checked).toBeGreaterThanOrEqual(4);
   });
 });

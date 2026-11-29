@@ -60,8 +60,9 @@ export type TerrainEntry = {
  * hillshade and slope are routed too wherever `world` declares that layer, to
  * put the world tier round the region's ground, over the whole world's
  * extent; with none (prod) they read the region's archive as they always have.
- * Guard: `terrainEntries.test.ts` ("routes the hillshade and slope over the
- * world tier").
+ * Guard: `terrainEntries.test.ts` (the describe "the world tier under a
+ * region", "routes the hillshade over the whole world where the world declares
+ * it").
  */
 export function terrainEntries(
   region: Region | null,

@@ -153,11 +153,11 @@ export async function terrainTile(
   if (!archive) throw new AbsentTerrainTile();
   const held = areasInRegion(region, routedAreas);
   // ponytail: a tile is the region's or the world's whole. Along a region's
-  // border a strip up to one tile wide can stay blank where the region's tile
-  // holds no heights beyond its edge. Upgrade: fill a region tile's no-data
-  // pixels from the world's tile here, decoding both in this handler, as
-  // `terrainGrid` (frontend/src/geoPdf/terrain.ts) does for a sharpened area
-  // on the print. ADR 0051's 2026-11-30 Update names it.
+  // border a strip up to one z15 tile wide can stay blank where the region's
+  // tile holds no heights beyond its edge. Upgrade: fill a region tile's
+  // no-data pixels from the world's tile here, decoding both in this handler,
+  // as `terrainGrid` (frontend/src/geoPdf/terrain.ts) does for a sharpened
+  // area on the print: M. ADR 0051's 2026-11-30 Update names it.
   const world = routedRegions.find(({ id }) => id === WORLD.id) ?? null;
   const answer =
     key === "contours"

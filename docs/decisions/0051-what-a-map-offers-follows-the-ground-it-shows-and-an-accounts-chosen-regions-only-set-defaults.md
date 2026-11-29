@@ -184,24 +184,33 @@ read, none of them a location.)
   tile, each from the finest archive that holds it.** Where the world declares
   one of these layers, `terrainTileSource` (`shared/src/terrainTiers.ts`)
   answers every tile of the region in view: the first sharpened area that holds
-  it, else the region's archive where the tile meets the region's claim (a box
+  it, else the region's archive where the tile is the region's claim (a box
   round each border ring, cut to the archive's coverage: `regionClaim`), else
   the world's, so the world tier stays drawn round a region's ground and no
-  pixel is shaded twice. Logjam Web asks it in its terrain router; Logjam GPS
-  cuts its sources along the same claim (`mobile/src/map/terrainRoutes.ts`).
-  Prod's world declares no heights, so over New South Wales every source and
-  request is what it was. The contours, Land, Fire history, Coverage and the
-  vector basemap still come from the one region in view, and what a switch
-  offers is still `regionInView`'s. Along a region's border a strip up to one
-  tile wide can stay blank where the region's tile holds no heights beyond its
-  edge; filling a region tile's no-data pixels from the world's tile (as
-  `terrainGrid` in `frontend/src/geoPdf/terrain.ts` does for a sharpened area
-  on a printed sheet) is the upgrade if the strip shows on a real border.
-  Guards: `shared/src/terrainTiers.test.ts` ("terrainTileSource": "reads a
-  hillshade tile inside the region from the region and one outside from the
-  world"), `frontend/src/components/map/terrainRouter.test.ts` ("the world tier
-  under a region") and `mobile/src/map/sourceResolver.test.ts` ("puts the
-  world tier round a region"). Everything else above stands.
+  pixel is shaded twice. From z15 a tile is the claim's where it meets it;
+  above z15 only where it lies wholly inside one box, because the region's
+  archive holds heights a little past its box and no more, so a coarse tile it
+  only partly covers is mostly blank and the world's is read. A region shows
+  from the zoom where whole tiles fit inside it. Logjam Web asks it in its
+  terrain router; Logjam GPS cuts its sources along the same claim
+  (`mobile/src/map/terrainRoutes.ts`). Prod's world declares no heights, so
+  over New South Wales every source and request is what it was. The tile fill
+  covers the one region in view over the world tier: a second region in the
+  same view draws from the world until the centre moves into it. The contours,
+  Land, Fire history, Coverage and the vector basemap still come from the one
+  region in view, and what a switch offers is still `regionInView`'s. Along a
+  region's border a strip up to one z15 tile wide can stay blank where the
+  region's tile holds no heights beyond its edge; filling a region tile's
+  no-data pixels from the world's tile (as `terrainGrid` in
+  `frontend/src/geoPdf/terrain.ts` does for a sharpened area on a printed
+  sheet) is the upgrade if the strip shows on a real border. Guards:
+  `shared/src/terrainTiers.test.ts` ("terrainTileSource": "reads a hillshade
+  tile inside the region from the region and one outside from the world";
+  "claimMeets": "holds a tile of a shallower zoom exactly when it is wholly
+  inside a range"),
+  `frontend/src/components/map/terrainRouter.test.ts` ("the world tier under a
+  region") and `mobile/src/map/sourceResolver.test.ts` ("puts the world tier
+  round a region"). Everything else above stands.
 
 ## Consequences
 
@@ -211,10 +220,11 @@ read, none of them a location.)
 - **Negative: one region is drawn at a time.** A map keeps one source for each
   Terrain layer, its id carrying the region id, so with two regions side by
   side on screen only the one under the centre draws its Terrain group and
-  vector basemap (updated 2026-11-30: its hillshade, slope and 3D heights are
-  routed tile by tile, and the world tier fills the ground round it). No planned region is adjacent to NSW. The upgrade is a
-  source for each region for each layer, which multiplies every map source
-  and layer id by the number of regions in both clients.
+  vector basemap (updated 2026-11-30: its hillshade, slope and 3D heights
+  are routed tile by tile, and the world tier fills the ground round it). No
+  planned region is adjacent to NSW. The upgrade is a source for each region
+  for each layer, which multiplies every map source and layer id by the number
+  of regions in both clients.
 - **Negative:** with one region in prod, a layer switch outside NSW reads "Not
   available here" where it used to turn on and draw nothing.
 - **Neutral:** the region step and Settings section stay, and what they set

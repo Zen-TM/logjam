@@ -1,7 +1,10 @@
-// The Terrain group's archives once the user can see a sharpened area, cut
-// into rectangles that MapLibre Native can draw one each: every tile from
-// exactly one archive, the statewide one or one area's, as
-// `terrainTileArchive` decides (shared/src/sharpen.ts, ADR 0040).
+// The Terrain group's archives once the user can see a sharpened area or the
+// world tier is read (online, for the hillshade and slope), cut into
+// rectangles that MapLibre Native can draw one each: every tile from exactly
+// one archive, the statewide one, an area's or the world's, as
+// `terrainTileArchive` and `terrainTileSource` decide (shared/src/sharpen.ts,
+// shared/src/terrainTiers.ts, ADR 0040, ADR 0051). With neither an area nor a
+// world tier, the statewide source draws alone.
 //
 // Logjam Web routes each tile in a protocol handler (terrainRouter.ts).
 // MapLibre Native has no such hook, and drawing an area over the statewide
@@ -9,7 +12,8 @@
 // band shows through around every sharp 1 m one, and two hillshades shade the
 // same ground. So the statewide layer stops where routing starts, and from
 // there each rectangle is a source of its own whose TileJSON `bounds` keep
-// it to its tiles (terrainRoutes.test.ts).
+// it to its tiles. Guard: terrainRoutes.test.ts and sourceResolver.test.ts
+// ("puts the world tier round a region").
 //
 // PRIVACY: an area's tile range says where its owner surveyed. Nothing here
 // logs.
@@ -17,12 +21,24 @@ import {
   TERRAIN_ROUTED_FROM,
   claimAt,
   claimMeets,
+  hillshadeExaggeration,
   lonLatToTile,
   terrainTileArchive,
   type RoutedTerrain,
   type TerrainArchiveLayer,
   type TileRange,
 } from "@logjam/shared";
+
+/**
+ * The hillshade's intensity for every source of the group: faded in once from
+ * the region's first zoom, not from the zoom a source's own tiles start at, or
+ * each band of the world tier (visible for one zoom) would fade 0 to 0.5 and
+ * reset at every zoom. Guard: `terrainRoutes.test.ts` ("fades every hillshade
+ * source from the region's first zoom").
+ */
+export function hillshadeShading(hillshadeMinZoom: number): number {
+  return hillshadeExaggeration(hillshadeMinZoom) as unknown as number;
+}
 
 /**
  * The fixed address a source reads one of an area's archives at: a request
@@ -150,15 +166,60 @@ export function terrainRoutes<A extends RoutedTerrain>(
 }
 
 /**
- * The tiles of zoom `z` (15 or shallower) that no range of `holes` (z15
- * tiles) meets, as rectangles: what a tile of the world tier at `z` may
- * draw, where a region's source draws every tile its claim meets.
+ * The tiles of zoom `z` (15 or shallower) wholly inside a range of `ranges`
+ * (z15 tiles), as rectangles: what a region's source draws at `z`, where a
+ * tile it only partly covers is the world's (`claimMeets`). Where `judgedAt`
+ * is shallower than `z`, the tiles are those whose ancestor there is inside,
+ * the world's own granularity (a source's bounds cut no finer than its tile
+ * zoom).
+ */
+export function tilesInside(
+  z: number,
+  ranges: readonly TileRange[],
+  judgedAt = z,
+): TileRect[] {
+  const h = Math.min(z, judgedAt);
+  const up = z - h;
+  const at = ranges.flatMap((range) => {
+    const r = claimAt(range, h);
+    return r
+      ? [
+          [
+            r[0] << up,
+            r[1] << up,
+            ((r[2] + 1) << up) - 1,
+            ((r[3] + 1) << up) - 1,
+          ] as const,
+        ]
+      : [];
+  });
+  return cut<true>(
+    z,
+    at,
+    (x, y) =>
+      at.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)
+        ? true
+        : null,
+    () => "",
+  ).map((r) => r.tiles as unknown as TileRect);
+}
+
+/**
+ * The tiles of zoom `z` (15 or shallower) that `tilesInside` leaves, as
+ * rectangles: what the world tier draws where a region's source draws every
+ * tile that is wholly inside its claim. With `round` `"out"` the tiles that
+ * no range of `holes` meets: where a region draws from z15 on, it leaves the
+ * world's tile it overlies.
  */
 export function tilesOutside(
   z: number,
   holes: readonly TileRange[],
+  round: "in" | "out" = "in",
 ): TileRect[] {
-  const at = holes.map((h) => claimAt(h, z));
+  const at = holes.flatMap((h) => {
+    const r = claimAt(h, z, round);
+    return r ? [r] : [];
+  });
   return cut<true>(
     z,
     at,

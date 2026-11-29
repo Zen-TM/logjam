@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   claimAt,
   claimMeets,
+  hillshadeExaggeration,
   TERRAIN_ROUTED_FROM,
   terrainTileArchive,
   type SharpenedArea,
@@ -9,11 +12,14 @@ import {
 } from "@logjam/shared";
 
 import {
+  hillshadeShading,
   terrainRoutes,
+  tilesInside,
   tilesOutside,
   tileRectBounds,
   tileRectCovering,
   type TerrainRoute,
+  type TileRect,
 } from "./terrainRoutes";
 
 // Made-up areas: a 1 m one overlapping an older 2 m one (the 1 m one ranks
@@ -169,39 +175,116 @@ describe("terrainRoutes with a claim", () => {
   });
 });
 
-describe("tilesOutside", () => {
-  // Mutations: read a hole's range at the wrong zoom (`claimAt(h, z + 1)` in
-  // `tilesOutside`), or cut at the edge of a range and not one past it (`r[hi]`
-  // for `r[hi] + 1` in `cut`).
-  it("leaves exactly the tiles of the zoom that no hole meets, once each", () => {
-    for (const z of [8, 11, 13, 15]) {
-      const rects = tilesOutside(z, CLAIM);
-      const holes = CLAIM.map((h) => claimAt(h, z));
+// The tiles of zoom `z` wholly inside a range of CLAIM, one by one.
+const insideClaim = (z: number, x: number, y: number) =>
+  CLAIM.some((range) => {
+    const h = claimAt(range, z);
+    return !!h && x >= h[0] && x <= h[2] && y >= h[1] && y <= h[3];
+  });
+const ownersOf = (rects: readonly TileRect[], x: number, y: number) =>
+  rects.filter((r) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]);
+
+describe("tilesInside and tilesOutside", () => {
+  // Mutations: read a range at the wrong zoom (`claimAt(range, h + 1)` in
+  // `tilesInside`, `claimAt(h, z + 1, round)` in `tilesOutside`), or cut at the
+  // edge of a range and not one past it (`r[hi]` for `r[hi] + 1` in `cut`).
+  it("split the tiles of a zoom into those wholly inside the claim and those that are not, once each", () => {
+    let inside = 0;
+    let outside = 0;
+    for (const z of [11, 12, 13, 14, 15]) {
+      const ins = tilesInside(z, CLAIM);
+      const outs = tilesOutside(z, CLAIM);
       const pad = 3;
-      const x0 = Math.min(...holes.map((h) => h[0])) - pad;
-      const x1 = Math.max(...holes.map((h) => h[2])) + pad;
-      const y0 = Math.min(...holes.map((h) => h[1])) - pad;
-      const y1 = Math.max(...holes.map((h) => h[3])) + pad;
-      let outside = 0;
-      for (let x = Math.max(x0, 0); x <= Math.min(x1, 2 ** z - 1); x++)
-        for (let y = Math.max(y0, 0); y <= Math.min(y1, 2 ** z - 1); y++) {
-          const owners = rects.filter(
-            (r) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3],
+      const s = 15 - z;
+      for (let x = Math.max((98 >> s) - pad, 0); x <= (150 >> s) + pad; x++)
+        for (
+          let y = Math.max((150 >> s) - pad, 0);
+          y <= (207 >> s) + pad;
+          y++
+        ) {
+          const held = insideClaim(z, x, y);
+          expect(ownersOf(ins, x, y).length, `in z${z} ${x},${y}`).toBe(
+            held ? 1 : 0,
           );
-          const hole = holes.some(
-            (h) => x >= h[0] && x <= h[2] && y >= h[1] && y <= h[3],
+          expect(ownersOf(outs, x, y).length, `out z${z} ${x},${y}`).toBe(
+            held ? 0 : 1,
           );
-          expect(owners.length).toBe(hole ? 0 : 1);
-          if (!hole) outside++;
+          if (held) inside++;
+          else outside++;
         }
-      expect(outside).toBeGreaterThan(20);
     }
+    // Floors: both sides were checked, and a coarse zoom holds none at all.
+    expect(inside).toBeGreaterThan(40);
+    expect(outside).toBeGreaterThan(100);
+    expect(tilesInside(11, CLAIM)).toEqual([]);
+  });
+
+  // Mutation: round a hole in (drop `round` from `claimAt` in `tilesOutside`),
+  // and the world is drawn over a tile the region draws from z15, the
+  // two shadings the "out" rounding is for.
+  it("leaves out every tile a hole meets with 'out'", () => {
+    const outs = tilesOutside(11, CLAIM, "out");
+    let met = 0;
+    for (let x = 3; x < 13; x++)
+      for (let y = 6; y < 16; y++) {
+        const hole = CLAIM.some(
+          (h) =>
+            x << 4 <= h[2] &&
+            ((x + 1) << 4) - 1 >= h[0] &&
+            y << 4 <= h[3] &&
+            ((y + 1) << 4) - 1 >= h[1],
+        );
+        if (hole) met++;
+        expect(ownersOf(outs, x, y).length).toBe(hole ? 0 : 1);
+      }
+    expect(met).toBeGreaterThan(3);
+  });
+
+  // Mutation: judge at the tile's own zoom whatever `judgedAt` says (drop
+  // `Math.min(z, judgedAt)` for `z` in `tilesInside`), and a z14 tile whose z13
+  // parent is only partly inside the claim is drawn beside the world's z13
+  // tile, which covers it.
+  it("keeps a deeper zoom to the tiles whose ancestor at `judgedAt` is inside", () => {
+    const deep = tilesInside(14, CLAIM, 13);
+    const own = tilesInside(14, CLAIM);
+    let kept = 0;
+    for (let x = 0; x < 2 ** 14; x += 1) {
+      if (x < 2 * 25 - 4 || x > 2 * 40) continue;
+      for (let y = 2 * 37 - 4; y <= 2 * 52; y++) {
+        const parent = insideClaim(13, x >> 1, y >> 1);
+        expect(ownersOf(deep, x, y).length, `${x},${y}`).toBe(parent ? 1 : 0);
+        if (parent) kept++;
+      }
+    }
+    expect(kept).toBeGreaterThan(20);
+    // Fewer than at its own zoom: the claim's edge tiles of z14 are the world's.
+    const count = (rects: TileRect[]) =>
+      rects.reduce((n, r) => n + (r[2] - r[0] + 1) * (r[3] - r[1] + 1), 0);
+    expect(count(deep)).toBeLessThan(count(own));
   });
 
   // Mutation: return no rectangle for an empty hole list, and the world's
   // tier is drawn nowhere where a region has no claim.
   it("covers the whole zoom with no hole", () => {
     expect(tilesOutside(9, [])).toEqual([[0, 0, 511, 511]]);
+    expect(tilesInside(9, [])).toEqual([]);
+  });
+});
+
+describe("hillshadeShading", () => {
+  // Mutation: write the paint in `MapScreen.tsx` as a per-source one again
+  // (`hillshadeShading(Math.max(r.layerMinZoom ?? 0, hillshadeMinZoom))` in the
+  // layer's own `paint`), and each band of the world tier fades in from 0 at
+  // every zoom it is visible.
+  it("is the one fade from the region's first zoom, for every hillshade source", () => {
+    const screen = readFileSync(join(__dirname, "MapScreen.tsx"), "utf8");
+    const paints = screen.split('"hillshade-exaggeration":').slice(1);
+    expect(paints.length).toBeGreaterThanOrEqual(1);
+    for (const paint of paints)
+      expect(paint.startsWith(" hillshadeShading(hillshadeMinZoom),")).toBe(
+        true,
+      );
+    expect(hillshadeShading(8)).toEqual(hillshadeExaggeration(8));
   });
 });
 

@@ -124,9 +124,10 @@ export async function terrainSourceFor(
   if (!region || !heights) return WORLDWIDE_TERRAIN_SOURCE;
   // Only the areas this region holds are routed, as in the Terrain group, and
   // the router needs the region's hillshade archive to read its own tiles.
-  // The world tier's hillshade is the same archive as its heights (the
-  // simulated world's is, `shared/src/simRegions.ts`), so a world that
-  // declares it fills the ground round the region.
+  // The world tier's hillshade is the same archive as its heights, because
+  // the router reads it as heights; `terrainTiers.test.ts` ("every region's
+  // hillshade") holds every region to that. So a world that declares it fills
+  // the ground round the region.
   const held = areasInRegion(region, areas);
   const under = region.id === world.id ? null : layerIn(world, "hillshade");
   const shade = held.length || under ? layerIn(region, "hillshade") : null;

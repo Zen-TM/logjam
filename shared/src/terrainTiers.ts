@@ -5,9 +5,12 @@
 // handler); Logjam GPS cuts its sources along the same answer
 // (mobile/src/map/terrainRoutes.ts). ADR 0051.
 //
-// A region holds a tile where the tile meets its claim: the boxes round each
-// of its border rings, inside the archive's coverage. One box round the
-// archive's coverage would hold the sea between New Zealand's islands.
+// A region holds a tile of z15 or deeper where the tile meets its claim: the
+// boxes round each of its border rings, inside the archive's coverage. One
+// box round the archive's coverage would hold the sea between New Zealand's
+// islands. A shallower tile is the region's only when it is wholly inside one
+// of those boxes: the archive holds heights a little past the box and no
+// more, so a tile it only meets is mostly blank, and the world's is read.
 //
 // PRIVACY: an area's tile range says where its owner surveyed. Nothing here
 // logs.
@@ -52,8 +55,8 @@ const claims = new WeakMap<object, readonly TileRange[]>();
 
 /**
  * The z15 tiles a region's `archive` is read for: each border ring's box,
- * cut to the archive's coverage. Whole tiles, so a tile at any zoom meets it
- * or not (`claimMeets`).
+ * cut to the archive's coverage. Whole tiles, so a tile at any zoom is inside
+ * it, meets it or neither (`claimMeets`).
  */
 export function regionClaim(
   region: Region,
@@ -87,29 +90,58 @@ export function regionClaim(
   return ranges;
 }
 
-/** The tiles at `z` (15 or shallower) that a z15 `range` meets. */
-export function claimAt(range: TileRange, z: number): TileRange {
-  const s = CLAIM_ZOOM - z;
-  return [range[0] >> s, range[1] >> s, range[2] >> s, range[3] >> s];
+/**
+ * The tiles at `z` (15 or shallower) that a z15 `range` holds: the ones
+ * wholly inside it, or with `"out"` every one it meets. Null where `"in"`
+ * leaves none (a range smaller than one tile of `z`).
+ */
+export function claimAt(
+  range: TileRange,
+  z: number,
+  round: "in" | "out" = "in",
+): TileRange | null {
+  const d = CLAIM_ZOOM - z;
+  if (round === "out")
+    return [range[0] >> d, range[1] >> d, range[2] >> d, range[3] >> d];
+  const at: TileRange = [
+    (range[0] + 2 ** d - 1) >> d,
+    (range[1] + 2 ** d - 1) >> d,
+    ((range[2] + 1) >> d) - 1,
+    ((range[3] + 1) >> d) - 1,
+  ];
+  return at[0] <= at[2] && at[1] <= at[3] ? at : null;
 }
 
 /**
- * Whether tile (`z`, `x`, `y`) meets the claim: it holds, or is inside, a
- * range. A column past the 180° line is the one the world holds there
- * (`wrapTileX`).
+ * Whether tile (`z`, `x`, `y`) is the claim's. From z15 down it meets a
+ * range; above, it is wholly inside one, judged at zoom `judgedAt` where that
+ * is shallower than `z` (a tile deeper than the world tier's is read by its
+ * ancestor there, which the world's own tile cannot be cut finer than). A
+ * column past the 180° line is the one the world holds there (`wrapTileX`).
  */
 export function claimMeets(
   ranges: readonly TileRange[],
   z: number,
   x: number,
   y: number,
+  judgedAt = z,
 ): boolean {
-  const s = z - CLAIM_ZOOM;
   const col = wrapTileX(x, z);
-  const [cx, cy] = s >= 0 ? [col >> s, y >> s] : [col, y];
+  if (z >= CLAIM_ZOOM) {
+    const s = z - CLAIM_ZOOM;
+    return ranges.some(
+      (r) =>
+        col >> s >= r[0] &&
+        col >> s <= r[2] &&
+        y >> s >= r[1] &&
+        y >> s <= r[3],
+    );
+  }
+  const h = Math.min(z, judgedAt);
+  const [cx, cy] = [col >> (z - h), y >> (z - h)];
   return ranges.some((range) => {
-    const [x0, y0, x1, y1] = s >= 0 ? range : claimAt(range, z);
-    return cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1;
+    const at = claimAt(range, h);
+    return !!at && cx >= at[0] && cx <= at[2] && cy >= at[1] && cy <= at[3];
   });
 }
 
@@ -121,9 +153,12 @@ export type TierAnswer<A extends RoutedTerrain> =
 /**
  * The one archive a `key` tile is read from where `region` is drawn over
  * `world`: the first sharpened area that holds it (`terrainTileArchive`'s
- * rule), else the region where it meets the region's claim and is a zoom its
- * archive has, else the world where it is a zoom the world's has, else none
- * (the renderer draws the parent). `"statewide"` is the region's archive.
+ * rule), else the region where the tile is the region's claim (`claimMeets`,
+ * judged at the world's deepest zoom) and is a zoom its archive has, else the
+ * world where it is a zoom the world's has, else none (the renderer draws the
+ * parent). `"statewide"` is the region's archive. Logjam GPS reads the world
+ * only to z15 and draws its tile larger past that; Logjam Web reads it to its
+ * own deepest zoom.
  *
  * With no world archive for the layer the answer is `terrainTileArchive`'s,
  * for the whole view, as it was before the world tier was drawn here: the
@@ -147,7 +182,10 @@ export function terrainTileSource<A extends RoutedTerrain>(
   if (!theirs) return terrainTileArchive(areas, layer, z, x, y, mine.maxzoom);
   const area = areaHolding(areas, layer, z, x, y);
   if (area) return z <= area.zmax ? area : "absent";
-  if (z >= mine.minzoom && claimMeets(regionClaim(region, mine), z, x, y))
+  if (
+    z >= mine.minzoom &&
+    claimMeets(regionClaim(region, mine), z, x, y, theirs.maxzoom)
+  )
     return terrainTileArchive([], layer, z, x, y, mine.maxzoom);
   return z >= theirs.minzoom && z <= theirs.maxzoom ? "world" : "absent";
 }
