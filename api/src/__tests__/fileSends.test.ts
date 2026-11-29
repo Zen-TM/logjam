@@ -556,7 +556,7 @@ describe("file sends — the actionable notification", () => {
       async (tx) => {
         await tx.$executeRaw`LOCK TABLE file_send_recipients IN ACCESS EXCLUSIVE MODE`;
         pending = fileSentNotifications(BOB_SUB);
-        await waitForLockWaiter(NOTIFICATION_RECIPIENT_READ);
+        await waitForLockWaiter(1, NOTIFICATION_RECIPIENT_READ);
         // What sweepExpiredFileSends commits for a recipient who never saved it.
         const row = await tx.notification.findFirstOrThrow({
           where: {
@@ -600,7 +600,7 @@ describe("file sends — the actionable notification", () => {
             .set(as(BOB_SUB))
             .set(CLIENT),
         );
-        await waitForLockWaiter(SEND_READ);
+        await waitForLockWaiter(1, SEND_READ);
         await tx.fileSend.delete({ where: { id } });
       },
       { timeout: 10_000 },
@@ -632,7 +632,7 @@ describe("file sends — the actionable notification", () => {
         async (tx) => {
           await tx.$queryRaw`SELECT 1 FROM file_send_recipients WHERE file_send_id = ${id} AND user_id = ${BOB_ID} FOR UPDATE`;
           pending = call();
-          await waitForLockWaiter(RECIPIENT_WRITE);
+          await waitForLockWaiter(1, RECIPIENT_WRITE);
           await during(tx);
         },
         { timeout: 10_000 },

@@ -63,7 +63,6 @@ describe("POST /places/bulk — idempotent import (fake auth = alice)", () => {
       .post("/places/bulk")
       .set(AUTH)
       .send({
-        placeTypeId: CANYON_TYPE_ID,
         ...body,
         importBatchId: newBatch(),
       });

@@ -1,7 +1,16 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import request from "supertest";
 import { CURRENT_CONSENT_VERSION } from "../constants/consent";
 import { MAX_SLOPE_BANDS } from "@logjam/shared";
+import prisma from "../services/prisma";
+import { ALICE_ID } from "./_actors";
+import { waitForLockWaiter } from "./_waitForLock";
+import { throttleWrites } from "./_rateLimitGate";
+
+// A PATCH here may have to wait out `userPatchLimiter`'s 60 s window (30
+// requests per user): this file sends 30 on its own, and the file before it
+// may have spent some. Longer timeouts for hooks too (see placeTypes.test.ts).
+vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
 
 // Requires `make dev` running with AUTH_MODE=fake (requests = seeded alice).
 //
@@ -14,6 +23,17 @@ import { MAX_SLOPE_BANDS } from "@logjam/shared";
 // impersonate.
 const API_URL = process.env.API_URL ?? "http://localhost:8080";
 const AUTH = { Authorization: "Bearer fake-token" } as const;
+
+/**
+ * Every PATCH that is not the staged race goes through this: it reads the
+ * per-user budget off the response, waits for the window when it is spent, and
+ * retries a 429 (see `throttleWrites`).
+ */
+async function patchMe(body: object) {
+  const send = () => request(API_URL).patch("/users/me").set(AUTH).send(body);
+  const first = await send();
+  return (await throttleWrites(first)) ? await send() : first;
+}
 
 describe("users routes (fake auth = alice)", () => {
   it("GET /users/me returns the profile with normalized numeric storage fields", async () => {
@@ -37,10 +57,9 @@ describe("users routes (fake auth = alice)", () => {
   // cached user with this response.
   it("PATCH /users/me returns the derived monthly-tile-usage fields", async () => {
     const before = await request(API_URL).get("/users/me").set(AUTH);
-    const res = await request(API_URL)
-      .patch("/users/me")
-      .set(AUTH)
-      .send({ slopeBands: before.body.uiPreferences.slopeBands });
+    const res = await patchMe({
+      slopeBands: before.body.uiPreferences.slopeBands,
+    });
     expect(res.status).toBe(200);
     expect(typeof res.body.monthlyComputeUsage).toBe("number");
     expect(typeof res.body.monthlyComputeCredits).toBe("number");
@@ -48,15 +67,12 @@ describe("users routes (fake auth = alice)", () => {
   });
 
   it("PATCH /users/me rejects an empty update body", async () => {
-    const res = await request(API_URL).patch("/users/me").set(AUTH).send({});
+    const res = await patchMe({});
     expect(res.status).toBe(400);
   });
 
   it("PATCH /users/me rejects an invalid username", async () => {
-    const res = await request(API_URL)
-      .patch("/users/me")
-      .set(AUTH)
-      .send({ username: "no spaces allowed!" });
+    const res = await patchMe({ username: "no spaces allowed!" });
     expect(res.status).toBe(400);
   });
 
@@ -64,10 +80,7 @@ describe("users routes (fake auth = alice)", () => {
   // rather than returning a generic conflict error.
   // Mutation: answer a P2002 by `meta.target` again.
   it("PATCH /users/me says a taken username is taken", async () => {
-    const res = await request(API_URL)
-      .patch("/users/me")
-      .set(AUTH)
-      .send({ username: "bob" });
+    const res = await patchMe({ username: "bob" });
     expect(res.status).toBe(409);
     expect(res.body.error).toBe("That username is taken. Choose another.");
   });
@@ -77,27 +90,18 @@ describe("users routes (fake auth = alice)", () => {
   // index and this rename succeeds, taking alice's username off the seed.
   it("PATCH /users/me refuses a username that differs only in case", async () => {
     try {
-      const res = await request(API_URL)
-        .patch("/users/me")
-        .set(AUTH)
-        .send({ username: "Bob" });
+      const res = await patchMe({ username: "Bob" });
       expect(res.status).toBe(409);
       expect(res.body.error).toBe("That username is taken. Choose another.");
     } finally {
       // Under the mutation above the rename lands; the export test later in
       // this file expects "alice" back.
-      await request(API_URL)
-        .patch("/users/me")
-        .set(AUTH)
-        .send({ username: "alice" });
+      await patchMe({ username: "alice" });
     }
   });
 
   it("PATCH /users/me rejects an invalid themeSchemeId", async () => {
-    const res = await request(API_URL)
-      .patch("/users/me")
-      .set(AUTH)
-      .send({ themeSchemeId: "not-a-real-scheme" });
+    const res = await patchMe({ themeSchemeId: "not-a-real-scheme" });
     expect(res.status).toBe(400);
   });
 
@@ -105,20 +109,14 @@ describe("users routes (fake auth = alice)", () => {
     const before = await request(API_URL).get("/users/me").set(AUTH);
     const original = before.body.uiPreferences.themeSchemeId;
     try {
-      const res = await request(API_URL)
-        .patch("/users/me")
-        .set(AUTH)
-        .send({ themeSchemeId: "ironbark" });
+      const res = await patchMe({ themeSchemeId: "ironbark" });
       expect(res.status).toBe(200);
       expect(res.body.uiPreferences.themeSchemeId).toBe("scribblyGum");
     } finally {
       // There is no way to unset a pick, so an account that had none keeps
       // the retired id's scheme.
       if (original) {
-        await request(API_URL)
-          .patch("/users/me")
-          .set(AUTH)
-          .send({ themeSchemeId: original });
+        await patchMe({ themeSchemeId: original });
       }
     }
   });
@@ -130,20 +128,14 @@ describe("users routes (fake auth = alice)", () => {
     const before = await request(API_URL).get("/users/me").set(AUTH);
     const original = before.body.uiPreferences.notifications.topoEmail;
     try {
-      const res = await request(API_URL)
-        .patch("/users/me")
-        .set(AUTH)
-        .send({
-          autoDownloadGeoPdfs: true,
-          notifications: { geoPdfEmail: true, topoEmail: !original },
-        });
+      const res = await patchMe({
+        autoDownloadGeoPdfs: true,
+        notifications: { geoPdfEmail: true, topoEmail: !original },
+      });
       expect(res.status).toBe(200);
       expect(res.body.uiPreferences.notifications.topoEmail).toBe(!original);
     } finally {
-      await request(API_URL)
-        .patch("/users/me")
-        .set(AUTH)
-        .send({ notifications: { topoEmail: original } });
+      await patchMe({ notifications: { topoEmail: original } });
     }
   });
 
@@ -155,20 +147,14 @@ describe("users routes (fake auth = alice)", () => {
     );
 
     const flipped = Object.fromEntries(keys.map((k) => [k, !original[k]]));
-    const toggled = await request(API_URL)
-      .patch("/users/me")
-      .set(AUTH)
-      .send({ notifications: flipped });
+    const toggled = await patchMe({ notifications: flipped });
     expect(toggled.status).toBe(200);
     for (const k of keys) {
       expect(toggled.body.uiPreferences.notifications[k]).toBe(!original[k]);
     }
 
     // Restore so the seed user is left as found.
-    const restore = await request(API_URL)
-      .patch("/users/me")
-      .set(AUTH)
-      .send({ notifications: original });
+    const restore = await patchMe({ notifications: original });
     expect(restore.status).toBe(200);
     for (const k of keys) {
       expect(restore.body.uiPreferences.notifications[k]).toBe(original[k]);
@@ -184,17 +170,55 @@ describe("users routes (fake auth = alice)", () => {
       { fromDeg: 45, toDeg: 90, colour: "#ff0000ff" },
     ];
     try {
-      const res = await request(API_URL)
-        .patch("/users/me")
-        .set(AUTH)
-        .send({ slopeBands: bands });
+      const res = await patchMe({ slopeBands: bands });
       expect(res.status).toBe(200);
       expect(res.body.uiPreferences.slopeBands).toEqual(bands);
     } finally {
-      await request(API_URL)
-        .patch("/users/me")
-        .set(AUTH)
-        .send({ slopeBands: original });
+      await patchMe({ slopeBands: original });
+    }
+  });
+
+  // Two PATCHes with different keys, both past their reads when the row frees
+  // (the test holds it until both wait), must both land. Mutation: read the
+  // stored preferences before the row lock in PATCH /users/me (as resolveUser
+  // does) and the second write puts back the first one's key: red.
+  it("PATCH /users/me keeps both keys of two overlapping PATCHes", async () => {
+    const before = await request(API_URL).get("/users/me").set(AUTH);
+    const original = before.body.uiPreferences;
+    const copyPlaceMedia = !original.copyPlaceMedia;
+    const leaderboardOptIn = !original.leaderboardOptIn;
+    try {
+      // The two PATCHes below must not be rate-limited: a 429 answers before
+      // Postgres, and the wait for two blocked backends would time out. This
+      // write leaves more than three tokens (`throttleWrites` waits otherwise).
+      await patchMe({ copyPlaceMedia: original.copyPlaceMedia });
+      const patch = (body: object) =>
+        request(API_URL)
+          .patch("/users/me")
+          .set(AUTH)
+          .send(body)
+          .then((res) => res);
+      let pending!: Promise<{ status: number }[]>;
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT id FROM users WHERE id = ${ALICE_ID} FOR UPDATE`;
+          pending = Promise.all([
+            patch({ copyPlaceMedia }),
+            patch({ leaderboardOptIn }),
+          ]);
+          await waitForLockWaiter(2);
+        },
+        { timeout: 10_000 },
+      );
+      expect((await pending).map((res) => res.status)).toEqual([200, 200]);
+      const after = await request(API_URL).get("/users/me").set(AUTH);
+      expect(after.body.uiPreferences.copyPlaceMedia).toBe(copyPlaceMedia);
+      expect(after.body.uiPreferences.leaderboardOptIn).toBe(leaderboardOptIn);
+    } finally {
+      await patchMe({
+        copyPlaceMedia: original.copyPlaceMedia,
+        leaderboardOptIn: original.leaderboardOptIn,
+      });
     }
   });
 
@@ -204,23 +228,16 @@ describe("users routes (fake auth = alice)", () => {
   it("PATCH /users/me stores the chosen regions, dropping unknown ids", async () => {
     const before = await request(API_URL).get("/users/me").set(AUTH);
     expect(before.body.uiPreferences.regions).toEqual(["nsw"]);
-    const res = await request(API_URL)
-      .patch("/users/me")
-      .set(AUTH)
-      .send({ regions: ["atlantis", "nsw"] });
+    const res = await patchMe({ regions: ["atlantis", "nsw"] });
     expect(res.status).toBe(200);
     expect(res.body.uiPreferences.regions).toEqual(["nsw"]);
     for (const regions of [[], "nsw", [7], null, ["atlantis"]]) {
-      const bad = await request(API_URL)
-        .patch("/users/me")
-        .set(AUTH)
-        .send({ regions });
+      const bad = await patchMe({ regions });
       expect(bad.status).toBe(400);
     }
-    const tooMany = await request(API_URL)
-      .patch("/users/me")
-      .set(AUTH)
-      .send({ regions: Array.from({ length: 65 }, () => "nsw") });
+    const tooMany = await patchMe({
+      regions: Array.from({ length: 65 }, () => "nsw"),
+    });
     expect(tooMany.status).toBe(413);
   });
 
@@ -232,10 +249,7 @@ describe("users routes (fake auth = alice)", () => {
       [{ fromDeg: 40, toDeg: 30, colour: "#ff0000ff" }],
       [{ fromDeg: 40, toDeg: 50, colour: "red" }],
     ]) {
-      const res = await request(API_URL)
-        .patch("/users/me")
-        .set(AUTH)
-        .send({ slopeBands });
+      const res = await patchMe({ slopeBands });
       expect(res.status).toBe(400);
     }
   });
@@ -248,10 +262,7 @@ describe("users routes (fake auth = alice)", () => {
       toDeg: i * 10 + 10,
       colour: "#ff0000ff",
     }));
-    const res = await request(API_URL)
-      .patch("/users/me")
-      .set(AUTH)
-      .send({ slopeBands });
+    const res = await patchMe({ slopeBands });
     expect(res.status).toBe(413);
   });
 
@@ -260,18 +271,12 @@ describe("users routes (fake auth = alice)", () => {
   // current constant, and must expose consentVersion so the client gate
   // (frontend needsReconsent/ConsentGate) can fire after a version bump.
   it("PATCH /users/me rejects a consentVersion that is not the current constant", async () => {
-    const res = await request(API_URL)
-      .patch("/users/me")
-      .set(AUTH)
-      .send({ consentVersion: "2020-01-01" });
+    const res = await patchMe({ consentVersion: "2020-01-01" });
     expect(res.status).toBe(400);
   });
 
   it("PATCH /users/me records the current consent version and sets consentedAt", async () => {
-    const res = await request(API_URL)
-      .patch("/users/me")
-      .set(AUTH)
-      .send({ consentVersion: CURRENT_CONSENT_VERSION });
+    const res = await patchMe({ consentVersion: CURRENT_CONSENT_VERSION });
     expect(res.status).toBe(200);
     expect(res.body.consentVersion).toBe(CURRENT_CONSENT_VERSION);
     expect(res.body.consentedAt).toBeTruthy();
