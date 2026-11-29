@@ -6,13 +6,13 @@ describe("gpsSignalMessage", () => {
   afterEach(() => setDisplayUnits("metric"));
 
   // Mutation: return the metres sentence whatever the units.
-  it("says the weak fix's error in metres, or in feet for imperial units", () => {
+  it("says the weak fix's error in metres, or in yards for imperial units", () => {
     expect(gpsSignalMessage(true)).toBe(
       "Weak GPS signal — your position could be out by hundreds of metres.",
     );
     setDisplayUnits("imperial");
     expect(gpsSignalMessage(true)).toBe(
-      "Weak GPS signal — your position could be out by hundreds of feet.",
+      "Weak GPS signal — your position could be out by hundreds of yards.",
     );
   });
 

@@ -70,13 +70,12 @@ Two things follow from the layers chosen:
   declares all of `heights`, `slope` and `contours`, and refused over one that
   lacks any (`areaExportRegion` in `shared/src/areaExport.ts`; the worker's twin
   is `export_region` in `topo/regions.py`). Its grid is the region's `grid`, and
-  the worker reads the archives from `topo/regions.json`. Nothing else is
-  declared for it. Guards: `areaExport.test.ts` ("is the region the worker reads
+  the worker reads the archives from `topo/regions.json`. Guards: `areaExport.test.ts` ("is the region the worker reads
   the archives from") and `topo/tests/test_regions.py` (`TestExportRegion`), both
   reading `shared/src/__fixtures__/export-region.json`. The export panel's last
   sentence ("What comes out is drawn from …") names the region's `heightsSource`
-  (`exportSourceLabel` in `geoPdfExtentFields.ts`), so a region that exports
-  declares who its heights come from.
+  (`exportSourceLabel` in `geoPdfExtentFields.ts`), which every region declares
+  (see the field table).
 - **Sharpening** is filled from the region's heights and slope at z15, so an
   upload region needs both, with heights that stop at z15 (section 3).
 

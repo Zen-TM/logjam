@@ -65,6 +65,8 @@ export function regionRejectedLine(
   detail: string | undefined,
   regions: readonly Region[] = REGIONS,
 ): string {
+  // The retired API clip's 40 km edge, frozen in jobs that failed under it;
+  // not the phone's area cap (`MAX_REGION_AREA_KM2`).
   if (detail === "too-large")
     return t`Pick a smaller area — up to ${formatScaleStep(40_000)} across.`;
   if (detail === "outside-nsw" || !detail) {
