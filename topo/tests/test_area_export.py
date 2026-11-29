@@ -865,6 +865,62 @@ class ContoursInTheirUnit(unittest.TestCase):
 
 
 @unittest.skipIf(
+    is_stubbed("osgeo") or is_stubbed("numpy"), "needs real GDAL and numpy"
+)
+class TestContourLinesInGdal(unittest.TestCase):
+    """`contour_lines` with its own `run` over a small ground that climbs
+    eastward, cut to a foot region's spec and a clip."""
+
+    # Mutation: cut `gdal_contour` at `-i 40` (the lines are 40 m apart, so
+    # none or few are found), or swap `=` and `<>` in the two layers' tests (a
+    # minor line lands in `major`), or drop `-clipdst` (the cut): the lines of
+    # 1640 ft to 1720 ft and 2560 ft to 2600 ft, outside the clip, are kept.
+    def test_a_foot_spec_cuts_whole_feet_into_major_and_minor_layers(self):
+        import tempfile
+
+        import numpy as np
+        from osgeo import gdal, ogr, osr
+
+        from build_nsw_dem import contour_lines
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tif, raw, lines = (Path(tmp) / n for n in ("r.tif", "raw.gpkg", "l.gpkg"))
+            ds = gdal.GetDriverByName("GTiff").Create(
+                str(tif), 100, 100, 1, gdal.GDT_Float32
+            )
+            ds.SetGeoTransform((150.30, 0.0002, 0, -33.69, 0, -0.0001))
+            srs = osr.SpatialReference()
+            srs.ImportFromEPSG(4326)
+            ds.SetProjection(srs.ExportToWkt())
+            # 500 m to 797 m, 3 m a column: 1640 ft to 2615 ft.
+            ds.GetRasterBand(1).WriteArray(
+                np.tile(500 + 3 * np.arange(100, dtype=np.float32), (100, 1))
+            )
+            ds = None
+            contour_lines(
+                tif, raw, lines, spec=UTAH_SPEC, clip=(150.302, -33.70, 150.318, -33.69)
+            )
+            out = ogr.Open(str(lines))
+            heights = {
+                name: [f.GetField("elev") for f in out.GetLayerByName(name)]
+                for name in ("major", "minor")
+            }
+        self.assertGreaterEqual(len(heights["major"]), 3)
+        self.assertGreaterEqual(len(heights["minor"]), 12)
+        for name, found in heights.items():
+            for h in found:
+                self.assertEqual(h % 40, 0, (name, h))
+                # The clip is columns 10 to 90, 530 m to 770 m at their
+                # centres, and a line sits half a column (1.5 m) lower: 1734 ft
+                # to 2521 ft. Unclipped, the ground has lines from 1640 ft.
+                self.assertTrue(1734 <= h <= 2521, (name, h))
+        for h in heights["major"]:
+            self.assertEqual(h % 200, 0, h)
+        for h in heights["minor"]:
+            self.assertNotEqual(h % 200, 0, h)
+
+
+@unittest.skipIf(
     is_stubbed("osgeo") or is_stubbed("pmtiles") or is_stubbed("numpy"),
     "needs real GDAL, pmtiles and numpy",
 )
@@ -1024,6 +1080,7 @@ class SharpenedAreaInAnExport(unittest.TestCase):
             out = render_area(
                 self.statewide, self.box, ["slope"], "geotiff", Path(tmp),
                 areas=[(self.area, self.area_archives), (twin, self.area_archives)],
+                spec=NSW_SPEC,
             )  # fmt: skip
             with zipfile.ZipFile(out) as zf:
                 names = set(zf.namelist())
@@ -1042,6 +1099,7 @@ class SharpenedAreaInAnExport(unittest.TestCase):
             out = render_area(
                 self.statewide, self.box, ["slope"], "geotiff", Path(tmp),
                 areas=[self.empty_area(), (self.area, self.area_archives)],
+                spec=NSW_SPEC,
             )  # fmt: skip
             with zipfile.ZipFile(out) as zf:
                 names = set(zf.namelist())
@@ -1063,7 +1121,7 @@ class SharpenedAreaInAnExport(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = render_area(
                 self.statewide, self.box, ["heights", "slope"], "geotiff",
-                Path(tmp), areas=[(self.area, self.area_archives)],
+                Path(tmp), areas=[(self.area, self.area_archives)], spec=NSW_SPEC,
             )  # fmt: skip
             with zipfile.ZipFile(out) as zf:
                 names = set(zf.namelist())
@@ -1222,6 +1280,7 @@ class RegionExportFiles(unittest.TestCase):
         from area_export import render_area
 
         with tempfile.TemporaryDirectory() as tmp:
+            kwargs = {"spec": NSW_SPEC, **kwargs}
             out = render_area(archives, box, layers, "geotiff", Path(tmp), **kwargs)
             with zipfile.ZipFile(out) as zf:
                 names = set(zf.namelist())
@@ -1346,7 +1405,7 @@ class ExportGrid(unittest.TestCase):
     """The grid an export is warped to is the one the API stored with the box,
     for the statewide files and for each area's."""
 
-    def render(self, **kwargs):
+    def render(self, spec=NSW_SPEC, **kwargs):
         from unittest import mock
 
         import area_export
@@ -1362,7 +1421,7 @@ class ExportGrid(unittest.TestCase):
         ):
             area_export.render_area(
                 {}, box, ["heights"], "geotiff", Path("/work"),
-                areas=[("an area", {})], **kwargs,
+                areas=[("an area", {})], spec=spec, **kwargs,
             )  # fmt: skip
         return layers, area
 
@@ -1398,6 +1457,16 @@ class ExportGrid(unittest.TestCase):
                 spec=UTAH_SPEC,
             )  # fmt: skip
         self.assertIs(mbtiles.call_args.kwargs["spec"], UTAH_SPEC)
+
+    # Mutation: give `render_area`'s `spec` a default (`spec: dict = NSW_SPEC`),
+    # and a caller that forgets it cuts a foot region's lines in metres.
+    def test_an_export_must_name_the_spec_it_is_cut_at(self):
+        import area_export
+
+        with self.assertRaises(TypeError):
+            area_export.render_area(
+                {}, (0, 0, 1, 1), ["heights"], "geotiff", Path("/w")
+            )
 
 
 class CutlineErrors(unittest.TestCase):

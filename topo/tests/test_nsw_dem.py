@@ -213,10 +213,12 @@ class TestContourSchema(unittest.TestCase):
         self.assertEqual(NSW_CONTOURS["majorEvery"] % NSW_CONTOURS["interval"], 0)
 
     # Mutation: write `NSW_REGION.contourSpec` or `contourSpecOf(null)` at a
-    # wiring site, or drop `contourSpecOf(region)` from Map.tsx (or
-    # `sheet.contourSpec` from render.ts, or `contourSpecOf(terrainRegion)`
-    # from MapScreen.tsx): a foot region's lines are drawn on NSW's heights,
-    # and no other test sees it, because every parameter defaults to NSW's.
+    # wiring site, or any other argument to `contourSpecOf(` (`undefined`,
+    # `NSW_REGION`), or drop `contourSpecOf(region)` from Map.tsx or from
+    # sheetTerrain.ts (or `sheet.contourSpec` from render.ts, or
+    # `contourSpecOf(terrainRegion)` from MapScreen.tsx): a foot region's lines
+    # are drawn on NSW's heights, and no other test sees it, because every
+    # parameter defaults to NSW's.
     def test_the_clients_draw_the_spec_of_the_region_on_screen(self):
         root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         wanted = {
@@ -229,8 +231,15 @@ class TestContourSchema(unittest.TestCase):
             with open(os.path.join(root, path)) as f:
                 src = f.read()
             self.assertTrue(call in src, f"{path} does not draw {call}")
-            for fixed in ("NSW_REGION.contourSpec", "contourSpecOf(null)"):
-                self.assertFalse(fixed in src, f"{path} fixes the spec: {fixed}")
+            self.assertFalse(
+                "NSW_REGION.contourSpec" in src, f"{path} fixes the spec to NSW's"
+            )
+            # Any `contourSpecOf(` but the wanted call (render.ts has none).
+            other = re.search(r"contourSpecOf\((?!" + re.escape(call[14:]) + ")", src)
+            if call.startswith("contourSpecOf("):
+                self.assertIsNone(other, f"{path} passes `contourSpecOf` {other}")
+            else:
+                self.assertFalse("contourSpecOf(" in src, f"{path} picks a spec")
 
 
 def plane(rows: int, cols: int, rise_per_col: float) -> np.ndarray:
@@ -797,52 +806,6 @@ class TestContourLines(unittest.TestCase):
                 call[-1],
                 f"select {feet} as elev, geom from cont where {feet} % 200 {test} 0",
             )
-
-
-@unittest.skipIf(is_stubbed("osgeo"), "needs real GDAL")
-class TestContourLinesInGdal(unittest.TestCase):
-    """`contour_lines` with its own `run` over a small ground that climbs
-    eastward, cut to a foot region's spec and a clip."""
-
-    # Mutation: cut `gdal_contour` at `-i 40` (the lines are 40 m apart, so
-    # none or few are found), or swap `=` and `<>` in the two layers' tests (a
-    # minor line lands in `major`).
-    def test_a_foot_spec_cuts_whole_feet_into_major_and_minor_layers(self):
-        import tempfile
-
-        from osgeo import gdal, ogr, osr
-
-        with tempfile.TemporaryDirectory() as tmp:
-            tif, raw, lines = (Path(tmp) / n for n in ("r.tif", "raw.gpkg", "l.gpkg"))
-            ds = gdal.GetDriverByName("GTiff").Create(
-                str(tif), 100, 100, 1, gdal.GDT_Float32
-            )
-            ds.SetGeoTransform((150.30, 0.0002, 0, -33.69, 0, -0.0001))
-            srs = osr.SpatialReference()
-            srs.ImportFromEPSG(4326)
-            ds.SetProjection(srs.ExportToWkt())
-            # 500 m to 797 m, 3 m a column: 1640 ft to 2615 ft.
-            ds.GetRasterBand(1).WriteArray(
-                np.tile(500 + 3 * np.arange(100, dtype=np.float32), (100, 1))
-            )
-            ds = None
-            contour_lines(
-                tif, raw, lines, spec=UTAH_SPEC, clip=(150.302, -33.70, 150.318, -33.69)
-            )
-            out = ogr.Open(str(lines))
-            heights = {
-                name: [f.GetField("elev") for f in out.GetLayerByName(name)]
-                for name in ("major", "minor")
-            }
-        self.assertGreaterEqual(len(heights["major"]), 3)
-        self.assertGreaterEqual(len(heights["minor"]), 12)
-        for name, found in heights.items():
-            for h in found:
-                self.assertEqual(h % 40, 0, (name, h))
-        for h in heights["major"]:
-            self.assertEqual(h % 200, 0, h)
-        for h in heights["minor"]:
-            self.assertNotEqual(h % 200, 0, h)
 
 
 class TestContoursArchive(unittest.TestCase):

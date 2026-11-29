@@ -75,7 +75,6 @@ from build_nsw_dem import (
     FETCH_THREADS,
     HALF_WORLD_M,
     NODATA,
-    NSW_CONTOURS,
     SLOPE_NODATA,
     ZMAX,
     contour_height,
@@ -1074,7 +1073,8 @@ def render_area(
     areas: Sequence[AreaSource] = (),
     epsg: Optional[int] = None,
     top_zoom: int = ZMAX,
-    spec: dict = NSW_CONTOURS,
+    *,
+    spec: dict,
 ) -> Path:
     """`style` is the export's style snapshot, which only an MBTiles draws.
     `areas` are the sharpened areas the API chose, in the router's order,

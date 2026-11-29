@@ -221,8 +221,8 @@ class TestAreaExportRegion(unittest.TestCase):
         self.assertEqual(render.call_args.kwargs["top_zoom"], 15)
 
     # Mutation: leave `spec=` out of the render_area call (or pass NSW's), and
-    # a Utah export is contoured in metres, because render_area defaults to NSW's
-    # spec.
+    # a Utah export is contoured in metres, or fails: render_area has no default
+    # spec. The mock accepts any call, so the kwarg is read off it.
     def test_a_box_is_contoured_to_the_spec_of_the_region_it_is_in(self):
         env = {"SIM_REGIONS": "1", "DB_HOST": "postgres"}
         with mock.patch.dict(os.environ, env, clear=True):
