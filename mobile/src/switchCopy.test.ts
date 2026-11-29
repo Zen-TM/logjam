@@ -8,6 +8,9 @@ const {
   COPY_MEDIA_SETTING,
   LEADERBOARD_SETTING,
   MAP_TERRAIN,
+  NSW_REGION,
+  SIM_UTAH,
+  terrainHint,
   measureSwitchCopy,
   NOTIFICATION_PREFERENCES,
   PLACES_FILTER_SHEET,
@@ -49,11 +52,11 @@ describe("switch copy", () => {
     );
 
     // A floor: `measured` is every label and hint of a switch row whose words
-    // are known before run time (54 today), so a reader that stops finding
+    // are known before run time (53 today), so a reader that stops finding
     // them fails here and not by passing over nothing. A filtered list is read
     // whole, so the four notification labels count once at each of the two
     // sites that filter `NOTIFICATION_PREFERENCES` (eight in all).
-    expect(measured.length).toBeGreaterThanOrEqual(54);
+    expect(measured.length).toBeGreaterThanOrEqual(53);
 
     // Contract copy is read from @logjam/shared's exports at run time: if the
     // name stops resolving, a switch drawn from it would pass unmeasured.
@@ -74,12 +77,17 @@ describe("switch copy", () => {
       MAP_TERRAIN.copy.slope,
       MAP_TERRAIN.copy.hillshade,
       MAP_TERRAIN.copy.vegetation,
-      MAP_TERRAIN.copy.contoursHint,
-      MAP_TERRAIN.copy.slopeHint,
-      MAP_TERRAIN.copy.hillshadeHint,
       MAP_TERRAIN.copy.vegetationHint,
     ])
       expect(texts).toContain(word);
+    // The Terrain hints are written at run time by `terrainHint` from the
+    // region's spec, so the reader above cannot see them: measure each here.
+    for (const key of ["contours", "slope", "hillshade"] as const)
+      for (const region of [NSW_REGION, SIM_UTAH])
+        expect(
+          terrainHint(key, region.contourSpec).length,
+          `${key} hint over ${SWITCH_COPY_MAX.hint} characters`,
+        ).toBeLessThanOrEqual(SWITCH_COPY_MAX.hint);
     // Labels drawn from a list.
     for (const { label } of NOTIFICATION_PREFERENCES)
       expect(texts).toContain(label);

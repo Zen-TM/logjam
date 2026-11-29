@@ -18,6 +18,7 @@ import {
   overlayLegends,
   RASTER_TEMPLATE_DEFAULTS,
   SIM_NZ,
+  SIM_UTAH,
   SIM_WORLD,
   TERRAIN_LAYER_DEFAULTS,
   type Region,
@@ -86,13 +87,22 @@ describe("the Terrain group on Logjam Web", () => {
   // user who never opened the bands editor has nothing saying what the colours mean.
   it("says what each layer is, and opens the slope key from Slope's help", () => {
     draw();
-    expect(screen.getByText(copy.contoursHint)).toBeTruthy();
+    expect(screen.getByText("A line every 10 m of height")).toBeTruthy();
     expect(screen.getByText(copy.slopeHint)).toBeTruthy();
     expect(screen.getByText(copy.hillshadeHint)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: copy.slopeAbout }));
     expect(screen.getByText(copy.slopeLegend)).toBeTruthy();
     expect(screen.getByText("40–50°")).toBeTruthy();
     expect(screen.getByText("70°+")).toBeTruthy();
+  });
+
+  // Mutation: pass `contourSpecOf(null)` to `terrainHint` in the Terrain row in
+  // place of the region's: a Utah map's Contours switch says "10 m" over lines
+  // 40 ft apart.
+  it("says the contours' spacing in the region's own unit", () => {
+    draw("protomaps", TERRAIN_LAYER_DEFAULTS, false, SIM_UTAH);
+    expect(screen.getByText("A line every 40 ft of height")).toBeTruthy();
+    expect(screen.queryByText("A line every 10 m of height")).toBeNull();
   });
 
   it("switches each layer by its key", () => {

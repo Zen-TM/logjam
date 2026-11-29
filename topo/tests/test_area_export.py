@@ -5,6 +5,7 @@ archive reader against one pmtiles itself wrote. The GDAL steps need the worker 
 run here (topo/AGENTS.md).
 """
 
+import json
 import math
 import os
 import re
@@ -17,8 +18,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import _native_stub  # noqa: F401,E402
 
+import regions  # noqa: E402
 from _native_stub import is_stubbed  # noqa: E402
 
+from build_nsw_dem import NSW_CONTOURS as NSW_SPEC  # noqa: E402
 from area_export import (  # noqa: E402
     AREA_CELL_M,
     CELL_M,
@@ -55,6 +58,12 @@ _AREA_EXPORT_TS = os.path.join(
 _SHARPEN_TS = os.path.join(
     os.path.dirname(__file__), "..", "..", "shared", "src", "sharpen.ts"
 )
+# Simulated Utah's contour spec, read from regions.json, which holds the
+# simulated regions whatever the switch says.
+with open(regions.REGIONS_FILE, encoding="utf-8") as _f:
+    UTAH_SPEC = next(r for r in json.load(_f)["regions"] if r["id"] == "simutah")[
+        "contourSpec"
+    ]
 ATTRIBUTION = (
     "Derived from the NSW 5 m Digital Elevation Model, © State of New South "
     "Wales (Spatial Services), extracted October 2026. CC BY 3.0 AU."
@@ -361,7 +370,8 @@ class MbtilesSettings(unittest.TestCase):
     def test_the_snapshots_bands_and_contour_style(self):
         bands = [{"fromDeg": 30, "toDeg": 90, "colour": "#ff000080"}]
         settings = mbtiles_settings(
-            {STYLE_SLOPE_BANDS: bands, "contours": {"majorColour": "#112233ff"}}
+            {STYLE_SLOPE_BANDS: bands, "contours": {"majorColour": "#112233ff"}},
+            NSW_SPEC,
         )
         self.assertEqual(settings["slope"]["bands"], bands)
         self.assertEqual(settings["contours"]["majorColour"], "#112233ff")
@@ -371,7 +381,7 @@ class MbtilesSettings(unittest.TestCase):
     def test_contours_step_as_the_map_does(self):
         from build_nsw_dem import CONTOUR_ZOOMS
 
-        major, minor = mbtiles_settings({})["contours"]["zoomBands"]
+        major, minor = mbtiles_settings({}, NSW_SPEC)["contours"]["zoomBands"]
         self.assertEqual(
             (major["zoomMin"], major["intervalM"]), (CONTOUR_ZOOMS["major"][0], 50)
         )
@@ -386,6 +396,52 @@ class MbtilesSettings(unittest.TestCase):
             (MBTILES_ZOOMS[0], minor["zoomMin"], max(AREA_CELL_M)),
         )
 
+    # Mutation: build the bands from NSW's constants (50 and 10) whatever spec is
+    # passed: a foot region's lines are filtered at metre heights, and the
+    # labels read in metres.
+    def test_a_foot_regions_bands_and_label_unit_are_its_specs(self):
+        major, minor = mbtiles_settings({}, UTAH_SPEC)["contours"]["zoomBands"]
+        self.assertEqual((major["intervalM"], major["majorEveryN"]), (200, 1))
+        self.assertEqual((minor["intervalM"], minor["majorEveryN"]), (40, 5))
+        self.assertEqual(mbtiles_settings({}, UTAH_SPEC)["contours"]["unit"], "ft")
+        self.assertEqual(mbtiles_settings({}, NSW_SPEC)["contours"]["unit"], "m")
+
+
+def _label_texts(settings, elev):
+    """What a z14 tile writes on a long major line at `elev`, from lines handed
+    in as an area export hands them."""
+    from unittest import mock
+
+    import pipeline
+    from pipeline import render_contours_tile, tile_to_bbox
+
+    west, south, east, north = tile_to_bbox(15032, 9823, 14)
+    mid = (south + north) / 2
+    line = [[west + (east - west) * i / 8, mid] for i in range(9)]
+    texts = []
+
+    def record(draw, anchor, tile_x, tile_y, text, font):
+        texts.append(text)
+        return None
+
+    with mock.patch.object(pipeline, "tile_label_box", record):
+        render_contours_tile(
+            {}, (west, south, east, north), 14, settings,
+            [({"properties": {"elev": elev}}, line)],
+        )  # fmt: skip
+    return texts
+
+
+@unittest.skipIf(is_stubbed("numpy") or is_stubbed("PIL"), "needs numpy and Pillow")
+class ContourLabelUnit(unittest.TestCase):
+    # Mutation: write "m" after every label again (`label = f"{int(elev)}m"`):
+    # a foot region's MBTiles reads "1000m" on a line at 1000 ft.
+    def test_a_label_is_in_the_unit_of_the_lines(self):
+        self.assertEqual(
+            _label_texts(mbtiles_settings({}, UTAH_SPEC), 1000), ["1000ft"]
+        )
+        self.assertEqual(_label_texts(mbtiles_settings({}, NSW_SPEC), 950), ["950m"])
+
 
 @unittest.skipIf(is_stubbed("numpy") or is_stubbed("PIL"), "needs numpy and Pillow")
 class ContoursDrawnFromLines(unittest.TestCase):
@@ -398,7 +454,7 @@ class ContoursDrawnFromLines(unittest.TestCase):
         west, south, east, north = tile_to_bbox(15032, 9823, 14)
         line = [[west, (south + north) / 2], [east, (south + north) / 2]]
         tile = render_contours_tile(
-            {}, (west, south, east, north), 14, mbtiles_settings({}),
+            {}, (west, south, east, north), 14, mbtiles_settings({}, NSW_SPEC),
             [({"properties": {"elev": 950}}, line)],
         )  # fmt: skip
         self.assertGreater(int(np.asarray(tile)[..., 3].max()), 0)
@@ -547,7 +603,9 @@ class ContoursAlone(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             mock.patch("area_export.ProcessPoolExecutor", ThreadPoolExecutor),
         ):
-            path = render_mbtiles(archives, self.box, ["contours"], {}, Path(tmp))
+            path = render_mbtiles(
+                archives, self.box, ["contours"], {}, Path(tmp), spec=NSW_SPEC
+            )
             with closing(sqlite3.connect(path)) as db:
                 return dict(db.execute("SELECT name, value FROM metadata"))
 
@@ -739,6 +797,133 @@ def terrarium_png(value: float) -> bytes:
     is_stubbed("osgeo") or is_stubbed("pmtiles") or is_stubbed("numpy"),
     "needs real GDAL, pmtiles and numpy",
 )
+class ContoursInTheirUnit(unittest.TestCase):
+    """A GeoPackage's contours over made-up ground that climbs eastward, cut to
+    a region's `contourSpec`: whole feet in a foot region, metres as before."""
+
+    box = (150.300, -33.705, 150.320, -33.690)
+
+    def ramp_archives(self):
+        import io
+
+        import numpy as np
+        from PIL import Image
+
+        from build_nsw_dem import encode_terrarium, lonlat_to_tile
+
+        x0, y0 = lonlat_to_tile(self.box[0], self.box[3], 15)
+        x1, y1 = lonlat_to_tile(self.box[2], self.box[1], 15)
+        tiles = {}
+        for x in range(x0 - 1, x1 + 2):
+            for y in range(y0 - 1, y1 + 2):
+                # 0.5 m of height for every pixel eastward, from 500 m: the same
+                # ground whichever tile a column is in.
+                columns = 500 + 0.5 * (x - x0) * 256 + 0.5 * np.arange(256)
+                grid = np.tile(columns.astype(np.float32), (256, 1))
+                rgb = encode_terrarium(grid, np.ones_like(grid, bool), 0.25)
+                buf = io.BytesIO()
+                Image.fromarray(rgb).save(buf, format="PNG")
+                tiles[(15, x, y)] = buf.getvalue()
+        return {"heights": archive_of(tiles, ATTRIBUTION)}
+
+    def heights_of_lines(self, spec):
+        import tempfile
+
+        from osgeo import ogr
+
+        from area_export import render_area
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = render_area(
+                self.ramp_archives(), self.box, ["contours"], "gpkg", Path(tmp),
+                epsg=7856, top_zoom=15, spec=spec,
+            )  # fmt: skip
+            ds = ogr.Open(str(out))  # held: the layer dies with its dataset
+            layer = ds.GetLayerByName("contours")
+            return sorted({f.GetField("elev") for f in layer})
+
+    # Mutation: hand `gdal_contour` the foot spacing as it is (`-i 40`, 40 m
+    # apart), or leave the lines' `elev` in metres: the heights are not multiples
+    # of 40 and the foot region's GeoPackage reads like NSW's.
+    def test_a_foot_region_gets_whole_feet_every_40(self):
+        heights = self.heights_of_lines(UTAH_SPEC)
+        # About 580 m to 820 m of ground is 1900 ft to 2690 ft: a line each 40 ft.
+        self.assertGreaterEqual(len(heights), 12)
+        for h in heights:
+            self.assertEqual(h % 40, 0, h)
+            self.assertIsInstance(h, int)
+            self.assertTrue(1850 < h < 2750, h)
+
+    # Mutation: cut at a literal spacing in `make_layers` (`-i 5` for
+    # `contour_step(spec)`): NSW's lines are no longer every 10 m.
+    def test_nsw_keeps_its_lines_every_10_m(self):
+        heights = self.heights_of_lines(regions.region("nsw")["contourSpec"])
+        self.assertGreaterEqual(len(heights), 12)
+        for h in heights:
+            self.assertEqual(h % 10, 0, h)
+            self.assertTrue(570 <= h <= 830, h)
+
+
+@unittest.skipIf(
+    is_stubbed("osgeo") or is_stubbed("numpy"), "needs real GDAL and numpy"
+)
+class TestContourLinesInGdal(unittest.TestCase):
+    """`contour_lines` with its own `run` over a small ground that climbs
+    eastward, cut to a foot region's spec and a clip."""
+
+    # Mutation: cut `gdal_contour` at `-i 40` (the lines are 40 m apart, so
+    # none or few are found), or swap `=` and `<>` in the two layers' tests (a
+    # minor line lands in `major`), or drop `-clipdst` (the cut): the lines of
+    # 1640 ft to 1720 ft and 2560 ft to 2600 ft, outside the clip, are kept.
+    def test_a_foot_spec_cuts_whole_feet_into_major_and_minor_layers(self):
+        import tempfile
+
+        import numpy as np
+        from osgeo import gdal, ogr, osr
+
+        from build_nsw_dem import contour_lines
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tif, raw, lines = (Path(tmp) / n for n in ("r.tif", "raw.gpkg", "l.gpkg"))
+            ds = gdal.GetDriverByName("GTiff").Create(
+                str(tif), 100, 100, 1, gdal.GDT_Float32
+            )
+            ds.SetGeoTransform((150.30, 0.0002, 0, -33.69, 0, -0.0001))
+            srs = osr.SpatialReference()
+            srs.ImportFromEPSG(4326)
+            ds.SetProjection(srs.ExportToWkt())
+            # 500 m to 797 m, 3 m a column: 1640 ft to 2615 ft.
+            ds.GetRasterBand(1).WriteArray(
+                np.tile(500 + 3 * np.arange(100, dtype=np.float32), (100, 1))
+            )
+            ds = None
+            contour_lines(
+                tif, raw, lines, spec=UTAH_SPEC, clip=(150.302, -33.70, 150.318, -33.69)
+            )
+            out = ogr.Open(str(lines))
+            heights = {
+                name: [f.GetField("elev") for f in out.GetLayerByName(name)]
+                for name in ("major", "minor")
+            }
+        self.assertGreaterEqual(len(heights["major"]), 3)
+        self.assertGreaterEqual(len(heights["minor"]), 12)
+        for name, found in heights.items():
+            for h in found:
+                self.assertEqual(h % 40, 0, (name, h))
+                # The clip is columns 10 to 90, 530 m to 770 m at their
+                # centres, and a line sits half a column (1.5 m) lower: 1734 ft
+                # to 2521 ft. Unclipped, the ground has lines from 1640 ft.
+                self.assertTrue(1734 <= h <= 2521, (name, h))
+        for h in heights["major"]:
+            self.assertEqual(h % 200, 0, h)
+        for h in heights["minor"]:
+            self.assertNotEqual(h % 200, 0, h)
+
+
+@unittest.skipIf(
+    is_stubbed("osgeo") or is_stubbed("pmtiles") or is_stubbed("numpy"),
+    "needs real GDAL, pmtiles and numpy",
+)
 class SharpenedAreaInAnExport(unittest.TestCase):
     """A made-up area near Katoomba, its slope 40° where the statewide one is
     5°, inside a box a little larger than its z15 range."""
@@ -813,7 +998,13 @@ class SharpenedAreaInAnExport(unittest.TestCase):
             mock.patch("area_export.ProcessPoolExecutor", ThreadPoolExecutor),
         ):
             path = render_mbtiles(
-                statewide or self.statewide, self.box, layers, {}, Path(tmp), areas
+                statewide or self.statewide,
+                self.box,
+                layers,
+                {},
+                Path(tmp),
+                areas,
+                spec=NSW_SPEC,
             )
             with closing(sqlite3.connect(path)) as db:
                 return dict(db.execute("SELECT name, value FROM metadata"))
@@ -889,6 +1080,7 @@ class SharpenedAreaInAnExport(unittest.TestCase):
             out = render_area(
                 self.statewide, self.box, ["slope"], "geotiff", Path(tmp),
                 areas=[(self.area, self.area_archives), (twin, self.area_archives)],
+                spec=NSW_SPEC,
             )  # fmt: skip
             with zipfile.ZipFile(out) as zf:
                 names = set(zf.namelist())
@@ -907,6 +1099,7 @@ class SharpenedAreaInAnExport(unittest.TestCase):
             out = render_area(
                 self.statewide, self.box, ["slope"], "geotiff", Path(tmp),
                 areas=[self.empty_area(), (self.area, self.area_archives)],
+                spec=NSW_SPEC,
             )  # fmt: skip
             with zipfile.ZipFile(out) as zf:
                 names = set(zf.namelist())
@@ -928,7 +1121,7 @@ class SharpenedAreaInAnExport(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = render_area(
                 self.statewide, self.box, ["heights", "slope"], "geotiff",
-                Path(tmp), areas=[(self.area, self.area_archives)],
+                Path(tmp), areas=[(self.area, self.area_archives)], spec=NSW_SPEC,
             )  # fmt: skip
             with zipfile.ZipFile(out) as zf:
                 names = set(zf.namelist())
@@ -971,7 +1164,7 @@ class SharpenedAreaInAnExport(unittest.TestCase):
         ):
             path = render_mbtiles(
                 self.statewide, self.box, ["slope"], style, Path(tmp),
-                [(self.area, self.area_archives)],
+                [(self.area, self.area_archives)], spec=NSW_SPEC,
             )  # fmt: skip
             with closing(sqlite3.connect(path)) as db:
                 rows = db.execute(
@@ -1087,6 +1280,7 @@ class RegionExportFiles(unittest.TestCase):
         from area_export import render_area
 
         with tempfile.TemporaryDirectory() as tmp:
+            kwargs = {"spec": NSW_SPEC, **kwargs}
             out = render_area(archives, box, layers, "geotiff", Path(tmp), **kwargs)
             with zipfile.ZipFile(out) as zf:
                 names = set(zf.namelist())
@@ -1174,7 +1368,13 @@ class RegionExportFiles(unittest.TestCase):
                 ) as mosaic,
             ):
                 area_export.render_mbtiles(
-                    archives, box, ["slope"], {}, Path(tmp), top_zoom=top
+                    archives,
+                    box,
+                    ["slope"],
+                    {},
+                    Path(tmp),
+                    top_zoom=top,
+                    spec=NSW_SPEC,
                 )
             return {call.args[5] for call in mosaic.call_args_list}
 
@@ -1205,7 +1405,7 @@ class ExportGrid(unittest.TestCase):
     """The grid an export is warped to is the one the API stored with the box,
     for the statewide files and for each area's."""
 
-    def render(self, **kwargs):
+    def render(self, spec=NSW_SPEC, **kwargs):
         from unittest import mock
 
         import area_export
@@ -1221,7 +1421,7 @@ class ExportGrid(unittest.TestCase):
         ):
             area_export.render_area(
                 {}, box, ["heights"], "geotiff", Path("/work"),
-                areas=[("an area", {})], **kwargs,
+                areas=[("an area", {})], spec=spec, **kwargs,
             )  # fmt: skip
         return layers, area
 
@@ -1238,6 +1438,35 @@ class ExportGrid(unittest.TestCase):
         layers, area = self.render()
         self.assertEqual(layers.call_args.kwargs["epsg"], mga_epsg(168.65))
         self.assertEqual(area.call_args.args[5], mga_epsg(168.65))
+
+    # Mutation: drop `spec=spec` from render_area's make_layers call, or its
+    # area_made call, or its render_mbtiles call, and a foot region's
+    # contours are cut in metres. The mocks accept any arguments, so the
+    # forwarded spec is read off them.
+    def test_the_regions_contour_spec_reaches_every_step(self):
+        from unittest import mock
+
+        import area_export
+
+        layers, area = self.render(spec=UTAH_SPEC)
+        self.assertIs(layers.call_args.kwargs["spec"], UTAH_SPEC)
+        self.assertIs(area.call_args.args[8], UTAH_SPEC)
+        with mock.patch.object(area_export, "render_mbtiles") as mbtiles:
+            area_export.render_area(
+                {}, (0, 0, 1, 1), ["contours"], "mbtiles", Path("/work"),
+                spec=UTAH_SPEC,
+            )  # fmt: skip
+        self.assertIs(mbtiles.call_args.kwargs["spec"], UTAH_SPEC)
+
+    # Mutation: give `render_area`'s `spec` a default (`spec: dict = NSW_SPEC`),
+    # and a caller that forgets it cuts a foot region's lines in metres.
+    def test_an_export_must_name_the_spec_it_is_cut_at(self):
+        import area_export
+
+        with self.assertRaises(TypeError):
+            area_export.render_area(
+                {}, (0, 0, 1, 1), ["heights"], "geotiff", Path("/w")
+            )
 
 
 class CutlineErrors(unittest.TestCase):

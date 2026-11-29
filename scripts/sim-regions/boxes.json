@@ -50,7 +50,7 @@
         "fixtureZooms": [14, 15]
       },
       "contours": {
-        "path": "master/contours/simutah-10m.pmtiles",
+        "path": "master/contours/simutah-40ft.pmtiles",
         "fixtureZooms": [13, 14]
       },
       "vector": {

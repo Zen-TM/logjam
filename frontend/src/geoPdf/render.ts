@@ -754,6 +754,7 @@ async function renderInner(
           styleZoom,
           vectorPxScale,
           nswContourStyle(config.baseLayer),
+          sheet.contourSpec,
         )
       : null;
   if (contours) {

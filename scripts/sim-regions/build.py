@@ -238,16 +238,26 @@ def slope(rid: str, cfg: dict, out: Path, work: Path) -> None:
     )
 
 
+def contours_command(rid: str, heights: Path, blocks: Path, tmp: Path) -> list[str]:
+    """The lines are cut to the region's own `contourSpec` (shared/src/simRegions.ts):
+    simulated Utah's are in feet. A simulated region is read only with the
+    switch on."""
+    return [
+        *["env", "SIM_REGIONS=1", "python3", str(TOPO / "build_nsw_dem.py")],
+        *["contours-archive", str(heights), str(blocks)],
+        *[str(tmp), "--region", rid],
+    ]
+
+
 def contours(rid: str, cfg: dict, out: Path, work: Path) -> None:
+    archive = out / cfg["contours"]["path"]
+    # The blocks are kept under the archive's own name, which carries its
+    # spacing: blocks left by an archive cut in another spec are never reused.
+    blocks = work / f"{archive.stem}-blocks"
     written(
-        out / cfg["contours"]["path"],
+        archive,
         lambda tmp: run(
-            "python3",
-            str(TOPO / "build_nsw_dem.py"),
-            "contours-archive",
-            str(out / cfg["heights"]["path"]),
-            str(work / f"{rid}-contours"),
-            str(tmp),
+            *contours_command(rid, out / cfg["heights"]["path"], blocks, tmp)
         ),
     )
 

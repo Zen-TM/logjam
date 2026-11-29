@@ -712,6 +712,74 @@ describe("the simulated regions", () => {
   });
 });
 
+describe("a region's contour spec", () => {
+  // Mutation: declare a fractional `interval` (2.5), or a `majorEvery` that is
+  // not a multiple of it (45 at 10), or a unit the builders cannot read: the
+  // build picks major lines with `cast(elev as integer) % majorEvery`
+  // (`topo/build_nsw_dem.py contour_lines`), which a fraction breaks, and a
+  // client's `elev % majorEvery` would label lines the build never cut.
+  it("declares a contour spec its builders and clients can read", () => {
+    expect(ALL.length).toBeGreaterThanOrEqual(5);
+    for (const region of ALL) {
+      const { unit, interval, majorEvery } = region.contourSpec;
+      expect(["m", "ft"], region.id).toContain(unit);
+      expect(Number.isInteger(interval) && interval > 0, region.id).toBe(true);
+      expect(Number.isInteger(majorEvery) && majorEvery > 0, region.id).toBe(
+        true,
+      );
+      expect(majorEvery % interval, region.id).toBe(0);
+    }
+  });
+
+  // Mutation: name simulated Utah's archive `simutah-10m.pmtiles` while its
+  // spec is 40 ft, or change a spec without renaming the archive: the file a
+  // person reads in the bucket would say a spacing the lines do not have.
+  it("names each contour archive for its spacing", () => {
+    let named = 0;
+    for (const region of ALL) {
+      const contours = region.terrain.contours;
+      if (!contours) continue;
+      const { interval, unit } = region.contourSpec;
+      expect(contours.archivePath, region.id).toMatch(
+        new RegExp(`-${interval}${unit}\\.pmtiles$`),
+      );
+      named++;
+    }
+    expect(named).toBeGreaterThanOrEqual(3);
+  });
+
+  // Mutation: declare simulated Utah in metres: no region cuts in feet, and the
+  // foot archive, its clients and the label unit are never exercised.
+  it("has NSW in metres, its archive unchanged, and one region in feet", () => {
+    expect(NSW_REGION.contourSpec).toEqual({
+      unit: "m",
+      interval: 10,
+      majorEvery: 50,
+    });
+    expect(NSW_REGION.terrain.contours.archivePath).toBe(
+      "master/contours/nsw-10m.pmtiles",
+    );
+    expect(SIM_UTAH.contourSpec).toEqual({
+      unit: "ft",
+      interval: 40,
+      majorEvery: 200,
+    });
+  });
+
+  // Mutation: declare NSW's spec in feet (the spec following the account's
+  // choice of units instead of the archive): an account on feet in NSW would
+  // read lines the archive never cut.
+  it("follows the archive, not the account's units", () => {
+    expect(NSW_REGION.units).toBe("metric");
+    expect(SIM_UTAH.units).toBe("imperial");
+    expect(
+      ALL.filter(({ contourSpec }) => contourSpec.unit === "ft").map(
+        ({ units }) => units,
+      ),
+    ).toEqual(["imperial"]);
+  });
+});
+
 describe("simRegionsOn", () => {
   // Mutation: read the flag when `REGIONS` is used instead of when the module
   // loads, or ignore it, and the clients' tables built at load disagree.

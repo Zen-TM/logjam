@@ -2,8 +2,9 @@
 // metric or imperial. It converts at display and at input and never changes a
 // stored value: a distance is metres, a forecast is km/h, mm and °C, before and
 // after. A gauge reading has no formatter here, because it is the agency's own
-// number; a contour label and a source's resolution are `formatFixedMetres`,
-// which never converts.
+// number; a source's resolution is `formatFixedMetres`, which never converts,
+// and a contour's label and spacing are `formatContourLabel` and
+// `formatContourInterval`, in the unit of the archive they read.
 //
 // The unit is module-level state, set with `setDisplayUnits` (metric until a
 // client sets it), so a formatter takes no unit parameter (ADR 0020: the
@@ -13,9 +14,17 @@
 
 import { t } from "./i18n.js";
 import { formatNumber } from "./numberFormat.js";
-import { accountRegion, REGIONS, type Region } from "./regions.js";
+import {
+  accountRegion,
+  REGIONS,
+  type ContourSpec,
+  type Region,
+} from "./regions.js";
 
 export type Units = "metric" | "imperial";
+
+/** What a contour archive's `elev` is in: it follows the region, never the account's `Units`. */
+export type ContourUnit = "m" | "ft";
 
 export const METRES_PER_FOOT = 0.3048;
 export const METRES_PER_MILE = 1609.344;
@@ -142,12 +151,32 @@ export function formatWholeDistance(metres: number): string {
 }
 
 /**
- * A length that is metres in every setting, written tight ("1200m"): a contour
- * line's label (the lines are every 10 m of height) and a source file's
- * resolution. It is never converted.
+ * A length that is metres in every setting, written tight ("1200m"): a source
+ * file's resolution. It is never converted.
  */
 export function formatFixedMetres(metres: number): string {
   return `${metres}m`;
+}
+
+/**
+ * A contour line's label, written tight in the unit of the archive the line is
+ * from ("1200m", "4000ft"). It is never converted: the line is at the height
+ * its archive says, whichever units the account reads. Guard: `units.test.ts`
+ * ("writes a label tight, in the archive's unit, in either setting").
+ */
+export function formatContourLabel(
+  elev: number,
+  { unit }: Pick<ContourSpec, "unit">,
+): string {
+  return `${elev}${unit}`;
+}
+
+/** The height between a region's contour lines: "10 m", "40 ft". */
+export function formatContourInterval({
+  interval,
+  unit,
+}: Pick<ContourSpec, "interval" | "unit">): string {
+  return `${formatNumber(interval, 0)} ${unit}`;
 }
 
 const inFeet = (...values: number[]) => values.map((v) => v * METRES_PER_FOOT);

@@ -103,6 +103,11 @@
    "placeSearch": "master/places/v1/",
    "gauges": "master/gauges/v1/",
    "grid": "mga2020",
+   "contourSpec": {
+    "unit": "m",
+    "interval": 10,
+    "majorEvery": 50
+   },
    "sharpen": {
     "mode": "upload",
     "portal": {
@@ -199,6 +204,11 @@
    "placeSearch": null,
    "gauges": null,
    "grid": "nztm2000",
+   "contourSpec": {
+    "unit": "m",
+    "interval": 10,
+    "majorEvery": 50
+   },
    "sharpen": {
     "mode": "off",
     "reason": "already-fine"
@@ -245,7 +255,7 @@
     },
     "contours": {
      "id": "simutah-contours",
-     "archivePath": "master/contours/simutah-10m.pmtiles",
+     "archivePath": "master/contours/simutah-40ft.pmtiles",
      "coverage": [-113, 37.24, -112.89, 37.33],
      "credit": "Contours: simulated data for Utah, not a real survey.",
      "creditHtml": "Contours: simulated data for Utah, not a real survey.",
@@ -274,6 +284,11 @@
    "placeSearch": null,
    "gauges": null,
    "grid": "utm",
+   "contourSpec": {
+    "unit": "ft",
+    "interval": 40,
+    "majorEvery": 200
+   },
    "sharpen": {
     "mode": "upload",
     "portal": {

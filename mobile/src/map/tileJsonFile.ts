@@ -58,7 +58,9 @@ function tileJsonUrl(json: TileJson): string | null {
  * `sources` with each TileJSON written and its `url` set. When one can't be
  * written, or the list of areas was asked for before a sign-out wipe
  * (`areasEpoch`), the statewide source alone at every zoom: an area then
- * draws as statewide, never as a hole.
+ * draws as statewide, never as a hole. In a list cut round a region every
+ * other source has a TileJSON, so it carries the region's plain archive as a
+ * `fallbackOnly` source for this, which a list that is written drops.
  */
 export function writeTileJsons(
   sources: readonly DrawnSource[],
@@ -71,11 +73,12 @@ export function writeTileJsons(
       const url = tileJsonUrl(s.tileJson);
       return url ? { ...s, url } : null;
     });
-    if (written.every((s) => s !== null)) return written;
+    if (written.every((s) => s !== null))
+      return written.filter((s) => !s.fallbackOnly);
   }
   return sources.flatMap((s) => {
     if (s.tileJson) return [];
-    const { layerMaxZoom: _drop, ...statewide } = s;
+    const { layerMaxZoom: _drop, fallbackOnly: _only, ...statewide } = s;
     return [statewide];
   });
 }

@@ -55,6 +55,20 @@ describe("topo/regions.json", () => {
     expect(Object.keys(nsw.terrain).length).toBeGreaterThanOrEqual(5);
   });
 
+  // Mutation: leave `contourSpec` out of the entry: topo/ cuts every region's
+  // contours in metres, whatever the declaration says.
+  it("carries each region's contour spec", async () => {
+    const { REGIONS_WITH_SIMULATED } = await import("./regions.js");
+    const file = parsed(topoRegionsFile()) as unknown as {
+      id: string;
+      contourSpec: unknown;
+    }[];
+    expect(file.map((r) => [r.id, r.contourSpec])).toEqual(
+      REGIONS_WITH_SIMULATED.map((r) => [r.id, r.contourSpec]),
+    );
+    expect(file.length).toBeGreaterThanOrEqual(3);
+  });
+
   // Mutation: stop skipping `weather` in `topoRegionsFile`, and the file gets
   // an entry with no archive path, which topo/regions.py would read as one.
   it("leaves Weather's box out: no worker reads it from here", async () => {

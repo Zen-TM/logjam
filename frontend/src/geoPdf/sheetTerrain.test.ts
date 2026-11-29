@@ -8,6 +8,7 @@ import {
   SIM_REGIONS,
   SIM_UTAH,
   SIM_WORLD,
+  WORLD,
   type Region,
 } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
@@ -51,6 +52,17 @@ describe("sheetTerrain", () => {
     expect(sheetTerrain(OCEAN, ALL).vector).toBeNull();
     expect(sheetTerrain(OCEAN, ALL, SIM_WORLD).vector).toBe(SIM_WORLD.vector);
     expect(sheetTerrain(NZ, ALL, SIM_WORLD).vector).toBe(SIM_NZ.vector);
+  });
+
+  // Mutation: read `contourSpecOf(null)` in sheetTerrain in place of the
+  // sheet's region's, and a sheet over Utah draws its foot lines as metres.
+  it("reads its contour lines by the spec of the sheet's region", () => {
+    expect(sheetTerrain(KATOOMBA, ALL).contourSpec).toBe(
+      NSW_REGION.contourSpec,
+    );
+    expect(sheetTerrain(UTAH, ALL).contourSpec).toBe(SIM_UTAH.contourSpec);
+    // No region: the worldwide entry's, which is metres.
+    expect(sheetTerrain(OCEAN, ALL).contourSpec.unit).toBe("m");
   });
 
   // Mutation: read the box only as given in `regionTouchesBox` (set `first` and
@@ -101,6 +113,7 @@ describe("sheetTerrain", () => {
       heights: null,
       slope: null,
       contours: null,
+      contourSpec: WORLD.contourSpec,
       land: null,
       vector: null,
       credit: null,

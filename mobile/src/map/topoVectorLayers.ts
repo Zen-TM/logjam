@@ -12,9 +12,13 @@ import {
   CONTOUR_LABELS_MIN_ZOOM,
   CONTOURS_MIN_ZOOM,
   CONTOURS_MINOR_MIN_ZOOM,
+  contourLabelField,
   contourLabelHalo,
+  contourMajorFilter,
+  contourMinorFilter,
   contourWidthStops,
   rgbaCssFromHex,
+  type ContourSpec,
   type VectorStyleSettings,
   zoomFadeIn,
 } from "@logjam/shared";
@@ -37,25 +41,17 @@ function contourPixelWidth(widthM: number): unknown[] {
   return ["interpolate", ["linear"], ["zoom"], 12, z12, 18, z18];
 }
 
-const CONTOUR_MAJOR_FILTER = [
-  "==",
-  ["%", ["to-number", ["get", "elev"]], 50],
-  0,
-];
-const CONTOUR_MINOR_FILTER = [
-  "!=",
-  ["%", ["to-number", ["get", "elev"]], 50],
-  0,
-];
-
-function contourLayerDefs(vs: VectorStyleSettings): TopoVectorLayerDef[] {
+function contourLayerDefs(
+  vs: VectorStyleSettings,
+  spec: ContourSpec,
+): TopoVectorLayerDef[] {
   const labelText = topoLabelText(vs.labelScale ?? 1);
   return [
     {
       suffix: "minor",
       type: "line",
       sourceLayer: "contours",
-      filter: CONTOUR_MINOR_FILTER,
+      filter: contourMinorFilter(spec),
       minzoom: CONTOURS_MINOR_MIN_ZOOM,
       style: {
         lineOpacity: zoomFadeIn(CONTOURS_MINOR_MIN_ZOOM),
@@ -67,7 +63,7 @@ function contourLayerDefs(vs: VectorStyleSettings): TopoVectorLayerDef[] {
       suffix: "major",
       type: "line",
       sourceLayer: "contours",
-      filter: CONTOUR_MAJOR_FILTER,
+      filter: contourMajorFilter(spec),
       minzoom: CONTOURS_MIN_ZOOM,
       style: {
         lineOpacity: zoomFadeIn(CONTOURS_MIN_ZOOM),
@@ -79,11 +75,11 @@ function contourLayerDefs(vs: VectorStyleSettings): TopoVectorLayerDef[] {
       suffix: "labels",
       type: "symbol",
       sourceLayer: "contours",
-      filter: CONTOUR_MAJOR_FILTER,
+      filter: contourMajorFilter(spec),
       minzoom: CONTOUR_LABELS_MIN_ZOOM,
       style: {
         textOpacity: zoomFadeIn(CONTOUR_LABELS_MIN_ZOOM),
-        textField: ["concat", ["to-string", ["get", "elev"]], "m"],
+        textField: contourLabelField(spec),
         ...labelText,
         symbolPlacement: "line",
         // LAZ-derived contours are very knobbly — 150° lets labels place
@@ -98,9 +94,13 @@ function contourLayerDefs(vs: VectorStyleSettings): TopoVectorLayerDef[] {
   ];
 }
 
-/** The statewide contours' layer definitions, styled by `vs`. */
+/**
+ * The statewide contours' layer definitions, styled by `vs`, with major lines
+ * and labels read from the region's `spec` (its `contourSpec`).
+ */
 export function buildTopoVectorLayerDefs(
   vs: VectorStyleSettings,
+  spec: ContourSpec,
 ): TopoVectorLayerDef[] {
-  return contourLayerDefs(vs);
+  return contourLayerDefs(vs, spec);
 }

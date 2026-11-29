@@ -26,7 +26,9 @@ import {
   type Region,
   PLACE_TYPE_COLORS,
   slopeLegendRows,
+  contourSpecOf,
   takesContours,
+  terrainHint,
   takesHillshade,
   type OverlayLegend,
   type OverlayTerrainKey,
@@ -523,7 +525,10 @@ export function TerrainPane({
         ? terrainCopy.contoursPrinted
         : shadowed
           ? terrainCopy.hillshadeImagery
-          : terrainCopy[`${key as "contours" | "slope" | "hillshade"}Hint`];
+          : terrainHint(
+              key as "contours" | "slope" | "hillshade",
+              contourSpecOf(region),
+            );
     return (
       <Row
         key={key}

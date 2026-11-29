@@ -30,7 +30,7 @@ import { GAUGE_PREFIX } from "./gauges.js";
 import type { GridId } from "./grids.js";
 import { t } from "./i18n.js";
 import type { LicenceId } from "./licences.js";
-import type { Units } from "./units.js";
+import type { ContourUnit, Units } from "./units.js";
 import { SYDNEY_TZ } from "./monthlyQuota.js";
 import { matchOzUltimateUrl } from "./ozUltimate.js";
 import { lonMid, lonWidth, wrapLon } from "./placeGeo.js";
@@ -183,6 +183,21 @@ export type VectorArchive = {
   licence: LicenceId;
 };
 
+/**
+ * How a region's contour lines are cut and read: the unit its archive's `elev`
+ * is in, the height between lines, and the height between the heavier, labelled
+ * ones (a multiple of `interval`). All three are whole numbers in `unit`. The
+ * builders and every client read this one declaration, so the archive and what
+ * draws it cannot disagree. Guards: `regions.test.ts` ("declares a contour
+ * spec its builders and clients can read") and `topo/tests/test_regions.py`
+ * (`TestContourSpec`).
+ */
+export type ContourSpec = {
+  unit: ContourUnit;
+  interval: number;
+  majorEvery: number;
+};
+
 export type Region = {
   /**
    * Stored in `uiPreferences.regions`: never change one. Lower-case letters
@@ -275,6 +290,12 @@ export type Region = {
   canyonGrades: CanyonGradeSystem;
   /** How distances and heights are written for an account whose home this is, until it chooses (`unitsOf`). */
   units: Units;
+  /**
+   * The unit and spacing of the region's contour archive, and what a client
+   * filters major lines by and labels them in. Independent of `units`: a
+   * region's lines read in the archive's own unit, whatever an account chose.
+   */
+  contourSpec: ContourSpec;
   /** Whether a LiDAR survey of ground here can be sharpened into an area. */
   sharpen: RegionSharpen;
   /** Where the canyon-list import reads from, or null where there is none. */
@@ -434,10 +455,10 @@ export const NSW_REGION = {
       tileBytes: NSW_HEIGHTS.tileBytes,
       ...derived("Hillshade"),
     },
-    // 10 m contours cut from the heights by `topo/build_nsw_dem.py contours`,
-    // in the schema a topo area's own contour layer has, so both clients
-    // style it with the code they already have. Deeper zooms overzoom the
-    // last (`CONTOUR_ZOOMS` in the build script).
+    // Contours at `contourSpec`'s interval (10 m) cut from the heights by
+    // `topo/build_nsw_dem.py contours`, in the schema a topo area's own contour
+    // layer has, so both clients style it with the code they already have.
+    // Deeper zooms overzoom the last (`CONTOUR_ZOOMS` in the build script).
     contours: {
       id: "nsw-contours",
       archivePath: "master/contours/nsw-10m.pmtiles",
@@ -610,6 +631,8 @@ export const NSW_REGION = {
   grid: "mga2020",
   canyonGrades: "french",
   units: "metric",
+  // The statewide archive: lines every 10 m, a labelled one every 50 m.
+  contourSpec: { unit: "m", interval: 10, majorEvery: 50 },
   sharpen: {
     mode: "upload",
     portal: {
@@ -700,6 +723,7 @@ const EMPTY_WORLD: Region = {
   grid: "utm",
   canyonGrades: "french",
   units: "metric",
+  contourSpec: { unit: "m", interval: 10, majorEvery: 50 },
   sharpen: { mode: "off", reason: "no-lidar" },
   canyons: null,
 };
@@ -996,9 +1020,14 @@ function declaresAnything(region: Region): boolean {
  * `regions.test.ts`, the describe "a view panned round the world" ("reads a
  * view past the antimeridian by whole turns", "takes the region under the
  * centre, in whatever world copy the view is").
- * // ponytail: a map that draws from this answer draws one region's Terrain
- * group and vector basemap at a time, so with two regions on screen the one
- * under the centre wins. Upgrade: a source per region per layer.
+ * // ponytail: the vector basemap, the contours and the overlays of a map draw
+ * from this one region, so with two regions on screen the one under the centre
+ * wins. The hillshade, slope and 3D heights are drawn tile by tile, each from
+ * the finest archive that holds it (`terrainTileSource`), so the tile fill
+ * covers the one region in view over the world tier: a second region in the
+ * same view draws from the world until the centre moves into it. Contours
+ * wait on regions' own contour specs. Upgrade: a source per region per layer
+ * for the rest.
  */
 export function regionInView(
   view: LonLatBox,

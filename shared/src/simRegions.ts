@@ -13,6 +13,7 @@ import type { DemSource } from "./demSources.js";
 import { t } from "./i18n.js";
 import type { LicenceId } from "./licences.js";
 import type {
+  ContourSpec,
   CoverageArchive,
   Region,
   RegionTerrain,
@@ -21,6 +22,18 @@ import type {
 } from "./regions.js";
 
 type Box = readonly [number, number, number, number];
+
+const METRIC_CONTOURS: ContourSpec = {
+  unit: "m",
+  interval: 10,
+  majorEvery: 50,
+};
+// Feet, as a US map has them: a line every 40 ft, a labelled one every 200 ft.
+const FOOT_CONTOURS: ContourSpec = {
+  unit: "ft",
+  interval: 40,
+  majorEvery: 200,
+};
 
 /** A ring round a data box `[west, south, east, north]`, a little outside it. */
 function ringAround([west, south, east, north]: Box, margin = 0.02): Ring {
@@ -57,6 +70,7 @@ function simTerrain(
   coverage: Box,
   topZoom: number,
   licence: LicenceId,
+  contours: ContourSpec,
 ): RegionTerrain {
   const credit = (layer: string) => ({
     coverage,
@@ -93,7 +107,7 @@ function simTerrain(
     },
     contours: {
       id: `${id}-contours`,
-      archivePath: `master/contours/${id}-10m.pmtiles`,
+      archivePath: `master/contours/${id}-${contours.interval}${contours.unit}.pmtiles`,
       minzoom: 11,
       maxzoom: 14,
       tileBytes: placeholderTileBytes(11, 14),
@@ -191,7 +205,14 @@ const NZ_COVERAGE: Box = [
 const NZ_TERRAIN: RegionTerrain = {
   // LINZ's 1 m model (CC BY 4.0); outside its survey the heights are the
   // Copernicus model's, also open.
-  ...simTerrain("simnz", t`New Zealand`, NZ_COVERAGE, 17, "cc-by-4"),
+  ...simTerrain(
+    "simnz",
+    t`New Zealand`,
+    NZ_COVERAGE,
+    17,
+    "cc-by-4",
+    METRIC_CONTOURS,
+  ),
   ...simOverlays("simnz", t`New Zealand`, NZ_COVERAGE, [
     { id: "simone", name: t`Simulated One` },
     { id: "simtwo", name: t`Simulated Two` },
@@ -226,6 +247,7 @@ export const SIM_NZ: Region = {
   grid: "nztm2000",
   canyonGrades: "french",
   units: "metric",
+  contourSpec: METRIC_CONTOURS,
   // Its heights go to z17, as fine as a survey would make them.
   sharpen: { mode: "off", reason: "already-fine" },
   canyons: null,
@@ -237,7 +259,14 @@ const UTAH_BOX: Box = [-113.0, 37.24, -112.89, 37.33];
 // No coverage: a second simulated region that lacks a layer NZ has.
 const UTAH_TERRAIN: RegionTerrain = {
   // USGS's 3D Elevation Program.
-  ...simTerrain("simutah", "Utah", UTAH_BOX, 15, "us-public-domain"),
+  ...simTerrain(
+    "simutah",
+    "Utah",
+    UTAH_BOX,
+    15,
+    "us-public-domain",
+    FOOT_CONTOURS,
+  ),
   ...simOverlays("simutah", "Utah", UTAH_BOX),
 };
 
@@ -267,6 +296,7 @@ export const SIM_UTAH: Region = {
   grid: "utm",
   canyonGrades: "aca",
   units: "imperial",
+  contourSpec: FOOT_CONTOURS,
   // Its heights stop at z15, and USGS publishes LiDAR of the box: the one
   // simulated region a survey can be sharpened in. No vegetation model.
   sharpen: {
@@ -291,6 +321,7 @@ const WORLD_TERRAIN = simTerrain(
   [-180, -85.06, 180, 85.06],
   13,
   "copernicus-dem",
+  METRIC_CONTOURS,
 );
 
 export const SIM_WORLD: Region = {
@@ -321,6 +352,9 @@ export const SIM_WORLD: Region = {
   grid: "utm",
   canyonGrades: "french",
   units: "metric",
+  // The everywhere tier draws no contours; the spec is what a lookup with no
+  // region falls back to.
+  contourSpec: METRIC_CONTOURS,
   sharpen: { mode: "off", reason: "no-lidar" },
   canyons: null,
 };

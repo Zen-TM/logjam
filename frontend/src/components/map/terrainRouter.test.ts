@@ -2,9 +2,13 @@ import {
   lat2tileY,
   lon2tileX,
   NSW_REGION,
+  REGIONS,
   type Region,
   type SharpenedOverlay,
   SIM_NZ,
+  SIM_WORLD,
+  terrainTileArchive,
+  WORLD,
 } from "@logjam/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -59,10 +63,11 @@ const read = async (
   x: number,
   y: number,
   region: Region = NSW_REGION,
+  areas: readonly SharpenedOverlay[] = [area],
 ) => {
   const { data } = await terrainTile(
     {
-      url: terrainTileTemplate(region, layer as "slope", [area]).replace(
+      url: terrainTileTemplate(region, layer as "slope", areas).replace(
         "{z}/{x}/{y}",
         `${z}/${x}/${y}`,
       ),
@@ -318,5 +323,128 @@ describe("a region whose archive goes deeper than z15", () => {
           SIM_NZ,
         ),
       ).toBe(`${own}@${z}`);
+  });
+});
+
+describe("the world tier under a region", () => {
+  const NZ = statewide(SIM_NZ.terrain.hillshade!.archivePath);
+  const WORLD_URL = statewide(SIM_WORLD.terrain.hillshade!.archivePath);
+  const tile = (lon: number, lat: number, z: number) => ({
+    x: lon2tileX(lon, z),
+    y: lat2tileY(lat, z),
+  });
+  const at = async (lon: number, lat: number, z: number, areas = []) => {
+    const { x, y } = tile(lon, lat, z);
+    return read("hillshade", z, x, y, SIM_NZ, areas);
+  };
+  // The Makarora box, and the sea between New Zealand's two islands.
+  const INSIDE = [169.25, -44.05] as const;
+  const OUTSIDE = [172.5, -40.5] as const;
+
+  // Mutations: ask `terrainTileSource` with no world in `terrainTile` (the
+  // world tier round the region disappears), or read the world's tile from the
+  // region's archive path.
+  it("reads a tile inside the region from the region and one outside from the world", async () => {
+    setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
+    held.set(NZ, new Set([9, 12]));
+    held.set(WORLD_URL, new Set([9, 12]));
+    expect(await at(...INSIDE, 12)).toBe(`${NZ}@12`);
+    expect(await at(...OUTSIDE, 9)).toBe(`${WORLD_URL}@9`);
+    // The region's archive holds this tile too, and the sea is not its ground.
+    held.set(NZ, new Set([9]));
+    expect(await at(...OUTSIDE, 9)).toBe(`${WORLD_URL}@9`);
+  });
+
+  // Mutation: hold a tile that only meets the claim (`claimAt` rounding outward
+  // in `claimMeets`), and a world tile only partly over a region 0.1 degrees
+  // across is read from the region's archive, whose heights stop a little past
+  // the box.
+  it("reads a tile only partly over the region from the world", async () => {
+    setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
+    held.set(NZ, new Set([8, 9, 10, 11, 12]));
+    held.set(WORLD_URL, new Set([8, 9, 10, 11, 12]));
+    for (const z of [8, 9, 10, 11])
+      expect(await at(...INSIDE, z), `z${z}`).toBe(`${WORLD_URL}@${z}`);
+    // From z12 a whole tile fits inside the box.
+    expect(await at(...INSIDE, 12)).toBe(`${NZ}@12`);
+  });
+
+  // Mutation: hand `terrainTileSource` no areas in `terrainTile`, and a tile
+  // in an area is read from the region and shaded twice.
+  it("reads a tile an area holds from the area, inside the region", async () => {
+    const { x, y } = tile(...INSIDE, 15);
+    const nzArea: SharpenedOverlay = {
+      ...area,
+      id: "nz1",
+      tiles15: [x, y, x + 1, y + 1],
+      coverage: [169.24, -44.06, 169.26, -44.04],
+    };
+    setRoutedAreas([nzArea], [NSW_REGION, SIM_NZ, SIM_WORLD]);
+    held.set(nzArea.heightsUrl, new Set([15]));
+    held.set(NZ, new Set([15]));
+    held.set(WORLD_URL, new Set([15]));
+    expect(await at(...INSIDE, 15)).toBe(`${nzArea.heightsUrl}@15`);
+  });
+
+  // Mutation: ask `terrainTileSource` with no world in `terrainTile`, and a
+  // tile outside the region past the world's zooms is answered from the
+  // region's archive, not left to its parent.
+  it("leaves a tile past the world's zooms to its parent outside the region", async () => {
+    setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
+    const top = SIM_WORLD.terrain.hillshade!.maxzoom;
+    held.set(WORLD_URL, new Set([top, top + 1]));
+    expect(await at(...OUTSIDE, top)).toBe(`${WORLD_URL}@${top}`);
+    await expect(at(...OUTSIDE, top + 1)).rejects.toSatisfy(
+      isAbsentTerrainTile,
+    );
+  });
+
+  // Mutation: replace `own` in `terrainTile`'s catch with `true` (every
+  // archive's failure goes through), and a missing world archive tears down
+  // the region's layer with it.
+  it("draws past a world archive that fails, and lets the region's through", async () => {
+    setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
+    failing.set(WORLD_URL, new Error("Bad response code: 404"));
+    await expect(at(...OUTSIDE, 9)).rejects.toSatisfy(isAbsentTerrainTile);
+    failing.set(NZ, new Error("Bad response code: 404"));
+    await expect(at(...INSIDE, 12)).rejects.toThrow("Bad response code: 404");
+  });
+
+  // Mutation: take the claim path of `terrainTileSource` whenever a world is
+  // given (`!theirs && !world`), and a tile asked of NSW's archive in prod is
+  // answered from another file, or absent where NSW's own is not.
+  it("asks NSW's archive for every tile exactly as before, where the world declares nothing", async () => {
+    let checked = 0;
+    for (const regions of [[...REGIONS], [...REGIONS, WORLD]]) {
+      setRoutedAreas([area], regions);
+      for (const z of [6, 8, 11, 14, 15, 16, 17])
+        for (const [lon, lat] of [
+          [150.31, -33.71],
+          [115.86, -31.95],
+          [0, 20],
+        ] as const) {
+          const { x, y } = tile(lon, lat, z);
+          const archive = NSW_REGION.terrain.hillshade!;
+          const answer = terrainTileArchive(
+            [area],
+            "heights",
+            z,
+            x,
+            y,
+            archive.maxzoom,
+          );
+          held.set(statewide(archive.archivePath), new Set([z]));
+          held.set(area.heightsUrl, new Set([z]));
+          const got = read("hillshade", z, x, y, NSW_REGION);
+          if (answer === "absent")
+            await expect(got).rejects.toSatisfy(isAbsentTerrainTile);
+          else
+            expect(await got).toBe(
+              `${answer === "statewide" ? statewide(archive.archivePath) : area.heightsUrl}@${z}`,
+            );
+          checked++;
+        }
+    }
+    expect(checked).toBe(2 * 7 * 3);
   });
 });

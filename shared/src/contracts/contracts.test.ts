@@ -4,8 +4,8 @@ import { SYSTEM_FIELD_DEFS } from "../placeTypes.js";
 import { setDisplayUnits } from "../units.js";
 import { gridZonesFor } from "../grids.js";
 import { setLanguageResolver } from "../i18n.js";
-import { REGIONS } from "../regions.js";
-import { SIM_REGIONS } from "../simRegions.js";
+import { NSW_REGION, REGIONS } from "../regions.js";
+import { SIM_REGIONS, SIM_UTAH } from "../simRegions.js";
 import { formatFieldValue, type AttributeRow } from "../logbook.js";
 import { validatePlacePayload } from "../placeValidation.js";
 import { PLACE_STATUS_ORDER } from "../placeStatus.js";
@@ -71,6 +71,7 @@ import {
   MAP_OVERLAY_DEFAULTS,
   MAP_OVERLAY_REFINEMENTS,
   MAP_TERRAIN,
+  terrainHint,
   attributeDeleteConfirm,
   SETTINGS_LIST,
   contractSectionKeys,
@@ -909,6 +910,30 @@ describe("the map's layers", () => {
       ...withBands,
       "sharpenedAreas",
     ]);
+  });
+});
+
+describe("terrainHint", () => {
+  // Mutation: write "10 m" into the Contours hint again: a foot region's
+  // switch says a line every 10 m of height over lines 40 ft apart.
+  it("writes the contours' hint from the region's spec", () => {
+    expect(terrainHint("contours", NSW_REGION.contourSpec)).toBe(
+      "A line every 10 m of height",
+    );
+    expect(terrainHint("contours", SIM_UTAH.contourSpec)).toBe(
+      "A line every 40 ft of height",
+    );
+  });
+
+  // Mutation: return an empty sentence for the other keys (drop the `copy`
+  // arm of `terrainHint`): Slope and Hillshade lose their one-line hints.
+  it("leaves slope's and hillshade's to the contract's copy", () => {
+    expect(terrainHint("slope", NSW_REGION.contourSpec)).toBe(
+      MAP_TERRAIN.copy.slopeHint,
+    );
+    expect(terrainHint("hillshade", SIM_UTAH.contourSpec)).toBe(
+      MAP_TERRAIN.copy.hillshadeHint,
+    );
   });
 });
 
