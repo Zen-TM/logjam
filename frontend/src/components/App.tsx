@@ -414,9 +414,9 @@ function App() {
 
   // Topo dialog
   const [showTopo, setShowTopo] = useState(false);
-  // What a link to an existing job (the completion or failure email's) opened
-  // the dialog with: judged by that job (`sharpenOfferForJob`), not by what the
-  // map shows. Cleared when the dialog closes or the user goes off to draw.
+  // What a link to a failed job (the failure email's) opened the dialog with:
+  // judged by that job (`sharpenOfferForJob`), not by what the map shows.
+  // Cleared when the dialog closes or the user goes off to draw.
   const [topoJobOffer, setTopoJobOffer] = useState<SharpenOffer | null>(null);
   // The box tool, drawing a topo's area or a print or GIS map's (`boxPick.ts`).
   const [boxPick, setBoxPick] = useState<BoxPick>(NO_BOX_PICK);
@@ -1279,7 +1279,8 @@ function App() {
 
   // After auth, resolve any stashed deep-link job.
   // With ?download=<layer>: fetch presigned URL for that layer and trigger download.
-  // Without ?download: open TopoDialog (existing behaviour).
+  // Without ?download: a finished job opens Layers on Sharpened areas, where it
+  // is listed; a failed one is not, so it opens TopoDialog.
   useEffect(() => {
     if (!loadsUserData) return;
     const jobId = sessionStorage.getItem("pendingTopoJobId");
@@ -1310,6 +1311,11 @@ function App() {
     } else {
       apiFetch<TopoJob>(`/topo-jobs/${jobId}`)
         .then((job) => {
+          if (job.status === "complete") {
+            setLayersStartView({ view: "sharpened" });
+            setLayersOpen(true);
+            return;
+          }
           setActiveTopoJobs((prev) =>
             prev.some((j) => j.id === job.id) ? prev : [job, ...prev],
           );

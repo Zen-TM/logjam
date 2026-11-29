@@ -140,9 +140,11 @@ test("with the map wholly outside New South Wales, and no switch, the entry says
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
-// A link to a job that exists (the completion email's, or the failure email's)
-// opens the dialog whatever the map shows: "Not available here" belongs to
-// starting a new sharpen. The job the link names is made up here.
+// A link to a job that exists is judged by the job, whatever the map shows:
+// the completion email's opens Sharpened areas, where a finished area is
+// listed, and the failure email's opens the sharpen dialog, which a failed job
+// is not listed in. "Not available here" belongs to starting a new sharpen. The
+// job the link names is made up here.
 const SYDNEY_FOOTPRINT = {
   type: "Polygon",
   coordinates: [
@@ -195,9 +197,10 @@ async function openLink(
 const ELVIS_DROP =
   "Drop your ELVIS ZIP here, or select it in your file system.";
 
-// Mutation: in App.tsx change `topoJobOffer ?? sharpenFor(null)` to
-// `sharpenFor(null)`, and the link over Queenstown opens the off state.
-test("a completion link opens the dialog over ground the map's region cannot sharpen", async ({
+// Mutation: in App.tsx's link handler replace `setLayersOpen(true)` with
+// `setShowTopo(true)`, and the link opens the sharpen form in place of the
+// list its finished area is in.
+test("a completion link opens Sharpened areas, whatever ground the map shows", async ({
   page,
 }) => {
   await openLink(
@@ -206,16 +209,19 @@ test("a completion link opens the dialog over ground the map's region cannot sha
     QUEENSTOWN,
     false,
   );
-  const dialog = page.locator("dialog[open]");
-  await expect(dialog.getByText(ELVIS_DROP)).toBeVisible({ timeout: 30_000 });
-  await expect(dialog.getByText(MAP_TERRAIN.copy.notHere)).toHaveCount(0);
+  await expect(
+    page.getByRole("dialog", { name: "Sharpened areas" }),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
-// A failed job has no footprint, and the failure email links to it too.
-// Mutation: in shared/src/sharpen.ts change `regions.find((r) => r.sharpen.mode === "upload")`
+// A failed job has no footprint, and is not in Sharpened areas. Mutation: in
+// App.tsx's link handler drop the `job.status === "complete"` test so every
+// link opens Sharpened areas, and a failure link opens a list its job is not
+// in. Or in shared/src/sharpen.ts change `regions.find((r) => r.sharpen.mode === "upload")`
 // in `sharpenOfferForJob` to `null`, and a failure link over Queenstown opens
 // the off state.
-test("a failure link, whose job has no footprint, opens the dialog the same way", async ({
+test("a failure link, whose job has no footprint, opens the dialog over ground the map's region cannot sharpen", async ({
   page,
 }) => {
   await openLink(
@@ -229,18 +235,14 @@ test("a failure link, whose job has no footprint, opens the dialog the same way"
   await expect(dialog.getByText(MAP_TERRAIN.copy.notHere)).toHaveCount(0);
 });
 
-// Mutation: delete `setTopoJobOffer(null);` from `onSelectBbox` in App.tsx, and
-// Sharpen an area from Layers, after drawing was started from the link's
-// dialog, is judged by the link's job and names ELVIS over Zion.
+// A failure link opens the dialog, as it always did. Mutation: delete
+// `setTopoJobOffer(null);` from `onSelectBbox` in App.tsx, and Sharpen an area
+// from Layers, after drawing was started from the link's dialog, is judged by
+// the link's job and names ELVIS over Zion.
 test("a link's job does not decide the dialog once the user goes off to draw an area", async ({
   page,
 }) => {
-  await openLink(
-    page,
-    { status: "complete", footprint: SYDNEY_FOOTPRINT },
-    ZION,
-    true,
-  );
+  await openLink(page, { status: "failed", footprint: null }, ZION, true);
   const dialog = page.locator("dialog[open]");
   await expect(dialog.getByText(ELVIS_DROP)).toBeVisible({ timeout: 30_000 });
   await dialog

@@ -356,6 +356,32 @@ describe("imports (always local)", () => {
     expect(r.bounds).toEqual([150, -34, 151, -33]);
   });
 
+  // Mutation: drop the `artifact.bbox[2] <= 180` test in `localArtifactSource`
+  // and the box east of 180 goes to the tile source as its bounds; drop the
+  // `artifact.bbox[0] >= -180` test and the box west of -180 does.
+  it.each([
+    ["east of 180", [179.95, -17.1, 180.05, -17]],
+    ["west of -180", [-180.05, -17.1, -179.95, -17]],
+  ])("leaves `bounds` off a sheet across the 180° line, %s", (_name, bbox) => {
+    const [r] = resolveMapSource(
+      { kind: "geopdf-import", importId: "imp1" },
+      ctx({
+        connectivity: "offline",
+        artifacts: [
+          artifact({
+            kind: "geopdf-import",
+            logicalKey: "imp1",
+            format: "mbtiles",
+            bbox: bbox as [number, number, number, number],
+          }),
+        ],
+      }),
+    );
+    expect(r.status).toBe("ok");
+    if (r.status !== "ok") return;
+    expect(r.bounds).toBeUndefined();
+  });
+
   it("missing import registry row: unavailable", () => {
     const [r] = resolveMapSource(
       { kind: "vector-import", importId: "nope" },

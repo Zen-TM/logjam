@@ -11,6 +11,7 @@ import {
   type RangeResponse,
   type Source,
 } from "pmtiles";
+import { wrapTileX } from "@logjam/shared";
 import type { TileCache } from "./cache";
 
 /** Time one request, body included, may take. */
@@ -479,7 +480,11 @@ export class TileFetcher {
     );
   }
 
-  /** A tile of a PMTiles archive: its bytes, or null for a miss or failure. */
+  /**
+   * A tile of a PMTiles archive: its bytes, or null for a miss or failure. A
+   * column past the 180° line (a sheet laid out across it) reads the one the
+   * archive holds, `wrapTileX`.
+   */
   archive(
     archive: PMTiles,
     archiveUrl: string,
@@ -493,7 +498,7 @@ export class TileFetcher {
       priority,
       async () => {
         try {
-          const tile = await archive.getZxy(z, x, y, this.signal);
+          const tile = await archive.getZxy(z, wrapTileX(x, z), y, this.signal);
           return tile?.data ?? null;
         } catch {
           if (this.signal.aborted) throw aborted();
