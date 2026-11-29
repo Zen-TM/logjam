@@ -193,10 +193,10 @@ jobs:
         working-directory: api
         run: npm run build
       # tsconfig.json leaves the tests out and vitest does not type-check, so
-      # this is the only step that does.
+      # this (tsconfig.test.json) is the only step that checks the tests.
       - name: Typecheck tests
         working-directory: api
-        run: npm run typecheck:test
+        run: npm run typecheck
       - name: Unit tests (no infra)
         working-directory: api
         run: npm run test:unit

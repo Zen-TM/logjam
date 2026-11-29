@@ -6,7 +6,7 @@
     "format": "biome format --write && ruff format topo",
     "format:check": "biome format && ruff format --check topo",
     "lint": "npm --prefix shared run lint && npm --prefix api run lint && npm --prefix frontend run lint && npm --prefix mobile run lint && ruff check topo",
-    "typecheck": "npm --prefix shared run build && npm --prefix api run typecheck && npm --prefix api run typecheck:test && npm --prefix frontend run typecheck && npm --prefix mobile run typecheck",
+    "typecheck": "npm --prefix shared run build && npm --prefix api run typecheck && npm --prefix frontend run typecheck && npm --prefix mobile run typecheck",
     "verify": "npm run format:check && npm run lint && npm run typecheck",
     "prepare": "simple-git-hooks"
   },
