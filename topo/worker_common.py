@@ -1,4 +1,5 @@
-"""Helpers both ECS worker entrypoints need, in one place.
+"""Helpers both ECS worker entrypoints need, in one place, and the one every
+PMTiles writer shares (`written_whole`).
 
 `worker.py` and `export_worker.py` are separate entrypoints that share a
 database, a notification table and a connection-string format.
@@ -13,9 +14,11 @@ DELIBERATELY NOT HERE:
     drift by a test instead (`tests/test_worker_common.py`).
 """
 
+import contextlib
 import json
 import os
-from typing import Optional
+from pathlib import Path
+from typing import Iterator, Optional
 from urllib.parse import quote
 
 # What the owner of a job too big for the task's memory or disk reads: from
@@ -37,6 +40,22 @@ VEGETATION_LEFT_OUT_EXIT = 3
 VEGETATION_LEFT_OUT = (
     "The area is too large for the vegetation layer, so it was left out."
 )
+
+
+@contextlib.contextmanager
+def written_whole(out: Path) -> Iterator[Path]:
+    """The path to write `out` at: a `.part` beside it, renamed to `out` when
+    the block ends cleanly and removed when it does not, so `out` is never half
+    a file and a good one already there stays until a whole one replaces it.
+    Every conversion to a final `.pmtiles` goes through it (guard:
+    tests/test_worker_common.py `TestWrittenWhole`)."""
+    part = out.with_name(out.name + ".part")
+    part.unlink(missing_ok=True)
+    try:
+        yield part
+        part.replace(out)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 # The brain's Postgres certificate, which the worker image carries (Dockerfile).

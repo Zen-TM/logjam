@@ -751,6 +751,29 @@ describe("regionAt", () => {
     expect(regionAt(150.31, -33.7, two)).toBe(NSW_REGION);
   });
 
+  // Mutation: drop `|| onRing(...)` in `regionAt`: the east and north edges and
+  // three corners of the ring read as outside, where topo/regions.py
+  // `region_at` (shapely `covers`) counts them in.
+  it("counts a point exactly on the border, on every edge and corner, as inside", () => {
+    const [ring] = SIM_UTAH.borders;
+    expect(ring).toEqual([
+      [-113.02, 37.22],
+      [-112.87, 37.22],
+      [-112.87, 37.35],
+      [-113.02, 37.35],
+    ]);
+    for (const [lon, lat] of [
+      [-113.02, 37.3], // west edge
+      [-112.87, 37.3], // east edge
+      [-112.95, 37.22], // south edge
+      [-112.95, 37.35], // north edge
+      ...ring!, // the four corners
+    ] as const)
+      expect(regionAt(lon, lat, two), `${lon}, ${lat}`).toBe(SIM_UTAH);
+    expect(regionAt(-112.86, 37.3, two)).toBeNull();
+    expect(regionAt(-112.95, 37.36, two)).toBeNull();
+  });
+
   // Mutation: fall back to WORLD for a point no region holds.
   it("never returns the world", () => {
     expect(regionAt(0, 0, [...two, SIM_WORLD])).toBeNull();
@@ -998,7 +1021,9 @@ describe("regionOfArea", () => {
   // Mutation: test a corner of the box (`regionAt(west, south, regions)`) in
   // place of its centre, and the clients credit an area to a region
   // topo/regions.py `region_of_area` did not fill it from (its test reads the
-  // same cases).
+  // same cases). Or drop `|| onRing(...)` in `regionAt`: the case "centre
+  // exactly on simulated Utah's east edge" reads null where the worker says
+  // simutah.
   it("is the region holding the centre of the area's box, as the worker picks it", () => {
     const { cases } = JSON.parse(
       readFileSync(
@@ -1012,7 +1037,7 @@ describe("regionOfArea", () => {
         region: string | null;
       }[];
     };
-    expect(cases.length).toBeGreaterThanOrEqual(6);
+    expect(cases.length).toBeGreaterThanOrEqual(7);
     for (const { why, coverage, region } of cases)
       expect(
         regionOfArea(coverage, REGIONS_WITH_SIMULATED)?.id ?? null,

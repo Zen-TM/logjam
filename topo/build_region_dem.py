@@ -388,6 +388,7 @@ def heights(args: argparse.Namespace) -> None:
             sharpen.write_pmtiles(stream, out, meta)
     finally:
         out.with_suffix(".mbtiles").unlink(missing_ok=True)
+        out.with_name(out.name + ".part").unlink(missing_ok=True)
     print(f"{count} tiles, {out.stat().st_size} bytes", file=sys.stderr)
 
 

@@ -65,6 +65,7 @@ from osgeo import gdal, osr
 from PIL import Image
 
 from regions import region
+from worker_common import written_whole
 
 gdal.UseExceptions()
 
@@ -540,7 +541,8 @@ def pack(
     db.executemany("insert into metadata values (?,?)", metadata.items())
     db.commit()
     db.close()
-    mbtiles_to_pmtiles(str(mbtiles), str(out), None)
+    with written_whole(out) as part:
+        mbtiles_to_pmtiles(str(mbtiles), str(part), None)
     mbtiles.unlink()
 
 
@@ -904,7 +906,8 @@ def pack_contours(work: Path, out: Path, description: str) -> None:
         "-dsco",
         f"DESCRIPTION={description}",
     )
-    run("pmtiles", "convert", str(mbtiles), str(out))
+    with written_whole(out) as part:
+        run("pmtiles", "convert", str(mbtiles), str(part))
     mbtiles.unlink()
 
 

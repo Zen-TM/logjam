@@ -831,7 +831,9 @@ class TestContoursArchive(unittest.TestCase):
 class TestPackContours(unittest.TestCase):
     # Mutation: `pack_contours` ignores the description it is given (a fixed
     # string in the `DESCRIPTION=` option), or the zoom configuration is not
-    # CONTOUR_ZOOMS': the archive carries the wrong credit or zooms.
+    # CONTOUR_ZOOMS': the archive carries the wrong credit or zooms. Or
+    # `pack_contours` converts to `out` in place of `part`: a failed conversion
+    # then truncates the archive at its final name.
     def test_the_description_and_zooms_reach_ogr2ogr(self):
         import json as _json
         import tempfile
@@ -845,6 +847,8 @@ class TestPackContours(unittest.TestCase):
             commands.append(command)
             if command[0] == "ogr2ogr":  # the MBTiles `pack_contours` then removes
                 Path(command[4]).write_bytes(b"")
+            if command[:2] == ("pmtiles", "convert"):
+                Path(command[3]).write_bytes(b"")
 
         with (
             tempfile.TemporaryDirectory() as tmp,
@@ -861,6 +865,7 @@ class TestPackContours(unittest.TestCase):
         self.assertEqual(conf["major"]["minzoom"], 11)
         self.assertEqual(conf["minor"], {**conf["minor"], "minzoom": 14, "maxzoom": 14})
         self.assertEqual(commands[-1][:2], ("pmtiles", "convert"))
+        self.assertEqual(commands[-1][3], str(work / "o.pmtiles.part"))
 
     # Mutation: `contours()` hands `pack_contours` another description (the
     # slope credit, or the month dropped): NSW's contour archive carries it.
