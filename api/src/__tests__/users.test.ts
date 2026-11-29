@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import request from "supertest";
 import { CURRENT_CONSENT_VERSION } from "../constants/consent";
 import { MAX_SLOPE_BANDS } from "@logjam/shared";
+import prisma from "../services/prisma";
+import { ALICE_ID } from "./_actors";
+import { waitForLockWaiter } from "./_waitForLock";
 
 // Requires `make dev` running with AUTH_MODE=fake (requests = seeded alice).
 //
@@ -195,6 +198,46 @@ describe("users routes (fake auth = alice)", () => {
         .patch("/users/me")
         .set(AUTH)
         .send({ slopeBands: original });
+    }
+  });
+
+  // Two PATCHes with different keys, both past their reads when the row frees
+  // (the test holds it until both wait), must both land. Mutation: read the
+  // stored preferences before the row lock in PATCH /users/me (as resolveUser
+  // does) and the second write puts back the first one's key: red.
+  it("PATCH /users/me keeps both keys of two overlapping PATCHes", async () => {
+    const before = await request(API_URL).get("/users/me").set(AUTH);
+    const original = before.body.uiPreferences;
+    const copyPlaceMedia = !original.copyPlaceMedia;
+    const leaderboardOptIn = !original.leaderboardOptIn;
+    try {
+      const patch = (body: object) =>
+        request(API_URL)
+          .patch("/users/me")
+          .set(AUTH)
+          .send(body)
+          .then((res) => res);
+      let pending!: Promise<{ status: number }[]>;
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT id FROM users WHERE id = ${ALICE_ID} FOR UPDATE`;
+          pending = Promise.all([
+            patch({ copyPlaceMedia }),
+            patch({ leaderboardOptIn }),
+          ]);
+          await waitForLockWaiter(2);
+        },
+        { timeout: 10_000 },
+      );
+      expect((await pending).map((res) => res.status)).toEqual([200, 200]);
+      const after = await request(API_URL).get("/users/me").set(AUTH);
+      expect(after.body.uiPreferences.copyPlaceMedia).toBe(copyPlaceMedia);
+      expect(after.body.uiPreferences.leaderboardOptIn).toBe(leaderboardOptIn);
+    } finally {
+      await request(API_URL).patch("/users/me").set(AUTH).send({
+        copyPlaceMedia: original.copyPlaceMedia,
+        leaderboardOptIn: original.leaderboardOptIn,
+      });
     }
   });
 
