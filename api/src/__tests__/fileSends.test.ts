@@ -11,7 +11,9 @@ import {
   as,
   SHARED_PLACE_ID,
 } from "./_actors";
+import type { Prisma } from "@prisma/client";
 import prisma from "../services/prisma";
+import { waitForLockWaiter } from "./_waitForLock";
 
 // "Send a copy" (FileSend) from the RECIPIENT's side — the perspective
 // mocked-Prisma unit tests structurally cannot reach, and the sibling of
@@ -40,6 +42,14 @@ import prisma from "../services/prisma";
 // on a stale one alike.
 //
 // Synthetic content only — never a real place name in a filename here.
+
+// What the requests staged below are waiting on, as text of the statement that
+// waits (see waitForLockWaiter): the reaper's own statements on these tables
+// must not satisfy the wait. If Prisma rewords them, the wait times out
+// (10 s, naming what it waited for) rather than passing on the wrong query.
+const NOTIFICATION_RECIPIENT_READ = `file_send_recipients"."status" <> `;
+const SEND_READ = `file_sends"."id" IN ($1)`;
+const RECIPIENT_WRITE = `UPDATE "public"."file_send_recipients"`;
 
 const CLIENT = { "x-logjam-client": "mobile/0.1.0-test" } as const;
 
@@ -526,6 +536,207 @@ describe("file sends — the actionable notification", () => {
     )) {
       expect(inboxIds).toContain(n.payload.fileSendId);
     }
+  });
+
+  // The reaper deletes a send and stamps its filename onto the recipient's
+  // notification in ONE transaction, and a request reads the notifications
+  // before the send rows. A sweep landing between those reads used to give an
+  // expired notice with no filename, and a null send behind a recipient row.
+  // Staged, not timed: the test locks the table the request reads second, makes
+  // the sweep's change in that transaction once the request is waiting for the
+  // lock, then lets go. The send stays unexpired so the live reaper (its boot
+  // tick runs beside this suite) cannot sweep it before the test does.
+  // Mutation: drop the RepeatableRead transaction around the two reads in
+  // routes/notifications.ts.
+  it("names the file when the reaper sweeps between the request's reads", async () => {
+    const id = await sendCopy(ALICE_SUB, [BOB_ID]);
+
+    let pending!: Promise<Awaited<ReturnType<typeof fileSentNotifications>>>;
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`LOCK TABLE file_send_recipients IN ACCESS EXCLUSIVE MODE`;
+        pending = fileSentNotifications(BOB_SUB);
+        await waitForLockWaiter(1, NOTIFICATION_RECIPIENT_READ);
+        // What sweepExpiredFileSends commits for a recipient who never saved it.
+        const row = await tx.notification.findFirstOrThrow({
+          where: {
+            userId: BOB_ID,
+            type: "file_sent",
+            payload: { path: ["fileSendId"], equals: id },
+          },
+          select: { id: true, payload: true },
+        });
+        await tx.notification.update({
+          where: { id: row.id },
+          data: {
+            payload: {
+              ...(row.payload as object),
+              filename: "test-send.gpx",
+            },
+          },
+        });
+        await tx.fileSend.delete({ where: { id } });
+      },
+      { timeout: 10_000 },
+    );
+
+    const [view] = (await pending).filter((n) => n.payload.fileSendId === id);
+    // The request's snapshot is from before the sweep: the send is still live.
+    expect(view.payload.fileSendStatus).toBe("pending");
+    expect(view.payload.filename).toBe("test-send.gpx");
+  });
+
+  // Mutation: drop the null check in loadRecipientRow (routes/fileSends.ts).
+  it("answers an accept whose send is swept mid-request with the usual 404", async () => {
+    const id = await sendCopy(ALICE_SUB, [BOB_ID]);
+
+    let pending!: Promise<{ status: number }>;
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`LOCK TABLE file_sends IN ACCESS EXCLUSIVE MODE`;
+        pending = Promise.resolve(
+          request(API_URL)
+            .post(`/file-sends/${id}/accept`)
+            .set(as(BOB_SUB))
+            .set(CLIENT),
+        );
+        await waitForLockWaiter(1, SEND_READ);
+        await tx.fileSend.delete({ where: { id } });
+      },
+      { timeout: 10_000 },
+    );
+
+    expect((await pending).status).toBe(404);
+  });
+
+  // The recipient's row can go between loadRecipientRow and the write that
+  // follows it: unfriending deletes it and keeps the send and its object, and
+  // the reaper's cascade deletes it. The test holds the row, makes that change
+  // in the same transaction once the write is waiting, then lets go.
+  // Mutations: drop the `count === 0` check after accept's updateMany (200 and
+  // a download URL for a send nobody is addressed by), or after decline's.
+  describe("when the recipient's row goes between the read and the write", () => {
+    const dropRow = (tx: Prisma.TransactionClient, id: string) =>
+      tx.fileSendRecipient.deleteMany({
+        where: { fileSendId: id, userId: BOB_ID },
+      });
+
+    async function racing(
+      call: () => Promise<{ status: number }>,
+      id: string,
+      during: (tx: Prisma.TransactionClient) => Promise<unknown> = (tx) =>
+        dropRow(tx, id),
+    ) {
+      let pending!: Promise<{ status: number }>;
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM file_send_recipients WHERE file_send_id = ${id} AND user_id = ${BOB_ID} FOR UPDATE`;
+          pending = call();
+          await waitForLockWaiter(1, RECIPIENT_WRITE);
+          await during(tx);
+        },
+        { timeout: 10_000 },
+      );
+      return pending;
+    }
+
+    const accept = (id: string) => () =>
+      Promise.resolve(
+        request(API_URL)
+          .post(`/file-sends/${id}/accept`)
+          .set(as(BOB_SUB))
+          .set(CLIENT),
+      ) as Promise<{ status: number; body: Record<string, unknown> }>;
+
+    it("refuses an accept with the usual 404, not a download URL", async () => {
+      const id = await sendCopy(ALICE_SUB, [BOB_ID]);
+      const res = (await racing(accept(id), id)) as {
+        status: number;
+        body: Record<string, unknown>;
+      };
+      expect(res.status).toBe(404);
+      expect(res.body.downloadUrl).toBeUndefined();
+    });
+
+    // The row stays, its status moves under the waiting accept: Postgres
+    // re-checks the write's where on the new row.
+    // Mutation: `status: "pending"` in accept's updateMany where (a second
+    // accept at once gets a 404).
+    it("lets two accepts at once both succeed", async () => {
+      const id = await sendCopy(ALICE_SUB, [BOB_ID]);
+      const res = (await racing(accept(id), id, (tx) =>
+        tx.fileSendRecipient.updateMany({
+          where: { fileSendId: id, userId: BOB_ID },
+          data: { status: "accepted", respondedAt: new Date() },
+        }),
+      )) as { status: number; body: Record<string, unknown> };
+      expect(res.status).toBe(200);
+      expect(typeof res.body.downloadUrl).toBe("string");
+    });
+
+    // Mutation: drop `status: { not: "declined" }` from accept's updateMany
+    // where (the accept overwrites the decline and hands out a URL).
+    it("does not let an accept overwrite a decline that landed first", async () => {
+      const id = await sendCopy(ALICE_SUB, [BOB_ID]);
+      const res = (await racing(accept(id), id, (tx) =>
+        tx.fileSendRecipient.updateMany({
+          where: { fileSendId: id, userId: BOB_ID },
+          data: { status: "declined", respondedAt: new Date() },
+        }),
+      )) as { status: number; body: Record<string, unknown> };
+      expect(res.status).toBe(404);
+      expect(res.body.downloadUrl).toBeUndefined();
+      const row = await prisma.fileSendRecipient.findFirstOrThrow({
+        where: { fileSendId: id, userId: BOB_ID },
+      });
+      expect(row.status).toBe("declined");
+    });
+
+    it("answers a decline with the usual 404 and keeps the stamped notice", async () => {
+      const id = await sendCopy(ALICE_SUB, [BOB_ID]);
+      const res = await racing(
+        () =>
+          Promise.resolve(
+            request(API_URL)
+              .post(`/file-sends/${id}/decline`)
+              .set(as(BOB_SUB))
+              .set(CLIENT),
+          ),
+        id,
+        async (tx) => {
+          // The sweep's stamp for a recipient who never saved it.
+          const row = await tx.notification.findFirstOrThrow({
+            where: {
+              userId: BOB_ID,
+              type: "file_sent",
+              payload: { path: ["fileSendId"], equals: id },
+            },
+            select: { id: true, payload: true },
+          });
+          await tx.notification.update({
+            where: { id: row.id },
+            data: {
+              payload: {
+                ...(row.payload as object),
+                filename: "test-send.gpx",
+              },
+            },
+          });
+          await dropRow(tx, id);
+        },
+      );
+      expect(res.status).toBe(404);
+      const kept = await prisma.notification.findFirst({
+        where: {
+          userId: BOB_ID,
+          type: "file_sent",
+          payload: { path: ["fileSendId"], equals: id },
+        },
+      });
+      expect((kept?.payload as Record<string, unknown>)?.filename).toBe(
+        "test-send.gpx",
+      );
+    });
   });
 });
 

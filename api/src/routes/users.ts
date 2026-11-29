@@ -401,6 +401,12 @@ router.patch(
       consentedAt?: Date;
       consentVersion?: string;
     } = {};
+    // Built from the stored preferences, which are read under the row lock
+    // below: merging into a copy read earlier let two overlapping PATCHes with
+    // different keys each write over the other's (users.test.ts).
+    let mergePreferences:
+      | ((stored: Prisma.JsonValue) => Prisma.InputJsonValue)
+      | undefined;
 
     if (consentVersion !== undefined) {
       // Only accept consent recorded against the server's current version.
@@ -500,48 +506,58 @@ router.patch(
         }
       }
 
-      const current = normalizeUserUiPreferencesKeepingNoPick(
-        user.uiPreferences,
-      );
-      updates.uiPreferences = {
-        ...current,
-        // The projection this object was built from carries the two custom
-        // field keys; drop them so they are never written back to storage.
-        tripLogCustomFields: undefined,
-        placeCustomFields: undefined,
-        ...(nextThemeSchemeId ? { themeSchemeId: nextThemeSchemeId } : {}),
-        ...(notifications !== undefined
-          ? {
-              notifications: {
-                ...current.notifications,
-                ...(notifications as Record<string, boolean>),
-              },
-            }
-          : {}),
-        ...(copyPlaceMedia !== undefined ? { copyPlaceMedia } : {}),
-        ...(leaderboardOptIn !== undefined ? { leaderboardOptIn } : {}),
-        ...(nextSlopeBands ? { slopeBands: nextSlopeBands } : {}),
-        // An id no region has is dropped, as a stored one is on read.
-        ...(regions !== undefined
-          ? { regions: normalizeRegionIds(regions) }
-          : {}),
-        ...(units !== undefined ? { units } : {}),
-        ...(importMergePolicy !== undefined
-          ? { importMergePolicy: normalizeImportMergePolicy(importMergePolicy) }
-          : {}),
-        ...(language !== undefined ? { language: language as Language } : {}),
+      mergePreferences = (stored) => {
+        const current = normalizeUserUiPreferencesKeepingNoPick(stored);
+        return {
+          ...current,
+          // The projection this object was built from carries the two custom
+          // field keys; drop them so they are never written back to storage.
+          tripLogCustomFields: undefined,
+          placeCustomFields: undefined,
+          ...(nextThemeSchemeId ? { themeSchemeId: nextThemeSchemeId } : {}),
+          ...(notifications !== undefined
+            ? {
+                notifications: {
+                  ...current.notifications,
+                  ...(notifications as Record<string, boolean>),
+                },
+              }
+            : {}),
+          ...(copyPlaceMedia !== undefined ? { copyPlaceMedia } : {}),
+          ...(leaderboardOptIn !== undefined ? { leaderboardOptIn } : {}),
+          ...(nextSlopeBands ? { slopeBands: nextSlopeBands } : {}),
+          // An id no region has is dropped, as a stored one is on read.
+          ...(regions !== undefined
+            ? { regions: normalizeRegionIds(regions) }
+            : {}),
+          ...(units !== undefined ? { units } : {}),
+          ...(importMergePolicy !== undefined
+            ? {
+                importMergePolicy:
+                  normalizeImportMergePolicy(importMergePolicy),
+              }
+            : {}),
+          ...(language !== undefined ? { language: language as Language } : {}),
+        };
       };
     }
 
-    if (Object.keys(updates).length === 0) {
+    if (Object.keys(updates).length === 0 && !mergePreferences) {
       throw malformed("No valid update fields provided");
     }
 
     let updated;
     try {
-      updated = await prisma.user.update({
-        where: { subject: sub },
-        data: updates,
+      updated = await prisma.$transaction(async (tx) => {
+        if (mergePreferences) {
+          await tx.$executeRaw`SELECT id FROM users WHERE id = ${user.id} FOR UPDATE`;
+          const { uiPreferences } = await tx.user.findUniqueOrThrow({
+            where: { id: user.id },
+            select: { uiPreferences: true },
+          });
+          updates.uiPreferences = mergePreferences(uiPreferences);
+        }
+        return tx.user.update({ where: { subject: sub }, data: updates });
       });
     } catch (e) {
       if (

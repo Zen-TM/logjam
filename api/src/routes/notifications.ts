@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import { Prisma } from "@prisma/client";
 import { requireAuth, AuthenticatedRequest } from "../middleware/auth";
 import prisma from "../services/prisma";
 import { AppError } from "../middleware/errorHandler";
@@ -59,23 +60,71 @@ router.get(
   async (req: AuthenticatedRequest, res: Response) => {
     const user = await resolveUser(req.user!.sub);
 
-    const [notifications, total] = await Promise.all([
-      prisma.notification.findMany({
-        where: { userId: user.id },
-        orderBy: [
-          { read: "asc" }, // unread first
-          { createdAt: "desc" }, // newest first within each group
-        ],
-        take: NOTIFICATIONS_LIST_CAP,
-      }),
-      prisma.notification.count({ where: { userId: user.id } }),
-    ]);
+    // The notifications and the live sends behind them are read as ONE
+    // snapshot. The reaper deletes a send and stamps its filename onto the
+    // notification in one transaction, so reading the two apart can pair a
+    // notification from before a sweep with no send from after it: an expired
+    // notice with no filename. Guard: fileSends.test.ts ("names the file when
+    // the reaper sweeps between the request's reads").
+    const { notifications, total, liveFileSends } = await prisma.$transaction(
+      async (tx) => {
+        const notifications = await tx.notification.findMany({
+          where: { userId: user.id },
+          orderBy: [
+            { read: "asc" }, // unread first
+            { createdAt: "desc" }, // newest first within each group
+          ],
+          take: NOTIFICATIONS_LIST_CAP,
+        });
+        const total = await tx.notification.count({
+          where: { userId: user.id },
+        });
+        const fileSendIds = notifications.flatMap((n) => {
+          const id =
+            n.type === "file_sent"
+              ? payloadString(n.payload, "fileSendId")
+              : "";
+          return id ? [id] : [];
+        });
+        // DELIBERATELY WIDER than `inboxWhere`: this keeps EXPIRED sends, which the
+        // inbox endpoint drops. A send that lapsed before the recipient saved it is
+        // the one expiry worth reporting — without it the offer simply vanishes and
+        // the user is left knowing a friend sent them something they cannot find.
+        // The invariant that matters is not "the two queries agree" but "a
+        // notification never offers a button the endpoint would refuse", and it is
+        // held below instead: an expired row is labelled `expired`, and the client
+        // renders no actions for that (`shared/src/notificationActions.ts`).
+        // Declined is still excluded here — that notification is deleted outright
+        // at decline time, and a user who said no is not owed a reminder.
+        const liveFileSends =
+          fileSendIds.length > 0
+            ? await tx.fileSendRecipient.findMany({
+                where: {
+                  userId: user.id,
+                  status: { not: "declined" },
+                  fileSendId: { in: fileSendIds },
+                },
+                // The filename is resolved from the live row like every other
+                // display string here (nothing denormalised into the
+                // stored payload). The recipient is entitled to know WHAT they are
+                // being offered before they accept it, and it is the one piece of
+                // user text on a send: rendered, never logged.
+                select: {
+                  fileSendId: true,
+                  status: true,
+                  fileSend: { select: { filename: true, expiresAt: true } },
+                },
+              })
+            : [];
+        return { notifications, total, liveFileSends };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
 
     const friendshipIds = new Set<string>();
     const placeIds = new Set<string>();
     const sharerIds = new Set<string>();
     const sharedItems: { entityType: string; entityId: string }[] = [];
-    const fileSendIds = new Set<string>();
     const announcementIds = new Set<string>();
     const planIds = new Set<string>();
     for (const n of notifications) {
@@ -88,8 +137,6 @@ router.get(
         const sharedById = payloadString(n.payload, "sharedById");
         if (sharedById) sharerIds.add(sharedById);
       } else if (n.type === "file_sent") {
-        const id = payloadString(n.payload, "fileSendId");
-        if (id) fileSendIds.add(id);
         const sentById = payloadString(n.payload, "sentById");
         if (sentById) sharerIds.add(sentById);
       } else if (planPersonKey(n.type)) {
@@ -202,36 +249,6 @@ router.get(
     // is NOT a revocation: the file was a copy and an accepted recipient keeps
     // it — only the notification stops being resolvable.
     //
-    // DELIBERATELY WIDER than `inboxWhere`: this keeps EXPIRED sends, which the
-    // inbox endpoint drops. A send that lapsed before the recipient saved it is
-    // the one expiry worth reporting — without it the offer simply vanishes and
-    // the user is left knowing a friend sent them something they cannot find.
-    // The invariant that matters is not "the two queries agree" but "a
-    // notification never offers a button the endpoint would refuse", and it is
-    // held below instead: an expired row is labelled `expired`, and the client
-    // renders no actions for that (`shared/src/notificationActions.ts`).
-    // Declined is still excluded here — that notification is deleted outright
-    // at decline time, and a user who said no is not owed a reminder.
-    const liveFileSends =
-      fileSendIds.size > 0
-        ? await prisma.fileSendRecipient.findMany({
-            where: {
-              userId: user.id,
-              status: { not: "declined" },
-              fileSendId: { in: [...fileSendIds] },
-            },
-            // The filename is resolved from the live row like every other
-            // display string here (nothing denormalised into the
-            // stored payload). The recipient is entitled to know WHAT they are
-            // being offered before they accept it, and it is the one piece of
-            // user text on a send: rendered, never logged.
-            select: {
-              fileSendId: true,
-              status: true,
-              fileSend: { select: { filename: true, expiresAt: true } },
-            },
-          })
-        : [];
     const liveFileSendById = new Map(
       liveFileSends.map((row) => [row.fileSendId, row]),
     );

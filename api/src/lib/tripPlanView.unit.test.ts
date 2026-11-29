@@ -19,7 +19,7 @@ const owed = (
   over: Partial<Parameters<typeof planSummary>[0]>,
   now: string,
   member = active,
-  timeZone = NSW_REGION.timeZone,
+  timeZone: string = NSW_REGION.timeZone,
 ) =>
   planSummary(plan(over), member, null, 2, timeZone, new Date(now))
     .unansweredForms;

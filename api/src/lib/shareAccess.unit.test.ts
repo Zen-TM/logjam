@@ -8,7 +8,7 @@ vi.mock("../services/prisma", () => ({
   },
 }));
 
-import { SHARABLE_ENTITY_TYPES } from "@logjam/shared";
+import { SHARABLE_ENTITY_TYPES, say } from "@logjam/shared";
 
 import prisma from "../services/prisma";
 import { AppError } from "../middleware/errorHandler";
@@ -118,13 +118,13 @@ describe("404-not-403 anti-oracle", () => {
 
   it("requireShareOwner gives a stranger 404 but a sharee 403", () => {
     try {
-      requireShareOwner("none", "route", "Only the owner can do this");
+      requireShareOwner("none", "route", say`Only the owner can do this`);
       throw new Error("expected throw");
     } catch (error) {
       expect((error as AppError).statusCode).toBe(404);
     }
     try {
-      requireShareOwner("shared", "route", "Only the owner can do this");
+      requireShareOwner("shared", "route", say`Only the owner can do this`);
       throw new Error("expected throw");
     } catch (error) {
       // A sharee legitimately sees this row, so its existence is not a secret
@@ -135,7 +135,7 @@ describe("404-not-403 anti-oracle", () => {
 
   it("requireShareOwner is silent for the owner", () => {
     expect(() =>
-      requireShareOwner("owner", "route", "Only the owner can do this"),
+      requireShareOwner("owner", "route", say`Only the owner can do this`),
     ).not.toThrow();
   });
 });
