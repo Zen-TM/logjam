@@ -104,6 +104,24 @@ describe("buildGeoPdf georef block", () => {
   });
 });
 
+describe("buildGeoPdf across the 180° line", () => {
+  // GDAL (and so QGIS) reads a longitude past 180 in GPTS as the continuous
+  // ground it is: 179.95 to 180.05 is a 0.1 degree sheet, where 179.95 to
+  // -179.95 reads as one 359.9 degrees wide. The writer keeps the sheet's
+  // layout longitudes as they are.
+  // Mutation: wrap the east or west edge into [-180, 180) before writing GPTS.
+  it("writes a longitude past 180 as it is, never wrapped into [-180, 180)", async () => {
+    const east = { north: -17, south: -17.1, west: 179.95, east: 180.05 };
+    expect(numbersIn(await text(input({ extent: east })), "GPTS")).toEqual([
+      -17.1, 179.95, -17.1, 180.05, -17, 180.05, -17, 179.95,
+    ]);
+    const west = { north: -17, south: -17.1, west: -180.05, east: -179.95 };
+    expect(numbersIn(await text(input({ extent: west })), "GPTS")).toEqual([
+      -17.1, -180.05, -17.1, -179.95, -17, -179.95, -17, -180.05,
+    ]);
+  });
+});
+
 describe("buildGeoPdf round trip", () => {
   // Mutation: any change to the writer's georef that the Logjam GPS parser reads differently.
   it("reproduces the extent and map box through the shared parser", async () => {

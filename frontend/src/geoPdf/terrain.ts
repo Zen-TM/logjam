@@ -278,9 +278,15 @@ export function areasOnPage<A extends SharpenedArea>(
   const x1 = lon2tileX(extent.east, 15);
   const y0 = lat2tileY(extent.north, 15);
   const y1 = lat2tileY(extent.south, 15);
+  // A sheet across the 180° line has columns past 2^15 (or below 0): each
+  // world copy of its range is tried against an area's, which sits in [0, 2^15). Guard: terrain.test.ts
+  // ("finds the areas on both sides of the 180° line").
+  const turn = 2 ** 15;
   return areas.filter(
     ({ tiles15: [ax0, ay0, ax1, ay1] }) =>
-      ax0 <= x1 && ax1 >= x0 && ay0 <= y1 && ay1 >= y0,
+      ay0 <= y1 &&
+      ay1 >= y0 &&
+      [-turn, 0, turn].some((s) => ax0 <= x1 + s && ax1 >= x0 + s),
   );
 }
 
