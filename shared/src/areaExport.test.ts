@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   AREA_EXPORT_MAX_SIDE_KM,
   areaExportEpsg,
@@ -11,6 +11,7 @@ import {
   areaExportOutsideTerrain,
   areaInTerrainRegion,
   areaExportTooLargeSentence,
+  areaExportTooLargeText,
   areaSizeKm,
   type AreaBbox,
 } from "./areaExport.js";
@@ -18,6 +19,7 @@ import { nswContourStyle } from "./contourRules.js";
 import { NSW_REGION, REGIONS, REGIONS_WITH_SIMULATED } from "./regions.js";
 import { SIM_NZ, SIM_REGIONS, SIM_UTAH } from "./simRegions.js";
 import { RASTER_TEMPLATE_DEFAULTS } from "./topoSettings.js";
+import { setDisplayUnits } from "./units.js";
 
 // A square of `sideKm` centred near Katoomba.
 function square(sideKm: number, lat = -33.7, lon = 150.3): AreaBbox {
@@ -377,6 +379,19 @@ describe("areaExportStyleSnapshot", () => {
       {},
     );
     expect(areaExportStyleSnapshot("gpkg", { slopeBands: bands })).toEqual({});
+  });
+});
+
+describe("areaExportTooLargeText", () => {
+  afterEach(() => setDisplayUnits("metric"));
+
+  // Mutation: write "100 km" into `areaExportTooLargeText` in place of the formatted limit, or
+  // reword one of the two sentences.
+  it("reads as the API's sentence in metric units, and gives the limit in miles for imperial", () => {
+    expect(areaExportTooLargeText()).toBe(areaExportTooLargeSentence());
+    setDisplayUnits("imperial");
+    expect(areaExportTooLargeText()).toContain("up to 62.1 mi on a side");
+    expect(areaExportTooLargeText()).not.toContain("km");
   });
 });
 

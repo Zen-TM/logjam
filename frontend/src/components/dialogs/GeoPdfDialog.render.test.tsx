@@ -12,6 +12,7 @@ import {
   lon2tileX,
   type SharpenedArea,
   areaExportTooLargeSentence,
+  setDisplayUnits,
   geoPdfTooLargeSentence,
   MAP_TERRAIN,
   TERRAIN_LAYER_DEFAULTS,
@@ -742,6 +743,33 @@ describe("GeoPdfDialog, Type the coordinates", () => {
 // The NSW series are chips; Other opens the typed field. The scale picked
 // is the one the map frames at. Mutations: stop applying a preset's scale;
 // show the field for a preset.
+describe("GeoPdfDialog, the scale tooltip", () => {
+  const tip = () => {
+    const button = screen.getByRole("button", { name: "About scale" });
+    return document.getElementById(
+      button.getAttribute("aria-describedby") ?? "",
+    )?.textContent;
+  };
+
+  // Mutation: write "250 m" into the tooltip in place of `formatScaleStep(250)`.
+  it("gives the ground half in the reader's units", () => {
+    render(dialog({ open: true }));
+    expect(tip()).toBe(
+      "1:25,000 means 1 cm on the paper is 250 m on the ground.",
+    );
+    cleanup();
+    setDisplayUnits("imperial");
+    try {
+      render(dialog({ open: true }));
+      expect(tip()).toBe(
+        "1:25,000 means 1 cm on the paper is 820 ft on the ground.",
+      );
+    } finally {
+      setDisplayUnits("metric");
+    }
+  });
+});
+
 describe("GeoPdfDialog, scale", () => {
   it("frames at the preset picked, and types any other under Other", () => {
     const scales: unknown[] = [];
@@ -1113,7 +1141,7 @@ describe("Make a map, for GIS", () => {
     );
   });
 
-  // Mutation: drop the `areaExportTooLarge` check from `gisAreaError`.
+  // Mutation: drop the `areaExportTooLarge` check from `gisAreaLimit`.
   it("refuses a box over the limit, live and at Make it", () => {
     vi.mocked(apiFetch).mockClear();
     render(
@@ -1128,6 +1156,40 @@ describe("Make a map, for GIS", () => {
     fireEvent.click(screen.getByRole("button", { name: "Make it" }));
     expect(screen.getByText("A field below needs fixing first.")).toBeTruthy();
     expect(exportPosts()).toEqual([]);
+  });
+
+  // The limit reads in the reader's units; the API's own sentence, which does
+  // not know them, is the same words in km. Mutation: write the sentence with
+  // a fixed "100 km" in `gisAreaLimit` in place of `areaExportTooLargeText()`.
+  it("gives the limit in miles for a reader on imperial units", () => {
+    setDisplayUnits("imperial");
+    try {
+      render(
+        dialog({
+          open: true,
+          areaSeed: { north: -33, south: -35, east: 151, west: 149 },
+        }),
+      );
+      chooseGis("GeoTIFF");
+      expect(
+        screen.getByText(/A map can be up to 62\.1 mi on a side\./),
+      ).toBeTruthy();
+      expect(screen.queryByText(areaExportTooLargeSentence())).toBeNull();
+    } finally {
+      setDisplayUnits("metric");
+    }
+  });
+
+  // The sentence a New South Wales reader sees as it was before the survey
+  // was a hole. Mutation: reword the sentence in `AreaExportFields`.
+  it("says the export is drawn from the government's survey over New South Wales", () => {
+    render(dialog({ open: true, areaSeed: seed }));
+    chooseGis("GeoTIFF");
+    expect(
+      screen.getByText(
+        "What comes out is drawn from the government's survey, and it may be wrong or out of date. Don't rely on it in place of your own navigation, judgement or rescue planning.",
+      ),
+    ).toBeTruthy();
   });
 
   // An edge left wrong is not committed, so the box underneath is the last

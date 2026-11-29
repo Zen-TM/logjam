@@ -360,6 +360,22 @@ describe("bareCopyIn", () => {
     expect(bare(source)).toEqual([]);
   });
 
+  // Mutation: put `\dpx|xxpx` back in `CODE` in place of the font-shorthand
+  // term: the sentence is no longer read, and the control goes red.
+  it("leaves a canvas font alone, and reads a sentence with a pixel size in it", () => {
+    expect(
+      bare(
+        'ctx.font = "bold 12px \\"Source Sans 3\\""; ctx.font = `italic ${n}px "Source Sans 3"`; ctx.font = `${n}px "Source Sans 3"`;',
+      ),
+    ).toEqual([]);
+    expect(bare('const a = "Images must be at least 600px wide";')).toEqual([
+      "Images must be at least 600px wide",
+    ]);
+    expect(
+      bare("const a = `Images must be at least ${n}px wide`;"),
+    ).toHaveLength(1);
+  });
+
   // Mutation: restore the blanket `key.includes("-")` skip in place of `MAP_STYLE_KEY`.
   it("reads the words under an id-keyed map's hyphenated key", () => {
     expect(
@@ -445,6 +461,48 @@ describe("importProblems", () => {
   // Mutation: drop the `MESSAGE_MODULE` test.
   it("leaves another module's t alone", () => {
     expect(found('import { t as tr } from "i18next";')).toEqual([]);
+  });
+
+  // Mutation: drop the `isExportDeclaration` branch of `importProblems`.
+  it("refuses a message function re-exported under another name", () => {
+    expect(
+      found('export { t as tr, say } from "@logjam/shared";'),
+    ).toHaveLength(1);
+    expect(
+      found('import { t } from "@logjam/shared";\nexport { t as tr };'),
+    ).toHaveLength(1);
+    expect(found('export { t, say } from "@logjam/shared";')).toEqual([]);
+  });
+
+  // Mutation: change `imported.has(init.text)` to `false` (the alias goes unseen), or to `true` (the number named t is refused).
+  it("refuses a message function aliased by assignment", () => {
+    expect(
+      found('import { t } from "@logjam/shared";\nconst tr = t;'),
+    ).toHaveLength(1);
+    // A number named t, in a file that never imports the function, is not one.
+    expect(found("const u = t;")).toEqual([]);
+  });
+
+  // Mutation: drop the `clause?.name` check.
+  it("refuses a default import from the message modules", () => {
+    expect(found('import t from "@logjam/shared";')).toHaveLength(1);
+    expect(found('import t from "i18next";')).toEqual([]);
+  });
+
+  // Mutation: drop the `isFunctionDeclaration` check (the `function t` line) or the `isArrowFunction` one (the `const say` line).
+  it("refuses a local function named like a message function", () => {
+    expect(found("function t(strings) { return strings[0]; }")).toHaveLength(1);
+    expect(found("const say = (s) => s;")).toHaveLength(1);
+    expect(found("const rich = function (s) { return s; };")).toHaveLength(1);
+    // A number is not a function, so the interpolation `t` of an easing is fine.
+    expect(found("const t = (x - a) / b;")).toEqual([]);
+  });
+
+  // Mutation: drop `!defines &&` from the function-declaration check, and `i18n.ts` itself is refused.
+  it("leaves the modules that define the functions alone", () => {
+    const source = "export function t(s) { return s; }";
+    expect(importProblems(ts, "i18n.ts", source)).toEqual([]);
+    expect(importProblems(ts, "frontend/x.ts", source)).toHaveLength(1);
   });
 });
 

@@ -543,7 +543,7 @@ export function trackActions(
             const { points } = simplifyToFit(
               fixes.map(({ lon, lat }): RoutePoint => [lon, lat]),
             );
-            const name = `${track.name} (route)`.slice(
+            const name = t`${track.name} (route)`.slice(
               0,
               ROUTE_NAME_MAX_LENGTH,
             );

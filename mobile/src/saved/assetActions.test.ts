@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // `vi.mock` is hoisted above these by the transform, so the descriptor still
 // loads against the stubs below.
@@ -455,6 +455,29 @@ describe("the share / send-a-copy verb matrix", () => {
         name: "My Track (route)",
       }),
     );
+  });
+});
+
+describe("a route made from a recording", () => {
+  afterEach(() => {
+    delete (globalThis as { LOGJAM_LANGUAGE?: string }).LOGJAM_LANGUAGE;
+  });
+
+  // Mutation: write the default name as a plain template, `${track.name} (route)`.
+  it("is named in the language in use when it is made", async () => {
+    (globalThis as { LOGJAM_LANGUAGE?: string }).LOGJAM_LANGUAGE = "en-XA";
+    const { createRouteLocal } = await import("../sync/outbox");
+    const { listTrackPoints } = await import("../tracks/tracksDb");
+    vi.mocked(createRouteLocal).mockClear();
+    vi.mocked(listTrackPoints).mockResolvedValueOnce([
+      { lon: 150.1, lat: -33.5, ele: 100, time: "2026-08-22T00:00:00Z" },
+      { lon: 150.2, lat: -33.6, ele: 100, time: "2026-08-22T00:01:00Z" },
+    ] as never);
+    const recording = { ...track(2), name: "My Track" } as unknown as Track;
+    await trackActions(recording).createRouteFrom?.();
+    const [made] = vi.mocked(createRouteLocal).mock.calls[0]!;
+    expect(made.name).toMatch(/My Track/);
+    expect(made.name).not.toContain("(route)");
   });
 });
 

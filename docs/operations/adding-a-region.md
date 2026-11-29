@@ -70,14 +70,12 @@ Two things follow from the layers chosen:
   declares all of `heights`, `slope` and `contours`, and refused over one that
   lacks any (`areaExportRegion` in `shared/src/areaExport.ts`; the worker's twin
   is `export_region` in `topo/regions.py`). Its grid is the region's `grid`, and
-  the worker reads the archives from `topo/regions.json`. Nothing else is
-  declared for it. Guards: `areaExport.test.ts` ("is the region the worker reads
+  the worker reads the archives from `topo/regions.json`. Guards: `areaExport.test.ts` ("is the region the worker reads
   the archives from") and `topo/tests/test_regions.py` (`TestExportRegion`), both
   reading `shared/src/__fixtures__/export-region.json`. The export panel's last
-  sentence ("What comes out is drawn from the government's survey…", in
-  `GeoPdfDialog.tsx`) says "the government's survey" whatever the region: give it
-  per-region copy, or check it against the region's source, before the region
-  offers an export. No test checks it.
+  sentence ("What comes out is drawn from …") names the region's `heightsSource`
+  (`exportSourceLabel` in `geoPdfExtentFields.ts`), which every region declares
+  (see the field table).
 - **Sharpening** is filled from the region's heights and slope at z15, so an
   upload region needs both, with heights that stop at z15 (section 3).
 
@@ -107,6 +105,7 @@ the simulated regions only.
 |---|---|---|
 | `id` | Lower-case letters and digits, never changed once shipped: it is stored in accounts' preferences and is in every map layer id. | `regions.test.ts`: "keeps each id to lower-case letters and digits", "gives each region its own id" |
 | `name`, `fullName` | What copy calls it ("Import NSW from RopeWiki") and what a sentence with room for it calls it ("canyoning in New South Wales"). Plain strings; the sentences around them go through `t` ([0052](../decisions/0052-user-facing-text-goes-through-one-catalogue-function.md)). | No test |
+| `heightsSource` | Who or what the region's heights come from, as a phrase after "drawn from" ("the government's survey"): lower-case, no full stop, a `t` message. The area export's caveat names it, so write what is true of the whole region, not of its best survey. | `regions.test.ts`: "names where each region's heights come from, as a phrase after 'drawn from'" |
 | `view` | Where a map opens before the user has moved it: somewhere canyoners go, not the centre. | `regions.test.ts`: "opens its map inside its own border" |
 | `timeZone` | IANA name. A leaderboard season and a trip plan's day read it. | `regions.test.ts`: "names a time zone the runtime knows" |
 | `borders` | One ring of `[lon, lat]` for each island or separate piece, simplified and drawn a little outside the real border so it never cuts off ground the archives cover. A box would overlap a neighbour's. Longitudes are in [-180, 180]; a region across the date line has a ring each side. | `regions.test.ts`: "keeps every border longitude in [-180, 180]". Nothing checks the rings against the archives' `coverage`. |

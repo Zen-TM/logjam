@@ -81,6 +81,7 @@ function dialog(
     activeLayerId?: string;
     mapCenter?: typeof SYDNEY;
     pendingExtent?: TBbox | null;
+    areaSeed?: TBbox;
     onSelectOnMap?: (...args: unknown[]) => void;
   } = {},
 ) {
@@ -109,6 +110,20 @@ const baseLayers = () =>
     .filter((name) => /^(OSM|SIX)/.test(name ?? ""));
 const sent = () =>
   renderGeoPdf.mock.calls.map(([input]) => input as GeoPdfRenderInput);
+
+describe("Make a map, for GIS, over a simulated region", () => {
+  // Mutation: call `exportSourceLabel(null)` in `AreaExportFields`, and the
+  // sentence names no source over a region once several can export.
+  it("says the export is drawn from the box's own region's survey", () => {
+    render(dialog({ areaSeed: NZ }));
+    fireEvent.click(screen.getByRole("radio", { name: "GeoTIFF" }));
+    expect(
+      screen.getByText(
+        /What comes out is drawn from the simulated New Zealand survey, and/,
+      ),
+    ).toBeTruthy();
+  });
+});
 
 describe("Make a map, over the ground the sheet covers", () => {
   // Mutation: list `PRINTABLE_BASE_LAYERS` whatever the ground

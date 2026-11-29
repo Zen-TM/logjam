@@ -15,10 +15,13 @@
 
 import {
   areaExportGrid,
+  areaExportRegion,
   boxCentre,
   GRID_NAMES,
   gridNamedAt,
+  hasExportArchives,
   REGIONS,
+  soleRegion,
   t,
   type AreaBbox,
   type ExtentState,
@@ -219,4 +222,20 @@ export function exportGridLabel(
 ): string | null {
   if (area) return GRID_LABELS[areaExportGrid(area, regions)];
   return regions.length === 1 ? GRID_LABELS[gridNamedAt(null, regions)] : null;
+}
+
+/**
+ * Where an export's heights come from, for the panel's caveat: the box's
+ * export region's `heightsSource`; with no box yet, the one export region's;
+ * otherwise (several regions, or a box over none) it says so without a name.
+ * Guards: `geoPdfExtentFields.test.ts`, "names where an export's heights come from".
+ */
+export function exportSourceLabel(
+  area: AreaBbox | null,
+  regions: readonly Region[] = REGIONS,
+): string {
+  const region = area
+    ? areaExportRegion(area, regions)
+    : soleRegion(regions.filter(hasExportArchives));
+  return region?.heightsSource ?? t`the terrain data of the area you choose`;
 }

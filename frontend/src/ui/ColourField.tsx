@@ -118,7 +118,7 @@ function FreeColourField({
             ratio={hsva.h / 360}
             valueNow={Math.round(hsva.h)}
             valueMax={360}
-            valueText={`${Math.round(hsva.h)} degrees`}
+            valueText={t`${Math.round(hsva.h)} degrees`}
             step={(big) => (big ? 15 : 1) / 360}
             onChange={(ratio) => change({ ...hsva, h: ratio * 360 })}
           />

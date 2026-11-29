@@ -10,7 +10,12 @@
 import { routeLengthM, type RoutePoint } from "../routeValidation.js";
 import { PAIRED_STAT_LABELS } from "../statPairs.js";
 import { formatDistanceM } from "../trackStats.js";
-import { formatHeight, formatHeightRange } from "../units.js";
+import {
+  displayUnits,
+  formatHeight,
+  formatHeightRange,
+  lengthToInput,
+} from "../units.js";
 import type { IconIdea } from "../icons.js";
 import type { SnapMode } from "../snapToPath.js";
 import type { ContractPlatform, ScreenContract } from "./types.js";
@@ -125,6 +130,14 @@ export type MapMeasureFact = {
   spoken?: string;
 };
 
+/** "Ascent 212 metres", or "Ascent 696 feet" for a reader on imperial units. */
+function spokenHeight(label: string, metres: number): string {
+  const n = Math.round(lengthToInput(metres));
+  return displayUnits() === "imperial"
+    ? t`${label} ${n} feet`
+    : t`${label} ${n} metres`;
+}
+
 /**
  * The figures for a measurement, in order. Distance is a dash until the line
  * has two ends; ascent and descent appear only once `terrain` has been read.
@@ -143,20 +156,18 @@ export function mapMeasureFacts(input: {
     },
   ];
   if (terrain) {
-    const gain = Math.round(terrain.gainM);
-    const loss = Math.round(terrain.lossM);
     facts.push(
       {
         key: "ascent",
         label: copy.ascent,
         value: `↑ ${formatHeight(terrain.gainM)}`,
-        spoken: `${copy.ascent} ${gain} metres`,
+        spoken: spokenHeight(copy.ascent, terrain.gainM),
       },
       {
         key: "descent",
         label: copy.descent,
         value: `↓ ${formatHeight(terrain.lossM)}`,
-        spoken: `${copy.descent} ${loss} metres`,
+        spoken: spokenHeight(copy.descent, terrain.lossM),
       },
     );
   }
