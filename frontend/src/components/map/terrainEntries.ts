@@ -5,6 +5,7 @@ import {
   WEATHER_MAP,
   type SharpenedOverlay,
   type TerrainLayerKey,
+  WORLD,
 } from "@logjam/shared";
 
 import { terrainEntryId } from "./layerOrder";
@@ -13,6 +14,7 @@ import {
   isRouted,
   routedAttribution,
   terrainTileTemplate,
+  WORLD_BOUNDS,
 } from "./terrainRouter";
 
 /** A tile source the router answers, in place of an archive's own URL. */
@@ -54,11 +56,17 @@ export type TerrainEntry = {
  * For a user who can see sharpened `areas` that `region` holds, the surfaces
  * a sharpened area replaces are read through the router (terrainRouter.ts), to
  * the deeper of the region archive's top zoom and the deepest zoom an area
- * holds. Contours stop at z14 either way, and deeper zooms overzoom it.
+ * holds. Contours stop at z14 either way, and deeper zooms overzoom it. The
+ * hillshade and slope are routed too wherever `world` declares that layer, to
+ * put the world tier round the region's ground, over the whole world's
+ * extent; with none (prod) they read the region's archive as they always have.
+ * Guard: `terrainEntries.test.ts` ("routes the hillshade and slope over the
+ * world tier").
  */
 export function terrainEntries(
   region: Region | null,
   areas: readonly SharpenedOverlay[],
+  world: Region = WORLD,
 ): Partial<Record<TerrainLayerKey, TerrainEntry>> {
   if (!region) return {};
   const held = areasInRegion(region, areas);
@@ -77,21 +85,34 @@ export function terrainEntries(
       attribution: archive.creditHtml,
       minzoom: archive.minzoom,
     };
-    if (held.length === 0 || !isRouted(key)) return plain;
+    // The world tier under the region's hillshade and slope: contours follow
+    // the region alone.
+    const under =
+      (key === "hillshade" || key === "slope") && region.id !== world.id
+        ? layerIn(world, key)
+        : null;
+    if ((held.length === 0 && !under) || !isRouted(key)) return plain;
     const template = terrainTileTemplate(region, key, held);
     return {
       ...plain,
       // In the source key, so a new set of areas gets a new source.
       pmtilesUrl: template,
-      attribution: routedAttribution(archive.creditHtml, held),
+      minzoom: Math.min(archive.minzoom, under?.minzoom ?? archive.minzoom),
+      attribution: routedAttribution(
+        archive.creditHtml,
+        held,
+        under?.creditHtml,
+      ),
       tiles: {
         template,
-        minzoom: archive.minzoom,
+        minzoom: Math.min(archive.minzoom, under?.minzoom ?? archive.minzoom),
         maxzoom:
           key === "contours"
             ? archive.maxzoom
-            : Math.max(archive.maxzoom, deepest),
-        bounds: layerIn(region, "heights")?.coverage ?? archive.coverage,
+            : Math.max(archive.maxzoom, under?.maxzoom ?? 0, deepest),
+        bounds: under
+          ? WORLD_BOUNDS
+          : (layerIn(region, "heights")?.coverage ?? archive.coverage),
       },
     };
   };

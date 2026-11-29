@@ -15,10 +15,13 @@
 // logs.
 import {
   TERRAIN_ROUTED_FROM,
+  claimAt,
+  claimMeets,
   lonLatToTile,
   terrainTileArchive,
   type RoutedTerrain,
   type TerrainArchiveLayer,
+  type TileRange,
 } from "@logjam/shared";
 
 /**
@@ -46,54 +49,49 @@ export type TerrainRoute<A extends RoutedTerrain> = {
 };
 
 /**
- * The world at `TERRAIN_ROUTED_FROM[layer]`, cut along every area's range into
- * rectangles each read from one archive. Every tile is in exactly one, and
- * its archive is the one `terrainTileArchive` picks for the tile and for
- * every descendant it has.
+ * `z`'s tiles cut along `ranges` into rectangles, each of the tiles `pick`
+ * gives one answer for: every tile it answers is in exactly one, and one it
+ * leaves out (null) in none. A rectangle widens down a column, then across
+ * columns of the same rows, in place of starting a new one: fewer sources on
+ * the map.
  */
-export function terrainRoutes<A extends RoutedTerrain>(
-  areas: readonly A[],
-  layer: TerrainArchiveLayer,
-): TerrainRoute<A>[] {
-  const z = TERRAIN_ROUTED_FROM[layer];
-  const shift = 15 - z;
-  const ranges = areas
-    .filter((a) => layer !== "contours" || a.contours)
-    .map((a) => a.tiles15.map((v) => v >> shift));
-  // Within a cell between two cuts each way, every tile has the same archive.
+function cut<K>(
+  z: number,
+  ranges: readonly (readonly number[])[],
+  pick: (x: number, y: number) => K | null,
+  idOf: (answer: K) => string,
+): { answer: K; tiles: number[] }[] {
+  // Within a cell between two cuts each way, every tile has the same answer.
   const cuts = (lo: 0 | 1, hi: 2 | 3) =>
     [
       ...new Set([0, 2 ** z, ...ranges.flatMap((r) => [r[lo], r[hi] + 1])]),
     ].sort((a, b) => a - b);
   const xs = cuts(0, 2);
   const ys = cuts(1, 3);
-  const routes: { archive: "statewide" | A; tiles: number[] }[] = [];
-  // The previous column's routes by archive and rows, to widen instead of
-  // starting a new one: fewer sources on the map.
+  const routes: { answer: K; tiles: number[] }[] = [];
+  // The previous column's routes by answer and rows.
   let previous = new Map<string, (typeof routes)[number]>();
   for (let i = 0; i + 1 < xs.length; i++) {
     const column: (typeof routes)[number][] = [];
     for (let j = 0; j + 1 < ys.length; j++) {
-      // At the routed zoom the answer does not depend on how deep the
-      // region's archive goes, so `z` stands for it. Guard: `sharpen.test.ts`
-      // ("answers at the routed zoom, and for contours, whatever the
-      // archive's deepest zoom").
-      const archive = terrainTileArchive(areas, layer, z, xs[i], ys[j], z);
-      // At the zoom routing starts a tile is never absent.
-      if (archive === "absent") continue;
+      const answer = pick(xs[i], ys[j]);
+      if (answer === null) continue;
       const last = column[column.length - 1];
-      if (last?.archive === archive && last.tiles[3] === ys[j] - 1)
+      if (
+        last &&
+        idOf(last.answer) === idOf(answer) &&
+        last.tiles[3] === ys[j] - 1
+      )
         last.tiles[3] = ys[j + 1] - 1;
       else
         column.push({
-          archive,
+          answer,
           tiles: [xs[i], ys[j], xs[i + 1] - 1, ys[j + 1] - 1],
         });
     }
     const next = new Map<string, (typeof routes)[number]>();
     for (const route of column) {
-      const id = route.archive === "statewide" ? "" : route.archive.id;
-      const key = `${id}/${route.tiles[1]}/${route.tiles[3]}`;
+      const key = `${idOf(route.answer)}/${route.tiles[1]}/${route.tiles[3]}`;
       const left = previous.get(key);
       if (left) {
         left.tiles[2] = route.tiles[2];
@@ -105,10 +103,71 @@ export function terrainRoutes<A extends RoutedTerrain>(
     }
     previous = next;
   }
-  return routes.map((r) => ({
-    archive: r.archive,
+  return routes;
+}
+
+/**
+ * The world at `TERRAIN_ROUTED_FROM[layer]`, cut along every area's range
+ * (and, with a `claim`, the region's) into rectangles each read from one
+ * archive. Every tile is in exactly one, and its archive is the one
+ * `terrainTileArchive` picks for the tile and for every descendant it has.
+ * With a `claim`, the ground it does not meet and no area holds is the world
+ * tier's, left out here: `tilesOutside` cuts that.
+ */
+export function terrainRoutes<A extends RoutedTerrain>(
+  areas: readonly A[],
+  layer: TerrainArchiveLayer,
+  claim?: readonly TileRange[],
+): TerrainRoute<A>[] {
+  const z = TERRAIN_ROUTED_FROM[layer];
+  const shift = 15 - z;
+  const ranges = [
+    ...areas
+      .filter((a) => layer !== "contours" || a.contours)
+      .map((a) => a.tiles15.map((v) => v >> shift)),
+    ...(claim ?? []).map((r) => r.map((v) => v >> shift)),
+  ];
+  return cut<"statewide" | A>(
+    z,
+    ranges,
+    (x, y) => {
+      // At the routed zoom the answer does not depend on how deep the
+      // region's archive goes, so `z` stands for it. Guard: `sharpen.test.ts`
+      // ("answers at the routed zoom, and for contours, whatever the
+      // archive's deepest zoom").
+      const answer = terrainTileArchive(areas, layer, z, x, y, z);
+      // At the zoom routing starts a tile is never absent.
+      if (answer === "absent") return null;
+      return claim && answer === "statewide" && !claimMeets(claim, z, x, y)
+        ? null
+        : answer;
+    },
+    (archive) => (archive === "statewide" ? "" : archive.id),
+  ).map((r) => ({
+    archive: r.answer,
     tiles: r.tiles as unknown as TileRect,
   }));
+}
+
+/**
+ * The tiles of zoom `z` (15 or shallower) that no range of `holes` (z15
+ * tiles) meets, as rectangles: what a tile of the world tier at `z` may
+ * draw, where a region's source draws every tile its claim meets.
+ */
+export function tilesOutside(
+  z: number,
+  holes: readonly TileRange[],
+): TileRect[] {
+  const at = holes.map((h) => claimAt(h, z));
+  return cut<true>(
+    z,
+    at,
+    (x, y) =>
+      at.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)
+        ? null
+        : true,
+    () => "",
+  ).map((r) => r.tiles as unknown as TileRect);
 }
 
 /**

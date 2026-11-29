@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  claimAt,
+  claimMeets,
   TERRAIN_ROUTED_FROM,
   terrainTileArchive,
   type SharpenedArea,
+  type TileRange,
 } from "@logjam/shared";
 
 import {
   terrainRoutes,
+  tilesOutside,
   tileRectBounds,
   tileRectCovering,
   type TerrainRoute,
@@ -122,6 +126,77 @@ describe("terrainRoutes", () => {
   it("gives an area with no contour archive the statewide contours", () => {
     const routes = terrainRoutes([BARE], "contours");
     expect(routes.every((r) => r.archive === "statewide")).toBe(true);
+  });
+});
+
+// A region's claim, two boxes of z15 tiles, one of them round COARSE's range
+// so the areas and the claim cut each other.
+const CLAIM: readonly TileRange[] = [
+  [98, 198, 109, 207],
+  [140, 150, 150, 160],
+];
+
+describe("terrainRoutes with a claim", () => {
+  // Mutations: leave the claim out of the cuts (a rectangle then widens
+  // across its edge), or keep the ground it does not meet (the world's).
+  for (const layer of ["heights", "slope"] as const)
+    it(`gives each ${layer} tile of the claim the archive terrainTileArchive picks, and none outside it`, () => {
+      const routes = terrainRoutes(AREAS, layer, CLAIM);
+      let inside = 0;
+      for (let x = 90; x <= 155; x++)
+        for (let y = 145; y <= 212; y++) {
+          const owners = routes.filter((r) => holds(r, x, y));
+          const area = terrainTileArchive(AREAS, layer, 15, x, y, 15);
+          const claimed =
+            claimMeets(CLAIM, 15, x, y) ||
+            (typeof area !== "string" && area !== undefined);
+          expect(owners.length, `${x},${y}`).toBe(claimed ? 1 : 0);
+          if (claimed) {
+            expect(owners[0].archive).toBe(area);
+            inside++;
+          }
+        }
+      expect(inside).toBeGreaterThan(120);
+    });
+
+  // Mutation: count an area whose range lies outside the claim as the world's.
+  it("still routes an area outside the claim", () => {
+    const routes = terrainRoutes([BARE, FINE], "heights", CLAIM);
+    expect(routes.some((r) => r.archive === FINE)).toBe(true);
+    expect(routes.some((r) => r.archive === BARE)).toBe(true);
+  });
+});
+
+describe("tilesOutside", () => {
+  // Mutations: read a hole's range at the wrong zoom (>> by the wrong
+  // amount), or cut at the edge of the range and not one past it.
+  it("leaves exactly the tiles of the zoom that no hole meets, once each", () => {
+    for (const z of [8, 11, 13, 15]) {
+      const rects = tilesOutside(z, CLAIM);
+      const holes = CLAIM.map((h) => claimAt(h, z));
+      const pad = 3;
+      const x0 = Math.min(...holes.map((h) => h[0])) - pad;
+      const x1 = Math.max(...holes.map((h) => h[2])) + pad;
+      const y0 = Math.min(...holes.map((h) => h[1])) - pad;
+      const y1 = Math.max(...holes.map((h) => h[3])) + pad;
+      let outside = 0;
+      for (let x = Math.max(x0, 0); x <= Math.min(x1, 2 ** z - 1); x++)
+        for (let y = Math.max(y0, 0); y <= Math.min(y1, 2 ** z - 1); y++) {
+          const owners = rects.filter(
+            (r) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3],
+          );
+          const hole = holes.some(
+            (h) => x >= h[0] && x <= h[2] && y >= h[1] && y <= h[3],
+          );
+          expect(owners.length).toBe(hole ? 0 : 1);
+          if (!hole) outside++;
+        }
+      expect(outside).toBeGreaterThan(20);
+    }
+  });
+
+  it("covers the whole zoom with no hole", () => {
+    expect(tilesOutside(9, [])).toEqual([[0, 0, 511, 511]]);
   });
 });
 

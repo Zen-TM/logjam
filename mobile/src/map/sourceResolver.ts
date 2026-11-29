@@ -28,6 +28,11 @@ import {
   type Region,
   SHARPENED_SOURCE_PREFIX,
   TERRAIN_ROUTED_FROM,
+  CLAIM_ZOOM,
+  regionClaim,
+  TIER_OF_ARCHIVE_LAYER,
+  type TerrainArchive,
+  type TileRange,
   type RoutedTerrain,
   type SharpenedArea,
   type SharpenedOverlay,
@@ -42,6 +47,7 @@ import {
   sharpenedArchiveAddress,
   terrainRoutes,
   tileRectBounds,
+  tilesOutside,
   tileRectCovering,
   type TileRect,
 } from "./terrainRoutes";
@@ -197,6 +203,8 @@ export interface ResolveContext {
    * Terrain group reads the clips saved of them.
    */
   keptSharpenedAreas?: readonly SharpenedArea[];
+  /** The tier under every region's hillshade and slope: `WORLD` unless a test says. */
+  world?: Region;
 }
 
 const RASTER_TILE_SIZE = 256;
@@ -501,7 +509,10 @@ function savedStatewideClips(
  */
 function routeTerrain(
   statewide: ResolvedTileSource[],
-  archive: { id: string; minzoom: number; maxzoom: number; credit: string },
+  archive: Pick<
+    TerrainArchive,
+    "id" | "minzoom" | "maxzoom" | "credit" | "coverage"
+  >,
   layer: TerrainArchiveLayer,
   ctx: ResolveContext,
   holds: ((clip: MapArtifact) => boolean) | undefined,
@@ -526,37 +537,91 @@ function routeTerrain(
         ...areasInRegion(region, savedAreaClips(ctx, layer)),
         ...(clips.length > 1 ? clips : []),
       ];
-  if (areas.length === 0) return statewide;
+  // The world tier under the region's hillshade and slope, online: offline
+  // a save holds the region's archives and not the world's, so a tile of it
+  // is then absent. Contours stay with the region.
+  const world = ctx.world ?? WORLD;
+  const under =
+    online && layer !== "contours" && region.id !== world.id
+      ? layerIn(world, TIER_OF_ARCHIVE_LAYER[layer])
+      : null;
+  if (areas.length === 0 && !under) return statewide;
   const z = TERRAIN_ROUTED_FROM[layer];
   const sourceType = layer === "contours" ? "vector" : "raster-dem";
+  // ponytail: a tile is the region's or the world's whole. Along a region's
+  // border a strip up to one tile wide can stay blank where the region's tile
+  // holds no heights beyond its edge. Upgrade: fill a region tile's no-data
+  // pixels from the world's tile, which here means decoding the PNG by hand
+  // (`mobile/src/offline/demPng.ts`) in a tile source of our own: no protocol hook sits between
+  // the map and the archive, as one does in Logjam Web. ADR 0051 (Update on
+  // drawing the world tier round a region) names it.
+  const claim = under ? regionClaim(region, archive) : undefined;
+  const sourceOf = (
+    id: string,
+    tiles: string,
+    tileZoom: { min: number; max: number },
+    rectZoom: number,
+    rect: TileRect,
+    attribution: string,
+    layerZoom: { min: number; max?: number },
+  ): ResolvedTileSource => {
+    const tileJson: TileJson = {
+      tiles: [tiles],
+      minzoom: tileZoom.min,
+      maxzoom: tileZoom.max,
+      bounds: tileRectBounds(rectZoom, rect),
+      ...(sourceType === "raster-dem" && { encoding: "terrarium" }),
+    };
+    return {
+      status: "ok",
+      key: `${id}:routed:${hashKey(JSON.stringify(tileJson))}`,
+      sourceType,
+      tileJson,
+      layerMinZoom: layerZoom.min,
+      ...(layerZoom.max !== undefined && { layerMaxZoom: layerZoom.max }),
+      attribution,
+      origin: online ? "remote" : "local",
+    };
+  };
   const bounded = (
     tiles: string,
     maxzoom: number,
     rect: TileRect,
     attribution: string,
-  ): ResolvedTileSource => {
-    const tileJson: TileJson = {
-      tiles: [tiles],
-      minzoom: z,
-      maxzoom,
-      bounds: tileRectBounds(z, rect),
-      ...(sourceType === "raster-dem" && { encoding: "terrarium" }),
-    };
-    return {
-      status: "ok",
-      key: `${archive.id}:routed:${hashKey(JSON.stringify(tileJson))}`,
-      sourceType,
-      tileJson,
-      layerMinZoom: z,
+  ) =>
+    sourceOf(
+      archive.id,
+      tiles,
+      { min: z, max: maxzoom },
+      z,
+      rect,
       attribution,
-      origin: online ? "remote" : "local",
-    };
-  };
+      { min: z },
+    );
+  // Below the zoom routing starts: the region's archive alone, or where the
+  // world tier is read, the region's archive kept to its claim, and the
+  // world's one source per zoom kept to the tiles that claim leaves.
+  const below: ResolvedTileSource[] = claim
+    ? [
+        ...drawn.flatMap((s) =>
+          claim.map((range) =>
+            sourceOf(
+              archive.id,
+              s.url!,
+              { min: archive.minzoom, max: s.maxZoom ?? archive.maxzoom },
+              CLAIM_ZOOM,
+              range,
+              archive.credit,
+              { min: archive.minzoom, max: z },
+            ),
+          ),
+        ),
+        ...worldBands(under!, archive, claim, areas, ctx.cdnBaseUrl, sourceOf),
+      ]
+    : statewide.map((s) => (s.status === "ok" ? { ...s, layerMaxZoom: z } : s));
   return [
-    ...statewide.map((s) =>
-      s.status === "ok" ? { ...s, layerMaxZoom: z } : s,
-    ),
-    ...terrainRoutes(areas, layer).flatMap((route) =>
+    ...below,
+    ...terrainRoutes(areas, layer, claim).flatMap((route) =>
       route.archive === "statewide"
         ? // Each saved clip only where it reaches: a clip's bounds are its
           // save's box, and the CDN's archive has none.
@@ -586,6 +651,61 @@ function routeTerrain(
           ],
     ),
   ];
+}
+
+/**
+ * The world tier's sources for a region's `claim`: for each zoom the world
+ * has tiles at, up to the one routing starts at, the tiles of that zoom the
+ * claim does not meet, as rectangles of the world's archive (a tile of the
+ * claim is the region's, drawn by its own source). A region's first zoom is
+ * where its claim starts: below it the world has every tile. The deepest zoom
+ * also leaves the ground of every area, and is drawn larger past it, so the
+ * world's tile never lies under a region's or an area's finer one.
+ *
+ * // ponytail: one source per zoom and rectangle, because a source's bounds
+ * keep every tile they touch, so one rectangle cannot leave a different
+ * tile set at each zoom. Upgrade: cut at one zoom if a source per rectangle
+ * and zoom shows in the map's cost.
+ * Guard: `sourceResolver.test.ts` ("puts the world tier round a region").
+ */
+function worldBands(
+  under: TerrainArchive,
+  region: { minzoom: number },
+  claim: readonly TileRange[],
+  areas: readonly RoutedArea[],
+  cdnBaseUrl: string,
+  sourceOf: (
+    id: string,
+    tiles: string,
+    tileZoom: { min: number; max: number },
+    rectZoom: number,
+    rect: TileRect,
+    attribution: string,
+    layerZoom: { min: number; max?: number },
+  ) => ResolvedTileSource,
+): ResolvedTileSource[] {
+  const tiles = `pmtiles://${cdnBaseUrl}/${under.archivePath}`;
+  const top = Math.min(under.maxzoom, CLAIM_ZOOM);
+  const bands: ResolvedTileSource[] = [];
+  for (let z = under.minzoom; z <= top; z++) {
+    const holes = [
+      ...(z >= region.minzoom ? claim : []),
+      ...(z === top ? areas.map((a) => a.tiles15 as TileRange) : []),
+    ];
+    for (const rect of tilesOutside(z, holes))
+      bands.push(
+        sourceOf(
+          under.id,
+          tiles,
+          { min: z, max: z },
+          z,
+          rect,
+          under.credit,
+          z === top ? { min: z } : { min: z, max: z + 1 },
+        ),
+      );
+  }
+  return bands;
 }
 
 /**

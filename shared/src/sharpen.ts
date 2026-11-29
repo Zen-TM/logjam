@@ -292,28 +292,46 @@ export function terrainTileArchive<A extends RoutedTerrain>(
   y: number,
   statewideMax: number,
 ): TerrainTileAnswer<A> {
-  const ordered = [...areas].sort(compareSharpenedAreas);
   const from = TERRAIN_ROUTED_FROM[layer];
   if (z < from) return "statewide";
-  const up = 15 - from;
-  const shift = z - from;
-  const area = ordered.find(
-    (a) =>
-      (layer !== "contours" || a.contours) &&
-      holds(
-        [
-          a.tiles15[0] >> up,
-          a.tiles15[1] >> up,
-          a.tiles15[2] >> up,
-          a.tiles15[3] >> up,
-        ],
-        x >> shift,
-        y >> shift,
-      ),
-  );
+  const area = areaHolding(areas, layer, z, x, y);
   if (layer === "contours") return area ?? "statewide";
   if (area) return z <= area.zmax ? area : "absent";
   return z <= Math.max(from, statewideMax) ? "statewide" : "absent";
+}
+
+/**
+ * The first area (in `compareSharpenedAreas` order) whose range holds the
+ * tile, or none: from the layer's routed zoom, and for contours only an area
+ * that has them. What `terrainTileArchive` and `terrainTileSource` both ask.
+ */
+export function areaHolding<A extends RoutedTerrain>(
+  areas: readonly A[],
+  layer: TerrainArchiveLayer,
+  z: number,
+  x: number,
+  y: number,
+): A | undefined {
+  const from = TERRAIN_ROUTED_FROM[layer];
+  if (z < from) return undefined;
+  const up = 15 - from;
+  const shift = z - from;
+  return [...areas]
+    .sort(compareSharpenedAreas)
+    .find(
+      (a) =>
+        (layer !== "contours" || a.contours) &&
+        holds(
+          [
+            a.tiles15[0] >> up,
+            a.tiles15[1] >> up,
+            a.tiles15[2] >> up,
+            a.tiles15[3] >> up,
+          ],
+          x >> shift,
+          y >> shift,
+        ),
+    );
 }
 
 /**
