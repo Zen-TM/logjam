@@ -222,6 +222,47 @@ test.describe("the in-browser GeoPDF renderer", () => {
     expect(r).toMatchObject({ ok: true, over3: 0 });
   });
 
+  // A sheet across the 180° line is laid out on columns past the world's edge;
+  // the tile server holds only the ones inside it. Mutation: drop the
+  // `wrapTileX` call that builds the base tile URL in render.ts, and the
+  // far half is asked for at column 2^z, which this stub (as a real server)
+  // answers 404.
+  test("a sheet across the 180° line asks for tiles that exist, on both sides", async ({
+    page,
+  }) => {
+    const asked: [number, number][] = [];
+    await stubNetwork(page);
+    await page.route("https://maps.six.nsw.gov.au/**", async (route: Route) => {
+      const [z, y, x] = new URL(route.request().url()).pathname
+        .split("/")
+        .slice(-3)
+        .map(Number) as [number, number, number];
+      asked.push([z, x]);
+      if (x < 0 || x >= 2 ** z) return route.fulfill({ status: 404 });
+      await route.fulfill({
+        status: 200,
+        contentType: "image/png",
+        headers: { "access-control-allow-origin": "*" },
+        body: baseTilePng(z, x, y),
+      });
+    });
+    await openBench(page);
+    const r = await page.evaluate(() =>
+      window.geoPdfBench.run("plain", {
+        config: {
+          extent: { north: -16.98, south: -17.02, west: 179.98, east: 180.02 },
+          placeMarkers: [],
+        },
+      }),
+    );
+    expect(r).toMatchObject({ ok: true });
+    const z = asked[0]![0];
+    const columns = new Set(asked.map(([, x]) => x));
+    expect(columns).toContain(0);
+    expect(columns).toContain(2 ** z - 1);
+    expect([...columns].every((x) => x >= 0 && x < 2 ** z)).toBe(true);
+  });
+
   test("refuses a map this browser cannot draw before it asks for a tile", async ({
     page,
   }) => {

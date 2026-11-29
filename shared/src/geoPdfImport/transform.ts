@@ -11,7 +11,7 @@
 import proj4 from "proj4";
 
 import { GeoPdfParseError, type GeoPdfViewport } from "./parseGeoref.js";
-import { wrapLon } from "../placeGeo.js";
+import { lonNear } from "../placeGeo.js";
 import { resolveCrs } from "./crs.js";
 
 export interface XY {
@@ -38,13 +38,18 @@ export interface GeoTransform {
   mercatorToPage(m: XY): XY;
   maxResidualPlaneUnits: number;
   maxResidualFractionOfWidth: number;
-  /** BBox of the clip polygon (Bounds neatline or viewport BBox) in WGS84. */
+  /** BBox of the clip polygon (Bounds neatline or viewport BBox) in WGS84.
+   * Longitudes are continuous across 180°: a sheet over the line has an east
+   * past 180 (`wrapBox`/`lonWidth` in placeGeo.ts read such a box). */
   wgs84Bounds: { north: number; south: number; east: number; west: number };
 }
 
 const WGS84 = "+proj=longlat +datum=WGS84 +no_defs";
+// `+over`: no wrap at 180°, so a sheet across the line stays one continuous
+// piece of plane (x past the world's edge) instead of landing a world apart.
+// Guard: "a sheet across the 180° line" in transform.test.ts.
 const WEB_MERCATOR =
-  "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +no_defs";
+  "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +over +no_defs";
 
 /** Residual fraction beyond which a 4-point fit upgrades to a homography. */
 const HOMOGRAPHY_THRESHOLD = 0.001;
@@ -212,20 +217,25 @@ function applyHomography(h: number[], p: XY): XY {
   };
 }
 
-/** [lon, lat] at the middle of the control points. Longitudes are taken
- * relative to the first, so a sheet across 180° does not average to 0. */
-function sheetCentre(vp: GeoPdfViewport): [number, number] {
-  const pts = vp.controlPoints.map((cp) => cp.lonLat);
-  const lon0 = pts[0].lon;
-  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  return [
-    lon0 + mean(pts.map((p) => wrapLon(p.lon - lon0))),
-    mean(pts.map((p) => p.lat)),
-  ];
+/** The middle of the control points ([lon, lat], the longitude midway
+ * between the extremes) and their longitude span. The parser hands the
+ * longitudes over continuous: a sheet across 180° runs past it. */
+function sheetCentre(vp: GeoPdfViewport): {
+  centre: [number, number];
+  lonSpan: number;
+} {
+  const lons = vp.controlPoints.map((cp) => cp.lonLat.lon);
+  const lats = vp.controlPoints.map((cp) => cp.lonLat.lat);
+  const [west, east] = [Math.min(...lons), Math.max(...lons)];
+  return {
+    centre: [(west + east) / 2, lats.reduce((a, b) => a + b, 0) / lats.length],
+    lonSpan: east - west,
+  };
 }
 
 export function buildGeoTransform(vp: GeoPdfViewport): GeoTransform {
-  const resolved = resolveCrs(vp.crs, sheetCentre(vp));
+  const { centre, lonSpan } = sheetCentre(vp);
+  const resolved = resolveCrs(vp.crs, centre);
   // Working plane: the PROJCS itself, or Web Mercator for geographic CRSs.
   const planeIsWebMercator = resolved.isGeographic || resolved.isWebMercator;
   const planeDef = planeIsWebMercator ? WEB_MERCATOR : resolved.def;
@@ -298,12 +308,28 @@ export function buildGeoTransform(vp: GeoPdfViewport): GeoTransform {
     return { x: (e * qx - b * qy) / det, y: (a * qy - d * qx) / det };
   };
 
+  // A projected plane hands back [-180, 180] and callers pass [-180, 180],
+  // while a sheet across 180° holds longitudes past it (and a point a hair
+  // outside one that touches 180° wraps): move each into the sheet's copy,
+  // the one within 180° of its middle. Only for a sheet across 180° or
+  // narrower than half the world: on a wider one that does not cross, a
+  // longitude near the opposite meridian is the sheet's own, and moving it
+  // would fold one edge onto the other.
+  const [sheetWest, sheetEast] = [
+    centre[0] - lonSpan / 2,
+    centre[0] + lonSpan / 2,
+  ];
+  const copyMoves =
+    lonSpan < 360 - 1e-6 &&
+    (lonSpan < 180 || sheetWest < -180 || sheetEast > 180);
+  const inSheetCopy = (lon: number) =>
+    copyMoves ? lonNear(lon, centre[0]) : lon;
   const planeToLonLat = (q: XY): LonLat => {
     const [lon, lat] = wgs84ToPlane.inverse([q.x, q.y]);
-    return { lon, lat };
+    return { lon: inSheetCopy(lon), lat };
   };
   const lonLatToPlane = (g: LonLat): XY => {
-    const [x, y] = wgs84ToPlane.forward([g.lon, g.lat]);
+    const [x, y] = wgs84ToPlane.forward([inSheetCopy(g.lon), g.lat]);
     return { x, y };
   };
   const pageToLonLat = (p: XY): LonLat => planeToLonLat(pageToPlane(p));

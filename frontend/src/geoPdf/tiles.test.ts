@@ -10,6 +10,7 @@ import {
   limitFor,
   openArchive,
   Scheduler,
+  TileFetcher,
 } from "./tiles";
 
 const ORIGIN = "https://app.example";
@@ -294,6 +295,28 @@ describe("openArchive range merging", () => {
     expect(tiles.map((t) => t!.data.byteLength)).toEqual([40, 41, 42]);
     // header, the failed merged read, then three single reads.
     expect(asked).toHaveLength(5);
+  });
+});
+
+describe("TileFetcher.archive across the 180° line", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Mutation: drop the `wrapTileX` call in `TileFetcher.archive`, and a tile
+  // of a sheet laid out past the line is asked for at a column the archive
+  // does not hold: it reads as a miss and the far side prints grey.
+  it("wraps the tile column it reads", async () => {
+    serve(archiveBytes());
+    const url = `${ORIGIN}/master/a.pmtiles`;
+    const fetcher = new TileFetcher(pending(), ORIGIN);
+    const archive = openArchive(url, pending());
+    const read = async (x: number) => {
+      const bytes = await fetcher.archive(archive, url, 15, x, 0, 0);
+      return bytes && new Uint8Array(bytes)[0];
+    };
+    expect(await read(2 ** 15 + 2)).toBe(3);
+    expect(await read(2)).toBe(3);
+    expect(await read(-(2 ** 15) + 1)).toBe(2);
+    expect(await read(2 ** 15 + 5)).toBeNull();
   });
 });
 

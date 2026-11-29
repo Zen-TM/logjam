@@ -80,6 +80,10 @@ export async function buildGeoPdf(input: GeoPdfPageInput): Promise<Uint8Array> {
       Type: "Measure",
       Subtype: "GEO",
       // lat,lon pairs: BL, BR, TR, TL
+      // A sheet across 180° keeps its longitude past it: GDAL reads that as
+      // continuous ground, and a wrapped east edge as a sheet 360° wide.
+      // Guard: pdf.test.ts ("writes a longitude past 180 as it is, never
+      // wrapped into [-180, 180)").
       GPTS: [south, west, south, east, north, east, north, west],
       // Unit square of the viewport BBox, same corner order as GPTS.
       LPTS: [0, 0, 1, 0, 1, 1, 0, 1],

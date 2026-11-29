@@ -51,6 +51,7 @@ from worker_common import (
     compose_database_url,
     create_notification,
     get_user_email,
+    written_whole,
 )
 from email_send import send_email, wants_email
 
@@ -627,7 +628,8 @@ def process_vegetation(
     pmtiles = output_dir / "vegetation.pmtiles"
     key = f"outputs/{job_id}/vegetation.pmtiles"
     log.info(f"Converting vegetation → PMTiles ({tile_count} tiles) …")
-    mbtiles_to_pmtiles(str(mbtiles), str(pmtiles), maxzoom)
+    with written_whole(pmtiles) as part:
+        mbtiles_to_pmtiles(str(mbtiles), str(part), maxzoom)
     log.info(f"Uploading {key} …")
     s3.upload_file(str(pmtiles), BUCKET, key)
     return (

@@ -14,7 +14,7 @@ import {
 import { MAP_TERRAIN } from "./contracts/mapTerrain.js";
 import { escapeXml } from "./escapeXml.js";
 import type { LicenceId } from "./licences.js";
-import { lat2tileY, lon2tileX } from "./geoPdfTileMath.js";
+import { lat2tileY, lon2tileX, wrapTileX } from "./geoPdfTileMath.js";
 import { t } from "./i18n.js";
 import {
   REGIONS,
@@ -283,6 +283,10 @@ const holds = (
  * the z14 ancestor, else statewide. Deeper zooms overzoom z14, so a contour
  * tile is never absent. The zooms are `TERRAIN_ROUTED_FROM`. Guard:
  * `sharpen.test.ts`.
+ *
+ * A column past the 180° line (a GeoPDF sheet laid out across it) routes as
+ * the column the world holds there (`wrapTileX`). Guard: `sharpen.test.ts`
+ * ("routes a column past the 180° line as the one it wraps to").
  */
 export function terrainTileArchive<A extends RoutedTerrain>(
   areas: readonly A[],
@@ -295,6 +299,7 @@ export function terrainTileArchive<A extends RoutedTerrain>(
   const ordered = [...areas].sort(compareSharpenedAreas);
   const from = TERRAIN_ROUTED_FROM[layer];
   if (z < from) return "statewide";
+  const col = wrapTileX(x, z);
   const up = 15 - from;
   const shift = z - from;
   const area = ordered.find(
@@ -307,7 +312,7 @@ export function terrainTileArchive<A extends RoutedTerrain>(
           a.tiles15[2] >> up,
           a.tiles15[3] >> up,
         ],
-        x >> shift,
+        col >> shift,
         y >> shift,
       ),
   );
