@@ -3501,6 +3501,9 @@ def render_contours_tile(
 
     contour_settings = settings.get("contours", {})
     zoom_bands = contour_settings.get("zoomBands", [])
+    # The unit the lines' `elev` is in: metres unless an area export's region
+    # cut them in another (`area_export.mbtiles_settings`).
+    label_unit = contour_settings.get("unit", "m")
 
     # Determine the active zoom band — the one whose [zoomMin, zoomMax]
     # contains the current zoom. The active interval is its primary interval.
@@ -3614,7 +3617,7 @@ def render_contours_tile(
             draw.line(pts, fill=colour, width=line_width)
 
             if zoom >= LABEL_MIN_ZOOM and label_interval and is_major and len(pts) >= 4:
-                label = f"{int(elev)}m"
+                label = f"{int(elev)}{label_unit}"
                 for anchor in line_label_anchors(coords, zoom, LABEL_SPACING_PX):
                     pending_labels.append((anchor, label, colour))
 

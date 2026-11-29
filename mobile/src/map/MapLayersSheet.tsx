@@ -55,6 +55,8 @@ import {
   MAP_LAYERS,
   MAP_OVERLAYS,
   MAP_TERRAIN,
+  contourSpecOf,
+  terrainHint,
   OVERLAY_LEGENDS,
   OVERLAY_TERRAIN_KEYS,
   overlayAwaitsChoice,
@@ -565,7 +567,7 @@ function TerrainTab({
               state.reason ??
               (isOverlayTerrainKey(key)
                 ? undefined
-                : MAP_TERRAIN.copy[`${key}Hint`])
+                : terrainHint(key, contourSpecOf(region)))
             }
             disabled={state.disabled}
             style={styles.itemRow}

@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { VECTOR_STYLE_DEFAULTS, zoomFadeIn } from "@logjam/shared";
+import {
+  NSW_REGION,
+  SIM_UTAH,
+  VECTOR_STYLE_DEFAULTS,
+  zoomFadeIn,
+} from "@logjam/shared";
 
 import { buildTopoVectorLayerDefs } from "./topoVectorLayers";
 
 describe("buildTopoVectorLayerDefs", () => {
-  const defs = buildTopoVectorLayerDefs(VECTOR_STYLE_DEFAULTS);
+  const defs = buildTopoVectorLayerDefs(
+    VECTOR_STYLE_DEFAULTS,
+    NSW_REGION.contourSpec,
+  );
 
   it("produces minor/major/labels in draw order", () => {
     expect(defs.map((d) => d.suffix)).toEqual(["minor", "major", "labels"]);
@@ -20,6 +28,36 @@ describe("buildTopoVectorLayerDefs", () => {
         def?.style[suffix === "labels" ? "textOpacity" : "lineOpacity"],
       ).toEqual(zoomFadeIn(z));
     }
+  });
+
+  // Mutation: write `50` into the filter again, or leave the unit "m": a foot
+  // region's lines are split on 50 ft and every label reads metres.
+  it("filters and labels by the region's spec, not NSW's", () => {
+    const utah = buildTopoVectorLayerDefs(
+      VECTOR_STYLE_DEFAULTS,
+      SIM_UTAH.contourSpec,
+    );
+    const mod = ["%", ["to-number", ["get", "elev"]], 200];
+    expect(utah.find((d) => d.suffix === "major")?.filter).toEqual([
+      "==",
+      mod,
+      0,
+    ]);
+    expect(utah.find((d) => d.suffix === "minor")?.filter).toEqual([
+      "!=",
+      mod,
+      0,
+    ]);
+    expect(utah.find((d) => d.suffix === "labels")?.style.textField).toEqual([
+      "concat",
+      ["to-string", ["get", "elev"]],
+      "ft",
+    ]);
+    expect(defs.find((d) => d.suffix === "labels")?.style.textField).toEqual([
+      "concat",
+      ["to-string", ["get", "elev"]],
+      "m",
+    ]);
   });
 
   it("filters major vs minor on 50 m elevation multiples", () => {

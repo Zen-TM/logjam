@@ -314,6 +314,7 @@ def render_area_export(conn, export_job: dict, work: Path) -> Path:
         [(area, s3_area_archives(s3, BUCKET, area)) for area in areas],
         epsg=bbox.get("epsg"),
         top_zoom=region_top_zoom(region),
+        spec=region["contourSpec"],
     )
 
 

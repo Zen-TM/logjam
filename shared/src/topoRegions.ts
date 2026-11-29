@@ -1,9 +1,9 @@
 // What topo/ reads of `REGIONS`: topo/regions.json, written from the
 // declaration by `scripts/topo-regions.mjs` (run `npm run topo-regions` here)
 // so Python never parses TypeScript. The file holds only what a worker needs
-// to find a region and name its archives: where it is, where its archives are
-// and what they credit. Guard: `topoRegions.test.ts` ("is what the script
-// writes").
+// to find a region and name its archives: where it is, where its archives are,
+// what they credit and how its contours are cut. Guard: `topoRegions.test.ts`
+// ("is what the script writes").
 import {
   isSimulatedRegion,
   REGIONS_WITH_SIMULATED,
@@ -79,6 +79,7 @@ export function topoRegionsFile(): string {
     placeSearch: region.placeSearch,
     gauges: region.gauges,
     grid: region.grid,
+    contourSpec: region.contourSpec,
     sharpen: region.sharpen,
   });
   const regions = REGIONS_WITH_SIMULATED.map(entry);

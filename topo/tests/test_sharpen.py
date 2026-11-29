@@ -929,7 +929,9 @@ class TestContourArchive(unittest.TestCase):
                 mock.patch.object(sharpen.pipeline, "gdal"),
                 mock.patch("pmtiles.convert.mbtiles_to_pmtiles") as convert,
             ):
-                made = contour_archive(Path(tmp), Path(tmp), "Elevation: made up.")
+                made = contour_archive(
+                    Path(tmp), Path(tmp), "Elevation: made up.", NSW["contourSpec"]
+                )
             self.assertFalse(made)
             convert.assert_not_called()
             self.assertEqual(os.listdir(tmp), [])
@@ -950,7 +952,12 @@ class TestContourArchive(unittest.TestCase):
                 ),
                 mock.patch.object(sharpen.pipeline, "gdal"),
             ):
-                contour_archive(Path(tmp), Path(tmp), credit(SIM_UTAH, None))
+                contour_archive(
+                    Path(tmp),
+                    Path(tmp),
+                    credit(SIM_UTAH, None),
+                    SIM_UTAH["contourSpec"],
+                )
         (ogr,) = [c for c in commands if "MVT" in c]
         described = [a for a in ogr if a.startswith("DESCRIPTION=")]
         self.assertEqual(
@@ -960,6 +967,30 @@ class TestContourArchive(unittest.TestCase):
                 "Survey 3D Elevation Program."
             ],
         )
+
+    # Mutation: call `contour_lines` without `spec=spec` in `contour_archive`:
+    # a sharpened area in a foot region is cut in metres, and the clients label
+    # its lines in feet.
+    def test_the_regions_spec_cuts_the_lines(self):
+        from unittest import mock
+
+        import sharpen
+
+        specs = []
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                mock.patch.object(sharpen, "run", return_value=""),
+                mock.patch.object(sharpen.pipeline, "gdal"),
+                mock.patch.object(
+                    sharpen.dem,
+                    "contour_lines",
+                    lambda *a, **k: specs.append(k["spec"]),
+                ),
+            ):
+                contour_archive(
+                    Path(tmp), Path(tmp), "Elevation: made up.", SIM_UTAH["contourSpec"]
+                )
+        self.assertEqual(specs, [{"unit": "ft", "interval": 40, "majorEvery": 200}])
 
 
 class TestDiskFull(unittest.TestCase):

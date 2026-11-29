@@ -12,7 +12,7 @@ docs/decisions/0030-dem-tiles-are-terrarium-png-in-pmtiles.md
     build_nsw_dem.py pack  WORK OUT.pmtiles --extracted "October 2026"
     build_nsw_dem.py contours SRC WORK OUT.pmtiles --extracted "October 2026"
     build_nsw_dem.py slope IN.pmtiles OUT.pmtiles [--jobs N]
-    build_nsw_dem.py contours-archive IN.pmtiles WORK OUT.pmtiles [--interval M]
+    build_nsw_dem.py contours-archive IN.pmtiles WORK OUT.pmtiles [--region ID]
     build_nsw_dem.py slope-s3 BUCKET [--jobs N]  # the same, from and to the topo bucket
 
 `fetch`, `tile` and `slope` skip what is already done, so a killed run restarts
@@ -786,6 +786,9 @@ _NSW_TERRAIN = region("nsw")["terrain"]
 HEIGHT_KEY = _NSW_TERRAIN["heights"]["archivePath"]
 SLOPE_KEY = _NSW_TERRAIN["slope"]["archivePath"]
 CONTOUR_KEY = _NSW_TERRAIN["contours"]["archivePath"]
+# How a region's contours are cut, as its `contourSpec` declares (regions.json):
+# NSW's is metres every 10 m with a major line every 50 m.
+NSW_CONTOURS = region("nsw")["contourSpec"]
 
 
 def slope_s3(bucket: str, work: Path, jobs: int, client=None) -> None:
@@ -817,10 +820,12 @@ def slope_s3(bucket: str, work: Path, jobs: int, client=None) -> None:
 
 # ── contours ─────────────────────────────────────────────────────────────────
 
-CONTOUR_INTERVAL_M = 10
+METRES_PER_FOOT = 0.3048
+CONTOUR_INTERVAL_M = NSW_CONTOURS["interval"]
 # The cell heights are averaged to before contouring (see `contours`).
 CONTOUR_CELL_M = 10
-CONTOUR_MAJOR_M = 50  # the clients style `elev % 50 == 0` as a major line
+# The clients style a line on a multiple of its region's `majorEvery` as major.
+CONTOUR_MAJOR_M = NSW_CONTOURS["majorEvery"]
 # 50 m lines from z11 and the rest from z14, the zooms both clients draw them
 # at (the pattern a topo area's own contours have); a client overzooms past z14.
 CONTOUR_ZOOMS = {"major": (11, 14), "minor": (14, 14)}
@@ -833,32 +838,59 @@ def run(*command: str) -> None:
     subprocess.run(command, check=True)
 
 
+def contour_step(spec: dict) -> str:
+    """The `gdal_contour -i` spacing of a spec, in the metres a height raster is
+    in: a foot spacing is cut at its metre equivalent (40 ft is 12.192 m)."""
+    if spec["unit"] == "m":
+        return str(spec["interval"])
+    return f"{spec['interval'] * METRES_PER_FOOT:.6f}"
+
+
+def contour_height(spec: dict) -> str:
+    """An SQL expression for a `gdal_contour` line's height in the spec's unit,
+    as a whole number: `elev` as it is for metres, and for feet the nearest foot
+    (the SQLite dialect has `round`, which a line cut at a metre equivalent
+    needs)."""
+    if spec["unit"] == "m":
+        return "cast(elev as integer)"
+    return f"cast(round(elev / {METRES_PER_FOOT}) as integer)"
+
+
 def contour_lines(
     raster: Path,
     raw: Path,
     lines: Path,
     run=run,
-    interval: int = CONTOUR_INTERVAL_M,
+    spec: dict = NSW_CONTOURS,
     clip: Optional[Tuple[float, float, float, float]] = None,
 ) -> None:
-    """Lines of a height raster every `interval` metres into a GeoPackage in
-    lon/lat, as two layers: `major` (every CONTOUR_MAJOR_M) and `minor`, cut to
-    the lon/lat box `clip` (west, south, east, north) when given. A whole number
-    of metres, so every line sits on a whole metre and the `cast(elev as
-    integer)` below is exact. The statewide archive, any other region's and a
+    """Lines of a height raster (in metres) every `spec["interval"]` of its unit
+    into a GeoPackage in lon/lat, as two layers: `major` (every
+    `spec["majorEvery"]`) and `minor`, cut to the lon/lat box `clip` (west,
+    south, east, north) when given. `elev` is in the spec's unit: metres as the
+    raster has them, or whole feet, which `gdal_contour` cuts at the metre
+    equivalent of the spacing and `ogr2ogr` renames to the foot it is. Whole
+    numbers of the unit, so every line sits on one and the `cast` below is
+    exact (a spec's `interval` is a whole number: tests/test_regions.py
+    `TestContourSpec`). The statewide archive, any other region's and a
     sharpened area's (sharpen.py) are all cut by this, so they share a schema."""
     cut = ["-clipdst", *map(str, clip)] if clip else []
+    feet = spec["unit"] == "ft"
     run(
-        *["gdal_contour", "-q", "-a", "elev", "-i", str(interval)],
+        *["gdal_contour", "-q", "-a", "elev", "-i", contour_step(spec)],
         *["-snodata", str(NODATA), "-f", "GPKG", str(raster), str(raw)],
         *["-nln", "cont"],
     )
+    # The SQLite dialect is the one with `round`, which a foot line needs.
+    whole = contour_height(spec)
+    select = f"{whole} as elev" if feet else "elev"
+    dialect = ["-dialect", "SQLITE"] if feet else []
     for name, test in (("major", "="), ("minor", "<>")):
         run(
             *["ogr2ogr", "-q", "-f", "GPKG", "-update", "-append", str(lines)],
-            *[str(raw), "-t_srs", "EPSG:4326", "-nln", name, *cut, "-sql"],
-            "select elev, geom from cont where cast(elev as integer)"
-            f" % {CONTOUR_MAJOR_M} {test} 0",
+            *[str(raw), "-t_srs", "EPSG:4326", "-nln", name, *cut, *dialect, "-sql"],
+            f"select {select}, geom from cont where {whole}"
+            f" % {spec['majorEvery']} {test} 0",
         )
 
 
@@ -981,7 +1013,7 @@ def centre_box(
 
 
 def contours_archive(
-    heights: Path, work: Path, out: Path, interval: int = CONTOUR_INTERVAL_M
+    heights: Path, work: Path, out: Path, spec: dict = NSW_CONTOURS
 ) -> None:
     """Contours of a height archive, as vector tiles in one PMTiles archive: the
     schema `contours` makes, so both clients draw it unchanged. See `contours`
@@ -990,9 +1022,10 @@ def contours_archive(
     A block is the same square of tiles as in `build_slope`. Its deepest tiles
     are mosaicked with one extra tile around, averaged on a grid every block
     shares (`archive_smoothing`), contoured, and clipped to the block, so the
-    lines of two blocks line up at their edge with none doubled. A block file
-    already in `work` is kept, as in `build_slope`, whatever interval or archive
-    made it: a changed `interval` or a different archive needs a fresh `work`.
+    lines of two blocks line up at their edge with none doubled. The lines are
+    cut to `spec` (a region's `contourSpec`): `elev` is in its unit. A block file
+    already in `work` is kept, as in `build_slope`, whatever spec or archive
+    made it: a changed `spec` or a different archive needs a fresh `work`.
     """
     need_pmtiles("contours-archive")
     work.mkdir(parents=True, exist_ok=True)
@@ -1039,7 +1072,7 @@ def contours_archive(
         w, nw_lat = tile_lonlat(bx, by, bzoom)
         e, s_lat = tile_lonlat(bx + 1, by + 1, bzoom)
         print(f"[{n}/{len(todo)}]", flush=True)
-        contour_lines(smooth, raw, part, interval=interval, clip=(w, s_lat, e, nw_lat))
+        contour_lines(smooth, raw, part, spec=spec, clip=(w, s_lat, e, nw_lat))
         for done in (mosaic, smooth, raw):
             done.unlink(missing_ok=True)
         part.rename(lines)
@@ -1048,15 +1081,6 @@ def contours_archive(
         out,
         derived_credit("Contours", metadata["attribution"]),
     )
-
-
-def positive_int(text: str) -> int:
-    """An `--interval`: a whole number of metres, so `contour_lines` can pick
-    the major lines by `cast(elev as integer)` (test_nsw_dem.py
-    `TestPositiveInt`)."""
-    if not (text.isascii() and text.isdigit()) or int(text) < 1:
-        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number of metres")
-    return int(text)
 
 
 def main() -> None:
@@ -1087,10 +1111,9 @@ def main() -> None:
     p.add_argument("work", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument(
-        "--interval",
-        type=positive_int,
-        default=CONTOUR_INTERVAL_M,
-        help="whole metres between lines (default %(default)s); a line on a multiple of 50 m is major, so an interval that does not divide 50 gives fewer major lines",
+        "--region",
+        default="nsw",
+        help="the region whose `contourSpec` (unit, spacing, major lines) the lines are cut to (default %(default)s); a simulated region needs SIM_REGIONS=1",
     )
     p = sub.add_parser("slope")
     p.add_argument("heights", type=Path, help="a height archive, e.g. nsw-5m.pmtiles")
@@ -1111,7 +1134,13 @@ def main() -> None:
     elif args.command == "contours":
         contours(args.src, args.work, args.out, args.extracted)
     elif args.command == "contours-archive":
-        contours_archive(args.heights, args.work, args.out, args.interval)
+        try:
+            spec = region(args.region)["contourSpec"]
+        except KeyError:
+            parser.error(
+                f"no region {args.region!r} (a simulated one needs SIM_REGIONS=1)"
+            )
+        contours_archive(args.heights, args.work, args.out, spec)
     elif args.command == "slope":
         work = args.work or args.out.with_suffix(".work")
         build_slope(args.heights, args.out, work, args.jobs)

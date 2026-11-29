@@ -2,15 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import { BASEMAP_CATALOG } from "./geoPdfBaseLayers.js";
 import {
+  contourLabelField,
   contourLabelHalo,
+  contourMajorFilter,
+  contourMinorFilter,
+  contourSpecOf,
   drawsNswContours,
+  isMajorContour,
   drawsNswHillshade,
   takesContours,
   takesHillshade,
   nswContourStyle,
 } from "./contourRules.js";
 import { VECTOR_STYLE_DEFAULTS } from "./topoSettings.js";
-import { NSW_REGION } from "./regions.js";
+import { NSW_REGION, WORLD } from "./regions.js";
+import { SIM_UTAH } from "./simRegions.js";
 
 describe("drawsNswContours", () => {
   it("draws over the vector basemap and imagery while the switch is on", () => {
@@ -86,5 +92,52 @@ describe("nswContourStyle", () => {
     expect(
       contourLabelHalo(VECTOR_STYLE_DEFAULTS.contours.majorColour),
     ).toMatch(/^rgba\(255, 255, 255/);
+  });
+});
+
+describe("a region's contour lines", () => {
+  const nsw = NSW_REGION.contourSpec;
+  const utah = SIM_UTAH.contourSpec;
+
+  // Mutation: `contourSpecOf` returns NSW's spec whatever the region: a foot
+  // region's lines are filtered on metre multiples.
+  it("reads the spec of the region it is given, and the worldwide one's with none", () => {
+    expect(contourSpecOf(NSW_REGION)).toBe(nsw);
+    expect(contourSpecOf(SIM_UTAH)).toBe(utah);
+    expect(contourSpecOf(null)).toBe(WORLD.contourSpec);
+  });
+
+  // Mutation: write 50 into `modMajor` again: Utah's lines are majors on
+  // multiples of 50 ft, not the 200 its spec declares.
+  it("filters major and minor lines by the spec's majorEvery", () => {
+    const mod = (n: number) => ["%", ["to-number", ["get", "elev"]], n];
+    expect(contourMajorFilter(nsw)).toEqual(["==", mod(50), 0]);
+    expect(contourMinorFilter(nsw)).toEqual(["!=", mod(50), 0]);
+    expect(contourMajorFilter(utah)).toEqual(["==", mod(200), 0]);
+    expect(contourMinorFilter(utah)).toEqual(["!=", mod(200), 0]);
+  });
+
+  // Mutation: write "m" after the height again: a foot region's labels read
+  // "1000m" on a line at 1000 ft.
+  it("writes the label in the spec's unit", () => {
+    expect(contourLabelField(nsw)).toEqual([
+      "concat",
+      ["to-string", ["get", "elev"]],
+      "m",
+    ]);
+    expect(contourLabelField(utah)).toEqual([
+      "concat",
+      ["to-string", ["get", "elev"]],
+      "ft",
+    ]);
+  });
+
+  // Mutation: test `elev % 50` in `isMajorContour`: a 1000 ft line in Utah is
+  // major, a 1050 ft one is not (50 ft is no multiple of 200).
+  it("picks a drawn print's major lines the way the map's filter does", () => {
+    expect(isMajorContour(1000, utah)).toBe(true);
+    expect(isMajorContour(1050, utah)).toBe(false);
+    expect(isMajorContour(1050, nsw)).toBe(true);
+    expect(isMajorContour(1040, nsw)).toBe(false);
   });
 });

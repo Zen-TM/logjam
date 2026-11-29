@@ -4,12 +4,14 @@
 import {
   contourLabelHalo,
   contourWidthStops,
+  formatContourLabel,
+  isMajorContour,
   lerpZoom,
   rgbaCssFromHex,
   TILE_SIZE,
+  type ContourSpec,
   type TileToMapTransform,
   type VectorStyleSettings,
-  formatFixedMetres,
 } from "@logjam/shared";
 import { decodeVectorTileLayer } from "../vectorTile";
 import { MAP_FONT, type Ctx } from "./common";
@@ -69,7 +71,9 @@ function labelFontSize(
 /**
  * Decode every contour tile, lay out its lines on the map image, and place the
  * labels. Tiles are visited in (y, x) order, so the labels do not depend on
- * which tile arrived first. A tile that does not decode is skipped.
+ * which tile arrived first. A tile that does not decode is skipped. A line is
+ * major on a multiple of `spec.majorEvery` and labelled in `spec.unit`, the
+ * region's own (the sheet's `SheetTerrain.contourSpec`).
  */
 export function buildContours(
   tiles: readonly ContourTileInput[],
@@ -77,6 +81,7 @@ export function buildContours(
   styleZoom: number,
   pxScale: number,
   style: VectorStyleSettings,
+  spec: ContourSpec,
 ): ContourDrawing {
   const cs = style.contours;
   const widthOf = (widthM: number) => {
@@ -117,7 +122,7 @@ export function buildContours(
     for (const feature of decoded.features) {
       if (feature.type !== 2) continue; // contours are lines
       const elev = Number(feature.properties.elev ?? 0);
-      const major = elev % 50 === 0;
+      const major = isMajorContour(elev, spec);
       // Minor contours show from z14 (the live overlay's minzoom); major
       // contours have no minzoom.
       if (!major && styleZoom < 14) continue;
@@ -155,7 +160,7 @@ export function buildContours(
         // Keep text upright
         if (angle > Math.PI / 2) angle -= Math.PI;
         if (angle < -Math.PI / 2) angle += Math.PI;
-        const text = formatFixedMetres(elev);
+        const text = formatContourLabel(elev, spec);
         labels.push({
           x: mx,
           y: my,

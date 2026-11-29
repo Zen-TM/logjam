@@ -429,7 +429,7 @@ def process_job(
     return process_sharpen(job, tmp, zip_path)
 
 
-# contours.pmtiles is absent when no 10 m level crosses the area.
+# contours.pmtiles is absent when no contour level crosses the area.
 SHARPEN_ARCHIVES = ("heights", "slope", "contours")
 
 

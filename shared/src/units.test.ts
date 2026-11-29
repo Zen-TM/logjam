@@ -13,6 +13,8 @@ import {
   formatDistance,
   formatBoxSize,
   formatWholeDistance,
+  formatContourInterval,
+  formatContourLabel,
   formatFixedMetres,
   formatGroundStep,
   formatHeight,
@@ -527,6 +529,26 @@ describe("formatFixedMetres", () => {
     expect(formatFixedMetres(0.5)).toBe("0.5m");
     setDisplayUnits("imperial");
     expect(formatFixedMetres(1200)).toBe("1200m");
+  });
+});
+
+describe("a contour's figures", () => {
+  // Mutation: convert in `formatContourLabel` when the units are imperial, or
+  // write a space before the unit: a line at 1200 m reads "3937ft", and the
+  // map's label (`contourLabelField`) no longer matches a drawn print's.
+  it("writes a label tight, in the archive's unit, in either setting", () => {
+    for (const units of ["metric", "imperial"] as const) {
+      setDisplayUnits(units);
+      expect(formatContourLabel(1200, { unit: "m" })).toBe("1200m");
+      expect(formatContourLabel(4000, { unit: "ft" })).toBe("4000ft");
+    }
+  });
+
+  // Mutation: leave the unit out, or write it tight: the Layers hint reads
+  // "A line every 40 of height" or "10m".
+  it("writes a spacing with a space and its unit", () => {
+    expect(formatContourInterval({ interval: 10, unit: "m" })).toBe("10 m");
+    expect(formatContourInterval({ interval: 40, unit: "ft" })).toBe("40 ft");
   });
 });
 

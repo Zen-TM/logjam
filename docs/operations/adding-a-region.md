@@ -113,6 +113,7 @@ the simulated regions only.
 | `grid` | The map grid coordinates are given in: one of `GridId` (`shared/src/grids.ts`): `mga2020`, `nztm2000` or `utm`. A region on another grid needs the type, a zone rule, `GRID_NAMES` and the typed-reference reader widened first. | `grids.test.ts` checks each grid's projection against the survey agencies' published values. No test checks that a region's `grid` suits where it is. |
 | `canyonGrades` | The system canyon grades are written in there, `french` or `aca`: a canyon form offers that system's fields. A third system needs `CanyonGradeSystem` and its attribute definitions first ([0053](../decisions/0053-a-lettered-grade-is-stored-as-its-rank.md)). | `canyonGrade.test.ts` ("the grade system at a position"). Nothing checks the value is the region's practice. |
 | `units` | `metric` or `imperial`: what an account whose home this is reads until it chooses (`unitsOf`, `shared/src/units.ts`). Stored values never change. | `units.test.ts` ("unitsOf", "offersUnitsChoice"). Nothing checks the value suits the region. |
+| `contourSpec` | How the region's contour archive is cut and read: `unit` (`m` or `ft`: what `elev` is in), `interval` (the height between lines) and `majorEvery` (between labelled lines, a multiple of `interval`), all whole numbers. `topo/build_nsw_dem.py contours-archive --region <id>`, a sharpened area and an area export's GeoPackage and MBTiles cut or draw to it, and both clients and the GeoPDF filter major lines and write labels from it, so a foot region's lines read in feet and NSW's in metres whatever units an account chose. Name the contour archive for it (`nsw-10m.pmtiles`, `simutah-40ft.pmtiles`). | `regions.test.ts`: "declares a contour spec its builders and clients can read", "names each contour archive for its spacing"; `topo/tests/test_regions.py` (`TestContourSpec`) |
 
 ### Each Terrain archive
 
@@ -206,8 +207,9 @@ Before any publish, regenerate `topo/regions.json` from the declaration (section
 6: `cd shared && npm run build && npm run topo-regions`). `build_place_registry.py
 publish` reads the region's `placeSearch` from it and fails with a `KeyError` for
 a region the file does not list. The other builders named here do not read it for
-a new region: `build_nsw_dem.py` reads NSW's entry only, and the rest take their
-paths on the command line.
+a new region: `build_nsw_dem.py` reads NSW's entry, and the `contourSpec` of the
+region `contours-archive --region` names, and the rest take their paths on the
+command line.
 
 - **Heights, slope and contours.** [ADR 0054](../decisions/0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md)
   makes a region's heights a Mapterhorn extract that Logjam hosts: the clients
