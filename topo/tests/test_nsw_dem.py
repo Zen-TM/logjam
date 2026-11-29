@@ -22,7 +22,6 @@ sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import _native_stub  # noqa: F401,E402  (stubs osgeo when absent on the host)
-from _native_stub import is_stubbed  # noqa: E402
 
 from regions import REGIONS_FILE, region  # noqa: E402
 
