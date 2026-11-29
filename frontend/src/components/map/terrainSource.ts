@@ -6,9 +6,10 @@
 // the heights of the region the map shows (the one `regionInView`
 // names, as for the Terrain group) when it has them and the archive opens,
 // otherwise the worldwide source (`worldwideTerrainSpec`). With sharpened
-// areas the region's source reads the terrain router (terrainRouter.ts), so a
-// tile inside an area comes from that area and the rest from the region's own
-// archive, with one precedence for 2D and 3D.
+// areas, or where the world tier declares heights, the region's source reads
+// the terrain router (terrainRouter.ts), so a tile inside an area comes from
+// that area, one in the region's ground from the region's own archive and the
+// rest from the world's, with one precedence for 2D and 3D.
 import type {
   Map as MapLibreMap,
   RasterDEMSourceSpecification,
@@ -27,6 +28,7 @@ import {
   areasKey,
   routedAttribution,
   terrainTileTemplate,
+  WORLD_BOUNDS,
 } from "./terrainRouter";
 
 export const WORLDWIDE_TERRAIN_SOURCE = "3d-terrain-dem";
@@ -122,8 +124,13 @@ export async function terrainSourceFor(
   if (!region || !heights) return WORLDWIDE_TERRAIN_SOURCE;
   // Only the areas this region holds are routed, as in the Terrain group, and
   // the router needs the region's hillshade archive to read its own tiles.
+  // The world tier's hillshade is the same archive as its heights, because
+  // the router reads it as heights; `terrainTiers.test.ts` ("every region's
+  // hillshade") holds every region to that. So a world that declares it fills
+  // the ground round the region.
   const held = areasInRegion(region, areas);
-  const shade = held.length ? layerIn(region, "hillshade") : null;
+  const under = region.id === world.id ? null : layerIn(world, "hillshade");
+  const shade = held.length || under ? layerIn(region, "hillshade") : null;
   // One source per set of areas, as the 2D layers have: a new set has a new
   // zmax and no tile cached from the old one.
   const id = shade
@@ -149,12 +156,20 @@ export async function terrainSourceFor(
           // An absent tile (past an area's zmax, or past the region's archive
           // outside every area) is overzoomed from its parent by MapLibre, as
           // in 2D.
-          minzoom: shade.minzoom,
-          maxzoom: Math.max(shade.maxzoom, ...held.map((a) => a.zmax)),
-          bounds: [...heights.coverage],
+          minzoom: Math.min(shade.minzoom, under?.minzoom ?? shade.minzoom),
+          maxzoom: Math.max(
+            shade.maxzoom,
+            under?.maxzoom ?? 0,
+            ...held.map((a) => a.zmax),
+          ),
+          bounds: under ? [...WORLD_BOUNDS] : [...heights.coverage],
           tileSize: 256,
           encoding: "terrarium",
-          attribution: routedAttribution(heights.creditHtml, held),
+          attribution: routedAttribution(
+            heights.creditHtml,
+            held,
+            under?.creditHtml,
+          ),
         }
       : archiveTerrainSource(url, heights.creditHtml),
   );

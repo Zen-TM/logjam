@@ -1,7 +1,10 @@
-// The Terrain group's archives once the user can see a sharpened area, cut
-// into rectangles that MapLibre Native can draw one each: every tile from
-// exactly one archive, the statewide one or one area's, as
-// `terrainTileArchive` decides (shared/src/sharpen.ts, ADR 0040).
+// The Terrain group's archives once the user can see a sharpened area or the
+// world tier is read (online, for the hillshade and slope), cut into
+// rectangles that MapLibre Native can draw one each: every tile from exactly
+// one archive, the statewide one, an area's or the world's, as
+// `terrainTileArchive` and `terrainTileSource` decide (shared/src/sharpen.ts,
+// shared/src/terrainTiers.ts, ADR 0040, ADR 0051). With neither an area nor a
+// world tier, the statewide source draws alone.
 //
 // Logjam Web routes each tile in a protocol handler (terrainRouter.ts).
 // MapLibre Native has no such hook, and drawing an area over the statewide
@@ -9,17 +12,33 @@
 // band shows through around every sharp 1 m one, and two hillshades shade the
 // same ground. So the statewide layer stops where routing starts, and from
 // there each rectangle is a source of its own whose TileJSON `bounds` keep
-// it to its tiles (terrainRoutes.test.ts).
+// it to its tiles. Guard: terrainRoutes.test.ts and sourceResolver.test.ts
+// ("puts the world tier round a region").
 //
 // PRIVACY: an area's tile range says where its owner surveyed. Nothing here
 // logs.
 import {
   TERRAIN_ROUTED_FROM,
+  claimAt,
+  claimMeets,
+  hillshadeExaggeration,
   lonLatToTile,
   terrainTileArchive,
   type RoutedTerrain,
   type TerrainArchiveLayer,
+  type TileRange,
 } from "@logjam/shared";
+
+/**
+ * The hillshade's intensity for every source of the group: faded in once from
+ * the region's first zoom, not from the zoom a source's own tiles start at, or
+ * each band of the world tier (visible for one zoom) would fade 0 to 0.5 and
+ * reset at every zoom. Guard: `terrainRoutes.test.ts` ("hillshadeShading": "is
+ * the one fade from the region's first zoom, for every hillshade source").
+ */
+export function hillshadeShading(hillshadeMinZoom: number): number {
+  return hillshadeExaggeration(hillshadeMinZoom) as unknown as number;
+}
 
 /**
  * The fixed address a source reads one of an area's archives at: a request
@@ -46,54 +65,49 @@ export type TerrainRoute<A extends RoutedTerrain> = {
 };
 
 /**
- * The world at `TERRAIN_ROUTED_FROM[layer]`, cut along every area's range into
- * rectangles each read from one archive. Every tile is in exactly one, and
- * its archive is the one `terrainTileArchive` picks for the tile and for
- * every descendant it has.
+ * `z`'s tiles cut along `ranges` into rectangles, each of the tiles `pick`
+ * gives one answer for: every tile it answers is in exactly one, and one it
+ * leaves out (null) in none. A rectangle widens down a column, then across
+ * columns of the same rows, in place of starting a new one: fewer sources on
+ * the map.
  */
-export function terrainRoutes<A extends RoutedTerrain>(
-  areas: readonly A[],
-  layer: TerrainArchiveLayer,
-): TerrainRoute<A>[] {
-  const z = TERRAIN_ROUTED_FROM[layer];
-  const shift = 15 - z;
-  const ranges = areas
-    .filter((a) => layer !== "contours" || a.contours)
-    .map((a) => a.tiles15.map((v) => v >> shift));
-  // Within a cell between two cuts each way, every tile has the same archive.
+function cut<K>(
+  z: number,
+  ranges: readonly (readonly number[])[],
+  pick: (x: number, y: number) => K | null,
+  idOf: (answer: K) => string,
+): { answer: K; tiles: number[] }[] {
+  // Within a cell between two cuts each way, every tile has the same answer.
   const cuts = (lo: 0 | 1, hi: 2 | 3) =>
     [
       ...new Set([0, 2 ** z, ...ranges.flatMap((r) => [r[lo], r[hi] + 1])]),
     ].sort((a, b) => a - b);
   const xs = cuts(0, 2);
   const ys = cuts(1, 3);
-  const routes: { archive: "statewide" | A; tiles: number[] }[] = [];
-  // The previous column's routes by archive and rows, to widen instead of
-  // starting a new one: fewer sources on the map.
+  const routes: { answer: K; tiles: number[] }[] = [];
+  // The previous column's routes by answer and rows.
   let previous = new Map<string, (typeof routes)[number]>();
   for (let i = 0; i + 1 < xs.length; i++) {
     const column: (typeof routes)[number][] = [];
     for (let j = 0; j + 1 < ys.length; j++) {
-      // At the routed zoom the answer does not depend on how deep the
-      // region's archive goes, so `z` stands for it. Guard: `sharpen.test.ts`
-      // ("answers at the routed zoom, and for contours, whatever the
-      // archive's deepest zoom").
-      const archive = terrainTileArchive(areas, layer, z, xs[i], ys[j], z);
-      // At the zoom routing starts a tile is never absent.
-      if (archive === "absent") continue;
+      const answer = pick(xs[i], ys[j]);
+      if (answer === null) continue;
       const last = column[column.length - 1];
-      if (last?.archive === archive && last.tiles[3] === ys[j] - 1)
+      if (
+        last &&
+        idOf(last.answer) === idOf(answer) &&
+        last.tiles[3] === ys[j] - 1
+      )
         last.tiles[3] = ys[j + 1] - 1;
       else
         column.push({
-          archive,
+          answer,
           tiles: [xs[i], ys[j], xs[i + 1] - 1, ys[j + 1] - 1],
         });
     }
     const next = new Map<string, (typeof routes)[number]>();
     for (const route of column) {
-      const id = route.archive === "statewide" ? "" : route.archive.id;
-      const key = `${id}/${route.tiles[1]}/${route.tiles[3]}`;
+      const key = `${idOf(route.answer)}/${route.tiles[1]}/${route.tiles[3]}`;
       const left = previous.get(key);
       if (left) {
         left.tiles[2] = route.tiles[2];
@@ -105,10 +119,120 @@ export function terrainRoutes<A extends RoutedTerrain>(
     }
     previous = next;
   }
-  return routes.map((r) => ({
-    archive: r.archive,
+  return routes;
+}
+
+/**
+ * The world at `TERRAIN_ROUTED_FROM[layer]`, cut along every area's range
+ * (and, with a `claim`, the region's) into rectangles each read from one
+ * archive. Every tile is in exactly one, and its archive is the one
+ * `terrainTileArchive` picks for the tile and for every descendant it has.
+ * With a `claim`, the ground it does not meet and no area holds is the world
+ * tier's, left out here: `tilesOutside` cuts that.
+ */
+export function terrainRoutes<A extends RoutedTerrain>(
+  areas: readonly A[],
+  layer: TerrainArchiveLayer,
+  claim?: readonly TileRange[],
+): TerrainRoute<A>[] {
+  const z = TERRAIN_ROUTED_FROM[layer];
+  const shift = 15 - z;
+  const ranges = [
+    ...areas
+      .filter((a) => layer !== "contours" || a.contours)
+      .map((a) => a.tiles15.map((v) => v >> shift)),
+    ...(claim ?? []).map((r) => r.map((v) => v >> shift)),
+  ];
+  return cut<"statewide" | A>(
+    z,
+    ranges,
+    (x, y) => {
+      // At the routed zoom the answer does not depend on how deep the
+      // region's archive goes, so `z` stands for it. Guard: `sharpen.test.ts`
+      // ("answers at the routed zoom, and for contours, whatever the
+      // archive's deepest zoom").
+      const answer = terrainTileArchive(areas, layer, z, x, y, z);
+      // At the zoom routing starts a tile is never absent.
+      if (answer === "absent") return null;
+      return claim && answer === "statewide" && !claimMeets(claim, z, x, y)
+        ? null
+        : answer;
+    },
+    (archive) => (archive === "statewide" ? "" : archive.id),
+  ).map((r) => ({
+    archive: r.answer,
     tiles: r.tiles as unknown as TileRect,
   }));
+}
+
+/**
+ * The tiles of zoom `z` (15 or shallower) wholly inside a range of `ranges`
+ * (z15 tiles), as rectangles: what a region's source draws at `z`, where a
+ * tile it only partly covers is the world's (`claimMeets`). Where `judgedAt`
+ * is shallower than `z`, the tiles are those whose ancestor there is inside,
+ * the world's own granularity (a source's bounds cut no finer than its tile
+ * zoom).
+ * Guard: `terrainRoutes.test.ts` ("tilesInside and tilesOutside": "split the
+ * tiles of a zoom into those wholly inside the claim and those that are not,
+ * once each", "keeps a deeper zoom to the tiles whose ancestor at `judgedAt`
+ * is inside").
+ */
+export function tilesInside(
+  z: number,
+  ranges: readonly TileRange[],
+  judgedAt = z,
+): TileRect[] {
+  const h = Math.min(z, judgedAt);
+  const up = z - h;
+  const at = ranges.flatMap((range) => {
+    const r = claimAt(range, h);
+    return r
+      ? [
+          [
+            r[0] << up,
+            r[1] << up,
+            ((r[2] + 1) << up) - 1,
+            ((r[3] + 1) << up) - 1,
+          ] as const,
+        ]
+      : [];
+  });
+  return cut<true>(
+    z,
+    at,
+    (x, y) =>
+      at.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)
+        ? true
+        : null,
+    () => "",
+  ).map((r) => r.tiles as unknown as TileRect);
+}
+
+/**
+ * The tiles of zoom `z` (15 or shallower) that `tilesInside` leaves, as
+ * rectangles: what the world tier draws where a region's source draws every
+ * tile that is wholly inside its claim. With `round` `"out"` the tiles that
+ * no range of `holes` meets: where a region draws from z15 on, it leaves the
+ * world's tile it overlies.
+ */
+export function tilesOutside(
+  z: number,
+  holes: readonly TileRange[],
+  round: "in" | "out" = "in",
+): TileRect[] {
+  const at = holes.flatMap((h) => {
+    const r = claimAt(h, z, round);
+    return r ? [r] : [];
+  });
+  return cut<true>(
+    z,
+    at,
+    (x, y) =>
+      at.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)
+        ? null
+        : true,
+    () => "",
+  ).map((r) => r.tiles as unknown as TileRect);
 }
 
 /**

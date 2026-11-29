@@ -237,6 +237,50 @@ describe("terrainSourceFor", () => {
       });
     });
 
+    // Mutations: leave `under` out of the `shade` test in `terrainSourceFor`
+    // (the region's source reads its archive alone and the world's heights
+    // never draw round it), or bound the source by the region's coverage (no
+    // world tile is asked for).
+    it("routes the region's source over the whole world where the world declares heights", async () => {
+      const map = fakeMap(...MAKARORA);
+      const id = await ask(map, [], opens, SIM_WORLD);
+      expect(id).toMatch(/^3d-terrain-dem-simnz-./);
+      const world = SIM_WORLD.terrain.hillshade!;
+      expect(map.addSource.mock.calls[0]![1]).toMatchObject({
+        tiles: [
+          expect.stringMatching(/^logjam-terrain:\/\/simnz\/hillshade\//),
+        ],
+        bounds: [-180, -85.051129, 180, 85.051129],
+        minzoom: Math.min(SIM_NZ.terrain.hillshade!.minzoom, world.minzoom),
+        maxzoom: SIM_NZ.terrain.hillshade!.maxzoom,
+        attribution: expect.stringContaining(world.creditHtml),
+      });
+    });
+
+    // Mutation: take `shade` whatever the world declares (drop `held.length
+    // || under`), and prod's 3D source over NSW is the router's, not the
+    // archive's it has always been.
+    it("reads NSW's archive whole where the world declares nothing, as prod's does", async () => {
+      const map = fakeMap(...KATOOMBA);
+      expect(await terrainSourceFor(map, [], opens, "https://web.test")).toBe(
+        NSW_TERRAIN_SOURCE,
+      );
+      const spec = map.addSource.mock.calls[0]![1] as Record<string, unknown>;
+      expect(spec.tiles).toBeUndefined();
+      expect(spec.url).toBe(
+        "pmtiles://https://web.test/master/dem/nsw-5m.pmtiles",
+      );
+    });
+
+    // Mutation: drop the `region.id === world.id` test, and a map over no
+    // region reads the everywhere tier through the router.
+    it("reads the world's own heights plain where no region is in view", async () => {
+      const map = fakeMap(0, 20);
+      await ask(map, [], opens, SIM_WORLD);
+      const spec = map.addSource.mock.calls[0]![1] as Record<string, unknown>;
+      expect(spec.tiles).toBeUndefined();
+    });
+
     // Mutation: hand the router every area (`areas` in place of `held`), and
     // an area in New South Wales turns another region's source into a routed
     // one whose zooms reach past its archive.

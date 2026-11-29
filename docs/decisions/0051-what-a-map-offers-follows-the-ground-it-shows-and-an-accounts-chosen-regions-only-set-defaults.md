@@ -51,7 +51,8 @@ read, none of them a location.)
   a strait or a gap between rings is outside the region.
 - **The declaration's shape.** A region's border is a list of rings; the
   worldwide entry `WORLD` sits outside `REGIONS`; and a map draws one region
-  at a time.
+  at a time (updated 2026-11-30: except the hillshade, slope and 3D heights,
+  drawn tile by tile; see the 2026-11-30 Update).
 - **Update 2026-11-15: a printed sheet's Terrain comes from one region.** A
   GeoPDF takes its hillshade, slope, contours and Land from the one region
   `regionInView` picks for the sheet's box (`sheetTerrain` in
@@ -179,6 +180,46 @@ read, none of them a location.)
   and the emails' addresses are unchanged. Guard:
   `frontend/e2e/sharpen-region.spec.ts` ("a completion link opens Sharpened
   areas, whatever ground the map shows"). Everything else above stands.
+- **Update 2026-11-30: the hillshade, slope and 3D heights are drawn tile by
+  tile, each from the finest archive that holds it.** Where the world declares
+  one of these layers, `terrainTileSource` (`shared/src/terrainTiers.ts`)
+  answers every tile of the region in view: the first sharpened area that holds
+  it, else the region's archive where the tile is the region's claim (a box
+  round each border ring, cut to the archive's coverage: `regionClaim`), else
+  the world's, so the world tier stays drawn round a region's ground and no
+  pixel is shaded twice. From z15 a tile is the claim's where it meets it;
+  shallower than z15 only where it lies wholly inside one box, because the
+  region's archive holds heights a little past its box and no more, so a
+  coarse tile it only partly covers is mostly blank and the world's is read. A
+  region shows from the zoom where whole tiles fit inside it. A tile deeper
+  than the world's deepest zoom is judged by its ancestor at that zoom
+  (`judgedAt`), because the world's tile cannot be cut finer. Logjam Web asks
+  it in its terrain router; Logjam GPS cuts its sources along the same claim
+  (`mobile/src/map/terrainRoutes.ts`). Prod's world declares no heights, so
+  over New South Wales every source and request is what it was. The tile fill
+  covers the one region in view over the world tier: a second region in the
+  same view draws from the world until the centre moves into it. The contours,
+  Land, Fire history, Coverage and the vector basemap still come from the one
+  region in view, and what a switch offers is still `regionInView`'s. Along a
+  region's border a strip up to one z15 tile wide can stay blank where the
+  region's tile holds no heights beyond its edge. Where the world stops below
+  z15 (the simulated world's deepest zoom is z13), Logjam GPS leaves blank
+  round a region at z15 and deeper the whole world tile the claim meets, up to
+  one world-top tile (2^(15 - top) z15 tiles), because a source's bounds cut
+  no finer than its tile zoom; Logjam Web draws the world's coarser tile
+  there. Filling a region tile's no-data pixels from the world's tile (as
+  `terrainGrid` in `frontend/src/geoPdf/terrain.ts` does for a sharpened area
+  on a printed sheet) is the upgrade if either shows on a real border.
+  Guards:
+  `shared/src/terrainTiers.test.ts` ("terrainTileSource": "reads a hillshade
+  tile inside the region from the region and one outside from the world";
+  "claimMeets": "holds a tile of a shallower zoom exactly when it is wholly
+  inside a range"; "judges a tile deeper than `judgedAt` by its ancestor
+  there"),
+  `frontend/src/components/map/terrainRouter.test.ts` ("the world tier under a
+  region") and `mobile/src/map/sourceResolver.test.ts` ("puts the world tier
+  round a region", which holds the blank in "leaves the world's top tiles the
+  claim meets blank at z15 and deeper"). Everything else above stands.
 
 ## Consequences
 
@@ -188,9 +229,11 @@ read, none of them a location.)
 - **Negative: one region is drawn at a time.** A map keeps one source for each
   Terrain layer, its id carrying the region id, so with two regions side by
   side on screen only the one under the centre draws its Terrain group and
-  vector basemap. No planned region is adjacent to NSW. The upgrade is a
-  source for each region for each layer, which multiplies every map source
-  and layer id by the number of regions in both clients.
+  vector basemap (updated 2026-11-30: its hillshade, slope and 3D heights
+  are routed tile by tile, and the world tier fills the ground round it). No
+  planned region is adjacent to NSW. The upgrade is a source for each region
+  for each layer, which multiplies every map source and layer id by the number
+  of regions in both clients.
 - **Negative:** with one region in prod, a layer switch outside NSW reads "Not
   available here" where it used to turn on and draw nothing.
 - **Neutral:** the region step and Settings section stay, and what they set
@@ -220,6 +263,12 @@ read, none of them a location.)
   ceiling. Rejected for now: it multiplies sources and layer ids in both
   clients for a case no planned region has. Revisit when two regions are
   adjacent.
+- **Filling a region tile's no-data pixels from the world's tile** (the tile
+  rule in the 2026-11-30 Update, without its strip). No blank strip along a
+  border. Rejected for now: Logjam Web would decode both tiles in its protocol
+  handler, and Logjam GPS, which has no such hook, would decode PNGs by hand
+  (`mobile/src/offline/demPng.ts`), for a strip no one has seen on a real
+  border. Revisit when it shows.
 - **Every region touching the printed sheet** (the rule above, without its
   exception). A sheet over two regions would print both sides from their own
   archives. Rejected for now: the planner, the renderer's strips and the

@@ -1006,9 +1006,14 @@ function declaresAnything(region: Region): boolean {
  * `regions.test.ts`, the describe "a view panned round the world" ("reads a
  * view past the antimeridian by whole turns", "takes the region under the
  * centre, in whatever world copy the view is").
- * // ponytail: a map that draws from this answer draws one region's Terrain
- * group and vector basemap at a time, so with two regions on screen the one
- * under the centre wins. Upgrade: a source per region per layer.
+ * // ponytail: the vector basemap, the contours and the overlays of a map draw
+ * from this one region, so with two regions on screen the one under the centre
+ * wins. The hillshade, slope and 3D heights are drawn tile by tile, each from
+ * the finest archive that holds it (`terrainTileSource`), so the tile fill
+ * covers the one region in view over the world tier: a second region in the
+ * same view draws from the world until the centre moves into it. Contours
+ * wait on regions' own contour specs. Upgrade: a source per region per layer
+ * for the rest.
  */
 export function regionInView(
   view: LonLatBox,
