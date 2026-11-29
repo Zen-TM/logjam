@@ -260,6 +260,36 @@ describe("buildGeoTransform — projections that do not cover Sydney", () => {
   });
 });
 
+// Made-up sheets wider than half the world: no crossing, so no longitude is
+// moved into a "sheet copy". Mutation: apply `lonNear` whatever the sheet
+// (`crosses` dropped), and the west edge of -180..180 folds onto its east.
+describe("buildGeoTransform — a sheet wider than half the world", () => {
+  const corners = [
+    { x: 28, y: 28 },
+    { x: 393, y: 28 },
+    { x: 393, y: 270 },
+    { x: 28, y: 270 },
+  ];
+  it.each([
+    [-170, 170],
+    [-180, 180],
+  ])("places the corners of a sheet %d..%d", async (west, east) => {
+    const parsed = await parseGeoPdfGeoref(
+      buildTestPdf({
+        vp: [validVp({}, { GPTS: [-10, west, -10, east, 10, east, 10, west] })],
+      }),
+    );
+    const vp = parsed.pages[0].viewports[0];
+    const t = buildGeoTransform(vp);
+    corners.forEach((pagePt, i) => {
+      const back = t.lonLatToPage(vp.controlPoints[i].lonLat);
+      expect(Math.abs(back.x - pagePt.x)).toBeLessThan(0.1);
+      expect(Math.abs(back.y - pagePt.y)).toBeLessThan(0.1);
+    });
+    expect(t.wgs84Bounds.east - t.wgs84Bounds.west).toBeCloseTo(east - west, 3);
+  });
+});
+
 // Made-up sheets 0.1° wide over the 180° line, written each way round.
 describe("buildGeoTransform — a sheet across the 180° line", () => {
   const corners = [

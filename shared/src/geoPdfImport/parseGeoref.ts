@@ -108,10 +108,11 @@ const MAX_GPTS_LON_DEG = 360;
 const name = PDFName.of.bind(PDFName);
 
 /**
- * Whether the points map page to (lon, lat) the way a map does (positive) or
- * mirrored (negative): the sign of the page's turn from the first point to the
- * farthest-off-line third, times the same turn in (lon, lat). 0 when the
- * longitudes collapse.
+ * How the points map page to (lon, lat), over every triangle of them that is
+ * not a sliver on the page: `mirrored` when any triangle turns the other way
+ * in (lon, lat) than on the page, `map` when every one turns the same way (a
+ * map is never mirrored). Every triangle, not one: a single corner across 180°
+ * inverts only the triangles it is in.
  */
 function geoOrientation(
   pts: readonly {
@@ -120,22 +121,29 @@ function geoOrientation(
     lon: number;
   }[],
   lonOf: (lon: number) => number,
-): number {
-  const [a, b] = pts;
-  let best = 0;
-  let sign = 0;
-  for (const c of pts.slice(2)) {
-    const page =
-      (b.pagePt.x - a.pagePt.x) * (c.pagePt.y - a.pagePt.y) -
-      (b.pagePt.y - a.pagePt.y) * (c.pagePt.x - a.pagePt.x);
-    if (Math.abs(page) <= best) continue;
-    const geo =
-      (lonOf(b.lon) - lonOf(a.lon)) * (c.lat - a.lat) -
-      (b.lat - a.lat) * (lonOf(c.lon) - lonOf(a.lon));
-    best = Math.abs(page);
-    sign = Math.sign(page) * Math.sign(geo);
-  }
-  return sign;
+): { mirrored: boolean; map: boolean } {
+  const turns: { page: number; geo: number }[] = [];
+  for (let i = 0; i < pts.length; i++)
+    for (let j = i + 1; j < pts.length; j++)
+      for (let k = j + 1; k < pts.length; k++) {
+        const [a, b, c] = [pts[i], pts[j], pts[k]];
+        turns.push({
+          page:
+            (b.pagePt.x - a.pagePt.x) * (c.pagePt.y - a.pagePt.y) -
+            (b.pagePt.y - a.pagePt.y) * (c.pagePt.x - a.pagePt.x),
+          geo:
+            (lonOf(b.lon) - lonOf(a.lon)) * (c.lat - a.lat) -
+            (b.lat - a.lat) * (lonOf(c.lon) - lonOf(a.lon)),
+        });
+      }
+  const maxPage = Math.max(0, ...turns.map((t) => Math.abs(t.page)));
+  const signs = turns
+    .filter((t) => maxPage > 1e-9 && Math.abs(t.page) > maxPage * 1e-6)
+    .map((t) => Math.sign(t.page) * Math.sign(t.geo));
+  return {
+    mirrored: signs.some((s) => s < 0),
+    map: signs.length > 0 && signs.every((s) => s > 0),
+  };
 }
 
 function resolve(
@@ -315,8 +323,8 @@ function parseViewport(
   const unwrap = (lon: number) => lon0 + wrapLon(lon - lon0);
   const crossing =
     rawPoints.some((pt) => Math.abs(pt.lon - lon0) > 180) &&
-    geoOrientation(rawPoints, (lon) => lon) < 0 &&
-    geoOrientation(rawPoints, unwrap) > 0;
+    geoOrientation(rawPoints, (lon) => lon).mirrored &&
+    geoOrientation(rawPoints, unwrap).map;
 
   const controlPoints: GeoPdfControlPoint[] = rawPoints.map((pt) => {
     let { lat, lon } = pt;

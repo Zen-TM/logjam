@@ -324,6 +324,19 @@ describe("parseGeoPdfGeoref — error codes", () => {
     expect(vp.quirks).toEqual([]);
   });
 
+  // Only one corner written across the line (a UTM sheet's grid convergence
+  // puts one corner a hair past 180°): the one triangle of the first three
+  // corners still turns the page's way, so a check of it alone keeps +179.99.
+  // Mutation: test one triangle in `geoOrientation`, not every one.
+  it("reads a sheet with only one corner written across the line", async () => {
+    const { lons: got } = await lons([
+      -17.1, -179.99, -17.105, -179.89, -17.005, -179.91, -17, 179.99,
+    ]);
+    expect(got.map((l) => Math.round(l * 1e6) / 1e6)).toEqual([
+      -179.99, -179.89, -179.91, -180.01,
+    ]);
+  });
+
   // Mutation: lower MAX_GPTS_LON_DEG to 180 + GPTS_CLAMP_EPSILON_DEG and the
   // sheets above are refused; raise it past 400 and this one is read.
   it("MALFORMED_GEOREF on a longitude beyond a turn", async () => {
