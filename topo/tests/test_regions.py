@@ -175,7 +175,7 @@ class TestRegionOfArea(unittest.TestCase):
     # south, regions)`) in place of its centre: the worker then fills an area
     # from one region and the clients credit another
     # (shared/src/regions.test.ts reads the same cases for `regionOfArea`).
-    # Or `covers` in place of `contains` in `region_at`: the case "centre
+    # Or `contains` in place of `covers` in `region_at`: the case "centre
     # exactly on simulated Utah's east edge" reads None, where the clients say
     # simutah.
     def test_an_area_belongs_to_the_region_holding_its_centre(self):

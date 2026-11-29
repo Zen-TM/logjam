@@ -1038,7 +1038,7 @@ class TestWritePmtilesFailure(unittest.TestCase):
             with self.convert_and_fail(True), self.assertRaises(OSError):
                 sharpen_module.write_pmtiles([(0, 0, 0, b"png")], out, {"name": "t"})
             self.assertEqual(out.read_bytes(), b"good")
-            self.assertFalse((Path(tmp) / "heights.pmtiles.part").exists())
+            self.assertFalse((Path(tmp) / "heights.part.pmtiles").exists())
 
     # Mutation: `part.replace(out)` dropped from `written_whole`: `out` keeps
     # `b"good"` and the whole file is lost with the `.part`.

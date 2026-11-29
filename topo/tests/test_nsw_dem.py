@@ -865,7 +865,7 @@ class TestPackContours(unittest.TestCase):
         self.assertEqual(conf["major"]["minzoom"], 11)
         self.assertEqual(conf["minor"], {**conf["minor"], "minzoom": 14, "maxzoom": 14})
         self.assertEqual(commands[-1][:2], ("pmtiles", "convert"))
-        self.assertEqual(commands[-1][3], str(work / "o.pmtiles.part"))
+        self.assertEqual(commands[-1][3], str(work / "o.part.pmtiles"))
 
     # Mutation: `contours()` hands `pack_contours` another description (the
     # slope credit, or the month dropped): NSW's contour archive carries it.

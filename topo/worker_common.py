@@ -44,12 +44,14 @@ VEGETATION_LEFT_OUT = (
 
 @contextlib.contextmanager
 def written_whole(out: Path) -> Iterator[Path]:
-    """The path to write `out` at: a `.part` beside it, renamed to `out` when
+    """The path to write `out` at: a `.part` beside it (`heights.part.pmtiles`:
+    the extension stays last, since tippecanoe picks its output format by it),
+    renamed to `out` when
     the block ends cleanly and removed when it does not, so `out` is never half
     a file and a good one already there stays until a whole one replaces it.
-    Every conversion to a final `.pmtiles` goes through it (guard:
+    Every writer of a final `.pmtiles` goes through it (guard:
     tests/test_worker_common.py `TestWrittenWhole`)."""
-    part = out.with_name(out.name + ".part")
+    part = out.with_name(f"{out.stem}.part{out.suffix}")
     part.unlink(missing_ok=True)
     try:
         yield part

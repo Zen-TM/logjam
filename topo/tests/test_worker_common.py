@@ -85,10 +85,6 @@ class TestDuplicatedWorkerHelpers(unittest.TestCase):
             )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestWrittenWhole(unittest.TestCase):
     # Mutation: `written_whole` yields `out` in place of the `.part` beside it:
     # the half file replaces `b"good"`.
@@ -130,7 +126,7 @@ class TestWrittenWhole(unittest.TestCase):
     def test_a_stale_part_is_cleared_before_the_write(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "heights.pmtiles"
-            stale = Path(tmp) / "heights.pmtiles.part"
+            stale = Path(tmp) / "heights.part.pmtiles"
             stale.write_bytes(b"left by a killed run")
             with written_whole(out) as part:
                 self.assertFalse(part.exists())
@@ -139,8 +135,9 @@ class TestWrittenWhole(unittest.TestCase):
 
 
 def _converter_calls(tree):
-    """(line, inside a `written_whole` block) of every MBTiles-to-PMTiles
-    conversion in a module: the library call and the `pmtiles convert` CLI."""
+    """(line, inside a `written_whole` block) of every PMTiles writer in a
+    module: the library conversion, the `pmtiles convert` CLI and a
+    `tippecanoe_command` run."""
     found = []
 
     def visit(node, guarded):
@@ -153,7 +150,7 @@ def _converter_calls(tree):
         if isinstance(node, ast.Call):
             name = getattr(node.func, "id", "")
             cli = [a.value for a in node.args if isinstance(a, ast.Constant)][:2]
-            if name == "mbtiles_to_pmtiles" or (
+            if name in ("mbtiles_to_pmtiles", "tippecanoe_command") or (
                 name == "run" and cli == ["pmtiles", "convert"]
             ):
                 found.append((node.lineno, guarded))
@@ -167,7 +164,8 @@ def _converter_calls(tree):
 class TestEveryConversionIsWrittenWhole(unittest.TestCase):
     # Mutation: `write_pmtiles` calls `mbtiles_to_pmtiles(str(mbtiles),
     # str(out), None)` outside its `written_whole` block, or the `with` is
-    # removed from `pack_contours`.
+    # removed from `pack_contours`, or a builder runs `tippecanoe_command(…,
+    # out, …)` outside one.
     def test_no_conversion_writes_straight_to_the_final_name(self):
         calls = {}
         for path in sorted(glob.glob(os.path.join(_ROOT, "*.py"))):
@@ -175,11 +173,16 @@ class TestEveryConversionIsWrittenWhole(unittest.TestCase):
             for line, guarded in _converter_calls(tree):
                 calls[f"{os.path.basename(path)}:{line}"] = guarded
         # worker.py, sharpen.py x2 (write_pmtiles, contour_archive),
-        # build_nsw_dem.py x2 (pack, pack_contours).
-        self.assertGreaterEqual(len(calls), 5, calls)
+        # build_nsw_dem.py x2 (pack, pack_contours), and the tippecanoe runs of
+        # build_coverage.py, build_fire_history.py and build_land_tenure.py.
+        self.assertGreaterEqual(len(calls), 8, calls)
         self.assertEqual(
             [where for where, guarded in calls.items() if not guarded],
             [],
             "a PMTiles conversion writes to its final name: wrap it in "
             "`written_whole` (worker_common.py) so a failure keeps the good file",
         )
+
+
+if __name__ == "__main__":
+    unittest.main()
