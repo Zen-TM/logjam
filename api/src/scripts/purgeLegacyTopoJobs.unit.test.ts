@@ -46,7 +46,11 @@ vi.mock("../lib/logger", () => ({
 
 import { main, purge } from "./purgeLegacyTopoJobs";
 
-const job = (id: string, status: string, outputBytes = 100n) => ({
+const job = (
+  id: string,
+  status: string,
+  outputBytes: bigint | null = 100n,
+) => ({
   id,
   userId: `owner-of-${id}`,
   status,

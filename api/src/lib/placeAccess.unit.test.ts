@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { say } from "@logjam/shared";
 
 vi.mock("../services/prisma", () => ({
   default: {
@@ -70,7 +71,7 @@ describe("requirePlaceAccess", () => {
 describe("requirePlaceOwnerAccess (owner-only place actions)", () => {
   it("resolves for the owner", async () => {
     await expect(
-      requirePlaceOwnerAccess("owner-1", PLACE, "owner only"),
+      requirePlaceOwnerAccess("owner-1", PLACE, say`owner only`),
     ).resolves.toBeUndefined();
   });
 
@@ -79,11 +80,11 @@ describe("requirePlaceOwnerAccess (owner-only place actions)", () => {
     const err = await requirePlaceOwnerAccess(
       "friend-1",
       PLACE,
-      "Only the owner can edit a place",
+      say`Only the owner can edit a place`,
     ).catch((e) => e);
     expect(err).toBeInstanceOf(AppError);
     expect(err.statusCode).toBe(403);
-    expect(err.message).toBe("Only the owner can edit a place");
+    expect(err.message).toBe(say`Only the owner can edit a place`);
   });
 
   it("throws 404 for a stranger — invisible place, no existence oracle", async () => {
@@ -91,7 +92,7 @@ describe("requirePlaceOwnerAccess (owner-only place actions)", () => {
     const err = await requirePlaceOwnerAccess(
       "stranger-1",
       PLACE,
-      "owner only",
+      say`owner only`,
     ).catch((e) => e);
     expect(err).toBeInstanceOf(AppError);
     expect(err.statusCode).toBe(404);
@@ -118,7 +119,7 @@ describe("requirePlaceOwner", () => {
   });
 
   it("throws the caller-supplied denial (404 anti-oracle for trip logs)", () => {
-    const denial = new AppError(404, "Trip log not found");
+    const denial = new AppError(404, say`Trip log not found`);
     expect(() => requirePlaceOwner("friend-1", PLACE, denial)).toThrow(denial);
   });
 });
@@ -138,7 +139,7 @@ describe("sharee single-trip denial (privacy.html: per-trip data 'remain private
       requirePlaceOwner(
         "friend-1",
         PLACE,
-        new AppError(404, "Trip log not found"),
+        new AppError(404, say`Trip log not found`),
       );
     } catch (e) {
       denial = e as AppError;
@@ -184,7 +185,7 @@ describe("sharee single-trip denial (privacy.html: per-trip data 'remain private
         requirePlaceOwner(
           "friend-1",
           PLACE,
-          new AppError(404, "Trip log not found"),
+          new AppError(404, say`Trip log not found`),
         );
       } catch (e) {
         return e as AppError;
@@ -195,7 +196,7 @@ describe("sharee single-trip denial (privacy.html: per-trip data 'remain private
         requirePlaceOwner(
           "stranger-1",
           PLACE,
-          new AppError(404, "Trip log not found"),
+          new AppError(404, say`Trip log not found`),
         );
       } catch (e) {
         return e as AppError;

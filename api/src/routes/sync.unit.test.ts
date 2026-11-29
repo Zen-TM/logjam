@@ -174,7 +174,7 @@ describe("opDependencies (dependency closure)", () => {
     expect(
       opDependencies({
         opId: "x",
-        entity: "waypoint",
+        entity: "route",
         op: "create",
         id,
         fields: { placeId: placeA },
