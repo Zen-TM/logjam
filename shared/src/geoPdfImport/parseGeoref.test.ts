@@ -272,6 +272,56 @@ describe("parseGeoPdfGeoref — error codes", () => {
     );
   });
 
+  // A made-up sheet over the 180° line, 0.1° wide. GPTS is (lat, lon) in
+  // BL, BR, TR, TL order.
+  const acrossLine = (west: number, east: number) => [
+    -17.1,
+    west,
+    -17.1,
+    east,
+    -17,
+    east,
+    -17,
+    west,
+  ];
+  const lons = async (gpts: number[]) => {
+    const result = await parseGeoPdfGeoref(
+      buildTestPdf({ vp: [validVp({}, { GPTS: gpts })] }),
+    );
+    const vp = result.pages[0].viewports[0];
+    return { vp, lons: vp.controlPoints.map((cp) => cp.lonLat.lon) };
+  };
+
+  // Mutation: restore the old `Math.abs(lon) > 180 + GPTS_CLAMP_EPSILON_DEG`
+  // refusal, and the first sheet throws; drop the `wrapLon` unwrap, and the
+  // second keeps -179.95 on its east edge.
+  it("reads a sheet across the 180° line written either way, continuous", async () => {
+    const past = await lons(acrossLine(179.95, 180.05));
+    const wrapped = await lons(acrossLine(179.95, -179.95));
+    expect(past.lons).toEqual([179.95, 180.05, 180.05, 179.95]);
+    expect(wrapped.lons.map((l) => Math.round(l * 1e6) / 1e6)).toEqual(
+      past.lons,
+    );
+    expect(past.vp.quirks).toEqual([]);
+    expect(wrapped.vp.quirks).toEqual([]);
+  });
+
+  it("keeps a sheet written west of -180 as it is", async () => {
+    const { lons: got } = await lons(acrossLine(-180.05, -179.95));
+    expect(got).toEqual([-180.05, -179.95, -179.95, -180.05]);
+  });
+
+  // Mutation: lower MAX_GPTS_LON_DEG to 180 + GPTS_CLAMP_EPSILON_DEG and the
+  // sheets above are refused; raise it past 400 and this one is read.
+  it("MALFORMED_GEOREF on a longitude beyond a turn", async () => {
+    await expectCode(
+      buildTestPdf({
+        vp: [validVp({}, { GPTS: acrossLine(179.95, 400) })],
+      }),
+      "MALFORMED_GEOREF",
+    );
+  });
+
   it("MALFORMED_GEOREF on collinear control points", async () => {
     await expectCode(
       buildTestPdf({

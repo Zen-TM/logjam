@@ -11,7 +11,7 @@
 import proj4 from "proj4";
 
 import { GeoPdfParseError, type GeoPdfViewport } from "./parseGeoref.js";
-import { wrapLon } from "../placeGeo.js";
+import { lonNear, wrapLon } from "../placeGeo.js";
 import { resolveCrs } from "./crs.js";
 
 export interface XY {
@@ -38,13 +38,18 @@ export interface GeoTransform {
   mercatorToPage(m: XY): XY;
   maxResidualPlaneUnits: number;
   maxResidualFractionOfWidth: number;
-  /** BBox of the clip polygon (Bounds neatline or viewport BBox) in WGS84. */
+  /** BBox of the clip polygon (Bounds neatline or viewport BBox) in WGS84.
+   * Longitudes are continuous across 180°: a sheet over the line has an east
+   * past 180 (`wrapBox`/`lonWidth` in placeGeo.ts read such a box). */
   wgs84Bounds: { north: number; south: number; east: number; west: number };
 }
 
 const WGS84 = "+proj=longlat +datum=WGS84 +no_defs";
+// `+over`: no wrap at 180°, so a sheet across the line stays one continuous
+// piece of plane (x past the world's edge) instead of landing a world apart.
+// Guard: "a sheet across the 180° line" in transform.test.ts.
 const WEB_MERCATOR =
-  "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +no_defs";
+  "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +over +no_defs";
 
 /** Residual fraction beyond which a 4-point fit upgrades to a homography. */
 const HOMOGRAPHY_THRESHOLD = 0.001;
@@ -225,7 +230,8 @@ function sheetCentre(vp: GeoPdfViewport): [number, number] {
 }
 
 export function buildGeoTransform(vp: GeoPdfViewport): GeoTransform {
-  const resolved = resolveCrs(vp.crs, sheetCentre(vp));
+  const centre = sheetCentre(vp);
+  const resolved = resolveCrs(vp.crs, centre);
   // Working plane: the PROJCS itself, or Web Mercator for geographic CRSs.
   const planeIsWebMercator = resolved.isGeographic || resolved.isWebMercator;
   const planeDef = planeIsWebMercator ? WEB_MERCATOR : resolved.def;
@@ -300,7 +306,8 @@ export function buildGeoTransform(vp: GeoPdfViewport): GeoTransform {
 
   const planeToLonLat = (q: XY): LonLat => {
     const [lon, lat] = wgs84ToPlane.inverse([q.x, q.y]);
-    return { lon, lat };
+    // A projected plane hands back [-180, 180]; keep the sheet's own copy.
+    return { lon: lonNear(lon, centre[0]), lat };
   };
   const lonLatToPlane = (g: LonLat): XY => {
     const [x, y] = wgs84ToPlane.forward([g.lon, g.lat]);

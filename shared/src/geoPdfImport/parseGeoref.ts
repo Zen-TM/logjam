@@ -26,6 +26,7 @@ import {
 } from "@cantoo/pdf-lib";
 import type { PDFContext, PDFObject } from "@cantoo/pdf-lib";
 
+import { wrapLon } from "../placeGeo.js";
 import { installFastStreamScan } from "./fastStreamScan.js";
 
 export interface GeoPdfControlPoint {
@@ -101,6 +102,8 @@ export const LOGJAM_PRODUCER = "Logjam GeoPDF Generator";
 
 /** GPTS lat/lon out-of-range beyond this is MALFORMED_GEOREF; within it, clamp + quirk. */
 const GPTS_CLAMP_EPSILON_DEG = 1e-6;
+/** A longitude's reach: a sheet across 180° is written to 360 either way round. */
+const MAX_GPTS_LON_DEG = 360;
 
 const name = PDFName.of.bind(PDFName);
 
@@ -244,21 +247,30 @@ function parseViewport(
   }
 
   const controlPoints: GeoPdfControlPoint[] = [];
+  const lon0 = gpts[1];
   for (let i = 0; i < gpts.length; i += 2) {
     let lat = gpts[i];
     let lon = gpts[i + 1];
     if (
       Math.abs(lat) > 90 + GPTS_CLAMP_EPSILON_DEG ||
-      Math.abs(lon) > 180 + GPTS_CLAMP_EPSILON_DEG
+      Math.abs(lon) > MAX_GPTS_LON_DEG
     ) {
       throw new GeoPdfParseError(
         "MALFORMED_GEOREF",
         "GPTS coordinate out of range",
       );
     }
-    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    // A sheet across the 180° line is written either way (east edge as 180.05
+    // or as -179.95); both come out continuous from the first point, the way
+    // Logjam Web writes them. A longitude past 180 by more than the epsilon is
+    // that crossing, never an overshoot to clamp. Guard: "a sheet across the
+    // 180° line" in parseGeoref.test.ts.
+    if (Math.abs(lon - lon0) > 180) lon = lon0 + wrapLon(lon - lon0);
+    const lonOvershoot =
+      Math.abs(lon) > 180 && Math.abs(lon) <= 180 + GPTS_CLAMP_EPSILON_DEG;
+    if (Math.abs(lat) > 90 || lonOvershoot) {
       lat = Math.max(-90, Math.min(90, lat));
-      lon = Math.max(-180, Math.min(180, lon));
+      if (lonOvershoot) lon = Math.max(-180, Math.min(180, lon));
       if (!quirks.includes("gpts-out-of-range"))
         quirks.push("gpts-out-of-range");
     }

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { buildTestPdf, validVp } from "./__fixtures__/buildTestPdf";
 import { parseGeoPdfGeoref } from "./parseGeoref";
 import { buildGeoTransform, type XY } from "./transform";
 import {
@@ -10,6 +11,7 @@ import {
   MAX_GEOPDF_TILES,
   buildTilePlan,
   estimateGeoPdfImport,
+  mbtilesBounds,
   resumableFrom,
   type GeoPdfBuildState,
   type TilePlan,
@@ -294,5 +296,80 @@ describe("resumableFrom — the checkpoint guard", () => {
 
   it("refuses nothing at all", () => {
     expect(resumableFrom(null, planOf(100))).toBeNull();
+  });
+});
+
+describe("buildTilePlan — a sheet across the 180° line", () => {
+  const plan = async () => {
+    const parsed = await parseGeoPdfGeoref(
+      buildTestPdf({
+        vp: [
+          validVp(
+            {},
+            {
+              GPTS: [-17.1, 179.95, -17.1, 180.05, -17, 180.05, -17, 179.95],
+            },
+          ),
+        ],
+      }),
+    );
+    const vp = parsed.pages[0].viewports[0];
+    const transform = buildGeoTransform(vp);
+    return { transform, plan: buildTilePlan(transform, bboxClip(vp.bboxPt)) };
+  };
+
+  // Mutation: push `x: tx` in place of `wrapTileX(tx, zMax)` and the east
+  // half's columns are past 2^z; put the old clamps back on txMin/txMax and
+  // the east half drops out.
+  it("wraps the columns of a sheet across the 180° line", async () => {
+    const { plan: p } = await plan();
+    const n = 2 ** p.zMax;
+    const xs = new Set(p.tiles.map((t) => t.x));
+    expect(p.tiles.length).toBeGreaterThan(1);
+    for (const t of p.tiles) {
+      expect(t.x).toBeGreaterThanOrEqual(0);
+      expect(t.x).toBeLessThan(n);
+    }
+    expect(xs.has(0)).toBe(true);
+    expect(xs.has(n - 1)).toBe(true);
+  });
+
+  it("plans tiles on both sides of the line, each warped onto its own pixels", async () => {
+    const { plan: p } = await plan();
+    const west = p.tiles.filter((t) => t.x > 2 ** (p.zMax - 1));
+    const east = p.tiles.filter((t) => t.x < 2 ** (p.zMax - 1));
+    expect(west.length).toBeGreaterThan(0);
+    expect(east.length).toBeGreaterThan(0);
+    // A tile's warp lands inside its own 512 px, wherever the line falls.
+    for (const t of p.tiles) {
+      if (t.warp.kind !== "affine") throw new Error("expected the fast path");
+      const [a, b, c, d, e, f] = t.warp.m;
+      const { x0, y0, x1, y1 } = t.srcRect;
+      const mid = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+      const px = a * mid.x + b * mid.y + c;
+      const py = d * mid.x + e * mid.y + f;
+      expect(px).toBeGreaterThan(-512);
+      expect(px).toBeLessThan(1024);
+      expect(py).toBeGreaterThan(-512);
+      expect(py).toBeLessThan(1024);
+    }
+  });
+});
+
+describe("mbtilesBounds", () => {
+  // Mutation: return the box as it is and the metadata states an east of
+  // 180.05, which the format does not hold.
+  it("states a sheet across the 180° line as the whole width", () => {
+    expect(
+      mbtilesBounds({ west: 179.95, south: -17.1, east: 180.05, north: -17 }),
+    ).toEqual({ bounds: "-180,-17.1,180,-17", centre: "-180,-17.05" });
+    const plain = mbtilesBounds({
+      west: 150.2,
+      south: -33.7,
+      east: 150.3,
+      north: -33.6,
+    });
+    expect(plain.bounds).toBe("150.2,-33.7,150.3,-33.6");
+    expect(plain.centre.startsWith("150.25,-33.65")).toBe(true);
   });
 });

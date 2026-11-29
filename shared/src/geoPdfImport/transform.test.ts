@@ -258,3 +258,78 @@ describe("buildGeoTransform — projections that do not cover Sydney", () => {
     );
   });
 });
+
+// Made-up sheets 0.1° wide over the 180° line, written each way round.
+describe("buildGeoTransform — a sheet across the 180° line", () => {
+  const corners = [
+    { x: 28, y: 28 },
+    { x: 393, y: 28 },
+    { x: 393, y: 270 },
+    { x: 28, y: 270 },
+  ];
+  const gpts = (west: number, east: number) => [
+    -17.1,
+    west,
+    -17.1,
+    east,
+    -17,
+    east,
+    -17,
+    west,
+  ];
+  const UTM60N: Record<string, TestPdfValue> = {
+    GCS: {
+      Type: pdfName("PROJCS"),
+      EPSG: 32660,
+      WKT: (UTM12N_SHEET.GCS as { WKT: string }).WKT.replace(
+        '"WGS 84 / UTM zone 12N"',
+        '"WGS 84 / UTM zone 60N"',
+      ).replace('"central_meridian",-111', '"central_meridian",177'),
+    },
+  };
+  const cases: [string, Record<string, TestPdfValue>, string][] = [
+    ["east edge as 180.05", { GPTS: gpts(179.95, 180.05) }, "EPSG:3857"],
+    ["east edge as -179.95", { GPTS: gpts(179.95, -179.95) }, "EPSG:3857"],
+    ["both edges below -180", { GPTS: gpts(-180.05, -179.95) }, "EPSG:3857"],
+    [
+      "in UTM zone 60N",
+      { ...UTM60N, GPTS: gpts(179.95, -179.95) },
+      "EPSG:32660",
+    ],
+  ];
+
+  // Mutation: take `+over` off WEB_MERCATOR (the east edge lands a world
+  // away and the corners miss by thousands of kilometres); drop the `lonNear`
+  // in `planeToLonLat` and the UTM case reads its east edge as -179.95.
+  for (const [label, sheet, planeCrs] of cases) {
+    it(`places the corners and the centre of a sheet with its ${label}`, async () => {
+      const parsed = await parseGeoPdfGeoref(
+        buildTestPdf({ vp: [validVp({}, sheet)] }),
+      );
+      const vp = parsed.pages[0].viewports[0];
+      const t = buildGeoTransform(vp);
+      expect(t.planeCrs).toBe(planeCrs);
+      // 1e-6° is about 0.1 m; a UTM plane is only near-affine for a sheet
+      // drawn square in degrees, so it gets 1e-4° (about 10 m).
+      const tol = planeCrs === "EPSG:3857" ? 1e-6 : 1e-4;
+      corners.forEach((pagePt, i) => {
+        const want = vp.controlPoints[i].lonLat;
+        const g = t.pageToLonLat(pagePt);
+        expect(Math.abs(g.lon - want.lon)).toBeLessThan(tol);
+        expect(Math.abs(g.lat - want.lat)).toBeLessThan(tol);
+        const back = t.lonLatToPage(want);
+        expect(Math.abs(back.x - pagePt.x)).toBeLessThan(0.1);
+        expect(Math.abs(back.y - pagePt.y)).toBeLessThan(0.1);
+      });
+      const centre = t.pageToLonLat({ x: (28 + 393) / 2, y: (28 + 270) / 2 });
+      expect(Math.abs(Math.abs(centre.lon) - 180)).toBeLessThan(1e-6);
+      expect(Math.abs(centre.lat + 17.05)).toBeLessThan(1e-3);
+      const { west, east } = t.wgs84Bounds;
+      expect(east - west).toBeCloseTo(0.1, 3);
+      // The Mercator the tile planner reads is one piece too.
+      const m0 = t.pageToMercator(corners[0]);
+      const m1 = t.pageToMercator(corners[1]);
+      expect(Math.abs(m1.x - m0.x)).toBeLessThan(15_000);
+    });
+  }
+});

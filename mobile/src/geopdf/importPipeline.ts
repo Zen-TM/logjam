@@ -37,6 +37,7 @@ import {
   GEOPDF_PARSER_VERSION,
   buildTilePlan,
   estimateGeoPdfImport,
+  mbtilesBounds,
   resumableFrom,
   type GeoPdfBuildState,
   type GeoPdfImportEstimate,
@@ -441,6 +442,7 @@ async function buildArtifact(
     await assertSpaceFor(estimate.bytes);
 
     const { north, south, east, west } = transform.wgs84Bounds;
+    const tileBounds = mbtilesBounds(transform.wgs84Bounds);
     await updateGeoPdfImport(record.id, {
       bbox: [west, south, east, north],
       minzoom: plan.zMin,
@@ -459,8 +461,8 @@ async function buildArtifact(
         name: record.label,
         format: "png",
         type: "overlay",
-        bounds: `${west},${south},${east},${north}`,
-        center: `${(west + east) / 2},${(south + north) / 2},${plan.zMin}`,
+        bounds: tileBounds.bounds,
+        center: `${tileBounds.centre},${plan.zMin}`,
         minzoom: String(plan.zMin),
         maxzoom: String(plan.zMax),
         "logjam:schema": "1",
