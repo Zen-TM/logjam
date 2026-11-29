@@ -798,14 +798,18 @@ export function WeatherPane({
   if (!legend)
     return (
       <div className={classes.body}>
-        <OverlayRow
-          icon="layers"
-          hue="var(--color-neutral)"
-          title={terrainCopy.weather}
+        <Row
+          leading={<IconTile icon="layers" hue="var(--color-neutral)" />}
+          title={copy.showWeather}
           subtitle={terrainCopy.notHere}
-          checked={false}
-          disabled
-          onToggle={() => {}}
+          trailing={
+            <Toggle
+              checked={false}
+              disabled
+              onChange={() => {}}
+              label={copy.showWeather}
+            />
+          }
         />
       </div>
     );
