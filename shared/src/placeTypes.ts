@@ -615,7 +615,7 @@ export function reservedFieldKeyError(
   key: string,
   label: string,
 ): UserSentence {
-  return say`${quote(label)} is the name of a built-in attribute. Try a more specific name, like ${quote(`${label} (mine)`)}.`;
+  return say`${quote(label)} is the name of a built-in attribute. Try a more specific name, like ${quote(t`${label} (mine)`)}.`;
 }
 
 /**

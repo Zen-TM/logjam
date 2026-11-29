@@ -115,8 +115,8 @@ export const enUS: Catalogue = {
   "Use mobile data?": "Use cellular data?",
   "Weak GPS signal — your position could be out by hundreds of metres.":
     "Weak GPS signal — your position could be out by hundreds of meters.",
-  "What comes out is drawn from the government's survey, and it may be wrong or out of date. Don't rely on it in place of your own navigation, judgement or rescue planning.":
-    "What comes out is drawn from the government's survey, and it may be wrong or out of date. Don't rely on it in place of your own navigation, judgment or rescue planning.",
+  "What comes out is drawn from {0}, and it may be wrong or out of date. Don't rely on it in place of your own navigation, judgement or rescue planning.":
+    "What comes out is drawn from {0}, and it may be wrong or out of date. Don't rely on it in place of your own navigation, judgment or rescue planning.",
   "Who can drive, who needs a lift, and from where.":
     "Who can drive, who needs a ride, and from where.",
   "You cancelled this.": "You canceled this.",
@@ -138,6 +138,7 @@ export const enUS: Catalogue = {
     "A grayed period isn't in this run or has run out.",
   "ECMWF's forecast, coloured by what you pick. Drag the bar on the map to move through the week; past rain is the model's estimate of what fell, not a gauge's.":
     "ECMWF's forecast, colored by what you pick. Drag the bar on the map to move through the week; past rain is the model's estimate of what fell, not a gauge's.",
+  "{0} {1} metres": "{0} {1} meters",
   "{0}, including modelled days": "{0}, including modeled days",
   modelled: "modeled",
 };

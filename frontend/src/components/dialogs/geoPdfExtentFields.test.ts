@@ -2,12 +2,15 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   NSW_REGION,
   SIM_REGIONS,
+  SIM_UTAH,
+  WORLD,
   toGridAt,
   type ExtentState,
 } from "@logjam/shared";
 import {
   coordTooltip,
   exportGridLabel,
+  exportSourceLabel,
   extentFieldText,
   parseExtentField,
   extentFieldErrors,
@@ -356,5 +359,44 @@ describe("names the grid a GIS file is in", () => {
     // Bendigo: no region has terrain there, so the files are UTM.
     const bendigo = { north: -36.7, south: -36.8, east: 144.3, west: 144.2 };
     expect(exportGridLabel(bendigo, [NSW_REGION])).toBe("WGS 84 / UTM");
+  });
+});
+
+describe("names where an export's heights come from", () => {
+  const nsw = { north: -33.6, south: -33.7, east: 150.3, west: 150.2 };
+  const utah = { north: 37.3, south: 37.28, east: -112.93, west: -112.96 };
+  const bendigo = { north: -36.7, south: -36.8, east: 144.3, west: 144.2 };
+  const declared = [NSW_REGION, ...SIM_REGIONS];
+  const generic = "the terrain data of the area you choose";
+
+  // Mutation: change NSW's `heightsSource`, or return a constant here.
+  it("names the one export region's source before a box is drawn", () => {
+    expect(exportSourceLabel(null, [NSW_REGION])).toBe(
+      "the government's survey",
+    );
+  });
+
+  // Mutation: return the first region's source whatever the count.
+  it("says it follows the area with two or more export regions", () => {
+    expect(exportSourceLabel(null, declared)).toBe(generic);
+  });
+
+  // Mutation: return the first region's source whatever the box.
+  it("names the box's own region's source once one is drawn", () => {
+    expect(exportSourceLabel(utah, declared)).toBe(SIM_UTAH.heightsSource);
+    expect(exportSourceLabel(nsw, declared)).toBe("the government's survey");
+  });
+
+  // Mutation: fall back to NSW's source for a box over no export region.
+  it("says it follows the area over ground no export region covers", () => {
+    expect(exportSourceLabel(bendigo, [NSW_REGION])).toBe(generic);
+  });
+
+  // Mutation: drop the `hasExportArchives` filter from the no-box branch, and
+  // a declaration with a region that cannot export (the world tier) counts as a second one.
+  it("counts only regions that can export", () => {
+    expect(exportSourceLabel(null, [NSW_REGION, WORLD])).toBe(
+      "the government's survey",
+    );
   });
 });

@@ -138,6 +138,7 @@ import { PlanPlaceSheet } from "../plans/PlanPlaceSheet";
 
 import { bboxOfPoints, type Bbox } from "../saved/bboxOfPoints";
 import type { SavedItemReveal } from "../saved/SavedScreen";
+import { gpsSignalMessage } from "./gpsSignalMessage";
 import { samePoints } from "./samePoints";
 import { setRouteEditing } from "./routeEditLock";
 import { collectSnapLines } from "./snapLines";
@@ -3142,7 +3143,7 @@ export function MapScreen({
         (row) => row.placeTypeId === SYSTEM_PLACE_TYPE_IDS.marker,
       ).length;
       createPlaceLocal({
-        name: `Marker ${markerCount + 1}`,
+        name: t`Marker ${markerCount + 1}`,
         latitude: point.latitude,
         longitude: point.longitude,
         placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
@@ -4086,9 +4087,7 @@ export function MapScreen({
       if (now - lastGpsToastAt.current < GPS_TOAST_MIN_GAP_MS) return;
       lastGpsToastAt.current = now;
       notify(
-        gpsQuality === "coarse"
-          ? t`Weak GPS signal — your position could be out by hundreds of metres.`
-          : t`No GPS signal — the grey arrow is where you last had one.`,
+        gpsSignalMessage(gpsQuality === "coarse"),
         "done",
         undefined,
         true,

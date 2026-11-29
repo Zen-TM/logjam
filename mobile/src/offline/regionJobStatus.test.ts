@@ -1,5 +1,5 @@
-import { NSW_REGION, SIM_NZ } from "@logjam/shared";
-import { describe, expect, it } from "vitest";
+import { NSW_REGION, setDisplayUnits, SIM_NZ } from "@logjam/shared";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { RegionJob } from "./regionDownloadQueue";
 import {
@@ -73,6 +73,19 @@ describe("regionRejectedLine", () => {
         "That area is too large. Choose one up to 40 km across.",
       ),
     ).toBe("That area is too large. Choose one up to 40 km across.");
+  });
+
+  afterEach(() => setDisplayUnits("metric"));
+
+  // Mutation: write "40 km" into the message in place of `formatScaleStep(40_000)`.
+  it("gives the clip's limit in the reader's units", () => {
+    expect(regionRejectedLine("too-large")).toBe(
+      "Pick a smaller area — up to 40 km across.",
+    );
+    setDisplayUnits("imperial");
+    expect(regionRejectedLine("too-large")).toBe(
+      "Pick a smaller area — up to 24.9 mi across.",
+    );
   });
 
   it("still reads a job that failed before the sentence was kept", () => {

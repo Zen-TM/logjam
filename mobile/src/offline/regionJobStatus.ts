@@ -10,7 +10,14 @@
 // The file is a lossless checkpoint and the region is offered again in the
 // layers sheet's Unfinished list, so leaving a stalled job is safe — it just
 // must not be called "saved".
-import { layerIn, REGIONS, soleRegion, t, type Region } from "@logjam/shared";
+import {
+  formatScaleStep,
+  layerIn,
+  REGIONS,
+  soleRegion,
+  t,
+  type Region,
+} from "@logjam/shared";
 import type { RegionJob } from "./regionDownloadQueue";
 import type { RegionFailureCode } from "./regionTileDownload";
 
@@ -59,7 +66,7 @@ export function regionRejectedLine(
   regions: readonly Region[] = REGIONS,
 ): string {
   if (detail === "too-large")
-    return t`Pick a smaller area — up to 40 km across.`;
+    return t`Pick a smaller area — up to ${formatScaleStep(40_000)} across.`;
   if (detail === "outside-nsw" || !detail) {
     const only = soleRegion(
       regions.filter((region) => layerIn(region, "heights") !== null),

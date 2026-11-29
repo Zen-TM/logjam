@@ -18,6 +18,7 @@ import {
   validateRoutePayload,
 } from "./routeValidation.js";
 import { t } from "./i18n.js";
+import { displayUnits } from "./units.js";
 
 /** What a member may do in a plan. A plan can have more than one leader. */
 export const TRIP_PLAN_ROLES = ["leader", "editor", "member"] as const;
@@ -498,7 +499,14 @@ export const TRIP_PLAN_FORM_PRESETS: Record<
       {
         id: "swim",
         kind: "yesNo",
-        label: t`Can you swim 50 m in a pack?`,
+        // A getter: the units are set after this module loads. The stored
+        // answer is yes or no to a swim of about this length, in either unit.
+        // Guard: `tripPlans.test.ts` ("the swim question").
+        get label() {
+          return displayUnits() === "imperial"
+            ? t`Can you swim 50 yards in a pack?`
+            : t`Can you swim 50 m in a pack?`;
+        },
         required: true,
       },
       {

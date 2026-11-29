@@ -177,10 +177,13 @@ const HEX = /^#[0-9a-f]{3,8}$/i;
 /**
  * Code that reads as words: a bracket or underscore (a selector, a path), a
  * media query `(hover: none)`, a CSS value, a selector list `input, textarea`,
- * an HTTP header value.
+ * an HTTP header value, a canvas font (`bold 12px "Source Sans 3"`, where a
+ * hole reads as `xx`). A sentence that holds a pixel size is copy, so `px`
+ * counts only at the start. Guard: `i18nSource.test.ts` ("leaves a canvas font
+ * alone, and reads a sentence with a pixel size in it").
  */
 const CODE =
-  /[[\]{}_]|^\([^()]*:[^()]*\)$|var\(--|color-mix\(|^[a-z0-9]+(?:, ?[a-z0-9]+)+$|^(?:attachment|inline);|; charset=|\dpx|xxpx/;
+  /[[\]{}_]|^\([^()]*:[^()]*\)$|var\(--|color-mix\(|^[a-z0-9]+(?:, ?[a-z0-9]+)+$|^(?:attachment|inline);|; charset=|^(?:(?:bold|italic) )?(?:\d+|xx)px /;
 
 /** A literal that is only markup: a tag, an XML declaration, a GPX element, with no word outside the tags (a hole's stand-in is not one). A tag with words between its tags is copy. */
 const isMarkup = (text: string): boolean =>
@@ -883,15 +886,24 @@ const MESSAGE_MODULE =
 
 const MESSAGE_FUNCTIONS = new Set([...MESSAGE_TAGS, "plural"]);
 
+/** The files that write the message functions: a function of that name is the point there. */
+const DEFINES = /(?:^|\/)(?:i18n|userSentence)\.tsx?$/;
+
+const localFunctionProblem = (name: string) =>
+  `${name} is a local function: the scanner reads a call of that name as a message, which this is not; give the function another name`;
+
 /**
- * Where a file brings in `t`, `say`, `rich` or `plural` under another name
- * (`import { t as tr }`) or through a namespace (`i18n.t`): the scanner finds
- * a message by the name it is written with, so such a message would go
- * uncounted and unchecked.
+ * Where a file reaches `t`, `say`, `rich` or `plural` under another name or
+ * another way: the scanner finds a message by the name it is written with, so
+ * such a message would go uncounted and unchecked. It refuses an import under
+ * another name (`import { t as tr }`), a namespace (`i18n.t`), a default import,
+ * a re-export under another name (`export { t as tr }`), an alias by
+ * assignment (`const tr = t`, where the file imports `t`), and a local function
+ * of the same name (`function t`, `const say = () => …`). The files that
+ * define the functions are left alone (`DEFINES`).
  *
- * It catches those two forms from `MESSAGE_MODULE` and no others: not
- * `export { t as tr }`, `const tr = t`, a default import, or a local function
- * named `t`, `say` or `rich`. None exists today.
+ * It does not follow a function passed around as a value
+ * (`items.map(t)`) or reached through a destructured object.
  */
 export function importProblems(
   tsModule: unknown,
@@ -902,6 +914,7 @@ export function importProblems(
   const sf = loadFile(ts, fileName, source);
   const problems: { line: number; problem: string }[] = [];
   const namespaces = new Set<string>();
+  const imported = new Set<string>();
   const at = (node: TypeScript.Node, problem: string) =>
     problems.push({
       line: sf.getLineAndCharacterOfPosition(node.getStart()).line + 1,
@@ -914,11 +927,19 @@ export function importProblems(
       !MESSAGE_MODULE.test(statement.moduleSpecifier.text)
     )
       continue;
-    const bindings = statement.importClause?.namedBindings;
+    const clause = statement.importClause;
+    if (clause?.name)
+      at(
+        clause,
+        `${clause.name.text} is a default import: import ${[...MESSAGE_FUNCTIONS].join(", ")} by their own names, so the scanner finds their messages`,
+      );
+    const bindings = clause?.namedBindings;
     if (bindings && ts.isNamespaceImport(bindings))
       namespaces.add(bindings.name.text);
     else if (bindings)
-      for (const element of bindings.elements)
+      for (const element of bindings.elements) {
+        if (MESSAGE_FUNCTIONS.has(element.name.text))
+          imported.add(element.name.text);
         if (
           element.propertyName &&
           MESSAGE_FUNCTIONS.has(element.propertyName.text)
@@ -927,8 +948,58 @@ export function importProblems(
             element,
             `${element.propertyName.text} is imported as ${element.name.text}: import it by its own name, so the scanner finds its messages`,
           );
+      }
   }
+  const defines = DEFINES.test(fileName);
   const visit = (node: TypeScript.Node): void => {
+    if (
+      ts.isExportDeclaration(node) &&
+      node.exportClause &&
+      ts.isNamedExports(node.exportClause)
+    )
+      for (const element of node.exportClause.elements) {
+        const from = element.propertyName?.text;
+        if (
+          from &&
+          from !== element.name.text &&
+          MESSAGE_FUNCTIONS.has(from) &&
+          (node.moduleSpecifier
+            ? ts.isStringLiteral(node.moduleSpecifier) &&
+              MESSAGE_MODULE.test(node.moduleSpecifier.text)
+            : imported.has(from))
+        )
+          at(
+            element,
+            `${from} is exported as ${element.name.text}: export it by its own name, so the scanner finds its messages`,
+          );
+      }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      const init = node.initializer;
+      if (
+        init &&
+        ts.isIdentifier(init) &&
+        imported.has(init.text) &&
+        init.text !== node.name.text
+      )
+        at(
+          node,
+          `${node.name.text} is assigned ${init.text}: use ${init.text} by its own name, so the scanner finds its messages`,
+        );
+      else if (
+        !defines &&
+        MESSAGE_FUNCTIONS.has(node.name.text) &&
+        init &&
+        (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
+      )
+        at(node, localFunctionProblem(node.name.text));
+    }
+    if (
+      !defines &&
+      ts.isFunctionDeclaration(node) &&
+      node.name &&
+      MESSAGE_FUNCTIONS.has(node.name.text)
+    )
+      at(node, localFunctionProblem(node.name.text));
     if (
       ts.isPropertyAccessExpression(node) &&
       ts.isIdentifier(node.expression) &&

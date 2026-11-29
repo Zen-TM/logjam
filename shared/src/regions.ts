@@ -195,6 +195,13 @@ export type Region = {
   name: string;
   /** What a sentence with room for it calls it: "canyoning in New South Wales". */
   fullName: string;
+  /**
+   * Who or what the region's heights come from, as a phrase that follows
+   * "drawn from" ("the government's survey"): the area export's caveat reads
+   * it. A `t` message. Guard: `regions.test.ts` ("names where each region's
+   * heights come from, as a phrase after 'drawn from'").
+   */
+  heightsSource: string;
   /** Where a map opens before the user has moved it. */
   view: { center: readonly [lon: number, lat: number]; zoom: number };
   /** IANA. The leaderboard's season and a trip plan's day read it; gauge days still read `SYDNEY_TZ`. */
@@ -339,6 +346,7 @@ export const NSW_REGION = {
   id: "nsw",
   name: "NSW",
   fullName: t`New South Wales`,
+  heightsSource: t`the government's survey`,
   // The Blue Mountains.
   view: { center: [150.31, -33.7], zoom: 9 },
   timeZone: SYDNEY_TZ,
@@ -674,6 +682,7 @@ const EMPTY_WORLD: Region = {
   id: "world",
   name: t`The world`,
   fullName: t`The world`,
+  heightsSource: t`the Copernicus model`,
   view: { center: [0, 0], zoom: 2 },
   timeZone: "UTC",
   borders: [],

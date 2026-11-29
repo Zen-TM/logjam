@@ -13,6 +13,8 @@ import {
   type Region,
 } from "./regions.js";
 import { normalizeUserUiPreferences } from "./themeSchemes.js";
+import { t } from "./i18n.js";
+import { formatScaleStep } from "./units.js";
 import { say, type UserSentence } from "./userSentence.js";
 
 /** What an area export can carry, in the order a file lists them. */
@@ -49,7 +51,7 @@ export type AreaBbox = {
 /** The archives an export reads: a region without all of them is no export region (`areaExportRegion`). */
 const EXPORT_ARCHIVES = ["heights", "slope", "contours"] as const;
 
-const hasExportArchives = (region: Region): boolean =>
+export const hasExportArchives = (region: Region): boolean =>
   EXPORT_ARCHIVES.every((layer) => layerIn(region, layer) !== null);
 
 /**
@@ -110,6 +112,16 @@ export const AREA_EXPORT_MAX_SIDE_KM = 100;
 // limit it enforces" (`areaExport.test.ts`) holds the 100 to the constant.
 export function areaExportTooLargeSentence(): UserSentence {
   return say`A map can be up to 100 km on a side. Choose a smaller area, or split it into smaller maps.`;
+}
+
+/**
+ * The same refusal for a screen that knows the reader's units, which the API
+ * does not: the limit in km or mi. Its metric English is the sentence above
+ * (`areaExport.test.ts`, "reads as the API's sentence in metric units, and
+ * gives the limit in miles for imperial").
+ */
+export function areaExportTooLargeText(): string {
+  return t`A map can be up to ${formatScaleStep(AREA_EXPORT_MAX_SIDE_KM * 1000)} on a side. Choose a smaller area, or split it into smaller maps.`;
 }
 
 /**

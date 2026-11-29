@@ -117,7 +117,7 @@ export function SlopeBandsEditor() {
         {bands.map((band, idx) => (
           <BoundaryRow
             key={idx}
-            lead={`${band.fromDeg}° to`}
+            lead={t`${band.fromDeg}° to`}
             label={t`Band ${idx + 1} upper angle in degrees`}
             removeLabel={t`Remove band ${idx + 1}`}
             value={band.toDeg}

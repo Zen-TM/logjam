@@ -40,6 +40,7 @@ import {
   extentFieldErrors,
   coordTooltip,
   exportGridLabel,
+  exportSourceLabel,
   extentFieldText,
   hasExtentFieldError,
   parseExtentField,
@@ -68,6 +69,7 @@ import {
   applyPaperChange,
   applyOrientationChange,
   applyCoordModeChange,
+  formatScaleStep,
   extentFromCentreAndSize,
   wrapBox,
   wrapLon,
@@ -77,7 +79,7 @@ import {
   AREA_EXPORT_LAYERS,
   AREA_EXPORT_LAYERS_BY_FORMAT,
   areaExportOutsideTerrain,
-  areaExportTooLargeSentence,
+  areaExportTooLargeText,
   areasInBox,
   areaExportTooLarge,
   areaInTerrainRegion,
@@ -200,7 +202,9 @@ const SHAPE_KEYS = TERRAIN_LAYER_KEYS.filter(
 const MY_PLACES = "my-places";
 const SHARED_PLACES = "shared-places";
 
-const SCALE_TOOLTIP = t`1:${(25000).toLocaleString()} means 1 cm on the paper is 250 m on the ground.`;
+// A function: the ground distance is in the units in force when it is shown.
+const scaleTooltip = () =>
+  t`1:${(25000).toLocaleString()} means 1 cm on the paper is ${formatScaleStep(250)} on the ground.`;
 
 const DEFAULT_EXTENT_STATE: ExtentState = {
   paperSize: "A4",
@@ -683,7 +687,7 @@ function GeoPdfDialog({
     : gisArea.north <= gisArea.south || gisArea.east <= gisArea.west
       ? t`That box has no size. Draw it again on the map.`
       : areaExportTooLarge(gisArea)
-        ? areaExportTooLargeSentence()
+        ? areaExportTooLargeText()
         : !areaInTerrainRegion(gisArea)
           ? areaExportOutsideTerrain()
           : null;
@@ -1185,7 +1189,7 @@ function GeoPdfDialog({
                 <SettingsRow
                   label={t`Scale`}
                   infoLabel={t`About scale`}
-                  tooltip={SCALE_TOOLTIP}
+                  tooltip={scaleTooltip()}
                 >
                   <ChipRail
                     label={t`Scale`}
@@ -1879,7 +1883,7 @@ function AreaExportFields({
         >{t`It comes to your Inbox, and downloads itself if this tab is still open. Map files are kept for 7 days.`}</p>
         <p
           className={classes.note}
-        >{t`What comes out is drawn from the government's survey, and it may be wrong or out of date. Don't rely on it in place of your own navigation, judgement or rescue planning.`}</p>
+        >{t`What comes out is drawn from ${exportSourceLabel(area)}, and it may be wrong or out of date. Don't rely on it in place of your own navigation, judgement or rescue planning.`}</p>
       </section>
     </>
   );

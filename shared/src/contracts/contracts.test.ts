@@ -1593,6 +1593,18 @@ describe("the measure tool", () => {
     );
   });
 
+  // Mutation: write "metres" in `spokenHeight` whatever the units.
+  it("speaks the climb in feet for a reader on imperial units", () => {
+    setDisplayUnits("imperial");
+    try {
+      expect(
+        mapMeasureFacts({ points: line, terrain }).map((fact) => fact.spoken),
+      ).toEqual([undefined, "Ascent 697 feet", "Descent 287 feet"]);
+    } finally {
+      setDisplayUnits("metric");
+    }
+  });
+
   it("gives the ground's range only when the terrain covered the line", () => {
     expect(mapMeasureRange(terrain)).toBe("412–655 m");
     expect(mapMeasureRange({ ...terrain, minM: null })).toBeNull();
