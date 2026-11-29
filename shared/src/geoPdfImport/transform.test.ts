@@ -260,9 +260,11 @@ describe("buildGeoTransform — projections that do not cover Sydney", () => {
   });
 });
 
-// Made-up sheets wider than half the world: no crossing, so no longitude is
-// moved into a "sheet copy". Mutation: apply `lonNear` whatever the sheet
-// (`crosses` dropped), and the west edge of -180..180 folds onto its east.
+// Made-up sheets wider than half the world that do not cross 180°: no
+// longitude is moved into a "sheet copy". Mutation: move them whenever the
+// sheet is narrower than a whole turn (`copyMoves` reduced to its first
+// clause), and the inset sheet's west margin folds east; move them whatever
+// the sheet, and the west edge of -180..180 folds onto its east.
 describe("buildGeoTransform — a sheet wider than half the world", () => {
   const corners = [
     { x: 28, y: 28 },
@@ -292,12 +294,35 @@ describe("buildGeoTransform — a sheet wider than half the world", () => {
     });
     expect(t.wgs84Bounds.east - t.wgs84Bounds.west).toBeCloseTo(east - west, 3);
   });
+
+  // The neatline's west margin runs past the first control point, to about
+  // -177°: still the sheet's own west, not a point near its east edge.
+  it("keeps a wide sheet's margin on its own side", async () => {
+    const parsed = await parseGeoPdfGeoref(
+      buildTestPdf({
+        vp: [
+          validVp(
+            {},
+            {
+              GPTS: [-10, -170, -10, 179, 10, 179, 10, -170],
+              LPTS: [0.02, 0, 1, 0, 1, 1, 0.02, 1],
+            },
+          ),
+        ],
+      }),
+    );
+    const { west, east } = buildGeoTransform(
+      parsed.pages[0].viewports[0],
+    ).wgs84Bounds;
+    expect(west).toBeLessThan(-175);
+    expect(east - west).toBeGreaterThan(350);
+  });
 });
 
 // A projected sheet that touches 180° without crossing it: a point a hair
 // past its east edge comes back from the plane wrapped. Mutation: move a
-// longitude into the sheet's copy only when a control point is past ±180
-// (the earlier gate), and it reads -179.99…, a world away.
+// longitude into the sheet's copy only when a control point is past ±180,
+// and it reads -179.99…, a world away.
 it("keeps a point just past a projected sheet's 180° edge on the sheet's side", async () => {
   const wkt = (UTM12N_SHEET.GCS as { WKT: string }).WKT.replace(
     '"WGS 84 / UTM zone 12N"',

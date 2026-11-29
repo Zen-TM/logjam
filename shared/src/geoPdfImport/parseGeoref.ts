@@ -112,9 +112,11 @@ const name = PDFName.of.bind(PDFName);
  * turns the other way in (lon, lat) than on the page, `map` when every one
  * turns the same way (a map is never mirrored). Slivers on the page are
  * skipped. The triangles are a wide base (the first point, the farthest from
- * it, the farthest off that line) and each other point with each base edge:
- * every point is in three, so a single corner across 180° is seen, at O(n)
- * for a GPTS of any length.
+ * it, the farthest off that line) and each other point with each base edge,
+ * O(n) for a GPTS of any length. That sees a single corner across 180° on a
+ * rectangle or a grid at any rotation; a scatter of five or more points with
+ * one wrapped inside the base can turn every tested triangle the page's way,
+ * and is then read as written.
  */
 function geoOrientation(
   pts: readonly {

@@ -327,7 +327,8 @@ describe("parseGeoPdfGeoref — error codes", () => {
   // Only one corner written across the line (a UTM sheet's grid convergence
   // puts one corner a hair past 180°): the one triangle of the first three
   // corners still turns the page's way, so a check of it alone keeps +179.99.
-  // Mutation: test one triangle in `geoOrientation`, not every one.
+  // Mutation: test only the base triangle in `geoOrientation`, not each other
+  // point against its edges.
   it("reads a sheet with only one corner written across the line", async () => {
     const { lons: got } = await lons([
       -17.1, -179.99, -17.105, -179.89, -17.005, -179.91, -17, 179.99,

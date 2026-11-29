@@ -311,10 +311,19 @@ export function buildGeoTransform(vp: GeoPdfViewport): GeoTransform {
   // A projected plane hands back [-180, 180] and callers pass [-180, 180],
   // while a sheet across 180° holds longitudes past it (and a point a hair
   // outside one that touches 180° wraps): move each into the sheet's copy,
-  // the one within 180° of its middle. Not for a sheet a whole turn wide,
-  // whose west edge would fold onto its east.
+  // the one within 180° of its middle. Only for a sheet across 180° or
+  // narrower than half the world: on a wider one that does not cross, a
+  // longitude near the opposite meridian is the sheet's own, and moving it
+  // would fold one edge onto the other.
+  const [sheetWest, sheetEast] = [
+    centre[0] - lonSpan / 2,
+    centre[0] + lonSpan / 2,
+  ];
+  const copyMoves =
+    lonSpan < 360 - 1e-6 &&
+    (lonSpan < 180 || sheetWest < -180 || sheetEast > 180);
   const inSheetCopy = (lon: number) =>
-    lonSpan < 360 - 1e-6 ? lonNear(lon, centre[0]) : lon;
+    copyMoves ? lonNear(lon, centre[0]) : lon;
   const planeToLonLat = (q: XY): LonLat => {
     const [lon, lat] = wgs84ToPlane.inverse([q.x, q.y]);
     return { lon: inSheetCopy(lon), lat };
