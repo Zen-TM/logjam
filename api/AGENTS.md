@@ -111,6 +111,9 @@
 | unit        | `npm run test:unit` (`*.unit.test.ts`, colocated) | nothing; a unit test that needs the API or a database is misfiled |
 | integration | `npm test` (`src/__tests__/*.test.ts`)            | a running local API (`make dev`); it starts none                  |
 
+- `npm run typecheck:test` type-checks the tests (`tsconfig.test.json`), which
+  the build and vitest do not; CI's `api` job runs it. Fix the test to match the
+  signature; no `as any`.
 - Unit tests mock Prisma (`vi.mock("../services/prisma")`) and the `@aws-sdk/*`
   modules. Don't unit-test a thin Prisma/AWS pass-through; integration covers
   it, so extract any pure logic and test that.

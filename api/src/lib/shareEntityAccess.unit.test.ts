@@ -9,7 +9,7 @@ vi.mock("../services/prisma", () => ({
   },
 }));
 
-import { SHARABLE_ENTITY_TYPES } from "@logjam/shared";
+import { SHARABLE_ENTITY_TYPES, say } from "@logjam/shared";
 
 import prisma from "../services/prisma";
 import { AppError } from "../middleware/errorHandler";
@@ -86,14 +86,14 @@ describe("loadEntityRole — one dispatcher, two tables", () => {
 describe("requireEntityOwner", () => {
   it("passes the owner through with the owner id", async () => {
     await expect(
-      requireEntityOwner(OWNER, "route", "rt-1", "nope"),
+      requireEntityOwner(OWNER, "route", "rt-1", say`nope`),
     ).resolves.toEqual({ ownerId: OWNER });
   });
 
   it("gives a STRANGER 404 — never 403, which would confirm the id exists", async () => {
     for (const entityType of ALL_TYPES) {
       await expect(
-        requireEntityOwner(SHAREE, entityType, "id-1", "nope"),
+        requireEntityOwner(SHAREE, entityType, "id-1", say`nope`),
       ).rejects.toMatchObject({ statusCode: 404 });
     }
   });
@@ -102,14 +102,14 @@ describe("requireEntityOwner", () => {
     mocked.share.findUnique.mockResolvedValue({ id: "share-1" });
     for (const entityType of ALL_TYPES) {
       await expect(
-        requireEntityOwner(SHAREE, entityType, "id-1", "nope"),
+        requireEntityOwner(SHAREE, entityType, "id-1", say`nope`),
       ).rejects.toMatchObject({ statusCode: 403 });
     }
   });
 
   it("gives a MISSING id the same 404 a hidden one gets", async () => {
     mocked.route.findUnique.mockResolvedValue(null);
-    const missing = requireEntityOwner(OWNER, "route", "rt-gone", "nope");
+    const missing = requireEntityOwner(OWNER, "route", "rt-gone", say`nope`);
     await expect(missing).rejects.toBeInstanceOf(AppError);
     await expect(missing).rejects.toMatchObject({ statusCode: 404 });
   });

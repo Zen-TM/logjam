@@ -15,7 +15,7 @@ const CAROL = as(CAROL_SUB);
 // Place deletion does not cascade a linked trip away (trips survive with
 // their join rows detached) — every test that links a trip to a place must
 // explicitly DELETE /trips/:id in addition to DELETE /places/:id.
-const AUTH = { Authorization: "Bearer fake-token" } as const;
+const AUTH: Record<string, string> = { Authorization: "Bearer fake-token" };
 
 const TAG = `global-trips-${Date.now()}`;
 const NONEXISTENT_ID = "99999999-9999-9999-9999-999999999999";
