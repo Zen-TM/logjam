@@ -217,16 +217,24 @@ function applyHomography(h: number[], p: XY): XY {
   };
 }
 
-/** [lon, lat] at the middle of the control points, which the parser hands
- * over continuous (a sheet across 180° runs past it rather than wrapping). */
-function sheetCentre(vp: GeoPdfViewport): [number, number] {
-  const pts = vp.controlPoints.map((cp) => cp.lonLat);
-  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  return [mean(pts.map((p) => p.lon)), mean(pts.map((p) => p.lat))];
+/** The middle of the control points ([lon, lat], the longitude midway
+ * between the extremes) and their longitude span. The parser hands the
+ * longitudes over continuous: a sheet across 180° runs past it. */
+function sheetCentre(vp: GeoPdfViewport): {
+  centre: [number, number];
+  lonSpan: number;
+} {
+  const lons = vp.controlPoints.map((cp) => cp.lonLat.lon);
+  const lats = vp.controlPoints.map((cp) => cp.lonLat.lat);
+  const [west, east] = [Math.min(...lons), Math.max(...lons)];
+  return {
+    centre: [(west + east) / 2, lats.reduce((a, b) => a + b, 0) / lats.length],
+    lonSpan: east - west,
+  };
 }
 
 export function buildGeoTransform(vp: GeoPdfViewport): GeoTransform {
-  const centre = sheetCentre(vp);
+  const { centre, lonSpan } = sheetCentre(vp);
   const resolved = resolveCrs(vp.crs, centre);
   // Working plane: the PROJCS itself, or Web Mercator for geographic CRSs.
   const planeIsWebMercator = resolved.isGeographic || resolved.isWebMercator;
@@ -300,13 +308,13 @@ export function buildGeoTransform(vp: GeoPdfViewport): GeoTransform {
     return { x: (e * qx - b * qy) / det, y: (a * qy - d * qx) / det };
   };
 
-  // A sheet across 180° holds longitudes past it, while a projected plane
-  // hands back [-180, 180] and callers pass [-180, 180]: move each into the
-  // sheet's copy. Only for such a sheet: on one written up to 360° wide
-  // (-180..180), lonNear would fold its west edge onto its east.
-  const crosses = vp.controlPoints.some((cp) => Math.abs(cp.lonLat.lon) > 180);
+  // A projected plane hands back [-180, 180] and callers pass [-180, 180],
+  // while a sheet across 180° holds longitudes past it (and a point a hair
+  // outside one that touches 180° wraps): move each into the sheet's copy,
+  // the one within 180° of its middle. Not for a sheet a whole turn wide,
+  // whose west edge would fold onto its east.
   const inSheetCopy = (lon: number) =>
-    crosses ? lonNear(lon, centre[0]) : lon;
+    lonSpan < 360 - 1e-6 ? lonNear(lon, centre[0]) : lon;
   const planeToLonLat = (q: XY): LonLat => {
     const [lon, lat] = wgs84ToPlane.inverse([q.x, q.y]);
     return { lon: inSheetCopy(lon), lat };

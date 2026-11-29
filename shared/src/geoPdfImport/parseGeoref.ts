@@ -108,11 +108,13 @@ const MAX_GPTS_LON_DEG = 360;
 const name = PDFName.of.bind(PDFName);
 
 /**
- * How the points map page to (lon, lat), over every triangle of them that is
- * not a sliver on the page: `mirrored` when any triangle turns the other way
- * in (lon, lat) than on the page, `map` when every one turns the same way (a
- * map is never mirrored). Every triangle, not one: a single corner across 180°
- * inverts only the triangles it is in.
+ * How the points map page to (lon, lat): `mirrored` when any triangle of them
+ * turns the other way in (lon, lat) than on the page, `map` when every one
+ * turns the same way (a map is never mirrored). Slivers on the page are
+ * skipped. The triangles are a wide base (the first point, the farthest from
+ * it, the farthest off that line) and each other point with each base edge:
+ * every point is in three, so a single corner across 180° is seen, at O(n)
+ * for a GPTS of any length.
  */
 function geoOrientation(
   pts: readonly {
@@ -122,28 +124,35 @@ function geoOrientation(
   }[],
   lonOf: (lon: number) => number,
 ): { mirrored: boolean; map: boolean } {
-  const turns: { page: number; geo: number }[] = [];
-  for (let i = 0; i < pts.length; i++)
-    for (let j = i + 1; j < pts.length; j++)
-      for (let k = j + 1; k < pts.length; k++) {
-        const [a, b, c] = [pts[i], pts[j], pts[k]];
-        turns.push({
-          page:
-            (b.pagePt.x - a.pagePt.x) * (c.pagePt.y - a.pagePt.y) -
-            (b.pagePt.y - a.pagePt.y) * (c.pagePt.x - a.pagePt.x),
-          geo:
-            (lonOf(b.lon) - lonOf(a.lon)) * (c.lat - a.lat) -
-            (b.lat - a.lat) * (lonOf(c.lon) - lonOf(a.lon)),
-        });
-      }
-  const maxPage = Math.max(0, ...turns.map((t) => Math.abs(t.page)));
-  const signs = turns
-    .filter((t) => maxPage > 1e-9 && Math.abs(t.page) > maxPage * 1e-6)
-    .map((t) => Math.sign(t.page) * Math.sign(t.geo));
-  return {
-    mirrored: signs.some((s) => s < 0),
-    map: signs.length > 0 && signs.every((s) => s > 0),
-  };
+  type P = (typeof pts)[number];
+  const page = (a: P, b: P, c: P) =>
+    (b.pagePt.x - a.pagePt.x) * (c.pagePt.y - a.pagePt.y) -
+    (b.pagePt.y - a.pagePt.y) * (c.pagePt.x - a.pagePt.x);
+  const geo = (a: P, b: P, c: P) =>
+    (lonOf(b.lon) - lonOf(a.lon)) * (c.lat - a.lat) -
+    (b.lat - a.lat) * (lonOf(c.lon) - lonOf(a.lon));
+  const farthest = (score: (p: P) => number) =>
+    pts.reduce((best, p) => (score(p) > score(best) ? p : best));
+  const a = pts[0];
+  const b = farthest((p) =>
+    Math.hypot(p.pagePt.x - a.pagePt.x, p.pagePt.y - a.pagePt.y),
+  );
+  const c = farthest((p) => Math.abs(page(a, b, p)));
+  const triangles: [P, P, P][] = [[a, b, c]];
+  for (const p of pts)
+    if (p !== a && p !== b && p !== c)
+      triangles.push([a, b, p], [b, c, p], [c, a, p]);
+  const base = Math.abs(page(a, b, c));
+  let mirrored = false;
+  let map = base > 1e-9;
+  for (const [x, y, z] of triangles) {
+    const turn = page(x, y, z);
+    if (Math.abs(turn) <= base * 1e-6) continue;
+    const s = Math.sign(turn) * Math.sign(geo(x, y, z));
+    if (s < 0) mirrored = true;
+    if (s <= 0) map = false;
+  }
+  return { mirrored, map };
 }
 
 function resolve(

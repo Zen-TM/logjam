@@ -282,12 +282,71 @@ describe("buildGeoTransform — a sheet wider than half the world", () => {
     const vp = parsed.pages[0].viewports[0];
     const t = buildGeoTransform(vp);
     corners.forEach((pagePt, i) => {
-      const back = t.lonLatToPage(vp.controlPoints[i].lonLat);
+      const want = vp.controlPoints[i].lonLat;
+      const g = t.pageToLonLat(pagePt);
+      expect(Math.abs(g.lon - want.lon)).toBeLessThan(1e-6);
+      expect(Math.abs(g.lat - want.lat)).toBeLessThan(1e-6);
+      const back = t.lonLatToPage(want);
       expect(Math.abs(back.x - pagePt.x)).toBeLessThan(0.1);
       expect(Math.abs(back.y - pagePt.y)).toBeLessThan(0.1);
     });
     expect(t.wgs84Bounds.east - t.wgs84Bounds.west).toBeCloseTo(east - west, 3);
   });
+});
+
+// A projected sheet that touches 180° without crossing it: a point a hair
+// past its east edge comes back from the plane wrapped. Mutation: move a
+// longitude into the sheet's copy only when a control point is past ±180
+// (the earlier gate), and it reads -179.99…, a world away.
+it("keeps a point just past a projected sheet's 180° edge on the sheet's side", async () => {
+  const wkt = (UTM12N_SHEET.GCS as { WKT: string }).WKT.replace(
+    '"WGS 84 / UTM zone 12N"',
+    '"WGS 84 / UTM zone 60N"',
+  ).replace('"central_meridian",-111', '"central_meridian",177');
+  const parsed = await parseGeoPdfGeoref(
+    buildTestPdf({
+      vp: [
+        validVp(
+          {},
+          {
+            GCS: { Type: pdfName("PROJCS"), EPSG: 32660, WKT: wkt },
+            GPTS: [17, 179.9, 17, 180, 17.1, 180, 17.1, 179.9],
+          },
+        ),
+      ],
+    }),
+  );
+  const t = buildGeoTransform(parsed.pages[0].viewports[0]);
+  expect(t.pageToLonLat({ x: 400, y: 150 }).lon).toBeGreaterThan(180);
+  expect(t.wgs84Bounds.east - t.wgs84Bounds.west).toBeLessThan(0.2);
+});
+
+// A projection centred on 0° over a sheet written -170..170: the probe that
+// checks the CRS reads the sheet's middle, 0°. Mutation: take the middle as
+// the mean of longitudes wrapped about the first point (-180°, this
+// projection's antipode, where proj4 fails) and the CRS is refused.
+it("probes a sheet wider than half the world at its middle", async () => {
+  const wkt = (NZTM_SHEET.GCS as { WKT: string }).WKT.replace(
+    /PROJCS\["[^"]*"/,
+    'PROJCS["Greenwich LAEA"',
+  ).replace(
+    /PROJECTION\["Transverse_Mercator"\].*\],UNIT\["metre",1\]\]$/,
+    'PROJECTION["Lambert_Azimuthal_Equal_Area"],PARAMETER["latitude_of_center",0],PARAMETER["longitude_of_center",0],PARAMETER["false_easting",0],PARAMETER["false_northing",0],UNIT["metre",1]]',
+  );
+  const parsed = await parseGeoPdfGeoref(
+    buildTestPdf({
+      vp: [
+        validVp(
+          {},
+          {
+            GCS: { Type: pdfName("PROJCS"), WKT: wkt },
+            GPTS: [-10, -170, -10, 170, 10, 170, 10, -170],
+          },
+        ),
+      ],
+    }),
+  );
+  expect(buildGeoTransform(parsed.pages[0].viewports[0]).planeCrs).toBe("WKT");
 });
 
 // Made-up sheets 0.1° wide over the 180° line, written each way round.

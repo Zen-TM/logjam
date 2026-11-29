@@ -337,6 +337,31 @@ describe("parseGeoPdfGeoref — error codes", () => {
     ]);
   });
 
+  // A GPTS of any length: a 12 × 12 grid of points over the line, the east
+  // half written wrapped. Mutation: check every triangle of the points (O(n³),
+  // and a spread of 280,000 turns throws RangeError) instead of the base and
+  // each point against it.
+  it("reads a long GPTS across the line", async () => {
+    const lpts: number[] = [];
+    const gpts: number[] = [];
+    for (let i = 0; i < 12; i++)
+      for (let j = 0; j < 12; j++) {
+        const [u, v] = [j / 11, i / 11];
+        const lon = 179.95 + 0.1 * u;
+        lpts.push(u, v);
+        gpts.push(-17.1 + 0.1 * v, lon > 180 ? lon - 360 : lon);
+      }
+    const result = await parseGeoPdfGeoref(
+      buildTestPdf({ vp: [validVp({}, { GPTS: gpts, LPTS: lpts })] }),
+    );
+    const got = result.pages[0].viewports[0].controlPoints.map(
+      (cp) => cp.lonLat.lon,
+    );
+    expect(got).toHaveLength(144);
+    expect(Math.max(...got)).toBeCloseTo(180.05, 6);
+    expect(Math.min(...got)).toBeCloseTo(179.95, 6);
+  });
+
   // Mutation: lower MAX_GPTS_LON_DEG to 180 + GPTS_CLAMP_EPSILON_DEG and the
   // sheets above are refused; raise it past 400 and this one is read.
   it("MALFORMED_GEOREF on a longitude beyond a turn", async () => {
