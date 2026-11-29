@@ -513,6 +513,9 @@ describe("the Weather tab on Logjam Web", () => {
       />,
     );
     expect(screen.getByText(MAP_TERRAIN.copy.notHere)).toBeTruthy();
+    // Mutation: title the row "Weather", and it no longer reads as the
+    // available row and Logjam GPS's Weather tab do.
+    expect(screen.getByText("Show weather")).toBeTruthy();
     const toggle = screen.getByRole("switch", { name: "Show weather" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     expect((toggle as HTMLButtonElement).disabled).toBe(true);
