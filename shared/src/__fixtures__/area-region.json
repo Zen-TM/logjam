@@ -22,6 +22,11 @@
       "region": null
     },
     {
+      "why": "centre exactly on simulated Utah's east edge",
+      "coverage": [-112.88, 37.29, -112.86, 37.31],
+      "region": "simutah"
+    },
+    {
       "why": "simulated New Zealand's first ring",
       "coverage": [169.22, -44.08, 169.24, -44.06],
       "region": "simnz"

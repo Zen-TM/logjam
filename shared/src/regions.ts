@@ -810,6 +810,29 @@ function inRing(ring: Ring, lon: number, lat: number): boolean {
   return inside;
 }
 
+/**
+ * Whether a point lies exactly on the ring's edge. `inRing` alone counts the
+ * west and south edges in and the east and north ones out; `regionAt` counts
+ * every edge in, as the worker's `covers` does. Guard: `regions.test.ts` and
+ * `__fixtures__/area-region.json` ("centre exactly on simulated Utah's east edge").
+ */
+function onRing(ring: Ring, lon: number, lat: number): boolean {
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[j]!;
+    const cross = (lon - xi) * (yj - yi) - (lat - yi) * (xj - xi);
+    if (
+      cross === 0 &&
+      lon >= Math.min(xi, xj) &&
+      lon <= Math.max(xi, xj) &&
+      lat >= Math.min(yi, yj) &&
+      lat <= Math.max(yi, yj)
+    )
+      return true;
+  }
+  return false;
+}
+
 /** Whether segment p1–p2 crosses segment p3–p4. */
 function crosses(
   [x1, y1]: readonly [number, number],
@@ -899,7 +922,8 @@ export function areasInRegion<
 }
 
 /**
- * The region whose border holds a point, in `REGIONS` order, or null. Never
+ * The region whose border holds a point (a point on the border counts), in
+ * `REGIONS` order, or null. Never
  * `WORLD`, which has no border. Guard: `regions.test.ts` ("never returns the
  * world").
  */
@@ -910,7 +934,9 @@ export function regionAt(
 ): Region | null {
   return (
     regions.find((region) =>
-      region.borders.some((ring) => inRing(ring, lon, lat)),
+      region.borders.some(
+        (ring) => inRing(ring, lon, lat) || onRing(ring, lon, lat),
+      ),
     ) ?? null
   );
 }

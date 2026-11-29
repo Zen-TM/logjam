@@ -75,7 +75,7 @@ import numpy as np
 import build_nsw_dem as dem
 import pipeline
 import regions
-from worker_common import TOO_BIG
+from worker_common import TOO_BIG, written_whole
 
 log = logging.getLogger("sharpen")
 
@@ -1056,7 +1056,8 @@ def write_pmtiles(rows, out: Path, meta: dict) -> None:
             " (zoom_level, tile_column, tile_row)"
         )
         db.commit()
-    mbtiles_to_pmtiles(str(mbtiles), str(out), None)
+    with written_whole(out) as part:
+        mbtiles_to_pmtiles(str(mbtiles), str(part), None)
     mbtiles.unlink()
 
 
@@ -1123,7 +1124,8 @@ def contour_archive(work: Path, out: Path, attribution: str) -> bool:
         with contextlib.closing(sqlite3.connect(mbtiles)) as db:
             has_tiles = db.execute("select count(*) from tiles").fetchone()[0] > 0
     if has_tiles:
-        mbtiles_to_pmtiles(str(mbtiles), str(out / "contours.pmtiles"), z)
+        with written_whole(out / "contours.pmtiles") as part:
+            mbtiles_to_pmtiles(str(mbtiles), str(part), z)
     mbtiles.unlink(missing_ok=True)
     return has_tiles
 
