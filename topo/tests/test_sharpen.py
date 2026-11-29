@@ -1016,5 +1016,41 @@ class TestDiskFull(unittest.TestCase):
             self._sharpen_failing(free=sharpen_module.DISK_FULL_BYTES)
 
 
+class TestWritePmtilesFailure(unittest.TestCase):
+    """A conversion that fails part-way (a full disk) must not truncate or
+    replace the good archive at the final name."""
+
+    def convert_and_fail(self, raises):
+        def convert(_mbtiles, out, _maxzoom):
+            Path(out).write_bytes(b"partial")
+            if raises:
+                raise OSError("no space left on device")
+            Path(out).write_bytes(b"whole")
+
+        return mock.patch("pmtiles.convert.mbtiles_to_pmtiles", side_effect=convert)
+
+    # Mutation: `write_pmtiles` converts to `out` in place of `part`: the half
+    # file replaces `b"good"`.
+    def test_the_good_archive_survives_a_failed_conversion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "heights.pmtiles"
+            out.write_bytes(b"good")
+            with self.convert_and_fail(True), self.assertRaises(OSError):
+                sharpen_module.write_pmtiles([(0, 0, 0, b"png")], out, {"name": "t"})
+            self.assertEqual(out.read_bytes(), b"good")
+            self.assertFalse((Path(tmp) / "heights.part.pmtiles").exists())
+
+    # Mutation: `part.replace(out)` dropped from `written_whole`: `out` keeps
+    # `b"good"` and the whole file is lost with the `.part`.
+    def test_a_whole_conversion_replaces_it_and_leaves_no_part(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "heights.pmtiles"
+            out.write_bytes(b"good")
+            with self.convert_and_fail(False):
+                sharpen_module.write_pmtiles([(0, 0, 0, b"png")], out, {"name": "t"})
+            self.assertEqual(out.read_bytes(), b"whole")
+            self.assertEqual(os.listdir(tmp), ["heights.pmtiles"])
+
+
 if __name__ == "__main__":
     unittest.main()

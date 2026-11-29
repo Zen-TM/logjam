@@ -52,6 +52,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from worker_common import written_whole
+
 FORMAT = 1
 # WEATHER_MAP.prefix in shared/src/weatherMap.ts. Guard: tests/test_weather.py.
 S3_PREFIX = f"master/weather/v{FORMAT}/"
@@ -314,7 +316,7 @@ def write_pmtiles(path: Path, tiles: List[Tuple[int, int, bytes]], box=BOX) -> N
     west, south, east, north = box
     e7 = lambda v: int(round(v * 1e7))  # noqa: E731
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "wb") as f:
+    with written_whole(path) as part, open(part, "wb") as f:
         writer = Writer(f)
         for x, y, png in sorted(tiles, key=lambda t: zxy_to_tileid(ZOOM, t[0], t[1])):
             writer.write_tile(zxy_to_tileid(ZOOM, x, y), png)
