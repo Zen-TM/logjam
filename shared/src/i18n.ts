@@ -1,6 +1,6 @@
 // User-facing text goes through `t`, `plural`, `rich` or `say`, which look the
 // English up in the catalogue of the language in force. The reasoning, and why
-// there is no library, is docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md.
+// there is no library, is docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md.
 // shared/src/i18n.test.ts holds how these functions behave; nothing yet holds
 // that text is routed through them (the ADR says so).
 import { enUS } from "./i18nCatalogues/en-US.js";

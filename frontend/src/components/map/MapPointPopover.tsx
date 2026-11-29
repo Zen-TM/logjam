@@ -12,6 +12,7 @@ import {
   type Region,
   type MapPointCoord,
   type MapPointVerbId,
+  type WeatherPointSource,
 } from "@logjam/shared";
 import { useElevationPoint } from "../../placeUtils";
 import { useIsMobile } from "../../useIsMobile";
@@ -28,6 +29,7 @@ import {
 import { coverageAt, fireAt, landClassAt } from "./layerOrder";
 import { PointAnchor } from "./PointAnchor";
 import { useFactStat } from "./useFactStat";
+import { useWeatherPoint } from "./weatherPoint";
 import classes from "./MapPointPopover.module.css";
 
 /**
@@ -49,6 +51,7 @@ export default function MapPointPopover({
   from,
   coverageCarrier,
   region,
+  weatherPoint,
   startAt,
   onClose,
   onAddPlace,
@@ -63,6 +66,8 @@ export default function MapPointPopover({
   coverageCarrier: CarrierId | null;
   /** The region whose Terrain group the map draws: its overlays answer the tap. */
   region: Region | null;
+  /** What the Weather overlay is drawing, or null with it off. */
+  weatherPoint: WeatherPointSource | null;
   /** A right-click opens the panel on Options, with no facts to go back to. */
   startAt?: "options";
   onClose: () => void;
@@ -84,6 +89,7 @@ export default function MapPointPopover({
     point.latitude,
   );
   const metres = reading?.elevationM ?? null;
+  const weatherMap = useWeatherPoint(weatherPoint, point);
   const [{ land, fire, coverage }] = useState(() => {
     const { x, y } = map.project([point.longitude, point.latitude]);
     return {
@@ -142,6 +148,7 @@ export default function MapPointPopover({
     land,
     fire,
     coverage,
+    weatherMap,
   }).map(factStat);
 
   const close = () => {

@@ -524,7 +524,7 @@ describe("buildPlaceExport — CSV", () => {
   });
 });
 
-// A built-in field with words is stored as a rank (ADR 0051), which means
+// A built-in field with words is stored as a rank (ADR 0053), which means
 // nothing in a file someone else opens: the CSV writes the word, and the
 // import reads the word, or the rank an older file holds.
 describe("a labelled field in a CSV", () => {

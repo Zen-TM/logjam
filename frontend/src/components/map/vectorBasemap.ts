@@ -1,5 +1,5 @@
 // What Logjam Web's vector basemap and snapping read: the archive of the
-// region the map shows (ADR 0049), always same-origin (prod serves /master/*
+// region the map shows (ADR 0051), always same-origin (prod serves /master/*
 // from the web distribution, the dev server proxies the same prefix: see
 // vite.config.ts), so it stays under CSP 'self' and out of CORS.
 import { layers, namedFlavor } from "@protomaps/basemaps";

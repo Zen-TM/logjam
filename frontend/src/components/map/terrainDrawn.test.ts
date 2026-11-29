@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { NSW_REGION, SIM_NZ } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
 
@@ -5,6 +7,7 @@ import { terrainDrawn } from "./terrainDrawn";
 
 const on = {
   contours: true,
+  weather: true,
   coverage: true,
   fire: true,
   slope: true,
@@ -50,5 +53,31 @@ describe("terrainDrawn", () => {
     expect(
       terrainDrawn(on, "six-imagery", NSW_REGION, "optus").shown.hillshade,
     ).toBe(false);
+  });
+
+  // Mutation: draw Weather whatever its switch says, and an off switch draws.
+  it("draws Weather when its switch says so", () => {
+    expect(terrainDrawn(on, "protomaps", NSW_REGION, null).shown.weather).toBe(
+      true,
+    );
+    expect(
+      terrainDrawn({ ...on, weather: false }, "protomaps", NSW_REGION, null)
+        .shown.weather,
+    ).toBe(false);
+  });
+});
+
+describe("Logjam Web's Weather overlay", () => {
+  const app = readFileSync(join(__dirname, "..", "App.tsx"), "utf8");
+
+  // Mutation: hand `useWeatherMap` the switch alone, and over a region with
+  // no forecast the map fetches the run's manifest and shows its bar, though
+  // the Weather tab reads "Not available here".
+  it("is fetched, drawn and barred only where the region in view declares a forecast", () => {
+    expect(app).toContain(
+      'const weatherOn = weather && layerIn(viewRegion, "weather") !== null;',
+    );
+    expect(app).toContain("useWeatherMap(weatherOn, weatherLayerKey)");
+    expect(app).toContain("const notices = weatherOn ? (");
   });
 });

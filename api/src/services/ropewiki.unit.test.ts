@@ -483,7 +483,7 @@ describe("a rating in an ACA region", () => {
   });
 
   // Mutation: map a "G" to `PG` (rank 1) in `parseAcaRating`, or map "PG" to
-  // unset: ADR 0051 stores no extra risk as unset and keeps PG as a level.
+  // unset: ADR 0053 stores no extra risk as unset and keeps PG as a level.
   it("stores a risk of G as unset and PG as its own level", () => {
     expect(acaOf("2B IV G")[3]).toBeNull();
     expect(acaOf("2B IV PG")[3]).toBe(1);

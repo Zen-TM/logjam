@@ -133,13 +133,13 @@ describe("system field definitions", () => {
       expect(def.max, `${def.key} needs an upper bound`).not.toBeNull();
       expect(
         def.labels!.length,
-        `${def.key}: a label for every value (ADR 0051)`,
+        `${def.key}: a label for every value (ADR 0053)`,
       ).toBe(def.max! - def.min! + 1);
     }
   });
 
   // A stored value is a position in the list, so the order is the data. This is
-  // the guard for the append-only rule on `SystemFieldDef.labels` (ADR 0051).
+  // the guard for the append-only rule on `SystemFieldDef.labels` (ADR 0053).
   // Mutation: swap two labels of `aca_water`, or insert one before the first
   // of `aca_risk`: the test above still passes on the length, this one fails.
   it("pin every labelled field's labels, in order", () => {

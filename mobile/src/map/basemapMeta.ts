@@ -17,7 +17,7 @@ import type { BasemapId } from "./sourceResolver";
 
 /**
  * What the picker lists for the ground a map shows, in the catalogue's order:
- * the worldwide maps, then those of each region the view touches (ADR 0049).
+ * the worldwide maps, then those of each region the view touches (ADR 0051).
  * The catalogue leaves out the Logjam Web-only "osm" raster (`offered: false`):
  * the same cartography as `protomaps`, fetched instead of drawn and
  * online-only, so two rows of one map with one that can't be saved. Guard:
