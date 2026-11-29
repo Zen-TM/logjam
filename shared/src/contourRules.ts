@@ -1,10 +1,64 @@
 // The statewide contour lines (a region's `terrain.contours`, regions.ts), and
 // when a map draws them.
 import { BASEMAP_CATALOG } from "./geoPdfBaseLayers.js";
+import { WORLD, type ContourSpec, type Region } from "./regions.js";
 import {
   VECTOR_STYLE_DEFAULTS,
   type VectorStyleSettings,
 } from "./topoSettings.js";
+
+/**
+ * The contour spec of the region a map or a sheet draws, or of the worldwide
+ * entry where there is none (metres, as it declares). A contour archive's lines
+ * are cut to the spec of the region it belongs to (`topo/build_nsw_dem.py`), so
+ * every client reads the lines through this one.
+ */
+export function contourSpecOf(region: Region | null): ContourSpec {
+  return (region ?? WORLD).contourSpec;
+}
+
+/** Whether a contour line at `elev` is a heavier, labelled one: a multiple of the spec's `majorEvery`. */
+export function isMajorContour(
+  elev: number,
+  { majorEvery }: Pick<ContourSpec, "majorEvery">,
+): boolean {
+  return elev % majorEvery === 0;
+}
+
+const modMajor = (majorEvery: number) => [
+  "%",
+  ["to-number", ["get", "elev"]],
+  majorEvery,
+];
+
+/**
+ * The MapLibre expression that picks a spec's major lines out of an archive's
+ * `contours` layer, which both clients filter with (`isMajorContour` is the
+ * same test for a drawn print). Guards: `contourRules.test.ts` ("filters major
+ * and minor lines by the spec's majorEvery").
+ */
+export function contourMajorFilter({
+  majorEvery,
+}: Pick<ContourSpec, "majorEvery">): unknown[] {
+  return ["==", modMajor(majorEvery), 0];
+}
+
+/** The minor lines: every line the spec's major filter leaves out. */
+export function contourMinorFilter({
+  majorEvery,
+}: Pick<ContourSpec, "majorEvery">): unknown[] {
+  return ["!=", modMajor(majorEvery), 0];
+}
+
+/**
+ * A MapLibre `text-field` that writes a line's `elev` and the spec's unit
+ * tight, as `formatContourLabel` does for a drawn print.
+ */
+export function contourLabelField({
+  unit,
+}: Pick<ContourSpec, "unit">): unknown[] {
+  return ["concat", ["to-string", ["get", "elev"]], unit];
+}
 
 /**
  * Whether the statewide contours are drawn over a basemap: when the Terrain

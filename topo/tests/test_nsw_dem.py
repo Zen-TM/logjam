@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import _native_stub  # noqa: F401,E402  (stubs osgeo when absent on the host)
 
-from regions import region  # noqa: E402
+from regions import REGIONS_FILE, region  # noqa: E402
 
 from build_nsw_dem import (  # noqa: E402
     BLOCK_ZOOM,
@@ -170,12 +170,15 @@ class TestBlocks(unittest.TestCase):
 
 
 class TestContourSchema(unittest.TestCase):
-    # Both clients pick out major lines with `elev % 50 == 0` and read the
-    # `contours` source layer. Mutation: change CONTOUR_MAJOR_M or
-    # CONTOUR_LAYER here alone and the archive carries lines neither client
-    # draws bold, or a layer neither client reads.
-    def test_layer_and_major_interval_are_the_ones_both_clients_read(self):
-        from build_nsw_dem import CONTOUR_INTERVAL_M, CONTOUR_LAYER, CONTOUR_MAJOR_M
+    # Both clients read the `contours` source layer, and pick out major lines
+    # and write labels with the shared helpers that read the region's declared
+    # spec (`contourMajorFilter`, `contourMinorFilter`, `contourLabelField` in
+    # shared/src/contourRules.ts). Mutation: change CONTOUR_LAYER here alone and
+    # the archive carries a layer neither client reads; or write a literal
+    # `["get", "elev"]` filter back into either client and its lines stop
+    # following the region's spec.
+    def test_layer_is_the_one_both_clients_read_and_they_filter_by_the_spec(self):
+        from build_nsw_dem import CONTOUR_LAYER
 
         root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         for path, layer in (
@@ -187,9 +190,55 @@ class TestContourSchema(unittest.TestCase):
         ):
             with open(os.path.join(root, path)) as f:
                 client = f.read()
-            self.assertIn(f'["get", "elev"]], {CONTOUR_MAJOR_M}]', client, path)
-            self.assertIn(layer, client, path)
-        self.assertEqual(CONTOUR_MAJOR_M % CONTOUR_INTERVAL_M, 0)
+            self.assertTrue(layer in client, f"{path} does not read {layer}")
+            for helper in (
+                "contourMajorFilter",
+                "contourMinorFilter",
+                "contourLabelField",
+            ):
+                self.assertTrue(helper in client, f"{path} does not call {helper}")
+            self.assertFalse(
+                '["get", "elev"]' in client,
+                f"{path} writes an `elev` expression by hand",
+            )
+
+    # Mutation: make `NSW_CONTOURS` a literal that differs from regions.json's
+    # NSW `contourSpec`, or its `majorEvery` not a multiple of its `interval`:
+    # the statewide build and the declaration the clients read would disagree.
+    def test_nsw_constants_are_its_declaration(self):
+        from build_nsw_dem import NSW_CONTOURS
+
+        self.assertEqual(NSW_CONTOURS, {"unit": "m", "interval": 10, "majorEvery": 50})
+        self.assertEqual(NSW_CONTOURS["majorEvery"] % NSW_CONTOURS["interval"], 0)
+
+    # Mutation: write `NSW_REGION.contourSpec` or `contourSpecOf(null)` at a
+    # wiring site, or any other argument to `contourSpecOf(` (`undefined`,
+    # `NSW_REGION`), or drop `contourSpecOf(region)` from Map.tsx or from
+    # sheetTerrain.ts (or `sheet.contourSpec` from render.ts, or
+    # `contourSpecOf(terrainRegion)` from MapScreen.tsx): a foot region's lines
+    # are drawn on NSW's heights, and no other test sees it, because every
+    # parameter defaults to NSW's.
+    def test_the_clients_draw_the_spec_of_the_region_on_screen(self):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        wanted = {
+            "frontend/src/components/map/Map.tsx": "contourSpecOf(region)",
+            "frontend/src/geoPdf/render.ts": "sheet.contourSpec",
+            "mobile/src/map/MapScreen.tsx": "contourSpecOf(terrainRegion)",
+            "frontend/src/geoPdf/sheetTerrain.ts": "contourSpecOf(region)",
+        }
+        for path, call in wanted.items():
+            with open(os.path.join(root, path)) as f:
+                src = f.read()
+            self.assertTrue(call in src, f"{path} does not draw {call}")
+            self.assertFalse(
+                "NSW_REGION.contourSpec" in src, f"{path} fixes the spec to NSW's"
+            )
+            # Any `contourSpecOf(` but the wanted call (render.ts has none).
+            other = re.search(r"contourSpecOf\((?!" + re.escape(call[14:]) + ")", src)
+            if call.startswith("contourSpecOf("):
+                self.assertIsNone(other, f"{path} passes `contourSpecOf` {other}")
+            else:
+                self.assertFalse("contourSpecOf(" in src, f"{path} picks a spec")
 
 
 def plane(rows: int, cols: int, rise_per_col: float) -> np.ndarray:
@@ -686,6 +735,15 @@ class TestCentreBox(unittest.TestCase):
             )
 
 
+# Simulated Utah's spec, read from regions.json (which holds the simulated
+# regions whatever the switch says; `regions.REGIONS` hides them): the one
+# region that cuts its contours in feet.
+with open(REGIONS_FILE, encoding="utf-8") as _f:
+    UTAH_SPEC = next(r for r in json.load(_f)["regions"] if r["id"] == "simutah")[
+        "contourSpec"
+    ]
+
+
 class TestContourLines(unittest.TestCase):
     def commands(self, **kwargs):
         calls = []
@@ -698,23 +756,55 @@ class TestContourLines(unittest.TestCase):
         )
         return calls
 
-    # Mutation: `interval: int = 5` or a clip added when none is asked for:
-    # NSW's contours (and every sharpened area's) change.
+    # Mutation: `spec` defaults to a spacing other than NSW's, or a clip is
+    # added when none is asked for: NSW's contours (and every sharpened area's
+    # in a metre region) change.
     def test_the_defaults_are_the_statewide_commands(self):
         calls = self.commands()
         self.assertEqual(calls[0][:6], ("gdal_contour", "-q", "-a", "elev", "-i", "10"))
         self.assertEqual(len(calls), 3)
         for call in calls[1:]:
             self.assertNotIn("-clipdst", call)
+            self.assertNotIn("-dialect", call)
+        self.assertEqual(
+            calls[1][-2:],
+            (
+                "-sql",
+                "select elev, geom from cont where cast(elev as integer) % 50 = 0",
+            ),
+        )
+        self.assertEqual(
+            calls[2][-1],
+            "select elev, geom from cont where cast(elev as integer) % 50 <> 0",
+        )
 
     # Mutation: drop `*cut` from the `ogr2ogr` command: the lines of a block run
     # over its neighbour's and are drawn twice.
-    def test_the_interval_and_clip_reach_every_command(self):
-        calls = self.commands(interval=20, clip=(1.0, 2.0, 3.0, 4.0))
-        self.assertIn("20", calls[0])
+    def test_the_spec_and_clip_reach_every_command(self):
+        calls = self.commands(
+            spec={"unit": "m", "interval": 20, "majorEvery": 100},
+            clip=(1.0, 2.0, 3.0, 4.0),
+        )
+        self.assertEqual(calls[0][calls[0].index("-i") + 1], "20")
         for call in calls[1:]:
             at = call.index("-clipdst")
             self.assertEqual(call[at + 1 : at + 5], ("1.0", "2.0", "3.0", "4.0"))
+            self.assertIn(" % 100 ", call[-1])
+
+    # Mutation: pass the foot interval to `gdal_contour` as it is (`-i 40`), and
+    # the lines are 40 m apart with a foot label; or leave out `-dialect
+    # SQLITE` from the foot commands.
+    def test_a_foot_spec_is_cut_at_its_metre_spacing_and_written_back_in_feet(self):
+        calls = self.commands(spec=UTAH_SPEC)
+        self.assertEqual(calls[0][calls[0].index("-i") + 1], "12.192000")
+        self.assertEqual(len(calls), 3)
+        feet = "cast(round(elev / 0.3048) as integer)"
+        for call, test in zip(calls[1:], ("=", "<>")):
+            self.assertEqual(call[call.index("-dialect") + 1], "SQLITE")
+            self.assertEqual(
+                call[-1],
+                f"select {feet} as elev, geom from cont where {feet} % 200 {test} 0",
+            )
 
 
 class TestContoursArchive(unittest.TestCase):
@@ -748,8 +838,8 @@ class TestContoursArchive(unittest.TestCase):
             def get(self, z, x, y):
                 return b"x" if z == 12 else None
 
-        def lines(raster, raw, part, interval, clip):
-            clips.append((interval, clip))
+        def lines(raster, raw, part, spec, clip):
+            clips.append((spec, clip))
             part.write_bytes(b"")
 
         for name in existing:
@@ -765,7 +855,7 @@ class TestContoursArchive(unittest.TestCase):
             mock.patch("build_nsw_dem.contour_lines", lines),
             mock.patch("build_nsw_dem.pack_contours", lambda *a: packed.append(a)),
         ):
-            contours_archive(Path("h"), work, work / "o.pmtiles", 20)
+            contours_archive(Path("h"), work, work / "o.pmtiles", UTAH_SPEC)
         return mosaics, clips, packed, commands
 
     # Mutation: no margin (`bx * tiles - 1` becomes `bx * tiles`): lines stop
@@ -789,10 +879,10 @@ class TestContoursArchive(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             _, clips, packed, _ = self.run_archive(Path(tmp))
-        ((interval, clip),) = clips
+        ((spec, clip),) = clips
         west, north = lonlat(1000, 2000, 12)
         east, south = lonlat(1001, 2001, 12)
-        self.assertEqual((interval, clip), (20, (west, south, east, north)))
+        self.assertEqual((spec, clip), (UTAH_SPEC, (west, south, east, north)))
         # The credit of the heights the contours came from.
         self.assertEqual(packed[0][2], "Contours derived from: USGS 3DEP")
 
@@ -893,41 +983,45 @@ class TestPackContours(unittest.TestCase):
         )
 
 
-class TestPositiveInt(unittest.TestCase):
-    # Mutation: a check of `< 0` in `positive_int`: 0 asks gdal_contour for no
-    # spacing, and a decimal (`--interval 0.5`) makes `cast(elev as integer) % 50`
-    # pick 50.5 m as a major line.
-    def test_only_a_whole_positive_number_of_metres(self):
-        import argparse
-
-        from build_nsw_dem import positive_int
-
-        self.assertEqual(positive_int("10"), 10)
-        for bad in ("0", "-5", "0.5", "ten", "", "\u00b2"):
-            with self.assertRaises(argparse.ArgumentTypeError, msg=bad):
-                positive_int(bad)
-
-    # Mutation: `--interval` wired to `type=float` again: the parser then lets
-    # 0.5 through to `contours_archive`.
-    def test_the_command_line_uses_it(self):
+class TestContoursArchiveCommand(unittest.TestCase):
+    def run_main(self, *region):
         import contextlib
         from unittest import mock
 
         import build_nsw_dem
 
-        def run(*interval):
-            argv = ["build_nsw_dem.py", "contours-archive", "h", "w", "o", *interval]
-            with (
-                mock.patch.object(sys, "argv", argv),
-                mock.patch("build_nsw_dem.contours_archive") as archive,
-                contextlib.redirect_stderr(io.StringIO()),
-            ):
-                build_nsw_dem.main()
-            return archive.call_args.args[3]
+        argv = ["build_nsw_dem.py", "contours-archive", "h", "w", "o", *region]
+        with (
+            mock.patch.object(sys, "argv", argv),
+            mock.patch("build_nsw_dem.contours_archive") as archive,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            build_nsw_dem.main()
+        return archive.call_args.args[3]
 
-        self.assertEqual(run("--interval", "20"), 20)
+    # Mutation: `--region` is parsed and then ignored (the default spec is
+    # always passed): a foot region's archive is cut in metres.
+    def test_the_region_names_the_spec_the_lines_are_cut_to(self):
+        from unittest import mock
+
+        import build_nsw_dem
+
+        self.assertEqual(self.run_main(), region("nsw")["contourSpec"])
+        with mock.patch.dict(
+            build_nsw_dem.__dict__,
+            {
+                "region": lambda rid: (
+                    {"contourSpec": UTAH_SPEC} if rid == "x" else region(rid)
+                )
+            },
+        ):
+            self.assertEqual(self.run_main("--region", "x"), UTAH_SPEC)
+
+    # Mutation: let the KeyError of an unknown region through: a bad name is a
+    # traceback instead of a sentence naming the region and the switch.
+    def test_an_unknown_region_is_refused_with_a_sentence(self):
         with self.assertRaises(SystemExit):
-            run("--interval", "0.5")
+            self.run_main("--region", "atlantis")
 
 
 class TestArchiveBlocks(unittest.TestCase):

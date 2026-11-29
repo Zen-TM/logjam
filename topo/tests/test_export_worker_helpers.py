@@ -220,6 +220,24 @@ class TestAreaExportRegion(unittest.TestCase):
         self.assertEqual(archives.call_args.args[2]["id"], "nsw")
         self.assertEqual(render.call_args.kwargs["top_zoom"], 15)
 
+    # Mutation: leave `spec=` out of the render_area call (or pass NSW's), and
+    # a Utah export is contoured in metres, or fails: render_area has no default
+    # spec. The mock accepts any call, so the kwarg is read off it.
+    def test_a_box_is_contoured_to_the_spec_of_the_region_it_is_in(self):
+        env = {"SIM_REGIONS": "1", "DB_HOST": "postgres"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            loaded = regions._load()
+        _, render = self.render((-112.98, 37.26, -112.95, 37.29), loaded)
+        self.assertEqual(
+            render.call_args.kwargs["spec"],
+            {"unit": "ft", "interval": 40, "majorEvery": 200},
+        )
+        _, render = self.render((150.30, -33.72, 150.32, -33.70))
+        self.assertEqual(
+            render.call_args.kwargs["spec"],
+            {"unit": "m", "interval": 10, "majorEvery": 50},
+        )
+
     # Mutation: read the archives of "no region" as NSW's, and a box in
     # Victoria is exported from archives that hold none of its ground.
     def test_a_box_no_region_touches_is_refused_with_the_sentence(self):

@@ -30,6 +30,42 @@ def failed(stderr: str) -> subprocess.CalledProcessError:
     return subprocess.CalledProcessError(1, ["pmtiles"], stderr=stderr)
 
 
+class TestContoursCommand(unittest.TestCase):
+    # Mutation: leave `--region` off the command: simulated Utah's contours are
+    # cut in metres (the default), and its clients label every line in feet.
+    # Or leave out `SIM_REGIONS=1`: the builder refuses the region it is asked for.
+    def test_the_lines_are_cut_to_the_regions_own_spec(self):
+        command = build.contours_command(
+            "simutah", Path("h.pmtiles"), Path("blocks"), Path("o.pmtiles")
+        )
+        self.assertEqual(command[:2], ["env", "SIM_REGIONS=1"])
+        self.assertEqual(command[command.index("--region") + 1], "simutah")
+        self.assertIn("contours-archive", command)
+        self.assertEqual(command[command.index("contours-archive") + 2], "blocks")
+
+    # Mutation: keep the blocks under `{rid}-contours` again: a rebuild after a
+    # region's spec changed finds the old spec's finished blocks, keeps them, and
+    # writes a foot archive of metre lines.
+    def test_the_blocks_are_kept_under_the_archives_own_name(self):
+        from unittest import mock
+
+        cfg = {
+            "contours": {"path": "master/contours/simutah-40ft.pmtiles"},
+            "heights": {"path": "master/dem/simutah.pmtiles"},
+        }
+        commands = []
+        with (
+            mock.patch.object(build, "written", lambda out, make: make(Path("t"))),
+            mock.patch.object(build, "run", lambda *c: commands.append(list(c))),
+        ):
+            build.contours("simutah", cfg, Path("/out"), Path("/out/work"))
+        (command,) = commands
+        self.assertEqual(
+            command[command.index("contours-archive") + 2],
+            "/out/work/simutah-40ft-blocks",
+        )
+
+
 class TestRetriable(unittest.TestCase):
     """What waiting can cure, and nothing else."""
 

@@ -15,8 +15,9 @@ archives are the ones of the region the box is exported from
 - slope: its slope archive at the same zoom, whole degrees (ADR 0039);
 - hillshade: `gdaldem hillshade` over the exported heights;
 - contours: the statewide build's own recipe (heights averaged to 10 m, a line
-  every 10 m) run over the exported heights, so the lines match the map's and
-  come out whole instead of cut at every tile edge.
+  at the region's `contourSpec` spacing, in its unit: every 10 m in NSW, every
+  40 ft in simulated Utah) run over the exported heights, so the lines match the
+  map's and come out whole instead of cut at every tile edge.
 
 Rasters are warped once into the grid of that region (the API names its EPSG
 on the job: MGA in NSW, NZTM in New Zealand, a UTM zone where no region is), at
@@ -69,15 +70,15 @@ from pmtiles.tile import (
 
 from build_nsw_dem import (
     CONTOUR_CELL_M,
-    CONTOUR_INTERVAL_M,
     CONTOUR_LAYER,
-    CONTOUR_MAJOR_M,
     CONTOUR_ZOOMS,
     FETCH_THREADS,
     HALF_WORLD_M,
     NODATA,
     SLOPE_NODATA,
     ZMAX,
+    contour_height,
+    contour_step,
     tile_range,
 )
 from build_nsw_dem import write_mosaic as _write_mosaic
@@ -451,10 +452,12 @@ def make_layers(
     cell: int = CELL_M,
     cutline: Optional[Path] = None,
     credit: Optional[str] = None,
+    spec: dict,
 ) -> Made:
     """Every requested layer as a file in the grid `epsg`, in `work`: the
     region's, at `zoom` and `cell` (z15 and 5 m by default), or an area's at its
-    own, cut to its survey."""
+    own, cut to its survey. Contours are cut to `spec`, the region's
+    `contourSpec`."""
     steps = plan(layers)
     if epsg is None:
         epsg = mga_epsg((bbox[0] + bbox[2]) / 2)
@@ -511,12 +514,24 @@ def make_layers(
             "-co", "COMPRESS=DEFLATE", "-co", "BIGTIFF=IF_SAFER",
             str(rasters["heights"]), str(smooth),
         )  # fmt: skip
+        feet = spec["unit"] == "ft"
+        # A foot line is cut at its metre equivalent into a scratch layer and
+        # written back in whole feet (`contour_height`).
+        cut = work / "contours-raw.gpkg" if feet else contours
         run(
-            "gdal_contour", "-q", "-a", "elev", "-i", str(CONTOUR_INTERVAL_M),
-            "-snodata", str(NODATA), "-f", "GPKG", "-nln", "contours",
-            "-lco", f"DESCRIPTION={credit}",
-            str(smooth), str(contours),
+            "gdal_contour", "-q", "-a", "elev", "-i", contour_step(spec),
+            "-snodata", str(NODATA), "-f", "GPKG", "-nln", "cont" if feet else "contours",
+            *([] if feet else ["-lco", f"DESCRIPTION={credit}"]),
+            str(smooth), str(cut),
         )  # fmt: skip
+        if feet:
+            run(
+                "ogr2ogr", "-q", "-f", "GPKG", "-dialect", "SQLITE", "-nln", "contours",
+                "-lco", f"DESCRIPTION={credit}",
+                "-sql", f"select {contour_height(spec)} as elev, geom from cont",
+                str(contours), str(cut),
+            )  # fmt: skip
+            cut.unlink()
         smooth.unlink()
     for name in [n for n in rasters if n not in layers]:
         rasters.pop(name).unlink()
@@ -645,18 +660,21 @@ def styled_tile(cog: Path, colours: np.ndarray, z: int, x: int, y: int) -> Image
 STYLE_SLOPE_BANDS = "slopeBands"
 
 
-def mbtiles_settings(style: dict) -> dict:
+def mbtiles_settings(style: dict, spec: dict) -> dict:
     """The pipeline's render settings for an export's style snapshot: the
     statewide contours' colours, widths and label size, and the account's
-    slope bands. Contours step as the map's do: 50 m lines from z11, every
-    10 m from z14, down to a 1 m area's z17."""
+    slope bands. Contours step as the map's do: the major lines (`majorEvery`
+    of the region's `contourSpec`) from z11, every `interval` from z14, down to
+    a 1 m area's z17, labelled in the spec's unit. A band's `intervalM` is a
+    height in that unit."""
     settings = _vector_style_to_render_settings(style)
+    settings["contours"]["unit"] = spec["unit"]
     settings["contours"]["zoomBands"] = [
         {"zoomMin": MBTILES_ZOOMS[0], "zoomMax": CONTOUR_ZMAX - 1,
-         "intervalM": CONTOUR_MAJOR_M, "majorEveryN": 1},
+         "intervalM": spec["majorEvery"], "majorEveryN": 1},
         {"zoomMin": CONTOUR_ZMAX, "zoomMax": max(AREA_CELL_M),
-         "intervalM": CONTOUR_INTERVAL_M,
-         "majorEveryN": CONTOUR_MAJOR_M // CONTOUR_INTERVAL_M},
+         "intervalM": spec["interval"],
+         "majorEveryN": spec["majorEvery"] // spec["interval"]},
     ]  # fmt: skip
     if style.get(STYLE_SLOPE_BANDS):
         settings["slope"]["bands"] = style[STYLE_SLOPE_BANDS]
@@ -768,6 +786,7 @@ def area_made(
     epsg: int,
     statewide_credit: str,
     name: str,
+    spec: dict,
 ) -> Optional[Made]:
     """An area's own rasters over the part of the box its survey covers, at
     its cell and cut to its footprint, so its 5 m fill stays out. None when
@@ -800,7 +819,7 @@ def area_made(
         made = make_layers(
             archives, part, layers, sub,
             epsg=epsg, zoom=area.zmax, cell=AREA_CELL_M[area.zmax],
-            cutline=cutline, credit=credit,
+            cutline=cutline, credit=credit, spec=spec,
         )  # fmt: skip
     except AreaOutsideTerrain:  # no tile of the area's archive in the box
         shutil.rmtree(sub)  # so the next area takes this name
@@ -840,12 +859,15 @@ def render_mbtiles(
     work: Path,
     areas: Sequence[AreaSource] = (),
     top_zoom: int = ZMAX,
+    *,
+    spec: dict,
 ) -> Path:
     """The box as one MBTiles, drawn with the export's style snapshot. Each
     tile reads the one archive the map would (`tile_archive`): the region's,
     or an area down to its zmax, with z17 tiles inside a 1 m area. `top_zoom`
     is the deepest zoom of the region's archives; the mosaics under the tiles
-    are read at the zoom `export_zoom` picks from it, to z16 at most."""
+    are read at the zoom `export_zoom` picks from it, to z16 at most. The
+    contour lines are drawn at `spec`'s heights, in its unit."""
     heights_reader = Archive(archives["heights"])
     attribution = heights_reader.metadata().get("attribution")
     if not attribution:
@@ -859,7 +881,7 @@ def render_mbtiles(
         heights_reader, bbox, zoom
     ):
         raise AreaOutsideTerrain("no heights tiles in the box")
-    settings = mbtiles_settings(style)
+    settings = mbtiles_settings(style, spec)
     # Each raster layer's COG and its colour table.
     rasters: Dict[str, Tuple[Path, np.ndarray]] = {}
     if "hillshade" in layers:
@@ -1051,29 +1073,33 @@ def render_area(
     areas: Sequence[AreaSource] = (),
     epsg: Optional[int] = None,
     top_zoom: int = ZMAX,
+    *,
+    spec: dict,
 ) -> Path:
     """`style` is the export's style snapshot, which only an MBTiles draws.
     `areas` are the sharpened areas the API chose, in the router's order,
     each with its archives. `epsg` is the grid the API chose for the box
     (the MGA zone of its centre when a job has none: `mga_epsg`). `top_zoom`
-    is the deepest zoom of the region's archives (`region_top_zoom`)."""
+    is the deepest zoom of the region's archives (`region_top_zoom`). `spec` is
+    the region's `contourSpec`: a GeoPackage's lines and an MBTiles' are cut or
+    drawn at it, in its unit."""
     allowed = LAYERS_BY_FORMAT.get(fmt)
     if allowed is None or not layers or any(l not in allowed for l in layers):
         raise AreaExportError(f"bad request: {fmt} {layers}")
     if fmt == "mbtiles":
         return render_mbtiles(
-            archives, bbox, layers, style or {}, work, areas, top_zoom
+            archives, bbox, layers, style or {}, work, areas, top_zoom, spec=spec
         )
     epsg = epsg or mga_epsg((bbox[0] + bbox[2]) / 2)
     zoom, cell = export_zoom(top_zoom, bbox)
     statewide = make_layers(
-        archives, bbox, layers, work, epsg=epsg, zoom=zoom, cell=cell
+        archives, bbox, layers, work, epsg=epsg, zoom=zoom, cell=cell, spec=spec
     )
     mades = [statewide]
     for area, arch in areas:
         made = area_made(
             area, arch, bbox, layers, work, epsg, statewide.credit,
-            f"sharpened-{len(mades)}",
+            f"sharpened-{len(mades)}", spec,
         )  # fmt: skip
         if made is not None:
             mades.append(made)

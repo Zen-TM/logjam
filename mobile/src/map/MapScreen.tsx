@@ -114,6 +114,7 @@ import {
   type TerrainLayerKey,
   type CarrierId,
   type TerrainSwitchKey,
+  contourSpecOf,
   nswContourStyle,
   MAP_INK,
   TRIP_PLAN_PAGE,
@@ -5294,6 +5295,8 @@ export function MapScreen({
     () => nswContourStyle(renderedBasemapId),
     [renderedBasemapId],
   );
+  // The lines of the region the map shows are cut to its own spec.
+  const contourSpec = contourSpecOf(terrainRegion);
 
   // The ground band, bottom to top: topo overlays, GeoPDFs, vector imports.
   // Listed by id and anchored layer-to-layer under the saved routes, NOT by
@@ -5312,7 +5315,11 @@ export function MapScreen({
   }));
   const terrainLayerIds: Record<TerrainLayerKey, string[]> = {
     contours: contoursResolved.flatMap((r) =>
-      topoVectorLayerIds(`terrain-contours-${r.key}`, nswContoursStyle),
+      topoVectorLayerIds(
+        `terrain-contours-${r.key}`,
+        nswContoursStyle,
+        contourSpec,
+      ),
     ),
     slope: slopeResolved.map((r) => `terrain-slope-${r.key}`),
     land: landResolved.flatMap((r) => [
@@ -5653,6 +5660,7 @@ export function MapScreen({
               sourceID={sourceIdFor(r.key)}
               beforeIds={groundBefore}
               vectorStyle={nswContoursStyle}
+              spec={contourSpec}
               minzoom={r.layerMinZoom ?? 0}
               maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
             />

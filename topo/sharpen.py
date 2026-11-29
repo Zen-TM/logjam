@@ -17,8 +17,9 @@ OUT receives:
 
   heights.pmtiles   terrarium heights, z15 to zmax, a mean pyramid (ADR 0030)
   slope.pmtiles     terrarium slope in degrees, z15 to zmax, a max pyramid (ADR 0039)
-  contours.pmtiles  10 m contours at z14, the statewide archive's schema;
-                    absent when no 10 m level crosses the area
+  contours.pmtiles  contours at z14 in the region's own spacing and unit
+                    (`contourSpec`), the statewide archive's schema;
+                    absent when no contour level crosses the area
   footprint.geojson where the survey has ground
   sharpen.json      zmax, the tile range, coverage, ground kind, extraction
                     month, and the credit the clients show
@@ -1094,18 +1095,19 @@ def raster_archives(work: Path, out: Path, tiles15, zmax: int, attribution: str)
         )
 
 
-def contour_archive(work: Path, out: Path, attribution: str) -> bool:
-    """10 m contours of the blocks' filled heights, as the statewide archive
-    has them: one `contours` layer, an `elev` attribute, at z14 only. False,
-    and no archive, when no 10 m level crosses the area: the statewide
-    contours then show there (tests/test_sharpen.py `TestContourArchive`)."""
+def contour_archive(work: Path, out: Path, attribution: str, spec: dict) -> bool:
+    """Contours of the blocks' filled heights, cut to `spec` (the region's
+    `contourSpec`) as the statewide archive has them: one `contours` layer, an
+    `elev` attribute in the spec's unit, at z14 only. False, and no archive,
+    when no level crosses the area: the statewide contours then show there
+    (tests/test_sharpen.py `TestContourArchive`)."""
     from pmtiles.convert import mbtiles_to_pmtiles
 
     vrt = work / "contours.vrt"
     pipeline.gdal.BuildVRT(str(vrt), sorted(str(p) for p in work.glob("contour-*.tif")))
     raw = work / "contours.raw.gpkg"
     lines = work / "contours.gpkg"
-    dem.contour_lines(vrt, raw, lines, run=run)
+    dem.contour_lines(vrt, raw, lines, run=run, spec=spec)
     mbtiles = out / "contours.mbtiles"
     mbtiles.unlink(missing_ok=True)
     z = CONTOUR_ZOOM
@@ -1262,8 +1264,8 @@ def sharpen(args) -> dict:
                 pipeline._write_progress(n, len(blocks), "tiles")
         with bench.step("Archives", key="archives"):
             raster_archives(blocks_dir, out, tiles15, zmax, attribution)
-            if not contour_archive(blocks_dir, out, attribution):
-                log.info("No 10 m contour crosses the area: no contour archive")
+            if not contour_archive(blocks_dir, out, attribution, region["contourSpec"]):
+                log.info("No contour level crosses the area: no contour archive")
 
     result = sharpen_result(zmax, tiles15, coverage, kind, extracted, attribution)
     (out / "sharpen.json").write_text(json.dumps(result))

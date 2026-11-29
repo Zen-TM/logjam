@@ -2,6 +2,8 @@
 // (`MAP_LAYERS`), one switch per layer of the shape of the ground, listed top
 // of the map first (`TERRAIN_LAYER_KEYS` in terrain.ts, which both clients
 // also stack them by).
+import type { ContourSpec } from "../regions.js";
+import { formatContourInterval } from "../units.js";
 import type { ScreenContract } from "./types.js";
 import { WEATHER } from "./weather.js";
 
@@ -109,8 +111,8 @@ export const MAP_TERRAIN = {
     weatherOutOfDate: WEATHER.copy.outOfDate,
     slopeBands: "Slope bands",
     // One sentence under each switch. Slope's colours are the account's bands,
-    // so its key is `slopeLegendRows`, behind the row's help button.
-    contoursHint: "A line every 10 m of height",
+    // so its key is `slopeLegendRows`, behind the row's help button. The
+    // contours' is `terrainHint`'s: it names the region's own spacing.
     slopeHint: "Coloured by steepness",
     hillshadeHint: "Ridges and gullies stand out",
     slopeAbout: "About slope",
@@ -126,3 +128,18 @@ export const MAP_TERRAIN = {
     notHere: "Not available here",
   },
 } as const satisfies ScreenContract;
+
+/**
+ * The sentence under a Terrain switch: Contours says the spacing of the region
+ * in view, in the unit its archive is cut in ("A line every 10 m of height",
+ * "A line every 40 ft of height"); the others are `copy`'s. Guard:
+ * `contracts.test.ts` ("writes the contours' hint from the region's spec").
+ */
+export function terrainHint(
+  key: "contours" | "slope" | "hillshade",
+  spec: ContourSpec,
+): string {
+  return key === "contours"
+    ? `A line every ${formatContourInterval(spec)} of height`
+    : MAP_TERRAIN.copy[`${key}Hint`];
+}
