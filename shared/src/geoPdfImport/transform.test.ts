@@ -12,6 +12,7 @@ import {
   validVp,
   type TestPdfValue,
 } from "./__fixtures__/buildTestPdf";
+import { wrapLon } from "../placeGeo";
 import { parseGeoPdfGeoref, type GeoPdfViewport } from "./parseGeoref";
 import { buildGeoTransform } from "./transform";
 
@@ -300,7 +301,9 @@ describe("buildGeoTransform — a sheet across the 180° line", () => {
 
   // Mutation: take `+over` off WEB_MERCATOR (the east edge lands a world
   // away and the corners miss by thousands of kilometres); drop the `lonNear`
-  // in `planeToLonLat` and the UTM case reads its east edge as -179.95.
+  // in `planeToLonLat` and the UTM case reads its east edge as -179.95; drop it
+  // in `lonLatToPlane` and a longitude wrapped into [-180, 180] lands a world
+  // away from the page.
   for (const [label, sheet, planeCrs] of cases) {
     it(`places the corners and the centre of a sheet with its ${label}`, async () => {
       const parsed = await parseGeoPdfGeoref(
@@ -317,9 +320,11 @@ describe("buildGeoTransform — a sheet across the 180° line", () => {
         const g = t.pageToLonLat(pagePt);
         expect(Math.abs(g.lon - want.lon)).toBeLessThan(tol);
         expect(Math.abs(g.lat - want.lat)).toBeLessThan(tol);
-        const back = t.lonLatToPage(want);
-        expect(Math.abs(back.x - pagePt.x)).toBeLessThan(0.1);
-        expect(Math.abs(back.y - pagePt.y)).toBeLessThan(0.1);
+        for (const lonLat of [want, { ...want, lon: wrapLon(want.lon) }]) {
+          const back = t.lonLatToPage(lonLat);
+          expect(Math.abs(back.x - pagePt.x)).toBeLessThan(0.1);
+          expect(Math.abs(back.y - pagePt.y)).toBeLessThan(0.1);
+        }
       });
       const centre = t.pageToLonLat({ x: (28 + 393) / 2, y: (28 + 270) / 2 });
       expect(Math.abs(Math.abs(centre.lon) - 180)).toBeLessThan(1e-6);

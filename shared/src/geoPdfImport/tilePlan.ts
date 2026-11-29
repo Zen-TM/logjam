@@ -19,7 +19,7 @@ import type { GeoTransform, XY } from "./transform.js";
  * a DIFFERENT list, which finishes as `ready` with holes in the middle of the
  * map. `resumableFrom` is the guard; this constant is what it compares.
  */
-export const GEOPDF_PARSER_VERSION = 2;
+export const GEOPDF_PARSER_VERSION = 3;
 
 /**
  * Hard ceiling on base tiles for one import, for the same reason the region

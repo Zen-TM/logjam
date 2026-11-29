@@ -310,7 +310,8 @@ export function buildGeoTransform(vp: GeoPdfViewport): GeoTransform {
     return { lon: lonNear(lon, centre[0]), lat };
   };
   const lonLatToPlane = (g: LonLat): XY => {
-    const [x, y] = wgs84ToPlane.forward([g.lon, g.lat]);
+    // A longitude arrives in [-180, 180]; the plane holds the sheet's copy.
+    const [x, y] = wgs84ToPlane.forward([lonNear(g.lon, centre[0]), g.lat]);
     return { x, y };
   };
   const pageToLonLat = (p: XY): LonLat => planeToLonLat(pageToPlane(p));

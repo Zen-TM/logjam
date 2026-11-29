@@ -358,10 +358,14 @@ describe("buildTilePlan — a sheet across the 180° line", () => {
 
 describe("mbtilesBounds", () => {
   // Mutation: return the box as it is and the metadata states an east of
-  // 180.05, which the format does not hold.
+  // 180.05, which the format does not hold; test only `box.east > 180` in
+  // `mbtilesBounds` and a sheet west of -180 is stated as -180.05.
   it("states a sheet across the 180° line as the whole width", () => {
     expect(
       mbtilesBounds({ west: 179.95, south: -17.1, east: 180.05, north: -17 }),
+    ).toEqual({ bounds: "-180,-17.1,180,-17", centre: "-180,-17.05" });
+    expect(
+      mbtilesBounds({ west: -180.05, south: -17.1, east: -179.95, north: -17 }),
     ).toEqual({ bounds: "-180,-17.1,180,-17", centre: "-180,-17.05" });
     const plain = mbtilesBounds({
       west: 150.2,

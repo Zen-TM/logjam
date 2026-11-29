@@ -311,6 +311,19 @@ describe("parseGeoPdfGeoref — error codes", () => {
     expect(got).toEqual([-180.05, -179.95, -179.95, -180.05]);
   });
 
+  // A sheet wider than 180° is not a crossing: its longitudes already grow with
+  // the page, so unwrapping would mirror it into a 20° box. Mutation: unwrap
+  // every point further than 180° from the first (the `crossing` test dropped
+  // to its first clause), and both sheets change.
+  it.each([
+    ["wider than half the world", -170, 170],
+    ["the whole world", -180, 180],
+  ])("keeps a sheet %s as written", async (_name, west, east) => {
+    const { vp, lons: got } = await lons(acrossLine(west, east));
+    expect(got).toEqual([west, east, east, west]);
+    expect(vp.quirks).toEqual([]);
+  });
+
   // Mutation: lower MAX_GPTS_LON_DEG to 180 + GPTS_CLAMP_EPSILON_DEG and the
   // sheets above are refused; raise it past 400 and this one is read.
   it("MALFORMED_GEOREF on a longitude beyond a turn", async () => {

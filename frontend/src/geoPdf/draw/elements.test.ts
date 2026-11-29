@@ -6,6 +6,7 @@ import {
   drawCompass,
   drawGridLabel,
   drawGridLines,
+  drawPlaceMarkers,
   drawScaleBar,
 } from "./elements";
 
@@ -294,6 +295,69 @@ describe("a sheet over the date line", () => {
       expect(y).toBeGreaterThan(-200);
       expect(y).toBeLessThan(1200);
     }
+  });
+
+  // Mutation: print `lon.toFixed(4)` as it was, and the far half reads
+  // 180.0167° and -180.0333° instead of the longitudes the world uses.
+  it.each([
+    ["in the copy east of 180", 179.95, 180.05],
+    ["in the copy west of -180", -180.05, -179.95],
+  ])("labels its longitudes in [-180, 180] %s", (_name, west, east) => {
+    const { ctx, ops } = recorder();
+    drawGridLines(
+      ctx,
+      {
+        extent: { north: -17, south: -17.1, east, west },
+        scale: 25000,
+        elements: { gridLines: "latlon" },
+      } as GeoPdfConfig,
+      1000,
+      1000,
+      150,
+    );
+    const lonLabels = ops
+      .filter((o) => o.op === "fill" && o.y < 100)
+      .map((o) => o.text);
+    for (const label of lonLabels) {
+      expect(Math.abs(parseFloat(label))).toBeLessThanOrEqual(180);
+    }
+    expect(lonLabels).toContain("180.0000°");
+    expect(lonLabels.length).toBeGreaterThanOrEqual(3);
+  });
+
+  // Mutation: take the `lonNear` out of `latLonToCanvasPx`, and the marker on
+  // the far half of the line lands a world off the sheet and is skipped.
+  it.each([
+    ["in the copy east of 180", 179.95, 180.05],
+    ["in the copy west of -180", -180.05, -179.95],
+  ])("draws a place on each side of the line %s", (_name, west, east) => {
+    const { ctx } = recorder();
+    const arcs: [number, number][] = [];
+    Object.assign(ctx, {
+      arc: (x: number, y: number) => arcs.push([x, y]),
+    });
+    const marker = (lon: number) => ({
+      lat: -17.05,
+      lon,
+      name: "Made-up",
+      color: "owned" as const,
+    });
+    drawPlaceMarkers(
+      ctx,
+      {
+        extent: { north: -17, south: -17.1, east, west },
+        scale: 100000,
+        placeMarkers: [marker(179.98), marker(-179.98), marker(0)],
+      } as GeoPdfConfig,
+      1000,
+      1000,
+      150,
+    );
+    expect(arcs).toHaveLength(2);
+    const xs = arcs.map(([x]) => x).sort((a, b) => a - b);
+    // 0.1° wide: 0.02° from the line is 200 px either side of the middle.
+    expect(xs[0]).toBeCloseTo(300, 0);
+    expect(xs[1]).toBeCloseTo(700, 0);
   });
 });
 

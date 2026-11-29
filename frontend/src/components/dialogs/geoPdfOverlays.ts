@@ -1,5 +1,6 @@
 import {
   isOverlayTerrainKey,
+  lonOverlap,
   TERRAIN_LAYER_KEYS,
   VALID_GEOPDF_OVERLAY_NAMES,
   takesContours,
@@ -46,9 +47,9 @@ export function footprintOverlaps(
     north = Math.max(north, y!);
   }
   if (!Number.isFinite(west)) return true;
+  // A footprint is in [-180, 180]; the area may be a world copy over.
   return (
-    east > area.west &&
-    west < area.east &&
+    (lonOverlap(area.west, area.east, west, east) ?? 0) > 0 &&
     north > area.south &&
     south < area.north
   );

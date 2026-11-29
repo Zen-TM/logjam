@@ -6,6 +6,8 @@ import {
   chooseMainViewport,
 } from "@logjam/shared/dist/geoPdfImport/parseGeoref.js";
 import { buildGeoTransform } from "@logjam/shared/dist/geoPdfImport/transform.js";
+import { buildTilePlan } from "@logjam/shared/dist/geoPdfImport/tilePlan.js";
+import { wrapLon } from "@logjam/shared";
 import {
   PDFArray,
   PDFDocument,
@@ -140,6 +142,45 @@ describe("buildGeoPdf round trip", () => {
     const corner = t.pageToLonLat({ x: 28, y: 270 });
     expect(corner.lon).toBeCloseTo(EXTENT.west, 9);
     expect(corner.lat).toBeCloseTo(EXTENT.north, 9);
+  });
+});
+
+describe("buildGeoPdf round trip across the 180° line", () => {
+  // Mutation: take the `lonNear` out of the importer's `lonLatToPlane` and the
+  // sheet west of -180 misses its corner; write the planned tile as `tx`
+  // without `wrapTileX` and the tiles leave [0, 2^z).
+  it.each([
+    ["east of 180", 179.95, 180.05],
+    ["west of -180", -180.05, -179.95],
+  ])("the importer reads the writer's sheet %s", async (_name, west, east) => {
+    const extent = { north: -17, south: -17.1, west, east };
+    const parsed = await parseGeoPdfGeoref(
+      await buildGeoPdf(input({ extent })),
+    );
+    const page = parsed.pages[0];
+    const viewport = page.viewports[chooseMainViewport(page)];
+    expect(viewport.quirks).toEqual([]);
+    const t = buildGeoTransform(viewport);
+    expect(t.wgs84Bounds.west).toBeCloseTo(west, 9);
+    expect(t.wgs84Bounds.east).toBeCloseTo(east, 9);
+    // The stored longitude of a place reads onto the same page point.
+    const corner = t.lonLatToPage({ lon: wrapLon(west), lat: -17 });
+    expect(corner.x).toBeCloseTo(28, 3);
+    expect(corner.y).toBeCloseTo(270, 3);
+    const plan = buildTilePlan(t, [
+      { x: 28, y: 28 },
+      { x: 393, y: 28 },
+      { x: 393, y: 270 },
+      { x: 28, y: 270 },
+    ]);
+    const world = 2 ** plan.zMax;
+    expect(plan.tiles.length).toBeGreaterThan(0);
+    for (const tile of plan.tiles) {
+      expect(tile.x).toBeGreaterThanOrEqual(0);
+      expect(tile.x).toBeLessThan(world);
+    }
+    expect(plan.tiles.some((tile) => tile.x < world / 2)).toBe(true);
+    expect(plan.tiles.some((tile) => tile.x >= world / 2)).toBe(true);
   });
 });
 

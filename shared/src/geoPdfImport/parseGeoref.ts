@@ -107,6 +107,37 @@ const MAX_GPTS_LON_DEG = 360;
 
 const name = PDFName.of.bind(PDFName);
 
+/**
+ * Whether the points map page to (lon, lat) the way a map does (positive) or
+ * mirrored (negative): the sign of the page's turn from the first point to the
+ * farthest-off-line third, times the same turn in (lon, lat). 0 when the
+ * longitudes collapse.
+ */
+function geoOrientation(
+  pts: readonly {
+    pagePt: { x: number; y: number };
+    lat: number;
+    lon: number;
+  }[],
+  lonOf: (lon: number) => number,
+): number {
+  const [a, b] = pts;
+  let best = 0;
+  let sign = 0;
+  for (const c of pts.slice(2)) {
+    const page =
+      (b.pagePt.x - a.pagePt.x) * (c.pagePt.y - a.pagePt.y) -
+      (b.pagePt.y - a.pagePt.y) * (c.pagePt.x - a.pagePt.x);
+    if (Math.abs(page) <= best) continue;
+    const geo =
+      (lonOf(b.lon) - lonOf(a.lon)) * (c.lat - a.lat) -
+      (b.lat - a.lat) * (lonOf(c.lon) - lonOf(a.lon));
+    best = Math.abs(page);
+    sign = Math.sign(page) * Math.sign(geo);
+  }
+  return sign;
+}
+
 function resolve(
   ctx: PDFContext,
   obj: PDFObject | undefined,
@@ -246,11 +277,14 @@ function parseViewport(
     if (legacyPageNormalised) quirks.push("logjam-legacy-lpts");
   }
 
-  const controlPoints: GeoPdfControlPoint[] = [];
-  const lon0 = gpts[1];
+  const rawPoints: {
+    pagePt: { x: number; y: number };
+    lat: number;
+    lon: number;
+  }[] = [];
   for (let i = 0; i < gpts.length; i += 2) {
-    let lat = gpts[i];
-    let lon = gpts[i + 1];
+    const lat = gpts[i];
+    const lon = gpts[i + 1];
     if (
       Math.abs(lat) > 90 + GPTS_CLAMP_EPSILON_DEG ||
       Math.abs(lon) > MAX_GPTS_LON_DEG
@@ -260,20 +294,6 @@ function parseViewport(
         "GPTS coordinate out of range",
       );
     }
-    // A sheet across the 180° line is written either way (east edge as 180.05
-    // or as -179.95); both come out continuous from the first point, the way
-    // Logjam Web writes them. A longitude past 180 by more than the epsilon is
-    // that crossing, never an overshoot to clamp. Guard: "a sheet across the
-    // 180° line" in parseGeoref.test.ts.
-    if (Math.abs(lon - lon0) > 180) lon = lon0 + wrapLon(lon - lon0);
-    const lonOvershoot =
-      Math.abs(lon) > 180 && Math.abs(lon) <= 180 + GPTS_CLAMP_EPSILON_DEG;
-    if (Math.abs(lat) > 90 || lonOvershoot) {
-      lat = Math.max(-90, Math.min(90, lat));
-      if (lonOvershoot) lon = Math.max(-180, Math.min(180, lon));
-      if (!quirks.includes("gpts-out-of-range"))
-        quirks.push("gpts-out-of-range");
-    }
     const u = lpts[i];
     const v = lpts[i + 1];
     const pagePt = legacyPageNormalised
@@ -282,8 +302,37 @@ function parseViewport(
           x: bboxPt.x0 + u * (bboxPt.x1 - bboxPt.x0),
           y: bboxPt.y0 + v * (bboxPt.y1 - bboxPt.y0),
         };
-    controlPoints.push({ pagePt, lonLat: { lon, lat } });
+    rawPoints.push({ pagePt, lat, lon });
   }
+
+  // A sheet across the 180° line is written either way (east edge as 180.05 or
+  // as -179.95); both come out continuous from the first point, the way Logjam
+  // Web writes them. Longitudes far apart are the crossing only where the
+  // points as written run against the page (a map's longitude grows with page
+  // x) and unwrapping puts that right; a sheet written 340° wide stays as
+  // written. Guard: "a sheet across the 180° line" in parseGeoref.test.ts.
+  const lon0 = rawPoints[0].lon;
+  const unwrap = (lon: number) => lon0 + wrapLon(lon - lon0);
+  const crossing =
+    rawPoints.some((pt) => Math.abs(pt.lon - lon0) > 180) &&
+    geoOrientation(rawPoints, (lon) => lon) < 0 &&
+    geoOrientation(rawPoints, unwrap) > 0;
+
+  const controlPoints: GeoPdfControlPoint[] = rawPoints.map((pt) => {
+    let { lat, lon } = pt;
+    if (crossing) lon = unwrap(lon);
+    // A longitude past 180 by more than the epsilon is a crossing, never an
+    // overshoot to clamp.
+    const lonOvershoot =
+      Math.abs(lon) > 180 && Math.abs(lon) <= 180 + GPTS_CLAMP_EPSILON_DEG;
+    if (Math.abs(lat) > 90 || lonOvershoot) {
+      lat = Math.max(-90, Math.min(90, lat));
+      if (lonOvershoot) lon = Math.max(-180, Math.min(180, lon));
+      if (!quirks.includes("gpts-out-of-range"))
+        quirks.push("gpts-out-of-range");
+    }
+    return { pagePt: pt.pagePt, lonLat: { lon, lat } };
+  });
 
   // Collinear control points cannot anchor an affine fit.
   const [p0, p1] = [controlPoints[0].pagePt, controlPoints[1].pagePt];

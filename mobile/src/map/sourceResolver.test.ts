@@ -357,8 +357,12 @@ describe("imports (always local)", () => {
   });
 
   // Mutation: drop the `artifact.bbox[2] <= 180` test in `localArtifactSource`
-  // and the box past 180 goes to the tile source as its bounds.
-  it("leaves `bounds` off a sheet across the 180° line", () => {
+  // and the box east of 180 goes to the tile source as its bounds; drop the
+  // `artifact.bbox[0] >= -180` test and the box west of -180 does.
+  it.each([
+    ["east of 180", [179.95, -17.1, 180.05, -17]],
+    ["west of -180", [-180.05, -17.1, -179.95, -17]],
+  ])("leaves `bounds` off a sheet across the 180° line, %s", (_name, bbox) => {
     const [r] = resolveMapSource(
       { kind: "geopdf-import", importId: "imp1" },
       ctx({
@@ -368,7 +372,7 @@ describe("imports (always local)", () => {
             kind: "geopdf-import",
             logicalKey: "imp1",
             format: "mbtiles",
-            bbox: [179.95, -17.1, 180.05, -17],
+            bbox: bbox as [number, number, number, number],
           }),
         ],
       }),
