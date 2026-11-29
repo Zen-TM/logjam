@@ -33,8 +33,8 @@ import {
  * The hillshade's intensity for every source of the group: faded in once from
  * the region's first zoom, not from the zoom a source's own tiles start at, or
  * each band of the world tier (visible for one zoom) would fade 0 to 0.5 and
- * reset at every zoom. Guard: `terrainRoutes.test.ts` ("fades every hillshade
- * source from the region's first zoom").
+ * reset at every zoom. Guard: `terrainRoutes.test.ts` ("hillshadeShading": "is
+ * the one fade from the region's first zoom, for every hillshade source").
  */
 export function hillshadeShading(hillshadeMinZoom: number): number {
   return hillshadeExaggeration(hillshadeMinZoom) as unknown as number;
@@ -172,6 +172,10 @@ export function terrainRoutes<A extends RoutedTerrain>(
  * is shallower than `z`, the tiles are those whose ancestor there is inside,
  * the world's own granularity (a source's bounds cut no finer than its tile
  * zoom).
+ * Guard: `terrainRoutes.test.ts` ("tilesInside and tilesOutside": "split the
+ * tiles of a zoom into those wholly inside the claim and those that are not,
+ * once each", "keeps a deeper zoom to the tiles whose ancestor at `judgedAt`
+ * is inside").
  */
 export function tilesInside(
   z: number,

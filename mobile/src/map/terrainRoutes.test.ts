@@ -5,6 +5,8 @@ import {
   claimAt,
   claimMeets,
   hillshadeExaggeration,
+  layerIn,
+  NSW_REGION,
   TERRAIN_ROUTED_FROM,
   terrainTileArchive,
   type SharpenedArea,
@@ -285,6 +287,23 @@ describe("hillshadeShading", () => {
         true,
       );
     expect(hillshadeShading(8)).toEqual(hillshadeExaggeration(8));
+  });
+
+  // Mutation: declare NSW's hillshade `minzoom` at 15 (`terrain.hillshade` in
+  // regions.ts), and an area's ground over NSW is shaded dimmer at z15 than
+  // the statewide ground beside it: the dip the one fade removes.
+  it("shades an area's z15 and z16 ground over NSW at the statewide strength", () => {
+    const fade = hillshadeShading(
+      layerIn(NSW_REGION, "hillshade")!.minzoom,
+    ) as unknown as [string, unknown, unknown, ...number[]];
+    const [, , , zoom0, from, zoom1, to] = fade;
+    const at = (z: number) =>
+      from +
+      (to - from) * Math.min(1, Math.max(0, (z - zoom0) / (zoom1 - zoom0)));
+    expect(at(14)).toBe(0.5);
+    expect(at(15)).toBe(0.5);
+    expect(at(16)).toBe(0.5);
+    expect(zoom0).toBeLessThan(15);
   });
 });
 

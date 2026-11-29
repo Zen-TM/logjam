@@ -1666,6 +1666,8 @@ export function MapScreen({
   // Lit from the map, not the default viewport: MapLibre Native uploads a
   // viewport light once (hillshade_layer_tweaker.cpp), so the shading would
   // depend on the bearing the layer mounted at. One paint for every source.
+  // Guard: `terrainRoutes.test.ts` ("hillshadeShading": "is the one fade from
+  // the region's first zoom, for every hillshade source").
   const hillshadePaint = {
     "hillshade-illumination-anchor": "map",
     "hillshade-exaggeration": hillshadeShading(hillshadeMinZoom),
@@ -1839,6 +1841,11 @@ export function MapScreen({
         : null,
     [weatherDrawn, weather.file, weather.base, weather.wind, weather.now],
   );
+  // The view picks which saved clip draws offline and nothing online, where
+  // each pan would otherwise route the hillshade and slope over the world tier
+  // again and rewrite their TileJSONs. Guard: `sharpenedWiring.test.ts` ("the
+  // map": "re-resolves the hillshade and slope on a pan only offline").
+  const terrainViewport = connectivity === "online" ? null : viewportBbox;
   const slopeResolved = useMemo(
     () =>
       terrainLayers.slope
@@ -1848,14 +1855,14 @@ export function MapScreen({
                 kind: "terrain",
                 layer: "slope",
                 region: terrainRegion,
-                viewport: viewportBbox,
+                viewport: terrainViewport,
               },
               ctx,
             ).filter((r) => r.status === "ok"),
             areasEpoch,
           )
         : [],
-    [terrainLayers.slope, terrainRegion, viewportBbox, ctx, areasEpoch],
+    [terrainLayers.slope, terrainRegion, terrainViewport, ctx, areasEpoch],
   );
   const hillshadeResolved = useMemo(
     () =>
@@ -1866,7 +1873,7 @@ export function MapScreen({
                 kind: "terrain",
                 layer: "hillshade",
                 region: terrainRegion,
-                viewport: viewportBbox,
+                viewport: terrainViewport,
               },
               ctx,
             ).filter((r) => r.status === "ok"),
@@ -1877,7 +1884,7 @@ export function MapScreen({
       renderedBasemapId,
       terrainLayers.hillshade,
       terrainRegion,
-      viewportBbox,
+      terrainViewport,
       ctx,
       areasEpoch,
     ],

@@ -12,6 +12,14 @@
 // of those boxes: the archive holds heights a little past the box and no
 // more, so a tile it only meets is mostly blank, and the world's is read.
 //
+// Along a region's border a strip up to one z15 tile wide can stay blank where
+// the region's tile holds no heights beyond its edge. On Logjam GPS, where the
+// world stops below z15, the blank round a region at z15 and deeper is up to
+// one world-top tile (2^(15 - top) z15 tiles), and Logjam Web draws the
+// world's coarser tile there: a source's bounds cut no finer than its tile
+// zoom. The pixel fill (the world's tile under the region's no-data pixels)
+// is the upgrade. ADR 0051's 2026-11-30 Update names it.
+//
 // PRIVACY: an area's tile range says where its owner surveyed. Nothing here
 // logs.
 import { wrapTileX } from "./geoPdfTileMath.js";
@@ -113,11 +121,16 @@ export function claimAt(
 }
 
 /**
- * Whether tile (`z`, `x`, `y`) is the claim's. From z15 down it meets a
- * range; above, it is wholly inside one, judged at zoom `judgedAt` where that
- * is shallower than `z` (a tile deeper than the world tier's is read by its
- * ancestor there, which the world's own tile cannot be cut finer than). A
- * column past the 180° line is the one the world holds there (`wrapTileX`).
+ * Whether tile (`z`, `x`, `y`) is the claim's. From z15 on (z15 and deeper) it
+ * meets a range; shallower than z15 it is wholly inside one, judged at zoom
+ * `judgedAt` where that is shallower than `z` (a tile deeper than the world
+ * tier's is read by its ancestor there, which the world's own tile cannot be
+ * cut finer than). A column past the 180° line is the one the world holds
+ * there (`wrapTileX`).
+ * Guard: `terrainTiers.test.ts` ("claimMeets": "asks a tile of any zoom
+ * against the z15 ranges", "holds a tile of a shallower zoom exactly when it
+ * is wholly inside a range", "judges a tile deeper than `judgedAt` by its
+ * ancestor there").
  */
 export function claimMeets(
   ranges: readonly TileRange[],

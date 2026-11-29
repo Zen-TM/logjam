@@ -353,4 +353,45 @@ describe("every region's hillshade", () => {
     }
     expect(checked).toBeGreaterThanOrEqual(4);
   });
+
+  // Mutations: declare a simulated region's hillshade or slope archive at
+  // maxzoom 13 (`simTerrain`), and its source per zoom below z15 draws nothing
+  // at z14 (`routeTerrain`'s `below`); declare the simulated world's hillshade
+  // maxzoom below a region's `minzoom`, and the world's bands end before the
+  // region's source starts, so the region is drawn under the world's last
+  // tile; declare the simulated world's hillshade `minzoom` below the
+  // region's, and a world band is drawn where the one fade from the region's
+  // first zoom (`hillshadeShading`) leaves it invisible.
+  it("reaches z14, and the world's starts where the region's does and reaches the region's first zoom", () => {
+    let archives = 0;
+    for (const region of [...REGIONS, ...SIM_REGIONS])
+      for (const key of ["hillshade", "slope"] as const) {
+        const mine = layerIn(region, key);
+        if (!mine) continue;
+        expect(mine.maxzoom, `${region.id} ${key}`).toBeGreaterThanOrEqual(14);
+        archives++;
+      }
+    expect(archives).toBeGreaterThanOrEqual(6);
+    // Each region against the world of its own setting: prod's declares none.
+    let pairs = 0;
+    for (const [regions, world] of [
+      [REGIONS, WORLD],
+      [SIM_REGIONS, SIM_WORLD],
+    ] as const)
+      for (const region of regions)
+        for (const key of ["hillshade", "slope"] as const) {
+          const mine = layerIn(region, key);
+          const theirs = layerIn(world, key);
+          if (!mine || !theirs) continue;
+          expect(theirs.maxzoom, `${region.id} ${key}`).toBeGreaterThanOrEqual(
+            mine.minzoom,
+          );
+          if (key === "hillshade")
+            expect(theirs.minzoom, region.id).toBeGreaterThanOrEqual(
+              mine.minzoom,
+            );
+          pairs++;
+        }
+    expect(pairs).toBeGreaterThanOrEqual(2);
+  });
 });

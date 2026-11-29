@@ -1,11 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  claimAt,
+  layerIn,
   lonLatToTile,
   NSW_REGION,
   SIM_NZ,
   SIM_REGIONS,
   SIM_UTAH,
   SIM_WORLD,
+  regionClaim,
   terrainTileSource,
   type Region,
   type SharpenedOverlay,
@@ -1357,6 +1360,7 @@ describe("puts the world tier round a region", () => {
   const MAKARORA = [169.25, -44.05] as const;
   const REGION = `pmtiles://${CDN}/master/dem/simnz-heights.pmtiles`;
   const WORLD_ARCHIVE = `pmtiles://${CDN}/master/dem/simworld-heights.pmtiles`;
+  const WORLD_SLOPE = `pmtiles://${CDN}/master/dem/simworld-slope.pmtiles`;
   const ok = (sources: ReturnType<typeof resolveMapSource>) =>
     sources.flatMap((s) => (s.status === "ok" ? [s] : []));
   // What the map draws once every TileJSON is written: `writeTileJsons` drops
@@ -1400,7 +1404,9 @@ describe("puts the world tier round a region", () => {
     it(`draws every ${key} tile from exactly the archive terrainTileSource names`, () => {
       const sources = drawn(layer);
       expect(keysUnique(sources)).toBe(true);
-      let seen = { region: 0, world: 0 };
+      let seen = { region: 0, world: 0, blank: 0, larger: 0 };
+      const top = layerIn(WORLD_WITH_SLOPE, key)!.maxzoom;
+      const claim = regionClaim(SIM_NZ, layerIn(SIM_NZ, key)!);
       for (let z = 6; z <= 17; z++)
         for (const [lon, lat] of SAMPLE) {
           const { x, y } = lonLatToTile(lon, lat, z);
@@ -1424,16 +1430,39 @@ describe("puts the world tier round a region", () => {
             seen.region++;
           } else if (answer === "world") {
             expect(owners.map(archiveOf), `z${z} ${lon},${lat}`).toEqual([
-              layer === "slope"
-                ? `pmtiles://${CDN}/master/dem/simworld-slope.pmtiles`
-                : WORLD_ARCHIVE,
+              layer === "slope" ? WORLD_SLOPE : WORLD_ARCHIVE,
             ]);
             seen.world++;
+          } else if (z >= 15) {
+            // Past the world's zooms Logjam Web draws the world's coarser tile.
+            // Logjam GPS draws it only where the claim meets none of the
+            // world's top tile (a source's bounds cut no finer): else blank.
+            // The two differ here, held by "leaves the world's top tiles the
+            // claim meets blank at z15 and deeper".
+            const meets = claim.some((range) => {
+              const [x0, y0, x1, y1] = claimAt(range, top, "out")!;
+              const [ax, ay] = [x >> (z - top), y >> (z - top)];
+              return ax >= x0 && ax <= x1 && ay >= y0 && ay <= y1;
+            });
+            expect(owners.map(archiveOf), `z${z} ${lon},${lat}`).toEqual(
+              meets ? [] : [layer === "slope" ? WORLD_SLOPE : WORLD_ARCHIVE],
+            );
+            seen[meets ? "blank" : "larger"]++;
+          } else if (z > top) {
+            // Below z15 both clients draw the world's top tile larger.
+            expect(owners.map(archiveOf), `z${z} ${lon},${lat}`).toEqual([
+              layer === "slope" ? WORLD_SLOPE : WORLD_ARCHIVE,
+            ]);
+          } else {
+            // Below the world's first zoom nothing draws.
+            expect(owners, `z${z} ${lon},${lat}`).toEqual([]);
           }
         }
       // A floor, so tiles that match nothing cannot pass.
       expect(seen.region).toBeGreaterThan(400);
       expect(seen.world).toBeGreaterThan(700);
+      expect(seen.blank).toBeGreaterThan(10);
+      expect(seen.larger).toBeGreaterThan(10);
     });
   }
 
@@ -1449,6 +1478,75 @@ describe("puts the world tier round a region", () => {
         sources.filter((s) => drawsTile(s, z, x, y)).map(archiveOf),
       ).toEqual([WORLD_ARCHIVE]);
     }
+  });
+
+  // Mutation: round the world's top band's holes in (`"in"` for `"out"` in
+  // `worldBands`' band from `CLAIM_ZOOM`), and the blank is gone: the world's
+  // top tile is drawn under the region's z15 tiles, two shadings, which is
+  // the choice this test holds (ADR 0051's 2026-11-30 Update).
+  it("leaves the world's top tiles the claim meets blank at z15 and deeper", () => {
+    const sources = drawn("hillshade");
+    const top = SIM_WORLD.terrain.hillshade!.maxzoom;
+    expect(top).toBeLessThan(15);
+    const span = 2 ** (15 - top);
+    const here = lonLatToTile(MAKARORA[0], MAKARORA[1], 15);
+    const [x0, y0, x1, y1] = regionClaim(
+      SIM_NZ,
+      SIM_NZ.terrain.hillshade!,
+    ).find(
+      (r) =>
+        here.x >= r[0] && here.x <= r[2] && here.y >= r[1] && here.y <= r[3],
+    )!;
+    let blank = 0;
+    let widest = 0;
+    for (let x = x0 - 2 * span; x <= x1 + 2 * span; x++)
+      for (let y = y0 - 2 * span; y <= y1 + 2 * span; y++) {
+        const owners = sources.filter((s) => drawsTile(s, 15, x, y));
+        if (x >= x0 && x <= x1 && y >= y0 && y <= y1) {
+          expect(owners.map(archiveOf), `${x},${y}`).toEqual([REGION]);
+          continue;
+        }
+        const meets =
+          x >> 2 >= x0 >> 2 &&
+          x >> 2 <= x1 >> 2 &&
+          y >> 2 >= y0 >> 2 &&
+          y >> 2 <= y1 >> 2;
+        // Logjam Web asks the same tile and is told "absent": it draws the
+        // world's z13 tile there, where Logjam GPS draws nothing.
+        expect(owners.map(archiveOf), `${x},${y}`).toEqual(
+          meets ? [] : [WORLD_ARCHIVE],
+        );
+        if (meets) {
+          blank++;
+          expect(
+            terrainTileSource(
+              SIM_NZ,
+              WORLD_WITH_SLOPE,
+              [],
+              "hillshade",
+              15,
+              x,
+              y,
+            ),
+          ).toBe("absent");
+          expect(
+            terrainTileSource(
+              SIM_NZ,
+              WORLD_WITH_SLOPE,
+              [],
+              "hillshade",
+              top,
+              x >> (15 - top),
+              y >> (15 - top),
+            ),
+          ).toBe("world");
+          widest = Math.max(widest, x0 - x, x - x1, y0 - y, y - y1);
+        }
+      }
+    // Up to one world-top tile round the claim: 2^(15 - top) - 1 z15 tiles.
+    expect(blank).toBeGreaterThan(20);
+    expect(widest).toBeGreaterThan(0);
+    expect(widest).toBeLessThanOrEqual(span - 1);
   });
 
   // Mutation: round `tilesInside` outward (`claimAt(range, h, "out")`), and a

@@ -154,10 +154,14 @@ export async function terrainTile(
   const held = areasInRegion(region, routedAreas);
   // ponytail: a tile is the region's or the world's whole. Along a region's
   // border a strip up to one z15 tile wide can stay blank where the region's
-  // tile holds no heights beyond its edge. Upgrade: fill a region tile's
-  // no-data pixels from the world's tile here, decoding both in this handler,
-  // as `terrainGrid` (frontend/src/geoPdf/terrain.ts) does for a sharpened
-  // area on the print: M. ADR 0051's 2026-11-30 Update names it.
+  // tile holds no heights beyond its edge; on Logjam GPS, where the world
+  // stops below z15, the blank is up to one world-top tile (2^(15 - top) z15
+  // tiles) round a region at z15 and deeper, and here the world's coarser tile
+  // draws there instead (`terrainTileSource` answers "absent"). Upgrade: fill
+  // a region tile's no-data pixels from the world's tile here, decoding both
+  // in this handler, as `terrainGrid` (frontend/src/geoPdf/terrain.ts) does
+  // for a sharpened area on the print: a medium job on Logjam Web. ADR 0051's
+  // 2026-11-30 Update names it.
   const world = routedRegions.find(({ id }) => id === WORLD.id) ?? null;
   const answer =
     key === "contours"

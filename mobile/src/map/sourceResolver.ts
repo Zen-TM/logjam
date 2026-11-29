@@ -564,11 +564,18 @@ function routeTerrain(
   const sourceType = layer === "contours" ? "vector" : "raster-dem";
   // ponytail: a tile is the region's or the world's whole. Along a region's
   // border a strip up to one z15 tile wide can stay blank where the region's
-  // tile holds no heights beyond its edge. Upgrade: fill a region tile's
-  // no-data pixels from the world's tile, more than the web's: here that
-  // means decoding the PNG by hand (`mobile/src/offline/demPng.ts`) in a tile
-  // source of our own, as no protocol hook sits between the map and the
-  // archive, as one does in Logjam Web. ADR 0051's 2026-11-30 Update names it.
+  // tile holds no heights beyond its edge. Where the world stops below z15
+  // the blank round a region at z15 and deeper is up to one world-top tile
+  // (2^(15 - top) z15 tiles): `worldBands` leaves out every world tile the
+  // claim meets there, because a source's bounds cut no finer than its tile
+  // zoom, while Logjam Web draws the world's coarser tile (pinned by
+  // `sourceResolver.test.ts`, "leaves the world's top tiles the claim meets
+  // blank at z15 and deeper"). Upgrade: fill a region tile's no-data pixels
+  // from the world's tile. That is harder here than on Logjam Web, which
+  // decodes both tiles in its protocol handler: no hook sits between the map
+  // and the archive, so it means decoding the PNG by hand
+  // (`mobile/src/offline/demPng.ts`) in a tile source of our own. ADR 0051's
+  // 2026-11-30 Update names it.
   const claim = under ? regionClaim(region, archive) : undefined;
   const sourceOf = (
     id: string,
@@ -619,8 +626,11 @@ function routeTerrain(
   // tiles wholly inside its claim, and the world's over the rest
   // (`worldBands`). A coarse tile meeting two of the claim's ranges is drawn by
   // one source, not one per range.
-  // ponytail: assumes the region's archive reaches z14, as every region's
-  // does (z15): a shallower one would draw nothing at the zooms past its own.
+  // ponytail: assumes the region's archive reaches z14, which every region's
+  // does (`terrainTiers.test.ts`, "every region's hillshade": "reaches z14, and
+  // the world's starts where the region's does and reaches the region's
+  // first zoom"): a shallower one would draw nothing at the zooms past its
+  // own. Upgrade: clamp `zz` to `archive.maxzoom` and overzoom.
   const top = under ? Math.min(under.maxzoom, CLAIM_ZOOM) : CLAIM_ZOOM;
   const below: ResolvedTileSource[] = claim
     ? [
