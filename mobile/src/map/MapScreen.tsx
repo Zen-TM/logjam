@@ -95,10 +95,17 @@ import {
   landEdgeOpacity,
   landNameOf,
   drawsCoverage,
+  WEATHER_MAP,
+  weatherPointSource,
+  weatherLayer,
+  weatherTotalsNow,
+  type OverlayTerrainKey,
+  type WeatherLayerKey,
   fireNameOf,
   layerIn,
   slopeReliefColor,
   SLOPE_MIN_ZOOM,
+  hillshadeExaggeration,
   zoomFadeIn,
   terrainBeforeIds,
   type TerrainLayerKey,
@@ -107,7 +114,6 @@ import {
   nswContourStyle,
   MAP_INK,
   TRIP_PLAN_PAGE,
-  planRouteNotAdded,
   type SharpenedArea,
   type SearchPin,
   searchPinAfter,
@@ -119,7 +125,10 @@ import {
   planModeReducer,
   planModeStart,
 } from "../plans/planMap";
-import { addDrawnRouteToPlan } from "../plans/addDrawnRoute";
+import {
+  drawnRouteTarget,
+  saveDrawnRouteForPlan,
+} from "../plans/addDrawnRoute";
 import { readCachedPlan } from "../plans/plansCache";
 import { PlanPlaceSheet } from "../plans/PlanPlaceSheet";
 
@@ -256,9 +265,11 @@ import {
 import {
   readBasemapPreference,
   readCoverageCarrier,
+  readWeatherLayer,
   readTerrainLayers,
   setBasemapPreference,
   setCoverageCarrier,
+  setWeatherLayer,
   setTerrainLayers,
   readGaugesLayer,
   readMgaGridLayer,
@@ -431,6 +442,16 @@ import {
   coverageMinZoom,
 } from "./coverageLayers";
 import { fireLayerIds, fireLayerPaints, fireMinZoom } from "./fireLayers";
+import { WeatherBar } from "./WeatherBar";
+import { WeatherLayers } from "./WeatherLayers";
+import {
+  WEATHER_ARROWS_ID,
+  weatherFieldLayerId,
+  weatherSource,
+} from "./weatherLayers";
+import { useSettled } from "./useSettled";
+import { useKeptWeather, useWeatherMap } from "../weatherMap/useWeatherMap";
+import { weatherBarModel, weatherDrawnStep } from "../weatherMap/weatherBar";
 import { mapDataAttribution } from "./mapDataCredits";
 import { TopoVectorOverlay, topoVectorLayerIds } from "./TopoVectorOverlay";
 
@@ -915,13 +936,15 @@ export function MapScreen({
   // it.
   drawRouteFor?: {
     placeId: string | null;
-    /** Drawn from this plan's page: the finished route goes into it. */
+    /** Drawn from this plan's page: the finished route is made in it, in a
+     *  colour from `planRouteColors` that the plan's ways lack. */
     planId?: string;
+    planRouteColors?: string[];
     nonce: number;
   } | null;
   /** Back to a plan's page: its banner was tapped, or a route drawn for it
    *  was saved. */
-  onOpenPlan?: (planId: string) => void;
+  onOpenPlan?: (planId: string, notice?: string) => void;
   // "Continue recording" from the Saved tab: pick a finished track back up. An
   // id only; the row comes from this screen's own list. It lands here rather
   // than being done on Saved because arming the recorder needs the location
@@ -992,6 +1015,20 @@ export function MapScreen({
     setCoverageCarrierState(next);
     setCoverageCarrier(next);
   }, []);
+  const [weatherLayerKey, setWeatherLayerKey] =
+    useState<WeatherLayerKey>(readWeatherLayer);
+  const chooseOverlayChoice = useCallback(
+    (key: OverlayTerrainKey, value: string) => {
+      // The sheet offers only the carriers of the region it shows.
+      if (key === "coverage") chooseCoverageCarrier(value);
+      if (key === "weather") {
+        const next = weatherLayer(value).key;
+        setWeatherLayerKey(next);
+        setWeatherLayer(next);
+      }
+    },
+    [chooseCoverageCarrier],
+  );
   const slopeBands = useSlopeBands();
   const [layersOpen] = useState(createLayersOpen);
   const [attributionOpen, setAttributionOpen] = useState(false);
@@ -1047,7 +1084,7 @@ export function MapScreen({
   // Read once: the camera's `initialViewState` is only honoured on the first render.
   const [home] = useState(() => homeView(regionIds));
   // The ground the map shows decides the basemaps on offer, not the account's
-  // regions (ADR 0049): the settled view, or the opening point before the first.
+  // regions (ADR 0051): the settled view, or the opening point before the first.
   const basemapView = useMemo(
     () => viewportBbox ?? pointBox(...home.center),
     [viewportBbox, home],
@@ -1623,6 +1660,7 @@ export function MapScreen({
   } = useGauges(gaugesShown || gaugeWanted);
   const landArchive = layerIn(terrainRegion, "land");
   const fireArchive = layerIn(terrainRegion, "fire");
+  const hillshadeMinZoom = layerIn(terrainRegion, "hillshade")?.minzoom ?? 0;
   const coverageArchive = layerIn(terrainRegion, "coverage");
   const contoursResolved = useMemo(
     () =>
@@ -1724,6 +1762,73 @@ export function MapScreen({
         ? coverageLayerFilter(coverageArchive, carrierHere)
         : undefined,
     [coverageArchive, carrierHere],
+  );
+  // Only a region with a forecast has a Weather overlay to draw.
+  const weatherOn =
+    terrainLayers.weather && layerIn(terrainRegion, "weather") !== null;
+  const weatherArrows = weatherLayer(weatherLayerKey).arrows === true;
+  const keptWeather = useKeptWeather();
+  const weather = useWeatherMap(
+    weatherOn,
+    connectivity === "online",
+    keptWeather,
+    weatherArrows,
+  );
+  const [weatherPick, setWeatherPick] = useState<{
+    path: string;
+    step: number;
+  } | null>(null);
+  const weatherBar = weatherBarModel({
+    status: weather.status,
+    file: weather.file,
+    layer: weatherLayerKey,
+    picked: weatherPick,
+    now: weather.now,
+    online: connectivity === "online",
+  });
+  // The scrubber and the picker move at once; the map follows when they
+  // rest, layer and step together, so a drag doesn't open an archive per step
+  // passed and a new layer never draws for a moment at the old one's step.
+  const weatherNowStep = weatherDrawnStep(weatherBar);
+  const weatherSettled = useSettled(
+    weatherNowStep === null ? null : `${weatherLayerKey}|${weatherNowStep}`,
+    WEATHER_MAP.settleMs,
+  );
+  // The arrows follow the settled region, never a frame of a move; no view
+  // while they are not drawn, so a pan does not re-render the layer for nothing.
+  const weatherView = useMemo(
+    () =>
+      weatherOn && weatherArrows && viewportBbox
+        ? { bounds: viewportBbox, zoom: camera.zoom }
+        : null,
+    [weatherOn, weatherArrows, viewportBbox, camera.zoom],
+  );
+  const weatherDrawn = useMemo(() => {
+    if (!weatherOn || !weather.file || weatherSettled === null) return null;
+    const [key, at] = weatherSettled.split("|");
+    const layer = key as WeatherLayerKey;
+    const step = Number(at);
+    const source = weatherSource(weather.base, weather.file, layer, step);
+    return source ? { source, layer, step } : null;
+  }, [weatherOn, weather.file, weather.base, weatherSettled]);
+  const weatherResolved = useMemo(
+    () => (weatherDrawn ? [weatherDrawn.source] : []),
+    [weatherDrawn],
+  );
+  // What the point sheet reads its weather figure from: what is drawn.
+  const weatherPoint = useMemo(
+    () =>
+      weatherDrawn && weather.file
+        ? weatherPointSource({
+            base: weather.base,
+            file: weather.file,
+            layer: weatherDrawn.layer,
+            step: weatherDrawn.step,
+            wind: weather.wind,
+            now: weather.now,
+          })
+        : null,
+    [weatherDrawn, weather.file, weather.base, weather.wind, weather.now],
   );
   const slopeResolved = useMemo(
     () =>
@@ -2066,6 +2171,7 @@ export function MapScreen({
       const discard = () => {
         routeDraft.close();
         setEditingRouteId(null);
+        setDraftPlaceId(null);
         setDraftPlanId(null);
         setDraftColor(null);
         if (typeof then === "function") then();
@@ -2114,6 +2220,8 @@ export function MapScreen({
         if (stored) {
           routeDraft.open({ points: stored.points, anchors: stored.anchors });
           setEditingRouteId(stored.editingRouteId);
+          setDraftPlaceId(stored.placeId);
+          setDraftPlanId(stored.planId);
           // Frame it too. A HUD announcing 22 points over an empty map reads
           // as "Logjam GPS lost my route" — the camera is the confirmation that
           // it came back. Handed to an effect below because fitCameraToBbox is
@@ -2174,8 +2282,10 @@ export function MapScreen({
       points: draftPoints(draft),
       anchors: draftAnchorIndices(draft),
       editingRouteId,
+      planId: draftPlanId,
+      placeId: draftPlaceId,
     }).catch(console.error);
-  }, [draft, editingRouteId]);
+  }, [draft, editingRouteId, draftPlanId, draftPlaceId]);
 
   /** Save the drawn points as a route. Offline is the expected case, not a
    *  degraded one: createRouteLocal writes the mirror and queues the op, so the
@@ -2188,9 +2298,49 @@ export function MapScreen({
       // Anchors ride along so a snapped route reopens with the user's own
       // handful of vertices rather than every snapped one.
       const anchors = routeDraft.anchorIndices();
-      let planForRoute: { planId: string; routeId: string } | null = null;
+      const target = drawnRouteTarget({
+        editingRouteId,
+        placeId: draftPlaceId,
+        planId: draftPlanId,
+      });
       setSavingRoute(true);
       try {
+        if (target === "plan" && draftPlanId) {
+          // Made in the plan alone: nothing is saved on this phone. A plan
+          // that refuses for good offers to keep the route in Saved; any other
+          // failure (offline, say) leaves the draft armed.
+          const planId = draftPlanId;
+          const route = {
+            name,
+            points,
+            anchors,
+            ...(draftColor ? { color: draftColor } : {}),
+          };
+          let saved: Awaited<ReturnType<typeof saveDrawnRouteForPlan>>;
+          try {
+            saved = await saveDrawnRouteForPlan(planId, route, {
+              ask: confirm,
+              keep: async () => {
+                await createRouteLocal(route);
+              },
+            });
+          } catch (err) {
+            console.error(err);
+            notify(
+              messageFromError(err, TRIP_PLAN_PAGE.copy.addCopyFailed),
+              "error",
+            );
+            return;
+          }
+          if (saved === "declined") return;
+          setNamingRoute(false);
+          routeDraft.close();
+          setDraftPlanId(null);
+          setDraftColor(null);
+          if (saved === "added")
+            onOpenPlan?.(planId, TRIP_PLAN_PAGE.copy.routeAdded);
+          return;
+        }
         if (editingRouteId) {
           await updateRouteLocal(editingRouteId, {
             name,
@@ -2227,13 +2377,12 @@ export function MapScreen({
           // was, so the user can pick a different name or back out themselves.
           if (!filled) return;
         } else {
-          const routeId = await createRouteLocal({
+          await createRouteLocal({
             name,
             points,
             anchors,
             ...(draftColor ? { color: draftColor } : {}),
           });
-          planForRoute = draftPlanId ? { planId: draftPlanId, routeId } : null;
         }
         setNamingRoute(false);
         routeDraft.close();
@@ -2241,14 +2390,6 @@ export function MapScreen({
         setDraftPlaceId(null);
         setDraftPlanId(null);
         setDraftColor(null);
-        if (planForRoute) {
-          const { planId, routeId } = planForRoute;
-          if (await addDrawnRouteToPlan(planId, routeId)) onOpenPlan?.(planId);
-          else {
-            const notAdded = planRouteNotAdded();
-            notify(`${notAdded.title}. ${notAdded.body}`, "error");
-          }
-        }
       } catch (err) {
         console.error(err);
         notify("Couldn't save that route.", "error");
@@ -2397,6 +2538,72 @@ export function MapScreen({
    *  `handleMapPress` — see the retroactive dismissal below. */
   const swallowNextPress = useRef(false);
 
+  /**
+   * Opens the point sheet at `tapped` and asks the overlays what is drawn under
+   * `screenPoint` (a promise where the point must first be found: a fix is
+   * projected, since a press near the arrow is not on it). One path for a tap
+   * on the map and a press on your own arrow, so the sheet has the same rows
+   * for both. An answer for a point the sheet has since left is dropped.
+   */
+  const askAbout = useCallback(
+    (
+      tapped: MapPoint,
+      screenPoint: PressEvent["point"] | Promise<PressEvent["point"]>,
+      lngLat: [number, number],
+    ) => {
+      setTappedPoint(tapped);
+      setTappedLand(null);
+      setTappedFire(null);
+      setTappedCoverage(null);
+      landAskedFor.current = tapped;
+      void Promise.resolve(screenPoint).then((point) => {
+        if (landAskedFor.current !== tapped) return;
+        // From the tiles on the phone, so this works offline and asks no one.
+        if (landArchive && landLayerIds.length > 0) {
+          mapRef.current
+            ?.queryRenderedFeatures(point, { layers: landLayerIds })
+            .then((features) => {
+              if (landAskedFor.current === tapped)
+                setTappedLand(landNameOf(landArchive, features));
+            })
+            // Never a failure to show: the sheet just has no land figure.
+            .catch(() => undefined);
+        }
+        if (fireArchive && fireLayerIdList.length > 0) {
+          mapRef.current
+            ?.queryRenderedFeatures(point, { layers: fireLayerIdList })
+            .then((features) => {
+              if (landAskedFor.current === tapped)
+                setTappedFire(fireNameOf(fireArchive, features));
+            })
+            .catch(() => undefined);
+        }
+        if (coverageArchive)
+          coverageAtTap(
+            mapRef.current,
+            point,
+            lngLat,
+            coverageLayerIdList,
+            carrierHere,
+            coverageArchive,
+          )
+            .then((name) => {
+              if (landAskedFor.current === tapped) setTappedCoverage(name);
+            })
+            .catch(() => undefined);
+      });
+    },
+    [
+      carrierHere,
+      coverageArchive,
+      coverageLayerIdList,
+      fireArchive,
+      fireLayerIdList,
+      landArchive,
+      landLayerIds,
+    ],
+  );
+
   const handleMapPress = useCallback(
     (event: NativeSyntheticEvent<PressEvent>) => {
       if (ignoreMapPress.current) return;
@@ -2432,61 +2639,16 @@ export function MapScreen({
       setTappedFix(null);
       // A tap is not a pan, so it does not stop follow mode — looking at a
       // spot on the map or opening the point panel should not drop follow mode.
-      const tapped = { latitude: lat, longitude: lon };
-      setTappedPoint(tapped);
-      setTappedLand(null);
-      setTappedFire(null);
-      setTappedCoverage(null);
-      landAskedFor.current = tapped;
-      // From the tiles on the phone, so this works offline and asks no one.
-      if (landArchive && landLayerIds.length > 0) {
-        mapRef.current
-          ?.queryRenderedFeatures(event.nativeEvent.point, {
-            layers: landLayerIds,
-          })
-          .then((features) => {
-            if (landAskedFor.current === tapped)
-              setTappedLand(landNameOf(landArchive, features));
-          })
-          // Never a failure to show: the sheet just has no land figure.
-          .catch(() => undefined);
-      }
-      if (fireArchive && fireLayerIdList.length > 0) {
-        mapRef.current
-          ?.queryRenderedFeatures(event.nativeEvent.point, {
-            layers: fireLayerIdList,
-          })
-          .then((features) => {
-            if (landAskedFor.current === tapped)
-              setTappedFire(fireNameOf(fireArchive, features));
-          })
-          .catch(() => undefined);
-      }
-      if (coverageArchive)
-        coverageAtTap(
-          mapRef.current,
-          event.nativeEvent.point,
-          [lon, lat],
-          coverageLayerIdList,
-          carrierHere,
-          coverageArchive,
-        )
-          .then((name) => {
-            if (landAskedFor.current === tapped) setTappedCoverage(name);
-          })
-          .catch(() => undefined);
+      askAbout({ latitude: lat, longitude: lon }, event.nativeEvent.point, [
+        lon,
+        lat,
+      ]);
     },
     [
       addToolPoint,
       anchorDeleteSideFor,
-      carrierHere,
+      askAbout,
       collectingPoints,
-      coverageArchive,
-      coverageLayerIdList,
-      fireArchive,
-      fireLayerIdList,
-      landArchive,
-      landLayerIds,
       pressedAnchorIndex,
     ],
   );
@@ -3264,7 +3426,13 @@ export function MapScreen({
       setEditingRouteId(null);
       setDraftPlaceId(drawRouteFor.placeId);
       setDraftPlanId(drawRouteFor.planId ?? null);
-      setDraftColor(pickNextTrackColor(routes.data?.map((r) => r.color) ?? []));
+      setDraftColor(
+        pickNextTrackColor(
+          drawRouteFor.planId
+            ? (drawRouteFor.planRouteColors ?? [])
+            : (routes.data?.map((r) => r.color) ?? []),
+        ),
+      );
     };
     if (routeDraft.active && routeDraft.points.length > 0) {
       handleCancelRouteDraw(arm);
@@ -3595,18 +3763,33 @@ export function MapScreen({
           accuracyM: here.coords.accuracy,
           altitudeM: here.coords.altitude,
         });
-        setTappedLand(null);
-        setTappedFire(null);
-        setTappedCoverage(null);
-        setTappedPoint({
-          latitude: here.coords.latitude,
-          longitude: here.coords.longitude,
-        });
+        const fixLngLat: [number, number] = [
+          here.coords.longitude,
+          here.coords.latitude,
+        ];
+        // The overlays are asked about the fix itself, not the finger: a press
+        // up to 22 dp from the arrow is hundreds of metres away at low zoom.
+        // The press point is the fallback when the map cannot project it.
+        const fixPoint = (
+          mapRef.current?.project(fixLngLat) ?? Promise.reject(new Error())
+        ).catch(() => event.nativeEvent.point);
+        askAbout(
+          { latitude: here.coords.latitude, longitude: here.coords.longitude },
+          fixPoint,
+          fixLngLat,
+        );
         return;
       }
       handleMapPress(event);
     },
-    [camera.zoom, collectingPoints, dotWanted, handleMapPress, userCoord],
+    [
+      askAbout,
+      camera.zoom,
+      collectingPoints,
+      dotWanted,
+      handleMapPress,
+      userCoord,
+    ],
   );
 
   /**
@@ -5102,6 +5285,7 @@ export function MapScreen({
     land: landResolved,
     fire: fireResolved,
     coverage: coverageResolved,
+    weather: weatherResolved,
     hillshade: hillshadeResolved,
   });
 
@@ -5136,6 +5320,12 @@ export function MapScreen({
     ]),
     fire: fireResolved.flatMap((r) => fireLayerIds(r.key)),
     coverage: coverageLayerIdList,
+    weather: weatherDrawn
+      ? [
+          weatherFieldLayerId(weatherDrawn.source.key),
+          ...(weatherArrows ? [WEATHER_ARROWS_ID] : []),
+        ]
+      : [],
     hillshade: hillshadeResolved.map((r) => `terrain-hillshade-${r.key}`),
   };
   // The Terrain group goes in the basemap's bands: under the vector map's roads
@@ -5326,7 +5516,12 @@ export function MapScreen({
               // Lit from the map, not the default viewport: MapLibre Native
               // uploads a viewport light once (hillshade_layer_tweaker.cpp), so
               // the shading would depend on the bearing the layer mounted at.
-              paint={{ "hillshade-illumination-anchor": "map" }}
+              paint={{
+                "hillshade-illumination-anchor": "map",
+                "hillshade-exaggeration": hillshadeExaggeration(
+                  Math.max(r.layerMinZoom ?? 0, hillshadeMinZoom),
+                ) as unknown as number,
+              }}
             />
           </ResolvedSource>
         ))}
@@ -5416,6 +5611,17 @@ export function MapScreen({
               </ResolvedSource>
             );
           })}
+        {weatherDrawn ? (
+          <WeatherLayers
+            source={weatherDrawn.source}
+            layer={weatherDrawn.layer}
+            step={weatherDrawn.step}
+            wind={weather.wind}
+            arrows={weatherArrows}
+            view={weatherView}
+            beforeIds={groundBefore}
+          />
+        ) : null}
         {slopeResolved.map((r) => (
           <ResolvedSource key={r.key} resolved={r}>
             <Layer
@@ -5986,6 +6192,22 @@ export function MapScreen({
         {downloadProgress ? (
           <Notice icon="saveOffline">{downloadProgress}</Notice>
         ) : null}
+
+        {/* The forecast layer on the map: what it shows, how old it is, and
+            for a stepped layer a scrubber over the hours. */}
+        {weatherOn ? (
+          <WeatherBar
+            model={weatherBar}
+            active={sensorsActive}
+            onStep={(step) =>
+              weather.file && setWeatherPick({ path: weather.file.path, step })
+            }
+            onRetry={weather.retry}
+            onDismiss={() => chooseTerrainLayer("weather", false)}
+            onChooseLayer={() => layersOpen.set(true, "weather")}
+            onLayerChange={(layer) => chooseOverlayChoice("weather", layer)}
+          />
+        ) : null}
       </ScrollView>
 
       {/* One column of actions on one edge; the OTHER edge belongs to the map's
@@ -6161,6 +6383,7 @@ export function MapScreen({
         land={tappedLand}
         fire={tappedFire}
         coverage={tappedCoverage}
+        weatherPoint={weatherPoint}
         userCoord={userCoord}
         onClose={() => setTappedPoint(null)}
         onClosed={openParkedPlaceForm}
@@ -6322,8 +6545,12 @@ export function MapScreen({
         downBasemaps={downBasemaps}
         terrainLayers={terrainLayers}
         onTerrainLayerChange={chooseTerrainLayer}
-        coverageCarrier={coverageCarrier}
-        onCoverageCarrierChange={chooseCoverageCarrier}
+        choices={{ coverage: coverageCarrier, weather: weatherLayerKey }}
+        onChoiceChange={chooseOverlayChoice}
+        weatherKept={keptWeather !== null}
+        weatherTotals={
+          weather.file ? weatherTotalsNow(weather.file, weather.now) : null
+        }
         artifacts={artifacts}
         hasVegetation={mergedOverlays.jobs.some((job) =>
           job.layers.some((layer) => layer.name === "vegetation"),

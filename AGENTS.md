@@ -54,7 +54,7 @@ platform: privacy constrains every feature. Each package has its own
 - User-facing text is written through `t`, `plural`, `rich` or `say`
   (`shared/src/i18n.ts`), so a language can replace it. Existing literals are not
   converted yet, and a change does not convert them piecemeal. No guard test yet.
-  [0050](docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md)
+  [0052](docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md)
 - Before opening an issue or a PR, read its form in `.github/ISSUE_TEMPLATE/`
   or `.github/pull_request_template.md` and use its headings and labels: `gh`
   doesn't show them. A PR's title becomes its squash commit on `main`, so it
@@ -106,8 +106,10 @@ Each package's `AGENTS.md` says how its suites run.
 - A change to a privacy or security boundary (share visibility, email
   omission, log redaction, the error-detail whitelist, auth fail-closed) ships
   a test that the boundary holds.
-- A new guard test names the mutation that turns it red. Guard, for every
-  test an `AGENTS.md` names: `infra/scripts/check-repo-hygiene.py`.
+- A new guard test names the mutation that turns it red: one note for the
+  test (an `it`, an `it.each`, a test method), not for each row or assertion
+  in it. Guard, for every test an `AGENTS.md` names:
+  `infra/scripts/check-repo-hygiene.py`.
 - A test that scans source asserts a floor on what it found, so a pattern
   that stops matching cannot pass by checking nothing.
 - A test fails, never skips or returns early, when its premise is missing (a

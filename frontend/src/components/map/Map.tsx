@@ -31,6 +31,7 @@ import {
   CONTOURS_MINOR_MIN_ZOOM,
   GAUGES_MIN_ZOOM,
   SLOPE_MIN_ZOOM,
+  hillshadeExaggeration,
   zoomFadeIn,
   PLACE_TYPE_COLORS,
   PLACE_BADGE_OFFSET,
@@ -55,6 +56,11 @@ import {
   COVERAGE_HATCH_URIS,
   coverageFilter,
   type CarrierId,
+  WEATHER_LAYER_DEFAULT,
+  weatherReliefColor,
+  type WeatherLayerKey,
+  type WeatherWindFile,
+  type WeatherPointSource,
   TERRAIN_LAYER_KEYS,
   type SharpenedOverlay,
   type TerrainLayerKey,
@@ -80,6 +86,7 @@ import {
   coverageFillLayer,
   landEdgeLayer,
   landFillLayer,
+  weatherFieldLayer,
   PRESSABLE_LAYERS,
   pressClosedGauge,
   pressedGaugeId,
@@ -111,6 +118,8 @@ import {
   ROUTE_ARROW_IMAGE,
   ROUTE_ARROW_MIN_ZOOM,
   ROUTE_ARROW_SDF_URI,
+  WIND_ARROW_IMAGE,
+  WIND_ARROW_SDF_URI,
   SAVED_ROUTE_MIN_ZOOM,
   type LonLatBox,
   type RouteDraft,
@@ -201,6 +210,7 @@ import { fetchTrackGeoJSON, trackGeoCacheKey } from "../media/trackGeo";
 import { useToast } from "../feedback/ToastProvider";
 import { moveTerrainIntoBasemap, stackTopoLayers } from "./layerOrder";
 import { coverageLayerSpec } from "./coverageLayers";
+import { placeWindArrows, weatherFieldLayerSpec } from "./weatherLayers";
 import { fireLayerSpecs } from "./fireLayers";
 import type { RoutedTiles } from "./terrainEntries";
 import {
@@ -604,6 +614,7 @@ function Map({
   onBasemapHealth,
   slopeBands,
   coverageCarrier = null,
+  weather,
   activeLayerId,
   selectingGeoPdfExtent,
   geoPdfPaperAspect,
@@ -625,6 +636,7 @@ function Map({
   flyToBounds,
   onFlyToBoundsConsumed,
   panelOpen,
+  toolsLocked,
   sheetOpen = false,
   placeHighlight,
   placeTypes,
@@ -719,8 +731,11 @@ function Map({
       | "hillshade"
       | "land"
       | "fire"
-      | "coverage";
+      | "coverage"
+      | "weather";
     attribution?: string;
+    /** The archive's first zoom: the hillshade fades in from it. */
+    minzoom?: number;
     /** Read through the terrain router instead of `pmtilesUrl`'s archive. */
     tiles?: RoutedTiles;
   }[];
@@ -734,6 +749,14 @@ function Map({
   slopeBands?: SlopeBand[];
   /** The carrier a `coverage` entry draws. */
   coverageCarrier?: CarrierId | null;
+  /** What the `weather` entry draws: its colours, and the wind to place
+   *  arrows from, if any; and `point`, what the point panel reads its value
+   *  from. */
+  weather?: {
+    layer: WeatherLayerKey;
+    arrows: { data: WeatherWindFile; step: number } | null;
+    point: WeatherPointSource | null;
+  };
   activeLayerId: string;
   selectingGeoPdfExtent?: boolean;
   geoPdfPaperAspect?: number;
@@ -787,6 +810,8 @@ function Map({
   onFlyToBoundsConsumed?: () => void;
   /** A page is open over the map's left edge; the chrome moves clear of it. */
   panelOpen: boolean;
+  /** A form's own pick is armed: no tool may start over it. */
+  toolsLocked?: boolean;
   /** A sheet is open beside that page (the Places filters). */
   sheetOpen?: boolean;
   /** The Places row under the pointer; its pin is lit. A channel, not a prop
@@ -829,6 +854,8 @@ function Map({
 
   const slopeBandsRef = useRef(slopeBands);
   const coverageCarrierRef = useRef(coverageCarrier);
+  const weatherRef = useRef(weather);
+  const weatherDrawnRef = useRef<WeatherLayerKey | null>(null);
 
   // Keep refs up to date for use inside event handlers
   const selectPlaceRef = useRef(selectPlace);
@@ -838,22 +865,18 @@ function Map({
 
   // True whenever any coord-pick mode is active — read by once-on-load layer
   // handlers to suppress marker selection during picking.
+  const pickMode =
+    pickingCoords ||
+    (selectingFilterArea ?? false) ||
+    // The topo bbox draw belongs here too and was missing: without it, the
+    // click that anchors a corner over a place marker also opened that
+    // place's panel behind the box being drawn.
+    (selectingBbox ?? false) ||
+    (selectingGeoPdfExtent ?? false);
   const pickModeRef = useRef(false);
   useEffect(() => {
-    pickModeRef.current =
-      pickingCoords ||
-      (selectingFilterArea ?? false) ||
-      // The topo bbox draw belongs here too and was missing: without it, the
-      // click that anchors a corner over a place marker also opened that
-      // place's panel behind the box being drawn.
-      (selectingBbox ?? false) ||
-      (selectingGeoPdfExtent ?? false);
-  }, [
-    pickingCoords,
-    selectingFilterArea,
-    selectingBbox,
-    selectingGeoPdfExtent,
-  ]);
+    pickModeRef.current = pickMode;
+  }, [pickMode]);
 
   // Route draw/edit mode, read by the once-on-load layer handlers.
   const drawingRouteRef = useRef(false);
@@ -1032,6 +1055,10 @@ function Map({
   useEffect(() => {
     coverageCarrierRef.current = coverageCarrier;
   }, [coverageCarrier]);
+
+  useEffect(() => {
+    weatherRef.current = weather;
+  }, [weather]);
 
   // Initialise map once
   useEffect(() => {
@@ -2178,11 +2205,14 @@ function Map({
       };
       map.once("click", handleClick);
       return () => {
-        map.getCanvas().style.cursor = "";
+        // An armed Measure or Draw tool keeps its crosshair after the pick.
+        map.getCanvas().style.cursor = drawingRouteRef.current
+          ? "crosshair"
+          : "";
         map.off("click", handleClick);
       };
     } else {
-      map.getCanvas().style.cursor = "";
+      map.getCanvas().style.cursor = drawingRouteRef.current ? "crosshair" : "";
     }
   }, [pickingCoords, mapLoaded]);
 
@@ -2339,6 +2369,8 @@ function Map({
       // the user was trying to delete.
       if (Date.now() - handlePressedAt.current < HANDLE_CLICK_SUPPRESS_MS)
         return;
+      // A pick armed over the draft owns the click, as it does for Enter.
+      if (pickModeRef.current) return;
       placeDrawPointRef.current(e.lngLat);
     };
     map.on("click", handleClick);
@@ -2440,7 +2472,8 @@ function Map({
     // a handful of markers is far cheaper than diffing them.
     for (const marker of vertexMarkersRef.current) marker.remove();
     vertexMarkersRef.current = [];
-    if (!drawingRoute) return;
+    // No handles under a pick: a click on one would also remove its vertex.
+    if (!drawingRoute || pickMode) return;
 
     // ONE HANDLE PER ANCHOR. Snapped filler gets none: it is geometry the tool
     // produced, not points the user placed, so a 1.5 km snapped run reads as
@@ -2518,7 +2551,7 @@ function Map({
       for (const marker of vertexMarkersRef.current) marker.remove();
       vertexMarkersRef.current = [];
     };
-  }, [drawPoints, drawAnchorIndices, drawingRoute, mapLoaded]);
+  }, [drawPoints, drawAnchorIndices, drawingRoute, pickMode, mapLoaded]);
 
   // Drag the drawn line between two anchors to introduce one there. Distinct
   // from clicking the map, which appends to the END of the route — this is how
@@ -2553,6 +2586,8 @@ function Map({
     }
 
     const onDown = (e: maplibregl.MapMouseEvent) => {
+      // A pick armed over the draft owns the press.
+      if (pickModeRef.current) return;
       // A press that landed on a vertex handle belongs to that handle.
       if (Date.now() - handlePressedAt.current < HANDLE_CLICK_SUPPRESS_MS)
         return;
@@ -2815,7 +2850,9 @@ function Map({
           ? ROUTE_ARROW_SDF_URI
           : id === GAUGE_ICON_IMAGE
             ? GAUGE_ICON_SDF_URI
-            : null;
+            : id === WIND_ARROW_IMAGE
+              ? WIND_ARROW_SDF_URI
+              : null;
       // Badges are plain bitmaps, two colours and a rim, so there is no tint
       // to protect and MapLibre can take the decoded element itself. So are
       // the Coverage hatches, which are drawn at 2x.
@@ -2945,221 +2982,268 @@ function Map({
     }
 
     // Add sources + layers for new entries
-    layers.forEach(({ id, pmtilesUrl, format, attribution, tiles }) => {
-      // Known-missing source (PMTiles load already failed this session) — do
-      // not re-add it on layer toggles, or the 404 retry spam returns.
-      if (failedTopoSourcesRef.current.has(id)) return;
-      const srcId = `topo-src-${id}`;
-      const fmt = format ?? "raster";
-      // A Terrain source made for another set of areas (or for none) has the
-      // wrong zooms and holds tiles from the wrong archives: rebuild it.
-      if (terrainKeyOf(id)) {
-        const reads = tiles?.template ?? pmtilesUrl;
-        const before = terrainSourceFromRef.current.get(srcId);
-        if (before !== undefined && before !== reads && map.getSource(srcId)) {
-          for (const lid of ownedLayerIds(id))
-            if (map.getLayer(lid)) map.removeLayer(lid);
-          map.removeSource(srcId);
-        }
-        terrainSourceFromRef.current.set(srcId, reads);
-      }
-      // An archive's own TileJSON, or the router's tiles with its zooms.
-      const from = tiles
-        ? {
-            tiles: [tiles.template],
-            minzoom: tiles.minzoom,
-            maxzoom: tiles.maxzoom,
-            bounds: [...tiles.bounds] as [number, number, number, number],
+    layers.forEach(
+      ({ id, pmtilesUrl, format, attribution, tiles, minzoom }) => {
+        // Known-missing source (PMTiles load already failed this session) — do
+        // not re-add it on layer toggles, or the 404 retry spam returns.
+        if (failedTopoSourcesRef.current.has(id)) return;
+        const srcId = `topo-src-${id}`;
+        const fmt = format ?? "raster";
+        // A Terrain source made for another set of areas (or for none) has the
+        // wrong zooms and holds tiles from the wrong archives: rebuild it.
+        // Weather's archive changes with every step: it keeps its source and
+        // points it at the next archive (below), so the last step stays drawn
+        // until the next one's tiles arrive.
+        const terrainKey = terrainKeyOf(id);
+        if (terrainKey && terrainKey !== "weather") {
+          const reads = tiles?.template ?? pmtilesUrl;
+          const before = terrainSourceFromRef.current.get(srcId);
+          if (
+            before !== undefined &&
+            before !== reads &&
+            map.getSource(srcId)
+          ) {
+            for (const lid of ownedLayerIds(id))
+              if (map.getLayer(lid)) map.removeLayer(lid);
+            map.removeSource(srcId);
           }
-        : { url: `pmtiles://${pmtilesUrl}` };
-
-      if (fmt === "slope" || fmt === "hillshade") {
-        if (!map.getSource(srcId)) {
-          map.addSource(srcId, {
-            type: "raster-dem",
-            ...from,
-            tileSize: 256,
-            encoding: "terrarium",
-            attribution,
-          });
+          terrainSourceFromRef.current.set(srcId, reads);
         }
-        const layerId = `topo-${id}-dem`;
-        if (!map.getLayer(layerId)) {
-          map.addLayer(
-            fmt === "slope"
-              ? {
-                  id: layerId,
-                  type: "color-relief",
-                  source: srcId,
-                  minzoom: SLOPE_MIN_ZOOM,
-                  paint: {
-                    "color-relief-opacity": zoomFadeIn(
-                      SLOPE_MIN_ZOOM,
-                    ) as maplibregl.ExpressionSpecification,
-                    "color-relief-color": slopeReliefColor(
-                      slopeBandsRef.current ?? [],
-                    ) as maplibregl.ExpressionSpecification,
+        // An archive's own TileJSON, or the router's tiles with its zooms.
+        const from = tiles
+          ? {
+              tiles: [tiles.template],
+              minzoom: tiles.minzoom,
+              maxzoom: tiles.maxzoom,
+              bounds: [...tiles.bounds] as [number, number, number, number],
+            }
+          : { url: `pmtiles://${pmtilesUrl}` };
+
+        if (fmt === "weather") {
+          const url = `pmtiles://${pmtilesUrl}`;
+          const key = weatherRef.current?.layer ?? WEATHER_LAYER_DEFAULT;
+          // Another quantity's numbers under these colours would read as the
+          // wrong thing for the moment its tiles take: start blank instead.
+          if (weatherDrawnRef.current !== key && map.getSource(srcId)) {
+            if (map.getLayer(`topo-${id}-dem`))
+              map.removeLayer(`topo-${id}-dem`);
+            map.removeSource(srcId);
+          }
+          weatherDrawnRef.current = key;
+          const source = map.getSource(srcId) as
+            | maplibregl.RasterDEMTileSource
+            | undefined;
+          if (!source)
+            map.addSource(srcId, {
+              type: "raster-dem",
+              url,
+              tileSize: 256,
+              encoding: "terrarium",
+              attribution,
+            });
+          else if (source.url !== url) source.setUrl(url);
+          if (!map.getLayer(`topo-${id}-dem`))
+            map.addLayer(weatherFieldLayerSpec(`topo-${id}-dem`, srcId, key));
+          return;
+        }
+
+        if (fmt === "slope" || fmt === "hillshade") {
+          if (!map.getSource(srcId)) {
+            map.addSource(srcId, {
+              type: "raster-dem",
+              ...from,
+              tileSize: 256,
+              encoding: "terrarium",
+              attribution,
+            });
+          }
+          const layerId = `topo-${id}-dem`;
+          if (!map.getLayer(layerId)) {
+            map.addLayer(
+              fmt === "slope"
+                ? {
+                    id: layerId,
+                    type: "color-relief",
+                    source: srcId,
+                    minzoom: SLOPE_MIN_ZOOM,
+                    paint: {
+                      "color-relief-opacity": zoomFadeIn(
+                        SLOPE_MIN_ZOOM,
+                      ) as maplibregl.ExpressionSpecification,
+                      "color-relief-color": slopeReliefColor(
+                        slopeBandsRef.current ?? [],
+                      ) as maplibregl.ExpressionSpecification,
+                    },
+                  }
+                : {
+                    id: layerId,
+                    type: "hillshade",
+                    source: srcId,
+                    paint: {
+                      "hillshade-exaggeration": hillshadeExaggeration(
+                        minzoom ?? 0,
+                      ) as maplibregl.ExpressionSpecification,
+                    },
                   },
-                }
-              : { id: layerId, type: "hillshade", source: srcId },
-          );
+            );
+          }
+          return;
         }
-        return;
-      }
 
-      if (!map.getSource(srcId)) {
+        if (!map.getSource(srcId)) {
+          if (fmt === "raster") {
+            map.addSource(srcId, {
+              type: "raster",
+              url: `pmtiles://${pmtilesUrl}`,
+              tileSize: 256,
+              attribution,
+            });
+          } else {
+            map.addSource(srcId, {
+              type: "vector",
+              ...from,
+              attribution,
+            });
+          }
+        }
+
+        if (fmt === "coverage") {
+          const carrier = coverageCarrierRef.current;
+          if (!carrier) return;
+          const layer = region && coverageLayerSpec(region, srcId, carrier);
+          if (layer && !map.getLayer(layer.id)) map.addLayer(layer);
+          return;
+        }
+
+        if (fmt === "fire") {
+          // The tint ages by the month: a map left open for weeks is at most
+          // that stale.
+          for (const layer of (region &&
+            fireLayerSpecs(region, srcId, new Date())) ||
+            [])
+            if (!map.getLayer(layer.id)) map.addLayer(layer);
+          return;
+        }
+
+        if (fmt === "land") {
+          const land = layerIn(region, "land");
+          if (!region || !land) return;
+          if (!map.getLayer(landFillLayer(region))) {
+            map.addLayer({
+              id: landFillLayer(region),
+              type: "fill",
+              source: srcId,
+              "source-layer": land.sourceLayer,
+              minzoom: LAND_EDGE_MINZOOM,
+              // Unseen: it is what a tap reads, since a line has no inside.
+              paint: { "fill-opacity": 0 },
+            });
+          }
+          LAND_EDGE_LINES.forEach(({ width, offset, blur, opacity }, i) => {
+            if (map.getLayer(`${landEdgeLayer(region)}-${i}`)) return;
+            map.addLayer({
+              id: `${landEdgeLayer(region)}-${i}`,
+              type: "line",
+              source: srcId,
+              "source-layer": land.sourceLayer,
+              minzoom: LAND_EDGE_MINZOOM,
+              paint: {
+                "line-color": landColor(
+                  land,
+                ) as maplibregl.ExpressionSpecification,
+                "line-width": width,
+                "line-offset": offset,
+                "line-blur": blur,
+                "line-opacity": landEdgeOpacity(
+                  opacity,
+                ) as maplibregl.ExpressionSpecification,
+              },
+            });
+          });
+          return;
+        }
+
         if (fmt === "raster") {
-          map.addSource(srcId, {
-            type: "raster",
-            url: `pmtiles://${pmtilesUrl}`,
-            tileSize: 256,
-            attribution,
-          });
+          const layerId = `topo-${id}-raster`;
+          if (!map.getLayer(layerId)) {
+            map.addLayer({
+              id: layerId,
+              type: "raster",
+              source: srcId,
+              paint: { "raster-opacity": 1, "raster-resampling": "nearest" },
+            });
+          }
         } else {
-          map.addSource(srcId, {
-            type: "vector",
-            ...from,
-            attribution,
-          });
+          // The only vector entry is the statewide contours.
+          // Minor contours (5m + 10m): elevation not divisible by 50
+          const minorId = `topo-${id}-minor`;
+          if (!map.getLayer(minorId)) {
+            map.addLayer({
+              id: minorId,
+              type: "line",
+              source: srcId,
+              "source-layer": "contours",
+              filter: ["!=", ["%", ["to-number", ["get", "elev"]], 50], 0],
+              minzoom: CONTOURS_MINOR_MIN_ZOOM,
+              paint: {
+                "line-opacity": zoomFadeIn(
+                  CONTOURS_MINOR_MIN_ZOOM,
+                ) as maplibregl.ExpressionSpecification,
+              },
+            });
+          }
+          // Major contours (50m): elevation divisible by 50
+          const majorId = `topo-${id}-major`;
+          if (!map.getLayer(majorId)) {
+            map.addLayer({
+              id: majorId,
+              type: "line",
+              source: srcId,
+              "source-layer": "contours",
+              filter: ["==", ["%", ["to-number", ["get", "elev"]], 50], 0],
+              minzoom: CONTOURS_MIN_ZOOM,
+              paint: {
+                "line-opacity": zoomFadeIn(
+                  CONTOURS_MIN_ZOOM,
+                ) as maplibregl.ExpressionSpecification,
+              },
+            });
+          }
+          // Elevation labels on major contours
+          const labelsId = `topo-${id}-labels`;
+          if (!map.getLayer(labelsId)) {
+            map.addLayer({
+              id: labelsId,
+              type: "symbol",
+              source: srcId,
+              "source-layer": "contours",
+              filter: ["==", ["%", ["to-number", ["get", "elev"]], 50], 0],
+              minzoom: CONTOUR_LABELS_MIN_ZOOM,
+              layout: {
+                "text-field": ["concat", ["to-string", ["get", "elev"]], "m"],
+                "text-font": ["Noto Sans Medium"],
+                "text-size": labelTextSizeExpr(vs.labelScale ?? 1),
+                "symbol-placement": "line",
+                // LAZ-derived contours are VERY knobbly — even 90° left few
+                // placement spots until z18, then labels flooded in at once. The
+                // real fix is smoothing the geometry in the topo pipeline; until
+                // then 150° lets labels place along the wiggly runs at low zoom
+                // (they follow the curve, so they read a little jagged). Bump the
+                // pipeline-side smoothing if this looks too messy.
+                "text-max-angle": 150,
+              },
+              paint: {
+                "text-halo-color": "rgba(255, 255, 255, 0.8)",
+                "text-halo-width": 1.5,
+                "text-opacity": zoomFadeIn(
+                  CONTOUR_LABELS_MIN_ZOOM,
+                ) as maplibregl.ExpressionSpecification,
+              },
+            });
+          }
         }
-      }
-
-      if (fmt === "coverage") {
-        const carrier = coverageCarrierRef.current;
-        if (!carrier) return;
-        const layer = region && coverageLayerSpec(region, srcId, carrier);
-        if (layer && !map.getLayer(layer.id)) map.addLayer(layer);
-        return;
-      }
-
-      if (fmt === "fire") {
-        // The tint ages by the month: a map left open for weeks is at most
-        // that stale.
-        for (const layer of (region &&
-          fireLayerSpecs(region, srcId, new Date())) ||
-          [])
-          if (!map.getLayer(layer.id)) map.addLayer(layer);
-        return;
-      }
-
-      if (fmt === "land") {
-        const land = layerIn(region, "land");
-        if (!region || !land) return;
-        if (!map.getLayer(landFillLayer(region))) {
-          map.addLayer({
-            id: landFillLayer(region),
-            type: "fill",
-            source: srcId,
-            "source-layer": land.sourceLayer,
-            minzoom: LAND_EDGE_MINZOOM,
-            // Unseen: it is what a tap reads, since a line has no inside.
-            paint: { "fill-opacity": 0 },
-          });
-        }
-        LAND_EDGE_LINES.forEach(({ width, offset, blur, opacity }, i) => {
-          if (map.getLayer(`${landEdgeLayer(region)}-${i}`)) return;
-          map.addLayer({
-            id: `${landEdgeLayer(region)}-${i}`,
-            type: "line",
-            source: srcId,
-            "source-layer": land.sourceLayer,
-            minzoom: LAND_EDGE_MINZOOM,
-            paint: {
-              "line-color": landColor(
-                land,
-              ) as maplibregl.ExpressionSpecification,
-              "line-width": width,
-              "line-offset": offset,
-              "line-blur": blur,
-              "line-opacity": landEdgeOpacity(
-                opacity,
-              ) as maplibregl.ExpressionSpecification,
-            },
-          });
-        });
-        return;
-      }
-
-      if (fmt === "raster") {
-        const layerId = `topo-${id}-raster`;
-        if (!map.getLayer(layerId)) {
-          map.addLayer({
-            id: layerId,
-            type: "raster",
-            source: srcId,
-            paint: { "raster-opacity": 1, "raster-resampling": "nearest" },
-          });
-        }
-      } else {
-        // The only vector entry is the statewide contours.
-        // Minor contours (5m + 10m): elevation not divisible by 50
-        const minorId = `topo-${id}-minor`;
-        if (!map.getLayer(minorId)) {
-          map.addLayer({
-            id: minorId,
-            type: "line",
-            source: srcId,
-            "source-layer": "contours",
-            filter: ["!=", ["%", ["to-number", ["get", "elev"]], 50], 0],
-            minzoom: CONTOURS_MINOR_MIN_ZOOM,
-            paint: {
-              "line-opacity": zoomFadeIn(
-                CONTOURS_MINOR_MIN_ZOOM,
-              ) as maplibregl.ExpressionSpecification,
-            },
-          });
-        }
-        // Major contours (50m): elevation divisible by 50
-        const majorId = `topo-${id}-major`;
-        if (!map.getLayer(majorId)) {
-          map.addLayer({
-            id: majorId,
-            type: "line",
-            source: srcId,
-            "source-layer": "contours",
-            filter: ["==", ["%", ["to-number", ["get", "elev"]], 50], 0],
-            minzoom: CONTOURS_MIN_ZOOM,
-            paint: {
-              "line-opacity": zoomFadeIn(
-                CONTOURS_MIN_ZOOM,
-              ) as maplibregl.ExpressionSpecification,
-            },
-          });
-        }
-        // Elevation labels on major contours
-        const labelsId = `topo-${id}-labels`;
-        if (!map.getLayer(labelsId)) {
-          map.addLayer({
-            id: labelsId,
-            type: "symbol",
-            source: srcId,
-            "source-layer": "contours",
-            filter: ["==", ["%", ["to-number", ["get", "elev"]], 50], 0],
-            minzoom: CONTOUR_LABELS_MIN_ZOOM,
-            layout: {
-              "text-field": ["concat", ["to-string", ["get", "elev"]], "m"],
-              "text-font": ["Noto Sans Medium"],
-              "text-size": labelTextSizeExpr(vs.labelScale ?? 1),
-              "symbol-placement": "line",
-              // LAZ-derived contours are VERY knobbly — even 90° left few
-              // placement spots until z18, then labels flooded in at once. The
-              // real fix is smoothing the geometry in the topo pipeline; until
-              // then 150° lets labels place along the wiggly runs at low zoom
-              // (they follow the curve, so they read a little jagged). Bump the
-              // pipeline-side smoothing if this looks too messy.
-              "text-max-angle": 150,
-            },
-            paint: {
-              "text-halo-color": "rgba(255, 255, 255, 0.8)",
-              "text-halo-width": 1.5,
-              "text-opacity": zoomFadeIn(
-                CONTOUR_LABELS_MIN_ZOOM,
-              ) as maplibregl.ExpressionSpecification,
-            },
-          });
-        }
-      }
-    });
+      },
+    );
 
     // Paint freshly created (or rebuilt) layers with the current style so they
     // never flash a default colour before the paint effect runs.
@@ -3229,6 +3313,32 @@ function Map({
         ) as maplibregl.FilterSpecification,
       );
   }, [topoLayers, region, coverageCarrier, mapLoaded]);
+
+  // The weather layer picked and its wind arrows, live: a paint change and a
+  // source's data, never a new layer.
+  useEffect(() => {
+    if (!mapLoaded || !mapRef.current) return;
+    const map = mapRef.current;
+    const field = region ? weatherFieldLayer(region) : null;
+    if (field && map.getLayer(field))
+      map.setPaintProperty(
+        field,
+        "color-relief-color",
+        weatherReliefColor(
+          weather?.layer ?? WEATHER_LAYER_DEFAULT,
+        ) as maplibregl.ExpressionSpecification,
+      );
+    const wind = weather?.arrows ?? null;
+    // On `moveend` and not every frame: the arrows are placed for the view the
+    // map settles on, and a pan moves them with the map until then.
+    const place = () => placeWindArrows(map, wind, region);
+    place();
+    if (!wind) return;
+    map.on("moveend", place);
+    return () => {
+      map.off("moveend", place);
+    };
+  }, [topoLayers, weather, region, mapLoaded]);
 
   // Fly to a topo job's bbox when requested from App.tsx
   const onTopoFlyConsumedRef = useRef(onTopoFlyConsumed);
@@ -3741,6 +3851,7 @@ function Map({
         layersButton={layersButton}
         tools={webMapTools(mapToolActions)}
         selectingArea={selectingArea}
+        toolsLocked={toolsLocked}
         notices={notices}
         search={
           // Live during a point pick or a route draw (a quick fly-to), off
@@ -3791,6 +3902,7 @@ function Map({
           from={asked.from}
           coverageCarrier={coverageCarrier}
           region={region}
+          weatherPoint={weather?.point ?? null}
           {...(asked.startAt ? { startAt: asked.startAt } : {})}
           onClose={closeAsked}
           onAddPlace={onAddPlaceAt}

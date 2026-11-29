@@ -41,6 +41,8 @@ export function terrainSwitch(
   online: boolean,
   artifacts: readonly Pick<MapArtifact, "kind" | "logicalKey" | "minzoom">[],
   region: Region | null,
+  /** A weather run is kept with a saved area: Weather's "clip", which is not an artifact. */
+  weatherKept = false,
 ): TerrainSwitchState {
   const copy = MAP_TERRAIN.copy;
   if (layerIn(region, key) === null) {
@@ -52,19 +54,22 @@ export function terrainSwitch(
   if (key === "hillshade" && !takesHillshade(basemapId)) {
     return { checked: false, disabled: true, reason: copy.hillshadeImagery };
   }
-  const saved = artifacts.some((artifact) =>
-    key === "contours"
-      ? holdsContours(artifact)
-      : key === "slope"
-        ? holdsSlope(artifact)
-        : key === "land"
-          ? holdsLand(artifact)
-          : key === "fire"
-            ? holdsFire(artifact)
-            : key === "coverage"
-              ? holdsCoverage(artifact)
-              : holdsHillshade(artifact),
-  );
+  const saved =
+    key === "weather"
+      ? weatherKept
+      : artifacts.some((artifact) =>
+          key === "contours"
+            ? holdsContours(artifact)
+            : key === "slope"
+              ? holdsSlope(artifact)
+              : key === "land"
+                ? holdsLand(artifact)
+                : key === "fire"
+                  ? holdsFire(artifact)
+                  : key === "coverage"
+                    ? holdsCoverage(artifact)
+                    : holdsHillshade(artifact),
+        );
   if (!online && !saved) {
     return {
       checked: stored,

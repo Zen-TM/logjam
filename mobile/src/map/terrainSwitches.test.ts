@@ -20,7 +20,8 @@ const terrainSwitch = (
   online: boolean,
   artifacts: Parameters<typeof switchIn>[4],
   region: Region | null = NSW_REGION,
-) => switchIn(key, stored, basemapId, online, artifacts, region);
+  weatherKept = false,
+) => switchIn(key, stored, basemapId, online, artifacts, region, weatherKept);
 
 const copy = MAP_TERRAIN.copy;
 const clip = (
@@ -81,9 +82,17 @@ describe("terrainSwitch", () => {
         disabled: true,
         reason: "Needs a connection",
       });
-      expect(terrainSwitch(key, true, "protomaps", false, saved).disabled).toBe(
-        false,
-      );
+      expect(
+        terrainSwitch(
+          key,
+          true,
+          "protomaps",
+          false,
+          saved,
+          NSW_REGION,
+          key === "weather",
+        ).disabled,
+      ).toBe(false);
       expect(terrainSwitch(key, true, "protomaps", true, []).disabled).toBe(
         false,
       );
@@ -103,6 +112,21 @@ describe("terrainSwitch", () => {
     expect(
       terrainSwitch("coverage", true, "protomaps", false, [saved[3]!]).disabled,
     ).toBe(true);
+  });
+
+  // Mutation: let any saved clip stand for Weather's kept run (or test
+  // `artifacts` for it), and a phone with maps but no kept run switches
+  // Weather on over nothing, or one with a run but no clips cannot.
+  it("offline, Weather needs a kept run and no clip", () => {
+    expect(terrainSwitch("weather", true, "protomaps", false, saved)).toEqual({
+      checked: true,
+      disabled: true,
+      reason: "Needs a connection",
+    });
+    expect(
+      terrainSwitch("weather", true, "protomaps", false, [], NSW_REGION, true)
+        .disabled,
+    ).toBe(false);
   });
 });
 
@@ -124,8 +148,9 @@ describe("terrainSwitch where the region lacks the layer", () => {
         });
       }
     }
-    // Utah has no coverage, so the loop met a layer it lacks and one it has.
-    expect(lacking).toBe(1);
+    // Utah has no coverage and no forecast, so the loop met layers it lacks
+    // and ones it has.
+    expect(lacking).toBe(2);
   });
 
   // Mutation: test the basemap or the connection before the region, and
@@ -199,5 +224,23 @@ describe("the map's Coverage layer", () => {
       /coverageLayerIdList,\s*carrierHere,\s*coverageArchive/,
     );
     expect(screen).not.toMatch(/coverageLayerFilter\([^)]*coverageCarrier\b/);
+  });
+});
+
+describe("the map's Weather layer", () => {
+  const screen = readFileSync(
+    new URL("./MapScreen.tsx", import.meta.url),
+    "utf8",
+  );
+
+  // Mutation: read `terrainLayers.weather` alone, and over a region with no
+  // forecast the map fetches the run's manifest and draws a forecast cut to
+  // another region's ground, though the sheet's switch reads "Not available
+  // here".
+  it("draws and fetches only where the region in view declares a forecast", () => {
+    expect(screen).toMatch(
+      /const weatherOn =\s*terrainLayers\.weather && layerIn\(terrainRegion, "weather"\) !== null;/,
+    );
+    expect(screen).not.toMatch(/const weatherOn = terrainLayers\.weather;/);
   });
 });

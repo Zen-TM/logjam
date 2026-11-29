@@ -4,12 +4,13 @@
 // What a map offers follows the ground it shows: a layer, a basemap or a grid
 // is offered where its data covers the view, and the regions an account chose
 // (`uiPreferences.regions`) only set defaults: where a map first opens, the
-// first-run basemap, the canyon-list offers (ADR 0049). `regionInView` is the
+// first-run basemap, the canyon-list offers (ADR 0051). `regionInView` is the
 // question a map is to ask and `regionsTouching` the one for a box that is
 // saved, printed or exported; the basemap gallery asks them through
 // `offeredBasemaps` and `basemapHere` (geoPdfBaseLayers.ts). Heights, gauges and the area-export check never took a
 // choice: they follow coverage (ADR 0028 for heights). Worldwide sources
-// (TERRARIUM, the OSM rasters, Open-Meteo) belong to no region. Guarded for
+// (TERRARIUM, the OSM rasters, Open-Meteo's point forecast) belong to no
+// region; the Weather overlay's files are cut to one (`terrain.weather`). Guarded for
 // heights and the area-export check: `regions.test.ts` (`DEM_SOURCES` holds
 // every region's sources) and `areaExport.test.ts` (the check reads every
 // region with terrain).
@@ -99,7 +100,20 @@ export type CoverageArchive = TerrainArchive & {
   caveat: string;
 };
 
-/** The Terrain group's archives. A member a region lacks is absent: `layerIn` is null. */
+/**
+ * The ground a region's Weather overlay covers: the forecast the topo job
+ * publishes is cut to this box (`weatherMap.ts`). The files, their credit and
+ * their caveat are the model's, the same wherever the overlay is drawn.
+ */
+export type WeatherFeed = {
+  coverage: TerrainArchive["coverage"];
+};
+
+/**
+ * The Terrain group's archives, and Weather's box (the one member that is not
+ * an archive). A member a region lacks is absent: `layerIn`
+ * is null.
+ */
 export type RegionTerrain = {
   heights?: HeightsArchive;
   slope?: TerrainArchive;
@@ -108,6 +122,7 @@ export type RegionTerrain = {
   land?: LandArchive;
   fire?: FireArchive;
   coverage?: CoverageArchive;
+  weather?: WeatherFeed;
 };
 
 /** An archive of the vector basemap: a CDN-relative path and its deepest zoom. */
@@ -442,6 +457,10 @@ export const NSW_REGION = {
       creditHtml:
         'Fire history &copy; State Government of NSW and NSW Department of Climate Change, Energy, the Environment and Water 2010 — <a href="https://datasets.seed.nsw.gov.au/dataset/fire-history-wildfires-and-prescribed-burns-1e8b6">NPWS Fire History - Wildfires and Prescribed Burns</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)',
     },
+    // The Weather overlay's forecast, which `topo/build_weather.py` cuts to this
+    // box: NSW's 5 m heights with about 2 degrees round them, so the rain
+    // coming in shows (`test_weather.py` holds the two boxes together).
+    weather: { coverage: [139.0, -39.5, 156.0, -26.0] },
     // Where the user's carrier predicts a phone won't work, from the ACCC
     // Mobile Infrastructure Report data, built by `topo/build_coverage.py`
     // (coverage.ts draws it). One archive holds every carrier.

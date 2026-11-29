@@ -331,7 +331,7 @@ function listed(
  * order: the worldwide ones and those of every region the view touches, and the
  * vector map where the region in view declares an archive of it (the one it is
  * drawn from, `regionInWrappedView`). The regions an account chose play no part
- * (ADR 0049). Guard: `regions.test.ts`.
+ * (ADR 0051). Guard: `regions.test.ts`.
  */
 export function offeredBasemaps(
   view: LonLatBox,

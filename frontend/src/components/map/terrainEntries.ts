@@ -2,11 +2,13 @@ import {
   areasInRegion,
   layerIn,
   type Region,
+  WEATHER_MAP,
   type SharpenedOverlay,
   type TerrainLayerKey,
 } from "@logjam/shared";
 
 import { terrainEntryId } from "./layerOrder";
+import { WEATHER_CREDIT_HTML } from "./weatherLayers";
 import {
   isRouted,
   routedAttribution,
@@ -25,8 +27,17 @@ export type RoutedTiles = {
 export type TerrainEntry = {
   id: string;
   pmtilesUrl: string;
-  format: "vector" | "slope" | "coverage" | "fire" | "land" | "hillshade";
+  format:
+    | "vector"
+    | "slope"
+    | "coverage"
+    | "fire"
+    | "land"
+    | "hillshade"
+    | "weather";
   attribution: string;
+  /** The archive's first zoom, which the hillshade fades in from. */
+  minzoom?: number;
   tiles?: RoutedTiles;
 };
 
@@ -54,7 +65,7 @@ export function terrainEntries(
   const deepest = Math.max(...held.map((a) => a.zmax));
 
   const entry = (
-    key: TerrainLayerKey,
+    key: Exclude<TerrainLayerKey, "weather">,
     format: TerrainEntry["format"],
   ): TerrainEntry | null => {
     const archive = layerIn(region, key);
@@ -64,6 +75,7 @@ export function terrainEntries(
       pmtilesUrl: `${window.location.origin}/${archive.archivePath}`,
       format,
       attribution: archive.creditHtml,
+      minzoom: archive.minzoom,
     };
     if (held.length === 0 || !isRouted(key)) return plain;
     const template = terrainTileTemplate(region, key, held);
@@ -84,7 +96,19 @@ export function terrainEntries(
     };
   };
 
+  // Weather's archive changes with the layer and step: App.tsx names the one
+  // to draw (`useWeatherMap`), and this is only the id and the credit.
+  const weather: TerrainEntry | null = layerIn(region, "weather")
+    ? {
+        id: terrainEntryId(region, "weather"),
+        pmtilesUrl: `${window.location.origin}/${WEATHER_MAP.prefix}`,
+        format: "weather",
+        attribution: WEATHER_CREDIT_HTML,
+      }
+    : null;
+
   const made = {
+    weather,
     contours: entry("contours", "vector"),
     land: entry("land", "land"),
     coverage: entry("coverage", "coverage"),

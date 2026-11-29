@@ -1,4 +1,4 @@
-# 0049. What a map offers follows the ground it shows; an account's chosen regions only set defaults
+# 0051. What a map offers follows the ground it shows; an account's chosen regions only set defaults
 
 - **Date:** 2026-11-14
 - **Status:** Accepted

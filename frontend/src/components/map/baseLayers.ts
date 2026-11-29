@@ -26,7 +26,7 @@ const toBaseLayer = (entry: BasemapCatalogEntry) => ({
   attribution: entry.attributionHtml,
 });
 
-/** The gallery's basemaps for the ground a map shows (ADR 0049). */
+/** The gallery's basemaps for the ground a map shows (ADR 0051). */
 export const baseLayersFor = (view: LonLatBox) =>
   offeredBasemaps(view).map(toBaseLayer);
 

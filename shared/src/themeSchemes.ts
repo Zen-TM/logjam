@@ -128,7 +128,7 @@ export type UserUiPreferences = {
   /**
    * The regions this user chose (regions.ts): ids of known regions, NSW when
    * never chosen. They set defaults, never what a map offers where it is
-   * (ADR 0049). Chosen in the first-login gate and Settings once there is more
+   * (ADR 0051). Chosen in the first-login gate and Settings once there is more
    * than one region.
    */
   regions: string[];

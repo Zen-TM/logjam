@@ -25,6 +25,7 @@ export function terrainDrawn(
     carrier: carrierHere,
     shown: {
       contours: drawsNswContours(activeLayerId, layers.contours),
+      weather: layers.weather,
       coverage: drawsCoverage(layers.coverage, carrierHere),
       fire: layers.fire,
       slope: layers.slope,

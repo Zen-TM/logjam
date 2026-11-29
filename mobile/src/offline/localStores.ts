@@ -120,11 +120,20 @@ export const SHARPENED_AREAS_DIR = `${FileSystem.documentDirectory}sharpened-are
 export const TILEJSON_DIR = `${FileSystem.cacheDirectory}logjam-tilejson/`;
 
 /**
- * The last river gauge file (`gauges/gaugeStorage.ts`, ADR 0044). WIPED, though
- * the file is public and the same for everyone, because every on-device store
+ * The last river gauge files (`gauges/gaugeStorage.ts`, ADR 0044) and the last
+ * rain gauge file, `rain.json` (ADR 0050). WIPED, though each file is public and the same for everyone, because every on-device store
  * joins the wipe (ADR 0006); the next user fetches it again.
  */
 export const GAUGES_DIR = `${FileSystem.documentDirectory}gauges/`;
+
+/**
+ * The latest weather run kept with a saved area, shared by all areas
+ * (`weatherMap/weatherMapStorage.ts`, ADR 0049): the manifest and every file of
+ * its run, replaced by the next. WIPED, though the files are public and the
+ * same for everyone, because every on-device store joins the wipe (ADR 0006);
+ * saving an area fetches them again.
+ */
+export const WEATHER_MAP_DIR = `${FileSystem.documentDirectory}weather-map/`;
 
 /**
  * A trip plan's files, downloaded for the trip (`plans/planFiles.ts`): one
@@ -148,6 +157,7 @@ export const WIPED_DIRS = [
   SENSOR_LOG_DIR,
   WEATHER_DIR,
   GAUGES_DIR,
+  WEATHER_MAP_DIR,
   TILEJSON_DIR,
   SHARPENED_AREAS_DIR,
   PLAN_DIR,

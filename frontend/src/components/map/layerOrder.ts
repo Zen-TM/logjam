@@ -83,6 +83,11 @@ export const fireEdgeLayer = (region: Region): string =>
 /** The Coverage overlay's hatch, the same way. */
 export const coverageFillLayer = (region: Region): string =>
   `topo-${terrainEntryId(region, "coverage")}-fill`;
+/** The Weather overlay's colour field and its wind arrows, the same way. */
+export const weatherFieldLayer = (region: Region): string =>
+  `topo-${terrainEntryId(region, "weather")}-dem`;
+export const weatherArrowsLayer = (region: Region): string =>
+  `topo-${terrainEntryId(region, "weather")}-arrows`;
 
 type RenderedQuery = {
   getLayer(id: string): unknown;

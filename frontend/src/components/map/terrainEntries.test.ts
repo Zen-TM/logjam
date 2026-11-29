@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { terrainEntryId, terrainKeyOf } from "./layerOrder";
 import { routedAttribution } from "./terrainRouter";
 import { terrainEntries } from "./terrainEntries";
+import { WEATHER_CREDIT_HTML } from "./weatherLayers";
 
 // A made-up area: z15 tiles 30100–30103 × 19654–19657, to z16, in NSW.
 const area: SharpenedOverlay = {
@@ -85,9 +86,24 @@ describe("terrainEntries", () => {
         checked++;
       }
     }
-    // Every layer of NSW and SIM_NZ, and SIM_UTAH's five: a loop that found
-    // nothing to check would pass.
-    expect(checked).toBe(6 + 6 + 5);
+    // Every layer of NSW (seven, with Weather) and SIM_NZ (six), and
+    // SIM_UTAH's five: a loop that found nothing to check would pass.
+    expect(checked).toBe(7 + 6 + 5);
+  });
+
+  // Mutation: build the Weather entry for every region, or give it another id,
+  // and a map over New Zealand adds a forecast source nothing publishes, or
+  // Logjam Web's layer ids stop being the ones it has always drawn.
+  it("has a Weather entry only where the region declares a forecast", () => {
+    const weather = terrainEntries(NSW_REGION, []).weather;
+    expect(weather).toEqual({
+      id: "nswweather",
+      pmtilesUrl: `${window.location.origin}/master/weather/v1/`,
+      format: "weather",
+      attribution: WEATHER_CREDIT_HTML,
+    });
+    expect(terrainEntries(SIM_NZ, []).weather).toBeUndefined();
+    expect(terrainEntries(null, []).weather).toBeUndefined();
   });
 
   // Mutation: credit Land from NSW's archive whatever the region (the entry's

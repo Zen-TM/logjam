@@ -44,6 +44,7 @@ vi.mock("./registryDb", () => ({ renameArtifactGroup }));
 vi.mock("./regionDownloads", () => ({
   deleteClipFile: vi.fn(),
   deleteDownloadedArtifact: vi.fn(),
+  dropKeptWeatherWithoutAreas: vi.fn(),
   swapSuperseded,
 }));
 const runRegionDownload = vi.hoisted(() =>
@@ -57,6 +58,15 @@ vi.mock("./regionTileDownload", () => ({
   runRegionDownload,
 }));
 
+const keepLatestWeather = vi.hoisted(() =>
+  vi.fn((..._args: unknown[]) => Promise.resolve()),
+);
+vi.mock("../weatherMap/weatherMapKeep", () => ({ keepLatestWeather }));
+const wipeEpoch = vi.hoisted(() => ({ value: 7 }));
+vi.mock("../weatherMap/weatherMapEpoch", () => ({
+  weatherMapEpoch: () => wipeEpoch.value,
+}));
+
 const {
   cancelAllRegionDownloads,
   enqueueRegionDownloads,
@@ -64,10 +74,14 @@ const {
   pauseRegionDownload,
   pendingRegionBoxes,
   renameRegionGroup,
+  resumeRegionDownload,
   stopRegionGroup,
 } = await import("./regionDownloadQueue");
 const { deleteRegionFile } = await import("./regionMbtiles");
-const { deleteDownloadedArtifact } = await import("./regionDownloads");
+const { regionJobsLive } = await import("./regionLiveJobs");
+const { deleteDownloadedArtifact, dropKeptWeatherWithoutAreas } = await import(
+  "./regionDownloads"
+);
 
 const job = (id: string) => ({
   taskKind: "tile-pyramid" as const,
@@ -88,6 +102,56 @@ beforeEach(async () => {
   appState.currentState = "active";
   service.show.mockClear();
   service.stop.mockClear();
+});
+
+describe("the weather run kept with a saved area", () => {
+  const BLUE_MOUNTAINS = {
+    west: 150.2,
+    south: -33.7,
+    east: 150.3,
+    north: -33.6,
+  };
+  const PERTH = { west: 115.8, south: -32, east: 116, north: -31.9 };
+
+  // Mutation: drop the call from `enqueueRegionDownloads`, and an area saved
+  // or updated keeps no weather run for the overlay to draw offline; pass
+  // `false` for `allowCellular`, and a download the user allowed on mobile
+  // data is refused its weather; pass `specs[0]`'s box alone, and a batch
+  // whose first area is elsewhere keeps nothing for the others.
+  it("is asked for once per download, with every box and its connection answer", async () => {
+    keepLatestWeather.mockClear();
+    enqueueRegionDownloads([
+      { ...job("w-1"), bbox: PERTH, allowCellular: true },
+      { ...job("w-2"), allowCellular: true },
+    ]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(keepLatestWeather.mock.calls).toEqual([
+      [true, [PERTH, BLUE_MOUNTAINS], 7],
+    ]);
+  });
+
+  // Mutation: read the epoch inside the dynamic import's `then`, and a wipe
+  // that lands while the module loads is the epoch the keep starts in.
+  it("passes the wipe epoch read before the import resolves", async () => {
+    keepLatestWeather.mockClear();
+    wipeEpoch.value = 3;
+    enqueueRegionDownloads([job("w-3")]);
+    wipeEpoch.value = 4;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(keepLatestWeather.mock.calls[0]?.[2]).toBe(3);
+    wipeEpoch.value = 7;
+  });
+
+  // Mutation: drop the call from `resumeRegionDownload`, and a Retry on a
+  // stopped download never brings the weather the body says it does.
+  it("is asked for again on a Retry", async () => {
+    enqueueRegionDownloads([{ ...job("w-4"), allowCellular: true }]);
+    await vi.advanceTimersByTimeAsync(0);
+    keepLatestWeather.mockClear();
+    resumeRegionDownload("w-4");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(keepLatestWeather.mock.calls).toEqual([[true, [BLUE_MOUNTAINS], 7]]);
+  });
 });
 
 describe("a download waiting for a connection", () => {
@@ -254,6 +318,111 @@ describe("stopping an update", () => {
     expect(vi.mocked(deleteDownloadedArtifact).mock.calls.flat()).toContain(
       "done",
     );
+  });
+
+  // Mutation: drop the call from `deleteAbandonedRegion`, and a first save
+  // stopped before it was saved (no artifact to delete) leaves the weather run
+  // its keep began, in a store nothing lists.
+  it("drops the kept weather run when it stops a first save with no area left", async () => {
+    vi.mocked(dropKeptWeatherWithoutAreas).mockClear();
+    enqueueRegionDownloads([{ ...job("never-saved"), groupId: "card" }]);
+    await vi.advanceTimersByTimeAsync(0);
+    stopRegionGroup({
+      groupId: "card",
+      update: false,
+      jobs: [jobOf("never-saved", "paused")],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dropKeptWeatherWithoutAreas).toHaveBeenCalled();
+  });
+
+  // Mutation: drop the reconcile from `drain`'s cancelled branch, and a first
+  // save the user stops while it runs (its runner returns "cancelled", so
+  // `deleteAbandonedRegion` is never reached) leaves the kept weather run.
+  it("drops the kept weather run when a running first save is stopped", async () => {
+    vi.mocked(dropKeptWeatherWithoutAreas).mockClear();
+    let finish: (outcome: unknown) => void = () => {};
+    runRegionDownload.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    enqueueRegionDownloads([{ ...job("running"), groupId: "card" }]);
+    await vi.advanceTimersByTimeAsync(0);
+    stopRegionGroup({
+      groupId: "card",
+      update: false,
+      jobs: [jobOf("running", "paused")],
+    });
+    // The token is only marked while the runner has the file; nothing yet.
+    expect(dropKeptWeatherWithoutAreas).not.toHaveBeenCalled();
+    finish({ status: "cancelled" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dropKeptWeatherWithoutAreas).toHaveBeenCalled();
+  });
+
+  // Mutation: drop the `stoppedLate` test, and an optional clip that cancels
+  // itself (403, 404, outside NSW) reconciles while its area's other files are
+  // still being saved.
+  it("does not reconcile when a clip cancels itself", async () => {
+    vi.mocked(dropKeptWeatherWithoutAreas).mockClear();
+    runRegionDownload.mockResolvedValueOnce({ status: "cancelled" });
+    enqueueRegionDownloads([{ ...job("self"), groupId: "card" }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dropKeptWeatherWithoutAreas).not.toHaveBeenCalled();
+  });
+
+  // Mutation: drop the write from `publish`, or narrow its predicate to
+  // "paused" alone, to the queue's being non-empty, or to leave paused out, and
+  // `regionDownloads` misreads what is on its way, so the last saved area's
+  // delete drops the run under a download that has yet to finish, or a
+  // finished queue leaves it for good.
+  it("tells regionDownloads while a job is queued, downloading or paused, and not once all have settled", async () => {
+    expect(regionJobsLive()).toBe(false);
+    let finishA: (outcome: unknown) => void = () => {};
+    runRegionDownload.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishA = resolve;
+        }),
+    );
+    // A alone, downloading; then B queued behind it, which pauses once it
+    // runs (the default runner).
+    enqueueRegionDownloads([{ ...job("a"), groupId: "ga" }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(regionJobsLive()).toBe(true);
+    enqueueRegionDownloads([{ ...job("b"), groupId: "gb" }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(regionJobsLive()).toBe(true);
+    // The queue announces A's finished group the moment A settles, with B
+    // still `queued` and nothing else running: only that state keeps it live.
+    const liveAtToast: boolean[] = [];
+    const stopListening = onRegionDownloadToast(() =>
+      liveAtToast.push(regionJobsLive()),
+    );
+    finishA(ready("a"));
+    await vi.advanceTimersByTimeAsync(0);
+    stopListening();
+    expect(liveAtToast).toEqual([true]);
+    // A is ready and B paused: only B keeps it live.
+    expect(regionJobsLive()).toBe(true);
+    stopRegionGroup({
+      groupId: "gb",
+      update: false,
+      jobs: [jobOf("b", "paused")],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    // Only A, settled to ready, is left in the queue.
+    expect(regionJobsLive()).toBe(false);
+    // A failed job is settled too, though it stays in the queue to Retry.
+    runRegionDownload.mockResolvedValueOnce({
+      status: "failed",
+      code: "unknown",
+    });
+    enqueueRegionDownloads([{ ...job("c"), groupId: "gc" }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(regionJobsLive()).toBe(false);
   });
 
   // Mutation: announce a stopped run, and what is left of an update the user

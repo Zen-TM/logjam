@@ -3,7 +3,7 @@
 A region is a place Logjam has maps, terrain and a canyon list for. New South
 Wales (NSW) is the only one in prod. This is the checklist for adding another:
 what to build, what to declare, and what outside the code has to change with it.
-The reasoning is in [0049](../decisions/0049-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md).
+The reasoning is in [0051](../decisions/0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md).
 
 A region is one declaration in `shared/src/regions.ts`. Nothing else names one:
 a client, the API and the worker read the declaration, and
@@ -35,6 +35,7 @@ it lacks is absent from `terrain`, so the map says "Not available here" there.
 | `terrain.land` | land tenure classes | `topo/build_land_tenure.py` |
 | `terrain.fire` | fire history | `topo/build_fire_history.py` |
 | `terrain.coverage` | mobile coverage by carrier | `topo/build_coverage.py` |
+| `terrain.weather` | the Weather overlay's box: the ground its forecast files cover | `topo/build_weather.py`, which cuts NSW's box and does not read the declaration; the files and their credit are the model's, the same in any region |
 | `vector` | the region's cut of the vector basemap | no script in the repo |
 | `placeSearch` | the place registry's CDN prefix | `topo/build_place_registry.py` |
 | `geocoderCountry` | the country a place search over the region stays in (`"au"`), so a search for a name stays in it | a two-letter ISO 3166-1 code, lower case; leave it out where the region does not lie in one country |
@@ -87,8 +88,8 @@ Then run the declaration's tests:
 cd shared && npm test -- src/regions.test.ts src/regionNeutral.test.ts src/demSources.test.ts src/mapRegionEstimate.test.ts
 ```
 
-Four topo tests read `regions.ts` by pattern, so run them too if you touched
-the Land, Fire or Coverage archives or the heights:
+Five topo tests read `regions.ts` by pattern, so run them too if you touched
+the Land, Fire, Coverage or Weather declarations or the heights:
 
 ```
 cd topo && python -m unittest discover -s tests

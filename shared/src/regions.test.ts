@@ -45,11 +45,20 @@ import {
   wrapView,
   type LonLatBox,
   type Region,
+  type TerrainArchive,
 } from "./regions.js";
+
 import { PLACE_REGISTRY_FORMAT } from "./placeRegistry.js";
 import { SIM_NZ, SIM_REGIONS, SIM_UTAH, SIM_WORLD } from "./simRegions.js";
 
 const ids = (list: readonly { id: string }[]) => list.map((item) => item.id);
+// Weather's box is the one Terrain member that is not an archive: no id, path
+// or tile sizes.
+const terrainArchives = (region: Region) =>
+  Object.entries(region.terrain)
+    .filter(([key]) => key !== "weather")
+    .map(([, archive]) => archive as TerrainArchive);
+
 const ALL: readonly Region[] = [NSW_REGION, ...SIM_REGIONS, SIM_WORLD, WORLD];
 
 describe("the declaration", () => {
@@ -105,7 +114,7 @@ describe("the declaration", () => {
   // queues two clips under one key and prices the archive twice.
   it("gives every terrain archive an id no other has, across every region", () => {
     const archiveIds = [...new Set([...REGIONS, ...ALL])].flatMap((region) =>
-      Object.values(region.terrain).map((archive) => archive.id),
+      terrainArchives(region).map((archive) => archive.id),
     );
     expect(archiveIds.length).toBeGreaterThanOrEqual(15);
     expect(new Set(archiveIds).size).toBe(archiveIds.length);
@@ -272,7 +281,7 @@ describe("soleRegion", () => {
 
 describe("REGION_CHOICE.hint", () => {
   // Mutation: restore the old sentence, which says the choice decides what the
-  // maps offer (ADR 0049: the map decides, the choice sets defaults).
+  // maps offer (ADR 0051: the map decides, the choice sets defaults).
   it("says what a chosen region sets", () => {
     expect(REGION_CHOICE.hint).toBe(
       "Logjam opens on your regions and offers their canyon lists.",
@@ -628,7 +637,7 @@ describe("the simulated regions", () => {
   it("keep each archive under its own region's path", () => {
     let checked = 0;
     for (const sim of [...SIM_REGIONS, SIM_WORLD])
-      for (const archive of Object.values(sim.terrain)) {
+      for (const archive of terrainArchives(sim)) {
         checked++;
         expect(archive.archivePath).toContain(
           sim === SIM_WORLD ? "simworld" : sim.id,
@@ -897,6 +906,21 @@ describe("a region's registry prefix", () => {
 });
 
 describe("layerIn", () => {
+  // Mutation: declare Weather's box for a simulated region, or drop NSW's, and
+  // a map over New Zealand offers a forecast nothing publishes, or one over NSW
+  // reads "Not available here" under the forecast it draws.
+  it("declares the forecast's box for NSW alone", () => {
+    expect(layerIn(NSW_REGION, "weather")).toBe(NSW_REGION.terrain.weather);
+    const [west, south, east, north] = NSW_REGION.terrain.weather.coverage;
+    expect(west).toBeLessThan(NSW_REGION.terrain.heights.coverage[0]);
+    expect(south).toBeLessThan(NSW_REGION.terrain.heights.coverage[1]);
+    expect(east).toBeGreaterThan(NSW_REGION.terrain.heights.coverage[2]);
+    expect(north).toBeGreaterThan(NSW_REGION.terrain.heights.coverage[3]);
+    for (const other of [...SIM_REGIONS, SIM_WORLD, WORLD])
+      expect(layerIn(other, "weather"), other.id).toBeNull();
+    expect(layerIn(null, "weather")).toBeNull();
+  });
+
   // Mutation: return `{}` or the region for an absent layer, and a switch
   // reads "available" over no data.
   it("is the region's archive, or null where it has none", () => {
