@@ -1,5 +1,6 @@
 import {
   MAP_INK,
+  type Region,
   WEATHER_CREDIT_URL,
   WEATHER_MAP,
   weatherReliefColor,
@@ -14,7 +15,7 @@ import type {
   LayerSpecification,
 } from "maplibre-gl";
 
-import { WEATHER_ARROWS_LAYER, WEATHER_FIELD_LAYER } from "./layerOrder";
+import { weatherArrowsLayer, weatherFieldLayer } from "./layerOrder";
 
 /** Not `topo-src-…`: the topo effect removes those that no entry owns, and
  *  the arrows come and go with the layer picked, not with the entry. */
@@ -23,14 +24,15 @@ export const WEATHER_WIND_SOURCE = "weather-wind";
 /** The credit as the map's attribution: drawn only while the field is. */
 export const WEATHER_CREDIT_HTML = `<a href="${WEATHER_CREDIT_URL}">${WEATHER_MAP.credit}</a>`;
 
-/** The colour field over the raster-dem source `source`, for `key`. The
+/** The colour field `id` over the raster-dem source `source`, for `key`. The
  *  stops carry their own alpha, so the layer is opaque. */
 export function weatherFieldLayerSpec(
+  id: string,
   source: string,
   key: WeatherLayerKey,
 ): Extract<LayerSpecification, { type: "color-relief" }> {
   return {
-    id: WEATHER_FIELD_LAYER,
+    id,
     type: "color-relief",
     source,
     paint: {
@@ -44,10 +46,11 @@ export function weatherFieldLayerSpec(
  *  `windArrowsIn` spaces by zoom. They overlap anything and block nothing: the
  *  lattice spaces them, and a label stays where it was. */
 export function windArrowsLayerSpec(
+  id: string,
   source: string,
 ): Extract<LayerSpecification, { type: "symbol" }> {
   return {
-    id: WEATHER_ARROWS_LAYER,
+    id,
     type: "symbol",
     source,
     layout: {
@@ -96,25 +99,27 @@ type ArrowsMap = {
 export function syncWindArrows(
   map: ArrowsMap,
   data: GeoJSONSourceSpecification["data"] | null,
+  region: Region | null,
 ): void {
   const source = map.getSource(WEATHER_WIND_SOURCE) as
     | { setData(data: unknown): void }
     | undefined;
-  if (!data || !map.getLayer(WEATHER_FIELD_LAYER)) {
-    if (map.getLayer(WEATHER_ARROWS_LAYER))
-      map.removeLayer(WEATHER_ARROWS_LAYER);
+  const field = region ? weatherFieldLayer(region) : null;
+  const arrows = region ? weatherArrowsLayer(region) : null;
+  if (!data || !field || !arrows || !map.getLayer(field)) {
+    if (arrows && map.getLayer(arrows)) map.removeLayer(arrows);
     if (source) map.removeSource(WEATHER_WIND_SOURCE);
     return;
   }
   if (source) source.setData(data);
   else map.addSource(WEATHER_WIND_SOURCE, { type: "geojson", data });
   const ids = map.getStyle().layers.map((l) => l.id);
-  const placed = ids.indexOf(WEATHER_ARROWS_LAYER) >= 0;
-  const rest = ids.filter((id) => id !== WEATHER_ARROWS_LAYER);
-  const above = rest[rest.indexOf(WEATHER_FIELD_LAYER) + 1];
-  if (!placed) map.addLayer(windArrowsLayerSpec(WEATHER_WIND_SOURCE), above);
-  else if (ids[ids.indexOf(WEATHER_FIELD_LAYER) + 1] !== WEATHER_ARROWS_LAYER)
-    map.moveLayer(WEATHER_ARROWS_LAYER, above);
+  const placed = ids.indexOf(arrows) >= 0;
+  const rest = ids.filter((id) => id !== arrows);
+  const above = rest[rest.indexOf(field) + 1];
+  if (!placed)
+    map.addLayer(windArrowsLayerSpec(arrows, WEATHER_WIND_SOURCE), above);
+  else if (ids[ids.indexOf(field) + 1] !== arrows) map.moveLayer(arrows, above);
 }
 
 /**
@@ -132,6 +137,7 @@ export function placeWindArrows(
     getZoom(): number;
   },
   wind: { data: WeatherWindFile; step: number } | null,
+  region: Region | null,
 ): void {
   const b = map.getBounds();
   syncWindArrows(
@@ -149,5 +155,6 @@ export function placeWindArrows(
           map.getZoom(),
         )
       : null,
+    region,
   );
 }

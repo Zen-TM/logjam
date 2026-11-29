@@ -10,6 +10,7 @@ import {
   mapPointVerbs,
   type MapPointView,
   type CarrierId,
+  type Region,
   type MapPointCoord,
   type MapPointVerbId,
   type WeatherPointSource,
@@ -50,6 +51,7 @@ export default function MapPointPopover({
   point,
   from,
   coverageCarrier,
+  region,
   weatherPoint,
   startAt,
   onClose,
@@ -63,6 +65,8 @@ export default function MapPointPopover({
   from: MapPointCoord | null;
   /** The carrier the Coverage overlay draws, or null before one is picked. */
   coverageCarrier: CarrierId | null;
+  /** The region whose Terrain group the map draws: its overlays answer the tap. */
+  region: Region | null;
   /** What the Weather overlay is drawing, or null with it off. */
   weatherPoint: WeatherPointSource | null;
   /** A right-click opens the panel on Options, with no facts to go back to. */
@@ -91,8 +95,8 @@ export default function MapPointPopover({
   const [{ land, fire, coverage }] = useState(() => {
     const { x, y } = map.project([point.longitude, point.latitude]);
     return {
-      land: landClassAt(map, [x, y]),
-      fire: fireAt(map, [x, y]),
+      land: landClassAt(map, [x, y], region),
+      fire: fireAt(map, [x, y], region),
       coverage:
         coverageCarrier &&
         coverageAt(
@@ -100,6 +104,7 @@ export default function MapPointPopover({
           [x, y],
           [point.longitude, point.latitude],
           coverageCarrier,
+          region,
         ),
     };
   });

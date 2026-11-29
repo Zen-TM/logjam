@@ -1,12 +1,13 @@
 import {
   MAP_INK,
+  NSW_REGION,
   WIND_ARROW_IMAGE,
   WEATHER_CREDIT_URL,
   WEATHER_MAP,
   weatherReliefColor,
 } from "@logjam/shared";
 import { describe, expect, it, vi } from "vitest";
-import { WEATHER_ARROWS_LAYER, WEATHER_FIELD_LAYER } from "./layerOrder";
+import { weatherArrowsLayer, weatherFieldLayer } from "./layerOrder";
 import {
   WEATHER_CREDIT_HTML,
   WEATHER_WIND_SOURCE,
@@ -15,13 +16,16 @@ import {
   weatherFieldLayerSpec,
   windArrowsLayerSpec,
 } from "./weatherLayers";
-import { TERRAIN_ENTRIES } from "./terrainEntries";
+import { terrainEntries } from "./terrainEntries";
+
+const WEATHER_FIELD_LAYER = weatherFieldLayer(NSW_REGION);
+const WEATHER_ARROWS_LAYER = weatherArrowsLayer(NSW_REGION);
 
 describe("the colour field", () => {
   // Mutation: read the stops of the default layer whatever the key, and the
   // layer picked in the legend never changes the colours.
   it("is the layer's own stops, opaque because the alpha is in them", () => {
-    const spec = weatherFieldLayerSpec("src", "wind");
+    const spec = weatherFieldLayerSpec(WEATHER_FIELD_LAYER, "src", "wind");
     expect(spec).toMatchObject({
       id: WEATHER_FIELD_LAYER,
       type: "color-relief",
@@ -38,7 +42,7 @@ describe("the colour field", () => {
 });
 
 describe("the wind arrows' layer", () => {
-  const spec = windArrowsLayerSpec(WEATHER_WIND_SOURCE);
+  const spec = windArrowsLayerSpec(WEATHER_ARROWS_LAYER, WEATHER_WIND_SOURCE);
   // Mutation: drop icon-rotate or the map alignment, and the arrows all point
   // east, or turn with the map instead of staying on the wind's bearing.
   it("rotates the wind arrow by each point's own bearing, on the map", () => {
@@ -106,7 +110,7 @@ describe("syncWindArrows", () => {
   // road and label instead of directly over the field.
   it("puts the arrows directly over the field", () => {
     const map = fakeMap(["a", WEATHER_FIELD_LAYER, "contours"]);
-    syncWindArrows(map, data);
+    syncWindArrows(map, data, NSW_REGION);
     expect(map.layers).toEqual([
       "a",
       WEATHER_FIELD_LAYER,
@@ -120,11 +124,11 @@ describe("syncWindArrows", () => {
   // the arrows underneath it.
   it("moves existing arrows back over a rebuilt field", () => {
     const map = fakeMap(["a", WEATHER_FIELD_LAYER, "contours"]);
-    syncWindArrows(map, data);
+    syncWindArrows(map, data, NSW_REGION);
     map.removeLayer(WEATHER_FIELD_LAYER);
     map.layers.push(WEATHER_FIELD_LAYER);
     expect(map.layers[map.layers.length - 1]).toBe(WEATHER_FIELD_LAYER);
-    syncWindArrows(map, data);
+    syncWindArrows(map, data, NSW_REGION);
     expect(map.layers).toEqual([
       "a",
       "contours",
@@ -137,8 +141,8 @@ describe("syncWindArrows", () => {
   // duplicate id.
   it("moves the arrows to the next step by setting the source's data", () => {
     const map = fakeMap([WEATHER_FIELD_LAYER]);
-    syncWindArrows(map, data);
-    syncWindArrows(map, data);
+    syncWindArrows(map, data, NSW_REGION);
+    syncWindArrows(map, data, NSW_REGION);
     expect(map.layers).toEqual([WEATHER_FIELD_LAYER, WEATHER_ARROWS_LAYER]);
     expect(
       map.sources.get(WEATHER_WIND_SOURCE)!.setData,
@@ -149,8 +153,8 @@ describe("syncWindArrows", () => {
   // arrows.
   it("takes the arrows off for a layer without them", () => {
     const map = fakeMap([WEATHER_FIELD_LAYER]);
-    syncWindArrows(map, data);
-    syncWindArrows(map, null);
+    syncWindArrows(map, data, NSW_REGION);
+    syncWindArrows(map, null, NSW_REGION);
     expect(map.layers).toEqual([WEATHER_FIELD_LAYER]);
     expect(map.sources.size).toBe(0);
   });
@@ -159,7 +163,7 @@ describe("syncWindArrows", () => {
   // archive leaves arrows floating over nothing.
   it("draws none while the field is not on the map", () => {
     const map = fakeMap(["a"]);
-    syncWindArrows(map, data);
+    syncWindArrows(map, data, NSW_REGION);
     expect(map.layers).toEqual(["a"]);
     expect(map.sources.size).toBe(0);
   });
@@ -185,7 +189,7 @@ describe("placeWindArrows", () => {
   });
   const placed = (zoom: number) => {
     const map = { ...fakeMap([WEATHER_FIELD_LAYER]), ...view(zoom) };
-    placeWindArrows(map, { data: wind, step: 0 });
+    placeWindArrows(map, { data: wind, step: 0 }, NSW_REGION);
     return (
       map.sources.get(WEATHER_WIND_SOURCE)!.data as { features: unknown[] }
     ).features.length;
@@ -206,6 +210,8 @@ describe("the credit", () => {
     expect(WEATHER_CREDIT_HTML).toBe(
       `<a href="${WEATHER_CREDIT_URL}">${WEATHER_MAP.credit}</a>`,
     );
-    expect(TERRAIN_ENTRIES.weather.attribution).toBe(WEATHER_CREDIT_HTML);
+    expect(terrainEntries(NSW_REGION, []).weather?.attribution).toBe(
+      WEATHER_CREDIT_HTML,
+    );
   });
 });

@@ -155,3 +155,5 @@ supersede instead.
 | [0048](0048-database-connections-verify-the-brains-certificate-and-never-fall-back-to-plain.md) | Database connections verify the brain's certificate and never fall back to plain | 2026-11-11 | Accepted |
 | [0049](0049-the-weather-overlay-is-public-files-cut-from-open-meteos-grids-by-a-job.md) | The Weather overlay is public files cut from Open-Meteo's grids by a scheduled job, which alone runs Open-Meteo's GPL reader | 2026-11-07 | Accepted |
 | [0050](0050-measured-rain-is-a-public-file-from-waternsw-gauges.md) | Measured rain is a public file of WaterNSW's gauges, drawn within 15 km and filled from the model only where a gauge has not reported | 2026-11-07 | Accepted |
+| [0051](0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md) | What a map offers follows the ground it shows; an account's chosen regions only set defaults | 2026-11-14 | Accepted |
+| [0052](0052-user-facing-text-goes-through-one-catalogue-function.md) | User-facing text goes through one catalogue function, keyed by its English | 2026-11-14 | Accepted |

@@ -33,6 +33,7 @@ _HERE = os.path.dirname(__file__)
 _ROOT = os.path.abspath(os.path.join(_HERE, "..", ".."))
 _FIXTURES = os.path.join(_ROOT, "shared", "src", "__fixtures__")
 _SHARED_TS = os.path.join(_ROOT, "shared", "src", "weatherMap.ts")
+_REGIONS_TS = os.path.join(_ROOT, "shared", "src", "regions.ts")
 
 RUN = datetime(2026, 11, 7, 0, 0, tzinfo=timezone.utc)
 NOW = datetime(2026, 11, 7, 6, 40, tzinfo=timezone.utc)
@@ -306,6 +307,17 @@ class TestBuild(unittest.TestCase):
             self.assertIn(f'key: "{key}"', ts)
         for field in w.FIELDS:
             self.assertIn(f'key: "{field.key}"', ts)
+
+    def test_the_box_is_the_one_nsw_declares(self):
+        # Mutation: widen BOX or change `NSW_REGION.terrain.weather.coverage`
+        # on one side only, and the clients offer a forecast over ground the
+        # files do not cover, or hide one they do.
+        with open(_REGIONS_TS) as f:
+            ts = f.read()
+        west, south, east, north = w.BOX
+        self.assertIn(
+            f"weather: {{ coverage: [{west}, {south}, {east}, {north}] }}", ts
+        )
 
     def test_an_incomplete_or_regridded_run_is_refused(self):
         # Mutation: drop a check in check_source and a run on another grid

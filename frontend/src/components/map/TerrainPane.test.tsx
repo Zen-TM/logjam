@@ -11,17 +11,25 @@ import { fileURLToPath } from "node:url";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CARRIERS,
   fireLegendRows,
-  NSW_COVERAGE,
   MAP_TERRAIN,
   NSW_REGION,
-  NSW_FIRE,
   OVERLAY_LEGENDS,
+  overlayLegends,
   RASTER_TEMPLATE_DEFAULTS,
+  SIM_NZ,
+  SIM_WORLD,
   TERRAIN_LAYER_DEFAULTS,
+  type Region,
 } from "@logjam/shared";
 import { OverlayLegendRow, TerrainPane, WeatherPane } from "./LayersPopover";
+
+const {
+  land: NSW_LAND,
+  fire: NSW_FIRE,
+  coverage: NSW_COVERAGE,
+} = NSW_REGION.terrain;
+const CARRIERS = NSW_COVERAGE.carriers;
 
 // jsdom has no ResizeObserver, which the Coverage legend's ChipRail uses.
 vi.stubGlobal(
@@ -48,9 +56,11 @@ function draw(
   activeLayerId = "protomaps",
   layers: typeof TERRAIN_LAYER_DEFAULTS = TERRAIN_LAYER_DEFAULTS,
   hasVegetation = false,
+  region: Region | null = NSW_REGION,
 ) {
   const props = {
     layers,
+    region,
     onChange: vi.fn(),
     activeLayerId,
     onOpenSlopeBands: vi.fn(),
@@ -226,6 +236,51 @@ describe("the Terrain group on Logjam Web", () => {
   });
 });
 
+describe("the Terrain group where the map's region lacks a layer", () => {
+  const stored = { ...TERRAIN_LAYER_DEFAULTS, contours: true, slope: true };
+  const row = (name: string) =>
+    screen.getByRole("switch", { name }) as HTMLButtonElement;
+
+  // Mutation: set `absent` to false in the row, and a map over ground with no contours or slope
+  // offers switches that draw nothing, on.
+  it("says so on each layer the region has no archive for, and keeps the others", () => {
+    // The worldwide tier draws hillshade alone.
+    draw("protomaps", stored, false, SIM_WORLD);
+    for (const name of ["Show contours", "Show slope"]) {
+      expect(row(name).disabled, name).toBe(true);
+      expect(row(name).getAttribute("aria-checked"), name).toBe("false");
+    }
+    expect(screen.getAllByText(copy.notHere)).toHaveLength(2);
+    expect(row("Show hillshade").disabled).toBe(false);
+    cleanup();
+    draw("protomaps", stored, false, null);
+    expect(screen.getAllByText(copy.notHere)).toHaveLength(3);
+    for (const name of ["Show contours", "Show slope", "Show hillshade"])
+      expect(row(name).disabled, name).toBe(true);
+  });
+
+  // Mutation: test `printed` or `shadowed` before `absent` in the row's
+  // reason, and over a topographic sheet with no contours here the row blames
+  // the sheet, and the stored choice never says the region is the cause.
+  it("puts the region's missing layer ahead of the basemap's reason", () => {
+    draw("six-topo", stored, false, SIM_WORLD);
+    expect(screen.queryByText(copy.contoursPrinted)).toBeNull();
+    expect(screen.getAllByText(copy.notHere)).toHaveLength(2);
+    cleanup();
+    draw("six-imagery", stored, false, null);
+    expect(screen.queryByText(copy.hillshadeImagery)).toBeNull();
+  });
+
+  // Mutation: let the row's `onPress` ignore `absent` (test `printed` and
+  // `shadowed` alone), and a press on a layer the region lacks rewrites the
+  // stored choice, which panning back would have returned.
+  it("never changes a stored choice", () => {
+    const props = draw("protomaps", stored, false, null);
+    fireEvent.click(screen.getByText(copy.contours));
+    expect(props.onChange).not.toHaveBeenCalled();
+  });
+});
+
 describe("the Land tenure row on Logjam Web", () => {
   // Mutation: start it on, and every map opens under a layer nobody asked for.
   it("is off by default, and switches the land key", () => {
@@ -261,7 +316,7 @@ describe("the Land tenure row on Logjam Web", () => {
     const legend = screen.getByRole("dialog", { name: copy.land }).textContent;
     expect(legend).toContain(copy.landLegend);
     expect(legend).toContain("Private land");
-    expect(legend).toContain(copy.landCaveat);
+    expect(legend).toContain(NSW_LAND.caveat);
     expect(legend).toContain(NSW_REGION.terrain.land.credit);
   });
 });
@@ -301,7 +356,7 @@ describe("the Fire history row on Logjam Web", () => {
     const legend = screen.getByRole("dialog", { name: copy.fire }).textContent;
     expect(legend).toContain(copy.fireLegend);
     for (const { label } of fireLegendRows()) expect(legend).toContain(label);
-    expect(legend).toContain(copy.fireCaveat);
+    expect(legend).toContain(NSW_FIRE.caveat);
     expect(legend).toContain(NSW_FIRE.credit);
   });
 
@@ -416,7 +471,7 @@ describe("the Coverage row on Logjam Web", () => {
     expect(legend.textContent).toContain(copy.coverageLegend);
     for (const { label } of OVERLAY_LEGENDS.coverage.rows)
       expect(legend.textContent).toContain(label);
-    expect(legend.textContent).toContain(copy.coverageCaveat);
+    expect(legend.textContent).toContain(NSW_COVERAGE.caveat);
     expect(legend.textContent).toContain(NSW_COVERAGE.credit);
   });
 
@@ -436,6 +491,7 @@ describe("the Weather tab on Logjam Web", () => {
   }) =>
     render(
       <WeatherPane
+        legend={overlayLegends(NSW_REGION).weather}
         checked={TERRAIN_LAYER_DEFAULTS.weather}
         onToggle={props.onToggle ?? vi.fn()}
         layer={props.value ?? "temperature"}
@@ -443,6 +499,28 @@ describe("the Weather tab on Logjam Web", () => {
         onLayerChange={props.onChange ?? vi.fn()}
       />,
     );
+
+  // Mutation: draw the NSW legend whatever the region, and a map over ground
+  // with no forecast offers a switch that draws nothing.
+  it("reads Not available here, off and disabled, over a region with no forecast", () => {
+    render(
+      <WeatherPane
+        legend={overlayLegends(SIM_NZ).weather}
+        checked={true}
+        onToggle={vi.fn()}
+        layer="rain"
+        onLayerChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(MAP_TERRAIN.copy.notHere)).toBeTruthy();
+    // Mutation: title the row "Weather", and it no longer reads as the
+    // available row and Logjam GPS's Weather tab do.
+    expect(screen.getByText("Show weather")).toBeTruthy();
+    const toggle = screen.getByRole("switch", { name: "Show weather" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect((toggle as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
 
   // Mutation: start it on, and every map opens under a forecast nobody asked
   // for.
