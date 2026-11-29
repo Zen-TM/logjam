@@ -556,7 +556,12 @@ async function loadRecipientRow(userId: string, fileSendId: string) {
     where: recipientRowWhere(userId, fileSendId),
     include: { fileSend: true },
   });
-  if (!row) throw new AppError(404, say`That file isn't available any more.`);
+  // The reaper can delete the send between Prisma's read of the recipient row
+  // and its read of the send, which leaves a row whose relation is null though
+  // the type says it cannot be. The same 404: the send is gone. Guard:
+  // fileSends.test.ts ("answers an accept whose send is swept mid-request").
+  if (!row || !(row.fileSend as typeof row.fileSend | null))
+    throw new AppError(404, say`That file isn't available any more.`);
   return row;
 }
 
@@ -584,7 +589,7 @@ router.post(
     // when the S3 lifecycle rule expires them and lib/fileSendReaper.ts sweeps
     // the rows.
     if (row.status === "pending") {
-      await prisma.fileSendRecipient.update({
+      await prisma.fileSendRecipient.updateMany({
         where: { id: row.id },
         data: { status: "accepted", respondedAt: new Date() },
       });
@@ -622,7 +627,7 @@ router.post(
       // for EVERY recipient, not just this one), `canRecipientDownload`, and
       // the reaper, which then refunds the sender for bytes they are no longer
       // storing. One true fact, and the existing machinery does the rest.
-      await prisma.fileSend.update({
+      await prisma.fileSend.updateMany({
         where: { id: row.fileSend.id },
         data: { expiresAt: new Date() },
       });

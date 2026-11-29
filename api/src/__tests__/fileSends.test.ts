@@ -12,6 +12,7 @@ import {
   SHARED_PLACE_ID,
 } from "./_actors";
 import prisma from "../services/prisma";
+import { waitForLockWaiter } from "./_waitForLock";
 
 // "Send a copy" (FileSend) from the RECIPIENT's side — the perspective
 // mocked-Prisma unit tests structurally cannot reach, and the sibling of
@@ -526,6 +527,75 @@ describe("file sends — the actionable notification", () => {
     )) {
       expect(inboxIds).toContain(n.payload.fileSendId);
     }
+  });
+
+  // The reaper deletes a send and stamps its filename onto the recipient's
+  // notification in ONE transaction, and a request reads the notifications
+  // before the send rows. A sweep landing between those reads used to give an
+  // expired notice with no filename, and a null send behind a recipient row.
+  // Staged, not timed: the test locks the table the request reads second, makes
+  // the sweep's change in that transaction once the request is waiting for the
+  // lock, then lets go. Mutation: drop the RepeatableRead transaction around the
+  // two reads in routes/notifications.ts.
+  it("names the file when the reaper sweeps between the request's reads", async () => {
+    const id = await sendCopy(ALICE_SUB, [BOB_ID]);
+    await expireSend(id);
+
+    let pending!: Promise<Awaited<ReturnType<typeof fileSentNotifications>>>;
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`LOCK TABLE file_send_recipients IN ACCESS EXCLUSIVE MODE`;
+        pending = fileSentNotifications(BOB_SUB);
+        await waitForLockWaiter();
+        // What sweepExpiredFileSends commits for a recipient who never saved it.
+        const row = await tx.notification.findFirstOrThrow({
+          where: {
+            userId: BOB_ID,
+            type: "file_sent",
+            payload: { path: ["fileSendId"], equals: id },
+          },
+          select: { id: true, payload: true },
+        });
+        await tx.notification.update({
+          where: { id: row.id },
+          data: {
+            payload: {
+              ...(row.payload as object),
+              filename: "test-send.gpx",
+            },
+          },
+        });
+        await tx.fileSend.delete({ where: { id } });
+      },
+      { timeout: 10_000 },
+    );
+
+    const [view] = (await pending).filter((n) => n.payload.fileSendId === id);
+    expect(view.payload.fileSendStatus).toBe("expired");
+    expect(view.payload.filename).toBe("test-send.gpx");
+  });
+
+  // Mutation: drop the null check in loadRecipientRow (routes/fileSends.ts).
+  it("answers an accept whose send is swept mid-request with the usual 404", async () => {
+    const id = await sendCopy(ALICE_SUB, [BOB_ID]);
+
+    let pending!: Promise<{ status: number }>;
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`LOCK TABLE file_sends IN ACCESS EXCLUSIVE MODE`;
+        pending = Promise.resolve(
+          request(API_URL)
+            .post(`/file-sends/${id}/accept`)
+            .set(as(BOB_SUB))
+            .set(CLIENT),
+        );
+        await waitForLockWaiter();
+        await tx.fileSend.delete({ where: { id } });
+      },
+      { timeout: 10_000 },
+    );
+
+    expect((await pending).status).toBe(404);
   });
 });
 
