@@ -593,7 +593,9 @@ router.post(
       // (unfriending takes it, the reaper's cascade takes it). That is a send
       // no longer addressed to this user: the same 404, and no S3 call after
       // it. Not `status: "pending"` in the where: two accepts at once must both
-      // succeed.
+      // succeed; `not: "declined"` so an accept never undoes a decline. Guard:
+      // fileSends.test.ts, "when the recipient's row goes between the read and
+      // the write".
       const { count } = await prisma.fileSendRecipient.updateMany({
         where: { id: row.id, status: { not: "declined" } },
         data: { status: "accepted", respondedAt: new Date() },
@@ -683,7 +685,8 @@ router.post(
       // (the reaper's cascade, unfriending), and `update` would 500 on it.
       // Count 0 is the same 404 as any missing send, and throwing rolls back
       // before the notification below is touched: the reaper's stamped
-      // "expired" notice must survive.
+      // "expired" notice must survive. Guard: fileSends.test.ts, "answers a
+      // decline with the usual 404 and keeps the stamped notice".
       const { count } = await tx.fileSendRecipient.updateMany({
         where: { id: row.id },
         data: { status: "declined", respondedAt: new Date() },

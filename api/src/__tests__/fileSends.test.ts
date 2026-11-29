@@ -616,10 +616,16 @@ describe("file sends — the actionable notification", () => {
   // Mutations: drop the `count === 0` check after accept's updateMany (200 and
   // a download URL for a send nobody is addressed by), or after decline's.
   describe("when the recipient's row goes between the read and the write", () => {
+    const dropRow = (tx: Prisma.TransactionClient, id: string) =>
+      tx.fileSendRecipient.deleteMany({
+        where: { fileSendId: id, userId: BOB_ID },
+      });
+
     async function racing(
       call: () => Promise<{ status: number }>,
       id: string,
-      during?: (tx: Prisma.TransactionClient) => Promise<unknown>,
+      during: (tx: Prisma.TransactionClient) => Promise<unknown> = (tx) =>
+        dropRow(tx, id),
     ) {
       let pending!: Promise<{ status: number }>;
       await prisma.$transaction(
@@ -627,35 +633,67 @@ describe("file sends — the actionable notification", () => {
           await tx.$queryRaw`SELECT 1 FROM file_send_recipients WHERE file_send_id = ${id} AND user_id = ${BOB_ID} FOR UPDATE`;
           pending = call();
           await waitForLockWaiter(RECIPIENT_WRITE);
-          await during?.(tx);
-          await tx.fileSendRecipient.deleteMany({
-            where: { fileSendId: id, userId: BOB_ID },
-          });
+          await during(tx);
         },
         { timeout: 10_000 },
       );
       return pending;
     }
 
+    const accept = (id: string) => () =>
+      Promise.resolve(
+        request(API_URL)
+          .post(`/file-sends/${id}/accept`)
+          .set(as(BOB_SUB))
+          .set(CLIENT),
+      ) as Promise<{ status: number; body: Record<string, unknown> }>;
+
     it("refuses an accept with the usual 404, not a download URL", async () => {
       const id = await sendCopy(ALICE_SUB, [BOB_ID]);
-      const res = (await racing(
-        () =>
-          Promise.resolve(
-            request(API_URL)
-              .post(`/file-sends/${id}/accept`)
-              .set(as(BOB_SUB))
-              .set(CLIENT),
-          ),
-        id,
-      )) as { status: number; body: Record<string, unknown> };
+      const res = (await racing(accept(id), id)) as {
+        status: number;
+        body: Record<string, unknown>;
+      };
       expect(res.status).toBe(404);
       expect(res.body.downloadUrl).toBeUndefined();
     });
 
+    // The row stays, its status moves under the waiting accept: Postgres
+    // re-checks the write's where on the new row.
+    // Mutation: `status: "pending"` in accept's updateMany where (a second
+    // accept at once gets a 404).
+    it("lets two accepts at once both succeed", async () => {
+      const id = await sendCopy(ALICE_SUB, [BOB_ID]);
+      const res = (await racing(accept(id), id, (tx) =>
+        tx.fileSendRecipient.updateMany({
+          where: { fileSendId: id, userId: BOB_ID },
+          data: { status: "accepted", respondedAt: new Date() },
+        }),
+      )) as { status: number; body: Record<string, unknown> };
+      expect(res.status).toBe(200);
+      expect(typeof res.body.downloadUrl).toBe("string");
+    });
+
+    // Mutation: drop `status: { not: "declined" }` from accept's updateMany
+    // where (the accept overwrites the decline and hands out a URL).
+    it("does not let an accept overwrite a decline that landed first", async () => {
+      const id = await sendCopy(ALICE_SUB, [BOB_ID]);
+      const res = (await racing(accept(id), id, (tx) =>
+        tx.fileSendRecipient.updateMany({
+          where: { fileSendId: id, userId: BOB_ID },
+          data: { status: "declined", respondedAt: new Date() },
+        }),
+      )) as { status: number; body: Record<string, unknown> };
+      expect(res.status).toBe(404);
+      expect(res.body.downloadUrl).toBeUndefined();
+      const row = await prisma.fileSendRecipient.findFirstOrThrow({
+        where: { fileSendId: id, userId: BOB_ID },
+      });
+      expect(row.status).toBe("declined");
+    });
+
     it("answers a decline with the usual 404 and keeps the stamped notice", async () => {
       const id = await sendCopy(ALICE_SUB, [BOB_ID]);
-      await expireSend(id);
       const res = await racing(
         () =>
           Promise.resolve(
@@ -684,6 +722,7 @@ describe("file sends — the actionable notification", () => {
               },
             },
           });
+          await dropRow(tx, id);
         },
       );
       expect(res.status).toBe(404);

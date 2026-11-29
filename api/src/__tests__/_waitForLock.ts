@@ -21,7 +21,7 @@ export async function waitForLockWaiter(queryLike = ""): Promise<void> {
     if (waiting > 0n) return;
     if (Date.now() > deadline)
       throw new Error(
-        "No request reached the row lock within 10 s: the request under test finished without waiting for it, or never started.",
+        `No request${queryLike ? ` running ${JSON.stringify(queryLike)}` : ""} reached the row lock within 10 s: the request under test finished without waiting for it, or never started.`,
       );
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
