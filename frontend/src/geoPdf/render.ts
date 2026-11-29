@@ -817,7 +817,12 @@ async function renderInner(
     nativeW,
     elementDpi,
     credit(
-      upperBoundTerrainLines(upperTerrain, areas, sheet.credit),
+      upperBoundTerrainLines(
+        upperTerrain,
+        areas,
+        sheet.credit,
+        sheet.worldCredit,
+      ),
       wantVegetation ? ["vegetation"] : [],
       landReads.length > 0 ? (landArchive?.credit ?? null) : null,
     ),
@@ -1204,7 +1209,12 @@ async function renderInner(
           margin,
           elementDpi,
           credit(
-            terrainCreditLines(terrain, drawnAreas, sheet.credit),
+            terrainCreditLines(
+              terrain,
+              drawnAreas,
+              sheet.credit,
+              sheet.worldCredit,
+            ),
             renderedOverlays,
             land.length > 0 ? (landArchive?.credit ?? null) : null,
           ),

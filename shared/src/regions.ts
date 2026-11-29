@@ -1116,3 +1116,21 @@ export function layerIn<K extends keyof RegionTerrain>(
 ): NonNullable<RegionTerrain[K]> | null {
   return (region?.terrain[key] ?? null) as NonNullable<RegionTerrain[K]> | null;
 }
+
+/**
+ * The credit of the world's heights where a region's archives hold them: past
+ * the region's own data its heights, slope and hillshade archives are the
+ * world's heights, written there by `topo/margin_fill.py` (ADR 0055). Every
+ * reader that credits what a region's archive shows adds this line to the
+ * region's. Null where the world declares no heights (prod's, so nothing is
+ * filled and nothing is added), and for the world itself. Guard:
+ * `regions.test.ts` ("worldFillCredit").
+ */
+export function worldFillCredit(
+  region: Region | null,
+  world: Region = WORLD,
+): { credit: string; creditHtml: string } | null {
+  const heights = layerIn(world, "heights");
+  if (!region || !heights || region.id === world.id) return null;
+  return { credit: heights.credit, creditHtml: heights.creditHtml };
+}

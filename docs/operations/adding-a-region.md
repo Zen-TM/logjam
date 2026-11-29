@@ -216,7 +216,8 @@ command line.
   never read Mapterhorn, and the build never runs from CI. Write the credit
   yourself from Mapterhorn's `attribution.json`, naming the sources the box
   draws on; it must not claim the finest resolution for the whole box. Cut slope
-  and contours from the finished archive.
+  and contours from the finished archive, and fill its margin once the world has
+  heights (section 7).
 - **The vector cut.** `pmtiles extract` of a Protomaps planet build over the
   region's border, with `--maxzoom=15`, as the `vector` step of
   `scripts/sim-regions/build.py` does for the simulated regions (its README lists
@@ -287,6 +288,20 @@ public Terrarium tiles. It has two optional parts:
   Guards: `demSources.test.ts` (the describe "the worldwide source") and
   `licences.test.ts` ("lists the public worldwide height tiles only while the
   world has no archive of its own").
+- **A margin in every region's heights and slope.** The world's heights fill each
+  region's heights and slope archives past the region's own data, out to whole
+  tiles of the world's deepest zoom, so the world tier meets the region with no
+  blank between ([ADR 0055](../decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)).
+  When a world archive exists, declare it and fill every region with it as one
+  change, NSW's included: the clients read each region's claim as the filled
+  tiles the moment the world declares heights, so a region not yet filled and
+  published draws nothing across its margin. Cut each region's slope and
+  contours first (both refuse a filled archive), run
+  `python3 topo/margin_fill.py --region <id> --world <world heights> --heights <heights> --slope <slope> --out <dir>`
+  in the worker image for each ([README](../../topo/README.md#filling-a-regions-margin-with-the-worlds-heights)),
+  and publish the results over the originals. The fill is a rerun whenever the
+  world's archive changes. Guards: `topo/tests/test_margin_fill.py`,
+  `shared/src/terrainTiers.test.ts`.
 - **`vector`**: the cut a map draws where no region is in view (`vectorsTouching`;
   guard: `regions.test.ts`, "falls to the world's archive only where no region is
   in view").

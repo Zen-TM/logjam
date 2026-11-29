@@ -460,6 +460,38 @@ slope and contour builds after it, for the simulated regions.
 
 ---
 
+## Filling a region's margin with the world's heights
+
+Where the world declares heights (`terrain.heights` of `WORLD` in
+`shared/src/regions.ts`), a region's heights and slope archives hold the world's
+heights past the region's own data, out to whole tiles of the world's deepest
+zoom, so a map that draws the world under a region has no blank ground where the
+data ends. `margin_fill.py` writes them from the archives as built. Why, and what
+stays the region's: [ADR 0055](../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
+Prod's world declares none, so nothing here has run for NSW.
+
+Cut the slope and the contours first: both refuse a filled archive
+(`build_nsw_dem.refuse_filled`), and a slope cut from filled heights reads a
+cliff where the two surfaces meet. Then, in the worker image, one command fills
+both archives of a region (`--world` is the world's heights archive; a
+simulated region needs `SIM_REGIONS=1`):
+
+```bash
+docker run --rm -v "$PWD/in:/in:ro" -v "$PWD/out:/out" logjam-topo-worker:latest \
+  python3 /app/margin_fill.py --region nsw --world /in/world-heights.pmtiles \
+  --heights /in/nsw-5m.pmtiles --slope /in/nsw-5m-slope.pmtiles --out /out --jobs 3
+```
+
+Each archive is written to `--out` under its own file name, whole or not at all,
+and the same command fills any region again when the world's archive changes.
+`--heights` and `--slope` read a local file or `s3://bucket/key`. Its contours
+are not filled: they follow the region's own data. The claim it fills is each
+border ring's box, cut to the archive's coverage and grown to whole tiles of the
+world's deepest zoom; for NSW that is nearly the whole of its coverage box,
+which takes in sea and the neighbouring states.
+
+---
+
 ## Sharpening an area
 
 Every job is marked to sharpen at `/start` (`topo_jobs.sharpen`), and the

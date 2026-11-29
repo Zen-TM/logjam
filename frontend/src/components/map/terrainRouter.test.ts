@@ -369,6 +369,23 @@ describe("the world tier under a region", () => {
     expect(await at(...INSIDE, 12)).toBe(`${NZ}@12`);
   });
 
+  // Mutation: grow the claim to z15 tiles only (drop `theirs.maxzoom` from the
+  // `regionClaim` call in `terrainTileSource`), and the margin the region's
+  // archive holds, one z15 tile south of its data, is read from the world's
+  // z13 tile at z13 and from nothing at z15.
+  it("reads the margin the region's archive holds from the region, and the ground past it from the world", async () => {
+    setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
+    held.set(NZ, new Set([13, 15]));
+    held.set(WORLD_URL, new Set([13]));
+    // Past the data's box (it ends at -44.1) and inside the claim's world tile.
+    const MARGIN = [169.25, -44.115] as const;
+    expect(await at(...MARGIN, 15)).toBe(`${NZ}@15`);
+    expect(await at(...MARGIN, 13)).toBe(`${NZ}@13`);
+    // One whole world tile further south is the world's.
+    const PAST = [169.25, -44.17] as const;
+    expect(await at(...PAST, 13)).toBe(`${WORLD_URL}@13`);
+  });
+
   // Mutation: hand `terrainTileSource` no areas in `terrainTile`, and a tile
   // in an area is read from the region and shaded twice.
   it("reads a tile an area holds from the area, inside the region", async () => {

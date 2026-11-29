@@ -44,6 +44,7 @@ import {
   vectorArchiveAt,
   vectorsTouching,
   WORLD,
+  worldFillCredit,
   type LonLatBox,
   type Region,
   type TerrainArchive,
@@ -1054,6 +1055,25 @@ describe("layerIn", () => {
 
   it("is null for no region", () => {
     expect(layerIn(null, "heights")).toBeNull();
+  });
+});
+
+describe("worldFillCredit", () => {
+  // Mutations: drop the `region.id === world.id` test, and the world is told
+  // its own archive holds the world's heights twice; drop the `!heights`
+  // test, and prod's world, which declares none, reads a credit off nothing.
+  it("is the world's heights credit for a region, and nothing for the world, no region or a world without heights", () => {
+    const heights = SIM_WORLD.terrain.heights!;
+    expect(worldFillCredit(SIM_NZ, SIM_WORLD)).toEqual({
+      credit: heights.credit,
+      creditHtml: heights.creditHtml,
+    });
+    expect(worldFillCredit(NSW_REGION, SIM_WORLD)).not.toBeNull();
+    expect(worldFillCredit(SIM_WORLD, SIM_WORLD)).toBeNull();
+    expect(worldFillCredit(null, SIM_WORLD)).toBeNull();
+    // Prod's world (the default unless the switch is on) declares none.
+    expect(layerIn(WORLD, "heights")).toBeNull();
+    expect(worldFillCredit(NSW_REGION)).toBeNull();
   });
 });
 

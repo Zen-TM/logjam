@@ -41,6 +41,7 @@ import {
   type TopoLayerFormat,
   type TopoLayerKey,
   vectorIn,
+  worldFillCredit,
 } from "@logjam/shared";
 
 import {
@@ -562,21 +563,14 @@ function routeTerrain(
   if (areas.length === 0 && !under) return statewide;
   const z = TERRAIN_ROUTED_FROM[layer];
   const sourceType = layer === "contours" ? "vector" : "raster-dem";
-  // ponytail: a tile is the region's or the world's whole. Along a region's
-  // border a strip up to one z15 tile wide can stay blank where the region's
-  // tile holds no heights beyond its edge. Where the world stops below z15
-  // the blank round a region at z15 and deeper is up to one world-top tile
-  // (2^(15 - top) z15 tiles): `worldBands` leaves out every world tile the
-  // claim meets there, because a source's bounds cut no finer than its tile
-  // zoom, while Logjam Web draws the world's coarser tile (pinned by
-  // `sourceResolver.test.ts`, "leaves the world's top tiles the claim meets
-  // blank at z15 and deeper"). Upgrade: fill a region tile's no-data pixels
-  // from the world's tile. That is harder here than on Logjam Web, which
-  // decodes both tiles in its protocol handler: no hook sits between the map
-  // and the archive, so it means decoding the PNG by hand
-  // (`mobile/src/offline/demPng.ts`) in a tile source of our own. ADR 0051's
-  // 2026-11-30 Update names it.
-  const claim = under ? regionClaim(region, archive) : undefined;
+  // A tile is the region's or the world's whole. The region's archive holds
+  // the world's heights past its own data, out to whole tiles of the world's
+  // deepest zoom (`regionClaim`, ADR 0055), so where the claim ends the world's
+  // tile begins and nothing is left blank, though a source's bounds cut no finer
+  // than its tile zoom and the world stops below z15 here. Guard:
+  // `sourceResolver.test.ts` ("leaves no ground between the region's z15 source
+  // and the world's top tiles").
+  const claim = under ? regionClaim(region, archive, under.maxzoom) : undefined;
   const sourceOf = (
     id: string,
     tiles: string,
@@ -631,13 +625,12 @@ function routeTerrain(
   // the world's starts where the region's does and reaches the region's
   // first zoom"): a shallower one would draw nothing at the zooms past its
   // own. Upgrade: clamp `zz` to `archive.maxzoom` and overzoom.
-  const top = under ? Math.min(under.maxzoom, CLAIM_ZOOM) : CLAIM_ZOOM;
   const below: ResolvedTileSource[] = claim
     ? [
         ...drawn.flatMap((s) =>
           Array.from({ length: z - archive.minzoom }, (_, i) => {
             const zz = archive.minzoom + i;
-            return tilesInside(zz, claim, top).map((rect) =>
+            return tilesInside(zz, claim).map((rect) =>
               sourceOf(
                 archive.id,
                 s.url!,
@@ -1009,6 +1002,18 @@ function resolveTerrain(
 ): ResolvedTileSource[] {
   const archive = region && layerIn(region, layer);
   if (!region || !archive) return [];
+  // A saved clip of a hillshade or slope archive holds the world's heights
+  // past the region's own data (`worldFillCredit`), and offline the world
+  // tier's own sources, which carry its credit online, are not drawn. Guard:
+  // `sourceResolver.test.ts` ("credits the world's heights on a saved clip").
+  const filledBy =
+    ctx.connectivity !== "online" &&
+    (layer === "hillshade" || layer === "slope")
+      ? worldFillCredit(region, ctx.world ?? WORLD)
+      : null;
+  const credited = filledBy
+    ? { ...archive, credit: `${archive.credit} ${filledBy.credit}` }
+    : archive;
   const main = mainRegion(viewport);
   const holdsKind =
     (kind: MapArtifact["kind"]) =>
@@ -1066,14 +1071,14 @@ function resolveTerrain(
     case "slope":
       return routeTerrain(
         resolveStatewide(
-          archive,
+          credited,
           "raster-dem",
           "slope-region",
           ctx,
           main,
           shown.slope,
         ),
-        archive,
+        credited,
         "slope",
         ctx,
         shown.slope,
@@ -1084,7 +1089,7 @@ function resolveTerrain(
     case "hillshade":
       return routeTerrain(
         resolveStatewide(
-          archive,
+          credited,
           "raster-dem",
           "dem-region",
           ctx,
@@ -1092,7 +1097,7 @@ function resolveTerrain(
             main(clips).map((r) => ({ ...r, sourceType: "raster-dem" })),
           shown.hillshade,
         ),
-        archive,
+        credited,
         "heights",
         ctx,
         shown.hillshade,

@@ -143,6 +143,49 @@ describe("the declaration", () => {
     ]);
   });
 
+  // Mutation: drop the `worldFillCredit` line from `demCredits`, and a height
+  // read from a region's archive past its own data, which holds the world's
+  // heights there, is credited to the region alone.
+  it("credits the world's heights beside a region's, where the world declares them", () => {
+    const [nz] = SIM_REGIONS;
+    const heights = nz!.dem[0]!;
+    const world = SIM_WORLD.terrain.heights!.credit;
+    expect(demCredits([heights.id], [heights], SIM_REGIONS, SIM_WORLD)).toEqual(
+      [heights.credit, world],
+    );
+    const area = sharpenedDemSource({
+      id: "a1",
+      zmax: 16,
+      tiles15: [0, 0, 1, 1],
+      coverage: [169.2, -44.1, 169.3, -44.01],
+      contours: true,
+      credit: "Elevation: a survey.",
+      createdAt: "2026-10-24T00:00:00.000Z",
+    });
+    expect(demCredits([area.id], [area], SIM_REGIONS, SIM_WORLD)).toEqual([
+      "Elevation: a survey.",
+      heights.credit,
+      world,
+    ]);
+    // The world's own source has no archive to fill: its line once, no more.
+    const own = SIM_WORLD.dem[0]!;
+    expect(demCredits([own.id], [own], SIM_REGIONS, SIM_WORLD)).toEqual([
+      own.credit,
+    ]);
+  });
+
+  // Mutation: drop the `!heights ||` test from `worldFillCredit`, and NSW's
+  // credit throws reading heights from a world that declares none.
+  it("adds nothing where the world declares no heights, as prod's does", () => {
+    const nsw = NSW_REGION.dem[0]!;
+    expect(demCredits([nsw.id], [nsw], [NSW_REGION], WORLD)).toEqual([
+      nsw.credit,
+    ]);
+    expect(demCredits()).toEqual([
+      ...new Set(DEM_SOURCES.map((s) => s.credit)),
+    ]);
+  });
+
   // Mutation: paste a source's host into a reader instead of importing the
   // declaration, and this names the file. A region declares its own sources,
   // and so do the simulated regions, whose sources join `DEM_SOURCES` when

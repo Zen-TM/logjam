@@ -18,14 +18,16 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { PMTiles, type Source } from "pmtiles";
 import { describe, expect, it } from "vitest";
-import { regionAt } from "./regions.js";
+import { layerIn, regionAt } from "./regions.js";
 import { SIM_NZ, SIM_UTAH, SIM_WORLD } from "./simRegions.js";
+import { CLAIM_ZOOM, regionClaim } from "./terrainTiers.js";
 
 type Box = [number, number, number, number];
 type Shape = { path: string; fixtureZooms: [number, number] };
 interface Built {
   boxes: Box[];
   heights: Shape & { zmax: number; zmin: number; credit: string };
+  margin?: { from: string };
   slope?: Shape;
   contours?: Shape;
   vector: Shape & { maxzoom: number };
@@ -120,6 +122,44 @@ describe("scripts/sim-regions/boxes.json", () => {
       });
       expect(region.terrain.heights?.sampleZoom).toBe(heights.zmax);
       expect(regionAt(...region.view.center, [region])).toBe(region);
+    },
+  );
+
+  // Mutations: drop the world's box round the north island from boxes.json (a
+  // simulated region's margin then runs past the world's heights, and the fill
+  // leaves the rest of it blank), point a region's `margin` `from` at another archive, or
+  // drop a region's `margin` (its slope and heights keep no margin).
+  it.each([
+    ["simnz", SIM_NZ],
+    ["simutah", SIM_UTAH],
+  ])(
+    "fills %s's margin from the world's heights, which cover all of it",
+    (id, region) => {
+      expect(boxes[id].margin?.from).toBe(
+        SIM_WORLD.terrain.heights?.archivePath,
+      );
+      const top = SIM_WORLD.terrain.hillshade!.maxzoom;
+      const n = 2 ** CLAIM_ZOOM;
+      const lon = (x: number) => (x / n) * 360 - 180;
+      const lat = (y: number) =>
+        (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
+      const claim = regionClaim(region, layerIn(region, "hillshade")!, top);
+      expect(claim.length).toBeGreaterThanOrEqual(1);
+      for (const [x0, y0, x1, y1] of claim) {
+        const [west, north, east, south] = [
+          lon(x0),
+          lat(y0),
+          lon(x1 + 1),
+          lat(y1 + 1),
+        ];
+        expect(
+          boxes.world.boxes.some(
+            ([w, s, e, nn]) =>
+              w <= west && s <= south && e >= east && nn >= north,
+          ),
+          `${id} ${west},${south},${east},${north}`,
+        ).toBe(true);
+      }
     },
   );
 

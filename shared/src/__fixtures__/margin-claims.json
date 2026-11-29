@@ -1,0 +1,69 @@
+{
+  "note": "A region's claim in z15 tiles [x0, y0, x1, y1] per border ring: each ring's box cut to the archive's coverage and grown to whole tiles of the world's deepest zoom (`top`, never finer than z15). Read by shared/src/terrainTiers.test.ts and topo/tests/test_margin_fill.py: the two implementations agree on these cases.",
+  "cases": [
+    {
+      "name": "one ring inside its coverage, top z13",
+      "borders": [[[169, -44.2], [169.4, -44.2], [169.4, -43.9], [169, -43.9]]],
+      "coverage": [168.9, -44.3, 169.5, -43.8],
+      "top": 13,
+      "ranges": [[31764, 20840, 31803, 20879]]
+    },
+    {
+      "name": "coverage cuts the ring's box, top z13",
+      "borders": [[[169, -44.2], [169.4, -44.2], [169.4, -43.9], [169, -43.9]]],
+      "coverage": [169.1, -44.15, 169.31, -43.95],
+      "top": 13,
+      "ranges": [[31772, 20844, 31795, 20871]]
+    },
+    {
+      "name": "two rings, the second outside the coverage",
+      "borders": [
+        [[169, -44.2], [169.4, -44.2], [169.4, -43.9], [169, -43.9]],
+        [[175.5, -37.2], [175.7, -37.2], [175.7, -37], [175.5, -37]]
+      ],
+      "coverage": [168.9, -44.3, 169.5, -43.8],
+      "top": 13,
+      "ranges": [[31764, 20840, 31803, 20879]]
+    },
+    {
+      "name": "two rings, each with its tiles",
+      "borders": [
+        [[169, -44.2], [169.4, -44.2], [169.4, -43.9], [169, -43.9]],
+        [[175.5, -37.2], [175.7, -37.2], [175.7, -37], [175.5, -37]]
+      ],
+      "coverage": [168.9, -44.3, 175.8, -36.9],
+      "top": 13,
+      "ranges": [[31764, 20840, 31803, 20879], [32356, 20012, 32379, 20039]]
+    },
+    {
+      "name": "western and northern hemisphere, top z12",
+      "borders": [
+        [[-113.02, 37.22], [-112.87, 37.22], [-112.87, 37.35], [-113.02, 37.35]]
+      ],
+      "coverage": [-113.1, 37.2, -112.8, 37.4],
+      "top": 12,
+      "ranges": [[6096, 12712, 6111, 12735]]
+    },
+    {
+      "name": "a world as deep as z15 grows nothing",
+      "borders": [[[169, -44.2], [169.4, -44.2], [169.4, -43.9], [169, -43.9]]],
+      "coverage": [168.9, -44.3, 169.5, -43.8],
+      "top": 15,
+      "ranges": [[31766, 20840, 31803, 20878]]
+    },
+    {
+      "name": "a world deeper than z15 grows no finer than z15",
+      "borders": [[[169, -44.2], [169.4, -44.2], [169.4, -43.9], [169, -43.9]]],
+      "coverage": [168.9, -44.3, 169.5, -43.8],
+      "top": 17,
+      "ranges": [[31766, 20840, 31803, 20878]]
+    },
+    {
+      "name": "a coarse world, top z8",
+      "borders": [[[169, -44.2], [169.4, -44.2], [169.4, -43.9], [169, -43.9]]],
+      "coverage": [168.9, -44.3, 169.5, -43.8],
+      "top": 8,
+      "ranges": [[31744, 20736, 31871, 20991]]
+    }
+  ]
+}

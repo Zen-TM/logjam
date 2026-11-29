@@ -168,34 +168,18 @@ export function terrainRoutes<A extends RoutedTerrain>(
 /**
  * The tiles of zoom `z` (15 or shallower) wholly inside a range of `ranges`
  * (z15 tiles), as rectangles: what a region's source draws at `z`, where a
- * tile it only partly covers is the world's (`claimMeets`). Where `judgedAt`
- * is shallower than `z`, the tiles are those whose ancestor there is inside,
- * the world's own granularity (a source's bounds cut no finer than its tile
- * zoom).
+ * tile it only partly covers is the world's (`claimMeets`).
  * Guard: `terrainRoutes.test.ts` ("tilesInside and tilesOutside": "split the
  * tiles of a zoom into those wholly inside the claim and those that are not,
- * once each", "keeps a deeper zoom to the tiles whose ancestor at `judgedAt`
- * is inside").
+ * once each").
  */
 export function tilesInside(
   z: number,
   ranges: readonly TileRange[],
-  judgedAt = z,
 ): TileRect[] {
-  const h = Math.min(z, judgedAt);
-  const up = z - h;
   const at = ranges.flatMap((range) => {
-    const r = claimAt(range, h);
-    return r
-      ? [
-          [
-            r[0] << up,
-            r[1] << up,
-            ((r[2] + 1) << up) - 1,
-            ((r[3] + 1) << up) - 1,
-          ] as const,
-        ]
-      : [];
+    const r = claimAt(range, z);
+    return r ? [r] : [];
   });
   return cut<true>(
     z,

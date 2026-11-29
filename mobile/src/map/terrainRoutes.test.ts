@@ -242,29 +242,6 @@ describe("tilesInside and tilesOutside", () => {
     expect(met).toBeGreaterThan(3);
   });
 
-  // Mutation: judge at the tile's own zoom whatever `judgedAt` says (drop
-  // `Math.min(z, judgedAt)` for `z` in `tilesInside`), and a z14 tile whose z13
-  // parent is only partly inside the claim is drawn beside the world's z13
-  // tile, which covers it.
-  it("keeps a deeper zoom to the tiles whose ancestor at `judgedAt` is inside", () => {
-    const deep = tilesInside(14, CLAIM, 13);
-    const own = tilesInside(14, CLAIM);
-    let kept = 0;
-    for (let x = 0; x < 2 ** 14; x += 1) {
-      if (x < 2 * 25 - 4 || x > 2 * 40) continue;
-      for (let y = 2 * 37 - 4; y <= 2 * 52; y++) {
-        const parent = insideClaim(13, x >> 1, y >> 1);
-        expect(ownersOf(deep, x, y).length, `${x},${y}`).toBe(parent ? 1 : 0);
-        if (parent) kept++;
-      }
-    }
-    expect(kept).toBeGreaterThan(20);
-    // Fewer than at its own zoom: the claim's edge tiles of z14 are the world's.
-    const count = (rects: TileRect[]) =>
-      rects.reduce((n, r) => n + (r[2] - r[0] + 1) * (r[3] - r[1] + 1), 0);
-    expect(count(deep)).toBeLessThan(count(own));
-  });
-
   // Mutation: return no rectangle for an empty hole list, and the world's
   // tier is drawn nowhere where a region has no claim.
   it("covers the whole zoom with no hole", () => {

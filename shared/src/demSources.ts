@@ -29,6 +29,7 @@ import {
   regionOfArea,
   REGIONS,
   WORLD,
+  worldFillCredit,
   type Region,
 } from "./regions.js";
 
@@ -204,21 +205,34 @@ export function demTileUrl(
  * The credit lines for the sources a result was read from, each once. A
  * sharpened area's carries the heights credit of the region it was filled
  * from too (`regionOfArea`): where its survey has no ground, its archive holds
- * that region's heights. Guard: `demSources.test.ts` ("credits a sharpened
- * area with the region that filled it").
+ * that region's heights. A region's heights, and an area filled from them,
+ * carry the world's heights credit too where the world declares heights: past
+ * the region's own data its archive holds the world's (`worldFillCredit`).
+ * Guards: `demSources.test.ts` ("credits a sharpened area with the region that
+ * filled it", "credits the world's heights beside a region's, where the world
+ * declares them").
  */
 export function demCredits(
   sourceIds: readonly string[] = DEM_SOURCES.map((source) => source.id),
   sources: readonly DemSource[] = DEM_SOURCES,
   regions: readonly Region[] = REGIONS,
+  world: Region = WORLD,
 ): string[] {
   const lines = sources
     .filter((source) => sourceIds.includes(source.id))
     .flatMap((source) => {
       const { areaId, coverage } = source;
-      if (!areaId || !coverage) return [source.credit];
-      const region = regionOfArea(coverage, regions);
-      return [source.credit, layerIn(region, "heights")?.credit ?? null];
+      const region =
+        areaId && coverage
+          ? regionOfArea(coverage, regions)
+          : (regions.find((r) => r.dem.includes(source)) ?? null);
+      return [
+        source.credit,
+        areaId && coverage
+          ? (layerIn(region, "heights")?.credit ?? null)
+          : null,
+        worldFillCredit(region, world)?.credit ?? null,
+      ];
     })
     .filter((line): line is string => line !== null);
   return [...new Set(lines)];

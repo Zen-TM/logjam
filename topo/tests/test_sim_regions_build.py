@@ -57,6 +57,7 @@ class TestContoursCommand(unittest.TestCase):
         with (
             mock.patch.object(build, "written", lambda out, make: make(Path("t"))),
             mock.patch.object(build, "run", lambda *c: commands.append(list(c))),
+            mock.patch.object(build, "need", lambda path: path),
         ):
             build.contours("simutah", cfg, Path("/out"), Path("/out/work"))
         (command,) = commands
@@ -64,6 +65,106 @@ class TestContoursCommand(unittest.TestCase):
             command[command.index("contours-archive") + 2],
             "/out/work/simutah-40ft-blocks",
         )
+
+
+class TestMargin(unittest.TestCase):
+    """A region with a margin has its slope and contours cut from its archive as
+    built, and the filled one written at the final path."""
+
+    CFG = {
+        "heights": {"path": "master/dem/simnz-heights.pmtiles"},
+        "slope": {"path": "master/dem/simnz-slope.pmtiles"},
+        "contours": {"path": "master/contours/simnz-10m.pmtiles"},
+        "margin": {"from": "master/dem/simworld-heights.pmtiles"},
+        "boxes": [[0, 0, 1, 1]],
+    }
+
+    def commands(self, step, cfg=None):
+        commands = []
+
+        def run(*command, **_):
+            commands.append(list(command))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "work" / "simnz-raw").mkdir(parents=True)
+            for name in ("simnz-heights.pmtiles", "simnz-slope.pmtiles"):
+                (out / "work" / "simnz-raw" / name).touch()
+            (out / "master/dem").mkdir(parents=True)
+            (out / "master/dem/simworld-heights.pmtiles").touch()
+            # A region with no margin is cut from its archive itself.
+            (out / "master/dem/simnz-heights.pmtiles").touch()
+            with (
+                mock.patch.object(build, "run", run),
+                mock.patch.object(build, "written", lambda t, make: make(Path("t"))),
+                mock.patch.object(build, "merged", lambda parts, o: None),
+            ):
+                getattr(build, step)("simnz", cfg or self.CFG, out, out / "work")
+            return commands, out
+
+    # Mutation: read the heights at their final path in `slope` (drop `as_built`
+    # there), and the slope is cut from the filled archive, where the world's
+    # surface meets the region's in a false cliff.
+    def test_the_slope_is_cut_from_the_archive_as_built(self):
+        commands, out = self.commands("slope")
+        cut = next(c for c in commands if "slope" in c and "build_nsw_dem.py" in c[1])
+        self.assertEqual(
+            cut[cut.index("slope") + 1],
+            str(out / "work/simnz-raw/simnz-heights.pmtiles"),
+        )
+
+    # Mutation: read the heights at their final path in `contours`, and lines
+    # are drawn over ground the region has no data for.
+    def test_the_contours_are_cut_from_the_archive_as_built(self):
+        commands, out = self.commands("contours")
+        (command,) = commands
+        self.assertEqual(
+            command[command.index("contours-archive") + 1],
+            str(out / "work/simnz-raw/simnz-heights.pmtiles"),
+        )
+
+    # Mutation: drop the `fill` call from `slope`, and the slope archive has
+    # no margin where the heights do.
+    def test_the_slope_is_filled_into_its_final_directory_from_the_world(self):
+        commands, out = self.commands("slope")
+        fill = next(c for c in commands if any(a.endswith("margin_fill.py") for a in c))
+        self.assertEqual(
+            fill[fill.index("--world") + 1],
+            str(out / "master/dem/simworld-heights.pmtiles"),
+        )
+        self.assertEqual(fill[fill.index("--out") + 1], str(out / "master/dem"))
+        self.assertEqual(
+            fill[fill.index("--slope") + 1],
+            str(out / "work/simnz-raw/simnz-slope.pmtiles"),
+        )
+        self.assertEqual(fill[fill.index("--region") + 1], "simnz")
+        self.assertEqual(fill[:2], ["env", "SIM_REGIONS=1"])
+
+    # Mutation: give the world a margin in boxes.json, or test `"margin"` as a
+    # truthy key, and the world, which has nothing under it, is filled from itself.
+    def test_a_region_with_no_margin_is_built_in_place(self):
+        cfg = {k: v for k, v in self.CFG.items() if k != "margin"}
+        final = Path("/out/master/dem/simnz-heights.pmtiles")
+        self.assertEqual(
+            build.as_built("heights", "simnz", cfg, Path("/out"), Path("/out/work")),
+            final,
+        )
+        commands, _ = self.commands("slope", cfg)
+        self.assertFalse(any(a.endswith("margin_fill.py") for c in commands for a in c))
+
+    # Mutation: sort the other way, or not at all.
+    def test_the_world_is_built_first(self):
+        self.assertEqual(
+            build.world_first(["simnz", "simutah", "world"]),
+            ["world", "simnz", "simutah"],
+        )
+
+    # Mutation: drop the `exists` test in `need`, and a step cut from a file
+    # that is not there fails inside the builder with a path of its own.
+    def test_a_missing_input_stops_with_its_path(self):
+        with self.assertRaises(SystemExit) as stop:
+            build.need(Path("/nonexistent/simnz-heights.pmtiles"))
+        self.assertIn("simnz-heights.pmtiles", str(stop.exception))
 
 
 class TestRetriable(unittest.TestCase):

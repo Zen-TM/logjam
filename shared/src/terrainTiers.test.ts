@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { lonLatToTile } from "./mapRegionEstimate.js";
@@ -96,6 +97,61 @@ describe("regionClaim", () => {
   });
 });
 
+describe("regionClaim grown to the world's tiles", () => {
+  const cases = JSON.parse(
+    readFileSync(
+      new URL("./__fixtures__/margin-claims.json", import.meta.url),
+      "utf8",
+    ),
+  ).cases as {
+    name: string;
+    borders: [number, number][][];
+    coverage: [number, number, number, number];
+    top: number;
+    ranges: [number, number, number, number][];
+  }[];
+
+  // Mutation: grow to z15 tiles whatever `top` is (take `grown` as
+  // `CLAIM_ZOOM` in `regionClaim`), and every case with a coarser world reads
+  // a smaller box than topo/margin_fill.py writes tiles for.
+  it("holds the boxes topo/margin_fill.py writes tiles for (the shared cases)", () => {
+    expect(cases.length).toBeGreaterThanOrEqual(8);
+    for (const c of cases)
+      expect(
+        regionClaim(
+          { borders: c.borders } as Region,
+          { coverage: c.coverage },
+          c.top,
+        ),
+        c.name,
+      ).toEqual(c.ranges);
+  });
+
+  // Mutation: round a box's far edge down (`((se.x + 1) << d) - 1` as
+  // `(se.x << d) - 1` in `regionClaim`), and the last world tile of a box is split.
+  it("grows each box to whole tiles of the world's deepest zoom, and no finer than z15", () => {
+    const hillshade = layerIn(SIM_NZ, "hillshade")!;
+    const coverage = [169.25, -44.08, 169.27, -44.06] as const;
+    const data = regionClaim(SIM_NZ, { coverage });
+    for (const top of [8, 12, 13, 14]) {
+      const d = CLAIM_ZOOM - top;
+      const [grown] = regionClaim(SIM_NZ, { coverage }, top);
+      expect(grown![0] % 2 ** d, `top ${top} x0`).toBe(0);
+      expect(grown![1] % 2 ** d, `top ${top} y0`).toBe(0);
+      expect((grown![2] + 1) % 2 ** d, `top ${top} x1`).toBe(0);
+      expect((grown![3] + 1) % 2 ** d, `top ${top} y1`).toBe(0);
+      // It holds what the data's own box does.
+      expect(grown![0]).toBeLessThanOrEqual(data[0]![0]);
+      expect(grown![2]).toBeGreaterThanOrEqual(data[0]![2]);
+    }
+    expect(regionClaim(SIM_NZ, { coverage }, 15)).toEqual(data);
+    expect(regionClaim(SIM_NZ, { coverage }, 17)).toEqual(data);
+    expect(regionClaim(SIM_NZ, hillshade, 13)).not.toEqual(
+      regionClaim(SIM_NZ, hillshade),
+    );
+  });
+});
+
 describe("the 180° line", () => {
   // Mutation: read the column as it comes (drop `wrapTileX` in `claimMeets`),
   // and a sheet laid out past the line is told the region's ground is the
@@ -170,20 +226,6 @@ describe("claimMeets", () => {
       31784, 20851, 31795, 20865,
     ]);
   });
-
-  // Mutation: judge the tile at its own zoom whatever `judgedAt` says (drop
-  // `Math.min(z, judgedAt)` in `claimMeets`), and a z14 tile whose z13 parent
-  // is only partly over the claim is the region's where the world cannot be
-  // cut finer than its z13 tile.
-  it("judges a tile deeper than `judgedAt` by its ancestor there", () => {
-    const ranges = regionClaim(SIM_NZ, layerIn(SIM_NZ, "slope")!);
-    // Inside the claim at z14, but its z13 parent runs past the claim's south edge.
-    const [x, y] = [15892, 10432];
-    expect(claimMeets(ranges, 14, x, y)).toBe(true);
-    expect(claimMeets(ranges, 14, x, y, 13)).toBe(false);
-    expect(claimMeets(ranges, 14, x, y, 14)).toBe(true);
-    expect(claimMeets(ranges, 15, x * 2, y * 2, 13)).toBe(true);
-  });
 });
 
 describe("terrainTileSource", () => {
@@ -209,28 +251,53 @@ describe("terrainTileSource", () => {
     it(`reads a ${key} tile only partly over the region from the world`, () => {
       for (const z of [8, 9, 10, 11])
         expect(answer(key, MAKARORA, z), `z${z}`).toBe("world");
-      // Kauaeranga's ring holds no whole tile until z13.
-      expect(answer(key, KAUAERANGA, 12)).toBe("world");
-      // Makarora's holds one at z12.
+      // The grown claim of each ring holds a whole tile from z12.
+      expect(answer(key, KAUAERANGA, 11)).toBe("world");
+      expect(answer(key, KAUAERANGA, 12)).toBe("statewide");
       expect(answer(key, MAKARORA, 12)).toBe("statewide");
     });
 
-    // Mutation: leave `theirs.maxzoom` out of the `claimMeets` call in
-    // `terrainTileSource`, and a z14 tile whose z13 parent is only partly over the
-    // claim is the region's, where the world's z13 tile is what is drawn larger.
-    it("leaves a tile deeper than the world's to the world's parent where that is partly over the region", () => {
-      const [x, y] = [15892, 10432];
-      const at = (world: Region) =>
-        terrainTileSource(SIM_NZ, world, [], "hillshade", 14, x, y);
-      expect(at(WORLD_WITH_SLOPE)).toBe("absent");
-      const deep: Region = {
-        ...WORLD_WITH_SLOPE,
-        terrain: {
-          ...WORLD_WITH_SLOPE.terrain,
-          hillshade: { ...WORLD_WITH_SLOPE.terrain.hillshade!, maxzoom: 15 },
-        },
-      };
-      expect(at(deep)).toBe("statewide");
+    // Mutation: grow the claim to z15 tiles whatever the world's deepest zoom
+    // is (drop `theirs.maxzoom` from the `regionClaim` call in
+    // `terrainTileSource`), and the region owns a z15 tile of the margin only
+    // where it meets its data's box, splitting the world's z13 tile there: the
+    // rest of that tile is blank on Logjam GPS.
+    it(`reads a ${key} tile of the margin from the region at z15 and deeper, whole world tiles at a time`, () => {
+      const top = layerIn(WORLD_WITH_SLOPE, key)!.maxzoom;
+      let region = 0;
+      let world = 0;
+      const [x13, y13] = [7946, 5213];
+      for (let x = x13 - 2; x <= x13 + 14; x++)
+        for (let y = y13 - 4; y <= y13 + 24; y++) {
+          const owner = (z: number, tx: number, ty: number) =>
+            terrainTileSource(SIM_NZ, WORLD_WITH_SLOPE, [], key, z, tx, ty);
+          // The world's own tile is absent past its deepest zoom (it is drawn
+          // larger), so only the region's ownership is compared.
+          const parent = owner(top, x, y) === "statewide";
+          for (const z of [15, 16]) {
+            const d = 2 ** (z - top);
+            for (const [dx, dy] of [
+              [0, 0],
+              [d - 1, d - 1],
+              [d - 1, 0],
+              [0, d - 1],
+            ])
+              expect(
+                owner(z, x * d + dx, y * d + dy) === "statewide",
+                `z${z} ${x},${y}`,
+              ).toBe(parent);
+          }
+          if (parent) region++;
+          else world++;
+        }
+      // Floors: both owners were met, and the margin is more than the data's
+      // own box (a tile of the claim's rim past the data).
+      expect(region).toBeGreaterThanOrEqual(15);
+      expect(world).toBeGreaterThan(30);
+      const { x, y } = tileAt(MAKARORA[0], -44.115, 15);
+      expect(
+        terrainTileSource(SIM_NZ, WORLD_WITH_SLOPE, [], key, 15, x, y),
+      ).toBe("statewide");
     });
 
     // Mutation: answer "world" without the zoom test, and the renderer never

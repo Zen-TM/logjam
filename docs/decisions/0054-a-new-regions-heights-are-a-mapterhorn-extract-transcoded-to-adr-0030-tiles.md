@@ -55,6 +55,17 @@ and Logjam GPS inflates PNG by hand with `fflate`
   tiles do not mark a survey's edge: where a survey ends, a tile of the same
   zoom is made from a coarser source, so a credit must not claim the finest
   resolution for a whole box.
+- **Update 2026-11-30: where the world declares heights, a region's archive is
+  filled past its data.** The archive this builder writes holds heights only
+  where Mapterhorn has a tile. Where `WORLD` declares heights, `topo/margin_fill.py`
+  rewrites a region's heights and slope archives with the world's heights past
+  the region's data, out to whole tiles of the world's deepest zoom, and credits
+  both. The extract, its encoding and its credit above are unchanged, and a slope
+  or contours archive is cut from the archive as this builder wrote it, never the
+  filled one ([0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md);
+  guard: `topo/tests/test_margin_fill.py`,
+  `TestFillArchive.test_a_filled_archive_is_not_cut_from`). Everything else above
+  stands.
 - **Guards.** `topo/tests/test_region_dem.py` decodes what the builder writes
   (with `decode_terrarium`, which `test_nsw_dem.py` holds equal to the clients'
   formula), and checks the quarter addressing, the rounding per zoom, the
