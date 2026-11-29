@@ -18,7 +18,7 @@ afterEach(() => {
 // `skippedRowLine(...)` onto `warnings` instead of `{ line, reason }` onto
 // `skippedRows`: the dropped row lands in "left empty" and the list is empty.
 // In the pseudo-language no sentence ends in English, so a split that read the
-// text back (ADR 0050, Update rule 2) would put every dropped row there.
+// text back (ADR 0052, Update rule 2) would put every dropped row there.
 describe("dropped rows, in a language other than English", () => {
   const csv = (text: string) =>
     parseCsv(new File([text], "a.csv", { type: "text/csv" }));

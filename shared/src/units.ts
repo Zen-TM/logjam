@@ -133,6 +133,14 @@ export function formatBoxSize(widthKm: number, heightKm: number): string {
   return `${width} × ${height} ${imperial() ? "mi" : "km"}`;
 }
 
+/** A long distance in whole kilometres or miles: "15 km", "9 mi". */
+export function formatWholeDistance(metres: number): string {
+  const km = metres / 1000;
+  return imperial()
+    ? `${formatNumber(Math.round(km / KM_PER_MILE), 0)} mi`
+    : `${formatNumber(Math.round(km), 0)} km`;
+}
+
 /**
  * A length that is metres in every setting, written tight ("1200m"): a contour
  * line's label (the lines are every 10 m of height) and a source file's

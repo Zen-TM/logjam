@@ -11,7 +11,7 @@ import {
 } from "@logjam/shared";
 
 // User-facing text goes through `t`, `plural`, `rich` or `say`
-// (docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md).
+// (docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md).
 // Any other text in Logjam GPS is a failure here. The scanner is `i18nSource.ts` in
 // @logjam/shared; what it must and must not flag is held in its own test.
 

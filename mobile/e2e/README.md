@@ -36,7 +36,7 @@ link: launch it once first (`npm run dev:android` does).
 
 `pseudo.yaml` switches Logjam GPS to the pseudo-language, in which every
 message that goes through the catalogue reads `⟦áççéñtéd~~~⟧`
-([ADR 0050](../../docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md)),
+([ADR 0052](../../docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md)),
 opens each main screen and saves a screenshot of it. It asserts nothing about
 the text: a person reads the screenshots for text without the brackets, which
 skipped the catalogue, and for a label that is cut short or spills. It ends by

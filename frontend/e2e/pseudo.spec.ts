@@ -16,7 +16,7 @@ import { SEED_NAMES } from "../../api/prisma/seedNames";
 // every message that goes through the catalogue reads ⟦áççéñtéd~~~⟧, so text
 // on screen without the brackets skipped it, and a label that only just fitted
 // in English now spills. The reasoning is
-// docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md.
+// docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md.
 //
 // Local only, like a11y.spec.ts: it needs fake auth and the seeded API.
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:5173";
@@ -386,7 +386,7 @@ test("every main screen reads in the pseudo-language, bar the listed text", asyn
     const listed = read(LIST);
     expect(
       seen.filter((text) => !listed.includes(text)),
-      `text on screen that did not go through the catalogue: write it with t, plural, rich or say (docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md). Only if it is no message (a proper noun, a credit), add it to the list: ${REWRITE}`,
+      `text on screen that did not go through the catalogue: write it with t, plural, rich or say (docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md). Only if it is no message (a proper noun, a credit), add it to the list: ${REWRITE}`,
     ).toEqual([]);
     expect(
       listed.filter((text) => !seen.includes(text)),

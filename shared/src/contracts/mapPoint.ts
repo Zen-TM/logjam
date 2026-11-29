@@ -14,8 +14,11 @@
 // a DETAIL surface, which is what this is: the user asked about this exact
 // spot. Nothing here is logged, toasted or persisted; the point lives in the
 // map's state until the panel is dismissed.
+import { gridReferenceAt, type GridReferencePart } from "../grids.js";
+import { t } from "../i18n.js";
 import { haversineMeters } from "../placeGeo.js";
-import { formatHeight } from "../units.js";
+import type { Region } from "../regions.js";
+import { formatHeight, formatWholeDistance } from "../units.js";
 import { gaugeAgo } from "./gauges.js";
 import {
   compassPointFor,
@@ -26,7 +29,12 @@ import type { IconIdea } from "../icons.js";
 import { MAP_MEASURE, MAP_MEASURE_ICON } from "./mapMeasure.js";
 import type { ContractPlatform, ScreenContract } from "./types.js";
 import { WEATHER } from "./weather.js";
-import { t } from "../i18n.js";
+import {
+  WEATHER_MAP,
+  weatherLayer,
+  type WeatherLayerKey,
+} from "../weatherMap.js";
+import { weatherValueText } from "../weatherPoint.js";
 
 export const MAP_POINT = {
   id: "map.point",
@@ -34,6 +42,9 @@ export const MAP_POINT = {
   title: t`This point`,
   sections: [
     { key: "position" },
+    // In the grid of the ground at the point (grids.ts): what a guidebook
+    // gives, so a spot can be checked against one.
+    { key: "gridReference" },
     { key: "elevation" },
     // The fix itself, when the point IS the viewer's own position (a press on
     // the location arrow on Logjam GPS).
@@ -61,9 +72,14 @@ export const MAP_POINT = {
     { key: "fire" },
     // And from the Coverage overlay's, for the carrier it draws.
     { key: "coverage" },
+    // The Weather overlay's own value, from the archive it draws and only
+    // while it is on: not the forecast behind Options, which is Open-Meteo's
+    // for this height.
+    { key: "weatherMap" },
   ],
   copy: {
-    position: t`Position`,
+    position: t`Coordinates`,
+    gridReference: t`Grid reference`,
     elevation: t`Elevation`,
     distance: t`Distance`,
     bearing: t`Bearing`,
@@ -71,6 +87,12 @@ export const MAP_POINT = {
     land: t`Land tenure`,
     fire: t`Last burnt`,
     coverage: t`Coverage`,
+    // Under the weather map's figure: where it comes from, so it is never
+    // read as the forecast "Show the weather here" gives for this height.
+    // A getter, so the cell's size is written in the units chosen when it is read.
+    get weatherMapHint() {
+      return t`Weather map, ${formatWholeDistance(WEATHER_MAP.cellKm * 1000)} cell`;
+    },
     accuracy: t`Accuracy`,
     fixAge: t`Updated`,
     // The title when the point is the viewer's own fix.
@@ -91,6 +113,9 @@ export const MAP_POINT = {
     // offline, a change is still queued, or there is no account to sync to.
     markerSavedHere: t`Saved on this phone`,
     coordinatesCopied: t`Coordinates copied.`,
+    coordinatesCopyFailed: t`Couldn't copy the coordinates.`,
+    gridReferenceCopied: t`Grid reference copied.`,
+    gridReferenceCopyFailed: t`Couldn't copy the grid reference.`,
   },
 } as const satisfies ScreenContract;
 
@@ -115,6 +140,9 @@ type PointVerbDeclaration = {
    * included.
    */
   hold?: ContractPlatform;
+  /** Left out when the point is the viewer's own position: there is nowhere
+   *  to navigate to from where they stand. */
+  notAtFix?: true;
 } & (
   | { on?: undefined; reason?: undefined }
   // Only one client has it, and `reason` says why.
@@ -131,6 +159,7 @@ export const MAP_POINT_VERBS = [
     label: t`Navigate to this point`,
     subtitle: t`Live distance and bearing — nothing saved`,
     hold: "gps",
+    notAtFix: true,
     on: "gps",
     reason: t`Logjam Web is used at a desk, and a browser on a desk has nowhere to navigate to. Measure from here is its stand-in: the same distance, asked once.`,
   },
@@ -205,13 +234,17 @@ const asVerb =
  * The verbs one client's Options view has, in the order it draws them.
  * `savedHereOnly`: what a marker promises is true only once it has synced, so
  * the verb says "Saved on this phone" while that is all that is known.
+ * `atFix`: the point is the viewer's own position, so the verbs that make no
+ * sense from where they stand (Navigate to this point) are left out.
  */
 export function mapPointVerbs(
   platform: ContractPlatform,
   savedHereOnly = false,
+  atFix = false,
 ): MapPointVerb[] {
   return (MAP_POINT_VERBS as readonly PointVerbDeclaration[])
     .filter((verb) => verb.on == null || verb.on === platform)
+    .filter((verb) => !(atFix && verb.notAtFix))
     .map(asVerb(savedHereOnly));
 }
 
@@ -255,6 +288,7 @@ export type MapPointElevation =
 export type MapPointFact = {
   key:
     | "position"
+    | "gridReference"
     | "elevation"
     | "accuracy"
     | "fixAge"
@@ -263,16 +297,67 @@ export type MapPointFact = {
     | "slope"
     | "land"
     | "fire"
-    | "coverage";
+    | "coverage"
+    | "weatherMap";
   label: string;
   value: string;
   /** Takes the whole line. */
   span?: true;
-  /** Why there is no figure: the value is then "—" and this is its caption. */
+  /** A caption under the value: why there is no figure (the value is then
+   *  "—"), or where the weather map's figure comes from. */
   note?: string;
-  /** Pressing the figure copies it, on both clients. */
-  copyable?: true;
+  /**
+   * Pressing the figure copies `text`, on both clients, and says `copied`
+   * (or `failed`, where the platform's clipboard can refuse).
+   */
+  copy?: { text: string; copied: string; failed: string };
+  /** `value` in runs a client may set apart: a grid reference's square and
+   *  metre figures. */
+  parts?: readonly GridReferencePart[];
 };
+
+/**
+ * Where a point is, as every screen that shows a position gives it: the
+ * coordinates, then the grid reference of the ground's grid (none past UTM's
+ * latitudes). Each copies itself. "What is here?" opens with these, and the
+ * place and plan place pages show them under their Position heading.
+ * Guard: contracts.test.ts ("opens What is here? with the position facts").
+ */
+export function positionFacts(
+  point: MapPointCoord,
+  regions?: readonly Region[],
+): MapPointFact[] {
+  const copy = MAP_POINT.copy;
+  const coordinates = mapPointPosition(point);
+  const facts: MapPointFact[] = [
+    {
+      key: "position",
+      label: copy.position,
+      value: coordinates,
+      span: true,
+      copy: {
+        text: coordinates,
+        copied: copy.coordinatesCopied,
+        failed: copy.coordinatesCopyFailed,
+      },
+    },
+  ];
+  const reference = gridReferenceAt(point.latitude, point.longitude, regions);
+  if (reference)
+    facts.push({
+      key: "gridReference",
+      label: copy.gridReference,
+      value: reference.text,
+      parts: reference.parts,
+      span: true,
+      copy: {
+        text: reference.text,
+        copied: copy.gridReferenceCopied,
+        failed: copy.gridReferenceCopyFailed,
+      },
+    });
+  return facts;
+}
 
 /** The position as shown and as copied: five places is under two metres. */
 export function mapPointPosition(point: MapPointCoord): string {
@@ -302,7 +387,9 @@ export type MapPointFix = {
  * is the Land overlay's name for the class drawn at the point: null or absent
  * with the overlay off or nothing there, and then there is no land figure.
  * `fire` is `fireNameOf`'s answer from the Fire history overlay, the same way,
- * and `coverage` `coverageNameOf`'s from the Coverage overlay.
+ * and `coverage` `coverageNameOf`'s from the Coverage overlay. `weatherMap` is
+ * what the Weather overlay draws at the point (`weatherPointReading`): absent
+ * with the overlay off or no value there, and then there is no figure.
  */
 export function mapPointFacts(input: {
   point: MapPointCoord;
@@ -312,34 +399,43 @@ export function mapPointFacts(input: {
   land?: string | null;
   fire?: string | null;
   coverage?: string | null;
+  weatherMap?: {
+    layer: WeatherLayerKey;
+    value: number;
+    from: number | null;
+    shown: string;
+  } | null;
   /** Given when the point IS the viewer's fix: how good and how old it is. */
   fix?: MapPointFix;
+  /** Which grid the ground uses; a test passes simulated regions. */
+  regions?: readonly Region[];
 }): MapPointFact[] {
-  const { point, elevation, from, slopeDegrees, land, fire, coverage, fix } =
-    input;
+  const {
+    point,
+    elevation,
+    from,
+    slopeDegrees,
+    land,
+    fire,
+    coverage,
+    weatherMap,
+    fix,
+  } = input;
   const copy = MAP_POINT.copy;
-  const facts: MapPointFact[] = [
-    {
-      key: "position",
-      label: copy.position,
-      value: mapPointPosition(point),
-      span: true,
-      copyable: true,
-    },
-    {
-      key: "elevation",
-      label: elevation.state === "receiver" ? copy.gpsAltitude : copy.elevation,
-      value:
-        elevation.state === "known" || elevation.state === "receiver"
-          ? formatHeight(elevation.metres)
-          : elevation.state === "checking"
-            ? copy.elevationChecking
-            : "—",
-      ...(elevation.state === "unavailable"
-        ? { note: copy.elevationNeedsConnection }
-        : {}),
-    },
-  ];
+  const facts = positionFacts(point, input.regions);
+  facts.push({
+    key: "elevation",
+    label: elevation.state === "receiver" ? copy.gpsAltitude : copy.elevation,
+    value:
+      elevation.state === "known" || elevation.state === "receiver"
+        ? formatHeight(elevation.metres)
+        : elevation.state === "checking"
+          ? copy.elevationChecking
+          : "—",
+    ...(elevation.state === "unavailable"
+      ? { note: copy.elevationNeedsConnection }
+      : {}),
+  });
   if (fix)
     facts.push(
       {
@@ -393,5 +489,19 @@ export function mapPointFacts(input: {
   if (fire) facts.push({ key: "fire", label: copy.fire, value: fire });
   if (coverage)
     facts.push({ key: "coverage", label: copy.coverage, value: coverage });
+  if (weatherMap) {
+    const layer = weatherLayer(weatherMap.layer);
+    // A step says when; a total's name already says its window.
+    const when = layer.hours === undefined ? `${weatherMap.shown} · ` : "";
+    facts.push({
+      key: "weatherMap",
+      label: layer.label,
+      value:
+        weatherMap.from === null
+          ? weatherValueText(layer.key, weatherMap.value)
+          : t`${weatherValueText(layer.key, weatherMap.value)} from the ${compassPointFor(weatherMap.from)}`,
+      note: `${when}${copy.weatherMapHint}`,
+    });
+  }
   return facts;
 }

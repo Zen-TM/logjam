@@ -1,6 +1,6 @@
 // Starting in the right language, choosing another, and telling the account
 // which one this browser runs in. The language is fixed when Logjam Web starts
-// (docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md),
+// (docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md),
 // so a change is stored and the page reloads. Guard: languageSetting.test.ts.
 import { useEffect } from "react";
 import {

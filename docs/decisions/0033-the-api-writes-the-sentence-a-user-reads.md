@@ -55,7 +55,7 @@ the API. A client shows it as it is.
   `errorMessage`, follows the same rule.
 - **Update 2026-11-14: the sentence is written in the language the request
   names.** The API still writes the sentence a user reads, from the catalogue
-  of [0050](0050-user-facing-text-goes-through-one-catalogue-function.md), in
+  of [0052](0052-user-facing-text-goes-through-one-catalogue-function.md), in
   the language of the request's `Accept-Language` (`middleware/language.ts`).
   Both clients send their own `language()`; the pseudo-language is honoured
   outside a prod runtime only, and a header that names no offered language

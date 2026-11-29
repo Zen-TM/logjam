@@ -56,6 +56,8 @@ import {
   MAP_MEASURE_VERBS,
   MAP_SNAP_OPTIONS,
   mapPointFacts,
+  positionFacts,
+  mapPointPosition,
   mapHoldVerbs,
   mapPointStepBack,
   mapPointVerbs,
@@ -104,7 +106,6 @@ import {
   PLACE_PAGE,
   PLACE_PAGE_PRIMARY_VERBS,
   placeSectionTitle,
-  formatPlacePosition,
   placeAttributesTitle,
   placeStatusLabel,
   withFieldUnit,
@@ -506,9 +507,9 @@ describe("a place's page", () => {
   });
 
   it("writes a position and a built-in's unit the same on both clients", () => {
-    expect(formatPlacePosition(-33.559541, 150.3995)).toBe(
-      "-33.55954, 150.39950",
-    );
+    expect(
+      mapPointPosition({ latitude: -33.559541, longitude: 150.3995 }),
+    ).toBe("-33.55954, 150.39950");
     expect(withFieldUnit("longest_abseil", "15")).toBe("15 m");
     expect(withFieldUnit("num_abseils", "6")).toBe("6");
     expect(withFieldUnit("my_own_field", "6")).toBe("6");
@@ -875,16 +876,19 @@ describe("the account", () => {
 });
 
 describe("the map's layers", () => {
+  // Mutation: move "weather" below "offline" in `MAP_LAYERS`.
   it("draws Offline on Logjam GPS only, and says why", () => {
     expect(contractSectionKeys(MAP_LAYERS, "web")).toEqual([
       "basemap",
       "terrain",
       "overlays",
+      "weather",
     ]);
     expect(contractSectionKeys(MAP_LAYERS, "gps")).toEqual([
       "basemap",
       "terrain",
       "overlays",
+      "weather",
       "offline",
     ]);
   });
@@ -1035,7 +1039,8 @@ describe("the logbook's stats", () => {
 
 describe("the map's overlays list", () => {
   // Red when Logjam GPS's list drifts from Logjam Web's: the web's rows are the
-  // list, and each client differs only by what a row declares (`on`).
+  // list, and each client differs only by what a row declares (`on`). Also red
+  // when the Weather row comes back: it is the Weather tab's (`MAP_LAYERS`).
   it("is Logjam Web's rows plus the phone's GeoPDF row", () => {
     expect(contractSectionKeys(MAP_OVERLAYS, "web")).toEqual([
       "places",
@@ -1177,12 +1182,61 @@ describe("the map point panel", () => {
     });
     expect(facts.map((fact) => [fact.key, fact.value])).toEqual([
       ["position", "-33.65000, 150.35000"],
+      ["gridReference", "MGA 56 254245 6273499"],
       ["elevation", "412 m"],
     ]);
-    // The position takes the line and copies where it is pressed; the rest do
-    // not. Mutation: drop `copyable` and both clients lose the press.
-    expect(facts[0]).toMatchObject({ span: true, copyable: true });
-    expect(facts.slice(1).some((fact) => fact.copyable)).toBe(false);
+    // The position and the grid reference each take the line and copy
+    // themselves where pressed; the rest do not. Mutation: drop either's
+    // `copy`, or give the grid reference the position's text, and both
+    // clients copy the wrong thing or nothing.
+    expect(facts[0]).toMatchObject({
+      span: true,
+      copy: { text: "-33.65000, 150.35000", copied: "Coordinates copied." },
+    });
+    expect(facts[1]).toMatchObject({
+      label: "Grid reference",
+      span: true,
+      copy: {
+        text: "MGA 56 254245 6273499",
+        copied: "Grid reference copied.",
+      },
+    });
+    expect(facts.slice(2).some((fact) => fact.copy)).toBe(false);
+  });
+
+  // The regions passed in decide the grid: a point in simulated New Zealand
+  // reads NZTM, though the real regions alone would read it as UTM.
+  // Mutation: drop `input.regions` from mapPointFacts' `positionFacts` call,
+  // or show a dash where no grid answers: the row is the ground's grid, or
+  // absent.
+  it("gives the grid reference in the ground's grid, and none past UTM's", () => {
+    const at = (latitude: number, longitude: number) =>
+      mapPointFacts({
+        point: { latitude, longitude },
+        elevation: { state: "checking" },
+        from: null,
+        regions: [...REGIONS, ...SIM_REGIONS],
+      }).find((fact) => fact.key === "gridReference")?.value;
+    expect(at(-44.055, 169.25)).toMatch(/^NZTM \d{7} \d{7}$/);
+    expect(at(48.85, 2.35)).toMatch(/^UTM 31U \d{6} \d{7}$/);
+    expect(at(85, 10)).toBeUndefined();
+  });
+
+  // The place and plan place pages show positionFacts, so "What is here?"
+  // opens with exactly those rows. Mutation: drop `parts` from the grid
+  // reference fact, and neither client can set the square's figures small.
+  it("opens What is here? with the position facts, square figures marked", () => {
+    const position = positionFacts(point);
+    expect(
+      mapPointFacts({
+        point,
+        elevation: { state: "checking" },
+        from: null,
+      }).slice(0, 2),
+    ).toEqual(position);
+    expect(
+      position[1]?.parts?.filter((part) => part.square).map((p) => p.text),
+    ).toEqual(["2", "62"]);
   });
 
   it("adds distance and bearing only from a fix the device already has", () => {
@@ -1193,13 +1247,14 @@ describe("the map point panel", () => {
     });
     expect(facts.map((fact) => fact.key)).toEqual([
       "position",
+      "gridReference",
       "elevation",
       "distance",
       "bearing",
     ]);
-    expect(facts[1].value).toBe("Checking…");
-    expect(facts[2].value).toMatch(/^1\.1 km$|^1,?1\d\d m$/);
-    expect(facts[3].value).toMatch(/^N 0°$|^N 360°$|^N \d+°$/);
+    expect(facts[2].value).toBe("Checking…");
+    expect(facts[3].value).toMatch(/^1\.1 km$|^1,?1\d\d m$/);
+    expect(facts[4].value).toMatch(/^N 0°$|^N 360°$|^N \d+°$/);
   });
 
   // Mutation: show a dash or a zero for an unknown slope, and a point outside
@@ -1248,7 +1303,7 @@ describe("the map point panel", () => {
       elevation: { state: "unavailable" },
       from: null,
     });
-    expect(unavailable[1]).toMatchObject({
+    expect(unavailable[2]).toMatchObject({
       value: "—",
       note: "Needs a connection",
     });
@@ -1313,6 +1368,17 @@ describe("the map point panel", () => {
     expect(MAP_POINT_VERBS.map((verb) => verb.id)).not.toContain("copy");
   });
 
+  // Mutation: drop `notAtFix` from the navigate verb, and a press on your own
+  // position offers to navigate you to where you already are; or ignore
+  // `atFix` in `mapPointVerbs`, and it offers nothing else either way.
+  it("offers every verb but Navigate at the viewer's own position", () => {
+    const ids = (atFix: boolean) =>
+      mapPointVerbs("gps", false, atFix).map((verb) => verb.id);
+    expect(ids(true)).toEqual(ids(false).filter((id) => id !== "navigate"));
+    expect(ids(true)).toContain("dropMarker");
+    expect(ids(true)).toContain("addPlace");
+  });
+
   // Mutation: give a verb `hold: "gps"` that Logjam GPS's sheet does not draw
   // (or the reverse): `MapHoldSheet` draws `mapHoldVerbs`, so this list is what
   // its hold offers. Logjam Web has no hold: a right-click opens Options.
@@ -1351,19 +1417,20 @@ describe("the map point panel", () => {
     });
     expect(keys(facts)).toEqual([
       "position",
+      "gridReference",
       "elevation",
       "accuracy",
       "fixAge",
     ]);
-    expect(facts[2].value).toBe("± 8 m");
-    expect(facts[3].value).toBe("12 s ago");
+    expect(facts[3].value).toBe("± 8 m");
+    expect(facts[4].value).toBe("12 s ago");
     expect(
       mapPointFacts({
         point,
         elevation: { state: "known", metres: 412 },
         from: null,
         fix: { ...fix, accuracyM: null },
-      })[2].value,
+      })[3].value,
     ).toBe("Not reported");
     expect(
       keys(
@@ -1380,7 +1447,7 @@ describe("the map point panel", () => {
       point,
       elevation: { state: "receiver", metres: 1021.6 },
       from: null,
-    })[1];
+    })[2];
     expect([receiver.label, receiver.value]).toEqual([
       "GPS altitude",
       "1022 m",
@@ -1417,6 +1484,53 @@ describe("the map point panel", () => {
     expect(facts(null)).not.toContain("land");
   });
 
+  // Mutation: push the figure whatever `weatherMap` is, and with the overlay
+  // off or no value at the point the panel has a Weather figure with nothing
+  // in it; or drop the hint and it reads as the forecast's.
+  it("says the weather map's figure, and where it comes from, only when it has one", () => {
+    const facts = (
+      weatherMap?: Parameters<typeof mapPointFacts>[0]["weatherMap"],
+    ) =>
+      mapPointFacts({
+        point,
+        elevation: { state: "unavailable" },
+        from: null,
+        weatherMap,
+      });
+    expect(facts().map((fact) => fact.key)).not.toContain("weatherMap");
+    expect(facts(null).map((fact) => fact.key)).not.toContain("weatherMap");
+    const hint = "Weather map, 9 km cell";
+    expect(MAP_POINT.copy.weatherMapHint).toBe(hint);
+    expect(
+      facts({ layer: "rain", value: 2.5, from: null, shown: "Today, 9 pm" }).at(
+        -1,
+      ),
+    ).toEqual({
+      key: "weatherMap",
+      label: "Rain",
+      value: "2.5 mm/h",
+      note: `Today, 9 pm · ${hint}`,
+    });
+    // A total's own name holds its window: no time beside it.
+    expect(
+      facts({
+        layer: "rainPast168",
+        value: 38.2,
+        from: null,
+        shown: "To Today, 9 pm",
+      }).at(-1),
+    ).toMatchObject({
+      label: "Rain, past 7 days",
+      value: "38 mm",
+      note: hint,
+    });
+    expect(
+      facts({ layer: "wind", value: 24, from: 225, shown: "Today, 9 pm" }).at(
+        -1,
+      )!.value,
+    ).toBe("24 km/h from the SW");
+  });
+
   it("keeps its sections and facts in step", () => {
     const keys = MAP_POINT.sections.map((section) => section.key);
     const facts = mapPointFacts({
@@ -1427,6 +1541,7 @@ describe("the map point panel", () => {
       land: "Private land",
       fire: "Wildfire, Dec 2019",
       coverage: "Telstra: no mobile reception",
+      weatherMap: { layer: "rain", value: 1, from: null, shown: "Today, 9 pm" },
       fix: { atMs: 0, accuracyM: 5, nowMs: 1_000 },
     });
     expect(facts.map((fact) => fact.key)).toEqual(keys);

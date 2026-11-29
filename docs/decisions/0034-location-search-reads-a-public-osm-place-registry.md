@@ -101,7 +101,7 @@ feature in NSW, never a geocoding service.**
   the region the map shows (`placeRegistryIn`) and, over ground no registry
   covers, offer no registry rows and ask nothing, so the geocoder row alone
   remains (what a map offers at a location follows its view, as
-  [0049](0049-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md)
+  [0051](0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md)
   says; online search does too). Logjam GPS keeps one copy for each region the
   account chose or saved a map over (a save still queued, downloading or paused
   counts), and no other, so the chosen regions also decide which offline

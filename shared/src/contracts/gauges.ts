@@ -66,6 +66,8 @@ const nameWords = (): Record<string, string> => ({
   "U/S": t`upstream of`,
   DOWNSTREAM: t`downstream`,
   UPSTREAM: t`upstream`,
+  // A tipping-bucket rain gauge (rainGauges.ts): a code, kept as written.
+  TBRG: "TBRG",
 });
 
 /** A gauge's name for reading: "Colo River at Upper Colo". A word the table

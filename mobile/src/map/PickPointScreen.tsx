@@ -142,7 +142,7 @@ export function PickPointScreen({
   const mapRef = useRef<MapRef>(null);
 
   const { center: startCenter, zoom: startZoom } = start;
-  // The ground the map shows decides its basemaps (ADR 0049): the bounds of
+  // The ground the map shows decides its basemaps (ADR 0051): the bounds of
   // its last settle, the opening point before the first.
   const [startLon, startLat] = startCenter;
   const startView = useMemo(

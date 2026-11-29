@@ -2,7 +2,7 @@
 // dateFormat.ts fills after the catalogue lookup. A catalogue entry that misspells a
 // part, drops one or repeats one would put `<dya>` or a missing day in front of a user,
 // so each language's entry for a pattern keeps the parts of its English
-// (docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md).
+// (docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md).
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

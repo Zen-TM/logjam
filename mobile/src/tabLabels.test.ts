@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 // A tab with no `tabBarLabel` shows its route name, which is code and never
-// reaches the catalogue (ADR 0050), so the coverage scanner cannot see it.
+// reaches the catalogue (ADR 0052), so the coverage scanner cannot see it.
 // Red when a tab drops its label or hard-codes it. To see it: delete
 // `tabBarLabel` from the Map screen's options in AppShell.tsx, or write it as
 // `tabBarLabel: "Map"`.

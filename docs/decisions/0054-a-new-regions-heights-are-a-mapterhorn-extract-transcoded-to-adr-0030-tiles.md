@@ -1,4 +1,4 @@
-# 0052. A new region's heights are a Mapterhorn extract, transcoded to ADR 0030 tiles and hosted by Logjam
+# 0054. A new region's heights are a Mapterhorn extract, transcoded to ADR 0030 tiles and hosted by Logjam
 
 - **Date:** 2026-11-14
 - **Status:** Accepted

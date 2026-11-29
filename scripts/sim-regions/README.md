@@ -3,7 +3,7 @@
 The simulated regions in `shared/src/simRegions.ts` (a made-up New Zealand
 whose border is two separate rings, a made-up Utah, and the world tier: the
 heights and basemap drawn outside every region, as in
-[ADR 0049](../../docs/decisions/0049-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md))
+[ADR 0051](../../docs/decisions/0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md))
 draw real, published ground, so every place-aware path can be run end to end with
 no real second region. This folder builds that ground's archives: heights,
 slope, contours, a vector basemap, the OpenStreetMap places inside each box,

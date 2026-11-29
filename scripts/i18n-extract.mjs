@@ -2,7 +2,7 @@
 // Moves bare copy into the catalogue: rewrites the text `bareCopyIn`
 // (shared/src/i18nSource.ts) counts into `t` messages, and lists what it leaves
 // for a person, with why. What it rewrites and skips is held by
-// shared/src/i18nCodemod.test.ts; the reasoning is docs/decisions/0050-*.md.
+// shared/src/i18nCodemod.test.ts; the reasoning is docs/decisions/0052-*.md.
 //
 // Usage (build shared first: `make shared`):
 //   node scripts/i18n-extract.mjs <file-or-directory>...   # rewrite in place

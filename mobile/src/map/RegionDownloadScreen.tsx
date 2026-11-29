@@ -732,6 +732,7 @@ export function RegionDownloadScreen({
         {downloadable.length > 0 && (
           <ScrollView
             horizontal
+            keyboardShouldPersistTaps="handled"
             showsHorizontalScrollIndicator={false}
             style={styles.chipScroll}
             contentContainerStyle={styles.chipRow}

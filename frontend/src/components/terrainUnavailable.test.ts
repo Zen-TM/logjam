@@ -13,10 +13,11 @@ import {
 describe("the toasts for a Terrain layer whose map file is missing", () => {
   it("name every layer as the contract does", () => {
     expect(TERRAIN_LAYER_KEYS.length).toBeGreaterThan(0);
+    const keys = TERRAIN_LAYER_KEYS.filter((key) => key !== "weather");
     expect(Object.keys(TERRAIN_UNAVAILABLE_MESSAGE).sort()).toEqual(
-      [...TERRAIN_LAYER_KEYS].sort(),
+      [...keys].sort(),
     );
-    for (const key of TERRAIN_LAYER_KEYS) {
+    for (const key of keys) {
       expect(
         TERRAIN_UNAVAILABLE_MESSAGE[key].startsWith(MAP_TERRAIN.copy[key]),
       ).toBe(true);

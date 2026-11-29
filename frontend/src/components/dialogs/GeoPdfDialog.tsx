@@ -320,7 +320,7 @@ function GeoPdfDialog({
   const [pickedBaseLayer, setSelectedBaseLayer] = useState(() =>
     seedBaseLayer(activeLayerId, null),
   );
-  // What the sheet is printed from follows the ground it covers (ADR 0049): the
+  // What the sheet is printed from follows the ground it covers (ADR 0051): the
   // pick where it prints there, else that ground's default. The pick is kept.
   const extentValid =
     extentState.north > extentState.south &&

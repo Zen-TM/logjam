@@ -4,7 +4,7 @@
 --
 -- Each is a whole number, the rank of its letter or numeral: "C2" is stored as 5.
 -- The words live in `shared/src/placeTypes.ts` (`labels`), not in the database,
--- so a filter or a sort works on the number. ADR 0051 has the reasoning.
+-- so a filter or a sort works on the number. ADR 0053 has the reasoning.
 --
 -- First, a user's own place field that already holds one of the four keys gets
 -- out of the way. `RESERVED_FIELD_KEYS` is derived from the system definitions,

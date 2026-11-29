@@ -110,7 +110,7 @@ export const COPY_MEDIA_SETTING = {
  * `mobile/src/languageSetting.test.ts` ("is not drawn with one language
  * offered, recording or not"). Choosing one stores it on the device and
  * restarts the client: the text is read when the client starts, since contract
- * text is evaluated at import (ADR 0050).
+ * text is evaluated at import (ADR 0052).
  */
 export const LANGUAGE_SETTING = {
   title: t`Language`,

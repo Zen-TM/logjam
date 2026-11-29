@@ -44,6 +44,19 @@ vi.mock("../../placeUtils", () => ({
     loading: terrain.checking,
   }),
 }));
+const weatherMap = vi.hoisted(() => ({
+  reading: null as {
+    layer: string;
+    value: number;
+    from: number | null;
+    shown: string;
+  } | null,
+  source: null as unknown,
+}));
+vi.mock("./weatherPoint", () => ({
+  // What the overlay draws is only read while it is on.
+  useWeatherPoint: (source: unknown) => (source ? weatherMap.reading : null),
+}));
 vi.mock("../../useIsMobile", () => ({ useIsMobile: () => false }));
 const toast = vi.hoisted(() => ({ done: vi.fn(), error: vi.fn() }));
 vi.mock("../feedback/ToastProvider", () => ({ useToast: () => toast }));
@@ -76,6 +89,7 @@ function mount(
       from={null}
       coverageCarrier="optus"
       region={NSW_REGION}
+      weatherPoint={weatherMap.source as never}
       {...(handlers.startAt ? { startAt: handlers.startAt } : {})}
       onClose={handlers.onClose ?? vi.fn()}
       onAddPlace={handlers.onAddPlace ?? vi.fn()}
@@ -116,12 +130,46 @@ beforeEach(() => {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
 });
 afterEach(() => {
+  weatherMap.reading = null;
+  weatherMap.source = null;
   mapElement.remove();
   terrain.checking = false;
   terrain.reading = { elevationM: 1013, slopeDegrees: null, demSourceIds: [] };
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("MapPointPopover weather map value", () => {
+  // Mutation: draw the row whatever the overlay says, or drop its hint and the
+  // figure reads as the forecast "Show the weather here" gives.
+  it("shows the overlay's figure with where it comes from, only while it is drawn", () => {
+    weatherMap.reading = {
+      layer: "rain",
+      value: 2.5,
+      from: null,
+      shown: "Today, 9 pm",
+    };
+    mount();
+    expect(screen.queryByText("Rain")).toBeNull();
+    cleanup();
+    weatherMap.source = {};
+    mount();
+    expect(screen.getByText("Rain")).toBeTruthy();
+    expect(screen.getByText("2.5 mm/h")).toBeTruthy();
+    expect(
+      screen.getByText(`Today, 9 pm · ${MAP_POINT.copy.weatherMapHint}`),
+    ).toBeTruthy();
+  });
+
+  // Mutation: draw a row for a point the archive has no value at.
+  it("has no row where the overlay has no value", () => {
+    weatherMap.source = {};
+    mount();
+    expect(
+      screen.queryByText(MAP_POINT.copy.weatherMapHint, { exact: false }),
+    ).toBeNull();
+  });
 });
 
 describe("MapPointPopover weather", () => {
@@ -137,7 +185,8 @@ describe("MapPointPopover weather", () => {
       screen.getByRole("button", { name: WEATHER.copy.show, hidden: true }),
     );
     await act(async () => {});
-    expect(fetch).toHaveBeenCalledTimes(1);
+    // The forecast, and the rain gauge file the same press asks for.
+    expect(fetch).toHaveBeenCalledTimes(2);
     expect(await screen.findByText(WEATHER.copy.pastModel)).toBeTruthy();
     // The facts are gone while the forecast is up, and Back returns to Options.
     expect(screen.queryByText(MAP_POINT.copy.position)).toBeNull();
@@ -309,7 +358,8 @@ describe("the point popover's panel", () => {
       .getAllByRole("button", { hidden: true })
       .map((button) => button.getAttribute("aria-label") ?? button.textContent);
     expect(names).toEqual([
-      expect.stringMatching(/^Position: .*\. Copy$/),
+      expect.stringMatching(/^Coordinates: .*\. Copy$/),
+      expect.stringMatching(/^Grid reference: .*\. Copy$/),
       MAP_POINT.copy.options,
     ]);
   });
@@ -380,21 +430,49 @@ describe("the point popover's panel", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  // Mutation: copy from a separate button, or stop wiring `onCopy` to the
-  // fact that is `copyable`.
+  // Mutation: copy from a separate button, or stop wiring `onCopy` to a
+  // fact's `copy`.
   it("copies the coordinates when they are pressed", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     mount();
     fireEvent.click(
       screen.getByRole("button", {
-        name: /^Position: .*\. Copy$/,
+        name: /^Coordinates: .*\. Copy$/,
         hidden: true,
       }),
     );
     await act(async () => {});
     expect(writeText).toHaveBeenCalledWith("-33.71234, 150.31188");
     expect(toast.done).toHaveBeenCalledWith(MAP_POINT.copy.coordinatesCopied);
+  });
+
+  // Mutation: copy the coordinates from every copyable fact, as the popover
+  // did when Position was the only one, and the grid reference's press copies
+  // a latitude and longitude.
+  it("copies the grid reference, under the position, when it is pressed", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    mount();
+    const labels = screen
+      .getAllByRole("term", { hidden: true })
+      .map((term) => term.textContent);
+    expect(labels.slice(0, 2)).toEqual(["Coordinates", "Grid reference"]);
+    const button = screen.getByRole("button", {
+      name: "Grid reference: MGA 56 250888 6266493. Copy",
+      hidden: true,
+    });
+    // The 100 km square's figures and the metres' are set apart, and the text
+    // still reads whole. Mutation: draw `stat.value` in place of its parts in
+    // StatGrid.
+    expect(button.textContent).toBe("MGA 56 250888 6266493");
+    expect(
+      [...button.querySelectorAll("span span")].map((span) => span.textContent),
+    ).toEqual(["2", "88", "62", "93"]);
+    fireEvent.click(button);
+    await act(async () => {});
+    expect(writeText).toHaveBeenCalledWith("MGA 56 250888 6266493");
+    expect(toast.done).toHaveBeenCalledWith(MAP_POINT.copy.gridReferenceCopied);
   });
 });
 

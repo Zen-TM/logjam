@@ -1,4 +1,4 @@
-# 0051. A lettered grade is stored as its rank
+# 0053. A lettered grade is stored as its rank
 
 - **Date:** 2026-11-14
 - **Status:** Accepted
@@ -48,7 +48,7 @@ and `max` (`invalidPlaceFields` in `shared/src/placeValidation.ts`).
   (`itemFieldDefs`). An NSW canyon is offered no ACA field. A place filter offers
   the axes of the system in view, plus any a listed place holds a value for or
   the filter is set on (`placeFilterDefs`). The system in view is that of the region
-  at the view's centre only (`gradeSystemOfView`), not [0049](0049-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md)'s
+  at the view's centre only (`gradeSystemOfView`), not [0051](0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md)'s
   `regionInView`, which also falls back to a region touching the view and to the
   world; a grade system has no world entry. A canyon
   holding both systems shows the French grade as its Grade row and the ACA one as a
@@ -69,7 +69,7 @@ and `max` (`invalidPlaceFields` in `shared/src/placeValidation.ts`).
   attributes of a type's attributes dialog"), `frontend/src/components/dialogs/UnifiedImportDialog.render.test.tsx`
   ("UnifiedImportDialog, the grade columns a canyon list maps onto") and, for Logjam
   GPS's lists, `shared/src/contracts/placePageClients.test.ts` ("the attribute lists").
-  [0049](0049-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md)
+  [0051](0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md)
   records the home region's reading as an Update there. Everything else above stands.
 
 ## Consequences

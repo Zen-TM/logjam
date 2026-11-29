@@ -9,7 +9,7 @@ import { TRIP_PLAN_FORMS } from "./plans.js";
 // title), so it is a getter, written when read. `visibleToLocked` is read by
 // the clients' form builders and is a getter so that no `say` sentence function
 // is called at import; the API's refusal calls the same function
-// (docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md).
+// (docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md).
 
 afterEach(() => setLanguageResolver(() => undefined));
 

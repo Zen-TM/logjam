@@ -429,6 +429,9 @@ export const TRIP_PLAN_PAGE = {
     itemEdit: t`Edit`,
     itemEditPlace: t`Edit place`,
     itemEditWay: t`Edit way`,
+    itemNewPlace: t`New place`,
+    itemType: t`Type`,
+    routeAdded: t`Route added to the plan.`,
     inPlan: t`In the plan`,
     sectionEmpty: t`No text yet.`,
     printFormsNote: t`Only the Carpooling and Safety contacts forms can be printed, and only when everyone in the plan sees the answers.`,
@@ -449,7 +452,6 @@ export const TRIP_PLAN_PAGE = {
     placeTypeFallback: t`Place`,
     placeSetAside: t`Set aside`,
     placeSetAsideHint: t`The person who added this place had these attributes, and its type here doesn't have them. Save a copy to keep them.`,
-    placeCopyFailed: t`Couldn't copy the coordinates.`,
     tripLogPlaces: t`Places on this trip`,
     tripLogNext: t`Next`,
 
@@ -492,8 +494,7 @@ export const TRIP_PLAN_PAGE = {
   },
 } as const satisfies ScreenContract;
 
-/** The place dialog's copy-the-coordinates button, named for its place
- *  (`TRIP_PLAN_PAGE.copy.placeCopyFailed` is its failure). */
+/** The place dialog's copy-the-coordinates button, named for its place. */
 export function tripPlanCopyCoordinatesLabel(name: string): string {
   return t`Copy the coordinates of ${name}`;
 }

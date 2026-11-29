@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 
 // A message `shared` writes outside any function is written when the module
 // loads, in the language the process started in, and the API's language is per
-// request (docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md).
+// request (docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md).
 // So no `shared` export the API imports may hold such text. This loads `shared`
 // as a process that started in the pseudo-language, then reads in English, and
 // fails on any text still in pseudo: that was frozen at load.

@@ -431,7 +431,7 @@ function parseRating(html: string): {
  * risk X, and "3 III" none rather than a time with no water. The French
  * grade, if there is one, sits in parentheses after it. The words are read by
  * the field's own labels (`fieldValueOfLabel`), so what is stored is the rank
- * ADR 0051 defines. A rating that is not that shape, or has no technical grade,
+ * ADR 0053 defines. A rating that is not that shape, or has no technical grade,
  * gives nothing, because a half-read grade would be stored as fact (guard:
  * `ropewiki.unit.test.ts`, "reads nothing from %j"). A risk of "G" (no more
  * than the technical difficulty gives) is no word in the field's list and stays

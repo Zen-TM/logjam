@@ -35,7 +35,8 @@ describe("topo/regions.json", () => {
   });
 
   // Mutation: skip a member of `terrain` in the entry (a layer a region has
-  // would vanish from the file), or leave `borders` out.
+  // would vanish from the file), or leave `borders` out. Weather's box is the
+  // member that is no archive, and is not in the file (the next test).
   it("carries each region's rings and every archive it declares", async () => {
     const { NSW_REGION } = await import("./regions.js");
     const nsw = parsed(topoRegionsFile())[0]!;
@@ -46,10 +47,20 @@ describe("topo/regions.json", () => {
       ),
     ).toEqual(
       Object.fromEntries(
-        Object.entries(NSW_REGION.terrain).map(([k, a]) => [k, a.archivePath]),
+        Object.entries(NSW_REGION.terrain)
+          .filter(([k]) => k !== "weather")
+          .map(([k, a]) => [k, (a as { archivePath: string }).archivePath]),
       ),
     );
     expect(Object.keys(nsw.terrain).length).toBeGreaterThanOrEqual(5);
+  });
+
+  // Mutation: stop skipping `weather` in `topoRegionsFile`, and the file gets
+  // an entry with no archive path, which topo/regions.py would read as one.
+  it("leaves Weather's box out: no worker reads it from here", async () => {
+    const { NSW_REGION } = await import("./regions.js");
+    expect(NSW_REGION.terrain.weather).toBeDefined();
+    expect(parsed(topoRegionsFile())[0]!.terrain).not.toHaveProperty("weather");
   });
 
   // Mutation: give `REGIONS` with the switch on a list of its own (in

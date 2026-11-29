@@ -364,7 +364,7 @@ export type SystemFieldDef = {
    * numbers. Append-only: a stored value is a position in this list, so
    * reordering or inserting renumbers every place that holds one. Guard:
    * `placeTypes.test.ts` ("pin every labelled field's labels, in order").
-   * Reasoning: ADR 0051.
+   * Reasoning: ADR 0053.
    */
   labels?: readonly string[];
 };

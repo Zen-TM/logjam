@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { stubMaster } from "./__fixtures__/stubMaster";
 
-// Make a map offers the base layers of the ground the map is over (ADR 0049):
+// Make a map offers the base layers of the ground the map is over (ADR 0051):
 // the SIX maps over New South Wales only. The simulated regions are switched
 // on from the page (LOGJAM_SIM_REGIONS, which shared reads when it loads),
 // because a prod region list has no second region to look at. Local dev only:

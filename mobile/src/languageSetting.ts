@@ -1,6 +1,6 @@
 // Starting in the right language and choosing another. The language is fixed
 // when Logjam GPS starts
-// (docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md),
+// (docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md),
 // so a change is stored and the app restarts. Guard: languageSetting.test.ts.
 import { useEffect } from "react";
 import * as Updates from "expo-updates";

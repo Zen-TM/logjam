@@ -113,6 +113,7 @@ export function ConsentGate({
 
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       style={styles.root}
       contentContainerStyle={[
         styles.content,

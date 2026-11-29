@@ -238,7 +238,7 @@ export function gradeSortKeys(system: CanyonGradeSystem): readonly string[] {
  * The grade system of the ground a map is looking at: the system of the region
  * under the centre (`[lon, lat]`), and with no centre yet (a map that has not
  * settled) of the account's opening view (`accountRegion`). Only the centre
- * counts, where ADR 0049's `regionInView` also falls back to the first region
+ * counts, where ADR 0051's `regionInView` also falls back to the first region
  * touching the view and to the world: no client hands this a view box, and a
  * grade system has no world entry to fall to. Each client says where its
  * centre comes from, pinned by "the centre each client hands

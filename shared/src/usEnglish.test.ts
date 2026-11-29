@@ -3,7 +3,7 @@ import type * as dateFormat from "./dateFormat.js";
 
 // US English is the catalogue in `i18nCatalogues/en-US.ts`; Australian English
 // is the source and stays the default
-// (docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md).
+// (docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md).
 // `i18nCoverage.test.ts` holds that the catalogue is complete and has no stale
 // entry; this file holds what a US reader is shown.
 

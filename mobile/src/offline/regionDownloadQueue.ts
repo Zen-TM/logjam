@@ -28,6 +28,7 @@ import {
   regionGroupToastText,
 } from "./regionDownloadGroups";
 import { connectionWorthResuming } from "./networkPolicy";
+import { weatherMapEpoch } from "../weatherMap/weatherMapEpoch";
 import {
   runRegionDownload,
   type PausedReason,
@@ -38,6 +39,7 @@ import {
   type RegionRunOutcome,
 } from "./regionTileDownload";
 import type { RegionClipSpec } from "./regionDownloads";
+import { setRegionJobsLive } from "./regionLiveJobs";
 
 /**
  * Two task kinds, one queue: the SIX rasters are fetched tile by tile straight
@@ -85,6 +87,11 @@ const listeners = new Set<() => void>();
 function publish(): void {
   // New array identity per change — useSyncExternalStore compares by reference.
   snapshot = [...jobs];
+  setRegionJobsLive(
+    jobs.some((job) =>
+      ["queued", "downloading", "paused"].includes(job.state.kind),
+    ),
+  );
   for (const listener of listeners) listener();
   announceSettledGroups();
   syncDownloadService();
@@ -295,8 +302,30 @@ function installAutoResumeWatchers(): void {
   });
 }
 
+/**
+ * The latest weather run goes with the area, so the overlay draws offline
+ * (ADR 0049): on a save, an update and a Retry alike. Nothing waits on it and
+ * nothing fails for want of it. Every spec's box counts, and the wipe epoch
+ * is read here, before the import awaits.
+ */
+function keepWeatherWith(specs: RegionTaskSpec[]): void {
+  const first = specs[0];
+  if (!first) return;
+  const epoch = weatherMapEpoch();
+  void import("../weatherMap/weatherMapKeep")
+    .then((m) =>
+      m.keepLatestWeather(
+        first.allowCellular,
+        specs.map((spec) => spec.bbox),
+        epoch,
+      ),
+    )
+    .catch(() => {});
+}
+
 export function enqueueRegionDownloads(specs: RegionTaskSpec[]): void {
   installAutoResumeWatchers();
+  keepWeatherWith(specs);
   for (const spec of specs) userStopped.delete(spec.groupId);
   jobs = [
     // Settled jobs from an earlier batch are dropped, not kept: the progress
@@ -393,6 +422,9 @@ async function drain(): Promise<void> {
     if (outcome.status === "cancelled") {
       jobs = jobs.filter((job) => job.spec.id !== next.spec.id);
       publish();
+      // Only the user's Stop: an optional clip that cancels itself (403, 404,
+      // outside NSW) leaves its area's other jobs running.
+      if (stoppedLate) dropKeptWeatherIfNoAreas();
       continue;
     }
     // A Stop that came after the file was saved: a first save is cancelled as
@@ -452,6 +484,8 @@ export function pauseRegionDownload(id: string): void {
 }
 
 export function resumeRegionDownload(id: string): void {
+  const spec = jobs.find((job) => job.spec.id === id)?.spec;
+  if (spec) keepWeatherWith([spec]);
   patch(id, { state: { kind: "queued" } });
   pump();
 }
@@ -519,6 +553,14 @@ export async function cancelAllRegionDownloads(): Promise<void> {
   publish();
 }
 
+/** Reconciles the kept weather run after a job went for good (see
+ *  `dropKeptWeatherWithoutAreas`); nothing waits on it. */
+function dropKeptWeatherIfNoAreas(): void {
+  void import("./regionDownloads")
+    .then((m) => m.dropKeptWeatherWithoutAreas())
+    .catch((err) => console.error(err));
+}
+
 /**
  * Clean up after a job cancelled while it was not running. Both task kinds
  * use the job's own id for their file, so this covers either: the tile
@@ -533,6 +575,8 @@ async function deleteAbandonedRegion(id: string): Promise<void> {
   await deleteRegionFile(id);
   await deleteClipFile(id);
   await deleteDownloadedArtifact(id);
+  // A first save that never finished has no artifact to take the run with it.
+  dropKeptWeatherIfNoAreas();
 }
 
 export type { OfflineBasemapId };

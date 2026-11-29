@@ -34,7 +34,7 @@ export function sheetBox(
   return area ?? (centre ? pointBox(wrapLon(centre.lng), centre.lat) : null);
 }
 
-// The ids the ground offers (the map's own gallery, ADR 0049), or null for no ground.
+// The ids the ground offers (the map's own gallery, ADR 0051), or null for no ground.
 const offeredIn = (box: LonLatBox | null) =>
   box ? new Set(offeredBasemaps(box).map((entry) => entry.id)) : null;
 

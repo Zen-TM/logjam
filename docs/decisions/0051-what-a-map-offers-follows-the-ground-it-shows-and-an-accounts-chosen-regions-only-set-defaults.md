@@ -1,4 +1,4 @@
-# 0049. What a map offers follows the ground it shows; an account's chosen regions only set defaults
+# 0051. What a map offers follows the ground it shows; an account's chosen regions only set defaults
 
 - **Date:** 2026-11-14
 - **Status:** Accepted
@@ -128,7 +128,7 @@ read, none of them a location.)
   The ACA four are not listed over NSW. This does not break "never decide what is
   offered at a location": these lists have no location, they are not drawn over a
   place, and a place's own form and the filter sheet still follow the ground
-  ([0051](0051-a-lettered-grade-is-stored-as-its-rank.md) holds the rule). Guard:
+  ([0053](0053-a-lettered-grade-is-stored-as-its-rank.md) holds the rule). Guard:
   `shared/src/canyonGrade.test.ts` ("the definitions an attribute list shows").
   Everything else above stands.
 - **Update 2026-11-16: Sharpen an area is offered where the region sharpens.**

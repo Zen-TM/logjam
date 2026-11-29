@@ -3,7 +3,7 @@
 A region is a place Logjam has maps, terrain and a canyon list for. New South
 Wales (NSW) is the only one in prod. This is the checklist for adding another:
 what to build, what to declare, and what outside the code has to change with it.
-The reasoning is in [0049](../decisions/0049-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md).
+The reasoning is in [0051](../decisions/0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md).
 
 A region is one declaration in `shared/src/regions.ts`. Nothing else names one:
 a client, the API and the worker read the declaration, and
@@ -44,12 +44,13 @@ lacks is absent from `terrain`, so the map says "Not available here" there.
 
 | Declared | What it is | Built by |
 |---|---|---|
-| `terrain.heights` and `dem` | the heights the other archives are cut from, and the sampler's source | `topo/build_region_dem.py` ([ADR 0052](../decisions/0052-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md), [README](../../topo/README.md#building-a-regions-heights-from-mapterhorn)), or a pipeline of the region's own as NSW has |
+| `terrain.heights` and `dem` | the heights the other archives are cut from, and the sampler's source | `topo/build_region_dem.py` ([ADR 0054](../decisions/0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md), [README](../../topo/README.md#building-a-regions-heights-from-mapterhorn)), or a pipeline of the region's own as NSW has |
 | `terrain.slope`, `terrain.contours` | cut from the heights | `topo/build_nsw_dem.py slope` and `contours-archive` ([README](../../topo/README.md#another-height-archive)) |
 | `terrain.hillshade` | MapLibre's hillshade over the heights archive itself | nothing: it names the heights' `archivePath` |
 | `terrain.land` | land tenure classes | `topo/build_land_tenure.py` (NSW's source) |
 | `terrain.fire` | fire history | `topo/build_fire_history.py` (NSW's source) |
 | `terrain.coverage` | mobile coverage by carrier | `topo/build_coverage.py` (NSW's source) |
+| `terrain.weather` | the Weather overlay's box: the ground its forecast files cover | `topo/build_weather.py`, which cuts NSW's box and does not read the declaration; the files and their credit are the model's, the same in any region |
 | `vector` | the region's cut of the vector basemap | `pmtiles extract` (section 4) |
 | `placeSearch` | the place registry's CDN prefix | `topo/build_place_registry.py` |
 | `geocoderCountry` | the country a place search over the region stays in (`"au"`), so a search for a name stays in it | a two-letter ISO 3166-1 code, lower case; leave it out where the region does not lie in one country |
@@ -105,7 +106,7 @@ the simulated regions only.
 | Field | What it is, and where the value comes from | Guard |
 |---|---|---|
 | `id` | Lower-case letters and digits, never changed once shipped: it is stored in accounts' preferences and is in every map layer id. | `regions.test.ts`: "keeps each id to lower-case letters and digits", "gives each region its own id" |
-| `name`, `fullName` | What copy calls it ("Import NSW from RopeWiki") and what a sentence with room for it calls it ("canyoning in New South Wales"). Plain strings; the sentences around them go through `t` ([0050](../decisions/0050-user-facing-text-goes-through-one-catalogue-function.md)). | No test |
+| `name`, `fullName` | What copy calls it ("Import NSW from RopeWiki") and what a sentence with room for it calls it ("canyoning in New South Wales"). Plain strings; the sentences around them go through `t` ([0052](../decisions/0052-user-facing-text-goes-through-one-catalogue-function.md)). | No test |
 | `view` | Where a map opens before the user has moved it: somewhere canyoners go, not the centre. | `regions.test.ts`: "opens its map inside its own border" |
 | `timeZone` | IANA name. A leaderboard season and a trip plan's day read it. | `regions.test.ts`: "names a time zone the runtime knows" |
 | `borders` | One ring of `[lon, lat]` for each island or separate piece, simplified and drawn a little outside the real border so it never cuts off ground the archives cover. A box would overlap a neighbour's. Longitudes are in [-180, 180]; a region across the date line has a ring each side. | `regions.test.ts`: "keeps every border longitude in [-180, 180]". Nothing checks the rings against the archives' `coverage`. |
@@ -114,9 +115,9 @@ the simulated regions only.
 | `dem` | The height sources, finest first. For a region with its own heights it is `[heights]`. | `regions.test.ts`: "derives DEM_SOURCES: every region's, finest first, then the worldwide one", "cuts each region's terrain from one of its own height sources" |
 | `terrain` | The archives below; `{}` where there are none. | `regions.test.ts`: "gives every terrain archive an id no other has, across every region" |
 | `grid` | The map grid coordinates are given in: one of `GridId` (`shared/src/grids.ts`): `mga2020`, `nztm2000` or `utm`. A region on another grid needs the type, a zone rule, `GRID_NAMES` and the typed-reference reader widened first. | `grids.test.ts` checks each grid's projection against the survey agencies' published values. No test checks that a region's `grid` suits where it is. |
-| `canyonGrades` | The system canyon grades are written in there, `french` or `aca`: a canyon form offers that system's fields. A third system needs `CanyonGradeSystem` and its attribute definitions first ([0051](../decisions/0051-a-lettered-grade-is-stored-as-its-rank.md)). | `canyonGrade.test.ts` ("the grade system at a position"). Nothing checks the value is the region's practice. |
+| `canyonGrades` | The system canyon grades are written in there, `french` or `aca`: a canyon form offers that system's fields. A third system needs `CanyonGradeSystem` and its attribute definitions first ([0053](../decisions/0053-a-lettered-grade-is-stored-as-its-rank.md)). | `canyonGrade.test.ts` ("the grade system at a position"). Nothing checks the value is the region's practice. |
 | `units` | `metric` or `imperial`: what an account whose home this is reads until it chooses (`unitsOf`, `shared/src/units.ts`). Stored values never change. | `units.test.ts` ("unitsOf", "offersUnitsChoice"). Nothing checks the value suits the region. |
-| `languages` | Optional. The BCP 47 tags, beyond the source language, that the region's users read. A tag is offered only if it is in `LANGUAGES` (`shared/src/i18n.ts`), which needs that language's catalogue in `shared/src/i18nCatalogues/` first ([0050](../decisions/0050-user-facing-text-goes-through-one-catalogue-function.md)). `offeredLanguages` (`shared/src/languageChoice.ts`) reads it: once a region declares one, both clients draw a language choice. | `languageChoice.test.ts`: "every tag a declared region carries is a language the catalogue knows". Nothing checks that the region's users read the language. |
+| `languages` | Optional. The BCP 47 tags, beyond the source language, that the region's users read. A tag is offered only if it is in `LANGUAGES` (`shared/src/i18n.ts`), which needs that language's catalogue in `shared/src/i18nCatalogues/` first ([0052](../decisions/0052-user-facing-text-goes-through-one-catalogue-function.md)). `offeredLanguages` (`shared/src/languageChoice.ts`) reads it: once a region declares one, both clients draw a language choice. | `languageChoice.test.ts`: "every tag a declared region carries is a language the catalogue knows". Nothing checks that the region's users read the language. |
 
 ### Each Terrain archive
 
@@ -145,8 +146,8 @@ as NSW's is. Land, fire and coverage add:
 | `fire` | `sourceLayer`, `yearProperty`, `monthProperty`, `typeProperty`, `types`, `caveat` | the build script's layer and properties. NSW's: `topo/tests/test_fire_overlay.py` |
 | `coverage` | `sourceLayer`, `carrierProperty`, `levelProperty`, `carriers`, `caveat` | the build script's layer, properties and carrier ids. NSW's: `topo/tests/test_coverage.py` |
 
-Those three topo tests read NSW's declaration by pattern; none reads another
-region's. A region's builder needs the same test for its own declaration.
+Those three topo tests, and `topo/tests/test_weather.py` for NSW's weather box,
+read NSW's declaration by pattern; none reads another region's. A region's builder needs the same test for its own declaration.
 
 ### Place search, gauges and canyons
 
@@ -213,7 +214,7 @@ a region the file does not list. The other builders named here do not read it fo
 a new region: `build_nsw_dem.py` reads NSW's entry only, and the rest take their
 paths on the command line.
 
-- **Heights, slope and contours.** [ADR 0052](../decisions/0052-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md)
+- **Heights, slope and contours.** [ADR 0054](../decisions/0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md)
   makes a region's heights a Mapterhorn extract that Logjam hosts: the clients
   never read Mapterhorn, and the build never runs from CI. Write the credit
   yourself from Mapterhorn's `attribution.json`, naming the sources the box

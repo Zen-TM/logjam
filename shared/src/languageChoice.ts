@@ -1,7 +1,7 @@
 // Which languages Logjam Web and Logjam GPS offer, whether they draw a language
 // row, and which language a client starts in. Both clients call these, so the
 // decision is made once (languageChoice.test.ts). Reasoning:
-// docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md.
+// docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md.
 import {
   LANGUAGES,
   isLanguage,

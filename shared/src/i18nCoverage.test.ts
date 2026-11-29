@@ -19,7 +19,7 @@ import {
 } from "./i18nSource.js";
 
 // User-facing text goes through `t`, `plural`, `rich` or `say`
-// (docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md).
+// (docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md).
 // Any other text in @logjam/shared is a failure here. The scanner is `i18nSource.ts` in
 // @logjam/shared; what it must and must not flag is held in its own test.
 
@@ -164,7 +164,7 @@ const AUSTRALIAN_WORDS: readonly string[] = [
 // ("keeps nothing both translated and left as written").
 const LEFT_AS_WRITTEN: Readonly<Record<string, string>> = {
   "Copernicus DEM licence":
-    "the name of the licence a data source is published under, which stays as its publisher names it (ADR 0050, rule 4)",
+    "the name of the licence a data source is published under, which stays as its publisher names it (ADR 0052, rule 4)",
   "Tenure unresolved":
     "a New South Wales land class, named as its data source names it",
   "Trips with a linked canyon are always tagged canyoning.":

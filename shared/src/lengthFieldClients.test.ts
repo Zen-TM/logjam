@@ -32,7 +32,9 @@ describe("every form of a length field converts it", () => {
   // sheet (`seed`'s `unitsOnly`, the trip sheet's `seededFor === null`) or
   // take the trip sheet's media baseline anew (`pristine?.media`), give a plan
   // place's elevation field a fixed label instead of `itemElevationLabel()`,
-  // check the phone sheet's elevation without `lengthFromInput`, drop the
+  // check the phone form's elevation without `lengthFromInput`, send a new
+  // plan place's elevation or attributes without `lengthFromInput` or
+  // `coerceFieldInput`, hand `touchedFieldValues` no stored values, drop the
   // filters' `shownUnits` reseed, or give a filter's `coerceFieldInput` the
   // `value` it is fed back instead of its `seedMetres`.
   it.each([
@@ -40,11 +42,25 @@ describe("every form of a length field converts it", () => {
       "frontend/src/components/dialogs/PlaceDialog.tsx",
       [
         "vals[def.key] = fieldInputText(def.key, raw);",
-        "attributes[def.key] = coerceFieldInput( def.key, getFieldValue(def.key), def.type, fieldValue(place?.fieldValues, def.key), );",
+        "touchedFieldValues( seeded?.fieldValues ?? {}, fieldValues, typeFieldDefs, place?.fieldValues, )",
         "const units = displayUnits();",
         "setSeededUnits(displayUnits());",
         "} else if (open && seededUnits !== units) { populateForm({ unitsOnly: true }); }",
         "if (unitsOnly) return;",
+      ],
+    ],
+    [
+      "shared/src/placeEdit.ts",
+      [
+        "coerceFieldInput( def.key, touched[def.key], def.type, fieldValue(stored, def.key), )",
+        "current.fieldValues,",
+      ],
+    ],
+    [
+      "shared/src/planItemEdit.ts",
+      [
+        "lengthFromInput(Number(now.elevation))",
+        'coerceFieldInput( def.key, now[ITEM_ATTR + def.key] ?? "", def.type, )',
       ],
     ],
     [
@@ -85,16 +101,19 @@ describe("every form of a length field converts it", () => {
       "mobile/src/plans/PlanItemSheet.tsx",
       [
         "const key = item ? `${item.kind}:${item.id}|${displayUnits()}` : null;",
-        "label={itemElevationLabel()}",
-        "lengthFromInput(Number(values.elevation))",
       ],
+    ],
+    ["mobile/src/plans/PlanPlaceFields.tsx", ["label={itemElevationLabel()}"]],
+    [
+      "mobile/src/plans/planPlaceForm.ts",
+      ["lengthFromInput(Number(values.elevation))"],
     ],
     [
       "frontend/src/components/plans/PlanItems.tsx",
       ["key={displayUnits()} planId={plan.id}"],
     ],
     [
-      "frontend/src/components/plans/PlanItemEditDialog.tsx",
+      "frontend/src/components/plans/PlanPlaceFields.tsx",
       ["label={itemElevationLabel()}"],
     ],
     [

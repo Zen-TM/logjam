@@ -79,7 +79,8 @@ export type LogicalLayerRef =
    */
   | {
       kind: "terrain";
-      layer: TerrainLayerKey;
+      /** Weather has no archive of the region's to resolve: it is read from the forecast's own files (`weatherSource`). */
+      layer: Exclude<TerrainLayerKey, "weather">;
       region: Region | null;
       viewport?: Viewport | null;
     }

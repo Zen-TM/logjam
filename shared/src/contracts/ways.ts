@@ -34,5 +34,7 @@ export const WAY_IMPORT = {
   menu: t`Import GPX, KML or GeoJSON`,
   file: t`Import a file`,
   saved: (name: string) => t`“${name}” is saved under Imports.`,
+  /** An import made straight into a plan, not into the account. */
+  addedToPlan: (name: string) => t`“${name}” is in the plan.`,
   failed: t`Couldn't import that file.`,
 } as const;

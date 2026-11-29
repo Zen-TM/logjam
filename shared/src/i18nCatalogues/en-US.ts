@@ -3,7 +3,7 @@ import type { Catalogue } from "../i18n.js";
 /**
  * US English, as differences from the source text (Australian English) only:
  * `"Abseil": "Rappel"`. A key is a message's English with each hole written
- * `{0}`, `{1}`, … (docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md).
+ * `{0}`, `{1}`, … (docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md).
  *
  * What is left as the source writes it, and why, is `LEFT_AS_WRITTEN` in
  * `shared/src/i18nCoverage.test.ts`. A unit follows the region and the
@@ -134,4 +134,10 @@ export const enUS: Catalogue = {
   "abseil count": "rappel count",
   "longest abseil": "longest rappel",
   colour: "color",
+  "A greyed period isn't in this run or has run out.":
+    "A grayed period isn't in this run or has run out.",
+  "ECMWF's forecast, coloured by what you pick. Drag the bar on the map to move through the week; past rain is the model's estimate of what fell, not a gauge's.":
+    "ECMWF's forecast, colored by what you pick. Drag the bar on the map to move through the week; past rain is the model's estimate of what fell, not a gauge's.",
+  "{0}, including modelled days": "{0}, including modeled days",
+  modelled: "modeled",
 };

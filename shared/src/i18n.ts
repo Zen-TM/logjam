@@ -1,6 +1,6 @@
 // User-facing text goes through `t`, `plural`, `rich` or `say`, which look the
 // English up in the catalogue of the language in force. The reasoning, and why
-// there is no library, is docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md.
+// there is no library, is docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md.
 // shared/src/i18n.test.ts holds how these functions behave;
 // shared/src/i18nCoverage.test.ts (and one per package) holds that text outside
 // them does not grow.

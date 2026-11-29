@@ -10,6 +10,7 @@
 import { formatMonthYear } from "./dateFormat.js";
 import { t } from "./i18n.js";
 import type { FireArchive } from "./regions.js";
+import { mixHex } from "./topoSettings.js";
 
 /** What a fire reads as when its type code is not in the region's `types`: a new code still shows its date. */
 const FIRE_UNKNOWN_TYPE = t`Fire`;
@@ -91,19 +92,6 @@ export function fireTintAt(years: number): {
     fill: mix(a.fill, b.fill),
     edge: mix(a.edge, b.edge),
   };
-}
-
-/** `from` moved `t` of the way to `to`, per channel, as `#rrggbb`. */
-function mixHex(from: string, to: string, t: number): string {
-  const channel = (hex: string, i: number) =>
-    parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
-  return `#${[0, 1, 2]
-    .map((i) =>
-      Math.round(channel(from, i) + (channel(to, i) - channel(from, i)) * t)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
 }
 
 /**

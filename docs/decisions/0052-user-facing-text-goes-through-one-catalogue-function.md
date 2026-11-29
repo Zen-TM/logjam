@@ -1,4 +1,4 @@
-# 0050. User-facing text goes through one catalogue function, keyed by its English
+# 0052. User-facing text goes through one catalogue function, keyed by its English
 
 - **Date:** 2026-11-14
 - **Status:** Accepted

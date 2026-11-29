@@ -1,7 +1,7 @@
 // What the i18n guards read from source: every message (`t`, `plural`, `rich`,
 // `say`) with its key, and every bare literal a user may read that skipped them.
 // The guards are `i18nCoverage.test.ts` in each package; the reasoning is
-// docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md.
+// docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md.
 import type * as TypeScript from "typescript";
 import {
   COPY_CALLS,
@@ -13,7 +13,7 @@ import { type Catalogue, RICH_TAG, templateKey } from "./i18n.js";
 
 /** Where the reasoning for the guards that read this scan lives. */
 export const I18N_ADR =
-  "docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md";
+  "docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md";
 
 export type MessageKind = "t" | "say" | "rich" | "plural";
 
@@ -433,8 +433,8 @@ export const DATA_LITERALS: Readonly<
     "File is too large to import": CODE_ERROR,
     "Unsupported file type — use GPX, KML, or GeoJSON": CODE_ERROR,
   },
-  "frontend/src/components/dialogs/PlaceDialog.tsx": {
-    "https://": "the start of the address a user types after it, not words",
+  "shared/src/weatherMap.ts": {
+    "Weather data by Open-Meteo.com (CC BY 4.0), ECMWF IFS": CREDIT,
   },
   "frontend/src/components/map/terrainRouter.ts": {
     "absent terrain tile":
@@ -526,6 +526,9 @@ export const DATA_LITERALS: Readonly<
   "mobile/src/map/mapLabelText.ts": {
     "Noto Sans Medium": FONT,
   },
+  "mobile/src/weatherMap/weatherMapFixture.ts": {
+    "Weather data by Open-Meteo.com (CC BY 4.0), ECMWF IFS": CREDIT,
+  },
   "mobile/src/offline/wipedStores.ts": {
     "A sync cursor and a schema version: nothing the user made.": WIPE_NOTE,
     "Whether an import is drawn and where its bytes are: the file itself is a synced row.":
@@ -535,6 +538,7 @@ export const DATA_LITERALS: Readonly<
       WIPE_NOTE,
     "Forecasts, fetched again with one press.": WIPE_NOTE,
     "Public gauge readings, fetched again online.": WIPE_NOTE,
+    "The public weather run, fetched again when an area is saved.": WIPE_NOTE,
     "Map files, written again when the map opens.": WIPE_NOTE,
     "The account's list of sharpened areas, fetched again online.": WIPE_NOTE,
     "A plan's files, downloaded again from the plan with one press.": WIPE_NOTE,

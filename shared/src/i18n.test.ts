@@ -1,4 +1,4 @@
-// The catalogue function (docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md). Each guard names the
+// The catalogue function (docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md). Each guard names the
 // mutation that turns it red.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as I18n from "./i18n";

@@ -4,7 +4,7 @@ import { stubMaster } from "./__fixtures__/stubMaster";
 // Logjam Web started in US English: the words and the day order that differ
 // from the Australian source reach the screens that read from the catalogue
 // (shared/src/i18nCatalogues/en-US.ts). The reasoning is
-// docs/decisions/0050-user-facing-text-goes-through-one-catalogue-function.md;
+// docs/decisions/0052-user-facing-text-goes-through-one-catalogue-function.md;
 // shared/src/usEnglish.test.ts holds the same words and every day form as unit
 // tests, and shared/src/i18nCoverage.test.ts that no word is missing an entry.
 //

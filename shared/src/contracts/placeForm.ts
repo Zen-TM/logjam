@@ -21,11 +21,7 @@ export const PLACE_FORM = {
     { key: "notes" },
     // The chosen type's own attributes; `placeAttributesTitle` (the place page's) names them.
     { key: "attributes" },
-    {
-      key: "sources",
-      on: "web",
-      gap: t`Logjam GPS doesn't take sources in this form yet.`,
-    },
+    { key: "sources" },
     // Both clients take photos and a route while a place is being made. Logjam
     // GPS holds the picks until the place is saved; Logjam Web uploads them
     // against a draft place.
@@ -77,6 +73,11 @@ export const PLACE_FORM = {
     notes: t`Notes`,
     notesHint: SHARE_SENTENCES.notesHint,
     sources: t`Sources`,
+    sourceLabel: t`Label`,
+    sourceLink: t`Link`,
+    sourceLinkPlaceholder: "https://",
+    sourceLinkInvalid: t`Source URLs must start with http:// or https://.`,
+    addSource: t`Add a source`,
     photos: t`Photos & videos`,
     route: ROUTE_NOUN.one,
   },
