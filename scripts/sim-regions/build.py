@@ -10,6 +10,12 @@ under a `.part` name and renamed when whole, so a file at its final name is a
 finished one: a step whose output exists is skipped, and a run that stopped
 carries on. --force redoes everything, including the files fetched from the
 network.
+
+A region with a `margin` in boxes.json has its heights and slope filled past its
+own data with the world's heights (topo/margin_fill.py, ADR 0055). The archives
+as built stay in /out/work/<id>-raw, because the slope and the contours are cut
+from them and never from the filled ones; the final paths hold the filled ones.
+The world's heights are built first, whatever order --only names.
 """
 
 import argparse
@@ -202,6 +208,44 @@ def fit_metadata(archive: Path, scratch: Path) -> None:
     fixed.unlink()
 
 
+def as_built(kind: str, rid: str, cfg: dict, out: Path, work: Path) -> Path:
+    """The `kind` archive before its margin is filled: a file of its own under
+    `work` for a region with a margin, else the archive itself. The slope and
+    the contours are cut from this one (guard:
+    topo/tests/test_sim_regions_build.py `TestMargin`)."""
+    final = out / cfg[kind]["path"]
+    return work / f"{rid}-raw" / final.name if "margin" in cfg else final
+
+
+def world_first(ids: list[str]) -> list[str]:
+    """`ids` with the world first: its heights fill every other region's margin
+    (guard: topo/tests/test_sim_regions_build.py `TestMargin`)."""
+    return sorted(ids, key=lambda rid: rid != "world")
+
+
+def need(path: Path) -> Path:
+    """`path`, which must be there: it is what a step is cut from."""
+    if not path.exists():
+        sys.exit(
+            f"{path} is missing: it is what this step is cut from, so build the step before it"
+        )
+    return path
+
+
+def fill(kind: str, rid: str, cfg: dict, out: Path, work: Path) -> None:
+    """The world's heights past the region's own data, written at the archive's
+    final path. A region with no margin is already final."""
+    if "margin" not in cfg:
+        return
+    final = out / cfg[kind]["path"]
+    run(
+        *["env", "SIM_REGIONS=1", "python3", str(TOPO / "margin_fill.py")],
+        *["--region", rid, "--world", str(need(out / cfg["margin"]["from"]))],
+        *[f"--{kind}", str(need(as_built(kind, rid, cfg, out, work)))],
+        *["--out", str(final.parent), "--jobs", "3"],
+    )
+
+
 def heights(rid: str, cfg: dict, out: Path, work: Path) -> None:
     h = cfg["heights"]
     parts = []
@@ -221,21 +265,23 @@ def heights(rid: str, cfg: dict, out: Path, work: Path) -> None:
                 ),
             )
         parts.append(part)
-    merged(parts, out / h["path"])
+    merged(parts, as_built("heights", rid, cfg, out, work))
+    fill("heights", rid, cfg, out, work)
 
 
 def slope(rid: str, cfg: dict, out: Path, work: Path) -> None:
     written(
-        out / cfg["slope"]["path"],
+        as_built("slope", rid, cfg, out, work),
         lambda tmp: run(
             "python3",
             str(TOPO / "build_nsw_dem.py"),
             "slope",
-            str(out / cfg["heights"]["path"]),
+            str(need(as_built("heights", rid, cfg, out, work))),
             str(tmp),
             *["--work", str(work / f"{rid}-slope"), "--jobs", "3"],
         ),
     )
+    fill("slope", rid, cfg, out, work)
 
 
 def contours_command(rid: str, heights: Path, blocks: Path, tmp: Path) -> list[str]:
@@ -257,7 +303,9 @@ def contours(rid: str, cfg: dict, out: Path, work: Path) -> None:
     written(
         archive,
         lambda tmp: run(
-            *contours_command(rid, out / cfg["heights"]["path"], blocks, tmp)
+            *contours_command(
+                rid, need(as_built("heights", rid, cfg, out, work)), blocks, tmp
+            )
         ),
     )
 
@@ -355,6 +403,7 @@ def main() -> None:
 
     regions = json.loads((HERE / "boxes.json").read_text())["regions"]
     only = args.only.split(",") if args.only else list(regions)
+    only = world_first(only)
     steps = args.step.split(",") if args.step else list(STEPS)
     unknown = [r for r in only if r not in regions] + [
         s for s in steps if s not in STEPS

@@ -18,6 +18,7 @@
         "path": "master/dem/simnz-slope.pmtiles",
         "fixtureZooms": [16, 17]
       },
+      "margin": { "from": "master/dem/simworld-heights.pmtiles" },
       "contours": {
         "path": "master/contours/simnz-10m.pmtiles",
         "fixtureZooms": [13, 14]
@@ -49,6 +50,7 @@
         "path": "master/dem/simutah-slope.pmtiles",
         "fixtureZooms": [14, 15]
       },
+      "margin": { "from": "master/dem/simworld-heights.pmtiles" },
       "contours": {
         "path": "master/contours/simutah-40ft.pmtiles",
         "fixtureZooms": [13, 14]
@@ -71,6 +73,7 @@
     "world": {
       "boxes": [
         [168.8, -44.6, 169.8, -43.6],
+        [175.2, -37.6, 176.0, -36.6],
         [-113.5, 36.8, -112.5, 37.8]
       ],
       "heights": {

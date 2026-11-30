@@ -461,6 +461,42 @@ describe("terrainCreditLines", () => {
     ).toEqual([NSW_REGION.terrain.hillshade.credit, `Hillshade: ${SURVEY}`]);
   });
 
+  // Mutations: drop the filter on `hillshade` and `slope` from the world's line
+  // in `terrainCreditLines`, and a print of contours alone credits the world's
+  // heights, which no contour line is cut from; drop the world's line, and a
+  // hillshade over a region's filled margin credits the region alone.
+  it("credits the world's heights beside the region's for the layers shaded from them", () => {
+    const WORLD_CREDIT = "Elevation: made-up world heights.";
+    const heights = (keys: readonly string[]) =>
+      terrainCreditLines(
+        new Set(keys as never[]),
+        new Map(),
+        HEIGHTS_CREDIT,
+        WORLD_CREDIT,
+      );
+    expect(heights(["hillshade", "contours"])).toEqual([
+      HEIGHTS_CREDIT.replace(/^Elevation/, "Contours and hillshade"),
+      "Hillshade: made-up world heights.",
+    ]);
+    expect(heights(["contours"])).toEqual([
+      HEIGHTS_CREDIT.replace(/^Elevation/, "Contours"),
+    ]);
+    // An area's layers count: its edge tiles hold the region's heights, and past
+    // the region's data those are the world's.
+    expect(
+      terrainCreditLines(
+        new Set(),
+        new Map([[area(16), new Set(["slope"] as const)]]),
+        HEIGHTS_CREDIT,
+        WORLD_CREDIT,
+      ),
+    ).toContain("Slope: made-up world heights.");
+    // No world credit (prod's): the lines are what they were.
+    expect(
+      terrainCreditLines(new Set(["slope"]), new Map(), HEIGHTS_CREDIT, null),
+    ).toEqual([HEIGHTS_CREDIT.replace(/^Elevation/, "Slope")]);
+  });
+
   // Mutation: read `NSW_REGION.terrain.heights.credit` in terrainCreditLines in
   // place of its `credit` argument, and a print in another region credits
   // NSW's data; drop the `credit &&` guard and a sheet with no region throws.

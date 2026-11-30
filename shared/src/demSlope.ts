@@ -110,7 +110,9 @@ export type DemSlopeReading = {
  * a point slope: within 5° of a 5 m survey at 57 % of points, a median of 34°
  * on ground of 60° or steeper, where the NSW 5 m source is within 5° at 98 %.
  * So outside every regional source the answer is null and no slope is shown.
- * `demSlope.test.ts` holds this.
+ * A region's source answers only inside the region's borders
+ * (`demSourceCovers`): past them its archive holds the world's 30 m heights,
+ * which a slope must not be read from. `demSlope.test.ts` holds this.
  *
  * At zoom 15 the window is about 12 m across: a drop or slot narrower than
  * that is averaged away.

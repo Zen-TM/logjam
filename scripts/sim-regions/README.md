@@ -34,9 +34,17 @@ and renamed when whole); `--force` redoes everything, fetches included. Never ru
 from CI: the heights come from Mapterhorn's download host, which states no
 terms for ranged reads, and the build is the only thing that should make them.
 
+A simulated region's heights and slope are filled past its own data with the
+world's heights (`topo/margin_fill.py`, [ADR 0055](../../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)),
+so the world is built first whatever `--only` names, and the archives as built
+stay in `out/work/<id>-raw/`: the slope and the contours are cut from those, and
+the final paths hold the filled ones. A step whose final archive exists is
+skipped like any other, so rebuilding the world does not refill a region on its
+own: `--force` (which clears `out/work/` and rebuilds in order) after a new world. Keep `out/work/` until the build is done.
+
 `out/master/` has the layout the CDN serves (`master/dem/…`, `master/contours/…`,
 `master/basemap/…`); `out/places/` the OpenStreetMap files and the registries
-built from them; `out/lidar/` the point cloud; `out/work/` scratch, safe to delete.
+built from them; `out/lidar/` the point cloud; `out/work/` scratch, safe to delete once the build is done.
 The archives are large and never committed.
 
 Hosts read, each by a plain client with nothing that names the project or its
@@ -62,7 +70,10 @@ Development uses. `BUCKET_URL` names another bucket, for a stack that serves S3
 on a different port; it must be `http://127.0.0.1:<port>/...` or
 `http://localhost:<port>/...`, and `up` refuses any other host before it uploads
 anything. It needs only `curl`, and fails when there is nothing to upload or the
-bucket refuses a file.
+bucket refuses a file. It also uploads each filled region's heights as built
+(`out/work/<id>-raw/`, so keep `out/work/`) to `as-built/master/dem/`, beside the
+masters, so a sharpen run on the dev stack over a simulated region finds the
+heights its contours are cut from.
 
 Logjam Web then reads the archives through `DEV_MASTER_URL` set to the bucket.
 With the default bucket it can instead use `http://127.0.0.1:4567` with

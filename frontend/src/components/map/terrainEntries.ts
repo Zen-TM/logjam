@@ -6,6 +6,7 @@ import {
   type SharpenedOverlay,
   type TerrainLayerKey,
   WORLD,
+  worldFillCredit,
 } from "@logjam/shared";
 
 import { terrainEntryId } from "./layerOrder";
@@ -79,11 +80,23 @@ export function terrainEntries(
   ): TerrainEntry | null => {
     const archive = layerIn(region, key);
     if (!archive) return null;
+    // The region's archive holds the world's heights past its own data
+    // whether or not the world has a tier of its own for this layer, so the
+    // world's heights are credited beside the region's on the hillshade and the
+    // slope. Guard: `terrainEntries.test.ts` ("credits the world's heights on
+    // the hillshade and the slope, whatever tiers the world declares").
+    const fill =
+      key === "hillshade" || key === "slope"
+        ? worldFillCredit(region, world, key === "slope" ? "slope" : "heights")
+        : null;
+    const credit = fill
+      ? `${archive.creditHtml} ${fill.creditHtml}`
+      : archive.creditHtml;
     const plain = {
       id: terrainEntryId(region, key),
       pmtilesUrl: `${window.location.origin}/${archive.archivePath}`,
       format,
-      attribution: archive.creditHtml,
+      attribution: credit,
       minzoom: archive.minzoom,
     };
     // The world tier under the region's hillshade and slope: contours follow
@@ -99,11 +112,7 @@ export function terrainEntries(
       // In the source key, so a new set of areas gets a new source.
       pmtilesUrl: template,
       minzoom: Math.min(archive.minzoom, under?.minzoom ?? archive.minzoom),
-      attribution: routedAttribution(
-        archive.creditHtml,
-        held,
-        under?.creditHtml,
-      ),
+      attribution: routedAttribution(credit, held, under?.creditHtml),
       tiles: {
         template,
         minzoom: Math.min(archive.minzoom, under?.minzoom ?? archive.minzoom),

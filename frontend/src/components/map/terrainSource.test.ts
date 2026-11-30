@@ -257,6 +257,25 @@ describe("terrainSourceFor", () => {
       });
     });
 
+    // Mutation: leave `fill` out of `credit` in `terrainSourceFor`, and a 3D
+    // terrain drawn from heights that are the world's past the region's data,
+    // read plain or through the router, credits the region alone.
+    it("credits the world's heights beside the region's, plain or routed", async () => {
+      const world = SIM_WORLD.terrain.heights!.creditHtml;
+      const own = SIM_NZ.terrain.heights!.creditHtml;
+      const heightsOnly: Region = {
+        ...SIM_WORLD,
+        terrain: { heights: SIM_WORLD.terrain.heights },
+      };
+      for (const over of [heightsOnly, SIM_WORLD]) {
+        const map = fakeMap(...MAKARORA);
+        await ask(map, [], opens, over);
+        const { attribution } = map.addSource.mock.calls[0]![1];
+        expect(attribution, over.id).toContain(own);
+        expect(attribution, over.id).toContain(world);
+      }
+    });
+
     // Mutation: take `shade` whatever the world declares (drop `held.length
     // || under`), and prod's 3D source over NSW is the router's, not the
     // archive's it has always been.

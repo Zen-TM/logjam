@@ -63,6 +63,8 @@ function placeholderTileBytes(minzoom: number, maxzoom: number): TileBytes {
  * `licence`: the real publisher's, because the archives are cut from published
  * elevation models (`licences.test.ts`, "tags each simulated archive by where
  * its ground comes from"). The credit text is a placeholder until they are built.
+ * With `margin` the heights and slope are declared filled with the world's
+ * heights past the region's own data (`TerrainArchive.margin`).
  */
 function simTerrain(
   id: string,
@@ -71,6 +73,7 @@ function simTerrain(
   topZoom: number,
   licence: LicenceId,
   contours: ContourSpec,
+  margin = false,
 ): RegionTerrain {
   const credit = (layer: string) => ({
     coverage,
@@ -85,8 +88,13 @@ function simTerrain(
     urlTemplate: null,
     archivePath: `master/dem/${id}-heights.pmtiles`,
     tileBytes: placeholderTileBytes(8, topZoom),
+    ...(margin && { margin: true as const }),
     ...credit("Elevation"),
-  } as const satisfies DemSource & { name: string; tileBytes: TileBytes };
+  } as const satisfies DemSource & {
+    name: string;
+    tileBytes: TileBytes;
+    margin?: true;
+  };
   return {
     heights,
     slope: {
@@ -95,6 +103,7 @@ function simTerrain(
       minzoom: 8,
       maxzoom: topZoom,
       tileBytes: placeholderTileBytes(8, topZoom),
+      ...(margin && { margin: true as const }),
       ...credit("Slope"),
     },
     hillshade: {
@@ -204,6 +213,7 @@ const NZ_TERRAIN: RegionTerrain = {
     17,
     "cc-by-4",
     METRIC_CONTOURS,
+    true,
   ),
   ...simOverlays("simnz", "New Zealand", NZ_COVERAGE, [
     { id: "simone", name: t`Simulated One` },
@@ -257,6 +267,7 @@ const UTAH_TERRAIN: RegionTerrain = {
     15,
     "us-public-domain",
     FOOT_CONTOURS,
+    true,
   ),
   ...simOverlays("simutah", "Utah", UTAH_BOX),
 };

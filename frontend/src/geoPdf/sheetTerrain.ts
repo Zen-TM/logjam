@@ -14,6 +14,7 @@ import {
   type Region,
   type TerrainArchive,
   type VectorArchive,
+  worldFillCredit,
 } from "@logjam/shared";
 
 /** A member is null where the region has no such archive: the layer is not available here. */
@@ -32,6 +33,13 @@ export type SheetTerrain = {
    * carries for each of them; null with no region.
    */
   credit: string | null;
+  /**
+   * The credit of the world's heights, which the region's archives hold past
+   * the region's own data (`worldFillCredit`): null where the world declares
+   * none, as prod's does, and with no region. A print names it beside `credit`
+   * for the layers shaded from those archives.
+   */
+  worldCredit: string | null;
 };
 
 /**
@@ -60,5 +68,6 @@ export function sheetTerrain(
     land: layerIn(region, "land"),
     vector: vectorIn(region),
     credit: layerIn(region, "heights")?.credit ?? null,
+    worldCredit: worldFillCredit(region, world)?.credit ?? null,
   };
 }

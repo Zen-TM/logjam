@@ -144,7 +144,8 @@
      "coverage": [169.2, -44.1, 175.68, -37.06],
      "credit": "Elevation: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Elevation: simulated data for New Zealand, not a real survey.",
-     "sampleZoom": 17
+     "sampleZoom": 17,
+     "margin": true
     },
     "slope": {
      "id": "simnz-slope",
@@ -153,7 +154,8 @@
      "credit": "Slope: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Slope: simulated data for New Zealand, not a real survey.",
      "minzoom": 8,
-     "maxzoom": 17
+     "maxzoom": 17,
+     "margin": true
     },
     "hillshade": {
      "id": "simnz-hillshade",
@@ -233,7 +235,8 @@
      "coverage": [-113, 37.24, -112.89, 37.33],
      "credit": "Elevation: simulated data for Utah, not a real survey.",
      "creditHtml": "Elevation: simulated data for Utah, not a real survey.",
-     "sampleZoom": 15
+     "sampleZoom": 15,
+     "margin": true
     },
     "slope": {
      "id": "simutah-slope",
@@ -242,7 +245,8 @@
      "credit": "Slope: simulated data for Utah, not a real survey.",
      "creditHtml": "Slope: simulated data for Utah, not a real survey.",
      "minzoom": 8,
-     "maxzoom": 15
+     "maxzoom": 15,
+     "margin": true
     },
     "hillshade": {
      "id": "simutah-hillshade",
@@ -298,6 +302,63 @@
     },
     "credit": "Elevation: derived from a LiDAR survey, U.S. Geological Survey 3D Elevation Program{extracted}.",
     "vegetation": false
+   }
+  }
+ ],
+ "worlds": [
+  {
+   "id": "world",
+   "name": "The world",
+   "borders": [],
+   "terrain": {},
+   "placeSearch": null,
+   "gauges": null,
+   "grid": "utm",
+   "contourSpec": {
+    "unit": "m",
+    "interval": 10,
+    "majorEvery": 50
+   },
+   "sharpen": {
+    "mode": "off",
+    "reason": "no-lidar"
+   }
+  },
+  {
+   "id": "world",
+   "name": "The world",
+   "sim": true,
+   "borders": [],
+   "terrain": {
+    "heights": {
+     "id": "simworld-heights",
+     "archivePath": "master/dem/simworld-heights.pmtiles",
+     "coverage": [-180, -85.06, 180, 85.06],
+     "credit": "Elevation: simulated data for the world, not a real survey.",
+     "creditHtml": "Elevation: simulated data for the world, not a real survey.",
+     "sampleZoom": 13
+    },
+    "hillshade": {
+     "id": "simworld-hillshade",
+     "archivePath": "master/dem/simworld-heights.pmtiles",
+     "coverage": [-180, -85.06, 180, 85.06],
+     "credit": "Hillshade: simulated data for the world, not a real survey.",
+     "creditHtml": "Hillshade: simulated data for the world, not a real survey.",
+     "minzoom": 8,
+     "maxzoom": 13
+    }
+   },
+   "placeSearch": null,
+   "gauges": null,
+   "grid": "utm",
+   "contourSpec": {
+    "unit": "m",
+    "interval": 10,
+    "majorEvery": 50
+   },
+   "sharpen": {
+    "mode": "off",
+    "reason": "no-lidar"
    }
   }
  ]

@@ -23,12 +23,14 @@ import {
 } from "./demTiles.js";
 import type { SamplePosition } from "./elevation.js";
 import type { LicenceId } from "./licences.js";
-import { lonWithin } from "./placeGeo.js";
+import { lonWithin, wrapLon } from "./placeGeo.js";
 import {
   layerIn,
+  regionHolds,
   regionOfArea,
   REGIONS,
   WORLD,
+  worldFillCredit,
   type Region,
 } from "./regions.js";
 
@@ -46,7 +48,9 @@ export type DemSource = {
    * worldwide. A box across the date line is wrapped or unwrapped
    * (`lonWithin`; guard: `demSources.test.ts`, the describe
    * "demSourceCovers"). Inside it a missing tile or a no-data pixel still
-   * means "not here", and the position falls through to the next source.
+   * means "not here", and the position falls through to the next source. A
+   * region's own source answers only inside the region's borders as well: its
+   * archive holds the world's heights past them (`demSourceCovers`).
    */
   coverage: readonly [number, number, number, number] | null;
   /**
@@ -204,21 +208,37 @@ export function demTileUrl(
  * The credit lines for the sources a result was read from, each once. A
  * sharpened area's carries the heights credit of the region it was filled
  * from too (`regionOfArea`): where its survey has no ground, its archive holds
- * that region's heights. Guard: `demSources.test.ts` ("credits a sharpened
- * area with the region that filled it").
+ * that region's heights. A region's heights, and an area filled from them,
+ * carry the world's heights credit too where the world declares heights: past
+ * the region's own data its archive holds the world's (`worldFillCredit`). The
+ * world's line rides every such source whether or not a reading came from a
+ * filled pixel: a credit is attribution only, so naming one source too many is
+ * the safe error.
+ * Guards: `demSources.test.ts` ("credits a sharpened area with the region that
+ * filled it", "credits the world's heights beside a region's, where the world
+ * declares them").
  */
 export function demCredits(
   sourceIds: readonly string[] = DEM_SOURCES.map((source) => source.id),
   sources: readonly DemSource[] = DEM_SOURCES,
   regions: readonly Region[] = REGIONS,
+  world: Region = WORLD,
 ): string[] {
   const lines = sources
     .filter((source) => sourceIds.includes(source.id))
     .flatMap((source) => {
       const { areaId, coverage } = source;
-      if (!areaId || !coverage) return [source.credit];
-      const region = regionOfArea(coverage, regions);
-      return [source.credit, layerIn(region, "heights")?.credit ?? null];
+      const region =
+        areaId && coverage
+          ? regionOfArea(coverage, regions)
+          : (regions.find((r) => r.dem.includes(source)) ?? null);
+      return [
+        source.credit,
+        areaId && coverage
+          ? (layerIn(region, "heights")?.credit ?? null)
+          : null,
+        worldFillCredit(region, world)?.credit ?? null,
+      ];
     })
     .filter((line): line is string => line !== null);
   return [...new Set(lines)];
@@ -323,17 +343,32 @@ export type DemSamples = {
   climbSeries?: number[];
 };
 
+/**
+ * Whether `source` answers at `position`: inside its `coverage` box and, for a
+ * region's own source, inside the region's borders. A region's archive holds
+ * the world's heights past its own data, out to whole world tiles
+ * (`topo/margin_fill.py`), so the box says only where the archive has tiles: a
+ * height read there would be stored, ranked and named as the region's survey
+ * (ADR 0055). Past the borders the next source answers, under its own id.
+ * Guard: `demSources.test.ts` (the describe "demSourceCovers").
+ */
 export function demSourceCovers(
   source: DemSource,
   position: SamplePosition,
+  regions: readonly Region[] = REGIONS,
 ): boolean {
   if (!source.coverage) return true;
   const [west, south, east, north] = source.coverage;
-  return (
-    lonWithin(position.lon, west, east) &&
-    position.lat >= south &&
-    position.lat <= north
-  );
+  if (
+    !(
+      lonWithin(position.lon, west, east) &&
+      position.lat >= south &&
+      position.lat <= north
+    )
+  )
+    return false;
+  const region = regions.find((r) => r.dem.some((d) => d.id === source.id));
+  return !region || regionHolds(region, wrapLon(position.lon), position.lat);
 }
 
 /**

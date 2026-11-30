@@ -500,22 +500,33 @@ export function contourTilesBySource(
  * worded the same way. The statewide line is the sheet's region's heights
  * credit (`SheetTerrain.credit`), which an area's always carries too
  * (`demCredits`), because its edge tiles hold the region's heights, so it names
- * every layer an area supplied as well as `drawn`. Guard: the "beside the
- * region's own heights" test in terrain.test.ts.
+ * every layer an area supplied as well as `drawn`. Where the world's heights
+ * fill the region's archives past its own data, the world's credit
+ * (`SheetTerrain.worldCredit`) follows for the hillshade and slope, the layers
+ * shaded from them; contours are cut from the region's own data alone.
+ * Guard: terrain.test.ts ("credits each area's survey for the layers it
+ * supplied, beside the region's own heights", "credits the world's heights
+ * beside the region's for the layers shaded from them").
  */
 export function terrainCreditLines(
   drawn: ReadonlySet<TerrainLayerKey>,
   areas: ReadonlyMap<SharpenedArea, ReadonlySet<TerrainLayerKey>>,
   credit: string | null,
+  worldCredit: string | null = null,
 ): string[] {
+  const every = new Set([
+    ...drawn,
+    ...[...areas.values()].flatMap((l) => [...l]),
+  ]);
   const lines = [
-    credit &&
+    credit && terrainCredit(every, credit),
+    worldCredit &&
       terrainCredit(
-        new Set([...drawn, ...[...areas.values()].flatMap((l) => [...l])]),
-        credit,
+        [...every].filter((key) => key === "hillshade" || key === "slope"),
+        worldCredit,
       ),
     ...[...areas].map(([area, layers]) => terrainCredit(layers, area.credit)),
-  ].filter((line): line is string => line !== null);
+  ].filter((line): line is string => !!line);
   return [...new Set(lines)];
 }
 

@@ -162,6 +162,7 @@ COPY regions.py /app/regions.py
 COPY regions.json /app/regions.json
 COPY build_nsw_dem.py /app/build_nsw_dem.py
 COPY build_region_dem.py /app/build_region_dem.py
+COPY margin_fill.py /app/margin_fill.py
 COPY build_land_tenure.py /app/build_land_tenure.py
 COPY build_place_registry.py /app/build_place_registry.py
 COPY build_gauges.py /app/build_gauges.py

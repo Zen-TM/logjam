@@ -166,37 +166,19 @@ export function terrainRoutes<A extends RoutedTerrain>(
 }
 
 /**
- * The tiles of zoom `z` (15 or shallower) wholly inside a range of `ranges`
- * (z15 tiles), as rectangles: what a region's source draws at `z`, where a
- * tile it only partly covers is the world's (`claimMeets`). Where `judgedAt`
- * is shallower than `z`, the tiles are those whose ancestor there is inside,
- * the world's own granularity (a source's bounds cut no finer than its tile
- * zoom).
- * Guard: `terrainRoutes.test.ts` ("tilesInside and tilesOutside": "split the
- * tiles of a zoom into those wholly inside the claim and those that are not,
- * once each", "keeps a deeper zoom to the tiles whose ancestor at `judgedAt`
- * is inside").
+ * The tiles of zoom `z` (15 or shallower) that meet a range of `ranges` (z15
+ * tiles), as rectangles: what a region's source draws at `z`. The region's
+ * archive holds such a tile whole, the margin round its data filled from the
+ * world (`claimMeets`).
+ * Guard: `terrainRoutes.test.ts` ("tilesMeeting and tilesOutside": "split the
+ * tiles of a zoom into those that meet the claim and those that do not, once
+ * each").
  */
-export function tilesInside(
+export function tilesMeeting(
   z: number,
   ranges: readonly TileRange[],
-  judgedAt = z,
 ): TileRect[] {
-  const h = Math.min(z, judgedAt);
-  const up = z - h;
-  const at = ranges.flatMap((range) => {
-    const r = claimAt(range, h);
-    return r
-      ? [
-          [
-            r[0] << up,
-            r[1] << up,
-            ((r[2] + 1) << up) - 1,
-            ((r[3] + 1) << up) - 1,
-          ] as const,
-        ]
-      : [];
-  });
+  const at = ranges.map((range) => claimAt(range, z));
   return cut<true>(
     z,
     at,
@@ -209,21 +191,15 @@ export function tilesInside(
 }
 
 /**
- * The tiles of zoom `z` (15 or shallower) that `tilesInside` leaves, as
+ * The tiles of zoom `z` (15 or shallower) that `tilesMeeting` leaves, as
  * rectangles: what the world tier draws where a region's source draws every
- * tile that is wholly inside its claim. With `round` `"out"` the tiles that
- * no range of `holes` meets: where a region draws from z15 on, it leaves the
- * world's tile it overlies.
+ * tile that meets its claim.
  */
 export function tilesOutside(
   z: number,
   holes: readonly TileRange[],
-  round: "in" | "out" = "in",
 ): TileRect[] {
-  const at = holes.flatMap((h) => {
-    const r = claimAt(h, z, round);
-    return r ? [r] : [];
-  });
+  const at = holes.map((h) => claimAt(h, z));
   return cut<true>(
     z,
     at,
