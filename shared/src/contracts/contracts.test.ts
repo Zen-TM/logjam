@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import * as contracts from "./index.js";
 import { SYSTEM_FIELD_DEFS } from "../placeTypes.js";
-import { setDisplayUnits } from "../units.js";
+import { formatHeightSpoken, setDisplayUnits } from "../units.js";
 import { gridZonesFor } from "../grids.js";
-import { setLanguageResolver } from "../i18n.js";
+import { fillHoles, pseudo, setLanguageResolver } from "../i18n.js";
 import { NSW_REGION, REGIONS } from "../regions.js";
 import { SIM_REGIONS, SIM_UTAH } from "../simRegions.js";
 import { formatFieldValue, type AttributeRow } from "../logbook.js";
@@ -1618,7 +1618,49 @@ describe("the measure tool", () => {
     );
   });
 
-  // Mutation: write "metres" in `spokenHeight` whatever the units.
+  // Mutation: build the sentence from the label again, as t`${label} ${height}`,
+  // which keys it by the hole-only message "{0} {1}" that other strings share.
+  it("keeps the ascent and descent sentences apart", () => {
+    const g = globalThis as { LOGJAM_LANGUAGE?: string };
+    g.LOGJAM_LANGUAGE = "en-XA";
+    try {
+      const spoken = mapMeasureFacts({ points: line, terrain }).map(
+        (fact) => fact.spoken,
+      );
+      // The pseudo-language wraps each whole message once and keeps its words
+      // in it; a hole-only key would leave the word outside the wrap.
+      expect(spoken).toEqual([
+        undefined,
+        fillHoles(pseudo("Ascent {0}"), [formatHeightSpoken(212.4)]),
+        fillHoles(pseudo("Descent {0}"), [formatHeightSpoken(87.6)]),
+      ]);
+    } finally {
+      delete g.LOGJAM_LANGUAGE;
+    }
+  });
+
+  // Mutation: write the plural unit in `formatHeightSpoken` whatever the count.
+  it("says one metre, not one metres, and one foot, not one feet", () => {
+    const one = { gainM: 1, lossM: 0, minM: null, maxM: null };
+    const spoken = () =>
+      mapMeasureFacts({ points: line, terrain: one }).map(
+        (fact) => fact.spoken,
+      );
+    expect(spoken()).toEqual([undefined, "Ascent 1 metre", "Descent 0 metres"]);
+    setDisplayUnits("imperial");
+    try {
+      const foot = { ...one, gainM: 0.3048, lossM: 0.6096 };
+      expect(
+        mapMeasureFacts({ points: line, terrain: foot }).map(
+          (fact) => fact.spoken,
+        ),
+      ).toEqual([undefined, "Ascent 1 foot", "Descent 2 feet"]);
+    } finally {
+      setDisplayUnits("metric");
+    }
+  });
+
+  // Mutation: write "metres" in `formatHeightSpoken` whatever the units.
   it("speaks the climb in feet for a reader on imperial units", () => {
     setDisplayUnits("imperial");
     try {

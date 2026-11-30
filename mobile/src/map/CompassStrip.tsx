@@ -39,6 +39,7 @@ import type { NorthReference } from "./mapPreferences";
 import {
   compassLabelFits,
   compassLabelWidth,
+  compassReading,
   compassStripHeight,
   compassStripWidth,
   compassTicks,
@@ -101,11 +102,11 @@ export function CompassStrip({
       style={[styles.frame, { width, height: stripHeight(fontScale) }]}
       pointerEvents="none"
       accessibilityRole="image"
-      accessibilityLabel={
-        reference === "true"
-          ? t`Facing ${compassPointFor(shown)}, ${rounded} degrees true`
-          : t`Facing ${compassPointFor(shown)}, ${rounded} degrees magnetic`
-      }
+      accessibilityLabel={compassReading(
+        compassPointFor(shown),
+        rounded,
+        reference,
+      )}
     >
       <View style={styles.tape}>
         {ticks.map((tick) => (

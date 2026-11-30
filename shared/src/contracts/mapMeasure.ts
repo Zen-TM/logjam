@@ -11,10 +11,9 @@ import { routeLengthM, type RoutePoint } from "../routeValidation.js";
 import { PAIRED_STAT_LABELS } from "../statPairs.js";
 import { formatDistanceM } from "../trackStats.js";
 import {
-  displayUnits,
   formatHeight,
   formatHeightRange,
-  lengthToInput,
+  formatHeightSpoken,
 } from "../units.js";
 import type { IconIdea } from "../icons.js";
 import type { SnapMode } from "../snapToPath.js";
@@ -130,12 +129,14 @@ export type MapMeasureFact = {
   spoken?: string;
 };
 
-/** "Ascent 212 metres", or "Ascent 696 feet" for a reader on imperial units. */
-function spokenHeight(label: string, metres: number): string {
-  const n = Math.round(lengthToInput(metres));
-  return displayUnits() === "imperial"
-    ? t`${label} ${n} feet`
-    : t`${label} ${n} metres`;
+/**
+ * "Ascent 212 metres", or "Ascent 696 feet" for a reader on imperial units.
+ * Each is a whole message, so a language can word and order it on its own;
+ * guard: `contracts.test.ts` ("keeps the ascent and descent sentences apart").
+ */
+function spokenHeight(kind: "ascent" | "descent", metres: number): string {
+  const height = formatHeightSpoken(metres);
+  return kind === "ascent" ? t`Ascent ${height}` : t`Descent ${height}`;
 }
 
 /**
@@ -161,13 +162,13 @@ export function mapMeasureFacts(input: {
         key: "ascent",
         label: copy.ascent,
         value: `↑ ${formatHeight(terrain.gainM)}`,
-        spoken: spokenHeight(copy.ascent, terrain.gainM),
+        spoken: spokenHeight("ascent", terrain.gainM),
       },
       {
         key: "descent",
         label: copy.descent,
         value: `↓ ${formatHeight(terrain.lossM)}`,
-        spoken: spokenHeight(copy.descent, terrain.lossM),
+        spoken: spokenHeight("descent", terrain.lossM),
       },
     );
   }
