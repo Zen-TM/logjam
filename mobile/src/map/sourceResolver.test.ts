@@ -1586,19 +1586,22 @@ describe("puts the world tier round a region", () => {
 
   // Mutation: set `CLAIM_STRIPS` to 100 in shared/src/terrainTiers.ts, and
   // NSW's border, followed row by row, is hundreds of map sources on Logjam
-  // GPS, one per rectangle and zoom (the cap's measure: 80 sources for NSW's
-  // ring at four rectangles, of which 76 are z8 to z14, where the one box round
+  // GPS, one per rectangle and zoom, in each of the two layers (the cap's measure:
+  // 80 sources for NSW's ring at four rectangles, of which 76 are z8 to z14, where the one box round
   // it gives 35).
-  it("keeps NSW's hillshade to a bounded number of map sources", () => {
-    const sources = ok(
-      resolveMapSource(
-        { kind: "terrain", layer: "hillshade", region: NSW_REGION },
-        ctx({ world: SIM_WORLD }),
-      ),
-    ).filter((s) => !s.fallbackOnly);
-    expect(sources.length).toBeGreaterThan(40);
-    expect(sources.length).toBeLessThanOrEqual(90);
-  });
+  it.each(["hillshade", "slope"] as const)(
+    "keeps NSW's %s to a bounded number of map sources",
+    (layer) => {
+      const sources = ok(
+        resolveMapSource(
+          { kind: "terrain", layer, region: NSW_REGION },
+          ctx({ world: WORLD_WITH_SLOPE }),
+        ),
+      ).filter((s) => !s.fallbackOnly);
+      expect(sources.length).toBeGreaterThan(40);
+      expect(sources.length).toBeLessThanOrEqual(90);
+    },
+  );
 
   // Mutation: stop the bands at the world's own deepest zoom (`top` without the
   // `Math.min` in `worldBands`), and a world that goes deeper than z15 gets

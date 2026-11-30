@@ -191,26 +191,26 @@ def area_credit_line(layers: Sequence[str], credit: str) -> str:
 
 
 def margin_credit(
-    region: dict, bbox: Bbox, layers: Sequence[str], world_region: Optional[dict] = None
+    region: dict, layers: Sequence[str], world_region: Optional[dict] = None
 ) -> Optional[str]:
-    """The world's heights credit, for the layers that can hold its pixels, when
-    the box reaches past the region's borders: there the region's archives hold
-    the world's heights at the world's quality (ADR 0055), so the file credits
-    both. A box wholly inside one border ring holds none, and contours are never
-    filled. None otherwise. Decided by the borders, as every reader of "the
-    region's data" is (tests/test_area_export.py `TestMarginCredit`)."""
-    from shapely.geometry import Polygon
-    from shapely.geometry import box as box_polygon
-
+    """The world's heights credit, for every layer drawn from the heights, slope
+    or hillshade of a region whose archives are filled (ADR 0055): whatever the
+    box, since filled water and holes lie inside the borders too and the export
+    cannot tell which of its pixels were filled. Contours are never credited to
+    the world (`filled_borders` cuts their lines at the borders). None where
+    the archive is not filled, the world declares no heights, or only contours
+    are asked (tests/test_area_export.py `TestMarginCredit`)."""
     line = regions.world_fill_credit(region, world_region)
     held = [l for l in layers if l != "contours"]
-    if not line or not held:
-        return None
-    west, south, east, north = bbox
-    cover = box_polygon(west, south, east, north)
-    if any(Polygon(ring).covers(cover) for ring in region["borders"]):
-        return None
-    return area_credit_line(held, line)
+    return area_credit_line(held, line) if line and held else None
+
+
+def filled_borders(region: dict) -> Optional[List[List[List[float]]]]:
+    """The region's borders (rings of lon, lat) when its heights archive is
+    filled past them (declares `margin`), else None: where a GeoPackage's
+    contours are cut (`make_layers`)."""
+    heights = region["terrain"].get("heights") or {}
+    return region["borders"] if heights.get("margin") else None
 
 
 @dataclass(frozen=True)
@@ -452,6 +452,15 @@ def warp_to_grid(
     )  # fmt: skip
 
 
+def border_geojson(borders: Sequence) -> str:
+    """The rings as one MultiPolygon in lon/lat, which GDAL reprojects to the
+    grid it cuts."""
+    rings = [[*r, r[0]] if r[0] != r[-1] else list(r) for r in borders]
+    return json.dumps(
+        {"type": "MultiPolygon", "coordinates": [[ring] for ring in rings]}
+    )
+
+
 @dataclass
 class Made:
     rasters: Dict[str, Path]
@@ -477,12 +486,15 @@ def make_layers(
     cutline: Optional[Path] = None,
     credit: Optional[str] = None,
     world_credit: Optional[str] = None,
+    borders: Optional[Sequence] = None,
     spec: dict,
 ) -> Made:
     """Every requested layer as a file in the grid `epsg`, in `work`: the
     region's, at `zoom` and `cell` (z15 and 5 m by default), or an area's at its
     own, cut to its survey. Contours are cut to `spec`, the region's
-    `contourSpec`."""
+    `contourSpec`, and to `borders` when given (`filled_borders`): the heights
+    past them are the world's (ADR 0055), and the lines come from the region's
+    own data alone."""
     steps = plan(layers)
     if epsg is None:
         epsg = mga_epsg((bbox[0] + bbox[2]) / 2)
@@ -538,11 +550,18 @@ def make_layers(
         # area's contours follow too: averaged to 10 m first, or the lines
         # follow every knob of the grid.
         smooth_cell = str(CONTOUR_CELL_M)
+        edge = []
+        if borders:
+            # Filled water inside the borders is flat, so it draws no line.
+            border_file = work / "borders.geojson"
+            border_file.write_text(border_geojson(borders))
+            edge = ["-cutline", str(border_file)]
         run(
             "gdalwarp", "-q", "-overwrite", "-tr", smooth_cell, smooth_cell,
-            "-r", "average",
+            "-r", "average", *edge,
             "-co", "COMPRESS=DEFLATE", "-co", "BIGTIFF=IF_SAFER",
             str(rasters["heights"]), str(smooth),
+            stderr_in_error=not borders,
         )  # fmt: skip
         feet = spec["unit"] == "ft"
         # A foot line is cut at its metre equivalent into a scratch layer and
@@ -1107,6 +1126,7 @@ def render_area(
     top_zoom: int = ZMAX,
     *,
     world_credit: Optional[str] = None,
+    borders: Optional[Sequence] = None,
     spec: dict,
 ) -> Path:
     """`style` is the export's style snapshot, which only an MBTiles draws.
@@ -1116,7 +1136,8 @@ def render_area(
     is the deepest zoom of the region's archives (`region_top_zoom`). `spec` is
     the region's `contourSpec`: a GeoPackage's lines and an MBTiles' are cut or
     drawn at it, in its unit. `world_credit` is `margin_credit`'s line, which the
-    file's credit carries beside the region's."""
+    file's credit carries beside the region's. `borders` is `filled_borders`:
+    a GeoPackage's contours stop there."""
     allowed = LAYERS_BY_FORMAT.get(fmt)
     if allowed is None or not layers or any(l not in allowed for l in layers):
         raise AreaExportError(f"bad request: {fmt} {layers}")
@@ -1129,7 +1150,7 @@ def render_area(
     zoom, cell = export_zoom(top_zoom, bbox)
     statewide = make_layers(
         archives, bbox, layers, work, epsg=epsg, zoom=zoom, cell=cell,
-        world_credit=world_credit, spec=spec,
+        world_credit=world_credit, borders=borders, spec=spec,
     )  # fmt: skip
     mades = [statewide]
     for area, arch in areas:

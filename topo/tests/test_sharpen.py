@@ -174,17 +174,48 @@ class TestContourSource(unittest.TestCase):
     # Mutation: return None for a region that declares its heights filled, and
     # the contours are filled from the world's heights the archive holds.
     def test_a_filled_region_is_read_as_built_from_the_topo_bucket(self):
-        with mock.patch.dict(os.environ, {"S3_BUCKET_TOPO": "bkt"}):
+        with (
+            mock.patch.dict(os.environ, {"S3_BUCKET_TOPO": "bkt"}),
+            mock.patch.object(sharpen_module, "open_archive", mock.Mock()),
+        ):
             self.assertEqual(
                 sharpen_module.contour_archive_source(self.REGION, self.args(), "h"),
                 "s3://bkt/as-built/master/dem/simnz-heights.pmtiles",
             )
-        self.assertEqual(
+            self.assertEqual(
+                sharpen_module.contour_archive_source(
+                    self.REGION, self.args("raw.pmtiles"), "h"
+                ),
+                "raw.pmtiles",
+            )
+
+    # Mutation: drop the `header()` call in `readable`, and a filled region whose
+    # as-built archive was never kept starts the job and fails in a block's
+    # worker, after the survey is unzipped and grounded. The message names the
+    # archive and never the reader's own error.
+    def test_an_as_built_archive_nobody_kept_stops_the_job_at_the_start(self):
+        def missing(src):
+            reader = mock.Mock()
+            reader.header.side_effect = RuntimeError("NoSuchKey at 150.3,-33.7")
+            return reader
+
+        with (
+            mock.patch.dict(os.environ, {"S3_BUCKET_TOPO": "bkt"}),
+            mock.patch.object(sharpen_module, "open_archive", missing),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            sharpen_module.contour_archive_source(self.REGION, self.args(), "h")
+        message = str(stop.exception)
+        self.assertIn("s3://bkt/as-built/master/dem/simnz-heights.pmtiles", message)
+        self.assertNotIn("NoSuchKey", message)
+        self.assertNotIn("150.3", message)
+        with (
+            mock.patch.object(sharpen_module, "open_archive", missing),
+            self.assertRaises(SystemExit),
+        ):
             sharpen_module.contour_archive_source(
                 self.REGION, self.args("raw.pmtiles"), "h"
-            ),
-            "raw.pmtiles",
-        )
+            )
 
     # Mutation: return a path for every region, and prod's NSW, whose archive is
     # not filled, reads an as-built archive nobody kept.

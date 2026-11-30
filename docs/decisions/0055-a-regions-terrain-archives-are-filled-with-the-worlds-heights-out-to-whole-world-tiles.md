@@ -71,8 +71,10 @@ own ground first, so the seam is not read as a cliff.
   ("leaves no ground between the region's z15 source and the world's top
   tiles", "keeps NSW's hillshade to a bounded number of map sources").
 - **Where the world declares no heights nothing is filled.** Prod's world
-  declares none, so over New South Wales every archive, source and request is
-  what it was. Guards: `terrainTiers.test.ts` ("answers as terrainTileArchive
+  declares none, so nothing is filled and every archive and tile source of New
+  South Wales is what it was. A height read past NSW's ring is answered by the
+  next source under its own id, which the ring's extent (it holds all of NSW's
+  extract) means it already was. Guards: `terrainTiers.test.ts` ("answers as terrainTileArchive
   does where the world has no archive"), `sourceResolver.test.ts` ("draws NSW's
   archive whole where the world declares nothing").
 - **What is filled is declared, and the fill refuses what was not declared.** A
@@ -104,9 +106,13 @@ own ground first, so the seam is not read as a cliff.
   (`demCredits`), and a printed sheet (`SheetTerrain.worldCredit`;
   `credits.test.ts`, "is never below the block of what really drew, with the
   world's credit beside the region's"). An area export includes the margin at
-  world quality, heights and slope (contours are never filled), and names both
-  sources in its credit exactly when its box reaches past the region's borders
-  (`area_export.margin_credit`; `test_area_export.py` `TestMarginCredit`).
+  world quality, heights, slope and hillshade, and from an archive declared
+  filled names both sources in its credit whatever the box, since the export
+  cannot tell which pixels were filled. A GeoPackage's contours are cut at the
+  region's borders, so they come from the region's own data and are credited to
+  it alone (`area_export.margin_credit`, `filled_borders`;
+  `test_area_export.py` `TestMarginCredit`, `ContoursInTheirUnit`
+  `test_contours_stop_at_the_borders_of_a_filled_region`).
 - **A filled archive is never cut from, filled again, or read for contours.**
   The slope and the contours are cut from the archive as it was built, and a
   fill is made from it: `build_nsw_dem.refuse_filled` stops each on an archive
@@ -135,12 +141,12 @@ own ground first, so the seam is not read as a cliff.
   follows the declared border, which is drawn a little outside the real one, so
   it can take in sea and a neighbour's ground inside the ring. For NSW it is
   0.84 of the box round the ring at four rectangles (0.81 for the tiles the ring
-  meets, one by one), and the ring itself reaches out to sea. PR #1140's body has
-  the measured figures.
+  meets, one by one), and the ring itself reaches out to sea.
 - **Negative:** the claim is at most four rectangles per ring, which is what
   keeps a map source count down on Logjam GPS (for NSW's hillshade, 76 sources
-  from z8 to z14 where one box gives 35), and it costs ground the exact tiles would not hold. A cap of
-  eight saved 2 % more ground for 43 more sources.
+  from z8 to z14 where one box gives 35; the bound is held per layer, for the
+  slope as for the hillshade, by the same test, "keeps NSW's slope to a bounded
+  number of map sources"), and it costs ground the exact tiles would not hold. A cap of eight saved 2 % more ground for 43 more sources.
 - **Negative:** the archives of a region and its world must be published
   together. The clients read the claim as filled the moment the world declares
   heights, so a region declared against a world but not yet refilled draws
@@ -155,10 +161,21 @@ own ground first, so the seam is not read as a cliff.
   detail.
 - **Negative:** the credit names the world wherever it is attached to an
   archive's pixels, including over ground wholly inside the region's data,
-  because no reader can tell which pixel is which. An area export is the
-  exception: it knows its box.
-- **Neutral:** a hole in a region's data inside its borders is filled too, and
-  reads as the region's, with both credits.
+  because no reader can tell which pixel is which. An area export from a filled
+  archive credits both sources whatever its box, for the same reason.
+- **Negative:** a region's own source answers only inside the declared ring
+  (`demSourceCovers`), so the ring's accuracy decides which source answers: a
+  point in the coverage box past the ring reads the next source under its own id,
+  even where the region's archive holds real data there.
+- **Negative:** every no-data pixel of a claim tile is filled, inside the borders
+  too: water bodies, survey holes and sea inside the ring. Those pixels are read,
+  ranked and credited as the region's source on the map and in readings, though
+  they hold the world's heights. Measured on NSW's published heights at z10, the
+  no-data inside the borders is 278 km² of 799,000 km² (0.035 %), the large gaps
+  being lakes and estuaries (Lake Victoria, Lake Hume, Myall Lakes, Port
+  Stephens, Lake Macquarie, Eucumbene, Mulwala). Filling only past the border
+  would leave those as holes in Logjam Web's 3D terrain, so they are filled and
+  the mislabelling over them is accepted.
 
 ## Alternatives considered
 
@@ -170,6 +187,10 @@ own ground first, so the seam is not read as a cliff.
 - **Round the world's holes inward** (the world's tile is left out only where the
   claim wholly holds it). Rejected: the world's coarser tile is then drawn under
   the region's z15 tiles over the strip between, two shadings.
+- **Fill only past the borders, leaving holes and water inside them.** Exact:
+  every pixel the region holds is the region's, so a reading, a rank and a credit
+  never name a region for the world's pixel. Rejected: the same lakes and
+  estuaries would be empty holes in Logjam Web's 3D terrain.
 - **Leave the blank**, and say a strip along a border can be empty. Rejected: a
   hole round a region reads as a fault, and the world tier already holds a height
   there.

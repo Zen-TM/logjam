@@ -210,7 +210,10 @@ export function demTileUrl(
  * from too (`regionOfArea`): where its survey has no ground, its archive holds
  * that region's heights. A region's heights, and an area filled from them,
  * carry the world's heights credit too where the world declares heights: past
- * the region's own data its archive holds the world's (`worldFillCredit`).
+ * the region's own data its archive holds the world's (`worldFillCredit`). The
+ * world's line rides every such source whether or not a reading came from a
+ * filled pixel: a credit is attribution only, so naming one source too many is
+ * the safe error.
  * Guards: `demSources.test.ts` ("credits a sharpened area with the region that
  * filled it", "credits the world's heights beside a region's, where the world
  * declares them").

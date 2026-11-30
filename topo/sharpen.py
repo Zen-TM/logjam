@@ -1241,19 +1241,35 @@ def contour_archive_source(region: dict, args, heights: str) -> Optional[str]:
     its heights filled, kept in $S3_BUCKET_TOPO at `regions.as_built_path`. A
     filled archive holds the world's heights past the region's own data, and
     contours follow the region's own data alone (ADR 0055;
-    tests/test_sharpen.py `TestContourSource`)."""
+    tests/test_sharpen.py `TestContourSource`). Its header is read here, so an
+    archive nobody kept stops the job before any block is cut, not in a worker
+    mid-build."""
     if getattr(args, "contour_heights", None):
-        return args.contour_heights
+        return readable(args.contour_heights)
     if region["terrain"]["heights"].get("margin"):
         bucket = os.environ.get("S3_BUCKET_TOPO", "")
         built = regions.as_built_path(region["terrain"]["heights"]["archivePath"])
-        return f"s3://{bucket}/{built}"
+        return readable(f"s3://{bucket}/{built}")
     if dem.MARGIN_KEY in open_archive(heights).metadata():
         sys.exit(
             "the heights archive is filled with the world's heights: name the "
             "archive as it was built with --contour-heights"
         )
     return None
+
+
+def readable(src: str) -> str:
+    """`src`, once its header has been read; exits naming it where it cannot
+    be. The reason is left out: a storage error can quote more than the key."""
+    try:
+        open_archive(src).header()
+    except Exception:
+        sys.exit(
+            f"the archive as it was built, {src}, cannot be read: it is kept "
+            "when margin_fill.py fills a region's archive, so fill from it "
+            "first, or name another with --contour-heights"
+        )
+    return src
 
 
 def sharpen(args) -> dict:

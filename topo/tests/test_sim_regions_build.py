@@ -140,37 +140,6 @@ class TestMargin(unittest.TestCase):
         self.assertEqual(fill[fill.index("--region") + 1], "simnz")
         self.assertEqual(fill[:2], ["env", "SIM_REGIONS=1"])
 
-    # Mutation: drop the `st_mtime` comparison in `fill`, and every run of a
-    # step whose filled archive is already newer than what it is filled from
-    # fills it again; or compare with `>=` only the raw archive, and a world
-    # built after the region's archive leaves a stale margin.
-    def test_a_filled_archive_newer_than_its_inputs_is_not_filled_again(self):
-        import os
-
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            raw = out / "work/simnz-raw/simnz-slope.pmtiles"
-            world = out / "master/dem/simworld-heights.pmtiles"
-            final = out / "master/dem/simnz-slope.pmtiles"
-            for path in (raw, world, final):
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.touch()
-            commands = []
-
-            def fill_at(raw_t, world_t, final_t):
-                for path, t in ((raw, raw_t), (world, world_t), (final, final_t)):
-                    os.utime(path, (t, t))
-                commands.clear()
-                with mock.patch.object(
-                    build, "run", lambda *c, **_: commands.append(list(c))
-                ):
-                    build.fill("slope", "simnz", self.CFG, out, out / "work")
-                return bool(commands)
-
-            self.assertFalse(fill_at(100, 100, 200))
-            self.assertTrue(fill_at(300, 100, 200))  # the archive as built is newer
-            self.assertTrue(fill_at(100, 300, 200))  # the world is newer
-
     # Mutation: give the world a margin in boxes.json, or test `"margin"` as a
     # truthy key, and the world, which has nothing under it, is filled from itself.
     def test_a_region_with_no_margin_is_built_in_place(self):

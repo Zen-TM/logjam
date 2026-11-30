@@ -494,8 +494,8 @@ class TestFillArchive(unittest.TestCase):
 
     # Mutation: drop the `margin` key from the metadata in `fill_archive`, and
     # the archive does not say it is filled, so a slope or contours is cut
-    # from it; or let the world's attribution into `attribution`, and a box
-    # wholly inside the region credits the world for no pixel of it
+    # from it; or let the world's attribution into `attribution`, and the
+    # region's own line names the world even where nothing is filled
     # (`area_export.margin_credit` says where the world is named).
     def test_it_says_it_is_filled_and_keeps_the_regions_attribution(self):
         self.run_fill()

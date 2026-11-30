@@ -34,7 +34,8 @@ Proposal: #359.
   The API and Logjam GPS supply only tile I/O (a `DemTileReader`), following
   [0020](0020-share-the-decision-not-the-drawing.md).
 - **Finest per position.** Each position gets the first source in the list
-  that has a height there. A position outside a source's `coverage`, on a
+  that has a height there. A position outside a source's `coverage` (and,
+  updated 2026-11-30, outside its region's borders: see the update below), on a
   missing tile or on a no-data pixel falls through to the next.
 - **A seam is measured in one source.** Where two consecutive known samples
   come from different sources, the step between them is read from the finest
@@ -149,6 +150,17 @@ Proposal: #359.
   Guard: `shared/src/demSources.test.ts` (the describe "the worldwide
   source"; "climb sources", "rank the Terrarium tiles with the world's
   archive"). Everything else above stands.
+- **Update 2026-11-30: a region's own source answers only inside the region's
+  borders.** `demSourceCovers` in `shared/src/demSources.ts` asks
+  `regionHolds` (`shared/src/regions.ts`) as well as the source's `coverage`,
+  so a position in the coverage box but outside the region's declared rings
+  falls through to the next source and is read, ranked and named under that
+  source's id. A region's archive holds the world's heights past its own data
+  ([0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)),
+  and a climb, a seam or a point slope read there must not be taken for the
+  region's survey. Guard: `shared/src/demSources.test.ts` (the describe "a
+  region's source answers inside the region's borders"). Everything else above
+  stands.
 
 Guards: `shared/src/demSources.test.ts` holds each seam case and fails when a
 file outside the declaration names a source's URL. The API and Logjam GPS
@@ -233,3 +245,6 @@ parity pair `api/src/services/elevation.unit.test.ts` and
   every source. Rejected because an area is private to the users who may see
   it, and its zoom, coverage and credit are known only from its job's result
   at run time. 0040 lists the other options it rejected.
+- **Answer from a region's coverage box, as before** (2026-11-30). Rejected because the archive's margin is the
+  world's 30 m heights, so a climb read there would be stored and ranked as the
+  region's survey.

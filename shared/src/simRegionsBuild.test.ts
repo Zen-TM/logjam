@@ -19,7 +19,7 @@ import { promisify } from "node:util";
 import { PMTiles, type Source } from "pmtiles";
 import { describe, expect, it } from "vitest";
 import { layerIn, regionAt } from "./regions.js";
-import { SIM_NZ, SIM_UTAH, SIM_WORLD } from "./simRegions.js";
+import { SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
 import { CLAIM_ZOOM, regionClaim } from "./terrainTiers.js";
 
 type Box = [number, number, number, number];
@@ -49,24 +49,22 @@ const boxes = JSON.parse(
   ),
 ).regions as Record<string, Built>;
 
-const DECLARED: Record<string, Record<string, string | undefined>> = {
-  simnz: {
-    heights: SIM_NZ.terrain.heights?.archivePath,
-    slope: SIM_NZ.terrain.slope?.archivePath,
-    contours: SIM_NZ.terrain.contours?.archivePath,
-    vector: SIM_NZ.vector?.archivePath,
-  },
-  simutah: {
-    heights: SIM_UTAH.terrain.heights?.archivePath,
-    slope: SIM_UTAH.terrain.slope?.archivePath,
-    contours: SIM_UTAH.terrain.contours?.archivePath,
-    vector: SIM_UTAH.vector?.archivePath,
-  },
-  world: {
-    heights: SIM_WORLD.terrain.heights?.archivePath,
-    vector: SIM_WORLD.vector?.archivePath,
-  },
-};
+const DECLARED: Record<
+  string,
+  Record<string, string | undefined>
+> = Object.fromEntries(
+  [...SIM_REGIONS, SIM_WORLD].map((r) => [
+    r.id,
+    {
+      heights: r.terrain.heights?.archivePath,
+      ...(r.id !== "world" && {
+        slope: r.terrain.slope?.archivePath,
+        contours: r.terrain.contours?.archivePath,
+      }),
+      vector: r.vector?.archivePath,
+    },
+  ]),
+);
 
 describe("scripts/sim-regions/boxes.json", () => {
   it("names the regions simRegions.ts declares, and no others", () => {
@@ -95,10 +93,7 @@ describe("scripts/sim-regions/boxes.json", () => {
     },
   );
 
-  it.each([
-    ["simnz", SIM_NZ],
-    ["simutah", SIM_UTAH],
-  ])(
+  it.each(SIM_REGIONS.map((r) => [r.id, r] as const))(
     "draws %s's borders round the boxes it builds, and reads heights to the zoom it builds",
     (id, region) => {
       // Mutation: move a box in boxes.json (or NZ_NORTH_BOX / UTAH_BOX in
@@ -129,10 +124,7 @@ describe("scripts/sim-regions/boxes.json", () => {
   // simulated region's margin then runs past the world's heights, and the fill
   // leaves the rest of it blank), point a region's `margin` `from` at another archive, or
   // drop a region's `margin` (its slope and heights keep no margin).
-  it.each([
-    ["simnz", SIM_NZ],
-    ["simutah", SIM_UTAH],
-  ])(
+  it.each(SIM_REGIONS.map((r) => [r.id, r] as const))(
     "fills %s's margin from the world's heights, which cover all of it",
     (id, region) => {
       expect(boxes[id].margin?.from).toBe(
@@ -162,6 +154,25 @@ describe("scripts/sim-regions/boxes.json", () => {
       }
     },
   );
+
+  // Mutation: drop `margin: true` from one simulated region's slope or heights
+  // in simRegions.ts (the clients then read its margin as blank), or the
+  // `margin` from one box in boxes.json (the build then leaves it unfilled).
+  it("declares a margin where boxes.json builds one, and only there", () => {
+    // A floor: a loop over nothing checks nothing.
+    expect(SIM_REGIONS.length).toBeGreaterThanOrEqual(2);
+    for (const region of [...SIM_REGIONS, SIM_WORLD]) {
+      const { heights, slope } = region.terrain;
+      const built = boxes[region.id].margin !== undefined;
+      expect(heights?.margin === true, `${region.id} heights`).toBe(built);
+      if (slope)
+        expect(slope.margin === true, `${region.id} slope`).toBe(built);
+      if (built)
+        expect(boxes[region.id].margin?.from, region.id).toBe(
+          SIM_WORLD.terrain.heights?.archivePath,
+        );
+    }
+  });
 
   it("reads the world's heights to the zoom it builds", () => {
     // Mutation: set the `topZoom` that `simTerrain` gets for "simworld" to 15.
@@ -347,6 +358,23 @@ describe("scripts/sim-regions/build.sh up", () => {
     expect(result.got).toEqual([
       "PUT /logjam-topo-local/master/basemap/protomaps-simnz.pmtiles bytes of master/basemap/protomaps-simnz.pmtiles",
       "PUT /logjam-topo-local/master/dem/simnz-heights.pmtiles bytes of master/dem/simnz-heights.pmtiles",
+    ]);
+  });
+
+  it("uploads a filled region's heights as built to the key a sharpen reads", async () => {
+    // Mutation: drop the as-built loop from build.sh up, or key it as
+    // "master/dem/..." (it would then overwrite the filled archive), or glob
+    // "*-slope.pmtiles" (the contours are cut from the heights alone).
+    const result = await up([
+      "master/dem/simnz-heights.pmtiles",
+      "work/simnz-raw/simnz-heights.pmtiles",
+      "work/simnz-raw/simnz-slope.pmtiles",
+      "work/simnz-heights-0.pmtiles",
+    ]);
+    expect(result.ok).toBe(true);
+    expect(result.got).toEqual([
+      "PUT /logjam-topo-local/master/dem/simnz-heights.pmtiles bytes of master/dem/simnz-heights.pmtiles",
+      `PUT /logjam-topo-local/as-built/${boxes.simnz.heights.path} bytes of work/simnz-raw/simnz-heights.pmtiles`,
     ]);
   });
 

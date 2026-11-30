@@ -36,8 +36,9 @@ the two surfaces meeting is not read as a cliff. A slope is therefore never cut
 from a filled heights archive (`build_nsw_dem.refuse_filled`).
 
 The archive says it is filled (metadata `margin`). Its attribution stays the
-region's: an area export names the world's heights beside it only where the box
-reaches past the region's borders (`area_export.margin_credit`).
+region's: an area export of its heights, slope or hillshade names the world's
+heights beside it whatever the box, for a filled pixel can lie inside the
+borders (`area_export.margin_credit`).
 """
 
 import argparse

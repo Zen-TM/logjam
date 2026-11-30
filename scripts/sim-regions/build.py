@@ -234,24 +234,14 @@ def need(path: Path) -> Path:
 
 def fill(kind: str, rid: str, cfg: dict, out: Path, work: Path) -> None:
     """The world's heights past the region's own data, written at the archive's
-    final path. A region with no margin is already final, and so is one whose
-    final archive is newer than the archive it is filled from and the world's
-    (`--force` clears `work`, so the archive it is filled from is rebuilt and
-    newer: guard: topo/tests/test_sim_regions_build.py `TestMargin`)."""
+    final path. A region with no margin is already final."""
     if "margin" not in cfg:
         return
     final = out / cfg[kind]["path"]
-    built = need(as_built(kind, rid, cfg, out, work))
-    world = need(out / cfg["margin"]["from"])
-    if final.exists() and final.stat().st_mtime > max(
-        built.stat().st_mtime, world.stat().st_mtime
-    ):
-        say(f"{rid} {kind}: {final} is newer than what it is filled from")
-        return
     run(
         *["env", "SIM_REGIONS=1", "python3", str(TOPO / "margin_fill.py")],
-        *["--region", rid, "--world", str(world)],
-        *[f"--{kind}", str(built)],
+        *["--region", rid, "--world", str(need(out / cfg["margin"]["from"]))],
+        *[f"--{kind}", str(need(as_built(kind, rid, cfg, out, work)))],
         *["--out", str(final.parent), "--jobs", "3"],
     )
 
