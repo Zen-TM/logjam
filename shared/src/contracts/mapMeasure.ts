@@ -11,10 +11,9 @@ import { routeLengthM, type RoutePoint } from "../routeValidation.js";
 import { PAIRED_STAT_LABELS } from "../statPairs.js";
 import { formatDistanceM } from "../trackStats.js";
 import {
-  displayUnits,
   formatHeight,
   formatHeightRange,
-  lengthToInput,
+  formatHeightSpoken,
 } from "../units.js";
 import type { IconIdea } from "../icons.js";
 import type { SnapMode } from "../snapToPath.js";
@@ -130,12 +129,9 @@ export type MapMeasureFact = {
   spoken?: string;
 };
 
-/** "Ascent 212 metres", or "Ascent 696 feet" for a reader on imperial units. */
+/** "Ascent 212 metres", or "Ascent 697 feet" for a reader on imperial units. */
 function spokenHeight(label: string, metres: number): string {
-  const n = Math.round(lengthToInput(metres));
-  return displayUnits() === "imperial"
-    ? t`${label} ${n} feet`
-    : t`${label} ${n} metres`;
+  return t`${label} ${formatHeightSpoken(metres)}`;
 }
 
 /**

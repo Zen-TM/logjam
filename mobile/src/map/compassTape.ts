@@ -5,6 +5,7 @@
 // pxPerDegree` to the right of the centre line. Pure maths, because the tape is
 // the one part of the instrument that can be wrong in a way a screenshot won't
 // show — a tick at the wrong side of north is a compass that lies.
+import { plural } from "@logjam/shared";
 import { currentDeclinationDeg, shortestAngleDelta } from "./heading";
 import type { NorthReference } from "./mapPreferences";
 
@@ -130,4 +131,25 @@ export function displayHeading(
   // one, so subtracting the NSW literal here would leave the tape's labels adrift
   // from the map by `learned - 12.5` — small in NSW, unbounded outside it.
   return (((trueHeading - currentDeclinationDeg()) % 360) + 360) % 360;
+}
+
+/** What a screen reader says for the strip: "Facing N, 1 degree true". */
+export function compassReading(
+  point: string,
+  degrees: number,
+  reference: NorthReference,
+): string {
+  return reference === "true"
+    ? plural(
+        degrees,
+        "Facing {0}, # degree true",
+        "Facing {0}, # degrees true",
+        point,
+      )
+    : plural(
+        degrees,
+        "Facing {0}, # degree magnetic",
+        "Facing {0}, # degrees magnetic",
+        point,
+      );
 }

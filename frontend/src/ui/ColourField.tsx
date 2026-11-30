@@ -8,7 +8,7 @@ import {
   type PointerEvent,
 } from "react";
 import { Popover } from "./Menu";
-import { hexToHsva, hsvaToHex, isHexRgba, type Hsva } from "./colour";
+import { hexToHsva, hsvaToHex, hueLabel, isHexRgba, type Hsva } from "./colour";
 import choice from "./Choice.module.css";
 import classes from "./ColourField.module.css";
 import { t } from "@logjam/shared";
@@ -118,7 +118,7 @@ function FreeColourField({
             ratio={hsva.h / 360}
             valueNow={Math.round(hsva.h)}
             valueMax={360}
-            valueText={t`${Math.round(hsva.h)} degrees`}
+            valueText={hueLabel(hsva.h)}
             step={(big) => (big ? 15 : 1) / 360}
             onChange={(ratio) => change({ ...hsva, h: ratio * 360 })}
           />

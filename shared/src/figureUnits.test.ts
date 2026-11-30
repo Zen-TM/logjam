@@ -17,7 +17,10 @@ import { describe, expect, it } from "vitest";
 // or `${Math.round(width)} × ${Math.round(height)} km` in
 // `contracts/placesFilterSheet.ts`, or `${Math.round(elevationM)} m` back in
 // `mobile/src/tracks/TrackStatsBody.tsx`, or the scale bar's `${meters} m`
-// back in `mobile/src/map/scaleBar.ts`.
+// back in `mobile/src/map/scaleBar.ts`, or a spoken `${label} ${n} metres`
+// back in `contracts/mapMeasure.ts`, or `plural(n, "# foot", "# feet")` there.
+// A unit spelled out (metres, feet, miles) counts the same as its symbol, in a
+// template hole or in a `plural` message.
 
 /** Directories scanned, from the repo root. Widening the guard adds one here. */
 const SCANNED = ["shared/src", "frontend/src", "mobile/src"];
@@ -25,8 +28,19 @@ const SCANNED = ["shared/src", "frontend/src", "mobile/src"];
 const UNITS_MODULE = "shared/src/units.ts";
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
+/** A unit symbol or spelled-out word. */
+const UNIT_WORDS =
+  "m|km|km\\/h|km²|mm|ft|mi|mph|(?:kilo|milli)?(?:metre|meter)s?|foot|feet|yards?|miles?";
 /** A unit, right after a figure: whitespace (a no-break space too) or none, then not part of a longer word. */
-const UNIT_AFTER = /^\s?(?:m|km|km\/h|km²|mm|ft|mi|mph)(?![\p{L}\p{N}_/²])/u;
+const UNIT_AFTER = new RegExp(
+  `^\\s?(?:${UNIT_WORDS})(?![\\p{L}\\p{N}_/²])`,
+  "u",
+);
+/** A `plural` message that writes the unit itself: "# metres", "{0} # feet". */
+const UNIT_IN_PLURAL = new RegExp(
+  `(?:#|\\{\\d+\\})\\s?(?:${UNIT_WORDS})(?![\\p{L}\\p{N}_/²])`,
+  "u",
+);
 
 function sourceFiles(dir: string): string[] {
   return (readdirSync(join(REPO, dir), { recursive: true }) as string[])
@@ -64,6 +78,15 @@ function figureUnitLines(file: string, text: string): number[] {
       UNIT_AFTER.test(node.right.text)
     )
       hit(node.right);
+    // `plural(n, "# metre", "# metres")`: the message holds the unit.
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "plural"
+    )
+      for (const arg of node.arguments)
+        if (ts.isStringLiteralLike(arg) && UNIT_IN_PLURAL.test(arg.text))
+          hit(arg);
     // `{figure} m` in JSX text.
     if (ts.isJsxElement(node) || ts.isJsxFragment(node)) {
       const { children } = node;
@@ -86,7 +109,8 @@ function figureUnitLines(file: string, text: string): number[] {
 
 describe("figures and their units", () => {
   // Mutation: remove the `ts.isJsxElement` branch, or the `PlusToken` check,
-  // or make `UNIT_AFTER` match nothing, and one of these turns red.
+  // or make `UNIT_AFTER` match nothing, or drop the `plural` call branch, or
+  // take the spelled-out words out of `UNIT_WORDS`, and one of these turns red.
   it("recognises each way of writing one", () => {
     const cases: [string, number][] = [
       ["const a = `${n} m`;", 1],
@@ -96,10 +120,19 @@ describe("figures and their units", () => {
       ['const a = n + " mm";', 1],
       ["const a = <b>{n} ft</b>;", 1],
       ["const a = <>{n}m</>;", 1],
+      // A unit spelled out, in a template or a plural message.
+      ["const a = `${label} ${n} metres`;", 1],
+      ["const a = `${n} feet`;", 1],
+      ["const a = `${n} miles`;", 1],
+      ['const a = plural(n, "# metre", "# metres");', 2],
+      ['const a = plural(n, "{0} # foot", "{0} # feet", label);', 2],
       // Not figures: a longer word, no hole, a comment.
       ["const a = `${n} min`;", 0],
-      ["const a = `${n} metres`;", 0],
-      ["const a = `${n} mile`;", 0],
+      ["const a = `${n} metrics`;", 0],
+      ["const a = `${n} milestones`;", 0],
+      ['const a = plural(n, "# place", "# places");', 0],
+      ['const a = plural(n, "# minute", "# minutes");', 0],
+      ['const a = f(n, "# metres");', 0],
       ["const a = `A map is 100 km on a side`;", 0],
       ["// `${n} m`\nconst a = 1;", 0],
     ];

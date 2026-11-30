@@ -1618,7 +1618,28 @@ describe("the measure tool", () => {
     );
   });
 
-  // Mutation: write "metres" in `spokenHeight` whatever the units.
+  // Mutation: write the plural unit in `formatHeightSpoken` whatever the count.
+  it("says one metre, not one metres, and one foot, not one feet", () => {
+    const one = { gainM: 1, lossM: 0, minM: null, maxM: null };
+    const spoken = () =>
+      mapMeasureFacts({ points: line, terrain: one }).map(
+        (fact) => fact.spoken,
+      );
+    expect(spoken()).toEqual([undefined, "Ascent 1 metre", "Descent 0 metres"]);
+    setDisplayUnits("imperial");
+    try {
+      const foot = { ...one, gainM: 0.3048, lossM: 0.6096 };
+      expect(
+        mapMeasureFacts({ points: line, terrain: foot }).map(
+          (fact) => fact.spoken,
+        ),
+      ).toEqual([undefined, "Ascent 1 foot", "Descent 2 feet"]);
+    } finally {
+      setDisplayUnits("metric");
+    }
+  });
+
+  // Mutation: write "metres" in `formatHeightSpoken` whatever the units.
   it("speaks the climb in feet for a reader on imperial units", () => {
     setDisplayUnits("imperial");
     try {

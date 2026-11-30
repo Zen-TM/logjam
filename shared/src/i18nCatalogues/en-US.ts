@@ -131,6 +131,7 @@ export const enUS: Catalogue = {
   "mobile reception": "cell reception",
   "no mobile reception": "no cell reception",
   "# abseils": { one: "# rappel", other: "# rappels" },
+  "# metres": { one: "# meter", other: "# meters" },
   "abseil count": "rappel count",
   "longest abseil": "longest rappel",
   colour: "color",
@@ -138,7 +139,6 @@ export const enUS: Catalogue = {
     "A grayed period isn't in this run or has run out.",
   "ECMWF's forecast, coloured by what you pick. Drag the bar on the map to move through the week; past rain is the model's estimate of what fell, not a gauge's.":
     "ECMWF's forecast, colored by what you pick. Drag the bar on the map to move through the week; past rain is the model's estimate of what fell, not a gauge's.",
-  "{0} {1} metres": "{0} {1} meters",
   "{0}, including modelled days": "{0}, including modeled days",
   modelled: "modeled",
 };
