@@ -59,7 +59,18 @@ host waits out the tries before it fails). Any other failure, a certificate
 failure included, stops the run. The `places` step has not been run against
 Overpass. If your machine cannot reach it, put the `.osm` files in `out/places/`
 by hand, named `<region>-<box number>.osm` (`simnz-0.osm`): the step uses a file
-that exists, unless you pass `--force`, which fetches it again.
+that exists, unless you pass `--force`, which fetches it again. The `.osm` files
+and registries are named by box number, so after inserting a box delete
+`out/places/<region>-*` or pass `--force`.
+
+A region's heights are fetched box by box into
+`out/work/<id>-heights-<west>_<south>_<east>_<north>.pmtiles`: parts are named
+by box, so an added box is fetched and the rest reused. After adding a box, or
+after this change to the coverage, delete the region's heights and slope finals
+(and the contours final if the boxes changed), since each is cut from the heights
+and a rerun skips an existing final. Old `<id>-heights-<n>.pmtiles` parts can be
+deleted, and the first run after this change refetches the boxes. `--force` is
+the only whole-rebuild switch and refetches everything.
 
 ## Serve it to the dev stack
 
