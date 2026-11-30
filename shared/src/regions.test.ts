@@ -1124,47 +1124,64 @@ describe("the fill state", () => {
     expect(layerIn(simulated, "heights")).not.toBeNull();
   });
 
-  // Regions whose ring is drawn past an archive's coverage, with why. NSW's
-  // ring reaches out to sea past its coverage's east edge (153.7); the claim is
-  // cut to the coverage, and there is no ground to draw out there.
-  const RING_PAST_COVERAGE: Record<string, string> = {
-    nsw: "its ring reaches out to sea east of its coverage",
+  // How far, in degrees, a region's ring may be drawn past an archive's
+  // coverage, per edge. NSW's ring reaches out to sea past its coverage's east
+  // and south edges; the claim is cut to the coverage, and there is no ground to
+  // draw out there. Each figure is the measured maximum, rounded up.
+  const RING_PAST_COVERAGE: Record<
+    string,
+    Partial<Record<"west" | "south" | "east" | "north", number>>
+  > = {
+    nsw: { east: 0.6, south: 0.14 },
   };
 
   // Mutations: return the box unchanged from `coverageOf` in simRegions.ts, and
   // the claim, cut to the coverage, leaves a strip inside the ring with no
-  // region tile, where a layer with no world tier (the slope) is blank. Or list
-  // a region in `RING_PAST_COVERAGE` whose ring stays inside: the stale
-  // allowance fails.
-  it("keeps every region's borders inside the coverage of its heights and slope", () => {
+  // region tile, where a layer with no world tier (the slope) is blank. Raise an
+  // NSW ring point past the coverage's north edge (an edge not listed fails),
+  // narrow a simulated region's hillshade coverage in `simTerrain` (the
+  // hillshade alone cuts the claim), set
+  // NSW's east allowance to 0.5 (the ring is past it), or list `west` for NSW
+  // (the stale allowance fails).
+  it("keeps every region's borders inside the coverage of its heights, slope and hillshade, bar the declared overhang", () => {
     let checked = 0;
     for (const region of REGIONS_WITH_SIMULATED) {
-      const reached = new Set<string>();
-      for (const key of ["heights", "slope"] as const) {
+      const excess = { west: 0, south: 0, east: 0, north: 0 };
+      for (const key of ["heights", "slope", "hillshade"] as const) {
         const archive = layerIn(region, key);
         if (!archive) continue;
         const [west, south, east, north] = archive.coverage;
         for (const ring of region.borders)
-          for (const [lon, lat] of ring)
-            if (lon < west || lon > east || lat < south || lat > north)
-              reached.add(`${key} at ${lon},${lat}`);
+          for (const [lon, lat] of ring) {
+            excess.west = Math.max(excess.west, west - lon);
+            excess.south = Math.max(excess.south, south - lat);
+            excess.east = Math.max(excess.east, lon - east);
+            excess.north = Math.max(excess.north, lat - north);
+          }
         checked++;
       }
-      const why = RING_PAST_COVERAGE[region.id];
-      if (why)
-        expect(
-          reached.size,
-          `${region.id} is listed as reaching past its coverage (${why}), and does not: remove it from RING_PAST_COVERAGE`,
-        ).toBeGreaterThan(0);
-      else
-        expect(
-          [...reached],
-          `${region.id}'s border reaches past the coverage of an archive, so the claim leaves a strip inside the border with no region tile and no world tier to draw (slope): cut the ring to the coverage, or widen the coverage (ADR 0055)`,
-        ).toEqual([]);
+      const allowed = RING_PAST_COVERAGE[region.id] ?? {};
+      for (const edge of ["west", "south", "east", "north"] as const) {
+        const limit = allowed[edge];
+        if (limit === undefined)
+          expect(
+            excess[edge],
+            `${region.id}'s border reaches ${excess[edge]} degrees past the ${edge} edge of an archive's coverage, so the claim leaves a strip inside the border with no region tile and no world tier to draw (the slope): cut the ring to the coverage, or widen the coverage (ADR 0055)`,
+          ).toBeLessThanOrEqual(0);
+        else {
+          expect(
+            excess[edge],
+            `${region.id}'s border reaches ${excess[edge]} degrees past the ${edge} edge of an archive's coverage, past the ${limit} allowed in RING_PAST_COVERAGE (ADR 0055)`,
+          ).toBeLessThanOrEqual(limit);
+          expect(
+            excess[edge],
+            `${region.id} is allowed ${limit} degrees past the ${edge} edge and does not reach past it: remove it from RING_PAST_COVERAGE`,
+          ).toBeGreaterThan(0);
+        }
+      }
     }
-    // Floors: NSW and both simulated regions were met, each with both archives.
-    expect(checked).toBeGreaterThanOrEqual(6);
-    expect(Object.keys(RING_PAST_COVERAGE).length).toBeGreaterThanOrEqual(1);
+    // Floor: NSW and both simulated regions were met, each with all three archives.
+    expect(checked).toBeGreaterThanOrEqual(9);
   });
 
   // Mutation: declare the simulated world's hillshade at another maxzoom than

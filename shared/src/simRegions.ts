@@ -36,7 +36,7 @@ const FOOT_CONTOURS: ContourSpec = {
 };
 
 // How far a ring lies outside the data box it is drawn round.
-const RING_MARGIN = 0.02;
+export const RING_MARGIN = 0.02;
 
 /** A ring round a data box `[west, south, east, north]`, a little outside it. */
 function ringAround([west, south, east, north]: Box): Ring {
@@ -49,12 +49,15 @@ function ringAround([west, south, east, north]: Box): Ring {
 }
 
 /**
- * The coverage of a simulated region's heights and slope: the data box and the
- * ring's margin round it. The archives are filled with the world's heights out
- * to the ring (topo/margin_fill.py), and the claim is cut to the coverage, so a
- * coverage short of the ring leaves a strip inside the ring that has no region
- * tile, blank on a layer with no world tier (the slope). Guard: `regions.test.ts`
- * ("keeps every region's borders inside the coverage of its heights and slope").
+ * The coverage of a simulated region's heights, slope and hillshade: the data
+ * box and the ring's margin round it. The archives are filled with the world's
+ * heights out to the ring (topo/margin_fill.py), and the claim is cut to the
+ * coverage, so a coverage short of the ring leaves a strip inside the ring that
+ * has no region tile, blank on a layer with no world tier (the slope). A point
+ * in the strip between the region's data and its ring is inside the border, so
+ * the region answers it (ADR 0055's filled-pixel case). Guard: `regions.test.ts`
+ * ("keeps every region's borders inside the coverage of its heights, slope and
+ * hillshade, bar the declared overhang").
  */
 function coverageOf([west, south, east, north]: Box): Box {
   return [
@@ -212,9 +215,9 @@ function simOverlays(
   };
 }
 
-// Two islands, one ring each, round the boxes the build cuts. Heights and slope
-// cover the box round both and the ring's margin (`coverageOf`); a tile the
-// build did not make is absent.
+// Two islands, one ring each, round the boxes the build cuts. Heights, slope
+// and hillshade cover the box round both and the ring's margin (`coverageOf`); a
+// tile the build did not make is absent.
 const NZ_SOUTH_BOX: Box = [169.2, -44.1, 169.3, -44.01]; // Makarora
 const NZ_NORTH_BOX: Box = [175.58, -37.14, 175.68, -37.06]; // Kauaeranga
 const NZ_COVERAGE: Box = coverageOf([

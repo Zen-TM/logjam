@@ -19,7 +19,7 @@ import { promisify } from "node:util";
 import { PMTiles, type Source } from "pmtiles";
 import { describe, expect, it } from "vitest";
 import { layerIn, regionAt } from "./regions.js";
-import { SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
+import { RING_MARGIN, SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
 import { CLAIM_ZOOM, regionClaim } from "./terrainTiers.js";
 
 type Box = [number, number, number, number];
@@ -30,7 +30,7 @@ interface Built {
   margin?: { from: string };
   slope?: Shape;
   contours?: Shape;
-  vector: Shape & { maxzoom: number };
+  vector: Shape & { maxzoom: number; margin: number };
   fixture: { bbox: Box };
 }
 
@@ -97,9 +97,10 @@ describe("scripts/sim-regions/boxes.json", () => {
     "draws %s's borders round the boxes it builds, and reads heights to the zoom it builds",
     (id, region) => {
       // Mutation: move a box in boxes.json (or NZ_NORTH_BOX / UTAH_BOX in
-      // simRegions.ts), or set the `topZoom` that `simTerrain` gets for
-      // "simnz" back to 15.
-      const { boxes: bs, heights } = boxes[id];
+      // simRegions.ts), set the `topZoom` that `simTerrain` gets for
+      // "simnz" back to 15, or set `vector.margin` in boxes.json to 0.01.
+      const { boxes: bs, heights, vector } = boxes[id];
+      expect(vector.margin).toBe(RING_MARGIN);
       expect(region.borders).toHaveLength(bs.length);
       region.borders.forEach((ring, i) => {
         const lons = ring.map(([lon]) => lon);
@@ -111,7 +112,12 @@ describe("scripts/sim-regions/boxes.json", () => {
           Math.max(...lats),
         ];
         const [w, s, e, n] = bs[i];
-        [w - 0.02, s - 0.02, e + 0.02, n + 0.02].forEach((v, k) =>
+        [
+          w - RING_MARGIN,
+          s - RING_MARGIN,
+          e + RING_MARGIN,
+          n + RING_MARGIN,
+        ].forEach((v, k) =>
           expect(got[k], `${id} border ${i}`).toBeCloseTo(v, 6),
         );
       });
@@ -352,7 +358,7 @@ describe("scripts/sim-regions/build.sh up", () => {
       "master/dem/simnz-heights.pmtiles",
       "master/basemap/protomaps-simnz.pmtiles",
       "places/simnz-0.osm",
-      "work/simnz-heights-0.pmtiles",
+      "work/simnz-heights-169.2_-44.1_169.3_-44.01.pmtiles",
     ]);
     expect(result.ok).toBe(true);
     expect(result.got).toEqual([
@@ -369,7 +375,7 @@ describe("scripts/sim-regions/build.sh up", () => {
       "master/dem/simnz-heights.pmtiles",
       "work/simnz-raw/simnz-heights.pmtiles",
       "work/simnz-raw/simnz-slope.pmtiles",
-      "work/simnz-heights-0.pmtiles",
+      "work/simnz-heights-169.2_-44.1_169.3_-44.01.pmtiles",
     ]);
     expect(result.ok).toBe(true);
     expect(result.got).toEqual([
