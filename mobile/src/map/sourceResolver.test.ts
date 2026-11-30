@@ -1375,9 +1375,10 @@ describe("puts the world tier round a region", () => {
         ctx({ world: WORLD_WITH_SLOPE, ...over }),
       ),
     ).filter((s) => !s.fallbackOnly);
-  // A lattice across Makarora's ring, whose edges tiles of every zoom cross,
-  // and a few tiles of the northern island and the sea between them.
-  const SAMPLE = Array.from({ length: 17 }, (_, i) => 169.16 + i * 0.01)
+  // A lattice across Makarora's ring and the ground round it, whose edges
+  // tiles of every zoom cross, and a few tiles of the northern island and the
+  // sea between them.
+  const SAMPLE = Array.from({ length: 33 }, (_, i) => 169.08 + i * 0.01)
     .flatMap((lon) =>
       Array.from({ length: 16 }, (_, j) => -44.14 + j * 0.01).map((lat) => [
         lon,

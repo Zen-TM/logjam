@@ -249,8 +249,11 @@ def fill(kind: str, rid: str, cfg: dict, out: Path, work: Path) -> None:
 def heights(rid: str, cfg: dict, out: Path, work: Path) -> None:
     h = cfg["heights"]
     parts = []
-    for n, box in enumerate(cfg["boxes"]):
-        part = work / f"{rid}-heights-{n}.pmtiles"
+    for box in cfg["boxes"]:
+        # Named by the box, not its place in the list: a box inserted ahead of
+        # the others must not find another box's finished part and merge it
+        # twice (guard: topo/tests/test_sim_regions_build.py `TestHeightsParts`).
+        part = work / f"{rid}-heights-{'_'.join(map(str, box))}.pmtiles"
         if not part.exists():
             written(
                 part,

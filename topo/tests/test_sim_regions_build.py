@@ -67,6 +67,40 @@ class TestContoursCommand(unittest.TestCase):
         )
 
 
+class TestHeightsParts(unittest.TestCase):
+    """A box's heights are kept under work/ and reused by a rerun."""
+
+    def rebuild(self, work, boxes):
+        cfg = {"heights": {"zmax": 13, "zmin": 8, "credit": "c", "name": "n"}}
+        cfg["boxes"] = boxes
+        cfg["heights"]["path"] = "master/dem/simworld-heights.pmtiles"
+        built, merges = [], []
+        with (
+            mock.patch.object(build, "run", lambda *c, **_: built.append(c)),
+            mock.patch.object(build, "written", lambda t, make: (make(t), t.touch())),
+            mock.patch.object(build, "merged", lambda parts, o: merges.append(parts)),
+            mock.patch.object(build, "fill", lambda *a: None),
+        ):
+            build.heights("world", cfg, work.parent, work)
+        return built, merges[0]
+
+    # Mutation: name a part by its index in the box list again, as
+    # `f"{rid}-heights-{n}.pmtiles"` in `heights`: a box inserted ahead of the
+    # others finds the box that stood there before, builds nothing for itself,
+    # and `pmtiles merge` meets overlapping tiles.
+    def test_a_box_inserted_ahead_of_the_others_does_not_reuse_their_parts(self):
+        old = [[0, 0, 1, 1], [5, 5, 6, 6]]
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            work.mkdir()
+            _, first = self.rebuild(work, old)
+            built, second = self.rebuild(work, [[2, 2, 3, 3], *old])
+            self.assertEqual(len(built), 1, "only the new box is built")
+            self.assertIn("--bbox=2,2,3,3", built[0])
+            self.assertEqual(second[1:], first)
+            self.assertEqual(len(set(second)), 3)
+
+
 class TestMargin(unittest.TestCase):
     """A region with a margin has its slope and contours cut from its archive as
     built, and the filled one written at the final path."""
