@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import * as contracts from "./index.js";
 import { SYSTEM_FIELD_DEFS } from "../placeTypes.js";
+import { setDisplayUnits } from "../units.js";
+import { gridZonesFor } from "../grids.js";
+import { REGIONS } from "../regions.js";
+import { SIM_REGIONS } from "../simRegions.js";
 import { formatFieldValue, type AttributeRow } from "../logbook.js";
 import { validatePlacePayload } from "../placeValidation.js";
 import { PLACE_STATUS_ORDER } from "../placeStatus.js";
@@ -21,6 +25,7 @@ import {
   COPY_MEDIA_SETTING,
   SETTINGS,
   SETTINGS_PHONE_ONLY,
+  UNITS_CHOICE,
   SELECTION_GESTURES,
   noFriendsMatch,
   noFriendsMessage,
@@ -47,6 +52,8 @@ import {
   MAP_MEASURE_VERBS,
   MAP_SNAP_OPTIONS,
   mapPointFacts,
+  positionFacts,
+  mapPointPosition,
   mapHoldVerbs,
   mapPointStepBack,
   mapPointVerbs,
@@ -63,6 +70,7 @@ import {
   attributeDeleteConfirm,
   SETTINGS_LIST,
   contractSectionKeys,
+  gridOverlayTitle,
   deleteAccountPhrase,
   deleteAccountPhraseMatches,
   contractSectionsFor,
@@ -93,7 +101,6 @@ import {
   PLACE_PAGE,
   PLACE_PAGE_PRIMARY_VERBS,
   placeSectionTitle,
-  formatPlacePosition,
   placeAttributesTitle,
   placeStatusLabel,
   withFieldUnit,
@@ -495,9 +502,9 @@ describe("a place's page", () => {
   });
 
   it("writes a position and a built-in's unit the same on both clients", () => {
-    expect(formatPlacePosition(-33.559541, 150.3995)).toBe(
-      "-33.55954, 150.39950",
-    );
+    expect(
+      mapPointPosition({ latitude: -33.559541, longitude: 150.3995 }),
+    ).toBe("-33.55954, 150.39950");
     expect(withFieldUnit("longest_abseil", "15")).toBe("15 m");
     expect(withFieldUnit("num_abseils", "6")).toBe("6");
     expect(withFieldUnit("my_own_field", "6")).toBe("6");
@@ -532,6 +539,25 @@ describe("a place's page", () => {
     } finally {
       if (zone === undefined) delete process.env.TZ;
       else process.env.TZ = zone;
+    }
+  });
+
+  // Mutation: drop the `endsWith` check from `withFieldUnit`, and a row that
+  // has its unit takes it again ("15 m m").
+  it("withRowUnit applied twice is applied once", () => {
+    const row: AttributeRow = ["longest_abseil", "Longest pitch", 15, "float"];
+    try {
+      for (const [units, shown] of [
+        ["metric", "15 m"],
+        ["imperial", "49.2 ft"],
+      ] as const) {
+        setDisplayUnits(units);
+        expect(withRowUnit(row)[2]).toBe(shown);
+        expect(withRowUnit(withRowUnit(row))).toEqual(withRowUnit(row));
+        expect(withFieldUnit("longest_abseil", shown)).toBe(shown);
+      }
+    } finally {
+      setDisplayUnits("metric");
     }
   });
 
@@ -871,6 +897,17 @@ describe("the map's layers", () => {
   });
 });
 
+describe("UNITS_CHOICE", () => {
+  // Mutation: add a third option, or retype a value: a client would send a
+  // value the API refuses (`isUnits`) or draw one the formatters do not know.
+  it("offers exactly the two stored values, metric first", () => {
+    expect(UNITS_CHOICE.options.map((option) => option.value)).toEqual([
+      "metric",
+      "imperial",
+    ]);
+  });
+});
+
 describe("sharing", () => {
   // Red when a kind is added to what can be shared and its promise is not
   // written: a screen would have nothing to tell the friend it grants.
@@ -1033,6 +1070,68 @@ describe("the map's overlays list", () => {
   });
 });
 
+describe("the grid row's title", () => {
+  const sydney = { lon: 151.2, lat: -33.9 };
+  const makarora = { lon: 169.25, lat: -44.055 };
+  const bryce = { lon: -112.17, lat: 37.6 };
+
+  // Mutation: return a fixed "MGA grid", or the first region's grid whatever
+  // the view, and New Zealand reads "MGA grid".
+  it("names the grid in view", () => {
+    expect(gridOverlayTitle(makarora, SIM_REGIONS)).toBe("NZTM grid");
+    expect(gridOverlayTitle(bryce, SIM_REGIONS)).toBe("UTM grid");
+  });
+
+  // Mutation: drop the one-region rule (name a centre outside every region
+  // "UTM grid") and Queensland and the sea off Sydney stop reading "MGA grid".
+  it('reads "MGA grid" over Queensland and just offshore with only New South Wales', () => {
+    expect(gridOverlayTitle({ lon: 153.03, lat: -27.47 })).toBe("MGA grid"); // Brisbane
+    expect(gridOverlayTitle({ lon: 151.6, lat: -33.9 })).toBe("MGA grid"); // off Sydney
+  });
+
+  // Mutation: apply the one-region rule whatever the count (return
+  // `regions[0]`'s grid for a centre in no region) and, with two regions
+  // declared, a centre outside them reads "NZTM grid" instead of "UTM grid".
+  it('reads "UTM grid" for a centre outside every region when there are several', () => {
+    expect(gridOverlayTitle({ lon: 2.35, lat: 48.85 }, SIM_REGIONS)).toBe(
+      "UTM grid",
+    );
+    expect(
+      gridOverlayTitle({ lon: 144.9, lat: -37.8 }, [
+        ...REGIONS,
+        ...SIM_REGIONS,
+      ]),
+    ).toBe("UTM grid");
+  });
+
+  // Mutation: name a view not yet reported "UTM grid" (drop the fallback to
+  // the first region's grid), or look the view up in no region and Sydney
+  // reads "UTM grid": the row is not "MGA grid" any more.
+  it('reads "MGA grid" with only New South Wales', () => {
+    expect(gridOverlayTitle(sydney)).toBe("MGA grid");
+    expect(gridOverlayTitle(null)).toBe("MGA grid");
+  });
+
+  // Mutation: have the title read the grid by another rule than
+  // `gridZonesFor` and a view can be titled NZTM while it draws UTM lines.
+  it.each([makarora, bryce, sydney])(
+    "is the name of the zone drawn at %j",
+    (at) => {
+      const box = {
+        west: at.lon - 0.03,
+        east: at.lon + 0.03,
+        south: at.lat - 0.02,
+        north: at.lat + 0.02,
+      };
+      const regions = [...REGIONS, ...SIM_REGIONS];
+      const zone = gridZonesFor(box, regions)[0]!;
+      expect(gridOverlayTitle(at, regions)).toBe(
+        `${zone.name.split(" ")[0]} grid`,
+      );
+    },
+  );
+});
+
 // What a press on empty map answers, on both clients (shared/DESIGN.md §3).
 describe("the map point panel", () => {
   // Mutation: mark the slope section `on: "gps"` again and the contract says
@@ -1055,12 +1154,61 @@ describe("the map point panel", () => {
     });
     expect(facts.map((fact) => [fact.key, fact.value])).toEqual([
       ["position", "-33.65000, 150.35000"],
+      ["gridReference", "MGA 56 254245 6273499"],
       ["elevation", "412 m"],
     ]);
-    // The position takes the line and copies where it is pressed; the rest do
-    // not. Mutation: drop `copyable` and both clients lose the press.
-    expect(facts[0]).toMatchObject({ span: true, copyable: true });
-    expect(facts.slice(1).some((fact) => fact.copyable)).toBe(false);
+    // The position and the grid reference each take the line and copy
+    // themselves where pressed; the rest do not. Mutation: drop either's
+    // `copy`, or give the grid reference the position's text, and both
+    // clients copy the wrong thing or nothing.
+    expect(facts[0]).toMatchObject({
+      span: true,
+      copy: { text: "-33.65000, 150.35000", copied: "Coordinates copied." },
+    });
+    expect(facts[1]).toMatchObject({
+      label: "Grid reference",
+      span: true,
+      copy: {
+        text: "MGA 56 254245 6273499",
+        copied: "Grid reference copied.",
+      },
+    });
+    expect(facts.slice(2).some((fact) => fact.copy)).toBe(false);
+  });
+
+  // The regions passed in decide the grid: a point in simulated New Zealand
+  // reads NZTM, though the real regions alone would read it as UTM.
+  // Mutation: drop `input.regions` from mapPointFacts' `positionFacts` call,
+  // or show a dash where no grid answers: the row is the ground's grid, or
+  // absent.
+  it("gives the grid reference in the ground's grid, and none past UTM's", () => {
+    const at = (latitude: number, longitude: number) =>
+      mapPointFacts({
+        point: { latitude, longitude },
+        elevation: { state: "checking" },
+        from: null,
+        regions: [...REGIONS, ...SIM_REGIONS],
+      }).find((fact) => fact.key === "gridReference")?.value;
+    expect(at(-44.055, 169.25)).toMatch(/^NZTM \d{7} \d{7}$/);
+    expect(at(48.85, 2.35)).toMatch(/^UTM 31U \d{6} \d{7}$/);
+    expect(at(85, 10)).toBeUndefined();
+  });
+
+  // The place and plan place pages show positionFacts, so "What is here?"
+  // opens with exactly those rows. Mutation: drop `parts` from the grid
+  // reference fact, and neither client can set the square's figures small.
+  it("opens What is here? with the position facts, square figures marked", () => {
+    const position = positionFacts(point);
+    expect(
+      mapPointFacts({
+        point,
+        elevation: { state: "checking" },
+        from: null,
+      }).slice(0, 2),
+    ).toEqual(position);
+    expect(
+      position[1]?.parts?.filter((part) => part.square).map((p) => p.text),
+    ).toEqual(["2", "62"]);
   });
 
   it("adds distance and bearing only from a fix the device already has", () => {
@@ -1071,13 +1219,14 @@ describe("the map point panel", () => {
     });
     expect(facts.map((fact) => fact.key)).toEqual([
       "position",
+      "gridReference",
       "elevation",
       "distance",
       "bearing",
     ]);
-    expect(facts[1].value).toBe("Checking…");
-    expect(facts[2].value).toMatch(/^1\.1 km$|^1,?1\d\d m$/);
-    expect(facts[3].value).toMatch(/^N 0°$|^N 360°$|^N \d+°$/);
+    expect(facts[2].value).toBe("Checking…");
+    expect(facts[3].value).toMatch(/^1\.1 km$|^1,?1\d\d m$/);
+    expect(facts[4].value).toMatch(/^N 0°$|^N 360°$|^N \d+°$/);
   });
 
   // Mutation: show a dash or a zero for an unknown slope, and a point outside
@@ -1126,7 +1275,7 @@ describe("the map point panel", () => {
       elevation: { state: "unavailable" },
       from: null,
     });
-    expect(unavailable[1]).toMatchObject({
+    expect(unavailable[2]).toMatchObject({
       value: "—",
       note: "Needs a connection",
     });
@@ -1240,19 +1389,20 @@ describe("the map point panel", () => {
     });
     expect(keys(facts)).toEqual([
       "position",
+      "gridReference",
       "elevation",
       "accuracy",
       "fixAge",
     ]);
-    expect(facts[2].value).toBe("± 8 m");
-    expect(facts[3].value).toBe("12 s ago");
+    expect(facts[3].value).toBe("± 8 m");
+    expect(facts[4].value).toBe("12 s ago");
     expect(
       mapPointFacts({
         point,
         elevation: { state: "known", metres: 412 },
         from: null,
         fix: { ...fix, accuracyM: null },
-      })[2].value,
+      })[3].value,
     ).toBe("Not reported");
     expect(
       keys(
@@ -1269,7 +1419,7 @@ describe("the map point panel", () => {
       point,
       elevation: { state: "receiver", metres: 1021.6 },
       from: null,
-    })[1];
+    })[2];
     expect([receiver.label, receiver.value]).toEqual([
       "GPS altitude",
       "1022 m",

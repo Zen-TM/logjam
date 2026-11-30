@@ -3,11 +3,11 @@
 // opened. A sync can pull a newer value into the place while the form is open,
 // and a field the user never touched must keep it rather than be overwritten by
 // the text the form opened with (last write wins per field).
-import { changedSince, setFieldValues } from "./fieldValues.js";
+import { changedSince, fieldValue, setFieldValues } from "./fieldValues.js";
 import { sameValue } from "./planItemEdit.js";
 import type { SourceRow } from "./placeSources.js";
 import {
-  coerceFieldValue,
+  coerceFieldInput,
   type TripLogCustomFieldDef,
 } from "./tripLogFields.js";
 
@@ -38,12 +38,14 @@ export type PlaceEditChanges = {
 /**
  * The attribute values the user changed since the form opened, as stored:
  * an emptied one is null, which removes the key. Only the definitions the form
- * showed are asked.
+ * showed are asked. A length is typed in the display units and stored in
+ * metres (`coerceFieldInput`, given the place's stored values).
  */
 export function touchedFieldValues(
   seeded: Record<string, string>,
   current: Record<string, string>,
   defs: readonly TripLogCustomFieldDef[],
+  stored: unknown,
 ): Record<string, unknown> {
   const touched = changedSince(seeded, current);
   return Object.fromEntries(
@@ -53,7 +55,12 @@ export function touchedFieldValues(
         def.key,
         touched[def.key].trim() === ""
           ? null
-          : coerceFieldValue(touched[def.key], def.type),
+          : coerceFieldInput(
+              def.key,
+              touched[def.key],
+              def.type,
+              fieldValue(stored, def.key),
+            ),
       ]),
   );
 }
@@ -108,6 +115,7 @@ export function placeEditChanges(args: {
       seeded.fieldValues,
       form.fieldValues,
       args.typeFieldDefs,
+      current.fieldValues,
     ),
     ...args.sourcesPatch,
   });

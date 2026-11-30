@@ -157,3 +157,4 @@ supersede instead.
 | [0050](0050-measured-rain-is-a-public-file-from-waternsw-gauges.md) | Measured rain is a public file of WaterNSW's gauges, drawn within 15 km and filled from the model only where a gauge has not reported | 2026-11-07 | Accepted |
 | [0051](0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md) | What a map offers follows the ground it shows; an account's chosen regions only set defaults | 2026-11-14 | Accepted |
 | [0052](0052-user-facing-text-goes-through-one-catalogue-function.md) | User-facing text goes through one catalogue function, keyed by its English | 2026-11-14 | Accepted |
+| [0053](0053-a-lettered-grade-is-stored-as-its-rank.md) | A lettered grade is stored as its rank | 2026-11-14 | Accepted |

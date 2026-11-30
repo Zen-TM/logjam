@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADD_WAY, PLACE_PAGE, type MediaItem } from "@logjam/shared";
+import { ADD_WAY, MAP_POINT, PLACE_PAGE, type MediaItem } from "@logjam/shared";
 import type { TPlace, TRoute } from "../../../placeUtils";
 import PlaceDetailPanel from "./PlaceDetailPanel";
 
@@ -141,7 +141,37 @@ describe("the place panel's coordinates", () => {
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith("-33.71234, 150.31188"),
     );
-    expect(toast.done).toHaveBeenCalledWith(PLACE_PAGE.copy.copyPosition);
+    expect(toast.done).toHaveBeenCalledWith(MAP_POINT.copy.coordinatesCopied);
+  });
+
+  // Mutation: show `[coordinates]` in place of positionFacts under Position,
+  // and the place page loses the grid reference "What is here?" gives.
+  it("have the grid reference under them, copied the same way", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    renderPanel();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Grid reference: MGA 56 250888 6266493. Copy",
+      }),
+    );
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("MGA 56 250888 6266493"),
+    );
+    expect(toast.done).toHaveBeenCalledWith(MAP_POINT.copy.gridReferenceCopied);
+  });
+});
+
+describe("the place panel's river gauge", () => {
+  // Mutation: draw the gauge section whatever `gaugeFeedAt` says, and a place
+  // in no region with a gauge feed offers gauges from another region's.
+  it("is offered to the owner where the place's region has a feed, and nowhere else", () => {
+    const { unmount } = renderPanel();
+    expect(screen.queryByText(PLACE_PAGE.copy.chooseGauge)).not.toBeNull();
+    unmount();
+    const elsewhere = { ...place, latitude: -45.1, longitude: 169.2 };
+    renderPanel({ place: elsewhere, places: [elsewhere] });
+    expect(screen.queryByText(PLACE_PAGE.copy.chooseGauge)).toBeNull();
   });
 });
 

@@ -7,7 +7,7 @@ import { Text } from "react-native";
 import {
   abandonConfirm,
   ITEM_ATTR,
-  itemFieldDefs,
+  newPlaceFieldDefs,
   messageFromError,
   newPlaceWords,
   PLACE_FORM,
@@ -77,7 +77,7 @@ export function PlanNewPlaceSheet({
       setError(null);
     }
   }
-  const defs = itemFieldDefs({ placeTypeId: typeId });
+  const defs = newPlaceFieldDefs(typeId, values);
   const dirty = at != null && !sameValue(values, newPlaceWords(typeId, at));
 
   const set = (next: Record<string, string>) => {

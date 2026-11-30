@@ -6,6 +6,7 @@ import { View } from "react-native";
 import {
   coordinateEntry,
   ITEM_ATTR,
+  itemElevationLabel,
   TRIP_PLAN_PAGE,
   type ItemWords,
   type TripLogCustomFieldDef,
@@ -67,7 +68,7 @@ export function PlanPlaceFields({
         </View>
       </View>
       <TextField
-        label={copy.itemElevation}
+        label={itemElevationLabel()}
         value={values.elevation}
         hint={theirs("elevation")}
         keyboardType="numbers-and-punctuation"

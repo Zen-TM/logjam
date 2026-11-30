@@ -17,6 +17,7 @@
 import type { IconIdea } from "../icons.js";
 import { RAIN_GAUGE_MAX_M, type PastRain } from "../rainGauges.js";
 import { formatDistanceM } from "../trackStats.js";
+import { formatWholeDistance } from "../units.js";
 import { gaugeDisplayName } from "./gauges.js";
 import {
   OPEN_METEO_CREDIT_URL,
@@ -26,6 +27,12 @@ import {
   type WeatherForecast,
   type WeatherHour,
 } from "../weather.js";
+import {
+  formatRain,
+  formatTemperature,
+  formatTemperatureRange,
+  formatWind,
+} from "../units.js";
 import type { ScreenContract } from "./types.js";
 
 export const WEATHER = {
@@ -50,7 +57,10 @@ export const WEATHER = {
     modelledDay: "Model",
     // Said in place of the "Model" under a week's total that sums such a day.
     modelledTotal: "including modelled days",
-    noGaugeNear: `No rain gauge within ${RAIN_GAUGE_MAX_M / 1000} km, so these are Open-Meteo's.`,
+    // A getter, so the distance is written in the units chosen when it is read.
+    get noGaugeNear() {
+      return `No rain gauge within ${formatWholeDistance(RAIN_GAUGE_MAX_M)}, so these are Open-Meteo's.`;
+    },
     // A gauge is near but sent nothing for these days (an outage, or a kept
     // forecast older than the kept gauge file).
     gaugeSilent:
@@ -131,18 +141,22 @@ export const WEATHER_NONE = "–";
 /** The least rain a figure is drawn for: below it "0.0 mm" would be noise. */
 const RAIN_SHOWN_MM = 0.05;
 
+// A figure that would be written as zero in the display units ("0.00 in",
+// "0 mph") is the dash instead, whichever unit that is. Test: `units.test.ts`,
+// "weather facts in imperial".
+const figureOrNone = (text: string): string =>
+  /[1-9]/.test(text) ? text : WEATHER_NONE;
+
 const rainText = (mm: number): string =>
-  mm >= RAIN_SHOWN_MM ? formatRainMm(mm) : WEATHER_NONE;
+  mm >= RAIN_SHOWN_MM ? figureOrNone(formatRainMm(mm)) : WEATHER_NONE;
 const chanceText = (percent: number): string =>
   percent > 0 ? `${percent}%` : WEATHER_NONE;
-// A figure and its unit are joined by a no-break space, so a narrow card or
-// a large font never strands the unit on a line of its own.
-const UNIT = "\u00a0";
 const windText = (kmh: number): string =>
-  Math.round(kmh) > 0 ? `${Math.round(kmh)}${UNIT}km/h` : WEATHER_NONE;
+  Math.round(kmh) > 0 ? figureOrNone(formatWind(kmh)) : WEATHER_NONE;
 
+/** Rain in the display units: `formatRain` in `units.ts`. */
 export function formatRainMm(mm: number): string {
-  return `${mm > 0 && mm < 1 ? mm.toFixed(1) : Math.round(mm)}${UNIT}mm`;
+  return formatRain(mm);
 }
 
 export type WeatherDayFacts = {
@@ -178,7 +192,7 @@ export function weatherDayFacts(day: WeatherDay, now: number): WeatherDayFacts {
     condition: weatherCondition(day.code),
     // Degrees alone, as an hour's card says them: a "C" wrapped onto its own
     // line in a day card with a two-digit low (weather.test.ts pins it).
-    temperature: `${Math.round(day.tempMinC)}–${Math.round(day.tempMaxC)}°`,
+    temperature: formatTemperatureRange(day.tempMinC, day.tempMaxC),
     rain: rainText(day.rainMm),
     chance: day.rainChance != null ? chanceText(day.rainChance) : null,
     wind: windText(day.windMaxKmh),
@@ -250,9 +264,14 @@ const RAIN_FULL_MM: Record<WeatherRowKey, number> = {
   past: 20,
 };
 
+// A bar is empty where the card's text is the dash, so a bar never draws rain
+// the text says did not fall (0.1 mm reads "0.00 in"). Test: `units.test.ts`,
+// "draws no bar for rain its text reads as the dash".
 function rainLevels(key: WeatherRowKey, mm: number[]): number[] {
   const full = Math.max(RAIN_FULL_MM[key], ...mm);
-  return mm.map((value) => (value >= RAIN_SHOWN_MM ? value / full : 0));
+  return mm.map((value) =>
+    rainText(value) === WEATHER_NONE ? 0 : value / full,
+  );
 }
 
 function hourLabel(hour: WeatherHour): string {
@@ -318,7 +337,7 @@ export function weatherRows(
             current,
             glyph: condition.icon,
             glyphLabel: condition.label,
-            temperature: `${Math.round(hour.tempC)}°`,
+            temperature: formatTemperature(hour.tempC),
             rain: rainText(hour.rainMm),
             rainLevel: hourLevels[i],
             chance:
