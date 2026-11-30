@@ -44,23 +44,18 @@ export const MAP_TERRAIN = {
     // of the shape of the ground.
     // Behind that row's help button, titled with its label.
     landAbout: "About land tenure",
+    // Each source's own caveat is the region's (`LandArchive.caveat`).
     landLegend:
       "Each colour shows who holds the land, not whether you may enter it. Crossing private land is up to its owner.",
-    // The source's two known gaps, said beside the legend they qualify.
-    landCaveat:
-      "Land Council freehold can show as private land. Roads, waterways and public areas aren't properly mapped around Sydney and Wollongong.",
     fire: "Fire history",
     // Behind that row's help button, titled with its label; the legend's rows
     // are `fireLegendRows`.
     fireAbout: "About fire history",
     fireLegend:
       "Each area is coloured by how long since it last burnt: darkest within the year, fading out by 10 years. Older fires and ground with no recorded fire have no colour.",
-    // The source's gap, said beside the legend it qualifies.
-    fireCaveat:
-      "Mapped by NSW National Parks and Wildlife Service: a fire it didn't map, often on private land, has no colour.",
     coverage: "Coverage",
     // Behind that row's help button, titled with its label, over a picker of
-    // `CARRIERS` and a swatch of the hatch.
+    // the region's carriers and a swatch of the hatch.
     coverageAbout: "About coverage",
     coverageCarrier: "Your carrier",
     // In place of the row's switch until a carrier is picked: the overlay
@@ -72,9 +67,6 @@ export const MAP_TERRAIN = {
     // legend's swatch too.
     coverageNoReception: "no mobile reception",
     coverageReception: "mobile reception",
-    // The source's limits, said beside the legend they qualify.
-    coverageCaveat:
-      "It's a prediction, and valley and canyon floors are where it's most often wrong. A reseller on Telstra's network may get less than Telstra's own.",
     weather: "Weather",
     // The Weather tab's (`MAP_LAYERS`): its switch, a picker of the stepped
     // `WEATHER_LAYERS` and one chip for the totals, and the chosen layer's key,
@@ -130,5 +122,7 @@ export const MAP_TERRAIN = {
     contoursPrinted: "This map prints its own",
     // The Hillshade switch over imagery.
     hillshadeImagery: "The photos have their own shadows",
+    // A layer's switch where the ground on screen has no data for it.
+    notHere: "Not available here",
   },
 } as const satisfies ScreenContract;
