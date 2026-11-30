@@ -2,6 +2,7 @@
 // place sheet (`PlanPlaceFields.tsx` draws both).
 import {
   ITEM_ATTR,
+  lengthFromInput,
   newPlaceFromWords,
   SYSTEM_FIELD_DEFS,
   validatePlacePayload,
@@ -28,7 +29,9 @@ export function placeFormProblem(
     {
       latitude: blank(values.latitude) ? undefined : Number(values.latitude),
       longitude: blank(values.longitude) ? undefined : Number(values.longitude),
-      elevation: blank(values.elevation) ? null : Number(values.elevation),
+      elevation: blank(values.elevation)
+        ? null
+        : lengthFromInput(Number(values.elevation)),
       fieldValues: Object.fromEntries(
         Object.entries(coerceCustomFields(attrs, defs)).filter(
           ([, value]) => value != null,

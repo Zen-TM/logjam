@@ -4,6 +4,7 @@
 import {
   customFieldDisplayLabel,
   ITEM_ATTR,
+  itemElevationLabel,
   LATITUDE_RANGE,
   LONGITUDE_RANGE,
   TRIP_PLAN_PAGE,
@@ -64,7 +65,7 @@ export default function PlanPlaceFields({
         />
       </div>
       <NumberField
-        label={copy.itemElevation}
+        label={itemElevationLabel()}
         value={values.elevation}
         onChange={(elevation) => set({ elevation })}
         constraints={{}}
@@ -84,7 +85,7 @@ export default function PlanPlaceFields({
             <div key={def.key}>
               <CustomFieldInput
                 def={def}
-                value={values[ITEM_ATTR + def.key]}
+                value={values[ITEM_ATTR + def.key] ?? ""}
                 onChange={(value) => set({ [ITEM_ATTR + def.key]: value })}
                 showError={asked}
               />

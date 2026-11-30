@@ -165,12 +165,14 @@ import {
   type TripPlanView,
   type TripPlanPageView,
   accountRegion,
+  gaugeFeedOf,
   pointBox,
   type LonLatBox,
 } from "@logjam/shared";
 import type { MapPointCoord, OverlaySource } from "@logjam/shared";
 import { useAuth, signOut } from "../useAuth";
 import { useStoredState } from "../useStoredState";
+import { applyDisplayUnits } from "../displayUnits";
 import { useSlopeBands } from "../slopeBandsPreference";
 import { useThemePreferences } from "../themePreferences";
 import { useToast } from "./feedback/ToastProvider";
@@ -431,6 +433,9 @@ function App() {
     applyCurrentUser,
   } = useCurrentUser(authenticated);
   const slopeBands = useSlopeBands(currentUser, applyCurrentUser);
+  // Set while rendering, so every formatter below reads the account's units on
+  // this render; a choice in Settings replaces `currentUser` and re-renders from here.
+  applyDisplayUnits(currentUser?.uiPreferences);
   // Map view state — persisted for session restore and used for GeoPDF initialisation
   const [mapCenter, setMapCenter] = useStoredState<{
     lat: number;
@@ -601,8 +606,10 @@ function App() {
     () => completedTopoJobs.flatMap((job) => job.sharpened ?? []),
     [completedTopoJobs],
   );
-  // Only a region with a gauge feed has river gauges to draw.
-  const gaugesHere = viewRegion?.gauges != null;
+  // Only a region with a gauge feed has river gauges to draw: the question the
+  // map and Logjam GPS ask through `gaugeFeedOf` (guard: `gauges.test.tsx`,
+  // "asks whether the region in view has a feed the way the map does").
+  const gaugesHere = gaugeFeedOf(viewRegion) !== null;
   // The layers drawn over the region in view, and the stored carrier where
   // that region lists it (the Layers popover asks the same).
   const { shown, carrier: carrierHere } = useMemo(
@@ -704,12 +711,15 @@ function App() {
   }, []);
 
   /**
-   * The map's visible bounds, kept in a ref rather than in state: "Filter to
-   * the current view" reads them once, when the button is pressed, and putting
-   * them in state would re-render App on every pan for a value nothing
-   * renders.
+   * The map's visible bounds, in a ref as well as in state: "Filter to the
+   * current view" reads them once, when the button is pressed, from a callback
+   * that must not see a stale render.
    */
   const mapBoundsRef = useRef<TBbox | null>(null);
+  // The Layers popover names the grid row for these bounds, which the grid
+  // lines are drawn from. `mapCenter` already re-renders App after every pan,
+  // so this costs no extra render.
+  const [mapBounds, setMapBounds] = useState<TBbox | null>(null);
 
   const startFilterAreaSelection = useCallback(() => {
     setActivePanel(null);
@@ -2188,6 +2198,7 @@ function App() {
               refetchStandaloneFiles();
               refetchPlaceTracks();
             }}
+            mapCenter={mapCenter}
             currentUser={currentUser}
             currentUserError={currentUserError}
             onRetryCurrentUser={refetchCurrentUser}
@@ -2318,6 +2329,7 @@ function App() {
             }}
             onMapBoundsChange={(bounds) => {
               mapBoundsRef.current = bounds;
+              setMapBounds(bounds);
               setBasemapView((prev) => viewForBasemaps(prev, bounds));
               setViewRegion((previous) => nextViewRegion(previous, bounds));
             }}
@@ -2446,6 +2458,7 @@ function App() {
           slopeBands={slopeBands.bands}
           onSlopeBandsChange={slopeBands.setBands}
           mapView={mapCenter}
+          mapBounds={mapBounds}
           region={viewRegion}
         />
 

@@ -16,6 +16,7 @@
 import { SHORT_WEEKDAYS } from "./dateNames.js";
 import { MAP_TERRAIN } from "./contracts/mapTerrain.js";
 import { WEATHER, weatherAge } from "./contracts/weather.js";
+import type { LicenceId } from "./licences.js";
 import {
   mixHex,
   parseRgbaHex,
@@ -44,6 +45,9 @@ export const WEATHER_MAP = {
   /** The job's ATTRIBUTION, which every manifest carries: CC BY 4.0's
    *  condition. Guard: topo/tests/test_weather.py. */
   credit: "Weather data by Open-Meteo.com (CC BY 4.0), ECMWF IFS",
+  /** What the files are read under (`licences.ts`): Open-Meteo's open-data
+   *  bucket and ECMWF's open IFS data, both CC BY 4.0 (ADR 0049). */
+  licence: "cc-by-4" as const satisfies LicenceId,
   /** A manifest this old is asked for again on the next turn-on or return
    *  to the map; nothing polls. Guards: frontend useWeatherMap.test.tsx,
    *  mobile weatherMapRefetch.test.ts. */

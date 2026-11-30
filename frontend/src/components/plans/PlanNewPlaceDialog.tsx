@@ -4,7 +4,7 @@
 import { useId, useState } from "react";
 import {
   abandonConfirm,
-  itemFieldDefs,
+  newPlaceFieldDefs,
   newPlaceFromWords,
   newPlaceWords,
   retypePlaceWords,
@@ -44,7 +44,7 @@ export default function PlanNewPlaceDialog({
   const [asked, setAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const defs = itemFieldDefs({ placeTypeId: typeId });
+  const defs = newPlaceFieldDefs(typeId, values);
   const dirty = !sameValue(values, newPlaceWords(typeId, at));
 
   const set = (next: Record<string, string>) => {
