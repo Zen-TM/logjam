@@ -23,6 +23,8 @@ import {
   REGIONS,
   soleRegion,
   t,
+  WORLD,
+  worldFillCredit,
   type AreaBbox,
   type ExtentState,
   type GridId,
@@ -228,14 +230,21 @@ export function exportGridLabel(
  * Where an export's heights come from, for the panel's caveat: the box's
  * export region's `heightsSource`; with no box yet, the one export region's;
  * otherwise (several regions, or a box over none) it says so without a name.
+ * Where the region's heights archive is declared filled with the world's
+ * heights and the world declares heights (`worldFillCredit`), the world's
+ * source is named beside it: the export reads the archive the fill is in.
  * Guards: `geoPdfExtentFields.test.ts`, "names where an export's heights come from".
  */
 export function exportSourceLabel(
   area: AreaBbox | null,
   regions: readonly Region[] = REGIONS,
+  world: Region = WORLD,
 ): string {
   const region = area
     ? areaExportRegion(area, regions)
     : soleRegion(regions.filter(hasExportArchives));
-  return region?.heightsSource ?? t`the terrain data of the area you choose`;
+  if (!region) return t`the terrain data of the area you choose`;
+  return worldFillCredit(region, world)
+    ? t`${region.heightsSource} and ${world.heightsSource}`
+    : region.heightsSource;
 }

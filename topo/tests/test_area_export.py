@@ -38,6 +38,8 @@ from area_export import (  # noqa: E402
     area_from,
     credit_line,
     export_zoom,
+    filled_borders,
+    margin_credit,
     HILLSHADE_FLAT,
     HILLSHADE_MAX_ALPHA,
     hillshade_colours,
@@ -106,6 +108,62 @@ class Credit(unittest.TestCase):
         )
         self.assertTrue(
             credit_line(["slope"], ATTRIBUTION).startswith("Slope: derived")
+        )
+
+
+class TestMarginCredit(unittest.TestCase):
+    """The world's heights credit rides every heights, slope and hillshade layer
+    of a filled region, whatever the box, and nothing else."""
+
+    REGION = {
+        "borders": [[[0, 0], [2, 0], [2, 2], [0, 2]]],
+        "terrain": {"heights": {"margin": True}},
+    }
+    WORLD = {"terrain": {"heights": {"credit": "Elevation: the world's DEM, CC0."}}}
+
+    def credit(self, layers=("heights", "slope"), region=None, world=None):
+        return margin_credit(region or self.REGION, list(layers), world or self.WORLD)
+
+    # Mutation: keep only `heights` and `slope` in `margin_credit`'s `held`, and
+    # a hillshade, drawn from the same filled pixels, names the region alone. The
+    # call takes no box: one wholly inside the borders can hold filled water or
+    # a filled hole, so it is credited all the same.
+    def test_a_filled_region_credits_the_world_for_any_box(self):
+        self.assertEqual(
+            self.credit(("heights", "slope", "hillshade")),
+            "Heights, slope and hillshade: the world's DEM, CC0.",
+        )
+
+    # Mutation: list `contours` with the layers the world's heights can be in,
+    # or credit a contours-only export, and a file whose lines are cut from the
+    # region's own data names the world.
+    def test_contours_are_never_credited_to_the_world(self):
+        self.assertEqual(
+            self.credit(("heights", "contours")), "Heights: the world's DEM, CC0."
+        )
+        self.assertIsNone(self.credit(("contours",)))
+
+    # Mutation: drop the `mine.get("margin")` test in `world_fill_credit`, and
+    # a region whose archive is not filled (prod's NSW) credits a world that
+    # put no pixel in it; drop the world's heights test, and prod's world,
+    # which declares none, fails reading a credit off nothing.
+    def test_nothing_is_added_where_the_archive_is_not_filled_or_the_world_has_none(
+        self,
+    ):
+        bare = {
+            "borders": self.REGION["borders"],
+            "terrain": {"heights": {"id": "built"}},
+        }
+        self.assertIsNone(self.credit(region=bare))
+        self.assertIsNone(self.credit(world={"terrain": {}}))
+
+    # Mutation: return the borders whatever the declaration says, and prod's
+    # NSW, not filled, has its contours cut at a ring drawn a little outside the
+    # real border; return None for a filled region, and the cut never happens.
+    def test_the_borders_cut_contours_only_where_the_archive_is_filled(self):
+        self.assertEqual(filled_borders(self.REGION), self.REGION["borders"])
+        self.assertIsNone(
+            filled_borders({"borders": [], "terrain": {"heights": {"id": "built"}}})
         )
 
 
@@ -862,6 +920,98 @@ class ContoursInTheirUnit(unittest.TestCase):
         for h in heights:
             self.assertEqual(h % 10, 0, h)
             self.assertTrue(570 <= h <= 830, h)
+
+    BORDER_LON = 150.310  # the middle of the box
+    BORDERS = [
+        [[150.29, -33.72], [BORDER_LON, -33.72], [BORDER_LON, -33.68], [150.29, -33.68]]
+    ]
+
+    def border_easting(self):
+        """The border's easting in the grid, at the box's far corner (the
+        meridian leans in the grid, so the eastmost end of it)."""
+        from osgeo import osr
+
+        src, dst = osr.SpatialReference(), osr.SpatialReference()
+        src.ImportFromEPSG(4326)
+        dst.ImportFromEPSG(7856)
+        for srs in (src, dst):
+            srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        move = osr.CoordinateTransformation(src, dst)
+        return max(
+            move.TransformPoint(self.BORDER_LON, lat)[0]
+            for lat in (self.box[1], self.box[3])
+        )
+
+    def made(self, layers, borders):
+        """`make_layers` of the box over the ramp, its files read back: the
+        eastmost easting of any contour line (the grid's, in metres), and the
+        share of the heights raster's eastmost quarter that holds a height."""
+        import tempfile
+
+        import numpy as np
+        from osgeo import gdal, ogr
+
+        from area_export import make_layers
+
+        with tempfile.TemporaryDirectory() as tmp:
+            made = make_layers(
+                self.ramp_archives(), self.box, layers, Path(tmp), epsg=7856,
+                borders=borders, spec=regions.region("nsw")["contourSpec"],
+            )  # fmt: skip
+            ds = ogr.Open(str(made.contours)) if made.contours else None
+            eastings = [
+                x for f in ds.GetLayerByName("contours")
+                for x, _ in f.GetGeometryRef().GetPoints()
+            ] if ds else []  # fmt: skip
+            held = None
+            if "heights" in made.rasters:
+                raster = gdal.Open(str(made.rasters["heights"]))
+                values = raster.GetRasterBand(1).ReadAsArray()
+                nodata = raster.GetRasterBand(1).GetNoDataValue()
+                east = values[:, values.shape[1] * 3 // 4 :]
+                held = float(np.mean(east != nodata))
+        return (max(eastings) if eastings else None), held
+
+    # Mutation: drop the `-cutline` from the 10 m smoothing warp in
+    # `make_layers`, and the lines run on past the border over the world's
+    # heights, credited to the region alone.
+    def test_contours_stop_at_the_borders_of_a_filled_region(self):
+        edge = self.border_easting()
+        reach, _ = self.made(["contours"], None)
+        self.assertGreater(reach, edge + 300)  # the ramp runs past it
+        reach, _ = self.made(["contours"], self.BORDERS)
+        self.assertLessEqual(reach, edge + 20)
+        self.assertGreater(reach, edge - 300)  # and the lines before it stay
+
+    # Mutation: leave `borders` out of `render_area`'s `make_layers` call, and
+    # the worker's borders never reach the GeoPackage's contours.
+    def test_render_area_hands_the_borders_to_the_contours(self):
+        import tempfile
+
+        from osgeo import ogr
+
+        from area_export import render_area
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = render_area(
+                self.ramp_archives(), self.box, ["contours"], "gpkg", Path(tmp),
+                epsg=7856, top_zoom=15, borders=self.BORDERS,
+                spec=regions.region("nsw")["contourSpec"],
+            )  # fmt: skip
+            ds = ogr.Open(str(out))
+            reach = max(
+                x for f in ds.GetLayerByName("contours")
+                for x, _ in f.GetGeometryRef().GetPoints()
+            )  # fmt: skip
+        self.assertLessEqual(reach, self.border_easting() + 20)
+
+    # Mutation: pass the borders to `warp_to_grid` for the heights too, and the
+    # file loses the world's heights the maintainer's export keeps (the
+    # raster's east quarter holds nothing).
+    def test_the_heights_keep_the_margin_while_the_contours_stop(self):
+        reach, held = self.made(["heights", "contours"], self.BORDERS)
+        self.assertLessEqual(reach, self.border_easting() + 20)
+        self.assertGreater(held, 0.9)
 
 
 @unittest.skipIf(

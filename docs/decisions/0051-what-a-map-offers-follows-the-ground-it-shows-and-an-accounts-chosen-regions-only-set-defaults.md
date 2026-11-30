@@ -194,41 +194,61 @@ read, none of them a location.)
   one of these layers, `terrainTileSource` (`shared/src/terrainTiers.ts`)
   answers every tile of the region in view: the first sharpened area that holds
   it, else the region's archive where the tile is the region's claim (a box
-  round each border ring, cut to the archive's coverage: `regionClaim`), else
+  round each border ring, cut to the archive's coverage: `regionClaim`; updated
+  2026-11-30: whole tiles of the world's deepest zoom along each ring, in the
+  next Update), else
   the world's, so the world tier stays drawn round a region's ground and no
   pixel is shaded twice. From z15 a tile is the claim's where it meets it;
-  shallower than z15 only where it lies wholly inside one box, because the
-  region's archive holds heights a little past its box and no more, so a
-  coarse tile it only partly covers is mostly blank and the world's is read. A
-  region shows from the zoom where whole tiles fit inside it. A tile deeper
-  than the world's deepest zoom is judged by its ancestor at that zoom
-  (`judgedAt`), because the world's tile cannot be cut finer. Logjam Web asks
+  shallower than z15 it was the claim's only where it lay wholly inside one
+  box, because the region's archive held heights a little past its box and no
+  more, so a coarse tile it only partly covered was mostly blank and the
+  world's was read (updated 2026-11-30: the archive now holds such a tile whole,
+  filled from the world, so a tile of any zoom is the claim's where it meets
+  it, as the next Update says). A
+  region showed from the zoom where whole tiles fit inside it (updated
+  2026-11-30: from its first zoom). A tile deeper
+  than the world's deepest zoom is the claim's exactly when its ancestor at
+  that zoom is, because the world's tile cannot be cut finer (updated
+  2026-11-30: a claim of whole world tiles splits none, so `claimMeets` takes
+  no `judgedAt`). Logjam Web asks
   it in its terrain router; Logjam GPS cuts its sources along the same claim
   (`mobile/src/map/terrainRoutes.ts`). Prod's world declares no heights, so
   over New South Wales every source and request is what it was. The tile fill
   covers the one region in view over the world tier: a second region in the
   same view draws from the world until the centre moves into it. The contours,
   Land, Fire history, Coverage and the vector basemap still come from the one
-  region in view, and what a switch offers is still `regionInView`'s. Along a
-  region's border a strip up to one z15 tile wide can stay blank where the
-  region's tile holds no heights beyond its edge. Where the world stops below
-  z15 (the simulated world's deepest zoom is z13), Logjam GPS leaves blank
-  round a region at z15 and deeper the whole world tile the claim meets, up to
-  one world-top tile (2^(15 - top) z15 tiles), because a source's bounds cut
-  no finer than its tile zoom; Logjam Web draws the world's coarser tile
-  there. Filling a region tile's no-data pixels from the world's tile (as
-  `terrainGrid` in `frontend/src/geoPdf/terrain.ts` does for a sharpened area
-  on a printed sheet) is the upgrade if either shows on a real border.
+  region in view, and what a switch offers is still `regionInView`'s. (Updated
+  2026-11-30: along a region's border a strip up to one z15 tile wide stayed
+  blank where the region's tile held no heights beyond its edge, and on Logjam
+  GPS, where the world stops below z15, up to one world tile round a region at
+  z15 and deeper. The next Update ends both: the region's archives hold the
+  world's heights out to whole world tiles, and the pixel fill this paragraph
+  named as the upgrade is built at build time.)
   Guards:
   `shared/src/terrainTiers.test.ts` ("terrainTileSource": "reads a hillshade
   tile inside the region from the region and one outside from the world";
-  "claimMeets": "holds a tile of a shallower zoom exactly when it is wholly
-  inside a range"; "judges a tile deeper than `judgedAt` by its ancestor
-  there"),
+  "claimMeets": "holds a tile of a shallower zoom where it meets a range"),
   `frontend/src/components/map/terrainRouter.test.ts` ("the world tier under a
   region") and `mobile/src/map/sourceResolver.test.ts` ("puts the world tier
-  round a region", which holds the blank in "leaves the world's top tiles the
-  claim meets blank at z15 and deeper"). Everything else above stands.
+  round a region", "leaves no ground between the region's z15 source and the
+  world's top tiles"). Everything else above stands.
+- **Update 2026-11-30: a region's heights and slope archives hold the world's
+  heights out to whole world tiles, and the claim is those tiles.** Where the
+  world declares heights, `topo/margin_fill.py` writes each region's heights and
+  slope archives with every pixel the region has no height for set to the
+  world's height there, for every tile the claim meets, and `regionClaim` makes
+  the claim whole tiles of the world's deepest zoom along each border ring, in at
+  most four rectangles. The claim then names exactly the tiles the region's
+  archive holds, on both clients, so a tile of any zoom is the region's wherever
+  it meets the claim, the world's coarser tile is left out only where the claim
+  is, and no strip is blank and no tile shaded twice. What the region's data is stays the borders':
+  the offer, `regionInView`, the export region, the sharpen region, the
+  contours (not filled) and the licence list read borders or the declaration,
+  never the archive's coverage, and every reader that shows an archive's pixels
+  credits the world's heights beside the region's. The rule, its guards and its
+  alternatives are
+  [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
+  Everything else above stands.
 
 ## Consequences
 
@@ -277,7 +297,9 @@ read, none of them a location.)
   border. Rejected for now: Logjam Web would decode both tiles in its protocol
   handler, and Logjam GPS, which has no such hook, would decode PNGs by hand
   (`mobile/src/offline/demPng.ts`), for a strip no one has seen on a real
-  border. Revisit when it shows.
+  border. Revisit when it shows. (Updated 2026-11-30: the fill is built, at
+  build time, which needs neither decoder; at draw time it stays rejected. See
+  [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).)
 - **Every region touching the printed sheet** (the rule above, without its
   exception). A sheet over two regions would print both sides from their own
   archives. Rejected for now: the planner, the renderer's strips and the

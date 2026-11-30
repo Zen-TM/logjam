@@ -55,6 +55,47 @@ describe("topo/regions.json", () => {
     expect(Object.keys(nsw.terrain).length).toBeGreaterThanOrEqual(5);
   });
 
+  // Mutation: drop `margin` from `archive()`, and a worker fills a region
+  // whose declaration says nothing is filled, or refuses every one.
+  it("carries which archives are declared filled", () => {
+    const file = JSON.parse(topoRegionsFile()) as {
+      regions: {
+        id: string;
+        terrain: Record<string, { margin?: true }>;
+      }[];
+    };
+    const margins = Object.fromEntries(
+      file.regions.map((r) => [
+        r.id,
+        ["heights", "slope"].map((k) => r.terrain[k]?.margin === true),
+      ]),
+    );
+    expect(margins).toEqual({
+      nsw: [false, false],
+      simnz: [true, true],
+      simutah: [true, true],
+    });
+  });
+
+  // Mutation: write only one world, or the simulated one without its `sim`
+  // mark: a prod worker then checks a fill against a made-up world.
+  it("lists the world each setting draws under its regions", () => {
+    const { worlds } = JSON.parse(topoRegionsFile()) as {
+      worlds: {
+        id: string;
+        sim?: true;
+        terrain: Record<string, { sampleZoom?: number; maxzoom?: number }>;
+      }[];
+    };
+    expect(worlds.map((w) => [w.id, w.sim === true])).toEqual([
+      ["world", false],
+      ["world", true],
+    ]);
+    expect(worlds[0]!.terrain).toEqual({});
+    expect(worlds[1]!.terrain.heights!.sampleZoom).toBe(13);
+    expect(worlds[1]!.terrain.hillshade!.maxzoom).toBe(13);
+  });
+
   // Mutation: leave `contourSpec` out of the entry: topo/ cuts every region's
   // contours in metres, whatever the declaration says.
   it("carries each region's contour spec", async () => {

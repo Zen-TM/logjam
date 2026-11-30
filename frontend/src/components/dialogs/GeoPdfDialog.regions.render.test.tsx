@@ -113,13 +113,15 @@ const sent = () =>
 
 describe("Make a map, for GIS, over a simulated region", () => {
   // Mutation: call `exportSourceLabel(null)` in `AreaExportFields`, and the
-  // sentence names no source over a region once several can export.
+  // sentence names no source over a region once several can export. The
+  // simulated region's archives are filled with the world's heights, so the
+  // world's source follows (`geoPdfExtentFields.test.ts`).
   it("says the export is drawn from the box's own region's survey", () => {
     render(dialog({ areaSeed: NZ }));
     fireEvent.click(screen.getByRole("radio", { name: "GeoTIFF" }));
     expect(
       screen.getByText(
-        /What comes out is drawn from the simulated New Zealand survey, and/,
+        /What comes out is drawn from the simulated New Zealand survey and the Copernicus model, and/,
       ),
     ).toBeTruthy();
   });

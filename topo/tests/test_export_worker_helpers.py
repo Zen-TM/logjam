@@ -177,6 +177,50 @@ class TestAreaExportGrid(unittest.TestCase):
         self.assertIsNone(self.epsg_passed(self.ROW["bbox"]))
 
 
+class TestAreaExportMargin(unittest.TestCase):
+    """What a filled region adds to the render's call: the world's credit and
+    the borders its contours stop at."""
+
+    ROW = {
+        "bbox": {"west": 150.3, "south": -33.7, "east": 150.32, "north": -33.69},
+        "format": "gpkg",
+        "layers": ["heights", "contours"],
+        "vector_style_snapshot": {},
+        "source_job_ids": [],
+    }
+    WORLD = {"terrain": {"heights": {"credit": "Elevation: the world's DEM."}}}
+
+    def kwargs(self, region):
+        with (
+            mock.patch.object(export_worker, "render_area") as render,
+            mock.patch.object(export_worker, "s3_archives"),
+            mock.patch.object(regions, "export_region", return_value=region),
+            mock.patch.object(regions, "world", return_value=self.WORLD),
+        ):
+            export_worker.render_area_export(mock.Mock(), self.ROW, Path("/work"))
+        return render.call_args.kwargs
+
+    # Mutation: leave `borders` out of the render_area call, or pass the borders
+    # of a region whose archive is not filled (prod's NSW), and a filled
+    # region's GeoPackage draws contour lines over the world's heights, or prod's
+    # lines are cut at a ring drawn outside the real border.
+    def test_a_filled_region_passes_its_borders_and_the_worlds_credit(self):
+        nsw = regions.region("nsw")
+        filled = {
+            **nsw,
+            "terrain": {
+                **nsw["terrain"],
+                "heights": {**nsw["terrain"]["heights"], "margin": True},
+            },
+        }
+        kwargs = self.kwargs(filled)
+        self.assertEqual(kwargs["borders"], nsw["borders"])
+        self.assertEqual(kwargs["world_credit"], "Heights: the world's DEM.")
+        kwargs = self.kwargs(nsw)
+        self.assertIsNone(kwargs["borders"])
+        self.assertIsNone(kwargs["world_credit"])
+
+
 class TestAreaExportRegion(unittest.TestCase):
     """The archives an export reads are its box's region's."""
 

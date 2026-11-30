@@ -35,6 +35,7 @@ _ENTRYPOINTS = (
     "build_weather.py",
     "build_nsw_dem.py",
     "build_region_dem.py",
+    "margin_fill.py",
 )
 
 

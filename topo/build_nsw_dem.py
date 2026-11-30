@@ -646,6 +646,26 @@ def init_worker(archive: Path) -> None:
     _heights = open_heights(archive)
 
 
+# The metadata key `margin_fill.py` writes on an archive it has filled.
+MARGIN_KEY = "margin"
+
+
+def refuse_filled(reader, product: str) -> None:
+    """Stop `product` being made from an archive that `margin_fill.py` has
+    filled: past the region's own data it holds the world's heights, so a slope
+    cut from it reads a false cliff where the two surfaces meet, contours from
+    it draw lines over ground the region has no data for, and a second fill
+    would keep the first one's margin. Each is made from the archive as it was
+    built (tests/test_margin_fill.py `TestFillArchive`:
+    `test_a_filled_archive_is_not_cut_from`,
+    `test_a_filled_archive_is_not_filled_again`)."""
+    if MARGIN_KEY in reader.metadata():
+        sys.exit(
+            f"{product} is made from an archive as it was built, and this one "
+            "holds the world's heights past the region's data (margin_fill.py)"
+        )
+
+
 def height_tile(reader, z: int, x: int, y: int) -> Optional[np.ndarray]:
     """A terrarium tile as values, or None where the archive has none."""
     png = reader.get(z, x, y)
@@ -755,6 +775,7 @@ def build_slope(heights: Path, out: Path, work: Path, jobs: int) -> None:
     """
     work.mkdir(parents=True, exist_ok=True)
     reader = open_heights(heights)
+    refuse_filled(reader, "a slope archive")
     # The slope archive says what the heights it came from say, not a name or
     # month typed again by hand (test_nsw_dem.py `TestBuildSlopeCredit`).
     metadata = reader.metadata()
@@ -1027,6 +1048,7 @@ def contours_archive(
     already in `work` is kept, as in `build_slope`, whatever spec or archive
     made it: a changed `spec` or a different archive needs a fresh `work`.
     """
+    refuse_filled(open_heights(heights), "contours")
     need_pmtiles("contours-archive")
     work.mkdir(parents=True, exist_ok=True)
     out.parent.mkdir(parents=True, exist_ok=True)

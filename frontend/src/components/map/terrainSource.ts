@@ -23,6 +23,7 @@ import {
   type SharpenedOverlay,
   TERRARIUM,
   WORLD,
+  worldFillCredit,
 } from "@logjam/shared";
 import {
   areasKey,
@@ -122,6 +123,12 @@ export async function terrainSourceFor(
   );
   const heights = layerIn(region, "heights");
   if (!region || !heights) return WORLDWIDE_TERRAIN_SOURCE;
+  // The heights archive holds the world's past the region's own data: credited
+  // beside the region's (`worldFillCredit`).
+  const fill = worldFillCredit(region, world);
+  const credit = fill
+    ? `${heights.creditHtml} ${fill.creditHtml}`
+    : heights.creditHtml;
   // Only the areas this region holds are routed, as in the Terrain group, and
   // the router needs the region's hillshade archive to read its own tiles.
   // The world tier's hillshade is the same archive as its heights, because
@@ -165,13 +172,9 @@ export async function terrainSourceFor(
           bounds: under ? [...WORLD_BOUNDS] : [...heights.coverage],
           tileSize: 256,
           encoding: "terrarium",
-          attribution: routedAttribution(
-            heights.creditHtml,
-            held,
-            under?.creditHtml,
-          ),
+          attribution: routedAttribution(credit, held, under?.creditHtml),
         }
-      : archiveTerrainSource(url, heights.creditHtml),
+      : archiveTerrainSource(url, credit),
   );
   return id;
 }

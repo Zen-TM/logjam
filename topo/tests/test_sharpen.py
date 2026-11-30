@@ -123,6 +123,127 @@ class TestBlockGrids(unittest.TestCase):
         self.assertEqual(float(out[0, self.size // 2 - self.m + 1]), 77.0)
         self.assertEqual(float(out[0, -1]), 77.0)
 
+    # Mutation: fill the contour grid from `statewide_heights` whatever
+    # `contour_heights` says (`contour = filled` in `block_grids`), and an area
+    # over ground the region has no data for draws contours over the world's
+    # heights that the region's archive holds there (ADR 0055).
+    def test_contours_never_follow_the_worlds_heights_past_the_regions_data(self):
+        ground, heights, slope = self.grids()
+        n = ground.shape[1]
+        # The region's heights as built have none on the far quarter; the
+        # filled archive holds the world's there.
+        built = heights.copy()
+        built[:, 3 * n // 4 :] = np.nan
+        out, _, contour = block_grids(
+            ground, heights, slope, 0, 17, self.m, contour_heights=built
+        )
+        # The area's heights and slope may be the world's past the region's data.
+        self.assertFalse(np.isnan(out).any())
+        # The contour grid is the survey, then the region's own data, then nothing.
+        np.testing.assert_array_equal(contour[:, : n // 2], ground[:, : n // 2])
+        np.testing.assert_array_equal(
+            contour[:, n // 2 : 3 * n // 4], heights[:, n // 2 : 3 * n // 4]
+        )
+        self.assertTrue(np.isnan(contour[:, 3 * n // 4 :]).all())
+        self.assertGreater(contour.shape[1] - 3 * n // 4, 0)
+
+    # Mutation: ignore `contour_heights` being None (`fill(ground, None)`), and
+    # an archive prod builds today, which is not filled, gives no contours.
+    def test_with_no_built_archive_the_contours_are_filled_as_the_heights_are(self):
+        ground, heights, slope = self.grids()
+        out, _, contour = block_grids(ground, heights, slope, 0, 17, self.m)
+        np.testing.assert_array_equal(contour, sharpen_module.fill(ground, heights))
+
+
+class TestContourSource(unittest.TestCase):
+    """Where the contours' fill is read from."""
+
+    REGION = {
+        "terrain": {
+            "heights": {
+                "archivePath": "master/dem/simnz-heights.pmtiles",
+                "margin": True,
+            }
+        }
+    }
+    PLAIN = {"terrain": {"heights": {"archivePath": "master/dem/nsw-5m.pmtiles"}}}
+
+    def args(self, named=None):
+        return argparse.Namespace(contour_heights=named)
+
+    # Mutation: return None for a region that declares its heights filled, and
+    # the contours are filled from the world's heights the archive holds.
+    def test_a_filled_region_is_read_as_built_from_the_topo_bucket(self):
+        with (
+            mock.patch.dict(os.environ, {"S3_BUCKET_TOPO": "bkt"}),
+            mock.patch.object(sharpen_module, "open_archive", mock.Mock()),
+        ):
+            self.assertEqual(
+                sharpen_module.contour_archive_source(self.REGION, self.args(), "h"),
+                "s3://bkt/as-built/master/dem/simnz-heights.pmtiles",
+            )
+            self.assertEqual(
+                sharpen_module.contour_archive_source(
+                    self.REGION, self.args("raw.pmtiles"), "h"
+                ),
+                "raw.pmtiles",
+            )
+
+    # Mutation: drop the `header()` call in `readable`, and a filled region whose
+    # as-built archive was never kept starts the job and fails in a block's
+    # worker, after the survey is unzipped and grounded. The message names the
+    # archive and never the reader's own error.
+    def test_an_as_built_archive_nobody_kept_stops_the_job_at_the_start(self):
+        def missing(src):
+            reader = mock.Mock()
+            reader.header.side_effect = RuntimeError("NoSuchKey at 150.3,-33.7")
+            return reader
+
+        with (
+            mock.patch.dict(os.environ, {"S3_BUCKET_TOPO": "bkt"}),
+            mock.patch.object(sharpen_module, "open_archive", missing),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            sharpen_module.contour_archive_source(self.REGION, self.args(), "h")
+        message = str(stop.exception)
+        self.assertIn("s3://bkt/as-built/master/dem/simnz-heights.pmtiles", message)
+        self.assertNotIn("NoSuchKey", message)
+        self.assertNotIn("150.3", message)
+        with (
+            mock.patch.object(sharpen_module, "open_archive", missing),
+            self.assertRaises(SystemExit),
+        ):
+            sharpen_module.contour_archive_source(
+                self.REGION, self.args("raw.pmtiles"), "h"
+            )
+
+    # Mutation: return a path for every region, and prod's NSW, whose archive is
+    # not filled, reads an as-built archive nobody kept.
+    def test_an_unfilled_region_reads_the_heights_it_fills_from(self):
+        with mock.patch.object(
+            sharpen_module,
+            "open_archive",
+            lambda src: mock.Mock(metadata=lambda: {"name": "heights"}),
+        ):
+            self.assertIsNone(
+                sharpen_module.contour_archive_source(self.PLAIN, self.args(), "h")
+            )
+
+    # Mutation: drop the `MARGIN_KEY` check, and a filled archive named by hand
+    # (`--statewide-heights`) with no built one named draws contours over the
+    # world's heights.
+    def test_a_filled_archive_named_by_hand_needs_the_built_one_named(self):
+        with (
+            mock.patch.object(
+                sharpen_module,
+                "open_archive",
+                lambda src: mock.Mock(metadata=lambda: {dem.MARGIN_KEY: "x"}),
+            ),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            sharpen_module.contour_archive_source(self.PLAIN, self.args(), "h")
+        self.assertIn("--contour-heights", str(stop.exception))
+
 
 class TestPyramid(unittest.TestCase):
     """Mutations that turn it red: the slope pyramid by the mean (a cliff

@@ -3,6 +3,7 @@ import {
   NSW_REGION,
   SIM_REGIONS,
   SIM_UTAH,
+  SIM_WORLD,
   WORLD,
   toGridAt,
   type ExtentState,
@@ -385,6 +386,26 @@ describe("names where an export's heights come from", () => {
   it("names the box's own region's source once one is drawn", () => {
     expect(exportSourceLabel(utah, declared)).toBe(SIM_UTAH.heightsSource);
     expect(exportSourceLabel(nsw, declared)).toBe("the government's survey");
+  });
+
+  // Mutation: return `region.heightsSource` alone where the archive is filled,
+  // or name the world's whatever the archive declares (drop the
+  // `worldFillCredit` test), and the export credits one source or one too many.
+  it("names the world's source beside a filled region's, and only there", () => {
+    expect(exportSourceLabel(utah, declared, SIM_WORLD)).toBe(
+      `${SIM_UTAH.heightsSource} and ${SIM_WORLD.heightsSource}`,
+    );
+    expect(exportSourceLabel(null, [SIM_UTAH], SIM_WORLD)).toBe(
+      `${SIM_UTAH.heightsSource} and ${SIM_WORLD.heightsSource}`,
+    );
+    // NSW's archives are not declared filled: it reads as it always has.
+    expect(exportSourceLabel(nsw, declared, SIM_WORLD)).toBe(
+      "the government's survey",
+    );
+    // A world that declares no heights fills nothing (prod today).
+    expect(exportSourceLabel(utah, declared, WORLD)).toBe(
+      SIM_UTAH.heightsSource,
+    );
   });
 
   // Mutation: fall back to NSW's source for a box over no export region.

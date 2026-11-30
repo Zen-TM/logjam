@@ -69,6 +69,15 @@ export type TerrainArchive = {
   /** What the source is licensed under (`licences.ts`). */
   licence: LicenceId;
   tileBytes: TileBytes;
+  /**
+   * True where the archive holds the world's heights past the region's own
+   * data, written there by `topo/margin_fill.py` (ADR 0055). Declared, not
+   * inferred from the world: `regions.test.ts` ("declares a region's heights
+   * and slope filled exactly where its world declares heights") fails when the
+   * world gains heights and this is not set, and `margin_fill.py` writes an
+   * archive only where it is.
+   */
+  margin?: true;
 };
 
 /** The height source the other archives are cut from; one of the region's `dem`. */
@@ -78,6 +87,8 @@ export type HeightsArchive = DemSource & {
   archivePath: string;
   coverage: TerrainArchive["coverage"];
   tileBytes: TileBytes;
+  /** As `TerrainArchive.margin`. */
+  margin?: true;
 };
 export type LandArchive = TerrainArchive & {
   sourceLayer: string;
@@ -729,6 +740,16 @@ const EMPTY_WORLD: Region = {
 };
 export const WORLD: Region = simRegionsOn() ? SIM_WORLD : EMPTY_WORLD;
 
+/**
+ * Prod's world and the simulated one, whatever the switch says: the pair
+ * topo/regions.json is written from (topoRegions.ts), and the worlds a region
+ * is held against by `regions.test.ts` ("declares a region's heights and
+ * slope filled exactly where its world declares heights"). `WORLD` is the one
+ * the switch picks.
+ */
+export const WORLDS_WITH_SIMULATED: readonly [prod: Region, simulated: Region] =
+  [EMPTY_WORLD, SIM_WORLD];
+
 /** What an account that never chose has: everyone who signed up before a second region. */
 export const DEFAULT_REGION_IDS: readonly string[] = [NSW_REGION.id];
 
@@ -970,12 +991,18 @@ export function regionAt(
   lat: number,
   regions: readonly Region[] = REGIONS,
 ): Region | null {
-  return (
-    regions.find((region) =>
-      region.borders.some(
-        (ring) => inRing(ring, lon, lat) || onRing(ring, lon, lat),
-      ),
-    ) ?? null
+  return regions.find((region) => regionHolds(region, lon, lat)) ?? null;
+}
+
+/**
+ * Whether a region's border holds a point (a point on the border counts): the
+ * test `regionAt` makes of each region, and the one a region's own height
+ * sources answer by (`demSourceCovers`). `lon` is read as it is, in
+ * [-180, 180], like the borders. Guard: `regions.test.ts` ("regionHolds").
+ */
+export function regionHolds(region: Region, lon: number, lat: number): boolean {
+  return region.borders.some(
+    (ring) => inRing(ring, lon, lat) || onRing(ring, lon, lat),
   );
 }
 
@@ -1129,4 +1156,26 @@ export function layerIn<K extends keyof RegionTerrain>(
   key: K,
 ): NonNullable<RegionTerrain[K]> | null {
   return (region?.terrain[key] ?? null) as NonNullable<RegionTerrain[K]> | null;
+}
+
+/**
+ * The credit of the world's heights where a region's archives hold them: past
+ * the region's own data its heights and slope archives (and the hillshade, which
+ * is its heights) are the world's heights, written there by
+ * `topo/margin_fill.py` (ADR 0055). Every reader that credits what a region's
+ * archive shows adds this line to the region's, for the archive `layer` it
+ * shows. Null where the world declares no heights (prod's, so nothing is
+ * filled and nothing is added), where the region's archive is not declared
+ * filled (`TerrainArchive.margin`; the world's own archives are not). Guard:
+ * `regions.test.ts` ("worldFillCredit").
+ */
+export function worldFillCredit(
+  region: Region | null,
+  world: Region = WORLD,
+  layer: "heights" | "slope" = "heights",
+): { credit: string; creditHtml: string } | null {
+  const heights = layerIn(world, "heights");
+  if (!region || !heights) return null;
+  if (!layerIn(region, layer)?.margin) return null;
+  return { credit: heights.credit, creditHtml: heights.creditHtml };
 }

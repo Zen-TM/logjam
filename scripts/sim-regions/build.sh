@@ -13,8 +13,10 @@
 # (BUCKET_URL, default MiniStack's on :4566; another URL for a stack that serves
 # S3 on a different port), so scripts/dev-master.mjs and DEV_MASTER_URL serve
 # them. It needs only curl, and fails if there is nothing to upload or the
-# bucket refuses a file. It sends MiniStack's dummy credentials, so it refuses
-# any BUCKET_URL that is not on this machine.
+# bucket refuses a file. It also uploads each filled region's heights as built
+# (OUT/work/<id>-raw/) to as-built/master/dem/, where a sharpen reads its
+# contours from. It sends MiniStack's dummy credentials, so it refuses any
+# BUCKET_URL that is not on this machine.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -39,6 +41,15 @@ if [ "${1:-}" = up ]; then
     count=$((count + 1))
   done < <(find "$out/master" -type f -name '*.pmtiles' | sort)
   [ "$count" -gt 0 ] || { echo "build.sh up: no .pmtiles under $out/master" >&2; exit 1; }
+  # A filled region's heights as built, beside the masters at the key
+  # topo/regions.py `as_built_path` names: a sharpen on the dev stack reads its
+  # contours from them.
+  for file in "$out"/work/*-raw/*-heights.pmtiles; do
+    [ -e "$file" ] || continue
+    key=as-built/master/dem/${file##*/}
+    curl -fsS -u test:test --upload-file "$file" "${bucket%/}/$key" >/dev/null
+    echo "uploaded $key"
+  done
   exit 0
 fi
 

@@ -117,7 +117,22 @@ describe("sheetTerrain", () => {
       land: null,
       vector: null,
       credit: null,
+      worldCredit: null,
     });
+  });
+
+  // Mutation: drop the `worldCredit` member from sheetTerrain, and a print
+  // over a region whose archives hold the world's heights past its own data
+  // credits the region alone; read `WORLD` in place of the `world` argument,
+  // and prod's world, which declares none, is the one credited.
+  it("names the world's heights where the world declares them, and nothing for prod's", () => {
+    expect(sheetTerrain(NZ, ALL, SIM_WORLD).worldCredit).toBe(
+      SIM_WORLD.terrain.heights!.credit,
+    );
+    expect(sheetTerrain(NZ, ALL).worldCredit).toBeNull();
+    expect(sheetTerrain(KATOOMBA, ALL).worldCredit).toBeNull();
+    // A sheet in no region is drawn from the world's own archive: no second line.
+    expect(sheetTerrain(OCEAN, ALL, SIM_WORLD).worldCredit).toBeNull();
   });
 
   // Mutation: drop the `world` argument from the `regionInView` call in

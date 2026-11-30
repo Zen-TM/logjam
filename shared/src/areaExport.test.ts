@@ -17,7 +17,9 @@ import {
 } from "./areaExport.js";
 import { nswContourStyle } from "./contourRules.js";
 import { NSW_REGION, REGIONS, REGIONS_WITH_SIMULATED } from "./regions.js";
-import { SIM_NZ, SIM_REGIONS, SIM_UTAH } from "./simRegions.js";
+import { SIM_NZ, SIM_REGIONS, SIM_UTAH, SIM_WORLD } from "./simRegions.js";
+import { claimMeets, regionClaim } from "./terrainTiers.js";
+import { lonLatToTile } from "./mapRegionEstimate.js";
 import { RASTER_TEMPLATE_DEFAULTS } from "./topoSettings.js";
 import { setDisplayUnits } from "./units.js";
 
@@ -194,6 +196,31 @@ describe("areaExportRegion", () => {
     south,
     east,
     north,
+  });
+
+  // Mutation: choose the region by its claim (`regionClaim` grown to the
+  // world's tiles) in `areaExportRegion` in place of its borders, and a box in
+  // the margin its archives hold of the world's heights is exported as the
+  // region's own ground, with the region's credit and grid.
+  it("keeps to the region's borders, not to the margin its archives hold", () => {
+    const margin = fixture.cases.find((c) =>
+      c.why.startsWith("past simulated"),
+    )!;
+    const [west, south, east, north] = margin.bbox;
+    const claim = regionClaim(
+      SIM_NZ,
+      SIM_NZ.terrain.hillshade!,
+      SIM_WORLD.terrain.hillshade!.maxzoom,
+    );
+    // The box is inside the claim: the archives hold heights there.
+    for (const [lon, lat] of [
+      [west, south],
+      [east, north],
+    ] as const) {
+      const { x, y } = lonLatToTile(lon, lat, 15);
+      expect(claimMeets(claim, 15, x, y), `${lon},${lat}`).toBe(true);
+    }
+    expect(areaExportRegion(asBox(margin.bbox), SIM_REGIONS)).toBeNull();
   });
 
   // Mutation: test the centre only (give `regionAt` the centre and drop the

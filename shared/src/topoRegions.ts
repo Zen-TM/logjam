@@ -7,6 +7,7 @@
 import {
   isSimulatedRegion,
   REGIONS_WITH_SIMULATED,
+  WORLDS_WITH_SIMULATED,
   type Region,
   type RegionTerrain,
 } from "./regions.js";
@@ -20,6 +21,7 @@ type TopoArchive = {
   coverage: readonly [number, number, number, number];
   credit: string;
   creditHtml: string;
+  margin?: true;
 };
 
 const NOTE =
@@ -37,6 +39,7 @@ function archive(a: TopoArchive): TopoArchive {
   if (a.minzoom !== undefined) out.minzoom = a.minzoom;
   if (a.maxzoom !== undefined) out.maxzoom = a.maxzoom;
   if (a.sampleZoom !== undefined) out.sampleZoom = a.sampleZoom;
+  if (a.margin) out.margin = true;
   return out;
 }
 
@@ -58,13 +61,16 @@ export function inlineNumberLists(json: string): string {
  * The file's text: NSW, then the simulated regions marked `"sim": true`,
  * which topo/regions.py ignores unless the dev switch is on. It lists the
  * regions `REGIONS` holds with the switch on (topoRegions.test.ts, "lists the
- * regions the declaration holds with the simulated ones on").
+ * regions the declaration holds with the simulated ones on"), and the two
+ * worlds a region can be drawn over, prod's and the simulated one (`worlds`;
+ * topoRegions.test.ts, "lists the world each setting draws under its regions"):
+ * the fill checks the world archive it is given against the one declared.
  */
 export function topoRegionsFile(): string {
-  const entry = (region: Region) => ({
+  const entry = (region: Region, sim = isSimulatedRegion(region)) => ({
     id: region.id,
     name: region.name,
-    ...(isSimulatedRegion(region) ? { sim: true } : {}),
+    ...(sim ? { sim: true } : {}),
     borders: region.borders,
     terrain: Object.fromEntries(
       (Object.keys(region.terrain) as (keyof RegionTerrain)[]).flatMap(
@@ -82,9 +88,11 @@ export function topoRegionsFile(): string {
     contourSpec: region.contourSpec,
     sharpen: region.sharpen,
   });
-  const regions = REGIONS_WITH_SIMULATED.map(entry);
+  const regions = REGIONS_WITH_SIMULATED.map((region) => entry(region));
+  const [prod, simulated] = WORLDS_WITH_SIMULATED;
+  const worlds = [entry(prod), entry(simulated, true)];
   const text = inlineNumberLists(
-    JSON.stringify({ note: NOTE, regions }, null, 1),
+    JSON.stringify({ note: NOTE, regions, worlds }, null, 1),
   );
   return `${text}\n`;
 }
