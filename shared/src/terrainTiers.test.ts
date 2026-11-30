@@ -2,10 +2,18 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { lonLatToTile } from "./mapRegionEstimate.js";
-import { layerIn, REGIONS, WORLD, type Region } from "./regions.js";
+import {
+  layerIn,
+  NSW_REGION,
+  REGIONS,
+  regionTouchesBox,
+  WORLD,
+  type Region,
+} from "./regions.js";
 import { terrainTileArchive, type SharpenedArea } from "./sharpen.js";
 import { SIM_NZ, SIM_REGIONS, SIM_UTAH, SIM_WORLD } from "./simRegions.js";
 import {
+  CLAIM_STRIPS,
   CLAIM_ZOOM,
   claimAt,
   claimMeets,
@@ -75,9 +83,9 @@ describe("regionClaim", () => {
     expect(claimMeets(ranges, 15, between.x, between.y)).toBe(false);
   });
 
-  // Mutation: delete the four `Math.max`/`Math.min` lines that cut a ring's box
-  // to the coverage in `regionClaim`, and a ring that reaches past what the
-  // archive was built for claims tiles it cannot read.
+  // Mutation: delete `east = Math.min(east, ce)` in `ringRows`, and a ring
+  // that reaches past what the archive was built for claims tiles it cannot
+  // read.
   it("stops at the archive's coverage", () => {
     const hillshade = layerIn(SIM_NZ, "hillshade")!;
     const coverage = [169.25, -44.08, 169.27, -44.06] as const;
@@ -88,8 +96,8 @@ describe("regionClaim", () => {
     ]);
   });
 
-  // Mutation: delete the `continue` on a ring outside the coverage in
-  // `regionClaim`, and it claims a range of tiles the archive has none of.
+  // Mutation: delete the `if (west > east) continue;` in `ringRows`, and a
+  // ring outside the coverage claims a range of tiles the archive has none of.
   it("drops a ring outside the archive's coverage", () => {
     const hillshade = layerIn(SIM_NZ, "hillshade")!;
     const elsewhere = { ...hillshade, coverage: [0, 0, 1, 1] as const };
@@ -114,12 +122,12 @@ describe("regionClaim grown to the world's tiles", () => {
   // Mutation: grow to z15 tiles whatever `top` is (take `grown` as
   // `CLAIM_ZOOM` in `regionClaim`), and every case with a coarser world reads
   // a smaller box than topo/margin_fill.py writes tiles for.
-  it("holds the boxes topo/margin_fill.py writes tiles for (the shared cases)", () => {
-    expect(cases.length).toBeGreaterThanOrEqual(8);
+  it("holds the rectangles topo/margin_fill.py writes tiles for (the shared cases)", () => {
+    expect(cases.length).toBeGreaterThanOrEqual(17);
     for (const c of cases)
       expect(
         regionClaim(
-          { borders: c.borders } as Region,
+          { borders: c.borders } as unknown as Region,
           { coverage: c.coverage },
           c.top,
         ),
@@ -127,28 +135,109 @@ describe("regionClaim grown to the world's tiles", () => {
       ).toEqual(c.ranges);
   });
 
-  // Mutation: round a box's far edge down (`((se.x + 1) << d) - 1` as
-  // `(se.x << d) - 1` in `regionClaim`), and the last world tile of a box is split.
-  it("grows each box to whole tiles of the world's deepest zoom, and no finer than z15", () => {
-    const hillshade = layerIn(SIM_NZ, "hillshade")!;
+  // Mutation: round a rectangle's far edge down (`((x1 + 1) << d) - 1` as
+  // `(x1 << d) - 1` in `regionClaim`), and the last world tile of a strip is
+  // split.
+  it("grows each rectangle to whole tiles of the world's deepest zoom, and no finer than z15", () => {
+    let checked = 0;
+    for (const c of cases) {
+      const d = CLAIM_ZOOM - Math.min(c.top, CLAIM_ZOOM);
+      for (const [x0, y0, x1, y1] of c.ranges) {
+        for (const edge of [x0, y0, x1 + 1, y1 + 1])
+          expect(edge % 2 ** d, c.name).toBe(0);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(35);
     const coverage = [169.25, -44.08, 169.27, -44.06] as const;
     const data = regionClaim(SIM_NZ, { coverage });
-    for (const top of [8, 12, 13, 14]) {
-      const d = CLAIM_ZOOM - top;
-      const [grown] = regionClaim(SIM_NZ, { coverage }, top);
-      expect(grown![0] % 2 ** d, `top ${top} x0`).toBe(0);
-      expect(grown![1] % 2 ** d, `top ${top} y0`).toBe(0);
-      expect((grown![2] + 1) % 2 ** d, `top ${top} x1`).toBe(0);
-      expect((grown![3] + 1) % 2 ** d, `top ${top} y1`).toBe(0);
-      // It holds what the data's own box does.
-      expect(grown![0]).toBeLessThanOrEqual(data[0]![0]);
-      expect(grown![2]).toBeGreaterThanOrEqual(data[0]![2]);
-    }
     expect(regionClaim(SIM_NZ, { coverage }, 15)).toEqual(data);
     expect(regionClaim(SIM_NZ, { coverage }, 17)).toEqual(data);
-    expect(regionClaim(SIM_NZ, hillshade, 13)).not.toEqual(
-      regionClaim(SIM_NZ, hillshade),
+    expect(regionClaim(SIM_NZ, layerIn(SIM_NZ, "hillshade")!, 13)).not.toEqual(
+      regionClaim(SIM_NZ, layerIn(SIM_NZ, "hillshade")!),
     );
+  });
+
+  // Mutation: change a vertex of NSW's border in `regions.ts` (and run `npm run
+  // topo-regions`) and leave the fixture's, and this stops: the claim the
+  // fixture holds NSW's at is no longer the claim NSW's declaration makes.
+  it("reads NSW's declared border and coverage in its cases", () => {
+    const nsw = cases.filter((c) => c.name.startsWith("NSW's declared"));
+    expect(nsw.map((c) => c.top)).toEqual([12, 13, 15]);
+    for (const c of nsw) {
+      expect(c.borders).toEqual(NSW_REGION.borders);
+      expect(c.coverage).toEqual(NSW_REGION.terrain.heights!.coverage);
+    }
+  });
+
+  describe("NSW's claim", () => {
+    const heights = NSW_REGION.terrain.heights!;
+    /** The tiles of zoom `top` a claim of z15 ranges holds. */
+    const tilesOf = (ranges: readonly (readonly number[])[], top: number) =>
+      ranges.reduce(
+        (n, [x0, y0, x1, y1]) =>
+          n +
+          ((x1! - x0! + 1) >> (CLAIM_ZOOM - top)) *
+            ((y1! - y0! + 1) >> (CLAIM_ZOOM - top)),
+        0,
+      );
+    const claim = (top: number) => regionClaim(NSW_REGION, heights, top);
+
+    // Mutation: set `CLAIM_STRIPS` to 100 in `terrainTiers.ts`, and a wiggly
+    // border is a rectangle for each row of tiles, hundreds of map sources on
+    // Logjam GPS.
+    it("cuts a ring into at most CLAIM_STRIPS rectangles", () => {
+      expect(CLAIM_STRIPS).toBe(4);
+      for (const top of [8, 10, 12, 13, 15])
+        expect(claim(top).length, `top ${top}`).toBeLessThanOrEqual(
+          CLAIM_STRIPS * NSW_REGION.borders.length,
+        );
+      // The cap binds: the border's rows are many more than eight.
+      expect(claim(13)).toHaveLength(CLAIM_STRIPS);
+    });
+
+    // Mutation: return the ring's bounding box from `cutIntoStrips` (one strip
+    // from the first row's column to the last), and the claim is the whole
+    // box again, with the sea and the neighbouring states in it.
+    it("holds well under the box round the ring, and little over the tiles the ring meets", () => {
+      const box = (top: number) => {
+        const [cw, cs, ce, cn] = heights.coverage;
+        const a = lonLatToTile(cw, cn, top);
+        const b = lonLatToTile(ce, cs, top);
+        return (b.x - a.x + 1) * (b.y - a.y + 1);
+      };
+      const lat = (y: number, z: number) =>
+        (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) /
+        Math.PI;
+      // The tiles of z11 the ring meets inside the coverage, counted one by
+      // one, and the strips' tiles at the same zoom.
+      const z = 11;
+      const [cw, cs, ce, cn] = heights.coverage;
+      const a = lonLatToTile(cw, cn, z);
+      const b = lonLatToTile(ce, cs, z);
+      let meets = 0;
+      const missing: string[] = [];
+      const ranges = claim(z);
+      for (let y = a.y; y <= b.y; y++)
+        for (let x = a.x; x <= b.x; x++) {
+          const tile = {
+            west: (x / 2 ** z) * 360 - 180,
+            east: ((x + 1) / 2 ** z) * 360 - 180,
+            north: lat(y, z),
+            south: lat(y + 1, z),
+          };
+          if (!regionTouchesBox(NSW_REGION, tile)) continue;
+          meets++;
+          if (!claimMeets(ranges, z, x, y)) missing.push(`${x},${y}`);
+        }
+      expect(missing).toEqual([]);
+      expect(meets).toBeGreaterThan(3000);
+      for (const top of [11, 12, 13]) {
+        const held = tilesOf(claim(top), top);
+        expect(held, `top ${top}`).toBeLessThan(0.86 * box(top));
+      }
+      expect(tilesOf(claim(z), z)).toBeLessThan(1.08 * meets);
+    });
   });
 });
 
@@ -181,46 +270,51 @@ describe("claimMeets", () => {
     }
   });
 
-  // Mutation: round `claimAt`'s `at` outward (`range[0] >> d` for the near
-  // edge, `range[2] >> d` for the far), and a tile only partly over the claim is
-  // told it is the claim's.
-  it("holds a tile of a shallower zoom exactly when it is wholly inside a range", () => {
+  // Mutation: cut `claimAt`'s far edge a tile short (`(range[2] >> d) - 1`),
+  // or round its near edge inward, and a tile only partly over the claim is
+  // told it is not the claim's: the region's archive holds it whole, the margin
+  // filled from the world, and the world's tile is left out where the claim is.
+  it("holds a tile of a shallower zoom where it meets a range", () => {
     const [range] = regionClaim(SIM_NZ, layerIn(SIM_NZ, "slope")!);
     let held = 0;
     let partly = 0;
+    let outside = 0;
     for (const z of [8, 10, 12, 13, 14, 15]) {
       const s = CLAIM_ZOOM - z;
-      const [x0, y0, x1, y1] = claimAt(range!, z, "out")!;
+      const [x0, y0, x1, y1] = claimAt(range!, z);
       for (let x = x0 - 1; x <= x1 + 1; x++)
         for (let y = y0 - 1; y <= y1 + 1; y++) {
+          const meets =
+            x << s <= range![2] &&
+            ((x + 1) << s) - 1 >= range![0] &&
+            y << s <= range![3] &&
+            ((y + 1) << s) - 1 >= range![1];
+          expect(claimMeets([range!], z, x, y), `z${z} ${x},${y}`).toBe(meets);
           const inside =
             x << s >= range![0] &&
             ((x + 1) << s) - 1 <= range![2] &&
             y << s >= range![1] &&
             ((y + 1) << s) - 1 <= range![3];
-          expect(claimMeets([range!], z, x, y), `z${z} ${x},${y}`).toBe(inside);
-          if (inside) held++;
-          else if (
-            x << s <= range![2] &&
-            ((x + 1) << s) - 1 >= range![0] &&
-            y << s <= range![3] &&
-            ((y + 1) << s) - 1 >= range![1]
-          )
-            partly++;
+          if (!meets) outside++;
+          else if (inside) held++;
+          else partly++;
         }
     }
-    // Floors: tiles inside, and tiles only partly over, were both checked.
+    // Floors: tiles inside, tiles only partly over and tiles outside were all checked.
     expect(held).toBeGreaterThan(50);
     expect(partly).toBeGreaterThan(10);
+    expect(outside).toBeGreaterThan(10);
   });
 
-  // Mutation: return the range's tiles unrounded for a range smaller than a
-  // tile (drop the `at[0] <= at[2]` test in `claimAt`), and a z8 tile is
-  // claimed by a range of a few z15 tiles, as an inverted range.
-  it("holds no tile of a zoom a range is smaller than", () => {
-    expect(claimAt([31784, 20851, 31795, 20865], 8)).toBeNull();
+  // Mutation: return null from `claimAt` for a range smaller than a tile
+  // (restore the inward rounding), and a z8 tile a few z15 tiles lie in is the
+  // world's, where the region's archive holds it whole.
+  it("holds every tile of a zoom a small range meets", () => {
+    expect(claimAt([31784, 20851, 31795, 20865], 8)).toEqual([
+      248, 162, 248, 163,
+    ]);
     expect(claimAt([31784, 20851, 31795, 20865], 13)).toEqual([
-      7946, 5213, 7948, 5215,
+      7946, 5212, 7948, 5216,
     ]);
     expect(claimAt([31784, 20851, 31795, 20865], 15)).toEqual([
       31784, 20851, 31795, 20865,
@@ -244,17 +338,19 @@ describe("terrainTileSource", () => {
       expect(answer(key, KAUAERANGA, 13)).toBe("statewide");
     });
 
-    // Mutation: hold a tile where it meets the claim at every zoom (the old
-    // rule: `claimAt` rounding outward in `claimMeets`), and a world tile only
-    // partly over a region 0.1 degrees across is replaced by one that is mostly
-    // blank.
-    it(`reads a ${key} tile only partly over the region from the world`, () => {
-      for (const z of [8, 9, 10, 11])
-        expect(answer(key, MAKARORA, z), `z${z}`).toBe("world");
-      // The grown claim of each ring holds a whole tile from z12.
-      expect(answer(key, KAUAERANGA, 11)).toBe("world");
-      expect(answer(key, KAUAERANGA, 12)).toBe("statewide");
-      expect(answer(key, MAKARORA, 12)).toBe("statewide");
+    // Mutation: hold a tile only where it lies wholly inside a range (the
+    // inward rounding in `claimAt`), and a world tile only partly over a
+    // region 0.1 degrees across replaces the region's, which holds that tile
+    // whole, with the margin filled from the world.
+    it(`reads a ${key} tile only partly over the region from the region, at every zoom`, () => {
+      for (const z of [8, 9, 10, 11, 12])
+        for (const at of [MAKARORA, KAUAERANGA])
+          expect(answer(key, at, z), `z${z}`).toBe("statewide");
+      // The next tile east of Makarora's at z8 (1.4 degrees wide) meets no claim.
+      const { x, y } = tileAt(MAKARORA[0], MAKARORA[1], 8);
+      expect(
+        terrainTileSource(SIM_NZ, WORLD_WITH_SLOPE, [], key, 8, x + 1, y),
+      ).toBe("world");
     });
 
     // Mutation: grow the claim to z15 tiles whatever the world's deepest zoom

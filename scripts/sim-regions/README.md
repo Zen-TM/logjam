@@ -38,8 +38,10 @@ A simulated region's heights and slope are filled past its own data with the
 world's heights (`topo/margin_fill.py`, [ADR 0055](../../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)),
 so the world is built first whatever `--only` names, and the archives as built
 stay in `out/work/<id>-raw/`: the slope and the contours are cut from those, and
-the final paths hold the filled ones. Keep `out/work/` until the build is done;
-`--force` clears it and rebuilds in order.
+the final paths hold the filled ones. A filled archive that is newer than the
+archive it is filled from and the world's is left alone; rebuilding the world
+does not refill a region on its own, so `--force` (which clears `out/work/` and
+rebuilds in order) after a new world. Keep `out/work/` until the build is done.
 
 `out/master/` has the layout the CDN serves (`master/dem/…`, `master/contours/…`,
 `master/basemap/…`); `out/places/` the OpenStreetMap files and the registries

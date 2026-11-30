@@ -50,14 +50,45 @@ def sim_regions_on(env=None) -> bool:
     return True
 
 
-def _load() -> list:
+def _load(key: str = "regions") -> list:
     with open(REGIONS_FILE, encoding="utf-8") as f:
-        every = json.load(f)["regions"]
+        every = json.load(f)[key]
     on = sim_regions_on()
     return [r for r in every if on or not r.get("sim")]
 
 
 REGIONS = _load()
+
+
+# Where the heights archive as it was built is kept once `margin_fill.py` has
+# filled the one at `archivePath`: the same key under this prefix, in the topo
+# bucket. A sharpened area's contours are filled from it (sharpen.py).
+AS_BUILT_PREFIX = "as-built/"
+
+
+def as_built_path(archive_path: str) -> str:
+    return AS_BUILT_PREFIX + archive_path
+
+
+def world() -> dict:
+    """The world the regions are drawn over: the simulated one with
+    SIM_REGIONS=1, else prod's (`WORLD` in shared/src/regions.ts). Both are in
+    regions.json, as `worlds`, because the fill checks the archive it is given
+    against the one declared."""
+    return _load("worlds")[-1]
+
+
+def world_fill_credit(region: dict, world_region=None) -> "str | None":
+    """The credit of the world's heights where `region`'s heights archive holds
+    them past its own data: set where the region declares its archive filled
+    (`margin`) and the world declares heights, else None. `worldFillCredit` in
+    shared/src/regions.ts is the same rule (tests/test_regions.py
+    `TestWorldFillCredit`)."""
+    theirs = (world_region or world())["terrain"].get("heights")
+    mine = region["terrain"].get("heights")
+    if not theirs or not mine or not mine.get("margin"):
+        return None
+    return theirs["credit"]
 
 
 def region(region_id: str) -> dict:

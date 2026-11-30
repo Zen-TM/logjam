@@ -290,18 +290,26 @@ public Terrarium tiles. It has two optional parts:
   world has no archive of its own").
 - **A margin in every region's heights and slope.** The world's heights fill each
   region's heights and slope archives past the region's own data, out to whole
-  tiles of the world's deepest zoom, so the world tier meets the region with no
-  blank between ([ADR 0055](../decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)).
-  When a world archive exists, declare it and fill every region with it as one
-  change, NSW's included: the clients read each region's claim as the filled
-  tiles the moment the world declares heights, so a region not yet filled and
-  published draws nothing across its margin. Cut each region's slope and
-  contours first (both refuse a filled archive), run
-  `python3 topo/margin_fill.py --region <id> --world <world heights> --heights <heights> --slope <slope> --out <dir>`
-  in the worker image for each ([README](../../topo/README.md#filling-a-regions-margin-with-the-worlds-heights)),
-  and publish the results over the originals. The fill is a rerun whenever the
+  tiles of the world's deepest zoom along the region's borders, so the world tier
+  meets the region with no blank between
+  ([ADR 0055](../decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)).
+  When a world archive exists, declare it, set `margin: true` on each region's
+  `heights` and `slope` (`regions.test.ts` fails until you do), run
+  `npm run topo-regions` in `shared/`, and fill every region with it as one change,
+  NSW's included: the clients read each region's claim as the filled tiles the
+  moment the world declares heights, so a region not yet filled and published
+  draws nothing across its margin. Keep each archive as it was built, cut each
+  region's slope and contours from those (both refuse a filled archive), and fill
+  from them with
+  `python3 topo/margin_fill.py --all --world <world heights> --in <dir of the archives as built> --out <dir>`
+  in the worker image ([README](../../topo/README.md#filling-a-regions-margin-with-the-worlds-heights)),
+  or `--region <id> --heights … --slope …` for one. Publish the results over the
+  originals, and keep the archives as built at `as-built/` under the same key in
+  the topo bucket (`regions.as_built_path`): a sharpened area's contours are
+  filled from them. The fill is a rerun from the archives as built whenever the
   world's archive changes. Guards: `topo/tests/test_margin_fill.py`,
-  `shared/src/terrainTiers.test.ts`.
+  `shared/src/terrainTiers.test.ts`, `shared/src/regions.test.ts` ("the fill
+  state").
 - **`vector`**: the cut a map draws where no region is in view (`vectorsTouching`;
   guard: `regions.test.ts`, "falls to the world's archive only where no region is
   in view").

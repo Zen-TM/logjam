@@ -21,12 +21,9 @@ archive holds heights a little past its data and no more. Two blanks followed.
   the claim meets at z15 and deeper, so up to one world tile (about 4.5 km at
   z13) round a region is blank. Logjam Web draws the world's coarser tile there.
 
-A fill of the region's no-data pixels from the world's tile at draw time was
-rejected: Logjam GPS would decode, fill and re-encode PNGs in JavaScript for a
-ring of tiles at every zoom. `topo/sharpen.py` already fills a sharpened area's
-gaps from the region's heights at build time (`fill`, `block_grids`), with the
-slope computed over the area's own ground first, so the seam is not read as a
-cliff.
+`topo/sharpen.py` already fills a sharpened area's gaps from the region's heights
+at build time (`fill`, `block_grids`), with the slope computed over the area's
+own ground first, so the seam is not read as a cliff.
 
 ## Decision
 
@@ -35,64 +32,95 @@ cliff.
   region's claim meets, where a pixel the region has no height for is the
   world's height there (the world's tile at that zoom, or below the world's
   deepest zoom its deepest tile read bilinearly: a smooth surface, no new
-  detail). A tile with no such pixel is copied byte for byte. The slope archive
-  keeps the region's own slope, and a pixel it has none for is Horn's slope over
-  the world's heights, as `sharpen.block_grids` does for an area. Guards, in
+  detail). A tile with no such pixel is copied byte for byte, and so is every
+  tile of the archive outside the claim. The slope archive keeps the region's
+  own slope, and a pixel it has none for is Horn's slope over the world's
+  heights, as `sharpen.block_grids` does for an area. Guards, in
   `topo/tests/test_margin_fill.py`: `TestFillTile`
   (`test_a_height_the_region_has_stands_and_the_rest_is_the_worlds`,
   `test_a_slope_the_region_has_stands_and_the_rest_is_horn_over_the_world`) and
   `TestFillArchive` (`test_the_regions_own_pixels_are_byte_identical`,
-  `test_a_margin_pixel_is_the_worlds_height_there`).
-- **The claim is grown to whole tiles of the world's deepest zoom.** Each border
-  ring's box, cut to the archive's coverage, is grown out to whole tiles of the
-  world's deepest zoom, never finer than z15 (`regionClaim`). One declaration
-  serves both clients and the build: `shared/src/__fixtures__/margin-claims.json`
-  is read by `shared/src/terrainTiers.test.ts` ("holds the boxes
+  `test_a_margin_pixel_is_the_worlds_height_there`,
+  `test_a_tile_of_the_regions_past_the_claim_is_kept_as_it_is`).
+- **The claim is whole tiles of the world's deepest zoom along the borders.**
+  For each border ring, cut to the archive's coverage, `regionClaim` takes the
+  tiles of the world's deepest zoom (never finer than z15) the ring meets, and
+  cuts the rows of them into at most `CLAIM_STRIPS` (four) rectangles, the cut
+  that holds the fewest tiles. The rectangles, not the tiles one by one, are
+  what a map source is cut to: on Logjam GPS every disjoint rectangle is a source
+  at each zoom. One declaration serves both clients and the build:
+  `shared/src/__fixtures__/margin-claims.json` is read by
+  `shared/src/terrainTiers.test.ts` ("holds the rectangles
   topo/margin_fill.py writes tiles for (the shared cases)") and by
   `topo/tests/test_margin_fill.py`
-  (`TestClaim.test_the_boxes_are_the_ones_the_clients_route_by`).
-- **A tile is the region's wherever its archive holds it.** From z15 a tile is
-  the region's where it meets the claim, shallower only where it lies wholly
-  inside it, and a claim of whole world tiles splits none of them, so on both
-  clients the world's coarser tile is left out exactly where the claim is and no
-  tile is blank or shaded twice. Guards: `terrainTiers.test.ts` ("reads a
-  hillshade tile of the margin from the region at z15 and deeper, whole world
-  tiles at a time", and its slope twin), `terrainRouter.test.ts` ("reads the
-  margin the region's archive holds from the region, and the ground past it from
-  the world"), `sourceResolver.test.ts` ("leaves no ground between the region's
-  z15 source and the world's top tiles").
+  (`TestClaim.test_the_rectangles_are_the_ones_the_clients_route_by`), which hold
+  NSW's declared border to the same three zooms; the cap by "cuts a ring into at
+  most CLAIM_STRIPS rectangles" and `TestClaim.test_nsws_ring_is_at_most_the_cap_rectangles`,
+  the ground by "holds well under the box round the ring, and little over the
+  tiles the ring meets".
+- **A tile is the region's wherever it meets the claim.** The region's archive
+  holds every such tile whole, at every zoom, so on both clients a tile of any
+  zoom is the region's where it meets the claim and the world's where it does
+  not, and a claim of whole world tiles splits none of them: the world's
+  coarser tile is left out exactly where the claim is and no tile is blank or
+  shaded twice. Guards: `terrainTiers.test.ts` ("holds a tile of a shallower
+  zoom where it meets a range", "reads a hillshade tile of the margin from the
+  region at z15 and deeper, whole world tiles at a time" and its slope twin),
+  `terrainRouter.test.ts` ("reads the margin the region's archive holds from the
+  region, and the ground past it from the world"), `sourceResolver.test.ts`
+  ("leaves no ground between the region's z15 source and the world's top
+  tiles", "keeps NSW's hillshade to a bounded number of map sources").
 - **Where the world declares no heights nothing is filled.** Prod's world
   declares none, so over New South Wales every archive, source and request is
   what it was. Guards: `terrainTiers.test.ts` ("answers as terrainTileArchive
   does where the world has no archive"), `sourceResolver.test.ts` ("draws NSW's
   archive whole where the world declares nothing").
+- **What is filled is declared, and the fill refuses what was not declared.** A
+  region's heights and slope say `margin: true` (`TerrainArchive.margin`) in the
+  same change that declares the world's heights. `regions.test.ts` ("declares a
+  region's heights and slope filled exactly where its world declares heights")
+  fails when one is not, `margin_fill.py` writes an archive only where it is
+  (`test_an_archive_not_declared_filled_is_refused`), and exits unless the world's
+  archive stops at the zoom the declaration says the clients cut the claim at
+  (`test_a_world_that_stops_where_the_declaration_does_not_say_is_refused`).
 - **What is the region's follows its borders, never the filled archive.** The
   offer and `regionInView`, the export region (`areaExportRegion`,
   `export_region`), the sharpen region (`regionOfArea`), the contour spec and
   the licence list read the region's borders or declaration, and none reads an
-  archive's coverage or its tiles to say where the region's data is. A margin
-  pixel is the world's, so every reader that shows an archive's pixels credits
-  the world's heights beside the region's (`worldFillCredit`): the elevation
-  readout and a sharpened area (`demCredits`), a printed sheet
-  (`SheetTerrain.worldCredit`), a saved clip offline, and an export, whose
-  credit is the archive's own, which `margin_fill.py` writes with both. Guards:
-  `demSources.test.ts` ("credits the world's heights beside a region's, where the
-  world declares them"), `sheetTerrain.test.ts` ("names the world's heights where
-  the world declares them, and nothing for prod's"), `terrain.test.ts` ("credits
-  the world's heights beside the region's for the layers shaded from them"),
-  `sourceResolver.test.ts` ("credits the world's heights on a saved clip,
-  offline only"), `test_margin_fill.py`
-  (`TestFillArchive.test_it_says_it_is_filled_and_credits_both`).
-- **A filled archive is never cut from, and contours are not filled.** The slope
-  and the contours are cut from the archive as it was built:
-  `build_nsw_dem.refuse_filled` stops either on an archive that carries the
-  `margin` metadata (a slope cut from filled heights reads a false cliff where
-  the two surfaces meet; contours would draw lines over ground the region has no
-  data for), held by `test_margin_fill.py`
-  (`TestFillArchive.test_a_filled_archive_is_not_cut_from`), and
-  `scripts/sim-regions/build.py` cuts them from the raw archive
-  (`topo/tests/test_sim_regions_build.py`: `TestMargin`). Contours keep
-  following the region's own data and its contour spec.
+  archive's coverage or its tiles to say where the region's data is. So does
+  every reading of a height: a region's own source answers a position only inside
+  its borders (`demSourceCovers`), and past them the next source answers under
+  its own id, so a climb, a track crossing the border and a point slope are never
+  read from the world's heights and named, ranked or levelled as the region's
+  survey. Guards: `demSources.test.ts` (the describe "a region's source answers
+  inside the region's borders").
+- **A margin pixel is the world's, and the credit says so where a pixel can be
+  in the file.** Every reader that shows an archive's pixels credits the world's
+  heights beside the region's (`worldFillCredit`, for the layer's own archive):
+  the hillshade, slope and 3D heights on both clients, online and offline, with
+  or without a tier of the world's own (`terrainEntries.test.ts`, `terrainSource.test.ts`,
+  `sourceResolver.test.ts` "credits the world's heights on the region's hillshade
+  and slope, online and offline"), the elevation readout and a sharpened area
+  (`demCredits`), and a printed sheet (`SheetTerrain.worldCredit`;
+  `credits.test.ts`, "is never below the block of what really drew, with the
+  world's credit beside the region's"). An area export includes the margin at
+  world quality, heights and slope (contours are never filled), and names both
+  sources in its credit exactly when its box reaches past the region's borders
+  (`area_export.margin_credit`; `test_area_export.py` `TestMarginCredit`).
+- **A filled archive is never cut from, filled again, or read for contours.**
+  The slope and the contours are cut from the archive as it was built, and a
+  fill is made from it: `build_nsw_dem.refuse_filled` stops each on an archive
+  that carries the `margin` metadata (`TestFillArchive`:
+  `test_a_filled_archive_is_not_cut_from`, `test_a_filled_archive_is_not_filled_again`;
+  `test_an_archive_with_no_margin_is_cut_from_as_before` holds today's archives
+  accepted). The as-built archives are kept, at `regions.as_built_path` in the
+  topo bucket, and the fill reruns from them whenever the world's archive changes.
+  A sharpened area's heights and slope may be the world's past the region's data,
+  but its contour grid is filled from the as-built heights, so no contour is drawn
+  over ground the region has no data for
+  (`test_sharpen.py` `TestBlockGrids.test_contours_never_follow_the_worlds_heights_past_the_regions_data`,
+  `TestContourSource`). Contours are not filled and follow the region's own data
+  and contour spec.
 
 ## Consequences
 
@@ -101,21 +129,34 @@ cliff.
   claim now says what the archive holds. Neither client decodes a tile. The margin
   shows what the world tier would have shown, so the only step in detail is at the
   region's real edge.
-- **Negative:** a region's archives are bigger. Each holds the claim, a box per
-  border ring grown to world tiles, at every zoom the archive has, with the
-  world's heights resampled to the region's deepest zoom: a smooth surface that
-  adds bytes and no information. For NSW the claim is nearly the whole of its
-  coverage box, which takes in sea and the neighbouring states (an estimate: the
-  fill is not run for NSW, and no archive was sized).
+- **Negative:** a region's archives are bigger. Each holds the claim at every
+  zoom the archive has, with the world's heights resampled to the region's
+  deepest zoom: a smooth surface that adds bytes and no information. The claim
+  follows the declared border, which is drawn a little outside the real one, so
+  it can take in sea and a neighbour's ground inside the ring. For NSW it is
+  0.84 of the box round the ring at four rectangles (0.81 for the tiles the ring
+  meets, one by one), and the ring itself reaches out to sea. PR #1140's body has
+  the measured figures.
+- **Negative:** the claim is at most four rectangles per ring, which is what
+  keeps a map source count down on Logjam GPS (for NSW's hillshade, 76 sources
+  from z8 to z14 where one box gives 35), and it costs ground the exact tiles would not hold. A cap of
+  eight saved 2 % more ground for 43 more sources.
 - **Negative:** the archives of a region and its world must be published
   together. The clients read the claim as filled the moment the world declares
   heights, so a region declared against a world but not yet refilled draws
   nothing across its margin. `docs/operations/adding-a-region.md` says to declare
-  the world's heights and refill every region as one change, and to refill again
-  whenever the world's archive changes.
-- **Negative:** the credit names the world beside the region wherever it is
-  attached to an archive's pixels, including over ground wholly inside the
-  region's data, because no reader can tell which pixel is which.
+  the world's heights and `margin: true` and refill every region as one change,
+  and to refill again whenever the world's archive changes; the dev stack's NSW,
+  beside the simulated world, is not refilled and shows that blank.
+- **Negative:** the margin's slope is Horn's over the world's heights at each
+  zoom the archive has, which is gentler than the region's own slope at the
+  coarse zooms, where the region's slope is a maximum over its pyramid; and a z16
+  or z17 tile of the margin is filled from a z13 world, a smooth surface with no
+  detail.
+- **Negative:** the credit names the world wherever it is attached to an
+  archive's pixels, including over ground wholly inside the region's data,
+  because no reader can tell which pixel is which. An area export is the
+  exception: it knows its box.
 - **Neutral:** a hole in a region's data inside its borders is filled too, and
   reads as the region's, with both credits.
 
@@ -124,8 +165,8 @@ cliff.
 - **Fill a region tile's no-data pixels from the world's tile at draw time.** The
   same result with nothing rebuilt. Rejected: Logjam Web would decode both tiles
   in its protocol handler, and Logjam GPS, which has no per-tile hook, would
-  decode PNGs by hand (`mobile/src/offline/demPng.ts`), fill and re-encode them in
-  JavaScript, for a ring of tiles at every zoom.
+  decode PNGs by hand (`mobile/src/offline/demPng.ts`), fill and re-encode them
+  in JavaScript, for a ring of tiles at every zoom.
 - **Round the world's holes inward** (the world's tile is left out only where the
   claim wholly holds it). Rejected: the world's coarser tile is then drawn under
   the region's z15 tiles over the strip between, two shadings.
@@ -138,3 +179,12 @@ cliff.
   coarser there. The margin is the world's by design.
 - **Grow the claim from the archive's coverage box with no ring boxes.** One box
   round New Zealand's two islands would hold the sea between them.
+- **One box round each ring.** Simple, and what the claim was. Rejected: for NSW it
+  holds 1.2 times the ground of the tiles the ring meets, the neighbouring states
+  with it, in an archive that is that much bigger.
+- **The tiles the ring meets, row by row.** The least ground. Rejected: on Logjam
+  GPS each row is a rectangle and so a source at every zoom: twelve rectangles
+  already gave 165 sources for NSW, where four give 80.
+- **Read a region's heights wherever its archive has tiles.** Rejected: the margin
+  is the world's 30 m heights, so a climb read there would be stored and ranked as
+  the region's survey, and a point slope drawn from them.

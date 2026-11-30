@@ -651,15 +651,17 @@ MARGIN_KEY = "margin"
 
 
 def refuse_filled(reader, product: str) -> None:
-    """Stop `product` being cut from a height archive that `margin_fill.py` has
+    """Stop `product` being made from an archive that `margin_fill.py` has
     filled: past the region's own data it holds the world's heights, so a slope
-    cut from it reads a false cliff where the two surfaces meet, and contours
-    from it draw lines over ground the region has no data for. Both are cut from
-    the archive as it was built (tests/test_margin_fill.py
-    `TestFillArchive.test_a_filled_archive_is_not_cut_from`)."""
+    cut from it reads a false cliff where the two surfaces meet, contours from
+    it draw lines over ground the region has no data for, and a second fill
+    would keep the first one's margin. Each is made from the archive as it was
+    built (tests/test_margin_fill.py `TestFillArchive`:
+    `test_a_filled_archive_is_not_cut_from`,
+    `test_a_filled_archive_is_not_filled_again`)."""
     if MARGIN_KEY in reader.metadata():
         sys.exit(
-            f"{product} is cut from a height archive as it was built, and this one "
+            f"{product} is made from an archive as it was built, and this one "
             "holds the world's heights past the region's data (margin_fill.py)"
         )
 

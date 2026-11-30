@@ -34,6 +34,7 @@ import {
   REGIONS_WITH_SIMULATED,
   regionAt,
   regionBounds,
+  regionHolds,
   regionInView,
   regionOfArea,
   regionsOf,
@@ -44,6 +45,7 @@ import {
   vectorArchiveAt,
   vectorsTouching,
   WORLD,
+  WORLDS_WITH_SIMULATED,
   worldFillCredit,
   type LonLatBox,
   type Region,
@@ -1059,21 +1061,108 @@ describe("layerIn", () => {
 });
 
 describe("worldFillCredit", () => {
-  // Mutations: drop the `region.id === world.id` test, and the world is told
-  // its own archive holds the world's heights twice; drop the `!heights`
-  // test, and prod's world, which declares none, reads a credit off nothing.
-  it("is the world's heights credit for a region, and nothing for the world, no region or a world without heights", () => {
+  // Mutations: drop the `!heights` test, and prod's world, which declares
+  // none, reads a credit off nothing; drop the `margin` test, and a region
+  // whose archive is not declared filled (NSW beside the simulated world, or
+  // the world itself) is credited a margin it has none of.
+  it("is the world's heights credit for a region whose archive is declared filled, and nothing else", () => {
     const heights = SIM_WORLD.terrain.heights!;
     expect(worldFillCredit(SIM_NZ, SIM_WORLD)).toEqual({
       credit: heights.credit,
       creditHtml: heights.creditHtml,
     });
-    expect(worldFillCredit(NSW_REGION, SIM_WORLD)).not.toBeNull();
+    expect(worldFillCredit(SIM_NZ, SIM_WORLD, "slope")).not.toBeNull();
+    expect(worldFillCredit(NSW_REGION, SIM_WORLD)).toBeNull();
     expect(worldFillCredit(SIM_WORLD, SIM_WORLD)).toBeNull();
     expect(worldFillCredit(null, SIM_WORLD)).toBeNull();
     // Prod's world (the default unless the switch is on) declares none.
     expect(layerIn(WORLD, "heights")).toBeNull();
     expect(worldFillCredit(NSW_REGION)).toBeNull();
+    expect(worldFillCredit(SIM_NZ, WORLDS_WITH_SIMULATED[0])).toBeNull();
+  });
+
+  // Mutation: read `layer`'s archive as the heights whatever it is (`"heights"`
+  // for `layer` in `worldFillCredit`), and a region whose slope alone is not
+  // filled is credited for it.
+  it("asks the archive of the layer it credits", () => {
+    const unfilled: Region = {
+      ...SIM_NZ,
+      terrain: {
+        ...SIM_NZ.terrain,
+        slope: { ...SIM_NZ.terrain.slope!, margin: undefined },
+      },
+    };
+    expect(worldFillCredit(unfilled, SIM_WORLD, "heights")).not.toBeNull();
+    expect(worldFillCredit(unfilled, SIM_WORLD, "slope")).toBeNull();
+  });
+});
+
+describe("the fill state", () => {
+  // Mutations: drop `margin` from a simulated region's heights in
+  // `simTerrain`, or declare heights in prod's world (`EMPTY_WORLD`) and leave
+  // NSW's archives as they are: the clients then read a claim of filled tiles
+  // that nobody wrote.
+  it("declares a region's heights and slope filled exactly where its world declares heights", () => {
+    const [prod, simulated] = WORLDS_WITH_SIMULATED;
+    let checked = 0;
+    for (const region of REGIONS_WITH_SIMULATED) {
+      const world = SIM_REGIONS.includes(region) ? simulated : prod;
+      const filled = layerIn(world, "heights") !== null;
+      for (const key of ["heights", "slope"] as const) {
+        const archive = layerIn(region, key);
+        if (!archive) continue;
+        expect(
+          archive.margin === true,
+          `${region.id} ${key} beside ${world.id}${filled ? "'s heights" : ", which has none"}: declare \`margin: true\` on it in the same change that declares the world's heights, and refill it (topo/margin_fill.py, ADR 0055)`,
+        ).toBe(filled);
+        checked++;
+      }
+    }
+    // Floors: both worlds were met, and a region of each kind in them.
+    expect(checked).toBeGreaterThanOrEqual(6);
+    expect(layerIn(prod, "heights")).toBeNull();
+    expect(layerIn(simulated, "heights")).not.toBeNull();
+  });
+
+  // Mutation: declare the simulated world's hillshade at another maxzoom than
+  // its heights are read at, and the claim the clients cut and the tiles the
+  // fill writes (cut at the heights archive's zoom) stop agreeing.
+  it("cuts every world's tiers at the zoom its heights are read at", () => {
+    let checked = 0;
+    for (const world of WORLDS_WITH_SIMULATED) {
+      const heights = layerIn(world, "heights");
+      if (!heights) continue;
+      for (const key of ["hillshade", "slope"] as const) {
+        const tier = layerIn(world, key);
+        if (!tier) continue;
+        expect(tier.maxzoom, `${world.id} ${key}`).toBe(heights.sampleZoom);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("regionHolds", () => {
+  // Mutations: test only `inRing` (the east and north edges are out), or
+  // another region's rings (`regions[0]`).
+  it("holds a point of the region's ring, edges included, and no other", () => {
+    const [south] = SIM_NZ.borders;
+    const lons = south!.map(([lon]) => lon);
+    const lats = south!.map(([, lat]) => lat);
+    const mid: [number, number] = [
+      (Math.min(...lons) + Math.max(...lons)) / 2,
+      (Math.min(...lats) + Math.max(...lats)) / 2,
+    ];
+    expect(regionHolds(SIM_NZ, ...mid)).toBe(true);
+    // The ring's own east and north edges.
+    expect(regionHolds(SIM_NZ, Math.max(...lons), mid[1])).toBe(true);
+    expect(regionHolds(SIM_NZ, mid[0], Math.max(...lats))).toBe(true);
+    expect(regionHolds(SIM_NZ, ...mid)).toBe(
+      regionAt(...mid, [SIM_NZ]) === SIM_NZ,
+    );
+    expect(regionHolds(SIM_UTAH, ...mid)).toBe(false);
+    expect(regionHolds(SIM_NZ, 172.5, -40.5)).toBe(false);
   });
 });
 

@@ -186,16 +186,18 @@ read, none of them a location.)
   answers every tile of the region in view: the first sharpened area that holds
   it, else the region's archive where the tile is the region's claim (a box
   round each border ring, cut to the archive's coverage: `regionClaim`; updated
-  2026-11-30: and grown to whole tiles of the world's deepest zoom, in the next
-  Update), else
+  2026-11-30: whole tiles of the world's deepest zoom along each ring, in the
+  next Update), else
   the world's, so the world tier stays drawn round a region's ground and no
   pixel is shaded twice. From z15 a tile is the claim's where it meets it;
-  shallower than z15 only where it lies wholly inside one box, because the
-  region's archive holds heights a little past its box and no more, so a
-  coarse tile it only partly covers is mostly blank and the world's is read
-  (updated 2026-11-30: the archive now holds such a tile whole, filled from the
-  world, but the rule stands: it is the world's tile there). A
-  region shows from the zoom where whole tiles fit inside it. A tile deeper
+  shallower than z15 it was the claim's only where it lay wholly inside one
+  box, because the region's archive held heights a little past its box and no
+  more, so a coarse tile it only partly covered was mostly blank and the
+  world's was read (updated 2026-11-30: the archive now holds such a tile whole,
+  filled from the world, so a tile of any zoom is the claim's where it meets
+  it, as the next Update says). A
+  region showed from the zoom where whole tiles fit inside it (updated
+  2026-11-30: from its first zoom). A tile deeper
   than the world's deepest zoom is the claim's exactly when its ancestor at
   that zoom is, because the world's tile cannot be cut finer (updated
   2026-11-30: a claim of whole world tiles splits none, so `claimMeets` takes
@@ -216,8 +218,7 @@ read, none of them a location.)
   Guards:
   `shared/src/terrainTiers.test.ts` ("terrainTileSource": "reads a hillshade
   tile inside the region from the region and one outside from the world";
-  "claimMeets": "holds a tile of a shallower zoom exactly when it is wholly
-  inside a range"),
+  "claimMeets": "holds a tile of a shallower zoom where it meets a range"),
   `frontend/src/components/map/terrainRouter.test.ts` ("the world tier under a
   region") and `mobile/src/map/sourceResolver.test.ts` ("puts the world tier
   round a region", "leaves no ground between the region's z15 source and the
@@ -226,12 +227,12 @@ read, none of them a location.)
   heights out to whole world tiles, and the claim is those tiles.** Where the
   world declares heights, `topo/margin_fill.py` writes each region's heights and
   slope archives with every pixel the region has no height for set to the
-  world's height there, for every tile the claim meets, and `regionClaim` grows
-  each border ring's box to whole tiles of the world's deepest zoom. The claim
-  then names exactly the tiles the region's archive holds, on both clients, so a
-  tile is the region's wherever the archive has it at z15 and deeper, the
-  world's coarser tile is left out only where the claim is, and no strip is
-  blank and no tile shaded twice. What the region's data is stays the borders':
+  world's height there, for every tile the claim meets, and `regionClaim` makes
+  the claim whole tiles of the world's deepest zoom along each border ring, in at
+  most four rectangles. The claim then names exactly the tiles the region's
+  archive holds, on both clients, so a tile of any zoom is the region's wherever
+  it meets the claim, the world's coarser tile is left out only where the claim
+  is, and no strip is blank and no tile shaded twice. What the region's data is stays the borders':
   the offer, `regionInView`, the export region, the sharpen region, the
   contours (not filled) and the licence list read borders or the declaration,
   never the archive's coverage, and every reader that shows an archive's pixels

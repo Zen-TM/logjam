@@ -7,12 +7,17 @@ region it lies in, at the survey's own cell, for a job the API marked to
 sharpen (`topo_jobs.sharpen`).
 
     sharpen.py ZIP OUT [--statewide-heights SRC] [--statewide-slope SRC]
-                       [--workers N] [--progress-file P] [--metrics-json P]
+                       [--contour-heights SRC] [--workers N] [--progress-file P] [--metrics-json P]
 
 SRC is a local `.pmtiles` path or `s3://bucket/key`; the default is the
 heights or the slope archive, in $S3_BUCKET_TOPO, of the region that holds the
 centre of the survey's ground (`upload_region`). The archives are called
-statewide below, after the first region's.
+statewide below, after the first region's. Where the region's archives are
+filled with the world's heights past its own data (`margin_fill.py`), the
+contours are still filled from the heights as they were built, which
+`--contour-heights` names (default: `regions.as_built_path` of the heights
+archive, in $S3_BUCKET_TOPO): a contour is never drawn over ground the region
+has no data for.
 OUT receives:
 
   heights.pmtiles   terrarium heights, z15 to zmax, a mean pyramid (ADR 0030)
@@ -234,6 +239,7 @@ def block_grids(
     first_row: int,
     zoom: int,
     margin: int = MARGIN_PX,
+    contour_heights: Optional[np.ndarray] = None,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """A block's heights and slope at `zoom`, and its filled heights with the
     margin kept (for contours).
@@ -243,14 +249,22 @@ def block_grids(
     Slope is Horn over the survey's ground alone, then filled: Horn over the
     filled heights would read the step where the two surfaces meet as a false
     slope (tests/test_sharpen.py `TestBlockGrids`).
+
+    The contour grid is the survey filled from `contour_heights`, the region's
+    heights as they were built, where `statewide_heights` is a filled archive:
+    past the region's own data that holds the world's heights, and contours are
+    never drawn over ground the region has no data for (ADR 0055;
+    tests/test_sharpen.py `TestBlockGrids`). With none given it is the same
+    fill as the heights.
     """
     filled = fill(ground, statewide_heights)
+    contour = filled if contour_heights is None else fill(ground, contour_heights)
     inner = slice(margin, -margin)
     ring = slice(margin - 1, -(margin - 1))
     rows = ground.shape[0] - 2 * margin
     slope = dem.horn_slope(ground[ring, ring], dem.pixel_size_m(first_row, rows, zoom))
     slope = fill(slope, statewide_slope[inner, inner])
-    return filled[inner, inner], slope, filled
+    return filled[inner, inner], slope, contour
 
 
 def rounding_at(layer: dem.Layer, z: int) -> dem.Layer:
@@ -890,10 +904,18 @@ def z15_mosaic(get: Callable[[int, int], Optional[np.ndarray]], bx: int, by: int
 _ctx: dict = {}
 
 
-def init_block_worker(heights: str, slope: str, ground: str, zmax: int, work: str):
+def init_block_worker(
+    heights: str,
+    slope: str,
+    ground: str,
+    zmax: int,
+    work: str,
+    contour_heights: Optional[str] = None,
+):
     _ctx.update(
         heights=open_archive(heights),
         slope=open_archive(slope),
+        built=open_archive(contour_heights) if contour_heights else None,
         ground=ground,
         zmax=zmax,
         work=Path(work),
@@ -975,9 +997,16 @@ def sharpen_block(block: Tuple[int, int, int]) -> int:
             _mem(mosaic, mosaic_bounds(bx, by)), outer, size + 2 * m, "bilinear"
         )
 
+    built = None
+    if _ctx.get("built") is not None:
+        mosaic = z15_mosaic(lambda x, y: statewide_tile(_ctx["built"], x, y), bx, by)
+        built = _warp(
+            _mem(mosaic, mosaic_bounds(bx, by)), outer, size + 2 * m, "bilinear"
+        )
+
     first_row = by * size
     heights, slope, filled = block_grids(
-        ground, up["heights"], up["slope"], first_row, zmax
+        ground, up["heights"], up["slope"], first_row, zmax, contour_heights=built
     )
 
     done = work / f"block-{i}.sqlite"
@@ -1205,6 +1234,28 @@ def fill_archives(region: dict, args) -> Tuple[str, str]:
     )
 
 
+def contour_archive_source(region: dict, args, heights: str) -> Optional[str]:
+    """Where the heights the contours are filled from are read: None when the
+    heights the area is filled from are the region's as built, else the archive
+    as it was built, named by `--contour-heights` or, where the region declares
+    its heights filled, kept in $S3_BUCKET_TOPO at `regions.as_built_path`. A
+    filled archive holds the world's heights past the region's own data, and
+    contours follow the region's own data alone (ADR 0055;
+    tests/test_sharpen.py `TestContourSource`)."""
+    if getattr(args, "contour_heights", None):
+        return args.contour_heights
+    if region["terrain"]["heights"].get("margin"):
+        bucket = os.environ.get("S3_BUCKET_TOPO", "")
+        built = regions.as_built_path(region["terrain"]["heights"]["archivePath"])
+        return f"s3://{bucket}/{built}"
+    if dem.MARGIN_KEY in open_archive(heights).metadata():
+        sys.exit(
+            "the heights archive is filled with the world's heights: name the "
+            "archive as it was built with --contour-heights"
+        )
+    return None
+
+
 def sharpen(args) -> dict:
     bench = pipeline.Benchmark()
     out = Path(args.out)
@@ -1241,6 +1292,7 @@ def sharpen(args) -> dict:
 
         blocks_dir = work / "blocks"
         blocks_dir.mkdir()
+        heights_src, slope_src = fill_archives(region, args)
         tile_count = 0
         with (
             bench.step("Tiles", key="tiles"),
@@ -1248,10 +1300,12 @@ def sharpen(args) -> dict:
                 args.workers,
                 initializer=init_block_worker,
                 initargs=(
-                    *fill_archives(region, args),
+                    heights_src,
+                    slope_src,
                     ground,
                     zmax,
                     str(blocks_dir),
+                    contour_archive_source(region, args, heights_src),
                 ),
             ) as pool,
         ):
@@ -1283,6 +1337,7 @@ def main() -> None:
     parser.add_argument("out")
     parser.add_argument("--statewide-heights")
     parser.add_argument("--statewide-slope")
+    parser.add_argument("--contour-heights")
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 2)
     parser.add_argument("--progress-file")
     parser.add_argument("--metrics-json")

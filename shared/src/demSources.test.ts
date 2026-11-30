@@ -22,11 +22,11 @@ import {
   type DemSource,
   type DemTileReader,
 } from "./demSources.js";
-import { demSlopeAt } from "./demSlope.js";
+import { demSlopeAt, demSlopeReading } from "./demSlope.js";
 import { DEM_TILE_SIZE } from "./demTiles.js";
 import { buildElevationProfile, densifyLineSegments } from "./elevation.js";
 import { sharpenedDemSource } from "./sharpen.js";
-import { layerIn, NSW_REGION, WORLD } from "./regions.js";
+import { layerIn, NSW_REGION, regionHolds, WORLD } from "./regions.js";
 import { SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
 
 describe("demTileUrl", () => {
@@ -340,6 +340,94 @@ describe("demSourceCovers", () => {
   // worldwide source answers for no position.
   it("covers every position for a source with no box", () => {
     expect(demSourceCovers(over(null), position(-179.5))).toBe(true);
+  });
+});
+
+// NSW's survey and the world's heights meet at its border, and the survey's
+// archive holds the world's heights in the margin past it (ADR 0055): a
+// position there is the world's, whatever the survey's coverage box says.
+describe("a region's source answers inside the region's borders", () => {
+  const nsw = NSW_REGION.dem[0]!;
+  // Inside NSW's ring, and past its south-east border in the box's coverage
+  // (the Victorian coast), a tile apart.
+  const INSIDE = { lon: 149.0, lat: -37.0, distanceM: 0 };
+  const PAST = { lon: 149.0, lat: -37.5, distanceM: 20_000 };
+  const [west, south, east, north] = nsw.coverage!;
+  const inBox = (p: { lon: number; lat: number }) =>
+    p.lon >= west && p.lon <= east && p.lat >= south && p.lat <= north;
+
+  // The survey's archive: 1000 m in the one tile of the position inside, and
+  // 1010 m (the world's height there) in the tile past the border; the world's
+  // own tiles read 1010 m everywhere.
+  const insideTile = (position: { lon: number; lat: number }) => {
+    const n = 2 ** nsw.sampleZoom;
+    return `${Math.floor(((position.lon + 180) / 360) * n)}/${Math.floor(
+      ((1 - Math.asinh(Math.tan((position.lat * Math.PI) / 180)) / Math.PI) /
+        2) *
+        n,
+    )}`;
+  };
+  const reader: DemTileReader = async (src, tiles) =>
+    new Map(
+      tiles.map((t) => [
+        `${t.tileX}/${t.tileY}`,
+        new Float32Array(DEM_TILE_SIZE * DEM_TILE_SIZE).fill(
+          src.id === nsw.id && `${t.tileX}/${t.tileY}` === insideTile(INSIDE)
+            ? 1000
+            : 1010,
+        ),
+      ]),
+    );
+
+  // Mutation: drop the `regionHolds` test from `demSourceCovers`, and a
+  // position past the border but inside the box is answered by the survey.
+  it("covers a position inside the border and not one past it that the box holds", () => {
+    expect(regionHolds(NSW_REGION, INSIDE.lon, INSIDE.lat)).toBe(true);
+    expect(regionHolds(NSW_REGION, PAST.lon, PAST.lat)).toBe(false);
+    // The premise: the box alone would hold both.
+    expect(inBox(INSIDE) && inBox(PAST)).toBe(true);
+    expect(demSourceCovers(nsw, INSIDE)).toBe(true);
+    expect(demSourceCovers(nsw, PAST)).toBe(false);
+  });
+
+  // Mutation: as above; a height read there is then named, stored and ranked as
+  // the survey's ("nsw-5m"), and a recording's source reads "NSW 5 m terrain data".
+  it("reads a position past the border under the world's id and rank", async () => {
+    const dem = await sampleDem([INSIDE, PAST], reader, [nsw, TERRARIUM]);
+    expect(dem.sourceIds).toEqual([nsw.id, TERRARIUM.id]);
+    expect(climbRank(dem.sourceIds[1]!)).toBeGreaterThan(climbRank(nsw.id));
+    expect(isFinerClimbSource(nsw.id, dem.sourceIds[1])).toBe(true);
+  });
+
+  // Mutation: as above, and the track crosses into filled ground reading as
+  // one source: the seam's step is skipped, and the 10 m between the survey
+  // and the world is counted as climb.
+  it("keeps the seam levelling where a track crosses the border", async () => {
+    const dem = await sampleDem([INSIDE, PAST], reader, [nsw, TERRARIUM]);
+    expect(dem.heights).toEqual([1000, 1010]);
+    expect(dem.levelled).toEqual([1000, 1000]);
+  });
+
+  // Mutation: as above, and a point slope is read from the world's 30 m
+  // heights, labelled as the survey's.
+  it("gives no point slope from the survey past the border", async () => {
+    const ramp: DemTileReader = async (_src, tiles) =>
+      new Map(
+        tiles.map((t) => [
+          `${t.tileX}/${t.tileY}`,
+          new Float32Array(DEM_TILE_SIZE * DEM_TILE_SIZE).map(
+            (_, i) => 3 * (i % DEM_TILE_SIZE),
+          ),
+        ]),
+      );
+    const there = await demSlopeReading(INSIDE.lon, INSIDE.lat, ramp, [
+      nsw,
+      TERRARIUM,
+    ]);
+    expect(there?.sourceId).toBe(nsw.id);
+    expect(
+      await demSlopeReading(PAST.lon, PAST.lat, ramp, [nsw, TERRARIUM]),
+    ).toBeNull();
   });
 });
 

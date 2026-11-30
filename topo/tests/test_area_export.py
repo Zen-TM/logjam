@@ -38,6 +38,7 @@ from area_export import (  # noqa: E402
     area_from,
     credit_line,
     export_zoom,
+    margin_credit,
     HILLSHADE_FLAT,
     HILLSHADE_MAX_ALPHA,
     hillshade_colours,
@@ -107,6 +108,62 @@ class Credit(unittest.TestCase):
         self.assertTrue(
             credit_line(["slope"], ATTRIBUTION).startswith("Slope: derived")
         )
+
+
+class TestMarginCredit(unittest.TestCase):
+    """The world's heights credit rides an export whose box reaches past the
+    region's borders, and no other."""
+
+    REGION = {
+        "borders": [[[0, 0], [2, 0], [2, 2], [0, 2]]],
+        "terrain": {"heights": {"margin": True}},
+    }
+    WORLD = {"terrain": {"heights": {"credit": "Elevation: the world's DEM, CC0."}}}
+
+    def credit(self, bbox, layers=("heights", "slope"), region=None, world=None):
+        return margin_credit(
+            region or self.REGION, bbox, list(layers), world or self.WORLD
+        )
+
+    # Mutation: return None from `margin_credit` for a box that is not wholly
+    # inside a ring (drop the `any(...covers...)` test's negation), and a box
+    # across the border is credited to the region alone, though a pixel of it
+    # is the world's.
+    def test_a_box_across_the_border_credits_the_world_too(self):
+        self.assertEqual(
+            self.credit((1, 1, 3, 1.5)), "Heights and slope: the world's DEM, CC0."
+        )
+        # Past the border on a side only.
+        self.assertIsNotNone(self.credit((-1, 0.5, 1, 1.5)))
+
+    # Mutation: credit the world for every box (drop the `covers` test), and a
+    # box wholly inside the region carries a second source it has no pixel of.
+    def test_a_box_wholly_inside_carries_the_regions_credit_only(self):
+        self.assertIsNone(self.credit((0.5, 0.5, 1.5, 1.5)))
+
+    # Mutation: list `contours` with the layers the world's heights can be in,
+    # or credit a contours-only export, and a file whose lines are cut from the
+    # region's own data names the world.
+    def test_contours_are_never_credited_to_the_world(self):
+        self.assertEqual(
+            self.credit((1, 1, 3, 1.5), ("heights", "contours")),
+            "Heights: the world's DEM, CC0.",
+        )
+        self.assertIsNone(self.credit((1, 1, 3, 1.5), ("contours",)))
+
+    # Mutation: drop the `mine.get("margin")` test in `world_fill_credit`, and
+    # a region whose archive is not filled (prod's NSW) credits a world that
+    # put no pixel in it; drop the world's heights test, and prod's world,
+    # which declares none, fails reading a credit off nothing.
+    def test_nothing_is_added_where_the_archive_is_not_filled_or_the_world_has_none(
+        self,
+    ):
+        bare = {
+            "borders": self.REGION["borders"],
+            "terrain": {"heights": {"id": "built"}},
+        }
+        self.assertIsNone(self.credit((1, 1, 3, 1.5), region=bare))
+        self.assertIsNone(self.credit((1, 1, 3, 1.5), world={"terrain": {}}))
 
 
 class Tiles(unittest.TestCase):

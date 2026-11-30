@@ -120,6 +120,63 @@ describe("the credit block's upper bound", () => {
     expect(compared).toBeGreaterThan(100);
   });
 
+  // Mutation: drop `worldCredit` from the `terrainCreditLines` call in
+  // `upperBoundTerrainLines`, and a page over a region whose archives hold the
+  // world's heights prints the world's line, which the bound never counted, so
+  // a strip under the block draws before the last tile has settled.
+  it("is never below the block of what really drew, with the world's credit beside the region's", () => {
+    const WORLD_CREDIT =
+      "Elevation: the world's heights, a made-up model with a long licence sentence that wraps onto lines of its own.";
+    let compared = 0;
+    let longer = 0;
+    for (const requested of subsets(LAYERS)) {
+      const upper = attributionLines(
+        ctx,
+        WIDTH,
+        DPI,
+        input(
+          upperBoundTerrainLines(
+            new Set(requested),
+            AREAS,
+            HEIGHTS,
+            WORLD_CREDIT,
+          ),
+          ["vegetation"],
+        ),
+      );
+      for (const drawn of subsets(requested)) {
+        for (const onPage of subsets(AREAS)) {
+          const areas = new Map(
+            onPage.map((a) => [a, new Set(requested)] as const),
+          );
+          const lines = terrainCreditLines(
+            new Set(drawn),
+            areas,
+            HEIGHTS,
+            WORLD_CREDIT,
+          );
+          const real = attributionLines(
+            ctx,
+            WIDTH,
+            DPI,
+            input(lines, ["vegetation"]),
+          );
+          expect(real.length).toBeLessThanOrEqual(upper.length);
+          expect(top(real)).toBeGreaterThanOrEqual(top(upper));
+          if (
+            lines.length >
+            terrainCreditLines(new Set(drawn), areas, HEIGHTS).length
+          )
+            longer++;
+          compared++;
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(50);
+    // The world's line is counted: some page prints it.
+    expect(longer).toBeGreaterThan(0);
+  });
+
   it("counts the areas: a page with them prints more lines than one without", () => {
     const requested = new Set(LAYERS);
     expect(

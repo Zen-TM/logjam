@@ -465,30 +465,39 @@ slope and contour builds after it, for the simulated regions.
 Where the world declares heights (`terrain.heights` of `WORLD` in
 `shared/src/regions.ts`), a region's heights and slope archives hold the world's
 heights past the region's own data, out to whole tiles of the world's deepest
-zoom, so a map that draws the world under a region has no blank ground where the
-data ends. `margin_fill.py` writes them from the archives as built. Why, and what
-stays the region's: [ADR 0055](../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
+zoom along the region's borders, so a map that draws the world under a region
+has no blank ground where the data ends. `margin_fill.py` writes them from the
+archives as built. Why, and what stays the region's: [ADR 0055](../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
 Prod's world declares none, so nothing here has run for NSW.
 
-Cut the slope and the contours first: both refuse a filled archive
-(`build_nsw_dem.refuse_filled`), and a slope cut from filled heights reads a
-cliff where the two surfaces meet. Then, in the worker image, one command fills
-both archives of a region (`--world` is the world's heights archive; a
-simulated region needs `SIM_REGIONS=1`):
+Keep every archive as it was built: the slope and the contours are cut from
+those (both refuse a filled archive, `build_nsw_dem.refuse_filled`, and a slope
+cut from filled heights reads a cliff where the two surfaces meet), a sharpened
+area's contours are filled from them (`regions.as_built_path`, in the topo
+bucket), and so is every refill, because a filled archive is refused as a source.
+A region must declare its archives filled (`margin: true` in
+`shared/src/regions.ts`, then `npm run topo-regions`) before the fill writes
+them. Then, in the worker image, one command fills every region that declares
+it (`--world` is the world's heights archive, which must stop at the zoom the
+world's declaration says; a simulated region needs `SIM_REGIONS=1`):
 
 ```bash
 docker run --rm -v "$PWD/in:/in:ro" -v "$PWD/out:/out" logjam-topo-worker:latest \
-  python3 /app/margin_fill.py --region nsw --world /in/world-heights.pmtiles \
-  --heights /in/nsw-5m.pmtiles --slope /in/nsw-5m-slope.pmtiles --out /out --jobs 3
+  python3 /app/margin_fill.py --all --world /in/world-heights.pmtiles \
+  --in /in --out /out --jobs 3
 ```
 
-Each archive is written to `--out` under its own file name, whole or not at all,
-and the same command fills any region again when the world's archive changes.
-`--heights` and `--slope` read a local file or `s3://bucket/key`. Its contours
-are not filled: they follow the region's own data. The claim it fills is each
-border ring's box, cut to the archive's coverage and grown to whole tiles of the
-world's deepest zoom; for NSW that is nearly the whole of its coverage box,
-which takes in sea and the neighbouring states.
+`--in` holds each archive under the file name its `archivePath` ends in. For one
+region, `--region nsw --heights /in/nsw-5m.pmtiles --slope /in/nsw-5m-slope.pmtiles`
+fills just those. Every archive and the world may be a local file or an
+`s3://bucket/key`. Each archive is written to `--out` under its own file name,
+whole or not at all, and the same command fills any region again when the
+world's archive changes. Its contours are not filled: they follow the region's own
+data. The claim it fills is the tiles of the world's deepest zoom that each border
+ring meets, cut to the archive's coverage, in at most four rectangles per ring;
+for NSW that is 0.84 of the box round its border, which still takes in sea and
+the neighbouring states' edge, because the border is drawn a little outside the
+real one. A tile of the region's own past the claim is copied as it is.
 
 ---
 
@@ -537,6 +546,14 @@ in `./output/statewide`, name them in the two flags, and add `-e SIM_REGIONS=1`
 after `run`: the worker takes the switch from its own environment only, and
 refuses it where it sees a prod runtime. A worker the dev stack starts does not
 get the switch, so a job over simulated ground made through the stack is refused.
+
+A simulated region's archives are filled past their own data with the world's
+heights ([margin fill](#filling-a-regions-margin-with-the-worlds-heights)); the
+area's heights and slope may be the world's there, but its contours are not drawn
+over ground the region has no data for. Name the heights as they were built with
+`--contour-heights` (`out/work/simutah-raw/simutah-heights.pmtiles` in the
+simulated build); the worker reads them from `as-built/` in the topo bucket
+(`regions.as_built_path`).
 
 ---
 

@@ -355,18 +355,16 @@ describe("the world tier under a region", () => {
     expect(await at(...OUTSIDE, 9)).toBe(`${WORLD_URL}@9`);
   });
 
-  // Mutation: hold a tile that only meets the claim (`claimAt` rounding outward
-  // in `claimMeets`), and a world tile only partly over a region 0.1 degrees
-  // across is read from the region's archive, whose heights stop a little past
-  // the box.
-  it("reads a tile only partly over the region from the world", async () => {
+  // Mutation: hold a tile only where it lies wholly inside a range (the inward
+  // rounding in `claimAt`), and a world tile only partly over a region 0.1
+  // degrees across is read from the world, though the region's archive holds
+  // that tile whole, the margin filled from the world.
+  it("reads a tile only partly over the region from the region, at every zoom", async () => {
     setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
     held.set(NZ, new Set([8, 9, 10, 11, 12]));
     held.set(WORLD_URL, new Set([8, 9, 10, 11, 12]));
-    for (const z of [8, 9, 10, 11])
-      expect(await at(...INSIDE, z), `z${z}`).toBe(`${WORLD_URL}@${z}`);
-    // From z12 a whole tile fits inside the box.
-    expect(await at(...INSIDE, 12)).toBe(`${NZ}@12`);
+    for (const z of [8, 9, 10, 11, 12])
+      expect(await at(...INSIDE, z), `z${z}`).toBe(`${NZ}@${z}`);
   });
 
   // Mutation: grow the claim to z15 tiles only (drop `theirs.maxzoom` from the

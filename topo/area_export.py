@@ -68,6 +68,7 @@ from pmtiles.tile import (
     zxy_to_tileid,
 )
 
+import regions
 from build_nsw_dem import (
     CONTOUR_CELL_M,
     CONTOUR_LAYER,
@@ -187,6 +188,29 @@ def area_credit_line(layers: Sequence[str], credit: str) -> str:
     for the layers drawn from it, worded as the GeoPDF words it
     (shared/src/terrain.ts `terrainCredit`)."""
     return re.sub(r"^Elevation", _listed(layers), credit)
+
+
+def margin_credit(
+    region: dict, bbox: Bbox, layers: Sequence[str], world_region: Optional[dict] = None
+) -> Optional[str]:
+    """The world's heights credit, for the layers that can hold its pixels, when
+    the box reaches past the region's borders: there the region's archives hold
+    the world's heights at the world's quality (ADR 0055), so the file credits
+    both. A box wholly inside one border ring holds none, and contours are never
+    filled. None otherwise. Decided by the borders, as every reader of "the
+    region's data" is (tests/test_area_export.py `TestMarginCredit`)."""
+    from shapely.geometry import Polygon
+    from shapely.geometry import box as box_polygon
+
+    line = regions.world_fill_credit(region, world_region)
+    held = [l for l in layers if l != "contours"]
+    if not line or not held:
+        return None
+    west, south, east, north = bbox
+    cover = box_polygon(west, south, east, north)
+    if any(Polygon(ring).covers(cover) for ring in region["borders"]):
+        return None
+    return area_credit_line(held, line)
 
 
 @dataclass(frozen=True)
@@ -452,6 +476,7 @@ def make_layers(
     cell: int = CELL_M,
     cutline: Optional[Path] = None,
     credit: Optional[str] = None,
+    world_credit: Optional[str] = None,
     spec: dict,
 ) -> Made:
     """Every requested layer as a file in the grid `epsg`, in `work`: the
@@ -466,7 +491,12 @@ def make_layers(
         attribution = heights_reader.metadata().get("attribution")
         if not attribution:
             raise AreaExportError("the heights archive carries no attribution")
-        credit = credit_line(layers, attribution)
+        credit = " ".join(
+            [
+                credit_line(layers, attribution),
+                *([world_credit] if world_credit else []),
+            ]
+        )
     rect, around = grid_extent(bbox, epsg, cell)
     rasters: Dict[str, Path] = {}
 
@@ -860,6 +890,7 @@ def render_mbtiles(
     areas: Sequence[AreaSource] = (),
     top_zoom: int = ZMAX,
     *,
+    world_credit: Optional[str] = None,
     spec: dict,
 ) -> Path:
     """The box as one MBTiles, drawn with the export's style snapshot. Each
@@ -1041,6 +1072,7 @@ def render_mbtiles(
     credit = " ".join(
         dict.fromkeys(
             [credit_line(layers, attribution)]
+            + ([world_credit] if world_credit else [])
             + [
                 area_credit_line(sorted(drew[area.id]), area.credit)
                 for area in routed
@@ -1074,6 +1106,7 @@ def render_area(
     epsg: Optional[int] = None,
     top_zoom: int = ZMAX,
     *,
+    world_credit: Optional[str] = None,
     spec: dict,
 ) -> Path:
     """`style` is the export's style snapshot, which only an MBTiles draws.
@@ -1082,19 +1115,22 @@ def render_area(
     (the MGA zone of its centre when a job has none: `mga_epsg`). `top_zoom`
     is the deepest zoom of the region's archives (`region_top_zoom`). `spec` is
     the region's `contourSpec`: a GeoPackage's lines and an MBTiles' are cut or
-    drawn at it, in its unit."""
+    drawn at it, in its unit. `world_credit` is `margin_credit`'s line, which the
+    file's credit carries beside the region's."""
     allowed = LAYERS_BY_FORMAT.get(fmt)
     if allowed is None or not layers or any(l not in allowed for l in layers):
         raise AreaExportError(f"bad request: {fmt} {layers}")
     if fmt == "mbtiles":
         return render_mbtiles(
-            archives, bbox, layers, style or {}, work, areas, top_zoom, spec=spec
-        )
+            archives, bbox, layers, style or {}, work, areas, top_zoom,
+            world_credit=world_credit, spec=spec,
+        )  # fmt: skip
     epsg = epsg or mga_epsg((bbox[0] + bbox[2]) / 2)
     zoom, cell = export_zoom(top_zoom, bbox)
     statewide = make_layers(
-        archives, bbox, layers, work, epsg=epsg, zoom=zoom, cell=cell, spec=spec
-    )
+        archives, bbox, layers, work, epsg=epsg, zoom=zoom, cell=cell,
+        world_credit=world_credit, spec=spec,
+    )  # fmt: skip
     mades = [statewide]
     for area, arch in areas:
         made = area_made(

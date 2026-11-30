@@ -16,7 +16,7 @@ import {
 import {
   hillshadeShading,
   terrainRoutes,
-  tilesInside,
+  tilesMeeting,
   tilesOutside,
   tileRectBounds,
   tileRectCovering,
@@ -177,24 +177,35 @@ describe("terrainRoutes with a claim", () => {
   });
 });
 
-// The tiles of zoom `z` wholly inside a range of CLAIM, one by one.
-const insideClaim = (z: number, x: number, y: number) =>
+// The tiles of zoom `z` that meet a range of CLAIM, one by one.
+const meetsClaim = (z: number, x: number, y: number) =>
   CLAIM.some((range) => {
     const h = claimAt(range, z);
-    return !!h && x >= h[0] && x <= h[2] && y >= h[1] && y <= h[3];
+    return x >= h[0] && x <= h[2] && y >= h[1] && y <= h[3];
   });
+// Whether tile (z, x, y) lies wholly inside z15 range `r`.
+const wholly = (r: readonly number[], z: number, x: number, y: number) => {
+  const s = 15 - z;
+  return (
+    x << s >= r[0]! &&
+    ((x + 1) << s) - 1 <= r[2]! &&
+    y << s >= r[1]! &&
+    ((y + 1) << s) - 1 <= r[3]!
+  );
+};
 const ownersOf = (rects: readonly TileRect[], x: number, y: number) =>
   rects.filter((r) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]);
 
-describe("tilesInside and tilesOutside", () => {
-  // Mutations: read a range at the wrong zoom (`claimAt(range, h + 1)` in
-  // `tilesInside`, `claimAt(h, z + 1, round)` in `tilesOutside`), or cut at the
-  // edge of a range and not one past it (`r[hi]` for `r[hi] + 1` in `cut`).
-  it("split the tiles of a zoom into those wholly inside the claim and those that are not, once each", () => {
+describe("tilesMeeting and tilesOutside", () => {
+  // Mutations: read a range at the wrong zoom (`claimAt(range, z + 1)` in
+  // `tilesMeeting`, `claimAt(h, z + 1)` in `tilesOutside`), or cut at the edge
+  // of a range and not one past it (`r[hi]` for `r[hi] + 1` in `cut`).
+  it("split the tiles of a zoom into those that meet the claim and those that do not, once each", () => {
     let inside = 0;
+    let partly = 0;
     let outside = 0;
-    for (const z of [11, 12, 13, 14, 15]) {
-      const ins = tilesInside(z, CLAIM);
+    for (const z of [8, 9, 11, 12, 13, 14, 15]) {
+      const meeting = tilesMeeting(z, CLAIM);
       const outs = tilesOutside(z, CLAIM);
       const pad = 3;
       const s = 15 - z;
@@ -204,49 +215,31 @@ describe("tilesInside and tilesOutside", () => {
           y <= (207 >> s) + pad;
           y++
         ) {
-          const held = insideClaim(z, x, y);
-          expect(ownersOf(ins, x, y).length, `in z${z} ${x},${y}`).toBe(
+          const held = meetsClaim(z, x, y);
+          expect(ownersOf(meeting, x, y).length, `in z${z} ${x},${y}`).toBe(
             held ? 1 : 0,
           );
           expect(ownersOf(outs, x, y).length, `out z${z} ${x},${y}`).toBe(
             held ? 0 : 1,
           );
-          if (held) inside++;
-          else outside++;
+          if (!held) outside++;
+          else if (CLAIM.some((r) => wholly(r, z, x, y))) inside++;
+          else partly++;
         }
     }
-    // Floors: both sides were checked, and a coarse zoom holds none at all.
+    // Floors: every kind was checked, tiles only partly over the claim among
+    // them (a coarse zoom, where no tile fits inside, holds them all).
     expect(inside).toBeGreaterThan(40);
+    expect(partly).toBeGreaterThan(10);
     expect(outside).toBeGreaterThan(100);
-    expect(tilesInside(11, CLAIM)).toEqual([]);
-  });
-
-  // Mutation: round a hole in (drop `round` from `claimAt` in `tilesOutside`),
-  // and the world is drawn over a tile the region draws from z15, the
-  // two shadings the "out" rounding is for.
-  it("leaves out every tile a hole meets with 'out'", () => {
-    const outs = tilesOutside(11, CLAIM, "out");
-    let met = 0;
-    for (let x = 3; x < 13; x++)
-      for (let y = 6; y < 16; y++) {
-        const hole = CLAIM.some(
-          (h) =>
-            x << 4 <= h[2] &&
-            ((x + 1) << 4) - 1 >= h[0] &&
-            y << 4 <= h[3] &&
-            ((y + 1) << 4) - 1 >= h[1],
-        );
-        if (hole) met++;
-        expect(ownersOf(outs, x, y).length).toBe(hole ? 0 : 1);
-      }
-    expect(met).toBeGreaterThan(3);
+    expect(tilesMeeting(8, CLAIM).length).toBeGreaterThan(0);
   });
 
   // Mutation: return no rectangle for an empty hole list, and the world's
   // tier is drawn nowhere where a region has no claim.
   it("covers the whole zoom with no hole", () => {
     expect(tilesOutside(9, [])).toEqual([[0, 0, 511, 511]]);
-    expect(tilesInside(9, [])).toEqual([]);
+    expect(tilesMeeting(9, [])).toEqual([]);
   });
 });
 

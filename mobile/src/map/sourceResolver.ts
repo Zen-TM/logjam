@@ -48,7 +48,7 @@ import {
   sharpenedArchiveAddress,
   terrainRoutes,
   tileRectBounds,
-  tilesInside,
+  tilesMeeting,
   tilesOutside,
   tileRectCovering,
   type TileRect,
@@ -617,9 +617,9 @@ function routeTerrain(
     );
   // Below the zoom routing starts: the region's archive alone, or where the
   // world tier is read, the region's archive one source per zoom over the
-  // tiles wholly inside its claim, and the world's over the rest
-  // (`worldBands`). A coarse tile meeting two of the claim's ranges is drawn by
-  // one source, not one per range.
+  // tiles that meet its claim, and the world's over the rest (`worldBands`). A
+  // coarse tile meeting two of the claim's ranges is drawn by one source, not
+  // one per range.
   // ponytail: assumes the region's archive reaches z14, which every region's
   // does (`terrainTiers.test.ts`, "every region's hillshade": "reaches z14, and
   // the world's starts where the region's does and reaches the region's
@@ -630,7 +630,7 @@ function routeTerrain(
         ...drawn.flatMap((s) =>
           Array.from({ length: z - archive.minzoom }, (_, i) => {
             const zz = archive.minzoom + i;
-            return tilesInside(zz, claim).map((rect) =>
+            return tilesMeeting(zz, claim).map((rect) =>
               sourceOf(
                 archive.id,
                 s.url!,
@@ -683,14 +683,14 @@ function routeTerrain(
 
 /**
  * The world tier's sources for a region's `claim`: for each zoom the world
- * has tiles at, up to the one routing starts at, the tiles of that zoom not
- * wholly inside the claim, as rectangles of the world's archive (a tile
- * wholly inside is the region's, drawn by its own source: `claimMeets`). A
- * region's first zoom is where its claim starts: below it the world has every
- * tile. The deepest zoom is drawn larger past it, and also leaves the ground
- * of every area, so the world's tile never lies under a region's or an area's
- * finer one. Logjam GPS reads the world only to z15 and overzooms it; Logjam
- * Web reads it to its own deepest zoom.
+ * has tiles at, up to the one routing starts at, the tiles of that zoom the
+ * claim does not meet, as rectangles of the world's archive (a tile it meets is
+ * the region's, drawn by its own source: `claimMeets`). A region's first zoom
+ * is where its claim starts: below it the world has every tile. The deepest
+ * zoom is drawn larger past it, and also leaves the ground of every area, so
+ * the world's tile never lies under a region's or an area's finer one. Logjam
+ * GPS reads the world only to z15 and overzooms it; Logjam Web reads it to its
+ * own deepest zoom.
  *
  * A world whose deepest zoom is shallower than z15 has two bands there: up to
  * z15 only the claim is left out, because areas route from z15 and the ground
@@ -700,7 +700,8 @@ function routeTerrain(
  * // ponytail: one source per zoom and rectangle, because a source's bounds
  * keep every tile they touch, so one rectangle cannot leave a different
  * tile set at each zoom. Upgrade: cut at one zoom if a source per rectangle
- * and zoom shows in the map's cost.
+ * and zoom shows in the map's cost (`regionClaim` cuts each border ring into
+ * at most `CLAIM_STRIPS` rectangles so that it does not).
  * Guard: `sourceResolver.test.ts` ("puts the world tier round a region").
  */
 function worldBands(
@@ -724,10 +725,9 @@ function worldBands(
   const band = (
     z: number,
     holes: readonly TileRange[],
-    round: "in" | "out",
     layerZoom: { min: number; max?: number },
   ) =>
-    tilesOutside(z, holes, round).map((rect) =>
+    tilesOutside(z, holes).map((rect) =>
       sourceOf(
         under.id,
         tiles,
@@ -742,15 +742,13 @@ function worldBands(
   const areaTiles = areas.map((a) => a.tiles15 as TileRange);
   const bands: ResolvedTileSource[] = [];
   for (let z = under.minzoom; z <= top; z++) {
-    if (z < top) bands.push(...band(z, held(z), "in", { min: z, max: z + 1 }));
+    if (z < top) bands.push(...band(z, held(z), { min: z, max: z + 1 }));
     else if (top < CLAIM_ZOOM) {
-      bands.push(...band(z, held(z), "in", { min: z, max: CLAIM_ZOOM }));
+      bands.push(...band(z, held(z), { min: z, max: CLAIM_ZOOM }));
       bands.push(
-        ...band(z, [...held(CLAIM_ZOOM), ...areaTiles], "out", {
-          min: CLAIM_ZOOM,
-        }),
+        ...band(z, [...held(CLAIM_ZOOM), ...areaTiles], { min: CLAIM_ZOOM }),
       );
-    } else bands.push(...band(z, [...held(z), ...areaTiles], "in", { min: z }));
+    } else bands.push(...band(z, [...held(z), ...areaTiles], { min: z }));
   }
   return bands;
 }
@@ -1002,14 +1000,19 @@ function resolveTerrain(
 ): ResolvedTileSource[] {
   const archive = region && layerIn(region, layer);
   if (!region || !archive) return [];
-  // A saved clip of a hillshade or slope archive holds the world's heights
-  // past the region's own data (`worldFillCredit`), and offline the world
-  // tier's own sources, which carry its credit online, are not drawn. Guard:
-  // `sourceResolver.test.ts` ("credits the world's heights on a saved clip").
+  // A hillshade or slope archive holds the world's heights past the region's
+  // own data (`worldFillCredit`), whether it is drawn online or from a saved
+  // clip, and whether or not the world declares a tier of its own for the
+  // layer: a world that declares heights only has no source to carry its
+  // credit. Guard: `sourceResolver.test.ts` ("credits the world's heights on
+  // the region's hillshade and slope, online and offline").
   const filledBy =
-    ctx.connectivity !== "online" &&
-    (layer === "hillshade" || layer === "slope")
-      ? worldFillCredit(region, ctx.world ?? WORLD)
+    layer === "hillshade" || layer === "slope"
+      ? worldFillCredit(
+          region,
+          ctx.world ?? WORLD,
+          layer === "slope" ? "slope" : "heights",
+        )
       : null;
   const credited = filledBy
     ? { ...archive, credit: `${archive.credit} ${filledBy.credit}` }

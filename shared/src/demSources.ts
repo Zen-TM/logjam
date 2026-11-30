@@ -23,9 +23,10 @@ import {
 } from "./demTiles.js";
 import type { SamplePosition } from "./elevation.js";
 import type { LicenceId } from "./licences.js";
-import { lonWithin } from "./placeGeo.js";
+import { lonWithin, wrapLon } from "./placeGeo.js";
 import {
   layerIn,
+  regionHolds,
   regionOfArea,
   REGIONS,
   WORLD,
@@ -47,7 +48,9 @@ export type DemSource = {
    * worldwide. A box across the date line is wrapped or unwrapped
    * (`lonWithin`; guard: `demSources.test.ts`, the describe
    * "demSourceCovers"). Inside it a missing tile or a no-data pixel still
-   * means "not here", and the position falls through to the next source.
+   * means "not here", and the position falls through to the next source. A
+   * region's own source answers only inside the region's borders as well: its
+   * archive holds the world's heights past them (`demSourceCovers`).
    */
   coverage: readonly [number, number, number, number] | null;
   /**
@@ -337,17 +340,32 @@ export type DemSamples = {
   climbSeries?: number[];
 };
 
+/**
+ * Whether `source` answers at `position`: inside its `coverage` box and, for a
+ * region's own source, inside the region's borders. A region's archive holds
+ * the world's heights past its own data, out to whole world tiles
+ * (`topo/margin_fill.py`), so the box says only where the archive has tiles: a
+ * height read there would be stored, ranked and named as the region's survey
+ * (ADR 0055). Past the borders the next source answers, under its own id.
+ * Guard: `demSources.test.ts` (the describe "demSourceCovers").
+ */
 export function demSourceCovers(
   source: DemSource,
   position: SamplePosition,
+  regions: readonly Region[] = REGIONS,
 ): boolean {
   if (!source.coverage) return true;
   const [west, south, east, north] = source.coverage;
-  return (
-    lonWithin(position.lon, west, east) &&
-    position.lat >= south &&
-    position.lat <= north
-  );
+  if (
+    !(
+      lonWithin(position.lon, west, east) &&
+      position.lat >= south &&
+      position.lat <= north
+    )
+  )
+    return false;
+  const region = regions.find((r) => r.dem.some((d) => d.id === source.id));
+  return !region || regionHolds(region, wrapLon(position.lon), position.lat);
 }
 
 /**

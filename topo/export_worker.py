@@ -57,6 +57,7 @@ from area_export import (
     AreaExportError,
     AreaOutsideTerrain,
     area_from,
+    margin_credit,
     region_top_zoom,
     render_area,
     s3_area_archives,
@@ -314,6 +315,11 @@ def render_area_export(conn, export_job: dict, work: Path) -> Path:
         [(area, s3_area_archives(s3, BUCKET, area)) for area in areas],
         epsg=bbox.get("epsg"),
         top_zoom=region_top_zoom(region),
+        world_credit=margin_credit(
+            region,
+            (bbox["west"], bbox["south"], bbox["east"], bbox["north"]),
+            list(export_job["layers"]),
+        ),
         spec=region["contourSpec"],
     )
 

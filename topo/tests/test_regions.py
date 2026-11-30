@@ -134,6 +134,50 @@ class TestRuntimeParity(unittest.TestCase):
         self.assertEqual(signals, {"LOGJAM_RUNTIME", *regions.RUNTIME_SIGNALS})
 
 
+class TestWorldFillCredit(unittest.TestCase):
+    """`worldFillCredit` in shared/src/regions.ts, read from regions.json."""
+
+    def worlds(self, env):
+        with mock.patch.dict(os.environ, env, clear=True):
+            return regions.world()
+
+    # Mutation: return the last world whatever the switch says (`_load` keeps
+    # every world), and a prod worker fills from a made-up world; or return the
+    # first with the switch on, and the dev stack's worker has none.
+    def test_the_world_is_prods_unless_the_switch_is_on(self):
+        self.assertEqual(self.worlds(DEV)["terrain"], {})
+        self.assertEqual(
+            sorted(self.worlds({**DEV, "SIM_REGIONS": "1"})["terrain"]),
+            ["heights", "hillshade"],
+        )
+
+    # Mutation: drop the `margin` test in `world_fill_credit`, or the world's
+    # heights test: NSW, which declares nothing filled, or prod's world, which
+    # declares no heights, is credited a margin it has none of.
+    def test_the_credit_is_there_only_for_a_filled_archive_under_a_world_with_heights(
+        self,
+    ):
+        with mock.patch.dict(os.environ, {**DEV, "SIM_REGIONS": "1"}, clear=True):
+            every = regions._load()
+            sim_world = regions.world()
+        nsw, nz = every[0], every[1]
+        self.assertEqual(
+            regions.world_fill_credit(nz, sim_world),
+            sim_world["terrain"]["heights"]["credit"],
+        )
+        self.assertIsNone(regions.world_fill_credit(nsw, sim_world))
+        self.assertIsNone(regions.world_fill_credit(nz, {"terrain": {}}))
+        self.assertIsNone(regions.world_fill_credit(nz))
+
+    # Mutation: change `AS_BUILT_PREFIX`: a sharpened area reads contours from
+    # an archive nobody kept there.
+    def test_the_as_built_archive_is_kept_under_one_prefix(self):
+        self.assertEqual(
+            regions.as_built_path("master/dem/nsw-5m.pmtiles"),
+            "as-built/master/dem/nsw-5m.pmtiles",
+        )
+
+
 class TestRegionLookup(unittest.TestCase):
     def setUp(self):
         # The module's own list follows the caller's shell (SIM_REGIONS), which

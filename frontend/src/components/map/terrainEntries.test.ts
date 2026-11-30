@@ -225,6 +225,50 @@ describe("the world tier under a region", () => {
     expect(entries.hillshade?.attribution).toContain(worldShade.creditHtml);
   });
 
+  // Mutations: leave `fill` out of `credit` in `terrainEntries`, and a slope
+  // whose archive holds the world's heights past the region's data, drawn
+  // beside a world that declares heights and no slope tier, credits the region
+  // alone; ask the heights' declaration for the slope's, and a slope not
+  // refilled is credited a margin; leave it off the plain entry, and a map
+  // that reads the archive whole (no router) does not credit it either.
+  it("credits the world's heights on the hillshade and the slope, whatever tiers the world declares", () => {
+    const heightsOnly: Region = {
+      ...SIM_WORLD,
+      terrain: { heights: SIM_WORLD.terrain.heights },
+    };
+    const world = SIM_WORLD.terrain.heights!.creditHtml;
+    for (const over of [heightsOnly, SIM_WORLD])
+      for (const key of ["hillshade", "slope"] as const) {
+        const entry = terrainEntries(SIM_NZ, [], over)[key]!;
+        expect(entry.attribution, key).toContain(
+          SIM_NZ.terrain[key]!.creditHtml,
+        );
+        expect(entry.attribution, key).toContain(world);
+      }
+    // The heights-only world routes neither layer: the plain entry carries it.
+    expect(
+      terrainEntries(SIM_NZ, [], heightsOnly).slope?.tiles,
+    ).toBeUndefined();
+    const slopeUnfilled: Region = {
+      ...SIM_NZ,
+      terrain: {
+        ...SIM_NZ.terrain,
+        slope: { ...SIM_NZ.terrain.slope!, margin: undefined },
+      },
+    };
+    const entries = terrainEntries(slopeUnfilled, [], heightsOnly);
+    expect(entries.slope!.attribution).not.toContain(world);
+    expect(entries.hillshade!.attribution).toContain(world);
+    // Contours are cut from the region's own data alone.
+    expect(
+      terrainEntries(SIM_NZ, [], heightsOnly).contours!.attribution,
+    ).not.toContain(world);
+    // Prod's world declares none, and NSW is not declared filled.
+    expect(terrainEntries(NSW_REGION, [], WORLD).slope!.attribution).toBe(
+      NSW_REGION.terrain.slope!.creditHtml,
+    );
+  });
+
   // Mutation: read the world's hillshade for the slope too (`layerIn(world,
   // "hillshade")` for every key), and a world with no slope archive is asked
   // for slope tiles it does not have.
