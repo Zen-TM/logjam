@@ -11,6 +11,7 @@ import { sheetTerrain, type SheetTerrain } from "../../geoPdf/sheetTerrain";
 import type { GeoPdfRenderInput } from "../../geoPdf/types";
 import {
   contoursPrintedHere,
+  footprintOverlaps,
   hillshadeShadowedHere,
   layerMissingHere,
   LIDAR_ONLY_OVERLAYS,
@@ -45,6 +46,42 @@ describe("ownJobInArea", () => {
     expect(ownJobInArea([job("owner")], elsewhere)).toBe(false);
     expect(ownJobInArea([job("shared")], area)).toBe(false);
     expect(ownJobInArea([], area)).toBe(false);
+  });
+});
+
+// Made-up footprints near the 180° line, stored in [-180, 180] as the server
+// holds them, against a sheet written either way over it.
+// Mutation: compare `east > area.west && west < area.east` plainly (the
+// footprint of the far half is a world away from the box) and the job on the
+// far side is missed; return true always and a job off the sheet counts.
+describe("footprintOverlaps across the 180° line", () => {
+  const footprint = (west: number, east: number) => ({
+    footprint: {
+      type: "Polygon" as const,
+      coordinates: [
+        [
+          [west, -17.08],
+          [east, -17.08],
+          [east, -17.02],
+          [west, -17.08],
+        ],
+      ],
+    },
+  });
+  const sheets = [
+    { west: 179.95, east: 180.05 },
+    { west: -180.05, east: -179.95 },
+  ].map((s) => ({ ...s, north: -17, south: -17.1 }));
+
+  it.each(sheets)("counts a job on either half of $west to $east", (sheet) => {
+    expect(footprintOverlaps(footprint(179.96, 179.99), sheet)).toBe(true);
+    expect(footprintOverlaps(footprint(-179.99, -179.96), sheet)).toBe(true);
+  });
+
+  it.each(sheets)("leaves out a job off $west to $east", (sheet) => {
+    expect(footprintOverlaps(footprint(179.7, 179.8), sheet)).toBe(false);
+    expect(footprintOverlaps(footprint(-179.8, -179.7), sheet)).toBe(false);
+    expect(footprintOverlaps(footprint(0, 0.1), sheet)).toBe(false);
   });
 });
 

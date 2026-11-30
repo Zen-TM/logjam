@@ -1,15 +1,27 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  claimAt,
+  claimMeets,
+  hillshadeExaggeration,
+  layerIn,
+  NSW_REGION,
   TERRAIN_ROUTED_FROM,
   terrainTileArchive,
   type SharpenedArea,
+  type TileRange,
 } from "@logjam/shared";
 
 import {
+  hillshadeShading,
   terrainRoutes,
+  tilesMeeting,
+  tilesOutside,
   tileRectBounds,
   tileRectCovering,
   type TerrainRoute,
+  type TileRect,
 } from "./terrainRoutes";
 
 // Made-up areas: a 1 m one overlapping an older 2 m one (the 1 m one ranks
@@ -122,6 +134,146 @@ describe("terrainRoutes", () => {
   it("gives an area with no contour archive the statewide contours", () => {
     const routes = terrainRoutes([BARE], "contours");
     expect(routes.every((r) => r.archive === "statewide")).toBe(true);
+  });
+});
+
+// A region's claim, two boxes of z15 tiles, one of them round COARSE's range
+// so the areas and the claim cut each other.
+const CLAIM: readonly TileRange[] = [
+  [98, 198, 109, 207],
+  [140, 150, 150, 160],
+];
+
+describe("terrainRoutes with a claim", () => {
+  // Mutations: drop the `claim` ranges from `terrainRoutes`' cuts (a rectangle
+  // then widens across its edge), or return the answer whatever `claimMeets`
+  // says (the world's ground is kept).
+  for (const layer of ["heights", "slope"] as const)
+    it(`gives each ${layer} tile of the claim the archive terrainTileArchive picks, and none outside it`, () => {
+      const routes = terrainRoutes(AREAS, layer, CLAIM);
+      let inside = 0;
+      for (let x = 90; x <= 155; x++)
+        for (let y = 145; y <= 212; y++) {
+          const owners = routes.filter((r) => holds(r, x, y));
+          const area = terrainTileArchive(AREAS, layer, 15, x, y, 15);
+          const claimed =
+            claimMeets(CLAIM, 15, x, y) ||
+            (typeof area !== "string" && area !== undefined);
+          expect(owners.length, `${x},${y}`).toBe(claimed ? 1 : 0);
+          if (claimed) {
+            expect(owners[0].archive).toBe(area);
+            inside++;
+          }
+        }
+      expect(inside).toBeGreaterThan(120);
+    });
+
+  // Mutation: drop a route that is an area's where the claim is not met, and
+  // an area whose range lies outside the claim is counted as the world's.
+  it("still routes an area outside the claim", () => {
+    const routes = terrainRoutes([BARE, FINE], "heights", CLAIM);
+    expect(routes.some((r) => r.archive === FINE)).toBe(true);
+    expect(routes.some((r) => r.archive === BARE)).toBe(true);
+  });
+});
+
+// The tiles of zoom `z` that meet a range of CLAIM, one by one.
+const meetsClaim = (z: number, x: number, y: number) =>
+  CLAIM.some((range) => {
+    const h = claimAt(range, z);
+    return x >= h[0] && x <= h[2] && y >= h[1] && y <= h[3];
+  });
+// Whether tile (z, x, y) lies wholly inside z15 range `r`.
+const wholly = (r: readonly number[], z: number, x: number, y: number) => {
+  const s = 15 - z;
+  return (
+    x << s >= r[0]! &&
+    ((x + 1) << s) - 1 <= r[2]! &&
+    y << s >= r[1]! &&
+    ((y + 1) << s) - 1 <= r[3]!
+  );
+};
+const ownersOf = (rects: readonly TileRect[], x: number, y: number) =>
+  rects.filter((r) => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]);
+
+describe("tilesMeeting and tilesOutside", () => {
+  // Mutations: read a range at the wrong zoom (`claimAt(range, z + 1)` in
+  // `tilesMeeting`, `claimAt(h, z + 1)` in `tilesOutside`), or cut at the edge
+  // of a range and not one past it (`r[hi]` for `r[hi] + 1` in `cut`).
+  it("split the tiles of a zoom into those that meet the claim and those that do not, once each", () => {
+    let inside = 0;
+    let partly = 0;
+    let outside = 0;
+    for (const z of [8, 9, 11, 12, 13, 14, 15]) {
+      const meeting = tilesMeeting(z, CLAIM);
+      const outs = tilesOutside(z, CLAIM);
+      const pad = 3;
+      const s = 15 - z;
+      for (let x = Math.max((98 >> s) - pad, 0); x <= (150 >> s) + pad; x++)
+        for (
+          let y = Math.max((150 >> s) - pad, 0);
+          y <= (207 >> s) + pad;
+          y++
+        ) {
+          const held = meetsClaim(z, x, y);
+          expect(ownersOf(meeting, x, y).length, `in z${z} ${x},${y}`).toBe(
+            held ? 1 : 0,
+          );
+          expect(ownersOf(outs, x, y).length, `out z${z} ${x},${y}`).toBe(
+            held ? 0 : 1,
+          );
+          if (!held) outside++;
+          else if (CLAIM.some((r) => wholly(r, z, x, y))) inside++;
+          else partly++;
+        }
+    }
+    // Floors: every kind was checked, tiles only partly over the claim among
+    // them (a coarse zoom, where no tile fits inside, holds them all).
+    expect(inside).toBeGreaterThan(40);
+    expect(partly).toBeGreaterThan(10);
+    expect(outside).toBeGreaterThan(100);
+    expect(tilesMeeting(8, CLAIM).length).toBeGreaterThan(0);
+  });
+
+  // Mutation: return no rectangle for an empty hole list, and the world's
+  // tier is drawn nowhere where a region has no claim.
+  it("covers the whole zoom with no hole", () => {
+    expect(tilesOutside(9, [])).toEqual([[0, 0, 511, 511]]);
+    expect(tilesMeeting(9, [])).toEqual([]);
+  });
+});
+
+describe("hillshadeShading", () => {
+  // Mutation: write the paint in `MapScreen.tsx` as a per-source one again
+  // (`hillshadeShading(Math.max(r.layerMinZoom ?? 0, hillshadeMinZoom))` in the
+  // layer's own `paint`), and each band of the world tier fades in from 0 at
+  // every zoom it is visible.
+  it("is the one fade from the region's first zoom, for every hillshade source", () => {
+    const screen = readFileSync(join(__dirname, "MapScreen.tsx"), "utf8");
+    const paints = screen.split('"hillshade-exaggeration":').slice(1);
+    expect(paints.length).toBeGreaterThanOrEqual(1);
+    for (const paint of paints)
+      expect(paint.startsWith(" hillshadeShading(hillshadeMinZoom),")).toBe(
+        true,
+      );
+    expect(hillshadeShading(8)).toEqual(hillshadeExaggeration(8));
+  });
+
+  // Mutation: declare NSW's hillshade `minzoom` at 15 (`terrain.hillshade` in
+  // regions.ts), and an area's ground over NSW is shaded dimmer at z15 than
+  // the statewide ground beside it: the dip the one fade removes.
+  it("shades an area's z15 and z16 ground over NSW at the statewide strength", () => {
+    const fade = hillshadeShading(
+      layerIn(NSW_REGION, "hillshade")!.minzoom,
+    ) as unknown as [string, unknown, unknown, ...number[]];
+    const [, , , zoom0, from, zoom1, to] = fade;
+    const at = (z: number) =>
+      from +
+      (to - from) * Math.min(1, Math.max(0, (z - zoom0) / (zoom1 - zoom0)));
+    expect(at(14)).toBe(0.5);
+    expect(at(15)).toBe(0.5);
+    expect(at(16)).toBe(0.5);
+    expect(zoom0).toBeLessThan(15);
   });
 });
 

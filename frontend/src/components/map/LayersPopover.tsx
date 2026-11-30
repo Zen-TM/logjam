@@ -15,6 +15,8 @@ import {
   overlayChoicePick,
   overlayLegendRows,
   overlayLegends,
+  sharpenOfferFor,
+  sharpenUnavailable,
   weatherLayer,
   type WeatherLayerKey,
   type CarrierId,
@@ -22,7 +24,9 @@ import {
   type Region,
   PLACE_TYPE_COLORS,
   slopeLegendRows,
+  contourSpecOf,
   takesContours,
+  terrainHint,
   takesHillshade,
   type OverlayLegend,
   type OverlayTerrainKey,
@@ -249,6 +253,7 @@ export default function LayersPopover({
             close();
             onSharpen();
           }}
+          sharpenOff={sharpenUnavailable(sharpenOfferFor(null, region))}
           onExportArea={(job) => {
             close();
             onExportArea(job);
@@ -494,7 +499,10 @@ export function TerrainPane({
         ? terrainCopy.contoursPrinted
         : shadowed
           ? terrainCopy.hillshadeImagery
-          : terrainCopy[`${key as "contours" | "slope" | "hillshade"}Hint`];
+          : terrainHint(
+              key as "contours" | "slope" | "hillshade",
+              contourSpecOf(region),
+            );
     return (
       <Row
         key={key}

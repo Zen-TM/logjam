@@ -158,3 +158,5 @@ supersede instead.
 | [0051](0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md) | What a map offers follows the ground it shows; an account's chosen regions only set defaults | 2026-11-14 | Accepted |
 | [0052](0052-user-facing-text-goes-through-one-catalogue-function.md) | User-facing text goes through one catalogue function, keyed by its English | 2026-11-14 | Accepted |
 | [0053](0053-a-lettered-grade-is-stored-as-its-rank.md) | A lettered grade is stored as its rank | 2026-11-14 | Accepted |
+| [0054](0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md) | A new region's heights are a Mapterhorn extract, transcoded to ADR 0030 tiles and hosted by Logjam | 2026-11-14 | Accepted |
+| [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md) | A region's terrain archives are filled with the world's heights out to whole world tiles, and what is the region's follows its borders | 2026-11-30 | Accepted |

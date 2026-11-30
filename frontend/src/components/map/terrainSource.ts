@@ -5,11 +5,15 @@
 // when 3D is switched on, and again when the user's sharpened areas change:
 // the heights of the region the map shows (the one `regionInView`
 // names, as for the Terrain group) when it has them and the archive opens,
-// otherwise the worldwide tiles. With sharpened areas the region's source
-// reads the terrain router (terrainRouter.ts), so a tile inside an area comes
-// from that area and the rest from the region's own archive, with one
-// precedence for 2D and 3D.
-import type { Map as MapLibreMap } from "maplibre-gl";
+// otherwise the worldwide source (`worldwideTerrainSpec`). With sharpened
+// areas, or where the world tier declares heights, the region's source reads
+// the terrain router (terrainRouter.ts), so a tile inside an area comes from
+// that area, one in the region's ground from the region's own archive and the
+// rest from the world's, with one precedence for 2D and 3D.
+import type {
+  Map as MapLibreMap,
+  RasterDEMSourceSpecification,
+} from "maplibre-gl";
 import {
   areasInRegion,
   layerIn,
@@ -17,15 +21,56 @@ import {
   REGIONS,
   type Region,
   type SharpenedOverlay,
+  TERRARIUM,
   WORLD,
+  worldFillCredit,
 } from "@logjam/shared";
 import {
   areasKey,
   routedAttribution,
   terrainTileTemplate,
+  WORLD_BOUNDS,
 } from "./terrainRouter";
 
 export const WORLDWIDE_TERRAIN_SOURCE = "3d-terrain-dem";
+
+/** A heights archive read whole, at `url` (same-origin, like the vector basemap). */
+function archiveTerrainSource(
+  url: string,
+  creditHtml: string,
+): RasterDEMSourceSpecification {
+  return {
+    type: "raster-dem",
+    url: `pmtiles://${url}`,
+    tileSize: 256,
+    encoding: "terrarium",
+    attribution: creditHtml,
+  };
+}
+
+/**
+ * The worldwide raster-dem source `WORLDWIDE_TERRAIN_SOURCE` holds: the world
+ * entry's heights archive where it declares one (same-origin, like a region's
+ * below), else the public Terrarium tiles. Guard: `terrainSource.test.ts`
+ * ("worldwideTerrainSpec").
+ */
+export function worldwideTerrainSpec(
+  origin: string,
+  world: Region = WORLD,
+): RasterDEMSourceSpecification {
+  const heights = layerIn(world, "heights");
+  return heights
+    ? archiveTerrainSource(
+        `${origin}/${heights.archivePath}`,
+        heights.creditHtml,
+      )
+    : {
+        type: "raster-dem",
+        tiles: [TERRARIUM.urlTemplate],
+        encoding: "terrarium",
+        attribution: TERRARIUM.creditHtml,
+      };
+}
 /**
  * A region's source is this and its id, then `-` and the areas' key when areas
  * are routed. Region ids are lower-case letters and digits, so one region's
@@ -78,10 +123,21 @@ export async function terrainSourceFor(
   );
   const heights = layerIn(region, "heights");
   if (!region || !heights) return WORLDWIDE_TERRAIN_SOURCE;
+  // The heights archive holds the world's past the region's own data: credited
+  // beside the region's (`worldFillCredit`).
+  const fill = worldFillCredit(region, world);
+  const credit = fill
+    ? `${heights.creditHtml} ${fill.creditHtml}`
+    : heights.creditHtml;
   // Only the areas this region holds are routed, as in the Terrain group, and
   // the router needs the region's hillshade archive to read its own tiles.
+  // The world tier's hillshade is the same archive as its heights, because
+  // the router reads it as heights; `terrainTiers.test.ts` ("every region's
+  // hillshade") holds every region to that. So a world that declares it fills
+  // the ground round the region.
   const held = areasInRegion(region, areas);
-  const shade = held.length ? layerIn(region, "hillshade") : null;
+  const under = region.id === world.id ? null : layerIn(world, "hillshade");
+  const shade = held.length || under ? layerIn(region, "hillshade") : null;
   // One source per set of areas, as the 2D layers have: a new set has a new
   // zmax and no tile cached from the old one.
   const id = shade
@@ -107,20 +163,18 @@ export async function terrainSourceFor(
           // An absent tile (past an area's zmax, or past the region's archive
           // outside every area) is overzoomed from its parent by MapLibre, as
           // in 2D.
-          minzoom: shade.minzoom,
-          maxzoom: Math.max(shade.maxzoom, ...held.map((a) => a.zmax)),
-          bounds: [...heights.coverage],
+          minzoom: Math.min(shade.minzoom, under?.minzoom ?? shade.minzoom),
+          maxzoom: Math.max(
+            shade.maxzoom,
+            under?.maxzoom ?? 0,
+            ...held.map((a) => a.zmax),
+          ),
+          bounds: under ? [...WORLD_BOUNDS] : [...heights.coverage],
           tileSize: 256,
           encoding: "terrarium",
-          attribution: routedAttribution(heights.creditHtml, held),
+          attribution: routedAttribution(credit, held, under?.creditHtml),
         }
-      : {
-          type: "raster-dem",
-          url: `pmtiles://${url}`,
-          tileSize: 256,
-          encoding: "terrarium",
-          attribution: heights.creditHtml,
-        },
+      : archiveTerrainSource(url, credit),
   );
   return id;
 }

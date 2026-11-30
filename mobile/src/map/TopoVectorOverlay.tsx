@@ -3,7 +3,7 @@
 // creation, driven entirely by buildTopoVectorLayerDefs.
 import { memo, useMemo } from "react";
 import { Layer, type LayerProps } from "@maplibre/maplibre-react-native";
-import type { VectorStyleSettings } from "@logjam/shared";
+import type { ContourSpec, VectorStyleSettings } from "@logjam/shared";
 
 import {
   buildTopoVectorLayerDefs,
@@ -45,8 +45,9 @@ function layerFor(
 export function topoVectorLayerIds(
   idPrefix: string,
   vectorStyle: VectorStyleSettings,
+  spec: ContourSpec,
 ): string[] {
-  return buildTopoVectorLayerDefs(vectorStyle).map(
+  return buildTopoVectorLayerDefs(vectorStyle, spec).map(
     (def) => `${idPrefix}-${def.suffix}`,
   );
 }
@@ -56,6 +57,7 @@ export const TopoVectorOverlay = memo(function TopoVectorOverlay({
   sourceID,
   beforeIds,
   vectorStyle,
+  spec,
   minzoom,
   maxzoom,
 }: {
@@ -65,13 +67,15 @@ export const TopoVectorOverlay = memo(function TopoVectorOverlay({
   /** `chainBeforeIds` entries for this overlay's `topoVectorLayerIds`. */
   beforeIds: Record<string, string>;
   vectorStyle: VectorStyleSettings;
+  /** The region's contour spec: which lines are major, and the label's unit. */
+  spec: ContourSpec;
   /** The zooms the stack draws at, where it doesn't draw at every zoom. */
   minzoom?: number;
   maxzoom?: number;
 }) {
   const defs = useMemo(
-    () => buildTopoVectorLayerDefs(vectorStyle),
-    [vectorStyle],
+    () => buildTopoVectorLayerDefs(vectorStyle, spec),
+    [vectorStyle, spec],
   );
   return (
     <>

@@ -98,6 +98,38 @@ describe("writeTileJsons", () => {
     expect(disk.files.size).toBe(0);
   });
 
+  // Mutation: filter the sources without a `tileJson` and nothing more (drop
+  // the `fallbackOnly` source from the list), and a list cut round a region,
+  // where every source has one, draws nothing when a write fails; or keep the
+  // `fallbackOnly` source when they are written, and the plain archive is drawn
+  // under the cuts, two shadings.
+  it("draws the region's plain archive when a tiered list can't be written", () => {
+    const region: Drawn = {
+      status: "ok",
+      key: "simnz-hillshade:routed:r",
+      sourceType: "raster-dem",
+      tileJson: { ...routed.tileJson!, minzoom: 8, maxzoom: 8 },
+      layerMinZoom: 8,
+      layerMaxZoom: 9,
+      origin: "remote",
+    };
+    const { layerMaxZoom: _, ...whole } = statewide;
+    const plain: Drawn = { ...whole, fallbackOnly: true };
+    disk.full = true;
+    const failed = writeTileJsons(
+      [region, routed, plain],
+      sharpenedAreasEpoch(),
+    );
+    expect(failed).toEqual([whole]);
+    disk.full = false;
+    const written = writeTileJsons(
+      [region, routed, plain],
+      sharpenedAreasEpoch(),
+    );
+    expect(written).toHaveLength(2);
+    expect(written.some((s) => s.fallbackOnly)).toBe(false);
+  });
+
   // Red if the epoch isn't checked: the map, still mounted while the sign-out
   // wipe runs, would write the departing account's tile ranges again.
   it("writes nothing for a list of areas read before the sign-out wipe", () => {

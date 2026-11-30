@@ -8,7 +8,15 @@ import {
 } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADD_WAY, MAP_POINT, PLACE_PAGE, type MediaItem } from "@logjam/shared";
+import {
+  ADD_WAY,
+  MAP_POINT,
+  NSW_REGION,
+  PLACE_PAGE,
+  SIM_NZ,
+  sharpenOffer,
+  type MediaItem,
+} from "@logjam/shared";
 import type { TPlace, TRoute } from "../../../placeUtils";
 import PlaceDetailPanel from "./PlaceDetailPanel";
 
@@ -105,6 +113,7 @@ function renderPanel(
       onBack={noop}
       onOpenTrip={noop}
       onMakeMap={noop}
+      sharpenFor={() => sharpenOffer(NSW_REGION)}
       onExportPlace={noop}
       onWaysChanged={noop}
       verbRequest={null}
@@ -159,6 +168,49 @@ describe("the place panel's coordinates", () => {
       expect(writeText).toHaveBeenCalledWith("MGA 56 250888 6266493"),
     );
     expect(toast.done).toHaveBeenCalledWith(MAP_POINT.copy.gridReferenceCopied);
+  });
+});
+
+// jsdom has no Popover API, which the actions menu opens with.
+Object.assign(HTMLElement.prototype, {
+  showPopover(this: HTMLElement) {
+    this.removeAttribute("popover");
+  },
+  hidePopover() {},
+  togglePopover() {},
+});
+
+describe("the place page's Sharpen an area here", () => {
+  const verb = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: `Actions for ${place.name}` }),
+    );
+
+  // Mutation: leave the unavailable argument out of `placeVerbEntries` in
+  // PlaceDetailPanel.tsx, and the verb runs over ground with no sharpening.
+  it("says Not available here where the place's region cannot sharpen", () => {
+    const onMakeMap = vi.fn();
+    renderPanel({ sharpenFor: () => sharpenOffer(SIM_NZ), onMakeMap });
+    verb();
+    const item = screen.getByRole("menuitem", {
+      name: /^Sharpen an area here, Not available here\. /,
+    });
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(item.textContent).toContain("Not available here");
+    fireEvent.click(item);
+    expect(onMakeMap).not.toHaveBeenCalled();
+  });
+
+  // Mutation: mark the verb unavailable whatever the offer says, and New
+  // South Wales, the only region in prod, loses it.
+  it("is the verb it was where the region can", () => {
+    const onMakeMap = vi.fn();
+    renderPanel({ sharpenFor: () => sharpenOffer(NSW_REGION), onMakeMap });
+    verb();
+    const item = screen.getByRole("menuitem", { name: "Sharpen an area here" });
+    expect(item.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(item);
+    expect(onMakeMap).toHaveBeenCalledWith(place, "topo");
   });
 });
 

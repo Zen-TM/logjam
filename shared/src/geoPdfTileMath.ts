@@ -60,6 +60,18 @@ export function lon2tileX(lon: number, z: number): number {
   return Math.floor(((lon + 180) / 360) * Math.pow(2, z));
 }
 
+/**
+ * The tile column a server or archive holds for column `x` of a sheet laid out
+ * past the 180° line: 2^z becomes 0 and -1 becomes 2^z - 1. A sheet's layout
+ * keeps the unwrapped column (the picture is continuous across the line); only
+ * a read wraps it. Guards: geoPdfTileMath.test.ts, and
+ * frontend/src/geoPdf/tiles.test.ts ("wraps the tile column it reads").
+ */
+export function wrapTileX(x: number, z: number): number {
+  const n = Math.pow(2, z);
+  return ((x % n) + n) % n;
+}
+
 /** Convert latitude to tile Y index at given zoom */
 export function lat2tileY(lat: number, z: number): number {
   const latRad = lat * DEG_TO_RAD;

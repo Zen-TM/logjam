@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   CLIMB_SOURCES,
+  climbRank,
   DEM_SOURCES,
   GPS_CLIMB_SOURCE,
   SHARPENED_CLIMB_SOURCE,
@@ -17,13 +18,15 @@ import {
   demTileUrl,
   isFinerClimbSource,
   sampleDem,
+  worldwideSource,
   type DemSource,
   type DemTileReader,
 } from "./demSources.js";
+import { demSlopeAt, demSlopeReading } from "./demSlope.js";
 import { DEM_TILE_SIZE } from "./demTiles.js";
 import { buildElevationProfile, densifyLineSegments } from "./elevation.js";
 import { sharpenedDemSource } from "./sharpen.js";
-import { NSW_REGION } from "./regions.js";
+import { layerIn, NSW_REGION, regionHolds, WORLD } from "./regions.js";
 import { SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
 
 describe("demTileUrl", () => {
@@ -75,7 +78,7 @@ describe("the declaration", () => {
   });
 
   // Mutation: pair every area with `regions[0]` in demCredits in place of the
-  // region `areasInRegion` finds, and an area outside every region is credited
+  // region `regionOfArea` finds, and an area outside every region is credited
   // to the first one; drop the `coverage` test and an area with none throws.
   it("credits an area with the heights of the region it lies in", () => {
     const area = (coverage: DemSource["coverage"]) => ({
@@ -103,6 +106,83 @@ describe("the declaration", () => {
     const unplaced = area(null);
     expect(demCredits([unplaced.id], [unplaced], SIM_REGIONS)).toEqual([
       "Elevation: a survey.",
+    ]);
+  });
+
+  // Mutation: find the area's region with `areasInRegion` (the first region
+  // its box touches) in place of `regionOfArea` in demCredits, and an area on
+  // a border is credited to the neighbour the worker did not fill it from.
+  it("credits a sharpened area with the region that filled it", () => {
+    const square = (west: number, east: number) =>
+      [
+        [west, 0],
+        [east, 0],
+        [east, 1],
+        [west, 1],
+      ] as const;
+    // Two made-up neighbours that meet at longitude 1.
+    const [nz, utah] = SIM_REGIONS;
+    const first = { ...nz!, id: "first", borders: [square(0, 1)] };
+    const second = { ...utah!, id: "second", borders: [square(1, 2)] };
+    // Its box takes in ground of both, and its centre (1.1) is in the second.
+    const straddling = {
+      ...sharpenedDemSource({
+        id: "a1",
+        zmax: 16,
+        tiles15: [0, 0, 1, 1],
+        coverage: [0.9, 0.4, 1.3, 0.6],
+        contours: true,
+        credit: "Elevation: a survey.",
+        createdAt: "2026-10-24T00:00:00.000Z",
+      }),
+    };
+    expect(straddling.coverage).toEqual([0.9, 0.4, 1.3, 0.6]);
+    expect(demCredits([straddling.id], [straddling], [first, second])).toEqual([
+      "Elevation: a survey.",
+      utah!.terrain.heights!.credit,
+    ]);
+  });
+
+  // Mutation: drop the `worldFillCredit` line from `demCredits`, and a height
+  // read from a region's archive past its own data, which holds the world's
+  // heights there, is credited to the region alone.
+  it("credits the world's heights beside a region's, where the world declares them", () => {
+    const [nz] = SIM_REGIONS;
+    const heights = nz!.dem[0]!;
+    const world = SIM_WORLD.terrain.heights!.credit;
+    expect(demCredits([heights.id], [heights], SIM_REGIONS, SIM_WORLD)).toEqual(
+      [heights.credit, world],
+    );
+    const area = sharpenedDemSource({
+      id: "a1",
+      zmax: 16,
+      tiles15: [0, 0, 1, 1],
+      coverage: [169.2, -44.1, 169.3, -44.01],
+      contours: true,
+      credit: "Elevation: a survey.",
+      createdAt: "2026-10-24T00:00:00.000Z",
+    });
+    expect(demCredits([area.id], [area], SIM_REGIONS, SIM_WORLD)).toEqual([
+      "Elevation: a survey.",
+      heights.credit,
+      world,
+    ]);
+    // The world's own source has no archive to fill: its line once, no more.
+    const own = SIM_WORLD.dem[0]!;
+    expect(demCredits([own.id], [own], SIM_REGIONS, SIM_WORLD)).toEqual([
+      own.credit,
+    ]);
+  });
+
+  // Mutation: drop the `!heights ||` test from `worldFillCredit`, and NSW's
+  // credit throws reading heights from a world that declares none.
+  it("adds nothing where the world declares no heights, as prod's does", () => {
+    const nsw = NSW_REGION.dem[0]!;
+    expect(demCredits([nsw.id], [nsw], [NSW_REGION], WORLD)).toEqual([
+      nsw.credit,
+    ]);
+    expect(demCredits()).toEqual([
+      ...new Set(DEM_SOURCES.map((s) => s.credit)),
     ]);
   });
 
@@ -139,6 +219,97 @@ describe("the declaration", () => {
   });
 });
 
+describe("the worldwide source", () => {
+  /** What the module declares with the simulated regions on at load. */
+  async function withSimulatedRegions() {
+    const flag = globalThis as { LOGJAM_SIM_REGIONS?: unknown };
+    vi.resetModules();
+    flag.LOGJAM_SIM_REGIONS = true;
+    try {
+      return {
+        demSources: await import("./demSources.js"),
+        elevation: await import("./elevation.js"),
+        simRegions: await import("./simRegions.js"),
+      };
+    } finally {
+      delete flag.LOGJAM_SIM_REGIONS;
+      vi.resetModules();
+    }
+  }
+
+  // Mutation: declare `terrain.heights` on the empty world in regions.ts, and
+  // prod's last source is no longer the public tiles it has always asked.
+  it("is the public Terrarium tiles while the world declares no archive, and asks as it always did", async () => {
+    expect(layerIn(WORLD, "heights"), "premise: prod's world is empty").toBe(
+      null,
+    );
+    expect(worldwideSource()).toBe(TERRARIUM);
+    expect(DEM_SOURCES.at(-1)).toBe(TERRARIUM);
+    expect(CLIMB_SOURCES).toEqual(["lidar", "nsw-5m", "terrarium", "gps"]);
+    // A line far from NSW reaches the last source and asks it for these tiles.
+    const asked: string[] = [];
+    await sampleDem(
+      [{ lon: 115.86, lat: -31.95, distanceM: 0 }],
+      async (source, tiles) => {
+        for (const tile of tiles)
+          asked.push(
+            source.id +
+              " " +
+              demTileUrl(
+                source as DemSource & { urlTemplate: string },
+                tile.tileX,
+                tile.tileY,
+              ),
+          );
+        return new Map();
+      },
+    );
+    expect(asked).toEqual([
+      "terrarium https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/6732/4863.png",
+    ]);
+  });
+
+  // Mutation: return the archive as it is declared (a box) and its coverage is
+  // not null: the slope reading then takes the 30 m worldwide heights.
+  it("is the world's archive, read with no coverage box, where the world declares one", async () => {
+    const { simRegions } = await withSimulatedRegions();
+    const heights = layerIn(simRegions.SIM_WORLD, "heights")!;
+    expect(heights.coverage).not.toBeNull();
+    const source = worldwideSource(simRegions.SIM_WORLD);
+    expect(source).toMatchObject({
+      id: heights.id,
+      archivePath: heights.archivePath,
+      sampleZoom: heights.sampleZoom,
+      urlTemplate: null,
+      coverage: null,
+    });
+    // Too coarse for a slope: the reading finds no regional source and gives none.
+    const flat: DemTileReader = async (_source, tiles) =>
+      new Map(
+        tiles.map((t) => [
+          `${t.tileX}/${t.tileY}`,
+          new Float32Array(DEM_TILE_SIZE * DEM_TILE_SIZE).fill(500),
+        ]),
+      );
+    expect(await demSlopeAt(10, 50, flat, [source])).toBeNull();
+  });
+
+  // Mutation: build `DEM_SOURCES` from `REGIONS` and `TERRARIUM` as before,
+  // and a world hillshade draws from an archive the height sampler never reads.
+  it("replaces the Terrarium tiles in DEM_SOURCES, last, when the world declares an archive", async () => {
+    const { demSources, simRegions } = await withSimulatedRegions();
+    const world = layerIn(simRegions.SIM_WORLD, "heights")!;
+    expect(demSources.DEM_SOURCES.at(-1)).toMatchObject({
+      id: world.id,
+      coverage: null,
+    });
+    expect(demSources.DEM_SOURCES.map((source) => source.id)).not.toContain(
+      "terrarium",
+    );
+    expect(demSources.DEM_SOURCES.at(-2)!.id).toBe("simutah-heights");
+  });
+});
+
 describe("demSourceCovers", () => {
   const over = (coverage: DemSource["coverage"]): DemSource => ({
     ...TERRARIUM,
@@ -172,6 +343,94 @@ describe("demSourceCovers", () => {
   });
 });
 
+// NSW's survey and the world's heights meet at its border, and the survey's
+// archive holds the world's heights in the margin past it (ADR 0055): a
+// position there is the world's, whatever the survey's coverage box says.
+describe("a region's source answers inside the region's borders", () => {
+  const nsw = NSW_REGION.dem[0]!;
+  // Inside NSW's ring, and past its south-east border in the box's coverage
+  // (the Victorian coast), a tile apart.
+  const INSIDE = { lon: 149.0, lat: -37.0, distanceM: 0 };
+  const PAST = { lon: 149.0, lat: -37.5, distanceM: 20_000 };
+  const [west, south, east, north] = nsw.coverage!;
+  const inBox = (p: { lon: number; lat: number }) =>
+    p.lon >= west && p.lon <= east && p.lat >= south && p.lat <= north;
+
+  // The survey's archive: 1000 m in the one tile of the position inside, and
+  // 1010 m (the world's height there) in the tile past the border; the world's
+  // own tiles read 1010 m everywhere.
+  const insideTile = (position: { lon: number; lat: number }) => {
+    const n = 2 ** nsw.sampleZoom;
+    return `${Math.floor(((position.lon + 180) / 360) * n)}/${Math.floor(
+      ((1 - Math.asinh(Math.tan((position.lat * Math.PI) / 180)) / Math.PI) /
+        2) *
+        n,
+    )}`;
+  };
+  const reader: DemTileReader = async (src, tiles) =>
+    new Map(
+      tiles.map((t) => [
+        `${t.tileX}/${t.tileY}`,
+        new Float32Array(DEM_TILE_SIZE * DEM_TILE_SIZE).fill(
+          src.id === nsw.id && `${t.tileX}/${t.tileY}` === insideTile(INSIDE)
+            ? 1000
+            : 1010,
+        ),
+      ]),
+    );
+
+  // Mutation: drop the `regionHolds` test from `demSourceCovers`, and a
+  // position past the border but inside the box is answered by the survey.
+  it("covers a position inside the border and not one past it that the box holds", () => {
+    expect(regionHolds(NSW_REGION, INSIDE.lon, INSIDE.lat)).toBe(true);
+    expect(regionHolds(NSW_REGION, PAST.lon, PAST.lat)).toBe(false);
+    // The premise: the box alone would hold both.
+    expect(inBox(INSIDE) && inBox(PAST)).toBe(true);
+    expect(demSourceCovers(nsw, INSIDE)).toBe(true);
+    expect(demSourceCovers(nsw, PAST)).toBe(false);
+  });
+
+  // Mutation: as above; a height read there is then named, stored and ranked as
+  // the survey's ("nsw-5m"), and a recording's source reads "NSW 5 m terrain data".
+  it("reads a position past the border under the world's id and rank", async () => {
+    const dem = await sampleDem([INSIDE, PAST], reader, [nsw, TERRARIUM]);
+    expect(dem.sourceIds).toEqual([nsw.id, TERRARIUM.id]);
+    expect(climbRank(dem.sourceIds[1]!)).toBeGreaterThan(climbRank(nsw.id));
+    expect(isFinerClimbSource(nsw.id, dem.sourceIds[1])).toBe(true);
+  });
+
+  // Mutation: as above, and the track crosses into filled ground reading as
+  // one source: the seam's step is skipped, and the 10 m between the survey
+  // and the world is counted as climb.
+  it("keeps the seam levelling where a track crosses the border", async () => {
+    const dem = await sampleDem([INSIDE, PAST], reader, [nsw, TERRARIUM]);
+    expect(dem.heights).toEqual([1000, 1010]);
+    expect(dem.levelled).toEqual([1000, 1000]);
+  });
+
+  // Mutation: as above, and a point slope is read from the world's 30 m
+  // heights, labelled as the survey's.
+  it("gives no point slope from the survey past the border", async () => {
+    const ramp: DemTileReader = async (_src, tiles) =>
+      new Map(
+        tiles.map((t) => [
+          `${t.tileX}/${t.tileY}`,
+          new Float32Array(DEM_TILE_SIZE * DEM_TILE_SIZE).map(
+            (_, i) => 3 * (i % DEM_TILE_SIZE),
+          ),
+        ]),
+      );
+    const there = await demSlopeReading(INSIDE.lon, INSIDE.lat, ramp, [
+      nsw,
+      TERRARIUM,
+    ]);
+    expect(there?.sourceId).toBe(nsw.id);
+    expect(
+      await demSlopeReading(PAST.lon, PAST.lat, ramp, [nsw, TERRARIUM]),
+    ).toBeNull();
+  });
+});
+
 describe("climb sources", () => {
   it("rank every DEM source above GPS heights, finest first", () => {
     expect(CLIMB_SOURCES).toEqual([
@@ -195,6 +454,59 @@ describe("climb sources", () => {
 
   it("never replace a climb from a source this build does not know", () => {
     expect(isFinerClimbSource("nsw-5m", "nsw-1m")).toBe(false);
+  });
+
+  // Mutation: rank by `CLIMB_SOURCES.indexOf` alone in `climbRank`, and a
+  // track stored from the Terrarium tiles is "replaced" by the archive that
+  // took their place, for the same 30 m ground.
+  it("rank the Terrarium tiles with the world's archive", async () => {
+    const flag = globalThis as { LOGJAM_SIM_REGIONS?: unknown };
+    vi.resetModules();
+    flag.LOGJAM_SIM_REGIONS = true;
+    try {
+      const sources = await import("./demSources.js");
+      const elevation = await import("./elevation.js");
+      const world = sources.worldwideSource().id;
+      expect(world).not.toBe("terrarium");
+      // Tracks already carry the Terrarium id, so it stays a climb source.
+      expect(sources.CLIMB_SOURCES).toEqual([
+        "lidar",
+        "nsw-5m",
+        "simnz-heights",
+        "simutah-heights",
+        world,
+        "terrarium",
+        "gps",
+      ]);
+      expect(sources.climbRank("terrarium")).toBe(sources.climbRank(world));
+      expect(sources.isFinerClimbSource(world, "terrarium")).toBe(false);
+      expect(sources.isFinerClimbSource("terrarium", world)).toBe(false);
+      expect(sources.isFinerClimbSource(world, "gps")).toBe(true);
+      expect(sources.isFinerClimbSource("simnz-heights", world)).toBe(true);
+      expect(sources.isFinerClimbSource("simnz-heights", "terrarium")).toBe(
+        true,
+      );
+      // A climb read wholly from the archive is stored under its id.
+      const profile = {
+        samples: [0, 1].map((distanceM) => ({ distanceM, elevationM: 100 })),
+        gainM: 0,
+        lossM: 0,
+        minM: 100,
+        maxM: 100,
+        demSourceIds: [world],
+      } as Parameters<typeof elevation.climbFromProfile>[0];
+      expect(elevation.climbFromProfile(profile)?.elevationSource).toBe(world);
+    } finally {
+      delete flag.LOGJAM_SIM_REGIONS;
+      vi.resetModules();
+    }
+  });
+
+  // Mutation: have `climbRank` rank the Terrarium id as another source
+  // (`"nsw-5m"`, say), and a stored Terrarium climb no longer ranks at its own
+  // `CLIMB_SOURCES` index.
+  it("rank the Terrarium tiles where they are the worldwide source, as before", () => {
+    expect(climbRank("terrarium")).toBe(CLIMB_SOURCES.indexOf("terrarium"));
   });
 });
 

@@ -26,6 +26,7 @@ import {
   getPaperDimensions,
   nswContourStyle,
   TILE_SIZE,
+  wrapTileX,
   type SharpenedOverlay,
   type TerrainArchiveLayer,
   type TerrainLayerKey,
@@ -492,7 +493,7 @@ async function renderInner(
       const url = baseLayerCfg.urlTemplate
         .replace("{z}", String(tile.z))
         .replace("{y}", String(tile.y))
-        .replace("{x}", String(tile.x));
+        .replace("{x}", String(wrapTileX(tile.x, tile.z)));
       baseEntries.push({
         tile,
         rect,
@@ -753,6 +754,7 @@ async function renderInner(
           styleZoom,
           vectorPxScale,
           nswContourStyle(config.baseLayer),
+          sheet.contourSpec,
         )
       : null;
   if (contours) {
@@ -815,7 +817,12 @@ async function renderInner(
     nativeW,
     elementDpi,
     credit(
-      upperBoundTerrainLines(upperTerrain, areas, sheet.credit),
+      upperBoundTerrainLines(
+        upperTerrain,
+        areas,
+        sheet.credit,
+        sheet.worldCredit,
+      ),
       wantVegetation ? ["vegetation"] : [],
       landReads.length > 0 ? (landArchive?.credit ?? null) : null,
     ),
@@ -1202,7 +1209,12 @@ async function renderInner(
           margin,
           elementDpi,
           credit(
-            terrainCreditLines(terrain, drawnAreas, sheet.credit),
+            terrainCreditLines(
+              terrain,
+              drawnAreas,
+              sheet.credit,
+              sheet.worldCredit,
+            ),
             renderedOverlays,
             land.length > 0 ? (landArchive?.credit ?? null) : null,
           ),

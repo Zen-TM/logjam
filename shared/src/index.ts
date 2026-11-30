@@ -122,6 +122,7 @@ export * from "./statPairs.js";
 export * from "./friendInvite.js";
 export * from "./geoPdfTileMath.js";
 export * from "./sharpen.js";
+export * from "./terrainTiers.js";
 export * from "./areaExport.js";
 export * from "./placeExport.js";
 export * from "./cognitoIssuer.js";

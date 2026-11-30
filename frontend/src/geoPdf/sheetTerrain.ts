@@ -2,16 +2,19 @@
 // sheet is in. Imports only `@logjam/shared`, so the dialog can ask the same
 // question as the renderer without loading the render code.
 import {
+  contourSpecOf,
   layerIn,
   REGIONS,
   regionInView,
   vectorIn,
   WORLD,
   type LandArchive,
+  type ContourSpec,
   type LonLatBox,
   type Region,
   type TerrainArchive,
   type VectorArchive,
+  worldFillCredit,
 } from "@logjam/shared";
 
 /** A member is null where the region has no such archive: the layer is not available here. */
@@ -20,6 +23,8 @@ export type SheetTerrain = {
   heights: TerrainArchive | null;
   slope: TerrainArchive | null;
   contours: TerrainArchive | null;
+  /** How the contour archive's lines read: major on a multiple of `majorEvery`, labelled in `unit`. */
+  contourSpec: ContourSpec;
   land: LandArchive | null;
   /** The archive the vector basemap is drawn from; null where the region has none. */
   vector: VectorArchive | null;
@@ -28,6 +33,13 @@ export type SheetTerrain = {
    * carries for each of them; null with no region.
    */
   credit: string | null;
+  /**
+   * The credit of the world's heights, which the region's archives hold past
+   * the region's own data (`worldFillCredit`): null where the world declares
+   * none, as prod's does, and with no region. A print names it beside `credit`
+   * for the layers shaded from those archives.
+   */
+  worldCredit: string | null;
 };
 
 /**
@@ -52,8 +64,10 @@ export function sheetTerrain(
     heights: layerIn(region, "hillshade"),
     slope: layerIn(region, "slope"),
     contours: layerIn(region, "contours"),
+    contourSpec: contourSpecOf(region),
     land: layerIn(region, "land"),
     vector: vectorIn(region),
     credit: layerIn(region, "heights")?.credit ?? null,
+    worldCredit: worldFillCredit(region, world)?.credit ?? null,
   };
 }

@@ -5,12 +5,15 @@ sharpen.py imports pipeline.py, which imports osgeo at module top, so it is
 stubbed first (the topo/tests/_native_stub.py convention).
 """
 
+import argparse
+import json
 import os
 import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -21,6 +24,7 @@ import _native_stub  # noqa: F401,E402
 
 import build_nsw_dem as dem  # noqa: E402
 import pipeline  # noqa: E402
+import regions  # noqa: E402
 import sharpen as sharpen_module  # noqa: E402
 from sharpen import (  # noqa: E402
     CannotSharpen,
@@ -119,6 +123,127 @@ class TestBlockGrids(unittest.TestCase):
         self.assertEqual(float(out[0, self.size // 2 - self.m + 1]), 77.0)
         self.assertEqual(float(out[0, -1]), 77.0)
 
+    # Mutation: fill the contour grid from `statewide_heights` whatever
+    # `contour_heights` says (`contour = filled` in `block_grids`), and an area
+    # over ground the region has no data for draws contours over the world's
+    # heights that the region's archive holds there (ADR 0055).
+    def test_contours_never_follow_the_worlds_heights_past_the_regions_data(self):
+        ground, heights, slope = self.grids()
+        n = ground.shape[1]
+        # The region's heights as built have none on the far quarter; the
+        # filled archive holds the world's there.
+        built = heights.copy()
+        built[:, 3 * n // 4 :] = np.nan
+        out, _, contour = block_grids(
+            ground, heights, slope, 0, 17, self.m, contour_heights=built
+        )
+        # The area's heights and slope may be the world's past the region's data.
+        self.assertFalse(np.isnan(out).any())
+        # The contour grid is the survey, then the region's own data, then nothing.
+        np.testing.assert_array_equal(contour[:, : n // 2], ground[:, : n // 2])
+        np.testing.assert_array_equal(
+            contour[:, n // 2 : 3 * n // 4], heights[:, n // 2 : 3 * n // 4]
+        )
+        self.assertTrue(np.isnan(contour[:, 3 * n // 4 :]).all())
+        self.assertGreater(contour.shape[1] - 3 * n // 4, 0)
+
+    # Mutation: ignore `contour_heights` being None (`fill(ground, None)`), and
+    # an archive prod builds today, which is not filled, gives no contours.
+    def test_with_no_built_archive_the_contours_are_filled_as_the_heights_are(self):
+        ground, heights, slope = self.grids()
+        out, _, contour = block_grids(ground, heights, slope, 0, 17, self.m)
+        np.testing.assert_array_equal(contour, sharpen_module.fill(ground, heights))
+
+
+class TestContourSource(unittest.TestCase):
+    """Where the contours' fill is read from."""
+
+    REGION = {
+        "terrain": {
+            "heights": {
+                "archivePath": "master/dem/simnz-heights.pmtiles",
+                "margin": True,
+            }
+        }
+    }
+    PLAIN = {"terrain": {"heights": {"archivePath": "master/dem/nsw-5m.pmtiles"}}}
+
+    def args(self, named=None):
+        return argparse.Namespace(contour_heights=named)
+
+    # Mutation: return None for a region that declares its heights filled, and
+    # the contours are filled from the world's heights the archive holds.
+    def test_a_filled_region_is_read_as_built_from_the_topo_bucket(self):
+        with (
+            mock.patch.dict(os.environ, {"S3_BUCKET_TOPO": "bkt"}),
+            mock.patch.object(sharpen_module, "open_archive", mock.Mock()),
+        ):
+            self.assertEqual(
+                sharpen_module.contour_archive_source(self.REGION, self.args(), "h"),
+                "s3://bkt/as-built/master/dem/simnz-heights.pmtiles",
+            )
+            self.assertEqual(
+                sharpen_module.contour_archive_source(
+                    self.REGION, self.args("raw.pmtiles"), "h"
+                ),
+                "raw.pmtiles",
+            )
+
+    # Mutation: drop the `header()` call in `readable`, and a filled region whose
+    # as-built archive was never kept starts the job and fails in a block's
+    # worker, after the survey is unzipped and grounded. The message names the
+    # archive and never the reader's own error.
+    def test_an_as_built_archive_nobody_kept_stops_the_job_at_the_start(self):
+        def missing(src):
+            reader = mock.Mock()
+            reader.header.side_effect = RuntimeError("NoSuchKey at 150.3,-33.7")
+            return reader
+
+        with (
+            mock.patch.dict(os.environ, {"S3_BUCKET_TOPO": "bkt"}),
+            mock.patch.object(sharpen_module, "open_archive", missing),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            sharpen_module.contour_archive_source(self.REGION, self.args(), "h")
+        message = str(stop.exception)
+        self.assertIn("s3://bkt/as-built/master/dem/simnz-heights.pmtiles", message)
+        self.assertNotIn("NoSuchKey", message)
+        self.assertNotIn("150.3", message)
+        with (
+            mock.patch.object(sharpen_module, "open_archive", missing),
+            self.assertRaises(SystemExit),
+        ):
+            sharpen_module.contour_archive_source(
+                self.REGION, self.args("raw.pmtiles"), "h"
+            )
+
+    # Mutation: return a path for every region, and prod's NSW, whose archive is
+    # not filled, reads an as-built archive nobody kept.
+    def test_an_unfilled_region_reads_the_heights_it_fills_from(self):
+        with mock.patch.object(
+            sharpen_module,
+            "open_archive",
+            lambda src: mock.Mock(metadata=lambda: {"name": "heights"}),
+        ):
+            self.assertIsNone(
+                sharpen_module.contour_archive_source(self.PLAIN, self.args(), "h")
+            )
+
+    # Mutation: drop the `MARGIN_KEY` check, and a filled archive named by hand
+    # (`--statewide-heights`) with no built one named draws contours over the
+    # world's heights.
+    def test_a_filled_archive_named_by_hand_needs_the_built_one_named(self):
+        with (
+            mock.patch.object(
+                sharpen_module,
+                "open_archive",
+                lambda src: mock.Mock(metadata=lambda: {dem.MARGIN_KEY: "x"}),
+            ),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            sharpen_module.contour_archive_source(self.PLAIN, self.args(), "h")
+        self.assertIn("--contour-heights", str(stop.exception))
+
 
 class TestPyramid(unittest.TestCase):
     """Mutations that turn it red: the slope pyramid by the mean (a cliff
@@ -187,6 +312,124 @@ class TestPyramid(unittest.TestCase):
         self.assertEqual(float(z15[0, 0]), 80.0)
 
 
+# Every region in regions.json, the simulated ones too, whatever the shell's
+# SIM_REGIONS says.
+with open(regions.REGIONS_FILE, encoding="utf-8") as _f:
+    EVERY_REGION = json.load(_f)["regions"]
+NSW, SIM_NZ, SIM_UTAH = EVERY_REGION
+# Made-up boxes inside each region, and one in the Tasman Sea.
+IN_NSW = (150.7, -33.8, 150.72, -33.78)
+IN_SIM_NZ = (169.22, -44.08, 169.24, -44.06)
+IN_SIM_UTAH = (-112.96, 37.27, -112.94, 37.29)
+AT_SEA = (156.0, -33.1, 156.02, -33.08)
+
+
+class TestRegion(unittest.TestCase):
+    """What a job takes from the region its ground is in."""
+
+    def setUp(self):
+        patch = mock.patch.object(regions, "REGIONS", EVERY_REGION)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    # Mutation: `upload_region` returning the region whatever its `mode`, and
+    # a survey of ground whose heights are already 1 m is sharpened; the two
+    # sentences swapped in NOT_SHARPENED; ground in no region read as
+    # "already-fine".
+    def test_ground_where_no_region_takes_a_survey_is_refused_with_its_reason(self):
+        self.assertEqual(sharpen_module.upload_region(IN_NSW)["id"], "nsw")
+        self.assertEqual(sharpen_module.upload_region(IN_SIM_UTAH)["id"], "simutah")
+        for box, said in ((IN_SIM_NZ, "already at 1 m"), (AT_SEA, "isn't available")):
+            with self.assertRaises(CannotSharpen) as ctx:
+                sharpen_module.upload_region(box)
+            self.assertIn(said, str(ctx.exception))
+
+    # Mutation: `fill_archives` reading `regions.region("nsw")` (as the
+    # defaults did), and an area in Utah is filled with NSW's heights, which
+    # have no tile there; or the named archive dropped for the region's.
+    def test_an_area_is_filled_from_its_regions_archives_unless_one_is_named(self):
+        none = argparse.Namespace(statewide_heights=None, statewide_slope=None)
+        with mock.patch.dict(os.environ, {"S3_BUCKET_TOPO": "bkt"}):
+            self.assertEqual(
+                sharpen_module.fill_archives(SIM_UTAH, none),
+                (
+                    "s3://bkt/master/dem/simutah-heights.pmtiles",
+                    "s3://bkt/master/dem/simutah-slope.pmtiles",
+                ),
+            )
+            self.assertEqual(
+                sharpen_module.fill_archives(NSW, none),
+                (f"s3://bkt/{dem.HEIGHT_KEY}", f"s3://bkt/{dem.SLOPE_KEY}"),
+            )
+            named = argparse.Namespace(statewide_heights="/h", statewide_slope=None)
+            self.assertEqual(
+                sharpen_module.fill_archives(SIM_UTAH, named),
+                ("/h", "s3://bkt/master/dem/simutah-slope.pmtiles"),
+            )
+
+    # Mutation: `credit` returning NSW's line for every region (the text it
+    # held before a region declared it), and a survey from USGS is stamped
+    # "NSW Spatial Services"; or the `{extracted}` slot left in the line.
+    def test_a_survey_is_credited_to_its_regions_publisher(self):
+        self.assertEqual(
+            credit(SIM_UTAH, "May 2026"),
+            "Elevation: derived from a LiDAR survey, U.S. Geological Survey 3D "
+            "Elevation Program, extracted May 2026.",
+        )
+        self.assertNotIn("NSW", credit(SIM_UTAH, None))
+        for region in (NSW, SIM_UTAH):
+            self.assertNotIn("{", credit(region, None))
+            self.assertNotIn("{", credit(region, "May 2026"))
+
+    # Mutation: `sharpen` taking `regions.region("nsw")` in place of
+    # `upload_region(coverage)`: a survey is sharpened wherever its ground is.
+    def test_a_refused_survey_makes_no_tile(self):
+        from types import SimpleNamespace
+
+        contents = SimpleNamespace(dem_files=[Path("a.tif")], las_files=[])
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(pipeline, "extract_elvis_zip", return_value=contents),
+            mock.patch.object(sharpen_module, "extraction_month", return_value=None),
+            mock.patch.object(sharpen_module, "dem_cell", return_value=1.0),
+            mock.patch.object(sharpen_module, "dem_ground"),
+            mock.patch.object(pipeline, "raster_has_valid_pixels", return_value=True),
+            mock.patch.object(pipeline, "compute_data_footprint"),
+            mock.patch.object(sharpen_module, "footprint_bbox", return_value=IN_SIM_NZ),
+            mock.patch.object(
+                sharpen_module,
+                "ProcessPoolExecutor",
+                side_effect=AssertionError("the tiles were started"),
+            ),
+        ):
+            args = SimpleNamespace(
+                zip="in.zip",
+                out=tmp,
+                workers=1,
+                metrics_json=None,
+                statewide_heights=None,
+                statewide_slope=None,
+            )
+            with self.assertRaises(CannotSharpen) as ctx:
+                sharpen_module.sharpen(args)
+        self.assertEqual(
+            str(ctx.exception), sharpen_module.NOT_SHARPENED["already-fine"]
+        )
+
+    # Mutation: put "from ELVIS" back into EMPTY_GROUND, or "all of NSW" into
+    # ONLY_5M: a survey from another portal, of another region, is told so.
+    def test_no_sentence_names_a_region_or_a_portal(self):
+        sentences = [
+            sharpen_module.EMPTY_GROUND,
+            sharpen_module.UNKNOWN_UNIT,
+            sharpen_module.ONLY_5M,
+            *sharpen_module.NOT_SHARPENED.values(),
+        ]
+        self.assertEqual(len(sentences), 5)
+        for sentence in sentences:
+            self.assertNotRegex(sentence, r"ELVIS|NSW|New South Wales")
+
+
 class TestCredit(unittest.TestCase):
     """Mutations that turn it red: the month taken from the oldest entry, and
     a DOS date that is no date (month 0 or 13, day 0, hour 25) taken as one
@@ -203,7 +446,9 @@ class TestCredit(unittest.TestCase):
     def test_the_month_elvis_packed_the_zip(self):
         path = self.zip_dated((2025, 3, 1, 0, 0, 0), (2026, 10, 2, 0, 0, 0))
         self.assertEqual(extraction_month(path), "October 2026")
-        self.assertIn("extracted October 2026. CC BY 3.0 AU", credit("October 2026"))
+        self.assertIn(
+            "extracted October 2026. CC BY 3.0 AU", credit(NSW, "October 2026")
+        )
 
     def test_an_entry_with_no_date_is_skipped(self):
         path = self.zip_dated((2025, 3, 1, 0, 0, 0), (1980, 0, 0, 0, 0, 0))
@@ -219,7 +464,7 @@ class TestCredit(unittest.TestCase):
                 "March 2025",
             )
         self.assertIsNone(extraction_month(self.zip_dated((1980, 0, 0, 0, 0, 0))))
-        self.assertNotIn("extracted", credit(None))
+        self.assertNotIn("extracted", credit(NSW, None))
 
 
 class TestResult(unittest.TestCase):
@@ -241,6 +486,9 @@ class TestResult(unittest.TestCase):
             tuple(stored["coverage"]),
             stored["ground"],
             stored["extracted"],
+            # The example is an area in NSW: its credit is NSW's, as it has
+            # read since before a region declared it.
+            credit(NSW, stored["extracted"]),
         )
         added_by_the_worker = {"keys", "vegetation", "vegetationLeftOut"}
         self.assertEqual(
@@ -271,7 +519,10 @@ class TestGround(unittest.TestCase):
 
         import sharpen
 
-        with mock.patch.object(sharpen.pipeline, "gdal") as gdal:
+        with (
+            mock.patch.object(sharpen.pipeline, "gdal") as gdal,
+            mock.patch.object(sharpen, "_grid_unit", return_value=(1.0, 0.0)),
+        ):
             gdal.Open.return_value.GetGeoTransform.return_value = (
                 0,
                 2.0,
@@ -280,12 +531,16 @@ class TestGround(unittest.TestCase):
                 0,
                 -2.0,
             )
+            # A grid in metres: a cell is the geotransform's own.
             with mock.patch.object(
                 sharpen.pipeline, "raster_has_valid_pixels", return_value=False
             ):
                 self.assertIsNone(sharpen.dem_cell(Path("empty.tif")))
-            with mock.patch.object(
-                sharpen.pipeline, "raster_has_valid_pixels", return_value=True
+            with (
+                mock.patch.object(sharpen, "_grid_unit", return_value=(1.0, 0.0)),
+                mock.patch.object(
+                    sharpen.pipeline, "raster_has_valid_pixels", return_value=True
+                ),
             ):
                 self.assertEqual(sharpen.dem_cell(Path("full.tif")), 2.0)
 
@@ -298,7 +553,7 @@ class TestGround(unittest.TestCase):
         self.assertIn("couldn't map any ground", str(ctx.exception))
         with self.assertRaises(CannotSharpen) as ctx:
             dem_plan([None, 5.0], has_laz=False)
-        self.assertIn("5 m", str(ctx.exception))
+        self.assertEqual(str(ctx.exception), sharpen_module.ONLY_5M)
 
     def test_a_dem_finer_than_5m_beats_the_point_clouds(self):
         self.assertEqual(dem_plan([2.0], has_laz=True), (16, [0]))
@@ -313,7 +568,7 @@ class TestGround(unittest.TestCase):
     def test_only_5m_dems_is_refused(self):
         with self.assertRaises(CannotSharpen) as ctx:
             dem_plan([5.0, 5.0], has_laz=False)
-        self.assertIn("5 m", str(ctx.exception))
+        self.assertEqual(str(ctx.exception), sharpen_module.ONLY_5M)
 
     def test_no_ground_is_refused(self):
         with self.assertRaises(CannotSharpen) as ctx:
@@ -367,6 +622,7 @@ class TestGroundSteps(unittest.TestCase):
             return {
                 "bounds": bounds,
                 "num_points": points(name) if made else 6_000_000,
+                "srs": {"units": {"horizontal": "metre", "vertical": ""}},
             }
 
         def tin(job):
@@ -490,7 +746,13 @@ class TestGroundSteps(unittest.TestCase):
         import sharpen
 
         files = [Path("a.tif"), Path("b.tif"), Path("c.tif")]
-        with mock.patch.object(sharpen.pipeline, "merge_dem_tiles") as merge:
+        with (
+            mock.patch.object(sharpen.pipeline, "merge_dem_tiles") as merge,
+            mock.patch.object(sharpen, "dem_zone", return_value=None),
+            mock.patch.object(
+                sharpen, "metric_dem", side_effect=lambda path, out, zone: path
+            ),
+        ):
             sharpen.dem_ground(files, [2, 0], "g.tif")
         merge.assert_called_once_with(
             [files[2], files[0]], "g.tif", resolution="highest", resample="bilinear"
@@ -553,6 +815,7 @@ class TestGroundSteps(unittest.TestCase):
         summary = {
             "bounds": {"minx": 0, "maxx": 2000, "miny": 0, "maxy": 2000},
             "num_points": 500_000,
+            "srs": {"units": {"horizontal": "metre", "vertical": ""}},
         }
         with (
             tempfile.TemporaryDirectory() as tmp,
@@ -787,10 +1050,68 @@ class TestContourArchive(unittest.TestCase):
                 mock.patch.object(sharpen.pipeline, "gdal"),
                 mock.patch("pmtiles.convert.mbtiles_to_pmtiles") as convert,
             ):
-                made = contour_archive(Path(tmp), Path(tmp), "October 2026")
+                made = contour_archive(
+                    Path(tmp), Path(tmp), "Elevation: made up.", NSW["contourSpec"]
+                )
             self.assertFalse(made)
             convert.assert_not_called()
             self.assertEqual(os.listdir(tmp), [])
+
+    # Mutation: `attribution.replace("Elevation", "Contours")` in
+    # `contour_archive` in place of renaming the leading label only: a line that
+    # holds the word twice ("3D Elevation Program") reads "3D Contours Program".
+    def test_only_the_leading_label_of_the_credit_becomes_contours(self):
+        from unittest import mock
+
+        import sharpen
+
+        commands = []
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                mock.patch.object(
+                    sharpen, "run", side_effect=lambda *c: commands.append(c) or ""
+                ),
+                mock.patch.object(sharpen.pipeline, "gdal"),
+            ):
+                contour_archive(
+                    Path(tmp),
+                    Path(tmp),
+                    credit(SIM_UTAH, None),
+                    SIM_UTAH["contourSpec"],
+                )
+        (ogr,) = [c for c in commands if "MVT" in c]
+        described = [a for a in ogr if a.startswith("DESCRIPTION=")]
+        self.assertEqual(
+            described,
+            [
+                "DESCRIPTION=Contours: derived from a LiDAR survey, U.S. Geological "
+                "Survey 3D Elevation Program."
+            ],
+        )
+
+    # Mutation: call `contour_lines` without `spec=spec` in `contour_archive`:
+    # a sharpened area in a foot region is cut in metres, and the clients label
+    # its lines in feet.
+    def test_the_regions_spec_cuts_the_lines(self):
+        from unittest import mock
+
+        import sharpen
+
+        specs = []
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                mock.patch.object(sharpen, "run", return_value=""),
+                mock.patch.object(sharpen.pipeline, "gdal"),
+                mock.patch.object(
+                    sharpen.dem,
+                    "contour_lines",
+                    lambda *a, **k: specs.append(k["spec"]),
+                ),
+            ):
+                contour_archive(
+                    Path(tmp), Path(tmp), "Elevation: made up.", SIM_UTAH["contourSpec"]
+                )
+        self.assertEqual(specs, [{"unit": "ft", "interval": 40, "majorEvery": 200}])
 
 
 class TestDiskFull(unittest.TestCase):
@@ -845,6 +1166,42 @@ class TestDiskFull(unittest.TestCase):
     def test_a_failure_with_room_left_is_untouched(self):
         with self.assertRaises(RuntimeError):
             self._sharpen_failing(free=sharpen_module.DISK_FULL_BYTES)
+
+
+class TestWritePmtilesFailure(unittest.TestCase):
+    """A conversion that fails part-way (a full disk) must not truncate or
+    replace the good archive at the final name."""
+
+    def convert_and_fail(self, raises):
+        def convert(_mbtiles, out, _maxzoom):
+            Path(out).write_bytes(b"partial")
+            if raises:
+                raise OSError("no space left on device")
+            Path(out).write_bytes(b"whole")
+
+        return mock.patch("pmtiles.convert.mbtiles_to_pmtiles", side_effect=convert)
+
+    # Mutation: `write_pmtiles` converts to `out` in place of `part`: the half
+    # file replaces `b"good"`.
+    def test_the_good_archive_survives_a_failed_conversion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "heights.pmtiles"
+            out.write_bytes(b"good")
+            with self.convert_and_fail(True), self.assertRaises(OSError):
+                sharpen_module.write_pmtiles([(0, 0, 0, b"png")], out, {"name": "t"})
+            self.assertEqual(out.read_bytes(), b"good")
+            self.assertFalse((Path(tmp) / "heights.part.pmtiles").exists())
+
+    # Mutation: `part.replace(out)` dropped from `written_whole`: `out` keeps
+    # `b"good"` and the whole file is lost with the `.part`.
+    def test_a_whole_conversion_replaces_it_and_leaves_no_part(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "heights.pmtiles"
+            out.write_bytes(b"good")
+            with self.convert_and_fail(False):
+                sharpen_module.write_pmtiles([(0, 0, 0, b"png")], out, {"name": "t"})
+            self.assertEqual(out.read_bytes(), b"whole")
+            self.assertEqual(os.listdir(tmp), ["heights.pmtiles"])
 
 
 if __name__ == "__main__":

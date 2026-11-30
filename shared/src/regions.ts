@@ -9,8 +9,9 @@
 // saved, printed or exported; the basemap gallery asks them through
 // `offeredBasemaps` and `basemapHere` (geoPdfBaseLayers.ts). Heights, gauges and the area-export check never took a
 // choice: they follow coverage (ADR 0028 for heights). Worldwide sources
-// (TERRARIUM, the OSM rasters, Open-Meteo's point forecast) belong to no
-// region; the Weather overlay's files are cut to one (`terrain.weather`). Guarded for
+// (the public Terrarium tiles, the OSM rasters, Open-Meteo's point forecast)
+// belong to no region; the Weather overlay's files are cut to one
+// (`terrain.weather`). Guarded for
 // heights and the area-export check: `regions.test.ts` (`DEM_SOURCES` holds
 // every region's sources) and `areaExport.test.ts` (the check reads every
 // region with terrain).
@@ -29,7 +30,7 @@ import { GAUGE_PREFIX } from "./gauges.js";
 import type { GridId } from "./grids.js";
 import { t } from "./i18n.js";
 import type { LicenceId } from "./licences.js";
-import type { Units } from "./units.js";
+import type { ContourUnit, Units } from "./units.js";
 import { SYDNEY_TZ } from "./monthlyQuota.js";
 import { matchOzUltimateUrl } from "./ozUltimate.js";
 import { lonMid, lonWidth, wrapLon } from "./placeGeo.js";
@@ -68,6 +69,15 @@ export type TerrainArchive = {
   /** What the source is licensed under (`licences.ts`). */
   licence: LicenceId;
   tileBytes: TileBytes;
+  /**
+   * True where the archive holds the world's heights past the region's own
+   * data, written there by `topo/margin_fill.py` (ADR 0055). Declared, not
+   * inferred from the world: `regions.test.ts` ("declares a region's heights
+   * and slope filled exactly where its world declares heights") fails when the
+   * world gains heights and this is not set, and `margin_fill.py` writes an
+   * archive only where it is.
+   */
+  margin?: true;
 };
 
 /** The height source the other archives are cut from; one of the region's `dem`. */
@@ -77,6 +87,8 @@ export type HeightsArchive = DemSource & {
   archivePath: string;
   coverage: TerrainArchive["coverage"];
   tileBytes: TileBytes;
+  /** As `TerrainArchive.margin`. */
+  margin?: true;
 };
 export type LandArchive = TerrainArchive & {
   sourceLayer: string;
@@ -141,11 +153,60 @@ export type RegionTerrain = {
   weather?: WeatherFeed;
 };
 
+/**
+ * `upload`: a user's own download of a survey is sharpened, and where the
+ * survey has no ground the area is filled from the region's heights and slope,
+ * which therefore stop at z15, where a sharpened area starts (guard:
+ * topo/tests/test_regions.py `test_an_upload_region_is_filled_from_z15`). `off`:
+ * the worker refuses the survey, with a sentence for the reason
+ * (topo/sharpen.py `upload_region`).
+ */
+export type RegionSharpen =
+  | {
+      mode: "upload";
+      /**
+       * Where a user gets the survey. `steps` is what Logjam Web's sharpen
+       * dialog walks them through: `elvis` is the errand ELVIS needs (draw the
+       * area, take its shapefile there, order the tiles); `link` is only the
+       * portal's address and the reminder that an upload is one ZIP. Guard:
+       * `sharpen.test.ts` ("gives every upload region a portal").
+       */
+      portal: { name: string; url: string; steps: "elvis" | "link" };
+      /**
+       * What the survey's publisher asks a derived product to show.
+       * `{extracted}` is where topo/sharpen.py `credit` puts ", extracted
+       * <month>", or nothing when the upload does not say.
+       */
+      credit: string;
+      /** Whether the vegetation layer's inputs (topo/pipeline.py) cover the region. */
+      vegetation: boolean;
+    }
+  | {
+      mode: "off";
+      /** No survey to sharpen from, or heights already as fine as one. */
+      reason: "no-lidar" | "already-fine";
+    };
+
 /** An archive of the vector basemap: a CDN-relative path and its deepest zoom. */
 export type VectorArchive = {
   archivePath: string;
   maxzoom: number;
   licence: LicenceId;
+};
+
+/**
+ * How a region's contour lines are cut and read: the unit its archive's `elev`
+ * is in, the height between lines, and the height between the heavier, labelled
+ * ones (a multiple of `interval`). All three are whole numbers in `unit`. The
+ * builders and every client read this one declaration, so the archive and what
+ * draws it cannot disagree. Guards: `regions.test.ts` ("declares a contour
+ * spec its builders and clients can read") and `topo/tests/test_regions.py`
+ * (`TestContourSpec`).
+ */
+export type ContourSpec = {
+  unit: ContourUnit;
+  interval: number;
+  majorEvery: number;
 };
 
 export type Region = {
@@ -156,7 +217,7 @@ export type Region = {
    * lower-case letters and digits").
    */
   id: string;
-  /** What user copy calls it: "That area is outside NSW". */
+  /** What user copy calls it: "Import NSW from RopeWiki". */
   name: string;
   /** What a sentence with room for it calls it: "canyoning in New South Wales". */
   fullName: string;
@@ -225,6 +286,14 @@ export type Region = {
   canyonGrades: CanyonGradeSystem;
   /** How distances and heights are written for an account whose home this is, until it chooses (`unitsOf`). */
   units: Units;
+  /**
+   * The unit and spacing of the region's contour archive, and what a client
+   * filters major lines by and labels them in. Independent of `units`: a
+   * region's lines read in the archive's own unit, whatever an account chose.
+   */
+  contourSpec: ContourSpec;
+  /** Whether a LiDAR survey of ground here can be sharpened into an area. */
+  sharpen: RegionSharpen;
   /** Where the canyon-list import reads from, or null where there is none. */
   canyons: {
     kind: "ropewiki";
@@ -381,10 +450,10 @@ export const NSW_REGION = {
       tileBytes: NSW_HEIGHTS.tileBytes,
       ...derived("Hillshade"),
     },
-    // 10 m contours cut from the heights by `topo/build_nsw_dem.py contours`,
-    // in the schema a topo area's own contour layer has, so both clients
-    // style it with the code they already have. Deeper zooms overzoom the
-    // last (`CONTOUR_ZOOMS` in the build script).
+    // Contours at `contourSpec`'s interval (10 m) cut from the heights by
+    // `topo/build_nsw_dem.py contours`, in the schema a topo area's own contour
+    // layer has, so both clients style it with the code they already have.
+    // Deeper zooms overzoom the last (`CONTOUR_ZOOMS` in the build script).
     contours: {
       id: "nsw-contours",
       archivePath: "master/contours/nsw-10m.pmtiles",
@@ -560,6 +629,21 @@ export const NSW_REGION = {
   grid: "mga2020",
   canyonGrades: "french",
   units: "metric",
+  // The statewide archive: lines every 10 m, a labelled one every 50 m.
+  contourSpec: { unit: "m", interval: 10, majorEvery: 50 },
+  sharpen: {
+    mode: "upload",
+    portal: {
+      name: "ELVIS",
+      url: "https://elevation.fsdf.org.au/",
+      steps: "elvis",
+    },
+    // What ELVIS's metadata asks of a derived product (CC BY 3.0 AU).
+    credit:
+      "Elevation: derived from a LiDAR survey, © Department of Customer Service (NSW Spatial Services){extracted}. CC BY 3.0 AU.",
+    // The vegetation model is NSW's: SVTM formations and the NPWS fire raster.
+    vegetation: true,
+  },
   canyons: {
     kind: "ropewiki",
     // The licence and its version were not verified at RopeWiki's own page
@@ -586,18 +670,34 @@ export function simRegionsOn(): boolean {
   );
 }
 
+/**
+ * NSW and the simulated regions, whatever the switch says: the list
+ * topo/regions.json is written from (topoRegions.ts). `REGIONS` is this list
+ * with the switch on.
+ */
+export const REGIONS_WITH_SIMULATED: readonly Region[] = [
+  NSW_REGION,
+  ...SIM_REGIONS,
+];
+
+/** Whether `region` is one of the simulated ones (simRegions.ts), switch or no switch. */
+export function isSimulatedRegion(region: Region): boolean {
+  return SIM_REGIONS.includes(region);
+}
+
 /** Every region, in the order a picker lists them. */
 export const REGIONS: readonly Region[] = simRegionsOn()
-  ? [NSW_REGION, ...SIM_REGIONS]
+  ? REGIONS_WITH_SIMULATED
   : [NSW_REGION];
 
 /**
  * What answers outside every region: no border, so never in `REGIONS` and
  * never returned by `regionAt`. It declares nothing in prod. Guards:
  * `regions.test.ts` ("declares only NSW unless the simulated-regions flag is
- * set", "never returns the world"). Nothing reads it yet. `DEM_SOURCES` is
- * built from `REGIONS` alone, so switching the worldwide tier on means setting
- * `vector` and `terrain` here and also adding its heights to `DEM_SOURCES`.
+ * set", "never returns the world"). Where it declares `terrain.heights`, those
+ * are the last height source in place of the public Terrarium tiles
+ * (`worldwideSource` in demSources.ts; guard: `demSources.test.ts`, the
+ * describe "the worldwide source"); where it declares none, they stay.
  */
 const EMPTY_WORLD: Region = {
   id: "world",
@@ -620,9 +720,21 @@ const EMPTY_WORLD: Region = {
   grid: "utm",
   canyonGrades: "french",
   units: "metric",
+  contourSpec: { unit: "m", interval: 10, majorEvery: 50 },
+  sharpen: { mode: "off", reason: "no-lidar" },
   canyons: null,
 };
 export const WORLD: Region = simRegionsOn() ? SIM_WORLD : EMPTY_WORLD;
+
+/**
+ * Prod's world and the simulated one, whatever the switch says: the pair
+ * topo/regions.json is written from (topoRegions.ts), and the worlds a region
+ * is held against by `regions.test.ts` ("declares a region's heights and
+ * slope filled exactly where its world declares heights"). `WORLD` is the one
+ * the switch picks.
+ */
+export const WORLDS_WITH_SIMULATED: readonly [prod: Region, simulated: Region] =
+  [EMPTY_WORLD, SIM_WORLD];
 
 /** What an account that never chose has: everyone who signed up before a second region. */
 export const DEFAULT_REGION_IDS: readonly string[] = [NSW_REGION.id];
@@ -743,6 +855,29 @@ function inRing(ring: Ring, lon: number, lat: number): boolean {
   return inside;
 }
 
+/**
+ * Whether a point lies exactly on the ring's edge. `inRing` alone counts the
+ * west and south edges in and the east and north ones out; `regionAt` counts
+ * every edge in, as the worker's `covers` does. Guard: `regions.test.ts` and
+ * `__fixtures__/area-region.json` ("centre exactly on simulated Utah's east edge").
+ */
+function onRing(ring: Ring, lon: number, lat: number): boolean {
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[j]!;
+    const cross = (lon - xi) * (yj - yi) - (lat - yi) * (xj - xi);
+    if (
+      cross === 0 &&
+      lon >= Math.min(xi, xj) &&
+      lon <= Math.max(xi, xj) &&
+      lat >= Math.min(yi, yj) &&
+      lat <= Math.max(yi, yj)
+    )
+      return true;
+  }
+  return false;
+}
+
 /** Whether segment p1–p2 crosses segment p3–p4. */
 function crosses(
   [x1, y1]: readonly [number, number],
@@ -832,7 +967,8 @@ export function areasInRegion<
 }
 
 /**
- * The region whose border holds a point, in `REGIONS` order, or null. Never
+ * The region whose border holds a point (a point on the border counts), in
+ * `REGIONS` order, or null. Never
  * `WORLD`, which has no border. Guard: `regions.test.ts` ("never returns the
  * world").
  */
@@ -841,11 +977,33 @@ export function regionAt(
   lat: number,
   regions: readonly Region[] = REGIONS,
 ): Region | null {
-  return (
-    regions.find((region) =>
-      region.borders.some((ring) => inRing(ring, lon, lat)),
-    ) ?? null
+  return regions.find((region) => regionHolds(region, lon, lat)) ?? null;
+}
+
+/**
+ * Whether a region's border holds a point (a point on the border counts): the
+ * test `regionAt` makes of each region, and the one a region's own height
+ * sources answer by (`demSourceCovers`). `lon` is read as it is, in
+ * [-180, 180], like the borders. Guard: `regions.test.ts` ("regionHolds").
+ */
+export function regionHolds(region: Region, lon: number, lat: number): boolean {
+  return region.borders.some(
+    (ring) => inRing(ring, lon, lat) || onRing(ring, lon, lat),
   );
+}
+
+/**
+ * The region a sharpened area was filled from and is credited to: the one that
+ * holds the centre of its survey box, which is how topo/regions.py
+ * `region_of_area` picks it when the area is made. Not `areasInRegion`, which
+ * asks where an area is drawn and counts every region its box touches. Guard:
+ * `regions.test.ts` ("regionOfArea"), on the cases the worker's test reads.
+ */
+export function regionOfArea(
+  [west, south, east, north]: readonly [number, number, number, number],
+  regions: readonly Region[] = REGIONS,
+): Region | null {
+  return regionAt((west + east) / 2, (south + north) / 2, regions);
 }
 
 /**
@@ -875,9 +1033,14 @@ function declaresAnything(region: Region): boolean {
  * `regions.test.ts`, the describe "a view panned round the world" ("reads a
  * view past the antimeridian by whole turns", "takes the region under the
  * centre, in whatever world copy the view is").
- * // ponytail: a map that draws from this answer draws one region's Terrain
- * group and vector basemap at a time, so with two regions on screen the one
- * under the centre wins. Upgrade: a source per region per layer.
+ * // ponytail: the vector basemap, the contours and the overlays of a map draw
+ * from this one region, so with two regions on screen the one under the centre
+ * wins. The hillshade, slope and 3D heights are drawn tile by tile, each from
+ * the finest archive that holds it (`terrainTileSource`), so the tile fill
+ * covers the one region in view over the world tier: a second region in the
+ * same view draws from the world until the centre moves into it. Contours
+ * wait on regions' own contour specs. Upgrade: a source per region per layer
+ * for the rest.
  */
 export function regionInView(
   view: LonLatBox,
@@ -979,4 +1142,26 @@ export function layerIn<K extends keyof RegionTerrain>(
   key: K,
 ): NonNullable<RegionTerrain[K]> | null {
   return (region?.terrain[key] ?? null) as NonNullable<RegionTerrain[K]> | null;
+}
+
+/**
+ * The credit of the world's heights where a region's archives hold them: past
+ * the region's own data its heights and slope archives (and the hillshade, which
+ * is its heights) are the world's heights, written there by
+ * `topo/margin_fill.py` (ADR 0055). Every reader that credits what a region's
+ * archive shows adds this line to the region's, for the archive `layer` it
+ * shows. Null where the world declares no heights (prod's, so nothing is
+ * filled and nothing is added), where the region's archive is not declared
+ * filled (`TerrainArchive.margin`; the world's own archives are not). Guard:
+ * `regions.test.ts` ("worldFillCredit").
+ */
+export function worldFillCredit(
+  region: Region | null,
+  world: Region = WORLD,
+  layer: "heights" | "slope" = "heights",
+): { credit: string; creditHtml: string } | null {
+  const heights = layerIn(world, "heights");
+  if (!region || !heights) return null;
+  if (!layerIn(region, layer)?.margin) return null;
+  return { credit: heights.credit, creditHtml: heights.creditHtml };
 }

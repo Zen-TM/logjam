@@ -11,9 +11,19 @@ import {
   SHARPENED_SOURCE_PREFIX,
   type DemSource,
 } from "./demSources.js";
+import { MAP_TERRAIN } from "./contracts/mapTerrain.js";
 import { escapeXml } from "./escapeXml.js";
 import type { LicenceId } from "./licences.js";
-import { lat2tileY, lon2tileX } from "./geoPdfTileMath.js";
+import { lat2tileY, lon2tileX, wrapTileX } from "./geoPdfTileMath.js";
+import { t } from "./i18n.js";
+import {
+  REGIONS,
+  WORLD,
+  regionOfArea,
+  type LonLatBox,
+  type Region,
+  type RegionSharpen,
+} from "./regions.js";
 
 /**
  * What a new LiDAR job is called wherever one is offered or made: declared
@@ -29,6 +39,100 @@ export const LIDAR_JOB_COPY = {
   beingMade: "is being sharpened",
 } as const;
 
+type SharpenUpload = Extract<RegionSharpen, { mode: "upload" }>;
+/** Where a region's users get a survey, and the steps the dialog walks them through. */
+export type SharpenPortal = SharpenUpload["portal"];
+type SharpenOffReason = Extract<RegionSharpen, { mode: "off" }>["reason"];
+
+/**
+ * Why sharpening is off where a region says so, as a sentence. Held beside
+ * the worker's own refusals (topo/sharpen.py `NOT_SHARPENED`), which say it
+ * after an upload; these say it before one.
+ */
+export const SHARPEN_OFF_REASON: Record<SharpenOffReason, string> = {
+  "no-lidar": t`There is no LiDAR survey to sharpen from here.`,
+  "already-fine": t`Logjam's terrain here is already at 1 m, so there is nothing to sharpen.`,
+};
+
+/** What Logjam Web offers for sharpening over some ground. */
+export type SharpenOffer =
+  | {
+      mode: "upload";
+      portal: SharpenPortal;
+      /** Whether the vegetation layer can be asked for here. */
+      vegetation: boolean;
+    }
+  | { mode: "off"; reason: string };
+
+/**
+ * What sharpening offers where `region` is. Over ground no region declares
+ * (`null`) it is the world's entry, which has no LiDAR to sharpen from: the
+ * worker refuses a survey of that ground up front (topo/sharpen.py
+ * `upload_region`). Guard: `sharpen.test.ts` ("sharpenOffer").
+ */
+export function sharpenOffer(region: Region | null): SharpenOffer {
+  const entry: RegionSharpen = (region ?? WORLD).sharpen;
+  return entry.mode === "upload"
+    ? {
+        mode: "upload",
+        portal: entry.portal,
+        vegetation: entry.vegetation,
+      }
+    : { mode: "off", reason: SHARPEN_OFF_REASON[entry.reason] };
+}
+
+/**
+ * The offer for the dialog a link to an existing job opens: the job exists, so
+ * sharpening was offered where it ran, whatever ground the map shows. Judged
+ * by the job's footprint when its ground takes an upload; otherwise (a failed
+ * job has no footprint, and a footprint's centre can lie in a region with no
+ * sharpening or in none) by the first upload region. Off only where no region
+ * takes an upload. Guard: `sharpen.test.ts` ("sharpenOfferForJob").
+ */
+export function sharpenOfferForJob(
+  footprint: LonLatBox | null,
+  regions: readonly Region[] = REGIONS,
+): SharpenOffer {
+  const offer = footprint ? sharpenOfferFor(footprint, null, regions) : null;
+  if (offer?.mode === "upload") return offer;
+  return sharpenOffer(regions.find((r) => r.sharpen.mode === "upload") ?? null);
+}
+
+/** What an entry point to sharpening says where it is off: `state` beside it, `reason` for a tooltip or a screen reader. */
+export type SharpenUnavailable = { state: string; reason: string };
+
+/**
+ * What an entry point to sharpening says where it is off: the Terrain layers'
+ * "Not available here" beside it, and the region's reason for a tooltip or a
+ * screen reader. Null where sharpening is on. Guard: `sharpen.test.ts`
+ * ("sharpenUnavailable").
+ */
+export function sharpenUnavailable(
+  offer: SharpenOffer,
+): SharpenUnavailable | null {
+  return offer.mode === "off"
+    ? { state: MAP_TERRAIN.copy.notHere, reason: offer.reason }
+    : null;
+}
+
+/**
+ * The offer for an action about `box`, else about what the map shows. A box
+ * is judged by the region holding its centre, which is how the worker picks
+ * the one that fills the area (`regionOfArea`): a box in no region is off,
+ * and never falls back to `view`. Only a `null` box reads the map's region.
+ * Guard: `sharpen.test.ts` ("sharpenOfferFor").
+ */
+export function sharpenOfferFor(
+  box: LonLatBox | null,
+  view: Region | null,
+  regions: readonly Region[] = REGIONS,
+): SharpenOffer {
+  if (!box) return sharpenOffer(view);
+  return sharpenOffer(
+    regionOfArea([box.west, box.south, box.east, box.north], regions),
+  );
+}
+
 /** A completed sharpened job, as a client and the API's sampler need it. */
 export type SharpenedArea = {
   /** The job's id. */
@@ -43,7 +147,7 @@ export type SharpenedArea = {
   tiles15: readonly [number, number, number, number];
   /** [west, south, east, north] of the survey's ground. */
   coverage: readonly [number, number, number, number];
-  /** Whether it has a contour archive: none when no 10 m level crosses it. */
+  /** Whether it has a contour archive: none when no contour level crosses it. */
   contours: boolean;
   /** The survey's credit, as the worker wrote it into each archive. */
   credit: string;
@@ -114,8 +218,8 @@ export function compareSharpenedAreas(
 
 /**
  * What a sharpened area's heights are licensed under: the LiDAR is ELVIS's,
- * and the worker's credit (`credit` in `topo/sharpen.py`) names this licence.
- * Guard: `licences.test.ts` ("names the sharpened heights' licence in the worker's credit").
+ * and NSW's sharpen credit (`sharpen.credit` in `regions.ts`) names this licence.
+ * Guard: `licences.test.ts` ("names the sharpened heights' licence in the region's sharpen credit").
  */
 export const SHARPENED_LICENCE = "cc-by-3-au" as const satisfies LicenceId;
 
@@ -179,6 +283,10 @@ const holds = (
  * the z14 ancestor, else statewide. Deeper zooms overzoom z14, so a contour
  * tile is never absent. The zooms are `TERRAIN_ROUTED_FROM`. Guard:
  * `sharpen.test.ts`.
+ *
+ * A column past the 180° line (a GeoPDF sheet laid out across it) routes as
+ * the column the world holds there (`wrapTileX`). Guard: `sharpen.test.ts`
+ * ("routes a column past the 180° line as the one it wraps to").
  */
 export function terrainTileArchive<A extends RoutedTerrain>(
   areas: readonly A[],
@@ -188,28 +296,47 @@ export function terrainTileArchive<A extends RoutedTerrain>(
   y: number,
   statewideMax: number,
 ): TerrainTileAnswer<A> {
-  const ordered = [...areas].sort(compareSharpenedAreas);
   const from = TERRAIN_ROUTED_FROM[layer];
   if (z < from) return "statewide";
-  const up = 15 - from;
-  const shift = z - from;
-  const area = ordered.find(
-    (a) =>
-      (layer !== "contours" || a.contours) &&
-      holds(
-        [
-          a.tiles15[0] >> up,
-          a.tiles15[1] >> up,
-          a.tiles15[2] >> up,
-          a.tiles15[3] >> up,
-        ],
-        x >> shift,
-        y >> shift,
-      ),
-  );
+  const area = areaHolding(areas, layer, z, x, y);
   if (layer === "contours") return area ?? "statewide";
   if (area) return z <= area.zmax ? area : "absent";
   return z <= Math.max(from, statewideMax) ? "statewide" : "absent";
+}
+
+/**
+ * The first area (in `compareSharpenedAreas` order) whose range holds the
+ * tile, or none: from the layer's routed zoom, and for contours only an area
+ * that has them. What `terrainTileArchive` and `terrainTileSource` both ask.
+ */
+export function areaHolding<A extends RoutedTerrain>(
+  areas: readonly A[],
+  layer: TerrainArchiveLayer,
+  z: number,
+  x: number,
+  y: number,
+): A | undefined {
+  const from = TERRAIN_ROUTED_FROM[layer];
+  if (z < from) return undefined;
+  const col = wrapTileX(x, z);
+  const up = 15 - from;
+  const shift = z - from;
+  return [...areas]
+    .sort(compareSharpenedAreas)
+    .find(
+      (a) =>
+        (layer !== "contours" || a.contours) &&
+        holds(
+          [
+            a.tiles15[0] >> up,
+            a.tiles15[1] >> up,
+            a.tiles15[2] >> up,
+            a.tiles15[3] >> up,
+          ],
+          col >> shift,
+          y >> shift,
+        ),
+    );
 }
 
 /**

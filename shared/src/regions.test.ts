@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import { DEM_SOURCES, TERRARIUM } from "./demSources.js";
@@ -30,9 +31,12 @@ import {
   normalizeRegionIds,
   offersRegionChoice,
   REGIONS,
+  REGIONS_WITH_SIMULATED,
   regionAt,
   regionBounds,
+  regionHolds,
   regionInView,
+  regionOfArea,
   regionsOf,
   regionsTouching,
   regionTouchesBox,
@@ -41,6 +45,8 @@ import {
   vectorArchiveAt,
   vectorsTouching,
   WORLD,
+  WORLDS_WITH_SIMULATED,
+  worldFillCredit,
   type LonLatBox,
   type Region,
   type TerrainArchive,
@@ -57,7 +63,9 @@ const terrainArchives = (region: Region) =>
     .filter(([key]) => key !== "weather")
     .map(([, archive]) => archive as TerrainArchive);
 
-const ALL: readonly Region[] = [NSW_REGION, ...SIM_REGIONS, SIM_WORLD, WORLD];
+// Every region the declaration holds, real or simulated, and both worlds: a
+// region added to `REGIONS_WITH_SIMULATED` is in every guard that reads this.
+const ALL: readonly Region[] = [...REGIONS_WITH_SIMULATED, SIM_WORLD, WORLD];
 
 describe("the declaration", () => {
   // Mutation: write a vertex of any ring at a longitude of 190 or -190, and
@@ -173,7 +181,7 @@ describe("the declaration", () => {
 
   // Mutation: a view centre in the sea, and a new map opens on nothing.
   it("opens its map inside its own border", () => {
-    for (const region of [NSW_REGION, ...SIM_REGIONS]) {
+    for (const region of REGIONS_WITH_SIMULATED) {
       const [lon, lat] = region.view.center;
       expect(
         regionTouchesBox(region, {
@@ -696,6 +704,74 @@ describe("the simulated regions", () => {
   });
 });
 
+describe("a region's contour spec", () => {
+  // Mutation: declare a fractional `interval` (2.5), or a `majorEvery` that is
+  // not a multiple of it (45 at 10), or a unit the builders cannot read: the
+  // build picks major lines with `cast(elev as integer) % majorEvery`
+  // (`topo/build_nsw_dem.py contour_lines`), which a fraction breaks, and a
+  // client's `elev % majorEvery` would label lines the build never cut.
+  it("declares a contour spec its builders and clients can read", () => {
+    expect(ALL.length).toBeGreaterThanOrEqual(5);
+    for (const region of ALL) {
+      const { unit, interval, majorEvery } = region.contourSpec;
+      expect(["m", "ft"], region.id).toContain(unit);
+      expect(Number.isInteger(interval) && interval > 0, region.id).toBe(true);
+      expect(Number.isInteger(majorEvery) && majorEvery > 0, region.id).toBe(
+        true,
+      );
+      expect(majorEvery % interval, region.id).toBe(0);
+    }
+  });
+
+  // Mutation: name simulated Utah's archive `simutah-10m.pmtiles` while its
+  // spec is 40 ft, or change a spec without renaming the archive: the file a
+  // person reads in the bucket would say a spacing the lines do not have.
+  it("names each contour archive for its spacing", () => {
+    let named = 0;
+    for (const region of ALL) {
+      const contours = region.terrain.contours;
+      if (!contours) continue;
+      const { interval, unit } = region.contourSpec;
+      expect(contours.archivePath, region.id).toMatch(
+        new RegExp(`-${interval}${unit}\\.pmtiles$`),
+      );
+      named++;
+    }
+    expect(named).toBeGreaterThanOrEqual(3);
+  });
+
+  // Mutation: declare simulated Utah in metres: no region cuts in feet, and the
+  // foot archive, its clients and the label unit are never exercised.
+  it("has NSW in metres, its archive unchanged, and one region in feet", () => {
+    expect(NSW_REGION.contourSpec).toEqual({
+      unit: "m",
+      interval: 10,
+      majorEvery: 50,
+    });
+    expect(NSW_REGION.terrain.contours.archivePath).toBe(
+      "master/contours/nsw-10m.pmtiles",
+    );
+    expect(SIM_UTAH.contourSpec).toEqual({
+      unit: "ft",
+      interval: 40,
+      majorEvery: 200,
+    });
+  });
+
+  // Mutation: declare NSW's spec in feet (the spec following the account's
+  // choice of units instead of the archive): an account on feet in NSW would
+  // read lines the archive never cut.
+  it("follows the archive, not the account's units", () => {
+    expect(NSW_REGION.units).toBe("metric");
+    expect(SIM_UTAH.units).toBe("imperial");
+    expect(
+      ALL.filter(({ contourSpec }) => contourSpec.unit === "ft").map(
+        ({ units }) => units,
+      ),
+    ).toEqual(["imperial"]);
+  });
+});
+
 describe("simRegionsOn", () => {
   // Mutation: read the flag when `REGIONS` is used instead of when the module
   // loads, or ignore it, and the clients' tables built at load disagree.
@@ -744,6 +820,29 @@ describe("regionAt", () => {
   it("tells the hemispheres apart", () => {
     expect(regionAt(-112.945, 37.285, two)).toBe(SIM_UTAH);
     expect(regionAt(150.31, -33.7, two)).toBe(NSW_REGION);
+  });
+
+  // Mutation: drop `|| onRing(...)` in `regionAt`: the east and north edges and
+  // three corners of the ring read as outside, where topo/regions.py
+  // `region_at` (shapely `covers`) counts them in.
+  it("counts a point exactly on the border, on every edge and corner, as inside", () => {
+    const [ring] = SIM_UTAH.borders;
+    expect(ring).toEqual([
+      [-113.02, 37.22],
+      [-112.87, 37.22],
+      [-112.87, 37.35],
+      [-113.02, 37.35],
+    ]);
+    for (const [lon, lat] of [
+      [-113.02, 37.3], // west edge
+      [-112.87, 37.3], // east edge
+      [-112.95, 37.22], // south edge
+      [-112.95, 37.35], // north edge
+      ...ring!, // the four corners
+    ] as const)
+      expect(regionAt(lon, lat, two), `${lon}, ${lat}`).toBe(SIM_UTAH);
+    expect(regionAt(-112.86, 37.3, two)).toBeNull();
+    expect(regionAt(-112.95, 37.36, two)).toBeNull();
   });
 
   // Mutation: fall back to WORLD for a point no region holds.
@@ -916,8 +1015,7 @@ describe("a region's registry prefix", () => {
   // simulated region's `placeSearch` as "master/places/simnz/v0/".
   it("carries the current registry format, for every declared and simulated region", () => {
     const declared = regionsWithRegistry([
-      NSW_REGION,
-      ...SIM_REGIONS,
+      ...REGIONS_WITH_SIMULATED,
       SIM_WORLD,
     ]);
     // A floor: a filter that stopped matching would check nothing.
@@ -962,6 +1060,172 @@ describe("layerIn", () => {
   });
 });
 
+describe("worldFillCredit", () => {
+  // Mutations: drop the `!heights` test, and prod's world, which declares
+  // none, reads a credit off nothing; drop the `margin` test, and a region
+  // whose archive is not declared filled (NSW beside the simulated world, or
+  // the world itself) is credited a margin it has none of.
+  it("is the world's heights credit for a region whose archive is declared filled, and nothing else", () => {
+    const heights = SIM_WORLD.terrain.heights!;
+    expect(worldFillCredit(SIM_NZ, SIM_WORLD)).toEqual({
+      credit: heights.credit,
+      creditHtml: heights.creditHtml,
+    });
+    expect(worldFillCredit(SIM_NZ, SIM_WORLD, "slope")).not.toBeNull();
+    expect(worldFillCredit(NSW_REGION, SIM_WORLD)).toBeNull();
+    expect(worldFillCredit(SIM_WORLD, SIM_WORLD)).toBeNull();
+    expect(worldFillCredit(null, SIM_WORLD)).toBeNull();
+    // Prod's world (the default unless the switch is on) declares none.
+    expect(layerIn(WORLD, "heights")).toBeNull();
+    expect(worldFillCredit(NSW_REGION)).toBeNull();
+    expect(worldFillCredit(SIM_NZ, WORLDS_WITH_SIMULATED[0])).toBeNull();
+  });
+
+  // Mutation: read `layer`'s archive as the heights whatever it is (`"heights"`
+  // for `layer` in `worldFillCredit`), and a region whose slope alone is not
+  // filled is credited for it.
+  it("asks the archive of the layer it credits", () => {
+    const unfilled: Region = {
+      ...SIM_NZ,
+      terrain: {
+        ...SIM_NZ.terrain,
+        slope: { ...SIM_NZ.terrain.slope!, margin: undefined },
+      },
+    };
+    expect(worldFillCredit(unfilled, SIM_WORLD, "heights")).not.toBeNull();
+    expect(worldFillCredit(unfilled, SIM_WORLD, "slope")).toBeNull();
+  });
+});
+
+describe("the fill state", () => {
+  // Mutations: drop `margin` from a simulated region's heights in
+  // `simTerrain`, or declare heights in prod's world (`EMPTY_WORLD`) and leave
+  // NSW's archives as they are: the clients then read a claim of filled tiles
+  // that nobody wrote.
+  it("declares a region's heights and slope filled exactly where its world declares heights", () => {
+    const [prod, simulated] = WORLDS_WITH_SIMULATED;
+    let checked = 0;
+    for (const region of REGIONS_WITH_SIMULATED) {
+      const world = SIM_REGIONS.includes(region) ? simulated : prod;
+      const filled = layerIn(world, "heights") !== null;
+      for (const key of ["heights", "slope"] as const) {
+        const archive = layerIn(region, key);
+        if (!archive) continue;
+        expect(
+          archive.margin === true,
+          `${region.id} ${key} beside ${world.id}${filled ? "'s heights" : ", which has none"}: declare \`margin: true\` on it in the same change that declares the world's heights, and refill it (topo/margin_fill.py, ADR 0055)`,
+        ).toBe(filled);
+        checked++;
+      }
+    }
+    // Floors: both worlds were met, and a region of each kind in them.
+    expect(checked).toBeGreaterThanOrEqual(6);
+    expect(layerIn(prod, "heights")).toBeNull();
+    expect(layerIn(simulated, "heights")).not.toBeNull();
+  });
+
+  // How far, in degrees, a region's ring may be drawn past an archive's
+  // coverage, per edge. NSW's ring reaches out to sea past its coverage's east
+  // and south edges; the claim is cut to the coverage, and there is no ground to
+  // draw out there. Each figure is the measured maximum, rounded up.
+  const RING_PAST_COVERAGE: Record<
+    string,
+    Partial<Record<"west" | "south" | "east" | "north", number>>
+  > = {
+    nsw: { east: 0.6, south: 0.14 },
+  };
+
+  // Mutations: return the box unchanged from `coverageOf` in simRegions.ts, and
+  // the claim, cut to the coverage, leaves a strip inside the ring with no
+  // region tile, where a layer with no world tier (the slope) is blank. Raise an
+  // NSW ring point past the coverage's north edge (an edge not listed fails),
+  // narrow a simulated region's hillshade coverage in `simTerrain` (the
+  // hillshade alone cuts the claim), set
+  // NSW's east allowance to 0.5 (the ring is past it), or list `west` for NSW
+  // (the stale allowance fails).
+  it("keeps every region's borders inside the coverage of its heights, slope and hillshade, bar the declared overhang", () => {
+    let checked = 0;
+    for (const region of REGIONS_WITH_SIMULATED) {
+      const excess = { west: 0, south: 0, east: 0, north: 0 };
+      for (const key of ["heights", "slope", "hillshade"] as const) {
+        const archive = layerIn(region, key);
+        if (!archive) continue;
+        const [west, south, east, north] = archive.coverage;
+        for (const ring of region.borders)
+          for (const [lon, lat] of ring) {
+            excess.west = Math.max(excess.west, west - lon);
+            excess.south = Math.max(excess.south, south - lat);
+            excess.east = Math.max(excess.east, lon - east);
+            excess.north = Math.max(excess.north, lat - north);
+          }
+        checked++;
+      }
+      const allowed = RING_PAST_COVERAGE[region.id] ?? {};
+      for (const edge of ["west", "south", "east", "north"] as const) {
+        const limit = allowed[edge];
+        if (limit === undefined)
+          expect(
+            excess[edge],
+            `${region.id}'s border reaches ${excess[edge]} degrees past the ${edge} edge of an archive's coverage, so the claim leaves a strip inside the border with no region tile and no world tier to draw (the slope): cut the ring to the coverage, or widen the coverage (ADR 0055)`,
+          ).toBeLessThanOrEqual(0);
+        else {
+          expect(
+            excess[edge],
+            `${region.id}'s border reaches ${excess[edge]} degrees past the ${edge} edge of an archive's coverage, past the ${limit} allowed in RING_PAST_COVERAGE (ADR 0055)`,
+          ).toBeLessThanOrEqual(limit);
+          expect(
+            excess[edge],
+            `${region.id} is allowed ${limit} degrees past the ${edge} edge and does not reach past it: remove it from RING_PAST_COVERAGE`,
+          ).toBeGreaterThan(0);
+        }
+      }
+    }
+    // Floor: NSW and both simulated regions were met, each with all three archives.
+    expect(checked).toBeGreaterThanOrEqual(9);
+  });
+
+  // Mutation: declare the simulated world's hillshade at another maxzoom than
+  // its heights are read at, and the claim the clients cut and the tiles the
+  // fill writes (cut at the heights archive's zoom) stop agreeing.
+  it("cuts every world's tiers at the zoom its heights are read at", () => {
+    let checked = 0;
+    for (const world of WORLDS_WITH_SIMULATED) {
+      const heights = layerIn(world, "heights");
+      if (!heights) continue;
+      for (const key of ["hillshade", "slope"] as const) {
+        const tier = layerIn(world, key);
+        if (!tier) continue;
+        expect(tier.maxzoom, `${world.id} ${key}`).toBe(heights.sampleZoom);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("regionHolds", () => {
+  // Mutations: test only `inRing` (the east and north edges are out), or
+  // another region's rings (`regions[0]`).
+  it("holds a point of the region's ring, edges included, and no other", () => {
+    const [south] = SIM_NZ.borders;
+    const lons = south!.map(([lon]) => lon);
+    const lats = south!.map(([, lat]) => lat);
+    const mid: [number, number] = [
+      (Math.min(...lons) + Math.max(...lons)) / 2,
+      (Math.min(...lats) + Math.max(...lats)) / 2,
+    ];
+    expect(regionHolds(SIM_NZ, ...mid)).toBe(true);
+    // The ring's own east and north edges.
+    expect(regionHolds(SIM_NZ, Math.max(...lons), mid[1])).toBe(true);
+    expect(regionHolds(SIM_NZ, mid[0], Math.max(...lats))).toBe(true);
+    expect(regionHolds(SIM_NZ, ...mid)).toBe(
+      regionAt(...mid, [SIM_NZ]) === SIM_NZ,
+    );
+    expect(regionHolds(SIM_UTAH, ...mid)).toBe(false);
+    expect(regionHolds(SIM_NZ, 172.5, -40.5)).toBe(false);
+  });
+});
+
 describe("areasInRegion", () => {
   const area = (id: string, coverage: [number, number, number, number]) => ({
     id,
@@ -987,6 +1251,35 @@ describe("areasInRegion", () => {
   it("holds none of another region's, and none for no region", () => {
     expect(areasInRegion(SIM_NZ, [inside, coastal, abroad])).toEqual([abroad]);
     expect(areasInRegion(null, [inside])).toEqual([]);
+  });
+});
+
+describe("regionOfArea", () => {
+  // Mutation: test a corner of the box (`regionAt(west, south, regions)`) in
+  // place of its centre, and the clients credit an area to a region
+  // topo/regions.py `region_of_area` did not fill it from (its test reads the
+  // same cases). Or drop `|| onRing(...)` in `regionAt`: the case "centre
+  // exactly on simulated Utah's east edge" reads null where the worker says
+  // simutah.
+  it("is the region holding the centre of the area's box, as the worker picks it", () => {
+    const { cases } = JSON.parse(
+      readFileSync(
+        new URL("./__fixtures__/area-region.json", import.meta.url),
+        "utf8",
+      ),
+    ) as {
+      cases: {
+        why: string;
+        coverage: [number, number, number, number];
+        region: string | null;
+      }[];
+    };
+    expect(cases.length).toBeGreaterThanOrEqual(7);
+    for (const { why, coverage, region } of cases)
+      expect(
+        regionOfArea(coverage, REGIONS_WITH_SIMULATED)?.id ?? null,
+        why,
+      ).toBe(region);
   });
 });
 

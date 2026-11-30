@@ -14,6 +14,7 @@ import {
   type GeoPdfConfig,
   type Region,
   type TopoLayerName,
+  wrapLon,
 } from "@logjam/shared";
 import { sheetGrid } from "../sheetGrid";
 import {
@@ -427,6 +428,13 @@ export function drawCompass(
   return boxY;
 }
 
+/** A grid longitude as printed: the sheet's own copy past 180 reads in
+ *  [-180, 180], and the line on the date line itself as 180. */
+const gridLonLabel = (lon: number): string => {
+  const label = wrapLon(lon).toFixed(4);
+  return `${label === "-180.0000" ? "180.0000" : label}°`;
+};
+
 export function drawPlaceMarkers(
   ctx: Ctx,
   config: GeoPdfConfig,
@@ -678,7 +686,7 @@ export function drawGridLines(
       ctx.stroke();
       drawHaloed(
         ctx,
-        [[lon.toFixed(4) + "°", ctx.font]],
+        [[gridLonLabel(lon), ctx.font]],
         x + 2,
         fontPx + 6,
         fontPx * 0.3,

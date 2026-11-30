@@ -64,6 +64,7 @@ from typing import IO, Callable, Dict, Iterable, Iterator, List, Optional
 import numpy as np
 import shapely
 from osgeo import gdal, gdal_array, ogr, osr
+from worker_common import written_whole
 
 gdal.UseExceptions()
 ogr.UseExceptions()
@@ -564,7 +565,8 @@ def build(src: Path, maps: List[dict], coastline: Path, out: Path) -> dict:
                 print(f"  {carrier}: {n} polygons", flush=True)
                 del levels
         print(f"tiling → {out}", flush=True)
-        subprocess.run(tippecanoe_command(lines, out, Path(tmp)), check=True)
+        with written_whole(out) as part:
+            subprocess.run(tippecanoe_command(lines, part, Path(tmp)), check=True)
     return shares
 
 
