@@ -114,7 +114,7 @@ export function formatHeight(metres: number): string {
 }
 
 /**
- * A height said aloud: "212 metres", "1 metre", "697 feet", "1 foot". The
+ * A height said aloud: "212 metres", "1 metre", "696 feet", "1 foot". The
  * count and its word are one message per unit, so a reader of one hears the
  * singular. Guard: `units.test.ts` ("spoken height").
  */

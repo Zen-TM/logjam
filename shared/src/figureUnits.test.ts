@@ -30,7 +30,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** A unit symbol or spelled-out word. */
 const UNIT_WORDS =
-  "m|km|km\\/h|km²|mm|ft|mi|mph|(?:kilo|milli)?(?:metre|meter)s?|foot|feet|yards?|miles?";
+  "m|km|km\\/h|km²|mm|ft|mi|mph|(?:kilo|milli|centi)?(?:metre|meter)s?|inch(?:es)?|foot|feet|yards?|miles?";
 /** A unit, right after a figure: whitespace (a no-break space too) or none, then not part of a longer word. */
 const UNIT_AFTER = new RegExp(
   `^\\s?(?:${UNIT_WORDS})(?![\\p{L}\\p{N}_/²])`,
@@ -110,7 +110,8 @@ function figureUnitLines(file: string, text: string): number[] {
 describe("figures and their units", () => {
   // Mutation: remove the `ts.isJsxElement` branch, or the `PlusToken` check,
   // or make `UNIT_AFTER` match nothing, or drop the `plural` call branch, or
-  // take the spelled-out words out of `UNIT_WORDS`, and one of these turns red.
+  // take the spelled-out words out of `UNIT_WORDS` (or just `centi` or
+  // `inch(?:es)?` from it), and one of these turns red.
   it("recognises each way of writing one", () => {
     const cases: [string, number][] = [
       ["const a = `${n} m`;", 1],
@@ -124,12 +125,17 @@ describe("figures and their units", () => {
       ["const a = `${label} ${n} metres`;", 1],
       ["const a = `${n} feet`;", 1],
       ["const a = `${n} miles`;", 1],
+      ["const a = `${n} centimetres`;", 1],
+      ["const a = `${n} inches`;", 1],
+      ["const a = `${n} inch`;", 1],
       ['const a = plural(n, "# metre", "# metres");', 2],
       ['const a = plural(n, "{0} # foot", "{0} # feet", label);', 2],
       // Not figures: a longer word, no hole, a comment.
       ["const a = `${n} min`;", 0],
       ["const a = `${n} metrics`;", 0],
       ["const a = `${n} milestones`;", 0],
+      ["const a = `${n} inches_`;", 0],
+      ["const a = `${n} in`;", 0],
       ['const a = plural(n, "# place", "# places");', 0],
       ['const a = plural(n, "# minute", "# minutes");', 0],
       ['const a = f(n, "# metres");', 0],

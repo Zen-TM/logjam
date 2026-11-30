@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import * as contracts from "./index.js";
 import { SYSTEM_FIELD_DEFS } from "../placeTypes.js";
-import { setDisplayUnits } from "../units.js";
+import { formatHeightSpoken, setDisplayUnits } from "../units.js";
 import { gridZonesFor } from "../grids.js";
-import { setLanguageResolver } from "../i18n.js";
+import { fillHoles, pseudo, setLanguageResolver } from "../i18n.js";
 import { NSW_REGION, REGIONS } from "../regions.js";
 import { SIM_REGIONS, SIM_UTAH } from "../simRegions.js";
 import { formatFieldValue, type AttributeRow } from "../logbook.js";
@@ -1616,6 +1616,27 @@ describe("the measure tool", () => {
     expect(facts.map((fact) => fact.key)).toEqual(
       MAP_MEASURE.sections.map((section) => section.key),
     );
+  });
+
+  // Mutation: build the sentence from the label again, as t`${label} ${height}`,
+  // which keys it by the hole-only message "{0} {1}" that other strings share.
+  it("keeps the ascent and descent sentences apart", () => {
+    const g = globalThis as { LOGJAM_LANGUAGE?: string };
+    g.LOGJAM_LANGUAGE = "en-XA";
+    try {
+      const spoken = mapMeasureFacts({ points: line, terrain }).map(
+        (fact) => fact.spoken,
+      );
+      // The pseudo-language wraps each whole message once and keeps its words
+      // in it; a hole-only key would leave the word outside the wrap.
+      expect(spoken).toEqual([
+        undefined,
+        fillHoles(pseudo("Ascent {0}"), [formatHeightSpoken(212.4)]),
+        fillHoles(pseudo("Descent {0}"), [formatHeightSpoken(87.6)]),
+      ]);
+    } finally {
+      delete g.LOGJAM_LANGUAGE;
+    }
   });
 
   // Mutation: write the plural unit in `formatHeightSpoken` whatever the count.
