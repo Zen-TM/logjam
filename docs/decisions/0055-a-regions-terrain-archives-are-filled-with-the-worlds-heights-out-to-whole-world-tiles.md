@@ -133,8 +133,8 @@ own ground first, so the seam is not read as a cliff.
 - **Positive:** no blank along a border and no world tile left out on Logjam GPS,
   with no new hook in either client: the routing already asked the claim, and the
   claim now says what the archive holds. Neither client decodes a tile. The margin
-  shows what the world tier would have shown, so the only step in detail is at the
-  region's real edge.
+  holds the world's heights, so the step in detail is at the region's real edge
+  (Logjam Web also shows a step in tone at the claim's edge, below).
 - **Negative:** a region's archives are bigger. Each holds the claim at every
   zoom the archive has, with the world's heights resampled to the region's
   deepest zoom: a smooth surface that adds bytes and no information. The claim
@@ -146,7 +146,16 @@ own ground first, so the seam is not read as a cliff.
   keeps a map source count down on Logjam GPS (for NSW's hillshade, 76 sources
   from z8 to z14 where one box gives 35; the bound is held per layer, for the
   slope as for the hillshade, by the same test, "keeps NSW's slope to a bounded
-  number of map sources"), and it costs ground the exact tiles would not hold. A cap of eight saved 2 % more ground for 43 more sources.
+  number of map sources"), and it costs ground the exact tiles would not hold. A
+  cap of eight saved 2 % more ground for 43 more sources. Measured on a Galaxy S9
+  over NSW, the dev stack with the simulated world on (80 hillshade sources in all,
+  76 of them z8 to z14) against NSW alone (one source), two runs each, showed no
+  difference beyond run-to-run noise: cold start to the first map frame 19 to 21 s,
+  frame interval p50 16.7 ms with 1.2 to 3.4 % of frames over 25 ms (from
+  `dumpsys SurfaceFlinger --latency`, as MapLibre draws to a SurfaceView), and
+  761 to 795 MB total PSS after the same swipes and pinches. The cap stays at four.
+  Measure the same figures again before raising it, or when a world that declares
+  slope adds as many sources again for that layer.
 - **Negative:** the archives of a region and its world must be published
   together. The clients read the claim as filled the moment the world declares
   heights, so a region declared against a world but not yet refilled draws
@@ -176,6 +185,18 @@ own ground first, so the seam is not read as a cliff.
   Stephens, Lake Macquarie, Eucumbene, Mulwala). Filling only past the border
   would leave those as holes in Logjam Web's 3D terrain, so they are filled and
   the mislabelling over them is accepted.
+- **Negative:** on Logjam Web, where the world tier meets a region's filled
+  tiles, one world tile outside the border, the hillshade steps in tone along a
+  straight line, though both sides draw the same world heights. Web draws both
+  from one source, and past the world's top zoom outside the claim the tile is
+  absent, so MapLibre draws the world's parent tile, and its hillshade steepens a
+  tile's shading by that tile's own zoom below z15. Measured at simulated New
+  Zealand's west edge, the region's z14 tiles beside the world's z13: 12.9 grey
+  levels apart on average, 0.5 with the region's tiles drawn as z13; deeper zooms
+  differ more. Logjam GPS gives the world its own source, which MapLibre overzooms,
+  so the shading should match there; it was not measured (a faint seam was seen
+  on a Galaxy S9 at the same edge). Accepted: the step sits where the resolution
+  changes, outside the border. The fixes considered are under Alternatives.
 
 ## Alternatives considered
 
@@ -206,6 +227,14 @@ own ground first, so the seam is not read as a cliff.
 - **The tiles the ring meets, row by row.** The least ground. Rejected: on Logjam
   GPS each row is a rectangle and so a source at every zoom: twelve rectangles
   already gave 165 sources for NSW, where four give 80.
+- **Compensate the world layers' hillshade paint by zoom** to cancel the tone
+  step on Logjam Web. Rejected: MapLibre's shading is not linear in the
+  exaggeration, so it would only approximate the step, and it ties the paint to
+  a constant inside MapLibre's shader that an upgrade could change.
+- **Give the world tiles past its top zoom**, so no parent tile is drawn beside
+  the region's. Rejected: synthesising them per tile is the draw-time fill
+  rejected above, and each zoom stored adds four times the tiles of the zoom
+  above it, about three times the world archive so far, worldwide.
 - **Read a region's heights wherever its archive has tiles.** Rejected: the margin
   is the world's 30 m heights, so a climb read there would be stored and ranked as
   the region's survey, and a point slope drawn from them.
