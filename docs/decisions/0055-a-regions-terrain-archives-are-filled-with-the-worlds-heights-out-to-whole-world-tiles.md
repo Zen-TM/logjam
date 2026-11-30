@@ -133,8 +133,8 @@ own ground first, so the seam is not read as a cliff.
 - **Positive:** no blank along a border and no world tile left out on Logjam GPS,
   with no new hook in either client: the routing already asked the claim, and the
   claim now says what the archive holds. Neither client decodes a tile. The margin
-  shows what the world tier would have shown, so the only step in detail is at the
-  region's real edge.
+  shows what the world tier would have shown, so the step in detail is at the
+  region's real edge (and a step in tone at the claim's edge, below).
 - **Negative:** a region's archives are bigger. Each holds the claim at every
   zoom the archive has, with the world's heights resampled to the region's
   deepest zoom: a smooth surface that adds bytes and no information. The claim
@@ -146,7 +146,12 @@ own ground first, so the seam is not read as a cliff.
   keeps a map source count down on Logjam GPS (for NSW's hillshade, 76 sources
   from z8 to z14 where one box gives 35; the bound is held per layer, for the
   slope as for the hillshade, by the same test, "keeps NSW's slope to a bounded
-  number of map sources"), and it costs ground the exact tiles would not hold. A cap of eight saved 2 % more ground for 43 more sources.
+  number of map sources"), and it costs ground the exact tiles would not hold. A
+  cap of eight saved 2 % more ground for 43 more sources. Measured on a Galaxy S9
+  over NSW with the simulated world (80 hillshade sources) against NSW alone (one):
+  the same cold start, frame times (p50 16.7 ms, 1 to 3 % of frames over 25 ms)
+  and memory, within run-to-run noise. Measure again before raising the cap, or
+  when a world that declares slope doubles the count.
 - **Negative:** the archives of a region and its world must be published
   together. The clients read the claim as filled the moment the world declares
   heights, so a region declared against a world but not yet refilled draws
@@ -176,6 +181,18 @@ own ground first, so the seam is not read as a cliff.
   Stephens, Lake Macquarie, Eucumbene, Mulwala). Filling only past the border
   would leave those as holes in Logjam Web's 3D terrain, so they are filled and
   the mislabelling over them is accepted.
+- **Negative:** where the world tier meets a region's filled tiles, one world
+  tile outside the border, the hillshade steps in tone along a straight line,
+  though both sides draw the same world heights. MapLibre's hillshade steepens a
+  terrain tile's shading by that tile's own zoom below z15, and the world's tiles
+  stop at its top zoom, so from there up the world is a coarser tile drawn larger
+  beside the region's finer ones (on the dev stack, z13 beside z14: 12.9 grey
+  levels apart, 0.5 when the region's tiles are drawn as z13). It is accepted: it
+  sits where the resolution changes, outside the border. Compensating in each
+  world layer's paint by zoom would only approximate it (the shading is not
+  linear) and tie the paint to a MapLibre internal; deeper world tiles would be
+  synthesised per tile (rejected below for the fill, and Logjam GPS has no hook)
+  or stored at many times the world's size.
 
 ## Alternatives considered
 
