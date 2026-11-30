@@ -141,7 +141,7 @@
     "heights": {
      "id": "simnz-heights",
      "archivePath": "master/dem/simnz-heights.pmtiles",
-     "coverage": [169.2, -44.1, 175.68, -37.06],
+     "coverage": [169.17999999999998, -44.120000000000005, 175.70000000000002, -37.04],
      "credit": "Elevation: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Elevation: simulated data for New Zealand, not a real survey.",
      "sampleZoom": 17,
@@ -150,7 +150,7 @@
     "slope": {
      "id": "simnz-slope",
      "archivePath": "master/dem/simnz-slope.pmtiles",
-     "coverage": [169.2, -44.1, 175.68, -37.06],
+     "coverage": [169.17999999999998, -44.120000000000005, 175.70000000000002, -37.04],
      "credit": "Slope: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Slope: simulated data for New Zealand, not a real survey.",
      "minzoom": 8,
@@ -160,7 +160,7 @@
     "hillshade": {
      "id": "simnz-hillshade",
      "archivePath": "master/dem/simnz-heights.pmtiles",
-     "coverage": [169.2, -44.1, 175.68, -37.06],
+     "coverage": [169.17999999999998, -44.120000000000005, 175.70000000000002, -37.04],
      "credit": "Hillshade: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Hillshade: simulated data for New Zealand, not a real survey.",
      "minzoom": 8,
@@ -169,7 +169,7 @@
     "contours": {
      "id": "simnz-contours",
      "archivePath": "master/contours/simnz-10m.pmtiles",
-     "coverage": [169.2, -44.1, 175.68, -37.06],
+     "coverage": [169.17999999999998, -44.120000000000005, 175.70000000000002, -37.04],
      "credit": "Contours: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Contours: simulated data for New Zealand, not a real survey.",
      "minzoom": 11,
@@ -178,7 +178,7 @@
     "land": {
      "id": "simnz-land",
      "archivePath": "master/land/simnz-tenure.pmtiles",
-     "coverage": [169.2, -44.1, 175.68, -37.06],
+     "coverage": [169.17999999999998, -44.120000000000005, 175.70000000000002, -37.04],
      "credit": "Land: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Land: simulated data for New Zealand, not a real survey.",
      "minzoom": 8,
@@ -187,7 +187,7 @@
     "fire": {
      "id": "simnz-fire",
      "archivePath": "master/fire/simnz-fire-history.pmtiles",
-     "coverage": [169.2, -44.1, 175.68, -37.06],
+     "coverage": [169.17999999999998, -44.120000000000005, 175.70000000000002, -37.04],
      "credit": "Fire history: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Fire history: simulated data for New Zealand, not a real survey.",
      "minzoom": 8,
@@ -196,7 +196,7 @@
     "coverage": {
      "id": "simnz-coverage",
      "archivePath": "master/coverage/simnz-coverage.pmtiles",
-     "coverage": [169.2, -44.1, 175.68, -37.06],
+     "coverage": [169.17999999999998, -44.120000000000005, 175.70000000000002, -37.04],
      "credit": "Mobile coverage: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Mobile coverage: simulated data for New Zealand, not a real survey.",
      "minzoom": 12,
@@ -232,7 +232,7 @@
     "heights": {
      "id": "simutah-heights",
      "archivePath": "master/dem/simutah-heights.pmtiles",
-     "coverage": [-113, 37.24, -112.89, 37.33],
+     "coverage": [-113.02, 37.22, -112.87, 37.35],
      "credit": "Elevation: simulated data for Utah, not a real survey.",
      "creditHtml": "Elevation: simulated data for Utah, not a real survey.",
      "sampleZoom": 15,
@@ -241,7 +241,7 @@
     "slope": {
      "id": "simutah-slope",
      "archivePath": "master/dem/simutah-slope.pmtiles",
-     "coverage": [-113, 37.24, -112.89, 37.33],
+     "coverage": [-113.02, 37.22, -112.87, 37.35],
      "credit": "Slope: simulated data for Utah, not a real survey.",
      "creditHtml": "Slope: simulated data for Utah, not a real survey.",
      "minzoom": 8,
@@ -251,7 +251,7 @@
     "hillshade": {
      "id": "simutah-hillshade",
      "archivePath": "master/dem/simutah-heights.pmtiles",
-     "coverage": [-113, 37.24, -112.89, 37.33],
+     "coverage": [-113.02, 37.22, -112.87, 37.35],
      "credit": "Hillshade: simulated data for Utah, not a real survey.",
      "creditHtml": "Hillshade: simulated data for Utah, not a real survey.",
      "minzoom": 8,
@@ -260,7 +260,7 @@
     "contours": {
      "id": "simutah-contours",
      "archivePath": "master/contours/simutah-40ft.pmtiles",
-     "coverage": [-113, 37.24, -112.89, 37.33],
+     "coverage": [-113.02, 37.22, -112.87, 37.35],
      "credit": "Contours: simulated data for Utah, not a real survey.",
      "creditHtml": "Contours: simulated data for Utah, not a real survey.",
      "minzoom": 11,
@@ -269,7 +269,7 @@
     "land": {
      "id": "simutah-land",
      "archivePath": "master/land/simutah-tenure.pmtiles",
-     "coverage": [-113, 37.24, -112.89, 37.33],
+     "coverage": [-113.02, 37.22, -112.87, 37.35],
      "credit": "Land: simulated data for Utah, not a real survey.",
      "creditHtml": "Land: simulated data for Utah, not a real survey.",
      "minzoom": 8,
@@ -278,7 +278,7 @@
     "fire": {
      "id": "simutah-fire",
      "archivePath": "master/fire/simutah-fire-history.pmtiles",
-     "coverage": [-113, 37.24, -112.89, 37.33],
+     "coverage": [-113.02, 37.22, -112.87, 37.35],
      "credit": "Fire history: simulated data for Utah, not a real survey.",
      "creditHtml": "Fire history: simulated data for Utah, not a real survey.",
      "minzoom": 8,

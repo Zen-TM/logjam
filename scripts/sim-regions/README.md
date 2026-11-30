@@ -30,7 +30,7 @@ scripts/sim-regions/build.sh --fixtures               # also cut the committed c
 `--only` takes `simnz`, `simutah`, `world`; `--step` takes `heights`, `slope`,
 `contours`, `vector`, `places`, `lidar`. A step whose output exists is skipped,
 so a run that stopped carries on (an archive is written under a `.part` name
-and renamed when whole); `--force` redoes everything, fetches included. Never run it
+and renamed when whole); `--force` redoes everything, fetches included. A region's heights are fetched box by box into `out/work/<id>-heights-<west>_<south>_<east>_<north>.pmtiles`, so a box added to `boxes.json` is fetched and the others are reused; the region's final archive, which a rerun skips, is the one to delete first. Never run it
 from CI: the heights come from Mapterhorn's download host, which states no
 terms for ranged reads, and the build is the only thing that should make them.
 

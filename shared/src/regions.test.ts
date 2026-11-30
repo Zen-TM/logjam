@@ -1124,6 +1124,49 @@ describe("the fill state", () => {
     expect(layerIn(simulated, "heights")).not.toBeNull();
   });
 
+  // Regions whose ring is drawn past an archive's coverage, with why. NSW's
+  // ring reaches out to sea past its coverage's east edge (153.7); the claim is
+  // cut to the coverage, and there is no ground to draw out there.
+  const RING_PAST_COVERAGE: Record<string, string> = {
+    nsw: "its ring reaches out to sea east of its coverage",
+  };
+
+  // Mutations: return the box unchanged from `coverageOf` in simRegions.ts, and
+  // the claim, cut to the coverage, leaves a strip inside the ring with no
+  // region tile, where a layer with no world tier (the slope) is blank. Or list
+  // a region in `RING_PAST_COVERAGE` whose ring stays inside: the stale
+  // allowance fails.
+  it("keeps every region's borders inside the coverage of its heights and slope", () => {
+    let checked = 0;
+    for (const region of REGIONS_WITH_SIMULATED) {
+      const reached = new Set<string>();
+      for (const key of ["heights", "slope"] as const) {
+        const archive = layerIn(region, key);
+        if (!archive) continue;
+        const [west, south, east, north] = archive.coverage;
+        for (const ring of region.borders)
+          for (const [lon, lat] of ring)
+            if (lon < west || lon > east || lat < south || lat > north)
+              reached.add(`${key} at ${lon},${lat}`);
+        checked++;
+      }
+      const why = RING_PAST_COVERAGE[region.id];
+      if (why)
+        expect(
+          reached.size,
+          `${region.id} is listed as reaching past its coverage (${why}), and does not: remove it from RING_PAST_COVERAGE`,
+        ).toBeGreaterThan(0);
+      else
+        expect(
+          [...reached],
+          `${region.id}'s border reaches past the coverage of an archive, so the claim leaves a strip inside the border with no region tile and no world tier to draw (slope): cut the ring to the coverage, or widen the coverage (ADR 0055)`,
+        ).toEqual([]);
+    }
+    // Floors: NSW and both simulated regions were met, each with both archives.
+    expect(checked).toBeGreaterThanOrEqual(6);
+    expect(Object.keys(RING_PAST_COVERAGE).length).toBeGreaterThanOrEqual(1);
+  });
+
   // Mutation: declare the simulated world's hillshade at another maxzoom than
   // its heights are read at, and the claim the clients cut and the tiles the
   // fill writes (cut at the heights archive's zoom) stop agreeing.
