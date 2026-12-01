@@ -4,6 +4,8 @@
 // the identical plan on resume, so tile order and warp payloads must be
 // stable. JS speaks XYZ tile coords everywhere; the native writer flips to
 // TMS rows inside the MBTiles inserts.
+import { wrapTileX } from "../geoPdfTileMath.js";
+import { wrapLon } from "../placeGeo.js";
 import { GeoPdfParseError } from "./parseGeoref.js";
 import type { GeoTransform, XY } from "./transform.js";
 
@@ -17,7 +19,7 @@ import type { GeoTransform, XY } from "./transform.js";
  * a DIFFERENT list, which finishes as `ready` with holes in the middle of the
  * map. `resumableFrom` is the guard; this constant is what it compares.
  */
-export const GEOPDF_PARSER_VERSION = 2;
+export const GEOPDF_PARSER_VERSION = 3;
 
 /**
  * Hard ceiling on base tiles for one import, for the same reason the region
@@ -235,20 +237,17 @@ function tileIntersectsClip(
   return false;
 }
 
-/** The zMax tiles the clip actually touches, in plan order (row-major, y outer). */
+/** The zMax tiles the clip actually touches, in plan order (row-major, y outer).
+ * A sheet across 180° has columns past the world's edge: they are kept as they
+ * lie, since the picture is continuous there, and `buildTilePlan` wraps the
+ * column it writes. */
 function tilesIntersecting(z: number, clipMerc: XY[]): [number, number][] {
   const worldSize = 2 * ORIGIN_SHIFT;
   const tileSpan = worldSize / 2 ** z;
   const xs = clipMerc.map((p) => p.x);
   const ys = clipMerc.map((p) => p.y);
-  const txMin = Math.max(
-    0,
-    Math.floor((Math.min(...xs) + ORIGIN_SHIFT) / tileSpan),
-  );
-  const txMax = Math.min(
-    2 ** z - 1,
-    Math.floor((Math.max(...xs) + ORIGIN_SHIFT) / tileSpan),
-  );
+  const txMin = Math.floor((Math.min(...xs) + ORIGIN_SHIFT) / tileSpan);
+  const txMax = Math.floor((Math.max(...xs) + ORIGIN_SHIFT) / tileSpan);
   const tyMin = Math.max(
     0,
     Math.floor((ORIGIN_SHIFT - Math.max(...ys)) / tileSpan),
@@ -265,6 +264,29 @@ function tilesIntersecting(z: number, clipMerc: XY[]): [number, number][] {
     }
   }
   return hits;
+}
+
+/**
+ * The MBTiles `bounds` and `center` metadata for a sheet's WGS84 box. The
+ * format keeps both inside [-180, 180], so a box over the 180° line (an east
+ * past 180) is stated as the whole width, which holds both halves, with its
+ * centre wrapped. Guard: "states a sheet across the 180° line as the whole
+ * width" in tilePlan.test.ts.
+ */
+export function mbtilesBounds(box: {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+}): { bounds: string; centre: string } {
+  const over = box.west < -180 || box.east > 180;
+  const west = over ? -180 : box.west;
+  const east = over ? 180 : box.east;
+  const centreLon = wrapLon((box.west + box.east) / 2);
+  return {
+    bounds: `${west},${box.south},${east},${box.north}`,
+    centre: `${centreLon},${(box.south + box.north) / 2}`,
+  };
 }
 
 export function buildTilePlan(
@@ -409,7 +431,8 @@ export function buildTilePlan(
       warp = { kind: "mesh", grid: MESH_GRID, srcRect, dst };
     }
 
-    tiles.push({ z: zMax, x: tx, y: ty, warp, srcRect });
+    // Guard: "wraps the columns of a sheet across the 180° line" in tilePlan.test.ts.
+    tiles.push({ z: zMax, x: wrapTileX(tx, zMax), y: ty, warp, srcRect });
   }
 
   return {

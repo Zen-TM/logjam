@@ -49,6 +49,10 @@ import {
   LAND_EDGE_MINZOOM,
   landColor,
   landEdgeOpacity,
+  contourLabelField,
+  contourMajorFilter,
+  contourMinorFilter,
+  contourSpecOf,
   nswContourStyle,
   layerIn,
   type Region,
@@ -67,6 +71,7 @@ import {
 } from "@logjam/shared";
 import {
   WORLDWIDE_TERRAIN_SOURCE,
+  worldwideTerrainSpec,
   applyTerrain,
   terrainReapplyKey,
 } from "./terrainSource";
@@ -230,7 +235,6 @@ import {
   gaugeFeedOf,
   rgbaCssFromHex,
   contourWidthStops,
-  TERRARIUM,
   slopeReliefColor,
   isValidLatitude,
   isValidLongitude,
@@ -1257,14 +1261,12 @@ function Map({
         });
       });
 
-      map.addSource(WORLDWIDE_TERRAIN_SOURCE, {
-        type: "raster-dem",
-        // The worldwide source in shared/src/demSources.ts. A region's own is
-        // added when 3D is switched on over it: see terrainSource.ts.
-        tiles: [TERRARIUM.urlTemplate],
-        encoding: "terrarium",
-        attribution: TERRARIUM.creditHtml,
-      });
+      // The worldwide source in shared/src/demSources.ts. A region's own is
+      // added when 3D is switched on over it: see terrainSource.ts.
+      map.addSource(
+        WORLDWIDE_TERRAIN_SOURCE,
+        worldwideTerrainSpec(window.location.origin),
+      );
 
       map.addSource("places", {
         type: "geojson",
@@ -3189,8 +3191,10 @@ function Map({
             });
           }
         } else {
-          // The only vector entry is the statewide contours.
-          // Minor contours (5m + 10m): elevation not divisible by 50
+          // The only vector entry is the statewide contours: lines at the
+          // region's spec, major on a multiple of its `majorEvery`.
+          const spec = contourSpecOf(region);
+          // Minor contours: elevation not divisible by `majorEvery`
           const minorId = `topo-${id}-minor`;
           if (!map.getLayer(minorId)) {
             map.addLayer({
@@ -3198,7 +3202,9 @@ function Map({
               type: "line",
               source: srcId,
               "source-layer": "contours",
-              filter: ["!=", ["%", ["to-number", ["get", "elev"]], 50], 0],
+              filter: contourMinorFilter(
+                spec,
+              ) as maplibregl.FilterSpecification,
               minzoom: CONTOURS_MINOR_MIN_ZOOM,
               paint: {
                 "line-opacity": zoomFadeIn(
@@ -3207,7 +3213,7 @@ function Map({
               },
             });
           }
-          // Major contours (50m): elevation divisible by 50
+          // Major contours: elevation divisible by `majorEvery`
           const majorId = `topo-${id}-major`;
           if (!map.getLayer(majorId)) {
             map.addLayer({
@@ -3215,7 +3221,9 @@ function Map({
               type: "line",
               source: srcId,
               "source-layer": "contours",
-              filter: ["==", ["%", ["to-number", ["get", "elev"]], 50], 0],
+              filter: contourMajorFilter(
+                spec,
+              ) as maplibregl.FilterSpecification,
               minzoom: CONTOURS_MIN_ZOOM,
               paint: {
                 "line-opacity": zoomFadeIn(
@@ -3232,10 +3240,14 @@ function Map({
               type: "symbol",
               source: srcId,
               "source-layer": "contours",
-              filter: ["==", ["%", ["to-number", ["get", "elev"]], 50], 0],
+              filter: contourMajorFilter(
+                spec,
+              ) as maplibregl.FilterSpecification,
               minzoom: CONTOUR_LABELS_MIN_ZOOM,
               layout: {
-                "text-field": ["concat", ["to-string", ["get", "elev"]], "m"],
+                "text-field": contourLabelField(
+                  spec,
+                ) as maplibregl.ExpressionSpecification,
                 "text-font": ["Noto Sans Medium"],
                 "text-size": labelTextSizeExpr(vs.labelScale ?? 1),
                 "symbol-placement": "line",

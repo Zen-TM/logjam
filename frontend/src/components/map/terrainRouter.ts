@@ -1,8 +1,10 @@
-// The Terrain group's tiles once the user can see a sharpened area: each tile
-// from exactly one archive, the statewide one or one area's
-// (`terrainTileArchive` in shared/src/sharpen.ts, ADR 0040), so no pixel is
-// drawn by two and the hillshade's border fill reads real heights across an
-// area's edge.
+// The Terrain group's tiles once the user can see a sharpened area, or where
+// the world tier declares heights: each tile from exactly one archive, a
+// sharpened area's, the region's or the world's (`terrainTileSource` in
+// shared/src/terrainTiers.ts, ADR 0040, ADR 0051), so no pixel is drawn by
+// two and the hillshade's border fill reads real heights across an area's
+// edge. Contours stay with the region's archive and its areas'
+// (`terrainTileArchive`).
 //
 // A tile the router leaves absent is a thrown `AbsentTerrainTile`: MapLibre
 // marks it errored and draws the loaded parent, as ordinary overzoom. A null
@@ -20,7 +22,9 @@ import {
   SHARPENED_ARCHIVE_URL,
   sharpenedDemSource,
   terrainTileArchive,
+  terrainTileSource,
   type SharpenedOverlay,
+  type TierKey,
   type TerrainArchiveLayer,
   type OverlayTerrainKey,
   type TerrainLayerKey,
@@ -29,6 +33,9 @@ import {
 import { PMTiles } from "pmtiles";
 
 export const TERRAIN_PROTOCOL = "logjam-terrain";
+
+/** A routed source's bounds where the world tier is read: the whole map, as its archive's. */
+export const WORLD_BOUNDS = [-180, -85.051129, 180, 85.051129] as const;
 
 /** An overlay is no surface a sharpened area replaces: its archive is read as it is. */
 export type RoutedTerrainKey = Exclude<TerrainLayerKey, OverlayTerrainKey>;
@@ -49,9 +56,10 @@ let routedRegions: readonly Region[] = [];
 
 /**
  * The areas the router reads: the ones the user can see, with fresh URLs. A
- * tile is answered for the `regions` it knows (every declared region by
- * default), and from the areas each holds; one asked for under any other id is
- * absent.
+ * tile is answered for the `regions` it knows (every declared region and the
+ * world by default), and from the areas each holds; one asked for under any
+ * other id is absent. The world entry among them is the tier under every other
+ * region's hillshade and slope.
  */
 export function setRoutedAreas(
   areas: readonly SharpenedOverlay[],
@@ -109,15 +117,17 @@ export function terrainTileTemplate(
 }
 
 /**
- * The credit for a routed layer: the region's own, then every visible area's,
- * each line once (areas from the same month credit alike).
+ * The credit for a routed layer: the region's own, the world tier's where it
+ * is read, then every visible area's, each line once (areas from the same
+ * month credit alike).
  */
 export function routedAttribution(
   statewide: string,
   areas: readonly SharpenedOverlay[],
+  world?: string,
 ): string {
   const lines = areas.map((area) => sharpenedDemSource(area).creditHtml);
-  return [statewide, ...new Set(lines)].join(" ");
+  return [statewide, ...(world ? [world] : []), ...new Set(lines)].join(" ");
 }
 
 const URL_PATTERN = new RegExp(
@@ -141,19 +151,25 @@ export async function terrainTile(
   const region = routedRegions.find(({ id }) => id === match[1]) ?? null;
   const archive = layerIn(region, key);
   if (!archive) throw new AbsentTerrainTile();
-  const answer = terrainTileArchive(
-    areasInRegion(region, routedAreas),
-    layer,
-    z,
-    x,
-    y,
-    archive.maxzoom,
-  );
+  const held = areasInRegion(region, routedAreas);
+  // A tile is the region's or the world's whole. The region's archive holds the
+  // world's heights past its own data, out to whole tiles of the world's deepest
+  // zoom (`regionClaim`, ADR 0055), so no strip along a region's border is
+  // blank. Guard: `terrainRouter.test.ts` ("reads the margin the region's
+  // archive holds from the region, and the ground past it from the world").
+  const world = routedRegions.find(({ id }) => id === WORLD.id) ?? null;
+  const answer =
+    key === "contours"
+      ? terrainTileArchive(held, layer, z, x, y, archive.maxzoom)
+      : terrainTileSource(region, world, held, key, z, x, y);
   if (answer === "absent") throw new AbsentTerrainTile();
-  const statewide = answer === "statewide";
-  const url = statewide
-    ? `${window.location.origin}/${archive.archivePath}`
-    : answer[SHARPENED_ARCHIVE_URL[layer]];
+  const own = answer === "statewide";
+  const url =
+    answer === "world"
+      ? `${window.location.origin}/${layerIn(world, key as TierKey)!.archivePath}`
+      : own
+        ? `${window.location.origin}/${archive.archivePath}`
+        : answer[SHARPENED_ARCHIVE_URL[layer]];
   // The router hands contours only to an area that has them.
   if (!url) throw new AbsentTerrainTile();
   let tile;
@@ -161,11 +177,11 @@ export async function terrainTile(
     tile = await archiveAt(url).getZxy(z, x, y, abort.signal);
   } catch (error) {
     // An area's URL can expire, or its job be deleted, while the map holds
-    // it. Its tile is then absent, so the parent draws: thrown on, the
-    // failure would read as the shared statewide source being gone, and the
-    // map would drop the whole layer. An abort is MapLibre's own, and the
-    // statewide archive's failures are the source's.
-    if (statewide || (error as { name?: unknown })?.name === "AbortError")
+    // it, and the world's file can be missing: the tile is then absent, so
+    // the parent draws. Thrown on, the failure would read as the shared source
+    // being gone, and the map would drop the region's layer with it. An abort
+    // is MapLibre's own, and the region's archive failures are the source's.
+    if (own || (error as { name?: unknown })?.name === "AbortError")
       throw error;
     throw new AbsentTerrainTile();
   }

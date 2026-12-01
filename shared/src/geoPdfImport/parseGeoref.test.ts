@@ -272,6 +272,108 @@ describe("parseGeoPdfGeoref — error codes", () => {
     );
   });
 
+  // A made-up sheet over the 180° line, 0.1° wide. GPTS is (lat, lon) in
+  // BL, BR, TR, TL order.
+  const acrossLine = (west: number, east: number) => [
+    -17.1,
+    west,
+    -17.1,
+    east,
+    -17,
+    east,
+    -17,
+    west,
+  ];
+  const lons = async (gpts: number[]) => {
+    const result = await parseGeoPdfGeoref(
+      buildTestPdf({ vp: [validVp({}, { GPTS: gpts })] }),
+    );
+    const vp = result.pages[0].viewports[0];
+    return { vp, lons: vp.controlPoints.map((cp) => cp.lonLat.lon) };
+  };
+
+  // Mutation: restore the old `Math.abs(lon) > 180 + GPTS_CLAMP_EPSILON_DEG`
+  // refusal, and the first sheet throws; drop the `wrapLon` unwrap, and the
+  // second keeps -179.95 on its east edge.
+  it("reads a sheet across the 180° line written either way, continuous", async () => {
+    const past = await lons(acrossLine(179.95, 180.05));
+    const wrapped = await lons(acrossLine(179.95, -179.95));
+    expect(past.lons).toEqual([179.95, 180.05, 180.05, 179.95]);
+    expect(wrapped.lons.map((l) => Math.round(l * 1e6) / 1e6)).toEqual(
+      past.lons,
+    );
+    expect(past.vp.quirks).toEqual([]);
+    expect(wrapped.vp.quirks).toEqual([]);
+  });
+
+  it("keeps a sheet written west of -180 as it is", async () => {
+    const { lons: got } = await lons(acrossLine(-180.05, -179.95));
+    expect(got).toEqual([-180.05, -179.95, -179.95, -180.05]);
+  });
+
+  // A sheet wider than 180° is not a crossing: its longitudes already grow with
+  // the page, so unwrapping would mirror it into a 20° box. Mutation: unwrap
+  // every point further than 180° from the first (the `crossing` test dropped
+  // to its first clause), and both sheets change.
+  it.each([
+    ["wider than half the world", -170, 170],
+    ["the whole world", -180, 180],
+  ])("keeps a sheet %s as written", async (_name, west, east) => {
+    const { vp, lons: got } = await lons(acrossLine(west, east));
+    expect(got).toEqual([west, east, east, west]);
+    expect(vp.quirks).toEqual([]);
+  });
+
+  // Only one corner written across the line (a UTM sheet's grid convergence
+  // puts one corner a hair past 180°): the one triangle of the first three
+  // corners still turns the page's way, so a check of it alone keeps +179.99.
+  // Mutation: test only the base triangle in `geoOrientation`, not each other
+  // point against its edges.
+  it("reads a sheet with only one corner written across the line", async () => {
+    const { lons: got } = await lons([
+      -17.1, -179.99, -17.105, -179.89, -17.005, -179.91, -17, 179.99,
+    ]);
+    expect(got.map((l) => Math.round(l * 1e6) / 1e6)).toEqual([
+      -179.99, -179.89, -179.91, -180.01,
+    ]);
+  });
+
+  // A GPTS of any length: a 12 × 12 grid of points over the line, the east
+  // half written wrapped. Mutation: check every triangle of the points (O(n³),
+  // and a spread of 280,000 turns throws RangeError) instead of the base and
+  // each point against it.
+  it("reads a long GPTS across the line", async () => {
+    const lpts: number[] = [];
+    const gpts: number[] = [];
+    for (let i = 0; i < 12; i++)
+      for (let j = 0; j < 12; j++) {
+        const [u, v] = [j / 11, i / 11];
+        const lon = 179.95 + 0.1 * u;
+        lpts.push(u, v);
+        gpts.push(-17.1 + 0.1 * v, lon > 180 ? lon - 360 : lon);
+      }
+    const result = await parseGeoPdfGeoref(
+      buildTestPdf({ vp: [validVp({}, { GPTS: gpts, LPTS: lpts })] }),
+    );
+    const got = result.pages[0].viewports[0].controlPoints.map(
+      (cp) => cp.lonLat.lon,
+    );
+    expect(got).toHaveLength(144);
+    expect(Math.max(...got)).toBeCloseTo(180.05, 6);
+    expect(Math.min(...got)).toBeCloseTo(179.95, 6);
+  });
+
+  // Mutation: lower MAX_GPTS_LON_DEG to 180 + GPTS_CLAMP_EPSILON_DEG and the
+  // sheets above are refused; raise it past 400 and this one is read.
+  it("MALFORMED_GEOREF on a longitude beyond a turn", async () => {
+    await expectCode(
+      buildTestPdf({
+        vp: [validVp({}, { GPTS: acrossLine(179.95, 400) })],
+      }),
+      "MALFORMED_GEOREF",
+    );
+  });
+
   it("MALFORMED_GEOREF on collinear control points", async () => {
     await expectCode(
       buildTestPdf({

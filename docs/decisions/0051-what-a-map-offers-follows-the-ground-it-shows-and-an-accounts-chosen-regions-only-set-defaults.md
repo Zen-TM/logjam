@@ -44,12 +44,15 @@ read, none of them a location.)
   `regionsTouching(box)`, not one, except a printed sheet's Terrain layers,
   which come from the one region at the sheet's centre, else the first region
   the sheet touches (updated 2026-11-15;
-  see the Update below).
+  see the Update below), and an area export's rasters, which come from the
+  one region `areaExportRegion` picks (updated 2026-11-16: see the last
+  Update).
 - **A region has several rings** (`Region.borders`): one for each island, so
   a strait or a gap between rings is outside the region.
 - **The declaration's shape.** A region's border is a list of rings; the
   worldwide entry `WORLD` sits outside `REGIONS`; and a map draws one region
-  at a time.
+  at a time (updated 2026-11-30: except the hillshade, slope and 3D heights,
+  drawn tile by tile; see the 2026-11-30 Update).
 - **Update 2026-11-15: a printed sheet's Terrain comes from one region.** A
   GeoPDF takes its hillshade, slope, contours and Land from the one region
   `regionInView` picks for the sheet's box (`sheetTerrain` in
@@ -58,7 +61,8 @@ read, none of them a location.)
   far side from the wrong archives, or none. It is held to one region
   because the renderer plans each strip's tiles, credits and Land legend
   from a single archive per layer, and no planned region is adjacent to
-  another. A saved or exported box still uses every region touching it. Guard:
+  another. A saved box still uses every region touching it (updated
+  2026-11-16: an exported box does not; see the last Update). Guard:
   `frontend/src/geoPdf/sheetTerrain.test.ts` ("takes all its Terrain from
   the one region at its centre, though another touches the sheet"). Everything
   else above stands.
@@ -119,6 +123,123 @@ read, none of them a location.)
   ([0053](0053-a-lettered-grade-is-stored-as-its-rank.md) holds the rule). Guard:
   `shared/src/canyonGrade.test.ts` ("the definitions an attribute list shows").
   Everything else above stands.
+- **Update 2026-11-16: Sharpen an area is offered where the region sharpens.**
+  The Tools tray's tool, the Sharpened areas view's button, a place's
+  "Sharpen an area here" and the dialog read `Region.sharpen` through
+  `sharpenOfferFor` (`shared/src/sharpen.ts`) (updated 2026-11-16: the dialog
+  a link to an existing job opens is the exception; see the next Update). Where it is `off` they read "Not
+  available here" with the region's reason; where it is `upload` the dialog
+  names the region's portal. An action about a box (a place's verb, an area
+  already drawn) asks the region holding the box's centre, which is how the
+  worker picks the region that fills the area, and a box in no region is `off`
+  with "no LiDAR", as the worker refuses it. A map's own entry points (no box)
+  ask the region in view; over ground no region declares, that is "no LiDAR"
+  too, so with one region in prod the entries read "Not available here" when
+  the map is wholly outside New South Wales, where they used to open a dialog
+  whose job was refused. A map not yet placed starts from the stored or
+  default camera's region, so a New South Wales user never sees the off state
+  flash. Guard: `shared/src/sharpen.test.ts` ("sharpenOffer",
+  "sharpenOfferFor"), `frontend/src/components/map/viewRegion.test.ts`
+  ("startingView") and `frontend/e2e/sharpen-region.spec.ts`. Everything else above stands.
+- **Update 2026-11-16: a link to an existing job is judged by the job.** The
+  `?topoJob=<id>` link in the completion and failure emails opens the sharpen
+  dialog (updated 2026-11-29: only the failure email's does; see the last
+  Update) through `sharpenOfferForJob` (`shared/src/sharpen.ts`), not
+  `sharpenOfferFor`: the job exists, so sharpening was offered where it ran,
+  whatever ground the map shows, and "Not available here" belongs to starting a
+  new sharpen. It is the job's own offer when the footprint's centre is in a
+  region that takes an upload. A job with no footprint (a failed job writes
+  none), or a footprint centred in a region with no sharpening or in none,
+  reads as the first upload region's, and is off only where no region takes an
+  upload: the fetched job carries no requested area to judge by. The offer
+  is dropped when the dialog closes and when the user goes off to draw an
+  area, so a later open is judged by the map or the drawn box. Guards:
+  `shared/src/sharpen.test.ts` ("sharpenOfferForJob") and
+  `frontend/e2e/sharpen-region.spec.ts` ("a failure link, whose job has no
+  footprint, opens the dialog over ground the map's region cannot sharpen", "a
+  link's job does not decide the dialog once the user goes off to draw an
+  area"). Everything else above stands.
+- **Update 2026-11-16: an area export's rasters come from one region.** An
+  area export (GeoTIFF, GeoPackage, MBTiles) reads its heights, slope and
+  contours from the one region `areaExportRegion` (`shared/src/areaExport.ts`)
+  and `export_region` (`topo/regions.py`) pick: the region with heights, slope
+  and contours holding the box's centre, else the first such region touching
+  it, in `REGIONS` order. An export is one grid and one archive for each
+  layer, so ground of the box outside that region is left empty, and a box no
+  such region touches is refused up front. A saved box still uses every region
+  touching it. Guards: `shared/src/areaExport.test.ts` ("is the region the
+  worker reads the archives from") and `topo/tests/test_regions.py`
+  (`TestExportRegion`), both reading `shared/src/__fixtures__/export-region.json`.
+  Everything else above stands.
+- **Update 2026-11-29: a completion link opens Sharpened areas.** The
+  `?topoJob=<id>` link in the completion email opens Layers on Sharpened
+  areas, where the finished area is listed, whatever the map shows; the
+  failure email's link keeps opening the sharpen dialog, because a failed job
+  is not in that list, and is judged by the job as the Update above says. The
+  page chooses by the fetched job's status (`frontend/src/components/App.tsx`),
+  and the emails' addresses are unchanged. Guard:
+  `frontend/e2e/sharpen-region.spec.ts` ("a completion link opens Sharpened
+  areas, whatever ground the map shows"). Everything else above stands.
+- **Update 2026-11-30: the hillshade, slope and 3D heights are drawn tile by
+  tile, each from the finest archive that holds it.** Where the world declares
+  one of these layers, `terrainTileSource` (`shared/src/terrainTiers.ts`)
+  answers every tile of the region in view: the first sharpened area that holds
+  it, else the region's archive where the tile is the region's claim (a box
+  round each border ring, cut to the archive's coverage: `regionClaim`; updated
+  2026-11-30: whole tiles of the world's deepest zoom along each ring, in the
+  next Update), else
+  the world's, so the world tier stays drawn round a region's ground and no
+  pixel is shaded twice. From z15 a tile is the claim's where it meets it;
+  shallower than z15 it was the claim's only where it lay wholly inside one
+  box, because the region's archive held heights a little past its box and no
+  more, so a coarse tile it only partly covered was mostly blank and the
+  world's was read (updated 2026-11-30: the archive now holds such a tile whole,
+  filled from the world, so a tile of any zoom is the claim's where it meets
+  it, as the next Update says). A
+  region showed from the zoom where whole tiles fit inside it (updated
+  2026-11-30: from its first zoom). A tile deeper
+  than the world's deepest zoom is the claim's exactly when its ancestor at
+  that zoom is, because the world's tile cannot be cut finer (updated
+  2026-11-30: a claim of whole world tiles splits none, so `claimMeets` takes
+  no `judgedAt`). Logjam Web asks
+  it in its terrain router; Logjam GPS cuts its sources along the same claim
+  (`mobile/src/map/terrainRoutes.ts`). Prod's world declares no heights, so
+  over New South Wales every source and request is what it was. The tile fill
+  covers the one region in view over the world tier: a second region in the
+  same view draws from the world until the centre moves into it. The contours,
+  Land, Fire history, Coverage and the vector basemap still come from the one
+  region in view, and what a switch offers is still `regionInView`'s. (Updated
+  2026-11-30: along a region's border a strip up to one z15 tile wide stayed
+  blank where the region's tile held no heights beyond its edge, and on Logjam
+  GPS, where the world stops below z15, up to one world tile round a region at
+  z15 and deeper. The next Update ends both: the region's archives hold the
+  world's heights out to whole world tiles, and the pixel fill this paragraph
+  named as the upgrade is built at build time.)
+  Guards:
+  `shared/src/terrainTiers.test.ts` ("terrainTileSource": "reads a hillshade
+  tile inside the region from the region and one outside from the world";
+  "claimMeets": "holds a tile of a shallower zoom where it meets a range"),
+  `frontend/src/components/map/terrainRouter.test.ts` ("the world tier under a
+  region") and `mobile/src/map/sourceResolver.test.ts` ("puts the world tier
+  round a region", "leaves no ground between the region's z15 source and the
+  world's top tiles"). Everything else above stands.
+- **Update 2026-11-30: a region's heights and slope archives hold the world's
+  heights out to whole world tiles, and the claim is those tiles.** Where the
+  world declares heights, `topo/margin_fill.py` writes each region's heights and
+  slope archives with every pixel the region has no height for set to the
+  world's height there, for every tile the claim meets, and `regionClaim` makes
+  the claim whole tiles of the world's deepest zoom along each border ring, in at
+  most four rectangles. The claim then names exactly the tiles the region's
+  archive holds, on both clients, so a tile of any zoom is the region's wherever
+  it meets the claim, the world's coarser tile is left out only where the claim
+  is, and no strip is blank and no tile shaded twice. What the region's data is stays the borders':
+  the offer, `regionInView`, the export region, the sharpen region, the
+  contours (not filled) and the licence list read borders or the declaration,
+  never the archive's coverage, and every reader that shows an archive's pixels
+  credits the world's heights beside the region's. The rule, its guards and its
+  alternatives are
+  [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
+  Everything else above stands.
 
 ## Consequences
 
@@ -128,9 +249,11 @@ read, none of them a location.)
 - **Negative: one region is drawn at a time.** A map keeps one source for each
   Terrain layer, its id carrying the region id, so with two regions side by
   side on screen only the one under the centre draws its Terrain group and
-  vector basemap. No planned region is adjacent to NSW. The upgrade is a
-  source for each region for each layer, which multiplies every map source
-  and layer id by the number of regions in both clients.
+  vector basemap (updated 2026-11-30: its hillshade, slope and 3D heights
+  are routed tile by tile, and the world tier fills the ground round it). No
+  planned region is adjacent to NSW. The upgrade is a source for each region
+  for each layer, which multiplies every map source and layer id by the number
+  of regions in both clients.
 - **Negative:** with one region in prod, a layer switch outside NSW reads "Not
   available here" where it used to turn on and draw nothing.
 - **Neutral:** the region step and Settings section stay, and what they set
@@ -146,15 +269,38 @@ read, none of them a location.)
   holds for the place on screen. It keeps one place to look for what an account
   can see, which the map-first rule gives up: what is offered now depends on
   where the camera is.
+- **Judging a job's link by the map, like every other entry point** (the
+  sharpen rule above, without the link's exception). A user whose camera sits
+  outside every upload region, following the link in an email about a job they
+  made, would read "Not available here" for a job that exists. Rejected: the
+  off state is about starting a new sharpen, and the email's link is about an
+  existing job.
+- **Opening the sharpen dialog from a completion link** (the Update of
+  2026-11-16, for both emails). Rejected: the dialog starts a new sharpen, and
+  a person following a "your area is ready" email wants the area, which
+  Sharpened areas lists with its actions.
 - **A source for each region on screen at once.** No gap at a border and no
   ceiling. Rejected for now: it multiplies sources and layer ids in both
   clients for a case no planned region has. Revisit when two regions are
   adjacent.
+- **Filling a region tile's no-data pixels from the world's tile** (the tile
+  rule in the 2026-11-30 Update, without its strip). No blank strip along a
+  border. Rejected for now: Logjam Web would decode both tiles in its protocol
+  handler, and Logjam GPS, which has no such hook, would decode PNGs by hand
+  (`mobile/src/offline/demPng.ts`), for a strip no one has seen on a real
+  border. Revisit when it shows. (Updated 2026-11-30: the fill is built, at
+  build time, which needs neither decoder; at draw time it stays rejected. See
+  [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).)
 - **Every region touching the printed sheet** (the rule above, without its
   exception). A sheet over two regions would print both sides from their own
   archives. Rejected for now: the planner, the renderer's strips and the
   credit and legend blocks each assume one archive per layer, and no planned
   region is adjacent to another. Revisit when two regions are adjacent.
+- **Every region touching an exported box** (the rule above, without the
+  export's exception). Mosaic each touching region's archives into one export.
+  Rejected for now: more worker code (one mosaic and one grid per region, a
+  credit for each) for a case no declared region has, since none share a
+  border. Revisit when two regions are adjacent.
 - **The basemap gallery listing only the region `regionInView` names** (the
   rule above, without the gallery's exception). Rejected: a view across a
   border would hide the basemap that covers half of what the map shows.

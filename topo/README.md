@@ -26,6 +26,7 @@ Attribution strings are centralised in `shared/src/geoPdfBaseLayers.ts`
 | **Open-Meteo** (ECMWF IFS, `s3://openmeteo/data_spatial/`) | the Weather overlay (`build_weather.py`) | CC BY 4.0 | `WEATHER_MAP.credit` in `shared/src/weatherMap.ts`, the manifest's `attribution` |
 | **OpenStreetMap** | the place registry Logjam searches | ODbL | "© OpenStreetMap contributors" |
 | **SIX Maps** (NSW DCS Spatial Services) | basemap | CC BY | "© Department of Customer Service (NSW) — SIX Maps, [year]" |
+| **Mapterhorn** elevation tiles (a new region's heights, `build_region_dem.py`) | heights | each source's own, in Mapterhorn's `attribution.json` | the sources the box draws on, written into the build's `--credit` |
 
 > **SVTM licence — unconfirmed.** NSW open data on the SEED portal
 > (<https://datasets.seed.nsw.gov.au/>) is typically CC BY 4.0, but the exact
@@ -138,7 +139,7 @@ in one PMTiles file. It is a one-off build, separate from the LiDAR pipeline
 above, and needs GDAL with its Python bindings (installed separately, as in
 [Running without Docker](#running-without-docker-linux)), and NumPy, Pillow and
 the [`pmtiles`](https://pypi.org/project/pmtiles/) Python package (in
-`requirements.txt`). Only `contours` and the `pmtiles show` check below need the
+`requirements.txt`). Only `contours`, `contours-archive` and the `pmtiles show` check below need the
 [`pmtiles`](https://github.com/protomaps/go-pmtiles) binary.
 
 `pack` and `slope` write PMTiles with the Python package, which spools the
@@ -232,7 +233,7 @@ that has the archive:
 python3 build_nsw_dem.py slope dem/nsw-5m.pmtiles dem/nsw-5m-slope.pmtiles --jobs 8
 ```
 
-The archive's credit takes the month from the height archive's own credit. The
+The archive's credit is the height archive's own, so its month follows. The
 work files go in `dem/nsw-5m-slope.work/` (`--work` moves them), one per block,
 and a stopped run on the same disk carries on from the blocks it finished. A
 block that fails stops the run at once with its traceback, and a child killed
@@ -246,6 +247,44 @@ state's 1.03 M tiles that is about 13 core-hours, or under two hours on 8 vCPU,
 and 11 to 13 GB out. The statewide archive's directories are bigger than this
 sheet's and every tile read decodes one, which could add a fifth: allow three
 hours. It has not been run statewide.
+
+#### Another height archive
+
+`slope` and `contours-archive` read any [ADR 0030](../docs/decisions/0030-dem-tiles-are-terrarium-png-in-pmtiles.md)
+height archive, not only `nsw-5m`: a 1 m archive to z17, say. The deepest and
+coarsest zoom come from the archive's header; the slope archive's name is the
+archive's name and "slope", and its credit is the archive's credit after "Slope
+derived from" (a credit that does not start "Derived from" follows a colon). A
+block is 32 × 32 tiles of the deepest zoom, so a z17 archive's blocks are z12
+tiles and take the same memory as NSW's.
+
+```bash
+python3 build_nsw_dem.py slope dem/zion-1m.pmtiles dem/zion-1m-slope.pmtiles --jobs 4
+SIM_REGIONS=1 python3 build_nsw_dem.py contours-archive dem/zion-1m.pmtiles \
+  dem/zion-contours-work dem/zion-contours.pmtiles --region simutah
+```
+
+`contours-archive` makes the same vector tiles `contours` does (one `contours`
+layer, `elev`, a major line on every multiple of the spec's `majorEvery`, z11 to
+z14), from the archive's deepest tiles. Each block plus a tile around it is
+averaged to a cell, contoured, and clipped to the block, so the lines of two
+blocks line up at the edge. The cell is a power-of-two number of pixels, the one
+whose cell is nearest 10 m of ground as a ratio, worked out once from the
+archive's centre latitude so every block uses the same grid: a z17 pixel at 37°
+is 0.95 m, so 8 of them (a 7.6 m cell); at 44° it is 0.86 m, so 16 (13.8 m). It
+needs the `pmtiles` binary, and resumes like `slope`: a finished block's lines
+are kept in the work directory whatever region or archive made them, so a
+changed `--region` or a different archive needs a fresh work directory.
+
+`--region` (default `nsw`) names the region whose `contourSpec` in
+`shared/src/regions.ts` the lines are cut to: its unit, its spacing and its major
+lines. A simulated region needs `SIM_REGIONS=1`. A region in feet gets lines in
+feet: `elev` holds whole feet, `gdal_contour` cuts at the metre equivalent of
+the spacing (40 ft is 12.192 m) and `ogr2ogr` writes the height back as the foot
+it is. Both clients, the GeoPDF and an area export draw `elev` in the unit the
+spec names and label it with that unit, so a foot region's lines read in feet
+and NSW's in metres, whatever units an account chose. A sharpened area in the
+region and an area export's GeoPackage are cut to the same spec.
 
 #### Building it in AWS
 
@@ -361,20 +400,136 @@ curl -s -o /dev/null -w '%{http_code}\n' -r 0-6 https://logjam.earth/master/dem/
 
 ---
 
+## Building a region's heights from Mapterhorn
+
+`build_region_dem.py` cuts a box out of [Mapterhorn](https://mapterhorn.com)'s
+elevation tiles and writes it as a height archive in the form of the NSW one:
+terrarium PNG, 256 px, in one PMTiles file. Mapterhorn's tiles are 512 px WebP,
+so each becomes four 256 px PNG tiles one zoom deeper; the heights are not
+resampled. Why this and not a pipeline per country, and why not reading
+Mapterhorn from the apps:
+[ADR 0054](../docs/decisions/0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md).
+NSW does not use it.
+
+Run it in the worker image (`make build-workers` builds it), which has NumPy,
+Pillow, the `pmtiles` Python package and the GDAL bindings it shares with
+`build_nsw_dem.py`. It reads Mapterhorn by byte range, fetching only the tiles
+over the box, and writes the archive and a temporary MBTiles beside it, so
+mount an output directory with room for both. The `pmtiles show` check below
+needs the [`pmtiles`](https://github.com/protomaps/go-pmtiles) binary, on the
+host.
+
+```bash
+# W,S,E,N in degrees. --zmax 17 reads Mapterhorn's zoom 16, where its files
+# for New Zealand and Utah stop.
+mkdir -p out
+docker run --rm -v "$PWD/out:/out" logjam-topo-worker:latest \
+  python3 /app/build_region_dem.py heights --bbox 169.20,-44.20,169.32,-44.11 \
+  --zmax 17 --zmin 8 --jobs 3 \
+  --credit "Elevation data: …" --name "Example heights" /out/example.pmtiles
+pmtiles show out/example.pmtiles
+```
+
+A west edge below zero (the Americas) is written with an equals sign,
+`--bbox=-112.2,40.5,-111.6,41`: the image's Python reads `--bbox -112.2,…` as
+a missing value.
+
+The box above took 6 minutes 38 seconds in the image on a 4-thread machine (3
+jobs) and wrote 77 MB, byte for byte what the same command gave on a laptop. It
+is mostly coarse ground; a box of 1 m ground would be larger (an estimate from
+the tile sizes, not measured).
+`--source` replaces the files it would read (a URL or a path to a PMTiles file,
+as often as needed, tried in order); without it they are the ones in
+Mapterhorn's `download_urls.json` that hold the zoom over the box. In
+`pmtiles show`, `bounds` is the box's tiles and `attribution` is the credit
+given.
+
+**The credit is yours to write.** Name the sources you can show the box draws
+on, from Mapterhorn's `attribution.json` and its coverage, with each licence.
+Mapterhorn keeps no mark of where a fine survey ends: a tile over ground with no
+survey is made from a coarser source and has the same zoom. Say in the credit
+that the finest heights exist only where the survey covers, and do not claim
+the finest resolution for the whole box. A pixel Mapterhorn marks as no height
+is written as no-data.
+
+Do not run it from CI: Mapterhorn states no terms we found for ranged reads of
+its download host, and the build is the only thing that should make them.
+
+[`scripts/sim-regions/`](../scripts/sim-regions/README.md) runs it, and the
+slope and contour builds after it, for the simulated regions.
+
+---
+
+## Filling a region's margin with the world's heights
+
+Where the world declares heights (`terrain.heights` of `WORLD` in
+`shared/src/regions.ts`), a region's heights and slope archives hold the world's
+heights past the region's own data, out to whole tiles of the world's deepest
+zoom along the region's borders, so a map that draws the world under a region
+has no blank ground where the data ends. `margin_fill.py` writes them from the
+archives as built. Why, and what stays the region's: [ADR 0055](../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
+Prod's world declares none, so nothing here has run for NSW.
+
+Keep every archive as it was built: the slope and the contours are cut from
+those (both refuse a filled archive, `build_nsw_dem.refuse_filled`, and a slope
+cut from filled heights reads a cliff where the two surfaces meet), a sharpened
+area's contours are filled from them (`regions.as_built_path`, in the topo
+bucket), and so is every refill, because a filled archive is refused as a source.
+A region must declare its archives filled (`margin: true` in
+`shared/src/regions.ts`, then `npm run topo-regions`) before the fill writes
+them. Then, in the worker image, one command fills every region that declares
+it (`--world` is the world's heights archive, which must stop at the zoom the
+world's declaration says; a simulated region needs `SIM_REGIONS=1`):
+
+```bash
+docker run --rm -v "$PWD/in:/in:ro" -v "$PWD/out:/out" logjam-topo-worker:latest \
+  python3 /app/margin_fill.py --all --world /in/world-heights.pmtiles \
+  --in /in --out /out --jobs 3
+```
+
+`--in` holds each archive under the file name its `archivePath` ends in. For one
+region, `--region nsw --heights /in/nsw-5m.pmtiles --slope /in/nsw-5m-slope.pmtiles`
+fills just those. Every archive and the world may be a local file or an
+`s3://bucket/key`. Each archive is written to `--out` under its own file name,
+whole or not at all, and the same command fills any region again when the
+world's archive changes. Its contours are not filled: they follow the region's own
+data. The claim it fills is the tiles of the world's deepest zoom that each border
+ring meets, cut to the archive's coverage, in at most four rectangles per ring;
+for NSW that is 0.84 of the box round its border, which still takes in sea and
+the neighbouring states' edge, because the border is drawn a little outside the
+real one. A tile of the region's own past the claim is copied as it is.
+
+---
+
 ## Sharpening an area
 
 Every job is marked to sharpen at `/start` (`topo_jobs.sharpen`), and the
 worker runs `sharpen.py` on it. It writes the statewide terrain formats at the
 survey's own cell: `heights.pmtiles` and `slope.pmtiles` (terrarium PNG,
-z15 to z16 for 2 m ground or z17 for 1 m) and `contours.pmtiles` (10 m
-lines at z14). Where the survey has no ground, each tile holds the statewide
-5 m data, so a client takes every tile from one archive. Ground is the ZIP's
+z15 to z16 for 2 m ground or z17 for 1 m) and `contours.pmtiles` (lines at
+z14 in the region's own spacing and unit, `contourSpec`: 10 m in NSW, 40 ft in
+simulated Utah). Where the survey has no ground, each tile holds the region's
+heights, so a client takes every tile from one archive. Ground is the ZIP's
 ELVIS DEM, or a TIN of the survey's class 2 when it has none, or of
 SMRF's ground for a survey with no class 2 at all; a ZIP with only 5 m DEMs
-fails with a sentence for its owner.
+fails with a sentence for its owner. A survey in feet or in degrees is made
+metric first: its grid is warped to the UTM zone of its centre and its heights
+scaled to metres (a point cloud is reprojected and scaled as its class 2 is
+cut); a unit Logjam does not know fails with a sentence. A file with no
+coordinate system is read as metres, so a survey in feet that carries none is
+not told apart.
 
-To run it by hand, put the two statewide archives in `./output/statewide`,
-or a clip of them over the area (the [NSW 5 m DEM
+The area belongs to the region that holds the centre of the survey's ground
+(`regions.json`, written from `shared/src/regions.ts`). That region's heights
+and slope archives are the fill, and its `sharpen.credit` is the credit the
+area carries, with the month the ZIP was packed. Ground in a region that takes
+no uploads (its own heights are already as fine, or it has no LiDAR to offer),
+or in no region, fails with a sentence for its owner. The vegetation layer is
+made only in a region that declares it (`sharpen.vegetation`): elsewhere a
+ticked job finishes without it and records `vegetationLeftOut`.
+
+To run it by hand, put the region's two archives in `./output/statewide`,
+or a clip of them over the area (for NSW, the [NSW 5 m DEM
 archive](#building-the-nsw-5-m-dem-archive) and [the statewide slope
 archive](#the-statewide-slope-archive) say how they are built), then:
 
@@ -384,13 +539,29 @@ docker compose run topo python3 /app/sharpen.py /input/elvis.zip /output/sharpen
   --statewide-slope /output/statewide/nsw-5m-slope.pmtiles
 ```
 
+For a survey in a simulated region, build that region's archives with
+[`scripts/sim-regions/`](../scripts/sim-regions/README.md), put its
+`simutah-heights.pmtiles` and `simutah-slope.pmtiles` (from `out/master/dem/`)
+in `./output/statewide`, name them in the two flags, and add `-e SIM_REGIONS=1`
+after `run`: the worker takes the switch from its own environment only, and
+refuses it where it sees a prod runtime. A worker the dev stack starts does not
+get the switch, so a job over simulated ground made through the stack is refused.
+
+A simulated region's archives are filled past their own data with the world's
+heights ([margin fill](#filling-a-regions-margin-with-the-worlds-heights)); the
+area's heights and slope may be the world's there, but its contours are not drawn
+over ground the region has no data for. Name the heights as they were built with
+`--contour-heights` (`out/work/simutah-raw/simutah-heights.pmtiles` in the
+simulated build); the worker reads them from `as-built/` in the topo bucket
+(`regions.as_built_path`).
+
 ---
 
 ## Building the place registry
 
-`build_place_registry.py` turns Geofabrik's NSW OpenStreetMap extract into the
-place registry Logjam's location search reads: every named feature, one row
-each, in one gzipped JSON file. Why, and what it leaves out:
+`build_place_registry.py` turns Geofabrik's OpenStreetMap extract of a region
+into the place registry Logjam's location search reads: every named feature, one
+row each, in one gzipped JSON file. Why, and what it leaves out:
 [ADR 0034](../docs/decisions/0034-location-search-reads-a-public-osm-place-registry.md).
 A scheduled ECS task runs `publish` monthly; these commands are for trying a
 change by hand. They need Python 3 and `pip install osmium boto3` (boto3 and AWS
@@ -403,12 +574,17 @@ python3 build_place_registry.py measure new-south-wales-latest.osm.pbf
 ```
 
 `build` writes `places-<extract date>-<hash>.json.gz` and its pointer `latest.json`:
-about 4.5 MB, in under two minutes at a 1.3 GB peak. `measure` prints how much
-each class of feature (roads, shops, creeks…) adds to the file, which is how
-to judge a change to `EXCLUDED`.
+about 4.5 MB, in under two minutes at a 1.3 GB peak. `build --bbox=W,S,E,N`
+keeps only the features inside a box (write `--bbox=…` when W is negative), to
+cut a small registry from a large extract. `measure` prints how much each class
+of feature (roads, shops, creeks…) adds to the file, which is how to judge a
+change to `EXCLUDED`.
 
-`publish` downloads the extract, builds, and uploads the file then the pointer
-to `master/places/v1/` in the topo bucket. The file goes up as
+`publish` downloads the extract of one region (`--region`, `nsw` by default, and
+what the monthly task runs), builds, and uploads the file then the pointer under
+the prefix the region declares as `placeSearch` in `regions.json`
+(`master/places/v1/` for NSW) in the topo bucket. A region is listed in
+`EXTRACTS` with its extract's URL when it declares a prefix. The file goes up as
 `places-<extract date>-<hash>.json`, still gzipped, with `Content-Encoding:
 gzip`, so clients' HTTP stacks decompress it. It refuses a build much smaller than
 the one it replaces. Publishing is a prod change and the maintainer's to make:

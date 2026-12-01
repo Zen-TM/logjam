@@ -1,10 +1,15 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
+  claimAt,
+  layerIn,
   lonLatToTile,
   NSW_REGION,
   SIM_NZ,
   SIM_REGIONS,
   SIM_UTAH,
+  SIM_WORLD,
+  regionClaim,
+  terrainTileSource,
   type Region,
   type SharpenedOverlay,
 } from "@logjam/shared";
@@ -14,16 +19,33 @@ import {
   holdsBasemap,
   resolveMapSource,
   hashKey,
+  drawsTerrain,
   holdsContours,
   holdsHillshade,
   holdsSlope,
   type BasemapId,
   type MapArtifact,
   type ResolveContext,
+  type ResolvedTileSource,
   type Viewport,
 } from "./sourceResolver";
 
 const CDN = "https://logjam.earth";
+
+// The simulated world draws heights and hillshade only: this one also has
+// slope, as a world built for it would. EMPTY declares nothing, as prod's.
+const WORLD_WITH_SLOPE: Region = {
+  ...SIM_WORLD,
+  terrain: {
+    ...SIM_WORLD.terrain,
+    slope: {
+      ...SIM_WORLD.terrain.hillshade!,
+      id: "simworld-slope",
+      archivePath: "master/dem/simworld-slope.pmtiles",
+    },
+  },
+};
+const EMPTY: Region = { ...SIM_WORLD, terrain: {} };
 
 function ctx(overrides: Partial<ResolveContext> = {}): ResolveContext {
   return {
@@ -353,6 +375,32 @@ describe("imports (always local)", () => {
     if (r.status !== "ok") return;
     expect(r.origin).toBe("local");
     expect(r.bounds).toEqual([150, -34, 151, -33]);
+  });
+
+  // Mutation: drop the `artifact.bbox[2] <= 180` test in `localArtifactSource`
+  // and the box east of 180 goes to the tile source as its bounds; drop the
+  // `artifact.bbox[0] >= -180` test and the box west of -180 does.
+  it.each([
+    ["east of 180", [179.95, -17.1, 180.05, -17]],
+    ["west of -180", [-180.05, -17.1, -179.95, -17]],
+  ])("leaves `bounds` off a sheet across the 180° line, %s", (_name, bbox) => {
+    const [r] = resolveMapSource(
+      { kind: "geopdf-import", importId: "imp1" },
+      ctx({
+        connectivity: "offline",
+        artifacts: [
+          artifact({
+            kind: "geopdf-import",
+            logicalKey: "imp1",
+            format: "mbtiles",
+            bbox: bbox as [number, number, number, number],
+          }),
+        ],
+      }),
+    );
+    expect(r.status).toBe("ok");
+    if (r.status !== "ok") return;
+    expect(r.bounds).toBeUndefined();
   });
 
   it("missing import registry row: unavailable", () => {
@@ -813,6 +861,30 @@ describe("statewide slope and hillshade", () => {
     expect(holdsHillshade({ ...clip, logicalKey: "terrarium" })).toBe(false);
     expect(holdsHillshade({ ...clip, kind: "slope-region" })).toBe(false);
   });
+  // Mutation: leave `WORLD` out of the default `regions` of `holdsHillshade`
+  // or of `drawsTerrain`, and a saved world clip enables no Hillshade switch
+  // and leaves the offline mask over the ground it shades.
+  it("holdsHillshade and drawsTerrain: the world's clip, where the world declares an archive", async () => {
+    const flag = globalThis as { LOGJAM_SIM_REGIONS?: unknown };
+    const clip = {
+      kind: "dem-region",
+      logicalKey: "simworld-heights",
+      minzoom: 8,
+    } as const;
+    expect(holdsHillshade(clip)).toBe(false);
+    expect(drawsTerrain(clip)).toBe(false);
+    vi.resetModules();
+    flag.LOGJAM_SIM_REGIONS = true;
+    try {
+      const on = await import("./sourceResolver");
+      expect(on.holdsHillshade(clip)).toBe(true);
+      expect(on.holdsHillshade({ ...clip, minzoom: 15 })).toBe(false);
+      expect(on.drawsTerrain(clip)).toBe(true);
+    } finally {
+      delete flag.LOGJAM_SIM_REGIONS;
+      vi.resetModules();
+    }
+  });
   // Mutation: resolve Land with no `mainRegion`, and two saved areas that
   // share a low-zoom tile paint its translucent tint twice, with a seam.
   it("draws one land clip offline, and the archive online", () => {
@@ -1252,6 +1324,632 @@ describe("routes the Terrain group", () => {
         ),
       ),
     );
+  });
+});
+
+describe("puts the world tier round a region", () => {
+  const tileLon = (x: number, z: number) => (x / 2 ** z) * 360 - 180;
+  const tileLat = (y: number, z: number) =>
+    (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** z))) * 180) / Math.PI;
+  // MapLibre's rule for one source: the layer's zooms, the tiles of the
+  // source's own zoom that touch its bounds, drawn whole (so a deeper tile is
+  // drawn when its ancestor at the source's top zoom touches them).
+  const drawsTile = (
+    s: ResolvedTileSource,
+    z: number,
+    x: number,
+    y: number,
+  ): boolean => {
+    if (s.status !== "ok" || !s.tileJson) return false;
+    if (s.layerMinZoom !== undefined && z < s.layerMinZoom) return false;
+    if (s.layerMaxZoom !== undefined && z >= s.layerMaxZoom) return false;
+    const { minzoom, maxzoom, bounds } = s.tileJson;
+    if (z < minzoom) return false;
+    const tz = Math.min(z, maxzoom);
+    const [ax, ay] = [x >> (z - tz), y >> (z - tz)];
+    const [w, so, e, n] = bounds!;
+    return (
+      tileLon(ax, tz) < e &&
+      tileLon(ax + 1, tz) > w &&
+      tileLat(ay + 1, tz) < n &&
+      tileLat(ay, tz) > so
+    );
+  };
+  const archiveOf = (s: ResolvedTileSource) =>
+    s.status === "ok" ? s.tileJson!.tiles![0] : "";
+  const MAKARORA = [169.25, -44.05] as const;
+  const REGION = `pmtiles://${CDN}/master/dem/simnz-heights.pmtiles`;
+  const WORLD_ARCHIVE = `pmtiles://${CDN}/master/dem/simworld-heights.pmtiles`;
+  const WORLD_SLOPE = `pmtiles://${CDN}/master/dem/simworld-slope.pmtiles`;
+  const ok = (sources: ReturnType<typeof resolveMapSource>) =>
+    sources.flatMap((s) => (s.status === "ok" ? [s] : []));
+  // What the map draws once every TileJSON is written: `writeTileJsons` drops
+  // the plain-archive fallback then.
+  const drawn = (
+    layer: "hillshade" | "slope",
+    over: Partial<ResolveContext> = {},
+  ) =>
+    ok(
+      resolveMapSource(
+        { kind: "terrain", layer, region: SIM_NZ },
+        ctx({ world: WORLD_WITH_SLOPE, ...over }),
+      ),
+    ).filter((s) => !s.fallbackOnly);
+  // A lattice across Makarora's ring and the ground round it, whose edges
+  // tiles of every zoom cross, and a few tiles of the northern island and the
+  // sea between them.
+  const SAMPLE = Array.from({ length: 33 }, (_, i) => 169.08 + i * 0.01)
+    .flatMap((lon) =>
+      Array.from({ length: 16 }, (_, j) => -44.14 + j * 0.01).map((lat) => [
+        lon,
+        lat,
+      ]),
+    )
+    .concat([
+      [172.5, -40.5],
+      [175.6, -37.1],
+      [175.7, -37.2],
+      [175.5, -37.0],
+    ]);
+  const keysUnique = (sources: ResolvedTileSource[]) =>
+    new Set(sources.map((s) => s.key)).size === sources.length;
+
+  for (const [layer, key] of [
+    ["hillshade", "hillshade"],
+    ["slope", "slope"],
+  ] as const) {
+    // Mutations: leave the claim out of a world band's holes in `worldBands`
+    // (the world is drawn under the region, two shadings), or drop `claim`
+    // from the `terrainRoutes` call in `routeTerrain` (the region's source
+    // covers the whole world, over the world's).
+    it(`draws every ${key} tile from exactly the archive terrainTileSource names`, () => {
+      const sources = drawn(layer);
+      expect(keysUnique(sources)).toBe(true);
+      const seen = { region: 0, world: 0, larger: 0 };
+      const top = layerIn(WORLD_WITH_SLOPE, key)!.maxzoom;
+      const claim = regionClaim(SIM_NZ, layerIn(SIM_NZ, key)!, top);
+      for (let z = 6; z <= 17; z++)
+        for (const [lon, lat] of SAMPLE) {
+          const { x, y } = lonLatToTile(lon, lat, z);
+          const owners = sources.filter((s) => drawsTile(s, z, x, y));
+          expect(owners.length, `z${z} ${lon},${lat}`).toBeLessThanOrEqual(1);
+          const answer = terrainTileSource(
+            SIM_NZ,
+            WORLD_WITH_SLOPE,
+            [],
+            key,
+            z,
+            x,
+            y,
+          );
+          if (answer === "statewide") {
+            expect(owners.map(archiveOf), `z${z} ${lon},${lat}`).toEqual([
+              layer === "slope"
+                ? `pmtiles://${CDN}/master/dem/simnz-slope.pmtiles`
+                : REGION,
+            ]);
+            seen.region++;
+          } else if (answer === "world") {
+            expect(owners.map(archiveOf), `z${z} ${lon},${lat}`).toEqual([
+              layer === "slope" ? WORLD_SLOPE : WORLD_ARCHIVE,
+            ]);
+            seen.world++;
+          } else if (z >= 15) {
+            // Past the world's zooms both clients draw the world's coarser tile
+            // outside the region's claim, and the claim holds whole world tiles
+            // (`regionClaim`), so none of the world's tile is left blank.
+            const meets = claim.some((range) => {
+              const [x0, y0, x1, y1] = claimAt(range, top);
+              const [ax, ay] = [x >> (z - top), y >> (z - top)];
+              return ax >= x0 && ax <= x1 && ay >= y0 && ay <= y1;
+            });
+            expect(meets, `z${z} ${lon},${lat}`).toBe(false);
+            expect(owners.map(archiveOf), `z${z} ${lon},${lat}`).toEqual([
+              layer === "slope" ? WORLD_SLOPE : WORLD_ARCHIVE,
+            ]);
+            seen.larger++;
+          } else if (z > top) {
+            // Below z15 both clients draw the world's top tile larger.
+            expect(owners.map(archiveOf), `z${z} ${lon},${lat}`).toEqual([
+              layer === "slope" ? WORLD_SLOPE : WORLD_ARCHIVE,
+            ]);
+          } else {
+            // Below the world's first zoom nothing draws.
+            expect(owners, `z${z} ${lon},${lat}`).toEqual([]);
+          }
+        }
+      // A floor, so tiles that match nothing cannot pass.
+      expect(seen.region).toBeGreaterThan(400);
+      expect(seen.world).toBeGreaterThan(100);
+      expect(seen.larger).toBeGreaterThan(10);
+    });
+  }
+
+  // Mutation: give the world's deepest band a `layerMaxZoom` like the shallower
+  // ones (`{ min: z, max: z + 1 }` for every `z` in `worldBands`), and the
+  // ground round the region is blank from the next zoom, where the region
+  // draws on.
+  it("draws the world's deepest tile larger outside the region, past its zooms", () => {
+    const sources = drawn("hillshade");
+    for (const z of [14, 15, 16]) {
+      const { x, y } = lonLatToTile(172.5, -40.5, z);
+      expect(
+        sources.filter((s) => drawsTile(s, z, x, y)).map(archiveOf),
+      ).toEqual([WORLD_ARCHIVE]);
+    }
+  });
+
+  // Mutation: grow the claim to z15 tiles only (drop `under.maxzoom` from the
+  // `regionClaim` call in `routeTerrain`), and a strip of the world's top tile
+  // along the claim is drawn by neither source: blank, which this test holds
+  // away (ADR 0055).
+  it("leaves no ground between the region's z15 source and the world's top tiles", () => {
+    const sources = drawn("hillshade");
+    const top = SIM_WORLD.terrain.hillshade!.maxzoom;
+    expect(top).toBeLessThan(15);
+    const span = 2 ** (15 - top);
+    const here = lonLatToTile(MAKARORA[0], MAKARORA[1], 15);
+    const [x0, y0, x1, y1] = regionClaim(
+      SIM_NZ,
+      SIM_NZ.terrain.hillshade!,
+      top,
+    ).find(
+      (r) =>
+        here.x >= r[0] && here.x <= r[2] && here.y >= r[1] && here.y <= r[3],
+    )!;
+    let inside = 0;
+    let outside = 0;
+    for (let x = x0 - 2 * span; x <= x1 + 2 * span; x++)
+      for (let y = y0 - 2 * span; y <= y1 + 2 * span; y++) {
+        const owners = sources.filter((s) => drawsTile(s, 15, x, y));
+        const held = x >= x0 && x <= x1 && y >= y0 && y <= y1;
+        // The region's, or the world's top tile drawn larger: one, never none.
+        expect(owners.map(archiveOf), `${x},${y}`).toEqual([
+          held ? REGION : WORLD_ARCHIVE,
+        ]);
+        if (held) inside++;
+        else outside++;
+      }
+    // The claim holds whole world tiles, and the margin is part of it.
+    expect((x1 + 1 - x0) % span).toBe(0);
+    expect((y1 + 1 - y0) % span).toBe(0);
+    expect(inside).toBeGreaterThan(100);
+    expect(outside).toBeGreaterThan(100);
+  });
+
+  // Mutation: hold a tile only where it lies wholly inside a range (the
+  // inward rounding in `claimAt`), and a world tile only partly over a region
+  // 0.1 degrees across replaces the region's, which holds that tile whole, the
+  // margin filled from the world.
+  it("draws a tile only partly over the region from the region, at every zoom", () => {
+    const sources = drawn("hillshade");
+    for (const z of [8, 9, 10, 11, 12, 13, 14]) {
+      const { x, y } = lonLatToTile(MAKARORA[0], MAKARORA[1], z);
+      expect(
+        sources.filter((s) => drawsTile(s, z, x, y)).map(archiveOf),
+        `z${z}`,
+      ).toEqual([REGION]);
+    }
+    // And the next tile east of it at z8 meets no claim: the world's.
+    const { x, y } = lonLatToTile(MAKARORA[0], MAKARORA[1], 8);
+    expect(
+      sources.filter((s) => drawsTile(s, 8, x + 1, y)).map(archiveOf),
+    ).toEqual([WORLD_ARCHIVE]);
+  });
+
+  // A region of several rings whose boxes overlap, and two that are one: a
+  // coarse tile inside more than one range is still one tile.
+  const box = (w: number, e: number): Region["borders"][number] => [
+    [w, -44.1],
+    [e, -44.1],
+    [e, -43.9],
+    [w, -43.9],
+  ];
+  const OVERLAPPING: Region = {
+    ...SIM_NZ,
+    borders: [box(169.2, 169.45), box(169.3, 169.6), box(169.2, 169.45)],
+    // Its own archive object: a claim is kept per archive.
+    terrain: {
+      ...SIM_NZ.terrain,
+      hillshade: { ...SIM_NZ.terrain.hillshade! },
+    },
+  };
+
+  // Mutations: draw the region's sources once per claim range
+  // (`claim.flatMap((range) => tilesMeeting(zz, [range]))` in
+  // `routeTerrain`), and a tile inside two overlapping rings, or two identical
+  // ones, is shaded twice; or leave the layer's zooms out of a source's key,
+  // and two bands with the same tiles share one.
+  it("draws a tile inside more than one of the region's ranges once", () => {
+    const sources = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: OVERLAPPING },
+        ctx({ world: WORLD_WITH_SLOPE }),
+      ),
+    ).filter((s) => !s.fallbackOnly);
+    expect(keysUnique(sources)).toBe(true);
+    const region: Record<number, number> = {};
+    for (let z = 8; z <= 16; z++)
+      for (let lon = 169.1; lon <= 169.7; lon += 0.02)
+        for (let lat = -44.2; lat <= -43.8; lat += 0.02) {
+          const { x, y } = lonLatToTile(lon, lat, z);
+          const owners = sources.filter((s) => drawsTile(s, z, x, y));
+          expect(owners.length, `z${z} ${lon},${lat}`).toBeLessThanOrEqual(1);
+          if (owners.some((s) => archiveOf(s) === REGION))
+            region[z] = (region[z] ?? 0) + 1;
+        }
+    // A floor: the region's own tiles were reached, at coarse zooms too.
+    expect(region[11]).toBeGreaterThan(20);
+    expect(Object.values(region).reduce((a, b) => a + b, 0)).toBeGreaterThan(
+      800,
+    );
+  });
+
+  // Mutation: set `CLAIM_STRIPS` to 100 in shared/src/terrainTiers.ts, and
+  // NSW's border, followed row by row, is hundreds of map sources on Logjam
+  // GPS, one per rectangle and zoom, in each of the two layers (the cap's measure:
+  // 80 sources for NSW's ring at four rectangles, of which 76 are z8 to z14, where the one box round
+  // it gives 35).
+  it.each(["hillshade", "slope"] as const)(
+    "keeps NSW's %s to a bounded number of map sources",
+    (layer) => {
+      const sources = ok(
+        resolveMapSource(
+          { kind: "terrain", layer, region: NSW_REGION },
+          ctx({ world: WORLD_WITH_SLOPE }),
+        ),
+      ).filter((s) => !s.fallbackOnly);
+      expect(sources.length).toBeGreaterThan(40);
+      expect(sources.length).toBeLessThanOrEqual(90);
+    },
+  );
+
+  // Mutation: stop the bands at the world's own deepest zoom (`top` without the
+  // `Math.min` in `worldBands`), and a world that goes deeper than z15 gets
+  // bands whose holes are read at a zoom the claim has no tiles at.
+  it("cuts a deeper world's bands at z15 and draws its tile there larger", () => {
+    const deep: Region = {
+      ...WORLD_WITH_SLOPE,
+      terrain: {
+        ...WORLD_WITH_SLOPE.terrain,
+        hillshade: { ...WORLD_WITH_SLOPE.terrain.hillshade!, maxzoom: 17 },
+      },
+    };
+    const sources = drawn("hillshade", { world: deep });
+    for (const z of [15, 16, 17]) {
+      const { x, y } = lonLatToTile(172.5, -40.5, z);
+      expect(
+        sources.filter((s) => drawsTile(s, z, x, y)).map(archiveOf),
+      ).toEqual([WORLD_ARCHIVE]);
+    }
+    for (const s of sources)
+      if (archiveOf(s) === WORLD_ARCHIVE)
+        expect(s.tileJson!.maxzoom).toBeLessThanOrEqual(15);
+  });
+
+  // Two areas on the region's ground: one inside the claim, and one whose
+  // range starts at the first z13 column past the claim's east edge.
+  const areasPast = () => {
+    const inside = lonLatToTile(169.25, -44.05, 15);
+    const east = lonLatToTile(169.32, -44.05, 15);
+    // The first z13 column past the claim's east edge: its z15 tiles are the
+    // world's, unless an area holds them.
+    const x0 = ((east.x >> 2) + 1) * 4;
+    const y0 = inside.y & ~1;
+    // Whole z13 tiles tall, so the area leaves the world's z13 tile no part.
+    const y4 = (inside.y >> 2) << 2;
+    const overlay = (
+      id: string,
+      tiles15: SharpenedOverlay["tiles15"],
+      coverage: SharpenedOverlay["coverage"],
+    ): SharpenedOverlay => ({
+      id,
+      zmax: 16,
+      tiles15,
+      coverage,
+      contours: false,
+      credit: "Made-up area credit",
+      createdAt: "2026-10-01T00:00:00Z",
+      heightsUrl: "https://bucket.example/h",
+      slopeUrl: "https://bucket.example/s",
+      contoursUrl: null,
+    });
+    return {
+      x0,
+      y0: y4,
+      held: overlay(
+        "held",
+        [inside.x & ~1, y0, (inside.x & ~1) + 1, y0 + 1],
+        [169.24, -44.06, 169.26, -44.04],
+      ),
+      reaching: overlay(
+        "reaching",
+        [x0, y4, x0 + 3, y4 + 3],
+        [169.31, -44.07, 169.33, -44.04],
+      ),
+    };
+  };
+  const address = (id: string) =>
+    `pmtiles://https://sharpened-area.invalid/${id}/heights.pmtiles`;
+
+  // Mutation: drop the areas from the world's deepest band's holes (the
+  // `areaTiles` in the `"out"` band of `worldBands`), and an area that reaches
+  // past the region's claim is drawn over the world's larger tile.
+  it("draws an area's tiles from the area alone", () => {
+    const { x0, y0, held, reaching } = areasPast();
+    const sources = drawn("hillshade", { sharpenedAreas: [held, reaching] });
+    for (const z of [15, 16]) {
+      const at = lonLatToTile(169.25, -44.05, z);
+      expect(
+        sources.filter((s) => drawsTile(s, z, at.x, at.y)).map(archiveOf),
+      ).toEqual([address("held")]);
+      const past = 2 ** (z - 15);
+      expect(
+        sources
+          .filter((s) => drawsTile(s, z, (x0 + 1) * past, y0 * past))
+          .map(archiveOf),
+      ).toEqual([address("reaching")]);
+    }
+  });
+
+  // Mutation: put `...areaTiles` back in the `"in"` band of `worldBands` (the
+  // one hole for the areas, from z13), and the ground of an area past the claim
+  // is blank at z13 and z14, where areas do not draw yet and the world's z13
+  // tile is all there is.
+  it("draws the world under an area past the claim until the areas route", () => {
+    const { x0, y0, held, reaching } = areasPast();
+    const sources = drawn("hillshade", { sharpenedAreas: [held, reaching] });
+    for (const z of [13, 14]) {
+      const past = 2 ** (z - 15);
+      const tile = [Math.floor((x0 + 1) * past), Math.floor(y0 * past)];
+      expect(
+        sources.filter((s) => drawsTile(s, z, tile[0], tile[1])).map(archiveOf),
+        `z${z}`,
+      ).toEqual([WORLD_ARCHIVE]);
+    }
+    // From z15 the area's own source draws it, and the world's does not.
+    for (const z of [15, 16])
+      expect(
+        sources.filter(
+          (s) =>
+            archiveOf(s) === WORLD_ARCHIVE &&
+            drawsTile(s, z, (x0 + 1) * 2 ** (z - 15), y0 * 2 ** (z - 15)),
+        ),
+        `z${z}`,
+      ).toHaveLength(0);
+  });
+
+  // Mutation: widen every claim's far edge by one tile in `regionClaim`, and
+  // a region on the 180° line gets a source whose bounds run past 180, where a
+  // tile source takes none.
+  it("gives no source bounds past the 180° line, for a region that reaches it", () => {
+    const coverage = [179, -18, 180, -16] as const;
+    const edge: Region = {
+      ...SIM_NZ,
+      borders: [
+        [
+          [179.9, -17],
+          [180, -17],
+          [180, -16.9],
+          [179.9, -16.9],
+          [179.9, -17],
+        ],
+      ],
+      terrain: {
+        ...SIM_NZ.terrain,
+        hillshade: { ...SIM_NZ.terrain.hillshade!, coverage },
+      },
+    };
+    const sources = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: edge },
+        ctx({ world: WORLD_WITH_SLOPE }),
+      ),
+    );
+    const bounded = sources.filter((s) => s.tileJson?.bounds);
+    expect(bounded.length).toBeGreaterThan(10);
+    for (const s of bounded) {
+      const [west, , east] = s.tileJson!.bounds!;
+      expect(west).toBeGreaterThanOrEqual(-180);
+      expect(east).toBeLessThanOrEqual(180);
+    }
+  });
+
+  // Mutation: leave the `fallbackOnly` sources out of the list in
+  // `routeTerrain`, and a failed TileJSON write leaves the cut list nothing to
+  // draw.
+  it("carries the region's plain archive for a failed write", () => {
+    const fallbacks = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: SIM_NZ },
+        ctx({ world: WORLD_WITH_SLOPE }),
+      ),
+    ).filter((s) => s.fallbackOnly);
+    expect(fallbacks).toHaveLength(1);
+    expect(fallbacks[0].url).toBe(REGION);
+    expect(fallbacks[0].tileJson).toBeUndefined();
+    expect(fallbacks[0].layerMinZoom).toBeUndefined();
+    expect(fallbacks[0].layerMaxZoom).toBeUndefined();
+  });
+
+  // Mutation: drop `online &&` from `under` in `routeTerrain`, and the world
+  // tier is read offline, where a save holds none of it.
+  it("draws the region's saved clips alone offline", () => {
+    const saved = ctx({
+      connectivity: "offline",
+      artifacts: [
+        artifact({
+          kind: "dem-region",
+          logicalKey: "simnz-heights",
+          sourceType: "raster-dem",
+          bbox: [169.2, -44.1, 169.3, -44.01],
+          minzoom: 8,
+          maxzoom: 15,
+        }),
+      ],
+    });
+    const layer = {
+      kind: "terrain",
+      layer: "hillshade",
+      region: SIM_NZ,
+    } as const;
+    const credit = (r: ReturnType<typeof resolveMapSource>) =>
+      r.map((source) =>
+        source.status === "ok" ? { ...source, attribution: "" } : source,
+      );
+    expect(
+      credit(resolveMapSource(layer, { ...saved, world: WORLD_WITH_SLOPE })),
+    ).toEqual(credit(resolveMapSource(layer, { ...saved, world: EMPTY })));
+  });
+
+  // Mutations: drop `credited` from the hillshade or the slope case in
+  // `resolveTerrain`, and a hillshade or a slope whose archive holds the
+  // world's heights past the region's own data is credited to the region
+  // alone; or skip the credit online (`ctx.connectivity !== "online" &&`), and
+  // a world that declares heights and no slope tier (the simulated world's) has
+  // no source to carry its credit on the slope online; or ask the heights
+  // archive for the slope's (`"heights"` for the `layer` argument).
+  it("credits the world's heights on the region's hillshade and slope, online and offline", () => {
+    const saved = (key: "heights" | "slope") =>
+      ctx({
+        connectivity: "offline",
+        artifacts: [
+          artifact({
+            kind: key === "slope" ? "slope-region" : "dem-region",
+            logicalKey: key === "slope" ? "simnz-slope" : "simnz-heights",
+            sourceType: "raster-dem",
+            bbox: [169.2, -44.1, 169.3, -44.01],
+            minzoom: 8,
+            maxzoom: 15,
+          }),
+        ],
+      });
+    const own = {
+      hillshade: SIM_NZ.terrain.hillshade!.credit,
+      slope: SIM_NZ.terrain.slope!.credit,
+    };
+    const world = SIM_WORLD.terrain.heights!.credit;
+    // A world that declares heights and nothing drawn from them.
+    const heightsOnly: Region = {
+      ...SIM_WORLD,
+      terrain: { heights: SIM_WORLD.terrain.heights },
+    };
+    let checked = 0;
+    for (const layer of ["hillshade", "slope"] as const)
+      for (const online of [false, true]) {
+        const credits = (over: Region) =>
+          ok(
+            resolveMapSource(
+              { kind: "terrain", layer, region: SIM_NZ },
+              {
+                ...(online
+                  ? ctx()
+                  : saved(layer === "slope" ? "slope" : "heights")),
+                world: over,
+              },
+            ),
+          )
+            .filter((s) => !s.fallbackOnly)
+            .map((s) => s.attribution);
+        const label = `${layer} ${online ? "online" : "offline"}`;
+        expect(credits(heightsOnly), label).toContain(`${own[layer]} ${world}`);
+        expect(credits(heightsOnly), label).not.toContain(own[layer]);
+        if (online)
+          expect(credits(WORLD_WITH_SLOPE), label).toContain(
+            `${own[layer]} ${world}`,
+          );
+        // Where the world declares no heights nothing is added (prod).
+        expect(credits(EMPTY), label).toEqual([own[layer]]);
+        checked++;
+      }
+    expect(checked).toBe(4);
+  });
+
+  // Mutation: draw the credit from `worldFillCredit` without the region's
+  // `margin` declaration, and NSW beside the simulated world, whose archives
+  // are not filled, is credited a margin it has none of.
+  it("credits nothing for an archive that is not declared filled", () => {
+    const layer = {
+      kind: "terrain",
+      layer: "hillshade",
+      region: NSW_REGION,
+    } as const;
+    const credits = ok(resolveMapSource(layer, ctx({ world: SIM_WORLD }))).map(
+      (s) => s.attribution ?? "",
+    );
+    expect(credits.length).toBeGreaterThan(0);
+    expect(
+      credits.some((line) => line.includes(SIM_WORLD.terrain.heights!.credit)),
+    ).toBe(false);
+  });
+
+  // Mutation: ask the heights archive for the slope's declaration (`"heights"`
+  // for the `layer` argument in `resolveTerrain`), and a region whose slope
+  // alone was not refilled is credited a margin on it.
+  it("asks the layer's own archive for its fill", () => {
+    const unfilled: Region = {
+      ...SIM_NZ,
+      terrain: {
+        ...SIM_NZ.terrain,
+        slope: { ...SIM_NZ.terrain.slope!, margin: undefined },
+      },
+    };
+    const credits = (layer: "hillshade" | "slope") =>
+      ok(
+        resolveMapSource(
+          { kind: "terrain", layer, region: unfilled },
+          ctx({ world: SIM_WORLD }),
+        ),
+      )
+        .filter((s) => !s.fallbackOnly)
+        .flatMap((s) => (s.attribution ? [s.attribution] : []));
+    const world = SIM_WORLD.terrain.heights!.credit;
+    expect(credits("slope").some((line) => line.includes(world))).toBe(false);
+    expect(credits("hillshade").some((line) => line.includes(world))).toBe(
+      true,
+    );
+  });
+
+  // Mutation: fall back to the region's own archive where the world has none
+  // (`layerIn(world, ...) ?? archive` for `under`), and NSW's map reads one
+  // TileJSON per claim instead of its archive.
+  it("draws NSW's archive whole where the world declares nothing", () => {
+    for (const layer of ["hillshade", "slope", "contours"] as const) {
+      const sources = ok(
+        resolveMapSource({ kind: "terrain", layer, region: NSW_REGION }, ctx()),
+      );
+      expect(sources).toHaveLength(1);
+      expect(sources[0].url).toBeDefined();
+      expect(sources[0].tileJson).toBeUndefined();
+      expect(sources[0].layerMaxZoom).toBeUndefined();
+    }
+  });
+
+  // Mutation: drop `layer !== "contours"` from `under`, and the contours are
+  // routed with the world's hillshade under them (they follow the region
+  // alone).
+  it("leaves the contours to the region", () => {
+    const sources = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "contours", region: SIM_NZ },
+        ctx({ world: WORLD_WITH_SLOPE }),
+      ),
+    );
+    expect(sources).toHaveLength(1);
+    expect(sources[0].tileJson).toBeUndefined();
+  });
+
+  // Mutation: drop `region.id !== world.id` from `under`, and the world's
+  // own entry, which claims no ground, is cut from itself.
+  it("draws the world's own archive whole where no region is in view", () => {
+    const sources = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
+        ctx({ world: SIM_WORLD }),
+      ),
+    );
+    expect(sources).toHaveLength(1);
+    expect(sources[0].url).toBe(WORLD_ARCHIVE);
   });
 });
 

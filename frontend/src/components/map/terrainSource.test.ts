@@ -6,12 +6,16 @@ import {
   applyTerrain,
   dropStaleTerrainSources,
   terrainSourceFor,
+  worldwideTerrainSpec,
 } from "./terrainSource";
 import {
   NSW_REGION,
   SIM_NZ,
   SIM_UTAH,
   SIM_WORLD,
+  TERRARIUM,
+  WORLD,
+  layerIn,
   type Region,
   type SharpenedOverlay,
 } from "@logjam/shared";
@@ -55,6 +59,39 @@ const area: SharpenedOverlay = {
   slopeUrl: "https://bucket.test/s?sig",
   contoursUrl: null,
 };
+
+describe("worldwideTerrainSpec", () => {
+  // Mutation: take the archive branch in `worldwideTerrainSpec` whatever the
+  // world declares, and prod's worldwide 3D source asks the CDN for an archive
+  // it has not got, in place of the public tiles it always asked.
+  it("is the public Terrarium tiles while the world declares no archive", () => {
+    expect(layerIn(WORLD, "heights"), "premise: prod's world is empty").toBe(
+      null,
+    );
+    expect(worldwideTerrainSpec("https://web.test")).toEqual({
+      type: "raster-dem",
+      tiles: [
+        "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+      ],
+      encoding: "terrarium",
+      attribution: TERRARIUM.creditHtml,
+    });
+  });
+
+  // Mutation: take the Terrarium branch in `worldwideTerrainSpec` whatever
+  // the world declares, and a world hillshade and its 3D terrain draw from
+  // different heights.
+  it("is the world's archive, same-origin, where the world declares one", () => {
+    const heights = layerIn(SIM_WORLD, "heights")!;
+    expect(worldwideTerrainSpec("https://web.test", SIM_WORLD)).toEqual({
+      type: "raster-dem",
+      url: `pmtiles://https://web.test/${heights.archivePath}`,
+      tileSize: 256,
+      encoding: "terrarium",
+      attribution: heights.creditHtml,
+    });
+  });
+});
 
 describe("terrainSourceFor", () => {
   it("uses the NSW archive over NSW, and adds its source once", async () => {
@@ -198,6 +235,69 @@ describe("terrainSourceFor", () => {
       expect(map.addSource.mock.calls[0]![1]).toMatchObject({
         url: `pmtiles://https://web.test/${SIM_WORLD.terrain.heights!.archivePath}`,
       });
+    });
+
+    // Mutations: leave `under` out of the `shade` test in `terrainSourceFor`
+    // (the region's source reads its archive alone and the world's heights
+    // never draw round it), or bound the source by the region's coverage (no
+    // world tile is asked for).
+    it("routes the region's source over the whole world where the world declares heights", async () => {
+      const map = fakeMap(...MAKARORA);
+      const id = await ask(map, [], opens, SIM_WORLD);
+      expect(id).toMatch(/^3d-terrain-dem-simnz-./);
+      const world = SIM_WORLD.terrain.hillshade!;
+      expect(map.addSource.mock.calls[0]![1]).toMatchObject({
+        tiles: [
+          expect.stringMatching(/^logjam-terrain:\/\/simnz\/hillshade\//),
+        ],
+        bounds: [-180, -85.051129, 180, 85.051129],
+        minzoom: Math.min(SIM_NZ.terrain.hillshade!.minzoom, world.minzoom),
+        maxzoom: SIM_NZ.terrain.hillshade!.maxzoom,
+        attribution: expect.stringContaining(world.creditHtml),
+      });
+    });
+
+    // Mutation: leave `fill` out of `credit` in `terrainSourceFor`, and a 3D
+    // terrain drawn from heights that are the world's past the region's data,
+    // read plain or through the router, credits the region alone.
+    it("credits the world's heights beside the region's, plain or routed", async () => {
+      const world = SIM_WORLD.terrain.heights!.creditHtml;
+      const own = SIM_NZ.terrain.heights!.creditHtml;
+      const heightsOnly: Region = {
+        ...SIM_WORLD,
+        terrain: { heights: SIM_WORLD.terrain.heights },
+      };
+      for (const over of [heightsOnly, SIM_WORLD]) {
+        const map = fakeMap(...MAKARORA);
+        await ask(map, [], opens, over);
+        const { attribution } = map.addSource.mock.calls[0]![1];
+        expect(attribution, over.id).toContain(own);
+        expect(attribution, over.id).toContain(world);
+      }
+    });
+
+    // Mutation: take `shade` whatever the world declares (drop `held.length
+    // || under`), and prod's 3D source over NSW is the router's, not the
+    // archive's it has always been.
+    it("reads NSW's archive whole where the world declares nothing, as prod's does", async () => {
+      const map = fakeMap(...KATOOMBA);
+      expect(await terrainSourceFor(map, [], opens, "https://web.test")).toBe(
+        NSW_TERRAIN_SOURCE,
+      );
+      const spec = map.addSource.mock.calls[0]![1] as Record<string, unknown>;
+      expect(spec.tiles).toBeUndefined();
+      expect(spec.url).toBe(
+        "pmtiles://https://web.test/master/dem/nsw-5m.pmtiles",
+      );
+    });
+
+    // Mutation: drop the `region.id === world.id` test, and a map over no
+    // region reads the everywhere tier through the router.
+    it("reads the world's own heights plain where no region is in view", async () => {
+      const map = fakeMap(0, 20);
+      await ask(map, [], opens, SIM_WORLD);
+      const spec = map.addSource.mock.calls[0]![1] as Record<string, unknown>;
+      expect(spec.tiles).toBeUndefined();
     });
 
     // Mutation: hand the router every area (`areas` in place of `held`), and

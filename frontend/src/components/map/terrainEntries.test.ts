@@ -2,15 +2,17 @@ import {
   layerIn,
   NSW_REGION,
   TERRAIN_LAYER_KEYS,
+  type Region,
   type SharpenedOverlay,
   SIM_NZ,
   SIM_UTAH,
   SIM_WORLD,
+  WORLD,
 } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
 
 import { terrainEntryId, terrainKeyOf } from "./layerOrder";
-import { routedAttribution } from "./terrainRouter";
+import { routedAttribution, WORLD_BOUNDS } from "./terrainRouter";
 import { terrainEntries } from "./terrainEntries";
 import { WEATHER_CREDIT_HTML } from "./weatherLayers";
 
@@ -194,6 +196,148 @@ describe("terrainEntries", () => {
       coverage: [154.0, -33.9, 155.0, -33.5] as const,
     };
     expect(terrainEntries(NSW_REGION, [coastal]).slope?.tiles).toBeDefined();
+  });
+});
+
+describe("the world tier under a region", () => {
+  const worldShade = SIM_WORLD.terrain.hillshade!;
+  const bare: Region = { ...SIM_WORLD, terrain: {} };
+
+  // Mutations: leave `under` out of the `return plain` test in `terrainEntries`
+  // (a region's hillshade and slope read its archive whole, and the world tier
+  // never draws round it), or bound the source by the region's coverage (the
+  // world's tiles are asked for nowhere outside it).
+  it("routes the hillshade over the whole world where the world declares it", () => {
+    const entries = terrainEntries(SIM_NZ, [], SIM_WORLD);
+    const nz = SIM_NZ.terrain.hillshade!;
+    expect(entries.hillshade?.tiles).toEqual({
+      template: expect.stringMatching(
+        /^logjam-terrain:\/\/simnz\/hillshade\/[^/]+\/\{z\}\/\{x\}\/\{y\}$/,
+      ),
+      minzoom: Math.min(nz.minzoom, worldShade.minzoom),
+      maxzoom: Math.max(nz.maxzoom, worldShade.maxzoom),
+      bounds: WORLD_BOUNDS,
+    });
+    expect(entries.hillshade?.pmtilesUrl).toBe(
+      entries.hillshade?.tiles?.template,
+    );
+    expect(entries.hillshade?.attribution).toContain(nz.creditHtml);
+    expect(entries.hillshade?.attribution).toContain(worldShade.creditHtml);
+  });
+
+  // Mutations: leave `fill` out of `credit` in `terrainEntries`, and a slope
+  // whose archive holds the world's heights past the region's data, drawn
+  // beside a world that declares heights and no slope tier, credits the region
+  // alone; ask the heights' declaration for the slope's, and a slope not
+  // refilled is credited a margin; leave it off the plain entry, and a map
+  // that reads the archive whole (no router) does not credit it either.
+  it("credits the world's heights on the hillshade and the slope, whatever tiers the world declares", () => {
+    const heightsOnly: Region = {
+      ...SIM_WORLD,
+      terrain: { heights: SIM_WORLD.terrain.heights },
+    };
+    const world = SIM_WORLD.terrain.heights!.creditHtml;
+    for (const over of [heightsOnly, SIM_WORLD])
+      for (const key of ["hillshade", "slope"] as const) {
+        const entry = terrainEntries(SIM_NZ, [], over)[key]!;
+        expect(entry.attribution, key).toContain(
+          SIM_NZ.terrain[key]!.creditHtml,
+        );
+        expect(entry.attribution, key).toContain(world);
+      }
+    // The heights-only world routes neither layer: the plain entry carries it.
+    expect(
+      terrainEntries(SIM_NZ, [], heightsOnly).slope?.tiles,
+    ).toBeUndefined();
+    const slopeUnfilled: Region = {
+      ...SIM_NZ,
+      terrain: {
+        ...SIM_NZ.terrain,
+        slope: { ...SIM_NZ.terrain.slope!, margin: undefined },
+      },
+    };
+    const entries = terrainEntries(slopeUnfilled, [], heightsOnly);
+    expect(entries.slope!.attribution).not.toContain(world);
+    expect(entries.hillshade!.attribution).toContain(world);
+    // Contours are cut from the region's own data alone.
+    expect(
+      terrainEntries(SIM_NZ, [], heightsOnly).contours!.attribution,
+    ).not.toContain(world);
+    // Prod's world declares none, and NSW is not declared filled.
+    expect(terrainEntries(NSW_REGION, [], WORLD).slope!.attribution).toBe(
+      NSW_REGION.terrain.slope!.creditHtml,
+    );
+  });
+
+  // Mutation: read the world's hillshade for the slope too (`layerIn(world,
+  // "hillshade")` for every key), and a world with no slope archive is asked
+  // for slope tiles it does not have.
+  it("routes the slope only where the world declares a slope archive", () => {
+    expect(terrainEntries(SIM_NZ, [], SIM_WORLD).slope?.tiles).toBeUndefined();
+    const withSlope: Region = {
+      ...SIM_WORLD,
+      terrain: {
+        ...SIM_WORLD.terrain,
+        slope: { ...worldShade, id: "simworld-slope" },
+      },
+    };
+    expect(terrainEntries(SIM_NZ, [], withSlope).slope?.tiles?.bounds).toEqual(
+      WORLD_BOUNDS,
+    );
+  });
+
+  // Mutation: drop the `key === "hillshade" || key === "slope"` test, and a
+  // region's contour lines are routed with the world's hillshade under them.
+  it("leaves the contours and the overlays with the region", () => {
+    const over = terrainEntries(SIM_NZ, [], SIM_WORLD);
+    const alone = terrainEntries(SIM_NZ, [], bare);
+    for (const key of ["contours", "land", "fire", "coverage"] as const)
+      expect(over[key]).toEqual(alone[key]);
+  });
+
+  // Mutation: fall back to the region's own archive where the world has none
+  // (`layerIn(world, key) ?? archive`), and a map over NSW reads its archive
+  // through the router in prod, a request it never made.
+  it("reads NSW's archives whole where the world declares nothing, as prod's world does", () => {
+    for (const world of [bare, WORLD]) {
+      const entries = terrainEntries(NSW_REGION, [], world);
+      let checked = 0;
+      for (const key of TERRAIN_LAYER_KEYS) {
+        const entry = entries[key];
+        if (!entry) continue;
+        expect(entry.tiles, key).toBeUndefined();
+        expect(entry.attribution, key).not.toContain("logjam-terrain");
+        checked++;
+      }
+      expect(checked).toBe(7);
+      expect(entries.hillshade?.pmtilesUrl).toBe(
+        `${origin}/${NSW_REGION.terrain.heights!.archivePath}`,
+      );
+    }
+  });
+
+  // Mutation: drop the `region.id !== world.id` test, and the world's own
+  // hillshade is read through the router.
+  it("draws the world's own hillshade plain", () => {
+    expect(terrainEntries(SIM_WORLD, [], SIM_WORLD).hillshade?.tiles).toBe(
+      undefined,
+    );
+  });
+
+  // Mutations: take the world's `minzoom` or its `maxzoom` out of the
+  // source's, and a map zoomed out past the region's first zoom or in past
+  // its last asks for no world tile where the world has one.
+  it("covers the zooms of both archives", () => {
+    const deep: Region = {
+      ...SIM_WORLD,
+      terrain: {
+        hillshade: { ...worldShade, minzoom: 2, maxzoom: 19 },
+      },
+    };
+    expect(terrainEntries(SIM_NZ, [], deep).hillshade?.tiles).toMatchObject({
+      minzoom: 2,
+      maxzoom: 19,
+    });
   });
 });
 

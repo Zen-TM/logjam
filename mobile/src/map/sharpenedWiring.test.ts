@@ -46,4 +46,22 @@ describe("the map", () => {
       /subscribeSharpenedAreas\(read\)/,
     );
   });
+
+  // Mutation: pass `viewportBbox` to the hillshade or slope source again
+  // (`viewport: viewportBbox` and its dependency), and every pan online
+  // routes the layer over the world tier and writes its TileJSONs again.
+  it("re-resolves the hillshade and slope on a pan only offline", () => {
+    const source = read("map/MapScreen.tsx");
+    expect(source).toContain(
+      'const terrainViewport = connectivity === "online" ? null : viewportBbox;',
+    );
+    for (const layer of ["hillshade", "slope"]) {
+      const start = source.indexOf(`const ${layer}Resolved = useMemo(`);
+      expect(start, layer).toBeGreaterThan(-1);
+      const memo = source.slice(start).split("\n  );")[0];
+      expect(memo, layer).toContain("viewport: terrainViewport,");
+      expect(memo.match(/terrainViewport/g), layer).toHaveLength(2);
+      expect(memo, layer).not.toContain("viewportBbox");
+    }
+  });
 });
