@@ -4,6 +4,7 @@ import { radius, spacing, makeStyles, useTheme, muted } from "../theme";
 import type { GridReferencePart } from "@logjam/shared";
 
 import { Icon } from "./Icon";
+import { t } from "@logjam/shared";
 import { PartsText } from "./PartsText";
 
 export type Stat = {
@@ -69,7 +70,7 @@ export function StatGrid({ stats }: { stats: Stat[] }) {
             key={stat.label}
             accessibilityRole="button"
             accessibilityLabel={`${stat.label}: ${stat.value}`}
-            accessibilityHint="Copies it to the clipboard"
+            accessibilityHint={t`Copies it to the clipboard`}
             onPress={stat.onCopy}
             style={({ pressed }) => [
               styles.cell,

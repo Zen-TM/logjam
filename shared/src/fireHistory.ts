@@ -7,12 +7,13 @@
 //
 // The archive holds the fire's year and month, never how long ago that was:
 // each client works that out from today, so the map doesn't age between builds.
-import { SHORT_MONTHS } from "./dateNames.js";
+import { formatMonthYear } from "./dateFormat.js";
+import { t } from "./i18n.js";
 import type { FireArchive } from "./regions.js";
 import { mixHex } from "./topoSettings.js";
 
 /** What a fire reads as when its type code is not in the region's `types`: a new code still shows its date. */
-const FIRE_UNKNOWN_TYPE = "Fire";
+const FIRE_UNKNOWN_TYPE = t`Fire`;
 
 /**
  * The tint by years since the area last burnt, as stops a map interpolates
@@ -101,9 +102,9 @@ export function fireTintAt(years: number): {
  */
 export function fireLegendRows(): { label: string; colour: string }[] {
   return [
-    { label: "Under a year ago", years: 0 },
-    { label: "4 years ago", years: 4 },
-    { label: "7 years ago", years: 7 },
+    { label: t`Under a year ago`, years: 0 },
+    { label: t`4 years ago`, years: 4 },
+    { label: t`7 years ago`, years: 7 },
   ].map(({ label, years }) => {
     const { colour, fill } = fireTintAt(years);
     return { label, colour: mixHex("#ffffff", colour, fill) };
@@ -134,5 +135,5 @@ export function fireNameOf(
   const type =
     (typeof best.type === "number" ? fire.types[best.type] : undefined) ??
     FIRE_UNKNOWN_TYPE;
-  return `${type}, ${SHORT_MONTHS[best.month - 1]} ${best.year}`;
+  return t`${type}, ${formatMonthYear({ month: best.month - 1, year: best.year })}`;
 }

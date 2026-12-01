@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   AREA_EXPORT_MAX_SIDE_KM,
   areaExportEpsg,
@@ -8,9 +8,10 @@ import {
   areaExportRequestError,
   areaExportStyleSnapshot,
   areaExportTooLarge,
-  AREA_EXPORT_OUTSIDE_TERRAIN,
+  areaExportOutsideTerrain,
   areaInTerrainRegion,
-  AREA_EXPORT_TOO_LARGE,
+  areaExportTooLargeSentence,
+  areaExportTooLargeText,
   areaSizeKm,
   type AreaBbox,
 } from "./areaExport.js";
@@ -20,6 +21,7 @@ import { SIM_NZ, SIM_REGIONS, SIM_UTAH, SIM_WORLD } from "./simRegions.js";
 import { claimMeets, regionClaim } from "./terrainTiers.js";
 import { lonLatToTile } from "./mapRegionEstimate.js";
 import { RASTER_TEMPLATE_DEFAULTS } from "./topoSettings.js";
+import { setDisplayUnits } from "./units.js";
 
 // A square of `sideKm` centred near Katoomba.
 function square(sideKm: number, lat = -33.7, lon = 150.3): AreaBbox {
@@ -310,7 +312,7 @@ describe("areaInTerrainRegion", () => {
   // region is added or this one is renamed.
   it("names no region in its refusal", () => {
     for (const region of REGIONS_WITH_SIMULATED)
-      expect(AREA_EXPORT_OUTSIDE_TERRAIN).not.toContain(region.name);
+      expect(areaExportOutsideTerrain()).not.toContain(region.name);
   });
 });
 
@@ -407,9 +409,24 @@ describe("areaExportStyleSnapshot", () => {
   });
 });
 
-describe("AREA_EXPORT_TOO_LARGE", () => {
+describe("areaExportTooLargeText", () => {
+  afterEach(() => setDisplayUnits("metric"));
+
+  // Mutation: write "100 km" into `areaExportTooLargeText` in place of the formatted limit, or
+  // reword one of the two sentences.
+  it("reads as the API's sentence in metric units, and gives the limit in miles for imperial", () => {
+    expect(areaExportTooLargeText()).toBe(areaExportTooLargeSentence());
+    setDisplayUnits("imperial");
+    expect(areaExportTooLargeText()).toContain("up to 62.1 mi on a side");
+    expect(areaExportTooLargeText()).not.toContain("km");
+  });
+});
+
+describe("areaExportTooLargeSentence", () => {
   // Mutation: change AREA_EXPORT_MAX_SIDE_KM to 120 without the sentence.
   it("says the limit it enforces", () => {
-    expect(AREA_EXPORT_TOO_LARGE).toContain(`${AREA_EXPORT_MAX_SIDE_KM} km`);
+    expect(areaExportTooLargeSentence()).toContain(
+      `${AREA_EXPORT_MAX_SIDE_KM} km`,
+    );
   });
 });

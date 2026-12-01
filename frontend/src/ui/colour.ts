@@ -4,8 +4,15 @@
 // The stored form is `#RRGGBBAA`: a topo's styles carry an opacity, so a colour
 // here is four channels, not the three a native `<input type="color">` offers.
 
+import { plural } from "@logjam/shared";
+
 /** Hue 0–360, saturation and value 0–100, alpha 0–1. */
 export type Hsva = { h: number; s: number; v: number; a: number };
+
+/** The hue slider's spoken value: "1 degree", "90 degrees". */
+export function hueLabel(hue: number): string {
+  return plural(Math.round(hue), "# degree", "# degrees");
+}
 
 const HEX_RGBA = /^#[0-9a-f]{8}$/i;
 

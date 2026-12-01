@@ -9,6 +9,7 @@ import {
   placeRoute,
   placeSectionTitle,
   routeLengthM,
+  t,
   type MediaItem,
 } from "@logjam/shared";
 import { messageFromError } from "../../../errors/messageFromError";
@@ -75,7 +76,7 @@ export default function PlaceRouteSection({
         <Row
           leading={<IconTile icon="route" hue="var(--hue-route)" />}
           title={drawnRoute.name}
-          subtitle={`Drawn route · ${formatDistanceM(routeLengthM(drawnRoute.points))}`}
+          subtitle={t`Drawn route · ${formatDistanceM(routeLengthM(drawnRoute.points))}`}
           onOpen={() => {
             const bounds = boundsOfPoints(drawnRoute.points);
             if (bounds) onFocusBounds(bounds);
@@ -84,7 +85,7 @@ export default function PlaceRouteSection({
             <>
               <IconButton
                 icon="forward"
-                label="Open way"
+                label={t`Open way`}
                 onClick={() => onOpenRoute(drawnRoute)}
                 {...(leaveBlockedReason
                   ? { disabled: true, disabledReason: leaveBlockedReason }
@@ -93,16 +94,16 @@ export default function PlaceRouteSection({
               {owned && (
                 <IconButton
                   icon="unlink"
-                  label="Unlink from this place"
+                  label={t`Unlink from this place`}
                   onClick={() => {
                     updateRoute(drawnRoute.id, { placeId: null })
                       .then(() => {
                         onRoutesChanged();
-                        toast.done("Route unlinked.");
+                        toast.done(t`Route unlinked.`);
                       })
                       .catch((err: unknown) =>
                         toast.error(
-                          messageFromError(err, "Couldn't unlink that route."),
+                          messageFromError(err, t`Couldn't unlink that route.`),
                         ),
                       );
                   }}
@@ -115,7 +116,7 @@ export default function PlaceRouteSection({
         <Row
           leading={<IconTile icon="track" hue="var(--hue-track)" />}
           title={mediaDisplayName(track)}
-          subtitle="Click to download"
+          subtitle={t`Click to download`}
           href={track.displayUrl}
           download={track.filename}
           trailing={
@@ -126,16 +127,16 @@ export default function PlaceRouteSection({
               track.origin !== null ? (
                 <IconButton
                   icon="unlink"
-                  label="Unlink from this place"
+                  label={t`Unlink from this place`}
                   onClick={() => {
                     linkMediaToPlace(track.id, null)
                       .then(() => {
                         onReloadMedia();
-                        toast.done("Route unlinked.");
+                        toast.done(t`Route unlinked.`);
                       })
                       .catch((err: unknown) =>
                         toast.error(
-                          messageFromError(err, "Couldn't unlink that route."),
+                          messageFromError(err, t`Couldn't unlink that route.`),
                         ),
                       );
                   }}
@@ -143,7 +144,7 @@ export default function PlaceRouteSection({
               ) : (
                 <IconButton
                   icon="delete"
-                  label={`Delete the track ${mediaDisplayName(track)}`}
+                  label={t`Delete the track ${mediaDisplayName(track)}`}
                   tone="danger"
                   onClick={() => onDeleteFile(track)}
                 />

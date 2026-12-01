@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
 
 import {
   SYSTEM_PLACE_TYPES,
@@ -26,6 +26,7 @@ import {
   fieldValueLabel,
   stopLabel,
   assertSystemIdsAreUuidV4,
+  reservedFieldKeyError,
 } from "./placeTypes.js";
 import { isUuidV4 } from "./sync.js";
 import {
@@ -242,6 +243,24 @@ describe("reserved keys", () => {
     expect(isReservedFieldKey(makeCustomFieldKey("V grade"))).toBe(true);
     expect(isReservedFieldKey(makeCustomFieldKey("Quality"))).toBe(true);
     expect(isReservedFieldKey(makeCustomFieldKey("Water level"))).toBe(false);
+  });
+});
+
+describe("the refusal of a reserved key", () => {
+  afterEach(() => {
+    delete (globalThis as { LOGJAM_LANGUAGE?: string }).LOGJAM_LANGUAGE;
+  });
+
+  it("suggests a name in the source language as written", () => {
+    expect(reservedFieldKeyError("v_grade", "V grade")).toBe(
+      "“V grade” is the name of a built-in attribute. Try a more specific name, like “V grade (mine)”.",
+    );
+  });
+
+  // Mutation: write the suggestion as a plain template, `${label} (mine)`, inside `quote`.
+  it("writes the suggested name through the catalogue, so it follows the language", () => {
+    (globalThis as { LOGJAM_LANGUAGE?: string }).LOGJAM_LANGUAGE = "en-XA";
+    expect(reservedFieldKeyError("v_grade", "V grade")).not.toContain("(mine)");
   });
 });
 

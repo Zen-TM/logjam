@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   TRIP_PLAN_FORM_PRESETS,
   TRIP_PLAN_FORM_PRESET_IDS,
@@ -24,6 +24,7 @@ import {
 } from "./tripPlans.js";
 import { apiSentenceViolations } from "./copyRules.js";
 import { MAX_ROUTE_POINTS, ROUTE_ERRORS } from "./routeValidation.js";
+import { setDisplayUnits } from "./units.js";
 
 function value<T>(parsed: TripPlanParsed<T>): T {
   if (!("value" in parsed)) throw new Error(JSON.stringify(parsed));
@@ -382,6 +383,32 @@ describe("item edits", () => {
           }),
         ),
       ).toBe(true);
+  });
+});
+
+describe("the swim question", () => {
+  afterEach(() => setDisplayUnits("metric"));
+  const swim = () =>
+    TRIP_PLAN_FORM_PRESETS.experience.questions.find((q) => q.id === "swim")!;
+
+  // Mutation: drop the imperial branch of the `label` getter, or read the
+  // label once at import (a plain property).
+  it("asks for 50 m, or 50 yards for a reader on imperial units, and is the same question", () => {
+    expect(swim().label).toBe("Can you swim 50 m in a pack?");
+    setDisplayUnits("imperial");
+    expect(swim().label).toBe("Can you swim 50 yards in a pack?");
+    expect(swim()).toMatchObject({ id: "swim", kind: "yesNo", required: true });
+  });
+
+  // Mutation: drop the imperial branch of the `label` getter.
+  it("is saved with the label it had when the form was made", () => {
+    setDisplayUnits("imperial");
+    const saved = JSON.parse(
+      JSON.stringify(TRIP_PLAN_FORM_PRESETS.experience),
+    ) as typeof TRIP_PLAN_FORM_PRESETS.experience;
+    expect(saved.questions.find((q) => q.id === "swim")?.label).toBe(
+      "Can you swim 50 yards in a pack?",
+    );
   });
 });
 

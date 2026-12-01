@@ -19,6 +19,7 @@ import {
   formatGroundStep,
   formatHeight,
   formatHeightRange,
+  formatHeightSpoken,
   formatRain,
   formatScaleStep,
   formatSpeed,
@@ -625,5 +626,57 @@ describe("choosesUnits", () => {
     expect(choosesUnits("imperial", "imperial")).toBe(false);
     // A damaged stored value is no choice.
     expect(choosesUnits("furlongs", "metric")).toBe(true);
+  });
+});
+
+describe("spoken height", () => {
+  const speak = (units: "metric" | "imperial", metres: number[]) => {
+    setDisplayUnits(units);
+    try {
+      return metres.map(formatHeightSpoken);
+    } finally {
+      setDisplayUnits("metric");
+    }
+  };
+  const inUS = <T>(read: () => T): T => {
+    const g = globalThis as { LOGJAM_LANGUAGE?: string };
+    g.LOGJAM_LANGUAGE = "en-US";
+    try {
+      return read();
+    } finally {
+      delete g.LOGJAM_LANGUAGE;
+    }
+  };
+
+  // Mutation: write `# metres` as the one form of the metric `plural`, or `# feet` as the one form of the imperial one.
+  it("is singular at exactly one, whole number or not", () => {
+    // 1.4 and 0.6 round to 1 and stay singular; 1.5 rounds to 2.
+    expect(speak("metric", [0, 1, 2, 1.4, 1.5])).toEqual([
+      "0 metres",
+      "1 metre",
+      "2 metres",
+      "1 metre",
+      "2 metres",
+    ]);
+    // 0.3048 m is 1 ft; 0.46 m is 1.51 ft.
+    expect(speak("imperial", [0, 0.3048, 0.6096, 0.46])).toEqual([
+      "0 feet",
+      "1 foot",
+      "2 feet",
+      "2 feet",
+    ]);
+  });
+
+  // Mutation: drop the `# metres` entry from en-US.ts, or give it one form.
+  it("spells metre the American way in en-US", () => {
+    expect(inUS(() => speak("metric", [0, 1, 2]))).toEqual([
+      "0 meters",
+      "1 meter",
+      "2 meters",
+    ]);
+    expect(inUS(() => speak("imperial", [0.3048, 0.6096]))).toEqual([
+      "1 foot",
+      "2 feet",
+    ]);
   });
 });

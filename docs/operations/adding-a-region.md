@@ -70,10 +70,12 @@ Two things follow from the layers chosen:
   declares all of `heights`, `slope` and `contours`, and refused over one that
   lacks any (`areaExportRegion` in `shared/src/areaExport.ts`; the worker's twin
   is `export_region` in `topo/regions.py`). Its grid is the region's `grid`, and
-  the worker reads the archives from `topo/regions.json`. Nothing else is
-  declared for it. Guards: `areaExport.test.ts` ("is the region the worker reads
+  the worker reads the archives from `topo/regions.json`. Guards: `areaExport.test.ts` ("is the region the worker reads
   the archives from") and `topo/tests/test_regions.py` (`TestExportRegion`), both
-  reading `shared/src/__fixtures__/export-region.json`.
+  reading `shared/src/__fixtures__/export-region.json`. The export panel's last
+  sentence ("What comes out is drawn from …") names the region's `heightsSource`
+  (`exportSourceLabel` in `geoPdfExtentFields.ts`), which every region declares
+  (see the field table).
 - **Sharpening** is filled from the region's heights and slope at z15, so an
   upload region needs both, with heights that stop at z15 (section 3).
 
@@ -103,6 +105,7 @@ the simulated regions only.
 |---|---|---|
 | `id` | Lower-case letters and digits, never changed once shipped: it is stored in accounts' preferences and is in every map layer id. | `regions.test.ts`: "keeps each id to lower-case letters and digits", "gives each region its own id" |
 | `name`, `fullName` | What copy calls it ("Import NSW from RopeWiki") and what a sentence with room for it calls it ("canyoning in New South Wales"). Plain strings; the sentences around them go through `t` ([0052](../decisions/0052-user-facing-text-goes-through-one-catalogue-function.md)). | No test |
+| `heightsSource` | Who or what the region's heights come from, as a phrase after "drawn from" ("the government's survey"): lower-case, no full stop, a `t` message. The area export's caveat names it, so write what is true of the whole region, not of its best survey. | `regions.test.ts`: "names where each region's heights come from, as a phrase after 'drawn from'" |
 | `view` | Where a map opens before the user has moved it: somewhere canyoners go, not the centre. | `regions.test.ts`: "opens its map inside its own border" |
 | `timeZone` | IANA name. A leaderboard season and a trip plan's day read it. | `regions.test.ts`: "names a time zone the runtime knows" |
 | `borders` | One ring of `[lon, lat]` for each island or separate piece, simplified and drawn a little outside the real border so it never cuts off ground the archives cover. A box would overlap a neighbour's. Longitudes are in [-180, 180]; a region across the date line has a ring each side. A ring stays inside the `coverage` of the region's heights, slope and hillshade: the claim is cut to the coverage, so ground the ring holds past it has no region tile, and a layer the world has no tier for (the slope) is blank there. | `regions.test.ts`: "keeps every border longitude in [-180, 180]" and "keeps every region's borders inside the coverage of its heights, slope and hillshade, bar the declared overhang" (NSW's ring, which reaches out to sea past its east and south edges, is the one declared exception in that test). |
@@ -113,6 +116,7 @@ the simulated regions only.
 | `grid` | The map grid coordinates are given in: one of `GridId` (`shared/src/grids.ts`): `mga2020`, `nztm2000` or `utm`. A region on another grid needs the type, a zone rule, `GRID_NAMES` and the typed-reference reader widened first. | `grids.test.ts` checks each grid's projection against the survey agencies' published values. No test checks that a region's `grid` suits where it is. |
 | `canyonGrades` | The system canyon grades are written in there, `french` or `aca`: a canyon form offers that system's fields. A third system needs `CanyonGradeSystem` and its attribute definitions first ([0053](../decisions/0053-a-lettered-grade-is-stored-as-its-rank.md)). | `canyonGrade.test.ts` ("the grade system at a position"). Nothing checks the value is the region's practice. |
 | `units` | `metric` or `imperial`: what an account whose home this is reads until it chooses (`unitsOf`, `shared/src/units.ts`). Stored values never change. | `units.test.ts` ("unitsOf", "offersUnitsChoice"). Nothing checks the value suits the region. |
+| `languages` | Optional. The BCP 47 tags, beyond the source language, that the region's users read. A tag is offered only if it is in `LANGUAGES` (`shared/src/i18n.ts`), which needs that language's catalogue in `shared/src/i18nCatalogues/` first ([0052](../decisions/0052-user-facing-text-goes-through-one-catalogue-function.md)). `offeredLanguages` (`shared/src/languageChoice.ts`) reads it: once a region declares one, both clients draw a language choice. | `languageChoice.test.ts`: "every tag a declared region carries is a language the catalogue knows". Nothing checks that the region's users read the language. |
 | `contourSpec` | How the region's contour archive is cut and read: `unit` (`m` or `ft`: what `elev` is in), `interval` (the height between lines) and `majorEvery` (between labelled lines, a multiple of `interval`), all whole numbers. `topo/build_nsw_dem.py contours-archive --region <id>`, a sharpened area and an area export's GeoPackage and MBTiles cut or draw to it, and both clients and the GeoPDF filter major lines and write labels from it, so a foot region's lines read in feet and NSW's in metres whatever units an account chose. Name the contour archive for it (`nsw-10m.pmtiles`, `simutah-40ft.pmtiles`). | `regions.test.ts`: "declares a contour spec its builders and clients can read", "names each contour archive for its spacing"; `topo/tests/test_regions.py` (`TestContourSpec`) |
 
 ### Each Terrain archive
@@ -388,13 +392,11 @@ GPS supports.
 
 ## Before the pull request
 
-Run the topo suite with the Python version CI uses (`python-version` in the
-`topo` job of [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)), after
-`pip install -r requirements-test.txt`; [topo/AGENTS.md](../../topo/AGENTS.md)
-says how it runs. Several of its tests read `regions.ts` and `regions.json`:
+Run the topo suite, which reads `regions.ts` and `regions.json` in several
+tests ([topo/AGENTS.md](../../topo/AGENTS.md) says how it runs):
 
 ```
-cd topo && python -m unittest discover -s tests
+make topo-test
 ```
 
 Then every package that reads the declaration:

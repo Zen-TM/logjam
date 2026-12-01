@@ -3,6 +3,7 @@ import {
   MAP_TERRAIN,
   WEATHER,
   WEATHER_MAP,
+  t,
   type WeatherLayerKey,
   type WeatherTotalKey,
   isWeatherEstimate,
@@ -215,8 +216,7 @@ export default function WeatherBar({
       <span className={classes.line}>
         {layer.label}{" "}
         <span className={classes.muted}>
-          {layer.unit}
-          {isWeatherEstimate(layer) && `, ${copy.weatherEstimated}`}
+          {isWeatherEstimate(layer) ? t`${layer.unit}, estimated` : layer.unit}
         </span>{" "}
       </span>
       <span className={classes.line}>

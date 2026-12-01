@@ -4,6 +4,7 @@
 // accept and refuse the same input (`placeSources.test.ts`).
 import { PLACE_FORM } from "./contracts/placeForm.js";
 import { fieldValue } from "./fieldValues.js";
+import { t } from "./i18n.js";
 import { SOURCES_FIELD_KEY } from "./placeTypes.js";
 
 export type SourceRow = { label: string; url: string };
@@ -86,4 +87,4 @@ export function sourcesPatch(
 
 /** A source row's delete button, named by its label, else its place in the list. */
 export const deleteSourceLabel = (row: SourceRow, index: number) =>
-  `${PLACE_FORM.copy.deleteSource} ${row.label || index + 1}`;
+  t`Delete the source ${row.label || index + 1}`;

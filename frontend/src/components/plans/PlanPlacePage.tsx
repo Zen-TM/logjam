@@ -17,6 +17,7 @@ import {
   tripPlanSetAsideRows,
   userFieldValues,
   type TripPlanPlace,
+  t,
 } from "@logjam/shared";
 import { Hero, SectionHeader, StatGrid, type Stat } from "../../ui";
 import { useFactStat } from "../map/useFactStat";
@@ -49,7 +50,7 @@ export default function PlanPlacePage({
   const positionStats: Stat[] = [
     ...positionFacts(place).map(factStat),
     ...(place.elevation != null
-      ? [{ label: "Elevation", value: formatElevationM(place.elevation) }]
+      ? [{ label: t`Elevation`, value: formatElevationM(place.elevation) }]
       : []),
   ];
 

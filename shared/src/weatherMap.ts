@@ -13,7 +13,8 @@
 // gauge's: each past hour from the run that began just before it.
 // Guards: weatherMap.test.ts, against the fixture topo/tests/test_weather.py
 // writes from the builder.
-import { SHORT_WEEKDAYS } from "./dateNames.js";
+import { t } from "./i18n.js";
+import { formatWeekdayDay, localDay } from "./dateFormat.js";
 import { MAP_TERRAIN } from "./contracts/mapTerrain.js";
 import { WEATHER, weatherAge } from "./contracts/weather.js";
 import type { LicenceId } from "./licences.js";
@@ -212,30 +213,30 @@ const WIND_STOPS = withClear(5, [
  *  fields and one chip for the totals (`WEATHER_TOTALS_CHIP`); the card's
  *  rail offers the totals by their `period`. */
 export const WEATHER_LAYERS: readonly WeatherLayer[] = [
-  { key: "rain", label: "Rain", unit: "mm/h", stops: RAIN_STOPS },
+  { key: "rain", label: t`Rain`, unit: "mm/h", stops: RAIN_STOPS },
   {
     key: "temperature",
-    label: "Temperature",
+    label: t`Temperature`,
     unit: "°C",
     stops: TEMPERATURE_STOPS,
   },
   {
     key: "wind",
-    label: "Wind",
+    label: t`Wind`,
     unit: "km/h",
     stops: WIND_STOPS,
     arrows: true,
   },
   {
     key: "gusts",
-    label: "Gusts",
+    label: t`Gusts`,
     unit: "km/h",
     stops: WIND_STOPS,
     arrows: true,
   },
   {
     key: "rainPast168",
-    label: "Rain, past 7 days",
+    label: t`Rain, past 7 days`,
     unit: "mm",
     stops: TOTAL_STOPS,
     hours: -168,
@@ -243,7 +244,7 @@ export const WEATHER_LAYERS: readonly WeatherLayer[] = [
   },
   {
     key: "rainPast72",
-    label: "Rain, past 72 h",
+    label: t`Rain, past 72 h`,
     unit: "mm",
     stops: TOTAL_STOPS,
     hours: -72,
@@ -251,7 +252,7 @@ export const WEATHER_LAYERS: readonly WeatherLayer[] = [
   },
   {
     key: "rainPast24",
-    label: "Rain, past 24 h",
+    label: t`Rain, past 24 h`,
     unit: "mm",
     stops: TOTAL_STOPS,
     hours: -24,
@@ -259,7 +260,7 @@ export const WEATHER_LAYERS: readonly WeatherLayer[] = [
   },
   {
     key: "rainNext24",
-    label: "Rain, next 24 h",
+    label: t`Rain, next 24 h`,
     unit: "mm",
     stops: TOTAL_STOPS,
     hours: 24,
@@ -267,7 +268,7 @@ export const WEATHER_LAYERS: readonly WeatherLayer[] = [
   },
   {
     key: "rainNext72",
-    label: "Rain, next 72 h",
+    label: t`Rain, next 72 h`,
     unit: "mm",
     stops: TOTAL_STOPS,
     hours: 72,
@@ -507,11 +508,9 @@ export function weatherTimeLabel(time: string, now: number): string {
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate();
   const h = d.getHours();
-  const hour = `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
-  const day = sameDay
-    ? WEATHER.copy.today
-    : `${SHORT_WEEKDAYS[d.getDay()]} ${d.getDate()}`;
-  return `${day}, ${hour}`;
+  const hour = h < 12 ? t`${h % 12 || 12} am` : t`${h % 12 || 12} pm`;
+  const day = sameDay ? WEATHER.copy.today : formatWeekdayDay(localDay(d));
+  return t`${day}, ${hour}`;
 }
 
 /** What the bar says the map shows: a step's time, or a total's window. */
@@ -529,8 +528,8 @@ export function weatherShownLabel(
   const anchor = Date.parse(file.anchor);
   const edge = anchor + layer.hours * 3_600_000;
   return layer.hours < 0
-    ? `To ${weatherTimeLabel(file.anchor, now)}`
-    : `To ${weatherTimeLabel(new Date(edge).toISOString(), now)}`;
+    ? t`To ${weatherTimeLabel(file.anchor, now)}`
+    : t`To ${weatherTimeLabel(new Date(edge).toISOString(), now)}`;
 }
 
 /**

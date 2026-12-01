@@ -10,7 +10,14 @@
 // The file is a lossless checkpoint and the region is offered again in the
 // layers sheet's Unfinished list, so leaving a stalled job is safe — it just
 // must not be called "saved".
-import { layerIn, REGIONS, soleRegion, t, type Region } from "@logjam/shared";
+import {
+  formatScaleStep,
+  layerIn,
+  REGIONS,
+  soleRegion,
+  t,
+  type Region,
+} from "@logjam/shared";
 import type { RegionJob } from "./regionDownloadQueue";
 import type { RegionFailureCode } from "./regionTileDownload";
 
@@ -58,8 +65,10 @@ export function regionRejectedLine(
   detail: string | undefined,
   regions: readonly Region[] = REGIONS,
 ): string {
+  // The retired API clip's 40 km edge, frozen in jobs that failed under it;
+  // not the phone's area cap (`MAX_REGION_AREA_KM2`).
   if (detail === "too-large")
-    return "Pick a smaller area — up to 40 km across.";
+    return t`Pick a smaller area — up to ${formatScaleStep(40_000)} across.`;
   if (detail === "outside-nsw" || !detail) {
     const only = soleRegion(
       regions.filter((region) => layerIn(region, "heights") !== null),
@@ -80,8 +89,8 @@ export function regionRejectedLine(
  */
 export function sourceUnavailableLine(detail: string | undefined): string {
   return detail === "sharpened-area"
-    ? "This sharpened area's link expired, or the area was deleted. Saving the area again fetches it if it's still there."
-    : "Logjam couldn't prepare this map right now. Other maps still work.";
+    ? t`This sharpened area's link expired, or the area was deleted. Saving the area again fetches it if it's still there.`
+    : t`Logjam couldn't prepare this map right now. Other maps still work.`;
 }
 
 /** Nothing more will happen unless the user asks — the "may I leave?" gate. */

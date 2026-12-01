@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { importFailureMessage, WAY_IMPORT } from "@logjam/shared";
+import { importFailureMessage, WAY_IMPORT, t } from "@logjam/shared";
 import { useToast } from "../../feedback/ToastProvider";
 import { importWayFile, WAY_IMPORT_ACCEPT } from "./wayImport";
 
@@ -26,7 +26,7 @@ export function useWayImport(onImported: () => void, planId?: string) {
         event.target.value = "";
         if (!file || busy.current) return;
         busy.current = true;
-        toast.done("Importing…");
+        toast.done(t`Importing…`);
         importWayFile(file, planId)
           .then((name) => {
             toast.done(
@@ -45,7 +45,7 @@ export function useWayImport(onImported: () => void, planId?: string) {
   );
   return {
     openPicker: () => {
-      if (busy.current) toast.done("Importing…");
+      if (busy.current) toast.done(t`Importing…`);
       else inputRef.current?.click();
     },
     input,

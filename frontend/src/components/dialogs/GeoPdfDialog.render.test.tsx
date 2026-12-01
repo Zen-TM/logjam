@@ -11,8 +11,9 @@ import {
   lat2tileY,
   lon2tileX,
   type SharpenedArea,
-  AREA_EXPORT_TOO_LARGE,
-  GEOPDF_TOO_LARGE,
+  areaExportTooLargeSentence,
+  setDisplayUnits,
+  geoPdfTooLargeSentence,
   MAP_TERRAIN,
   TERRAIN_LAYER_DEFAULTS,
 } from "@logjam/shared";
@@ -230,7 +231,15 @@ describe("GeoPdfDialog, remembers the last settings", () => {
 
   it("opens on them after a GeoPDF is made", async () => {
     await makeOne();
-    render(dialog({ open: true, activeLayerId: "osm-cycle" }));
+    // Over New South Wales, where the mocked SIX layers print: stored paper and
+    // scale re-centre a sheet with no map centre on the origin, in the ocean.
+    render(
+      dialog({
+        open: true,
+        activeLayerId: "osm-cycle",
+        mapCenter: { lat: -33.65, lng: 150.25, zoom: 12 },
+      }),
+    );
     expect(paper("A3").ariaChecked).toBe("true");
     expect(paper("Landscape").ariaChecked).toBe("true");
     expect(paper("Imagery").ariaChecked).toBe("true");
@@ -734,6 +743,33 @@ describe("GeoPdfDialog, Type the coordinates", () => {
 // The NSW series are chips; Other opens the typed field. The scale picked
 // is the one the map frames at. Mutations: stop applying a preset's scale;
 // show the field for a preset.
+describe("GeoPdfDialog, the scale tooltip", () => {
+  const tip = () => {
+    const button = screen.getByRole("button", { name: "About scale" });
+    return document.getElementById(
+      button.getAttribute("aria-describedby") ?? "",
+    )?.textContent;
+  };
+
+  // Mutation: write "250 m" into the tooltip in place of `formatScaleStep(250)`.
+  it("gives the ground half in the reader's units", () => {
+    render(dialog({ open: true }));
+    expect(tip()).toBe(
+      "1:25,000 means 1 cm on the paper is 250 m on the ground.",
+    );
+    cleanup();
+    setDisplayUnits("imperial");
+    try {
+      render(dialog({ open: true }));
+      expect(tip()).toBe(
+        "1:25,000 means 1 cm on the paper is 820 ft on the ground.",
+      );
+    } finally {
+      setDisplayUnits("metric");
+    }
+  });
+});
+
 describe("GeoPdfDialog, scale", () => {
   it("frames at the preset picked, and types any other under Other", () => {
     const scales: unknown[] = [];
@@ -780,7 +816,7 @@ describe("GeoPdfDialog, a map too large to draw", () => {
 
   it("says so under the area, and Make it points there", () => {
     render(dialog({ open: true, pendingExtent: box(1), pendingScale: 25000 }));
-    expect(screen.getByText(GEOPDF_TOO_LARGE)).toBeTruthy();
+    expect(screen.getByText(geoPdfTooLargeSentence())).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Make it" }));
     expect(screen.getByText("A field below needs fixing first.")).toBeTruthy();
@@ -790,7 +826,7 @@ describe("GeoPdfDialog, a map too large to draw", () => {
     render(
       dialog({ open: true, pendingExtent: box(0.05), pendingScale: 25000 }),
     );
-    expect(screen.queryByText(GEOPDF_TOO_LARGE)).toBeNull();
+    expect(screen.queryByText(geoPdfTooLargeSentence())).toBeNull();
   });
 });
 
@@ -1105,7 +1141,7 @@ describe("Make a map, for GIS", () => {
     );
   });
 
-  // Mutation: drop the `areaExportTooLarge` check from `gisAreaError`.
+  // Mutation: drop the `areaExportTooLarge` check from `gisAreaLimit`.
   it("refuses a box over the limit, live and at Make it", () => {
     vi.mocked(apiFetch).mockClear();
     render(
@@ -1115,11 +1151,45 @@ describe("Make a map, for GIS", () => {
       }),
     );
     chooseGis("GeoTIFF");
-    expect(screen.getByText(AREA_EXPORT_TOO_LARGE)).toBeTruthy();
+    expect(screen.getByText(areaExportTooLargeSentence())).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Make it" }));
     expect(screen.getByText("A field below needs fixing first.")).toBeTruthy();
     expect(exportPosts()).toEqual([]);
+  });
+
+  // The limit reads in the reader's units; the API's own sentence, which does
+  // not know them, is the same words in km. Mutation: write the sentence with
+  // a fixed "100 km" in `gisAreaLimit` in place of `areaExportTooLargeText()`.
+  it("gives the limit in miles for a reader on imperial units", () => {
+    setDisplayUnits("imperial");
+    try {
+      render(
+        dialog({
+          open: true,
+          areaSeed: { north: -33, south: -35, east: 151, west: 149 },
+        }),
+      );
+      chooseGis("GeoTIFF");
+      expect(
+        screen.getByText(/A map can be up to 62\.1 mi on a side\./),
+      ).toBeTruthy();
+      expect(screen.queryByText(areaExportTooLargeSentence())).toBeNull();
+    } finally {
+      setDisplayUnits("metric");
+    }
+  });
+
+  // The sentence a New South Wales reader sees as it was before the survey
+  // was a hole. Mutation: reword the sentence in `AreaExportFields`.
+  it("says the export is drawn from the government's survey over New South Wales", () => {
+    render(dialog({ open: true, areaSeed: seed }));
+    chooseGis("GeoTIFF");
+    expect(
+      screen.getByText(
+        "What comes out is drawn from the government's survey, and it may be wrong or out of date. Don't rely on it in place of your own navigation, judgement or rescue planning.",
+      ),
+    ).toBeTruthy();
   });
 
   // An edge left wrong is not committed, so the box underneath is the last
@@ -1435,7 +1505,7 @@ describe("GeoPdfDialog, rendering in this tab", () => {
       reason: "too-large",
     });
     make();
-    expect(await screen.findByText(GEOPDF_TOO_LARGE)).toBeTruthy();
+    expect(await screen.findByText(geoPdfTooLargeSentence())).toBeTruthy();
     expect(downloadBlob).not.toHaveBeenCalled();
     expect(localStorage.getItem(GEOPDF_SETTINGS_KEY) ?? "null").toBe("null");
 
@@ -1446,7 +1516,7 @@ describe("GeoPdfDialog, rendering in this tab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Make it" }));
     expect(
       await screen.findByText(
-        "Couldn't make the GeoPDF. Check your connection, or try another base map.",
+        "Couldn't make the GeoPDF. Check your connection, or try another map.",
       ),
     ).toBeTruthy();
   });

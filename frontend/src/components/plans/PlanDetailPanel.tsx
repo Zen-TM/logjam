@@ -53,6 +53,7 @@ import {
   type TripPlanItemKind,
   type TripPlanSectionView,
   type TripPlanView,
+  t,
 } from "@logjam/shared";
 import {
   Button,
@@ -414,7 +415,7 @@ export default function PlanDetailPanel({
   );
   const canBuildForms = addVerbs.some((verb) => verb.id === "form");
   const formsFull = plan.forms.length >= TRIP_PLAN_MAX_FORMS;
-  const formsFullReason = `${TRIP_PLAN_MAX_FORMS} forms at most`;
+  const formsFullReason = t`${TRIP_PLAN_MAX_FORMS} forms at most`;
   // The empty state's button and the end of the forms' are the same one.
   const addFormButton = canBuildForms && (
     <Button
@@ -608,7 +609,7 @@ export default function PlanDetailPanel({
                 </h3>
                 {sectionVerbs(index).length > 0 && (
                   <Menu
-                    label={`Actions for ${section.title}`}
+                    label={t`Actions for ${section.title}`}
                     title={section.title}
                     placement="bottom-end"
                     entries={menuEntries(sectionVerbs(index), (id) =>
@@ -618,7 +619,7 @@ export default function PlanDetailPanel({
                       <IconButton
                         {...props}
                         icon="overflow"
-                        label={`Actions for ${section.title}`}
+                        label={t`Actions for ${section.title}`}
                       />
                     )}
                   />
