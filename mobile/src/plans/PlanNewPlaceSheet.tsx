@@ -15,6 +15,7 @@ import {
   sameValue,
   SYSTEM_PLACE_TYPE_IDS,
   SYSTEM_PLACE_TYPES,
+  t,
   TRIP_PLAN_PAGE,
   type ItemWords,
 } from "@logjam/shared";
@@ -112,7 +113,7 @@ export function PlanNewPlaceSheet({
       onClose={back ?? onClose}
       onBack={back}
       closable={!busy}
-      title={dateKey ? (dateDef?.label ?? "Date") : copy.itemNewPlace}
+      title={dateKey ? (dateDef?.label ?? t`Date`) : copy.itemNewPlace}
       footer={
         dateKey ? undefined : (
           <FormStack>

@@ -331,7 +331,7 @@ describe("the Weather bar", () => {
   // "Rain, past 24 h mm, estimated" or a forecast claims to be an estimate.
   it("ends a past total's title with estimated, in the unit's muted span", () => {
     bar({ layerKey: "rainPast24" });
-    const unit = screen.getByText(`mm, ${copy.weatherEstimated}`);
+    const unit = screen.getByText("mm, estimated");
     expect(unit.parentElement!.textContent).toMatch(
       /^Rain, past 24 h mm, estimated/,
     );
@@ -346,10 +346,10 @@ describe("the Weather bar", () => {
       state: { status: "ready", file: withNext24 },
     });
     expect(document.body.textContent).toMatch(/Rain, next 24 h.* To /);
-    expect(document.body.textContent).not.toContain(copy.weatherEstimated);
+    expect(document.body.textContent).not.toContain("estimated");
     cleanup();
     bar({ layerKey: "rain" });
-    expect(document.body.textContent).not.toContain(copy.weatherEstimated);
+    expect(document.body.textContent).not.toContain("estimated");
   });
 
   // Mutation: offer Try again for a total the run left out, and the button

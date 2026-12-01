@@ -15,11 +15,16 @@
 
 import {
   areaExportGrid,
+  areaExportRegion,
   boxCentre,
   GRID_NAMES,
   gridNamedAt,
+  hasExportArchives,
   REGIONS,
+  soleRegion,
   t,
+  WORLD,
+  worldFillCredit,
   type AreaBbox,
   type ExtentState,
   type GridId,
@@ -130,12 +135,12 @@ function rangeError(
   if (LAT_FIELDS.includes(field)) {
     if (deg < -90 || deg > 90) {
       return grid === null
-        ? "Must be between -90 and 90"
+        ? t`Must be between -90 and 90`
         : t`Not a valid ${grid} northing`;
     }
   } else if (!(Math.abs(deg - centreLon) <= 180)) {
     return grid === null
-      ? "Must be between -180 and 180"
+      ? t`Must be between -180 and 180`
       : t`Not a valid ${grid} easting`;
   }
   return null;
@@ -163,7 +168,7 @@ export function extentFieldErrors(
   for (const field of ["n", "s", "e", "w"] as ExtentFieldKey[]) {
     const deg = parseExtentField(field, values[field], state);
     if (deg === null) {
-      errors[field] = "Enter a number";
+      errors[field] = t`Enter a number`;
       continue;
     }
     errors[field] = rangeError(field, deg, grid, centreLon);
@@ -173,10 +178,10 @@ export function extentFieldErrors(
   // Sign-correct orientation checks (work in both hemispheres; grid northings/
   // eastings compare the same way after conversion to degrees).
   if (degrees.n !== null && degrees.s !== null && degrees.n <= degrees.s) {
-    errors.n = "Must be north of the South value";
+    errors.n = t`Must be north of the South value`;
   }
   if (degrees.e !== null && degrees.w !== null && degrees.e <= degrees.w) {
-    errors.e = "Must be east of the West value";
+    errors.e = t`Must be east of the West value`;
   }
 
   return errors;
@@ -194,8 +199,8 @@ export function hasExtentFieldError(errors: ExtentFieldErrors): boolean {
 /** Inline error for the scale denominator field ("1 : N"). */
 export function scaleFieldError(raw: string): string | null {
   const v = rawToNumber(raw);
-  if (v === null) return "Enter a number";
-  if (v < 1) return "Must be at least 1";
+  if (v === null) return t`Enter a number`;
+  if (v < 1) return t`Must be at least 1`;
   return null;
 }
 
@@ -219,4 +224,27 @@ export function exportGridLabel(
 ): string | null {
   if (area) return GRID_LABELS[areaExportGrid(area, regions)];
   return regions.length === 1 ? GRID_LABELS[gridNamedAt(null, regions)] : null;
+}
+
+/**
+ * Where an export's heights come from, for the panel's caveat: the box's
+ * export region's `heightsSource`; with no box yet, the one export region's;
+ * otherwise (several regions, or a box over none) it says so without a name.
+ * Where the region's heights archive is declared filled with the world's
+ * heights and the world declares heights (`worldFillCredit`), the world's
+ * source is named beside it: the export reads the archive the fill is in.
+ * Guards: `geoPdfExtentFields.test.ts`, "names where an export's heights come from".
+ */
+export function exportSourceLabel(
+  area: AreaBbox | null,
+  regions: readonly Region[] = REGIONS,
+  world: Region = WORLD,
+): string {
+  const region = area
+    ? areaExportRegion(area, regions)
+    : soleRegion(regions.filter(hasExportArchives));
+  if (!region) return t`the terrain data of the area you choose`;
+  return worldFillCredit(region, world)
+    ? t`${region.heightsSource} and ${world.heightsSource}`
+    : region.heightsSource;
 }

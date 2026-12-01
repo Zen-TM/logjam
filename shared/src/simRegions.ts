@@ -101,8 +101,8 @@ function simTerrain(
   const credit = (layer: string) => ({
     coverage,
     licence,
-    credit: `${layer}: simulated data for ${name}, not a real survey.`,
-    creditHtml: `${layer}: simulated data for ${name}, not a real survey.`,
+    credit: t`${layer}: simulated data for ${name}, not a real survey.`,
+    creditHtml: t`${layer}: simulated data for ${name}, not a real survey.`,
   });
   const heights = {
     id: `${id}-heights`,
@@ -112,7 +112,7 @@ function simTerrain(
     archivePath: `master/dem/${id}-heights.pmtiles`,
     tileBytes: placeholderTileBytes(8, topZoom),
     ...(margin && { margin: true as const }),
-    ...credit("Elevation"),
+    ...credit(t`Elevation`),
   } as const satisfies DemSource & {
     name: string;
     tileBytes: TileBytes;
@@ -127,7 +127,7 @@ function simTerrain(
       maxzoom: topZoom,
       tileBytes: placeholderTileBytes(8, topZoom),
       ...(margin && { margin: true as const }),
-      ...credit("Slope"),
+      ...credit(t`Slope`),
     },
     hillshade: {
       id: `${id}-hillshade`,
@@ -135,7 +135,7 @@ function simTerrain(
       minzoom: 8,
       maxzoom: heights.sampleZoom,
       tileBytes: heights.tileBytes,
-      ...credit("Hillshade"),
+      ...credit(t`Hillshade`),
     },
     contours: {
       id: `${id}-contours`,
@@ -143,7 +143,7 @@ function simTerrain(
       minzoom: 11,
       maxzoom: 14,
       tileBytes: placeholderTileBytes(11, 14),
-      ...credit("Contours"),
+      ...credit(t`Contours`),
     },
   };
 }
@@ -162,8 +162,8 @@ function simOverlays(
   const credit = (layer: string) => ({
     coverage,
     licence: "cc0" as const,
-    credit: `${layer}: simulated data for ${name}, not a real survey.`,
-    creditHtml: `${layer}: simulated data for ${name}, not a real survey.`,
+    credit: t`${layer}: simulated data for ${name}, not a real survey.`,
+    creditHtml: t`${layer}: simulated data for ${name}, not a real survey.`,
   });
   const caveat = t`Simulated data for ${name}: it describes no real ground.`;
   return {
@@ -176,12 +176,20 @@ function simOverlays(
       maxzoom: 13,
       tileBytes: placeholderTileBytes(8, 13),
       classes: [
-        { source: "Public", name: t`Simulated public land`, colour: "#2a9d8f" },
-        { source: "Leased", name: t`Simulated leased land`, colour: "#e9c46a" },
+        {
+          source: "Public",
+          name: t`Simulated public land`,
+          colour: "#2a9d8f",
+        },
+        {
+          source: "Leased",
+          name: t`Simulated leased land`,
+          colour: "#e9c46a",
+        },
         { source: "Owned", name: t`Simulated owned land`, colour: "#9b5de5" },
       ],
       caveat,
-      ...credit("Land"),
+      ...credit(t`Land`),
     },
     fire: {
       id: `${id}-fire`,
@@ -195,7 +203,7 @@ function simOverlays(
       tileBytes: placeholderTileBytes(8, 12),
       types: { 1: t`Simulated wildfire`, 3: t`Simulated clearing burn` },
       caveat,
-      ...credit("Fire history"),
+      ...credit(t`Fire history`),
     },
     ...(carriers && {
       coverage: {
@@ -209,7 +217,7 @@ function simOverlays(
         tileBytes: placeholderTileBytes(12, 12),
         carriers,
         caveat,
-        ...credit("Mobile coverage"),
+        ...credit(t`Mobile coverage`),
       },
     }),
   };
@@ -231,14 +239,14 @@ const NZ_TERRAIN: RegionTerrain = {
   // Copernicus model's, also open.
   ...simTerrain(
     "simnz",
-    "New Zealand",
+    t`New Zealand`,
     NZ_COVERAGE,
     17,
     "cc-by-4",
     METRIC_CONTOURS,
     true,
   ),
-  ...simOverlays("simnz", "New Zealand", NZ_COVERAGE, [
+  ...simOverlays("simnz", t`New Zealand`, NZ_COVERAGE, [
     { id: "simone", name: t`Simulated One` },
     { id: "simtwo", name: t`Simulated Two` },
   ]),
@@ -246,8 +254,9 @@ const NZ_TERRAIN: RegionTerrain = {
 
 export const SIM_NZ: Region = {
   id: "simnz",
-  name: "Simulated New Zealand",
-  fullName: "Simulated New Zealand",
+  name: t`Simulated New Zealand`,
+  fullName: t`Simulated New Zealand`,
+  heightsSource: t`the simulated New Zealand survey`,
   view: { center: [169.25, -44.055], zoom: 11 },
   timeZone: "Pacific/Auckland",
   borders: [ringAround(NZ_SOUTH_BOX), ringAround(NZ_NORTH_BOX)],
@@ -297,8 +306,9 @@ const UTAH_TERRAIN: RegionTerrain = {
 
 export const SIM_UTAH: Region = {
   id: "simutah",
-  name: "Simulated Utah",
-  fullName: "Simulated Utah",
+  name: t`Simulated Utah`,
+  fullName: t`Simulated Utah`,
+  heightsSource: t`the simulated Utah survey`,
   view: { center: [-112.945, 37.285], zoom: 11 },
   timeZone: "America/Denver",
   borders: [ringAround(UTAH_BOX)],
@@ -315,6 +325,7 @@ export const SIM_UTAH: Region = {
   placeSearchLicence: null,
   geocoderCountry: "us",
   gauges: null,
+  languages: ["en-US"],
   gaugesLicence: null,
   grid: "utm",
   canyonGrades: "aca",
@@ -340,7 +351,7 @@ export const SIM_UTAH: Region = {
 // make is absent. Its heights stop at z13, as the planet file does.
 const WORLD_TERRAIN = simTerrain(
   "simworld",
-  "the world",
+  t`the world`,
   [-180, -85.06, 180, 85.06],
   13,
   "copernicus-dem",
@@ -349,8 +360,9 @@ const WORLD_TERRAIN = simTerrain(
 
 export const SIM_WORLD: Region = {
   id: "world",
-  name: "The world",
-  fullName: "The world",
+  name: t`The world`,
+  fullName: t`The world`,
+  heightsSource: t`the Copernicus model`,
   view: { center: [0, 0], zoom: 2 },
   timeZone: "UTC",
   borders: [],

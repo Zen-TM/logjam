@@ -7,6 +7,7 @@ import {
   coordinateEntry,
   ITEM_ATTR,
   itemElevationLabel,
+  t,
   TRIP_PLAN_PAGE,
   type ItemWords,
   type TripLogCustomFieldDef,
@@ -118,7 +119,7 @@ export function PlanDateEditor({
           blank turns that into a wrong answer. */}
       {value ? (
         <Button
-          label="Clear date"
+          label={t`Clear date`}
           icon="close"
           variant="ghost"
           onPress={onClear}

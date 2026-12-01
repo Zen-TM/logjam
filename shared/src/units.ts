@@ -12,6 +12,7 @@
 // its unit as one string.
 // Test: `units.test.ts` holds the metric output to what Logjam wrote before.
 
+import { plural, t } from "./i18n.js";
 import { formatNumber } from "./numberFormat.js";
 import {
   accountRegion,
@@ -110,6 +111,18 @@ export function formatHeight(metres: number): string {
   return imperial()
     ? `${formatNumber(Math.round(metres / METRES_PER_FOOT), 0)} ft`
     : `${formatNumber(Math.round(metres), 0)} m`;
+}
+
+/**
+ * A height said aloud: "212 metres", "1 metre", "696 feet", "1 foot". The
+ * count and its word are one message per unit, so a reader of one hears the
+ * singular. Guard: `units.test.ts` ("spoken height").
+ */
+export function formatHeightSpoken(metres: number): string {
+  const n = Math.round(lengthToInput(metres));
+  return imperial()
+    ? plural(n, "# foot", "# feet")
+    : plural(n, "# metre", "# metres");
 }
 
 /** The lowest and highest ground under a line, "412–655 m": one unit after both. */
@@ -244,7 +257,7 @@ export function formatArea(km2: number): string {
   if (!Number.isFinite(km2) || km2 < 0) {
     throw new Error(`formatArea: invalid area ${km2}`);
   }
-  const unit = imperial() ? "sq mi" : "km²";
+  const unit = imperial() ? t`sq mi` : "km²";
   const area = imperial() ? km2 / KM2_PER_SQ_MI : km2;
   if (area >= 10) return `${formatNumber(area, 0)} ${unit}`;
   if (area > 0 && area < 0.005) return `<0.01 ${unit}`;

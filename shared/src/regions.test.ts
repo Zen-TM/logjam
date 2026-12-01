@@ -82,6 +82,17 @@ describe("the declaration", () => {
     }
   });
 
+  // Mutation: set a region's `heightsSource` to "" or to a capitalised
+  // sentence; the export panel then reads "drawn from . " or "drawn from The ...".
+  it("names where each region's heights come from, as a phrase after 'drawn from'", () => {
+    expect(NSW_REGION.heightsSource).toBe("the government's survey");
+    expect(ALL.length).toBeGreaterThan(4);
+    for (const region of ALL) {
+      expect(region.heightsSource, region.id).toMatch(/^[a-z]\S*( \S+)*$/);
+      expect(region.heightsSource, region.id).not.toMatch(/[.!?]$/);
+    }
+  });
+
   // Mutation: give a second region NSW's id, and choosing one chooses both.
   it("gives each region its own id", () => {
     expect(new Set(ids(REGIONS)).size).toBe(REGIONS.length);

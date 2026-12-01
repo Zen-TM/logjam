@@ -12,6 +12,7 @@ import {
   type Region,
   type MapPointCoord,
   type MapPointVerbId,
+  t,
   type WeatherPointSource,
 } from "@logjam/shared";
 import { useElevationPoint } from "../../placeUtils";
@@ -219,7 +220,7 @@ export default function MapPointPopover({
                     icon="back"
                     label={
                       view === "weather"
-                        ? "Back to options"
+                        ? t`Back to options`
                         : MAP_POINT.copy.backToPoint
                     }
                     onClick={() => setView(mapPointStepBack(view) ?? "point")}

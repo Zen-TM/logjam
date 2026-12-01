@@ -4,6 +4,7 @@
 import {
   MAP_TERRAIN,
   isWeatherEstimate,
+  t,
   isWeatherTotal,
   weatherLayer,
   weatherScale,
@@ -98,7 +99,9 @@ export function weatherBarModel(input: {
     kind: "ready",
     layer: layer.key,
     totals,
-    title: `${layer.label} (${layer.unit})${isWeatherEstimate(layer) ? `, ${copy.weatherEstimated}` : ""}`,
+    title: isWeatherEstimate(layer)
+      ? t`${layer.label} (${layer.unit}), estimated`
+      : `${layer.label} (${layer.unit})`,
     detail: `${shown.shown} · ${shown.age}`,
     scale: weatherScale(layer.key),
     scrub: step === null ? null : { first, last, step, value: shown.shown },

@@ -30,6 +30,7 @@ import {
   type TripPlanItem,
   type TripPlanRole,
   displayUnits,
+  t,
 } from "@logjam/shared";
 
 import { unavailableReasonText } from "../auth/capabilities";
@@ -236,7 +237,7 @@ export function PlanItemSheet({
       }}
       title={
         dateKey
-          ? (dateDef?.label ?? "Date")
+          ? (dateDef?.label ?? t`Date`)
           : editing
             ? item?.kind === "place"
               ? copy.itemEditPlace

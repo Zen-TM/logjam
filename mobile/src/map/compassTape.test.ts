@@ -5,6 +5,7 @@ import {
   COMPASS_PX_PER_DEGREE,
   compassLabelFits,
   compassLabelWidth,
+  compassReading,
   compassStripWidth,
   compassTicks,
   displayHeading,
@@ -115,5 +116,20 @@ describe("compassLabelFits", () => {
     ])
       expect(source).toContain(call);
     expect(source).toContain("textScale * fontScale");
+  });
+});
+
+describe("compassReading", () => {
+  // Mutation: write "# degrees true" as the one form, or "# degrees magnetic" as the one form, in `compassReading`.
+  it("is singular at exactly one degree, true and magnetic", () => {
+    for (const [reference, word] of [
+      ["true", "true"],
+      ["magnetic", "magnetic"],
+    ] as const)
+      expect([0, 1, 2].map((n) => compassReading("NE", n, reference))).toEqual([
+        `Facing NE, 0 degrees ${word}`,
+        `Facing NE, 1 degree ${word}`,
+        `Facing NE, 2 degrees ${word}`,
+      ]);
   });
 });

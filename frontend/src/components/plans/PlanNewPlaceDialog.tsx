@@ -11,6 +11,7 @@ import {
   SYSTEM_PLACE_TYPE_IDS,
   SYSTEM_PLACE_TYPES,
   sameValue,
+  t,
   TRIP_PLAN_PAGE,
   type ItemWords,
 } from "@logjam/shared";
@@ -89,9 +90,9 @@ export default function PlanNewPlaceDialog({
           <Button
             onClick={requestClose}
             disabled={busy}
-            disabledReason="Saving…"
+            disabledReason={t`Saving…`}
           >
-            Cancel
+            {t`Cancel`}
           </Button>
           <Button type="submit" form={formId} variant="filled" busy={busy}>
             {copy.sectionSave}

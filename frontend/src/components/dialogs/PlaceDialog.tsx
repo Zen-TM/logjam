@@ -32,6 +32,7 @@ import {
   coordinateNumber,
   PLACE_PAGE,
   displayUnits,
+  t,
   deleteSourceLabel,
   placeEditChanges,
   touchedFieldValues,
@@ -387,7 +388,7 @@ function PlaceDialog({
       .then((detail) => setMedia(detail.media))
       .catch((err) => {
         console.error(err);
-        setError(messageFromError(err, "Couldn't load place media."));
+        setError(messageFromError(err, t`Couldn't load place media.`));
       })
       .finally(() => setMediaLoading(false));
   }, [open, place?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -462,7 +463,7 @@ function PlaceDialog({
       } catch (err) {
         console.error(err);
         setError(
-          messageFromError(err, "Couldn't discard uploaded media. Try again."),
+          messageFromError(err, t`Couldn't discard uploaded media. Try again.`),
         );
         return;
       }
@@ -473,10 +474,7 @@ function PlaceDialog({
       } catch (err) {
         console.error(err);
         setError(
-          messageFromError(
-            err,
-            "Couldn't discard uploaded files. Please try again.",
-          ),
+          messageFromError(err, t`Couldn't discard uploaded files. Try again.`),
         );
         return;
       }
@@ -660,7 +658,7 @@ function PlaceDialog({
     } catch (err) {
       console.error(err);
       setAddFieldError(
-        messageFromError(err, "Couldn't save the attribute. Try again."),
+        messageFromError(err, t`Couldn't save the attribute. Try again.`),
       );
     } finally {
       setAddingField(false);
@@ -693,11 +691,11 @@ function PlaceDialog({
           // The reason a leave would lose something, said as the Cancel button
           // says it while the same thing is going on.
           leaveBlockedReason: saving
-            ? "Saving…"
+            ? t`Saving…`
             : uploading > 0
-              ? "Uploading…"
+              ? t`Uploading…`
               : isDirty
-                ? "Save your changes first."
+                ? t`Save your changes first.`
                 : undefined,
           addingWay,
           setAddingWay,
@@ -728,10 +726,9 @@ function PlaceDialog({
             onChange={setPlaceTypeId}
           />
           {retyped && (
-            <p className={classes.hint}>
-              Values this type has no field for are kept on the place, and can
-              be added to it later.
-            </p>
+            <p
+              className={classes.hint}
+            >{t`Values this type has no field for are kept on the place, and can be added to it later.`}</p>
           )}
         </div>
       </>
@@ -809,7 +806,7 @@ function PlaceDialog({
                 icon="place"
                 onClick={handlePickCoords}
                 disabled={saving}
-                disabledReason="Saving…"
+                disabledReason={t`Saving…`}
               >
                 {PLACE_FORM.copy.selectOnMap}
               </Button>
@@ -837,9 +834,9 @@ function PlaceDialog({
         <section className={classes.section}>
           <SectionHeader title={placeAttributesTitle(typeName)} />
           {typeFieldDefs.length === 0 && !showAddField && (
-            <p className={classes.muted}>
-              This type records nothing beyond a name and a place on the map.
-            </p>
+            <p
+              className={classes.muted}
+            >{t`This type records nothing beyond a name and a place on the map.`}</p>
           )}
           {typeFieldDefs.map((def) => (
             <div key={def.key} className={classes.attribute}>
@@ -858,7 +855,7 @@ function PlaceDialog({
                 <FieldBeside>
                   <IconButton
                     icon="delete"
-                    label={`Delete the attribute ${def.label}`}
+                    label={t`Delete the attribute ${def.label}`}
                     tone="danger"
                     onClick={() => setFieldToDelete(def)}
                   />
@@ -894,9 +891,7 @@ function PlaceDialog({
                 setAddFieldError(null);
                 setShowAddField(true);
               }}
-            >
-              Add an attribute
-            </Button>
+            >{t`Add an attribute`}</Button>
           )}
         </section>
       </>
@@ -961,16 +956,14 @@ function PlaceDialog({
         <section className={classes.section}>
           <SectionHeader title={PLACE_FORM.copy.photos} />
           {mediaLoading ? (
-            <p className={classes.muted} role="status">
-              Loading files…
-            </p>
+            <p className={classes.muted} role="status">{t`Loading files…`}</p>
           ) : (
             <MediaGallery
               media={media}
               variant="visual"
               canDelete
               onDeleted={handleMediaDeleted}
-              emptyText="No photos or videos yet."
+              emptyText={t`No photos or videos yet.`}
             />
           )}
           <MediaUpload
@@ -1011,7 +1004,7 @@ function PlaceDialog({
           disabled={saving}
           disabledReason={
             media.some((m) => mediaCategory(m.mediaType) === "track")
-              ? "This place already has a route. Delete it to add another."
+              ? t`This place already has a route. Delete it to add another.`
               : undefined
           }
         />
@@ -1034,10 +1027,8 @@ function PlaceDialog({
             <Button
               onClick={requestClose}
               disabled={saving || uploading > 0}
-              disabledReason={saving ? "Saving…" : "Uploading…"}
-            >
-              Cancel
-            </Button>
+              disabledReason={saving ? t`Saving…` : t`Uploading…`}
+            >{t`Cancel`}</Button>
             {/* type="submit" with no onClick — handleSubmit is the only save
                 path, so a click can't fire alongside the form's submit. */}
             <Button type="submit" form={formId} variant="filled" busy={saving}>
