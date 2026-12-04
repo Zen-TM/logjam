@@ -55,6 +55,28 @@ describe("parseTrackGeoJSON", () => {
     expect(line?.properties?.placeId).toBe("place-2");
   });
 
+  it("keeps every point of a GPX track whose points have times and some lack them", () => {
+    // @tmcw/togeojson 7.1.4 pads per-point arrays (coordinateProperties.times)
+    // with null; the map draws only the geometry, so the line must be whole.
+    const timed = `<?xml version="1.0"?>
+<gpx version="1.1" creator="test"><trk><name>Timed</name><trkseg>
+  <trkpt lat="-33.70" lon="150.30"><time>2026-01-01T00:00:00Z</time></trkpt>
+  <trkpt lat="-33.71" lon="150.31"></trkpt>
+  <trkpt lat="-33.72" lon="150.32"><time>2026-01-01T00:02:00Z</time></trkpt>
+</trkseg></trk></gpx>`;
+    const fc = parseTrackGeoJSON(timed, "#e6194b", { placeId: "place-3" });
+    const line = fc.features.find((f) => f.geometry.type === "LineString");
+    expect(line?.geometry).toEqual({
+      type: "LineString",
+      coordinates: [
+        [150.3, -33.7],
+        [150.31, -33.71],
+        [150.32, -33.72],
+      ],
+    });
+    expect(line?.properties?.placeId).toBe("place-3");
+  });
+
   it("parses a GeoJSON FeatureCollection tagged with colour + mediaId", () => {
     const fc = parseTrackGeoJSON(GEOJSON, "#42d4f4", { mediaId: "media-1" });
     const line = fc.features.find((f) => f.geometry.type === "LineString");

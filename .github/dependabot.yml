@@ -130,6 +130,13 @@ updates:
       # TypeScript 7: see /api. Tracked in #155.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # ESLint 10: eslint-plugin-jsx-a11y's peer range stops at 9 (npm ci fails
+      # with ERESOLVE). Tracked in #1194.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      # @eslint/js 10 moves with eslint 10. Tracked in #1194.
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/infra/lambda/cognito-email-sender"
@@ -291,6 +298,10 @@ updates:
         update-types: ["version-update:semver-major"]
       # Logjam GPS is on TypeScript 6.0; TypeScript 7 is tracked in #155.
       - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # ESLint 10: eslint-config-expo's eslint-plugin-react calls an API ESLint
+      # 10 removed, so lint crashes. Tracked in #1195.
+      - dependency-name: "eslint"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
