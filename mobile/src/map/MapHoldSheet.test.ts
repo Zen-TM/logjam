@@ -67,20 +67,21 @@ describe("the tap sheet", () => {
   // Mutation: copy the land, fire and coverage lookups back into the arrow
   // branch of `handleMapOrArrowPress` (or null them there), and a tap on your
   // own position has none of the overlay rows a tap on the map has.
-  it("asks the overlays the same way for a tap on the map and on your position", () => {
+  it("asks the layers' archives the same way for a tap on the map and on your position", () => {
     const screen = read("MapScreen.tsx");
     expect(screen.match(/askAbout\(/g)).toHaveLength(2);
-    expect(screen.match(/landNameOf\(/g)).toHaveLength(1);
-    expect(screen.match(/fireNameOf\(/g)).toHaveLength(1);
-    expect(screen.match(/coverageAtTap\(/g)).toHaveLength(1);
+    expect(screen.match(/askTerrainAt\(/g)).toHaveLength(1);
+    // The old way, from the layers mounted on the map, is gone: a figure is
+    // never again hostage to its overlay being on.
+    expect(screen).not.toMatch(/landNameOf\(|fireNameOf\(|coverageAtTap\(/);
     const arrow = screen.slice(screen.indexOf("const handleMapOrArrowPress"));
     const fixBranch = arrow.slice(0, arrow.indexOf("handleMapPress(event)"));
     expect(fixBranch).toContain("askAbout(");
-    // Mutation: hand `askAbout` the finger's `event.nativeEvent.point` there
+    // Mutation: hand `askAbout` the finger's `event.nativeEvent.lngLat` there
     // again, and Land and Fire are named for a spot up to a kilometre from
     // the position the sheet is titled for.
-    expect(fixBranch).toContain("mapRef.current?.project(fixLngLat)");
-    expect(fixBranch).not.toMatch(/askAbout\([^)]*event\.nativeEvent\.point/);
+    expect(fixBranch).toMatch(/askAbout\([^;]*fixLngLat/s);
+    expect(fixBranch).not.toMatch(/askAbout\([^)]*event\.nativeEvent/);
   });
 
   // Mutation: give the sheet a plain `onClose={onClose}` again, and the back

@@ -65,12 +65,13 @@ export const MAP_POINT = {
     // From the API's point route on Logjam Web and from the DEM tiles on
     // Logjam GPS; both say nothing where the fine DEM cannot tell.
     { key: "slope" },
-    // Read from the Land overlay's own tiles on the device, only while it is
-    // drawn: no coordinate goes anywhere for this.
+    // Read from the Land overlay's own archive at the point, whether or not
+    // the overlay is on (`landAtPoint`): a byte range of our own archive or of
+    // the clip saved on the phone, so no coordinate goes anywhere for this.
     { key: "land" },
-    // The same, from the Fire history overlay's tiles.
+    // The same, from the Fire history archive.
     { key: "fire" },
-    // And from the Coverage overlay's, for the carrier it draws.
+    // And from the Coverage archive's, for the carrier the user picked.
     { key: "coverage" },
     // The Weather overlay's own value, from the archive it draws and only
     // while it is on: not the forecast behind Options, which is Open-Meteo's
@@ -384,10 +385,10 @@ export type MapPointFix = {
  * when the device has none: distance and bearing are then left out rather than
  * asked for. `slopeDegrees` is `demSlopeAt`'s answer: null or absent wherever
  * the fine DEM cannot tell, and then there is no slope figure at all. `land`
- * is the Land overlay's name for the class drawn at the point: null or absent
- * with the overlay off or nothing there, and then there is no land figure.
- * `fire` is `fireNameOf`'s answer from the Fire history overlay, the same way,
- * and `coverage` `coverageNameOf`'s from the Coverage overlay. `weatherMap` is
+ * is `landAtPoint`'s name for the class at the point: null or absent where the
+ * archive has nothing or cannot be read, and then there is no land figure.
+ * `fire` is `fireAtPoint`'s answer from the Fire history archive, the same
+ * way, and `coverage` `coverageAtPoint`'s for the picked carrier. `weatherMap` is
  * what the Weather overlay draws at the point (`weatherPointReading`): absent
  * with the overlay off or no value there, and then there is no figure.
  * `slopePending` and `weatherMapPending` (the layer being read) hold the row's

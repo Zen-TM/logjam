@@ -13,20 +13,16 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
-  coverageAt,
   coverageFillLayer,
   weatherArrowsLayer,
   weatherFieldLayer,
-  fireAt,
   fireEdgeLayer,
   fireFillLayer,
   GAUGE_BELOW,
   GAUGE_LAYER,
   GRID_LABELS,
   GRID_LINES,
-  landClassAt,
   landEdgeLayer,
-  landFillLayer,
   PLACE_HIT_LAYERS,
   PLACE_HIT_RADIUS,
   PLACE_PRESS_LAYERS,
@@ -54,170 +50,6 @@ function fakeMap(ids: string[]) {
   };
 }
 
-describe("landClassAt", () => {
-  const drawn = (properties: Record<string, unknown>) => ({
-    getLayer: (id: string) =>
-      id === landFillLayer(NSW_REGION) ? {} : undefined,
-    queryRenderedFeatures: () => [{ properties }],
-  });
-
-  // Mutation: drop the `getLayer` test, and with the overlay off MapLibre is
-  // queried for a layer it does not have, and throws.
-  it("reads nothing with the overlay off", () => {
-    const off = {
-      getLayer: () => undefined,
-      queryRenderedFeatures: () => {
-        throw new Error("no such layer");
-      },
-    };
-    expect(landClassAt(off, [1, 2], NSW_REGION)).toBeNull();
-  });
-
-  // Mutation: query NSW's layer id whatever the region, or answer for a region
-  // with no land archive, and a tap in another region reads NSW's classes.
-  it("reads the region in view's layer, and nothing where it has no land", () => {
-    const asked: string[][] = [];
-    const map = {
-      getLayer: () => ({}),
-      queryRenderedFeatures: (
-        _point: [number, number],
-        options: { layers: string[] },
-      ) => {
-        asked.push(options.layers);
-        return [];
-      },
-    };
-    landClassAt(map, [1, 2], SIM_NZ);
-    expect(asked).toEqual([[landFillLayer(SIM_NZ)]]);
-    expect(landClassAt(map, [1, 2], null)).toBeNull();
-    expect(
-      landClassAt(map, [1, 2], { ...SIM_NZ, terrain: { heights: undefined } }),
-    ).toBeNull();
-    expect(asked).toHaveLength(1);
-  });
-
-  it("names the class drawn at the point", () => {
-    const map = drawn({
-      [NSW_REGION.terrain.land.classProperty]: "State Forest",
-    });
-    expect(landClassAt(map, [1, 2], NSW_REGION)).toBe("State forest");
-  });
-});
-
-describe("fireAt", () => {
-  // Mutation: drop the `getLayer` test, and with the overlay off MapLibre is
-  // queried for a layer it does not have, and throws.
-  it("reads nothing with the overlay off", () => {
-    const off = {
-      getLayer: () => undefined,
-      queryRenderedFeatures: () => {
-        throw new Error("no such layer");
-      },
-    };
-    expect(fireAt(off, [1, 2], NSW_REGION)).toBeNull();
-  });
-
-  // Mutation: query a layer id other than the fill, and a tap over a fire
-  // answers nothing.
-  it("names the most recent fire drawn at the point", () => {
-    const asked: string[][] = [];
-    const map = {
-      getLayer: (id: string) =>
-        id === fireFillLayer(NSW_REGION) ? {} : undefined,
-      queryRenderedFeatures: (
-        _point: [number, number],
-        options: { layers: string[] },
-      ) => {
-        asked.push(options.layers);
-        return [
-          {
-            properties: {
-              [NSW_REGION.terrain.fire.yearProperty]: 2019,
-              [NSW_REGION.terrain.fire.monthProperty]: 12,
-              [NSW_REGION.terrain.fire.typeProperty]: 1,
-            },
-          },
-        ];
-      },
-    };
-    expect(fireAt(map, [1, 2], NSW_REGION)).toBe("Wildfire, Dec 2019");
-    expect(asked).toEqual([[fireFillLayer(NSW_REGION)]]);
-  });
-});
-
-describe("coverageAt", () => {
-  // Mutation: drop the `getLayer` test, and with the overlay off MapLibre is
-  // queried for a layer it does not have, and throws.
-  it("reads nothing with the overlay off", () => {
-    const off = {
-      getLayer: () => undefined,
-      queryRenderedFeatures: () => {
-        throw new Error("no such layer");
-      },
-    };
-    expect(
-      coverageAt(off, [1, 2], [150, -33], "telstra", NSW_REGION),
-    ).toBeNull();
-  });
-
-  // Mutation: query a layer id other than the hatch, or name another carrier
-  // than the one drawn, and a tap answers nothing or for the wrong network.
-  it("names the drawn carrier's reception at the point", () => {
-    const asked: unknown[] = [];
-    const map = {
-      getLayer: (id: string) =>
-        id === coverageFillLayer(NSW_REGION) ? {} : undefined,
-      queryRenderedFeatures: (at: unknown, options: { layers: string[] }) => {
-        asked.push([at, options.layers]);
-        return [{ properties: { level: "external", carrier: "tpg" } }];
-      },
-    };
-    expect(coverageAt(map, [1, 2], [150, -33], "tpg", NSW_REGION)).toBe(
-      "TPG: no mobile reception",
-    );
-    expect(asked).toEqual([[[1, 2], [coverageFillLayer(NSW_REGION)]]]);
-  });
-
-  // Mutation: drop `at` on its way to coverageNameOf, or swap it with the
-  // pixel point (here or in MapPointPopover), and a tap in a clear patch that
-  // is a hole in an "external" area answers "no mobile reception" or nothing.
-  it("names the patch a tap is in, not the area it is a hole of", () => {
-    const ring = (x0: number, y0: number, x1: number, y1: number) => [
-      [x0, y0],
-      [x1, y0],
-      [x1, y1],
-      [x0, y1],
-      [x0, y0],
-    ];
-    const map = {
-      getLayer: (id: string) =>
-        id === coverageFillLayer(NSW_REGION) ? {} : undefined,
-      queryRenderedFeatures: () => [
-        {
-          properties: { level: "external" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              ring(150, -34, 151, -33),
-              ring(150.4, -33.6, 150.6, -33.4),
-            ],
-          },
-        },
-        {
-          properties: { level: "outdoor" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [ring(150.4, -33.6, 150.6, -33.4)],
-          },
-        },
-      ],
-    };
-    expect(coverageAt(map, [1, 2], [150.5, -33.5], "telstra", NSW_REGION)).toBe(
-      "Telstra: mobile reception",
-    );
-  });
-});
-
 describe("the overlay layer ids", () => {
   // Mutation: build a layer id from anything but the region's entry id, and
   // the stack and the basemap move never find the layers: Map.tsx owns
@@ -228,7 +60,7 @@ describe("the overlay layer ids", () => {
         expect(id.startsWith(`topo-${terrainEntryId(region, "fire")}-`)).toBe(
           true,
         );
-      for (const id of [landFillLayer(region), landEdgeLayer(region)])
+      for (const id of [landEdgeLayer(region)])
         expect(id.startsWith(`topo-${terrainEntryId(region, "land")}-`)).toBe(
           true,
         );
