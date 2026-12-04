@@ -225,7 +225,7 @@ jobs:
     services:
       # Mirrors the `migrations` job's config exactly.
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
@@ -431,7 +431,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
@@ -643,7 +643,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
@@ -691,7 +691,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
@@ -854,7 +854,7 @@ jobs:
     timeout-minutes: 60
     services:
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
