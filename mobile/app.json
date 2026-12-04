@@ -82,11 +82,11 @@
         "@maplibre/maplibre-react-native",
         {
           "android": {
-            "nativeVariant": "vulkan"
+            "nativeVariant": "vulkan",
+            "nativeVersion": "13.8.0"
           }
         }
       ],
-      "./plugins/withPatchedMapLibre.js",
       [
         "expo-notifications",
         {

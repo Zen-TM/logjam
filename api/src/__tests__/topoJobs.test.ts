@@ -362,7 +362,7 @@ describe("topo-jobs route (fake auth)", () => {
     const { jobId, uploadId, partSize } = createRes.body;
     const body = "not a zip";
 
-    let partUrl = "";
+    let partUrl: string;
     try {
       // A file of one full part and a short one; only the short part 2 is sent.
       const signRes = await request(API_URL)
