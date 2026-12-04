@@ -94,6 +94,31 @@ describe("the toast queue", () => {
     expect(queue.queued()).toBe(2);
   });
 
+  // Mutation: compare the action's label as well as the words, and a second
+  // swipe-delete's toast is dropped as a repeat, so its Undo never shows and
+  // its delete never settles.
+  it("queues every toast that offers an action, even with the same words", () => {
+    const queue = createToastQueue();
+    const screen = Symbol("screen");
+    const undo = (nonce: number) =>
+      entry("Notification deleted.", {
+        owner: screen,
+        message: {
+          text: "Notification deleted.",
+          tone: "done",
+          nonce,
+          action: { label: "Undo", onPress: () => {} },
+        },
+      });
+    const [a, b] = [undo(1), undo(2)];
+    queue.publish(a);
+    queue.publish(b);
+    expect(queue.queued()).toBe(1);
+    queue.dismiss();
+    expect(a.onDismissed).toHaveBeenCalledTimes(1);
+    expect(queue.current()).toBe(b);
+  });
+
   // Mutation: have publish unpublish when its screen unmounts (a cleanup that
   // removes the owner's entries), and an outcome raised just before navigating
   // away never shows. Nothing in the queue knows a screen is gone.

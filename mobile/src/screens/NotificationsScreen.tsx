@@ -34,6 +34,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { Text, View } from "react-native";
@@ -105,12 +106,14 @@ import {
 } from "../notifications/notificationDestination";
 import { AnnouncementSheet } from "../notifications/AnnouncementSheet";
 import { NotificationOptionsSheet } from "../notifications/NotificationOptionsSheet";
+import {
+  commitNotificationDelete,
+  pendingDeletes,
+} from "../notifications/pendingNotificationDeletes";
+import { SwipeToDelete } from "../notifications/SwipeToDelete";
 import type { SavedCategory } from "../saved/savedKeys";
 import { spacing, makeStyles, useTheme, muted } from "../theme";
-import {
-  enqueueNotificationDelete,
-  enqueueNotificationRead,
-} from "../sync/outbox";
+import { enqueueNotificationRead } from "../sync/outbox";
 import {
   fetchAndCacheNotifications,
   patchCachedPayload,
@@ -329,12 +332,18 @@ export function NotificationsScreen({
   const [actionedIds, setActionedIds] = useState<Set<string>>(new Set());
   // Newest first and never re-sorted by read state — `newestNotificationsFirst`
   // (@logjam/shared) says why, and the web inbox reads the same rule.
+  const swipedIds = useSyncExternalStore(
+    pendingDeletes.subscribe,
+    pendingDeletes.hidden,
+  );
   const notifications = useMemo(
     () =>
       newestNotificationsFirst(
-        query.notifications.filter((n) => !actionedIds.has(n.id)),
+        query.notifications.filter(
+          (n) => !actionedIds.has(n.id) && !swipedIds.has(n.id),
+        ),
       ),
-    [actionedIds, query.notifications],
+    [actionedIds, query.notifications, swipedIds],
   );
 
   const needle = search.trim().toLowerCase();
@@ -545,8 +554,7 @@ export function NotificationsScreen({
       const ids = targets.map((n) => n.id);
       if (ids.length === 0) return;
       try {
-        await removeCachedNotifications(ids);
-        await enqueueNotificationDelete(ids);
+        await commitNotificationDelete(ids);
         onUnreadChanged?.();
         notify(
           plural(
@@ -562,6 +570,42 @@ export function NotificationsScreen({
     },
     [notify, onUnreadChanged],
   );
+
+  /**
+   * A swipe (or the row's Delete action) hides the row and offers Undo: no
+   * confirm, because this one can come back (DESIGN.md). Nothing is deleted
+   * until the toast has gone, whatever screen is showing by then; each swipe
+   * has its own toast, in order, so Undo undoes the one it sits on.
+   */
+  const [undoToast, setUndoToast] = useState<{
+    message: ToastMessage;
+    ticket: number;
+  } | null>(null);
+  const swipeDelete = useCallback((n: TNotification) => {
+    const ticket = pendingDeletes.hide([n.id]);
+    setUndoToast({
+      ticket,
+      message: {
+        text: plural(1, "Notification deleted.", "Deleted # notifications."),
+        tone: "done",
+        nonce: Date.now(),
+        action: {
+          label: t`Undo`,
+          onPress: () => pendingDeletes.undo(ticket),
+        },
+      },
+    });
+  }, []);
+  const undoToastEnded = (ticket: number | undefined) => {
+    if (ticket === undefined) return;
+    setUndoToast((now) => (now?.ticket === ticket ? null : now));
+    // The badge follows the cache write (`notifyMirrorChanged`), so nothing
+    // here refreshes it: a settle after a sign-out must not reach the API.
+    pendingDeletes.settle(ticket).catch((err) => {
+      console.error(err);
+      notify(messageFromError(err, t`Couldn't delete that.`), "error");
+    });
+  };
 
   // --- The two group verbs, over the current selection ----------------------
 
@@ -593,7 +637,7 @@ export function NotificationsScreen({
   const markAll = useCallback(async () => {
     const unreadIds = notifications.filter((n) => !n.read).map((n) => n.id);
     try {
-      await patchCachedRead("all");
+      await patchCachedRead(unreadIds);
       await enqueueNotificationRead(unreadIds);
       onUnreadChanged?.();
       notify(INBOX.copy.markedAllRead, "done");
@@ -932,6 +976,7 @@ export function NotificationsScreen({
           onPress={openNotification}
           onAction={requestAction}
           onMenu={openMenu}
+          onSwipeDelete={swipeDelete}
           selecting={selecting}
           selected={selectedKeys.includes(item.id)}
           onToggle={selectItem}
@@ -961,6 +1006,7 @@ export function NotificationsScreen({
       selectItem,
       selecting,
       selectedKeys,
+      swipeDelete,
       toggleBatch,
     ],
   );
@@ -1245,6 +1291,10 @@ export function NotificationsScreen({
       </BottomSheet>
 
       <Toast message={toast} onDismissed={() => setToast(null)} />
+      <Toast
+        message={undoToast?.message ?? null}
+        onDismissed={() => undoToastEnded(undoToast?.ticket)}
+      />
     </View>
   );
 }
@@ -1272,6 +1322,7 @@ const NotificationRow = memo(function NotificationRow({
   onPress,
   onAction,
   onMenu,
+  onSwipeDelete,
   selecting,
   selected,
   onToggle,
@@ -1303,6 +1354,8 @@ const NotificationRow = memo(function NotificationRow({
   ) => void;
   /** Open this row's ⋯ sheet. */
   onMenu: (item: TNotification) => void;
+  /** Delete this row at once, with Undo: a swipe, or the Delete action. */
+  onSwipeDelete: (item: TNotification) => void;
   /** A selection is running somewhere in the list. */
   selecting: boolean;
   selected: boolean;
@@ -1355,104 +1408,114 @@ const NotificationRow = memo(function NotificationRow({
       ? notificationDestination(item)
       : null;
   return (
-    <Row
-      icon={meta.icon}
-      hue={meta.hue}
-      title={label.text}
-      subtitle={subtitle}
-      titleNumberOfLines={2}
-      right={
-        <View style={styles.rowTrailing}>
-          {pill}
-          {selecting ? (
-            // Exactly the ⋯ button's box, so the row cannot resize when a
-            // selection starts.
-            <SelectionMark selected={selected} />
-          ) : (
-            <IconButton
-              icon="overflow"
-              accessibilityLabel={t`Notification actions`}
-              onPress={() => onMenu(item)}
+    <SwipeToDelete enabled={!selecting} onDelete={() => onSwipeDelete(item)}>
+      <Row
+        icon={meta.icon}
+        hue={meta.hue}
+        title={label.text}
+        subtitle={subtitle}
+        titleNumberOfLines={2}
+        right={
+          <View style={styles.rowTrailing}>
+            {pill}
+            {selecting ? (
+              // Exactly the ⋯ button's box, so the row cannot resize when a
+              // selection starts.
+              <SelectionMark selected={selected} />
+            ) : (
+              <IconButton
+                icon="overflow"
+                accessibilityLabel={t`Notification actions`}
+                onPress={() => onMenu(item)}
+              />
+            )}
+          </View>
+        }
+        selected={selected}
+        onPress={() => (selecting ? onToggle(item) : onPress(item))}
+        onLongPress={() => onToggle(item)}
+        // A screen reader has no swipe: the same delete, offered as an action
+        // (the ⋯ sheet's Delete, with its confirm, is still there).
+        accessibilityActions={
+          selecting ? undefined : [{ name: "delete", label: t`Delete` }]
+        }
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === "delete") onSwipeDelete(item);
+        }}
+        // EVERY row carries the 3pt left edge; only its COLOUR says unread. The
+        // width is deliberately constant: a row whose border width changed as it
+        // was marked read rendered as an empty card — frame, no content — until
+        // something else forced it to redraw (Fabric on Android re-derives the
+        // clip bounds of a rounded, `overflow: hidden` card from its border box,
+        // and drops the children when it does). Colour changes are free; widths
+        // are not. A selected row lights the edge too, so it never looks like the
+        // selection has un-marked it.
+        // A member of an expanded batch is INDENTED, so the header above it reads
+        // as what the indented rows belong to. Members are grouped beneath the
+        // header (`collapseBatches`), and the indent makes clear on screen that
+        // they belong together.
+        style={[
+          !item.read || selected ? styles.rowEdgeAccent : styles.rowEdgeIdle,
+          ...(member ? [styles.batchMember] : []),
+        ]}
+        // INSIDE the card. Sitting below it, the pair would read as a caption for
+        // the next notification down.
+        footer={
+          target && answers.length > 0 ? (
+            <RequestAnswers
+              answers={answers.map((action) => ({
+                key: action.kind,
+                label: action.label,
+                decline: action.kind === "decline",
+                loading: busyKind === action.kind,
+                onPress: () => onAction(item, target, action),
+              }))}
+              disabled={actionsDisabled}
+              disabledReason={actionsDisabledReason(online, selecting)}
+              reasonShown={!online}
+              // The reason on the thing that is dimmed, not on the screen (DESIGN.md).
+              hint={!online ? t`Needs a connection` : undefined}
             />
-          )}
-        </View>
-      }
-      selected={selected}
-      onPress={() => (selecting ? onToggle(item) : onPress(item))}
-      onLongPress={() => onToggle(item)}
-      // EVERY row carries the 3pt left edge; only its COLOUR says unread. The
-      // width is deliberately constant: a row whose border width changed as it
-      // was marked read rendered as an empty card — frame, no content — until
-      // something else forced it to redraw (Fabric on Android re-derives the
-      // clip bounds of a rounded, `overflow: hidden` card from its border box,
-      // and drops the children when it does). Colour changes are free; widths
-      // are not. A selected row lights the edge too, so it never looks like the
-      // selection has un-marked it.
-      // A member of an expanded batch is INDENTED, so the header above it reads
-      // as what the indented rows belong to. Members are grouped beneath the
-      // header (`collapseBatches`), and the indent makes clear on screen that
-      // they belong together.
-      style={[
-        !item.read || selected ? styles.rowEdgeAccent : styles.rowEdgeIdle,
-        ...(member ? [styles.batchMember] : []),
-      ]}
-      // INSIDE the card. Sitting below it, the pair would read as a caption for
-      // the next notification down.
-      footer={
-        target && answers.length > 0 ? (
-          <RequestAnswers
-            answers={answers.map((action) => ({
-              key: action.kind,
-              label: action.label,
-              decline: action.kind === "decline",
-              loading: busyKind === action.kind,
-              onPress: () => onAction(item, target, action),
-            }))}
-            disabled={actionsDisabled}
-            disabledReason={actionsDisabledReason(online, selecting)}
-            reasonShown={!online}
-            // The reason on the thing that is dimmed, not on the screen (DESIGN.md).
-            hint={!online ? t`Needs a connection` : undefined}
-          />
-        ) : showInSaved || quietActions.length > 0 ? (
-          <CardActions>
-            {showInSaved ? (
+          ) : showInSaved || quietActions.length > 0 ? (
+            <CardActions>
+              {showInSaved ? (
+                <Button
+                  label={showInSaved.label}
+                  variant="ghost"
+                  disabled={selecting}
+                  disabledReason={actionsDisabledReason(true, selecting)}
+                  onPress={() => onPress(item)}
+                />
+              ) : null}
+              {target
+                ? quietActions.map((action) => (
+                    <Button
+                      key={action.kind}
+                      label={action.label}
+                      variant="ghost"
+                      loading={busyKind === action.kind}
+                      disabled={actionsDisabled}
+                      disabledReason={actionsDisabledReason(online, selecting)}
+                      onPress={() => onAction(item, target, action)}
+                    />
+                  ))
+                : null}
+            </CardActions>
+          ) : notificationAnnouncement(item) ? (
+            // A button, not only the row: nothing else says a row opens a message.
+            <CardActions>
               <Button
-                label={showInSaved.label}
-                variant="ghost"
+                label={notificationVerb("readMessage").label}
+                variant="outlineAccent"
                 disabled={selecting}
-                disabledReason={actionsDisabledReason(true, selecting)}
+                disabledReason={t`Finish picking first`}
                 onPress={() => onPress(item)}
               />
-            ) : null}
-            {target
-              ? quietActions.map((action) => (
-                  <Button
-                    key={action.kind}
-                    label={action.label}
-                    variant="ghost"
-                    loading={busyKind === action.kind}
-                    disabled={actionsDisabled}
-                    disabledReason={actionsDisabledReason(online, selecting)}
-                    onPress={() => onAction(item, target, action)}
-                  />
-                ))
-              : null}
-          </CardActions>
-        ) : notificationAnnouncement(item) ? (
-          // A button, not only the row: nothing else says a row opens a message.
-          <CardActions>
-            <Button
-              label={notificationVerb("readMessage").label}
-              variant="outlineAccent"
-              disabled={selecting}
-              disabledReason={t`Finish picking first`}
-              onPress={() => onPress(item)}
-            />
-          </CardActions>
-        ) : undefined
-      }
-    />
+            </CardActions>
+          ) : undefined
+        }
+      />
+    </SwipeToDelete>
   );
 });
 
