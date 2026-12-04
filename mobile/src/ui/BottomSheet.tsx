@@ -44,6 +44,7 @@ import {
   sheetRelease,
   sheetReseats,
   sheetSeated,
+  sheetUnwinds,
 } from "./sheetPull";
 import { t } from "@logjam/shared";
 
@@ -442,17 +443,17 @@ export function BottomSheet({
   };
   const moved = useEffectEvent(() => {
     seat();
-    // The pinned sheet's hand-off is undone once the finger is up (`settle`);
-    // it is the sheet's again when that has landed.
-    if (
-      sheetPinAfterQuiet({
-        pinned: pull.current.pinned,
-        touching: pull.current.touching,
-        dragged: pull.current.dragged,
-        pull: rawPull(),
-      }) === "unpin"
-    )
-      pin(false);
+    // The pinned sheet's hand-off is scrolled back as it happens, in the
+    // frames the scroll is already reporting. Left until the finger is up, the
+    // dock is still in motion under the sheet's next touch (the dock takes that
+    // drag and spends it on the hand-off, so the first swipe does nothing), and
+    // the jump back lands a frame ahead of the dock's own redraw (the sheet
+    // drops for a frame). The sheet is not freed here: the fling the hand-off
+    // started goes on after the finger is up, and would carry a freed sheet
+    // down and close it. `settle` frees it once the scroll is quiet.
+    // Guard: `sheetPull.test.ts`.
+    if (sheetUnwinds({ pinned: pull.current.pinned, pull: rawPull() }))
+      outerRef.current?.scrollToEnd({ animated: false });
     const now = pulled();
     const sinking = now > pull.current.last;
     pull.current.last = now;

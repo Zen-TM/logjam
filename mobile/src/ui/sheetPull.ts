@@ -136,3 +136,18 @@ export function sheetSeated({
     content - viewport - y < 1
   );
 }
+
+/**
+ * Whether a pinned sheet's hand-off is scrolled back now, while it is being
+ * taken: the dock is down by `pull` and the sheet is drawn at rest whatever
+ * it does, so nothing shows. Guard: `sheetPull.test.ts`.
+ */
+export function sheetUnwinds({
+  pinned,
+  pull,
+}: {
+  pinned: boolean;
+  pull: number;
+}): boolean {
+  return pinned && pull >= 1;
+}
