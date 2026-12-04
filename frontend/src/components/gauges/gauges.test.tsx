@@ -71,6 +71,13 @@ describe("GaugeView", () => {
     expect(link.getAttribute("rel")).toContain("noopener");
   });
 
+  // Mutation: draw the link for every gauge, and one of another feed's
+  // points at a WaterNSW station that is not it.
+  it("has no WaterNSW link for a gauge that is not WaterNSW's", () => {
+    view({ ...withFlow, id: "madeup09380000" });
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   // Mutation: draw the × outside the heading's row, or whatever `onClose` says.
   it("puts the way out on the name's line, only where it has its own surface", () => {
     const onClose = vi.fn();

@@ -393,7 +393,10 @@ export type MapPointFix = {
  * `slopePending` and `weatherMapPending` (the layer being read) hold the row's
  * place with "Checking…" while its figure is still on its way, so a panel
  * drawn before the answer is already the height it ends at (a row that then
- * finds nothing is dropped). Guard: contracts.test.ts ("holds a late row's place").
+ * finds nothing is dropped). Only Logjam Web passes them: it places its panel
+ * beside the point and a panel that grew would jump across it, while Logjam
+ * GPS's sheet is fixed to the screen's bottom edge and has no side to jump.
+ * Guard: contracts.test.ts ("holds a late row's place").
  */
 export function mapPointFacts(input: {
   point: MapPointCoord;

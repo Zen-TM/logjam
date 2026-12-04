@@ -695,12 +695,17 @@ describe("a feed that is not New South Wales's", () => {
 });
 
 describe("gaugePageUrl", () => {
-  // Mutation: drop the `ppbm` id, or leave a stray character unescaped, and
-  // the link opens WaterNSW's front page or another station.
+  // Mutation: drop the `ppbm` id, and the link opens WaterNSW's front page.
   it("names the station on WaterNSW's real-time page", () => {
     expect(gaugePageUrl({ id: "212260" })).toBe(
       "https://realtimedata.waternsw.com.au/water.stm?ppbm=212260&rs&1&rslf_org",
     );
-    expect(gaugePageUrl({ id: "a&b" })).toContain("ppbm=a%26b&");
+  });
+
+  // Mutation: build the URL for any id, and a gauge of another feed links to
+  // a WaterNSW station that is not it.
+  it("has no page for a gauge that is not WaterNSW's", () => {
+    expect(gaugePageUrl({ id: "madeup09380000" })).toBeNull();
+    expect(gaugePageUrl({ id: "a&b" })).toBeNull();
   });
 });

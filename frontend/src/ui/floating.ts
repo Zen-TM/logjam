@@ -67,7 +67,15 @@ export function floatingPosition(
   }
 
   const vertical = side === "bottom" || side === "top";
-  const maxHeight = capHeight && vertical ? Math.max(0, rooms[side][0]) : null;
+  // Never taller than the viewport: an anchor scrolled out of sight has
+  // "room" past either edge, and the popover's own CSS cap must not be undone.
+  const maxHeight =
+    capHeight && vertical
+      ? Math.max(
+          0,
+          Math.min(rooms[side][0], viewport.height - 2 * VIEWPORT_MARGIN),
+        )
+      : null;
   const height =
     maxHeight === null ? size.height : Math.min(size.height, maxHeight);
 
@@ -100,7 +108,7 @@ export function floatingPosition(
  *  first chose until it closes or its anchor moves, so growing never flips it
  *  across the anchor. `capHeight` limits its height to the room on that side
  *  (the element scrolls its own contents: `overflow: auto`).
- *  Guard: floating.test.ts ("floatingPosition keeps a side"). */
+ *  Guard: floating.test.tsx ("useAnchoredPosition"). */
 export function useAnchoredPosition(
   open: boolean,
   anchorRef: RefObject<HTMLElement | null>,
@@ -118,9 +126,10 @@ export function useAnchoredPosition(
       const anchor = anchorRef.current;
       if (!anchor || !floating) return;
       const box = anchor.getBoundingClientRect();
-      const at = `${box.top},${box.left},${box.width},${box.height}`;
+      const at = `${box.top},${box.left},${box.width},${box.height},${window.innerWidth},${window.innerHeight}`;
       if (at !== anchorAt) {
-        // The anchor moved: choose afresh, from the size the contents want.
+        // The anchor moved or the window was resized: choose afresh, from the
+        // size the contents want.
         anchorAt = at;
         side = undefined;
         floating.style.maxHeight = "";

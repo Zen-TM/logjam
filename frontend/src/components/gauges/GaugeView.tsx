@@ -49,6 +49,7 @@ export function GaugeView({
   const fileNote = gaugeFileNote(generatedAt, now);
   const ages = latest && gaugeAges(latest, now);
   const week = gaugeWeekCharts(gauge, latest);
+  const pageUrl = gaugePageUrl(gauge);
   const sections: Record<
     (typeof GAUGES.sections)[number]["key"],
     () => ReactNode
@@ -95,14 +96,16 @@ export function GaugeView({
     credit: () => (
       <>
         <p className={classes.credit}>{attribution || GAUGES.copy.credit}</p>
-        <a
-          className={classes.link}
-          href={gaugePageUrl(gauge)}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {GAUGES.copy.viewOnSource}
-        </a>
+        {pageUrl && (
+          <a
+            className={classes.link}
+            href={pageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {GAUGES.copy.viewOnSource}
+          </a>
+        )}
       </>
     ),
   };

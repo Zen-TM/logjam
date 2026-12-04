@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  defaultSlopeBands,
   hasSlopeScaleEnd,
   insertSlopeBand,
   nextSlopeBandsEdit,
@@ -15,6 +14,7 @@ import {
   SLOPE_SCALE_COLOURS,
 } from "./slopeBandsEdit.js";
 import {
+  defaultSlopeBands,
   MAX_SLOPE_BANDS,
   RASTER_TEMPLATE_DEFAULTS,
   slopeBandsError,

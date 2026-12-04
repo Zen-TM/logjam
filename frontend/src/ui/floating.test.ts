@@ -59,6 +59,19 @@ describe("floatingPosition", () => {
     ).toMatchObject({ top: 58, left: 792 });
   });
 
+  // Mutation that turns it red: drop the `viewport.height` bound on `maxHeight`.
+  it("never caps a box taller than the viewport, even for an anchor scrolled out of sight", () => {
+    const placed = floatingPosition(
+      box(-500, 100),
+      { width: 200, height: 2000 },
+      viewport,
+      "bottom-start",
+      8,
+      { capHeight: true },
+    );
+    expect(placed.maxHeight).toBe(viewport.height - 16);
+  });
+
   // Mutation that turns it red: ignore `keep` (choose the side afresh each time).
   it("keeps the side it first chose when the box grows", () => {
     // Opened small below a trigger with room; grown too tall for below, there

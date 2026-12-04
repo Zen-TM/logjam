@@ -797,18 +797,20 @@ function OverlayLegendBody({
         />
       )}
       <p className={classes.legendText}>{legend.intro}</p>
-      <ul className={classes.legendList}>
-        {legend.rows.map(({ label, colour, pattern }) => (
-          <li key={label}>
-            {pattern ? (
-              <IconTile pattern={pattern} hue={colour} />
-            ) : (
-              <IconTile icon="layers" hue={colour} />
-            )}
-            {label}
-          </li>
-        ))}
-      </ul>
+      {legend.rows.length > 0 && (
+        <ul className={classes.legendList}>
+          {legend.rows.map(({ label, colour, pattern }) => (
+            <li key={label}>
+              {pattern ? (
+                <IconTile pattern={pattern} hue={colour} />
+              ) : (
+                <IconTile icon="layers" hue={colour} />
+              )}
+              {label}
+            </li>
+          ))}
+        </ul>
+      )}
       <p className={classes.legendText}>{legend.caveat}</p>
       <p className={classes.legendText}>{legend.credit}</p>
     </div>
@@ -817,7 +819,7 @@ function OverlayLegendBody({
 
 /**
  * The Weather tab: its switch, and the legend inline (the layer picker, the
- * chosen layer's key, the caveat and the credit), since the layer is what the
+ * caveat and the credit), since the layer is what the
  * tab is for. Its words and look are the overlays' own (`overlayLegends`).
  */
 export function WeatherPane({

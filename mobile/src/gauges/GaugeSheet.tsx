@@ -103,18 +103,23 @@ export const GAUGE_SECTIONS: Record<
       </>
     ) : null;
   },
-  credit: ({ gauge, attribution, styles }) => (
-    <>
-      <Text style={styles.note}>{attribution || GAUGES.copy.credit}</Text>
-      <Pressable
-        accessibilityRole="link"
-        hitSlop={hitSlop}
-        onPress={() => void Linking.openURL(gaugePageUrl(gauge))}
-      >
-        <Text style={styles.link}>{GAUGES.copy.viewOnSource}</Text>
-      </Pressable>
-    </>
-  ),
+  credit: ({ gauge, attribution, styles }) => {
+    const pageUrl = gaugePageUrl(gauge);
+    return (
+      <>
+        <Text style={styles.note}>{attribution || GAUGES.copy.credit}</Text>
+        {pageUrl && (
+          <Pressable
+            accessibilityRole="link"
+            hitSlop={hitSlop}
+            onPress={() => void Linking.openURL(pageUrl)}
+          >
+            <Text style={styles.link}>{GAUGES.copy.viewOnSource}</Text>
+          </Pressable>
+        )}
+      </>
+    );
+  },
 };
 
 /** The gauge's sections in a column: the sheet's body, and a place page's. */
