@@ -399,6 +399,7 @@ import {
 } from "./anchorHit";
 import { degreesPerDp } from "./scaleBar";
 import { stopSourcePress } from "./sourcePress";
+import { unavailableReasonText } from "../auth/capabilities";
 import { useConnectivity } from "./connectivity";
 import { rememberMapCamera } from "./lastCamera";
 import { ResolvedSource, sourceIdFor } from "./ResolvedSource";
@@ -879,7 +880,6 @@ const LiveCompassStrip = memo(function LiveCompassStrip({
 
 export function MapScreen({
   onOpenPlace,
-  onOpenSaved,
   onImportFile,
   onSaveMapsOffline,
   onPickPoint,
@@ -902,8 +902,6 @@ export function MapScreen({
     center: [number, number];
     zoom: number;
   }) => void;
-  // Opens the Saved tab on one category, from the layer sheet's regions row.
-  onOpenSaved?: (category: "region") => void;
   /** The layers sheet's "Import a file": Saved, with the file picker open. */
   onImportFile?: () => void;
   /**
@@ -2429,6 +2427,22 @@ export function MapScreen({
     ],
   );
 
+  const online = connectivity === "online";
+  /** A tool that could apply but not now: the tray dims it and a press says why. */
+  const savedOnly = connectivity === "forced-offline";
+  const toolsUnavailable = useMemo(
+    () =>
+      online
+        ? {}
+        : {
+            // With signal, the switch is the cause: name it.
+            saveMap: savedOnly
+              ? t`Turn off "Use only saved maps" first`
+              : unavailableReasonText("needs-connection"),
+          },
+    [online, savedOnly],
+  );
+
   /** Arming a tool closes the tray: the HUD then says what mode you are in,
    *  and an open tray behind it would be a second answer to that question.
    *  Tapping the armed tool again turns it off. */
@@ -2452,6 +2466,14 @@ export function MapScreen({
           return;
         }
         measureDraft.open();
+        return;
+      }
+      if (tool === "saveMap") {
+        onSaveMapsOffline?.({
+          basemapId,
+          center: [camera.longitude, camera.latitude],
+          zoom: camera.zoom,
+        });
         return;
       }
       if (tool === "place") {
@@ -2480,6 +2502,9 @@ export function MapScreen({
       routes.data,
       camera.latitude,
       camera.longitude,
+      basemapId,
+      camera.zoom,
+      onSaveMapsOffline,
     ],
   );
 
@@ -6159,10 +6184,6 @@ export function MapScreen({
           <Notice icon="offline">{t`Using only saved maps`}</Notice>
         ) : null}
 
-        {connectivity === "offline" ? (
-          <Notice icon="offline">{t`Offline`}</Notice>
-        ) : null}
-
         {noticeText ? <Notice icon="offline">{noticeText}</Notice> : null}
 
         {/* A GeoPDF whose control points disagree is drawn off the ground it
@@ -6299,6 +6320,7 @@ export function MapScreen({
           side={controlsOnLeft ? "left" : "right"}
           top={columnTop}
           onPickTool={handlePickTool}
+          unavailable={toolsUnavailable}
           onTouchStart={markToolsTouch}
         />
       ) : null}
@@ -6576,18 +6598,6 @@ export function MapScreen({
         layers={layerToggles}
         offlineOnly={offlineOnly}
         onOfflineOnlyChange={setOfflineOnly}
-        onSaveArea={() => {
-          layersOpen.set(false);
-          onSaveMapsOffline?.({
-            basemapId,
-            center: [camera.longitude, camera.latitude],
-            zoom: camera.zoom,
-          });
-        }}
-        onOpenSaved={(category) => {
-          layersOpen.set(false);
-          onOpenSaved?.(category);
-        }}
         onImportFile={() => {
           layersOpen.set(false);
           onImportFile?.();
