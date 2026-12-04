@@ -213,7 +213,7 @@ import {
   NO_COMPASS_CALIBRATION,
   NO_FIELD_INTERFERENCE,
   addFieldSample,
-  createCompassProbeSchedule,
+  compassProbeDelayMs,
   compassProbeIsUrgent,
   createHeadingFilter,
   declinationNeedsRefresh,
@@ -248,6 +248,7 @@ import { isCompassEnabled } from "./compassPreference";
 import {
   dismissCompassWarning,
   dismissedCompassWarnings,
+  compassProbesUrgent,
   visibleCompassWarning,
   type CompassWarning,
 } from "./compassWarnings";
@@ -4446,18 +4447,24 @@ export function MapScreen({
   const dismissWarning = useCallback((warning: CompassWarning) => {
     setDismissedWarnings(dismissCompassWarning(warning));
   }, []);
-  // In the dep array so the cadence changes with the verdict. It flips at most
-  // once per transition, and the restart's immediate probe is exactly what a
-  // transition wants.
-  const compassProbeUrgent =
-    compassProbeIsUrgent(compassCalibration) ||
-    fieldProbeIsUrgent(fieldInterference);
+  // The verdicts the probe folds into, and the switch it reads, as refs: the
+  // cadence follows the verdict from inside the effect, so a verdict change
+  // never restarts it (a restart probes at once, and a reading that flips either
+  // side of a threshold would then probe back to back).
+  const compassCalibrationRef = useRef(NO_COMPASS_CALIBRATION);
+  const fieldInterferenceRef = useRef(NO_FIELD_INTERFERENCE);
+  const compassWarningsEnabledRef = useRef(compassWarningsEnabled);
+  useLayoutEffect(() => {
+    compassWarningsEnabledRef.current = compassWarningsEnabled;
+  });
   useEffect(() => {
     if (!sensorsActive || !headingWanted) return;
     let live = true;
     let subscription: Location.LocationSubscription | null = null;
     let fieldProbe: { remove: () => void } | null = null;
     let closeAt: ReturnType<typeof setTimeout> | undefined;
+    let repeat: ReturnType<typeof setTimeout> | undefined;
+    let urgentProbes = 0;
 
     const probe = () => {
       // Never two at once, and never one left open: each probe closes its own
@@ -4485,11 +4492,30 @@ export function MapScreen({
         if (!live) return;
         // Heard nothing at all? Say nothing. A phone lying still emits no
         // heading events, and silence is not a fault.
-        setCompassCalibration((current) => foldCompassProbe(current, best));
-        setFieldInterference((current) => foldFieldProbe(current, field));
+        compassCalibrationRef.current = foldCompassProbe(
+          compassCalibrationRef.current,
+          best,
+        );
+        fieldInterferenceRef.current = foldFieldProbe(
+          fieldInterferenceRef.current,
+          field,
+        );
+        setCompassCalibration(compassCalibrationRef.current);
+        setFieldInterference(fieldInterferenceRef.current);
         // ...and where Settings can read it, so "is my compass all right" has
         // an answer somewhere on the device.
         publishCompassProbe(best, field);
+        // The next probe waits as long as the verdict just reached says.
+        const urgent = compassProbesUrgent({
+          enabled: compassWarningsEnabledRef.current,
+          interferenceUrgent: fieldProbeIsUrgent(fieldInterferenceRef.current),
+          calibrationUrgent: compassProbeIsUrgent(
+            compassCalibrationRef.current,
+          ),
+          dismissed: dismissedCompassWarnings(),
+        });
+        urgentProbes = urgent ? urgentProbes + 1 : 0;
+        repeat = setTimeout(probe, compassProbeDelayMs(urgent, urgentProbes));
       }, COMPASS_PROBE_WINDOW_MS);
       void (async () => {
         const { status } = await Location.getForegroundPermissionsAsync().catch(
@@ -4511,13 +4537,7 @@ export function MapScreen({
       })();
     };
 
-    const schedule = createCompassProbeSchedule(compassProbeUrgent);
-    let repeat: ReturnType<typeof setTimeout>;
-    const next = () => {
-      probe();
-      repeat = setTimeout(next, schedule.nextDelayMs());
-    };
-    next();
+    probe();
     return () => {
       live = false;
       clearTimeout(repeat);
@@ -4527,7 +4547,7 @@ export function MapScreen({
       fieldProbe?.remove();
       fieldProbe = null;
     };
-  }, [sensorsActive, headingWanted, compassProbeUrgent]);
+  }, [sensorsActive, headingWanted]);
 
   const handleLocateMe = useCallback(async () => {
     if (!(await ensureForegroundLocationPermission())) return;

@@ -23,7 +23,7 @@ import {
   fieldStrength,
   fieldStrengthUt,
   foldCompassProbe,
-  createCompassProbeSchedule,
+  compassProbeDelayMs,
   COMPASS_PROBE_INTERVAL_MS,
   COMPASS_PROBE_URGENT_MS,
   COMPASS_URGENT_PROBES,
@@ -591,24 +591,15 @@ describe("the compass calibration verdict", () => {
     expect(foldCompassProbe(warned, good)).toBe(NO_COMPASS_CALIBRATION);
   });
 
-  // Red when the cap never fires: the schedule must count the probes it has
-  // run. To see it: drop the `++` in `createCompassProbeSchedule`.
+  // Red when the cap never fires: the delay must count the urgent probes in a
+  // row. To see it: make `compassProbeDelayMs` ignore `probesSoFar`.
   it("probes urgently for a while, then settles to the slow cadence", () => {
-    const quiet = createCompassProbeSchedule(false);
-    expect(quiet.nextDelayMs()).toBe(COMPASS_PROBE_INTERVAL_MS);
-
-    const urgent = createCompassProbeSchedule(true);
-    const delays = Array.from({ length: COMPASS_URGENT_PROBES + 3 }, () =>
-      urgent.nextDelayMs(),
-    );
-    // The first probe runs at once, so the schedule hands out one fewer urgent
-    // wait than there are urgent probes.
-    expect(delays.slice(0, COMPASS_URGENT_PROBES - 1)).toEqual(
-      Array(COMPASS_URGENT_PROBES - 1).fill(COMPASS_PROBE_URGENT_MS),
-    );
-    expect(delays.slice(COMPASS_URGENT_PROBES - 1)).toEqual(
-      Array(4).fill(COMPASS_PROBE_INTERVAL_MS),
-    );
+    expect(compassProbeDelayMs(false, 0)).toBe(COMPASS_PROBE_INTERVAL_MS);
+    expect(compassProbeDelayMs(false, 3)).toBe(COMPASS_PROBE_INTERVAL_MS);
+    for (let n = 1; n < COMPASS_URGENT_PROBES; n++)
+      expect(compassProbeDelayMs(true, n)).toBe(COMPASS_PROBE_URGENT_MS);
+    for (const n of [COMPASS_URGENT_PROBES, COMPASS_URGENT_PROBES + 5])
+      expect(compassProbeDelayMs(true, n)).toBe(COMPASS_PROBE_INTERVAL_MS);
   });
 });
 
@@ -669,8 +660,7 @@ describe("the magnetic environment", () => {
     );
   });
 
-  // The whole of "calmer": red when the show rule goes back to one probe, or
-  // to the old 20 µT threshold.
+  // The whole of "calmer": red when the show rule goes back to one probe.
   it("needs sustained interference to appear", () => {
     expect(fold(times(magnet, 1)).warning).toBe(false);
     expect(fold(times(magnet, FIELD_BAD_PROBES_TO_WARN - 1)).warning).toBe(
@@ -681,6 +671,7 @@ describe("the magnetic environment", () => {
     expect(fold([magnet, magnet, calm, magnet, magnet]).warning).toBe(false);
   });
 
+  // Red when the show threshold goes back to the old 20 µT: `city` is 25 off.
   it("does not show for what a street reads", () => {
     expect(fold(times(city, 20)).warning).toBe(false);
     expect(fold(times(calm, 20)).warning).toBe(false);

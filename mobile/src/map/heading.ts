@@ -945,25 +945,21 @@ export function compassProbeIsUrgent(state: CompassCalibration): boolean {
 
 export const COMPASS_PROBE_INTERVAL_MS = 120_000;
 export const COMPASS_PROBE_URGENT_MS = 6_000;
-/** Urgent probes per episode, about a minute: a warning that is still up after
+/** Urgent probes in a row, about a minute: a warning that is still up after
  *  that is a phone that is not being calibrated, and probing it every six
  *  seconds for the rest of the session costs sensor time and renders for
- *  nothing. Coming back to the tab starts a fresh episode. */
+ *  nothing. A probe that is not urgent, or coming back to the tab, starts the
+ *  count again. */
 export const COMPASS_URGENT_PROBES = 10;
 
-/** Wait before the probe after `probesSoFar` in this episode. */
-function compassProbeDelayMs(urgent: boolean, probesSoFar: number): number {
+/** Wait after the `probesSoFar`th probe of an urgent run (0 when not urgent). */
+export function compassProbeDelayMs(
+  urgent: boolean,
+  probesSoFar: number,
+): number {
   return urgent && probesSoFar < COMPASS_URGENT_PROBES
     ? COMPASS_PROBE_URGENT_MS
     : COMPASS_PROBE_INTERVAL_MS;
-}
-
-/** One probing episode: call `nextDelayMs()` after each probe it runs. */
-export function createCompassProbeSchedule(urgent: boolean): {
-  nextDelayMs: () => number;
-} {
-  let probes = 0;
-  return { nextDelayMs: () => compassProbeDelayMs(urgent, ++probes) };
 }
 
 // ── the magnetic environment ─────────────────────────────────────────────────

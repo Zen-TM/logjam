@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   dismissCompassWarning,
+  compassProbesUrgent,
   dismissedCompassWarnings,
   visibleCompassWarning,
 } from "./compassWarnings";
@@ -60,5 +61,44 @@ describe("which compass warning shows", () => {
     expect(dismissCompassWarning("calibration")).toEqual(["calibration"]);
     expect(dismissCompassWarning("calibration")).toEqual(["calibration"]);
     expect(dismissedCompassWarnings()).toEqual(["calibration"]);
+  });
+});
+
+describe("when the probes come quickly", () => {
+  const urgent = {
+    enabled: true,
+    interferenceUrgent: true,
+    calibrationUrgent: false,
+    dismissed: [] as ("interference" | "calibration")[],
+  };
+
+  it("does while a showable warning is up or being confirmed", () => {
+    expect(compassProbesUrgent(urgent)).toBe(true);
+    expect(
+      compassProbesUrgent({
+        ...urgent,
+        interferenceUrgent: false,
+        calibrationUrgent: true,
+      }),
+    ).toBe(true);
+    expect(compassProbesUrgent({ ...urgent, interferenceUrgent: false })).toBe(
+      false,
+    );
+  });
+
+  // Red when urgency ignores the switch or a dismissal: nobody is watching a
+  // warning that cannot show, and the sensors would run for nothing.
+  it("does not when nothing could be shown", () => {
+    expect(compassProbesUrgent({ ...urgent, enabled: false })).toBe(false);
+    expect(
+      compassProbesUrgent({ ...urgent, dismissed: ["interference"] }),
+    ).toBe(false);
+    expect(
+      compassProbesUrgent({
+        ...urgent,
+        calibrationUrgent: true,
+        dismissed: ["interference"],
+      }),
+    ).toBe(true);
   });
 });

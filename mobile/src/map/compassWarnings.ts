@@ -39,3 +39,26 @@ export function visibleCompassWarning({
   if (calibration && !dismissed.includes("calibration")) return "calibration";
   return null;
 }
+
+/**
+ * Should the next probe come quickly? Only while a warning that could be shown
+ * is up or being confirmed: with the switch off, or the warning dismissed,
+ * nobody is watching it clear, so the slow cadence is enough.
+ */
+export function compassProbesUrgent({
+  enabled,
+  interferenceUrgent,
+  calibrationUrgent,
+  dismissed,
+}: {
+  enabled: boolean;
+  interferenceUrgent: boolean;
+  calibrationUrgent: boolean;
+  dismissed: readonly CompassWarning[];
+}): boolean {
+  return (
+    enabled &&
+    ((interferenceUrgent && !dismissed.includes("interference")) ||
+      (calibrationUrgent && !dismissed.includes("calibration")))
+  );
+}

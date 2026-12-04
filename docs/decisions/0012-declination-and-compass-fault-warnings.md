@@ -127,7 +127,7 @@ accuracy.
   `FIELD_WARN_BEYOND_UT` (30 µT) off, and clears only on a probe within
   `FIELD_CLEAR_WITHIN_UT` (20 µT); a probe between the two holds the verdict.
   Interference probes at the urgent cadence while confirming or shown, like
-  calibration. `COMPASS_BAD_PROBES_TO_WARN` went from 3 to 5 for the same
+  calibration, unless the switch below is off or that warning is dismissed. `COMPASS_BAD_PROBES_TO_WARN` went from 3 to 5 for the same
   reason (the contaminated accuracy flickers between LOW and MEDIUM). Each
   warning has a × that hides it until Logjam GPS next starts (in memory,
   `compassWarnings.ts`), and Settings → Map has a "Compass warnings" switch
