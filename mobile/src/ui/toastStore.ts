@@ -13,9 +13,10 @@ export type Entry = {
   onDismissed: () => void;
 };
 
-/** Same words, tone and action: the same toast, whatever its nonce. */
+/** Same words and tone, no action: the same toast, whatever its nonce. A toast
+ *  with an action is never a repeat: its action undoes this event, not the last. */
 const sameToast = (a: ToastMessage, b: ToastMessage) =>
-  a.text === b.text && a.tone === b.tone && a.action?.label === b.action?.label;
+  !a.action && !b.action && a.text === b.text && a.tone === b.tone;
 
 export function createToastQueue() {
   let current: Entry | null = null;
