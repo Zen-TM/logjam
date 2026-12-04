@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { mapTools } from "@logjam/shared";
+
 // Logjam GPS's tray is the shared declaration, drawn with its words.
 // Mutation: hand-write the tool list or a label in `MapToolGroup.tsx`, or draw
 // the glyph alone (drop the `tool.label` Text), and this goes red.
@@ -65,5 +67,50 @@ describe("MapScreen's tools tray and a touch outside it", () => {
   });
   it("has no backdrop over the map", () => {
     expect(source).not.toContain("StyleSheet.absoluteFill");
+  });
+});
+
+// Saving an offline map is a tool of the tray, not a tab of the layers sheet.
+// Mutation: call `onSaveMapsOffline` from a layers-sheet row again, drop the
+// `saveMap` branch of `handlePickTool`, or drop `unavailable` from the tray's
+// press (an offline tap then opens a download that cannot start).
+describe("Save an offline map", () => {
+  const read = (name: string) =>
+    readFileSync(new URL(name, import.meta.url), "utf8");
+  const screen = read("./MapScreen.tsx");
+  const tray = read("./MapToolGroup.tsx");
+  const sheet = read("./MapLayersSheet.tsx");
+
+  it("is a tool that opens the download screen on the map in view", () => {
+    expect(mapTools("gps").map((tool) => tool.id)).toContain("saveMap");
+    const at = screen.indexOf('if (tool === "saveMap") {');
+    expect(at).toBeGreaterThan(-1);
+    const branch = screen.slice(at, at + 400);
+    expect(branch).toContain("onSaveMapsOffline?.({");
+    expect(branch).toContain("center: [camera.longitude, camera.latitude]");
+    expect(branch).toContain("zoom: camera.zoom");
+  });
+  it("dims offline, and a press says why instead of picking it", () => {
+    expect(screen).toContain(
+      '{ saveMap: unavailableReasonText("needs-connection") }',
+    );
+    expect(screen).toContain("unavailable={toolsUnavailable}");
+    expect(tray).toMatch(
+      /reason != null\s*\? showDisabledReason\(reason\)\s*: onPickTool\(tool\.id\)/,
+    );
+  });
+  it("leaves the layers sheet with four tabs and the saved-only switch on Map", () => {
+    expect(sheet).not.toContain("OfflineTab");
+    expect(sheet).not.toContain("onSaveArea");
+    const basemapTab = sheet.slice(sheet.indexOf("function BasemapTab("));
+    expect(
+      basemapTab.slice(0, basemapTab.indexOf("function TerrainTab")),
+    ).toContain("t`Use only saved maps`");
+  });
+  // Mutation: draw a bare "Offline" Notice again.
+  it("has no bare Offline notice: being offline is not a warning", () => {
+    expect(screen).not.toContain("t`Offline`");
+    expect(screen).toContain("t`Using only saved maps`");
+    expect(screen).toContain("t`No saved map here.`");
   });
 });

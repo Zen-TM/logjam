@@ -207,8 +207,8 @@ export function savedAreaGroups(
 
 /**
  * How many saved areas there are and what they hold, read from the same cards
- * Saved draws (`savedAreaGroups`), so the Offline tab and sign-out cannot count
- * a different set of files than Saved lists.
+ * Saved draws (`savedAreaGroups`), so sign-out cannot count a different set of
+ * files than Saved lists.
  */
 export function savedAreaTotals(artifacts: readonly MapArtifact[]): {
   areas: number;

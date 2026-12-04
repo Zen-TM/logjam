@@ -313,8 +313,8 @@ describe("cardDates", () => {
 });
 
 describe("savedAreaTotals", () => {
-  // Mutation: filter to `kind === "basemap-region"` before summing (what the
-  // Offline tab did), and the DEM clip's bytes drop out: this goes red.
+  // Mutation: filter to `kind === "basemap-region"` before summing and the DEM clip's bytes
+  // drop out: this goes red.
   it("counts an area once and sums its maps and clips", () => {
     const totals = savedAreaTotals([
       artifact({ id: "a", groupId: "g1", sizeBytes: 1_000_000 }),
