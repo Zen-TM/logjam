@@ -216,7 +216,7 @@ Reads come from the on-device mirror and writes queue in the outbox.
   is not on the map (a Saved row's up arrow says it). Never a banner on a hero screen.
   A Saved row is marked only when its create has not reached the account.
 - **A network-only action is disabled with "Needs a connection" as its
-  subtitle.** These need a connection: downloading offline maps and sharpened areas and a
+  subtitle.** A map tool has no subtitle: it dims and a press says so. These need a connection: downloading offline maps and sharpened areas and a
   plan's files for the trip; sharing and reading who a place
   is shared with; adopting or discarding a value from a copy;
   full-resolution media not yet on the phone; notification preferences;

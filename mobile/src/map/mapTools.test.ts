@@ -91,10 +91,11 @@ describe("Save an offline map", () => {
     expect(branch).toContain("zoom: camera.zoom");
   });
   it("dims offline, and a press says why instead of picking it", () => {
-    expect(screen).toContain(
-      '{ saveMap: unavailableReasonText("needs-connection") }',
-    );
+    expect(screen).toContain("saveMap: savedOnly");
+    expect(screen).toContain('unavailableReasonText("needs-connection")');
     expect(screen).toContain("unavailable={toolsUnavailable}");
+    // Mutation: say "Needs a connection" under Use only saved maps too.
+    expect(screen).toContain('Turn off "Use only saved maps" first');
     expect(tray).toMatch(
       /reason != null\s*\? showDisabledReason\(reason\)\s*: onPickTool\(tool\.id\)/,
     );

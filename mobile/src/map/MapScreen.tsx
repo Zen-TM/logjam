@@ -2429,10 +2429,18 @@ export function MapScreen({
 
   const online = connectivity === "online";
   /** A tool that could apply but not now: the tray dims it and a press says why. */
+  const savedOnly = connectivity === "forced-offline";
   const toolsUnavailable = useMemo(
     () =>
-      online ? {} : { saveMap: unavailableReasonText("needs-connection") },
-    [online],
+      online
+        ? {}
+        : {
+            // With signal, the switch is the cause: name it.
+            saveMap: savedOnly
+              ? t`Turn off "Use only saved maps" first`
+              : unavailableReasonText("needs-connection"),
+          },
+    [online, savedOnly],
   );
 
   /** Arming a tool closes the tray: the HUD then says what mode you are in,
