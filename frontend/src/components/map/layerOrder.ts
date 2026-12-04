@@ -14,6 +14,7 @@ import {
   TERRAIN_LAYER_KEYS,
   terrainBeforeIds,
   type TerrainLayerKey,
+  TOUCH_TARGET_MIN,
 } from "@logjam/shared";
 
 /**
@@ -37,13 +38,29 @@ export const GAUGE_BELOW = "place-highlight";
 export const GRID_LINES = "mga-grid-lines";
 export const GRID_LABELS = "mga-grid-labels";
 
-/** Everything else on the map with a press of its own. A gauge drop under one
- *  of these is not the thing pressed. */
-export const PRESSABLE_LAYERS = [
+/** The pins and their status badges as drawn. */
+export const PLACE_MARK_LAYERS = [
   "place-circles",
   "visited-place-badges",
   "shared-place-badges",
   "shared-place-circles",
+];
+
+/** An invisible disc round each pin, own and shared, so a press that misses
+ *  the drawn dot (a 4 to 10 px radius, by zoom) still picks it. */
+export const PLACE_HIT_LAYERS = ["place-hit", "shared-place-hit"];
+
+/** The hit disc's radius in px: a finger's target on every pointer, since a
+ *  mouse loses nothing by a pin that is easier to hit. */
+export const PLACE_HIT_RADIUS = TOUCH_TARGET_MIN / 2;
+
+/** Every layer a press on a place lands on. */
+export const PLACE_PRESS_LAYERS = [...PLACE_MARK_LAYERS, ...PLACE_HIT_LAYERS];
+
+/** Everything else on the map with a press of its own. A gauge drop under one
+ *  of these is not the thing pressed. */
+export const PRESSABLE_LAYERS = [
+  ...PLACE_PRESS_LAYERS,
   "routes-hit",
   "place-tracks-hit",
   "standalone-tracks-hit",
@@ -179,6 +196,51 @@ export function pressedGaugeId(
     ?.properties?.id;
   return typeof id === "string" ? id : null;
 }
+/**
+ * The place a press at `point` picks, or null. A drawn pin or badge under the
+ * press wins, the topmost if several; otherwise, of the hit discs it falls in,
+ * the pin whose centre is nearest, so the wider target never takes a press
+ * from a pin that is closer to it.
+ */
+export function pressedPlaceId(
+  map: {
+    getLayer(id: string): unknown;
+    queryRenderedFeatures(
+      point: [number, number],
+      options: { layers: string[] },
+    ): {
+      properties?: Record<string, unknown> | null;
+      geometry?: { type: string; coordinates?: unknown } | null;
+    }[];
+    project(lngLat: [number, number]): { x: number; y: number };
+  },
+  point: [number, number],
+): string | null {
+  const query = (ids: string[]) => {
+    const present = ids.filter((id) => map.getLayer(id));
+    return present.length
+      ? map.queryRenderedFeatures(point, { layers: present })
+      : [];
+  };
+  const idOf = (f: { properties?: Record<string, unknown> | null }) =>
+    typeof f.properties?.id === "string" ? f.properties.id : null;
+  const drawn = query(PLACE_MARK_LAYERS).find(idOf);
+  if (drawn) return idOf(drawn);
+  let best: string | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const feature of query(PLACE_HIT_LAYERS)) {
+    const id = idOf(feature);
+    if (!id || feature.geometry?.type !== "Point") continue;
+    const at = map.project(feature.geometry.coordinates as [number, number]);
+    const distance = Math.hypot(at.x - point[0], at.y - point[1]);
+    if (distance < bestDistance) {
+      best = id;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
 /** How long after its panel closes a press on the gauge still counts as the
  *  press that closed it. */
 export const GAUGE_RETAP_MS = 500;
