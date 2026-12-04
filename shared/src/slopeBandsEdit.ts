@@ -6,7 +6,6 @@
 import {
   applySlopeGradient,
   MAX_SLOPE_BANDS,
-  RASTER_TEMPLATE_DEFAULTS,
   slopeBandsError,
   type SlopeBand,
 } from "./topoSettings.js";
@@ -15,14 +14,6 @@ import { t } from "./i18n.js";
 const DEFAULT_INSERT_WIDTH = 10;
 // Replaced by the scale at once; only here so an insert is a valid band.
 const NEW_BAND_COLOUR = "#ff000080";
-
-/** The two ends of the shipped default ramp: what "Reset colours" goes back to. */
-export const DEFAULT_SLOPE_SCALE = {
-  start: RASTER_TEMPLATE_DEFAULTS.slope.bands[0].colour,
-  end: RASTER_TEMPLATE_DEFAULTS.slope.bands[
-    RASTER_TEMPLATE_DEFAULTS.slope.bands.length - 1
-  ].colour,
-};
 
 /**
  * The colours Logjam GPS offers for a scale end: a phone has no free colour

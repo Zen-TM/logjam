@@ -37,3 +37,23 @@ describe("a slope angle the bands cannot take", () => {
     expect(screen.queryByText(/Use a whole number/)).toBeNull();
   });
 });
+
+describe("Reset to defaults", () => {
+  // Mutation: reset only the scale colours (the old behaviour), and the
+  // intervals the user moved stay where they put them.
+  it("restores the shipped intervals and colours", () => {
+    const onChange = vi.fn();
+    const moved = [
+      { fromDeg: 20, toDeg: 30, colour: "#00ff00ff" },
+      { fromDeg: 30, toDeg: 90, colour: "#0000ffff" },
+    ];
+    render(
+      <SlopeSettings
+        value={{ enabled: true, bands: moved }}
+        onChange={onChange}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    expect(onChange).toHaveBeenCalledWith({ enabled: true, bands });
+  });
+});

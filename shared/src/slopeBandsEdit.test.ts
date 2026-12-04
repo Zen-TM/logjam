@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  DEFAULT_SLOPE_SCALE,
   hasSlopeScaleEnd,
   insertSlopeBand,
   nextSlopeBandsEdit,
@@ -15,6 +14,7 @@ import {
   SLOPE_SCALE_COLOURS,
 } from "./slopeBandsEdit.js";
 import {
+  defaultSlopeBands,
   MAX_SLOPE_BANDS,
   RASTER_TEMPLATE_DEFAULTS,
   slopeBandsError,
@@ -80,9 +80,22 @@ describe("the scale", () => {
   it("changes one end's colour and keeps its opacity", () => {
     const next = setSlopeScaleColour(BANDS, "end", "#2563eb");
     expect(slopeScale(next).end).toBe(
-      `#2563eb${DEFAULT_SLOPE_SCALE.end.slice(7)}`,
+      `#2563eb${slopeScale(BANDS).end.slice(7)}`,
     );
-    expect(slopeScale(next).start).toBe(DEFAULT_SLOPE_SCALE.start);
+    expect(slopeScale(next).start).toBe(slopeScale(BANDS).start);
+  });
+
+  // Mutation: return only the default ramp's colours (apply them to the
+  // edited bands), and a reset leaves the intervals the user moved.
+  it("resets to the shipped bands: intervals and colours", () => {
+    const edited = setSlopeUpper(setSlopeThreshold(BANDS, 20), 0, 33);
+    const reset = defaultSlopeBands();
+    expect(reset).toEqual(RASTER_TEMPLATE_DEFAULTS.slope.bands);
+    expect(reset).not.toEqual(edited);
+    expect(slopeBandsError(reset)).toBeNull();
+    // A copy: editing it leaves the shipped defaults alone.
+    reset[0]!.fromDeg = 1;
+    expect(RASTER_TEMPLATE_DEFAULTS.slope.bands[0]!.fromDeg).toBe(40);
   });
 
   it("offers colours that are plain #rrggbb", () => {

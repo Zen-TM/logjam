@@ -390,12 +390,21 @@ export type MapPointFix = {
  * and `coverage` `coverageNameOf`'s from the Coverage overlay. `weatherMap` is
  * what the Weather overlay draws at the point (`weatherPointReading`): absent
  * with the overlay off or no value there, and then there is no figure.
+ * `slopePending` and `weatherMapPending` (the layer being read) hold the row's
+ * place with "Checking…" while its figure is still on its way, so a panel
+ * drawn before the answer is already the height it ends at (a row that then
+ * finds nothing is dropped). Only Logjam Web passes them: it places its panel
+ * beside the point and a panel that grew would jump across it, while Logjam
+ * GPS's sheet is fixed to the screen's bottom edge and has no side to jump.
+ * Guard: contracts.test.ts ("holds a late row's place").
  */
 export function mapPointFacts(input: {
   point: MapPointCoord;
   elevation: MapPointElevation;
   from: MapPointCoord | null;
   slopeDegrees?: number | null;
+  slopePending?: boolean;
+  weatherMapPending?: WeatherLayerKey | null;
   land?: string | null;
   fire?: string | null;
   coverage?: string | null;
@@ -415,6 +424,8 @@ export function mapPointFacts(input: {
     elevation,
     from,
     slopeDegrees,
+    slopePending,
+    weatherMapPending,
     land,
     fire,
     coverage,
@@ -485,6 +496,12 @@ export function mapPointFacts(input: {
       label: copy.slope,
       value: `${Math.round(slopeDegrees)}°`,
     });
+  else if (slopePending)
+    facts.push({
+      key: "slope",
+      label: copy.slope,
+      value: copy.elevationChecking,
+    });
   if (land) facts.push({ key: "land", label: copy.land, value: land });
   if (fire) facts.push({ key: "fire", label: copy.fire, value: fire });
   if (coverage)
@@ -502,6 +519,12 @@ export function mapPointFacts(input: {
           : t`${weatherValueText(layer.key, weatherMap.value)} from the ${compassPointFor(weatherMap.from)}`,
       note: `${when}${copy.weatherMapHint}`,
     });
-  }
+  } else if (weatherMapPending)
+    facts.push({
+      key: "weatherMap",
+      label: weatherLayer(weatherMapPending).label,
+      value: copy.elevationChecking,
+      note: copy.weatherMapHint,
+    });
   return facts;
 }

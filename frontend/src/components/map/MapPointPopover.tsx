@@ -90,7 +90,10 @@ export default function MapPointPopover({
     point.latitude,
   );
   const metres = reading?.elevationM ?? null;
-  const weatherMap = useWeatherPoint(weatherPoint, point);
+  const { reading: weatherMap, pending: weatherMapPending } = useWeatherPoint(
+    weatherPoint,
+    point,
+  );
   const [{ land, fire, coverage }] = useState(() => {
     const { x, y } = map.project([point.longitude, point.latitude]);
     return {
@@ -146,6 +149,10 @@ export default function MapPointPopover({
           : { state: "unavailable" },
     from,
     slopeDegrees: reading?.slopeDegrees ?? null,
+    // The panel is drawn before these arrive: their rows hold their place so
+    // it does not grow under the pointer (Popover also keeps its side).
+    slopePending: loading,
+    weatherMapPending: weatherMapPending ? (weatherPoint?.layer ?? null) : null,
     land,
     fire,
     coverage,

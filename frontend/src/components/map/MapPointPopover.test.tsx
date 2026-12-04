@@ -55,7 +55,10 @@ const weatherMap = vi.hoisted(() => ({
 }));
 vi.mock("./weatherPoint", () => ({
   // What the overlay draws is only read while it is on.
-  useWeatherPoint: (source: unknown) => (source ? weatherMap.reading : null),
+  useWeatherPoint: (source: unknown) => ({
+    reading: source ? weatherMap.reading : null,
+    pending: false,
+  }),
 }));
 vi.mock("../../useIsMobile", () => ({ useIsMobile: () => false }));
 const toast = vi.hoisted(() => ({ done: vi.fn(), error: vi.fn() }));

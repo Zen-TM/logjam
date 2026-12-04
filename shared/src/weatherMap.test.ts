@@ -9,7 +9,6 @@ import {
   overlayChoiceLabel,
   overlayChoiceOption,
   overlayChoicePick,
-  overlayLegendRows,
 } from "./overlayLegends.js";
 import {
   parseWeatherMap,
@@ -27,7 +26,6 @@ import {
   weatherPeriodOptions,
   weatherLayer,
   weatherLayerUrl,
-  weatherLegendRows,
   weatherScale,
   weatherReliefColor,
   weatherShown,
@@ -193,25 +191,25 @@ describe("the colours", () => {
     }
   });
 
-  // Mutation: list an unlabelled stop, or a translucent colour, and the key
-  // shows a row the map has no band for, or a swatch the sheet swallows.
-  it("keys the legend by each labelled stop, opaque", () => {
-    const rows = weatherLegendRows("rain");
+  // Mutation: list an unlabelled stop, or a translucent colour, and the bar
+  // shows a notch the map has no band for, or a swatch the card swallows.
+  it("scales the bar by each labelled stop, opaque", () => {
+    const rows = weatherScale("rain");
     expect(rows.map((r) => r.label)).toEqual([
-      "0.2 mm/h",
-      "1 mm/h",
-      "2.5 mm/h",
-      "5 mm/h",
-      "10 mm/h",
-      "20 mm/h",
-      "40 mm/h",
+      "0.2",
+      "1",
+      "2.5",
+      "5",
+      "10",
+      "20",
+      "40",
     ]);
     for (const row of rows) expect(row.colour).toMatch(/^#[0-9a-f]{6}$/);
   });
 
   // Mutation: carry the unit into the scale's labels, and the bar's strip
   // repeats "mm/h" under every notch.
-  it("gives the bar's scale bare numbers, the same colours as the key", () => {
+  it("gives the bar's scale bare numbers", () => {
     expect(weatherScale("temperature").map((s) => s.label)).toEqual([
       "−5",
       "0",
@@ -222,9 +220,6 @@ describe("the colours", () => {
       "38",
       "45",
     ]);
-    expect(weatherScale("rain").map((s) => s.colour)).toEqual(
-      weatherLegendRows("rain").map((r) => r.colour),
-    );
   });
 
   it("falls back to rain for a stored layer it doesn't know", () => {
@@ -401,18 +396,11 @@ describe("the wind arrows", () => {
 describe("the Weather legend", () => {
   const legend = OVERLAY_LEGENDS.weather;
 
-  // Mutation: key the legend by `rows` alone, and picking Temperature still
-  // shows the rain key.
-  it("keys the layer picked, and rain for one it doesn't know", () => {
-    expect(overlayLegendRows(legend, "temperature")).toEqual(
-      weatherLegendRows("temperature"),
-    );
-    expect(overlayLegendRows(legend, "snow")).toEqual(
-      weatherLegendRows("rain"),
-    );
-    expect(overlayLegendRows(OVERLAY_LEGENDS.land, "temperature")).toBe(
-      OVERLAY_LEGENDS.land.rows,
-    );
+  // Mutation: give Weather rows again, and the layers panel repeats the
+  // colour scale the weather bar already draws, and is very tall.
+  it("has no key of its own: the weather bar's scale is the key", () => {
+    expect(legend.rows).toEqual([]);
+    expect(OVERLAY_LEGENDS.land.rows.length).toBeGreaterThan(0);
   });
 
   // Mutation: list a total as its own option again, and the picker is nine

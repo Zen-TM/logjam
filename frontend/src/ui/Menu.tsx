@@ -348,7 +348,8 @@ export function Popover({
 }) {
   const ref = useRef<HTMLElement>(null);
   useTopLayer(open, ref);
-  useAnchoredPosition(open, anchorRef, ref, placement);
+  // A panel scrolls its own contents rather than outgrow the room it opened in.
+  useAnchoredPosition(open, anchorRef, ref, placement, undefined, true);
   // The anchor is excluded inside the hook, so pressing the trigger toggles
   // rather than closing and reopening in one gesture.
   useOutsidePress(

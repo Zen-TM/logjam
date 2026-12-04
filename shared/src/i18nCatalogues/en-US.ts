@@ -78,7 +78,6 @@ export const enUS: Catalogue = {
   Ochre: "Ocher",
   "Pale smooth bark and grey-green leaves, for reading in full sun.":
     "Pale smooth bark and gray-green leaves, for reading in full sun.",
-  "Reset colours": "Reset colors",
   "Route colour": "Route color",
   "Scale end colour (the steepest band)": "Scale end color (the steepest band)",
   "Scale start colour (the shallowest band)":

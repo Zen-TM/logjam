@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   PAIRED_STAT_LABELS as L,
+  lastStatIsAlone,
   pairedStatLayout,
   STAT_PAIRS,
 } from "./statPairs.js";
@@ -71,5 +72,26 @@ describe("isLiveReadStat", () => {
       delete (globalThis as { LOGJAM_LANGUAGE?: string }).LOGJAM_LANGUAGE;
       vi.resetModules();
     }
+  });
+});
+
+describe("lastStatIsAlone", () => {
+  const cell = { label: "x", value: "1" };
+  const wide = { ...cell, span: true };
+
+  // Mutation: return `stats.length % 2 === 1`, and a full-width stat in the
+  // middle (which restarts the row) is miscounted.
+  it("is true when the last row holds one stat", () => {
+    expect(lastStatIsAlone([cell])).toBe(true);
+    expect(lastStatIsAlone([cell, cell, cell])).toBe(true);
+    expect(lastStatIsAlone([wide, cell, cell, cell])).toBe(true);
+    expect(lastStatIsAlone([cell, cell, wide, cell, cell, cell])).toBe(true);
+  });
+
+  it("is false when the last row is full, or is itself the full-width one", () => {
+    expect(lastStatIsAlone([])).toBe(false);
+    expect(lastStatIsAlone([cell, cell])).toBe(false);
+    expect(lastStatIsAlone([cell, wide])).toBe(false);
+    expect(lastStatIsAlone([cell, wide, cell, cell])).toBe(false);
   });
 });
