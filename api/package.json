@@ -41,7 +41,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
@@ -50,7 +50,7 @@
     "@types/pg": "^8.18.0",
     "@types/smtp-server": "^3.5.13",
     "@types/supertest": "^7.2.1",
-    "eslint": "^9.39.5",
+    "eslint": "^10.16.0",
     "globals": "^17.14.0",
     "nodemon": "^3.1.14",
     "prisma": "^7.10.1",

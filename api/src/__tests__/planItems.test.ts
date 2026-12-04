@@ -871,7 +871,7 @@ it("moves the plan's updatedAt on an add of each kind and a delete", async () =>
     route: await ownRoute(ALICE_SUB),
     media: await ownFile(ALICE_SUB),
   };
-  let before = 0;
+  let before: number;
   let added: request.Response | undefined;
   for (const [kind, id] of Object.entries(sources)) {
     before = await planUpdatedAt();

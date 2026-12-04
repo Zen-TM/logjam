@@ -8,6 +8,7 @@ import {
   TERRAIN_LAYER_KEYS,
   SIM_NZ,
   SIM_UTAH,
+  TOUCH_TARGET_MIN,
 } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
 
@@ -26,7 +27,11 @@ import {
   landClassAt,
   landEdgeLayer,
   landFillLayer,
+  PLACE_HIT_LAYERS,
+  PLACE_HIT_RADIUS,
+  PLACE_PRESS_LAYERS,
   PRESSABLE_LAYERS,
+  pressedPlaceId,
   terrainEntryId,
   terrainKeyOf,
   pressClosedGauge,
@@ -503,7 +508,7 @@ describe("grid layers", () => {
   });
 });
 
-// Mutation: drop "visited-place-badges" from PRESSABLE_LAYERS, the click and
+// Mutation: drop "visited-place-badges" from PLACE_MARK_LAYERS, the click and
 // mouseenter registrations, or the showPlaces visibility effect in Map.tsx,
 // and the badge on a visited pin asks "What is here?", shows no pointer, or
 // stays green with Places hidden.
@@ -511,13 +516,108 @@ describe("visited-place-badges", () => {
   const source = readFileSync(join(__dirname, "Map.tsx"), "utf8");
   it("is pressable and follows the Places toggle like its pin", () => {
     expect(PRESSABLE_LAYERS).toContain("visited-place-badges");
+    expect(PLACE_PRESS_LAYERS).toContain("visited-place-badges");
     for (const ev of ["click", "mouseenter", "mouseleave"]) {
-      expect(source).toContain(
-        `map.on("${ev}", ["place-circles", "visited-place-badges"]`,
-      );
+      expect(source).toContain(`map.on("${ev}", PLACE_PRESS_LAYERS,`);
     }
     expect(source).toMatch(
       /setLayoutProperty\(\s*"visited-place-badges",\s*"visibility"/,
     );
+  });
+});
+
+describe("place hit discs", () => {
+  const source = readFileSync(join(__dirname, "Map.tsx"), "utf8");
+  // A map whose pins sit at the given screen points, with the press landing
+  // on the drawn marks in `drawn` and the hit discs in `hit`.
+  const at = (
+    drawn: Record<string, string[]>,
+    hit: Record<string, string[]>,
+    pins: Record<string, [number, number]>,
+  ) => ({
+    getLayer: () => ({}),
+    queryRenderedFeatures: (_p: [number, number], o: { layers: string[] }) =>
+      o.layers.flatMap((l) =>
+        (drawn[l] ?? hit[l] ?? []).map((id) => ({
+          properties: { id },
+          geometry: { type: "Point", coordinates: pins[id] },
+        })),
+      ),
+    // The fake's lng/lat is already the screen point.
+    project: ([x, y]: [number, number]) => ({ x, y }),
+    unproject: ([x]: [number, number]) => ({ lng: x }),
+  });
+
+  // Mutation: return the first hit-disc feature instead of the nearest, and a
+  // press beside one pin opens its neighbour.
+  it("picks the pin nearest a press that misses every drawn pin", () => {
+    const pins: Record<string, [number, number]> = {
+      far: [118, 100],
+      near: [92, 100],
+      shared: [100, 120],
+    };
+    const map = at(
+      {},
+      { "place-hit": ["far", "near"], "shared-place-hit": ["shared"] },
+      pins,
+    );
+    expect(pressedPlaceId(map, [100, 100])).toBe("near");
+    expect(pressedPlaceId(map, [100, 115])).toBe("shared");
+  });
+
+  // Mutation: look at the hit discs first, and a press on a drawn badge opens
+  // whichever pin's centre is nearer instead of the badge's own.
+  it("gives a press on a drawn pin or badge to that pin", () => {
+    const map = at(
+      { "shared-place-badges": ["badged"] },
+      { "place-hit": ["closer", "badged"] },
+      { badged: [110, 90], closer: [101, 100] },
+    );
+    expect(pressedPlaceId(map, [100, 100])).toBe("badged");
+  });
+
+  // Mutation: project the feature's own longitude, and of two pins either side
+  // of the 180th meridian the one on the far copy loses however close it is.
+  it("measures a pin across the 180th meridian on the copy pressed", () => {
+    const map = at(
+      {},
+      { "place-hit": ["east", "west"] },
+      { east: [179, 0], west: [-178, 0] },
+    );
+    // Pressed at 181°: west (-178° = 182°) is 1 away, east 2.
+    expect(pressedPlaceId(map, [181, 0])).toBe("west");
+  });
+
+  it("picks nothing where there is no place", () => {
+    expect(pressedPlaceId(at({}, {}, {}), [100, 100])).toBeNull();
+  });
+
+  // Mutation: draw the discs at the pin's radius, drop them from PRESSABLE or
+  // the Places toggle, have a route or track press stop yielding, or let a
+  // place press or hover through while Measure or Draw is armed, and a pin is
+  // as hard to hit as before, asks "What is here?", stays pressable with
+  // Places hidden, opens a route as well, a draw point near a pin opens it,
+  // or the crosshair turns into a pointer.
+  it("are a finger across, pressable, follow the Places toggle and win over a line", () => {
+    expect(PLACE_HIT_RADIUS * 2).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN);
+    expect(source).toContain(`"circle-radius": PLACE_HIT_RADIUS`);
+    for (const id of PLACE_HIT_LAYERS) {
+      expect(PRESSABLE_LAYERS).toContain(id);
+      expect(PLACE_PRESS_LAYERS).toContain(id);
+    }
+    expect(source).toMatch(
+      /for \(const id of PLACE_HIT_LAYERS\)\s+mapRef\.current\.setLayoutProperty\(id, "visibility"/,
+    );
+    for (const ev of ["click", "mouseenter", "mouseleave"]) {
+      expect(source).toMatch(
+        new RegExp(
+          `map\\.on\\("${ev}", PLACE_PRESS_LAYERS, \\([a-z]*\\) => \\{\\n\\s+if \\(pickModeRef\\.current \\|\\| drawingRouteRef\\.current\\) return;`,
+        ),
+      );
+    }
+    const yields = source.match(
+      /if \(pressedPlaceId\(map, \[e\.point\.x, e\.point\.y\]\)\) return;\n\s+const id = e\.features\?\.\[0\]\?\.properties\?\.(id|mediaId);/g,
+    );
+    expect(yields).toHaveLength(2);
   });
 });
