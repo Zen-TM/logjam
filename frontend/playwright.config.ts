@@ -35,9 +35,13 @@ const CI_MASTER = process.env.CI
  * which only they serve.
  */
 const PREVIEW = !!process.env.E2E_PREVIEW;
+// Vite 8.4 refuses a second dev (or preview) process with the same root, config
+// and mode ("Found another Vite dev process"). The two servers here differ only
+// in port and env vars, which that check does not see, so each opts out.
+const VITE_FLAGS = "--strictPort --bypass-lock";
 const serve = (url: string, build: "fake" | "oidc", dev: string) =>
   PREVIEW
-    ? `npx vite preview --outDir dist-e2e/${build} --port ${new URL(url).port} --strictPort`
+    ? `npx vite preview --outDir dist-e2e/${build} --port ${new URL(url).port} ${VITE_FLAGS}`
     : dev;
 
 const PSEUDO_SPEC = /pseudo\.spec\.ts/;
@@ -123,7 +127,7 @@ export default defineConfig({
           command: serve(
             baseURL,
             "fake",
-            `npm run dev -- --port ${new URL(baseURL).port} --strictPort`,
+            `npm run dev -- --port ${new URL(baseURL).port} ${VITE_FLAGS}`,
           ),
           url: baseURL,
           reuseExistingServer: !process.env.CI,
@@ -134,7 +138,7 @@ export default defineConfig({
           command: serve(
             SIGN_IN_URL,
             "oidc",
-            `npm run dev -- --port ${new URL(SIGN_IN_URL).port} --strictPort`,
+            `npm run dev -- --port ${new URL(SIGN_IN_URL).port} ${VITE_FLAGS}`,
           ),
           url: SIGN_IN_URL,
           reuseExistingServer: !process.env.CI,
