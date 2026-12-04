@@ -5,11 +5,6 @@
 // basemap the Terrain group goes inside the basemap instead, under its roads
 // and labels (shared TERRAIN_BASEMAP_ANCHORS).
 import {
-  type CarrierId,
-  coverageNameOf,
-  fireNameOf,
-  landNameOf,
-  layerIn,
   type Region,
   TERRAIN_LAYER_KEYS,
   terrainBeforeIds,
@@ -84,12 +79,10 @@ export function terrainKeyOf(entryId: string): TerrainLayerKey | null {
 }
 
 /**
- * The Land overlay's fill and edge lines of `region`, by the id
+ * The Land overlay's edge lines of `region`, by the id
  * `topo-<entry id>-<suffix>` every topo layer has. The edge lines add
  * `-<index>`.
  */
-export const landFillLayer = (region: Region): string =>
-  `topo-${terrainEntryId(region, "land")}-fill`;
 export const landEdgeLayer = (region: Region): string =>
   `topo-${terrainEntryId(region, "land")}-edge`;
 /** The Fire history overlay's tint and its edge, named the same way. */
@@ -105,77 +98,6 @@ export const weatherFieldLayer = (region: Region): string =>
   `topo-${terrainEntryId(region, "weather")}-dem`;
 export const weatherArrowsLayer = (region: Region): string =>
   `topo-${terrainEntryId(region, "weather")}-arrows`;
-
-type RenderedQuery = {
-  getLayer(id: string): unknown;
-  queryRenderedFeatures(
-    point: [number, number],
-    options: { layers: string[] },
-  ): {
-    properties?: Record<string, unknown> | null;
-    geometry?: { type: string; coordinates?: unknown } | null;
-  }[];
-};
-
-/**
- * The name of the land class drawn at `point`, or null: the overlay is off, or
- * no class is drawn there. Read from the tiles on screen, so "What is here?"
- * sends no coordinate anywhere to answer.
- */
-export function landClassAt(
-  map: RenderedQuery,
-  point: [number, number],
-  region: Region | null,
-): string | null {
-  const land = layerIn(region, "land");
-  if (!region || !land || !map.getLayer(landFillLayer(region))) return null;
-  return landNameOf(
-    land,
-    map.queryRenderedFeatures(point, { layers: [landFillLayer(region)] }),
-  );
-}
-
-/**
- * The most recent fire drawn at `point` ("Wildfire, Dec 2019"), or null: the
- * overlay is off, or nothing burnt there. The fill is queried even at opacity
- * 0, so a fire over ten years old still answers.
- */
-export function fireAt(
-  map: RenderedQuery,
-  point: [number, number],
-  region: Region | null,
-): string | null {
-  const fire = layerIn(region, "fire");
-  if (!region || !fire || !map.getLayer(fireFillLayer(region))) return null;
-  return fireNameOf(
-    fire,
-    map.queryRenderedFeatures(point, { layers: [fireFillLayer(region)] }),
-  );
-}
-
-/**
- * What the Coverage overlay predicts at `point` (pixels; `at` is the same
- * spot as [lng, lat]) for `carrier` ("Telstra: no mobile reception"), or
- * null: the overlay is off, or the point is off the land it covers. Where
- * there is reception the fill is clear, and still answers.
- */
-export function coverageAt(
-  map: RenderedQuery,
-  point: [number, number],
-  at: readonly [number, number],
-  carrier: CarrierId,
-  region: Region | null,
-): string | null {
-  const coverage = layerIn(region, "coverage");
-  if (!region || !coverage || !map.getLayer(coverageFillLayer(region)))
-    return null;
-  return coverageNameOf(
-    coverage,
-    map.queryRenderedFeatures(point, { layers: [coverageFillLayer(region)] }),
-    carrier,
-    at,
-  );
-}
 
 /** The gauge a press lands on, or null when a pin, route or track is there
  *  too: each layer's click handler fires on its own, so this picks the winner. */

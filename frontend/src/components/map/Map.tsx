@@ -91,7 +91,6 @@ import {
   GRID_LINES,
   coverageFillLayer,
   landEdgeLayer,
-  landFillLayer,
   weatherFieldLayer,
   PLACE_HIT_LAYERS,
   PLACE_HIT_RADIUS,
@@ -626,6 +625,7 @@ function Map({
   onBasemapHealth,
   slopeBands,
   coverageCarrier = null,
+  storedCoverageCarrier = null,
   weather,
   activeLayerId,
   selectingGeoPdfExtent,
@@ -761,6 +761,9 @@ function Map({
   slopeBands?: SlopeBand[];
   /** The carrier a `coverage` entry draws. */
   coverageCarrier?: CarrierId | null;
+  /** The user's own carrier pick, whatever region is in view: the point panel
+   *  reads it against the region of the point it is about. */
+  storedCoverageCarrier?: CarrierId | null;
   /** What the `weather` entry draws: its colours, and the wind to place
    *  arrows from, if any; and `point`, what the point panel reads its value
    *  from. */
@@ -3138,17 +3141,6 @@ function Map({
         if (fmt === "land") {
           const land = layerIn(region, "land");
           if (!region || !land) return;
-          if (!map.getLayer(landFillLayer(region))) {
-            map.addLayer({
-              id: landFillLayer(region),
-              type: "fill",
-              source: srcId,
-              "source-layer": land.sourceLayer,
-              minzoom: LAND_EDGE_MINZOOM,
-              // Unseen: it is what a tap reads, since a line has no inside.
-              paint: { "fill-opacity": 0 },
-            });
-          }
           LAND_EDGE_LINES.forEach(({ width, offset, blur, opacity }, i) => {
             if (map.getLayer(`${landEdgeLayer(region)}-${i}`)) return;
             map.addLayer({
@@ -3919,8 +3911,7 @@ function Map({
           map={drawableMap}
           point={asked.point}
           from={asked.from}
-          coverageCarrier={coverageCarrier}
-          region={region}
+          coverageCarrier={storedCoverageCarrier}
           weatherPoint={weather?.point ?? null}
           {...(asked.startAt ? { startAt: asked.startAt } : {})}
           onClose={closeAsked}

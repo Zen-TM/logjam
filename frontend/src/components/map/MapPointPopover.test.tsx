@@ -6,15 +6,9 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  MAP_POINT,
-  NSW_REGION,
-  WEATHER,
-  type ElevationPoint,
-} from "@logjam/shared";
+import { MAP_POINT, WEATHER, type ElevationPoint } from "@logjam/shared";
 import { takeDismissingPress } from "../../ui";
 import forecastJson from "../../../../shared/src/__fixtures__/openMeteoForecast.json";
-import { coverageFillLayer, fireFillLayer } from "./layerOrder";
 import MapPointPopover from "./MapPointPopover";
 
 const placed = vi.hoisted(() => ({ order: [] as string[] }));
@@ -52,6 +46,20 @@ const weatherMap = vi.hoisted(() => ({
     shown: string;
   } | null,
   source: null as unknown,
+}));
+const overlays = vi.hoisted(() => ({
+  facts: { land: null, fire: null, coverage: null } as {
+    land: string | null;
+    fire: string | null;
+    coverage: string | null;
+  },
+  asked: [] as unknown[],
+}));
+vi.mock("./terrainPointFacts", () => ({
+  useTerrainPointFacts: (...args: unknown[]) => {
+    overlays.asked.push(args);
+    return overlays.facts;
+  },
 }));
 vi.mock("./weatherPoint", () => ({
   // What the overlay draws is only read while it is on.
@@ -91,7 +99,6 @@ function mount(
       point={point}
       from={null}
       coverageCarrier="optus"
-      region={NSW_REGION}
       weatherPoint={weatherMap.source as never}
       {...(handlers.startAt ? { startAt: handlers.startAt } : {})}
       onClose={handlers.onClose ?? vi.fn()}
@@ -135,6 +142,8 @@ beforeEach(() => {
 afterEach(() => {
   weatherMap.reading = null;
   weatherMap.source = null;
+  overlays.facts = { land: null, fire: null, coverage: null };
+  overlays.asked = [];
   mapElement.remove();
   terrain.checking = false;
   terrain.reading = { elevationM: 1013, slopeDegrees: null, demSourceIds: [] };
@@ -506,53 +515,40 @@ describe("the point popover's slope", () => {
   });
 });
 
-describe("MapPointPopover fire history", () => {
-  const fireFeature = {
-    properties: {
-      [NSW_REGION.terrain.fire.yearProperty]: 2019,
-      [NSW_REGION.terrain.fire.monthProperty]: 12,
-      [NSW_REGION.terrain.fire.typeProperty]: 1,
-    },
-  };
-
-  // Mutation: stop passing `fire` to `mapPointFacts`, or read it with the
-  // overlay off, and the figure goes missing or answers from nothing.
-  it("shows the last burnt figure while the layer is on, and none when off", () => {
-    const layered = map as unknown as Record<string, unknown>;
-    layered.getLayer = (id: string) =>
-      id === fireFillLayer(NSW_REGION) ? {} : undefined;
-    layered.queryRenderedFeatures = () => [fireFeature];
+describe("MapPointPopover land, fire and coverage", () => {
+  // Mutation: draw the rows only when `map.getLayer` finds a mounted layer
+  // (the old rule), or stop passing a figure to `mapPointFacts`, and a point
+  // with the overlays off has no tenure, burn or coverage row.
+  it("shows each figure the archives gave, with every overlay off", () => {
+    overlays.facts = {
+      land: "State forest",
+      fire: "Wildfire, Dec 2019",
+      coverage: "Optus: no mobile reception",
+    };
     mount();
+    expect(map.getLayer()).toBeUndefined();
+    expect(screen.getByText(MAP_POINT.copy.land)).toBeTruthy();
+    expect(screen.getByText("State forest")).toBeTruthy();
     expect(screen.getByText(MAP_POINT.copy.fire)).toBeTruthy();
     expect(screen.getByText("Wildfire, Dec 2019")).toBeTruthy();
-    cleanup();
-
-    layered.getLayer = () => undefined;
-    mount();
-    expect(screen.queryByText(MAP_POINT.copy.fire)).toBeNull();
-    delete layered.queryRenderedFeatures;
-  });
-});
-
-describe("MapPointPopover coverage", () => {
-  // Mutation: stop passing `coverage` to `mapPointFacts`, or name a carrier
-  // other than the one the map draws, and the figure goes missing or answers
-  // for the wrong network.
-  it("names the drawn carrier's reception while the layer is on, and nothing when off", () => {
-    const layered = map as unknown as Record<string, unknown>;
-    layered.getLayer = (id: string) =>
-      id === coverageFillLayer(NSW_REGION) ? {} : undefined;
-    layered.queryRenderedFeatures = () => [
-      { properties: { carrier: "optus", level: "none" } },
-    ];
-    mount();
     expect(screen.getByText(MAP_POINT.copy.coverage)).toBeTruthy();
     expect(screen.getByText("Optus: no mobile reception")).toBeTruthy();
-    cleanup();
+  });
 
-    layered.getLayer = () => undefined;
+  it("has no row for a figure the archives had none of", () => {
     mount();
-    expect(screen.queryByText(MAP_POINT.copy.coverage)).toBeNull();
-    delete layered.queryRenderedFeatures;
+    for (const label of [
+      MAP_POINT.copy.land,
+      MAP_POINT.copy.fire,
+      MAP_POINT.copy.coverage,
+    ])
+      expect(screen.queryByText(label)).toBeNull();
+  });
+
+  // Mutation: ask for the figures with no carrier (or the wrong point), and
+  // Coverage answers for no network or for somewhere the user did not press.
+  it("asks for the point pressed and the user's stored carrier pick", () => {
+    mount();
+    expect(overlays.asked[0]).toEqual([point, "optus"]);
   });
 });

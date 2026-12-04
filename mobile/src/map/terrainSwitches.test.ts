@@ -196,7 +196,7 @@ describe("the map's Coverage layer", () => {
   );
 
   // Mutation: pass the stored `coverageCarrier` to `drawsCoverage`,
-  // `coverageLayerFilter` or `coverageAtTap`, and over a region that lists
+  // `coverageLayerFilter`, or `carrierHere` to `useTappedTerrainFacts`, and over a region that lists
   // other carriers the layer fetches tiles for a network the row says is not
   // chosen.
   it("draws, filters and answers a tap with the carrier that counts here", () => {
@@ -209,8 +209,10 @@ describe("the map's Coverage layer", () => {
     expect(screen).toContain(
       "coverageLayerFilter(coverageArchive, carrierHere)",
     );
+    // The tap's lookup gets the stored pick, which shared `terrainPointFacts`
+    // reads against the point's own region (terrainPoint.test.ts).
     expect(screen).toMatch(
-      /coverageLayerIdList,\s*carrierHere,\s*coverageArchive/,
+      /useTappedTerrainFacts\(\s*artifacts,\s*coverageCarrier,/,
     );
     expect(screen).not.toMatch(/coverageLayerFilter\([^)]*coverageCarrier\b/);
   });

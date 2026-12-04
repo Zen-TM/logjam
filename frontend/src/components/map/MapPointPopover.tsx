@@ -9,7 +9,6 @@ import {
   mapPointVerbs,
   type MapPointView,
   type CarrierId,
-  type Region,
   type MapPointCoord,
   type MapPointVerbId,
   t,
@@ -27,8 +26,8 @@ import {
   StatGrid,
   type Stat,
 } from "../../ui";
-import { coverageAt, fireAt, landClassAt } from "./layerOrder";
 import { PointAnchor } from "./PointAnchor";
+import { useTerrainPointFacts } from "./terrainPointFacts";
 import { useFactStat } from "./useFactStat";
 import { useWeatherPoint } from "./weatherPoint";
 import classes from "./MapPointPopover.module.css";
@@ -51,7 +50,6 @@ export default function MapPointPopover({
   point,
   from,
   coverageCarrier,
-  region,
   weatherPoint,
   startAt,
   onClose,
@@ -63,10 +61,9 @@ export default function MapPointPopover({
   point: MapPointCoord;
   /** The viewer's fix if the browser already has one, else null. */
   from: MapPointCoord | null;
-  /** The carrier the Coverage overlay draws, or null before one is picked. */
+  /** The user's carrier pick, or null before one is picked; it counts where
+   *  the region holding the point lists it. */
   coverageCarrier: CarrierId | null;
-  /** The region whose Terrain group the map draws: its overlays answer the tap. */
-  region: Region | null;
   /** What the Weather overlay is drawing, or null with it off. */
   weatherPoint: WeatherPointSource | null;
   /** A right-click opens the panel on Options, with no facts to go back to. */
@@ -94,22 +91,8 @@ export default function MapPointPopover({
     weatherPoint,
     point,
   );
-  const [{ land, fire, coverage }] = useState(() => {
-    const { x, y } = map.project([point.longitude, point.latitude]);
-    return {
-      land: landClassAt(map, [x, y], region),
-      fire: fireAt(map, [x, y], region),
-      coverage:
-        coverageCarrier &&
-        coverageAt(
-          map,
-          [x, y],
-          [point.longitude, point.latitude],
-          coverageCarrier,
-          region,
-        ),
-    };
-  });
+  // Whether or not their overlays are on: read from the archives, not from layers.
+  const { land, fire, coverage } = useTerrainPointFacts(point, coverageCarrier);
 
   // Options and the weather swap the body in place and back out one step
   // (shared/DESIGN.md §10). The press is what fetches the weather.
