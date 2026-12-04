@@ -599,13 +599,12 @@ export function NotificationsScreen({
   const undoToastEnded = (ticket: number | undefined) => {
     if (ticket === undefined) return;
     setUndoToast((now) => (now?.ticket === ticket ? null : now));
-    pendingDeletes.settle(ticket).then(
-      () => onUnreadChanged?.(),
-      (err) => {
-        console.error(err);
-        notify(messageFromError(err, t`Couldn't delete that.`), "error");
-      },
-    );
+    // The badge follows the cache write (`notifyMirrorChanged`), so nothing
+    // here refreshes it: a settle after a sign-out must not reach the API.
+    pendingDeletes.settle(ticket).catch((err) => {
+      console.error(err);
+      notify(messageFromError(err, t`Couldn't delete that.`), "error");
+    });
   };
 
   // --- The two group verbs, over the current selection ----------------------
