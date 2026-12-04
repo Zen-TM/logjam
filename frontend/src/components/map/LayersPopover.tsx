@@ -15,7 +15,6 @@ import {
   layerIn,
   overlayChoiceOption,
   overlayChoicePick,
-  overlayLegendRows,
   overlayLegends,
   sharpenOfferFor,
   sharpenUnavailable,
@@ -799,18 +798,16 @@ function OverlayLegendBody({
       )}
       <p className={classes.legendText}>{legend.intro}</p>
       <ul className={classes.legendList}>
-        {overlayLegendRows(legend, choice?.value).map(
-          ({ label, colour, pattern }) => (
-            <li key={label}>
-              {pattern ? (
-                <IconTile pattern={pattern} hue={colour} />
-              ) : (
-                <IconTile icon="layers" hue={colour} />
-              )}
-              {label}
-            </li>
-          ),
-        )}
+        {legend.rows.map(({ label, colour, pattern }) => (
+          <li key={label}>
+            {pattern ? (
+              <IconTile pattern={pattern} hue={colour} />
+            ) : (
+              <IconTile icon="layers" hue={colour} />
+            )}
+            {label}
+          </li>
+        ))}
       </ul>
       <p className={classes.legendText}>{legend.caveat}</p>
       <p className={classes.legendText}>{legend.credit}</p>

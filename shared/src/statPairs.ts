@@ -69,3 +69,15 @@ export function pairedStatLayout<T extends { label: string; span?: boolean }>(
   }
   return out;
 }
+
+/**
+ * Whether a two-column grid's last stat is alone in its row (an odd count of
+ * single cells since the last full-width one), so the grid gives it the whole
+ * row rather than leaving half of it empty. Both clients' `StatGrid` ask this
+ * of every grid. Guard: statPairs.test.ts ("lastStatIsAlone").
+ */
+export function lastStatIsAlone(stats: readonly { span?: boolean }[]): boolean {
+  let column = 0;
+  for (const stat of stats) column = stat.span ? 0 : (column + 1) % 2;
+  return column === 1;
+}

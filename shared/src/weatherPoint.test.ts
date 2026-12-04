@@ -8,6 +8,7 @@ import { parseWeatherMap, type WeatherWindFile } from "./weatherMap.js";
 import {
   clearWeatherTile,
   weatherPointReading,
+  weatherPointPending,
   weatherPointShown,
   weatherPointSource,
   weatherValueAt,
@@ -292,5 +293,19 @@ describe("the reading a panel shows", () => {
     ).toBeNull();
     expect(weatherPointShown(read, null, point)).toBeNull();
     expect(weatherPointShown(null, source, point)).toBeNull();
+  });
+
+  // Mutation: call a read with no value "pending", and the placeholder row
+  // never leaves; call an unread one settled, and it never appears.
+  it("is pending only while a drawn layer's read for this point is out", () => {
+    expect(weatherPointPending(null, source, point)).toBe(true);
+    expect(
+      weatherPointPending(read, source, { ...point, latitude: LAT + 0.1 }),
+    ).toBe(true);
+    expect(weatherPointPending(read, source, point)).toBe(false);
+    expect(weatherPointPending({ ...read, reading: null }, source, point)).toBe(
+      false,
+    );
+    expect(weatherPointPending(null, null, point)).toBe(false);
   });
 });

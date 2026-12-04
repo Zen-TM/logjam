@@ -6,6 +6,7 @@ import {
   GAUGES,
   GAUGE_PREFIX,
   gaugeLatestPath,
+  gaugePageUrl,
   contractSectionKeys,
   parseGaugeLatest,
   type Gauge,
@@ -58,6 +59,16 @@ describe("GaugeView", () => {
     expect(screen.getByText(/Latest reading 1 h ago/)).toBeTruthy();
     expect(screen.getByText(GAUGES.copy.graph)).toBeTruthy();
     expect(screen.getByText(file.attribution)).toBeTruthy();
+  });
+
+  // Mutation: point the link at another gauge's id, or drop the new-tab
+  // attributes, and the panel opens the wrong station or replaces Logjam Web.
+  it("links to the gauge's own WaterNSW page", () => {
+    view(withFlow);
+    const link = screen.getByRole("link", { name: GAUGES.copy.viewOnSource });
+    expect(link.getAttribute("href")).toBe(gaugePageUrl(withFlow));
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
   });
 
   // Mutation: draw the × outside the heading's row, or whatever `onClose` says.

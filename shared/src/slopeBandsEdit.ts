@@ -16,13 +16,13 @@ const DEFAULT_INSERT_WIDTH = 10;
 // Replaced by the scale at once; only here so an insert is a valid band.
 const NEW_BAND_COLOUR = "#ff000080";
 
-/** The two ends of the shipped default ramp: what "Reset colours" goes back to. */
-export const DEFAULT_SLOPE_SCALE = {
-  start: RASTER_TEMPLATE_DEFAULTS.slope.bands[0].colour,
-  end: RASTER_TEMPLATE_DEFAULTS.slope.bands[
-    RASTER_TEMPLATE_DEFAULTS.slope.bands.length - 1
-  ].colour,
-};
+/**
+ * The shipped default bands, intervals and colours: what the editor's reset
+ * goes back to. A fresh copy each time, so an edit never reaches the defaults.
+ */
+export function defaultSlopeBands(): SlopeBand[] {
+  return RASTER_TEMPLATE_DEFAULTS.slope.bands.map((band) => ({ ...band }));
+}
 
 /**
  * The colours Logjam GPS offers for a scale end: a phone has no free colour

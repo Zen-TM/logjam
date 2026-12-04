@@ -56,8 +56,10 @@ describe("the point panel's weather map value", () => {
   it("reads the tile of the archive the map draws and decodes it", async () => {
     tiles.decoded = new Float32Array(256 * 256).fill(2.5);
     const { result } = renderHook(() => useWeatherPoint(source, point));
-    await waitFor(() => expect(result.current).not.toBeNull());
-    expect(result.current).toMatchObject({ layer: "rain", value: 2.5 });
+    expect(result.current.pending).toBe(true);
+    await waitFor(() => expect(result.current.reading).not.toBeNull());
+    expect(result.current.pending).toBe(false);
+    expect(result.current.reading).toMatchObject({ layer: "rain", value: 2.5 });
     expect(tiles.asked).toHaveLength(1);
     expect(tiles.asked[0]).toMatch(
       /^https:\/\/app\.example\/master\/weather\/v1\/runs\/.*\/rain\/000\.pmtiles#5\/29\/19$/,
@@ -71,7 +73,7 @@ describe("the point panel's weather map value", () => {
     const { result } = renderHook(() => useWeatherPoint(source, point));
     await waitFor(() => expect(tiles.asked).toHaveLength(1));
     await new Promise((r) => setTimeout(r));
-    expect(result.current).toBeNull();
+    expect(result.current.reading).toBeNull();
   });
 
   // Mutation: let a tile that will not decode throw out of the hook, and the
@@ -81,7 +83,7 @@ describe("the point panel's weather map value", () => {
     const { result } = renderHook(() => useWeatherPoint(source, point));
     await waitFor(() => expect(tiles.asked).toHaveLength(1));
     await new Promise((r) => setTimeout(r));
-    expect(result.current).toBeNull();
+    expect(result.current.reading).toBeNull();
     await expect(decodeWeatherTile(new Uint8Array([1]))).rejects.toThrow();
   });
 
@@ -93,14 +95,14 @@ describe("the point panel's weather map value", () => {
       ({ s, p }) => useWeatherPoint(s, p),
       { initialProps: { s: source, p: point } },
     );
-    await waitFor(() => expect(result.current).not.toBeNull());
+    await waitFor(() => expect(result.current.reading).not.toBeNull());
     rerender({ s: { ...source, shown: "later" }, p: point });
-    expect(result.current).not.toBeNull();
+    expect(result.current.reading).not.toBeNull();
     // Mutation: drop the coordinates from the held read, and the old point's
     // value shows at the new one.
     tiles.decoded = new Float32Array(256 * 256).fill(-32768);
     rerender({ s: source, p: { latitude: -33.6, longitude: 150.3 } });
-    expect(result.current).toBeNull();
+    expect(result.current.reading).toBeNull();
   });
 
   // Mutation: read while the overlay is off and the panel asks the CDN for a
@@ -108,7 +110,7 @@ describe("the point panel's weather map value", () => {
   it("reads nothing with the overlay off", async () => {
     const { result } = renderHook(() => useWeatherPoint(null, point));
     await new Promise((r) => setTimeout(r));
-    expect(result.current).toBeNull();
+    expect(result.current.reading).toBeNull();
     expect(tiles.asked).toEqual([]);
   });
 });

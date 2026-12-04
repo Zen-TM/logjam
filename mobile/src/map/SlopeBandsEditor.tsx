@@ -14,7 +14,6 @@ import {
   nextSlopeBandsEdit,
   removeSlopeBand,
   rgbaCssFromHex,
-  setSlopeScale,
   setSlopeScaleColour,
   setSlopeThreshold,
   setSlopeUpper,
@@ -22,7 +21,7 @@ import {
   slopeBoundaryError,
   slopeBoundaryRange,
   slopeScale,
-  DEFAULT_SLOPE_SCALE,
+  defaultSlopeBands,
   SLOPE_SCALE_COLOURS,
   type SlopeBand,
   type SlopeBandsEdit,
@@ -93,16 +92,8 @@ export function SlopeBandsEditor() {
       <Button
         compact
         variant="outlineAccent"
-        label={t`Reset colours`}
-        onPress={() =>
-          setBands(
-            setSlopeScale(
-              bands,
-              DEFAULT_SLOPE_SCALE.start,
-              DEFAULT_SLOPE_SCALE.end,
-            ),
-          )
-        }
+        label={t`Reset to defaults`}
+        onPress={() => setBands(defaultSlopeBands())}
       />
 
       <View style={styles.table}>

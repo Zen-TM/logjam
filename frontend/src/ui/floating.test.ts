@@ -17,13 +17,13 @@ describe("floatingPosition", () => {
   it("sits below the trigger, start-aligned, with the gap", () => {
     expect(
       floatingPosition(box(100, 100), size, viewport, "bottom-start"),
-    ).toEqual({ top: 148, left: 100 });
+    ).toMatchObject({ top: 148, left: 100, side: "bottom" });
   });
 
   it("end-aligns to the trigger's right edge", () => {
     expect(
       floatingPosition(box(100, 500), size, viewport, "bottom-end"),
-    ).toEqual({ top: 148, left: 340 });
+    ).toMatchObject({ top: 148, left: 340 });
   });
 
   it("flips above when there is no room below but room above", () => {
@@ -56,7 +56,104 @@ describe("floatingPosition", () => {
   it("never leaves the viewport margin", () => {
     expect(
       floatingPosition(box(10, 980), size, viewport, "bottom-start"),
-    ).toEqual({ top: 58, left: 792 });
+    ).toMatchObject({ top: 58, left: 792 });
+  });
+
+  // Mutation that turns it red: ignore `keep` (choose the side afresh each time).
+  it("keeps the side it first chose when the box grows", () => {
+    // Opened small below a trigger with room; grown too tall for below, there
+    // is room above for it: still below (and clamped), never flipped.
+    const first = floatingPosition(
+      box(400, 100),
+      { width: 200, height: 100 },
+      viewport,
+      "bottom-start",
+    );
+    expect(first.side).toBe("bottom");
+    const grown = floatingPosition(
+      box(400, 100),
+      { width: 200, height: 380 },
+      viewport,
+      "bottom-start",
+      8,
+      { keep: first.side },
+    );
+    expect(grown.side).toBe("bottom");
+    expect(grown.top).toBe(412); // clamped, still below the anchor top
+    // The same growth with no memory flips above: the jump being prevented.
+    expect(
+      floatingPosition(
+        box(400, 100),
+        { width: 200, height: 380 },
+        viewport,
+        "bottom-start",
+      ).side,
+    ).toBe("top");
+  });
+
+  it("keeps a horizontal side too", () => {
+    expect(
+      floatingPosition(box(100, 400), size, viewport, "right-start", 8, {
+        keep: "left",
+      }),
+    ).toMatchObject({ side: "left", left: 192 });
+  });
+
+  describe("capHeight", () => {
+    it("caps the height to the room on the chosen side", () => {
+      const placed = floatingPosition(
+        box(400, 100),
+        { width: 200, height: 700 },
+        viewport,
+        "bottom-start",
+        8,
+        { keep: "bottom", capHeight: true },
+      );
+      // 800 - 8 margin - 440 anchor bottom - 8 gap.
+      expect(placed).toMatchObject({
+        side: "bottom",
+        top: 448,
+        maxHeight: 344,
+      });
+    });
+
+    it("sits above its anchor, flush to the margin, when capped there", () => {
+      expect(
+        floatingPosition(
+          box(400, 100),
+          { width: 200, height: 700 },
+          viewport,
+          "top-start",
+          8,
+          { capHeight: true },
+        ),
+      ).toMatchObject({ side: "top", top: 8, maxHeight: 384 });
+    });
+
+    it("takes the roomier side when neither holds the box", () => {
+      expect(
+        floatingPosition(
+          box(600, 100),
+          { width: 200, height: 700 },
+          viewport,
+          "bottom-start",
+          8,
+          { capHeight: true },
+        ),
+      ).toMatchObject({ side: "top", maxHeight: 584 });
+    });
+
+    it("is not applied unless asked, nor beside an anchor", () => {
+      expect(
+        floatingPosition(box(400, 100), size, viewport, "bottom-start")
+          .maxHeight,
+      ).toBeNull();
+      expect(
+        floatingPosition(box(400, 100), size, viewport, "right-start", 8, {
+          capHeight: true,
+        }).maxHeight,
+      ).toBeNull();
+    });
   });
 });
 

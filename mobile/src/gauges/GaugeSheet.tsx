@@ -2,7 +2,7 @@
 // level, the flow where the gauge has one, how old the reading is, the week as
 // a chart, and the credit. Readings only; it never says what they mean.
 import { Fragment, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import {
   GAUGES,
   contractSectionKeys,
@@ -11,6 +11,7 @@ import {
   gaugeAges,
   gaugeDisplayName,
   gaugeFileNote,
+  gaugePageUrl,
   gaugeStats,
   gaugeWeekCharts,
   latestGaugeReading,
@@ -21,7 +22,7 @@ import {
   t,
 } from "@logjam/shared";
 
-import { makeStyles, muted, spacing } from "../theme";
+import { hitSlop, makeStyles, muted, spacing } from "../theme";
 import { BottomSheet, ProfileChart, StatGrid } from "../ui";
 
 const DAY_FORMAT = new Intl.DateTimeFormat("en-AU", {
@@ -102,8 +103,17 @@ export const GAUGE_SECTIONS: Record<
       </>
     ) : null;
   },
-  credit: ({ attribution, styles }) => (
-    <Text style={styles.note}>{attribution || GAUGES.copy.credit}</Text>
+  credit: ({ gauge, attribution, styles }) => (
+    <>
+      <Text style={styles.note}>{attribution || GAUGES.copy.credit}</Text>
+      <Pressable
+        accessibilityRole="link"
+        hitSlop={hitSlop}
+        onPress={() => void Linking.openURL(gaugePageUrl(gauge))}
+      >
+        <Text style={styles.link}>{GAUGES.copy.viewOnSource}</Text>
+      </Pressable>
+    </>
   ),
 };
 
@@ -140,5 +150,6 @@ export function GaugeSheet({
 const useStyles = makeStyles((theme, textRole) => ({
   stack: { gap: spacing(1.5) },
   note: { ...muted(theme, textRole.detail) },
+  link: { ...muted(theme, textRole.detail), textDecorationLine: "underline" },
   title: { ...textRole.rowTitle, color: theme.text },
 }));

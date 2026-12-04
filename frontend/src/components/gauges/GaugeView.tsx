@@ -7,6 +7,7 @@ import {
   gaugeAges,
   gaugeDisplayName,
   gaugeFileNote,
+  gaugePageUrl,
   gaugeStats,
   gaugeWeekCharts,
   latestGaugeReading,
@@ -92,7 +93,17 @@ export function GaugeView({
         </section>
       ) : null,
     credit: () => (
-      <p className={classes.credit}>{attribution || GAUGES.copy.credit}</p>
+      <>
+        <p className={classes.credit}>{attribution || GAUGES.copy.credit}</p>
+        <a
+          className={classes.link}
+          href={gaugePageUrl(gauge)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {GAUGES.copy.viewOnSource}
+        </a>
+      </>
     ),
   };
   return (

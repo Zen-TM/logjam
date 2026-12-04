@@ -5,36 +5,7 @@
       "about": "About the weather map",
       "hue": "#818cff",
       "intro": "ECMWF's forecast, coloured by what you pick. Drag the bar on the map to move through the week; past rain is the model's estimate of what fell, not a gauge's.",
-      "rows": [
-        {
-          "label": "0.2 mm/h",
-          "colour": "#cbcbff"
-        },
-        {
-          "label": "1 mm/h",
-          "colour": "#818cff"
-        },
-        {
-          "label": "2.5 mm/h",
-          "colour": "#40cfc2"
-        },
-        {
-          "label": "5 mm/h",
-          "colour": "#ffde38"
-        },
-        {
-          "label": "10 mm/h",
-          "colour": "#ffa133"
-        },
-        {
-          "label": "20 mm/h",
-          "colour": "#eb2e2e"
-        },
-        {
-          "label": "40 mm/h",
-          "colour": "#8e2634"
-        }
-      ],
+      "rows": [],
       "choice": {
         "label": "Show",
         "options": [

@@ -40,8 +40,18 @@ export const GAUGES = {
     failed: t`River gauges couldn't be loaded.`,
     // Only if the file's own attribution is blank: the credit is never dropped.
     credit: t`© State of New South Wales through WaterNSW`,
+    // The link under the credit, to the gauge's own page (`gaugePageUrl`).
+    viewOnSource: t`View on WaterNSW`,
   },
 } as const satisfies ScreenContract;
+
+/**
+ * The gauge's own page on WaterNSW's real-time data site: a gauge's `id` is
+ * its WaterNSW station number. Checked in a browser against station 212260.
+ * Guard: gauges.test.ts ("gaugePageUrl").
+ */
+export const gaugePageUrl = (gauge: Pick<Gauge, "id">): string =>
+  `https://realtimedata.waternsw.com.au/water.stm?ppbm=${encodeURIComponent(gauge.id)}&rs&1&rslf_org`;
 
 const DAY_MS = 86_400_000;
 /** A gauge older than this has "no recent reading" (the file holds 7 days). */

@@ -1556,6 +1556,40 @@ describe("the map point panel", () => {
     ).toBe("24 km/h from the SW");
   });
 
+  // Mutation: drop the pending branches, and a panel drawn before its slope
+  // and weather figures arrive is a row shorter, then grows and jumps.
+  it("holds a late row's place until its figure arrives, then drops it if none comes", () => {
+    const keys = (input: Partial<Parameters<typeof mapPointFacts>[0]>) =>
+      mapPointFacts({
+        point,
+        elevation: { state: "checking" },
+        from: null,
+        ...input,
+      });
+    const waiting = keys({ slopePending: true, weatherMapPending: "rain" });
+    expect(waiting.map((fact) => fact.key)).toEqual(
+      expect.arrayContaining(["slope", "weatherMap"]),
+    );
+    expect(waiting.find((fact) => fact.key === "slope")?.value).toBe(
+      MAP_POINT.copy.elevationChecking,
+    );
+    expect(waiting.find((fact) => fact.key === "weatherMap")).toMatchObject({
+      label: "Rain",
+      note: MAP_POINT.copy.weatherMapHint,
+    });
+    // The figure, once known, takes the placeholder's place and key.
+    const settled = keys({
+      slopeDegrees: 12,
+      slopePending: true,
+      weatherMapPending: null,
+    });
+    expect(settled.filter((fact) => fact.key === "slope")).toEqual([
+      expect.objectContaining({ value: "12°" }),
+    ]);
+    // No figure after all: the row is gone.
+    expect(keys({}).map((fact) => fact.key)).not.toContain("slope");
+  });
+
   it("keeps its sections and facts in step", () => {
     const keys = MAP_POINT.sections.map((section) => section.key);
     const facts = mapPointFacts({

@@ -1,4 +1,4 @@
-import type { GridReferencePart } from "@logjam/shared";
+import { lastStatIsAlone, type GridReferencePart } from "@logjam/shared";
 
 import { Icon } from "./Icon";
 import classes from "./Stats.module.css";
@@ -114,15 +114,19 @@ function StatText({ stat }: { stat: Stat }) {
 }
 
 /** Headline numbers in a two-column grid, each a label over its value. A
- *  definition list, so each value is read with the words that name it. */
+ *  definition list, so each value is read with the words that name it. A last
+ *  stat that would sit alone in its row takes the whole row. */
 export function StatGrid({ stats }: { stats: readonly Stat[] }) {
+  const loneLast = lastStatIsAlone(stats);
   return (
     <dl className={classes.grid}>
-      {stats.map((stat) => (
+      {stats.map((stat, index) => (
         <div
           key={stat.label}
           className={classes.cell}
-          data-span={stat.span || undefined}
+          data-span={
+            stat.span || (loneLast && index === stats.length - 1) || undefined
+          }
         >
           <dt className={classes.statLabel}>{stat.label}</dt>
           <dd className={classes.statValue}>

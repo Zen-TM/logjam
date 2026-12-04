@@ -1,6 +1,6 @@
 import { Fragment, type CSSProperties } from "react";
 import {
-  DEFAULT_SLOPE_SCALE,
+  defaultSlopeBands,
   MAP_TERRAIN,
   hasSlopeScaleEnd,
   insertSlopeBand,
@@ -135,10 +135,8 @@ export default function SlopeSettings({ value, onChange }: Props) {
           compact
           variant="outline"
           className={styles.scaleReset}
-          onClick={() =>
-            setScale(DEFAULT_SLOPE_SCALE.start, DEFAULT_SLOPE_SCALE.end)
-          }
-        >{t`Reset colours`}</Button>
+          onClick={() => commitBands(defaultSlopeBands())}
+        >{t`Reset to defaults`}</Button>
       </div>
 
       <div className={styles.bandTable}>

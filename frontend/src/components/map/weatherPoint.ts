@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   demArchive,
+  weatherPointPending,
   weatherPointReading,
   weatherPointShown,
   type WeatherPointRead,
@@ -35,14 +36,15 @@ export const readWeatherPoint = (
 
 /**
  * What the Weather overlay draws at the point, for the layer and step it is
- * drawing now: null with the overlay off, until it is read, where it has no
- * value, and when the archive will not answer. A failure is not shown and not
- * logged: the error could carry the archive's URL, and the row is an extra.
+ * drawing now: a null `reading` with the overlay off, until it is read, where
+ * it has no value, and when the archive will not answer; `pending` is true
+ * while it is still being read. A failure is not shown and not logged: the
+ * error could carry the archive's URL, and the row is an extra.
  */
 export function useWeatherPoint(
   source: WeatherPointSource | null,
   point: MapPointCoord,
-): WeatherPointReading | null {
+): { reading: WeatherPointReading | null; pending: boolean } {
   const [read, setRead] = useState<WeatherPointRead | null>(null);
   const { latitude, longitude } = point;
   useEffect(() => {
@@ -58,5 +60,8 @@ export function useWeatherPoint(
       live = false;
     };
   }, [source, latitude, longitude]);
-  return weatherPointShown(read, source, { latitude, longitude });
+  return {
+    reading: weatherPointShown(read, source, { latitude, longitude }),
+    pending: weatherPointPending(read, source, { latitude, longitude }),
+  };
 }

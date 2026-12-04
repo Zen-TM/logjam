@@ -10,14 +10,13 @@ import { FIRE_RAMP, fireLegendRows } from "./fireHistory.js";
 import { REGIONS, layerIn, type Region } from "./regions.js";
 import type { OverlayTerrainKey } from "./terrain.js";
 import {
-  WEATHER_LAYER_DEFAULT,
   WEATHER_LAYERS,
   WEATHER_MAP,
   WEATHER_TOTALS_CHIP,
   isWeatherTotal,
   weatherChip,
   weatherChipLayer,
-  weatherLegendRows,
+  weatherScale,
 } from "./weatherMap.js";
 
 export type OverlayLegend = {
@@ -30,19 +29,12 @@ export type OverlayLegend = {
   /** What the colours mean, first in the legend. */
   intro: string;
   /**
-   * The key, a swatch per row, in the order the legend lists them: the
-   * colour, with `pattern` (an image drawn at `COVERAGE_HATCH_PIXEL_RATIO`)
-   * over it. Logjam Web draws it at the map's scale; Logjam GPS's RN `Image`
+   * The key, a swatch per row, in the order the legend lists them (none for
+   * Weather, whose key is its bar's scale): the colour, with `pattern` (an
+   * image drawn at `COVERAGE_HATCH_PIXEL_RATIO`) over it. Logjam Web draws it at the map's scale; Logjam GPS's RN `Image`
    * tiles it at device pixels, so its swatch is finer than its map.
    */
   rows: readonly { label: string; colour: string; pattern?: string }[];
-  /**
-   * The key for a value of `choice`, where the key changes with it (Weather's
-   * layer); `rows` is the default choice's.
-   */
-  rowsFor?: (
-    choice: string | undefined,
-  ) => readonly { label: string; colour: string }[];
   /**
    * A setting of what the overlay draws, picked at the top of its legend and
    * named under its row: Coverage's carrier. The value is the client's.
@@ -98,14 +90,11 @@ export function overlayLegends(
       weather: {
         title: copy.weather,
         about: copy.weatherAbout,
-        hue: weatherLegendRows("rain")[1]!.colour,
+        hue: weatherScale("rain")[1]!.colour,
         intro: copy.weatherLegend,
-        rows: weatherLegendRows(WEATHER_LAYER_DEFAULT),
-        rowsFor: (choice) =>
-          weatherLegendRows(
-            WEATHER_LAYERS.find((l) => l.key === choice)?.key ??
-              WEATHER_LAYER_DEFAULT,
-          ),
+        // The key is the weather bar's colour scale on the map, not repeated
+        // here. Guard: weatherMap.test.ts ("the Weather legend").
+        rows: [],
         choice: {
           label: copy.weatherLayer,
           options: [
@@ -183,14 +172,6 @@ export function overlayLegends(
 export const OVERLAY_LEGENDS = overlayLegends(REGIONS[0]) as Readonly<
   Record<OverlayTerrainKey, OverlayLegend>
 >;
-
-/** The key `legend` shows for `choice`: its own for that value, if it has one. */
-export function overlayLegendRows(
-  legend: OverlayLegend,
-  choice: string | null | undefined,
-): OverlayLegend["rows"] {
-  return legend.rowsFor?.(choice ?? undefined) ?? legend.rows;
-}
 
 /**
  * Whether `legend`'s row offers its choice (one button that opens the legend)
