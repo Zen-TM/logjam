@@ -211,16 +211,18 @@ import {
   POV_DEADBAND_DEG,
   EMPTY_FIELD_WINDOW,
   NO_COMPASS_CALIBRATION,
+  NO_FIELD_INTERFERENCE,
   addFieldSample,
-  createCompassProbeSchedule,
+  compassProbeDelayMs,
   compassProbeIsUrgent,
   createHeadingFilter,
   declinationNeedsRefresh,
   deviceSampleTimeMs,
+  fieldProbeIsUrgent,
   fieldStrengthUt,
   foldCompassProbe,
+  foldFieldProbe,
   headingFromDeviceRotation,
-  magneticInterference,
   publishCompassProbe,
   headingSettled,
   learnDeclination,
@@ -244,7 +246,15 @@ import {
 } from "./CompassStrip";
 import { isCompassEnabled } from "./compassPreference";
 import {
+  dismissCompassWarning,
+  dismissedCompassWarnings,
+  compassProbesUrgent,
+  visibleCompassWarning,
+  type CompassWarning,
+} from "./compassWarnings";
+import {
   MARKER_COLORS,
+  isCompassWarningsEnabled,
   isNorthUpLocked,
   isScaleBarEnabled,
   isSpeedElevationEnabled,
@@ -313,6 +323,7 @@ import {
   Icon,
   MapBanner,
   NavReadout,
+  IconButton,
   Notice,
   holdTick,
   TextField,
@@ -1366,6 +1377,9 @@ export function MapScreen({
   const [speedElevationEnabled, setSpeedElevationEnabled] = useState(
     isSpeedElevationEnabled,
   );
+  const [compassWarningsEnabled, setCompassWarningsEnabled] = useState(
+    isCompassWarningsEnabled,
+  );
   /** Mirror for `noteReadoutFix`, memoised once — see `dotWantedRef`. */
   const speedElevationEnabledRef = useRef(speedElevationEnabled);
   useLayoutEffect(() => {
@@ -1382,6 +1396,7 @@ export function MapScreen({
       setNorthReference(readNorthReference());
       setScaleBarEnabled(isScaleBarEnabled());
       setSpeedElevationEnabled(isSpeedElevationEnabled());
+      setCompassWarningsEnabled(isCompassWarningsEnabled());
     }, []),
   );
   // Follow modes: follow recenters on each fix (north-up); course-up
@@ -4419,19 +4434,37 @@ export function MapScreen({
   const [compassCalibration, setCompassCalibration] = useState(
     NO_COMPASS_CALIBRATION,
   );
-  // The verdict, not the window: a boolean that has not changed bails out of the
-  // render, where a fresh window object re-rendered the map every probe.
-  const [fieldInterference, setFieldInterference] = useState(false);
-  // In the dep array so the cadence changes with the verdict. It flips at most
-  // once per transition, and the restart's immediate probe is exactly what a
-  // transition wants.
-  const compassProbeUrgent = compassProbeIsUrgent(compassCalibration);
+  // The verdict, not the window: `foldFieldProbe` hands back the same object
+  // while it has not changed, where a fresh window object re-rendered the map
+  // every probe.
+  const [fieldInterference, setFieldInterference] = useState(
+    NO_FIELD_INTERFERENCE,
+  );
+  // Module state behind it, so a dismissal outlives this screen remounting.
+  const [dismissedWarnings, setDismissedWarnings] = useState(
+    dismissedCompassWarnings,
+  );
+  const dismissWarning = useCallback((warning: CompassWarning) => {
+    setDismissedWarnings(dismissCompassWarning(warning));
+  }, []);
+  // The verdicts the probe folds into, and the switch it reads, as refs: the
+  // cadence follows the verdict from inside the effect, so a verdict change
+  // never restarts it (a restart probes at once, and a reading that flips either
+  // side of a threshold would then probe back to back).
+  const compassCalibrationRef = useRef(NO_COMPASS_CALIBRATION);
+  const fieldInterferenceRef = useRef(NO_FIELD_INTERFERENCE);
+  const compassWarningsEnabledRef = useRef(compassWarningsEnabled);
+  useLayoutEffect(() => {
+    compassWarningsEnabledRef.current = compassWarningsEnabled;
+  });
   useEffect(() => {
     if (!sensorsActive || !headingWanted) return;
     let live = true;
     let subscription: Location.LocationSubscription | null = null;
     let fieldProbe: { remove: () => void } | null = null;
     let closeAt: ReturnType<typeof setTimeout> | undefined;
+    let repeat: ReturnType<typeof setTimeout> | undefined;
+    let urgentProbes = 0;
 
     const probe = () => {
       // Never two at once, and never one left open: each probe closes its own
@@ -4459,11 +4492,30 @@ export function MapScreen({
         if (!live) return;
         // Heard nothing at all? Say nothing. A phone lying still emits no
         // heading events, and silence is not a fault.
-        setCompassCalibration((current) => foldCompassProbe(current, best));
-        setFieldInterference(magneticInterference(field));
+        compassCalibrationRef.current = foldCompassProbe(
+          compassCalibrationRef.current,
+          best,
+        );
+        fieldInterferenceRef.current = foldFieldProbe(
+          fieldInterferenceRef.current,
+          field,
+        );
+        setCompassCalibration(compassCalibrationRef.current);
+        setFieldInterference(fieldInterferenceRef.current);
         // ...and where Settings can read it, so "is my compass all right" has
         // an answer somewhere on the device.
         publishCompassProbe(best, field);
+        // The next probe waits as long as the verdict just reached says.
+        const urgent = compassProbesUrgent({
+          enabled: compassWarningsEnabledRef.current,
+          interferenceUrgent: fieldProbeIsUrgent(fieldInterferenceRef.current),
+          calibrationUrgent: compassProbeIsUrgent(
+            compassCalibrationRef.current,
+          ),
+          dismissed: dismissedCompassWarnings(),
+        });
+        urgentProbes = urgent ? urgentProbes + 1 : 0;
+        repeat = setTimeout(probe, compassProbeDelayMs(urgent, urgentProbes));
       }, COMPASS_PROBE_WINDOW_MS);
       void (async () => {
         const { status } = await Location.getForegroundPermissionsAsync().catch(
@@ -4485,13 +4537,7 @@ export function MapScreen({
       })();
     };
 
-    const schedule = createCompassProbeSchedule(compassProbeUrgent);
-    let repeat: ReturnType<typeof setTimeout>;
-    const next = () => {
-      probe();
-      repeat = setTimeout(next, schedule.nextDelayMs());
-    };
-    next();
+    probe();
     return () => {
       live = false;
       clearTimeout(repeat);
@@ -4501,7 +4547,7 @@ export function MapScreen({
       fieldProbe?.remove();
       fieldProbe = null;
     };
-  }, [sensorsActive, headingWanted, compassProbeUrgent]);
+  }, [sensorsActive, headingWanted]);
 
   const handleLocateMe = useCallback(async () => {
     if (!(await ensureForegroundLocationPermission())) return;
@@ -5290,6 +5336,23 @@ export function MapScreen({
       : t`No saved map here.`;
   })();
 
+  const compassWarning = visibleCompassWarning({
+    enabled: compassWarningsEnabled && headingWanted,
+    interference: fieldInterference.warning,
+    calibration: compassCalibration.warning,
+    dismissed: dismissedWarnings,
+  });
+  // A ×, not a tap on the notice or a swipe: a swipe would fight panning the map.
+  const dismissCompassWarningButton = (warning: CompassWarning) => (
+    <IconButton
+      icon="close"
+      accessibilityLabel={t`Hide this warning`}
+      color={theme.text}
+      size={16}
+      compact
+      onPress={() => dismissWarning(warning)}
+    />
+  );
   const geoPdfNoticeText = misalignedGeoPdfNotice(
     readyGeoPdfImports,
     viewportBbox,
@@ -6179,16 +6242,19 @@ export function MapScreen({
             magnetometer, so "the other map app agrees" is not reassurance. The
             arrow, the tape and course-up are all as wrong as each other, which
             is why this sits with the map's own notices rather than next to any
-            one of them. Clears itself on the next probe that reads clean. */}
-        {headingWanted && fieldInterference ? (
+            one of them. Clears itself on the next probe that reads clean; the ×
+            hides it until Logjam GPS next starts. */}
+        {compassWarning === "interference" ? (
           <Notice
             icon="warning"
             tone="warning"
+            action={dismissCompassWarningButton("interference")}
           >{t`Magnetic interference — move the phone away from metal`}</Notice>
-        ) : headingWanted && compassCalibration.warning ? (
+        ) : compassWarning === "calibration" ? (
           <Notice
             icon="warning"
             tone="warning"
+            action={dismissCompassWarningButton("calibration")}
           >{t`Compass needs calibrating — wave the phone in a figure 8`}</Notice>
         ) : null}
 

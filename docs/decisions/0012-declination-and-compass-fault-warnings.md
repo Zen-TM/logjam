@@ -74,7 +74,8 @@ own notice stack whenever accuracy is LOW or UNRELIABLE.
   the user has just waved the phone in a figure of eight and is watching to see
   whether it worked. The probe cadence follows the same rule
   (`compassProbeIsUrgent`): seconds while a warning is up or being confirmed, two
-  minutes otherwise.
+  minutes otherwise (updated 2026-12-04: also two minutes while the warnings are
+  switched off or dismissed, `compassProbesUrgent`; see the update below).
 - **The accuracy is only reachable through `expo-location`.** `expo-sensors`
   discards it (`onAccuracyChanged` is `= Unit` in `DeviceMotionModule.kt` and
   `SensorProxy.kt`); expo-location keeps it (`LocationModule.kt:851-852`) and
@@ -106,7 +107,7 @@ is wrong and every indicator says fine. Verified in the field: a magnet threw
 the bearing ~90° while both our banner and the system compass app reported high
 accuracy.
 - The check that survives it is field STRENGTH, because direction has no known
-  correct answer and magnitude does (`magneticInterference`): about 57 µT in NSW
+  correct answer and magnitude does (`fieldOffUt`, `foldFieldProbe`): about 57 µT in NSW
   (`NSW_FIELD_STRENGTH_UT`), from `expo-sensors`' `Magnetometer` in the same
   probe window — one sensor, and NO location permission, unlike the accuracy
   probe beside it.
@@ -115,9 +116,25 @@ accuracy.
   whichever way the phone points, so a strength that SWINGS while the user turns
   is a fault even when every individual reading is plausible. That catches a
   disturbance whose magnitude happens to land in the band.
-- `FIELD_STRENGTH_TOLERANCE_UT` is provisional and deliberately generous — every
-  false positive trains the user to ignore the banner. Tune it from the
-  diagnostics line, not from arithmetic.
+- `FIELD_WARN_BEYOND_UT` and `FIELD_CLEAR_WITHIN_UT` are provisional and
+  deliberately generous — every false positive trains the user to ignore the
+  banner. Tune them from the diagnostics line, not from arithmetic.
+  (updated 2026-12-04: one `FIELD_STRENGTH_TOLERANCE_UT` of 20 µT became these
+  two; see the update below.)
+- **Update 2026-12-04: interference needs sustained probes to appear, and a
+  margin to clear.** One bad probe used to set the banner and one good probe
+  cleared it, so a city street showed it almost always. `foldFieldProbe` now
+  needs `FIELD_BAD_PROBES_TO_WARN` consecutive probes more than
+  `FIELD_WARN_BEYOND_UT` (30 µT) off, and clears only on a probe within
+  `FIELD_CLEAR_WITHIN_UT` (20 µT); a probe between the two holds the verdict.
+  Interference probes at the urgent cadence while confirming or shown, like
+  calibration, unless the switch below is off or that warning is dismissed
+  (`compassProbesUrgent`). `COMPASS_BAD_PROBES_TO_WARN` went from 3 to 5 for the same
+  reason (the contaminated accuracy flickers between LOW and MEDIUM). Each
+  warning has a × that hides it until Logjam GPS next starts (in memory,
+  `compassWarnings.ts`), and Settings → Map has a "Compass warnings" switch
+  (`isCompassWarningsEnabled`, on by default) that hides both. Everything else
+  above stands.
 
 **Settings → Map reports what the compass is actually doing**
 (`compassDiagnostics`, published by the map's probe through
@@ -134,7 +151,8 @@ change to a compass threshold should be made from that line.
   silently 90° wrong if that lock is ever lifted on a landscape-natural device),
   and past 90° of pitch the azimuth flips 180° (MapLibre's own engine re-remaps
   at ±45°; we do not). Tilt also amplifies orientation noise by 1/cos(pitch).
-- **Neutral:** `FIELD_STRENGTH_TOLERANCE_UT` is provisional.
+- **Neutral:** `FIELD_WARN_BEYOND_UT` and `FIELD_CLEAR_WITHIN_UT` are provisional
+  (updated 2026-12-04).
 
 ## Alternatives considered
 
