@@ -1048,9 +1048,20 @@ export function MapScreen({
   const [searchPin, setSearchPin] = useState<SearchPin | null>(null);
   // Declared up here: lower down, the React Compiler lint rejects the
   // callbacks that close over these setters as missing dependencies.
+  /** One place's verbs, from its pin. */
   const [optionsPlaceId, setOptionsPlaceId] = useState<string | null>(null);
+  /** A just-dropped marker the toast's "Name it" opens in the edit form. */
   const [namingPlaceId, setNamingPlaceId] = useState<string | null>(null);
+  /** A recorded line's own verbs, from the map (DESIGN.md: the same object
+   *  wherever it is listed) — what a TAP on the line opens, with the stats a
+   *  sub-mode one row in. Held as an id, so an edit made inside the sheet
+   *  re-renders it rather than showing the copy the line was tapped with. */
   const [optionsTrackId, setOptionsTrackId] = useState<string | null>(null);
+  /**
+   * An imported file's own verbs, from the map. Held as an id for the same
+   * reason a track's is: the row comes from `useVectorImports`, so a rename or
+   * a visibility flip made inside the sheet re-renders it.
+   */
   const [optionsImportId, setOptionsImportId] = useState<string | null>(null);
   const [tappedTerrain, askTerrainAt] = useTappedTerrainFacts(
     artifacts,
@@ -2684,7 +2695,6 @@ export function MapScreen({
   /** The two verbs that need a FORM. Each is a sheet of its own, so the
    *  options sheet closes before one opens (DESIGN.md). */
   const [editingPlace, setEditingPlace] = useState<MirrorPlace | null>(null);
-  /** A just-dropped marker the toast's "Name it" opens in the edit form. */
   const namingPlace =
     (places.data ?? []).find((row) => row.id === namingPlaceId) ?? null;
   const [loggingPlace, setLoggingPlace] = useState<MirrorPlace | null>(null);
@@ -2693,16 +2703,7 @@ export function MapScreen({
     null,
   );
 
-  /** A recorded line's own verbs, from the map (DESIGN.md: the same object
-   *  wherever it is listed) — what a TAP on the line opens, with the stats a
-   *  sub-mode one row in. Held as an id, so an edit made inside the sheet
-   *  re-renders it rather than showing the copy the line was tapped with. */
   const [recordingSheetOpen, setRecordingSheetOpen] = useState(false);
-  /**
-   * An imported file's own verbs, from the map. Held as an id for the same
-   * reason a track's is: the row comes from `useVectorImports`, so a rename or
-   * a visibility flip made inside the sheet re-renders it.
-   */
   /** When the track in the options sheet was at the spot tapped to open it. */
   const [optionsTrackPasses, setOptionsTrackPasses] = useState<TrackPass[]>([]);
   const handleTrackPress = useCallback<TrackPressHandler>(

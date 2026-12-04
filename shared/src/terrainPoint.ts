@@ -11,21 +11,30 @@
 // PRIVACY: a point is a precise wilderness coordinate and a tile index a
 // coarse location. The tile selects a byte range of an archive of ours; nothing
 // here logs, and a failure is returned as null without its message, which
-// could carry the archive's URL.
+// could carry the archive's URL. Guard: terrainPoint.test.ts ("logs nothing,
+// even when the archive cannot be read").
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import type { Source } from "pmtiles";
 
-import { type CarrierId, coverageNameOf, polygonHolds } from "./coverage.js";
+import {
+  type CarrierId,
+  coverageCarrierHere,
+  coverageNameOf,
+  polygonHolds,
+} from "./coverage.js";
 import { demArchive, forgetDemArchive } from "./demSources.js";
 import { demTileCoordinates } from "./demTiles.js";
 import { fireNameOf } from "./fireHistory.js";
 import { landNameOf } from "./land.js";
-import type {
-  CoverageArchive,
-  FireArchive,
-  LandArchive,
-  TerrainArchive,
+import { wrapLon } from "./placeGeo.js";
+import {
+  layerIn,
+  regionAt,
+  type CoverageArchive,
+  type FireArchive,
+  type LandArchive,
+  type TerrainArchive,
 } from "./regions.js";
 
 /** Where to read an archive from: a URL, or a runtime's `Source` over a saved file. */
@@ -131,4 +140,62 @@ export async function coverageAtPoint(
     carrier,
     at,
   );
+}
+
+export type TerrainPointFacts = {
+  land: string | null;
+  fire: string | null;
+  coverage: string | null;
+};
+
+/** Where a layer's archive is read from at the point, and to what zoom; null for nowhere. */
+export type TerrainPointSources = (
+  layer: "land" | "fire" | "coverage",
+  archive: TerrainArchive,
+) => { archive: TerrainPointArchive; zoom: number } | null;
+
+/**
+ * The three figures at `at` ([lng, lat]), each a promise that settles on its
+ * own (a slow archive holds back no other row) and is null where the region
+ * holding the point lacks the layer, `sourceOf` has no source, nothing is
+ * there, or the archive cannot be read. Coverage needs a carrier the region
+ * lists (`coverageCarrierHere` of the user's stored pick). Both clients call
+ * this and differ only in `sourceOf`.
+ * Guard: terrainPoint.test.ts ("terrainPointFacts").
+ */
+export function terrainPointFacts(
+  at: readonly [number, number],
+  storedCarrier: CarrierId | null,
+  sourceOf: TerrainPointSources,
+): { [K in keyof TerrainPointFacts]: Promise<string | null> } {
+  // A duplicate world copy of the map reports a longitude outside [-180, 180).
+  const here: [number, number] = [wrapLon(at[0]), at[1]];
+  const region = regionAt(here[0], here[1]);
+  const carrier = coverageCarrierHere(region, storedCarrier);
+  const land = layerIn(region, "land");
+  const fire = layerIn(region, "fire");
+  const coverage = layerIn(region, "coverage");
+  const landSource = land && sourceOf("land", land);
+  const fireSource = fire && sourceOf("fire", fire);
+  const coverageSource = coverage && carrier && sourceOf("coverage", coverage);
+  return {
+    land:
+      land && landSource
+        ? landAtPoint(land, landSource.archive, landSource.zoom, here)
+        : Promise.resolve(null),
+    fire:
+      fire && fireSource
+        ? fireAtPoint(fire, fireSource.archive, fireSource.zoom, here)
+        : Promise.resolve(null),
+    coverage:
+      coverage && carrier && coverageSource
+        ? coverageAtPoint(
+            coverage,
+            carrier,
+            coverageSource.archive,
+            coverageSource.zoom,
+            here,
+          )
+        : Promise.resolve(null),
+  };
 }

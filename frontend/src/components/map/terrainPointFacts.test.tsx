@@ -2,36 +2,39 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NSW_REGION, terrainPointZoom } from "@logjam/shared";
 
-const read = vi.hoisted(() => ({
-  land: vi.fn(),
-  fire: vi.fn(),
-  coverage: vi.fn(),
-}));
+const lookup = vi.hoisted(() => vi.fn());
 vi.mock("@logjam/shared", async (orig) => ({
   ...(await orig<typeof import("@logjam/shared")>()),
-  landAtPoint: read.land,
-  fireAtPoint: read.fire,
-  coverageAtPoint: read.coverage,
+  terrainPointFacts: lookup,
 }));
 
 import { useTerrainPointFacts } from "./terrainPointFacts";
 
-const { land, fire, coverage } = NSW_REGION.terrain;
+const { land, coverage } = NSW_REGION.terrain;
 // Made up, inside NSW.
 const point = { latitude: -33.7, longitude: 150.3 };
-const origin = window.location.origin;
+
+const rows = (
+  land: string | null,
+  fire: string | null,
+  cover: string | null,
+) => ({
+  land: Promise.resolve(land),
+  fire: Promise.resolve(fire),
+  coverage: Promise.resolve(cover),
+});
 
 afterEach(() => {
   vi.resetAllMocks();
 });
 
 describe("useTerrainPointFacts", () => {
-  // Mutation: read the archive of another path or zoom, swap the lng/lat, or
-  // forget the carrier, and a row names the wrong ground or network.
-  it("reads each archive of the region holding the point, at its deepest zoom", async () => {
-    read.land.mockResolvedValue("State forest");
-    read.fire.mockResolvedValue("Wildfire, Dec 2019");
-    read.coverage.mockResolvedValue("Optus: no mobile reception");
+  // Mutation: swap the lng/lat, drop the stored carrier, or read an archive of
+  // another origin or zoom, and a row names the wrong ground or network.
+  it("asks the shared lookup for the point, the stored carrier and our own origin's archives", async () => {
+    lookup.mockReturnValue(
+      rows("State forest", "Wildfire, Dec 2019", "Optus: no mobile reception"),
+    );
     const { result } = renderHook(() => useTerrainPointFacts(point, "optus"));
     await waitFor(() =>
       expect(result.current).toEqual({
@@ -40,57 +43,27 @@ describe("useTerrainPointFacts", () => {
         coverage: "Optus: no mobile reception",
       }),
     );
-    const at = [150.3, -33.7];
-    expect(read.land).toHaveBeenCalledWith(
-      land,
-      `${origin}/${land.archivePath}`,
-      terrainPointZoom(land),
-      at,
+    const [at, carrier, sourceOf] = lookup.mock.calls[0]!;
+    expect(at).toEqual([150.3, -33.7]);
+    expect(carrier).toBe("optus");
+    expect(sourceOf("land", land)).toEqual({
+      archive: `${window.location.origin}/${land.archivePath}`,
+      zoom: terrainPointZoom(land),
+    });
+    expect(sourceOf("coverage", coverage).archive).toBe(
+      `${window.location.origin}/${coverage.archivePath}`,
     );
-    expect(read.fire).toHaveBeenCalledWith(
-      fire,
-      `${origin}/${fire.archivePath}`,
-      terrainPointZoom(fire),
-      at,
-    );
-    expect(read.coverage).toHaveBeenCalledWith(
-      coverage,
-      "optus",
-      `${origin}/${coverage.archivePath}`,
-      terrainPointZoom(coverage),
-      at,
-    );
-  });
-
-  // Mutation: read Coverage with no carrier picked, and the lookup answers
-  // for a network nobody chose.
-  it("reads no coverage until a carrier is picked", async () => {
-    read.land.mockResolvedValue(null);
-    read.fire.mockResolvedValue(null);
-    renderHook(() => useTerrainPointFacts(point, null));
-    await waitFor(() => expect(read.land).toHaveBeenCalled());
-    expect(read.coverage).not.toHaveBeenCalled();
-  });
-
-  // Mutation: use the map's region in view (or NSW) instead of the point's,
-  // and a point in another region is read against NSW's archives.
-  it("reads nothing where no region holds the point", async () => {
-    renderHook(() =>
-      useTerrainPointFacts({ latitude: 0, longitude: -30 }, "optus"),
-    );
-    await new Promise((r) => setTimeout(r));
-    expect(read.land).not.toHaveBeenCalled();
-    expect(read.fire).not.toHaveBeenCalled();
-    expect(read.coverage).not.toHaveBeenCalled();
   });
 
   // Mutation: drop the `live` flag, and a reply for a point the panel has left
   // lands on the next point's rows.
   it("drops an answer for a point it has moved off", async () => {
     let answer: (value: string) => void = () => {};
-    read.land.mockReturnValueOnce(new Promise((r) => (answer = r)));
-    read.land.mockResolvedValue(null);
-    read.fire.mockResolvedValue(null);
+    lookup.mockReturnValueOnce({
+      ...rows(null, null, null),
+      land: new Promise((r) => (answer = r)),
+    });
+    lookup.mockReturnValue(rows(null, null, null));
     const { result, rerender } = renderHook(
       ({ latitude }) =>
         useTerrainPointFacts({ latitude, longitude: 150.3 }, null),
@@ -100,5 +73,25 @@ describe("useTerrainPointFacts", () => {
     answer("State forest");
     await new Promise((r) => setTimeout(r));
     expect(result.current.land).toBeNull();
+  });
+
+  // Mutation: key the answers by the point alone, and a carrier changed while
+  // the panel stays open shows the old network's coverage until the new one
+  // is read (or for good, if the new one has none).
+  it("shows no old coverage once the carrier changes", async () => {
+    lookup.mockReturnValueOnce(rows(null, null, "Optus: mobile reception"));
+    lookup.mockReturnValue({
+      ...rows(null, null, null),
+      coverage: new Promise(() => undefined),
+    });
+    const { result, rerender } = renderHook(
+      ({ carrier }) => useTerrainPointFacts(point, carrier),
+      { initialProps: { carrier: "optus" as "optus" | "telstra" } },
+    );
+    await waitFor(() =>
+      expect(result.current.coverage).toBe("Optus: mobile reception"),
+    );
+    rerender({ carrier: "telstra" });
+    expect(result.current.coverage).toBeNull();
   });
 });

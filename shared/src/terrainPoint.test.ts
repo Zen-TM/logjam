@@ -28,6 +28,7 @@ import {
   coverageAtPoint,
   fireAtPoint,
   landAtPoint,
+  terrainPointFacts,
   terrainPointZoom,
 } from "./terrainPoint.js";
 
@@ -178,8 +179,7 @@ describe("landAtPoint", () => {
   });
 
   // Mutation: let the read's failure out, and a tap over an archive that
-  // cannot be reached shows an error, not a panel without the row; log the
-  // message and a URL reaches a log.
+  // cannot be reached shows an error, not a panel without the row.
   it("says nothing, quietly, for a tile the archive lacks or cannot give", async () => {
     expect(
       await landAtPoint(land, "https://cdn.example/x", zoom, AT),
@@ -312,5 +312,71 @@ describe("coverageAtPoint", () => {
         nearCorner,
       ),
     ).toBe("Telstra: no mobile reception");
+  });
+});
+
+describe("what a lookup logs", () => {
+  // Mutation: `console.error(error)` in a catch of terrainPoint.ts, and the
+  // archive's URL (in the error's message) reaches a log.
+  it("logs nothing, even when the archive cannot be read", async () => {
+    archive.fail = true;
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map(
+      (m) => vi.spyOn(console, m).mockImplementation(() => undefined),
+    );
+    const sources = () => ({ archive: "https://cdn.example/x", zoom: 12 });
+    const found = terrainPointFacts(AT, "telstra", sources);
+    await Promise.all([found.land, found.fire, found.coverage]);
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+});
+
+describe("terrainPointFacts", () => {
+  const sources =
+    (asked: string[] = []) =>
+    (layer: "land" | "fire" | "coverage") => {
+      asked.push(layer);
+      return { archive: "https://cdn.example/x", zoom: terrainPointZoom(land) };
+    };
+
+  // Mutation: ask for coverage with no carrier, or with one the region does
+  // not list (the stored pick of another region), and an archive is read for
+  // a figure that cannot be told.
+  it("asks for coverage only for a carrier the region holding the point lists", async () => {
+    const asked: string[] = [];
+    await terrainPointFacts(AT, null, sources(asked)).coverage;
+    expect(asked).toEqual(["land", "fire"]);
+    asked.length = 0;
+    await terrainPointFacts(AT, "no-such-carrier" as never, sources(asked))
+      .coverage;
+    expect(asked).toEqual(["land", "fire"]);
+    asked.length = 0;
+    await terrainPointFacts(AT, "telstra", sources(asked)).coverage;
+    expect(asked).toEqual(["land", "fire", "coverage"]);
+  });
+
+  // Mutation: return the source's answer whatever the layer says about
+  // "nowhere", and a row with no archive to read shows a stale or empty value.
+  it("is null for a layer with no source", async () => {
+    const found = terrainPointFacts(AT, "telstra", () => null);
+    expect(await found.land).toBeNull();
+    expect(await found.fire).toBeNull();
+    expect(await found.coverage).toBeNull();
+  });
+
+  // Mutation: pass the longitude on unwrapped, and a tap on a duplicate world
+  // copy of the map finds no region and no tile.
+  it("reads the same point on a duplicate world copy", async () => {
+    archive.tile = tile(land.sourceLayer, [
+      {
+        props: { [land.classProperty]: land.classes[0].source },
+        rings: [WHOLE],
+      },
+    ]);
+    const there = await terrainPointFacts(AT, null, sources()).land;
+    expect(there).not.toBeNull();
+    expect(
+      await terrainPointFacts([AT[0] + 360, AT[1]], null, sources()).land,
+    ).toBe(there);
   });
 });

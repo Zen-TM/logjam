@@ -1,79 +1,54 @@
 import { useEffect, useState } from "react";
 import {
-  coverageAtPoint,
-  fireAtPoint,
-  landAtPoint,
-  layerIn,
-  regionAt,
+  terrainPointFacts,
   terrainPointZoom,
   type CarrierId,
   type MapPointCoord,
+  type TerrainPointFacts,
 } from "@logjam/shared";
 
-export type TerrainPointFacts = {
-  land: string | null;
-  fire: string | null;
-  coverage: string | null;
-};
+const NONE: TerrainPointFacts = { land: null, fire: null, coverage: null };
 
 /**
  * What Land tenure, Fire history and Coverage say at the point, whichever
  * overlays are drawn: each is read from its own archive at the point
- * (`terrainPoint.ts`, a byte range of our own origin, like the map's tiles),
- * not from a mounted layer. The region is the one holding the point. A layer
- * the region lacks, a carrier not yet picked, an archive that cannot be read
- * or a point it has nothing at all read as null, and a failure is neither shown
- * nor logged: the point panel's rows are extras.
+ * (`terrainPointFacts` in `shared/`, a byte range of our own origin, like the
+ * map's tiles), not from a mounted layer. `storedCarrier` is the user's pick,
+ * which counts where the region holding the point lists it. A figure that
+ * cannot be had reads as null, never shown or logged as a failure: the point
+ * panel's rows are extras. Answers belong to the point and carrier they were
+ * read for, so a changed carrier shows no old coverage while the new one loads.
  */
 export function useTerrainPointFacts(
   point: MapPointCoord,
-  carrier: CarrierId | null,
+  storedCarrier: CarrierId | null,
 ): TerrainPointFacts {
-  const [facts, setFacts] = useState<TerrainPointFacts>({
-    land: null,
-    fire: null,
-    coverage: null,
-  });
   const { latitude, longitude } = point;
+  const key = `${latitude},${longitude},${storedCarrier ?? ""}`;
+  const [read, setRead] = useState({ key, facts: NONE });
   useEffect(() => {
     let live = true;
-    const at: [number, number] = [longitude, latitude];
-    const region = regionAt(longitude, latitude);
-    const url = (archivePath: string) =>
-      `${window.location.origin}/${archivePath}`;
-    const land = layerIn(region, "land");
-    const fire = layerIn(region, "fire");
-    const coverage = layerIn(region, "coverage");
-    const keep =
-      <K extends keyof TerrainPointFacts>(key: K) =>
-      (value: string | null) => {
-        if (live) setFacts((was) => ({ ...was, [key]: value }));
-      };
-    if (land)
-      void landAtPoint(
-        land,
-        url(land.archivePath),
-        terrainPointZoom(land),
-        at,
-      ).then(keep("land"));
-    if (fire)
-      void fireAtPoint(
-        fire,
-        url(fire.archivePath),
-        terrainPointZoom(fire),
-        at,
-      ).then(keep("fire"));
-    if (coverage && carrier)
-      void coverageAtPoint(
-        coverage,
-        carrier,
-        url(coverage.archivePath),
-        terrainPointZoom(coverage),
-        at,
-      ).then(keep("coverage"));
+    const found = terrainPointFacts(
+      [longitude, latitude],
+      storedCarrier,
+      (_layer, archive) => ({
+        archive: `${window.location.origin}/${archive.archivePath}`,
+        zoom: terrainPointZoom(archive),
+      }),
+    );
+    for (const row of ["land", "fire", "coverage"] as const)
+      void found[row]
+        .then((value) => {
+          if (live)
+            setRead((was) => ({
+              key,
+              facts: { ...(was.key === key ? was.facts : NONE), [row]: value },
+            }));
+        })
+        .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [latitude, longitude, carrier]);
-  return facts;
+  }, [latitude, longitude, storedCarrier, key]);
+  return read.key === key ? read.facts : NONE;
 }

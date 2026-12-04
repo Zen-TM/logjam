@@ -1,17 +1,22 @@
 import { useCallback, useRef, useState } from "react";
-import { coverageCarrierHere, regionAt, type CarrierId } from "@logjam/shared";
+import {
+  terrainPointFacts,
+  type CarrierId,
+  type TerrainPointFacts,
+} from "@logjam/shared";
 
 import type { MapArtifact } from "./sourceResolver";
-import { terrainPointFacts, type TerrainPointFacts } from "./terrainPointFacts";
+import { terrainPointSources } from "./terrainPointFacts";
 
 const NONE: TerrainPointFacts = { land: null, fire: null, coverage: null };
 
 /**
  * The Land tenure, Fire history and Coverage figures of the point the sheet is
- * open on, and `ask` to read them for a new one (`terrainPointFacts`). The
- * figures clear at once, and an answer for a point the sheet has since left is
- * dropped. Never a failure to show: the sheet just has no such figures.
- * `storedCarrier` is the user's pick, read against the region holding the point.
+ * open on, and `ask` to read them for a new one (shared `terrainPointFacts`).
+ * The figures clear at once, each arrives on its own, and an answer for a
+ * point the sheet has since left is dropped. Never a failure to show: the
+ * sheet just has no such figure. `storedCarrier` is the user's pick, read
+ * against the region holding the point.
  */
 export function useTappedTerrainFacts(
   artifacts: readonly MapArtifact[],
@@ -26,16 +31,18 @@ export function useTappedTerrainFacts(
       const read = {};
       asked.current = read;
       setFacts(NONE);
-      terrainPointFacts(
+      const found = terrainPointFacts(
         at,
-        coverageCarrierHere(regionAt(at[0], at[1]), storedCarrier),
-        artifacts,
-        allowNetwork,
-      )
-        .then((found) => {
-          if (asked.current === read) setFacts(found);
-        })
-        .catch(() => undefined);
+        storedCarrier,
+        terrainPointSources(at, artifacts, allowNetwork),
+      );
+      for (const row of ["land", "fire", "coverage"] as const)
+        found[row]
+          .then((value) => {
+            if (asked.current === read)
+              setFacts((was) => ({ ...was, [row]: value }));
+          })
+          .catch(() => undefined);
     },
     [artifacts, storedCarrier, allowNetwork],
   );

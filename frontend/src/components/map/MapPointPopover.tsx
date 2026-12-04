@@ -61,7 +61,8 @@ export default function MapPointPopover({
   point: MapPointCoord;
   /** The viewer's fix if the browser already has one, else null. */
   from: MapPointCoord | null;
-  /** The carrier the Coverage overlay draws, or null before one is picked. */
+  /** The user's carrier pick, or null before one is picked; it counts where
+   *  the region holding the point lists it. */
   coverageCarrier: CarrierId | null;
   /** What the Weather overlay is drawing, or null with it off. */
   weatherPoint: WeatherPointSource | null;
