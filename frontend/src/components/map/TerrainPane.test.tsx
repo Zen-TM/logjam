@@ -566,6 +566,7 @@ describe("the Weather tab on Logjam Web", () => {
     ).toBe("true");
     const text = container.textContent;
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.queryByRole("list")).toBeNull();
     expect(text).not.toContain("22 °C");
     // Five chips; the totals are one, which picks 24 h from a stepped layer.
     expect(screen.getAllByRole("radio")).toHaveLength(5);

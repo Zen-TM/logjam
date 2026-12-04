@@ -1,4 +1,4 @@
-import { renderHook } from "@testing-library/react";
+import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAnchoredPosition } from "./floating";
 
@@ -41,7 +41,10 @@ function setup(anchorTop: number) {
   return { floating, at, want, hook };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("useAnchoredPosition", () => {
   // Mutation that turns it red: pass `keep: undefined` (choose afresh on
@@ -83,6 +86,8 @@ describe("useAnchoredPosition", () => {
     expect(floating.style.top).toBe("448px");
   });
 
+  // Mutation that turns it red: drop `floating.style.maxHeight = ""` from the
+  // effect cleanup.
   it("clears its height cap when it closes", () => {
     vi.stubGlobal("innerWidth", 1000);
     vi.stubGlobal("innerHeight", 800);
