@@ -205,15 +205,7 @@ async function explain(q: Captured): Promise<string[]> {
       `EXPLAIN (FORMAT JSON) ${q.text}`,
       q.values,
     );
-    const found = fullScans(rows[0]["QUERY PLAN"][0].Plan);
-    if (found.length)
-      found.push(
-        "DEBUGPLAN " +
-          JSON.stringify(rows[0]["QUERY PLAN"][0].Plan) +
-          " VALUES " +
-          JSON.stringify(q.values),
-      );
-    return found;
+    return fullScans(rows[0]["QUERY PLAN"][0].Plan);
   } finally {
     await explainer.query("ROLLBACK");
   }
