@@ -725,11 +725,14 @@ jobs:
         working-directory: api
         run: npm ci
       # The runner's pg_dump is older than the server, and pg_dump refuses a newer server.
-      # The client's major is the one the Postgres image builds FROM.
+      # The client's major is the one the Postgres image builds FROM; the runner's
+      # own sources lack a new major (19 was not found), so the PGDG repository is added.
       - name: Install a pg_dump as new as the server
         run: |
           major=$(sed -n 's/^FROM postgres:\([0-9]*\)\..*/\1/p' infra/brain/postgres/Dockerfile)
           sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
           sudo apt-get install -y -qq "postgresql-client-$major"
           echo "/usr/lib/postgresql/$major/bin" >> "$GITHUB_PATH"
       - name: Upgrade origin/main -> this commit
