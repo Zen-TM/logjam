@@ -51,7 +51,7 @@
     "@types/smtp-server": "^3.5.13",
     "@types/supertest": "^7.2.1",
     "eslint": "^9.39.5",
-    "globals": "^16.5.0",
+    "globals": "^17.14.0",
     "nodemon": "^3.1.14",
     "prisma": "^7.10.1",
     "smtp-server": "^3.21.3",
@@ -59,7 +59,7 @@
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.70.1",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "form-data": ">=4.0.6",
