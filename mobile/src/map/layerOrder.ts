@@ -7,9 +7,9 @@
 // therefore land above the pins. Anchoring to a layer by id cannot: the layer
 // waits for its anchor and is inserted directly below it.
 //
-// Bottom to top: the bands of `BAND_MARKERS`, the offline mask, then the ground
-// band (topo overlays, GeoPDFs, vector imports), place routes, saved routes,
-// recorded tracks, nav line, place pins. The route being drawn is deliberately
+// Bottom to top: the bands of `BAND_MARKERS`, the offline shade and the outline
+// of saved ground, then the ground band (topo overlays, GeoPDFs, vector
+// imports), place routes, saved routes, recorded tracks, nav line, place pins. The route being drawn is deliberately
 // unanchored and stays on top.
 
 import { TERRAIN_BASEMAP_ANCHORS } from "@logjam/shared";
@@ -37,6 +37,8 @@ export const ROUTES_FLOOR = "saved-routes-casing";
  * Guard: layerOrder.test.ts ("two saved areas and the Terrain group").
  */
 export const BAND_MARKERS = {
+  /** The bundled overview map, under every basemap: drawn only where nothing better is. */
+  overview: "band-overview",
   /** A raster basemap, or a vector stack's land fills. */
   land: "band-land",
   /** The hillshade. */

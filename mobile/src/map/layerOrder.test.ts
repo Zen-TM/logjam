@@ -16,6 +16,7 @@ import {
 } from "./basemap/protomapsLayers";
 import { buildShellStyle } from "./basemap/shellStyle";
 import {
+  BAND_MARKERS,
   chainBeforeIds,
   PIN_FLOOR,
   ROUTES_FLOOR,
@@ -115,6 +116,100 @@ describe("two saved areas and the Terrain group", () => {
       at("newer/places_locality"),
     );
   });
+});
+
+// Mutation: move `overview` after `land` in BAND_MARKERS, or mount the overview
+// stack without `marker={BAND_MARKERS.overview}` (it then lands in the bands
+// of a basemap), and the overview's water or labels draw over the saved map
+// where the two meet.
+describe("the overview map under every basemap", () => {
+  const under = (style: string[], id: string, beforeId: string) =>
+    style.splice(style.indexOf(beforeId), 0, id);
+  const shell = () =>
+    buildShellStyle(
+      null,
+      PROTOMAPS_FLAVOR,
+      THEME_SCHEMES[DEFAULT_THEME_SCHEME_ID].tokens,
+    ).layers.map((l) => l.id);
+
+  it("mounts the overview stack under its own marker, not in the basemap's bands", () => {
+    const read = (file: string) => readFileSync(join(SRC, file), "utf8");
+    expect(read("map/MapScreen.tsx")).toMatch(
+      /sourceID=\{sourceIdFor\(overviewResolved\.key\)\}\s+marker=\{BAND_MARKERS\.overview\}/,
+    );
+    expect(read("map/basemap/ProtomapsLayers.tsx")).toContain(
+      "marker ?? markers[i]",
+    );
+  });
+
+  it("keeps the overview's marker under every other band", () => {
+    const [first, ...rest] = shell().filter((id) =>
+      (Object.values(BAND_MARKERS) as string[]).includes(id),
+    );
+    expect(first).toBe(BAND_MARKERS.overview);
+    expect(rest).toHaveLength(Object.keys(BAND_MARKERS).length - 1);
+  });
+
+  it.each([
+    ["the overview mounts first", ["overview", "saved"]],
+    ["a saved area mounts first", ["saved", "overview"]],
+  ])(
+    "draws all of it under a saved vector stack and a raster: %s",
+    (_, order) => {
+      const style = shell();
+      const layers = protomapsLayerDefs(PROTOMAPS_FLAVOR);
+      const markers = protomapsBandMarkers(PROTOMAPS_FLAVOR);
+      for (const what of order) {
+        if (what === "overview") {
+          for (const layer of layers) {
+            under(style, `overview/${layer.id}`, BAND_MARKERS.overview);
+          }
+        } else {
+          layers.forEach((layer, i) =>
+            under(style, `saved/${layer.id}`, markers[i]),
+          );
+          under(style, "saved/raster", BAND_MARKERS.land);
+        }
+      }
+      const at = (id: string) => style.indexOf(id);
+      const lastOverview = Math.max(
+        ...layers.map((layer) => at(`overview/${layer.id}`)),
+      );
+      const firstSaved = Math.min(
+        ...layers.map((layer) => at(`saved/${layer.id}`)),
+        at("saved/raster"),
+      );
+      expect(lastOverview).toBeLessThan(firstSaved);
+    },
+  );
+});
+
+// The shade and the outline of saved ground are anchored by name into the
+// ground chain, first in it: over the basemap bands (the markers) and the
+// statewide contours, under every overlay, route, track and pin.
+// Mutation: list them after the topo overlays in `groundIds`, or mount either
+// without a `beforeId`, and they wash over what the user draws.
+describe("the shade of unsaved ground", () => {
+  const mapScreen = readFileSync(join(SRC, "map/MapScreen.tsx"), "utf8");
+
+  it("is the first of the ground band, ahead of the overlays", () => {
+    const ids = mapScreen.match(/const groundIds = \[([\s\S]*?)\n  \];/);
+    expect(ids).not.toBeNull();
+    const list = ids![1];
+    const shade = list.indexOf("UNSAVED_SHADE_LAYER");
+    const outline = list.indexOf("SAVED_OUTLINE_LAYER");
+    const overlays = list.indexOf("overlayMounts");
+    expect(shade).toBeGreaterThanOrEqual(0);
+    expect(shade).toBeLessThan(outline);
+    expect(outline).toBeLessThan(overlays);
+  });
+
+  it.each(["UNSAVED_SHADE_LAYER", "SAVED_OUTLINE_LAYER"])(
+    "mounts %s anchored through the ground chain",
+    (id) => {
+      expect(mapScreen).toContain(`beforeId={groundBefore[${id}]}`);
+    },
+  );
 });
 
 // The floors are ids hard-coded in layer files; renaming one there would make

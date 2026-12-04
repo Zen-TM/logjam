@@ -282,7 +282,7 @@ import {
 import { useSlopeBands } from "./slopeBandsPreference";
 import { useRegions } from "../regionsPreference";
 import { effectiveBasemap, mobileBasemaps } from "./basemapMeta";
-import { offlineCoverageMask, offlineMaskBoxes } from "./offlineMask";
+import { savedGroundBoxes, savedOutline, unsavedShade } from "./savedEdges";
 import { regionShown } from "./terrainRegion";
 import { hillshadeShading } from "./terrainRoutes";
 import { DraftToolPanel } from "./DraftToolPanel";
@@ -385,6 +385,8 @@ import { useRegionDownloads } from "../offline/regionDownloadQueue";
 import { groupRegionJobs } from "../offline/regionDownloadGroups";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
 import { useBasemapAssets } from "./basemap/basemapAssets";
+import { useOverviewUri } from "./basemap/overviewAsset";
+import { OVERVIEW_MAX_ZOOM } from "./basemap/overviewVersion";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
 import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayers";
 import { useShellStyle } from "./basemap/shellStyle";
@@ -411,6 +413,7 @@ import { writeTileJsons } from "./tileJsonFile";
 import {
   basemapsCoveringViewport,
   resolveMapSource,
+  resolveOverview,
   type BasemapId,
   type ResolveContext,
 } from "./sourceResolver";
@@ -626,7 +629,15 @@ const LOCATE_LABEL: Record<FollowMode, string> = {
   "course-up": t`Facing your direction — tap to stop`,
 };
 
-const OFFLINE_MASK_LAYER = "offline-mask-fill";
+const UNSAVED_SHADE_LAYER = "unsaved-shade-fill";
+const SAVED_OUTLINE_LAYER = "saved-outline-line";
+
+/**
+ * How much of the page colour the unsaved ground is washed with: enough that
+ * a glance tells it from saved ground at any zoom, little enough that the
+ * overview and any cached tile under it still read.
+ */
+const UNSAVED_SHADE_OPACITY = 0.6;
 
 /**
  * The user's own position marker.
@@ -1641,7 +1652,7 @@ export function MapScreen({
    * acknowledged the tap rather than in place of acknowledging it.
    *
    * Everything downstream of "what is on screen" reads THIS: the resolver, the
-   * layer-count arithmetic, the offline mask, the attribution and the offline
+   * layer-count arithmetic, the saved-edge shade, the attribution and the offline
    * notice. `basemapId` itself stays the user's choice, and is what the picker
    * ticks and what the preference stores.
    */
@@ -1935,13 +1946,21 @@ export function MapScreen({
     };
   }, [artifacts, renderedBasemapId, viewportBbox, connectivity, terrainRegion]);
 
-  // Everywhere the phone has no saved tiles, blanked out — but only when the
-  // basemap is actually being drawn FROM those saved tiles. Online there is
-  // nothing to hide behind (see offlineMask.ts).
-  const offlineMask = useMemo(() => {
-    const boxes = offlineMaskBoxes(basemapResolved, artifacts);
-    return boxes && offlineCoverageMask(boxes);
-  }, [basemapResolved, artifacts]);
+  // Offline, the map shows what it can, and marks what is not saved: a wash
+  // over everywhere outside the saved ground and a line round the ground itself
+  // (savedEdges.ts). Online the basemap is drawn whole and nothing is marked.
+  const savedEdges = useMemo(() => {
+    if (connectivity === "online") return null;
+    const boxes = savedGroundBoxes(basemapResolved, artifacts);
+    return { shade: unsavedShade(boxes), outline: savedOutline(boxes) };
+  }, [connectivity, basemapResolved, artifacts]);
+
+  // The overview map under every basemap, offline (resolveOverview).
+  const overviewUri = useOverviewUri();
+  const overviewResolved = useMemo(
+    () => resolveOverview(overviewUri, connectivity, OVERVIEW_MAX_ZOOM),
+    [overviewUri, connectivity],
+  );
 
   // Union the online overlay list with downloaded artifacts, so saved overlays
   // list + render even on a cold offline launch (the online fetch has no
@@ -5229,15 +5248,18 @@ export function MapScreen({
     viewportBbox,
   );
 
-  const attributionText = mapDataAttribution(basemapResolved, {
-    contours: contoursResolved,
-    slope: slopeResolved,
-    land: landResolved,
-    fire: fireResolved,
-    coverage: coverageResolved,
-    weather: weatherResolved,
-    hillshade: hillshadeResolved,
-  });
+  const attributionText = mapDataAttribution(
+    overviewResolved ? [...basemapResolved, overviewResolved] : basemapResolved,
+    {
+      contours: contoursResolved,
+      slope: slopeResolved,
+      land: landResolved,
+      fire: fireResolved,
+      coverage: coverageResolved,
+      weather: weatherResolved,
+      hillshade: hillshadeResolved,
+    },
+  );
 
   const nswContoursStyle = useMemo(
     () => nswContourStyle(renderedBasemapId),
@@ -5291,7 +5313,12 @@ export function MapScreen({
   const groundIds = [
     // Above the statewide contours, which belong to the basemap: a saved
     // contour clip is whole tiles and runs past the edge of the saved area.
-    ...(offlineMask ? [OFFLINE_MASK_LAYER] : []),
+    ...(savedEdges
+      ? [
+          UNSAVED_SHADE_LAYER,
+          ...(savedEdges.outline ? [SAVED_OUTLINE_LAYER] : []),
+        ]
+      : []),
     ...overlayMounts.flatMap(({ ref, resolved }) =>
       resolved.flatMap((r) => [`topo-layer-${r.key}`]),
     ),
@@ -5441,17 +5468,53 @@ export function MapScreen({
           ) : null,
         )}
 
-        {/* The edge of what this phone actually holds. Above the basemap band
-            and the statewide contours, and below everything else, so place pins, tracks and imports stay
-            visible over the blanked ground. */}
-        {offlineMask ? (
-          <GeoJSONSource id="offline-mask" data={offlineMask}>
+        {/* The overview map: under every basemap's bands, so it shows only
+            where nothing better does. */}
+        {overviewResolved ? (
+          <ResolvedSource
+            key={overviewResolved.key}
+            resolved={overviewResolved}
+          >
+            <ProtomapsLayers
+              flavor={PROTOMAPS_FLAVOR}
+              sourceID={sourceIdFor(overviewResolved.key)}
+              marker={BAND_MARKERS.overview}
+            />
+          </ResolvedSource>
+        ) : null}
+
+        {/* What this phone holds at full detail, marked: a wash over the rest
+            and a line round it. Above the basemap band and the statewide
+            contours, and below everything else, so place pins, tracks and
+            imports stay clear over the washed ground. */}
+        {savedEdges ? (
+          <GeoJSONSource id="unsaved-shade" data={savedEdges.shade}>
             <Layer
-              key="offline-mask-fill"
+              key="unsaved-shade-fill"
               type="fill"
-              id={OFFLINE_MASK_LAYER}
-              beforeId={groundBefore[OFFLINE_MASK_LAYER]}
-              style={{ fillColor: theme.page, fillOpacity: 1 }}
+              id={UNSAVED_SHADE_LAYER}
+              beforeId={groundBefore[UNSAVED_SHADE_LAYER]}
+              style={{
+                fillColor: theme.page,
+                fillOpacity: UNSAVED_SHADE_OPACITY,
+                // Antialiased edges would draw a faint seam where two pieces meet.
+                fillAntialias: false,
+              }}
+            />
+          </GeoJSONSource>
+        ) : null}
+        {savedEdges?.outline ? (
+          <GeoJSONSource id="saved-outline" data={savedEdges.outline}>
+            <Layer
+              key="saved-outline-line"
+              type="line"
+              id={SAVED_OUTLINE_LAYER}
+              beforeId={groundBefore[SAVED_OUTLINE_LAYER]}
+              style={{
+                lineColor: MAP_INK.casing,
+                lineWidth: 2,
+                lineCap: "square",
+              }}
             />
           </GeoJSONSource>
         ) : null}

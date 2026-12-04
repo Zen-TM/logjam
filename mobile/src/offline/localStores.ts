@@ -62,7 +62,8 @@ export const SCRATCH_DIR = `${FileSystem.cacheDirectory}logjam-scratch/`;
 export const CACHE_ROOT = FileSystem.cacheDirectory;
 
 /**
- * Bundled Protomaps glyphs and sprites. DELIBERATELY NOT WIPED: identical for
+ * Bundled Protomaps glyphs and sprites, and the overview map under `overview/`
+ * (`map/basemap/overviewAsset.ts`). DELIBERATELY NOT WIPED: identical for
  * every user, account-independent, and re-extracting them costs a first-launch
  * unzip. It is declared here anyway so "not wiped" is a recorded decision
  * rather than an omission.

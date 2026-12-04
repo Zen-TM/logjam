@@ -35,8 +35,8 @@ export function buildShellStyle(
     sources: {},
     layers: [
       // A background layer so the style is never empty. It is the PAGE colour,
-      // and it has to be the same colour the offline mask paints with: zoomed
-      // out past the mask's extent the background is what shows, and two
+      // and it has to be the same colour the offline shade washes with: where
+      // no tile draws, the background is what the shade is over, and two
       // different "nothing here" colours reads as a rendering fault.
       {
         id: "background",
