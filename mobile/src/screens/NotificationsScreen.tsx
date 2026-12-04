@@ -106,14 +106,14 @@ import {
 } from "../notifications/notificationDestination";
 import { AnnouncementSheet } from "../notifications/AnnouncementSheet";
 import { NotificationOptionsSheet } from "../notifications/NotificationOptionsSheet";
-import { createPendingDeletes } from "../notifications/pendingDeletes";
+import {
+  commitNotificationDelete,
+  pendingDeletes,
+} from "../notifications/pendingNotificationDeletes";
 import { SwipeToDelete } from "../notifications/SwipeToDelete";
 import type { SavedCategory } from "../saved/savedKeys";
 import { spacing, makeStyles, useTheme, muted } from "../theme";
-import {
-  enqueueNotificationDelete,
-  enqueueNotificationRead,
-} from "../sync/outbox";
+import { enqueueNotificationRead } from "../sync/outbox";
 import {
   fetchAndCacheNotifications,
   patchCachedPayload,
@@ -152,15 +152,6 @@ import {
   useRefreshFromTop,
 } from "../ui";
 import { notificationMeta } from "./notificationMeta";
-
-/** What a delete is: off the cache now, told to the server by the outbox. */
-async function commitDelete(ids: string[]): Promise<void> {
-  await removeCachedNotifications(ids);
-  await enqueueNotificationDelete(ids);
-}
-
-/** Swiped-away rows, hidden until their Undo toast ends (`pendingDeletes.ts`). */
-const pendingDeletes = createPendingDeletes(commitDelete);
 
 type NotificationsState = {
   notifications: TNotification[];
@@ -563,7 +554,7 @@ export function NotificationsScreen({
       const ids = targets.map((n) => n.id);
       if (ids.length === 0) return;
       try {
-        await commitDelete(ids);
+        await commitNotificationDelete(ids);
         onUnreadChanged?.();
         notify(
           plural(
@@ -647,7 +638,7 @@ export function NotificationsScreen({
   const markAll = useCallback(async () => {
     const unreadIds = notifications.filter((n) => !n.read).map((n) => n.id);
     try {
-      await patchCachedRead("all");
+      await patchCachedRead(unreadIds);
       await enqueueNotificationRead(unreadIds);
       onUnreadChanged?.();
       notify(INBOX.copy.markedAllRead, "done");

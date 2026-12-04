@@ -75,4 +75,45 @@ describe("pending notification deletes", () => {
     store.undo(ticket);
     expect(listener).toHaveBeenCalledTimes(2);
   });
+
+  // Mutation: let `undo` delete a ticket that is committing, and the row
+  // flashes back into the list although its delete is already on its way.
+  it("cannot be undone, or committed twice, once it is committing", async () => {
+    const { commit, store } = setup();
+    const ticket = store.hide(["a"]);
+    let release = () => {};
+    commit.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    const first = store.settle(ticket);
+    store.undo(ticket);
+    await store.settle(ticket);
+    expect(store.hidden().has("a")).toBe(true);
+    expect(commit).toHaveBeenCalledTimes(1);
+    release();
+    await first;
+    expect(store.hidden().size).toBe(0);
+  });
+
+  // Mutation: drop `tickets.clear()` in `clear`, and a swipe made by the
+  // account that signed out is committed into the next account's outbox.
+  it("forgets every ticket on a wipe, and waits for one in flight", async () => {
+    const { commit, store } = setup();
+    const gone = store.hide(["a"]);
+    const flying = store.hide(["b"]);
+    let release = () => {};
+    commit.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    const settled = store.settle(flying);
+    let cleared = false;
+    const wipe = store.clear().then(() => (cleared = true));
+    await Promise.resolve();
+    expect(cleared).toBe(false);
+    release();
+    await Promise.all([wipe, settled]);
+    await store.settle(gone);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(store.hidden().size).toBe(0);
+  });
 });

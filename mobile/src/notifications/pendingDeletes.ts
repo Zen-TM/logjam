@@ -11,6 +11,8 @@ export type PendingDeletes = ReturnType<typeof createPendingDeletes>;
 export function createPendingDeletes(commit: (ids: string[]) => Promise<void>) {
   let next = 1;
   const tickets = new Map<number, string[]>();
+  // Settling: still hidden, no longer undoable, and `clear` waits for them.
+  const committing = new Map<number, Promise<void>>();
   let hidden: ReadonlySet<string> = new Set();
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -34,7 +36,7 @@ export function createPendingDeletes(commit: (ids: string[]) => Promise<void>) {
     },
     /** Undo: the rows come back and nothing was ever sent. */
     undo(ticket: number) {
-      if (tickets.delete(ticket)) changed();
+      if (!committing.has(ticket) && tickets.delete(ticket)) changed();
     },
     /**
      * The Undo window closed: delete for real. The rows stay hidden until the
@@ -44,13 +46,29 @@ export function createPendingDeletes(commit: (ids: string[]) => Promise<void>) {
      */
     async settle(ticket: number): Promise<void> {
       const ids = tickets.get(ticket);
-      if (!ids) return;
+      if (!ids || committing.has(ticket)) return;
+      const run = commit(ids);
+      committing.set(
+        ticket,
+        run.catch(() => {}),
+      );
       try {
-        await commit(ids);
+        await run;
       } finally {
+        committing.delete(ticket);
         tickets.delete(ticket);
         changed();
       }
+    },
+    /**
+     * Sign-out or an account switch: forget every ticket, so a swipe of the
+     * departing account's never settles into the next one's outbox, and wait
+     * for a commit already running (`wipeLocalData.ts`, ADR 0006).
+     */
+    async clear(): Promise<void> {
+      tickets.clear();
+      changed();
+      await Promise.all(committing.values());
     },
   };
 }

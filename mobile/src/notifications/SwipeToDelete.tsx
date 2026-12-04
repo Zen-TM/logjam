@@ -36,6 +36,11 @@ export function SwipeToDelete({
   useEffect(() => {
     latest.current = { enabled, onDelete };
   });
+  // A row sliding out is already deleted as far as the finger is concerned: it
+  // takes no new touch, and one torn down mid-slide (a tab switch) deletes
+  // nothing, because the animation never finished.
+  const leaving = useRef(false);
+  useEffect(() => () => slide.stopAnimation(), [slide]);
 
   // eslint-disable-next-line react-hooks/refs -- read only in gesture callbacks, never in render
   const [pan] = useState(() => {
@@ -43,17 +48,23 @@ export function SwipeToDelete({
       Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start();
     return PanResponder.create({
       onMoveShouldSetPanResponder: (_e, g) =>
-        latest.current.enabled && claimsHorizontalDrag(g.dx, g.dy),
+        latest.current.enabled &&
+        !leaving.current &&
+        claimsHorizontalDrag(g.dx, g.dy),
       // Once claimed, the list's native scroll must not take it back.
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_e, g) => slide.setValue(g.dx),
       onPanResponderRelease: (_e, g) => {
         if (!swipeDeletes(g.dx, g.vx, width.current)) return springBack();
+        leaving.current = true;
         Animated.timing(slide, {
           toValue: Math.sign(g.dx) * width.current,
           duration: reduced.current ? 0 : 140,
           useNativeDriver: true,
-        }).start(() => latest.current.onDelete());
+        }).start(({ finished }) => {
+          if (finished) latest.current.onDelete();
+          else leaving.current = false;
+        });
       },
       onPanResponderTerminate: springBack,
     });
