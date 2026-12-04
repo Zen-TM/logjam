@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Builds the overview map bundled into Logjam GPS: the Protomaps world build cut
 # to Australia at z0-z6, so the map offline is never blank or in patches at the
-# zooms below a saved area's own (ADR 0005). The tiles are the same OpenStreetMap
-# data and layers the vector basemap draws, so the credit is the vector
-# basemap's.
+# zooms below a saved area's own. The tiles are the same OpenStreetMap data and
+# layers the vector basemap draws, so the credit is the vector basemap's.
 #
 # Produces:
 #   mobile/assets/basemap/overview.pmtiles          the extract (~1.7 MB)
@@ -21,8 +20,9 @@ set -euo pipefail
 
 BUILD=${1:?usage: build-overview.sh <protomaps build date, e.g. 20261203>}
 PMTILES=${PMTILES:-pmtiles}
-# Australia with Tasmania and Lord Howe; z0-z2 are whole-world tiles whatever
-# the box. Bigger costs APK size: z6 for the whole world is 45 MB.
+# Australia with Tasmania and Lord Howe. Only z0 is the whole world: from z1 the
+# archive holds the tiles the box meets. Bigger costs APK size: z6 for the whole
+# world is 45 MB.
 BBOX=108,-48,160,-8
 MAXZOOM=6
 

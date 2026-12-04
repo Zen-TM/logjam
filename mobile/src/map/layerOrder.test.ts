@@ -118,9 +118,10 @@ describe("two saved areas and the Terrain group", () => {
   });
 });
 
-// Mutation: move `overview` after `land` in BAND_MARKERS, or send the overview
-// stack to a band of its own basemap, and the overview's water or labels draw
-// over the saved map where the two meet.
+// Mutation: move `overview` after `land` in BAND_MARKERS, or mount the overview
+// stack without `marker={BAND_MARKERS.overview}` (it then lands in the bands
+// of a basemap), and the overview's water or labels draw over the saved map
+// where the two meet.
 describe("the overview map under every basemap", () => {
   const under = (style: string[], id: string, beforeId: string) =>
     style.splice(style.indexOf(beforeId), 0, id);
@@ -130,6 +131,16 @@ describe("the overview map under every basemap", () => {
       PROTOMAPS_FLAVOR,
       THEME_SCHEMES[DEFAULT_THEME_SCHEME_ID].tokens,
     ).layers.map((l) => l.id);
+
+  it("mounts the overview stack under its own marker, not in the basemap's bands", () => {
+    const read = (file: string) => readFileSync(join(SRC, file), "utf8");
+    expect(read("map/MapScreen.tsx")).toMatch(
+      /sourceID=\{sourceIdFor\(overviewResolved\.key\)\}\s+marker=\{BAND_MARKERS\.overview\}/,
+    );
+    expect(read("map/basemap/ProtomapsLayers.tsx")).toContain(
+      "marker ?? markers[i]",
+    );
+  });
 
   it("keeps the overview's marker under every other band", () => {
     const [first, ...rest] = shell().filter((id) =>

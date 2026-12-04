@@ -4,8 +4,8 @@
 // still hold. A saved clip's low-zoom tiles are whole and reach far past the
 // box that was saved (one z4 tile is 22° wide), so what shows outside a box is
 // a patchwork whose edges are tile edges and mean nothing. Hiding it behind an
-// opaque fill (the offline mask, until ADR 0005's update of 2026-12-05) was
-// unreliable at exactly those zooms; this marks it instead, and hides nothing:
+// opaque fill was unreliable at exactly those zooms, and hid every tile the
+// phone could still draw; this marks it instead, and hides nothing:
 //
 //   - a translucent wash over everything OUTSIDE the saved boxes
 //     (`unsavedShade`), and
@@ -209,11 +209,37 @@ export function savedGroundBoxes(
   regions?: readonly Region[],
 ): SavedBox[] {
   return [
-    ...basemap.flatMap((r) =>
-      r.status === "ok" && r.origin === "local" && r.bounds ? [r.bounds] : [],
-    ),
+    ...basemap.flatMap((r) => {
+      if (r.status !== "ok" || r.origin !== "local") return [];
+      if (r.bounds) return [r.bounds];
+      // A clip across the 180° line has no `bounds` to hand a tile source
+      // (`localArtifactSource`); its box is still the artifact's.
+      const uri = r.url ?? r.tiles?.[0] ?? "";
+      const clip = artifacts.find((a) => uri.endsWith(a.path));
+      return clip?.bbox ? [clip.bbox] : [];
+    }),
     ...artifacts.flatMap((a) =>
       drawsTerrain(a, regions) && a.bbox ? [a.bbox] : [],
     ),
-  ];
+  ].flatMap(withinTheWorld);
+}
+
+/**
+ * A box past the 180° line as the two boxes either side of it, so the shade
+ * and the outline, which both work in [-180, 180], agree about it.
+ */
+function withinTheWorld([west, south, east, north]: SavedBox): SavedBox[] {
+  if (east > 180) {
+    return [
+      [west, south, 180, north],
+      [-180, south, east - 360, north],
+    ];
+  }
+  if (west < -180) {
+    return [
+      [-180, south, east, north],
+      [west + 360, south, 180, north],
+    ];
+  }
+  return [[west, south, east, north]];
 }

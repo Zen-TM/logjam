@@ -10,6 +10,8 @@ import {
 } from "./savedEdges";
 import type { MapArtifact, ResolvedTileSource } from "./sourceResolver";
 
+type ArtifactBox = [number, number, number, number];
+
 type Ring = GeoJSON.Position[];
 const rings = (shade: GeoJSON.Feature): Ring[] =>
   (shade.geometry as GeoJSON.MultiPolygon).coordinates.map(([ring]) => ring);
@@ -193,6 +195,57 @@ describe("savedOutline", () => {
     expect(lines).not.toContain(side("150.5,-33", "151,-33"));
     expect(lines).not.toContain(side("150.5,-33.5", "151,-33.5"));
     expect(lines).not.toContain(side("151,-33.5", "151,-33"));
+  });
+});
+
+describe("saved ground across the 180° line", () => {
+  // Mutation: drop `withinTheWorld` and the shade drops the box's far side
+  // (east 182 is past its edge) while the outline runs out to 182.
+  it("shades and outlines the same ground either side of the line", () => {
+    const box: ArtifactBox = [178, -19, 182, -16];
+    const artifact = {
+      kind: "contours-region",
+      logicalKey: NSW_REGION.terrain.contours.id,
+      minzoom: 11,
+      bbox: box,
+    } as unknown as MapArtifact;
+    const boxes = savedGroundBoxes([], [artifact]);
+    expect(boxes).toEqual([
+      [178, -19, 180, -16],
+      [-180, -19, -178, -16],
+    ]);
+    const shade = unsavedShade(boxes);
+    expect(shaded(shade, 179, -17.5)).toBe(false);
+    expect(shaded(shade, -179, -17.5)).toBe(false);
+    expect(shaded(shade, 177, -17.5)).toBe(true);
+    expect(shaded(shade, -177, -17.5)).toBe(true);
+    const lines = (savedOutline(boxes)!.geometry as GeoJSON.MultiLineString)
+      .coordinates;
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      for (const [lon] of line) expect(Math.abs(lon)).toBeLessThanOrEqual(180);
+    }
+  });
+
+  // Mutation: read only `r.bounds` and a clip across the line (no bounds)
+  // leaves the whole world washed, its own ground included.
+  it("takes the box of a saved basemap clip whose source has no bounds", () => {
+    const clip = {
+      kind: "basemap-region",
+      path: "/regions/dateline.pmtiles",
+      bbox: [178, -19, 182, -16],
+    } as unknown as MapArtifact;
+    const source: ResolvedTileSource = {
+      status: "ok",
+      key: "basemap:protomaps:local:b",
+      sourceType: "vector",
+      url: "pmtiles://file:///regions/dateline.pmtiles",
+      origin: "local",
+    };
+    expect(savedGroundBoxes([source], [clip])).toEqual([
+      [178, -19, 180, -16],
+      [-180, -19, -178, -16],
+    ]);
   });
 });
 
