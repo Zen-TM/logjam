@@ -74,7 +74,8 @@ own notice stack whenever accuracy is LOW or UNRELIABLE.
   the user has just waved the phone in a figure of eight and is watching to see
   whether it worked. The probe cadence follows the same rule
   (`compassProbeIsUrgent`): seconds while a warning is up or being confirmed, two
-  minutes otherwise.
+  minutes otherwise (updated 2026-12-04: also two minutes while the warnings are
+  switched off or dismissed, `compassProbesUrgent`; see the update below).
 - **The accuracy is only reachable through `expo-location`.** `expo-sensors`
   discards it (`onAccuracyChanged` is `= Unit` in `DeviceMotionModule.kt` and
   `SensorProxy.kt`); expo-location keeps it (`LocationModule.kt:851-852`) and
@@ -127,7 +128,8 @@ accuracy.
   `FIELD_WARN_BEYOND_UT` (30 µT) off, and clears only on a probe within
   `FIELD_CLEAR_WITHIN_UT` (20 µT); a probe between the two holds the verdict.
   Interference probes at the urgent cadence while confirming or shown, like
-  calibration, unless the switch below is off or that warning is dismissed. `COMPASS_BAD_PROBES_TO_WARN` went from 3 to 5 for the same
+  calibration, unless the switch below is off or that warning is dismissed
+  (`compassProbesUrgent`). `COMPASS_BAD_PROBES_TO_WARN` went from 3 to 5 for the same
   reason (the contaminated accuracy flickers between LOW and MEDIUM). Each
   warning has a × that hides it until Logjam GPS next starts (in memory,
   `compassWarnings.ts`), and Settings → Map has a "Compass warnings" switch
