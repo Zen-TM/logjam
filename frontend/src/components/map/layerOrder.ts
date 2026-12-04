@@ -213,6 +213,7 @@ export function pressedPlaceId(
       geometry?: { type: string; coordinates?: unknown } | null;
     }[];
     project(lngLat: [number, number]): { x: number; y: number };
+    unproject(point: [number, number]): { lng: number };
   },
   point: [number, number],
 ): string | null {
@@ -226,12 +227,17 @@ export function pressedPlaceId(
     typeof f.properties?.id === "string" ? f.properties.id : null;
   const drawn = query(PLACE_MARK_LAYERS).find(idOf);
   if (drawn) return idOf(drawn);
+  // A feature's longitude is its world copy's at 0; project it on the copy
+  // pressed, or a pin across the 180th meridian is a world away.
+  const pressedLng = map.unproject(point).lng;
   let best: string | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (const feature of query(PLACE_HIT_LAYERS)) {
     const id = idOf(feature);
     if (!id || feature.geometry?.type !== "Point") continue;
-    const at = map.project(feature.geometry.coordinates as [number, number]);
+    const [lng, lat] = feature.geometry.coordinates as [number, number];
+    const wrap = Math.round((pressedLng - lng) / 360) * 360;
+    const at = map.project([lng + wrap, lat]);
     const distance = Math.hypot(at.x - point[0], at.y - point[1]);
     if (distance < bestDistance) {
       best = id;

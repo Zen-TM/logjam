@@ -545,6 +545,7 @@ describe("place hit discs", () => {
       ),
     // The fake's lng/lat is already the screen point.
     project: ([x, y]: [number, number]) => ({ x, y }),
+    unproject: ([x]: [number, number]) => ({ lng: x }),
   });
 
   // Mutation: return the first hit-disc feature instead of the nearest, and a
@@ -575,14 +576,27 @@ describe("place hit discs", () => {
     expect(pressedPlaceId(map, [100, 100])).toBe("badged");
   });
 
+  // Mutation: project the feature's own longitude, and of two pins either side
+  // of the 180th meridian the one on the far copy loses however close it is.
+  it("measures a pin across the 180th meridian on the copy pressed", () => {
+    const map = at(
+      {},
+      { "place-hit": ["east", "west"] },
+      { east: [179, 0], west: [-178, 0] },
+    );
+    // Pressed at 181°: west (-178° = 182°) is 1 away, east 2.
+    expect(pressedPlaceId(map, [181, 0])).toBe("west");
+  });
+
   it("picks nothing where there is no place", () => {
     expect(pressedPlaceId(at({}, {}, {}), [100, 100])).toBeNull();
   });
 
   // Mutation: draw the discs at the pin's radius, drop them from PRESSABLE or
-  // the Places toggle, or have a route or track press stop yielding, and a
-  // pin is as hard to hit as before, asks "What is here?", stays pressable
-  // with Places hidden, or opens a route as well.
+  // the Places toggle, have a route or track press stop yielding, or let a
+  // place press through while Measure or Draw is armed, and a pin is as hard
+  // to hit as before, asks "What is here?", stays pressable with Places
+  // hidden, opens a route as well, or a draw point near a pin opens it.
   it("are a finger across, pressable, follow the Places toggle and win over a line", () => {
     expect(PLACE_HIT_RADIUS * 2).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN);
     expect(source).toContain(`"circle-radius": PLACE_HIT_RADIUS`);
@@ -592,6 +606,9 @@ describe("place hit discs", () => {
     }
     expect(source).toMatch(
       /for \(const id of PLACE_HIT_LAYERS\)\s+mapRef\.current\.setLayoutProperty\(id, "visibility"/,
+    );
+    expect(source).toContain(
+      `map.on("click", PLACE_PRESS_LAYERS, (e) => {\n        if (pickModeRef.current || drawingRouteRef.current) return;`,
     );
     const yields = source.match(
       /if \(pressedPlaceId\(map, \[e\.point\.x, e\.point\.y\]\)\) return;\n\s+const id = e\.features\?\.\[0\]\?\.properties\?\.(id|mediaId);/g,

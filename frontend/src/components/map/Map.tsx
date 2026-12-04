@@ -1824,15 +1824,16 @@ function Map({
       // One registration over every place layer, own and shared, so a press
       // in several of them selects once, the place pressedPlaceId picks.
       map.on("click", PLACE_PRESS_LAYERS, (e) => {
-        if (pickModeRef.current) return;
+        if (pickModeRef.current || drawingRouteRef.current) return;
         const id = pressedPlaceId(map, [e.point.x, e.point.y]);
         if (id) selectPlaceRef.current(id);
       });
       map.on("mouseenter", PLACE_PRESS_LAYERS, () => {
-        if (pickModeRef.current) return;
+        if (pickModeRef.current || drawingRouteRef.current) return;
         map.getCanvas().style.cursor = "pointer";
       });
       map.on("mouseleave", PLACE_PRESS_LAYERS, () => {
+        if (pickModeRef.current || drawingRouteRef.current) return;
         map.getCanvas().style.cursor = "";
       });
 
