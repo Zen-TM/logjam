@@ -57,7 +57,8 @@ owns the "is this run over?" answer Saved's cards read: a job paused by `user` o
 though it is not *finished*, so a card never reports work that will never move.
 
 **The offline map is drawn to its own edges.** With "Offline maps only" on (or
-no signal), `src/map/offlineMask.ts` fills everywhere outside the downloaded
+no signal), the offline mask (its module is gone; `src/map/savedEdges.ts` replaced
+it, updated 2026-12-05) fills everywhere outside the downloaded
 regions with the page colour, mounted directly above the basemap band. Two
 things are load-bearing there: the mask is a MultiPolygon of the COMPLEMENT as
 disjoint rectangles, and it is placed by name, with a `beforeId` from
