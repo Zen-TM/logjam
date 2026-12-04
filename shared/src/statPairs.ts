@@ -76,7 +76,9 @@ export function pairedStatLayout<T extends { label: string; span?: boolean }>(
  * row rather than leaving half of it empty. Both clients' `StatGrid` ask this
  * of every grid. Guard: statPairs.test.ts ("lastStatIsAlone").
  */
-export function lastStatIsAlone(stats: readonly { span?: boolean }[]): boolean {
+export function lastStatIsAlone(
+  stats: readonly ({ span?: boolean } & Record<string, unknown>)[],
+): boolean {
   let column = 0;
   for (const stat of stats) column = stat.span ? 0 : (column + 1) % 2;
   return column === 1;
