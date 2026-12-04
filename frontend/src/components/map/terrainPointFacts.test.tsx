@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NSW_REGION, terrainPointZoom } from "@logjam/shared";
@@ -93,5 +95,22 @@ describe("useTerrainPointFacts", () => {
     );
     rerender({ carrier: "telstra" });
     expect(result.current.coverage).toBeNull();
+  });
+});
+
+describe("the stored carrier's way to the point panel", () => {
+  const src = (file: string) => readFileSync(join(__dirname, file), "utf8");
+
+  // Mutation: hand the panel the view-filtered `coverageCarrier` (App's
+  // `carrierHere`) instead of the stored pick, and a point in another region
+  // than the one in view is read for a carrier its region does not list.
+  it("passes the stored pick App -> Map -> MapPointPopover, not the one filtered for the view", () => {
+    const app = src("../App.tsx");
+    const map = src("Map.tsx");
+    expect(app).toContain("storedCoverageCarrier={coverageCarrier}");
+    expect(map).toContain("coverageCarrier={storedCoverageCarrier}");
+    expect(map).not.toMatch(
+      /<MapPointPopover[^>]*coverageCarrier=\{coverageCarrier\}/s,
+    );
   });
 });

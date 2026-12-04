@@ -196,7 +196,7 @@ describe("the map's Coverage layer", () => {
   );
 
   // Mutation: pass the stored `coverageCarrier` to `drawsCoverage`,
-  // `coverageLayerFilter`, and over a region that lists
+  // `coverageLayerFilter`, or `carrierHere` to `useTappedTerrainFacts`, and over a region that lists
   // other carriers the layer fetches tiles for a network the row says is not
   // chosen.
   it("draws, filters and answers a tap with the carrier that counts here", () => {

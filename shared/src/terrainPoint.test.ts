@@ -126,6 +126,7 @@ const LEFT_QUARTER: [number, number][] = [
 ];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   archive.asked = [];
   archive.tile = undefined;
   archive.fail = false;
@@ -326,8 +327,9 @@ describe("what a lookup logs", () => {
     const sources = () => ({ archive: "https://cdn.example/x", zoom: 12 });
     const found = terrainPointFacts(AT, "telstra", sources);
     await Promise.all([found.land, found.fire, found.coverage]);
+    // The floor: all three archives were read, and failed.
+    expect(archive.asked.length).toBeGreaterThanOrEqual(3);
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
   });
 });
 
@@ -353,6 +355,17 @@ describe("terrainPointFacts", () => {
     asked.length = 0;
     await terrainPointFacts(AT, "telstra", sources(asked)).coverage;
     expect(asked).toEqual(["land", "fire", "coverage"]);
+  });
+
+  // Mutation: read the region in view (or NSW) instead of the point's, and a
+  // point outside every region is read against NSW's archives.
+  it("reads nothing where no region holds the point", async () => {
+    const asked: string[] = [];
+    const found = terrainPointFacts([-30, 0], "telstra", sources(asked));
+    expect(await found.land).toBeNull();
+    expect(await found.fire).toBeNull();
+    expect(await found.coverage).toBeNull();
+    expect(asked).toEqual([]);
   });
 
   // Mutation: return the source's answer whatever the layer says about

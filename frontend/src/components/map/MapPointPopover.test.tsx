@@ -547,7 +547,7 @@ describe("MapPointPopover land, fire and coverage", () => {
 
   // Mutation: ask for the figures with no carrier (or the wrong point), and
   // Coverage answers for no network or for somewhere the user did not press.
-  it("asks for the point pressed and the carrier the map draws", () => {
+  it("asks for the point pressed and the user's stored carrier pick", () => {
     mount();
     expect(overlays.asked[0]).toEqual([point, "optus"]);
   });
