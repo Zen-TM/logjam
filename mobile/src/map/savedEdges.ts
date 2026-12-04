@@ -24,7 +24,7 @@
 // MapLibre builds and failed to render on device. Guard:
 // mobile/src/map/savedEdges.test.ts.
 
-import type { Region } from "@logjam/shared";
+import { lonTurn, type Region } from "@logjam/shared";
 
 import {
   drawsTerrain,
@@ -238,7 +238,7 @@ export function savedGroundBoxes(
  * west past east, is not stored: bboxes are written west < east.
  */
 function withinTheWorld([west, south, east, north]: SavedBox): SavedBox[] {
-  const turn = 360 * Math.floor((west + 180) / 360);
+  const turn = lonTurn(west);
   const [w, e] = [west - turn, east - turn];
   return e > 180
     ? [
