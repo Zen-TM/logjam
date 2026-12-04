@@ -93,9 +93,13 @@ import {
   landEdgeLayer,
   landFillLayer,
   weatherFieldLayer,
+  PLACE_HIT_LAYERS,
+  PLACE_HIT_RADIUS,
+  PLACE_PRESS_LAYERS,
   PRESSABLE_LAYERS,
   pressClosedGauge,
   pressedGaugeId,
+  pressedPlaceId,
   terrainKeyOf,
 } from "./layerOrder";
 import type { PlaceHighlight } from "./placeHighlight";
@@ -1520,6 +1524,19 @@ function Map({
         data: { type: "FeatureCollection", features: [] },
       });
 
+      // The pins' hit discs: never seen, only queried (pressedPlaceId).
+      for (const [id, source] of [
+        [PLACE_HIT_LAYERS[0], "places"],
+        [PLACE_HIT_LAYERS[1], "shared-places"],
+      ] as const) {
+        map.addLayer({
+          id,
+          type: "circle",
+          source,
+          paint: { "circle-radius": PLACE_HIT_RADIUS, "circle-opacity": 0 },
+        });
+      }
+
       // The pin of the Places row under the pointer, lit from underneath.
       for (const [id, source] of [
         ["place-highlight", "places"],
@@ -1804,49 +1821,21 @@ function Map({
         map.getCanvas().style.cursor = "";
       });
 
-      // The status badges are part of the pin they sit on.
-      map.on("click", ["place-circles", "visited-place-badges"], (e) => {
-        if (pickModeRef.current) return;
-        if (!e.features?.length) return;
-        const feature = e.features[0];
-        const id = feature.properties?.id as string;
-        if (feature.geometry.type !== "Point") return;
-        selectPlaceRef.current(id);
+      // One registration over every place layer, own and shared, so a press
+      // in several of them selects once, the place pressedPlaceId picks.
+      map.on("click", PLACE_PRESS_LAYERS, (e) => {
+        if (pickModeRef.current || drawingRouteRef.current) return;
+        const id = pressedPlaceId(map, [e.point.x, e.point.y]);
+        if (id) selectPlaceRef.current(id);
       });
-
-      // One registration over both layers, so a press on the pin (which is
-      // inside the ring) selects once rather than once per layer.
-      map.on("click", ["shared-place-badges", "shared-place-circles"], (e) => {
-        if (pickModeRef.current) return;
-        if (!e.features?.length) return;
-        const feature = e.features[0];
-        const id = feature.properties?.id as string;
-        if (feature.geometry.type !== "Point") return;
-        selectPlaceRef.current(id);
-      });
-
-      map.on("mouseenter", ["place-circles", "visited-place-badges"], () => {
-        if (pickModeRef.current) return;
+      map.on("mouseenter", PLACE_PRESS_LAYERS, () => {
+        if (pickModeRef.current || drawingRouteRef.current) return;
         map.getCanvas().style.cursor = "pointer";
       });
-      map.on("mouseleave", ["place-circles", "visited-place-badges"], () => {
+      map.on("mouseleave", PLACE_PRESS_LAYERS, () => {
+        if (pickModeRef.current || drawingRouteRef.current) return;
         map.getCanvas().style.cursor = "";
       });
-      map.on(
-        "mouseenter",
-        ["shared-place-badges", "shared-place-circles"],
-        () => {
-          if (pickModeRef.current) return;
-          map.getCanvas().style.cursor = "pointer";
-        },
-      );
-      map.on(
-        "mouseleave",
-        ["shared-place-badges", "shared-place-circles"],
-        () => {
-          map.getCanvas().style.cursor = "";
-        },
-      );
 
       setLoaded({ map, geolocate });
     });
@@ -2238,6 +2227,8 @@ function Map({
     if (!mapLoaded || !mapRef.current) return;
     const vis = (show: boolean) => (show ? "visible" : "none");
     for (const id of ["place-halo", "shared-place-halo"])
+      mapRef.current.setLayoutProperty(id, "visibility", vis(showPlaces));
+    for (const id of PLACE_HIT_LAYERS)
       mapRef.current.setLayoutProperty(id, "visibility", vis(showPlaces));
     mapRef.current.setLayoutProperty(
       "place-circles",
@@ -2688,6 +2679,7 @@ function Map({
       },
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
+      if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
       const id = e.features?.[0]?.properties?.id;
       if (typeof id === "string") selectRouteRef.current(id);
     };
@@ -2706,6 +2698,7 @@ function Map({
       },
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
+      if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
       const id = e.features?.[0]?.properties?.mediaId;
       if (typeof id === "string") selectTrackRef.current(id);
     };
