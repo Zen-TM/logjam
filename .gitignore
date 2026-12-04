@@ -31,6 +31,8 @@ snapshots/*.sql
 
 # Map archives are large and regenerable — never committed
 *.pmtiles
+# The one bundled in Logjam GPS: scripts/basemap/build-overview.sh
+!mobile/assets/basemap/overview.pmtiles
 
 # Claude Code: personal instructions, local settings, and worktrees (a worktree
 # committed by mistake is a second copy of the repo)

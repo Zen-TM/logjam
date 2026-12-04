@@ -18,6 +18,7 @@ import {
   basemapsCoveringViewport,
   holdsBasemap,
   resolveMapSource,
+  resolveOverview,
   hashKey,
   drawsTerrain,
   holdsContours,
@@ -2354,5 +2355,36 @@ describe("draws the region the map shows", () => {
         ctx(),
       ),
     );
+  });
+});
+
+describe("the overview map", () => {
+  const uri = "file:///data/basemap-assets/overview/overview.pmtiles";
+
+  // Mutation: return it online and the whole map is drawn twice, the overview
+  // under the remote basemap.
+  it("is drawn offline and never online", () => {
+    expect(resolveOverview(uri, "online", 6)).toBeNull();
+    for (const connectivity of ["offline", "forced-offline"] as const) {
+      const overview = resolveOverview(uri, connectivity, 6);
+      expect(overview).toMatchObject({
+        status: "ok",
+        sourceType: "vector",
+        url: `pmtiles://${uri}`,
+        maxZoom: 6,
+        origin: "local",
+      });
+    }
+  });
+
+  it("is nothing until the file is on the phone", () => {
+    expect(resolveOverview(null, "offline", 6)).toBeNull();
+  });
+
+  // Mutation: leave the attribution off and a raster basemap offline draws
+  // OpenStreetMap's ground at low zooms with no credit for it.
+  it("credits the vector basemap's data", () => {
+    const overview = resolveOverview(uri, "offline", 6);
+    expect(overview?.attribution).toMatch(/OpenStreetMap/);
   });
 });

@@ -63,15 +63,18 @@ function layerComponent(
 export const ProtomapsLayers = memo(function ProtomapsLayers({
   flavor,
   sourceID,
+  marker,
 }: {
   flavor: ProtomapsFlavor;
   sourceID: string;
+  /** Puts every layer under this one marker, not in the bands (the overview's). */
+  marker?: string;
 }) {
   const markers = protomapsBandMarkers(flavor);
   return (
     <>
       {protomapsLayerDefs(flavor).map((def, i) =>
-        layerComponent(def, sourceID, markers[i]),
+        layerComponent(def, sourceID, marker ?? markers[i]),
       )}
     </>
   );

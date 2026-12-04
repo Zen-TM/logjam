@@ -389,6 +389,36 @@ function resolveBasemap(
   ];
 }
 
+/** The overview map as the Protomaps vector basemap credits it: the same data. */
+const OVERVIEW_KEY = "basemap:overview";
+
+/**
+ * The bundled overview map (basemap/overviewAsset.ts, built by
+ * scripts/basemap/build-overview.sh), drawn under every basemap while the phone
+ * is offline so the zooms below a saved area's own are never blank or in
+ * patches. Null online, where the basemap draws the whole map itself, and
+ * until the file is on the phone. Guard: `sourceResolver.test.ts` ("the
+ * overview map").
+ */
+export function resolveOverview(
+  fileUri: string | null,
+  connectivity: ResolveContext["connectivity"],
+  maxZoom: number,
+): Extract<ResolvedTileSource, { status: "ok" }> | null {
+  if (connectivity === "online" || fileUri == null) return null;
+  const attribution = catalogEntry("protomaps")?.attribution;
+  const url = `pmtiles://${fileUri}`;
+  return {
+    status: "ok",
+    key: `${OVERVIEW_KEY}:local:${hashKey(url)}`,
+    sourceType: "vector",
+    url,
+    maxZoom,
+    ...(attribution && { attribution }),
+    origin: "local",
+  };
+}
+
 function resolveTopoOverlay(
   ref: Extract<LogicalLayerRef, { kind: "topo-overlay" }>,
   ctx: ResolveContext,
@@ -857,7 +887,7 @@ export const holdsCoverage = (artifact: Pick<MapArtifact, "kind">): boolean =>
 /**
  * Whether a saved file is one the Terrain group can draw offline, whatever
  * its switch says.
- * Guard: `offlineMask.test.ts` ("offlineMaskBoxes").
+ * Guard: `savedEdges.test.ts` ("savedGroundBoxes").
  */
 export const drawsTerrain = (
   artifact: Pick<MapArtifact, "kind" | "logicalKey" | "minzoom">,
@@ -945,8 +975,8 @@ function resolveImport(
  * asking.
  *
  * Overlap, not containment: if any part of a saved region is on screen there is
- * real map under the mask, and telling someone to switch away from it would be
- * wrong. The mask already draws where the data stops.
+ * real map saved there, and telling someone to switch away from it would be
+ * wrong. The saved ground's outline already draws where the data stops.
  */
 export function basemapsCoveringViewport(
   artifacts: readonly MapArtifact[],
