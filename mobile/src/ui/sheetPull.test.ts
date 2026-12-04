@@ -301,6 +301,7 @@ it("BottomSheet takes the pin lifecycle from sheetPull and ignores a second fing
     "utf8",
   );
   expect(sheet.match(/sheetPinAfterQuiet\(/g)?.length).toBe(1);
+  expect(sheet.match(/pin\(false\)/g)?.length).toBe(1);
   expect(sheet).toMatch(/sheetPinAfterTouch\(/);
   expect(sheet.match(/touches\.length > 1/g)?.length).toBe(2);
 });
