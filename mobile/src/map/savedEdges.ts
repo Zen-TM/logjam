@@ -28,6 +28,7 @@ import type { Region } from "@logjam/shared";
 
 import {
   drawsTerrain,
+  localArtifactUri,
   type MapArtifact,
   type ResolvedTileSource,
 } from "./sourceResolver";
@@ -173,8 +174,11 @@ export function savedOutline(boxes: SavedBox[]): GeoJSON.Feature | null {
       }
     }
   }
-  // Vertical sides: between column i - 1 and column i, a run of rows.
+  // Vertical sides: between column i - 1 and column i, a run of rows. Not at
+  // the 180° line: it is where a box across it was cut, not an edge of saved
+  // ground.
   for (let i = 0; i < xs.length; i++) {
+    if (Math.abs(xs[i]) === 180) continue;
     let start: number | null = null;
     for (let j = 0; j <= ys.length - 1; j++) {
       const edge = j < ys.length - 1 && saved(i - 1, j) !== saved(i, j);
@@ -214,8 +218,10 @@ export function savedGroundBoxes(
       if (r.bounds) return [r.bounds];
       // A clip across the 180° line has no `bounds` to hand a tile source
       // (`localArtifactSource`); its box is still the artifact's.
-      const uri = r.url ?? r.tiles?.[0] ?? "";
-      const clip = artifacts.find((a) => uri.endsWith(a.path));
+      const uri = r.url ?? r.tiles?.[0];
+      const clip = artifacts.find(
+        (a) => a.kind === "basemap-region" && localArtifactUri(a) === uri,
+      );
       return clip?.bbox ? [clip.bbox] : [];
     }),
     ...artifacts.flatMap((a) =>
@@ -226,20 +232,18 @@ export function savedGroundBoxes(
 
 /**
  * A box past the 180° line as the two boxes either side of it, so the shade
- * and the outline, which both work in [-180, 180], agree about it.
+ * and the outline, which both work in [-180, 180], agree about it. A box is
+ * first brought to the turn of the world its west edge is on (a map panned
+ * more than once round gives longitudes a turn or more out). A wrapped box,
+ * west past east, is not stored: bboxes are written west < east.
  */
 function withinTheWorld([west, south, east, north]: SavedBox): SavedBox[] {
-  if (east > 180) {
-    return [
-      [west, south, 180, north],
-      [-180, south, east - 360, north],
-    ];
-  }
-  if (west < -180) {
-    return [
-      [-180, south, east, north],
-      [west + 360, south, 180, north],
-    ];
-  }
-  return [[west, south, east, north]];
+  const turn = 360 * Math.floor((west + 180) / 360);
+  const [w, e] = [west - turn, east - turn];
+  return e > 180
+    ? [
+        [w, south, 180, north],
+        [-180, south, e - 360, north],
+      ]
+    : [[w, south, e, north]];
 }

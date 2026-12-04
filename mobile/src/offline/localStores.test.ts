@@ -86,8 +86,8 @@ describe("the wipe covers every declared store", () => {
 
   it("wipes every declared directory that is not explicitly spared", () => {
     // The deliberate exceptions, identical for every user: generic Protomaps
-    // glyphs and sprites and the bundled overview map, re-extracted on demand, and the public OpenStreetMap
-    // place registry, downloaded again on demand.
+    // glyphs and sprites and the bundled overview map, re-extracted on demand,
+    // and the public OpenStreetMap place registry, downloaded again on demand.
     // Anything else missing from WIPED_DIRS is a store that survives sign-out.
     const spared = ["BASEMAP_ASSETS_DIR", "PLACE_REGISTRY_DIR"];
     const missing = declaredDirs().filter(

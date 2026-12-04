@@ -8,7 +8,11 @@ import {
   unsavedShade,
   type SavedBox,
 } from "./savedEdges";
-import type { MapArtifact, ResolvedTileSource } from "./sourceResolver";
+import {
+  localArtifactUri,
+  type MapArtifact,
+  type ResolvedTileSource,
+} from "./sourceResolver";
 
 type ArtifactBox = [number, number, number, number];
 
@@ -222,30 +226,81 @@ describe("saved ground across the 180° line", () => {
     const lines = (savedOutline(boxes)!.geometry as GeoJSON.MultiLineString)
       .coordinates;
     expect(lines.length).toBeGreaterThan(0);
-    for (const line of lines) {
-      for (const [lon] of line) expect(Math.abs(lon)).toBeLessThanOrEqual(180);
+    // Mutation: drop the `Math.abs(xs[i]) === 180` skip in `savedOutline` and a
+    // line runs down the cut through ground saved on both sides.
+    for (const [[x1], [x2]] of lines) {
+      expect(Math.abs(x1) === 180 && x1 === x2).toBe(false);
     }
   });
 
-  // Mutation: read only `r.bounds` and a clip across the line (no bounds)
-  // leaves the whole world washed, its own ground included.
-  it("takes the box of a saved basemap clip whose source has no bounds", () => {
-    const clip = {
-      kind: "basemap-region",
-      path: "/regions/dateline.pmtiles",
-      bbox: [178, -19, 182, -16],
+  // Mutation: drop the turn shift in `withinTheWorld` and a box a whole turn
+  // out becomes [-180, 182], almost the whole band.
+  it("brings a box more than one turn out into the world", () => {
+    const artifact = {
+      kind: "contours-region",
+      logicalKey: NSW_REGION.terrain.contours.id,
+      minzoom: 11,
+      bbox: [538, -19, 542, -16],
     } as unknown as MapArtifact;
-    const source: ResolvedTileSource = {
-      status: "ok",
-      key: "basemap:protomaps:local:b",
-      sourceType: "vector",
-      url: "pmtiles://file:///regions/dateline.pmtiles",
-      origin: "local",
-    };
-    expect(savedGroundBoxes([source], [clip])).toEqual([
+    expect(savedGroundBoxes([], [artifact])).toEqual([
       [178, -19, 180, -16],
       [-180, -19, -178, -16],
     ]);
+  });
+
+  const dateLineClip = (path: string, format: "pmtiles" | "mbtiles") =>
+    ({
+      kind: "basemap-region",
+      format,
+      path,
+      bbox: path.includes("other") ? [10, 10, 11, 11] : [178, -19, 182, -16],
+    }) as unknown as MapArtifact;
+  const dateLineSource = (
+    uri: string,
+    format: "pmtiles" | "mbtiles",
+  ): ResolvedTileSource => ({
+    status: "ok",
+    key: "basemap:protomaps:local:b",
+    sourceType: "vector",
+    ...(format === "pmtiles" ? { url: uri } : { tiles: [uri] }),
+    origin: "local",
+  });
+
+  // Mutation: read only `r.bounds` and a clip across the line (no bounds)
+  // leaves the whole world washed, its own ground included. Mutation: find the
+  // clip with `artifacts.find(() => true)` and the other clip's box is taken.
+  it.each(["pmtiles", "mbtiles"] as const)(
+    "takes the box of its own saved %s clip when the source has no bounds",
+    (format) => {
+      const artifacts = [
+        dateLineClip("/regions/other.x", format),
+        dateLineClip("/regions/dateline.x", format),
+      ];
+      const uri = localArtifactUri(artifacts[1]);
+      expect(
+        savedGroundBoxes([dateLineSource(uri, format)], artifacts),
+      ).toEqual([
+        [178, -19, 180, -16],
+        [-180, -19, -178, -16],
+      ]);
+    },
+  );
+
+  // Mutation: match the clip by a path suffix and a source for a file no
+  // artifact holds borrows a box.
+  it("takes no box for a source no saved clip matches", () => {
+    const artifacts = [dateLineClip("/regions/dateline.x", "pmtiles")];
+    expect(
+      savedGroundBoxes(
+        [
+          dateLineSource(
+            "pmtiles://file:///other/regions/dateline.x",
+            "pmtiles",
+          ),
+        ],
+        artifacts,
+      ),
+    ).toEqual([]);
   });
 });
 

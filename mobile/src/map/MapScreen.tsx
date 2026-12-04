@@ -1652,7 +1652,7 @@ export function MapScreen({
    * acknowledged the tap rather than in place of acknowledging it.
    *
    * Everything downstream of "what is on screen" reads THIS: the resolver, the
-   * layer-count arithmetic, the offline mask, the attribution and the offline
+   * layer-count arithmetic, the saved-edge shade, the attribution and the offline
    * notice. `basemapId` itself stays the user's choice, and is what the picker
    * ticks and what the preference stores.
    */

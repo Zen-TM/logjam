@@ -234,15 +234,20 @@ function catalogEntry(basemapId: string): BasemapCatalogEntry | undefined {
   return BASEMAP_CATALOG.find((entry) => entry.id === basemapId);
 }
 
+/** The uri a saved clip is read from; `savedGroundBoxes` finds a clip by it. */
+export const localArtifactUri = (
+  artifact: Pick<MapArtifact, "format" | "path">,
+): string =>
+  artifact.format === "pmtiles"
+    ? `pmtiles://file://${artifact.path}`
+    : `mbtiles://${artifact.path}`;
+
 function localArtifactSource(
   artifact: MapArtifact,
   logicalId: string,
   attribution?: string,
 ): ResolvedTileSource {
-  const uri =
-    artifact.format === "pmtiles"
-      ? `pmtiles://file://${artifact.path}`
-      : `mbtiles://${artifact.path}`;
+  const uri = localArtifactUri(artifact);
   const key = `${logicalId}:local:${hashKey(uri)}`;
   return {
     status: "ok",

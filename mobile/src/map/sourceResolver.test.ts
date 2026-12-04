@@ -864,7 +864,7 @@ describe("statewide slope and hillshade", () => {
   });
   // Mutation: leave `WORLD` out of the default `regions` of `holdsHillshade`
   // or of `drawsTerrain`, and a saved world clip enables no Hillshade switch
-  // and leaves the offline mask over the ground it shades.
+  // and the saved-edge shade washes ground the world clip holds.
   it("holdsHillshade and drawsTerrain: the world's clip, where the world declares an archive", async () => {
     const flag = globalThis as { LOGJAM_SIM_REGIONS?: unknown };
     const clip = {
