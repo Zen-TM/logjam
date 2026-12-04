@@ -594,9 +594,10 @@ describe("place hit discs", () => {
 
   // Mutation: draw the discs at the pin's radius, drop them from PRESSABLE or
   // the Places toggle, have a route or track press stop yielding, or let a
-  // place press through while Measure or Draw is armed, and a pin is as hard
-  // to hit as before, asks "What is here?", stays pressable with Places
-  // hidden, opens a route as well, or a draw point near a pin opens it.
+  // place press or hover through while Measure or Draw is armed, and a pin is
+  // as hard to hit as before, asks "What is here?", stays pressable with
+  // Places hidden, opens a route as well, a draw point near a pin opens it,
+  // or the crosshair turns into a pointer.
   it("are a finger across, pressable, follow the Places toggle and win over a line", () => {
     expect(PLACE_HIT_RADIUS * 2).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN);
     expect(source).toContain(`"circle-radius": PLACE_HIT_RADIUS`);
@@ -607,9 +608,13 @@ describe("place hit discs", () => {
     expect(source).toMatch(
       /for \(const id of PLACE_HIT_LAYERS\)\s+mapRef\.current\.setLayoutProperty\(id, "visibility"/,
     );
-    expect(source).toContain(
-      `map.on("click", PLACE_PRESS_LAYERS, (e) => {\n        if (pickModeRef.current || drawingRouteRef.current) return;`,
-    );
+    for (const ev of ["click", "mouseenter", "mouseleave"]) {
+      expect(source).toMatch(
+        new RegExp(
+          `map\\.on\\("${ev}", PLACE_PRESS_LAYERS, \\([a-z]*\\) => \\{\\n\\s+if \\(pickModeRef\\.current \\|\\| drawingRouteRef\\.current\\) return;`,
+        ),
+      );
+    }
     const yields = source.match(
       /if \(pressedPlaceId\(map, \[e\.point\.x, e\.point\.y\]\)\) return;\n\s+const id = e\.features\?\.\[0\]\?\.properties\?\.(id|mediaId);/g,
     );
