@@ -113,6 +113,18 @@ beforeAll(async () => {
   // A fresh cluster plans an unanalyzed table as at least ten pages until
   // autovacuum first reaches it, so a plan could flip partway through CI.
   await explainer.query("ANALYZE");
+  // On a handful of plan rows Postgres 19 reads trip_plans whole and filters
+  // the join, a tie it breaks differently from 18; from about 200 rows it
+  // looks plans up by id from the caller's memberships, as a real table does.
+  // Bob's padding is never alice's, so no read here returns it.
+  await explainer.query(
+    `INSERT INTO trip_plans (id, name, updated_at)
+       SELECT 'plan-pad-' || g, 'padding', now() FROM generate_series(1, 300) g;
+     INSERT INTO trip_plan_members (id, plan_id, user_id, role, status)
+       SELECT 'member-pad-' || g, 'plan-pad-' || g, '${BOB_ID}', 'member', 'member'
+       FROM generate_series(1, 300) g;
+     ANALYZE trip_plans, trip_plan_members`,
+  );
   const [friendship, trip, share, def, exportJob] = await Promise.all([
     prisma.friendship.findFirstOrThrow({
       where: {
@@ -147,6 +159,7 @@ beforeAll(async () => {
   });
 });
 afterAll(async () => {
+  await explainer.query("DELETE FROM trip_plans WHERE id LIKE 'plan-pad-%'");
   if (extraShare)
     await prisma.placeShare.deleteMany({ where: { id: extraShare.id } });
   pg.Client.prototype.query = query;
