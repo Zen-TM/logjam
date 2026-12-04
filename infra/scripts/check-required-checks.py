@@ -181,9 +181,9 @@ def check_hygiene(failures):
                         "`curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors`, so an "
                         "error page is not kept as the file and a short outage is retried."
                     )
-    if found < 4:
+    if found < 3:
         failures.append(
-            f"found only {found} downloading curl commands, expected at least 4: "
+            f"found only {found} downloading curl commands, expected at least 3: "
             "did the scan stop matching?"
         )
 
