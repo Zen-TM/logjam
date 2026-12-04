@@ -7,7 +7,7 @@
 # Postgres to a new major"). Guard: infra/scripts/rollback-compat-mirrors-ci.py.
 # The server this image runs is this tag's version: tests/test.sh ("the server's
 # version is the FROM line's") fails when a package lifts it.
-FROM postgres:18.7-trixie
+FROM postgres:19.0-trixie
 
 # The data stays where every mount in this repository puts it. 18's own default,
 # /var/lib/postgresql/18/docker under a VOLUME at /var/lib/postgresql, is made for
