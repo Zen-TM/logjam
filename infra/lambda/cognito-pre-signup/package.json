@@ -10,7 +10,7 @@
     "test": "esbuild src/index.test.ts --bundle --platform=node --format=cjs --external:@aws-sdk/* --outfile=.test-out/index.test.cjs --log-level=warning && node --test .test-out/index.test.cjs"
   },
   "devDependencies": {
-    "@aws-sdk/client-dynamodb": "^3.1179.0",
+    "@aws-sdk/client-dynamodb": "^3.1182.0",
     "@types/aws-lambda": "^8.10.164",
     "@types/node": "^22.20.7",
     "esbuild": "^0.28.2",
