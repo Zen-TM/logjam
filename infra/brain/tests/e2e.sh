@@ -209,7 +209,7 @@ docker tag "$API_IMAGE" "$API_REPO:release-b"
 
 docker network create brain-e2e > /dev/null
 docker run -d --name brain-e2e-ministack --network brain-e2e -p "$MS_PORT:4566" \
-  -e SERVICES=s3,secretsmanager -e DEFAULT_REGION=ap-southeast-2 ministackorg/ministack:1.5.45@sha256:fff1ea43e5cfd65726fc76ddcfa1c0cf8ca05048ee00ef6c91a927e22d882e34 > /dev/null || fatal "MiniStack does not start"
+  -e SERVICES=s3,secretsmanager -e DEFAULT_REGION=ap-southeast-2 ministackorg/ministack:1.5.46@sha256:bdd080baba64f2062a512dac90398006460ce3a529b348681537a1c32efe36c0 > /dev/null || fatal "MiniStack does not start"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=host.docker.internal -addext subjectAltName=DNS:host.docker.internal \
   -keyout "$WORK/tls.key" -out "$WORK/tls.crt" 2> /dev/null
 cat > "$WORK/nginx.conf" <<EOF
