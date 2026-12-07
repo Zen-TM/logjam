@@ -2396,6 +2396,7 @@ function App() {
             sharpenedAreas={sharpenedAreas}
             slopeBands={slopeBands.drawn}
             coverageCarrier={carrierHere}
+            storedCoverageCarrier={coverageCarrier}
             weather={mapWeather}
             activeLayerId={mapLayerId}
             selectingGeoPdfExtent={selectingGeoPdfExtent}

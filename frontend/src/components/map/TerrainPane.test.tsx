@@ -549,10 +549,10 @@ describe("the Weather tab on Logjam Web", () => {
     expect(onToggle).toHaveBeenCalledWith(true);
   });
 
-  // Mutation: render `legend.rows` as the key (the default layer's), and
-  // Temperature's key lists rain's mm/h; drop the picker, the caveat or the
-  // credit, and the tab loses what its dialog held.
-  it("picks the layer inline, over the chosen layer's own key", () => {
+  // Mutation: draw a key list under the picker again, and the panel repeats
+  // the weather bar's colour scale and is very tall; drop the picker, the
+  // caveat or the credit, and the tab loses what its dialog held.
+  it("picks the layer inline, with no key of its own", () => {
     const onChange = vi.fn();
     const onToggle = vi.fn();
     const { container } = pane({ onChange, onToggle });
@@ -565,8 +565,9 @@ describe("the Weather tab on Logjam Web", () => {
         .getAttribute("aria-checked"),
     ).toBe("true");
     const text = container.textContent;
-    expect(text).toContain("22 °C");
-    expect(text).not.toContain("mm/h");
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(text).not.toContain("22 °C");
     // Five chips; the totals are one, which picks 24 h from a stepped layer.
     expect(screen.getAllByRole("radio")).toHaveLength(5);
     fireEvent.click(screen.getByRole("radio", { name: "Rain accumulation" }));

@@ -142,3 +142,15 @@ describe("the trip reading's wiring", () => {
     expect(src).not.toMatch(/setInterval|setTimeout/);
   });
 });
+
+// Mutation: open any URL but `gaugePageUrl`'s, or draw the link for a gauge it
+// has no page for, and Logjam GPS sends a gauge of another feed to WaterNSW.
+describe("the WaterNSW link", () => {
+  it("opens the contract's page, only where the contract has one", () => {
+    const sheet = read("./GaugeSheet.tsx");
+    expect(sheet).toContain("const pageUrl = gaugePageUrl(gauge);");
+    expect(sheet).toContain("Linking.openURL(pageUrl)");
+    expect(sheet).toContain("{pageUrl && (");
+    expect(sheet).toContain("GAUGES.copy.viewOnSource");
+  });
+});

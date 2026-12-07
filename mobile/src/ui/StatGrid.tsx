@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 
 import { radius, spacing, makeStyles, useTheme, muted } from "../theme";
-import type { GridReferencePart } from "@logjam/shared";
+import { lastStatIsAlone, type GridReferencePart } from "@logjam/shared";
 
 import { Icon } from "./Icon";
 import { t } from "@logjam/shared";
@@ -27,7 +27,8 @@ export type Stat = {
 
 // Two-column grid of labelled stats — the Place-detail Overview (Grade /
 // Length / Abseils / Longest drop / Water / Rating): an uppercase eyebrow label
-// above the value. Odd counts leave the last cell half-width, which reads fine.
+// above the value. A last stat that would sit alone in its row takes the whole
+// row (`lastStatIsAlone`), so no half-row is left empty.
 //
 // A cell is on the card colour only when it does something (`onCopy`): the
 // fill means "press me" (UX §4). A read-only cell sits on the page with the
@@ -35,10 +36,12 @@ export type Stat = {
 export function StatGrid({ stats }: { stats: Stat[] }) {
   const theme = useTheme();
   const styles = useStyles();
+  const loneLast = lastStatIsAlone(stats);
 
   return (
     <View style={styles.grid}>
-      {stats.map((stat) => {
+      {stats.map((stat, index) => {
+        const wide = stat.span || (loneLast && index === stats.length - 1);
         const content = (
           <>
             <Text style={styles.label}>{stat.label}</Text>
@@ -74,7 +77,7 @@ export function StatGrid({ stats }: { stats: Stat[] }) {
             onPress={stat.onCopy}
             style={({ pressed }) => [
               styles.cell,
-              stat.span && styles.span,
+              wide && styles.span,
               pressed && styles.pressed,
             ]}
           >
@@ -83,7 +86,7 @@ export function StatGrid({ stats }: { stats: Stat[] }) {
         ) : (
           <View
             key={stat.label}
-            style={[styles.cell, styles.readOnly, stat.span && styles.span]}
+            style={[styles.cell, styles.readOnly, wide && styles.span]}
           >
             {content}
           </View>

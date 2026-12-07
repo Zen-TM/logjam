@@ -96,7 +96,6 @@ import {
   LAND_EDGE_MINZOOM,
   landColor,
   landEdgeOpacity,
-  landNameOf,
   drawsCoverage,
   WEATHER_MAP,
   weatherPointSource,
@@ -104,7 +103,6 @@ import {
   weatherTotalsNow,
   type OverlayTerrainKey,
   type WeatherLayerKey,
-  fireNameOf,
   layerIn,
   slopeReliefColor,
   SLOPE_MIN_ZOOM,
@@ -441,13 +439,13 @@ import {
 } from "./layerOrder";
 import {
   COVERAGE_IMAGES,
-  coverageAtTap,
   coverageLayerFilter,
   coverageLayerId,
   coverageLayerPaint,
   coverageMinZoom,
 } from "./coverageLayers";
 import { fireLayerIds, fireLayerPaints, fireMinZoom } from "./fireLayers";
+import { useTappedTerrainFacts } from "./useTappedTerrainFacts";
 import { WeatherBar } from "./WeatherBar";
 import { WeatherLayers } from "./WeatherLayers";
 import {
@@ -1048,11 +1046,28 @@ export function MapScreen({
   const [tappedPoint, setTappedPoint] = useState<MapPoint | null>(null);
   /** The pin for a searched location: gone at the next map press (searchPinAfter). */
   const [searchPin, setSearchPin] = useState<SearchPin | null>(null);
-  const [tappedLand, setTappedLand] = useState<string | null>(null);
-  const [tappedFire, setTappedFire] = useState<string | null>(null);
-  const [tappedCoverage, setTappedCoverage] = useState<string | null>(null);
-  /** The tap `tappedLand`, `tappedFire` and `tappedCoverage` are being read for: a later tap's answer alone counts. */
-  const landAskedFor = useRef<MapPoint | null>(null);
+  // Declared up here: lower down, the React Compiler lint rejects the
+  // callbacks that close over these setters as missing dependencies.
+  /** One place's verbs, from its pin. */
+  const [optionsPlaceId, setOptionsPlaceId] = useState<string | null>(null);
+  /** A just-dropped marker the toast's "Name it" opens in the edit form. */
+  const [namingPlaceId, setNamingPlaceId] = useState<string | null>(null);
+  /** A recorded line's own verbs, from the map (DESIGN.md: the same object
+   *  wherever it is listed) — what a TAP on the line opens, with the stats a
+   *  sub-mode one row in. Held as an id, so an edit made inside the sheet
+   *  re-renders it rather than showing the copy the line was tapped with. */
+  const [optionsTrackId, setOptionsTrackId] = useState<string | null>(null);
+  /**
+   * An imported file's own verbs, from the map. Held as an id for the same
+   * reason a track's is: the row comes from `useVectorImports`, so a rename or
+   * a visibility flip made inside the sheet re-renders it.
+   */
+  const [optionsImportId, setOptionsImportId] = useState<string | null>(null);
+  const [tappedTerrain, askTerrainAt] = useTappedTerrainFacts(
+    artifacts,
+    coverageCarrier,
+    !offlineOnly,
+  );
   const [addPlaceAt, setAddPlaceAt] = useState<MapPoint | null>(null);
   const pendingPlacePoint = useRef<MapPoint | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -1706,10 +1721,6 @@ export function MapScreen({
         : [],
     [terrainLayers.land, terrainRegion, viewportBbox, ctx, areasEpoch],
   );
-  const landLayerIds = useMemo(
-    () => landResolved.map((r) => `terrain-land-${r.key}`),
-    [landResolved],
-  );
   const fireResolved = useMemo(
     () =>
       terrainLayers.fire
@@ -1727,10 +1738,6 @@ export function MapScreen({
           )
         : [],
     [terrainLayers.fire, terrainRegion, viewportBbox, ctx, areasEpoch],
-  );
-  const fireLayerIdList = useMemo(
-    () => fireResolved.flatMap((r) => fireLayerIds(r.key)),
-    [fireResolved],
   );
   // Once per mount, so the tint ages with the map's own session, no timer.
   const [fireNow] = useState(() => new Date());
@@ -2557,69 +2564,19 @@ export function MapScreen({
   const swallowNextPress = useRef(false);
 
   /**
-   * Opens the point sheet at `tapped` and asks the overlays what is drawn under
-   * `screenPoint` (a promise where the point must first be found: a fix is
-   * projected, since a press near the arrow is not on it). One path for a tap
-   * on the map and a press on your own arrow, so the sheet has the same rows
-   * for both. An answer for a point the sheet has since left is dropped.
+   * Opens the point sheet at `tapped` and asks the layers' archives what is
+   * there (`terrainPointFacts`): whichever overlays are on, from the clip saved
+   * on the phone or our own CDN, so it works offline in a saved area and asks
+   * no one else. One path for a tap on the map and a press on your own arrow,
+   * so the sheet has the same rows for both. An answer for a point the sheet
+   * has since left is dropped.
    */
   const askAbout = useCallback(
-    (
-      tapped: MapPoint,
-      screenPoint: PressEvent["point"] | Promise<PressEvent["point"]>,
-      lngLat: [number, number],
-    ) => {
+    (tapped: MapPoint, lngLat: [number, number]) => {
       setTappedPoint(tapped);
-      setTappedLand(null);
-      setTappedFire(null);
-      setTappedCoverage(null);
-      landAskedFor.current = tapped;
-      void Promise.resolve(screenPoint).then((point) => {
-        if (landAskedFor.current !== tapped) return;
-        // From the tiles on the phone, so this works offline and asks no one.
-        if (landArchive && landLayerIds.length > 0) {
-          mapRef.current
-            ?.queryRenderedFeatures(point, { layers: landLayerIds })
-            .then((features) => {
-              if (landAskedFor.current === tapped)
-                setTappedLand(landNameOf(landArchive, features));
-            })
-            // Never a failure to show: the sheet just has no land figure.
-            .catch(() => undefined);
-        }
-        if (fireArchive && fireLayerIdList.length > 0) {
-          mapRef.current
-            ?.queryRenderedFeatures(point, { layers: fireLayerIdList })
-            .then((features) => {
-              if (landAskedFor.current === tapped)
-                setTappedFire(fireNameOf(fireArchive, features));
-            })
-            .catch(() => undefined);
-        }
-        if (coverageArchive)
-          coverageAtTap(
-            mapRef.current,
-            point,
-            lngLat,
-            coverageLayerIdList,
-            carrierHere,
-            coverageArchive,
-          )
-            .then((name) => {
-              if (landAskedFor.current === tapped) setTappedCoverage(name);
-            })
-            .catch(() => undefined);
-      });
+      askTerrainAt(lngLat);
     },
-    [
-      carrierHere,
-      coverageArchive,
-      coverageLayerIdList,
-      fireArchive,
-      fireLayerIdList,
-      landArchive,
-      landLayerIds,
-    ],
+    [askTerrainAt],
   );
 
   const handleMapPress = useCallback(
@@ -2657,10 +2614,7 @@ export function MapScreen({
       setTappedFix(null);
       // A tap is not a pan, so it does not stop follow mode — looking at a
       // spot on the map or opening the point panel should not drop follow mode.
-      askAbout({ latitude: lat, longitude: lon }, event.nativeEvent.point, [
-        lon,
-        lat,
-      ]);
+      askAbout({ latitude: lat, longitude: lon }, [lon, lat]);
     },
     [
       addToolPoint,
@@ -2671,8 +2625,6 @@ export function MapScreen({
     ],
   );
 
-  /** One place's verbs, from its pin. */
-  const [optionsPlaceId, setOptionsPlaceId] = useState<string | null>(null);
   /** When a place pin last took a press: a gauge under it yields. */
   const pinPressedAt = useRef(0);
   const handleGaugePress = useCallback(
@@ -2743,8 +2695,6 @@ export function MapScreen({
   /** The two verbs that need a FORM. Each is a sheet of its own, so the
    *  options sheet closes before one opens (DESIGN.md). */
   const [editingPlace, setEditingPlace] = useState<MirrorPlace | null>(null);
-  /** A just-dropped marker the toast's "Name it" opens in the edit form. */
-  const [namingPlaceId, setNamingPlaceId] = useState<string | null>(null);
   const namingPlace =
     (places.data ?? []).find((row) => row.id === namingPlaceId) ?? null;
   const [loggingPlace, setLoggingPlace] = useState<MirrorPlace | null>(null);
@@ -2753,18 +2703,7 @@ export function MapScreen({
     null,
   );
 
-  /** A recorded line's own verbs, from the map (DESIGN.md: the same object
-   *  wherever it is listed) — what a TAP on the line opens, with the stats a
-   *  sub-mode one row in. Held as an id, so an edit made inside the sheet
-   *  re-renders it rather than showing the copy the line was tapped with. */
-  const [optionsTrackId, setOptionsTrackId] = useState<string | null>(null);
   const [recordingSheetOpen, setRecordingSheetOpen] = useState(false);
-  /**
-   * An imported file's own verbs, from the map. Held as an id for the same
-   * reason a track's is: the row comes from `useVectorImports`, so a rename or
-   * a visibility flip made inside the sheet re-renders it.
-   */
-  const [optionsImportId, setOptionsImportId] = useState<string | null>(null);
   /** When the track in the options sheet was at the spot tapped to open it. */
   const [optionsTrackPasses, setOptionsTrackPasses] = useState<TrackPass[]>([]);
   const handleTrackPress = useCallback<TrackPressHandler>(
@@ -3785,15 +3724,10 @@ export function MapScreen({
           here.coords.longitude,
           here.coords.latitude,
         ];
-        // The overlays are asked about the fix itself, not the finger: a press
+        // The layers are asked about the fix itself, not the finger: a press
         // up to 22 dp from the arrow is hundreds of metres away at low zoom.
-        // The press point is the fallback when the map cannot project it.
-        const fixPoint = (
-          mapRef.current?.project(fixLngLat) ?? Promise.reject(new Error())
-        ).catch(() => event.nativeEvent.point);
         askAbout(
           { latitude: here.coords.latitude, longitude: here.coords.longitude },
-          fixPoint,
           fixLngLat,
         );
         return;
@@ -5337,7 +5271,6 @@ export function MapScreen({
     ),
     slope: slopeResolved.map((r) => `terrain-slope-${r.key}`),
     land: landResolved.flatMap((r) => [
-      `terrain-land-${r.key}`,
       ...LAND_EDGE_LINES.map((_, i) => `terrain-land-edge-${i}-${r.key}`),
     ]),
     fire: fireResolved.flatMap((r) => fireLayerIds(r.key)),
@@ -5542,17 +5475,6 @@ export function MapScreen({
         {landArchive &&
           landResolved.map((r) => (
             <ResolvedSource key={r.key} resolved={r}>
-              <Layer
-                key={`terrain-land-${r.key}`}
-                type="fill"
-                id={`terrain-land-${r.key}`}
-                source-layer={landArchive.sourceLayer}
-                beforeId={groundBefore[`terrain-land-${r.key}`]}
-                minzoom={Math.max(r.layerMinZoom ?? 0, LAND_EDGE_MINZOOM)}
-                maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
-                // Unseen: it is what a tap reads, since a line has no inside.
-                paint={{ "fill-opacity": 0 }}
-              />
               {LAND_EDGE_LINES.map(({ width, offset, blur, opacity }, i) => (
                 <Layer
                   key={`terrain-land-edge-${i}-${r.key}`}
@@ -6398,9 +6320,9 @@ export function MapScreen({
         allowNetwork={!offlineOnly}
         point={tappedPoint}
         fix={tappedFix}
-        land={tappedLand}
-        fire={tappedFire}
-        coverage={tappedCoverage}
+        land={tappedTerrain.land}
+        fire={tappedTerrain.fire}
+        coverage={tappedTerrain.coverage}
         weatherPoint={weatherPoint}
         userCoord={userCoord}
         onClose={() => setTappedPoint(null)}

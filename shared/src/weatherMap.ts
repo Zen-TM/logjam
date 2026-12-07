@@ -409,18 +409,6 @@ export function weatherScale(
   );
 }
 
-/** The legend's key: the scale's stops, each with the unit, since a legend
- *  row stands alone on a sheet. */
-export function weatherLegendRows(
-  key: WeatherLayerKey,
-): { label: string; colour: string }[] {
-  const { unit } = weatherLayer(key);
-  return weatherScale(key).map(({ label, colour }) => ({
-    label: `${label} ${unit}`,
-    colour,
-  }));
-}
-
 /**
  * The manifest, or null for anything this client can't draw: another
  * format, a step or total it doesn't know, or a folder outside the prefix.

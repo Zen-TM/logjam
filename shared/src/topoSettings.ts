@@ -350,6 +350,15 @@ export const RASTER_TEMPLATE_DEFAULTS: RasterTemplateSettings = {
   },
 };
 
+/**
+ * The shipped default slope bands, intervals and colours: a fresh copy, so a
+ * caller that edits it never edits the template default.
+ * Guard: `terrain.test.ts` ("hands out a copy of the defaults").
+ */
+export function defaultSlopeBands(): SlopeBand[] {
+  return RASTER_TEMPLATE_DEFAULTS.slope.bands.map((band) => ({ ...band }));
+}
+
 export const VECTOR_STYLE_DEFAULTS: VectorStyleSettings = {
   contours: {
     majorColour: "#503c28dc",

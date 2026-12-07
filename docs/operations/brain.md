@@ -308,6 +308,15 @@ sends you here):
 - `docs/dev-setup.md`: a developer's old volume meets the entrypoint's refusal
   and runs `make reset`.
 
+A test that fails on the new major for a reason other than a bug, such as a
+plan shape in `api/src/__tests__/queryPlans.test.ts`, is fixed in a change of
+its own, and that fix must be live before the new major can merge. The
+required `Live release on this schema` check (`rollback-compat.yml`) runs the
+suite of the release prod serves, the sha `/meta` names, on the new major. A
+change that touches only tests does not deploy, so the fix goes live with the
+next `api` or `shared` change. Open the change that adopts the new major early
+to find these tests.
+
 **What the boot does**, before Postgres starts: stops the Postgres container,
 runs the upgrade in a container of its own with all of `/data` mounted, starts
 the new server on the result, moves pgBackRest's stanza to the new major
