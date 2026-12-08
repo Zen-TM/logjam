@@ -12,7 +12,7 @@
   /* Vertical belongs to the page: the browser tells a scroll from a scrub by
      its own slop and, on a scroll, cancels the pointer. Sideways stays ours.
      `none` here made every swipe over a chart a scrub and trapped the panel's
-     scroll. Guard: ProfileChart.touch.test.ts. */
+     scroll. Guard: ProfileChart.touch.test.tsx. */
   touch-action: pan-y;
 }
 

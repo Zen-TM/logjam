@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { ProfileChart } from "./ProfileChart";
 
 /**
  * A phone's swipe over a profile chart must scroll the panel it sits in, as a
@@ -26,10 +28,24 @@ describe("the profile chart leaves vertical swipes to the page", () => {
   });
 
   it("is marked data-no-sheet-drag, so a bottom sheet does not drag under a scrub", () => {
-    const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "ProfileChart.tsx"),
-      "utf8",
+    render(
+      <ProfileChart
+        series={{
+          points: [
+            { x: 0, value: 1 },
+            { x: 10, value: 3 },
+          ],
+          min: 1,
+          max: 3,
+        }}
+        formatValue={String}
+        formatX={String}
+        label="Height"
+        color="#000"
+      />,
     );
-    expect(source).toMatch(/<svg[^>]*\bdata-no-sheet-drag\b/s);
+    expect(screen.getByRole("img").hasAttribute("data-no-sheet-drag")).toBe(
+      true,
+    );
   });
 });
