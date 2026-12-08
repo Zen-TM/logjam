@@ -82,7 +82,7 @@ function scrolledWithin(target: EventTarget | null, root: HTMLElement) {
   return false;
 }
 
-/** Elements that keep their own touches: a field, a scrub chart, anything marked
+/** Elements that keep their own touches: a field, a two-axis drag control, anything marked
  *  `data-no-sheet-drag`. A vertical drag on them is theirs, not the sheet's. */
 function ownsTouch(target: EventTarget | null, root: HTMLElement) {
   for (let el = target as HTMLElement | null; el; el = el.parentElement) {
