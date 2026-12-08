@@ -8,6 +8,7 @@ import {
 } from "@logjam/shared";
 import {
   partitionNavItems,
+  plansForMore,
   tabOf,
   NAV_ITEMS_FOR_TEST,
   type NavItem,
@@ -75,7 +76,9 @@ describe("partitionNavItems", () => {
 // `PanelId` and `PANEL_TITLES` without giving it a rail entry, a More entry, or
 // a place in `NavItemId`'s exclusion list.
 describe("every panel is either a nav item or programmatic", () => {
+  // `more` is the narrow tab bar's own page, drawn from `NAV_MORE`.
   const PROGRAMMATIC: PanelId[] = [
+    "more",
     "place-detail",
     "trip-detail",
     "way-detail",
@@ -111,6 +114,7 @@ describe("tabOf", () => {
     ["inbox", "more"],
     ["settings", "more"],
     ["account", "more"],
+    ["more", "more"],
   ] as const)("%s lights %s", (panel, tab) => {
     expect(tabOf(panel)).toBe(tab);
   });
@@ -138,5 +142,22 @@ describe("a panel's title is the nav rail's word", () => {
     ["plans", TRIP_PLANS_LIST.title],
   ] as const)("%s", (id, title) => {
     expect(ALL_ITEMS.find((item) => item.id === id)?.label).toBe(title);
+  });
+});
+
+// Mutation: drop the error clause (a failed load then reads "Nothing planned"
+// on More's Plans row), or the loaded clause (a list not yet fetched does).
+describe("plansForMore", () => {
+  it("hides the list until it has loaded", () => {
+    expect(plansForMore([], false, null)).toBeNull();
+  });
+
+  it("hides an empty list that failed to load", () => {
+    expect(plansForMore([], true, "Couldn't load plans")).toBeNull();
+  });
+
+  it("keeps a list that has rows, or that is empty and well", () => {
+    expect(plansForMore([1], true, "refresh failed")).toEqual([1]);
+    expect(plansForMore([], true, null)).toEqual([]);
   });
 });

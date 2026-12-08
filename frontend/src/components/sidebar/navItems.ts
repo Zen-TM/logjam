@@ -32,7 +32,7 @@ const ALL_ITEMS: NavItem[] = [...PAGE_ITEMS, ...PERSONAL_ITEMS];
  *  `NAV_MORE`). */
 const TAB_ITEMS: NavItem[] = WEB.filter((item) => item.tab);
 
-/** The More menu, in `NAV`'s order: Inbox, then Plans, the badged items. */
+/** The More page's rows, in `NAV`'s order: Inbox, then Plans, the badged items. */
 const MORE_ITEMS: NavItem[] = WEB.filter((item) => !item.tab);
 
 export type NavPartition = {
@@ -81,11 +81,22 @@ const TAB_OF: Record<PanelId, NavTab> = {
   inbox: "more",
   settings: "more",
   account: "more",
+  more: "more",
   "way-draw": "map",
   measure: "map",
 };
 
 export const tabOf = (panel: PanelId | null): NavTab =>
   panel === null ? "map" : TAB_OF[panel];
+
+/** The plans list as More's Plans row may read it: null until it has loaded,
+ *  and when the load failed with nothing to show, since a failed list is not an
+ *  empty one ("Nothing planned"). */
+export const plansForMore = <T>(
+  plans: readonly T[],
+  loaded: boolean,
+  error: string | null,
+): readonly T[] | null =>
+  loaded && !(error && plans.length === 0) ? plans : null;
 
 export const NAV_ITEMS_FOR_TEST = { ALL_ITEMS, PAGE_ITEMS, PERSONAL_ITEMS };

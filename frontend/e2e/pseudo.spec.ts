@@ -329,7 +329,7 @@ test("every main screen reads in the pseudo-language, bar the listed text", asyn
       if (narrow && inMore) {
         await page.getByRole("button", { name: named("More") }).click();
         if (panel === "Friends") await walk.see("More");
-        await page.getByRole("menuitem", { name: named(panel) }).click();
+        await aside.getByRole("button", { name: named(panel) }).click();
       } else {
         await page
           .getByRole("navigation")

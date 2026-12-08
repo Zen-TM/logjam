@@ -18,13 +18,14 @@ const summary = (over: Partial<TripPlanSummary>): TripPlanSummary => ({
 });
 
 describe("the More hub's Plans row", () => {
-  // Mutation: count invites after the upcoming plans, or not at all.
-  it("says what waits on the caller before what is coming up", () => {
+  // Mutation: return "1 waiting on you" again: the row then says in words what
+  // its badge already counts.
+  it("says nothing while an invite waits, the badge says it", () => {
     const plans = [
       summary({ startDate: "2026-11-08" }),
       summary({ status: "invited" }),
     ];
-    expect(tripPlansMoreSubtitle(plans, TODAY)).toBe("1 waiting on you");
+    expect(tripPlansMoreSubtitle(plans, TODAY)).toBeUndefined();
     expect(tripPlansMoreSubtitle(plans.slice(0, 1), TODAY)).toBe("1 upcoming");
   });
 

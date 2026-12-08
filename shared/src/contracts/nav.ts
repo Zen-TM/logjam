@@ -1,5 +1,5 @@
 // Where a user can go: the destinations both clients draw, once. Logjam Web's
-// rail, its narrow tabs and its More menu, and Logjam GPS's tab bar and More
+// rail, its narrow tabs and its More page, and Logjam GPS's tab bar and More
 // hub, are each this list filtered for one client. `nav.test.ts` holds the
 // order; the clients' own tests hold that they draw it.
 //
@@ -73,7 +73,7 @@ export const NAV = [
     label: t`Plans`,
     icon: "plan",
     group: "page",
-    badgeNoun: "invited",
+    badgeNoun: t`invited`,
   },
   { id: "friends", label: t`Friends`, icon: "friends", group: "page" },
   {
@@ -132,7 +132,7 @@ export function navBadgeNoun(id: NavId): string | undefined {
 export function labelWithBadge(
   label: string,
   count: number,
-  noun = "unread",
+  noun = t`unread`,
 ): string {
   return count > 0 ? `${label}, ${count} ${noun}` : label;
 }

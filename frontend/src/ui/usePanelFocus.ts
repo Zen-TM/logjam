@@ -8,15 +8,27 @@ import { useEscape } from "./useEscape";
 // whether it is a panel of its own (a place) or a step inside one (a Settings
 // page, the leaderboard).
 
-const BACK = "header[data-back] > button";
 const ROW_OPEN = "[data-row-open]";
+const ARROW = "header[data-back] > button";
+const PAGE_ARROW = "header[data-back='page'] > button";
 
 // How long after a page swap a lost focus is put back.
 const ARRIVAL_MS = 1500;
 
 type Remembered = { index: number; text: string };
 
-const backIn = (root: Element) => root.querySelector<HTMLElement>(BACK);
+/** Where the panel is: a root page (no arrow), a destination root whose arrow
+ *  the panel draws (`data-back="panel"`: More's), or a page with its own arrow,
+ *  which sits one layer deeper when the panel already has an arrow of its own
+ *  (the root has `data-root-back`). */
+type Layer = { kind: "root" | "panel" | "page"; depth: number };
+
+const layerOf = (root: Element): Layer => {
+  if (root.querySelector(PAGE_ARROW))
+    return { kind: "page", depth: root.hasAttribute("data-root-back") ? 2 : 1 };
+  if (root.querySelector(ARROW)) return { kind: "panel", depth: 1 };
+  return { kind: "root", depth: 0 };
+};
 
 const lost = () =>
   document.activeElement == null || document.activeElement === document.body;
@@ -35,7 +47,7 @@ function rowAfter(root: Element, { index, text }: Remembered) {
 export function usePanelFocus(rootRef: RefObject<HTMLElement | null>) {
   useEscape(rootRef, () => {
     const root = rootRef.current;
-    const back = root && backIn(root);
+    const back = root?.querySelector<HTMLElement>(ARROW);
     // Escape in a field is the field's own; on a page with no arrow there is
     // no layer to undo.
     if (!back || document.activeElement?.closest("input, textarea, select"))
@@ -46,10 +58,11 @@ export function usePanelFocus(rootRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    // The row last focused on a root page (one with no back arrow), which the
-    // way back returns to.
-    let remembered: Remembered | null = null;
-    let depth = backIn(root) ? 1 : 0;
+    // The row last focused on a page with no arrow of its own, by layer: the
+    // root (0) and a destination root (1), which the way back returns to.
+    const remembered: (Remembered | null)[] = [null, null];
+    let layer = layerOf(root);
+    let before = layer; // where the last swap came from
 
     const onFocusIn = (event: FocusEvent) => {
       const open = (event.target as Element)
@@ -57,24 +70,36 @@ export function usePanelFocus(rootRef: RefObject<HTMLElement | null>) {
         ?.querySelector<HTMLElement>(ROW_OPEN);
       if (!open) return;
       const opens = Array.from(root.querySelectorAll(ROW_OPEN));
-      if (backIn(root)) return;
-      remembered = { index: opens.indexOf(open), text: open.textContent ?? "" };
+      const now = layerOf(root);
+      if (now.kind === "page") return;
+      remembered[now.depth] = {
+        index: opens.indexOf(open),
+        text: open.textContent ?? "",
+      };
     };
 
     // Only a page that swapped, and only when the swap took focus with it (the
     // row or the arrow that held it is gone): a click on the rail or the map
     // keeps its own.
-    const place = (page: number) => {
-      const target =
-        page === 1 ? backIn(root) : remembered && rowAfter(root, remembered);
+    const place = (next: Layer, from: Layer) => {
+      // Back out to a root or a destination root: the row that was opened. A
+      // way in, or a destination root reached from More: the arrow.
+      const row =
+        next.kind === "root" || (next.kind === "panel" && from.depth > 1)
+          ? remembered[next.depth]
+          : null;
+      const target = row
+        ? rowAfter(root, row)
+        : root.querySelector<HTMLElement>(ARROW);
       target?.focus();
       return target != null;
     };
     let arriving = 0; // until when a lost focus is put back (ms)
     const observer = new MutationObserver(() => {
-      const next = backIn(root) ? 1 : 0;
-      if (next !== depth) {
-        depth = next;
+      const next = layerOf(root);
+      if (next.kind !== layer.kind || next.depth !== layer.depth) {
+        before = layer;
+        layer = next;
         arriving = performance.now() + ARRIVAL_MS;
         // A confirm that caused the swap (Delete) is still closing: wait it out.
         const settle = (frames: number) =>
@@ -84,7 +109,7 @@ export function usePanelFocus(rootRef: RefObject<HTMLElement | null>) {
                 settle(frames - 1);
               return;
             }
-            if (place(next)) return;
+            if (place(next, before)) return;
             if (frames > 0) settle(frames - 1);
             else {
               // No row to go back to (the list is empty): its title.
@@ -99,7 +124,7 @@ export function usePanelFocus(rootRef: RefObject<HTMLElement | null>) {
       } else if (performance.now() < arriving) {
         // The list is still arriving: a delete refetches it, and the row that
         // took focus may be the one that goes.
-        requestAnimationFrame(() => lost() && place(next));
+        requestAnimationFrame(() => lost() && place(next, before));
       }
     });
     observer.observe(root, { childList: true, subtree: true });

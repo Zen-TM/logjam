@@ -4,7 +4,7 @@ import type { PanelId } from "./panels";
 import { partitionNavItems, tabOf, type NavBadgeCounts } from "./navItems";
 import { useIsMobile } from "../../useIsMobile";
 import BrandMark from "../brand/BrandMark";
-import { Menu, Icon, type Glyph } from "../../ui";
+import { Icon, type Glyph } from "../../ui";
 import classes from "./NavRail.module.css";
 
 /** One destination: an icon in a pill over its label. The active page fills the
@@ -57,7 +57,7 @@ function NavButton({
 /**
  * The page nav. A fixed 84px rail on desktop — every page labelled, the active
  * one filled — and Logjam GPS's tab bar on narrow web (Map · Places · Trips ·
- * Ways · More). Desktop: pressing the open page's button closes it. Narrow: a
+ * Ways · More, a page). Desktop: pressing the open page's button closes it. Narrow: a
  * page fills the phone, so a tab opens its page at the root (pressed again it
  * returns there) and the Map tab closes whatever is open.
  */
@@ -71,8 +71,7 @@ function NavRail({
   badgeCounts: NavBadgeCounts;
 }) {
   const isNarrow = useIsMobile();
-  const { railItems, moreItems, spacerAfterIndex } =
-    partitionNavItems(isNarrow);
+  const { railItems, spacerAfterIndex } = partitionNavItems(isNarrow);
 
   const toggle = (id: PanelId, event?: MouseEvent) => {
     onPanelChange(activePanel === id && !isNarrow ? null : id);
@@ -132,30 +131,13 @@ function NavRail({
         }}
       />
       {items}
-      <Menu
-        label={t`More pages`}
-        placement="top-end"
-        entries={moreItems.map((item) => ({
-          id: item.id,
-          label: item.label,
-          accessibleLabel: labelWithBadge(
-            item.label,
-            badgeCounts[item.id] ?? 0,
-            item.badgeNoun,
-          ),
-          icon: item.icon,
-          badge: badgeCounts[item.id],
-          onSelect: () => toggle(item.id),
-        }))}
-        trigger={(props) => (
-          <NavButton
-            {...props}
-            label={NAV_MORE.label}
-            icon={NAV_MORE.icon}
-            active={lit === "more"}
-            count={moreCount}
-          />
-        )}
+      <NavButton
+        label={NAV_MORE.label}
+        icon={NAV_MORE.icon}
+        active={lit === "more"}
+        aria-current={lit === "more" ? "page" : undefined}
+        count={moreCount}
+        onClick={(event) => toggle("more", event)}
       />
     </nav>
   );

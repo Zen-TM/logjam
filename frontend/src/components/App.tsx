@@ -9,6 +9,8 @@ import {
 import { CurrentUserIdContext } from "../CurrentUserIdContext";
 import { useIsMobile } from "../useIsMobile";
 import NavRail from "./sidebar/NavRail";
+import MorePanel from "./sidebar/panels/MorePanel";
+import { plansForMore } from "./sidebar/navItems";
 import SidebarPanel from "./sidebar/SidebarPanel";
 import Map, { type SnapMode } from "./map/Map";
 import {
@@ -1546,6 +1548,9 @@ function App() {
   // A press panel is a phone's: it ends with the page that covers the map and
   // with the phone width (a window widened past it).
   if ((!isNarrow || pageCoversMap) && pressed) setPressed(null);
+  // The More page is a phone's too: a window widened past it leaves none open
+  // beside the rail.
+  if (!isNarrow && activePanel === "more") setActivePanel(null);
 
   // A page that opens from inside the map (a search hit, Enter on a pin, the
   // weather bar) makes `main` inert under the focus that opened it: focus goes
@@ -2217,6 +2222,16 @@ function App() {
                   routeHover={routeHover}
                 />
               ) : null
+            }
+            morePanel={
+              <MorePanel
+                badgeCounts={{
+                  inbox: unreadCount,
+                  plans: tripPlansBadgeCount(plans),
+                }}
+                plans={plansForMore(plans, plansLoaded, plansError)}
+                onOpen={handlePanelChange}
+              />
             }
             plansPanel={
               <PlansPanel

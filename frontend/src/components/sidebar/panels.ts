@@ -1,4 +1,10 @@
-import { MAP_MEASURE, navLabel, TRIP_PLANS_LIST, t } from "@logjam/shared";
+import {
+  MAP_MEASURE,
+  NAV_MORE,
+  navLabel,
+  TRIP_PLANS_LIST,
+  t,
+} from "@logjam/shared";
 
 /**
  * The pages of Logjam Web. One per question a user arrives with:
@@ -15,6 +21,9 @@ export type PanelId =
   | "inbox"
   | "account"
   | "settings"
+  // Narrow web's More tab: the hub of the pages that are not tabs. Never on the
+  // desktop rail.
+  | "more"
   // Opened programmatically (a pin, a row, a route line) — never a nav item.
   | "place-detail"
   | "trip-detail"
@@ -39,20 +48,11 @@ export const isDraftPanel = (panel: PanelId | null) =>
  *  question; Measure keeps nothing, so its ✕, and a swipe, close at once. */
 export const closeAsksFirst = (panel: PanelId | null) => panel === "way-draw";
 
-/** On a phone these are left by the tab bar or by their back arrow, so they
- *  wear no ×: a tab's root, and a page pushed from one. Logjam GPS draws none
- *  there either (`shared/DESIGN.md`). The More destinations, and a plan's page
- *  pushed from Plans, keep their ×. Guard: `panels.test.ts`. */
-const NO_CLOSE_ON_PHONE: readonly PanelId[] = [
-  "places",
-  "logs",
-  "ways",
-  "place-detail",
-  "trip-detail",
-  "way-detail",
-];
+/** On a phone every page but a drawing tool is left by the tab bar or by its
+ *  back arrow, so it wears no ×. Logjam GPS draws none there either
+ *  (`shared/DESIGN.md`). Guard: `panels.test.ts`. */
 export const hasNoCloseOnPhone = (panel: PanelId | null) =>
-  panel !== null && NO_CLOSE_ON_PHONE.includes(panel);
+  panel !== null && !isDraftPanel(panel);
 
 /** How much of a drawing tool's sheet shows at its peek, in px: the grab bar,
  *  the hero (57, or 73 for a finger) and one row, which is `DraftPeek`. Taller
@@ -69,6 +69,7 @@ export const PANEL_TITLES: Record<PanelId, string> = {
   inbox: t`Inbox`,
   account: t`Account`,
   settings: t`Settings`,
+  more: NAV_MORE.label,
   "place-detail": t`Place`,
   "trip-detail": t`Trip`,
   "way-detail": t`Way`,
