@@ -183,6 +183,7 @@ export function Row({
   leading,
   title,
   subtitle,
+  accessibleLabel,
   description,
   trailing,
   badge,
@@ -203,6 +204,9 @@ export function Row({
   leading?: ReactNode;
   title: string;
   subtitle?: string;
+  /** The name of the row's button, where it is more than `title`: the title
+   *  with its badge's count ("Inbox, 3 unread", `labelWithBadge`). */
+  accessibleLabel?: string;
   /** Read after the title by assistive tech but not shown — what the leading
    *  glyph says to a sighted reader (a status). */
   description?: string;
@@ -280,6 +284,7 @@ export function Row({
             {...(external
               ? { target: "_blank", rel: "noopener noreferrer" }
               : {})}
+            aria-label={accessibleLabel}
             aria-describedby={describedBy}
           >
             <span className={classes.title}>{title}</span>
@@ -306,6 +311,7 @@ export function Row({
             data-row-open=""
             onClick={onOpen}
             disabled={disabled}
+            aria-label={accessibleLabel}
             aria-describedby={describedBy}
           >
             <span className={classes.title}>{title}</span>

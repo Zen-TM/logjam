@@ -59,7 +59,12 @@ export function Hero({
   const root = useContext(PanelBackContext);
   const back = onBack ?? root?.onBack;
   return (
-    <header className={classes.hero} data-back={back ? true : undefined}>
+    // "page": the page's own arrow; "panel": the one SidebarPanel draws back to
+    // More. `usePanelFocus` counts them as two layers.
+    <header
+      className={classes.hero}
+      data-back={onBack ? "page" : back ? "panel" : undefined}
+    >
       {back && (
         <IconButton
           icon="back"

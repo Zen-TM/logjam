@@ -73,7 +73,7 @@ export const NAV = [
     label: t`Plans`,
     icon: "plan",
     group: "page",
-    badgeNoun: "invited",
+    badgeNoun: t`invited`,
   },
   { id: "friends", label: t`Friends`, icon: "friends", group: "page" },
   {
@@ -127,17 +127,12 @@ export function navBadgeNoun(id: NavId): string | undefined {
   return entry.badgeNoun;
 }
 
-/** "3 unread": what a badge counts, in words. */
-export function badgeWords(count: number, noun = "unread"): string {
-  return `${count} ${noun}`;
-}
-
 /** "Inbox, 3 unread": a badge is hidden from assistive tech, so its count joins
  *  the name. A zero is no badge. */
 export function labelWithBadge(
   label: string,
   count: number,
-  noun = "unread",
+  noun = t`unread`,
 ): string {
-  return count > 0 ? `${label}, ${badgeWords(count, noun)}` : label;
+  return count > 0 ? `${label}, ${count} ${noun}` : label;
 }

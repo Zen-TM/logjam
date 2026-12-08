@@ -1,4 +1,4 @@
-// Logjam GPS only: a plan kept on the phone and read without signal
+// Logjam GPS only, bar `tripPlansMoreSubtitle` (the More hub, both clients): a plan kept on the phone and read without signal
 // (mobile/DESIGN.md §8). Logjam Web is used at home and reads a plan live, so it has no copy to
 // age, mark changed or download (shared/DESIGN.md §14).
 import type { DateOnly, TripPlanSummary } from "../tripPlans.js";
@@ -29,15 +29,16 @@ export const TRIP_PLAN_OFFLINE = {
 } as const;
 
 /**
- * The More hub's Plans row: what waits on the caller outranks what is coming
- * up. "1 waiting on you", "2 upcoming", "Nothing planned".
+ * The More hub's Plans row, both clients: what is coming up, "2 upcoming" or
+ * "Nothing planned", and nothing while an invite waits (its badge says so).
  */
 export function tripPlansMoreSubtitle(
   plans: readonly TripPlanSummary[],
   today: DateOnly,
-): string {
-  const waiting = tripPlansBadgeCount(plans);
-  if (waiting > 0) return t`${waiting} waiting on you`;
+): string | undefined {
+  // What waits on the caller is the row's badge, never its subtitle
+  // (shared/DESIGN.md §9).
+  if (tripPlansBadgeCount(plans) > 0) return undefined;
   const upcoming = plans.filter(
     (plan) =>
       plan.status === "active" && tripPlanBucket(plan, today) === "upcoming",

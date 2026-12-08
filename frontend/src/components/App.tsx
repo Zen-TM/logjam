@@ -1547,6 +1547,9 @@ function App() {
   // A press panel is a phone's: it ends with the page that covers the map and
   // with the phone width (a window widened past it).
   if ((!isNarrow || pageCoversMap) && pressed) setPressed(null);
+  // The More page is a phone's too: a window widened past it leaves none open
+  // beside the rail.
+  if (!isNarrow && activePanel === "more") setActivePanel(null);
 
   // A page that opens from inside the map (a search hit, Enter on a pin, the
   // weather bar) makes `main` inert under the focus that opened it: focus goes
@@ -2225,7 +2228,12 @@ function App() {
                   inbox: unreadCount,
                   plans: tripPlansBadgeCount(plans),
                 }}
-                plans={plansLoaded ? plans : null}
+                // A list that failed to load is not an empty one ("Nothing planned").
+                plans={
+                  plansLoaded && !(plansError && plans.length === 0)
+                    ? plans
+                    : null
+                }
                 onOpen={handlePanelChange}
               />
             }

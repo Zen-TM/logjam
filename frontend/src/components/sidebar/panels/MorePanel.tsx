@@ -2,7 +2,7 @@
 // More tab (mobile/src/screens/MoreScreen.tsx). The rows are `NAV`'s, in its
 // order; this only says what each one shows.
 import {
-  badgeWords,
+  labelWithBadge,
   NAV_MORE,
   todayDateKey,
   tripPlansMoreSubtitle,
@@ -37,17 +37,17 @@ function MorePanel({
                   <IconTile icon={item.icon} hue="var(--color-accent)" />
                 }
                 title={item.label}
-                // What is waiting is the badge; the subtitle says what is
-                // coming only when nothing waits (GPS's Plans row).
                 subtitle={
-                  item.id === "plans" && plans && !badge
+                  item.id === "plans" && plans
                     ? tripPlansMoreSubtitle(plans, todayDateKey())
                     : undefined
                 }
                 // The count is drawn aria-hidden, so it joins the row's name.
-                description={
-                  badge > 0 ? badgeWords(badge, item.badgeNoun) : undefined
-                }
+                accessibleLabel={labelWithBadge(
+                  item.label,
+                  badge,
+                  item.badgeNoun,
+                )}
                 badge={badge}
                 trailing={<Icon idea="disclosure" size={18} aria-hidden />}
                 onOpen={() => onOpen(item.id)}

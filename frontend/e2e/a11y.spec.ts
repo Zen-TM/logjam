@@ -2195,6 +2195,17 @@ test.describe("narrow web", () => {
     expect(card.x + card.width).toBeLessThanOrEqual(390);
   });
 
+  // More is a phone's page: widened past the breakpoint it goes, leaving the
+  // desktop rail's own pages. Mutation: drop the reset in App.
+  test("widening the window closes the More page", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: /^More/ }).click();
+    const heading = page.getByRole("heading", { level: 2, name: "More" });
+    await expect(heading).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(heading).toHaveCount(0);
+  });
+
   // More is a page of rows in Logjam GPS's order. Mutation that turns it red:
   // draw it as a menu again, or reorder `NAV`'s More entries.
   test("the tab bar and the More page", async ({ page }) => {
@@ -2489,6 +2500,38 @@ test.describe("narrow web", () => {
       .getByRole("button", { name: "Close", exact: true });
     await close.click({ position: { x: 10, y: 1 } });
     await expect(page.locator("aside")).toHaveCount(0);
+  });
+
+  // More -> Settings -> a sub-page, by keyboard: each step puts focus on the
+  // arrow, and Escape (the arrow) returns to the row that opened it, one layer
+  // at a time. Mutation that turns it red: draw the More arrow as a page's
+  // (`data-back="page"`), which collapses the two layers into one.
+  test("More: Escape walks back one layer, to the row that opened it", {
+    tag: SCHEME_FREE,
+  }, async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: /^More/ }).click();
+    const aside = page.locator("aside");
+    const more = aside.getByRole("button", { name: "Settings", exact: true });
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      aside.getByRole("button", { name: "Back to More" }),
+    ).toBeFocused();
+
+    const row = aside.locator("[data-row-open]").first();
+    const name = (await row.textContent()) ?? "";
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      aside.getByRole("button", { name: "Back to Settings" }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(
+      aside.getByRole("button", { name, exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
   });
 
   // A tab's root has neither a back arrow nor a ✕, and a page pushed from it

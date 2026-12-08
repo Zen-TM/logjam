@@ -27,7 +27,7 @@ describe("the More page", () => {
     expect(screen.getByRole("heading", { name: "More" })).toBeTruthy();
   });
 
-  it("badges Inbox and Plans, and words each badge for a screen reader", () => {
+  it("badges Inbox and Plans, and names each badge for a screen reader", () => {
     render(
       <MorePanel
         badgeCounts={{ inbox: 3, plans: 1 }}
@@ -38,10 +38,15 @@ describe("the More page", () => {
     const [inbox, plansRow] = screen.getAllByRole("listitem");
     expect(inbox.textContent).toContain("3");
     expect(plansRow.textContent).toContain("1");
-    expect(screen.getByText("3 unread")).toBeTruthy();
-    expect(screen.getByText("1 invited")).toBeTruthy();
-    // What waits is the badge; the subtitle only says what is coming.
-    expect(screen.queryByText("1 waiting on you")).toBeNull();
+    // The count is in the button's name, since the badge is aria-hidden.
+    expect(
+      screen.getByRole("button", { name: "Inbox, 3 unread" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Plans, 1 invited" }),
+    ).toBeTruthy();
+    // What waits is the badge, so the subtitle says nothing.
+    expect(plansRow.textContent).toBe("Plans1");
   });
 
   it("says nothing is planned on Plans' row once the list has loaded", () => {

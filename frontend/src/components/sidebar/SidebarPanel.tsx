@@ -63,12 +63,23 @@ import AnalyticsPanel from "./panels/AnalyticsPanel";
 
 /** The page's body: where its keys and its focus moves live. Mounted only while
  *  a panel is open, so its listeners have an element to attach to. */
-function PanelBody({ children }: { children: ReactNode }) {
+function PanelBody({
+  children,
+  rootBack,
+}: {
+  children: ReactNode;
+  /** The panel draws its own back arrow (More's), under any page's. */
+  rootBack: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   usePanelFocus(ref);
   useListKeys(ref);
   return (
-    <div ref={ref} className={classes.panelBody}>
+    <div
+      ref={ref}
+      className={classes.panelBody}
+      data-root-back={rootBack ? "" : undefined}
+    >
       {children}
     </div>
   );
@@ -390,7 +401,7 @@ function SidebarPanel({
       value={isMobile && hasNoCloseOnPhone(activePanel) ? null : onClose}
     >
       <PanelBackContext.Provider value={backToMore}>
-        <PanelBody>
+        <PanelBody rootBack={backToMore !== null}>
           {activePanel && accountFailed ? (
             <AccountFailedPanel
               panel={activePanel}
