@@ -36,6 +36,8 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import {
   currentConsentVersionOf,
+  NAV_MAP,
+  NAV_MORE,
   navLabel,
   isThemeSchemeId,
   language,
@@ -1320,8 +1322,10 @@ export function AppShell({
             <Tabs.Screen
               name="Map"
               options={{
-                tabBarLabel: t`Map`,
-                tabBarIcon: ({ color }) => <TabIcon idea="map" color={color} />,
+                tabBarLabel: NAV_MAP.label,
+                tabBarIcon: ({ color }) => (
+                  <TabIcon idea={NAV_MAP.icon} color={color} />
+                ),
               }}
             >
               {() => <MapStackNav />}
@@ -1362,13 +1366,13 @@ export function AppShell({
             <Tabs.Screen
               name="More"
               options={{
-                tabBarLabel: t`More`,
+                tabBarLabel: NAV_MORE.label,
                 // Leaving More and coming back shows its ROOT, not the page last
                 // open inside it: the hub is where a visit starts. React
                 // Navigation pops the tab's stack when the tab loses focus.
                 popToTopOnBlur: true,
                 tabBarIcon: ({ color }) => (
-                  <TabIcon idea="moreTab" color={color} />
+                  <TabIcon idea={NAV_MORE.icon} color={color} />
                 ),
                 ...(unreadCount
                   ? {

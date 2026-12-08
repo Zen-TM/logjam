@@ -27,12 +27,12 @@ const PERSONAL_ITEMS: NavItem[] = WEB.filter(
 
 const ALL_ITEMS: NavItem[] = [...PAGE_ITEMS, ...PERSONAL_ITEMS];
 
-/** Narrow web's tab bar: Places · Trips · Ways · Plans · More. It has no Map
- *  tab (Logjam GPS does): a panel is a sheet over the map, so closing it is
- *  how a user gets there. */
+/** Narrow web's tabs between Map and More, as on Logjam GPS: Places · Trips ·
+ *  Ways. `NavRail` draws Map before them and More after (`NAV_MAP`,
+ *  `NAV_MORE`). */
 const TAB_ITEMS: NavItem[] = WEB.filter((item) => item.tab);
 
-/** The More menu, in `NAV`'s order: Inbox first, the badged item. */
+/** The More menu, in `NAV`'s order: Inbox, then Plans, the badged items. */
 const MORE_ITEMS: NavItem[] = WEB.filter((item) => !item.tab);
 
 export type NavPartition = {
@@ -45,7 +45,7 @@ export type NavPartition = {
 };
 
 /** Split the nav into rail items and More items. The 84px desktop rail holds
- *  all eight; narrow web holds four tabs beside More. */
+ *  all eight; narrow web holds three tabs between Map and More. */
 export function partitionNavItems(isNarrow: boolean): NavPartition {
   if (!isNarrow) {
     return {

@@ -1,10 +1,20 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import NavRail from "./NavRail";
 
-vi.mock("../../useIsMobile", () => ({ useIsMobile: () => false }));
+const narrow = vi.hoisted(() => ({ on: false }));
+vi.mock("../../useIsMobile", () => ({ useIsMobile: () => narrow.on }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  narrow.on = false;
+});
 
 // Mutation that turns this red: drop the focus call from NavRail's toggle (the
 // panel opens and focus stays on the rail, 9 Tabs from the panel's controls).
@@ -37,5 +47,33 @@ describe("opening a page from the rail with the keyboard", () => {
     });
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("the narrow tab bar", () => {
+  // Mutation: drop the Map button from NavRail, or its onClick.
+  it("starts with Map, which closes the open page", () => {
+    narrow.on = true;
+    const change = vi.fn();
+    render(
+      <NavRail
+        activePanel="places"
+        onPanelChange={change}
+        badgeCounts={{ plans: 1 }}
+      />,
+    );
+    const nav = screen.getByRole("navigation", { name: "Pages" });
+    const tabs = within(nav).getAllByRole("button");
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
+      "Map",
+      "Places",
+      "Trips",
+      "Ways",
+      "More 1",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(change).toHaveBeenCalledWith(null);
+    // A waiting plan invite is counted on More.
+    expect(screen.getByRole("button", { name: "More, 1 new" })).toBeTruthy();
   });
 });
