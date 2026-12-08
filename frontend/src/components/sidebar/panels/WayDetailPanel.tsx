@@ -42,7 +42,6 @@ import {
   type StandaloneFile,
   PAIRED_STAT_LABELS,
   pairedStatLayout,
-  wayVerbIcon,
   MAP_MEASURE,
   sharedWayNote,
   plural,
@@ -87,30 +86,17 @@ import {
   Dialog,
   type MenuEntry,
   type Stat,
-  type Glyph,
 } from "../../../ui";
 import type { TripLogTrack } from "../../dialogs/TripLogDialog";
-import { wayProperties, wayVerbs, type WayVerbId } from "./wayActions";
+import {
+  WAY_VERB_ICON,
+  wayProperties,
+  wayVerbs,
+  type WayVerbId,
+} from "./wayActions";
 import type { WayItem } from "./waysModel";
 import TrackProfiles from "./TrackProfiles";
 import classes from "./WayDetailPanel.module.css";
-
-const VERB_ICON: Partial<Record<WayVerbId, Glyph>> = {
-  openPlace: "place",
-  logTrip: wayVerbIcon("logTrip"),
-  edit: "edit",
-  copy: "copy",
-  copyAndRemove: "moveCopy",
-  share: "shareFriend",
-  sendCopy: "send",
-  exportGpx: "export",
-  exportKml: "export",
-  download: "download",
-  rename: "edit",
-  // Not a bin: this drops the caller's own share and the owner keeps their row.
-  removeShare: "close",
-  delete: "delete",
-};
 
 /** Export is made in the browser, from the route's geometry already here. */
 function downloadText(filename: string, text: string, mimeType: string): void {
@@ -497,7 +483,7 @@ export default function WayDetailPanel({
       const item: MenuEntry = {
         id: verb.id,
         label: verb.label,
-        ...(VERB_ICON[verb.id] ? { icon: VERB_ICON[verb.id] } : {}),
+        ...(WAY_VERB_ICON[verb.id] ? { icon: WAY_VERB_ICON[verb.id] } : {}),
         ...(verb.danger ? { danger: true } : {}),
         disabled: busy,
         onSelect: () => runVerb(verb.id),

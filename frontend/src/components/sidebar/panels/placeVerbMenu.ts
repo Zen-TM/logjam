@@ -34,7 +34,7 @@ export function unavailableItem(
  * says `state` beside its label; a screen reader also hears `reason`.
  */
 export function placeVerbEntries(
-  surface: Exclude<PlaceVerbSurface, "pin">,
+  surface: PlaceVerbSurface,
   owned: boolean,
   run: (id: WebPlaceVerbId) => void,
   disabled = false,

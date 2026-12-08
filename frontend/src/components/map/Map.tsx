@@ -80,6 +80,7 @@ import { useTerrainReapply } from "./useTerrainReapply";
 import { useBoxDraw } from "./useBoxDraw";
 import MapPointPopover from "./MapPointPopover";
 import GaugePopover from "../gauges/GaugePopover";
+import PinSheet from "./PinSheet";
 import { sheetCoverPx } from "../sidebar/sheetSnap";
 import { GaugeLoadNotice } from "../gauges/GaugeLoadNotice";
 import { useGauges } from "../gauges/useGauges";
@@ -200,8 +201,12 @@ import {
   scaleNow,
   unmovedPick,
 } from "./geoPdfFrame";
-import type { ReactNode } from "react";
-import { MOBILE_MAX_WIDTH_PX, useMediaQuery } from "../../useIsMobile";
+import type { ComponentProps, ReactNode } from "react";
+import {
+  MOBILE_MAX_WIDTH_PX,
+  useIsMobile,
+  useMediaQuery,
+} from "../../useIsMobile";
 import { makeScaleControl } from "./scaleControl";
 import { collapseCreditsOnce } from "./collapseCredits";
 import type {
@@ -650,6 +655,7 @@ function Map({
   onFlyToBoundsConsumed,
   panelOpen,
   pageCoversMap = false,
+  pinSheet = null,
   toolsLocked,
   sheetOpen = false,
   placeHighlight,
@@ -685,9 +691,9 @@ function Map({
   // User-authored routes. Geometry arrives inline, so unlike placeTracks
   // there is nothing to fetch and parse per feature.
   routes: TRoute[];
-  selectRoute: (id: string) => void;
+  selectRoute: (id: string, at: [number, number]) => void;
   // A track or import line pressed: its media id, for the page that opens it.
-  selectTrack: (mediaId: string) => void;
+  selectTrack: (mediaId: string, at: [number, number]) => void;
   /** "What is here?" verbs: each hands the point to the flow that exists. */
   onAddPlaceAt: (point: MapPointCoord) => void;
   onMeasureFrom: (point: MapPointCoord) => void;
@@ -832,6 +838,9 @@ function Map({
    *  after a key press on a tab, which is no outside press: they close. Guard:
    *  `e2e/phone-pages.spec.ts`. */
   pageCoversMap?: boolean;
+  /** What a phone's press on a pin or a line opens (`PinSheet`), or null; the
+   *  caller makes it, since the verbs are the lists'. Desktop never has one. */
+  pinSheet?: Omit<ComponentProps<typeof PinSheet>, "map"> | null;
   /** A form's own pick is armed: no tool may start over it. */
   toolsLocked?: boolean;
   /** A sheet is open beside that page (the Places filters). */
@@ -877,6 +886,10 @@ function Map({
   // copy in the map-pick banners. Pointer capability, not
   // viewport width: a touch laptop at desktop width still gets "Tap".
   const isTouchInput = useMediaQuery("(pointer: coarse)");
+  const narrow = useIsMobile();
+  // Undoes the wait for a search hit's flight to land, when another hit comes
+  // first.
+  const searchLandedRef = useRef<(() => void) | null>(null);
   const prevTopoKeyRef = useRef<string>("");
 
   const slopeBandsRef = useRef(slopeBands);
@@ -2692,7 +2705,8 @@ function Map({
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
       const id = e.features?.[0]?.properties?.id;
-      if (typeof id === "string") selectRouteRef.current(id);
+      if (typeof id === "string")
+        selectRouteRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
     };
     // The pointer only changes over something that is actually clickable.
     const handleEnter = () => {
@@ -2711,7 +2725,8 @@ function Map({
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
       const id = e.features?.[0]?.properties?.mediaId;
-      if (typeof id === "string") selectTrackRef.current(id);
+      if (typeof id === "string")
+        selectTrackRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
     };
     const hitLayers = [
       "routes-hit",
@@ -3884,13 +3899,24 @@ function Map({
             places={places}
             sharedPlaces={sharedPlaces}
             onSelectPlace={(place) => {
-              if (searchSelects) selectPlaceRef.current(place.id);
-              else
-                mapRef.current?.flyTo({
-                  center: [place.longitude, place.latitude],
-                  zoom: FLY_TO_ZOOM,
-                  duration: 1200,
-                });
+              if (searchSelects && !narrow) {
+                selectPlaceRef.current(place.id);
+                return;
+              }
+              const map = mapRef.current;
+              if (!map) return;
+              searchLandedRef.current?.();
+              map.flyTo({
+                center: [place.longitude, place.latitude],
+                zoom: FLY_TO_ZOOM,
+                duration: 1200,
+              });
+              // A phone's pin panel closes when the map moves, so it opens
+              // once the flight has landed.
+              if (searchSelects)
+                searchLandedRef.current = afterEase(map, () =>
+                  selectPlaceRef.current(place.id),
+                );
             }}
             onSelectGauge={(gauge) => {
               onShowGauges();
@@ -3928,6 +3954,7 @@ function Map({
           onDrawRoute={onDrawRouteFrom}
         />
       )}
+      {pinSheet && drawableMap && <PinSheet map={drawableMap} {...pinSheet} />}
       {openGauge && gaugeFile && drawableMap && showGauges && (
         <GaugePopover
           key={`${openGauge.id}:${gaugeFile.generatedAt}`}

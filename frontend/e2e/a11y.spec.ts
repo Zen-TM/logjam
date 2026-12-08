@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { stubMaster } from "./__fixtures__/stubMaster";
 import { isWrite } from "./__fixtures__/writes";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
+import { bring, loadedMap } from "./__fixtures__/mapPress";
 
 // Automated accessibility checks for the redesigned surfaces of Logjam Web: the
 // shell (rail, map chrome), Places with its filter sheet, the Layers popover and
@@ -2073,6 +2074,26 @@ test.describe("ghost gum", { tag: SCHEME_FREE }, () => {
 
 test.describe("narrow web", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  // Mutation: size the panel from `top`/`left` at the pin (drop `docked`): it
+  // leaves the phone, or covers the tab bar, for a pin low on the screen.
+  test("a pin's sheet stays inside the phone, above the tab bar", async ({
+    page,
+  }) => {
+    await loadedMap(page);
+    const pin = await bring(page, ["place-hit"], SEED_NAMES.claustral, 750);
+    await page.mouse.click(pin.x, pin.y);
+    const sheet = page.getByRole("dialog", { name: SEED_NAMES.claustral });
+    await expect(sheet).toBeVisible();
+    const box = (await sheet.boundingBox())!;
+    const tabs = (await page
+      .getByRole("navigation", { name: "Pages" })
+      .boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(box.y + box.height).toBeLessThanOrEqual(tabs.y + 1);
+    await expectNoViolations(page, `[aria-label="${SEED_NAMES.claustral}"]`);
+  });
 
   test("Plans at phone width: the list and a plan's page", async ({ page }) => {
     await openApp(page);

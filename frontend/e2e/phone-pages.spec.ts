@@ -137,7 +137,8 @@ test("Layers left open closes when a tab opens a page", async ({ page }) => {
 
 // A page that opens from inside the map makes `main` inert under the focus that
 // opened it. Mutation: drop the focus effect on `pageCoversMap`: focus drops to
-// the document.
+// the document. A search hit opens the pin's panel on a phone; its Open verb
+// opens the page.
 test("a place chosen in the map's search by key lands focus in its page", async ({
   page,
 }) => {
@@ -149,6 +150,10 @@ test("a place chosen in the map's search by key lands focus in its page", async 
   await search.fill(SEED_NAMES.claustral);
   await expect(page.getByRole("option").first()).toBeVisible();
   await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", { name: SEED_NAMES.claustral });
+  await expect(sheet).toBeVisible({ timeout: 15_000 });
+  await sheet.getByRole("button", { name: "Open place" }).focus();
   await page.keyboard.press("Enter");
   await expect(
     page.locator("#panel").getByRole("button", { name: "Back to Places" }),
