@@ -8,7 +8,6 @@ import {
 } from "@logjam/shared";
 import {
   partitionNavItems,
-  aggregateBadgeCount,
   isPanelInMore,
   NAV_ITEMS_FOR_TEST,
   type NavItem,
@@ -44,16 +43,17 @@ describe("partitionNavItems", () => {
     expect(railItems[spacerAfterIndex! + 1].id).toBe(PERSONAL_ITEMS[0].id);
   });
 
-  // Mutation: put a Map entry back in `NAV`'s tabs, or drop Plans from them.
-  it("gives narrow web Places, Trips, Ways and Plans before More, and no Map", () => {
+  // Mutation: put a Map entry in `NAV`'s tabs, or Plans back among them. The
+  // Map and More tabs are drawn by NavRail from `NAV_MAP` and `NAV_MORE`.
+  it("gives narrow web Places, Trips and Ways between Map and More", () => {
     const { railItems, spacerAfterIndex } = partitionNavItems(true);
-    expect(ids(railItems)).toEqual(["places", "logs", "ways", "plans"]);
+    expect(ids(railItems)).toEqual(["places", "logs", "ways"]);
     expect(spacerAfterIndex).toBeNull();
   });
 
   it("fits five 72px tabs in a 390px viewport", () => {
     const { railItems } = partitionNavItems(true);
-    expect((railItems.length + 1) * 72).toBeLessThanOrEqual(390); // + More
+    expect((railItems.length + 2) * 72).toBeLessThanOrEqual(390); // Map, More
   });
 
   it("partitions narrow items exhaustively and without overlap", () => {
@@ -63,8 +63,11 @@ describe("partitionNavItems", () => {
     expect([...combined].sort()).toEqual([...ids(ALL_ITEMS)].sort());
   });
 
-  it("puts the badged item first in More", () => {
-    expect(partitionNavItems(true).moreItems[0].id).toBe("inbox");
+  it("puts the badged items, Inbox then Plans, first in More", () => {
+    expect(ids(partitionNavItems(true).moreItems).slice(0, 2)).toEqual([
+      "inbox",
+      "plans",
+    ]);
   });
 });
 
@@ -86,26 +89,6 @@ describe("every panel is either a nav item or programmatic", () => {
     expect([...navIds, ...PROGRAMMATIC].sort()).toEqual(
       (Object.keys(PANEL_TITLES) as PanelId[]).sort(),
     );
-  });
-});
-
-describe("aggregateBadgeCount", () => {
-  const { moreItems } = partitionNavItems(true);
-
-  it("is zero with no counts", () => {
-    expect(aggregateBadgeCount(moreItems, {})).toBe(0);
-  });
-
-  it("surfaces unread inbox items through More", () => {
-    expect(aggregateBadgeCount(moreItems, { inbox: 3 })).toBe(3);
-  });
-
-  it("sums a second badged item", () => {
-    expect(aggregateBadgeCount(moreItems, { inbox: 3, friends: 2 })).toBe(5);
-  });
-
-  it("ignores counts for items on the tabs", () => {
-    expect(aggregateBadgeCount(moreItems, { places: 9 })).toBe(0);
   });
 });
 

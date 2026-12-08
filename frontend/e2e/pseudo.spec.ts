@@ -362,7 +362,7 @@ test("every main screen reads in the pseudo-language, bar the listed text", asyn
     for (const [panel, inMore] of [
       ["Trips", false],
       ["Ways", false],
-      ["Plans", false],
+      ["Plans", true],
       ["Friends", true],
       ["Inbox", true],
       ["Account", true],

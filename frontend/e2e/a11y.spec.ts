@@ -2076,7 +2076,8 @@ test.describe("narrow web", () => {
 
   test("Plans at phone width: the list and a plan's page", async ({ page }) => {
     await openApp(page);
-    await page.getByRole("button", { name: /^Plans/ }).click();
+    await page.getByRole("button", { name: /^More/ }).click();
+    await page.getByRole("menuitem", { name: /^Plans/ }).click();
     await expect(page.getByRole("radio", { name: /^Upcoming/ })).toBeVisible({
       timeout: 15_000,
     });
@@ -2373,22 +2374,29 @@ test.describe("narrow web", () => {
     await expect.poll(topAt).toBe(half);
   });
 
-  // Narrow web has no Map tab: a panel is a sheet over the map, and closing it
-  // is how a user gets back. Mutation that turns it red: put the Map button back
-  // in NavRail, or drop Plans from the narrow tabs in NAV.
-  test("the tab bar is Places, Trips, Ways, Plans and More, with no Map", {
+  // Narrow web has Logjam GPS's tab bar. Mutation that turns it red: drop the
+  // Map button from NavRail, or put Plans back among the tabs in NAV.
+  test("the tab bar is Map, Places, Trips, Ways and More, and Map closes a page", {
     tag: SCHEME_FREE,
   }, async ({ page }) => {
     await openApp(page);
     const tabs = page.getByRole("navigation", { name: "Pages" });
     await expect(tabs.getByRole("button")).toHaveText([
+      "Map",
       "Places",
       "Trips",
       "Ways",
-      "Plans",
       "More",
     ]);
-    await expect(tabs.getByRole("button", { name: "Map" })).toHaveCount(0);
+    const map = tabs.getByRole("button", { name: "Map" });
+    await expect(map).toHaveAttribute("aria-current", "page");
+
+    await tabs.getByRole("button", { name: "Places" }).click();
+    await expect(page.locator("aside")).toBeVisible();
+    await expect(map).not.toHaveAttribute("aria-current", "page");
+    await map.click();
+    await expect(page.locator("aside")).toHaveCount(0);
+    await expect(map).toHaveAttribute("aria-current", "page");
   });
 
   // Mutation that turns it red: stop the grab bar's release from closing.
@@ -2494,7 +2502,7 @@ test.describe("narrow web", () => {
       ["Places", false],
       ["Trips", false],
       ["Ways", false],
-      ["Plans", false],
+      ["Plans", true],
       ["Inbox", true],
       ["Friends", true],
       ["Settings", true],

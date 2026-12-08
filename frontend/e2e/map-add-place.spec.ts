@@ -167,7 +167,13 @@ for (const [device, viewport] of [
       if (open === "Places") {
         await page.getByRole("button", { name: "Places", exact: true }).click();
       } else {
-        await page.getByRole("button", { name: /^Plans/ }).click();
+        // Plans is in More on a phone, on the rail on a desk.
+        if (device === "phone") {
+          await page.getByRole("button", { name: /^More/ }).click();
+          await page.getByRole("menuitem", { name: /^Plans/ }).click();
+        } else {
+          await page.getByRole("button", { name: /^Plans/ }).click();
+        }
         await page
           .getByRole("button", {
             name: SEED_NAMES.planWollangambe,

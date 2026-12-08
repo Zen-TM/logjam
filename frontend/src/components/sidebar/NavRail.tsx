@@ -1,11 +1,9 @@
 import { Fragment, type MouseEvent, type Ref } from "react";
-import { labelWithBadge, t } from "@logjam/shared";
-import type { PanelId } from "./panels";
+import { labelWithBadge, NAV_MAP, NAV_MORE, t } from "@logjam/shared";
+import { isDraftPanel, type PanelId } from "./panels";
 import {
   partitionNavItems,
-  aggregateBadgeCount,
   isPanelInMore,
-  MORE_BADGE_NOUN,
   type NavBadgeCounts,
 } from "./navItems";
 import { useIsMobile } from "../../useIsMobile";
@@ -62,9 +60,9 @@ function NavButton({
 
 /**
  * The page nav. A fixed 84px rail on desktop — every page labelled, the active
- * one filled — and a tab bar on narrow web (Places · Trips · Ways · Plans ·
- * More). Pressing the open page's button closes it. Narrow web has no Map tab:
- * its panels are sheets over the map, and closing one is how a user gets back.
+ * one filled — and Logjam GPS's tab bar on narrow web (Map · Places · Trips ·
+ * Ways · More). Pressing the open page's button closes it; the Map tab closes
+ * whatever is open.
  */
 function NavRail({
   activePanel,
@@ -113,9 +111,24 @@ function NavRail({
     );
   }
 
-  const moreCount = aggregateBadgeCount(moreItems, badgeCounts);
+  // A drawing tool's sheet peeks over the map, so Map stays lit under it, and
+  // pressing it then has nothing to close (the tool's own × asks first).
+  const onMap = activePanel === null || isDraftPanel(activePanel);
+  // Unread Inbox rows only, as on Logjam GPS: an invite is also an unread row,
+  // so counting Plans too would count it twice. Plans' own badge is on its row.
+  const moreCount = badgeCounts.inbox ?? 0;
   return (
     <nav className={classes.tabs} aria-label={t`Pages`}>
+      <NavButton
+        label={NAV_MAP.label}
+        icon={NAV_MAP.icon}
+        active={onMap}
+        aria-current={onMap ? "page" : undefined}
+        count={0}
+        onClick={() => {
+          if (!onMap) onPanelChange(null);
+        }}
+      />
       {items}
       <Menu
         label={t`More pages`}
@@ -135,11 +148,10 @@ function NavRail({
         trigger={(props) => (
           <NavButton
             {...props}
-            label={t`More`}
-            icon="moreTab"
+            label={NAV_MORE.label}
+            icon={NAV_MORE.icon}
             active={isPanelInMore(moreItems, activePanel)}
             count={moreCount}
-            badgeNoun={MORE_BADGE_NOUN}
           />
         )}
       />

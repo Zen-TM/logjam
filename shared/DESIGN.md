@@ -159,8 +159,8 @@ renumber.
   and × each undo exactly one layer.
 - **A page fills a phone**; it is left by its back arrow or the tab bar. A
   sheet over the map is for choosing and acting, never for a page. (Logjam Web
-  on a phone draws its pages as sheets over the map, so it has no Map tab: a
-  page closes by its ×, or by swiping it down.)
+  on a phone still draws its pages as sheets over the map: a page closes by
+  its ×, by swiping it down, or by the Map tab.)
 - **Opening a place, a way or a topo fits the map to it**, in the one
   function that opens it, never per caller. So where the map sits beside the
   page (Logjam Web) there is no "Show on map" verb; where the page covers the
