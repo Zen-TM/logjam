@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
+import { bring, loadedMap } from "./__fixtures__/mapPress";
 
 // A phone's Back (the gesture, the browser's button) undoes one layer, the one
 // Escape and × undo; no URL changes (`ui/backLayers.ts`). `page.goBack()` is the
@@ -100,6 +101,11 @@ test.describe("at phone width", () => {
       .getByRole("option", { name: new RegExp(SEED_NAMES.claustral) })
       .first()
       .click();
+    // A hit on a phone opens the pin's verbs; Open place is the page.
+    await page
+      .getByRole("dialog", { name: SEED_NAMES.claustral })
+      .getByRole("button", { name: "Open place" })
+      .click();
     await expect(aside(page, SEED_NAMES.claustral)).toBeVisible();
     await expect(lit(page)).toHaveAccessibleName("Map");
     await expect(
@@ -109,6 +115,32 @@ test.describe("at phone width", () => {
     await back(page);
     await expect(page.locator("#panel")).toHaveCount(0);
     await expect(lit(page)).toHaveAccessibleName("Map");
+  });
+
+  // The pin's verbs are a docked panel (`PinSheet`, a `Popover docked`): Back
+  // closes it, and the page its Open verb opens goes back to the Map. Mutation:
+  // drop `useBackLayer` from `Popover`.
+  test("Back closes a pin's verbs, and a place opened from them goes back to the Map", async ({
+    page,
+  }) => {
+    await loadedMap(page);
+    const pin = await bring(page, ["place-hit"], SEED_NAMES.claustral, 500);
+    await page.mouse.click(pin.x, pin.y);
+    const sheet = page.getByRole("dialog", { name: SEED_NAMES.claustral });
+    await expect(sheet).toBeVisible();
+
+    await back(page);
+    await expect(sheet).toHaveCount(0);
+    await expect(page.locator("#panel")).toHaveCount(0);
+
+    // The sheet eased the map up for the pin; where it is now.
+    const again = await bring(page, ["place-hit"], SEED_NAMES.claustral, 500);
+    await page.mouse.click(again.x, again.y);
+    await sheet.getByRole("button", { name: "Open place" }).click();
+    await expect(aside(page, SEED_NAMES.claustral)).toBeVisible();
+    await expect(lit(page)).toHaveAccessibleName("Map");
+    await back(page);
+    await expect(page.locator("#panel")).toHaveCount(0);
   });
 
   // Mutation: stop `stackAfterOpen` clearing the stack for a root.
