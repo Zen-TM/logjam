@@ -2502,7 +2502,7 @@ test.describe("narrow web", () => {
       ["Places", false],
       ["Trips", false],
       ["Ways", false],
-      ["Plans", false],
+      ["Plans", true],
       ["Inbox", true],
       ["Friends", true],
       ["Settings", true],
