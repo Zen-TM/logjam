@@ -573,18 +573,21 @@ describe("the point popover at phone width", () => {
     expect(floating.style.top).not.toBe("");
   });
 
-  // Mutation: drop the × from the docked header, and a phone has only a
-  // press on the map outside the panel to leave it by.
-  it("carries a Close on every view, as Logjam GPS's sheet does", () => {
+  // Mutation: drop the × from the docked header of the facts, or of Options
+  // and the forecast (two elements), and a phone has only a press on the map
+  // outside the panel to leave it by.
+  it("carries a Close on the facts and on Options, as Logjam GPS's sheet does", () => {
     viewport.narrow = true;
     const onClose = vi.fn();
     mount({ onClose });
     const close = () =>
       screen.getByRole("button", { name: "Close", hidden: true });
     expect(screen.getByText(MAP_POINT.title)).toBeTruthy();
-    openOptions();
     fireEvent.click(close());
     expect(onClose).toHaveBeenCalledTimes(1);
+    openOptions();
+    fireEvent.click(close());
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it("has no Close on a desktop width", () => {

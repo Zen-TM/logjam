@@ -158,7 +158,7 @@ export function useAnchoredPosition(
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
       // A floating element that stops being placed (docked by CSS) must not
-      // keep the last spot.
+      // keep the last spot. Guard: Menu.test.tsx ("a docked Popover").
       if (floating) {
         floating.style.maxHeight = "";
         floating.style.top = "";
