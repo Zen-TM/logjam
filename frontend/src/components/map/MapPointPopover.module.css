@@ -27,4 +27,6 @@
 
 .viewTitle {
   composes: heading from "../../textRoles.generated.module.css";
+  /* Pushes the phone's × to the right edge. */
+  flex: 1;
 }

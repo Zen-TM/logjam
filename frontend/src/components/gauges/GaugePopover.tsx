@@ -47,7 +47,8 @@ export default function GaugePopover({
       onClose={dismiss}
       anchorRef={anchorRef}
       label={GAUGES.title}
-      placement={narrow ? "top-start" : "bottom-start"}
+      placement="bottom-start"
+      docked={narrow}
       fit
       dismissOnOutsidePress
       suppressAskWithin={map.getContainer()}
