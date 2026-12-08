@@ -1,5 +1,11 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
-import type { Map as MapLibreMap, MapGeoJSONFeature } from "maplibre-gl";
+import { test, expect, type Locator } from "@playwright/test";
+import {
+  bring,
+  fitPlace,
+  fitWay,
+  loadedMap as loaded,
+  whereIs,
+} from "./__fixtures__/mapPress";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
 
 // A press on a pin or a line at phone width opens its verbs in a docked panel,
@@ -7,172 +13,10 @@ import { SEED_NAMES } from "../../api/prisma/seedNames";
 
 const PHONE = { width: 390, height: 844 };
 
-/** What `loaded` leaves on the page. */
-type Mapped = Window & { __map: MapLibreMap };
-
-/** The map and the one thing it draws under a name, found through React: the
- *  app keeps no handle on the map for tests, and a canvas has no elements. */
-async function loaded(page: Page) {
-  await page.goto("/");
-  await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({
-    timeout: 15_000,
-  });
-  await expect(page.getByRole("button", { name: "Zoom in" })).toBeEnabled();
-  await page.evaluate(() => {
-    const el = document.querySelector(".maplibregl-map")!.parentElement!;
-    const key = Object.keys(el).find((k) => k.startsWith("__reactFiber"))!;
-    type Fiber = {
-      memoizedState: {
-        memoizedState: { current?: MapLibreMap } | null;
-        next: Fiber["memoizedState"];
-      } | null;
-      return: Fiber | null;
-    };
-    let fiber = (el as unknown as Record<string, Fiber>)[key] as Fiber | null;
-    while (fiber) {
-      for (let hook = fiber.memoizedState; hook; hook = hook.next) {
-        const ref = hook.memoizedState;
-        if (ref?.current?.queryRenderedFeatures) {
-          (window as unknown as Mapped).__map = ref.current;
-          return;
-        }
-      }
-      fiber = fiber.return;
-    }
-    throw new Error("no map");
-  });
-}
-
-const settled = (page: Page) =>
-  page.waitForFunction(() => {
-    const map = (window as unknown as Mapped).__map;
-    return map.loaded() && !map.isMoving();
-  });
-
-/** Put what the layer draws under `name` at `y` (px down the viewport), at a
- *  zoom where it can be pressed, and say where on the page that is. A pin is
- *  pressed on its dot; a line at its middle vertex. */
-async function bring(
-  page: Page,
-  layers: string[],
-  name: string | null,
-  y: number,
-) {
-  // The feature drawn under the name, and where on it to press: a pin's own
-  // spot, or a vertex of a line with no pin within a finger's reach.
-  const pick = () =>
-    page.evaluate(
-      ([layers, name]) => {
-        const map = (window as unknown as Mapped).__map;
-        const found = map
-          .queryRenderedFeatures({
-            layers: layers.filter((l) => map.getLayer(l)),
-          })
-          .filter(
-            (f: MapGeoJSONFeature) =>
-              name === null || f.properties.name === name,
-          );
-        if (found.length === 0) return null;
-        const g = found[0].geometry;
-        if (g.type === "Point") return g.coordinates as [number, number];
-        const pins = ["place-hit", "shared-place-hit"].filter((l) =>
-          map.getLayer(l),
-        );
-        const clear = (c: [number, number]) => {
-          const p = map.project(c);
-          return (
-            map.queryRenderedFeatures(
-              [
-                [p.x - 30, p.y - 30],
-                [p.x + 30, p.y + 30],
-              ],
-              { layers: pins },
-            ).length === 0
-          );
-        };
-        const all = found.flatMap(
-          (f: MapGeoJSONFeature) =>
-            (f.geometry as GeoJSON.LineString).coordinates,
-        );
-        const middle = all[Math.floor(all.length / 2)];
-        return (all.find(clear) ?? middle) as [number, number];
-      },
-      [layers, name] as const,
-    );
-  let at: [number, number] | null = null;
-  await expect
-    .poll(async () => (at = await pick()), { message: `${name} is drawn` })
-    .not.toBeNull();
-  // At a zoom where lines are apart, then look again: a line is clipped to
-  // the tiles in view.
-  await page.evaluate(([lng, lat]) => {
-    const map = (window as unknown as Mapped).__map;
-    map.jumpTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 12) });
-  }, at!);
-  await settled(page);
-  at = (await pick()) ?? at;
-  return page.evaluate(
-    ([lng, lat, y]) => {
-      const map = (window as unknown as Mapped).__map;
-      map.jumpTo({ center: [lng, lat] });
-      const p = map.project([lng, lat]);
-      map.panBy([0, p.y - y], { animate: false });
-      const rect = map.getContainer().getBoundingClientRect();
-      const q = map.project([lng, lat]);
-      return { x: rect.left + q.x, y: rect.top + q.y, lng, lat };
-    },
-    [at![0], at![1], y] as const,
-  );
-}
-
-/** Where the point sits now, in page pixels. */
-async function whereIs(page: Page, lng: number, lat: number) {
-  await settled(page);
-  return page.evaluate(
-    ([lng, lat]) => {
-      const map = (window as unknown as Mapped).__map;
-      const rect = map.getContainer().getBoundingClientRect();
-      const q = map.project([lng, lat]);
-      return { x: rect.left + q.x, y: rect.top + q.y };
-    },
-    [lng, lat] as const,
-  );
-}
-
 const verbs = (sheet: Locator) =>
   sheet
     .locator("[data-verb]")
     .evaluateAll((rows) => rows.map((row) => row.textContent ?? ""));
-
-/** A way is found on the map only where it is drawn, so open its page once to
- *  fit the map to it, then come back to the Map. */
-async function fitWay(page: Page, name: string) {
-  await page.getByRole("button", { name: "Ways", exact: true }).click();
-  await page
-    .locator("[data-way-key]")
-    .filter({ hasText: name })
-    .first()
-    .locator("[data-row-open]")
-    .click();
-  await settled(page);
-  await page.getByRole("button", { name: "Map", exact: true }).click();
-  await expect(page.locator("#panel")).toHaveCount(0);
-}
-
-/** A place is drawn only where the map is, so open its page once to fly there,
- *  then come back to the Map. */
-async function fitPlace(page: Page, name: string) {
-  await page.getByRole("button", { name: "Places", exact: true }).click();
-  await page
-    .locator("[data-place-id]")
-    .filter({ hasText: name })
-    .first()
-    .locator("[data-row-open]")
-    .click();
-  await settled(page);
-  await page.getByRole("button", { name: "Map", exact: true }).click();
-  await expect(page.locator("#panel")).toHaveCount(0);
-}
 
 const PIN_LAYERS = ["place-hit"];
 
@@ -205,7 +49,6 @@ test.describe("at phone width", () => {
     await expect
       .poll(async () => (await whereIs(page, pin.lng, pin.lat)).y)
       .toBeLessThan(box.y);
-    await page.screenshot({ path: "/tmp/claude-1000/w7-own-pin.png" });
 
     await sheet.getByRole("button", { name: "Open place" }).click();
     await expect(sheet).toBeHidden();
@@ -235,23 +78,27 @@ test.describe("at phone width", () => {
     page,
   }) => {
     await loaded(page);
-    await fitPlace(page, "Coin Slot");
-    const pin = await bring(page, ["shared-place-hit"], "Coin Slot", 600);
+    await fitPlace(page, SEED_NAMES.coinSlot);
+    const pin = await bring(
+      page,
+      ["shared-place-hit"],
+      SEED_NAMES.coinSlot,
+      600,
+    );
     await page.mouse.click(pin.x, pin.y);
-    const sheet = page.getByRole("dialog", { name: "Coin Slot" });
+    const sheet = page.getByRole("dialog", { name: SEED_NAMES.coinSlot });
     await expect(sheet).toBeVisible();
     const list = await verbs(sheet);
     expect(list[0]).toBe("Open place");
     expect(list).toContain("Save a copy");
     expect(list).not.toContain("Edit place");
     expect(list).not.toContain("Delete place");
-    await page.screenshot({ path: "/tmp/claude-1000/w7-shared-pin.png" });
   });
 
   for (const [what, name, layers, first, has, lacks] of [
     [
       "route",
-      "Kanangra tops walk in",
+      SEED_NAMES.kanangraWalkIn,
       ["routes-hit"],
       "Open",
       "Edit points",
@@ -259,7 +106,7 @@ test.describe("at phone width", () => {
     ],
     [
       "track",
-      "Bell Creek, 17 May",
+      SEED_NAMES.bellCreekTrack,
       ["standalone-tracks-hit"],
       "Open",
       "Log a trip",
@@ -267,7 +114,7 @@ test.describe("at phone width", () => {
     ],
     [
       "import",
-      "Du Faur approach",
+      SEED_NAMES.duFaurImport,
       ["standalone-tracks-hit"],
       "Open",
       "Download",
@@ -298,7 +145,6 @@ test.describe("at phone width", () => {
       await expect
         .poll(async () => (await whereIs(page, spot.lng, spot.lat)).y)
         .toBeLessThan(box.y);
-      await page.screenshot({ path: `/tmp/claude-1000/w7-${what}.png` });
 
       await sheet.getByRole("button", { name: first, exact: true }).click();
       await expect(
@@ -306,6 +152,37 @@ test.describe("at phone width", () => {
       ).toBeVisible();
     });
   }
+
+  // Mutation: drop `pressClosedGauge` from `openPress`: the press that closes
+  // the panel (on pointerdown) then opens it again on its click.
+  test("pressing the pin again closes its panel", async ({ page }) => {
+    await loaded(page);
+    const pin = await bring(page, PIN_LAYERS, SEED_NAMES.claustral, 500);
+    await page.mouse.click(pin.x, pin.y);
+    const sheet = page.getByRole("dialog", { name: SEED_NAMES.claustral });
+    await expect(sheet).toBeVisible();
+    const now = await whereIs(page, pin.lng, pin.lat);
+    await page.mouse.click(now.x, now.y);
+    await expect(sheet).toBeHidden();
+    await page.waitForTimeout(700);
+    await expect(sheet).toBeHidden();
+  });
+
+  // Mutation: open the panel before the flight lands: it closes on the map's
+  // first move, and a search hit shows nothing.
+  test("a search hit flies to the place and opens its panel", async ({
+    page,
+  }) => {
+    await loaded(page);
+    await page.getByRole("combobox").first().fill(SEED_NAMES.claustral);
+    await page
+      .getByRole("option", { name: new RegExp(SEED_NAMES.claustral) })
+      .first()
+      .click();
+    const sheet = page.getByRole("dialog", { name: SEED_NAMES.claustral });
+    await expect(sheet).toBeVisible({ timeout: 10_000 });
+    expect((await verbs(sheet))[0]).toBe("Open place");
+  });
 
   // Mutation: let the page cover the map without closing the sheet.
   test("the sheet closes when a tab opens a page", async ({ page }) => {
@@ -335,6 +212,5 @@ test.describe("at desktop width", () => {
     await expect(
       page.getByRole("dialog", { name: SEED_NAMES.claustral }),
     ).toHaveCount(0);
-    await page.screenshot({ path: "/tmp/claude-1000/w7-desktop-pin.png" });
   });
 });

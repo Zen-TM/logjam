@@ -34,7 +34,7 @@ import OnboardingChoiceDialog from "./dialogs/OnboardingChoiceDialog";
 import SelectedPlacesDialog from "./dialogs/SelectedPlacesDialog";
 import classes from "./App.module.css";
 import type { TBbox } from "./map/Map";
-import { terrainKeyOf } from "./map/layerOrder";
+import { pressClosedGauge, terrainKeyOf } from "./map/layerOrder";
 import { terrainDrawn } from "./map/terrainDrawn";
 import { terrainEntries } from "./map/terrainEntries";
 import { nextViewRegion, startingView } from "./map/viewRegion";
@@ -132,6 +132,7 @@ import {
   type WayItem,
 } from "./sidebar/panels/waysModel";
 import { createRouteHoverChannel } from "./map/routeHover";
+import { placesBounds } from "./sidebar/panels/placesModel";
 import { wayVerbEntries, type WayVerbId } from "./sidebar/panels/wayActions";
 import {
   placeVerbEntries,
@@ -198,6 +199,15 @@ import {
   TERRAIN_UNAVAILABLE_MESSAGE,
   VEGETATION_UNAVAILABLE_MESSAGE,
 } from "./terrainUnavailable";
+
+/** What a phone's press on the map opened (`PinSheet`) and where on the map it
+ *  was: the pin, or the spot on the line. */
+type Press =
+  | { kind: "place"; id: string; at: [number, number] }
+  | { kind: "way"; way: WayItem; at: [number, number] };
+
+const pressKey = (press: Press) =>
+  press.kind === "place" ? `place:${press.id}` : `way:${press.way.key}`;
 
 function App() {
   const toast = useToast();
@@ -390,14 +400,31 @@ function App() {
   const [placeVerbRequest, setPlaceVerbRequest] = useState<{
     id: WebPlaceVerbId;
   } | null>(null);
-  // What a phone's press on the map opened (`PinSheet`) and where on the map
-  // it was: the pin, or the spot on the line.
-  const [pressed, setPressed] = useState<
-    | { kind: "place"; id: string; at: [number, number] }
-    | { kind: "way"; way: WayItem; at: [number, number] }
-    | null
-  >(null);
-  const closePressed = useCallback(() => setPressed(null), []);
+  const [pressed, setPressed] = useState<Press | null>(null);
+  // The press that closes the panel (it closes on pointerdown) is not also
+  // read as a press that opens it again: the map's click comes after, as a
+  // gauge's does (`pressClosedGauge`). A press on another pin still opens it.
+  const pressedRef = useRef(pressed);
+  useEffect(() => {
+    pressedRef.current = pressed;
+  });
+  const closedPressRef = useRef<{ id: string; at: number } | null>(null);
+  const closePressed = useCallback(() => {
+    const was = pressedRef.current;
+    if (was)
+      closedPressRef.current = { id: pressKey(was), at: performance.now() };
+    setPressed(null);
+  }, []);
+  const openPress = (press: Press) => {
+    if (
+      !pressClosedGauge(
+        pressKey(press),
+        closedPressRef.current,
+        performance.now(),
+      )
+    )
+      setPressed(press);
+  };
   // "Log a trip" on a track: the form opens over the map, from here, so the
   // row's ⋯, the page's ⋯ and a line on the map all reach the same one.
   const [logTripFromTrack, setLogTripFromTrack] = useState<TripLogTrack | null>(
@@ -1516,7 +1543,9 @@ function App() {
     activePanel !== null &&
     !isDraftPanel(activePanel) &&
     !mapInteractionActive;
-  if (pageCoversMap && pressed) setPressed(null);
+  // A press panel is a phone's: it ends with the page that covers the map and
+  // with the phone width (a window widened past it).
+  if ((!isNarrow || pageCoversMap) && pressed) setPressed(null);
 
   // A page that opens from inside the map (a search hit, Enter on a pin, the
   // weather bar) makes `main` inert under the focus that opened it: focus goes
@@ -1983,17 +2012,23 @@ function App() {
     setActivePanel("place-detail");
     setPlaceVerbRequest(verb ? { id: verb } : null);
   };
-  const pinSheetFor = (press: NonNullable<typeof pressed>) => {
+  const pinSheetFor = (press: Press) => {
     if (press.kind === "place") {
       const pin = allPlaces.find((each) => each.id === press.id);
       if (!pin) return null;
       return {
         at: press.at,
         title: pin.name,
-        entries: () =>
-          placeVerbEntries("pin", ownedPlaceIds.has(pin.id), (id) =>
-            openPlaceFrom(pin.id, id === "open" ? undefined : id),
-          ),
+        entries: () => {
+          const off = sharpenUnavailable(sharpenFor(placesBounds([pin])));
+          return placeVerbEntries(
+            "pin",
+            ownedPlaceIds.has(pin.id),
+            (id) => openPlaceFrom(pin.id, id === "open" ? undefined : id),
+            false,
+            off ? { makeTopo: off } : {},
+          );
+        },
         onClose: closePressed,
       };
     }
@@ -2009,7 +2044,7 @@ function App() {
       onClose: closePressed,
     };
   };
-  const pinSheet = pressed ? pinSheetFor(pressed) : null;
+  const pinSheet = isNarrow && pressed ? pinSheetFor(pressed) : null;
 
   return (
     <CurrentUserIdContext.Provider value={currentUser?.id ?? null}>
@@ -2428,7 +2463,7 @@ function App() {
                 currentUser?.id ?? null,
                 sharedPlaceIds,
               );
-              if (isNarrow) setPressed({ kind: "way", way, at });
+              if (isNarrow) openPress({ kind: "way", way, at });
               else openWay(way);
             }}
             onAddPlaceAt={(point) => {
@@ -2445,7 +2480,7 @@ function App() {
                 (each) => each.kind !== "route" && each.id === mediaId,
               );
               if (!way) return;
-              if (isNarrow) setPressed({ kind: "way", way, at });
+              if (isNarrow) openPress({ kind: "way", way, at });
               else openWay(way);
             }}
             drawingRoute={drawingRoute || measuring}
@@ -2469,7 +2504,7 @@ function App() {
               }
               const pin = allPlaces.find((each) => each.id === id);
               if (isNarrow && pin) {
-                setPressed({
+                openPress({
                   kind: "place",
                   id: pin.id,
                   at: [pin.longitude, pin.latitude],

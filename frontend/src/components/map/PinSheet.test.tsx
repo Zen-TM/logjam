@@ -94,6 +94,23 @@ describe("PinSheet", () => {
     expect(verbs[0]).toBe("Open");
     expect(verbs).not.toContain("Edit points");
     expect(verbs).toContain("Delete way");
+    // A rule above the verb that ends the user's relationship with the way.
+    expect(screen.getAllByRole("separator")).toHaveLength(1);
+  });
+
+  // Mutation: drop the `disabledReason` spread in PinSheet and an unavailable
+  // Sharpen verb is offered as if it ran (ADR 0051).
+  it("dims a verb the region cannot run and says why", () => {
+    mount(() =>
+      placeVerbEntries("pin", true, () => {}, false, {
+        makeTopo: { state: "Not available here", reason: "Made-up reason." },
+      }),
+    );
+    const row = document.querySelector('[data-verb="makeTopo"]')!;
+    expect(row.textContent).toContain("Not available here");
+    expect(row.querySelector("button")!.getAttribute("aria-disabled")).toBe(
+      "true",
+    );
   });
 
   // Mutation: close on every movestart, and the panel's own nudge closes it.

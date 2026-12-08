@@ -887,6 +887,9 @@ function Map({
   // viewport width: a touch laptop at desktop width still gets "Tap".
   const isTouchInput = useMediaQuery("(pointer: coarse)");
   const narrow = useIsMobile();
+  // Undoes the wait for a search hit's flight to land, when another hit comes
+  // first.
+  const searchLandedRef = useRef<(() => void) | null>(null);
   const prevTopoKeyRef = useRef<string>("");
 
   const slopeBandsRef = useRef(slopeBands);
@@ -3896,24 +3899,24 @@ function Map({
             places={places}
             sharedPlaces={sharedPlaces}
             onSelectPlace={(place) => {
-              if (searchSelects && narrow) {
-                // The pin's panel closes when the map moves, so it opens once
-                // the flight has landed.
-                mapRef.current?.once("moveend", () =>
+              if (searchSelects && !narrow) {
+                selectPlaceRef.current(place.id);
+                return;
+              }
+              const map = mapRef.current;
+              if (!map) return;
+              searchLandedRef.current?.();
+              map.flyTo({
+                center: [place.longitude, place.latitude],
+                zoom: FLY_TO_ZOOM,
+                duration: 1200,
+              });
+              // A phone's pin panel closes when the map moves, so it opens
+              // once the flight has landed.
+              if (searchSelects)
+                searchLandedRef.current = afterEase(map, () =>
                   selectPlaceRef.current(place.id),
                 );
-                mapRef.current?.flyTo({
-                  center: [place.longitude, place.latitude],
-                  zoom: FLY_TO_ZOOM,
-                  duration: 1200,
-                });
-              } else if (searchSelects) selectPlaceRef.current(place.id);
-              else
-                mapRef.current?.flyTo({
-                  center: [place.longitude, place.latitude],
-                  zoom: FLY_TO_ZOOM,
-                  duration: 1200,
-                });
             }}
             onSelectGauge={(gauge) => {
               onShowGauges();

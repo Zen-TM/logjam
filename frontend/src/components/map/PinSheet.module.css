@@ -13,9 +13,9 @@
 
 .title {
   composes: viewTitle from "./MapPointPopover.module.css";
+  composes: twoLines from "../../ui/TwoLines.module.css";
   /* A long place name wraps rather than push the × off the phone. */
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .rule {

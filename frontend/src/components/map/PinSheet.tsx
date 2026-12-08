@@ -85,6 +85,15 @@ export default function PinSheet({
                   ) : undefined
                 }
                 data-verb={entry.id}
+                // Offered but not runnable here, and why (the Sharpen verb
+                // outside a sharpening region): as in the lists' menus.
+                {...(entry.disabledReason
+                  ? {
+                      disabled: true,
+                      subtitle: entry.disabledReason,
+                      disabledReason: entry.accessibleLabel,
+                    }
+                  : {})}
                 onOpen={() => {
                   onClose();
                   entry.onSelect();
