@@ -61,14 +61,6 @@ export function partitionNavItems(isNarrow: boolean): NavPartition {
   };
 }
 
-/** Total badge count across the given items. Drives More's badge. */
-export function aggregateBadgeCount(
-  items: NavItem[],
-  counts: NavBadgeCounts,
-): number {
-  return items.reduce((sum, item) => sum + (counts[item.id] ?? 0), 0);
-}
-
 /** True when the open panel lives inside More, so More reads as selected. */
 export function isPanelInMore(
   moreItems: NavItem[],
@@ -76,8 +68,5 @@ export function isPanelInMore(
 ): boolean {
   return moreItems.some((item) => item.id === activePanel);
 }
-
-/** More's badge sums items that count different things (unread, invited). */
-export const MORE_BADGE_NOUN = "new";
 
 export const NAV_ITEMS_FOR_TEST = { ALL_ITEMS, PAGE_ITEMS, PERSONAL_ITEMS };

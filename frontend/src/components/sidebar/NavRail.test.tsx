@@ -59,7 +59,7 @@ describe("the narrow tab bar", () => {
       <NavRail
         activePanel="places"
         onPanelChange={change}
-        badgeCounts={{ plans: 1 }}
+        badgeCounts={{ inbox: 10, plans: 1 }}
       />,
     );
     const nav = screen.getByRole("navigation", { name: "Pages" });
@@ -69,12 +69,15 @@ describe("the narrow tab bar", () => {
       "Places",
       "Trips",
       "Ways",
-      "More 1",
+      "More 10",
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Map" }));
     expect(change).toHaveBeenCalledWith(null);
-    // A waiting plan invite is counted on More.
-    expect(screen.getByRole("button", { name: "More, 1 new" })).toBeTruthy();
+    // More counts unread Inbox rows only: an invite is one of them, so adding
+    // Plans' count would count it twice. Mutation: sum `plans` into it.
+    expect(
+      screen.getByRole("button", { name: "More, 10 unread" }),
+    ).toBeTruthy();
   });
 
   // Mutation: drop the `!onMap` guard: Map unmounts an armed route tool

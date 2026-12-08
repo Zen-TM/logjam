@@ -67,7 +67,7 @@ export const NAV = [
     reason: t`A browser keeps no offline copies to manage; its lines are the Ways page.`,
   },
   { id: "inbox", label: t`Inbox`, icon: "notifications", group: "personal" },
-  // An invite waiting on the user is what its badge counts; More carries it.
+  // An invite waiting on the user is what its badge counts, on its row in More (More's own badge is unread Inbox rows).
   {
     id: "plans",
     label: t`Plans`,

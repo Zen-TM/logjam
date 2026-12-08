@@ -8,7 +8,6 @@ import {
 } from "@logjam/shared";
 import {
   partitionNavItems,
-  aggregateBadgeCount,
   isPanelInMore,
   NAV_ITEMS_FOR_TEST,
   type NavItem,
@@ -90,31 +89,6 @@ describe("every panel is either a nav item or programmatic", () => {
     expect([...navIds, ...PROGRAMMATIC].sort()).toEqual(
       (Object.keys(PANEL_TITLES) as PanelId[]).sort(),
     );
-  });
-});
-
-describe("aggregateBadgeCount", () => {
-  const { moreItems } = partitionNavItems(true);
-
-  it("is zero with no counts", () => {
-    expect(aggregateBadgeCount(moreItems, {})).toBe(0);
-  });
-
-  it("surfaces unread inbox items through More", () => {
-    expect(aggregateBadgeCount(moreItems, { inbox: 3 })).toBe(3);
-  });
-
-  it("sums a second badged item", () => {
-    expect(aggregateBadgeCount(moreItems, { inbox: 3, friends: 2 })).toBe(5);
-  });
-
-  // Mutation: move `plans` back to the tabs in `NAV`.
-  it("counts a waiting plan invite on More", () => {
-    expect(aggregateBadgeCount(moreItems, { inbox: 3, plans: 1 })).toBe(4);
-  });
-
-  it("ignores counts for items on the tabs", () => {
-    expect(aggregateBadgeCount(moreItems, { places: 9 })).toBe(0);
   });
 });
 
