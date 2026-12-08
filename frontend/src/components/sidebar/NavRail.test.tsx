@@ -146,6 +146,55 @@ describe("the narrow tab bar", () => {
       screen.getByRole("button", { name: "More" }).getAttribute("data-active"),
     ).toBe("true");
   });
+
+  // Mutation: drop `litTab ??` from `lit`, and a place opened from a pin
+  // lights Places.
+  it("lights the tab the page stack started on", () => {
+    narrow.on = true;
+    render(
+      <NavRail
+        activePanel="place-detail"
+        litTab="logs"
+        onPanelChange={() => {}}
+        badgeCounts={{}}
+      />,
+    );
+    const lit = (name: string) =>
+      screen.getByRole("button", { name }).getAttribute("data-active");
+    expect(lit("Trips")).toBe("true");
+    expect(lit("Places")).toBe("false");
+  });
+
+  // Mutation: restore `if (!onMap)` as the Map tab's whole test: a place opened
+  // from a pin has Map lit and Map then cannot close it.
+  it("closes a page opened from a pin when the lit Map is pressed", () => {
+    narrow.on = true;
+    const change = vi.fn();
+    render(
+      <NavRail
+        activePanel="place-detail"
+        litTab="map"
+        onPanelChange={change}
+        badgeCounts={{}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(change).toHaveBeenCalledWith(null);
+  });
+
+  it("leaves a lit Map alone with nothing open or a drawing tool peeked", () => {
+    narrow.on = true;
+    const change = vi.fn();
+    const { rerender } = render(
+      <NavRail activePanel={null} onPanelChange={change} badgeCounts={{}} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    rerender(
+      <NavRail activePanel="measure" onPanelChange={change} badgeCounts={{}} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(change).not.toHaveBeenCalled();
+  });
 });
 
 describe("the desktop rail", () => {

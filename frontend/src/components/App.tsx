@@ -2,16 +2,25 @@ import {
   useState,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useCallback,
   useMemo,
 } from "react";
 import { CurrentUserIdContext } from "../CurrentUserIdContext";
 import { useIsMobile } from "../useIsMobile";
+import { useBackLayer } from "../ui/backLayers";
 import NavRail from "./sidebar/NavRail";
 import MorePanel from "./sidebar/panels/MorePanel";
 import { plansForMore } from "./sidebar/navItems";
 import SidebarPanel from "./sidebar/SidebarPanel";
+import {
+  backLabelOf,
+  stackAfterOpen,
+  litTab,
+  type PageSnapshot,
+  type PageStack,
+} from "./sidebar/pageStack";
 import Map, { type SnapMode } from "./map/Map";
 import {
   baseLayersFor,
@@ -256,7 +265,7 @@ function App() {
   const [selectedTripLogId, setSelectedTripLogIdRaw] = useState<string | null>(
     null,
   );
-  const [activePanel, setActivePanel] = useState<PanelId | null>(null);
+  const [activePanel, setActivePanelRaw] = useState<PanelId | null>(null);
   // The panel is a landmark to skip to only beside the map: a phone's page
   // fills the screen, and is left by the tab bar.
   const isNarrow = useIsMobile();
@@ -266,7 +275,7 @@ function App() {
   // drawing tool's sheet is not a page: starting a flow still closes it.
   const leavePageForMap = useCallback(
     () =>
-      setActivePanel((panel) =>
+      setActivePanelRaw((panel) =>
         isNarrow && !isDraftPanel(panel) ? panel : null,
       ),
     [isNarrow],
@@ -395,6 +404,58 @@ function App() {
   // The way whose page is open. The WAY rather than a route id: every kind has
   // a page now, and a recorded track or an imported file is not a route.
   const [selectedWay, setSelectedWay] = useState<WayItem | null>(null);
+  // The view a plan opens on (a join request opens on People, where it is
+  // answered), and whether it opens as an invite's preview: said by whoever
+  // opens it, since the plans list may not know of an invite yet.
+  const [planView, setPlanView] = useState<TripPlanPageView>("writeUp");
+  const [planInvited, setPlanInvited] = useState(false);
+
+  // What a phone's Back returns to (`pageStack.ts`). Every way to open a page
+  // goes through `setActivePanel` below, so the stack is kept in one place;
+  // the raw setter is for putting a page back as it was.
+  const [pageStack, setPageStack] = useState<PageStack>([]);
+  if (!isNarrow && pageStack.length > 0) setPageStack([]);
+  const snapshot: PageSnapshot = {
+    panel: activePanel,
+    placeId: selectedPlaceID,
+    tripId: selectedTripLogId,
+    way: selectedWay,
+    planId: selectedPlanId,
+    planView,
+    planInvited,
+    logsView,
+  };
+  // The page as it was when the caller started, not as it will be: a caller
+  // sets the id it opens and then the panel, in one handler.
+  const snapshotRef = useRef(snapshot);
+  useLayoutEffect(() => {
+    snapshotRef.current = snapshot;
+  });
+  const setActivePanel = useCallback(
+    (panel: PanelId | null) => {
+      const from = snapshotRef.current;
+      if (isNarrow) setPageStack((stack) => stackAfterOpen(stack, from, panel));
+      setActivePanelRaw(panel);
+    },
+    [isNarrow],
+  );
+  // Back out of a pushed page: whatever it was opened from, as it was. False
+  // with nothing to go back to, and the caller goes to its list.
+  const popPage = () => {
+    const page = pageStack[pageStack.length - 1];
+    if (!page) return false;
+    setPageStack(pageStack.slice(0, -1));
+    setActivePanelRaw(page.panel);
+    setSelectedPlaceIDRaw(page.placeId);
+    setSelectedTripLogIdRaw(page.tripId);
+    setSelectedWay(page.way);
+    setSelectedPlanId(page.planId);
+    setPlanView(page.planView);
+    setPlanInvited(page.planInvited);
+    setLogsView(page.logsView);
+    return true;
+  };
+
   // A verb a ROW asked for, run once the way's page mounts — how a row offers
   // Share, Rename and Delete without hosting a second copy of each form.
   const [pendingWayVerb, setPendingWayVerb] = useState<WayVerbId | null>(null);
@@ -840,7 +901,7 @@ function App() {
       if (panel === "logs" && isNarrow) setLogsView("logs");
       setActivePanel(panel);
     },
-    [isNarrow, setLogsView],
+    [isNarrow, setLogsView, setActivePanel],
   );
 
   // When closing the panel
@@ -855,13 +916,8 @@ function App() {
       setSelectedPlanId(null);
     }
     setActivePanel(null);
-  }, [activePanel]);
+  }, [activePanel, setActivePanel]);
 
-  // The view a plan opens on (a join request opens on People, where it is
-  // answered), and whether it opens as an invite's preview: said by whoever
-  // opens it, since the plans list may not know of an invite yet.
-  const [planView, setPlanView] = useState<TripPlanPageView>("writeUp");
-  const [planInvited, setPlanInvited] = useState(false);
   const [planAddCopy, setPlanAddCopy] = useState<{
     kind: TripPlanItemKind;
     id: string;
@@ -874,7 +930,7 @@ function App() {
       setPlanInvited(invited);
       setActivePanel("plan-detail");
     },
-    [],
+    [setActivePanel],
   );
   const {
     places,
@@ -1428,7 +1484,7 @@ function App() {
         setActivePanel("inbox");
         toast.error(messageFromError(err, t`Couldn't load that map.`));
       });
-  }, [loadsUserData, toast]);
+  }, [loadsUserData, toast, setActivePanel]);
 
   // First login (empty account): offer a non-forced onboarding choice once,
   // after the first place fetch completes. The user picks RopeWiki, file
@@ -1517,19 +1573,6 @@ function App() {
   const requestCancelRoute = () =>
     draftChanged ? setRouteConfirm("cancel") : cancelDrawingRoute();
 
-  // Escape closes one layer per press. A pick armed over a tool is the top
-  // one, so it ends first; then an armed Measure or Draw tool leaves, as its ×
-  // does (the route's goes through the discard confirm). Heard on the document
-  // because the user is on the map, where no panel holds the key; a layer above
-  // it (a dialog, a menu, a field) has already consumed the press.
-  const escapeTopLayer = useEffectEvent(() => {
-    if (pickingCoords) cancelPickingCoords();
-    else if (drawingRoute) requestCancelRoute();
-    else setActivePanel(null);
-  });
-  const toolArmed = measuring || drawingRoute;
-  const escapable = toolArmed || pickingCoords;
-
   // Any map-selection flow needs the page out of the way so the map is
   // tappable. A phone hides it (and drops a drawing tool's sheet to its peek)
   // until the flow ends.
@@ -1539,6 +1582,40 @@ function App() {
     selectingGeoPdfExtent ||
     selectingTopoBbox ||
     selectingExportBox;
+
+  // What a flow's Cancel does, for Escape and a phone's Back as well: the
+  // dialog or page it came from comes back.
+  const cancelGeoPdfExtent = () => {
+    setSelectingGeoPdfExtent(false);
+    setShowGeoPdf(true);
+  };
+  const cancelExportBox = () => {
+    setBoxPick((pick) => endBox(pick, "export"));
+    setShowGeoPdf(true);
+  };
+  const cancelMapMode = () => {
+    if (pickingCoords) cancelPickingCoords();
+    else if (selectingFilterArea) cancelFilterAreaSelection();
+    else if (selectingGeoPdfExtent) cancelGeoPdfExtent();
+    else if (selectingExportBox) cancelExportBox();
+    else if (selectingTopoBbox) {
+      setBoxPick((pick) => endBox(pick, "topo"));
+      setShowTopo(true);
+    }
+  };
+
+  // Escape closes one layer per press. A map flow (a pick, a frame, a box) is
+  // the top one, so it ends first; then an armed Measure or Draw tool leaves, as
+  // its × does (the route's goes through the discard confirm). Heard on the
+  // document because the user is on the map, where no panel holds the key; a
+  // layer above it (a dialog, a menu, a field) has already consumed the press.
+  const escapeTopLayer = useEffectEvent(() => {
+    if (mapInteractionActive) cancelMapMode();
+    else if (drawingRoute) requestCancelRoute();
+    else setActivePanel(null);
+  });
+  const toolArmed = measuring || drawingRoute;
+  const escapable = toolArmed || mapInteractionActive;
 
   const pageCoversMap =
     isNarrow &&
@@ -1586,6 +1663,17 @@ function App() {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [escapable]);
+
+  // A phone's Back undoes one layer, as Escape does (`ui/backLayers.ts`). The
+  // flow on the map is the top one. Under it, the page: a drawing tool leaves
+  // as its × does, a pushed page goes back to what it was opened from, and a
+  // root (or a page with nothing under it) to the Map. The layers inside the
+  // page (a sheet, a dialog, an arrow) are their own and sit between.
+  useBackLayer(mapInteractionActive, "mapMode", cancelMapMode);
+  useBackLayer(activePanel !== null, "page", () => {
+    if (activePanel === "way-draw") requestCancelRoute();
+    else if (isDraftPanel(activePanel) || !popPage()) handlePanelClose();
+  });
 
   // While checking for an existing session, show a branded splash instead of
   // a blank flash before the sign-in form or map appears.
@@ -2051,6 +2139,12 @@ function App() {
   };
   const pinSheet = isNarrow && pressed ? pinSheetFor(pressed) : null;
 
+  // The back arrow of a pushed page names where it goes.
+  const backLabel = backLabelOf(
+    pageStack[pageStack.length - 1],
+    (id) => allPlaces.find((place) => place.id === id)?.name,
+  );
+
   return (
     <CurrentUserIdContext.Provider value={currentUser?.id ?? null}>
       <div className={classes.app}>
@@ -2144,6 +2238,7 @@ function App() {
         <div className={dimUI ? classes.dimmed : undefined}>
           <NavRail
             activePanel={activePanel}
+            litTab={litTab(pageStack, activePanel)}
             onPanelChange={handlePanelChange}
             badgeCounts={{
               inbox: unreadCount,
@@ -2200,7 +2295,9 @@ function App() {
                   ownedPlaces={places}
                   sharedPlaces={sharedPlaces}
                   allRoutes={routes}
+                  backLabel={backLabel}
                   onBack={() => {
+                    if (popPage()) return;
                     setSelectedWay(null);
                     setActivePanel("ways");
                   }}
@@ -2251,7 +2348,9 @@ function App() {
                 <PlanInvitedPage
                   key={selectedPlanId}
                   planId={selectedPlanId}
+                  backLabel={backLabel}
                   onBack={() => {
+                    if (popPage()) return;
                     setSelectedPlanId(null);
                     setActivePanel("plans");
                   }}
@@ -2303,7 +2402,9 @@ function App() {
                   onAddCopyRequestConsumed={consumePlanAddCopy}
                   onPickPoint={startPickingCoords}
                   onDrawRoute={startDrawingRouteForPlan}
+                  backLabel={backLabel}
                   onBack={() => {
+                    if (popPage()) return;
                     setSelectedPlanId(null);
                     setActivePanel("plans");
                   }}
@@ -2432,6 +2533,8 @@ function App() {
             placeTypes={placeTypes}
             onPlaceTypesChange={setPlaceTypes}
             hiddenForMap={mapInteractionActive}
+            popPage={popPage}
+            backLabel={backLabel}
           />
         </div>
         {/* A phone's page covers the map; the map stays mounted under it but is
@@ -2561,12 +2664,7 @@ function App() {
               setShowTopo(true);
             }}
             onBboxCancelled={
-              boxFor(boxPick) === "export"
-                ? () => {
-                    setBoxPick((pick) => endBox(pick, "export"));
-                    setShowGeoPdf(true);
-                  }
-                : undefined
+              boxFor(boxPick) === "export" ? cancelExportBox : undefined
             }
             onBasemapHealth={setBasemapHealth}
             topoLayers={mapTopoLayers}
@@ -2588,10 +2686,7 @@ function App() {
               setSelectingGeoPdfExtent(false);
               setShowGeoPdf(true);
             }}
-            onGeoPdfExtentCancelled={() => {
-              setSelectingGeoPdfExtent(false);
-              setShowGeoPdf(true);
-            }}
+            onGeoPdfExtentCancelled={cancelGeoPdfExtent}
             onMapViewChange={(view) => setMapCenter(view)}
             initialView={mapCenter}
             homeView={accountRegion(currentUser?.uiPreferences).view}

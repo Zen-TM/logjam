@@ -212,6 +212,15 @@ WCAG 2.2 AA is the floor.
   (`Tooltip.tsx`).
 - **Escape closes one layer per press** (`useEscape`); anything layered
   inside a dialog handles Escape on its own element.
+- **A phone's Back is the same layer** (`useBackLayer`, `ui/backLayers.ts`).
+  A dialog, a side sheet, a docked panel, a back arrow, a map flow and the
+  open page each register one, and the browser's history is kept one entry
+  deeper per layer, with no URL, so Back pops the top one and Escape and × pop
+  it too. A layer that declines (a dirty form's discard confirm) keeps its
+  entry. A new layer is `useBackLayer(active, level, onBack)` with the same
+  `onBack` as its ×; it is for phone width only. A page opened from another
+  (a place from a trip or a pin) goes back to it, from `pageStack.ts`, and
+  lights that tab.
 - **A list of `Row`s is a `RowList`: one tab stop** (`useListKeys`, wired once
   in `SidebarPanel`; the page opts in by drawing its rows in one, and a test
   per page holds it). Up/Down, Home and End move between rows, Enter opens,

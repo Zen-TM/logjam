@@ -182,6 +182,8 @@ function SidebarPanel({
   onPlaceTypesChange,
   // A map flow (a pick, a frame, a box) has the map to itself.
   hiddenForMap,
+  popPage,
+  backLabel,
 }: {
   activePanel: PanelId | null;
   onClose: () => void;
@@ -309,6 +311,11 @@ function SidebarPanel({
    *  its scroll, filters and selection) and a drawing tool's sheet drops to its
    *  peek, until the flow ends. */
   hiddenForMap: boolean;
+  /** Back out of a pushed page to what it was opened from; false when there
+   *  is nothing to go back to and the page goes to its list. */
+  popPage: () => boolean;
+  /** What the arrow of a pushed page says, from where it goes. */
+  backLabel: string | undefined;
 }) {
   const isMobile = useIsMobile();
   // A drawing tool's sheet is the one BottomSheet left: a card over the map at
@@ -550,7 +557,10 @@ function SidebarPanel({
               onQuotaChanged={onQuotaChanged}
               onWaysChanged={onWaysChanged}
               onRefetchTripLogs={onRefetchTripLogs}
-              onBack={() => setActivePanel("places")}
+              backLabel={backLabel}
+              onBack={() => {
+                if (!popPage()) setActivePanel("places");
+              }}
               onOpenTrip={openTripDetail}
               onMakeMap={(target, kind) => {
                 const bounds = placesBounds([target]);
@@ -576,7 +586,10 @@ function SidebarPanel({
               customFieldDefs={customFieldDefs}
               onCustomFieldDefsChange={onCustomFieldDefsChange}
               existingTripTypes={tripLogs.flatMap((trip) => trip.types)}
-              onBack={() => setActivePanel("logs")}
+              backLabel={backLabel}
+              onBack={() => {
+                if (!popPage()) setActivePanel("logs");
+              }}
               onOpenPlace={openPlaceDetail}
               onRefetchTripLogs={onRefetchTripLogs}
               onRefetchPlaces={onRefetch}

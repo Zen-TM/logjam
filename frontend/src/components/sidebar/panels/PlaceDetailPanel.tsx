@@ -200,6 +200,7 @@ function PlaceDetailPanel({
   pickingCoords,
   onCancelPickCoords,
   onBack,
+  backLabel = t`Back to Places`,
   onOpenTrip,
   onMakeMap,
   sharpenFor,
@@ -234,6 +235,8 @@ function PlaceDetailPanel({
   onCancelPickCoords: () => void;
   /** Back to the list this place was opened from. */
   onBack: () => void;
+  /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
+  backLabel?: string;
   /** Centre the map on this place — the same verb its row and its pin offer. */
   /** A trip is READ on its own page (DESIGN.md), not in a dialog over this one. */
   onOpenTrip: (tripLogId: string) => void;
@@ -462,7 +465,7 @@ function PlaceDetailPanel({
   if (!place) {
     return (
       <div className={classes.root}>
-        <Hero title={t`Place`} onBack={onBack} backLabel={t`Back to Places`} />
+        <Hero title={t`Place`} onBack={onBack} backLabel={backLabel} />
         <div className={classes.body}>
           <EmptyState
             icon="map"
@@ -1146,7 +1149,7 @@ function PlaceDetailPanel({
         <Hero
           title={current.name}
           onBack={onBack}
-          backLabel={t`Back to Places`}
+          backLabel={backLabel}
           actions={
             <>
               <Menu

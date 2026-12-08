@@ -1,0 +1,82 @@
+import type { WayItem } from "./panels/waysModel";
+import { tabOf, type NavTab } from "./navItems";
+import {
+  isDraftPanel,
+  PANEL_TITLES,
+  type LogsView,
+  type PanelId,
+} from "./panels";
+import type { TripPlanPageView } from "@logjam/shared";
+import { t } from "@logjam/shared";
+
+/**
+ * Where a phone's Back goes from a page opened from somewhere else: a stack of
+ * what was on screen, as on Logjam GPS, where every tab keeps a navigation
+ * stack. A place opened from a trip returns to the trip, from a pin to the Map.
+ * Only a detail page pushes; a tab press forgets the lot. Narrow only: a desk
+ * has the list beside the page, so its pages keep their fixed `onBack`s.
+ *
+ * What is kept is what the page needs to come back as it was, so a restore sets
+ * state and flies nowhere. Guard: pageStack.test.ts.
+ */
+export type PageSnapshot = {
+  /** `null` is the Map with nothing open. */
+  panel: PanelId | null;
+  placeId: string | null;
+  tripId: string | null;
+  way: WayItem | null;
+  planId: string | null;
+  planView: TripPlanPageView;
+  planInvited: boolean;
+  logsView: LogsView;
+};
+
+export type PageStack = readonly PageSnapshot[];
+
+const DETAIL_PANELS: readonly PanelId[] = [
+  "place-detail",
+  "trip-detail",
+  "way-detail",
+  "plan-detail",
+];
+export const isDetailPanel = (panel: PanelId | null) =>
+  panel !== null && DETAIL_PANELS.includes(panel);
+
+/**
+ * The stack after `current` is replaced by `target`. A detail page pushes what
+ * it was opened from (the Map included); a drawing tool, which is a sheet over
+ * whatever was open, leaves the stack as it is, and so does the page it hands
+ * back to; any other page is a root, so it forgets the stack.
+ */
+export function stackAfterOpen(
+  stack: PageStack,
+  current: PageSnapshot,
+  target: PanelId | null,
+): PageStack {
+  if (isDraftPanel(target) || isDraftPanel(current.panel)) return stack;
+  if (isDetailPanel(target)) return [...stack, current];
+  return [];
+}
+
+/** The tab the bar lights: that of the page the stack started from, else of the
+ *  page itself. A place opened from a pin lights Map. A drawing tool lights Map
+ *  whatever it was started from: it is a sheet over the map. */
+export function litTab(stack: PageStack, panel: PanelId | null): NavTab {
+  if (isDraftPanel(panel)) return "map";
+  return tabOf(stack.length > 0 ? stack[0].panel : panel);
+}
+
+/** What the arrow says, from where it goes: "Back to Map", "Back to Trips",
+ *  "Back to <place>". Undefined with nothing to go back to: the page's own
+ *  label. */
+export function backLabelOf(
+  top: PageSnapshot | undefined,
+  placeName: (id: string) => string | undefined,
+): string | undefined {
+  if (!top) return undefined;
+  if (top.panel === null) return t`Back to Map`;
+  const name =
+    top.panel === "place-detail" && top.placeId && placeName(top.placeId);
+  if (name) return t`Back to ${name}`;
+  return t`Back to ${PANEL_TITLES[top.panel]}`;
+}

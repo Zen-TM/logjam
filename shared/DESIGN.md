@@ -157,7 +157,9 @@ renumber.
   rail and the tabs to it.
 - **The way out undoes one layer.** A sub-view inside a sheet or dialog backs
   out to its parent, and the title names the step. Escape, the back gesture
-  and × each undo exactly one layer.
+  and × each undo exactly one layer. On a phone's browser Back is that
+  gesture: Logjam Web keeps one history entry per open layer and has no URL of
+  its own, so Back never reloads the page or leaves it while a layer is open.
 - **A page fills a phone**; it is left by its back arrow or the tab bar. A
   sheet over the map is for choosing and acting, never for a page.
 - **Opening a place, a way or a topo fits the map to it**, in the one

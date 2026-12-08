@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { useBackLayer } from "./backLayers";
 import { IconButton } from "./Button";
 import classes from "./Hero.module.css";
 import { t } from "@logjam/shared";
@@ -55,6 +56,8 @@ export function Hero({
   closeDisabled?: boolean;
 }) {
   const closePanel = useContext(PanelCloseContext);
+  // The arrow is a phone's Back too, for as long as this hero is on screen.
+  useBackLayer(!!onBack, "view", () => onBack?.());
   const close = onClose === undefined ? closePanel : onClose;
   const root = useContext(PanelBackContext);
   const back = onBack ?? root?.onBack;
