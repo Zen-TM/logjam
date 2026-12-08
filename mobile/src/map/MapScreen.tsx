@@ -49,8 +49,6 @@ import {
   type PressEvent,
   type PressEventWithFeatures,
   type ViewStateChangeEvent,
-  type ColorReliefLayerSpecification,
-  type LineLayerSpecification,
 } from "@maplibre/maplibre-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
@@ -63,7 +61,6 @@ import {
   type DeviceMotionMeasurement,
 } from "expo-sensors";
 import {
-  coverageCarrierHere,
   abandonConfirm,
   SYSTEM_PLACE_TYPE_IDS,
   demCredits,
@@ -90,13 +87,6 @@ import {
   type IconIdea,
   type SnapMode,
   type TrackPass,
-  drawsNswContours,
-  drawsNswHillshade,
-  LAND_EDGE_LINES,
-  LAND_EDGE_MINZOOM,
-  landColor,
-  landEdgeOpacity,
-  drawsCoverage,
   WEATHER_MAP,
   weatherPointSource,
   weatherLayer,
@@ -104,15 +94,10 @@ import {
   type OverlayTerrainKey,
   type WeatherLayerKey,
   layerIn,
-  slopeReliefColor,
-  SLOPE_MIN_ZOOM,
-  zoomFadeIn,
   terrainBeforeIds,
   type TerrainLayerKey,
   type CarrierId,
   type TerrainSwitchKey,
-  contourSpecOf,
-  nswContourStyle,
   MAP_INK,
   TRIP_PLAN_PAGE,
   type SharpenedArea,
@@ -123,7 +108,6 @@ import {
 import {
   isPlanPin,
   mutedFeatures,
-  PLAN_DIM,
   planModeReducer,
   planModeStart,
 } from "../plans/planMap";
@@ -279,12 +263,10 @@ import {
   setMgaGridLayer,
   setGaugesLayer,
 } from "./basemapPreference";
-import { useSlopeBands } from "./slopeBandsPreference";
 import { useRegions } from "../regionsPreference";
 import { effectiveBasemap, mobileBasemaps } from "./basemapMeta";
 import { offlineCoverageMask, offlineMaskBoxes } from "./offlineMask";
 import { regionShown } from "./terrainRegion";
-import { hillshadeShading } from "./terrainRoutes";
 import { DraftToolPanel } from "./DraftToolPanel";
 import { FocusPulse } from "./FocusPulse";
 import { MapToolGroup, MapToolTray, type MapTool } from "./MapToolGroup";
@@ -295,13 +277,12 @@ import {
   basemapFallbackNotice,
   basemapToShow,
   pointBox,
-  ROUTE_ARROW_SDF_URI,
   placeStatus,
   gaugeFeedOf,
   FLY_TO_ZOOM,
 } from "@logjam/shared";
 import { basemapFallbackFor, useDownBasemaps } from "./basemapReachability";
-import { ROUTE_ARROW_IMAGE } from "./routeArrowStyle";
+import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
 import type { MirrorPlace, MirrorRoute } from "../sync/mirrorStore";
 import { onMirrorChanged } from "../sync/syncDb";
 import { RouteOptionsSheet } from "../routes/RouteOptionsSheet";
@@ -400,6 +381,13 @@ import { degreesPerDp } from "./scaleBar";
 import { stopSourcePress } from "./sourcePress";
 import { useConnectivity } from "./connectivity";
 import { rememberMapCamera } from "./lastCamera";
+import { rememberShownLayers } from "./shownLayers";
+import {
+  TerrainGroupLayers,
+  terrainGroupLayerIds,
+  useTerrainGroup,
+} from "./TerrainGroup";
+import { GroundBandLayers, groundBandIds, groundMounts } from "./GroundBand";
 import { ResolvedSource, sourceIdFor } from "./ResolvedSource";
 import { getCompletedOverlays } from "./completedOverlays";
 import { serveSharpenedArchives, sharpenedAreasOf } from "./sharpenedArchives";
@@ -408,7 +396,6 @@ import {
   savedSharpenedAreas,
   subscribeSharpenedAreas,
 } from "../offline/sharpenedAreaStore";
-import { writeTileJsons } from "./tileJsonFile";
 import {
   basemapsCoveringViewport,
   resolveMapSource,
@@ -438,14 +425,6 @@ import {
   ROUTES_FLOOR,
   terrainBandMarker,
 } from "./layerOrder";
-import {
-  COVERAGE_IMAGES,
-  coverageLayerFilter,
-  coverageLayerId,
-  coverageLayerPaint,
-  coverageMinZoom,
-} from "./coverageLayers";
-import { fireLayerIds, fireLayerPaints, fireMinZoom } from "./fireLayers";
 import { useTappedTerrainFacts } from "./useTappedTerrainFacts";
 import { WeatherBar } from "./WeatherBar";
 import { WeatherLayers } from "./WeatherLayers";
@@ -458,18 +437,6 @@ import { useSettled } from "./useSettled";
 import { useKeptWeather, useWeatherMap } from "../weatherMap/useWeatherMap";
 import { weatherBarModel, weatherDrawnStep } from "../weatherMap/weatherBar";
 import { mapDataAttribution } from "./mapDataCredits";
-import { TopoVectorOverlay, topoVectorLayerIds } from "./TopoVectorOverlay";
-
-/** The shared expression builder's untyped result, as MLRN types the paint. */
-type LineColor = NonNullable<
-  NonNullable<LineLayerSpecification["paint"]>["line-color"]
->;
-type LineOpacity = NonNullable<
-  NonNullable<LineLayerSpecification["paint"]>["line-opacity"]
->;
-type ColorReliefColor = NonNullable<
-  NonNullable<ColorReliefLayerSpecification["paint"]>["color-relief-color"]
->;
 
 // Shell style (glyphs/sprite) lives in basemap/shellStyle.ts — bundled
 // file:// assets once installed, remote host as the
@@ -522,13 +489,6 @@ const MAP_MAX_FPS = 60;
  * same button do two different things depending on where the map happened to be.
  */
 const FOLLOW_ZOOM = 15;
-
-/**
- * MapLibre's deepest zoom, the `maxzoom` of a Terrain layer that draws at
- * every zoom. Set rather than left out, so a layer whose limit is lifted
- * (routing falling back to statewide) gets this one and not a stale value.
- */
-const MAX_LAYER_ZOOM = 24;
 
 /** How near the drawn line a press-and-hold must land to insert a point, in DP. */
 const LINE_GRAB_DP = 24;
@@ -819,29 +779,6 @@ const UserMarkerImages = memo(function UserMarkerImages() {
   return <Images images={USER_MARKER_IMAGES} />;
 });
 
-/**
- * The route direction arrowhead, registered ONCE for every layer that draws
- * one (saved routes and the draft alike) — a style image is global to the map,
- * so two components defining `route-arrow` would race over the same name.
- *
- * `sdf: true`, unlike the marker images above, and the distinction is the
- * reason that one is baked per colour and this one is not: the fringe problem
- * described there came from feeding a RASTERISED shape — anti-aliased edge and
- * all — through the SDF renderer, which treats that soft edge as distance data.
- * `scripts/generate-route-arrow-sdf.mjs` computes the exact distance to the
- * arrowhead's edges instead, so the field is a real one and the halo comes back
- * clean. A route's colour is per-feature (`routeColor`), so baking one image
- * per colour is not available here anyway.
- *
- * Inlined as a data URI rather than `require`d, unlike those: a locally-built
- * debuggable release resolves every `require`d asset to an empty uri and draws
- * nothing, silently. At 389 bytes the base64 is cheaper than the asset entry
- * would be.
- */
-const ROUTE_ARROW_IMAGES = {
-  [ROUTE_ARROW_IMAGE]: { source: { uri: ROUTE_ARROW_SDF_URI }, sdf: true },
-};
-
 const RouteArrowImage = memo(function RouteArrowImage() {
   return <Images images={ROUTE_ARROW_IMAGES} />;
 });
@@ -1034,7 +971,6 @@ export function MapScreen({
     },
     [chooseCoverageCarrier],
   );
-  const slopeBands = useSlopeBands();
   const [layersOpen] = useState(createLayersOpen);
   const [attributionOpen, setAttributionOpen] = useState(false);
   // Press-and-hold target, and the point handed to the place form once that
@@ -1678,112 +1614,23 @@ export function MapScreen({
     settled: gaugesSettled,
     now: gaugesNow,
   } = useGauges(showGauges ? gaugeFeed : null);
-  const landArchive = layerIn(terrainRegion, "land");
-  const fireArchive = layerIn(terrainRegion, "fire");
-  const hillshadeMinZoom = layerIn(terrainRegion, "hillshade")?.minzoom ?? 0;
-  // Lit from the map, not the default viewport: MapLibre Native uploads a
-  // viewport light once (hillshade_layer_tweaker.cpp), so the shading would
-  // depend on the bearing the layer mounted at. One paint for every source.
-  // Guard: `terrainRoutes.test.ts` ("hillshadeShading": "is the one fade from
-  // the region's first zoom, for every hillshade source").
-  const hillshadePaint = {
-    "hillshade-illumination-anchor": "map",
-    "hillshade-exaggeration": hillshadeShading(hillshadeMinZoom),
-  } as const;
-  const coverageArchive = layerIn(terrainRegion, "coverage");
-  const contoursResolved = useMemo(
-    () =>
-      drawsNswContours(renderedBasemapId, terrainLayers.contours)
-        ? writeTileJsons(
-            resolveMapSource(
-              { kind: "terrain", layer: "contours", region: terrainRegion },
-              ctx,
-            ).filter((r) => r.status === "ok"),
-            areasEpoch,
-          )
-        : [],
-    [renderedBasemapId, terrainLayers.contours, terrainRegion, ctx, areasEpoch],
-  );
-  const landResolved = useMemo(
-    () =>
-      terrainLayers.land
-        ? writeTileJsons(
-            resolveMapSource(
-              {
-                kind: "terrain",
-                layer: "land",
-                region: terrainRegion,
-                viewport: viewportBbox,
-              },
-              ctx,
-            ).filter((r) => r.status === "ok"),
-            areasEpoch,
-          )
-        : [],
-    [terrainLayers.land, terrainRegion, viewportBbox, ctx, areasEpoch],
-  );
-  const fireResolved = useMemo(
-    () =>
-      terrainLayers.fire
-        ? writeTileJsons(
-            resolveMapSource(
-              {
-                kind: "terrain",
-                layer: "fire",
-                region: terrainRegion,
-                viewport: viewportBbox,
-              },
-              ctx,
-            ).filter((r) => r.status === "ok"),
-            areasEpoch,
-          )
-        : [],
-    [terrainLayers.fire, terrainRegion, viewportBbox, ctx, areasEpoch],
-  );
-  // Once per mount, so the tint ages with the map's own session, no timer.
-  const [fireNow] = useState(() => new Date());
-  const firePaints = useMemo(
-    () => (fireArchive ? fireLayerPaints(fireArchive, fireNow) : null),
-    [fireArchive, fireNow],
-  );
-  // The carrier that counts here: the stored pick only where the region lists
-  // it, as the layers sheet reads it, so nothing is fetched or tapped for one
-  // the row says is not chosen.
-  const carrierHere = coverageCarrierHere(terrainRegion, coverageCarrier);
-  const coverageOn = drawsCoverage(terrainLayers.coverage, carrierHere);
-  const coverageResolved = useMemo(
-    () =>
-      coverageOn
-        ? writeTileJsons(
-            resolveMapSource(
-              {
-                kind: "terrain",
-                layer: "coverage",
-                region: terrainRegion,
-                viewport: viewportBbox,
-              },
-              ctx,
-            ).filter((r) => r.status === "ok"),
-            areasEpoch,
-          )
-        : [],
-    [coverageOn, terrainRegion, viewportBbox, ctx, areasEpoch],
-  );
-  const coverageLayerIdList = useMemo(
-    () => coverageResolved.map((r) => coverageLayerId(r.key)),
-    [coverageResolved],
-  );
-  const coveragePaint = useMemo(
-    () => (coverageArchive ? coverageLayerPaint(coverageArchive) : null),
-    [coverageArchive],
-  );
-  const coverageFilterExpr = useMemo(
-    () =>
-      coverageArchive && carrierHere
-        ? coverageLayerFilter(coverageArchive, carrierHere)
-        : undefined,
-    [coverageArchive, carrierHere],
-  );
+  const terrain = useTerrainGroup({
+    terrainLayers,
+    basemapId: renderedBasemapId,
+    terrainRegion,
+    viewportBbox,
+    ctx,
+    areasEpoch,
+    coverageCarrier,
+  });
+  const {
+    contoursResolved,
+    slopeResolved,
+    landResolved,
+    fireResolved,
+    coverageResolved,
+    hillshadeResolved,
+  } = terrain;
   // Only a region with a forecast has a Weather overlay to draw.
   const weatherOn =
     terrainLayers.weather && layerIn(terrainRegion, "weather") !== null;
@@ -1850,54 +1697,6 @@ export function MapScreen({
           })
         : null,
     [weatherDrawn, weather.file, weather.base, weather.wind, weather.now],
-  );
-  // The view picks which saved clip draws offline and nothing online, where
-  // each pan would otherwise route the hillshade and slope over the world tier
-  // again and rewrite their TileJSONs. Guard: `sharpenedWiring.test.ts` ("the
-  // map": "re-resolves the hillshade and slope on a pan only offline").
-  const terrainViewport = connectivity === "online" ? null : viewportBbox;
-  const slopeResolved = useMemo(
-    () =>
-      terrainLayers.slope
-        ? writeTileJsons(
-            resolveMapSource(
-              {
-                kind: "terrain",
-                layer: "slope",
-                region: terrainRegion,
-                viewport: terrainViewport,
-              },
-              ctx,
-            ).filter((r) => r.status === "ok"),
-            areasEpoch,
-          )
-        : [],
-    [terrainLayers.slope, terrainRegion, terrainViewport, ctx, areasEpoch],
-  );
-  const hillshadeResolved = useMemo(
-    () =>
-      drawsNswHillshade(renderedBasemapId, terrainLayers.hillshade)
-        ? writeTileJsons(
-            resolveMapSource(
-              {
-                kind: "terrain",
-                layer: "hillshade",
-                region: terrainRegion,
-                viewport: terrainViewport,
-              },
-              ctx,
-            ).filter((r) => r.status === "ok"),
-            areasEpoch,
-          )
-        : [],
-    [
-      renderedBasemapId,
-      terrainLayers.hillshade,
-      terrainRegion,
-      terrainViewport,
-      ctx,
-      areasEpoch,
-    ],
   );
 
   /**
@@ -2870,17 +2669,27 @@ export function MapScreen({
   // `path` null means the file synced as a row but its bytes are not on this
   // phone yet — there is nothing to draw. Filtered here rather than guarded at
   // the source below, so the layer indices stay contiguous.
-  const visibleImports = showVectorImports
-    ? imports.filter((imported) => imported.visible && imported.path !== null)
-    : [];
+  const visibleImports = useMemo(
+    () =>
+      showVectorImports
+        ? imports.filter(
+            (imported) => imported.visible && imported.path !== null,
+          )
+        : [],
+    [imports, showVectorImports],
+  );
 
   // GeoPDF imports: file management lives in SavedScreen (viewport-independent
   // management); this screen keeps only the ready layers it renders.
   const { geoPdfImports } = useGeoPdfImports();
-  const readyGeoPdfs = geoPdfImports.filter((gp) => gp.state === "ready");
-  const readyGeoPdfImports = showGeoPdfs
-    ? readyGeoPdfs.filter((gp) => gp.visible)
-    : [];
+  const readyGeoPdfs = useMemo(
+    () => geoPdfImports.filter((gp) => gp.state === "ready"),
+    [geoPdfImports],
+  );
+  const readyGeoPdfImports = useMemo(
+    () => (showGeoPdfs ? readyGeoPdfs.filter((gp) => gp.visible) : []),
+    [readyGeoPdfs, showGeoPdfs],
+  );
 
   // Track recording, markers and navigate-to-point. The recorder
   // itself lives in tracks/trackRecorder (background task); this screen only
@@ -2947,6 +2756,27 @@ export function MapScreen({
         : visibleRoutes,
     [planRoutes, visibleRoutes],
   );
+  // What the save screen's preview draws (shownLayers.ts): the user's own,
+  // without a plan's muting.
+  useEffect(() => {
+    rememberShownLayers({
+      ownedPins: ownedFc,
+      sharedPins: sharedFc,
+      routes: visibleRoutes,
+      placeRoutes: showPlaceRoutes,
+      tracks: showTracks,
+      imports: visibleImports,
+      geoPdfs: readyGeoPdfImports,
+    });
+  }, [
+    ownedFc,
+    sharedFc,
+    visibleRoutes,
+    showPlaceRoutes,
+    showTracks,
+    visibleImports,
+    readyGeoPdfImports,
+  ]);
   // A plan's way has no options sheet of the user's.
   const pressRoute = useCallback(
     (routeId: string) => {
@@ -5240,49 +5070,19 @@ export function MapScreen({
     hillshade: hillshadeResolved,
   });
 
-  const nswContoursStyle = useMemo(
-    () => nswContourStyle(renderedBasemapId),
-    [renderedBasemapId],
-  );
-  // The lines of the region the map shows are cut to its own spec.
-  const contourSpec = contourSpecOf(terrainRegion);
-
   // The ground band, bottom to top: topo overlays, GeoPDFs, vector imports.
   // Listed by id and anchored layer-to-layer under the saved routes, NOT by
   // index: a layer switched on after the place pins mounted must still land
   // under them (layerOrder.ts).
-  const overlayMounts = overlayRefs.map((ref) => ({
-    ref,
-    resolved: resolveMapSource(ref, ctx).filter((r) => r.status === "ok"),
-  }));
-  const geoPdfMounts = readyGeoPdfImports.map((geoPdf) => ({
-    geoPdf,
-    resolved: resolveMapSource(
-      { kind: "geopdf-import", importId: geoPdf.id },
-      ctx,
-    ).filter((r) => r.status === "ok"),
-  }));
+  const ground = groundMounts(overlayRefs, readyGeoPdfImports, ctx);
   const terrainLayerIds: Record<TerrainLayerKey, string[]> = {
-    contours: contoursResolved.flatMap((r) =>
-      topoVectorLayerIds(
-        `terrain-contours-${r.key}`,
-        nswContoursStyle,
-        contourSpec,
-      ),
-    ),
-    slope: slopeResolved.map((r) => `terrain-slope-${r.key}`),
-    land: landResolved.flatMap((r) => [
-      ...LAND_EDGE_LINES.map((_, i) => `terrain-land-edge-${i}-${r.key}`),
-    ]),
-    fire: fireResolved.flatMap((r) => fireLayerIds(r.key)),
-    coverage: coverageLayerIdList,
+    ...terrainGroupLayerIds(terrain),
     weather: weatherDrawn
       ? [
           weatherFieldLayerId(weatherDrawn.source.key),
           ...(weatherArrows ? [WEATHER_ARROWS_ID] : []),
         ]
       : [],
-    hillshade: hillshadeResolved.map((r) => `terrain-hillshade-${r.key}`),
   };
   // The Terrain group goes in the basemap's bands: under the vector map's roads
   // and labels, and over a raster, which sits below them all.
@@ -5293,17 +5093,7 @@ export function MapScreen({
     // Above the statewide contours, which belong to the basemap: a saved
     // contour clip is whole tiles and runs past the edge of the saved area.
     ...(offlineMask ? [OFFLINE_MASK_LAYER] : []),
-    ...overlayMounts.flatMap(({ ref, resolved }) =>
-      resolved.flatMap((r) => [`topo-layer-${r.key}`]),
-    ),
-    ...geoPdfMounts.flatMap(({ geoPdf, resolved }) =>
-      resolved.map(() => `geopdf-layer-${geoPdf.id}`),
-    ),
-    ...visibleImports.flatMap((i) => [
-      `import-fill-${i.id}`,
-      `import-line-${i.id}`,
-      `import-point-${i.id}`,
-    ]),
+    ...groundBandIds(ground, visibleImports),
   ];
   const groundBefore = {
     ...chainBeforeIds(groundIds, ROUTES_FLOOR),
@@ -5457,97 +5247,7 @@ export function MapScreen({
           </GeoJSONSource>
         ) : null}
 
-        {/* The Terrain group's shading and slope: MapLibre draws both from
-            a terrarium DEM. The bands are a paint expression, so changing
-            them on Logjam Web repaints this layer, no rebuild. */}
-        {hillshadeResolved.map((r) => (
-          <ResolvedSource key={r.key} resolved={r}>
-            <Layer
-              key={`terrain-hillshade-${r.key}`}
-              type="hillshade"
-              id={`terrain-hillshade-${r.key}`}
-              beforeId={groundBefore[`terrain-hillshade-${r.key}`]}
-              minzoom={r.layerMinZoom ?? 0}
-              maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
-              paint={hillshadePaint}
-            />
-          </ResolvedSource>
-        ))}
-        {landArchive &&
-          landResolved.map((r) => (
-            <ResolvedSource key={r.key} resolved={r}>
-              {LAND_EDGE_LINES.map(({ width, offset, blur, opacity }, i) => (
-                <Layer
-                  key={`terrain-land-edge-${i}-${r.key}`}
-                  type="line"
-                  id={`terrain-land-edge-${i}-${r.key}`}
-                  source-layer={landArchive.sourceLayer}
-                  beforeId={groundBefore[`terrain-land-edge-${i}-${r.key}`]}
-                  minzoom={Math.max(r.layerMinZoom ?? 0, LAND_EDGE_MINZOOM)}
-                  maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
-                  paint={{
-                    "line-color": landColor(landArchive) as LineColor,
-                    "line-width": width,
-                    "line-offset": offset,
-                    "line-blur": blur,
-                    "line-opacity": landEdgeOpacity(opacity) as LineOpacity,
-                  }}
-                />
-              ))}
-            </ResolvedSource>
-          ))}
-        {fireArchive &&
-          firePaints &&
-          fireResolved.map((r) => {
-            const [fillId, edgeId] = fireLayerIds(r.key);
-            return (
-              <ResolvedSource key={r.key} resolved={r}>
-                <Layer
-                  key={fillId}
-                  type="fill"
-                  id={fillId}
-                  source-layer={fireArchive.sourceLayer}
-                  beforeId={groundBefore[fillId]}
-                  minzoom={fireMinZoom(r.layerMinZoom)}
-                  maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
-                  paint={firePaints.fill}
-                />
-                <Layer
-                  key={edgeId}
-                  type="line"
-                  id={edgeId}
-                  source-layer={fireArchive.sourceLayer}
-                  beforeId={groundBefore[edgeId]}
-                  minzoom={fireMinZoom(r.layerMinZoom)}
-                  maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
-                  paint={firePaints.edge}
-                />
-              </ResolvedSource>
-            );
-          })}
-        {coverageResolved.length > 0 ? (
-          <Images images={COVERAGE_IMAGES} />
-        ) : null}
-        {coverageArchive &&
-          coveragePaint &&
-          coverageResolved.map((r) => {
-            const id = coverageLayerId(r.key);
-            return (
-              <ResolvedSource key={r.key} resolved={r}>
-                <Layer
-                  key={id}
-                  type="fill"
-                  id={id}
-                  source-layer={coverageArchive.sourceLayer}
-                  filter={coverageFilterExpr}
-                  beforeId={groundBefore[id]}
-                  minzoom={coverageMinZoom(r.layerMinZoom)}
-                  maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
-                  paint={coveragePaint}
-                />
-              </ResolvedSource>
-            );
-          })}
+        <TerrainGroupLayers group={terrain} beforeIds={groundBefore} />
         {weatherDrawn ? (
           <WeatherLayers
             source={weatherDrawn.source}
@@ -5559,138 +5259,13 @@ export function MapScreen({
             beforeIds={groundBefore}
           />
         ) : null}
-        {slopeResolved.map((r) => (
-          <ResolvedSource key={r.key} resolved={r}>
-            <Layer
-              key={`terrain-slope-${r.key}`}
-              type="color-relief"
-              id={`terrain-slope-${r.key}`}
-              beforeId={groundBefore[`terrain-slope-${r.key}`]}
-              minzoom={Math.max(r.layerMinZoom ?? 0, SLOPE_MIN_ZOOM)}
-              maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
-              paint={{
-                "color-relief-opacity": zoomFadeIn(
-                  SLOPE_MIN_ZOOM,
-                ) as unknown as number,
-                "color-relief-color": slopeReliefColor(
-                  slopeBands,
-                ) as ColorReliefColor,
-              }}
-            />
-          </ResolvedSource>
-        ))}
-
-        {/* The statewide contours: a topo area's contour layers, on the
-            statewide archive (or the clips saved from it). */}
-        {contoursResolved.map((r) => (
-          <ResolvedSource key={r.key} resolved={r}>
-            <TopoVectorOverlay
-              idPrefix={`terrain-contours-${r.key}`}
-              sourceID={sourceIdFor(r.key)}
-              beforeIds={groundBefore}
-              vectorStyle={nswContoursStyle}
-              spec={contourSpec}
-              minzoom={r.layerMinZoom ?? 0}
-              maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
-            />
-          </ResolvedSource>
-        ))}
-
-        {/* Topo overlays: one translucent RasterLayer each. */}
-        {overlayMounts.flatMap(({ ref, resolved }) =>
-          resolved.map((r) => (
-            <ResolvedSource key={r.key} resolved={r}>
-              <Layer
-                key={`topo-layer-${r.key}`}
-                type="raster"
-                id={`topo-layer-${r.key}`}
-                beforeId={groundBefore[`topo-layer-${r.key}`]}
-                style={{ rasterOpacity: 0.8 }}
-              />
-            </ResolvedSource>
-          )),
-        )}
-
-        {/* GeoPDF imports: device-tiled MBTiles rendered through
-            the resolver's local-artifact path — one translucent RasterLayer
-            per ready import, above the overlay band. */}
-        {geoPdfMounts.flatMap(({ geoPdf, resolved }) =>
-          resolved.map((r) => (
-            <ResolvedSource key={r.key} resolved={r}>
-              <Layer
-                key={`geopdf-layer-${geoPdf.id}`}
-                type="raster"
-                id={`geopdf-layer-${geoPdf.id}`}
-                beforeId={groundBefore[`geopdf-layer-${geoPdf.id}`]}
-                // Full opacity (1), not `geoPdf.opacity`: the layers sheet has
-                // no opacity control, so reading the column would leave
-                // imports with no way to adjust opacity. A future opacity
-                // control re-wires this line and the default in
-                // importPipeline together.
-                style={{ rasterOpacity: 1 }}
-              />
-            </ResolvedSource>
-          )),
-        )}
-
-        {/* Vector imports: device-local GeoJSON from user files,
-            above the overlay band, below the place layers. Each
-            import is one GeoJSONSource read straight off disk. */}
-        {visibleImports.map((imported) => (
-          <GeoJSONSource
-            key={imported.id}
-            id={`import-${imported.id}`}
-            data={`file://${imported.path}`}
-            onPress={(event) => handleImportPress(imported.id, event)}
-          >
-            <Layer
-              key={`import-fill-${imported.id}`}
-              type="fill"
-              id={`import-fill-${imported.id}`}
-              beforeId={groundBefore[`import-fill-${imported.id}`]}
-              filter={["==", "$type", "Polygon"] as never}
-              style={{
-                fillColor: imported.color,
-                fillOpacity: planOnMap ? PLAN_DIM * 0.2 : 0.2,
-              }}
-            />
-            <Layer
-              key={`import-line-${imported.id}`}
-              type="line"
-              id={`import-line-${imported.id}`}
-              beforeId={groundBefore[`import-line-${imported.id}`]}
-              filter={
-                [
-                  "any",
-                  ["==", "$type", "LineString"],
-                  ["==", "$type", "Polygon"],
-                ] as never
-              }
-              style={{
-                lineColor: imported.color,
-                lineWidth: 3,
-                lineOpacity: planOnMap ? PLAN_DIM : 0.9,
-                lineJoin: "round",
-                lineCap: "round",
-              }}
-            />
-            <Layer
-              key={`import-point-${imported.id}`}
-              type="circle"
-              id={`import-point-${imported.id}`}
-              beforeId={groundBefore[`import-point-${imported.id}`]}
-              filter={["==", "$type", "Point"] as never}
-              style={{
-                circleRadius: 5,
-                circleColor: imported.color,
-                circleStrokeColor: MAP_INK.ring,
-                circleStrokeWidth: 1.5,
-                circleOpacity: planOnMap ? PLAN_DIM : 1,
-                circleStrokeOpacity: planOnMap ? PLAN_DIM : 1,
-              }}
-            />
-          </GeoJSONSource>
-        ))}
+        <GroundBandLayers
+          mounts={ground}
+          imports={visibleImports}
+          beforeIds={groundBefore}
+          dim={planOnMap != null}
+          onImportPress={handleImportPress}
+        />
 
         {/* Every place route at once (layers sheet → Layers → Place routes).
             Mirror-backed, so it draws with no signal for any file this phone

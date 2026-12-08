@@ -46,12 +46,14 @@ describe("the map", () => {
       /subscribeSharpenedAreas\(read\)/,
     );
   });
+});
 
+describe("the Terrain group", () => {
   // Mutation: pass `viewportBbox` to the hillshade or slope source again
   // (`viewport: viewportBbox` and its dependency), and every pan online
   // routes the layer over the world tier and writes its TileJSONs again.
   it("re-resolves the hillshade and slope on a pan only offline", () => {
-    const source = read("map/MapScreen.tsx");
+    const source = read("map/TerrainGroup.tsx");
     expect(source).toContain(
       'const terrainViewport = connectivity === "online" ? null : viewportBbox;',
     );

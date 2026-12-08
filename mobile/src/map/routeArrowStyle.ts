@@ -17,6 +17,7 @@ import {
   ARROW_FEATURE_KIND,
   ROUTE_ARROW_ICON_SIZE,
   ROUTE_ARROW_IMAGE,
+  ROUTE_ARROW_SDF_URI,
   MAP_INK,
 } from "@logjam/shared";
 
@@ -84,3 +85,28 @@ export const ROUTE_LAYER_FILTER: FilterSpecification = [
   ["get", "kind"],
   ARROW_FEATURE_KIND,
 ];
+
+/**
+ * The route direction arrowhead, registered ONCE for every layer that draws
+ * one (saved routes and the draft alike) — a style image is global to the map,
+ * so two components defining `route-arrow` would race over the same name.
+ * A map that draws arrows mounts it once: `<Images images={ROUTE_ARROW_IMAGES} />`.
+ *
+ * `sdf: true`, unlike the location marker images (MapScreen's
+ * `UserMarkerImages`), and the distinction is the
+ * reason that one is baked per colour and this one is not: the fringe problem
+ * described there came from feeding a RASTERISED shape — anti-aliased edge and
+ * all — through the SDF renderer, which treats that soft edge as distance data.
+ * `scripts/generate-route-arrow-sdf.mjs` computes the exact distance to the
+ * arrowhead's edges instead, so the field is a real one and the halo comes back
+ * clean. A route's colour is per-feature (`routeColor`), so baking one image
+ * per colour is not available here anyway.
+ *
+ * Inlined as a data URI rather than `require`d, unlike those: a locally-built
+ * debuggable release resolves every `require`d asset to an empty uri and draws
+ * nothing, silently. At 389 bytes the base64 is cheaper than the asset entry
+ * would be.
+ */
+export const ROUTE_ARROW_IMAGES = {
+  [ROUTE_ARROW_IMAGE]: { source: { uri: ROUTE_ARROW_SDF_URI }, sdf: true },
+};
