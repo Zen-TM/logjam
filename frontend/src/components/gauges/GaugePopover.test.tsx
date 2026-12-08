@@ -19,14 +19,19 @@ const viewport = vi.hoisted(() => ({ narrow: false }));
 vi.mock("../../useIsMobile", () => ({ useIsMobile: () => viewport.narrow }));
 
 const file = parseGaugeLatest(latestJson)!;
+const moveHandlers: Record<string, (e: object) => void> = {};
 const map = {
-  on: vi.fn(),
+  on: vi.fn((name: string, fn: (e: object) => void) => {
+    moveHandlers[name] = fn;
+  }),
   off: vi.fn(),
   getContainer: () => document.createElement("div"),
   getCanvas: () => ({ focus: vi.fn() }),
+  project: () => ({ x: 10, y: 700 }),
+  panBy: vi.fn(),
 };
 
-function mount() {
+function mount(onClose = vi.fn()) {
   render(
     <GaugePopover
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -35,7 +40,7 @@ function mount() {
       attribution={file.attribution}
       generatedAt={file.generatedAt}
       units={file.units}
-      onClose={vi.fn()}
+      onClose={onClose}
     />,
   );
   return screen.getByRole("dialog", { name: GAUGES.title, hidden: true });
@@ -45,7 +50,13 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
+      cb: () => void;
+      constructor(cb: () => void) {
+        this.cb = cb;
+      }
+      observe() {
+        this.cb();
+      }
       disconnect() {}
     },
   );
@@ -58,6 +69,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  map.panBy.mockClear();
   viewport.narrow = false;
 });
 
@@ -74,5 +87,35 @@ describe("the gauge popover", () => {
     const floating = mount();
     expect(floating.className).not.toMatch(/docked/);
     expect(floating.style.top).not.toBe("");
+  });
+});
+
+describe("the docked gauge panel and the map", () => {
+  // Mutation: drop `useKeepPointClear(...)` or `panelRef={panelRef}`, and a
+  // gauge tapped low stays behind the panel.
+  it("eases the map up when the gauge is behind the panel", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return { top: this.tagName === "SECTION" ? 500 : 0 } as DOMRect;
+      },
+    );
+    viewport.narrow = true;
+    mount();
+    expect(map.panBy).toHaveBeenCalledWith(
+      [0, expect.any(Number)],
+      {},
+      expect.objectContaining({ keepsPanel: true }),
+    );
+  });
+
+  // Mutation: have the movestart handler close whatever the event carries,
+  // and the panel's own nudge closes the panel it uncovers the gauge for.
+  it("closes on a map move, but not on the panel's own nudge", () => {
+    const onClose = vi.fn();
+    mount(onClose);
+    moveHandlers["movestart"]!({ keepsPanel: true });
+    expect(onClose).not.toHaveBeenCalled();
+    moveHandlers["movestart"]!({});
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

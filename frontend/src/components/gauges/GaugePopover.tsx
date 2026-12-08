@@ -3,6 +3,7 @@ import * as maplibregl from "maplibre-gl";
 import { GAUGES, type Gauge, type GaugeUnits } from "@logjam/shared";
 import { useIsMobile } from "../../useIsMobile";
 import { Popover } from "../../ui";
+import { isPanelNudge, useKeepPointClear } from "../map/useKeepPointClear";
 import { GaugeView } from "./GaugeView";
 
 /** A gauge pressed on the map, anchored at the gauge. Mounted only while one
@@ -27,13 +28,19 @@ export default function GaugePopover({
   const [now] = useState(Date.now);
   const [anchorEl] = useState(() => document.createElement("div"));
   const anchorRef = useRef<HTMLElement | null>(anchorEl);
+  const panelRef = useRef<HTMLElement | null>(null);
+  useKeepPointClear(map, [gauge.lon, gauge.lat], panelRef, narrow);
   useEffect(() => {
     const marker = new maplibregl.Marker({ element: anchorEl })
       .setLngLat([gauge.lon, gauge.lat])
       .addTo(map);
-    map.on("movestart", close);
+    // The panel's own nudge (`useKeepPointClear`) is not looking away.
+    const lookAway = (e: object) => {
+      if (!isPanelNudge(e)) close();
+    };
+    map.on("movestart", lookAway);
     return () => {
-      map.off("movestart", close);
+      map.off("movestart", lookAway);
       marker.remove();
     };
   }, [map, gauge.lon, gauge.lat, anchorEl, close]);
@@ -49,6 +56,7 @@ export default function GaugePopover({
       label={GAUGES.title}
       placement="bottom-start"
       docked={narrow}
+      panelRef={panelRef}
       fit
       dismissOnOutsidePress
       suppressAskWithin={map.getContainer()}
