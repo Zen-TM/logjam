@@ -82,6 +82,7 @@ const map = {
   getContainer: () => mapElement,
   getCanvas: () => ({ focus: vi.fn() }),
   project: () => ({ x: 10, y: 20 }),
+  panBy: vi.fn(),
   getLayer: () => undefined,
 };
 
@@ -556,6 +557,38 @@ describe("MapPointPopover land, fire and coverage", () => {
 });
 
 describe("the point popover at phone width", () => {
+  // Mutation: drop `useKeepPointClear(...)` or `panelRef={panelRef}` from the
+  // panel, and a point tapped low stays behind it.
+  it("eases the map up when the point is behind the panel, only on a phone", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        cb: () => void;
+        constructor(cb: () => void) {
+          this.cb = cb;
+        }
+        observe() {
+          this.cb();
+        }
+        disconnect() {}
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return { top: this.tagName === "SECTION" ? 10 : 0 } as DOMRect;
+      },
+    );
+    map.panBy.mockClear();
+    viewport.narrow = true;
+    mount();
+    expect(map.panBy).toHaveBeenCalledTimes(1);
+    cleanup();
+    map.panBy.mockClear();
+    viewport.narrow = false;
+    mount();
+    expect(map.panBy).not.toHaveBeenCalled();
+  });
+
   // Mutation: drop `docked={narrow}` from the Popover, and the panel is
   // anchored at the tapped point again (a top and left, sized by the room
   // left there). On a desktop width it must stay anchored.

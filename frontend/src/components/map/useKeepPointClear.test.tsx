@@ -4,7 +4,8 @@ import { useRef } from "react";
 import { liftToClearPanel, useKeepPointClear } from "./useKeepPointClear";
 
 describe("liftToClearPanel", () => {
-  // Mutation: return `pointY - panelTop` (no margin) and the first case is
+  // Mutation: drop the `room <= 0` return and the full-panel cases are red;
+  // return `pointY - panelTop` (no margin) and the first case is
   // red; return `pointY - panelTop + margin` unclamped and the visible-point
   // cases move the map when they must not.
   it("lifts a covered point to a margin above the panel's top", () => {
@@ -16,6 +17,12 @@ describe("liftToClearPanel", () => {
 
   it("leaves a point that is already clear of the panel alone", () => {
     expect(liftToClearPanel(300, 500)).toBe(0);
+    // A panel that fills the screen up to the map's top leaves no strip to
+    // lift into: never push a visible point off the top.
+    expect(liftToClearPanel(5, 10)).toBe(0);
+    // A covered point is lifted to the edge, not off it.
+    expect(500 - liftToClearPanel(500, 20)).toBeGreaterThan(0);
+    expect(liftToClearPanel(200, 0)).toBe(0);
     // Above the top, but within the dot's margin of it: still lifted.
     expect(liftToClearPanel(495, 500)).toBeGreaterThan(0);
   });
@@ -60,8 +67,8 @@ describe("useKeepPointClear", () => {
     return map;
   }
 
-  // Mutation: drop `active` from the early return and a desktop panel, which
-  // sits beside its point, moves the map too.
+  // Mutation: drop the `panBy` call, or the `KEEPS_PANEL` data from it, and
+  // the first assertion goes red.
   it("pans a covered point up, as the panel's own move", () => {
     const map = mount(700);
     fire();
@@ -72,6 +79,8 @@ describe("useKeepPointClear", () => {
     );
   });
 
+  // Mutation: drop `active` from the early return and a desktop panel, which
+  // sits beside its point, moves the map too.
   it("does not move the map for a visible point or off a phone", () => {
     const visible = mount(300);
     fire();

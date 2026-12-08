@@ -7,7 +7,7 @@ const MARGIN_PX = 28;
 
 /** Event data on the map's `movestart`: the panel's own nudge, which the
  *  anchors that close on a map move must not read as looking away. Guard:
- *  PointAnchor.test.tsx. */
+ *  PointAnchor.test.tsx and GaugePopover.test.tsx, one per anchor. */
 const KEEPS_PANEL = { keepsPanel: true };
 
 /** Whether a `movestart` is the panel's own nudge. */
@@ -16,10 +16,18 @@ export function isPanelNudge(e: object): boolean {
 }
 
 /** How far to move the map up so a point at `pointY` (viewport pixels) sits
- *  `MARGIN_PX` above a panel whose top is at `panelTop`; 0 when it already
- *  does, so a point in view never moves the map. */
-export function liftToClearPanel(pointY: number, panelTop: number): number {
-  return Math.max(0, pointY - (panelTop - MARGIN_PX));
+ *  `MARGIN_PX` above a panel whose top is at `panelTop`, below the map's top at
+ *  `mapTop`; 0 when it already does, so a point in view never moves the map.
+ *  On a short screen the margin shrinks to half the strip above the panel, and
+ *  a panel that fills it asks for nothing. */
+export function liftToClearPanel(
+  pointY: number,
+  panelTop: number,
+  mapTop = 0,
+): number {
+  const room = panelTop - mapTop;
+  if (room <= 0) return 0;
+  return Math.max(0, pointY - (panelTop - Math.min(MARGIN_PX, room / 2)));
 }
 
 /**
@@ -44,6 +52,7 @@ export function useKeepPointClear(
       const lift = liftToClearPanel(
         mapTop + map.project([lng, lat]).y,
         panel.getBoundingClientRect().top,
+        mapTop,
       );
       if (lift > 0) map.panBy([0, lift], {}, KEEPS_PANEL);
     };
