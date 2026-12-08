@@ -318,6 +318,7 @@ export function Popover({
   onEscape,
   closeButton = true,
   docked = false,
+  panelRef,
   children,
 }: {
   open: boolean;
@@ -353,9 +354,13 @@ export function Popover({
    *  panels). The anchor then only takes focus back and is excluded from an
    *  outside press. Guard: Menu.test.tsx ("a docked Popover"). */
   docked?: boolean;
+  /** The panel's own element, for a caller that measures it (a docked panel's
+   *  top, to keep the point it is about above it). */
+  panelRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLElement>(null);
+  const ownRef = useRef<HTMLElement>(null);
+  const ref = panelRef ?? ownRef;
   useTopLayer(open, ref);
   // A panel scrolls its own contents rather than outgrow the room it opened in.
   useAnchoredPosition(
@@ -382,7 +387,7 @@ export function Popover({
 
   useLayoutEffect(() => {
     if (open) ref.current?.focus();
-  }, [open]);
+  }, [open, ref]);
 
   return (
     <section
