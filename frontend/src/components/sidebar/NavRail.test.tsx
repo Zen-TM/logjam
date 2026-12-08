@@ -76,4 +76,21 @@ describe("the narrow tab bar", () => {
     // A waiting plan invite is counted on More.
     expect(screen.getByRole("button", { name: "More, 1 new" })).toBeTruthy();
   });
+
+  // Mutation: drop the `!onMap` guard: Map unmounts an armed route tool
+  // without its discard confirm.
+  it.each(["way-draw", "measure"] as const)(
+    "leaves a drawing tool alone when Map is pressed during %s",
+    (panel) => {
+      narrow.on = true;
+      const change = vi.fn();
+      render(
+        <NavRail activePanel={panel} onPanelChange={change} badgeCounts={{}} />,
+      );
+      const map = screen.getByRole("button", { name: "Map" });
+      expect(map.getAttribute("aria-current")).toBe("page");
+      fireEvent.click(map);
+      expect(change).not.toHaveBeenCalled();
+    },
+  );
 });

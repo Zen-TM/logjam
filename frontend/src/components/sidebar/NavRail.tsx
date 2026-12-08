@@ -1,6 +1,6 @@
 import { Fragment, type MouseEvent, type Ref } from "react";
 import { labelWithBadge, NAV_MAP, NAV_MORE, t } from "@logjam/shared";
-import type { PanelId } from "./panels";
+import { isDraftPanel, type PanelId } from "./panels";
 import {
   partitionNavItems,
   aggregateBadgeCount,
@@ -113,11 +113,9 @@ function NavRail({
     );
   }
 
-  // A drawing tool is a card over the map, so Map stays lit under it.
-  const onMap =
-    activePanel === null ||
-    activePanel === "way-draw" ||
-    activePanel === "measure";
+  // A drawing tool's sheet peeks over the map, so Map stays lit under it, and
+  // pressing it then has nothing to close (the tool's own × asks first).
+  const onMap = activePanel === null || isDraftPanel(activePanel);
   const moreCount = aggregateBadgeCount(moreItems, badgeCounts);
   return (
     <nav className={classes.tabs} aria-label={t`Pages`}>
@@ -127,7 +125,9 @@ function NavRail({
         active={onMap}
         aria-current={onMap ? "page" : undefined}
         count={0}
-        onClick={() => onPanelChange(null)}
+        onClick={() => {
+          if (!onMap) onPanelChange(null);
+        }}
       />
       {items}
       <Menu
