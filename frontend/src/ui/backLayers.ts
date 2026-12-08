@@ -15,7 +15,7 @@ import { useIsMobile } from "../useIsMobile";
  * registration, because React runs a child's effect before its parent's, so
  * registration alone would put a page's Hero under the page.
  *
- * Guard: backLayers.test.ts.
+ * Guard: backLayers.test.tsx.
  */
 export type BackLevel = "page" | "view" | "sheet" | "overlay" | "mapMode";
 
@@ -76,7 +76,12 @@ export function createBackLayers() {
       const by = depth - want;
       going = true;
       goingTimer = setTimeout(() => {
+        // The go landed nowhere (it fired no popstate): what history holds is
+        // not ours to count on. Start from what is there, or this asks again
+        // for ever.
         going = false;
+        depth = 0;
+        if (depthOf(history.state) > 0) history.replaceState(null, "");
         reconcile();
       }, GO_TIMEOUT_MS);
       history.go(-by);

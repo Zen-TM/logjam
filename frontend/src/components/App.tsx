@@ -414,7 +414,10 @@ function App() {
   // goes through `setActivePanel` below, so the stack is kept in one place;
   // the raw setter is for putting a page back as it was.
   const [pageStack, setPageStack] = useState<PageStack>([]);
-  if (!isNarrow && pageStack.length > 0) setPageStack([]);
+  // A stack under no page (the Map, after a flow or a tool closed one) is
+  // stale: Back would restore it and the tab bar would light its tab.
+  if ((!isNarrow || activePanel === null) && pageStack.length > 0)
+    setPageStack([]);
   const snapshot: PageSnapshot = {
     panel: activePanel,
     placeId: selectedPlaceID,
@@ -1670,8 +1673,15 @@ function App() {
   // as its × does, a pushed page goes back to what it was opened from, and a
   // root (or a page with nothing under it) to the Map. The layers inside the
   // page (a sheet, a dialog, an arrow) are their own and sit between.
-  useBackLayer(mapInteractionActive, "mapMode", cancelMapMode);
-  useBackLayer(activePanel !== null, "page", () => {
+  //
+  // Only while the shell is what is on screen: a session that expires mid-use,
+  // or a consent or region step, replaces it, and the layers under that would
+  // answer Back for a screen they are not on.
+  const shellLive =
+    loadsUserData &&
+    !(currentUser && showsRegionStep({ signedUpNow: auth.newAccount }));
+  useBackLayer(shellLive && mapInteractionActive, "mapMode", cancelMapMode);
+  useBackLayer(shellLive && activePanel !== null, "page", () => {
     if (activePanel === "way-draw") requestCancelRoute();
     else if (isDraftPanel(activePanel) || !popPage()) handlePanelClose();
   });
@@ -1707,11 +1717,14 @@ function App() {
    * Opening and centring are ONE action: a page describing a line while the map
    * shows somewhere else is two halves of an answer.
    */
-  const openWay = (way: WayItem, verb?: WayVerbId) => {
+  const openWay = (way: WayItem, verb?: WayVerbId, replace = false) => {
     setSelectedWay(way);
     setPendingWayVerb(verb ?? null);
     if (way.bounds) setFlyToBounds(way.bounds);
-    setActivePanel("way-detail");
+    // `replace`: this way takes the place of the one on screen, which is gone
+    // (a copy of a shared route), so it is not a page Back returns to.
+    if (replace) setActivePanelRaw("way-detail");
+    else setActivePanel("way-detail");
   };
 
   /** Open a route by id; false when the user no longer holds it (a share
@@ -1735,7 +1748,11 @@ function App() {
    */
   const showCopiedRoute = (copy: TRoute) => {
     refetchRoutes();
-    openWay(wayFromRoute(copy, currentUser?.id ?? null, sharedPlaceIds));
+    openWay(
+      wayFromRoute(copy, currentUser?.id ?? null, sharedPlaceIds),
+      undefined,
+      true,
+    );
   };
 
   /** Arm the route tool, from `from` when a point asked for it (as a press on

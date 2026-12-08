@@ -368,8 +368,6 @@ test.describe("at phone width", () => {
     await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
   });
 
-  // Mutation: register the layers whatever the width (`narrow` in
-  // `useBackLayer`).
   test("with nothing open a Back leaves, as ever", async ({ page }) => {
     await page.goto("about:blank");
     await start(page);
@@ -386,6 +384,8 @@ test.describe("at phone width", () => {
 test.describe("at desk width", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  // Mutation: register the layers whatever the width (drop the `narrow` test in
+  // `useBackLayer`).
   test("pages and dialogs add no history entries", async ({ page }) => {
     await start(page);
     const length = await page.evaluate(() => history.length);
@@ -396,5 +396,45 @@ test.describe("at desk width", () => {
     await expect(aside(page, SEED_NAMES.claustral)).toBeVisible();
     expect(await page.evaluate(() => history.length)).toBe(length);
     expect(await page.evaluate(() => history.state)).toBeNull();
+  });
+});
+
+// Escape undoes one layer: a first corner placed, then the flow. App's Escape
+// now covers every map flow, so the box's own press must not reach it too.
+// Mutation: drop `event.preventDefault()` (or the capture phase) in
+// `useBoxDraw`'s Escape: one press then ends the flow with the corner.
+test.describe("Escape in a box flow, at desk width", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("clears the first corner, and the next press ends the flow", async ({
+    page,
+  }) => {
+    await start(page);
+    await page.getByRole("button", { name: "Places", exact: true }).click();
+    const places = aside(page, "Places");
+    await places
+      .getByRole("button", { name: /Sort and filter|Filter/ })
+      .first()
+      .click();
+    await places
+      .getByRole("region", { name: "Sort and filter" })
+      .getByRole("button", { name: "Draw on map" })
+      .click();
+    const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+    await expect(cancel).toBeVisible();
+
+    const corner = page.locator('#map div[style*="dashed"]');
+    const canvas = (await page
+      .locator("canvas.maplibregl-canvas")
+      .boundingBox())!;
+    await page.mouse.click(canvas.x + 700, canvas.y + 300);
+    await expect(corner).toHaveCount(1);
+
+    await page.keyboard.press("Escape");
+    await expect(corner).toHaveCount(0);
+    await expect(cancel).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(cancel).toBeHidden();
   });
 });

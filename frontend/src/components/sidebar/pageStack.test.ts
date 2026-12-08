@@ -48,6 +48,16 @@ describe("stackAfterOpen", () => {
     expect(stackAfterOpen(stack, at("place-detail"), "way-draw")).toBe(stack);
     expect(stackAfterOpen(stack, at("measure"), "way-detail")).toBe(stack);
   });
+
+  // Mutation: return `stack` whenever `current` is a tool (the old test): a tab
+  // pressed under a tool then keeps the stack of the page it was started on,
+  // and Back from the new root restores that page.
+  it("forgets the stack when a tool is left for a root", () => {
+    const stack = [at("logs"), at("trip-detail")];
+    expect(stackAfterOpen(stack, at("way-draw"), "places")).toEqual([]);
+    expect(stackAfterOpen(stack, at("measure"), null)).toEqual([]);
+    expect(stackAfterOpen(stack, at("way-draw"), "inbox")).toEqual([]);
+  });
 });
 
 describe("litTab", () => {

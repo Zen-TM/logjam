@@ -122,18 +122,45 @@ describe("a layer", () => {
     expect(history.length).toBe(length);
   });
 
+  // Mutation: call the top layer on any popstate (`depth !== from` for
+  // `depth < from` in `onPopState`), or drop the reconcile after one.
   it("is not undone by Forward, which is put back instead", async () => {
-    const onBack = vi.fn();
-    layers.register("sheet", onBack);
+    const under = vi.fn();
+    layers.register("page", under);
+    const release = layers.register("sheet", () => {});
     await settle();
-    history.back();
+    // A UI close leaves the sheet's entry ahead of us, to go Forward to.
+    release();
     await settle();
-    expect(onBack).toHaveBeenCalledOnce();
+    expect(depth()).toBe(1);
 
+    const seen: number[] = [];
+    const record = (event: PopStateEvent) =>
+      seen.push(
+        (event.state as { logjamDepth?: number } | null)?.logjamDepth ?? 0,
+      );
+    window.addEventListener("popstate", record);
     history.forward();
     await settle();
-    expect(onBack).toHaveBeenCalledOnce();
+    window.removeEventListener("popstate", record);
+
+    expect(seen[0]).toBe(2);
+    expect(under).not.toHaveBeenCalled();
     expect(depth()).toBe(1);
+  });
+
+  // Mutation: drop the reset in the `goingTimer` callback. A go that fires no
+  // popstate (no history before us) is then asked for again every 500 ms.
+  it("asks for a go that landed nowhere once, and counts from what is there", async () => {
+    const go = vi.spyOn(history, "go").mockImplementation(() => {});
+    const release = layers.register("sheet", () => {});
+    await settle();
+    expect(depth()).toBe(1);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(history.state).toBeNull();
+    go.mockRestore();
   });
 });
 

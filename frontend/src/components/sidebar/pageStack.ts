@@ -53,7 +53,10 @@ export function stackAfterOpen(
   current: PageSnapshot,
   target: PanelId | null,
 ): PageStack {
-  if (isDraftPanel(target) || isDraftPanel(current.panel)) return stack;
+  if (isDraftPanel(target)) return stack;
+  // Back from a tool to the page it was started on keeps what is under that
+  // page; to a root (a tab pressed, the Map) it is a fresh start.
+  if (isDraftPanel(current.panel)) return isDetailPanel(target) ? stack : [];
   if (isDetailPanel(target)) return [...stack, current];
   return [];
 }
