@@ -156,7 +156,7 @@ test("a place chosen in the map's search by key lands focus in its page", async 
   await sheet.getByRole("button", { name: "Open place" }).focus();
   await page.keyboard.press("Enter");
   await expect(
-    page.locator("#panel").getByRole("button", { name: "Back to Places" }),
+    page.locator("#panel").getByRole("button", { name: "Back to Map" }),
   ).toBeVisible({ timeout: 15_000 });
   await expect
     .poll(() =>
