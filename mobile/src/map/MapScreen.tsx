@@ -298,6 +298,7 @@ import {
   ROUTE_ARROW_SDF_URI,
   placeStatus,
   gaugeFeedOf,
+  FLY_TO_ZOOM,
 } from "@logjam/shared";
 import { basemapFallbackFor, useDownBasemaps } from "./basemapReachability";
 import { ROUTE_ARROW_IMAGE } from "./routeArrowStyle";
@@ -3564,13 +3565,13 @@ export function MapScreen({
     [pinchStart],
   );
 
-  // Place search result: the same zoom Logjam Web ends a fly-to at (FLY_TO_ZOOM in Map.tsx).
+  // Place search result: the zoom every single-point fly-to ends at, on both clients.
   const handleSelectPlace = useCallback(
     (latitude: number, longitude: number) => {
       setFollowMode("off");
       setCameraStop({
         center: [longitude, latitude],
-        zoom: 16,
+        zoom: FLY_TO_ZOOM,
         duration: 800,
       });
     },

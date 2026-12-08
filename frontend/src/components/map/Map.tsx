@@ -247,6 +247,7 @@ import {
   type SlopeBand,
   type VectorStyleSettings,
   metersPerPixel,
+  FLY_TO_ZOOM,
 } from "@logjam/shared";
 
 // How long after touching a vertex handle the map ignores its own click. Long
@@ -265,9 +266,6 @@ const DRAG_INSERT_MIN_PIXELS = 6;
 const NOTHING_MUTED: ReadonlySet<string> = new Set();
 
 /** Below this the pin's dot is under 13px across, no bigger than its badge. */
-/** Where every fly-to to a single point ends: a place, a search result, a pasted coordinate. */
-const FLY_TO_ZOOM = 16;
-
 const PLACE_BADGE_MIN_ZOOM = 10;
 
 /** A pin's circle radius by zoom, `grow` applied to each end (the halo's). */
