@@ -31,7 +31,7 @@ const RECENT = zoomFadeIn(GAUGES_MIN_ZOOM, [
   1,
   FAINT,
 ]) as unknown as number;
-// An SDF, inlined, for the reasons at `ROUTE_ARROW_IMAGES` in MapScreen.tsx.
+// An SDF, inlined, for the reasons at `ROUTE_ARROW_IMAGES` in routeArrowStyle.ts.
 const GAUGE_IMAGES = {
   [GAUGE_ICON_IMAGE]: { source: { uri: GAUGE_ICON_SDF_URI }, sdf: true },
 };

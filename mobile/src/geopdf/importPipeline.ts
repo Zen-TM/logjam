@@ -357,7 +357,7 @@ async function importStagedFile(
     residualFraction: null,
     // FULL. A GeoPDF is a map sheet placed on top of the basemap; drawing it
     // semi-transparent washes out the chosen map. The column survives for
-    // future opacity controls, but the map draws at 1 — see MapScreen.
+    // future opacity controls, but the map draws at 1 — see map/GroundBand.tsx.
     opacity: 1,
     visible: true,
     dirPath: dir.uri.replace(/^file:\/\//, ""),
