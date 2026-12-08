@@ -75,8 +75,9 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   the page's first control) or by a pull down anywhere on a page that is
   scrolled to its top, as on Logjam GPS. A field, a control that drags in
   both axes (`touch-action: none`) or an element marked `data-no-sheet-drag`
-  keeps its own touches. A chart that scrubs takes sideways only
-  (`touch-action: pan-y`), so a vertical swipe over it scrolls the panel. A gesture that has gone up, sideways or scrolled the page stays
+  keeps its own touches. A chart that scrubs is marked too and takes sideways
+  only (`touch-action: pan-y`), so a vertical swipe over it scrolls the panel
+  and never drags the sheet. A gesture that has gone up, sideways or scrolled the page stays
   the page's. There is no peek to rest at: it showed a title and nothing to
   read.
 - **Chrome over the map is placed from `--map-inset-left`** (CSS, from

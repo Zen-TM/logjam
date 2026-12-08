@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
  * from it. jsdom has no touch scrolling, so this reads the stylesheet.
  *
  * Mutation that turns it red: set `.chart`'s `touch-action` back to `none`
- * (what it was), or delete the declaration.
+ * (what it was), delete the declaration, or drop `data-no-sheet-drag` from the svg.
  */
 const css = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "ProfileChart.module.css"),
@@ -23,5 +23,13 @@ describe("the profile chart leaves vertical swipes to the page", () => {
     const chart = [...css.matchAll(/\.chart\s*\{([^{}]*)\}/g)];
     expect(chart).toHaveLength(1);
     expect(chart[0]![1]).toMatch(/touch-action:\s*pan-y\s*;/);
+  });
+
+  it("is marked data-no-sheet-drag, so a bottom sheet does not drag under a scrub", () => {
+    const source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "ProfileChart.tsx"),
+      "utf8",
+    );
+    expect(source).toMatch(/<svg[^>]*\bdata-no-sheet-drag\b/s);
   });
 });

@@ -141,6 +141,9 @@ export function ProfileChart({
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         preserveAspectRatio="none"
         role="img"
+        // A pull down here scrolls the panel (touch-action: pan-y); the sheet must
+        // not also drag, or the chart keeps scrubbing under the moving sheet.
+        data-no-sheet-drag
         aria-label={t`${label}: ${formatValue(min)} to ${formatValue(max)}`}
         onPointerMove={handleMove}
         onPointerLeave={handleLeave}
