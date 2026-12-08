@@ -9,6 +9,7 @@ import {
 import { CurrentUserIdContext } from "../CurrentUserIdContext";
 import { useIsMobile } from "../useIsMobile";
 import NavRail from "./sidebar/NavRail";
+import MorePanel from "./sidebar/panels/MorePanel";
 import SidebarPanel from "./sidebar/SidebarPanel";
 import Map, { type SnapMode } from "./map/Map";
 import {
@@ -2217,6 +2218,16 @@ function App() {
                   routeHover={routeHover}
                 />
               ) : null
+            }
+            morePanel={
+              <MorePanel
+                badgeCounts={{
+                  inbox: unreadCount,
+                  plans: tripPlansBadgeCount(plans),
+                }}
+                plans={plansLoaded ? plans : null}
+                onOpen={handlePanelChange}
+              />
             }
             plansPanel={
               <PlansPanel

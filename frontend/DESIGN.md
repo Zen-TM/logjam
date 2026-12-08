@@ -62,13 +62,13 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   menu. A page's housekeeping verbs (Mark all as read) are behind the hero's
   ⋯. A list's search bar sits under its rail (`shared/DESIGN.md` §2).
 - **Narrow web (≤768px) has Logjam GPS's tab bar.** Map, Places, Trips, Ways,
-  then More (Inbox, Plans, Friends, Settings, Account). More's badge counts
-  unread Inbox rows only, as on Logjam GPS; Plans' invite badge sits on its
-  row. A page fills the screen above the tab bar, opaque, with the map
+  then More, a page of rows (Inbox, Plans, Friends, Settings, Account), as on
+  Logjam GPS. More's badge counts unread Inbox rows only; Plans' invite badge
+  sits on its row. A page fills the screen above the tab bar, opaque, with the map
   mounted and inert under it (`aside#panel`, `.page`). The Map tab closes it,
   and a tab pressed again returns to its root. A tab root has no ×, and a
-  page pushed from one has a back arrow and no ×; the More destinations keep
-  their × (`hasNoCloseOnPhone`).
+  page pushed from one has a back arrow and no ×; a More destination's arrow
+  goes back to More (`hasNoCloseOnPhone`, `PanelBackContext`).
   One breakpoint: `useIsMobile()` for behaviour, `@media` for layout. A narrow
   branch changes the furniture, never a thing's landmark, name, roles or keys.
 - **Chrome over the map is placed from `--map-inset-left`** (CSS, from

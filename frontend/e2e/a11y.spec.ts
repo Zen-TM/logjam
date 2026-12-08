@@ -135,9 +135,12 @@ async function withAnnouncementRead(page: Page) {
 
 async function openAnnouncement(page: Page, narrow = false) {
   if (narrow) {
-    // Narrow web keeps the Inbox in the tab bar's More menu.
+    // Narrow web keeps the Inbox on the More page.
     await page.getByRole("button", { name: /^More/ }).click();
-    await page.getByRole("menuitem", { name: /^Inbox/ }).click();
+    await page
+      .locator("aside")
+      .getByRole("button", { name: /^Inbox/ })
+      .click();
   } else {
     await page.getByRole("button", { name: /^Inbox/ }).click();
   }
@@ -2098,7 +2101,10 @@ test.describe("narrow web", () => {
   test("Plans at phone width: the list and a plan's page", async ({ page }) => {
     await openApp(page);
     await page.getByRole("button", { name: /^More/ }).click();
-    await page.getByRole("menuitem", { name: /^Plans/ }).click();
+    await page
+      .locator("aside")
+      .getByRole("button", { name: /^Plans/ })
+      .click();
     await expect(page.getByRole("radio", { name: /^Upcoming/ })).toBeVisible({
       timeout: 15_000,
     });
@@ -2189,12 +2195,29 @@ test.describe("narrow web", () => {
     expect(card.x + card.width).toBeLessThanOrEqual(390);
   });
 
-  test("the tab bar and its More menu", async ({ page }) => {
+  // More is a page of rows in Logjam GPS's order. Mutation that turns it red:
+  // draw it as a menu again, or reorder `NAV`'s More entries.
+  test("the tab bar and the More page", async ({ page }) => {
     await openApp(page);
     await expectNoViolations(page, "nav[aria-label='Pages']");
     await page.getByRole("button", { name: /^More/ }).click();
-    await expect(page.getByRole("menu", { name: "More pages" })).toBeVisible();
-    await expectNoViolations(page, "[role='menu']");
+    const aside = page.locator("aside");
+    await expect(
+      aside.getByRole("heading", { level: 2, name: "More", exact: true }),
+    ).toBeVisible();
+    await expect(aside.getByRole("listitem")).toHaveCount(5);
+    await expect(aside.getByRole("listitem").getByRole("button")).toHaveText([
+      "Inbox",
+      "Plans",
+      "Friends",
+      "Settings",
+      "Account",
+    ]);
+    await expect(aside.getByRole("button", { name: /^Back/ })).toHaveCount(0);
+    await expect(
+      aside.getByRole("button", { name: "Close", exact: true }),
+    ).toHaveCount(0);
+    await expectNoViolations(page, "aside");
   });
 
   test("What is here?: the panel stays inside the phone", async ({ page }) => {
@@ -2469,9 +2492,10 @@ test.describe("narrow web", () => {
   });
 
   // A tab's root has neither a back arrow nor a ✕, and a page pushed from it
-  // has the arrow and no ✕, as on Logjam GPS; the More destinations, and a plan's
-  // page pushed from Plans, keep their ✕. Mutations that turn it red: give
-  // Places' hero a ✕, or draw a detail page's hero without its back arrow.
+  // has the arrow and no ✕, as on Logjam GPS, and so does each More destination
+  // (its arrow goes to More). Mutations that turn it red: give Places' hero a
+  // ✕, draw a detail page's hero without its back arrow, or drop
+  // `PanelBackContext` from SidebarPanel.
   test("every pushed page has a back arrow and no ×; tab roots have neither", {
     tag: SCHEME_FREE,
   }, async ({ page }) => {
@@ -2505,28 +2529,42 @@ test.describe("narrow web", () => {
       aside.getByRole("heading", { level: 2, name: "Places", exact: true }),
     ).toBeVisible();
 
-    // A plan's page keeps its ✕ beside the arrow, as Plans does.
+    // A plan's page, pushed from Plans, which is pushed from More: the arrow
+    // to Plans and no ✕.
     await page.getByRole("button", { name: /^More/ }).click();
-    await page.getByRole("menuitem", { name: /^Plans/ }).click();
+    await aside.getByRole("button", { name: /^Plans/ }).click();
     await aside
       .getByRole("button", { name: SEED_NAMES.planWollangambe, exact: true })
       .click();
     await expect(
       aside.getByRole("button", { name: "Back to plans" }),
     ).toBeVisible({ timeout: 15_000 });
-    await expect(close).toBeVisible();
-    await close.click();
+    await expect(close).toHaveCount(0);
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: "Map" })
+      .click();
     await expect(aside).toHaveCount(0);
 
-    // A More destination still closes by its ✕.
+    // A More destination has the arrow, back to More, and no ✕. More is a
+    // root: neither.
+    await page.getByRole("button", { name: /^More/ }).click();
+    await expect(
+      aside.getByRole("heading", { level: 2, name: "More", exact: true }),
+    ).toBeVisible();
+    await expect(close).toHaveCount(0);
     for (const name of ["Plans", "Inbox", "Friends", "Settings", "Account"]) {
-      await page.getByRole("button", { name: /^More/ }).click();
-      await page
-        .getByRole("menuitem", { name: new RegExp(`^${name}`) })
-        .click();
-      await expect(close, name).toBeVisible({ timeout: 15_000 });
-      await close.click();
-      await expect(aside, name).toHaveCount(0);
+      await aside.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+      await expect(
+        aside.getByRole("button", { name: "Back to More" }),
+        name,
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(close, name).toHaveCount(0);
+      await aside.getByRole("button", { name: "Back to More" }).click();
+      await expect(
+        aside.getByRole("heading", { level: 2, name: "More", exact: true }),
+        name,
+      ).toBeVisible();
     }
   });
 

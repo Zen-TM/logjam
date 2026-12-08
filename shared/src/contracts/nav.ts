@@ -1,5 +1,5 @@
 // Where a user can go: the destinations both clients draw, once. Logjam Web's
-// rail, its narrow tabs and its More menu, and Logjam GPS's tab bar and More
+// rail, its narrow tabs and its More page, and Logjam GPS's tab bar and More
 // hub, are each this list filtered for one client. `nav.test.ts` holds the
 // order; the clients' own tests hold that they draw it.
 //
@@ -127,6 +127,11 @@ export function navBadgeNoun(id: NavId): string | undefined {
   return entry.badgeNoun;
 }
 
+/** "3 unread": what a badge counts, in words. */
+export function badgeWords(count: number, noun = "unread"): string {
+  return `${count} ${noun}`;
+}
+
 /** "Inbox, 3 unread": a badge is hidden from assistive tech, so its count joins
  *  the name. A zero is no badge. */
 export function labelWithBadge(
@@ -134,5 +139,5 @@ export function labelWithBadge(
   count: number,
   noun = "unread",
 ): string {
-  return count > 0 ? `${label}, ${count} ${noun}` : label;
+  return count > 0 ? `${label}, ${badgeWords(count, noun)}` : label;
 }

@@ -122,6 +122,17 @@ describe("the narrow tab bar", () => {
     expect(change).toHaveBeenCalledWith("places");
   });
 
+  // Mutation: put the Menu back on More: it then opens a popover, not the page.
+  it("opens More as a page", () => {
+    narrow.on = true;
+    const change = vi.fn();
+    render(
+      <NavRail activePanel={null} onPanelChange={change} badgeCounts={{}} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(change).toHaveBeenCalledWith("more");
+  });
+
   it("lights More for a page that lives in it", () => {
     narrow.on = true;
     render(

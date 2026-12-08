@@ -75,7 +75,9 @@ describe("partitionNavItems", () => {
 // `PanelId` and `PANEL_TITLES` without giving it a rail entry, a More entry, or
 // a place in `NavItemId`'s exclusion list.
 describe("every panel is either a nav item or programmatic", () => {
+  // `more` is the narrow tab bar's own page, drawn from `NAV_MORE`.
   const PROGRAMMATIC: PanelId[] = [
+    "more",
     "place-detail",
     "trip-detail",
     "way-detail",
@@ -111,6 +113,7 @@ describe("tabOf", () => {
     ["inbox", "more"],
     ["settings", "more"],
     ["account", "more"],
+    ["more", "more"],
   ] as const)("%s lights %s", (panel, tab) => {
     expect(tabOf(panel)).toBe(tab);
   });

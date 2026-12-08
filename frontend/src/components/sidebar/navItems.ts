@@ -32,7 +32,7 @@ const ALL_ITEMS: NavItem[] = [...PAGE_ITEMS, ...PERSONAL_ITEMS];
  *  `NAV_MORE`). */
 const TAB_ITEMS: NavItem[] = WEB.filter((item) => item.tab);
 
-/** The More menu, in `NAV`'s order: Inbox, then Plans, the badged items. */
+/** The More page's rows, in `NAV`'s order: Inbox, then Plans, the badged items. */
 const MORE_ITEMS: NavItem[] = WEB.filter((item) => !item.tab);
 
 export type NavPartition = {
@@ -81,6 +81,7 @@ const TAB_OF: Record<PanelId, NavTab> = {
   inbox: "more",
   settings: "more",
   account: "more",
+  more: "more",
   "way-draw": "map",
   measure: "map",
 };
