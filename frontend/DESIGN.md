@@ -97,7 +97,10 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
 - **MapLibre's controls are restyled, not rebuilt**: kit buttons on the map's
   public API; the scale bar and attribution stay MapLibre's.
 - **Hovering a row lights its pin; pressing a pin opens the place**, from any
-  page.
+  page. At phone width a press on a pin or a line opens its verbs in a docked
+  panel instead (`PinSheet`), titled with its name and Open first, as on Logjam
+  GPS: a verb that needs a form opens the page with it armed, and the map eases
+  up so the pin stays visible above the panel.
 
 ### Sheets beside the list
 

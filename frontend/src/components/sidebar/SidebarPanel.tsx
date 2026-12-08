@@ -129,6 +129,8 @@ function SidebarPanel({
   // Place detail
   place,
   isOwnedPlace,
+  placeVerbRequest,
+  setPlaceVerbRequest,
   allRoutes,
   placeTracks,
   standaloneFiles,
@@ -234,6 +236,11 @@ function SidebarPanel({
   // Place detail
   place: TPlace | undefined;
   isOwnedPlace: boolean;
+  /** A verb pressed on a place's row, or on its pin's sheet on a phone, that
+   *  its page has to run (a form, a confirm). Consumed, not counted, like
+   *  `openFiltersRequested`; App's, because the map's sheet asks too. */
+  placeVerbRequest: { id: WebPlaceVerbId } | null;
+  setPlaceVerbRequest: (request: { id: WebPlaceVerbId } | null) => void;
   // Ways
   allRoutes: TRoute[];
   placeTracks: PlaceTrack[];
@@ -309,11 +316,6 @@ function SidebarPanel({
   // An armed drawing tool opens at its peek: its work is on the map, and the
   // sheet keeps only what is read while drawing.
   const [shownPanel, setShownPanel] = useState(activePanel);
-  // A verb pressed on a place's row that its page has to run (a form, a
-  // confirm). Consumed, not counted, like `openFiltersRequested`.
-  const [placeVerbRequest, setPlaceVerbRequest] = useState<{
-    id: WebPlaceVerbId;
-  } | null>(null);
   if (activePanel !== shownPanel) {
     setShownPanel(activePanel);
     if (!hiddenForMap && isDraftPanel(activePanel)) setSheetSnap("peek");

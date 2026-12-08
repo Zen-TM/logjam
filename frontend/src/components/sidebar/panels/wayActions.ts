@@ -28,7 +28,13 @@
 //     other edits to that geometry rather than behind a menu that closes.
 //   * VISIBILITY is handled by the Layers overlays for these files, so a
 //     per-file switch on a detail page is unnecessary.
-import { WAY_SHARE_VERB, WAY_VERBS, wayVerbLabel } from "@logjam/shared";
+import {
+  WAY_SHARE_VERB,
+  WAY_VERBS,
+  wayVerbIcon,
+  wayVerbLabel,
+} from "@logjam/shared";
+import type { Glyph, MenuEntry } from "../../../ui";
 import type { WayItem, WayKind } from "./waysModel";
 
 export type WayVerbId =
@@ -150,6 +156,50 @@ export function wayVerbs(
   if (direct) verbs.push(verb("removeShare", { separated: true }));
   if (owned) verbs.push(verb("delete", { danger: true, separated: true }));
   return verbs;
+}
+
+/** Each verb's glyph, on every surface that draws one. */
+export const WAY_VERB_ICON: Partial<Record<WayVerbId, Glyph>> = {
+  open: "route",
+  openPlace: "place",
+  logTrip: wayVerbIcon("logTrip"),
+  edit: "edit",
+  copy: "copy",
+  copyAndRemove: "moveCopy",
+  share: "shareFriend",
+  sendCopy: "send",
+  exportGpx: "export",
+  exportKml: "export",
+  download: "download",
+  rename: "edit",
+  // Not a bin: this drops the caller's own share and the owner keeps their row.
+  removeShare: "close",
+  delete: "delete",
+};
+
+/**
+ * `wayVerbs` as menu entries, a rule above the verbs that END the user's
+ * relationship with the way, so the last step of parting with something is
+ * never adjacent to an ordinary one. Not keyed on `danger`: Remove belongs
+ * below the rule and destroys nothing.
+ */
+export function wayVerbEntries(
+  way: Parameters<typeof wayVerbs>[0],
+  surface: WaySurface,
+  run: (id: WayVerbId) => void,
+): MenuEntry[] {
+  return wayVerbs(way, surface).flatMap((verb, index, all) => {
+    const item: MenuEntry = {
+      id: verb.id,
+      label: verb.label,
+      ...(WAY_VERB_ICON[verb.id] ? { icon: WAY_VERB_ICON[verb.id] } : {}),
+      ...(verb.danger ? { danger: true } : {}),
+      onSelect: () => run(verb.id),
+    };
+    return verb.separated && index > 0 && !all[index - 1].separated
+      ? [{ id: `${verb.id}-sep`, separator: true } as MenuEntry, item]
+      : [item];
+  });
 }
 
 /**

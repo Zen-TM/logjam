@@ -1,0 +1,25 @@
+/* Layout only: the popover, the rows and the title role are the kit's. */
+.body {
+  composes: body from "./MapPointPopover.module.css";
+}
+
+.verbs {
+  composes: verbs from "./MapPointPopover.module.css";
+}
+
+.header {
+  composes: viewHeader from "./MapPointPopover.module.css";
+}
+
+.title {
+  composes: viewTitle from "./MapPointPopover.module.css";
+  /* A long place name wraps rather than push the × off the phone. */
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rule {
+  margin: var(--space-0-5) 0;
+  border: 0;
+  border-top: 1px solid var(--color-line);
+}
