@@ -48,7 +48,12 @@ import type {
   ScopedCustomFieldDef,
   StandaloneFile,
 } from "@logjam/shared";
-import { PANEL_TITLES, type LogsView, type PanelId } from "./sidebar/panels";
+import {
+  isDraftPanel,
+  PANEL_TITLES,
+  type LogsView,
+  type PanelId,
+} from "./sidebar/panels";
 import {
   usePlaces,
   usePlaceTracks,
@@ -236,6 +241,20 @@ function App() {
     null,
   );
   const [activePanel, setActivePanel] = useState<PanelId | null>(null);
+  // The panel is a landmark to skip to only beside the map: a phone's page
+  // fills the screen, and is left by the tab bar.
+  const isNarrow = useIsMobile();
+  // A flow that needs the map (a pick, a frame, a box) clears the page beside
+  // the map on a desk. On a phone the page stays mounted and hides for the
+  // flow (`hiddenForMap`), so it is there, as it was, when the flow ends. A
+  // drawing tool's sheet is not a page: starting a flow still closes it.
+  const leavePageForMap = useCallback(
+    () =>
+      setActivePanel((panel) =>
+        isNarrow && !isDraftPanel(panel) ? panel : null,
+      ),
+    [isNarrow],
+  );
   // The plan whose page is open.
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   // "Start a trip log from this plan": the trip form, pre-filled.
@@ -744,9 +763,9 @@ function App() {
   const [mapBounds, setMapBounds] = useState<TBbox | null>(null);
 
   const startFilterAreaSelection = useCallback(() => {
-    setActivePanel(null);
+    leavePageForMap();
     setSelectingFilterArea(true);
-  }, []);
+  }, [leavePageForMap]);
 
   const cancelFilterAreaSelection = useCallback(() => {
     setSelectingFilterArea(false);
@@ -1458,8 +1477,6 @@ function App() {
     else setActivePanel(null);
   });
   const toolArmed = measuring || drawingRoute;
-  // The panel is a landmark to skip to only beside the map: a phone has a sheet.
-  const isNarrow = useIsMobile();
   const escapable = toolArmed || pickingCoords;
   useEffect(() => {
     if (!escapable) return;
@@ -1835,7 +1852,7 @@ function App() {
     // No dialog has chosen yet: it will open on the layer it seeds from the
     // map's, so that is the one the frame is drawn on.
     setGeoPdfFramingLayer(seedBaseLayer(activeLayerId, bounds));
-    setActivePanel(null);
+    leavePageForMap();
     setSelectingGeoPdfExtent(true);
   };
 
@@ -1869,7 +1886,7 @@ function App() {
       onSelect: () => {
         if (pickingCoords) return;
         const pick = () => {
-          setActivePanel(null);
+          leavePageForMap();
           setToolPick(true);
           startPickingCoords((latitude, longitude) => {
             setAddPlaceAt({ latitude, longitude });
@@ -1900,14 +1917,21 @@ function App() {
       unavailable: sharpenUnavailable(sharpenFor(null)) ?? undefined,
     },
   };
-  // Mobile: any map-selection flow needs the bottom sheet out of the way so the
-  // map is tappable. Collapses the sheet to peek; restored when the flow ends.
+  // Any map-selection flow needs the page out of the way so the map is
+  // tappable. A phone hides it (and drops a drawing tool's sheet to its peek)
+  // until the flow ends.
   const mapInteractionActive =
     pickingCoords ||
     selectingFilterArea ||
     selectingGeoPdfExtent ||
     selectingTopoBbox ||
     selectingExportBox;
+
+  const pageCoversMap =
+    isNarrow &&
+    activePanel !== null &&
+    !isDraftPanel(activePanel) &&
+    !mapInteractionActive;
 
   return (
     <CurrentUserIdContext.Provider value={currentUser?.id ?? null}>
@@ -1973,7 +1997,7 @@ function App() {
             setGeoPdfInitialExtent(extent);
             setGeoPdfInitialScale(scale);
             setShowGeoPdf(false);
-            setActivePanel(null);
+            leavePageForMap();
             setBoxPick((pick) => endBox(pick, "export"));
             setSelectingGeoPdfExtent(true);
           }}
@@ -1990,7 +2014,7 @@ function App() {
           areaSeed={exportAreaSeed}
           onPickArea={() => {
             setShowGeoPdf(false);
-            setActivePanel(null);
+            leavePageForMap();
             setBoxPick((pick) => armBox(pick, "export"));
           }}
           pendingArea={pendingExportBox}
@@ -2271,10 +2295,13 @@ function App() {
             onPlaceCustomFieldDefsChange={setPlaceCustomFieldDefs}
             placeTypes={placeTypes}
             onPlaceTypesChange={setPlaceTypes}
-            collapseToPeek={mapInteractionActive}
+            hiddenForMap={mapInteractionActive}
           />
         </div>
-        <main id="main-content" className={classes.main}>
+        {/* A phone's page covers the map; the map stays mounted under it but is
+          out of reach of the keyboard and of assistive tech. A drawing tool's
+          sheet and a map flow leave it live. */}
+        <main id="main-content" className={classes.main} inert={pageCoversMap}>
           <h1 className={classes.visuallyHidden}>{t`Logjam place map`}</h1>
           <Map
             filters={planOnMap ? emptyFilters : filters}
@@ -2425,6 +2452,7 @@ function App() {
             // the map is measured from its own edge then: the pick's pill and
             // Cancel centre on what shows. (A topo pick leaves it up.)
             panelOpen={activePanel !== null && !dimUI}
+            pageCoversMap={pageCoversMap}
             toolsLocked={pickingCoords && !toolPick}
             sheetOpen={sidebarSheetOpen}
             placeHighlight={placeHighlight}

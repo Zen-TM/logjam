@@ -181,7 +181,6 @@ function PlacesPanel({
   onSharePlaces,
   onExportPlaces,
   onPlaceVerb,
-  onExpandSheet,
   canyonRegions,
   gradeSystem,
   uiPreferences,
@@ -229,8 +228,6 @@ function PlacesPanel({
   /** A row's verb that needs the place's page (a form, a confirm): the row
    *  opens the page and the page runs it. */
   onPlaceVerb: (id: WebPlaceVerbId) => void;
-  /** Narrow web: grow the bottom sheet to full. */
-  onExpandSheet?: () => void;
   /** The user's regions that have a canyon list: one import entry each. */
   canyonRegions: readonly Region[];
   /** The system the map in view grades in: "Easiest first" sorts by it. */
@@ -253,7 +250,6 @@ function PlacesPanel({
   );
   const { sheetOpen, openSheet } = usePanelSheet({
     onOpenChange: onFiltersOpenChange,
-    onExpandSheet,
   });
   const [addingType, setAddingType] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);

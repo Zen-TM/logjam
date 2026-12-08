@@ -64,33 +64,36 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
 - **Narrow web (≤768px) has Logjam GPS's tab bar.** Map, Places, Trips, Ways,
   then More (Inbox, Plans, Friends, Settings, Account). More's badge counts
   unread Inbox rows only, as on Logjam GPS; Plans' invite badge sits on its
-  row. A page is a sheet over the map, and the Map tab closes it.
+  row. A page fills the screen above the tab bar, opaque, with the map
+  mounted and inert under it (`aside#panel`, `.page`). The Map tab closes it,
+  and a tab pressed again returns to its root. A tab root has no ×, and a
+  page pushed from one has a back arrow and no ×; the More destinations keep
+  their × until More is a page of its own (`hasNoCloseOnPhone`).
   One breakpoint: `useIsMobile()` for behaviour, `@media` for layout. A narrow
   branch changes the furniture, never a thing's landmark, name, roles or keys.
-- **A narrow sheet has two heights, half (a bit under half the screen) and
-  full, and a way out.** Swiping it down from half closes it, as its × does,
-  and so does Escape when nothing inside has taken the key. It is dragged by
-  its grab bar (a hit area at least 44px tall, grown upward so it never covers
-  the page's first control) or by a pull down anywhere on a page that is
-  scrolled to its top, as on Logjam GPS. A field, a control that drags in
-  both axes (`touch-action: none`) or an element marked `data-no-sheet-drag`
-  keeps its own touches. A chart that scrubs is marked too and takes sideways
-  only (`touch-action: pan-y`), so a vertical swipe over it scrolls the panel
-  and never drags the sheet. A gesture that has gone up, sideways or scrolled the page stays
-  the page's. There is no peek to rest at: it showed a title and nothing to
-  read.
 - **Chrome over the map is placed from `--map-inset-left`** (CSS, from
   `data-panel-open` and `data-sheet-open`). Never pass a width from JS.
 - **An armed map tool is a page in the panel**, never a card over the map.
   Its settings and edit controls (snap, Undo, Reverse, Clear) are in its
   footer. Leaving a draft that would be kept (a route) confirms on every way
   out; a measurement is not kept, so leaving it asks nothing.
-  Narrow, its sheet opens at the peek (the note, the distance and Undo:
-  `DraftPeek`) so the map is there to press; dragging it up brings back the
-  rest. The peek is only for a tool, or a map flow that holds the sheet there,
-  so the map is there to press. Its floor is the peek while a map flow runs and
-  for the route tool, whose × asks before it discards a line (`closeAsksFirst`);
-  Measure keeps nothing, so a swipe past its peek closes it as its × does.
+  Narrow, it is the one sheet left over the map, and it opens at the peek
+  (the note, the distance and Undo: `DraftPeek`) so the map is there to press;
+  dragging it up to half or full brings back the rest. It is dragged by its
+  grab bar (a hit area at least 44px tall, grown upward so it never covers the
+  page's first control) or by a pull down anywhere on a page scrolled to its
+  top, as on Logjam GPS. A field, a control that drags in both axes
+  (`touch-action: none`) or an element marked `data-no-sheet-drag` keeps its
+  own touches; a chart that scrubs is marked too and takes sideways only
+  (`touch-action: pan-y`). A gesture that has gone up, sideways or scrolled the
+  page stays the page's. Its floor is the peek, for the route tool, whose ×
+  asks before it discards a line (`closeAsksFirst`); Measure keeps nothing, so
+  a swipe past its peek closes it as its × does, and so does Escape when
+  nothing inside has taken the key.
+- **Narrow, any other map flow hides the page, never closes it** (a pick, a
+  filter area, a GeoPDF frame, a box: `hiddenForMap`, `visibility: hidden` and
+  `inert`), so its scroll, filters and open sheet are there when the flow ends,
+  as is the dialog it came from. Desktop closes the page beside the map.
 - **MapLibre's controls are restyled, not rebuilt**: kit buttons on the map's
   public API; the scale bar and attribution stay MapLibre's.
 - **Hovering a row lights its pin; pressing a pin opens the place**, from any

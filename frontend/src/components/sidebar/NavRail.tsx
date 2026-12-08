@@ -1,11 +1,7 @@
 import { Fragment, type MouseEvent, type Ref } from "react";
 import { labelWithBadge, NAV_MAP, NAV_MORE, t } from "@logjam/shared";
-import { isDraftPanel, type PanelId } from "./panels";
-import {
-  partitionNavItems,
-  isPanelInMore,
-  type NavBadgeCounts,
-} from "./navItems";
+import type { PanelId } from "./panels";
+import { partitionNavItems, tabOf, type NavBadgeCounts } from "./navItems";
 import { useIsMobile } from "../../useIsMobile";
 import BrandMark from "../brand/BrandMark";
 import { Menu, Icon, type Glyph } from "../../ui";
@@ -61,8 +57,9 @@ function NavButton({
 /**
  * The page nav. A fixed 84px rail on desktop — every page labelled, the active
  * one filled — and Logjam GPS's tab bar on narrow web (Map · Places · Trips ·
- * Ways · More). Pressing the open page's button closes it; the Map tab closes
- * whatever is open.
+ * Ways · More). Desktop: pressing the open page's button closes it. Narrow: a
+ * page fills the phone, so a tab opens its page at the root (pressed again it
+ * returns there) and the Map tab closes whatever is open.
  */
 function NavRail({
   activePanel,
@@ -78,27 +75,32 @@ function NavRail({
     partitionNavItems(isNarrow);
 
   const toggle = (id: PanelId, event?: MouseEvent) => {
-    onPanelChange(activePanel === id ? null : id);
+    onPanelChange(activePanel === id && !isNarrow ? null : id);
     // Opened from the keyboard (a click event's detail is 0 then): carry focus
     // into the panel, so its controls are one Tab away, not past every rail stop.
     if (activePanel !== id && event?.detail === 0)
       requestAnimationFrame(() => document.getElementById("panel")?.focus());
   };
 
-  const items = railItems.map((item, index) => (
-    <Fragment key={item.id}>
-      <NavButton
-        label={item.label}
-        icon={item.icon}
-        active={activePanel === item.id}
-        aria-current={activePanel === item.id ? "page" : undefined}
-        count={badgeCounts[item.id] ?? 0}
-        badgeNoun={item.badgeNoun}
-        onClick={(event) => toggle(item.id, event)}
-      />
-      {index === spacerAfterIndex && <div className={classes.spacer} />}
-    </Fragment>
-  ));
+  // The tab a page sits on: a place's page lights Places, a trip's Trips.
+  const lit = tabOf(activePanel);
+  const items = railItems.map((item, index) => {
+    const active = isNarrow ? lit === item.id : activePanel === item.id;
+    return (
+      <Fragment key={item.id}>
+        <NavButton
+          label={item.label}
+          icon={item.icon}
+          active={active}
+          aria-current={active ? "page" : undefined}
+          count={badgeCounts[item.id] ?? 0}
+          badgeNoun={item.badgeNoun}
+          onClick={(event) => toggle(item.id, event)}
+        />
+        {index === spacerAfterIndex && <div className={classes.spacer} />}
+      </Fragment>
+    );
+  });
 
   if (!isNarrow) {
     return (
@@ -113,7 +115,7 @@ function NavRail({
 
   // A drawing tool's sheet peeks over the map, so Map stays lit under it, and
   // pressing it then has nothing to close (the tool's own × asks first).
-  const onMap = activePanel === null || isDraftPanel(activePanel);
+  const onMap = lit === "map";
   // Unread Inbox rows only, as on Logjam GPS: an invite is also an unread row,
   // so counting Plans too would count it twice. Plans' own badge is on its row.
   const moreCount = badgeCounts.inbox ?? 0;
@@ -150,7 +152,7 @@ function NavRail({
             {...props}
             label={NAV_MORE.label}
             icon={NAV_MORE.icon}
-            active={isPanelInMore(moreItems, activePanel)}
+            active={lit === "more"}
             count={moreCount}
           />
         )}

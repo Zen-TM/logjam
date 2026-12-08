@@ -649,6 +649,7 @@ function Map({
   flyToBounds,
   onFlyToBoundsConsumed,
   panelOpen,
+  pageCoversMap = false,
   toolsLocked,
   sheetOpen = false,
   placeHighlight,
@@ -826,6 +827,10 @@ function Map({
   onFlyToBoundsConsumed?: () => void;
   /** A page is open over the map's left edge; the chrome moves clear of it. */
   panelOpen: boolean;
+  /** A phone's page fills the screen over the map. The map's docked panels (a
+   *  point, a gauge) are in the top layer, so they would stay over the page
+   *  after a key press on a tab, which is no outside press: they close. */
+  pageCoversMap?: boolean;
   /** A form's own pick is armed: no tool may start over it. */
   toolsLocked?: boolean;
   /** A sheet is open beside that page (the Places filters). */
@@ -935,7 +940,8 @@ function Map({
   const { file: gaugeFile, failed: gaugesFailed } = useGauges(
     showGauges ? gaugeFeedOf(region) : null,
   );
-  if (!showGauges && gaugeId) setGaugeId(null);
+  if ((!showGauges || pageCoversMap) && gaugeId) setGaugeId(null);
+  if (pageCoversMap && asked) setAsked(null);
   const openGauge = gaugeFile?.gauges.find((g) => g.id === gaugeId);
   const closedGaugeRef = useRef<{ id: string; at: number } | null>(null);
   const closeGauge = useCallback((id: string) => {

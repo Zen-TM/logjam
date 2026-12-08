@@ -28,7 +28,8 @@ export type PanelId =
   | "measure";
 
 /** The pages that are an armed drawing tool (`map/draftTool.tsx`). On narrow
- *  web they open their sheet at the peek, so the map is there to press. */
+ *  web they are a sheet at the peek, so the map is there to press; every other
+ *  page fills the phone. */
 const DRAFT_PANELS: readonly PanelId[] = ["way-draw", "measure"];
 export const isDraftPanel = (panel: PanelId | null) =>
   panel !== null && DRAFT_PANELS.includes(panel);
@@ -37,6 +38,22 @@ export const isDraftPanel = (panel: PanelId | null) =>
  *  `cancelRouteGuard`). Narrow, a swipe must not close them around that
  *  question; Measure keeps nothing, so its ✕, and a swipe, close at once. */
 export const closeAsksFirst = (panel: PanelId | null) => panel === "way-draw";
+
+/** On a phone these are left by the tab bar or by their back arrow, so they
+ *  wear no ×: a tab's root, and a page pushed from one. Logjam GPS draws none
+ *  there either (`shared/DESIGN.md`). The More destinations keep theirs until
+ *  More is a page of its own. */
+const NO_CLOSE_ON_PHONE: readonly PanelId[] = [
+  "places",
+  "logs",
+  "ways",
+  "place-detail",
+  "trip-detail",
+  "way-detail",
+  "plan-detail",
+];
+export const hasNoCloseOnPhone = (panel: PanelId | null) =>
+  panel !== null && NO_CLOSE_ON_PHONE.includes(panel);
 
 /** How much of a drawing tool's sheet shows at its peek, in px: the grab bar,
  *  the hero (57, or 73 for a finger) and one row, which is `DraftPeek`. Taller

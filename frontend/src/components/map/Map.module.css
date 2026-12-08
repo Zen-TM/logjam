@@ -163,8 +163,8 @@
   }
 }
 
-/* Narrow web (≤768px): the page is a bottom sheet, not a left panel, so nothing
-   insets; bottom controls lift above the tab bar. Keep in sync with
+/* Narrow web (≤768px): a page fills the phone over the map, not a left panel,
+   so nothing insets; bottom controls lift above the tab bar. Keep in sync with
    useIsMobile() / MOBILE_MAX_WIDTH_PX. */
 @media (max-width: 768px) {
   .map[data-panel-open="true"],

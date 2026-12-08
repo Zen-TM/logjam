@@ -153,12 +153,15 @@ test("the tool ends an armed Measure, and asks before it drops a route with poin
 });
 
 // Mutation: drop `setActivePanel(null)` from the tool: the page stays beside the
-// pick (it is still in the document), and a plan's bar crowds the pill.
+// pick (it is still in the document), and a plan's bar crowds the pill. A
+// phone's page covers the map and its tools, so a phone reaches them through
+// the Map tab, which leaves the page first; a plan is a page there too.
 for (const [device, viewport] of [
   ["desktop", { width: 1440, height: 900 }],
   ["phone", { width: 390, height: 844 }],
 ] as const) {
   for (const open of ["Places", "a plan"] as const) {
+    if (device === "phone" && open === "a plan") continue;
     test(`the pick centres its pill and Cancel on the map, ${device}, ${open} open`, async ({
       page,
     }) => {
@@ -167,13 +170,7 @@ for (const [device, viewport] of [
       if (open === "Places") {
         await page.getByRole("button", { name: "Places", exact: true }).click();
       } else {
-        // Plans is in More on a phone, on the rail on a desk.
-        if (device === "phone") {
-          await page.getByRole("button", { name: /^More/ }).click();
-          await page.getByRole("menuitem", { name: /^Plans/ }).click();
-        } else {
-          await page.getByRole("button", { name: /^Plans/ }).click();
-        }
+        await page.getByRole("button", { name: /^Plans/ }).click();
         await page
           .getByRole("button", {
             name: SEED_NAMES.planWollangambe,
@@ -184,14 +181,14 @@ for (const [device, viewport] of [
           page.getByRole("button", { name: "Back to my map" }),
         ).toBeVisible({ timeout: 15_000 });
       }
-      // On a phone the page's sheet covers the tools, so a pointer cannot reach
-      // them: the press is the button's own.
-      const press = (locator: Locator) =>
-        device === "phone"
-          ? locator.evaluate((el) => (el as HTMLElement).click())
-          : locator.click();
-      await press(tools(page));
-      await press(tray(page).getByRole("button", { name: "Add a place" }));
+      if (device === "phone") {
+        await page
+          .getByRole("navigation", { name: "Pages" })
+          .getByRole("button", { name: "Map" })
+          .click();
+      }
+      await tools(page).click();
+      await tray(page).getByRole("button", { name: "Add a place" }).click();
       await expect(pickPill(page)).toBeVisible();
       // Back on the user's own map: no page and no plan bar beside the pill.
       await expect(page.locator("aside")).toHaveCount(0);

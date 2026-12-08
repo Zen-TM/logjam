@@ -8,7 +8,7 @@ import {
 } from "@logjam/shared";
 import {
   partitionNavItems,
-  isPanelInMore,
+  tabOf,
   NAV_ITEMS_FOR_TEST,
   type NavItem,
   type NavItemId,
@@ -92,22 +92,37 @@ describe("every panel is either a nav item or programmatic", () => {
   });
 });
 
-describe("isPanelInMore", () => {
-  const { moreItems } = partitionNavItems(true);
-
-  it("selects More while a panel inside it is open", () => {
-    expect(isPanelInMore(moreItems, "inbox")).toBe(true);
-    expect(isPanelInMore(moreItems, "settings")).toBe(true);
+// The lit tab follows the page's stack. Mutation: map `place-detail` to
+// "map" (a place's page then lights no Places tab), or `inbox` to "places".
+describe("tabOf", () => {
+  it.each([
+    [null, "map"],
+    ["way-draw", "map"],
+    ["measure", "map"],
+    ["places", "places"],
+    ["place-detail", "places"],
+    ["logs", "logs"],
+    ["trip-detail", "logs"],
+    ["ways", "ways"],
+    ["way-detail", "ways"],
+    ["plans", "more"],
+    ["plan-detail", "more"],
+    ["friends", "more"],
+    ["inbox", "more"],
+    ["settings", "more"],
+    ["account", "more"],
+  ] as const)("%s lights %s", (panel, tab) => {
+    expect(tabOf(panel)).toBe(tab);
   });
 
-  it("does not select More for a tab, for no panel, or for place-detail", () => {
-    expect(isPanelInMore(moreItems, "places")).toBe(false);
-    expect(isPanelInMore(moreItems, null)).toBe(false);
-    expect(isPanelInMore(moreItems, "place-detail")).toBe(false);
-  });
-
-  it("never selects More on desktop, where the group is empty", () => {
-    expect(isPanelInMore([], "inbox")).toBe(false);
+  it("names a tab drawn by the bar for every panel", () => {
+    const tabs = new Set<string>([
+      "map",
+      "more",
+      ...ids(partitionNavItems(true).railItems),
+    ]);
+    for (const panel of Object.keys(PANEL_TITLES) as PanelId[])
+      expect(tabs.has(tabOf(panel))).toBe(true);
   });
 });
 

@@ -6,6 +6,7 @@ import {
   DRAFT_PEEK_REVEAL_PX,
   closeAsksFirst,
   isDraftPanel,
+  hasNoCloseOnPhone,
   PANEL_TITLES,
   waitsOnAccount,
   type LogsView,
@@ -163,9 +164,8 @@ function SidebarPanel({
   onPlaceCustomFieldDefsChange,
   placeTypes,
   onPlaceTypesChange,
-  // Vector styles
-  // Mobile: collapse the bottom sheet to peek during map-pick flows
-  collapseToPeek,
+  // A map flow (a pick, a frame, a box) has the map to itself.
+  hiddenForMap,
 }: {
   activePanel: PanelId | null;
   onClose: () => void;
@@ -282,20 +282,23 @@ function SidebarPanel({
   placeTypes: TPlaceType[];
   onPlaceTypesChange: (types: TPlaceType[]) => void;
   onPlaceCustomFieldDefsChange: (defs: ScopedCustomFieldDef[]) => void;
-  // Vector styles
-  // Mobile
-  collapseToPeek: boolean;
+  /** A map flow is under way. A phone hides the page (it stays mounted, with
+   *  its scroll, filters and selection) and a drawing tool's sheet drops to its
+   *  peek, until the flow ends. */
+  hiddenForMap: boolean;
 }) {
   const isMobile = useIsMobile();
-  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
-  // Remember the snap to restore to once a map-pick flow ends.
-  const [snapBeforePeek, setSnapBeforePeek] = useState<SheetSnap>("half");
-  // Follows collapseToPeek, during render: collapsing remembers the snap and
-  // drops to peek; releasing restores it.
+  // A drawing tool's sheet is the one BottomSheet left: a card over the map at
+  // its peek. A page is not a sheet; it fills the phone (`.page`).
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("peek");
+  // Remember the snap to restore to once a map flow ends.
+  const [snapBeforePeek, setSnapBeforePeek] = useState<SheetSnap>("peek");
+  // Follows hiddenForMap, during render: a flow remembers the snap and drops to
+  // peek; its end restores it.
   const [collapsedToPeek, setCollapsedToPeek] = useState(false);
-  if (collapseToPeek !== collapsedToPeek) {
-    setCollapsedToPeek(collapseToPeek);
-    if (collapseToPeek) {
+  if (hiddenForMap !== collapsedToPeek) {
+    setCollapsedToPeek(hiddenForMap);
+    if (hiddenForMap) {
       setSnapBeforePeek(sheetSnap);
       setSheetSnap("peek");
     } else {
@@ -303,11 +306,8 @@ function SidebarPanel({
     }
   }
 
-  // Switching panels (a tab tap) while the sheet is at peek would otherwise
-  // swap the panel content behind an almost-fully-collapsed sheet — the new
-  // panel is effectively invisible. Raise to "half" on any panel
-  // change, unless a map-pick flow is the one driving the sheet to peek (that
-  // collapse is intentional — leave it alone).
+  // An armed drawing tool opens at its peek: its work is on the map, and the
+  // sheet keeps only what is read while drawing.
   const [shownPanel, setShownPanel] = useState(activePanel);
   // A verb pressed on a place's row that its page has to run (a form, a
   // confirm). Consumed, not counted, like `openFiltersRequested`.
@@ -316,26 +316,8 @@ function SidebarPanel({
   } | null>(null);
   if (activePanel !== shownPanel) {
     setShownPanel(activePanel);
-    if (!collapseToPeek) {
-      // An armed drawing tool opens at its peek: its work is on the map, and
-      // the sheet keeps only what is read while drawing. Anything else leaves
-      // a peek for half.
-      setSheetSnap((current) =>
-        isDraftPanel(activePanel)
-          ? "peek"
-          : current === "peek"
-            ? "half"
-            : current,
-      );
-    }
+    if (!hiddenForMap && isDraftPanel(activePanel)) setSheetSnap("peek");
   }
-
-  // Let a panel request the sheet expand to full (e.g. PlacesPanel when its
-  // filters open). Stable so the panel's effect only fires on the actual open,
-  // not every render. No-op on desktop where there's no sheet.
-  const expandSheetToFull = useCallback(() => {
-    if (isMobile) setSheetSnap("full");
-  }, [isMobile]);
 
   // The same two calls PlacesPanel and the inbox make. Handed to the waypoint
   // and route surfaces so a row that is only visible BECAUSE of a shared place
@@ -386,9 +368,13 @@ function SidebarPanel({
     currentUser?.uiPreferences,
   );
 
-  // Every hero in a panel draws the ×, and it does what the rail icon does.
+  // Every hero in a panel draws the ×, and it does what the rail icon does,
+  // except on a phone's tab roots and pushed pages: the tab bar and the back
+  // arrow leave those, as on Logjam GPS.
   const panelContent = (
-    <PanelCloseContext.Provider value={onClose}>
+    <PanelCloseContext.Provider
+      value={isMobile && hasNoCloseOnPhone(activePanel) ? null : onClose}
+    >
       <PanelBody>
         {activePanel && accountFailed ? (
           <AccountFailedPanel
@@ -427,7 +413,6 @@ function SidebarPanel({
             onSharePlaces={onSharePlaces}
             onExportPlaces={onExportPlaces}
             onPlaceVerb={(id) => setPlaceVerbRequest({ id })}
-            onExpandSheet={expandSheetToFull}
             canyonRegions={canyonOffersFor(currentUser?.uiPreferences)}
             gradeSystem={placesGradeSystem}
             uiPreferences={currentUser?.uiPreferences}
@@ -488,7 +473,6 @@ function SidebarPanel({
             onRefetchTripLogs={onRefetchTripLogs}
             onOpenTrip={openTripDetail}
             onFiltersOpenChange={onFiltersOpenChange}
-            onExpandSheet={expandSheetToFull}
             customFieldDefs={customFieldDefs}
             onCustomFieldDefsChange={onCustomFieldDefsChange}
             places={places}
@@ -603,7 +587,8 @@ function SidebarPanel({
     </PanelCloseContext.Provider>
   );
 
-  if (isMobile) {
+  // A drawing tool keeps a sheet over the map, at its peek.
+  if (isMobile && isDraftPanel(activePanel)) {
     return (
       <BottomSheet
         snap={sheetSnap}
@@ -611,13 +596,11 @@ function SidebarPanel({
         // A swipe closes what the ✕ closes, except mid-flow (the map is being
         // pressed) and for a tool whose ✕ asks first.
         onClose={
-          collapseToPeek || closeAsksFirst(activePanel) ? undefined : onClose
+          hiddenForMap || closeAsksFirst(activePanel) ? undefined : onClose
         }
-        peek={isDraftPanel(activePanel) || collapseToPeek}
+        peek
         title={title}
-        peekReveal={
-          isDraftPanel(activePanel) ? DRAFT_PEEK_REVEAL_PX : undefined
-        }
+        peekReveal={DRAFT_PEEK_REVEAL_PX}
       >
         {panelContent}
       </BottomSheet>
@@ -625,12 +608,16 @@ function SidebarPanel({
   }
 
   return (
-    // The target of the "Skip to panel" link (App.tsx).
+    // The target of the "Skip to panel" link (App.tsx). On a phone the page
+    // fills the screen over the map, and a map flow hides it without
+    // unmounting it: `inert` takes it out of the tab order and the tree.
     <aside
       id="panel"
       tabIndex={-1}
-      className={classes.panel}
+      className={isMobile ? classes.page : classes.panel}
       aria-label={title}
+      data-hidden-for-map={isMobile && hiddenForMap ? "" : undefined}
+      inert={isMobile && hiddenForMap}
     >
       {panelContent}
     </aside>
