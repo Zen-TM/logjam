@@ -779,18 +779,24 @@ function App() {
   }, [activePanel]);
 
   // Leaving a detail page via the NavRail drops what it was showing.
-  const handlePanelChange = useCallback((panel: PanelId | null) => {
-    if (panel !== "place-detail") {
-      setSelectedPlaceID(null);
-    }
-    if (panel !== "trip-detail") {
-      setSelectedTripLogId(null);
-    }
-    if (panel !== "plan-detail") {
-      setSelectedPlanId(null);
-    }
-    setActivePanel(panel);
-  }, []);
+  const handlePanelChange = useCallback(
+    (panel: PanelId | null) => {
+      if (panel !== "place-detail") {
+        setSelectedPlaceID(null);
+      }
+      if (panel !== "trip-detail") {
+        setSelectedTripLogId(null);
+      }
+      if (panel !== "plan-detail") {
+        setSelectedPlanId(null);
+      }
+      // A tab opens at its root, not the view the user was last on: a phone
+      // returns Trips from Stats. Desktop keeps the view it remembers.
+      if (panel === "logs" && isNarrow) setLogsView("logs");
+      setActivePanel(panel);
+    },
+    [isNarrow, setLogsView],
+  );
 
   // When closing the panel
   const handlePanelClose = useCallback(() => {
@@ -1478,6 +1484,41 @@ function App() {
   });
   const toolArmed = measuring || drawingRoute;
   const escapable = toolArmed || pickingCoords;
+
+  // Any map-selection flow needs the page out of the way so the map is
+  // tappable. A phone hides it (and drops a drawing tool's sheet to its peek)
+  // until the flow ends.
+  const mapInteractionActive =
+    pickingCoords ||
+    selectingFilterArea ||
+    selectingGeoPdfExtent ||
+    selectingTopoBbox ||
+    selectingExportBox;
+
+  const pageCoversMap =
+    isNarrow &&
+    activePanel !== null &&
+    !isDraftPanel(activePanel) &&
+    !mapInteractionActive;
+
+  // A page that opens from inside the map (a search hit, Enter on a pin, the
+  // weather bar) makes `main` inert under the focus that opened it: focus goes
+  // to the page, or it would drop to the document.
+  const wasCovering = useRef(false);
+  useEffect(() => {
+    const opened = pageCoversMap && !wasCovering.current;
+    wasCovering.current = pageCoversMap;
+    if (!opened) return;
+    const focused = document.activeElement;
+    if (
+      focused === document.body ||
+      focused?.closest("#main-content") ||
+      !focused?.isConnected
+    )
+      requestAnimationFrame(() => document.getElementById("panel")?.focus());
+  }, [pageCoversMap]);
+  // Layers is a popover over the map: a page that covers the map closes it.
+  if (pageCoversMap && layersOpen) setLayersOpen(false);
   useEffect(() => {
     if (!escapable) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1917,22 +1958,6 @@ function App() {
       unavailable: sharpenUnavailable(sharpenFor(null)) ?? undefined,
     },
   };
-  // Any map-selection flow needs the page out of the way so the map is
-  // tappable. A phone hides it (and drops a drawing tool's sheet to its peek)
-  // until the flow ends.
-  const mapInteractionActive =
-    pickingCoords ||
-    selectingFilterArea ||
-    selectingGeoPdfExtent ||
-    selectingTopoBbox ||
-    selectingExportBox;
-
-  const pageCoversMap =
-    isNarrow &&
-    activePanel !== null &&
-    !isDraftPanel(activePanel) &&
-    !mapInteractionActive;
-
   return (
     <CurrentUserIdContext.Provider value={currentUser?.id ?? null}>
       <div className={classes.app}>
@@ -1948,10 +1973,12 @@ function App() {
             }}
           >{t`Skip to panel`}</a>
         )}
-        <a
-          href="#main-content"
-          className={classes.skipLink}
-        >{t`Skip to map`}</a>
+        {!pageCoversMap && (
+          <a
+            href="#main-content"
+            className={classes.skipLink}
+          >{t`Skip to map`}</a>
+        )}
         <TopoDialog
           open={showTopo}
           onClose={() => {
@@ -2034,7 +2061,11 @@ function App() {
             activePanel={activePanel}
             onClose={handlePanelClose}
             onTopoFlyTarget={setTopoFlyTarget}
-            onShowSharpened={() => openLayers("sharpened")}
+            onShowSharpened={() => {
+              // Layers is over the map, which a phone's page covers.
+              if (isNarrow) setActivePanel(null);
+              openLayers("sharpened");
+            }}
             logsView={logsView}
             onLogsViewChange={setLogsView}
             onStartDrawingRoute={() => startDrawingRoute()}

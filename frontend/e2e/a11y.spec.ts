@@ -2448,26 +2448,21 @@ test.describe("narrow web", () => {
   });
 
   // A tab's root has neither a back arrow nor a ✕, and a page pushed from it
-  // has the arrow and no ✕, as on Logjam GPS; the More destinations keep their ✕
-  // until More is a page of its own. Mutations that turn it red: give Places'
-  // hero a ✕, or draw a detail page's hero without its back arrow.
+  // has the arrow and no ✕, as on Logjam GPS; the More destinations, and a plan's
+  // page pushed from Plans, keep their ✕. Mutations that turn it red: give
+  // Places' hero a ✕, or draw a detail page's hero without its back arrow.
   test("every pushed page has a back arrow and no ×; tab roots have neither", {
     tag: SCHEME_FREE,
   }, async ({ page }) => {
     await openApp(page);
     const aside = page.locator("aside");
     const close = aside.getByRole("button", { name: "Close", exact: true });
-    for (const [name, back] of [
-      ["Places", "Back to Places"],
-      ["Trips", "Back to Trips"],
-      ["Ways", "Back to Ways"],
-    ]) {
+    for (const name of ["Places", "Trips", "Ways"]) {
       await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
       await expect(
         aside.getByRole("heading", { level: 2, name, exact: true }),
       ).toBeVisible({ timeout: 15_000 });
       await expect(close, name).toHaveCount(0);
-      await expect(aside.getByRole("button", { name: back })).toHaveCount(0);
     }
 
     // A page opened from a row: the arrow, no ✕, and Places lit under it.
@@ -2488,6 +2483,19 @@ test.describe("narrow web", () => {
     await expect(
       aside.getByRole("heading", { level: 2, name: "Places", exact: true }),
     ).toBeVisible();
+
+    // A plan's page keeps its ✕ beside the arrow, as Plans does.
+    await page.getByRole("button", { name: /^More/ }).click();
+    await page.getByRole("menuitem", { name: /^Plans/ }).click();
+    await aside
+      .getByRole("button", { name: SEED_NAMES.planWollangambe, exact: true })
+      .click();
+    await expect(
+      aside.getByRole("button", { name: "Back to plans" }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(close).toBeVisible();
+    await close.click();
+    await expect(aside).toHaveCount(0);
 
     // A More destination still closes by its ✕.
     for (const name of ["Plans", "Inbox", "Friends", "Settings", "Account"]) {

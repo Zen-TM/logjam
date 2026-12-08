@@ -108,14 +108,14 @@ type Drag = {
   velocity: number;
 };
 
-/** Draggable bottom sheet for mobile panels. Controlled snap point so callers
- *  (App.tsx) can collapse it to "peek" during map-pick flows.
+/** Draggable bottom sheet for a drawing tool on a phone (a page fills the
+ *  phone and is no sheet). Controlled snap point, so a caller can drop it to
+ *  "peek" while a map flow runs.
  *
- *  A user has two heights, half and full, and a way out: swiping down from half
- *  closes the sheet as its ✕ does (`onClose`). "Peek" is not one of them; it is
- *  where a map flow or a drawing tool holds the sheet (`peek`), so the map is
- *  there to press. A sheet with no `onClose` cannot be closed by a swipe, and
- *  its floor is the peek.
+ *  A tool's sheet rests at its peek, so the map is there to press, and is
+ *  dragged up to half or full to read the rest. Swiping down from half past
+ *  the peek closes it as its ✕ does (`onClose`); a sheet with no `onClose`
+ *  cannot be closed by a swipe, and its floor is the peek.
  *
  *  It is dragged by its grab bar, or by a finger pulling down anywhere on a
  *  page that is scrolled to its top, as Logjam GPS's sheets are.
@@ -139,13 +139,13 @@ function BottomSheet({
    *  Absent where closing must not happen under the user: a tool whose ✕ asks
    *  first, or a map flow that has brought the sheet down. */
   onClose?: () => void;
-  /** The peek is a height of this sheet: a drawing tool, or a map flow, keeps it
-   *  low so the map is there to press. */
+  /** The peek is a height of this sheet: a drawing tool keeps it low so the
+   *  map is there to press. */
   peek?: boolean;
   /** The page's own title: the landmark's accessible name. */
   title: string;
   /** How much of the sheet shows at "peek", in px. The default is a title; a
-   *  page that keeps a readout at its peek (a drawing tool) asks for more. */
+   *  tool that keeps a readout at its peek asks for more. */
   peekReveal?: number;
   children: ReactNode;
 }) {

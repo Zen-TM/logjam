@@ -68,7 +68,7 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   mounted and inert under it (`aside#panel`, `.page`). The Map tab closes it,
   and a tab pressed again returns to its root. A tab root has no ×, and a
   page pushed from one has a back arrow and no ×; the More destinations keep
-  their × until More is a page of its own (`hasNoCloseOnPhone`).
+  their × (`hasNoCloseOnPhone`).
   One breakpoint: `useIsMobile()` for behaviour, `@media` for layout. A narrow
   branch changes the furniture, never a thing's landmark, name, roles or keys.
 - **Chrome over the map is placed from `--map-inset-left`** (CSS, from

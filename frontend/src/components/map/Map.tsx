@@ -829,7 +829,8 @@ function Map({
   panelOpen: boolean;
   /** A phone's page fills the screen over the map. The map's docked panels (a
    *  point, a gauge) are in the top layer, so they would stay over the page
-   *  after a key press on a tab, which is no outside press: they close. */
+   *  after a key press on a tab, which is no outside press: they close. Guard:
+   *  `e2e/phone-pages.spec.ts`. */
   pageCoversMap?: boolean;
   /** A form's own pick is armed: no tool may start over it. */
   toolsLocked?: boolean;

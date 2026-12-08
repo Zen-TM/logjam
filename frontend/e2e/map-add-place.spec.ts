@@ -152,10 +152,10 @@ test("the tool ends an armed Measure, and asks before it drops a route with poin
   await expect(draw).toHaveCount(0);
 });
 
-// Mutation: drop `setActivePanel(null)` from the tool: the page stays beside the
-// pick (it is still in the document), and a plan's bar crowds the pill. A
-// phone's page covers the map and its tools, so a phone reaches them through
-// the Map tab, which leaves the page first; a plan is a page there too.
+// Mutation (desktop only; a phone reaches the tools through the Map tab, which
+// already leaves the page): drop `setActivePanel(null)` from the tool: the page
+// stays beside the pick (it is still in the document), and a plan's bar crowds
+// the pill. A plan is a page on a phone, so no phone case has one open.
 for (const [device, viewport] of [
   ["desktop", { width: 1440, height: 900 }],
   ["phone", { width: 390, height: 844 }],

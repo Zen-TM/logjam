@@ -35,9 +35,9 @@
 }
 
 /* Narrow web: a page fills the phone above the tab bar, opaque, with the map
-   mounted and laid out beneath it (never display: none: its canvas needs a
-   size). Under the tab bar (z-index 5), over the map's chrome. A map flow
-   hides it without unmounting it, so its scroll and filters survive. */
+   mounted and laid out beneath it, because its canvas needs a size to draw
+   and to fly. Under the tab bar (z-index 5), over the map's chrome. A map
+   flow hides it without unmounting it, so its scroll and filters survive. */
 .page {
   position: fixed;
   inset: 0 0 var(--bottom-nav-height) 0;

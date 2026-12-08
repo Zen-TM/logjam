@@ -41,8 +41,8 @@ export const closeAsksFirst = (panel: PanelId | null) => panel === "way-draw";
 
 /** On a phone these are left by the tab bar or by their back arrow, so they
  *  wear no ×: a tab's root, and a page pushed from one. Logjam GPS draws none
- *  there either (`shared/DESIGN.md`). The More destinations keep theirs until
- *  More is a page of its own. */
+ *  there either (`shared/DESIGN.md`). The More destinations, and a plan's page
+ *  pushed from Plans, keep their ×. Guard: `panels.test.ts`. */
 const NO_CLOSE_ON_PHONE: readonly PanelId[] = [
   "places",
   "logs",
@@ -50,7 +50,6 @@ const NO_CLOSE_ON_PHONE: readonly PanelId[] = [
   "place-detail",
   "trip-detail",
   "way-detail",
-  "plan-detail",
 ];
 export const hasNoCloseOnPhone = (panel: PanelId | null) =>
   panel !== null && NO_CLOSE_ON_PHONE.includes(panel);

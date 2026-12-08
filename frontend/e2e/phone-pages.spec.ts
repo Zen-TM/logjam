@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { SEED_NAMES } from "../../api/prisma/seedNames";
 
 // A map flow on a phone hides the open page and brings it back: the page stays
 // mounted, so what the user had open in it (a filter sheet, a form's page) is
@@ -65,6 +66,7 @@ test("a form's Select on map hides the page, and the form returns over it", asyn
   const form = page.getByRole("dialog", { name: "Add a place" });
   await form.getByRole("button", { name: "Select on map" }).click();
   await expect(places).toBeHidden();
+  await expect(page.locator("#panel")).toHaveAttribute("inert", "");
 
   const canvas = (await page
     .locator("canvas.maplibregl-canvas")
@@ -109,4 +111,77 @@ test("a map point panel left open closes when a tab opens a page", async ({
     page.getByRole("heading", { level: 2, name: "Trips", exact: true }),
   ).toBeVisible();
   await expect(panel).toHaveCount(0);
+});
+
+// Layers is a popover over the map, in the top layer: a page that covers the
+// map closes it, as it does the point panel. Mutation: drop the
+// `setLayersOpen(false)` effect on `pageCoversMap`.
+test("Layers left open closes when a tab opens a page", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Zoom in" })).toBeEnabled({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Layers" }).click();
+  const layers = page.getByRole("dialog", { name: "Layers" });
+  await expect(layers).toBeVisible();
+  const places = page
+    .getByRole("navigation", { name: "Pages" })
+    .getByRole("button", { name: "Places" });
+  await places.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Places", exact: true }),
+  ).toBeVisible();
+  await expect(layers).toHaveCount(0);
+});
+
+// A page that opens from inside the map makes `main` inert under the focus that
+// opened it. Mutation: drop the focus effect on `pageCoversMap`: focus drops to
+// the document.
+test("a place chosen in the map's search by key lands focus in its page", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Zoom in" })).toBeEnabled({
+    timeout: 15_000,
+  });
+  const search = page.getByLabel("Search places and locations");
+  await search.fill(SEED_NAMES.claustral);
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.locator("#panel").getByRole("button", { name: "Back to Places" }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!document.activeElement?.closest("#panel")),
+    )
+    .toBe(true);
+  // And the skip link to the covered map is not offered.
+  await expect(page.getByRole("link", { name: "Skip to map" })).toHaveCount(0);
+});
+
+// A tab opens at its root, not the view the user was last on. Mutation: drop
+// the `setLogsView("logs")` in `handlePanelChange`: Trips reopens on Stats.
+test("Trips opens at its list from Stats, by the tab pressed again", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Zoom in" })).toBeEnabled({
+    timeout: 15_000,
+  });
+  const trips = page
+    .getByRole("navigation", { name: "Pages" })
+    .getByRole("button", { name: "Trips" });
+  await trips.click();
+  await page.getByRole("button", { name: "Trip stats" }).click();
+  await expect(
+    page.getByRole("button", { name: "Back to Trips" }),
+  ).toBeVisible();
+  await trips.click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Trips", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Trip stats" })).toBeVisible();
 });

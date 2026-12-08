@@ -139,12 +139,13 @@ renumber.
   back arrow at its top left, and keeps the × if the surface under it can
   close. A form has Cancel beside its submit; on Logjam GPS a form in a sheet
   is left by the sheet's ×, and its footer holds only the submit. A root tab
-  on a phone (Logjam GPS, Logjam Web at phone width) has neither. Never leave only a gesture, a system button or a
-  second press on a nav icon. One exemption: a map point panel on Logjam Web
-  at desktop width (a click opens its facts, a right-click opens it on Options)
-  has no ×; a press on the map outside it closes it and asks about no new
-  point, and Escape undoes one layer of it. At phone width it docks at the
-  bottom like Logjam GPS's sheet, with a title and a ×.
+  on a phone (Logjam GPS, Logjam Web at phone width) has neither. Never leave
+  only a gesture, a system button or a second press on a nav icon. One
+  exemption: a map point panel on Logjam Web at desktop width (a click opens
+  its facts, a right-click opens it on Options) has no ×; a press on the map
+  outside it closes it and asks about no new point, and Escape undoes one
+  layer of it. At phone width it docks at the bottom like Logjam GPS's sheet,
+  with a title and a ×.
 - **A dialog that asks nothing of the reader (a message, a rules list, a
   summary) closes by its × and by a Close button** in its footer.
 - **A tab opens at its root**, not the sub-page the user was last on.
