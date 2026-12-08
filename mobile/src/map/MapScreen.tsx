@@ -381,7 +381,7 @@ import { degreesPerDp } from "./scaleBar";
 import { stopSourcePress } from "./sourcePress";
 import { useConnectivity } from "./connectivity";
 import { rememberMapCamera } from "./lastCamera";
-import { rememberShownLayers } from "./shownLayers";
+import { forgetShownLayers, rememberShownLayers } from "./shownLayers";
 import {
   TerrainGroupLayers,
   terrainGroupLayerIds,
@@ -2768,6 +2768,7 @@ export function MapScreen({
       imports: visibleImports,
       geoPdfs: readyGeoPdfImports,
     });
+    return forgetShownLayers;
   }, [
     ownedFc,
     sharedFc,

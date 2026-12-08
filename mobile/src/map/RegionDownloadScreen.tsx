@@ -262,8 +262,9 @@ export function RegionDownloadScreen({
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [frame, setFrame] = useState<FrameInsets | null>(null);
   const [viewport, setViewport] = useState<FrameViewport | null>(null);
-  // For the grid's spacing, from the same settle event as the viewport.
-  const [zoom, setZoom] = useState(startZoom);
+  // For the grid's spacing, from the same settle event as the viewport. Not
+  // known before it when the camera fits a plan's area.
+  const [zoom, setZoom] = useState<number | null>(startArea ? null : startZoom);
   // Set while the free-space check is in flight, so a second tap can't enqueue
   // the same area twice.
   const [busy, setBusy] = useState(false);
@@ -487,11 +488,13 @@ export function RegionDownloadScreen({
     mine: readShownLayers(),
   }));
   const { tracks } = useTracks();
-  // Before the sources that read them mount (sharpenedArchives.ts).
-  useMemo(
-    () => serveSharpenedArchives(sharpenedAreas, areasEpoch),
-    [sharpenedAreas, areasEpoch],
-  );
+  // Before the sources that read them mount (sharpenedArchives.ts). Only a
+  // list that loaded: serving the empty one this screen starts with would drop
+  // the map's, which the map does not serve again until its own list changes.
+  useMemo(() => {
+    if (overlays.data && loadsAreas)
+      serveSharpenedArchives(sharpenedAreas, areasEpoch);
+  }, [overlays.data, loadsAreas, sharpenedAreas, areasEpoch]);
   // Online, as the basemap preview is, and with this phone's files: a GeoPDF
   // is drawn from nowhere else.
   const overlayCtx: ResolveContext = useMemo(
@@ -791,7 +794,7 @@ export function RegionDownloadScreen({
             showTracks={shown.mine?.tracks ?? false}
             onTrackPress={ignore}
           />
-          {shown.mgaGrid && viewport ? (
+          {shown.mgaGrid && viewport && zoom != null ? (
             <GridLayer bbox={viewport} zoom={zoom} />
           ) : null}
           <PlacePinsLayer

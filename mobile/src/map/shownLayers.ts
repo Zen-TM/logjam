@@ -6,7 +6,9 @@
 // A module store, as `lastCamera.ts` is and for the same reason: the save
 // screen is reached from the map, from Saved and from a plan.
 //
-// PRIVACY: in memory for the life of the process. Never persisted, never logged.
+// PRIVACY: in memory, never persisted, never logged; the sign-out wipe forgets
+// it (offline/wipeLocalData.ts; guard: wipeLocalData.test.ts, "forgets what the
+// map last drew").
 import type { GeoPdfImport } from "../geopdf/geoPdfImportsDb";
 import type { VectorImport } from "../imports/importsDb";
 import type { MirrorRoute } from "../sync/mirrorStore";
@@ -28,6 +30,10 @@ let shown: ShownLayers | null = null;
 
 export function rememberShownLayers(layers: ShownLayers): void {
   shown = layers;
+}
+
+export function forgetShownLayers(): void {
+  shown = null;
 }
 
 /** Null before the map has drawn — the preview then draws none of these. */
