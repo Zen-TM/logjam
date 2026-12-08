@@ -7,7 +7,7 @@ name: Mobile emulator
 #
 # Starts on every pull request and skips inside (the `changes` job), because a
 # required check must report on every PR: infra/scripts/check-required-checks.py.
-# Not required yet; #723 promotes it, by adding "emulator" to required_checks in
+# Required: "emulator" is in required_checks in
 # infra/terraform/envs/github/rulesets.tf.
 #
 # The flow is mobile/maestro/smoke.yaml and the driving logic is
