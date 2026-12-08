@@ -1,9 +1,14 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import type { Map as MapLibreMap, MapGeoJSONFeature } from "maplibre-gl";
+import { SEED_NAMES } from "../../api/prisma/seedNames";
 
 // A press on a pin or a line at phone width opens its verbs in a docked panel,
 // as Logjam GPS's options sheets do; on a desk it opens the page, as ever.
 
 const PHONE = { width: 390, height: 844 };
+
+/** What `loaded` leaves on the page. */
+type Mapped = Window & { __map: MapLibreMap };
 
 /** The map and the one thing it draws under a name, found through React: the
  *  app keeps no handle on the map for tests, and a canvas has no elements. */
@@ -16,14 +21,19 @@ async function loaded(page: Page) {
   await page.evaluate(() => {
     const el = document.querySelector(".maplibregl-map")!.parentElement!;
     const key = Object.keys(el).find((k) => k.startsWith("__reactFiber"))!;
-    // oxlint-disable-next-line typescript/no-explicit-any
-    let fiber: any = (el as any)[key];
+    type Fiber = {
+      memoizedState: {
+        memoizedState: { current?: MapLibreMap } | null;
+        next: Fiber["memoizedState"];
+      } | null;
+      return: Fiber | null;
+    };
+    let fiber = (el as unknown as Record<string, Fiber>)[key] as Fiber | null;
     while (fiber) {
       for (let hook = fiber.memoizedState; hook; hook = hook.next) {
         const ref = hook.memoizedState;
         if (ref?.current?.queryRenderedFeatures) {
-          // oxlint-disable-next-line typescript/no-explicit-any
-          (window as any).__map = ref.current;
+          (window as unknown as Mapped).__map = ref.current;
           return;
         }
       }
@@ -35,8 +45,7 @@ async function loaded(page: Page) {
 
 const settled = (page: Page) =>
   page.waitForFunction(() => {
-    // oxlint-disable-next-line typescript/no-explicit-any
-    const map = (window as any).__map;
+    const map = (window as unknown as Mapped).__map;
     return map.loaded() && !map.isMoving();
   });
 
@@ -54,21 +63,21 @@ async function bring(
   const pick = () =>
     page.evaluate(
       ([layers, name]) => {
-        // oxlint-disable-next-line typescript/no-explicit-any
-        const map = (window as any).__map;
+        const map = (window as unknown as Mapped).__map;
         const found = map
           .queryRenderedFeatures({
             layers: layers.filter((l) => map.getLayer(l)),
           })
-          // oxlint-disable-next-line typescript/no-explicit-any
-          .filter((f: any) => name === null || f.properties.name === name);
+          .filter(
+            (f: MapGeoJSONFeature) =>
+              name === null || f.properties.name === name,
+          );
         if (found.length === 0) return null;
         const g = found[0].geometry;
         if (g.type === "Point") return g.coordinates as [number, number];
         const pins = ["place-hit", "shared-place-hit"].filter((l) =>
           map.getLayer(l),
         );
-        // oxlint-disable-next-line typescript/no-explicit-any
         const clear = (c: [number, number]) => {
           const p = map.project(c);
           return (
@@ -81,8 +90,10 @@ async function bring(
             ).length === 0
           );
         };
-        // oxlint-disable-next-line typescript/no-explicit-any
-        const all = found.flatMap((f: any) => f.geometry.coordinates);
+        const all = found.flatMap(
+          (f: MapGeoJSONFeature) =>
+            (f.geometry as GeoJSON.LineString).coordinates,
+        );
         const middle = all[Math.floor(all.length / 2)];
         return (all.find(clear) ?? middle) as [number, number];
       },
@@ -95,16 +106,14 @@ async function bring(
   // At a zoom where lines are apart, then look again: a line is clipped to
   // the tiles in view.
   await page.evaluate(([lng, lat]) => {
-    // oxlint-disable-next-line typescript/no-explicit-any
-    const map = (window as any).__map;
+    const map = (window as unknown as Mapped).__map;
     map.jumpTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 12) });
   }, at!);
   await settled(page);
   at = (await pick()) ?? at;
   return page.evaluate(
     ([lng, lat, y]) => {
-      // oxlint-disable-next-line typescript/no-explicit-any
-      const map = (window as any).__map;
+      const map = (window as unknown as Mapped).__map;
       map.jumpTo({ center: [lng, lat] });
       const p = map.project([lng, lat]);
       map.panBy([0, p.y - y], { animate: false });
@@ -121,8 +130,7 @@ async function whereIs(page: Page, lng: number, lat: number) {
   await settled(page);
   return page.evaluate(
     ([lng, lat]) => {
-      // oxlint-disable-next-line typescript/no-explicit-any
-      const map = (window as any).__map;
+      const map = (window as unknown as Mapped).__map;
       const rect = map.getContainer().getBoundingClientRect();
       const q = map.project([lng, lat]);
       return { x: rect.left + q.x, y: rect.top + q.y };
@@ -167,7 +175,6 @@ async function fitPlace(page: Page, name: string) {
 }
 
 const PIN_LAYERS = ["place-hit"];
-const LINE_LAYERS = ["routes-hit", "standalone-tracks-hit", "place-tracks-hit"];
 
 test.describe("at phone width", () => {
   test.use({ viewport: PHONE });
@@ -178,9 +185,9 @@ test.describe("at phone width", () => {
     page,
   }) => {
     await loaded(page);
-    const pin = await bring(page, PIN_LAYERS, "Claustral Canyon", 760);
+    const pin = await bring(page, PIN_LAYERS, SEED_NAMES.claustral, 760);
     await page.mouse.click(pin.x, pin.y);
-    const sheet = page.getByRole("dialog", { name: "Claustral Canyon" });
+    const sheet = page.getByRole("dialog", { name: SEED_NAMES.claustral });
     await expect(sheet).toBeVisible();
     const list = await verbs(sheet);
     expect(list[0]).toBe("Open place");
@@ -203,7 +210,7 @@ test.describe("at phone width", () => {
     await sheet.getByRole("button", { name: "Open place" }).click();
     await expect(sheet).toBeHidden();
     await expect(
-      page.getByRole("complementary", { name: "Claustral Canyon" }),
+      page.getByRole("complementary", { name: SEED_NAMES.claustral }),
     ).toBeVisible();
   });
 
@@ -213,10 +220,10 @@ test.describe("at phone width", () => {
     page,
   }) => {
     await loaded(page);
-    const pin = await bring(page, PIN_LAYERS, "Claustral Canyon", 500);
+    const pin = await bring(page, PIN_LAYERS, SEED_NAMES.claustral, 500);
     await page.mouse.click(pin.x, pin.y);
     await page
-      .getByRole("dialog", { name: "Claustral Canyon" })
+      .getByRole("dialog", { name: SEED_NAMES.claustral })
       .getByRole("button", { name: "Edit place" })
       .click();
     await expect(page.getByRole("dialog", { name: /Edit/ })).toBeVisible();
@@ -303,9 +310,9 @@ test.describe("at phone width", () => {
   // Mutation: let the page cover the map without closing the sheet.
   test("the sheet closes when a tab opens a page", async ({ page }) => {
     await loaded(page);
-    const pin = await bring(page, PIN_LAYERS, "Claustral Canyon", 500);
+    const pin = await bring(page, PIN_LAYERS, SEED_NAMES.claustral, 500);
     await page.mouse.click(pin.x, pin.y);
-    const sheet = page.getByRole("dialog", { name: "Claustral Canyon" });
+    const sheet = page.getByRole("dialog", { name: SEED_NAMES.claustral });
     await expect(sheet).toBeVisible();
     await page.getByRole("button", { name: "Places", exact: true }).focus();
     await page.keyboard.press("Enter");
@@ -320,13 +327,13 @@ test.describe("at desktop width", () => {
 
   test("a press on a pin opens the page, with no sheet", async ({ page }) => {
     await loaded(page);
-    const pin = await bring(page, PIN_LAYERS, "Claustral Canyon", 450);
+    const pin = await bring(page, PIN_LAYERS, SEED_NAMES.claustral, 450);
     await page.mouse.click(pin.x, pin.y);
     await expect(
-      page.getByRole("complementary", { name: "Claustral Canyon" }),
+      page.getByRole("complementary", { name: SEED_NAMES.claustral }),
     ).toBeVisible();
     await expect(
-      page.getByRole("dialog", { name: "Claustral Canyon" }),
+      page.getByRole("dialog", { name: SEED_NAMES.claustral }),
     ).toHaveCount(0);
     await page.screenshot({ path: "/tmp/claude-1000/w7-desktop-pin.png" });
   });
