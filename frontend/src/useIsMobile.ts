@@ -22,8 +22,9 @@ export function useMediaQuery(query: string): boolean {
 }
 
 /** True on phone-sized viewports. Drives JS-only narrow behaviour that CSS
- *  can't express: the BottomSheet instead of the side panel, `fullScreen`
- *  dialogs, and collapsing the sheet during map-pick modes.
+ *  can't express: a page that fills the phone instead of the side panel, the
+ *  drawing tools' BottomSheet, `fullScreen` dialogs, and hiding the page
+ *  during map-pick modes.
  *
  *  While printing it keeps the screen's answer: paper is laid out wider than
  *  a phone (A4 is about 794 px), and flipping would remount the side panel

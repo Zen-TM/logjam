@@ -96,4 +96,55 @@ describe("the narrow tab bar", () => {
       expect(change).not.toHaveBeenCalled();
     },
   );
+
+  // Mutation: put the toggle back on narrow: pressing the lit tab then closes
+  // the page to the Map instead of returning to its root.
+  it("returns a lit tab to its root instead of closing the page", () => {
+    narrow.on = true;
+    const change = vi.fn();
+    render(
+      <NavRail
+        activePanel="place-detail"
+        onPanelChange={change}
+        badgeCounts={{}}
+      />,
+    );
+    // A place's page lights Places, not Map.
+    expect(
+      screen
+        .getByRole("button", { name: "Places" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      screen.getByRole("button", { name: "Map" }).getAttribute("aria-current"),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Places" }));
+    expect(change).toHaveBeenCalledWith("places");
+  });
+
+  it("lights More for a page that lives in it", () => {
+    narrow.on = true;
+    render(
+      <NavRail
+        activePanel="plan-detail"
+        onPanelChange={() => {}}
+        badgeCounts={{}}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "More" }).getAttribute("data-active"),
+    ).toBe("true");
+  });
+});
+
+describe("the desktop rail", () => {
+  // Mutation: make the toggle always open, so the rail's pressed icon stays.
+  it("closes the open page when its icon is pressed again", () => {
+    const change = vi.fn();
+    render(
+      <NavRail activePanel="places" onPanelChange={change} badgeCounts={{}} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Places/ }));
+    expect(change).toHaveBeenCalledWith(null);
+  });
 });

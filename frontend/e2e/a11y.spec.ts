@@ -2106,7 +2106,7 @@ test.describe("narrow web", () => {
     ).toBeFocused();
     await expectNoViolations(page);
 
-    // New place at phone width: the sheet steps aside for the pick, then the
+    // New place at phone width: the page steps aside for the pick, then the
     // form fills the screen. Closed unsaved.
     await page.getByRole("button", { name: "Back to people" }).click();
     await page.getByRole("radio", { name: /^Map/ }).click();
@@ -2336,7 +2336,10 @@ test.describe("narrow web", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("the bottom sheet is a named landmark whose height the keyboard sets", async ({
+  // A page fills the phone above the tab bar; the map under it is inert.
+  // Mutations that turn it red: give `.page` a height of its own (it stops at
+  // the tab bar's top edge only by `inset`), or drop `inert` from `main`.
+  test("a page is a named landmark that fills the phone above the tab bar, and the map under it is inert", async ({
     page,
   }) => {
     await openApp(page);
@@ -2351,27 +2354,28 @@ test.describe("narrow web", () => {
     });
     await expectNoViolations(page, "aside");
 
-    // The grab bar answers the arrows, or "full" is a height only a pointer can
-    // ask for. Asserted through the sheet's own geometry, because a slider that
-    // relabels itself without moving anything is the failure worth catching.
-    const height = page.getByRole("slider", { name: "Panel height" });
-    await height.focus();
-    await expect(height).toHaveAttribute("aria-valuetext", "Half height");
-    const topAt = async () => (await sheet.boundingBox())!.y;
-    const half = await topAt();
+    const tabs = (await page
+      .getByRole("navigation", { name: "Pages" })
+      .boundingBox())!;
+    const fill = (await sheet.boundingBox())!;
+    expect(fill).toMatchObject({ x: 0, y: 0, width: 390 });
+    expect(fill.y + fill.height).toBe(tabs.y);
 
-    await page.keyboard.press("ArrowUp");
-    await expect(height).toHaveAttribute("aria-valuetext", "Full height");
-    await expect.poll(topAt).toBeLessThan(half);
-
-    // It clamps rather than wrapping: the tallest is the end of the road.
-    await page.keyboard.press("ArrowUp");
-    await expect(height).toHaveAttribute("aria-valuetext", "Full height");
-
-    // And it has no peek: half is the lowest the keys go.
-    await page.keyboard.press("Home");
-    await expect(height).toHaveAttribute("aria-valuetext", "Half height");
-    await expect.poll(topAt).toBe(half);
+    // No grab bar, no snaps: it is a page, not a sheet.
+    await expect(
+      page.getByRole("slider", { name: "Panel height" }),
+    ).toHaveCount(0);
+    // The map is mounted and laid out, and out of reach.
+    const main = page.locator("#main-content");
+    await expect(main).toHaveAttribute("inert", "");
+    expect((await page.locator("#map").boundingBox())!.height).toBeGreaterThan(
+      600,
+    );
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: "Map" })
+      .click();
+    await expect(main).not.toHaveAttribute("inert");
   });
 
   // Narrow web has Logjam GPS's tab bar. Mutation that turns it red: drop the
@@ -2397,30 +2401,6 @@ test.describe("narrow web", () => {
     await map.click();
     await expect(page.locator("aside")).toHaveCount(0);
     await expect(map).toHaveAttribute("aria-current", "page");
-  });
-
-  // Mutation that turns it red: stop the grab bar's release from closing.
-  test("swiping a panel down closes it and leaves the map to use", {
-    tag: SCHEME_FREE,
-  }, async ({ page }) => {
-    await openApp(page);
-    await expect(page.getByRole("button", { name: "Zoom in" })).toBeEnabled();
-    await page.getByRole("button", { name: "Places", exact: true }).click();
-    const sheet = page.getByRole("complementary", { name: "Places" });
-    await expect(sheet).toBeVisible();
-
-    const grip = (await page
-      .getByRole("slider", { name: "Panel height" })
-      .boundingBox())!;
-    const x = grip.x + grip.width / 2;
-    const y = grip.y + grip.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + 150, { steps: 6 });
-    await page.mouse.move(x, 844, { steps: 6 });
-    await page.mouse.up();
-
-    await expect(sheet).toHaveCount(0);
     // The map answers: its zoom control works and nothing covers the canvas.
     await page.getByRole("button", { name: "Zoom in" }).click();
     const canvas = (await page
@@ -2434,40 +2414,16 @@ test.describe("narrow web", () => {
     expect(covered).toBe(false);
   });
 
-  // The pull is a touch on the list, not the grab bar. Mutation that turns it
-  // red: remove the content's touch listeners from BottomSheet.tsx.
-  test("pulling down on a list scrolled to its top closes the panel", {
-    tag: SCHEME_FREE,
-  }, async ({ page }) => {
-    await openApp(page);
-    await page.getByRole("button", { name: "Places", exact: true }).click();
-    const sheet = page.getByRole("complementary", { name: "Places" });
-    const row = sheet.locator("[data-place-id]").first();
-    await expect(row).toBeVisible({ timeout: 15_000 });
-
-    const at = (await row.boundingBox())!;
-    const x = at.x + at.width / 2;
-    const cdp = await page.context().newCDPSession(page);
-    const touch = (type: string, y?: number) =>
-      cdp.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints: y === undefined ? [] : [{ x, y }],
-      });
-    await touch("touchStart", at.y);
-    for (let y = at.y; y < 840; y += 40) await touch("touchMove", y);
-    await touch("touchEnd");
-
-    await expect(sheet).toHaveCount(0);
-  });
-
-  // A finger-sized hit area on the grab bar, whatever the pointer, grown upward
-  // so it never covers the page. Mutation that turns it red: shrink `::after`
+  // A finger-sized hit area on the grab bar of a drawing tool's sheet, whatever
+  // the pointer, grown upward so it never covers the page. Mutation that turns it red: shrink `::after`
   // back to `--control-lg` (36px for a mouse), or grow it down into the hero.
   test("the grab bar is 44px to hit, and never covers the page's first button", {
     tag: SCHEME_FREE,
   }, async ({ page }) => {
     await openApp(page);
-    await page.getByRole("button", { name: "Places", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+    await page.getByRole("button", { name: "Tools", exact: true }).click();
+    await page.getByRole("button", { name: "Measure distance" }).click();
     const grip = (await page
       .getByRole("slider", { name: "Panel height" })
       .boundingBox())!;
@@ -2491,49 +2447,66 @@ test.describe("narrow web", () => {
     await expect(page.locator("aside")).toHaveCount(0);
   });
 
-  // Every narrow page has a ✕ that closes it. Mutation that turns it red: draw a
-  // `Hero` with `onClose={null}` on any of them.
-  test("every panel closes by its Close button", { tag: SCHEME_FREE }, async ({
-    page,
-  }) => {
+  // A tab's root has neither a back arrow nor a ✕, and a page pushed from it
+  // has the arrow and no ✕, as on Logjam GPS; the More destinations, and a plan's
+  // page pushed from Plans, keep their ✕. Mutations that turn it red: give
+  // Places' hero a ✕, or draw a detail page's hero without its back arrow.
+  test("every pushed page has a back arrow and no ×; tab roots have neither", {
+    tag: SCHEME_FREE,
+  }, async ({ page }) => {
     await openApp(page);
     const aside = page.locator("aside");
-    const pages: [string, boolean][] = [
-      ["Places", false],
-      ["Trips", false],
-      ["Ways", false],
-      ["Plans", true],
-      ["Inbox", true],
-      ["Friends", true],
-      ["Settings", true],
-      ["Account", true],
-    ];
-    for (const [name, inMore] of pages) {
-      if (inMore) {
-        await page.getByRole("button", { name: /^More/ }).click();
-        await page
-          .getByRole("menuitem", { name: new RegExp(`^${name}`) })
-          .click();
-      } else {
-        await page
-          .getByRole("button", { name: new RegExp(`^${name}`) })
-          .click();
-      }
-      const close = aside.getByRole("button", { name: "Close", exact: true });
-      await expect(close, name).toBeVisible({ timeout: 15_000 });
-      await close.click();
-      await expect(aside, name).toHaveCount(0);
+    const close = aside.getByRole("button", { name: "Close", exact: true });
+    for (const name of ["Places", "Trips", "Ways"]) {
+      await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+      await expect(
+        aside.getByRole("heading", { level: 2, name, exact: true }),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(close, name).toHaveCount(0);
     }
 
-    // A page opened from a row.
+    // A page opened from a row: the arrow, no ✕, and Places lit under it.
     await page.getByRole("button", { name: "Places", exact: true }).click();
     await aside
       .getByRole("button", { name: SEED_NAMES.claustral, exact: true })
       .click();
-    const close = aside.getByRole("button", { name: "Close", exact: true });
+    await expect(
+      aside.getByRole("button", { name: "Back to Places" }),
+    ).toBeVisible();
+    await expect(close).toHaveCount(0);
+    await expect(
+      page.getByRole("navigation", { name: "Pages" }).getByRole("button", {
+        name: "Places",
+      }),
+    ).toHaveAttribute("aria-current", "page");
+    await aside.getByRole("button", { name: "Back to Places" }).click();
+    await expect(
+      aside.getByRole("heading", { level: 2, name: "Places", exact: true }),
+    ).toBeVisible();
+
+    // A plan's page keeps its ✕ beside the arrow, as Plans does.
+    await page.getByRole("button", { name: /^More/ }).click();
+    await page.getByRole("menuitem", { name: /^Plans/ }).click();
+    await aside
+      .getByRole("button", { name: SEED_NAMES.planWollangambe, exact: true })
+      .click();
+    await expect(
+      aside.getByRole("button", { name: "Back to plans" }),
+    ).toBeVisible({ timeout: 15_000 });
     await expect(close).toBeVisible();
     await close.click();
     await expect(aside).toHaveCount(0);
+
+    // A More destination still closes by its ✕.
+    for (const name of ["Plans", "Inbox", "Friends", "Settings", "Account"]) {
+      await page.getByRole("button", { name: /^More/ }).click();
+      await page
+        .getByRole("menuitem", { name: new RegExp(`^${name}`) })
+        .click();
+      await expect(close, name).toBeVisible({ timeout: 15_000 });
+      await close.click();
+      await expect(aside, name).toHaveCount(0);
+    }
   });
 
   // The route tool's ✕ asks before it discards a line, so a swipe bottoms out at

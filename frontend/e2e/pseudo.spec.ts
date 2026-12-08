@@ -341,8 +341,12 @@ test("every main screen reads in the pseudo-language, bar the listed text", asyn
       });
     };
     const close = async () => {
+      // A phone's page has no ×: the Map tab leaves it.
       if (narrow)
-        await aside.getByRole("button", { name: named("Close") }).click();
+        await page
+          .getByRole("navigation")
+          .getByRole("button", { name: named("Map") })
+          .click();
     };
 
     await open("Places", false);

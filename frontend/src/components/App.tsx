@@ -48,7 +48,12 @@ import type {
   ScopedCustomFieldDef,
   StandaloneFile,
 } from "@logjam/shared";
-import { PANEL_TITLES, type LogsView, type PanelId } from "./sidebar/panels";
+import {
+  isDraftPanel,
+  PANEL_TITLES,
+  type LogsView,
+  type PanelId,
+} from "./sidebar/panels";
 import {
   usePlaces,
   usePlaceTracks,
@@ -236,6 +241,20 @@ function App() {
     null,
   );
   const [activePanel, setActivePanel] = useState<PanelId | null>(null);
+  // The panel is a landmark to skip to only beside the map: a phone's page
+  // fills the screen, and is left by the tab bar.
+  const isNarrow = useIsMobile();
+  // A flow that needs the map (a pick, a frame, a box) clears the page beside
+  // the map on a desk. On a phone the page stays mounted and hides for the
+  // flow (`hiddenForMap`), so it is there, as it was, when the flow ends. A
+  // drawing tool's sheet is not a page: starting a flow still closes it.
+  const leavePageForMap = useCallback(
+    () =>
+      setActivePanel((panel) =>
+        isNarrow && !isDraftPanel(panel) ? panel : null,
+      ),
+    [isNarrow],
+  );
   // The plan whose page is open.
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   // "Start a trip log from this plan": the trip form, pre-filled.
@@ -744,9 +763,9 @@ function App() {
   const [mapBounds, setMapBounds] = useState<TBbox | null>(null);
 
   const startFilterAreaSelection = useCallback(() => {
-    setActivePanel(null);
+    leavePageForMap();
     setSelectingFilterArea(true);
-  }, []);
+  }, [leavePageForMap]);
 
   const cancelFilterAreaSelection = useCallback(() => {
     setSelectingFilterArea(false);
@@ -760,18 +779,24 @@ function App() {
   }, [activePanel]);
 
   // Leaving a detail page via the NavRail drops what it was showing.
-  const handlePanelChange = useCallback((panel: PanelId | null) => {
-    if (panel !== "place-detail") {
-      setSelectedPlaceID(null);
-    }
-    if (panel !== "trip-detail") {
-      setSelectedTripLogId(null);
-    }
-    if (panel !== "plan-detail") {
-      setSelectedPlanId(null);
-    }
-    setActivePanel(panel);
-  }, []);
+  const handlePanelChange = useCallback(
+    (panel: PanelId | null) => {
+      if (panel !== "place-detail") {
+        setSelectedPlaceID(null);
+      }
+      if (panel !== "trip-detail") {
+        setSelectedTripLogId(null);
+      }
+      if (panel !== "plan-detail") {
+        setSelectedPlanId(null);
+      }
+      // A tab opens at its root, not the view the user was last on: a phone
+      // returns Trips from Stats. Desktop keeps the view it remembers.
+      if (panel === "logs" && isNarrow) setLogsView("logs");
+      setActivePanel(panel);
+    },
+    [isNarrow, setLogsView],
+  );
 
   // When closing the panel
   const handlePanelClose = useCallback(() => {
@@ -1458,9 +1483,42 @@ function App() {
     else setActivePanel(null);
   });
   const toolArmed = measuring || drawingRoute;
-  // The panel is a landmark to skip to only beside the map: a phone has a sheet.
-  const isNarrow = useIsMobile();
   const escapable = toolArmed || pickingCoords;
+
+  // Any map-selection flow needs the page out of the way so the map is
+  // tappable. A phone hides it (and drops a drawing tool's sheet to its peek)
+  // until the flow ends.
+  const mapInteractionActive =
+    pickingCoords ||
+    selectingFilterArea ||
+    selectingGeoPdfExtent ||
+    selectingTopoBbox ||
+    selectingExportBox;
+
+  const pageCoversMap =
+    isNarrow &&
+    activePanel !== null &&
+    !isDraftPanel(activePanel) &&
+    !mapInteractionActive;
+
+  // A page that opens from inside the map (a search hit, Enter on a pin, the
+  // weather bar) makes `main` inert under the focus that opened it: focus goes
+  // to the page, or it would drop to the document.
+  const wasCovering = useRef(false);
+  useEffect(() => {
+    const opened = pageCoversMap && !wasCovering.current;
+    wasCovering.current = pageCoversMap;
+    if (!opened) return;
+    const focused = document.activeElement;
+    if (
+      focused === document.body ||
+      focused?.closest("#main-content") ||
+      !focused?.isConnected
+    )
+      requestAnimationFrame(() => document.getElementById("panel")?.focus());
+  }, [pageCoversMap]);
+  // Layers is a popover over the map: a page that covers the map closes it.
+  if (pageCoversMap && layersOpen) setLayersOpen(false);
   useEffect(() => {
     if (!escapable) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1835,7 +1893,7 @@ function App() {
     // No dialog has chosen yet: it will open on the layer it seeds from the
     // map's, so that is the one the frame is drawn on.
     setGeoPdfFramingLayer(seedBaseLayer(activeLayerId, bounds));
-    setActivePanel(null);
+    leavePageForMap();
     setSelectingGeoPdfExtent(true);
   };
 
@@ -1869,7 +1927,7 @@ function App() {
       onSelect: () => {
         if (pickingCoords) return;
         const pick = () => {
-          setActivePanel(null);
+          leavePageForMap();
           setToolPick(true);
           startPickingCoords((latitude, longitude) => {
             setAddPlaceAt({ latitude, longitude });
@@ -1900,15 +1958,6 @@ function App() {
       unavailable: sharpenUnavailable(sharpenFor(null)) ?? undefined,
     },
   };
-  // Mobile: any map-selection flow needs the bottom sheet out of the way so the
-  // map is tappable. Collapses the sheet to peek; restored when the flow ends.
-  const mapInteractionActive =
-    pickingCoords ||
-    selectingFilterArea ||
-    selectingGeoPdfExtent ||
-    selectingTopoBbox ||
-    selectingExportBox;
-
   return (
     <CurrentUserIdContext.Provider value={currentUser?.id ?? null}>
       <div className={classes.app}>
@@ -1924,10 +1973,12 @@ function App() {
             }}
           >{t`Skip to panel`}</a>
         )}
-        <a
-          href="#main-content"
-          className={classes.skipLink}
-        >{t`Skip to map`}</a>
+        {!pageCoversMap && (
+          <a
+            href="#main-content"
+            className={classes.skipLink}
+          >{t`Skip to map`}</a>
+        )}
         <TopoDialog
           open={showTopo}
           onClose={() => {
@@ -1973,7 +2024,7 @@ function App() {
             setGeoPdfInitialExtent(extent);
             setGeoPdfInitialScale(scale);
             setShowGeoPdf(false);
-            setActivePanel(null);
+            leavePageForMap();
             setBoxPick((pick) => endBox(pick, "export"));
             setSelectingGeoPdfExtent(true);
           }}
@@ -1990,7 +2041,7 @@ function App() {
           areaSeed={exportAreaSeed}
           onPickArea={() => {
             setShowGeoPdf(false);
-            setActivePanel(null);
+            leavePageForMap();
             setBoxPick((pick) => armBox(pick, "export"));
           }}
           pendingArea={pendingExportBox}
@@ -2010,7 +2061,11 @@ function App() {
             activePanel={activePanel}
             onClose={handlePanelClose}
             onTopoFlyTarget={setTopoFlyTarget}
-            onShowSharpened={() => openLayers("sharpened")}
+            onShowSharpened={() => {
+              // Layers is over the map, which a phone's page covers.
+              if (isNarrow) setActivePanel(null);
+              openLayers("sharpened");
+            }}
             logsView={logsView}
             onLogsViewChange={setLogsView}
             onStartDrawingRoute={() => startDrawingRoute()}
@@ -2271,10 +2326,13 @@ function App() {
             onPlaceCustomFieldDefsChange={setPlaceCustomFieldDefs}
             placeTypes={placeTypes}
             onPlaceTypesChange={setPlaceTypes}
-            collapseToPeek={mapInteractionActive}
+            hiddenForMap={mapInteractionActive}
           />
         </div>
-        <main id="main-content" className={classes.main}>
+        {/* A phone's page covers the map; the map stays mounted under it but is
+          out of reach of the keyboard and of assistive tech. A drawing tool's
+          sheet and a map flow leave it live. */}
+        <main id="main-content" className={classes.main} inert={pageCoversMap}>
           <h1 className={classes.visuallyHidden}>{t`Logjam place map`}</h1>
           <Map
             filters={planOnMap ? emptyFilters : filters}
@@ -2425,6 +2483,7 @@ function App() {
             // the map is measured from its own edge then: the pick's pill and
             // Cancel centre on what shows. (A topo pick leaves it up.)
             panelOpen={activePanel !== null && !dimUI}
+            pageCoversMap={pageCoversMap}
             toolsLocked={pickingCoords && !toolPick}
             sheetOpen={sidebarSheetOpen}
             placeHighlight={placeHighlight}
