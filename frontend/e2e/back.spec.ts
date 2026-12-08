@@ -143,6 +143,38 @@ test.describe("at phone width", () => {
     await expect(page.locator("#panel")).toHaveCount(0);
   });
 
+  // More is a page and its destinations have a back arrow to it, drawn by the
+  // panel (`PanelBackContext`), not by the page. Mutation: register the Hero's
+  // layer for its own `onBack` only (`!!onBack`): Back from Settings then goes
+  // to the Map and skips More.
+  test("Back walks More, Settings and a sub-page one layer at a time", async ({
+    page,
+  }) => {
+    await start(page);
+    await tabs(page).getByRole("button", { name: /^More/ }).click();
+    await expect(aside(page, "More")).toBeVisible();
+    await aside(page, "More")
+      .getByRole("button", { name: "Settings", exact: true })
+      .click();
+    await expect(aside(page, "Settings")).toBeVisible();
+    await aside(page, "Settings").locator("[data-row-open]").first().click();
+    await expect(
+      aside(page, "Settings").getByRole("button", {
+        name: "Back to Settings",
+      }),
+    ).toBeVisible();
+
+    await back(page);
+    await expect(
+      aside(page, "Settings").getByRole("button", { name: "Back to More" }),
+    ).toBeVisible();
+    await back(page);
+    await expect(aside(page, "More")).toBeVisible();
+    await expect(lit(page)).toHaveAccessibleName(/^More/);
+    await back(page);
+    await expect(page.locator("#panel")).toHaveCount(0);
+  });
+
   // Mutation: stop `stackAfterOpen` clearing the stack for a root.
   test("a tab press forgets the stack: Back from its root is the Map", async ({
     page,
