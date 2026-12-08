@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { metersPerPixel } from "./mapZoom.js";
 
@@ -25,5 +26,22 @@ describe("metersPerPixel", () => {
       /latitude out of range/,
     );
     expect(() => metersPerPixel(0, -1)).toThrow(/zoom out of range/);
+  });
+});
+
+describe("FLY_TO_ZOOM", () => {
+  const read = (rel: string) =>
+    readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
+
+  it("is what every single-point fly-to on both clients ends at", () => {
+    const web = read("frontend/src/components/map/Map.tsx");
+    const flights = [...web.matchAll(/\.flyTo\(\{[^}]*?zoom:\s*([^,\n]+),/g)];
+    expect(flights.length).toBeGreaterThanOrEqual(4);
+    for (const f of flights) expect(f[1]).toBe("FLY_TO_ZOOM");
+
+    const gps = read("mobile/src/map/MapScreen.tsx");
+    expect(gps).toMatch(
+      /handleSelectPlace = useCallback\([^]*?zoom: FLY_TO_ZOOM,/,
+    );
   });
 });

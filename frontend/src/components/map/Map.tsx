@@ -247,6 +247,7 @@ import {
   type SlopeBand,
   type VectorStyleSettings,
   metersPerPixel,
+  FLY_TO_ZOOM,
 } from "@logjam/shared";
 
 // How long after touching a vertex handle the map ignores its own click. Long
@@ -3441,7 +3442,7 @@ function Map({
     if (isValidLatitude(flyToPlace.lat) && isValidLongitude(flyToPlace.lng)) {
       mapRef.current.flyTo({
         center: [flyToPlace.lng, flyToPlace.lat],
-        zoom: 16,
+        zoom: FLY_TO_ZOOM,
         duration: 1500,
         // Centred in what the narrow sheet leaves, not behind it. An offset,
         // not `padding`: MapLibre keeps a flyTo's padding on the camera, and
@@ -3880,7 +3881,7 @@ function Map({
               else
                 mapRef.current?.flyTo({
                   center: [place.longitude, place.latitude],
-                  zoom: 13,
+                  zoom: FLY_TO_ZOOM,
                   duration: 1200,
                 });
             }}
@@ -3890,14 +3891,14 @@ function Map({
               mapRef.current?.once("moveend", () => setGaugeId(gauge.id));
               mapRef.current?.flyTo({
                 center: [gauge.lon, gauge.lat],
-                zoom: 13,
+                zoom: FLY_TO_ZOOM,
                 duration: 1200,
               });
             }}
             onSelectLocation={(lat, lon) =>
               mapRef.current?.flyTo({
                 center: [lon, lat],
-                zoom: 13,
+                zoom: FLY_TO_ZOOM,
                 duration: 1200,
               })
             }
