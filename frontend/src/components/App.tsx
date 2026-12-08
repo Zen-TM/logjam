@@ -10,6 +10,7 @@ import { CurrentUserIdContext } from "../CurrentUserIdContext";
 import { useIsMobile } from "../useIsMobile";
 import NavRail from "./sidebar/NavRail";
 import MorePanel from "./sidebar/panels/MorePanel";
+import { plansForMore } from "./sidebar/navItems";
 import SidebarPanel from "./sidebar/SidebarPanel";
 import Map, { type SnapMode } from "./map/Map";
 import {
@@ -2228,12 +2229,7 @@ function App() {
                   inbox: unreadCount,
                   plans: tripPlansBadgeCount(plans),
                 }}
-                // A list that failed to load is not an empty one ("Nothing planned").
-                plans={
-                  plansLoaded && !(plansError && plans.length === 0)
-                    ? plans
-                    : null
-                }
+                plans={plansForMore(plans, plansLoaded, plansError)}
                 onOpen={handlePanelChange}
               />
             }

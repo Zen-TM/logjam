@@ -8,6 +8,7 @@ import {
 } from "@logjam/shared";
 import {
   partitionNavItems,
+  plansForMore,
   tabOf,
   NAV_ITEMS_FOR_TEST,
   type NavItem,
@@ -141,5 +142,22 @@ describe("a panel's title is the nav rail's word", () => {
     ["plans", TRIP_PLANS_LIST.title],
   ] as const)("%s", (id, title) => {
     expect(ALL_ITEMS.find((item) => item.id === id)?.label).toBe(title);
+  });
+});
+
+// Mutation: drop the error clause (a failed load then reads "Nothing planned"
+// on More's Plans row), or the loaded clause (a list not yet fetched does).
+describe("plansForMore", () => {
+  it("hides the list until it has loaded", () => {
+    expect(plansForMore([], false, null)).toBeNull();
+  });
+
+  it("hides an empty list that failed to load", () => {
+    expect(plansForMore([], true, "Couldn't load plans")).toBeNull();
+  });
+
+  it("keeps a list that has rows, or that is empty and well", () => {
+    expect(plansForMore([1], true, "refresh failed")).toEqual([1]);
+    expect(plansForMore([], true, null)).toEqual([]);
   });
 });

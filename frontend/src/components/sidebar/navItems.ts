@@ -89,4 +89,14 @@ const TAB_OF: Record<PanelId, NavTab> = {
 export const tabOf = (panel: PanelId | null): NavTab =>
   panel === null ? "map" : TAB_OF[panel];
 
+/** The plans list as More's Plans row may read it: null until it has loaded,
+ *  and when the load failed with nothing to show, since a failed list is not an
+ *  empty one ("Nothing planned"). */
+export const plansForMore = <T>(
+  plans: readonly T[],
+  loaded: boolean,
+  error: string | null,
+): readonly T[] | null =>
+  loaded && !(error && plans.length === 0) ? plans : null;
+
 export const NAV_ITEMS_FOR_TEST = { ALL_ITEMS, PAGE_ITEMS, PERSONAL_ITEMS };

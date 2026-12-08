@@ -213,7 +213,7 @@ export function Row({
   trailing?: ReactNode;
   /** How many are waiting on this row, drawn before `trailing`. A count is a
    *  badge, never the subtitle; zero is absent. Word it for assistive tech in
-   *  `aria-label` ("Inbox, 3 unread"). */
+   *  `accessibleLabel` ("Inbox, 3 unread"). */
   badge?: number;
   /** Controls that answer the row (Accept, Decline), on a line of their own
    *  INSIDE the card, under the text. Below the card they read as a caption
