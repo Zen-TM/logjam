@@ -255,6 +255,70 @@ test.describe("at phone width", () => {
     await expect(sheet).toBeVisible();
   });
 
+  // A flow has the map to itself, so the tab bar cannot swap the page hidden
+  // under it, with a pointer or the keyboard. The topo box pick has a Cancel,
+  // which Back is. Mutation: drop `inert` from NavRail's narrow <nav> (the tab
+  // press then swaps the page mid-flow); drop `cancelTopoBox` from the map's
+  // `onBboxCancelled` (there is then no way out but the area).
+  test("a topo box pick leaves the tab bar inert, and Cancel and Back both end it", async ({
+    page,
+  }) => {
+    await start(page);
+    // The dialog draws no area on a phone ("easier on a bigger screen"), so the
+    // pick is armed wide and the window narrowed under it, as a rotation would.
+    const arm = async (first: boolean) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const dialog = page.locator("dialog[open]");
+      // The dialog comes back where it was (the instructions), so only the
+      // first arming opens it.
+      if (first) {
+        await page.getByRole("button", { name: "Tools", exact: true }).click();
+        await page.getByRole("button", { name: /^Sharpen an area/ }).click();
+        await dialog
+          .getByRole("button", {
+            name: "Haven't got one? Order LiDAR from ELVIS",
+          })
+          .click();
+      }
+      await dialog.getByRole("button", { name: "Draw the area" }).click();
+      await expect(dialog).toBeHidden();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(page.getByText(/(Tap|Click) to set a corner/)).toBeVisible();
+    };
+    const dialog = page.locator("dialog[open]");
+
+    await arm(true);
+    await expect(tabs(page)).toHaveAttribute("inert", "");
+    await tabs(page).getByRole("button", { name: "Places" }).click({
+      force: true,
+    });
+    await expect(page.locator("#panel")).toHaveCount(0);
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(tabs(page)).not.toHaveAttribute("inert");
+    await arm(false);
+    await back(page);
+    await expect(dialog).toBeVisible();
+    await expect(page.getByText(/(Tap|Click) to set a corner/)).toBeHidden();
+  });
+
+  test("drawing a filter area leaves the tab bar inert", async ({ page }) => {
+    await start(page);
+    await tabs(page).getByRole("button", { name: "Places" }).click();
+    const places = aside(page, "Places");
+    await places
+      .getByRole("button", { name: /Sort and filter|Filter/ })
+      .first()
+      .click();
+    await places
+      .getByRole("region", { name: "Sort and filter" })
+      .getByRole("button", { name: "Draw on map" })
+      .click();
+    await expect(tabs(page)).toHaveAttribute("inert", "");
+    await back(page);
+    await expect(tabs(page)).not.toHaveAttribute("inert");
+  });
+
   // The docked point panel is a sheet over the map: Back closes it, as Escape.
   // Mutation: drop `useBackLayer` from `Popover`.
   test("Back closes the map's point panel and stays on the Map", async ({

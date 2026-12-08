@@ -1593,15 +1593,16 @@ function App() {
     setBoxPick((pick) => endBox(pick, "export"));
     setShowGeoPdf(true);
   };
+  const cancelTopoBox = () => {
+    setBoxPick((pick) => endBox(pick, "topo"));
+    setShowTopo(true);
+  };
   const cancelMapMode = () => {
     if (pickingCoords) cancelPickingCoords();
     else if (selectingFilterArea) cancelFilterAreaSelection();
     else if (selectingGeoPdfExtent) cancelGeoPdfExtent();
     else if (selectingExportBox) cancelExportBox();
-    else if (selectingTopoBbox) {
-      setBoxPick((pick) => endBox(pick, "topo"));
-      setShowTopo(true);
-    }
+    else if (selectingTopoBbox) cancelTopoBox();
   };
 
   // Escape closes one layer per press. A map flow (a pick, a frame, a box) is
@@ -2239,6 +2240,7 @@ function App() {
           <NavRail
             activePanel={activePanel}
             litTab={litTab(pageStack, activePanel)}
+            inert={mapInteractionActive}
             onPanelChange={handlePanelChange}
             badgeCounts={{
               inbox: unreadCount,
@@ -2664,7 +2666,7 @@ function App() {
               setShowTopo(true);
             }}
             onBboxCancelled={
-              boxFor(boxPick) === "export" ? cancelExportBox : undefined
+              boxFor(boxPick) === "export" ? cancelExportBox : cancelTopoBox
             }
             onBasemapHealth={setBasemapHealth}
             topoLayers={mapTopoLayers}

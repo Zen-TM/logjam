@@ -182,6 +182,20 @@ describe("the narrow tab bar", () => {
     expect(change).toHaveBeenCalledWith(null);
   });
 
+  // Mutation: drop `inert={inert}` from the narrow <nav>.
+  it("is inert while a map flow has the map", () => {
+    narrow.on = true;
+    render(
+      <NavRail
+        activePanel="places"
+        inert
+        onPanelChange={() => {}}
+        badgeCounts={{}}
+      />,
+    );
+    expect(screen.getByRole("navigation").hasAttribute("inert")).toBe(true);
+  });
+
   it("leaves a lit Map alone with nothing open or a drawing tool peeked", () => {
     narrow.on = true;
     const change = vi.fn();

@@ -93,7 +93,9 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
 - **Narrow, any other map flow hides the page, never closes it** (a pick, a
   filter area, a GeoPDF frame, a box: `hiddenForMap`, `visibility: hidden` and
   `inert`), so its scroll, filters and open sheet are there when the flow ends,
-  as is the dialog it came from. Desktop closes the page beside the map.
+  as is the dialog it came from. The tab bar is `inert` meanwhile, so a tab
+  cannot swap the hidden page; every flow ends by its Cancel, and Back and
+  Escape are that Cancel. Desktop closes the page beside the map.
 - **MapLibre's controls are restyled, not rebuilt**: kit buttons on the map's
   public API; the scale bar and attribution stay MapLibre's.
 - **Hovering a row lights its pin; pressing a pin opens the place**, from any

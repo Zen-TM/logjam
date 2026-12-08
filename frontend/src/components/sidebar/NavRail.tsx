@@ -70,6 +70,7 @@ function NavButton({
 function NavRail({
   activePanel,
   litTab,
+  inert = false,
   onPanelChange,
   badgeCounts,
 }: {
@@ -77,6 +78,9 @@ function NavRail({
   /** The tab to light, when it is not the open page's own: a place opened from
    *  a pin lights Map, from a trip lights Trips (`pageStack.ts`). */
   litTab?: NavTab;
+  /** A map flow has the map to itself: the tab bar cannot swap the page that
+   *  is hidden under it (narrow only; the desk rail has no such page). */
+  inert?: boolean;
   onPanelChange: (panel: PanelId | null) => void;
   badgeCounts: NavBadgeCounts;
 }) {
@@ -131,7 +135,7 @@ function NavRail({
   // so counting Plans too would count it twice. Plans' own badge is on its row.
   const moreCount = badgeCounts.inbox ?? 0;
   return (
-    <nav className={classes.tabs} aria-label={t`Pages`}>
+    <nav className={classes.tabs} aria-label={t`Pages`} inert={inert}>
       <NavButton
         label={NAV_MAP.label}
         icon={NAV_MAP.icon}
