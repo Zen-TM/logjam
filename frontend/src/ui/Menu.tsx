@@ -317,6 +317,7 @@ export function Popover({
   suppressAskWithin = null,
   onEscape,
   closeButton = true,
+  docked = false,
   children,
 }: {
   open: boolean;
@@ -342,14 +343,29 @@ export function Popover({
   onEscape?: () => void;
   /** The × at the top right (UX §3: every surface carries its way out). Off
    *  only for a popover whose own header already ends in one, and for a map
-   *  point panel, which is left by a press outside it and by Escape. */
+   *  point panel at desktop width, which is left by a press outside it and by
+   *  Escape. */
   closeButton?: boolean;
+  /** Sit at the bottom of the screen, full width, above the tab bar
+   *  (`--bottom-nav-height`), as tall as its contents up to a cap and
+   *  scrolling past it, wherever the anchor is: the same contents draw the
+   *  same panel wherever the user pressed (a phone's map point and gauge
+   *  panels). The anchor then only takes focus back and is excluded from an
+   *  outside press. Guard: Menu.test.tsx ("a docked Popover"). */
+  docked?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
   useTopLayer(open, ref);
   // A panel scrolls its own contents rather than outgrow the room it opened in.
-  useAnchoredPosition(open, anchorRef, ref, placement, undefined, true);
+  useAnchoredPosition(
+    open && !docked,
+    anchorRef,
+    ref,
+    placement,
+    undefined,
+    true,
+  );
   // The anchor is excluded inside the hook, so pressing the trigger toggles
   // rather than closing and reopening in one gesture.
   useOutsidePress(
@@ -379,6 +395,7 @@ export function Popover({
         classes.popover,
         fit && classes.fit,
         fit && !closeButton && classes.bare,
+        docked && classes.docked,
         className,
       ]
         .filter(Boolean)

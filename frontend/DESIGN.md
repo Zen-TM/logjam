@@ -121,10 +121,14 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   caller's call, and Layers and a value picker both close (so does the Tools
   tray); a press on the map closes them too. More than a switch inside opens a sub-view, never a second popover
   or an accordion. The map point panel (a click opens its facts, a right-click
-  opens it on Options) is the exception to the × (shared/DESIGN.md §3): no ×, a
+  opens it on Options) is the exception to the × at desktop width
+  (shared/DESIGN.md §3): no ×, a
   press on the map outside it closes it and the click it ends in asks about no
   new point (`suppressAskWithin`; a route, place or gauge under the press still
   acts, as does a press on any other control), and Escape undoes one layer.
+  At phone width the map point and gauge panels are `docked`: at the bottom,
+  full width, above the tab bar, as tall as their contents (to a cap), the same
+  wherever the press was; the map point panel then has a title and a ×.
   A popover with no × (`closeButton={false}`) gets the top margin the × bar
   would have: its first header or card never touches the edge.
 - **`Menu`** is titled with the thing it acts on.
