@@ -28,6 +28,7 @@ import {
 } from "../../ui";
 import { PointAnchor } from "./PointAnchor";
 import { useTerrainPointFacts } from "./terrainPointFacts";
+import { useKeepPointClear } from "./useKeepPointClear";
 import { useFactStat } from "./useFactStat";
 import { useWeatherPoint } from "./weatherPoint";
 import classes from "./MapPointPopover.module.css";
@@ -74,12 +75,14 @@ export default function MapPointPopover({
   onDrawRoute: (point: MapPointCoord) => void;
 }) {
   // On narrow web the panel docks above the tab bar, so it is the same size
-  // wherever the point is (the dot may sit behind it, as under Logjam GPS's
-  // sheet), and it carries its own title and ×, as that sheet does.
+  // wherever the point is (`useKeepPointClear` eases the map so the dot stays
+  // above it), and it carries its own title and ×, as Logjam GPS's sheet does.
   const narrow = useIsMobile();
   // The element the dot is drawn into, and the popover's anchor.
   const [anchorEl] = useState(() => document.createElement("div"));
   const anchorRef = useRef<HTMLElement | null>(anchorEl);
+  const panelRef = useRef<HTMLElement | null>(null);
+  useKeepPointClear(map, [point.longitude, point.latitude], panelRef, narrow);
 
   // One request for the height and the slope.
   const { reading, loading } = useElevationPoint(
@@ -176,6 +179,7 @@ export default function MapPointPopover({
         label={MAP_POINT.title}
         placement="bottom-start"
         docked={narrow}
+        panelRef={panelRef}
         fit
         dismissOnOutsidePress
         suppressAskWithin={map.getContainer()}
