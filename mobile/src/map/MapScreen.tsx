@@ -3564,13 +3564,13 @@ export function MapScreen({
     [pinchStart],
   );
 
-  // Place search result: recentre without changing zoom intent drastically.
+  // Place search result: the same zoom Logjam Web ends a fly-to at (FLY_TO_ZOOM in Map.tsx).
   const handleSelectPlace = useCallback(
     (latitude: number, longitude: number) => {
       setFollowMode("off");
       setCameraStop({
         center: [longitude, latitude],
-        zoom: 13,
+        zoom: 16,
         duration: 800,
       });
     },

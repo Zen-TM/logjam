@@ -265,6 +265,9 @@ const DRAG_INSERT_MIN_PIXELS = 6;
 const NOTHING_MUTED: ReadonlySet<string> = new Set();
 
 /** Below this the pin's dot is under 13px across, no bigger than its badge. */
+/** Where every fly-to to a single point ends: a place, a search result, a pasted coordinate. */
+const FLY_TO_ZOOM = 16;
+
 const PLACE_BADGE_MIN_ZOOM = 10;
 
 /** A pin's circle radius by zoom, `grow` applied to each end (the halo's). */
@@ -3441,7 +3444,7 @@ function Map({
     if (isValidLatitude(flyToPlace.lat) && isValidLongitude(flyToPlace.lng)) {
       mapRef.current.flyTo({
         center: [flyToPlace.lng, flyToPlace.lat],
-        zoom: 16,
+        zoom: FLY_TO_ZOOM,
         duration: 1500,
         // Centred in what the narrow sheet leaves, not behind it. An offset,
         // not `padding`: MapLibre keeps a flyTo's padding on the camera, and
@@ -3880,7 +3883,7 @@ function Map({
               else
                 mapRef.current?.flyTo({
                   center: [place.longitude, place.latitude],
-                  zoom: 13,
+                  zoom: FLY_TO_ZOOM,
                   duration: 1200,
                 });
             }}
@@ -3890,14 +3893,14 @@ function Map({
               mapRef.current?.once("moveend", () => setGaugeId(gauge.id));
               mapRef.current?.flyTo({
                 center: [gauge.lon, gauge.lat],
-                zoom: 13,
+                zoom: FLY_TO_ZOOM,
                 duration: 1200,
               });
             }}
             onSelectLocation={(lat, lon) =>
               mapRef.current?.flyTo({
                 center: [lon, lat],
-                zoom: 13,
+                zoom: FLY_TO_ZOOM,
                 duration: 1200,
               })
             }
