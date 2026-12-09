@@ -182,9 +182,10 @@ describe("the narrow tab bar", () => {
     expect(change).toHaveBeenCalledWith(null);
   });
 
-  // Mutation: drop `inert={inert}` from the narrow <nav>.
-  it("is inert while a map flow has the map", () => {
-    narrow.on = true;
+  // Mutation: drop `inert={inert}` from the narrow <nav>, or from the desk
+  // rail's (a press on it would then skip a route's discard confirm).
+  it.each([true, false])("is inert while a map flow runs (narrow %s)", (on) => {
+    narrow.on = on;
     render(
       <NavRail
         activePanel="places"

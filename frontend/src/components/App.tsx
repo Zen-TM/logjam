@@ -10,6 +10,7 @@ import {
 import { CurrentUserIdContext } from "../CurrentUserIdContext";
 import { useIsMobile } from "../useIsMobile";
 import { useBackLayer } from "../ui/backLayers";
+import { useLeaveGuard } from "../ui/leaveGuard";
 import NavRail from "./sidebar/NavRail";
 import MorePanel from "./sidebar/panels/MorePanel";
 import { plansForMore } from "./sidebar/navItems";
@@ -1635,6 +1636,10 @@ function App() {
   const abandonRoute = abandonConfirm("route", !editingRouteId);
   const requestCancelRoute = () =>
     draftChanged ? setRouteConfirm("cancel") : cancelDrawingRoute();
+  // The browser asks too before a reload or a closed tab drops a route being
+  // drawn. Measure borrows `routeDraft` without `drawingRoute`, and its points
+  // are no work, as in the confirm above. Guard: e2e/leaveGuard.spec.ts.
+  useLeaveGuard(draftChanged && drawingRoute);
 
   // Any map-selection flow needs the page out of the way so the map is
   // tappable. A phone hides it (and drops a drawing tool's sheet to its peek)
@@ -1645,6 +1650,14 @@ function App() {
     selectingGeoPdfExtent ||
     selectingTopoBbox ||
     selectingExportBox;
+
+  // A map flow is running: a pick, a frame, a box, or a route being drawn. The
+  // page nav is dimmed and does nothing until it ends (Logjam GPS's tab bar
+  // likewise refuses the other tabs while a route is edited, without dimming),
+  // so a press cannot swap the page or the tool away from a flow that asks
+  // before it lets go. Every flow goes through this one rule;
+  // `e2e/map-flow-nav.spec.ts` guards it.
+  const mapFlowActive = mapInteractionActive || drawingRoute;
 
   // What a flow's Cancel does, for Escape and a phone's Back as well: the
   // dialog or page it came from comes back.
@@ -2317,17 +2330,19 @@ function App() {
           onExportQueued={refetchTopoExports}
           sharpenedAreas={sharpenedAreas}
         />
+        {/* Outside the dimming wrapper: an opacity there would put the fixed tab
+            bar under the map; the bar dims itself when inert. */}
+        <NavRail
+          activePanel={activePanel}
+          litTab={litTab(pageStack, activePanel)}
+          inert={mapFlowActive}
+          onPanelChange={handlePanelChange}
+          badgeCounts={{
+            inbox: unreadCount,
+            plans: tripPlansBadgeCount(plans),
+          }}
+        />
         <div className={dimUI ? classes.dimmed : undefined}>
-          <NavRail
-            activePanel={activePanel}
-            litTab={litTab(pageStack, activePanel)}
-            inert={mapInteractionActive}
-            onPanelChange={handlePanelChange}
-            badgeCounts={{
-              inbox: unreadCount,
-              plans: tripPlansBadgeCount(plans),
-            }}
-          />
           <ShowOnMapContext.Provider value={isNarrow ? showOnMap : null}>
             <SidebarPanel
               activePanel={activePanel}
