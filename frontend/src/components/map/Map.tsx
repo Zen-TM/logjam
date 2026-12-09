@@ -820,8 +820,9 @@ function Map({
   /** Ids of places, routes and files drawn dimmed: the user's own beside an
    *  open plan's, which look different because they behave differently. */
   mutedIds?: ReadonlySet<string>;
-  /** A search hit on a place selects it, as a press on its pin does; false
-   *  (an open plan, where a press means Add a place or way) and it only flies. */
+  /** A search hit on a place or gauge selects it, as a press on its pin does;
+   *  false (an open plan, where a press means Add a place or way; a map flow
+   *  running) and it only flies. */
   searchSelects?: boolean;
   onFlyToPlaceConsumed?: () => void;
   /**
@@ -2235,14 +2236,9 @@ function Map({
       };
       map.once("click", handleClick);
       return () => {
-        // An armed Measure or Draw tool keeps its crosshair after the pick.
-        map.getCanvas().style.cursor = drawingRouteRef.current
-          ? "crosshair"
-          : "";
+        map.getCanvas().style.cursor = "";
         map.off("click", handleClick);
       };
-    } else {
-      map.getCanvas().style.cursor = drawingRouteRef.current ? "crosshair" : "";
     }
   }, [pickingCoords, mapLoaded]);
 
@@ -3888,8 +3884,11 @@ function Map({
         toolsLocked={toolsLocked}
         notices={notices}
         search={
-          // Live during a point pick or a route draw (a quick fly-to), off
-          // while an area is selected: the frame holds the view the user set.
+          // Live during a point pick or a route draw, but only to fly: a
+          // result opens no place page or gauge panel over a flow that asks
+          // before it lets go (`searchSelects` off, App.tsx; guarded by
+          // `e2e/map-flow-nav.spec.ts`). Off while an area is selected: the
+          // frame holds the view the user set.
           <MapSearchBox
             disabled={selectingArea}
             getView={() => {
@@ -3921,7 +3920,8 @@ function Map({
             onSelectGauge={(gauge) => {
               onShowGauges();
               // After the flight: a gauge's panel closes when the map moves.
-              mapRef.current?.once("moveend", () => setGaugeId(gauge.id));
+              if (searchSelects)
+                mapRef.current?.once("moveend", () => setGaugeId(gauge.id));
               mapRef.current?.flyTo({
                 center: [gauge.lon, gauge.lat],
                 zoom: FLY_TO_ZOOM,

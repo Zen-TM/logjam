@@ -2672,7 +2672,7 @@ function App() {
                 : routes
             }
             mutedIds={mutedIds}
-            searchSelects={!planOnMap}
+            searchSelects={!planOnMap && !mapFlowActive}
             routeHover={routeHover}
             selectRoute={(id, at) => {
               if (planOnMap) return pressInPlan({ kind: "route", id });

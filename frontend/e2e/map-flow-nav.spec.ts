@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { SEED_NAMES } from "../../api/prisma/seedNames";
 import { expectNavDimmed } from "./__fixtures__/navDimmed";
 
 // While a map flow runs (a route being drawn, a pick, a frame, a box) the page
@@ -63,6 +64,42 @@ for (const [device, viewport] of [
       await confirm.getByRole("button", { name: "Discard" }).click();
       await expect(draw).toHaveCount(0);
       await expect(nav(page)).not.toHaveAttribute("inert");
+    });
+
+    // Mutation: pass App.tsx's `searchSelects` as `!planOnMap` alone (without
+    // `&& !mapFlowActive`): the result opens its place page over the route
+    // being drawn, and the draft's panel is replaced.
+    test("a route being drawn: the search box flies to a result and opens no page", async ({
+      page,
+    }) => {
+      const canvas = await openMap(page);
+      await tools(page).click();
+      await tray(page).getByRole("button", { name: "Draw a route" }).click();
+      const draw = page
+        .locator("aside")
+        .getByRole("heading", { level: 2, name: "New route" });
+      await expect(draw).toBeVisible();
+      await canvas.click({
+        position: { x: device === "phone" ? 200 : 700, y: 300 },
+      });
+
+      await page
+        .getByLabel("Search places and locations")
+        .fill(SEED_NAMES.hiddenSlot);
+      await page
+        .getByRole("option", { name: new RegExp(SEED_NAMES.hiddenSlot) })
+        .first()
+        .click();
+      // Past the 1.2 s flight, after which a phone's page would have opened.
+      await page.waitForTimeout(2_500);
+      await expect(draw).toBeVisible();
+      // The place's page on a desk, its pin sheet on a phone: both are titled
+      // by its name, which nothing else on the screen spells out.
+      await expect(
+        page.getByText(SEED_NAMES.hiddenSlot, { exact: true }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      await expectNavDimmed(page);
     });
 
     // Mutation: put NavRail back inside the `.dimmed` wrapper, or drop the
