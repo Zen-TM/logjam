@@ -30,6 +30,7 @@ import {
   SETTINGS_PHONE_ONLY,
   UNITS_CHOICE,
   SELECTION_GESTURES,
+  INBOX_GESTURES,
   noFriendsMatch,
   noFriendsMessage,
   sendCopyLabel,
@@ -891,21 +892,13 @@ describe("the account", () => {
 });
 
 describe("the map's layers", () => {
-  // Mutation: move "weather" below "offline" in `MAP_LAYERS`.
-  it("draws Offline on Logjam GPS only, and says why", () => {
-    expect(contractSectionKeys(MAP_LAYERS, "web")).toEqual([
-      "basemap",
-      "terrain",
-      "overlays",
-      "weather",
-    ]);
-    expect(contractSectionKeys(MAP_LAYERS, "gps")).toEqual([
-      "basemap",
-      "terrain",
-      "overlays",
-      "weather",
-      "offline",
-    ]);
+  // Mutation: add a tab to `MAP_LAYERS` for one client alone, or move "weather"
+  // above "overlays". "Use only saved maps" is a row of the Map tab and "Save an
+  // offline map" a tool of the tray (`MAP_TOOLS`), so neither adds a tab.
+  it("draws the same four tabs on both clients", () => {
+    const tabs = ["basemap", "terrain", "overlays", "weather"];
+    expect(contractSectionKeys(MAP_LAYERS, "web")).toEqual(tabs);
+    expect(contractSectionKeys(MAP_LAYERS, "gps")).toEqual(tabs);
   });
 
   // Mutation: reorder the contract's rows or TERRAIN_SWITCH_KEYS alone, and a
@@ -1975,6 +1968,7 @@ describe("the differences no section carries", () => {
     ["SETTINGS_PHONE_ONLY", SETTINGS_PHONE_ONLY],
     ["PLACES_ONBOARDING", PLACES_ONBOARDING],
     ["SELECTION_GESTURES", SELECTION_GESTURES],
+    ["INBOX_GESTURES", INBOX_GESTURES],
   ] as const)("%s: each names its one client and a reason", (_name, list) => {
     const ids = list.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -2025,7 +2019,7 @@ describe("a verb list's reason and gap", () => {
 describe("MAP_TOOLS", () => {
   // Both clients' trays are `mapTools(platform)`: the web builder
   // (`webMapTools`) and Logjam GPS's `TOOLS` read it, and their own tests pin
-  // that. Mutation: drop `on: "web"` from "makeMap" or "sharpen" and the GPS list gains it;
+  // that. Mutation: drop `on: "web"` from "makeMap" or "sharpen" (or `on: "gps"` from "saveMap") and the other client's list gains it;
   // swap two entries and the orders below fail.
   it("draws the same tools in the same order, less what one client lacks", () => {
     expect(mapTools("web").map((tool) => tool.id)).toEqual([
@@ -2039,6 +2033,7 @@ describe("MAP_TOOLS", () => {
       "measure",
       "route",
       "place",
+      "saveMap",
     ]);
   });
   // Mutation: add a `description` to a tool and `mapTools` hands it to the

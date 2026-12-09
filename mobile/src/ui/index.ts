@@ -2,6 +2,7 @@
 // individual files. Keep this the single public surface of the UI kit.
 export { ActivitySpark, type ActivityBucket } from "./ActivitySpark";
 export { Button } from "./Button";
+export { showDisabledReason } from "./disabledReason";
 export { CardActions } from "./CardActions";
 export { Meter, type MeterSegment } from "./Meter";
 export { Avatar } from "./Avatar";
@@ -52,7 +53,9 @@ export { mergeScrollProps, useRefreshFromTop } from "./refreshFromTop";
 export { SelectionBar } from "./SelectionBar";
 export { SelectionMark } from "./SelectionMark";
 export { useBulkSelection } from "./useBulkSelection";
-export { useReducedMotion } from "./useReducedMotion";
+export { useReducedMotion, useReducedMotionRef } from "./useReducedMotion";
+export { claimsHorizontalDrag } from "./toastSwipe";
+export { toastQueue } from "./toastStore";
 export { SearchField } from "./SearchField";
 export { TextField } from "./TextField";
 export { Field, FormStack } from "./Field";

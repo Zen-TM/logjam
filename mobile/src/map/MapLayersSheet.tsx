@@ -4,11 +4,10 @@
 // The tabs answer distinct questions without scrolling through a
 // stack of unrelated sections:
 //
-//   Basemap  — what is the map made of?
+//   Basemap  — what is the map made of, and may it use the network?
 //   Terrain  — what shape is the ground?
 //   Layers   — what is drawn on top of it?
 //   Weather  — what is the weather doing, and which quantity is drawn?
-//   Offline  — what works with no signal?
 //
 // Tabs rather than a second sheet, per DESIGN.md: one sheet, content swapped
 // in place. The rail is pinned, so switching tabs never scrolls the list you are
@@ -73,7 +72,6 @@ import {
   type OverlayTerrainKey,
   type SectionKeysOn,
   type TerrainSwitchKey,
-  plural,
   t,
 } from "@logjam/shared";
 
@@ -93,7 +91,6 @@ import {
   Field,
   Icon,
   Row,
-  SectionHeader,
   SwitchRow,
   Toggle,
   type Glyph,
@@ -107,7 +104,6 @@ import { SlopeBandsEditor } from "./SlopeBandsEditor";
 import { pickCoverageCarrier } from "./coverageLayers";
 import { terrainSwitch, type TerrainSwitchState } from "./terrainSwitches";
 import type { BasemapId, MapArtifact } from "./sourceResolver";
-import { savedAreaTotals } from "../offline/artifactGroups";
 
 type Tab = OpenTab;
 
@@ -118,7 +114,6 @@ const TAB_LABEL: Record<Tab, string> = {
   terrain: copy.tabTerrain,
   overlays: copy.tabOverlays,
   weather: copy.tabWeather,
-  offline: copy.tabOffline,
 };
 
 /**
@@ -214,8 +209,6 @@ export function MapLayersSheet({
   hasVegetation,
   offlineOnly,
   onOfflineOnlyChange,
-  onSaveArea,
-  onOpenSaved,
   onImportFile,
 }: {
   visible: boolean;
@@ -250,8 +243,6 @@ export function MapLayersSheet({
   hasVegetation: boolean;
   offlineOnly: boolean;
   onOfflineOnlyChange: (next: boolean) => void;
-  onSaveArea: () => void;
-  onOpenSaved: (category: "region") => void;
   /** The overlays list ends with the way to add one: the existing importer. */
   onImportFile: () => void;
 }) {
@@ -302,6 +293,8 @@ export function MapLayersSheet({
         view={view}
         down={downBasemaps}
         online={online}
+        offlineOnly={offlineOnly}
+        onOfflineOnlyChange={onOfflineOnlyChange}
       />
     ),
     terrain: () => (
@@ -351,17 +344,6 @@ export function MapLayersSheet({
         layer={choices.weather}
         totals={weatherTotals}
         onLayerChange={(value) => onChoiceChange("weather", value)}
-      />
-    ),
-    offline: () => (
-      <OfflineTab
-        online={online}
-        offlineOnly={offlineOnly}
-        onOfflineOnlyChange={onOfflineOnlyChange}
-        onSaveArea={onSaveArea}
-        onOpenSaved={onOpenSaved}
-        artifacts={artifacts}
-        visible={visible}
       />
     ),
   };
@@ -444,14 +426,19 @@ function BasemapTab({
   view,
   down,
   online,
+  offlineOnly,
+  onOfflineOnlyChange,
 }: {
   basemapId: BasemapId;
   onBasemapChange: (id: BasemapId) => void;
   view: LonLatBox;
   down: ReadonlySet<BasemapId>;
   online: boolean;
+  offlineOnly: boolean;
+  onOfflineOnlyChange: (next: boolean) => void;
 }) {
   const theme = useTheme();
+  const { assetHue } = useHues();
   const styles = useStyles();
   // The map draws the fallback while the pick's server is down (MapScreen);
   // the pick itself stays, so it comes back with the server.
@@ -516,6 +503,15 @@ function BasemapTab({
           </Fragment>
         );
       })}
+      <SwitchRow
+        icon="offline"
+        hue={assetHue.region}
+        title={t`Use only saved maps`}
+        description={t`Even when you have signal`}
+        descriptionNumberOfLines={2}
+        checked={offlineOnly}
+        onChange={onOfflineOnlyChange}
+      />
     </View>
   );
 }
@@ -967,67 +963,6 @@ function ItemRow({
       checked={visible}
       onChange={onVisibility}
     />
-  );
-}
-
-function OfflineTab({
-  online,
-  offlineOnly,
-  onOfflineOnlyChange,
-  onSaveArea,
-  onOpenSaved,
-  artifacts,
-  visible,
-}: {
-  online: boolean;
-  offlineOnly: boolean;
-  onOfflineOnlyChange: (next: boolean) => void;
-  onSaveArea: () => void;
-  onOpenSaved: (category: "region") => void;
-  artifacts: MapArtifact[];
-  visible: boolean;
-}) {
-  const { assetHue } = useHues();
-  const styles = useStyles();
-
-  const { areas: savedAreas, bytes: savedBytes } = savedAreaTotals(artifacts);
-
-  return (
-    <View style={styles.body}>
-      <Row
-        icon="saveOffline"
-        hue={assetHue.region}
-        title={t`Save an offline map`}
-        subtitle={online ? t`Pick an area and the maps` : t`Needs a connection`}
-        disabled={!online}
-        onPress={onSaveArea}
-      />
-      <SwitchRow
-        icon="offline"
-        hue={assetHue.region}
-        title={t`Use only saved maps`}
-        description={t`Even when you have signal`}
-        descriptionNumberOfLines={2}
-        checked={offlineOnly}
-        onChange={onOfflineOnlyChange}
-      />
-
-      <SectionHeader title={t`On this phone`} />
-      <Row
-        icon="device"
-        hue={assetHue.region}
-        title={plural(savedAreas, "# offline map", "# offline maps")}
-        subtitle={
-          savedAreas === 0
-            ? t`Save an offline map to use maps with no signal`
-            : t`${(savedBytes / 1024 / 1024).toFixed(0)} MB · rename or delete in Saved`
-        }
-        // Lands on Saved's Regions filter, not its everything-list: a pointer
-        // that makes the user find the thing again is not a pointer.
-        onPress={() => onOpenSaved("region")}
-        chevron
-      />
-    </View>
   );
 }
 

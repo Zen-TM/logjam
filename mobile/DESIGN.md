@@ -145,8 +145,9 @@ handler or a camera write, read
   once in `AppShell`) shows one toast at a time, centred above the tab bar,
   and the rest wait in order (`toastStore.test.ts`): an error or an action is
   never replaced, and a message already showing or waiting is not added
-  twice. Its place is fixed: centred, one max width, its bottom edge just
-  above the tab bar, on every screen, sheet and the map; nothing moves it
+  twice, bar one that offers an action (its action undoes that event only).
+  Its place is fixed: centred, one max width, its bottom edge just above the
+  tab bar, on every screen, sheet and the map; nothing moves it
   (`toastHost.test.ts`). A background job's toast is at the shell
   (`BackgroundToast.tsx`), never on the screen that started it.
 - **Long work is a progress card, not a screen**, unless leaving would break
@@ -172,6 +173,12 @@ handler or a camera write, read
   verb. A row the verb cannot act on is not selectable and says why on long
   press.
 - **A bulk confirm counts each consequence** (`bulkDeleteConfirm.ts`).
+- **A notification row deletes on a sideways swipe, either way, and offers
+  Undo** (`SwipeToDelete`): 40% of the row's width or a flick, no confirm
+  because it can come back. The row is hidden, and nothing reaches the cache or
+  the outbox until its toast ends (`pendingDeletes.test.ts`). The ⋯ sheet's
+  Delete still confirms, and a screen reader gets a Delete action on the row.
+  No other row swipes.
 
 ## 6. Forms
 
@@ -210,12 +217,13 @@ handler or a camera write, read
 Reads come from the on-device mirror and writes queue in the outbox.
 
 - **Offline is one muted `StatusPill` in the hero**; a second counts what is
-  waiting to sync (`SyncStatusPills`). The map has no hero, so it says offline
-  as a `Notice` in its stack, only while true; the waiting count is not on the
-  map (a Saved row's up arrow says it). Never a banner on a hero screen.
+  waiting to sync (`SyncStatusPills`). The map has no hero and never says
+  "Offline": Logjam GPS is built to be used so. Its stack says only that the
+  view has no saved map, or that "Use only saved maps" is on; the waiting count
+  is not on the map (a Saved row's up arrow says it). Never a banner on a hero screen.
   A Saved row is marked only when its create has not reached the account.
 - **A network-only action is disabled with "Needs a connection" as its
-  subtitle.** These need a connection: downloading offline maps and sharpened areas and a
+  subtitle.** A map tool has no subtitle: it dims and a press says so. These need a connection: downloading offline maps and sharpened areas and a
   plan's files for the trip; sharing and reading who a place
   is shared with; adopting or discarding a value from a copy;
   full-resolution media not yet on the phone; notification preferences;

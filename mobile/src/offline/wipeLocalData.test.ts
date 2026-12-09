@@ -128,6 +128,12 @@ vi.mock("../weatherMap/weatherMapStorage", () => ({
     return Promise.resolve();
   },
 }));
+vi.mock("../notifications/pendingNotificationDeletes", () => ({
+  stopPendingNotificationDeletesForWipe: () => {
+    record("stop:notification-deletes");
+    return Promise.resolve();
+  },
+}));
 vi.mock("../plans/plansCache", () => ({
   stopPlansForWipe: () => {
     record("stop:plans");
@@ -301,7 +307,9 @@ describe("wipeAllLocalData", () => {
   // landing after sign-out writes the departing user's plan back; drop
   // `stopPlaceRegistryForWipe()`, and a place-name copy fetched for the
   // departing account's region lands after the lapse; drop
-  // `stopWeatherMapForWipe()`, and a kept run lands after the delete.
+  // `stopWeatherMapForWipe()`, and a kept run lands after the delete; drop
+  // `stopPendingNotificationDeletesForWipe()`, and a swipe waiting out its Undo
+  // settles into the next account's outbox.
   it("stops every producer before deleting anything", async () => {
     await wipeAllLocalData();
     const firstDelete = events.findIndex((e) => /^(sql|delete):/.test(e));
@@ -315,6 +323,7 @@ describe("wipeAllLocalData", () => {
       "stop:sharpened",
       "stop:sharpened-areas",
       "stop:plans",
+      "stop:notification-deletes",
       "stop:placeregistry",
     ]) {
       const at = events.indexOf(stop);
