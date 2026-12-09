@@ -10,6 +10,7 @@ import {
 import { CurrentUserIdContext } from "../CurrentUserIdContext";
 import { useIsMobile } from "../useIsMobile";
 import { useBackLayer } from "../ui/backLayers";
+import { useLeaveGuard } from "../ui/leaveGuard";
 import NavRail from "./sidebar/NavRail";
 import MorePanel from "./sidebar/panels/MorePanel";
 import { plansForMore } from "./sidebar/navItems";
@@ -1635,6 +1636,10 @@ function App() {
   const abandonRoute = abandonConfirm("route", !editingRouteId);
   const requestCancelRoute = () =>
     draftChanged ? setRouteConfirm("cancel") : cancelDrawingRoute();
+  // The browser asks too before a reload or a closed tab drops a route being
+  // drawn. Measure borrows `routeDraft` without `drawingRoute`, and its points
+  // are no work, as in the confirm above. Guard: e2e/leaveGuard.spec.ts.
+  useLeaveGuard(draftChanged && drawingRoute);
 
   // Any map-selection flow needs the page out of the way so the map is
   // tappable. A phone hides it (and drops a drawing tool's sheet to its peek)

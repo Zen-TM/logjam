@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import type { ConfirmCopy } from "@logjam/shared";
 import { Button, IconButton } from "./Button";
 import { useBackLayer } from "./backLayers";
+import { useLeaveGuard } from "./leaveGuard";
 import classes from "./Dialog.module.css";
 import { t } from "@logjam/shared";
 
@@ -98,6 +99,8 @@ function OpenDialog({
   const closeIfDismissible = useEffectEvent(requestClose);
   // A phone's Back asks what × asks: a held form raises its discard confirm.
   useBackLayer(true, "overlay", requestClose);
+  // Leaving the site loses what a held form holds, so the browser asks too.
+  useLeaveGuard(discard !== null);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
