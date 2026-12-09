@@ -1,5 +1,12 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Dimensions,
   Keyboard,
@@ -54,7 +61,9 @@ const THUMB = 20;
  *
  * With a `palette` the choice is one of a closed list. Without one it is any
  * colour with opacity (`#RRGGBBAA`), for a topo's cartography: Logjam Web's
- * plane, hue and opacity strips and hex field, applied as they move.
+ * plane, hue and opacity strips and hex field. A drag applies when the finger
+ * lifts, not as it moves: each change redraws the map, and on a low-end phone
+ * that left the thumb lurching hundreds of ms behind the finger.
  *
  * The colour's NAME is the disc's accessible name ("Colour: Teal"): the disc
  * shows the colour, so words beside it would say the same thing twice.
@@ -254,8 +263,10 @@ const HUE_STOPS = [
 ] as const;
 const PLANE_HEIGHT = 160;
 
-/** Squares enough to cover the card's widest strip; the parent clips them. */
-function Checker() {
+/** Squares enough to cover the card's widest strip; the parent clips them.
+ *  Memoised: it has no props, and 240 views redrawn on every move of a drag
+ *  is work for nothing. */
+const Checker = memo(function Checker() {
   const styles = useStyles();
   return (
     <View style={styles.fill} pointerEvents="none">
@@ -275,7 +286,7 @@ function Checker() {
       ))}
     </View>
   );
-}
+});
 
 /** Any colour with opacity: Logjam Web's free `ColourField`, for a finger. */
 function FreePicker({
@@ -302,17 +313,25 @@ function FreePicker({
     setDraft(value);
   }, [value]);
 
-  const change = (next: Hsva) => {
+  // A drag's colour, drawn here but not yet applied.
+  const dragged = useRef<string | null>(null);
+  const change = (next: Hsva, { live = true } = {}) => {
     const hex = hsvaToHex(next);
     committed.current = hex;
     setHsva(next);
     setDraft(hex);
-    onChange(hex);
+    if (live) onChange(hex);
+    else dragged.current = hex;
+  };
+  const drag = (next: Hsva) => change(next, { live: false });
+  const release = () => {
+    if (dragged.current != null) onChange(dragged.current);
+    dragged.current = null;
   };
 
   const pure = hsvaToHex({ h: hsva.h, s: 100, v: 100, a: 1 });
   const opaque = hsvaToHex({ ...hsva, a: 1 });
-  // A complete colour applies as it is typed, as a drag does: the card closes
+  // A complete colour applies as it is typed: the card closes
   // on a press outside, which unmounts the field without blurring it.
   const typeDraft = (text: string) => {
     setDraft(text);
@@ -328,7 +347,8 @@ function FreePicker({
       <Track
         style={[styles.plane, { backgroundColor: pure }]}
         at={{ x: hsva.s / 100, y: 1 - hsva.v / 100 }}
-        onMove={(x, y) => change({ ...hsva, s: x * 100, v: (1 - y) * 100 })}
+        onMove={(x, y) => drag({ ...hsva, s: x * 100, v: (1 - y) * 100 })}
+        onRelease={release}
         label={t`Saturation and brightness`}
         valueText={t`Saturation ${Math.round(hsva.s)}%, brightness ${Math.round(hsva.v)}%`}
         // One axis is the adjustable value; the other is a pair of actions.
@@ -365,7 +385,8 @@ function FreePicker({
         style={styles.strip}
         hitSlop={slopTo(controlSize.sm)}
         at={{ x: hsva.h / 360, y: 0.5 }}
-        onMove={(x) => change({ ...hsva, h: x * 360 })}
+        onMove={(x) => drag({ ...hsva, h: x * 360 })}
+        onRelease={release}
         label={t`Hue`}
         valueText={hueLabel(hsva.h)}
         step={(dir) =>
@@ -383,7 +404,8 @@ function FreePicker({
         style={styles.strip}
         hitSlop={slopTo(controlSize.sm)}
         at={{ x: hsva.a, y: 0.5 }}
-        onMove={(x) => change({ ...hsva, a: x })}
+        onMove={(x) => drag({ ...hsva, a: x })}
+        onRelease={release}
         label={t`Opacity`}
         valueText={`${Math.round(hsva.a * 100)}%`}
         step={(dir) =>
@@ -424,6 +446,7 @@ function Track({
   hitSlop: slop,
   at,
   onMove,
+  onRelease,
   label,
   valueText,
   step,
@@ -435,6 +458,8 @@ function Track({
   hitSlop?: number;
   at: { x: number; y: number };
   onMove: (x: number, y: number) => void;
+  /** The finger lifted, or the gesture was taken away. */
+  onRelease: () => void;
   label: string;
   valueText: string;
   step: (direction: 1 | -1) => void;
@@ -447,8 +472,10 @@ function Track({
   // handlers mid-drag and drops the gesture (SelectionFrame.tsx has the long
   // version of why).
   const onMoveRef = useRef(onMove);
+  const onReleaseRef = useRef(onRelease);
   useEffect(() => {
     onMoveRef.current = onMove;
+    onReleaseRef.current = onRelease;
   });
   const responder = useMemo(() => {
     const clamp = (n: number) => Math.max(0, Math.min(1, n));
@@ -473,6 +500,8 @@ function Track({
         report(e.pageX, e.pageY);
       },
       onPanResponderMove: ({ nativeEvent: e }) => report(e.pageX, e.pageY),
+      onPanResponderRelease: () => onReleaseRef.current(),
+      onPanResponderTerminate: () => onReleaseRef.current(),
     });
     /* eslint-enable react-hooks/refs */
   }, []);
