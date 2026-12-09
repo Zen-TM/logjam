@@ -28,8 +28,8 @@ import {
 import { FAB_ICON, FAB_SIZE, CHROME_GAP } from "./mapChrome";
 import { mapTools, type MapToolIdOn, t } from "@logjam/shared";
 
-import { makeStyles, spacing, useTheme } from "../theme";
-import { Icon, useReducedMotion } from "../ui";
+import { makeStyles, opacity, spacing, useTheme } from "../theme";
+import { Icon, showDisabledReason, useReducedMotion } from "../ui";
 
 export type MapTool = MapToolIdOn<"gps">;
 
@@ -90,6 +90,7 @@ export function MapToolTray({
   side,
   top,
   onPickTool,
+  unavailable,
   onTouchStart,
 }: {
   open: boolean;
@@ -97,6 +98,9 @@ export function MapToolTray({
   side: "right" | "left";
   top: number;
   onPickTool: (tool: MapTool) => void;
+  /** A tool that could apply but not now, with why (shared/DESIGN.md section 5):
+   *  it dims, and a press says the reason instead of picking it. */
+  unavailable: Partial<Record<MapTool, string>>;
   /** A touch starting on any pill: the screen tells it from one outside. */
   onTouchStart: () => void;
 }) {
@@ -139,6 +143,7 @@ export function MapToolTray({
     >
       {TOOLS.map((tool, i) => {
         const armed = activeTool === tool.id;
+        const reason = unavailable[tool.id];
         const value = progress[i]!;
         const slide = value.interpolate({
           inputRange: [0, 1],
@@ -165,8 +170,21 @@ export function MapToolTray({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={tool.label}
-              style={[styles.pill, armed && styles.controlActive]}
-              onPress={() => onPickTool(tool.id)}
+              // Not `disabled`: TalkBack may then refuse the double-tap that
+              // asks why (the kit's Button does the same).
+              accessibilityHint={
+                reason ? `${t`Unavailable.`} ${reason}` : undefined
+              }
+              style={[
+                styles.pill,
+                armed && styles.controlActive,
+                reason != null && styles.unavailable,
+              ]}
+              onPress={() =>
+                reason != null
+                  ? showDisabledReason(reason)
+                  : onPickTool(tool.id)
+              }
             >
               <Icon
                 idea={tool.icon}
@@ -212,5 +230,6 @@ const useStyles = makeStyles((theme, textRole) => ({
     paddingHorizontal: spacing(2),
     paddingVertical: spacing(0.5),
   },
+  unavailable: { opacity: opacity.disabled },
   pillLabel: { ...textRole.body, color: theme.text, flexShrink: 1 },
 }));

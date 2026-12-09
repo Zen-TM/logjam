@@ -472,7 +472,7 @@ renumber.
   fade, and neither moves under reduced motion. Anything else touched closes
   the tray (leaving the map does too). A tap or long-press on the map that
   does so does nothing more, one on a control (a tab, another map button)
-  still acts, and a pan, pinch or drag carries on. A tool a client lacks is absent, not disabled. A tool's own settings
+  still acts, and a pan, pinch or drag carries on. A tool a client lacks is absent, not disabled; one that needs a connection dims and a press says so. A tool's own settings
   live with the tool, not in Layers.
 - **Notices sit in one stack** and say only what is true right now. A notice
   about data being lost right now is `tone="critical"` (the warning fill,
