@@ -27,6 +27,11 @@ describe("the lists Logjam GPS polls", () => {
         .set({ ...AUTH, "If-None-Match": etag });
       expect(again.status).toBe(304);
       expect(again.text).toBe("");
+      // The total is a header the ETag does not cover; Logjam GPS reads it
+      // off the 304 (`apiFetchIfChanged`).
+      expect(again.headers["x-total-count"]).toBe(
+        first.headers["x-total-count"],
+      );
     },
   );
 

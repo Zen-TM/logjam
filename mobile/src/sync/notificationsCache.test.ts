@@ -109,19 +109,17 @@ describe("fetchAndCacheNotifications", () => {
     expect(notifyMirrorChanged).toHaveBeenCalledTimes(1);
   });
 
-  // Mutation: send no ETag (every refresh downloads the whole inbox), or skip
-  // the replay on a 304 (a mark-read queued since the copy was written stops
-  // showing on the badge and the row).
-  it("sends the copy's ETag back, and replays queued ops over it on a 304", async () => {
-    stored({
-      notifications: [{ id: "a", read: false }],
-      total: 1,
-      etag: 'W/"1"',
-    });
-    getNotifications.mockResolvedValue(null);
+  // Mutation: send no ETag (every refresh downloads the whole inbox), skip the
+  // replay on a 304 (a mark-read queued since the copy was written stops
+  // showing), or keep the ETag over a replayed copy (a queued op that never
+  // reaches the server stays on screen, every later refresh being a 304).
+  it("sends the copy's ETag back, replays queued ops over a 304, and drops the ETag then", async () => {
+    const copy = { notifications: [{ id: "a", read: false }], total: 1 };
+    stored({ ...copy, etag: 'W/"1"' });
+    getNotifications.mockResolvedValue({ data: null, total: 1, etag: 'W/"1"' });
     const unchanged = await fetchAndCacheNotifications();
     expect(getNotifications).toHaveBeenLastCalledWith('W/"1"');
-    expect(unchanged.notifications).toEqual([{ id: "a", read: false }]);
+    expect(unchanged.notifications).toEqual(copy.notifications);
     expect(db.runAsync).not.toHaveBeenCalled();
 
     db.getAllAsync.mockResolvedValueOnce([{ op: "markRead", entity_id: "a" }]);
@@ -129,8 +127,44 @@ describe("fetchAndCacheNotifications", () => {
     expect(JSON.parse(insertedPayload())).toEqual({
       notifications: [{ id: "a", read: true }],
       total: 1,
+      etag: null,
+    });
+  });
+
+  // Mutation: keep the copy's total on a 304. X-Total-Count is a header, which
+  // the ETag does not cover, so a row past the list cap going would never show.
+  it("takes the total from a 304", async () => {
+    stored({
+      notifications: [{ id: "a", read: true }],
+      total: 3,
       etag: 'W/"1"',
     });
+    getNotifications.mockResolvedValue({ data: null, total: 2, etag: 'W/"1"' });
+    await fetchAndCacheNotifications();
+    expect(JSON.parse(insertedPayload())).toMatchObject({
+      total: 2,
+      etag: 'W/"1"',
+    });
+  });
+
+  // Mutation: replay a 304 over the copy read before the request, and a patch
+  // made while it was out is undone, with the ETag it dropped restored.
+  it("replays a 304 over the copy as it is after the request", async () => {
+    const row = (read: boolean, etag: string | null) => ({
+      fetched_at: "2026-01-01T00:00:00Z",
+      payload_json: JSON.stringify({
+        notifications: [{ id: "a", read }],
+        total: 1,
+        etag,
+      }),
+    });
+    db.getFirstAsync
+      .mockResolvedValueOnce(row(false, 'W/"1"'))
+      .mockResolvedValue(row(true, null));
+    getNotifications.mockResolvedValue({ data: null, total: 1, etag: 'W/"1"' });
+    const result = await fetchAndCacheNotifications();
+    expect(result.notifications).toEqual([{ id: "a", read: true }]);
+    expect(result.etag).toBeNull();
   });
 });
 

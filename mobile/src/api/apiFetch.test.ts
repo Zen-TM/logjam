@@ -205,14 +205,21 @@ describe("the language the API writes its refusals in", () => {
 
 describe("a conditional GET", () => {
   // Mutation: drop the If-None-Match header (every poll downloads the whole
-  // list again), or read a 304 as a failure (every unchanged poll throws).
-  it("sends the ETag it was given, and answers null to a 304", async () => {
+  // list again), read a 304 as a failure (every unchanged poll throws), or
+  // read X-Total-Count only off a 200 (the ETag does not cover it).
+  it("sends the ETag it was given, and answers a 304 with no data but its total", async () => {
     fetchMock.mockResolvedValueOnce({
       ok: false,
       status: 304,
-      headers: { get: () => null },
+      headers: {
+        get: (name: string) => (name === "X-Total-Count" ? "7" : null),
+      },
     });
-    expect(await apiFetchIfChanged("/plans", 'W/"1"')).toBeNull();
+    expect(await apiFetchIfChanged("/notifications", 'W/"1"')).toEqual({
+      data: null,
+      total: 7,
+      etag: 'W/"1"',
+    });
     const [, init] = fetchMock.mock.calls[0];
     expect(init.headers["If-None-Match"]).toBe('W/"1"');
 

@@ -37,7 +37,7 @@ export function updateConsent(
 
 // Place and trip reads live in the offline mirror (src/sync/useSyncQueries.ts).
 
-/** Null when the inbox is still the response `etag` names. */
+/** `data` is null when the inbox is still the response `etag` names. */
 export function getNotifications(etag: string | null) {
   return apiFetchIfChanged<TNotification[]>("/notifications", etag);
 }

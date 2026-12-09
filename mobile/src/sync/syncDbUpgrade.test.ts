@@ -64,7 +64,13 @@ const LEGACY_DDL = `
     plan_updated_at TEXT NOT NULL,
     payload_json TEXT NOT NULL
   );
+  CREATE TABLE plans_list_cache (
+    fetched_at TEXT NOT NULL,
+    payload_json TEXT NOT NULL
+  );
   CREATE TABLE places (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+  INSERT INTO plans_list_cache (fetched_at, payload_json)
+    VALUES ('2026-01-01T00:00:00.000Z', '[]');
   INSERT INTO sync_state (key, value) VALUES ('cursor', 'old-cursor');
   INSERT INTO outbox (op_id, entity, op, entity_id, created_at)
     VALUES ('op-1', 'place', 'create', 'place-1', '2026-01-01T00:00:00.000Z');
@@ -183,6 +189,9 @@ describe("the mirror database upgrade", () => {
       expect(
         sqlite.prepare("SELECT plan_id, downloaded_at FROM plans_cache").all(),
       ).toEqual([{ plan_id: "plan-1", downloaded_at: null }]);
+      expect(
+        sqlite.prepare("SELECT payload_json, etag FROM plans_list_cache").all(),
+      ).toEqual([{ payload_json: "[]", etag: null }]);
 
       // The rebuildable mirror was rebuilt empty and must refetch from zero.
       expect(sqlite.prepare("SELECT id FROM places").all()).toEqual([]);

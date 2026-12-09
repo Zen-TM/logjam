@@ -209,14 +209,16 @@ export async function apiFetch<T>(
 export async function apiFetchWithTotal<T>(
   path: string,
 ): Promise<{ data: T; total: number | null }> {
-  const fresh = await apiFetchIfChanged<T>(path, null);
-  if (!fresh) throw new ApiError(304, path, "GET");
-  return fresh;
+  // Sends no ETag, so the answer always has a body.
+  const { data, total } = await apiFetchIfChanged<T>(path, null);
+  return { data: data as T, total };
 }
 
 /**
- * A GET that answers null when the response would be the one `etag` names:
- * the server's 304, an empty body for a poll that found nothing new. The
+ * A GET whose `data` is null when the body would be the one `etag` names: the
+ * server's 304, an empty body for a poll that found nothing new. `total` is
+ * read either way: X-Total-Count is a header, which the ETag does not cover,
+ * and Express sends it on a 304 too. The
  * API's Express sends a weak ETag with every JSON response and answers
  * If-None-Match by default (guard: api/src/__tests__/conditionalGets.test.ts).
  * The caller keeps the ETag with its copy, so the two cannot belong to
@@ -225,7 +227,7 @@ export async function apiFetchWithTotal<T>(
 export async function apiFetchIfChanged<T>(
   path: string,
   etag: string | null,
-): Promise<{ data: T; total: number | null; etag: string | null } | null> {
+): Promise<{ data: T | null; total: number | null; etag: string | null }> {
   const token = await getIdToken();
   const res = await fetchWithTimeout(`${config.apiUrl}${path}`, {
     headers: {
@@ -233,11 +235,11 @@ export async function apiFetchIfChanged<T>(
       ...(etag !== null && { "If-None-Match": etag }),
     },
   });
-  if (res.status === 304) return null;
-  if (!res.ok) await throwApiError(res, path, "GET");
   const header = res.headers.get("X-Total-Count");
   const parsed = header == null ? NaN : Number(header);
   const total = Number.isFinite(parsed) ? parsed : null;
+  if (res.status === 304) return { data: null, total, etag };
+  if (!res.ok) await throwApiError(res, path, "GET");
   const data = (await res.json()) as T;
   return { data, total, etag: res.headers.get("ETag") };
 }

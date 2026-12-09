@@ -400,7 +400,7 @@ describe("a region-of-interest bbox", () => {
       walk(f.tree, (n) => {
         if (!ts.isCallExpression(n)) return;
         const callee = n.expression.getText();
-        const viaClient = /^apiFetch(WithTotal)?$/.test(callee);
+        const viaClient = /^apiFetch(WithTotal|IfChanged)?$/.test(callee);
         const rawToApi =
           (callee === "fetch" || callee === "expoFetch") &&
           words(n).some((w) => w === "apiUrl");

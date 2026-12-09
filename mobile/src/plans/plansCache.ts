@@ -178,8 +178,8 @@ export async function pollPlans(): Promise<PlansList> {
   // A 304 says the cached list is still the server's answer, and the poll goes
   // on with it: what it drops, sweeps and refetches is decided the same way.
   const fresh = await getPlans(cachedList?.etag ?? null);
-  const plans = fresh ? fresh.data.plans : (cachedList?.plans ?? []);
-  const etag = fresh ? fresh.etag : (cachedList?.etag ?? null);
+  const plans = fresh.data ? fresh.data.plans : (cachedList?.plans ?? []);
+  const etag = fresh.data ? fresh.etag : (cachedList?.etag ?? null);
   const fetchedAt = new Date().toISOString();
   const active = new Set(
     plans.filter((plan) => plan.status === "active").map((plan) => plan.id),

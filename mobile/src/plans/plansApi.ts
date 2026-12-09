@@ -34,7 +34,7 @@ const plan = (id: string) => `/plans/${encodeURIComponent(id)}`;
 const section = (planId: string, id: string) =>
   `${plan(planId)}/sections/${encodeURIComponent(id)}`;
 
-/** Null when the list is still the response `etag` names. */
+/** `data` is null when the list is still the response `etag` names. */
 export function getPlans(etag: string | null) {
   return apiFetchIfChanged<{ plans: TripPlanSummary[] }>("/plans", etag);
 }

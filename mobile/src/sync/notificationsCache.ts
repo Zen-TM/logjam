@@ -1,7 +1,8 @@
 // Notifications offline cache: notifications are
 // deliberately NOT in the delta protocol — they're refetch-and-cache. The
-// last GET /notifications response is stored verbatim so the inbox renders
-// offline; a live fetch refreshes it and the cache follows. Opening the inbox
+// last GET /notifications response is stored, with its ETag and the queued
+// inbox ops replayed over it, so the inbox renders offline; a live fetch
+// refreshes it and the cache follows. Opening the inbox
 // fetches, and so do launch, each return to the foreground and each push that
 // arrives while Logjam GPS is open (`registerInboxRefresh`), for the tab badge.
 //
@@ -142,15 +143,19 @@ async function pendingInboxOps(): Promise<{
  */
 export async function fetchAndCacheNotifications(): Promise<NotificationsCache> {
   const began = epoch;
-  const cached = await readNotificationsCache();
-  // A 304 says the copy is still the server's answer. It goes through the same
-  // replay as a fresh one, so an op queued since it was written still shows.
-  const fresh = await getNotifications(cached?.etag ?? null);
-  const { data, total, etag } = fresh ?? {
-    data: cached?.notifications ?? [],
-    total: cached?.total ?? null,
-    etag: cached?.etag ?? null,
-  };
+  const sent = (await readNotificationsCache())?.etag ?? null;
+  const fresh = await getNotifications(sent);
+  let data = fresh.data;
+  let etag = fresh.etag;
+  if (data === null) {
+    // A 304: the copy is still the server's answer, and it goes through the
+    // same replay as a fresh one. Read again, not before the request: a patch
+    // made while it was out is in this copy, and dropped the ETag.
+    const copy = await readNotificationsCache();
+    data = copy?.notifications ?? [];
+    etag = copy?.etag === sent ? sent : null;
+  }
+  const { total } = fresh;
   const pending = await pendingInboxOps();
   const notifications = data
     .filter((notification) => !pending.deleted.has(notification.id))
@@ -163,12 +168,16 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
     total === null
       ? null
       : Math.max(notifications.length, total - stillDeleting);
-  await writeCache(notifications, adjustedTotal, began, etag);
+  // A copy the replay changed is no longer the response its ETag names: kept,
+  // a queued op that never reaches the server (refused, or discarded from
+  // Sync issues) would stay on screen, since every later refresh is a 304.
+  const kept = stillDeleting === 0 && pending.read.size === 0 ? etag : null;
+  await writeCache(notifications, adjustedTotal, began, kept);
   return {
     notifications,
     total: adjustedTotal,
     fetchedAt: new Date().toISOString(),
-    etag,
+    etag: kept,
   };
 }
 
@@ -178,7 +187,7 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
  * so the tab badge counts what arrived since the inbox was last opened. Best
  * effort, if the connection rule allows: a failed one leaves the cache as it
  * was. Apart from the sync cycle on purpose: that runs after every edit, and
- * this is the whole inbox each time.
+ * this is the whole inbox whenever it changed.
  */
 export function registerInboxRefresh(): () => void {
   const run = () =>

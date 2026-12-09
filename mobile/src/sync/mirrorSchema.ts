@@ -332,7 +332,7 @@ export const SYNC_TABLES: readonly TableSchema[] = [
     },
   },
   {
-    // Last GET /notifications verbatim (refetch-and-cache, not
+    // Last GET /notifications, its ETag in the payload (refetch-and-cache, not
     // cursor-synced). Server-derived, so it is a mirror table: it goes in both
     // wipes and is rebuilt by a refetch.
     name: "notifications_cache",

@@ -44,7 +44,7 @@ vi.mock("./plansApi", () => ({
   getPlans: async (etag: string | null) => {
     const answer = await api.getPlans(etag);
     return answer === null
-      ? null
+      ? { data: null, total: null, etag }
       : {
           data: { plans: answer.plans },
           total: null,
