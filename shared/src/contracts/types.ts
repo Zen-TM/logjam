@@ -113,14 +113,14 @@ export function contractSectionKeys<
   mode: "add" | "edit" = "add",
   coversMap: boolean = platform === "gps",
 ): SectionKeysOn<C, P>[] {
-  return contract.sections
-    .filter(
-      (section) =>
-        (section.on == null || section.on === platform) &&
-        (coversMap || !section.coversMap) &&
-        !(mode === "edit" && section.onlyWhenAdding?.on === platform),
-    )
-    .map((section) => section.key) as SectionKeysOn<C, P>[];
+  return contractSectionsFor(contract, platform, true, coversMap).filter(
+    (key) =>
+      !(
+        mode === "edit" &&
+        contract.sections.find((section) => section.key === key)?.onlyWhenAdding
+          ?.on === platform
+      ),
+  );
 }
 
 /** The mark on a form field that cannot be left empty: both clients' text

@@ -24,6 +24,7 @@ import {
   messageFromError,
   copyAndRemoveOutcomeMessage,
   copyOutcomeMessage,
+  wayVerbIcon,
   wayVerbLabel,
   t,
 } from "@logjam/shared";
@@ -375,7 +376,7 @@ export function RouteOptionsSheet({
           {onShowOnMap && actions.locatable ? (
             <Row
               title={wayVerbLabel("show", "gps")}
-              icon="map"
+              icon={wayVerbIcon("show")}
               hue={assetHue.route}
               disabled={busy}
               onPress={onShowOnMap}

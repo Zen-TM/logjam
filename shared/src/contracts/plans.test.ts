@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { SYSTEM_PLACE_TYPES } from "../placeTypes.js";
-import { contractSectionKeys } from "./types.js";
+import { contractSectionKeys, contractSectionsFor } from "./types.js";
 import { answersFromDraft } from "../tripPlanAnswerDraft.js";
 import {
   TRIP_PLAN_FORM_PRESETS,
@@ -1482,6 +1482,19 @@ describe("a plan's page sections", () => {
       "showOnMap",
     );
     expect(contractSectionKeys(TRIP_PLAN_PAGE, "gps")).toContain("showOnMap");
+    // The same flag, through the helper a page that has an owner reads.
+    expect(contractSectionsFor(TRIP_PLAN_PAGE, "web", true)).not.toContain(
+      "showOnMap",
+    );
+    expect(contractSectionsFor(TRIP_PLAN_PAGE, "web", true, true)).toContain(
+      "showOnMap",
+    );
+    expect(contractSectionsFor(TRIP_PLAN_PAGE, "gps", true)).toContain(
+      "showOnMap",
+    );
+    expect(
+      contractSectionsFor(TRIP_PLAN_PAGE, "gps", true, false),
+    ).not.toContain("showOnMap");
   });
 });
 

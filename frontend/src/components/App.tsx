@@ -422,6 +422,8 @@ function App() {
   const [shownOnMap, setShownOnMap] = useState(false);
   // A stack under no page (the Map, after a flow or a tool closed one) is
   // stale: Back would restore it and the tab bar would light its tab.
+  // A window widened past a phone has no Map under a page.
+  if (!isNarrow && shownOnMap) setShownOnMap(false);
   if (
     (!isNarrow || (activePanel === null && !shownOnMap)) &&
     pageStack.length > 0
@@ -969,9 +971,13 @@ function App() {
     );
   // The open plan's full fetch: its page renders from it, and while it is
   // open the map draws its places and ways instead of the user's own.
+  // A plan is what Show on map left on the map only when it is the page under
+  // the Map: Measure or a drawn route leaves `selectedPlanId` set behind them.
+  const planShownOnMap =
+    shownOnMap && pageStack[pageStack.length - 1]?.panel === "plan-detail";
   const planFetch = usePlan(
     loadsUserData &&
-      (activePanel === "plan-detail" || shownOnMap) &&
+      (activePanel === "plan-detail" || planShownOnMap) &&
       !planPreviewed
       ? selectedPlanId
       : null,
@@ -1123,8 +1129,12 @@ function App() {
       planOnMap &&
       planItemAddMenu("web", planOnMap.myRole, planOnMap.archivedAt != null) !=
         null
-    )
+    ) {
+      // The dialog is the plan page's: from the Map under it, the page returns
+      // to ask.
+      if (activePanel === null) popPage();
       setPlanAddCopy(pick);
+    }
   };
 
   // Ways is built from three fetches, so it has nothing to say until all three
@@ -2121,7 +2131,7 @@ function App() {
         const pick = () => {
           // A plan on the map by Show on map is a page's too: the pick is on
           // the user's own map, as on a desk.
-          if (shownOnMap && selectedPlanId) backToMyMap();
+          if (planShownOnMap) backToMyMap();
           leavePageForMap();
           setToolPick(true);
           startPickingCoords((latitude, longitude) => {

@@ -1042,7 +1042,10 @@ describe("a way's verbs", () => {
   });
 
   // Logjam GPS's four way sheets read it from here.
-  it("words Show on map as a place does", () => {
+  it("words Show on map, and glyphs it, as a place does", () => {
+    expect(wayVerbIcon("show")).toBe(
+      placeVerbs("gps", "row", true).find((verb) => verb.id === "show")!.icon,
+    );
     expect(wayVerbLabel("show", "web")).toBe(wayVerbLabel("show", "gps"));
     expect(wayVerbLabel("show", "gps")).toBe(
       placeVerbs("gps", "row", true).find((verb) => verb.id === "show")!.label,

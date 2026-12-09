@@ -23,6 +23,7 @@ import {
   trackColorName,
   plural,
   t,
+  wayVerbIcon,
   wayVerbLabel,
 } from "@logjam/shared";
 
@@ -269,7 +270,7 @@ export function ImportOptionsSheet({
           {onShowOnMap && actions.locatable ? (
             <Row
               title={wayVerbLabel("show", "gps")}
-              icon="map"
+              icon={wayVerbIcon("show")}
               hue={assetHue.import}
               disabled={busy}
               onPress={() => {

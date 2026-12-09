@@ -319,7 +319,7 @@ export function TrackOptionsSheet({
           {onShowOnMap && actions.locatable ? (
             <Row
               title={wayVerbLabel("show", "gps")}
-              icon="map"
+              icon={wayVerbIcon("show")}
               hue={assetHue.track}
               disabled={busy}
               onPress={() => {
