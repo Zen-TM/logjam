@@ -8,10 +8,16 @@ import {
   type PointerEvent,
 } from "react";
 import { Popover } from "./Menu";
-import { hexToHsva, hsvaToHex, hueLabel, isHexRgba, type Hsva } from "./colour";
 import choice from "./Choice.module.css";
 import classes from "./ColourField.module.css";
-import { t } from "@logjam/shared";
+import {
+  hexToHsva,
+  hsvaToHex,
+  hueLabel,
+  isHexRgba,
+  t,
+  type Hsva,
+} from "@logjam/shared";
 
 /**
  * Any colour, opacity included (`#RRGGBBAA`) — how a topo draws its contours,

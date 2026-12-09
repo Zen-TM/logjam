@@ -125,8 +125,8 @@ export const KIT_COMPONENTS = {
   SearchField: both,
   Select: web("a native select; touch uses ChipRail or a sheet"),
   Checkbox: web("a native checkbox; Logjam GPS uses Toggle or a chip"),
-  // One colour picker, a floating palette: Logjam GPS draws the closed-palette
-  // mode (a `palette` prop); the free colour with opacity is a topo's cartography.
+  // One colour picker, a floating palette: a closed list with a `palette` prop,
+  // any colour with opacity (a topo's cartography) without one.
   ColourField: both,
   DatePicker: gps(
     "Logjam Web uses the browser's date input, and DateRangeField for a range",

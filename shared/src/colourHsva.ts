@@ -1,10 +1,11 @@
-// Colour-space arithmetic for `ColourField`, out of the component so it is
-// checked (DESIGN.md, "Pure decisions leave the component").
+// Colour-space arithmetic for the free `ColourField` on both clients, out of
+// the component so it is checked (DESIGN.md, "Pure decisions leave the
+// component"). Tests: colourHsva.test.ts.
 //
 // The stored form is `#RRGGBBAA`: a topo's styles carry an opacity, so a colour
 // here is four channels, not the three a native `<input type="color">` offers.
 
-import { plural } from "@logjam/shared";
+import { plural } from "./i18n.js";
 
 /** Hue 0–360, saturation and value 0–100, alpha 0–1. */
 export type Hsva = { h: number; s: number; v: number; a: number };

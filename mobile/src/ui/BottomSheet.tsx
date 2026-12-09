@@ -10,7 +10,6 @@ import {
 import {
   Animated,
   Dimensions,
-  Keyboard,
   Modal,
   Pressable,
   StyleSheet,
@@ -33,6 +32,7 @@ import {
 import { confirm } from "./confirm";
 import { IconButton } from "./IconButton";
 import { ToastHost } from "./Toast";
+import { useKeyboardHeight } from "./useKeyboardHeight";
 import { useReducedMotionRef } from "./useReducedMotion";
 import {
   DISMISS_DISTANCE,
@@ -290,27 +290,7 @@ export function BottomSheet({
   // back — the sheet then floats a nav-bar's height above the screen edge with
   // a stripe of tab bar showing beneath it. Measuring the keyboard ourselves
   // and lifting by exactly that much is deterministic in both orders.
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-  useEffect(() => {
-    // The sheet's window runs under the translucent navigation bar, and
-    // `height` leaves that bar out: the keyboard's top edge against the whole
-    // screen is the lift that clears it.
-    const shown = Keyboard.addListener("keyboardDidShow", (event) =>
-      setKeyboardHeight(
-        Math.max(
-          event.endCoordinates.height,
-          SHEET_TRAVEL - event.endCoordinates.screenY,
-        ),
-      ),
-    );
-    const hidden = Keyboard.addListener("keyboardDidHide", () =>
-      setKeyboardHeight(0),
-    );
-    return () => {
-      shown.remove();
-      hidden.remove();
-    };
-  }, []);
+  const keyboardHeight = useKeyboardHeight();
   const keyboardUp = keyboardHeight > 0;
   // Kept mounted through the close animation, then torn down.
   const [mounted, setMounted] = useState(visible);

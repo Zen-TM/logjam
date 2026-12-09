@@ -15,21 +15,6 @@ const DEFAULT_INSERT_WIDTH = 10;
 // Replaced by the scale at once; only here so an insert is a valid band.
 const NEW_BAND_COLOUR = "#ff000080";
 
-/**
- * The colours Logjam GPS offers for a scale end: a phone has no free colour
- * picker, so it chooses from a closed list (opacity stays what the end had).
- */
-export const SLOPE_SCALE_COLOURS = [
-  "#ffff00",
-  "#ffa500",
-  "#dc2626",
-  "#780000",
-  "#c026d3",
-  "#2563eb",
-  "#16a34a",
-  "#000000",
-] as const;
-
 /** The bands' two ends: the shallowest band's colour and the steepest's. */
 export function slopeScale(bands: SlopeBand[]): {
   start: string;
@@ -53,19 +38,6 @@ export function setSlopeScale(
   end: string,
 ): SlopeBand[] {
   return applySlopeGradient(bands, start, end);
-}
-
-/** One scale end in a new RGB colour (`#rrggbb`), keeping that end's opacity. */
-export function setSlopeScaleColour(
-  bands: SlopeBand[],
-  which: "start" | "end",
-  rgb: string,
-): SlopeBand[] {
-  const scale = slopeScale(bands);
-  const next = `${rgb.slice(0, 7)}${scale[which].slice(7)}`;
-  return which === "start"
-    ? setSlopeScale(bands, next, scale.end)
-    : setSlopeScale(bands, scale.start, next);
 }
 
 // Restructured bands are recoloured along the scale they had, so an insert, a
