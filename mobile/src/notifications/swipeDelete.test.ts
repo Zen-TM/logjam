@@ -79,15 +79,15 @@ describe("the notification row's swipe", () => {
   // publishes the first toast replaces it: its row stays hidden until restart.
   it("keeps one Undo toast per swipe, so none is lost", () => {
     expect(screen).toContain("setUndoToasts((now) => [...now, ");
-    expect(screen).toContain("<Toast\n          key={ticket}");
+    expect(screen).toMatch(/<Toast\s+key=\{ticket\}/);
   });
 
   // Mutation: filter Clear read's cache removal by the visible list again, and
   // a read row swiped away in the Undo window is deleted by the server but not
   // from the cache: Undo brings back a row that no longer exists.
   it("clears read rows from the whole cache, hidden ones too", () => {
-    expect(screen).toContain(
-      "await removeCachedNotifications(\n        query.notifications.filter((n) => n.read)",
+    expect(screen).toMatch(
+      /removeCachedNotifications\(\s*query\.notifications\.filter\(\(n\) => n\.read\)/,
     );
   });
 });

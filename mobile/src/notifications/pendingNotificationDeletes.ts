@@ -19,6 +19,7 @@ export const pendingDeletes = createPendingDeletes(commitNotificationDelete);
 /**
  * The tickets go first, so an Undo toast ending after this settles nothing; the
  * toasts go with them, because an Undo that does nothing is a lie on screen.
+ * Guard: pendingNotificationDeletes.test.ts.
  */
 export async function stopPendingNotificationDeletesForWipe(): Promise<void> {
   const cleared = pendingDeletes.clear();

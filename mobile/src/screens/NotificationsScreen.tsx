@@ -579,7 +579,7 @@ export function NotificationsScreen({
    */
   // One toast per ticket, kept in a list: a second swipe before React has
   // published the first toast must not replace it, or the first row would stay
-  // hidden with no toast to end its ticket.
+  // hidden with no toast to end its ticket. Guard: swipeDelete.test.ts.
   const [undoToasts, setUndoToasts] = useState<
     { message: ToastMessage; ticket: number }[]
   >([]);
@@ -658,7 +658,8 @@ export function NotificationsScreen({
       // The mirror follows the server: the read ones this phone holds
       // go from the cache too, so they stay gone offline. From the whole
       // cache, not the list: a swiped read row is hidden from the list but
-      // the server has just deleted it, and an Undo must not bring it back.
+      // the server has just deleted it, and an Undo must not bring it back
+      // (guard: swipeDelete.test.ts).
       await removeCachedNotifications(
         query.notifications.filter((n) => n.read).map((n) => n.id),
       );
