@@ -34,6 +34,7 @@ import {
   View,
   useWindowDimensions,
   type GestureResponderEvent,
+  type HostInstance,
   type NativeSyntheticEvent,
   type TextInputInstance,
 } from "react-native";
@@ -305,6 +306,7 @@ import { MapLayersSheetHost, type LayerToggleEntry } from "./MapLayersSheet";
 import { createLayersOpen } from "./layersOpen";
 import { MapHoldSheet, type MapHoldRun } from "./MapHoldSheet";
 import { MapPointSheet, type MapPoint, type OwnFix } from "./MapPointSheet";
+import { useKeepPointClear } from "./keepPointClear";
 import { GaugeSheet } from "../gauges/GaugeSheet";
 import { GaugesLayer } from "../gauges/GaugesLayer";
 import { GridLayer } from "./GridLayer";
@@ -2492,6 +2494,43 @@ export function MapScreen({
 
   const optionsPlace =
     (places.data ?? []).find((row) => row.id === optionsPlaceId) ?? null;
+  // Each sheet a map tap opens leaves its point above it (keepPointClear.ts).
+  // Not while follow mode recentres on the fix a second later, and not before
+  // the native map exists: `project` on it throws a Kotlin NPE that takes the
+  // app down (ADR 0015).
+  const rootRef = useRef<HostInstance>(null);
+  const [mapLoaded, setMapLoaded] = useState(false);
+  const keepClear = followMode === "off" && mapLoaded;
+  const panToClear = (center: [number, number]) =>
+    setCameraStop({ center, duration: 300 });
+  const clearTappedSheet = useKeepPointClear(
+    mapRef,
+    rootRef,
+    tappedPoint ? [tappedPoint.longitude, tappedPoint.latitude] : null,
+    keepClear,
+    panToClear,
+  );
+  const clearHoldSheet = useKeepPointClear(
+    mapRef,
+    rootRef,
+    longPressPoint ? [longPressPoint.longitude, longPressPoint.latitude] : null,
+    keepClear,
+    panToClear,
+  );
+  const clearPinSheet = useKeepPointClear(
+    mapRef,
+    rootRef,
+    optionsPlace ? [optionsPlace.longitude, optionsPlace.latitude] : null,
+    keepClear,
+    panToClear,
+  );
+  const clearGaugeSheet = useKeepPointClear(
+    mapRef,
+    rootRef,
+    openGauge ? [openGauge.lon, openGauge.lat] : null,
+    keepClear,
+    panToClear,
+  );
   /** The two verbs that need a FORM. Each is a sheet of its own, so the
    *  options sheet closes before one opens (DESIGN.md). */
   const [editingPlace, setEditingPlace] = useState<MirrorPlace | null>(null);
@@ -5111,6 +5150,7 @@ export function MapScreen({
 
   return (
     <View
+      ref={rootRef}
       style={styles.root}
       // Capture phase, so a touch is seen on its way DOWN to the map. It
       // returns false — declining the responder and leaving MapLibre's
@@ -5199,6 +5239,7 @@ export function MapScreen({
         preferredFramesPerSecond={MAP_MAX_FPS}
         onRegionIsChanging={handleRegionIsChanging}
         onRegionDidChange={handleRegionDidChange}
+        onDidFinishLoadingMap={() => setMapLoaded(true)}
         onPress={handleMapOrArrowPress}
         onLongPress={handleMapLongPress}
       >
@@ -5889,6 +5930,7 @@ export function MapScreen({
         units={gaugeFile?.units ?? GAUGE_UNITS_DEFAULT}
         now={gaugeNow}
         onClose={() => setGaugeId(null)}
+        onTopChange={clearGaugeSheet}
       />
 
       {/* Tap: "what's there?" — the question that comes before the long
@@ -5907,6 +5949,7 @@ export function MapScreen({
         run={verbRun(() => setTappedPoint(null))}
         onInfo={(text) => notify(text, "done")}
         savedHereOnly={savedHereOnly}
+        onTopChange={clearTappedSheet}
       />
 
       {/* Press-and-hold: a marker is a scratch mark, a canyon is a record —
@@ -5920,6 +5963,7 @@ export function MapScreen({
         onClose={() => setLongPressPoint(null)}
         onClosed={openParkedPlaceForm}
         run={verbRun(() => setLongPressPoint(null))}
+        onTopChange={clearHoldSheet}
       />
 
       {/* ONE form for both modes (DESIGN.md): a long-press drops a new
@@ -5946,6 +5990,7 @@ export function MapScreen({
       <PlaceOptionsSheet
         place={optionsPlace}
         surface="pin"
+        onTopChange={clearPinSheet}
         visible={optionsPlace !== null}
         onClose={() => setOptionsPlaceId(null)}
         onOpenPlace={(place) => onOpenPlace(place.id, place.name)}

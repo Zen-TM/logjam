@@ -24,8 +24,11 @@ export function MapHoldSheet({
   savedHereOnly,
   onClose,
   onClosed,
+  onTopChange,
 }: {
   point: MapPointCoord | null;
+  /** The sheet's top edge once laid out, for the map behind it. */
+  onTopChange?: (top: number | null) => void;
   run: MapHoldRun;
   /** Not yet known to be synced: offline, a change queued, or no account. */
   savedHereOnly?: boolean;
@@ -40,6 +43,7 @@ export function MapHoldSheet({
       visible={point !== null}
       onClose={onClose}
       onClosed={onClosed}
+      onTopChange={onTopChange}
       title={MAP_POINT.copy.holdTitle}
     >
       {/* The gap is the sheet-list convention (MapPointSheet, SavedScreen):

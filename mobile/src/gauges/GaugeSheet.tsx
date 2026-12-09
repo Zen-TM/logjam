@@ -139,12 +139,18 @@ export function GaugeBody(props: Props) {
 export function GaugeSheet({
   gauge,
   onClose,
+  onTopChange,
   ...rest
-}: Omit<Props, "gauge"> & { gauge: Gauge | null; onClose: () => void }) {
+}: Omit<Props, "gauge"> & {
+  gauge: Gauge | null;
+  onClose: () => void;
+  onTopChange?: (top: number | null) => void;
+}) {
   return (
     <BottomSheet
       visible={gauge !== null}
       onClose={onClose}
+      onTopChange={onTopChange}
       title={gauge ? gaugeDisplayName(gauge.name) : GAUGES.title}
     >
       {gauge ? <GaugeBody {...rest} gauge={gauge} /> : null}

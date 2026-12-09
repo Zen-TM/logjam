@@ -1,9 +1,6 @@
 import { useEffect, type RefObject } from "react";
+import { liftToClearPanel } from "@logjam/shared";
 import type * as maplibregl from "maplibre-gl";
-
-/** How far above a docked panel's top the point's centre is left: clear of the
- *  dot's own radius with room to see it. */
-const MARGIN_PX = 28;
 
 /** Event data on the map's `movestart`: the panel's own nudge, which the
  *  anchors that close on a map move must not read as looking away. Guard:
@@ -13,21 +10,6 @@ const KEEPS_PANEL = { keepsPanel: true };
 /** Whether a `movestart` is the panel's own nudge. */
 export function isPanelNudge(e: object): boolean {
   return "keepsPanel" in e;
-}
-
-/** How far to move the map up so a point at `pointY` (viewport pixels) sits
- *  `MARGIN_PX` above a panel whose top is at `panelTop`, below the map's top at
- *  `mapTop`; 0 when it already does, so a point in view never moves the map.
- *  On a short screen the margin shrinks to half the strip above the panel, and
- *  a panel that fills it asks for nothing. */
-export function liftToClearPanel(
-  pointY: number,
-  panelTop: number,
-  mapTop = 0,
-): number {
-  const room = panelTop - mapTop;
-  if (room <= 0) return 0;
-  return Math.max(0, pointY - (panelTop - Math.min(MARGIN_PX, room / 2)));
 }
 
 /**
