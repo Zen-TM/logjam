@@ -66,8 +66,11 @@ export function MapPointSheet({
   allowNetwork,
   savedHereOnly,
   fix,
+  onTopChange,
 }: {
   point: MapPoint | null;
+  /** The sheet's top edge once laid out, for the map behind it. */
+  onTopChange?: (top: number | null) => void;
   /** Set when the point is the viewer's own position (a press on the arrow):
    *  the same sheet, titled for the fix and adding its accuracy and age. */
   fix?: OwnFix | null;
@@ -114,6 +117,7 @@ export function MapPointSheet({
       visible={point !== null}
       onClose={back ? () => show(back) : onClose}
       onClosed={onClosed}
+      onTopChange={onTopChange}
       title={
         view === "weather"
           ? WEATHER.title
