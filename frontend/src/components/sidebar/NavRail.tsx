@@ -1,7 +1,13 @@
 import { Fragment, type MouseEvent, type Ref } from "react";
 import { labelWithBadge, NAV_MAP, NAV_MORE, t } from "@logjam/shared";
 import type { PanelId } from "./panels";
-import { partitionNavItems, tabOf, type NavBadgeCounts } from "./navItems";
+import { isDraftPanel } from "./panels";
+import {
+  partitionNavItems,
+  tabOf,
+  type NavBadgeCounts,
+  type NavTab,
+} from "./navItems";
 import { useIsMobile } from "../../useIsMobile";
 import BrandMark from "../brand/BrandMark";
 import { Icon, type Glyph } from "../../ui";
@@ -63,10 +69,18 @@ function NavButton({
  */
 function NavRail({
   activePanel,
+  litTab,
+  inert = false,
   onPanelChange,
   badgeCounts,
 }: {
   activePanel: PanelId | null;
+  /** The tab to light, when it is not the open page's own: a place opened from
+   *  a pin lights Map, from a trip lights Trips (`pageStack.ts`). */
+  litTab?: NavTab;
+  /** A map flow has the map to itself: the tab bar cannot swap the page that
+   *  is hidden under it (narrow only; the desk rail has no such page). */
+  inert?: boolean;
   onPanelChange: (panel: PanelId | null) => void;
   badgeCounts: NavBadgeCounts;
 }) {
@@ -82,7 +96,7 @@ function NavRail({
   };
 
   // The tab a page sits on: a place's page lights Places, a trip's Trips.
-  const lit = tabOf(activePanel);
+  const lit = litTab ?? tabOf(activePanel);
   const items = railItems.map((item, index) => {
     const active = isNarrow ? lit === item.id : activePanel === item.id;
     return (
@@ -112,14 +126,16 @@ function NavRail({
     );
   }
 
-  // A drawing tool's sheet peeks over the map, so Map stays lit under it, and
-  // pressing it then has nothing to close (the tool's own × asks first).
+  // Map is lit with nothing open, a drawing tool's sheet peeked (its own × asks
+  // first, so there is nothing for Map to close) and a place opened from a pin.
+  // Pressed with a page open it closes the page, lit or not.
   const onMap = lit === "map";
+  const pageOpen = activePanel !== null && !isDraftPanel(activePanel);
   // Unread Inbox rows only, as on Logjam GPS: an invite is also an unread row,
   // so counting Plans too would count it twice. Plans' own badge is on its row.
   const moreCount = badgeCounts.inbox ?? 0;
   return (
-    <nav className={classes.tabs} aria-label={t`Pages`}>
+    <nav className={classes.tabs} aria-label={t`Pages`} inert={inert}>
       <NavButton
         label={NAV_MAP.label}
         icon={NAV_MAP.icon}
@@ -127,7 +143,7 @@ function NavRail({
         aria-current={onMap ? "page" : undefined}
         count={0}
         onClick={() => {
-          if (!onMap) onPanelChange(null);
+          if (pageOpen || !onMap) onPanelChange(null);
         }}
       />
       {items}

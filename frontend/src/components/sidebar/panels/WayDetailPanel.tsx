@@ -120,6 +120,7 @@ export default function WayDetailPanel({
   sharedPlaces,
   allRoutes,
   onBack,
+  backLabel = t`Back to Ways`,
   onEdit,
   onCopied,
   onChanged,
@@ -154,6 +155,8 @@ export default function WayDetailPanel({
   allRoutes: TRoute[];
   /** Back to Ways — the list this page is one step inside of. */
   onBack: () => void;
+  /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
+  backLabel?: string;
   onEdit: (route: TRoute) => void;
   /** A copy of a shared route has just been made and is the user's own now —
    *  go and show it to them. The copying itself happens here, because it is
@@ -566,7 +569,7 @@ export default function WayDetailPanel({
       <Hero
         title={way.title}
         onBack={onBack}
-        backLabel={t`Back to Ways`}
+        backLabel={backLabel}
         actions={
           <>
             <Menu

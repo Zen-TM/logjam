@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { useBackLayer } from "./backLayers";
 import { IconButton } from "./Button";
 import classes from "./Hero.module.css";
 import { t } from "@logjam/shared";
@@ -58,6 +59,9 @@ export function Hero({
   const close = onClose === undefined ? closePanel : onClose;
   const root = useContext(PanelBackContext);
   const back = onBack ?? root?.onBack;
+  // The arrow, its own or the panel's (a More destination's, back to More), is
+  // a phone's Back too, for as long as this hero is on screen.
+  useBackLayer(!!back, "view", () => back?.());
   return (
     // "page": the page's own arrow; "panel": the one SidebarPanel draws back to
     // More. `usePanelFocus` counts them as two layers.

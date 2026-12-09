@@ -128,6 +128,7 @@ export default function PlanDetailPanel({
   onPickPoint,
   onDrawRoute,
   onBack,
+  backLabel = copy.back,
   onPlansChanged,
   onStartTripLog,
   myUserId,
@@ -163,6 +164,8 @@ export default function PlanDetailPanel({
   /** Hand the map to the route tool; a save adds the way to this plan. */
   onDrawRoute: (plan: TripPlanView) => void;
   onBack: () => void;
+  /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
+  backLabel?: string;
   /** Something the list shows changed (name, dates, archive, membership). */
   onPlansChanged: () => void;
   /** The real trip form, pre-filled; `placeIds` are the caller's copies,
@@ -258,7 +261,7 @@ export default function PlanDetailPanel({
         <Hero
           title={name ?? copy.loading}
           onBack={onBack}
-          backLabel={copy.back}
+          backLabel={backLabel}
         />
         <div className={classes.emptyArea} role="status">
           {gone ? (
@@ -467,7 +470,7 @@ export default function PlanDetailPanel({
       <Hero
         title={plan.name}
         onBack={onBack}
-        backLabel={copy.back}
+        backLabel={backLabel}
         actions={
           <>
             {addVerbs.length === 1 ? (

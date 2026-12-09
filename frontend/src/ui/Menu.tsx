@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useBackLayer } from "./backLayers";
 import { IconButton } from "./Button";
 import { Icon, type Glyph } from "./Icon";
 import { useAnchoredPosition, type Placement } from "./floating";
@@ -379,11 +380,15 @@ export function Popover({
     onClose,
     suppressAskWithin,
   );
-  useEscape(open ? ref : null, () => {
+  const escape = () => {
     if (onEscape) return onEscape();
     onClose();
     anchorRef.current?.focus();
-  });
+  };
+  useEscape(open ? ref : null, escape);
+  // A docked panel is a sheet over the map: a phone's Back undoes what Escape
+  // does. A floating one is left by pressing away, as ever.
+  useBackLayer(open && docked, "overlay", escape);
 
   useLayoutEffect(() => {
     if (open) ref.current?.focus();

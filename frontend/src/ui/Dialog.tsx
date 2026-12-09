@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import type { ConfirmCopy } from "@logjam/shared";
 import { Button, IconButton } from "./Button";
+import { useBackLayer } from "./backLayers";
 import classes from "./Dialog.module.css";
 import { t } from "@logjam/shared";
 
@@ -54,6 +55,9 @@ type DialogProps = {
  *   selection dragged too far) is not a dismissal.
  * - With `discard`, those same exits ask first. A close that is held for the
  *   confirm is not a close, so the native one is re-shown (`onNativeClose`).
+ * - A phone's Back is one more way out, through the same request
+ *   (`useBackLayer`); the discard confirm is its own dialog, so Back on the
+ *   confirm keeps the form.
  * - Rendered into `document.body`, and it stops its own Escape, so closing it
  *   does not also close the sheet it was raised from or clear the selection of
  *   the list behind it (Dialog.test.tsx).
@@ -92,6 +96,8 @@ function OpenDialog({
     return true;
   };
   const closeIfDismissible = useEffectEvent(requestClose);
+  // A phone's Back asks what × asks: a held form raises its discard confirm.
+  useBackLayer(true, "overlay", requestClose);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
