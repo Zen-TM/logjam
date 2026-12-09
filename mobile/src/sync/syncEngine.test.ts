@@ -62,6 +62,14 @@ vi.mock("./flush", () => ({
 vi.mock("./mediaCache", () => ({
   syncThumbnailCache: () => Promise.resolve(),
 }));
+let inboxFetches = 0;
+let inboxError: Error | null = null;
+vi.mock("./notificationsCache", () => ({
+  fetchAndCacheNotifications: () => {
+    inboxFetches += 1;
+    return inboxError ? Promise.reject(inboxError) : Promise.resolve();
+  },
+}));
 // The cycle registers any recording that owes a backup before it flushes. Stubbed
 // here for the same reason the media cache is: the real module reaches the
 // filesystem, and what this suite tests is the cycle's ORDER and its backoff.
@@ -123,6 +131,8 @@ beforeEach(() => {
   reachable = true;
   delete stateWrites[UNANSWERED_KEY];
   pulls = 0;
+  inboxFetches = 0;
+  inboxError = null;
   delete stateWrites[APPLY_FAILED_KEY];
   serverUserId = "user-1";
   mirrorClears = 0;
@@ -131,6 +141,19 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("the inbox cache", () => {
+  // Mutation: drop the fetchAndCacheNotifications call from runCycleOnce, or
+  // let its failure escape the cycle.
+  it("is refreshed by every cycle, and its failure fails nothing", async () => {
+    inboxError = new Error("Network request failed");
+    const stop = registerSyncTriggers();
+    await settle();
+    expect(inboxFetches).toBe(1);
+    expect(getSyncStatus().state).toBe("idle");
+    stop();
+  });
 });
 
 describe("failure classification", () => {
