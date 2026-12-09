@@ -182,6 +182,7 @@ export function MoreScreen({
         subtitle={
           plans ? tripPlansMoreSubtitle(plans, todayDateKey()) : undefined
         }
+        subtitleNumberOfLines={2}
         badge={plansWaiting}
         accessibilityLabel={labelWithBadge(
           navLabel("plans"),
