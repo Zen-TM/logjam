@@ -1,6 +1,8 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  Dimensions,
+  Keyboard,
   Modal,
   PanResponder,
   Platform,
@@ -20,6 +22,7 @@ import {
   inlineText,
   radius,
   scrim,
+  slopTo,
   spacing,
   makeStyles,
   useTheme,
@@ -76,23 +79,33 @@ export function ColourField({
   hue,
 }: {
   label: string;
-  /** The closed list to choose from; without one, any `#RRGGBBAA` colour. */
-  palette?: readonly string[];
-  value: string | undefined;
   onChange: (next: string) => void;
-  /** What to CALL each colour, as its accessible name. Without one a swatch
-   *  answers to its hex, which is a name but not a helpful one. */
-  nameOf?: (color: string) => string;
   hideLabel?: boolean;
   disabled?: boolean;
   icon?: Glyph;
   /** The tile's hue under `icon`, as the sibling rows in an options sheet take. */
   hue?: string;
-}) {
+} & (
+  | {
+      /** The closed list to choose from. */
+      palette: readonly string[];
+      value: string | undefined;
+      /** What to CALL each colour, as its accessible name. Without one a swatch
+       *  answers to its hex, which is a name but not a helpful one. */
+      nameOf?: (color: string) => string;
+    }
+  | {
+      /** Without a palette, any colour: `value` is `#RRGGBBAA`. */
+      palette?: undefined;
+      value: string;
+      nameOf?: undefined;
+    }
+)) {
   const theme = useTheme();
   const styles = useStyles();
 
   const [open, setOpen] = useState(false);
+  const keyboard = useKeyboardHeight();
   const chosen = value ? (nameOf?.(value) ?? value) : t`No colour`;
   return (
     <View style={icon ? undefined : styles.field}>
@@ -135,7 +148,15 @@ export function ColourField({
       >
         <Pressable
           accessibilityLabel={t`Close`}
-          style={styles.backdrop}
+          style={[
+            styles.backdrop,
+            // The hex field is the card's last line: with the keyboard up the
+            // card sits on it, so what is being typed stays in view.
+            keyboard > 0 && {
+              justifyContent: "flex-end",
+              paddingBottom: keyboard + spacing(1),
+            },
+          ]}
           onPress={() => setOpen(false)}
         >
           {/* A press on the card itself must not fall through to the backdrop. */}
@@ -171,17 +192,36 @@ export function ColourField({
                 ))}
               </View>
             ) : (
-              <FreePicker
-                label={label}
-                value={value ?? ""}
-                onChange={onChange}
-              />
+              <FreePicker label={label} value={value} onChange={onChange} />
             )}
           </Pressable>
         </Pressable>
       </Modal>
     </View>
   );
+}
+
+/** How much of the screen the keyboard covers, 0 while it is down. The
+ *  keyboard's top against the whole screen, as `BottomSheet` measures it:
+ *  `height` leaves out a translucent navigation bar under it. */
+function useKeyboardHeight(): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardDidShow", (event) =>
+      setHeight(
+        Math.max(
+          event.endCoordinates.height,
+          Dimensions.get("screen").height - event.endCoordinates.screenY,
+        ),
+      ),
+    );
+    const hidden = Keyboard.addListener("keyboardDidHide", () => setHeight(0));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  return height;
 }
 
 /** The disc, over a checkerboard: the only way a translucent colour can show
@@ -272,9 +312,15 @@ function FreePicker({
 
   const pure = hsvaToHex({ h: hsva.h, s: 100, v: 100, a: 1 });
   const opaque = hsvaToHex({ ...hsva, a: 1 });
-  const commitDraft = () => {
-    if (isHexRgba(draft)) change(hexToHsva(draft.toLowerCase()));
-    else setDraft(value);
+  // A complete colour applies as it is typed, as a drag does: the card closes
+  // on a press outside, which unmounts the field without blurring it.
+  const typeDraft = (text: string) => {
+    setDraft(text);
+    if (isHexRgba(text) && text.toLowerCase() !== committed.current)
+      change(hexToHsva(text.toLowerCase()));
+  };
+  const revertDraft = () => {
+    if (!isHexRgba(draft)) setDraft(value);
   };
 
   return (
@@ -317,6 +363,7 @@ function FreePicker({
       </Track>
       <Track
         style={styles.strip}
+        hitSlop={slopTo(controlSize.sm)}
         at={{ x: hsva.h / 360, y: 0.5 }}
         onMove={(x) => change({ ...hsva, h: x * 360 })}
         label={t`Hue`}
@@ -334,6 +381,7 @@ function FreePicker({
       </Track>
       <Track
         style={styles.strip}
+        hitSlop={slopTo(controlSize.sm)}
         at={{ x: hsva.a, y: 0.5 }}
         onMove={(x) => change({ ...hsva, a: x })}
         label={t`Opacity`}
@@ -353,9 +401,9 @@ function FreePicker({
       <TextInput
         style={styles.hex}
         value={draft}
-        onChangeText={setDraft}
-        onBlur={commitDraft}
-        onSubmitEditing={commitDraft}
+        onChangeText={typeDraft}
+        onBlur={revertDraft}
+        onSubmitEditing={revertDraft}
         maxLength={9}
         autoCapitalize="none"
         autoCorrect={false}
@@ -373,6 +421,7 @@ function FreePicker({
  */
 function Track({
   style,
+  hitSlop: slop,
   at,
   onMove,
   label,
@@ -382,6 +431,8 @@ function Track({
   children,
 }: {
   style: StyleProp<ViewStyle>;
+  /** For a track drawn under the 48 dp a touch target needs. */
+  hitSlop?: number;
   at: { x: number; y: number };
   onMove: (x: number, y: number) => void;
   label: string;
@@ -434,6 +485,7 @@ function Track({
         box.current.height = layout.height;
       }}
       style={style}
+      hitSlop={slop}
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={label}

@@ -64,7 +64,9 @@ describe("a colour in a stack of card rows", () => {
 describe("the slope scale's colours", () => {
   it("are free, not from a palette", () => {
     const text = readFileSync(join(SRC, "map/SlopeBandsEditor.tsx"), "utf8");
-    const fields = [...text.matchAll(/<ColourField\b[^>]*>/g)].map((m) => m[0]);
+    const fields = [...text.matchAll(/<ColourField\b[\s\S]*?\/>/g)].map(
+      (m) => m[0],
+    );
     expect(fields).toHaveLength(2);
     for (const field of fields) expect(field).not.toMatch(/\bpalette=/);
   });
