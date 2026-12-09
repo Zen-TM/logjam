@@ -650,6 +650,7 @@ function Map({
   flyToPlace,
   mutedIds = NOTHING_MUTED,
   searchSelects = true,
+  searchOpensGauge = true,
   onFlyToPlaceConsumed,
   flyToBounds,
   onFlyToBoundsConsumed,
@@ -820,9 +821,14 @@ function Map({
   /** Ids of places, routes and files drawn dimmed: the user's own beside an
    *  open plan's, which look different because they behave differently. */
   mutedIds?: ReadonlySet<string>;
-  /** A search hit on a place selects it, as a press on its pin does; false
-   *  (an open plan, where a press means Add a place or way) and it only flies. */
+  /** A search hit on a place selects it, as a press on its pin does; false (an
+   *  open plan, where a press means Add a place or way; a map flow running) and
+   *  it only flies. */
   searchSelects?: boolean;
+  /** A search hit on a gauge opens its panel, as a press on its dot does; false
+   *  (a map flow running) and it only flies. A plan does not change it: a gauge
+   *  press opens the panel in a plan too. */
+  searchOpensGauge?: boolean;
   onFlyToPlaceConsumed?: () => void;
   /**
    * Fit the map to a way's extent: opening one centres it, and so does arming
@@ -890,6 +896,19 @@ function Map({
   // Undoes the wait for a search hit's flight to land, when another hit comes
   // first.
   const searchLandedRef = useRef<(() => void) | null>(null);
+  const gaugeLandedRef = useRef<(() => void) | null>(null);
+  // A flight already under way when the flag turns off must not open its panel
+  // on landing: that is the same page over the flow.
+  useEffect(() => {
+    if (searchSelects) return;
+    searchLandedRef.current?.();
+    searchLandedRef.current = null;
+  }, [searchSelects]);
+  useEffect(() => {
+    if (searchOpensGauge) return;
+    gaugeLandedRef.current?.();
+    gaugeLandedRef.current = null;
+  }, [searchOpensGauge]);
   const prevTopoKeyRef = useRef<string>("");
 
   const slopeBandsRef = useRef(slopeBands);
@@ -2235,14 +2254,9 @@ function Map({
       };
       map.once("click", handleClick);
       return () => {
-        // An armed Measure or Draw tool keeps its crosshair after the pick.
-        map.getCanvas().style.cursor = drawingRouteRef.current
-          ? "crosshair"
-          : "";
+        map.getCanvas().style.cursor = "";
         map.off("click", handleClick);
       };
-    } else {
-      map.getCanvas().style.cursor = drawingRouteRef.current ? "crosshair" : "";
     }
   }, [pickingCoords, mapLoaded]);
 
@@ -3888,8 +3902,12 @@ function Map({
         toolsLocked={toolsLocked}
         notices={notices}
         search={
-          // Live during a point pick or a route draw (a quick fly-to), off
-          // while an area is selected: the frame holds the view the user set.
+          // Live during a point pick or a route draw, but only to fly: a
+          // result opens no place page or gauge panel over a flow that asks
+          // before it lets go, nor when its flight lands after one began
+          // (`searchSelects` and `searchOpensGauge` off, App.tsx; guarded by
+          // `e2e/map-flow-nav.spec.ts`). Off while an area is selected: the
+          // frame holds the view the user set.
           <MapSearchBox
             disabled={selectingArea}
             getView={() => {
@@ -3920,9 +3938,17 @@ function Map({
             }}
             onSelectGauge={(gauge) => {
               onShowGauges();
+              const map = mapRef.current;
+              if (!map) return;
               // After the flight: a gauge's panel closes when the map moves.
-              mapRef.current?.once("moveend", () => setGaugeId(gauge.id));
-              mapRef.current?.flyTo({
+              gaugeLandedRef.current?.();
+              gaugeLandedRef.current = null;
+              if (searchOpensGauge) {
+                const open = () => setGaugeId(gauge.id);
+                map.once("moveend", open);
+                gaugeLandedRef.current = () => map.off("moveend", open);
+              }
+              map.flyTo({
                 center: [gauge.lon, gauge.lat],
                 zoom: FLY_TO_ZOOM,
                 duration: 1200,

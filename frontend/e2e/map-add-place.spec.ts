@@ -323,38 +323,6 @@ test("a topo pick leaves the open page where it is, and the map's chrome beside 
   expect(Math.abs(box.x + box.width / 2 - visibleCentre)).toBeLessThan(2);
 });
 
-// Mutation: put `style.cursor = ""` back in the pick's effect (Map.tsx), and a
-// pick that ends over an armed Draw tool leaves it without its crosshair. The
-// search box is how a place page opens while a route is being drawn.
-test("the armed Draw tool keeps its crosshair when a form's pick is cancelled", async ({
-  page,
-}) => {
-  const canvas = await openMap(page);
-  await tools(page).click();
-  await tray(page).getByRole("button", { name: "Draw a route" }).click();
-  await expect(canvas).toHaveCSS("cursor", "crosshair");
-  await page
-    .getByLabel("Search places and locations")
-    .fill(SEED_NAMES.hiddenSlot);
-  await page
-    .getByRole("option", { name: new RegExp(SEED_NAMES.hiddenSlot) })
-    .first()
-    .click();
-  await page
-    .locator("aside")
-    .getByRole("button", { name: /^Actions for / })
-    .first()
-    .click();
-  await page.getByRole("menuitem", { name: "Edit place" }).click();
-  await page
-    .getByRole("dialog", { name: "Edit place" })
-    .getByRole("button", { name: "Select on map" })
-    .click();
-  await expect(pickPill(page)).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(canvas).toHaveCSS("cursor", "crosshair");
-});
-
 // Mutation: drop `endToolPick()` from a tool's action (App.tsx), and a tool
 // chosen over the Add a place pick starts with the pick still armed.
 test("a tool chosen over the Add a place pick ends the pick and starts", async ({

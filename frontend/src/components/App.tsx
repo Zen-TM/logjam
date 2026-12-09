@@ -2672,7 +2672,8 @@ function App() {
                 : routes
             }
             mutedIds={mutedIds}
-            searchSelects={!planOnMap}
+            searchSelects={!planOnMap && !mapFlowActive}
+            searchOpensGauge={!mapFlowActive}
             routeHover={routeHover}
             selectRoute={(id, at) => {
               if (planOnMap) return pressInPlan({ kind: "route", id });
