@@ -8,8 +8,9 @@ export const KEEP_CLEAR_MARGIN_PX = 28;
  *  point in view never moves the map. On a short screen the margin shrinks to
  *  half the strip above the panel, and a panel that fills it asks for nothing.
  *  Logjam Web's docked panels and Logjam GPS's bottom sheets both ask this,
- *  so a tapped point is never left behind what describes it. Guard:
- *  `keepPointClear.test.ts` here, and each client's own test that it asks. */
+ *  so a tapped point is never left behind what describes it. Guards:
+ *  `keepPointClear.test.ts` here for the rule; `useKeepPointClear.test.tsx`
+ *  (web) and `mobile/src/map/keepPointClear.test.ts` (GPS) that each asks it. */
 export function liftToClearPanel(
   pointY: number,
   panelTop: number,

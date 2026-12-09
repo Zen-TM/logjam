@@ -2495,9 +2495,12 @@ export function MapScreen({
   const optionsPlace =
     (places.data ?? []).find((row) => row.id === optionsPlaceId) ?? null;
   // Each sheet a map tap opens leaves its point above it (keepPointClear.ts).
-  // Not while follow mode recentres on the fix a second later.
+  // Not while follow mode recentres on the fix a second later, and not before
+  // the native map exists: `project` on it throws a Kotlin NPE that takes the
+  // app down (ADR 0015).
   const rootRef = useRef<HostInstance>(null);
-  const keepClear = followMode === "off";
+  const [mapLoaded, setMapLoaded] = useState(false);
+  const keepClear = followMode === "off" && mapLoaded;
   const panToClear = (center: [number, number]) =>
     setCameraStop({ center, duration: 300 });
   const clearTappedSheet = useKeepPointClear(
@@ -5236,6 +5239,7 @@ export function MapScreen({
         preferredFramesPerSecond={MAP_MAX_FPS}
         onRegionIsChanging={handleRegionIsChanging}
         onRegionDidChange={handleRegionDidChange}
+        onDidFinishLoadingMap={() => setMapLoaded(true)}
         onPress={handleMapOrArrowPress}
         onLongPress={handleMapLongPress}
       >

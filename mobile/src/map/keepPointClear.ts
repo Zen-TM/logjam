@@ -39,6 +39,51 @@ export async function centreToClearSheet(
   return map.unproject([size.width / 2, size.height / 2 + lift]);
 }
 
+/** The map view as the screen sees it, in dp. */
+export type MapBox = { top: number; width: number; height: number };
+
+/**
+ * One pass of keeping a point above its sheet: nothing unless it is enabled
+ * and the point, the sheet's top and the map are all known; otherwise measure
+ * the view, ask `centreToClearSheet`, and pan if the point was hidden.
+ * `isCurrent` is asked once the answer is back: a sheet that has since moved
+ * or gone must not pan for its old self. Never throws, and logs nothing: the
+ * point is the place. Guard: `keepPointClear.test.ts`.
+ */
+export async function panIfHidden({
+  enabled,
+  lngLat,
+  sheetTop,
+  map,
+  measure,
+  pan,
+  isCurrent,
+}: {
+  enabled: boolean;
+  lngLat: [number, number] | null;
+  sheetTop: number | null;
+  map: PointProjector | null;
+  measure: () => Promise<MapBox | null>;
+  pan: (centre: [number, number]) => void;
+  isCurrent: () => boolean;
+}): Promise<void> {
+  if (!enabled || !lngLat || sheetTop === null || !map) return;
+  try {
+    const box = await measure();
+    if (!box) return;
+    const centre = await centreToClearSheet(
+      map,
+      lngLat,
+      sheetTop,
+      box.top,
+      box,
+    );
+    if (centre && isCurrent()) pan(centre);
+  } catch {
+    // A map that cannot answer (not created yet) leaves the point where it is.
+  }
+}
+
 /**
  * Keeps the point a bottom sheet is about above the sheet: when the sheet
  * opens, and each time it changes height (Options, a forecast), the map pans
@@ -61,18 +106,22 @@ export function useKeepPointClear(
   const lng = lngLat?.[0];
   const lat = lngLat?.[1];
   useEffect(() => {
-    const map = mapRef.current;
-    const view = viewRef.current;
-    if (!enabled || lng === undefined || lat === undefined) return;
-    if (sheetTop === null || !map || !view) return;
     let current = true;
-    view.measureInWindow((_x, mapTop, width, height) => {
-      centreToClearSheet(map, [lng, lat], sheetTop, mapTop, { width, height })
-        .then((centre) => {
-          if (current && centre) panRef.current(centre);
-        })
-        // Not a failure to show, and not logged: the point is the place.
-        .catch(() => {});
+    void panIfHidden({
+      enabled,
+      lngLat: lng === undefined || lat === undefined ? null : [lng, lat],
+      sheetTop,
+      map: mapRef.current,
+      measure: () =>
+        new Promise((resolve) => {
+          const view = viewRef.current;
+          if (!view) return resolve(null);
+          view.measureInWindow((_x, top, width, height) =>
+            resolve({ top, width, height }),
+          );
+        }),
+      pan: (centre) => panRef.current(centre),
+      isCurrent: () => current,
     });
     return () => {
       current = false;
