@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
 import { bring, loadedMap } from "./__fixtures__/mapPress";
+import { expectNavDimmed } from "./__fixtures__/navDimmed";
 
 // A phone's Back (the gesture, the browser's button) undoes one layer, the one
 // Escape and × undo; no URL changes (`ui/backLayers.ts`). `page.goBack()` is the
@@ -395,7 +396,7 @@ test.describe("at phone width", () => {
     const dialog = page.locator("dialog[open]");
 
     await arm(true);
-    await expect(tabs(page)).toHaveAttribute("inert", "");
+    await expectNavDimmed(page);
     await tabs(page).getByRole("button", { name: "Places" }).click({
       force: true,
     });
@@ -421,7 +422,7 @@ test.describe("at phone width", () => {
       .getByRole("region", { name: "Sort and filter" })
       .getByRole("button", { name: "Draw on map" })
       .click();
-    await expect(tabs(page)).toHaveAttribute("inert", "");
+    await expectNavDimmed(page);
     await back(page);
     await expect(tabs(page)).not.toHaveAttribute("inert");
   });

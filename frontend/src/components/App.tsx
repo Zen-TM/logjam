@@ -1651,6 +1651,14 @@ function App() {
     selectingTopoBbox ||
     selectingExportBox;
 
+  // A map flow is running: a pick, a frame, a box, or a route being drawn. The
+  // page nav is dimmed and does nothing until it ends (Logjam GPS's tab bar
+  // likewise refuses the other tabs while a route is edited, without dimming),
+  // so a press cannot swap the page or the tool away from a flow that asks
+  // before it lets go. Every flow goes through this one rule;
+  // `e2e/map-flow-nav.spec.ts` guards it.
+  const mapFlowActive = mapInteractionActive || drawingRoute;
+
   // What a flow's Cancel does, for Escape and a phone's Back as well: the
   // dialog or page it came from comes back.
   const cancelGeoPdfExtent = () => {
@@ -2322,17 +2330,19 @@ function App() {
           onExportQueued={refetchTopoExports}
           sharpenedAreas={sharpenedAreas}
         />
+        {/* Outside the dimming wrapper: an opacity there would put the fixed tab
+            bar under the map; the bar dims itself when inert. */}
+        <NavRail
+          activePanel={activePanel}
+          litTab={litTab(pageStack, activePanel)}
+          inert={mapFlowActive}
+          onPanelChange={handlePanelChange}
+          badgeCounts={{
+            inbox: unreadCount,
+            plans: tripPlansBadgeCount(plans),
+          }}
+        />
         <div className={dimUI ? classes.dimmed : undefined}>
-          <NavRail
-            activePanel={activePanel}
-            litTab={litTab(pageStack, activePanel)}
-            inert={mapInteractionActive}
-            onPanelChange={handlePanelChange}
-            badgeCounts={{
-              inbox: unreadCount,
-              plans: tripPlansBadgeCount(plans),
-            }}
-          />
           <ShowOnMapContext.Provider value={isNarrow ? showOnMap : null}>
             <SidebarPanel
               activePanel={activePanel}
