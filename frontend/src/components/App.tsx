@@ -10,6 +10,7 @@ import {
 import { CurrentUserIdContext } from "../CurrentUserIdContext";
 import { useIsMobile } from "../useIsMobile";
 import { useBackLayer } from "../ui/backLayers";
+import { useLeaveGuard } from "../ui/leaveGuard";
 import NavRail from "./sidebar/NavRail";
 import MorePanel from "./sidebar/panels/MorePanel";
 import { plansForMore } from "./sidebar/navItems";
@@ -1631,6 +1632,7 @@ function App() {
     : routeDraft.points.length > 0;
 
   // The route editor is a map tool, not a Dialog, so it asks for itself.
+  useLeaveGuard(draftChanged);
   const [routeConfirm, setRouteConfirm] = useState<"cancel" | null>(null);
   const abandonRoute = abandonConfirm("route", !editingRouteId);
   const requestCancelRoute = () =>
