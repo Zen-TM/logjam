@@ -27,6 +27,7 @@ export * from "./gaugeFeeds.js";
 export * from "./rainGauges.js";
 export * from "./weatherMap.js";
 export * from "./weatherPoint.js";
+export * from "./keepPointClear.js";
 export * from "./terrainPoint.js";
 export * from "./placeTypes.js";
 export * from "./placeEdit.js";
