@@ -72,6 +72,15 @@ export function litTab(stack: PageStack, panel: PanelId | null): NavTab {
   return tabOf(stack.length > 0 ? stack[0].panel : panel);
 }
 
+/** A plan is what Show on map left on the map only when it is the page under
+ *  the Map: Measure or a drawn route leaves `selectedPlanId` set behind them. */
+export function isPlanShownOnMap(
+  stack: PageStack,
+  shownOnMap: boolean,
+): boolean {
+  return shownOnMap && stack[stack.length - 1]?.panel === "plan-detail";
+}
+
 /** What the arrow says, from where it goes: "Back to Map", "Back to Trips",
  *  "Back to <place>". Undefined with nothing to go back to: the page's own
  *  label. */

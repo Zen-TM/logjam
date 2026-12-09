@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   backLabelOf,
+  isPlanShownOnMap,
   litTab,
   stackAfterOpen,
   type PageSnapshot,
@@ -112,5 +113,16 @@ describe("backLabelOf", () => {
 
   it("is the page's own label with nothing to go back to", () => {
     expect(backLabelOf(undefined, names)).toBeUndefined();
+  });
+});
+
+describe("isPlanShownOnMap", () => {
+  // Mutation: drop the plan-detail check, and a place shown on the map after a
+  // plan was left under a tool draws the old plan again.
+  it("is true only with the Map held over a plan's page", () => {
+    expect(isPlanShownOnMap([at("plan-detail")], true)).toBe(true);
+    expect(isPlanShownOnMap([at("place-detail")], true)).toBe(false);
+    expect(isPlanShownOnMap([at("plan-detail")], false)).toBe(false);
+    expect(isPlanShownOnMap([], true)).toBe(false);
   });
 });

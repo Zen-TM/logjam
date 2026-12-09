@@ -19,6 +19,7 @@ import {
   backLabelOf,
   stackAfterOpen,
   litTab,
+  isPlanShownOnMap,
   type PageSnapshot,
   type PageStack,
 } from "./sidebar/pageStack";
@@ -420,10 +421,26 @@ function App() {
   // the stack, Back returns to it, and the map keeps what that page was
   // showing (a plan's items).
   const [shownOnMap, setShownOnMap] = useState(false);
+  // A window widened past a phone has no Map under a page: the page opens
+  // beside the map, as one simply open there does. The raw setters, as
+  // `popPage` applies a snapshot, but not `popPage` itself: it sets the stored
+  // `logsView` during render, and a snapshot's own `shownOnMap` could re-arm
+  // this.
+  const pageUnderMap = pageStack[pageStack.length - 1];
+  if (!isNarrow && shownOnMap) {
+    setShownOnMap(false);
+    if (pageUnderMap) {
+      setActivePanelRaw(pageUnderMap.panel);
+      setSelectedPlaceIDRaw(pageUnderMap.placeId);
+      setSelectedTripLogIdRaw(pageUnderMap.tripId);
+      setSelectedWay(pageUnderMap.way);
+      setSelectedPlanId(pageUnderMap.planId);
+      setPlanView(pageUnderMap.planView);
+      setPlanInvited(pageUnderMap.planInvited);
+    }
+  }
   // A stack under no page (the Map, after a flow or a tool closed one) is
   // stale: Back would restore it and the tab bar would light its tab.
-  // A window widened past a phone has no Map under a page.
-  if (!isNarrow && shownOnMap) setShownOnMap(false);
   if (
     (!isNarrow || (activePanel === null && !shownOnMap)) &&
     pageStack.length > 0
@@ -973,8 +990,7 @@ function App() {
   // open the map draws its places and ways instead of the user's own.
   // A plan is what Show on map left on the map only when it is the page under
   // the Map: Measure or a drawn route leaves `selectedPlanId` set behind them.
-  const planShownOnMap =
-    shownOnMap && pageStack[pageStack.length - 1]?.panel === "plan-detail";
+  const planShownOnMap = isPlanShownOnMap(pageStack, shownOnMap);
   const planFetch = usePlan(
     loadsUserData &&
       (activePanel === "plan-detail" || planShownOnMap) &&
@@ -995,7 +1011,7 @@ function App() {
   // Show on map, at phone width: the page goes under the Map (pushed, so Back
   // returns to it) and the map fits the thing. A place's page already fitted it
   // on opening; this fits again, as the user may have panned since. A plan stays
-  // drawn: `shownOnMap` keeps its fetch and its notice up.
+  // drawn: `planShownOnMap` keeps its fetch and its notice up.
   const showOnMap = (target: ShowOnMapTarget) => {
     if (target.kind === "place")
       setFlyToPlace({ lat: target.latitude, lng: target.longitude });

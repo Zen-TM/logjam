@@ -215,8 +215,8 @@ test.describe("Show on map at phone width", () => {
     await expect(lit(page)).toHaveAccessibleName("Ways");
   });
 
-  // Mutation: stop fetching the plan while `shownOnMap` (App.tsx's `usePlan`):
-  // the page closes but the plan's notice never shows.
+  // Mutation: stop fetching the plan while `planShownOnMap` (App.tsx's
+  // `usePlan`): the page closes but the plan's notice never shows.
   test("a plan's page shows it on the map with its notice, and Back returns to the page", async ({
     page,
   }) => {
@@ -241,6 +241,35 @@ test.describe("Show on map at phone width", () => {
     await expect(planPage).toBeVisible();
     // On the view it left, not the write-up.
     await expect(planPage.getByRole("radio", { name: /^Map/ })).toBeChecked();
+  });
+
+  // Mutation: drop the restore from the `!isNarrow && shownOnMap` branch
+  // (App.tsx): widening lands on an empty map, the plan no longer drawn.
+  test("widening past a phone while a plan is shown opens its page beside the map", async ({
+    page,
+  }) => {
+    await start(page);
+    await tabs(page).getByRole("button", { name: /^More/ }).click();
+    await aside(page, "More")
+      .getByRole("button", { name: /^Plans/ })
+      .click();
+    await aside(page, "Plans")
+      .getByRole("button", { name: SEED_NAMES.planWollangambe, exact: true })
+      .click();
+    await page.locator("#panel").getByRole("radio", { name: /^Map/ }).click();
+    await page
+      .locator("#panel")
+      .getByRole("button", { name: "Show on map" })
+      .click();
+    await expect(page.locator("#panel")).toHaveCount(0);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(
+      page.locator("#panel").getByRole("heading", {
+        level: 2,
+        name: SEED_NAMES.planWollangambe,
+      }),
+    ).toBeVisible();
   });
 });
 
