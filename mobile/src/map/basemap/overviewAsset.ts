@@ -7,8 +7,8 @@
 // MapLibre needs a plain file for a `pmtiles://file://` source, and the asset's
 // own localUri is in the cache directory, which the system may empty. So it is
 // copied once under BASEMAP_ASSETS_DIR, after that installer has settled (it
-// wipes the directory when its pin changes). The build date in
-// overviewVersion.ts is the marker: a new build replaces the copy.
+// wipes the directory when its pin changes). The extract name in
+// overviewVersion.ts is the marker: a new build or cut replaces the copy.
 import { useEffect, useState } from "react";
 import { Asset } from "expo-asset";
 import { Directory, File } from "expo-file-system";
@@ -16,14 +16,18 @@ import { Directory, File } from "expo-file-system";
 import { BASEMAP_ASSETS_DIR } from "../../offline/localStores";
 
 import { ensureBasemapAssets } from "./basemapAssets";
-import { OVERVIEW_BUILD } from "./overviewVersion";
+import { OVERVIEW_EXTRACT } from "./overviewVersion";
 
 async function installOverview(): Promise<string> {
   await ensureBasemapAssets();
   const dir = new Directory(BASEMAP_ASSETS_DIR, "overview");
   const marker = new File(dir, ".build");
   const target = new File(dir, "overview.pmtiles");
-  if (target.exists && marker.exists && marker.textSync() === OVERVIEW_BUILD) {
+  if (
+    target.exists &&
+    marker.exists &&
+    marker.textSync() === OVERVIEW_EXTRACT
+  ) {
     return target.uri;
   }
 
@@ -40,7 +44,7 @@ async function installOverview(): Promise<string> {
   }
   new File(asset.localUri).copy(target);
   // Written last: a copy that died halfway has no marker and is redone.
-  marker.writeSync(OVERVIEW_BUILD);
+  marker.writeSync(OVERVIEW_EXTRACT);
   return target.uri;
 }
 
