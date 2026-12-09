@@ -379,15 +379,29 @@ describe("a place's verbs", () => {
       }
   });
 
-  // Red when "show" loses its `on: "gps"`: on Logjam Web opening a place
-  // already flies the map there, so a button for it is a second way to do one
-  // thing.
-  it("offers Show on map on Logjam GPS only, where the map is another screen", () => {
+  // Red when "show" loses its `coversMap`: beside the map (Logjam Web on a
+  // desk) opening a place already flies it there, so a button for it is a
+  // second way to do one thing. Red the other way when a phone-width Logjam
+  // Web is not offered it: its page covers the map.
+  it("offers Show on map where the page covers the map, never on the map", () => {
     for (const owned of [true, false]) {
       expect(ids("web", "row", owned)).not.toContain("show");
       expect(ids("web", "page", owned)).not.toContain("show");
-      expect(ids("gps", "row", owned)).toContain("show");
-      expect(ids("gps", "page", owned)).toContain("show");
+      for (const [platform, coversMap] of [
+        ["web", true],
+        ["gps", undefined],
+      ] as const) {
+        const on = (surface: "row" | "page" | "pin") =>
+          placeVerbs(platform, surface, owned, coversMap).map(
+            (verb) => verb.id,
+          );
+        expect(on("row")).toContain("show");
+        expect(on("page")).toContain("show");
+        expect(on("pin")).not.toContain("show");
+      }
+      expect(
+        placeVerbs("gps", "row", owned, false).map((v) => v.id),
+      ).not.toContain("show");
     }
   });
 
@@ -1024,6 +1038,17 @@ describe("a way's verbs", () => {
     expect(wayVerbIcon("logTrip")).toBe(
       placeVerbs("web", "row", true).find((verb) => verb.id === "logTrip")!
         .icon,
+    );
+  });
+
+  // Logjam GPS's four way sheets read it from here.
+  it("words Show on map, and glyphs it, as a place does", () => {
+    expect(wayVerbIcon("show")).toBe(
+      placeVerbs("gps", "row", true).find((verb) => verb.id === "show")!.icon,
+    );
+    expect(wayVerbLabel("show", "web")).toBe(wayVerbLabel("show", "gps"));
+    expect(wayVerbLabel("show", "gps")).toBe(
+      placeVerbs("gps", "row", true).find((verb) => verb.id === "show")!.label,
     );
   });
 

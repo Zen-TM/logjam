@@ -23,6 +23,8 @@ import {
   trackColorName,
   plural,
   t,
+  wayVerbIcon,
+  wayVerbLabel,
 } from "@logjam/shared";
 
 import { spacing, useTheme, useHues } from "../theme";
@@ -267,8 +269,8 @@ export function ImportOptionsSheet({
           {/* The one row the two surfaces differ by, and it leads the list. */}
           {onShowOnMap && actions.locatable ? (
             <Row
-              title={t`Show on map`}
-              icon="map"
+              title={wayVerbLabel("show", "gps")}
+              icon={wayVerbIcon("show")}
               hue={assetHue.import}
               disabled={busy}
               onPress={() => {

@@ -29,6 +29,8 @@ export type PageSnapshot = {
   planView: TripPlanPageView;
   planInvited: boolean;
   logsView: LogsView;
+  /** The Map was up because a page's Show on map asked for it. */
+  shownOnMap: boolean;
 };
 
 export type PageStack = readonly PageSnapshot[];
@@ -63,10 +65,20 @@ export function stackAfterOpen(
 
 /** The tab the bar lights: that of the page the stack started from, else of the
  *  page itself. A place opened from a pin lights Map. A drawing tool lights Map
- *  whatever it was started from: it is a sheet over the map. */
+ *  whatever it was started from: it is a sheet over the map, and so is the Map
+ *  itself after a page's Show on map, though a page is under it. */
 export function litTab(stack: PageStack, panel: PanelId | null): NavTab {
-  if (isDraftPanel(panel)) return "map";
+  if (panel === null || isDraftPanel(panel)) return "map";
   return tabOf(stack.length > 0 ? stack[0].panel : panel);
+}
+
+/** A plan is what Show on map left on the map only when it is the page under
+ *  the Map: Measure or a drawn route leaves `selectedPlanId` set behind them. */
+export function isPlanShownOnMap(
+  stack: PageStack,
+  shownOnMap: boolean,
+): boolean {
+  return shownOnMap && stack[stack.length - 1]?.panel === "plan-detail";
 }
 
 /** What the arrow says, from where it goes: "Back to Map", "Back to Trips",

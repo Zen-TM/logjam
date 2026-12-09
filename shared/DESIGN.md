@@ -164,8 +164,10 @@ renumber.
   sheet over the map is for choosing and acting, never for a page.
 - **Opening a place, a way or a topo fits the map to it**, in the one
   function that opens it, never per caller. So where the map sits beside the
-  page (Logjam Web) there is no "Show on map" verb; where the page covers the
-  map (Logjam GPS) there is.
+  page (Logjam Web on a desk) there is no "Show on map" verb; where the page
+  covers the map (Logjam GPS, Logjam Web at phone width) there is
+  (`coversMap` in the contracts). It closes the page to the Map, fitted to the
+  thing, and Back returns to the page.
 - **One gesture, one meaning**, whichever screen is up. On the map a tap asks
   ("what is here?") and a press-and-hold commits ("put something here").
 

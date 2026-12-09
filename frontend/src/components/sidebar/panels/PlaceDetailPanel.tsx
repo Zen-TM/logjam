@@ -103,6 +103,7 @@ import MediaUpload from "../../media/MediaUpload";
 import PlacePicker from "../../common/PlacePicker";
 import { placeTypeLucideIcon } from "./placeTypeIcon";
 import { tripTypeLook } from "./tripTypeIcon";
+import { useShowOnMap } from "../showOnMap";
 import { placeVerbEntries, type WebPlaceVerbId } from "./placeVerbMenu";
 import {
   Button,
@@ -278,6 +279,7 @@ function PlaceDetailPanel({
   onDrawRoute: (placeId: string) => void;
 }) {
   const toast = useToast();
+  const showOnMap = useShowOnMap();
   const factStat = useFactStat();
   const [showEdit, setShowEdit] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -684,6 +686,12 @@ function PlaceDetailPanel({
   // Exhaustive by type: every verb the contract gives Logjam Web has a runner.
   const verbRunners: Record<WebPlaceVerbId, () => void> = {
     open: () => {}, // A row's verb; this page is what it opens.
+    show: () =>
+      showOnMap?.({
+        kind: "place",
+        latitude: current.latitude,
+        longitude: current.longitude,
+      }),
     edit: () => setShowEdit(true),
     logTrip: () => {
       setEditingTripLog(undefined);
@@ -706,6 +714,7 @@ function PlaceDetailPanel({
     (id) => verbRunners[id](),
     busy,
     sharpenOff ? { makeTopo: sharpenOff } : {},
+    showOnMap != null,
   );
 
   const visualMedia = placeMedia.filter(
@@ -722,7 +731,12 @@ function PlaceDetailPanel({
   const grade = formatCanyonGrade(current.fieldValues);
   const isShared = placeShares.length > 0;
   const gaugeFeed = gaugeFeedAt(current.longitude, current.latitude);
-  const primaryVerbs = placeVerbs("web", "page", isOwnedPlace).filter((verb) =>
+  const primaryVerbs = placeVerbs(
+    "web",
+    "page",
+    isOwnedPlace,
+    showOnMap != null,
+  ).filter((verb) =>
     (PLACE_PAGE_PRIMARY_VERBS as readonly string[]).includes(verb.id),
   );
 

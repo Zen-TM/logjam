@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   backLabelOf,
+  isPlanShownOnMap,
   litTab,
   stackAfterOpen,
   type PageSnapshot,
@@ -17,6 +18,7 @@ const at = (panel: PanelId | null, rest: Partial<PageSnapshot> = {}) =>
     planView: "writeUp",
     planInvited: false,
     logsView: "logs",
+    shownOnMap: false,
     ...rest,
   }) satisfies PageSnapshot;
 
@@ -81,6 +83,15 @@ describe("litTab", () => {
   it("lights Map under a drawing tool, whatever started it", () => {
     expect(litTab([at("places")], "way-draw")).toBe("map");
   });
+
+  // Mutation: read the stack before the panel, and Show on map from a trip
+  // lights Trips while the Map is up.
+  it("lights Map when a page's Show on map left it under the Map", () => {
+    expect(litTab([at("place-detail", { shownOnMap: false })], null)).toBe(
+      "map",
+    );
+    expect(litTab([at("logs"), at("trip-detail")], null)).toBe("map");
+  });
 });
 
 describe("backLabelOf", () => {
@@ -102,5 +113,16 @@ describe("backLabelOf", () => {
 
   it("is the page's own label with nothing to go back to", () => {
     expect(backLabelOf(undefined, names)).toBeUndefined();
+  });
+});
+
+describe("isPlanShownOnMap", () => {
+  // Mutation: drop the plan-detail check, and a place shown on the map after a
+  // plan was left under a tool draws the old plan again.
+  it("is true only with the Map held over a plan's page", () => {
+    expect(isPlanShownOnMap([at("plan-detail")], true)).toBe(true);
+    expect(isPlanShownOnMap([at("place-detail")], true)).toBe(false);
+    expect(isPlanShownOnMap([at("plan-detail")], false)).toBe(false);
+    expect(isPlanShownOnMap([], true)).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { SYSTEM_PLACE_TYPES } from "../placeTypes.js";
-import { contractSectionKeys } from "./types.js";
+import { contractSectionKeys, contractSectionsFor } from "./types.js";
 import { answersFromDraft } from "../tripPlanAnswerDraft.js";
 import {
   TRIP_PLAN_FORM_PRESETS,
@@ -1470,6 +1470,31 @@ describe("a plan's page sections", () => {
     for (const on of ["web", "gps"] as const) {
       expect(contractSectionKeys(TRIP_PLAN_PAGE, on)).not.toContain("dates");
     }
+  });
+
+  // Mutation: drop `coversMap` from `showOnMap` and a desk's page draws a
+  // button for what the map beside it already shows.
+  it("draws Show on map where the page covers the map, and not beside it", () => {
+    expect(contractSectionKeys(TRIP_PLAN_PAGE, "web")).not.toContain(
+      "showOnMap",
+    );
+    expect(contractSectionKeys(TRIP_PLAN_PAGE, "web", "add", true)).toContain(
+      "showOnMap",
+    );
+    expect(contractSectionKeys(TRIP_PLAN_PAGE, "gps")).toContain("showOnMap");
+    // The same flag, through the helper a page that has an owner reads.
+    expect(contractSectionsFor(TRIP_PLAN_PAGE, "web", true)).not.toContain(
+      "showOnMap",
+    );
+    expect(contractSectionsFor(TRIP_PLAN_PAGE, "web", true, true)).toContain(
+      "showOnMap",
+    );
+    expect(contractSectionsFor(TRIP_PLAN_PAGE, "gps", true)).toContain(
+      "showOnMap",
+    );
+    expect(
+      contractSectionsFor(TRIP_PLAN_PAGE, "gps", true, false),
+    ).not.toContain("showOnMap");
   });
 });
 

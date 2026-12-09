@@ -94,6 +94,7 @@ import {
   wayVerbs,
   type WayVerbId,
 } from "./wayActions";
+import { useShowOnMap } from "../showOnMap";
 import type { WayItem } from "./waysModel";
 import TrackProfiles from "./TrackProfiles";
 import classes from "./WayDetailPanel.module.css";
@@ -252,6 +253,7 @@ export default function WayDetailPanel({
   // hand (a friend's place's track).
   const placeId = route?.placeId ?? file?.linkedPlaceId ?? way.placeId;
   const live = { ...way, placeId };
+  const showOnMap = useShowOnMap();
   const properties = wayProperties(live);
   const linkedPlace = ownedPlaces.find((place) => place.id === placeId) ?? null;
   /** The shared place this way arrived through, where it arrived through one.
@@ -415,6 +417,9 @@ export default function WayDetailPanel({
 
   const runVerb = (id: WayVerbId) => {
     switch (id) {
+      case "show":
+        if (way.bounds) showOnMap?.({ kind: "bounds", bounds: way.bounds });
+        return;
       case "openPlace":
         if (way.placeId) onOpenPlace(way.placeId);
         return;
@@ -481,25 +486,27 @@ export default function WayDetailPanel({
     onVerbConsumed();
   }, [initialVerb, onVerbConsumed]);
 
-  const entries: MenuEntry[] = wayVerbs(live, "detail").flatMap(
-    (verb, index, all) => {
-      const item: MenuEntry = {
-        id: verb.id,
-        label: verb.label,
-        ...(WAY_VERB_ICON[verb.id] ? { icon: WAY_VERB_ICON[verb.id] } : {}),
-        ...(verb.danger ? { danger: true } : {}),
-        disabled: busy,
-        onSelect: () => runVerb(verb.id),
-      };
-      // A rule sits above the verbs that end the user's relationship with the
-      // way, so the last step of parting with something is never adjacent to an
-      // ordinary one. Not keyed on `danger`: Remove belongs below the rule and
-      // destroys nothing (wayActions.ts).
-      return verb.separated && index > 0 && !all[index - 1].separated
-        ? [{ id: `${verb.id}-sep`, separator: true } as MenuEntry, item]
-        : [item];
-    },
-  );
+  const entries: MenuEntry[] = wayVerbs(
+    live,
+    "detail",
+    showOnMap != null,
+  ).flatMap((verb, index, all) => {
+    const item: MenuEntry = {
+      id: verb.id,
+      label: verb.label,
+      ...(WAY_VERB_ICON[verb.id] ? { icon: WAY_VERB_ICON[verb.id] } : {}),
+      ...(verb.danger ? { danger: true } : {}),
+      disabled: busy,
+      onSelect: () => runVerb(verb.id),
+    };
+    // A rule sits above the verbs that end the user's relationship with the
+    // way, so the last step of parting with something is never adjacent to an
+    // ordinary one. Not keyed on `danger`: Remove belongs below the rule and
+    // destroys nothing (wayActions.ts).
+    return verb.separated && index > 0 && !all[index - 1].separated
+      ? [{ id: `${verb.id}-sep`, separator: true } as MenuEntry, item]
+      : [item];
+  });
 
   const handleUnlink = () => {
     if (!route) return;

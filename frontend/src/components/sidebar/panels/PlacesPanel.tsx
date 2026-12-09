@@ -62,6 +62,7 @@ import {
 } from "../../../placeUtils";
 import { buildPlaceExport } from "../../../placeExport";
 import { useStoredState } from "../../../useStoredState";
+import { useShowOnMap } from "../showOnMap";
 import { useIsMobile } from "../../../useIsMobile";
 import type { PanelId } from "../panels";
 import RopeWikiReviewDialog from "../../dialogs/RopeWikiReviewDialog";
@@ -237,6 +238,7 @@ function PlacesPanel({
 }) {
   const toast = useToast();
   const isNarrow = useIsMobile();
+  const showOnMap = useShowOnMap();
   // Session-scoped like the filters: a search remembered for a month reads as
   // "my places are missing". Sort is a preference and stays.
   const [query, setQuery] = useStoredState(
@@ -454,6 +456,12 @@ function PlacesPanel({
     };
     const run: Record<WebPlaceVerbId, () => void> = {
       open: onPage,
+      show: () =>
+        showOnMap?.({
+          kind: "place",
+          latitude: place.latitude,
+          longitude: place.longitude,
+        }),
       logTrip: handOff("logTrip"),
       edit: handOff("edit"),
       makeTopo: makeMap("topo"),
@@ -472,6 +480,7 @@ function PlacesPanel({
       (id) => run[id](),
       false,
       off ? { makeTopo: off } : {},
+      showOnMap != null,
     );
   };
 

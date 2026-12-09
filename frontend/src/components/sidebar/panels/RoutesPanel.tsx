@@ -45,6 +45,7 @@ import {
   ErrorState,
   LoadingState,
 } from "../../../ui";
+import { useShowOnMap } from "../showOnMap";
 import { wayVerbEntries, type WayVerbId } from "./wayActions";
 import {
   buildWays,
@@ -118,6 +119,7 @@ export default function RoutesPanel({
   onOpenWay: (way: WayItem, verb?: WayVerbId) => void;
   onOpenPlace: (placeId: string) => void;
 }): React.JSX.Element {
+  const showOnMap = useShowOnMap();
   // Session-scoped, like every other page's search: a query remembered for a
   // month reads as "my lines are missing" rather than as a favour.
   const [query, setQuery] = useStoredState(
@@ -221,24 +223,32 @@ export default function RoutesPanel({
    * is what lets one list serve both surfaces.
    */
   const entriesFor = (way: WayItem): MenuEntry[] =>
-    wayVerbEntries(way, "row", (id) => {
-      switch (id) {
-        case "open":
-          onOpenWay(way);
-          return;
-        case "openPlace":
-          if (way.placeId) onOpenPlace(way.placeId);
-          return;
-        case "exportGpx":
-          exportRoute(way, "gpx");
-          return;
-        case "exportKml":
-          exportRoute(way, "kml");
-          return;
-        default:
-          onOpenWay(way, id);
-      }
-    });
+    wayVerbEntries(
+      way,
+      "row",
+      (id) => {
+        switch (id) {
+          case "open":
+            onOpenWay(way);
+            return;
+          case "show":
+            if (way.bounds) showOnMap?.({ kind: "bounds", bounds: way.bounds });
+            return;
+          case "openPlace":
+            if (way.placeId) onOpenPlace(way.placeId);
+            return;
+          case "exportGpx":
+            exportRoute(way, "gpx");
+            return;
+          case "exportKml":
+            exportRoute(way, "kml");
+            return;
+          default:
+            onOpenWay(way, id);
+        }
+      },
+      showOnMap != null,
+    );
 
   const hero = (
     <Hero

@@ -152,16 +152,15 @@ test("the tool ends an armed Measure, and asks before it drops a route with poin
   await expect(draw).toHaveCount(0);
 });
 
-// Mutation (desktop only; a phone reaches the tools through the Map tab, which
-// already leaves the page): drop `setActivePanel(null)` from the tool: the page
+// Mutation: drop `setActivePanel(null)` from the tool (desktop): the page
 // stays beside the pick (it is still in the document), and a plan's bar crowds
-// the pill. A plan is a page on a phone, so no phone case has one open.
+// the pill. On a phone the Map tab leaves the page, and a plan shown on the map
+// by its page's Show on map is left by the tool (`backToMyMap` in the tool).
 for (const [device, viewport] of [
   ["desktop", { width: 1440, height: 900 }],
   ["phone", { width: 390, height: 844 }],
 ] as const) {
   for (const open of ["Places", "a plan"] as const) {
-    if (device === "phone" && open === "a plan") continue;
     test(`the pick centres its pill and Cancel on the map, ${device}, ${open} open`, async ({
       page,
     }) => {
@@ -170,6 +169,9 @@ for (const [device, viewport] of [
       if (open === "Places") {
         await page.getByRole("button", { name: "Places", exact: true }).click();
       } else {
+        // Plans is a tab on a desk, a row of the More page on a phone.
+        if (device === "phone")
+          await page.getByRole("button", { name: /^More/ }).click();
         await page.getByRole("button", { name: /^Plans/ }).click();
         await page
           .getByRole("button", {
@@ -181,7 +183,15 @@ for (const [device, viewport] of [
           page.getByRole("button", { name: "Back to my map" }),
         ).toBeVisible({ timeout: 15_000 });
       }
-      if (device === "phone") {
+      if (device === "phone" && open === "a plan") {
+        // The plan stays on the map after its page's Show on map; the pick is
+        // on the user's own.
+        await page.getByRole("radio", { name: /^Map/ }).click();
+        await page.getByRole("button", { name: "Show on map" }).click();
+        await expect(
+          page.getByRole("button", { name: "Back to my map" }),
+        ).toBeVisible();
+      } else if (device === "phone") {
         await page
           .getByRole("navigation", { name: "Pages" })
           .getByRole("button", { name: "Map" })

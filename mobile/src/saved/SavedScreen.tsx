@@ -2450,8 +2450,8 @@ export function SavedScreen({
             <>
               {menuItem.locatable ? (
                 <Row
-                  title={t`Show on map`}
-                  icon="place"
+                  title={wayVerbLabel("show", "gps")}
+                  icon={wayVerbIcon("show")}
                   hue={assetHue[menuItem.category]}
                   onPress={() => {
                     const target = menuItem;
