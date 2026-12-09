@@ -8,8 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import {
-  Dimensions,
-  Keyboard,
   Modal,
   PanResponder,
   Platform,
@@ -38,6 +36,7 @@ import {
 import { Icon, type Glyph } from "./Icon";
 import { IconButton } from "./IconButton";
 import { Row } from "./Row";
+import { useKeyboardHeight } from "./useKeyboardHeight";
 import {
   hexToHsva,
   hsvaToHex,
@@ -152,6 +151,9 @@ export function ColourField({
       <Modal
         visible={open}
         transparent
+        // Under the bars, as `useKeyboardHeight` measures the keyboard from.
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => setOpen(false)}
       >
@@ -208,29 +210,6 @@ export function ColourField({
       </Modal>
     </View>
   );
-}
-
-/** How much of the screen the keyboard covers, 0 while it is down. The
- *  keyboard's top against the whole screen, as `BottomSheet` measures it:
- *  `height` leaves out a translucent navigation bar under it. */
-function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(0);
-  useEffect(() => {
-    const shown = Keyboard.addListener("keyboardDidShow", (event) =>
-      setHeight(
-        Math.max(
-          event.endCoordinates.height,
-          Dimensions.get("screen").height - event.endCoordinates.screenY,
-        ),
-      ),
-    );
-    const hidden = Keyboard.addListener("keyboardDidHide", () => setHeight(0));
-    return () => {
-      shown.remove();
-      hidden.remove();
-    };
-  }, []);
-  return height;
 }
 
 /** The disc, over a checkerboard: the only way a translucent colour can show
@@ -331,8 +310,8 @@ function FreePicker({
 
   const pure = hsvaToHex({ h: hsva.h, s: 100, v: 100, a: 1 });
   const opaque = hsvaToHex({ ...hsva, a: 1 });
-  // A complete colour applies as it is typed: the card closes
-  // on a press outside, which unmounts the field without blurring it.
+  // A complete colour applies as it is typed, not on blur: a press outside
+  // closes the card, which unmounts the field without blurring it.
   const typeDraft = (text: string) => {
     setDraft(text);
     if (isHexRgba(text) && text.toLowerCase() !== committed.current)
@@ -628,7 +607,8 @@ const useStyles = makeStyles((theme, textRole) => ({
   clip: { overflow: "hidden" },
   fill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   checkRow: { flexDirection: "row" },
-  picker: { gap: spacing(1.5) },
+  // Wide enough that two strips' slop does not overlap (2 × 8 dp).
+  picker: { gap: spacing(2) },
   plane: { height: PLANE_HEIGHT, borderRadius: radius.sm },
   strip: { height: controlSize.sm, borderRadius: controlSize.sm / 2 },
   thumb: {
