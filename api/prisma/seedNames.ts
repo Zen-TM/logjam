@@ -10,6 +10,14 @@ export const SEED_NAMES = {
   hiddenSlot: "Hidden Slot",
   /** Alice's drawn route that is on no place. */
   duFaurApproach: "Du Faur Head approach",
+  /** Bob's canyon, shared with alice. */
+  coinSlot: "Coin Slot",
+  /** Alice's drawn route, on no place. */
+  kanangraWalkIn: "Kanangra tops walk in",
+  /** Alice's imported KML file, on no place. */
+  duFaurImport: "Du Faur approach",
+  /** Alice's recorded track. */
+  bellCreekTrack: "Bell Creek, 17 May",
   /** Alice leads this plan; bob is in it and carol has asked to join. */
   planWollangambe: "Wollangambe weekend",
   /** Carol's plan, which she has invited alice to. */

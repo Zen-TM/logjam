@@ -56,6 +56,7 @@ function TripDetailPanel({
   onCustomFieldDefsChange,
   existingTripTypes,
   onBack,
+  backLabel = t`Back to Trips`,
   onOpenPlace,
   onRefetchTripLogs,
   onRefetchPlaces,
@@ -73,6 +74,8 @@ function TripDetailPanel({
   /** Back to the logbook this trip belongs to — the same call a place's page
    *  and a way's page make, whichever surface opened it. */
   onBack: () => void;
+  /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
+  backLabel?: string;
   onOpenPlace: (placeId: string) => void;
   onRefetchTripLogs: () => void;
   onRefetchPlaces: () => void;
@@ -141,7 +144,7 @@ function TripDetailPanel({
   if (!tripLog) {
     return (
       <div className={classes.root}>
-        <Hero title={t`Trip`} onBack={onBack} backLabel={t`Back to Trips`} />
+        <Hero title={t`Trip`} onBack={onBack} backLabel={backLabel} />
         <div className={classes.body}>
           <EmptyState
             icon="edit"
@@ -320,7 +323,7 @@ function TripDetailPanel({
         <Hero
           title={title}
           onBack={onBack}
-          backLabel={t`Back to Trips`}
+          backLabel={backLabel}
           actions={
             <>
               <Menu

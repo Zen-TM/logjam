@@ -63,7 +63,7 @@ jobs:
     # job, which is what the suite is known to pass against.
     services:
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
@@ -76,7 +76,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       ministack:
-        image: ministackorg/ministack:1.5.45@sha256:fff1ea43e5cfd65726fc76ddcfa1c0cf8ca05048ee00ef6c91a927e22d882e34
+        image: ministackorg/ministack:1.5.46@sha256:bdd080baba64f2062a512dac90398006460ce3a529b348681537a1c32efe36c0
         env:
           SERVICES: s3
           DEFAULT_REGION: ap-southeast-2
@@ -120,7 +120,7 @@ jobs:
         with:
           # The live release can be any commit on main.
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm

@@ -183,6 +183,7 @@ export function Row({
   leading,
   title,
   subtitle,
+  accessibleLabel,
   description,
   trailing,
   badge,
@@ -203,13 +204,16 @@ export function Row({
   leading?: ReactNode;
   title: string;
   subtitle?: string;
+  /** The name of the row's button, where it is more than `title`: the title
+   *  with its badge's count ("Inbox, 3 unread", `labelWithBadge`). */
+  accessibleLabel?: string;
   /** Read after the title by assistive tech but not shown — what the leading
    *  glyph says to a sighted reader (a status). */
   description?: string;
   trailing?: ReactNode;
   /** How many are waiting on this row, drawn before `trailing`. A count is a
    *  badge, never the subtitle; zero is absent. Word it for assistive tech in
-   *  `aria-label` ("Inbox, 3 unread"). */
+   *  `accessibleLabel` ("Inbox, 3 unread"). */
   badge?: number;
   /** Controls that answer the row (Accept, Decline), on a line of their own
    *  INSIDE the card, under the text. Below the card they read as a caption
@@ -280,6 +284,7 @@ export function Row({
             {...(external
               ? { target: "_blank", rel: "noopener noreferrer" }
               : {})}
+            aria-label={accessibleLabel}
             aria-describedby={describedBy}
           >
             <span className={classes.title}>{title}</span>
@@ -306,6 +311,7 @@ export function Row({
             data-row-open=""
             onClick={onOpen}
             disabled={disabled}
+            aria-label={accessibleLabel}
             aria-describedby={describedBy}
           >
             <span className={classes.title}>{title}</span>

@@ -136,6 +136,20 @@
   margin-inline: calc(-1 * var(--space-1-5));
 }
 
+/* A phone's map point and gauge panels: docked at the bottom, full width, above
+   the tab bar, as tall as the contents. The UA's `height: fit-content` and
+   the two side insets do the sizing; nothing here depends on the anchor. */
+.popover.docked {
+  inset: auto 0 var(--bottom-nav-height) 0;
+  width: auto;
+  max-width: none;
+  max-height: min(
+    70dvh,
+    calc(100dvh - var(--bottom-nav-height) - var(--space-2))
+  );
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+}
+
 /* No × bar above the contents: the panel's own header (a title and its arrow
    or ×, a card) gets the margin the bar would have given it, the same on every
    panel. */

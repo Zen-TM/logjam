@@ -71,6 +71,34 @@ for (const [way, exit] of [
   });
 }
 
+// A phone's Back is one more way out (`useBackLayer` in Dialog), so it asks the
+// same question. Red when Back closes the typed form without asking.
+test.describe("a phone's Back", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("on a typed form asks, and Back on the question keeps the form", async ({
+    page,
+  }) => {
+    const form = await openAddPlace(page);
+    await form.getByLabel(/^Name/).first().fill("Unsaved name");
+    await page.goBack();
+
+    const confirm = page.getByRole("alertdialog", {
+      name: "Discard this place?",
+    });
+    await expect(confirm).toBeVisible();
+    await expect(form).toBeVisible();
+
+    await page.goBack();
+    await expect(confirm).toBeHidden();
+    await expect(form.getByLabel(/^Name/).first()).toHaveValue("Unsaved name");
+
+    await page.goBack();
+    await confirm.getByRole("button", { name: "Discard" }).click();
+    await expect(form).toBeHidden();
+  });
+});
+
 test("editing a trip asks about the changes, and Cancel is Cancel", async ({
   page,
 }) => {

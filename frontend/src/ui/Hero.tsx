@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { useBackLayer } from "./backLayers";
 import { IconButton } from "./Button";
 import classes from "./Hero.module.css";
 import { t } from "@logjam/shared";
@@ -15,6 +16,16 @@ import { t } from "@logjam/shared";
  * remember to (UX §3: anything that can be closed shows its way out).
  */
 export const PanelCloseContext = createContext<(() => void) | null>(null);
+
+/**
+ * Where the arrow of a page's own hero goes when the page gave it no `onBack`:
+ * a More destination's root, back to More. SidebarPanel provides it on a phone;
+ * a view inside the page passes its own `onBack` and wins.
+ */
+export const PanelBackContext = createContext<{
+  onBack: () => void;
+  label: string;
+} | null>(null);
 
 /**
  * A page's opening line: a title that ANSWERS the page's one question
@@ -46,9 +57,25 @@ export function Hero({
 }) {
   const closePanel = useContext(PanelCloseContext);
   const close = onClose === undefined ? closePanel : onClose;
+  const root = useContext(PanelBackContext);
+  const back = onBack ?? root?.onBack;
+  // The arrow, its own or the panel's (a More destination's, back to More), is
+  // a phone's Back too, for as long as this hero is on screen.
+  useBackLayer(!!back, "view", () => back?.());
   return (
-    <header className={classes.hero} data-back={onBack ? true : undefined}>
-      {onBack && <IconButton icon="back" label={backLabel} onClick={onBack} />}
+    // "page": the page's own arrow; "panel": the one SidebarPanel draws back to
+    // More. `usePanelFocus` counts them as two layers.
+    <header
+      className={classes.hero}
+      data-back={onBack ? "page" : back ? "panel" : undefined}
+    >
+      {back && (
+        <IconButton
+          icon="back"
+          label={onBack ? backLabel : root!.label}
+          onClick={back}
+        />
+      )}
       <h2 className={classes.title} title={title}>
         {title}
       </h2>

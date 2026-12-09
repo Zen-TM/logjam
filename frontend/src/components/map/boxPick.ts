@@ -28,10 +28,10 @@ export function isPicking(pick: BoxPick, forWhat: BoxFor): boolean {
 }
 
 /**
- * Whether the rail and the pages are held still while the box is drawn. The
- * export dialog is hidden as a round trip meanwhile, so a page that opened it
- * would bring back the stale form (boxPick.test.ts). A topo's pick leaves them
- * live.
+ * Whether the pages are held still while the box is drawn. The export dialog
+ * is hidden as a round trip meanwhile, so a page that opened it would bring
+ * back the stale form (boxPick.test.ts). A topo's pick leaves the pages live.
+ * The nav is held still for either, through App's `mapFlowActive`.
  */
 export function boxPickDimsUI(pick: BoxPick): boolean {
   return pick === "export";

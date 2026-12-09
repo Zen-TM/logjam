@@ -1,3 +1,11 @@
+.panel,
+.page {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-page);
+  color: var(--color-text);
+}
+
 .panel {
   position: absolute;
   top: 0;
@@ -5,10 +13,6 @@
   bottom: 0;
   z-index: 2;
   width: var(--panel-width);
-  display: flex;
-  flex-direction: column;
-  background: var(--color-page);
-  color: var(--color-text);
   border-right: var(--hairline);
   animation: slideIn var(--motion-med) ease-out;
 }
@@ -30,6 +34,20 @@
   }
 }
 
+/* Narrow web: a page fills the phone above the tab bar, opaque, with the map
+   mounted and laid out beneath it, because its canvas needs a size to draw
+   and to fly. Under the tab bar (z-index 5), over the map's chrome. A map
+   flow hides it without unmounting it, so its scroll and filters survive. */
+.page {
+  position: fixed;
+  inset: 0 0 var(--bottom-nav-height) 0;
+  z-index: 4;
+}
+
+.page[data-hidden-for-map] {
+  visibility: hidden;
+}
+
 /* A page owns its layout: pinned hero and rails over a list that scrolls on
  * its own (DESIGN.md). The body itself never scrolls and adds no gutter. */
 .panelBody {
@@ -41,6 +59,7 @@
 }
 
 /* Focused by the "Skip to panel" link; the page inside is what takes the eye. */
-.panel:focus-visible {
+.panel:focus-visible,
+.page:focus-visible {
   outline: none;
 }

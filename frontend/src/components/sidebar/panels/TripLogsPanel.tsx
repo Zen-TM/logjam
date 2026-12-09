@@ -107,7 +107,6 @@ function TripLogsPanel({
   onOpenUnifiedImport,
   onOpenTrip,
   onFiltersOpenChange,
-  onExpandSheet,
 }: {
   onOpenStats: () => void;
   tripLogs: TTripLog[];
@@ -131,8 +130,6 @@ function TripLogsPanel({
   onOpenTrip: (tripLogId: string) => void;
   /** The date sheet is open beside the panel, so the map's chrome slides clear. */
   onFiltersOpenChange: (open: boolean) => void;
-  /** Narrow web: grow the bottom sheet to full. */
-  onExpandSheet?: () => void;
 }) {
   const toast = useToast();
   const isNarrow = useIsMobile();
@@ -177,7 +174,6 @@ function TripLogsPanel({
   );
   const { sheetOpen, openSheet } = usePanelSheet({
     onOpenChange: onFiltersOpenChange,
-    onExpandSheet,
   });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const selectionAnchor = useRef<string | null>(null);

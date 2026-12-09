@@ -80,6 +80,7 @@ import { useTerrainReapply } from "./useTerrainReapply";
 import { useBoxDraw } from "./useBoxDraw";
 import MapPointPopover from "./MapPointPopover";
 import GaugePopover from "../gauges/GaugePopover";
+import PinSheet from "./PinSheet";
 import { sheetCoverPx } from "../sidebar/sheetSnap";
 import { GaugeLoadNotice } from "../gauges/GaugeLoadNotice";
 import { useGauges } from "../gauges/useGauges";
@@ -200,8 +201,12 @@ import {
   scaleNow,
   unmovedPick,
 } from "./geoPdfFrame";
-import type { ReactNode } from "react";
-import { MOBILE_MAX_WIDTH_PX, useMediaQuery } from "../../useIsMobile";
+import type { ComponentProps, ReactNode } from "react";
+import {
+  MOBILE_MAX_WIDTH_PX,
+  useIsMobile,
+  useMediaQuery,
+} from "../../useIsMobile";
 import { makeScaleControl } from "./scaleControl";
 import { collapseCreditsOnce } from "./collapseCredits";
 import type {
@@ -247,6 +252,7 @@ import {
   type SlopeBand,
   type VectorStyleSettings,
   metersPerPixel,
+  FLY_TO_ZOOM,
 } from "@logjam/shared";
 
 // How long after touching a vertex handle the map ignores its own click. Long
@@ -644,10 +650,13 @@ function Map({
   flyToPlace,
   mutedIds = NOTHING_MUTED,
   searchSelects = true,
+  searchOpensGauge = true,
   onFlyToPlaceConsumed,
   flyToBounds,
   onFlyToBoundsConsumed,
   panelOpen,
+  pageCoversMap = false,
+  pinSheet = null,
   toolsLocked,
   sheetOpen = false,
   placeHighlight,
@@ -683,9 +692,9 @@ function Map({
   // User-authored routes. Geometry arrives inline, so unlike placeTracks
   // there is nothing to fetch and parse per feature.
   routes: TRoute[];
-  selectRoute: (id: string) => void;
+  selectRoute: (id: string, at: [number, number]) => void;
   // A track or import line pressed: its media id, for the page that opens it.
-  selectTrack: (mediaId: string) => void;
+  selectTrack: (mediaId: string, at: [number, number]) => void;
   /** "What is here?" verbs: each hands the point to the flow that exists. */
   onAddPlaceAt: (point: MapPointCoord) => void;
   onMeasureFrom: (point: MapPointCoord) => void;
@@ -812,9 +821,14 @@ function Map({
   /** Ids of places, routes and files drawn dimmed: the user's own beside an
    *  open plan's, which look different because they behave differently. */
   mutedIds?: ReadonlySet<string>;
-  /** A search hit on a place selects it, as a press on its pin does; false
-   *  (an open plan, where a press means Add a place or way) and it only flies. */
+  /** A search hit on a place selects it, as a press on its pin does; false (an
+   *  open plan, where a press means Add a place or way; a map flow running) and
+   *  it only flies. */
   searchSelects?: boolean;
+  /** A search hit on a gauge opens its panel, as a press on its dot does; false
+   *  (a map flow running) and it only flies. A plan does not change it: a gauge
+   *  press opens the panel in a plan too. */
+  searchOpensGauge?: boolean;
   onFlyToPlaceConsumed?: () => void;
   /**
    * Fit the map to a way's extent: opening one centres it, and so does arming
@@ -825,6 +839,14 @@ function Map({
   onFlyToBoundsConsumed?: () => void;
   /** A page is open over the map's left edge; the chrome moves clear of it. */
   panelOpen: boolean;
+  /** A phone's page fills the screen over the map. The map's docked panels (a
+   *  point, a gauge) are in the top layer, so they would stay over the page
+   *  after a key press on a tab, which is no outside press: they close. Guard:
+   *  `e2e/phone-pages.spec.ts`. */
+  pageCoversMap?: boolean;
+  /** What a phone's press on a pin or a line opens (`PinSheet`), or null; the
+   *  caller makes it, since the verbs are the lists'. Desktop never has one. */
+  pinSheet?: Omit<ComponentProps<typeof PinSheet>, "map"> | null;
   /** A form's own pick is armed: no tool may start over it. */
   toolsLocked?: boolean;
   /** A sheet is open beside that page (the Places filters). */
@@ -870,6 +892,23 @@ function Map({
   // copy in the map-pick banners. Pointer capability, not
   // viewport width: a touch laptop at desktop width still gets "Tap".
   const isTouchInput = useMediaQuery("(pointer: coarse)");
+  const narrow = useIsMobile();
+  // Undoes the wait for a search hit's flight to land, when another hit comes
+  // first.
+  const searchLandedRef = useRef<(() => void) | null>(null);
+  const gaugeLandedRef = useRef<(() => void) | null>(null);
+  // A flight already under way when the flag turns off must not open its panel
+  // on landing: that is the same page over the flow.
+  useEffect(() => {
+    if (searchSelects) return;
+    searchLandedRef.current?.();
+    searchLandedRef.current = null;
+  }, [searchSelects]);
+  useEffect(() => {
+    if (searchOpensGauge) return;
+    gaugeLandedRef.current?.();
+    gaugeLandedRef.current = null;
+  }, [searchOpensGauge]);
   const prevTopoKeyRef = useRef<string>("");
 
   const slopeBandsRef = useRef(slopeBands);
@@ -934,7 +973,8 @@ function Map({
   const { file: gaugeFile, failed: gaugesFailed } = useGauges(
     showGauges ? gaugeFeedOf(region) : null,
   );
-  if (!showGauges && gaugeId) setGaugeId(null);
+  if ((!showGauges || pageCoversMap) && gaugeId) setGaugeId(null);
+  if (pageCoversMap && asked) setAsked(null);
   const openGauge = gaugeFile?.gauges.find((g) => g.id === gaugeId);
   const closedGaugeRef = useRef<{ id: string; at: number } | null>(null);
   const closeGauge = useCallback((id: string) => {
@@ -2214,14 +2254,9 @@ function Map({
       };
       map.once("click", handleClick);
       return () => {
-        // An armed Measure or Draw tool keeps its crosshair after the pick.
-        map.getCanvas().style.cursor = drawingRouteRef.current
-          ? "crosshair"
-          : "";
+        map.getCanvas().style.cursor = "";
         map.off("click", handleClick);
       };
-    } else {
-      map.getCanvas().style.cursor = drawingRouteRef.current ? "crosshair" : "";
     }
   }, [pickingCoords, mapLoaded]);
 
@@ -2684,7 +2719,8 @@ function Map({
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
       const id = e.features?.[0]?.properties?.id;
-      if (typeof id === "string") selectRouteRef.current(id);
+      if (typeof id === "string")
+        selectRouteRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
     };
     // The pointer only changes over something that is actually clickable.
     const handleEnter = () => {
@@ -2703,7 +2739,8 @@ function Map({
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
       const id = e.features?.[0]?.properties?.mediaId;
-      if (typeof id === "string") selectTrackRef.current(id);
+      if (typeof id === "string")
+        selectTrackRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
     };
     const hitLayers = [
       "routes-hit",
@@ -3441,7 +3478,7 @@ function Map({
     if (isValidLatitude(flyToPlace.lat) && isValidLongitude(flyToPlace.lng)) {
       mapRef.current.flyTo({
         center: [flyToPlace.lng, flyToPlace.lat],
-        zoom: 16,
+        zoom: FLY_TO_ZOOM,
         duration: 1500,
         // Centred in what the narrow sheet leaves, not behind it. An offset,
         // not `padding`: MapLibre keeps a flyTo's padding on the camera, and
@@ -3865,8 +3902,12 @@ function Map({
         toolsLocked={toolsLocked}
         notices={notices}
         search={
-          // Live during a point pick or a route draw (a quick fly-to), off
-          // while an area is selected: the frame holds the view the user set.
+          // Live during a point pick or a route draw, but only to fly: a
+          // result opens no place page or gauge panel over a flow that asks
+          // before it lets go, nor when its flight lands after one began
+          // (`searchSelects` and `searchOpensGauge` off, App.tsx; guarded by
+          // `e2e/map-flow-nav.spec.ts`). Off while an area is selected: the
+          // frame holds the view the user set.
           <MapSearchBox
             disabled={selectingArea}
             getView={() => {
@@ -3876,28 +3917,47 @@ function Map({
             places={places}
             sharedPlaces={sharedPlaces}
             onSelectPlace={(place) => {
-              if (searchSelects) selectPlaceRef.current(place.id);
-              else
-                mapRef.current?.flyTo({
-                  center: [place.longitude, place.latitude],
-                  zoom: 13,
-                  duration: 1200,
-                });
+              if (searchSelects && !narrow) {
+                selectPlaceRef.current(place.id);
+                return;
+              }
+              const map = mapRef.current;
+              if (!map) return;
+              searchLandedRef.current?.();
+              map.flyTo({
+                center: [place.longitude, place.latitude],
+                zoom: FLY_TO_ZOOM,
+                duration: 1200,
+              });
+              // A phone's pin panel closes when the map moves, so it opens
+              // once the flight has landed.
+              if (searchSelects)
+                searchLandedRef.current = afterEase(map, () =>
+                  selectPlaceRef.current(place.id),
+                );
             }}
             onSelectGauge={(gauge) => {
               onShowGauges();
+              const map = mapRef.current;
+              if (!map) return;
               // After the flight: a gauge's panel closes when the map moves.
-              mapRef.current?.once("moveend", () => setGaugeId(gauge.id));
-              mapRef.current?.flyTo({
+              gaugeLandedRef.current?.();
+              gaugeLandedRef.current = null;
+              if (searchOpensGauge) {
+                const open = () => setGaugeId(gauge.id);
+                map.once("moveend", open);
+                gaugeLandedRef.current = () => map.off("moveend", open);
+              }
+              map.flyTo({
                 center: [gauge.lon, gauge.lat],
-                zoom: 13,
+                zoom: FLY_TO_ZOOM,
                 duration: 1200,
               });
             }}
             onSelectLocation={(lat, lon) =>
               mapRef.current?.flyTo({
                 center: [lon, lat],
-                zoom: 13,
+                zoom: FLY_TO_ZOOM,
                 duration: 1200,
               })
             }
@@ -3920,6 +3980,7 @@ function Map({
           onDrawRoute={onDrawRouteFrom}
         />
       )}
+      {pinSheet && drawableMap && <PinSheet map={drawableMap} {...pinSheet} />}
       {openGauge && gaugeFile && drawableMap && showGauges && (
         <GaugePopover
           key={`${openGauge.id}:${gaugeFile.generatedAt}`}

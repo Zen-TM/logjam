@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { labelWithBadge, NAV, navBadgeNoun, navFor, navLabel } from "./nav.js";
+import {
+  labelWithBadge,
+  NAV,
+  NAV_MAP,
+  NAV_MORE,
+  navBadgeNoun,
+  navFor,
+  navLabel,
+} from "./nav.js";
 
 const ids = (entries: readonly { id: string }[]) =>
   entries.map((entry) => entry.id);
@@ -27,9 +35,14 @@ describe("NAV", () => {
       "places",
       "logs",
       "ways",
-      "plans",
     ]);
-    expect(more("web")).toEqual(["inbox", "friends", "settings", "account"]);
+    expect(more("web")).toEqual([
+      "inbox",
+      "plans",
+      "friends",
+      "settings",
+      "account",
+    ]);
   });
 
   it("runs Logjam GPS's tabs and More", () => {
@@ -55,13 +68,11 @@ describe("NAV", () => {
       );
   });
 
-  // Mutation: set `tab: true` on `plans` (Logjam GPS would grow a fourth tab),
-  // or drop its `tabReason`.
-  it("gives a tab only one client has its reason, and no other", () => {
-    for (const entry of NAV as readonly { tab?: unknown; tabReason?: string }[])
-      expect(Boolean(entry.tabReason), JSON.stringify(entry)).toBe(
-        entry.tab === "web" || entry.tab === "gps",
-      );
+  // Mutation: change a word in `NAV_MAP` or `NAV_MORE`; Logjam Web's and
+  // Logjam GPS's tests read the bars' first and last tab from them.
+  it("names the Map and More tabs once", () => {
+    expect(NAV_MAP).toMatchObject({ label: "Map", icon: "map" });
+    expect(NAV_MORE).toMatchObject({ label: "More", icon: "moreTab" });
   });
 
   it("names the trips tab Trips", () => {

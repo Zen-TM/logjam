@@ -105,7 +105,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -120,7 +120,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -171,7 +171,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -225,7 +225,7 @@ jobs:
     services:
       # Mirrors the `migrations` job's config exactly.
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
@@ -247,7 +247,7 @@ jobs:
       # healthcheck options — the image has no curl, so the wait step below
       # polls the health endpoint from the runner instead.
       ministack:
-        image: ministackorg/ministack:1.5.45@sha256:fff1ea43e5cfd65726fc76ddcfa1c0cf8ca05048ee00ef6c91a927e22d882e34
+        image: ministackorg/ministack:1.5.46@sha256:bdd080baba64f2062a512dac90398006460ce3a529b348681537a1c32efe36c0
         env:
           SERVICES: s3
           DEFAULT_REGION: ap-southeast-2
@@ -295,7 +295,7 @@ jobs:
       RATE_LIMIT_USER_PATCH_MAX: 1000000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -395,7 +395,7 @@ jobs:
         env:
           E2E_PREVIEW: "1"
           VITE_AUTH_MODE: fake
-        run: npx playwright test e2e/smoke.spec.ts e2e/a11y.spec.ts e2e/export-area.spec.ts e2e/geopdf-dialog.spec.ts e2e/confirms.spec.ts e2e/map-add-place.spec.ts e2e/weather.spec.ts e2e/sim-regions-stub.spec.ts e2e/not-available-here.spec.ts e2e/us-english.spec.ts e2e/sharpen-region.spec.ts e2e/makeamap-region.spec.ts --workers=2 --reporter=list,github,html
+        run: npx playwright test e2e/smoke.spec.ts e2e/a11y.spec.ts e2e/export-area.spec.ts e2e/geopdf-dialog.spec.ts e2e/confirms.spec.ts e2e/map-add-place.spec.ts e2e/phone-pages.spec.ts e2e/back.spec.ts e2e/map-flow-nav.spec.ts e2e/leaveGuard.spec.ts e2e/phone-map-taps.spec.ts e2e/weather.spec.ts e2e/sim-regions-stub.spec.ts e2e/not-available-here.spec.ts e2e/us-english.spec.ts e2e/sharpen-region.spec.ts e2e/makeamap-region.spec.ts --workers=2 --reporter=list,github,html
       # These write to the seeded account and take it back, which leaves sync
       # tombstones (api/src/__tests__/_seedBaseline.ts says what that costs a
       # later integration run): after the integration suite, never before it.
@@ -431,7 +431,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
@@ -444,7 +444,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       ministack:
-        image: ministackorg/ministack:1.5.45@sha256:fff1ea43e5cfd65726fc76ddcfa1c0cf8ca05048ee00ef6c91a927e22d882e34
+        image: ministackorg/ministack:1.5.46@sha256:bdd080baba64f2062a512dac90398006460ce3a529b348681537a1c32efe36c0
         env:
           SERVICES: s3
           DEFAULT_REGION: ap-southeast-2
@@ -478,7 +478,7 @@ jobs:
       RATE_LIMIT_USER_PATCH_MAX: 1000000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -560,7 +560,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -597,7 +597,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -643,7 +643,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
@@ -657,7 +657,7 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -691,7 +691,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
@@ -713,7 +713,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch the base (what prod runs)
         run: git fetch --no-tags --depth=1 origin main
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -725,11 +725,14 @@ jobs:
         working-directory: api
         run: npm ci
       # The runner's pg_dump is older than the server, and pg_dump refuses a newer server.
-      # The client's major is the one the Postgres image builds FROM.
+      # The client's major is the one the Postgres image builds FROM; the runner's
+      # own sources lack a new major (19 was not found), so the PGDG repository is added.
       - name: Install a pg_dump as new as the server
         run: |
           major=$(sed -n 's/^FROM postgres:\([0-9]*\)\..*/\1/p' infra/brain/postgres/Dockerfile)
           sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
           sudo apt-get install -y -qq "postgresql-client-$major"
           echo "/usr/lib/postgresql/$major/bin" >> "$GITHUB_PATH"
       - name: Upgrade origin/main -> this commit
@@ -854,7 +857,7 @@ jobs:
     timeout-minutes: 60
     services:
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
@@ -870,7 +873,7 @@ jobs:
       # ECS and the Docker socket, as docker-compose.yml's does.
       # rollback-compat-mirrors-ci.py allows exactly these two differences.
       ministack:
-        image: ministackorg/ministack:1.5.45@sha256:fff1ea43e5cfd65726fc76ddcfa1c0cf8ca05048ee00ef6c91a927e22d882e34
+        image: ministackorg/ministack:1.5.46@sha256:bdd080baba64f2062a512dac90398006460ce3a529b348681537a1c32efe36c0
         env:
           SERVICES: s3,ecs
           DEFAULT_REGION: ap-southeast-2
@@ -958,7 +961,7 @@ jobs:
             echo "::error::a test that needs GDAL skipped inside the worker image: it has nothing to skip for here"
             exit 1
           fi
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -1190,7 +1193,7 @@ jobs:
       # The Cognito Lambdas' tests (decrypt, and the pre sign-up guard that
       # never auto-confirms): no AWS, so they also run on a Dependabot or fork
       # PR, where terraform-plan.yml stops before it builds them.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - name: Cognito email sender Lambda

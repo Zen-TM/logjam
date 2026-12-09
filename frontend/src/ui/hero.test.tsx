@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Hero, PanelCloseContext } from "./Hero";
+import { Hero, PanelBackContext, PanelCloseContext } from "./Hero";
 
 afterEach(cleanup);
 
@@ -47,5 +47,26 @@ describe("a panel's hero closes the panel", () => {
     expect(cancel).toHaveBeenCalledTimes(1);
     rerender(<Hero title="Alone" />);
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+});
+
+// A More destination's root hero goes back to More; a view inside it keeps its
+// own arrow. Mutation: let the context win over `onBack`, or drop it.
+describe("a hero with no onBack of its own", () => {
+  it("takes the panel's back, and yields to its own", () => {
+    const toMore = vi.fn();
+    const own = vi.fn();
+    render(
+      <PanelBackContext.Provider
+        value={{ onBack: toMore, label: "Back to More" }}
+      >
+        <Hero title="Inbox" />
+        <Hero title="Place types" onBack={own} backLabel="Back to Settings" />
+      </PanelBackContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Back to More" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
+    expect(toMore).toHaveBeenCalledTimes(1);
+    expect(own).toHaveBeenCalledTimes(1);
   });
 });

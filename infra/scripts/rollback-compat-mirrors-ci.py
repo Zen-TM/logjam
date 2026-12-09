@@ -40,7 +40,7 @@ Mutations that turn that red: drop the tag from any service image in any
 workflow or from docker-compose.yml's; make one workflow's `postgres:` differ
 from the Dockerfile's FROM line; change the MiniStack digest in one workflow or
 in e2e.sh; drop the digest from docker-compose.yml's MiniStack; change the
-Dockerfile's FROM to another major (postgres:19.0-trixie) and the workflows
+Dockerfile's FROM to another major (postgres:20.0-trixie) and the workflows
 with it.
 
 Usage: rollback-compat-mirrors-ci.py   (from anywhere in the repo; needs PyYAML)

@@ -157,7 +157,13 @@ export function useAnchoredPosition(
       observer.disconnect();
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
-      if (floating) floating.style.maxHeight = "";
+      // A floating element that stops being placed (docked by CSS) must not
+      // keep the last spot. Guard: Menu.test.tsx ("a docked Popover").
+      if (floating) {
+        floating.style.maxHeight = "";
+        floating.style.top = "";
+        floating.style.left = "";
+      }
     };
   }, [open, anchorRef, floatingRef, placement, gap, capHeight]);
 }

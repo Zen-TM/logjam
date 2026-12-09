@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { mediaCategory, type MediaItem, t } from "@logjam/shared";
 import classes from "./Lightbox.module.css";
 import { Icon } from "../../ui";
+import { useBackLayer } from "../../ui/backLayers";
 
 // Full-res image/video overlay with a focus trap (WCAG 2.1.2 / 4.1.2). Shared
 // by MediaGallery (grid thumbnails) and PlaceSlideshow so the close/Esc/focus
@@ -19,6 +20,9 @@ export default function Lightbox({
   // Failed to load (e.g. a 404'd S3 object). Without this the
   // browser's broken-image glyph sits alone on the black backdrop.
   const [failed, setFailed] = useState(false);
+  // A phone's Back closes the photo, not the page under it (`Dialog` does the
+  // same for the kit's dialogs).
+  useBackLayer(true, "overlay", onClose);
 
   useEffect(() => {
     triggerBeforeRef.current =

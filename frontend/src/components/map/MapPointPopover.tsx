@@ -28,6 +28,7 @@ import {
 } from "../../ui";
 import { PointAnchor } from "./PointAnchor";
 import { useTerrainPointFacts } from "./terrainPointFacts";
+import { useKeepPointClear } from "./useKeepPointClear";
 import { useFactStat } from "./useFactStat";
 import { useWeatherPoint } from "./weatherPoint";
 import classes from "./MapPointPopover.module.css";
@@ -73,13 +74,15 @@ export default function MapPointPopover({
   onMeasure: (point: MapPointCoord) => void;
   onDrawRoute: (point: MapPointCoord) => void;
 }) {
-  // On narrow web the tab bar owns the bottom of the screen, and a panel below
-  // the point would cover it (and sit too close to its buttons to press): it
-  // opens above the point there instead.
+  // On narrow web the panel docks above the tab bar, so it is the same size
+  // wherever the point is (`useKeepPointClear` eases the map so the dot stays
+  // above it), and it carries its own title and ×, as Logjam GPS's sheet does.
   const narrow = useIsMobile();
   // The element the dot is drawn into, and the popover's anchor.
   const [anchorEl] = useState(() => document.createElement("div"));
   const anchorRef = useRef<HTMLElement | null>(anchorEl);
+  const panelRef = useRef<HTMLElement | null>(null);
+  useKeepPointClear(map, [point.longitude, point.latitude], panelRef, narrow);
 
   // One request for the height and the slope.
   const { reading, loading } = useElevationPoint(
@@ -174,7 +177,9 @@ export default function MapPointPopover({
         onClose={close}
         anchorRef={anchorRef}
         label={MAP_POINT.title}
-        placement={narrow ? "top-start" : "bottom-start"}
+        placement="bottom-start"
+        docked={narrow}
+        panelRef={panelRef}
         fit
         dismissOnOutsidePress
         suppressAskWithin={map.getContainer()}
@@ -190,6 +195,12 @@ export default function MapPointPopover({
         <div className={classes.body} ref={bodyRef}>
           {view === "point" ? (
             <>
+              {narrow && (
+                <div className={classes.viewHeader}>
+                  <span className={classes.viewTitle}>{MAP_POINT.title}</span>
+                  <IconButton icon="close" label={t`Close`} onClick={close} />
+                </div>
+              )}
               <StatGrid stats={stats} />
               {from === null && (
                 <p className={classes.note}>{MAP_POINT_NO_FIX_NOTE.web}</p>
@@ -219,6 +230,9 @@ export default function MapPointPopover({
                 <span className={classes.viewTitle}>
                   {view === "weather" ? WEATHER.title : MAP_POINT.copy.options}
                 </span>
+                {narrow && (
+                  <IconButton icon="close" label={t`Close`} onClick={close} />
+                )}
               </div>
               {view === "weather" ? (
                 <WeatherView
