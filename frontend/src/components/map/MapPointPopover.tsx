@@ -9,7 +9,6 @@ import {
   mapPointVerbs,
   type MapPointView,
   type CarrierId,
-  type Region,
   type MapPointCoord,
   type MapPointVerbId,
   t,
@@ -27,8 +26,9 @@ import {
   StatGrid,
   type Stat,
 } from "../../ui";
-import { coverageAt, fireAt, landClassAt } from "./layerOrder";
 import { PointAnchor } from "./PointAnchor";
+import { useTerrainPointFacts } from "./terrainPointFacts";
+import { useKeepPointClear } from "./useKeepPointClear";
 import { useFactStat } from "./useFactStat";
 import { useWeatherPoint } from "./weatherPoint";
 import classes from "./MapPointPopover.module.css";
@@ -51,7 +51,6 @@ export default function MapPointPopover({
   point,
   from,
   coverageCarrier,
-  region,
   weatherPoint,
   startAt,
   onClose,
@@ -63,10 +62,9 @@ export default function MapPointPopover({
   point: MapPointCoord;
   /** The viewer's fix if the browser already has one, else null. */
   from: MapPointCoord | null;
-  /** The carrier the Coverage overlay draws, or null before one is picked. */
+  /** The user's carrier pick, or null before one is picked; it counts where
+   *  the region holding the point lists it. */
   coverageCarrier: CarrierId | null;
-  /** The region whose Terrain group the map draws: its overlays answer the tap. */
-  region: Region | null;
   /** What the Weather overlay is drawing, or null with it off. */
   weatherPoint: WeatherPointSource | null;
   /** A right-click opens the panel on Options, with no facts to go back to. */
@@ -76,13 +74,15 @@ export default function MapPointPopover({
   onMeasure: (point: MapPointCoord) => void;
   onDrawRoute: (point: MapPointCoord) => void;
 }) {
-  // On narrow web the tab bar owns the bottom of the screen, and a panel below
-  // the point would cover it (and sit too close to its buttons to press): it
-  // opens above the point there instead.
+  // On narrow web the panel docks above the tab bar, so it is the same size
+  // wherever the point is (`useKeepPointClear` eases the map so the dot stays
+  // above it), and it carries its own title and ×, as Logjam GPS's sheet does.
   const narrow = useIsMobile();
   // The element the dot is drawn into, and the popover's anchor.
   const [anchorEl] = useState(() => document.createElement("div"));
   const anchorRef = useRef<HTMLElement | null>(anchorEl);
+  const panelRef = useRef<HTMLElement | null>(null);
+  useKeepPointClear(map, [point.longitude, point.latitude], panelRef, narrow);
 
   // One request for the height and the slope.
   const { reading, loading } = useElevationPoint(
@@ -90,23 +90,12 @@ export default function MapPointPopover({
     point.latitude,
   );
   const metres = reading?.elevationM ?? null;
-  const weatherMap = useWeatherPoint(weatherPoint, point);
-  const [{ land, fire, coverage }] = useState(() => {
-    const { x, y } = map.project([point.longitude, point.latitude]);
-    return {
-      land: landClassAt(map, [x, y], region),
-      fire: fireAt(map, [x, y], region),
-      coverage:
-        coverageCarrier &&
-        coverageAt(
-          map,
-          [x, y],
-          [point.longitude, point.latitude],
-          coverageCarrier,
-          region,
-        ),
-    };
-  });
+  const { reading: weatherMap, pending: weatherMapPending } = useWeatherPoint(
+    weatherPoint,
+    point,
+  );
+  // Whether or not their overlays are on: read from the archives, not from layers.
+  const { land, fire, coverage } = useTerrainPointFacts(point, coverageCarrier);
 
   // Options and the weather swap the body in place and back out one step
   // (shared/DESIGN.md §10). The press is what fetches the weather.
@@ -146,6 +135,10 @@ export default function MapPointPopover({
           : { state: "unavailable" },
     from,
     slopeDegrees: reading?.slopeDegrees ?? null,
+    // The panel is drawn before these arrive: their rows hold their place so
+    // it does not grow under the pointer (Popover also keeps its side).
+    slopePending: loading,
+    weatherMapPending: weatherMapPending ? (weatherPoint?.layer ?? null) : null,
     land,
     fire,
     coverage,
@@ -184,7 +177,9 @@ export default function MapPointPopover({
         onClose={close}
         anchorRef={anchorRef}
         label={MAP_POINT.title}
-        placement={narrow ? "top-start" : "bottom-start"}
+        placement="bottom-start"
+        docked={narrow}
+        panelRef={panelRef}
         fit
         dismissOnOutsidePress
         suppressAskWithin={map.getContainer()}
@@ -200,6 +195,12 @@ export default function MapPointPopover({
         <div className={classes.body} ref={bodyRef}>
           {view === "point" ? (
             <>
+              {narrow && (
+                <div className={classes.viewHeader}>
+                  <span className={classes.viewTitle}>{MAP_POINT.title}</span>
+                  <IconButton icon="close" label={t`Close`} onClick={close} />
+                </div>
+              )}
               <StatGrid stats={stats} />
               {from === null && (
                 <p className={classes.note}>{MAP_POINT_NO_FIX_NOTE.web}</p>
@@ -229,6 +230,9 @@ export default function MapPointPopover({
                 <span className={classes.viewTitle}>
                   {view === "weather" ? WEATHER.title : MAP_POINT.copy.options}
                 </span>
+                {narrow && (
+                  <IconButton icon="close" label={t`Close`} onClick={close} />
+                )}
               </div>
               {view === "weather" ? (
                 <WeatherView

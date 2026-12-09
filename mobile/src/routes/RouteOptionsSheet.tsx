@@ -24,6 +24,7 @@ import {
   messageFromError,
   copyAndRemoveOutcomeMessage,
   copyOutcomeMessage,
+  wayVerbIcon,
   wayVerbLabel,
   t,
 } from "@logjam/shared";
@@ -374,8 +375,8 @@ export function RouteOptionsSheet({
           {/* The one row the two surfaces differ by, and it leads the list. */}
           {onShowOnMap && actions.locatable ? (
             <Row
-              title={t`Show on map`}
-              icon="map"
+              title={wayVerbLabel("show", "gps")}
+              icon={wayVerbIcon("show")}
               hue={assetHue.route}
               disabled={busy}
               onPress={onShowOnMap}

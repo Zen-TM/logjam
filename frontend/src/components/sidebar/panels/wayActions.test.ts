@@ -5,7 +5,13 @@ import type { WayItem } from "./waysModel";
 
 type Subject = Pick<
   WayItem,
-  "kind" | "shared" | "placeId" | "viaPlace" | "hasOrigin" | "hasTrip"
+  | "kind"
+  | "shared"
+  | "placeId"
+  | "viaPlace"
+  | "hasOrigin"
+  | "hasTrip"
+  | "bounds"
 >;
 
 const route = (over: Partial<Subject> = {}): Subject => ({
@@ -15,6 +21,7 @@ const route = (over: Partial<Subject> = {}): Subject => ({
   hasOrigin: true,
   placeId: null,
   hasTrip: false,
+  bounds: [150, -34, 151, -33],
   ...over,
 });
 const importFile = (over: Partial<Subject> = {}): Subject => ({
@@ -24,10 +31,14 @@ const importFile = (over: Partial<Subject> = {}): Subject => ({
   hasOrigin: true,
   placeId: null,
   hasTrip: false,
+  bounds: [150, -34, 151, -33],
   ...over,
 });
-const ids = (subject: Subject, surface: WaySurface = "row") =>
-  wayVerbs(subject, surface).map((verb) => verb.id);
+const ids = (
+  subject: Subject,
+  surface: WaySurface = "row",
+  coversMap = false,
+) => wayVerbs(subject, surface, coversMap).map((verb) => verb.id);
 
 describe("wayVerbs", () => {
   // `PATCH /media/:id` and `POST /file-sends/from-media` take only a file that
@@ -48,6 +59,18 @@ describe("wayVerbs", () => {
   it("gives a row and a detail page the same verbs but for Open", () => {
     const subject = route({ placeId: "p1" });
     expect(ids(subject, "row")).toEqual(["open", ...ids(subject, "detail")]);
+  });
+
+  // Mutation: drop `coversMap` from the test and a desk's way gets a button for
+  // what the map beside it already shows; drop the `bounds` test and a way with
+  // no extent offers a Show that fits nothing.
+  it("offers Show on map where the page covers the map, to a way with an extent", () => {
+    for (const surface of ["row", "detail"] as const) {
+      expect(ids(route(), surface)).not.toContain("show");
+      expect(ids(route(), surface, true)).toContain("show");
+    }
+    expect(ids(route({ bounds: null }), "row", true)).not.toContain("show");
+    expect(ids(route(), "row", true).slice(0, 2)).toEqual(["open", "show"]);
   });
 
   it("offers a detail page no Open, because you are looking at it", () => {

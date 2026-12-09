@@ -205,13 +205,31 @@ export function weatherPointShown(
   source: WeatherPointSource | null,
   point: { latitude: number; longitude: number },
 ): WeatherPointReading | null {
-  return source &&
-    read &&
+  return weatherPointReadIs(read, source, point) ? read.reading : null;
+}
+
+/** Whether `read` answers `source` at `point`: the figure is in, even if it is none. */
+function weatherPointReadIs(
+  read: WeatherPointRead | null,
+  source: WeatherPointSource | null,
+  point: { latitude: number; longitude: number },
+): read is WeatherPointRead {
+  return (
+    !!source &&
+    !!read &&
     read.layer === source.layer &&
     read.latitude === point.latitude &&
     read.longitude === point.longitude
-    ? read.reading
-    : null;
+  );
+}
+
+/** Whether the overlay is drawing a layer whose value at `point` is still being read. */
+export function weatherPointPending(
+  read: WeatherPointRead | null,
+  source: WeatherPointSource | null,
+  point: { latitude: number; longitude: number },
+): boolean {
+  return !!source && !weatherPointReadIs(read, source, point);
 }
 
 /** A reading's figure as the panel says it: "2.5 mm/h", "−3 °C". */

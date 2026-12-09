@@ -7,6 +7,13 @@
 // the user drags an edge or changes the detail level, because the tradeoff
 // (bigger area / deeper zoom / more maps) is the entire decision.
 //
+// The preview draws what the map draws, as the map's switches have it: the
+// Terrain group and the sharpened areas a save carries, and the user's own
+// pins, routes, tracks, imports and GeoPDFs to aim the frame by. Not the
+// weather or the river gauges: neither is saved, and drawing them here would
+// say they were. It has no switches of its own, because every save carries
+// the whole Terrain group whatever is drawn.
+//
 // Saving enqueues the jobs FIRST and asks for a name second, over the top of a
 // download already running — the tiles do not wait on the keyboard. Progress is
 // reported by the Saved tab's Regions filter, not here.
@@ -35,6 +42,7 @@ import {
 } from "react-native";
 import {
   Camera,
+  Images,
   Layer,
   Map,
   type LngLatBounds,
@@ -50,6 +58,7 @@ import {
   type RegionBbox,
   formatGroundStep,
   t,
+  terrainBeforeIds,
 } from "@logjam/shared";
 
 import { config } from "../config";
@@ -88,11 +97,37 @@ import { useAccountState } from "../auth/AccountStateContext";
 import { capabilityStatus } from "../auth/capabilities";
 import { getCompletedOverlays } from "./completedOverlays";
 import { useConnectivity } from "./connectivity";
-import { sharpenedAreasOf } from "./sharpenedArchives";
+import { serveSharpenedArchives, sharpenedAreasOf } from "./sharpenedArchives";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
 import { useBasemapAssets } from "./basemap/basemapAssets";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
-import { BAND_MARKERS } from "./layerOrder";
+import {
+  BAND_MARKERS,
+  chainBeforeIds,
+  ROUTES_FLOOR,
+  terrainBandMarker,
+} from "./layerOrder";
+import {
+  readCoverageCarrier,
+  readMgaGridLayer,
+  readTerrainLayers,
+} from "./basemapPreference";
+import { readShownLayers } from "./shownLayers";
+import {
+  TerrainGroupLayers,
+  terrainGroupLayerIds,
+  useTerrainGroup,
+} from "./TerrainGroup";
+import { GroundBandLayers, groundBandIds, groundMounts } from "./GroundBand";
+import { composeTopoOverlayRefs, mergeSavedOverlayJobs } from "./topoOverlays";
+import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
+import { RoutesLayer } from "./RoutesLayer";
+import { PlaceRoutesLayer } from "./PlaceRoutesLayer";
+import { PlacePinsLayer } from "./PlacePinsLayer";
+import { toPlaceFeatureCollection } from "./placeFeatures";
+import { GridLayer } from "./GridLayer";
+import { TrackMapLayers } from "../tracks/TrackMapLayers";
+import { useTracks } from "../tracks/useTracks";
 import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayers";
 import { useShellStyle } from "./basemap/shellStyle";
 import { readLastMapCamera } from "./lastCamera";
@@ -114,7 +149,11 @@ import {
   type FrameViewport,
 } from "./regionFrame";
 import { SelectionFrame } from "./SelectionFrame";
-import { resolveMapSource, type BasemapId } from "./sourceResolver";
+import {
+  resolveMapSource,
+  type BasemapId,
+  type ResolveContext,
+} from "./sourceResolver";
 
 /**
  * Detail levels offered. The ceiling is per-source (topo stops at z16), so the
@@ -148,6 +187,10 @@ function regionLabelFor(basemapId: string): string {
   const name = BASEMAP_CATALOG.find((entry) => entry.id === basemapId)?.name;
   return archiveLabel(basemapId) ?? name ?? t`Map`;
 }
+
+const NO_PINS = toPlaceFeatureCollection([], {});
+// The preview takes no taps (a press is the start of a pan) and reports nothing.
+const ignore = () => {};
 
 /**
  * Lowest the top edge may go: half a handle below the hero, or the handle's
@@ -219,6 +262,9 @@ export function RegionDownloadScreen({
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [frame, setFrame] = useState<FrameInsets | null>(null);
   const [viewport, setViewport] = useState<FrameViewport | null>(null);
+  // For the grid's spacing, from the same settle event as the viewport. Not
+  // known before it when the camera fits a plan's area.
+  const [zoom, setZoom] = useState<number | null>(startArea ? null : startZoom);
   // Set while the free-space check is in flight, so a second tap can't enqueue
   // the same area twice.
   const [busy, setBusy] = useState(false);
@@ -433,6 +479,67 @@ export function RegionDownloadScreen({
   }, [overlays.data, loadsAreas, sharpenedAreas, areasEpoch]);
   const areaBytes = bbox ? areaClipBytes(sharpenedAreas, bbox) : 0;
 
+  // What the map shows, over the preview (see the top of this file). Read
+  // once: the map's switches can't change while this screen is open.
+  const [shown] = useState(() => ({
+    terrainLayers: readTerrainLayers(),
+    coverageCarrier: readCoverageCarrier(),
+    mgaGrid: readMgaGridLayer(),
+    mine: readShownLayers(),
+  }));
+  const { tracks } = useTracks();
+  // Before the sources that read them mount (sharpenedArchives.ts). Only a
+  // list that loaded: serving the empty one this screen starts with would drop
+  // the map's, which the map does not serve again until its own list changes.
+  useMemo(() => {
+    if (overlays.data && loadsAreas)
+      serveSharpenedArchives(sharpenedAreas, areasEpoch);
+  }, [overlays.data, loadsAreas, sharpenedAreas, areasEpoch]);
+  // Online, as the basemap preview is, and with this phone's files: a GeoPDF
+  // is drawn from nowhere else.
+  const overlayCtx: ResolveContext = useMemo(
+    () => ({
+      connectivity: "online",
+      artifacts,
+      cdnBaseUrl: config.topoCdnBaseUrl,
+      sharpenedAreas,
+    }),
+    [artifacts, sharpenedAreas],
+  );
+  const terrain = useTerrainGroup({
+    terrainLayers: shown.terrainLayers,
+    basemapId: previewBasemap,
+    terrainRegion: previewRegion,
+    viewportBbox: viewport,
+    ctx: overlayCtx,
+    areasEpoch,
+    coverageCarrier: shown.coverageCarrier,
+  });
+  const overlayRefs = useMemo(
+    () =>
+      shown.terrainLayers.vegetation
+        ? composeTopoOverlayRefs(
+            mergeSavedOverlayJobs(overlays.data, artifacts),
+          )
+        : [],
+    [shown.terrainLayers.vegetation, overlays.data, artifacts],
+  );
+  const imports = shown.mine?.imports ?? [];
+  const ground = groundMounts(
+    overlayRefs,
+    shown.mine?.geoPdfs ?? [],
+    overlayCtx,
+  );
+  const overlayBefore = {
+    ...chainBeforeIds(groundBandIds(ground, imports), ROUTES_FLOOR),
+    ...Object.fromEntries(
+      terrainBeforeIds(
+        { ...terrainGroupLayerIds(terrain), weather: [] },
+        terrainBandMarker,
+      ),
+    ),
+  };
+
   // Not memoised: `bbox` is a fresh object every render, so no key could hold.
   const job = bbox
     ? planRegionForBasemaps(bbox, pyramidIds, detailZoom, catalogMaxZoom)
@@ -633,7 +740,10 @@ export function RegionDownloadScreen({
           touchRotate={false}
           touchPitch={false}
           // The settled bounds ride the event, so no native call and no race.
-          onRegionDidChange={(event) => applyBounds(event.nativeEvent.bounds)}
+          onRegionDidChange={(event) => {
+            applyBounds(event.nativeEvent.bounds);
+            setZoom(event.nativeEvent.zoom);
+          }}
           onDidFinishLoadingMap={() => setMapReady(true)}
         >
           <Camera
@@ -665,6 +775,32 @@ export function RegionDownloadScreen({
               </ResolvedSource>
             ) : null,
           )}
+          <TerrainGroupLayers group={terrain} beforeIds={overlayBefore} />
+          <GroundBandLayers
+            mounts={ground}
+            imports={imports}
+            beforeIds={overlayBefore}
+          />
+          {shown.mine?.placeRoutes ? (
+            <PlaceRoutesLayer onStatus={ignore} />
+          ) : null}
+          {/* Always mounted, as on the map: the pins and the ground band are
+              anchored to these layers (layerOrder.ts). */}
+          <Images images={ROUTE_ARROW_IMAGES} />
+          <RoutesLayer routes={shown.mine?.routes ?? []} hiddenRouteId={null} />
+          <TrackMapLayers
+            tracks={tracks}
+            liveCoord={null}
+            showTracks={shown.mine?.tracks ?? false}
+            onTrackPress={ignore}
+          />
+          {shown.mgaGrid && viewport && zoom != null ? (
+            <GridLayer bbox={viewport} zoom={zoom} />
+          ) : null}
+          <PlacePinsLayer
+            ownedFc={shown.mine?.ownedPins ?? NO_PINS}
+            sharedFc={shown.mine?.sharedPins ?? NO_PINS}
+          />
         </Map>
         {frame && size.width > 0 ? (
           <SelectionFrame

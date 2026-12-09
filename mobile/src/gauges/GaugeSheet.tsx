@@ -2,7 +2,7 @@
 // level, the flow where the gauge has one, how old the reading is, the week as
 // a chart, and the credit. Readings only; it never says what they mean.
 import { Fragment, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import {
   GAUGES,
   contractSectionKeys,
@@ -11,6 +11,7 @@ import {
   gaugeAges,
   gaugeDisplayName,
   gaugeFileNote,
+  gaugePageUrl,
   gaugeStats,
   gaugeWeekCharts,
   latestGaugeReading,
@@ -21,7 +22,7 @@ import {
   t,
 } from "@logjam/shared";
 
-import { makeStyles, muted, spacing } from "../theme";
+import { hitSlop, makeStyles, muted, spacing } from "../theme";
 import { BottomSheet, ProfileChart, StatGrid } from "../ui";
 
 const DAY_FORMAT = new Intl.DateTimeFormat("en-AU", {
@@ -102,9 +103,23 @@ export const GAUGE_SECTIONS: Record<
       </>
     ) : null;
   },
-  credit: ({ attribution, styles }) => (
-    <Text style={styles.note}>{attribution || GAUGES.copy.credit}</Text>
-  ),
+  credit: ({ gauge, attribution, styles }) => {
+    const pageUrl = gaugePageUrl(gauge);
+    return (
+      <>
+        <Text style={styles.note}>{attribution || GAUGES.copy.credit}</Text>
+        {pageUrl && (
+          <Pressable
+            accessibilityRole="link"
+            hitSlop={hitSlop}
+            onPress={() => void Linking.openURL(pageUrl)}
+          >
+            <Text style={styles.link}>{GAUGES.copy.viewOnSource}</Text>
+          </Pressable>
+        )}
+      </>
+    );
+  },
 };
 
 /** The gauge's sections in a column: the sheet's body, and a place page's. */
@@ -124,12 +139,18 @@ export function GaugeBody(props: Props) {
 export function GaugeSheet({
   gauge,
   onClose,
+  onTopChange,
   ...rest
-}: Omit<Props, "gauge"> & { gauge: Gauge | null; onClose: () => void }) {
+}: Omit<Props, "gauge"> & {
+  gauge: Gauge | null;
+  onClose: () => void;
+  onTopChange?: (top: number | null) => void;
+}) {
   return (
     <BottomSheet
       visible={gauge !== null}
       onClose={onClose}
+      onTopChange={onTopChange}
       title={gauge ? gaugeDisplayName(gauge.name) : GAUGES.title}
     >
       {gauge ? <GaugeBody {...rest} gauge={gauge} /> : null}
@@ -140,5 +161,6 @@ export function GaugeSheet({
 const useStyles = makeStyles((theme, textRole) => ({
   stack: { gap: spacing(1.5) },
   note: { ...muted(theme, textRole.detail) },
+  link: { ...muted(theme, textRole.detail), textDecorationLine: "underline" },
   title: { ...textRole.rowTitle, color: theme.text },
 }));

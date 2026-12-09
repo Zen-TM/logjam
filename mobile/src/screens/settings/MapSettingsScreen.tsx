@@ -32,8 +32,10 @@ import {
   MARKER_COLORS,
   MARKER_COLOR_ORDER,
   isNorthUpLocked,
+  isCompassWarningsEnabled,
   isScaleBarEnabled,
   isSpeedElevationEnabled,
+  writeCompassWarningsEnabled,
   writeSpeedElevationEnabled,
   readKeepAwakeMode,
   readLongPressAction,
@@ -204,6 +206,9 @@ export function MapSettingsScreen() {
     useState<NorthReference>(readNorthReference);
   const [scaleBar, setScaleBar] = useState(isScaleBarEnabled);
   const [speedElevation, setSpeedElevation] = useState(isSpeedElevationEnabled);
+  const [compassWarnings, setCompassWarnings] = useState(
+    isCompassWarningsEnabled,
+  );
   const [accuracyLimit, setAccuracyLimit] =
     useState<AccuracyLimitM>(readAccuracyLimitM);
   const [sensorLogging, setSensorLogging] = useState(readSensorLoggingEnabled);
@@ -332,6 +337,19 @@ export function MapSettingsScreen() {
           value={speedElevation}
           ready
           onToggle={() => void toggleSpeedElevation()}
+        />
+
+        <PreferenceRow
+          icon="warning"
+          title={t`Compass warnings`}
+          subtitle={t`Warns if the compass is wrong.`}
+          value={compassWarnings}
+          ready
+          onToggle={() => {
+            const next = !compassWarnings;
+            if (!stored(writeCompassWarningsEnabled(next))) return;
+            setCompassWarnings(next);
+          }}
         />
 
         <ChoiceGroup

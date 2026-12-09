@@ -16,6 +16,7 @@ import { useEffect, useRef } from "react";
 import type * as maplibregl from "maplibre-gl";
 import type { RegionBbox } from "@logjam/shared";
 
+import { KEYS_OF_ITS_OWN } from "../../ui/useEscape";
 import { boxOverlayRect, cornersToBbox } from "./boxDraw";
 
 export function useBoxDraw({
@@ -124,16 +125,24 @@ export function useBoxDraw({
       onBoxRef.current(bbox);
     }
 
+    // Escape undoes one layer: a corner placed is the first one, and the flow
+    // itself (App's Escape) the next. Heard in the capture phase and prevented,
+    // so App's listener, which skips a prevented press, leaves the flow up.
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") cancelSelection();
+      if (event.key !== "Escape") return;
+      // From inside a layer of its own (Layers, opened mid-flow), it is that
+      // layer's press.
+      if ((event.target as Element).closest?.(KEYS_OF_ITS_OWN)) return;
+      if (anchor) event.preventDefault();
+      cancelSelection();
     }
 
     container.addEventListener("click", onClick);
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, true);
 
     return () => {
       container.removeEventListener("click", onClick);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("mousemove", onMouseMove);
       map.off("move", onMapMove);
       if (box) box.remove();

@@ -244,12 +244,12 @@ describe("tilesMeeting and tilesOutside", () => {
 });
 
 describe("hillshadeShading", () => {
-  // Mutation: write the paint in `MapScreen.tsx` as a per-source one again
+  // Mutation: write the paint in `TerrainGroup.tsx` as a per-source one again
   // (`hillshadeShading(Math.max(r.layerMinZoom ?? 0, hillshadeMinZoom))` in the
   // layer's own `paint`), and each band of the world tier fades in from 0 at
   // every zoom it is visible.
   it("is the one fade from the region's first zoom, for every hillshade source", () => {
-    const screen = readFileSync(join(__dirname, "MapScreen.tsx"), "utf8");
+    const screen = readFileSync(join(__dirname, "TerrainGroup.tsx"), "utf8");
     const paints = screen.split('"hillshade-exaggeration":').slice(1);
     expect(paints.length).toBeGreaterThanOrEqual(1);
     for (const paint of paints)

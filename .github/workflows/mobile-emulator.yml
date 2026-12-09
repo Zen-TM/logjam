@@ -7,7 +7,7 @@ name: Mobile emulator
 #
 # Starts on every pull request and skips inside (the `changes` job), because a
 # required check must report on every PR: infra/scripts/check-required-checks.py.
-# Not required yet; #723 promotes it, by adding "emulator" to required_checks in
+# Required: "emulator" is in required_checks in
 # infra/terraform/envs/github/rulesets.tf.
 #
 # The flow is mobile/maestro/smoke.yaml and the driving logic is
@@ -77,7 +77,7 @@ jobs:
       # The same two services as ci.yml's api-integration job, which holds the
       # reasons for their shape.
       postgres:
-        image: postgres:18.7-trixie
+        image: postgres:19.0-trixie
         env:
           POSTGRES_USER: logjam
           POSTGRES_PASSWORD: logjam
@@ -90,7 +90,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       ministack:
-        image: ministackorg/ministack:1.5.45@sha256:fff1ea43e5cfd65726fc76ddcfa1c0cf8ca05048ee00ef6c91a927e22d882e34
+        image: ministackorg/ministack:1.5.46@sha256:bdd080baba64f2062a512dac90398006460ce3a529b348681537a1c32efe36c0
         env:
           SERVICES: s3
           DEFAULT_REGION: ap-southeast-2
@@ -160,7 +160,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm

@@ -38,14 +38,17 @@
   gap: var(--space-1);
 }
 
-/* The page's two primary verbs, side by side. */
+/* The page's two primary verbs, side by side; one under the other when a longer
+   word (a translation, the pseudo-language) would not fit its button. */
 .verbs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
 }
 
 .verbs > * {
   flex: 1;
+  min-width: max-content;
 }
 
 .meta {

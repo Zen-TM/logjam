@@ -379,15 +379,29 @@ describe("a place's verbs", () => {
       }
   });
 
-  // Red when "show" loses its `on: "gps"`: on Logjam Web opening a place
-  // already flies the map there, so a button for it is a second way to do one
-  // thing.
-  it("offers Show on map on Logjam GPS only, where the map is another screen", () => {
+  // Red when "show" loses its `coversMap`: beside the map (Logjam Web on a
+  // desk) opening a place already flies it there, so a button for it is a
+  // second way to do one thing. Red the other way when a phone-width Logjam
+  // Web is not offered it: its page covers the map.
+  it("offers Show on map where the page covers the map, never on the map", () => {
     for (const owned of [true, false]) {
       expect(ids("web", "row", owned)).not.toContain("show");
       expect(ids("web", "page", owned)).not.toContain("show");
-      expect(ids("gps", "row", owned)).toContain("show");
-      expect(ids("gps", "page", owned)).toContain("show");
+      for (const [platform, coversMap] of [
+        ["web", true],
+        ["gps", undefined],
+      ] as const) {
+        const on = (surface: "row" | "page" | "pin") =>
+          placeVerbs(platform, surface, owned, coversMap).map(
+            (verb) => verb.id,
+          );
+        expect(on("row")).toContain("show");
+        expect(on("page")).toContain("show");
+        expect(on("pin")).not.toContain("show");
+      }
+      expect(
+        placeVerbs("gps", "row", owned, false).map((v) => v.id),
+      ).not.toContain("show");
     }
   });
 
@@ -1019,6 +1033,17 @@ describe("a way's verbs", () => {
     );
   });
 
+  // Logjam GPS's four way sheets read it from here.
+  it("words Show on map, and glyphs it, as a place does", () => {
+    expect(wayVerbIcon("show")).toBe(
+      placeVerbs("gps", "row", true).find((verb) => verb.id === "show")!.icon,
+    );
+    expect(wayVerbLabel("show", "web")).toBe(wayVerbLabel("show", "gps"));
+    expect(wayVerbLabel("show", "gps")).toBe(
+      placeVerbs("gps", "row", true).find((verb) => verb.id === "show")!.label,
+    );
+  });
+
   it("marks a dialog with an ellipsis on Logjam Web only", () => {
     expect(wayVerbLabel("share", "web")).toBe("Share…");
     expect(wayVerbLabel("share", "gps")).toBe("Share");
@@ -1546,6 +1571,40 @@ describe("the map point panel", () => {
         -1,
       )!.value,
     ).toBe("24 km/h from the SW");
+  });
+
+  // Mutation: drop the pending branches, and a panel drawn before its slope
+  // and weather figures arrive is a row shorter, then grows and jumps.
+  it("holds a late row's place until its figure arrives, then drops it if none comes", () => {
+    const keys = (input: Partial<Parameters<typeof mapPointFacts>[0]>) =>
+      mapPointFacts({
+        point,
+        elevation: { state: "checking" },
+        from: null,
+        ...input,
+      });
+    const waiting = keys({ slopePending: true, weatherMapPending: "rain" });
+    expect(waiting.map((fact) => fact.key)).toEqual(
+      expect.arrayContaining(["slope", "weatherMap"]),
+    );
+    expect(waiting.find((fact) => fact.key === "slope")?.value).toBe(
+      MAP_POINT.copy.elevationChecking,
+    );
+    expect(waiting.find((fact) => fact.key === "weatherMap")).toMatchObject({
+      label: "Rain",
+      note: MAP_POINT.copy.weatherMapHint,
+    });
+    // The figure, once known, takes the placeholder's place and key.
+    const settled = keys({
+      slopeDegrees: 12,
+      slopePending: true,
+      weatherMapPending: null,
+    });
+    expect(settled.filter((fact) => fact.key === "slope")).toEqual([
+      expect.objectContaining({ value: "12°" }),
+    ]);
+    // No figure after all: the row is gone.
+    expect(keys({}).map((fact) => fact.key)).not.toContain("slope");
   });
 
   it("keeps its sections and facts in step", () => {

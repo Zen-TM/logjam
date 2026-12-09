@@ -62,7 +62,6 @@ import {
   overlayChoiceLabel,
   overlayChoiceOption,
   overlayChoicePick,
-  overlayLegendRows,
   overlayLegends,
   type CarrierId,
   type LonLatBox,
@@ -716,7 +715,7 @@ function OverlayLegendSheet({
         </Field>
       ) : null}
       <Text style={styles.legend}>{legend.intro}</Text>
-      {overlayLegendRows(legend, choice?.value).map((row) => {
+      {legend.rows.map((row) => {
         const { label, colour } = row;
         const pattern = "pattern" in row ? row.pattern : undefined;
         return (

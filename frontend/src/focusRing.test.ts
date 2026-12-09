@@ -48,9 +48,10 @@ const ALLOWED: Record<string, Allowed> = {
   "components/gauges/GaugeView.module.css :: .chooser:focus": {
     why: "focus lands on the chooser from script when it opens; its rows carry the ring",
   },
-  "components/sidebar/SidebarPanel.module.css :: .panel:focus-visible": {
-    why: "focus lands on the panel from the Skip to panel link, never by Tab",
-  },
+  "components/sidebar/SidebarPanel.module.css :: .panel:focus-visible, .page:focus-visible":
+    {
+      why: "focus lands on the panel from the Skip to panel link or a tab opened by key, never by Tab",
+    },
   "ui/Menu.module.css :: .menu:focus-visible": {
     why: "the popover itself takes focus from script; its items carry the ring",
   },

@@ -17,7 +17,9 @@ describe("the tab bar", () => {
     for (const screen of screens) {
       const name = screen.match(/name="([^"]+)"/)?.[1];
       const options = screen.slice(0, screen.indexOf("</Tabs.Screen>"));
-      expect(options, `tab ${name}`).toMatch(/tabBarLabel:\s*(t`|navLabel\()/);
+      expect(options, `tab ${name}`).toMatch(
+        /tabBarLabel:\s*(t`|navLabel\(|NAV_(MAP|MORE)\.label)/,
+      );
     }
   });
 });

@@ -19,7 +19,7 @@ import {
   weatherFieldPaint,
 } from "./weatherLayers";
 
-// An SDF, inlined, for the reasons at `ROUTE_ARROW_IMAGES` in MapScreen.tsx.
+// An SDF, inlined, for the reasons at `ROUTE_ARROW_IMAGES` in routeArrowStyle.ts.
 const WIND_ARROW_IMAGES = {
   [WIND_ARROW_IMAGE]: { source: { uri: WIND_ARROW_SDF_URI }, sdf: true },
 };

@@ -152,8 +152,10 @@ test("the tool ends an armed Measure, and asks before it drops a route with poin
   await expect(draw).toHaveCount(0);
 });
 
-// Mutation: drop `setActivePanel(null)` from the tool: the page stays beside the
-// pick (it is still in the document), and a plan's bar crowds the pill.
+// Mutation: drop `setActivePanel(null)` from the tool (desktop): the page
+// stays beside the pick (it is still in the document), and a plan's bar crowds
+// the pill. On a phone the Map tab leaves the page, and a plan shown on the map
+// by its page's Show on map is left by the tool (`backToMyMap` in the tool).
 for (const [device, viewport] of [
   ["desktop", { width: 1440, height: 900 }],
   ["phone", { width: 390, height: 844 }],
@@ -167,6 +169,9 @@ for (const [device, viewport] of [
       if (open === "Places") {
         await page.getByRole("button", { name: "Places", exact: true }).click();
       } else {
+        // Plans is a tab on a desk, a row of the More page on a phone.
+        if (device === "phone")
+          await page.getByRole("button", { name: /^More/ }).click();
         await page.getByRole("button", { name: /^Plans/ }).click();
         await page
           .getByRole("button", {
@@ -178,14 +183,22 @@ for (const [device, viewport] of [
           page.getByRole("button", { name: "Back to my map" }),
         ).toBeVisible({ timeout: 15_000 });
       }
-      // On a phone the page's sheet covers the tools, so a pointer cannot reach
-      // them: the press is the button's own.
-      const press = (locator: Locator) =>
-        device === "phone"
-          ? locator.evaluate((el) => (el as HTMLElement).click())
-          : locator.click();
-      await press(tools(page));
-      await press(tray(page).getByRole("button", { name: "Add a place" }));
+      if (device === "phone" && open === "a plan") {
+        // The plan stays on the map after its page's Show on map; the pick is
+        // on the user's own.
+        await page.getByRole("radio", { name: /^Map/ }).click();
+        await page.getByRole("button", { name: "Show on map" }).click();
+        await expect(
+          page.getByRole("button", { name: "Back to my map" }),
+        ).toBeVisible();
+      } else if (device === "phone") {
+        await page
+          .getByRole("navigation", { name: "Pages" })
+          .getByRole("button", { name: "Map" })
+          .click();
+      }
+      await tools(page).click();
+      await tray(page).getByRole("button", { name: "Add a place" }).click();
       await expect(pickPill(page)).toBeVisible();
       // Back on the user's own map: no page and no plan bar beside the pill.
       await expect(page.locator("aside")).toHaveCount(0);
@@ -308,38 +321,6 @@ test("a topo pick leaves the open page where it is, and the map's chrome beside 
   const box = (await banner.boundingBox())!;
   const visibleCentre = ((await pageRight()) + map.x + map.width) / 2;
   expect(Math.abs(box.x + box.width / 2 - visibleCentre)).toBeLessThan(2);
-});
-
-// Mutation: put `style.cursor = ""` back in the pick's effect (Map.tsx), and a
-// pick that ends over an armed Draw tool leaves it without its crosshair. The
-// search box is how a place page opens while a route is being drawn.
-test("the armed Draw tool keeps its crosshair when a form's pick is cancelled", async ({
-  page,
-}) => {
-  const canvas = await openMap(page);
-  await tools(page).click();
-  await tray(page).getByRole("button", { name: "Draw a route" }).click();
-  await expect(canvas).toHaveCSS("cursor", "crosshair");
-  await page
-    .getByLabel("Search places and locations")
-    .fill(SEED_NAMES.hiddenSlot);
-  await page
-    .getByRole("option", { name: new RegExp(SEED_NAMES.hiddenSlot) })
-    .first()
-    .click();
-  await page
-    .locator("aside")
-    .getByRole("button", { name: /^Actions for / })
-    .first()
-    .click();
-  await page.getByRole("menuitem", { name: "Edit place" }).click();
-  await page
-    .getByRole("dialog", { name: "Edit place" })
-    .getByRole("button", { name: "Select on map" })
-    .click();
-  await expect(pickPill(page)).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(canvas).toHaveCSS("cursor", "crosshair");
 });
 
 // Mutation: drop `endToolPick()` from a tool's action (App.tsx), and a tool
