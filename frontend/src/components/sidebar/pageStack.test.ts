@@ -17,6 +17,7 @@ const at = (panel: PanelId | null, rest: Partial<PageSnapshot> = {}) =>
     planView: "writeUp",
     planInvited: false,
     logsView: "logs",
+    shownOnMap: false,
     ...rest,
   }) satisfies PageSnapshot;
 
@@ -80,6 +81,15 @@ describe("litTab", () => {
 
   it("lights Map under a drawing tool, whatever started it", () => {
     expect(litTab([at("places")], "way-draw")).toBe("map");
+  });
+
+  // Mutation: read the stack before the panel, and Show on map from a trip
+  // lights Trips while the Map is up.
+  it("lights Map when a page's Show on map left it under the Map", () => {
+    expect(litTab([at("place-detail", { shownOnMap: false })], null)).toBe(
+      "map",
+    );
+    expect(litTab([at("logs"), at("trip-detail")], null)).toBe("map");
   });
 });
 

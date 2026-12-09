@@ -34,6 +34,10 @@ export type ContractSection<K extends string = string> = {
    *  item has it elsewhere on that client. The sentence says where, so the
    *  edit-mode gap is on the record rather than a `null` in a renderer. */
   onlyWhenAdding?: { on: ContractPlatform; gap: string };
+  /** Only where the page covers the map: Logjam GPS, and Logjam Web at phone
+   *  width. Beside the map (a desk) the page has no use for it. Not a platform
+   *  difference, so no reason. */
+  coversMap?: true;
 };
 
 /**
@@ -75,22 +79,31 @@ export type SectionKeysOn<
   P extends ContractPlatform,
 > = Exclude<C["sections"][number], { on: Exclude<ContractPlatform, P> }>["key"];
 
-/** A client's sections for one viewer: `ownerOnly` ones only when `owned`. */
+/** A client's sections for one viewer: `ownerOnly` ones only when `owned`,
+ *  `coversMap` ones only where the page covers the map (Logjam GPS, or Logjam
+ *  Web at phone width, which says so). */
 export function contractSectionsFor<
   C extends { sections: readonly ContractSection[] },
   P extends ContractPlatform,
->(contract: C, platform: P, owned: boolean): SectionKeysOn<C, P>[] {
+>(
+  contract: C,
+  platform: P,
+  owned: boolean,
+  coversMap: boolean = platform === "gps",
+): SectionKeysOn<C, P>[] {
   return contract.sections
     .filter(
       (section) =>
         (section.on == null || section.on === platform) &&
-        (owned || !section.ownerOnly),
+        (owned || !section.ownerOnly) &&
+        (coversMap || !section.coversMap),
     )
     .map((section) => section.key) as SectionKeysOn<C, P>[];
 }
 
 /** A client's sections, in the contract's order. `mode: "edit"` leaves out
- *  the ones that client draws only while adding (`onlyWhenAdding`). */
+ *  the ones that client draws only while adding (`onlyWhenAdding`); `coversMap`
+ *  as on `contractSectionsFor`. */
 export function contractSectionKeys<
   C extends { sections: readonly ContractSection[] },
   P extends ContractPlatform,
@@ -98,11 +111,13 @@ export function contractSectionKeys<
   contract: C,
   platform: P,
   mode: "add" | "edit" = "add",
+  coversMap: boolean = platform === "gps",
 ): SectionKeysOn<C, P>[] {
   return contract.sections
     .filter(
       (section) =>
         (section.on == null || section.on === platform) &&
+        (coversMap || !section.coversMap) &&
         !(mode === "edit" && section.onlyWhenAdding?.on === platform),
     )
     .map((section) => section.key) as SectionKeysOn<C, P>[];

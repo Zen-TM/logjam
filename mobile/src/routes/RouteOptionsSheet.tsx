@@ -374,7 +374,7 @@ export function RouteOptionsSheet({
           {/* The one row the two surfaces differ by, and it leads the list. */}
           {onShowOnMap && actions.locatable ? (
             <Row
-              title={t`Show on map`}
+              title={wayVerbLabel("show", "gps")}
               icon="map"
               hue={assetHue.route}
               disabled={busy}

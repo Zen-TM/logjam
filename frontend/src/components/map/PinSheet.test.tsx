@@ -88,6 +88,7 @@ describe("PinSheet", () => {
       viaPlace: false,
       hasOrigin: true,
       hasTrip: false,
+      bounds: null,
     };
     mount(() => wayVerbEntries(way, "row", () => {}));
     const verbs = labels();

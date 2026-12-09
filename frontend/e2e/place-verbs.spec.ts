@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { SEED_NAMES } from "../../api/prisma/seedNames";
 
 // A place offers the same verbs from its row as from its page
 // (`PLACE_VERBS` in `@logjam/shared`). The row runs what it can; a verb that
@@ -130,4 +131,129 @@ test("an owner links and unlinks places, and adds photos, on the place's page", 
       await page.keyboard.press("Escape");
     if (await options.count()) await unlink();
   }
+});
+
+// At phone width a page covers the map, so a place, a way and a plan each get
+// Show on map: it closes the page to the Map, fitted to the thing, and Back
+// returns to the page (`coversMap` in `@logjam/shared`).
+test.describe("Show on map at phone width", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  const tabs = (page: Page) => page.getByRole("navigation", { name: "Pages" });
+  const aside = (page: Page, name: string) =>
+    page.getByRole("complementary", { name, exact: true });
+  const lit = (page: Page) =>
+    tabs(page).locator('button[data-active="true"]').first();
+
+  async function start(page: Page) {
+    await page.goto("/");
+    await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+  }
+
+  // Mutation: drop `coversMap` from the page's verbs (`showOnMap != null`), or
+  // push nothing in `showOnMap` (App.tsx): there is then no button, or Back
+  // leaves the Map for the list.
+  test("a place's page closes to the Map, and Back returns to the page", async ({
+    page,
+  }) => {
+    await start(page);
+    await tabs(page).getByRole("button", { name: "Places" }).click();
+    await aside(page, "Places")
+      .getByRole("button", { name: SEED_NAMES.claustral, exact: true })
+      .click();
+    const placePage = aside(page, SEED_NAMES.claustral);
+    await placePage.getByRole("button", { name: "Show on map" }).click();
+    await expect(page.locator("#panel")).toHaveCount(0);
+    await expect(lit(page)).toHaveAccessibleName("Map");
+    await expect(page.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+
+    await page.goBack();
+    await expect(placePage).toBeVisible();
+    await expect(lit(page)).toHaveAccessibleName("Places");
+  });
+
+  test("a place's row offers Show on map after Open place", async ({
+    page,
+  }) => {
+    await start(page);
+    await tabs(page).getByRole("button", { name: "Places" }).click();
+    await aside(page, "Places")
+      .getByRole("button", { name: /^Actions for / })
+      .first()
+      .click();
+    const items = page.getByRole("menu").getByRole("menuitem");
+    await expect(items.nth(0)).toHaveText("Open place");
+    await expect(items.nth(1)).toHaveText("Show on map");
+    await items.nth(1).click();
+    await expect(page.locator("#panel")).toHaveCount(0);
+    await page.goBack();
+    await expect(aside(page, "Places")).toBeVisible();
+  });
+
+  // Mutation: drop `way.bounds` from `wayVerbs`' test, or the "show" case from
+  // `WayDetailPanel`'s `runVerb`.
+  test("a way's page closes to the Map, and Back returns to the page", async ({
+    page,
+  }) => {
+    await start(page);
+    await tabs(page).getByRole("button", { name: "Ways" }).click();
+    await aside(page, "Ways")
+      .getByRole("button", { name: SEED_NAMES.duFaurApproach })
+      .first()
+      .click();
+    const wayPage = page.locator("#panel");
+    await wayPage.getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Show on map" }).click();
+    await expect(page.locator("#panel")).toHaveCount(0);
+    await expect(lit(page)).toHaveAccessibleName("Map");
+
+    await page.goBack();
+    await expect(wayPage).toBeVisible();
+    await expect(lit(page)).toHaveAccessibleName("Ways");
+  });
+
+  // Mutation: stop fetching the plan while `shownOnMap` (App.tsx's `usePlan`):
+  // the page closes but the plan's notice never shows.
+  test("a plan's page shows it on the map with its notice, and Back returns to the page", async ({
+    page,
+  }) => {
+    await start(page);
+    await tabs(page).getByRole("button", { name: /^More/ }).click();
+    await aside(page, "More")
+      .getByRole("button", { name: /^Plans/ })
+      .click();
+    await aside(page, "Plans")
+      .getByRole("button", { name: SEED_NAMES.planWollangambe, exact: true })
+      .click();
+    const planPage = page.locator("#panel");
+    await planPage.getByRole("radio", { name: /^Map/ }).click();
+    await planPage.getByRole("button", { name: "Show on map" }).click();
+    await expect(page.locator("#panel")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Back to my map" }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(lit(page)).toHaveAccessibleName("Map");
+
+    await page.goBack();
+    await expect(planPage).toBeVisible();
+    // On the view it left, not the write-up.
+    await expect(planPage.getByRole("radio", { name: /^Map/ })).toBeChecked();
+  });
+});
+
+// Beside the map, opening a place already shows it there.
+test("a desk's place page has no Show on map", async ({ page }) => {
+  const aside = await openPlaces(page);
+  await aside
+    .getByRole("button", { name: SEED_NAMES.claustral, exact: true })
+    .click();
+  await expect(
+    aside.getByRole("heading", { name: SEED_NAMES.claustral }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show on map" })).toHaveCount(
+    0,
+  );
 });

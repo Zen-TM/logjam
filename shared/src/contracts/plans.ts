@@ -347,14 +347,9 @@ export const TRIP_PLAN_PAGE = {
     { key: "writeUp" },
     // Above On the map's rows, while that view is chosen and has a place or
     // a way: the map in plan mode, the plan's items only.
-    {
-      key: "showOnMap",
-      on: "gps",
-      reason: t`On Logjam Web the map sits beside the plan's page and already shows only the plan's items while it is open. On Logjam GPS the page covers the map.`,
-    },
+    { key: "showOnMap", coversMap: true },
     // On Logjam GPS a place row, and its pin in plan mode, opens a read-only
-    // sheet; Logjam Web fits its map to the place instead, the map beside
-    // the page.
+    // sheet; Logjam Web fits its map to the place instead, behind the page.
     { key: "items" },
     { key: "forms" },
     { key: "people" },

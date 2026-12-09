@@ -11,6 +11,13 @@
   composes: rails from "../../ui/Chip.module.css";
 }
 
+/* Show on map, above the items: one button the width of the page. */
+.showOnMap {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1) var(--gutter) 0;
+}
+
 .list {
   flex: 1;
   min-height: 0;

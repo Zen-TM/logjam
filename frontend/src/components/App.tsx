@@ -14,6 +14,7 @@ import NavRail from "./sidebar/NavRail";
 import MorePanel from "./sidebar/panels/MorePanel";
 import { plansForMore } from "./sidebar/navItems";
 import SidebarPanel from "./sidebar/SidebarPanel";
+import { ShowOnMapContext, type ShowOnMapTarget } from "./sidebar/showOnMap";
 import {
   backLabelOf,
   stackAfterOpen,
@@ -415,11 +416,19 @@ function App() {
   // goes through `setActivePanel` below, so the stack is kept in one place;
   // the raw setter is for putting a page back as it was.
   const [pageStack, setPageStack] = useState<PageStack>([]);
+  // The Map is up because a page's Show on map asked for it: the page is on
+  // the stack, Back returns to it, and the map keeps what that page was
+  // showing (a plan's items).
+  const [shownOnMap, setShownOnMap] = useState(false);
   // A stack under no page (the Map, after a flow or a tool closed one) is
   // stale: Back would restore it and the tab bar would light its tab.
-  if ((!isNarrow || activePanel === null) && pageStack.length > 0)
+  if (
+    (!isNarrow || (activePanel === null && !shownOnMap)) &&
+    pageStack.length > 0
+  )
     setPageStack([]);
   const snapshot: PageSnapshot = {
+    shownOnMap,
     panel: activePanel,
     placeId: selectedPlaceID,
     tripId: selectedTripLogId,
@@ -439,6 +448,7 @@ function App() {
     (panel: PanelId | null) => {
       const from = snapshotRef.current;
       if (isNarrow) setPageStack((stack) => stackAfterOpen(stack, from, panel));
+      setShownOnMap(false);
       setActivePanelRaw(panel);
     },
     [isNarrow],
@@ -449,6 +459,7 @@ function App() {
     const page = pageStack[pageStack.length - 1];
     if (!page) return false;
     setPageStack(pageStack.slice(0, -1));
+    setShownOnMap(page.shownOnMap);
     setActivePanelRaw(page.panel);
     setSelectedPlaceIDRaw(page.placeId);
     setSelectedTripLogIdRaw(page.tripId);
@@ -959,7 +970,9 @@ function App() {
   // The open plan's full fetch: its page renders from it, and while it is
   // open the map draws its places and ways instead of the user's own.
   const planFetch = usePlan(
-    loadsUserData && activePanel === "plan-detail" && !planPreviewed
+    loadsUserData &&
+      (activePanel === "plan-detail" || shownOnMap) &&
+      !planPreviewed
       ? selectedPlanId
       : null,
     toast.error,
@@ -973,6 +986,26 @@ function App() {
     const bounds = planOnMap && planBounds(planOnMap);
     if (bounds) setFlyToBounds(bounds);
   }
+  // Show on map, at phone width: the page goes under the Map (pushed, so Back
+  // returns to it) and the map fits the thing. A place's page already fitted it
+  // on opening; this fits again, as the user may have panned since. A plan stays
+  // drawn: `shownOnMap` keeps its fetch and its notice up.
+  const showOnMap = (target: ShowOnMapTarget) => {
+    if (target.kind === "place")
+      setFlyToPlace({ lat: target.latitude, lng: target.longitude });
+    else if (target.kind === "bounds") setFlyToBounds(target.bounds);
+    else {
+      const bounds = planOnMap && planBounds(planOnMap);
+      if (bounds) setFlyToBounds(bounds);
+    }
+    const from = snapshotRef.current;
+    setPageStack((stack) => [
+      ...stack,
+      target.kind === "plan" ? { ...from, planView: target.view } : from,
+    ]);
+    setShownOnMap(true);
+    setActivePanelRaw(null);
+  };
   const planMapPlaces = useMemo<TPlace[]>(
     () => planOnMap?.places.map((place) => ({ ...place, ownerId: "" })) ?? [],
     [planOnMap],
@@ -1679,10 +1712,14 @@ function App() {
     signedUpNow: auth.newAccount,
   });
   useBackLayer(shell.live && mapInteractionActive, "mapMode", cancelMapMode);
-  useBackLayer(shell.live && activePanel !== null, "page", () => {
-    if (activePanel === "way-draw") requestCancelRoute();
-    else if (isDraftPanel(activePanel) || !popPage()) handlePanelClose();
-  });
+  useBackLayer(
+    shell.live && (activePanel !== null || shownOnMap),
+    "page",
+    () => {
+      if (activePanel === "way-draw") requestCancelRoute();
+      else if (isDraftPanel(activePanel) || !popPage()) handlePanelClose();
+    },
+  );
 
   // While checking for an existing session, show a branded splash instead of
   // a blank flash before the sign-in form or map appears.
@@ -2082,6 +2119,9 @@ function App() {
       onSelect: () => {
         if (pickingCoords) return;
         const pick = () => {
+          // A plan on the map by Show on map is a page's too: the pick is on
+          // the user's own map, as on a desk.
+          if (shownOnMap && selectedPlanId) backToMyMap();
           leavePageForMap();
           setToolPick(true);
           startPickingCoords((latitude, longitude) => {
@@ -2262,297 +2302,301 @@ function App() {
               plans: tripPlansBadgeCount(plans),
             }}
           />
-          <SidebarPanel
-            activePanel={activePanel}
-            onClose={handlePanelClose}
-            onTopoFlyTarget={setTopoFlyTarget}
-            onShowSharpened={() => {
-              // Layers is over the map, which a phone's page covers.
-              if (isNarrow) setActivePanel(null);
-              openLayers("sharpened");
-            }}
-            logsView={logsView}
-            onLogsViewChange={setLogsView}
-            onStartDrawingRoute={() => startDrawingRoute()}
-            onDrawRouteForPlace={startDrawingRouteForPlace}
-            waysLoaded={waysLoaded}
-            allRoutes={routes}
-            placeTracks={placeTracks}
-            standaloneFiles={standaloneFiles}
-            standaloneFilesError={standaloneFilesError}
-            onRetryStandaloneFiles={refetchStandaloneFiles}
-            onOpenWay={openWay}
-            onFocusBounds={setFlyToBounds}
-            onOpenRoute={(route) =>
-              openWay(
-                wayFromRoute(route, currentUser?.id ?? null, sharedPlaceIds),
-              )
-            }
-            onRoutesChanged={refetchRoutes}
-            onOpenRouteById={openRoute}
-            currentUserId={currentUser?.id ?? null}
-            wayDetail={
-              selectedWay ? (
-                <WayDetailPanel
-                  way={selectedWay}
-                  route={selectedRoute}
-                  file={
-                    standaloneFiles.find(
-                      (each) => each.id === selectedWay.id,
-                    ) ?? null
-                  }
-                  placeTrack={
-                    placeTracks.find(
-                      (each) => each.mediaId === selectedWay.id,
-                    ) ?? null
-                  }
-                  initialVerb={pendingWayVerb}
-                  onVerbConsumed={() => setPendingWayVerb(null)}
-                  friends={friends}
-                  ownedPlaces={places}
-                  sharedPlaces={sharedPlaces}
-                  allRoutes={routes}
-                  backLabel={backLabel}
-                  onBack={() => {
-                    if (popPage()) return;
-                    setSelectedWay(null);
-                    setActivePanel("ways");
-                  }}
-                  onEdit={startEditingRoute}
-                  onCopied={showCopiedRoute}
-                  onChanged={() => {
-                    refetchRoutes();
-                    refetchStandaloneFiles();
-                    // A file linked to a place is drawn by the place-tracks layer
-                    // too, from its own copy of the colour.
-                    refetchPlaceTracks();
-                  }}
-                  onOpenPlace={(placeId) => {
-                    setSelectedPlaceID(placeId);
-                    setActivePanel("place-detail");
-                  }}
-                  onLogTrip={setLogTripFromTrack}
-                  onDeleteFile={handleDeleteStandaloneFile}
-                  routeHover={routeHover}
-                />
-              ) : null
-            }
-            morePanel={
-              <MorePanel
-                badgeCounts={{
-                  inbox: unreadCount,
-                  plans: tripPlansBadgeCount(plans),
-                }}
-                plans={plansForMore(plans, plansLoaded, plansError)}
-                onOpen={handlePanelChange}
-              />
-            }
-            plansPanel={
-              <PlansPanel
-                plans={plans}
-                loaded={plansLoaded}
-                error={plansError}
-                onRefetch={refetchPlans}
-                onOpenPlan={(id, invited) => openPlan(id, "writeUp", invited)}
-              />
-            }
-            onOpenPlan={(target) => {
-              refetchPlans();
-              openPlan(target.planId, target.view, target.invited);
-            }}
-            planDetail={
-              selectedPlanId && planPreviewed ? (
-                <PlanInvitedPage
-                  key={selectedPlanId}
-                  planId={selectedPlanId}
-                  backLabel={backLabel}
-                  onBack={() => {
-                    if (popPage()) return;
-                    setSelectedPlanId(null);
-                    setActivePanel("plans");
-                  }}
-                  onJoined={() => {
-                    refetchPlans();
-                    setPlanInvited(false);
-                  }}
-                  onDeclined={() => {
-                    refetchPlans();
-                    setSelectedPlanId(null);
-                    setActivePanel("plans");
-                  }}
-                />
-              ) : selectedPlanId ? (
-                <PlanDetailPanel
-                  myUserId={currentUser?.id ?? null}
-                  initialView={planView}
-                  key={selectedPlanId}
-                  view={planFetch.view}
-                  error={planFetch.error}
-                  gone={planFetch.gone}
-                  name={plans.find((plan) => plan.id === selectedPlanId)?.name}
-                  refetch={planFetch.refetch}
-                  own={{
-                    // A place shared with the caller is added as a copy too.
-                    places: [...places, ...sharedPlaces],
-                    routes,
-                    files: standaloneFiles,
-                  }}
-                  currentUser={currentUser}
-                  onOwnChanged={() => {
-                    refetch();
-                    refetchRoutes();
-                    refetchStandaloneFiles();
-                    refetchCurrentUser();
-                  }}
-                  onOpenItem={(item) => {
-                    if (item.kind === "place")
-                      setFlyToPlace({
-                        lat: item.latitude,
-                        lng: item.longitude,
-                      });
-                    else if (item.kind === "route") {
-                      const bounds = boundsOfPoints(item.points);
-                      if (bounds) setFlyToBounds(bounds);
+          <ShowOnMapContext.Provider value={isNarrow ? showOnMap : null}>
+            <SidebarPanel
+              activePanel={activePanel}
+              onClose={handlePanelClose}
+              onTopoFlyTarget={setTopoFlyTarget}
+              onShowSharpened={() => {
+                // Layers is over the map, which a phone's page covers.
+                if (isNarrow) setActivePanel(null);
+                openLayers("sharpened");
+              }}
+              logsView={logsView}
+              onLogsViewChange={setLogsView}
+              onStartDrawingRoute={() => startDrawingRoute()}
+              onDrawRouteForPlace={startDrawingRouteForPlace}
+              waysLoaded={waysLoaded}
+              allRoutes={routes}
+              placeTracks={placeTracks}
+              standaloneFiles={standaloneFiles}
+              standaloneFilesError={standaloneFilesError}
+              onRetryStandaloneFiles={refetchStandaloneFiles}
+              onOpenWay={openWay}
+              onFocusBounds={setFlyToBounds}
+              onOpenRoute={(route) =>
+                openWay(
+                  wayFromRoute(route, currentUser?.id ?? null, sharedPlaceIds),
+                )
+              }
+              onRoutesChanged={refetchRoutes}
+              onOpenRouteById={openRoute}
+              currentUserId={currentUser?.id ?? null}
+              wayDetail={
+                selectedWay ? (
+                  <WayDetailPanel
+                    way={selectedWay}
+                    route={selectedRoute}
+                    file={
+                      standaloneFiles.find(
+                        (each) => each.id === selectedWay.id,
+                      ) ?? null
                     }
+                    placeTrack={
+                      placeTracks.find(
+                        (each) => each.mediaId === selectedWay.id,
+                      ) ?? null
+                    }
+                    initialVerb={pendingWayVerb}
+                    onVerbConsumed={() => setPendingWayVerb(null)}
+                    friends={friends}
+                    ownedPlaces={places}
+                    sharedPlaces={sharedPlaces}
+                    allRoutes={routes}
+                    backLabel={backLabel}
+                    onBack={() => {
+                      if (popPage()) return;
+                      setSelectedWay(null);
+                      setActivePanel("ways");
+                    }}
+                    onEdit={startEditingRoute}
+                    onCopied={showCopiedRoute}
+                    onChanged={() => {
+                      refetchRoutes();
+                      refetchStandaloneFiles();
+                      // A file linked to a place is drawn by the place-tracks layer
+                      // too, from its own copy of the colour.
+                      refetchPlaceTracks();
+                    }}
+                    onOpenPlace={(placeId) => {
+                      setSelectedPlaceID(placeId);
+                      setActivePanel("place-detail");
+                    }}
+                    onLogTrip={setLogTripFromTrack}
+                    onDeleteFile={handleDeleteStandaloneFile}
+                    routeHover={routeHover}
+                  />
+                ) : null
+              }
+              morePanel={
+                <MorePanel
+                  badgeCounts={{
+                    inbox: unreadCount,
+                    plans: tripPlansBadgeCount(plans),
                   }}
-                  addCopyRequest={planAddCopy}
-                  onAddCopyRequestConsumed={consumePlanAddCopy}
-                  onPickPoint={startPickingCoords}
-                  onDrawRoute={startDrawingRouteForPlan}
-                  backLabel={backLabel}
-                  onBack={() => {
-                    if (popPage()) return;
-                    setSelectedPlanId(null);
-                    setActivePanel("plans");
-                  }}
-                  onPlansChanged={refetchPlans}
-                  onStartTripLog={(plan, places) =>
-                    setTripLogPrefill({
-                      ...tripPlanTripLogPrefill(plan),
-                      ...places,
-                    })
-                  }
+                  plans={plansForMore(plans, plansLoaded, plansError)}
+                  onOpen={handlePanelChange}
                 />
-              ) : null
-            }
-            drawPanel={
-              drawingRoute ? (
-                <RouteDrawPanel
-                  points={routeDraft.points}
-                  anchorCount={routeDraft.draft.anchors.length}
-                  canUndo={routeDraft.canUndo}
-                  atCap={routeDraft.atCap}
-                  editingName={
-                    routes.find((r) => r.id === editingRouteId)?.name ?? null
-                  }
-                  color={drawColor}
-                  onColorChange={setDrawColor}
-                  onUndo={routeDraft.undo}
-                  onClear={routeDraft.clear}
-                  onReverse={routeDraft.reverse}
-                  routeHover={routeHover}
-                  // Editing keeps the name it already has; naming belongs to
-                  // CREATING a route.
-                  onSave={() => {
-                    const existing = routes.find(
-                      (r) => r.id === editingRouteId,
-                    );
-                    if (existing) void saveDrawnRoute(existing.name);
-                    else setNamingRoute(true);
-                  }}
-                  onCancel={requestCancelRoute}
-                  saving={savingRoute}
-                  snapMode={snapMode}
-                  onSnapModeChange={setSnapMode}
+              }
+              plansPanel={
+                <PlansPanel
+                  plans={plans}
+                  loaded={plansLoaded}
+                  error={plansError}
+                  onRefetch={refetchPlans}
+                  onOpenPlan={(id, invited) => openPlan(id, "writeUp", invited)}
                 />
-              ) : null
-            }
-            measurePanel={
-              measuring ? (
-                <MeasurePanel
-                  points={routeDraft.points}
-                  anchorCount={routeDraft.draft.anchors.length}
-                  canUndo={routeDraft.canUndo}
-                  atCap={routeDraft.atCap}
-                  onUndo={routeDraft.undo}
-                  onClear={() => routeDraft.reset()}
-                  onClose={() => setActivePanel(null)}
-                  snapMode={snapMode}
-                  onSnapModeChange={setSnapMode}
-                />
-              ) : null
-            }
-            places={places}
-            placesState={placesState}
-            placesError={placesError}
-            placesTotal={placesTotal}
-            sharedPlaces={sharedPlaces}
-            onAddPlace={() => setShowAdd(true)}
-            onOpenUnifiedImport={() => setShowUnifiedImport(true)}
-            onImportWay={openWayImportPicker}
-            onSharePlaces={(ids) => openSelection(ids, "share")}
-            onExportPlaces={(ids) => openSelection(ids, "export")}
-            onMakeMap={makeMap}
-            sharpenFor={sharpenFor}
-            onHoverPlace={placeHighlight.set}
-            onFiltersOpenChange={setSidebarSheetOpen}
-            onRefetch={refetch}
-            filters={filters}
-            onChangeFilters={setFilters}
-            onDrawFilterArea={startFilterAreaSelection}
-            onFilterToMapView={() => {
-              const bounds = mapBoundsRef.current;
-              if (bounds) setFilters({ ...filters, area: bounds });
-            }}
-            openFiltersRequested={openFiltersRequested}
-            onOpenFiltersConsumed={consumeOpenFilters}
-            onQuotaChanged={refetchCurrentUser}
-            onWaysChanged={() => {
-              refetchStandaloneFiles();
-              refetchPlaceTracks();
-            }}
-            mapCenter={mapCenter}
-            currentUser={currentUser}
-            currentUserError={currentUserError}
-            onRetryCurrentUser={refetchCurrentUser}
-            onCurrentUserChange={applyCurrentUser}
-            friends={friends}
-            friendRequests={friendRequests}
-            onRefetchFriends={refetchFriends}
-            onRefetchPlans={refetchPlans}
-            onRefetchShared={refetchShared}
-            notifications={notifications}
-            notificationsLoaded={notificationsLoaded}
-            notificationsError={notificationsError}
-            notificationsTotal={notificationsTotal}
-            onRefetchNotifications={refetchNotifications}
-            onOverrideNotificationRead={overrideNotificationRead}
-            setSelectedPlaceID={setSelectedPlaceID}
-            setActivePanel={setActivePanel}
-            place={place}
-            isOwnedPlace={isOwnedPlace}
-            placeVerbRequest={placeVerbRequest}
-            setPlaceVerbRequest={setPlaceVerbRequest}
-            onPickCoords={startPickingCoords}
-            pickingCoords={pickingCoords}
-            onCancelPickCoords={cancelPickingCoords}
-            tripLogs={tripLogs}
-            selectedTripLogId={selectedTripLogId}
-            setSelectedTripLogId={setSelectedTripLogId}
-            tripLogsTotal={tripLogsTotal}
-            tripLogsState={tripLogsState}
-            tripLogsError={tripLogsError}
-            onRefetchTripLogs={refetchAfterTripWrite}
-            customFieldDefs={customFieldDefs}
-            onCustomFieldDefsChange={setCustomFieldDefs}
-            placeCustomFieldDefs={placeCustomFieldDefs}
-            onPlaceCustomFieldDefsChange={setPlaceCustomFieldDefs}
-            placeTypes={placeTypes}
-            onPlaceTypesChange={setPlaceTypes}
-            hiddenForMap={mapInteractionActive}
-            popPage={popPage}
-            backLabel={backLabel}
-          />
+              }
+              onOpenPlan={(target) => {
+                refetchPlans();
+                openPlan(target.planId, target.view, target.invited);
+              }}
+              planDetail={
+                selectedPlanId && planPreviewed ? (
+                  <PlanInvitedPage
+                    key={selectedPlanId}
+                    planId={selectedPlanId}
+                    backLabel={backLabel}
+                    onBack={() => {
+                      if (popPage()) return;
+                      setSelectedPlanId(null);
+                      setActivePanel("plans");
+                    }}
+                    onJoined={() => {
+                      refetchPlans();
+                      setPlanInvited(false);
+                    }}
+                    onDeclined={() => {
+                      refetchPlans();
+                      setSelectedPlanId(null);
+                      setActivePanel("plans");
+                    }}
+                  />
+                ) : selectedPlanId ? (
+                  <PlanDetailPanel
+                    myUserId={currentUser?.id ?? null}
+                    initialView={planView}
+                    key={selectedPlanId}
+                    view={planFetch.view}
+                    error={planFetch.error}
+                    gone={planFetch.gone}
+                    name={
+                      plans.find((plan) => plan.id === selectedPlanId)?.name
+                    }
+                    refetch={planFetch.refetch}
+                    own={{
+                      // A place shared with the caller is added as a copy too.
+                      places: [...places, ...sharedPlaces],
+                      routes,
+                      files: standaloneFiles,
+                    }}
+                    currentUser={currentUser}
+                    onOwnChanged={() => {
+                      refetch();
+                      refetchRoutes();
+                      refetchStandaloneFiles();
+                      refetchCurrentUser();
+                    }}
+                    onOpenItem={(item) => {
+                      if (item.kind === "place")
+                        setFlyToPlace({
+                          lat: item.latitude,
+                          lng: item.longitude,
+                        });
+                      else if (item.kind === "route") {
+                        const bounds = boundsOfPoints(item.points);
+                        if (bounds) setFlyToBounds(bounds);
+                      }
+                    }}
+                    addCopyRequest={planAddCopy}
+                    onAddCopyRequestConsumed={consumePlanAddCopy}
+                    onPickPoint={startPickingCoords}
+                    onDrawRoute={startDrawingRouteForPlan}
+                    backLabel={backLabel}
+                    onBack={() => {
+                      if (popPage()) return;
+                      setSelectedPlanId(null);
+                      setActivePanel("plans");
+                    }}
+                    onPlansChanged={refetchPlans}
+                    onStartTripLog={(plan, places) =>
+                      setTripLogPrefill({
+                        ...tripPlanTripLogPrefill(plan),
+                        ...places,
+                      })
+                    }
+                  />
+                ) : null
+              }
+              drawPanel={
+                drawingRoute ? (
+                  <RouteDrawPanel
+                    points={routeDraft.points}
+                    anchorCount={routeDraft.draft.anchors.length}
+                    canUndo={routeDraft.canUndo}
+                    atCap={routeDraft.atCap}
+                    editingName={
+                      routes.find((r) => r.id === editingRouteId)?.name ?? null
+                    }
+                    color={drawColor}
+                    onColorChange={setDrawColor}
+                    onUndo={routeDraft.undo}
+                    onClear={routeDraft.clear}
+                    onReverse={routeDraft.reverse}
+                    routeHover={routeHover}
+                    // Editing keeps the name it already has; naming belongs to
+                    // CREATING a route.
+                    onSave={() => {
+                      const existing = routes.find(
+                        (r) => r.id === editingRouteId,
+                      );
+                      if (existing) void saveDrawnRoute(existing.name);
+                      else setNamingRoute(true);
+                    }}
+                    onCancel={requestCancelRoute}
+                    saving={savingRoute}
+                    snapMode={snapMode}
+                    onSnapModeChange={setSnapMode}
+                  />
+                ) : null
+              }
+              measurePanel={
+                measuring ? (
+                  <MeasurePanel
+                    points={routeDraft.points}
+                    anchorCount={routeDraft.draft.anchors.length}
+                    canUndo={routeDraft.canUndo}
+                    atCap={routeDraft.atCap}
+                    onUndo={routeDraft.undo}
+                    onClear={() => routeDraft.reset()}
+                    onClose={() => setActivePanel(null)}
+                    snapMode={snapMode}
+                    onSnapModeChange={setSnapMode}
+                  />
+                ) : null
+              }
+              places={places}
+              placesState={placesState}
+              placesError={placesError}
+              placesTotal={placesTotal}
+              sharedPlaces={sharedPlaces}
+              onAddPlace={() => setShowAdd(true)}
+              onOpenUnifiedImport={() => setShowUnifiedImport(true)}
+              onImportWay={openWayImportPicker}
+              onSharePlaces={(ids) => openSelection(ids, "share")}
+              onExportPlaces={(ids) => openSelection(ids, "export")}
+              onMakeMap={makeMap}
+              sharpenFor={sharpenFor}
+              onHoverPlace={placeHighlight.set}
+              onFiltersOpenChange={setSidebarSheetOpen}
+              onRefetch={refetch}
+              filters={filters}
+              onChangeFilters={setFilters}
+              onDrawFilterArea={startFilterAreaSelection}
+              onFilterToMapView={() => {
+                const bounds = mapBoundsRef.current;
+                if (bounds) setFilters({ ...filters, area: bounds });
+              }}
+              openFiltersRequested={openFiltersRequested}
+              onOpenFiltersConsumed={consumeOpenFilters}
+              onQuotaChanged={refetchCurrentUser}
+              onWaysChanged={() => {
+                refetchStandaloneFiles();
+                refetchPlaceTracks();
+              }}
+              mapCenter={mapCenter}
+              currentUser={currentUser}
+              currentUserError={currentUserError}
+              onRetryCurrentUser={refetchCurrentUser}
+              onCurrentUserChange={applyCurrentUser}
+              friends={friends}
+              friendRequests={friendRequests}
+              onRefetchFriends={refetchFriends}
+              onRefetchPlans={refetchPlans}
+              onRefetchShared={refetchShared}
+              notifications={notifications}
+              notificationsLoaded={notificationsLoaded}
+              notificationsError={notificationsError}
+              notificationsTotal={notificationsTotal}
+              onRefetchNotifications={refetchNotifications}
+              onOverrideNotificationRead={overrideNotificationRead}
+              setSelectedPlaceID={setSelectedPlaceID}
+              setActivePanel={setActivePanel}
+              place={place}
+              isOwnedPlace={isOwnedPlace}
+              placeVerbRequest={placeVerbRequest}
+              setPlaceVerbRequest={setPlaceVerbRequest}
+              onPickCoords={startPickingCoords}
+              pickingCoords={pickingCoords}
+              onCancelPickCoords={cancelPickingCoords}
+              tripLogs={tripLogs}
+              selectedTripLogId={selectedTripLogId}
+              setSelectedTripLogId={setSelectedTripLogId}
+              tripLogsTotal={tripLogsTotal}
+              tripLogsState={tripLogsState}
+              tripLogsError={tripLogsError}
+              onRefetchTripLogs={refetchAfterTripWrite}
+              customFieldDefs={customFieldDefs}
+              onCustomFieldDefsChange={setCustomFieldDefs}
+              placeCustomFieldDefs={placeCustomFieldDefs}
+              onPlaceCustomFieldDefsChange={setPlaceCustomFieldDefs}
+              placeTypes={placeTypes}
+              onPlaceTypesChange={setPlaceTypes}
+              hiddenForMap={mapInteractionActive}
+              popPage={popPage}
+              backLabel={backLabel}
+            />
+          </ShowOnMapContext.Provider>
         </div>
         {/* A phone's page covers the map; the map stays mounted under it but is
           out of reach of the keyboard and of assistive tech. A drawing tool's

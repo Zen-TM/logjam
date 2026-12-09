@@ -105,6 +105,7 @@ import PlanTripLogPlacesDialog from "./PlanTripLogPlacesDialog";
 import type { TPlace, TRoute, TUser } from "../../placeUtils";
 import { addedBy } from "./plansModel";
 import { menuEntries } from "./planMenu";
+import { useShowOnMap } from "../sidebar/showOnMap";
 import WriteUpBody from "./WriteUpBody";
 import classes from "./plans.module.css";
 
@@ -178,6 +179,7 @@ export default function PlanDetailPanel({
   initialView?: TripPlanPageView;
 }) {
   const toast = useToast();
+  const showOnMap = useShowOnMap();
   const [copyOn, setCopyOn] = useState<TripPlanItemGroup>("places");
   const [addingCopy, setAddingCopy] = useState<{
     kind: TripPlanItemKind;
@@ -641,6 +643,18 @@ export default function PlanDetailPanel({
         )}
       </div>
     ),
+    showOnMap:
+      tab === "items" && plan.places.length + plan.routes.length > 0 ? (
+        <div className={classes.showOnMap}>
+          <Button
+            icon="map"
+            variant="outline"
+            onClick={() => showOnMap?.({ kind: "plan", view: tab })}
+          >
+            {copy.showOnMap}
+          </Button>
+        </div>
+      ) : null,
     items: tab === "items" && (
       <PlanItems
         plan={plan}
@@ -772,9 +786,12 @@ export default function PlanDetailPanel({
           onVerb={(id) => formRunners(openForm)[id]()}
         />
       ) : (
-        contractSectionKeys(TRIP_PLAN_PAGE, "web").map((key) => (
-          <Fragment key={key}>{sections[key]}</Fragment>
-        ))
+        contractSectionKeys(
+          TRIP_PLAN_PAGE,
+          "web",
+          "add",
+          showOnMap != null,
+        ).map((key) => <Fragment key={key}>{sections[key]}</Fragment>)
       )}
 
       {pickingTripPlaces && (

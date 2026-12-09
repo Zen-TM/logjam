@@ -41,3 +41,21 @@ describe("unavailableItem", () => {
     );
   });
 });
+
+describe("placeVerbEntries' Show on map", () => {
+  const ids = (surface: "row" | "page" | "pin", coversMap?: boolean) =>
+    placeVerbEntries(surface, true, () => {}, false, {}, coversMap).map(
+      (entry) => entry.id,
+    );
+
+  // Mutation: stop passing `coversMap` to `placeVerbs`, and a phone's page has
+  // no way to the map; always pass true, and a desk draws a second way to the
+  // one thing opening a place already does.
+  it("is offered where the page covers the map, never on a pin", () => {
+    expect(ids("row")).not.toContain("show");
+    expect(ids("page")).not.toContain("show");
+    expect(ids("row", true).slice(0, 2)).toEqual(["open", "show"]);
+    expect(ids("page", true)[0]).toBe("show");
+    expect(ids("pin", true)).not.toContain("show");
+  });
+});

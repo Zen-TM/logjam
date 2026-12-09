@@ -1471,6 +1471,18 @@ describe("a plan's page sections", () => {
       expect(contractSectionKeys(TRIP_PLAN_PAGE, on)).not.toContain("dates");
     }
   });
+
+  // Mutation: drop `coversMap` from `showOnMap` and a desk's page draws a
+  // button for what the map beside it already shows.
+  it("draws Show on map where the page covers the map, and not beside it", () => {
+    expect(contractSectionKeys(TRIP_PLAN_PAGE, "web")).not.toContain(
+      "showOnMap",
+    );
+    expect(contractSectionKeys(TRIP_PLAN_PAGE, "web", "add", true)).toContain(
+      "showOnMap",
+    );
+    expect(contractSectionKeys(TRIP_PLAN_PAGE, "gps")).toContain("showOnMap");
+  });
 });
 
 describe("a plan place's type", () => {
