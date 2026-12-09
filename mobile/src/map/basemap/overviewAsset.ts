@@ -1,7 +1,8 @@
 // Installer for the bundled overview map (assets/basemap/overview.pmtiles, built
-// by scripts/basemap/build-overview.sh): Australia at z0-z6, which the map draws
-// under everything offline so the zooms below a saved area's own are never blank
-// or in patches.
+// by scripts/basemap/build-overview.sh): the whole world at z0-z3, which the map
+// draws under everything offline (overzoomed past z3, through the source's
+// maxzoom from OVERVIEW_MAX_ZOOM) so the zooms below a saved area's own are
+// never blank.
 //
 // MapLibre needs a plain file for a `pmtiles://file://` source, and the asset's
 // own localUri is in the cache directory, which the system may empty. So it is

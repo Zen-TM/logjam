@@ -2,4 +2,4 @@
 // The Protomaps build bundled in assets/basemap/overview.pmtiles. The installer
 // (overviewAsset.ts) copies the file out again when this value changes.
 export const OVERVIEW_BUILD = "20261203";
-export const OVERVIEW_MAX_ZOOM = 6;
+export const OVERVIEW_MAX_ZOOM = 3;

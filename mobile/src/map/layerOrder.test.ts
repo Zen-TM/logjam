@@ -187,7 +187,7 @@ describe("the overview map under every basemap", () => {
 // The shade and the outline of saved ground are anchored by name into the
 // ground chain, first in it: over the basemap bands (the markers) and the
 // statewide contours, under every overlay, route, track and pin.
-// Mutation: list them after the topo overlays in `groundIds`, or mount either
+// Mutation: list them after `groundBandIds` (the topo overlays) in `groundIds`, or mount either
 // without a `beforeId`, and they wash over what the user draws.
 describe("the shade of unsaved ground", () => {
   const mapScreen = readFileSync(join(SRC, "map/MapScreen.tsx"), "utf8");
@@ -198,7 +198,7 @@ describe("the shade of unsaved ground", () => {
     const list = ids![1];
     const shade = list.indexOf("UNSAVED_SHADE_LAYER");
     const outline = list.indexOf("SAVED_OUTLINE_LAYER");
-    const overlays = list.indexOf("overlayMounts");
+    const overlays = list.indexOf("groundBandIds");
     expect(shade).toBeGreaterThanOrEqual(0);
     expect(shade).toBeLessThan(outline);
     expect(outline).toBeLessThan(overlays);
