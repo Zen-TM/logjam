@@ -60,7 +60,6 @@ import type { AccountState } from "./auth/capabilities";
 import { pendingDeletes } from "./notifications/pendingNotificationDeletes";
 import {
   getCachedUnreadCount,
-  refreshNotificationsCache,
   registerInboxRefresh,
 } from "./sync/notificationsCache";
 import { onMirrorChanged } from "./sync/syncDb";
@@ -1165,8 +1164,6 @@ export function AppShell({
     // fetched again, so neither reads stale, if the connection rule allows.
     const received = Notifications.addNotificationReceivedListener(
       (notification) => {
-        // Every push is an inbox row, so the tab badge counts it now.
-        void refreshNotificationsCache();
         const refresh = planPushRefresh(
           notification.request.content.data,
           accountState,

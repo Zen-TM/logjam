@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 // out of it. A file that starts calling the API fails until someone writes down
 // that gate: that is the decision the rule asks for. Behavioural proof that a
 // guest makes no call lives with the gate: `capabilities.test.ts` (the matrix),
-// `shellTriggers.test.ts` (no sync, plans poll or topo download),
+// `shellTriggers.test.ts` (no sync, plans poll, inbox refresh or topo download),
 // `notifications/pushRegistration.test.ts` (no push token).
 //
 // Mutations that turn it red:
@@ -45,7 +45,7 @@ const API_CLIENT_USERS: Entry[] = [
   {
     file: "api/queries.ts",
     gate: "wrapper",
-    why: "the account query is enabled only when not a guest (AppShell `useApiQuery(…, !isGuest)`); notification calls sit behind the `inbox` capability; `recordLanguage` is sent from AppShell only where `languageToSend` (capability `serverPrefs`) says so, which a guest never does",
+    why: "the account query is enabled only when not a guest (AppShell `useApiQuery(…, !isGuest)`); notification calls sit behind the `inbox` capability, or come from the inbox refresh, which `shellTriggers` arms only once linked; `recordLanguage` is sent from AppShell only where `languageToSend` (capability `serverPrefs`) says so, which a guest never does",
   },
   {
     file: "api/shares.ts",

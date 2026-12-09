@@ -1,11 +1,14 @@
 // Notifications offline cache: notifications are
 // deliberately NOT in the delta protocol — they're refetch-and-cache. The
 // last GET /notifications response is stored verbatim so the inbox renders
-// offline; a live fetch refreshes it and the cache follows.
+// offline; a live fetch refreshes it and the cache follows. Opening the inbox
+// fetches, and so do launch, each return to the foreground and each push that
+// arrives while Logjam GPS is open (`registerInboxRefresh`), for the tab badge.
 //
 // PRIVACY: notification payloads carry place references (ids only by the
 // push-payload rule, but titles/names may appear) — app-private, behind the
 // app lock, never logged.
+import * as Notifications from "expo-notifications";
 import { AppState } from "react-native";
 import type { TNotification } from "../api/types";
 import { getNotifications } from "../api/queries";
@@ -19,10 +22,13 @@ export type NotificationsCache = {
   fetchedAt: string;
 };
 
-// The sign-out wipe bumps this, so a GET in flight across it cannot write the
-// departing user's inbox back after the wipe (ADR 0006: the wipe stops the
-// producers before it deletes). Read before the GET, checked inside the
-// write's transaction, which the wipe's shares.
+// The sign-out wipe bumps this, so a GET or a patch in flight when the wipe
+// begins cannot write the departing user's inbox back after it (ADR 0006: the
+// wipe stops the producers before it deletes). Read before the GET or the
+// patch's read, checked inside the write's transaction, which the wipe's
+// shares. Guards: notificationsCache.test.ts "writes nothing when a sign-out
+// wipe began during the fetch", wipeLocalData.test.ts "stops every producer
+// before deleting anything".
 let epoch = 0;
 
 /** Called by the sign-out wipe (`offline/wipeLocalData.ts`). */
@@ -33,7 +39,7 @@ export async function stopNotificationsForWipe(): Promise<void> {
 async function writeCache(
   notifications: TNotification[],
   total: number | null,
-  began = epoch,
+  began: number,
 ): Promise<void> {
   const db = await getSyncDb();
   const payload = JSON.stringify({ notifications, total });
@@ -151,24 +157,26 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
 
 /**
  * Refreshes the cache whenever Logjam GPS comes to the front, as the plans poll
- * does, so the tab badge counts what arrived since the inbox was last opened.
- * Apart from the sync cycle on purpose: that runs after every edit, and this
- * is the whole inbox each time.
+ * does, and when a push arrives while it is open (every push is an inbox row),
+ * so the tab badge counts what arrived since the inbox was last opened. Best
+ * effort, if the connection rule allows: a failed one leaves the cache as it
+ * was. Apart from the sync cycle on purpose: that runs after every edit, and
+ * this is the whole inbox each time.
  */
 export function registerInboxRefresh(): () => void {
-  const run = () => void refreshNotificationsCache();
-  const subscription = AppState.addEventListener("change", (state) => {
+  const run = () =>
+    void canRunNow("sync").then((allowed) => {
+      if (allowed) fetchAndCacheNotifications().catch(() => {});
+    });
+  const foreground = AppState.addEventListener("change", (state) => {
     if (state === "active") run();
   });
+  const pushed = Notifications.addNotificationReceivedListener(run);
   run();
-  return () => subscription.remove();
-}
-
-/** A best-effort refresh, if the connection rule allows: a failed one leaves
- * the cache as it was. */
-export async function refreshNotificationsCache(): Promise<void> {
-  if (await canRunNow("sync"))
-    await fetchAndCacheNotifications().catch(() => {});
+  return () => {
+    foreground.remove();
+    pushed.remove();
+  };
 }
 
 /** Unread count derived from the cache — drives the inbox tab badge so it
@@ -211,6 +219,7 @@ export async function patchCachedPayload(
   id: string,
   patch: Record<string, unknown>,
 ): Promise<void> {
+  const began = epoch;
   const cache = await readNotificationsCache();
   if (!cache) return;
   const next = cache.notifications.map((notification) =>
@@ -218,7 +227,7 @@ export async function patchCachedPayload(
       ? { ...notification, payload: { ...notification.payload, ...patch } }
       : notification,
   );
-  await writeCache(next, cache.total);
+  await writeCache(next, cache.total, began);
 }
 
 /** Optimistically flip cached read flags so the inbox reflects a mark-read (or
@@ -228,6 +237,7 @@ export async function patchCachedRead(
   ids: string[] | "all",
   read = true,
 ): Promise<void> {
+  const began = epoch;
   const cache = await readNotificationsCache();
   if (!cache) return;
   const idSet = ids === "all" ? null : new Set(ids);
@@ -236,7 +246,7 @@ export async function patchCachedRead(
       ? { ...notification, read }
       : notification,
   );
-  await writeCache(next, cache.total);
+  await writeCache(next, cache.total, began);
 }
 
 /**
@@ -250,6 +260,7 @@ export async function patchCachedRead(
  */
 export async function removeCachedNotifications(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
+  const began = epoch;
   const cache = await readNotificationsCache();
   if (!cache) return;
   const idSet = new Set(ids);
@@ -260,5 +271,6 @@ export async function removeCachedNotifications(ids: string[]): Promise<void> {
   await writeCache(
     next,
     cache.total === null ? null : Math.max(next.length, cache.total - removed),
+    began,
   );
 }

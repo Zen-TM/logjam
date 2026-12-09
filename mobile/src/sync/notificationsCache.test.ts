@@ -8,11 +8,28 @@ const db = vi.hoisted(() => ({
 }));
 const notifyMirrorChanged = vi.hoisted(() => vi.fn());
 vi.mock("../api/queries", () => ({ getNotifications }));
+const triggers = vi.hoisted(() => ({
+  appState: null as ((state: string) => void) | null,
+  push: null as (() => void) | null,
+  allowed: true,
+  removed: 0,
+}));
 vi.mock("react-native", () => ({
-  AppState: { addEventListener: () => ({ remove: () => {} }) },
+  AppState: {
+    addEventListener: (_: string, handler: (state: string) => void) => {
+      triggers.appState = handler;
+      return { remove: () => (triggers.removed += 1) };
+    },
+  },
+}));
+vi.mock("expo-notifications", () => ({
+  addNotificationReceivedListener: (handler: () => void) => {
+    triggers.push = handler;
+    return { remove: () => (triggers.removed += 1) };
+  },
 }));
 vi.mock("../offline/networkPolicy", () => ({
-  canRunNow: async () => true,
+  canRunNow: async () => triggers.allowed,
 }));
 vi.mock("./syncDb", () => ({
   getSyncDb: async () => db,
@@ -24,10 +41,13 @@ vi.mock("./syncDb", () => ({
 const {
   fetchAndCacheNotifications,
   getCachedUnreadCount,
+  patchCachedRead,
+  registerInboxRefresh,
   stopNotificationsForWipe,
 } = await import("./notificationsCache");
 
 beforeEach(() => {
+  getNotifications.mockReset();
   db.runAsync.mockReset();
   db.getFirstAsync.mockReset();
   notifyMirrorChanged.mockReset();
@@ -76,6 +96,76 @@ describe("fetchAndCacheNotifications", () => {
     await fetchAndCacheNotifications();
     expect(db.runAsync).toHaveBeenCalledTimes(2);
     expect(notifyMirrorChanged).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("patchCachedRead", () => {
+  // Mutation: read the epoch at the write instead of before the patch's read,
+  // and a mark-read straddling the wipe writes the departing inbox back.
+  it("writes nothing when a sign-out wipe began during its read", async () => {
+    let answer!: (value: unknown) => void;
+    db.getFirstAsync.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const patching = patchCachedRead(["a"]);
+    await stopNotificationsForWipe();
+    answer({
+      fetched_at: "2026-01-01T00:00:00Z",
+      payload_json: JSON.stringify({
+        notifications: [{ id: "a", read: false }],
+        total: 1,
+      }),
+    });
+    await patching;
+    expect(db.runAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("registerInboxRefresh", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  // Mutation: drop the `state === "active"` check (every backgrounding
+  // refetches the inbox), the push listener (a push while open leaves the
+  // badge behind), or the connection rule (a refresh on a connection the
+  // user said no to).
+  it("refreshes at launch, on each return to the front and on each push", async () => {
+    getNotifications.mockResolvedValue({ data: [], total: 0 });
+    triggers.allowed = true;
+    triggers.removed = 0;
+    const stop = registerInboxRefresh();
+    await settle();
+    expect(getNotifications).toHaveBeenCalledTimes(1);
+
+    triggers.appState?.("background");
+    await settle();
+    expect(getNotifications).toHaveBeenCalledTimes(1);
+    triggers.appState?.("active");
+    await settle();
+    expect(getNotifications).toHaveBeenCalledTimes(2);
+    triggers.push?.();
+    await settle();
+    expect(getNotifications).toHaveBeenCalledTimes(3);
+
+    triggers.allowed = false;
+    triggers.push?.();
+    await settle();
+    expect(getNotifications).toHaveBeenCalledTimes(3);
+
+    stop();
+    expect(triggers.removed).toBe(2);
+  });
+
+  // Mutation: drop the refresh's `.catch`, and a failed fetch is an unhandled
+  // rejection, which fails this run.
+  it("swallows a failed refresh", async () => {
+    getNotifications.mockRejectedValue(new Error("offline"));
+    triggers.allowed = true;
+    const stop = registerInboxRefresh();
+    await settle();
+    expect(getNotifications).toHaveBeenCalledTimes(1);
+    stop();
   });
 });
 
