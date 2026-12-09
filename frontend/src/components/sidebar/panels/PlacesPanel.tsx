@@ -62,6 +62,7 @@ import {
 } from "../../../placeUtils";
 import { buildPlaceExport } from "../../../placeExport";
 import { useStoredState } from "../../../useStoredState";
+import { useShowOnMap } from "../showOnMap";
 import { useIsMobile } from "../../../useIsMobile";
 import type { PanelId } from "../panels";
 import RopeWikiReviewDialog from "../../dialogs/RopeWikiReviewDialog";
@@ -181,7 +182,6 @@ function PlacesPanel({
   onSharePlaces,
   onExportPlaces,
   onPlaceVerb,
-  onExpandSheet,
   canyonRegions,
   gradeSystem,
   uiPreferences,
@@ -229,8 +229,6 @@ function PlacesPanel({
   /** A row's verb that needs the place's page (a form, a confirm): the row
    *  opens the page and the page runs it. */
   onPlaceVerb: (id: WebPlaceVerbId) => void;
-  /** Narrow web: grow the bottom sheet to full. */
-  onExpandSheet?: () => void;
   /** The user's regions that have a canyon list: one import entry each. */
   canyonRegions: readonly Region[];
   /** The system the map in view grades in: "Easiest first" sorts by it. */
@@ -240,6 +238,7 @@ function PlacesPanel({
 }) {
   const toast = useToast();
   const isNarrow = useIsMobile();
+  const showOnMap = useShowOnMap();
   // Session-scoped like the filters: a search remembered for a month reads as
   // "my places are missing". Sort is a preference and stays.
   const [query, setQuery] = useStoredState(
@@ -253,7 +252,6 @@ function PlacesPanel({
   );
   const { sheetOpen, openSheet } = usePanelSheet({
     onOpenChange: onFiltersOpenChange,
-    onExpandSheet,
   });
   const [addingType, setAddingType] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -458,6 +456,12 @@ function PlacesPanel({
     };
     const run: Record<WebPlaceVerbId, () => void> = {
       open: onPage,
+      show: () =>
+        showOnMap?.({
+          kind: "place",
+          latitude: place.latitude,
+          longitude: place.longitude,
+        }),
       logTrip: handOff("logTrip"),
       edit: handOff("edit"),
       makeTopo: makeMap("topo"),
@@ -476,6 +480,7 @@ function PlacesPanel({
       (id) => run[id](),
       false,
       off ? { makeTopo: off } : {},
+      showOnMap != null,
     );
   };
 

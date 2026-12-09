@@ -42,7 +42,6 @@ import {
   type StandaloneFile,
   PAIRED_STAT_LABELS,
   pairedStatLayout,
-  wayVerbIcon,
   MAP_MEASURE,
   sharedWayNote,
   plural,
@@ -87,30 +86,18 @@ import {
   Dialog,
   type MenuEntry,
   type Stat,
-  type Glyph,
 } from "../../../ui";
 import type { TripLogTrack } from "../../dialogs/TripLogDialog";
-import { wayProperties, wayVerbs, type WayVerbId } from "./wayActions";
+import {
+  WAY_VERB_ICON,
+  wayProperties,
+  wayVerbs,
+  type WayVerbId,
+} from "./wayActions";
+import { useShowOnMap } from "../showOnMap";
 import type { WayItem } from "./waysModel";
 import TrackProfiles from "./TrackProfiles";
 import classes from "./WayDetailPanel.module.css";
-
-const VERB_ICON: Partial<Record<WayVerbId, Glyph>> = {
-  openPlace: "place",
-  logTrip: wayVerbIcon("logTrip"),
-  edit: "edit",
-  copy: "copy",
-  copyAndRemove: "moveCopy",
-  share: "shareFriend",
-  sendCopy: "send",
-  exportGpx: "export",
-  exportKml: "export",
-  download: "download",
-  rename: "edit",
-  // Not a bin: this drops the caller's own share and the owner keeps their row.
-  removeShare: "close",
-  delete: "delete",
-};
 
 /** Export is made in the browser, from the route's geometry already here. */
 function downloadText(filename: string, text: string, mimeType: string): void {
@@ -134,6 +121,7 @@ export default function WayDetailPanel({
   sharedPlaces,
   allRoutes,
   onBack,
+  backLabel = t`Back to Ways`,
   onEdit,
   onCopied,
   onChanged,
@@ -168,6 +156,8 @@ export default function WayDetailPanel({
   allRoutes: TRoute[];
   /** Back to Ways — the list this page is one step inside of. */
   onBack: () => void;
+  /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
+  backLabel?: string;
   onEdit: (route: TRoute) => void;
   /** A copy of a shared route has just been made and is the user's own now —
    *  go and show it to them. The copying itself happens here, because it is
@@ -263,6 +253,7 @@ export default function WayDetailPanel({
   // hand (a friend's place's track).
   const placeId = route?.placeId ?? file?.linkedPlaceId ?? way.placeId;
   const live = { ...way, placeId };
+  const showOnMap = useShowOnMap();
   const properties = wayProperties(live);
   const linkedPlace = ownedPlaces.find((place) => place.id === placeId) ?? null;
   /** The shared place this way arrived through, where it arrived through one.
@@ -426,6 +417,9 @@ export default function WayDetailPanel({
 
   const runVerb = (id: WayVerbId) => {
     switch (id) {
+      case "show":
+        if (way.bounds) showOnMap?.({ kind: "bounds", bounds: way.bounds });
+        return;
       case "openPlace":
         if (way.placeId) onOpenPlace(way.placeId);
         return;
@@ -492,25 +486,27 @@ export default function WayDetailPanel({
     onVerbConsumed();
   }, [initialVerb, onVerbConsumed]);
 
-  const entries: MenuEntry[] = wayVerbs(live, "detail").flatMap(
-    (verb, index, all) => {
-      const item: MenuEntry = {
-        id: verb.id,
-        label: verb.label,
-        ...(VERB_ICON[verb.id] ? { icon: VERB_ICON[verb.id] } : {}),
-        ...(verb.danger ? { danger: true } : {}),
-        disabled: busy,
-        onSelect: () => runVerb(verb.id),
-      };
-      // A rule sits above the verbs that end the user's relationship with the
-      // way, so the last step of parting with something is never adjacent to an
-      // ordinary one. Not keyed on `danger`: Remove belongs below the rule and
-      // destroys nothing (wayActions.ts).
-      return verb.separated && index > 0 && !all[index - 1].separated
-        ? [{ id: `${verb.id}-sep`, separator: true } as MenuEntry, item]
-        : [item];
-    },
-  );
+  const entries: MenuEntry[] = wayVerbs(
+    live,
+    "detail",
+    showOnMap != null,
+  ).flatMap((verb, index, all) => {
+    const item: MenuEntry = {
+      id: verb.id,
+      label: verb.label,
+      ...(WAY_VERB_ICON[verb.id] ? { icon: WAY_VERB_ICON[verb.id] } : {}),
+      ...(verb.danger ? { danger: true } : {}),
+      disabled: busy,
+      onSelect: () => runVerb(verb.id),
+    };
+    // A rule sits above the verbs that end the user's relationship with the
+    // way, so the last step of parting with something is never adjacent to an
+    // ordinary one. Not keyed on `danger`: Remove belongs below the rule and
+    // destroys nothing (wayActions.ts).
+    return verb.separated && index > 0 && !all[index - 1].separated
+      ? [{ id: `${verb.id}-sep`, separator: true } as MenuEntry, item]
+      : [item];
+  });
 
   const handleUnlink = () => {
     if (!route) return;
@@ -580,7 +576,7 @@ export default function WayDetailPanel({
       <Hero
         title={way.title}
         onBack={onBack}
-        backLabel={t`Back to Ways`}
+        backLabel={backLabel}
         actions={
           <>
             <Menu

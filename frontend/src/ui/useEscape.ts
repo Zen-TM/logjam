@@ -1,5 +1,11 @@
 import { useEffect, useEffectEvent, type RefObject } from "react";
 
+/** Where Escape is somebody else's: a field, a dialog, a menu, a popover. A
+ *  document-level Escape (App's, a map flow's) leaves a press from inside one of
+ *  these to it, so one press undoes one layer. */
+export const KEYS_OF_ITS_OWN =
+  'input, textarea, select, dialog, [role="menu"], [popover]';
+
 /** Escape pressed while focus is inside `ref` — for a dialog or sheet, which is
  *  not itself an interactive element and so takes no key handler of its own.
  *

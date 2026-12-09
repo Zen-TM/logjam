@@ -68,7 +68,8 @@ vi.mock("./weatherPoint", () => ({
     pending: false,
   }),
 }));
-vi.mock("../../useIsMobile", () => ({ useIsMobile: () => false }));
+const viewport = vi.hoisted(() => ({ narrow: false }));
+vi.mock("../../useIsMobile", () => ({ useIsMobile: () => viewport.narrow }));
 const toast = vi.hoisted(() => ({ done: vi.fn(), error: vi.fn() }));
 vi.mock("../feedback/ToastProvider", () => ({ useToast: () => toast }));
 
@@ -81,6 +82,7 @@ const map = {
   getContainer: () => mapElement,
   getCanvas: () => ({ focus: vi.fn() }),
   project: () => ({ x: 10, y: 20 }),
+  panBy: vi.fn(),
   getLayer: () => undefined,
 };
 
@@ -120,6 +122,7 @@ function openOptions() {
 }
 
 beforeEach(() => {
+  viewport.narrow = false;
   document.body.appendChild(mapElement);
   vi.stubGlobal(
     "ResizeObserver",
@@ -550,5 +553,80 @@ describe("MapPointPopover land, fire and coverage", () => {
   it("asks for the point pressed and the user's stored carrier pick", () => {
     mount();
     expect(overlays.asked[0]).toEqual([point, "optus"]);
+  });
+});
+
+describe("the point popover at phone width", () => {
+  // Mutation: drop `useKeepPointClear(...)` or `panelRef={panelRef}` from the
+  // panel, and a point tapped low stays behind it.
+  it("eases the map up when the point is behind the panel, only on a phone", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        cb: () => void;
+        constructor(cb: () => void) {
+          this.cb = cb;
+        }
+        observe() {
+          this.cb();
+        }
+        disconnect() {}
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return { top: this.tagName === "SECTION" ? 10 : 0 } as DOMRect;
+      },
+    );
+    map.panBy.mockClear();
+    viewport.narrow = true;
+    mount();
+    expect(map.panBy).toHaveBeenCalledTimes(1);
+    cleanup();
+    map.panBy.mockClear();
+    viewport.narrow = false;
+    mount();
+    expect(map.panBy).not.toHaveBeenCalled();
+  });
+
+  // Mutation: drop `docked={narrow}` from the Popover, and the panel is
+  // anchored at the tapped point again (a top and left, sized by the room
+  // left there). On a desktop width it must stay anchored.
+  it("docks at the bottom, wherever the point is, and is anchored on a desktop", () => {
+    viewport.narrow = true;
+    mount();
+    const docked = screen.getByRole("dialog", { hidden: true });
+    expect(docked.className).toMatch(/docked/);
+    expect(docked.style.top).toBe("");
+    cleanup();
+    viewport.narrow = false;
+    mount();
+    const floating = screen.getByRole("dialog", { hidden: true });
+    expect(floating.className).not.toMatch(/docked/);
+    expect(floating.style.top).not.toBe("");
+  });
+
+  // Mutation: drop the × from the docked header of the facts, or of Options
+  // and the forecast (two elements), and a phone has only a press on the map
+  // outside the panel to leave it by.
+  it("carries a Close on the facts and on Options, as Logjam GPS's sheet does", () => {
+    viewport.narrow = true;
+    const onClose = vi.fn();
+    mount({ onClose });
+    const close = () =>
+      screen.getByRole("button", { name: "Close", hidden: true });
+    expect(screen.getByText(MAP_POINT.title)).toBeTruthy();
+    fireEvent.click(close());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    openOptions();
+    fireEvent.click(close());
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("has no Close on a desktop width", () => {
+    mount();
+    expect(
+      screen.queryByRole("button", { name: "Close", hidden: true }),
+    ).toBeNull();
   });
 });

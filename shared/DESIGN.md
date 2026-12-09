@@ -139,11 +139,13 @@ renumber.
   back arrow at its top left, and keeps the × if the surface under it can
   close. A form has Cancel beside its submit; on Logjam GPS a form in a sheet
   is left by the sheet's ×, and its footer holds only the submit. A root tab
-  on Logjam GPS has neither. Never leave only a gesture, a system button or a
-  second press on a nav icon. One exemption: a map point panel on Logjam Web
-  (a click opens its facts, a right-click opens it on Options) has no ×; a press
-  on the map outside it closes it and asks about no new point, and Escape
-  undoes one layer of it.
+  on a phone (Logjam GPS, Logjam Web at phone width) has neither. Never leave
+  only a gesture, a system button or a second press on a nav icon. One
+  exemption: a map point panel on Logjam Web at desktop width (a click opens
+  its facts, a right-click opens it on Options) has no ×; a press on the map
+  outside it closes it and asks about no new point, and Escape undoes one
+  layer of it. At phone width it docks at the bottom like Logjam GPS's sheet,
+  with a title and a ×.
 - **A dialog that asks nothing of the reader (a message, a rules list, a
   summary) closes by its × and by a Close button** in its footer.
 - **A tab opens at its root**, not the sub-page the user was last on.
@@ -155,15 +157,17 @@ renumber.
   rail and the tabs to it.
 - **The way out undoes one layer.** A sub-view inside a sheet or dialog backs
   out to its parent, and the title names the step. Escape, the back gesture
-  and × each undo exactly one layer.
+  and × each undo exactly one layer. On a phone's browser Back is that
+  gesture: Logjam Web keeps one history entry per open layer and has no URL of
+  its own, so Back never reloads the page or leaves it while a layer is open.
 - **A page fills a phone**; it is left by its back arrow or the tab bar. A
-  sheet over the map is for choosing and acting, never for a page. (Logjam Web
-  on a phone draws its pages as sheets over the map, so it has no Map tab: a
-  page closes by its ×, or by swiping it down.)
+  sheet over the map is for choosing and acting, never for a page.
 - **Opening a place, a way or a topo fits the map to it**, in the one
   function that opens it, never per caller. So where the map sits beside the
-  page (Logjam Web) there is no "Show on map" verb; where the page covers the
-  map (Logjam GPS) there is.
+  page (Logjam Web on a desk) there is no "Show on map" verb; where the page
+  covers the map (Logjam GPS, Logjam Web at phone width) there is
+  (`coversMap` in the contracts). It closes the page to the Map, fitted to the
+  thing, and Back returns to the page.
 - **One gesture, one meaning**, whichever screen is up. On the map a tap asks
   ("what is here?") and a press-and-hold commits ("put something here").
 

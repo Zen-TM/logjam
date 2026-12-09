@@ -1,11 +1,13 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useIsMobile } from "../../useIsMobile";
+import { tabOf } from "./navItems";
 import BottomSheet from "./BottomSheet";
 import type { SheetSnap } from "./BottomSheet";
 import {
   DRAFT_PEEK_REVEAL_PX,
   closeAsksFirst,
   isDraftPanel,
+  hasNoCloseOnPhone,
   PANEL_TITLES,
   waitsOnAccount,
   type LogsView,
@@ -37,8 +39,9 @@ import {
   TRIPS_LIST,
   type LoadState,
   type NotificationPlanTarget,
+  t,
 } from "@logjam/shared";
-import { PanelCloseContext } from "../../ui/Hero";
+import { PanelBackContext, PanelCloseContext } from "../../ui/Hero";
 import { useListKeys } from "../../ui/useListKeys";
 import { usePanelFocus } from "../../ui/usePanelFocus";
 import classes from "./SidebarPanel.module.css";
@@ -60,12 +63,23 @@ import AnalyticsPanel from "./panels/AnalyticsPanel";
 
 /** The page's body: where its keys and its focus moves live. Mounted only while
  *  a panel is open, so its listeners have an element to attach to. */
-function PanelBody({ children }: { children: ReactNode }) {
+function PanelBody({
+  children,
+  rootBack,
+}: {
+  children: ReactNode;
+  /** The panel draws its own back arrow (More's), under any page's. */
+  rootBack: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   usePanelFocus(ref);
   useListKeys(ref);
   return (
-    <div ref={ref} className={classes.panelBody}>
+    <div
+      ref={ref}
+      className={classes.panelBody}
+      data-root-back={rootBack ? "" : undefined}
+    >
       {children}
     </div>
   );
@@ -128,6 +142,8 @@ function SidebarPanel({
   // Place detail
   place,
   isOwnedPlace,
+  placeVerbRequest,
+  setPlaceVerbRequest,
   allRoutes,
   placeTracks,
   standaloneFiles,
@@ -140,6 +156,7 @@ function SidebarPanel({
   onOpenRouteById,
   onDrawRouteForPlace,
   wayDetail,
+  morePanel,
   plansPanel,
   planDetail,
   onOpenPlan,
@@ -163,9 +180,10 @@ function SidebarPanel({
   onPlaceCustomFieldDefsChange,
   placeTypes,
   onPlaceTypesChange,
-  // Vector styles
-  // Mobile: collapse the bottom sheet to peek during map-pick flows
-  collapseToPeek,
+  // A map flow (a pick, a frame, a box) has the map to itself.
+  hiddenForMap,
+  popPage,
+  backLabel,
 }: {
   activePanel: PanelId | null;
   onClose: () => void;
@@ -234,6 +252,11 @@ function SidebarPanel({
   // Place detail
   place: TPlace | undefined;
   isOwnedPlace: boolean;
+  /** A verb pressed on a place's row, or on its pin's sheet on a phone, that
+   *  its page has to run (a form, a confirm). Consumed, not counted, like
+   *  `openFiltersRequested`; App's, because the map's sheet asks too. */
+  placeVerbRequest: { id: WebPlaceVerbId } | null;
+  setPlaceVerbRequest: (request: { id: WebPlaceVerbId } | null) => void;
   // Ways
   allRoutes: TRoute[];
   placeTracks: PlaceTrack[];
@@ -259,6 +282,8 @@ function SidebarPanel({
   /** Plans and a plan's page, built by App, which owns the plan list (the nav
    *  badge reads it) and the open plan (the map will draw it). */
   plansPanel: ReactNode;
+  /** Narrow web's More page, built by App (it owns the badge counts and the plans). */
+  morePanel: ReactNode;
   planDetail: ReactNode;
   onOpenPlan: (target: NotificationPlanTarget) => void;
   drawPanel: ReactNode;
@@ -282,20 +307,28 @@ function SidebarPanel({
   placeTypes: TPlaceType[];
   onPlaceTypesChange: (types: TPlaceType[]) => void;
   onPlaceCustomFieldDefsChange: (defs: ScopedCustomFieldDef[]) => void;
-  // Vector styles
-  // Mobile
-  collapseToPeek: boolean;
+  /** A map flow is under way. A phone hides the page (it stays mounted, with
+   *  its scroll, filters and selection) and a drawing tool's sheet drops to its
+   *  peek, until the flow ends. */
+  hiddenForMap: boolean;
+  /** Back out of a pushed page to what it was opened from; false when there
+   *  is nothing to go back to and the page goes to its list. */
+  popPage: () => boolean;
+  /** What the arrow of a pushed page says, from where it goes. */
+  backLabel: string | undefined;
 }) {
   const isMobile = useIsMobile();
-  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
-  // Remember the snap to restore to once a map-pick flow ends.
-  const [snapBeforePeek, setSnapBeforePeek] = useState<SheetSnap>("half");
-  // Follows collapseToPeek, during render: collapsing remembers the snap and
-  // drops to peek; releasing restores it.
+  // A drawing tool's sheet is the one BottomSheet left: a card over the map at
+  // its peek. A page is not a sheet; it fills the phone (`.page`).
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("peek");
+  // Remember the snap to restore to once a map flow ends.
+  const [snapBeforePeek, setSnapBeforePeek] = useState<SheetSnap>("peek");
+  // Follows hiddenForMap, during render: a flow remembers the snap and drops to
+  // peek; its end restores it.
   const [collapsedToPeek, setCollapsedToPeek] = useState(false);
-  if (collapseToPeek !== collapsedToPeek) {
-    setCollapsedToPeek(collapseToPeek);
-    if (collapseToPeek) {
+  if (hiddenForMap !== collapsedToPeek) {
+    setCollapsedToPeek(hiddenForMap);
+    if (hiddenForMap) {
       setSnapBeforePeek(sheetSnap);
       setSheetSnap("peek");
     } else {
@@ -303,39 +336,13 @@ function SidebarPanel({
     }
   }
 
-  // Switching panels (a tab tap) while the sheet is at peek would otherwise
-  // swap the panel content behind an almost-fully-collapsed sheet — the new
-  // panel is effectively invisible. Raise to "half" on any panel
-  // change, unless a map-pick flow is the one driving the sheet to peek (that
-  // collapse is intentional — leave it alone).
+  // An armed drawing tool opens at its peek: its work is on the map, and the
+  // sheet keeps only what is read while drawing.
   const [shownPanel, setShownPanel] = useState(activePanel);
-  // A verb pressed on a place's row that its page has to run (a form, a
-  // confirm). Consumed, not counted, like `openFiltersRequested`.
-  const [placeVerbRequest, setPlaceVerbRequest] = useState<{
-    id: WebPlaceVerbId;
-  } | null>(null);
   if (activePanel !== shownPanel) {
     setShownPanel(activePanel);
-    if (!collapseToPeek) {
-      // An armed drawing tool opens at its peek: its work is on the map, and
-      // the sheet keeps only what is read while drawing. Anything else leaves
-      // a peek for half.
-      setSheetSnap((current) =>
-        isDraftPanel(activePanel)
-          ? "peek"
-          : current === "peek"
-            ? "half"
-            : current,
-      );
-    }
+    if (!hiddenForMap && isDraftPanel(activePanel)) setSheetSnap("peek");
   }
-
-  // Let a panel request the sheet expand to full (e.g. PlacesPanel when its
-  // filters open). Stable so the panel's effect only fires on the actual open,
-  // not every render. No-op on desktop where there's no sheet.
-  const expandSheetToFull = useCallback(() => {
-    if (isMobile) setSheetSnap("full");
-  }, [isMobile]);
 
   // The same two calls PlacesPanel and the inbox make. Handed to the waypoint
   // and route surfaces so a row that is only visible BECAUSE of a shared place
@@ -386,224 +393,243 @@ function SidebarPanel({
     currentUser?.uiPreferences,
   );
 
-  // Every hero in a panel draws the ×, and it does what the rail icon does.
+  // A More destination's own hero has its back arrow go to More (a plan's page
+  // and the views inside a page give their own `onBack`).
+  const backToMore =
+    isMobile && activePanel !== "more" && tabOf(activePanel) === "more"
+      ? { onBack: () => setActivePanel("more"), label: t`Back to More` }
+      : null;
+
+  // Every hero in a panel draws the ×, and it does what the rail icon does,
+  // except on a phone's tab roots and pushed pages: the tab bar and the back
+  // arrow leave those, as on Logjam GPS.
   const panelContent = (
-    <PanelCloseContext.Provider value={onClose}>
-      <PanelBody>
-        {activePanel && accountFailed ? (
-          <AccountFailedPanel
-            panel={activePanel}
-            onRetry={onRetryCurrentUser}
-          />
-        ) : null}
-        {!accountFailed && activePanel === "places" && (
-          <PlacesPanel
-            places={places}
-            placesState={placesState}
-            placesError={placesError}
-            placesTotal={placesTotal}
-            sharedPlaces={sharedPlaces}
-            friends={friends}
-            placeTypes={placeTypes}
-            onPlaceTypesChange={onPlaceTypesChange}
-            placeCustomFieldDefs={placeCustomFieldDefs}
-            onPlaceCustomFieldDefsChange={onPlaceCustomFieldDefsChange}
-            filters={filters}
-            onChangeFilters={onChangeFilters}
-            onAddPlace={onAddPlace}
-            onOpenUnifiedImport={onOpenUnifiedImport}
-            onRefetch={onRefetch}
-            onQuotaChanged={onQuotaChanged}
-            onDrawFilterArea={onDrawFilterArea}
-            onFilterToMapView={onFilterToMapView}
-            openFiltersRequested={openFiltersRequested}
-            onOpenFiltersConsumed={onOpenFiltersConsumed}
-            onFiltersOpenChange={onFiltersOpenChange}
-            setSelectedPlaceID={setSelectedPlaceID}
-            setActivePanel={setActivePanel}
-            onHoverPlace={onHoverPlace}
-            onMakeMap={onMakeMap}
-            sharpenFor={sharpenFor}
-            onSharePlaces={onSharePlaces}
-            onExportPlaces={onExportPlaces}
-            onPlaceVerb={(id) => setPlaceVerbRequest({ id })}
-            onExpandSheet={expandSheetToFull}
-            canyonRegions={canyonOffersFor(currentUser?.uiPreferences)}
-            gradeSystem={placesGradeSystem}
-            uiPreferences={currentUser?.uiPreferences}
-          />
-        )}
-        {!accountFailed && activePanel === "friends" && (
-          <FriendsPanel
-            leaderboardOptIn={
-              currentUser?.uiPreferences?.leaderboardOptIn ?? false
-            }
-            accountRegion={accountRegion(currentUser?.uiPreferences)}
-            friends={friends}
-            friendRequests={friendRequests}
-            onRefetchFriends={onRefetchFriends}
-            onRefetchShared={onRefetchShared}
-            onRefetchNotifications={onRefetchNotifications}
-          />
-        )}
-        {!accountFailed && activePanel === "inbox" && (
-          <NotificationsPanel
-            notifications={notifications}
-            notificationsLoaded={notificationsLoaded}
-            notificationsError={notificationsError}
-            notificationsTotal={notificationsTotal}
-            onRefetchNotifications={onRefetchNotifications}
-            onOverrideRead={onOverrideNotificationRead}
-            onRefetchFriends={onRefetchFriends}
-            onRefetchPlans={onRefetchPlans}
-            setSelectedPlaceID={setSelectedPlaceID}
-            setActivePanel={setActivePanel}
-            onTopoFlyTarget={onTopoFlyTarget}
-            onOpenPlan={onOpenPlan}
-            onOpenRoute={onOpenRouteById}
-            onShowSharpened={onShowSharpened}
-          />
-        )}
-        {!accountFailed && activePanel === "logs" && logsView === "stats" && (
-          <AnalyticsPanel
-            onBack={backToLogs}
-            tripLogs={tripLogs}
-            tripLogsTotal={tripLogsTotal}
-            state={tripLogsState}
-            error={tripLogsError}
-            onRetry={onRefetchTripLogs}
-            places={places}
-            customFieldDefs={customFieldDefs}
-            placeCustomFieldDefs={placeCustomFieldDefs}
-            placeTypes={placeTypes}
-          />
-        )}
-        {!accountFailed && activePanel === "logs" && logsView === "logs" && (
-          <TripLogsPanel
-            onOpenStats={() => onLogsViewChange("stats")}
-            tripLogs={tripLogs}
-            tripLogsTotal={tripLogsTotal}
-            state={tripLogsState}
-            error={tripLogsError}
-            onRefetchTripLogs={onRefetchTripLogs}
-            onOpenTrip={openTripDetail}
-            onFiltersOpenChange={onFiltersOpenChange}
-            onExpandSheet={expandSheetToFull}
-            customFieldDefs={customFieldDefs}
-            onCustomFieldDefsChange={onCustomFieldDefsChange}
-            places={places}
-            onPickCoords={onPickCoords}
-            pickingCoords={pickingCoords}
-            onQuotaChanged={onQuotaChanged}
-            onRefetchPlaces={onRefetch}
-            onOpenUnifiedImport={onOpenUnifiedImport}
-          />
-        )}
-        {!accountFailed && activePanel === "account" && (
-          <AccountPanel
-            currentUser={currentUser}
-            error={currentUserError}
-            onRetry={onRetryCurrentUser}
-          />
-        )}
-        {!accountFailed && activePanel === "settings" && (
-          <SettingsPanel
-            currentUser={currentUser}
-            currentUserError={currentUserError}
-            onRetryCurrentUser={onRetryCurrentUser}
-            customFieldDefs={customFieldDefs}
-            onCustomFieldDefsChange={onCustomFieldDefsChange}
-            placeCustomFieldDefs={placeCustomFieldDefs}
-            onPlaceCustomFieldDefsChange={onPlaceCustomFieldDefsChange}
-            placeTypes={placeTypes}
-            onPlaceTypesChange={onPlaceTypesChange}
-            onCurrentUserChange={onCurrentUserChange}
-          />
-        )}
-        {!accountFailed && activePanel === "place-detail" && (
-          <PlaceDetailPanel
-            place={place}
-            places={places}
-            isOwnedPlace={isOwnedPlace}
-            friends={friends}
-            onRefetch={onRefetch}
-            onRefetchShared={onRefetchShared}
-            setSelectedPlaceID={setSelectedPlaceID}
-            onPickCoords={onPickCoords}
-            pickingCoords={pickingCoords}
-            onCancelPickCoords={onCancelPickCoords}
-            customFieldDefs={customFieldDefs}
-            onCustomFieldDefsChange={onCustomFieldDefsChange}
-            placeCustomFieldDefs={placeCustomFieldDefs}
-            onPlaceCustomFieldDefsChange={onPlaceCustomFieldDefsChange}
-            placeTypes={placeTypes}
-            onQuotaChanged={onQuotaChanged}
-            onWaysChanged={onWaysChanged}
-            onRefetchTripLogs={onRefetchTripLogs}
-            onBack={() => setActivePanel("places")}
-            onOpenTrip={openTripDetail}
-            onMakeMap={(target, kind) => {
-              const bounds = placesBounds([target]);
-              if (bounds) onMakeMap(bounds, kind);
-            }}
-            sharpenFor={sharpenFor}
-            onExportPlace={(id) => onExportPlaces([id])}
-            verbRequest={placeVerbRequest}
-            onVerbRequestConsumed={() => setPlaceVerbRequest(null)}
-            onAfterDelete={() => setActivePanel("places")}
-            routes={allRoutes}
-            currentUserId={currentUserId}
-            onFocusBounds={onFocusBounds}
-            onOpenRoute={onOpenRoute}
-            onRoutesChanged={onRoutesChanged}
-            onDrawRoute={onDrawRouteForPlace}
-          />
-        )}
-        {!accountFailed && activePanel === "trip-detail" && (
-          <TripDetailPanel
-            tripLog={tripLogs.find((trip) => trip.id === selectedTripLogId)}
-            places={places}
-            customFieldDefs={customFieldDefs}
-            onCustomFieldDefsChange={onCustomFieldDefsChange}
-            existingTripTypes={tripLogs.flatMap((trip) => trip.types)}
-            onBack={() => setActivePanel("logs")}
-            onOpenPlace={openPlaceDetail}
-            onRefetchTripLogs={onRefetchTripLogs}
-            onRefetchPlaces={onRefetch}
-            onQuotaChanged={onQuotaChanged}
-            onPickCoords={onPickCoords}
-            pickingCoords={pickingCoords}
-            onAfterDelete={() => setActivePanel("logs")}
-          />
-        )}
-        {!accountFailed && activePanel === "way-detail" && wayDetail}
-        {!accountFailed && activePanel === "plans" && plansPanel}
-        {!accountFailed && activePanel === "plan-detail" && planDetail}
-        {!accountFailed && activePanel === "way-draw" && drawPanel}
-        {!accountFailed && activePanel === "measure" && measurePanel}
-        {!accountFailed && activePanel === "ways" && (
-          <RoutesPanel
-            routes={allRoutes}
-            waysLoaded={waysLoaded}
-            currentUserId={currentUserId}
-            friends={friends}
-            placeTracks={placeTracks}
-            standaloneFiles={standaloneFiles}
-            standaloneFilesError={standaloneFilesError}
-            onRetryStandaloneFiles={onRetryStandaloneFiles}
-            places={[...places, ...sharedPlaces]}
-            sharedPlaces={sharedPlaces}
-            onStartDrawingRoute={onStartDrawingRoute}
-            onImportWay={onImportWay}
-            onOpenWay={onOpenWay}
-            onOpenPlace={openPlaceDetail}
-          />
-        )}
-      </PanelBody>
+    <PanelCloseContext.Provider
+      value={isMobile && hasNoCloseOnPhone(activePanel) ? null : onClose}
+    >
+      <PanelBackContext.Provider value={backToMore}>
+        <PanelBody rootBack={backToMore !== null}>
+          {activePanel && accountFailed ? (
+            <AccountFailedPanel
+              panel={activePanel}
+              onRetry={onRetryCurrentUser}
+            />
+          ) : null}
+          {!accountFailed && activePanel === "places" && (
+            <PlacesPanel
+              places={places}
+              placesState={placesState}
+              placesError={placesError}
+              placesTotal={placesTotal}
+              sharedPlaces={sharedPlaces}
+              friends={friends}
+              placeTypes={placeTypes}
+              onPlaceTypesChange={onPlaceTypesChange}
+              placeCustomFieldDefs={placeCustomFieldDefs}
+              onPlaceCustomFieldDefsChange={onPlaceCustomFieldDefsChange}
+              filters={filters}
+              onChangeFilters={onChangeFilters}
+              onAddPlace={onAddPlace}
+              onOpenUnifiedImport={onOpenUnifiedImport}
+              onRefetch={onRefetch}
+              onQuotaChanged={onQuotaChanged}
+              onDrawFilterArea={onDrawFilterArea}
+              onFilterToMapView={onFilterToMapView}
+              openFiltersRequested={openFiltersRequested}
+              onOpenFiltersConsumed={onOpenFiltersConsumed}
+              onFiltersOpenChange={onFiltersOpenChange}
+              setSelectedPlaceID={setSelectedPlaceID}
+              setActivePanel={setActivePanel}
+              onHoverPlace={onHoverPlace}
+              onMakeMap={onMakeMap}
+              sharpenFor={sharpenFor}
+              onSharePlaces={onSharePlaces}
+              onExportPlaces={onExportPlaces}
+              onPlaceVerb={(id) => setPlaceVerbRequest({ id })}
+              canyonRegions={canyonOffersFor(currentUser?.uiPreferences)}
+              gradeSystem={placesGradeSystem}
+              uiPreferences={currentUser?.uiPreferences}
+            />
+          )}
+          {!accountFailed && activePanel === "friends" && (
+            <FriendsPanel
+              leaderboardOptIn={
+                currentUser?.uiPreferences?.leaderboardOptIn ?? false
+              }
+              accountRegion={accountRegion(currentUser?.uiPreferences)}
+              friends={friends}
+              friendRequests={friendRequests}
+              onRefetchFriends={onRefetchFriends}
+              onRefetchShared={onRefetchShared}
+              onRefetchNotifications={onRefetchNotifications}
+            />
+          )}
+          {!accountFailed && activePanel === "inbox" && (
+            <NotificationsPanel
+              notifications={notifications}
+              notificationsLoaded={notificationsLoaded}
+              notificationsError={notificationsError}
+              notificationsTotal={notificationsTotal}
+              onRefetchNotifications={onRefetchNotifications}
+              onOverrideRead={onOverrideNotificationRead}
+              onRefetchFriends={onRefetchFriends}
+              onRefetchPlans={onRefetchPlans}
+              setSelectedPlaceID={setSelectedPlaceID}
+              setActivePanel={setActivePanel}
+              onTopoFlyTarget={onTopoFlyTarget}
+              onOpenPlan={onOpenPlan}
+              onOpenRoute={onOpenRouteById}
+              onShowSharpened={onShowSharpened}
+            />
+          )}
+          {!accountFailed && activePanel === "logs" && logsView === "stats" && (
+            <AnalyticsPanel
+              onBack={backToLogs}
+              tripLogs={tripLogs}
+              tripLogsTotal={tripLogsTotal}
+              state={tripLogsState}
+              error={tripLogsError}
+              onRetry={onRefetchTripLogs}
+              places={places}
+              customFieldDefs={customFieldDefs}
+              placeCustomFieldDefs={placeCustomFieldDefs}
+              placeTypes={placeTypes}
+            />
+          )}
+          {!accountFailed && activePanel === "logs" && logsView === "logs" && (
+            <TripLogsPanel
+              onOpenStats={() => onLogsViewChange("stats")}
+              tripLogs={tripLogs}
+              tripLogsTotal={tripLogsTotal}
+              state={tripLogsState}
+              error={tripLogsError}
+              onRefetchTripLogs={onRefetchTripLogs}
+              onOpenTrip={openTripDetail}
+              onFiltersOpenChange={onFiltersOpenChange}
+              customFieldDefs={customFieldDefs}
+              onCustomFieldDefsChange={onCustomFieldDefsChange}
+              places={places}
+              onPickCoords={onPickCoords}
+              pickingCoords={pickingCoords}
+              onQuotaChanged={onQuotaChanged}
+              onRefetchPlaces={onRefetch}
+              onOpenUnifiedImport={onOpenUnifiedImport}
+            />
+          )}
+          {!accountFailed && activePanel === "account" && (
+            <AccountPanel
+              currentUser={currentUser}
+              error={currentUserError}
+              onRetry={onRetryCurrentUser}
+            />
+          )}
+          {!accountFailed && activePanel === "settings" && (
+            <SettingsPanel
+              currentUser={currentUser}
+              currentUserError={currentUserError}
+              onRetryCurrentUser={onRetryCurrentUser}
+              customFieldDefs={customFieldDefs}
+              onCustomFieldDefsChange={onCustomFieldDefsChange}
+              placeCustomFieldDefs={placeCustomFieldDefs}
+              onPlaceCustomFieldDefsChange={onPlaceCustomFieldDefsChange}
+              placeTypes={placeTypes}
+              onPlaceTypesChange={onPlaceTypesChange}
+              onCurrentUserChange={onCurrentUserChange}
+            />
+          )}
+          {!accountFailed && activePanel === "place-detail" && (
+            <PlaceDetailPanel
+              place={place}
+              places={places}
+              isOwnedPlace={isOwnedPlace}
+              friends={friends}
+              onRefetch={onRefetch}
+              onRefetchShared={onRefetchShared}
+              setSelectedPlaceID={setSelectedPlaceID}
+              onPickCoords={onPickCoords}
+              pickingCoords={pickingCoords}
+              onCancelPickCoords={onCancelPickCoords}
+              customFieldDefs={customFieldDefs}
+              onCustomFieldDefsChange={onCustomFieldDefsChange}
+              placeCustomFieldDefs={placeCustomFieldDefs}
+              onPlaceCustomFieldDefsChange={onPlaceCustomFieldDefsChange}
+              placeTypes={placeTypes}
+              onQuotaChanged={onQuotaChanged}
+              onWaysChanged={onWaysChanged}
+              onRefetchTripLogs={onRefetchTripLogs}
+              backLabel={backLabel}
+              onBack={() => {
+                if (!popPage()) setActivePanel("places");
+              }}
+              onOpenTrip={openTripDetail}
+              onMakeMap={(target, kind) => {
+                const bounds = placesBounds([target]);
+                if (bounds) onMakeMap(bounds, kind);
+              }}
+              sharpenFor={sharpenFor}
+              onExportPlace={(id) => onExportPlaces([id])}
+              verbRequest={placeVerbRequest}
+              onVerbRequestConsumed={() => setPlaceVerbRequest(null)}
+              onAfterDelete={() => setActivePanel("places")}
+              routes={allRoutes}
+              currentUserId={currentUserId}
+              onFocusBounds={onFocusBounds}
+              onOpenRoute={onOpenRoute}
+              onRoutesChanged={onRoutesChanged}
+              onDrawRoute={onDrawRouteForPlace}
+            />
+          )}
+          {!accountFailed && activePanel === "trip-detail" && (
+            <TripDetailPanel
+              tripLog={tripLogs.find((trip) => trip.id === selectedTripLogId)}
+              places={places}
+              customFieldDefs={customFieldDefs}
+              onCustomFieldDefsChange={onCustomFieldDefsChange}
+              existingTripTypes={tripLogs.flatMap((trip) => trip.types)}
+              backLabel={backLabel}
+              onBack={() => {
+                if (!popPage()) setActivePanel("logs");
+              }}
+              onOpenPlace={openPlaceDetail}
+              onRefetchTripLogs={onRefetchTripLogs}
+              onRefetchPlaces={onRefetch}
+              onQuotaChanged={onQuotaChanged}
+              onPickCoords={onPickCoords}
+              pickingCoords={pickingCoords}
+              onAfterDelete={() => setActivePanel("logs")}
+            />
+          )}
+          {!accountFailed && activePanel === "way-detail" && wayDetail}
+          {activePanel === "more" && morePanel}
+          {!accountFailed && activePanel === "plans" && plansPanel}
+          {!accountFailed && activePanel === "plan-detail" && planDetail}
+          {!accountFailed && activePanel === "way-draw" && drawPanel}
+          {!accountFailed && activePanel === "measure" && measurePanel}
+          {!accountFailed && activePanel === "ways" && (
+            <RoutesPanel
+              routes={allRoutes}
+              waysLoaded={waysLoaded}
+              currentUserId={currentUserId}
+              friends={friends}
+              placeTracks={placeTracks}
+              standaloneFiles={standaloneFiles}
+              standaloneFilesError={standaloneFilesError}
+              onRetryStandaloneFiles={onRetryStandaloneFiles}
+              places={[...places, ...sharedPlaces]}
+              sharedPlaces={sharedPlaces}
+              onStartDrawingRoute={onStartDrawingRoute}
+              onImportWay={onImportWay}
+              onOpenWay={onOpenWay}
+              onOpenPlace={openPlaceDetail}
+            />
+          )}
+        </PanelBody>
+      </PanelBackContext.Provider>
     </PanelCloseContext.Provider>
   );
 
-  if (isMobile) {
+  // A drawing tool keeps a sheet over the map, at its peek.
+  if (isMobile && isDraftPanel(activePanel)) {
     return (
       <BottomSheet
         snap={sheetSnap}
@@ -611,13 +637,11 @@ function SidebarPanel({
         // A swipe closes what the ✕ closes, except mid-flow (the map is being
         // pressed) and for a tool whose ✕ asks first.
         onClose={
-          collapseToPeek || closeAsksFirst(activePanel) ? undefined : onClose
+          hiddenForMap || closeAsksFirst(activePanel) ? undefined : onClose
         }
-        peek={isDraftPanel(activePanel) || collapseToPeek}
+        peek
         title={title}
-        peekReveal={
-          isDraftPanel(activePanel) ? DRAFT_PEEK_REVEAL_PX : undefined
-        }
+        peekReveal={DRAFT_PEEK_REVEAL_PX}
       >
         {panelContent}
       </BottomSheet>
@@ -625,12 +649,16 @@ function SidebarPanel({
   }
 
   return (
-    // The target of the "Skip to panel" link (App.tsx).
+    // The target of the "Skip to panel" link (App.tsx). On a phone the page
+    // fills the screen over the map, and a map flow hides it without
+    // unmounting it: `inert` takes it out of the tab order and the tree.
     <aside
       id="panel"
       tabIndex={-1}
-      className={classes.panel}
+      className={isMobile ? classes.page : classes.panel}
       aria-label={title}
+      data-hidden-for-map={isMobile && hiddenForMap ? "" : undefined}
+      inert={isMobile && hiddenForMap}
     >
       {panelContent}
     </aside>

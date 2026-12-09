@@ -8,6 +8,7 @@ import {
   CURRENT_CONSENT_VERSION,
   accountWriteSettled,
   consentGate,
+  shellState,
   showsRegionStep,
 } from "./consent";
 
@@ -74,14 +75,52 @@ describe("showsRegionStep", () => {
 });
 
 describe("the region step after Logjam Web's own sign-up form", () => {
-  // Mutation: delete App's `showsRegionStep({ signedUpNow: auth.newAccount })`
-  // block, or its `finishNewAccount()`, and the form's new account is never
-  // asked, or is asked again on every render.
+  // Mutation: delete App's `if (shell.regionStep)` block, its `shellState` call with
+  // `signedUpNow: auth.newAccount`, or its `finishNewAccount()`, and the form's
+  // new account is never asked, or is asked again on every render.
   it("is drawn by App from useAuth's new-account flag", () => {
     const app = readFileSync(join(__dirname, "components/App.tsx"), "utf8");
-    expect(app).toContain("showsRegionStep({ signedUpNow: auth.newAccount })");
+    expect(app).toContain("signedUpNow: auth.newAccount");
+    expect(app).toContain("if (shell.regionStep) {");
     expect(app).toContain("<RegionStep");
     expect(app).toContain("auth.finishNewAccount()");
+  });
+});
+
+// What App draws, and whether the shell is on screen (the Back layers answer
+// for it only then). A failed or loading account has no `currentUser` and is
+// still the shell.
+describe("shellState", () => {
+  const user = { consentVersion: CURRENT_CONSENT_VERSION } as Parameters<
+    typeof consentGate
+  >[0];
+  const stale = { consentVersion: "0" } as Parameters<typeof consentGate>[0];
+  const base = {
+    authenticated: true,
+    currentUser: user,
+    signedUpNow: false,
+    regions: TWO_REGIONS,
+  };
+
+  // Mutation: have `live` wait on `currentUser` (`!!currentUser &&`): a failed
+  // account load then has no Back layers and Back leaves the site.
+  it("is the shell while the account is loading or failed", () => {
+    expect(shellState({ ...base, currentUser: null }).live).toBe(true);
+  });
+
+  // Mutation: drop the consent gate, `!regionStep` or `authenticated` from `live`.
+  it("is not the shell behind the sign-in, the consent gate or the region step", () => {
+    expect(shellState({ ...base, authenticated: false }).live).toBe(false);
+    expect(shellState({ ...base, currentUser: stale }).live).toBe(false);
+    const step = shellState({ ...base, signedUpNow: true });
+    expect(step).toEqual({ regionStep: true, live: false });
+  });
+
+  // Mutation: drop `!!currentUser &&`: the step is asked of nobody.
+  it("asks the region step of a known account only", () => {
+    expect(
+      shellState({ ...base, currentUser: null, signedUpNow: true }).regionStep,
+    ).toBe(false);
   });
 });
 
@@ -177,6 +216,9 @@ describe("App hands user-data hooks the gate's settled, not authenticated", () =
     "}, [authenticated, topoExports, topoExportsLoading]);",
     // The signed-out screen.
     "if (!authenticated) {",
+    // Whether the shell is on screen, for the Back layers (they answer for it
+    // only then). It gates nothing that fetches.
+    "authenticated,",
   ];
 
   it("names `authenticated` only where listed", () => {

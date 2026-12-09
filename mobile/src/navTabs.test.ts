@@ -20,6 +20,20 @@ describe("the tab bar", () => {
     expect(names).toEqual(["Map", ...tabs.map((tab) => route(tab.id)), "More"]);
   });
 
+  // Mutation: type `t\`Map\`` or `t\`More\`` back into AppShell.tsx or backLabel.ts.
+  it("reads the Map and More tabs from NAV_MAP and NAV_MORE", () => {
+    const labels = readFileSync(
+      new URL("./ui/backLabel.ts", import.meta.url),
+      "utf8",
+    );
+    expect(shell).toContain("tabBarLabel: NAV_MAP.label");
+    expect(shell).toContain("tabBarLabel: NAV_MORE.label");
+    expect(shell).toContain("idea={NAV_MAP.icon}");
+    expect(shell).toContain("idea={NAV_MORE.icon}");
+    expect(labels).toContain("MapView: NAV_MAP.label");
+    expect(labels).toContain("MoreHome: NAV_MORE.label");
+  });
+
   it("labels each tab from NAV", () => {
     for (const tab of tabs) {
       const from = shell.indexOf(

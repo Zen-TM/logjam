@@ -36,6 +36,7 @@ import { invalidateCurrentUser } from "../api/apiFetch";
 import { stopGeoPdfImportRun } from "../geopdf/importRunner";
 import { forgetSlopeBandsEdit } from "../map/slopeBandsPreference";
 import { clearRecentSearches } from "../map/recentSearches";
+import { forgetShownLayers } from "../map/shownLayers";
 import { stopSharpenedAreasForWipe } from "../map/sharpenedArchives";
 import { forgetRegions } from "../regionsPreference";
 import { forgetUnits } from "../unitsPreference";
@@ -147,6 +148,10 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     // And the units they chose: the next account reads its own region's until
     // its choice arrives.
     forgetUnits();
+
+    // The departing account's pins, routes and imports, as the map last drew
+    // them for the save screen's preview.
+    forgetShownLayers();
 
     // Recent map searches are place names in the device prefs store, which the
     // wipe otherwise leaves alone.

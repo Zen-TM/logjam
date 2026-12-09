@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useIsMobile } from "../useIsMobile";
+import { useBackLayer } from "./backLayers";
 import { IconButton } from "./Button";
 import { useEscape } from "./useEscape";
 import classes from "./SideSheet.module.css";
@@ -14,7 +15,7 @@ import { t } from "@logjam/shared";
  * so every sheet is the same width and in the same place.
  *
  * Focus moves to its heading on open and back to whatever opened it on close;
- * Escape closes it.
+ * Escape closes it, and so does a phone's Back.
  */
 export function SideSheet({
   title,
@@ -34,6 +35,7 @@ export function SideSheet({
   const sheetRef = useRef<HTMLElement>(null);
   const isNarrow = useIsMobile();
   useEscape(sheetRef, onClose);
+  useBackLayer(true, "sheet", onClose);
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;

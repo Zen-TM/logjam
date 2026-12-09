@@ -180,10 +180,9 @@ export function MoreScreen({
         icon={navIcon("plans")}
         title={navLabel("plans")}
         subtitle={
-          plans && !plansWaiting
-            ? tripPlansMoreSubtitle(plans, todayDateKey())
-            : undefined
+          plans ? tripPlansMoreSubtitle(plans, todayDateKey()) : undefined
         }
+        subtitleNumberOfLines={2}
         badge={plansWaiting}
         accessibilityLabel={labelWithBadge(
           navLabel("plans"),

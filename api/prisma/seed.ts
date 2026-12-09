@@ -301,7 +301,7 @@ const rtid = (n: number) => seedId("7", n);
 // BOB_SHARED_PLACE_ID is the one place BOB shares WITH ALICE. Alice is the
 // fake-auth dev user, so without an incoming share every sharee-perspective
 // surface in the phone app is unreachable in dev — a read-only row, a "From
-// bob" mark, a refused edit. It is bob's "Coin Slot"; see the share block in
+// bob" mark, a refused edit. It is bob's `SEED_NAMES.coinSlot`; see the share block in
 // main().
 
 // Route geometries, [lon, lat]. Short and plausible rather than traced: a
@@ -1090,7 +1090,7 @@ const BOB_PLACES: SeedPlace[] = [
   {
     id: seedId("2", 2),
     ownerId: BOB_ID,
-    name: "Coin Slot",
+    name: SEED_NAMES.coinSlot,
     latitude: -33.1224,
     longitude: 150.3297,
     numAbseils: 5,
@@ -1792,7 +1792,7 @@ async function main() {
   // only outgoing ones. Without it alice can never see a row she does not own,
   // and every sharee-perspective surface in the phone app — a read-only
   // waypoint, a "From bob" mark, a refused delete — is unreachable in dev.
-  // Deliberately bob's "Coin Slot" and not his FORK of Grand Canyon, which
+  // Deliberately bob's `SEED_NAMES.coinSlot` and not his FORK of Grand Canyon, which
   // would sit next to alice's own copy of the same place and read as a bug.
   await prisma.placeShare.create({
     data: {
@@ -1958,7 +1958,7 @@ async function main() {
         id: rtid(7),
         ownerId: ALICE_ID,
         placeId: null,
-        name: "Kanangra tops walk in",
+        name: SEED_NAMES.kanangraWalkIn,
         color: TRACK_COLORS[9],
         points: KANANGRA_LINE,
         anchors: Prisma.DbNull,
@@ -2035,7 +2035,7 @@ async function main() {
   );
   const duFaurFile = seededFile(
     "media/seed/du-faur.kml",
-    "Du Faur approach",
+    SEED_NAMES.duFaurImport,
     DU_FAUR_LINE,
     "kml",
   );
@@ -2054,7 +2054,7 @@ async function main() {
   );
   const bellCreekFile = seededFile(
     "media/seed/recording-2026-05-17.gpx",
-    "Bell Creek, 17 May",
+    SEED_NAMES.bellCreekTrack,
     BELL_CREEK_LINE,
     "gpx",
     BELL_CREEK_RECORDED,
@@ -2120,7 +2120,7 @@ async function main() {
         s3KeyDisplay: duFaurFile.key,
         mediaType: duFaurFile.contentType,
         filename: "du-faur-approach.kml",
-        displayName: "Du Faur approach",
+        displayName: SEED_NAMES.duFaurImport,
         fileSizeBytes: BigInt(duFaurFile.fileSizeBytes),
         color: TRACK_COLORS[1],
         origin: "import",
@@ -2186,8 +2186,8 @@ async function main() {
         linkedId: null,
         s3KeyDisplay: bellCreekFile.key,
         mediaType: bellCreekFile.contentType,
-        filename: "Bell Creek, 17 May.gpx",
-        displayName: "Bell Creek, 17 May",
+        filename: `${SEED_NAMES.bellCreekTrack}.gpx`,
+        displayName: SEED_NAMES.bellCreekTrack,
         fileSizeBytes: BigInt(bellCreekFile.fileSizeBytes),
         color: TRACK_COLORS[4],
         origin: "track",

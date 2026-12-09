@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readShownLayers, rememberShownLayers } from "../map/shownLayers";
 import { SYNC_TABLES } from "../sync/mirrorSchema";
 import { wipeAllLocalData } from "./wipeLocalData";
 
@@ -161,6 +162,24 @@ describe("wipeAllLocalData", () => {
   it("forgets the recent map searches", async () => {
     await wipeAllLocalData();
     expect(clearRecentSearches).toHaveBeenCalledOnce();
+  });
+
+  // Mutation: drop forgetShownLayers() from wipeAllLocalData, and the save
+  // screen's preview draws the departing account's pins for the next one.
+  it("forgets what the map last drew", async () => {
+    const none = { type: "FeatureCollection" as const, features: [] };
+    rememberShownLayers({
+      ownedPins: none,
+      sharedPins: none,
+      routes: [],
+      placeRoutes: false,
+      tracks: true,
+      imports: [],
+      geoPdfs: [],
+    });
+    expect(readShownLayers()).not.toBeNull();
+    await wipeAllLocalData();
+    expect(readShownLayers()).toBeNull();
   });
 
   // Mutation: drop forgetSlopeBandsEdit() from wipeAllLocalData, and the same

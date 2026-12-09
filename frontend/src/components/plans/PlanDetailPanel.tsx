@@ -105,6 +105,7 @@ import PlanTripLogPlacesDialog from "./PlanTripLogPlacesDialog";
 import type { TPlace, TRoute, TUser } from "../../placeUtils";
 import { addedBy } from "./plansModel";
 import { menuEntries } from "./planMenu";
+import { useShowOnMap } from "../sidebar/showOnMap";
 import WriteUpBody from "./WriteUpBody";
 import classes from "./plans.module.css";
 
@@ -128,6 +129,7 @@ export default function PlanDetailPanel({
   onPickPoint,
   onDrawRoute,
   onBack,
+  backLabel = copy.back,
   onPlansChanged,
   onStartTripLog,
   myUserId,
@@ -163,6 +165,8 @@ export default function PlanDetailPanel({
   /** Hand the map to the route tool; a save adds the way to this plan. */
   onDrawRoute: (plan: TripPlanView) => void;
   onBack: () => void;
+  /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
+  backLabel?: string;
   /** Something the list shows changed (name, dates, archive, membership). */
   onPlansChanged: () => void;
   /** The real trip form, pre-filled; `placeIds` are the caller's copies,
@@ -175,6 +179,7 @@ export default function PlanDetailPanel({
   initialView?: TripPlanPageView;
 }) {
   const toast = useToast();
+  const showOnMap = useShowOnMap();
   const [copyOn, setCopyOn] = useState<TripPlanItemGroup>("places");
   const [addingCopy, setAddingCopy] = useState<{
     kind: TripPlanItemKind;
@@ -258,7 +263,7 @@ export default function PlanDetailPanel({
         <Hero
           title={name ?? copy.loading}
           onBack={onBack}
-          backLabel={copy.back}
+          backLabel={backLabel}
         />
         <div className={classes.emptyArea} role="status">
           {gone ? (
@@ -467,7 +472,7 @@ export default function PlanDetailPanel({
       <Hero
         title={plan.name}
         onBack={onBack}
-        backLabel={copy.back}
+        backLabel={backLabel}
         actions={
           <>
             {addVerbs.length === 1 ? (
@@ -638,6 +643,18 @@ export default function PlanDetailPanel({
         )}
       </div>
     ),
+    showOnMap:
+      tab === "items" && plan.places.length + plan.routes.length > 0 ? (
+        <div className={classes.showOnMap}>
+          <Button
+            icon="map"
+            variant="outline"
+            onClick={() => showOnMap?.({ kind: "plan", view: tab })}
+          >
+            {copy.showOnMap}
+          </Button>
+        </div>
+      ) : null,
     items: tab === "items" && (
       <PlanItems
         plan={plan}
@@ -769,9 +786,12 @@ export default function PlanDetailPanel({
           onVerb={(id) => formRunners(openForm)[id]()}
         />
       ) : (
-        contractSectionKeys(TRIP_PLAN_PAGE, "web").map((key) => (
-          <Fragment key={key}>{sections[key]}</Fragment>
-        ))
+        contractSectionKeys(
+          TRIP_PLAN_PAGE,
+          "web",
+          "add",
+          showOnMap != null,
+        ).map((key) => <Fragment key={key}>{sections[key]}</Fragment>)
       )}
 
       {pickingTripPlaces && (

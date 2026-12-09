@@ -135,6 +135,67 @@ describe("useOutsidePress with suppressAskWithin", () => {
   });
 });
 
+describe("a docked Popover", () => {
+  function panel(docked: boolean) {
+    const anchor = document.body.appendChild(document.createElement("div"));
+    render(
+      <Popover
+        open
+        onClose={() => {}}
+        anchorRef={{ current: anchor }}
+        label="Panel"
+        docked={docked}
+      >
+        <p>Inside</p>
+      </Popover>,
+    );
+    return { anchor, panel: screen.getByRole("dialog") as HTMLElement };
+  }
+  // Mutation: pass `open` instead of `open && !docked` to the anchored
+  // position, and the panel gets the top and left of its anchor again, so its
+  // size and room depend on where the user pressed.
+  it("is placed by CSS, not at its anchor", () => {
+    const { anchor, panel: docked } = panel(true);
+    expect(docked.className).toMatch(/docked/);
+    expect(docked.style.top).toBe("");
+    expect(docked.style.left).toBe("");
+    expect(docked.style.maxHeight).toBe("");
+    anchor.remove();
+  });
+
+  // Mutation: drop the top and left resets from useAnchoredPosition's cleanup,
+  // and a panel docked after being anchored (a window resized across the
+  // phone breakpoint) keeps the last spot, which the docked CSS cannot undo.
+  it("drops the spot it was anchored at when it becomes docked", () => {
+    const anchor = document.body.appendChild(document.createElement("div"));
+    const popover = (docked: boolean) => (
+      <Popover
+        open
+        onClose={() => {}}
+        anchorRef={{ current: anchor }}
+        label="Panel"
+        docked={docked}
+      >
+        <p>Inside</p>
+      </Popover>
+    );
+    const { rerender } = render(popover(false));
+    expect(screen.getByRole("dialog").style.top).not.toBe("");
+    rerender(popover(true));
+    expect(screen.getByRole("dialog").style.top).toBe("");
+    expect(screen.getByRole("dialog").style.left).toBe("");
+    anchor.remove();
+  });
+
+  it("is still anchored when not docked", () => {
+    const { anchor, panel: floating } = panel(false);
+    expect(floating.className).not.toMatch(/docked/);
+    expect(floating.style.top).not.toBe("");
+    expect(floating.style.left).not.toBe("");
+    anchor.remove();
+  });
+});
+
 describe("a Popover that marks the press that dismisses it", () => {
   // `map` stands for the element whose presses are marked; `other` for a
   // control outside it.

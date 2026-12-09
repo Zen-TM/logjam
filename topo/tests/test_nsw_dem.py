@@ -215,7 +215,7 @@ class TestContourSchema(unittest.TestCase):
     # wiring site, or any other argument to `contourSpecOf(` (`undefined`,
     # `NSW_REGION`), or drop `contourSpecOf(region)` from Map.tsx or from
     # sheetTerrain.ts (or `sheet.contourSpec` from render.ts, or
-    # `contourSpecOf(terrainRegion)` from MapScreen.tsx): a foot region's lines
+    # `contourSpecOf(terrainRegion)` from TerrainGroup.tsx): a foot region's lines
     # are drawn on NSW's heights, and no other test sees it, because every
     # parameter defaults to NSW's.
     def test_the_clients_draw_the_spec_of_the_region_on_screen(self):
@@ -223,7 +223,7 @@ class TestContourSchema(unittest.TestCase):
         wanted = {
             "frontend/src/components/map/Map.tsx": "contourSpecOf(region)",
             "frontend/src/geoPdf/render.ts": "sheet.contourSpec",
-            "mobile/src/map/MapScreen.tsx": "contourSpecOf(terrainRegion)",
+            "mobile/src/map/TerrainGroup.tsx": "contourSpecOf(terrainRegion)",
             "frontend/src/geoPdf/sheetTerrain.ts": "contourSpecOf(region)",
         }
         for path, call in wanted.items():

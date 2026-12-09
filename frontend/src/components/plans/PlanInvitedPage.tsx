@@ -36,11 +36,14 @@ import classes from "./plans.module.css";
 export default function PlanInvitedPage({
   planId,
   onBack,
+  backLabel = TRIP_PLAN_PAGE.copy.back,
   onJoined,
   onDeclined,
 }: {
   planId: string;
   onBack: () => void;
+  /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
+  backLabel?: string;
   onJoined: () => void;
   onDeclined: () => void;
 }) {
@@ -102,7 +105,7 @@ export default function PlanInvitedPage({
         <Hero
           title={TRIP_PLAN_PREVIEW.copy.loading}
           onBack={onBack}
-          backLabel={TRIP_PLAN_PAGE.copy.back}
+          backLabel={backLabel}
         />
         <div className={classes.emptyArea} role="status">
           {gone ? (
@@ -127,11 +130,7 @@ export default function PlanInvitedPage({
   > = {
     hero: (
       <>
-        <Hero
-          title={preview.name}
-          onBack={onBack}
-          backLabel={TRIP_PLAN_PAGE.copy.back}
-        />
+        <Hero title={preview.name} onBack={onBack} backLabel={backLabel} />
         <p className={classes.datesLine}>{page.facts}</p>
       </>
     ),

@@ -45,6 +45,32 @@ export function showsRegionStep({
 }
 
 /**
+ * What `App` draws, from the same facts its early returns read: the region step
+ * (a form sign-up's, asked once the account is known), and whether Logjam Web
+ * itself is on screen. A failed or still-loading account is the shell too (a
+ * page shows its retry), so `live` does not wait on `currentUser`. The Back
+ * layers answer for the shell only while it is on screen. Guard:
+ * consent.test.ts ("shellState").
+ */
+export function shellState({
+  authenticated,
+  currentUser,
+  signedUpNow,
+  regions,
+}: {
+  authenticated: boolean;
+  currentUser: Parameters<typeof needsReconsent>[0] | null;
+  signedUpNow: boolean;
+  regions?: readonly Region[];
+}): { regionStep: boolean; live: boolean } {
+  const regionStep = !!currentUser && showsRegionStep({ signedUpNow, regions });
+  return {
+    regionStep,
+    live: authenticated && !consentGate(currentUser).blocked && !regionStep,
+  };
+}
+
+/**
  * Whether an automatic write to the account may go out: consent has settled and
  * the region step that follows a form sign-up is past, so the write cannot race
  * the step's own `PATCH {regions}` and be applied over it. Guard:

@@ -329,7 +329,7 @@ test("every main screen reads in the pseudo-language, bar the listed text", asyn
       if (narrow && inMore) {
         await page.getByRole("button", { name: named("More") }).click();
         if (panel === "Friends") await walk.see("More");
-        await page.getByRole("menuitem", { name: named(panel) }).click();
+        await aside.getByRole("button", { name: named(panel) }).click();
       } else {
         await page
           .getByRole("navigation")
@@ -341,8 +341,12 @@ test("every main screen reads in the pseudo-language, bar the listed text", asyn
       });
     };
     const close = async () => {
+      // A phone's page has no ×: the Map tab leaves it.
       if (narrow)
-        await aside.getByRole("button", { name: named("Close") }).click();
+        await page
+          .getByRole("navigation")
+          .getByRole("button", { name: named("Map") })
+          .click();
     };
 
     await open("Places", false);
@@ -362,7 +366,7 @@ test("every main screen reads in the pseudo-language, bar the listed text", asyn
     for (const [panel, inMore] of [
       ["Trips", false],
       ["Ways", false],
-      ["Plans", false],
+      ["Plans", true],
       ["Friends", true],
       ["Inbox", true],
       ["Account", true],

@@ -61,39 +61,54 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
 - **One "add" per page**: a compact filled `Add ▾` in the hero, opening a
   menu. A page's housekeeping verbs (Mark all as read) are behind the hero's
   ⋯. A list's search bar sits under its rail (`shared/DESIGN.md` §2).
-- **Narrow web (≤768px) has Logjam GPS's tab bar with Plans in place of Map.**
-  Places, Trips, Ways, Plans, then More. A page is a sheet over the map, so
-  closing it is how a user gets back to the map, and a tab for it would be a
-  second way to do the same thing. Logjam GPS keeps one because its pages fill
-  the screen.
+- **Narrow web (≤768px) has Logjam GPS's tab bar.** Map, Places, Trips, Ways,
+  then More, a page of rows (Inbox, Plans, Friends, Settings, Account), as on
+  Logjam GPS. More's badge counts unread Inbox rows only; Plans' invite badge
+  sits on its row. A page fills the screen above the tab bar, opaque, with the map
+  mounted and inert under it (`aside#panel`, `.page`). The Map tab closes it,
+  and a tab pressed again returns to its root. A tab root has no ×, and a
+  page pushed from one has a back arrow and no ×; a More destination's arrow
+  goes back to More (`hasNoCloseOnPhone`, `PanelBackContext`).
   One breakpoint: `useIsMobile()` for behaviour, `@media` for layout. A narrow
   branch changes the furniture, never a thing's landmark, name, roles or keys.
-- **A narrow sheet has two heights, half (a bit under half the screen) and
-  full, and a way out.** Swiping it down from half closes it, as its × does,
-  and so does Escape when nothing inside has taken the key. It is dragged by
-  its grab bar (a hit area at least 44px tall, grown upward so it never covers
-  the page's first control) or by a pull down anywhere on a page that is
-  scrolled to its top, as on Logjam GPS. A field, a chart that scrubs
-  (`touch-action: none`) or an element marked `data-no-sheet-drag` keeps its
-  own touches. A gesture that has gone up, sideways or scrolled the page stays
-  the page's. There is no peek to rest at: it showed a title and nothing to
-  read.
 - **Chrome over the map is placed from `--map-inset-left`** (CSS, from
   `data-panel-open` and `data-sheet-open`). Never pass a width from JS.
 - **An armed map tool is a page in the panel**, never a card over the map.
   Its settings and edit controls (snap, Undo, Reverse, Clear) are in its
   footer. Leaving a draft that would be kept (a route) confirms on every way
   out; a measurement is not kept, so leaving it asks nothing.
-  Narrow, its sheet opens at the peek (the note, the distance and Undo:
-  `DraftPeek`) so the map is there to press; dragging it up brings back the
-  rest. The peek is only for a tool, or a map flow that holds the sheet there,
-  so the map is there to press. Its floor is the peek while a map flow runs and
-  for the route tool, whose × asks before it discards a line (`closeAsksFirst`);
-  Measure keeps nothing, so a swipe past its peek closes it as its × does.
+  Narrow, it is the one sheet left over the map, and it opens at the peek
+  (the note, the distance and Undo: `DraftPeek`) so the map is there to press;
+  dragging it up to half or full brings back the rest. It is dragged by its
+  grab bar (a hit area at least 44px tall, grown upward so it never covers the
+  page's first control) or by a pull down anywhere on a page scrolled to its
+  top, as on Logjam GPS. A field, a control that drags in both axes
+  (`touch-action: none`) or an element marked `data-no-sheet-drag` keeps its
+  own touches; a chart that scrubs is marked too and takes sideways only
+  (`touch-action: pan-y`). A gesture that has gone up, sideways or scrolled the
+  page stays the page's. Its floor is the peek, for the route tool, whose ×
+  asks before it discards a line (`closeAsksFirst`); Measure keeps nothing, so
+  a swipe past its peek closes it as its × does, and so does Escape when
+  nothing inside has taken the key.
+- **Narrow, any other map flow hides the page, never closes it** (a pick, a
+  filter area, a GeoPDF frame, a box: `hiddenForMap`, `visibility: hidden` and
+  `inert`), so its scroll, filters and open sheet are there when the flow ends,
+  as is the dialog it came from. The page nav (tab bar, or the desk's rail) is
+  dimmed and `inert` for every map flow, a route being drawn too
+  (`mapFlowActive`, `e2e/map-flow-nav.spec.ts`), and the map's search box only
+  flies to a result during one, never opening its page or gauge panel; Logjam
+  GPS's tab bar likewise refuses the other tabs while a route is edited,
+  without dimming. A press
+  cannot swap the hidden page, or skip the route's discard confirm. Every flow ends by its Cancel, and Back and
+  Escape are that Cancel, except that Escape first clears a corner a box has
+  placed (Back ends the flow). Desktop closes the page beside the map.
 - **MapLibre's controls are restyled, not rebuilt**: kit buttons on the map's
   public API; the scale bar and attribution stay MapLibre's.
 - **Hovering a row lights its pin; pressing a pin opens the place**, from any
-  page.
+  page. At phone width a press on a pin or a line opens its verbs in a docked
+  panel instead (`PinSheet`), titled with its name and Open first, as on Logjam
+  GPS: a verb that needs a form opens the page with it armed, and the map eases
+  up so the pin stays visible above the panel.
 
 ### Sheets beside the list
 
@@ -119,10 +134,14 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   caller's call, and Layers and a value picker both close (so does the Tools
   tray); a press on the map closes them too. More than a switch inside opens a sub-view, never a second popover
   or an accordion. The map point panel (a click opens its facts, a right-click
-  opens it on Options) is the exception to the × (shared/DESIGN.md §3): no ×, a
+  opens it on Options) is the exception to the × at desktop width
+  (shared/DESIGN.md §3): no ×, a
   press on the map outside it closes it and the click it ends in asks about no
   new point (`suppressAskWithin`; a route, place or gauge under the press still
   acts, as does a press on any other control), and Escape undoes one layer.
+  At phone width the map point and gauge panels are `docked`: at the bottom,
+  full width, above the tab bar, as tall as their contents (to a cap), the same
+  wherever the press was; the map point panel then has a title and a ×.
   A popover with no × (`closeButton={false}`) gets the top margin the × bar
   would have: its first header or card never touches the edge.
 - **`Menu`** is titled with the thing it acts on.
@@ -201,6 +220,15 @@ WCAG 2.2 AA is the floor.
   (`Tooltip.tsx`).
 - **Escape closes one layer per press** (`useEscape`); anything layered
   inside a dialog handles Escape on its own element.
+- **A phone's Back is the same layer** (`useBackLayer`, `ui/backLayers.ts`).
+  A dialog, a photo viewer, a side sheet, a docked panel, a back arrow, a map
+  flow and the open page each register one, and the browser's history is kept one entry
+  deeper per layer, with no URL, so Back pops the top one and Escape and × pop
+  it too. A layer that declines (a dirty form's discard confirm) keeps its
+  entry. A new layer is `useBackLayer(active, level, onBack)` with the same
+  `onBack` as its ×; it is for phone width only. A page opened from another
+  (a place from a trip or a pin) goes back to it, from `pageStack.ts`, and
+  lights that tab.
 - **A list of `Row`s is a `RowList`: one tab stop** (`useListKeys`, wired once
   in `SidebarPanel`; the page opts in by drawing its rows in one, and a test
   per page holds it). Up/Down, Home and End move between rows, Enter opens,

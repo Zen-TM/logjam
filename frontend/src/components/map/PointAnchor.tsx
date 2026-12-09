@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import * as maplibregl from "maplibre-gl";
 import type { MapPointCoord } from "@logjam/shared";
 import { MapPointDot } from "../../ui";
+import { isPanelNudge } from "./useKeepPointClear";
 
 /**
  * The dot left at a point a panel asks or offers about, and the element that
@@ -29,10 +30,14 @@ export function PointAnchor({
       .setLngLat([point.longitude, point.latitude])
       .addTo(map);
     // The point stays put while the map moves, so the panel would be left
-    // beside nothing: moving the map is looking away.
-    map.on("movestart", onClose);
+    // beside nothing: moving the map is looking away, bar the panel's own
+    // nudge (`useKeepPointClear`).
+    const lookAway = (e: object) => {
+      if (!isPanelNudge(e)) onClose();
+    };
+    map.on("movestart", lookAway);
     return () => {
-      map.off("movestart", onClose);
+      map.off("movestart", lookAway);
       marker.remove();
     };
   }, [map, point, element, onClose]);

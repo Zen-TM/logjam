@@ -79,8 +79,12 @@ export function PlaceOptionsSheet({
   onEdit,
   onInfo,
   onError,
+  onTopChange,
 }: {
   place: MirrorPlace | null;
+  /** The sheet's top edge once laid out (`BottomSheet`), for a map behind it
+   *  that keeps the pin clear. */
+  onTopChange?: (top: number | null) => void;
   /** Where the sheet was opened from: a row in the list, a pin on the map, or
    *  the place's own page. */
   surface: "row" | "pin" | "page";
@@ -336,6 +340,7 @@ export function PlaceOptionsSheet({
       // Any sub-mode backs out to the verb list; only the list closes the
       // sheet.
       onClose={leaveSubMode ?? close}
+      onTopChange={onTopChange}
       title={
         sharing
           ? share.title

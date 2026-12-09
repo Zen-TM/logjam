@@ -103,6 +103,7 @@ import MediaUpload from "../../media/MediaUpload";
 import PlacePicker from "../../common/PlacePicker";
 import { placeTypeLucideIcon } from "./placeTypeIcon";
 import { tripTypeLook } from "./tripTypeIcon";
+import { useShowOnMap } from "../showOnMap";
 import { placeVerbEntries, type WebPlaceVerbId } from "./placeVerbMenu";
 import {
   Button,
@@ -200,6 +201,7 @@ function PlaceDetailPanel({
   pickingCoords,
   onCancelPickCoords,
   onBack,
+  backLabel = t`Back to Places`,
   onOpenTrip,
   onMakeMap,
   sharpenFor,
@@ -234,6 +236,8 @@ function PlaceDetailPanel({
   onCancelPickCoords: () => void;
   /** Back to the list this place was opened from. */
   onBack: () => void;
+  /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
+  backLabel?: string;
   /** Centre the map on this place — the same verb its row and its pin offer. */
   /** A trip is READ on its own page (DESIGN.md), not in a dialog over this one. */
   onOpenTrip: (tripLogId: string) => void;
@@ -275,6 +279,7 @@ function PlaceDetailPanel({
   onDrawRoute: (placeId: string) => void;
 }) {
   const toast = useToast();
+  const showOnMap = useShowOnMap();
   const factStat = useFactStat();
   const [showEdit, setShowEdit] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -462,7 +467,7 @@ function PlaceDetailPanel({
   if (!place) {
     return (
       <div className={classes.root}>
-        <Hero title={t`Place`} onBack={onBack} backLabel={t`Back to Places`} />
+        <Hero title={t`Place`} onBack={onBack} backLabel={backLabel} />
         <div className={classes.body}>
           <EmptyState
             icon="map"
@@ -681,6 +686,12 @@ function PlaceDetailPanel({
   // Exhaustive by type: every verb the contract gives Logjam Web has a runner.
   const verbRunners: Record<WebPlaceVerbId, () => void> = {
     open: () => {}, // A row's verb; this page is what it opens.
+    show: () =>
+      showOnMap?.({
+        kind: "place",
+        latitude: current.latitude,
+        longitude: current.longitude,
+      }),
     edit: () => setShowEdit(true),
     logTrip: () => {
       setEditingTripLog(undefined);
@@ -703,6 +714,7 @@ function PlaceDetailPanel({
     (id) => verbRunners[id](),
     busy,
     sharpenOff ? { makeTopo: sharpenOff } : {},
+    showOnMap != null,
   );
 
   const visualMedia = placeMedia.filter(
@@ -719,7 +731,12 @@ function PlaceDetailPanel({
   const grade = formatCanyonGrade(current.fieldValues);
   const isShared = placeShares.length > 0;
   const gaugeFeed = gaugeFeedAt(current.longitude, current.latitude);
-  const primaryVerbs = placeVerbs("web", "page", isOwnedPlace).filter((verb) =>
+  const primaryVerbs = placeVerbs(
+    "web",
+    "page",
+    isOwnedPlace,
+    showOnMap != null,
+  ).filter((verb) =>
     (PLACE_PAGE_PRIMARY_VERBS as readonly string[]).includes(verb.id),
   );
 
@@ -1146,7 +1163,7 @@ function PlaceDetailPanel({
         <Hero
           title={current.name}
           onBack={onBack}
-          backLabel={t`Back to Places`}
+          backLabel={backLabel}
           actions={
             <>
               <Menu

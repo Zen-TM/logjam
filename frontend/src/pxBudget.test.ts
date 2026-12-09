@@ -24,7 +24,7 @@ import { describe, expect, it } from "vitest";
 const SRC = dirname(fileURLToPath(import.meta.url));
 
 const BUDGET: Record<string, number> = {
-  "components/App.module.css": 5,
+  "components/App.module.css": 4,
   "components/ConsentGate.module.css": 5,
   "components/Footer.module.css": 3,
   "components/common/PlacePicker.module.css": 7,

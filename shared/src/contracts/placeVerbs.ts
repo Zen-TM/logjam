@@ -3,7 +3,8 @@
 //
 // A thing offers the same verbs wherever it appears (shared/DESIGN.md §9).
 // The lists differ by exactly one verb each: Open, absent on the page you are
-// already on, and (Logjam GPS only) Show on map, absent on the map. Ownership decides the rest:
+// already on, and Show on map, absent on the map and wherever the page sits
+// beside the map (Logjam Web on a desk). Ownership decides the rest:
 // a place shared with you is somebody else's ground, so it is copied and let
 // go of rather than edited and deleted.
 import { LIDAR_JOB_COPY } from "../sharpen.js";
@@ -24,6 +25,9 @@ type VerbDeclaration = {
   for: "owner" | "sharee" | "both";
   /** The one surface that leaves it out. */
   omitOn?: PlaceVerbSurface;
+  /** Only where the page covers the map: Logjam GPS, and Logjam Web at phone
+   *  width. Beside the map, opening a place already flies it there. */
+  coversMap?: true;
   /** Only this client has it, and `reason` says why. */
   on?: ContractPlatform;
   reason?: string;
@@ -40,8 +44,6 @@ const NO_MAP_FROM_A_PLACE = t`Logjam GPS makes a map from an area framed on its 
 
 const MAPS_MADE_AT_A_DESK = t`A GeoPDF is printed and a GIS file is opened at a desk, so both are made on Logjam Web. Logjam GPS saves an area for offline use from its map.`;
 
-const OPENING_SHOWS_IT_ON_WEB = t`On Logjam Web the map sits beside the page, and opening a place already flies it there.`;
-
 /** In menu order. */
 export const PLACE_VERBS = [
   {
@@ -57,8 +59,7 @@ export const PLACE_VERBS = [
     label: t`Show on map`,
     for: "both",
     omitOn: "pin",
-    on: "gps",
-    reason: OPENING_SHOWS_IT_ON_WEB,
+    coversMap: true,
   },
   // Owner only: a trip links only its owner's places, and the API refuses the
   // rest.
@@ -148,16 +149,20 @@ export function placeVerbIds<P extends ContractPlatform>(
     .map((verb) => verb.id as PlaceVerbIdOn<P>);
 }
 
-/** The verbs of one place on one surface, in order. */
+/** The verbs of one place on one surface, in order. `coversMap`: the page
+ *  covers the map (Logjam GPS, or Logjam Web at phone width), so Show on map
+ *  means something. */
 export function placeVerbs<P extends ContractPlatform>(
   platform: P,
   surface: PlaceVerbSurface,
   owned: boolean,
+  coversMap: boolean = platform === "gps",
 ): PlaceVerb<P>[] {
   return (PLACE_VERBS as readonly VerbDeclaration[])
     .filter(
       (verb) =>
         (verb.on == null || verb.on === platform) &&
+        (coversMap || !verb.coversMap) &&
         verb.omitOn !== surface &&
         (verb.for === "both" || verb.for === (owned ? "owner" : "sharee")),
     )
