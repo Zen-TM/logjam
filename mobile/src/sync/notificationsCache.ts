@@ -20,6 +20,9 @@ export type NotificationsCache = {
   notifications: TNotification[];
   total: number | null;
   fetchedAt: string;
+  /** The ETag of the response this copy came from; null once a patch has
+   *  changed it here, so the next fetch is a full one. */
+  etag: string | null;
 };
 
 // The sign-out wipe bumps this, so a GET or a patch in flight when the wipe
@@ -40,9 +43,12 @@ async function writeCache(
   notifications: TNotification[],
   total: number | null,
   began: number,
+  etag: string | null = null,
 ): Promise<void> {
   const db = await getSyncDb();
-  const payload = JSON.stringify({ notifications, total });
+  // The ETag rides in the payload, not a column: a new mirror column would
+  // mean a MIRROR_SCHEMA_VERSION bump, and every phone pulling its mirror again.
+  const payload = JSON.stringify({ notifications, total, etag });
   const changed = await withSyncTransaction(db, async () => {
     if (began !== epoch) return false;
     // A refresh that brings back what is already here writes nothing, so it
@@ -79,11 +85,13 @@ export async function readNotificationsCache(): Promise<NotificationsCache | nul
     const parsed = JSON.parse(row.payload_json) as {
       notifications: TNotification[];
       total: number | null;
+      etag?: string | null;
     };
     return {
       notifications: parsed.notifications,
       total: parsed.total,
       fetchedAt: row.fetched_at,
+      etag: parsed.etag ?? null,
     };
   } catch {
     return null;
@@ -134,7 +142,15 @@ async function pendingInboxOps(): Promise<{
  */
 export async function fetchAndCacheNotifications(): Promise<NotificationsCache> {
   const began = epoch;
-  const { data, total } = await getNotifications();
+  const cached = await readNotificationsCache();
+  // A 304 says the copy is still the server's answer. It goes through the same
+  // replay as a fresh one, so an op queued since it was written still shows.
+  const fresh = await getNotifications(cached?.etag ?? null);
+  const { data, total, etag } = fresh ?? {
+    data: cached?.notifications ?? [],
+    total: cached?.total ?? null,
+    etag: cached?.etag ?? null,
+  };
   const pending = await pendingInboxOps();
   const notifications = data
     .filter((notification) => !pending.deleted.has(notification.id))
@@ -147,11 +163,12 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
     total === null
       ? null
       : Math.max(notifications.length, total - stillDeleting);
-  await writeCache(notifications, adjustedTotal, began);
+  await writeCache(notifications, adjustedTotal, began, etag);
   return {
     notifications,
     total: adjustedTotal,
     fetchedAt: new Date().toISOString(),
+    etag,
   };
 }
 

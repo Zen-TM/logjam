@@ -25,7 +25,9 @@ vi.mock("../auth/sessionErrors", () => ({
   classifySessionError: () => "transient",
 }));
 
-const { apiFetch, invalidateCurrentUser } = await import("./apiFetch");
+const { apiFetch, apiFetchIfChanged, invalidateCurrentUser } = await import(
+  "./apiFetch"
+);
 const { isNoResponse } = await import("./noResponse");
 
 function jsonResponse(body: unknown) {
@@ -198,5 +200,34 @@ describe("the language the API writes its refusals in", () => {
     } finally {
       delete languageOf.LOGJAM_LANGUAGE;
     }
+  });
+});
+
+describe("a conditional GET", () => {
+  // Mutation: drop the If-None-Match header (every poll downloads the whole
+  // list again), or read a 304 as a failure (every unchanged poll throws).
+  it("sends the ETag it was given, and answers null to a 304", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 304,
+      headers: { get: () => null },
+    });
+    expect(await apiFetchIfChanged("/plans", 'W/"1"')).toBeNull();
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.headers["If-None-Match"]).toBe('W/"1"');
+
+    fetchMock.mockResolvedValueOnce({
+      ...jsonResponse({ plans: [] }),
+      headers: {
+        get: (name: string) => (name === "ETag" ? 'W/"2"' : null),
+      },
+    });
+    expect(await apiFetchIfChanged("/plans", null)).toEqual({
+      data: { plans: [] },
+      total: null,
+      etag: 'W/"2"',
+    });
+    const [, plain] = fetchMock.mock.calls[1];
+    expect(plain.headers["If-None-Match"]).toBeUndefined();
   });
 });

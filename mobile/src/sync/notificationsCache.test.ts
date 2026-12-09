@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getNotifications = vi.hoisted(() => vi.fn());
 const db = vi.hoisted(() => ({
   runAsync: vi.fn(),
-  getAllAsync: vi.fn(async () => []),
+  getAllAsync: vi.fn(async (): Promise<unknown[]> => []),
   getFirstAsync: vi.fn(),
 }));
 const notifyMirrorChanged = vi.hoisted(() => vi.fn());
@@ -46,6 +46,21 @@ const {
   stopNotificationsForWipe,
 } = await import("./notificationsCache");
 
+/** The cache row every read sees until the next call. */
+function stored(payload: unknown): void {
+  db.getFirstAsync.mockResolvedValue({
+    fetched_at: "2026-01-01T00:00:00Z",
+    payload_json: JSON.stringify(payload),
+  });
+}
+/** The payload of the last INSERT into the cache. */
+function insertedPayload(): string {
+  const insert = db.runAsync.mock.calls.findLast((call) =>
+    String(call[0]).startsWith("INSERT"),
+  );
+  return insert?.[2] as string;
+}
+
 beforeEach(() => {
   getNotifications.mockReset();
   db.runAsync.mockReset();
@@ -82,20 +97,40 @@ describe("fetchAndCacheNotifications", () => {
   // every screen listening for mirror changes to re-read for nothing.
   it("writes and announces only a changed inbox", async () => {
     const data = [{ id: "a", read: false }];
-    getNotifications.mockResolvedValue({ data, total: 1 });
-    db.getFirstAsync.mockResolvedValueOnce({
-      payload_json: JSON.stringify({ notifications: data, total: 1 }),
-    });
+    getNotifications.mockResolvedValue({ data, total: 1, etag: null });
+    stored({ notifications: data, total: 1, etag: null });
     await fetchAndCacheNotifications();
     expect(db.runAsync).not.toHaveBeenCalled();
     expect(notifyMirrorChanged).not.toHaveBeenCalled();
 
-    db.getFirstAsync.mockResolvedValueOnce({
-      payload_json: JSON.stringify({ notifications: [], total: 0 }),
-    });
+    stored({ notifications: [], total: 0, etag: null });
     await fetchAndCacheNotifications();
     expect(db.runAsync).toHaveBeenCalledTimes(2);
     expect(notifyMirrorChanged).toHaveBeenCalledTimes(1);
+  });
+
+  // Mutation: send no ETag (every refresh downloads the whole inbox), or skip
+  // the replay on a 304 (a mark-read queued since the copy was written stops
+  // showing on the badge and the row).
+  it("sends the copy's ETag back, and replays queued ops over it on a 304", async () => {
+    stored({
+      notifications: [{ id: "a", read: false }],
+      total: 1,
+      etag: 'W/"1"',
+    });
+    getNotifications.mockResolvedValue(null);
+    const unchanged = await fetchAndCacheNotifications();
+    expect(getNotifications).toHaveBeenLastCalledWith('W/"1"');
+    expect(unchanged.notifications).toEqual([{ id: "a", read: false }]);
+    expect(db.runAsync).not.toHaveBeenCalled();
+
+    db.getAllAsync.mockResolvedValueOnce([{ op: "markRead", entity_id: "a" }]);
+    await fetchAndCacheNotifications();
+    expect(JSON.parse(insertedPayload())).toEqual({
+      notifications: [{ id: "a", read: true }],
+      total: 1,
+      etag: 'W/"1"',
+    });
   });
 });
 
@@ -120,6 +155,20 @@ describe("patchCachedRead", () => {
     });
     await patching;
     expect(db.runAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe("a patch", () => {
+  // Mutation: keep the ETag through a patch. A mark-read the server then
+  // refuses would stay on screen, since every later refresh answers 304.
+  it("drops the copy's ETag, so the next refresh is a full one", async () => {
+    stored({
+      notifications: [{ id: "a", read: false }],
+      total: 1,
+      etag: 'W/"1"',
+    });
+    await patchCachedRead(["a"]);
+    expect(JSON.parse(insertedPayload()).etag).toBeNull();
   });
 });
 

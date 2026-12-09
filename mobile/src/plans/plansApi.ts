@@ -28,14 +28,15 @@ import type {
   TripPlanView,
 } from "@logjam/shared";
 
-import { apiFetch } from "../api/apiFetch";
+import { apiFetch, apiFetchIfChanged } from "../api/apiFetch";
 
 const plan = (id: string) => `/plans/${encodeURIComponent(id)}`;
 const section = (planId: string, id: string) =>
   `${plan(planId)}/sections/${encodeURIComponent(id)}`;
 
-export function getPlans(): Promise<{ plans: TripPlanSummary[] }> {
-  return apiFetch("/plans");
+/** Null when the list is still the response `etag` names. */
+export function getPlans(etag: string | null) {
+  return apiFetchIfChanged<{ plans: TripPlanSummary[] }>("/plans", etag);
 }
 
 export function getPlan(planId: string): Promise<TripPlanView> {

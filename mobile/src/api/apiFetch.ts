@@ -209,14 +209,35 @@ export async function apiFetch<T>(
 export async function apiFetchWithTotal<T>(
   path: string,
 ): Promise<{ data: T; total: number | null }> {
+  const fresh = await apiFetchIfChanged<T>(path, null);
+  if (!fresh) throw new ApiError(304, path, "GET");
+  return fresh;
+}
+
+/**
+ * A GET that answers null when the response would be the one `etag` names:
+ * the server's 304, an empty body for a poll that found nothing new. The
+ * API's Express sends a weak ETag with every JSON response and answers
+ * If-None-Match by default (guard: api/src/__tests__/conditionalGets.test.ts).
+ * The caller keeps the ETag with its copy, so the two cannot belong to
+ * different responses.
+ */
+export async function apiFetchIfChanged<T>(
+  path: string,
+  etag: string | null,
+): Promise<{ data: T; total: number | null; etag: string | null } | null> {
   const token = await getIdToken();
   const res = await fetchWithTimeout(`${config.apiUrl}${path}`, {
-    headers: baseHeaders(token),
+    headers: {
+      ...baseHeaders(token),
+      ...(etag !== null && { "If-None-Match": etag }),
+    },
   });
+  if (res.status === 304) return null;
   if (!res.ok) await throwApiError(res, path, "GET");
   const header = res.headers.get("X-Total-Count");
   const parsed = header == null ? NaN : Number(header);
   const total = Number.isFinite(parsed) ? parsed : null;
   const data = (await res.json()) as T;
-  return { data, total };
+  return { data, total, etag: res.headers.get("ETag") };
 }
