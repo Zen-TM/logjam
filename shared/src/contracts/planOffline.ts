@@ -3,7 +3,10 @@
 // age, mark changed or download (shared/DESIGN.md §14).
 import type { DateOnly, TripPlanSummary } from "../tripPlans.js";
 import {
+  sortTripPlans,
   tripPlanBucket,
+  tripPlanDatesLabel,
+  tripPlanIsDated,
   tripPlansBadgeCount,
   TRIP_PLANS_LIST,
 } from "./plans.js";
@@ -29,8 +32,10 @@ export const TRIP_PLAN_OFFLINE = {
 } as const;
 
 /**
- * The More hub's Plans row, both clients: what is coming up, "2 upcoming" or
- * "Nothing planned", and nothing while an invite waits (its badge says so).
+ * The More hub's Plans row, both clients: the soonest plan still ahead (or
+ * under way), "Wollangambe trip · Sun 8 Nov", its name alone when it has no
+ * dates; "Nothing planned" with none; nothing while an invite waits (its badge
+ * says so). Live state, never a count (shared/DESIGN.md §9).
  */
 export function tripPlansMoreSubtitle(
   plans: readonly TripPlanSummary[],
@@ -39,11 +44,17 @@ export function tripPlansMoreSubtitle(
   // What waits on the caller is the row's badge, never its subtitle
   // (shared/DESIGN.md §9).
   if (tripPlansBadgeCount(plans) > 0) return undefined;
-  const upcoming = plans.filter(
-    (plan) =>
-      plan.status === "active" && tripPlanBucket(plan, today) === "upcoming",
-  ).length;
-  return upcoming > 0
-    ? t`${upcoming} upcoming`
-    : TRIP_PLANS_LIST.copy.nothingPlanned;
+  // Dated plans sort first, soonest first, so an undated one only shows when
+  // it is the only one coming.
+  const [next] = sortTripPlans(
+    plans.filter(
+      (plan) =>
+        plan.status === "active" && tripPlanBucket(plan, today) === "upcoming",
+    ),
+    "upcoming",
+  );
+  if (!next) return TRIP_PLANS_LIST.copy.nothingPlanned;
+  return tripPlanIsDated(next)
+    ? t`${next.name} · ${tripPlanDatesLabel(next.startDate, next.endDate)}`
+    : next.name;
 }
