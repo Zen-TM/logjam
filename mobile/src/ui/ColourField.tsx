@@ -5,10 +5,13 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
   type AccessibilityActionEvent,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 
 import {
@@ -378,7 +381,7 @@ function Track({
   actions = [],
   children,
 }: {
-  style: object | object[];
+  style: StyleProp<ViewStyle>;
   at: { x: number; y: number };
   onMove: (x: number, y: number) => void;
   label: string;
@@ -430,7 +433,7 @@ function Track({
         box.current.width = layout.width;
         box.current.height = layout.height;
       }}
-      style={[styles.clip, style]}
+      style={style}
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={label}
@@ -451,17 +454,26 @@ function Track({
       }}
     >
       {/* Not touchable: a touch on the thumb or a gradient would measure
-          `location` from the child instead of the track. */}
-      <View style={styles.fill} pointerEvents="none">
+          `location` from the child instead of the track. Only the drawing is
+          clipped to the track's corners; the thumb overhangs them at an end. */}
+      <View
+        style={[
+          styles.fill,
+          styles.clip,
+          { borderRadius: StyleSheet.flatten(style)?.borderRadius },
+        ]}
+        pointerEvents="none"
+      >
         {children}
-        <View
-          style={[
-            styles.thumb,
-            { left: `${at.x * 100}%`, top: `${at.y * 100}%` },
-          ]}
-        >
-          <View style={styles.thumbRing} />
-        </View>
+      </View>
+      <View
+        style={[
+          styles.thumb,
+          { left: `${at.x * 100}%`, top: `${at.y * 100}%` },
+        ]}
+        pointerEvents="none"
+      >
+        <View style={styles.thumbRing} />
       </View>
     </View>
   );
