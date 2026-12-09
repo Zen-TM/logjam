@@ -3,7 +3,7 @@
 // what a row asks is `notificationActions`; the bar's read/unread verb is
 // `bulkReadAction`. This holds the page around them.
 import type { IconIdea } from "../icons.js";
-import type { ScreenContract } from "./types.js";
+import type { ClientOnly, ScreenContract } from "./types.js";
 import { t } from "../i18n.js";
 
 export const INBOX = {
@@ -167,3 +167,15 @@ export const ANNOUNCEMENT = {
     return t`A message from the Logjam maintainer`;
   },
 } as const;
+
+/**
+ * A row's one gesture, and the one client that has it. Logjam Web's panel
+ * deletes through its row's ⋯ menu, with a confirm.
+ */
+export const INBOX_GESTURES = [
+  {
+    id: "swipeToDelete",
+    on: "gps",
+    reason: t`A finger drags a row sideways to delete it at once, with Undo; a pointer has the row's menu, and Logjam Web asks before it deletes.`,
+  },
+] as const satisfies readonly ClientOnly[];

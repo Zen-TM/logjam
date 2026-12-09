@@ -133,11 +133,18 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
  * list collapses a batch to a single row. Note the server fallback above cannot:
  * `GET /notifications/unread-count` counts rows and knows nothing about
  * batches. It is only ever used before the first inbox fetch, and the first
- * fetch replaces it. */
-export async function getCachedUnreadCount(): Promise<number | null> {
+ * fetch replaces it.
+ *
+ * `hidden` is the rows a swipe has taken off the list but not yet deleted
+ * (`pendingDeletes.hidden()`): the badge leaves them out, as the list does. */
+export async function getCachedUnreadCount(
+  hidden: ReadonlySet<string> = new Set(),
+): Promise<number | null> {
   const cache = await readNotificationsCache();
   if (!cache) return null;
-  return tallyNotifications(cache.notifications).unread;
+  return tallyNotifications(
+    cache.notifications.filter((n) => !hidden.has(n.id)),
+  ).unread;
 }
 
 /**

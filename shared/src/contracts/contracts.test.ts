@@ -30,6 +30,7 @@ import {
   SETTINGS_PHONE_ONLY,
   UNITS_CHOICE,
   SELECTION_GESTURES,
+  INBOX_GESTURES,
   noFriendsMatch,
   noFriendsMessage,
   sendCopyLabel,
@@ -1967,6 +1968,7 @@ describe("the differences no section carries", () => {
     ["SETTINGS_PHONE_ONLY", SETTINGS_PHONE_ONLY],
     ["PLACES_ONBOARDING", PLACES_ONBOARDING],
     ["SELECTION_GESTURES", SELECTION_GESTURES],
+    ["INBOX_GESTURES", INBOX_GESTURES],
   ] as const)("%s: each names its one client and a reason", (_name, list) => {
     const ids = list.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);

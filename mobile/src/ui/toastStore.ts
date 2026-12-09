@@ -13,9 +13,10 @@ export type Entry = {
   onDismissed: () => void;
 };
 
-/** Same words, tone and action: the same toast, whatever its nonce. */
+/** Same words and tone, no action: the same toast, whatever its nonce. A toast
+ *  with an action is never a repeat: its action undoes this event, not the last. */
 const sameToast = (a: ToastMessage, b: ToastMessage) =>
-  a.text === b.text && a.tone === b.tone && a.action?.label === b.action?.label;
+  !a.action && !b.action && a.text === b.text && a.tone === b.tone;
 
 export function createToastQueue() {
   let current: Entry | null = null;
@@ -64,6 +65,20 @@ export function createToastQueue() {
       else current = entry;
       emit();
     },
+    /**
+     * Drop every toast that offers an action, showing or waiting: its action
+     * undoes something the wipe has just ended (`wipeLocalData.ts`). Each runs
+     * its `onDismissed`, as an ended toast does.
+     */
+    dropActions() {
+      const gone = [current, ...waiting].filter((held) => held?.message.action);
+      if (gone.length === 0) return;
+      const kept = waiting.filter((held) => !held.message.action);
+      waiting.splice(0, waiting.length, ...kept);
+      if (current?.message.action) current = waiting.shift() ?? null;
+      emit();
+      for (const held of gone) held?.onDismissed();
+    },
     /** The showing toast ended (timer, ×, swipe, its action): the next one shows. */
     dismiss() {
       const ended = current;
@@ -74,3 +89,6 @@ export function createToastQueue() {
     },
   };
 }
+
+/** The one queue behind the app's `ToastHost`. */
+export const toastQueue = createToastQueue();

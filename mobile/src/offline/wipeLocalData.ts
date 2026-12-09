@@ -40,6 +40,7 @@ import { forgetShownLayers } from "../map/shownLayers";
 import { stopSharpenedAreasForWipe } from "../map/sharpenedArchives";
 import { forgetRegions } from "../regionsPreference";
 import { forgetUnits } from "../unitsPreference";
+import { stopPendingNotificationDeletesForWipe } from "../notifications/pendingNotificationDeletes";
 import { stopPlansForWipe } from "../plans/plansCache";
 import { wipeAllSyncData, withSyncTransaction } from "../sync/syncDb";
 import { stopGaugesForWipe } from "../gauges/gaugeStorage";
@@ -110,6 +111,9 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     stoppedInTime(stopWeatherMapForWipe()),
     stoppedInTime(forgetSharpenedAreas()),
     stoppedInTime(stopPlansForWipe()),
+    // A swiped-away notification waiting out its Undo toast would otherwise
+    // settle into the next account's outbox.
+    stoppedInTime(stopPendingNotificationDeletesForWipe()),
     // The place registry refresh is a producer too: held from here until the
     // lapse below has finished (nothing fetched, nothing installed), or a copy
     // of the departing account's region landing after the lapse would outlive it.
