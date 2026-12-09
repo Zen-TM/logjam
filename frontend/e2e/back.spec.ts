@@ -422,7 +422,7 @@ test.describe("at phone width", () => {
       .getByRole("region", { name: "Sort and filter" })
       .getByRole("button", { name: "Draw on map" })
       .click();
-    await expect(tabs(page)).toHaveAttribute("inert", "");
+    await expectNavDimmed(page);
     await back(page);
     await expect(tabs(page)).not.toHaveAttribute("inert");
   });

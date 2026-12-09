@@ -1652,9 +1652,10 @@ function App() {
     selectingExportBox;
 
   // A map flow is running: a pick, a frame, a box, or a route being drawn. The
-  // page nav does nothing until it ends (Logjam GPS's tab bar does the same
-  // while editing), so a press cannot swap the page or the tool away from a
-  // flow that asks before it lets go. Every flow goes through this one rule;
+  // page nav is dimmed and does nothing until it ends (Logjam GPS's tab bar
+  // likewise refuses the other tabs while a route is edited, without dimming),
+  // so a press cannot swap the page or the tool away from a flow that asks
+  // before it lets go. Every flow goes through this one rule;
   // `e2e/map-flow-nav.spec.ts` guards it.
   const mapFlowActive = mapInteractionActive || drawingRoute;
 

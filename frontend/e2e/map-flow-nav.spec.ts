@@ -2,8 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { expectNavDimmed } from "./__fixtures__/navDimmed";
 
 // While a map flow runs (a route being drawn, a pick, a frame, a box) the page
-// nav is dimmed and does nothing, as Logjam GPS's tab bar does while editing:
-// one rule, `mapFlowActive` in App.tsx, for every flow and both nav forms.
+// nav is dimmed and does nothing (Logjam GPS's tab bar likewise refuses the
+// other tabs while a route is edited, without dimming): one rule, `mapFlowActive` in App.tsx, for every flow and both nav forms.
 
 const tools = (page: Page) =>
   page.getByRole("button", { name: "Tools", exact: true });
@@ -83,24 +83,3 @@ for (const [device, viewport] of [
     });
   });
 }
-
-test.describe("phone", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test("drawing a filter area dims the nav where it can be seen", async ({
-    page,
-  }) => {
-    await openMap(page);
-    await nav(page).getByRole("button", { name: "Places" }).click();
-    const places = page.getByRole("complementary", { name: "Places" });
-    await places
-      .getByRole("button", { name: /Sort and filter|Filter/ })
-      .first()
-      .click();
-    await places
-      .getByRole("region", { name: "Sort and filter" })
-      .getByRole("button", { name: "Draw on map" })
-      .click();
-    await expectNavDimmed(page);
-  });
-});
