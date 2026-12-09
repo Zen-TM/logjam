@@ -143,6 +143,49 @@ test.describe("at phone width", () => {
     await expect(page.locator("#panel")).toHaveCount(0);
   });
 
+  // A drawing tool started from a pushed page keeps the page's stack, and so
+  // does Measure armed over it. A map flow started from the Tools tray then
+  // drops the tool, and the stack with it. Mutation: drop `|| activePanel ===
+  // null` from App's stack clear: Places is then lit on the Map.
+  test("a map flow started over a drawing tool leaves no stale stack", async ({
+    page,
+  }) => {
+    await start(page);
+    await tabs(page).getByRole("button", { name: "Places" }).click();
+    await aside(page, "Places")
+      .getByRole("button", { name: SEED_NAMES.hiddenSlot, exact: true })
+      .click();
+    await aside(page, SEED_NAMES.hiddenSlot)
+      .getByRole("button", { name: "Add a way" })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Add a way" })
+      .getByRole("button", { name: /Draw/ })
+      .click();
+    await expect(aside(page, "Draw a route")).toBeVisible();
+
+    // By key: the sheet's grab bar sits over the bottom of the tray at its peek.
+    const tool = async (name: string) => {
+      await page.getByRole("button", { name: "Tools", exact: true }).click();
+      await page
+        .getByRole("group", { name: "Tools" })
+        .getByRole("button", { name })
+        .focus();
+      await page.keyboard.press("Enter");
+    };
+    await tool("Measure distance");
+    await expect(aside(page, "Measure distance")).toBeVisible();
+    await tool("Add a place");
+    await expect(
+      page.getByText(/(Tap|Click) the map to select a location/),
+    ).toBeVisible();
+    // The tab bar is inert during the flow, so by text rather than by role.
+    await expect(lit(page)).toContainText("Map");
+    await back(page);
+    await expect(page.locator("#panel")).toHaveCount(0);
+    await expect(lit(page)).toContainText("Map");
+  });
+
   // More is a page and its destinations have a back arrow to it, drawn by the
   // panel (`PanelBackContext`), not by the page. Mutation: register the Hero's
   // layer for its own `onBack` only (`!!onBack`): Back from Settings then goes
@@ -468,5 +511,37 @@ test.describe("Escape in a box flow, at desk width", () => {
 
     await page.keyboard.press("Escape");
     await expect(cancel).toBeHidden();
+  });
+
+  // Layers can be opened mid-flow; its Escape is its own. Mutation: drop the
+  // `KEYS_OF_ITS_OWN` return from `useBoxDraw`'s Escape: the capture-phase press
+  // clears the corner and prevents the press Layers was to hear.
+  test("closes Layers opened over a placed corner and keeps the corner", async ({
+    page,
+  }) => {
+    await start(page);
+    await page.getByRole("button", { name: "Places", exact: true }).click();
+    const places = aside(page, "Places");
+    await places
+      .getByRole("button", { name: /Sort and filter|Filter/ })
+      .first()
+      .click();
+    await places
+      .getByRole("region", { name: "Sort and filter" })
+      .getByRole("button", { name: "Draw on map" })
+      .click();
+    const corner = page.locator('#map div[style*="dashed"]');
+    const canvas = (await page
+      .locator("canvas.maplibregl-canvas")
+      .boundingBox())!;
+    await page.mouse.click(canvas.x + 700, canvas.y + 300);
+    await expect(corner).toHaveCount(1);
+
+    await page.getByRole("button", { name: "Layers", exact: true }).click();
+    const layers = page.getByRole("dialog", { name: "Map layers" });
+    await expect(layers).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(layers).toBeHidden();
+    await expect(corner).toHaveCount(1);
   });
 });

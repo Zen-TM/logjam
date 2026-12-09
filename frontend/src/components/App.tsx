@@ -108,11 +108,12 @@ import { findRouteById } from "./sidebar/panels/inboxModel";
 import type { MapToolActions } from "./map/mapToolList";
 import type { MapKind } from "./sidebar/panels/PlacesPanel";
 import { Button, IconButton, MapButton, Notice } from "../ui";
+import { KEYS_OF_ITS_OWN } from "../ui/useEscape";
 import {
   accountWriteSettled,
   consentGate,
   currentConsentVersionOf,
-  showsRegionStep,
+  shellState,
 } from "../consent";
 import ConsentGate from "./ConsentGate";
 import RegionStep from "./RegionStep";
@@ -1655,12 +1656,7 @@ function App() {
     if (!escapable) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (
-        (event.target as Element).closest?.(
-          'input, textarea, select, dialog, [role="menu"], [popover]',
-        )
-      )
-        return;
+      if ((event.target as Element).closest?.(KEYS_OF_ITS_OWN)) return;
       event.preventDefault();
       escapeTopLayer();
     };
@@ -1677,11 +1673,13 @@ function App() {
   // Only while the shell is what is on screen: a session that expires mid-use,
   // or a consent or region step, replaces it, and the layers under that would
   // answer Back for a screen they are not on.
-  const shellLive =
-    loadsUserData &&
-    !(currentUser && showsRegionStep({ signedUpNow: auth.newAccount }));
-  useBackLayer(shellLive && mapInteractionActive, "mapMode", cancelMapMode);
-  useBackLayer(shellLive && activePanel !== null, "page", () => {
+  const shell = shellState({
+    authenticated,
+    currentUser,
+    signedUpNow: auth.newAccount,
+  });
+  useBackLayer(shell.live && mapInteractionActive, "mapMode", cancelMapMode);
+  useBackLayer(shell.live && activePanel !== null, "page", () => {
     if (activePanel === "way-draw") requestCancelRoute();
     else if (isDraftPanel(activePanel) || !popPage()) handlePanelClose();
   });
@@ -1943,7 +1941,7 @@ function App() {
 
   // Logjam Web's own sign-up form records consent itself, so the gate above
   // never shows for it; this is where that account is asked its regions.
-  if (currentUser && showsRegionStep({ signedUpNow: auth.newAccount })) {
+  if (shell.regionStep) {
     return (
       <RegionStep
         onDone={(user) => {

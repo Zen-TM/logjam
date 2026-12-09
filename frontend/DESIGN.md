@@ -95,7 +95,8 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   `inert`), so its scroll, filters and open sheet are there when the flow ends,
   as is the dialog it came from. The tab bar is `inert` meanwhile, so a tab
   cannot swap the hidden page; every flow ends by its Cancel, and Back and
-  Escape are that Cancel. Desktop closes the page beside the map.
+  Escape are that Cancel, except that Escape first clears a corner a box has
+  placed (Back ends the flow). Desktop closes the page beside the map.
 - **MapLibre's controls are restyled, not rebuilt**: kit buttons on the map's
   public API; the scale bar and attribution stay MapLibre's.
 - **Hovering a row lights its pin; pressing a pin opens the place**, from any
@@ -215,8 +216,8 @@ WCAG 2.2 AA is the floor.
 - **Escape closes one layer per press** (`useEscape`); anything layered
   inside a dialog handles Escape on its own element.
 - **A phone's Back is the same layer** (`useBackLayer`, `ui/backLayers.ts`).
-  A dialog, a side sheet, a docked panel, a back arrow, a map flow and the
-  open page each register one, and the browser's history is kept one entry
+  A dialog, a photo viewer, a side sheet, a docked panel, a back arrow, a map
+  flow and the open page each register one, and the browser's history is kept one entry
   deeper per layer, with no URL, so Back pops the top one and Escape and × pop
   it too. A layer that declines (a dirty form's discard confirm) keeps its
   entry. A new layer is `useBackLayer(active, level, onBack)` with the same

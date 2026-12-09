@@ -16,6 +16,7 @@ import { useEffect, useRef } from "react";
 import type * as maplibregl from "maplibre-gl";
 import type { RegionBbox } from "@logjam/shared";
 
+import { KEYS_OF_ITS_OWN } from "../../ui/useEscape";
 import { boxOverlayRect, cornersToBbox } from "./boxDraw";
 
 export function useBoxDraw({
@@ -129,6 +130,9 @@ export function useBoxDraw({
     // so App's listener, which skips a prevented press, leaves the flow up.
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
+      // From inside a layer of its own (Layers, opened mid-flow), it is that
+      // layer's press.
+      if ((event.target as Element).closest?.(KEYS_OF_ITS_OWN)) return;
       if (anchor) event.preventDefault();
       cancelSelection();
     }
