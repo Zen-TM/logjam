@@ -78,8 +78,8 @@ function NavRail({
   /** The tab to light, when it is not the open page's own: a place opened from
    *  a pin lights Map, from a trip lights Trips (`pageStack.ts`). */
   litTab?: NavTab;
-  /** A map flow has the map to itself: the tab bar cannot swap the page that
-   *  is hidden under it (narrow only; the desk rail has no such page). */
+  /** A map flow is running (`mapFlowActive` in App): the nav is dimmed and
+   *  does nothing, so it cannot swap the page or tool the flow came from. */
   inert?: boolean;
   onPanelChange: (panel: PanelId | null) => void;
   badgeCounts: NavBadgeCounts;
@@ -117,7 +117,7 @@ function NavRail({
 
   if (!isNarrow) {
     return (
-      <nav className={classes.rail} aria-label={t`Pages`}>
+      <nav className={classes.rail} aria-label={t`Pages`} inert={inert}>
         <div className={classes.brand}>
           <BrandMark className={classes.brandMark} />
         </div>

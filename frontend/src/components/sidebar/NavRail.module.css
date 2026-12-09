@@ -17,6 +17,13 @@
   border-right: var(--hairline);
 }
 
+/* A map flow is running: the nav is dimmed and does nothing. Here, not on a
+   wrapper, so the fixed tab bar is dimmed where it is painted above the map. */
+.rail[inert],
+.tabs[inert] {
+  opacity: var(--opacity-disabled);
+}
+
 /* Short windows (150% zoom on a laptop): tighter, so all eight fit; shorter
    than this the rail still scrolls. */
 @media (max-height: 640px) {
