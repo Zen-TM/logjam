@@ -37,7 +37,21 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("../offline/networkPolicy", () => ({ canRunNow: async () => true }));
 const api = vi.hoisted(() => ({ getPlans: vi.fn(), getPlan: vi.fn() }));
-vi.mock("./plansApi", () => api);
+// A test answers `{ plans, etag? }` for a 200, or null for a 304; the wire
+// shape (`apiFetchIfChanged`'s) is put on here.
+vi.mock("./plansApi", () => ({
+  getPlan: api.getPlan,
+  getPlans: async (etag: string | null) => {
+    const answer = await api.getPlans(etag);
+    return answer === null
+      ? { data: null, total: null, etag }
+      : {
+          data: { plans: answer.plans },
+          total: null,
+          etag: answer.etag ?? null,
+        };
+  },
+}));
 const files = vi.hoisted(() => ({
   planFiles: vi.fn(() => [
     { id: "f", url: "u", filename: "f.jpg", sizeBytes: 5 },
@@ -141,6 +155,28 @@ describe("the plans poll", () => {
     api.getPlans.mockRejectedValueOnce(new Error("offline"));
     await expect(pollPlans()).rejects.toThrow("offline");
     expect((await readPlansList())?.plans).toHaveLength(1);
+  });
+
+  // Mutation: send no ETag (every poll downloads the whole list again), or
+  // stop the poll on a 304 (a plan the caller has left stays readable, since
+  // the drop rule never runs on the list it already has).
+  it("sends the list's ETag back, and goes on with the cached list on a 304", async () => {
+    api.getPlans.mockResolvedValueOnce({
+      plans: [summary("kept")],
+      etag: 'W/"1"',
+    });
+    await pollPlans();
+    api.getPlan.mockImplementation(async (id: string) => view(id));
+    await fetchPlan("left");
+
+    api.getPlans.mockResolvedValueOnce(null);
+    await pollPlans();
+    expect(api.getPlans).toHaveBeenLastCalledWith('W/"1"');
+    expect([...(await readCachedPlanStamps()).keys()]).toEqual([]);
+    expect(await readPlansList()).toMatchObject({
+      plans: [{ id: "kept" }],
+      etag: 'W/"1"',
+    });
   });
 });
 

@@ -1,9 +1,10 @@
 // Notifications offline cache: notifications are
 // deliberately NOT in the delta protocol — they're refetch-and-cache. The
-// last GET /notifications response is stored verbatim so the inbox renders
-// offline; a live fetch refreshes it and the cache follows. Opening the inbox
-// fetches, and so do launch, each return to the foreground and each push that
-// arrives while Logjam GPS is open (`registerInboxRefresh`), for the tab badge.
+// last GET /notifications response is stored, with its ETag and the queued
+// inbox ops replayed over it, so the inbox renders offline; a live fetch
+// refreshes it and the cache follows. Opening the inbox fetches, and so do
+// launch, each return to the foreground and each push that arrives while
+// Logjam GPS is open (`registerInboxRefresh`), for the tab badge.
 //
 // PRIVACY: notification payloads carry place references (ids only by the
 // push-payload rule, but titles/names may appear) — app-private, behind the
@@ -20,6 +21,10 @@ export type NotificationsCache = {
   notifications: TNotification[];
   total: number | null;
   fetchedAt: string;
+  /** The ETag of the response this copy came from; null once a patch has
+   *  changed it here or a queued op was replayed over it, so the next fetch
+   *  is a full one. */
+  etag: string | null;
 };
 
 // The sign-out wipe bumps this, so a GET or a patch in flight when the wipe
@@ -40,9 +45,12 @@ async function writeCache(
   notifications: TNotification[],
   total: number | null,
   began: number,
+  etag: string | null = null,
 ): Promise<void> {
   const db = await getSyncDb();
-  const payload = JSON.stringify({ notifications, total });
+  // The ETag rides in the payload, not a column: a new mirror column would
+  // mean a MIRROR_SCHEMA_VERSION bump, and every phone pulling its mirror again.
+  const payload = JSON.stringify({ notifications, total, etag });
   const changed = await withSyncTransaction(db, async () => {
     if (began !== epoch) return false;
     // A refresh that brings back what is already here writes nothing, so it
@@ -79,11 +87,13 @@ export async function readNotificationsCache(): Promise<NotificationsCache | nul
     const parsed = JSON.parse(row.payload_json) as {
       notifications: TNotification[];
       total: number | null;
+      etag?: string | null;
     };
     return {
       notifications: parsed.notifications,
       total: parsed.total,
       fetchedAt: row.fetched_at,
+      etag: parsed.etag ?? null,
     };
   } catch {
     return null;
@@ -134,7 +144,26 @@ async function pendingInboxOps(): Promise<{
  */
 export async function fetchAndCacheNotifications(): Promise<NotificationsCache> {
   const began = epoch;
-  const { data, total } = await getNotifications();
+  const sent = (await readNotificationsCache())?.etag ?? null;
+  let fresh = await getNotifications(sent);
+  let data = fresh.data;
+  let total = fresh.total;
+  if (data === null) {
+    // A 304: the copy is still the server's answer, and it goes through the
+    // same replay as a fresh one. Unless it changed while the request was out
+    // (a patch, which dropped the ETag, or a wipe): then the whole list after
+    // all, rather than a reply about a copy that is no longer here.
+    const copy = await readNotificationsCache();
+    if (copy !== null && copy.etag === sent) {
+      data = copy.notifications;
+      total = fresh.total ?? copy.total;
+    } else {
+      fresh = await getNotifications(null);
+      data = fresh.data ?? [];
+      total = fresh.total;
+    }
+  }
+  const { etag } = fresh;
   const pending = await pendingInboxOps();
   const notifications = data
     .filter((notification) => !pending.deleted.has(notification.id))
@@ -147,11 +176,17 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
     total === null
       ? null
       : Math.max(notifications.length, total - stillDeleting);
-  await writeCache(notifications, adjustedTotal, began);
+  // A copy with a queued op replayed over it (a row it drops, or any read
+  // flag) is no longer the response its ETag names: kept, an op that never
+  // reaches the server (refused, or discarded from Sync issues) would stay on
+  // screen, since every later refresh is a 304.
+  const kept = stillDeleting === 0 && pending.read.size === 0 ? etag : null;
+  await writeCache(notifications, adjustedTotal, began, kept);
   return {
     notifications,
     total: adjustedTotal,
     fetchedAt: new Date().toISOString(),
+    etag: kept,
   };
 }
 
@@ -161,7 +196,7 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
  * so the tab badge counts what arrived since the inbox was last opened. Best
  * effort, if the connection rule allows: a failed one leaves the cache as it
  * was. Apart from the sync cycle on purpose: that runs after every edit, and
- * this is the whole inbox each time.
+ * this is the whole inbox whenever it changed.
  */
 export function registerInboxRefresh(): () => void {
   const run = () =>

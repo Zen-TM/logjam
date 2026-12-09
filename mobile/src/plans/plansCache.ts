@@ -34,7 +34,11 @@ import {
 } from "./planFiles";
 import { getPlan, getPlans } from "./plansApi";
 
-export type PlansList = { plans: TripPlanSummary[]; fetchedAt: string };
+export type PlansList = {
+  plans: TripPlanSummary[];
+  fetchedAt: string;
+  etag: string | null;
+};
 
 export type CachedPlan = {
   plan: TripPlanView;
@@ -53,10 +57,15 @@ export async function readPlansList(): Promise<PlansList | null> {
   const row = await db.getFirstAsync<{
     fetched_at: string;
     payload_json: string;
-  }>("SELECT fetched_at, payload_json FROM plans_list_cache LIMIT 1");
+    etag: string | null;
+  }>("SELECT fetched_at, payload_json, etag FROM plans_list_cache LIMIT 1");
   if (!row) return null;
   try {
-    return { plans: JSON.parse(row.payload_json), fetchedAt: row.fetched_at };
+    return {
+      plans: JSON.parse(row.payload_json),
+      fetchedAt: row.fetched_at,
+      etag: row.etag ?? null,
+    };
   } catch {
     return null;
   }
@@ -165,7 +174,12 @@ const downloads = new Set<Promise<unknown>>();
 export async function pollPlans(): Promise<PlansList> {
   const began = epoch;
   const startedAt = new Date().toISOString();
-  const { plans } = await getPlans();
+  const cachedList = await readPlansList();
+  // A 304 says the cached list is still the server's answer, and the poll goes
+  // on with it: what it drops, sweeps and refetches is decided the same way.
+  const fresh = await getPlans(cachedList?.etag ?? null);
+  const plans = fresh.data ? fresh.data.plans : (cachedList?.plans ?? []);
+  const etag = fresh.data ? fresh.etag : (cachedList?.etag ?? null);
   const fetchedAt = new Date().toISOString();
   const active = new Set(
     plans.filter((plan) => plan.status === "active").map((plan) => plan.id),
@@ -176,9 +190,10 @@ export async function pollPlans(): Promise<PlansList> {
     for (const id of active) dropped.delete(id);
     await db.runAsync("DELETE FROM plans_list_cache");
     await db.runAsync(
-      "INSERT INTO plans_list_cache (fetched_at, payload_json) VALUES (?, ?)",
+      "INSERT INTO plans_list_cache (fetched_at, payload_json, etag) VALUES (?, ?, ?)",
       fetchedAt,
       JSON.stringify(plans),
+      etag,
     );
     const cached = await db.getAllAsync<{ plan_id: string }>(
       "SELECT plan_id FROM plans_cache",
@@ -205,7 +220,7 @@ export async function pollPlans(): Promise<PlansList> {
           // Offline wording is for the user who opens it; the old copy stays.
         });
     }
-  return { plans, fetchedAt };
+  return { plans, fetchedAt, etag };
 }
 
 /**

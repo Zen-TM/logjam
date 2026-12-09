@@ -11,7 +11,7 @@ import {
 } from "@logjam/shared";
 
 import { CLIENT_VERSION, CLIENT_VERSION_HEADER, config } from "../config";
-import { apiFetch, apiFetchWithTotal } from "./apiFetch";
+import { apiFetch, apiFetchIfChanged } from "./apiFetch";
 import type { TNotification, TUser } from "./types";
 
 export function fetchCurrentUser(): Promise<TUser> {
@@ -37,11 +37,9 @@ export function updateConsent(
 
 // Place and trip reads live in the offline mirror (src/sync/useSyncQueries.ts).
 
-export function getNotifications(): Promise<{
-  data: TNotification[];
-  total: number | null;
-}> {
-  return apiFetchWithTotal<TNotification[]>("/notifications");
+/** `data` is null when the inbox is still the response `etag` names. */
+export function getNotifications(etag: string | null) {
+  return apiFetchIfChanged<TNotification[]>("/notifications", etag);
 }
 
 /** Every notification the account has read goes, server-side; unread ones stay. */

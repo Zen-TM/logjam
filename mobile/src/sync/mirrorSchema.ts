@@ -332,7 +332,7 @@ export const SYNC_TABLES: readonly TableSchema[] = [
     },
   },
   {
-    // Last GET /notifications verbatim (refetch-and-cache, not
+    // Last GET /notifications, its ETag in the payload (refetch-and-cache, not
     // cursor-synced). Server-derived, so it is a mirror table: it goes in both
     // wipes and is rebuilt by a refetch.
     name: "notifications_cache",
@@ -345,10 +345,15 @@ export const SYNC_TABLES: readonly TableSchema[] = [
     // `plan_updated_at` is that response's `updatedAt`, compared with the
     // poll's to mark a plan changed; `downloaded_at` is set by Download for
     // the trip. Kept through a reset: a plan opened once reads in a canyon.
+    // `etag` is the list response's, sent back so an unchanged list is a 304.
     name: "plans_list_cache",
     kind: "mirror",
     keepOnReset: true,
-    columns: { fetched_at: "TEXT NOT NULL", payload_json: "TEXT NOT NULL" },
+    columns: {
+      fetched_at: "TEXT NOT NULL",
+      payload_json: "TEXT NOT NULL",
+      etag: "TEXT",
+    },
   },
   {
     name: "plans_cache",

@@ -8,11 +8,13 @@ import { describe, expect, it, vi } from "vitest";
 const wipeCalls: string[] = [];
 const execCalls: string[] = [];
 /** Columns this stand-in database claims each table already has. The gaps —
- * conflict_shelf.entity_name, plans_cache.downloaded_at — are an install that
- * predates each column, which is the case the column migration exists for. */
+ * conflict_shelf.entity_name, plans_cache.downloaded_at,
+ * plans_list_cache.etag — are an install that predates each column, which is
+ * the case the column migration exists for. */
 const GAPS: Record<string, string> = {
   conflict_shelf: "entity_name",
   plans_cache: "downloaded_at",
+  plans_list_cache: "etag",
 };
 const existingColumns = (table: string): { name: string }[] => {
   const declared = Object.keys(tableSchema(table)?.columns ?? {});
@@ -204,6 +206,7 @@ describe("local-table migration", () => {
     const alters = execCalls.filter((sql) => sql.startsWith("ALTER TABLE"));
     expect(alters).toEqual([
       "ALTER TABLE conflict_shelf ADD COLUMN entity_name TEXT",
+      "ALTER TABLE plans_list_cache ADD COLUMN etag TEXT",
       "ALTER TABLE plans_cache ADD COLUMN downloaded_at TEXT",
     ]);
   });
@@ -216,7 +219,7 @@ describe("local-table migration", () => {
       call.startsWith("ALTER TABLE"),
     )) {
       expect(sql).toMatch(
-        /^ALTER TABLE (outbox|conflict_shelf|sync_state|plans_cache) /,
+        /^ALTER TABLE (outbox|conflict_shelf|sync_state|plans_cache|plans_list_cache) /,
       );
     }
   });
