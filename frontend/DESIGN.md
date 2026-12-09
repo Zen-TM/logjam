@@ -95,8 +95,10 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   `inert`), so its scroll, filters and open sheet are there when the flow ends,
   as is the dialog it came from. The page nav (tab bar, or the desk's rail) is
   dimmed and `inert` for every map flow, a route being drawn too
-  (`mapFlowActive`, `e2e/map-flow-nav.spec.ts`); Logjam GPS's tab bar likewise
-  refuses the other tabs while a route is edited, without dimming. A press
+  (`mapFlowActive`, `e2e/map-flow-nav.spec.ts`), and the map's search box only
+  flies to a result during one, never opening its page or gauge panel; Logjam
+  GPS's tab bar likewise refuses the other tabs while a route is edited,
+  without dimming. A press
   cannot swap the hidden page, or skip the route's discard confirm. Every flow ends by its Cancel, and Back and
   Escape are that Cancel, except that Escape first clears a corner a box has
   placed (Back ends the flow). Desktop closes the page beside the map.
