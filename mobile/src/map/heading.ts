@@ -889,8 +889,12 @@ export const COMPASS_ACCURACY_WARN_AT = 1;
  * warning that is slow to GO is actively bad — the user has just waved the
  * phone in a figure of eight and is staring at the banner wondering whether it
  * worked. So confirmation is required in one direction only.
+ *
+ * Five, at the urgent cadence of a probe every six seconds, is about half a
+ * minute of LOW: the contaminated accuracy flickers between LOW and MEDIUM as
+ * the accelerometer reports, and three in a row let that flicker show.
  */
-export const COMPASS_BAD_PROBES_TO_WARN = 3;
+export const COMPASS_BAD_PROBES_TO_WARN = 5;
 
 export type CompassCalibration = {
   /** Consecutive probes that came back unreliable. */
@@ -941,25 +945,21 @@ export function compassProbeIsUrgent(state: CompassCalibration): boolean {
 
 export const COMPASS_PROBE_INTERVAL_MS = 120_000;
 export const COMPASS_PROBE_URGENT_MS = 6_000;
-/** Urgent probes per episode, about a minute: a warning that is still up after
+/** Urgent probes in a row, about a minute: a warning that is still up after
  *  that is a phone that is not being calibrated, and probing it every six
  *  seconds for the rest of the session costs sensor time and renders for
- *  nothing. Coming back to the tab starts a fresh episode. */
+ *  nothing. A probe that is not urgent, or coming back to the tab, starts the
+ *  count again. */
 export const COMPASS_URGENT_PROBES = 10;
 
-/** Wait before the probe after `probesSoFar` in this episode. */
-function compassProbeDelayMs(urgent: boolean, probesSoFar: number): number {
+/** Wait after the `probesSoFar`th probe of an urgent run (0 when not urgent). */
+export function compassProbeDelayMs(
+  urgent: boolean,
+  probesSoFar: number,
+): number {
   return urgent && probesSoFar < COMPASS_URGENT_PROBES
     ? COMPASS_PROBE_URGENT_MS
     : COMPASS_PROBE_INTERVAL_MS;
-}
-
-/** One probing episode: call `nextDelayMs()` after each probe it runs. */
-export function createCompassProbeSchedule(urgent: boolean): {
-  nextDelayMs: () => number;
-} {
-  let probes = 0;
-  return { nextDelayMs: () => compassProbeDelayMs(urgent, ++probes) };
 }
 
 // ── the magnetic environment ─────────────────────────────────────────────────
@@ -986,15 +986,29 @@ export function createCompassProbeSchedule(urgent: boolean): {
 export const NSW_FIELD_STRENGTH_UT = 57;
 
 /**
- * How far from that we tolerate before saying something is interfering.
+ * How far off the field must be before a probe counts against it, and how far
+ * back in before it counts for it. Between the two a probe is neither, which is
+ * the hysteresis: a warning that is up stays up until the field is comfortably
+ * normal, so a phone hovering at the edge does not flap.
  *
- * PROVISIONAL, and deliberately generous. A bias big enough to swing the
- * bearing by 45° is comparable to the horizontal component (~24 µT here), so a
- * tighter band would catch more — but every false positive trains the user to
- * ignore the banner, which is worse than missing some. Widen or narrow it from
- * the readings in Settings → Map, not from arithmetic.
+ * 30 µT is more than the whole horizontal component of the Earth's field here
+ * (~24 µT), so a bias that size can turn the bearing by any amount at all. The
+ * street itself (cars, rebar, a tram line) moves the reading by tens of µT at
+ * most, and warning inside that crying-wolf range trains the user to ignore the
+ * banner. 20 µT is the old, deliberately generous single threshold, kept as
+ * the way back.
+ *
+ * PROVISIONAL: tune from the diagnostics line in Settings → Map.
  */
-export const FIELD_STRENGTH_TOLERANCE_UT = 20;
+export const FIELD_WARN_BEYOND_UT = 30;
+export const FIELD_CLEAR_WITHIN_UT = 20;
+
+/**
+ * Consecutive bad probes before interference is reported. At the urgent
+ * cadence (six seconds) that is a few seconds of the phone being held next to
+ * the thing, not the moment it walks past a parked car.
+ */
+export const FIELD_BAD_PROBES_TO_WARN = 3;
 
 /** Magnitude of a magnetometer reading, in µT. */
 export function fieldStrengthUt(sample: {
@@ -1048,23 +1062,67 @@ export function fieldSpread(window: FieldWindow): number {
 }
 
 /**
- * Is something magnetic near the phone?
+ * How far one probe window is from a healthy field, in µT, or null if it heard
+ * nothing.
  *
- * Two ways to fail, either sufficient: the strength is nowhere near the local
- * geomagnetic intensity, or it MOVED while the phone turned — which a real
- * geomagnetic field cannot do, and which catches a disturbance whose magnitude
- * happens to land in the plausible band.
+ * Two ways to be off, and the worse one counts: the strength is nowhere near
+ * the local geomagnetic intensity, or it MOVED while the phone turned — which a
+ * real geomagnetic field cannot do, and which catches a disturbance whose
+ * magnitude happens to land in the plausible band.
  *
- * An empty window is not a verdict, for the same reason a missing accuracy
- * reading is not: no data is not evidence of a fault.
+ * Null is not a verdict, for the same reason a missing accuracy reading is not:
+ * no data is not evidence of a fault.
  */
-export function magneticInterference(window: FieldWindow): boolean {
+export function fieldOffUt(window: FieldWindow): number | null {
   const strength = fieldStrength(window);
-  if (strength == null) return false;
-  return (
-    Math.abs(strength - NSW_FIELD_STRENGTH_UT) > FIELD_STRENGTH_TOLERANCE_UT ||
-    fieldSpread(window) > FIELD_STRENGTH_TOLERANCE_UT
+  if (strength == null) return null;
+  return Math.max(
+    Math.abs(strength - NSW_FIELD_STRENGTH_UT),
+    fieldSpread(window),
   );
+}
+
+export type FieldInterference = {
+  /** Consecutive probes beyond FIELD_WARN_BEYOND_UT. */
+  badProbes: number;
+  /** Whether to tell the user. */
+  warning: boolean;
+};
+
+export const NO_FIELD_INTERFERENCE: FieldInterference = {
+  badProbes: 0,
+  warning: false,
+};
+
+/**
+ * Fold one probe window into the interference verdict: it appears after
+ * FIELD_BAD_PROBES_TO_WARN consecutive bad probes and goes on the first probe
+ * back within FIELD_CLEAR_WITHIN_UT. A probe in between breaks a streak that
+ * has not yet warned and holds one that has. An empty window changes nothing.
+ * Hands back the same object when nothing changed, so React does not
+ * re-render the map for an unchanged verdict.
+ */
+export function foldFieldProbe(
+  state: FieldInterference,
+  window: FieldWindow,
+): FieldInterference {
+  const off = fieldOffUt(window);
+  if (off == null) return state;
+  if (off <= FIELD_CLEAR_WITHIN_UT) return NO_FIELD_INTERFERENCE;
+  if (off <= FIELD_WARN_BEYOND_UT) {
+    return state.warning || state.badProbes === 0
+      ? state
+      : NO_FIELD_INTERFERENCE;
+  }
+  const badProbes = Math.min(state.badProbes + 1, FIELD_BAD_PROBES_TO_WARN);
+  if (badProbes === state.badProbes) return state;
+  return { badProbes, warning: badProbes >= FIELD_BAD_PROBES_TO_WARN };
+}
+
+/** Same rule as `compassProbeIsUrgent`: probe quickly while a verdict is being
+ *  confirmed or is up, so showing and clearing take seconds, not intervals. */
+export function fieldProbeIsUrgent(state: FieldInterference): boolean {
+  return state.warning || state.badProbes > 0;
 }
 
 function accuracyStatus(accuracy: number | null): string {

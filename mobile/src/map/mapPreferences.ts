@@ -64,6 +64,7 @@ const LONG_PRESS_KEY = "mapLongPressAction";
 const NORTH_REFERENCE_KEY = "mapNorthReference";
 const SCALE_BAR_KEY = "mapScaleBar";
 const SPEED_ELEVATION_KEY = "mapSpeedElevation";
+const COMPASS_WARNINGS_KEY = "mapCompassWarnings";
 
 /**
  * Read a value constrained to a known set, falling back when the store is empty
@@ -156,6 +157,19 @@ export function isScaleBarEnabled(): boolean {
 
 export function writeScaleBarEnabled(enabled: boolean): boolean {
   return writePref(SCALE_BAR_KEY, enabled ? "on" : "off");
+}
+
+/**
+ * Whether the map shows its two compass warnings (magnetic interference, compass
+ * needs calibrating). On by default: a wrong bearing with nothing said is worse
+ * than a banner, and off is for someone who knows their compass reads badly here.
+ */
+export function isCompassWarningsEnabled(): boolean {
+  return readPref(COMPASS_WARNINGS_KEY) !== "off";
+}
+
+export function writeCompassWarningsEnabled(enabled: boolean): boolean {
+  return writePref(COMPASS_WARNINGS_KEY, enabled ? "on" : "off");
 }
 
 /**

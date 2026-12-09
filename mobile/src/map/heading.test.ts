@@ -23,14 +23,19 @@ import {
   fieldStrength,
   fieldStrengthUt,
   foldCompassProbe,
-  createCompassProbeSchedule,
+  compassProbeDelayMs,
   COMPASS_PROBE_INTERVAL_MS,
   COMPASS_PROBE_URGENT_MS,
   COMPASS_URGENT_PROBES,
   headingSettled,
   isDeclinationLearned,
   learnDeclination,
-  magneticInterference,
+  fieldOffUt,
+  fieldProbeIsUrgent,
+  foldFieldProbe,
+  NO_FIELD_INTERFERENCE,
+  COMPASS_BAD_PROBES_TO_WARN,
+  FIELD_BAD_PROBES_TO_WARN,
   normalizeBearing,
   povStopDurationMs,
   noteDeclinationFix,
@@ -515,6 +520,9 @@ describe("deviceSampleTimeMs", () => {
 describe("the compass calibration verdict", () => {
   const bad = 0; // SENSOR_STATUS_ACCURACY_UNRELIABLE
   const good = 3; // ...HIGH
+  const run = (reading: number | null, n: number) =>
+    Array<number | null>(n).fill(reading);
+  const confirmed = run(bad, COMPASS_BAD_PROBES_TO_WARN);
 
   function fold(readings: (number | null)[]) {
     return readings.reduce(foldCompassProbe, NO_COMPASS_CALIBRATION);
@@ -526,10 +534,10 @@ describe("the compass calibration verdict", () => {
     // `onAccuracyChanged` does not filter by sensor, and the same listener
     // covers the accelerometer), which is why confirmation over consecutive
     // probes carries the noise rejection rather than the threshold doing it.
-    expect(fold([3, 3, 3]).warning).toBe(false);
-    expect(fold([2, 2, 2]).warning).toBe(false);
-    expect(fold([1, 1, 1]).warning).toBe(true);
-    expect(fold([bad, bad, bad]).warning).toBe(true);
+    expect(fold(run(3, 9)).warning).toBe(false);
+    expect(fold(run(2, 9)).warning).toBe(false);
+    expect(fold(run(1, COMPASS_BAD_PROBES_TO_WARN)).warning).toBe(true);
+    expect(fold(confirmed).warning).toBe(true);
   });
 
   it("needs confirmation to appear and none to clear", () => {
@@ -537,59 +545,61 @@ describe("the compass calibration verdict", () => {
     // was already wrong while we made our mind up. Slow to CLEAR is the bug:
     // the user has just waved the phone in a figure of eight and is staring at
     // the banner wondering whether it worked.
-    expect(fold([bad, bad]).warning).toBe(false);
-    expect(fold([bad, bad, bad]).warning).toBe(true);
-    expect(fold([bad, bad, bad, good]).warning).toBe(false);
+    expect(fold(run(bad, COMPASS_BAD_PROBES_TO_WARN - 1)).warning).toBe(false);
+    expect(fold(confirmed).warning).toBe(true);
+    expect(fold([...confirmed, good]).warning).toBe(false);
     // ...and one good reading resets the count, so it is CONSECUTIVE bad
     // probes, not bad probes in total.
-    expect(fold([bad, bad, good, bad, bad]).warning).toBe(false);
+    const almost = run(bad, COMPASS_BAD_PROBES_TO_WARN - 1);
+    expect(fold([...almost, good, ...almost]).warning).toBe(false);
+  });
+
+  // Red when the count drops back to 3: the LOW/MEDIUM flicker of a
+  // contaminated accuracy would show the banner again.
+  it("does not show on a flicker between LOW and MEDIUM", () => {
+    // Checked after every probe, since a banner that shows and clears again
+    // would end on false.
+    const flicker = [1, 1, 1, 2, 1, 1, 1, 1, 2, 1, 1, 1, 2];
+    for (let n = 1; n <= flicker.length; n++)
+      expect(fold(flicker.slice(0, n)).warning).toBe(false);
   });
 
   it("treats no reading as no information, in both directions", () => {
     // A phone lying still emits no heading events at all (2 degree gate), so
     // silence is the normal state of a phone on a rock. It must not raise a
     // warning...
-    expect(fold([null, null, null, null]).warning).toBe(false);
+    expect(fold(run(null, 9)).warning).toBe(false);
     // ...and it must not clear one either, or a phone set down mid-fault would
     // quietly drop the banner while still pointing the wrong way.
-    expect(fold([bad, bad, bad, null, null]).warning).toBe(true);
+    expect(fold([...confirmed, null, null]).warning).toBe(true);
   });
 
   it("probes urgently while a warning is up or being confirmed", () => {
     expect(compassProbeIsUrgent(NO_COMPASS_CALIBRATION)).toBe(false);
     expect(compassProbeIsUrgent(fold([bad]))).toBe(true);
-    expect(compassProbeIsUrgent(fold([bad, bad, bad]))).toBe(true);
-    expect(compassProbeIsUrgent(fold([bad, bad, bad, good]))).toBe(false);
+    expect(compassProbeIsUrgent(fold(confirmed))).toBe(true);
+    expect(compassProbeIsUrgent(fold([...confirmed, good]))).toBe(false);
   });
 
   // Red when `foldCompassProbe` builds a new state for an unchanged verdict:
   // an uncalibrated phone (an S9, always) would re-render the map every probe.
   // To see it: drop the `Math.min` / early return in `foldCompassProbe`.
   it("hands back the same state once the verdict cannot change", () => {
-    const warned = fold([bad, bad, bad]);
+    const warned = fold(confirmed);
     expect(foldCompassProbe(warned, bad)).toBe(warned);
     expect(foldCompassProbe(warned, null)).toBe(warned);
     expect(foldCompassProbe(warned, good)).toBe(NO_COMPASS_CALIBRATION);
   });
 
-  // Red when the cap never fires: the schedule must count the probes it has
-  // run. To see it: drop the `++` in `createCompassProbeSchedule`.
+  // Red when the cap never fires: the delay must count the urgent probes in a
+  // row. To see it: make `compassProbeDelayMs` ignore `probesSoFar`.
   it("probes urgently for a while, then settles to the slow cadence", () => {
-    const quiet = createCompassProbeSchedule(false);
-    expect(quiet.nextDelayMs()).toBe(COMPASS_PROBE_INTERVAL_MS);
-
-    const urgent = createCompassProbeSchedule(true);
-    const delays = Array.from({ length: COMPASS_URGENT_PROBES + 3 }, () =>
-      urgent.nextDelayMs(),
-    );
-    // The first probe runs at once, so the schedule hands out one fewer urgent
-    // wait than there are urgent probes.
-    expect(delays.slice(0, COMPASS_URGENT_PROBES - 1)).toEqual(
-      Array(COMPASS_URGENT_PROBES - 1).fill(COMPASS_PROBE_URGENT_MS),
-    );
-    expect(delays.slice(COMPASS_URGENT_PROBES - 1)).toEqual(
-      Array(4).fill(COMPASS_PROBE_INTERVAL_MS),
-    );
+    expect(compassProbeDelayMs(false, 0)).toBe(COMPASS_PROBE_INTERVAL_MS);
+    expect(compassProbeDelayMs(false, 3)).toBe(COMPASS_PROBE_INTERVAL_MS);
+    for (let n = 1; n < COMPASS_URGENT_PROBES; n++)
+      expect(compassProbeDelayMs(true, n)).toBe(COMPASS_PROBE_URGENT_MS);
+    for (const n of [COMPASS_URGENT_PROBES, COMPASS_URGENT_PROBES + 5])
+      expect(compassProbeDelayMs(true, n)).toBe(COMPASS_PROBE_INTERVAL_MS);
   });
 });
 
@@ -612,39 +622,93 @@ describe("the magnetic environment", () => {
     expect(fieldStrengthUt({ x: 3, y: 4, z: 0 })).toBeCloseTo(5, 6);
   });
 
-  it("passes an undisturbed field", () => {
-    expect(magneticInterference(undisturbed())).toBe(false);
-    // Real readings wobble; the tolerance has to cover that.
-    let window = EMPTY_FIELD_WINDOW;
-    for (const ut of [55, 57, 58, 56, 57]) window = addFieldSample(window, ut);
-    expect(magneticInterference(window)).toBe(false);
-  });
+  const windowOf = (readings: number[]) =>
+    readings.reduce(addFieldSample, EMPTY_FIELD_WINDOW);
+  // What one probe reads in a given state of the street.
+  const calm = windowOf([55, 57, 58, 56, 57]);
+  // 25 µT off, swinging 20: past the old single threshold, short of the new
+  // one, and where a city sits.
+  const city = windowOf([72, 92, 80, 85]);
+  const magnet = windowOf([340, 355, 349]);
+  const swinging = windowOf([45, 75, 48, 72]);
+  const fold = (windows: FieldWindow[], from = NO_FIELD_INTERFERENCE) =>
+    windows.reduce(foldFieldProbe, from);
+  const times = (w: FieldWindow, n: number) => Array<FieldWindow>(n).fill(w);
+  const sustained = fold(times(magnet, FIELD_BAD_PROBES_TO_WARN));
 
-  it("catches a magnet by its strength", () => {
-    // THE CASE THE ACCURACY FLAG CANNOT SEE. A magnet against the phone is
-    // hard iron: it moves the calibration sphere's centre rather than spoiling
-    // its fit, so Android goes on reporting HIGH while the bearing is wrong.
-    let window = EMPTY_FIELD_WINDOW;
-    for (const ut of [340, 355, 349]) window = addFieldSample(window, ut);
-    expect(magneticInterference(window)).toBe(true);
-  });
-
-  it("catches a disturbance whose strength happens to look plausible", () => {
-    // Second test, and the reason the window keeps a min and a max rather than
-    // an average: a correctly-calibrated compass reads the SAME strength
-    // whichever way the phone points, so a strength that swings while the user
-    // turns is a fault even when every individual reading is believable.
-    let window = EMPTY_FIELD_WINDOW;
-    for (const ut of [45, 70, 48, 68]) window = addFieldSample(window, ut);
-    expect(fieldStrength(window)).toBeCloseTo(57.5, 6);
-    expect(fieldSpread(window)).toBeCloseTo(25, 6);
-    expect(magneticInterference(window)).toBe(true);
+  it("measures how far off a window is by its worse failure", () => {
+    expect(fieldOffUt(undisturbed())).toBe(0);
+    expect(fieldOffUt(calm)).toBeLessThan(5);
+    // Strength is the worse one for a magnet...
+    expect(fieldOffUt(magnet)).toBeGreaterThan(250);
+    // ...and the swing is the worse one when the mean looks plausible: the
+    // second test, and the reason the window keeps a min and a max.
+    const plausible = windowOf([45, 70, 48, 68]);
+    expect(fieldStrength(plausible)).toBeCloseTo(57.5, 6);
+    expect(fieldOffUt(plausible)).toBeCloseTo(25, 6);
+    expect(fieldOffUt(swinging)).toBeCloseTo(30, 6);
+    expect(fieldOffUt(city)).toBeCloseTo(25, 6);
   });
 
   it("says nothing about a window that read nothing", () => {
     expect(fieldStrength(EMPTY_FIELD_WINDOW)).toBeNull();
     expect(fieldSpread(EMPTY_FIELD_WINDOW)).toBe(0);
-    expect(magneticInterference(EMPTY_FIELD_WINDOW)).toBe(false);
+    expect(fieldOffUt(EMPTY_FIELD_WINDOW)).toBeNull();
+    expect(foldFieldProbe(sustained, EMPTY_FIELD_WINDOW)).toBe(sustained);
+    expect(foldFieldProbe(NO_FIELD_INTERFERENCE, EMPTY_FIELD_WINDOW)).toBe(
+      NO_FIELD_INTERFERENCE,
+    );
+  });
+
+  // The whole of "calmer": red when the show rule goes back to one probe.
+  it("needs sustained interference to appear", () => {
+    expect(fold(times(magnet, 1)).warning).toBe(false);
+    expect(fold(times(magnet, FIELD_BAD_PROBES_TO_WARN - 1)).warning).toBe(
+      false,
+    );
+    expect(sustained.warning).toBe(true);
+    // A walk past a parked car: bad, then fine, then bad again.
+    expect(fold([magnet, magnet, calm, magnet, magnet]).warning).toBe(false);
+  });
+
+  // Red when the show threshold goes back to the old 20 µT: `city` is 25 off.
+  it("does not show for what a street reads", () => {
+    expect(fold(times(city, 20)).warning).toBe(false);
+    expect(fold(times(calm, 20)).warning).toBe(false);
+  });
+
+  // Red when clearing uses the show threshold: a phone hovering at the edge
+  // would flap.
+  it("clears only once the field is comfortably back", () => {
+    expect(fold([city], sustained).warning).toBe(true);
+    expect(fold(times(city, 9), sustained).warning).toBe(true);
+    expect(fold([calm], sustained).warning).toBe(false);
+    expect(fold([calm], sustained)).toBe(NO_FIELD_INTERFERENCE);
+  });
+
+  it("does not flap at the edge of the band", () => {
+    const edge = [magnet, city, magnet, city, magnet, city];
+    expect(fold(edge, sustained).warning).toBe(true);
+    // ...and a city reading in the middle of a streak breaks it.
+    expect(fold([magnet, magnet, city, magnet]).warning).toBe(false);
+  });
+
+  it("probes urgently while confirming and while warned", () => {
+    expect(fieldProbeIsUrgent(NO_FIELD_INTERFERENCE)).toBe(false);
+    expect(fieldProbeIsUrgent(fold([magnet]))).toBe(true);
+    expect(fieldProbeIsUrgent(sustained)).toBe(true);
+    expect(fieldProbeIsUrgent(fold([calm], sustained))).toBe(false);
+  });
+
+  it("hands back the same state once the verdict cannot change", () => {
+    expect(foldFieldProbe(sustained, magnet)).toBe(sustained);
+    expect(foldFieldProbe(sustained, city)).toBe(sustained);
+    expect(foldFieldProbe(NO_FIELD_INTERFERENCE, calm)).toBe(
+      NO_FIELD_INTERFERENCE,
+    );
+    expect(foldFieldProbe(NO_FIELD_INTERFERENCE, city)).toBe(
+      NO_FIELD_INTERFERENCE,
+    );
   });
 
   it("reports what it saw in words a person can act on", () => {
