@@ -44,17 +44,31 @@ describe("the More hub's Plans row", () => {
     );
   });
 
-  // Mutation: sort undated plans first (or drop the name-only branch): the
-  // dated plan is hidden, or "No dates" is printed.
-  it("names an undated plan alone, and only when no dated one is coming", () => {
+  // Mutation: drop the `tripPlanIsDated` filter: the row names "Someday trip"
+  // (or prints "No dates yet"), where the Plans hero says "Nothing planned".
+  it("ignores an undated plan, as the Plans hero does", () => {
     const undated = summary({ name: "Someday trip" });
-    expect(tripPlansMoreSubtitle([undated], TODAY)).toBe("Someday trip");
+    expect(tripPlansMoreSubtitle([undated], TODAY)).toBe("Nothing planned");
     expect(
       tripPlansMoreSubtitle(
         [undated, summary({ name: "Claustral trip", startDate: "2026-12-01" })],
         TODAY,
       ),
     ).toBe("Claustral trip · Tue 1 Dec");
+  });
+
+  // Mutation: drop the year argument: the label reads the wall clock, so the
+  // year shows or not by the day the test runs, not by `today`.
+  it("shows the year when the plan is not in today's year", () => {
+    const plans = [
+      summary({ name: "Claustral trip", startDate: "2027-01-09" }),
+    ];
+    expect(tripPlansMoreSubtitle(plans, TODAY)).toBe(
+      "Claustral trip · Sat 9 Jan 2027",
+    );
+    expect(tripPlansMoreSubtitle(plans, "2027-01-01")).toBe(
+      "Claustral trip · Sat 9 Jan",
+    );
   });
 
   it("counts neither a past nor an archived plan as coming up", () => {
