@@ -21,6 +21,9 @@ type WayVerbDeclaration = {
 
 export const WAY_VERBS = [
   { id: "open", label: t`Open` },
+  // Only where the page covers the map (Logjam GPS, Logjam Web at phone
+  // width); a way with no extent to fit has none.
+  { id: "show", label: t`Show on map`, icon: "map" },
   { id: "openPlace", label: t`Open its place` },
   // A recorded track only: it opens the real trip form with the track's day, its
   // place and the track itself already in it (`tripPrefillFromTrack`). The

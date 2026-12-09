@@ -44,6 +44,7 @@ import {
   sheetRelease,
   sheetReseats,
   sheetSeated,
+  sheetUnwinds,
 } from "./sheetPull";
 import { t } from "@logjam/shared";
 
@@ -160,6 +161,7 @@ export function BottomSheet({
   children,
   closable = true,
   discard = null,
+  onTopChange,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -218,6 +220,13 @@ export function BottomSheet({
    */
   header?: React.ReactNode;
   children: React.ReactNode;
+  /**
+   * Where the sheet's top edge is, in screen pixels, each time it opens or
+   * changes height (Options, a forecast), and null once it has gone. A map
+   * screen reads it to keep the point the sheet is about above the sheet.
+   * Measured from the sheet's own layout, never assumed.
+   */
+  onTopChange?: (top: number | null) => void;
 }) {
   const theme = useTheme();
   const styles = useStyles();
@@ -306,6 +315,7 @@ export function BottomSheet({
   // Kept mounted through the close animation, then torn down.
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
+  const [sheetHeight, setSheetHeight] = useState(0);
   const notifyClosed = useEffectEvent(() => onClosed?.());
   const [progress] = useState(() => new Animated.Value(0));
   const reduced = useReducedMotionRef();
@@ -313,6 +323,14 @@ export function BottomSheet({
   // sheet can be dragged fully off the bottom edge, and it caps the sheet.
   const [viewportHeight, setViewportHeight] = useState(SHEET_TRAVEL);
   const outerRef = useRef<ScrollViewInstance>(null);
+  const reportTop = useEffectEvent((top: number | null) => onTopChange?.(top));
+  const top =
+    visible && mounted && sheetHeight > 0
+      ? viewportHeight - keyboardHeight - sheetHeight
+      : null;
+  useEffect(() => {
+    reportTop(top);
+  }, [top]);
   // The outer scroll as last reported; the sheet is pulled down by however far
   // that is from its end. `touching`: a finger is dragging it. `dragged`: a
   // finger has, since it last settled. `closing`: the drag has asked to close
@@ -442,17 +460,17 @@ export function BottomSheet({
   };
   const moved = useEffectEvent(() => {
     seat();
-    // The pinned sheet's hand-off is undone once the finger is up (`settle`);
-    // it is the sheet's again when that has landed.
-    if (
-      sheetPinAfterQuiet({
-        pinned: pull.current.pinned,
-        touching: pull.current.touching,
-        dragged: pull.current.dragged,
-        pull: rawPull(),
-      }) === "unpin"
-    )
-      pin(false);
+    // The pinned sheet's hand-off is scrolled back as it happens, in the
+    // frames the scroll is already reporting. Left until the finger is up, the
+    // dock is still in motion under the sheet's next touch (the dock takes that
+    // drag and spends it on the hand-off, so the first swipe does nothing), and
+    // the jump back lands a frame ahead of the dock's own redraw (the sheet
+    // drops for a frame). The sheet is not freed here: the fling the hand-off
+    // started goes on after the finger is up, and would carry a freed sheet
+    // down and close it. `settle` frees it once the scroll is quiet.
+    // Guard: `sheetPull.test.ts`.
+    if (sheetUnwinds({ pinned: pull.current.pinned, pull: rawPull() }))
+      outerRef.current?.scrollToEnd({ animated: false });
     const now = pulled();
     const sinking = now > pull.current.last;
     pull.current.last = now;
@@ -520,6 +538,7 @@ export function BottomSheet({
     }).start(({ finished }) => {
       if (!finished) return;
       setMounted(false);
+      setSheetHeight(0);
       notifyClosed();
     });
   }, [progress, reduced, scroll, slideIn, visible]);
@@ -728,6 +747,9 @@ export function BottomSheet({
                 transform: [{ translateY }],
               },
             ]}
+            onLayout={(event) =>
+              setSheetHeight(event.nativeEvent.layout.height)
+            }
           >
             {/* Hidden from assistive tech rather than labelled: announcing
               "Drag down to close" is an instruction a screen reader cannot

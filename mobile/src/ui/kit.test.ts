@@ -127,3 +127,16 @@ describe("ChipRail", () => {
     );
   });
 });
+
+// Mutation: drop `lastStatIsAlone` from `StatGrid`, and a lone last stat sits
+// in half the row again.
+describe("StatGrid", () => {
+  it("gives a lone last stat the whole row", () => {
+    const source = readFileSync(
+      new URL("./StatGrid.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(source).toContain("lastStatIsAlone(stats)");
+    expect(source).toContain("loneLast && index === stats.length - 1");
+  });
+});

@@ -277,7 +277,7 @@ of the data, not an image bump. The upgrade is
 `infra/brain/postgres/major-upgrade.sh`, which `host/boot.sh` runs when
 `/data/postgres/PG_VERSION` is older than the pinned image's major. The only
 change to the host is the usual one: `brain_pg_image_tag` in `brain.auto.tfvars`.
-CI runs the path with 16 as the old major (`infra/brain/tests/e2e.sh` scenarios 14
+CI runs the path with 18 as the old major (`infra/brain/tests/e2e.sh` scenarios 14
 to 14c, and the image's own tests).
 
 **What the change that adopts the new major holds** (Dependabot's bump of the
@@ -295,13 +295,16 @@ sends you here):
   cluster untouched.
 - The workflows' Postgres service pins, which the same script keeps equal to the
   `FROM`.
-- The tests' layer: `postgres/tests/test.sh` (`UPIMG`, `IMG16`) and `tests/e2e.sh`
-  (`UP_IMAGE`, `PG16_IMAGE`) build the Dockerfile with `--build-arg OLD_MAJOR=16`
+- The tests' layer: `postgres/tests/test.sh` (`UPIMG`, `IMG18`) and `tests/e2e.sh`
+  (`UP_IMAGE`, `PG18_IMAGE`) build the Dockerfile with `--build-arg OLD_MAJOR=18`
   and use that image where old binaries are needed (to make old data and to
-  run the upgrade). Their `16` becomes the old major, and so does everything in
-  `test.sh` named for the majors: the new major in "upgraded 16 -> 18" and "the 18
-  server starts", the made-up older and newer versions (15 and 19) and the
-  "this image runs 18" grep.
+  run the upgrade). Their `18` becomes the old major, and so does everything in
+  `test.sh` named for the majors (`make18`, `row18`, the `18` in test and volume
+  names): the new major in "upgraded 18 -> 19" and "the 19
+  server starts", the made-up older and newer versions (17 and 20: the older one
+  a major the image has no binaries for) and the "this image runs 19" grep.
+  An old cluster made without checksums needs the old initdb's
+  `--no-data-checksums` from 18 on, where checksums are the default.
 - `docs/dev-setup.md`: a developer's old volume meets the entrypoint's refusal
   and runs `make reset`.
 

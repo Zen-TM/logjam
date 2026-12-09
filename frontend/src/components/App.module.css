@@ -85,9 +85,9 @@
   justify-content: center;
 }
 
-/* Mobile: lift above the peeked bottom sheet (~96px) during area selection. */
+/* Mobile: clear the tab bar during area selection. */
 @media (max-width: 768px) {
   .selectAllButtons {
-    bottom: calc(96px + 1rem);
+    bottom: calc(var(--bottom-nav-height) + var(--space-2));
   }
 }

@@ -1,4 +1,4 @@
-import { LEADERBOARD, navLabel, t } from "@logjam/shared";
+import { LEADERBOARD, NAV_MAP, NAV_MORE, navLabel, t } from "@logjam/shared";
 
 type StackRoute = { key: string; name: string; params?: object | undefined };
 type Param = (params: Record<string, unknown>) => string | undefined;
@@ -12,11 +12,11 @@ const param =
     typeof p[key] === "string" ? (p[key] as string) : undefined;
 
 const LABELS: Record<string, string | Param> = {
-  MapView: t`Map`,
+  MapView: NAV_MAP.label,
   PlaceList: navLabel("places"),
   TripList: navLabel("logs"),
   SavedHome: navLabel("saved"),
-  MoreHome: t`More`,
+  MoreHome: NAV_MORE.label,
   Inbox: navLabel("inbox"),
   Plans: navLabel("plans"),
   Plan: param("name"),

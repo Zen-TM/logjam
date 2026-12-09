@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConfirmCopy } from "@logjam/shared";
 import { Dialog } from "./Dialog";
@@ -94,6 +100,66 @@ describe("Dialog", () => {
       );
       fireEvent.click(screen.getByLabelText("Close"));
       expect(onClose).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("on a phone, Back", () => {
+    const discard: ConfirmCopy = {
+      confirmTitle: "Discard this thing?",
+      confirmBody: "Nothing you've entered is kept.",
+      confirmLabel: "Discard",
+      tone: "destructive",
+    };
+    const phone = () =>
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        media: query,
+        matches: query.includes("max-width"),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+    afterEach(async () => {
+      cleanup();
+      vi.unstubAllGlobals();
+      await settle();
+    });
+
+    // Mutation: drop `useBackLayer` from Dialog, or have it call `onClose`
+    // rather than `requestClose`.
+    it("asks what × asks, and keeps the form when the question is backed out of", async () => {
+      phone();
+      const onClose = vi.fn();
+      render(
+        <Dialog open title="Add a thing" onClose={onClose} discard={discard}>
+          body
+        </Dialog>,
+      );
+      await settle();
+      history.back();
+      await waitFor(() =>
+        expect(screen.getByText("Discard this thing?")).toBeTruthy(),
+      );
+      expect(onClose).not.toHaveBeenCalled();
+
+      history.back();
+      await waitFor(() =>
+        expect(screen.queryByText("Discard this thing?")).toBeNull(),
+      );
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByText("Add a thing")).toBeTruthy();
+    });
+
+    it("closes a form that holds nothing", async () => {
+      phone();
+      const onClose = vi.fn();
+      render(
+        <Dialog open title="Add a thing" onClose={onClose}>
+          body
+        </Dialog>,
+      );
+      await settle();
+      history.back();
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     });
   });
 

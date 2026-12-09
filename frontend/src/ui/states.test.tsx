@@ -154,6 +154,25 @@ describe("StatGrid presses only a stat that copies", () => {
   });
 });
 
+describe("StatGrid gives a lone last stat the whole row", () => {
+  const spans = (labels: string[]) => {
+    const { container } = render(
+      <StatGrid stats={labels.map((label) => ({ label, value: "1" }))} />,
+    );
+    return [...container.querySelectorAll("dl > div")].map((cell) =>
+      cell.hasAttribute("data-span"),
+    );
+  };
+
+  // Mutation: drop the `loneLast` term from `data-span`, and the last stat of
+  // an odd grid hangs off half a row.
+  it("spans only the last stat of an odd count", () => {
+    expect(spans(["a", "b", "c"])).toEqual([false, false, true]);
+    expect(spans(["a", "b"])).toEqual([false, false]);
+    expect(spans(["a"])).toEqual([true]);
+  });
+});
+
 describe("Button says why it is disabled", () => {
   it("stays focusable, does nothing on press and is described by the reason", () => {
     const onClick = vi.fn();

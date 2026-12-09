@@ -10,6 +10,13 @@
 // ground it says. Guard: mapZoom.test.ts.
 export const MAP_WORLD_PX_Z0 = 512;
 
+/**
+ * Where every fly-to to a single point ends on both clients: a place, a search
+ * result, a pasted coordinate. Guard: mapZoom.test.ts (a literal `zoom:` in a
+ * fly-to turns it red).
+ */
+export const FLY_TO_ZOOM = 16;
+
 const EQUATOR_METERS_PER_PIXEL_Z0 = 40075016.686 / MAP_WORLD_PX_Z0;
 
 /**

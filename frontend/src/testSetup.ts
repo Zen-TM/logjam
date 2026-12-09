@@ -19,6 +19,18 @@ globalThis.fetch = async (input: RequestInfo | URL) => {
   throw new TypeError(`unit test reached the network: ${url}`);
 };
 
+// jsdom has no matchMedia, and the kit's Dialog, Hero and SideSheet read the
+// phone-width query (`useBackLayer`). A desk by default; a test that wants a
+// phone stubs its own (`vi.stubGlobal`).
+if (typeof window !== "undefined")
+  window.matchMedia ??= (query: string) =>
+    ({
+      media: query,
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+
 /** Throws for any request since the last call, and forgets them. */
 export function assertNoNetwork(): void {
   const urls = reachedNetwork.splice(0);

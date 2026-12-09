@@ -9,7 +9,6 @@ import {
   COVERAGE_HATCH_URIS,
   COVERAGE_MIN_ZOOM,
   coverageFilter,
-  coverageNameOf,
   coverageOpacity,
   normalizeCarrier,
   OVERLAY_LEGENDS,
@@ -55,41 +54,6 @@ export function coverageLayerPaint(coverage: CoverageArchive): FillPaint {
 /** Drawn from `COVERAGE_MIN_ZOOM`, or a clip's own first zoom if that is deeper. */
 export function coverageMinZoom(layerMinZoom: number | undefined): number {
   return Math.max(layerMinZoom ?? 0, COVERAGE_MIN_ZOOM);
-}
-
-/**
- * "What is here?"'s coverage figure for a press at `point` (dp) and `at`
- * ([lng, lat], the same spot): the map's own query of the coverage layers
- * there, named for `carrier` by shared `coverageNameOf`, which drops the
- * polygons MapLibre Native returns for a point in one of their holes. Null
- * with no carrier or no coverage layer drawn.
- */
-export async function coverageAtTap(
-  map:
-    | {
-        queryRenderedFeatures(
-          point: [number, number],
-          options: { layers: string[] },
-        ): Promise<
-          readonly {
-            properties?: Record<string, unknown> | null;
-            geometry?: { type: string; coordinates?: unknown } | null;
-          }[]
-        >;
-      }
-    | null
-    | undefined,
-  point: [number, number],
-  at: readonly [number, number],
-  layers: readonly string[],
-  carrier: CarrierId | null,
-  coverage: CoverageArchive,
-): Promise<string | null> {
-  if (!map || !carrier || layers.length === 0) return null;
-  const features = await map.queryRenderedFeatures(point, {
-    layers: [...layers],
-  });
-  return coverageNameOf(coverage, features, carrier, at);
 }
 
 /**

@@ -13,7 +13,7 @@
 # on a CI runner or in a throwaway container, never on a real brain.
 # E2E_FAIL_FAST=1 stops at the first failure (for applying a mutation);
 # E2E_KEEP=1 leaves the host as it ends, for debugging (remove it by hand);
-# E2E_PREBUILT=1 skips the image builds (PG_IMAGE and API_IMAGE must exist), but not the 16 test layer, which is built from the
+# E2E_PREBUILT=1 skips the image builds (PG_IMAGE and API_IMAGE must exist), but not the 18 test layer, which is built from the
 # working tree's Dockerfile, not layered on PG_IMAGE;
 # E2E_MS_PORT and E2E_TLS_PORT move the two ports it publishes (default 56010
 # and 56011); the API listens on port 80 of the host, as on the brain.
@@ -49,7 +49,7 @@
 #   host/boot.sh: `[ "$repo_major" != "$want" ] || rm -f "$gate"` deleted (the old tag put back keeps the marker) [14]
 #   host/boot.sh: `[ ! -e "$gate" ] || die ...` deleted (a boot that cannot confirm a backup exits 0) [14b]
 #   host/release-agent.sh: not honouring the marker (its `[ ! -e "$gate" ] ||` line deleted) [14b]
-#   the test layer (setup): the UP_IMAGE build without `--build-arg OLD_MAJOR=16` (no 16 packages: the 16 database is not made) [14]
+#   the test layer (setup): the UP_IMAGE build without `--build-arg OLD_MAJOR=18` (no 18 packages: the 18 database is not made) [14]
 #   compose.yaml: the upgrade service's /data mount narrowed to /data/postgres (the swap cannot rename) [14]
 # shellcheck disable=SC2329,SC2317 # functions run through check and wait_for
 set -uo pipefail
@@ -193,23 +193,23 @@ if [ -z "${E2E_PREBUILT:-}" ]; then
   docker build -q -t "$PG_IMAGE" infra/brain/postgres > /dev/null || fatal "the Postgres image does not build"
   docker build -q -f api/Dockerfile --build-arg GIT_SHA=e2e -t "$API_IMAGE" . > /dev/null || fatal "the API image does not build"
 fi
-# The test layer scenario 14 needs: the Dockerfile built with OLD_MAJOR=16, which adds the previous major's packages
+# The test layer scenario 14 needs: the Dockerfile built with OLD_MAJOR=18, which adds the previous major's packages
 # that prod's image does not carry (a major upgrade adds them for its transition: docs/operations/brain.md); built from the
 # working tree even under E2E_PREBUILT. UP_IMAGE is the pinned image of an
-# upgrade, since boot.sh runs major-upgrade.sh in it and that needs the 16 binaries. PG16_IMAGE is the previous image
-# as far as the scenario needs it: the same with the 16 server first on PATH and PG_MAJOR=16, so the real
-# entrypoints and boot.sh make a real 16 database the way prod's was made. The next major's upgrade changes the 16 here.
-UP_IMAGE=brain-e2e-postgres:with-16
-PG16_IMAGE=brain-e2e-postgres:16
-docker build -q --build-arg OLD_MAJOR=16 -t "$UP_IMAGE" infra/brain/postgres > /dev/null || fatal "the test layer with the 16 packages does not build"
-printf 'FROM %s\nENV PG_MAJOR=16\nENV PATH=/usr/lib/postgresql/16/bin:%s\n' "$UP_IMAGE" "$(docker run --rm --entrypoint printenv "$PG_IMAGE" PATH)" |
-  docker build -q -t "$PG16_IMAGE" - > /dev/null || fatal "the 16 stand-in image does not build"
+# upgrade, since boot.sh runs major-upgrade.sh in it and that needs the 18 binaries. PG18_IMAGE is the previous image
+# as far as the scenario needs it: the same with the 18 server first on PATH and PG_MAJOR=18, so the real
+# entrypoints and boot.sh make a real 18 database the way prod's was made. The next major's upgrade changes the 18 here.
+UP_IMAGE=brain-e2e-postgres:with-18
+PG18_IMAGE=brain-e2e-postgres:18
+docker build -q --build-arg OLD_MAJOR=18 -t "$UP_IMAGE" infra/brain/postgres > /dev/null || fatal "the test layer with the 18 packages does not build"
+printf 'FROM %s\nENV PG_MAJOR=18\nENV PATH=/usr/lib/postgresql/18/bin:%s\n' "$UP_IMAGE" "$(docker run --rm --entrypoint printenv "$PG_IMAGE" PATH)" |
+  docker build -q -t "$PG18_IMAGE" - > /dev/null || fatal "the 18 stand-in image does not build"
 docker tag "$API_IMAGE" "$API_REPO:release-a"
 docker tag "$API_IMAGE" "$API_REPO:release-b"
 
 docker network create brain-e2e > /dev/null
 docker run -d --name brain-e2e-ministack --network brain-e2e -p "$MS_PORT:4566" \
-  -e SERVICES=s3,secretsmanager -e DEFAULT_REGION=ap-southeast-2 ministackorg/ministack:1.5.45@sha256:fff1ea43e5cfd65726fc76ddcfa1c0cf8ca05048ee00ef6c91a927e22d882e34 > /dev/null || fatal "MiniStack does not start"
+  -e SERVICES=s3,secretsmanager -e DEFAULT_REGION=ap-southeast-2 ministackorg/ministack:1.5.46@sha256:bdd080baba64f2062a512dac90398006460ce3a529b348681537a1c32efe36c0 > /dev/null || fatal "MiniStack does not start"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=host.docker.internal -addext subjectAltName=DNS:host.docker.internal \
   -keyout "$WORK/tls.key" -out "$WORK/tls.crt" 2> /dev/null
 cat > "$WORK/nginx.conf" <<EOF
@@ -644,7 +644,7 @@ reboot; new_disk
 r mkfs.ext4 -q -L brain-data "$LOOP"
 r mount "$LOOP" "$WORK/m"
 r mkdir -p "$WORK/m/postgres/base/1"
-echo 16 | r tee "$WORK/m/postgres/PG_VERSION" "$WORK/m/postgres/base/1/partial" > /dev/null
+echo 18 | r tee "$WORK/m/postgres/PG_VERSION" "$WORK/m/postgres/base/1/partial" > /dev/null
 r touch "$WORK/m/.setup-in-progress"
 r umount "$WORK/m"
 boot; rc=$?
@@ -710,7 +710,7 @@ sql logjam "create table e2e_secret (v text); insert into e2e_secret values ('e2
 canary_segment=$(sql logjam "select pg_walfile_name(pg_current_wal_lsn())")
 r /opt/brain/host/status.sh || bad "status.sh failed" # a fresh canary row
 # status.sh switched the segment with the canary; this row puts WAL in the next one, so that the switch below has
-# something to close (a switch of an empty segment does nothing, and on 18 nothing else writes into it for minutes).
+# something to close (a switch of an empty segment does nothing, and on 19 nothing else writes into it for minutes).
 sql logjam "insert into e2e_secret values ('e2e-tick')" > /dev/null
 want=$(sql logjam "select pg_walfile_name(pg_current_wal_lsn())")
 sql postgres "select pg_switch_wal()" > /dev/null
@@ -1017,7 +1017,7 @@ check "...and says nothing about one" not grep -q "taking a full backup" "$WORK/
 reboot
 
 # --- 14. a major upgrade --------------------------------------------------------------------------------------------------
-# Prod's database is 16 and the pinned image becomes 18: boot.sh upgrades it before anything starts, in a container of its
+# Prod's database is 18 and the pinned image becomes 19: boot.sh upgrades it before anything starts, in a container of its
 # own, keeps the old cluster, moves the stanza and takes a full backup before the API can start. Each part has a bucket of
 # its own, so the stanzas of the scenarios above do not mix in. The mutations are in the header.
 S="14 major upgrade"
@@ -1051,25 +1051,25 @@ s = json.load(sys.stdin)[0]
 b = s["backup"][-1]
 print(next(d["version"] for d in s["db"] if d["id"] == b["database"]["id"]))'; }
 api_created() { date -d "$(r docker inspect -f '{{.Created}}' "$(cid api)")" +%s; }
-make_16_database() { # <bucket>: bootstraps a 16 database on the 16 image in a new repository, then shuts the host down
+make_18_database() { # <bucket>: bootstraps an 18 database on the 18 image in a new repository, then shuts the host down
   aws s3 mb "s3://$1" > /dev/null
   brain_env BRAIN_BACKUP_BUCKET "$1"
-  brain_env BRAIN_PG_IMAGE "$PG16_IMAGE"
+  brain_env BRAIN_PG_IMAGE "$PG18_IMAGE"
   reboot; new_disk
   boot_limited; rc=$?
-  [ "$rc" = 0 ] || { tail -20 "$WORK/boot.log"; fatal "boot.sh did not bootstrap a 16 database (exit $rc)"; }
-  check "the 16 image bootstraps a 16 database" [ "$(pg_major)" = 16 ]
+  [ "$rc" = 0 ] || { tail -20 "$WORK/boot.log"; fatal "boot.sh did not bootstrap an 18 database (exit $rc)"; }
+  check "the 18 image bootstraps an 18 database" [ "$(pg_major)" = 18 ]
   sql logjam "create table e2e_upg as select g as n from generate_series(1, 500) g; create table _prisma_migrations (id int)" > /dev/null
   force_wal
-  cert16=$(fingerprint); fulls16=$(fulls)
+  cert18=$(fingerprint); fulls18=$(fulls)
   reboot
 }
 bootstrap_flag 1
-make_16_database e2e-backups-16a
+make_18_database e2e-backups-18a
 
 # The same major: nothing is upgraded and no container is started for it.
 boot_logged; rc=$?
-check "a 16 database on the 16 image starts as an existing one (exit $rc)" [ "$rc" = 0 ]
+check "an 18 database on the 18 image starts as an existing one (exit $rc)" [ "$rc" = 0 ]
 check "...in mode existing" [ "$(cat /run/brain/boot-mode)" = existing ]
 check "...with no upgrade container started" not ran_upgrade
 check "...and no word of an upgrade" not grep -qi upgrad "$WORK/boot.log"
@@ -1077,18 +1077,18 @@ reboot
 
 # An upgrade that cannot run fails the boot and starts nothing: here a directory in its way (it never replaces the old cluster).
 brain_env BRAIN_PG_IMAGE "$UP_IMAGE"
-r mount "$LOOP" "$WORK/m" && r mkdir "$WORK/m/postgres-16" && r umount "$WORK/m"
+r mount "$LOOP" "$WORK/m" && r mkdir "$WORK/m/postgres-18" && r umount "$WORK/m"
 point release-a; serving on
 boot_logged; rc=$?
 check "an upgrade that fails fails the boot (exit $rc)" [ "$rc" != 0 ]
 check "...saying so" grep -q "the major upgrade failed" "$WORK/boot.log"
 check "...boot mode failed" [ "$(cat /run/brain/boot-mode)" = failed ]
 check "...no Postgres and no API container" [ -z "$(cid postgres)$(cid api)" ]
-check "...and the 16 cluster is where it was" [ "$(r cat /data/postgres/PG_VERSION)" = 16 ]
-r rmdir /data/postgres-16
+check "...and the 18 cluster is where it was" [ "$(r cat /data/postgres/PG_VERSION)" = 18 ]
+r rmdir /data/postgres-18
 # The failed upgrade left the marker. The old tag put back finds the repository's newest backup of its own
 # major, clears the marker and lets the API start.
-brain_env BRAIN_PG_IMAGE "$PG16_IMAGE"
+brain_env BRAIN_PG_IMAGE "$PG18_IMAGE"
 reboot
 boot_logged; rc=$?
 check "the old tag put back after the failed upgrade boots (exit $rc)" [ "$rc" = 0 ]
@@ -1101,47 +1101,47 @@ reboot
 # The upgrade, with serving on so that the API's start is the last thing boot.sh does.
 boot_logged; rc=$?
 [ "$rc" = 0 ] || { tail -20 "$WORK/boot.log"; dump; }
-check "boot.sh upgrades a 16 database under the 18 image (exit $rc)" [ "$rc" = 0 ]
+check "boot.sh upgrades an 18 database under the 19 image (exit $rc)" [ "$rc" = 0 ]
 [ "$rc" = 0 ] || fatal "boot.sh did not upgrade"
 check "...in an upgrade container" ran_upgrade
-check "...and says so" grep -q "upgraded 16 -> 18" "$WORK/boot.log"
+check "...and says so" grep -q "upgraded 18 -> 19" "$WORK/boot.log"
 check "boot mode: upgraded" [ "$(cat /run/brain/boot-mode)" = upgraded ]
-check "the server is PostgreSQL 18" [ "$(pg_major)" = 18 ]
+check "the server is PostgreSQL 19" [ "$(pg_major)" = 19 ]
 check "the rows came across" [ "$(sql logjam 'select count(*) from e2e_upg')" = 500 ]
-check "the old cluster is kept at /data/postgres-16" [ "$(r cat /data/postgres-16/PG_VERSION)" = 16 ]
+check "the old cluster is kept at /data/postgres-18" [ "$(r cat /data/postgres-18/PG_VERSION)" = 18 ]
 check "...and no postgres.new is left" [ ! -e /data/postgres.new ]
-check "the same certificate" [ "$(fingerprint)" = "$cert16" ]
+check "the same certificate" [ "$(fingerprint)" = "$cert18" ]
 check "logjam_app still connects with the secret's password, verifying the name" app_connects
 check "the agent works" as_agent postgres -c 'update brain.canary set at = now()'
-check "the stanza knows both majors" [ "$(stanza_majors)" = "16 18" ]
+check "the stanza knows both majors" [ "$(stanza_majors)" = "18 19" ]
 check "the API's marker is gone once the backup is taken" [ ! -e /data/brain/backup-pending ]
-check "the WAL archive has the new id" bash -c "aws s3 ls s3://e2e-backups-16a/logjam/archive/logjam/ | grep -q 18-2/"
-check "a full backup was taken" [ "$(fulls)" = "$((fulls16 + 1))" ]
-check "...of the 18 database" [ "$(newest_major)" = 18 ]
+check "the WAL archive has the new id" bash -c "aws s3 ls s3://e2e-backups-18a/logjam/archive/logjam/ | grep -q 19-2/"
+check "a full backup was taken" [ "$(fulls)" = "$((fulls18 + 1))" ]
+check "...of the 19 database" [ "$(newest_major)" = 19 ]
 check "serving was on: the API is at the pointer's release" [ "$(api_tag)" = "$API_REPO:release-a" ]
 check "...and started after the backup finished, not before" [ "$(newest_full_stop)" -le "$(api_created)" ]
 r /opt/brain/host/status.sh || bad "status.sh failed"
 check "status.json says upgraded" [ "$(status_field boot_mode)" = upgraded ]
 
-# The restore drill on the new repository: its archive id is 18-2 and its newest backup is the 18 one.
+# The restore drill on the new repository: its archive id is 19-2 and its newest backup is the 19 one.
 serving off; agent
 r /opt/brain/host/status.sh || bad "status.sh failed"
 force_wal
-drill e2e-backups-16a -e AWS_CONTAINER_CREDENTIALS_FULL_URI=http://brain-e2e-creds/creds; rc=$?
+drill e2e-backups-18a -e AWS_CONTAINER_CREDENTIALS_FULL_URI=http://brain-e2e-creds/creds; rc=$?
 [ "$rc" = 0 ] || tail -20 "$WORK/drill.log"
 check "the restore drill passes on the upgraded repository (exit $rc)" [ "$rc" = 0 ]
 check "...and says ok" [ "$(drill_field ok)" = True ]
 
-# 18 data under the 16 image: refused before anything starts.
+# 19 data under the 18 image: refused before anything starts.
 fulls_after=$(fulls)
 reboot
-brain_env BRAIN_PG_IMAGE "$PG16_IMAGE"
+brain_env BRAIN_PG_IMAGE "$PG18_IMAGE"
 boot_logged; rc=$?
-check "18 data under the 16 image fails the boot (exit $rc)" [ "$rc" != 0 ]
-check "...saying to pin the image of 18 again" grep -q "pin the image of 18 again" "$WORK/boot.log"
+check "19 data under the 18 image fails the boot (exit $rc)" [ "$rc" != 0 ]
+check "...saying to pin the image of 19 again" grep -q "pin the image of 19 again" "$WORK/boot.log"
 check "...with no Postgres container started" [ -z "$(cid postgres)" ]
 check "...and no upgrade container run" not ran_upgrade
-check "...and the cluster untouched" [ "$(r cat /data/postgres/PG_VERSION)" = 18 ]
+check "...and the cluster untouched" [ "$(r cat /data/postgres/PG_VERSION)" = 19 ]
 brain_env BRAIN_PG_IMAGE "$UP_IMAGE"
 reboot
 
@@ -1153,43 +1153,43 @@ check "...with no upgrade container" not ran_upgrade
 check "...no extra full backup" [ "$(fulls)" = "$fulls_after" ]
 check "...and no word of an upgrade or a backup" not grep -qi 'upgrad\|full backup' "$WORK/boot.log"
 
-# The disk lost after the upgrade restores from the 18 backup, not the 16 one.
+# The disk lost after the upgrade restores from the 19 backup, not the 18 one.
 force_wal
 lose_disk
 boot_limited; rc=$?
 check "a blank disk after the upgrade restores (exit $rc)" [ "$rc" = 0 ]
-check "...boot mode restore, PostgreSQL 18" [ "$(cat /run/brain/boot-mode)/$(pg_major)" = restore/18 ]
+check "...boot mode restore, PostgreSQL 19" [ "$(cat /run/brain/boot-mode)/$(pg_major)" = restore/19 ]
 check "...with the rows" [ "$(sql logjam 'select count(*) from e2e_upg')" = 500 ]
-check "...and the same certificate" [ "$(fingerprint)" = "$cert16" ]
+check "...and the same certificate" [ "$(fingerprint)" = "$cert18" ]
 reboot
 
 # A database of the stanza's own major but another system id (a wrong disk or bucket) is not adopted: stanza-create stops it.
-# The repository is 16a's, whose stanza is at 18 at this point.
+# The repository is 18a's, whose stanza is at 19 at this point.
 S="14c a foreign cluster of the same major"
-aws s3 mb "s3://e2e-backups-18c" > /dev/null
-brain_env BRAIN_BACKUP_BUCKET e2e-backups-18c
+aws s3 mb "s3://e2e-backups-19c" > /dev/null
+brain_env BRAIN_BACKUP_BUCKET e2e-backups-19c
 new_disk
 boot_limited; rc=$?
-[ "$rc" = 0 ] || { tail -20 "$WORK/boot.log"; fatal "boot.sh did not bootstrap an 18 database (exit $rc)"; }
+[ "$rc" = 0 ] || { tail -20 "$WORK/boot.log"; fatal "boot.sh did not bootstrap a 19 database (exit $rc)"; }
 reboot
-brain_env BRAIN_BACKUP_BUCKET e2e-backups-16a
-listing=$(aws s3 ls "s3://e2e-backups-16a" --recursive | sort)
+brain_env BRAIN_BACKUP_BUCKET e2e-backups-18a
+listing=$(aws s3 ls "s3://e2e-backups-18a" --recursive | sort)
 boot_logged; rc=$?
-check "an 18 cluster against another cluster's 18 stanza fails the boot (exit $rc)" [ "$rc" != 0 ]
+check "a 19 cluster against another cluster's 19 stanza fails the boot (exit $rc)" [ "$rc" != 0 ]
 check "...at the stanza step, which says the database does not match" grep -q "do not match the database" "$WORK/boot.log"
 check "...not upgrading" not ran_upgrade
-check "...and the repository is untouched: no backup, no WAL, no changed stanza" [ "$(aws s3 ls "s3://e2e-backups-16a" --recursive | sort)" = "$listing" ]
+check "...and the repository is untouched: no backup, no WAL, no changed stanza" [ "$(aws s3 ls "s3://e2e-backups-18a" --recursive | sort)" = "$listing" ]
 reboot
 
 # An upgrade whose boot dies after it (the repository unreachable): the next boot finishes the stanza and the backup.
 S="14b a boot that dies after the upgrade"
-make_16_database e2e-backups-16b
+make_18_database e2e-backups-18b
 brain_env BRAIN_PG_IMAGE "$UP_IMAGE"
 brain_env BRAIN_BACKUP_BUCKET e2e-no-such-bucket
 serving on
 boot_logged; rc=$?
 check "an upgrade whose repository is unreachable fails the boot (exit $rc)" [ "$rc" != 0 ]
-check "...after upgrading: the server is PostgreSQL 18" [ "$(pg_major)" = 18 ]
+check "...after upgrading: the server is PostgreSQL 19" [ "$(pg_major)" = 19 ]
 check "...with no API" [ -z "$(cid api)" ]
 # The release timer runs whatever the boot did (it is only ordered after it): the marker keeps the API down.
 agent
@@ -1197,20 +1197,20 @@ check "the release agent starts no API while the repository has no backup of thi
 check "...and says why" grep -q "not starting the API" "$WORK/agent.log"
 # A repository that answers the stanza step but not the question after it (the shim fails the second `pgbackrest info`):
 # no backup of this major is confirmed, so the boot fails and the marker still keeps the API down.
-brain_env BRAIN_BACKUP_BUCKET e2e-backups-16b
+brain_env BRAIN_BACKUP_BUCKET e2e-backups-18b
 FAIL_INFO=2 boot_logged; rc=$?
 check "a boot that cannot confirm the newest backup's major fails (exit $rc)" [ "$rc" != 0 ]
-check "...saying no full backup is confirmed" grep -q "no full backup of PostgreSQL 18 is confirmed" "$WORK/boot.log"
+check "...saying no full backup is confirmed" grep -q "no full backup of PostgreSQL 19 is confirmed" "$WORK/boot.log"
 agent
 check "...and the release agent still starts no API" [ -z "$(cid api)" ]
 boot_logged; rc=$?
 [ "$rc" = 0 ] || tail -20 "$WORK/boot.log"
 check "the next boot succeeds (exit $rc)" [ "$rc" = 0 ]
 check "...without upgrading again" not ran_upgrade
-check "...the stanza follows the new major" [ "$(stanza_majors)" = "16 18" ]
-check "...it says the newest backup is the old major's" grep -q "newest backup is of PostgreSQL 16" "$WORK/boot.log"
-check "...a full backup was taken" [ "$(fulls)" = "$((fulls16 + 1))" ]
-check "...of the 18 database" [ "$(newest_major)" = 18 ]
+check "...the stanza follows the new major" [ "$(stanza_majors)" = "18 19" ]
+check "...it says the newest backup is the old major's" grep -q "newest backup is of PostgreSQL 18" "$WORK/boot.log"
+check "...a full backup was taken" [ "$(fulls)" = "$((fulls18 + 1))" ]
+check "...of the 19 database" [ "$(newest_major)" = 19 ]
 check "...and the API is up after it" [ "$(newest_full_stop)" -le "$(api_created)" ]
 check "...and the marker is gone" [ ! -e /data/brain/backup-pending ]
 serving off; agent

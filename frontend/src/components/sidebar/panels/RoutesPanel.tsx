@@ -22,7 +22,6 @@ import {
   WAY_IMPORT,
   WAY_KIND_WORDS,
   WAY_KINDS,
-  wayVerbIcon,
   t,
 } from "@logjam/shared";
 import type { TFriend, TPlace, TRoute, PlaceTrack } from "../../../placeUtils";
@@ -46,7 +45,8 @@ import {
   ErrorState,
   LoadingState,
 } from "../../../ui";
-import { wayVerbs, type WayVerbId } from "./wayActions";
+import { useShowOnMap } from "../showOnMap";
+import { wayVerbEntries, type WayVerbId } from "./wayActions";
 import {
   buildWays,
   wayKindCounts,
@@ -64,24 +64,6 @@ const KIND_IDENTITY: Record<WayKind, { icon: Glyph; hue: string }> = {
   route: { icon: "route", hue: "var(--hue-route)" },
   track: { icon: "track", hue: "var(--hue-track)" },
   import: { icon: "importedFile", hue: "var(--hue-import)" },
-};
-
-const VERB_ICON: Partial<Record<WayVerbId, Glyph>> = {
-  open: "route",
-  openPlace: "place",
-  logTrip: wayVerbIcon("logTrip"),
-  edit: "edit",
-  copy: "copy",
-  copyAndRemove: "moveCopy",
-  share: "shareFriend",
-  sendCopy: "send",
-  exportGpx: "export",
-  exportKml: "export",
-  download: "download",
-  rename: "edit",
-  // Not a bin: this drops the caller's own share and the owner keeps their row.
-  removeShare: "close",
-  delete: "delete",
 };
 
 /** Export is made in the browser, from the route's geometry already here. */
@@ -137,6 +119,7 @@ export default function RoutesPanel({
   onOpenWay: (way: WayItem, verb?: WayVerbId) => void;
   onOpenPlace: (placeId: string) => void;
 }): React.JSX.Element {
+  const showOnMap = useShowOnMap();
   // Session-scoped, like every other page's search: a query remembered for a
   // month reads as "my lines are missing" rather than as a favour.
   const [query, setQuery] = useStoredState(
@@ -240,11 +223,16 @@ export default function RoutesPanel({
    * is what lets one list serve both surfaces.
    */
   const entriesFor = (way: WayItem): MenuEntry[] =>
-    wayVerbs(way, "row").flatMap((verb, index, all) => {
-      const onSelect = () => {
-        switch (verb.id) {
+    wayVerbEntries(
+      way,
+      "row",
+      (id) => {
+        switch (id) {
           case "open":
             onOpenWay(way);
+            return;
+          case "show":
+            if (way.bounds) showOnMap?.({ kind: "bounds", bounds: way.bounds });
             return;
           case "openPlace":
             if (way.placeId) onOpenPlace(way.placeId);
@@ -256,24 +244,11 @@ export default function RoutesPanel({
             exportRoute(way, "kml");
             return;
           default:
-            onOpenWay(way, verb.id);
+            onOpenWay(way, id);
         }
-      };
-      const item: MenuEntry = {
-        id: verb.id,
-        label: verb.label,
-        ...(VERB_ICON[verb.id] ? { icon: VERB_ICON[verb.id] } : {}),
-        ...(verb.danger ? { danger: true } : {}),
-        onSelect,
-      };
-      // A rule above the verbs that END the user's relationship with the way,
-      // so the last step of parting with something is never adjacent to an
-      // ordinary one. Not keyed on `danger`: Remove belongs below the rule and
-      // destroys nothing (wayActions.ts).
-      return verb.separated && index > 0 && !all[index - 1].separated
-        ? [{ id: `${verb.id}-sep`, separator: true } as MenuEntry, item]
-        : [item];
-    });
+      },
+      showOnMap != null,
+    );
 
   const hero = (
     <Hero

@@ -20,6 +20,16 @@ describe("the save screen", () => {
     );
   });
 
+  // Mutation: drop the `overlays.data && loadsAreas` gate, and the empty list
+  // the screen starts with drops the map's transforms, which the map does not
+  // serve again: its sharpened areas draw nothing for the rest of the session.
+  it("serves the sharpened areas only once its list has loaded", () => {
+    expect(source).toMatch(
+      /if \(overlays\.data && loadsAreas\)\s*serveSharpenedArchives\(sharpenedAreas, areasEpoch\);/,
+    );
+    expect(source.match(/serveSharpenedArchives\(/g)).toHaveLength(1);
+  });
+
   // Mutations: build `canDownload` without the gate, or hard-code the gate's
   // connectivity, and a signed-in save goes ahead online without the areas
   // and without a word.
@@ -46,12 +56,14 @@ describe("the map", () => {
       /subscribeSharpenedAreas\(read\)/,
     );
   });
+});
 
+describe("the Terrain group", () => {
   // Mutation: pass `viewportBbox` to the hillshade or slope source again
   // (`viewport: viewportBbox` and its dependency), and every pan online
   // routes the layer over the world tier and writes its TileJSONs again.
   it("re-resolves the hillshade and slope on a pan only offline", () => {
-    const source = read("map/MapScreen.tsx");
+    const source = read("map/TerrainGroup.tsx");
     expect(source).toContain(
       'const terrainViewport = connectivity === "online" ? null : viewportBbox;',
     );

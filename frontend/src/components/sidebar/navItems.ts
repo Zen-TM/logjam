@@ -27,12 +27,12 @@ const PERSONAL_ITEMS: NavItem[] = WEB.filter(
 
 const ALL_ITEMS: NavItem[] = [...PAGE_ITEMS, ...PERSONAL_ITEMS];
 
-/** Narrow web's tab bar: Places · Trips · Ways · Plans · More. It has no Map
- *  tab (Logjam GPS does): a panel is a sheet over the map, so closing it is
- *  how a user gets there. */
+/** Narrow web's tabs between Map and More, as on Logjam GPS: Places · Trips ·
+ *  Ways. `NavRail` draws Map before them and More after (`NAV_MAP`,
+ *  `NAV_MORE`). */
 const TAB_ITEMS: NavItem[] = WEB.filter((item) => item.tab);
 
-/** The More menu, in `NAV`'s order: Inbox first, the badged item. */
+/** The More page's rows, in `NAV`'s order: Inbox, then Plans, the badged items. */
 const MORE_ITEMS: NavItem[] = WEB.filter((item) => !item.tab);
 
 export type NavPartition = {
@@ -45,7 +45,7 @@ export type NavPartition = {
 };
 
 /** Split the nav into rail items and More items. The 84px desktop rail holds
- *  all eight; narrow web holds four tabs beside More. */
+ *  all eight; narrow web holds three tabs between Map and More. */
 export function partitionNavItems(isNarrow: boolean): NavPartition {
   if (!isNarrow) {
     return {
@@ -61,23 +61,42 @@ export function partitionNavItems(isNarrow: boolean): NavPartition {
   };
 }
 
-/** Total badge count across the given items. Drives More's badge. */
-export function aggregateBadgeCount(
-  items: NavItem[],
-  counts: NavBadgeCounts,
-): number {
-  return items.reduce((sum, item) => sum + (counts[item.id] ?? 0), 0);
-}
+/** A narrow tab: Map and More are drawn by `NavRail`, the rest are `NAV`'s. */
+export type NavTab = "map" | "places" | "logs" | "ways" | "more";
 
-/** True when the open panel lives inside More, so More reads as selected. */
-export function isPanelInMore(
-  moreItems: NavItem[],
-  activePanel: PanelId | null,
-): boolean {
-  return moreItems.some((item) => item.id === activePanel);
-}
+/** The tab a page belongs to, which the tab bar lights: a detail page lights
+ *  the tab of the list it is opened from, a More destination lights More, and
+ *  the Map tab is lit with nothing open or a drawing tool's sheet peeked. A
+ *  `Record`, so a new panel has to say. */
+const TAB_OF: Record<PanelId, NavTab> = {
+  places: "places",
+  "place-detail": "places",
+  logs: "logs",
+  "trip-detail": "logs",
+  ways: "ways",
+  "way-detail": "ways",
+  plans: "more",
+  "plan-detail": "more",
+  friends: "more",
+  inbox: "more",
+  settings: "more",
+  account: "more",
+  more: "more",
+  "way-draw": "map",
+  measure: "map",
+};
 
-/** More's badge sums items that count different things (unread, invited). */
-export const MORE_BADGE_NOUN = "new";
+export const tabOf = (panel: PanelId | null): NavTab =>
+  panel === null ? "map" : TAB_OF[panel];
+
+/** The plans list as More's Plans row may read it: null until it has loaded,
+ *  and when the load failed with nothing to show, since a failed list is not an
+ *  empty one ("Nothing planned"). */
+export const plansForMore = <T>(
+  plans: readonly T[],
+  loaded: boolean,
+  error: string | null,
+): readonly T[] | null =>
+  loaded && !(error && plans.length === 0) ? plans : null;
 
 export const NAV_ITEMS_FOR_TEST = { ALL_ITEMS, PAGE_ITEMS, PERSONAL_ITEMS };

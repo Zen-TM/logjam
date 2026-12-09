@@ -1,9 +1,12 @@
-// Logjam GPS only: a plan kept on the phone and read without signal
+// Logjam GPS only, bar `tripPlansMoreSubtitle` (the More hub, both clients): a plan kept on the phone and read without signal
 // (mobile/DESIGN.md §8). Logjam Web is used at home and reads a plan live, so it has no copy to
 // age, mark changed or download (shared/DESIGN.md §14).
 import type { DateOnly, TripPlanSummary } from "../tripPlans.js";
 import {
+  sortTripPlans,
   tripPlanBucket,
+  tripPlanDatesLabel,
+  tripPlanIsDated,
   tripPlansBadgeCount,
   TRIP_PLANS_LIST,
 } from "./plans.js";
@@ -29,20 +32,35 @@ export const TRIP_PLAN_OFFLINE = {
 } as const;
 
 /**
- * The More hub's Plans row: what waits on the caller outranks what is coming
- * up. "1 waiting on you", "2 upcoming", "Nothing planned".
+ * The More hub's Plans row, both clients: the soonest dated plan still ahead
+ * (or under way), "Wollangambe trip · Sun 8 Nov"; "Nothing planned" with none,
+ * as in the Plans hero (`tripPlansHeroTitle`), which an undated plan does not
+ * count for either; nothing while an invite waits (its badge says so). Live
+ * state, never a count (shared/DESIGN.md §9).
  */
 export function tripPlansMoreSubtitle(
   plans: readonly TripPlanSummary[],
   today: DateOnly,
-): string {
-  const waiting = tripPlansBadgeCount(plans);
-  if (waiting > 0) return t`${waiting} waiting on you`;
-  const upcoming = plans.filter(
-    (plan) =>
-      plan.status === "active" && tripPlanBucket(plan, today) === "upcoming",
-  ).length;
-  return upcoming > 0
-    ? t`${upcoming} upcoming`
-    : TRIP_PLANS_LIST.copy.nothingPlanned;
+): string | undefined {
+  // What waits on the caller is the row's badge, never its subtitle
+  // (shared/DESIGN.md §9).
+  if (tripPlansBadgeCount(plans) > 0) return undefined;
+  const [next] = sortTripPlans(
+    plans.filter(
+      (plan) =>
+        plan.status === "active" &&
+        tripPlanIsDated(plan) &&
+        tripPlanBucket(plan, today) === "upcoming",
+    ),
+    "upcoming",
+  );
+  if (!next) return TRIP_PLANS_LIST.copy.nothingPlanned;
+  // The year follows `today`, not the wall clock, so the row and its test
+  // agree on a given day.
+  const dates = tripPlanDatesLabel(
+    next.startDate,
+    next.endDate,
+    Number(today.slice(0, 4)),
+  );
+  return t`${next.name} · ${dates}`;
 }

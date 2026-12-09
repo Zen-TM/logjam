@@ -18,6 +18,7 @@ import {
   gaugeAgo,
   gaugeDisplayName,
   gaugeFileNote,
+  gaugePageUrl,
   latestGaugeReading,
   gaugeStats,
   gaugeWeekCharts,
@@ -690,5 +691,21 @@ describe("a feed that is not New South Wales's", () => {
     ).toEqual([
       "Made Up River at Four: 4.50 ft and 1200 cfs on this trip, 4.50 ft and 1200 cfs now.",
     ]);
+  });
+});
+
+describe("gaugePageUrl", () => {
+  // Mutation: drop the `ppbm` id, and the link opens WaterNSW's front page.
+  it("names the station on WaterNSW's real-time page", () => {
+    expect(gaugePageUrl({ id: "212260" })).toBe(
+      "https://realtimedata.waternsw.com.au/water.stm?ppbm=212260&rs&1&rslf_org",
+    );
+  });
+
+  // Mutation: build the URL for any id, and a gauge of another feed links to
+  // a WaterNSW station that is not it.
+  it("has no page for a gauge that is not WaterNSW's", () => {
+    expect(gaugePageUrl({ id: "madeup09380000" })).toBeNull();
+    expect(gaugePageUrl({ id: "a&b" })).toBeNull();
   });
 });

@@ -318,8 +318,8 @@ export function TrackOptionsSheet({
           {/* The one row the two surfaces differ by, and it leads the list. */}
           {onShowOnMap && actions.locatable ? (
             <Row
-              title={t`Show on map`}
-              icon="map"
+              title={wayVerbLabel("show", "gps")}
+              icon={wayVerbIcon("show")}
               hue={assetHue.track}
               disabled={busy}
               onPress={() => {

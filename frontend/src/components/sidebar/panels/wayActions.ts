@@ -28,11 +28,18 @@
 //     other edits to that geometry rather than behind a menu that closes.
 //   * VISIBILITY is handled by the Layers overlays for these files, so a
 //     per-file switch on a detail page is unnecessary.
-import { WAY_SHARE_VERB, WAY_VERBS, wayVerbLabel } from "@logjam/shared";
+import {
+  WAY_SHARE_VERB,
+  WAY_VERBS,
+  wayVerbIcon,
+  wayVerbLabel,
+} from "@logjam/shared";
+import type { Glyph, MenuEntry } from "../../../ui";
 import type { WayItem, WayKind } from "./waysModel";
 
 export type WayVerbId =
   | "open"
+  | "show"
   | "openPlace"
   | "logTrip"
   | "edit"
@@ -86,9 +93,16 @@ const EXPORTABLE_KINDS: readonly WayKind[] = ["route"];
 export function wayVerbs(
   way: Pick<
     WayItem,
-    "kind" | "shared" | "placeId" | "viaPlace" | "hasOrigin" | "hasTrip"
+    | "kind"
+    | "shared"
+    | "placeId"
+    | "viaPlace"
+    | "hasOrigin"
+    | "hasTrip"
+    | "bounds"
   >,
   surface: WaySurface,
+  coversMap = false,
 ): WayVerb[] {
   const owned = !way.shared;
   // Shared WITH a share row of its own, so the user can drop it. A way reached
@@ -106,6 +120,9 @@ export function wayVerbs(
   // The one verb the two surfaces differ by: on the detail page you are
   // already looking at it.
   if (surface === "row") verbs.push(verb("open"));
+  // Where the page covers the map (a phone). A way with no extent has nothing
+  // to fit.
+  if (coversMap && way.bounds) verbs.push(verb("show"));
   if (way.placeId) verbs.push(verb("openPlace"));
   // A recorded track only, and the owner's: it is attached to the trip as a
   // copy of the file, which is the owner's to take. An import is somebody
@@ -150,6 +167,52 @@ export function wayVerbs(
   if (direct) verbs.push(verb("removeShare", { separated: true }));
   if (owned) verbs.push(verb("delete", { danger: true, separated: true }));
   return verbs;
+}
+
+/** Each verb's glyph, on every surface that draws one. */
+export const WAY_VERB_ICON: Partial<Record<WayVerbId, Glyph>> = {
+  open: "route",
+  show: wayVerbIcon("show"),
+  openPlace: "place",
+  logTrip: wayVerbIcon("logTrip"),
+  edit: "edit",
+  copy: "copy",
+  copyAndRemove: "moveCopy",
+  share: "shareFriend",
+  sendCopy: "send",
+  exportGpx: "export",
+  exportKml: "export",
+  download: "download",
+  rename: "edit",
+  // Not a bin: this drops the caller's own share and the owner keeps their row.
+  removeShare: "close",
+  delete: "delete",
+};
+
+/**
+ * `wayVerbs` as menu entries, a rule above the verbs that END the user's
+ * relationship with the way, so the last step of parting with something is
+ * never adjacent to an ordinary one. Not keyed on `danger`: Remove belongs
+ * below the rule and destroys nothing.
+ */
+export function wayVerbEntries(
+  way: Parameters<typeof wayVerbs>[0],
+  surface: WaySurface,
+  run: (id: WayVerbId) => void,
+  coversMap = false,
+): MenuEntry[] {
+  return wayVerbs(way, surface, coversMap).flatMap((verb, index, all) => {
+    const item: MenuEntry = {
+      id: verb.id,
+      label: verb.label,
+      ...(WAY_VERB_ICON[verb.id] ? { icon: WAY_VERB_ICON[verb.id] } : {}),
+      ...(verb.danger ? { danger: true } : {}),
+      onSelect: () => run(verb.id),
+    };
+    return verb.separated && index > 0 && !all[index - 1].separated
+      ? [{ id: `${verb.id}-sep`, separator: true } as MenuEntry, item]
+      : [item];
+  });
 }
 
 /**

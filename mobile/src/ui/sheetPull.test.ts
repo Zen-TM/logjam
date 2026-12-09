@@ -11,6 +11,7 @@ import {
   sheetRelease,
   sheetReseats,
   sheetSeated,
+  sheetUnwinds,
 } from "./sheetPull";
 
 describe("sheetRelease", () => {
@@ -242,6 +243,27 @@ describe("sheetPinAfterQuiet", () => {
   });
 });
 
+// The pinned hand-off scrolled back while it is taken, not after the finger is
+// up: a dock left down is in motion under the next touch, which takes it, so
+// the first swipe after scrolling back to the top does nothing; and the jump
+// back drops the sheet for a frame.
+describe("sheetUnwinds", () => {
+  it("scrolls back a hand-off a pinned drag has taken", () => {
+    expect(sheetUnwinds({ pinned: true, pull: 200 })).toBe(true);
+  });
+
+  it("leaves a pinned sheet that nothing has taken", () => {
+    expect(sheetUnwinds({ pinned: true, pull: 0.5 })).toBe(false);
+  });
+
+  // Red when the `pinned` condition is dropped: a drag that began at the top
+  // pulls the sheet down on purpose, and would be scrolled back under the
+  // finger.
+  it("never scrolls back a drag that is the sheet's own", () => {
+    expect(sheetUnwinds({ pinned: false, pull: 200 })).toBe(false);
+  });
+});
+
 describe("sheetPinAfterTouch", () => {
   it("pins a finger on scrolled content", () => {
     expect(
@@ -270,13 +292,28 @@ describe("sheetPinAfterTouch", () => {
 });
 
 // Red when BottomSheet stops asking the two decisions above, or acts on a
-// second finger.
+// second finger; or frees the sheet from a scroll event (`moved`) and not only
+// once the scroll is quiet (`settle`): a fling the hand-off started would then
+// carry it down and close it.
 it("BottomSheet takes the pin lifecycle from sheetPull and ignores a second finger", () => {
   const sheet = readFileSync(
     new URL("./BottomSheet.tsx", import.meta.url),
     "utf8",
   );
-  expect(sheet.match(/sheetPinAfterQuiet\(/g)?.length).toBe(2);
+  expect(sheet.match(/sheetPinAfterQuiet\(/g)?.length).toBe(1);
+  expect(sheet.match(/pin\(false\)/g)?.length).toBe(1);
   expect(sheet).toMatch(/sheetPinAfterTouch\(/);
   expect(sheet.match(/touches\.length > 1/g)?.length).toBe(2);
+});
+
+// Red when BottomSheet stops scrolling a pinned hand-off back from the scroll
+// events themselves (the undo then waits for the finger to lift).
+it("BottomSheet scrolls a pinned hand-off back as the scroll reports it", () => {
+  const sheet = readFileSync(
+    new URL("./BottomSheet.tsx", import.meta.url),
+    "utf8",
+  );
+  expect(sheet).toMatch(
+    /if \(sheetUnwinds\(\{ pinned: pull\.current\.pinned, pull: rawPull\(\) \}\)\)\s+outerRef\.current\?\.scrollToEnd\(\{ animated: false \}\)/,
+  );
 });

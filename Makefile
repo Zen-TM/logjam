@@ -208,7 +208,14 @@ _ministack-tf:
 
 _wait-healthy:
 	@echo "Waiting for Postgres..."
-	@until docker compose exec -T postgres pg_isready -U logjam > /dev/null 2>&1; do sleep 1; done
+	@# A container that exited (a data directory from an older major, say) never
+	@# becomes ready: stop with its log instead of waiting forever.
+	@until docker compose exec -T postgres pg_isready -U logjam > /dev/null 2>&1; do \
+		if [ "$$(docker compose ps -a --format '{{.State}}' postgres)" = exited ]; then \
+			docker compose logs --tail 10 postgres >&2; echo "Postgres exited: see its log above." >&2; exit 1; \
+		fi; \
+		sleep 1; \
+	done
 	@echo "Waiting for MiniStack..."
 	@until curl -sf http://localhost:4566/_localstack/health | grep -q '"s3": "available"' > /dev/null 2>&1; do sleep 2; done
 	@echo "Infra healthy."

@@ -4,7 +4,7 @@ import { isLanguage, type Language, t } from "./i18n.js";
 import { isUnits, type Units } from "./units.js";
 import {
   parseSlopeBands,
-  RASTER_TEMPLATE_DEFAULTS,
+  defaultSlopeBands,
   type SlopeBand,
 } from "./topoSettings.js";
 import {
@@ -465,12 +465,4 @@ export function normalizeUserUiPreferences(value: unknown): UserUiPreferences {
     slopeBands: defaultSlopeBands(),
     regions: normalizeRegionIds(undefined),
   };
-}
-
-/**
- * A fresh copy: a caller that edits it must not edit the template default.
- * Guard: `terrain.test.ts` ("hands out a copy of the defaults").
- */
-function defaultSlopeBands(): SlopeBand[] {
-  return RASTER_TEMPLATE_DEFAULTS.slope.bands.map((band) => ({ ...band }));
 }
