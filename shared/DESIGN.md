@@ -395,7 +395,8 @@ renumber.
 - **A count is a number, not a sentence; a zero is left out.**
 - **A value is never cut**: no coordinate shown as "150.3".
 - **Two numbers on one surface mean the same thing in the same unit.**
-- **Blank beats plausible-but-wrong**: no map data, no blurred guess.
+- **Blank beats plausible-but-wrong**: no map data, no blurred guess passed off
+  as saved (offline ground that is not saved is washed, §15).
 - **One place on a screen talks to the user.** Notices stack in one column.
 - **Anything that moves has a still version** for reduced motion.
 
@@ -498,4 +499,7 @@ renumber.
   `frontend/src/components/map/mapMarks.test.ts`.
 - **Map label sizes are `MAP_LABEL_SIZE`**, read by both clients. Logjam GPS's pin
   names follow the text size up to 1.5x. Guards: the same two tests.
-- **Offline, the map is blank outside offline maps.**
+- **Offline, the map shows what the phone holds and marks the rest**: saved
+  ground at full detail inside an outline, everything else washed with the page
+  colour over whatever the basemap can still draw (the bundled overview, a cached
+  tile). Nothing is hidden and nothing unsaved looks saved.

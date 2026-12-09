@@ -18,6 +18,8 @@ const config = getSentryExpoConfig(projectRoot, {
   enableSourceContextInDevelopment: false,
 });
 
+// The bundled overview map (src/map/basemap/overviewAsset.ts) is an asset.
+config.resolver.assetExts.push("pmtiles");
 config.watchFolders = [monorepoRoot];
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),
