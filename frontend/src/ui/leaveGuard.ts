@@ -2,7 +2,9 @@ import { useEffect } from "react";
 
 // How many forms hold unsaved work. The one listener asks the browser's own
 // "Leave site?" prompt while any does: Back off the site, reload and closing
-// the tab all lose that work. Guard: frontend/e2e/leaveGuard.spec.ts.
+// the tab all lose that work. Guards: frontend/e2e/leaveGuard.spec.ts for both
+// callers, the dialogs' (`Dialog`) and the route draft's (`App`), and
+// leaveGuard.test.tsx for the count.
 let holding = 0;
 
 const onBeforeUnload = (event: BeforeUnloadEvent) => {

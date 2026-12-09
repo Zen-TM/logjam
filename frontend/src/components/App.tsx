@@ -1632,11 +1632,14 @@ function App() {
     : routeDraft.points.length > 0;
 
   // The route editor is a map tool, not a Dialog, so it asks for itself.
-  useLeaveGuard(draftChanged);
   const [routeConfirm, setRouteConfirm] = useState<"cancel" | null>(null);
   const abandonRoute = abandonConfirm("route", !editingRouteId);
   const requestCancelRoute = () =>
     draftChanged ? setRouteConfirm("cancel") : cancelDrawingRoute();
+  // The browser asks too before a reload or a closed tab drops a route being
+  // drawn. Measure borrows `routeDraft` without `drawingRoute`, and its points
+  // are no work, as in the confirm above. Guard: e2e/leaveGuard.spec.ts.
+  useLeaveGuard(draftChanged && drawingRoute);
 
   // Any map-selection flow needs the page out of the way so the map is
   // tappable. A phone hides it (and drops a drawing tool's sheet to its peek)
