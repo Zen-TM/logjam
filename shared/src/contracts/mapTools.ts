@@ -35,6 +35,13 @@ export const MAP_TOOLS = [
     label: t`Add a place`,
   },
   {
+    id: "saveMap",
+    icon: "saveOffline",
+    label: t`Save an offline map`,
+    on: "gps",
+    reason: t`A saved map is for use with no signal, so it lives on the phone: Logjam Web is never used without a connection.`,
+  },
+  {
     id: "makeMap",
     icon: "pickArea",
     label: t`Make a map`,

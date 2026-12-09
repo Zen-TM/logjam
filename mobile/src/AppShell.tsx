@@ -454,12 +454,6 @@ function MapStackNav() {
             onOpenPlace={(placeId, name) =>
               navigation.navigate("MapPlaceDetail", { placeId, name })
             }
-            onOpenSaved={(category) =>
-              navigation.getParent()?.navigate("Saved", {
-                screen: "SavedHome",
-                params: { filter: category, nonce: Date.now() },
-              })
-            }
             onImportFile={() =>
               navigation.getParent()?.navigate("Saved", {
                 screen: "SavedHome",
