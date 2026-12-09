@@ -175,4 +175,31 @@ describe("the toast queue", () => {
     unmount();
     expect(heard).toHaveBeenCalledTimes(2);
   });
+
+  // Mutation: drop the `onDismissed` loop, and the screen that raised an Undo
+  // toast keeps its message state, which never clears.
+  it("drops every toast with an action and keeps the rest", () => {
+    const queue = createToastQueue();
+    const withAction = (text: string) =>
+      entry(text, {
+        message: {
+          text,
+          tone: "done",
+          nonce: 1,
+          action: { label: "Undo", onPress: () => {} },
+        },
+      });
+    const [undo1, plain, undo2] = [
+      withAction("one"),
+      entry("plain"),
+      withAction("two"),
+    ];
+    for (const each of [undo1, plain, undo2]) queue.publish(each);
+    queue.dropActions();
+    expect(queue.current()).toBe(plain);
+    expect(queue.queued()).toBe(0);
+    expect(undo1.onDismissed).toHaveBeenCalledTimes(1);
+    expect(undo2.onDismissed).toHaveBeenCalledTimes(1);
+    expect(plain.onDismissed).not.toHaveBeenCalled();
+  });
 });

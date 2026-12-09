@@ -54,6 +54,7 @@ export { SelectionMark } from "./SelectionMark";
 export { useBulkSelection } from "./useBulkSelection";
 export { useReducedMotion, useReducedMotionRef } from "./useReducedMotion";
 export { claimsHorizontalDrag } from "./toastSwipe";
+export { toastQueue } from "./toastStore";
 export { SearchField } from "./SearchField";
 export { TextField } from "./TextField";
 export { Field, FormStack } from "./Field";

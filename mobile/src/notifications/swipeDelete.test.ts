@@ -63,4 +63,31 @@ describe("the notification row's swipe", () => {
     expect(screen).toContain('{ name: "delete", label: t`Delete` }');
     expect(screen).toContain('actionName === "delete"');
   });
+
+  const shell = readFileSync(join(src, "AppShell.tsx"), "utf8");
+
+  // Mutation: read the badge from the cache alone (drop the `hidden()`
+  // argument), or drop the `subscribe`, and the More tab and the hub's Inbox
+  // row drop when the Undo toast ends instead of at the swipe, and come back
+  // late on Undo. What the count leaves out is held by notificationsCache.test.ts.
+  it("counts the More tab's badge without the swiped rows, as they change", () => {
+    expect(shell).toContain("getCachedUnreadCount(pendingDeletes.hidden())");
+    expect(shell).toContain("pendingDeletes.subscribe(refreshUnread)");
+  });
+
+  // Mutation: go back to one `undoToast` state, and a second swipe before React
+  // publishes the first toast replaces it: its row stays hidden until restart.
+  it("keeps one Undo toast per swipe, so none is lost", () => {
+    expect(screen).toContain("setUndoToasts((now) => [...now, ");
+    expect(screen).toContain("<Toast\n          key={ticket}");
+  });
+
+  // Mutation: filter Clear read's cache removal by the visible list again, and
+  // a read row swiped away in the Undo window is deleted by the server but not
+  // from the cache: Undo brings back a row that no longer exists.
+  it("clears read rows from the whole cache, hidden ones too", () => {
+    expect(screen).toContain(
+      "await removeCachedNotifications(\n        query.notifications.filter((n) => n.read)",
+    );
+  });
 });

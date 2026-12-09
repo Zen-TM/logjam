@@ -1,5 +1,6 @@
 import { removeCachedNotifications } from "../sync/notificationsCache";
 import { enqueueNotificationDelete } from "../sync/outbox";
+import { toastQueue } from "../ui";
 import { createPendingDeletes } from "./pendingDeletes";
 
 /** What a delete is: off the cache now, told to the server by the outbox. */
@@ -15,5 +16,12 @@ export async function commitNotificationDelete(ids: string[]): Promise<void> {
  */
 export const pendingDeletes = createPendingDeletes(commitNotificationDelete);
 
-export const stopPendingNotificationDeletesForWipe = () =>
-  pendingDeletes.clear();
+/**
+ * The tickets go first, so an Undo toast ending after this settles nothing; the
+ * toasts go with them, because an Undo that does nothing is a lie on screen.
+ */
+export async function stopPendingNotificationDeletesForWipe(): Promise<void> {
+  const cleared = pendingDeletes.clear();
+  toastQueue.dropActions();
+  await cleared;
+}

@@ -577,28 +577,27 @@ export function NotificationsScreen({
    * until the toast has gone, whatever screen is showing by then; each swipe
    * has its own toast, in order, so Undo undoes the one it sits on.
    */
-  const [undoToast, setUndoToast] = useState<{
-    message: ToastMessage;
-    ticket: number;
-  } | null>(null);
+  // One toast per ticket, kept in a list: a second swipe before React has
+  // published the first toast must not replace it, or the first row would stay
+  // hidden with no toast to end its ticket.
+  const [undoToasts, setUndoToasts] = useState<
+    { message: ToastMessage; ticket: number }[]
+  >([]);
   const swipeDelete = useCallback((n: TNotification) => {
     const ticket = pendingDeletes.hide([n.id]);
-    setUndoToast({
-      ticket,
-      message: {
-        text: plural(1, "Notification deleted.", "Deleted # notifications."),
-        tone: "done",
-        nonce: Date.now(),
-        action: {
-          label: t`Undo`,
-          onPress: () => pendingDeletes.undo(ticket),
-        },
+    const message: ToastMessage = {
+      text: plural(1, "Notification deleted.", "Deleted # notifications."),
+      tone: "done",
+      nonce: Date.now(),
+      action: {
+        label: t`Undo`,
+        onPress: () => pendingDeletes.undo(ticket),
       },
-    });
+    };
+    setUndoToasts((now) => [...now, { ticket, message }]);
   }, []);
-  const undoToastEnded = (ticket: number | undefined) => {
-    if (ticket === undefined) return;
-    setUndoToast((now) => (now?.ticket === ticket ? null : now));
+  const undoToastEnded = (ticket: number) => {
+    setUndoToasts((now) => now.filter((each) => each.ticket !== ticket));
     // The badge follows the cache write (`notifyMirrorChanged`), so nothing
     // here refreshes it: a settle after a sign-out must not reach the API.
     pendingDeletes.settle(ticket).catch((err) => {
@@ -657,9 +656,11 @@ export function NotificationsScreen({
     try {
       await clearReadNotifications();
       // The mirror follows the server: the read ones this phone holds
-      // go from the cache too, so they stay gone offline.
+      // go from the cache too, so they stay gone offline. From the whole
+      // cache, not the list: a swiped read row is hidden from the list but
+      // the server has just deleted it, and an Undo must not bring it back.
       await removeCachedNotifications(
-        notifications.filter((n) => n.read).map((n) => n.id),
+        query.notifications.filter((n) => n.read).map((n) => n.id),
       );
       clearSelection();
       onUnreadChanged?.();
@@ -668,7 +669,7 @@ export function NotificationsScreen({
       console.error(err);
       notify(CLEAR_READ_CONFIRM.failed, "error");
     }
-  }, [clearSelection, notifications, notify, onUnreadChanged, query]);
+  }, [clearSelection, notify, onUnreadChanged, query]);
 
   /**
    * Answer a notification's question, then let the refetch settle the row.
@@ -1291,10 +1292,13 @@ export function NotificationsScreen({
       </BottomSheet>
 
       <Toast message={toast} onDismissed={() => setToast(null)} />
-      <Toast
-        message={undoToast?.message ?? null}
-        onDismissed={() => undoToastEnded(undoToast?.ticket)}
-      />
+      {undoToasts.map(({ message, ticket }) => (
+        <Toast
+          key={ticket}
+          message={message}
+          onDismissed={() => undoToastEnded(ticket)}
+        />
+      ))}
     </View>
   );
 }

@@ -65,6 +65,20 @@ export function createToastQueue() {
       else current = entry;
       emit();
     },
+    /**
+     * Drop every toast that offers an action, showing or waiting: its action
+     * undoes something the wipe has just ended (`wipeLocalData.ts`). Each runs
+     * its `onDismissed`, as an ended toast does.
+     */
+    dropActions() {
+      const gone = [current, ...waiting].filter((held) => held?.message.action);
+      if (gone.length === 0) return;
+      const kept = waiting.filter((held) => !held.message.action);
+      waiting.splice(0, waiting.length, ...kept);
+      if (current?.message.action) current = waiting.shift() ?? null;
+      emit();
+      for (const held of gone) held?.onDismissed();
+    },
     /** The showing toast ended (timer, ×, swipe, its action): the next one shows. */
     dismiss() {
       const ended = current;
@@ -75,3 +89,6 @@ export function createToastQueue() {
     },
   };
 }
+
+/** The one queue behind the app's `ToastHost`. */
+export const toastQueue = createToastQueue();

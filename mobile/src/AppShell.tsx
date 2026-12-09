@@ -57,6 +57,7 @@ import {
 import { AccountStateProvider } from "./auth/AccountStateContext";
 import { languageToSend } from "./languageSetting";
 import type { AccountState } from "./auth/capabilities";
+import { pendingDeletes } from "./notifications/pendingNotificationDeletes";
 import { getCachedUnreadCount } from "./sync/notificationsCache";
 import { onMirrorChanged } from "./sync/syncDb";
 import { registerShellTriggers } from "./shellTriggers";
@@ -1202,7 +1203,7 @@ export function AppShell({
   // guaranteed-failing request on every mirror change.
   const refreshUnread = useCallback(() => {
     if (isGuest) return;
-    getCachedUnreadCount()
+    getCachedUnreadCount(pendingDeletes.hidden())
       .then((cached) => {
         if (cached !== null) {
           setUnreadCount(cached);
@@ -1219,7 +1220,14 @@ export function AppShell({
     refreshUnread();
     // A cache patch (mark-read, offline included) fires notifyMirrorChanged;
     // recompute the badge from the cache so it drops immediately.
-    return onMirrorChanged(refreshUnread);
+    const offMirror = onMirrorChanged(refreshUnread);
+    // A swipe-delete hides rows the cache still holds until its Undo toast
+    // ends; the badge drops with the swipe and returns on Undo.
+    const offSwipes = pendingDeletes.subscribe(refreshUnread);
+    return () => {
+      offMirror();
+      offSwipes();
+    };
   }, [refreshUnread]);
 
   if (userQuery.loading && !userQuery.data) return <LoadingState />;

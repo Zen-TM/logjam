@@ -20,7 +20,7 @@ import { Icon } from "./Icon";
 import { useReducedMotionRef } from "./useReducedMotion";
 import { useTabBarHeight } from "./tabBar";
 import { claimsHorizontalDrag, swipeDismisses } from "./toastSwipe";
-import { createToastQueue } from "./toastStore";
+import { toastQueue } from "./toastStore";
 
 export type ToastMessage = {
   text: string;
@@ -38,7 +38,7 @@ export type ToastMessage = {
 // the tab bar. A toast is therefore the same place whichever screen raised it,
 // and no screen or sheet can move it (`toastHost.test.ts`).
 const TOAST_MAX_WIDTH = 480;
-const queue = createToastQueue();
+const queue = toastQueue;
 
 /**
  * Transient status, centred above the tab bar: the outcome of an action the
