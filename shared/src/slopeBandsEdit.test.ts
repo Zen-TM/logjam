@@ -5,13 +5,12 @@ import {
   insertSlopeBand,
   nextSlopeBandsEdit,
   removeSlopeBand,
-  setSlopeScaleColour,
+  setSlopeScale,
   setSlopeThreshold,
   setSlopeUpper,
   slopeBoundaryError,
   slopeBoundaryRange,
   slopeScale,
-  SLOPE_SCALE_COLOURS,
 } from "./slopeBandsEdit.js";
 import {
   defaultSlopeBands,
@@ -77,14 +76,6 @@ describe("the scale", () => {
     );
   });
 
-  it("changes one end's colour and keeps its opacity", () => {
-    const next = setSlopeScaleColour(BANDS, "end", "#2563eb");
-    expect(slopeScale(next).end).toBe(
-      `#2563eb${slopeScale(BANDS).end.slice(7)}`,
-    );
-    expect(slopeScale(next).start).toBe(slopeScale(BANDS).start);
-  });
-
   // Mutation: return only the default ramp's colours (apply them to the
   // edited bands), and a reset leaves the intervals the user moved.
   it("resets to the shipped bands: intervals and colours", () => {
@@ -97,11 +88,6 @@ describe("the scale", () => {
     reset[0]!.fromDeg = 1;
     expect(RASTER_TEMPLATE_DEFAULTS.slope.bands[0]!.fromDeg).toBe(40);
   });
-
-  it("offers colours that are plain #rrggbb", () => {
-    for (const colour of SLOPE_SCALE_COLOURS)
-      expect(colour).toMatch(/^#[0-9a-f]{6}$/);
-  });
 });
 
 describe("the steepest colour", () => {
@@ -109,7 +95,7 @@ describe("the steepest colour", () => {
   it("is a choice only while there are two bands to paint along it", () => {
     expect(hasSlopeScaleEnd(BANDS)).toBe(true);
     expect(hasSlopeScaleEnd(BANDS.slice(0, 1))).toBe(false);
-    const one = setSlopeScaleColour(BANDS.slice(0, 1), "end", "#2563eb");
+    const one = setSlopeScale(BANDS.slice(0, 1), BANDS[0].colour, "#2563ebff");
     expect(one[0].colour).toBe(BANDS[0].colour);
   });
 });

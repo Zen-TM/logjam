@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hexToHsva, hsvaToHex, hueLabel, isHexRgba } from "./colour";
+import { hexToHsva, hsvaToHex, hueLabel, isHexRgba } from "./colourHsva.js";
 
 describe("colour arithmetic", () => {
   it("round-trips the stored form, opacity included", () => {

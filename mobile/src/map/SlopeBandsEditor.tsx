@@ -14,7 +14,7 @@ import {
   nextSlopeBandsEdit,
   removeSlopeBand,
   rgbaCssFromHex,
-  setSlopeScaleColour,
+  setSlopeScale,
   setSlopeThreshold,
   setSlopeUpper,
   slopeBandsError,
@@ -22,7 +22,6 @@ import {
   slopeBoundaryRange,
   slopeScale,
   defaultSlopeBands,
-  SLOPE_SCALE_COLOURS,
   type SlopeBand,
   type SlopeBandsEdit,
   t,
@@ -76,17 +75,17 @@ export function SlopeBandsEditor() {
       <ColourField
         icon="colour"
         label={t`Shallowest colour`}
-        palette={SLOPE_SCALE_COLOURS}
-        value={scale.start.slice(0, 7)}
-        onChange={(rgb) => setBands(setSlopeScaleColour(bands, "start", rgb))}
+        value={scale.start}
+        onChange={(colour) => setBands(setSlopeScale(bands, colour, scale.end))}
       />
       {hasSlopeScaleEnd(bands) ? (
         <ColourField
           icon="colour"
           label={t`Steepest colour`}
-          palette={SLOPE_SCALE_COLOURS}
-          value={scale.end.slice(0, 7)}
-          onChange={(rgb) => setBands(setSlopeScaleColour(bands, "end", rgb))}
+          value={scale.end}
+          onChange={(colour) =>
+            setBands(setSlopeScale(bands, scale.start, colour))
+          }
         />
       ) : null}
       <Button

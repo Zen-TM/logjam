@@ -1,8 +1,20 @@
-import { useState } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Modal,
+  PanResponder,
+  Platform,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  type AccessibilityActionEvent,
+} from "react-native";
 
 import {
+  controlSize,
   hitSlop,
+  inlineText,
   radius,
   scrim,
   spacing,
@@ -13,19 +25,30 @@ import {
 import { Icon, type Glyph } from "./Icon";
 import { IconButton } from "./IconButton";
 import { Row } from "./Row";
-import { t } from "@logjam/shared";
+import {
+  hexToHsva,
+  hsvaToHex,
+  hueLabel,
+  isHexRgba,
+  t,
+  type Hsva,
+} from "@logjam/shared";
 
 const SWATCH = 32;
 const CELL = 48;
+const THUMB = 20;
 
 /**
- * A colour chosen from a closed palette, as on Logjam Web (`ColourField`): the
- * label at the left, the colour as a filled disc at the right, and only the
- * disc presses. The palette is ALWAYS a floating card over the screen, opened
- * from that disc and closed by a choice, the ×, or a press outside it: never
- * an inline row of swatches pushing the form around it. The one kit component
- * for it; a screen that needs a colour from a palette uses this.
- * Guard: colourField.test.ts.
+ * A colour, as on Logjam Web (`ColourField`): the label at the left, the
+ * colour as a filled disc at the right, and only the disc presses. The choice
+ * is ALWAYS a floating card over the screen, opened from that disc and closed
+ * by the ×, a press outside it, or (from a palette) a choice: never an inline
+ * row of swatches pushing the form around it. The one kit component for it; a
+ * screen that needs a colour uses this. Guard: colourField.test.ts.
+ *
+ * With a `palette` the choice is one of a closed list. Without one it is any
+ * colour with opacity (`#RRGGBBAA`), for a topo's cartography: Logjam Web's
+ * plane, hue and opacity strips and hex field, applied as they move.
  *
  * The colour's NAME is the disc's accessible name ("Colour: Teal"): the disc
  * shows the colour, so words beside it would say the same thing twice.
@@ -50,9 +73,8 @@ export function ColourField({
   hue,
 }: {
   label: string;
-  /** The closed list to choose from. Logjam Web's `ColourField` takes the same
-   *  prop; its free colour with opacity (a topo's cartography) is web only. */
-  palette: readonly string[];
+  /** The closed list to choose from; without one, any `#RRGGBBAA` colour. */
+  palette?: readonly string[];
   value: string | undefined;
   onChange: (next: string) => void;
   /** What to CALL each colour, as its accessible name. Without one a swatch
@@ -79,14 +101,7 @@ export function ColourField({
           accessibilityLabel={`${label}: ${chosen}`}
           disabled={disabled}
           onPress={() => setOpen(true)}
-          right={
-            <View
-              style={[
-                styles.swatch,
-                { backgroundColor: value ?? "transparent" },
-              ]}
-            />
-          }
+          right={<Swatch colour={value} />}
         />
       ) : (
         <>
@@ -104,12 +119,7 @@ export function ColourField({
               disabled && styles.disabled,
             ]}
           >
-            <View
-              style={[
-                styles.swatch,
-                { backgroundColor: value ?? "transparent" },
-              ]}
-            />
+            <Swatch colour={value} />
           </Pressable>
         </>
       )}
@@ -135,30 +145,324 @@ export function ColourField({
                 onPress={() => setOpen(false)}
               />
             </View>
-            <View style={styles.grid}>
-              {palette.map((color) => (
-                <Pressable
-                  key={color}
-                  accessibilityRole="button"
-                  accessibilityLabel={nameOf?.(color) ?? color}
-                  accessibilityState={{ selected: color === value }}
-                  onPress={() => {
-                    setOpen(false);
-                    onChange(color);
-                  }}
-                  style={[styles.cell, color === value && styles.cellChosen]}
-                >
-                  <View style={[styles.swatch, { backgroundColor: color }]}>
-                    {color === value ? (
-                      <Icon idea="done" size={16} color={theme.onFill} />
-                    ) : null}
-                  </View>
-                </Pressable>
-              ))}
-            </View>
+            {palette ? (
+              <View style={styles.grid}>
+                {palette.map((color) => (
+                  <Pressable
+                    key={color}
+                    accessibilityRole="button"
+                    accessibilityLabel={nameOf?.(color) ?? color}
+                    accessibilityState={{ selected: color === value }}
+                    onPress={() => {
+                      setOpen(false);
+                      onChange(color);
+                    }}
+                    style={[styles.cell, color === value && styles.cellChosen]}
+                  >
+                    <View style={[styles.swatch, { backgroundColor: color }]}>
+                      {color === value ? (
+                        <Icon idea="done" size={16} color={theme.onFill} />
+                      ) : null}
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
+            ) : (
+              <FreePicker
+                label={label}
+                value={value ?? ""}
+                onChange={onChange}
+              />
+            )}
           </Pressable>
         </Pressable>
       </Modal>
+    </View>
+  );
+}
+
+/** The disc, over a checkerboard: the only way a translucent colour can show
+ *  that it is translucent. */
+function Swatch({ colour }: { colour: string | undefined }) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.swatch, styles.clip]}>
+      <Checker />
+      <View
+        style={[styles.fill, { backgroundColor: colour ?? "transparent" }]}
+      />
+    </View>
+  );
+}
+
+// The literal colours below (the grey checkerboard, the white-to-black plane,
+// the rainbow) are the colour SPACE being drawn, not the theme: they are what
+// the picker is a picture of, and must not change with the scheme.
+const CHECK = 8;
+const CHECK_COLOURS = ["#888888", "#cccccc"] as const;
+const HUE_STOPS = [
+  "#ff0000",
+  "#ffff00",
+  "#00ff00",
+  "#00ffff",
+  "#0000ff",
+  "#ff00ff",
+  "#ff0000",
+] as const;
+const PLANE_HEIGHT = 160;
+
+/** Squares enough to cover the card's widest strip; the parent clips them. */
+function Checker() {
+  const styles = useStyles();
+  return (
+    <View style={styles.fill} pointerEvents="none">
+      {Array.from({ length: 6 }, (_, row) => (
+        <View key={row} style={styles.checkRow}>
+          {Array.from({ length: 40 }, (_, col) => (
+            <View
+              key={col}
+              style={{
+                width: CHECK,
+                height: CHECK,
+                backgroundColor: CHECK_COLOURS[(row + col) % 2],
+              }}
+            />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Any colour with opacity: Logjam Web's free `ColourField`, for a finger. */
+function FreePicker({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const styles = useStyles();
+  const [hsva, setHsva] = useState<Hsva>(() => hexToHsva(value));
+  const [draft, setDraft] = useState(value);
+  // The last value emitted or received. Without it, the parent echoing a drag
+  // back as `value` would reset the plane mid-drag, and a hue of 0 and 360 (or
+  // any hue at zero saturation) would snap to whatever the round trip reads.
+  const committed = useRef(value);
+
+  useEffect(() => {
+    if (value === committed.current) return;
+    committed.current = value;
+    setHsva(hexToHsva(value));
+    setDraft(value);
+  }, [value]);
+
+  const change = (next: Hsva) => {
+    const hex = hsvaToHex(next);
+    committed.current = hex;
+    setHsva(next);
+    setDraft(hex);
+    onChange(hex);
+  };
+
+  const pure = hsvaToHex({ h: hsva.h, s: 100, v: 100, a: 1 });
+  const opaque = hsvaToHex({ ...hsva, a: 1 });
+  const commitDraft = () => {
+    if (isHexRgba(draft)) change(hexToHsva(draft.toLowerCase()));
+    else setDraft(value);
+  };
+
+  return (
+    <View style={styles.picker}>
+      <Track
+        style={[styles.plane, { backgroundColor: pure }]}
+        at={{ x: hsva.s / 100, y: 1 - hsva.v / 100 }}
+        onMove={(x, y) => change({ ...hsva, s: x * 100, v: (1 - y) * 100 })}
+        label={t`Saturation and brightness`}
+        valueText={t`Saturation ${Math.round(hsva.s)}%, brightness ${Math.round(hsva.v)}%`}
+        // One axis is the adjustable value; the other is a pair of actions.
+        step={(dir) =>
+          change({ ...hsva, s: Math.max(0, Math.min(100, hsva.s + dir * 10)) })
+        }
+        actions={[
+          {
+            name: "brighter",
+            label: t`Brighter`,
+            run: () => change({ ...hsva, v: Math.min(100, hsva.v + 10) }),
+          },
+          {
+            name: "darker",
+            label: t`Darker`,
+            run: () => change({ ...hsva, v: Math.max(0, hsva.v - 10) }),
+          },
+        ]}
+      >
+        <LinearGradient
+          style={styles.fill}
+          colors={["#ffffff", "#ffffff00"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+        />
+        <LinearGradient
+          style={styles.fill}
+          colors={["#00000000", "#000000"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+        />
+      </Track>
+      <Track
+        style={styles.strip}
+        at={{ x: hsva.h / 360, y: 0.5 }}
+        onMove={(x) => change({ ...hsva, h: x * 360 })}
+        label={t`Hue`}
+        valueText={hueLabel(hsva.h)}
+        step={(dir) =>
+          change({ ...hsva, h: Math.max(0, Math.min(360, hsva.h + dir * 15)) })
+        }
+      >
+        <LinearGradient
+          style={styles.fill}
+          colors={HUE_STOPS}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+        />
+      </Track>
+      <Track
+        style={styles.strip}
+        at={{ x: hsva.a, y: 0.5 }}
+        onMove={(x) => change({ ...hsva, a: x })}
+        label={t`Opacity`}
+        valueText={`${Math.round(hsva.a * 100)}%`}
+        step={(dir) =>
+          change({ ...hsva, a: Math.max(0, Math.min(1, hsva.a + dir * 0.1)) })
+        }
+      >
+        <Checker />
+        <LinearGradient
+          style={styles.fill}
+          colors={[`${opaque.slice(0, 7)}00`, opaque]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+        />
+      </Track>
+      <TextInput
+        style={styles.hex}
+        value={draft}
+        onChangeText={setDraft}
+        onBlur={commitDraft}
+        onSubmitEditing={commitDraft}
+        maxLength={9}
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        returnKeyType="done"
+        accessibilityLabel={t`${label}, as #RRGGBBAA`}
+      />
+    </View>
+  );
+}
+
+/**
+ * A surface a finger drags a thumb across, reporting where it is as 0–1 on
+ * each axis; to a screen reader, a slider stepped by swipes.
+ */
+function Track({
+  style,
+  at,
+  onMove,
+  label,
+  valueText,
+  step,
+  actions = [],
+  children,
+}: {
+  style: object | object[];
+  at: { x: number; y: number };
+  onMove: (x: number, y: number) => void;
+  label: string;
+  valueText: string;
+  step: (direction: 1 | -1) => void;
+  actions?: { name: string; label: string; run: () => void }[];
+  children: ReactNode;
+}) {
+  const styles = useStyles();
+  const box = useRef({ width: 1, height: 1, left: 0, top: 0 });
+  // Through a ref, and the responder built once: a new PanResponder swaps the
+  // handlers mid-drag and drops the gesture (SelectionFrame.tsx has the long
+  // version of why).
+  const onMoveRef = useRef(onMove);
+  useEffect(() => {
+    onMoveRef.current = onMove;
+  });
+  const responder = useMemo(() => {
+    const clamp = (n: number) => Math.max(0, Math.min(1, n));
+    const report = (pageX: number, pageY: number) => {
+      const { width, height, left, top } = box.current;
+      onMoveRef.current(
+        clamp((pageX - left) / width),
+        clamp((pageY - top) / height),
+      );
+    };
+    /* eslint-disable react-hooks/refs -- create() only stores the handlers; they read refs on touch, never during render */
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      // Where the track starts on the page, from the first touch: the touch's
+      // offset into it is `location`, and every move after is measured from
+      // the page so a finger that leaves the track keeps steering it.
+      onPanResponderGrant: ({ nativeEvent: e }) => {
+        box.current.left = e.pageX - e.locationX;
+        box.current.top = e.pageY - e.locationY;
+        report(e.pageX, e.pageY);
+      },
+      onPanResponderMove: ({ nativeEvent: e }) => report(e.pageX, e.pageY),
+    });
+    /* eslint-enable react-hooks/refs */
+  }, []);
+
+  return (
+    <View
+      {...responder.panHandlers}
+      onLayout={({ nativeEvent: { layout } }) => {
+        box.current.width = layout.width;
+        box.current.height = layout.height;
+      }}
+      style={[styles.clip, style]}
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ text: valueText }}
+      accessibilityActions={[
+        { name: "increment" },
+        { name: "decrement" },
+        ...actions.map(({ name, label: actionLabel }) => ({
+          name,
+          label: actionLabel,
+        })),
+      ]}
+      onAccessibilityAction={({ nativeEvent }: AccessibilityActionEvent) => {
+        const name = nativeEvent.actionName;
+        if (name === "increment") step(1);
+        else if (name === "decrement") step(-1);
+        else actions.find((a) => a.name === name)?.run();
+      }}
+    >
+      {/* Not touchable: a touch on the thumb or a gradient would measure
+          `location` from the child instead of the track. */}
+      <View style={styles.fill} pointerEvents="none">
+        {children}
+        <View
+          style={[
+            styles.thumb,
+            { left: `${at.x * 100}%`, top: `${at.y * 100}%` },
+          ]}
+        >
+          <View style={styles.thumbRing} />
+        </View>
+      </View>
     </View>
   );
 }
@@ -228,4 +532,38 @@ const useStyles = makeStyles((theme, textRole) => ({
     borderColor: "transparent",
   },
   cellChosen: { borderColor: theme.accent },
+  clip: { overflow: "hidden" },
+  fill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+  checkRow: { flexDirection: "row" },
+  picker: { gap: spacing(1.5) },
+  plane: { height: PLANE_HEIGHT, borderRadius: radius.sm },
+  strip: { height: controlSize.sm, borderRadius: controlSize.sm / 2 },
+  thumb: {
+    position: "absolute",
+    width: THUMB,
+    height: THUMB,
+    marginLeft: -THUMB / 2,
+    marginTop: -THUMB / 2,
+    borderRadius: THUMB / 2,
+    borderWidth: 1,
+    borderColor: "#000000",
+  },
+  // White inside black, so the ring shows on white as well as on black.
+  thumbRing: {
+    flex: 1,
+    borderRadius: THUMB / 2,
+    borderWidth: 2,
+    borderColor: "#ffffff",
+  },
+  hex: {
+    ...textRole.body,
+    ...Platform.select(inlineText.code),
+    color: theme.text,
+    backgroundColor: theme.field,
+    borderWidth: 1,
+    borderColor: theme.lineStrong,
+    borderRadius: radius.md,
+    minHeight: controlSize.lg,
+    paddingHorizontal: spacing(1.5),
+  },
 }));
