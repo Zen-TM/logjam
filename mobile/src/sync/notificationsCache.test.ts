@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getNotifications = vi.hoisted(() => vi.fn());
 const db = vi.hoisted(() => ({
@@ -6,15 +6,32 @@ const db = vi.hoisted(() => ({
   getAllAsync: vi.fn(async () => []),
   getFirstAsync: vi.fn(),
 }));
+const notifyMirrorChanged = vi.hoisted(() => vi.fn());
 vi.mock("../api/queries", () => ({ getNotifications }));
+vi.mock("react-native", () => ({
+  AppState: { addEventListener: () => ({ remove: () => {} }) },
+}));
+vi.mock("../offline/networkPolicy", () => ({
+  canRunNow: async () => true,
+}));
 vi.mock("./syncDb", () => ({
   getSyncDb: async () => db,
-  notifyMirrorChanged: vi.fn(),
+  notifyMirrorChanged,
+  withSyncTransaction: async (_db: unknown, task: () => Promise<unknown>) =>
+    task(),
 }));
 
-const { fetchAndCacheNotifications, getCachedUnreadCount } = await import(
-  "./notificationsCache"
-);
+const {
+  fetchAndCacheNotifications,
+  getCachedUnreadCount,
+  stopNotificationsForWipe,
+} = await import("./notificationsCache");
+
+beforeEach(() => {
+  db.runAsync.mockReset();
+  db.getFirstAsync.mockReset();
+  notifyMirrorChanged.mockReset();
+});
 
 describe("fetchAndCacheNotifications", () => {
   // Mutation: clear the cache before the fetch rather than in the write after it.
@@ -22,6 +39,43 @@ describe("fetchAndCacheNotifications", () => {
     getNotifications.mockRejectedValueOnce(new Error("offline"));
     await expect(fetchAndCacheNotifications()).rejects.toThrow("offline");
     expect(db.runAsync).not.toHaveBeenCalled();
+  });
+
+  // Mutation: drop the epoch check in writeCache, and an inbox fetched before
+  // sign-out is written back after the wipe, for the next account to read.
+  it("writes nothing when a sign-out wipe began during the fetch", async () => {
+    let answer!: (value: unknown) => void;
+    getNotifications.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const fetching = fetchAndCacheNotifications();
+    await stopNotificationsForWipe();
+    answer({ data: [{ id: "a", read: false }], total: 1 });
+    await fetching;
+    expect(db.runAsync).not.toHaveBeenCalled();
+    expect(notifyMirrorChanged).not.toHaveBeenCalled();
+  });
+
+  // Mutation: drop the stored-payload comparison, and every foreground wakes
+  // every screen listening for mirror changes to re-read for nothing.
+  it("writes and announces only a changed inbox", async () => {
+    const data = [{ id: "a", read: false }];
+    getNotifications.mockResolvedValue({ data, total: 1 });
+    db.getFirstAsync.mockResolvedValueOnce({
+      payload_json: JSON.stringify({ notifications: data, total: 1 }),
+    });
+    await fetchAndCacheNotifications();
+    expect(db.runAsync).not.toHaveBeenCalled();
+    expect(notifyMirrorChanged).not.toHaveBeenCalled();
+
+    db.getFirstAsync.mockResolvedValueOnce({
+      payload_json: JSON.stringify({ notifications: [], total: 0 }),
+    });
+    await fetchAndCacheNotifications();
+    expect(db.runAsync).toHaveBeenCalledTimes(2);
+    expect(notifyMirrorChanged).toHaveBeenCalledTimes(1);
   });
 });
 

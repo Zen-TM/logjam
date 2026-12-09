@@ -134,6 +134,12 @@ vi.mock("../notifications/pendingNotificationDeletes", () => ({
     return Promise.resolve();
   },
 }));
+vi.mock("../sync/notificationsCache", () => ({
+  stopNotificationsForWipe: () => {
+    record("stop:notifications");
+    return Promise.resolve();
+  },
+}));
 vi.mock("../plans/plansCache", () => ({
   stopPlansForWipe: () => {
     record("stop:plans");
@@ -305,6 +311,7 @@ describe("wipeAllLocalData", () => {
   // the sharpened areas' transforms would keep their presigned URLs.
   // Mutation: drop `stopPlansForWipe()` from the wipe, and a plan fetch
   // landing after sign-out writes the departing user's plan back; drop
+  // `stopNotificationsForWipe()`, and an inbox fetch does the same; drop
   // `stopPlaceRegistryForWipe()`, and a place-name copy fetched for the
   // departing account's region lands after the lapse; drop
   // `stopWeatherMapForWipe()`, and a kept run lands after the delete; drop
@@ -323,6 +330,7 @@ describe("wipeAllLocalData", () => {
       "stop:sharpened",
       "stop:sharpened-areas",
       "stop:plans",
+      "stop:notifications",
       "stop:notification-deletes",
       "stop:placeregistry",
     ]) {

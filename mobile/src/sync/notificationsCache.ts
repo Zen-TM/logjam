@@ -6,10 +6,12 @@
 // PRIVACY: notification payloads carry place references (ids only by the
 // push-payload rule, but titles/names may appear) — app-private, behind the
 // app lock, never logged.
+import { AppState } from "react-native";
 import type { TNotification } from "../api/types";
 import { getNotifications } from "../api/queries";
 import { tallyNotifications } from "@logjam/shared";
-import { getSyncDb, notifyMirrorChanged } from "./syncDb";
+import { canRunNow } from "../offline/networkPolicy";
+import { getSyncDb, notifyMirrorChanged, withSyncTransaction } from "./syncDb";
 
 export type NotificationsCache = {
   notifications: TNotification[];
@@ -17,24 +19,47 @@ export type NotificationsCache = {
   fetchedAt: string;
 };
 
+// The sign-out wipe bumps this, so a GET in flight across it cannot write the
+// departing user's inbox back after the wipe (ADR 0006: the wipe stops the
+// producers before it deletes). Read before the GET, checked inside the
+// write's transaction, which the wipe's shares.
+let epoch = 0;
+
+/** Called by the sign-out wipe (`offline/wipeLocalData.ts`). */
+export async function stopNotificationsForWipe(): Promise<void> {
+  epoch += 1;
+}
+
 async function writeCache(
   notifications: TNotification[],
   total: number | null,
+  began = epoch,
 ): Promise<void> {
   const db = await getSyncDb();
-  // Single-row cache: replace wholesale.
-  await db.runAsync("DELETE FROM notifications_cache");
-  await db.runAsync(
-    "INSERT INTO notifications_cache (fetched_at, payload_json) VALUES (?, ?)",
-    new Date().toISOString(),
-    JSON.stringify({ notifications, total }),
-  );
-  // EVERY write announces itself, the fetch included. AppShell recomputes the
-  // badge from this cache, and only on this signal — without notifying on
+  const payload = JSON.stringify({ notifications, total });
+  const changed = await withSyncTransaction(db, async () => {
+    if (began !== epoch) return false;
+    // A refresh that brings back what is already here writes nothing, so it
+    // wakes none of the screens listening for mirror changes.
+    const stored = await db.getFirstAsync<{ payload_json: string }>(
+      "SELECT payload_json FROM notifications_cache LIMIT 1",
+    );
+    if (stored?.payload_json === payload) return false;
+    // Single-row cache: replace wholesale.
+    await db.runAsync("DELETE FROM notifications_cache");
+    await db.runAsync(
+      "INSERT INTO notifications_cache (fetched_at, payload_json) VALUES (?, ?)",
+      new Date().toISOString(),
+      payload,
+    );
+    return true;
+  });
+  // EVERY change announces itself, the fetch's included. AppShell recomputes
+  // the badge from this cache, and only on this signal — without notifying on
   // fetch, a refresh bringing back a different read state would update the list
   // and leave the tab badge on the old number. One notify beside the one write
   // is what keeps the two agreeing.
-  notifyMirrorChanged();
+  if (changed) notifyMirrorChanged();
 }
 
 export async function readNotificationsCache(): Promise<NotificationsCache | null> {
@@ -102,6 +127,7 @@ async function pendingInboxOps(): Promise<{
  * fetch must NOT wipe a good cache (notificationsCache.test.ts).
  */
 export async function fetchAndCacheNotifications(): Promise<NotificationsCache> {
+  const began = epoch;
   const { data, total } = await getNotifications();
   const pending = await pendingInboxOps();
   const notifications = data
@@ -115,7 +141,7 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
     total === null
       ? null
       : Math.max(notifications.length, total - stillDeleting);
-  await writeCache(notifications, adjustedTotal);
+  await writeCache(notifications, adjustedTotal, began);
   return {
     notifications,
     total: adjustedTotal,
@@ -123,17 +149,40 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
   };
 }
 
+/**
+ * Refreshes the cache whenever Logjam GPS comes to the front, as the plans poll
+ * does, so the tab badge counts what arrived since the inbox was last opened.
+ * Apart from the sync cycle on purpose: that runs after every edit, and this
+ * is the whole inbox each time.
+ */
+export function registerInboxRefresh(): () => void {
+  const run = () => void refreshNotificationsCache();
+  const subscription = AppState.addEventListener("change", (state) => {
+    if (state === "active") run();
+  });
+  run();
+  return () => subscription.remove();
+}
+
+/** A best-effort refresh, if the connection rule allows: a failed one leaves
+ * the cache as it was. */
+export async function refreshNotificationsCache(): Promise<void> {
+  if (await canRunNow("sync"))
+    await fetchAndCacheNotifications().catch(() => {});
+}
+
 /** Unread count derived from the cache — drives the inbox tab badge so it
  * drops immediately on a (possibly offline) mark-read and stays correct
- * offline. Null when no cache exists yet (first launch, inbox never opened);
- * callers fall back to the server count then.
+ * offline. Null when no cache exists yet (before the first refresh lands:
+ * first launch, or never online since); callers fall back to the server count
+ * then.
  *
  * ONE BULK SHARE IS ONE UNREAD THING, not the twelve rows it created
  * (`tallyNotifications`) — the badge has to mean what the list shows, and the
  * list collapses a batch to a single row. Note the server fallback above cannot:
  * `GET /notifications/unread-count` counts rows and knows nothing about
- * batches. It is only ever used before the first inbox fetch, and the first
- * fetch replaces it.
+ * batches. It is only ever used before the first fetch, and the first fetch
+ * replaces it.
  *
  * `hidden` is the rows a swipe has taken off the list but not yet deleted
  * (`pendingDeletes.hidden()`): the badge leaves them out, as the list does. */

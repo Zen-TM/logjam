@@ -18,7 +18,6 @@ import { canRunNow } from "../offline/networkPolicy";
 import { runDeltaPull, SyncApplyError } from "./deltaPull";
 import { flushOutbox } from "./flush";
 import { syncThumbnailCache } from "./mediaCache";
-import { fetchAndCacheNotifications } from "./notificationsCache";
 import { sweepTrackBackups } from "../tracks/trackBackup";
 import { upgradeTrackClimbs } from "../tracks/trackClimb";
 import { setMutationSyncHandler } from "./mediaSyncBridge";
@@ -158,10 +157,6 @@ async function runCycleOnce(): Promise<void> {
   // Eager thumbnail cache: best-effort — an offline-again failure
   // must not mark the whole cycle failed (rows retry next pass).
   await syncThumbnailCache().catch(() => {});
-  // The inbox is outside the delta protocol, and the More tab badge counts its
-  // cache: without this the badge waits for the inbox to be opened before it
-  // counts a notification that arrived since. Best-effort, as the cache above.
-  await fetchAndCacheNotifications().catch(() => {});
   await clearSyncStateValue(APPLY_FAILED_KEY);
   setStatus({
     state: "idle",
