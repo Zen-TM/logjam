@@ -27,13 +27,21 @@ describe("the lists Logjam GPS polls", () => {
         .set({ ...AUTH, "If-None-Match": etag });
       expect(again.status).toBe(304);
       expect(again.text).toBe("");
-      // The total is a header the ETag does not cover; Logjam GPS reads it
-      // off the 304 (`apiFetchIfChanged`).
-      expect(again.headers["x-total-count"]).toBe(
-        first.headers["x-total-count"],
-      );
     },
   );
+
+  // Mutation: stop sending X-Total-Count on the inbox, or send it only on a
+  // 200. It is a header the ETag does not cover, so Logjam GPS reads it off
+  // the 304 (`apiFetchIfChanged`).
+  it("sends the inbox's total on a 304 too", async () => {
+    const first = await request(API_URL).get("/notifications").set(AUTH);
+    expect(first.headers["x-total-count"]).toBeDefined();
+    const again = await request(API_URL)
+      .get("/notifications")
+      .set({ ...AUTH, "If-None-Match": first.headers.etag });
+    expect(again.status).toBe(304);
+    expect(again.headers["x-total-count"]).toBe(first.headers["x-total-count"]);
+  });
 
   // Mutation: an ETag over something other than the body (a constant, a
   // route-level cache), and a phone keeps an inbox the server has moved on from.

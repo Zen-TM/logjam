@@ -2,9 +2,9 @@
 // deliberately NOT in the delta protocol — they're refetch-and-cache. The
 // last GET /notifications response is stored, with its ETag and the queued
 // inbox ops replayed over it, so the inbox renders offline; a live fetch
-// refreshes it and the cache follows. Opening the inbox
-// fetches, and so do launch, each return to the foreground and each push that
-// arrives while Logjam GPS is open (`registerInboxRefresh`), for the tab badge.
+// refreshes it and the cache follows. Opening the inbox fetches, and so do
+// launch, each return to the foreground and each push that arrives while
+// Logjam GPS is open (`registerInboxRefresh`), for the tab badge.
 //
 // PRIVACY: notification payloads carry place references (ids only by the
 // push-payload rule, but titles/names may appear) — app-private, behind the
@@ -22,7 +22,8 @@ export type NotificationsCache = {
   total: number | null;
   fetchedAt: string;
   /** The ETag of the response this copy came from; null once a patch has
-   *  changed it here, so the next fetch is a full one. */
+   *  changed it here or a queued op was replayed over it, so the next fetch
+   *  is a full one. */
   etag: string | null;
 };
 
@@ -144,18 +145,25 @@ async function pendingInboxOps(): Promise<{
 export async function fetchAndCacheNotifications(): Promise<NotificationsCache> {
   const began = epoch;
   const sent = (await readNotificationsCache())?.etag ?? null;
-  const fresh = await getNotifications(sent);
+  let fresh = await getNotifications(sent);
   let data = fresh.data;
-  let etag = fresh.etag;
+  let total = fresh.total;
   if (data === null) {
     // A 304: the copy is still the server's answer, and it goes through the
-    // same replay as a fresh one. Read again, not before the request: a patch
-    // made while it was out is in this copy, and dropped the ETag.
+    // same replay as a fresh one. Unless it changed while the request was out
+    // (a patch, which dropped the ETag, or a wipe): then the whole list after
+    // all, rather than a reply about a copy that is no longer here.
     const copy = await readNotificationsCache();
-    data = copy?.notifications ?? [];
-    etag = copy?.etag === sent ? sent : null;
+    if (copy !== null && copy.etag === sent) {
+      data = copy.notifications;
+      total = fresh.total ?? copy.total;
+    } else {
+      fresh = await getNotifications(null);
+      data = fresh.data ?? [];
+      total = fresh.total;
+    }
   }
-  const { total } = fresh;
+  const { etag } = fresh;
   const pending = await pendingInboxOps();
   const notifications = data
     .filter((notification) => !pending.deleted.has(notification.id))
@@ -168,9 +176,10 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
     total === null
       ? null
       : Math.max(notifications.length, total - stillDeleting);
-  // A copy the replay changed is no longer the response its ETag names: kept,
-  // a queued op that never reaches the server (refused, or discarded from
-  // Sync issues) would stay on screen, since every later refresh is a 304.
+  // A copy with a queued op replayed over it (a row it drops, or any read
+  // flag) is no longer the response its ETag names: kept, an op that never
+  // reaches the server (refused, or discarded from Sync issues) would stay on
+  // screen, since every later refresh is a 304.
   const kept = stillDeleting === 0 && pending.read.size === 0 ? etag : null;
   await writeCache(notifications, adjustedTotal, began, kept);
   return {

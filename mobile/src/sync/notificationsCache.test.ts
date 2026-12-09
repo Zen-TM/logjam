@@ -147,9 +147,9 @@ describe("fetchAndCacheNotifications", () => {
     });
   });
 
-  // Mutation: replay a 304 over the copy read before the request, and a patch
+  // Mutation: answer a 304 from the copy read before the request, and a patch
   // made while it was out is undone, with the ETag it dropped restored.
-  it("replays a 304 over the copy as it is after the request", async () => {
+  it("asks for the whole inbox when the copy changed while a 304 was out", async () => {
     const row = (read: boolean, etag: string | null) => ({
       fetched_at: "2026-01-01T00:00:00Z",
       payload_json: JSON.stringify({
@@ -161,10 +161,39 @@ describe("fetchAndCacheNotifications", () => {
     db.getFirstAsync
       .mockResolvedValueOnce(row(false, 'W/"1"'))
       .mockResolvedValue(row(true, null));
-    getNotifications.mockResolvedValue({ data: null, total: 1, etag: 'W/"1"' });
+    getNotifications
+      .mockResolvedValueOnce({ data: null, total: 1, etag: 'W/"1"' })
+      .mockResolvedValueOnce({
+        data: [{ id: "a", read: true }],
+        total: 1,
+        etag: 'W/"2"',
+      });
     const result = await fetchAndCacheNotifications();
-    expect(result.notifications).toEqual([{ id: "a", read: true }]);
-    expect(result.etag).toBeNull();
+    expect(getNotifications).toHaveBeenLastCalledWith(null);
+    expect(result).toMatchObject({
+      notifications: [{ id: "a", read: true }],
+      etag: 'W/"2"',
+    });
+  });
+
+  // Mutation: drop the `stillDeleting === 0` half of the ETag rule, and a
+  // queued delete that never reaches the server keeps its row off screen.
+  it("drops the ETag when a queued delete took a row out", async () => {
+    getNotifications.mockResolvedValue({
+      data: [
+        { id: "a", read: false },
+        { id: "b", read: false },
+      ],
+      total: 2,
+      etag: 'W/"1"',
+    });
+    db.getAllAsync.mockResolvedValueOnce([{ op: "delete", entity_id: "a" }]);
+    await fetchAndCacheNotifications();
+    expect(JSON.parse(insertedPayload())).toEqual({
+      notifications: [{ id: "b", read: false }],
+      total: 1,
+      etag: null,
+    });
   });
 });
 

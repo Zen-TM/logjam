@@ -216,13 +216,12 @@ export async function apiFetchWithTotal<T>(
 
 /**
  * A GET whose `data` is null when the body would be the one `etag` names: the
- * server's 304, an empty body for a poll that found nothing new. `total` is
- * read either way: X-Total-Count is a header, which the ETag does not cover,
- * and Express sends it on a 304 too. The
- * API's Express sends a weak ETag with every JSON response and answers
- * If-None-Match by default (guard: api/src/__tests__/conditionalGets.test.ts).
- * The caller keeps the ETag with its copy, so the two cannot belong to
- * different responses.
+ * server's 304, an empty body for a poll that found nothing new. The API's
+ * Express sends a weak ETag with every JSON response and answers If-None-Match
+ * by default, and X-Total-Count, a header the ETag does not cover, rides on
+ * the 304 too, so `total` is read either way (guard:
+ * api/src/__tests__/conditionalGets.test.ts). The caller keeps the ETag with
+ * its copy, so the two cannot belong to different responses.
  */
 export async function apiFetchIfChanged<T>(
   path: string,
