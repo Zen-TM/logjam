@@ -58,7 +58,10 @@ import { AccountStateProvider } from "./auth/AccountStateContext";
 import { languageToSend } from "./languageSetting";
 import type { AccountState } from "./auth/capabilities";
 import { pendingDeletes } from "./notifications/pendingNotificationDeletes";
-import { getCachedUnreadCount } from "./sync/notificationsCache";
+import {
+  getCachedUnreadCount,
+  registerInboxRefresh,
+} from "./sync/notificationsCache";
 import { onMirrorChanged } from "./sync/syncDb";
 import { registerShellTriggers } from "./shellTriggers";
 import { registerSyncTriggers } from "./sync/syncEngine";
@@ -1079,6 +1082,7 @@ export function AppShell({
         topoAutoDownload: registerTopoAutoDownload,
         placeRegistryRefresh: registerPlaceRegistryRefresh,
         plansPoll: registerPlansPoll,
+        inboxRefresh: registerInboxRefresh,
         gaugeHistoryRefresh: registerSavedGaugeHistoryRefresh,
       }),
     [accountState],
@@ -1190,8 +1194,8 @@ export function AppShell({
 
   // Badge count prefers the notifications cache: it incorporates optimistic
   // (offline) mark-reads immediately and stays correct offline. Only when no
-  // cache exists yet (first launch, inbox never opened) does it fall back to
-  // the server count. Best-effort — the badge is decoration.
+  // cache exists yet (before `registerInboxRefresh`'s first fetch lands) does
+  // it fall back to the server count. Best-effort — the badge is decoration.
   //
   // A guest has no notifications at all, and the server fallback would be a
   // guaranteed-failing request on every mirror change.

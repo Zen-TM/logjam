@@ -1,15 +1,20 @@
 // Notifications offline cache: notifications are
 // deliberately NOT in the delta protocol — they're refetch-and-cache. The
 // last GET /notifications response is stored verbatim so the inbox renders
-// offline; a live fetch refreshes it and the cache follows.
+// offline; a live fetch refreshes it and the cache follows. Opening the inbox
+// fetches, and so do launch, each return to the foreground and each push that
+// arrives while Logjam GPS is open (`registerInboxRefresh`), for the tab badge.
 //
 // PRIVACY: notification payloads carry place references (ids only by the
 // push-payload rule, but titles/names may appear) — app-private, behind the
 // app lock, never logged.
+import * as Notifications from "expo-notifications";
+import { AppState } from "react-native";
 import type { TNotification } from "../api/types";
 import { getNotifications } from "../api/queries";
 import { tallyNotifications } from "@logjam/shared";
-import { getSyncDb, notifyMirrorChanged } from "./syncDb";
+import { canRunNow } from "../offline/networkPolicy";
+import { getSyncDb, notifyMirrorChanged, withSyncTransaction } from "./syncDb";
 
 export type NotificationsCache = {
   notifications: TNotification[];
@@ -17,24 +22,50 @@ export type NotificationsCache = {
   fetchedAt: string;
 };
 
+// The sign-out wipe bumps this, so a GET or a patch in flight when the wipe
+// begins cannot write the departing user's inbox back after it (ADR 0006: the
+// wipe stops the producers before it deletes). Read before the GET or the
+// patch's read, checked inside the write's transaction, which the wipe's
+// shares. Guards: notificationsCache.test.ts "writes nothing when a sign-out
+// wipe began during the fetch", wipeLocalData.test.ts "stops every producer
+// before deleting anything".
+let epoch = 0;
+
+/** Called by the sign-out wipe (`offline/wipeLocalData.ts`). */
+export async function stopNotificationsForWipe(): Promise<void> {
+  epoch += 1;
+}
+
 async function writeCache(
   notifications: TNotification[],
   total: number | null,
+  began: number,
 ): Promise<void> {
   const db = await getSyncDb();
-  // Single-row cache: replace wholesale.
-  await db.runAsync("DELETE FROM notifications_cache");
-  await db.runAsync(
-    "INSERT INTO notifications_cache (fetched_at, payload_json) VALUES (?, ?)",
-    new Date().toISOString(),
-    JSON.stringify({ notifications, total }),
-  );
-  // EVERY write announces itself, the fetch included. AppShell recomputes the
-  // badge from this cache, and only on this signal — without notifying on
+  const payload = JSON.stringify({ notifications, total });
+  const changed = await withSyncTransaction(db, async () => {
+    if (began !== epoch) return false;
+    // A refresh that brings back what is already here writes nothing, so it
+    // wakes none of the screens listening for mirror changes.
+    const stored = await db.getFirstAsync<{ payload_json: string }>(
+      "SELECT payload_json FROM notifications_cache LIMIT 1",
+    );
+    if (stored?.payload_json === payload) return false;
+    // Single-row cache: replace wholesale.
+    await db.runAsync("DELETE FROM notifications_cache");
+    await db.runAsync(
+      "INSERT INTO notifications_cache (fetched_at, payload_json) VALUES (?, ?)",
+      new Date().toISOString(),
+      payload,
+    );
+    return true;
+  });
+  // EVERY change announces itself, the fetch's included. AppShell recomputes
+  // the badge from this cache, and only on this signal — without notifying on
   // fetch, a refresh bringing back a different read state would update the list
   // and leave the tab badge on the old number. One notify beside the one write
   // is what keeps the two agreeing.
-  notifyMirrorChanged();
+  if (changed) notifyMirrorChanged();
 }
 
 export async function readNotificationsCache(): Promise<NotificationsCache | null> {
@@ -102,6 +133,7 @@ async function pendingInboxOps(): Promise<{
  * fetch must NOT wipe a good cache (notificationsCache.test.ts).
  */
 export async function fetchAndCacheNotifications(): Promise<NotificationsCache> {
+  const began = epoch;
   const { data, total } = await getNotifications();
   const pending = await pendingInboxOps();
   const notifications = data
@@ -115,7 +147,7 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
     total === null
       ? null
       : Math.max(notifications.length, total - stillDeleting);
-  await writeCache(notifications, adjustedTotal);
+  await writeCache(notifications, adjustedTotal, began);
   return {
     notifications,
     total: adjustedTotal,
@@ -123,17 +155,42 @@ export async function fetchAndCacheNotifications(): Promise<NotificationsCache> 
   };
 }
 
+/**
+ * Refreshes the cache whenever Logjam GPS comes to the front, as the plans poll
+ * does, and when a push arrives while it is open (every push is an inbox row),
+ * so the tab badge counts what arrived since the inbox was last opened. Best
+ * effort, if the connection rule allows: a failed one leaves the cache as it
+ * was. Apart from the sync cycle on purpose: that runs after every edit, and
+ * this is the whole inbox each time.
+ */
+export function registerInboxRefresh(): () => void {
+  const run = () =>
+    void canRunNow("sync").then((allowed) => {
+      if (allowed) fetchAndCacheNotifications().catch(() => {});
+    });
+  const foreground = AppState.addEventListener("change", (state) => {
+    if (state === "active") run();
+  });
+  const pushed = Notifications.addNotificationReceivedListener(run);
+  run();
+  return () => {
+    foreground.remove();
+    pushed.remove();
+  };
+}
+
 /** Unread count derived from the cache — drives the inbox tab badge so it
  * drops immediately on a (possibly offline) mark-read and stays correct
- * offline. Null when no cache exists yet (first launch, inbox never opened);
- * callers fall back to the server count then.
+ * offline. Null when no cache exists yet (before the first refresh lands:
+ * first launch, or never online since); callers fall back to the server count
+ * then.
  *
  * ONE BULK SHARE IS ONE UNREAD THING, not the twelve rows it created
  * (`tallyNotifications`) — the badge has to mean what the list shows, and the
  * list collapses a batch to a single row. Note the server fallback above cannot:
  * `GET /notifications/unread-count` counts rows and knows nothing about
- * batches. It is only ever used before the first inbox fetch, and the first
- * fetch replaces it.
+ * batches. It is only ever used before the first fetch, and the first fetch
+ * replaces it.
  *
  * `hidden` is the rows a swipe has taken off the list but not yet deleted
  * (`pendingDeletes.hidden()`): the badge leaves them out, as the list does. */
@@ -162,6 +219,7 @@ export async function patchCachedPayload(
   id: string,
   patch: Record<string, unknown>,
 ): Promise<void> {
+  const began = epoch;
   const cache = await readNotificationsCache();
   if (!cache) return;
   const next = cache.notifications.map((notification) =>
@@ -169,7 +227,7 @@ export async function patchCachedPayload(
       ? { ...notification, payload: { ...notification.payload, ...patch } }
       : notification,
   );
-  await writeCache(next, cache.total);
+  await writeCache(next, cache.total, began);
 }
 
 /** Optimistically flip cached read flags so the inbox reflects a mark-read (or
@@ -179,6 +237,7 @@ export async function patchCachedRead(
   ids: string[] | "all",
   read = true,
 ): Promise<void> {
+  const began = epoch;
   const cache = await readNotificationsCache();
   if (!cache) return;
   const idSet = ids === "all" ? null : new Set(ids);
@@ -187,7 +246,7 @@ export async function patchCachedRead(
       ? { ...notification, read }
       : notification,
   );
-  await writeCache(next, cache.total);
+  await writeCache(next, cache.total, began);
 }
 
 /**
@@ -201,6 +260,7 @@ export async function patchCachedRead(
  */
 export async function removeCachedNotifications(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
+  const began = epoch;
   const cache = await readNotificationsCache();
   if (!cache) return;
   const idSet = new Set(ids);
@@ -211,5 +271,6 @@ export async function removeCachedNotifications(ids: string[]): Promise<void> {
   await writeCache(
     next,
     cache.total === null ? null : Math.max(next.length, cache.total - removed),
+    began,
   );
 }

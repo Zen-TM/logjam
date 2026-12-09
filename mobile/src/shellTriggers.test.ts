@@ -14,6 +14,7 @@ function registrars() {
     topoAutoDownload: arm("topoAutoDownload"),
     placeRegistryRefresh: arm("placeRegistryRefresh"),
     plansPoll: arm("plansPoll"),
+    inboxRefresh: arm("inboxRefresh"),
     gaugeHistoryRefresh: arm("gaugeHistoryRefresh"),
   };
   return { fns, calls, cleanup };
@@ -31,8 +32,9 @@ describe("registerShellTriggers", () => {
   });
 
   // Red if a guest arms a trigger that could only 401 (ADR 0007). Mutation:
-  // drop `plansPoll` from the linked list, and plans never refresh in the
-  // foreground (or move it outside the guest check, and a guest polls /plans).
+  // drop `plansPoll` or `inboxRefresh` from the linked list, and plans or the
+  // tab badge never refresh in the foreground (or move one outside the guest
+  // check, and a guest calls our API).
   it("arms sync and the auto-download only once linked", () => {
     const guest = registrars();
     registerShellTriggers("guest", guest.fns);
@@ -45,6 +47,7 @@ describe("registerShellTriggers", () => {
     registerShellTriggers("linked", linked.fns);
     expect([...linked.calls].sort()).toEqual([
       "gaugeHistoryRefresh",
+      "inboxRefresh",
       "placeRegistryRefresh",
       "plansPoll",
       "sync",
@@ -55,6 +58,6 @@ describe("registerShellTriggers", () => {
   it("tears down everything it armed", () => {
     const { fns, cleanup } = registrars();
     registerShellTriggers("linked", fns)();
-    expect(cleanup).toHaveBeenCalledTimes(5);
+    expect(cleanup).toHaveBeenCalledTimes(6);
   });
 });
