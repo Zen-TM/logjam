@@ -14,12 +14,13 @@ import type { LicenceId } from "./licences.js";
 import { t } from "./i18n.js";
 
 export const OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
-/** Reanalysis back to 1940, which takes in observations: what a past day was. */
+/**
+ * What a past day's weather was, from 1940 to today: reanalysis, filled for
+ * the days it has not reached with ECMWF's own analyses and forecasts (its
+ * best match; ERA5 alone runs about 5 days behind, measured 2026-12-10).
+ */
 export const OPEN_METEO_ARCHIVE_URL =
   "https://archive-api.open-meteo.com/v1/archive";
-/** Archived model runs, up to today: for the days the archive has not reached. */
-export const OPEN_METEO_HISTORICAL_FORECAST_URL =
-  "https://historical-forecast-api.open-meteo.com/v1/forecast";
 export const OPEN_METEO_CREDIT_URL = "https://open-meteo.com/";
 /** What the forecast is read under (`licences.ts`): the free API is for non-commercial use (ADR 0038). */
 export const WEATHER_LICENCE = "open-meteo-free" as const satisfies LicenceId;
@@ -343,17 +344,10 @@ export async function fetchForecast(
   return parseForecast(await res.json(), cell, (options.now ?? Date.now)());
 }
 
-// THE WEATHER ON A TRIP'S DATE (issue #1243): the same cell and height as a
+// THE WEATHER ON A TRIP'S DATE: the same cell and height as a
 // forecast, plus the date, so Open-Meteo learns the day someone cared about a
 // cell as well as the cell (ADR 0038's update of 2026-12-10). Asked only on a
 // press, never stored.
-
-/**
- * How far behind the archive's reanalysis runs: about 5 days, measured
- * 2026-12-10, with margin. A trip this recent is read from the archived
- * forecasts instead, which reach today but only back to 2021 in full.
- */
-export const WEATHER_ARCHIVE_LAG_DAYS = 7;
 
 const TRIP_DAILY = [
   "weather_code",
@@ -401,16 +395,8 @@ export function tripWeatherCells(
   return [...byCell.values()];
 }
 
-/** `date` and the `WEATHER_PAST_DAYS` days before it; `today` picks the source. */
-export function tripWeatherRequestUrl(
-  cell: WeatherCell,
-  date: string,
-  today: string,
-): string {
-  const base =
-    date > addDays(today, -WEATHER_ARCHIVE_LAG_DAYS)
-      ? OPEN_METEO_HISTORICAL_FORECAST_URL
-      : OPEN_METEO_ARCHIVE_URL;
+/** `date` and the `WEATHER_PAST_DAYS` days before it. */
+export function tripWeatherRequestUrl(cell: WeatherCell, date: string): string {
   const params = new URLSearchParams({
     latitude: cell.latitude.toFixed(1),
     longitude: cell.longitude.toFixed(1),
@@ -420,7 +406,7 @@ export function tripWeatherRequestUrl(
     timezone: "auto",
   });
   if (cell.elevationM != null) params.set("elevation", String(cell.elevationM));
-  return `${base}?${params}`;
+  return `${OPEN_METEO_ARCHIVE_URL}?${params}`;
 }
 
 /** Open-Meteo's answer for `date` and the days before it; throws on anything else. */
@@ -462,13 +448,17 @@ export function parseTripWeather(
   };
 }
 
-/** Asks Open-Meteo for a cell on a past date. The error never carries the URL. */
+/**
+ * Asks Open-Meteo for a cell on a past date. The error never carries the URL,
+ * which holds the cell and the date: `tripWeather.test.ts` ("fails without
+ * naming the cell or the date").
+ */
 export async function fetchTripWeather(
   cell: WeatherCell,
   date: string,
-  options: { today: string; signal?: AbortSignal },
+  options: { signal?: AbortSignal } = {},
 ): Promise<TripWeather> {
-  const res = await fetch(tripWeatherRequestUrl(cell, date, options.today), {
+  const res = await fetch(tripWeatherRequestUrl(cell, date), {
     signal: options.signal,
   });
   if (!res.ok) throw new Error(`Trip weather request failed: ${res.status}`);

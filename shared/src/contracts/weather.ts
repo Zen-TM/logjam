@@ -83,7 +83,7 @@ export const WEATHER = {
     today: t`Today`,
     credit: t`Weather data by Open-Meteo.com`,
     // A trip's row (`tripWeatherRow`), when its places share one cell.
-    tripRow: t`The ${WEATHER_PAST_DAYS} days before, and the day`,
+    tripRow: t`The day, and the ${WEATHER_PAST_DAYS} days before`,
   },
 } as const satisfies ScreenContract;
 
@@ -479,8 +479,10 @@ export function tripWeatherOffered(date: string, now: number): boolean {
 }
 
 /**
- * A trip's weather as one row: the rain of the days before it, then the day
- * itself, marked as the row's current card, with every figure. `names` titles
+ * A trip's weather as one row: the day itself first, marked as the row's
+ * current card, with every figure, then the rain of each day before it going
+ * back. First, because neither client's rail scrolls to its current card, and
+ * the day is what the row is for. `names` titles
  * the row when the trip's places span more than one cell; null otherwise.
  */
 export function tripWeatherRow(
@@ -489,9 +491,10 @@ export function tripWeatherRow(
   now: number,
 ): Omit<WeatherRow, "key"> {
   const past = weather.past.days;
+  const back = [...past].reverse();
   const levels = rainLevels("past", [
-    ...past.map((d) => d.rainMm),
     weather.day.rainMm,
+    ...back.map((d) => d.rainMm),
   ]);
   const facts = weatherDayFacts(weather.day, now);
   const total = formatRainMm(past.reduce((sum, d) => sum + d.rainMm, 0));
@@ -503,19 +506,6 @@ export function tripWeatherRow(
     // Model figures, said as such: a reader of a log may take them for a gauge's.
     note: t`${total} in the ${WEATHER_PAST_DAYS} days before, modelled by Open-Meteo.`,
     cards: withSpoken([
-      ...past.map((day, i) => ({
-        key: day.date,
-        label: weekdayLabel(day.date),
-        current: false,
-        glyph: null,
-        glyphLabel: "",
-        temperature: null,
-        rain: rainText(day.rainMm),
-        rainLevel: levels[i],
-        chance: null,
-        wind: null,
-        note: null,
-      })),
       {
         key: facts.date,
         label: facts.day,
@@ -524,11 +514,24 @@ export function tripWeatherRow(
         glyphLabel: facts.condition.label,
         temperature: facts.temperature,
         rain: facts.rain,
-        rainLevel: levels[past.length],
+        rainLevel: levels[0],
         chance: null,
         wind: facts.wind,
         note: null,
       },
+      ...back.map((day, i) => ({
+        key: day.date,
+        label: weekdayLabel(day.date),
+        current: false,
+        glyph: null,
+        glyphLabel: "",
+        temperature: null,
+        rain: rainText(day.rainMm),
+        rainLevel: levels[i + 1],
+        chance: null,
+        wind: null,
+        note: null,
+      })),
     ]),
   };
 }

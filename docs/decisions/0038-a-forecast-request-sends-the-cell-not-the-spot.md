@@ -62,27 +62,27 @@ date; see the last bullet.)
 - **Update 2026-12-10: a trip's page asks for the weather on the trip's
   date** (issue #1243). Its request adds that date and the seven days before
   it to the cell and height, and goes to Open-Meteo's archive
-  (`archive-api.open-meteo.com`) or, for a trip in the last week, its
-  archived forecasts (`historical-forecast-api.open-meteo.com`). Open-Meteo
-  then learns that someone at this IP cared about a cell on a given day, not
-  only that they were interested in it; the cell, a pressed request and an
-  error that never names the cell still hold the decision up. A trip's places
-  ask once per cell, at the height of the cell's first place
+  (`archive-api.open-meteo.com`, `tripWeatherRequestUrl` in
+  `shared/src/weather.ts`), whose best match reaches from 1940 to today.
+  Open-Meteo then learns that someone at this IP cared about a cell on a
+  given day, not only that they were interested in it; the cell, a pressed
+  request and an error that never names the cell still hold the decision up.
+  A trip's places ask once per cell, at the height of the cell's first place
   (`tripWeatherCells`). Nothing is kept, on Logjam GPS either. Guards:
   `shared/src/tripWeather.test.ts` ("sends only the cell, the height and the
   dates", "fails without naming the cell or the date"),
   `frontend/src/components/weather/TripWeather.test.tsx` ("asks nothing until
-  pressed"). Chosen over keeping our own archive of daily grids from the
-  overlay job ([0049](0049-the-weather-overlay-is-public-files-cut-from-open-meteos-grids-by-a-job.md)),
-  which would send nothing but would cover only trips after it began.
-  Everything else above stands.
+  pressed, then sends the cell and the date"),
+  `mobile/src/weather/weatherContracts.test.ts` ("a trip's weather asks only
+  on a press, through mayFetch"). Everything else above stands.
 
 ## Consequences
 
 - **Positive:** a forecast for any spot, for guests too, with no new API
   route, no key and no cost; the provider learns a cell that holds many
   published canyons, not a place.
-- **Negative:** Open-Meteo still sees the user's IP with each cell, and the
+- **Negative:** Open-Meteo still sees the user's IP with each cell (and,
+  for a trip's weather, its date: updated 2026-12-10), and the
   height narrows the spot to a band of contour within it. `privacy.html`
   says so. The free tier is non-commercial: subscriptions or ads would need
   Open-Meteo's paid plan, or MET Norway behind a proxy. Rain is the cell's,
@@ -111,3 +111,7 @@ date; see the last bullet.)
   downloading and serving model runs for one button.
 - **Fetching on opening a place:** every place opened would send its cell,
   wanted or not.
+- **Our own archive of daily grids for a trip's weather,** kept by the
+  overlay job ([0049](0049-the-weather-overlay-is-public-files-cut-from-open-meteos-grids-by-a-job.md)):
+  it would send Open-Meteo nothing about a trip, but it would cover only the
+  trips after it began, and keep a store and a job for one row on a trip page.

@@ -22,7 +22,6 @@ const katoomba = {
 };
 const cell = weatherCell(katoomba, katoomba.elevation);
 const date = "2026-10-18";
-const today = "2026-12-10";
 
 // A made-up answer: the 7 days before `date`, then `date`.
 const answer = {
@@ -50,7 +49,10 @@ describe("tripWeatherRequestUrl", () => {
   // that turns it red: build the request from the place, not the cell, or add
   // any parameter beyond the cell, height, fields and dates.
   it("sends only the cell, the height and the dates", () => {
-    const url = new URL(tripWeatherRequestUrl(cell, date, today));
+    const url = new URL(tripWeatherRequestUrl(cell, date));
+    expect(url.origin + url.pathname).toBe(
+      "https://archive-api.open-meteo.com/v1/archive",
+    );
     expect([...url.searchParams.keys()].sort()).toEqual([
       "daily",
       "elevation",
@@ -68,20 +70,9 @@ describe("tripWeatherRequestUrl", () => {
     expect(url.search).not.toMatch(/\d\.\d{2,}/);
   });
 
-  // The archive runs about 5 days behind. Mutation that turns it red: always
-  // ask the archive, or move the switch to the wrong side of the lag.
-  it("asks the archive, or the archived forecasts for a trip it hasn't reached", () => {
-    const host = (on: string) =>
-      new URL(tripWeatherRequestUrl(cell, on, today)).host;
-    expect(host(date)).toBe("archive-api.open-meteo.com");
-    expect(host("2026-12-03")).toBe("archive-api.open-meteo.com");
-    expect(host("2026-12-04")).toBe("historical-forecast-api.open-meteo.com");
-    expect(host(today)).toBe("historical-forecast-api.open-meteo.com");
-  });
-
   it("leaves the height to Open-Meteo when it isn't known", () => {
     const url = new URL(
-      tripWeatherRequestUrl(weatherCell(katoomba, null), date, today),
+      tripWeatherRequestUrl(weatherCell(katoomba, null), date),
     );
     expect(url.searchParams.has("elevation")).toBe(false);
   });
@@ -132,9 +123,7 @@ describe("fetchTripWeather", () => {
       "fetch",
       vi.fn(async () => new Response("", { status: 503 })),
     );
-    const error = await fetchTripWeather(cell, date, { today }).catch(
-      (e: Error) => e,
-    );
+    const error = await fetchTripWeather(cell, date).catch((e: Error) => e);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).not.toMatch(/33|150|2026/);
   });
@@ -144,17 +133,27 @@ describe("tripWeatherRow", () => {
   const weather = parseTripWeather(answer, cell, date);
   const now = new Date(2026, 11, 10, 9).getTime();
 
-  // Mutation that turns it red: drop the day's card, or mark a day before it
-  // as the current one.
-  it("draws the days before as rain, then the day with every figure", () => {
+  // The day leads, as no rail scrolls to its current card. Mutation that
+  // turns it red: draw the day last, drop it, or mark a day before it as the
+  // current one.
+  it("draws the day with every figure first, then the rain of each day before", () => {
     const row = tripWeatherRow(weather, null, now);
     expect(row.title).toBe(WEATHER.copy.tripRow);
-    expect(row.cards).toHaveLength(8);
+    expect(row.cards.map((c) => c.key)).toEqual([
+      date,
+      "2026-10-17",
+      "2026-10-16",
+      "2026-10-15",
+      "2026-10-14",
+      "2026-10-13",
+      "2026-10-12",
+      "2026-10-11",
+    ]);
     expect(row.cards.filter((c) => c.current).map((c) => c.key)).toEqual([
       date,
     ]);
-    expect(row.cards[0].temperature).toBeNull();
-    const day = row.cards[7];
+    expect(row.cards[1].temperature).toBeNull();
+    const day = row.cards[0];
     expect(day.temperature).toBe("6–17°");
     expect(day.wind).not.toBeNull();
     expect(row.note).toMatch(/^33\smm /);
