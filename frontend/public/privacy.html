@@ -329,7 +329,15 @@
           The same press asks Logjam for one public file of rain gauge
           totals, the same file for everyone, so it says nothing about the
           spot: the nearest gauges are picked on your device. Logjam GPS
-          keeps the last copy on the phone; signing out deletes it.</li>
+          keeps the last copy on the phone; signing out deletes it.
+          When you press &ldquo;Show the weather that day&rdquo; on one of
+          your trips, your browser or phone asks Open-Meteo
+          (<code>archive-api.open-meteo.com</code>) for the weather
+          in the same square around each of the trip&rsquo;s places, at its
+          height, on the trip&rsquo;s date and the week before it. Open-Meteo
+          can then tell that someone at your IP address was interested in
+          that square on that day. Nothing else about the trip is sent, and
+          nothing is kept.</li>
       <li><strong>River gauges:</strong> when you switch on &ldquo;River
           gauges&rdquo; in Logjam Web&rsquo;s map layers, your browser asks
           Logjam for one public file of gauge readings, the same file for

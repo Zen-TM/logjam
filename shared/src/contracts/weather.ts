@@ -23,6 +23,7 @@ import {
   OPEN_METEO_CREDIT_URL,
   WEATHER_HOURS_SHOWN,
   WEATHER_PAST_DAYS,
+  type TripWeather,
   type WeatherDay,
   type WeatherForecast,
   type WeatherHour,
@@ -81,6 +82,8 @@ export const WEATHER = {
     outOfDate: t`This forecast has run out.`,
     today: t`Today`,
     credit: t`Weather data by Open-Meteo.com`,
+    // A trip's row (`tripWeatherRow`), when its places share one cell.
+    tripRow: t`The day, and the ${WEATHER_PAST_DAYS} days before`,
   },
 } as const satisfies ScreenContract;
 
@@ -468,6 +471,69 @@ function withSpoken(cards: BareCard[]): WeatherCard[] {
       .filter(Boolean)
       .join(", "),
   }));
+}
+
+/** Whether a trip on `date` (YYYY-MM-DD) can have its weather: not before it happens. */
+export function tripWeatherOffered(date: string, now: number): boolean {
+  return date <= localDate(now);
+}
+
+/**
+ * A trip's weather as one row: the day itself first, marked as the row's
+ * current card, with every figure, then the rain of each day before it going
+ * back. First, because neither client's rail scrolls to its current card, and
+ * the day is what the row is for. `names` titles
+ * the row when the trip's places span more than one cell; null otherwise.
+ */
+export function tripWeatherRow(
+  weather: TripWeather,
+  names: string[] | null,
+  now: number,
+): Omit<WeatherRow, "key"> {
+  const past = weather.past.days;
+  const back = [...past].reverse();
+  const levels = rainLevels("past", [
+    weather.day.rainMm,
+    ...back.map((d) => d.rainMm),
+  ]);
+  const facts = weatherDayFacts(weather.day, now);
+  const total = formatRainMm(past.reduce((sum, d) => sum + d.rainMm, 0));
+  return {
+    title: names ? names.join(", ") : WEATHER.copy.tripRow,
+    summary: null,
+    summaryNote: null,
+    summarySpoken: null,
+    // Model figures, said as such: a reader of a log may take them for a gauge's.
+    note: t`${total} in the ${WEATHER_PAST_DAYS} days before, modelled by Open-Meteo.`,
+    cards: withSpoken([
+      {
+        key: facts.date,
+        label: facts.day,
+        current: true,
+        glyph: facts.condition.icon,
+        glyphLabel: facts.condition.label,
+        temperature: facts.temperature,
+        rain: facts.rain,
+        rainLevel: levels[0],
+        chance: null,
+        wind: facts.wind,
+        note: null,
+      },
+      ...back.map((day, i) => ({
+        key: day.date,
+        label: weekdayLabel(day.date),
+        current: false,
+        glyph: null,
+        glyphLabel: "",
+        temperature: null,
+        rain: rainText(day.rainMm),
+        rainLevel: levels[i + 1],
+        chance: null,
+        wind: null,
+        note: null,
+      })),
+    ]),
+  };
 }
 
 /** "Updated 3 h ago": how old the figures on screen are. */

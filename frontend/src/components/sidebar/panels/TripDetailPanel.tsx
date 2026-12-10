@@ -10,6 +10,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import {
   attributeRows,
   contractSectionKeys,
+  tripDateKey,
   tripGaugeIdsByFeed,
   formatFieldValue,
   formatTripDate,
@@ -35,6 +36,7 @@ import ConfirmDialog from "../../dialogs/ConfirmDialog";
 import { NoteBody } from "../../plans/WriteUpBody";
 import TripLogDialog from "../../dialogs/TripLogDialog";
 import { TripGaugeReading } from "../../gauges/TripGaugeReading";
+import { TripWeather } from "../../weather/TripWeather";
 import { tripTypeLook } from "./tripTypeIcon";
 import {
   EmptyState,
@@ -163,9 +165,11 @@ function TripDetailPanel({
   const trackCount = media.length - photoCount;
   const attributes = attributeRows(customFieldDefs, trip.customFields);
   const title = tripTitle(trip);
-  const gaugeFeeds = tripGaugeIdsByFeed(
-    trip.places.flatMap((p) => places.find((x) => x.id === p.id) ?? []),
+  const linkedPlaces = trip.places.flatMap(
+    (p) => places.find((x) => x.id === p.id) ?? [],
   );
+  const gaugeFeeds = tripGaugeIdsByFeed(linkedPlaces);
+  const tripDate = tripDateKey(trip.date);
 
   // A VERB is in the ⋯ (DESIGN.md), and which verbs, in what order and
   // under what words is `TRIP_VERBS`, the declaration the logbook's rows and
@@ -256,6 +260,15 @@ function TripDetailPanel({
           />
         ))}
       </>
+    ),
+
+    weather: () => (
+      <TripWeather
+        key={`${trip.id}:${tripDate}:${linkedPlaces.map((p) => `${p.latitude},${p.longitude},${p.elevation ?? ""}`).join(";")}`}
+        className={classes.section}
+        places={linkedPlaces}
+        date={tripDate}
+      />
     ),
 
     photos: () => (

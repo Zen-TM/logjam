@@ -138,6 +138,8 @@ export const enUS: Catalogue = {
     "A grayed period isn't in this run or has run out.",
   "ECMWF's forecast, coloured by what you pick. Drag the bar on the map to move through the week; past rain is the model's estimate of what fell, not a gauge's.":
     "ECMWF's forecast, colored by what you pick. Drag the bar on the map to move through the week; past rain is the model's estimate of what fell, not a gauge's.",
+  "{0} in the {1} days before, modelled by Open-Meteo.":
+    "{0} in the {1} days before, modeled by Open-Meteo.",
   "{0}, including modelled days": "{0}, including modeled days",
   modelled: "modeled",
 };

@@ -14,6 +14,13 @@ import type { LicenceId } from "./licences.js";
 import { t } from "./i18n.js";
 
 export const OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
+/**
+ * What a past day's weather was, from 1940 to today: reanalysis, filled for
+ * the days it has not reached with ECMWF's own analyses and forecasts (its
+ * best match; ERA5 alone runs about 5 days behind, measured 2026-12-10).
+ */
+export const OPEN_METEO_ARCHIVE_URL =
+  "https://archive-api.open-meteo.com/v1/archive";
 export const OPEN_METEO_CREDIT_URL = "https://open-meteo.com/";
 /** What the forecast is read under (`licences.ts`): the free API is for non-commercial use (ADR 0038). */
 export const WEATHER_LICENCE = "open-meteo-free" as const satisfies LicenceId;
@@ -335,4 +342,125 @@ export async function fetchForecast(
   const res = await fetch(weatherRequestUrl(cell), { signal: options.signal });
   if (!res.ok) throw new Error(`Forecast request failed: ${res.status}`);
   return parseForecast(await res.json(), cell, (options.now ?? Date.now)());
+}
+
+// THE WEATHER ON A TRIP'S DATE: the same cell and height as a
+// forecast, plus the date, so Open-Meteo learns the day someone cared about a
+// cell as well as the cell (ADR 0038's update of 2026-12-10). Asked only on a
+// press, never stored.
+
+const TRIP_DAILY = [
+  "weather_code",
+  "temperature_2m_max",
+  "temperature_2m_min",
+  "precipitation_sum",
+  "wind_speed_10m_max",
+] as const;
+
+export type TripWeather = {
+  cell: WeatherCell;
+  /** The trip's date. */
+  day: WeatherDay;
+  /** The `WEATHER_PAST_DAYS` days before it, oldest first. */
+  past: WeatherPastRain;
+};
+
+/** A `YYYY-MM-DD` key moved by whole days. */
+function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/**
+ * The cells a trip's places fall in, in the trip's order, each with the
+ * height of its first place and the names of every place in it. Best match
+ * always: the forecast's model choice is about what is coming.
+ */
+export function tripWeatherCells(
+  places: {
+    name: string;
+    latitude: number;
+    longitude: number;
+    elevation?: number | null;
+  }[],
+): { cell: WeatherCell; names: string[] }[] {
+  const byCell = new Map<string, { cell: WeatherCell; names: string[] }>();
+  for (const place of places) {
+    const cell = weatherCell(place, place.elevation);
+    const key = `${cell.latitude},${cell.longitude}`;
+    const found = byCell.get(key);
+    if (found) found.names.push(place.name);
+    else byCell.set(key, { cell, names: [place.name] });
+  }
+  return [...byCell.values()];
+}
+
+/** `date` and the `WEATHER_PAST_DAYS` days before it. */
+export function tripWeatherRequestUrl(cell: WeatherCell, date: string): string {
+  const params = new URLSearchParams({
+    latitude: cell.latitude.toFixed(1),
+    longitude: cell.longitude.toFixed(1),
+    daily: TRIP_DAILY.join(","),
+    start_date: addDays(date, -WEATHER_PAST_DAYS),
+    end_date: date,
+    timezone: "auto",
+  });
+  if (cell.elevationM != null) params.set("elevation", String(cell.elevationM));
+  return `${OPEN_METEO_ARCHIVE_URL}?${params}`;
+}
+
+/** Open-Meteo's answer for `date` and the days before it; throws on anything else. */
+export function parseTripWeather(
+  json: unknown,
+  cell: WeatherCell,
+  date: string,
+): TripWeather {
+  const daily = (json as { daily?: Record<string, unknown> } | null)?.daily;
+  const time = daily?.time;
+  if (
+    !daily ||
+    !Array.isArray(time) ||
+    time.length !== WEATHER_PAST_DAYS + 1 ||
+    time[WEATHER_PAST_DAYS] !== date
+  )
+    throw new Error("Malformed trip weather");
+  const [code, max, min, rain, wind] = TRIP_DAILY.map((key) =>
+    numbers(daily[key], time.length),
+  );
+  const i = WEATHER_PAST_DAYS;
+  return {
+    cell,
+    day: {
+      date,
+      code: code[i] ?? 0,
+      tempMaxC: max[i] ?? NaN,
+      tempMinC: min[i] ?? NaN,
+      rainMm: rain[i] ?? 0,
+      rainChance: null,
+      windMaxKmh: wind[i] ?? NaN,
+    },
+    past: {
+      source: "model",
+      days: time
+        .slice(0, i)
+        .map((day, j) => ({ date: String(day), rainMm: rain[j] ?? 0 })),
+    },
+  };
+}
+
+/**
+ * Asks Open-Meteo for a cell on a past date. The error never carries the URL,
+ * which holds the cell and the date: `tripWeather.test.ts` ("fails without
+ * naming the cell or the date").
+ */
+export async function fetchTripWeather(
+  cell: WeatherCell,
+  date: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<TripWeather> {
+  const res = await fetch(tripWeatherRequestUrl(cell, date), {
+    signal: options.signal,
+  });
+  if (!res.ok) throw new Error(`Trip weather request failed: ${res.status}`);
+  return parseTripWeather(await res.json(), cell, date);
 }
