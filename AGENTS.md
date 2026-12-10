@@ -5,7 +5,9 @@ Logjam is a private mapping and logbook tool for canyoning in NSW: Logjam Web
 clients share in `shared/` and a LiDAR topo pipeline in `topo/`. Users record
 places that are often deliberately unpublished, so it is not a publication
 platform: privacy constrains every feature. Each package has its own
-`AGENTS.md`; the reasoning behind a rule is an ADR in `docs/decisions/`.
+`AGENTS.md`; the reasoning behind a rule is an ADR in `docs/decisions/`. The
+user guide is `docs/guide/`, published with the developer docs at
+logjam.earth/docs by `frontend/scripts/build-docs.mjs`.
 
 ## Privacy
 

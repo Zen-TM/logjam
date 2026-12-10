@@ -1,10 +1,19 @@
-import { BUG_REPORT_URL, SOURCE_URL, t } from "@logjam/shared";
+import { BUG_REPORT_URL, DOCS_URL, SOURCE_URL, t } from "@logjam/shared";
 
 import classes from "./Footer.module.css";
 
 function Footer() {
   return (
     <footer className={classes.footer}>
+      <a
+        className={classes.link}
+        href={DOCS_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+      >{t`Help`}</a>
+      <span className={classes.sep} aria-hidden="true">
+        ·
+      </span>
       <a
         className={classes.link}
         href="/tos.html"

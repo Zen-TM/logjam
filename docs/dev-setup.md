@@ -185,6 +185,7 @@ pull request.
 | You changed worker code (`topo/`) | `make build-workers` |
 | You want a clean database | `make reset` (wipes the volumes, re-migrates and re-seeds) |
 | Stopping for the day | `make down` (keeps the data) |
+| You edited the docs site (`docs/guide/`, any Markdown it renders) | `(cd frontend && npm run build && npx vite preview)`, then open <http://localhost:4173/docs/index.html> |
 
 ## Windows (WSL2)
 
