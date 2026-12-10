@@ -67,13 +67,13 @@ describe("Logjam GPS draws what the weather contracts name", () => {
   });
 
   // ADR 0050: WaterNSW's terms ask for its notice wherever its figures are.
-  // Mutation: drop `rain` from Credit, or stop WeatherView passing it the
+  // Mutation: drop `rain` from WeatherCredit, or stop WeatherView passing it the
   // gauges' credit → red.
   it("draws the rain gauges' credit beside Open-Meteo's", () => {
     const view = read("./WeatherView.tsx");
     expect(view).toContain("rainCredit(weather.rain)");
     expect(view).toContain("rainCredit: credit");
-    expect(view).toContain("<Credit rain={rainCredit} />");
+    expect(view).toContain("<WeatherCredit rain={rainCredit} />");
     const section = WEATHER_SECTIONS.credit({
       forecast: {} as never,
       rows: [],

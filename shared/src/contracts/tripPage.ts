@@ -2,6 +2,7 @@
 // `logs/TripDetailScreen.tsx`. Its verbs are `TRIP_VERBS` (surface "page"),
 // all behind the ⋯: the page has no verb it puts first.
 import { TRIP_FORM } from "./tripForm.js";
+import { WEATHER } from "./weather.js";
 import type { ScreenContract } from "./types.js";
 import { t } from "../i18n.js";
 
@@ -15,6 +16,9 @@ export const TRIP_PAGE = {
     // The linked places' river gauges, as they read on this trip's date and
     // now. Absent when no linked place has a gauge or no date has a value.
     { key: "gauge" },
+    // The weather on the trip's date at its linked places, behind a press
+    // (`tripWeatherRow`). Absent with no linked place or a date after today.
+    { key: "weather" },
     // After the places, the order of a place's page: what was recorded, the
     // notes, then the files.
     { key: "attributes" },
@@ -25,6 +29,8 @@ export const TRIP_PAGE = {
   copy: {
     places: t`Places`,
     gauge: t`River gauge`,
+    weather: WEATHER.title,
+    weatherShow: t`Show the weather that day`,
     photos: TRIP_FORM.copy.photos,
     routes: TRIP_FORM.copy.routes,
     notes: TRIP_FORM.copy.notes,

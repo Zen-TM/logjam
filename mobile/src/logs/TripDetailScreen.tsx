@@ -14,6 +14,7 @@ import { ScrollView, Text, View } from "react-native";
 import {
   attributeRows,
   contractSectionKeys,
+  tripDateKey,
   tripGaugeIdsByFeed,
   distinctTripTypes,
   formatTripDate,
@@ -27,6 +28,7 @@ import {
 
 import { useConnectivity } from "../map/connectivity";
 import { TripGaugeReading } from "../gauges/TripGaugeReading";
+import { TripWeatherSection } from "../weather/TripWeatherSection";
 import { useFieldDefs } from "../customFields/useFieldDefs";
 import { AttributeTable } from "../customFields/CustomFieldValues";
 import { MediaStrip } from "../media/MediaStrip";
@@ -103,6 +105,10 @@ export function TripDetailScreen({
   const customFields = attributeRows(fieldDefs, current.customFields);
 
   const copy = TRIP_PAGE.copy;
+  const linkedPlaces = current.places.flatMap(
+    (p) => placesQuery.data?.find((x) => x.id === p.id) ?? [],
+  );
+  const tripDate = tripDateKey(current.date);
 
   // Exhaustive by type: a section the contract names and this screen does not
   // draw, or the reverse, fails `tsc` (`TRIP_PAGE`, shared/src/contracts).
@@ -154,11 +160,7 @@ export function TripDetailScreen({
     // One reading per feed the trip's gauges are in, each with its own credit.
     gauge: () => (
       <>
-        {tripGaugeIdsByFeed(
-          current.places.flatMap(
-            (p) => placesQuery.data?.find((x) => x.id === p.id) ?? [],
-          ),
-        ).map(({ feed, gaugeIds }) => (
+        {tripGaugeIdsByFeed(linkedPlaces).map(({ feed, gaugeIds }) => (
           <TripGaugeReading
             key={feed}
             title={copy.gauge}
@@ -169,6 +171,14 @@ export function TripDetailScreen({
           />
         ))}
       </>
+    ),
+
+    weather: () => (
+      <TripWeatherSection
+        key={`${current.id}:${tripDate}:${linkedPlaces.map((p) => `${p.latitude},${p.longitude},${p.elevation ?? ""}`).join(";")}`}
+        places={linkedPlaces}
+        date={tripDate}
+      />
     ),
 
     photos: () => (
