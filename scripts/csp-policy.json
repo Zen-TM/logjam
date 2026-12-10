@@ -48,8 +48,7 @@
     ],
     "weatherHosts": [
       "https://api.open-meteo.com",
-      "https://archive-api.open-meteo.com",
-      "https://historical-forecast-api.open-meteo.com"
+      "https://archive-api.open-meteo.com"
     ]
   },
   "verification": [

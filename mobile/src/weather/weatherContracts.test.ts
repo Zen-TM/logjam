@@ -137,4 +137,24 @@ describe("the press is what asks for the weather", () => {
       source.indexOf("const refresh"),
     );
   });
+
+  // ADR 0038's boundary on a trip's page, whose request also carries the
+  // date. Mutation that turns it red: call `load` from an effect or at render,
+  // drop the `mayFetch` guard from `load`, or call `fetchTripWeather` outside it.
+  it("a trip's weather asks only on a press, through mayFetch", () => {
+    expect(read("../logs/TripDetailScreen.tsx")).toContain(
+      "weather: () => (\n      <TripWeatherSection",
+    );
+    const source = read("./TripWeatherSection.tsx");
+    const load = source.indexOf("const load");
+    expect(load).toBeGreaterThan(0);
+    expect(source.match(/fetchTripWeather\(/g)).toHaveLength(1);
+    expect(source.indexOf("mayFetch(")).toBeGreaterThan(load);
+    expect(source.indexOf("mayFetch(")).toBeLessThan(
+      source.indexOf("fetchTripWeather("),
+    );
+    // `load` is named only where it is made and as a press's handler.
+    expect(source.match(/\bload\b/g)).toHaveLength(3);
+    expect(source.match(/onPress=\{load\}/g)).toHaveLength(2);
+  });
 });

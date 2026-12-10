@@ -1,17 +1,15 @@
-// The weather on a trip's date at its places (issue #1243): one row until it
-// is pressed, then a row per cell. Opening the trip sends nothing, and nothing
-// is kept, on the phone or anywhere (ADR 0038). Draws nothing with no place,
-// or for a trip still to come. Key it by the trip, its date and its places.
-//
-// PRIVACY: a failure is a state, never a log line: the error could carry the
-// cell.
+// The weather on a trip's date at its places: one row until it is pressed,
+// then a row per cell. Opening the trip sends nothing, nor does a press while
+// offline or in "Simulating offline mode" (`weatherContracts.test.ts`, "a
+// trip's weather asks only on a press, through mayFetch"), and nothing is
+// kept, on the phone or anywhere (ADR 0038). Draws nothing with no place, or
+// for a trip still to come. Key it by the trip, its date and its places.
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import {
   TRIP_PAGE,
   WEATHER,
   fetchTripWeather,
-  localDate,
   tripWeatherCells,
   tripWeatherOffered,
   tripWeatherRow,
@@ -66,10 +64,9 @@ export function TripWeatherSection({
     const controller = new AbortController();
     inFlight.current = controller;
     setState({ status: "loading" });
-    const today = localDate(Date.now());
     Promise.all(
       cells.map(({ cell }) =>
-        fetchTripWeather(cell, date, { today, signal: controller.signal }),
+        fetchTripWeather(cell, date, { signal: controller.signal }),
       ),
     ).then(
       (weathers) => {
@@ -116,14 +113,14 @@ export function TripWeatherSection({
         </View>
       ) : (
         <View style={styles.stack}>
-          {state.found.map(({ weather, names }) => {
+          {state.found.map(({ weather, names }, i) => {
             const row = tripWeatherRow(
               weather,
               cells.length > 1 ? names : null,
               state.now,
             );
             return (
-              <View key={names.join()} style={styles.row}>
+              <View key={i} style={styles.row}>
                 <ForecastRail
                   title={row.title}
                   summary={row.summary}
