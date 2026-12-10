@@ -8,8 +8,8 @@ name: Deploy Frontend
 # workflow_run always uses this file as it exists on the default branch.
 #
 # Scoping and freshness live in deploy-guard.yml: it skips a commit that is no
-# longer main's head, or one that changes nothing under frontend/ or shared/
-# since the live release. Freshness fails closed, scope fails open;
+# longer main's head, or one that changes nothing under frontend/ or shared/,
+# and no Markdown file (the docs site renders it), since the live release. Freshness fails closed, scope fails open;
 # deploy-guard.yml says why.
 #
 # Releases: hashed assets are uploaded alongside the old ones, never over them
@@ -138,12 +138,17 @@ jobs:
 
       # No --delete: the previous release's hashed chunks stay, so a rollback
       # is one index.html copy and an open tab lazy-loading an old chunk still
-      # finds it.
+      # finds it. Pages under unhashed names (the docs site, privacy.html,
+      # tos.html) are revalidated on every visit instead, or a browser would
+      # keep its first copy for a year.
       - name: Upload assets
         run: |
           aws s3 sync frontend/dist/ "s3://$BUCKET/" \
             --cache-control "public, max-age=31536000, immutable" \
-            --exclude "index.html"
+            --exclude "index.html" --exclude "*.html" --exclude "docs/*"
+          aws s3 sync frontend/dist/ "s3://$BUCKET/" \
+            --cache-control "no-cache" \
+            --exclude "*" --include "*.html" --include "docs/*" --exclude "index.html"
 
       - name: Keep this release's index.html and file list
         run: |
