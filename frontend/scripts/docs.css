@@ -97,18 +97,18 @@ nav summary {
   letter-spacing: 0.06em;
   color: var(--color-text-muted);
 }
-nav a {
+.menu nav a {
   display: block;
   padding: var(--space-0-5) var(--space-1-5);
   border-radius: var(--radius-md);
   color: var(--color-text-muted);
   text-decoration: none;
 }
-nav a:hover {
+.menu nav a:hover {
   color: var(--color-text);
   background: var(--color-card);
 }
-nav a[aria-current="page"] {
+.menu nav a[aria-current="page"] {
   color: var(--color-text);
   background: var(--color-card);
   font-weight: 600;

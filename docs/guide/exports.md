@@ -8,7 +8,7 @@ Logjam Web makes the files. Logjam GPS carries the results into the field. Makin
 
 A GeoPDF is a PDF map that knows where it is on the ground. You can print it, or open it in Logjam GPS or another map app and see your position on it.
 
-Logjam Web draws the GeoPDF in your browser. Nothing about the area you pick, the title or the places you put on it is sent to Logjam. Nothing is stored, shared, emailed or charged against your credits, and there is no history of past prints.
+Logjam Web draws the GeoPDF in your browser. The title and the places you put on it never leave your browser. Nothing is stored, shared, emailed or charged against your credits, and there is no history of past prints. To draw the page, your browser reads the map for the area you pick from Logjam's map files and, for OSM Topo and the SIX Maps layers, from those providers, who can see which ground you are printing.
 
 1. Press **Tools**, then **Make a map**.
 2. Under **Format**, choose **GeoPDF**.

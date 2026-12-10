@@ -2,7 +2,7 @@
 
 This page covers adding friends, sharing a place with a friend, what a friend can and can't see, saving a copy of a shared place, and the friends leaderboard.
 
-Nothing you record is shared until you choose to share it. Being friends with someone shows them nothing by itself. Sharing happens one place at a time, only between friends, and you can stop it whenever you like.
+Nothing you record is shared until you choose to share it. Being friends with someone shows them nothing by itself. Sharing happens one place at a time, only between friends, and you can stop it whenever you like. Adding a place to a plan is different: everyone in the plan sees it. See [Plans](plans.md).
 
 For plans you share with a group, see [Plans](plans.md).
 
@@ -21,7 +21,7 @@ If you send a request to someone who has already sent you one, you become friend
 
 ### Answer a request
 
-A request waits under **Requests** in Friends. Unless you've turned off **Friend requests** in Settings, it also appears in your Inbox. Choose **Accept** or **Decline**. If you decline, the other person isn't told, and they can send another request later.
+A request waits under **Requests** in Friends. Unless you've turned off **Friend requests** in Settings, it also appears in your Inbox. Choose **Accept** or **Decline**. If you decline, the other person isn't sent a message. Their **Requested** row disappears, and they can send another request later.
 
 ### Add someone with a link
 

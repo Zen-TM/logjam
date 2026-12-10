@@ -92,7 +92,7 @@ A bar over the map moves through time. Press **Play** or **Pause**, or step with
 
 The weather map is ECMWF's forecast, in cells about 9 km across. It shows the big systems, not a storm over one catchment. Past rain on the map is the model's estimate of what fell, not a gauge's. Its credit is "Weather data by Open-Meteo.com (CC BY 4.0), ECMWF IFS".
 
-Logjam builds the weather map once an hour into files that are the same for everyone. Your device reads them. Nothing about you or your position is sent to get them.
+Logjam checks for a new forecast every hour and builds the weather map when one is out, a few times a day, so it can be several hours old. The bar over the map says how old it is. The files are the same for everyone. Your device reads them. Nothing about you or your position is sent to get them.
 
 On Logjam GPS, an offline map you save also keeps the latest weather map for that area, about 12 MB. It shows how old it is.
 

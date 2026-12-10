@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { copySay, copyViolations } from "@logjam/shared";
+import { copySay, copyViolations, DOCS_URL } from "@logjam/shared";
 import { buildDocs, outputPath, SECTIONS } from "../scripts/build-docs.mjs";
 
 // The docs site (scripts/build-docs.mjs). Built once into a temporary folder.
@@ -44,15 +44,25 @@ describe("the docs site", () => {
       ]),
     );
     const broken: string[] = [];
-    let links = 0;
+    let bodyLinks = 0;
     for (const file of written) {
       const html = readFileSync(join(out, file), "utf8");
+      // The floor counts links written in Markdown, not the sidebar, pager or
+      // heading anchors every page carries.
+      bodyLinks += (
+        html
+          .slice(
+            html.indexOf("data-pagefind-body"),
+            html.indexOf('class="pager"'),
+          )
+          .replace(/<a class="anchor"[^>]*>/g, "")
+          .match(/href="(\/docs\/|#)/g) ?? []
+      ).length;
       for (const [, href] of html.matchAll(/href="([^"]*)"/g)) {
         // Another site, or a file Logjam Web serves beside the docs.
         if (/^[a-z]+:/.test(href)) continue;
         if (href.startsWith("/") && !href.startsWith("/docs/")) continue;
         if (/^\/docs\/(pagefind|mermaid)/.test(href)) continue;
-        links += 1;
         if (!href.startsWith("/docs/") && !href.startsWith("#")) {
           broken.push(`${file}: ${href} (not rewritten)`);
           continue;
@@ -64,7 +74,7 @@ describe("the docs site", () => {
           broken.push(`${file}: ${href} (no such heading)`);
       }
     }
-    expect(links).toBeGreaterThan(1000);
+    expect(bodyLinks).toBeGreaterThan(300);
     expect(broken).toEqual([]);
   });
 
@@ -95,5 +105,13 @@ describe("the docs site", () => {
     }
     expect(lines).toBeGreaterThan(100);
     expect(hits).toEqual([]);
+  });
+
+  // Mutation: change DOCS_URL, or rename docs/guide/index.md.
+  it("is where Logjam Web and Logjam GPS link as Help", () => {
+    const { origin, pathname } = new URL(DOCS_URL);
+    expect(origin).toBe("https://logjam.earth");
+    expect(pathname).toBe(`/docs/${outputPath(`${GUIDE}/index.md`)}`);
+    expect(written).toContain(outputPath(`${GUIDE}/index.md`));
   });
 });

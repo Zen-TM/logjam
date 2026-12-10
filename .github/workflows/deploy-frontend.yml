@@ -8,8 +8,8 @@ name: Deploy Frontend
 # workflow_run always uses this file as it exists on the default branch.
 #
 # Scoping and freshness live in deploy-guard.yml: it skips a commit that is no
-# longer main's head, or one that changes nothing under frontend/ or shared/
-# since the live release. Freshness fails closed, scope fails open;
+# longer main's head, or one that changes nothing under frontend/ or shared/,
+# and no Markdown file (the docs site renders it), since the live release. Freshness fails closed, scope fails open;
 # deploy-guard.yml says why.
 #
 # Releases: hashed assets are uploaded alongside the old ones, never over them

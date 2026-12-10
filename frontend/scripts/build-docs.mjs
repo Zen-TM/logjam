@@ -5,6 +5,7 @@
 // result for search. Guard: src/docsSite.test.ts.
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -134,6 +135,8 @@ function resolveHref(href, source, pages) {
     throw new Error(`${source}: ${href} leaves the repo`);
   const anchor = hash ? `#${hash}` : "";
   if (pages.has(target)) return `/docs/${outputPath(target)}${anchor}`;
+  if (!existsSync(join(REPO, target)))
+    throw new Error(`${source}: ${href} points at nothing`);
   return `${SOURCE_URL}/blob/main/${target}${anchor}`;
 }
 
@@ -157,12 +160,17 @@ function render(source, pages) {
           return "";
         }
         if (depth === 2) toc.push({ id, html });
-        return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${html}</h${depth}>\n`;
+        return `<h${depth} id="${id}"><a class="anchor" data-pagefind-ignore href="#${id}" aria-hidden="true" tabindex="-1">#</a>${html}</h${depth}>\n`;
+      },
+      // Raw HTML in Markdown is shown as text: no rendered page needs it, and
+      // a placeholder such as <name> would otherwise vanish as an unknown tag.
+      html({ text }) {
+        return escapeHtml(text);
       },
       code({ text, lang }) {
         if (lang === "mermaid") {
           diagrams = true;
-          return `<pre class="mermaid">${escapeHtml(text)}</pre>\n`;
+          return `<pre class="mermaid" data-pagefind-ignore>${escapeHtml(text)}</pre>\n`;
         }
         return `<figure class="code"><pre><code>${escapeHtml(text)}</code></pre></figure>\n`;
       },

@@ -6,7 +6,7 @@ This page explains what Logjam is, what Logjam Web and Logjam GPS are each for, 
 
 Logjam is a private mapping and trip record for canyoning in NSW. You keep your places, your trips, your routes and your plans in it.
 
-Logjam is not a publication platform. Many canyons are left unpublished on purpose, so nothing you save is public. Nobody sees a place unless you share it with a friend, one place at a time. Read more in [Sharing a place](sharing.md) and in the [privacy policy](/privacy.html).
+Logjam is not a publication platform. Many canyons are left unpublished on purpose, so nothing you save is public. Nobody sees a place unless you share it with a friend or add it to a plan. Sharing is one place at a time, and everyone in a plan can see what you add to it. Read more in [Sharing a place](sharing.md) and in the [privacy policy](/privacy.html).
 
 ## Two ways to use it
 

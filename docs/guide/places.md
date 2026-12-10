@@ -6,7 +6,7 @@ This page covers how to add, describe, find, change and delete places, and how p
 
 A place is a point you want to remember: a canyon, a campsite, a carpark, the exit. It has a name, a position and a type, and it can hold notes, photos, attributes, links and a route.
 
-Your places are private. A friend sees a place only if you share it. See [Sharing a place](sharing.md).
+Your places are private. A friend sees a place only if you share it, and the people in a plan see a place only if you add it to that plan. See [Sharing a place](sharing.md) and [Plans](plans.md).
 
 ## Add a place
 
@@ -88,6 +88,10 @@ Built-in attributes come with Logjam, so you can't change or delete them.
 | Canyon | **Hours** | How long it takes an average group, car to car. |
 | Canyon | **Pitches** | How many abseils. |
 | Canyon | **Longest pitch** | The longest single abseil, measured along the rope. In metres. |
+| Canyon | **ACA technical** | 1 to 4. Technical difficulty of the descent, on the American Canyoneering Association rating system. |
+| Canyon | **ACA water** | A to C4. How much and how powerful the water is, from little or none (A) to the most powerful (C4). |
+| Canyon | **ACA time** | I to VI. How long the canyon takes. |
+| Canyon | **ACA risk** | PG to XX. How dangerous the canyon is beyond its technical difficulty. |
 | Campsite | **Capacity** | A whole number. |
 | Campsite | **Is a cave?** | Yes or no. |
 | Campsite | **Has a water source?** | Yes or no. |
@@ -184,7 +188,7 @@ On Logjam GPS, the edit form takes photos and a route only while you add a place
 
 Open the place, open the three dots and choose **Delete place**. You can also select several places in the list and delete them together. On Logjam Web, tick them. On Logjam GPS, press and hold a row.
 
-A deleted place takes its notes, photos, tracks and shares with it. Trips that link to it stay, unlinked. You can't undo it.
+A deleted place takes its notes, photos and shares with it. Routes, and any track you recorded or file you imported and linked to the place, stay in your account, unlinked. Trips that link to it stay, unlinked. You can't undo it.
 
 ## Places shared with you
 
