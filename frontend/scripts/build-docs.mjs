@@ -207,18 +207,23 @@ function sidebar(current) {
   return `${SECTIONS.map(group).join("")}<details><summary>${t`Policies`}</summary>${policies}</details>`;
 }
 
-// Mermaid draws in the page's own colours, read from its tokens.
-const MERMAID = `<script src="/docs/mermaid.min.js"></script>
-<script>
-const v = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-mermaid.initialize({ startOnLoad: true, theme: "base", themeVariables: {
-  fontFamily: "system-ui, sans-serif",
-  primaryColor: v("--color-card"), primaryTextColor: v("--color-text"),
-  primaryBorderColor: v("--color-line-strong"), lineColor: v("--color-text-muted"),
-  clusterBkg: v("--color-field"), clusterBorder: v("--color-line"),
-  edgeLabelBackground: v("--color-page"), textColor: v("--color-text"),
-} });
-</script>`;
+// Every page refuses inline script, so its own script is docs.js (copied in
+// buildDocs) and the search strings ride in JSON, which a browser never runs.
+// Search needs 'wasm-unsafe-eval'; Mermaid and Pagefind write inline styles.
+// connect-src and img-src are the point: a script that does run here, where
+// Logjam Web's sign-in tokens are, cannot send one anywhere else.
+// Guard: src/docsSite.test.ts.
+export const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
 
 function page({ source, section, title, toc, body, diagrams, prev, next }) {
   const link = (p, label) =>
@@ -233,6 +238,7 @@ function page({ source, section, title, toc, body, diagrams, prev, next }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="${CSP}">
 <title>${escapeHtml(title)} · ${t`Logjam docs`}</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/docs/pagefind/pagefind-component-ui.css">
@@ -263,19 +269,13 @@ ${onThisPage}
 <a href="${SOURCE_URL}">${t`Source`}</a><span aria-hidden="true">·</span>
 <a href="${BUG_REPORT_URL}">${t`Report a bug`}</a>
 </footer>
-${diagrams ? MERMAID : ""}
-<script>
-if (matchMedia("(max-width: 900px)").matches) document.querySelector(".menu").open = false;
-</script>
-<script type="module">
-window.PagefindComponents?.getInstanceManager().getInstance("default").setTranslations(${JSON.stringify(
-    {
-      zero_results: t`Nothing matches [SEARCH_TERM]`,
-      one_result: t`[COUNT] result for [SEARCH_TERM]`,
-      many_results: t`[COUNT] results for [SEARCH_TERM]`,
-    },
-  )});
-</script>
+<script type="application/json" id="search-strings">${JSON.stringify({
+    zero_results: t`Nothing matches [SEARCH_TERM]`,
+    one_result: t`[COUNT] result for [SEARCH_TERM]`,
+    many_results: t`[COUNT] results for [SEARCH_TERM]`,
+  }).replaceAll("<", "\\u003c")}</script>
+${diagrams ? `<script src="/docs/mermaid.min.js"></script>` : ""}
+<script src="/docs/docs.js" type="module"></script>
 </body>
 </html>
 `;
@@ -297,6 +297,7 @@ export function buildDocs(out) {
     createRequire(import.meta.url).resolve("mermaid/dist/mermaid.min.js"),
     join(out, "mermaid.min.js"),
   );
+  copyFileSync(new URL("docs.js", import.meta.url), join(out, "docs.js"));
   const written = [];
   for (const { title: section, pages: list } of SECTIONS) {
     list.forEach((source, i) => {

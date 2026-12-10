@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { copySay, copyViolations, DOCS_URL } from "@logjam/shared";
-import { buildDocs, outputPath, SECTIONS } from "../scripts/build-docs.mjs";
+import {
+  buildDocs,
+  CSP,
+  outputPath,
+  SECTIONS,
+} from "../scripts/build-docs.mjs";
 
 // The docs site (scripts/build-docs.mjs). Built once into a temporary folder.
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
@@ -113,5 +118,28 @@ describe("the docs site", () => {
     expect(origin).toBe("https://logjam.earth");
     expect(pathname).toBe(`/docs/${outputPath(`${GUIDE}/index.md`)}`);
     expect(written).toContain(outputPath(`${GUIDE}/index.md`));
+  });
+
+  // Mutation: drop the CSP meta from page(), put a script back inline, or
+  // widen connect-src.
+  it("holds every page to a CSP that refuses inline script and other hosts", () => {
+    expect(CSP).toContain("connect-src 'self';");
+    expect(CSP).toContain("img-src 'self' data:;");
+    expect(CSP).toContain("script-src 'self' 'wasm-unsafe-eval';");
+    expect(written.length).toBeGreaterThan(50);
+    const bad: string[] = [];
+    for (const file of written) {
+      const html = readFileSync(join(out, file), "utf8");
+      if (
+        !html.includes(
+          `<meta http-equiv="Content-Security-Policy" content="${CSP}">`,
+        )
+      )
+        bad.push(`${file}: no CSP`);
+      for (const [tag] of html.matchAll(/<script\b[^>]*>/g))
+        if (!/ src="|type="application\/json"/.test(tag))
+          bad.push(`${file}: ${tag}`);
+    }
+    expect(bad).toEqual([]);
   });
 });
