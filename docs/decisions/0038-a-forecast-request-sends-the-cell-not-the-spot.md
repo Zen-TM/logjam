@@ -33,7 +33,8 @@ metres above or below the spot.
 **A forecast request carries the 0.1° cell around the spot and the spot's
 height to the nearest 10 m, and nothing else about it. It goes from the
 client straight to Open-Meteo, never through our API, and only when the user
-presses for it.**
+presses for it.** (updated 2026-12-10: a trip's request also carries its
+date; see the last bullet.)
 
 - **The cell, not the spot.** `weatherCell` in `shared/src/weather.ts` snaps
   the position to the 0.1° grid and the height to 10 m; `weatherRequestUrl`
@@ -58,6 +59,23 @@ presses for it.**
   `localStores.test.ts`. Logjam Web keeps none.
 - **The credit is always drawn,** as CC BY 4.0 requires: `WEATHER.copy.credit`
   linking `WEATHER_CREDIT_URL`, a section of the contract both clients render.
+- **Update 2026-12-10: a trip's page asks for the weather on the trip's
+  date** (issue #1243). Its request adds that date and the seven days before
+  it to the cell and height, and goes to Open-Meteo's archive
+  (`archive-api.open-meteo.com`) or, for a trip in the last week, its
+  archived forecasts (`historical-forecast-api.open-meteo.com`). Open-Meteo
+  then learns that someone at this IP cared about a cell on a given day, not
+  only that they were interested in it; the cell, a pressed request and an
+  error that never names the cell still hold the decision up. A trip's places
+  ask once per cell, at the height of the cell's first place
+  (`tripWeatherCells`). Nothing is kept, on Logjam GPS either. Guards:
+  `shared/src/tripWeather.test.ts` ("sends only the cell, the height and the
+  dates", "fails without naming the cell or the date"),
+  `frontend/src/components/weather/TripWeather.test.tsx` ("asks nothing until
+  pressed"). Chosen over keeping our own archive of daily grids from the
+  overlay job ([0049](0049-the-weather-overlay-is-public-files-cut-from-open-meteos-grids-by-a-job.md)),
+  which would send nothing but would cover only trips after it began.
+  Everything else above stands.
 
 ## Consequences
 
