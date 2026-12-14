@@ -437,6 +437,7 @@ import {
 import {
   BAND_MARKERS,
   chainBeforeIds,
+  savedClipBeforeIds,
   PIN_FLOOR,
   ROUTES_FLOOR,
   terrainBandMarker,
@@ -1622,24 +1623,10 @@ export function MapScreen({
       ),
     [renderedBasemapId, renderedPickId, terrainRegion, ctx],
   );
-  // A raster basemap's saved clips, online, are chained oldest to newest under
-  // their band's marker: below the remote source, or above a fallback's
-  // (`placement`, layerOrder.test.ts). Offline they are the land band's.
-  const savedClipBefore = useMemo(() => {
-    const clips = (placement: "below" | "above") =>
-      basemapResolved
-        .filter(
-          (r) =>
-            r.status === "ok" &&
-            r.sourceType === "raster" &&
-            r.placement === placement,
-        )
-        .map((r) => `basemap-layer-${r.key}`);
-    return {
-      ...chainBeforeIds(clips("below"), BAND_MARKERS.savedBelow),
-      ...chainBeforeIds(clips("above"), BAND_MARKERS.savedAbove),
-    };
-  }, [basemapResolved]);
+  const savedClipBefore = useMemo(
+    () => savedClipBeforeIds(basemapResolved, (key) => `basemap-layer-${key}`),
+    [basemapResolved],
+  );
   // The Gauges row reads OFF where the region has no feed, and the map's gauge
   // layer draws nothing there. The map reads the feed of the region it shows.
   const gaugeFeed = gaugeFeedOf(terrainRegion);

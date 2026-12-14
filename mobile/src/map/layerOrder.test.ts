@@ -20,6 +20,7 @@ import {
   chainBeforeIds,
   PIN_FLOOR,
   ROUTES_FLOOR,
+  savedClipBeforeIds,
   terrainBandMarker,
 } from "./layerOrder";
 
@@ -326,26 +327,52 @@ describe("saved clips and the remote basemap", () => {
     },
   );
 
-  // Mutation: send a clip to `BAND_MARKERS.land` online, feed `clipsOf` the
-  // shown basemap instead of the pick, or give the sheet its own idea of
-  // which basemaps hold clips.
+  // Mutation: send a below clip to `savedAbove` (or the reverse), include the
+  // remote or an offline clip (no placement), or leave an older clip out of the
+  // chain, and an outdated download draws over current tiles.
+  it("gives a below clip savedBelow, an above clip savedAbove, and the rest the land band", () => {
+    const raster = (key: string, placement?: "below" | "above") => ({
+      status: "ok",
+      key,
+      sourceType: "raster",
+      placement,
+    });
+    expect(
+      savedClipBeforeIds(
+        [
+          raster("old", "below"),
+          raster("new", "below"),
+          raster("remote"),
+          raster("fb", "above"),
+          { ...raster("vec", "above"), sourceType: "vector" },
+          { status: "unavailable", key: "gone", placement: "below" as const },
+        ],
+        (key) => `L-${key}`,
+      ),
+    ).toEqual({
+      "L-old": "L-new",
+      "L-new": BAND_MARKERS.savedBelow,
+      "L-fb": BAND_MARKERS.savedAbove,
+    });
+  });
+
+  // Mutation: mount a raster basemap layer with a plain `BAND_MARKERS.land` in
+  // the map or either picker, feed `clipsOf` the shown basemap instead of the
+  // pick, or give the sheet its own idea of which basemaps hold clips.
   it("is wired from the resolver's placement into named bands", () => {
     const read = (file: string) => readFileSync(join(SRC, file), "utf8");
     const screen = read("map/MapScreen.tsx");
-    expect(screen).toContain(
-      'chainBeforeIds(clips("below"), BAND_MARKERS.savedBelow)',
-    );
-    expect(screen).toContain(
-      'chainBeforeIds(clips("above"), BAND_MARKERS.savedAbove)',
-    );
-    expect(screen).toContain("r.placement === placement");
+    for (const file of [
+      "map/MapScreen.tsx",
+      "map/PickAreaScreen.tsx",
+      "map/PickPointScreen.tsx",
+    ])
+      expect(read(file)).toMatch(/savedClipBeforeIds\(\s*basemapResolved/);
     expect(screen).toContain("clipsOf: renderedPickId");
     expect(screen).toContain("useDeferredValue(basemapId)");
     expect(screen).toMatch(
       /basemapToShow\(\s*basemapId,\s*downBasemaps,\s*basemapFallbackFor\(basemapId, downBasemaps/,
     );
-    expect(read("map/MapLayersSheet.tsx")).toContain(
-      "artifacts.some((a) => holdsBasemap(a, id, null))",
-    );
+    expect(read("map/MapLayersSheet.tsx")).toContain("basemapRowState({");
   });
 });

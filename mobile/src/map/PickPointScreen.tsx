@@ -78,7 +78,7 @@ import { effectiveBasemap, mobileBasemaps, settledView } from "./basemapMeta";
 import { pickPointStart } from "./pickPointStart";
 import { useBasemapAssets } from "./basemap/basemapAssets";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
-import { BAND_MARKERS } from "./layerOrder";
+import { BAND_MARKERS, savedClipBeforeIds } from "./layerOrder";
 import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayers";
 import { useShellStyle } from "./basemap/shellStyle";
 import { PlacePinsLayer, toPlaceFeatureCollection } from "./PlacePinsLayer";
@@ -179,6 +179,11 @@ export function PickPointScreen({
     () => resolveMapSource({ kind: "basemap", basemapId, region }, ctx),
     [basemapId, region, ctx],
   );
+  // The pick's saved clips sit under its remote source, as on the map.
+  const savedClipBefore = useMemo(
+    () => savedClipBeforeIds(basemapResolved, (key) => `pick-basemap-${key}`),
+    [basemapResolved],
+  );
 
   const places = useMirrorPlaces();
   // The pins are drawn in their TYPE's colour here too — a picker that coloured
@@ -272,7 +277,10 @@ export function PickPointScreen({
                   key={`pick-basemap-${resolved.key}`}
                   type="raster"
                   id={`pick-basemap-${resolved.key}`}
-                  beforeId={BAND_MARKERS.land}
+                  beforeId={
+                    savedClipBefore[`pick-basemap-${resolved.key}`] ??
+                    BAND_MARKERS.land
+                  }
                   style={{ rasterOpacity: 1 }}
                 />
               )}

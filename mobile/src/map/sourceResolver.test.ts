@@ -364,8 +364,8 @@ describe("basemap resolution", () => {
     });
 
     // Mutation: key a clip by the basemap shown, and a fallback flip remounts
-    // the pick's clips; or order a step by anything but its connectivity and
-    // probe, and a flap leaves the clips on the wrong side.
+    // the pick's clips; or order a step by anything but its connectivity
+    // and fallback, and a flap leaves the clips on the wrong side.
     it("keeps the clips' keys, and their side, across connectivity flaps and a fallback flip", () => {
       const artifacts = [saved("six-imagery")];
       const pick = { basemapId: "six-imagery", region: null } as const;

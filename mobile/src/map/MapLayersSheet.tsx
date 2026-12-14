@@ -90,17 +90,13 @@ import {
 } from "../ui";
 import { BasemapThumb } from "./BasemapThumb";
 import { mobileBasemaps } from "./basemapMeta";
-import { basemapFallbackFor } from "./basemapReachability";
+import { basemapFallbackFor, basemapRowState } from "./basemapReachability";
 import type { Connectivity } from "./connectivity";
 import { useSlopeBands } from "./slopeBandsPreference";
 import { SlopeBandsEditor } from "./SlopeBandsEditor";
 import { pickCoverageCarrier } from "./coverageLayers";
 import { terrainSwitch, type TerrainSwitchState } from "./terrainSwitches";
-import {
-  holdsBasemap,
-  type BasemapId,
-  type MapArtifact,
-} from "./sourceResolver";
+import { type BasemapId, type MapArtifact } from "./sourceResolver";
 
 type Tab = OpenTab;
 
@@ -457,15 +453,13 @@ function BasemapTab({
         // Online-only sources are unavailable offline BY POLICY (their tile
         // usage terms), which is a different thing from "not downloaded" — the
         // subtitle says which.
-        const offline = !online && !entry.offlineCapable;
-        // A down basemap with saved clips stays pickable: the map draws those
-        // over its fallback (`resolveBasemap`), by the same `holdsBasemap` the
-        // resolver asks. Guard: layerOrder.test.ts ("is wired from the
-        // resolver's placement into named bands").
-        const hasSaved = artifacts.some((a) => holdsBasemap(a, id, null));
-        const serverDown = down.has(id) && !hasSaved;
-        const savedDown = down.has(id) && hasSaved;
-        const unavailable = offline || serverDown;
+        const state = basemapRowState({
+          id,
+          down,
+          artifacts,
+          offline: !online && !entry.offlineCapable,
+        });
+        const serverDown = state === "down";
         const active = basemapId === id;
         return (
           <Fragment key={entry.id}>
@@ -477,15 +471,15 @@ function BasemapTab({
               // STATE and nothing else — the offline reason when unavailable
               // (DESIGN.md).
               subtitle={
-                serverDown
+                state === "down"
                   ? BASEMAP_UNAVAILABLE_LABEL
-                  : offline
+                  : state === "offline"
                     ? t`Needs a connection`
-                    : savedDown
+                    : state === "saved-down"
                       ? t`Server not answering. Saved areas still show`
                       : undefined
               }
-              disabled={unavailable}
+              disabled={state === "down" || state === "offline"}
               onPress={() => onBasemapChange(id)}
               // No "Showing" pill: the selection is a state of the row, not a
               // label on it. A filled check on an accent-lit card says it at a

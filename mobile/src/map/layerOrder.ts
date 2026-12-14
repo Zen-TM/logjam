@@ -77,6 +77,38 @@ export function terrainBandMarker(anchor: string): string {
 }
 
 /**
+ * `beforeId` of each raster basemap layer that is a saved clip drawn with a
+ * remote source (`placement`, from the resolver), by layer id (`layerId` maps a
+ * source key to it): oldest to newest under `BAND_MARKERS.savedBelow`, or
+ * under `BAND_MARKERS.savedAbove` over a fallback. Any other layer (the remote,
+ * an offline clip) is absent: it takes the land band. Used by the map and both
+ * pickers. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
+ */
+export function savedClipBeforeIds(
+  resolved: readonly {
+    status: string;
+    key: string;
+    sourceType?: string;
+    placement?: "below" | "above";
+  }[],
+  layerId: (key: string) => string,
+): Record<string, string> {
+  const clips = (placement: "below" | "above") =>
+    resolved
+      .filter(
+        (r) =>
+          r.status === "ok" &&
+          r.sourceType === "raster" &&
+          r.placement === placement,
+      )
+      .map((r) => layerId(r.key));
+  return {
+    ...chainBeforeIds(clips("below"), BAND_MARKERS.savedBelow),
+    ...chainBeforeIds(clips("above"), BAND_MARKERS.savedAbove),
+  };
+}
+
+/**
  * `beforeId` for each id of a stack listed bottom to top: every layer goes
  * directly under the next one, the last under `anchor`. Mount order then no
  * longer matters, which is the point — a layer added later slots into place.
