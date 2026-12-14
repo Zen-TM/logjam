@@ -1040,7 +1040,7 @@ function Map({
    * Snap one segment and hand the run back, fire-and-forget.
    *
    * Reading the archive is a network round trip on a cold tile, so nothing
-   * waits on it: the straight segment is already drawn, and `setFiller` behind
+   * waits on it: the straight segment is already drawn, and `applySnapRun` behind
    * `onDrawSnap` drops a run whose anchors have since moved — which is what
    * makes a late result safe to apply to a draft the user has kept editing.
    */
@@ -1053,11 +1053,7 @@ function Map({
     void fetchSnapLines(archiveUrl, snapModeRef.current, from, to)
       .then((lines) => {
         const between = snapSegment(lines, from, to);
-        // `between` includes the graph nodes nearest both ends; drop them, or
-        // the line jumps sideways onto the track at each end.
-        if (between && between.length > 2) {
-          onDrawSnapRef.current(from, to, between.slice(1, -1));
-        }
+        if (between) onDrawSnapRef.current(from, to, between);
       })
       .catch(() => {
         // Offline or unreachable archive: the straight line already drawn is
@@ -1069,11 +1065,10 @@ function Map({
   const placeDrawPointRef = useRef((at: { lng: number; lat: number }) => {
     const tapped: [number, number] = [at.lng, at.lat];
     const previous = drawPointsRef.current[drawPointsRef.current.length - 1];
-    // Snapping only ever ADDS intermediate points between the previous
-    // vertex and this one — the user's own clicks stay exactly where they
-    // put them, so a bad snap is undone by one Undo rather than by
-    // reconstructing what they meant. The tapped point lands immediately and
-    // the run fills in behind it; waiting would make every click feel laggy.
+    // The tapped point lands immediately and a snap that finds a way moves it
+    // (and the previous vertex) onto the way behind it; waiting would make
+    // every click feel laggy. A bad snap is undone by one Undo rather than by
+    // reconstructing what they meant.
     onDrawPointAddRef.current(tapped);
     if (previous && snapModeRef.current !== "off")
       snapBetweenRef.current(previous, tapped);

@@ -1941,10 +1941,7 @@ export function MapScreen({
       if (snapMode === "off") return;
       const lines = await collectSnapLines(snapMode, from, to, artifacts);
       const snapped = snapSegment(lines, from, to);
-      // The path includes the graph nodes nearest both ends; drop them, or the
-      // line jumps sideways onto the track at every tap.
-      if (!snapped || snapped.length <= 2) return;
-      handle.applySnap(from, to, snapped.slice(1, -1));
+      if (snapped) handle.applySnap(from, to, snapped);
     },
     [artifacts, snapMode],
   );
@@ -2355,8 +2352,8 @@ export function MapScreen({
    *  (map, place pin, waypoint pin) only has to know "a tool wants this".
    *
    *  Snapping happens here rather than in each tool, so both behave the same.
-   *  It only ever ADDS points between the previous vertex and this one — the
-   *  tapped point itself always lands where the finger did, so a snap the user
+   *  The tapped point lands where the finger did, and a snap that finds a way
+   *  then moves it (and the previous vertex) onto that way, so a snap the user
    *  dislikes costs one Undo rather than a guess at what they meant. */
   const addToolPoint = useCallback(
     async (longitude: number, latitude: number) => {

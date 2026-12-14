@@ -40,7 +40,7 @@ import { Text, View } from "react-native";
 import {
   formatDistanceM,
   routeLengthM,
-  MAP_MEASURE,
+  mapSnapButtonLabel,
   mapMeasurePointsLabel,
   mapMeasureVerbs,
   type MapMeasureVerb,
@@ -180,7 +180,7 @@ export function DraftToolPanel({
             onPress={onClear}
           />
           <Button
-            label={MAP_MEASURE.copy.snap}
+            label={mapSnapButtonLabel(snapMode)}
             icon={snapOpen ? "collapse" : "expand"}
             variant="ghost"
             compact
