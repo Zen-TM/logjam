@@ -65,8 +65,9 @@ export const TRACK_RECORDING_TASK = "logjam-track-recording";
 // track wants GPS fixes, not wifi centroids. What the user's "Track detail"
 // choice moves is the RATE (`FIX_RATE_OPTIONS`), and it is read at start/resume
 // rather than cached: the setting has to apply to the next track, and this
-// module lives for the life of the process. While the map is on screen the rate is the finest preset
-// whatever the setting says — see `setRecordingMapFocusBoost`.
+// module lives for the life of the process. While the map is on screen the
+// rate is the finest preset whatever the setting says — see
+// `setRecordingMapFocusBoost`.
 let mapFocusBoosted = false;
 
 function locationOptions(): Location.LocationTaskOptions {
