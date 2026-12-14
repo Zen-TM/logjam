@@ -50,29 +50,26 @@ export const MAP_MEASURE_ICON: IconIdea = "measure";
 /**
  * What the next segment of a drawn line follows, in the order each client lists
  * it: the measure tool's and the route tool's setting, so one set of words.
+ * Short on purpose: the folded button on Logjam GPS repeats the label, and its
+ * row has room for about fifteen characters (`mapSnapButtonLabel`).
  */
 export const MAP_SNAP_OPTIONS: readonly { value: SnapMode; label: string }[] = [
-  { value: "off", label: t`Nothing (straight lines)` },
+  { value: "off", label: t`Nothing` },
   { value: "trails", label: t`Trails` },
-  { value: "waterways", label: t`Creeks & rivers` },
-  { value: "both", label: t`Trails, creeks & rivers` },
+  { value: "waterways", label: t`Creeks` },
+  { value: "both", label: t`Both` },
 ];
-
-const MAP_SNAP_SHORT: Record<SnapMode, string> = {
-  off: t`nothing`,
-  trails: t`trails`,
-  waterways: t`creeks`,
-  both: t`trails & creeks`,
-};
 
 /**
  * The snap button's own text. The picker folds away between uses, so the
- * remembered choice is on the button, not only inside it. Guards:
- * `mapMeasure.test.ts` (each mode reads differently) and
+ * remembered choice is on the button, not only inside it. It reads the
+ * picker's own label, so the two cannot name a mode differently. Guards:
+ * `mapMeasure.test.ts` (each mode reads differently, as its option does) and
  * `mobile/src/map/snapWiring.test.ts` (the panel's button uses it).
  */
 export function mapSnapButtonLabel(mode: SnapMode): string {
-  return t`Snap to ${MAP_SNAP_SHORT[mode]}`;
+  const label = MAP_SNAP_OPTIONS.find((option) => option.value === mode)?.label;
+  return t`Snap: ${label ?? ""}`;
 }
 
 /** Shown until the first point lands. Differs only by how each medium presses. */
