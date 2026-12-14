@@ -1,18 +1,22 @@
 import { describe, it, expect } from "vitest";
 import {
-  SNAP_MAX_ENTRY_DISTANCE_M,
+  SNAP_REACH_PX,
   buildSnapGraph,
   entryNode,
+  snapReachM,
   snapSegment,
   type SnapLine,
 } from "./snapToPath.js";
 import { haversineMeters } from "./placeGeo.js";
+import { SNAP_BBOX_MARGIN_M } from "./snapTiles.js";
 import type { RoutePoint } from "./routeValidation.js";
 
 const LAT = -33.56;
 const LON = 150.4;
 // ~11.1 m of latitude — a convenient unit for building test geometry.
 const M = 1 / 111_320;
+// The reach at zoom 14, where a canyon fills the screen: about 175 m.
+const REACH_M = snapReachM(LAT, 14);
 
 /** A line running east from (LON, LAT) with `count` vertices `stepM` apart. */
 function eastward(count: number, stepM: number, offsetLatM = 0): SnapLine {
@@ -119,16 +123,27 @@ describe("buildSnapGraph", () => {
   });
 });
 
+describe("snapReachM", () => {
+  // Mutation: return a fixed distance, or drop the cap; a case turns red.
+  it("is a fingertip on screen in metres, up to the tile read's margin", () => {
+    // MapLibre's zoom is 512-based: 40075016.686 m / 512 / 2^16 at the equator.
+    expect(snapReachM(0, 16)).toBeCloseTo(SNAP_REACH_PX * 1.1943, 2);
+    // Zooming in one step halves it, so a tap near a track need not snap.
+    expect(snapReachM(LAT, 17)).toBeCloseTo(snapReachM(LAT, 16) / 2, 6);
+    // Zoomed out it stops where the tile read stops.
+    expect(snapReachM(LAT, 10)).toBe(SNAP_BBOX_MARGIN_M);
+  });
+});
+
 describe("entryNode", () => {
-  // Mutation: measure to the nearest vertex only, or set
-  // `SNAP_MAX_ENTRY_DISTANCE_M` back to 60; the mid-way, limit and
+  // Mutation: measure to the nearest vertex only, and the mid-way and
   // 100-m-off cases here and in `snapSegment` turn red.
   it("enters beside the middle of a long way, far from either vertex", () => {
     // Vertices 500 m apart: a tap 50 m off the middle is 250 m from both, so a
     // vertex-only search would miss it.
     const graph = buildSnapGraph([eastward(2, 500)]);
     const lonStep = (250 * M) / Math.cos((LAT * Math.PI) / 180);
-    const found = entryNode(graph, [LON + lonStep, LAT + 50 * M]);
+    const found = entryNode(graph, [LON + lonStep, LAT + 50 * M], REACH_M);
     expect(found).not.toBeNull();
     expect(graph.nodes).toHaveLength(3);
     const entry = graph.nodes[found!]!;
@@ -142,7 +157,7 @@ describe("entryNode", () => {
 
   it("reuses a vertex the tap lands next to", () => {
     const graph = buildSnapGraph([eastward(2, 500)]);
-    expect(entryNode(graph, [LON, LAT + 50 * M])).toBe(0);
+    expect(entryNode(graph, [LON, LAT + 50 * M], REACH_M)).toBe(0);
     expect(graph.nodes).toHaveLength(2);
   });
 
@@ -150,16 +165,10 @@ describe("entryNode", () => {
     const graph = buildSnapGraph([eastward(2, 500)]);
     const lonStep = (250 * M) / Math.cos((LAT * Math.PI) / 180);
     expect(
-      entryNode(graph, [
-        LON + lonStep,
-        LAT + (SNAP_MAX_ENTRY_DISTANCE_M - 1) * M,
-      ]),
+      entryNode(graph, [LON + lonStep, LAT + (REACH_M - 1) * M], REACH_M),
     ).not.toBeNull();
     expect(
-      entryNode(graph, [
-        LON + lonStep,
-        LAT + (SNAP_MAX_ENTRY_DISTANCE_M + 5) * M,
-      ]),
+      entryNode(graph, [LON + lonStep, LAT + (REACH_M + 5) * M], REACH_M),
     ).toBeNull();
   });
 
@@ -168,7 +177,7 @@ describe("entryNode", () => {
     // Mutation: return the first end in range, and this gets 0, not 1.
     const graph = buildSnapGraph([eastward(2, 20)]);
     const lonStep = (11 * M) / Math.cos((LAT * Math.PI) / 180);
-    expect(entryNode(graph, [LON + lonStep, LAT])).toBe(1);
+    expect(entryNode(graph, [LON + lonStep, LAT], REACH_M)).toBe(1);
     expect(graph.nodes).toHaveLength(2);
   });
 
@@ -176,21 +185,23 @@ describe("entryNode", () => {
     const far = eastward(2, 500, 100);
     const near = eastward(2, 500, -30);
     const graph = buildSnapGraph([far, near]);
-    const found = entryNode(graph, [LON + 100 * M, LAT]);
+    const found = entryNode(graph, [LON + 100 * M, LAT], REACH_M);
     expect(graph.nodes[found!]!.lat).toBeCloseTo(LAT - 30 * M, 6);
   });
 });
 
 describe("snapSegment", () => {
   it("returns null when there are no candidate ways", () => {
-    expect(snapSegment([], [LON, LAT], [LON + 500 * M, LAT])).toBeNull();
+    expect(
+      snapSegment([], [LON, LAT], [LON + 500 * M, LAT], REACH_M),
+    ).toBeNull();
   });
 
   it("follows a way between two points near it", () => {
     const track = eastward(11, 50); // 500 m of track
     const from: RoutePoint = [LON, LAT + 10 * M];
     const to: RoutePoint = [track.coords[10]![0], LAT + 10 * M];
-    const snapped = snapSegment([track], from, to);
+    const snapped = snapSegment([track], from, to, REACH_M);
     expect(snapped).not.toBeNull();
     expect(snapped!.length).toBeGreaterThan(2);
   });
@@ -205,7 +216,12 @@ describe("snapSegment", () => {
         [LON + (200 * M) / Math.cos((LAT * Math.PI) / 180), LAT + 200 * M],
       ],
     };
-    const snapped = snapSegment([track], track.coords[0]!, track.coords[2]!);
+    const snapped = snapSegment(
+      [track],
+      track.coords[0]!,
+      track.coords[2]!,
+      REACH_M,
+    );
     expect(snapped).not.toBeNull();
     expect(lengthOf(snapped!)).toBeGreaterThan(350);
   });
@@ -216,6 +232,7 @@ describe("snapSegment", () => {
       [track],
       [LON, LAT + 1000 * M],
       [track.coords[10]![0], LAT],
+      REACH_M,
     );
     expect(snapped).toBeNull();
   });
@@ -223,7 +240,7 @@ describe("snapSegment", () => {
   it("returns null when the two ways are not connected", () => {
     const a = eastward(3, 50);
     const b = eastward(3, 50, 500); // parallel, 500 m north
-    const snapped = snapSegment([a, b], a.coords[0]!, b.coords[2]!);
+    const snapped = snapSegment([a, b], a.coords[0]!, b.coords[2]!, REACH_M);
     expect(snapped).toBeNull();
   });
 
@@ -238,7 +255,12 @@ describe("snapSegment", () => {
         [LON + (100 * M) / Math.cos((LAT * Math.PI) / 180), LAT],
       ],
     };
-    const snapped = snapSegment([loop], loop.coords[0]!, loop.coords[4]!);
+    const snapped = snapSegment(
+      [loop],
+      loop.coords[0]!,
+      loop.coords[4]!,
+      REACH_M,
+    );
     expect(snapped).toBeNull();
   });
 
@@ -254,7 +276,7 @@ describe("snapSegment", () => {
     };
     const from: RoutePoint = [LON + east(100), LAT - 100 * M];
     const to: RoutePoint = [LON + east(700), LAT + 250 * M];
-    const snapped = snapSegment([track], from, to);
+    const snapped = snapSegment([track], from, to, REACH_M);
     expect(snapped).not.toBeNull();
     // Entry, the bend, exit: every one on the way, none a tap or a diagonal.
     expect(snapped).toHaveLength(3);
@@ -276,6 +298,7 @@ describe("snapSegment", () => {
       [track],
       [LON + east(150), LAT + 100 * M],
       [LON + east(450), LAT - 100 * M],
+      REACH_M,
     );
     expect(snapped).toHaveLength(2);
     for (const point of snapped!)
@@ -284,10 +307,12 @@ describe("snapSegment", () => {
 
   it("returns null when both taps land on the same node", () => {
     const track = eastward(3, 50);
-    const snapped = snapSegment([track], track.coords[0]!, [
-      track.coords[0]![0] + 1 * M,
-      track.coords[0]![1],
-    ]);
+    const snapped = snapSegment(
+      [track],
+      track.coords[0]!,
+      [track.coords[0]![0] + 1 * M, track.coords[0]![1]],
+      REACH_M,
+    );
     expect(snapped).toBeNull();
   });
 
@@ -312,6 +337,7 @@ describe("snapSegment", () => {
       [detour, direct],
       [LON, LAT],
       [LON + east(200), LAT],
+      REACH_M,
     );
     expect(snapped).not.toBeNull();
     expect(lengthOf(snapped!)).toBeLessThan(250);
@@ -322,7 +348,7 @@ describe("snapSegment", () => {
     const lines: SnapLine[] = [];
     for (let i = 0; i < 200; i++) lines.push(eastward(40, 25, i * 30));
     const started = Date.now();
-    snapSegment(lines, [LON, LAT], [LON + 900 * M, LAT]);
+    snapSegment(lines, [LON, LAT], [LON + 900 * M, LAT], REACH_M);
     expect(Date.now() - started).toBeLessThan(2000);
   });
 });

@@ -84,6 +84,7 @@ import {
   pickNextTrackColor,
   ROUTE_NAME_MAX_LENGTH,
   nearestSegment,
+  snapReachM,
   snapSegment,
   type IconIdea,
   type SnapMode,
@@ -1936,8 +1937,10 @@ export function MapScreen({
       to: [number, number],
     ) => {
       if (snapMode === "off") return;
+      // The zoom when the tap lands, not when the tiles arrive.
+      const reachM = snapReachM(to[1], zoomRef.current);
       const lines = await collectSnapLines(snapMode, from, to, artifacts);
-      const snapped = snapSegment(lines, from, to);
+      const snapped = snapSegment(lines, from, to, reachM);
       if (snapped) handle.applySnap(from, to, snapped);
     },
     [artifacts, snapMode],

@@ -234,7 +234,11 @@ export function DraftToolPanel({
       {snapOpen ? (
         <SnapPicker
           mode={snapMode}
-          onChange={onSnapModeChange}
+          onChange={(mode) => {
+            onSnapModeChange(mode);
+            // The button names the pick, so the row has nothing left to say.
+            setSnapOpen(false);
+          }}
           disabled={saving}
         />
       ) : null}
