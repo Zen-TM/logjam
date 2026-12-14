@@ -76,6 +76,32 @@ describe("NumberField coordinate", () => {
       },
     ]);
   });
+  // Mutation: have the blur write the field's text back (call `onChange`, or
+  // `onPair` with unchanged text), and leaving an empty or invalid field
+  // clears the plan dialogs' save error and asked-gated errors.
+  it("changes nothing when it is left holding no point", () => {
+    const calls: unknown[] = [];
+    const field = (text: string) => (
+      <NumberField
+        label="Latitude"
+        value={text}
+        onChange={(v) => calls.push(v)}
+        constraints={{ min: -90, max: 90 }}
+        coordinate={{
+          axis: "latitude",
+          fields: { latitude: text, longitude: "" },
+          view: OVER_SYDNEY,
+          onPair: (p) => calls.push(p),
+        }}
+      />
+    );
+    for (const text of ["", "-33.6", "abc", "GR 12"]) {
+      const { unmount } = render(field(text));
+      fireEvent.blur(screen.getByLabelText("Latitude"));
+      unmount();
+    }
+    expect(calls).toEqual([]);
+  });
 });
 
 describe("FieldBeside", () => {

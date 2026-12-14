@@ -47,6 +47,7 @@ import {
   type TripLogCustomFieldType,
   coordinateEntry,
   coordinateNumber,
+  settleCoordinates,
   type LonLatBox,
   displayUnits,
   plural,
@@ -701,8 +702,11 @@ function TripLogDialog({
   async function resolvePlaceIds(): Promise<string[]> {
     if (!creating) return selectedPlaceIds;
     if (!creating.name.trim()) throw new Error(t`Place name is required.`);
-    const lat = coordinateNumber(creating.latitude);
-    const lng = coordinateNumber(creating.longitude);
+    // Enter submits without leaving the field: read a typed reference now.
+    const settled = settleCoordinates(creating, mapView);
+    if (settled) setCreating({ ...creating, ...settled });
+    const lat = coordinateNumber(settled?.latitude ?? creating.latitude);
+    const lng = coordinateNumber(settled?.longitude ?? creating.longitude);
     if (!Number.isFinite(lat) || !Number.isFinite(lng))
       throw new Error(t`Valid latitude and longitude are required.`);
     if (!isValidLatitude(lat) || !isValidLongitude(lng))
@@ -1287,21 +1291,11 @@ function TripLogDialog({
                         : prev,
                     )
                   }
-                  // Typing never reads a grid reference; leaving the field does.
                   onBlur={() =>
-                    setCreating((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            ...coordinateEntry(
-                              prev.latitude,
-                              "latitude",
-                              prev,
-                              mapView,
-                            ),
-                          }
-                        : prev,
-                    )
+                    setCreating((prev) => {
+                      const settled = prev && settleCoordinates(prev, mapView);
+                      return settled ? { ...prev, ...settled } : prev;
+                    })
                   }
                 />
                 <TextField
@@ -1325,21 +1319,11 @@ function TripLogDialog({
                         : prev,
                     )
                   }
-                  // Typing never reads a grid reference; leaving the field does.
                   onBlur={() =>
-                    setCreating((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            ...coordinateEntry(
-                              prev.longitude,
-                              "longitude",
-                              prev,
-                              mapView,
-                            ),
-                          }
-                        : prev,
-                    )
+                    setCreating((prev) => {
+                      const settled = prev && settleCoordinates(prev, mapView);
+                      return settled ? { ...prev, ...settled } : prev;
+                    })
                   }
                 />
                 {onPickCoords && (

@@ -43,6 +43,7 @@ import {
 } from "@logjam/shared";
 import {
   coordinateEntry,
+  settleCoordinates,
   type LonLatBox,
   CUSTOM_FIELD_TYPES,
   makeCustomFieldKey,
@@ -1708,13 +1709,10 @@ function UnifiedImportDialog({
                 coordinateEntry(event.target.value, "latitude", f, mapView),
               )
             }
-            // Typing never reads a grid reference; leaving the field does.
-            onBlur={() =>
-              updateCreateForm(
-                key,
-                coordinateEntry(f.latitude, "latitude", f, mapView),
-              )
-            }
+            onBlur={() => {
+              const settled = settleCoordinates(f, mapView);
+              if (settled) updateCreateForm(key, settled);
+            }}
           />
           <TextField
             label={t`Longitude`}
@@ -1733,13 +1731,10 @@ function UnifiedImportDialog({
                 coordinateEntry(event.target.value, "longitude", f, mapView),
               )
             }
-            // Typing never reads a grid reference; leaving the field does.
-            onBlur={() =>
-              updateCreateForm(
-                key,
-                coordinateEntry(f.longitude, "longitude", f, mapView),
-              )
-            }
+            onBlur={() => {
+              const settled = settleCoordinates(f, mapView);
+              if (settled) updateCreateForm(key, settled);
+            }}
           />
           <FieldBeside>
             <Button

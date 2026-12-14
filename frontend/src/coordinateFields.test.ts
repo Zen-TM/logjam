@@ -38,35 +38,75 @@ describe("coordinate fields", () => {
   });
 
   // A grid reference is typed, so it is read when the field is left, and a
-  // short one is read against the map's view where the form has it.
+  // short one is read against the map's view where the form has it. A Save or
+  // an Enter never leaves the field, so each submit reads it too.
   //
   // Mutation that turns it red: drop the `onBlur` from one axis of the trip
-  // dialog's or the import dialog's new place fields (or `enterCoordinate`
-  // from `NumberField`'s blur), or stop passing `mapView` to `coordinateEntry`
-  // or from App to a dialog.
-  it("read a grid reference on leaving, against the map's view", () => {
+  // dialog's or the import dialog's new place fields (or `settleCoordinates`
+  // from `NumberField`'s blur), drop `settleCoordinates` from a form's submit,
+  // or stop passing `mapView` to `coordinateEntry` or from App to a dialog or
+  // panel.
+  it("read a grid reference on leaving and on submit, against the map's view", () => {
     const read = (f: string) =>
       readFileSync(join(SRC, f), "utf8").replace(/\s+/g, "");
+    const count = (f: string, pattern: RegExp) =>
+      read(f).match(pattern)?.length ?? 0;
     for (const f of [
       "components/dialogs/TripLogDialog.tsx",
       "components/dialogs/UnifiedImportDialog.tsx",
     ])
-      for (const axis of ["latitude", "longitude"]) {
-        // One call on change, one on blur, both with the view.
-        const calls = read(f).match(
-          new RegExp(`coordinateEntry\\([^)]*"${axis}",[^)]*mapView,?\\)`, "g"),
-        );
-        expect(calls?.length, `${f}: ${axis}`).toBe(2);
-      }
+      for (const axis of ["latitude", "longitude"])
+        expect(
+          count(
+            f,
+            new RegExp(
+              `coordinateEntry\\([^)]*"${axis}",[^)]*mapView,?\\)`,
+              "g",
+            ),
+          ),
+          `${f}: ${axis}`,
+        ).toBe(1);
+    // The blur of each axis, and (trip dialog) the create-place submit.
+    expect(
+      count(
+        "components/dialogs/UnifiedImportDialog.tsx",
+        /settleCoordinates\(f,mapView\)/g,
+      ),
+    ).toBe(2);
+    expect(
+      count(
+        "components/dialogs/TripLogDialog.tsx",
+        /settleCoordinates\(creating,mapView\)|settleCoordinates\(prev,mapView\)/g,
+      ),
+    ).toBe(3);
     expect(read("ui/TextField.tsx")).toMatch(
-      /onBlur=\{[^]*enterCoordinate\(coordinate,value,onChange\)/,
+      /settleCoordinates\(coordinate\.fields,coordinate\.view\)/,
     );
+    for (const f of [
+      "components/dialogs/PlaceDialog.tsx",
+      "components/plans/PlanNewPlaceDialog.tsx",
+      "components/plans/PlanItemEditDialog.tsx",
+    ])
+      expect(count(f, /settleCoordinates\(/g), f).toBe(1);
+    expect(count("components/dialogs/PlaceDialog.tsx", /view:mapView/g)).toBe(
+      2,
+    );
+    // App holds the map's bounds and hands them down: to each dialog it
+    // mounts, and through SidebarPanel to the panels that mount a trip form.
+    expect(count("components/App.tsx", /mapView=\{mapBounds\}/g)).toBe(5);
     expect(
-      read("components/dialogs/PlaceDialog.tsx").match(/view:mapView/g),
-    ).toHaveLength(2);
-    // App holds the map's bounds and hands them to each dialog it mounts.
+      count("components/sidebar/SidebarPanel.tsx", /mapView=\{mapView\}/g),
+    ).toBe(3);
     expect(
-      read("components/App.tsx").match(/mapView=\{mapBounds\}/g),
-    ).toHaveLength(4);
+      count(
+        "components/sidebar/panels/TripLogsPanel.tsx",
+        /mapView=\{mapView\}/g,
+      ),
+    ).toBe(2);
+    for (const f of [
+      "components/sidebar/panels/TripDetailPanel.tsx",
+      "components/sidebar/panels/PlaceDetailPanel.tsx",
+    ])
+      expect(count(f, /mapView=\{mapView\}/g), f).toBe(1);
   });
 });

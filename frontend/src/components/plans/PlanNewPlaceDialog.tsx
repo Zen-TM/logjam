@@ -14,6 +14,7 @@ import {
   t,
   TRIP_PLAN_PAGE,
   type ItemWords,
+  settleCoordinates,
 } from "@logjam/shared";
 import { Button, ChipRail, Dialog, ErrorBanner, TextField } from "../../ui";
 import { messageFromError } from "../../errors/messageFromError";
@@ -60,13 +61,18 @@ export default function PlanNewPlaceDialog({
   };
 
   async function submit() {
+    // Enter submits without leaving the field: read a typed reference here
+    // too (`settleCoordinates`).
+    const settled = settleCoordinates(values);
+    const now = settled ? { ...values, ...settled } : values;
+    if (settled) setValues(now);
     setAsked(true);
-    if (placeDetailsInvalid(values, defs)) return;
+    if (placeDetailsInvalid(now, defs)) return;
     setBusy(true);
     try {
       await addPlanItem(planId, {
         kind: "place",
-        new: newPlaceFromWords(typeId, values),
+        new: newPlaceFromWords(typeId, now),
       });
       onSaved();
     } catch (err) {

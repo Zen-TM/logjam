@@ -18,6 +18,7 @@ import {
   t,
   TRIP_PLAN_PAGE,
   type ItemWords,
+  settleCoordinates,
 } from "@logjam/shared";
 
 import { unavailableReasonText } from "../auth/capabilities";
@@ -87,14 +88,19 @@ export function PlanNewPlaceSheet({
   };
 
   async function submit() {
+    // Save does not blur the field, so a typed reference is read here too
+    // (`settleCoordinates`).
+    const settled = settleCoordinates(values);
+    const now = settled ? { ...values, ...settled } : values;
+    if (settled) setValues(now);
     const problem =
-      values.name.trim() === ""
+      now.name.trim() === ""
         ? PLACE_FORM.copy.nameMissing
-        : placeFormProblem(values, defs);
+        : placeFormProblem(now, defs);
     if (problem) return setError(problem);
     setBusy(true);
     try {
-      await addNewPlaceToPlan(planId, typeId, values);
+      await addNewPlaceToPlan(planId, typeId, now);
       onAdded();
     } catch (err) {
       console.error(err);

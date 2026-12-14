@@ -58,6 +58,7 @@ import {
   utcDay,
   t,
 } from "@logjam/shared";
+import type { LonLatBox } from "@logjam/shared";
 import { placesBounds } from "./placesModel";
 import classes from "./PlaceDetailPanel.module.css";
 import { Rich } from "../../../ui/rich";
@@ -199,6 +200,7 @@ function PlaceDetailPanel({
   setSelectedPlaceID,
   onPickCoords,
   pickingCoords,
+  mapView,
   onCancelPickCoords,
   onBack,
   backLabel = t`Back to Places`,
@@ -233,6 +235,9 @@ function PlaceDetailPanel({
   setSelectedPlaceID: (id: string | null) => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   pickingCoords: boolean;
+  /** What the map shows now, passed to the trip form's new-place coordinates
+   *  (`coordinateEntry`). */
+  mapView?: LonLatBox | null;
   onCancelPickCoords: () => void;
   /** Back to the list this place was opened from. */
   onBack: () => void;
@@ -1356,6 +1361,7 @@ function PlaceDetailPanel({
         customFieldDefs={customFieldDefs}
         onCustomFieldDefsChange={onCustomFieldDefsChange}
         existingTripTypes={existingTripTypes}
+        mapView={mapView}
       />
     </>
   );

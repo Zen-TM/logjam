@@ -164,25 +164,25 @@ describe("Logjam GPS's place filter sheet", () => {
 // out again from the item the plan now holds (`itemFieldDefs`'s doc). Logjam
 // Web's dialog is rendered nowhere with a plan that moves, so both are read.
 describe("Logjam Web's plan item form", () => {
-  // Mutation: call `itemPatch(seen, values, itemFieldDefs(seen))` in
+  // Mutation: call `itemPatch(seen, now, itemFieldDefs(seen))` in
   // PlanItemEditDialog.
   it("hands the patch the list it draws and checks", () => {
     expect(WEB_PLAN_ITEM).toContain(
       "const defs = place ? itemFieldDefs(place) : [];",
     );
-    expect(WEB_PLAN_ITEM).toContain("itemPatch(seen, values, defs)");
+    expect(WEB_PLAN_ITEM).toContain("itemPatch(seen, now, defs)");
     expect(WEB_PLAN_ITEM.match(/\bitemPatch\(/g)).toHaveLength(1);
   });
 });
 
 describe("Logjam GPS's plan item sheet", () => {
-  // Mutation: call `itemPatch(base, values, itemFieldDefs(base))` in
+  // Mutation: call `itemPatch(base, now, itemFieldDefs(base))` in
   // PlanItemSheet.
   it("hands the patch the list it validates", () => {
     expect(GPS_PLAN_ITEM).toContain(
       'const defs = target.kind === "place" ? itemFieldDefs(target) : [];',
     );
-    expect(GPS_PLAN_ITEM).toContain("itemPatch(base, values, defs)");
+    expect(GPS_PLAN_ITEM).toContain("itemPatch(base, now, defs)");
     expect(GPS_PLAN_ITEM.match(/\bitemPatch\(/g)).toHaveLength(1);
   });
 });

@@ -33,6 +33,7 @@ import {
   type SourceRow,
   type LonLatBox,
   coordinateEntry,
+  settleCoordinates,
   displayUnits,
   t,
 } from "@logjam/shared";
@@ -373,8 +374,20 @@ export function PlaceEditSheet({
     place?.longitude,
   );
 
-  /** What a coordinate field's text becomes (`coordinateEntry`): true when it
-   *  was a point and filled both fields. */
+  /** A point read from a field's text fills both fields, so neither keeps its
+   *  old error. */
+  const applyPoint = useCallback(
+    (point: { latitude: string; longitude: string }) => {
+      setLatitude(point.latitude);
+      setLongitude(point.longitude);
+      setLatitudeEdited(true);
+      setLongitudeEdited(true);
+      setLatitudeError(null);
+      setLongitudeError(null);
+    },
+    [],
+  );
+  /** What a coordinate field's text becomes while it changes (`coordinateEntry`). */
   const enterCoordinate = (axis: "latitude" | "longitude", text: string) => {
     const entry = coordinateEntry(
       text,
@@ -382,18 +395,24 @@ export function PlaceEditSheet({
       { latitude: latitudeShown, longitude: longitudeShown },
       mapView,
     );
-    setLatitude((was) => entry.latitude ?? was);
-    setLongitude((was) => entry.longitude ?? was);
+    if (entry.latitude !== undefined && entry.longitude !== undefined)
+      return applyPoint({
+        latitude: entry.latitude,
+        longitude: entry.longitude,
+      });
+    (axis === "latitude" ? setLatitude : setLongitude)(text);
     (axis === "latitude" ? setLatitudeEdited : setLongitudeEdited)(true);
-    const point = entry.latitude !== undefined && entry.longitude !== undefined;
-    // A point fills both, so neither keeps its old error.
-    if (point) {
-      setLatitudeEdited(true);
-      setLongitudeEdited(true);
-      setLatitudeError(null);
-      setLongitudeError(null);
-    } else (axis === "latitude" ? setLatitudeError : setLongitudeError)(null);
-    return point;
+    (axis === "latitude" ? setLatitudeError : setLongitudeError)(null);
+  };
+  /** Leaving a field: a typed reference becomes its point (`settleCoordinates`);
+   *  true when it did. */
+  const settleOnBlur = () => {
+    const settled = settleCoordinates(
+      { latitude: latitudeShown, longitude: longitudeShown },
+      mapView,
+    );
+    if (settled) applyPoint(settled);
+    return settled !== null;
   };
 
   /** The form in the shape both the validator and the ops speak. */
@@ -485,6 +504,25 @@ export function PlaceEditSheet({
     setLongitudeError(null);
     setSourceError(null);
     setFormError(null);
+    // Save does not blur the field, so a typed reference is read here too
+    // (`settleCoordinates`); the fields then show the point.
+    const settled = settleCoordinates(
+      { latitude: latitudeShown, longitude: longitudeShown },
+      mapView,
+    );
+    if (settled) applyPoint(settled);
+    const shown = settled ?? {
+      latitude: latitudeShown,
+      longitude: longitudeShown,
+    };
+    const drafted = settled
+      ? {
+          ...draft,
+          latitude: parseNumber(settled.latitude),
+          longitude: parseNumber(settled.longitude),
+        }
+      : draft;
+    const formNow = settled ? { ...form, ...settled } : form;
     const effectiveCustomFields = coerceCustomFields(
       fieldValues,
       typeFieldDefs,
@@ -492,17 +530,18 @@ export function PlaceEditSheet({
     );
     // Every check runs, so one press lights every bad field. The coordinates
     // are required on an edit too, as on Logjam Web.
-    const nameProblem = draft.name === "" ? PLACE_FORM.copy.nameMissing : null;
+    const nameProblem =
+      drafted.name === "" ? PLACE_FORM.copy.nameMissing : null;
     const latitudeProblem = coordinateProblem(
-      latitudeShown,
-      draft.latitude,
+      shown.latitude,
+      drafted.latitude,
       isValidLatitude,
       PLACE_FORM.copy.latitudeMissing,
       PLACE_FORM.copy.latitudeInvalid,
     );
     const longitudeProblem = coordinateProblem(
-      longitudeShown,
-      draft.longitude,
+      shown.longitude,
+      drafted.longitude,
       isValidLongitude,
       PLACE_FORM.copy.longitudeMissing,
       PLACE_FORM.copy.longitudeInvalid,
@@ -517,9 +556,11 @@ export function PlaceEditSheet({
         // an explicit null so the merge below can remove the key, and the
         // validator must not be handed a null for a field simply not recorded.
         fieldValues: withoutClearedFields(effectiveCustomFields),
-        ...(isValidLatitude(draft.latitude) && { latitude: draft.latitude }),
-        ...(isValidLongitude(draft.longitude) && {
-          longitude: draft.longitude,
+        ...(isValidLatitude(drafted.latitude) && {
+          latitude: drafted.latitude,
+        }),
+        ...(isValidLongitude(drafted.longitude) && {
+          longitude: drafted.longitude,
         }),
       },
       // The bounds come from the DEFINITIONS — the system ones (compiled in,
@@ -564,11 +605,11 @@ export function PlaceEditSheet({
       if (place) {
         const changes = placeEditChanges({
           seeded: seeded ?? form,
-          form,
-          parsed: draft,
+          form: formNow,
+          parsed: drafted,
           touched: {
-            latitude: latitudeEdited,
-            longitude: longitudeEdited,
+            latitude: latitudeEdited || !!settled,
+            longitude: longitudeEdited || !!settled,
           },
           current: place,
           typeFieldDefs,
@@ -582,12 +623,12 @@ export function PlaceEditSheet({
         onSaved(PLACE_FORM.copy.saved);
       } else {
         const newId = await createPlaceLocal({
-          name: draft.name,
+          name: drafted.name,
           // Non-null by the validation above.
-          latitude: draft.latitude as number,
-          longitude: draft.longitude as number,
-          altNames: draft.altNames,
-          notes: draft.notes,
+          latitude: drafted.latitude as number,
+          longitude: drafted.longitude as number,
+          altNames: drafted.altNames,
+          notes: drafted.notes,
           placeTypeId,
           fieldValues: withFieldValues(
             {},
@@ -617,6 +658,8 @@ export function PlaceEditSheet({
   }, [
     place,
     draft,
+    mapView,
+    applyPoint,
     fieldValues,
     form,
     seeded,
@@ -753,12 +796,7 @@ export function PlaceEditSheet({
               keyboardType="numbers-and-punctuation"
               onBlur={() => {
                 if (!latitudeEdited) return;
-                // Typing never reads a grid reference; leaving the field does.
-                if (
-                  parseNumber(latitudeShown) === null &&
-                  enterCoordinate("latitude", latitudeShown)
-                )
-                  return;
+                if (settleOnBlur()) return;
                 const left = coordinateBlur(
                   latitudeShown,
                   isValidLatitude,
@@ -781,11 +819,7 @@ export function PlaceEditSheet({
               keyboardType="numbers-and-punctuation"
               onBlur={() => {
                 if (!longitudeEdited) return;
-                if (
-                  parseNumber(longitudeShown) === null &&
-                  enterCoordinate("longitude", longitudeShown)
-                )
-                  return;
+                if (settleOnBlur()) return;
                 const left = coordinateBlur(
                   longitudeShown,
                   isValidLongitude,

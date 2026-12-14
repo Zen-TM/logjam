@@ -2619,6 +2619,7 @@ function App() {
               setPlaceVerbRequest={setPlaceVerbRequest}
               onPickCoords={startPickingCoords}
               pickingCoords={pickingCoords}
+              mapView={mapBounds}
               onCancelPickCoords={cancelPickingCoords}
               tripLogs={tripLogs}
               selectedTripLogId={selectedTripLogId}

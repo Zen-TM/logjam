@@ -31,6 +31,7 @@ import {
   type TripPlanRole,
   displayUnits,
   t,
+  settleCoordinates,
 } from "@logjam/shared";
 
 import { unavailableReasonText } from "../auth/capabilities";
@@ -172,12 +173,17 @@ export function PlanItemSheet({
     // The list the form draws (`attrDefs`), checked here and handed to the
     // patch: the plan may have moved the place since `seen` was fetched.
     const defs = target.kind === "place" ? itemFieldDefs(target) : [];
+    // Save does not blur the field, so a typed reference is read here too
+    // (`settleCoordinates`).
+    const settled = target.kind === "place" ? settleCoordinates(values) : null;
+    const now = settled ? { ...values, ...settled } : values;
+    if (settled) setValues(now);
     if (target.kind === "place") {
-      const problem = placeFormProblem(values, defs);
+      const problem = placeFormProblem(now, defs);
       if (problem) return setError(problem);
     }
     const base = seen ?? target;
-    const patch = itemPatch(base, values, defs);
+    const patch = itemPatch(base, now, defs);
     if (!patch) return onClose();
     setBusy(true);
     try {

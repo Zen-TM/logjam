@@ -28,10 +28,13 @@ export function coordinateNumber(text: string): number {
 
 /**
  * What a coordinate field's text becomes: a point fills both fields (rounded
- * to 6 decimals, as a map pick is, with no trailing zeros), anything else is only this field's text,
- * untouched. A keystroke never reads, so typing "MGA467143" does not jump at
- * its fourth digit; a paste, or leaving the field with `text` as it stands
- * (`coordinateEntry(fields[axis], axis, fields, view)`), does.
+ * to 6 decimals, as a map pick is, with no trailing zeros), anything else is
+ * only this field's text, untouched.
+ *
+ * A keystroke never reads, so typing "MGA467143" does not jump at its fourth
+ * digit; a paste does, and so does leaving the field, which hands back its own
+ * text (`settleCoordinates`). Guard: coordinates.test.ts, "never reads a
+ * keystroke" and "converts a typed reference when the field is left".
  *
  * `fields` are the form's current texts. A reference with no zone ("GR 441
  * 103") and a pair with no signs or letters read against where the point is:
@@ -45,22 +48,40 @@ export function coordinateEntry(
   view?: LonLatBox | null,
 ): Partial<CoordinateFields> {
   const typed = { [axis]: text };
+  const plain = text.replace(/−/g, "-");
   // Two whole numbers on a bare comma are one number with a decimal comma.
   if (
     isKeystroke(text, fields[axis] ?? "") ||
-    /^[+-]?\d+,\d+$/.test(text.trim())
+    /^[+-]?\d+,\d+$/.test(plain.trim())
   )
     return typed;
   const [lat, lon] = [fields.latitude ?? "", fields.longitude ?? ""].map(
     coordinateNumber,
   );
   const near = Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
-  const point = parseCoordinates(
-    text.replace(/−/g, "-"),
-    near ? pointBox(lon, lat) : view,
-  );
+  const point = parseCoordinates(plain, near ? pointBox(lon, lat) : view);
   if (!point) return typed;
   // As `seedCoord` writes a map pick: no trailing zeros, and no "-0".
   const six = (n: number) => String(Number(n.toFixed(6)));
   return { latitude: six(point.lat), longitude: six(point.lon) };
+}
+
+/**
+ * The point either field holds as text (a grid reference, a pair), as the two
+ * fields' texts, or null when neither does. For the moments a field's text is
+ * not a keystroke and the field is not being typed in: leaving it, and a Save
+ * or Enter that never left it, which must read the form as it will be
+ * understood. Guard: coordinates.test.ts ("settleCoordinates") and each
+ * client's coordinateFields.test.ts.
+ */
+export function settleCoordinates(
+  fields: CoordinateTexts,
+  view?: LonLatBox | null,
+): CoordinateFields | null {
+  for (const axis of ["latitude", "longitude"] as const) {
+    const entry = coordinateEntry(fields[axis] ?? "", axis, fields, view);
+    if (entry.latitude !== undefined && entry.longitude !== undefined)
+      return { latitude: entry.latitude, longitude: entry.longitude };
+  }
+  return null;
 }

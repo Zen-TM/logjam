@@ -1,6 +1,6 @@
 import {
   coordinateEntry,
-  coordinateNumber,
+  settleCoordinates,
   type CoordinateFields,
   type CoordinateTexts,
   type LonLatBox,
@@ -336,9 +336,9 @@ export function NumberField({
       }}
       onBlur={(event) => {
         setTouched(true);
-        // Typing never reads a grid reference; leaving the field does.
-        if (coordinate && Number.isNaN(coordinateNumber(value)))
-          enterCoordinate(coordinate, value, onChange);
+        const settled =
+          coordinate && settleCoordinates(coordinate.fields, coordinate.view);
+        if (settled) coordinate.onPair(settled);
         onBlur?.(event);
       }}
       error={error}

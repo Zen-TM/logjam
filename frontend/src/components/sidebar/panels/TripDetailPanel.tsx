@@ -26,6 +26,7 @@ import {
   type TripVerbId,
   t,
 } from "@logjam/shared";
+import type { LonLatBox } from "@logjam/shared";
 import type { TPlace, TTripLog } from "../../../placeUtils";
 import { deleteTripLog, getTripLog } from "../../../placeUtils";
 import { useToast } from "../../feedback/ToastProvider";
@@ -63,6 +64,7 @@ function TripDetailPanel({
   onQuotaChanged,
   onPickCoords,
   pickingCoords,
+  mapView,
   onAfterDelete,
   canManageMedia = true,
 }: {
@@ -82,6 +84,9 @@ function TripDetailPanel({
   onQuotaChanged: () => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   pickingCoords: boolean;
+  /** What the map shows now, passed to the trip form's new-place coordinates
+   *  (`coordinateEntry`). */
+  mapView?: LonLatBox | null;
   /** Leave the (now-empty) page after a delete rather than dead-ending. */
   onAfterDelete: () => void;
   canManageMedia?: boolean;
@@ -367,6 +372,7 @@ function TripDetailPanel({
           existingTripTypes={existingTripTypes}
           onPickCoords={onPickCoords}
           onPlaceCreated={onRefetchPlaces}
+          mapView={mapView}
         />
       )}
 

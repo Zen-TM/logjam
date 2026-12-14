@@ -5,6 +5,7 @@
 import { View } from "react-native";
 import {
   coordinateEntry,
+  settleCoordinates,
   ITEM_ATTR,
   itemElevationLabel,
   t,
@@ -54,10 +55,10 @@ export function PlanPlaceFields({
             onChangeText={(next) =>
               set(coordinateEntry(next, "latitude", values))
             }
-            // Typing never reads a grid reference; leaving the field does.
-            onBlur={() =>
-              set(coordinateEntry(values.latitude, "latitude", values))
-            }
+            onBlur={() => {
+              const settled = settleCoordinates(values);
+              if (settled) set(settled);
+            }}
           />
         </View>
         <View style={styles.coordField}>
@@ -69,10 +70,10 @@ export function PlanPlaceFields({
             onChangeText={(next) =>
               set(coordinateEntry(next, "longitude", values))
             }
-            // Typing never reads a grid reference; leaving the field does.
-            onBlur={() =>
-              set(coordinateEntry(values.longitude, "longitude", values))
-            }
+            onBlur={() => {
+              const settled = settleCoordinates(values);
+              if (settled) set(settled);
+            }}
           />
         </View>
       </View>

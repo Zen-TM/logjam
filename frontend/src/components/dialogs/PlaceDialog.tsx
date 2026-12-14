@@ -30,6 +30,7 @@ import {
   isValidLatitude,
   isValidLongitude,
   coordinateNumber,
+  settleCoordinates,
   PLACE_PAGE,
   displayUnits,
   t,
@@ -510,8 +511,19 @@ function PlaceDialog({
     setError(null);
     setSourceError(null);
     try {
-      const parsedLat = coordinateNumber(latitude);
-      const parsedLng = coordinateNumber(longitude);
+      // Enter submits without leaving the field, so a typed reference is read
+      // here too (`settleCoordinates`).
+      const settled = settleCoordinates({ latitude, longitude }, mapView);
+      if (settled) {
+        setLatitude(settled.latitude);
+        setLongitude(settled.longitude);
+      }
+      const { latitude: lat, longitude: lng } = settled ?? {
+        latitude,
+        longitude,
+      };
+      const parsedLat = coordinateNumber(lat);
+      const parsedLng = coordinateNumber(lng);
 
       // Every check runs, so one press lights every bad field. Scoped to the
       // attributes this form showed: a field it did not render cannot have an
@@ -575,8 +587,8 @@ function PlaceDialog({
       const form: PlaceFormValues = {
         name,
         altNames,
-        latitude,
-        longitude,
+        latitude: lat,
+        longitude: lng,
         notes,
         placeTypeId,
         fieldValues,
@@ -591,8 +603,8 @@ function PlaceDialog({
           form,
           parsed: data,
           touched: {
-            latitude: latitude !== was.latitude,
-            longitude: longitude !== was.longitude,
+            latitude: lat !== was.latitude,
+            longitude: lng !== was.longitude,
           },
           current: place,
           typeFieldDefs,

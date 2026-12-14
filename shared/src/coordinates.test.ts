@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { coordinateEntry, coordinateNumber } from "./coordinates.js";
+import {
+  coordinateEntry,
+  coordinateNumber,
+  settleCoordinates,
+} from "./coordinates.js";
 import { parseCoordinates } from "./mapSearch.js";
 import type { LonLatBox } from "./regions.js";
 
@@ -65,8 +69,9 @@ describe("coordinateEntry reads a decimal pair", () => {
   });
 
   // Mutation: delete the decimal-comma guard, and "-33,15" splits into
-  // latitude -33 and longitude 15.
-  it.each(["-33,6290", "-33,15", "12,34"])(
+  // latitude -33 and longitude 15; run the guard on the raw text, and the
+  // typographic-minus "−33,150" splits while "-33,150" stays.
+  it.each(["-33,6290", "-33,15", "12,34", "−33,150"])(
     "leaves the decimal comma %j as typed",
     (text) => {
       expect(paste(text)).toEqual({ latitude: text });
@@ -248,5 +253,54 @@ describe("coordinateNumber", () => {
     expect(coordinateNumber("0")).toBe(0);
     for (const text of ["", "  ", "-33.6, 150", "12abc", "33,6"])
       expect(coordinateNumber(text)).toBeNaN();
+  });
+});
+
+describe("settleCoordinates", () => {
+  const SYDNEY = { latitude: "-33.8", longitude: "151.2" };
+
+  // Mutation: read only the latitude text, and a reference typed into the
+  // longitude box and then saved is submitted as typed.
+  it("reads a point typed into either field", () => {
+    const want = parseCoordinates("MGA 56 245000 6264000")!;
+    const point = {
+      latitude: String(Number(want.lat.toFixed(6))),
+      longitude: String(Number(want.lon.toFixed(6))),
+    };
+    expect(
+      settleCoordinates({ latitude: "MGA 56 245000 6264000", longitude: "" }),
+    ).toEqual(point);
+    expect(
+      settleCoordinates({ latitude: "", longitude: "MGA 56 245000 6264000" }),
+    ).toEqual(point);
+  });
+
+  // Mutation: drop `view`, and a short reference saved from a form with empty
+  // fields stays unread.
+  it("reads a short reference against the fields' point, else the view", () => {
+    const want = parseCoordinates("GR 441 103", OVER_SYDNEY)!;
+    const point = {
+      latitude: String(Number(want.lat.toFixed(6))),
+      longitude: String(Number(want.lon.toFixed(6))),
+    };
+    expect(
+      settleCoordinates({ latitude: "GR 441 103", longitude: "" }, OVER_SYDNEY),
+    ).toEqual(point);
+    expect(
+      settleCoordinates({ latitude: "GR 441 103", longitude: "" }),
+    ).toBeNull();
+    expect(
+      settleCoordinates({ ...SYDNEY, longitude: "GR 441 103" }, OVER_UTAH),
+    ).not.toBeNull();
+  });
+
+  // Mutation: return the fields whenever nothing was read, and a blur or a
+  // Save rewrites (and clears the errors of) a form that did not change.
+  it("is null for numbers, blanks and mistakes", () => {
+    expect(settleCoordinates(SYDNEY)).toBeNull();
+    expect(settleCoordinates({ latitude: "", longitude: "" })).toBeNull();
+    expect(
+      settleCoordinates({ latitude: "-33,15", longitude: "x" }),
+    ).toBeNull();
   });
 });

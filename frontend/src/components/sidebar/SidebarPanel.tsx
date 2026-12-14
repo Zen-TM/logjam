@@ -31,6 +31,7 @@ import type {
   StandaloneFile,
   ScopedCustomFieldDef,
 } from "@logjam/shared";
+import type { LonLatBox } from "@logjam/shared";
 import type { GeoJsonPolygonal } from "../dialogs/TopoDialog";
 import {
   accountRegion,
@@ -165,6 +166,7 @@ function SidebarPanel({
   currentUserId,
   onPickCoords,
   pickingCoords,
+  mapView,
   onCancelPickCoords,
   // Trip logs
   tripLogs,
@@ -291,6 +293,9 @@ function SidebarPanel({
   currentUserId: string | null;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   pickingCoords: boolean;
+  /** What the map shows now, passed to the trip form's new-place coordinates
+   *  (`coordinateEntry`). */
+  mapView?: LonLatBox | null;
   onCancelPickCoords: () => void;
   // Trip logs
   tripLogs: TTripLog[];
@@ -511,6 +516,7 @@ function SidebarPanel({
               places={places}
               onPickCoords={onPickCoords}
               pickingCoords={pickingCoords}
+              mapView={mapView}
               onQuotaChanged={onQuotaChanged}
               onRefetchPlaces={onRefetch}
               onOpenUnifiedImport={onOpenUnifiedImport}
@@ -548,6 +554,7 @@ function SidebarPanel({
               setSelectedPlaceID={setSelectedPlaceID}
               onPickCoords={onPickCoords}
               pickingCoords={pickingCoords}
+              mapView={mapView}
               onCancelPickCoords={onCancelPickCoords}
               customFieldDefs={customFieldDefs}
               onCustomFieldDefsChange={onCustomFieldDefsChange}
@@ -596,6 +603,7 @@ function SidebarPanel({
               onQuotaChanged={onQuotaChanged}
               onPickCoords={onPickCoords}
               pickingCoords={pickingCoords}
+              mapView={mapView}
               onAfterDelete={() => setActivePanel("logs")}
             />
           )}
