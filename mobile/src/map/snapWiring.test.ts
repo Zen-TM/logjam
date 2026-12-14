@@ -35,4 +35,12 @@ describe("the draw tool's snap wiring", () => {
     );
     expect(source).not.toMatch(/snapped\.slice\(/);
   });
+
+  // Mutation: pass a fixed distance (`snapSegment(lines, from, to, 120)`), and
+  // the reach stops following the zoom the tap was made at.
+  it("snaps within the reach at the map's zoom", () => {
+    const source = read("MapScreen.tsx");
+    expect(source).toMatch(/snapReachM\(to\[1\], zoomRef\.current\)/);
+    expect(source).toMatch(/snapSegment\(lines, from, to, reachM\)/);
+  });
 });
