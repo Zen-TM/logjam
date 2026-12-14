@@ -37,6 +37,26 @@ function lengthOf(points: readonly RoutePoint[]): number {
   return total;
 }
 
+/** Metres from a point to the nearest part of a way. */
+function distanceToWay(way: SnapLine, point: RoutePoint): number {
+  let best = Infinity;
+  for (let i = 1; i < way.coords.length; i++) {
+    const a = way.coords[i - 1]!;
+    const b = way.coords[i]!;
+    const mx = 111_320 * Math.cos((LAT * Math.PI) / 180);
+    const bx = (b[0] - a[0]) * mx;
+    const by = (b[1] - a[1]) * 111_320;
+    const px = (point[0] - a[0]) * mx;
+    const py = (point[1] - a[1]) * 111_320;
+    const t = Math.max(
+      0,
+      Math.min(1, (px * bx + py * by) / (bx * bx + by * by)),
+    );
+    best = Math.min(best, Math.hypot(px - bx * t, py - by * t));
+  }
+  return best;
+}
+
 describe("buildSnapGraph", () => {
   it("turns a polyline into a chain of connected nodes", () => {
     const graph = buildSnapGraph([eastward(4, 50)]);
@@ -143,6 +163,15 @@ describe("entryNode", () => {
     ).toBeNull();
   });
 
+  it("reuses the nearer end when a hit is within the tolerance of both", () => {
+    // Ends 20 m apart, both inside the 12 m weld tolerance of a hit 11 m along.
+    // Mutation: return the first end in range, and this gets 0, not 1.
+    const graph = buildSnapGraph([eastward(2, 20)]);
+    const lonStep = (11 * M) / Math.cos((LAT * Math.PI) / 180);
+    expect(entryNode(graph, [LON + lonStep, LAT])).toBe(1);
+    expect(graph.nodes).toHaveLength(2);
+  });
+
   it("picks the nearer of two ways, not the first in range", () => {
     const far = eastward(2, 500, 100);
     const near = eastward(2, 500, -30);
@@ -227,7 +256,30 @@ describe("snapSegment", () => {
     const to: RoutePoint = [LON + east(700), LAT + 250 * M];
     const snapped = snapSegment([track], from, to);
     expect(snapped).not.toBeNull();
-    expect(snapped!.length).toBeGreaterThan(2);
+    // Entry, the bend, exit: every one on the way, none a tap or a diagonal.
+    expect(snapped).toHaveLength(3);
+    for (const point of snapped!)
+      expect(distanceToWay(track, point)).toBeLessThan(1);
+  });
+
+  it("returns the two entry points for taps beside one straight way", () => {
+    // Mutation: a caller stripping the ends (`slice(1, -1)`) or a result with
+    // fewer than the two entries leaves nothing to draw for the commonest case.
+    const east = (m: number) => (m * M) / Math.cos((LAT * Math.PI) / 180);
+    const track: SnapLine = {
+      coords: [
+        [LON, LAT],
+        [LON + east(600), LAT],
+      ],
+    };
+    const snapped = snapSegment(
+      [track],
+      [LON + east(150), LAT + 100 * M],
+      [LON + east(450), LAT - 100 * M],
+    );
+    expect(snapped).toHaveLength(2);
+    for (const point of snapped!)
+      expect(distanceToWay(track, point)).toBeLessThan(1);
   });
 
   it("returns null when both taps land on the same node", () => {

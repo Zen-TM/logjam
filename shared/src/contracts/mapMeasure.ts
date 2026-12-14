@@ -67,8 +67,9 @@ const MAP_SNAP_SHORT: Record<SnapMode, string> = {
 
 /**
  * The snap button's own text. The picker folds away between uses, so the
- * remembered choice is on the button, not only inside it. Guard:
- * `mapMeasure.test.ts` ("mapSnapButtonLabel").
+ * remembered choice is on the button, not only inside it. Guards:
+ * `mapMeasure.test.ts` (each mode reads differently) and
+ * `mobile/src/map/snapWiring.test.ts` (the panel's button uses it).
  */
 export function mapSnapButtonLabel(mode: SnapMode): string {
   return t`Snap to ${MAP_SNAP_SHORT[mode]}`;

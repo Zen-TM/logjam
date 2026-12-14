@@ -1053,11 +1053,7 @@ function Map({
     void fetchSnapLines(archiveUrl, snapModeRef.current, from, to)
       .then((lines) => {
         const between = snapSegment(lines, from, to);
-        // `between` includes the graph nodes nearest both ends; drop them, or
-        // the line jumps sideways onto the track at each end.
-        if (between && between.length > 2) {
-          onDrawSnapRef.current(from, to, between.slice(1, -1));
-        }
+        if (between) onDrawSnapRef.current(from, to, between);
       })
       .catch(() => {
         // Offline or unreachable archive: the straight line already drawn is

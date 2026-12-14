@@ -1941,10 +1941,7 @@ export function MapScreen({
       if (snapMode === "off") return;
       const lines = await collectSnapLines(snapMode, from, to, artifacts);
       const snapped = snapSegment(lines, from, to);
-      // The path includes the graph nodes nearest both ends; drop them, or the
-      // line jumps sideways onto the track at every tap.
-      if (!snapped || snapped.length <= 2) return;
-      handle.applySnap(from, to, snapped.slice(1, -1));
+      if (snapped) handle.applySnap(from, to, snapped);
     },
     [artifacts, snapMode],
   );

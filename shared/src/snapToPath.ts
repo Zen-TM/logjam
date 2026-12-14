@@ -74,7 +74,7 @@ type Node = {
 
 export type SnapGraph = {
   nodes: Node[];
-  /** Spatial hash: cell key → node indices, for nearest-node lookup. */
+  /** Spatial hash: cell key → node indices, for the build's weld lookup (`findNode`). */
   cells: Map<string, number[]>;
   cellSizeM: number;
 };
@@ -303,6 +303,7 @@ export function entryNode(
   let bestDistance = maxDistanceM;
   graph.nodes.forEach((from, a) => {
     for (const b of from.edges.keys()) {
+      // `connect` stores every edge both ways; visit each once, from its lower end.
       if (b < a) continue;
       const { t, distanceM } = projectOntoSegment(tap, from, graph.nodes[b]!);
       if (distanceM <= bestDistance) {
@@ -318,12 +319,11 @@ export function entryNode(
   const to = graph.nodes[b]!;
   const lon = from.lon + (to.lon - from.lon) * t;
   const lat = from.lat + (to.lat - from.lat) * t;
-  for (const end of [a, b]) {
-    const node = graph.nodes[end]!;
-    if (haversineMeters(lat, lon, node.lat, node.lon) <= graph.cellSizeM) {
-      return end;
-    }
-  }
+  // Reuse the nearer end if the hit is within the weld tolerance of either,
+  // as `findNode` does.
+  const toA = haversineMeters(lat, lon, from.lat, from.lon);
+  const toB = haversineMeters(lat, lon, to.lat, to.lon);
+  if (Math.min(toA, toB) <= graph.cellSizeM) return toA <= toB ? a : b;
   from.edges.delete(b);
   to.edges.delete(a);
   const index = addNode(graph, lon, lat);
@@ -397,7 +397,9 @@ export type SnapOptions = {
 /**
  * Snap the segment `from` → `to` onto the supplied ways.
  *
- * Returns the intermediate points to insert between the two taps — NOT
+ * Returns the run to insert between the two taps, whole: the first point is
+ * where `from` meets a way and the last where `to` leaves it (so at least two,
+ * all on the ways), and the caller adds nothing and strips nothing. NOT
  * including the taps themselves, so the caller keeps the user's own points
  * exactly where they put them. Returns null whenever snapping should not
  * happen, which the caller renders as the straight line it would have drawn
