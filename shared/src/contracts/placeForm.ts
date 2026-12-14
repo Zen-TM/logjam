@@ -68,7 +68,7 @@ export const PLACE_FORM = {
     longitudeMissing: t`Enter a longitude.`,
     latitudeInvalid: t`Latitude must be a number between ${LATITUDE_RANGE.min} and ${LATITUDE_RANGE.max}`,
     longitudeInvalid: t`Longitude must be a number between ${LONGITUDE_RANGE.min} and ${LONGITUDE_RANGE.max}`,
-    coordinatesHint: t`Decimal degrees (WGS84).`,
+    coordinatesHint: t`Decimal degrees (WGS84) or a grid reference.`,
     selectOnMap: t`Select on map`,
     notes: t`Notes`,
     notesHint: SHARE_SENTENCES.notesHint,

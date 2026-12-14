@@ -43,6 +43,7 @@ import {
 } from "@logjam/shared";
 import {
   coordinateEntry,
+  type LonLatBox,
   CUSTOM_FIELD_TYPES,
   makeCustomFieldKey,
   WAY_IMPORT,
@@ -235,6 +236,7 @@ function UnifiedImportDialog({
   onRefetchPlaces,
   onRefetchTripLogs,
   onPickCoords,
+  mapView = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -253,6 +255,9 @@ function UnifiedImportDialog({
   onRefetchPlaces: () => void;
   onRefetchTripLogs: () => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
+  /** What the map shows now, where a grid reference with no zone is read in a
+   *  new place's coordinates. */
+  mapView?: LonLatBox | null;
 }) {
   const isMobile = useIsMobile();
   const toast = useToast();
@@ -1695,12 +1700,19 @@ function UnifiedImportDialog({
             error={
               f.latitude.trim() === "" || !isNaN(Number(f.latitude))
                 ? null
-                : t`Decimal degrees.`
+                : t`Decimal degrees or a grid reference.`
             }
             onChange={(event) =>
               updateCreateForm(
                 key,
-                coordinateEntry(event.target.value, "latitude", f.latitude),
+                coordinateEntry(event.target.value, "latitude", f, mapView),
+              )
+            }
+            // Typing never reads a grid reference; leaving the field does.
+            onBlur={() =>
+              updateCreateForm(
+                key,
+                coordinateEntry(f.latitude, "latitude", f, mapView),
               )
             }
           />
@@ -1713,12 +1725,19 @@ function UnifiedImportDialog({
             error={
               f.longitude.trim() === "" || !isNaN(Number(f.longitude))
                 ? null
-                : t`Decimal degrees.`
+                : t`Decimal degrees or a grid reference.`
             }
             onChange={(event) =>
               updateCreateForm(
                 key,
-                coordinateEntry(event.target.value, "longitude", f.longitude),
+                coordinateEntry(event.target.value, "longitude", f, mapView),
+              )
+            }
+            // Typing never reads a grid reference; leaving the field does.
+            onBlur={() =>
+              updateCreateForm(
+                key,
+                coordinateEntry(f.longitude, "longitude", f, mapView),
               )
             }
           />

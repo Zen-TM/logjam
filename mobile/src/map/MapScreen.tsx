@@ -6112,6 +6112,7 @@ export function MapScreen({
         place={editingPlace ?? namingPlace}
         focusName={namingPlace !== null && editingPlace === null}
         initialCoords={addPlaceAt}
+        mapView={viewportBbox}
         onClose={() => {
           setAddPlaceAt(null);
           setEditingPlace(null);

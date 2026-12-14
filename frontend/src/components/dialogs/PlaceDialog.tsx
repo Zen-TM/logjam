@@ -40,6 +40,7 @@ import {
   sourceRows,
   sourcesPatch,
   type SourceRow,
+  type LonLatBox,
 } from "@logjam/shared";
 import type { NumericFieldConstraints } from "../../numberInput";
 import type { TPlace, TPlaceType } from "../../placeUtils";
@@ -114,6 +115,7 @@ function PlaceDialog({
   onMediaChanged,
   routeSlot: routeSlotFor,
   initialCoords = null,
+  mapView = null,
 }: {
   place: TPlace | null;
   open: boolean;
@@ -140,6 +142,9 @@ function PlaceDialog({
   /** Create mode only: the spot the form opens on ("Add a place here"), so the
    *  coordinates are already in and the user names it. */
   initialCoords?: { latitude: number; longitude: number } | null;
+  /** What the map shows now, where a grid reference with no zone is read when
+   *  the fields hold no point yet. Null from the panels, which do not hold it. */
+  mapView?: LonLatBox | null;
 }) {
   const isEdit = place != null;
 
@@ -768,6 +773,8 @@ function PlaceDialog({
               onChange={setLatitude}
               coordinate={{
                 axis: "latitude",
+                fields: { latitude, longitude },
+                view: mapView,
                 onPair: (pair) => {
                   setLatitude(pair.latitude);
                   setLongitude(pair.longitude);
@@ -788,6 +795,8 @@ function PlaceDialog({
               onChange={setLongitude}
               coordinate={{
                 axis: "longitude",
+                fields: { latitude, longitude },
+                view: mapView,
                 onPair: (pair) => {
                   setLatitude(pair.latitude);
                   setLongitude(pair.longitude);

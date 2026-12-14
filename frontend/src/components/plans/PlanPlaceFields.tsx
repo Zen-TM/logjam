@@ -48,7 +48,7 @@ export default function PlanPlaceFields({
           required
           value={values.latitude}
           onChange={(latitude) => set({ latitude })}
-          coordinate={{ axis: "latitude", onPair: set }}
+          coordinate={{ axis: "latitude", fields: values, onPair: set }}
           constraints={LATITUDE}
           showError={asked}
           hint={theirsHint("latitude")}
@@ -58,7 +58,7 @@ export default function PlanPlaceFields({
           required
           value={values.longitude}
           onChange={(longitude) => set({ longitude })}
-          coordinate={{ axis: "longitude", onPair: set }}
+          coordinate={{ axis: "longitude", fields: values, onPair: set }}
           constraints={LONGITUDE}
           showError={asked}
           hint={theirsHint("longitude")}

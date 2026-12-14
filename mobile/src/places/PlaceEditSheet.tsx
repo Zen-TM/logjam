@@ -31,6 +31,7 @@ import {
   validatePlacePayload,
   type ScopedCustomFieldDef,
   type SourceRow,
+  type LonLatBox,
   coordinateEntry,
   displayUnits,
   t,
@@ -42,6 +43,7 @@ import {
   coordinateProblem,
   coordinateText,
   coordinateValue,
+  parseNumber,
   seedCoord,
   shownCoord,
 } from "./coordinateText";
@@ -139,6 +141,7 @@ export function PlaceEditSheet({
   pickedCoords,
   resuming = false,
   focusName = false,
+  mapView = null,
   onSaved,
 }: {
   visible: boolean;
@@ -171,6 +174,9 @@ export function PlaceEditSheet({
   resuming?: boolean;
   /** Opens with the keyboard on Name: the one thing a quick drop left out. */
   focusName?: boolean;
+  /** What the map shows now, where a grid reference with no zone is read when
+   *  the fields hold no point yet. Null where the sheet has no map. */
+  mapView?: LonLatBox | null;
   onSaved: (message: string) => void;
 }) {
   const theme = useTheme();
@@ -366,6 +372,29 @@ export function PlaceEditSheet({
     longitudeEdited,
     place?.longitude,
   );
+
+  /** What a coordinate field's text becomes (`coordinateEntry`): true when it
+   *  was a point and filled both fields. */
+  const enterCoordinate = (axis: "latitude" | "longitude", text: string) => {
+    const entry = coordinateEntry(
+      text,
+      axis,
+      { latitude: latitudeShown, longitude: longitudeShown },
+      mapView,
+    );
+    setLatitude((was) => entry.latitude ?? was);
+    setLongitude((was) => entry.longitude ?? was);
+    (axis === "latitude" ? setLatitudeEdited : setLongitudeEdited)(true);
+    const point = entry.latitude !== undefined && entry.longitude !== undefined;
+    // A point fills both, so neither keeps its old error.
+    if (point) {
+      setLatitudeEdited(true);
+      setLongitudeEdited(true);
+      setLatitudeError(null);
+      setLongitudeError(null);
+    } else (axis === "latitude" ? setLatitudeError : setLongitudeError)(null);
+    return point;
+  };
 
   /** The form in the shape both the validator and the ops speak. */
   const draft = useMemo(
@@ -719,27 +748,17 @@ export function PlaceEditSheet({
               requiredMark
               reserveError
               value={latitudeShown}
-              onChangeText={(next) => {
-                const entry = coordinateEntry(next, "latitude", latitudeShown);
-                setLatitude((was) => entry.latitude ?? was);
-                setLongitude((was) => entry.longitude ?? was);
-                setLatitudeEdited(true);
-                // A pair fills both, so neither keeps its old error.
-                if (
-                  entry.latitude !== undefined &&
-                  entry.longitude !== undefined
-                ) {
-                  setLatitudeEdited(true);
-                  setLongitudeEdited(true);
-                  setLatitudeError(null);
-                  setLongitudeError(null);
-                }
-                if (latitudeError) setLatitudeError(null);
-              }}
+              onChangeText={(next) => enterCoordinate("latitude", next)}
               error={latitudeError}
               keyboardType="numbers-and-punctuation"
               onBlur={() => {
                 if (!latitudeEdited) return;
+                // Typing never reads a grid reference; leaving the field does.
+                if (
+                  parseNumber(latitudeShown) === null &&
+                  enterCoordinate("latitude", latitudeShown)
+                )
+                  return;
                 const left = coordinateBlur(
                   latitudeShown,
                   isValidLatitude,
@@ -757,31 +776,16 @@ export function PlaceEditSheet({
               requiredMark
               reserveError
               value={longitudeShown}
-              onChangeText={(next) => {
-                const entry = coordinateEntry(
-                  next,
-                  "longitude",
-                  longitudeShown,
-                );
-                setLatitude((was) => entry.latitude ?? was);
-                setLongitude((was) => entry.longitude ?? was);
-                setLongitudeEdited(true);
-                // A pair fills both, so neither keeps its old error.
-                if (
-                  entry.latitude !== undefined &&
-                  entry.longitude !== undefined
-                ) {
-                  setLatitudeEdited(true);
-                  setLongitudeEdited(true);
-                  setLatitudeError(null);
-                  setLongitudeError(null);
-                }
-                if (longitudeError) setLongitudeError(null);
-              }}
+              onChangeText={(next) => enterCoordinate("longitude", next)}
               error={longitudeError}
               keyboardType="numbers-and-punctuation"
               onBlur={() => {
                 if (!longitudeEdited) return;
+                if (
+                  parseNumber(longitudeShown) === null &&
+                  enterCoordinate("longitude", longitudeShown)
+                )
+                  return;
                 const left = coordinateBlur(
                   longitudeShown,
                   isValidLongitude,

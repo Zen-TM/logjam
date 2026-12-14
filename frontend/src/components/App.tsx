@@ -2964,6 +2964,7 @@ function App() {
             existingTripTypes={tripLogs.flatMap((trip) => trip.types)}
             onPickCoords={startPickingCoords}
             onPlaceCreated={refetch}
+            mapView={mapBounds}
           />
         )}
 
@@ -2984,6 +2985,7 @@ function App() {
             existingTripTypes={tripLogs.flatMap((trip) => trip.types)}
             onPickCoords={startPickingCoords}
             onPlaceCreated={refetch}
+            mapView={mapBounds}
           />
         )}
 
@@ -3012,6 +3014,7 @@ function App() {
           onRefetchPlaces={refetch}
           onRefetchTripLogs={refetchTripLogs}
           onPickCoords={startPickingCoords}
+          mapView={mapBounds}
         />
 
         {/* Add place dialog */}
@@ -3029,6 +3032,7 @@ function App() {
           customFieldDefs={placeCustomFieldDefs}
           onCustomFieldDefsChange={setPlaceCustomFieldDefs}
           placeTypes={placeTypes}
+          mapView={mapBounds}
         />
 
         <SelectedPlacesDialog

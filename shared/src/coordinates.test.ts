@@ -1,123 +1,241 @@
 import { describe, expect, it } from "vitest";
-import {
-  coordinateEntry,
-  coordinateNumber,
-  parseCoordinatePair,
-} from "./coordinates.js";
+import { coordinateEntry, coordinateNumber } from "./coordinates.js";
+import { parseCoordinates } from "./mapSearch.js";
+import type { LonLatBox } from "./regions.js";
 
-const pair = { latitude: -33.629, longitude: 150.3156 };
+const empty = { latitude: "", longitude: "" };
+const both = { latitude: "-33.629", longitude: "150.3156" };
+// What a form passes: nothing typed yet, so the paste is not a keystroke.
+const paste = (text: string, fields = empty, view?: LonLatBox | null) =>
+  coordinateEntry(text, "latitude", fields, view);
+const OVER_SYDNEY: LonLatBox = {
+  west: 151,
+  south: -34,
+  east: 151.4,
+  north: -33.6,
+};
+const OVER_UTAH: LonLatBox = {
+  west: -112.1,
+  south: 40.5,
+  east: -111.7,
+  north: 40.9,
+};
 
-describe("parseCoordinatePair", () => {
+describe("coordinateEntry reads a decimal pair", () => {
   // Mutation: join the digits instead of splitting (strip everything but
   // digits and a dot), and the first case reads -33.62901503156.
   it.each([
     ["-33.6290, 150.3156", "comma and space"],
     ["-33.6290,150.3156", "comma alone"],
     ["-33.6290 150.3156", "space"],
-    ["-33.6290\t150.3156", "tab"],
     ["-33.6290;150.3156", "semicolon"],
     ["  -33.6290 ,  150.3156  ", "padding"],
     ["−33.6290, 150.3156", "a typographic minus"],
     ["-33.6290°, 150.3156°", "degree signs"],
-    ["33.6290° S, 150.3156° E", "hemisphere letters after"],
     ["33.6290S 150.3156E", "letters stuck to the numbers"],
     ["S 33.6290, E 150.3156", "letters before"],
-    ["150.3156 E, 33.6290 S", "longitude first, said by its letters"],
-    ["33.6290 s 150.3156 e", "lower case letters"],
-  ])("splits %s (%s)", (text) => {
-    expect(parseCoordinatePair(text)).toEqual(pair);
+    ["33.6290s 150.3156e", "lower case letters"],
+    ["150.3156E, 33.6290S", "longitude first, said by its letters"],
+    ["150.3156, -33.6290", "longitude first, said by the numbers"],
+  ])("fills both fields from %s (%s)", (text) => {
+    expect(paste(text)).toEqual(both);
   });
 
-  // Mutation: accept anything with two numbers in it, and a decimal comma, a
-  // lone number or a swapped pair is split into nonsense.
-  it.each([
-    "",
-    "-33.6290",
-    "-33,6290",
-    // A decimal comma whose fraction is small enough to pass as a longitude.
-    "-33,15",
-    "12,34",
-    "-33,6290 150,3156",
-    "-33.6290, 150.3156, 12",
-    "-33.6290 abc",
-    "150.3156, -33.6290",
-    "91, 10",
-    "10, 181",
-    "33.6 N, 10 N",
-    "-33.6 S, 150.3 E",
-    "1.2.3, 4",
-  ])("leaves %j alone", (text) => {
-    expect(parseCoordinatePair(text)).toBeNull();
-  });
-
-  // Mutation: drop the space-only both-or-neither letter check, and the
-  // degrees-minutes latitude "S33 52.512" splits into lat -33, lng 52.512.
-  it.each(["S33 52.512", "s33 52.512", "33 52.512 S", "S 33 52.512"])(
-    "does not read the degrees-minutes latitude %j as a pair",
-    (text) => {
-      expect(parseCoordinatePair(text)).toBeNull();
-    },
-  );
-
-  it("splits a pair with one letter when a comma says it is a pair", () => {
-    expect(parseCoordinatePair("S 33.6290, 150.3156")).toEqual(pair);
-  });
-
-  it("still splits whole numbers that have a space or a point", () => {
-    expect(parseCoordinatePair("-33, 15")).toEqual({
-      latitude: -33,
-      longitude: 15,
-    });
-    expect(parseCoordinatePair("-33 15")).toEqual({
-      latitude: -33,
-      longitude: 15,
-    });
-    expect(parseCoordinatePair("-33.5,15")).toEqual({
-      latitude: -33.5,
-      longitude: 15,
-    });
-  });
-
-  it("keeps a zero without a sign", () => {
-    expect(Object.is(parseCoordinatePair("0, -0")?.longitude, 0)).toBe(true);
-  });
-});
-
-describe("coordinateEntry", () => {
-  // Mutation: return `{ [axis]: text }` always, and a pasted pair stays in
-  // one field.
-  it("puts a pasted pair in both fields, whichever one it landed in", () => {
-    const both = { latitude: "-33.629", longitude: "150.3156" };
-    expect(coordinateEntry("-33.6290, 150.3156", "latitude", "")).toEqual(both);
-    expect(coordinateEntry("-33.6290, 150.3156", "longitude", "")).toEqual(
+  // Mutation: fill only the field the text landed in.
+  it("fills both fields whichever one it landed in", () => {
+    expect(coordinateEntry("-33.6290, 150.3156", "longitude", empty)).toEqual(
       both,
     );
   });
 
-  // Mutation: drop the keystroke test, and typing "-33.6, 1" splits at the
-  // 1 and the rest of the longitude lands in the latitude.
-  it("leaves a typed key alone, even one that completes a pair", () => {
-    expect(coordinateEntry("-33.6, 1", "latitude", "-33.6, ")).toEqual({
-      latitude: "-33.6, 1",
+  // Mutation: accept anything with two numbers in it, and a lone number, a
+  // mistake or a pair outside the globe is split into nonsense.
+  it.each([
+    "",
+    "-33.6290",
+    "-33.6290, 150.3156, 12",
+    "-33.6290 abc",
+    "10, 181",
+    "33.6 N, 10 N",
+    "-33.6 S, 150.3 E",
+    "1.2.3, 4",
+    "33 42' 36\"",
+  ])("leaves %j as typed", (text) => {
+    expect(paste(text)).toEqual({ latitude: text });
+  });
+
+  // Mutation: delete the decimal-comma guard, and "-33,15" splits into
+  // latitude -33 and longitude 15.
+  it.each(["-33,6290", "-33,15", "12,34"])(
+    "leaves the decimal comma %j as typed",
+    (text) => {
+      expect(paste(text)).toEqual({ latitude: text });
+    },
+  );
+
+  // Mutation: only the guard's anchors loosen, and a comma pair with two
+  // decimal commas splits.
+  it("leaves two decimal commas as typed", () => {
+    expect(paste("-33,6290 150,3156")).toEqual({
+      latitude: "-33,6290 150,3156",
     });
   });
 
-  // Mutation: compare lengths alone, and a pair pasted over a selection one
-  // character shorter than it is taken for a keystroke and left in one field.
-  it("splits a pair pasted over a selection, whatever their lengths", () => {
-    expect(coordinateEntry("-33, 150", "latitude", "-33.123")).toEqual({
+  // Mutation: read a minus sign as no sign, and a pair with a sign takes the
+  // map's hemispheres instead of its own.
+  it("takes the hemispheres a pair writes, not the map's", () => {
+    expect(paste("40.7, -111.9", empty, OVER_SYDNEY)).toEqual({
+      latitude: "40.7",
+      longitude: "-111.9",
+    });
+  });
+
+  // The search box's rule: a pair with no sign or letter takes each
+  // hemisphere from where the point is.
+  // Mutation: drop the view from the call, and the pair is read over the
+  // first region's centre whatever the form says.
+  it("takes the hemispheres of a bare pair from the view", () => {
+    expect(paste("40.7 111.9", empty, OVER_UTAH)).toEqual({
+      latitude: "40.7",
+      longitude: "-111.9",
+    });
+    expect(paste("33.6290 150.3156", empty, OVER_SYDNEY)).toEqual(both);
+  });
+
+  // Mutation: prefer the view to the fields' own point.
+  it("takes the hemispheres of a bare pair from the fields' own point first", () => {
+    const inUtah = { latitude: "40.7", longitude: "-111.9" };
+    expect(paste("40.7 111.9", inUtah, OVER_SYDNEY)).toEqual({
+      latitude: "40.7",
+      longitude: "-111.9",
+    });
+  });
+
+  // Mutation: write `n.toFixed(6)` alone, and a pair that rounds to zero
+  // keeps a "-" in the field.
+  it("writes no minus sign on zero", () => {
+    expect(paste("0, -0.0000001")).toEqual({
+      latitude: "0",
+      longitude: "0",
+    });
+  });
+
+  // Mutation: String(n) in place of the six-decimal rounding, and a long pair
+  // keeps every digit it was given.
+  it("rounds to six decimals, as a map pick does", () => {
+    expect(paste("-33.12345678, 150.1")).toEqual({
+      latitude: "-33.123457",
+      longitude: "150.1",
+    });
+  });
+});
+
+describe("coordinateEntry reads a grid reference", () => {
+  const FULL = "MGA 56 245000 6264000";
+  const full = parseCoordinates(FULL)!;
+  const at = (n: number) => String(Number(n.toFixed(6)));
+
+  // Mutation: read a pasted reference as a pair only, and it stays in the
+  // latitude field.
+  it("fills both fields from a full reference pasted into either", () => {
+    const want = { latitude: at(full.lat), longitude: at(full.lon) };
+    expect(paste(FULL)).toEqual(want);
+    expect(coordinateEntry(FULL, "longitude", empty)).toEqual(want);
+    expect(paste("56H 245000 6264000")).toEqual(want);
+  });
+
+  // Mutation: read a short reference with no reference point at all (the
+  // first region's centre), and it flies to a guess.
+  it("leaves a short reference as typed with no point and no view", () => {
+    expect(paste("GR 441 103")).toEqual({ latitude: "GR 441 103" });
+    expect(paste("MGA467143", empty, null)).toEqual({
+      latitude: "MGA467143",
+    });
+  });
+
+  // Mutation: ignore `view`, and a short reference never reads in a form
+  // that has only the map to go on.
+  it("reads a short reference against the view", () => {
+    const want = parseCoordinates("GR 441 103", OVER_SYDNEY)!;
+    expect(paste("GR 441 103", empty, OVER_SYDNEY)).toEqual({
+      latitude: at(want.lat),
+      longitude: at(want.lon),
+    });
+  });
+
+  // Mutation: prefer the view to the fields' own point, and a short
+  // reference lands on the map's square instead of the point's.
+  it("reads a short reference against the fields' own point before the view", () => {
+    const near = { latitude: "-33.8", longitude: "151.2" };
+    const want = parseCoordinates("GR 441 103", OVER_SYDNEY)!;
+    // The view says Utah, the point says Sydney: Sydney wins.
+    expect(paste("GR 441 103", near, OVER_UTAH)).toEqual({
+      latitude: at(want.lat),
+      longitude: at(want.lon),
+    });
+  });
+
+  // Mutation: take a half-typed field for a point, and an out-of-range or
+  // unreadable one becomes the reference.
+  it("falls back to the view when the fields hold no point", () => {
+    const want = parseCoordinates("GR 441 103", OVER_SYDNEY)!;
+    for (const fields of [
+      { latitude: "-33.8", longitude: "" },
+      { latitude: "-33.8", longitude: "abc" },
+      { latitude: "-933.8", longitude: "151.2" },
+    ])
+      expect(paste("GR 441 103", fields, OVER_SYDNEY)).toEqual({
+        latitude: at(want.lat),
+        longitude: at(want.lon),
+      });
+  });
+
+  // Mutation: drop the keystroke test, and typing "MGA4671" fills both
+  // fields at the fourth digit and the rest of the reference lands nowhere.
+  it("never reads a keystroke, even one that completes a reference", () => {
+    expect(
+      coordinateEntry(
+        "MGA4671",
+        "latitude",
+        { ...empty, latitude: "MGA467" },
+        OVER_SYDNEY,
+      ),
+    ).toEqual({ latitude: "MGA4671" });
+    expect(
+      coordinateEntry("-33.6, 1", "latitude", {
+        ...empty,
+        latitude: "-33.6, ",
+      }),
+    ).toEqual({ latitude: "-33.6, 1" });
+  });
+
+  // Mutation: compare lengths alone, and a pair pasted over a selection
+  // one character shorter than it is taken for a keystroke.
+  it("reads a pair pasted over a selection, whatever their lengths", () => {
+    expect(paste("-33, 150", { ...empty, latitude: "-33.123" })).toEqual({
       latitude: "-33",
       longitude: "150",
     });
   });
 
-  // Mutation: sanitise the text, and a mistake is quietly rewritten.
-  it("keeps anything else exactly as typed", () => {
-    expect(coordinateEntry("-33,6290 150,3156", "latitude", "")).toEqual({
-      latitude: "-33,6290 150,3156",
-    });
-    expect(coordinateEntry("12abc", "longitude", "")).toEqual({
-      longitude: "12abc",
+  // The blur pass: the field's own text, handed back whole, is not a
+  // keystroke, so a typed reference converts on leaving.
+  // Mutation: make the blur call treat its text as a keystroke (compare
+  // against the text one character shorter), and nothing converts.
+  it("converts a typed reference when the field is left", () => {
+    const typed = { latitude: "MGA467143", longitude: "" };
+    const want = parseCoordinates("MGA467143", OVER_SYDNEY)!;
+    expect(
+      coordinateEntry(typed.latitude, "latitude", typed, OVER_SYDNEY),
+    ).toEqual({ latitude: at(want.lat), longitude: at(want.lon) });
+  });
+
+  // Mutation: let the blur pass rewrite a number, and a finished latitude
+  // is reformatted under the user's cursor.
+  it("leaves a plain number alone when the field is left", () => {
+    const fields = { latitude: "-33.6", longitude: "150.3" };
+    expect(coordinateEntry("-33.6", "latitude", fields, OVER_SYDNEY)).toEqual({
+      latitude: "-33.6",
     });
   });
 });

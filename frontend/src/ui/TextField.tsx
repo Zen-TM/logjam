@@ -1,4 +1,10 @@
-import { coordinateEntry } from "@logjam/shared";
+import {
+  coordinateEntry,
+  coordinateNumber,
+  type CoordinateFields,
+  type CoordinateTexts,
+  type LonLatBox,
+} from "@logjam/shared";
 import { FieldError } from "./FieldError";
 import {
   useId,
@@ -282,10 +288,14 @@ export function NumberField({
   constraints: NumericFieldConstraints;
   showError?: boolean;
   /** A latitude or longitude: text is kept as typed (the error says what is
-   *  wrong with it) and a pasted "lat, lng" pair goes to both fields. */
+   *  wrong with it) and a pasted point, or a grid reference typed and then
+   *  left, goes to both fields. `fields` are the form's current texts and
+   *  `view` the map's, where a short reference reads (`coordinateEntry`). */
   coordinate?: {
     axis: "latitude" | "longitude";
-    onPair: (pair: { latitude: string; longitude: string }) => void;
+    fields: CoordinateTexts;
+    view?: LonLatBox | null;
+    onPair: (pair: CoordinateFields) => void;
   };
   /** What an empty field says on a Save attempt (`showError`), never on blur:
    *  tapping "Select on map" with the field focused must not flash it. */
@@ -322,21 +332,34 @@ export function NumberField({
       onChange={(event) => {
         const text = event.target.value;
         if (!coordinate) return onChange(sanitizeDecimalInput(text));
-        const entry = coordinateEntry(text, coordinate.axis, value);
-        if (entry.latitude !== undefined && entry.longitude !== undefined)
-          coordinate.onPair({
-            latitude: entry.latitude,
-            longitude: entry.longitude,
-          });
-        else onChange(text);
+        enterCoordinate(coordinate, text, onChange);
       }}
       onBlur={(event) => {
         setTouched(true);
+        // Typing never reads a grid reference; leaving the field does.
+        if (coordinate && Number.isNaN(coordinateNumber(value)))
+          enterCoordinate(coordinate, value, onChange);
         onBlur?.(event);
       }}
       error={error}
     />
   );
+}
+
+function enterCoordinate(
+  coordinate: NonNullable<ComponentProps<typeof NumberField>["coordinate"]>,
+  text: string,
+  onText: (text: string) => void,
+) {
+  const entry = coordinateEntry(
+    text,
+    coordinate.axis,
+    coordinate.fields,
+    coordinate.view,
+  );
+  if (entry.latitude !== undefined && entry.longitude !== undefined)
+    coordinate.onPair({ latitude: entry.latitude, longitude: entry.longitude });
+  else onText(text);
 }
 
 /**

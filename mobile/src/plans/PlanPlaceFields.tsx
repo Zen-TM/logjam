@@ -52,7 +52,11 @@ export function PlanPlaceFields({
             hint={theirs("latitude")}
             keyboardType="numbers-and-punctuation"
             onChangeText={(next) =>
-              set(coordinateEntry(next, "latitude", values.latitude))
+              set(coordinateEntry(next, "latitude", values))
+            }
+            // Typing never reads a grid reference; leaving the field does.
+            onBlur={() =>
+              set(coordinateEntry(values.latitude, "latitude", values))
             }
           />
         </View>
@@ -63,7 +67,11 @@ export function PlanPlaceFields({
             hint={theirs("longitude")}
             keyboardType="numbers-and-punctuation"
             onChangeText={(next) =>
-              set(coordinateEntry(next, "longitude", values.longitude))
+              set(coordinateEntry(next, "longitude", values))
+            }
+            // Typing never reads a grid reference; leaving the field does.
+            onBlur={() =>
+              set(coordinateEntry(values.longitude, "longitude", values))
             }
           />
         </View>

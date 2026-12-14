@@ -47,6 +47,7 @@ import {
   type TripLogCustomFieldType,
   coordinateEntry,
   coordinateNumber,
+  type LonLatBox,
   displayUnits,
   plural,
   t,
@@ -174,6 +175,7 @@ function TripLogDialog({
   existingTripTypes,
   onPickCoords,
   onPlaceCreated,
+  mapView = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -199,6 +201,9 @@ function TripLogDialog({
   // can refetch the place list/map (otherwise the new marker only shows after a
   // manual refresh).
   onPlaceCreated?: () => void;
+  /** What the map shows now, where a grid reference with no zone is read in
+   *  the new place's coordinates. Null from the panels, which do not hold it. */
+  mapView?: LonLatBox | null;
 }) {
   const isMobile = useIsMobile();
   const toast = useToast();
@@ -1275,7 +1280,24 @@ function TripLogDialog({
                             ...coordinateEntry(
                               event.target.value,
                               "latitude",
+                              prev,
+                              mapView,
+                            ),
+                          }
+                        : prev,
+                    )
+                  }
+                  // Typing never reads a grid reference; leaving the field does.
+                  onBlur={() =>
+                    setCreating((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            ...coordinateEntry(
                               prev.latitude,
+                              "latitude",
+                              prev,
+                              mapView,
                             ),
                           }
                         : prev,
@@ -1296,7 +1318,24 @@ function TripLogDialog({
                             ...coordinateEntry(
                               event.target.value,
                               "longitude",
+                              prev,
+                              mapView,
+                            ),
+                          }
+                        : prev,
+                    )
+                  }
+                  // Typing never reads a grid reference; leaving the field does.
+                  onBlur={() =>
+                    setCreating((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            ...coordinateEntry(
                               prev.longitude,
+                              "longitude",
+                              prev,
+                              mapView,
                             ),
                           }
                         : prev,
