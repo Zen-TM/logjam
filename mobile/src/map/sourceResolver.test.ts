@@ -267,6 +267,25 @@ describe("basemap resolution", () => {
     expect(r.origin).toBe("remote");
   });
 
+  // Mutation: ignore `downBasemaps`, and a down basemap with saved ground is
+  // drawn from its dead server alone; draw the clips first, and the dead
+  // server's blank tiles cover them; apply it to a basemap that is not down.
+  it("online: a down basemap draws its saved clips over the remote source", () => {
+    const saved = artifact({
+      kind: "basemap-region",
+      logicalKey: "six-topo",
+      bbox: [1, 2, 3, 4],
+    });
+    const resolve = (downBasemaps: string[], artifacts = [saved]) =>
+      resolveMapSource(
+        { kind: "basemap", basemapId: "six-topo", region: null },
+        ctx({ artifacts, downBasemaps: new Set(downBasemaps) }),
+      ).map((r) => (r.status === "ok" ? r.origin : r.reason));
+    expect(resolve(["six-topo"])).toEqual(["remote", "local"]);
+    expect(resolve([])).toEqual(["remote"]);
+    expect(resolve(["six-topo"], [])).toEqual(["remote"]);
+  });
+
   it("throws loudly on an unknown basemap id", () => {
     expect(() =>
       resolveMapSource(

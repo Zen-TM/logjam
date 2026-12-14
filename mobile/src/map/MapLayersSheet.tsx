@@ -48,6 +48,7 @@ import {
   BASEMAP_CATALOG,
   BASEMAP_UNAVAILABLE_LABEL,
   basemapFallbackNotice,
+  basemapsDownUnlessSaved,
   basemapToShow,
   contractSectionKeys,
   isOverlayTerrainKey,
@@ -76,13 +77,7 @@ import {
 } from "@logjam/shared";
 
 import { type LayersOpen, type LayersTab as OpenTab } from "./layersOpen";
-import {
-  spacing,
-  makeStyles,
-  useTheme,
-  controlSize,
-  opacity,
-} from "../theme";
+import { spacing, makeStyles, useTheme, controlSize, opacity } from "../theme";
 import {
   BottomSheet,
   Button,
@@ -96,7 +91,7 @@ import {
 } from "../ui";
 import { BasemapThumb } from "./BasemapThumb";
 import { mobileBasemaps } from "./basemapMeta";
-import { basemapFallbackFor } from "./basemapReachability";
+import { basemapFallbackFor, savedBasemapIds } from "./basemapReachability";
 import type { Connectivity } from "./connectivity";
 import { useSlopeBands } from "./slopeBandsPreference";
 import { SlopeBandsEditor } from "./SlopeBandsEditor";
@@ -287,6 +282,7 @@ export function MapLayersSheet({
         onBasemapChange={onBasemapChange}
         view={view}
         down={downBasemaps}
+        artifacts={artifacts}
         online={online}
       />
     ),
@@ -417,17 +413,22 @@ function BasemapTab({
   basemapId,
   onBasemapChange,
   view,
-  down,
+  down: rawDown,
+  artifacts,
   online,
 }: {
   basemapId: BasemapId;
   onBasemapChange: (id: BasemapId) => void;
   view: LonLatBox;
+  /** Basemaps whose server did not answer; a saved one stays pickable and drawn. */
   down: ReadonlySet<BasemapId>;
+  artifacts: readonly MapArtifact[];
   online: boolean;
 }) {
   const theme = useTheme();
   const styles = useStyles();
+  const saved = savedBasemapIds(artifacts);
+  const down = basemapsDownUnlessSaved(rawDown, saved);
   // The map draws the fallback while the pick's server is down (MapScreen);
   // the pick itself stays, so it comes back with the server.
   const shown = basemapToShow(
@@ -457,6 +458,8 @@ function BasemapTab({
         // subtitle says which.
         const offline = !online && !entry.offlineCapable;
         const serverDown = down.has(id);
+        // Down, but saved: drawn from its saved areas until the server answers.
+        const savedOnly = rawDown.has(id) && saved.has(id);
         const unavailable = offline || serverDown;
         const active = basemapId === id;
         return (
@@ -473,7 +476,9 @@ function BasemapTab({
                   ? BASEMAP_UNAVAILABLE_LABEL
                   : offline
                     ? t`Needs a connection`
-                    : undefined
+                    : savedOnly
+                      ? t`Showing saved areas only`
+                      : undefined
               }
               disabled={unavailable}
               onPress={() => onBasemapChange(id)}

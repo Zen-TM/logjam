@@ -285,13 +285,18 @@ import { RoutesLayer } from "./RoutesLayer";
 import {
   BASEMAP_CATALOG,
   basemapFallbackNotice,
+  basemapsDownUnlessSaved,
   basemapToShow,
   pointBox,
   placeStatus,
   gaugeFeedOf,
   FLY_TO_ZOOM,
 } from "@logjam/shared";
-import { basemapFallbackFor, useDownBasemaps } from "./basemapReachability";
+import {
+  basemapFallbackFor,
+  savedBasemapIds,
+  useDownBasemaps,
+} from "./basemapReachability";
 import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
 import type { MirrorPlace, MirrorRoute } from "../sync/mirrorStore";
 import { onMirrorChanged } from "../sync/syncDb";
@@ -1065,10 +1070,15 @@ export function MapScreen({
     connectivity === "online",
     basemapView,
   );
+  // A basemap with saved ground is never swapped away for being down.
+  const unsavedDownBasemaps = useMemo(
+    () => basemapsDownUnlessSaved(downBasemaps, savedBasemapIds(artifacts)),
+    [downBasemaps, artifacts],
+  );
   const shownBasemapId = basemapToShow(
     basemapId,
-    downBasemaps,
-    basemapFallbackFor(basemapId, downBasemaps, basemapView),
+    unsavedDownBasemaps,
+    basemapFallbackFor(basemapId, unsavedDownBasemaps, basemapView),
   );
   // Both point tools run the SAME draft model — same anchors, same drag,
   // delete and snapping. What differs is the exit (measure discards silently,
@@ -1572,11 +1582,12 @@ export function MapScreen({
     () => ({
       connectivity,
       artifacts,
+      downBasemaps,
       cdnBaseUrl: config.topoCdnBaseUrl,
       sharpenedAreas,
       keptSharpenedAreas: isGuest ? [] : keptAreas,
     }),
-    [connectivity, artifacts, sharpenedAreas, isGuest, keptAreas],
+    [connectivity, artifacts, downBasemaps, sharpenedAreas, isGuest, keptAreas],
   );
 
   /**

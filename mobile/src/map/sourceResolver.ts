@@ -199,6 +199,13 @@ export interface MapArtifact {
 export interface ResolveContext {
   connectivity: "online" | "offline";
   artifacts: MapArtifact[];
+  /**
+   * Basemaps whose tile server did not answer (`useDownBasemaps`). Online, one
+   * with saved ground is drawn from both: its saved clips over the remote
+   * source, so the saved tiles show at once and the network's fill in when they
+   * arrive.
+   */
+  downBasemaps?: ReadonlySet<string>;
   /** e.g. TOPO_CDN_BASE_URL — protomaps archive + glyph/sprite host. */
   cdnBaseUrl: string;
   /**
@@ -364,18 +371,26 @@ function resolveBasemap(
 
   if (online) {
     const key = `${logicalId}:remote:${hashKey(entry.urlTemplate)}`;
-    return [
-      {
-        status: "ok",
-        key,
-        sourceType: "raster",
-        tiles: [entry.urlTemplate],
-        tileSize: RASTER_TILE_SIZE,
-        maxZoom: entry.displayMaxZoom,
-        attribution: entry.attribution,
-        origin: "remote",
-      },
-    ];
+    const remote: ResolvedTileSource = {
+      status: "ok",
+      key,
+      sourceType: "raster",
+      tiles: [entry.urlTemplate],
+      tileSize: RASTER_TILE_SIZE,
+      maxZoom: entry.displayMaxZoom,
+      attribution: entry.attribution,
+      origin: "remote",
+    };
+    // A server that does not answer on a phone that reads as online: the saved
+    // clips draw over the remote source, a later mount drawing on top.
+    return ctx.downBasemaps?.has(basemapId)
+      ? [
+          remote,
+          ...regions.map((r) =>
+            localArtifactSource(r, logicalId, entry.attribution),
+          ),
+        ]
+      : [remote];
   }
 
   // Offline.

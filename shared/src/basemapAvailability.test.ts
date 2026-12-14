@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  basemapsDownUnlessSaved,
   basemapToShow,
   isServerFault,
   serverAnswers,
@@ -33,6 +34,26 @@ describe("basemap availability", () => {
     expect(basemapToShow("x", new Set(), "d")).toBe("x");
     expect(basemapToShow("x", new Set(["x", "d"]), "d")).toBe("x");
     expect(basemapToShow("d", new Set(["d"]), "d")).toBe("d");
+  });
+});
+
+describe("a saved basemap is never down", () => {
+  // Mutation: return `down` unfiltered, and a basemap with saved ground is
+  // swapped away and its row disabled on poor reception; filter by anything
+  // but the saved set, and an unsaved basemap stops falling back.
+  it("drops the saved basemaps from the down set and keeps the rest", () => {
+    const down = new Set(["six-topo", "osm-topo"]);
+    const effective = basemapsDownUnlessSaved(down, new Set(["six-topo"]));
+    expect([...effective]).toEqual(["osm-topo"]);
+    expect(basemapToShow("six-topo", effective, "protomaps")).toBe("six-topo");
+    expect(basemapToShow("osm-topo", effective, "protomaps")).toBe("protomaps");
+  });
+
+  // Mutation: build a new set on a no-op, and every render re-renders the map.
+  it("returns the same set when nothing is saved of a down basemap", () => {
+    const down = new Set(["six-topo"]);
+    expect(basemapsDownUnlessSaved(down, new Set(["osm-topo"]))).toBe(down);
+    expect(basemapsDownUnlessSaved(down, new Set())).toBe(down);
   });
 });
 

@@ -14,7 +14,7 @@ import {
 } from "@logjam/shared";
 
 import { mobileBasemaps } from "./basemapMeta";
-import type { BasemapId } from "./sourceResolver";
+import type { BasemapId, MapArtifact } from "./sourceResolver";
 
 // The Katoomba tile the bundled swatches are cut from.
 const PROBE_TILE = { z: 13, x: 7516, y: 4911 };
@@ -33,6 +33,20 @@ function probeUrl(id: BasemapId): string {
     .replace("{z}", String(PROBE_TILE.z))
     .replace("{x}", String(PROBE_TILE.x))
     .replace("{y}", String(PROBE_TILE.y));
+}
+
+/** The basemaps the user has saved ground of, in any area (`logicalKey` is the
+ *  basemap a `basemap-region` clip holds tiles for). Not `holdsBasemap`, which
+ *  also asks which region's archive a vector clip was cut from: the vector map
+ *  is never probed, so only the raster basemaps matter here. */
+export function savedBasemapIds(
+  artifacts: readonly MapArtifact[],
+): ReadonlySet<string> {
+  return new Set(
+    artifacts
+      .filter((artifact) => artifact.kind === "basemap-region")
+      .map((artifact) => artifact.logicalKey),
+  );
 }
 
 /** What stands in for `picked` while its server is down: the default of the

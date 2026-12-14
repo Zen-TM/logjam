@@ -49,6 +49,21 @@ export function withBasemapDown(
   return next;
 }
 
+/** `down` less the basemaps the user has saved ground of (`saved`). A saved
+ *  basemap is never marked down: where reception is poor enough to fail the
+ *  probe the phone still reads as online, and swapping it away or disabling its
+ *  row would hide the tiles the user downloaded. It keeps drawing: the saved
+ *  tiles show and the network's fill in when they arrive. Any saved ground
+ *  counts, wherever it is: a test on the ground in view would flip the map
+ *  between basemaps as it is panned over a saved area's edge. */
+export function basemapsDownUnlessSaved(
+  down: ReadonlySet<string>,
+  saved: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const unsaved = [...down].filter((id) => !saved.has(id));
+  return unsaved.length === down.size ? down : new Set(unsaved);
+}
+
 /** The basemap to draw: the user's pick, or `fallback` while the pick is down.
  *  The pick itself is never changed, so it returns when the server does. */
 export function basemapToShow(
