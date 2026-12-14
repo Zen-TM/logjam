@@ -300,6 +300,8 @@ const NZTM_REFERENCE =
   /^(NZTM(?:2000)?\s*)?(\d{7}(?:\.\d+)?)\s*(?:m?E)?\s*[,;]?\s*(\d{7}(?:\.\d+)?)\s*(?:m?N)?$/i;
 
 const within = (v: number, lo: number, hi: number) => v >= lo && v <= hi;
+const inAustralia = (lat: number, lon: number) =>
+  within(lat, -44, -10) && within(lon, 112, 154);
 
 /**
  * The point a typed grid reference names, or null. What it reads:
@@ -350,7 +352,7 @@ export function parseGridReference(
     if (!within(number, 54, 56)) return null;
     const zone = mgaZone(number as 54 | 55 | 56);
     const { lat, lon } = fromGrid(easting, northing, zone);
-    if (!within(lat, -44, -10) || !within(lon, 112, 154)) return null;
+    if (!inAustralia(lat, lon)) return null;
     return { lat, lon, label: `${zone.name} ${easting} ${northing}` };
   };
   const south = g[3] ? g[3].toUpperCase() < "N" : near.lat < 0;
@@ -370,15 +372,17 @@ export function parseGridReference(
 // "GR44151032"). The prefix is required: bare figures such as "089 123" are
 // already a latitude and longitude.
 const SHORT_REFERENCE =
-  /^(MGA|GR)\s*(?:(\d{3,5})\s*[,;]?\s*(\d{3,5})|(\d{6}|\d{8}|\d{10}))$/i;
+  /^(MGA|GR)\s*(?:(\d{3,5})(?:\s*[,;]\s*|\s+)(\d{3,5})|(\d{6}|\d{8}|\d{10}))$/i;
 
 /**
  * The point a short grid reference names, read against `near`, or null. It
  * has no zone and no 100 km square, so it is the one in the grid at `near`
  * (the zone there; "MGA" forces MGA's) whose square is nearest `near`. The
- * point is the square's south-west corner, as `gridReferenceAt` cuts figures
- * off. Both axes must have as many figures as each other, and an MGA reference
- * must land in Australia.
+ * point is the middle of the cell the figures name (a map reads a reference as
+ * the cell, and `gridReferenceAt` cuts figures off, so the cell's own corner
+ * can read back one cell over), while the label keeps the typed figures. Both
+ * axes must have as many figures as each other, and an MGA reference must
+ * land in Australia and inside the zone's easting range.
  * Guard: grids.test.ts ("short grid references").
  */
 export function parseShortGridReference(
@@ -405,12 +409,12 @@ export function parseShortGridReference(
     place(e, centre.easting),
     place(n, centre.northing),
   ];
-  const { lat, lon } = fromGrid(easting, northing, zone);
+  // MGA's outer zones run on to infinity, so a centre far outside NSW gives a
+  // nonsense easting; NZTM's are seven digits.
+  if (zone.grid !== "nztm2000" && !within(easting, 100000, 900000)) return null;
+  const half = 5 * 10 ** (4 - e.length);
+  const { lat, lon } = fromGrid(easting + half, northing + half, zone);
   if (!Number.isFinite(lat) || !within(lat, -80, 84)) return null;
-  if (
-    zone.grid === "mga2020" &&
-    !(within(lat, -44, -10) && within(lon, 112, 154))
-  )
-    return null;
+  if (zone.grid === "mga2020" && !inAustralia(lat, lon)) return null;
   return { lat, lon, label: `${zone.name} ${easting} ${northing}` };
 }

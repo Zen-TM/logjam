@@ -563,9 +563,9 @@ describe("short grid references", () => {
   // Mutation: resolve against the first region's centre instead of `near`, or
   // drop the square's offset, and the point lands in the wrong square.
   it.each([
-    [3, 142],
-    [4, 15],
-    [5, 1.5],
+    [3, 72],
+    [4, 7.2],
+    [5, 0.72],
   ])(
     "reads %i figures to within the cut-off, near the map's centre",
     (figures, bound) => {
@@ -593,10 +593,55 @@ describe("short grid references", () => {
     "GR467143",
     "GR 4670 1430",
     "GR 46700 14300",
+    "GR46700 14300",
+    "GR46701430",
+    "MGA4670 1430",
+    "GR4670014300",
   ])("reads %s the same", (text) => {
     const a = parseShortGridReference(text, sydney)!;
     expect(a).not.toBeNull();
     expect(a.label).toBe(parseShortGridReference("GR 467 143", sydney)!.label);
+  });
+
+  // Bug: a joined 8-figure reference split 5+3 and read as nothing. Mutation:
+  // go back to a spaced alternative whose separator is optional.
+  it.each([
+    ["GR44151032", "GR 4415 1032"],
+    ["MGA44151032", "GR 4415 1032"],
+    ["GR4415110321", "GR 44151 10321"],
+    ["GR 44151 10321", "GR 44151 10321"],
+    ["GR441103", "GR 441 103"],
+  ])("reads joined %s as it reads %s", (joined, spaced) => {
+    const a = parseShortGridReference(joined, sydney)!;
+    expect(a, joined).not.toBeNull();
+    const b = parseShortGridReference(spaced, sydney)!;
+    expect([a.lat, a.lon, a.label]).toEqual([b.lat, b.lon, b.label]);
+  });
+
+  // Bug: the 100 m cell's corner floors to the cell below, so a third of
+  // references read back one cell off. Mutation: drop the half cell.
+  it.each([3, 4, 5])(
+    "reads back as the %i figures it was cut from",
+    (figures) => {
+      for (const [lat, lon] of [
+        [-33.71, 150.31],
+        [-33.9, 151.1],
+        [-29.5, 153.2],
+        [-37.8, 144.9],
+      ] as const) {
+        const text = short(lat, lon, figures);
+        const read = parseShortGridReference(text, { lat, lon })!;
+        expect(short(read.lat, read.lon, figures), text).toBe(text);
+      }
+    },
+  );
+
+  // Bug: MGA's outer zones run on to infinity, so a view over Perth read
+  // "MGA 54 -1953300 6214300". Mutation: drop the easting range check.
+  it("refuses MGA from a view far outside the zones", () => {
+    expect(
+      parseShortGridReference("MGA 467 143", { lat: -31.9, lon: 115.8 }),
+    ).toBeNull();
   });
 
   // Mutation: round the offset toward zero or the other way for every
@@ -613,7 +658,7 @@ describe("short grid references", () => {
       [490000, 6_262000, 446700, 6_214300],
     ] as const) {
       const read = at(centreE, centreN);
-      const want = fromGrid(wantE, wantN, zone);
+      const want = fromGrid(wantE + 50, wantN + 50, zone);
       expect(metresApart(read, want), `${centreE} ${centreN}`).toBeLessThan(1);
     }
   });
