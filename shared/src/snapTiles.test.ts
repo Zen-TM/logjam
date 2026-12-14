@@ -64,7 +64,7 @@ describe("snapArchiveFor", () => {
   });
 });
 
-/** The z15 tile holding [150.3, -33.7], with one path across it. */
+/** An arbitrary z15 tile (about lon 160.58, lat -36.88), with one path across it. */
 const TILE = { x: 31_000, y: 20_000 };
 
 /** An uncompressed one-tile MVT: a "roads" layer with one `path` line. */
