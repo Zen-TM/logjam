@@ -352,6 +352,26 @@ describe("parseCoordinates", () => {
   });
 });
 
+describe("short grid references in search", () => {
+  // Mutation: guess a centre when there is no view, and a short reference
+  // flies somewhere the user never looked.
+  it("reads against the view and not at all without one", () => {
+    const p = parseCoordinates("GR 441 103", OVER_SYDNEY)!;
+    expect(p.label).toMatch(/^MGA 56 /);
+    expect(parseCoordinates("GR 441 103")).toBeNull();
+    expect(parseCoordinates("GR 441 103", null)).toBeNull();
+  });
+
+  // Mutation: read bare figures as a short reference, which would take "089
+  // 123" from the latitude and longitude it is.
+  it("leaves bare figures to latitude and longitude", () => {
+    const p = parseCoordinates("089 123", OVER_SYDNEY)!;
+    expect(p.lat).toBeCloseTo(-89, 5);
+    expect(p.lon).toBeCloseTo(123, 5);
+    expect(parseCoordinates("441 103", OVER_SYDNEY)).toBeNull();
+  });
+});
+
 describe("recent searches", () => {
   const r = (n: number) => ({ label: `P${n}`, lat: -33 - n / 100, lon: 150 });
   it("puts the newest first and keeps a repeat once", () => {
