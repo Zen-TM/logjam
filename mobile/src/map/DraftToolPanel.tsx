@@ -89,7 +89,6 @@ export function DraftToolPanel({
   onColorChange,
   snapMode,
   onSnapModeChange,
-  allowNetwork = true,
 }: {
   /** Which tool owns the taps — the only thing that varies in this panel. */
   tool: "route" | "measure";
@@ -114,16 +113,11 @@ export function DraftToolPanel({
   onColorChange?: (color: string) => void;
   snapMode: SnapMode;
   onSnapModeChange: (mode: SnapMode) => void;
-  /**
-   * False in "Simulating offline mode": elevation then comes only from tiles
-   * already on the phone, and nothing goes out.
-   */
-  allowNetwork?: boolean;
 }) {
   const theme = useTheme();
   const styles = useStyles();
 
-  const { profile, loading } = useElevationProfile([points], { allowNetwork });
+  const { profile, loading } = useElevationProfile([points]);
   const hasLine = points.length >= 2;
   const [snapOpen, setSnapOpen] = useState(false);
 

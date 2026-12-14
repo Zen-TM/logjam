@@ -163,7 +163,6 @@ import {
 } from "./PlacePinsLayer";
 import { SpeedElevationChip, readoutChipHeight } from "./SpeedElevationChip";
 import { sampleElevations } from "../offline/demLookup";
-import { setOfflineOnly as setOfflineOnlyMode } from "../offline/offlineOnlyMode";
 import {
   deriveSpeedMps,
   publishLiveReadout,
@@ -929,16 +928,7 @@ export function MapScreen({
   const { assetHue } = useHues();
   const styles = useStyles();
 
-  // "Use only saved maps" forces the resolver to local artifacts even with
-  // signal — battery saver + predictability in the field.
-  const [offlineOnly, setOfflineOnly] = useState(false);
-  const connectivity = useConnectivity(offlineOnly);
-  /** Mirror for `noteReadoutFix`, memoised once — see `dotWantedRef`. */
-  const offlineOnlyRef = useRef(offlineOnly);
-  useLayoutEffect(() => {
-    offlineOnlyRef.current = offlineOnly;
-    setOfflineOnlyMode(offlineOnly);
-  });
+  const connectivity = useConnectivity();
   const { artifacts } = useMapArtifacts();
   // Bundled glyph/sprite install. Map render is gated below until it
   // resolves — swapping the style's glyphs URL after mount rebuilds the whole
@@ -1025,7 +1015,6 @@ export function MapScreen({
   const [tappedTerrain, askTerrainAt] = useTappedTerrainFacts(
     artifacts,
     coverageCarrier,
-    !offlineOnly,
   );
   const [addPlaceAt, setAddPlaceAt] = useState<MapPoint | null>(null);
   const pendingPlacePoint = useRef<MapPoint | null>(null);
@@ -2272,18 +2261,10 @@ export function MapScreen({
 
   const online = connectivity === "online";
   /** A tool that could apply but not now: the tray dims it and a press says why. */
-  const savedOnly = connectivity === "forced-offline";
   const toolsUnavailable = useMemo(
     () =>
-      online
-        ? {}
-        : {
-            // With signal, the switch is the cause: name it.
-            saveMap: savedOnly
-              ? t`Turn off "Use only saved maps" first`
-              : unavailableReasonText("needs-connection"),
-          },
-    [online, savedOnly],
+      online ? {} : { saveMap: unavailableReasonText("needs-connection") },
+    [online],
   );
 
   /** Arming a tool closes the tray: the HUD then says what mode you are in,
@@ -3993,8 +3974,8 @@ export function MapScreen({
    * The heights come from the DEM FIRST and the handset second, for the reason
    * `TrackStatsBody` gives at length: a DEM is deterministic where GPS altitude
    * re-reads the same spot with metres of independent error. Saved regions
-   * answer with no request at all; the public tiles fill in elsewhere unless
-   * the user is simulating offline. The chip says which surface answered.
+   * answer with no request at all; the public tiles fill in elsewhere. The
+   * chip says which surface answered.
    *
    * The GPS altitude is published IMMEDIATELY and the terrain reading replaces
    * it when it arrives — a number that is a little wrong now beats a dash that
@@ -4042,7 +4023,7 @@ export function MapScreen({
       // `distanceM` describes a position's place along a LINE; a lone point is
       // at zero of one.
       sampleElevations([{ lon: fix.lon, lat: fix.lat, distanceM: 0 }], {
-        allowNetwork: !offlineOnlyRef.current,
+        allowNetwork: true,
       })
         .then(({ heights: [elevationM] }) => {
           if (seq !== readoutSeq.current || elevationM == null) return;
@@ -5785,7 +5766,6 @@ export function MapScreen({
         {/* Measure HUD — the same panel as route draw, minus Save. */}
         {measuring ? (
           <DraftToolPanel
-            allowNetwork={!offlineOnly}
             tool="measure"
             points={measureDraft.points}
             anchorCount={measureDraft.anchors.length}
@@ -5804,7 +5784,6 @@ export function MapScreen({
         {/* Route draw HUD — only while the tool is armed. */}
         {drawingRoute ? (
           <DraftToolPanel
-            allowNetwork={!offlineOnly}
             tool="route"
             points={routeDraft.points}
             anchorCount={routeDraft.anchors.length}
@@ -5838,18 +5817,6 @@ export function MapScreen({
             A plain banner, not a button: the layers sheet is one tap away, so a
             button shortcut on the banner would add clutter, risk wrapping onto
             a second line, and open unexpectedly when panning. */}
-        {/* SAY THAT THE MODE IS ON, because everything it causes looks like a
-            fault otherwise: the "No saved map here." notice below appears on a
-            phone with full bars, and elevation stops answering outside saved areas.
-            Sits above that notice so the cause is read before the consequence.
-
-            Deliberately worded as SIMULATING: the phone is not offline, we are
-            pretending, and the user is the one who asked us to. */}
-
-        {offlineOnly ? (
-          <Notice icon="offline">{t`Using only saved maps`}</Notice>
-        ) : null}
-
         {noticeText ? <Notice icon="offline">{noticeText}</Notice> : null}
 
         {/* A GeoPDF whose control points disagree is drawn off the ground it
@@ -6087,7 +6054,6 @@ export function MapScreen({
       {/* Tap: "what's there?" — the question that comes before the long
           press's "something goes here". */}
       <MapPointSheet
-        allowNetwork={!offlineOnly}
         point={tappedPoint}
         fix={tappedFix}
         land={tappedTerrain.land}
@@ -6189,7 +6155,6 @@ export function MapScreen({
         route={optionsRoute}
         visible={optionsRoute !== null}
         onClose={() => setOptionsRouteId(null)}
-        allowNetwork={!offlineOnly}
         onEdit={() => {
           const target = optionsRoute;
           setOptionsRouteId(null);
@@ -6210,7 +6175,6 @@ export function MapScreen({
         activeTrack={activeTrack ?? null}
         visible={recordingSheetOpen && activeTrack != null}
         onClose={() => setRecordingSheetOpen(false)}
-        allowNetwork={!offlineOnly}
       />
 
       {/* A finished track's verbs, from the line the user tapped. Its stats are
@@ -6221,7 +6185,6 @@ export function MapScreen({
         visible={optionsTrackId !== null}
         passes={optionsTrackPasses}
         onClose={() => setOptionsTrackId(null)}
-        allowNetwork={!offlineOnly}
         onContinueRecording={(track) => void handleContinueRecording(track)}
         onLogTrip={setLoggingTrack}
         onInfo={(text) => notify(text, "done")}
@@ -6240,7 +6203,6 @@ export function MapScreen({
         imported={imports.find((row) => row.id === optionsImportId) ?? null}
         visible={optionsImportId !== null}
         onClose={() => setOptionsImportId(null)}
-        allowNetwork={!offlineOnly}
         onInfo={(text) => notify(text, "done")}
         onError={(text) => notify(text, "error")}
       />
@@ -6269,8 +6231,6 @@ export function MapScreen({
           job.layers.some((layer) => layer.name === "vegetation"),
         )}
         layers={layerToggles}
-        offlineOnly={offlineOnly}
-        onOfflineOnlyChange={setOfflineOnly}
         onImportFile={() => {
           layersOpen.set(false);
           onImportFile?.();

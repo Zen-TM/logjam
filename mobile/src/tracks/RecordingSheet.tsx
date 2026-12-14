@@ -47,14 +47,10 @@ export function RecordingSheet({
   activeTrack,
   visible,
   onClose,
-  allowNetwork = true,
 }: {
   activeTrack: Track | null;
   visible: boolean;
   onClose: () => void;
-  /** False in "Simulating offline mode": heights then come only from tiles
-   *  already on the phone, and nothing goes out. */
-  allowNetwork?: boolean;
 }) {
   const theme = useTheme();
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +126,6 @@ export function RecordingSheet({
   const { profile: demProfile, loading: demLoading } = useElevationProfile(
     line,
     {
-      allowNetwork,
       gpsFixes,
       maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
     },

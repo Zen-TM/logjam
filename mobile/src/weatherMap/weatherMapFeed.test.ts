@@ -1,5 +1,5 @@
 // Mutations that turn it red: add a header or a query to a fetch; drop the
-// parse (a manifest this build can't draw is drawn); fetch while offline-only;
+// parse (a manifest this build can't draw is drawn); fetch without a usable connection;
 // log a failure (its URL would reach the log); ask the "sync" setting when the
 // caller passed the user's own answer for mobile data.
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,15 +18,11 @@ const wind = {
 
 const h = vi.hoisted(() => ({
   fetch: vi.fn(),
-  offlineOnly: false,
   canRun: true,
   canRunArgs: [] as unknown[][],
 }));
 vi.mock("../config", () => ({
   config: { topoCdnBaseUrl: "https://cdn.example" },
-}));
-vi.mock("../offline/offlineOnlyMode", () => ({
-  isOfflineOnly: () => h.offlineOnly,
 }));
 vi.mock("../offline/networkPolicy", () => ({
   canRunNow: async (...args: unknown[]) => {
@@ -40,7 +36,6 @@ const answer = (body: string, ok = true) =>
 
 beforeEach(() => {
   h.fetch.mockReset();
-  h.offlineOnly = false;
   h.canRun = true;
   h.canRunArgs = [];
   vi.stubGlobal("fetch", h.fetch);
@@ -73,11 +68,8 @@ describe("fetchWeatherManifest", () => {
     expect(await fetchWeatherManifest()).toBeNull();
   });
 
-  it("asks for nothing offline-only or on a connection the user ruled out", async () => {
+  it("asks for nothing on a connection the user ruled out", async () => {
     answer(JSON.stringify(weatherFixture));
-    h.offlineOnly = true;
-    expect(await fetchWeatherManifest()).toBeNull();
-    h.offlineOnly = false;
     h.canRun = false;
     expect(await fetchWeatherManifest()).toBeNull();
     expect(h.fetch).not.toHaveBeenCalled();

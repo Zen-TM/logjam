@@ -1,11 +1,10 @@
 // Decoded DEM tiles held in memory, tagged with WHERE THEY CAME FROM.
 //
-// The origin matters because of "Simulating offline mode". That mode exists so
-// the user can find out, at home, what the map will do in the place — so a
-// tile fetched over the network minutes ago must NOT answer while it is on.
-// It is not a privacy leak (no request goes out to read RAM), it is a HONESTY
-// one: answering from it fabricates coverage the field trip will not have, and
-// a simulation that lies is worse than no simulation.
+// The origin matters because some reads are of the saved regions only
+// (`sampleElevationsOffline`, and the first read of a profile, which decides
+// whether anything has to be fetched). A tile fetched over the network minutes
+// ago must NOT answer those: it would pass for saved coverage the phone does
+// not have.
 //
 // Its own module, free of expo-sqlite, so the rule has a test. Guard: `src/offline/demTileCache.test.ts`.
 //
@@ -36,7 +35,7 @@ export function cacheTile(
 /**
  * The cached tile, or undefined when nothing usable is held.
  *
- * `allowNetwork: false` hides network-sourced tiles — see the note above.
+ * `allowNetwork: false` (a saved-regions-only read) hides network-sourced tiles — see the note above.
  */
 export function cachedTile(
   key: string,

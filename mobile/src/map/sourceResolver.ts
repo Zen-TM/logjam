@@ -197,7 +197,7 @@ export interface MapArtifact {
 }
 
 export interface ResolveContext {
-  connectivity: "online" | "offline" | "forced-offline";
+  connectivity: "online" | "offline";
   artifacts: MapArtifact[];
   /** e.g. TOPO_CDN_BASE_URL — protomaps archive + glyph/sprite host. */
   cdnBaseUrl: string;
@@ -378,7 +378,7 @@ function resolveBasemap(
     ];
   }
 
-  // Offline / forced-offline.
+  // Offline.
   if (!entry.offlineCapable) {
     return [
       { status: "unavailable", key: logicalId, reason: "online-only-source" },

@@ -80,7 +80,6 @@ import {
   spacing,
   makeStyles,
   useTheme,
-  useHues,
   controlSize,
   opacity,
 } from "../theme";
@@ -207,8 +206,6 @@ export function MapLayersSheet({
   artifacts,
   layers,
   hasVegetation,
-  offlineOnly,
-  onOfflineOnlyChange,
   onImportFile,
 }: {
   visible: boolean;
@@ -241,8 +238,6 @@ export function MapLayersSheet({
   layers: LayerToggleEntry[];
   /** Whether a sharpened area has a vegetation layer to switch. */
   hasVegetation: boolean;
-  offlineOnly: boolean;
-  onOfflineOnlyChange: (next: boolean) => void;
   /** The overlays list ends with the way to add one: the existing importer. */
   onImportFile: () => void;
 }) {
@@ -293,8 +288,6 @@ export function MapLayersSheet({
         view={view}
         down={downBasemaps}
         online={online}
-        offlineOnly={offlineOnly}
-        onOfflineOnlyChange={onOfflineOnlyChange}
       />
     ),
     terrain: () => (
@@ -426,19 +419,14 @@ function BasemapTab({
   view,
   down,
   online,
-  offlineOnly,
-  onOfflineOnlyChange,
 }: {
   basemapId: BasemapId;
   onBasemapChange: (id: BasemapId) => void;
   view: LonLatBox;
   down: ReadonlySet<BasemapId>;
   online: boolean;
-  offlineOnly: boolean;
-  onOfflineOnlyChange: (next: boolean) => void;
 }) {
   const theme = useTheme();
-  const { assetHue } = useHues();
   const styles = useStyles();
   // The map draws the fallback while the pick's server is down (MapScreen);
   // the pick itself stays, so it comes back with the server.
@@ -503,15 +491,6 @@ function BasemapTab({
           </Fragment>
         );
       })}
-      <SwitchRow
-        icon="offline"
-        hue={assetHue.region}
-        title={t`Use only saved maps`}
-        description={t`Even when you have signal`}
-        descriptionNumberOfLines={2}
-        checked={offlineOnly}
-        onChange={onOfflineOnlyChange}
-      />
     </View>
   );
 }

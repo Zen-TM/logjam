@@ -99,7 +99,6 @@ vi.mock("./tracksDb", () => ({
     updateTrack(id, patch),
 }));
 
-const { setOfflineOnly } = await import("../offline/offlineOnlyMode");
 const {
   climbFromSavedTerrain,
   climbSourcesKey,
@@ -143,7 +142,6 @@ beforeEach(() => {
   rows = [];
   saved = { heightM: null, sourceId: null };
   appState.currentState = "active";
-  setOfflineOnly(false);
   canRunNow.mockResolvedValue(true);
 });
 
@@ -253,10 +251,9 @@ describe("the key a 'nothing finer' answer is filed under", () => {
 });
 
 describe("the upgrade pass", () => {
-  // Mutation: drop any one of the three guards and its row reads the store.
+  // Mutation: drop either guard and its row reads the store.
   it.each([
     ["behind another app", () => (appState.currentState = "background")],
-    ["in offline-only mode", () => setOfflineOnly(true)],
     [
       "on a connection sync may not use",
       () => canRunNow.mockResolvedValue(false),

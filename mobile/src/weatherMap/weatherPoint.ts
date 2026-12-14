@@ -17,17 +17,6 @@ import { decodeDemPng } from "../offline/demPng";
 /** The kept copy's files are `file://` URIs; the CDN's are https URLs. */
 const isKept = (archive: string): boolean => archive.startsWith("file:");
 
-/**
- * Whether the panel may read this source: "Simulating offline mode" reads
- * only what is on the phone, as the elevation does.
- */
-export function canReadWeatherPoint(
-  source: WeatherPointSource,
-  allowNetwork: boolean,
-): boolean {
-  return allowNetwork || isKept(source.archive);
-}
-
 /** The archive of a URL or a kept file, held per key by the shared cache. */
 export function openWeatherArchive(archive: string) {
   return demArchive(

@@ -249,14 +249,6 @@ describe("basemap resolution", () => {
     }
   });
 
-  it("forced-offline behaves like offline (user override)", () => {
-    const [r] = resolveMapSource(
-      { kind: "basemap", basemapId: "osm-topo", region: null },
-      ctx({ connectivity: "forced-offline" }),
-    );
-    expect(r.status).toBe("unavailable");
-  });
-
   it("online: subset-coverage basemaps prefer remote even when a region is downloaded", () => {
     const [r] = resolveMapSource(
       { kind: "basemap", basemapId: "six-topo", region: null },
@@ -2365,16 +2357,13 @@ describe("the overview map", () => {
   // under the remote basemap.
   it("is drawn offline and never online", () => {
     expect(resolveOverview(uri, "online", 3)).toBeNull();
-    for (const connectivity of ["offline", "forced-offline"] as const) {
-      const overview = resolveOverview(uri, connectivity, 3);
-      expect(overview).toMatchObject({
-        status: "ok",
-        sourceType: "vector",
-        url: `pmtiles://${uri}`,
-        maxZoom: 3,
-        origin: "local",
-      });
-    }
+    expect(resolveOverview(uri, "offline", 3)).toMatchObject({
+      status: "ok",
+      sourceType: "vector",
+      url: `pmtiles://${uri}`,
+      maxZoom: 3,
+      origin: "local",
+    });
   });
 
   it("is nothing until the file is on the phone", () => {

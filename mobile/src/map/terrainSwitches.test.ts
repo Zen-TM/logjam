@@ -216,7 +216,7 @@ describe("the map's Coverage layer", () => {
     // The tap's lookup gets the stored pick, which shared `terrainPointFacts`
     // reads against the point's own region (terrainPoint.test.ts).
     expect(screen).toMatch(
-      /useTappedTerrainFacts\(\s*artifacts,\s*coverageCarrier,/,
+      /useTappedTerrainFacts\(\s*artifacts,\s*coverageCarrier\b/,
     );
     expect(group).not.toMatch(/coverageLayerFilter\([^)]*coverageCarrier\b/);
   });

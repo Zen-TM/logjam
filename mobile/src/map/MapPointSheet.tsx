@@ -31,10 +31,7 @@ import { spacing, makeStyles, muted } from "../theme";
 import { BottomSheet, Row, StatGrid, type Stat } from "../ui";
 import { slopeAt } from "../offline/demLookup";
 import { factStat } from "./factStat";
-import {
-  canReadWeatherPoint,
-  readWeatherPoint,
-} from "../weatherMap/weatherPoint";
+import { readWeatherPoint } from "../weatherMap/weatherPoint";
 import { useElevationProfile } from "./useElevationProfile";
 import { useWeather } from "../weather/useWeather";
 import { showWeatherRow } from "../weather/weatherState";
@@ -63,7 +60,6 @@ export function MapPointSheet({
   onClosed,
   run,
   onInfo,
-  allowNetwork,
   savedHereOnly,
   fix,
   onTopChange,
@@ -91,13 +87,8 @@ export function MapPointSheet({
   run: MapHoldRun;
   /** Transient feedback channel — the map's own toast. */
   onInfo: (message: string) => void;
-  /**
-   * False in "Simulating offline mode": elevation then comes only from tiles
-   * already on the phone, and nothing goes out.
-   */
   /** Not yet known to be synced: offline, a change queued, or no account. */
   savedHereOnly?: boolean;
-  allowNetwork?: boolean;
 }) {
   // Options and the weather replace the facts in place and back out one step
   // (shared/DESIGN.md §10); a new point starts on the facts.
@@ -144,7 +135,6 @@ export function MapPointSheet({
           userCoord={userCoord}
           run={run}
           onInfo={onInfo}
-          allowNetwork={allowNetwork}
           savedHereOnly={savedHereOnly}
           fix={fix ?? null}
           view={view}
@@ -164,7 +154,6 @@ function PointDetail({
   userCoord,
   run,
   onInfo,
-  allowNetwork = true,
   savedHereOnly = false,
   fix,
   view,
@@ -178,7 +167,6 @@ function PointDetail({
   userCoord: [number, number] | null;
   run: MapHoldRun;
   onInfo: (message: string) => void;
-  allowNetwork?: boolean;
   savedHereOnly?: boolean;
   fix: OwnFix | null;
   view: MapPointView;
@@ -201,9 +189,7 @@ function PointDetail({
     ],
     [point.latitude, point.longitude],
   );
-  const { profile, loading } = useElevationProfile([profilePoints], {
-    allowNetwork,
-  });
+  const { profile, loading } = useElevationProfile([profilePoints]);
   const elevationM = profile?.samples[0]?.elevationM ?? null;
 
   // Null until known, and null for good where only the coarse worldwide DEM
@@ -212,7 +198,7 @@ function PointDetail({
   useEffect(() => {
     let current = true;
     // Never a failure to show, and not logged: the error could carry the point.
-    slopeAt(point.longitude, point.latitude, { allowNetwork })
+    slopeAt(point.longitude, point.latitude, { allowNetwork: true })
       .catch(() => null)
       .then((slope) => {
         if (current) setSlopeDeg(slope);
@@ -220,14 +206,13 @@ function PointDetail({
     return () => {
       current = false;
     };
-  }, [point.latitude, point.longitude, allowNetwork]);
+  }, [point.latitude, point.longitude]);
 
   // The weather map's own value, for the layer and step drawn now. Never a
   // failure to show, and not logged: the error could carry the point.
   const [weatherRead, setWeatherRead] = useState<WeatherPointRead | null>(null);
   useEffect(() => {
-    if (!weatherPoint || !canReadWeatherPoint(weatherPoint, allowNetwork))
-      return;
+    if (!weatherPoint) return;
     let current = true;
     readWeatherPoint(weatherPoint, point)
       .catch(() => null)
@@ -243,11 +228,10 @@ function PointDetail({
     return () => {
       current = false;
     };
-  }, [weatherPoint, point, allowNetwork]);
-  const weatherMap =
-    weatherPoint && canReadWeatherPoint(weatherPoint, allowNetwork)
-      ? weatherPointShown(weatherRead, weatherPoint, point)
-      : null;
+  }, [weatherPoint, point]);
+  const weatherMap = weatherPoint
+    ? weatherPointShown(weatherRead, weatherPoint, point)
+    : null;
 
   // The forecast's cell is fixed by the height the panel had at the press: a
   // height arriving later must not turn the view into another cell's.
@@ -255,7 +239,6 @@ function PointDetail({
   const weather = useWeather(
     point,
     view === "weather" ? pressedElevation : elevationM,
-    allowNetwork,
   );
   const showRow = showWeatherRow(weather);
 

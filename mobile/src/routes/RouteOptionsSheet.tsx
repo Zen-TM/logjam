@@ -63,7 +63,6 @@ export function RouteOptionsSheet({
   onOpenPlace,
   onInfo,
   onError,
-  allowNetwork = true,
 }: {
   route: MirrorRoute | null;
   visible: boolean;
@@ -85,9 +84,6 @@ export function RouteOptionsSheet({
   onEdit: () => void;
   onInfo: (message: string) => void;
   onError: (message: string) => void;
-  /** False in "Simulating offline mode" — the stats sub-mode then reads
-   *  elevation only from tiles already on the phone. */
-  allowNetwork?: boolean;
 }) {
   const theme = useTheme();
   const { assetHue, placeHue } = useHues();
@@ -369,7 +365,7 @@ export function RouteOptionsSheet({
           />
         </View>
       ) : showingStats ? (
-        <RouteStatsBody route={route} allowNetwork={allowNetwork} />
+        <RouteStatsBody route={route} />
       ) : (
         <View style={styles.body}>
           {/* The one row the two surfaces differ by, and it leads the list. */}
