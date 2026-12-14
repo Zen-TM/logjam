@@ -9,18 +9,13 @@
 /**
  * Which off-device sources this lookup may use.
  *
- * Pure so the rule has a test (elevationSources.test.ts): the combination that matters is a guest in
- * offline-only mode, where getting it wrong either leaks a request the user
- * asked us not to make or silently drops the only source they have.
+ * Pure so the rule has a test (elevationSources.test.ts): a guest cannot use
+ * the API, so getting it wrong silently drops the only source they have.
  */
-export function planElevationSources({
-  allowNetwork,
-  isGuest,
-}: {
-  allowNetwork: boolean;
-  isGuest: boolean;
-}): { api: boolean; tiles: boolean } {
-  if (!allowNetwork) return { api: false, tiles: false };
+export function planElevationSources({ isGuest }: { isGuest: boolean }): {
+  api: boolean;
+  tiles: boolean;
+} {
   // A guest cannot authenticate the API call, so the public tiles are their
   // only network source.
   return { api: !isGuest, tiles: true };

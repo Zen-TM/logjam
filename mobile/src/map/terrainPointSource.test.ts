@@ -23,26 +23,14 @@ const clip = (over: Partial<MapArtifact> = {}): MapArtifact => ({
 });
 const cdn = (path: string) => `https://cdn.example/${path}`;
 const file = (path: string) => `file://${path}`;
-const source = (
-  artifacts: MapArtifact[],
-  allowNetwork = true,
-  at: [number, number] = AT,
-) =>
-  terrainPointSource(
-    artifacts,
-    "land-region",
-    land,
-    at,
-    allowNetwork,
-    cdn,
-    file,
-  );
+const source = (artifacts: MapArtifact[], at: [number, number] = AT) =>
+  terrainPointSource(artifacts, "land-region", land, at, cdn, file);
 
 describe("terrainPointSource", () => {
   // Mutation: prefer the CDN over a saved clip, and a point in a saved area
   // asks the network, so the row is missing offline.
   it("reads the saved clip that holds the point, at the zoom it holds", () => {
-    expect(source([clip({ maxzoom: land.maxzoom - 1 })], false)).toEqual({
+    expect(source([clip({ maxzoom: land.maxzoom - 1 })])).toEqual({
       archive: "file:///saved/land.pmtiles",
       zoom: land.maxzoom - 1,
     });
@@ -53,21 +41,25 @@ describe("terrainPointSource", () => {
   // archive's clip does.
   it("does not use a clip of another place, layer or archive", () => {
     const far: [number, number] = [151.5, -33.7];
-    expect(source([clip()], false, far)).toBeNull();
-    expect(source([clip({ kind: "fire-region" })], false)).toBeNull();
-    expect(source([clip({ logicalKey: "somewhere-else" })], false)).toBeNull();
-    expect(source([clip({ format: "mbtiles" })], false)).toBeNull();
-    expect(source([clip({ bbox: null })], false)).toBeNull();
+    const notTheClip = {
+      archive: `https://cdn.example/${land.archivePath}`,
+      zoom: land.maxzoom,
+    };
+    expect(source([clip()], far)).toEqual(notTheClip);
+    expect(source([clip({ kind: "fire-region" })])).toEqual(notTheClip);
+    expect(source([clip({ logicalKey: "somewhere-else" })])).toEqual(
+      notTheClip,
+    );
+    expect(source([clip({ format: "mbtiles" })])).toEqual(notTheClip);
+    expect(source([clip({ bbox: null })])).toEqual(notTheClip);
   });
 
-  // Mutation: reach for the CDN with the network off, and "Simulating offline
-  // mode" sends a request; drop the CDN fallback, and a point outside every
-  // saved area never gets a row online.
-  it("falls back to the CDN only where the network may be used", () => {
+  // Mutation: drop the CDN fallback, and a point outside every saved area
+  // never gets a row.
+  it("falls back to the CDN where no saved clip holds the point", () => {
     expect(source([])).toEqual({
       archive: `https://cdn.example/${land.archivePath}`,
       zoom: land.maxzoom,
     });
-    expect(source([], false)).toBeNull();
   });
 });

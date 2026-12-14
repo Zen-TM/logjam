@@ -23,7 +23,6 @@ import {
 
 import { config } from "../config";
 import { canRunNow } from "../offline/networkPolicy";
-import { isOfflineOnly } from "../offline/offlineOnlyMode";
 import {
   cacheGaugeHistory,
   cacheGauges,
@@ -41,7 +40,7 @@ const lastOk = new Map<string, { at: number; epoch: number }>();
 const running = new Map<string, Promise<GaugeLatestFile | null>>();
 
 /** The new file of the feed, or null when none was fetched (too soon, no
- *  connection, offline-only mode, a failure or a bad file): the caller keeps
+ *  connection, a failure or a bad file): the caller keeps
  *  what it has, and a bad file never replaces a good one. */
 export function refreshGauges(feed: string): Promise<GaugeLatestFile | null> {
   let pending = running.get(feed);
@@ -54,10 +53,7 @@ export function refreshGauges(feed: string): Promise<GaugeLatestFile | null> {
 
 async function run(feed: string): Promise<GaugeLatestFile | null> {
   const last = lastOk.get(feed);
-  if (
-    isOfflineOnly() ||
-    (last?.epoch === gaugesEpoch() && Date.now() - last.at < GAUGE_REFRESH_MS)
-  )
+  if (last?.epoch === gaugesEpoch() && Date.now() - last.at < GAUGE_REFRESH_MS)
     return null;
   // A file of about 300 KB gzipped rides the "sync" setting, which allows
   // mobile data by default, so no row of its own is needed.
@@ -88,13 +84,13 @@ async function run(feed: string): Promise<GaugeLatestFile | null> {
 
 /**
  * The rain gauge file (ADR 0050), on the press that asks for a forecast: the
- * new file, kept, or null when none was fetched (offline-only mode, no
+ * new file, kept, or null when none was fetched (no
  * connection, a failure or a bad file). Same request rules as `latest.json`:
  * only the public path, nothing else sent. Mobile data is allowed whatever the
  * sync setting: the press is the user's own ask, as the forecast's is.
  */
 export async function refreshRain(): Promise<RainFile | null> {
-  if (isOfflineOnly() || !(await canRunNow("sync", true))) return null;
+  if (!(await canRunNow("sync", true))) return null;
   const epoch = gaugesEpoch();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -135,7 +131,6 @@ export function refreshGaugeHistories(
   // nothing of the old account is asked for or written after it.
   const epoch = gaugesEpoch();
   historyTail = historyTail.then(async () => {
-    if (isOfflineOnly()) return;
     for (const id of new Set(ids)) {
       if (gaugesEpoch() !== epoch) return;
       const key = `${epoch}:${feed}:${id}`;

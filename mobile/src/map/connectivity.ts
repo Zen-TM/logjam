@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import NetInfo from "@react-native-community/netinfo";
 
-export type Connectivity = "online" | "offline" | "forced-offline";
+export type Connectivity = "online" | "offline";
 
 /**
  * How long reachability must hold before Logjam GPS calls itself online.
@@ -55,7 +55,7 @@ export async function isReachableNow(): Promise<boolean> {
   return state.isConnected === true && state.isInternetReachable !== false;
 }
 
-export function useConnectivity(forcedOffline = false): Connectivity {
+export function useConnectivity(): Connectivity {
   const [online, setOnline] = useState(true);
   const stableTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -85,6 +85,5 @@ export function useConnectivity(forcedOffline = false): Connectivity {
     };
   }, []);
 
-  if (forcedOffline) return "forced-offline";
   return online ? "online" : "offline";
 }

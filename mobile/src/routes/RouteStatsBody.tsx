@@ -31,22 +31,10 @@ import { ProfileChart, StatGrid } from "../ui";
 import { useElevationProfile } from "../map/useElevationProfile";
 import type { MirrorRoute } from "../sync/mirrorStore";
 
-export function RouteStatsBody({
-  route,
-  allowNetwork = true,
-}: {
-  route: MirrorRoute;
-  /**
-   * False in "Simulating offline mode": elevation then comes only from tiles
-   * already on the phone, and nothing goes out.
-   */
-  allowNetwork?: boolean;
-}) {
+export function RouteStatsBody({ route }: { route: MirrorRoute }) {
   const styles = useStyles();
 
-  const { profile, loading } = useElevationProfile([route.points], {
-    allowNetwork,
-  });
+  const { profile, loading } = useElevationProfile([route.points]);
 
   return (
     <View style={styles.body}>

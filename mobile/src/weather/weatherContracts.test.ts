@@ -5,7 +5,7 @@
 // delete `credit` from `WEATHER_SECTIONS`; draw a row's cards from anywhere but
 // `weatherRows` in `WeatherView.tsx`; drop the `return` after
 // `weather.refresh()` in `MapPointSheet.tsx` (the panel then closes on the press);
-// drop the `mayFetch` guard from `fetchCell` in `useWeather.ts`;
+// drop the `canFetch` guard from `fetchCell` in `useWeather.ts`;
 // move the `fetchForecast` call out of `fetchCell` in `useWeather.ts` (a fetch on
 // opening); draw the model chips from anything but `WEATHER_MODELS`, or call
 // `refresh` rather than `chooseModel` from them (the choice then asks nothing).
@@ -116,12 +116,12 @@ describe("the press is what asks for the weather", () => {
     expect(source).toContain('if (view === "weather") return <WeatherView');
   });
 
-  it("asks mayFetch before sending anything", () => {
+  it("checks canFetch before sending anything", () => {
     const source = read("./useWeather.ts");
-    expect(source.indexOf("mayFetch(")).toBeGreaterThan(
+    expect(source.indexOf("if (!canFetch) return;")).toBeGreaterThan(
       source.indexOf("const fetchCell"),
     );
-    expect(source.indexOf("mayFetch(")).toBeLessThan(
+    expect(source.indexOf("if (!canFetch) return;")).toBeLessThan(
       source.indexOf("fetchForecast("),
     );
   });

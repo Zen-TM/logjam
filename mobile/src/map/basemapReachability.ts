@@ -14,7 +14,11 @@ import {
 } from "@logjam/shared";
 
 import { mobileBasemaps } from "./basemapMeta";
-import type { BasemapId } from "./sourceResolver";
+import {
+  holdsBasemap,
+  type BasemapId,
+  type MapArtifact,
+} from "./sourceResolver";
 
 // The Katoomba tile the bundled swatches are cut from.
 const PROBE_TILE = { z: 13, x: 7516, y: 4911 };
@@ -33,6 +37,32 @@ function probeUrl(id: BasemapId): string {
     .replace("{z}", String(PROBE_TILE.z))
     .replace("{x}", String(PROBE_TILE.x))
     .replace("{y}", String(PROBE_TILE.y));
+}
+
+/** How a basemap's row in the Layers sheet reads: `down` is its server not
+ *  answering with nothing saved of it (disabled, `Not available right now`);
+ *  `saved-down` the same with saved clips, which the map draws over the
+ *  fallback, so it stays pickable; `offline` an online-only source with no
+ *  connection. Guard: basemapReachability.test.ts ("a basemap's row"). */
+export type BasemapRowState = "ok" | "saved-down" | "down" | "offline";
+
+export function basemapRowState({
+  id,
+  down,
+  artifacts,
+  offline,
+}: {
+  id: BasemapId;
+  down: ReadonlySet<BasemapId>;
+  artifacts: readonly MapArtifact[];
+  /** An online-only source while the phone has no connection. */
+  offline: boolean;
+}): BasemapRowState {
+  // The same `holdsBasemap` the resolver asks which clips to draw.
+  const hasSaved = artifacts.some((a) => holdsBasemap(a, id, null));
+  if (down.has(id) && !hasSaved) return "down";
+  if (offline) return "offline";
+  return down.has(id) ? "saved-down" : "ok";
 }
 
 /** What stands in for `picked` while its server is down: the default of the

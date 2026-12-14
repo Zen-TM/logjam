@@ -35,7 +35,6 @@ import { apiFetch } from "../api/apiFetch";
 import { sampleElevationsOffline } from "../offline/demLookup";
 import { savedSharpenedAreas } from "../offline/sharpenedAreaStore";
 import { canRunNow } from "../offline/networkPolicy";
-import { isOfflineOnly } from "../offline/offlineOnlyMode";
 import { reclimbStandaloneMediaLocal } from "../sync/mediaUpload";
 import { toElevationLine } from "@logjam/shared";
 import {
@@ -133,7 +132,7 @@ export async function storeTrackClimb(
  *
  * Called from the sync cycle, so it runs only for a signed-in account and
  * only when a cycle does. On top of that it does NOTHING, not even a read,
- * when Logjam GPS is behind another app, when the map is in offline-only mode,
+ * when Logjam GPS is behind another app,
  * or on a connection sync may not use.
  *
  * Asks the saved terrain first and then our own API, never the public tile
@@ -144,7 +143,7 @@ export async function storeTrackClimb(
  * Returns how many it replaced: a count, never a name or a place.
  */
 export async function upgradeTrackClimbs(): Promise<number> {
-  if (AppState.currentState === "background" || isOfflineOnly()) return 0;
+  if (AppState.currentState === "background") return 0;
   if (!(await canRunNow("sync"))) return 0;
   const sources = demSourcesFor(await savedSharpenedAreas());
   const key = climbSourcesKey(sources);

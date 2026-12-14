@@ -19,22 +19,12 @@ const KIND = {
 
 /**
  * The source of each layer's archive at `at` ([lng, lat]): a saved clip that
- * holds the point, else the CDN unless `allowNetwork` is off ("Simulating
- * offline mode"), else null.
+ * holds the point, else the CDN.
  */
 export function terrainPointSources(
   at: readonly [number, number],
   artifacts: readonly MapArtifact[],
-  allowNetwork: boolean,
 ): TerrainPointSources {
   return (layer, archive) =>
-    terrainPointSource(
-      artifacts,
-      KIND[layer],
-      archive,
-      at,
-      allowNetwork,
-      cdn,
-      fileSource,
-    );
+    terrainPointSource(artifacts, KIND[layer], archive, at, cdn, fileSource);
 }

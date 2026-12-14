@@ -7,15 +7,15 @@ const TILE = new Float32Array([1, 2, 3]);
 beforeEach(() => clearDemTileCache());
 
 describe("demTileCache", () => {
-  it("serves a saved tile in either mode", () => {
+  it("serves a saved tile to either read", () => {
     cacheTile("1/2", TILE, "saved");
     expect(cachedTile("1/2", { allowNetwork: true })).toBe(TILE);
     expect(cachedTile("1/2", { allowNetwork: false })).toBe(TILE);
   });
 
-  it("hides a network tile while simulating offline", () => {
-    // When "Simulating offline mode" is ON, network tiles must not answer
-    // taps for places with no saved region.
+  // Mutation: drop the origin test in `cachedTile`, and a saved-regions-only
+  // read answers from a tile fetched over the network.
+  it("hides a network tile from a saved-regions-only read", () => {
     cacheTile("1/2", TILE, "network");
     expect(cachedTile("1/2", { allowNetwork: true })).toBe(TILE);
     expect(cachedTile("1/2", { allowNetwork: false })).toBeUndefined();

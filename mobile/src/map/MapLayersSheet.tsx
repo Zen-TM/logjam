@@ -76,14 +76,7 @@ import {
 } from "@logjam/shared";
 
 import { type LayersOpen, type LayersTab as OpenTab } from "./layersOpen";
-import {
-  spacing,
-  makeStyles,
-  useTheme,
-  useHues,
-  controlSize,
-  opacity,
-} from "../theme";
+import { spacing, makeStyles, useTheme, controlSize, opacity } from "../theme";
 import {
   BottomSheet,
   Button,
@@ -97,13 +90,13 @@ import {
 } from "../ui";
 import { BasemapThumb } from "./BasemapThumb";
 import { mobileBasemaps } from "./basemapMeta";
-import { basemapFallbackFor } from "./basemapReachability";
+import { basemapFallbackFor, basemapRowState } from "./basemapReachability";
 import type { Connectivity } from "./connectivity";
 import { useSlopeBands } from "./slopeBandsPreference";
 import { SlopeBandsEditor } from "./SlopeBandsEditor";
 import { pickCoverageCarrier } from "./coverageLayers";
 import { terrainSwitch, type TerrainSwitchState } from "./terrainSwitches";
-import type { BasemapId, MapArtifact } from "./sourceResolver";
+import { type BasemapId, type MapArtifact } from "./sourceResolver";
 
 type Tab = OpenTab;
 
@@ -207,8 +200,6 @@ export function MapLayersSheet({
   artifacts,
   layers,
   hasVegetation,
-  offlineOnly,
-  onOfflineOnlyChange,
   onImportFile,
 }: {
   visible: boolean;
@@ -241,8 +232,6 @@ export function MapLayersSheet({
   layers: LayerToggleEntry[];
   /** Whether a sharpened area has a vegetation layer to switch. */
   hasVegetation: boolean;
-  offlineOnly: boolean;
-  onOfflineOnlyChange: (next: boolean) => void;
   /** The overlays list ends with the way to add one: the existing importer. */
   onImportFile: () => void;
 }) {
@@ -292,9 +281,8 @@ export function MapLayersSheet({
         onBasemapChange={onBasemapChange}
         view={view}
         down={downBasemaps}
+        artifacts={artifacts}
         online={online}
-        offlineOnly={offlineOnly}
-        onOfflineOnlyChange={onOfflineOnlyChange}
       />
     ),
     terrain: () => (
@@ -425,20 +413,18 @@ function BasemapTab({
   onBasemapChange,
   view,
   down,
+  artifacts,
   online,
-  offlineOnly,
-  onOfflineOnlyChange,
 }: {
   basemapId: BasemapId;
   onBasemapChange: (id: BasemapId) => void;
   view: LonLatBox;
+  /** Basemaps whose server did not answer; one with saved clips stays pickable. */
   down: ReadonlySet<BasemapId>;
+  artifacts: readonly MapArtifact[];
   online: boolean;
-  offlineOnly: boolean;
-  onOfflineOnlyChange: (next: boolean) => void;
 }) {
   const theme = useTheme();
-  const { assetHue } = useHues();
   const styles = useStyles();
   // The map draws the fallback while the pick's server is down (MapScreen);
   // the pick itself stays, so it comes back with the server.
@@ -467,9 +453,13 @@ function BasemapTab({
         // Online-only sources are unavailable offline BY POLICY (their tile
         // usage terms), which is a different thing from "not downloaded" — the
         // subtitle says which.
-        const offline = !online && !entry.offlineCapable;
-        const serverDown = down.has(id);
-        const unavailable = offline || serverDown;
+        const state = basemapRowState({
+          id,
+          down,
+          artifacts,
+          offline: !online && !entry.offlineCapable,
+        });
+        const serverDown = state === "down";
         const active = basemapId === id;
         return (
           <Fragment key={entry.id}>
@@ -481,13 +471,15 @@ function BasemapTab({
               // STATE and nothing else — the offline reason when unavailable
               // (DESIGN.md).
               subtitle={
-                serverDown
+                state === "down"
                   ? BASEMAP_UNAVAILABLE_LABEL
-                  : offline
+                  : state === "offline"
                     ? t`Needs a connection`
-                    : undefined
+                    : state === "saved-down"
+                      ? t`Server not answering. Saved areas still show`
+                      : undefined
               }
-              disabled={unavailable}
+              disabled={state === "down" || state === "offline"}
               onPress={() => onBasemapChange(id)}
               // No "Showing" pill: the selection is a state of the row, not a
               // label on it. A filled check on an accent-lit card says it at a
@@ -503,15 +495,6 @@ function BasemapTab({
           </Fragment>
         );
       })}
-      <SwitchRow
-        icon="offline"
-        hue={assetHue.region}
-        title={t`Use only saved maps`}
-        description={t`Even when you have signal`}
-        descriptionNumberOfLines={2}
-        checked={offlineOnly}
-        onChange={onOfflineOnlyChange}
-      />
     </View>
   );
 }

@@ -25,6 +25,7 @@ import {
   holdsHillshade,
   holdsSlope,
   type BasemapId,
+  type LogicalLayerRef,
   type MapArtifact,
   type ResolveContext,
   type ResolvedTileSource,
@@ -249,16 +250,8 @@ describe("basemap resolution", () => {
     }
   });
 
-  it("forced-offline behaves like offline (user override)", () => {
-    const [r] = resolveMapSource(
-      { kind: "basemap", basemapId: "osm-topo", region: null },
-      ctx({ connectivity: "forced-offline" }),
-    );
-    expect(r.status).toBe("unavailable");
-  });
-
-  it("online: subset-coverage basemaps prefer remote even when a region is downloaded", () => {
-    const [r] = resolveMapSource(
+  it("online: subset-coverage basemaps draw remote on top even when a region is downloaded", () => {
+    const resolved = resolveMapSource(
       { kind: "basemap", basemapId: "six-topo", region: null },
       ctx({
         artifacts: [
@@ -270,9 +263,132 @@ describe("basemap resolution", () => {
         ],
       }),
     );
-    expect(r.status).toBe("ok");
-    if (r.status !== "ok") return;
-    expect(r.origin).toBe("remote");
+    const top = resolved.at(-1)!;
+    expect(top.status).toBe("ok");
+    if (top.status !== "ok") return;
+    expect(top.origin).toBe("remote");
+  });
+
+  describe("saved clips and the remote source", () => {
+    const saved = (logicalKey: string, id = "c1") =>
+      artifact({
+        id,
+        kind: "basemap-region",
+        logicalKey,
+        bbox: [1, 2, 3, 4],
+        path: `/files/${id}.pmtiles`,
+      });
+    type BasemapRef = Omit<
+      Extract<LogicalLayerRef, { kind: "basemap" }>,
+      "kind"
+    >;
+    const resolve = (ref: BasemapRef, over: Partial<ResolveContext> = {}) =>
+      resolveMapSource({ kind: "basemap", ...ref }, ctx(over));
+    /** Origin, basemap and placement of each source, bottom to top. */
+    const drawn = (ref: BasemapRef, over: Partial<ResolveContext> = {}) =>
+      resolve(ref, over).map((r) =>
+        r.status === "ok"
+          ? `${r.origin}:${r.key.split(":")[1]}${r.placement ? `:${r.placement}` : ""}`
+          : `unavailable:${r.reason}`,
+      );
+
+    // Mutation: return the remote alone online (the clips are hidden whenever
+    // the probe passes while the tiles do not), or list the clips after the
+    // remote (an outdated download then covers the current tiles).
+    it("online, a picked basemap's clips sit under its remote, with no probe asked", () => {
+      expect(
+        drawn(
+          { basemapId: "six-topo", region: null },
+          { artifacts: [saved("six-topo")] },
+        ),
+      ).toEqual(["local:six-topo:below", "remote:six-topo"]);
+    });
+
+    // Mutation: take the clips from `basemapId` and not `clipsOf` (a down
+    // pick's saved ground goes blank under its fallback), draw the fallback's
+    // own clips, or sit the clips under the fallback (the pick's download then
+    // loses to a different basemap).
+    it("down: the fallback's remote with the pick's clips over it", () => {
+      const ref = {
+        basemapId: "six-base",
+        region: null,
+        clipsOf: "six-imagery",
+      } as const;
+      expect(
+        drawn(ref, {
+          artifacts: [saved("six-imagery"), saved("six-base", "c2")],
+        }),
+      ).toEqual(["remote:six-base", "local:six-imagery:above"]);
+    });
+
+    it("down, with nothing saved: the fallback's remote alone", () => {
+      expect(
+        drawn({ basemapId: "six-base", region: null, clipsOf: "six-imagery" }),
+      ).toEqual(["remote:six-base"]);
+    });
+
+    // Mutation: stack the vector basemap's clips (its labels draw twice), or
+    // skip the clips over a vector fallback (a SIX outage then blanks saved ground).
+    it("a vector fallback takes the pick's clips; a vector pick has none", () => {
+      const vectorClip = artifact({
+        kind: "basemap-region",
+        logicalKey: "protomaps",
+        archivePath: NSW_REGION.vector!.archivePath,
+        bbox: [1, 2, 3, 4],
+      });
+      const over = { artifacts: [saved("six-imagery"), vectorClip] };
+      expect(
+        drawn(
+          {
+            basemapId: "protomaps",
+            region: NSW_REGION,
+            clipsOf: "six-imagery",
+          },
+          over,
+        ),
+      ).toEqual(["remote:protomaps", "local:six-imagery:above"]);
+      expect(
+        drawn({ basemapId: "protomaps", region: NSW_REGION }, over),
+      ).toEqual(["remote:protomaps"]);
+    });
+
+    // Mutation: change the offline branch (the clips alone) to include the
+    // remote, or give an offline clip a placement.
+    it("offline: the clips alone, with no placement", () => {
+      expect(
+        drawn(
+          { basemapId: "six-topo", region: null, clipsOf: "six-topo" },
+          { connectivity: "offline", artifacts: [saved("six-topo")] },
+        ),
+      ).toEqual(["local:six-topo"]);
+    });
+
+    // Mutation: key a clip by the basemap shown, and a fallback flip remounts
+    // the pick's clips; or order a step by anything but its connectivity
+    // and fallback, and a flap leaves the clips on the wrong side.
+    it("keeps the clips' keys, and their side, across connectivity flaps and a fallback flip", () => {
+      const artifacts = [saved("six-imagery")];
+      const pick = { basemapId: "six-imagery", region: null } as const;
+      const fallback = {
+        ...pick,
+        basemapId: "six-base",
+        clipsOf: "six-imagery",
+      } as const;
+      const steps = [
+        [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
+        [pick, "offline", ["local:six-imagery"]],
+        [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
+        [fallback, "online", ["remote:six-base", "local:six-imagery:above"]],
+        [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
+      ] as const;
+      const clipKeys = new Set<string>();
+      for (const [ref, connectivity, order] of steps) {
+        expect(drawn(ref, { connectivity, artifacts })).toEqual(order);
+        for (const r of resolve(ref, { connectivity, artifacts }))
+          if (r.status === "ok" && r.origin === "local") clipKeys.add(r.key);
+      }
+      expect(clipKeys.size).toBe(1);
+    });
   });
 
   it("throws loudly on an unknown basemap id", () => {
@@ -2365,16 +2481,13 @@ describe("the overview map", () => {
   // under the remote basemap.
   it("is drawn offline and never online", () => {
     expect(resolveOverview(uri, "online", 3)).toBeNull();
-    for (const connectivity of ["offline", "forced-offline"] as const) {
-      const overview = resolveOverview(uri, connectivity, 3);
-      expect(overview).toMatchObject({
-        status: "ok",
-        sourceType: "vector",
-        url: `pmtiles://${uri}`,
-        maxZoom: 3,
-        origin: "local",
-      });
-    }
+    expect(resolveOverview(uri, "offline", 3)).toMatchObject({
+      status: "ok",
+      sourceType: "vector",
+      url: `pmtiles://${uri}`,
+      maxZoom: 3,
+      origin: "local",
+    });
   });
 
   it("is nothing until the file is on the phone", () => {

@@ -54,7 +54,6 @@ export function ImportOptionsSheet({
   onShowOnMap,
   onInfo,
   onError,
-  allowNetwork = true,
 }: {
   imported: VectorImport | null;
   visible: boolean;
@@ -67,9 +66,6 @@ export function ImportOptionsSheet({
   onShowOnMap?: (bbox: Bbox) => void;
   onInfo: (message: string) => void;
   onError: (message: string) => void;
-  /** False in "Simulating offline mode" — the stats sub-mode then reads
-   *  elevation only from tiles already on the phone. */
-  allowNetwork?: boolean;
 }) {
   const theme = useTheme();
   const { assetHue } = useHues();
@@ -104,7 +100,7 @@ export function ImportOptionsSheet({
   );
   const { profile: demProfile, loading: demLoading } = useElevationProfile(
     line,
-    { allowNetwork, maxSamples: ELEVATION_TRACK_MAX_SAMPLES },
+    { maxSamples: ELEVATION_TRACK_MAX_SAMPLES },
   );
 
   const shareRowProps = useShareRowProps(online);

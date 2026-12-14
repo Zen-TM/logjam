@@ -39,8 +39,22 @@ export const ROUTES_FLOOR = "saved-routes-casing";
 export const BAND_MARKERS = {
   /** The bundled overview map, under every basemap: drawn only where nothing better is. */
   overview: "band-overview",
+  /**
+   * The saved clips of the basemap the user picked, online: UNDER that
+   * basemap's own remote source. Where a remote tile loads it is current and
+   * covers the clip; where it is missing, slow or failed the clip shows
+   * through. Named, not left to mount order, so it holds however connectivity
+   * flaps. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
+   */
+  savedBelow: "band-saved-below",
   /** A raster basemap, or a vector stack's land fills. */
   land: "band-land",
+  /**
+   * The pick's saved clips while its server is down and another basemap stands
+   * in for it: OVER that fallback, so the downloaded version of the pick wins
+   * over a different basemap. Under the hillshade.
+   */
+  savedAbove: "band-saved-above",
   /** The hillshade. */
   shading: "band-shading",
   /** A vector stack's water fill. */
@@ -60,6 +74,38 @@ export function terrainBandMarker(anchor: string): string {
   return anchor === TERRAIN_BASEMAP_ANCHORS.hillshade
     ? BAND_MARKERS.shading
     : BAND_MARKERS.terrain;
+}
+
+/**
+ * `beforeId` of each raster basemap layer that is a saved clip drawn with a
+ * remote source (`placement`, from the resolver), by layer id (`layerId` maps a
+ * source key to it): oldest to newest under `BAND_MARKERS.savedBelow`, or
+ * under `BAND_MARKERS.savedAbove` over a fallback. Any other layer (the remote,
+ * an offline clip) is absent: it takes the land band. Used by the map and both
+ * pickers. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
+ */
+export function savedClipBeforeIds(
+  resolved: readonly {
+    status: string;
+    key: string;
+    sourceType?: string;
+    placement?: "below" | "above";
+  }[],
+  layerId: (key: string) => string,
+): Record<string, string> {
+  const clips = (placement: "below" | "above") =>
+    resolved
+      .filter(
+        (r) =>
+          r.status === "ok" &&
+          r.sourceType === "raster" &&
+          r.placement === placement,
+      )
+      .map((r) => layerId(r.key));
+  return {
+    ...chainBeforeIds(clips("below"), BAND_MARKERS.savedBelow),
+    ...chainBeforeIds(clips("above"), BAND_MARKERS.savedAbove),
+  };
 }
 
 /**

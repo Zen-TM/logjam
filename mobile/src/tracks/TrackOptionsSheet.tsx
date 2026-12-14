@@ -60,7 +60,6 @@ export function TrackOptionsSheet({
   onLogTrip,
   onInfo,
   onError,
-  allowNetwork = true,
 }: {
   track: Track | null;
   visible: boolean;
@@ -92,9 +91,6 @@ export function TrackOptionsSheet({
   onLogTrip: (track: TripTrackSource) => void;
   onInfo: (message: string) => void;
   onError: (message: string) => void;
-  /** False in "Simulating offline mode" — the stats sub-mode then reads
-   *  elevation only from tiles already on the phone. */
-  allowNetwork?: boolean;
 }) {
   const theme = useTheme();
   const { assetHue } = useHues();
@@ -136,7 +132,6 @@ export function TrackOptionsSheet({
   const { profile: demProfile, loading: demLoading } = useElevationProfile(
     line,
     {
-      allowNetwork,
       gpsFixes,
       maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
     },

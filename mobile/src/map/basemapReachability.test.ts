@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { basemapToShow, pointBox, serverAnswers } from "@logjam/shared";
 
 import { defaultBasemap } from "./basemapMeta";
-import type { BasemapId } from "./sourceResolver";
+import type { BasemapId, MapArtifact } from "./sourceResolver";
 import {
   basemapFallbackFor,
+  basemapRowState,
   probedBasemaps,
   useDownBasemaps,
 } from "./basemapReachability";
@@ -44,6 +45,36 @@ describe("the probed basemaps", () => {
   it("probes the fetched basemaps, not the drawn one", () => {
     expect(PROBED_BASEMAPS).not.toContain("protomaps");
     expect(PROBED_BASEMAPS).toContain("six-topo");
+  });
+});
+
+describe("a basemap's row in the Layers sheet", () => {
+  const clip = (logicalKey: string) =>
+    ({ kind: "basemap-region", logicalKey }) as MapArtifact;
+  const state = (over: Partial<Parameters<typeof basemapRowState>[0]> = {}) =>
+    basemapRowState({
+      id: "six-topo",
+      down: new Set<BasemapId>(["six-topo"]),
+      artifacts: [],
+      offline: false,
+      ...over,
+    });
+
+  // Mutation: drop the saved-clips test from "down" (a down basemap with
+  // saved ground is disabled and its download unreachable), ask only whether
+  // ANY clip exists (another basemap's clip then keeps a dead row pickable),
+  // or return "saved-down" for a basemap that is not down.
+  it("is pickable when down with saved clips, disabled when down with none", () => {
+    expect(state({ artifacts: [clip("six-topo")] })).toBe("saved-down");
+    expect(state()).toBe("down");
+    expect(state({ artifacts: [clip("six-imagery")] })).toBe("down");
+    expect(state({ down: new Set(), artifacts: [clip("six-topo")] })).toBe(
+      "ok",
+    );
+  });
+
+  it("reads offline for an online-only source without a connection", () => {
+    expect(state({ down: new Set(), offline: true })).toBe("offline");
   });
 });
 

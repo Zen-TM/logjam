@@ -21,7 +21,6 @@ const NONE: TerrainPointFacts = { land: null, fire: null, coverage: null };
 export function useTappedTerrainFacts(
   artifacts: readonly MapArtifact[],
   storedCarrier: CarrierId | null,
-  allowNetwork: boolean,
 ): [TerrainPointFacts, (at: [number, number]) => void] {
   const [facts, setFacts] = useState(NONE);
   /** The read a later tap's answer alone may settle. */
@@ -34,7 +33,7 @@ export function useTappedTerrainFacts(
       const found = terrainPointFacts(
         at,
         storedCarrier,
-        terrainPointSources(at, artifacts, allowNetwork),
+        terrainPointSources(at, artifacts),
       );
       for (const row of ["land", "fire", "coverage"] as const)
         found[row]
@@ -44,7 +43,7 @@ export function useTappedTerrainFacts(
           })
           .catch(() => undefined);
     },
-    [artifacts, storedCarrier, allowNetwork],
+    [artifacts, storedCarrier],
   );
   return [facts, ask];
 }

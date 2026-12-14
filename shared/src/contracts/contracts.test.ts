@@ -893,8 +893,8 @@ describe("the account", () => {
 
 describe("the map's layers", () => {
   // Mutation: add a tab to `MAP_LAYERS` for one client alone, or move "weather"
-  // above "overlays". "Use only saved maps" is a row of the Map tab and "Save an
-  // offline map" a tool of the tray (`MAP_TOOLS`), so neither adds a tab.
+  // above "overlays". "Save an offline map" is a tool of the tray (`MAP_TOOLS`), so
+  // it adds no tab.
   it("draws the same four tabs on both clients", () => {
     const tabs = ["basemap", "terrain", "overlays", "weather"];
     expect(contractSectionKeys(MAP_LAYERS, "web")).toEqual(tabs);
