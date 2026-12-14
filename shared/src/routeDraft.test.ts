@@ -17,7 +17,7 @@ import {
   type RouteDraft,
 } from "./routeDraft.js";
 import { haversineMeters } from "./placeGeo.js";
-import { snapSegment } from "./snapToPath.js";
+import { snapReachM, snapSegment } from "./snapToPath.js";
 import {
   reverseRoute,
   reverseRouteAnchors,
@@ -121,7 +121,7 @@ describe("applySnapRun", () => {
     const way = { coords: [at(0, 0), at(600, 0)] };
     const tapA = at(100, 100);
     const tapB = at(500, -100);
-    const run = snapSegment([way], tapA, tapB)!;
+    const run = snapSegment([way], tapA, tapB, snapReachM(at(0, 0)[1], 14))!;
     const draft = applySnapRun(twoTaps(tapA, tapB), tapA, tapB, run);
     expect(Math.abs(lengthOf(draftPoints(draft)) - 400)).toBeLessThan(1);
   });

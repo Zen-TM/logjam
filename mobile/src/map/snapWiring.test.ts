@@ -17,6 +17,14 @@ describe("the draw tool's snap wiring", () => {
     );
   });
 
+  // Mutation: drop `setSnapOpen(false)` from the picker's onChange, and the
+  // chip row stays open over the map after the choice is made.
+  it("folds the picker once a mode is picked", () => {
+    expect(read("DraftToolPanel.tsx")).toMatch(
+      /onSnapModeChange\(mode\);[\s\S]{0,120}setSnapOpen\(false\);/,
+    );
+  });
+
   // Mutation: strip the run's ends again (`slice(1, -1)`) or skip a short run
   // in `snapBetween`: the run's ends are where the taps meet the way, so
   // stripping them leaves a straight way undrawn and a bend cut diagonally.

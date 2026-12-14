@@ -23,8 +23,10 @@
 //
 // PRIVACY: the inputs are wilderness coordinates. Nothing here logs.
 
+import { metersPerPixel } from "./mapZoom.js";
 import { haversineMeters } from "./placeGeo.js";
 import type { RoutePoint } from "./routeValidation.js";
+import { SNAP_BBOX_MARGIN_M } from "./snapTiles.js";
 
 /**
  * Vertices within this distance of each other become one graph node.
@@ -38,15 +40,25 @@ import type { RoutePoint } from "./routeValidation.js";
 export const SNAP_WELD_TOLERANCE_M = 12;
 
 /**
- * How far a tapped point may sit from the nearest mapped way and still snap.
- * Beyond this the user is plainly not pointing at a track, so the straight
- * line is what they meant. 120 m because a fingertip at canyon zoom covers a
- * few tens of metres and a creek is drawn thin, and it stays safe in a dense
- * network because the nearest line wins, not the first one in range. The tile
- * read already reaches `SNAP_BBOX_MARGIN_M` past the taps (`snapTiles.ts`).
- * Guard: `snapToPath.test.ts` ("entryNode").
+ * How far a tapped point may sit from the nearest mapped way and still snap,
+ * on screen: about a fingertip. In metres it follows the zoom
+ * (`snapReachM`), so zoomed out a tap snaps from a long way off, and zooming
+ * in is how to place a point just beside a track on purpose. The nearest line
+ * wins, not the first in range, so a long reach stays safe in a dense network.
  */
-export const SNAP_MAX_ENTRY_DISTANCE_M = 120;
+export const SNAP_REACH_PX = 44;
+
+/**
+ * `SNAP_REACH_PX` in ground metres at the map's camera `zoom`, capped at
+ * `SNAP_BBOX_MARGIN_M`: the tile read reaches no further past the taps
+ * (`snapTiles.ts`). Guard: `snapToPath.test.ts` ("snapReachM").
+ */
+export function snapReachM(latitudeDeg: number, zoom: number): number {
+  return Math.min(
+    SNAP_BBOX_MARGIN_M,
+    SNAP_REACH_PX * metersPerPixel(latitudeDeg, zoom),
+  );
+}
 
 /**
  * Reject a snapped path longer than this multiple of the direct distance.
@@ -296,7 +308,7 @@ export function buildSnapGraph(
 export function entryNode(
   graph: SnapGraph,
   point: RoutePoint,
-  maxDistanceM: number = SNAP_MAX_ENTRY_DISTANCE_M,
+  maxDistanceM: number,
 ): number | null {
   const tap = { lon: point[0], lat: point[1] };
   let best: { a: number; b: number; t: number } | null = null;
@@ -390,7 +402,6 @@ function shortestPath(
 
 export type SnapOptions = {
   weldToleranceM?: number;
-  maxEntryDistanceM?: number;
   maxDetourFactor?: number;
 };
 
@@ -411,11 +422,12 @@ export function snapSegment(
   lines: readonly SnapLine[],
   from: RoutePoint,
   to: RoutePoint,
+  /** How far a tap may sit from a way and still enter it: `snapReachM`. */
+  maxEntryDistanceM: number,
   options: SnapOptions = {},
 ): RoutePoint[] | null {
   const {
     weldToleranceM = SNAP_WELD_TOLERANCE_M,
-    maxEntryDistanceM = SNAP_MAX_ENTRY_DISTANCE_M,
     maxDetourFactor = SNAP_MAX_DETOUR_FACTOR,
   } = options;
 

@@ -119,6 +119,7 @@ import {
   insertAnchor,
   moveAnchor,
   nearestSegment,
+  snapReachM,
   snapSegment,
   ARROW_FEATURE_KIND,
   GAUGE_ICON_IMAGE,
@@ -1050,9 +1051,10 @@ function Map({
     // how far the map is zoomed.
     const archiveUrl = snapUrlFor(from, to, window.location.origin);
     if (!archiveUrl) return;
+    const reachM = snapReachM(to[1], mapRef.current?.getZoom() ?? 0);
     void fetchSnapLines(archiveUrl, snapModeRef.current, from, to)
       .then((lines) => {
-        const between = snapSegment(lines, from, to);
+        const between = snapSegment(lines, from, to, reachM);
         if (between) onDrawSnapRef.current(from, to, between);
       })
       .catch(() => {
