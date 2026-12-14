@@ -1040,7 +1040,7 @@ function Map({
    * Snap one segment and hand the run back, fire-and-forget.
    *
    * Reading the archive is a network round trip on a cold tile, so nothing
-   * waits on it: the straight segment is already drawn, and `setFiller` behind
+   * waits on it: the straight segment is already drawn, and `applySnapRun` behind
    * `onDrawSnap` drops a run whose anchors have since moved — which is what
    * makes a late result safe to apply to a draft the user has kept editing.
    */

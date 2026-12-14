@@ -103,8 +103,7 @@ describe("applySnapRun", () => {
   const twoTaps = (a: RoutePoint, b: RoutePoint) =>
     appendAnchor(appendAnchor(emptyDraft, a), b);
 
-  // Mutation: leave the anchors where they were tapped (the old `setFiller`),
-  // and each off-way tap draws an out-and-back spike: 100 m off adds 200 m.
+  // Mutation: leave the anchors where they were tapped, and each off-way tap draws an out-and-back spike: 100 m off adds 200 m.
   it("moves both anchors onto the way, so a tap 100 m off adds no spike", () => {
     const tapA = at(100, 100);
     const tapB = at(500, -100);
@@ -179,10 +178,37 @@ describe("applySnapRun", () => {
     ]);
   });
 
-  it("leaves a segment that never snapped where it was tapped", () => {
-    // Nothing applies a run for it: the straight segment is the answer.
-    const draft = twoTaps(at(0, 500), at(900, 500));
-    expect(draftPoints(draft)).toEqual([at(0, 500), at(900, 500)]);
+  // Mutation: drop the `run.length < 2` guard, and a one-point run is taken
+  // for both ends of the segment and eats the anchor it belongs to.
+  it("returns the same draft for a run under two points", () => {
+    const draft = twoTaps(A, B);
+    expect(applySnapRun(draft, A, B, [])).toBe(draft);
+    expect(applySnapRun(draft, A, B, [fillAB[0]!])).toBe(draft);
+  });
+
+  // Mutations: drop `tapped.splice(...)` in `insertAnchor`, the `tapped`
+  // filter in `deleteAnchor`, or the `tapped` reverse in `reverseDraft`: the
+  // anchors after the edit read as already moved, a later run cannot move
+  // them, and the spike is back.
+  it("keeps tapped in step through insert, delete and reverse", () => {
+    const tapA = at(0, 50);
+    const tapB = at(200, 50);
+    const tapC = at(300, 50);
+    const three = appendAnchor(twoTaps(tapA, tapB), tapC);
+    const snappedAB = applySnapRun(three, tapA, tapB, [at(0, 0), at(200, 0)]);
+    const inserted = insertAnchor(snappedAB, 0, at(100, 0));
+    const deleted = deleteAnchor(inserted, 0);
+    const reversed = reverseDraft(deleted);
+    for (const draft of [inserted, deleted, reversed]) {
+      expect(draft.tapped).toHaveLength(draft.anchors.length);
+    }
+    expect(reversed.tapped).toEqual([tapC, tapB, at(100, 0)]);
+    // C was never snapped: a run for C -> B must still move it onto the way.
+    const next = applySnapRun(reversed, tapC, at(200, 0), [
+      at(300, 0),
+      at(200, 0),
+    ]);
+    expect(draftPoints(next)).toEqual([at(300, 0), at(200, 0), at(100, 0)]);
   });
 
   it("ignores a run whose segment no longer exists", () => {
