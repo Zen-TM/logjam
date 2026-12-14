@@ -21,7 +21,7 @@ import {
   insertAnchor,
   moveAnchor,
   reverseDraft,
-  setFiller,
+  applySnapRun,
   withUndoStep,
   type RouteDraft,
   type RoutePoint,
@@ -117,7 +117,7 @@ export function useRouteDraft(): RouteDraftHandle {
     applySnap: useCallback(
       (from: RoutePoint, to: RoutePoint, between: RoutePoint[]) =>
         setDraft((current) => {
-          const updated = setFiller(current, from, to, between);
+          const updated = applySnapRun(current, from, to, between);
           // Refuse a snap that would blow the point cap: the straight segment
           // already drawn is a fine answer, and truncating a snapped run
           // mid-track would leave the line ending nowhere.

@@ -397,11 +397,11 @@ export type SnapOptions = {
 /**
  * Snap the segment `from` → `to` onto the supplied ways.
  *
- * Returns the run to insert between the two taps, whole: the first point is
- * where `from` meets a way and the last where `to` leaves it (so at least two,
- * all on the ways), and the caller adds nothing and strips nothing. NOT
- * including the taps themselves, so the caller keeps the user's own points
- * exactly where they put them. Returns null whenever snapping should not
+ * Returns the run that replaces the straight line: the first point is where
+ * `from` meets a way and the last where `to` leaves it (so at least two, all
+ * on the ways). The caller moves both taps onto those ends (`applySnapRun`),
+ * since a tap left where it was placed would draw a spike out to it and back.
+ * Returns null whenever snapping should not
  * happen, which the caller renders as the straight line it would have drawn
  * anyway. Null is a normal outcome, not an error: no ways nearby, the taps too
  * far from anything, the ways not actually connected, or a detour so long the

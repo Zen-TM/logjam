@@ -23,7 +23,7 @@ import {
   insertAnchor,
   moveAnchor,
   reverseDraft,
-  setFiller,
+  applySnapRun,
   withUndoStep,
   MAX_ROUTE_POINTS,
   type RouteDraft,
@@ -143,7 +143,7 @@ export function useRouteDraft(): RouteDraftHandle {
       (from: RoutePoint, to: RoutePoint, between: RoutePoint[]) =>
         setDraft((current) => {
           if (!current) return current;
-          const updated = setFiller(current, from, to, between);
+          const updated = applySnapRun(current, from, to, between);
           // Refuse a snap that would blow the cap; the straight segment already
           // drawn is a fine answer, and a truncated run would end nowhere.
           return draftPointCount(updated) > MAX_ROUTE_POINTS

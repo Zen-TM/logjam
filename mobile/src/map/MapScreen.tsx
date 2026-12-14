@@ -2352,8 +2352,8 @@ export function MapScreen({
    *  (map, place pin, waypoint pin) only has to know "a tool wants this".
    *
    *  Snapping happens here rather than in each tool, so both behave the same.
-   *  It only ever ADDS points between the previous vertex and this one — the
-   *  tapped point itself always lands where the finger did, so a snap the user
+   *  The tapped point lands where the finger did, and a snap that finds a way
+   *  then moves it (and the previous vertex) onto that way, so a snap the user
    *  dislikes costs one Undo rather than a guess at what they meant. */
   const addToolPoint = useCallback(
     async (longitude: number, latitude: number) => {

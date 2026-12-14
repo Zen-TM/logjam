@@ -1065,11 +1065,10 @@ function Map({
   const placeDrawPointRef = useRef((at: { lng: number; lat: number }) => {
     const tapped: [number, number] = [at.lng, at.lat];
     const previous = drawPointsRef.current[drawPointsRef.current.length - 1];
-    // Snapping only ever ADDS intermediate points between the previous
-    // vertex and this one — the user's own clicks stay exactly where they
-    // put them, so a bad snap is undone by one Undo rather than by
-    // reconstructing what they meant. The tapped point lands immediately and
-    // the run fills in behind it; waiting would make every click feel laggy.
+    // The tapped point lands immediately and a snap that finds a way moves it
+    // (and the previous vertex) onto the way behind it; waiting would make
+    // every click feel laggy. A bad snap is undone by one Undo rather than by
+    // reconstructing what they meant.
     onDrawPointAddRef.current(tapped);
     if (previous && snapModeRef.current !== "off")
       snapBetweenRef.current(previous, tapped);
