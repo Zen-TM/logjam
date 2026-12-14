@@ -4128,11 +4128,15 @@ export function MapScreen({
         noteReadoutFix(lastKnown, true);
         applyFix([lastKnown.coords.longitude, lastKnown.coords.latitude]);
       }
-      // Balanced = fused wifi/cell + GPS. High (GPS-priority) starves indoors
-      // and the callback never fires — the original silent-failure mode.
+      // High, not Balanced: expo-location maps Balanced to Android's
+      // PRIORITY_BALANCED_POWER_ACCURACY, which is network-grade and rarely
+      // wakes the GNSS chip, so with no cell in a canyon nothing arrives and
+      // the arrow goes grey. PRIORITY_HIGH_ACCURACY still takes wifi/cell fixes
+      // when GNSS has none, so indoors stays served too, and the cached fix
+      // applied above shows first. Guard: batteryRules.test.ts.
       const started = await Location.watchPositionAsync(
         {
-          accuracy: Location.Accuracy.Balanced,
+          accuracy: Location.Accuracy.High,
           timeInterval: 3000,
           // NO `distanceInterval` — matching the recorder presets
           // (recordingPreferences.ts). Android ANDs it with the interval, so

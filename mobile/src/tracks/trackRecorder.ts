@@ -61,13 +61,13 @@ import {
 export const TRACK_RECORDING_TASK = "logjam-track-recording";
 
 // Battery posture: 5 m distance filter, no high-rate polling.
-// High = GPS-priority in every preset — correct for recording outdoors
-// (Balanced is for the indoor locate-me dot; a recorded track wants GPS fixes,
-// not wifi centroids). What the user's "Track detail" choice moves is the RATE
-// (`FIX_RATE_OPTIONS`), and it is read at start/resume rather than cached: the
-// setting has to apply to the next track, and this module lives for the life of
-// the process. While the map is on screen the rate is the finest preset
-// whatever the setting says — see `setRecordingMapFocusBoost`.
+// High = GPS-priority in every preset, as for the map's own watcher: a recorded
+// track wants GPS fixes, not wifi centroids. What the user's "Track detail"
+// choice moves is the RATE (`FIX_RATE_OPTIONS`), and it is read at start/resume
+// rather than cached: the setting has to apply to the next track, and this
+// module lives for the life of the process. While the map is on screen the
+// rate is the finest preset whatever the setting says — see
+// `setRecordingMapFocusBoost`.
 let mapFocusBoosted = false;
 
 function locationOptions(): Location.LocationTaskOptions {
