@@ -48,7 +48,6 @@ import {
   BASEMAP_CATALOG,
   BASEMAP_UNAVAILABLE_LABEL,
   basemapFallbackNotice,
-  basemapsDownUnlessSaved,
   basemapToShow,
   contractSectionKeys,
   isOverlayTerrainKey,
@@ -91,13 +90,17 @@ import {
 } from "../ui";
 import { BasemapThumb } from "./BasemapThumb";
 import { mobileBasemaps } from "./basemapMeta";
-import { basemapFallbackFor, savedBasemapIds } from "./basemapReachability";
+import { basemapFallbackFor } from "./basemapReachability";
 import type { Connectivity } from "./connectivity";
 import { useSlopeBands } from "./slopeBandsPreference";
 import { SlopeBandsEditor } from "./SlopeBandsEditor";
 import { pickCoverageCarrier } from "./coverageLayers";
 import { terrainSwitch, type TerrainSwitchState } from "./terrainSwitches";
-import type { BasemapId, MapArtifact } from "./sourceResolver";
+import {
+  holdsBasemap,
+  type BasemapId,
+  type MapArtifact,
+} from "./sourceResolver";
 
 type Tab = OpenTab;
 
@@ -413,22 +416,20 @@ function BasemapTab({
   basemapId,
   onBasemapChange,
   view,
-  down: rawDown,
+  down,
   artifacts,
   online,
 }: {
   basemapId: BasemapId;
   onBasemapChange: (id: BasemapId) => void;
   view: LonLatBox;
-  /** Basemaps whose server did not answer; a saved one stays pickable and drawn. */
+  /** Basemaps whose server did not answer; one with saved clips stays pickable. */
   down: ReadonlySet<BasemapId>;
   artifacts: readonly MapArtifact[];
   online: boolean;
 }) {
   const theme = useTheme();
   const styles = useStyles();
-  const saved = savedBasemapIds(artifacts);
-  const down = basemapsDownUnlessSaved(rawDown, saved);
   // The map draws the fallback while the pick's server is down (MapScreen);
   // the pick itself stays, so it comes back with the server.
   const shown = basemapToShow(
@@ -457,9 +458,13 @@ function BasemapTab({
         // usage terms), which is a different thing from "not downloaded" — the
         // subtitle says which.
         const offline = !online && !entry.offlineCapable;
-        const serverDown = down.has(id);
-        // Down, but saved: drawn from its saved areas until the server answers.
-        const savedOnly = rawDown.has(id) && saved.has(id);
+        // A down basemap with saved clips stays pickable: the map draws those
+        // over its fallback (`resolveBasemap`), by the same `holdsBasemap` the
+        // resolver asks. Guard: layerOrder.test.ts ("is wired from the
+        // resolver's placement into named bands").
+        const hasSaved = artifacts.some((a) => holdsBasemap(a, id, null));
+        const serverDown = down.has(id) && !hasSaved;
+        const savedDown = down.has(id) && hasSaved;
         const unavailable = offline || serverDown;
         const active = basemapId === id;
         return (
@@ -476,8 +481,8 @@ function BasemapTab({
                   ? BASEMAP_UNAVAILABLE_LABEL
                   : offline
                     ? t`Needs a connection`
-                    : savedOnly
-                      ? t`Showing saved areas only`
+                    : savedDown
+                      ? t`Server not answering. Saved areas still show`
                       : undefined
               }
               disabled={unavailable}

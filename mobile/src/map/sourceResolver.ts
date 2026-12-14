@@ -6,8 +6,13 @@
 // Policy (shared/DESIGN.md):
 //  - Full-coverage artifacts (topo overlays, imports): local-first ALWAYS once
 //    downloaded — connectivity flaps never remount a mid-place overlay.
-//  - Subset-coverage artifacts (basemap regions): remote online, local
-//    region(s) offline.
+//  - Subset-coverage artifacts (basemap regions): offline, the local region(s)
+//    alone. Online, the picked raster basemap's saved clips are always mounted
+//    (no probe is asked) UNDER its remote source, so a remote tile that loads is
+//    current and covers a possibly outdated download, and a tile that is
+//    missing or slow shows the download. While its server is down and another
+//    basemap stands in, the clips sit OVER that fallback (`resolveBasemap`).
+//    The vector basemap is remote alone online: its labels would draw twice.
 //  - OSM-family basemaps are online-only by policy; offline they resolve to
 //    "unavailable" and the picker greys them out.
 //
@@ -69,7 +74,18 @@ export type LogicalLayerRef =
    * Any other basemap ignores it. Required, so that a caller cannot leave the
    * vector map with no archive by leaving it out.
    */
-  | { kind: "basemap"; basemapId: BasemapId; region: Region | null }
+  | {
+      kind: "basemap";
+      basemapId: BasemapId;
+      region: Region | null;
+      /**
+       * Online, the basemap whose saved clips draw with this one's remote
+       * source: the user's pick. Differs from `basemapId` while the pick's
+       * server is down and `basemapId` stands in for it (`basemapToShow`); its
+       * clips then draw over the fallback. Omitted, `basemapId` itself.
+       */
+      clipsOf?: BasemapId;
+    }
   | {
       kind: "topo-overlay";
       jobId: string;
@@ -121,6 +137,12 @@ export type ResolvedTileSource =
       fallbackOnly?: true;
       attribution?: string;
       origin: "remote" | "local";
+      /**
+       * Online only, on a saved clip of a raster basemap: `below` the remote
+       * source of the same basemap, or `above` the remote of the fallback that
+       * stands in for it. Offline there is no remote and it is left out.
+       */
+      placement?: "below" | "above";
     }
   | {
       status: "unavailable";
@@ -199,13 +221,6 @@ export interface MapArtifact {
 export interface ResolveContext {
   connectivity: "online" | "offline";
   artifacts: MapArtifact[];
-  /**
-   * Basemaps whose tile server did not answer (`useDownBasemaps`). Online, one
-   * with saved ground is drawn from both: its saved clips over the remote
-   * source, so the saved tiles show at once and the network's fill in when they
-   * arrive.
-   */
-  downBasemaps?: ReadonlySet<string>;
   /** e.g. TOPO_CDN_BASE_URL — protomaps archive + glyph/sprite host. */
   cdnBaseUrl: string;
   /**
@@ -253,6 +268,8 @@ function localArtifactSource(
   artifact: MapArtifact,
   logicalId: string,
   attribution?: string,
+  /** Online only: which side of the remote source the clip sits (`ResolvedTileSource.placement`). */
+  placement?: "below" | "above",
 ): ResolvedTileSource {
   const uri = localArtifactUri(artifact);
   const key = `${logicalId}:local:${hashKey(uri)}`;
@@ -280,6 +297,7 @@ function localArtifactSource(
       artifact.bbox[2] <= 180 && { bounds: artifact.bbox }),
     ...(attribution && { attribution }),
     origin: "local",
+    ...(placement && { placement }),
   };
 }
 
@@ -308,6 +326,7 @@ function resolveBasemap(
   basemapId: BasemapId,
   ctx: ResolveContext,
   region: Region | null,
+  clipsOf: BasemapId,
 ): ResolvedTileSource[] {
   const logicalId = `basemap:${basemapId}`;
   const online = ctx.connectivity === "online";
@@ -317,6 +336,34 @@ function resolveBasemap(
   const regions = ctx.artifacts
     .filter((a) => holdsBasemap(a, basemapId, region))
     .reverse();
+
+  /**
+   * Online, bottom to top: the saved clips of `clipsOf` then `remote` (the
+   * pick's own, so a tile that loads is current and covers an outdated
+   * download), or `remote` then the clips when another basemap stands in for
+   * a pick whose server is down. No probe is needed for the first: on poor
+   * reception the probe often passes while tiles do not. Never the vector
+   * map's clips (`protomaps`): stacked, its labels would draw twice. The side
+   * is `placement`, which MapScreen turns into a named band, not mount order.
+   * Guard: `sourceResolver.test.ts` ("saved clips and the remote source").
+   */
+  const withSavedClips = (remote: ResolvedTileSource): ResolvedTileSource[] => {
+    const entry = catalogEntry(clipsOf);
+    if (clipsOf === "protomaps" || !entry) return [remote];
+    const placement = clipsOf === basemapId ? "below" : "above";
+    const clips = ctx.artifacts
+      .filter((a) => holdsBasemap(a, clipsOf, null))
+      .reverse()
+      .map((a) =>
+        localArtifactSource(
+          a,
+          `basemap:${clipsOf}`,
+          entry.attribution,
+          placement,
+        ),
+      );
+    return placement === "below" ? [...clips, remote] : [remote, ...clips];
+  };
 
   if (basemapId === "protomaps") {
     // Self-hosted vector basemap, read from the archive of the region the map
@@ -337,16 +384,14 @@ function resolveBasemap(
     }
     if (online) {
       const url = `pmtiles://${ctx.cdnBaseUrl}/${archive.archivePath}`;
-      return [
-        {
-          status: "ok",
-          key: `${logicalId}:remote:${hashKey(url)}`,
-          sourceType: "vector",
-          url,
-          attribution: protomapsEntry.attribution,
-          origin: "remote",
-        },
-      ];
+      return withSavedClips({
+        status: "ok",
+        key: `${logicalId}:remote:${hashKey(url)}`,
+        sourceType: "vector",
+        url,
+        attribution: protomapsEntry.attribution,
+        origin: "remote",
+      });
     }
     if (regions.length > 0) {
       return regions.map((r) =>
@@ -371,7 +416,7 @@ function resolveBasemap(
 
   if (online) {
     const key = `${logicalId}:remote:${hashKey(entry.urlTemplate)}`;
-    const remote: ResolvedTileSource = {
+    return withSavedClips({
       status: "ok",
       key,
       sourceType: "raster",
@@ -380,17 +425,7 @@ function resolveBasemap(
       maxZoom: entry.displayMaxZoom,
       attribution: entry.attribution,
       origin: "remote",
-    };
-    // A server that does not answer on a phone that reads as online: the saved
-    // clips draw over the remote source, a later mount drawing on top.
-    return ctx.downBasemaps?.has(basemapId)
-      ? [
-          remote,
-          ...regions.map((r) =>
-            localArtifactSource(r, logicalId, entry.attribution),
-          ),
-        ]
-      : [remote];
+    });
   }
 
   // Offline.
@@ -1165,7 +1200,12 @@ export function resolveMapSource(
 ): ResolvedTileSource[] {
   switch (ref.kind) {
     case "basemap":
-      return resolveBasemap(ref.basemapId, ctx, ref.region);
+      return resolveBasemap(
+        ref.basemapId,
+        ctx,
+        ref.region,
+        ref.clipsOf ?? ref.basemapId,
+      );
     case "topo-overlay":
       return resolveTopoOverlay(ref, ctx);
     case "terrain":

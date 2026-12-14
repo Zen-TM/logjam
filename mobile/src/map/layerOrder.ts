@@ -39,8 +39,22 @@ export const ROUTES_FLOOR = "saved-routes-casing";
 export const BAND_MARKERS = {
   /** The bundled overview map, under every basemap: drawn only where nothing better is. */
   overview: "band-overview",
+  /**
+   * The saved clips of the basemap the user picked, online: UNDER that
+   * basemap's own remote source. Where a remote tile loads it is current and
+   * covers the clip; where it is missing, slow or failed the clip shows
+   * through. Named, not left to mount order, so it holds however connectivity
+   * flaps. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
+   */
+  savedBelow: "band-saved-below",
   /** A raster basemap, or a vector stack's land fills. */
   land: "band-land",
+  /**
+   * The pick's saved clips while its server is down and another basemap stands
+   * in for it: OVER that fallback, so the downloaded version of the pick wins
+   * over a different basemap. Under the hillshade.
+   */
+  savedAbove: "band-saved-above",
   /** The hillshade. */
   shading: "band-shading",
   /** A vector stack's water fill. */

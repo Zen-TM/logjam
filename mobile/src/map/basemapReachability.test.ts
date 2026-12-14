@@ -1,18 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  basemapsDownUnlessSaved,
-  basemapToShow,
-  pointBox,
-  serverAnswers,
-} from "@logjam/shared";
+import { basemapToShow, pointBox, serverAnswers } from "@logjam/shared";
 
 import { defaultBasemap } from "./basemapMeta";
-import type { BasemapId, MapArtifact } from "./sourceResolver";
+import type { BasemapId } from "./sourceResolver";
 import {
   basemapFallbackFor,
   probedBasemaps,
-  savedBasemapIds,
   useDownBasemaps,
 } from "./basemapReachability";
 
@@ -50,37 +44,6 @@ describe("the probed basemaps", () => {
   it("probes the fetched basemaps, not the drawn one", () => {
     expect(PROBED_BASEMAPS).not.toContain("protomaps");
     expect(PROBED_BASEMAPS).toContain("six-topo");
-  });
-});
-
-describe("a basemap with saved ground", () => {
-  const clip = (kind: MapArtifact["kind"], logicalKey: string) =>
-    ({ kind, logicalKey }) as MapArtifact;
-
-  // Mutation: count any artifact kind, and a saved contours clip keeps its
-  // basemap from falling back; read another field than `logicalKey`, and a
-  // saved basemap is swapped away.
-  it("is the logicalKey of a basemap clip, and stays shown while its server is down", () => {
-    const saved = savedBasemapIds([
-      clip("basemap-region", "six-topo"),
-      clip("contours-region", "osm-topo"),
-    ]);
-    expect([...saved]).toEqual(["six-topo"]);
-    const down = new Set<BasemapId>(["six-topo", "osm-topo"]);
-    const effective = basemapsDownUnlessSaved(down, saved);
-    // An unsaved pick falls back to the region's default, which is saved here
-    // and so counts as up.
-    for (const [picked, shown] of [
-      ["six-topo", "six-topo"],
-      ["osm-topo", DEFAULT_BASEMAP],
-    ] as const)
-      expect(
-        basemapToShow(
-          picked,
-          effective,
-          basemapFallbackFor(picked, effective, NSW),
-        ),
-      ).toBe(shown);
   });
 });
 

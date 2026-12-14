@@ -285,18 +285,13 @@ import { RoutesLayer } from "./RoutesLayer";
 import {
   BASEMAP_CATALOG,
   basemapFallbackNotice,
-  basemapsDownUnlessSaved,
   basemapToShow,
   pointBox,
   placeStatus,
   gaugeFeedOf,
   FLY_TO_ZOOM,
 } from "@logjam/shared";
-import {
-  basemapFallbackFor,
-  savedBasemapIds,
-  useDownBasemaps,
-} from "./basemapReachability";
+import { basemapFallbackFor, useDownBasemaps } from "./basemapReachability";
 import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
 import type { MirrorPlace, MirrorRoute } from "../sync/mirrorStore";
 import { onMirrorChanged } from "../sync/syncDb";
@@ -1070,15 +1065,10 @@ export function MapScreen({
     connectivity === "online",
     basemapView,
   );
-  // A basemap with saved ground is never swapped away for being down.
-  const unsavedDownBasemaps = useMemo(
-    () => basemapsDownUnlessSaved(downBasemaps, savedBasemapIds(artifacts)),
-    [downBasemaps, artifacts],
-  );
   const shownBasemapId = basemapToShow(
     basemapId,
-    unsavedDownBasemaps,
-    basemapFallbackFor(basemapId, unsavedDownBasemaps, basemapView),
+    downBasemaps,
+    basemapFallbackFor(basemapId, downBasemaps, basemapView),
   );
   // Both point tools run the SAME draft model — same anchors, same drag,
   // delete and snapping. What differs is the exit (measure discards silently,
@@ -1582,12 +1572,11 @@ export function MapScreen({
     () => ({
       connectivity,
       artifacts,
-      downBasemaps,
       cdnBaseUrl: config.topoCdnBaseUrl,
       sharpenedAreas,
       keptSharpenedAreas: isGuest ? [] : keptAreas,
     }),
-    [connectivity, artifacts, downBasemaps, sharpenedAreas, isGuest, keptAreas],
+    [connectivity, artifacts, sharpenedAreas, isGuest, keptAreas],
   );
 
   /**
@@ -1609,6 +1598,8 @@ export function MapScreen({
    * ticks and what the preference stores.
    */
   const renderedBasemapId = useDeferredValue(shownBasemapId);
+  /** The pick, deferred with `renderedBasemapId`: its saved clips draw over a fallback. */
+  const renderedPickId = useDeferredValue(basemapId);
 
   // The one region the map draws from (terrainRegion.ts): the vector basemap
   // and the Terrain group (shared terrain.ts) read its archives, and a layer
@@ -1625,11 +1616,30 @@ export function MapScreen({
           kind: "basemap",
           basemapId: renderedBasemapId,
           region: terrainRegion,
+          clipsOf: renderedPickId,
         },
         ctx,
       ),
-    [renderedBasemapId, terrainRegion, ctx],
+    [renderedBasemapId, renderedPickId, terrainRegion, ctx],
   );
+  // A raster basemap's saved clips, online, are chained oldest to newest under
+  // their band's marker: below the remote source, or above a fallback's
+  // (`placement`, layerOrder.test.ts). Offline they are the land band's.
+  const savedClipBefore = useMemo(() => {
+    const clips = (placement: "below" | "above") =>
+      basemapResolved
+        .filter(
+          (r) =>
+            r.status === "ok" &&
+            r.sourceType === "raster" &&
+            r.placement === placement,
+        )
+        .map((r) => `basemap-layer-${r.key}`);
+    return {
+      ...chainBeforeIds(clips("below"), BAND_MARKERS.savedBelow),
+      ...chainBeforeIds(clips("above"), BAND_MARKERS.savedAbove),
+    };
+  }, [basemapResolved]);
   // The Gauges row reads OFF where the region has no feed, and the map's gauge
   // layer draws nothing there. The map reads the feed of the region it shows.
   const gaugeFeed = gaugeFeedOf(terrainRegion);
@@ -5361,7 +5371,10 @@ export function MapScreen({
 
         {/* Each basemap layer goes under its band's marker (BAND_MARKERS): a
             swapped basemap source would otherwise re-add its layers at the TOP
-            of the stack, burying the place layers. */}
+            of the stack, burying the place layers. A raster basemap's saved
+            clips go under their own marker (`savedClipBefore`), so they sit
+            on the side of the remote source they are meant to however the
+            sources mount. */}
         {basemapResolved.map((resolved) =>
           resolved.status === "ok" ? (
             <ResolvedSource key={resolved.key} resolved={resolved}>
@@ -5375,7 +5388,10 @@ export function MapScreen({
                   key={`basemap-layer-${resolved.key}`}
                   type="raster"
                   id={`basemap-layer-${resolved.key}`}
-                  beforeId={BAND_MARKERS.land}
+                  beforeId={
+                    savedClipBefore[`basemap-layer-${resolved.key}`] ??
+                    BAND_MARKERS.land
+                  }
                 />
               )}
             </ResolvedSource>

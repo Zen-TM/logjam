@@ -261,3 +261,91 @@ describe("no unanchored layer can bury the place pins", () => {
     expect(unanchored).toEqual([]);
   });
 });
+
+// Mutation: put `savedBelow` after `land` in BAND_MARKERS, `savedAbove` before
+// it, or hand a clip the wrong marker in `savedClipBefore`, and an outdated
+// download covers current tiles online, or a down pick's download sinks under
+// the fallback. Mount order must not matter: both orders are tried.
+describe("saved clips and the remote basemap", () => {
+  const under = (style: string[], id: string, beforeId: string) =>
+    style.splice(style.indexOf(beforeId), 0, id);
+  const shell = () =>
+    buildShellStyle(
+      null,
+      PROTOMAPS_FLAVOR,
+      THEME_SCHEMES[DEFAULT_THEME_SCHEME_ID].tokens,
+    ).layers.map((l) => l.id);
+
+  it("keeps the markers in the order below, land, above, hillshade", () => {
+    const at = (marker: string) => shell().indexOf(marker);
+    expect(at(BAND_MARKERS.overview)).toBeLessThan(at(BAND_MARKERS.savedBelow));
+    expect(at(BAND_MARKERS.savedBelow)).toBeLessThan(at(BAND_MARKERS.land));
+    expect(at(BAND_MARKERS.land)).toBeLessThan(at(BAND_MARKERS.savedAbove));
+    expect(at(BAND_MARKERS.savedAbove)).toBeLessThan(at(BAND_MARKERS.shading));
+  });
+
+  it.each([
+    ["the clips mount first", ["clip", "remote"]],
+    ["the remote mounts first", ["remote", "clip"]],
+  ])("online, the pick's clips draw under its remote: %s", (_, order) => {
+    const style = shell();
+    for (const what of order)
+      under(
+        style,
+        what,
+        what === "clip" ? BAND_MARKERS.savedBelow : BAND_MARKERS.land,
+      );
+    expect(style.indexOf("clip")).toBeLessThan(style.indexOf("remote"));
+    expect(style.indexOf("remote")).toBeLessThan(
+      style.indexOf(BAND_MARKERS.shading),
+    );
+  });
+
+  it.each([
+    ["the clips mount first", ["clip", "fallback", "vector"]],
+    ["the fallback mounts first", ["fallback", "vector", "clip"]],
+  ])(
+    "a down pick's clips draw over a raster or a vector fallback, under the hillshade: %s",
+    (_, order) => {
+      const style = shell();
+      const layers = protomapsLayerDefs(PROTOMAPS_FLAVOR);
+      const markers = protomapsBandMarkers(PROTOMAPS_FLAVOR);
+      for (const what of order) {
+        if (what === "clip") under(style, "clip", BAND_MARKERS.savedAbove);
+        else if (what === "fallback")
+          under(style, "fallback", BAND_MARKERS.land);
+        else
+          layers.forEach((layer, i) =>
+            under(style, `vector/${layer.id}`, markers[i]),
+          );
+      }
+      const at = (id: string) => style.indexOf(id);
+      expect(at("clip")).toBeGreaterThan(at("fallback"));
+      expect(at("clip")).toBeGreaterThan(at("vector/earth"));
+      expect(at("clip")).toBeLessThan(at(BAND_MARKERS.shading));
+    },
+  );
+
+  // Mutation: send a clip to `BAND_MARKERS.land` online, feed `clipsOf` the
+  // shown basemap instead of the pick, or give the sheet its own idea of
+  // which basemaps hold clips.
+  it("is wired from the resolver's placement into named bands", () => {
+    const read = (file: string) => readFileSync(join(SRC, file), "utf8");
+    const screen = read("map/MapScreen.tsx");
+    expect(screen).toContain(
+      'chainBeforeIds(clips("below"), BAND_MARKERS.savedBelow)',
+    );
+    expect(screen).toContain(
+      'chainBeforeIds(clips("above"), BAND_MARKERS.savedAbove)',
+    );
+    expect(screen).toContain("r.placement === placement");
+    expect(screen).toContain("clipsOf: renderedPickId");
+    expect(screen).toContain("useDeferredValue(basemapId)");
+    expect(screen).toMatch(
+      /basemapToShow\(\s*basemapId,\s*downBasemaps,\s*basemapFallbackFor\(basemapId, downBasemaps/,
+    );
+    expect(read("map/MapLayersSheet.tsx")).toContain(
+      "artifacts.some((a) => holdsBasemap(a, id, null))",
+    );
+  });
+});
