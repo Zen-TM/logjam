@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   SNAP_MAX_ENTRY_DISTANCE_M,
   buildSnapGraph,
-  nearestNode,
+  entryNode,
   snapSegment,
   type SnapLine,
 } from "./snapToPath.js";
@@ -99,24 +99,56 @@ describe("buildSnapGraph", () => {
   });
 });
 
-describe("nearestNode", () => {
-  it("finds a node beyond the immediate cell neighbourhood", () => {
-    // Entry distance (60 m) is wider than the weld cell (12 m), so this only
-    // works if the search ring widens.
+describe("entryNode", () => {
+  // Mutation: measure to the nearest vertex only, or set
+  // `SNAP_MAX_ENTRY_DISTANCE_M` back to 60; the mid-way, limit and
+  // 100-m-off cases here and in `snapSegment` turn red.
+  it("enters beside the middle of a long way, far from either vertex", () => {
+    // Vertices 500 m apart: a tap 50 m off the middle is 250 m from both, so a
+    // vertex-only search would miss it.
     const graph = buildSnapGraph([eastward(2, 500)]);
-    const found = nearestNode(
-      graph,
-      [LON, LAT + 50 * M],
-      SNAP_MAX_ENTRY_DISTANCE_M,
-    );
-    expect(found).toBe(0);
+    const lonStep = (250 * M) / Math.cos((LAT * Math.PI) / 180);
+    const found = entryNode(graph, [LON + lonStep, LAT + 50 * M]);
+    expect(found).not.toBeNull();
+    expect(graph.nodes).toHaveLength(3);
+    const entry = graph.nodes[found!]!;
+    expect(
+      haversineMeters(entry.lat, entry.lon, LAT, LON + lonStep),
+    ).toBeLessThan(1);
+    // The way is now two edges through the new node, not one across it.
+    expect(graph.nodes[0]!.edges.has(1)).toBe(false);
+    expect(graph.nodes[found!]!.edges.size).toBe(2);
   });
 
-  it("returns null when everything is too far", () => {
+  it("reuses a vertex the tap lands next to", () => {
     const graph = buildSnapGraph([eastward(2, 500)]);
+    expect(entryNode(graph, [LON, LAT + 50 * M])).toBe(0);
+    expect(graph.nodes).toHaveLength(2);
+  });
+
+  it("snaps at the limit and not beyond it", () => {
+    const graph = buildSnapGraph([eastward(2, 500)]);
+    const lonStep = (250 * M) / Math.cos((LAT * Math.PI) / 180);
     expect(
-      nearestNode(graph, [LON, LAT + 5000 * M], SNAP_MAX_ENTRY_DISTANCE_M),
+      entryNode(graph, [
+        LON + lonStep,
+        LAT + (SNAP_MAX_ENTRY_DISTANCE_M - 1) * M,
+      ]),
+    ).not.toBeNull();
+    expect(
+      entryNode(graph, [
+        LON + lonStep,
+        LAT + (SNAP_MAX_ENTRY_DISTANCE_M + 5) * M,
+      ]),
     ).toBeNull();
+  });
+
+  it("picks the nearer of two ways, not the first in range", () => {
+    const far = eastward(2, 500, 100);
+    const near = eastward(2, 500, -30);
+    const graph = buildSnapGraph([far, near]);
+    const found = entryNode(graph, [LON + 100 * M, LAT]);
+    expect(graph.nodes[found!]!.lat).toBeCloseTo(LAT - 30 * M, 6);
   });
 });
 
@@ -179,6 +211,23 @@ describe("snapSegment", () => {
     };
     const snapped = snapSegment([loop], loop.coords[0]!, loop.coords[4]!);
     expect(snapped).toBeNull();
+  });
+
+  it("follows a way when the taps sit 100 m off it, mid-segment", () => {
+    // A 600 m straight way with a bend at the far end, vertices far from the taps.
+    const east = (m: number) => (m * M) / Math.cos((LAT * Math.PI) / 180);
+    const track: SnapLine = {
+      coords: [
+        [LON, LAT],
+        [LON + east(600), LAT],
+        [LON + east(600), LAT + 300 * M],
+      ],
+    };
+    const from: RoutePoint = [LON + east(100), LAT - 100 * M];
+    const to: RoutePoint = [LON + east(700), LAT + 250 * M];
+    const snapped = snapSegment([track], from, to);
+    expect(snapped).not.toBeNull();
+    expect(snapped!.length).toBeGreaterThan(2);
   });
 
   it("returns null when both taps land on the same node", () => {

@@ -40,9 +40,13 @@ export const SNAP_WELD_TOLERANCE_M = 12;
 /**
  * How far a tapped point may sit from the nearest mapped way and still snap.
  * Beyond this the user is plainly not pointing at a track, so the straight
- * line is what they meant.
+ * line is what they meant. 120 m because a fingertip at canyon zoom covers a
+ * few tens of metres and a creek is drawn thin, and it stays safe in a dense
+ * network because the nearest line wins, not the first one in range. The tile
+ * read already reaches `SNAP_BBOX_MARGIN_M` past the taps (`snapTiles.ts`).
+ * Guard: `snapToPath.test.ts` ("entryNode").
  */
-export const SNAP_MAX_ENTRY_DISTANCE_M = 60;
+export const SNAP_MAX_ENTRY_DISTANCE_M = 120;
 
 /**
  * Reject a snapped path longer than this multiple of the direct distance.
@@ -276,40 +280,56 @@ export function buildSnapGraph(
   return graph;
 }
 
-/** Nearest node to a position, or null if nothing is within `maxDistanceM`. */
-export function nearestNode(
+/**
+ * The node a tap enters the graph at: the nearest point on any way within
+ * `maxDistanceM`, or null if nothing is that close.
+ *
+ * Measured to the WAY, not to its vertices: a way's vertices can sit hundreds
+ * of metres apart on a straight stretch, so a tap right beside the middle of
+ * one is nowhere near a vertex. A hit mid-edge splices a new node into that
+ * edge (this mutates `graph`); one within the weld tolerance of an end reuses
+ * that end, as the build does.
+ *
+ * ponytail: scans every edge. Graphs here are hundreds of nodes (see
+ * `shortestPath`); index the edges in the cell hash if that ever stops holding.
+ */
+export function entryNode(
   graph: SnapGraph,
   point: RoutePoint,
   maxDistanceM: number = SNAP_MAX_ENTRY_DISTANCE_M,
 ): number | null {
-  // Widen the ring to cover maxDistanceM. The "+ 1" is not slack: two points d
-  // apart can differ by floor(d / cellSize) + 1 cell indices when they straddle
-  // a boundary, so ceil(d / cellSize) alone would miss a node sitting just past
-  // the last ring.
-  const rings = Math.ceil(maxDistanceM / graph.cellSizeM) + 1;
-  const { cellX, cellY } = cellOf(point[0], point[1], graph.cellSizeM);
-  let best: number | null = null;
+  const tap = { lon: point[0], lat: point[1] };
+  let best: { a: number; b: number; t: number } | null = null;
   let bestDistance = maxDistanceM;
-  for (let dx = -rings; dx <= rings; dx++) {
-    for (let dy = -rings; dy <= rings; dy++) {
-      const bucket = graph.cells.get(cellKey(cellX + dx, cellY + dy));
-      if (!bucket) continue;
-      for (const index of bucket) {
-        const node = graph.nodes[index]!;
-        const distance = haversineMeters(
-          point[1],
-          point[0],
-          node.lat,
-          node.lon,
-        );
-        if (distance <= bestDistance) {
-          bestDistance = distance;
-          best = index;
-        }
+  graph.nodes.forEach((from, a) => {
+    for (const b of from.edges.keys()) {
+      if (b < a) continue;
+      const { t, distanceM } = projectOntoSegment(tap, from, graph.nodes[b]!);
+      if (distanceM <= bestDistance) {
+        bestDistance = distanceM;
+        best = { a, b, t };
       }
     }
+  });
+  // A lone vertex has no edge, and nothing to walk along.
+  if (best === null) return null;
+  const { a, b, t } = best as { a: number; b: number; t: number };
+  const from = graph.nodes[a]!;
+  const to = graph.nodes[b]!;
+  const lon = from.lon + (to.lon - from.lon) * t;
+  const lat = from.lat + (to.lat - from.lat) * t;
+  for (const end of [a, b]) {
+    const node = graph.nodes[end]!;
+    if (haversineMeters(lat, lon, node.lat, node.lon) <= graph.cellSizeM) {
+      return end;
+    }
   }
-  return best;
+  from.edges.delete(b);
+  to.edges.delete(a);
+  const index = addNode(graph, lon, lat);
+  connect(graph, a, index);
+  connect(graph, index, b);
+  return index;
 }
 
 /**
@@ -399,8 +419,8 @@ export function snapSegment(
 
   if (lines.length === 0) return null;
   const graph = buildSnapGraph(lines, weldToleranceM);
-  const startIndex = nearestNode(graph, from, maxEntryDistanceM);
-  const goalIndex = nearestNode(graph, to, maxEntryDistanceM);
+  const startIndex = entryNode(graph, from, maxEntryDistanceM);
+  const goalIndex = entryNode(graph, to, maxEntryDistanceM);
   if (startIndex === null || goalIndex === null) return null;
   if (startIndex === goalIndex) return null;
 

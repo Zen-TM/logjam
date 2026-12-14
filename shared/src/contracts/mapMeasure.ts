@@ -58,6 +58,22 @@ export const MAP_SNAP_OPTIONS: readonly { value: SnapMode; label: string }[] = [
   { value: "both", label: t`Trails, creeks & rivers` },
 ];
 
+const MAP_SNAP_SHORT: Record<SnapMode, string> = {
+  off: t`nothing`,
+  trails: t`trails`,
+  waterways: t`creeks`,
+  both: t`trails & creeks`,
+};
+
+/**
+ * The snap button's own text. The picker folds away between uses, so the
+ * remembered choice is on the button, not only inside it. Guard:
+ * `mapMeasure.test.ts` ("mapSnapButtonLabel").
+ */
+export function mapSnapButtonLabel(mode: SnapMode): string {
+  return t`Snap to ${MAP_SNAP_SHORT[mode]}`;
+}
+
 /** Shown until the first point lands. Differs only by how each medium presses. */
 export const MAP_MEASURE_START_NOTE: Record<ContractPlatform, string> = {
   web: t`Click the map to measure`,
