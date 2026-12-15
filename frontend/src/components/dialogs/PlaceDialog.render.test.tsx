@@ -7,6 +7,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  parseCoordinates,
+  pointBox,
   PLACE_FORM,
   PLACE_PAGE,
   SOURCES_FIELD_KEY,
@@ -400,6 +402,33 @@ describe("PlaceDialog, saving an edit", () => {
 
     await waitFor(() => expect(updatePlace).toHaveBeenCalledTimes(1));
     expect(updatePlace).toHaveBeenCalledWith("p1", { latitude: -33.9 });
+  });
+
+  // A click on Save, like Enter, does not blur the field, so the reference
+  // typed into it is still text when the save starts. It reads against the
+  // point the place opened with.
+  // Mutation: validate or send the unsettled values (drop `settleCoordinates`
+  // in `handleSave`, or build `data` from `latitude` and `longitude` instead of
+  // the settled ones), and the save is refused or sends nothing.
+  it("reads a grid reference typed into Latitude when Save never left it", async () => {
+    render(dialog(stored("Old note", "https://old.example")));
+    const typed = "GR 441 103";
+    // One character at a time: a keystroke is never read.
+    for (let n = 1; n <= typed.length; n++)
+      fireEvent.change(box(/^Latitude/), {
+        target: { value: typed.slice(0, n) },
+      });
+    expect((box(/^Latitude/) as HTMLInputElement).value).toBe(typed);
+
+    save();
+
+    const want = parseCoordinates(typed, pointBox(150.31, -33.74))!;
+    const six = (n: number) => Number(n.toFixed(6));
+    await waitFor(() => expect(updatePlace).toHaveBeenCalledTimes(1));
+    expect(updatePlace).toHaveBeenCalledWith("p1", {
+      latitude: six(want.lat),
+      longitude: six(want.lon),
+    });
   });
 
   // Mutation: send every field once any one changed, and the name, position

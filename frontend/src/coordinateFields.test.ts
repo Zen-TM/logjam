@@ -72,7 +72,7 @@ describe("coordinate fields", () => {
         "components/dialogs/UnifiedImportDialog.tsx",
         /settleCoordinates\(f,mapView\)/g,
       ),
-    ).toBe(2);
+    ).toBe(3); // each axis's blur, and `settledForm` for Import
     expect(
       count(
         "components/dialogs/TripLogDialog.tsx",
@@ -88,9 +88,9 @@ describe("coordinate fields", () => {
       "components/plans/PlanItemEditDialog.tsx",
     ])
       expect(count(f, /settleCoordinates\(/g), f).toBe(1);
-    expect(count("components/dialogs/PlaceDialog.tsx", /view:mapView/g)).toBe(
-      2,
-    );
+    expect(
+      count("components/dialogs/PlaceDialog.tsx", /view:pointOrMap/g),
+    ).toBe(2);
     // App holds the map's bounds and hands them down: to each dialog it
     // mounts, and through SidebarPanel to the panels that mount a trip form.
     expect(count("components/App.tsx", /mapView=\{mapBounds\}/g)).toBe(5);

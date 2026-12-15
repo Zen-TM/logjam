@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  coordinateBox,
   coordinateEntry,
   coordinateNumber,
   settleCoordinates,
@@ -178,6 +179,62 @@ describe("coordinateEntry reads a grid reference", () => {
       latitude: at(want.lat),
       longitude: at(want.lon),
     });
+  });
+
+  // The view says Perth, the point says Sydney, and the same short reference
+  // is a different place in each (a different MGA zone).
+  // Mutation: read the view when the fields hold a point (swap the two in
+  // `coordinateBox(fields) ?? view`).
+  it("tells the fields' point from the view where they resolve differently", () => {
+    const OVER_PERTH: LonLatBox = {
+      west: 115.7,
+      south: -32.1,
+      east: 116.1,
+      north: -31.8,
+    };
+    const fromSydney = parseCoordinates("GR 441 103", OVER_SYDNEY)!;
+    const fromPerth = parseCoordinates("GR 441 103", OVER_PERTH)!;
+    expect(Math.abs(fromSydney.lon - fromPerth.lon)).toBeGreaterThan(10);
+    expect(
+      paste(
+        "GR 441 103",
+        { latitude: "-33.8", longitude: "151.2" },
+        OVER_PERTH,
+      ),
+    ).toEqual({ latitude: at(fromSydney.lat), longitude: at(fromSydney.lon) });
+  });
+
+  // A typed reference replaces the number it was typed over, so an edit form
+  // hands the box of the point it opened with as the view.
+  // Mutation: return null from `coordinateBox` for a valid point, and a typed
+  // short reference in an edit form reads against nothing.
+  it("reads a typed short reference against the point the form opened with", () => {
+    const opened = coordinateBox({ latitude: "-33.8", longitude: "151.2" })!;
+    const typed = { latitude: "GR 441 103", longitude: "151.2" };
+    const want = parseCoordinates("GR 441 103", opened)!;
+    expect(want).not.toBeNull();
+    expect(settleCoordinates(typed, opened)).toEqual({
+      latitude: at(want.lat),
+      longitude: at(want.lon),
+    });
+    expect(settleCoordinates(typed)).toBeNull();
+  });
+
+  // Mutation: let out-of-range or blank text make a box.
+  it("makes a box only from two numbers in range", () => {
+    expect(coordinateBox({ latitude: "-33.8", longitude: "151.2" })).toEqual({
+      west: 151.2,
+      south: -33.8,
+      east: 151.2,
+      north: -33.8,
+    });
+    for (const fields of [
+      { latitude: "", longitude: "151.2" },
+      { latitude: "-33.8", longitude: "x" },
+      { latitude: "-93.8", longitude: "151.2" },
+      { latitude: "GR 441 103", longitude: "151.2" },
+    ])
+      expect(coordinateBox(fields)).toBeNull();
   });
 
   // Mutation: take a half-typed field for a point, and an out-of-range or

@@ -22,6 +22,7 @@ import {
   type TripPlanItem,
   t,
   settleCoordinates,
+  coordinateBox,
 } from "@logjam/shared";
 import {
   Button,
@@ -75,6 +76,7 @@ export default function PlanItemEditDialog({
     openedItem.kind === "route" ? wayNameError(values.name, asked) : null;
   const place = openedItem.kind === "place" ? openedItem : null;
   const defs = place ? itemFieldDefs(place) : [];
+  const view = coordinateBox(opened);
 
   const current = item ? itemWords(item) : null;
   if (item && current && !sameValue(item, seen)) {
@@ -101,9 +103,7 @@ export default function PlanItemEditDialog({
     if (!item) return setError(copy.itemGone);
     setAsked(true);
     if (openedItem.kind === "route" && wayNameError(values.name, true)) return;
-    // Enter submits without leaving the field: read a typed reference here
-    // too (`settleCoordinates`).
-    const settled = place ? settleCoordinates(values) : null;
+    const settled = place ? settleCoordinates(values, view) : null;
     const now = settled ? { ...values, ...settled } : values;
     if (settled) setValues(now);
     if (place && placeDetailsInvalid(now, defs)) return;
@@ -171,6 +171,7 @@ export default function PlanItemEditDialog({
                 asked={asked}
                 set={set}
                 theirsHint={theirsHint}
+                view={view}
               />
               {place && tripPlanSetAsideRows(place).length > 0 && (
                 <section className={classes.form}>

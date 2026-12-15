@@ -27,6 +27,21 @@ export function coordinateNumber(text: string): number {
 }
 
 /**
+ * The point the fields hold, as a box to read a short reference against: null
+ * unless both are numbers in range. A form that edits an existing point hands
+ * the box of the point it opened with as `view`, because once a reference is
+ * typed the fields no longer hold it.
+ */
+export function coordinateBox(fields: CoordinateTexts): LonLatBox | null {
+  const [lat, lon] = [fields.latitude ?? "", fields.longitude ?? ""].map(
+    coordinateNumber,
+  );
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+    ? pointBox(lon, lat)
+    : null;
+}
+
+/**
  * What a coordinate field's text becomes: a point fills both fields (rounded
  * to 6 decimals, as a map pick is, with no trailing zeros), anything else is
  * only this field's text, untouched.
@@ -38,8 +53,9 @@ export function coordinateNumber(text: string): number {
  *
  * `fields` are the form's current texts. A reference with no zone ("GR 441
  * 103") and a pair with no signs or letters read against where the point is:
- * the fields' own point when both are numbers in range, else `view` (the map
- * the form was opened from), else a short reference stays as typed.
+ * the fields' own point when both are numbers in range, else `view` (the point
+ * an edit form opened with, else the map the form was opened from), else a
+ * short reference stays as typed.
  */
 export function coordinateEntry(
   text: string,
@@ -55,11 +71,7 @@ export function coordinateEntry(
     /^[+-]?\d+,\d+$/.test(plain.trim())
   )
     return typed;
-  const [lat, lon] = [fields.latitude ?? "", fields.longitude ?? ""].map(
-    coordinateNumber,
-  );
-  const near = Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
-  const point = parseCoordinates(plain, near ? pointBox(lon, lat) : view);
+  const point = parseCoordinates(plain, coordinateBox(fields) ?? view);
   if (!point) return typed;
   // As `seedCoord` writes a map pick: no trailing zeros, and no "-0".
   const six = (n: number) => String(Number(n.toFixed(6)));
@@ -70,8 +82,8 @@ export function coordinateEntry(
  * The point either field holds as text (a grid reference, a pair), as the two
  * fields' texts, or null when neither does. For the moments a field's text is
  * not a keystroke and the field is not being typed in: leaving it, and a Save
- * or Enter that never left it, which must read the form as it will be
- * understood. Guard: coordinates.test.ts ("settleCoordinates") and each
+ * or Enter that never left it (a click on Save, or Enter in the field, does not
+ * blur it), which must read the form as it will be understood. Guard: coordinates.test.ts ("settleCoordinates") and each
  * client's coordinateFields.test.ts.
  */
 export function settleCoordinates(

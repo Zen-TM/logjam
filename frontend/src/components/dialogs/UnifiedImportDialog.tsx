@@ -1007,11 +1007,20 @@ function UnifiedImportDialog({
     });
   }
 
+  // A new place's form with a typed reference read as its point: Import is
+  // pressed (or found disabled) without the field having been left, which not
+  // every browser's click on a disabled button does (`settleCoordinates`).
+  const settledForm = (f: CreateForm): CreateForm => ({
+    ...f,
+    ...settleCoordinates(f, mapView),
+  });
+
   // All surfaced trip "create" decisions must have valid coords before confirm.
   const reviewValid = useMemo(() => {
     if (activeKind !== "triplog") return true;
     return tripCreateKeys.every((key) => {
-      const f = reviewState.createForms[key];
+      const form = reviewState.createForms[key];
+      const f = form && settledForm(form);
       return (
         f &&
         f.name.trim() &&
@@ -1021,7 +1030,8 @@ function UnifiedImportDialog({
         !isNaN(Number(f.longitude))
       );
     });
-  }, [activeKind, tripCreateKeys, reviewState.createForms]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `settledForm` reads `mapView`
+  }, [activeKind, tripCreateKeys, reviewState.createForms, mapView]);
 
   // ── Confirm → Import ─────────────────────────────────────────────────────────
 
@@ -1166,7 +1176,8 @@ function UnifiedImportDialog({
       if (tripCreateKeys.length > 0) {
         const createRows = tripCreateKeys
           .map((key) => ({ key, form: reviewState.createForms[key] }))
-          .filter((e): e is { key: string; form: CreateForm } => !!e.form);
+          .filter((e): e is { key: string; form: CreateForm } => !!e.form)
+          .map((e) => ({ key: e.key, form: settledForm(e.form) }));
         try {
           const result = await bulkPlaceImport({
             importBatchId: batchId,

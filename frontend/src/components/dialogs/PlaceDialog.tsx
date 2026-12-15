@@ -31,6 +31,7 @@ import {
   isValidLongitude,
   coordinateNumber,
   settleCoordinates,
+  pointBox,
   PLACE_PAGE,
   displayUnits,
   t,
@@ -148,6 +149,11 @@ function PlaceDialog({
   mapView?: LonLatBox | null;
 }) {
   const isEdit = place != null;
+  // A typed short reference replaces the number it was typed over, so an edit
+  // reads it against the point the form opened with, an add against the map.
+  const pointOrMap = place
+    ? pointBox(place.longitude, place.latitude)
+    : mapView;
 
   const toast = useToast();
   const formId = useId();
@@ -511,9 +517,7 @@ function PlaceDialog({
     setError(null);
     setSourceError(null);
     try {
-      // Enter submits without leaving the field, so a typed reference is read
-      // here too (`settleCoordinates`).
-      const settled = settleCoordinates({ latitude, longitude }, mapView);
+      const settled = settleCoordinates({ latitude, longitude }, pointOrMap);
       if (settled) {
         setLatitude(settled.latitude);
         setLongitude(settled.longitude);
@@ -786,7 +790,7 @@ function PlaceDialog({
               coordinate={{
                 axis: "latitude",
                 fields: { latitude, longitude },
-                view: mapView,
+                view: pointOrMap,
                 onPair: (pair) => {
                   setLatitude(pair.latitude);
                   setLongitude(pair.longitude);
@@ -808,7 +812,7 @@ function PlaceDialog({
               coordinate={{
                 axis: "longitude",
                 fields: { latitude, longitude },
-                view: mapView,
+                view: pointOrMap,
                 onPair: (pair) => {
                   setLatitude(pair.latitude);
                   setLongitude(pair.longitude);

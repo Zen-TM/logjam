@@ -11,6 +11,7 @@ import {
   t,
   TRIP_PLAN_PAGE,
   type ItemWords,
+  type LonLatBox,
   type TripLogCustomFieldDef,
 } from "@logjam/shared";
 
@@ -26,8 +27,11 @@ export function PlanPlaceFields({
   set,
   onPickDate,
   theirs = () => undefined,
+  view = null,
 }: {
   values: ItemWords;
+  /** The point the form opened with, where a typed short reference reads. */
+  view?: LonLatBox | null;
   defs: TripLogCustomFieldDef[];
   set: (next: Record<string, string>) => void;
   /** Enter the sheet's date-picker mode for this attribute. */
@@ -53,10 +57,10 @@ export function PlanPlaceFields({
             hint={theirs("latitude")}
             keyboardType="numbers-and-punctuation"
             onChangeText={(next) =>
-              set(coordinateEntry(next, "latitude", values))
+              set(coordinateEntry(next, "latitude", values, view))
             }
             onBlur={() => {
-              const settled = settleCoordinates(values);
+              const settled = settleCoordinates(values, view);
               if (settled) set(settled);
             }}
           />
@@ -68,10 +72,10 @@ export function PlanPlaceFields({
             hint={theirs("longitude")}
             keyboardType="numbers-and-punctuation"
             onChangeText={(next) =>
-              set(coordinateEntry(next, "longitude", values))
+              set(coordinateEntry(next, "longitude", values, view))
             }
             onBlur={() => {
-              const settled = settleCoordinates(values);
+              const settled = settleCoordinates(values, view);
               if (settled) set(settled);
             }}
           />

@@ -56,7 +56,7 @@ describe("coordinate fields", () => {
       expect(
         count(
           plan,
-          new RegExp(`coordinateEntry\\([^)]*"${axis}",values\\)`, "g"),
+          new RegExp(`coordinateEntry\\([^)]*"${axis}",values,view\\)`, "g"),
         ),
         axis,
       ).toBe(1);
@@ -72,7 +72,7 @@ describe("coordinate fields", () => {
     expect(
       count(
         plan,
-        /constsettled=settleCoordinates\(values\);if\(settled\)set\(settled\);/g,
+        /constsettled=settleCoordinates\(values,view\);if\(settled\)set\(settled\);/g,
       ),
     ).toBe(2);
     expect(
@@ -85,7 +85,7 @@ describe("coordinate fields", () => {
     ])
       expect(count(f, /settleCoordinates\(/g), f).toBeGreaterThanOrEqual(1);
     expect(
-      /coordinateEntry\(text,axis,\{[^}]*\},mapView,?\)/.test(
+      /coordinateEntry\(text,axis,\{[^}]*\},pointOrMap,?\)/.test(
         read("places/PlaceEditSheet.tsx"),
       ),
     ).toBe(true);

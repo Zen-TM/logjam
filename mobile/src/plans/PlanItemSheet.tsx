@@ -31,6 +31,7 @@ import {
   type TripPlanRole,
   displayUnits,
   t,
+  coordinateBox,
   settleCoordinates,
 } from "@logjam/shared";
 
@@ -169,13 +170,14 @@ export function PlanItemSheet({
     if (id === "delete") confirmDelete(target);
   };
 
+  const view = opened ? coordinateBox(opened) : null;
+
   async function submit(target: TripPlanItem) {
     // The list the form draws (`attrDefs`), checked here and handed to the
     // patch: the plan may have moved the place since `seen` was fetched.
     const defs = target.kind === "place" ? itemFieldDefs(target) : [];
-    // Save does not blur the field, so a typed reference is read here too
-    // (`settleCoordinates`).
-    const settled = target.kind === "place" ? settleCoordinates(values) : null;
+    const settled =
+      target.kind === "place" ? settleCoordinates(values, view) : null;
     const now = settled ? { ...values, ...settled } : values;
     if (settled) setValues(now);
     if (target.kind === "place") {
@@ -317,6 +319,7 @@ export function PlanItemSheet({
                 set={set}
                 onPickDate={setDateKey}
                 theirs={theirs}
+                view={view}
               />
               {item?.kind === "place" &&
               tripPlanSetAsideRows(item).length > 0 ? (

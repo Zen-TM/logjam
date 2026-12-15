@@ -702,7 +702,6 @@ function TripLogDialog({
   async function resolvePlaceIds(): Promise<string[]> {
     if (!creating) return selectedPlaceIds;
     if (!creating.name.trim()) throw new Error(t`Place name is required.`);
-    // Enter submits without leaving the field: read a typed reference now.
     const settled = settleCoordinates(creating, mapView);
     if (settled) setCreating({ ...creating, ...settled });
     const lat = coordinateNumber(settled?.latitude ?? creating.latitude);

@@ -18,6 +18,7 @@ import {
   t,
   TRIP_PLAN_PAGE,
   type ItemWords,
+  pointBox,
   settleCoordinates,
 } from "@logjam/shared";
 
@@ -79,6 +80,7 @@ export function PlanNewPlaceSheet({
       setError(null);
     }
   }
+  const view = at ? pointBox(at.longitude, at.latitude) : null;
   const defs = newPlaceFieldDefs(typeId, values);
   const dirty = at != null && !sameValue(values, newPlaceWords(typeId, at));
 
@@ -88,9 +90,7 @@ export function PlanNewPlaceSheet({
   };
 
   async function submit() {
-    // Save does not blur the field, so a typed reference is read here too
-    // (`settleCoordinates`).
-    const settled = settleCoordinates(values);
+    const settled = settleCoordinates(values, view);
     const now = settled ? { ...values, ...settled } : values;
     if (settled) setValues(now);
     const problem =
@@ -172,6 +172,7 @@ export function PlanNewPlaceSheet({
             defs={defs}
             set={set}
             onPickDate={setDateKey}
+            view={view}
           />
         </FormStack>
       )}

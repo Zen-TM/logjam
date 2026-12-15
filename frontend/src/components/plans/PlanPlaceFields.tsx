@@ -10,6 +10,7 @@ import {
   TRIP_PLAN_PAGE,
   type ItemWords,
   type TripLogCustomFieldDef,
+  type LonLatBox,
 } from "@logjam/shared";
 import { NumberField, SectionHeader, TextArea, TextField } from "../../ui";
 import CustomFieldInput from "../dialogs/CustomFieldInput";
@@ -25,8 +26,11 @@ export default function PlanPlaceFields({
   asked,
   set,
   theirsHint = () => undefined,
+  view = null,
 }: {
   values: ItemWords;
+  /** The point the form opened with, where a typed short reference reads. */
+  view?: LonLatBox | null;
   defs: TripLogCustomFieldDef[];
   /** A Save was tried: show what is wrong. */
   asked: boolean;
@@ -48,7 +52,7 @@ export default function PlanPlaceFields({
           required
           value={values.latitude}
           onChange={(latitude) => set({ latitude })}
-          coordinate={{ axis: "latitude", fields: values, onPair: set }}
+          coordinate={{ axis: "latitude", fields: values, view, onPair: set }}
           constraints={LATITUDE}
           showError={asked}
           hint={theirsHint("latitude")}
@@ -58,7 +62,7 @@ export default function PlanPlaceFields({
           required
           value={values.longitude}
           onChange={(longitude) => set({ longitude })}
-          coordinate={{ axis: "longitude", fields: values, onPair: set }}
+          coordinate={{ axis: "longitude", fields: values, view, onPair: set }}
           constraints={LONGITUDE}
           showError={asked}
           hint={theirsHint("longitude")}

@@ -33,6 +33,7 @@ import {
   type SourceRow,
   type LonLatBox,
   coordinateEntry,
+  pointBox,
   settleCoordinates,
   displayUnits,
   t,
@@ -184,6 +185,11 @@ export function PlaceEditSheet({
   const styles = useStyles();
 
   const editing = place != null;
+  // A typed short reference replaces the number it was typed over, so an edit
+  // reads it against the point the form opened with, an add against the map.
+  const pointOrMap = place
+    ? pointBox(place.longitude, place.latitude)
+    : mapView;
   const nameRef = useRef<TextInputInstance>(null);
   useEffect(() => {
     if (!visible || !focusName) return;
@@ -393,7 +399,7 @@ export function PlaceEditSheet({
       text,
       axis,
       { latitude: latitudeShown, longitude: longitudeShown },
-      mapView,
+      pointOrMap,
     );
     if (entry.latitude !== undefined && entry.longitude !== undefined)
       return applyPoint({
@@ -409,7 +415,7 @@ export function PlaceEditSheet({
   const settleOnBlur = () => {
     const settled = settleCoordinates(
       { latitude: latitudeShown, longitude: longitudeShown },
-      mapView,
+      pointOrMap,
     );
     if (settled) applyPoint(settled);
     return settled !== null;
@@ -504,11 +510,9 @@ export function PlaceEditSheet({
     setLongitudeError(null);
     setSourceError(null);
     setFormError(null);
-    // Save does not blur the field, so a typed reference is read here too
-    // (`settleCoordinates`); the fields then show the point.
     const settled = settleCoordinates(
       { latitude: latitudeShown, longitude: longitudeShown },
-      mapView,
+      pointOrMap,
     );
     if (settled) applyPoint(settled);
     const shown = settled ?? {
@@ -658,7 +662,7 @@ export function PlaceEditSheet({
   }, [
     place,
     draft,
-    mapView,
+    pointOrMap,
     applyPoint,
     fieldValues,
     form,
