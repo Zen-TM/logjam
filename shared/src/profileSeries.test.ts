@@ -89,6 +89,14 @@ describe("timeOfDayFormatter", () => {
 // rebuilds its columns every second of a recording), or when a real change —
 // a new fix, a moved axis — is read as the same picture.
 describe("sameSeries", () => {
+  // Mutation: drop the zeroFloor comparison, and a chart handed the same
+  // numbers with a different floor keeps drawing the old one.
+  it("tells a zero-floored series from the same numbers without one", () => {
+    const series = { points: [{ x: 0, value: 0 }], min: 0, max: 1 };
+    expect(sameSeries(series, { ...series, zeroFloor: true })).toBe(false);
+    expect(sameSeries(series, { ...series })).toBe(true);
+  });
+
   it("is true for a rebuilt series with no new point", () => {
     // What a clock tick does: a fresh profile object holding the same numbers.
     const tick = {
