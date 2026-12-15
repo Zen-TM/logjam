@@ -23,7 +23,7 @@
 // level: a place between 700 and 840 m drawn from zero is a flat bar.
 import { memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
-  profileSpan,
+  profileFraction,
   rich,
   sameSeries,
   type ProfilePoint,
@@ -134,13 +134,10 @@ function toColumns(samples: readonly ProfilePoint[], count: number): Column[] {
 const Columns = memo(
   function Columns({
     columns,
-    min,
-    span,
+    series,
   }: {
     columns: readonly Column[];
     series: ProfileSeries;
-    min: number;
-    span: number;
   }) {
     const styles = useStyles();
 
@@ -154,11 +151,7 @@ const Columns = memo(
           <View
             style={[
               styles.bar,
-              {
-                // No minimum height: on a speed chart the floor is a stop,
-                // and lifting it drew every stop as a slow walk.
-                height: CHART_HEIGHT * ((column.value - min) / span),
-              },
+              { height: CHART_HEIGHT * profileFraction(column.value, series) },
             ]}
           />
         )}
@@ -288,7 +281,6 @@ export function ProfileChart({
   // already say the data had nothing here.
   if (min == null || max == null || series.points.length < 2) return null;
 
-  const span = profileSpan(min, max);
   const scrubbed = scrubIndex == null ? null : columns[scrubIndex];
 
   return (
@@ -324,7 +316,7 @@ export function ProfileChart({
         accessibilityLabel={accessibilityLabel}
         {...responder.panHandlers}
       >
-        <Columns columns={columns} series={series} min={min} span={span} />
+        <Columns columns={columns} series={series} />
         {/* A hairline rather than a highlighted column: at one column per point
             a recoloured column is a pixel wide and invisible. */}
         {scrubIndex != null && columns.length > 1 ? (

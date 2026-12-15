@@ -39,6 +39,8 @@ export type ProfileSeries = {
   points: ProfilePoint[];
   min: number | null;
   max: number | null;
+  /** `min` is a true zero (a stop), drawn on the floor: see `profileFraction`. */
+  zeroFloor?: true;
 };
 
 /** What a chart scales a series' values over: its own range, however small,
@@ -46,6 +48,25 @@ export type ProfileSeries = {
  *  value has no range, and a chart must not divide by it. */
 export function profileSpan(min: number, max: number): number {
   return max - min || 1;
+}
+
+/** The lift a series without a `zeroFloor` gives its lowest value. */
+const LOWEST_FRACTION = 0.08;
+
+/**
+ * How far up a column chart a value sits, from 0 (the floor) to 1.
+ *
+ * A series scaled from its own lowest value lifts that value clear of the
+ * floor: drawn at zero height it would look the same as a gap with no data,
+ * and a series of one value would draw nothing at all. A speed's zero is a
+ * stop and belongs ON the floor: lifted, every stop drew as a slow walk.
+ */
+export function profileFraction(value: number, series: ProfileSeries): number {
+  const min = series.min ?? 0;
+  const fraction = (value - min) / profileSpan(min, series.max ?? min);
+  return series.zeroFloor
+    ? fraction
+    : LOWEST_FRACTION + (1 - LOWEST_FRACTION) * fraction;
 }
 
 /** A DEM or GPS height profile over DISTANCE, scaled between its own ends. */
@@ -96,6 +117,7 @@ export function speedSeries(profile: SpeedProfile): ProfileSeries {
     })),
     min: 0,
     max: profile.maxMps,
+    zeroFloor: true,
   };
 }
 

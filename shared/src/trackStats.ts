@@ -537,12 +537,14 @@ function thinSpeedSteps(samples: SpeedSample[], max: number): SpeedSample[] {
   };
   const startMs = samples[0]!.atMs;
   const endMs = samples[samples.length - 1]!.atMs;
-  const stepMs = (endMs - startMs) / (max - 1);
+  const totalMs = endMs - startMs;
+  const stepMs = totalMs / (max - 1);
   const out: SpeedSample[] = [];
   let fromMs = startMs;
   let fromArea = 0;
   for (let i = 0; i < max; i++) {
-    const atMs = startMs + stepMs * i;
+    // Multiplied before dividing, so the last sample lands exactly on the end.
+    const atMs = startMs + (totalMs * i) / (max - 1);
     const toMs = Math.min(endMs, atMs + stepMs / 2);
     const toArea = areaAt(toMs);
     out.push({
