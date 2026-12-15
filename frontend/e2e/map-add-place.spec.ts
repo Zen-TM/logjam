@@ -33,8 +33,7 @@ test("the Add a place tool picks a spot on the map, then opens the form on it", 
   await canvas.click({ position: { x: 700, y: 400 } });
   const form = page.getByRole("dialog", { name: "Add a place" });
   await expect(form).toBeVisible();
-  await expect(form.getByLabel(/^Latitude/)).not.toHaveValue("");
-  await expect(form.getByLabel(/^Longitude/)).not.toHaveValue("");
+  await expect(form.getByLabel(/^Position/)).not.toHaveValue("");
 });
 
 // Mutation: have the picker's Cancel fall through to opening the form.
@@ -72,7 +71,7 @@ test("Tools is off while a form's own Select on map is armed", async ({
   await expect(page.getByRole("dialog", { name: "Add a place" })).toHaveCount(
     1,
   );
-  await expect(form.getByLabel(/^Latitude/)).not.toHaveValue("");
+  await expect(form.getByLabel(/^Position/)).not.toHaveValue("");
 });
 
 const tools = (page: Page) =>

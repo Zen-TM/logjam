@@ -12,6 +12,7 @@ import {
   itemFieldDefs,
   itemPatch,
   itemWords,
+  pointBox,
   sameValue,
   TRIP_PLAN_PAGE,
   tripPlanAdoptTheirs,
@@ -21,8 +22,6 @@ import {
   type ItemWords,
   type TripPlanItem,
   t,
-  settleCoordinates,
-  coordinateBox,
 } from "@logjam/shared";
 import {
   Button,
@@ -76,7 +75,9 @@ export default function PlanItemEditDialog({
     openedItem.kind === "route" ? wayNameError(values.name, asked) : null;
   const place = openedItem.kind === "place" ? openedItem : null;
   const defs = place ? itemFieldDefs(place) : [];
-  const view = coordinateBox(opened);
+  // A short grid reference typed into the position reads at the point the form
+  // opened with.
+  const reference = place ? pointBox(place.longitude, place.latitude) : null;
 
   const current = item ? itemWords(item) : null;
   if (item && current && !sameValue(item, seen)) {
@@ -99,15 +100,14 @@ export default function PlanItemEditDialog({
     setAsked(false);
   };
 
+  const detailsInvalid = place != null && placeDetailsInvalid(values, defs);
+
   async function submit() {
     if (!item) return setError(copy.itemGone);
     setAsked(true);
     if (openedItem.kind === "route" && wayNameError(values.name, true)) return;
-    const settled = place ? settleCoordinates(values, view) : null;
-    const now = settled ? { ...values, ...settled } : values;
-    if (settled) setValues(now);
-    if (place && placeDetailsInvalid(now, defs)) return;
-    const patch = itemPatch(seen, now, defs);
+    if (place && detailsInvalid) return;
+    const patch = itemPatch(seen, values, defs);
     if (!patch) return onClose();
     setBusy(true);
     try {
@@ -170,8 +170,8 @@ export default function PlanItemEditDialog({
                 defs={defs}
                 asked={asked}
                 set={set}
+                reference={reference}
                 theirsHint={theirsHint}
-                view={view}
               />
               {place && tripPlanSetAsideRows(place).length > 0 && (
                 <section className={classes.form}>

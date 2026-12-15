@@ -7,9 +7,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  parseCoordinates,
-  pointBox,
   PLACE_FORM,
+  parseCoordinates,
   PLACE_PAGE,
   SOURCES_FIELD_KEY,
   SYSTEM_PLACE_TYPE_IDS,
@@ -20,7 +19,7 @@ import PlaceDialog, {
   type RouteSlotContext,
 } from "./PlaceDialog";
 import { ToastProvider } from "../feedback/ToastProvider";
-import { deleteMedia, updatePlace } from "../../placeUtils";
+import { createPlace, deleteMedia, updatePlace } from "../../placeUtils";
 import { ApiError } from "../../errors/ApiError";
 import type { TPlace, TPlaceType } from "../../placeUtils";
 
@@ -28,6 +27,7 @@ vi.mock("../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../placeUtils")>()),
   getPlaceDetail: vi.fn(async () => ({ media: [] })),
   deleteMedia: vi.fn(async () => {}),
+  createPlace: vi.fn(async () => ({ id: "new" })),
   updatePlace: vi.fn(async () => ({})),
 }));
 // The real one needs a file chooser: this one "uploads" (m1, m2, ...) on a
@@ -104,7 +104,9 @@ function place(id: string, name: string): TPlace {
   } as unknown as TPlace;
 }
 
-function dialog(p: TPlace | null) {
+const OVER_SYDNEY = { west: 151, south: -34, east: 151.4, north: -33.6 };
+
+function dialog(p: TPlace | null, mapView: typeof OVER_SYDNEY | null = null) {
   return (
     <ToastProvider>
       <PlaceDialog
@@ -117,6 +119,7 @@ function dialog(p: TPlace | null) {
         customFieldDefs={[]}
         onCustomFieldDefsChange={() => {}}
         placeTypes={[CANYON]}
+        mapView={mapView}
       />
     </ToastProvider>
   );
@@ -151,25 +154,72 @@ describe("PlaceDialog, while open", () => {
 
 const box = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
 
-// Mutation: put NumberField's sanitising back
-// on the coordinate fields, and the pair is joined into -33.62901503156.
-describe("PlaceDialog, a coordinate pair pasted into Latitude", () => {
-  it("fills Latitude and Longitude", () => {
+// Mutation: give the Position field NumberField back (a decimal `inputMode`
+// and `sanitizeDecimalInput`), and "GR 441 103" loses its letters.
+describe("PlaceDialog, the Position field", () => {
+  it("is one field with the full keyboard, and shows its example", () => {
     render(dialog(null));
-    fireEvent.change(box(/^Latitude/), {
-      target: { value: "-33.6290, 150.3156" },
-    });
-    expect(box(/^Latitude/).value).toBe("-33.629");
-    expect(box(/^Longitude/).value).toBe("150.3156");
+    expect(box(/^Position/).getAttribute("inputmode")).toBeNull();
+    expect(screen.queryByLabelText(/^Latitude/)).toBeNull();
+    expect(screen.getByText(PLACE_FORM.copy.positionHint)).toBeTruthy();
   });
 
-  it("keeps other text as typed, and flags it", () => {
+  // Mutation: show the read-back for every text, and a plain pair gets a line
+  // that repeats it; or never, and a grid reference's zone is not shown.
+  it("says how a grid reference reads, and not for a plain pair", () => {
+    render(dialog(null, OVER_SYDNEY));
+    fireEvent.change(box(/^Position/), { target: { value: "GR 441 103" } });
+    expect(screen.getByText(/^Reads as MGA 56/)).toBeTruthy();
+    expect(screen.queryByText(PLACE_FORM.copy.positionHint)).toBeNull();
+    fireEvent.change(box(/^Position/), {
+      target: { value: "-33.6290, 150.3156" },
+    });
+    expect(screen.queryByText(/^Reads as/)).toBeNull();
+    expect(screen.getByText(PLACE_FORM.copy.positionHint)).toBeTruthy();
+  });
+
+  // Mutation: show the empty error on blur, and tapping "Select on map" with
+  // the field focused flashes it; drop `showError`, and Save lights nothing.
+  it("faults text it cannot read on leaving, and an empty field only on Save", () => {
+    const { unmount } = render(dialog(null));
+    fireEvent.blur(box(/^Position/));
+    expect(screen.queryByText(PLACE_FORM.copy.positionMissing)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: PLACE_FORM.copy.addSubmit }),
+    );
+    expect(screen.getByText(PLACE_FORM.copy.positionMissing)).toBeTruthy();
+    unmount();
     render(dialog(null));
-    fireEvent.change(box(/^Latitude/), { target: { value: "-33,6290 150" } });
-    expect(box(/^Latitude/).value).toBe("-33,6290 150");
-    expect(box(/^Longitude/).value).toBe("");
-    fireEvent.blur(box(/^Latitude/));
-    expect(screen.getByText(PLACE_FORM.copy.latitudeInvalid)).toBeTruthy();
+    fireEvent.change(box(/^Position/), { target: { value: "-33,6290 150" } });
+    expect(screen.queryByText(PLACE_FORM.copy.positionUnreadable)).toBeNull();
+    fireEvent.blur(box(/^Position/));
+    expect(screen.getByText(PLACE_FORM.copy.positionUnreadable)).toBeTruthy();
+    fireEvent.change(box(/^Position/), { target: { value: "-33.6" } });
+    expect(screen.getByText(PLACE_FORM.copy.positionLonely)).toBeTruthy();
+  });
+
+  // Mutation: read the text only on blur (a click on Save does not blur), and
+  // the payload holds nothing.
+  it("saves a grid reference typed and never left", async () => {
+    vi.mocked(createPlace).mockClear();
+    render(dialog(null, OVER_SYDNEY));
+    fireEvent.change(nameBox(), { target: { value: "Water drop" } });
+    fireEvent.change(box(/^Position/), { target: { value: "GR 441 103" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: PLACE_FORM.copy.addSubmit }),
+    );
+    await waitFor(() => expect(createPlace).toHaveBeenCalledTimes(1));
+    const sent = vi.mocked(createPlace).mock.calls[0][0];
+    const want = parseCoordinates("GR 441 103", OVER_SYDNEY)!;
+    expect(sent.latitude).toBeCloseTo(want.lat, 6);
+    expect(sent.longitude).toBeCloseTo(want.lon, 6);
+  });
+
+  // Mutation: seed the text from `String(place.latitude)` pieces, or leave it
+  // out, and an existing place opens with a field that is empty or not a pair.
+  it("opens an existing place as its decimal pair", () => {
+    render(dialog(place("p1", "Alpha Gorge")));
+    expect(box(/^Position/).value).toBe("-33.74, 150.31");
   });
 });
 
@@ -389,46 +439,20 @@ describe("PlaceDialog, saving an edit", () => {
     expect(updatePlace).toHaveBeenCalledWith("p1", { name: "Alpha Gorge 2" });
   });
 
-  // Mutation: leave the coordinates out of `placeEditChanges`'s result, or pass
-  // `touched` false for them, and a typed position is never sent.
+  // Mutation: leave the coordinates out of `placeEditChanges`'s result, or
+  // compare the typed text with the place as it is by then, and a typed
+  // position is never sent.
   it("sends a position the user typed, over the one a pull brought in", async () => {
     const { rerender } = render(
       dialog(stored("Old note", "https://old.example")),
     );
-    fireEvent.change(box(/^Latitude/), { target: { value: "-33.9" } });
+    fireEvent.change(box(/^Position/), { target: { value: "-33.9, 150.31" } });
 
     rerender(dialog(stored("Old note", "https://old.example", -33.8)));
     save();
 
     await waitFor(() => expect(updatePlace).toHaveBeenCalledTimes(1));
     expect(updatePlace).toHaveBeenCalledWith("p1", { latitude: -33.9 });
-  });
-
-  // A click on Save, like Enter, does not blur the field, so the reference
-  // typed into it is still text when the save starts. It reads against the
-  // point the place opened with.
-  // Mutation: validate or send the unsettled values (drop `settleCoordinates`
-  // in `handleSave`, or build `data` from `latitude` and `longitude` instead of
-  // the settled ones), and the save is refused or sends nothing.
-  it("reads a grid reference typed into Latitude when Save never left it", async () => {
-    render(dialog(stored("Old note", "https://old.example")));
-    const typed = "GR 441 103";
-    // One character at a time: a keystroke is never read.
-    for (let n = 1; n <= typed.length; n++)
-      fireEvent.change(box(/^Latitude/), {
-        target: { value: typed.slice(0, n) },
-      });
-    expect((box(/^Latitude/) as HTMLInputElement).value).toBe(typed);
-
-    save();
-
-    const want = parseCoordinates(typed, pointBox(150.31, -33.74))!;
-    const six = (n: number) => Number(n.toFixed(6));
-    await waitFor(() => expect(updatePlace).toHaveBeenCalledTimes(1));
-    expect(updatePlace).toHaveBeenCalledWith("p1", {
-      latitude: six(want.lat),
-      longitude: six(want.lon),
-    });
   });
 
   // Mutation: send every field once any one changed, and the name, position

@@ -84,8 +84,8 @@ function TripDetailPanel({
   onQuotaChanged: () => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   pickingCoords: boolean;
-  /** What the map shows now, passed to the trip form's new-place coordinates
-   *  (`coordinateEntry`). */
+  /** What the map shows now, where a short grid reference in the trip form's
+   *  new place reads (`PositionField`). */
   mapView?: LonLatBox | null;
   /** Leave the (now-empty) page after a delete rather than dead-ending. */
   onAfterDelete: () => void;

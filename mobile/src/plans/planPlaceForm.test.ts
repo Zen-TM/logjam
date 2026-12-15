@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   itemFieldDefs,
   newPlaceWords,
+  PLACE_FORM,
+  positionWords,
   SYSTEM_PLACE_TYPE_IDS,
 } from "@logjam/shared";
 import { addNewPlaceToPlan, placeFormProblem } from "./planPlaceForm";
@@ -17,11 +19,21 @@ const marker = SYSTEM_PLACE_TYPE_IDS.marker;
 const at = { latitude: -33.5, longitude: 150.4 };
 
 describe("placeFormProblem", () => {
-  // Mutation: stop requiring coordinates, and a blank position is sent.
-  it("is null for a picked point and names a missing one", () => {
+  // Mutation: stop asking `itemPositionProblem`, and a blank or unreadable
+  // position is sent, or the API's "Enter a latitude." stands in for the
+  // Position field's own sentence.
+  it("is null for a picked point and names a missing or unreadable position", () => {
     const defs = itemFieldDefs({ placeTypeId: marker });
     expect(placeFormProblem(newPlaceWords(marker, at), defs)).toBeNull();
-    expect(placeFormProblem(newPlaceWords(marker), defs)).toMatch(/Latitude/);
+    expect(placeFormProblem(newPlaceWords(marker), defs)).toBe(
+      PLACE_FORM.copy.positionMissing,
+    );
+    expect(
+      placeFormProblem(
+        { ...newPlaceWords(marker), ...positionWords("-33.5", null) },
+        defs,
+      ),
+    ).toBe(PLACE_FORM.copy.positionLonely);
   });
 
   // Mutation: drop the elevation check, and "abc" reaches the API as NaN.

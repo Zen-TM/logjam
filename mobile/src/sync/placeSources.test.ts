@@ -152,8 +152,7 @@ describe("a place's source links", () => {
     const seeded = {
       name: "n",
       altNames: "",
-      latitude: "",
-      longitude: "",
+      position: "",
       notes: "",
       placeTypeId: TYPE,
       fieldValues: { grade: "3" },
@@ -169,7 +168,6 @@ describe("a place's source links", () => {
         longitude: null,
         notes: null,
       },
-      touched: { latitude: false, longitude: false },
       current: place as NonNullable<typeof place>,
       typeFieldDefs: [],
       sourcesPatch: result.patch,

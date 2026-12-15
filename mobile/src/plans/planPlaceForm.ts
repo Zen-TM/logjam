@@ -2,6 +2,7 @@
 // place sheet (`PlanPlaceFields.tsx` draws both).
 import {
   ITEM_ATTR,
+  itemPositionProblem,
   lengthFromInput,
   newPlaceFromWords,
   SYSTEM_FIELD_DEFS,
@@ -22,6 +23,8 @@ export function placeFormProblem(
   values: ItemWords,
   defs: TripLogCustomFieldDef[],
 ): string | null {
+  const unplaced = itemPositionProblem(values);
+  if (unplaced) return unplaced;
   const attrs = Object.fromEntries(
     defs.map((def) => [def.key, values[ITEM_ATTR + def.key] ?? ""]),
   );

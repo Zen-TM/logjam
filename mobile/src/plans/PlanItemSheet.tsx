@@ -19,6 +19,7 @@ import {
   messageFromError,
   planItemDeleteConfirm,
   planItemVerbs,
+  pointBox,
   tripPlanAdoptTheirs,
   tripPlanInPlanNow,
   tripPlanSetAsideRows,
@@ -31,8 +32,6 @@ import {
   type TripPlanRole,
   displayUnits,
   t,
-  coordinateBox,
-  settleCoordinates,
 } from "@logjam/shared";
 
 import { unavailableReasonText } from "../auth/capabilities";
@@ -170,22 +169,16 @@ export function PlanItemSheet({
     if (id === "delete") confirmDelete(target);
   };
 
-  const view = opened ? coordinateBox(opened) : null;
-
   async function submit(target: TripPlanItem) {
     // The list the form draws (`attrDefs`), checked here and handed to the
     // patch: the plan may have moved the place since `seen` was fetched.
     const defs = target.kind === "place" ? itemFieldDefs(target) : [];
-    const settled =
-      target.kind === "place" ? settleCoordinates(values, view) : null;
-    const now = settled ? { ...values, ...settled } : values;
-    if (settled) setValues(now);
     if (target.kind === "place") {
-      const problem = placeFormProblem(now, defs);
+      const problem = placeFormProblem(values, defs);
       if (problem) return setError(problem);
     }
     const base = seen ?? target;
-    const patch = itemPatch(base, now, defs);
+    const patch = itemPatch(base, values, defs);
     if (!patch) return onClose();
     setBusy(true);
     try {
@@ -318,8 +311,9 @@ export function PlanItemSheet({
                 defs={attrDefs}
                 set={set}
                 onPickDate={setDateKey}
+                // A short grid reference reads at the point the form opened with.
+                reference={pointBox(item.longitude, item.latitude)}
                 theirs={theirs}
-                view={view}
               />
               {item?.kind === "place" &&
               tripPlanSetAsideRows(item).length > 0 ? (

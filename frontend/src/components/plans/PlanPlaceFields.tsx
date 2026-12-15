@@ -5,32 +5,35 @@ import {
   customFieldDisplayLabel,
   ITEM_ATTR,
   itemElevationLabel,
-  LATITUDE_RANGE,
-  LONGITUDE_RANGE,
+  positionWords,
   TRIP_PLAN_PAGE,
   type ItemWords,
-  type TripLogCustomFieldDef,
   type LonLatBox,
+  type TripLogCustomFieldDef,
 } from "@logjam/shared";
-import { NumberField, SectionHeader, TextArea, TextField } from "../../ui";
+import {
+  NumberField,
+  PositionField,
+  SectionHeader,
+  TextArea,
+  TextField,
+} from "../../ui";
 import CustomFieldInput from "../dialogs/CustomFieldInput";
 import classes from "./plans.module.css";
 
 const copy = TRIP_PLAN_PAGE.copy;
-const LATITUDE = { min: LATITUDE_RANGE.min, max: LATITUDE_RANGE.max };
-const LONGITUDE = { min: LONGITUDE_RANGE.min, max: LONGITUDE_RANGE.max };
-
 export default function PlanPlaceFields({
   values,
   defs,
   asked,
   set,
+  reference,
   theirsHint = () => undefined,
-  view = null,
 }: {
   values: ItemWords;
-  /** The point the form opened with, where a typed short reference reads. */
-  view?: LonLatBox | null;
+  /** Where a short grid reference in the position reads: the point the form
+   *  opened with. */
+  reference: LonLatBox | null;
   defs: TripLogCustomFieldDef[];
   /** A Save was tried: show what is wrong. */
   asked: boolean;
@@ -46,28 +49,14 @@ export default function PlanPlaceFields({
         onChange={(event) => set({ altNames: event.target.value })}
         hint={theirsHint("altNames") ?? copy.itemAlsoKnownAsHint}
       />
-      <div className={classes.pair}>
-        <NumberField
-          label={copy.itemLatitude}
-          required
-          value={values.latitude}
-          onChange={(latitude) => set({ latitude })}
-          coordinate={{ axis: "latitude", fields: values, view, onPair: set }}
-          constraints={LATITUDE}
-          showError={asked}
-          hint={theirsHint("latitude")}
-        />
-        <NumberField
-          label={copy.itemLongitude}
-          required
-          value={values.longitude}
-          onChange={(longitude) => set({ longitude })}
-          coordinate={{ axis: "longitude", fields: values, view, onPair: set }}
-          constraints={LONGITUDE}
-          showError={asked}
-          hint={theirsHint("longitude")}
-        />
-      </div>
+      <PositionField
+        required
+        value={values.position}
+        onChange={(text) => set(positionWords(text, reference))}
+        reference={reference}
+        showError={asked}
+        hint={theirsHint("position")}
+      />
       <NumberField
         label={itemElevationLabel()}
         value={values.elevation}

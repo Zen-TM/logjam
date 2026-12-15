@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { parseCoordinates } from "@logjam/shared";
 import { FieldBeside, NumberField } from "./TextField";
 
 afterEach(cleanup);
@@ -38,69 +37,6 @@ describe("NumberField", () => {
     expect(
       screen.getByText("Latitude must be between -90 and 90."),
     ).toBeTruthy();
-  });
-});
-
-describe("NumberField coordinate", () => {
-  const OVER_SYDNEY = { west: 151, south: -34, east: 151.4, north: -33.6 };
-  const coordinateField = (text: string, onPair: (p: unknown) => void) => (
-    <NumberField
-      label="Latitude"
-      value={text}
-      onChange={() => {}}
-      constraints={{ min: -90, max: 90 }}
-      coordinate={{
-        axis: "latitude",
-        fields: { latitude: text, longitude: "" },
-        view: OVER_SYDNEY,
-        onPair,
-      }}
-    />
-  );
-
-  // Mutation: drop the blur read (the `enterCoordinate` in `onBlur`), and a
-  // typed grid reference stays in the latitude field.
-  it("fills both fields from a grid reference when it is left, not as it is typed", () => {
-    const pairs: unknown[] = [];
-    const { rerender } = render(coordinateField("", (p) => pairs.push(p)));
-    const input = screen.getByLabelText("Latitude");
-    fireEvent.change(input, { target: { value: "MGA4671" } });
-    expect(pairs).toEqual([]);
-    rerender(coordinateField("MGA467143", (p) => pairs.push(p)));
-    fireEvent.blur(input);
-    const want = parseCoordinates("MGA467143", OVER_SYDNEY)!;
-    expect(pairs).toEqual([
-      {
-        latitude: String(Number(want.lat.toFixed(6))),
-        longitude: String(Number(want.lon.toFixed(6))),
-      },
-    ]);
-  });
-  // Mutation: have the blur write the field's text back (call `onChange`, or
-  // `onPair` with unchanged text), and leaving an empty or invalid field
-  // clears the plan dialogs' save error and asked-gated errors.
-  it("changes nothing when it is left holding no point", () => {
-    const calls: unknown[] = [];
-    const field = (text: string) => (
-      <NumberField
-        label="Latitude"
-        value={text}
-        onChange={(v) => calls.push(v)}
-        constraints={{ min: -90, max: 90 }}
-        coordinate={{
-          axis: "latitude",
-          fields: { latitude: text, longitude: "" },
-          view: OVER_SYDNEY,
-          onPair: (p) => calls.push(p),
-        }}
-      />
-    );
-    for (const text of ["", "-33.6", "abc", "GR 12"]) {
-      const { unmount } = render(field(text));
-      fireEvent.blur(screen.getByLabelText("Latitude"));
-      unmount();
-    }
-    expect(calls).toEqual([]);
   });
 });
 

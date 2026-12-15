@@ -17,9 +17,8 @@ import {
   SYSTEM_PLACE_TYPES,
   t,
   TRIP_PLAN_PAGE,
-  type ItemWords,
   pointBox,
-  settleCoordinates,
+  type ItemWords,
 } from "@logjam/shared";
 
 import { unavailableReasonText } from "../auth/capabilities";
@@ -80,8 +79,8 @@ export function PlanNewPlaceSheet({
       setError(null);
     }
   }
-  const view = at ? pointBox(at.longitude, at.latitude) : null;
   const defs = newPlaceFieldDefs(typeId, values);
+  const reference = at ? pointBox(at.longitude, at.latitude) : null;
   const dirty = at != null && !sameValue(values, newPlaceWords(typeId, at));
 
   const set = (next: Record<string, string>) => {
@@ -90,17 +89,14 @@ export function PlanNewPlaceSheet({
   };
 
   async function submit() {
-    const settled = settleCoordinates(values, view);
-    const now = settled ? { ...values, ...settled } : values;
-    if (settled) setValues(now);
     const problem =
-      now.name.trim() === ""
+      values.name.trim() === ""
         ? PLACE_FORM.copy.nameMissing
-        : placeFormProblem(now, defs);
+        : placeFormProblem(values, defs);
     if (problem) return setError(problem);
     setBusy(true);
     try {
-      await addNewPlaceToPlan(planId, typeId, now);
+      await addNewPlaceToPlan(planId, typeId, values);
       onAdded();
     } catch (err) {
       console.error(err);
@@ -172,7 +168,7 @@ export function PlanNewPlaceSheet({
             defs={defs}
             set={set}
             onPickDate={setDateKey}
-            view={view}
+            reference={reference}
           />
         </FormStack>
       )}

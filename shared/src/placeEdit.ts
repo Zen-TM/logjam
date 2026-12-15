@@ -16,8 +16,8 @@ export type PlaceFormValues = {
   name: string;
   /** Comma separated, as typed. */
   altNames: string;
-  latitude: string;
-  longitude: string;
+  /** The Position field's text (`readPosition`). */
+  position: string;
   notes: string;
   placeTypeId: string;
   fieldValues: Record<string, string>;
@@ -83,30 +83,24 @@ export function placeEditChanges(args: {
     longitude: number | null;
     notes: string | null;
   };
-  /** Whether the user typed in each coordinate since the form opened. */
-  touched: { latitude: boolean; longitude: boolean };
   /** The place as it is now. */
   current: { latitude: number; longitude: number; fieldValues: unknown };
   typeFieldDefs: readonly TripLogCustomFieldDef[];
   /** What `sourcesPatch` made of the form's sources. */
   sourcesPatch: Record<string, unknown>;
 }): PlaceEditChanges {
-  const { seeded, form, parsed, touched, current } = args;
+  const { seeded, form, parsed, current } = args;
   const changes: PlaceEditChanges = {};
   if (form.name !== seeded.name) changes.name = parsed.name;
   if (form.altNames !== seeded.altNames) changes.altNames = parsed.altNames;
-  if (
-    touched.latitude &&
-    parsed.latitude != null &&
-    parsed.latitude !== current.latitude
-  )
-    changes.latitude = parsed.latitude;
-  if (
-    touched.longitude &&
-    parsed.longitude != null &&
-    parsed.longitude !== current.longitude
-  )
-    changes.longitude = parsed.longitude;
+  // The point moves only when the text was changed: reading it back would
+  // round a stored position the user never touched.
+  if (form.position !== seeded.position) {
+    if (parsed.latitude != null && parsed.latitude !== current.latitude)
+      changes.latitude = parsed.latitude;
+    if (parsed.longitude != null && parsed.longitude !== current.longitude)
+      changes.longitude = parsed.longitude;
+  }
   if (form.notes !== seeded.notes) changes.notes = parsed.notes;
   if (form.placeTypeId !== seeded.placeTypeId)
     changes.placeTypeId = form.placeTypeId;

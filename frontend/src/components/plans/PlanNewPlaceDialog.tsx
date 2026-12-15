@@ -7,6 +7,7 @@ import {
   newPlaceFieldDefs,
   newPlaceFromWords,
   newPlaceWords,
+  pointBox,
   retypePlaceWords,
   SYSTEM_PLACE_TYPE_IDS,
   SYSTEM_PLACE_TYPES,
@@ -14,8 +15,6 @@ import {
   t,
   TRIP_PLAN_PAGE,
   type ItemWords,
-  settleCoordinates,
-  pointBox,
 } from "@logjam/shared";
 import { Button, ChipRail, Dialog, ErrorBanner, TextField } from "../../ui";
 import { messageFromError } from "../../errors/messageFromError";
@@ -47,8 +46,8 @@ export default function PlanNewPlaceDialog({
   const [asked, setAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const view = pointBox(at.longitude, at.latitude);
   const defs = newPlaceFieldDefs(typeId, values);
+  const reference = pointBox(at.longitude, at.latitude);
   const dirty = !sameValue(values, newPlaceWords(typeId, at));
 
   const set = (next: Record<string, string>) => {
@@ -63,16 +62,13 @@ export default function PlanNewPlaceDialog({
   };
 
   async function submit() {
-    const settled = settleCoordinates(values, view);
-    const now = settled ? { ...values, ...settled } : values;
-    if (settled) setValues(now);
     setAsked(true);
-    if (placeDetailsInvalid(now, defs)) return;
+    if (placeDetailsInvalid(values, defs)) return;
     setBusy(true);
     try {
       await addPlanItem(planId, {
         kind: "place",
-        new: newPlaceFromWords(typeId, now),
+        new: newPlaceFromWords(typeId, values),
       });
       onSaved();
     } catch (err) {
@@ -137,7 +133,7 @@ export default function PlanNewPlaceDialog({
           defs={defs}
           asked={asked}
           set={set}
-          view={view}
+          reference={reference}
         />
         {error && <ErrorBanner message={error} />}
       </form>

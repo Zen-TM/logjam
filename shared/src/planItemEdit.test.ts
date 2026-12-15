@@ -8,6 +8,8 @@ import {
   newPlaceFieldDefs,
   newPlaceFromWords,
   newPlaceWords,
+  positionWords,
+  itemPositionProblem,
   retypePlaceWords,
   type ItemWords,
 } from "./planItemEdit.js";
@@ -292,6 +294,7 @@ describe("retypePlaceWords", () => {
       notes: "Fills in March",
       altNames: "The drop",
       elevation: "412",
+      position: "-33.5, 150.4",
       latitude: String(at.latitude),
       longitude: String(at.longitude),
     });
@@ -348,5 +351,61 @@ describe("a place made in a plan, where the form is typed", () => {
     } finally {
       setDisplayUnits("metric");
     }
+  });
+});
+
+describe("a plan place's Position words", () => {
+  const OVER_SYDNEY = { west: 151, south: -34, east: 151.4, north: -33.6 };
+
+  // Mutation: leave the latitude and longitude words as they were when the text
+  // changes, and the attributes by region and the patch follow the old point.
+  it("sets the point the text reads as, rounded, and blanks it while it does not read", () => {
+    expect(positionWords("-33.5000001, 150.25", null)).toEqual({
+      position: "-33.5000001, 150.25",
+      latitude: "-33.5",
+      longitude: "150.25",
+    });
+    expect(positionWords("-33.5", null)).toEqual({
+      position: "-33.5",
+      latitude: "",
+      longitude: "",
+    });
+  });
+
+  // Mutation: read a short reference without the reference, and it never
+  // reads in a plan form.
+  it("reads a short reference against the reference it is given", () => {
+    expect(positionWords("GR 441 103", null).latitude).toBe("");
+    expect(positionWords("GR 441 103", OVER_SYDNEY).latitude).not.toBe("");
+  });
+
+  // Mutation: send the patch from the text alone, so an untouched form
+  // rounds a stored point; or never from the text, so a typed position is lost.
+  it("moves a place by the words the text set, and leaves an untouched one", () => {
+    const stored = { ...place, latitude: -33.5000004, longitude: 150.25 };
+    expect(patchOf(stored, itemWords(stored))).toBeNull();
+    expect(
+      patchOf(stored, {
+        ...itemWords(stored),
+        ...positionWords("-34, 151", null),
+      })?.position,
+    ).toEqual({
+      from: { latitude: -33.5000004, longitude: 150.25 },
+      to: { latitude: -34, longitude: 151 },
+    });
+  });
+
+  // Mutation: say nothing for text that does not read, and a form saves.
+  it("says what is wrong with a position that does not read, and nothing otherwise", () => {
+    const words = (text: string) => ({
+      ...newPlaceWords(SYSTEM_PLACE_TYPE_IDS.marker),
+      ...positionWords(text, null),
+    });
+    expect(itemPositionProblem(words(""))).toBe("Enter a position.");
+    expect(itemPositionProblem(words("-33.5"))).toBe(
+      "Add the longitude after a comma.",
+    );
+    expect(itemPositionProblem(words("here"))).toMatch(/^Can't read that/);
+    expect(itemPositionProblem(words("-33.5, 150.25"))).toBeNull();
   });
 });

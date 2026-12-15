@@ -24,14 +24,11 @@ import {
   setFieldValues as withFieldValues,
   SYSTEM_PLACE_TYPE_IDS,
   placeFormDefs,
-  LATITUDE_RANGE,
-  LONGITUDE_RANGE,
   isSystemFieldDef,
-  isValidLatitude,
-  isValidLongitude,
-  coordinateNumber,
-  settleCoordinates,
   pointBox,
+  positionText,
+  readPosition,
+  type LonLatBox,
   PLACE_PAGE,
   displayUnits,
   t,
@@ -42,9 +39,7 @@ import {
   sourceRows,
   sourcesPatch,
   type SourceRow,
-  type LonLatBox,
 } from "@logjam/shared";
-import type { NumericFieldConstraints } from "../../numberInput";
 import type { TPlace, TPlaceType } from "../../placeUtils";
 import {
   updatePlace,
@@ -67,7 +62,7 @@ import {
   ChipRail,
   Dialog,
   IconButton,
-  NumberField,
+  PositionField,
   SectionHeader,
   TextArea,
   TextField,
@@ -75,18 +70,6 @@ import {
   FieldBeside,
 } from "../../ui";
 import classes from "./PlaceDialog.module.css";
-
-/** A typed coordinate that parses, else null: the position is not known yet. */
-const finiteOrNull = (value: number) => (Number.isFinite(value) ? value : null);
-
-const LAT_CONSTRAINTS: NumericFieldConstraints = {
-  min: LATITUDE_RANGE.min,
-  max: LATITUDE_RANGE.max,
-};
-const LNG_CONSTRAINTS: NumericFieldConstraints = {
-  min: LONGITUDE_RANGE.min,
-  max: LONGITUDE_RANGE.max,
-};
 
 /**
  * A place: what it is, where it is, and what this type of place records.
@@ -144,23 +127,22 @@ function PlaceDialog({
   /** Create mode only: the spot the form opens on ("Add a place here"), so the
    *  coordinates are already in and the user names it. */
   initialCoords?: { latitude: number; longitude: number } | null;
-  /** What the map shows now, where a grid reference with no zone is read when
-   *  the fields hold no point yet. Null from the panels, which do not hold it. */
+  /** What the map shows now, where a short grid reference reads in an add.
+   *  Null where the caller does not hold it. */
   mapView?: LonLatBox | null;
 }) {
   const isEdit = place != null;
-  // A typed short reference replaces the number it was typed over, so an edit
-  // reads it against the point the form opened with, an add against the map.
-  const pointOrMap = place
-    ? pointBox(place.longitude, place.latitude)
-    : mapView;
 
   const toast = useToast();
   const formId = useId();
   const [name, setName] = useState("");
   const [altNames, setAltNames] = useState("");
-  const [latitude, setLatitude] = useState("");
-  const [longitude, setLongitude] = useState("");
+  const [position, setPosition] = useState("");
+  // A short grid reference reads where the form is: an edit at the point it
+  // opened with, an add at the map it came from.
+  const reference = place ? pointBox(place.longitude, place.latitude) : mapView;
+  const read = readPosition(position, reference);
+  const point = "error" in read ? null : read;
   const [notes, setNotes] = useState("");
   const [sources, setSources] = useState<SourceRow[]>([]);
   // The one Link that refused the save, under its own field.
@@ -187,8 +169,8 @@ function PlaceDialog({
   const typeFieldDefs = placeFormDefs(
     customFieldDefs,
     placeTypeId,
-    finiteOrNull(coordinateNumber(longitude)),
-    finiteOrNull(coordinateNumber(latitude)),
+    point?.longitude ?? null,
+    point?.latitude ?? null,
     place?.fieldValues,
     fieldValues,
   );
@@ -291,8 +273,7 @@ function PlaceDialog({
     setSeededUnits(displayUnits());
     let initialName: string;
     let initialAltNames: string;
-    let initialLatitude: string;
-    let initialLongitude: string;
+    let initialPosition: string;
     let initialNotes: string;
     let initialSources: SourceRow[];
     let initialFieldValues: Record<string, string>;
@@ -305,8 +286,7 @@ function PlaceDialog({
     if (place) {
       initialName = place.name;
       initialAltNames = place.altNames.join(", ");
-      initialLatitude = String(place.latitude);
-      initialLongitude = String(place.longitude);
+      initialPosition = positionText(place.latitude, place.longitude);
       initialNotes = place.notes ?? "";
       initialSources = sourceRows(place.fieldValues);
       // Existing field values as strings — the grades among them, which is
@@ -320,9 +300,8 @@ function PlaceDialog({
     } else {
       initialName = "";
       initialAltNames = "";
-      initialLatitude = initialCoords ? initialCoords.latitude.toFixed(6) : "";
-      initialLongitude = initialCoords
-        ? initialCoords.longitude.toFixed(6)
+      initialPosition = initialCoords
+        ? positionText(initialCoords.latitude, initialCoords.longitude)
         : "";
       initialNotes = "";
       initialSources = [];
@@ -330,8 +309,7 @@ function PlaceDialog({
     }
     setName(initialName);
     setAltNames(initialAltNames);
-    setLatitude(initialLatitude);
-    setLongitude(initialLongitude);
+    setPosition(initialPosition);
     setNotes(initialNotes);
     setSources(initialSources);
     setFieldValues(initialFieldValues);
@@ -339,8 +317,7 @@ function PlaceDialog({
     setSeeded({
       name: initialName,
       altNames: initialAltNames,
-      latitude: initialLatitude,
-      longitude: initialLongitude,
+      position: initialPosition,
       notes: initialNotes,
       sources: initialSources,
       fieldValues: initialFieldValues,
@@ -384,8 +361,7 @@ function PlaceDialog({
       JSON.stringify({
         name,
         altNames,
-        latitude,
-        longitude,
+        position,
         notes,
         sources,
         fieldValues,
@@ -412,30 +388,15 @@ function PlaceDialog({
     if (draftPlaceId) return Promise.resolve(draftPlaceId);
     if (draftPromiseRef.current) return draftPromiseRef.current;
 
-    const parsedLat = coordinateNumber(latitude);
-    const parsedLng = coordinateNumber(longitude);
-    if (
-      !name.trim() ||
-      !latitude ||
-      !longitude ||
-      isNaN(parsedLat) ||
-      isNaN(parsedLng)
-    ) {
+    if (!name.trim() || !point) {
       return Promise.reject(
-        new Error("Enter a name and location before adding media."),
-      );
-    }
-    if (!isValidLatitude(parsedLat) || !isValidLongitude(parsedLng)) {
-      return Promise.reject(
-        new Error(
-          "Enter a valid location (latitude -90 to 90, longitude -180 to 180) before adding media.",
-        ),
+        new Error("Enter a name and a position before adding media."),
       );
     }
     const promise = createPlace({
       name: name.trim(),
-      latitude: parsedLat,
-      longitude: parsedLng,
+      latitude: point.latitude,
+      longitude: point.longitude,
       // A media draft is always a new place, so it takes whatever type the
       // picker is showing.
       placeTypeId,
@@ -498,8 +459,7 @@ function PlaceDialog({
   function handlePickCoords() {
     setPicking(true);
     onPickCoords((lat, lng) => {
-      setLatitude(String(lat));
-      setLongitude(String(lng));
+      setPosition(positionText(lat, lng));
     });
   }
 
@@ -517,26 +477,13 @@ function PlaceDialog({
     setError(null);
     setSourceError(null);
     try {
-      const settled = settleCoordinates({ latitude, longitude }, pointOrMap);
-      if (settled) {
-        setLatitude(settled.latitude);
-        setLongitude(settled.longitude);
-      }
-      const { latitude: lat, longitude: lng } = settled ?? {
-        latitude,
-        longitude,
-      };
-      const parsedLat = coordinateNumber(lat);
-      const parsedLng = coordinateNumber(lng);
-
       // Every check runs, so one press lights every bad field. Scoped to the
       // attributes this form showed: a field it did not render cannot have an
       // invalid value the user could go and fix.
       setShowFieldErrors(true);
       const invalid =
         !name.trim() ||
-        !isValidLatitude(parsedLat) ||
-        !isValidLongitude(parsedLng) ||
+        !point ||
         typeFieldDefs.some(
           (def) => customFieldValueError(def, getFieldValue(def.key)) != null,
         );
@@ -581,8 +528,9 @@ function PlaceDialog({
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean),
-        latitude: parsedLat,
-        longitude: parsedLng,
+        // Non-null by the check above.
+        latitude: point!.latitude,
+        longitude: point!.longitude,
         placeTypeId,
         notes: notes || null,
         fieldValues: withFieldValues(place?.fieldValues ?? {}, fieldPatch),
@@ -591,8 +539,7 @@ function PlaceDialog({
       const form: PlaceFormValues = {
         name,
         altNames,
-        latitude: lat,
-        longitude: lng,
+        position,
         notes,
         placeTypeId,
         fieldValues,
@@ -606,10 +553,6 @@ function PlaceDialog({
           seeded: was,
           form,
           parsed: data,
-          touched: {
-            latitude: lat !== was.latitude,
-            longitude: lng !== was.longitude,
-          },
           current: place,
           typeFieldDefs,
           sourcesPatch: sourcesResult.patch,
@@ -782,45 +725,11 @@ function PlaceDialog({
       <>
         <div className={classes.field}>
           <div className={classes.coordinates}>
-            <NumberField
-              label={PLACE_FORM.copy.latitude}
+            <PositionField
               className={classes.grow}
-              value={latitude}
-              onChange={setLatitude}
-              coordinate={{
-                axis: "latitude",
-                fields: { latitude, longitude },
-                view: pointOrMap,
-                onPair: (pair) => {
-                  setLatitude(pair.latitude);
-                  setLongitude(pair.longitude);
-                },
-              }}
-              constraints={LAT_CONSTRAINTS}
-              emptyError={PLACE_FORM.copy.latitudeMissing}
-              invalidError={PLACE_FORM.copy.latitudeInvalid}
-              showError={showFieldErrors}
-              required
-              requiredMark
-              reserveError
-            />
-            <NumberField
-              label={PLACE_FORM.copy.longitude}
-              className={classes.grow}
-              value={longitude}
-              onChange={setLongitude}
-              coordinate={{
-                axis: "longitude",
-                fields: { latitude, longitude },
-                view: pointOrMap,
-                onPair: (pair) => {
-                  setLatitude(pair.latitude);
-                  setLongitude(pair.longitude);
-                },
-              }}
-              constraints={LNG_CONSTRAINTS}
-              emptyError={PLACE_FORM.copy.longitudeMissing}
-              invalidError={PLACE_FORM.copy.longitudeInvalid}
+              value={position}
+              onChange={setPosition}
+              reference={reference}
               showError={showFieldErrors}
               required
               requiredMark
@@ -837,7 +746,6 @@ function PlaceDialog({
               </Button>
             </FieldBeside>
           </div>
-          <p className={classes.hint}>{PLACE_FORM.copy.coordinatesHint}</p>
         </div>
       </>
     ),
