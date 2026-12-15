@@ -5,6 +5,7 @@ import {
   itemPositionProblem,
   lengthFromInput,
   newPlaceFromWords,
+  PLACE_FORM,
   SYSTEM_FIELD_DEFS,
   validatePlacePayload,
   type ItemWords,
@@ -17,14 +18,14 @@ import { afterPlanWrite } from "./plansCache";
 
 const blank = (text: string) => text.trim() === "";
 
-/** The sentence for what is wrong with a place's position, elevation or
- *  attributes, or null when it can be sent. */
+/** The banner's sentence for what is wrong with a place's position, elevation
+ *  or attributes, or null when it can be sent. The Position field says its own
+ *  problem under it, so for that the banner only points there. */
 export function placeFormProblem(
   values: ItemWords,
   defs: TripLogCustomFieldDef[],
 ): string | null {
-  const unplaced = itemPositionProblem(values);
-  if (unplaced) return unplaced;
+  if (itemPositionProblem(values)) return PLACE_FORM.copy.fixFields;
   const attrs = Object.fromEntries(
     defs.map((def) => [def.key, values[ITEM_ATTR + def.key] ?? ""]),
   );

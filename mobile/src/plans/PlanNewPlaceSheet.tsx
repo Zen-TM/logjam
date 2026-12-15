@@ -17,7 +17,6 @@ import {
   SYSTEM_PLACE_TYPES,
   t,
   TRIP_PLAN_PAGE,
-  itemPositionProblem,
   pointBox,
   type ItemWords,
 } from "@logjam/shared";
@@ -95,10 +94,8 @@ export function PlanNewPlaceSheet({
 
   async function submit() {
     setAsked(true);
-    // The Position says its own problem under it; the banner only points there.
-    const problem = itemPositionProblem(values)
-      ? PLACE_FORM.copy.fixFields
-      : values.name.trim() === ""
+    const problem =
+      values.name.trim() === ""
         ? PLACE_FORM.copy.nameMissing
         : placeFormProblem(values, defs);
     if (problem) return setError(problem);

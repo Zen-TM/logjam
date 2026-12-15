@@ -13,8 +13,6 @@ import {
   ApiError,
   itemFieldDefs,
   itemPatch,
-  itemPositionProblem,
-  PLACE_FORM,
   itemWordGroups,
   itemWords,
   ITEM_ATTR,
@@ -186,10 +184,7 @@ export function PlanItemSheet({
     const defs = target.kind === "place" ? itemFieldDefs(target) : [];
     if (target.kind === "place") {
       setAsked(true);
-      // The Position says its own problem under it; the banner only points there.
-      const problem = itemPositionProblem(values)
-        ? PLACE_FORM.copy.fixFields
-        : placeFormProblem(values, defs);
+      const problem = placeFormProblem(values, defs);
       if (problem) return setError(problem);
     }
     const base = seen ?? target;

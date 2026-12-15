@@ -21,19 +21,19 @@ const at = { latitude: -33.5, longitude: 150.4 };
 describe("placeFormProblem", () => {
   // Mutation: stop asking `itemPositionProblem`, and a blank or unreadable
   // position is sent, or the API's "Enter a latitude." stands in for the
-  // Position field's own sentence.
-  it("is null for a picked point and names a missing or unreadable position", () => {
+  // banner's pointer to the Position field (which says its own problem).
+  it("is null for a picked point and points to a missing or unreadable position", () => {
     const defs = itemFieldDefs({ placeTypeId: marker });
     expect(placeFormProblem(newPlaceWords(marker, at), defs)).toBeNull();
     expect(placeFormProblem(newPlaceWords(marker), defs)).toBe(
-      PLACE_FORM.copy.positionMissing,
+      PLACE_FORM.copy.fixFields,
     );
     expect(
       placeFormProblem(
         { ...newPlaceWords(marker), ...positionWords("-33.5", null) },
         defs,
       ),
-    ).toBe(PLACE_FORM.copy.positionLonely);
+    ).toBe(PLACE_FORM.copy.fixFields);
   });
 
   // Mutation: drop the elevation check, and "abc" reaches the API as NaN.
