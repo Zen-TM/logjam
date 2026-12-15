@@ -55,6 +55,9 @@ describe("Position fields", () => {
 
   // A short grid reference reads where the form is: an edit at the point it
   // opened with, an add at the map (MapScreen hands the sheet its viewport).
+  // Mutation: delete `mapView={viewportBbox}` from MapScreen (or the same prop
+  // from PlacesScreen), and a short reference typed into
+  // a new place reads against nothing, so it is refused.
   it("read a short reference against the form's point or the map", () => {
     expect(squash("map/MapScreen.tsx")).toContain("mapView={viewportBbox}");
     expect(squash("places/PlaceEditSheet.tsx")).toContain(
@@ -68,6 +71,11 @@ describe("Position fields", () => {
     );
     expect(squash("places/PlaceEditSheet.tsx")).toContain(
       "reference={reference}",
+    );
+    // The Places page opens the sheet for a new place with no map beside it: it
+    // hands over the map's last view (or the home region's).
+    expect(squash("places/PlacesScreen.tsx")).toContain(
+      "mapView={mapViewNow()}",
     );
   });
 });

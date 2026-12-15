@@ -75,6 +75,10 @@ export function placeEditChanges(args: {
   /** The form as it opened, and as it is now. */
   seeded: PlaceFormValues;
   form: PlaceFormValues;
+  /** Whether the user typed in (or picked) the Position since the form
+   *  opened. Not "the text differs from the seed": typing the seeded text back
+   *  after a sync moved the place is still the user's move. */
+  positionTouched: boolean;
   /** The form read: a coordinate is null while it is not a number. */
   parsed: {
     name: string;
@@ -89,13 +93,13 @@ export function placeEditChanges(args: {
   /** What `sourcesPatch` made of the form's sources. */
   sourcesPatch: Record<string, unknown>;
 }): PlaceEditChanges {
-  const { seeded, form, parsed, current } = args;
+  const { seeded, form, parsed, current, positionTouched } = args;
   const changes: PlaceEditChanges = {};
   if (form.name !== seeded.name) changes.name = parsed.name;
   if (form.altNames !== seeded.altNames) changes.altNames = parsed.altNames;
-  // The point moves only when the text was changed: reading it back would
-  // round a stored position the user never touched.
-  if (form.position !== seeded.position) {
+  // The point moves only when the user touched the text: reading it back would
+  // round a stored position they never touched.
+  if (positionTouched) {
     if (parsed.latitude != null && parsed.latitude !== current.latitude)
       changes.latitude = parsed.latitude;
     if (parsed.longitude != null && parsed.longitude !== current.longitude)

@@ -60,6 +60,8 @@ describe("Position fields", () => {
   // opened with, an add at the map. The plan dialogs hand their point, App
   // hands the map's bounds down to each dialog and, through SidebarPanel, to
   // the panels that mount a trip form.
+  // Mutation: delete `reference={mapView}` from a form's PositionField, and a
+  // short reference typed there reads against nothing, so it is refused.
   it("read a short reference against the form's point or the map", () => {
     const count = (f: string, pattern: RegExp) =>
       squash(f).match(pattern)?.length ?? 0;

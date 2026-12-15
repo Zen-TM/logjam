@@ -15,7 +15,12 @@
 // PRIVACY: rows carry names, grades, tallies — never coordinates or any derived
 // location detail (shared/DESIGN.md §13). Nothing here is logged, and the failure paths
 // print our own copy rather than an error string that might embed a place name.
-import { gradeSystemOfView, numericFieldValue, t } from "@logjam/shared";
+import {
+  gradeSystemOfView,
+  numericFieldValue,
+  pointBox,
+  t,
+} from "@logjam/shared";
 import {
   Fragment,
   memo,
@@ -77,6 +82,7 @@ import {
 import type { MirrorPlace } from "../sync/mirrorStore";
 import { useConnectivity } from "../map/connectivity";
 import { readLastMapCamera } from "../map/lastCamera";
+import { homeView } from "../map/mapChrome";
 import { readRegions } from "../regionsPreference";
 import {
   useMirrorPlaces,
@@ -160,6 +166,11 @@ const readGradeSystem = () =>
   gradeSystemOfView(readLastMapCamera()?.center ?? null, {
     regions: readRegions(),
   });
+
+/** Where a short grid reference typed into a new place reads: the map as it
+ *  was last looking, else the account's opening view. */
+const mapViewNow = () =>
+  pointBox(...(readLastMapCamera()?.center ?? homeView(readRegions()).center));
 
 export function PlacesScreen({
   onOpenPlace,
@@ -958,6 +969,7 @@ export function PlacesScreen({
         onPickOnMap={openPicker}
         pickedCoords={pickedCoords}
         resuming={resumingEdit}
+        mapView={mapViewNow()}
         onClose={() => {
           setEditing(null);
           // The round trip is over: the next open seeds from scratch again.

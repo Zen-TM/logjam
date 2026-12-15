@@ -11,6 +11,7 @@ import {
   formatFieldValue,
   itemFieldDefs,
   itemPatch,
+  itemWordGroups,
   itemWords,
   pointBox,
   sameValue,
@@ -81,7 +82,14 @@ export default function PlanItemEditDialog({
 
   const current = item ? itemWords(item) : null;
   if (item && current && !sameValue(item, seen)) {
-    setValues(tripPlanAdoptTheirs(itemWords(seen), values, current).values);
+    setValues(
+      tripPlanAdoptTheirs(
+        itemWords(seen),
+        values,
+        current,
+        itemWordGroups(seen),
+      ).values,
+    );
     setSeen(item);
     setMoved(true);
   }

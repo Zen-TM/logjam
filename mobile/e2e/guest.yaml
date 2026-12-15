@@ -39,10 +39,8 @@ appId: earth.logjam.gps
 - assertVisible: "Canyon"
 - tapOn: "Name"
 - inputText: "Guest Test Canyon"
-- tapOn: "Latitude"
-- inputText: "-33.5603"
-- tapOn: "Longitude"
-- inputText: "150.4033"
+- tapOn: "Position"
+- inputText: "-33.5603, 150.4033"
 - tapOn: "Add place"
 - extendedWaitUntil:
     visible: "Guest Test Canyon"

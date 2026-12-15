@@ -201,8 +201,9 @@ function TripLogDialog({
   // can refetch the place list/map (otherwise the new marker only shows after a
   // manual refresh).
   onPlaceCreated?: () => void;
-  /** What the map shows now, where a grid reference with no zone is read in
-   *  the new place's coordinates. Null from the panels, which do not hold it. */
+  /** What the map shows now, where a short grid reference in the new place's
+   *  Position reads. Null before the map's bounds settle, or where a caller
+   *  leaves it out. */
   mapView?: LonLatBox | null;
 }) {
   const isMobile = useIsMobile();
@@ -1078,7 +1079,9 @@ function TripLogDialog({
     const customFieldInvalid = visibleFieldDefs.some(
       (def) => customFieldValueError(def, getFieldValue(def.key)) != null,
     );
-    if (!date || customFieldInvalid) {
+    const positionInvalid =
+      creating !== null && "error" in readPosition(creating.position, mapView);
+    if (!date || customFieldInvalid || positionInvalid) {
       setError(TRIP_FORM.copy.fixFields);
       return;
     }
@@ -1266,6 +1269,8 @@ function TripLogDialog({
                     setCreating((prev) => (prev ? { ...prev, position } : prev))
                   }
                   reference={mapView}
+                  showError={showFieldErrors}
+                  required
                 />
                 {onPickCoords && (
                   <FieldBeside>

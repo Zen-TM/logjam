@@ -16,7 +16,9 @@ export type PositionRead = Position | { error: PositionError };
 
 // No "-0", and no trailing zeros once written as text.
 const six = (n: number) => Number(n.toFixed(6)) || 0;
-const PLAIN_NUMBER = String.raw`[+-]?\d+(?:\.\d+)?`;
+// `-?`, not `[+-]?`: the parser (`mapSearch.ts`) takes no leading "+", so a
+// lonely "+33.6" must not be promised a longitude that then fails to read.
+const PLAIN_NUMBER = String.raw`-?\d+(?:\.\d+)?`;
 const PLAIN_PAIR = new RegExp(
   String.raw`^(${PLAIN_NUMBER})\s*,\s*(${PLAIN_NUMBER})$`,
 );
@@ -48,7 +50,12 @@ export function readPosition(
   const typed = PLAIN_PAIR.exec(plain);
   const same =
     typed && Number(typed[1]) === latitude && Number(typed[2]) === longitude;
-  return { latitude, longitude, readsAs: same ? null : point.label };
+  // A grid reference's label names the square; the point it is at follows, so
+  // the user sees both. A decimal reading's label already is the point.
+  const decimal = `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
+  const label =
+    point.label === decimal ? decimal : `${point.label} · ${decimal}`;
+  return { latitude, longitude, readsAs: same ? null : label };
 }
 
 /** An existing point as the field shows it: a decimal pair at 6 decimals (about

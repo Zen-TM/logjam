@@ -553,6 +553,7 @@ function PlaceDialog({
           seeded: was,
           form,
           parsed: data,
+          positionTouched: position !== was.position,
           current: place,
           typeFieldDefs,
           sourcesPatch: sourcesResult.patch,

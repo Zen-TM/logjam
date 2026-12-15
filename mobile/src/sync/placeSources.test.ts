@@ -168,6 +168,7 @@ describe("a place's source links", () => {
         longitude: null,
         notes: null,
       },
+      positionTouched: false,
       current: place as NonNullable<typeof place>,
       typeFieldDefs: [],
       sourcesPatch: result.patch,

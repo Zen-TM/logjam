@@ -10,10 +10,12 @@ import {
   newPlaceWords,
   positionWords,
   itemPositionProblem,
+  itemWordGroups,
   retypePlaceWords,
   type ItemWords,
 } from "./planItemEdit.js";
 import { SYSTEM_PLACE_TYPE_IDS } from "./placeTypes.js";
+import { tripPlanAdoptTheirs } from "./tripPlanEdits.js";
 import { setDisplayUnits } from "./units.js";
 import { NSW_REGION } from "./regions.js";
 import { SIM_REGIONS } from "./simRegions.js";
@@ -407,5 +409,49 @@ describe("a plan place's Position words", () => {
     );
     expect(itemPositionProblem(words("here"))).toMatch(/^Can't read that/);
     expect(itemPositionProblem(words("-33.5, 150.25"))).toBeNull();
+  });
+});
+
+describe("adopting the plan's changes", () => {
+  const seen = { ...place, latitude: -33.5, longitude: 150.25 } as TripPlanItem;
+  const moved = { ...place, latitude: -34, longitude: 151 } as TripPlanItem;
+
+  // Mutation: drop `itemWordGroups` from the adopt call, and a position edited
+  // on one axis keeps the user's text and latitude but takes the plan's
+  // longitude, so the field and the patch disagree.
+  it("keeps the whole point of a position the user edited, and takes the plan's otherwise", () => {
+    const mine = {
+      ...itemWords(seen),
+      ...positionWords("-33.6, 150.25", null),
+    };
+    const kept = tripPlanAdoptTheirs(
+      itemWords(seen),
+      mine,
+      itemWords(moved),
+      itemWordGroups(seen),
+    ).values;
+    expect([kept.position, kept.latitude, kept.longitude]).toEqual([
+      "-33.6, 150.25",
+      "-33.6",
+      "150.25",
+    ]);
+    const followed = tripPlanAdoptTheirs(
+      itemWords(seen),
+      itemWords(seen),
+      itemWords(moved),
+      itemWordGroups(seen),
+    ).values;
+    expect([followed.position, followed.latitude, followed.longitude]).toEqual([
+      "-34, 151",
+      "-34",
+      "151",
+    ]);
+  });
+
+  // Mutation: return the place's group for every kind, and a way's words gain
+  // keys it never had.
+  it("groups nothing for a way or a file", () => {
+    expect(itemWordGroups(file)).toEqual([]);
+    expect(itemWordGroups(place)).toHaveLength(1);
   });
 });

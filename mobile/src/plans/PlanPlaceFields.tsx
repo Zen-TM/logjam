@@ -31,12 +31,15 @@ export function PlanPlaceFields({
   set,
   onPickDate,
   reference,
+  asked = false,
   theirs = () => undefined,
 }: {
   values: ItemWords;
   /** Where a short grid reference in the position reads: the point the form
    *  opened with. */
   reference: LonLatBox | null;
+  /** A Save was tried: show what is wrong with the position. */
+  asked?: boolean;
   defs: TripLogCustomFieldDef[];
   set: (next: Record<string, string>) => void;
   /** Enter the sheet's date-picker mode for this attribute. */
@@ -57,6 +60,7 @@ export function PlanPlaceFields({
         value={values.position}
         onChangeText={(text) => set(positionWords(text, reference))}
         reference={reference}
+        showError={asked}
         hint={theirs("position")}
       />
       <TextField

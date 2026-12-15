@@ -17,6 +17,7 @@ import {
   SYSTEM_PLACE_TYPES,
   t,
   TRIP_PLAN_PAGE,
+  itemPositionProblem,
   pointBox,
   type ItemWords,
 } from "@logjam/shared";
@@ -67,6 +68,8 @@ export function PlanNewPlaceSheet({
   const [dateKey, setDateKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A Save was tried: the Position shows what is wrong with it.
+  const [asked, setAsked] = useState(false);
   // A fresh form for each point the sheet opens on.
   const [shownFor, setShownFor] = useState<Point | null>(null);
   if (at !== shownFor) {
@@ -77,6 +80,7 @@ export function PlanNewPlaceSheet({
       setValues(newPlaceWords(marker, at));
       setDateKey(null);
       setError(null);
+      setAsked(false);
     }
   }
   const defs = newPlaceFieldDefs(typeId, values);
@@ -86,11 +90,15 @@ export function PlanNewPlaceSheet({
   const set = (next: Record<string, string>) => {
     setValues((was) => ({ ...was, ...next }));
     setError(null);
+    setAsked(false);
   };
 
   async function submit() {
-    const problem =
-      values.name.trim() === ""
+    setAsked(true);
+    // The Position says its own problem under it; the banner only points there.
+    const problem = itemPositionProblem(values)
+      ? PLACE_FORM.copy.fixFields
+      : values.name.trim() === ""
         ? PLACE_FORM.copy.nameMissing
         : placeFormProblem(values, defs);
     if (problem) return setError(problem);
@@ -169,6 +177,7 @@ export function PlanNewPlaceSheet({
             set={set}
             onPickDate={setDateKey}
             reference={reference}
+            asked={asked}
           />
         </FormStack>
       )}

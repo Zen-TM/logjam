@@ -59,6 +59,18 @@ export function positionWords(
 }
 
 /**
+ * The words that move together when a plan item's form adopts the plan's
+ * changes (`tripPlanAdoptTheirs`): a place's Position text and the point it
+ * reads as, so one edited axis keeps the user's whole point rather than a mix
+ * with someone else's. None for a way or a file. Guard: `planItemEdit.test.ts`
+ * ("adopting the plan's changes").
+ */
+export const itemWordGroups = (item: TripPlanItem) =>
+  item.kind === "place"
+    ? ([["position", "latitude", "longitude"]] as const)
+    : ([] as const);
+
+/**
  * What is wrong with a place form's position, or null. The latitude and
  * longitude words are blank exactly when the text did not read against the
  * form's reference, so the text is read here without one only to say why.

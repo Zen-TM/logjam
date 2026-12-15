@@ -412,13 +412,13 @@ export function PlaceEditSheet({
     () => ({
       name,
       altNames,
-      position: positionShown,
+      position,
       notes,
       placeTypeId,
       fieldValues,
       sources,
     }),
-    [name, altNames, positionShown, notes, placeTypeId, fieldValues, sources],
+    [name, altNames, position, notes, placeTypeId, fieldValues, sources],
   );
 
   const save = useCallback(async () => {
@@ -487,6 +487,7 @@ export function PlaceEditSheet({
           seeded: seeded ?? form,
           form,
           parsed: draft,
+          positionTouched: positionEdited,
           current: place,
           typeFieldDefs,
           sourcesPatch: sourcesResult.patch,
@@ -536,6 +537,7 @@ export function PlaceEditSheet({
     draft,
     fieldValues,
     form,
+    positionEdited,
     seeded,
     onClose,
     onSaved,

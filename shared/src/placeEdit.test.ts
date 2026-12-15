@@ -45,11 +45,13 @@ function changes(
   form: Partial<PlaceFormValues>,
   over: Partial<typeof parsed> = {},
   patch: Record<string, unknown> = {},
+  positionTouched = false,
 ) {
   return placeEditChanges({
     seeded,
     form: { ...seeded, ...form },
     parsed: { ...parsed, ...over },
+    positionTouched,
     current: pulled,
     typeFieldDefs: defs,
     sourcesPatch: patch,
@@ -98,21 +100,18 @@ describe("what an edit of a place sends", () => {
     ).toMatchObject({ [SOURCES_FIELD_KEY]: edited, grade: 4 });
   });
 
-  // Mutation: send the parsed point whether or not the Position text changed,
-  // and a pull that moved the place is overwritten by the text the form opened
-  // with; or never send it, and a typed position is lost.
+  // Mutation: send the parsed point whether or not the user touched the
+  // Position, and a pull that moved the place is overwritten by the text the
+  // form opened with; or compare the text with the seeded text instead of the
+  // flag, and typing the seeded point back after a pull is dropped.
   it("sends a typed position that differs from the place now, and only that", () => {
     const typedBack = { latitude: -33.74, longitude: 150.31 };
-    expect(changes({ position: "-33.74 150.31" }, typedBack)).toEqual(
-      typedBack,
-    );
+    expect(changes({}, typedBack, {}, true)).toEqual(typedBack);
     expect(changes({}, typedBack)).toEqual({});
     // Typed, but already what the place holds.
-    expect(
-      changes({ position: "-33.75, 150.32" }, { latitude: pulled.latitude }),
-    ).toEqual({});
+    expect(changes({}, { latitude: pulled.latitude }, {}, true)).toEqual({});
     // Not a position: nothing to send.
-    expect(changes({ position: "x" }, { latitude: null })).toEqual({});
+    expect(changes({}, { latitude: null }, {}, true)).toEqual({});
   });
 });
 

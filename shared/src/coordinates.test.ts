@@ -145,6 +145,8 @@ describe("readPosition refuses what is not a position", () => {
     "-33.6 S, 150.3 E",
     "1.2.3, 4",
     "hello",
+    "+33.6, 150.3",
+    "+33.6",
     "GR 44 1",
   ])("does not read %j", (text) => {
     expect(readPosition(text, OVER_SYDNEY)).toEqual({ error: "unreadable" });
@@ -192,15 +194,18 @@ describe("readPosition says how it read", () => {
   });
 
   // Mutation: return null for a reference, and the zone a short reference was
-  // read in is never shown.
-  it("shows the label of a grid reference", () => {
+  // read in is never shown; return the label alone, and where it is is not.
+  it("shows the square a grid reference names and the point it is at", () => {
+    const point = parseCoordinates("GR 441 103", OVER_SYDNEY)!;
     const read = readPosition("GR 441 103", OVER_SYDNEY);
     expect(read).toEqual(
       expect.objectContaining({
-        readsAs: parseCoordinates("GR 441 103", OVER_SYDNEY)!.label,
+        readsAs: `${point.label} · ${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`,
       }),
     );
-    expect((read as { readsAs: string }).readsAs).toMatch(/^MGA 56/);
+    expect((read as { readsAs: string }).readsAs).toMatch(
+      /^MGA 56 \d+ \d+ · -3\d\.\d{5}, 15\d\.\d{5}$/,
+    );
   });
 });
 
