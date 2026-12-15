@@ -492,8 +492,8 @@ function decimate<T>(samples: T[], max: number): T[] {
 }
 
 /**
- * Thin the speed series to `max` samples evenly spaced in TIME, each carrying
- * the speed of the span it falls in.
+ * Thin the speed series to `max` samples evenly spaced in TIME, each the MEAN
+ * speed over its own share of the clock.
  *
  * Not `decimate`: that strides by index, and the speed series is a step — a
  * rest of any length is two samples among hundreds. The stride stepped over
@@ -501,21 +501,56 @@ function decimate<T>(samples: T[], max: number): T[] {
  * longest stop of the day. Sampling the clock gives a stop the share of the
  * samples it has of the time. Guard: "keeps a long stop flat at zero when the
  * series is thinned" in trackStats.test.ts.
+ *
+ * A mean, not the speed at one instant: on a long recording each sample stands
+ * for dozens of intervals, and picking one of them draws that one's GPS noise
+ * as the whole slot — a jagged line whose spikes are aliasing, not walking.
+ * Guard: "averages each thinned slot rather than sampling one instant".
  */
 function thinSpeedSteps(samples: SpeedSample[], max: number): SpeedSample[] {
   if (samples.length <= max || max < 2) return samples;
-  const startMs = samples[0]!.atMs;
-  const totalMs = samples[samples.length - 1]!.atMs - startMs;
-  const out: SpeedSample[] = [];
+  // Area under the series up to each sample, read as the chart reads it:
+  // straight lines between samples (flat across a step's two ends).
+  const area = [0];
+  for (let k = 1; k < samples.length; k++) {
+    const a = samples[k - 1]!;
+    const b = samples[k]!;
+    area.push(
+      area[k - 1]! + ((a.speedMps + b.speedMps) / 2) * (b.atMs - a.atMs),
+    );
+  }
   let cursor = 0;
-  for (let i = 0; i < max; i++) {
-    const atMs = startMs + (totalMs * i) / (max - 1);
-    // The LAST sample at or before this instant: where one span ends and the
-    // next begins on the same millisecond, that is the span being entered.
-    while (cursor < samples.length - 1 && samples[cursor + 1]!.atMs <= atMs) {
+  // Area up to `atMs`; calls must not go backwards in time.
+  const areaAt = (atMs: number): number => {
+    while (cursor < samples.length - 2 && samples[cursor + 1]!.atMs <= atMs) {
       cursor++;
     }
-    out.push({ atMs, speedMps: samples[cursor]!.speedMps });
+    const a = samples[cursor]!;
+    const b = samples[cursor + 1]!;
+    const dt = Math.max(0, Math.min(atMs, b.atMs) - a.atMs);
+    const span = b.atMs - a.atMs;
+    const atSpeed =
+      span > 0
+        ? a.speedMps + ((b.speedMps - a.speedMps) * dt) / span
+        : a.speedMps;
+    return area[cursor]! + ((a.speedMps + atSpeed) / 2) * dt;
+  };
+  const startMs = samples[0]!.atMs;
+  const endMs = samples[samples.length - 1]!.atMs;
+  const stepMs = (endMs - startMs) / (max - 1);
+  const out: SpeedSample[] = [];
+  let fromMs = startMs;
+  let fromArea = 0;
+  for (let i = 0; i < max; i++) {
+    const atMs = startMs + stepMs * i;
+    const toMs = Math.min(endMs, atMs + stepMs / 2);
+    const toArea = areaAt(toMs);
+    out.push({
+      atMs,
+      speedMps: toMs > fromMs ? (toArea - fromArea) / (toMs - fromMs) : 0,
+    });
+    fromMs = toMs;
+    fromArea = toArea;
   }
   return out;
 }
@@ -772,10 +807,10 @@ export function computeTrackDetail(
     rawSpeeds.push({ atMs: totalMs, speedMps: 0 });
   }
   const speedSamples = thinSpeedSteps(rawSpeeds, ELEVATION_PROFILE_MAX_SAMPLES);
-  // The headline peak comes from the FULL series, not the decimated chart: a
-  // short sprint that falls between the stride's kept indices would otherwise
-  // never reach the number, and the chart's y-scale is derived from it.
-  const maxSpeedMps = rawSpeeds.reduce(
+  // The peak of what is DRAWN, because it is the chart's y-scale and nothing
+  // else reads it: the full series' peak is a moment the thinned chart has
+  // averaged away, and scaling to it left the line short of the top.
+  const maxSpeedMps = speedSamples.reduce(
     (max, sample) => Math.max(max, sample.speedMps),
     0,
   );

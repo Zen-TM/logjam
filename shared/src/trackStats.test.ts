@@ -1073,20 +1073,39 @@ describe("computeTrackDetail", () => {
     expect(during.every((s) => s.speedMps === 0)).toBe(true);
   });
 
-  it("reports the peak speed from the full series, not the thinned chart", () => {
-    // On a short track nothing is decimated, so the peak and the chart's own
-    // max are the same number; this pins maxMps to the true maximum rather
-    // than to whatever the stride happened to keep. The decimation-drop case
-    // (a long track whose peak falls between kept indices) is verified by
-    // construction rather than by test: position and speed smoothing spread
-    // any speed spike wider than the decimation stride, so no isolated spike
-    // survives to be dropped.
-    const detail = computeTrackDetail(
-      walk({ count: 4, stepMilliDeg: 1, stepMs: 100_000 }),
+  // A pace that alternates every 10 fixes, far finer than one thinned slot
+  // (~80 fixes). Red when a slot takes the speed at one instant: it lands on a
+  // fast or a slow block at random, and the chart zigzags between the two
+  // paces where the walk's trend is flat.
+  function alternatingWalk(): RecordedTrackPoint[] {
+    const fastStep = 6 / 111_190; // 2 m/s over 3 s, in degrees
+    const slowStep = 1.5 / 111_190; // 0.5 m/s
+    let lat = BASE_LAT;
+    return Array.from(
+      { length: 20 * ELEVATION_PROFILE_MAX_SAMPLES * 4 },
+      (_, i) => {
+        if (i > 0) lat += Math.floor(i / 10) % 2 === 0 ? fastStep : slowStep;
+        return point({ lat, timestampMs: i * 3000 });
+      },
     );
-    const peak = Math.max(...detail.speed!.samples.map((s) => s.speedMps));
-    expect(detail.speed!.maxMps).toBeCloseTo(peak, 6);
-    expect(detail.speed!.maxMps).toBeGreaterThan(1);
+  }
+
+  it("averages each thinned slot rather than sampling one instant", () => {
+    const samples = computeTrackDetail(alternatingWalk()).speed!.samples;
+    expect(samples.length).toBe(ELEVATION_PROFILE_MAX_SAMPLES);
+    // Inner samples: the first and last slots are half-width.
+    const inner = samples.slice(1, -1).map((s) => s.speedMps);
+    // The 1.5 m/s between the two paces would be all spread; a slot of four
+    // whole periods leaves only the part period at its edges.
+    expect(Math.max(...inner) - Math.min(...inner)).toBeLessThan(0.4);
+  });
+
+  // Red when the scale is the full series' peak: a moment the thinned chart
+  // averaged away, so the line never reached the top of its box.
+  it("scales the speed chart to the peak it draws", () => {
+    const speed = computeTrackDetail(alternatingWalk()).speed!;
+    const drawnPeak = Math.max(...speed.samples.map((s) => s.speedMps));
+    expect(speed.maxMps).toBe(drawnPeak);
   });
 
   it("agrees with the cached stats the recorder writes", () => {

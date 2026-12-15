@@ -76,8 +76,6 @@ function isScrub(gesture: { dx: number; dy: number }): boolean {
   return Math.abs(gesture.dx) > Math.abs(gesture.dy) * SCRUB_HORIZONTAL_BIAS;
 }
 const CHART_HEIGHT = 96;
-/** The lowest point still needs to be visible as a column, not a hairline. */
-const MIN_COLUMN_FRACTION = 0.08;
 
 /**
  * One drawn point: a value (null = no data here) at a position along the
@@ -157,10 +155,9 @@ const Columns = memo(
             style={[
               styles.bar,
               {
-                height:
-                  CHART_HEIGHT *
-                  (MIN_COLUMN_FRACTION +
-                    (1 - MIN_COLUMN_FRACTION) * ((column.value - min) / span)),
+                // No minimum height: on a speed chart the floor is a stop,
+                // and lifting it drew every stop as a slow walk.
+                height: CHART_HEIGHT * ((column.value - min) / span),
               },
             ]}
           />
