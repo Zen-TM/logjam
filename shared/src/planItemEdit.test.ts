@@ -386,12 +386,11 @@ describe("a plan place's Position words", () => {
   it("moves a place by the words the text set, and leaves an untouched one", () => {
     const stored = { ...place, latitude: -33.5000004, longitude: 150.25 };
     expect(patchOf(stored, itemWords(stored))).toBeNull();
-    expect(
-      patchOf(stored, {
-        ...itemWords(stored),
-        ...positionWords("-34, 151", null),
-      })?.position,
-    ).toEqual({
+    const moved = patchOf(stored, {
+      ...itemWords(stored),
+      ...positionWords("-34, 151", null),
+    }) as TripPlanPlacePatch;
+    expect(moved.position).toEqual({
       from: { latitude: -33.5000004, longitude: 150.25 },
       to: { latitude: -34, longitude: 151 },
     });
