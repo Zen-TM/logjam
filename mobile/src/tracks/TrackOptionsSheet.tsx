@@ -295,6 +295,7 @@ export function TrackOptionsSheet({
               wall-clock minus pauses, and the point-derived span stops at the
               last accepted fix (see `recordedDurationMs`). */}
           <TrackStatsBody
+            color={track.color}
             detail={detail}
             loading={loading}
             elapsedMs={track.durationMs}

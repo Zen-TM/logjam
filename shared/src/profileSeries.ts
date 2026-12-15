@@ -39,8 +39,6 @@ export type ProfileSeries = {
   points: ProfilePoint[];
   min: number | null;
   max: number | null;
-  /** `min` is a true zero (a stop), drawn on the floor: see `profileFraction`. */
-  zeroFloor?: true;
 };
 
 /** What a chart scales a series' values over: its own range, however small,
@@ -50,23 +48,102 @@ export function profileSpan(min: number, max: number): number {
   return max - min || 1;
 }
 
-/** The lift a series without a `zeroFloor` gives its lowest value. */
-const LOWEST_FRACTION = 0.08;
+/**
+ * The shape of a profile chart on both clients: a line with a faint fill under
+ * it, over an axis, `height` tall with `axisHeight` of it under the axis so the
+ * axis is not flush with whatever sits below. Each client draws `profilePlot`'s
+ * paths at this size.
+ */
+export const PROFILE_CHART = {
+  height: 90,
+  axisHeight: 14,
+  /** The line, in px on screen. */
+  strokeWidth: 2,
+  /** The fill under the line: the line's own colour, faint. */
+  areaOpacity: 0.22,
+  /** The axis, in muted text: recessive, so the line is the one strong thing. */
+  axisOpacity: 0.4,
+} as const;
+
+/** Units kept clear above the top and below the floor, so a 2-unit stroke at
+ *  either extreme is not clipped by the edge or hidden under the axis. */
+const PLOT_INSET = 2;
+
+/** A known value placed on the chart: `x` across, `y` down from the top. */
+export type ProfilePlotPoint = {
+  x: number;
+  y: number;
+  /** Index into the series' `points`, for a caller marking the same spot. */
+  index: number;
+  /** The series' own x and value, for the readout. */
+  at: number;
+  value: number;
+};
+
+export type ProfilePlot = {
+  points: ProfilePlotPoint[];
+  /** The line, as SVG `points`: "x,y x,y …". */
+  line: string;
+  /** The fill under the line, as an SVG path closed along the axis. */
+  area: string;
+  /** Where the axis runs: the floor of the plot. */
+  plotHeight: number;
+};
 
 /**
- * How far up a column chart a value sits, from 0 (the floor) to 1.
+ * A series placed on a chart `width` units wide and `PROFILE_CHART.height`
+ * tall, or null when it has fewer than two known values to join.
  *
- * A series scaled from its own lowest value lifts that value clear of the
- * floor: drawn at zero height it would look the same as a gap with no data,
- * and a series of one value would draw nothing at all. A speed's zero is a
- * stop and belongs ON the floor: lifted, every stop drew as a slow walk.
+ * The scale's `min` sits on the floor, so a speed's stop reads as nothing at
+ * all and a height profile's low point touches the axis. A value with no data
+ * is skipped, and the line joins the known values either side of it.
  */
-export function profileFraction(value: number, series: ProfileSeries): number {
-  const min = series.min ?? 0;
-  const fraction = (value - min) / profileSpan(min, series.max ?? min);
-  return series.zeroFloor
-    ? fraction
-    : LOWEST_FRACTION + (1 - LOWEST_FRACTION) * fraction;
+export function profilePlot(
+  series: ProfileSeries,
+  width: number,
+): ProfilePlot | null {
+  const { points, min, max } = series;
+  if (min == null || max == null) return null;
+  const plotHeight = PROFILE_CHART.height - PROFILE_CHART.axisHeight;
+  const startX = points[0]?.x ?? 0;
+  const totalX = (points[points.length - 1]?.x ?? 0) - startX;
+  const span = profileSpan(min, max);
+  const known: ProfilePlotPoint[] = [];
+  points.forEach((point, index) => {
+    if (point.value == null) return;
+    known.push({
+      x: totalX === 0 ? 0 : ((point.x - startX) / totalX) * width,
+      y:
+        plotHeight -
+        PLOT_INSET -
+        ((point.value - min) / span) * (plotHeight - 2 * PLOT_INSET),
+      index,
+      at: point.x,
+      value: point.value,
+    });
+  });
+  if (known.length < 2) return null;
+  const line = known
+    .map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)
+    .join(" ");
+  return {
+    points: known,
+    line,
+    area: `M0,${plotHeight} L${line.replace(/ /g, " L")} L${width},${plotHeight} Z`,
+    plotHeight,
+  };
+}
+
+/** The plotted point nearest `x` across: what a finger or a pointer reads. */
+export function nearestPlotPoint(
+  points: readonly ProfilePlotPoint[],
+  x: number,
+): ProfilePlotPoint {
+  let nearest = points[0]!;
+  for (const point of points) {
+    if (Math.abs(point.x - x) < Math.abs(nearest.x - x)) nearest = point;
+  }
+  return nearest;
 }
 
 /** A DEM or GPS height profile over DISTANCE, scaled between its own ends. */
@@ -117,7 +194,6 @@ export function speedSeries(profile: SpeedProfile): ProfileSeries {
     })),
     min: 0,
     max: profile.maxMps,
-    zeroFloor: true,
   };
 }
 
@@ -328,23 +404,4 @@ export function trackStatRows(
     rows.push({ label: L.lowPoint, value: formatElevationM(minM) });
   }
   return rows;
-}
-
-/**
- * Whether two series draw the same picture.
- *
- * A live recording rebuilds its series on every 1 Hz tick of the clock — new
- * arrays, same numbers whenever no fix landed in between (the elevation
- * profile never moves with the clock) — and the chart is hundreds of Views, so
- * the tick must be able to tell "new object" from "new data".
- */
-export function sameSeries(a: ProfileSeries, b: ProfileSeries): boolean {
-  if (a === b) return true;
-  if (a.min !== b.min || a.max !== b.max) return false;
-  if (Boolean(a.zeroFloor) !== Boolean(b.zeroFloor)) return false;
-  if (a.points.length !== b.points.length) return false;
-  return a.points.every((point, i) => {
-    const other = b.points[i]!;
-    return point.x === other.x && point.value === other.value;
-  });
 }

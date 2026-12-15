@@ -75,6 +75,9 @@ export function RouteStatsBody({ route }: { route: MirrorRoute }) {
             formatX={formatDistanceM}
             hint={t`Press or drag for heights.`}
             accessibilityLabel={t`Elevation profile`}
+            // The map draws a route with no colour of its own in the accent,
+            // which is the chart's default.
+            color={route.color ?? undefined}
           />
         </>
       ) : (

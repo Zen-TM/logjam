@@ -232,6 +232,7 @@ export function ImportOptionsSheet({
               whatever span its own timestamps describe — and a file without
               `<time>` renders no time-derived cell at all. */}
           <TrackStatsBody
+            color={imported.color}
             detail={detail}
             loading={loading}
             demProfile={demProfile}

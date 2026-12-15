@@ -7,7 +7,7 @@
 
 .chart {
   width: 100%;
-  height: 90px; /* intrinsic: HEIGHT in ProfileChart.tsx */
+  height: 90px; /* PROFILE_CHART.height in @logjam/shared */
   display: block;
   /* Vertical belongs to the page: the browser tells a scroll from a scrub by
      its own slop and, on a scroll, cancels the pointer. Sideways stays ours.
@@ -16,13 +16,8 @@
   touch-action: pan-y;
 }
 
-.area {
-  opacity: 0.22;
-}
-
 .axis {
   stroke: var(--color-text-muted);
-  opacity: 0.4;
 }
 
 .crosshair {
