@@ -579,7 +579,7 @@ describe("a plan's page ends its views with their add buttons", () => {
   });
 
   // Mutation: drop the placeDetailsInvalid guard from submit, and a position
-  // off the globe is sent for the API to refuse.
+  // that does not read is sent for the API to refuse.
   it("sends nothing while the place's details are invalid", () => {
     vi.mocked(addPlanItem).mockClear();
     render(
@@ -593,8 +593,8 @@ describe("a plan's page ends its views with their add buttons", () => {
     fireEvent.change(screen.getByLabelText(/^Name/), {
       target: { value: "Water drop" },
     });
-    fireEvent.change(screen.getByLabelText(/^Longitude/), {
-      target: { value: "999" },
+    fireEvent.change(screen.getByLabelText(/^Position/), {
+      target: { value: "-33.5, 999" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(addPlanItem).not.toHaveBeenCalled();

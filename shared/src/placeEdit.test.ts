@@ -14,8 +14,7 @@ const defs = [
 const seeded: PlaceFormValues = {
   name: "Alpha Gorge",
   altNames: "",
-  latitude: "-33.74",
-  longitude: "150.31",
+  position: "-33.74, 150.31",
   notes: "Old note",
   placeTypeId: "type-canyon",
   fieldValues: { grade: "3", permit: "yes" },
@@ -46,13 +45,13 @@ function changes(
   form: Partial<PlaceFormValues>,
   over: Partial<typeof parsed> = {},
   patch: Record<string, unknown> = {},
-  touched = { latitude: false, longitude: false },
+  positionTouched = false,
 ) {
   return placeEditChanges({
     seeded,
     form: { ...seeded, ...form },
     parsed: { ...parsed, ...over },
-    touched,
+    positionTouched,
     current: pulled,
     typeFieldDefs: defs,
     sourcesPatch: patch,
@@ -101,28 +100,18 @@ describe("what an edit of a place sends", () => {
     ).toMatchObject({ [SOURCES_FIELD_KEY]: edited, grade: 4 });
   });
 
-  // Mutation: compare a coordinate's text with the seeded text, and typing the
-  // seeded value back after a pull moved the place is dropped; or send it
-  // whether or not the user typed, and a pull is overwritten.
-  it("sends a typed coordinate that differs from the place now, and only that", () => {
+  // Mutation: send the parsed point whether or not the user touched the
+  // Position, and a pull that moved the place is overwritten by the text the
+  // form opened with; or compare the text with the seeded text instead of the
+  // flag, and typing the seeded point back after a pull is dropped.
+  it("sends a typed position that differs from the place now, and only that", () => {
     const typedBack = { latitude: -33.74, longitude: 150.31 };
-    expect(
-      changes({}, typedBack, {}, { latitude: true, longitude: true }),
-    ).toEqual(typedBack);
+    expect(changes({}, typedBack, {}, true)).toEqual(typedBack);
     expect(changes({}, typedBack)).toEqual({});
     // Typed, but already what the place holds.
-    expect(
-      changes(
-        {},
-        { latitude: pulled.latitude },
-        {},
-        { latitude: true, longitude: false },
-      ),
-    ).toEqual({});
-    // Not a number: nothing to send.
-    expect(
-      changes({}, { latitude: null }, {}, { latitude: true, longitude: false }),
-    ).toEqual({});
+    expect(changes({}, { latitude: pulled.latitude }, {}, true)).toEqual({});
+    // Not a position: nothing to send.
+    expect(changes({}, { latitude: null }, {}, true)).toEqual({});
   });
 });
 

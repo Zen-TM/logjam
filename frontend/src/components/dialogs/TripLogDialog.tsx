@@ -26,8 +26,6 @@ import {
   enforceCanyoningTag,
   linksCanyon,
   formatTripPlaceNames,
-  isValidLatitude,
-  isValidLongitude,
   MAX_PLACES_PER_TRIP,
   TRIP_PLACES_CAP_SENTENCE,
   MAX_TRIP_TYPES_PER_TRIP,
@@ -45,8 +43,10 @@ import {
   type ScopedCustomFieldDef,
   type TripLogCustomFieldDef,
   type TripLogCustomFieldType,
-  coordinateEntry,
-  coordinateNumber,
+  positionMessage,
+  positionText,
+  readPosition,
+  type LonLatBox,
   displayUnits,
   plural,
   t,
@@ -93,6 +93,7 @@ import {
   ErrorBanner,
   FieldError,
   FieldBeside,
+  PositionField,
 } from "../../ui";
 import AddCustomFieldForm from "./AddCustomFieldForm";
 import CustomFieldInput, { customFieldValueError } from "./CustomFieldInput";
@@ -174,6 +175,7 @@ function TripLogDialog({
   existingTripTypes,
   onPickCoords,
   onPlaceCreated,
+  mapView = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -199,6 +201,10 @@ function TripLogDialog({
   // can refetch the place list/map (otherwise the new marker only shows after a
   // manual refresh).
   onPlaceCreated?: () => void;
+  /** What the map shows now, where a short grid reference in the new place's
+   *  Position reads. Null before the map's bounds settle, or where a caller
+   *  leaves it out. */
+  mapView?: LonLatBox | null;
 }) {
   const isMobile = useIsMobile();
   const toast = useToast();
@@ -696,18 +702,12 @@ function TripLogDialog({
   async function resolvePlaceIds(): Promise<string[]> {
     if (!creating) return selectedPlaceIds;
     if (!creating.name.trim()) throw new Error(t`Place name is required.`);
-    const lat = coordinateNumber(creating.latitude);
-    const lng = coordinateNumber(creating.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng))
-      throw new Error(t`Valid latitude and longitude are required.`);
-    if (!isValidLatitude(lat) || !isValidLongitude(lng))
-      throw new Error(
-        t`Latitude must be between -90 and 90, and longitude between -180 and 180.`,
-      );
+    const read = readPosition(creating.position, mapView);
+    if ("error" in read) throw new Error(positionMessage(read.error));
     const c = await createPlace({
       name: creating.name.trim(),
-      latitude: lat,
-      longitude: lng,
+      latitude: read.latitude,
+      longitude: read.longitude,
       // Creating a place INLINE from a trip log, by typing a name that matches
       // nothing. Canyon deliberately, and not a picker: the user is logging a
       // trip, not filing a place, and interrupting that with a type question
@@ -924,8 +924,8 @@ function TripLogDialog({
     onPickCoords((lat, lng) => {
       setCreating((prev) =>
         prev
-          ? { ...prev, latitude: lat.toFixed(6), longitude: lng.toFixed(6) }
-          : { name: "", latitude: lat.toFixed(6), longitude: lng.toFixed(6) },
+          ? { ...prev, position: positionText(lat, lng) }
+          : { name: "", position: positionText(lat, lng) },
       );
     });
   }
@@ -980,8 +980,7 @@ function TripLogDialog({
     }
     setCreating({
       name,
-      latitude: creating?.latitude ?? "",
-      longitude: creating?.longitude ?? "",
+      position: creating?.position ?? "",
     });
     setPlaceSearch("");
   }
@@ -1080,7 +1079,9 @@ function TripLogDialog({
     const customFieldInvalid = visibleFieldDefs.some(
       (def) => customFieldValueError(def, getFieldValue(def.key)) != null,
     );
-    if (!date || customFieldInvalid) {
+    const positionInvalid =
+      creating !== null && "error" in readPosition(creating.position, mapView);
+    if (!date || customFieldInvalid || positionInvalid) {
       setError(TRIP_FORM.copy.fixFields);
       return;
     }
@@ -1261,47 +1262,15 @@ function TripLogDialog({
                   : t`Where is the new place?`}
               </p>
               <div className={classes.coordinates}>
-                <TextField
-                  label={PLACE_FORM.copy.latitude}
+                <PositionField
                   className={classes.grow}
-                  inputMode="decimal"
-                  placeholder="-33.123456"
-                  value={creating.latitude}
-                  onChange={(event) =>
-                    setCreating((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            ...coordinateEntry(
-                              event.target.value,
-                              "latitude",
-                              prev.latitude,
-                            ),
-                          }
-                        : prev,
-                    )
+                  value={creating.position}
+                  onChange={(position) =>
+                    setCreating((prev) => (prev ? { ...prev, position } : prev))
                   }
-                />
-                <TextField
-                  label={PLACE_FORM.copy.longitude}
-                  className={classes.grow}
-                  inputMode="decimal"
-                  placeholder="150.123456"
-                  value={creating.longitude}
-                  onChange={(event) =>
-                    setCreating((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            ...coordinateEntry(
-                              event.target.value,
-                              "longitude",
-                              prev.longitude,
-                            ),
-                          }
-                        : prev,
-                    )
-                  }
+                  reference={mapView}
+                  showError={showFieldErrors}
+                  required
                 />
                 {onPickCoords && (
                   <FieldBeside>

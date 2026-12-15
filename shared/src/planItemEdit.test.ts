@@ -8,10 +8,14 @@ import {
   newPlaceFieldDefs,
   newPlaceFromWords,
   newPlaceWords,
+  positionWords,
+  itemPositionProblem,
+  itemWordGroups,
   retypePlaceWords,
   type ItemWords,
 } from "./planItemEdit.js";
 import { SYSTEM_PLACE_TYPE_IDS } from "./placeTypes.js";
+import { tripPlanAdoptTheirs } from "./tripPlanEdits.js";
 import { setDisplayUnits } from "./units.js";
 import { NSW_REGION } from "./regions.js";
 import { SIM_REGIONS } from "./simRegions.js";
@@ -292,6 +296,7 @@ describe("retypePlaceWords", () => {
       notes: "Fills in March",
       altNames: "The drop",
       elevation: "412",
+      position: "-33.5, 150.4",
       latitude: String(at.latitude),
       longitude: String(at.longitude),
     });
@@ -348,5 +353,104 @@ describe("a place made in a plan, where the form is typed", () => {
     } finally {
       setDisplayUnits("metric");
     }
+  });
+});
+
+describe("a plan place's Position words", () => {
+  const OVER_SYDNEY = { west: 151, south: -34, east: 151.4, north: -33.6 };
+
+  // Mutation: leave the latitude and longitude words as they were when the text
+  // changes, and the attributes by region and the patch follow the old point.
+  it("sets the point the text reads as, rounded, and blanks it while it does not read", () => {
+    expect(positionWords("-33.5000001, 150.25", null)).toEqual({
+      position: "-33.5000001, 150.25",
+      latitude: "-33.5",
+      longitude: "150.25",
+    });
+    expect(positionWords("-33.5", null)).toEqual({
+      position: "-33.5",
+      latitude: "",
+      longitude: "",
+    });
+  });
+
+  // Mutation: read a short reference without the reference, and it never
+  // reads in a plan form.
+  it("reads a short reference against the reference it is given", () => {
+    expect(positionWords("GR 441 103", null).latitude).toBe("");
+    expect(positionWords("GR 441 103", OVER_SYDNEY).latitude).not.toBe("");
+  });
+
+  // Mutation: send the patch from the text alone, so an untouched form
+  // rounds a stored point; or never from the text, so a typed position is lost.
+  it("moves a place by the words the text set, and leaves an untouched one", () => {
+    const stored = { ...place, latitude: -33.5000004, longitude: 150.25 };
+    expect(patchOf(stored, itemWords(stored))).toBeNull();
+    const moved = patchOf(stored, {
+      ...itemWords(stored),
+      ...positionWords("-34, 151", null),
+    }) as TripPlanPlacePatch;
+    expect(moved.position).toEqual({
+      from: { latitude: -33.5000004, longitude: 150.25 },
+      to: { latitude: -34, longitude: 151 },
+    });
+  });
+
+  // Mutation: say nothing for text that does not read, and a form saves.
+  it("says what is wrong with a position that does not read, and nothing otherwise", () => {
+    const words = (text: string) => ({
+      ...newPlaceWords(SYSTEM_PLACE_TYPE_IDS.marker),
+      ...positionWords(text, null),
+    });
+    expect(itemPositionProblem(words(""))).toBe("Enter a position.");
+    expect(itemPositionProblem(words("-33.5"))).toBe(
+      "Add the longitude after a comma.",
+    );
+    expect(itemPositionProblem(words("here"))).toMatch(/^Can't read that/);
+    expect(itemPositionProblem(words("-33.5, 150.25"))).toBeNull();
+  });
+});
+
+describe("adopting the plan's changes", () => {
+  const seen = { ...place, latitude: -33.5, longitude: 150.25 } as TripPlanItem;
+  const moved = { ...place, latitude: -34, longitude: 151 } as TripPlanItem;
+
+  // Mutation: drop `itemWordGroups` from the adopt call, and a position edited
+  // on one axis keeps the user's text and latitude but takes the plan's
+  // longitude, so the field and the patch disagree.
+  it("keeps the whole point of a position the user edited, and takes the plan's otherwise", () => {
+    const mine = {
+      ...itemWords(seen),
+      ...positionWords("-33.6, 150.25", null),
+    };
+    const kept = tripPlanAdoptTheirs(
+      itemWords(seen),
+      mine,
+      itemWords(moved),
+      itemWordGroups(seen),
+    ).values;
+    expect([kept.position, kept.latitude, kept.longitude]).toEqual([
+      "-33.6, 150.25",
+      "-33.6",
+      "150.25",
+    ]);
+    const followed = tripPlanAdoptTheirs(
+      itemWords(seen),
+      itemWords(seen),
+      itemWords(moved),
+      itemWordGroups(seen),
+    ).values;
+    expect([followed.position, followed.latitude, followed.longitude]).toEqual([
+      "-34, 151",
+      "-34",
+      "151",
+    ]);
+  });
+
+  // Mutation: return the place's group for every kind, and a way's words gain
+  // keys it never had.
+  it("groups nothing for a way or a file", () => {
+    expect(itemWordGroups(file)).toEqual([]);
+    expect(itemWordGroups(place)).toHaveLength(1);
   });
 });

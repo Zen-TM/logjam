@@ -17,6 +17,7 @@ import {
   SYSTEM_PLACE_TYPES,
   t,
   TRIP_PLAN_PAGE,
+  pointBox,
   type ItemWords,
 } from "@logjam/shared";
 
@@ -66,6 +67,8 @@ export function PlanNewPlaceSheet({
   const [dateKey, setDateKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A Save was tried: the Position shows what is wrong with it.
+  const [asked, setAsked] = useState(false);
   // A fresh form for each point the sheet opens on.
   const [shownFor, setShownFor] = useState<Point | null>(null);
   if (at !== shownFor) {
@@ -76,17 +79,21 @@ export function PlanNewPlaceSheet({
       setValues(newPlaceWords(marker, at));
       setDateKey(null);
       setError(null);
+      setAsked(false);
     }
   }
   const defs = newPlaceFieldDefs(typeId, values);
+  const reference = at ? pointBox(at.longitude, at.latitude) : null;
   const dirty = at != null && !sameValue(values, newPlaceWords(typeId, at));
 
   const set = (next: Record<string, string>) => {
     setValues((was) => ({ ...was, ...next }));
     setError(null);
+    setAsked(false);
   };
 
   async function submit() {
+    setAsked(true);
     const problem =
       values.name.trim() === ""
         ? PLACE_FORM.copy.nameMissing
@@ -166,6 +173,8 @@ export function PlanNewPlaceSheet({
             defs={defs}
             set={set}
             onPickDate={setDateKey}
+            reference={reference}
+            asked={asked}
           />
         </FormStack>
       )}

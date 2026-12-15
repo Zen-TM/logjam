@@ -76,7 +76,7 @@ test("a form's Select on map hides the page, and the form returns over it", asyn
     canvas.y + canvas.height * 0.3,
   );
   await expect(form).toBeVisible();
-  await expect(form.getByLabel(/^Latitude/)).not.toHaveValue("");
+  await expect(form.getByLabel(/^Position/)).not.toHaveValue("");
   // Closed unsaved (a spot is a change, so it asks), the page is under it as
   // it was.
   await page.keyboard.press("Escape");

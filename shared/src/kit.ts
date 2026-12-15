@@ -108,6 +108,7 @@ export const KIT_COMPONENTS = {
 
   // — form controls —
   TextField: both,
+  PositionField: both, // a place's one Position text, read as the search box reads it
   Field: gps(
     "a label, control, hint and error at the form rhythm; Logjam Web's TextField and Select share one inside TextField.tsx",
   ),

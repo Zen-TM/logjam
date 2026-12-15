@@ -13,12 +13,14 @@ import {
   ApiError,
   itemFieldDefs,
   itemPatch,
+  itemWordGroups,
   itemWords,
   ITEM_ATTR,
   mediaDisplayName,
   messageFromError,
   planItemDeleteConfirm,
   planItemVerbs,
+  pointBox,
   tripPlanAdoptTheirs,
   tripPlanInPlanNow,
   tripPlanSetAsideRows,
@@ -102,6 +104,8 @@ export function PlanItemSheet({
   const [seen, setSeen] = useState<TripPlanItem | null>(null);
   const [opened, setOpened] = useState<ItemWords | null>(null);
   const [moved, setMoved] = useState(false);
+  // A Save was tried: the Position shows what is wrong with it.
+  const [asked, setAsked] = useState(false);
   // The units are in the key: the form's length text and its conversion are in
   // one unit, so a change of units reseeds it (dropping what was typed) rather
   // than saving feet as metres. Guard: `lengthFieldClients.test.ts` ("every form
@@ -112,13 +116,19 @@ export function PlanItemSheet({
     setEditing(false);
     setDateKey(null);
     setError(null);
+    setAsked(false);
     setSeen(item);
     setMoved(false);
     setOpened(item ? itemWords(item) : null);
     if (item) setValues(itemWords(item));
   } else if (seen && current && !tripPlanSame(current, seen)) {
     setValues(
-      tripPlanAdoptTheirs(itemWords(seen), values, itemWords(current)).values,
+      tripPlanAdoptTheirs(
+        itemWords(seen),
+        values,
+        itemWords(current),
+        itemWordGroups(seen),
+      ).values,
     );
     setSeen(current);
     setMoved(true);
@@ -173,6 +183,7 @@ export function PlanItemSheet({
     // patch: the plan may have moved the place since `seen` was fetched.
     const defs = target.kind === "place" ? itemFieldDefs(target) : [];
     if (target.kind === "place") {
+      setAsked(true);
       const problem = placeFormProblem(values, defs);
       if (problem) return setError(problem);
     }
@@ -205,6 +216,7 @@ export function PlanItemSheet({
   const set = (next: Record<string, string>) => {
     setValues((was) => ({ ...was, ...next }));
     setError(null);
+    setAsked(false);
   };
   // Inside Edit, every way out is back to the ⋯, not away with what was typed.
   const back = dateKey
@@ -310,6 +322,9 @@ export function PlanItemSheet({
                 defs={attrDefs}
                 set={set}
                 onPickDate={setDateKey}
+                // A short grid reference reads at the point the form opened with.
+                reference={pointBox(item.longitude, item.latitude)}
+                asked={asked}
                 theirs={theirs}
               />
               {item?.kind === "place" &&

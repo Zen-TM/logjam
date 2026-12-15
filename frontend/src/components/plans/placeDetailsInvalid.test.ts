@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   itemFieldDefs,
   newPlaceWords,
+  positionWords,
   SYSTEM_PLACE_TYPE_IDS,
 } from "@logjam/shared";
 import { placeDetailsInvalid } from "./placeDetailsInvalid";
@@ -24,21 +25,28 @@ describe("placeDetailsInvalid", () => {
     ).toBe(false);
   });
 
-  // Mutation: drop the blank check on latitude or longitude, and a place with
-  // no position is sent.
+  // Mutation: drop the blank check on latitude or longitude, and a place whose
+  // Position text did not read (`positionWords` blanks both) is sent.
   it("wants a latitude and a longitude", () => {
     expect(placeDetailsInvalid({ ...valid(), latitude: " " }, defs)).toBe(true);
     expect(placeDetailsInvalid({ ...valid(), longitude: "" }, defs)).toBe(true);
   });
 
-  // Mutation: drop the range constraint from either axis.
-  it("refuses a position off the globe", () => {
-    expect(placeDetailsInvalid({ ...valid(), longitude: "200" }, defs)).toBe(
-      true,
-    );
-    expect(placeDetailsInvalid({ ...valid(), latitude: "-91" }, defs)).toBe(
-      true,
-    );
+  // Mutation: drop `positionWords` from the field's onChange, and typing a
+  // position the search box cannot read leaves the old point in the words.
+  it("refuses a Position text that does not read", () => {
+    expect(
+      placeDetailsInvalid(
+        { ...valid(), ...positionWords("999, 999", null) },
+        defs,
+      ),
+    ).toBe(true);
+    expect(
+      placeDetailsInvalid(
+        { ...valid(), ...positionWords("-33.5, 150.25", null) },
+        defs,
+      ),
+    ).toBe(false);
   });
 
   // Mutation: drop the elevation check.

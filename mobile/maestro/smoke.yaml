@@ -55,7 +55,7 @@ appId: earth.logjam.gps.dev
 - takeScreenshot: 1-map
 - tapOn: "Places"
 - tapOn: "Add a place"
-# Each field's label and its input both read "Name", "Latitude"...: index 1 is
+# Each field's label and its input both read "Name", "Position"...: index 1 is
 # the input, as in e2e/signin.yaml.
 # The whole form is on screen without scrolling (the script shrinks the display
 # density), so a field is a tap away once the keyboard is down.
@@ -65,14 +65,9 @@ appId: earth.logjam.gps.dev
 - inputText: ${PLACE_NAME}
 - hideKeyboard
 - tapOn:
-    text: "Latitude"
+    text: "Position"
     index: 1
-- inputText: "-33.5"
-- hideKeyboard
-- tapOn:
-    text: "Longitude"
-    index: 1
-- inputText: "150.25"
+- inputText: "-33.5, 150.25"
 - hideKeyboard
 - takeScreenshot: 2-form
 - tapOn: "Add place"

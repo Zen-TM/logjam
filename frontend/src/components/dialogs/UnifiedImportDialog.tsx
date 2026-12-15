@@ -20,6 +20,7 @@ import {
   Icon,
   ErrorBanner,
   FieldBeside,
+  PositionField,
 } from "../../ui";
 import {
   abandonConfirm,
@@ -42,7 +43,9 @@ import {
   t,
 } from "@logjam/shared";
 import {
-  coordinateEntry,
+  positionText,
+  readPosition,
+  type LonLatBox,
   CUSTOM_FIELD_TYPES,
   makeCustomFieldKey,
   WAY_IMPORT,
@@ -125,7 +128,7 @@ type LoadedFile = {
 
 // A unique unmatched/ambiguous place name surfaced for review, plus the inline
 // create-place coords the user fills in when they pick "Create".
-type CreateForm = { name: string; latitude: string; longitude: string };
+type CreateForm = { name: string; position: string };
 
 // What the user decided for each surfaced trip-place name. Mirrors ReviewItem
 // decision kinds; `create` additionally requires a filled CreateForm.
@@ -235,6 +238,7 @@ function UnifiedImportDialog({
   onRefetchPlaces,
   onRefetchTripLogs,
   onPickCoords,
+  mapView = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -253,6 +257,9 @@ function UnifiedImportDialog({
   onRefetchPlaces: () => void;
   onRefetchTripLogs: () => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
+  /** What the map shows now, where a grid reference with no zone is read in a
+   *  new place's coordinates. */
+  mapView?: LonLatBox | null;
 }) {
   const isMobile = useIsMobile();
   const toast = useToast();
@@ -778,11 +785,7 @@ function UnifiedImportDialog({
         decisions[key] = result.best
           ? { kind: "link", id: result.best.candidate.id }
           : { kind: "noPlace" };
-        createForms[key] = {
-          name: row.sourcePlaceName,
-          latitude: "",
-          longitude: "",
-        };
+        createForms[key] = { name: row.sourcePlaceName, position: "" };
       }
     }
     setActiveKind("triplog");
@@ -977,11 +980,7 @@ function UnifiedImportDialog({
       createForms: {
         ...prev.createForms,
         [key]: {
-          ...(prev.createForms[key] ?? {
-            name: key,
-            latitude: "",
-            longitude: "",
-          }),
+          ...(prev.createForms[key] ?? { name: key, position: "" }),
           ...patch,
         },
       },
@@ -993,29 +992,26 @@ function UnifiedImportDialog({
     pickingForRef.current = key;
     pickScrollRef.current = contentRef.current?.scrollTop ?? 0;
     onPickCoords((lat, lng) => {
-      updateCreateForm(key, {
-        latitude: lat.toFixed(6),
-        longitude: lng.toFixed(6),
-      });
+      updateCreateForm(key, { position: positionText(lat, lng) });
       pickingForRef.current = null;
     });
   }
+
+  // The point a new place's Position text reads as, or null.
+  const createPoint = (f: CreateForm) => {
+    const read = readPosition(f.position, mapView);
+    return "error" in read ? null : read;
+  };
 
   // All surfaced trip "create" decisions must have valid coords before confirm.
   const reviewValid = useMemo(() => {
     if (activeKind !== "triplog") return true;
     return tripCreateKeys.every((key) => {
       const f = reviewState.createForms[key];
-      return (
-        f &&
-        f.name.trim() &&
-        f.latitude.trim() !== "" &&
-        f.longitude.trim() !== "" &&
-        !isNaN(Number(f.latitude)) &&
-        !isNaN(Number(f.longitude))
-      );
+      return f && f.name.trim() && createPoint(f);
     });
-  }, [activeKind, tripCreateKeys, reviewState.createForms]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `createPoint` reads `mapView`
+  }, [activeKind, tripCreateKeys, reviewState.createForms, mapView]);
 
   // ── Confirm → Import ─────────────────────────────────────────────────────────
 
@@ -1160,7 +1156,10 @@ function UnifiedImportDialog({
       if (tripCreateKeys.length > 0) {
         const createRows = tripCreateKeys
           .map((key) => ({ key, form: reviewState.createForms[key] }))
-          .filter((e): e is { key: string; form: CreateForm } => !!e.form);
+          .flatMap((e) => {
+            const at = e.form && createPoint(e.form);
+            return e.form && at ? [{ key: e.key, form: e.form, at }] : [];
+          });
         try {
           const result = await bulkPlaceImport({
             importBatchId: batchId,
@@ -1168,8 +1167,8 @@ function UnifiedImportDialog({
             rows: createRows.map((e) => ({
               data: {
                 name: e.form.name.trim(),
-                latitude: parseFloat(e.form.latitude),
-                longitude: parseFloat(e.form.longitude),
+                latitude: e.at.latitude,
+                longitude: e.at.longitude,
               },
               resolution: { kind: "create" as const },
             })),
@@ -1200,8 +1199,8 @@ function UnifiedImportDialog({
             const m = matchPlace(
               {
                 name: e.form.name.trim(),
-                latitude: parseFloat(e.form.latitude),
-                longitude: parseFloat(e.form.longitude),
+                latitude: e.at.latitude,
+                longitude: e.at.longitude,
               },
               candidates,
             );
@@ -1670,11 +1669,7 @@ function UnifiedImportDialog({
   // Inline create-place coord form, rendered directly under the match whose
   // decision is "create" (trip imports only).
   function renderCreateForm(key: string) {
-    const f = reviewState.createForms[key] ?? {
-      name: key,
-      latitude: "",
-      longitude: "",
-    };
+    const f = reviewState.createForms[key] ?? { name: key, position: "" };
     return (
       <div className={classes.createForm}>
         <TextField
@@ -1686,41 +1681,11 @@ function UnifiedImportDialog({
           }
         />
         <div className={classes.coordRow}>
-          <TextField
-            label={t`Latitude`}
+          <PositionField
             className={classes.coordField}
-            value={f.latitude}
-            placeholder="-33.123456"
-            inputMode="decimal"
-            error={
-              f.latitude.trim() === "" || !isNaN(Number(f.latitude))
-                ? null
-                : t`Decimal degrees.`
-            }
-            onChange={(event) =>
-              updateCreateForm(
-                key,
-                coordinateEntry(event.target.value, "latitude", f.latitude),
-              )
-            }
-          />
-          <TextField
-            label={t`Longitude`}
-            className={classes.coordField}
-            value={f.longitude}
-            placeholder="150.123456"
-            inputMode="decimal"
-            error={
-              f.longitude.trim() === "" || !isNaN(Number(f.longitude))
-                ? null
-                : t`Decimal degrees.`
-            }
-            onChange={(event) =>
-              updateCreateForm(
-                key,
-                coordinateEntry(event.target.value, "longitude", f.longitude),
-              )
-            }
+            value={f.position}
+            onChange={(position) => updateCreateForm(key, { position })}
+            reference={mapView}
           />
           <FieldBeside>
             <Button

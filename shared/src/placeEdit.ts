@@ -16,8 +16,8 @@ export type PlaceFormValues = {
   name: string;
   /** Comma separated, as typed. */
   altNames: string;
-  latitude: string;
-  longitude: string;
+  /** The Position field's text (`readPosition`). */
+  position: string;
   notes: string;
   placeTypeId: string;
   fieldValues: Record<string, string>;
@@ -75,6 +75,10 @@ export function placeEditChanges(args: {
   /** The form as it opened, and as it is now. */
   seeded: PlaceFormValues;
   form: PlaceFormValues;
+  /** Whether the user typed in (or picked) the Position since the form
+   *  opened. Not "the text differs from the seed": typing the seeded text back
+   *  after a sync moved the place is still the user's move. */
+  positionTouched: boolean;
   /** The form read: a coordinate is null while it is not a number. */
   parsed: {
     name: string;
@@ -83,30 +87,24 @@ export function placeEditChanges(args: {
     longitude: number | null;
     notes: string | null;
   };
-  /** Whether the user typed in each coordinate since the form opened. */
-  touched: { latitude: boolean; longitude: boolean };
   /** The place as it is now. */
   current: { latitude: number; longitude: number; fieldValues: unknown };
   typeFieldDefs: readonly TripLogCustomFieldDef[];
   /** What `sourcesPatch` made of the form's sources. */
   sourcesPatch: Record<string, unknown>;
 }): PlaceEditChanges {
-  const { seeded, form, parsed, touched, current } = args;
+  const { seeded, form, parsed, current, positionTouched } = args;
   const changes: PlaceEditChanges = {};
   if (form.name !== seeded.name) changes.name = parsed.name;
   if (form.altNames !== seeded.altNames) changes.altNames = parsed.altNames;
-  if (
-    touched.latitude &&
-    parsed.latitude != null &&
-    parsed.latitude !== current.latitude
-  )
-    changes.latitude = parsed.latitude;
-  if (
-    touched.longitude &&
-    parsed.longitude != null &&
-    parsed.longitude !== current.longitude
-  )
-    changes.longitude = parsed.longitude;
+  // The point moves only when the user touched the text: reading it back would
+  // round a stored position they never touched.
+  if (positionTouched) {
+    if (parsed.latitude != null && parsed.latitude !== current.latitude)
+      changes.latitude = parsed.latitude;
+    if (parsed.longitude != null && parsed.longitude !== current.longitude)
+      changes.longitude = parsed.longitude;
+  }
   if (form.notes !== seeded.notes) changes.notes = parsed.notes;
   if (form.placeTypeId !== seeded.placeTypeId)
     changes.placeTypeId = form.placeTypeId;

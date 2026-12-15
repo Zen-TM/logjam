@@ -106,7 +106,7 @@ describe("serializeTripDraft", () => {
 
   it("round-trips a pending inline place create", () => {
     const withCreate = form({
-      creating: { name: "Unnamed", latitude: "-33.1", longitude: "150.2" },
+      creating: { name: "Unnamed", position: "-33.1, 150.2" },
     });
     const serialized = serializeTripDraft(ALICE, withCreate, NOW);
     if (serialized.status !== "ok") throw new Error("expected ok");
@@ -164,7 +164,7 @@ describe("parseTripDraft", () => {
 
   it("returns null for a record from another version", () => {
     const record = JSON.parse(validRaw());
-    record.version = 2;
+    record.version = 1;
     expect(parseTripDraft(JSON.stringify(record), NOW)).toBeNull();
   });
 

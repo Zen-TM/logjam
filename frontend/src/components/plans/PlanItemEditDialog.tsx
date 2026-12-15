@@ -11,7 +11,9 @@ import {
   formatFieldValue,
   itemFieldDefs,
   itemPatch,
+  itemWordGroups,
   itemWords,
+  pointBox,
   sameValue,
   TRIP_PLAN_PAGE,
   tripPlanAdoptTheirs,
@@ -74,10 +76,20 @@ export default function PlanItemEditDialog({
     openedItem.kind === "route" ? wayNameError(values.name, asked) : null;
   const place = openedItem.kind === "place" ? openedItem : null;
   const defs = place ? itemFieldDefs(place) : [];
+  // A short grid reference typed into the position reads at the point the form
+  // opened with.
+  const reference = place ? pointBox(place.longitude, place.latitude) : null;
 
   const current = item ? itemWords(item) : null;
   if (item && current && !sameValue(item, seen)) {
-    setValues(tripPlanAdoptTheirs(itemWords(seen), values, current).values);
+    setValues(
+      tripPlanAdoptTheirs(
+        itemWords(seen),
+        values,
+        current,
+        itemWordGroups(seen),
+      ).values,
+    );
     setSeen(item);
     setMoved(true);
   }
@@ -166,6 +178,7 @@ export default function PlanItemEditDialog({
                 defs={defs}
                 asked={asked}
                 set={set}
+                reference={reference}
                 theirsHint={theirsHint}
               />
               {place && tripPlanSetAsideRows(place).length > 0 && (

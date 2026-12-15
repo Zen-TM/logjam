@@ -7,6 +7,7 @@ import {
   newPlaceFieldDefs,
   newPlaceFromWords,
   newPlaceWords,
+  pointBox,
   retypePlaceWords,
   SYSTEM_PLACE_TYPE_IDS,
   SYSTEM_PLACE_TYPES,
@@ -46,6 +47,7 @@ export default function PlanNewPlaceDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const defs = newPlaceFieldDefs(typeId, values);
+  const reference = pointBox(at.longitude, at.latitude);
   const dirty = !sameValue(values, newPlaceWords(typeId, at));
 
   const set = (next: Record<string, string>) => {
@@ -126,7 +128,13 @@ export default function PlanNewPlaceDialog({
           data-autofocus
           onChange={(event) => set({ name: event.target.value })}
         />
-        <PlanPlaceFields values={values} defs={defs} asked={asked} set={set} />
+        <PlanPlaceFields
+          values={values}
+          defs={defs}
+          asked={asked}
+          set={set}
+          reference={reference}
+        />
         {error && <ErrorBanner message={error} />}
       </form>
     </Dialog>

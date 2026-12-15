@@ -56,7 +56,7 @@ export const TRIP_DRAFT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const TRIP_DRAFT_MAX_CHARS = 64 * 1024;
 
 /** Bumped only if the persisted shape changes; older records are dropped. */
-const TRIP_DRAFT_VERSION = 1;
+const TRIP_DRAFT_VERSION = 2;
 
 export type TripDraftForm = {
   date: string;
@@ -65,7 +65,7 @@ export type TripDraftForm = {
   displayNameInput: string;
   selectedTypes: string[];
   fieldValues: Record<string, string>;
-  creating: { name: string; latitude: string; longitude: string } | null;
+  creating: { name: string; position: string } | null;
 };
 
 export type TripDraft = {
@@ -150,14 +150,9 @@ function parseCreating(value: unknown): TripDraftForm["creating"] | undefined {
   if (value === null) return null;
   if (typeof value !== "object") return undefined;
   const c = value as Record<string, unknown>;
-  if (
-    typeof c.name !== "string" ||
-    typeof c.latitude !== "string" ||
-    typeof c.longitude !== "string"
-  ) {
+  if (typeof c.name !== "string" || typeof c.position !== "string")
     return undefined;
-  }
-  return { name: c.name, latitude: c.latitude, longitude: c.longitude };
+  return { name: c.name, position: c.position };
 }
 
 /**
