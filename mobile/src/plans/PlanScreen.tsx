@@ -110,7 +110,7 @@ import {
 } from "./PlanDownload";
 import { openablePlanMedia, planFiles } from "./planFiles";
 import { PlanAddMenu } from "./PlanAddMenu";
-import { planAddMenuView, type PlanAddMenuView } from "./planAddMenu";
+import { planAddMenuView, type PlanAddMenuView } from "./planAddMenuUtils";
 import { PlanNewPlaceSheet } from "./PlanNewPlaceSheet";
 import { PlanPlaceSheet } from "./PlanPlaceSheet";
 import { planBbox } from "./planMap";

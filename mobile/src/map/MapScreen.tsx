@@ -383,7 +383,7 @@ import { useBasemapAssets } from "./basemap/basemapAssets";
 import { useOverviewUri } from "./basemap/overviewAsset";
 import { OVERVIEW_MAX_ZOOM } from "./basemap/overviewVersion";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
-import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayers";
+import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
 import { useShellStyle } from "./basemap/shellStyle";
 import { withDefaultEasing } from "./cameraStop";
 import {
@@ -392,7 +392,7 @@ import {
   pressIsOnFix,
   pressIsOnAnchor,
 } from "./anchorHit";
-import { degreesPerDp } from "./scaleBar";
+import { degreesPerDp } from "./scaleBarUtils";
 import { stopSourcePress } from "./sourcePress";
 import { unavailableReasonText } from "../auth/capabilities";
 import { useConnectivity } from "./connectivity";
@@ -450,7 +450,7 @@ import {
   WEATHER_ARROWS_ID,
   weatherFieldLayerId,
   weatherSource,
-} from "./weatherLayers";
+} from "./weatherLayersUtils";
 import { useSettled } from "./useSettled";
 import { useKeptWeather, useWeatherMap } from "../weatherMap/useWeatherMap";
 import { weatherBarModel, weatherDrawnStep } from "../weatherMap/weatherBar";
@@ -2375,7 +2375,7 @@ export function MapScreen({
       if (!activeDraft?.draft) return false;
       // Tolerance in degrees, derived from the current zoom so the reach feels
       // the same however far in you are. `degreesPerDp` owns the conversion
-      // (see scaleBar.ts).
+      // (see scaleBarUtils.ts).
       const perDp = degreesPerDp(camera.zoom);
       // A press-and-hold ON an anchor is the start of a DRAG, and MLRN 11
       // delivers it here as well as to the annotation (see anchorHit.ts).

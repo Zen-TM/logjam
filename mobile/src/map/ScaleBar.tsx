@@ -20,7 +20,7 @@ import {
   veil,
 } from "../theme";
 import { metersPerPixel } from "@logjam/shared";
-import { chooseScaleStep } from "./scaleBar";
+import { chooseScaleStep } from "./scaleBarUtils";
 
 export type ScaleBarHandle = {
   update: (latitude: number, zoom: number) => void;

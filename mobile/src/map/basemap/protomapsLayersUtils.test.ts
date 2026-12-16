@@ -1,7 +1,10 @@
 import { drawsOverTerrain, TERRAIN_BASEMAP_ANCHORS } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
 
-import { protomapsLayerDefs, type ProtomapsFlavor } from "./protomapsLayers";
+import {
+  protomapsLayerDefs,
+  type ProtomapsFlavor,
+} from "./protomapsLayersUtils";
 
 // Mutation: drop the filter in generate-style.mjs and regenerate, and offline
 // the top saved area's stack paints over every other saved area.

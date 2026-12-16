@@ -115,7 +115,7 @@ for (const flavorName of ["light", "dark"]) {
 
   // Logjam GPS mounts one stack per saved area, so a stack's `background`
   // would hide every stack under it; the shell style paints the one background.
-  // Guard: mobile/src/map/basemap/protomapsLayers.test.ts.
+  // Guard: mobile/src/map/basemap/protomapsLayersUtils.test.ts.
   const stack = layerList.filter(
     (layer) => layer.type !== "background" && layer.id !== "buildings",
   );
@@ -123,7 +123,7 @@ for (const flavorName of ["light", "dark"]) {
   // only the layers under the water. Above that, a translucent layer paints
   // twice and darkens, with a line where the shared tiles end. Buildings can go
   // under the water, where the Terrain group shades them; rail has to stay over
-  // it, so it goes opaque. Guard: mobile/src/map/basemap/protomapsLayers.test.ts.
+  // it, so it goes opaque. Guard: mobile/src/map/basemap/protomapsLayersUtils.test.ts.
   stack.splice(
     stack.findIndex((layer) => layer.id === "water"),
     0,

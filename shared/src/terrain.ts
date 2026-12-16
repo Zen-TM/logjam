@@ -60,7 +60,7 @@ export function isOverlayTerrainKey(key: string): key is OverlayTerrainKey {
  * the water's fill and under its lines, the roads, the boundaries and every label. Over a raster basemap there is nothing to interleave, and the group
  * sits on top of it. Guards: `terrain.test.ts`, and each client's test that
  * the ids are in the style it draws (frontend `components/map/layerOrder.test.ts`,
- * mobile `map/basemap/protomapsLayers.test.ts`).
+ * mobile `map/basemap/protomapsLayersUtils.test.ts`).
  */
 export const TERRAIN_BASEMAP_ANCHORS: Readonly<
   Record<TerrainLayerKey, string>

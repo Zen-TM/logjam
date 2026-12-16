@@ -1,6 +1,6 @@
 import { PLAN_ITEM_ADD, PLAN_ITEM_ADD_VERBS } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
-import { planAddMenuView } from "./planAddMenu";
+import { planAddMenuView } from "./planAddMenuUtils";
 
 describe("planAddMenuView", () => {
   // Mutation: take the verbs from anything but `planItemAddMenu`, and the menu
