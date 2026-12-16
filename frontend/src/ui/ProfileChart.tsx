@@ -23,7 +23,7 @@ import {
 import classes from "./ProfileChart.module.css";
 
 /** Viewbox units across. The SVG stretches to its container's width; its
- *  height is `PROFILE_CHART.height` px, fixed in CSS. */
+ *  height is `PROFILE_CHART.height` px. */
 const WIDTH = 300;
 /** Past this fraction of the width the readout flips to the left of its dot,
  *  or it would run off the panel. */
@@ -109,6 +109,7 @@ export function ProfileChart({
       <svg
         className={classes.chart}
         viewBox={`0 0 ${WIDTH} ${PROFILE_CHART.height}`}
+        height={PROFILE_CHART.height}
         preserveAspectRatio="none"
         role="img"
         // A pull down here scrolls the panel (touch-action: pan-y); the sheet must
@@ -151,8 +152,8 @@ export function ProfileChart({
       </svg>
       {/* Dot and readout are HTML, not SVG: preserveAspectRatio="none" stretches
           the viewBox horizontally, which would leave a circle elliptical and the
-          text squashed. The chart's height is fixed in CSS at PROFILE_CHART.height px, so a
-          viewBox y maps straight to a pixel offset. */}
+          text squashed. The chart is PROFILE_CHART.height px tall, so a viewBox y
+          maps straight to a pixel offset. */}
       {hovered && (
         <div
           className={`${classes.marker} ${hovered.x > WIDTH * LABEL_FLIP_AT ? classes.markerFlipped : ""}`}

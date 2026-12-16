@@ -221,6 +221,7 @@ export function RecordingSheet({
           elapsedMs={elapsedMs}
           demProfile={demProfile}
           demLoading={demLoading}
+          color={activeTrack?.color}
         />
       </View>
     </BottomSheet>

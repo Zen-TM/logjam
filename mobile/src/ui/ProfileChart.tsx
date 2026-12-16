@@ -20,12 +20,10 @@ import {
   PROFILE_CHART,
   profilePlot,
   rich,
-  type ProfilePlot,
-  type ProfilePlotPoint,
   type ProfileSeries,
 } from "@logjam/shared";
 import { PanResponder, Text, View, type LayoutChangeEvent } from "react-native";
-import Svg, { Circle, Line, Path, Polyline } from "react-native-svg";
+import Svg, { Line, Path, Polyline } from "react-native-svg";
 
 import { spacing, makeStyles, useTheme, muted } from "../theme";
 import { SheetScrollLock } from "./BottomSheet";
@@ -42,9 +40,10 @@ function isScrub(gesture: { dx: number; dy: number }): boolean {
   return Math.abs(gesture.dx) > Math.abs(gesture.dy) * SCRUB_HORIZONTAL_BIAS;
 }
 
-/** The scrubbed point's dot: Logjam Web's `markerDot`, one space step across. */
-const DOT_RADIUS = spacing(0.5);
-const DOT_EDGE = 1.5;
+/** The scrubbed point's dot: Logjam Web's `markerDot`, one space step across.
+ *  A View over the Svg, not a circle in it, because the Svg clips its drawing
+ *  to its bounds and the dot overhangs the chart at the peak and at both ends. */
+const DOT = spacing(1);
 
 export function ProfileChart({
   series,
@@ -73,17 +72,20 @@ export function ProfileChart({
   // Drawn in real pixels, not a stretched viewBox, so the dot stays round
   // and the stroke stays its own width. Zero until the first layout.
   const [width, setWidth] = useState(0);
-  const [scrubbed, setScrubbed] = useState<ProfilePlotPoint | null>(null);
+  // Before the first layout the plot is worked out at a nominal width, only to
+  // know whether there is anything to draw.
   const plot = useMemo(
-    () => (width > 0 ? profilePlot(series, width) : null),
+    () => profilePlot(series, Math.max(width, 1)),
     [series, width],
   );
-  // The responder is created once; it reads the live plot through a ref so a
-  // re-render never rebuilds the gesture mid-drag.
-  const plotRef = useRef<ProfilePlot | null>(null);
-  useEffect(() => {
-    plotRef.current = plot;
-  }, [plot]);
+  // The finger's x, not the point under it: the point is read against the
+  // current plot, so a series that grows under a still finger (a live
+  // recording) keeps the dot on the line.
+  const [scrubX, setScrubX] = useState<number | null>(null);
+  const scrubbed =
+    plot && scrubX != null && width > 0
+      ? nearestPlotPoint(plot.points, scrubX)
+      : null;
 
   // The chart lives inside a sheet's ScrollView, and the two gestures it must
   // tell apart share a finger: ACROSS is a scrub, UP/DOWN is the user trying to
@@ -112,16 +114,11 @@ export function ProfileChart({
   const releaseGesture = () => {
     scrubbing.current = false;
     scrollLock?.setLocked(false);
-    setScrubbed(null);
+    setScrubX(null);
   };
   // A chart unmounted mid-scrub (the sheet closing under the finger) must not
   // leave the scroll frozen for the next thing rendered into it.
   useEffect(() => () => scrollLock?.setLocked(false), [scrollLock]);
-
-  function track(x: number) {
-    const points = plotRef.current?.points;
-    if (points) setScrubbed(nearestPlotPoint(points, x));
-  }
 
   // eslint-disable-next-line react-hooks/refs -- create() only stores the handlers; they read refs on touch, never during render
   const [responder] = useState(() =>
@@ -146,11 +143,11 @@ export function ProfileChart({
         // gesture could still turn out to be a scroll, and that is the one
         // decision this component must not make early.
         scrubbing.current = false;
-        track(event.nativeEvent.locationX);
+        setScrubX(event.nativeEvent.locationX);
       },
       onPanResponderMove: (event, gesture) => {
         if (isScrub(gesture)) claimGesture();
-        track(event.nativeEvent.locationX);
+        setScrubX(event.nativeEvent.locationX);
       },
       onPanResponderRelease: releaseGesture,
       onPanResponderTerminate: releaseGesture,
@@ -158,8 +155,7 @@ export function ProfileChart({
   );
 
   // Too few known values to join: the figures around the chart already say so.
-  if (series.min == null || series.max == null) return null;
-  if (width > 0 && !plot) return null;
+  if (!plot) return null;
 
   return (
     <View style={styles.wrap}>
@@ -194,7 +190,7 @@ export function ProfileChart({
         accessibilityLabel={accessibilityLabel}
         {...responder.panHandlers}
       >
-        {plot ? (
+        {width > 0 ? (
           // Non-interactive so the TOUCH lands on the container: locationX is
           // measured against whichever view received it.
           <Svg width={width} height={PROFILE_CHART.height} pointerEvents="none">
@@ -219,26 +215,29 @@ export function ProfileChart({
               strokeOpacity={PROFILE_CHART.axisOpacity}
             />
             {scrubbed ? (
-              <>
-                <Line
-                  x1={scrubbed.x}
-                  y1={0}
-                  x2={scrubbed.x}
-                  y2={plot.plotHeight}
-                  stroke={theme.textMuted}
-                  strokeDasharray="3 3"
-                />
-                <Circle
-                  cx={scrubbed.x}
-                  cy={scrubbed.y}
-                  r={DOT_RADIUS}
-                  fill={ink}
-                  stroke={theme.page}
-                  strokeWidth={DOT_EDGE}
-                />
-              </>
+              <Line
+                x1={scrubbed.x}
+                y1={0}
+                x2={scrubbed.x}
+                y2={plot.plotHeight}
+                stroke={theme.textMuted}
+                strokeDasharray="3 3"
+              />
             ) : null}
           </Svg>
+        ) : null}
+        {scrubbed ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.dot,
+              {
+                left: scrubbed.x - DOT / 2,
+                top: scrubbed.y - DOT / 2,
+                backgroundColor: ink,
+              },
+            ]}
+          />
         ) : null}
       </View>
     </View>
@@ -256,4 +255,12 @@ const useStyles = makeStyles((theme, textRole) => ({
   readoutHint: { ...muted(theme, textRole.meta) },
   readoutAt: { ...muted(theme, textRole.detail) },
   chart: { height: PROFILE_CHART.height },
+  dot: {
+    position: "absolute",
+    width: DOT,
+    height: DOT,
+    borderRadius: DOT / 2,
+    borderWidth: 1.5,
+    borderColor: theme.page,
+  },
 }));

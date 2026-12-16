@@ -337,7 +337,28 @@ describe("profilePlot", () => {
     expect(plot.points.map((p) => p.index)).toEqual([0, 2]);
     expect(plot.line).toBe(`0.00,${plotHeight - 2}.00 100.00,2.00`);
     expect(plot.area).toBe(
-      `M0,${plotHeight} L0.00,${plotHeight - 2}.00 L100.00,2.00 L100,${plotHeight} Z`,
+      `M0.00,${plotHeight} L0.00,${plotHeight - 2}.00 L100.00,2.00 L100.00,${plotHeight} Z`,
+    );
+  });
+
+  // Mutation: close the fill at 0 and the full width, and a gauge's missing
+  // first and last readings draw as filled ramps under no line.
+  it("fills only under the readings, not past either end of them", () => {
+    const plot = profilePlot(
+      {
+        points: [
+          { x: 0, value: null },
+          { x: 1, value: 1 },
+          { x: 2, value: 3 },
+          { x: 3, value: null },
+        ],
+        min: 1,
+        max: 3,
+      },
+      90,
+    )!;
+    expect(plot.area).toBe(
+      `M30.00,${plotHeight} L30.00,${plotHeight - 2}.00 L60.00,2.00 L60.00,${plotHeight} Z`,
     );
   });
 

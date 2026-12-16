@@ -126,10 +126,12 @@ export function profilePlot(
   const line = known
     .map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)
     .join(" ");
+  const firstX = known[0]!.x.toFixed(2);
+  const lastX = known[known.length - 1]!.x.toFixed(2);
   return {
     points: known,
     line,
-    area: `M0,${plotHeight} L${line.replace(/ /g, " L")} L${width},${plotHeight} Z`,
+    area: `M${firstX},${plotHeight} L${line.replace(/ /g, " L")} L${lastX},${plotHeight} Z`,
     plotHeight,
   };
 }
