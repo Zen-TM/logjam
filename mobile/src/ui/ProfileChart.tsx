@@ -42,7 +42,9 @@ function isScrub(gesture: { dx: number; dy: number }): boolean {
 
 /** The scrubbed point's dot: Logjam Web's `markerDot`, one space step across.
  *  A View over the Svg, not a circle in it, because the Svg clips its drawing
- *  to its bounds and the dot overhangs the chart at the peak and at both ends. */
+ *  to its bounds and the dot overhangs the chart at the peak and at both ends.
+ *  The chart is inset by half a dot each side, because a sheet's scroll area
+ *  clips at the sheet's padding too. */
 const DOT = spacing(1);
 
 export function ProfileChart({
@@ -254,7 +256,7 @@ const useStyles = makeStyles((theme, textRole) => ({
   },
   readoutHint: { ...muted(theme, textRole.meta) },
   readoutAt: { ...muted(theme, textRole.detail) },
-  chart: { height: PROFILE_CHART.height },
+  chart: { height: PROFILE_CHART.height, marginHorizontal: DOT / 2 },
   dot: {
     position: "absolute",
     width: DOT,

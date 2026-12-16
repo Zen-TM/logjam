@@ -362,6 +362,24 @@ describe("profilePlot", () => {
     );
   });
 
+  // Mutation: drop the start offset, and a gauge's week (x in epoch ms) packs
+  // into a sliver; or shift `at` with it, and a scrub reads a 1970 time.
+  it("spans a series that starts past zero across the width, reading its own x", () => {
+    const plot = profilePlot(
+      {
+        points: [
+          { x: 5000, value: 1 },
+          { x: 9000, value: 2 },
+        ],
+        min: 1,
+        max: 2,
+      },
+      100,
+    )!;
+    expect(plot.points.map((p) => p.x)).toEqual([0, 100]);
+    expect(plot.points.map((p) => p.at)).toEqual([5000, 9000]);
+  });
+
   // Mutation: divide by max - min, and a flat series plots NaN.
   it("draws a flat series as a line on the floor", () => {
     const plot = profilePlot(
