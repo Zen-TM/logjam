@@ -13,7 +13,7 @@ import {
   PROTOMAPS_FLAVOR,
   protomapsBandMarkers,
   protomapsLayerDefs,
-} from "./basemap/protomapsLayers";
+} from "./basemap/protomapsLayersUtils";
 import { buildShellStyle } from "./basemap/shellStyle";
 import {
   BAND_MARKERS,

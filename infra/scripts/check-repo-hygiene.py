@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The comment and guard-note rules of the root AGENTS.md, held by a check.
+"""The comment and guard-note rules of the root AGENTS.md, and module names
+that differ in more than case, held by a check.
 
     check-repo-hygiene.py            check the repo (run from anywhere in it)
     check-repo-hygiene.py --closes N [N ...]
@@ -7,7 +8,7 @@
                                      request closes (rule 2; pr-closes.yml)
     check-repo-hygiene.py --self-test
 
-Three rules, each a line of AGENTS.md that nothing else reads:
+Three rules, each a line of AGENTS.md that nothing else reads, and a fourth:
 
 1. "Cite what a reader can open": a committed file names no audit code
    (SEC-001), no CLAUDE.md or CLAUDE.local.md, no private plan and no
@@ -19,13 +20,18 @@ Three rules, each a line of AGENTS.md that nothing else reads:
    it asks the network nothing. An issue closed by hand is not seen.
 3. "A new guard test names the mutation": every test file an AGENTS.md names
    in backticks exists and carries a "Mutation that turns it red" note.
+4. No two modules differ only in the case of their path (`SignInTerrain.tsx`
+   next to `signInTerrain.ts`): on a case-insensitive filesystem (Windows,
+   macOS) an import of one resolves to the other, so Logjam Web or Logjam GPS
+   fails there while Linux and CI pass.
 
 Applied migrations are exempt from the first two: Prisma checksums them, so
 editing one for a comment would make every database that applied it disagree.
 
 Mutations that turn the self-test red: an audit code, a CLAUDE.md citation
 or a home path in a file; a `#N` citation of an issue the pull request closes; a named guard
-that does not exist or has no mutation note; and a pattern that matches
+that does not exist or has no mutation note; two modules whose paths differ
+only in case; and a pattern that matches
 nothing (a regex that stops matching must not pass by checking nothing).
 """
 
@@ -48,6 +54,9 @@ TEST_PATH = re.compile(
     r"\.test\.(?:ts|tsx|mjs)$|(?:^|/)test_\w+\.py$|(?:^|/)tests?/[\w.-]+\.sh$|\.sql$"
 )
 MUTATION_NOTE = re.compile(r"mutations?\b", re.IGNORECASE)
+# What an extensionless import resolves to; `x.test.ts` and `x.module.css` are
+# imported by their full name, so they never collide.
+MODULE = re.compile(r"\.(?:[cm]?[jt]sx?)$")
 
 IMMUTABLE = ("api/prisma/migrations/",)
 SKIP_SUFFIXES = (".md", ".json", ".lock", ".svg", ".csv", ".geojson", ".pem")
@@ -176,6 +185,20 @@ def guard_errors(agents, tracked, text_of):
     return errors, resolved
 
 
+def case_collisions(tracked):
+    """Errors for modules whose extensionless paths differ only in case."""
+    seen = {}
+    for path in tracked:
+        if MODULE.search(path):
+            seen.setdefault(MODULE.sub("", path).lower(), set()).add(path)
+    return [
+        "modules differ only in case, so one shadows the other on a "
+        f"case-insensitive filesystem: {', '.join(sorted(paths))}. Rename one."
+        for paths in seen.values()
+        if len({MODULE.sub("", p) for p in paths}) > 1
+    ]
+
+
 def self_test():
     fails = 0
 
@@ -263,6 +286,18 @@ def self_test():
     )
     errors, resolved = guard_errors({"AGENTS.md": "no paths here"}, tracked, files.get)
     check("no named guards resolves nothing", not errors and not resolved)
+
+    check(
+        "a component and a module that differ only in case",
+        len(case_collisions(["c/SignInTerrain.tsx", "c/signInTerrain.ts"])) == 1,
+    )
+    check(
+        "a test, a stylesheet and a sibling .ts/.tsx pair pass",
+        case_collisions(
+            ["c/Hero.tsx", "c/hero.test.tsx", "c/Hero.module.css", "c/a.ts", "c/a.tsx"]
+        )
+        == [],
+    )
     return fails
 
 
@@ -295,6 +330,7 @@ def main(closes=None):
         agents = {p: text_of(p) for p in tracked if p.endswith("AGENTS.md")}
         guard_errs, resolved = guard_errors(agents, tracked, text_of)
         errors += guard_errs
+        errors += case_collisions(tracked)
         if len(resolved) < 25:
             errors.append(
                 f"resolved only {len(resolved)} named guards, expected 25 or more"

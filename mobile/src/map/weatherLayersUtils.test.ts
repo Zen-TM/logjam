@@ -10,7 +10,7 @@ import {
   weatherFieldLayerId,
   weatherFieldPaint,
   weatherSource,
-} from "./weatherLayers";
+} from "./weatherLayersUtils";
 
 describe("weatherSource", () => {
   // Mutation: key the source by the layer alone, and a step change keeps the

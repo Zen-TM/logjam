@@ -17,7 +17,7 @@ import {
   weatherArrowData,
   weatherFieldLayerId,
   weatherFieldPaint,
-} from "./weatherLayers";
+} from "./weatherLayersUtils";
 
 // An SDF, inlined, for the reasons at `ROUTE_ARROW_IMAGES` in routeArrowStyle.ts.
 const WIND_ARROW_IMAGES = {

@@ -79,7 +79,7 @@ import { pickPointStart } from "./pickPointStart";
 import { useBasemapAssets } from "./basemap/basemapAssets";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
 import { BAND_MARKERS, savedClipBeforeIds } from "./layerOrder";
-import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayers";
+import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
 import { useShellStyle } from "./basemap/shellStyle";
 import { PlacePinsLayer, toPlaceFeatureCollection } from "./PlacePinsLayer";
 import { readLastMapCamera } from "./lastCamera";

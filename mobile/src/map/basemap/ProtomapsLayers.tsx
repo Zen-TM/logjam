@@ -9,7 +9,7 @@ import {
   protomapsLayerDefs,
   type ProtomapsFlavor,
   type ProtomapsLayerDef,
-} from "./protomapsLayers";
+} from "./protomapsLayersUtils";
 
 /**
  * A basemap layer's id on the map: its style id under its source's. Layer ids

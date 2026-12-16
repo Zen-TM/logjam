@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
-import { bring, loadedMap } from "./__fixtures__/mapPress";
+import { bring, loadedMap, whereIs } from "./__fixtures__/mapPress";
 import { expectNavDimmed } from "./__fixtures__/navDimmed";
 
 // A phone's Back (the gesture, the browser's button) undoes one layer, the one
@@ -142,6 +142,25 @@ test.describe("at phone width", () => {
     await expect(lit(page)).toHaveAccessibleName("Map");
     await back(page);
     await expect(page.locator("#panel")).toHaveCount(0);
+  });
+
+  // Only a press on the map that closed the sheet is kept from opening it
+  // again; one after Back is a new press. Mutation: drop `isDismissingPress()`
+  // from `closePressed` in App.tsx, so Back arms the re-press guard.
+  test("a pin pressed at once after Back opens its verbs again", async ({
+    page,
+  }) => {
+    await loadedMap(page);
+    const pin = await bring(page, ["place-hit"], SEED_NAMES.claustral, 500);
+    await page.mouse.click(pin.x, pin.y);
+    const sheet = page.getByRole("dialog", { name: SEED_NAMES.claustral });
+    await expect(sheet).toBeVisible();
+    const at = await whereIs(page, pin.lng, pin.lat);
+
+    await back(page);
+    await expect(sheet).toHaveCount(0);
+    await page.mouse.click(at.x, at.y);
+    await expect(sheet).toBeVisible();
   });
 
   // A drawing tool started from a pushed page keeps the page's stack, and so

@@ -30,7 +30,7 @@ export function weatherFieldLayerId(sourceKey: string): string {
  * or null for a total the run does not have. A new step or layer is a new URL
  * and so a new key: the source remounts (layer ids carry the key).
  * `base` is where the run's files are: the CDN, or the kept copy on the phone.
- * Guard: weatherLayers.test.ts.
+ * Guard: weatherLayersUtils.test.ts.
  */
 export function weatherSource(
   base: string,
@@ -68,7 +68,7 @@ export function weatherFieldPaint(layer: WeatherLayerKey) {
  * `windArrowsIn` spaces them by zoom, overlapping anything and blocking
  * nothing; the arrow grows with the speed. Dark with a light halo so they read
  * over every field colour.
- * Guard: weatherLayers.test.ts.
+ * Guard: weatherLayersUtils.test.ts.
  */
 export const WEATHER_ARROW_STYLE: SymbolLayerStyle = {
   iconImage: WIND_ARROW_IMAGE,

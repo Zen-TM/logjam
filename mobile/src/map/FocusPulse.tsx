@@ -22,7 +22,7 @@ import {
   FOCUS_PULSE_FRAME_MS,
   FOCUS_PULSE_MS,
   focusPulseOpacity,
-} from "./focusPulse";
+} from "./focusPulseUtils";
 
 /** Below this span an extent is a point, not an area (~1 m) — the same test
  *  `fitCameraToBbox` applies, for the same reason. */

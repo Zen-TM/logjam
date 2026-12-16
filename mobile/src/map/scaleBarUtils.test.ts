@@ -1,6 +1,10 @@
 import { metersPerPixel, setDisplayUnits } from "@logjam/shared";
 import { afterEach, describe, it, expect } from "vitest";
-import { chooseScaleStep, degreesPerDp, tileMetersPerPixel } from "./scaleBar";
+import {
+  chooseScaleStep,
+  degreesPerDp,
+  tileMetersPerPixel,
+} from "./scaleBarUtils";
 
 describe("tileMetersPerPixel", () => {
   it("is exactly double metersPerPixel at the same latitude and zoom", () => {

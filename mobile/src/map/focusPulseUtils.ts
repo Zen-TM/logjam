@@ -1,4 +1,4 @@
-// The timing half of the "show on map" pulse — pure (focusPulse.test.ts), so the
+// The timing half of the "show on map" pulse — pure (focusPulseUtils.test.ts), so the
 // component that draws it (FocusPulse.tsx) is only wiring.
 //
 // PRIVACY: no coordinates here, and none anywhere in the pulse: the focused

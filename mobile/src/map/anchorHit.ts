@@ -9,7 +9,7 @@ import type { RoutePoint } from "@logjam/shared";
  * wide (17 dp of reach) and the annotation CONSUMES every tap inside it (the
  * symbol manager's click listener returns true, so `MLRNMapView.onMapClick`
  * never runs), so this test only ever decides the 17–22 dp ring around it. See
- * `degreesPerDp` in scaleBar.ts.
+ * `degreesPerDp` in scaleBarUtils.ts.
  */
 export const ANCHOR_GRAB_DP = 22;
 
