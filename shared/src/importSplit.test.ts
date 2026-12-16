@@ -14,6 +14,7 @@ import {
   type ImportChoice,
   type ImportFileFormat,
 } from "./importSplit";
+import { IMPORT_PREVIEW } from "./contracts/ways";
 import { parseGeoJson, parseGpx, parseVectorImport } from "./vectorImport";
 
 const GPX_HEAD = '<?xml version="1.0"?><gpx version="1.1" creator="test">';
@@ -226,5 +227,18 @@ describe("parseGeoJson times", () => {
     ]);
     expect(line(["2026-01-01T00:00:00Z"])).toBeUndefined();
     expect(line(["2026-01-01T00:00:00Z", "soon"])).toBeUndefined();
+  });
+});
+
+describe("IMPORT_PREVIEW", () => {
+  // Mutation that turns it red: word a Way and Place import alike as "Import 2 Ways".
+  it("says what the file holds and what Import will make", () => {
+    expect(IMPORT_PREVIEW.holds(contentsOf(3, 28))).toBe(
+      "3 tracks · 28 points",
+    );
+    expect(IMPORT_PREVIEW.holds(contentsOf(0, 1))).toBe("1 point");
+    expect(IMPORT_PREVIEW.button(3, 28)).toBe("Import 3 Ways and 28 Places");
+    expect(IMPORT_PREVIEW.button(1, 0)).toBe("Import 1 Way");
+    expect(IMPORT_PREVIEW.button(0, 1)).toBe("Import 1 Place");
   });
 });
