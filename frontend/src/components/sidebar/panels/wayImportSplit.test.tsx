@@ -1,0 +1,267 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  parseVectorImport,
+  SYSTEM_PLACE_TYPE_IDS,
+  WAY_IMPORT,
+  type PlannedPlace,
+} from "@logjam/shared";
+import type { TPlaceType } from "../../../placeUtils";
+import { useWayImport } from "./useWayImport";
+
+const api = vi.hoisted(() => ({
+  uploadMedia: vi.fn(async (upload: { displayName?: string }) => ({
+    id: `id-${upload.displayName}`,
+  })),
+}));
+const plans = vi.hoisted(() => ({ uploadPlanFile: vi.fn(async () => ({})) }));
+vi.mock("../../../plansApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../plansApi")>()),
+  ...plans,
+}));
+vi.mock("../../../placeUtils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../placeUtils")>()),
+  ...api,
+}));
+const toast = vi.hoisted(() => ({
+  done: vi.fn(),
+  error: vi.fn(),
+  stopBusy: vi.fn(),
+  busy: vi.fn(),
+}));
+vi.mock("../../feedback/ToastProvider", () => ({ useToast: () => toast }));
+
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+};
+vi.stubGlobal(
+  "ResizeObserver",
+  class {
+    observe() {}
+    disconnect() {}
+  },
+);
+vi.stubGlobal("matchMedia", (query: string) => ({
+  matches: false,
+  media: query,
+  addEventListener() {},
+  removeEventListener() {},
+}));
+
+beforeEach(() => {
+  toast.busy.mockImplementation(() => toast.stopBusy);
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const MARKER = SYSTEM_PLACE_TYPE_IDS.marker;
+const TYPES = [{ id: MARKER, name: "Marker" }] as TPlaceType[];
+
+// Made-up coordinates and names.
+const track = (name: string, lat: number) =>
+  `<trk><name>${name}</name><trkseg><trkpt lat="${lat}" lon="150.1"/>` +
+  `<trkpt lat="${lat - 0.01}" lon="150.2"/></trkseg></trk>`;
+const wpt = (name: string, lat: number) =>
+  `<wpt lat="${lat}" lon="150.15"><name>${name}</name></wpt>`;
+const gpx = (...parts: string[]) => `<gpx>${parts.join("")}</gpx>`;
+const file = (text: string, name = "ridges.gpx") => new File([text], name);
+
+const TWO_TRACKS_AND_CAMPS = gpx(
+  wpt("Camp", -33.3),
+  wpt("Camp", -33.4),
+  track("Ridge A", -33.1),
+  track("Ridge B", -33.5),
+);
+
+function Harness({
+  planId,
+  onImported = () => {},
+  onWaypoints = () => {},
+}: {
+  planId?: string;
+  onImported?: () => void;
+  onWaypoints?: (places: PlannedPlace[], typeId: string) => void;
+}) {
+  const { input } = useWayImport(onImported, planId, {
+    placeTypes: TYPES,
+    onPlaceTypesChange: () => {},
+    placeDefs: [],
+    onPlaceDefsChange: () => {},
+    uiPreferences: null,
+    onWaypoints,
+  });
+  return input;
+}
+const pick = (f: File) =>
+  fireEvent.change(screen.getByTestId("way-import-input"), {
+    target: { files: [f] },
+  });
+const openPreview = async (text: string, props = {}) => {
+  render(<Harness {...props} />);
+  pick(file(text));
+  await screen.findByRole("heading", { name: "Import this file" });
+};
+const radio = (name: string) => screen.getByRole("radio", { name });
+
+describe("the import preview", () => {
+  // Mutation: skip `needsImportChoice` and always open the preview, or never.
+  it("is not shown for one track and no waypoints", async () => {
+    render(<Harness />);
+    pick(file(gpx(track("Ridge A", -33.1))));
+    await waitFor(() =>
+      expect(toast.done).toHaveBeenCalledWith(WAY_IMPORT.saved("Ridge A")),
+    );
+    expect(
+      screen.queryByRole("heading", { name: "Import this file" }),
+    ).toBeNull();
+  });
+
+  it("says what the file holds and opens with what it always did: one Way, waypoints on it", async () => {
+    await openPreview(TWO_TRACKS_AND_CAMPS);
+    expect(
+      screen.getByText("This file holds 2 tracks · 2 points."),
+    ).toBeTruthy();
+    expect(toast.stopBusy).toHaveBeenCalledTimes(1);
+    expect(api.uploadMedia).not.toHaveBeenCalled();
+    expect(radio("As one Way").getAttribute("aria-checked")).toBe("true");
+    expect(radio("On the Way").getAttribute("aria-checked")).toBe("true");
+  });
+
+  // Mutation: send `features: null` for a Way that leaves waypoints out.
+  it("keeps the picked file when one Way holds all of it", async () => {
+    const onWaypoints = vi.fn();
+    await openPreview(TWO_TRACKS_AND_CAMPS, { onWaypoints });
+    const button = screen.getByRole("button", { name: "Import 1 Way" });
+    fireEvent.click(button);
+    await waitFor(() => expect(api.uploadMedia).toHaveBeenCalledTimes(1));
+    const [call] = api.uploadMedia.mock.calls[0] as unknown as [
+      { file: File; displayName: string },
+    ];
+    expect(call.file.name).toBe("ridges.gpx");
+    expect(onWaypoints).not.toHaveBeenCalled();
+  });
+
+  // Mutation: let "On the Way" stay chosen when the Ways stop being one.
+  it("moves waypoints to Places when the Ways are split, and says why On the Way is off", async () => {
+    await openPreview(TWO_TRACKS_AND_CAMPS);
+    fireEvent.click(radio("One Way per track"));
+    expect(radio("As separate Places").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(radio("On the Way").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText("“On the Way” needs “As one Way”.")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Import 2 Ways and 2 Places" }),
+    ).toBeTruthy();
+  });
+
+  // Mutation: write every Way from the picked file's text, or in another format.
+  it("saves each track as its own file in the picked format and hands the waypoints to Places", async () => {
+    const onWaypoints = vi.fn();
+    const onImported = vi.fn();
+    await openPreview(TWO_TRACKS_AND_CAMPS, { onWaypoints, onImported });
+    fireEvent.click(radio("One Way per track"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Import 2 Ways and 2 Places" }),
+    );
+    await waitFor(() => expect(onWaypoints).toHaveBeenCalledTimes(1));
+    const calls = api.uploadMedia.mock.calls as unknown as [
+      { file: File; displayName: string; mediaType: string; metadata: object },
+    ][];
+    expect(
+      calls.map(([c]) => [c.displayName, c.file.name, c.mediaType]),
+    ).toEqual([
+      ["Ridge A", "Ridge A.gpx", "application/gpx+xml"],
+      ["Ridge B", "Ridge B.gpx", "application/gpx+xml"],
+    ]);
+    const written = parseVectorImport(
+      calls[1][0].file.name,
+      await calls[1][0].file.text(),
+    );
+    expect(written.features).toHaveLength(1);
+    expect(written.features[0].properties.name).toBe("Ridge B");
+    expect(calls[1][0].metadata).toMatchObject({
+      featureCount: 1,
+      positionCount: 2,
+    });
+    expect(onWaypoints).toHaveBeenCalledWith(
+      [
+        { name: "Camp", latitude: -33.3, longitude: 150.15 },
+        { name: "Camp", latitude: -33.4, longitude: 150.15 },
+      ],
+      MARKER,
+      ["id-Ridge A", "id-Ridge B"],
+    );
+    expect(onImported).toHaveBeenCalled();
+    expect(
+      screen.queryByRole("heading", { name: "Import this file" }),
+    ).toBeNull();
+  });
+
+  // Mutation: let "Don't import" for the Ways still save one.
+  it("saves no Way when the Ways are dropped", async () => {
+    const onWaypoints = vi.fn();
+    await openPreview(TWO_TRACKS_AND_CAMPS, { onWaypoints });
+    fireEvent.click(radio("As separate Places"));
+    fireEvent.click(screen.getAllByRole("radio", { name: "Don't import" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Import 2 Places" }));
+    await waitFor(() => expect(onWaypoints).toHaveBeenCalled());
+    expect(api.uploadMedia).not.toHaveBeenCalled();
+  });
+
+  it("offers only the waypoints, as Places, for a file of points", async () => {
+    const onWaypoints = vi.fn();
+    await openPreview(gpx(wpt("Camp", -33.3), wpt("Spring", -33.4)), {
+      onWaypoints,
+    });
+    expect(
+      screen.queryByRole("radiogroup", { name: "What the tracks become" }),
+    ).toBeNull();
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Import 2 Places" }));
+    await waitFor(() => expect(onWaypoints).toHaveBeenCalledTimes(1));
+    expect(api.uploadMedia).not.toHaveBeenCalled();
+  });
+
+  // Mutation: keep the dialog open after a partial save, and a retry saves the
+  // first Ways twice.
+  it("says how many Ways were saved when one fails, and stops", async () => {
+    api.uploadMedia
+      .mockResolvedValueOnce({ id: "way-x" })
+      .mockRejectedValueOnce(new Error("Network Error"));
+    const onImported = vi.fn();
+    await openPreview(TWO_TRACKS_AND_CAMPS, { onImported });
+    fireEvent.click(radio("One Way per track"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Import 2 Ways and 2 Places" }),
+    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.error.mock.calls[0][0]).toMatch(/^Saved 1 of 2 Ways\. /);
+    expect(onImported).toHaveBeenCalled();
+    expect(
+      screen.queryByRole("heading", { name: "Import this file" }),
+    ).toBeNull();
+  });
+
+  // Mutation: open the preview for an import into a plan.
+  it("is skipped for an import into a plan, which stays one Way", async () => {
+    render(<Harness planId="p1" />);
+    pick(file(TWO_TRACKS_AND_CAMPS));
+    await waitFor(() => expect(plans.uploadPlanFile).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByRole("heading", { name: "Import this file" }),
+    ).toBeNull();
+    expect(api.uploadMedia).not.toHaveBeenCalled();
+  });
+});

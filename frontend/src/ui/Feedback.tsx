@@ -234,19 +234,26 @@ export function SelectionBar({
 export function Toast({
   message,
   tone,
+  busy = false,
   action,
   onDismiss,
 }: {
   message: string;
   tone: ToastTone;
+  /** Work still going: a spinner where the check would say it worked. */
+  busy?: boolean;
   /** The one thing the outcome offers ("Undo", "Open"); pressing it dismisses. */
   action?: ToastAction;
   onDismiss: () => void;
 }) {
-  const icon = tone === "error" ? "warning" : "success";
+  const icon = tone === "error" ? "warning" : busy ? "loading" : "success";
   return (
     <div className={classes.toast} role={tone === "error" ? "alert" : "status"}>
-      <Icon idea={icon} size={16} className={classes.toastGlyph} />
+      <Icon
+        idea={icon}
+        size={16}
+        className={`${classes.toastGlyph} ${busy ? classes.toastSpinner : ""}`}
+      />
       <span className={classes.toastText}>{message}</span>
       {action && (
         <button

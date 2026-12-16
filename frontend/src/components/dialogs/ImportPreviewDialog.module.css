@@ -1,0 +1,17 @@
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.lede {
+  composes: body from "../../textRoles.generated.module.css";
+  margin: 0;
+  color: var(--color-text);
+}
+
+.note {
+  composes: paragraph from "../../textRoles.generated.module.css";
+  margin: 0;
+  color: var(--color-text-muted);
+}

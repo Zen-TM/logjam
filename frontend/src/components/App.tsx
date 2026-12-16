@@ -204,7 +204,11 @@ import {
   type LonLatBox,
   t,
 } from "@logjam/shared";
-import type { MapPointCoord, OverlaySource } from "@logjam/shared";
+import type {
+  MapPointCoord,
+  OverlaySource,
+  PlannedPlace,
+} from "@logjam/shared";
 import { useAuth, signOut } from "../useAuth";
 import { useStoredState } from "../useStoredState";
 import { applyDisplayUnits } from "../displayUnits";
@@ -1077,11 +1081,6 @@ function App() {
     loadsUserData &&
       (activePanel === "ways" || activePanel === "plan-detail" || showWays),
   );
-  const { openPicker: openWayImportPicker, input: wayImportInput } =
-    useWayImport(() => {
-      refetchStandaloneFiles();
-      refetchCurrentUser();
-    });
   const shownStandaloneIds = useMemo(
     () => (showWays ? standaloneFiles.map((file) => file.id) : []),
     [showWays, standaloneFiles],
@@ -1262,6 +1261,29 @@ function App() {
   // the tab bar and the layers list hide a type with no places, but the create
   // dialog must offer every one or a user could never make their first canyon.
   const [placeTypes, setPlaceTypes] = useState<TPlaceType[]>([]);
+  // A file's waypoints, sent to Places by the import preview.
+  const [waypointImport, setWaypointImport] = useState<{
+    places: PlannedPlace[];
+    placeTypeId: string;
+    wayIds: string[];
+  } | null>(null);
+  const { openPicker: openWayImportPicker, input: wayImportInput } =
+    useWayImport(
+      () => {
+        refetchStandaloneFiles();
+        refetchCurrentUser();
+      },
+      undefined,
+      {
+        placeTypes,
+        onPlaceTypesChange: setPlaceTypes,
+        placeDefs: placeCustomFieldDefs,
+        onPlaceDefsChange: setPlaceCustomFieldDefs,
+        uiPreferences: currentUser?.uiPreferences,
+        onWaypoints: (places, placeTypeId, wayIds) =>
+          setWaypointImport({ places, placeTypeId, wayIds }),
+      },
+    );
 
   // Surface background data-load errors as toasts. A failure the open panel
   // says in place (Places and Trips on a first load, Settings and Account for
@@ -3001,9 +3023,12 @@ function App() {
 
         {/* Unified file importer (places + logbooks) */}
         <UnifiedImportDialog
-          open={showUnifiedImport && !pickingCoords}
+          open={(showUnifiedImport || waypointImport != null) && !pickingCoords}
+          waypoints={waypointImport}
+          onWaysRemoved={refetchStandaloneFiles}
           onClose={() => {
             setShowUnifiedImport(false);
+            setWaypointImport(null);
             setImportedFromOnboarding(false);
           }}
           onBack={

@@ -17,12 +17,17 @@ type ToastEntry = {
   message: string;
   tone: ToastTone;
   action?: ToastAction;
+  /** Work still going: no timer, and the call that raised it takes it down. */
+  busy?: boolean;
 };
 
 type ToastContextValue = {
   error: (message: string, action?: ToastAction) => void;
   /** An outcome that worked. */
   done: (message: string, action?: ToastAction) => void;
+  /** Work in progress, so a wait that nothing else shows is not silent. It stays
+   *  until the returned function is called: on success and on failure alike. */
+  busy: (message: string) => () => void;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -44,7 +49,7 @@ function TimedToast({
 }) {
   const remaining = useRef(toastMs(entry.tone, entry.action));
   useEffect(() => {
-    if (paused) return;
+    if (paused || entry.busy) return;
     const startedAt = Date.now();
     const timer = window.setTimeout(
       () => onDismiss(entry.id),
@@ -59,6 +64,7 @@ function TimedToast({
     <Toast
       message={entry.message}
       tone={entry.tone}
+      busy={entry.busy}
       action={entry.action}
       onDismiss={() => onDismiss(entry.id)}
     />
@@ -71,16 +77,23 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [focused, setFocused] = useState(false);
 
   const push = useCallback(
-    (message: string, tone: ToastTone, action?: ToastAction) => {
+    (
+      message: string,
+      tone: ToastTone,
+      action?: ToastAction,
+      busy?: boolean,
+    ): number => {
+      const id = nextId++;
       setToasts((prev) => {
         // One failure often reaches several hooks; the same words are said once.
         if (prev.some((x) => x.message === message && x.tone === tone))
           return prev;
-        const next = [...prev, { id: nextId++, message, tone, action }];
+        const next = [...prev, { id, message, tone, action, busy }];
         return next.length > MAX_TOASTS
           ? next.slice(next.length - MAX_TOASTS)
           : next;
       });
+      return id;
     },
     [],
   );
@@ -100,8 +113,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     () => ({
       error: (m, action) => push(m, "error", action),
       done: (m, action) => push(m, "done", action),
+      busy: (m) => {
+        const id = push(m, "done", undefined, true);
+        return () => dismiss(id);
+      },
     }),
-    [push],
+    [push, dismiss],
   );
 
   // A modal Dialog is in the browser's top layer, which no z-index beats; a

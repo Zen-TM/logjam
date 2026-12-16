@@ -1,14 +1,19 @@
-// Importing a file of lines (GPX, KML, GeoJSON) as a Way of kind Import.
+// Importing a file of lines (GPX, KML, GeoJSON) as Ways of kind Import.
 //
 // The same row Logjam GPS's Saved screen makes: the original file is stored
-// untouched as a standalone `import`, and the parse only supplies its name and
-// the bounds the list and map need. Parse errors are the parser's static
+// untouched as a standalone `import` when one Way holds all of it, and the
+// parse only supplies its name and the bounds the list and map need. A split
+// Way gets a file of its own (ADR 0056). Parse errors are the parser's static
 // strings, so nothing here carries a filename or a coordinate to a log.
 import {
   IMPORT_ERRORS,
   importDisplayName,
   MEDIA_SIZE_CAPS,
   parseVectorImport,
+  writeImportFile,
+  type ImportFileFormat,
+  type PlannedWay,
+  type VectorImportResult,
 } from "@logjam/shared";
 import { uploadMedia } from "../../../placeUtils";
 import { uploadPlanFile } from "../../../plansApi";
@@ -24,14 +29,26 @@ const STORAGE_UNREACHABLE = [
 /** What the file picker offers: the formats `parseVectorImport` reads. */
 export const WAY_IMPORT_ACCEPT = ".gpx,.kml,.geojson";
 
-/**
- * Resolves to the name the import goes by in Ways, or in the plan `planId`
- * when it is for one: the same file, stored in the plan and not the account.
- */
-export async function importWayFile(
-  file: File,
-  planId?: string,
-): Promise<string> {
+/** What `readImportFile` found in a picked file, ready to save as Ways. */
+export type ReadImport = {
+  file: File;
+  mediaType: string;
+  /** What the file is written in; a Way split out of it is written the same. */
+  format: ImportFileFormat;
+  parsed: VectorImportResult;
+  /** What the file goes by as one Way. */
+  name: string;
+};
+
+/** Resolves once the browser has painted what was just rendered. */
+export const afterPaint = () =>
+  new Promise<void>((resolve) =>
+    requestAnimationFrame(() => setTimeout(resolve)),
+  );
+
+/** Checks and parses a picked file. Parsing is synchronous and long for a big
+ *  route: callers show their progress first and `afterPaint` before this. */
+export async function readImportFile(file: File): Promise<ReadImport> {
   const resolved = resolveMediaType(file);
   if (resolved?.category !== "track") {
     throw new Error(IMPORT_ERRORS.unsupportedExtension);
@@ -40,35 +57,67 @@ export async function importWayFile(
     throw new Error(IMPORT_ERRORS.tooLarge);
 
   const parsed = parseVectorImport(file.name, await file.text());
-  const name = importDisplayName({
-    contentName: parsed.name,
-    filename: file.name,
-    sentBy: null,
-  });
+  const extension = file.name.toLowerCase().split(".").pop();
+  return {
+    file,
+    mediaType: resolved.mediaType,
+    format: extension === "gpx" || extension === "kml" ? extension : "geojson",
+    parsed,
+    name: importDisplayName({
+      contentName: parsed.name,
+      filename: file.name,
+      sentBy: null,
+    }),
+  };
+}
+
+/**
+ * Saves one Way of an import: the picked file as it is when `way.features` is
+ * null, else a file written for it in the picked file's format. In the plan
+ * `planId` when it is for one: the same file, stored in the plan and not the
+ * account. Resolves to the new media row's id, or null in a plan.
+ */
+export async function uploadWay(
+  read: ReadImport,
+  way: PlannedWay,
+  planId?: string,
+): Promise<string | null> {
+  let file = read.file;
+  let mediaType = read.mediaType;
+  let { parsed } = read;
+  if (way.features) {
+    const text = writeImportFile(read.format, way.name, way.features);
+    file = new File([text], `${way.name}.${read.format}`);
+    mediaType = resolveMediaType(file)?.mediaType ?? read.mediaType;
+    parsed = parseVectorImport(file.name, text);
+  }
   const metadata = {
     bbox: parsed.bbox,
     featureCount: parsed.features.length,
     positionCount: parsed.stats.positions,
   };
   try {
-    if (planId)
+    if (planId) {
       await uploadPlanFile(planId, {
         file,
-        mediaType: resolved.mediaType,
-        displayName: name,
+        mediaType,
+        displayName: way.name,
         metadata,
       });
-    else
+      return null;
+    }
+    return (
       await uploadMedia({
         linkedType: "none",
         linkedId: null,
         origin: "import",
-        displayName: name,
+        displayName: way.name,
         metadata,
         file,
-        mediaType: resolved.mediaType,
+        mediaType,
         thumbnail: null,
-      });
+      })
+    ).id;
   } catch (err) {
     // The storage PUT's own failures are `Error`s `messageFromError` can't
     // tell from a bug; the user's next step is the same as for an offline API.
@@ -77,5 +126,14 @@ export async function importWayFile(
     }
     throw err;
   }
-  return name;
+}
+
+/** Resolves to the name the import goes by: the whole file, as one Way. */
+export async function importWayFile(
+  file: File,
+  planId?: string,
+): Promise<string> {
+  const read = await readImportFile(file);
+  await uploadWay(read, { name: read.name, features: null }, planId);
+  return read.name;
 }
