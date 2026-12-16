@@ -1,0 +1,394 @@
+// The import preview: what a picked GPX, KML, KMZ or GeoJSON file becomes.
+//
+// A file with one track and nothing else imports as one Way, as it always has.
+// Any other file opens a sheet that asks what to make of it, offering only what
+// `importOptions` says the file allows (shared/src/importSplit.ts, ADR 0056).
+// Waypoints sent to Places that look like Places the user already has swap the
+// sheet to a short review, never a second sheet (mobile/DESIGN.md §4).
+//
+// Used by the Saved screen's picker and the share sheet's "Open in Logjam".
+// Attaching a file to a Place, a received file and a plan import never open it:
+// they stay one Way (`importVectorSource`).
+//
+// PRIVACY: names and coordinates are the user's own. Nothing here logs one.
+import { useCallback, useState, type ReactNode } from "react";
+import { Text, View } from "react-native";
+import {
+  chooseImport,
+  defaultImportChoice,
+  importOptions,
+  isImportChoiceAllowed,
+  needsImportChoice,
+  messageFromError,
+  planImport,
+  PLACES_LIST,
+  plural,
+  SYSTEM_PLACE_TYPE_IDS,
+  t,
+  WAY_IMPORT,
+  type ImportChoice,
+  type ImportOptions,
+  type ToastAction,
+  type WaypointsChoice,
+  type WaysChoice,
+} from "@logjam/shared";
+
+import { makeStyles, muted, spacing } from "../theme";
+import { placeTypeGlyph } from "../places/placeTypeIcon";
+import { usePlaceTypeForm } from "../places/PlaceTypesEditor";
+import { useMirrorPlaceTypes } from "../sync/useSyncQueries";
+import {
+  BottomSheet,
+  Button,
+  Chip,
+  ChipRail,
+  closedSheet,
+  ErrorBanner,
+  Field,
+  FormStack,
+  type ChipOption,
+} from "../ui";
+import {
+  decidePlaces,
+  importButtonLabel,
+  importResultText,
+  matchCandidatesFor,
+  resolvePlaces,
+  reviewChoiceOf,
+  saveImport,
+  undoImport,
+  type ImportResult,
+  type PlaceDecision,
+  type ReviewChoice,
+} from "./saveImport";
+import type { VectorImport } from "./importsDb";
+import { readImportPreview, type ImportPreview } from "./vectorImports";
+
+type Mode = "choose" | "newType" | "review";
+
+type Session = {
+  preview: ImportPreview;
+  options: ImportOptions;
+  choice: ImportChoice;
+  placeTypeId: string;
+  mode: Mode;
+  /** The waypoints' decisions, once the review step has been reached. */
+  decisions: PlaceDecision[];
+  answers: Record<number, ReviewChoice>;
+  saving: boolean;
+  error: string | null;
+};
+
+const WAYS_LABEL: Record<WaysChoice, () => string> = {
+  one: () => t`As one Way`,
+  perTrack: () => t`One Way per track`,
+  none: () => t`Don't import`,
+};
+
+const POINTS_LABEL: Record<WaypointsChoice, () => string> = {
+  places: () => t`As separate Places`,
+  onWay: () => t`On the Way`,
+  none: () => t`Don't import`,
+};
+
+export function useImportFlow({
+  report,
+  open,
+  onSaved,
+}: {
+  /** The screen's toast. */
+  report: (text: string, tone: "done" | "error", action?: ToastAction) => void;
+  /** Offered after an import that made only Ways, to show the first on the map. */
+  open?: (record: VectorImport) => void;
+  onSaved?: (result: ImportResult) => void;
+}): {
+  /** Read the picked file, then import it or open the preview. Throws what the parser throws. */
+  begin: (uri: string, name: string) => Promise<void>;
+  sheet: ReactNode;
+} {
+  const styles = useStyles();
+  const types = useMirrorPlaceTypes();
+  const [session, setSession] = useState<Session | null>(null);
+
+  const announce = useCallback(
+    (result: ImportResult) => {
+      const first = result.ways[0];
+      let action: ToastAction | undefined;
+      if (result.placeIds.length > 0) {
+        action = {
+          label: t`Undo`,
+          onPress: () => {
+            undoImport(result).then(
+              () => report(t`Import undone.`, "done"),
+              (err: unknown) => {
+                console.error(err);
+                report(t`Couldn't undo that import.`, "error");
+              },
+            );
+          },
+        };
+      } else if (open && first) {
+        action = { label: t`Open`, onPress: () => open(first) };
+      }
+      report(importResultText(result), "done", action);
+      onSaved?.(result);
+    },
+    [onSaved, open, report],
+  );
+
+  const begin = useCallback(
+    async (uri: string, name: string) => {
+      const preview = await readImportPreview(uri, name);
+      const options = importOptions(preview.contents);
+      const choice = defaultImportChoice(options);
+      if (!needsImportChoice(preview.contents)) {
+        const plan = planImport(preview.contents, choice, preview.baseName);
+        announce(
+          await saveImport({
+            preview,
+            plan,
+            placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
+            create: [],
+            existing: 0,
+          }),
+        );
+        return;
+      }
+      setSession({
+        preview,
+        options,
+        choice,
+        placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
+        mode: "choose",
+        decisions: [],
+        answers: {},
+        saving: false,
+        error: null,
+      });
+    },
+    [announce],
+  );
+
+  const update = (changes: Partial<Session>) =>
+    setSession((current) => (current ? { ...current, ...changes } : current));
+
+  const typeForm = usePlaceTypeForm({
+    open: session?.mode === "newType",
+    editing: null,
+    onSaved: (message) => report(message, "done"),
+    onDone: () => update({ mode: "choose" }),
+    onAdded: (type) => update({ placeTypeId: type.id, mode: "choose" }),
+  });
+
+  if (!session) return { begin, sheet: closedSheet };
+  const { preview, options, choice, mode, saving } = session;
+
+  const plan = planImport(preview.contents, choice, preview.baseName);
+  const resolved = resolvePlaces(session.decisions, session.answers);
+
+  const save = async (decisions: PlaceDecision[]) => {
+    update({ saving: true, error: null });
+    try {
+      const { create, existing } = resolvePlaces(decisions, session.answers);
+      const result = await saveImport({
+        preview,
+        plan,
+        placeTypeId: session.placeTypeId,
+        create,
+        existing,
+      });
+      setSession(null);
+      announce(result);
+    } catch (err) {
+      console.error(err);
+      update({
+        saving: false,
+        error: messageFromError(err, t`Couldn't import that file.`),
+      });
+    }
+  };
+
+  // Matching runs before anything is written, so a review can still be backed
+  // out of with nothing made.
+  const submit = async () => {
+    if (plan.places.length === 0) return save([]);
+    update({ saving: true, error: null });
+    try {
+      const decisions = decidePlaces(
+        plan.places,
+        await matchCandidatesFor(session.placeTypeId),
+      );
+      if (decisions.some((decision) => decision.kind === "review")) {
+        update({ decisions, answers: {}, mode: "review", saving: false });
+        return;
+      }
+      await save(decisions);
+    } catch (err) {
+      console.error(err);
+      update({
+        saving: false,
+        error: messageFromError(err, t`Couldn't import that file.`),
+      });
+    }
+  };
+
+  const choose = <F extends keyof ImportChoice>(
+    field: F,
+    value: ImportChoice[F],
+  ) => update({ choice: chooseImport(options, choice, field, value) });
+
+  const waysOptions: ChipOption<WaysChoice>[] = options.ways.map((value) => ({
+    value,
+    label: WAYS_LABEL[value](),
+    disabled: !isImportChoiceAllowed(options, choice, "ways", value),
+  }));
+  const pointsOptions: ChipOption<WaypointsChoice>[] = options.waypoints.map(
+    (value) => ({
+      value,
+      label: POINTS_LABEL[value](),
+      disabled: !isImportChoiceAllowed(options, choice, "waypoints", value),
+    }),
+  );
+  const typeOptions: ChipOption[] = (types.data ?? []).map((type) => ({
+    value: type.id,
+    label: type.name,
+    icon: placeTypeGlyph(type.iconKey),
+    hue: type.color,
+  }));
+
+  const { tracks, waypoints } = preview.contents;
+  const holds = [
+    tracks.length > 0 ? plural(tracks.length, "# track", "# tracks") : null,
+    waypoints.length > 0
+      ? plural(waypoints.length, "# point", "# points")
+      : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+
+  const importLabel = importButtonLabel(
+    plan.ways.length,
+    mode === "review" ? resolved.create.length : plan.places.length,
+  );
+  const importButton = (onPress: () => void) => (
+    <View style={styles.footer}>
+      {session.error ? <ErrorBanner message={session.error} /> : null}
+      <Button label={importLabel} onPress={onPress} loading={saving} />
+    </View>
+  );
+
+  let title: string = WAY_IMPORT.file;
+  let onBack: (() => void) | undefined;
+  let footer: ReactNode = importButton(() => void submit());
+  let body: ReactNode;
+
+  if (mode === "newType") {
+    title = PLACES_LIST.copy.newType;
+    onBack = () => update({ mode: "choose" });
+    footer = typeForm.footer;
+    body = typeForm.body;
+  } else if (mode === "review") {
+    title = t`Already in your Places?`;
+    onBack = () => update({ mode: "choose" });
+    footer = importButton(() => void save(session.decisions));
+    body = (
+      <FormStack>
+        <Text style={styles.hint}>
+          {plural(
+            session.decisions.filter((d) => d.kind === "review").length,
+            "# point looks like a Place you already have.",
+            "# points look like Places you already have.",
+          )}
+        </Text>
+        {session.decisions.map((decision, i) =>
+          decision.kind === "review" ? (
+            <Field key={i} label={decision.place.name}>
+              <ChipRail<ReviewChoice>
+                options={[
+                  {
+                    value: "same",
+                    label: t`Same as ${decision.match.candidate.name}`,
+                  },
+                  { value: "new", label: t`Add as a new Place` },
+                ]}
+                value={reviewChoiceOf(decision, session.answers[i])}
+                onChange={(answer) =>
+                  update({ answers: { ...session.answers, [i]: answer } })
+                }
+              />
+            </Field>
+          ) : null,
+        )}
+      </FormStack>
+    );
+  } else {
+    body = (
+      <FormStack>
+        <Text style={styles.hint}>{holds}</Text>
+        {waysOptions.length > 0 ? (
+          <Field label={t`Ways`}>
+            <ChipRail
+              options={waysOptions}
+              value={choice.ways}
+              onChange={(value) => choose("ways", value)}
+            />
+          </Field>
+        ) : null}
+        {pointsOptions.length > 0 ? (
+          <Field
+            label={t`Points`}
+            hint={
+              options.waypoints.includes("onWay") && choice.ways !== "one"
+                ? t`Points stay on the Way only when the file is one Way.`
+                : undefined
+            }
+          >
+            <ChipRail
+              options={pointsOptions}
+              value={choice.waypoints}
+              onChange={(value) => choose("waypoints", value)}
+            />
+          </Field>
+        ) : null}
+        {choice.waypoints === "places" ? (
+          <Field label={t`Place type`}>
+            <ChipRail
+              options={typeOptions}
+              value={session.placeTypeId}
+              onChange={(placeTypeId) => update({ placeTypeId })}
+              trailing={
+                <Chip
+                  label={PLACES_LIST.copy.newType}
+                  icon="add"
+                  dashed
+                  onPress={() => update({ mode: "newType" })}
+                />
+              }
+            />
+          </Field>
+        ) : null}
+      </FormStack>
+    );
+  }
+
+  return {
+    begin,
+    sheet: (
+      <BottomSheet
+        visible
+        title={title}
+        onBack={onBack}
+        onClose={() => setSession(null)}
+        closable={!saving}
+        footer={footer}
+      >
+        {body}
+      </BottomSheet>
+    ),
+  };
+}
+
+const useStyles = makeStyles((theme, textRole) => ({
+  hint: { ...muted(theme, textRole.detail) },
+  footer: { gap: spacing(1) },
+}));

@@ -9,10 +9,11 @@ import { describe, expect, it } from "vitest";
 // Mutation: delete the `discard=` line from `places/PlaceEditSheet.tsx`.
 const SRC = join(import.meta.dirname, "..");
 
-// These hold no typed work: a filter, or a pick of a role. A new form sheet
+// These hold no typed work: a filter, a pick of a role, or what to make of a file. A new form sheet
 // does not join this list.
 const NO_WORK_TO_LOSE = [
   "logs/LogsFilterSheet.tsx",
+  "imports/useImportFlow.tsx",
   "places/PlaceFilterSheet.tsx",
   "plans/InviteSheet.tsx",
 ];

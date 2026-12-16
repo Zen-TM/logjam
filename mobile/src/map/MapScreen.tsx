@@ -345,7 +345,7 @@ import {
   syntheticNameFor,
 } from "../imports/incomingIntent";
 import { useVectorImports } from "../imports/useVectorImports";
-import { importVectorSource } from "../imports/vectorImports";
+import { useImportFlow } from "../imports/useImportFlow";
 import { updateTrack, type Track, type Waypoint } from "../tracks/tracksDb";
 import {
   createPlaceLocal,
@@ -3039,6 +3039,16 @@ export function MapScreen({
     [places.data, notify],
   );
 
+  // A shared GPX, KML or GeoJSON file opens the import preview; the map
+  // fits what the import made once it has saved.
+  const importFlow = useImportFlow({
+    report: (text, tone, action) => notify(text, tone, action),
+    onSaved: (result) => {
+      if (result.ways[0]) fitCameraToBbox(result.ways[0].bbox);
+    },
+  });
+  const beginImport = importFlow.begin;
+
   // "Open in Logjam": ACTION_VIEW / share-sheet delivers a content:// URI.
   // Kind is sniffed from leading bytes (content URIs carry no reliable name).
   // A GeoPDF goes through the same background runner as every other import
@@ -3076,8 +3086,10 @@ export function MapScreen({
             fitCameraToBbox(outcome.record.bbox);
           }
         } else {
-          const record = await importVectorSource(url, syntheticNameFor(kind));
-          fitCameraToBbox(record.bbox);
+          // Parsing a big file takes seconds: say so until the preview or the
+          // result takes over.
+          notify(t`Reading the file…`, "done", undefined, true);
+          await beginImport(url, syntheticNameFor(kind));
         }
       } catch (err) {
         console.error(err);
@@ -3089,7 +3101,7 @@ export function MapScreen({
         );
       }
     },
-    [fitCameraToBbox, notify],
+    [beginImport, fitCameraToBbox, notify],
   );
   const onIncomingUrl = useEffectEvent(handleIncomingUrl);
   useEffect(() => {
@@ -6215,6 +6227,8 @@ export function MapScreen({
         onClose={() => setLoggingTrack(null)}
         onSaved={(text) => notify(text, "done")}
       />
+
+      {importFlow.sheet}
 
       {/* An imported file's verbs, from the features the user tapped. Same
           sheet Saved's ⋯ opens, minus its "Show on map" row. */}
