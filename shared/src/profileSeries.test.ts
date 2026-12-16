@@ -11,6 +11,7 @@ import type { ElevationProfile } from "./elevation.js";
 import type { TrackDetail } from "./trackStats.js";
 
 import {
+  profileFraction,
   profileSpan,
   elevationSeries,
   sameSeries,
@@ -88,6 +89,14 @@ describe("timeOfDayFormatter", () => {
 // rebuilds its columns every second of a recording), or when a real change —
 // a new fix, a moved axis — is read as the same picture.
 describe("sameSeries", () => {
+  // Mutation: drop the zeroFloor comparison, and a chart handed the same
+  // numbers with a different floor keeps drawing the old one.
+  it("tells a zero-floored series from the same numbers without one", () => {
+    const series = { points: [{ x: 0, value: 0 }], min: 0, max: 1 };
+    expect(sameSeries(series, { ...series, zeroFloor: true })).toBe(false);
+    expect(sameSeries(series, { ...series })).toBe(true);
+  });
+
   it("is true for a rebuilt series with no new point", () => {
     // What a clock tick does: a fresh profile object holding the same numbers.
     const tick = {
@@ -338,6 +347,35 @@ describe("storedClimbCaption", () => {
     expect(storedClimbCaption("lidar")).toBe(
       "Ascent and descent from LiDAR terrain data",
     );
+  });
+});
+
+describe("profileFraction", () => {
+  const speed = speedSeries({
+    samples: [
+      { atMs: 0, speedMps: 0 },
+      { atMs: 1000, speedMps: 2 },
+    ],
+    clock: [{ atMs: 0, timestampMs: 0 }],
+    maxMps: 2,
+    averageMps: 1,
+  });
+  const heights = { points: [], min: 700, max: 840 };
+
+  // Mutation: lift every series, and a stop draws as a slow walk.
+  it("draws a speed's zero on the floor and its peak at the top", () => {
+    expect(profileFraction(0, speed)).toBe(0);
+    expect(profileFraction(2, speed)).toBe(1);
+  });
+
+  // Mutation: lift no series, and a flat gauge draws an empty box while the
+  // lowest reading looks like a gap with no data.
+  it("lifts the lowest value of any other series clear of the floor", () => {
+    expect(profileFraction(700, heights)).toBeGreaterThan(0);
+    expect(profileFraction(840, heights)).toBe(1);
+    expect(
+      profileFraction(0.5, { points: [], min: 0.5, max: 0.5 }),
+    ).toBeGreaterThan(0);
   });
 });
 
