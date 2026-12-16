@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   chooseImport,
   defaultImportChoice,
+  IMPORT_PREVIEW,
   importOptions,
   isImportChoiceAllowed,
   planImport,
@@ -10,8 +11,6 @@ import {
   type ImportChoice,
   type ImportContents,
   type ScopedCustomFieldDef,
-  type WaypointsChoice,
-  type WaysChoice,
 } from "@logjam/shared";
 import {
   Button,
@@ -25,21 +24,9 @@ import {
 } from "../../ui";
 import type { TPlaceType } from "../../placeUtils";
 import { NewPlaceTypeFlow } from "../sidebar/panels/PlaceTypeSection";
-import { importButtonLabel, importHolds } from "./importPreviewModel";
 import classes from "./ImportPreviewDialog.module.css";
 
 const NEW_TYPE = "new";
-
-const WAYS_LABELS: Record<WaysChoice, string> = {
-  one: t`As one Way`,
-  perTrack: t`One Way per track`,
-  none: t`Don't import`,
-};
-const WAYPOINTS_LABELS: Record<WaypointsChoice, string> = {
-  places: t`As separate Places`,
-  onWay: t`On the Way`,
-  none: t`Don't import`,
-};
 
 /**
  * What a picked GPX, KML or GeoJSON file becomes, when it holds more than one
@@ -126,7 +113,7 @@ export default function ImportPreviewDialog({
               busy={saving != null}
               onClick={() => onImport(choice, typeId)}
             >
-              {importButtonLabel(plan)}
+              {IMPORT_PREVIEW.button(plan.ways.length, plan.places.length)}
             </Button>
           </>
         )}
@@ -134,15 +121,18 @@ export default function ImportPreviewDialog({
         <div className={classes.step}>
           <p
             className={classes.lede}
-          >{t`This file holds ${importHolds(contents)}.`}</p>
+          >{t`This file holds ${IMPORT_PREVIEW.holds(contents)}.`}</p>
 
           {options.ways.length > 0 && (
             <>
-              <SectionHeader title={t`Ways`} count={contents.tracks.length} />
+              <SectionHeader
+                title={IMPORT_PREVIEW.ways}
+                count={contents.tracks.length}
+              />
               <ChipRail
                 label={t`What the tracks become`}
                 value={choice.ways}
-                options={chips("ways", WAYS_LABELS)}
+                options={chips("ways", IMPORT_PREVIEW.waysChoice)}
                 onChange={(value) => choose("ways", value)}
                 hint={waysHint}
                 wrap
@@ -153,20 +143,20 @@ export default function ImportPreviewDialog({
           {options.waypoints.length > 0 && (
             <>
               <SectionHeader
-                title={t`Points`}
+                title={IMPORT_PREVIEW.points}
                 count={contents.waypoints.length}
               />
               <ChipRail
                 label={t`What the points become`}
                 value={choice.waypoints}
-                options={chips("waypoints", WAYPOINTS_LABELS)}
+                options={chips("waypoints", IMPORT_PREVIEW.pointsChoice)}
                 onChange={(value) => choose("waypoints", value)}
                 hint={waypointsHint}
                 wrap
               />
               {choice.waypoints === "places" && (
                 <Select
-                  label={t`Place type`}
+                  label={IMPORT_PREVIEW.placeType}
                   hint={t`Points only match places of this type.`}
                   value={typeId}
                   onChange={(event) =>

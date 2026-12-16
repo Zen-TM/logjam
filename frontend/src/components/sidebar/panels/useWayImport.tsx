@@ -4,6 +4,7 @@ import {
   importFailureMessage,
   needsImportChoice,
   planImport,
+  plural,
   WAY_IMPORT,
   t,
   type ImportChoice,
@@ -13,7 +14,6 @@ import {
 } from "@logjam/shared";
 import type { TPlaceType } from "../../../placeUtils";
 import ImportPreviewDialog from "../../dialogs/ImportPreviewDialog";
-import { waysSaved } from "../../dialogs/importPreviewModel";
 import { useToast } from "../../feedback/ToastProvider";
 import {
   afterPaint,
@@ -22,6 +22,14 @@ import {
   WAY_IMPORT_ACCEPT,
   type ReadImport,
 } from "./wayImport";
+
+/** The toast for several Ways saved at once; one is told by name (`WAY_IMPORT.saved`). */
+const waysSaved = (count: number): string =>
+  plural(
+    count,
+    "# Way is saved under Imports.",
+    "# Ways are saved under Imports.",
+  );
 
 /** What the import preview needs to send a file's waypoints to Places. */
 export type WaypointImport = {
