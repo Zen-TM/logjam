@@ -160,3 +160,4 @@ supersede instead.
 | [0053](0053-a-lettered-grade-is-stored-as-its-rank.md) | A lettered grade is stored as its rank | 2026-11-14 | Accepted |
 | [0054](0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md) | A new region's heights are a Mapterhorn extract, transcoded to ADR 0030 tiles and hosted by Logjam | 2026-11-14 | Accepted |
 | [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md) | A region's terrain archives are filled with the world's heights out to whole world tiles, and what is the region's follows its borders | 2026-11-30 | Accepted |
+| [0056](0056-a-split-import-writes-each-ways-own-file-and-matches-places-of-its-own-type.md) | A split import writes each Way its own file, and an import matches only Places of its own type | 2026-12-17 | Accepted |
