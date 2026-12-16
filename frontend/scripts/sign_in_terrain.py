@@ -20,7 +20,7 @@ For each area it writes three files to OUT_DIR:
 
 No key makes every area. A month other than the one in
 the credit of the `nsw-5m` heights source (shared/src/regions.ts, read through
-signInCredit) fails signInTerrain.test.ts until the two agree.
+signInCredit) fails signInTerrainUtils.test.ts until the two agree.
 """
 
 import glob
@@ -154,7 +154,7 @@ def normals(h, px_m):
 
 
 # (dy, dx), N NE E SE S SW W NW, and the byte for "leaves the map": the same
-# table as signInTerrain.ts, which signInTerrain.test.ts holds to this one.
+# table as signInTerrainUtils.ts, which signInTerrainUtils.test.ts holds to this one.
 D8 = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)]
 OUTLET = 255
 

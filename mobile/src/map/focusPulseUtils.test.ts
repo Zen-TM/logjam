@@ -4,7 +4,7 @@ import {
   FOCUS_PULSE_COUNT,
   FOCUS_PULSE_MS,
   focusPulseOpacity,
-} from "./focusPulse";
+} from "./focusPulseUtils";
 
 describe("focusPulseOpacity", () => {
   it("starts and ends invisible", () => {

@@ -128,7 +128,7 @@ import { toPlaceFeatureCollection } from "./placeFeatures";
 import { GridLayer } from "./GridLayer";
 import { TrackMapLayers } from "../tracks/TrackMapLayers";
 import { useTracks } from "../tracks/useTracks";
-import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayers";
+import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
 import { useShellStyle } from "./basemap/shellStyle";
 import { readLastMapCamera } from "./lastCamera";
 import { readRegions } from "../regionsPreference";

@@ -76,7 +76,7 @@ follow, and all three were broken until that batch:
   BETWEEN the 17 dp handle and `ANCHOR_GRAB_DP` (22 dp, a 44 dp target). It is
   not dead weight — it is the margin — but it is not the main path, and when the
   tolerance was smaller than the handle it could not fire at all.
-- **Tolerances are DP and come from `degreesPerDp` (`src/map/scaleBar.ts`,
+- **Tolerances are DP and come from `degreesPerDp` (`src/map/scaleBarUtils.ts`,
   tested).** MapLibre Native is handed the view size divided by the display
   density, so its screen space is density-independent and its zoom is 512-based.
   The anchor reach inlined a 256-based world AND divided by `PixelRatio.get()`;

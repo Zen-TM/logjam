@@ -10,7 +10,7 @@ import type { PlanItemAddVerbId } from "@logjam/shared";
 import { unavailableReasonText } from "../auth/capabilities";
 import { makeStyles, muted, spacing } from "../theme";
 import { BottomSheet, Button, Row } from "../ui";
-import type { PlanAddMenuView } from "./planAddMenu";
+import type { PlanAddMenuView } from "./planAddMenuUtils";
 
 const OFFLINE = unavailableReasonText("needs-connection");
 
