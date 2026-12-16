@@ -39,10 +39,12 @@ decide_fresh() {
 }
 
 # Paths whose change means the target must deploy. A change to the deploy
-# machinery deploys too, so it runs once.
+# machinery deploys too, so it runs once. Any Markdown file deploys the
+# frontend, since the docs site (frontend/scripts/build-docs.mjs) renders
+# Markdown from across the repo.
 paths_for() {
   case "$1" in
-    frontend) echo '^(frontend/|shared/|\.github/workflows/(deploy-frontend|deploy-guard|smoke|rollback)\.yml$|infra/scripts/(deploy-guard|frontend-prune)\.sh$)' ;;
+    frontend) echo '(\.md$|^(frontend/|shared/|\.github/workflows/(deploy-frontend|deploy-guard|smoke|rollback)\.yml$|infra/scripts/(deploy-guard|frontend-prune)\.sh$))' ;;
     worker) echo '^(topo/|infra/brain/brain-ca\.pem$|\.github/workflows/(deploy-topo-worker|deploy-guard|rollback)\.yml$|infra/scripts/(deploy-guard|pin-release|pin-ecs-task-image)\.sh$)' ;;
     *) return 1 ;;
   esac
@@ -118,7 +120,8 @@ self_test() {
   check "scope: ahead, 300+ files"         unknown decide_scope frontend "$B" "$A" 0 "$many"
   check "scope: frontend file"             true  decide_scope frontend "$B" "$A" 0 $'ahead\ndocs/x.md\nfrontend/src/a.ts'
   check "scope: shared file, frontend"     true  decide_scope frontend "$B" "$A" 0 $'ahead\nshared/src/a.ts'
-  check "scope: docs only, frontend"       false decide_scope frontend "$B" "$A" 0 $'ahead\ndocs/x.md\napi/src/a.ts'
+  check "scope: docs only, frontend"       true  decide_scope frontend "$B" "$A" 0 $'ahead\ndocs/x.md'
+  check "scope: api only, frontend"        false decide_scope frontend "$B" "$A" 0 $'ahead\napi/src/a.ts'
   check "scope: deploy machinery"          true  decide_scope frontend "$B" "$A" 0 $'ahead\n.github/workflows/smoke.yml'
   check "scope: topo file, worker"         true  decide_scope worker "$B" "$A" 0 $'ahead\ntopo/worker.py'
   check "scope: brain certificate, worker" true  decide_scope worker "$B" "$A" 0 $'ahead\ninfra/brain/brain-ca.pem'

@@ -347,8 +347,9 @@ describe("the places list", () => {
 // Red when a link is dropped from the account footer: Terms and Privacy are the
 // documents a signed-in user agreed to, so they stay one tap from Account.
 describe("the account footer", () => {
-  it("names the Terms, the Privacy policy and where to report a bug", () => {
+  it("names the help, the Terms, the Privacy policy and where to report a bug", () => {
     expect(ACCOUNT_FOOTER_LINKS.map((link) => link.label)).toEqual([
+      "Help",
       "Terms",
       "Privacy",
       "Report a bug",

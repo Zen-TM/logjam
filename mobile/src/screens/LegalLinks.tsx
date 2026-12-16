@@ -3,6 +3,7 @@ import { View } from "react-native";
 import {
   ACCOUNT_FOOTER_LINKS,
   BUG_REPORT_URL,
+  DOCS_URL,
   type AccountFooterLinkId,
 } from "@logjam/shared";
 
@@ -17,12 +18,13 @@ import { TextLink } from "../ui";
 // Typed by id, so a link added to the Account contract has to be given a
 // destination here.
 const URLS: Record<AccountFooterLinkId, string> = {
+  help: DOCS_URL,
   terms: TERMS_URL,
   privacy: PRIVACY_POLICY_URL,
   reportBug: BUG_REPORT_URL,
 };
 
-/** Terms, Privacy and Report a bug, as Logjam Web's footer has them. */
+/** Help, Terms, Privacy and Report a bug, as Logjam Web's footer has them. */
 export function LegalLinks() {
   const styles = useStyles();
   return (

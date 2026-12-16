@@ -18,7 +18,7 @@ export const ACCOUNT = {
       gap: t`Logjam GPS has no data export yet.`,
     },
     { key: "leaving" },
-    // Terms · Privacy · Report a bug on both clients (ACCOUNT_FOOTER_LINKS), and
+    // Help · Terms · Privacy · Report a bug on both clients (ACCOUNT_FOOTER_LINKS), and
     // on Logjam GPS the installed version, which a bug report quotes.
     { key: "footer" },
   ],
@@ -49,9 +49,13 @@ export const SOURCE_URL = "https://github.com/Zen-TM/logjam";
 
 export const BUG_REPORT_URL = `${SOURCE_URL}/issues/new?template=bug.yml`;
 
+/** The docs site's home: the user guide, built by frontend/scripts/build-docs.mjs. */
+export const DOCS_URL = "https://logjam.earth/docs/index.html";
+
 /** The links under the account, in order. Each client supplies where it opens
  *  one; a client's table is typed by the id, so a new link cannot be left out. */
 export const ACCOUNT_FOOTER_LINKS = [
+  { id: "help", label: t`Help` },
   { id: "terms", label: t`Terms` },
   { id: "privacy", label: t`Privacy` },
   { id: "reportBug", label: t`Report a bug` },

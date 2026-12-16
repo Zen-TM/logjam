@@ -582,6 +582,10 @@ jobs:
       - name: Unit tests
         working-directory: frontend
         run: npm test
+      # The docs site and its search index, as deploy-frontend.yml builds them.
+      - name: Docs site
+        working-directory: frontend
+        run: npm run docs
       # The in-browser GeoPDF renderer against a dev-only bench page with
       # every network read stubbed: no API, no tile server. Runner Chrome.
       - name: Playwright GeoPDF renderer

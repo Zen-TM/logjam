@@ -2,6 +2,8 @@
 
 A private mapping and logbook tool for canyoning in New South Wales.
 
+**Documentation:** the [user guide](https://logjam.earth/docs/index.html) for Logjam Web and Logjam GPS, and these developer docs, at [logjam.earth/docs](https://logjam.earth/docs/index.html).
+
 ## About
 
 Canyoning in the Blue Mountains is driven by exploration and discovery in remote wilderness areas. As online information becomes more accessible, preserving that sense of discovery becomes harder. Logjam is a private record-keeping tool — not a publication platform — allowing canyoners to document their own canyon data, trip logs, and route notes without contributing to the spread of sensitive location information.
@@ -92,7 +94,7 @@ logjam/
 │   ├── envs/local/         # MiniStack S3 + ECS task defs + generates root .env.local
 │   └── templates/
 ├── scripts/                # snapshot, log-retention, task-def template, i18n codemod
-├── docs/                   # architecture, ADRs, operations, dev-setup
+├── docs/                   # user guide, architecture, ADRs, operations, dev-setup
 ├── docker-compose.yml      # local Postgres + MiniStack
 └── Makefile                # dev / reset / snapshot targets
 ```

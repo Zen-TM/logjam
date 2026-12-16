@@ -136,8 +136,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -r 0-6 https://logjam.earth/master/land
 `build_nsw_dem.py` turns NSW Spatial Services' 5 m DEM sheets into the
 `nsw-5m` archive Logjam reads heights from: terrarium PNG tiles, zoom 8 to 15,
 in one PMTiles file. It is a one-off build, separate from the LiDAR pipeline
-above, and needs GDAL with its Python bindings (installed separately, as in
-[Running without Docker](#running-without-docker-linux)), and NumPy, Pillow and
+above, and needs GDAL with its Python bindings (installed separately), and NumPy, Pillow and
 the [`pmtiles`](https://pypi.org/project/pmtiles/) Python package (in
 `requirements.txt`). Only `contours`, `contours-archive` and the `pmtiles show` check below need the
 [`pmtiles`](https://github.com/protomaps/go-pmtiles) binary.
