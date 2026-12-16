@@ -125,8 +125,9 @@ describe("useOutsidePress with suppressAskWithin", () => {
     map.remove();
   });
 
-  // Mutation: mark the press after `onOutside` runs, and a pin's sheet closed
-  // by Back takes the next press on that pin for the press that closed it.
+  // Mutation: mark the press after `onOutside` runs, and a press on an open
+  // pin or gauge closes its panel without arming the re-press guard, so the
+  // click that follows opens it again.
   it("marks the press before the close it causes, so the close can tell", () => {
     const map = document.body.appendChild(document.createElement("div"));
     let marked: boolean | undefined;

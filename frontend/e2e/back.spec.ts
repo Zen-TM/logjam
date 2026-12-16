@@ -145,8 +145,8 @@ test.describe("at phone width", () => {
   });
 
   // Only a press on the map that closed the sheet is kept from opening it
-  // again; one after Back is a new press. Mutation: in `useOutsidePress`, mark
-  // the press after the close instead of before it.
+  // again; one after Back is a new press. Mutation: drop `isDismissingPress()`
+  // from `closePressed` in App.tsx, so Back arms the re-press guard.
   test("a pin pressed at once after Back opens its verbs again", async ({
     page,
   }) => {
