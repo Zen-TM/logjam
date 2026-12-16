@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The comment and guard-note rules of the root AGENTS.md, held by a check.
+"""The comment and guard-note rules of the root AGENTS.md, and module names
+that differ in more than case, held by a check.
 
     check-repo-hygiene.py            check the repo (run from anywhere in it)
     check-repo-hygiene.py --closes N [N ...]
