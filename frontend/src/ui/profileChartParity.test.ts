@@ -4,7 +4,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { PROFILE_CHART } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
+
+/** Read by `profilePlot` alone, which hands the clients `plotHeight`. */
+const PLOT_ONLY: ReadonlySet<keyof typeof PROFILE_CHART> = new Set([
+  "axisHeight",
+]);
+const CLIENT_KEYS = Object.keys(PROFILE_CHART).filter(
+  (key) => !PLOT_ONLY.has(key as keyof typeof PROFILE_CHART),
+);
 
 const clients = [
   { name: "Logjam Web", file: join(__dirname, "ProfileChart.tsx") },
@@ -12,7 +21,13 @@ const clients = [
     name: "Logjam GPS",
     file: join(__dirname, "../../../mobile/src/ui/ProfileChart.tsx"),
   },
-].map(({ name, file }) => ({ name, source: readFileSync(file, "utf8") }));
+].map(({ name, file }) => ({
+  name,
+  // Code only: a comment naming PROFILE_CHART.height is no use of it.
+  source: readFileSync(file, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, ""),
+}));
 
 describe("the profile chart on both clients", () => {
   // Mutation: place the points, build the line or fill, or find the scrubbed
@@ -21,7 +36,8 @@ describe("the profile chart on both clients", () => {
   it.each(clients)("$name draws from the shared plot", ({ source }) => {
     expect(source).toMatch(/\bprofilePlot\(/);
     expect(source).toMatch(/\bnearestPlotPoint\(/);
-    for (const key of ["height", "strokeWidth", "areaOpacity", "axisOpacity"]) {
+    expect(CLIENT_KEYS.length).toBeGreaterThanOrEqual(4);
+    for (const key of CLIENT_KEYS) {
       expect(source).toContain(`PROFILE_CHART.${key}`);
     }
   });
