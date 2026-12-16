@@ -1,69 +1,33 @@
-// A profile chart with a scrubber: some value against distance along a line.
-//
-// A series' x must start at 0: the first column sits at x = 0, so a series
-// that starts at epoch time draws flat, with no error.
+// A profile chart with a scrubber: some value against position along a line.
+// The twin of Logjam Web's `ProfileChart`, drawn from the same shared plot
+// (`profilePlot` in `@logjam/shared`) so the two look alike: a line in the
+// line's own colour with a faint fill under it, over a muted axis.
 //
 // Elevation is what it was built for and still the main reader (a drawn
 // route's height profile), but a recorded track's SPEED is the same picture of
 // a different quantity, so the component takes a plain series plus a
-// formatter rather than an ElevationProfile. `elevationSeries` and
-// `speedSeries` in `@logjam/shared` are the two adapters; anything else with a
-// value per metre travelled can add a third.
-//
-// Still built from plain Views rather than SVG: react-native-svg is a NATIVE
-// module, so adding it means a new dev-client build and a reinstall on every
-// test device — a heavy price for a chart this small. Contiguous columns under
-// a gradient read as an area chart at this size, which is what Logjam Web draws.
+// formatter rather than an ElevationProfile. `elevationSeries`, `speedSeries`
+// and `gaugeSeries` in `@logjam/shared` are the adapters.
 //
 // The scrubber is the part that makes it useful rather than decorative: drag
 // across and the readout follows your finger, which is how Logjam Web's profile
-// behaves and the only way to answer "how high is it at the 3 km mark".
-//
-// Columns are scaled between the profile's own min and max, not from sea
-// level: a place between 700 and 840 m drawn from zero is a flat bar.
-import { memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+// behaves and the only way to answer "how high is it at the 3 km mark". Unlike
+// Logjam Web, the readout sits on its own row ABOVE the chart: beside the dot,
+// as a pointer has it, it would be under the finger.
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
-  profileFraction,
+  nearestPlotPoint,
+  PROFILE_CHART,
+  profilePlot,
   rich,
-  sameSeries,
-  type ProfilePoint,
   type ProfileSeries,
 } from "@logjam/shared";
-import {
-  PanResponder,
-  StyleSheet,
-  Text,
-  View,
-  type LayoutChangeEvent,
-} from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { PanResponder, Text, View, type LayoutChangeEvent } from "react-native";
+import Svg, { Line, Path, Polyline } from "react-native-svg";
 
-import {
-  radius,
-  spacing,
-  withAlpha,
-  makeStyles,
-  useTheme,
-  muted,
-  veil,
-  wash,
-} from "../theme";
+import { spacing, makeStyles, useTheme, muted } from "../theme";
 import { SheetScrollLock } from "./BottomSheet";
 import { Rich } from "./rich";
-
-/**
- * Columns drawn: one per POINT of chart width, capped.
- *
- * 64 chunky columns read as a bar chart. At one column per point the steps are
- * a pixel or two wide and the silhouette reads as a curve — the same trick a
- * canvas area chart uses, just with the rasterisation done by the layout
- * engine.
- *
- * ponytail: ~360 Views for a chart. Measured fine on a sheet that is not
- * animating; the upgrade path if it ever bites is react-native-svg, which costs
- * a native rebuild.
- */
-const MAX_COLUMNS = 400;
 
 /**
  * How much more horizontal than vertical a drag must be before the chart reads
@@ -75,93 +39,13 @@ const SCRUB_HORIZONTAL_BIAS = 1.5;
 function isScrub(gesture: { dx: number; dy: number }): boolean {
   return Math.abs(gesture.dx) > Math.abs(gesture.dy) * SCRUB_HORIZONTAL_BIAS;
 }
-const CHART_HEIGHT = 96;
 
-/**
- * One drawn point: a value (null = no data here) at a position along the
- * chart's own x axis. What x MEANS is the series' business — distance along the
- * line for a height profile, elapsed time for a speed one — so the chart only
- * ever sorts and interpolates it, and hands it back to `formatX` to be read out.
- */
-type Column = { value: number | null; x: number };
-
-/**
- * Resample to `count` evenly spaced columns, INTERPOLATING between samples
- * rather than picking a nearest one. Nearest-sample resampling would make the
- * outline staircase: neighbouring columns land on the same sample and draw
- * the same height.
- */
-function toColumns(samples: readonly ProfilePoint[], count: number): Column[] {
-  const total = samples[samples.length - 1]!.x;
-  if (count <= 1 || total <= 0) {
-    return samples.map((s) => ({ value: s.value, x: s.x }));
-  }
-  const columns: Column[] = [];
-  let cursor = 0;
-  for (let i = 0; i < count; i++) {
-    const x = (total * i) / (count - 1);
-    while (cursor < samples.length - 2 && samples[cursor + 1]!.x < x) {
-      cursor += 1;
-    }
-    const before = samples[cursor]!;
-    const after = samples[cursor + 1] ?? before;
-    const span = after.x - before.x;
-    // Clamp to the sample span: the first column can sit before the first
-    // sample (x = 0 when the series starts at x > 0), and extrapolating there
-    // would invent a value below the data's own minimum — and a negative bar
-    // height in the renderer.
-    const fraction =
-      span > 0 ? Math.min(1, Math.max(0, (x - before.x) / span)) : 0;
-    // A gap in coverage stays a gap: interpolating across it would invent
-    // ground that was never measured, and borrowing a neighbour's height would
-    // paint a fake plateau over the hole.
-    const value =
-      before.value == null || after.value == null
-        ? null
-        : before.value + (after.value - before.value) * fraction;
-    columns.push({ value, x });
-  }
-  return columns;
-}
-
-/**
- * The drawn columns, held apart from the chart so a re-render that changed no
- * data costs nothing: ~400 Views per chart, twice a panel, once a second while
- * recording. The comparison is on the SERIES, not on `columns` — they are a
- * pure function of it and the count, and the series is the cheaper thing to
- * compare. Guard: "sameSeries" in shared/src/profileSeries.test.ts.
- */
-const Columns = memo(
-  function Columns({
-    columns,
-    series,
-  }: {
-    columns: readonly Column[];
-    series: ProfileSeries;
-  }) {
-    const styles = useStyles();
-
-    return columns.map((column, index) => (
-      // Non-interactive so the TOUCH lands on the container: locationX is
-      // measured against whichever view received it, and a 16px-wide column
-      // reports a locationX near zero — which reads as "you are at the start
-      // of the route" wherever you actually pressed.
-      <View key={index} style={styles.column} pointerEvents="none">
-        {column.value == null ? null : (
-          <View
-            style={[
-              styles.bar,
-              { height: CHART_HEIGHT * profileFraction(column.value, series) },
-            ]}
-          />
-        )}
-      </View>
-    ));
-  },
-  (prev, next) =>
-    prev.columns.length === next.columns.length &&
-    sameSeries(prev.series, next.series),
-);
+/** The scrubbed point's dot: Logjam Web's `markerDot`, one space step across.
+ *  A View over the Svg, not a circle in it, because the Svg clips its drawing
+ *  to its bounds and the dot overhangs the chart at the peak and at both ends.
+ *  The chart is inset by half a dot each side, because a sheet's scroll area
+ *  clips at the sheet's padding too. */
+const DOT = spacing(1);
 
 export function ProfileChart({
   series,
@@ -169,6 +53,7 @@ export function ProfileChart({
   formatX,
   hint,
   accessibilityLabel,
+  color,
 }: {
   series: ProfileSeries;
   /** Renders the scrubbed value — the chart knows no units. */
@@ -178,29 +63,31 @@ export function ProfileChart({
   /** Shown until the first scrub, in place of the readout. */
   hint: string;
   accessibilityLabel: string;
+  /** The line's map colour, so chart and map agree on which line this is.
+   *  Omitted for a chart of no line on the map: the accent. */
+  color?: string;
 }) {
   const theme = useTheme();
   const styles = useStyles();
+  const ink = color ?? theme.accent;
 
-  const { min, max } = series;
+  // Drawn in real pixels, not a stretched viewBox, so the dot stays round
+  // and the stroke stays its own width. Zero until the first layout.
   const [width, setWidth] = useState(0);
-  const [scrubIndex, setScrubIndex] = useState<number | null>(null);
-  // The responder is created once; it reads the live column count and width
-  // through refs so a re-render never rebuilds the gesture mid-drag.
-  const columnsRef = useRef(0);
-  const widthRef = useRef(0);
-
-  // One column per point of width, so the outline is as smooth as the layout
-  // engine can draw it. Zero until the first layout — nothing renders then.
-  const columnCount = Math.max(0, Math.min(MAX_COLUMNS, Math.round(width)));
-  const columns = useMemo(
-    () => (columnCount > 0 ? toColumns(series.points, columnCount) : []),
-    [columnCount, series.points],
+  // Before the first layout the plot is worked out at a nominal width, only to
+  // know whether there is anything to draw.
+  const plot = useMemo(
+    () => profilePlot(series, Math.max(width, 1)),
+    [series, width],
   );
-  useEffect(() => {
-    columnsRef.current = columns.length;
-    widthRef.current = width;
-  }, [columns.length, width]);
+  // The finger's x, not the point under it: the point is read against the
+  // current plot, so a series that grows under a still finger (a live
+  // recording) keeps the dot on the line.
+  const [scrubX, setScrubX] = useState<number | null>(null);
+  const scrubbed =
+    plot && scrubX != null && width > 0
+      ? nearestPlotPoint(plot.points, scrubX)
+      : null;
 
   // The chart lives inside a sheet's ScrollView, and the two gestures it must
   // tell apart share a finger: ACROSS is a scrub, UP/DOWN is the user trying to
@@ -229,19 +116,11 @@ export function ProfileChart({
   const releaseGesture = () => {
     scrubbing.current = false;
     scrollLock?.setLocked(false);
-    setScrubIndex(null);
+    setScrubX(null);
   };
   // A chart unmounted mid-scrub (the sheet closing under the finger) must not
   // leave the scroll frozen for the next thing rendered into it.
   useEffect(() => () => scrollLock?.setLocked(false), [scrollLock]);
-
-  function track(x: number) {
-    const count = columnsRef.current;
-    const chartWidth = widthRef.current;
-    if (count === 0 || chartWidth <= 0) return;
-    const fraction = Math.min(1, Math.max(0, x / chartWidth));
-    setScrubIndex(Math.min(count - 1, Math.round(fraction * (count - 1))));
-  }
 
   // eslint-disable-next-line react-hooks/refs -- create() only stores the handlers; they read refs on touch, never during render
   const [responder] = useState(() =>
@@ -266,22 +145,19 @@ export function ProfileChart({
         // gesture could still turn out to be a scroll, and that is the one
         // decision this component must not make early.
         scrubbing.current = false;
-        track(event.nativeEvent.locationX);
+        setScrubX(event.nativeEvent.locationX);
       },
       onPanResponderMove: (event, gesture) => {
         if (isScrub(gesture)) claimGesture();
-        track(event.nativeEvent.locationX);
+        setScrubX(event.nativeEvent.locationX);
       },
       onPanResponderRelease: releaseGesture,
       onPanResponderTerminate: releaseGesture,
     }),
   );
 
-  // No coverage anywhere means there is no chart to draw — the stats above it
-  // already say the data had nothing here.
-  if (min == null || max == null || series.points.length < 2) return null;
-
-  const scrubbed = scrubIndex == null ? null : columns[scrubIndex];
+  // Too few known values to join: the figures around the chart already say so.
+  if (!plot) return null;
 
   return (
     <View style={styles.wrap}>
@@ -297,7 +173,7 @@ export function ProfileChart({
           // unchanged for a speed against a clock ("4.2 km/h at 2:41 pm").
           <Text style={styles.readout}>
             <Rich
-              parts={rich`${scrubbed.value != null ? formatValue(scrubbed.value) : "—"}  <at>at</at>  ${formatX(scrubbed.x)}`}
+              parts={rich`${formatValue(scrubbed.value)}  <at>at</at>  ${formatX(scrubbed.at)}`}
               tags={{
                 at: (text) => <Text style={styles.readoutAt}>{text}</Text>,
               }}
@@ -316,32 +192,59 @@ export function ProfileChart({
         accessibilityLabel={accessibilityLabel}
         {...responder.panHandlers}
       >
-        <Columns columns={columns} series={series} />
-        {/* A hairline rather than a highlighted column: at one column per point
-            a recoloured column is a pixel wide and invisible. */}
-        {scrubIndex != null && columns.length > 1 ? (
+        {width > 0 ? (
+          // Non-interactive so the TOUCH lands on the container: locationX is
+          // measured against whichever view received it.
+          <Svg width={width} height={PROFILE_CHART.height} pointerEvents="none">
+            <Path
+              d={plot.area}
+              fill={ink}
+              fillOpacity={PROFILE_CHART.areaOpacity}
+            />
+            <Polyline
+              points={plot.line}
+              fill="none"
+              stroke={ink}
+              strokeWidth={PROFILE_CHART.strokeWidth}
+              strokeLinejoin="round"
+            />
+            <Line
+              x1={0}
+              y1={plot.plotHeight}
+              x2={width}
+              y2={plot.plotHeight}
+              stroke={theme.textMuted}
+              strokeOpacity={PROFILE_CHART.axisOpacity}
+            />
+            {scrubbed ? (
+              <Line
+                x1={scrubbed.x}
+                y1={0}
+                x2={scrubbed.x}
+                y2={plot.plotHeight}
+                stroke={theme.textMuted}
+                strokeDasharray="3 3"
+              />
+            ) : null}
+          </Svg>
+        ) : null}
+        {scrubbed ? (
           <View
-            style={[
-              styles.scrubLine,
-              { left: `${(scrubIndex / (columns.length - 1)) * 100}%` },
-            ]}
             pointerEvents="none"
+            style={[
+              styles.dot,
+              {
+                left: scrubbed.x - DOT / 2,
+                top: scrubbed.y - DOT / 2,
+                backgroundColor: ink,
+              },
+            ]}
           />
         ) : null}
-        {/* Over the columns, not under: it fades their feet into the surface so
-            the silhouette reads as one shape rather than a row of bars. */}
-        <LinearGradient
-          colors={[withAlpha(theme.page, 0), withAlpha(theme.page, veil.dim)]}
-          style={styles.fade}
-          pointerEvents="none"
-        />
       </View>
     </View>
   );
 }
-
-/** Centred on its x by pulling it back half its own width. */
-const SCRUB_LINE_WIDTH = 2;
 
 const useStyles = makeStyles((theme, textRole) => ({
   wrap: { gap: spacing(0.5) },
@@ -353,24 +256,13 @@ const useStyles = makeStyles((theme, textRole) => ({
   },
   readoutHint: { ...muted(theme, textRole.meta) },
   readoutAt: { ...muted(theme, textRole.detail) },
-  chart: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    height: CHART_HEIGHT,
-    backgroundColor: withAlpha(theme.textMuted, wash.subtle),
-    borderRadius: radius.sm,
-    overflow: "hidden",
-  },
-  // No gap: contiguous columns read as an area, which is what a profile is.
-  column: { flex: 1, justifyContent: "flex-end" },
-  bar: { backgroundColor: theme.accent },
-  scrubLine: {
+  chart: { height: PROFILE_CHART.height, marginHorizontal: DOT / 2 },
+  dot: {
     position: "absolute",
-    top: 0,
-    bottom: 0,
-    width: SCRUB_LINE_WIDTH,
-    marginLeft: -SCRUB_LINE_WIDTH / 2,
-    backgroundColor: theme.text,
+    width: DOT,
+    height: DOT,
+    borderRadius: DOT / 2,
+    borderWidth: 1.5,
+    borderColor: theme.page,
   },
-  fade: { ...StyleSheet.absoluteFill, top: "55%" },
 }));

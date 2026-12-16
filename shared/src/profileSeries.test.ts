@@ -11,10 +11,11 @@ import type { ElevationProfile } from "./elevation.js";
 import type { TrackDetail } from "./trackStats.js";
 
 import {
-  profileFraction,
+  nearestPlotPoint,
+  PROFILE_CHART,
+  profilePlot,
   profileSpan,
   elevationSeries,
-  sameSeries,
   storedClimbCaption,
   speedSeries,
   timeOfDayFormatter,
@@ -82,62 +83,6 @@ describe("timeOfDayFormatter", () => {
   it("names the day when the series crosses midnight", () => {
     const format = timeOfDayFormatter(evening, afterMidnight);
     expect(format(evening)).not.toBe(format(nextEvening));
-  });
-});
-
-// Red when a tick that changed nothing is read as new data (the chart then
-// rebuilds its columns every second of a recording), or when a real change —
-// a new fix, a moved axis — is read as the same picture.
-describe("sameSeries", () => {
-  // Mutation: drop the zeroFloor comparison, and a chart handed the same
-  // numbers with a different floor keeps drawing the old one.
-  it("tells a zero-floored series from the same numbers without one", () => {
-    const series = { points: [{ x: 0, value: 0 }], min: 0, max: 1 };
-    expect(sameSeries(series, { ...series, zeroFloor: true })).toBe(false);
-    expect(sameSeries(series, { ...series })).toBe(true);
-  });
-
-  it("is true for a rebuilt series with no new point", () => {
-    // What a clock tick does: a fresh profile object holding the same numbers.
-    const tick = {
-      ...profile,
-      samples: profile.samples.map((s) => ({ ...s })),
-    };
-    expect(
-      sameSeries(elevationSeries(profile, 3400), elevationSeries(tick, 3400)),
-    ).toBe(true);
-  });
-
-  it("is false when a point is added, a value moves or the axis scales", () => {
-    const base = elevationSeries(profile, 3400);
-    const grown = {
-      ...profile,
-      samples: [...profile.samples, { distanceM: 4100, elevationM: 25 }],
-    };
-    expect(sameSeries(base, elevationSeries(grown, 3400))).toBe(false);
-    const moved = {
-      ...profile,
-      samples: profile.samples.map((s, i) =>
-        i === 1 ? { ...s, elevationM: 41 } : s,
-      ),
-    };
-    expect(sameSeries(base, elevationSeries(moved, 3400))).toBe(false);
-    expect(sameSeries(base, elevationSeries(profile, 3500))).toBe(false);
-  });
-
-  it("sees the speed tail grow while the party stands still", () => {
-    const speed = (endMs: number) =>
-      speedSeries({
-        samples: [
-          { atMs: 0, speedMps: 1 },
-          { atMs: endMs, speedMps: 0 },
-        ],
-        clock: [{ atMs: 0, timestampMs: 0 }],
-        maxMps: 1,
-        averageMps: 0.5,
-      });
-    expect(sameSeries(speed(1000), speed(1000))).toBe(true);
-    expect(sameSeries(speed(1000), speed(2000))).toBe(false);
   });
 });
 
@@ -350,32 +295,118 @@ describe("storedClimbCaption", () => {
   });
 });
 
-describe("profileFraction", () => {
+describe("profilePlot", () => {
+  const plotHeight = PROFILE_CHART.height - PROFILE_CHART.axisHeight;
   const speed = speedSeries({
     samples: [
       { atMs: 0, speedMps: 0 },
       { atMs: 1000, speedMps: 2 },
+      { atMs: 2000, speedMps: 1 },
     ],
     clock: [{ atMs: 0, timestampMs: 0 }],
     maxMps: 2,
     averageMps: 1,
   });
-  const heights = { points: [], min: 700, max: 840 };
 
-  // Mutation: lift every series, and a stop draws as a slow walk.
-  it("draws a speed's zero on the floor and its peak at the top", () => {
-    expect(profileFraction(0, speed)).toBe(0);
-    expect(profileFraction(2, speed)).toBe(1);
+  // Mutation: lift the floor (as Logjam GPS's columns once did), and a stop
+  // draws as a slow walk; or scale to anything but max, and the peak falls
+  // short of the top.
+  it("puts a speed's zero on the floor and its peak at the top", () => {
+    const plot = profilePlot(speed, 300)!;
+    expect(plot.plotHeight).toBe(plotHeight);
+    // The 2-unit inset keeps a 2-unit stroke clear of the axis and the edge.
+    expect(plot.points[0]!.y).toBe(plotHeight - 2);
+    expect(plot.points[1]!.y).toBe(2);
+    expect(plot.points.map((p) => p.x)).toEqual([0, 150, 300]);
   });
 
-  // Mutation: lift no series, and a flat gauge draws an empty box while the
-  // lowest reading looks like a gap with no data.
-  it("lifts the lowest value of any other series clear of the floor", () => {
-    expect(profileFraction(700, heights)).toBeGreaterThan(0);
-    expect(profileFraction(840, heights)).toBe(1);
-    expect(
-      profileFraction(0.5, { points: [], min: 0.5, max: 0.5 }),
-    ).toBeGreaterThan(0);
+  // Mutation: draw a gap at zero, and a missing reading reads as a stop.
+  it("skips a gap and joins the readings either side of it", () => {
+    const plot = profilePlot(
+      {
+        points: [
+          { x: 0, value: 1 },
+          { x: 1, value: null },
+          { x: 2, value: 3 },
+        ],
+        min: 1,
+        max: 3,
+      },
+      100,
+    )!;
+    expect(plot.points.map((p) => p.index)).toEqual([0, 2]);
+    expect(plot.line).toBe(`0.00,${plotHeight - 2}.00 100.00,2.00`);
+    expect(plot.area).toBe(
+      `M0.00,${plotHeight} L0.00,${plotHeight - 2}.00 L100.00,2.00 L100.00,${plotHeight} Z`,
+    );
+  });
+
+  // Mutation: close the fill at 0 and the full width, and a gauge's missing
+  // first and last readings draw as filled ramps under no line.
+  it("fills only under the readings, not past either end of them", () => {
+    const plot = profilePlot(
+      {
+        points: [
+          { x: 0, value: null },
+          { x: 1, value: 1 },
+          { x: 2, value: 3 },
+          { x: 3, value: null },
+        ],
+        min: 1,
+        max: 3,
+      },
+      90,
+    )!;
+    expect(plot.area).toBe(
+      `M30.00,${plotHeight} L30.00,${plotHeight - 2}.00 L60.00,2.00 L60.00,${plotHeight} Z`,
+    );
+  });
+
+  // Mutation: drop the start offset, and a gauge's week (x in epoch ms) packs
+  // into a sliver; or shift `at` with it, and a scrub reads a 1970 time.
+  it("spans a series that starts past zero across the width, reading its own x", () => {
+    const plot = profilePlot(
+      {
+        points: [
+          { x: 5000, value: 1 },
+          { x: 9000, value: 2 },
+        ],
+        min: 1,
+        max: 2,
+      },
+      100,
+    )!;
+    expect(plot.points.map((p) => p.x)).toEqual([0, 100]);
+    expect(plot.points.map((p) => p.at)).toEqual([5000, 9000]);
+  });
+
+  // Mutation: divide by max - min, and a flat series plots NaN.
+  it("draws a flat series as a line on the floor", () => {
+    const plot = profilePlot(
+      {
+        points: [
+          { x: 0, value: 0.5 },
+          { x: 1, value: 0.5 },
+        ],
+        min: 0.5,
+        max: 0.5,
+      },
+      100,
+    )!;
+    expect(plot.points.every((p) => p.y === plotHeight - 2)).toBe(true);
+  });
+
+  it("has nothing to draw with fewer than two readings", () => {
+    const one = { points: [{ x: 0, value: 1 }], min: 1, max: 1 };
+    expect(profilePlot(one, 100)).toBeNull();
+    expect(profilePlot({ points: [], min: null, max: null }, 100)).toBeNull();
+  });
+
+  it("reads the point nearest a finger or a pointer", () => {
+    const plot = profilePlot(speed, 300)!;
+    expect(nearestPlotPoint(plot.points, 70).index).toBe(0);
+    expect(nearestPlotPoint(plot.points, 80).index).toBe(1);
+    expect(nearestPlotPoint(plot.points, 999).index).toBe(2);
   });
 });
 

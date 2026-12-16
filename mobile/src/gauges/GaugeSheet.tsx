@@ -17,7 +17,6 @@ import {
   latestGaugeReading,
   type Gauge,
   type GaugeUnits,
-  type ProfileSeries,
   type SectionKeysOn,
   t,
 } from "@logjam/shared";
@@ -30,23 +29,6 @@ const DAY_FORMAT = new Intl.DateTimeFormat("en-AU", {
   hour: "numeric",
   minute: "2-digit",
 });
-
-/** The chart draws x from 0 (its first column sits at x = 0 and reads a
- *  series that starts later as flat), so the week is shifted to start there;
- *  `start` is added back to read a position out. */
-export function fromZero(series: ProfileSeries): {
-  series: ProfileSeries;
-  start: number;
-} {
-  const start = series.points[0]?.x ?? 0;
-  return {
-    series: {
-      ...series,
-      points: series.points.map((p) => ({ ...p, x: p.x - start })),
-    },
-    start,
-  };
-}
 
 type Props = {
   gauge: Gauge;
@@ -79,27 +61,24 @@ export const GAUGE_SECTIONS: Record<
     return week.length > 0 ? (
       <>
         <Text style={styles.title}>{GAUGES.copy.graph}</Text>
-        {week.map(({ charted, series }) => {
-          const shifted = fromZero(series);
-          return (
-            <ProfileChart
-              key={charted}
-              series={shifted.series}
-              formatValue={(v) =>
-                charted === "level"
-                  ? formatGaugeLevel(v, units)
-                  : formatGaugeFlow(v, units)
-              }
-              formatX={(x) => DAY_FORMAT.format(x + shifted.start)}
-              hint={
-                charted === "level"
-                  ? t`Level. Press or drag for readings.`
-                  : t`Flow. Press or drag for readings.`
-              }
-              accessibilityLabel={`${GAUGES.copy[charted]}, ${GAUGES.copy.graph.toLowerCase()}`}
-            />
-          );
-        })}
+        {week.map(({ charted, series }) => (
+          <ProfileChart
+            key={charted}
+            series={series}
+            formatValue={(v) =>
+              charted === "level"
+                ? formatGaugeLevel(v, units)
+                : formatGaugeFlow(v, units)
+            }
+            formatX={(x) => DAY_FORMAT.format(x)}
+            hint={
+              charted === "level"
+                ? t`Level. Press or drag for readings.`
+                : t`Flow. Press or drag for readings.`
+            }
+            accessibilityLabel={`${GAUGES.copy[charted]}, ${GAUGES.copy.graph.toLowerCase()}`}
+          />
+        ))}
       </>
     ) : null;
   },
