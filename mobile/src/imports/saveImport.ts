@@ -152,14 +152,6 @@ export async function undoImport(result: ImportResult): Promise<void> {
   for (const way of result.ways) await deleteVectorImport(way.id);
 }
 
-/** What the Import button will do, in the user's words. */
-export function importButtonLabel(ways: number, places: number): string {
-  const waysText = plural(ways, "# Way", "# Ways");
-  const placesText = plural(places, "# Place", "# Places");
-  if (ways > 0 && places > 0) return t`Import ${waysText} and ${placesText}`;
-  return t`Import ${ways > 0 ? waysText : placesText}`;
-}
-
 /** The toast line for a finished import. */
 export function importResultText(result: ImportResult): string {
   const ways = result.ways.length;

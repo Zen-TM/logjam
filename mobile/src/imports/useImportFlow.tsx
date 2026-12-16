@@ -31,6 +31,7 @@ import {
   type ToastAction,
   type WaypointsChoice,
   type WaysChoice,
+  IMPORT_PREVIEW,
 } from "@logjam/shared";
 
 import { makeStyles, muted, spacing } from "../theme";
@@ -50,7 +51,6 @@ import {
 } from "../ui";
 import {
   decidePlaces,
-  importButtonLabel,
   importResultText,
   matchCandidatesFor,
   resolvePlaces,
@@ -77,18 +77,6 @@ type Session = {
   answers: Record<number, ReviewChoice>;
   saving: boolean;
   error: string | null;
-};
-
-const WAYS_LABEL: Record<WaysChoice, () => string> = {
-  one: () => t`As one Way`,
-  perTrack: () => t`One Way per track`,
-  none: () => t`Don't import`,
-};
-
-const POINTS_LABEL: Record<WaypointsChoice, () => string> = {
-  places: () => t`As separate Places`,
-  onWay: () => t`On the Way`,
-  none: () => t`Don't import`,
 };
 
 export function useImportFlow({
@@ -239,13 +227,13 @@ export function useImportFlow({
 
   const waysOptions: ChipOption<WaysChoice>[] = options.ways.map((value) => ({
     value,
-    label: WAYS_LABEL[value](),
+    label: IMPORT_PREVIEW.waysChoice[value],
     disabled: !isImportChoiceAllowed(options, choice, "ways", value),
   }));
   const pointsOptions: ChipOption<WaypointsChoice>[] = options.waypoints.map(
     (value) => ({
       value,
-      label: POINTS_LABEL[value](),
+      label: IMPORT_PREVIEW.pointsChoice[value],
       disabled: !isImportChoiceAllowed(options, choice, "waypoints", value),
     }),
   );
@@ -256,17 +244,9 @@ export function useImportFlow({
     hue: type.color,
   }));
 
-  const { tracks, waypoints } = preview.contents;
-  const holds = [
-    tracks.length > 0 ? plural(tracks.length, "# track", "# tracks") : null,
-    waypoints.length > 0
-      ? plural(waypoints.length, "# point", "# points")
-      : null,
-  ]
-    .filter((part) => part !== null)
-    .join(" · ");
+  const holds = IMPORT_PREVIEW.holds(preview.contents);
 
-  const importLabel = importButtonLabel(
+  const importLabel = IMPORT_PREVIEW.button(
     plan.ways.length,
     mode === "review" ? resolved.create.length : plan.places.length,
   );
@@ -326,7 +306,7 @@ export function useImportFlow({
       <FormStack>
         <Text style={styles.hint}>{holds}</Text>
         {waysOptions.length > 0 ? (
-          <Field label={t`Ways`}>
+          <Field label={IMPORT_PREVIEW.ways}>
             <ChipRail
               options={waysOptions}
               value={choice.ways}
@@ -336,7 +316,7 @@ export function useImportFlow({
         ) : null}
         {pointsOptions.length > 0 ? (
           <Field
-            label={t`Points`}
+            label={IMPORT_PREVIEW.points}
             hint={
               options.waypoints.includes("onWay") && choice.ways !== "one"
                 ? t`Points stay on the Way only when the file is one Way.`
@@ -351,7 +331,7 @@ export function useImportFlow({
           </Field>
         ) : null}
         {choice.waypoints === "places" ? (
-          <Field label={t`Place type`}>
+          <Field label={IMPORT_PREVIEW.placeType}>
             <ChipRail
               options={typeOptions}
               value={session.placeTypeId}

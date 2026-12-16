@@ -31,7 +31,6 @@ vi.mock("./vectorImports", () => ({
 
 const {
   decidePlaces,
-  importButtonLabel,
   importResultText,
   matchCandidatesFor,
   resolvePlaces,
@@ -257,13 +256,6 @@ describe("undoImport", () => {
 });
 
 describe("what the user is told", () => {
-  // Mutation: word a Way and Place import alike as "Import 2 Ways".
-  it("names what the Import button will do", () => {
-    expect(importButtonLabel(3, 28)).toBe("Import 3 Ways and 28 Places");
-    expect(importButtonLabel(1, 0)).toBe("Import 1 Way");
-    expect(importButtonLabel(0, 1)).toBe("Import 1 Place");
-  });
-
   // Mutation: drop the already-there sentence from importResultText.
   it("keeps today's line for one Way, and counts what was already there", () => {
     const way = { id: "w", name: "Ridge" } as never;
