@@ -107,6 +107,13 @@ export function takeDismissingPress(): boolean {
   return was;
 }
 
+/** Whether the press now in progress closed a panel over the map, without
+ *  spending it: a panel's `onClose` asks, to tell that press from Back, Escape
+ *  or its ×, which no click on the map follows. */
+export function isDismissingPress(): boolean {
+  return pressDismissed;
+}
+
 /** Close on a pointer press outside both the floating element and its anchor.
  *  The anchor is excluded so pressing the trigger toggles rather than closing
  *  and reopening in one click. With `suppressAskWithin`, a press that lands
@@ -134,8 +141,10 @@ export function useOutsidePress(
         !refs.some((ref) => ref.current && modal.contains(ref.current))
       )
         return;
-      handleOutside();
+      // Marked first, so the close it causes can tell it from Back or Escape
+      // (`isDismissingPress`).
       if (suppressAskWithin?.contains(target)) markDismissingPress();
+      handleOutside();
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () =>

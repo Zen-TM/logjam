@@ -1489,9 +1489,9 @@ test.describe("desktop", () => {
     });
     const point = page.getByRole("dialog", { name: "This point" });
     await expect(point).toBeVisible();
-    // Past the gauge's own re-press guard (GAUGE_RETAP_MS), which ignores a
-    // press on the gauge whose panel Escape has just closed.
-    await page.waitForTimeout(600);
+    // At once: the gauge's re-press guard (GAUGE_RETAP_MS) holds off only the
+    // press that closed its panel, never one after Escape. Mutation: arm
+    // `closedGaugeRef` in `closeGauge` whatever closed the panel.
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(panel).toBeVisible();
     await expect(point).toHaveCount(0);
