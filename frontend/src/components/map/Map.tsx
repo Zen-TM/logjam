@@ -1,4 +1,10 @@
-import { Button, Checkbox, Notice, takeDismissingPress } from "../../ui";
+import {
+  Button,
+  Checkbox,
+  isDismissingPress,
+  Notice,
+  takeDismissingPress,
+} from "../../ui";
 import {
   useEffect,
   useEffectEvent,
@@ -979,7 +985,9 @@ function Map({
   const openGauge = gaugeFile?.gauges.find((g) => g.id === gaugeId);
   const closedGaugeRef = useRef<{ id: string; at: number } | null>(null);
   const closeGauge = useCallback((id: string) => {
-    closedGaugeRef.current = { id, at: performance.now() };
+    closedGaugeRef.current = isDismissingPress()
+      ? { id, at: performance.now() }
+      : null;
     setGaugeId(null);
   }, []);
   const selectRouteRef = useRef(selectRoute);

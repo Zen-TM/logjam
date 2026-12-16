@@ -27,6 +27,7 @@ export { ColourField } from "./ColourField";
 export {
   Menu,
   Popover,
+  isDismissingPress,
   takeDismissingPress,
   useOutsidePress,
   type MenuEntry,
