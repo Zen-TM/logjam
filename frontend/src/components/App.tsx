@@ -110,7 +110,13 @@ import { useOnline } from "./weather/useWeather";
 import { findRouteById } from "./sidebar/panels/inboxModel";
 import type { MapToolActions } from "./map/mapToolList";
 import type { MapKind } from "./sidebar/panels/PlacesPanel";
-import { Button, IconButton, MapButton, Notice } from "../ui";
+import {
+  Button,
+  IconButton,
+  isDismissingPress,
+  MapButton,
+  Notice,
+} from "../ui";
 import { KEYS_OF_ITS_OWN } from "../ui/useEscape";
 import {
   accountWriteSettled,
@@ -501,7 +507,8 @@ function App() {
   const [pressed, setPressed] = useState<Press | null>(null);
   // The press that closes the panel (it closes on pointerdown) is not also
   // read as a press that opens it again: the map's click comes after, as a
-  // gauge's does (`pressClosedGauge`). A press on another pin still opens it.
+  // gauge's does (`pressClosedGauge`). A press on another pin still opens it,
+  // and so does any press after a close by Back, Escape or ×.
   const pressedRef = useRef(pressed);
   useEffect(() => {
     pressedRef.current = pressed;
@@ -509,8 +516,10 @@ function App() {
   const closedPressRef = useRef<{ id: string; at: number } | null>(null);
   const closePressed = useCallback(() => {
     const was = pressedRef.current;
-    if (was)
-      closedPressRef.current = { id: pressKey(was), at: performance.now() };
+    closedPressRef.current =
+      was && isDismissingPress()
+        ? { id: pressKey(was), at: performance.now() }
+        : null;
     setPressed(null);
   }, []);
   const openPress = (press: Press) => {
