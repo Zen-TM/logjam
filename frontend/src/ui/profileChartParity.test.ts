@@ -24,9 +24,11 @@ const clients = [
 ].map(({ name, file }) => ({
   name,
   // Code only: a comment naming PROFILE_CHART.height is no use of it.
-  source: readFileSync(file, "utf8")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/^\s*\/\/.*$/gm, ""),
+  // `[^:]` keeps a URL's `//`.
+  source: readFileSync(file, "utf8").replace(
+    /\/\*[\s\S]*?\*\/|(^|[^:])\/\/.*/gm,
+    "$1",
+  ),
 }));
 
 describe("the profile chart on both clients", () => {
