@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  matchCandidatesOfType,
   normalizePlaceName,
   damerauLevenshtein,
   nameTier,
@@ -494,5 +495,17 @@ describe("matchTripPlace", () => {
       "auto",
     );
     expect(matchTripPlace("Wollan", [one]).confidence).toBe("none");
+  });
+});
+
+describe("matchCandidatesOfType", () => {
+  // Mutation that turns it red: return `places` unfiltered.
+  it("offers only places of the import's type", () => {
+    const places = [
+      { id: "a", placeTypeId: "canyon" },
+      { id: "b", placeTypeId: "marker" },
+    ];
+    expect(matchCandidatesOfType(places, "marker")).toEqual([places[1]]);
+    expect(matchCandidatesOfType(places, "new-type")).toEqual([]);
   });
 });

@@ -29,7 +29,8 @@
         ]
       },
       "properties": {
-        "name": "Corpus Gaia Walk-in"
+        "name": "Corpus Gaia Walk-in",
+        "track": 0
       }
     }
   ],

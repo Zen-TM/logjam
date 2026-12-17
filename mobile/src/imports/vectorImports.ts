@@ -14,12 +14,19 @@ import { unzipSync } from "fflate";
 
 import {
   parseVectorImport,
+  exportFilename,
   IMPORT_ERRORS,
+  importContents,
   importDisplayName,
   pickNextTrackColor,
+  writeImportFile,
+  MEDIA_DISPLAY_NAME_MAX,
   MEDIA_EXTENSION_BY_MIME,
   MEDIA_SIZE_CAPS,
   TRACK_MIME_TYPES,
+  type ImportContents,
+  type ImportFileFormat,
+  type PlannedWay,
 } from "@logjam/shared";
 
 import {
@@ -119,20 +126,29 @@ export function kmlFromKmz(bytes: Uint8Array): {
   return { fileName: entry.name, text: new TextDecoder().decode(inflated) };
 }
 
-export type ImportOutcome =
-  | { status: "imported"; record: VectorImport }
-  | { status: "cancelled" };
+/** A picked file, read and parsed, held while the user decides what it becomes. */
+export type ImportPreview = {
+  /** The file as the parser read it: a KMZ as the KML inside. */
+  text: string;
+  format: ImportFileFormat;
+  parsed: ParsedVector;
+  contents: ImportContents;
+  /** What the file goes by as one Way. */
+  baseName: string;
+  /** Friend this file arrived from, when it came in through "Send a copy". */
+  sentBy: string | null;
+};
 
 /**
- * Parse + persist a vector file already read into memory. Shared tail of the
- * picker flow and the incoming-intent ("Open in Logjam") flow.
+ * Stage, size-check and parse a vector file, for the preview or a straight
+ * import. Shared head of the picker flow and the incoming-intent ("Open in
+ * Logjam") flow.
  */
-export async function importVectorSource(
+export async function readImportPreview(
   sourceUri: string,
   displayName: string,
-  /** Friend this file arrived from, when it came in through "Send a copy". */
   sentBy: string | null = null,
-): Promise<VectorImport> {
+): Promise<ImportPreview> {
   // THE SIZE CHECK LIVES HERE, not in the picker: both the picker and the share
   // sheet ("Open in Logjam") route here. Checking size before reading into
   // memory avoids unbounded string allocations on input paths an outside party
@@ -145,7 +161,16 @@ export async function importVectorSource(
     scratchName: `vector-incoming-${randomId()}`,
   });
   try {
-    return await parseAndStore(staged.uri, displayName, sentBy);
+    const { sourceName, text } = await readVectorText(staged.uri, displayName);
+    const parsed = parseVectorImport(sourceName, text);
+    return {
+      text,
+      format: sourceExtension(sourceName),
+      parsed,
+      contents: importContents(parsed),
+      baseName: vectorImportName(parsed, displayName, sentBy),
+      sentBy,
+    };
   } finally {
     if (staged.scratch) {
       await FileSystem.deleteAsync(staged.scratch, { idempotent: true }).catch(
@@ -153,6 +178,69 @@ export async function importVectorSource(
       );
     }
   }
+}
+
+/**
+ * Parse + persist a whole vector file as one Way. What attaching a file to a
+ * Place, accepting a received file and the plan import do: no preview.
+ */
+export async function importVectorSource(
+  sourceUri: string,
+  displayName: string,
+  /** Friend this file arrived from, when it came in through "Send a copy". */
+  sentBy: string | null = null,
+): Promise<VectorImport> {
+  const preview = await readImportPreview(sourceUri, displayName, sentBy);
+  const [record] = await saveImportWays(preview, [
+    { name: preview.baseName, features: null },
+  ]);
+  return record;
+}
+
+/**
+ * Store each planned Way. One that keeps the picked file stores it as it is;
+ * the others store the file `writeImportFile` makes of their features, parsed
+ * back the way a second device will read it. All or none: a failure removes
+ * the Ways already stored.
+ */
+export async function saveImportWays(
+  preview: ImportPreview,
+  ways: readonly PlannedWay[],
+): Promise<VectorImport[]> {
+  const stored: VectorImport[] = [];
+  try {
+    for (const way of ways) {
+      const name = way.name.slice(0, MEDIA_DISPLAY_NAME_MAX);
+      if (way.features === null) {
+        stored.push(
+          await storeImport({
+            name,
+            format: preview.format,
+            text: preview.text,
+            parsed: preview.parsed,
+            sentBy: preview.sentBy,
+          }),
+        );
+        continue;
+      }
+      const text = writeImportFile(preview.format, name, way.features);
+      stored.push(
+        await storeImport({
+          name,
+          format: preview.format,
+          text,
+          parsed: parseVectorImport(`import.${preview.format}`, text),
+          sentBy: preview.sentBy,
+        }),
+      );
+    }
+  } catch (err) {
+    for (const record of stored) {
+      await deleteVectorImport(record.id).catch(() => {});
+    }
+    throw err;
+  }
+  return stored;
 }
 
 type ParsedVector = ReturnType<typeof parseVectorImport>;
@@ -194,14 +282,20 @@ async function readVectorText(
   };
 }
 
-async function parseAndStore(
-  sourceUri: string,
-  displayName: string,
-  sentBy: string | null,
-): Promise<VectorImport> {
-  const { sourceName, text } = await readVectorText(sourceUri, displayName);
-  const parsed = parseVectorImport(sourceName, text);
-
+async function storeImport({
+  name,
+  format,
+  text,
+  parsed,
+  sentBy,
+}: {
+  name: string;
+  format: ImportFileFormat;
+  /** The original to keep and upload. */
+  text: string;
+  parsed: ParsedVector;
+  sentBy: string | null;
+}): Promise<VectorImport> {
   const dir = IMPORTS_DIR;
   await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
   // A staging id for the two files. The row's real identity is the media id,
@@ -209,7 +303,6 @@ async function parseAndStore(
   // one because they have to exist before there is a row to name them after.
   const id = randomId();
   const fileUri = `${dir}${id}.geojson`;
-  const format = sourceExtension(sourceName);
   const sourceUriStored = `${dir}${id}-source.${format}`;
   const collection = JSON.stringify({
     type: "FeatureCollection",
@@ -217,7 +310,8 @@ async function parseAndStore(
   });
   try {
     await FileSystem.writeAsStringAsync(fileUri, collection);
-    // The picked file, kept verbatim beside its derivation. `text` rather than
+    // The original, kept verbatim beside its derivation: the picked file, or a
+    // split Way's own file (ADR 0056). `text` rather than
     // a copy of `sourceUri` so a KMZ lands as the KML it contains: the staged
     // original is a zip, `writeAsStringAsync` is UTF-8, and Logjam GPS does not
     // read a KMZ's bundled assets anyway — so the text it parsed IS the most
@@ -231,10 +325,10 @@ async function parseAndStore(
     // derivation is lossy (only `name` and `coordTimes` survive), so a second
     // device rebuilding from it would hold strictly less than this one does.
     // The GeoJSON stays a local convenience, re-derivable from the bytes.
-    const name = vectorImportName(parsed, displayName, sentBy);
     const mediaId = await createStandaloneMediaLocal({
       filePath: sourceUriStored,
-      filename: `${name}.${format}`,
+      // A track's own name can hold a path separator or a leading dot.
+      filename: exportFilename(name, format, "import"),
       mediaType: MIME_BY_FORMAT[format],
       origin: "import",
       displayName: name,
@@ -273,36 +367,23 @@ async function parseAndStore(
  * lists that must agree are one declaration (root AGENTS.md). A format the
  * server does not accept cannot appear here, because it would have no entry.
  */
-const MIME_BY_FORMAT: Record<"gpx" | "kml" | "geojson", string> =
-  Object.fromEntries(
-    TRACK_MIME_TYPES.map((mime) => [MEDIA_EXTENSION_BY_MIME[mime], mime]),
-  ) as Record<"gpx" | "kml" | "geojson", string>;
+const MIME_BY_FORMAT: Record<ImportFileFormat, string> = Object.fromEntries(
+  TRACK_MIME_TYPES.map((mime) => [MEDIA_EXTENSION_BY_MIME[mime], mime]),
+) as Record<ImportFileFormat, string>;
 
 /**
  * The stored original's extension: the picked file's own, narrowed to the
  * three the parser accepts so nothing user-supplied reaches a filesystem path.
  * A KMZ is stored as the KML extracted from it (see parseAndStore).
  */
-function sourceExtension(sourceName: string): "gpx" | "kml" | "geojson" {
+function sourceExtension(sourceName: string): ImportFileFormat {
   const lower = sourceName.toLowerCase();
   if (lower.endsWith(".gpx")) return "gpx";
   if (lower.endsWith(".kml") || lower.endsWith(".kmz")) return "kml";
   return "geojson";
 }
 
-/**
- * Run the full pick → parse → persist flow. Throws parser/storage errors
- * (static messages); returns `cancelled` when the user backs out of the
- * picker.
- */
-export async function importVectorFileFromPicker(): Promise<ImportOutcome> {
-  const asset = await pickVectorFile();
-  if (!asset) return { status: "cancelled" };
-  const record = await importVectorSource(asset.uri, asset.name);
-  return { status: "imported", record };
-}
-
-async function pickVectorFile(): Promise<DocumentPicker.DocumentPickerAsset | null> {
+export async function pickVectorFile(): Promise<DocumentPicker.DocumentPickerAsset | null> {
   const picked = await DocumentPicker.getDocumentAsync({
     // GPX/KML MIME types are inconsistent across Android file providers —
     // accept everything and let the extension-dispatching parser decide.

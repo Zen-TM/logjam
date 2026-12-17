@@ -37,6 +37,13 @@ export type ImportedFeature = {
      * from the pair belongs to neither (see computeTrackDetail).
      */
     coordTimes?: string[];
+    /**
+     * Which track of the file a line or area came from, counted from 0: a GPX
+     * `<trk>` or `<rte>`, a KML Placemark, a GeoJSON Feature. A GPX track
+     * paused into several `<trkseg>`s is several lines with one `track`, so
+     * "one Way per track" never splits a walk at its pauses. Absent on points.
+     */
+    track?: number;
   };
 };
 
@@ -141,8 +148,15 @@ function* positionsOf(geometry: ImportedGeometry): Generator<ImportedPosition> {
 
 function finalize(
   name: string | null,
-  features: ImportedFeature[],
+  parsed: ImportedFeature[],
 ): VectorImportResult {
+  // A GeoJSON geometry may hold no position at all. Dropped here rather than
+  // drawn as nothing: a track with no positions would become an empty Way
+  // when the file is split (importSplit.ts), which the parser then refuses.
+  const features = parsed.filter((feature) => {
+    for (const _ of positionsOf(feature.geometry)) return true;
+    return false;
+  });
   let west = Infinity;
   let south = Infinity;
   let east = -Infinity;
@@ -285,9 +299,11 @@ export function parseGpx(text: string): VectorImportResult {
     });
   }
 
+  let track = 0;
   type GpxTrk = { name?: string; trkseg?: unknown };
   for (const trk of asArray(gpx.trk as GpxTrk | GpxTrk[])) {
     const name = textOf(trk.name);
+    let drew = false;
     for (const seg of asArray(trk.trkseg as Record<string, unknown>[])) {
       const trkpts = asArray(seg?.trkpt as GpxPoint | GpxPoint[]);
       const pts = trkpts.map(gpxPosition);
@@ -302,9 +318,12 @@ export function parseGpx(text: string): VectorImportResult {
         properties: {
           ...(name ? { name } : {}),
           ...(coordTimes ? { coordTimes } : {}),
+          track,
         },
       });
+      drew = true;
     }
+    if (drew) track++;
   }
 
   type GpxRte = { name?: string; rtept?: unknown };
@@ -315,7 +334,7 @@ export function parseGpx(text: string): VectorImportResult {
     features.push({
       type: "Feature",
       geometry: { type: "LineString", coordinates: pts },
-      properties: name ? { name } : {},
+      properties: { ...(name ? { name } : {}), track: track++ },
     });
   }
 
@@ -439,28 +458,34 @@ function kmlShapes(node: Record<string, unknown>): KmlShape[] {
 function collectPlacemarks(
   node: Record<string, unknown>,
   features: ImportedFeature[],
+  next: { track: number },
 ): void {
   for (const placemark of asArray(
     node.Placemark as Record<string, unknown>[],
   )) {
     const name = textOf(placemark.name);
+    let drew = false;
     for (const { geometry, coordTimes } of kmlShapes(placemark)) {
+      const isPoint = geometry.type === "Point";
       features.push({
         type: "Feature",
         geometry,
         properties: {
           ...(name ? { name } : {}),
           ...(coordTimes ? { coordTimes } : {}),
+          ...(isPoint ? {} : { track: next.track }),
         },
       });
+      if (!isPoint) drew = true;
     }
+    if (drew) next.track++;
   }
   // Placemarks nest under Document and arbitrarily deep Folder trees.
   for (const child of [
     ...asArray(node.Document as Record<string, unknown>[]),
     ...asArray(node.Folder as Record<string, unknown>[]),
   ]) {
-    collectPlacemarks(child, features);
+    collectPlacemarks(child, features, next);
   }
 }
 
@@ -470,7 +495,7 @@ export function parseKml(text: string): VectorImportResult {
   const kml = root.kml as Record<string, unknown> | undefined;
   if (kml == null) throw new Error(IMPORT_ERRORS.unparseable);
   const features: ImportedFeature[] = [];
-  collectPlacemarks(kml, features);
+  collectPlacemarks(kml, features, { track: 0 });
   const doc = asArray(kml.Document as Record<string, unknown>[])[0];
   return finalize(textOf(doc?.name), features);
 }
@@ -486,7 +511,33 @@ const GEOMETRY_TYPES = new Set([
   "MultiPolygon",
 ]);
 
-function normalizeGeoJsonFeature(raw: unknown): ImportedFeature {
+/**
+ * A line's `coordTimes`, kept only when there is one parseable time per vertex:
+ * the same rule as GPX and KML, so a file Logjam wrote back out (one Way per
+ * track) keeps its clock.
+ */
+function geoJsonCoordTimes(
+  geometry: ImportedGeometry,
+  raw: unknown,
+): string[] | undefined {
+  if (
+    geometry.type !== "LineString" ||
+    !Array.isArray(geometry.coordinates) ||
+    !Array.isArray(raw)
+  )
+    return undefined;
+  if (raw.length !== geometry.coordinates.length || raw.length === 0)
+    return undefined;
+  const times: string[] = [];
+  for (const value of raw) {
+    const parsed = typeof value === "string" ? Date.parse(value) : NaN;
+    if (!Number.isFinite(parsed)) return undefined;
+    times.push(new Date(parsed).toISOString());
+  }
+  return times;
+}
+
+function normalizeGeoJsonFeature(raw: unknown, track: number): ImportedFeature {
   const feature = raw as {
     type?: unknown;
     geometry?: { type?: unknown } | null;
@@ -499,11 +550,21 @@ function normalizeGeoJsonFeature(raw: unknown): ImportedFeature {
   ) {
     throw new Error(IMPORT_ERRORS.unparseable);
   }
+  const geometry = feature.geometry as ImportedGeometry;
   const name = textOf(feature.properties?.name);
+  const coordTimes = geoJsonCoordTimes(
+    geometry,
+    feature.properties?.coordTimes,
+  );
+  const isPoint = geometry.type === "Point" || geometry.type === "MultiPoint";
   return {
     type: "Feature",
-    geometry: feature.geometry as ImportedGeometry,
-    properties: name ? { name } : {},
+    geometry,
+    properties: {
+      ...(name ? { name } : {}),
+      ...(coordTimes ? { coordTimes } : {}),
+      ...(isPoint ? {} : { track }),
+    },
   };
 }
 
@@ -522,14 +583,13 @@ export function parseGeoJson(text: string): VectorImportResult {
       throw new Error(IMPORT_ERRORS.unparseable);
     features = value.features.map(normalizeGeoJsonFeature);
   } else if (value?.type === "Feature") {
-    features = [normalizeGeoJsonFeature(value)];
+    features = [normalizeGeoJsonFeature(value, 0)];
   } else if (GEOMETRY_TYPES.has(value?.type as string)) {
     features = [
-      {
-        type: "Feature",
-        geometry: value as unknown as ImportedGeometry,
-        properties: {},
-      },
+      normalizeGeoJsonFeature(
+        { type: "Feature", geometry: value, properties: {} },
+        0,
+      ),
     ];
   } else {
     throw new Error(IMPORT_ERRORS.unparseable);

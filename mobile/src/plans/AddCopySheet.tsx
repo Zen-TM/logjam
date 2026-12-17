@@ -261,6 +261,8 @@ export function AddCopySheet({
   return (
     <BottomSheet
       visible={visible}
+      // Search only: nothing typed to lose.
+      discard={null}
       onClose={onClose}
       // Not while adding: the run's end would land on the next session.
       closable={!busy}

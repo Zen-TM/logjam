@@ -16,6 +16,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
+  abandonConfirm,
   ADD_WAY,
   ELEVATION_TRACK_MAX_SAMPLES,
   messageFromError,
@@ -71,6 +72,7 @@ export function ImportOptionsSheet({
   const { assetHue } = useHues();
 
   const [renaming, setRenaming] = useState(false);
+  const [renameDirty, setRenameDirty] = useState(false);
   const [showingStats, setShowingStats] = useState(false);
   const [attaching, setAttaching] = useState(false);
   // Rendered in this sheet rather than handed to the caller: this component is
@@ -185,6 +187,8 @@ export function ImportOptionsSheet({
   return (
     <BottomSheet
       visible={visible}
+      // A rename is the one typed thing here; the verbs are choices.
+      discard={renaming && renameDirty ? abandonConfirm("name", false) : null}
       onClose={leaveSubMode ?? close}
       // The stats sub-mode keeps the file's own name: it is the same subject,
       // seen as numbers.
@@ -208,6 +212,7 @@ export function ImportOptionsSheet({
       ) : renaming ? (
         <View style={styles.body}>
           <RenameForm
+            onDirtyChange={setRenameDirty}
             initialName={imported.name}
             onSubmit={(changed) => {
               if (!changed.name || !actions.rename) {

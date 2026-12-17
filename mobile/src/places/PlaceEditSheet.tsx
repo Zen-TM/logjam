@@ -806,7 +806,15 @@ export function PlaceEditSheet({
     <>
       <BottomSheet
         visible={visible && !media.away}
-        discard={dirty ? abandonConfirm("place", !editing) : null}
+        // The attribute form inside this one is a form of its own: leaving it
+        // for the list loses what was typed there, not this form's draft.
+        discard={
+          dirty
+            ? abandonConfirm("place", !editing)
+            : mode === "fieldForm" && fieldForm.dirty
+              ? abandonConfirm("attribute", editingField === null)
+              : null
+        }
         // Inside a sub-mode, a drag or a backdrop tap means "back to the form" —
         // not "throw away everything I just typed".
         onClosed={media.formClosed}

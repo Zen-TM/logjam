@@ -34,7 +34,9 @@
           ]
         ]
       },
-      "properties": {}
+      "properties": {
+        "track": 0
+      }
     }
   ],
   "bbox": [

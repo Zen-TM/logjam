@@ -70,6 +70,7 @@ export {
 export { ErrorBanner } from "./ErrorBanner";
 export { FieldError } from "./FieldError";
 export { RenameForm } from "./RenameForm";
+export { useReportDirty } from "./useReportDirty";
 export { Screen, ScreenScroll } from "./Screen";
 export { IconTile, Row } from "./Row";
 export {

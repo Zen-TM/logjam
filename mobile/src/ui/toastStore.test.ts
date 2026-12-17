@@ -203,3 +203,27 @@ describe("the toast queue", () => {
     expect(plain.onDismissed).not.toHaveBeenCalled();
   });
 });
+
+describe("retracting a toast", () => {
+  // Mutation: make retract do nothing, and "Reading the file…" outlives the
+  // reading and holds up the toasts queued behind it; or skip its onDismissed.
+  it("takes a showing or waiting toast back, and the next one shows", () => {
+    const queue = createToastQueue();
+    const [reading, other, last] = [
+      entry("reading"),
+      entry("other"),
+      entry("last"),
+    ];
+    for (const each of [reading, other, last]) queue.publish(each);
+    queue.retract(other.message);
+    expect(queue.queued()).toBe(1);
+    queue.retract(reading.message);
+    expect(queue.current()).toBe(last);
+    queue.retract(reading.message);
+    expect(queue.current()).toBe(last);
+    // Ended, so each one's onDismissed ran once, as for any other way out.
+    expect(reading.onDismissed).toHaveBeenCalledTimes(1);
+    expect(other.onDismissed).toHaveBeenCalledTimes(1);
+    expect(last.onDismissed).not.toHaveBeenCalled();
+  });
+});

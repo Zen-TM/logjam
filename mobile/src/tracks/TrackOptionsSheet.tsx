@@ -14,6 +14,7 @@
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import {
+  abandonConfirm,
   climbFromProfile,
   messageFromError,
   TRACK_COLORS,
@@ -97,6 +98,7 @@ export function TrackOptionsSheet({
   const styles = useStyles();
 
   const [renaming, setRenaming] = useState(false);
+  const [renameDirty, setRenameDirty] = useState(false);
   const [showingStats, setShowingStats] = useState(false);
   const [attaching, setAttaching] = useState(false);
   // Rendered in this sheet rather than handed to the caller: this component is
@@ -242,6 +244,8 @@ export function TrackOptionsSheet({
   return (
     <BottomSheet
       visible={visible}
+      // A rename is the one typed thing here; the verbs are choices.
+      discard={renaming && renameDirty ? abandonConfirm("name", false) : null}
       // A sub-mode backs out to its parent, not out of the sheet (DESIGN.md).
       onClose={leaveSubMode ?? close}
       // The stats sub-mode keeps the track's own name: it is the same subject,
@@ -269,6 +273,7 @@ export function TrackOptionsSheet({
       ) : renaming ? (
         <View style={styles.body}>
           <RenameForm
+            onDirtyChange={setRenameDirty}
             initialName={track.name}
             onSubmit={(changed) => {
               if (!changed.name) {

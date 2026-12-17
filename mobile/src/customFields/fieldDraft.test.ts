@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ScopedCustomFieldDef } from "@logjam/shared";
 
-import { fieldFormKey, seedDraft } from "./fieldDraft";
+import { fieldDraftDirty, fieldFormKey, seedDraft } from "./fieldDraft";
 
 const depth: ScopedCustomFieldDef = {
   key: "depth",
@@ -60,5 +60,29 @@ describe("the attribute form's draft", () => {
       appliesToAll: false,
       typeIds: ["type-cave"],
     });
+  });
+
+  // A form nobody touched closes without asking; a typed label, a changed type
+  // or a scope chip does. Mutation: compare only `label`.
+  it("is dirty once anything differs from what it opened with", () => {
+    const seed = seedDraft("place", depth, undefined);
+    expect(fieldDraftDirty({ ...seed }, seed)).toBe(false);
+    expect(fieldDraftDirty({ ...seed, label: "Depths" }, seed)).toBe(true);
+    expect(fieldDraftDirty({ ...seed, type: "string" }, seed)).toBe(true);
+    expect(fieldDraftDirty({ ...seed, typeIds: [] }, seed)).toBe(true);
+  });
+
+  // Mutation: compare `typeIds` in order, or `min` whatever `bounded` is.
+  it("is clean when a change would save nothing different", () => {
+    const seed = seedDraft(
+      "place",
+      { ...depth, placeTypeIds: ["a", "b"] },
+      undefined,
+    );
+    expect(fieldDraftDirty({ ...seed, typeIds: ["b", "a"] }, seed)).toBe(false);
+    expect(fieldDraftDirty({ ...seed, min: "5" }, seed)).toBe(false);
+    expect(fieldDraftDirty({ ...seed, bounded: true, min: "5" }, seed)).toBe(
+      true,
+    );
   });
 });

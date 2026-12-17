@@ -15,12 +15,14 @@ import type { TextInputInstance } from "react-native";
 
 import { Button } from "./Button";
 import { TextField } from "./TextField";
+import { useReportDirty } from "./useReportDirty";
 import { t } from "@logjam/shared";
 
 export function RenameForm({
   initialName,
   initialNotes,
   onSubmit,
+  onDirtyChange,
 }: {
   initialName: string;
   /** Omit for a name-only rename; pass a string (or null) to show notes. */
@@ -31,6 +33,9 @@ export function RenameForm({
    * at all when nothing changed — closing is the caller's job either way.
    */
   onSubmit: (changed: { name?: string; notes?: string | null }) => void;
+  /** Whether the fields differ from what the form opened with, for the sheet's
+   *  `discard`. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [name, setName] = useState(initialName);
   const [notes, setNotes] = useState(initialNotes ?? "");
@@ -39,6 +44,10 @@ export function RenameForm({
   const [showEmptyError, setShowEmptyError] = useState(false);
   const inputRef = useRef<TextInputInstance>(null);
   const showNotes = initialNotes !== undefined;
+  useReportDirty(
+    name !== initialName || (showNotes && notes !== (initialNotes ?? "")),
+    onDirtyChange,
+  );
 
   useEffect(() => {
     // `autoFocus` runs before the field is attached and is unreliable here; an

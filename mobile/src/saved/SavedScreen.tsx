@@ -43,6 +43,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import * as FileSystem from "expo-file-system/legacy";
 
 import {
+  abandonConfirm,
   BASEMAP_CATALOG,
   SHARPENED_SOURCE_PREFIX,
   TOPO_LAYERS,
@@ -138,7 +139,10 @@ import {
 } from "../geopdf/importRunner";
 import { useGeoPdfImports } from "../geopdf/useGeoPdfImports";
 import { showsGeoPdfRunCard } from "./geoPdfRunCard";
-import { importVectorFileFromPicker } from "../imports/vectorImports";
+import { pickVectorFile } from "../imports/vectorImports";
+import { useImportFlow } from "../imports/useImportFlow";
+import type { ImportResult } from "../imports/saveImport";
+import type { VectorImport } from "../imports/importsDb";
 import { useVectorImports } from "../imports/useVectorImports";
 import { useAccountState } from "../auth/AccountStateContext";
 import {
@@ -657,6 +661,7 @@ export function SavedScreen({
   // the first closes never gets window focus, so the field's keyboard silently
   // fails to rise, and the user sees the sheet settle then jump.
   const [menuItemKey, setMenuItemKey] = useState<string | null>(null);
+  const [renameDirty, setRenameDirty] = useState(false);
   const [menuMode, setMenuMode] = useState<
     "actions" | "rename" | "share" | "sendCopy"
   >("actions");
@@ -961,6 +966,34 @@ export function SavedScreen({
   // --- Vector imports (GPX/KML/GeoJSON) ---
   const { imports } = useVectorImports();
   const [importBusy, setImportBusy] = useState(false);
+  const reportImport = useCallback(
+    (text: string, tone: "done" | "error", action?: ToastAction) =>
+      tone === "error" ? fail(text) : info(text, action),
+    [fail, info],
+  );
+  const openImport = useCallback(
+    (record: VectorImport) =>
+      onOpenMap(record.bbox, undefined, {
+        category: "import",
+        key: record.id,
+      }),
+    [onOpenMap],
+  );
+  const importSaved = useCallback(
+    (result: ImportResult) => {
+      // Land on the tab holding what was just added, so the new row is
+      // visible instead of buried in a size-sorted "All".
+      if (result.ways.length > 0) setFilter("import");
+      refreshFreeSpace();
+    },
+    [refreshFreeSpace],
+  );
+  const importFlow = useImportFlow({
+    report: reportImport,
+    open: openImport,
+    onSaved: importSaved,
+  });
+  const beginImport = importFlow.begin;
   const handleImportFile = useCallback(async () => {
     try {
       setImportBusy(true);
@@ -969,22 +1002,8 @@ export function SavedScreen({
         category: "import",
         fraction: null,
       });
-      const outcome = await importVectorFileFromPicker();
-      if (outcome.status === "imported") {
-        const { record } = outcome;
-        info(WAY_IMPORT.saved(record.name), {
-          label: t`Open`,
-          onPress: () =>
-            onOpenMap(record.bbox, undefined, {
-              category: "import",
-              key: record.id,
-            }),
-        });
-        // Land on the tab holding what was just added, so the new row is
-        // visible instead of buried in a size-sorted "All".
-        setFilter("import");
-        refreshFreeSpace();
-      }
+      const asset = await pickVectorFile();
+      if (asset) await beginImport(asset.uri, asset.name);
     } catch (err) {
       console.error(err);
       fail(importFailureMessage(err, WAY_IMPORT.failed));
@@ -992,7 +1011,7 @@ export function SavedScreen({
       setImportBusy(false);
       setActiveOp(null);
     }
-  }, [fail, info, onOpenMap, refreshFreeSpace]);
+  }, [beginImport, fail]);
 
   // --- GeoPDF imports ---
   const { geoPdfImports } = useGeoPdfImports();
@@ -2298,6 +2317,8 @@ export function SavedScreen({
         ) : null}
       </HeroScrollView>
 
+      {importFlow.sheet}
+
       {/* Share the whole selection — the same sheet the Places screen opens,
           so the two cannot word a bulk share differently. */}
       <BulkShareSheet
@@ -2315,6 +2336,8 @@ export function SavedScreen({
 
       <BottomSheet
         visible={addSheetOpen}
+        // Choices only: nothing typed to lose.
+        discard={null}
         onClose={() => setAddSheetOpen(false)}
         title={t`Add to this device`}
       >
@@ -2406,6 +2429,12 @@ export function SavedScreen({
           !showTrackSheet &&
           !showImportSheet
         }
+        // A rename is the one typed thing here; the verbs are choices.
+        discard={
+          menuMode === "rename" && renameDirty
+            ? abandonConfirm("name", false)
+            : null
+        }
         onClose={closeItemSheet}
         title={
           menuItem == null
@@ -2431,6 +2460,7 @@ export function SavedScreen({
         <View style={styles.sheetBody}>
           {menuItem == null ? null : menuMode === "rename" ? (
             <RenameForm
+              onDirtyChange={setRenameDirty}
               initialName={menuItem.title}
               onSubmit={(changed) => {
                 const target = menuItem;
@@ -2700,6 +2730,8 @@ export function SavedScreen({
           under it — see the comment on `downloadSheetId`. */}
       <BottomSheet
         visible={downloadSheetGroup != null}
+        // Choices only: nothing typed to lose.
+        discard={null}
         onClose={() => setDownloadSheetId(null)}
         title={downloadSheetGroup?.label || t`Saving maps`}
       >

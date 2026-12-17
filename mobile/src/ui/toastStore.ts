@@ -79,6 +79,21 @@ export function createToastQueue() {
       emit();
       for (const held of gone) held?.onDismissed();
     },
+    /**
+     * Take back a toast that says something no longer true ("Reading the
+     * file…"), showing or waiting. Matched by the message object itself.
+     */
+    retract(message: ToastMessage) {
+      const ended = current;
+      if (ended?.message === message) {
+        current = waiting.shift() ?? null;
+        emit();
+        ended.onDismissed();
+        return;
+      }
+      const at = waiting.findIndex((held) => held.message === message);
+      if (at >= 0) waiting.splice(at, 1)[0].onDismissed();
+    },
     /** The showing toast ended (timer, ×, swipe, its action): the next one shows. */
     dismiss() {
       const ended = current;

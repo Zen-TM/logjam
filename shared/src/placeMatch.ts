@@ -280,6 +280,20 @@ export type MatchCandidate = {
   longitude: number;
 };
 
+/**
+ * The places an import may match or merge into: only those of the type the
+ * import lands in. A waypoint file of a new kind of thing then matches nothing,
+ * and a list of campsites never folds into a canyon of the same name. A
+ * duplicate across types is visible and deletable; a wrong merge is neither.
+ * [ADR 0056](../../docs/decisions/0056-a-split-import-writes-each-ways-own-file-and-matches-places-of-its-own-type.md)
+ */
+export function matchCandidatesOfType<T extends { placeTypeId: string }>(
+  places: readonly T[],
+  placeTypeId: string,
+): T[] {
+  return places.filter((place) => place.placeTypeId === placeTypeId);
+}
+
 export type MatchInput = {
   name: string;
   altNames?: string[];
