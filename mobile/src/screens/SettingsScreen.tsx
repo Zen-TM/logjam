@@ -51,13 +51,12 @@ import {
   isSystemPlaceType,
   PlaceTypeList,
   usePlaceTypeForm,
-  type NewPlaceType,
 } from "../places/PlaceTypesEditor";
 import { useTypeAttributesStep } from "../customFields/useTypeAttributesStep";
 import { useMirrorPlaceTypes } from "../sync/useSyncQueries";
-import type { MirrorPlaceType } from "../sync/mirrorStore";
 import { useConnectivity } from "../map/connectivity";
 import { useRegions } from "../regionsPreference";
+import { sheetAfterLeaving, type SheetMode } from "./settings/settingsSheet";
 import { regionsSettingsRow } from "./regionChoice";
 import { makeStyles, muted } from "../theme";
 import {
@@ -90,18 +89,6 @@ const PAGE_ICONS: Record<SettingsPage, Glyph> = {
   offline: "device",
   privacy: "private",
 };
-
-type SheetMode =
-  | { kind: "closed" }
-  | { kind: "fields"; entity: CustomFieldEntity }
-  | {
-      kind: "fieldForm";
-      entity: CustomFieldEntity;
-      editing: ScopedCustomFieldDef | null;
-    }
-  | { kind: "placeTypes" }
-  | { kind: "typeAttributes"; type: NewPlaceType }
-  | { kind: "placeTypeForm"; editing: MirrorPlaceType | null };
 
 export function SettingsScreen({
   onOpenPage,
@@ -271,17 +258,12 @@ export function SettingsScreen({
                 ? typeAttributes.discard
                 : null
         }
-        // Inside the form, a drag or a backdrop tap means "back to the list".
         onClose={() => {
           if (sheet.kind === "typeAttributes") {
             typeAttributes.onClose();
             return;
           }
-          setSheet((current) =>
-            current.kind === "fieldForm"
-              ? { kind: "fields", entity: current.entity }
-              : { kind: "closed" },
-          );
+          setSheet(sheetAfterLeaving);
         }}
         title={
           sheet.kind === "typeAttributes"
@@ -291,13 +273,11 @@ export function SettingsScreen({
         // A sub-mode gets an arrow back to the list it came from, rather than
         // only a button at the far end of a scroll.
         onBack={
-          sheet.kind === "fieldForm"
-            ? () => setSheet({ kind: "fields", entity: sheet.entity })
-            : sheet.kind === "placeTypeForm"
-              ? () => setSheet({ kind: "placeTypes" })
-              : sheet.kind === "typeAttributes"
-                ? typeAttributes.onBack
-                : undefined
+          sheet.kind === "fieldForm" || sheet.kind === "placeTypeForm"
+            ? () => setSheet(sheetAfterLeaving)
+            : sheet.kind === "typeAttributes"
+              ? typeAttributes.onBack
+              : undefined
         }
         footer={
           sheet.kind === "typeAttributes" ? (
