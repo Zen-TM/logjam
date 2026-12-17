@@ -84,24 +84,25 @@ export default function ImportPreviewDialog({
     value: ImportChoice[F],
   ) => setChoice((current) => chooseImport(options, current, field, value));
 
-  // Dropping what the other section keeps is refused, and so is "On the Way"
-  // off "As one Way": the hint says which, since a chip carries no note.
+  // A chip carries no note, so the hint says why one is off.
   const waysHint =
-    choice.waypoints === "none" && options.waypoints.length > 0
-      ? t`The points are left out, so the Ways stay.`
+    choice.waypoints === "none" && options.ways.length > 0
+      ? IMPORT_PREVIEW.waysKept
       : undefined;
   const waypointsHint =
-    options.waypoints.includes("onWay") && choice.ways !== "one"
-      ? t`“On the Way” needs “As one Way”.`
+    options.ways.length === 0
+      ? undefined
       : choice.ways === "none"
-        ? t`The Ways are left out, so the points stay.`
-        : undefined;
+        ? IMPORT_PREVIEW.pointsKept
+        : options.waypoints.includes("onWay") && choice.ways !== "one"
+          ? IMPORT_PREVIEW.onWayNeedsOne
+          : undefined;
 
   return (
     <>
       <Dialog
-        open
-        title={t`Import this file`}
+        open={!makingType}
+        title={IMPORT_PREVIEW.title}
         size="small"
         dismissible={!saving}
         onClose={onClose}
@@ -119,9 +120,9 @@ export default function ImportPreviewDialog({
         )}
       >
         <div className={classes.step}>
-          <p
-            className={classes.lede}
-          >{t`This file holds ${IMPORT_PREVIEW.holds(contents)}.`}</p>
+          <p className={classes.lede}>
+            {IMPORT_PREVIEW.lede(IMPORT_PREVIEW.holds(contents))}
+          </p>
 
           {options.ways.length > 0 && (
             <>
@@ -157,7 +158,7 @@ export default function ImportPreviewDialog({
               {choice.waypoints === "places" && (
                 <Select
                   label={IMPORT_PREVIEW.placeType}
-                  hint={t`Points only match places of this type.`}
+                  hint={IMPORT_PREVIEW.placeTypeHint}
                   value={typeId}
                   onChange={(event) =>
                     event.target.value === NEW_TYPE

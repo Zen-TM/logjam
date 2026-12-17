@@ -133,6 +133,27 @@ async function withAnnouncementRead(page: Page) {
   });
 }
 
+// A made-up GPX of two tracks and some points, so the import preview opens. The
+// picker only reads it; nothing is sent until Import is pressed.
+const IMPORT_PREVIEW_GPX = `<gpx>
+<wpt lat="-33.30" lon="150.15"><name>Camp</name></wpt>
+<wpt lat="-33.40" lon="150.15"><name>Spring</name></wpt>
+<trk><name>Ridge A</name><trkseg><trkpt lat="-33.1" lon="150.1"/><trkpt lat="-33.11" lon="150.2"/></trkseg></trk>
+<trk><name>Ridge B</name><trkseg><trkpt lat="-33.5" lon="150.1"/><trkpt lat="-33.51" lon="150.2"/></trkseg></trk>
+</gpx>`;
+
+async function openImportPreview(page: Page) {
+  await openApp(page);
+  await page.getByTestId("way-import-input").setInputFiles({
+    name: "ridges.gpx",
+    mimeType: "application/gpx+xml",
+    buffer: Buffer.from(IMPORT_PREVIEW_GPX),
+  });
+  const dialog = page.getByRole("dialog", { name: "Import this file" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 async function openAnnouncement(page: Page, narrow = false) {
   if (narrow) {
     // Narrow web keeps the Inbox on the More page.
@@ -280,6 +301,14 @@ test.describe("desktop", () => {
     expect(await longestTransition()).toBeLessThan(1);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     expect(await longestTransition()).toBeGreaterThan(50);
+  });
+
+  test("the import preview, before Import", async ({ page }) => {
+    const dialog = await openImportPreview(page);
+    await expect(dialog.getByText("2 tracks · 2 points")).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   });
 
   test("Friends, a request, the sharing audit and the share dialog", async ({
@@ -2161,6 +2190,14 @@ test.describe("narrow web", () => {
       .click();
     await expect(page.getByRole("button", { name: "Decline" })).toBeVisible();
     await expectNoViolations(page);
+  });
+
+  test("the import preview inside the phone", async ({ page }) => {
+    const dialog = await openImportPreview(page);
+    await expectNoViolations(page, "dialog");
+    expect((await dialog.boundingBox())!.width).toBeLessThanOrEqual(390);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   });
 
   test("a maintainer announcement inside the phone", async ({ page }) => {

@@ -252,7 +252,7 @@ export function Toast({
       <Icon
         idea={icon}
         size={16}
-        className={`${classes.toastGlyph} ${busy ? classes.toastSpinner : ""}`}
+        className={busy ? classes.spinner : classes.toastGlyph}
       />
       <span className={classes.toastText}>{message}</span>
       {action && (

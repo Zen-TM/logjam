@@ -7,6 +7,7 @@
 // strings, so nothing here carries a filename or a coordinate to a log.
 import {
   IMPORT_ERRORS,
+  exportFilename,
   importDisplayName,
   MEDIA_SIZE_CAPS,
   parseVectorImport,
@@ -87,7 +88,7 @@ export async function uploadWay(
   let { parsed } = read;
   if (way.features) {
     const text = writeImportFile(read.format, way.name, way.features);
-    file = new File([text], `${way.name}.${read.format}`);
+    file = new File([text], exportFilename(way.name, read.format, "import"));
     mediaType = resolveMediaType(file)?.mediaType ?? read.mediaType;
     parsed = parseVectorImport(file.name, text);
   }

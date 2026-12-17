@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  IMPORT_PREVIEW,
   parseVectorImport,
   SYSTEM_PLACE_TYPE_IDS,
   WAY_IMPORT,
@@ -207,6 +208,51 @@ describe("the import preview", () => {
     expect(
       screen.queryByRole("heading", { name: "Import this file" }),
     ).toBeNull();
+  });
+
+  // Mutation: test `onWay` before `choice.ways === "none"` in waypointsHint, or
+  // drop the `options.ways.length` guard.
+  it("says why the points stay only when the Ways were left out", async () => {
+    await openPreview(TWO_TRACKS_AND_CAMPS);
+    fireEvent.click(radio("As separate Places"));
+    expect(screen.queryByText(IMPORT_PREVIEW.pointsKept)).toBeNull();
+    fireEvent.click(screen.getAllByRole("radio", { name: "Don't import" })[0]);
+    expect(screen.getByText(IMPORT_PREVIEW.pointsKept)).toBeTruthy();
+    cleanup();
+    await openPreview(gpx(wpt("Camp", -33.3)));
+    expect(screen.queryByText(IMPORT_PREVIEW.pointsKept)).toBeNull();
+    expect(screen.queryByText(IMPORT_PREVIEW.onWayNeedsOne)).toBeNull();
+  });
+
+  // Mutation: leave `open` true on the preview while the new-type flow is up.
+  it("steps aside for the new Place type dialogs", async () => {
+    await openPreview(gpx(wpt("Camp", -33.3)));
+    fireEvent.change(screen.getByRole("combobox", { name: "Place type" }), {
+      target: { value: "new" },
+    });
+    expect(
+      screen.queryByRole("heading", { name: IMPORT_PREVIEW.title }),
+    ).toBeNull();
+  });
+
+  // Mutation: name the file `${way.name}.${format}` again, and a track called
+  // "../a:b" is a path.
+  it("names a split file safely whatever the track is called", async () => {
+    const onWaypoints = vi.fn();
+    await openPreview(
+      gpx(track("../a:b", -33.1), track("Ridge B", -33.5), wpt("Camp", -33.3)),
+      { onWaypoints },
+    );
+    fireEvent.click(radio("One Way per track"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Import 2 Ways and 1 Place" }),
+    );
+    await waitFor(() => expect(onWaypoints).toHaveBeenCalled());
+    const [[first]] = api.uploadMedia.mock.calls as unknown as [
+      [{ file: File; displayName: string }],
+    ];
+    expect(first.displayName).toBe("../a:b");
+    expect(first.file.name).toBe("a b.gpx");
   });
 
   // Mutation: let "Don't import" for the Ways still save one.

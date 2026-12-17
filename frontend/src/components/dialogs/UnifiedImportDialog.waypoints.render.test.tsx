@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ApiError,
   SYSTEM_PLACE_TYPE_IDS,
   type PlannedPlace,
   type TPlace,
@@ -23,6 +24,7 @@ import type {
 } from "../../placeUtils";
 
 const api = vi.hoisted(() => ({
+  apiFetch: vi.fn(async (path: string) => path),
   deleteMedia: vi.fn(async (id: string) => void id),
   undoImport: vi.fn(async (batchId: string) => ({ batchId })),
   bulkPlaceImport: vi.fn<(body: BulkPlaceRequest) => Promise<BulkPlaceResult>>(
@@ -97,11 +99,12 @@ function dialog(
   places: TPlace[],
   waypoints: PlannedPlace[] | null,
   wayIds: string[] = [],
+  { open = true, onRefetchPlaces = () => {} } = {},
 ) {
   return (
     <ToastProvider>
       <UnifiedImportDialog
-        open
+        open={open}
         onClose={() => {}}
         places={places}
         customFieldDefs={[]}
@@ -109,7 +112,7 @@ function dialog(
         placeCustomFieldDefs={[]}
         placeTypes={TYPES}
         currentUser={null}
-        onRefetchPlaces={() => {}}
+        onRefetchPlaces={onRefetchPlaces}
         onRefetchTripLogs={() => {}}
         onPickCoords={() => {}}
         waypoints={
@@ -175,6 +178,94 @@ describe("UnifiedImportDialog, Undo after waypoints", () => {
       "way-a",
       "way-b",
     ]);
+  });
+});
+
+describe("UnifiedImportDialog, Undo that part-fails", () => {
+  const undo = async () => {
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    const confirm = await screen.findAllByRole("button", {
+      name: "Undo this import",
+    });
+    fireEvent.click(confirm[confirm.length - 1]);
+  };
+
+  // Mutation: delete the Ways in one Promise.all, or undoImport again on a
+  // retry, and a failed Way hides its error or 404s the next press.
+  it("says so, refetches what did go, and a retry deletes only what is left", async () => {
+    api.deleteMedia
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("offline"));
+    const onRefetchPlaces = vi.fn();
+    render(
+      dialog([], WAYPOINTS, ["way-a", "way-b", "way-c"], { onRefetchPlaces }),
+    );
+    await screen.findByText("Import complete");
+    onRefetchPlaces.mockClear();
+    await undo();
+    await screen.findByText("Couldn't undo this import. Try again.");
+    expect(onRefetchPlaces).toHaveBeenCalledTimes(1);
+    api.deleteMedia.mockClear();
+    api.deleteMedia.mockRejectedValueOnce(
+      new ApiError(404, "/media/way-b", "DELETE", "Not found"),
+    );
+    await undo();
+    await waitFor(() => expect(api.deleteMedia).toHaveBeenCalledTimes(2));
+    expect(api.deleteMedia.mock.calls.map(([id]) => id)).toEqual([
+      "way-b",
+      "way-c",
+    ]);
+    expect(api.undoImport).toHaveBeenCalledTimes(1);
+  });
+
+  // Mutation: leave `remainingWayIds` out of hasUndoableChange, and an import
+  // that only merged has no Undo for the Ways it saved.
+  it("is offered when the points all merged and only the Ways are new", async () => {
+    api.bulkPlaceImport.mockResolvedValueOnce({
+      batchId: "b",
+      created: 0,
+      merged: 0,
+      merges: [],
+      skipped: 0,
+      errors: [],
+    });
+    render(dialog([], WAYPOINTS, ["way-a"]));
+    await screen.findByText("Import complete");
+    expect(screen.getByRole("button", { name: /Undo/ })).toBeTruthy();
+  });
+});
+
+describe("UnifiedImportDialog, a CSV import and then waypoints", () => {
+  const load = async (files: File[]) => {
+    const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
+    await act(async () => {
+      fireEvent.change(input, { target: { files } });
+    });
+  };
+
+  // Mutation: read `tripFile` and the skipped rows from state in startWaypoints,
+  // and a waypoint import chains into the earlier CSV's trip stage.
+  it("carries nothing over from a CSV left half done", async () => {
+    const { rerender } = render(dialog([], null));
+    await load([
+      new File(
+        [
+          "name,latitude,longitude\nAnchor,-33.1,150.1\nBad,not-a-number,150.1\n",
+        ],
+        "places.csv",
+      ),
+      new File(["Place,Date\nAnchor,01/02/2020\n"], "trips.csv"),
+    ]);
+    await screen.findByRole("heading", { name: /^Trip columns/ });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText(/ready to import/);
+    expect(document.querySelector("dialog")!.textContent).toContain("row 3");
+    rerender(dialog([], null, [], { open: false }));
+    rerender(dialog([], WAYPOINTS));
+    await screen.findByText("Import complete");
+    expect(api.apiFetch).not.toHaveBeenCalled();
+    expect(document.querySelector("dialog")!.textContent).not.toMatch(/row 3/i);
+    expect(screen.queryByText(/trips/i)).toBeNull();
   });
 });
 

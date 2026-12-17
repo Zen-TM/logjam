@@ -128,6 +128,15 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   `dismissible={false}` while a request runs. First focus is the element
   marked `data-autofocus`. A dialog for reading (a maintainer message) has no
   footer; its × closes it.
+- **A wait with nothing else on screen is a busy toast** (`useToast().busy`):
+  it has no timer and stays until the function it returns is called, on
+  success and on failure alike, and wears the spinner where a done toast wears
+  the check. It is for work that runs after a file is picked and shows no
+  progress of its own (a big route parsed in the page); a dialog that is open
+  shows a `ProgressBar` or a busy button instead, and a condition that lasts
+  is still shown where it is true (shared/DESIGN.md §11). Web only: Logjam GPS
+  imports run behind its own screens, so `toastGlyph` is unchanged. Guard:
+  `ToastProvider.test.tsx`.
 - **`ConfirmDialog`**: `destructive` when something is lost, `filled` when
   nothing is. The menu item that leads to it is `danger`, without the fill.
 - **`Popover`** is non-modal. Whether an outside press closes it is the
