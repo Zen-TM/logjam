@@ -240,5 +240,6 @@ describe("IMPORT_PREVIEW", () => {
     expect(IMPORT_PREVIEW.button(3, 28)).toBe("Import 3 Ways and 28 Places");
     expect(IMPORT_PREVIEW.button(1, 0)).toBe("Import 1 Way");
     expect(IMPORT_PREVIEW.button(0, 1)).toBe("Import 1 Place");
+    expect(IMPORT_PREVIEW.button(0, 0)).toBe("Done");
   });
 });

@@ -75,8 +75,10 @@ export const IMPORT_PREVIEW = {
     ]
       .filter((part) => part !== null)
       .join(" · "),
-  /** The Import button, saying what it will make: "Import 3 Ways and 28 Places". */
+  /** The Import button, saying what it will make: "Import 3 Ways and 28 Places",
+   *  or "Done" when every point is already a Place and nothing is left to make. */
   button: (ways: number, places: number): string => {
+    if (ways === 0 && places === 0) return t`Done`;
     const waysText = plural(ways, "# Way", "# Ways");
     const placesText = plural(places, "# Place", "# Places");
     if (ways > 0 && places > 0) return t`Import ${waysText} and ${placesText}`;
