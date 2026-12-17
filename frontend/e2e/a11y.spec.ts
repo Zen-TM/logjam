@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { SYSTEM_PLACE_TYPE_IDS } from "@logjam/shared";
 import { stubMaster } from "./__fixtures__/stubMaster";
 import { isWrite } from "./__fixtures__/writes";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
@@ -1331,7 +1332,8 @@ test.describe("desktop", () => {
     page,
   }) => {
     // Merge settings appear only when a row matches a place you have, and the
-    // seed has none of the fixture's names: the list gains one, read-only.
+    // seed has none of the fixture's names: the list gains one, read-only, of
+    // the canyon type the import lands in (matching is within a type, ADR 0056).
     await page.route("**/places", async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       const response = await route.fetch();
@@ -1346,6 +1348,7 @@ test.describe("desktop", () => {
             name: "Test Alpha Gorge",
             latitude: -33.7101,
             longitude: 150.3102,
+            placeTypeId: SYSTEM_PLACE_TYPE_IDS.canyon,
           },
         ],
       });
