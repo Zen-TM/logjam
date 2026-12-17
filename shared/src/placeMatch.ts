@@ -99,7 +99,7 @@ function numberWordToDigit(token: string): string {
 export type NormalizedName = {
   base: string; // type-words + noise-words stripped, lowercased, apostrophes removed
   baseDespaced: string; // base with spaces/hyphens removed (run-together invariance)
-  full: string; // base before type/noise words were stripped, so nameTier can see a misspelt one
+  full: string; // base with its type words kept, so nameTier can see a misspelt one
   tokens: string[];
   qualifiers: Set<string>; // upper|lower|middle|north|south|east|west (abbrevs normalized)
   locationHint: string | null; // non-qualifier parenthetical, e.g. "newnes plateau"
@@ -149,7 +149,10 @@ export function normalizePlaceName(raw: string): NormalizedName {
     }
   }
   tokens = afterQualifierExtraction;
-  const full = tokens.map((token) => numberWordToDigit(token)).join(" ");
+  const unNoised = tokens.filter((token) => !NOISE_WORDS.has(token));
+  const full = (unNoised.length > 0 ? unNoised : tokens)
+    .map((token) => numberWordToDigit(token))
+    .join(" ");
 
   // 6. Drop type-words and noise-words anywhere in the token list. Guard
   // against emptying the base entirely (e.g. a place literally named
@@ -250,19 +253,21 @@ export function nameTier(a: NormalizedName, b: NormalizedName): NameTier {
   // one-letter name.
   //
   // A misspelt type word ("Grand Canyn") survives stripping and so inflates the
-  // base distance; the unstripped names are compared too, under the threshold
-  // set by the bases, so the type word gets no extra edits.
+  // base distance, so the names with their type words are compared too. They
+  // share the threshold the bases set: an edit to the type word spends the same
+  // budget as one to the name.
   const threshold = Math.min(a.base.length, b.base.length) <= 8 ? 1 : 2;
-  const distance = Math.min(
-    damerauLevenshtein(a.base, b.base),
-    damerauLevenshtein(a.full, b.full),
-  );
-  if (qualifiersEqual && distance <= threshold) return "typo";
+  // The length check only skips work: the distance is never below it.
+  const near = (x: string, y: string) =>
+    Math.abs(x.length - y.length) <= threshold &&
+    damerauLevenshtein(x, y) <= threshold;
+  const close = near(a.base, b.base) || near(a.full, b.full);
+  if (qualifiersEqual && close) return "typo";
 
   // Bases that despace-match but disagree on qualifiers were caught above. If
   // bases are within typo distance but qualifiers differ, that is a deliberate
   // non-match (Bowens Creek South vs North).
-  if (!qualifiersEqual && distance <= threshold) return "qualifier-mismatch";
+  if (!qualifiersEqual && close) return "qualifier-mismatch";
 
   return "none";
 }
