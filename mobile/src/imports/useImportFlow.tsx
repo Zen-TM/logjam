@@ -405,6 +405,8 @@ export function useImportFlow({
       <BottomSheet
         visible
         title={title}
+        // Choices only: nothing typed to lose.
+        discard={null}
         onBack={back && (() => !saving && back())}
         onClose={back ? () => !saving && back() : close}
         closable={!saving}
