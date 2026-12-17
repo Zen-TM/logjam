@@ -21,13 +21,10 @@ const CLIENTS: [file: string, uses: string[]][] = [
   ],
   [
     "mobile/src/saved/SavedScreen.tsx",
-    [
-      "WAY_IMPORT.menu",
-      "WAY_IMPORT.file",
-      "WAY_IMPORT.saved",
-      "WAY_IMPORT.failed",
-    ],
+    ["WAY_IMPORT.menu", "WAY_IMPORT.file", "WAY_IMPORT.failed"],
   ],
+  ["mobile/src/imports/saveImport.ts", ["WAY_IMPORT.saved"]],
+  ["mobile/src/imports/useImportFlow.tsx", ["WAY_IMPORT.failed"]],
 ];
 
 describe("both clients import a file under WAY_IMPORT's words", () => {

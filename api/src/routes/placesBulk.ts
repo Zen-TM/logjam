@@ -263,6 +263,15 @@ router.post(
           });
           continue;
         }
+        // Another type's place is never a merge target (ADR 0056); its own
+        // fields and its importKey's unique key are that type's.
+        if (target.placeTypeId !== placeTypeId) {
+          errors.push({
+            rowIndex: row.rowIndex,
+            message: say`A place can only merge into a place of the same type.`,
+          });
+          continue;
+        }
       }
       rowsAfterTargetCheck.push(row);
     }
@@ -272,7 +281,13 @@ router.post(
     const existingByKey = new Map<string, (typeof mergeTargetLookup)[number]>();
     if (allImportKeys.length > 0) {
       const existing = await prisma.place.findMany({
-        where: { ownerId: user.id, importKey: { in: allImportKeys } },
+        // Within the import's type only, as the unique key is: the same name
+        // and spot under another type is another place (ADR 0056).
+        where: {
+          ownerId: user.id,
+          placeTypeId,
+          importKey: { in: allImportKeys },
+        },
         select: {
           id: true,
           ownerId: true,

@@ -38,7 +38,8 @@
         ]
       },
       "properties": {
-        "name": "Corpus Canyon With Pin"
+        "name": "Corpus Canyon With Pin",
+        "track": 0
       }
     },
     {
@@ -103,7 +104,8 @@
         ]
       },
       "properties": {
-        "name": "Corpus Catchment"
+        "name": "Corpus Catchment",
+        "track": 1
       }
     }
   ],

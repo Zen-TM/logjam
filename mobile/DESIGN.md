@@ -138,7 +138,9 @@ handler or a camera write, read
 - **A form sheet guards its own exits.** `BottomSheet` takes `discard`
   (`abandonConfirm`): while it is non-null, ×, the back gesture, the backdrop
   and a drag all raise the confirm, and a drag springs back meanwhile. A
-  sub-mode passes null and backs out to its form (`formDiscard.test.ts`).
+  sub-mode passes null and backs out to its form, and a form of choices only
+  passes `discard={null}` to say it has nothing typed to lose
+  (`formDiscard.test.ts`).
 - **Give every sheet a title**: it draws the × and names the screen-reader
   dismiss.
 - **There is one toast host.** `<Toast>` draws nothing; `ToastHost` (mounted

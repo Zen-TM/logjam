@@ -309,6 +309,7 @@ import {
   holdTick,
   TextField,
   Toast,
+  toastQueue,
   type ToastMessage,
 } from "../ui";
 import { BASEMAP_THUMB_CREDIT } from "./BasemapThumb";
@@ -345,7 +346,7 @@ import {
   syntheticNameFor,
 } from "../imports/incomingIntent";
 import { useVectorImports } from "../imports/useVectorImports";
-import { importVectorSource } from "../imports/vectorImports";
+import { useImportFlow } from "../imports/useImportFlow";
 import { updateTrack, type Track, type Waypoint } from "../tracks/tracksDb";
 import {
   createPlaceLocal,
@@ -514,6 +515,7 @@ const LINE_GRAB_DP = 24;
 // A remount (tab switch) re-fires Linking.getInitialURL with the same intent
 // URI — imports must not run twice for one "Open in Logjam".
 const handledIntentUrls = new Set<string>();
+const readingToastOwner = Symbol("reading-file-toast");
 
 /**
  * One-shot compass read, for the moment a mode is ENTERED — as opposed to the
@@ -3039,6 +3041,18 @@ export function MapScreen({
     [places.data, notify],
   );
 
+  // A shared GPX, KML or GeoJSON file opens the import preview; the map
+  // fits what the import made once it has saved.
+  const importFlow = useImportFlow({
+    report: (text, tone, action) => notify(text, tone, action),
+    onSaved: (result) => {
+      if (result.bbox) fitCameraToBbox(result.bbox);
+      // Places made with Places switched off would be drawn nowhere.
+      if (result.placeIds.length > 0) setShowPlaces(true);
+    },
+  });
+  const beginImport = importFlow.begin;
+
   // "Open in Logjam": ACTION_VIEW / share-sheet delivers a content:// URI.
   // Kind is sniffed from leading bytes (content URIs carry no reliable name).
   // A GeoPDF goes through the same background runner as every other import
@@ -3076,8 +3090,24 @@ export function MapScreen({
             fitCameraToBbox(outcome.record.bbox);
           }
         } else {
-          const record = await importVectorSource(url, syntheticNameFor(kind));
-          fitCameraToBbox(record.bbox);
+          // Parsing a big file takes seconds: say so until the preview or the
+          // result takes over, then take the toast back.
+          const reading: ToastMessage = {
+            text: t`Reading the file…`,
+            tone: "done",
+            informs: true,
+            nonce: Date.now(),
+          };
+          toastQueue.publish({
+            owner: readingToastOwner,
+            message: reading,
+            onDismissed: () => {},
+          });
+          try {
+            await beginImport(url, syntheticNameFor(kind));
+          } finally {
+            toastQueue.retract(reading);
+          }
         }
       } catch (err) {
         console.error(err);
@@ -3089,7 +3119,7 @@ export function MapScreen({
         );
       }
     },
-    [fitCameraToBbox, notify],
+    [beginImport, fitCameraToBbox, notify],
   );
   const onIncomingUrl = useEffectEvent(handleIncomingUrl);
   useEffect(() => {
@@ -6215,6 +6245,8 @@ export function MapScreen({
         onClose={() => setLoggingTrack(null)}
         onSaved={(text) => notify(text, "done")}
       />
+
+      {importFlow.sheet}
 
       {/* An imported file's verbs, from the features the user tapped. Same
           sheet Saved's ⋯ opens, minus its "Show on map" row. */}

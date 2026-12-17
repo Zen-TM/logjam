@@ -127,6 +127,8 @@ export function InviteSheet({
   return (
     <BottomSheet
       visible={visible}
+      // Choices only: nothing typed to lose.
+      discard={null}
       onClose={onClose}
       title={TRIP_PLAN_INVITE.title}
       // Each opening starts clean.

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { SYSTEM_PLACE_TYPE_IDS } from "@logjam/shared";
 import { stubMaster } from "./__fixtures__/stubMaster";
 import { isWrite } from "./__fixtures__/writes";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
@@ -131,6 +132,27 @@ async function withAnnouncementRead(page: Page) {
       ),
     });
   });
+}
+
+// A made-up GPX of two tracks and some points, so the import preview opens. The
+// picker only reads it; nothing is sent until Import is pressed.
+const IMPORT_PREVIEW_GPX = `<gpx>
+<wpt lat="-33.30" lon="150.15"><name>Camp</name></wpt>
+<wpt lat="-33.40" lon="150.15"><name>Spring</name></wpt>
+<trk><name>Ridge A</name><trkseg><trkpt lat="-33.1" lon="150.1"/><trkpt lat="-33.11" lon="150.2"/></trkseg></trk>
+<trk><name>Ridge B</name><trkseg><trkpt lat="-33.5" lon="150.1"/><trkpt lat="-33.51" lon="150.2"/></trkseg></trk>
+</gpx>`;
+
+async function openImportPreview(page: Page) {
+  await openApp(page);
+  await page.getByTestId("way-import-input").setInputFiles({
+    name: "ridges.gpx",
+    mimeType: "application/gpx+xml",
+    buffer: Buffer.from(IMPORT_PREVIEW_GPX),
+  });
+  const dialog = page.getByRole("dialog", { name: "Import this file" });
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 async function openAnnouncement(page: Page, narrow = false) {
@@ -280,6 +302,14 @@ test.describe("desktop", () => {
     expect(await longestTransition()).toBeLessThan(1);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     expect(await longestTransition()).toBeGreaterThan(50);
+  });
+
+  test("the import preview, before Import", async ({ page }) => {
+    const dialog = await openImportPreview(page);
+    await expect(dialog.getByText("2 tracks · 2 points")).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   });
 
   test("Friends, a request, the sharing audit and the share dialog", async ({
@@ -1302,7 +1332,8 @@ test.describe("desktop", () => {
     page,
   }) => {
     // Merge settings appear only when a row matches a place you have, and the
-    // seed has none of the fixture's names: the list gains one, read-only.
+    // seed has none of the fixture's names: the list gains one, read-only, of
+    // the canyon type the import lands in (matching is within a type, ADR 0056).
     await page.route("**/places", async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       const response = await route.fetch();
@@ -1317,6 +1348,7 @@ test.describe("desktop", () => {
             name: "Test Alpha Gorge",
             latitude: -33.7101,
             longitude: 150.3102,
+            placeTypeId: SYSTEM_PLACE_TYPE_IDS.canyon,
           },
         ],
       });
@@ -2161,6 +2193,14 @@ test.describe("narrow web", () => {
       .click();
     await expect(page.getByRole("button", { name: "Decline" })).toBeVisible();
     await expectNoViolations(page);
+  });
+
+  test("the import preview inside the phone", async ({ page }) => {
+    const dialog = await openImportPreview(page);
+    await expectNoViolations(page, "dialog");
+    expect((await dialog.boundingBox())!.width).toBeLessThanOrEqual(390);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   });
 
   test("a maintainer announcement inside the phone", async ({ page }) => {

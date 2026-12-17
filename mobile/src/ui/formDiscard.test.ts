@@ -4,20 +4,13 @@ import { describe, expect, it } from "vitest";
 
 // shared/DESIGN.md §10: abandoning a form that holds work confirms it, and
 // `BottomSheet` does the asking when it is given `discard`. A form sheet is a
-// file that renders `<BottomSheet` with a `<FormStack`; it passes `discard=`.
+// file that renders `<BottomSheet` and a `<FormStack`, itself or through a
+// component of a file with no sheet of its own; it passes `discard=`. A form of
+// choices only, with no typed work to lose, says so where it is drawn:
+// `discard={null}`.
 //
 // Mutation: delete the `discard=` line from `places/PlaceEditSheet.tsx`.
 const SRC = join(import.meta.dirname, "..");
-
-// These hold no typed work: a filter, or a pick of a role. A new form sheet
-// does not join this list.
-const NO_WORK_TO_LOSE = [
-  "logs/LogsFilterSheet.tsx",
-  "places/PlaceFilterSheet.tsx",
-  "plans/InviteSheet.tsx",
-];
-// A form sheet with no `<FormStack`.
-const ALSO_FORMS = ["plans/FormSheet.tsx"];
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -29,23 +22,39 @@ function files(dir: string): string[] {
   );
 }
 
+const sources = files(SRC).map((path) => ({
+  rel: relative(SRC, path),
+  code: readFileSync(path, "utf8"),
+}));
+const isSheet = (code: string) => /<BottomSheet\b/.test(code);
+const hasForm = (code: string) => /<FormStack\b/.test(code);
+
+// Components that draw a form in their own body, in a file that is not itself
+// a sheet, e.g. `PlanFormFields`. Each exported function's body runs to the
+// next one.
+const formParts = new Set(
+  sources
+    .filter(({ code }) => !isSheet(code))
+    .flatMap(({ code }) => code.split(/\bexport function /).slice(1))
+    .filter(hasForm)
+    .flatMap((body) => body.match(/^[A-Z]\w*/) ?? []),
+);
+
 describe("form sheets", () => {
-  const sheets = files(SRC)
-    .map((path) => ({
-      rel: relative(SRC, path),
-      code: readFileSync(path, "utf8"),
-    }))
-    .filter(({ code }) => /<BottomSheet\b/.test(code));
+  const forms = sources.filter(
+    ({ code }) =>
+      isSheet(code) &&
+      (hasForm(code) ||
+        [...code.matchAll(/<([A-Z]\w*)/g)].some(([, n]) => formParts.has(n))),
+  );
 
   it("each passes discard= to BottomSheet", () => {
-    const forms = sheets.filter(
-      ({ rel, code }) => /<FormStack\b/.test(code) || ALSO_FORMS.includes(rel),
-    );
+    expect(formParts.has("PlanFormFields")).toBe(true);
+    expect(forms.length).toBeGreaterThanOrEqual(12);
     const missing = forms
       .filter(({ code }) => !/\bdiscard=\{/.test(code))
-      .map(({ rel }) => rel)
-      .sort();
-    expect(missing).toEqual([...NO_WORK_TO_LOSE].sort());
+      .map(({ rel }) => rel);
+    expect(missing).toEqual([]);
   });
 });
 
