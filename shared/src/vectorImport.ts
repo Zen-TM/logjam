@@ -148,8 +148,15 @@ function* positionsOf(geometry: ImportedGeometry): Generator<ImportedPosition> {
 
 function finalize(
   name: string | null,
-  features: ImportedFeature[],
+  parsed: ImportedFeature[],
 ): VectorImportResult {
+  // A GeoJSON geometry may hold no position at all. Dropped here rather than
+  // drawn as nothing: a track with no positions would become an empty Way
+  // when the file is split (importSplit.ts), which the parser then refuses.
+  const features = parsed.filter((feature) => {
+    for (const _ of positionsOf(feature.geometry)) return true;
+    return false;
+  });
   let west = Infinity;
   let south = Infinity;
   let east = -Infinity;
@@ -513,7 +520,12 @@ function geoJsonCoordTimes(
   geometry: ImportedGeometry,
   raw: unknown,
 ): string[] | undefined {
-  if (geometry.type !== "LineString" || !Array.isArray(raw)) return undefined;
+  if (
+    geometry.type !== "LineString" ||
+    !Array.isArray(geometry.coordinates) ||
+    !Array.isArray(raw)
+  )
+    return undefined;
   if (raw.length !== geometry.coordinates.length || raw.length === 0)
     return undefined;
   const times: string[] = [];

@@ -8,6 +8,7 @@
 // module logs, and its errors are static strings.
 import { escapeXml } from "./escapeXml.js";
 import { t } from "./i18n.js";
+import { MEDIA_DISPLAY_NAME_MAX } from "./media.js";
 import type {
   ImportedFeature,
   ImportedPosition,
@@ -162,6 +163,9 @@ export function planImport(
   baseName: string,
 ): ImportPlan {
   const ways: PlannedWay[] = [];
+  // A track's own name can be any length; a Way's name may not be (`MEDIA_DISPLAY_NAME_MAX`).
+  const fit = (name: string) => name.slice(0, MEDIA_DISPLAY_NAME_MAX);
+  baseName = fit(baseName);
   if (choice.ways === "one" && contents.tracks.length > 0) {
     const whole =
       choice.waypoints === "onWay" || contents.waypoints.length === 0;
@@ -172,7 +176,10 @@ export function planImport(
   } else if (choice.ways === "perTrack") {
     contents.tracks.forEach((features, i) => {
       ways.push({
-        name: features[0]?.properties.name ?? t`${baseName} ${i + 1}`,
+        name: fit(
+          features[0]?.properties.name ??
+            t`${baseName.slice(0, MEDIA_DISPLAY_NAME_MAX - 8)} ${i + 1}`,
+        ),
         features,
       });
     });
@@ -182,7 +189,7 @@ export function planImport(
     choice.waypoints !== "places"
       ? []
       : contents.waypoints.map(({ name, position }) => ({
-          name: name ?? t`Waypoint ${++untitled}`,
+          name: name ?? t`Point ${++untitled}`,
           latitude: position[1],
           longitude: position[0],
         }));

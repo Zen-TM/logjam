@@ -15,7 +15,12 @@ import {
   type ImportFileFormat,
 } from "./importSplit";
 import { IMPORT_PREVIEW } from "./contracts/ways";
-import { parseGeoJson, parseGpx, parseVectorImport } from "./vectorImport";
+import {
+  IMPORT_ERRORS,
+  parseGeoJson,
+  parseGpx,
+  parseVectorImport,
+} from "./vectorImport";
 
 const GPX_HEAD = '<?xml version="1.0"?><gpx version="1.1" creator="test">';
 const trkpt = (lon: number, lat: number) =>
@@ -156,7 +161,7 @@ describe("planImport", () => {
     );
     expect(untitled.ways.map((way) => way.name)).toEqual(["Trip 1", "Trip 2"]);
     expect(untitled.places).toEqual([
-      { name: "Waypoint 1", latitude: -33, longitude: 150 },
+      { name: "Point 1", latitude: -33, longitude: 150 },
     ]);
   });
 });
@@ -241,5 +246,73 @@ describe("IMPORT_PREVIEW", () => {
     expect(IMPORT_PREVIEW.button(1, 0)).toBe("Import 1 Way");
     expect(IMPORT_PREVIEW.button(0, 1)).toBe("Import 1 Place");
     expect(IMPORT_PREVIEW.button(0, 0)).toBe("Done");
+  });
+});
+
+describe("empty geometry", () => {
+  // Mutation that turns it red: drop the position filter in finalize.
+  it("leaves a track with no positions out of the file", () => {
+    const parsed = parseGeoJson(
+      JSON.stringify({
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            geometry: { type: "LineString", coordinates: [] },
+            properties: {},
+          },
+          {
+            type: "Feature",
+            geometry: {
+              type: "LineString",
+              coordinates: [
+                [150, -33],
+                [151, -34],
+              ],
+            },
+            properties: {},
+          },
+        ],
+      }),
+    );
+    expect(importContents(parsed).tracks).toHaveLength(1);
+  });
+
+  // Mutation that turns it red: drop the coordinates check in geoJsonCoordTimes.
+  it("refuses a line with no coordinates in its own words", () => {
+    expect(() =>
+      parseGeoJson(
+        JSON.stringify({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: null },
+          properties: { coordTimes: ["2026-01-01T00:00:00Z"] },
+        }),
+      ),
+    ).toThrow(IMPORT_ERRORS.invalidCoordinates);
+  });
+});
+
+describe("planImport names", () => {
+  // Mutation that turns it red: drop `fit` in planImport.
+  it("keeps every Way name within MEDIA_DISPLAY_NAME_MAX", () => {
+    const long = "x".repeat(300);
+    const plan = planImport(
+      contentsOf(2, 0),
+      { ways: "one", waypoints: "none" },
+      long,
+    );
+    expect(plan.ways[0].name.length).toBeLessThanOrEqual(200);
+    const untitled = planImport(
+      importContents(
+        parseGpx(
+          `${GPX_HEAD}<trk><trkseg>${trkpt(150, -33)}${trkpt(151, -34)}</trkseg></trk><trk><trkseg>${trkpt(150, -33)}${trkpt(151, -34)}</trkseg></trk></gpx>`,
+        ),
+      ),
+      { ways: "perTrack", waypoints: "none" },
+      long,
+    );
+    for (const way of untitled.ways)
+      expect(way.name.length).toBeLessThanOrEqual(200);
+    expect(untitled.ways[1].name.endsWith(" 2")).toBe(true);
   });
 });

@@ -42,6 +42,13 @@ export const WAY_IMPORT = {
   /** An import made straight into a plan, not into the account. */
   addedToPlan: (name: string) => t`“${name}” is in the plan.`,
   failed: t`Couldn't import that file.`,
+  /** Several Ways saved at once; one is told by name (`saved`). */
+  savedMany: (count: number) =>
+    plural(
+      count,
+      "# Way is saved under Imports.",
+      "# Ways are saved under Imports.",
+    ),
 } as const;
 
 /**
@@ -49,20 +56,31 @@ export const WAY_IMPORT = {
  * saves is `importSplit.ts`. "Points", not "waypoints": the glossary
  * (`copyRules.ts`).
  */
+const ON_WAY = t`On the Way`;
+const AS_ONE_WAY = t`As one Way`;
+
 export const IMPORT_PREVIEW = {
+  title: t`Import this file`,
+  /** "This file holds 3 tracks · 28 points." */
+  lede: (holds: string) => t`This file holds ${holds}.`,
   ways: t`Ways`,
   points: t`Points`,
   placeType: t`Place type`,
   waysChoice: {
-    one: t`As one Way`,
+    one: AS_ONE_WAY,
     perTrack: t`One Way per track`,
     none: t`Don't import`,
   } satisfies Record<WaysChoice, string>,
   pointsChoice: {
     places: t`As separate Places`,
-    onWay: t`On the Way`,
+    onWay: ON_WAY,
     none: t`Don't import`,
   } satisfies Record<WaypointsChoice, string>,
+  /** Why a disabled chip is disabled, said where the chips are. */
+  waysKept: t`The points are left out, so the Ways stay.`,
+  pointsKept: t`The Ways are left out, so the points stay.`,
+  onWayNeedsOne: t`“${ON_WAY}” needs “${AS_ONE_WAY}”.`,
+  placeTypeHint: t`Points only match places of this type.`,
   /** What the file holds: "3 tracks · 28 points", or one of them. */
   holds: (contents: ImportContents): string =>
     [
