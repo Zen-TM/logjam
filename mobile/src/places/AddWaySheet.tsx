@@ -337,6 +337,8 @@ export function AddWaySheet({
   return (
     <BottomSheet
       visible={visible}
+      // Search only: nothing typed to lose.
+      discard={null}
       // A sub-mode backs out to the source list, not out of the sheet.
       onClose={mode === "sources" ? close : () => setMode("sources")}
       onBack={mode === "sources" ? undefined : () => setMode("sources")}

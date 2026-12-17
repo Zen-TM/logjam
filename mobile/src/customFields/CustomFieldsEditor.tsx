@@ -40,7 +40,12 @@ import {
   TextField,
   SwitchRow,
 } from "../ui";
-import { fieldFormKey, seedDraft, type FieldDraft } from "./fieldDraft";
+import {
+  fieldDraftDirty,
+  fieldFormKey,
+  seedDraft,
+  type FieldDraft,
+} from "./fieldDraft";
 
 const listCopy = SETTINGS_LIST.copy;
 
@@ -181,7 +186,7 @@ export function useCustomFieldForm({
   initialTypeId?: string;
   onSaved: (defs: ScopedCustomFieldDef[], message: string) => void;
   onDone: () => void;
-}): { body: ReactNode; footer: ReactNode } {
+}): { body: ReactNode; footer: ReactNode; dirty: boolean } {
   const theme = useTheme();
   const styles = useStyles();
 
@@ -536,7 +541,11 @@ export function useCustomFieldForm({
     </FormStack>
   );
 
-  return { body, footer };
+  return {
+    body,
+    footer,
+    dirty: fieldDraftDirty(draft, seedDraft(entity, editing, initialTypeId)),
+  };
 }
 
 /** The "all types" chip's value. Not a place type id — every real id is a

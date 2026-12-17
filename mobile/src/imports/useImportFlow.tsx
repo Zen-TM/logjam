@@ -14,6 +14,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import {
+  abandonConfirm,
   chooseImport,
   defaultImportChoice,
   importOptions,
@@ -405,8 +406,12 @@ export function useImportFlow({
       <BottomSheet
         visible
         title={title}
-        // Choices only: nothing typed to lose.
-        discard={null}
+        // Choices only, bar the new type's form: its name is typed.
+        discard={
+          mode === "newType" && typeForm.dirty
+            ? abandonConfirm("type", true)
+            : null
+        }
         onBack={back && (() => !saving && back())}
         onClose={back ? () => !saving && back() : close}
         closable={!saving}

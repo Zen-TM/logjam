@@ -43,6 +43,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import * as FileSystem from "expo-file-system/legacy";
 
 import {
+  abandonConfirm,
   BASEMAP_CATALOG,
   SHARPENED_SOURCE_PREFIX,
   TOPO_LAYERS,
@@ -660,6 +661,7 @@ export function SavedScreen({
   // the first closes never gets window focus, so the field's keyboard silently
   // fails to rise, and the user sees the sheet settle then jump.
   const [menuItemKey, setMenuItemKey] = useState<string | null>(null);
+  const [renameDirty, setRenameDirty] = useState(false);
   const [menuMode, setMenuMode] = useState<
     "actions" | "rename" | "share" | "sendCopy"
   >("actions");
@@ -2334,6 +2336,8 @@ export function SavedScreen({
 
       <BottomSheet
         visible={addSheetOpen}
+        // Choices only: nothing typed to lose.
+        discard={null}
         onClose={() => setAddSheetOpen(false)}
         title={t`Add to this device`}
       >
@@ -2425,6 +2429,12 @@ export function SavedScreen({
           !showTrackSheet &&
           !showImportSheet
         }
+        // A rename is the one typed thing here; the verbs are choices.
+        discard={
+          menuMode === "rename" && renameDirty
+            ? abandonConfirm("name", false)
+            : null
+        }
         onClose={closeItemSheet}
         title={
           menuItem == null
@@ -2450,6 +2460,7 @@ export function SavedScreen({
         <View style={styles.sheetBody}>
           {menuItem == null ? null : menuMode === "rename" ? (
             <RenameForm
+              onDirtyChange={setRenameDirty}
               initialName={menuItem.title}
               onSubmit={(changed) => {
                 const target = menuItem;
@@ -2719,6 +2730,8 @@ export function SavedScreen({
           under it — see the comment on `downloadSheetId`. */}
       <BottomSheet
         visible={downloadSheetGroup != null}
+        // Choices only: nothing typed to lose.
+        discard={null}
         onClose={() => setDownloadSheetId(null)}
         title={downloadSheetGroup?.label || t`Saving maps`}
       >

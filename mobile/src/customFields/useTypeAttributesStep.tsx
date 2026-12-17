@@ -2,12 +2,14 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
+  abandonConfirm,
   defsForType,
   listedAttributeDefs,
   NEW_TYPE_ATTRIBUTES,
   placeAttributesTitle,
   SETTINGS_LIST,
   t,
+  type ConfirmCopy,
   type ScopedCustomFieldDef,
 } from "@logjam/shared";
 
@@ -38,6 +40,9 @@ export function useTypeAttributesStep({
   title: string;
   body: ReactNode;
   footer: ReactNode;
+  /** For the sheet's `discard`: set while the attribute form holds something
+   *  typed. */
+  discard: ConfirmCopy | null;
   /** Set inside the form: back to the list. */
   onBack: (() => void) | undefined;
   /** A drag or a backdrop tap: out of the form, or past the step. */
@@ -74,6 +79,9 @@ export function useTypeAttributesStep({
       title,
       body: fieldForm.body,
       footer: fieldForm.footer,
+      discard: fieldForm.dirty
+        ? abandonConfirm("attribute", form.editing === null)
+        : null,
       onBack: toList,
       onClose: toList,
     };
@@ -112,6 +120,7 @@ export function useTypeAttributesStep({
         </View>
       </View>
     ),
+    discard: null,
     onBack: undefined,
     onClose: onDone,
   };
