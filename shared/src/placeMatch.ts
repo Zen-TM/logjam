@@ -99,6 +99,7 @@ function numberWordToDigit(token: string): string {
 export type NormalizedName = {
   base: string; // type-words + noise-words stripped, lowercased, apostrophes removed
   baseDespaced: string; // base with spaces/hyphens removed (run-together invariance)
+  full: string; // base before type/noise words were stripped, so nameTier can see a misspelt one
   tokens: string[];
   qualifiers: Set<string>; // upper|lower|middle|north|south|east|west (abbrevs normalized)
   locationHint: string | null; // non-qualifier parenthetical, e.g. "newnes plateau"
@@ -148,6 +149,7 @@ export function normalizePlaceName(raw: string): NormalizedName {
     }
   }
   tokens = afterQualifierExtraction;
+  const full = tokens.map((token) => numberWordToDigit(token)).join(" ");
 
   // 6. Drop type-words and noise-words anywhere in the token list. Guard
   // against emptying the base entirely (e.g. a place literally named
@@ -164,7 +166,7 @@ export function normalizePlaceName(raw: string): NormalizedName {
   const base = tokens.join(" ");
   const baseDespaced = tokens.join("");
 
-  return { base, baseDespaced, tokens, qualifiers, locationHint };
+  return { base, baseDespaced, full, tokens, qualifiers, locationHint };
 }
 
 function setsEqual(a: Set<string>, b: Set<string>): boolean {
@@ -246,17 +248,21 @@ export function nameTier(a: NormalizedName, b: NormalizedName): NameTier {
   // Threshold scales with the (shorter) base length: short names get 1 edit,
   // longer names get 2, so a one-letter name can't typo-match an unrelated
   // one-letter name.
+  //
+  // A misspelt type word ("Grand Canyn") survives stripping and so inflates the
+  // base distance; the unstripped names are compared too, under the threshold
+  // set by the bases, so the type word gets no extra edits.
   const threshold = Math.min(a.base.length, b.base.length) <= 8 ? 1 : 2;
-  if (qualifiersEqual && damerauLevenshtein(a.base, b.base) <= threshold) {
-    return "typo";
-  }
+  const distance = Math.min(
+    damerauLevenshtein(a.base, b.base),
+    damerauLevenshtein(a.full, b.full),
+  );
+  if (qualifiersEqual && distance <= threshold) return "typo";
 
   // Bases that despace-match but disagree on qualifiers were caught above. If
   // bases are within typo distance but qualifiers differ, that is a deliberate
   // non-match (Bowens Creek South vs North).
-  if (!qualifiersEqual && damerauLevenshtein(a.base, b.base) <= threshold) {
-    return "qualifier-mismatch";
-  }
+  if (!qualifiersEqual && distance <= threshold) return "qualifier-mismatch";
 
   return "none";
 }

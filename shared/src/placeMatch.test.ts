@@ -179,6 +179,30 @@ describe("nameTier", () => {
       ),
     ).toBe("typo");
   });
+  // Mutation: drop the full-name comparison in nameTier and the first case
+  // reads "none" again, because the misspelt type word stays in its base.
+  it("typo when a type word is misspelt within one edit", () => {
+    const tier = (a: string, b: string) =>
+      nameTier(normalizePlaceName(a), normalizePlaceName(b));
+    expect(tier("Grand Canyn", "Grand Canyon")).toBe("typo");
+    expect(tier("Grand Canyon", "Grand Canyn")).toBe("typo");
+    expect(tier("Bowens Creel", "Bowens Creek")).toBe("typo");
+    expect(tier("Bowens Creel", "Bowens")).toBe("none");
+  });
+  it("a misspelt type word does not loosen the rest of the name", () => {
+    const tier = (a: string, b: string) =>
+      nameTier(normalizePlaceName(a), normalizePlaceName(b));
+    // Two edits in total: the type word and the name.
+    expect(tier("Smiths Canyn", "Smythe Canyon")).toBe("none");
+    expect(tier("Grand Canyn", "Grand Gorge")).toBe("none");
+    // Qualifiers and numbers still decide identity.
+    expect(tier("Bowens Creel North", "Bowens Creek South")).toBe(
+      "qualifier-mismatch",
+    );
+    expect(tier("Wollangambe Canyn One", "Wollangambe Canyon Two")).toBe(
+      "none",
+    );
+  });
   it("still tolerates a genuine typo when neither name has a number", () => {
     expect(
       nameTier(
