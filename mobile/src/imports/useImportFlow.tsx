@@ -348,7 +348,7 @@ export function useImportFlow({
             label={IMPORT_PREVIEW.ways}
             hint={
               choice.waypoints === "none" && options.waypoints.length > 0
-                ? t`The points are left out, so the Ways stay.`
+                ? IMPORT_PREVIEW.waysKept
                 : undefined
             }
           >
@@ -363,10 +363,10 @@ export function useImportFlow({
           <Field
             label={IMPORT_PREVIEW.points}
             hint={
-              options.waypoints.includes("onWay") && choice.ways !== "one"
-                ? t`Points stay on the Way only when the file is one Way.`
-                : choice.ways === "none"
-                  ? t`The Ways are left out, so the points stay.`
+              choice.ways === "none" && options.ways.length > 0
+                ? IMPORT_PREVIEW.pointsKept
+                : options.waypoints.includes("onWay") && choice.ways !== "one"
+                  ? IMPORT_PREVIEW.onWayNeedsOne
                   : undefined
             }
           >

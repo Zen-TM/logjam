@@ -14,6 +14,7 @@ import { unzipSync } from "fflate";
 
 import {
   parseVectorImport,
+  exportFilename,
   IMPORT_ERRORS,
   importContents,
   importDisplayName,
@@ -326,7 +327,8 @@ async function storeImport({
     // The GeoJSON stays a local convenience, re-derivable from the bytes.
     const mediaId = await createStandaloneMediaLocal({
       filePath: sourceUriStored,
-      filename: `${name}.${format}`,
+      // A track's own name can hold a path separator or a leading dot.
+      filename: exportFilename(name, format, "import"),
       mediaType: MIME_BY_FORMAT[format],
       origin: "import",
       displayName: name,
