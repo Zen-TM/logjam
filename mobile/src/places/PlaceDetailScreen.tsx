@@ -866,6 +866,8 @@ export function PlaceDetailScreen({
           which is why it asks nothing and is not styled as destructive. */}
       <BottomSheet
         visible={linkMenuId !== null}
+        // Choices only: nothing typed to lose.
+        discard={null}
         onClose={() => setLinkMenuId(null)}
         title={
           linkedPlaces.find((row) => row.id === linkMenuId)?.name ??
@@ -903,6 +905,8 @@ export function PlaceDetailScreen({
           sharing follows. */}
       <BottomSheet
         visible={foreignItem !== null}
+        // Nothing to type.
+        discard={null}
         onClose={() => (resolvingForeign ? undefined : setForeignKey(null))}
         // The title says what the panel is for, and the label/value pair is
         // shown as the same two-column row it has in the table it was tapped
@@ -973,6 +977,8 @@ export function PlaceDetailScreen({
 
       <BottomSheet
         visible={routeSlotMenu}
+        // Choices only: nothing typed to lose.
+        discard={null}
         onClose={() => setRouteSlotMenu(false)}
         title={linkedRoute?.name ?? t`Route`}
       >
@@ -1109,6 +1115,8 @@ function PlaceSharingSection({
 
       <BottomSheet
         visible={pickerOpen}
+        // Search only: nothing typed to lose.
+        discard={null}
         onClose={() => setPickerOpen(false)}
         title={title}
       >

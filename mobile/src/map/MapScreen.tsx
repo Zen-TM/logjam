@@ -6065,6 +6065,8 @@ export function MapScreen({
 
       <BottomSheet
         visible={attributionOpen}
+        // Nothing to type.
+        discard={null}
         onClose={() => setAttributionOpen(false)}
         title={t`Map data`}
       >

@@ -71,4 +71,18 @@ describe("the attribute form's draft", () => {
     expect(fieldDraftDirty({ ...seed, type: "string" }, seed)).toBe(true);
     expect(fieldDraftDirty({ ...seed, typeIds: [] }, seed)).toBe(true);
   });
+
+  // Mutation: compare `typeIds` in order, or `min` whatever `bounded` is.
+  it("is clean when a change would save nothing different", () => {
+    const seed = seedDraft(
+      "place",
+      { ...depth, placeTypeIds: ["a", "b"] },
+      undefined,
+    );
+    expect(fieldDraftDirty({ ...seed, typeIds: ["b", "a"] }, seed)).toBe(false);
+    expect(fieldDraftDirty({ ...seed, min: "5" }, seed)).toBe(false);
+    expect(fieldDraftDirty({ ...seed, bounded: true, min: "5" }, seed)).toBe(
+      true,
+    );
+  });
 });

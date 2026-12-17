@@ -66,15 +66,20 @@ export function seedDraft(
   };
 }
 
+/** What a save would keep of a draft: a range only on a bounded number, the
+ *  types only when not every type, in any order. */
+function savedShape(draft: FieldDraft): string {
+  const bounded =
+    (draft.type === "integer" || draft.type === "float") && draft.bounded;
+  return JSON.stringify([
+    draft.label,
+    draft.type,
+    bounded && [draft.min, draft.max],
+    draft.appliesToAll || [...draft.typeIds].sort(),
+  ]);
+}
+
 /** Whether the form holds anything the user changed: what a close would lose. */
 export function fieldDraftDirty(draft: FieldDraft, seed: FieldDraft): boolean {
-  return (
-    draft.label !== seed.label ||
-    draft.type !== seed.type ||
-    draft.bounded !== seed.bounded ||
-    draft.min !== seed.min ||
-    draft.max !== seed.max ||
-    draft.appliesToAll !== seed.appliesToAll ||
-    draft.typeIds.join("\n") !== seed.typeIds.join("\n")
-  );
+  return savedShape(draft) !== savedShape(seed);
 }

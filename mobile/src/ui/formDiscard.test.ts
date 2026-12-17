@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 // file that renders `<BottomSheet` and a typed input: `<FormStack`,
 // `<TextField` or `<TextInput` itself, or a component or hook of another file
 // that draws one (`PlanFormFields`, `usePlaceTypeForm`), however deep. It
-// passes `discard=`. A sheet with nothing typed to lose says so where it is
-// drawn: `discard={null}`. A `SearchField` is not typed work and does not make
+// passes `discard=` to each sheet it draws. A sheet with nothing typed to
+// lose says so where it is drawn: `discard={null}`. A `SearchField` is not typed work and does not make
 // a sheet a form.
 //
 // Mutation: delete the `discard=` from `screens/SettingsScreen.tsx`.
@@ -76,14 +76,21 @@ describe("form sheets", () => {
         [...formParts].some((name) => new RegExp(`\\b${name}\\b`).test(code))),
   );
 
-  it("each passes discard= to BottomSheet", () => {
+  it("passes discard= to each BottomSheet it draws", () => {
     expect(formParts.has("PlanFormFields")).toBe(true);
     expect(formParts.has("usePlaceTypeForm")).toBe(true);
     expect(formParts.has("useTypeAttributesStep")).toBe(true);
     expect(forms.length).toBeGreaterThanOrEqual(24);
     expect(forms.map(({ rel }) => rel)).toContain("screens/SettingsScreen.tsx");
+    // Counted per sheet, so a menu beside a form sheet in one file says its
+    // own `discard={null}` and a second form there cannot hide behind the first.
+    const count = (code: string, pattern: RegExp) =>
+      code.match(pattern)?.length ?? 0;
     const missing = forms
-      .filter(({ code }) => !/\bdiscard=\{/.test(code))
+      .filter(
+        ({ code }) =>
+          count(code, /\bdiscard=\{/g) < count(code, /<BottomSheet\b/g),
+      )
       .map(({ rel }) => rel);
     expect(missing).toEqual([]);
   });

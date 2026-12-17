@@ -2336,6 +2336,8 @@ export function SavedScreen({
 
       <BottomSheet
         visible={addSheetOpen}
+        // Choices only: nothing typed to lose.
+        discard={null}
         onClose={() => setAddSheetOpen(false)}
         title={t`Add to this device`}
       >
@@ -2728,6 +2730,8 @@ export function SavedScreen({
           under it — see the comment on `downloadSheetId`. */}
       <BottomSheet
         visible={downloadSheetGroup != null}
+        // Choices only: nothing typed to lose.
+        discard={null}
         onClose={() => setDownloadSheetId(null)}
         title={downloadSheetGroup?.label || t`Saving maps`}
       >

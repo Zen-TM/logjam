@@ -140,8 +140,9 @@ handler or a camera write, read
   and a drag all raise the confirm, and a drag springs back meanwhile. A
   sub-mode that only picks passes null and backs out to its form; a mode that
   is a form itself (Settings' place type and attribute forms) passes `discard`
-  while it holds something typed. A sheet with nothing typed to lose, a
-  search box included, says `discard={null}` (`formDiscard.test.ts`).
+  while it holds something typed. In a file with a form sheet, every other
+  sheet says `discard={null}` (`formDiscard.test.ts`); a search box is not
+  typed work.
 - **Give every sheet a title**: it draws the × and names the screen-reader
   dismiss.
 - **There is one toast host.** `<Toast>` draws nothing; `ToastHost` (mounted
