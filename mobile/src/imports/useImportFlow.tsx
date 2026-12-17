@@ -19,7 +19,7 @@ import {
   importOptions,
   isImportChoiceAllowed,
   needsImportChoice,
-  messageFromError,
+  importFailureMessage,
   planImport,
   PLACES_LIST,
   plural,
@@ -50,6 +50,7 @@ import {
   type ChipOption,
 } from "../ui";
 import {
+  createLiveImport,
   decidePlaces,
   importResultText,
   matchCandidatesFor,
@@ -67,6 +68,8 @@ import { readImportPreview, type ImportPreview } from "./vectorImports";
 type Mode = "choose" | "newType" | "review";
 
 type Session = {
+  /** Which import this is: a late answer for another one is dropped. */
+  id: number;
   preview: ImportPreview;
   options: ImportOptions;
   choice: ImportChoice;
@@ -124,41 +127,64 @@ export function useImportFlow({
     [onSaved, open, report],
   );
 
+  // The import that owns the sheet (or is being read), null when none does.
+  // A second `begin` while one is under way is refused, and an await that
+  // finishes for an import that has since closed changes nothing.
+  const [live] = useState(createLiveImport);
+  const close = () => {
+    live.release();
+    setSession(null);
+  };
+
   const begin = useCallback(
     async (uri: string, name: string) => {
-      const preview = await readImportPreview(uri, name);
-      const options = importOptions(preview.contents);
-      const choice = defaultImportChoice(options);
-      if (!needsImportChoice(preview.contents)) {
-        const plan = planImport(preview.contents, choice, preview.baseName);
-        announce(
-          await saveImport({
+      if (live.held()) {
+        report(t`Finish the import that is open first.`, "error");
+        return;
+      }
+      const id = live.claim();
+      try {
+        const preview = await readImportPreview(uri, name);
+        const options = importOptions(preview.contents);
+        const choice = defaultImportChoice(options);
+        if (!needsImportChoice(preview.contents)) {
+          const plan = planImport(preview.contents, choice, preview.baseName);
+          const result = await saveImport({
             preview,
             plan,
             placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
             create: [],
             existing: 0,
-          }),
-        );
-        return;
+          });
+          live.release();
+          announce(result);
+          return;
+        }
+        setSession({
+          id,
+          preview,
+          options,
+          choice,
+          placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
+          mode: "choose",
+          decisions: [],
+          answers: {},
+          saving: false,
+          error: null,
+        });
+      } catch (err) {
+        live.release();
+        throw err;
       }
-      setSession({
-        preview,
-        options,
-        choice,
-        placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
-        mode: "choose",
-        decisions: [],
-        answers: {},
-        saving: false,
-        error: null,
-      });
     },
-    [announce],
+    [announce, live, report],
   );
 
-  const update = (changes: Partial<Session>) =>
-    setSession((current) => (current ? { ...current, ...changes } : current));
+  /** `id` names the import a late answer belongs to: another one's is left alone. */
+  const update = (changes: Partial<Session>, id = live.id()) =>
+    setSession((current) =>
+      current && current.id === id ? { ...current, ...changes } : current,
+    );
 
   const typeForm = usePlaceTypeForm({
     open: session?.mode === "newType",
@@ -174,6 +200,14 @@ export function useImportFlow({
   const plan = planImport(preview.contents, choice, preview.baseName);
   const resolved = resolvePlaces(session.decisions, session.answers);
 
+  const failed = (err: unknown) => {
+    console.error(err);
+    update(
+      { saving: false, error: importFailureMessage(err, WAY_IMPORT.failed) },
+      session.id,
+    );
+  };
+
   const save = async (decisions: PlaceDecision[]) => {
     update({ saving: true, error: null });
     try {
@@ -185,19 +219,16 @@ export function useImportFlow({
         create,
         existing,
       });
-      setSession(null);
+      if (live.isLive(session.id)) close();
       announce(result);
     } catch (err) {
-      console.error(err);
-      update({
-        saving: false,
-        error: messageFromError(err, t`Couldn't import that file.`),
-      });
+      failed(err);
     }
   };
 
   // Matching runs before anything is written, so a review can still be backed
-  // out of with nothing made.
+  // out of with nothing made. Everything on the sheet is locked while it runs
+  // (`saving`), and an answer for a sheet that has since closed is dropped.
   const submit = async () => {
     if (plan.places.length === 0) return save([]);
     update({ saving: true, error: null });
@@ -206,17 +237,17 @@ export function useImportFlow({
         plan.places,
         await matchCandidatesFor(session.placeTypeId),
       );
+      if (!live.isLive(session.id)) return;
       if (decisions.some((decision) => decision.kind === "review")) {
-        update({ decisions, answers: {}, mode: "review", saving: false });
+        update(
+          { decisions, answers: {}, mode: "review", saving: false },
+          session.id,
+        );
         return;
       }
       await save(decisions);
     } catch (err) {
-      console.error(err);
-      update({
-        saving: false,
-        error: messageFromError(err, t`Couldn't import that file.`),
-      });
+      failed(err);
     }
   };
 
@@ -228,13 +259,14 @@ export function useImportFlow({
   const waysOptions: ChipOption<WaysChoice>[] = options.ways.map((value) => ({
     value,
     label: IMPORT_PREVIEW.waysChoice[value],
-    disabled: !isImportChoiceAllowed(options, choice, "ways", value),
+    disabled: saving || !isImportChoiceAllowed(options, choice, "ways", value),
   }));
   const pointsOptions: ChipOption<WaypointsChoice>[] = options.waypoints.map(
     (value) => ({
       value,
       label: IMPORT_PREVIEW.pointsChoice[value],
-      disabled: !isImportChoiceAllowed(options, choice, "waypoints", value),
+      disabled:
+        saving || !isImportChoiceAllowed(options, choice, "waypoints", value),
     }),
   );
   const typeOptions: ChipOption[] = (types.data ?? []).map((type) => ({
@@ -242,6 +274,7 @@ export function useImportFlow({
     label: type.name,
     icon: placeTypeGlyph(type.iconKey),
     hue: type.color,
+    disabled: saving,
   }));
 
   const holds = IMPORT_PREVIEW.holds(preview.contents);
@@ -258,18 +291,18 @@ export function useImportFlow({
   );
 
   let title: string = WAY_IMPORT.file;
-  let onBack: (() => void) | undefined;
+  let back: (() => void) | undefined;
   let footer: ReactNode = importButton(() => void submit());
   let body: ReactNode;
 
   if (mode === "newType") {
     title = PLACES_LIST.copy.newType;
-    onBack = () => update({ mode: "choose" });
+    back = () => update({ mode: "choose", error: null });
     footer = typeForm.footer;
     body = typeForm.body;
   } else if (mode === "review") {
     title = t`Already in your Places?`;
-    onBack = () => update({ mode: "choose" });
+    back = () => update({ mode: "choose", error: null });
     footer = importButton(() => void save(session.decisions));
     body = (
       <FormStack>
@@ -288,8 +321,13 @@ export function useImportFlow({
                   {
                     value: "same",
                     label: t`Same as ${decision.match.candidate.name}`,
+                    disabled: saving,
                   },
-                  { value: "new", label: t`Add as a new Place` },
+                  {
+                    value: "new",
+                    label: t`Add as a new Place`,
+                    disabled: saving,
+                  },
                 ]}
                 value={reviewChoiceOf(decision, session.answers[i])}
                 onChange={(answer) =>
@@ -306,7 +344,14 @@ export function useImportFlow({
       <FormStack>
         <Text style={styles.hint}>{holds}</Text>
         {waysOptions.length > 0 ? (
-          <Field label={IMPORT_PREVIEW.ways}>
+          <Field
+            label={IMPORT_PREVIEW.ways}
+            hint={
+              choice.waypoints === "none" && options.waypoints.length > 0
+                ? t`The points are left out, so the Ways stay.`
+                : undefined
+            }
+          >
             <ChipRail
               options={waysOptions}
               value={choice.ways}
@@ -320,7 +365,9 @@ export function useImportFlow({
             hint={
               options.waypoints.includes("onWay") && choice.ways !== "one"
                 ? t`Points stay on the Way only when the file is one Way.`
-                : undefined
+                : choice.ways === "none"
+                  ? t`The Ways are left out, so the points stay.`
+                  : undefined
             }
           >
             <ChipRail
@@ -341,6 +388,7 @@ export function useImportFlow({
                   label={PLACES_LIST.copy.newType}
                   icon="add"
                   dashed
+                  disabled={saving}
                   onPress={() => update({ mode: "newType" })}
                 />
               }
@@ -357,8 +405,8 @@ export function useImportFlow({
       <BottomSheet
         visible
         title={title}
-        onBack={onBack}
-        onClose={() => setSession(null)}
+        onBack={back && (() => !saving && back())}
+        onClose={back ? () => !saving && back() : close}
         closable={!saving}
         footer={footer}
       >

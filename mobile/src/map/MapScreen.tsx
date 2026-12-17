@@ -309,6 +309,7 @@ import {
   holdTick,
   TextField,
   Toast,
+  toastQueue,
   type ToastMessage,
 } from "../ui";
 import { BASEMAP_THUMB_CREDIT } from "./BasemapThumb";
@@ -514,6 +515,7 @@ const LINE_GRAB_DP = 24;
 // A remount (tab switch) re-fires Linking.getInitialURL with the same intent
 // URI — imports must not run twice for one "Open in Logjam".
 const handledIntentUrls = new Set<string>();
+const readingToastOwner = Symbol("reading-file-toast");
 
 /**
  * One-shot compass read, for the moment a mode is ENTERED — as opposed to the
@@ -3044,7 +3046,9 @@ export function MapScreen({
   const importFlow = useImportFlow({
     report: (text, tone, action) => notify(text, tone, action),
     onSaved: (result) => {
-      if (result.ways[0]) fitCameraToBbox(result.ways[0].bbox);
+      if (result.bbox) fitCameraToBbox(result.bbox);
+      // Places made with Places switched off would be drawn nowhere.
+      if (result.placeIds.length > 0) setShowPlaces(true);
     },
   });
   const beginImport = importFlow.begin;
@@ -3087,9 +3091,23 @@ export function MapScreen({
           }
         } else {
           // Parsing a big file takes seconds: say so until the preview or the
-          // result takes over.
-          notify(t`Reading the file…`, "done", undefined, true);
-          await beginImport(url, syntheticNameFor(kind));
+          // result takes over, then take the toast back.
+          const reading: ToastMessage = {
+            text: t`Reading the file…`,
+            tone: "done",
+            informs: true,
+            nonce: Date.now(),
+          };
+          toastQueue.publish({
+            owner: readingToastOwner,
+            message: reading,
+            onDismissed: () => {},
+          });
+          try {
+            await beginImport(url, syntheticNameFor(kind));
+          } finally {
+            toastQueue.retract(reading);
+          }
         }
       } catch (err) {
         console.error(err);

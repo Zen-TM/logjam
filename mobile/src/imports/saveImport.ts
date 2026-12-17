@@ -107,7 +107,30 @@ export type ImportResult = {
   placeIds: string[];
   /** Waypoints that were already in the user's Places. */
   existing: number;
+  /** West, south, east, north over every Way and Place saved; null when none was. */
+  bbox: [number, number, number, number] | null;
 };
+
+/** The box round `boxes` and `points`, or null when there is nothing in them. */
+export function importBbox(
+  boxes: readonly (readonly [number, number, number, number])[],
+  points: readonly { latitude: number; longitude: number }[],
+): [number, number, number, number] | null {
+  const all = [
+    ...boxes,
+    ...points.map(
+      ({ latitude, longitude }) =>
+        [longitude, latitude, longitude, latitude] as const,
+    ),
+  ];
+  if (all.length === 0) return null;
+  return [
+    Math.min(...all.map((box) => box[0])),
+    Math.min(...all.map((box) => box[1])),
+    Math.max(...all.map((box) => box[2])),
+    Math.max(...all.map((box) => box[3])),
+  ];
+}
 
 /**
  * Save the Ways, then the Places. All or none: a failure removes whatever this
@@ -126,7 +149,12 @@ export async function saveImport({
   create: readonly PlannedPlace[];
   existing: number;
 }): Promise<ImportResult> {
-  const result: ImportResult = { ways: [], placeIds: [], existing };
+  const result: ImportResult = {
+    ways: [],
+    placeIds: [],
+    existing,
+    bbox: null,
+  };
   try {
     result.ways = await saveImportWays(preview, plan.ways);
     for (const place of create) {
@@ -139,6 +167,10 @@ export async function saveImport({
         }),
       );
     }
+    result.bbox = importBbox(
+      result.ways.map((way) => way.bbox),
+      create,
+    );
   } catch (err) {
     await undoImport(result).catch(() => {});
     throw err;
@@ -146,10 +178,24 @@ export async function saveImport({
   return result;
 }
 
-/** Delete what an import made, and nothing else. */
+/**
+ * Delete what an import made, and nothing else. Every delete is attempted;
+ * the first failure is thrown once the rest have been tried.
+ */
 export async function undoImport(result: ImportResult): Promise<void> {
-  for (const id of result.placeIds) await deletePlaceLocal(id);
-  for (const way of result.ways) await deleteVectorImport(way.id);
+  const deletes = [
+    ...result.placeIds.map((id) => () => deletePlaceLocal(id)),
+    ...result.ways.map((way) => () => deleteVectorImport(way.id)),
+  ];
+  let failure: { error: unknown } | null = null;
+  for (const run of deletes) {
+    try {
+      await run();
+    } catch (error) {
+      failure ??= { error };
+    }
+  }
+  if (failure) throw failure.error;
 }
 
 /** The toast line for a finished import. */
@@ -176,4 +222,22 @@ export function importResultText(result: ImportResult): string {
     "# were already in your Places.",
   );
   return t`${made} ${already}`;
+}
+
+/**
+ * Which import owns the sheet. A second one is refused while this is held, and
+ * an await that finishes for an import that has since closed is told so.
+ */
+export function createLiveImport() {
+  let issued = 0;
+  let current: number | null = null;
+  return {
+    held: () => current !== null,
+    id: () => current,
+    claim: () => (current = ++issued),
+    release: () => {
+      current = null;
+    },
+    isLive: (id: number) => current === id,
+  };
 }

@@ -30,7 +30,9 @@ vi.mock("./vectorImports", () => ({
 }));
 
 const {
+  createLiveImport,
   decidePlaces,
+  importBbox,
   importResultText,
   matchCandidatesFor,
   resolvePlaces,
@@ -191,7 +193,10 @@ describe("saveImport", () => {
 
   // Mutation: create the Places under the Marker type whatever was chosen.
   it("saves the planned Ways, then each Place under the chosen type", async () => {
-    device.saveImportWays.mockResolvedValue([{ id: "w1" }, { id: "w2" }]);
+    device.saveImportWays.mockResolvedValue([
+      { id: "w1", bbox: [150.5, -33.6, 150.6, -33.5] },
+      { id: "w2", bbox: [150.5, -33.6, 150.6, -33.5] },
+    ]);
     const result = await saveImport({
       preview,
       plan,
@@ -217,6 +222,7 @@ describe("saveImport", () => {
     expect(result).toMatchObject({
       placeIds: ["place-1", "place-2"],
       existing: 3,
+      bbox: [150.5, -33.6, 150.6, -33.5],
     });
     expect(result.ways).toHaveLength(2);
   });
@@ -249,9 +255,60 @@ describe("undoImport", () => {
       ways: [{ id: "w1" }, { id: "w2" }] as never,
       placeIds: ["p1", "p2"],
       existing: 4,
+      bbox: null,
     });
     expect(device.deletePlaceLocal.mock.calls).toEqual([["p1"], ["p2"]]);
     expect(device.deleteVectorImport.mock.calls).toEqual([["w1"], ["w2"]]);
+  });
+});
+
+describe("undoImport failures", () => {
+  // Mutation: let the first failed delete end the loop, as a bare for-await does.
+  it("tries every delete, then reports the first failure", async () => {
+    device.deletePlaceLocal
+      .mockRejectedValueOnce(new Error("first"))
+      .mockRejectedValueOnce(new Error("second"));
+    await expect(
+      undoImport({
+        ways: [{ id: "w1" }] as never,
+        placeIds: ["p1", "p2"],
+        existing: 0,
+        bbox: null,
+      }),
+    ).rejects.toThrow("first");
+    expect(device.deletePlaceLocal).toHaveBeenCalledTimes(2);
+    expect(device.deleteVectorImport.mock.calls).toEqual([["w1"]]);
+  });
+});
+
+describe("importBbox", () => {
+  // Mutation: take the Ways' boxes only, so a points-only import has none.
+  it("wraps every Way and every Place, and is null when there are none", () => {
+    expect(importBbox([], [])).toBeNull();
+    expect(
+      importBbox([[150, -34, 151, -33]], [{ latitude: -35, longitude: 152 }]),
+    ).toEqual([150, -35, 152, -33]);
+    expect(importBbox([], [{ latitude: -33.5, longitude: 150.5 }])).toEqual([
+      150.5, -33.5, 150.5, -33.5,
+    ]);
+  });
+});
+
+describe("an import with nothing left to make", () => {
+  // Mutation: make saveImport refuse an empty plan.
+  it("saves nothing and says what was already there", async () => {
+    const result = await saveImport({
+      preview: {} as never,
+      plan: { ways: [], places: [] },
+      placeTypeId: MARKER,
+      create: [],
+      existing: 3,
+    });
+    expect(device.createPlaceLocal).not.toHaveBeenCalled();
+    expect(result.bbox).toBeNull();
+    expect(importResultText(result)).toBe(
+      "Nothing new to import. 3 were already in your Places.",
+    );
   });
 });
 
@@ -259,14 +316,37 @@ describe("what the user is told", () => {
   // Mutation: drop the already-there sentence from importResultText.
   it("keeps today's line for one Way, and counts what was already there", () => {
     const way = { id: "w", name: "Ridge" } as never;
-    expect(importResultText({ ways: [way], placeIds: [], existing: 0 })).toBe(
-      "“Ridge” is saved under Imports.",
-    );
     expect(
-      importResultText({ ways: [way], placeIds: ["a", "b"], existing: 3 }),
+      importResultText({ ways: [way], placeIds: [], existing: 0, bbox: null }),
+    ).toBe("“Ridge” is saved under Imports.");
+    expect(
+      importResultText({
+        ways: [way],
+        placeIds: ["a", "b"],
+        existing: 3,
+        bbox: null,
+      }),
     ).toBe("Imported 1 Way and 2 Places. 3 were already in your Places.");
-    expect(importResultText({ ways: [], placeIds: [], existing: 1 })).toBe(
-      "Nothing new to import. 1 was already in your Places.",
-    );
+    expect(
+      importResultText({ ways: [], placeIds: [], existing: 1, bbox: null }),
+    ).toBe("Nothing new to import. 1 was already in your Places.");
+  });
+});
+
+describe("createLiveImport", () => {
+  // Mutation: let claim() succeed while an import is held, or isLive() say yes
+  // for an id that has been released.
+  it("holds one import at a time and drops a late answer for a closed one", () => {
+    const live = createLiveImport();
+    expect(live.held()).toBe(false);
+    const first = live.claim();
+    expect(live.held()).toBe(true);
+    expect(live.isLive(first)).toBe(true);
+    live.release();
+    expect(live.isLive(first)).toBe(false);
+    const second = live.claim();
+    expect(second).not.toBe(first);
+    expect(live.isLive(first)).toBe(false);
+    expect(live.id()).toBe(second);
   });
 });
