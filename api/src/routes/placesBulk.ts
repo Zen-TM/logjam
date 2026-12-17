@@ -263,6 +263,15 @@ router.post(
           });
           continue;
         }
+        // Another type's place is never a merge target (ADR 0056); its own
+        // fields and its importKey's unique key are that type's.
+        if (target.placeTypeId !== placeTypeId) {
+          errors.push({
+            rowIndex: row.rowIndex,
+            message: say`A place can only merge into a place of the same type.`,
+          });
+          continue;
+        }
       }
       rowsAfterTargetCheck.push(row);
     }

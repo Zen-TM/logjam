@@ -138,11 +138,11 @@ export function useImportFlow({
 
   const begin = useCallback(
     async (uri: string, name: string) => {
-      if (live.held()) {
+      const id = live.tryClaim();
+      if (id === null) {
         report(t`Finish the import that is open first.`, "error");
         return;
       }
-      const id = live.claim();
       try {
         const preview = await readImportPreview(uri, name);
         const options = importOptions(preview.contents);

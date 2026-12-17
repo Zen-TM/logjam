@@ -334,19 +334,20 @@ describe("what the user is told", () => {
 });
 
 describe("createLiveImport", () => {
-  // Mutation: let claim() succeed while an import is held, or isLive() say yes
-  // for an id that has been released.
+  // Mutation: let tryClaim() hand out an id while an import is held, or isLive()
+  // say yes for an id that has been released.
   it("holds one import at a time and drops a late answer for a closed one", () => {
     const live = createLiveImport();
-    expect(live.held()).toBe(false);
-    const first = live.claim();
-    expect(live.held()).toBe(true);
-    expect(live.isLive(first)).toBe(true);
+    const first = live.tryClaim();
+    expect(first).not.toBeNull();
+    expect(live.tryClaim()).toBeNull();
+    expect(live.isLive(first as number)).toBe(true);
     live.release();
-    expect(live.isLive(first)).toBe(false);
-    const second = live.claim();
+    expect(live.isLive(first as number)).toBe(false);
+    const second = live.tryClaim();
+    expect(second).not.toBeNull();
     expect(second).not.toBe(first);
-    expect(live.isLive(first)).toBe(false);
+    expect(live.isLive(first as number)).toBe(false);
     expect(live.id()).toBe(second);
   });
 });

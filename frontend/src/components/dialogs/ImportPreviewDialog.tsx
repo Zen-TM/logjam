@@ -86,7 +86,7 @@ export default function ImportPreviewDialog({
 
   // A chip carries no note, so the hint says why one is off.
   const waysHint =
-    choice.waypoints === "none" && options.ways.length > 0
+    choice.waypoints === "none" && options.ways.includes("none")
       ? IMPORT_PREVIEW.waysKept
       : undefined;
   const waypointsHint =

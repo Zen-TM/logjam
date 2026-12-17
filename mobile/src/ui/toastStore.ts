@@ -84,13 +84,15 @@ export function createToastQueue() {
      * file…"), showing or waiting. Matched by the message object itself.
      */
     retract(message: ToastMessage) {
-      if (current?.message === message) {
+      const ended = current;
+      if (ended?.message === message) {
         current = waiting.shift() ?? null;
         emit();
+        ended.onDismissed();
         return;
       }
       const at = waiting.findIndex((held) => held.message === message);
-      if (at >= 0) waiting.splice(at, 1);
+      if (at >= 0) waiting.splice(at, 1)[0].onDismissed();
     },
     /** The showing toast ended (timer, ×, swipe, its action): the next one shows. */
     dismiss() {

@@ -113,6 +113,46 @@ describe("POST /places/bulk — idempotent import (fake auth = alice)", () => {
     );
   });
 
+  // Mutation that turns it red: drop the placeTypeId check on merge targets in
+  // placesBulk.ts; the row then folds a Marker into a canyon.
+  it("refuses a merge into a place of another type, row by row", async () => {
+    const run = Date.now();
+    const canyon = await request(API_URL)
+      .post("/places/bulk")
+      .set(AUTH)
+      .send({
+        placeTypeId: CANYON_TYPE_ID,
+        importBatchId: newBatch(),
+        rows: [placeRow(`IMP cross-type target ${run}`, -33.73, 150.33)],
+      });
+    expect(canyon.status).toBe(200);
+    const target = await prisma.place.findFirstOrThrow({
+      where: { ownerId: ALICE_ID, name: `IMP cross-type target ${run}` },
+    });
+
+    const res = await request(API_URL)
+      .post("/places/bulk")
+      .set(AUTH)
+      .send({
+        placeTypeId: MARKER_TYPE_ID,
+        importBatchId: newBatch(),
+        rows: [
+          {
+            data: {
+              name: `IMP cross-type row ${run}`,
+              latitude: -33.73,
+              longitude: 150.33,
+            },
+            resolution: { kind: "merge", placeId: target.id },
+          },
+        ],
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.merged).toBe(0);
+    expect(res.body.errors).toHaveLength(1);
+    expect(res.body.errors[0].rowIndex).toBe(0);
+  });
+
   it("respects mergePolicy on a conflicting field and unions null fields", async () => {
     const run = Date.now();
     // A pre-existing, manually-created place (no importKey, not batch-stamped).

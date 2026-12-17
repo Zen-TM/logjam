@@ -224,6 +224,19 @@ describe("the import preview", () => {
     expect(screen.queryByText(IMPORT_PREVIEW.onWayNeedsOne)).toBeNull();
   });
 
+  // Mutation: guard waysHint on `options.ways.length` rather than on the Ways
+  // having a "Don't import" chip; a lines-only file then says points are left out.
+  it("says why the Ways stay only when the file has points to leave out", async () => {
+    await openPreview(gpx(track("Ridge A", -33.1), track("Ridge B", -33.5)));
+    expect(screen.queryByText(IMPORT_PREVIEW.waysKept)).toBeNull();
+    cleanup();
+    await openPreview(TWO_TRACKS_AND_CAMPS);
+    expect(screen.queryByText(IMPORT_PREVIEW.waysKept)).toBeNull();
+    fireEvent.click(radio("As separate Places"));
+    fireEvent.click(screen.getAllByRole("radio", { name: "Don't import" })[1]);
+    expect(screen.getByText(IMPORT_PREVIEW.waysKept)).toBeTruthy();
+  });
+
   // Mutation: leave `open` true on the preview while the new-type flow is up.
   it("steps aside for the new Place type dialogs", async () => {
     await openPreview(gpx(wpt("Camp", -33.3)));

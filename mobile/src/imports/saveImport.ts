@@ -18,6 +18,7 @@ import {
   WAY_IMPORT,
 } from "@logjam/shared";
 
+import { unionBbox, type Bbox } from "../offline/artifactGroups";
 import { listMirrorPlaces } from "../sync/mirrorStore";
 import { createPlaceLocal, deletePlaceLocal } from "../sync/outbox";
 import {
@@ -115,21 +116,18 @@ export type ImportResult = {
 export function importBbox(
   boxes: readonly (readonly [number, number, number, number])[],
   points: readonly { latitude: number; longitude: number }[],
-): [number, number, number, number] | null {
-  const all = [
-    ...boxes,
+): Bbox | null {
+  return unionBbox([
+    ...boxes.map((box): Bbox => [...box]),
     ...points.map(
-      ({ latitude, longitude }) =>
-        [longitude, latitude, longitude, latitude] as const,
+      ({ latitude, longitude }): Bbox => [
+        longitude,
+        latitude,
+        longitude,
+        latitude,
+      ],
     ),
-  ];
-  if (all.length === 0) return null;
-  return [
-    Math.min(...all.map((box) => box[0])),
-    Math.min(...all.map((box) => box[1])),
-    Math.max(...all.map((box) => box[2])),
-    Math.max(...all.map((box) => box[3])),
-  ];
+  ]);
 }
 
 /**
@@ -232,9 +230,9 @@ export function createLiveImport() {
   let issued = 0;
   let current: number | null = null;
   return {
-    held: () => current !== null,
     id: () => current,
-    claim: () => (current = ++issued),
+    /** The new import's id, or null while another one holds the sheet. */
+    tryClaim: () => (current === null ? (current = ++issued) : null),
     release: () => {
       current = null;
     },
