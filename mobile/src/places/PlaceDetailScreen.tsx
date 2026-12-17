@@ -804,6 +804,8 @@ export function PlaceDetailScreen({
           offering it would be a 400 waiting to happen (`linkablePlaces`). */}
       <BottomSheet
         visible={linking}
+        // Search only: nothing typed to lose.
+        discard={null}
         onClose={() => setLinking(false)}
         title={t`Link a place`}
       >

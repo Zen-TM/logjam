@@ -45,6 +45,7 @@ import {
   type PlaceFilters,
   type PlaceSortKey,
   type RegionBbox,
+  abandonConfirm,
   PLACES_ADD,
   PLACES_ADD_ICON,
   PLACES_FILTER_SHEET,
@@ -925,6 +926,13 @@ export function PlacesScreen({
           new type's attributes follow in the same sheet. */}
       <BottomSheet
         visible={sheet === "placeTypeForm" || sheet === "typeAttributes"}
+        discard={
+          sheet === "typeAttributes"
+            ? typeAttributes.discard
+            : sheet === "placeTypeForm" && placeTypeForm.dirty
+              ? abandonConfirm("type", true)
+              : null
+        }
         onClose={
           sheet === "typeAttributes"
             ? typeAttributes.onClose

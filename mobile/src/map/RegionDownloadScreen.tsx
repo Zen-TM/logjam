@@ -942,6 +942,8 @@ export function RegionDownloadScreen({
           jobs carry. */}
       <BottomSheet
         visible={naming != null}
+        // Dismissing keeps the name typed so far (`closeNaming`): nothing to lose.
+        discard={null}
         onClose={closeNaming}
         onClosed={() => {
           if (!leaving.current) return;

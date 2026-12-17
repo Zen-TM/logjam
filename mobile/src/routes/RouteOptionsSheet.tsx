@@ -21,6 +21,7 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
+  abandonConfirm,
   messageFromError,
   copyAndRemoveOutcomeMessage,
   copyOutcomeMessage,
@@ -94,6 +95,7 @@ export function RouteOptionsSheet({
   // avoiding asymmetric verbs between the two surfaces.
   const [sharing, setSharing] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [renameDirty, setRenameDirty] = useState(false);
   const [showingStats, setShowingStats] = useState(false);
   const [linking, setLinking] = useState(false);
   const [copyMode, setCopyMode] = useState<"copy" | "copyAndRemove" | null>(
@@ -315,6 +317,8 @@ export function RouteOptionsSheet({
   return (
     <BottomSheet
       visible={visible}
+      // A rename is the one typed thing here; the verbs are choices.
+      discard={renaming && renameDirty ? abandonConfirm("name", false) : null}
       onClose={leaveSubMode ?? close}
       // The stats sub-mode keeps the route's own name: it is the same subject,
       // seen as numbers.
@@ -347,6 +351,7 @@ export function RouteOptionsSheet({
       ) : renaming && actions.rename ? (
         <View style={styles.body}>
           <RenameForm
+            onDirtyChange={setRenameDirty}
             initialName={route.name}
             onSubmit={(changed) => {
               if (!changed.name) {

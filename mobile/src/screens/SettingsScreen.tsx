@@ -24,6 +24,7 @@
 import { Fragment, useCallback, useState, type ReactNode } from "react";
 import { Text } from "react-native";
 import {
+  abandonConfirm,
   contractSectionKeys,
   isSystemFieldDef,
   listedAttributeDefs,
@@ -259,6 +260,17 @@ export function SettingsScreen({
       {/* One sheet, two modes (§6: never a second sheet — swap the content). */}
       <BottomSheet
         visible={sheet.kind !== "closed"}
+        // Only a form holds typed work; the lists and the attributes step
+        // (whose own form says so) back out without asking.
+        discard={
+          sheet.kind === "placeTypeForm" && placeTypeForm.dirty
+            ? abandonConfirm("type", sheet.editing === null)
+            : sheet.kind === "fieldForm" && fieldForm.dirty
+              ? abandonConfirm("attribute", sheet.editing === null)
+              : sheet.kind === "typeAttributes"
+                ? typeAttributes.discard
+                : null
+        }
         // Inside the form, a drag or a backdrop tap means "back to the list".
         onClose={() => {
           if (sheet.kind === "typeAttributes") {

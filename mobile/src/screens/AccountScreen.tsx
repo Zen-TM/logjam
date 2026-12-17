@@ -21,6 +21,7 @@ import {
 } from "react";
 import { Text, View } from "react-native";
 import {
+  abandonConfirm,
   ACCOUNT,
   ACCOUNT_DELETE_BODY,
   contractSectionKeys,
@@ -70,6 +71,7 @@ import {
   SectionHeader,
   TextField,
   Toast,
+  useReportDirty,
   type ToastMessage,
 } from "../ui";
 
@@ -229,6 +231,7 @@ function LinkedAccountScreen({
   const query = useApiQuery(fetchCurrentUser, t`Couldn't load your account.`);
   const online = useConnectivity() === "online";
   const [sheet, setSheet] = useState<SheetMode>("closed");
+  const [formDirty, setFormDirty] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const notify = useCallback(
     (text: string, tone: ToastMessage["tone"] = "done") => {
@@ -403,12 +406,20 @@ function LinkedAccountScreen({
 
       <BottomSheet
         visible={sheet !== "closed"}
+        // The username and the email are typed; the delete phrase is the
+        // confirmation itself, not work.
+        discard={
+          formDirty && (sheet === "username" || sheet === "email")
+            ? abandonConfirm(sheet, false)
+            : null
+        }
         onClose={() => setSheet("closed")}
         title={sheet === "closed" ? "" : SHEET_TITLE[sheet]}
       >
         {sheet === "username" ? (
           <UsernameForm
             current={user.username}
+            onDirtyChange={setFormDirty}
             onSaved={() => {
               query.refetch();
               setSheet("closed");
@@ -419,6 +430,7 @@ function LinkedAccountScreen({
         {sheet === "email" ? (
           <EmailForm
             current={user.email}
+            onDirtyChange={setFormDirty}
             onSaved={() => {
               query.refetch();
               setSheet("closed");
@@ -442,13 +454,16 @@ function LinkedAccountScreen({
 function UsernameForm({
   current,
   onSaved,
+  onDirtyChange,
 }: {
   current: string;
   onSaved: () => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const styles = useStyles();
 
   const [value, setValue] = useState(current);
+  useReportDirty(value !== current, onDirtyChange);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -518,15 +533,18 @@ async function accessToken(): Promise<string> {
 function EmailForm({
   current,
   onSaved,
+  onDirtyChange,
 }: {
   current: string;
   onSaved: () => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const styles = useStyles();
 
   const [step, setStep] = useState<"request" | "confirm">("request");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  useReportDirty(email !== "" || code !== "", onDirtyChange);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

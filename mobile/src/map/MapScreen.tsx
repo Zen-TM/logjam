@@ -310,6 +310,7 @@ import {
   TextField,
   Toast,
   toastQueue,
+  useReportDirty,
   type ToastMessage,
 } from "../ui";
 import { BASEMAP_THUMB_CREDIT } from "./BasemapThumb";
@@ -1139,6 +1140,7 @@ export function MapScreen({
   // margin below prefers it to the estimate.
   const [chipMeasured, setChipMeasured] = useState<number | null>(null);
   const [namingRoute, setNamingRoute] = useState(false);
+  const [routeNameDirty, setRouteNameDirty] = useState(false);
   const drawingRoute = routeDraft.active;
   /** The draft the map's taps belong to, or null when no tool is armed. */
   const activeDraft: RouteDraftHandle | null = drawingRoute
@@ -6043,6 +6045,9 @@ export function MapScreen({
           button to preserve map space. */}
       <BottomSheet
         visible={namingRoute}
+        discard={
+          routeNameDirty ? abandonConfirm("name", !editingRouteId) : null
+        }
         onClose={() => setNamingRoute(false)}
         title={t`Name this route`}
       >
@@ -6054,6 +6059,7 @@ export function MapScreen({
           }
           saving={savingRoute}
           onSubmit={(name) => void handleSaveRoute(name)}
+          onDirtyChange={setRouteNameDirty}
         />
       </BottomSheet>
 
@@ -6301,10 +6307,12 @@ function RouteNameForm({
   initialName,
   saving,
   onSubmit,
+  onDirtyChange,
 }: {
   initialName: string;
   saving: boolean;
   onSubmit: (name: string) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const styles = useStyles();
 
@@ -6330,6 +6338,8 @@ function RouteNameForm({
     }, 120);
     return () => clearInterval(timer);
   }, []);
+
+  useReportDirty(draft !== initialName, onDirtyChange);
 
   const trimmed = draft.trim();
   const tooLong = trimmed.length > ROUTE_NAME_MAX_LENGTH;
