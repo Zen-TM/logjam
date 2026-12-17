@@ -54,7 +54,7 @@ export type WaysChoice = "one" | "perTrack" | "none";
 export type WaypointsChoice = "places" | "onWay" | "none";
 export type ImportChoice = { ways: WaysChoice; waypoints: WaypointsChoice };
 
-/** What the preview offers. An empty list is a section the preview leaves out. */
+/** What the preview offers. A list of one or none is a section the preview leaves out: there is nothing to choose. */
 export type ImportOptions = {
   ways: WaysChoice[];
   waypoints: WaypointsChoice[];

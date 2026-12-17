@@ -27,6 +27,15 @@ describe("undoToastMessage", () => {
     ).toBe("Import undone — 2 places and 1 trip removed, 1 place restored.");
   });
 
+  // Mutation that turns it red: leave `ways` out of `nouns`, so Undo of a split
+  // import says nothing of the Ways it deleted.
+  it("names the Ways it deleted with the places", () => {
+    expect(
+      undoToastMessage({ ...none, deletedPlaces: 3, restoredPlaces: 1 }, 3),
+    ).toBe("Import undone — 3 Ways and 3 places removed, 1 place restored.");
+    expect(undoToastMessage(none, 1)).toBe("Import undone — 1 Way removed.");
+  });
+
   // Mutation that turns it red: swapping the singular and plural sentences.
   it("counts what it kept, singular and plural", () => {
     expect(

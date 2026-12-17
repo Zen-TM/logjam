@@ -124,7 +124,7 @@ export default function ImportPreviewDialog({
             {IMPORT_PREVIEW.lede(IMPORT_PREVIEW.holds(contents))}
           </p>
 
-          {options.ways.length > 0 && (
+          {options.ways.length > 1 && (
             <>
               <SectionHeader
                 title={IMPORT_PREVIEW.ways}
@@ -141,7 +141,7 @@ export default function ImportPreviewDialog({
             </>
           )}
 
-          {options.waypoints.length > 0 && (
+          {options.waypoints.length > 1 && (
             <>
               <SectionHeader
                 title={IMPORT_PREVIEW.points}
@@ -155,26 +155,26 @@ export default function ImportPreviewDialog({
                 hint={waypointsHint}
                 wrap
               />
-              {choice.waypoints === "places" && (
-                <Select
-                  label={IMPORT_PREVIEW.placeType}
-                  hint={IMPORT_PREVIEW.placeTypeHint}
-                  value={typeId}
-                  onChange={(event) =>
-                    event.target.value === NEW_TYPE
-                      ? setMakingType(true)
-                      : setTypeId(event.target.value)
-                  }
-                >
-                  {placeTypes.map((type) => (
-                    <option key={type.id} value={type.id}>
-                      {type.name}
-                    </option>
-                  ))}
-                  <option value={NEW_TYPE}>{t`New type…`}</option>
-                </Select>
-              )}
             </>
+          )}
+          {choice.waypoints === "places" && (
+            <Select
+              label={IMPORT_PREVIEW.placeType}
+              hint={IMPORT_PREVIEW.placeTypeHint}
+              value={typeId}
+              onChange={(event) =>
+                event.target.value === NEW_TYPE
+                  ? setMakingType(true)
+                  : setTypeId(event.target.value)
+              }
+            >
+              {placeTypes.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {type.name}
+                </option>
+              ))}
+              <option value={NEW_TYPE}>{t`New type…`}</option>
+            </Select>
           )}
 
           {saving && (

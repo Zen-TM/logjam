@@ -279,7 +279,8 @@ describe("the import preview", () => {
     expect(api.uploadMedia).not.toHaveBeenCalled();
   });
 
-  it("offers only the waypoints, as Places, for a file of points", async () => {
+  // Mutation: show the Points chips when "As separate Places" is the only one.
+  it("asks only the Place type for a file of points", async () => {
     const onWaypoints = vi.fn();
     await openPreview(gpx(wpt("Camp", -33.3), wpt("Spring", -33.4)), {
       onWaypoints,
@@ -287,7 +288,8 @@ describe("the import preview", () => {
     expect(
       screen.queryByRole("radiogroup", { name: "What the tracks become" }),
     ).toBeNull();
-    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    expect(screen.getByRole("combobox", { name: "Place type" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Import 2 Places" }));
     await waitFor(() => expect(onWaypoints).toHaveBeenCalledTimes(1));
     expect(api.uploadMedia).not.toHaveBeenCalled();

@@ -15,6 +15,7 @@ import {
   type ImportFileFormat,
 } from "./importSplit";
 import { IMPORT_PREVIEW } from "./contracts/ways";
+import { defaultPlaceMergePolicy, mergePlace } from "./mergePlace";
 import {
   IMPORT_ERRORS,
   parseGeoJson,
@@ -314,5 +315,30 @@ describe("planImport names", () => {
     for (const way of untitled.ways)
       expect(way.name.length).toBeLessThanOrEqual(200);
     expect(untitled.ways[1].name.endsWith(" 2")).toBe(true);
+  });
+});
+
+// Logjam GPS answers "Same as" by writing nothing, where Logjam Web sends the
+// point to the API's merge. That is the same result only while a point holds
+// nothing `mergePlace` would copy into the Place it matched.
+describe("a planned Place merged into the Place it matches", () => {
+  // Mutation that turns it red: give planImport's places a `notes` or
+  // `altNames` from the file.
+  it("leaves that Place as it was", () => {
+    const [point] = planImport(
+      contentsOf(0, 1),
+      { ways: "none", waypoints: "places" },
+      "f",
+    ).places;
+    // Empty but for what a merge never changes, so anything the point
+    // carried would land.
+    const existing = {
+      name: "Made-up Falls",
+      latitude: -33.4,
+      longitude: 150.4,
+    };
+    expect(mergePlace(existing, point, defaultPlaceMergePolicy([]))).toEqual(
+      mergePlace(existing, {}, defaultPlaceMergePolicy([])),
+    );
   });
 });

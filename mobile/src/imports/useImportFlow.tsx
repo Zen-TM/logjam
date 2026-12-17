@@ -343,7 +343,7 @@ export function useImportFlow({
     body = (
       <FormStack>
         <Text style={styles.hint}>{holds}</Text>
-        {waysOptions.length > 0 ? (
+        {waysOptions.length > 1 ? (
           <Field
             label={IMPORT_PREVIEW.ways}
             hint={
@@ -359,7 +359,7 @@ export function useImportFlow({
             />
           </Field>
         ) : null}
-        {pointsOptions.length > 0 ? (
+        {pointsOptions.length > 1 ? (
           <Field
             label={IMPORT_PREVIEW.points}
             hint={

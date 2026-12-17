@@ -300,6 +300,7 @@ function UnifiedImportDialog({
   const placesUndone = useRef<Awaited<ReturnType<typeof undoImport>> | null>(
     null,
   );
+  const waysUndone = useRef(0);
   const [error, setError] = useState<string | null>(null);
 
   // Step 1 (map) state
@@ -494,6 +495,7 @@ function UnifiedImportDialog({
     }
     batchIdRef.current = null;
     placesUndone.current = null;
+    waysUndone.current = 0;
     setRemainingWayIds([]);
     setStep("map");
     setShowingMergeSettings(false);
@@ -1309,9 +1311,10 @@ function UnifiedImportDialog({
       }
       await discardUploads(remainingWayIds, (id) => {
         waysChanged = true;
+        waysUndone.current += 1;
         setRemainingWayIds((left) => left.filter((other) => other !== id));
       });
-      toast.done(undoToastMessage(placesUndone.current));
+      toast.done(undoToastMessage(placesUndone.current, waysUndone.current));
       onClose();
     } catch (err) {
       console.error(err);

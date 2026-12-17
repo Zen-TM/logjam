@@ -97,6 +97,8 @@ export function resolvePlaces(
       reviewChoiceOf(decision, chosen[i]) === "new"
     )
       create.push(decision.place);
+    // "Same as" writes nothing: what Logjam Web's merge would leave of the
+    // matched Place (importSplit.test.ts).
     else existing += 1;
   });
   return { create, existing };
