@@ -220,8 +220,8 @@ describe("account-delete purge covers every notification type", () => {
 
   // The one declaration of which payload key names a person, read by this
   // purge and by a block (routes/blocks.ts). Mutation: delete an entry from
-  // OTHER_PERSON_KEY (or PLAN_PERSON_KEY), or change its key to one the
-  // creating file's payload does not hold.
+  // OTHER_PERSON_KEY (or PLAN_PERSON_KEY), or give one a key that no file
+  // creating that type mentions.
   it("every type naming a person has its payload key in the declaration", () => {
     const declared: Record<string, string> = {
       ...PLAN_PERSON_KEY,
@@ -236,7 +236,8 @@ describe("account-delete purge covers every notification type", () => {
     expect(PERSON_KEYS.sort()).toEqual(
       [...new Set(Object.values(declared))].sort(),
     );
-    // Each key is one a file creating that type writes.
+    // Each key is mentioned by a file creating that type: a typo'd key fails,
+    // a real key of the wrong type in the same file does not.
     const wrong = Object.entries(declared).filter(
       ([type, key]) =>
         !Object.entries(CREATION_SITES).some(

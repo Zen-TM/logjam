@@ -574,8 +574,6 @@ describe("GET /blocks and DELETE /blocks/:userId", () => {
     expect(asked.status).toBe(201);
   });
 
-  // Mutation: drop the `count === 0` check in DELETE /blocks/:userId (204 for
-  // someone who was never blocked).
   // Mutation: filter the `blocks` section of lib/dataExport.ts on `blockedId`
   // instead of `blockerId`: bob's export would name alice.
   it("exports the people the caller blocked and never who blocked them", async () => {
@@ -591,6 +589,8 @@ describe("GET /blocks and DELETE /blocks/:userId", () => {
     expect((await get(BOB_SUB, "/users/me/export")).body.blocks).toEqual([]);
   });
 
+  // Mutation: drop the `count === 0` check in DELETE /blocks/:userId (204 for
+  // someone who was never blocked).
   it("answers a person who was not blocked as a 404", async () => {
     const res = await request(API_URL)
       .delete(`/blocks/${BOB_ID}`)
