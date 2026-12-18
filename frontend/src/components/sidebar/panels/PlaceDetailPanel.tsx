@@ -561,9 +561,8 @@ function PlaceDetailPanel({
     }
   }
 
-  /** The sharer, as a name the report and block copy can use. */
-  const sharerName =
-    ownerUsername(friends, current.ownerId) ?? t`the person who shared this`;
+  /** The sharer, where the friends list still has them. */
+  const sharerName = ownerUsername(friends, current.ownerId);
 
   async function handleBlockOwner() {
     setBlocking(true);
