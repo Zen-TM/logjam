@@ -17,6 +17,9 @@ import {
   type ReactNode,
 } from "react";
 import {
+  BLOCK,
+  blockConfirm,
+  blockedMessage,
   asForeignFields,
   copyAndRemoveConfirm,
   defsForType,
@@ -97,6 +100,7 @@ import {
   getPlaceDetail,
   getPlaceShares,
   ownerUsername,
+  blockUser,
   updatePlace,
 } from "../../../placeUtils";
 import PlaceSlideshow from "../../media/PlaceSlideshow";
@@ -105,6 +109,7 @@ import PlacePicker from "../../common/PlacePicker";
 import { placeTypeLucideIcon } from "./placeTypeIcon";
 import { tripTypeLook } from "./tripTypeIcon";
 import { useShowOnMap } from "../showOnMap";
+import ReportDialog, { type ReportTarget } from "../../dialogs/ReportDialog";
 import { placeVerbEntries, type WebPlaceVerbId } from "./placeVerbMenu";
 import {
   Button,
@@ -197,6 +202,7 @@ function PlaceDetailPanel({
   friends,
   onRefetch,
   onRefetchShared,
+  onRefetchFriends,
   setSelectedPlaceID,
   onPickCoords,
   pickingCoords,
@@ -232,6 +238,7 @@ function PlaceDetailPanel({
   friends: TFriend[];
   onRefetch: () => void;
   onRefetchShared: () => void;
+  onRefetchFriends: () => void;
   setSelectedPlaceID: (id: string | null) => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   pickingCoords: boolean;
@@ -292,6 +299,11 @@ function PlaceDetailPanel({
   const [confirmCopyAndRemove, setConfirmCopyAndRemove] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // Report or block whoever shared this place, from the ⋯ menu of a place
+  // that is not the user's own.
+  const [reporting, setReporting] = useState<ReportTarget | null>(null);
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  const [blocking, setBlocking] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [addingWay, setAddingWay] = useState(false);
@@ -549,6 +561,29 @@ function PlaceDetailPanel({
     }
   }
 
+  /** The sharer, as a name the report and block copy can use. */
+  const sharerName =
+    ownerUsername(friends, current.ownerId) ?? t`the person who shared this`;
+
+  async function handleBlockOwner() {
+    setBlocking(true);
+    try {
+      await blockUser(current.ownerId);
+      setConfirmBlock(false);
+      // Everything they shared is gone, this place with it.
+      onRefetchShared();
+      onRefetchFriends();
+      setSelectedPlaceID(null);
+      onAfterDelete();
+      toast.done(blockedMessage(sharerName));
+    } catch (err) {
+      console.error(err);
+      toast.error(messageFromError(err, BLOCK.failed));
+    } finally {
+      setBlocking(false);
+    }
+  }
+
   async function handleRemoveShare() {
     setRemoving(true);
     try {
@@ -710,6 +745,13 @@ function PlaceDetailPanel({
     copyAndRemove: () => setConfirmCopyAndRemove(true),
     remove: () => setConfirmRemove(true),
     delete: () => setShowDeleteConfirm(true),
+    report: () =>
+      setReporting({
+        userId: current.ownerId,
+        username: sharerName,
+        item: { type: "place", id: current.id },
+      }),
+    blockOwner: () => setConfirmBlock(true),
   };
 
   const sharpenOff = sharpenUnavailable(sharpenFor(placesBounds([current])));
@@ -1334,6 +1376,15 @@ function PlaceDetailPanel({
         busy={removing}
         onConfirm={handleRemoveShare}
         onClose={() => setConfirmRemove(false)}
+      />
+
+      <ReportDialog target={reporting} onClose={() => setReporting(null)} />
+      <ConfirmDialog
+        open={confirmBlock}
+        copy={blockConfirm(sharerName)}
+        busy={blocking}
+        onConfirm={handleBlockOwner}
+        onClose={() => setConfirmBlock(false)}
       />
 
       <ConfirmDialog
