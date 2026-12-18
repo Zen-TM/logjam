@@ -39,9 +39,7 @@ export function isPlanPin(
 
 /** What opened plan mode: Show on map's params, replaced on each arrival. */
 export type PlanModeParam =
-  | { planId: string; nonce: number }
-  | null
-  | undefined;
+  { planId: string; nonce: number } | null | undefined;
 
 /**
  * Plan mode on the map. The plan shown is set by arriving for it, and cleared

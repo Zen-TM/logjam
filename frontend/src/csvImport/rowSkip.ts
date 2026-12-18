@@ -10,8 +10,7 @@ import { t } from "@logjam/shared";
 /** Why a row was dropped, kept as data: `skippedRowLine` turns it into one
  *  whole message, so no clause message sits in a hole of another. */
 export type DropReason =
-  | { kind: "name" }
-  | { kind: "latitude" | "longitude" | "date"; raw: string };
+  { kind: "name" } | { kind: "latitude" | "longitude" | "date"; raw: string };
 
 export function describeDroppedPlaceRow(args: {
   name: string;
