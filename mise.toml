@@ -1,8 +1,8 @@
 [tools]
 # 26: one Node for every toolchain — the api image, every workflow and the
-# @types/node pins. Guard: infra/scripts/check-node-version.py. The Lambda is
-# still nodejs22.x (nodejs26.x is an AWS public preview), and the guard checks
-# its types against that runtime instead (#229).
+# @types/node pins. Guard: infra/scripts/check-node-version.py. The Lambdas
+# follow AWS's runtimes, which can lag a Node release, so the guard checks
+# their types against lambda_cognito_email.tf's runtime instead.
 node = "26"
 python = "3.12"
 terraform = "1.13"
