@@ -70,7 +70,6 @@ export const BLOCK = {
 /** The list under Privacy and security. */
 export const BLOCKED_PEOPLE = {
   title: t`Blocked people`,
-  hint: t`They can't find you or send you a friend request.`,
   empty: t`You haven't blocked anyone.`,
   unblock: t`Unblock`,
   loadFailed: t`Couldn't load the people you've blocked.`,
