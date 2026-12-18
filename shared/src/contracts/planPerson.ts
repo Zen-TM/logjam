@@ -22,10 +22,7 @@ import {
 } from "./plans.js";
 
 export type PlanPersonActionId =
-  | PlanMemberVerbId
-  | "letIn"
-  | "turnDown"
-  | "cancelInvite";
+  PlanMemberVerbId | "letIn" | "turnDown" | "cancelInvite";
 
 export type PlanPersonAction = PlanVerb<PlanPersonActionId>;
 

@@ -7,8 +7,7 @@ import { mediaCategory } from "./media.js";
  * say "No route yet" about a place the other shows a route for.
  */
 export type PlaceRoute<R, M> =
-  | { kind: "drawn"; route: R }
-  | { kind: "file"; file: M };
+  { kind: "drawn"; route: R } | { kind: "file"; file: M };
 
 export function placeRoute<
   R extends { placeId: string | null },

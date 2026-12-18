@@ -14,8 +14,7 @@
 export type KitPlatform = "both" | "web" | "gps";
 
 export type KitEntry =
-  | { platform: "both" }
-  | { platform: "web" | "gps"; reason: string };
+  { platform: "both" } | { platform: "web" | "gps"; reason: string };
 
 const both: KitEntry = { platform: "both" };
 const web = (reason: string): KitEntry => ({ platform: "web", reason });

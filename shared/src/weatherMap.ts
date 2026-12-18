@@ -69,11 +69,7 @@ export const WEATHER_MAP = {
 
 export type WeatherFieldKey = "rain" | "temperature" | "wind" | "gusts";
 export type WeatherTotalKey =
-  | "rainPast168"
-  | "rainPast72"
-  | "rainPast24"
-  | "rainNext24"
-  | "rainNext72";
+  "rainPast168" | "rainPast72" | "rainPast24" | "rainNext24" | "rainNext72";
 export type WeatherLayerKey = WeatherFieldKey | WeatherTotalKey;
 
 /** `latest.json`: the run on the CDN now. */

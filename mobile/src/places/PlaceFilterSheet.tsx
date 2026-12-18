@@ -65,8 +65,7 @@ type DateTarget =
   | { attribute: Pick<ScopedCustomFieldDef, "key" | "label"> };
 
 type Mode =
-  | { kind: "main" }
-  | { kind: "date"; target: DateTarget; bound: 0 | 1 };
+  { kind: "main" } | { kind: "date"; target: DateTarget; bound: 0 | 1 };
 
 type Props = {
   visible: boolean;

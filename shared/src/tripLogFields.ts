@@ -54,11 +54,7 @@ export const ATTRIBUTE_NOUN = {
 export const ROUTE_NOUN = { one: t`Route`, many: t`Routes` } as const;
 
 export type TripLogCustomFieldType =
-  | "string"
-  | "integer"
-  | "float"
-  | "date"
-  | "boolean";
+  "string" | "integer" | "float" | "date" | "boolean";
 
 export type TripLogCustomFieldDef = {
   key: string;
