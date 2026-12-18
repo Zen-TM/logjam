@@ -106,6 +106,7 @@ function renderPanel(
       friends={[]}
       onRefetch={noop}
       onRefetchShared={noop}
+      onRefetchFriends={noop}
       setSelectedPlaceID={noop}
       onPickCoords={noop}
       pickingCoords={false}

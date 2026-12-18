@@ -44,6 +44,7 @@ globalThis.ResizeObserver = class {
 vi.mock("../../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../placeUtils")>()),
   updateUserPreferences: vi.fn(),
+  getBlockedUsers: vi.fn(async () => []),
 }));
 
 afterEach(() => {

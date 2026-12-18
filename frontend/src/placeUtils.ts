@@ -18,6 +18,8 @@ import type {
   TrackClimb,
   SharableEntityType,
   Language,
+  BlockedUser,
+  ReportRequest,
 } from "@logjam/shared";
 import {
   ELEVATION_TRACK_MAX_SAMPLES,
@@ -1723,6 +1725,23 @@ export function declineFriendRequest(friendshipId: string): Promise<void> {
 
 export function removeFriend(friendshipId: string): Promise<void> {
   return apiFetch<void>(`/friends/${friendshipId}`, { method: "DELETE" });
+}
+
+// Blocking and reporting another person (api/src/routes/blocks.ts, reports.ts).
+export function blockUser(userId: string): Promise<BlockedUser> {
+  return apiFetch<BlockedUser>("/blocks", { method: "POST", body: { userId } });
+}
+
+export function getBlockedUsers(): Promise<BlockedUser[]> {
+  return apiFetch<BlockedUser[]>("/blocks");
+}
+
+export function unblockUser(userId: string): Promise<void> {
+  return apiFetch<void>(`/blocks/${userId}`, { method: "DELETE" });
+}
+
+export function reportUser(report: ReportRequest): Promise<void> {
+  return apiFetch<void>("/reports", { method: "POST", body: report });
 }
 
 export function getLeaderboard(): Promise<LeaderboardResponse> {

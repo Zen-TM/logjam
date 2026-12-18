@@ -46,6 +46,7 @@ export * from "./nav.js";
 export * from "./ways.js";
 export * from "./inbox.js";
 export * from "./friends.js";
+export * from "./safety.js";
 export * from "./leaderboard.js";
 export * from "./settings.js";
 export * from "./account.js";
