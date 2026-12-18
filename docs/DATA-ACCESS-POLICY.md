@@ -23,7 +23,8 @@ To be unambiguous:
 
 > I will not read, use, share, or sell your data for personal gain, curiosity, or
 > any purpose other than operating, maintaining, and debugging Logjam on your
-> behalf.
+> behalf, and checking a report made about an account and enforcing the Terms of
+> Use.
 
 The controls on this page — least-privilege access, tamper-evident logging, and
 data minimisation — exist precisely so that this commitment is _accountable_
