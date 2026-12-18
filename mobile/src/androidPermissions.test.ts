@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // diffs `aapt2 dump permissions` against `android-permissions.expected`.
 //
 // Mutations that turn it red: change a name in app.json `blockedPermissions`,
-// in `BLOCKED_PERMISSIONS` of `plugins/withCameraCapture.js` or in
+// in `BLOCKED_PERMISSIONS` of `plugins/withCameraCapture.js` (drop READ_MEDIA_IMAGES) or in
 // `PERMISSION` of `plugins/withSensorLogging.js`; set `microphonePermission`
 // to a string for expo-image-picker or `isAccessMediaLocationEnabled` to true
 // for expo-media-library in app.json.
@@ -37,6 +37,11 @@ const MUST_BE_REMOVED = [
   "android.permission.SYSTEM_ALERT_WINDOW",
   "android.permission.VIBRATE",
   "android.permission.READ_MEDIA_AUDIO",
+  // Google Play's photo and video permissions policy: the system Photo Picker
+  // does "Choose from library", so the app may not hold these.
+  "android.permission.READ_MEDIA_IMAGES",
+  "android.permission.READ_MEDIA_VIDEO",
+  "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
   "android.permission.ACTIVITY_RECOGNITION",
   // expo-application, to ask Google Play how the app was installed.
   "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",

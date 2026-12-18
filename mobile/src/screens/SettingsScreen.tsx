@@ -72,12 +72,7 @@ import {
 
 /** The sub-pages, in the order someone goes looking for them. */
 export type SettingsPage =
-  | "display"
-  | "regions"
-  | "map"
-  | "notifications"
-  | "offline"
-  | "privacy";
+  "display" | "regions" | "map" | "notifications" | "offline" | "privacy";
 
 const copy = SETTINGS.copy;
 

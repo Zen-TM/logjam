@@ -37,12 +37,7 @@ export type MapControlSide = "right" | "left";
  * for people who always pick the same one.
  */
 export type LongPressAction =
-  | "ask"
-  | "waypoint"
-  | "navigate"
-  | "route"
-  | "measure"
-  | "place";
+  "ask" | "waypoint" | "navigate" | "route" | "measure" | "place";
 
 /** When the screen is held awake. Defaults to `off` — battery is a field resource. */
 export type KeepAwakeMode = "off" | "recording" | "map";
