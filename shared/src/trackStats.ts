@@ -153,11 +153,7 @@ export const ELEVATION_SMOOTHING_WINDOW = 5;
 export const DISTANCE_SMOOTHING_WINDOW = 5;
 
 export type FixRejection =
-  | "invalid"
-  | "inaccurate"
-  | "out-of-order"
-  | "too-close"
-  | "implausible";
+  "invalid" | "inaccurate" | "out-of-order" | "too-close" | "implausible";
 
 /**
  * Gate a platform fix before persisting it. `prev` is the last ACCEPTED point

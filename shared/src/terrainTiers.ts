@@ -268,8 +268,7 @@ export function claimMeets(
 
 /** The world tier's answer on a tile: its own archive. */
 export type TierAnswer<A extends RoutedTerrain> =
-  | TerrainTileAnswer<A>
-  | "world";
+  TerrainTileAnswer<A> | "world";
 
 /**
  * The one archive a `key` tile is read from where `region` is drawn over

@@ -67,10 +67,7 @@ import {
  * nobody else may overturn — see `resumeJobsPausedBy` in the queue.
  */
 export type PausedReason =
-  | "user"
-  | "connectivity"
-  | "background"
-  | "provider-backoff";
+  "user" | "connectivity" | "background" | "provider-backoff";
 
 export type RegionJobSpec = {
   /** uuid — also the MBTiles filename, and the artifact id on success. */

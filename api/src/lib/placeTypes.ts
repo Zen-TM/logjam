@@ -384,8 +384,7 @@ export async function updatePlaceType(
 }
 
 export type DeletePlaceTypeResult =
-  | { ok: true; removedDefs: number }
-  | { ok: false; placeCount: number };
+  { ok: true; removedDefs: number } | { ok: false; placeCount: number };
 
 /**
  * Delete a type the user owns.
