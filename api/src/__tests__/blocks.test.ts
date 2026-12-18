@@ -24,6 +24,12 @@ import {
   sweepToBaseline,
   takeSnapshot,
 } from "./_seedBaseline";
+import { seedId } from "../../prisma/seedIds";
+
+// alice's photo on the place she shares with bob, and bob's track on the one
+// he shares with alice (prisma/seed.ts).
+const ALICE_SHARED_PLACE_MEDIA_ID = seedId("4", 1);
+const BOB_SHARED_PLACE_MEDIA_ID = seedId("4", 5);
 
 // A block between two people, held against every way one of them sees the
 // other's data. The seed gives alice and bob a view of each other through
@@ -62,8 +68,8 @@ async function sees(
     place: string;
     route?: string;
     job?: string;
+    media: string;
     username: string;
-    file?: boolean;
   },
 ): Promise<Sees> {
   const [shared, place, friends, board, plan, inbox, notes, search, delta] =
@@ -79,6 +85,10 @@ async function sees(
       get(sub, "/sync/delta?cursor=").set(CLIENT),
     ]);
   const route = what.route ? await get(sub, `/routes/${what.route}`) : null;
+  const urls = await request(API_URL)
+    .post("/media/download-urls")
+    .set(as(sub))
+    .send({ ids: [what.media] });
   const jobs = what.job ? await get(sub, "/topo-jobs") : null;
   return {
     sharedPlaceList: shared.body.some(
@@ -108,6 +118,13 @@ async function sees(
     syncPlace: delta.body.changes.places.some(
       (p: { id: string }) => p.id === what.place,
     ),
+    mediaUrl: urls.body.items.some((m: { id: string }) => m.id === what.media),
+    syncMedia: delta.body.changes.media.some(
+      (m: { id: string }) => m.id === what.media,
+    ),
+    syncRoute: delta.body.changes.routes.some(
+      (r: { id: string }) => r.id === what.route,
+    ),
     syncFriendship: delta.body.changes.friendships.some(
       (f: { counterpart: { id: string } }) => f.counterpart.id === otherId,
     ),
@@ -118,9 +135,14 @@ const ALICE_VIEW_OF_BOB = {
   place: BOB_SHARED_PLACE_ID,
   route: BOB_SHARED_ROUTE_ID,
   job: BOB_SHARED_TOPO_JOB_ID,
+  media: BOB_SHARED_PLACE_MEDIA_ID,
   username: "bob",
 };
-const BOB_VIEW_OF_ALICE = { place: SHARED_PLACE_ID, username: "alice" };
+const BOB_VIEW_OF_ALICE = {
+  place: SHARED_PLACE_ID,
+  media: ALICE_SHARED_PLACE_MEDIA_ID,
+  username: "alice",
+};
 
 /** Notifications at rest, not through the read that hides stale ones. */
 async function notifiedAbout(holder: string, other: string): Promise<number> {
@@ -145,8 +167,9 @@ describe("the seed, before any block", () => {
   });
 
   // The control for everything below: if a read here sees nothing, a later
-  // "sees nothing" proves nothing. Mutation: change a read in `sees` to a path
-  // that 404s and this goes red.
+  // "sees nothing" proves nothing. Mutation: change a read in `sees` (the
+  // media download-urls id, or the delta's `changes.media`) to one that finds
+  // nothing and this goes red.
   it("shows alice what bob shares and bob what alice shares, on every path", async () => {
     const aliceSees = await sees(ALICE_SUB, BOB_ID, ALICE_VIEW_OF_BOB);
     expect(aliceSees).toMatchObject({
@@ -160,7 +183,10 @@ describe("the seed, before any block", () => {
       pendingFile: true,
       notifications: true,
       search: true,
+      mediaUrl: true,
       syncPlace: true,
+      syncMedia: true,
+      syncRoute: true,
       syncFriendship: true,
     });
     const bobSees = await sees(BOB_SUB, ALICE_ID, BOB_VIEW_OF_ALICE);
@@ -170,7 +196,9 @@ describe("the seed, before any block", () => {
       friendList: true,
       leaderboard: true,
       planMember: true,
+      mediaUrl: true,
       syncPlace: true,
+      syncMedia: true,
       syncFriendship: true,
     });
   });
@@ -223,7 +251,8 @@ describe("POST /blocks", () => {
   });
 
   // Mutation: write the tombstones for the shares but not for the friendship
-  // (lib/severPair.ts): the phone keeps the friend row.
+  // (lib/severPair.ts): the phone keeps the friend row; or drop the media ids
+  // from the place-share tombstone: the phone keeps the shared place's files.
   it("tells both phones to forget what went", async () => {
     await block(ALICE_SUB, BOB_ID);
     const pull = async (sub: string) => {
@@ -232,10 +261,16 @@ describe("POST /blocks", () => {
     };
     const alice = await pull(ALICE_SUB);
     expect(alice.map((t) => t.id)).toEqual(
-      expect.arrayContaining([BOB_SHARED_PLACE_ID, BOB_SHARED_ROUTE_ID]),
+      expect.arrayContaining([
+        BOB_SHARED_PLACE_ID,
+        BOB_SHARED_ROUTE_ID,
+        BOB_SHARED_PLACE_MEDIA_ID,
+      ]),
     );
     const bob = await pull(BOB_SUB);
-    expect(bob.map((t) => t.id)).toContain(SHARED_PLACE_ID);
+    expect(bob.map((t) => t.id)).toEqual(
+      expect.arrayContaining([SHARED_PLACE_ID, ALICE_SHARED_PLACE_MEDIA_ID]),
+    );
   });
 
   // Mutation: drop both the `blockedWithAny` read in requestOrAccept and the
@@ -322,6 +357,8 @@ describe("POST /blocks", () => {
     ).toBe(0);
   });
 
+  // Mutation: return early from POST /blocks when the row already exists
+  // (skipping the sever): the share made since stays.
   it("is a 200 when they were already blocked, and takes back what was shared since", async () => {
     await block(ALICE_SUB, BOB_ID);
     await prisma.placeShare.create({
@@ -338,6 +375,8 @@ describe("POST /blocks", () => {
     ).toBe(0);
   });
 
+  // Mutation: drop the `userId === user.id` check (a self-block row is made)
+  // or the `!target` check in POST /blocks (the foreign key fails as a 500).
   it("answers an unknown person as a 404 and yourself as a 400", async () => {
     expect((await block(ALICE_SUB, NONEXISTENT_ID)).status).toBe(404);
     expect((await block(ALICE_SUB, ALICE_ID)).status).toBe(400);
@@ -372,6 +411,8 @@ describe("plans", () => {
     expect(notes[0].payload).toMatchObject({ reason: "removed" });
   });
 
+  // Mutation: invert the `blocker.role === "leader"` choice in
+  // lib/blockPlans.ts: the member would remove their leader.
   it("takes the blocker out when they are only a member", async () => {
     const told = () =>
       prisma.notification.count({
@@ -386,6 +427,8 @@ describe("plans", () => {
     expect(await told()).toBe(toldBefore);
   });
 
+  // Mutation: drop the `blocker.status === "active"` arm in
+  // lib/blockPlans.ts: carol's request to bob's plan stays.
   it("drops a pending request to a plan the blocker is in", async () => {
     await block(BOB_SUB, CAROL_ID);
     expect(await members()).not.toContain(`${CAROL_ID}:requested`);
@@ -399,6 +442,49 @@ describe("plans", () => {
       .set(as(ALICE_SUB))
       .send({ username: "bob" });
     expect(res.status).toBe(404);
+  });
+
+  // Mutation: drop the `refuseBlockedJoiner` call from POST
+  // /plans/:planId/members: alice's invite names carol, whom bob (a member,
+  // not the inviter) has blocked, and the only check was alice's own.
+  it("will not invite someone a member, not the inviter, has blocked", async () => {
+    await block(BOB_SUB, CAROL_ID);
+    const unknown = await request(API_URL)
+      .post(`/plans/${SEED_PLAN_ID}/members`)
+      .set(as(ALICE_SUB))
+      .send({ username: "no-such-username" });
+    const res = await request(API_URL)
+      .post(`/plans/${SEED_PLAN_ID}/members`)
+      .set(as(ALICE_SUB))
+      .send({ username: "carol" });
+    expect(res.status).toBe(unknown.status);
+    expect(res.body.error).toBe(unknown.body.error);
+    expect(await members()).not.toContain(`${CAROL_ID}:invited`);
+  });
+
+  // Mutation: drop the `blockedWithAny` check from GET /plans/:planId/preview:
+  // carol, invited before bob blocked her, would read the plan's members and
+  // sections.
+  it("hides a plan's preview from an invitee a member has blocked", async () => {
+    await prisma.tripPlanMember.deleteMany({
+      where: { planId: SEED_PLAN_ID, userId: CAROL_ID },
+    });
+    await prisma.tripPlanMember.create({
+      data: {
+        planId: SEED_PLAN_ID,
+        userId: CAROL_ID,
+        role: "member",
+        status: "invited",
+        invitedById: ALICE_ID,
+      },
+    });
+    const preview = () => get(CAROL_SUB, `/plans/${SEED_PLAN_ID}/preview`);
+    // The control: before the block the invitee reads it.
+    expect((await preview()).status).toBe(200);
+    await prisma.userBlock.create({
+      data: { blockerId: BOB_ID, blockedId: CAROL_ID },
+    });
+    expect((await preview()).status).toBe(404);
   });
 
   // Mutation: drop `refuseBlockedJoiner` from `joinInvited`
@@ -442,6 +528,8 @@ describe("plans", () => {
 });
 
 describe("GET /blocks and DELETE /blocks/:userId", () => {
+  // Mutation: filter GET /blocks on `blockedId` instead of `blockerId`: bob
+  // would see who blocked him.
   it("lists only the people the caller blocked, never who blocked them", async () => {
     await block(ALICE_SUB, BOB_ID);
     const mine = await get(ALICE_SUB, "/blocks");
@@ -486,6 +574,23 @@ describe("GET /blocks and DELETE /blocks/:userId", () => {
     expect(asked.status).toBe(201);
   });
 
+  // Mutation: drop the `count === 0` check in DELETE /blocks/:userId (204 for
+  // someone who was never blocked).
+  // Mutation: filter the `blocks` section of lib/dataExport.ts on `blockedId`
+  // instead of `blockerId`: bob's export would name alice.
+  it("exports the people the caller blocked and never who blocked them", async () => {
+    await block(ALICE_SUB, BOB_ID);
+    const mine = await get(ALICE_SUB, "/users/me/export");
+    expect(mine.status).toBe(200);
+    expect(mine.body.blocks).toHaveLength(1);
+    expect(mine.body.blocks[0].blocked).toEqual({
+      id: BOB_ID,
+      username: "bob",
+    });
+    expect(JSON.stringify(mine.body.blocks)).not.toContain("@");
+    expect((await get(BOB_SUB, "/users/me/export")).body.blocks).toEqual([]);
+  });
+
   it("answers a person who was not blocked as a 404", async () => {
     const res = await request(API_URL)
       .delete(`/blocks/${BOB_ID}`)
@@ -493,10 +598,12 @@ describe("GET /blocks and DELETE /blocks/:userId", () => {
     expect(res.status).toBe(404);
   });
 
+  // Mutation: look the row up by `blockedId` alone in DELETE /blocks/:userId:
+  // bob's request would remove alice's block of bob.
   it("only ever removes the caller's own block", async () => {
     await block(ALICE_SUB, BOB_ID);
     const res = await request(API_URL)
-      .delete(`/blocks/${ALICE_ID}`)
+      .delete(`/blocks/${BOB_ID}`)
       .set(as(BOB_SUB));
     expect(res.status).toBe(404);
     expect(await prisma.userBlock.count()).toBe(1);

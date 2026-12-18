@@ -13,23 +13,12 @@ import { AppError, malformed } from "../middleware/errorHandler";
 import { getParam } from "../lib/getParam";
 import { resolveUser } from "../lib/resolveUser";
 import { lockPair } from "../lib/blocks";
+import { PERSON_KEYS } from "../lib/notificationPersonKey";
 import { severPair } from "../lib/severPair";
 import { severPlansBetween } from "../lib/blockPlans";
 import { logger } from "../lib/logger";
 
 const router = Router();
-
-/** Every notification payload key that names another person. A block deletes
- *  what each of the pair holds that names the other. */
-const PERSON_KEYS = [
-  "sharedById",
-  "sentById",
-  "acceptedById",
-  "requesterId",
-  "invitedById",
-  "approvedById",
-  "memberId",
-];
 
 function noOne(): AppError {
   return new AppError(404, say`Couldn't find that person.`);

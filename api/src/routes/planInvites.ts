@@ -32,6 +32,7 @@ import {
 } from "../middleware/rateLimit";
 import { getParam } from "../lib/getParam";
 import { blockedWithAny } from "../lib/blocks";
+import { refuseBlockedJoiner } from "../lib/blockPlans";
 import { resolveUser } from "../lib/resolveUser";
 import {
   hashFriendInviteToken,
@@ -246,6 +247,8 @@ async function request(
         ? invalidLink()
         : err;
     });
+    // A block with any active member, not only a leader, is the dead link.
+    await refuseBlockedJoiner(tx, planId, userId, invalidLink());
     const invite = await tx.tripPlanInvite.findFirst({
       where: {
         tokenHash,

@@ -110,8 +110,8 @@ describe("one friendship per pair", () => {
   });
 
   // Mutation that turns it red: pass `userIds: []` to the
-  // friendshipDeleteTombstones call in DELETE /friends/:id (routes/friends.ts),
-  // or skip its writeTombstones call.
+  // friendshipDeleteTombstones call in lib/severPair.ts (which DELETE
+  // /friends/:id and POST /blocks both run), or skip its writeTombstones call.
   it("unfriending tombstones the edge for both people, and the places shared across it", async () => {
     const friendship = await prisma.friendship.create({
       data: { requesterId: BOB_ID, addresseeId: CAROL_ID, status: "accepted" },
