@@ -41,6 +41,7 @@ import {
   unavailableReasonText,
 } from "../../auth/capabilities";
 import { useConnectivity } from "../../map/connectivity";
+import { BlockedPeopleSection } from "../../safety/BlockedPeopleSection";
 
 import {
   isAppLockEnabled,
@@ -279,6 +280,9 @@ export function PrivacySettingsScreen() {
           }
           onToggle={toggleLeaderboard}
         />
+
+        {/* Only a linked account has anyone to have blocked. */}
+        {isGuest || !online ? null : <BlockedPeopleSection notify={notify} />}
 
         <SectionHeader title={t`What's on this phone`} />
         <Text style={styles.note}>

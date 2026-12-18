@@ -31,6 +31,10 @@ import {
 } from "react";
 import { ActivityIndicator, Share, Text, View } from "react-native";
 import {
+  abandonConfirm,
+  BLOCK,
+  blockConfirm,
+  blockedMessage,
   contractSectionKeys,
   friendInviteMessage,
   friendInviteUrl,
@@ -45,6 +49,7 @@ import {
   friendVerb,
   LEADERBOARD_SETTING,
   leaderboardButtonLabel,
+  REPORT,
   selfStanding,
   type LeaderboardResponse,
   messageFromError,
@@ -56,6 +61,7 @@ import {
 
 import {
   acceptFriendRequest,
+  blockUser,
   createFriendInvite,
   declineFriendRequest,
   getFriendInvites,
@@ -99,6 +105,7 @@ import {
   mergeScrollProps,
   useRefreshFromTop,
 } from "../ui";
+import { ReportForm } from "../safety/ReportForm";
 import { UserSearch } from "./UserSearch";
 
 type Bucket = FriendsBucket;
@@ -111,8 +118,20 @@ const copy = FRIENDS.copy;
  * reaching into your account, which is the same idea (shared/DESIGN.md §8).
  */
 type FriendItem =
-  | { kind: "friend"; key: string; username: string; friendshipId: string }
-  | { kind: "request"; key: string; username: string; requestId: string };
+  | {
+      kind: "friend";
+      key: string;
+      userId: string;
+      username: string;
+      friendshipId: string;
+    }
+  | {
+      kind: "request";
+      key: string;
+      userId: string;
+      username: string;
+      requestId: string;
+    };
 
 export function FriendsScreen({
   onBack,
@@ -151,6 +170,10 @@ export function FriendsScreen({
   const [bucket, setBucket] = useState<Bucket>("all");
   const [addOpen, setAddOpen] = useState(false);
   const [menuItem, setMenuItem] = useState<FriendItem | null>(null);
+  // The menu's one sub-mode: the report form (a second sheet over the first is
+  // never opened, DESIGN.md §4).
+  const [reporting, setReporting] = useState(false);
+  const [reportDirty, setReportDirty] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const notify = useCallback(
     (text: string, tone: ToastMessage["tone"] = "done") => {
@@ -270,7 +293,24 @@ export function FriendsScreen({
     },
     [onOpenShares],
   );
-  const openMenu = useCallback((item: FriendItem) => setMenuItem(item), []);
+  const openMenu = useCallback((item: FriendItem) => {
+    setReporting(false);
+    setMenuItem(item);
+  }, []);
+  // Block asks first: it ends the friendship and every share, both ways.
+  const confirmBlock = useCallback(
+    async (item: FriendItem) => {
+      setMenuItem(null);
+      if (!(await confirm(blockConfirm(item.username)))) return;
+      void runAction(
+        item.kind === "friend" ? item.friendshipId : item.requestId,
+        () => blockUser(item.userId),
+        BLOCK.failed,
+        blockedMessage(item.username),
+      );
+    },
+    [runAction],
+  );
   // The same two answers, words and decline question as the Inbox row.
   const answerRequest = useCallback(
     (
@@ -318,12 +358,14 @@ export function FriendsScreen({
     const requestItems: FriendItem[] = requests.map((request) => ({
       kind: "request",
       key: `request:${request.id}`,
+      userId: request.requester.id,
       username: request.requester.username,
       requestId: request.id,
     }));
     const friendItems: FriendItem[] = (friends ?? []).map((friend) => ({
       kind: "friend",
       key: `friend:${friend.friendshipId}`,
+      userId: friend.id,
       username: friend.username,
       friendshipId: friend.friendshipId,
     }));
@@ -489,6 +531,7 @@ export function FriendsScreen({
         visible={addOpen}
         onClose={() => setAddOpen(false)}
         title={copy.addTitle}
+        discard={null}
       >
         <AddFriendBody
           open={addOpen}
@@ -497,31 +540,61 @@ export function FriendsScreen({
         />
       </BottomSheet>
 
-      {/* Per-row actions, titled with the username (DESIGN.md). */}
+      {/* Per-row actions, titled with the username (DESIGN.md). Report is a
+          sub-mode of this sheet. */}
       <BottomSheet
         visible={menuItem !== null}
-        onClose={() => setMenuItem(null)}
-        title={menuItem?.username ?? ""}
+        onClose={() => (reporting ? setReporting(false) : setMenuItem(null))}
+        title={reporting ? REPORT.title : (menuItem?.username ?? "")}
+        onBack={reporting ? () => setReporting(false) : undefined}
+        discard={
+          reporting && reportDirty ? abandonConfirm(t`report`, true) : null
+        }
       >
-        {menuItem?.kind === "friend" ? (
+        {menuItem && reporting ? (
+          <ReportForm
+            target={{ userId: menuItem.userId, username: menuItem.username }}
+            onDirtyChange={setReportDirty}
+            onSent={() => {
+              setMenuItem(null);
+              setReporting(false);
+              notify(REPORT.thanks);
+            }}
+          />
+        ) : menuItem ? (
           <View style={styles.menuBody}>
+            {menuItem.kind === "friend" ? (
+              <>
+                <Row
+                  icon={friendVerb("shares").icon}
+                  title={friendVerb("shares").label}
+                  onPress={() => {
+                    const friend = menuItem;
+                    setMenuItem(null);
+                    onOpenShares({
+                      friendshipId: friend.friendshipId,
+                      username: friend.username,
+                    });
+                  }}
+                />
+                <Row
+                  icon={friendVerb("remove").icon}
+                  hue={theme.warning}
+                  title={friendVerb("remove").label}
+                  onPress={() => confirmRemove(menuItem)}
+                />
+              </>
+            ) : null}
             <Row
-              icon={friendVerb("shares").icon}
-              title={friendVerb("shares").label}
-              onPress={() => {
-                const friend = menuItem;
-                setMenuItem(null);
-                onOpenShares({
-                  friendshipId: friend.friendshipId,
-                  username: friend.username,
-                });
-              }}
+              icon={friendVerb("report").icon}
+              title={friendVerb("report").label}
+              onPress={() => setReporting(true)}
             />
             <Row
-              icon={friendVerb("remove").icon}
+              icon={friendVerb("block").icon}
               hue={theme.warning}
-              title={friendVerb("remove").label}
-              onPress={() => confirmRemove(menuItem)}
+              title={friendVerb("block").label}
+              onPress={() => void confirmBlock(menuItem)}
             />
           </View>
         ) : null}
@@ -574,6 +647,13 @@ const FriendRow = memo(function FriendRow({
           onPress: () => onAnswer(item, action),
         }))}
         disabled={busy}
+        right={
+          <IconButton
+            icon="overflow"
+            accessibilityLabel={t`Actions for ${item.username}`}
+            onPress={() => onMenu(item)}
+          />
+        }
       />
     );
   }
