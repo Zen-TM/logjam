@@ -645,7 +645,7 @@ describe("a trip's verbs", () => {
     expect(tripVerbs("page").map((verb) => verb.id)).toEqual(row.slice(1));
   });
 
-  it("marks only Delete and Block the owner destructive, below the rule", () => {
+  it("marks only Delete destructive, below the rule", () => {
     const verbs = tripVerbs("row");
     expect(verbs.filter((verb) => verb.danger).map((verb) => verb.id)).toEqual([
       "delete",
@@ -746,7 +746,7 @@ describe("the inbox", () => {
     ).toEqual(["clearRead"]);
   });
 
-  it("marks only Delete and Block the owner destructive, below the rule", () => {
+  it("marks only Delete destructive, below the rule", () => {
     const danger = NOTIFICATION_VERBS.filter(
       (verb) => "danger" in verb && verb.danger,
     );

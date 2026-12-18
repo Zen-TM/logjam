@@ -267,12 +267,15 @@ export function PlaceOptionsSheet({
     close();
     if (!(await confirm(blockConfirm(ownerName)))) return;
     blockUser(owner)
-      .then(async () => {
-        // The server has ended every share between the two, so drop this
-        // place now rather than leave it on screen until the next pull.
-        await dropSharedPlaceLocally(place.id);
+      .then(() => {
         onInfo(blockedMessage(ownerName));
         onGone?.();
+        // The server has ended every share between the two, so drop this
+        // place now rather than leave it on screen until the next pull. Its
+        // own catch: the block has happened, and the pull drops it anyway.
+        dropSharedPlaceLocally(place.id).catch((err: unknown) =>
+          console.error(err),
+        );
         // The owner's other places leave on the pull.
         void requestSync().catch((err: unknown) => console.error(err));
       })

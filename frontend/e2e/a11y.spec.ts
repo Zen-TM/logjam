@@ -391,7 +391,10 @@ test.describe("desktop", () => {
     await openApp(page);
     await page.getByRole("button", { name: "Friends", exact: true }).click();
     const aside = page.locator("aside");
-    await aside.getByRole("button", { name: "Actions for bob" }).click();
+    const actions = aside.getByRole("button", { name: "Actions for bob" });
+    // The friends list loads slowly on a cold stack, as in the case above.
+    await expect(actions).toBeVisible({ timeout: 15_000 });
+    await actions.click();
     await expectNoViolations(page, "[role='menu']");
     await page.getByRole("menuitem", { name: "Report", exact: true }).click();
     const dialog = page.locator("dialog[open]");

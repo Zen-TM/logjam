@@ -1,6 +1,6 @@
-// Reporting another person, drawn INSIDE an already-open sheet as a mode of it
-// (mobile/DESIGN.md §4): the friend's menu and a shared place's options each
-// swap to this and back. The API emails the report to the maintainer and
+// Reporting another person, drawn in a sheet: a mode of the friend's menu and
+// of a shared place's options, which swap to this and back (mobile/DESIGN.md
+// §4), and the Blocked people list's own sheet. The API emails the report to the maintainer and
 // stores nothing (api/src/routes/reports.ts), so the note lives in this form
 // and in the request, nowhere else.
 import { useState } from "react";
