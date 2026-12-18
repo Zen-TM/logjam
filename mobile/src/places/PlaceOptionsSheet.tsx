@@ -46,7 +46,10 @@ import { BottomSheet, closedSheet, confirm, Row } from "../ui";
 import { blockUser, getFriends } from "../api/friends";
 import { useApiQuery } from "../api/queries";
 import { ReportForm } from "../safety/ReportForm";
-import { removeSharedPlace } from "../sharing/removeShare";
+import {
+  dropSharedPlaceLocally,
+  removeSharedPlace,
+} from "../sharing/removeShare";
 import { useCopyPanel } from "../sharing/CopySheet";
 import {
   copyShared,
@@ -74,6 +77,8 @@ const NEEDS_CONNECTION: ReadonlySet<GpsPlaceVerbId> = new Set([
   "copy",
   "copyAndRemove",
   "remove",
+  "report",
+  "blockOwner",
 ]);
 
 export function PlaceOptionsSheet({
@@ -152,9 +157,10 @@ export function PlaceOptionsSheet({
   // same reason sharing is one: the copy panel has a photos switch to draw and
   // §6 says swap the content, never stack a sheet on a sheet.
   //
-  // No owner USERNAME here — a mirrored place carries an `ownerId` and no name
-  // (`removeShareConfirm`'s own note) — so the confirms fall back to "the
-  // owner" themselves, rather than this sheet inventing a lookup for one line.
+  // A mirrored place carries an `ownerId` and no name
+  // (`removeShareConfirm`'s own note), so the copy and remove confirms fall
+  // back to "the owner" themselves; only Report and Block read the name, from
+  // the friends list below, because they name the person they act on.
   const [copyMode, setCopyMode] = useState<"copy" | "copyAndRemove" | null>(
     null,
   );
@@ -199,8 +205,8 @@ export function PlaceOptionsSheet({
     active: copyMode !== null,
     targets: copyTargets,
     mode: copyMode ?? "copy",
-    // No username reaches a mirrored row, so the confirms spell their own
-    // fallback — in both sentence positions. Passing "the owner" here would
+    // The owner's name is read only for Report and Block (`ownerName`), so
+    // these confirms spell their own fallback — in both sentence positions. Passing "the owner" here would
     // put a lowercase word at the start of a sentence on the device.
     friendName: null,
     busy: copyBusy,
@@ -261,9 +267,13 @@ export function PlaceOptionsSheet({
     close();
     if (!(await confirm(blockConfirm(ownerName)))) return;
     blockUser(owner)
-      .then(() => {
+      .then(async () => {
+        // The server has ended every share between the two, so drop this
+        // place now rather than leave it on screen until the next pull.
+        await dropSharedPlaceLocally(place.id);
         onInfo(blockedMessage(ownerName));
         onGone?.();
+        // The owner's other places leave on the pull.
         void requestSync().catch((err: unknown) => console.error(err));
       })
       .catch((err: unknown) => {
@@ -443,8 +453,8 @@ export function PlaceOptionsSheet({
               ) : null}
               <Row
                 icon={verb.icon}
-                // Only Delete wears the warning: removing a share destroys
-                // nothing.
+                // Delete and Block the owner wear the warning; removing a
+                // share destroys nothing.
                 hue={verb.danger ? theme.warning : undefined}
                 title={verb.label}
                 {...(NEEDS_CONNECTION.has(verb.id) ? shareRowProps : {})}

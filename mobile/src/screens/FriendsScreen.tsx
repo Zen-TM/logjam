@@ -106,6 +106,7 @@ import {
   useRefreshFromTop,
 } from "../ui";
 import { ReportForm } from "../safety/ReportForm";
+import { requestSync } from "../sync/syncEngine";
 import { UserSearch } from "./UserSearch";
 
 type Bucket = FriendsBucket;
@@ -304,7 +305,12 @@ export function FriendsScreen({
       if (!(await confirm(blockConfirm(item.username)))) return;
       void runAction(
         item.kind === "friend" ? item.friendshipId : item.requestId,
-        () => blockUser(item.userId),
+        async () => {
+          await blockUser(item.userId);
+          // The blocked person's shares end on the server; the pull drops
+          // their places from this phone.
+          void requestSync().catch((err: unknown) => console.error(err));
+        },
         BLOCK.failed,
         blockedMessage(item.username),
       );

@@ -25,6 +25,7 @@
 import { useCallback, useState } from "react";
 import { Text } from "react-native";
 import {
+  BLOCKED_PEOPLE,
   COPY_MEDIA_SETTING,
   LEADERBOARD_SETTING,
   messageFromError,
@@ -200,6 +201,7 @@ export function PrivacySettingsScreen() {
   }, [copyMedia, notify]);
   // Both account rows are dead for the same reasons (guest, offline, no answer).
   const serverPrefs = capabilityStatus("serverPrefs", accountState, online);
+  const friends = capabilityStatus("friends", accountState, online);
   const leaderboardBlocked: string | undefined =
     serverPrefs.status === "unavailable"
       ? unavailableReasonText(serverPrefs.reason)
@@ -282,7 +284,16 @@ export function PrivacySettingsScreen() {
         />
 
         {/* Only a linked account has anyone to have blocked. */}
-        {isGuest || !online ? null : <BlockedPeopleSection notify={notify} />}
+        {friends.status === "unavailable" ? (
+          <>
+            <SectionHeader title={BLOCKED_PEOPLE.title} />
+            <Text style={styles.note}>
+              {unavailableReasonText(friends.reason)}
+            </Text>
+          </>
+        ) : (
+          <BlockedPeopleSection notify={notify} />
+        )}
 
         <SectionHeader title={t`What's on this phone`} />
         <Text style={styles.note}>

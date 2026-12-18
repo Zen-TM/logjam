@@ -52,7 +52,7 @@ export function blockConfirm(username: string | null): ConfirmCopy {
   const who = whoever(username);
   return {
     confirmTitle: t`Block ${who}?`,
-    confirmBody: t`You stop being friends, and everything you share with each other stops being shared, both ways. They can't find you or send you a friend request, and aren't told. You can unblock ${who} in Settings, but sharing does not come back.`,
+    confirmBody: t`You stop being friends, and everything you share with each other stops being shared, both ways. If you're both in a trip plan, one of you leaves it: them if you lead it, otherwise you. What that person added stays. They can't find you or send you a friend request, and aren't told. You can unblock ${who} in Settings, but sharing does not come back.`,
     confirmLabel: t`Block`,
     tone: "destructive",
     icon: "block",

@@ -136,6 +136,7 @@ export const PLACE_VERBS = [
     icon: "block",
     label: t`Block the owner`,
     for: "sharee",
+    danger: true,
   },
 ] as const satisfies readonly VerbDeclaration[];
 

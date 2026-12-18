@@ -37,6 +37,8 @@ describe("the copy where no name is known", () => {
     expect(copy.confirmTitle).toBe("Block this person?");
     expect(copy.confirmBody).not.toMatch(/null|undefined/);
     expect(copy.confirmBody).toContain("unblock this person");
+    // Mutation: drop the trip plan sentence from the body in `blockConfirm`.
+    expect(copy.confirmBody).toContain("If you're both in a trip plan");
     expect(reportAbout(null, "place")).toBe(
       "About a place this person shared with you.",
     );

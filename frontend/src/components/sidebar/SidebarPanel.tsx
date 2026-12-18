@@ -552,6 +552,7 @@ function SidebarPanel({
               onRefetch={onRefetch}
               onRefetchShared={onRefetchShared}
               onRefetchFriends={onRefetchFriends}
+              onRefetchNotifications={onRefetchNotifications}
               setSelectedPlaceID={setSelectedPlaceID}
               onPickCoords={onPickCoords}
               pickingCoords={pickingCoords}

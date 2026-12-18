@@ -86,7 +86,27 @@ describe("reporting a person", () => {
     expect(toast.done).toHaveBeenCalledWith(REPORT.thanks);
   });
 
-  // Mutation: close and thank on a refused send.
+  // Mutation: pass `onClose` instead of `requestClose` to the Cancel button
+  // in ReportDialog.tsx, and a typed note is thrown away without asking.
+  it("asks before Cancel throws a typed note away", async () => {
+    const onClose = vi.fn();
+    render(
+      <ReportDialog
+        target={{ userId: "b1", username: "bob" }}
+        onClose={onClose}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(REPORT.noteLabel), {
+      target: { value: "rude" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(await screen.findByText("Discard this report?")).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  // Mutation: close and thank on a refused send, or show the failure as a
+  // toast instead of the banner above the submit.
   it("stays open and says so when the send fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(reportUser).mockRejectedValueOnce(new Error("no"));
@@ -99,10 +119,18 @@ describe("reporting a person", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: REPORT.send }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      REPORT.failed,
+    );
+    expect(toast.error).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(toast.done).not.toHaveBeenCalled();
     expect(vi.mocked(reportUser).mock.calls[0][0]).toEqual({ userId: "b1" });
+
+    // The next send clears it: the banner is about the last attempt only.
+    fireEvent.click(screen.getByRole("button", { name: REPORT.send }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
@@ -116,6 +144,17 @@ describe("the blocked people list", () => {
 
     await waitFor(() => expect(unblockUser).toHaveBeenCalledWith("b1"));
     expect(await screen.findByText(BLOCKED_PEOPLE.empty)).toBeTruthy();
+  });
+
+  // Mutation: drop the Report button, or send `item` or another id.
+  it("reports a blocked person alone, from their row", async () => {
+    render(<BlockedPeopleList />);
+    fireEvent.click(await screen.findByRole("button", { name: "Report" }));
+    fireEvent.click(await screen.findByRole("button", { name: REPORT.send }));
+
+    await waitFor(() =>
+      expect(reportUser).toHaveBeenCalledWith({ userId: "b1" }),
+    );
   });
 
   it("says when nobody is blocked", async () => {

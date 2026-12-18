@@ -81,6 +81,7 @@ function renderPlace(place: TPlace, defs: ScopedCustomFieldDef[] = []) {
       onRefetch={noop}
       onRefetchShared={noop}
       onRefetchFriends={noop}
+      onRefetchNotifications={noop}
       setSelectedPlaceID={noop}
       onPickCoords={noop}
       pickingCoords={false}

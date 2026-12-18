@@ -203,6 +203,7 @@ function PlaceDetailPanel({
   onRefetch,
   onRefetchShared,
   onRefetchFriends,
+  onRefetchNotifications,
   setSelectedPlaceID,
   onPickCoords,
   pickingCoords,
@@ -239,6 +240,8 @@ function PlaceDetailPanel({
   onRefetch: () => void;
   onRefetchShared: () => void;
   onRefetchFriends: () => void;
+  /** Blocking someone clears the invites and requests between you. */
+  onRefetchNotifications: () => void;
   setSelectedPlaceID: (id: string | null) => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   pickingCoords: boolean;
@@ -572,6 +575,7 @@ function PlaceDetailPanel({
       // Everything they shared is gone, this place with it.
       onRefetchShared();
       onRefetchFriends();
+      onRefetchNotifications();
       setSelectedPlaceID(null);
       onAfterDelete();
       toast.done(blockedMessage(sharerName));

@@ -7,7 +7,7 @@ import {
   REPORT_PRIVACY_NOTE,
   type ReportItemType,
 } from "@logjam/shared";
-import { Button, Dialog, TextArea } from "../../ui";
+import { Button, Dialog, ErrorBanner, TextArea } from "../../ui";
 import { useToast } from "../feedback/ToastProvider";
 import { messageFromError } from "../../errors/messageFromError";
 import { reportUser } from "../../placeUtils";
@@ -49,10 +49,12 @@ function ReportForm({
   const formId = useId();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function send() {
     if (busy) return;
     setBusy(true);
+    setError(null);
     try {
       await reportUser({
         userId: target.userId,
@@ -63,7 +65,7 @@ function ReportForm({
       onClose();
     } catch (err) {
       console.error(err);
-      toast.error(messageFromError(err, REPORT.failed));
+      setError(messageFromError(err, REPORT.failed));
       setBusy(false);
     }
   }
@@ -75,10 +77,10 @@ function ReportForm({
       onClose={onClose}
       dismissible={!busy}
       discard={note.trim() ? abandonConfirm(t`report`, true) : null}
-      footer={
+      footer={(requestClose) => (
         <>
           <Button
-            onClick={onClose}
+            onClick={requestClose}
             disabled={busy}
             disabledReason={t`Sending…`}
           >{t`Cancel`}</Button>
@@ -86,7 +88,7 @@ function ReportForm({
             {REPORT.send}
           </Button>
         </>
-      }
+      )}
     >
       <form
         id={formId}
@@ -109,6 +111,7 @@ function ReportForm({
           data-autofocus
         />
         <p className={classes.note}>{REPORT_PRIVACY_NOTE}</p>
+        {error && <ErrorBanner message={error} />}
       </form>
     </Dialog>
   );

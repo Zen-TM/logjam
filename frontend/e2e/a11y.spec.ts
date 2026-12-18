@@ -385,6 +385,23 @@ test.describe("desktop", () => {
     ).toBeVisible();
   });
 
+  test("a friend's ⋯ and the report dialog, closed without sending", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Friends", exact: true }).click();
+    const aside = page.locator("aside");
+    await aside.getByRole("button", { name: "Actions for bob" }).click();
+    await expectNoViolations(page, "[role='menu']");
+    await page.getByRole("menuitem", { name: "Report", exact: true }).click();
+    const dialog = page.locator("dialog[open]");
+    await expect(dialog.getByRole("textbox")).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    // Never sent: a report would be a write (and an email to support).
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("Plans: the list, a plan's page and its views", async ({ page }) => {
     await openApp(page);
     const aside = page.locator("aside");

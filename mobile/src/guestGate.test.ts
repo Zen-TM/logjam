@@ -40,7 +40,7 @@ const API_CLIENT_USERS: Entry[] = [
   {
     file: "api/friends.ts",
     gate: "wrapper",
-    why: "its callers are the Friends screens, gated by the `friends` capability",
+    why: "its callers are the Friends screens, Privacy settings and the place options sheet, gated by the `friends` capability",
   },
   {
     file: "api/queries.ts",
