@@ -4,7 +4,7 @@ import {
   REPORT_NOTE_MAX_CHARS,
   abandonConfirm,
   reportAbout,
-  reportPrivacyNote,
+  REPORT_PRIVACY_NOTE,
   type ReportItemType,
 } from "@logjam/shared";
 import { Button, Dialog, TextArea } from "../../ui";
@@ -16,7 +16,7 @@ import { t } from "@logjam/shared";
 
 export type ReportTarget = {
   userId: string;
-  username: string;
+  username: string | null;
   /** One thing they shared with the reporter, when the report is about it. */
   item?: { type: ReportItemType; id: string };
 };
@@ -108,7 +108,7 @@ function ReportForm({
           minRows={4}
           data-autofocus
         />
-        <p className={classes.note}>{reportPrivacyNote(target.username)}</p>
+        <p className={classes.note}>{REPORT_PRIVACY_NOTE}</p>
       </form>
     </Dialog>
   );
