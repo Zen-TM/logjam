@@ -1956,7 +1956,15 @@ test.describe("keyboard", () => {
           ...root.querySelectorAll<HTMLButtonElement>(
             '[data-row-open], [data-row] [role="checkbox"], [data-row] [aria-haspopup="menu"]',
           ),
-        ].filter((el) => el.tabIndex >= 0 && !el.disabled);
+        ].filter(
+          // A row with no open button (a friend request) is not in the list's
+          // roving stop: its ⋯ and Accept stay in the Tab order, as controls
+          // the row carries for another reason (`useListKeys`).
+          (el) =>
+            el.tabIndex >= 0 &&
+            !el.disabled &&
+            el.closest("[data-row]")?.querySelector("[data-row-open]"),
+        );
         return { lists: lists.length, stops: stops.length };
       });
       expect(lists).toBeGreaterThan(0);
