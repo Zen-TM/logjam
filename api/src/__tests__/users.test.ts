@@ -371,6 +371,7 @@ describe("users routes (fake auth = alice)", () => {
       "placeLinks",
       "routes",
       "friendships",
+      "blocks",
       "itemSharesGiven",
       "itemSharesReceived",
       "fileSendsSent",

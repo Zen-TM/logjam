@@ -11,6 +11,7 @@ import { Prisma } from "@prisma/client";
 
 const findFriendship = vi.fn();
 const findInvite = vi.fn();
+const countBlocks = vi.fn();
 const transaction = vi.fn();
 vi.mock("../services/prisma", () => ({
   default: {
@@ -19,6 +20,7 @@ vi.mock("../services/prisma", () => ({
     },
     friendInvite: { findUnique: findInvite },
     friendship: { findFirst: findFriendship },
+    userBlock: { count: countBlocks },
     $transaction: transaction,
   },
 }));
@@ -48,7 +50,14 @@ const lostTheRace = () =>
     clientVersion: "test",
   });
 
+// What a block's lock-then-read looks like inside a transaction.
+const blockCheck = () => ({
+  userBlock: { count: countBlocks },
+  $executeRaw: vi.fn().mockResolvedValue(0),
+});
+
 beforeEach(() => {
+  countBlocks.mockReset().mockResolvedValue(0);
   findFriendship.mockReset();
   findInvite.mockReset();
   transaction.mockReset();
@@ -68,6 +77,7 @@ describe("POST /friends/request", () => {
       update: vi.fn().mockResolvedValue({ ...theirs, status: "accepted" }),
     },
     notification: { create: vi.fn(), deleteMany: vi.fn() },
+    ...blockCheck(),
   };
   const res = { status: vi.fn(), json: vi.fn() };
   const send = () =>
@@ -129,11 +139,6 @@ describe("POST /friends/request", () => {
     });
 
     it.each([
-      [
-        { ...theirs, status: "blocked" },
-        403,
-        "Couldn't send that friend request.",
-      ],
       [{ ...theirs, status: "accepted" }, 409, "You're already friends."],
       [
         {
@@ -151,6 +156,20 @@ describe("POST /friends/request", () => {
       expect(await send()).toMatchObject({ statusCode, message });
       expect(tx.friendship.update).not.toHaveBeenCalled();
     });
+
+    // Mutation that turns it red: drop the `blockedWithAny` read in
+    // requestOrAccept: a block then falls through to an accept.
+    it("refuses a block with the refusal an unknown user gets", async () => {
+      countBlocks.mockResolvedValue(1);
+      found({ ...theirs, status: "pending" });
+
+      expect(await send()).toMatchObject({
+        statusCode: 403,
+        message: "Couldn't send that friend request.",
+      });
+      expect(tx.friendship.update).not.toHaveBeenCalled();
+      expect(tx.friendship.create).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -160,6 +179,7 @@ describe("POST /friends/invites/redeem, when the other write lands first", () =>
     friendInvite: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
     friendship: { create: vi.fn(), update: vi.fn() },
     notification: { create: vi.fn(), deleteMany: vi.fn() },
+    ...blockCheck(),
   };
   const json = vi.fn();
   const spend = () =>
@@ -211,12 +231,15 @@ describe("POST /friends/invites/redeem, when the other write lands first", () =>
     });
   });
 
+  // Mutation that turns it red: drop the `refuseIfBlocked` call inside
+  // redeemInvite's transaction: a block that landed after resolveInvite read
+  // then still becomes a friendship.
   it("still refuses a block that won", async () => {
-    findFriendship
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: "f-1", status: "blocked" });
+    findFriendship.mockResolvedValue(null);
+    countBlocks.mockResolvedValueOnce(0).mockResolvedValue(1);
 
     expect(await spend()).toMatchObject({ statusCode: 404 });
+    expect(tx.friendship.create).not.toHaveBeenCalled();
     expect(tx.friendship.update).not.toHaveBeenCalled();
   });
 });

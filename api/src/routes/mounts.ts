@@ -14,6 +14,8 @@ import bulkShareRouter from "./bulkShare";
 import fileSendsRouter from "./fileSends";
 import friendsRouter from "./friends";
 import friendInvitesRouter from "./friendInvites";
+import blocksRouter from "./blocks";
+import reportsRouter from "./reports";
 import plansRouter from "./plans";
 import planItemsRouter from "./planItems";
 import planSectionsRouter from "./planSections";
@@ -71,6 +73,8 @@ export const ROUTER_MOUNTS: [string, Router][] = [
   ["/plan-invites", planInvitesRouter],
   ["/plans", plansRouter],
   ["/friends", friendsRouter],
+  ["/blocks", blocksRouter],
+  ["/reports", reportsRouter],
   ["/notifications", notificationsRouter],
   ["/devices", devicesRouter],
   ["/ropewiki", ropewikiRouter],

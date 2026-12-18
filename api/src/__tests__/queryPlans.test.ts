@@ -58,6 +58,7 @@ const READ_PATHS: Record<string, [string, ...string[]]> = {
   "/media/standalone": ["/media/standalone"],
   "/notifications": ["/notifications"],
   "/notifications/unread-count": ["/notifications/unread-count"],
+  "/blocks": ["/blocks"],
   "/friends": ["/friends"],
   "/friends/requests": ["/friends/requests"],
   "/friends/:id/shares": ["/friends/:friendship/shares"],

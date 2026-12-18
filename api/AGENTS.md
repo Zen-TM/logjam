@@ -36,6 +36,11 @@
   a username and a number per person, never which places. Guard:
   `src/routes/leaderboard.unit.test.ts`, `src/__tests__/leaderboard.test.ts`.
   [0002](../docs/decisions/0002-place-share-visibility.md)
+- **A block cuts every way one user sees another's data.** A new way for two
+  users to see each other's data (a share kind, a shared space, a count) is
+  revoked in `lib/severPair.ts` or `lib/blockPlans.ts` and refused to a
+  blocked pair at its gate through `lib/blocks.ts`, and gets a path in
+  `src/__tests__/blocks.test.ts`'s `sees()`, which fails if the block misses it.
 - **Errors are ``AppError(status, say`…`)``** from `middleware/errorHandler`,
   never `res.status(500)` or a bare `Error`: an upstream that refused is 502, a
   dependency we own that is missing is 503. Guard: `src/staticRules.unit.test.ts`.

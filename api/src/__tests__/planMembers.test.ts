@@ -147,21 +147,15 @@ describe("inviting by username", () => {
 
   // Mutation: drop the block check in POST /members.
   it("answers a block, either way, as an unknown username", async () => {
-    // The seed's pending carol -> alice request, blocked for this test; the
-    // sweep writes it back.
-    await prisma.friendship.updateMany({
-      where: { requesterId: CAROL_ID, addresseeId: ALICE_ID },
-      data: { status: "blocked" },
+    await prisma.userBlock.create({
+      data: { blockerId: CAROL_ID, blockedId: ALICE_ID },
     });
     try {
       const res = await invite(ALICE_SUB, { username: "carol" });
       expect(res.status).toBe(404);
       expect(res.body.error).toBe("Couldn't find anyone with that username.");
     } finally {
-      await prisma.friendship.updateMany({
-        where: { requesterId: CAROL_ID, addresseeId: ALICE_ID },
-        data: { status: "pending" },
-      });
+      await prisma.userBlock.deleteMany();
     }
   });
 });

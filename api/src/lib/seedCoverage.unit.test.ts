@@ -44,6 +44,8 @@ const NOT_SEEDED: Record<string, string> = {
     "written by a trigger when a started job row is deleted; the seed deletes none",
   SiteComputeCarryover:
     "written by the same trigger, for every account together",
+  UserBlock:
+    "a block ends the seeded friendships and shares the integration suite reads; its own test makes the pair it blocks",
 };
 
 describe("the dev seed covers every table", () => {

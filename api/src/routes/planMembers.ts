@@ -27,6 +27,8 @@ import { requireAuth, AuthenticatedRequest } from "../middleware/auth";
 import prisma from "../services/prisma";
 import { AppError, malformed } from "../middleware/errorHandler";
 import { getParam } from "../lib/getParam";
+import { blockedWithAny } from "../lib/blocks";
+import { refuseBlockedJoiner } from "../lib/blockPlans";
 import { resolveUser } from "../lib/resolveUser";
 import { memberGone } from "../lib/planItems";
 import {
@@ -48,7 +50,6 @@ import {
 } from "../lib/tripPlanView";
 import {
   activeMemberIds,
-  blockedWithAny,
   dropMembership,
   dropStalePlanNotifications,
   notifyPlan,
@@ -208,6 +209,7 @@ export async function joinInvited(
     });
     if (own?.status !== "invited") throw planNotFound();
     if (own.plan.archivedAt) throw planArchived();
+    await refuseBlockedJoiner(tx, planId, userId);
     await tx.tripPlanMember.update({
       where: { planId_userId: { planId, userId } },
       data: { status: "active" },
@@ -314,6 +316,16 @@ router.post(
     const push = await prisma.$transaction(async (tx) => {
       await touchPlan(tx, planId);
       await requireStillLeader(tx, planId, userId, forbidden);
+      // A block since they asked is the answer a missing request gets.
+      await refuseBlockedJoiner(
+        tx,
+        planId,
+        requesterId,
+        new AppError(
+          404,
+          say`Couldn't find that request. Another leader may have answered it.`,
+        ),
+      );
       const { count } = await tx.tripPlanMember.updateMany({
         where: { planId, userId: requesterId, status: "requested" },
         data: { status: "active", role: "member" },

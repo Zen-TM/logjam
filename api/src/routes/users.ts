@@ -862,6 +862,10 @@ router.delete(
       prisma.friendship.deleteMany({
         where: { OR: [{ requesterId: user.id }, { addresseeId: user.id }] },
       }),
+      // Both directions: blocks this user made and blocks of them.
+      prisma.userBlock.deleteMany({
+        where: { OR: [{ blockerId: user.id }, { blockedId: user.id }] },
+      }),
       // Unspent invite links die with the account that issued them.
       prisma.friendInvite.deleteMany({ where: { inviterId: user.id } }),
       prisma.topoJob.deleteMany({ where: { userId: user.id } }),
