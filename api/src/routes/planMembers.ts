@@ -92,8 +92,8 @@ async function viewOfMember(planId: string, userId: string) {
 
 // ── POST /plans/:planId/members ───────────────────────────────
 // Body { username, role? }. They are invited, not in: they join when they
-// accept. A block, either way, is the answer an
-// unknown username gets, as in routes/friendInvites.ts.
+// accept. A block, either way, with the inviter or with anyone already in the
+// plan, is the answer an unknown username gets, as in routes/friendInvites.ts.
 router.post(
   "/members",
   requireAuth,
@@ -122,6 +122,7 @@ router.post(
     const push = await prisma.$transaction(async (tx) => {
       await touchPlan(tx, planId);
       await requireStillLeader(tx, planId, userId, forbidden);
+      await refuseBlockedJoiner(tx, planId, invitee.id, noOne);
       const existing = await tx.tripPlanMember.findUnique({
         where: { planId_userId: { planId, userId: invitee.id } },
         select: { status: true },
@@ -156,8 +157,8 @@ router.post(
 
 // ── GET /plans/:planId/preview ────────────────────────────────
 // For someone invited by username, before they join: the write-up, who is
-// going. Anyone else gets 404; an active
-// member reads GET /plans/:id.
+// going. Anyone else gets 404, so does an invitee blocked with an active
+// member; an active member reads GET /plans/:id.
 router.get(
   "/preview",
   requireAuth,
@@ -166,6 +167,9 @@ router.get(
     const planId = getParam(req.params.planId);
     const own = await planMembershipAnyStatus(user.id, planId);
     if (own.status !== "invited") throw planNotFound();
+    // A block with anyone already in, since the invite, hides the plan.
+    const inPlan = await activeMemberIds(prisma, planId, [user.id]);
+    if (await blockedWithAny(prisma, user.id, inPlan)) throw planNotFound();
     const plan = await prisma.tripPlan.findUnique({
       where: { id: planId },
       include: {
@@ -313,28 +317,21 @@ router.post(
     );
     const planId = access.plan.id;
     const requesterId = getParam(req.params.userId);
+    const requestGone = () =>
+      new AppError(
+        404,
+        say`Couldn't find that request. Another leader may have answered it.`,
+      );
     const push = await prisma.$transaction(async (tx) => {
       await touchPlan(tx, planId);
       await requireStillLeader(tx, planId, userId, forbidden);
       // A block since they asked is the answer a missing request gets.
-      await refuseBlockedJoiner(
-        tx,
-        planId,
-        requesterId,
-        new AppError(
-          404,
-          say`Couldn't find that request. Another leader may have answered it.`,
-        ),
-      );
+      await refuseBlockedJoiner(tx, planId, requesterId, requestGone());
       const { count } = await tx.tripPlanMember.updateMany({
         where: { planId, userId: requesterId, status: "requested" },
         data: { status: "active", role: "member" },
       });
-      if (count === 0)
-        throw new AppError(
-          404,
-          say`Couldn't find that request. Another leader may have answered it.`,
-        );
+      if (count === 0) throw requestGone();
       await dropStalePlanNotifications(tx, planId, requesterId);
       const approved = await notifyPlan(tx, [requesterId], {
         type: "plan_join_approved",

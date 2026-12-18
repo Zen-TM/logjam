@@ -17,6 +17,7 @@ import prisma from "../services/prisma";
 import { AppError, malformed } from "../middleware/errorHandler";
 import { getParam } from "../lib/getParam";
 import { resolveUser } from "../lib/resolveUser";
+import { holdFriends } from "../lib/friendRecipients";
 import { say, normalizeUserUiPreferences } from "@logjam/shared";
 import { sendPushToUser } from "../services/push";
 import {
@@ -100,6 +101,14 @@ router.post(
       .notifications.shareInApp;
 
     const share = await prisma.$transaction(async (tx) => {
+      // The friendship was read before this transaction: a block that
+      // committed since is found here (lib/friendRecipients.ts holdFriends).
+      await holdFriends(
+        tx,
+        user.id,
+        [sharedWithUserId],
+        say`You can only share with friends.`,
+      );
       const created = await tx.share.create({
         data: {
           entityType,

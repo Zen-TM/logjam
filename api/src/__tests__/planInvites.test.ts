@@ -272,6 +272,29 @@ describe("holding a link", () => {
     ).toBe(0);
   });
 
+  // Mutation: drop `refuseBlockedJoiner` from `request()` in
+  // routes/planInvites.ts: resolveLink looks at leaders only, so a plain
+  // member's block lets the request through.
+  it("refuses a request from someone a non-leader member has blocked, as a dead link", async () => {
+    await prisma.userBlock.create({
+      data: { blockerId: BOB_ID, blockedId: CAROL_ID },
+    });
+    try {
+      // bob is a member, not a leader: the preview, which reads leaders, shows.
+      expect((await preview(CAROL_SUB, token)).status).toBe(200);
+      const res = await redeem(CAROL_SUB, token);
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe("This invite link no longer works.");
+    } finally {
+      await prisma.userBlock.deleteMany();
+    }
+    expect(
+      await prisma.tripPlanMember.count({
+        where: { planId, userId: CAROL_ID },
+      }),
+    ).toBe(0);
+  });
+
   // Mutation: store the link's invitedById on a repeat request without
   // updating it, or let a 201 name a leader the row doesn't.
   it("waits for the leader whose link was used last, in the 201 and in GET /plans", async () => {

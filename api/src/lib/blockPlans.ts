@@ -7,8 +7,9 @@
 //     Another leader always remains: the one who stays is a leader, or the
 //     plan already had a leader who is neither.
 //   - one active, one not yet (invited, asking): the pending row goes.
-//   - neither active: both rows stay; nothing is shared until one joins, and
-//     `refuseBlockedJoiner` stops that.
+//   - neither active (invited or asking, both): both rows stay; nothing is
+//     shared until one joins, and `refuseBlockedJoiner` refuses that join
+//     while the other is in.
 // What the one who goes added stays in the plan, as for any leave. The person
 // removed is told as a leader's removal tells them (`plan_access_ended`,
 // "removed"), which does not name a block.

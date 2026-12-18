@@ -17,15 +17,17 @@ export async function blockedWithAny(
   otherIds: string[],
 ): Promise<boolean> {
   if (otherIds.length === 0) return false;
-  const blocked = await db.userBlock.count({
-    where: {
-      OR: [
-        { blockerId: userId, blockedId: { in: otherIds } },
-        { blockerId: { in: otherIds }, blockedId: userId },
-      ],
-    },
+  // Two reads, not one OR: the planner answers the OR with a whole scan of
+  // the pair index, where each half has an index of its own. Guard:
+  // src/__tests__/queryPlans.test.ts (GET /plans/:id/preview).
+  const byUser = await db.userBlock.count({
+    where: { blockerId: userId, blockedId: { in: otherIds } },
   });
-  return blocked > 0;
+  if (byUser > 0) return true;
+  const ofUser = await db.userBlock.count({
+    where: { blockerId: { in: otherIds }, blockedId: userId },
+  });
+  return ofUser > 0;
 }
 
 /**

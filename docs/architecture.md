@@ -165,7 +165,9 @@ sends it through Resend (`envs/prod/lambda_cognito_email.tf`).
 `topo/email_send.py`), to Resend's relay in prod and to Mailpit in local dev, so
 the provider is config; pushes go through Expo's push service
 (`api/src/services/push.ts`, `topo/push_send.py`). Both are best-effort. The
-in-app notification row is the record.
+in-app notification row is the record. A report to the maintainer is the
+exception: `POST /reports` answers 503 if the email is not accepted, and
+nothing is stored (`api/src/routes/reports.ts`).
 
 **Monitoring.** CloudWatch alarms in `envs/prod/monitoring.tf` all publish to
 one SNS topic, which emails the maintainer. The brain also has an outside

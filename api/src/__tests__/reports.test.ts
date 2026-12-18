@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { randomUUID } from "node:crypto";
 import prisma from "../services/prisma";
@@ -15,6 +15,7 @@ import {
   CAROL_ID,
   CAROL_SUB,
   NONEXISTENT_ID,
+  PLAN_PLACE_ID,
   SEED_PLAN_ID,
   SHARED_PLACE_ID,
   as,
@@ -38,6 +39,34 @@ function expectPassed(res: { status: number }) {
   expect([204, 503]).toContain(res.status);
 }
 
+// Rows the photo tests make, removed after: the file has no seed restore.
+const made: string[] = [];
+afterAll(async () => {
+  await prisma.media.deleteMany({ where: { id: { in: made } } });
+});
+
+/** A photo row with the made-up fields every case here shares. */
+async function photo(data: {
+  ownerId?: string;
+  planId?: string;
+  addedById?: string;
+  linkedType: string;
+  linkedId: string;
+  origin?: string;
+}) {
+  const row = await prisma.media.create({
+    data: {
+      ...data,
+      s3KeyDisplay: `media/${randomUUID()}.jpg`,
+      mediaType: "image",
+      filename: "made-up.jpg",
+      fileSizeBytes: 10n,
+    },
+  });
+  made.push(row.id);
+  return row;
+}
+
 describe("POST /reports", () => {
   // Mutation: drop `requireReportableItem` from routes/reports.ts: every 404
   // below becomes a pass.
@@ -54,21 +83,15 @@ describe("POST /reports", () => {
     });
 
     it("accepts a photo on a place shared with them", async () => {
-      const photo = await prisma.media.create({
-        data: {
-          ownerId: BOB_ID,
-          linkedType: "place",
-          linkedId: BOB_SHARED_PLACE_ID,
-          s3KeyDisplay: `media/${randomUUID()}.jpg`,
-          mediaType: "image",
-          filename: "made-up.jpg",
-          fileSizeBytes: 10n,
-        },
+      const row = await photo({
+        ownerId: BOB_ID,
+        linkedType: "place",
+        linkedId: BOB_SHARED_PLACE_ID,
       });
       expectPassed(
         await report(ALICE_SUB, {
           userId: BOB_ID,
-          item: { type: "photo", id: photo.id },
+          item: { type: "photo", id: row.id },
         }),
       );
       // carol is not shared the place, so the photo is nobody's to carol.
@@ -76,10 +99,29 @@ describe("POST /reports", () => {
         (
           await report(CAROL_SUB, {
             userId: BOB_ID,
-            item: { type: "photo", id: photo.id },
+            item: { type: "photo", id: row.id },
           })
         ).status,
       ).toBe(404);
+    });
+
+    // Mutation: make the `photo` case of lib/reportItem.ts return false for a
+    // plan's photo (drop its last `return`). bob reports alice here, not the
+    // other way round, so alice's report limiter, which the file spends in
+    // full above, is not drawn on.
+    it("accepts a plan's photo, reported by an active member against whoever added it", async () => {
+      const row = await photo({
+        planId: SEED_PLAN_ID,
+        addedById: ALICE_ID,
+        linkedType: "place",
+        linkedId: PLAN_PLACE_ID,
+      });
+      expectPassed(
+        await report(BOB_SUB, {
+          userId: ALICE_ID,
+          item: { type: "photo", id: row.id },
+        }),
+      );
     });
 
     it("accepts a report with no item, and with a note", async () => {
@@ -153,6 +195,60 @@ describe("POST /reports", () => {
         expect(res.body.error).toBe("Couldn't find that to report.");
       },
     );
+  });
+
+  // Each is a photo the reporter might otherwise read. Mutations (each in the
+  // `photo` case of lib/reportItem.ts): drop `media.origin !== null` (a
+  // standalone file reports as a photo); drop `activeIn(media.planId,
+  // reporterId)` (carol, only asking to join, reports a plan's photo); drop
+  // `media.addedById === reportedId` (bob reports alice for bob's own photo).
+  describe("a photo that is not the reported person's to be seen", () => {
+    it("answers a standalone file as a missing photo", async () => {
+      const row = await photo({
+        ownerId: ALICE_ID,
+        linkedType: "place",
+        linkedId: SHARED_PLACE_ID,
+        origin: "import",
+      });
+      const res = await report(BOB_SUB, {
+        userId: ALICE_ID,
+        item: { type: "photo", id: row.id },
+      });
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe("Couldn't find that to report.");
+    });
+
+    it("answers a plan's photo as missing to someone who is not active in the plan", async () => {
+      const row = await photo({
+        planId: SEED_PLAN_ID,
+        addedById: BOB_ID,
+        linkedType: "place",
+        linkedId: PLAN_PLACE_ID,
+      });
+      // carol asked to join the plan and is not in it.
+      const res = await report(CAROL_SUB, {
+        userId: BOB_ID,
+        item: { type: "photo", id: row.id },
+      });
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe("Couldn't find that to report.");
+    });
+
+    it("answers a plan's photo as missing when someone else added it", async () => {
+      const row = await photo({
+        planId: SEED_PLAN_ID,
+        addedById: BOB_ID,
+        linkedType: "place",
+        linkedId: PLAN_PLACE_ID,
+      });
+      // alice is in the plan, but bob added it: reporting alice for it is 404.
+      const res = await report(BOB_SUB, {
+        userId: ALICE_ID,
+        item: { type: "photo", id: row.id },
+      });
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe("Couldn't find that to report.");
+    });
   });
 
   it("answers a person who does not exist with a 404", async () => {
