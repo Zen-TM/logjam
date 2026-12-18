@@ -13,8 +13,9 @@ import { t } from "@logjam/shared";
  * that (`galleryPreference.ts`).
  *
  * WRITE-ONLY permission: nothing in Logjam GPS reads the gallery — the library
- * picker is expo-image-picker's own, with its own grant — so this asks for the
- * smallest scope that can do the job.
+ * picker is the system Photo Picker, which needs no grant — so this asks for the
+ * smallest scope that can do the job. On Android 13+ that scope is nothing: a
+ * write-only ask has no system permission to request and resolves granted.
  *
  * Every failure is silent, deliberately, and this is the one place in the file
  * where that is right. The user's actual request (attach this photo) is about
@@ -83,21 +84,12 @@ export async function pickMedia(
   // what hangs: expo's permission request for CAMERA never invokes its
   // callback, so the promise never settles and the button appears dead.
   // Asking once, natively, is the smaller surface until that is resolved.
-  if (source === "library") {
-    const existing = await ImagePicker.getMediaLibraryPermissionsAsync();
-    const permission = existing.granted
-      ? existing
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      alertPermissionDenied({
-        title: t`Photo access needed`,
-        askAgainMessage: t`Allow photo library access to attach photos and videos.`,
-        settingsMessage: t`Photo access was previously denied. Enable it for Logjam GPS in system settings.`,
-        canAskAgain: permission.canAskAgain,
-      });
-      return [];
-    }
-  }
+  //
+  // NO permission call for the library either: `launchImageLibraryAsync` opens
+  // the system Photo Picker (androidx PickVisualMedia), which hands back only
+  // what the user taps and needs no READ_MEDIA_* grant. Google Play's photo and
+  // video permissions policy allows those permissions only where the picker
+  // cannot do the job, so they are blocked (plugins/withCameraCapture.js).
   const mediaTypes: ImagePicker.MediaType[] =
     kind === "video"
       ? ["videos"]
