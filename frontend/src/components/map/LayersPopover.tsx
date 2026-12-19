@@ -58,9 +58,7 @@ import {
 import classes from "./LayersPopover.module.css";
 
 type View =
-  | SectionKeysOn<typeof MAP_LAYERS, "web">
-  | "slopeBands"
-  | "sharpened";
+  SectionKeysOn<typeof MAP_LAYERS, "web"> | "slopeBands" | "sharpened";
 
 /** A request to open Layers on a view the button does not: Logjam Web's own
  *  `openLayers` in `App` makes one. */

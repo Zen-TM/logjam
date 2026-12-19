@@ -342,12 +342,7 @@ export function planDemDownload(
 
 /** A layer of a region's Terrain group that a save cuts a clip of. */
 export type SaveClipKind =
-  | "heights"
-  | "slope"
-  | "contours"
-  | "land"
-  | "fire"
-  | "coverage";
+  "heights" | "slope" | "contours" | "land" | "fire" | "coverage";
 
 /**
  * One archive an offline save cuts a clip of, and what that clip costs. Bytes
