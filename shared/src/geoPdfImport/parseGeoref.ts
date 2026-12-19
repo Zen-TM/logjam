@@ -249,6 +249,14 @@ function parseViewport(
       "viewport BBox is degenerate",
     );
   }
+  // LPTS and Bounds are measured from the BBox corner written FIRST, not the
+  // sorted one: ArcMap (every NSW Spatial Services sheet) writes the top edge
+  // first, so its v = 1 is the bottom, as GDAL reads it. Guard:
+  // parseGeoref.test.ts ("measures LPTS from the BBox corner written first").
+  const fromBbox = (u: number, v: number) => ({
+    x: bbox[0] + u * (bbox[2] - bbox[0]),
+    y: bbox[1] + v * (bbox[3] - bbox[1]),
+  });
 
   const measure = asDict(ctx, viewportDict.get(name("Measure")));
   if (!measure) return null; // no Measure: not a geo viewport — skip, not an error
@@ -317,10 +325,7 @@ function parseViewport(
     const v = lpts[i + 1];
     const pagePt = legacyPageNormalised
       ? { x: u * quirkCtx.pageWidthPt, y: v * quirkCtx.pageHeightPt }
-      : {
-          x: bboxPt.x0 + u * (bboxPt.x1 - bboxPt.x0),
-          y: bboxPt.y0 + v * (bboxPt.y1 - bboxPt.y0),
-        };
+      : fromBbox(u, v);
     rawPoints.push({ pagePt, lat, lon });
   }
 
@@ -387,10 +392,7 @@ function parseViewport(
       boundsPolygonPt.push(
         legacyPageNormalised
           ? { x: u * quirkCtx.pageWidthPt, y: v * quirkCtx.pageHeightPt }
-          : {
-              x: bboxPt.x0 + u * (bboxPt.x1 - bboxPt.x0),
-              y: bboxPt.y0 + v * (bboxPt.y1 - bboxPt.y0),
-            },
+          : fromBbox(u, v),
       );
     }
   }
