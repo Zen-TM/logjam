@@ -10,9 +10,8 @@ import { GeoPdfParseError } from "./parseGeoref.js";
 import type { GeoTransform, XY } from "./transform.js";
 
 /**
- * Bumped whenever anything changes the tile list — its length, its order, the
- * warp maths, the pad, the zoom clamps, or the control points and clip that
- * parseGeoref.ts feeds it.
+ * Bumped whenever anything in THIS file changes the tile list — its length, its
+ * order, the warp maths, the pad, the zoom clamps.
  *
  * It lives next to the planner rather than in the pipeline because it describes
  * the planner: a checkpoint written by version N indexes into version N's tile
