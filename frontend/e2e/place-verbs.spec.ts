@@ -84,6 +84,8 @@ test("a shared place's row offers to keep and to let go, never to edit or delete
     "Save a copy",
     "Save a copy and remove",
     "Remove from my account",
+    "Report this place",
+    "Block the owner",
   ]);
 
   // The confirm lives on the place's page; the row hands the verb over.
