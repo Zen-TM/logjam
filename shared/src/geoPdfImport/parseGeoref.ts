@@ -250,9 +250,10 @@ function parseViewport(
     );
   }
   // LPTS and Bounds are measured from the BBox corner written FIRST, not the
-  // sorted one: ArcMap (every NSW Spatial Services sheet) writes the top edge
-  // first, so its v = 1 is the bottom, as GDAL reads it. Guard:
-  // parseGeoref.test.ts ("measures LPTS from the BBox corner written first").
+  // sorted one: ArcMap, which makes NSW Spatial Services sheets, can write the
+  // top edge first (8930-1N Mount Wilson does), and then v = 1 is the bottom,
+  // as GDAL reads it. Guard: parseGeoref.test.ts ("measures LPTS from the BBox
+  // corner written first").
   const fromBbox = (u: number, v: number) => ({
     x: bbox[0] + u * (bbox[2] - bbox[0]),
     y: bbox[1] + v * (bbox[3] - bbox[1]),
@@ -468,7 +469,12 @@ function clipToRect(
       a: { x: number; y: number },
       b: { x: number; y: number },
     ) => {
-      const t = (edge - a[axis]) / (b[axis] - a[axis]);
+      // Clamped: inside the tolerance band an edge nearly parallel to the
+      // line would otherwise cross it far beyond its own ends.
+      const t = Math.min(
+        1,
+        Math.max(0, (edge - a[axis]) / (b[axis] - a[axis])),
+      );
       return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
     };
     const input = out;

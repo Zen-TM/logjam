@@ -10,8 +10,9 @@ import { GeoPdfParseError } from "./parseGeoref.js";
 import type { GeoTransform, XY } from "./transform.js";
 
 /**
- * Bumped whenever anything in THIS file changes the tile list — its length, its
- * order, the warp maths, the pad, the zoom clamps.
+ * Bumped whenever anything changes the tile list — its length, its order, the
+ * warp maths, the pad, the zoom clamps, or the control points and clip that
+ * parseGeoref.ts feeds it.
  *
  * It lives next to the planner rather than in the pipeline because it describes
  * the planner: a checkpoint written by version N indexes into version N's tile
@@ -19,7 +20,7 @@ import type { GeoTransform, XY } from "./transform.js";
  * a DIFFERENT list, which finishes as `ready` with holes in the middle of the
  * map. `resumableFrom` is the guard; this constant is what it compares.
  */
-export const GEOPDF_PARSER_VERSION = 3;
+export const GEOPDF_PARSER_VERSION = 4;
 
 /**
  * Hard ceiling on base tiles for one import, for the same reason the region

@@ -186,6 +186,18 @@ describe("parseGeoPdfGeoref — synthetic cases (tier 1c)", () => {
       { x: 300, y: 200 },
       { x: 100, y: 200 },
     ]);
+    // Bounds wholly past the BBox leaves nothing to clip to: the BBox is used.
+    const outside = buildTestPdf({
+      vp: [
+        validVp(
+          { BBox: [100, 100, 300, 200] },
+          { Bounds: [2, 2, 3, 2, 3, 3, 2, 3] },
+        ),
+      ],
+    });
+    expect(
+      (await parseGeoPdfGeoref(outside)).pages[0].viewports[0].boundsPolygonPt,
+    ).toBeUndefined();
   });
 
   it("accepts VP as a bare dict with the vp-not-array quirk", async () => {
