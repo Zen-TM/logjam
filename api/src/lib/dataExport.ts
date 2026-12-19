@@ -71,6 +71,15 @@ export const EXPORT_SECTIONS = {
         include: { requester: otherUser, addressee: otherUser },
       }),
   },
+  // The people this user has blocked, never who has blocked them.
+  blocks: {
+    models: ["UserBlock"],
+    load: (userId) =>
+      prisma.userBlock.findMany({
+        where: { blockerId: userId },
+        select: { id: true, createdAt: true, blocked: otherUser },
+      }),
+  },
   // Unspent invite links: when each was made and ends. The link itself is
   // not kept, only its hash, which is left out as it is no use to its owner.
   friendInvites: {

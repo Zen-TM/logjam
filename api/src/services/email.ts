@@ -9,7 +9,9 @@ const TIMEOUT_MS = 30_000;
 /**
  * Send one transactional email over SMTP. Best-effort: callers create the
  * in-app notification first, so a send failure is logged and swallowed, never
- * thrown.
+ * thrown. Resolves true once the provider took the message, false when it
+ * did not or nothing is configured, for the one caller that has no
+ * notification to fall back on (POST /reports).
  *
  * No-op (logged) when any of SMTP_ENV_KEYS is unset — keeps an unconfigured
  * process quiet instead of failing.
@@ -19,11 +21,11 @@ export async function sendEmail(params: {
   subject: string;
   text: string;
   html: string;
-}): Promise<void> {
+}): Promise<boolean> {
   const env = getEnv();
   if (SMTP_ENV_KEYS.some((key) => !env[key])) {
     logger.info("email_skipped_no_smtp_config");
-    return;
+    return false;
   }
   try {
     const port = Number(env.SMTP_PORT);
@@ -50,6 +52,7 @@ export async function sendEmail(params: {
       text: params.text,
       html: params.html,
     });
+    return true;
   } catch (err) {
     // Never err.message: a rejected send quotes the recipient
     // (email.unit.test.ts). errCode is nodemailer's constant, such as EAUTH.
@@ -60,5 +63,6 @@ export async function sendEmail(params: {
       },
       "email_send_failed",
     );
+    return false;
   }
 }

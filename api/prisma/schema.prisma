@@ -54,6 +54,8 @@ model User {
   directSharesReceived    Share[]             @relation("directSharedWith")
   fileSends               FileSend[]
   fileSendsReceived       FileSendRecipient[]
+  blocksMade              UserBlock[]         @relation("blocker")
+  blocksReceived          UserBlock[]         @relation("blocked")
   customFieldDefs         CustomFieldDef[]
   importSnapshots         ImportSnapshot[]
   placesAdded             Place[]             @relation("PlaceAddedBy")
@@ -469,6 +471,22 @@ model Friendship {
   @@unique([requesterId, addresseeId])
   @@index([addresseeId])
   @@map("friendships")
+}
+
+// One user's block of another (POST /blocks, lib/blocks.ts). One direction per
+// row, so each of two people can hold their own; either row ends friendship,
+// shares and new requests between the pair.
+model UserBlock {
+  id        String   @id @default(uuid())
+  blockerId String   @map("blocker_id")
+  blockedId String   @map("blocked_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("user_blocks")
 }
 
 // A link that makes whoever opens it, signed in, a friend of `inviter`.

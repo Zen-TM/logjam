@@ -41,6 +41,7 @@ import { deleteS3Keys, deleteS3Prefix } from "../lib/s3Cleanup";
 import { deleteTopoJobObjects } from "../lib/topoUpload";
 import { handOverPlans } from "../lib/planItems";
 import { PLAN_PERSON_KEY } from "../lib/planMembership";
+import { OTHER_PERSON_KEY } from "../lib/notificationPersonKey";
 import { logger, safeErrorForLog } from "../lib/logger";
 import { accountDeleteTombstones } from "../lib/syncTombstones";
 
@@ -829,21 +830,15 @@ router.delete(
             }),
           ]
         : []),
-      // Direct shares and file sends this user made: the Share and
-      // FileSendRecipient rows cascade, the recipients' notification rows do
-      // not. Both payloads carry the sender's id.
+      // Rows other users hold that name this user: shares and file sends they
+      // made, friend requests, and acceptances. The Share and FileSendRecipient
+      // rows cascade, the recipients' notification rows do not.
       prisma.notification.deleteMany({
         where: {
-          OR: [
-            {
-              type: "item_shared",
-              payload: { path: ["sharedById"], equals: user.id },
-            },
-            {
-              type: "file_sent",
-              payload: { path: ["sentById"], equals: user.id },
-            },
-          ],
+          OR: Object.entries(OTHER_PERSON_KEY).map(([type, key]) => ({
+            type,
+            payload: { path: [key], equals: user.id },
+          })),
         },
       }),
       // Plan rows other members hold that name this user. Read time would
@@ -861,6 +856,10 @@ router.delete(
       }),
       prisma.friendship.deleteMany({
         where: { OR: [{ requesterId: user.id }, { addresseeId: user.id }] },
+      }),
+      // Both directions: blocks this user made and blocks of them.
+      prisma.userBlock.deleteMany({
+        where: { OR: [{ blockerId: user.id }, { blockedId: user.id }] },
       }),
       // Unspent invite links die with the account that issued them.
       prisma.friendInvite.deleteMany({ where: { inviterId: user.id } }),

@@ -29,6 +29,7 @@ import {
   friendInviteCreateLimiter,
   friendInviteRedeemLimiter,
 } from "../middleware/rateLimit";
+import { blockedWithAny, refuseIfBlocked } from "../lib/blocks";
 import { resolveUser } from "../lib/resolveUser";
 import { sendPushToUser } from "../services/push";
 import {
@@ -70,7 +71,8 @@ export async function resolveInvite(token: unknown, callerId: string) {
     },
   });
   // A block is not something a link overrides, or reveals.
-  if (friendship?.status === "blocked") throw invalidLink();
+  if (await blockedWithAny(prisma, callerId, [invite.inviter.id]))
+    throw invalidLink();
   return { invite, friendship };
 }
 
@@ -171,6 +173,7 @@ async function redeemInvite(token: unknown, callerId: string) {
   const friendshipId = await prisma.$transaction(async (tx) => {
     // The delete IS the spend: of two openers racing, one deletes a row and
     // the other deletes none.
+    await refuseIfBlocked(tx, callerId, inviter.id, invalidLink());
     const spent = await tx.friendInvite.deleteMany({
       where: { id: invite.id, expiresAt: { gt: new Date() } },
     });

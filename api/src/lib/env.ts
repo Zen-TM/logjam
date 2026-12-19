@@ -98,6 +98,9 @@ const baseSchema = z.object({
   SMTP_CA_CERT: z.string().optional(),
   RESEND_SECRET_ID: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
+  // Where POST /reports sends a user's report (routes/reports.ts). Unset: the
+  // route answers 503 rather than say a report went that did not.
+  SUPPORT_EMAIL: z.string().optional(),
   FRONTEND_URL: z.string().url().optional(),
 
   // Where services/push.ts POSTs. CI points it at infra/scripts/expo-push-stub.mjs

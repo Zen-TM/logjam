@@ -11,6 +11,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { NOTIFICATION_TYPES } from "@logjam/shared";
 import { PLAN_PERSON_KEY } from "../lib/planMembership";
+import { OTHER_PERSON_KEY, PERSON_KEYS } from "../lib/notificationPersonKey";
 import { attributeKey, USER_DATA_S3_HEADS } from "../lib/s3AccessLog";
 
 const read = (...p: string[]) =>
@@ -200,9 +201,14 @@ describe("account-delete purge covers every notification type", () => {
   // payload key holds the person; the purge must read it.
   it("names each type sent to another user in the purge", () => {
     const purge = purgeSource.slice(purgeSource.indexOf("$transaction(["));
-    const viaPlanMap = purge.includes("PLAN_PERSON_KEY")
-      ? Object.keys(PLAN_PERSON_KEY)
-      : [];
+    const viaPlanMap = [
+      ...(purge.includes("PLAN_PERSON_KEY")
+        ? Object.keys(PLAN_PERSON_KEY)
+        : []),
+      ...(purge.includes("OTHER_PERSON_KEY")
+        ? Object.keys(OTHER_PERSON_KEY)
+        : []),
+    ];
     const unnamed = [...new Set(Object.values(CREATION_SITES).flat())].filter(
       (t) =>
         !HELD_BY_OWNER_ONLY.includes(t) &&
@@ -210,6 +216,37 @@ describe("account-delete purge covers every notification type", () => {
         !purge.includes(`"${t}"`),
     );
     expect(unnamed).toEqual([]);
+  });
+
+  // The one declaration of which payload key names a person, read by this
+  // purge and by a block (routes/blocks.ts). Mutation: delete an entry from
+  // OTHER_PERSON_KEY (or PLAN_PERSON_KEY), or give one a key that no file
+  // creating that type mentions.
+  it("every type naming a person has its payload key in the declaration", () => {
+    const declared: Record<string, string> = {
+      ...PLAN_PERSON_KEY,
+      ...OTHER_PERSON_KEY,
+    };
+    const naming = [...new Set(Object.values(CREATION_SITES).flat())].filter(
+      (t) => !HELD_BY_OWNER_ONLY.includes(t),
+    );
+    // A floor, so a list that stops matching cannot pass by checking nothing.
+    expect(naming.length).toBeGreaterThanOrEqual(9);
+    expect(naming.filter((t) => !(t in declared))).toEqual([]);
+    expect(PERSON_KEYS.sort()).toEqual(
+      [...new Set(Object.values(declared))].sort(),
+    );
+    // Each key is mentioned by a file creating that type: a typo'd key fails,
+    // a real key of the wrong type in the same file does not.
+    const wrong = Object.entries(declared).filter(
+      ([type, key]) =>
+        !Object.entries(CREATION_SITES).some(
+          ([file, types]) =>
+            types.includes(type) &&
+            readFileSync(join(repo, file), "utf8").includes(key),
+        ),
+    );
+    expect(wrong).toEqual([]);
   });
 });
 

@@ -147,6 +147,16 @@ export const planInviteRedeemLimiter = rateLimit({
   keyGenerator: userOrIpKey,
 });
 
+// Each report is an email to the maintainer, so a person who is sending
+// ten an hour is not reporting, they are flooding the inbox.
+export const reportLimiter = rateLimit({
+  windowMs: 60 * 60_000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userOrIpKey,
+});
+
 export const ropeWikiHeavyLimiter = rateLimit({
   windowMs: 5 * 60_000,
   max: 5,

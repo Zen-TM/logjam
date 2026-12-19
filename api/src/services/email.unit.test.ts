@@ -145,7 +145,7 @@ describe("sendEmail", () => {
       onRcptTo: (_address, _session, callback) =>
         callback(new Error("no such mailbox u@example.com")),
     });
-    await expect(sendEmail(msg)).resolves.toBeUndefined();
+    await expect(sendEmail(msg)).resolves.toBe(false);
     expect(warn).toHaveBeenCalledOnce();
     expect(JSON.stringify(warn.mock.calls)).not.toContain("u@example.com");
   });

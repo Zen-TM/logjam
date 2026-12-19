@@ -97,6 +97,16 @@ describe("logger redaction", () => {
     });
   });
 
+  // A report's note is the reporter's words about another person. Mutation:
+  // delete "req.body.note" from `redactPaths`.
+  it("censors a report's note", () => {
+    const line = JSON.stringify(
+      captureLog({ req: { body: { userId: "u", note: "Hidden Gorge guy" } } })
+        .req,
+    );
+    expect(line).not.toContain("Hidden Gorge");
+  });
+
   it("masks authorization and cookie headers", () => {
     const out = captureLog({
       req: {
