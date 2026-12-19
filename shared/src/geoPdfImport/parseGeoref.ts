@@ -395,6 +395,8 @@ function parseViewport(
           : fromBbox(u, v),
       );
     }
+    const clipped = clipToRect(boundsPolygonPt, bboxPt);
+    boundsPolygonPt = clipped.length >= 3 ? clipped : undefined;
   }
 
   // GCS. Any of WKT / EPSG suffices. The legacy Logjam writer emitted WKT as
@@ -438,6 +440,46 @@ function parseViewport(
   }
 
   return { bboxPt, controlPoints, boundsPolygonPt, crs, quirks };
+}
+
+/**
+ * Sutherland–Hodgman against an axis-aligned rectangle. A viewport places only
+ * what lies in its BBox, and ArcMap writes /Bounds as the lat/lon box around
+ * the map, which reaches past the page: kept whole, the off-page part imported
+ * as a white band. Guard: parseGeoref.test.ts ("clips Bounds to the viewport
+ * BBox").
+ */
+function clipToRect(
+  polygon: { x: number; y: number }[],
+  rect: { x0: number; y0: number; x1: number; y1: number },
+): { x: number; y: number }[] {
+  const sides = [
+    ["x", rect.x0, 1],
+    ["x", rect.x1, -1],
+    ["y", rect.y0, 1],
+    ["y", rect.y1, -1],
+  ] as const;
+  let out = polygon;
+  for (const [axis, edge, sign] of sides) {
+    // The tolerance keeps a corner computed onto the edge from being cut.
+    const inside = (p: { x: number; y: number }) =>
+      sign * (p[axis] - edge) >= -1e-6;
+    const cross = (
+      a: { x: number; y: number },
+      b: { x: number; y: number },
+    ) => {
+      const t = (edge - a[axis]) / (b[axis] - a[axis]);
+      return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+    };
+    const input = out;
+    out = [];
+    input.forEach((cur, i) => {
+      const prev = input[(i + input.length - 1) % input.length];
+      if (inside(cur) !== inside(prev)) out.push(cross(prev, cur));
+      if (inside(cur)) out.push(cur);
+    });
+  }
+  return out;
 }
 
 export async function parseGeoPdfGeoref(
