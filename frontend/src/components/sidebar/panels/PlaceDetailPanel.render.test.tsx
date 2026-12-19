@@ -37,6 +37,8 @@ const api = vi.hoisted(() => ({
   linkMediaToPlace: vi.fn(async () => ({})),
   uploadMedia: vi.fn(async () => ({})),
   deleteMedia: vi.fn(async () => {}),
+  blockUser: vi.fn(async () => ({})),
+  reportUser: vi.fn(async () => {}),
   files: [] as unknown[],
   useStandaloneFiles: () => ({ files: api.files, loaded: true, error: null }),
 }));
@@ -106,6 +108,8 @@ function renderPanel(
       friends={[]}
       onRefetch={noop}
       onRefetchShared={noop}
+      onRefetchFriends={noop}
+      onRefetchNotifications={noop}
       setSelectedPlaceID={noop}
       onPickCoords={noop}
       pickingCoords={false}
@@ -713,6 +717,73 @@ describe("the edit dialog's Open way", () => {
     fireEvent.click(await openWay(await editDialog()));
     expect(onOpenRoute).toHaveBeenCalledWith(
       expect.objectContaining({ id: "r1" }),
+    );
+  });
+});
+
+describe("a place someone shared with you", () => {
+  const shared = { ...place, ownerId: "bob" } as TPlace;
+  const bob = { id: "bob", username: "bob", friendshipId: "f1" } as never;
+  // An earlier test swaps in a stub that leaves the menu closed.
+  beforeEach(() => {
+    HTMLElement.prototype.showPopover = function (this: HTMLElement) {
+      this.removeAttribute("popover");
+    };
+  });
+  const open = (props: Parameters<typeof renderPanel>[0] = {}) => {
+    renderPanel({
+      place: shared,
+      places: [shared],
+      isOwnedPlace: false,
+      friends: [bob],
+      ...props,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: `Actions for ${place.name}` }),
+    );
+  };
+
+  // Mutation: call `blockUser` before the confirm, send another id than the
+  // owner's, skip a refetch, or leave the panel open.
+  it("blocks the owner after asking, refetches and closes the panel", async () => {
+    const onRefetchShared = vi.fn();
+    const onRefetchFriends = vi.fn();
+    const onRefetchNotifications = vi.fn();
+    const setSelectedPlaceID = vi.fn();
+    const onAfterDelete = vi.fn();
+    open({
+      onRefetchShared,
+      onRefetchFriends,
+      onRefetchNotifications,
+      setSelectedPlaceID,
+      onAfterDelete,
+    });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Block the owner" }));
+    expect(api.blockUser).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Block" }));
+
+    await waitFor(() => expect(api.blockUser).toHaveBeenCalledWith("bob"));
+    await waitFor(() => expect(onAfterDelete).toHaveBeenCalled());
+    expect(onRefetchShared).toHaveBeenCalled();
+    expect(onRefetchFriends).toHaveBeenCalled();
+    expect(onRefetchNotifications).toHaveBeenCalled();
+    expect(setSelectedPlaceID).toHaveBeenCalledWith(null);
+  });
+
+  // Mutation: drop `item` from the target in the `report` runner, and the
+  // report names the person alone.
+  it("reports the place, naming it", async () => {
+    open();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Report this place" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Send report" }));
+
+    await waitFor(() =>
+      expect(api.reportUser).toHaveBeenCalledWith({
+        userId: "bob",
+        item: { type: "place", id: "p1" },
+      }),
     );
   });
 });

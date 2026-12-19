@@ -428,12 +428,14 @@ describe("a place's verbs", () => {
     }
   });
 
-  it("puts the parting verbs below the rule, and marks only Delete destructive", () => {
+  it("puts the parting verbs below the rule, and marks only Delete and Block the owner destructive", () => {
     const shared = placeVerbs("gps", "row", false);
     expect(
       shared.filter((verb) => verb.separated).map((verb) => verb.id),
     ).toEqual(["copyAndRemove", "remove"]);
-    expect(shared.some((verb) => verb.danger)).toBe(false);
+    expect(shared.filter((verb) => verb.danger).map((verb) => verb.id)).toEqual(
+      ["blockOwner"],
+    );
     expect(
       placeVerbs("web", "page", true)
         .filter((verb) => verb.danger)

@@ -385,6 +385,26 @@ test.describe("desktop", () => {
     ).toBeVisible();
   });
 
+  test("a friend's ⋯ and the report dialog, closed without sending", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Friends", exact: true }).click();
+    const aside = page.locator("aside");
+    const actions = aside.getByRole("button", { name: "Actions for bob" });
+    // The friends list loads slowly on a cold stack, as in the case above.
+    await expect(actions).toBeVisible({ timeout: 15_000 });
+    await actions.click();
+    await expectNoViolations(page, "[role='menu']");
+    await page.getByRole("menuitem", { name: "Report", exact: true }).click();
+    const dialog = page.locator("dialog[open]");
+    await expect(dialog.getByRole("textbox")).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    // Never sent: a report would be a write (and an email to support).
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("Plans: the list, a plan's page and its views", async ({ page }) => {
     await openApp(page);
     const aside = page.locator("aside");
@@ -1956,7 +1976,15 @@ test.describe("keyboard", () => {
           ...root.querySelectorAll<HTMLButtonElement>(
             '[data-row-open], [data-row] [role="checkbox"], [data-row] [aria-haspopup="menu"]',
           ),
-        ].filter((el) => el.tabIndex >= 0 && !el.disabled);
+        ].filter(
+          // A row with no open button (a friend request) is not in the list's
+          // roving stop: its ⋯ and Accept stay in the Tab order, as controls
+          // the row carries for another reason (`useListKeys`).
+          (el) =>
+            el.tabIndex >= 0 &&
+            !el.disabled &&
+            el.closest("[data-row]")?.querySelector("[data-row-open]"),
+        );
         return { lists: lists.length, stops: stops.length };
       });
       expect(lists).toBeGreaterThan(0);

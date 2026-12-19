@@ -23,7 +23,13 @@ import { Fragment, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import {
+  abandonConfirm,
+  BLOCK,
+  blockConfirm,
+  blockedMessage,
+  messageFromError,
   PLACE_EXPORT_FORMATS,
+  REPORT,
   placeDeleteConfirm,
   placeDeleteDone,
   placeVerbs,
@@ -37,7 +43,13 @@ import {
 
 import { spacing, makeStyles, useTheme } from "../theme";
 import { BottomSheet, closedSheet, confirm, Row } from "../ui";
-import { removeSharedPlace } from "../sharing/removeShare";
+import { blockUser, getFriends } from "../api/friends";
+import { useApiQuery } from "../api/queries";
+import { ReportForm } from "../safety/ReportForm";
+import {
+  dropSharedPlaceLocally,
+  removeSharedPlace,
+} from "../sharing/removeShare";
 import { useCopyPanel } from "../sharing/CopySheet";
 import {
   copyShared,
@@ -65,6 +77,8 @@ const NEEDS_CONNECTION: ReadonlySet<GpsPlaceVerbId> = new Set([
   "copy",
   "copyAndRemove",
   "remove",
+  "report",
+  "blockOwner",
 ]);
 
 export function PlaceOptionsSheet({
@@ -143,13 +157,27 @@ export function PlaceOptionsSheet({
   // same reason sharing is one: the copy panel has a photos switch to draw and
   // §6 says swap the content, never stack a sheet on a sheet.
   //
-  // No owner USERNAME here — a mirrored place carries an `ownerId` and no name
-  // (`removeShareConfirm`'s own note) — so the confirms fall back to "the
-  // owner" themselves, rather than this sheet inventing a lookup for one line.
+  // A mirrored place carries an `ownerId` and no name
+  // (`removeShareConfirm`'s own note), so the copy and remove confirms fall
+  // back to "the owner" themselves; only Report and Block read the name, from
+  // the friends list below, because they name the person they act on.
   const [copyMode, setCopyMode] = useState<"copy" | "copyAndRemove" | null>(
     null,
   );
   const [copyBusy, setCopyBusy] = useState(false);
+  // Report is a third sub-mode, for a place shared with this user.
+  const [reporting, setReporting] = useState(false);
+  const [reportDirty, setReportDirty] = useState(false);
+  // The owner's name, read from the friends list only when one of their two
+  // verbs is on screen: a mirrored place carries the owner's id and no name.
+  const friendsQuery = useApiQuery(
+    getFriends,
+    t`Couldn't load your friends.`,
+    visible && place != null && !isOwner && online,
+  );
+  const ownerName =
+    friendsQuery.data?.find((friend) => friend.id === place?.ownerId)
+      ?.username ?? null;
 
   // The sub-modes reset when the sheet closes. This component stays mounted
   // between openings — `visible` is a prop, not a remount — so a sub-mode left
@@ -161,6 +189,7 @@ export function PlaceOptionsSheet({
       setSharing(false);
       setExporting(false);
       setCopyMode(null);
+      setReporting(false);
     }
   }
 
@@ -176,8 +205,8 @@ export function PlaceOptionsSheet({
     active: copyMode !== null,
     targets: copyTargets,
     mode: copyMode ?? "copy",
-    // No username reaches a mirrored row, so the confirms spell their own
-    // fallback — in both sentence positions. Passing "the owner" here would
+    // The owner's name is read only for Report and Block (`ownerName`), so
+    // these confirms spell their own fallback — in both sentence positions. Passing "the owner" here would
     // put a lowercase word at the start of a sentence on the device.
     friendName: null,
     busy: copyBusy,
@@ -227,7 +256,33 @@ export function PlaceOptionsSheet({
     setSharing(false);
     setExporting(false);
     setCopyMode(null);
+    setReporting(false);
     onClose();
+  };
+
+  // Block asks first: it ends the friendship and every share, both ways, this
+  // place with them.
+  const confirmBlockOwner = async () => {
+    const owner = place.ownerId;
+    close();
+    if (!(await confirm(blockConfirm(ownerName)))) return;
+    blockUser(owner)
+      .then(() => {
+        onInfo(blockedMessage(ownerName));
+        onGone?.();
+        // The server has ended every share between the two, so drop this
+        // place now rather than leave it on screen until the next pull. Its
+        // own catch: the block has happened, and the pull drops it anyway.
+        dropSharedPlaceLocally(place.id).catch((err: unknown) =>
+          console.error(err),
+        );
+        // The owner's other places leave on the pull.
+        void requestSync().catch((err: unknown) => console.error(err));
+      })
+      .catch((err: unknown) => {
+        console.error(err);
+        onError(messageFromError(err, BLOCK.failed));
+      });
   };
 
   // Same path as a route's export: the user picks a folder and the file is
@@ -324,15 +379,19 @@ export function PlaceOptionsSheet({
     copyAndRemove: () => setCopyMode("copyAndRemove"),
     remove: () => void confirmRemoveShare(),
     delete: () => void confirmDelete(),
+    report: () => setReporting(true),
+    blockOwner: () => void confirmBlockOwner(),
   };
 
-  const leaveSubMode = sharing
-    ? () => setSharing(false)
-    : exporting
-      ? () => setExporting(false)
-      : copyMode
-        ? () => setCopyMode(null)
-        : null;
+  const leaveSubMode = reporting
+    ? () => setReporting(false)
+    : sharing
+      ? () => setSharing(false)
+      : exporting
+        ? () => setExporting(false)
+        : copyMode
+          ? () => setCopyMode(null)
+          : null;
 
   return (
     <BottomSheet
@@ -341,19 +400,37 @@ export function PlaceOptionsSheet({
       // sheet.
       onClose={leaveSubMode ?? close}
       onTopChange={onTopChange}
+      discard={
+        reporting && reportDirty ? abandonConfirm(t`report`, true) : null
+      }
       title={
-        sharing
-          ? share.title
-          : exporting
-            ? t`Export place`
-            : copyMode
-              ? copy.title
-              : place.name
+        reporting
+          ? REPORT.title
+          : sharing
+            ? share.title
+            : exporting
+              ? t`Export place`
+              : copyMode
+                ? copy.title
+                : place.name
       }
       onBack={leaveSubMode ?? undefined}
       footer={copyMode ? copy.footer : undefined}
     >
-      {sharing ? (
+      {reporting ? (
+        <ReportForm
+          target={{
+            userId: place.ownerId,
+            username: ownerName,
+            item: { type: "place", id: place.id },
+          }}
+          onDirtyChange={setReportDirty}
+          onSent={() => {
+            close();
+            onInfo(REPORT.thanks);
+          }}
+        />
+      ) : sharing ? (
         share.body
       ) : exporting ? (
         <View style={styles.body}>
@@ -379,8 +456,8 @@ export function PlaceOptionsSheet({
               ) : null}
               <Row
                 icon={verb.icon}
-                // Only Delete wears the warning: removing a share destroys
-                // nothing.
+                // Delete and Block the owner wear the warning; removing a
+                // share destroys nothing.
                 hue={verb.danger ? theme.warning : undefined}
                 title={verb.label}
                 {...(NEEDS_CONNECTION.has(verb.id) ? shareRowProps : {})}

@@ -424,6 +424,7 @@ const CENSORED_KEYS = [
   "name",
   "altnames",
   "notes",
+  "note",
   "gaugeid",
   "description",
   "summary",

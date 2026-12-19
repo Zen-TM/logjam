@@ -45,6 +45,12 @@ async function unlinkAll(paths: string[]): Promise<void> {
  */
 export async function removeSharedPlace(placeId: string): Promise<void> {
   await unsharePlace(placeId, "me");
+  await dropSharedPlaceLocally(placeId);
+}
+
+/** The local half of `removeSharedPlace`, for a caller whose server call was
+ *  something else that also ends the share (blocking the owner). */
+export async function dropSharedPlaceLocally(placeId: string): Promise<void> {
   const db = await getSyncDb();
   const orphaned = await withSyncTransaction(db, () =>
     cascadePlaceDelete(db, placeId),

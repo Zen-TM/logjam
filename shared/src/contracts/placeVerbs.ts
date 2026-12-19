@@ -122,6 +122,22 @@ export const PLACE_VERBS = [
     danger: true,
     separated: true,
   },
+  // A place shared with you is somebody's words and photos: tell us about it,
+  // or stop them reaching you at all (Google Play's user-generated content
+  // policy asks for both).
+  {
+    id: "report",
+    icon: "report",
+    label: t`Report this place`,
+    for: "sharee",
+  },
+  {
+    id: "blockOwner",
+    icon: "block",
+    label: t`Block the owner`,
+    for: "sharee",
+    danger: true,
+  },
 ] as const satisfies readonly VerbDeclaration[];
 
 export type PlaceVerbId = (typeof PLACE_VERBS)[number]["id"];
