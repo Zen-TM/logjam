@@ -77,6 +77,9 @@ const baseSchema = z.object({
 
   S3_BUCKET_TOPO: z.string().optional(),
   S3_BUCKET_MEDIA: z.string().optional(),
+  // The OTA bucket (ADR 0057): routes/ota.ts reads update pointers from it.
+  // Unset, the route answers 503 rather than failing boot.
+  OTA_BUCKET: z.string().optional(),
   ECS_CLUSTER: z.string().default("logjam-cluster"),
   ECS_TOPO_TASK_DEF: z.string().default("logjam-topo-worker"),
   ECS_TOPO_EXPORT_TASK_DEF: z.string().default("logjam-topo-export-worker"),
