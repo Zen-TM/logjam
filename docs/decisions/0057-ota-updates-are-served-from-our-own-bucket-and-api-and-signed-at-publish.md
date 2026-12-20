@@ -66,7 +66,7 @@ by `eas update`.
    `ota_role_trusts_only_mobile_ota_and_writes_only_ota_keys` and
    `brain_role_has_only_its_grants` in
    `infra/terraform/envs/prod/tests/guards.tftest.hcl`;
-   `ota_environment_names_the_prod_bucket_and_role` in
+   `ota_variables_name_the_prod_bucket_and_role` in
    `infra/terraform/envs/github/tests/guards.tftest.hcl`, which also holds the
    asset base URL equal to the api distribution's alias and OTA path and the
    sign-in values a bundle embeds equal to the ones prod's API checks.

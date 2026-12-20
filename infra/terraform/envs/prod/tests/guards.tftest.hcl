@@ -960,11 +960,14 @@ run "ota_is_private_and_cloudfront_reads_only_ota" {
   # the default behaviour at it, a method past GET and HEAD, plain HTTP, an
   # origin with no access control (the bucket is private, so it could not be
   # read at all), or another bucket: the distribution then serves more than
-  # the immutable assets (the bucket policy above is the second lock).
+  # the immutable assets (the bucket policy above is the second lock). Any
+  # cache policy but the managed CachingOptimized: the Free pricing plan
+  # refuses a custom one at apply, after the plan has passed.
   assert {
     condition = (
       [for b in aws_cloudfront_distribution.api.ordered_cache_behavior : b.path_pattern if b.target_origin_id == "logjam-ota"] == ["/ota/assets/*"] &&
       length(aws_cloudfront_distribution.api.ordered_cache_behavior) == 1 &&
+      aws_cloudfront_distribution.api.ordered_cache_behavior[0].cache_policy_id == "658327ea-f89d-4fab-a63d-7e88639e58f6" &&
       aws_cloudfront_distribution.api.default_cache_behavior[0].target_origin_id == "logjam-brain" &&
       alltrue([
         for b in aws_cloudfront_distribution.api.ordered_cache_behavior :
@@ -977,7 +980,7 @@ run "ota_is_private_and_cloudfront_reads_only_ota" {
         if o.origin_id == "logjam-ota"
       ])
     )
-    error_message = "Only /ota/assets/* may reach the OTA origin, read-only over HTTPS, through an origin access control; every other path stays with the brain."
+    error_message = "Only /ota/assets/* may reach the OTA origin, read-only over HTTPS, through an origin access control and the managed CachingOptimized policy; every other path stays with the brain."
   }
 
   # Mutation: a change to the api distribution's default behaviour (a cache

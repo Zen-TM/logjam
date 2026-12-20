@@ -174,38 +174,36 @@ run "ota_updates_are_signed_on_main_only" {
   }
 }
 
-run "ota_environment_names_the_prod_bucket_and_role" {
+run "ota_variables_name_the_prod_bucket_and_role" {
   command = plan
 
   # Mutation: a bucket or role name that differs from envs/prod/ota.tf (a
   # typo, a rename in one root) makes every OTA publish assume nothing or
   # write to a bucket that is not there; an asset base URL that names another
   # host or path than cloudfront.tf serves the assets from makes every
-  # published manifest point phones at files that are not served; a variable
-  # on any other Environment would hand its name to workflows that should not
-  # publish. Which distribution carries the path is the prod guard
-  # ota_is_private_and_cloudfront_reads_only_ota's job. A sign-in issuer
-  # or client id that differs from the one prod's API checks (envs/prod/ecs.tf)
+  # published manifest point phones at files that are not served (which
+  # distribution carries the path is the prod guard
+  # ota_is_private_and_cloudfront_reads_only_ota's job). A sign-in issuer or
+  # client id that differs from the one prod's API checks (envs/prod/ecs.tf)
   # makes every OTA bundle embed a sign-in that fails on every phone that
   # takes the update. The matches ignore `fmt`'s padding of `=`.
   assert {
     condition = (
-      github_actions_environment_variable.ota["OTA_BUCKET"].value == "logjam-ota-620853681701" &&
-      github_actions_environment_variable.ota["OTA_AWS_ROLE_ARN"].value == "arn:aws:iam::620853681701:role/logjam-ota-publish" &&
-      alltrue([for v in github_actions_environment_variable.ota : v.environment == "mobile-ota"]) &&
+      github_actions_variable.ota["OTA_BUCKET"].value == "logjam-ota-620853681701" &&
+      github_actions_variable.ota["OTA_AWS_ROLE_ARN"].value == "arn:aws:iam::620853681701:role/logjam-ota-publish" &&
       can(regex("(?m)^[ \\t]*ota_bucket[ \\t]*=[ \\t]*\"logjam-ota-\\$\\{local\\.account_id\\}\"[ \\t]*$", file("../prod/ota.tf"))) &&
       can(regex("(?m)^[ \\t]*name[ \\t]*=[ \\t]*\"logjam-ota-publish\"[ \\t]*$", file("../prod/ota.tf"))) &&
-      github_actions_environment_variable.ota["OTA_ASSET_BASE_URL"].value == "https://api.logjam.earth/ota/assets" &&
+      github_actions_variable.ota["OTA_ASSET_BASE_URL"].value == "https://api.logjam.earth/ota/assets" &&
       can(regex("(?s)resource \"aws_cloudfront_distribution\" \"api\" \\{[^\n]*\n[ \\t]*aliases[ \\t]*=[ \\t]*\\[\"api\\.logjam\\.earth\"\\]", file("../prod/cloudfront.tf"))) &&
       can(regex("(?m)^[ \\t]*path_pattern[ \\t]*=[ \\t]*\"/ota/assets/\\*\"[ \\t]*$", file("../prod/cloudfront.tf")))
     )
-    error_message = "OTA_BUCKET, OTA_AWS_ROLE_ARN and OTA_ASSET_BASE_URL on mobile-ota must name the bucket and role envs/prod/ota.tf declares, the api distribution's host and the OTA path envs/prod/cloudfront.tf declares."
+    error_message = "OTA_BUCKET, OTA_AWS_ROLE_ARN and OTA_ASSET_BASE_URL must name the bucket and role envs/prod/ota.tf declares, the api distribution's host and the OTA path envs/prod/cloudfront.tf declares."
   }
 
   assert {
     condition = (
-      strcontains(file("../prod/ecs.tf"), "\"${github_actions_environment_variable.ota["EXPO_PUBLIC_OIDC_ISSUER"].value}\"") &&
-      strcontains(file("../prod/ecs.tf"), "\"${github_actions_environment_variable.ota["EXPO_PUBLIC_OIDC_CLIENT_ID"].value}\"")
+      strcontains(file("../prod/ecs.tf"), "\"${github_actions_variable.ota["EXPO_PUBLIC_OIDC_ISSUER"].value}\"") &&
+      strcontains(file("../prod/ecs.tf"), "\"${github_actions_variable.ota["EXPO_PUBLIC_OIDC_CLIENT_ID"].value}\"")
     )
     error_message = "EXPO_PUBLIC_OIDC_ISSUER and EXPO_PUBLIC_OIDC_CLIENT_ID on mobile-ota must equal the OIDC_ISSUER and OIDC_AUDIENCE the prod API checks (envs/prod/ecs.tf): a bundle that embeds another pool's sign-in fails on every phone that takes the update."
   }
