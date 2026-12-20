@@ -24,5 +24,8 @@ describe("geoPdfRunSubtitle", () => {
     expect(geoPdfRunSubtitle("Reading the map", { fraction: null })).toBe(
       "Reading the map",
     );
+    expect(geoPdfRunSubtitle("Reading the map", { fraction: 0 })).toBe(
+      "Reading the map · 0%",
+    );
   });
 });
