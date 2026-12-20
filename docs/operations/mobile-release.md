@@ -70,12 +70,14 @@ Needed before the first release tag.
    ([0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)),
    so no Expo token is involved. In Settings → Environments → `mobile-ota`,
    which `infra/terraform/envs/github` declares deployable from `main` only:
-   - **Variables** `OTA_BUCKET` and `OTA_AWS_ROLE_ARN` come from Terraform
-     (the bucket, and the role the Environment assumes by OIDC). Set the three
-     the bundle bakes in by hand, with the same values as the EAS `production`
-     environment (they are in every build anyway): `EXPO_PUBLIC_OIDC_ISSUER`,
-     `EXPO_PUBLIC_OIDC_CLIENT_ID` and `EXPO_PUBLIC_SENTRY_DSN`. The publisher
-     refuses without them; the API and web URLs come from `mobile/eas.json`;
+   - **Variables** `OTA_BUCKET`, `OTA_AWS_ROLE_ARN`,
+     `EXPO_PUBLIC_OIDC_ISSUER` and `EXPO_PUBLIC_OIDC_CLIENT_ID` come from
+     Terraform (the bucket, the role the Environment assumes by OIDC, and the
+     sign-in values the bundle bakes in). The publisher refuses without them;
+     the API and web URLs come from `mobile/eas.json`;
+   - `EXPO_PUBLIC_SENTRY_DSN` (secret, set by hand): the same value as the EAS
+     `production` environment's, which EAS keeps marked sensitive. A secret,
+     not a variable, because variables show in this public repo's Actions logs;
    - `OTA_PRIVATE_KEY` (secret): the contents of `mobile/keys/private-key.pem`,
      the key whose certificate is `mobile/certs/certificate.pem`;
    - `RELEASE_BRANCH_DEPLOY_KEY` (secret): the private half of a new SSH key

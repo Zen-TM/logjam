@@ -80,7 +80,7 @@ jobs:
           OTA_PRIVATE_KEY: ${{ secrets.OTA_PRIVATE_KEY }}
           EXPO_PUBLIC_OIDC_ISSUER: ${{ vars.EXPO_PUBLIC_OIDC_ISSUER }}
           EXPO_PUBLIC_OIDC_CLIENT_ID: ${{ vars.EXPO_PUBLIC_OIDC_CLIENT_ID }}
-          EXPO_PUBLIC_SENTRY_DSN: ${{ vars.EXPO_PUBLIC_SENTRY_DSN }}
+          EXPO_PUBLIC_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
           REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
