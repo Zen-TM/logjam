@@ -608,12 +608,19 @@ async function pause(record: GeoPdfImport): Promise<GeoPdfImportOutcome> {
   return { status: "paused", record };
 }
 
-/** Delete an import: registry row, map artifact, and the whole directory. */
+/**
+ * Delete an import: the map artifact (so the layer lets go of the tiles),
+ * the whole directory, then the row. The row goes last, as the import
+ * inserts it first: a delete that fails or is killed leaves the sheet in
+ * Saved to delete again, never a folder nothing lists.
+ * Guard: importPipeline.test.ts.
+ */
 export async function deleteGeoPdfImport(id: string): Promise<void> {
-  const record = await deleteGeoPdfImportRow(id);
+  const record = (await listGeoPdfImports()).find((r) => r.id === id);
   await deleteArtifact(`geopdf-${id}`).catch(() => null);
   if (record) {
     const dir = new Directory(`file://${record.dirPath}`);
     if (dir.exists) dir.delete();
   }
+  await deleteGeoPdfImportRow(id);
 }
