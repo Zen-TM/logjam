@@ -58,30 +58,6 @@ resource "aws_cloudfront_origin_access_control" "ota" {
   signing_protocol                  = "sigv4"
 }
 
-# A key under ota/assets/ is the SHA-256 of its bytes, so it never changes:
-# cache a year, whatever header the object carries.
-resource "aws_cloudfront_cache_policy" "ota_assets" {
-  name        = "logjam-ota-assets"
-  comment     = "Content-addressed OTA assets: immutable."
-  min_ttl     = 31536000
-  default_ttl = 31536000
-  max_ttl     = 31536000
-
-  parameters_in_cache_key_and_forwarded_to_origin {
-    enable_accept_encoding_gzip   = true
-    enable_accept_encoding_brotli = true
-    cookies_config {
-      cookie_behavior = "none"
-    }
-    headers_config {
-      header_behavior = "none"
-    }
-    query_strings_config {
-      query_string_behavior = "none"
-    }
-  }
-}
-
 # The role the `mobile-ota` GitHub Environment assumes (ota-hotfix.yml,
 # ota-rollback.yml and the preview dispatch). That Environment admits main
 # only, and its `sub` is the one subject trusted. It writes the three prefixes
