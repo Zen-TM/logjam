@@ -38,7 +38,8 @@ resource "github_actions_variable" "plan_value_check" {
 # which EAS supplied while updates went through it. All public: names, and
 # values every build carries. Literals, as this root cannot read prod's
 # outputs; the guard compares the bucket and role with the prod root's own
-# names. The Sentry DSN is a hand-set secret of the Environment instead (EAS
+# names and the sign-in pair with the OIDC_ISSUER and OIDC_AUDIENCE the prod API
+# checks (envs/prod/ecs.tf). The Sentry DSN is a hand-set secret of the Environment instead (EAS
 # keeps it marked sensitive, and variables show in public Actions logs).
 # Guard: tests/guards.tftest.hcl (ota_environment_names_the_prod_bucket_and_role).
 locals {

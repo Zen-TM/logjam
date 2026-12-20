@@ -180,16 +180,27 @@ run "ota_environment_names_the_prod_bucket_and_role" {
   # Mutation: a bucket or role name that differs from envs/prod/ota.tf (a
   # typo, a rename in one root) makes every OTA publish assume nothing or
   # write to a bucket that is not there; a variable on any other Environment
-  # would hand its name to workflows that should not publish.
+  # would hand its name to workflows that should not publish. A sign-in issuer
+  # or client id that differs from the one prod's API checks (envs/prod/ecs.tf)
+  # makes every OTA bundle embed a sign-in that fails on every phone that
+  # takes the update. The matches ignore `fmt`'s padding of `=`.
   assert {
     condition = (
       github_actions_environment_variable.ota["OTA_BUCKET"].value == "logjam-ota-620853681701" &&
       github_actions_environment_variable.ota["OTA_AWS_ROLE_ARN"].value == "arn:aws:iam::620853681701:role/logjam-ota-publish" &&
       alltrue([for v in github_actions_environment_variable.ota : v.environment == "mobile-ota"]) &&
-      strcontains(file("../prod/ota.tf"), "ota_bucket     = \"logjam-ota-$${local.account_id}\"") &&
-      strcontains(file("../prod/ota.tf"), "name        = \"logjam-ota-publish\"")
+      can(regex("(?m)^[ \\t]*ota_bucket[ \\t]*=[ \\t]*\"logjam-ota-\\$\\{local\\.account_id\\}\"[ \\t]*$", file("../prod/ota.tf"))) &&
+      can(regex("(?m)^[ \\t]*name[ \\t]*=[ \\t]*\"logjam-ota-publish\"[ \\t]*$", file("../prod/ota.tf")))
     )
     error_message = "OTA_BUCKET and OTA_AWS_ROLE_ARN on mobile-ota must name the bucket and role envs/prod/ota.tf declares."
+  }
+
+  assert {
+    condition = (
+      strcontains(file("../prod/ecs.tf"), "\"${github_actions_environment_variable.ota["EXPO_PUBLIC_OIDC_ISSUER"].value}\"") &&
+      strcontains(file("../prod/ecs.tf"), "\"${github_actions_environment_variable.ota["EXPO_PUBLIC_OIDC_CLIENT_ID"].value}\"")
+    )
+    error_message = "EXPO_PUBLIC_OIDC_ISSUER and EXPO_PUBLIC_OIDC_CLIENT_ID on mobile-ota must equal the OIDC_ISSUER and OIDC_AUDIENCE the prod API checks (envs/prod/ecs.tf): a bundle that embeds another pool's sign-in fails on every phone that takes the update."
   }
 }
 

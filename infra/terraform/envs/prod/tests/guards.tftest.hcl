@@ -895,20 +895,20 @@ run "ota_role_trusts_only_mobile_ota_and_writes_only_ota_keys" {
   }
 
   # Mutation: another bucket, a wildcard resource, a Delete action or a key
-  # outside ota/, manifests/ and channels/ lets a publish run touch more than
-  # the three prefixes (or erase an update).
+  # outside ota/assets/, manifests/ and channels/ lets a publish run touch more
+  # than the three prefixes (or erase an update).
   assert {
     condition = (
       [for st in jsondecode(aws_iam_role_policy.ota_publish.policy).Statement : [st.Sid, flatten([st.Action]), flatten([st.Resource])]] == [
         ["OtaObjects", ["s3:GetObject", "s3:PutObject"], [
-          "arn:aws:s3:::logjam-ota-620853681701/ota/*",
+          "arn:aws:s3:::logjam-ota-620853681701/ota/assets/*",
           "arn:aws:s3:::logjam-ota-620853681701/manifests/*",
           "arn:aws:s3:::logjam-ota-620853681701/channels/*",
         ]],
         ["OtaList", ["s3:ListBucket"], ["arn:aws:s3:::logjam-ota-620853681701"]],
       ]
     )
-    error_message = "The OTA publish role may read and write ota/*, manifests/* and channels/* and list the OTA bucket: nothing else."
+    error_message = "The OTA publish role may read and write ota/assets/*, manifests/* and channels/* and list the OTA bucket: nothing else."
   }
 }
 
@@ -933,7 +933,7 @@ run "ota_is_private_and_cloudfront_reads_only_ota" {
     override_during = plan
   }
 
-  # Mutation: widening the Allow's resource to the bucket's objects (or
+  # Mutation: widening the Allow's resource to ota/* or the bucket's objects (or
   # manifests/*, channels/*), adding an action, or naming another principal
   # lets the public read the stored manifests or the channel pointers (which
   # name the live update), or write the bucket.
@@ -944,21 +944,21 @@ run "ota_is_private_and_cloudfront_reads_only_ota" {
         Effect    = "Allow"
         Principal = { Service = "cloudfront.amazonaws.com" }
         Action    = "s3:GetObject"
-        Resource  = "arn:aws:s3:::logjam-ota-620853681701/ota/*"
+        Resource  = "arn:aws:s3:::logjam-ota-620853681701/ota/assets/*"
         Condition = { StringEquals = { "AWS:SourceArn" = "arn:aws:cloudfront::620853681701:distribution/EWEBMOCK" } }
       }]
     )
-    error_message = "CloudFront may read only ota/* of the OTA bucket, as the web distribution."
+    error_message = "CloudFront may read only ota/assets/* of the OTA bucket, as the web distribution."
   }
 
   # Mutation: pointing the default behaviour or any other path at the OTA
-  # origin, widening /ota/* past GET and HEAD, or serving it over plain HTTP,
+  # origin, widening /ota/assets/* past GET and HEAD, or serving it over plain HTTP,
   # exposes more of the bucket than the immutable assets (the bucket policy
   # above is the second lock); an OTA origin with no access control cannot be
   # read at all, since the bucket is private.
   assert {
     condition = (
-      [for b in aws_cloudfront_distribution.web.ordered_cache_behavior : b.path_pattern if b.target_origin_id == "logjam-ota"] == ["/ota/*"] &&
+      [for b in aws_cloudfront_distribution.web.ordered_cache_behavior : b.path_pattern if b.target_origin_id == "logjam-ota"] == ["/ota/assets/*"] &&
       aws_cloudfront_distribution.web.default_cache_behavior[0].target_origin_id != "logjam-ota" &&
       alltrue([
         for b in aws_cloudfront_distribution.web.ordered_cache_behavior :
@@ -967,11 +967,70 @@ run "ota_is_private_and_cloudfront_reads_only_ota" {
       ]) &&
       alltrue([
         for o in aws_cloudfront_distribution.web.origin :
-        o.origin_access_control_id != "" && o.domain_name == "logjam-ota-620853681701.s3.ap-southeast-2.amazonaws.com"
+        try(length(o.origin_access_control_id) > 0, false) && o.domain_name == "logjam-ota-620853681701.s3.ap-southeast-2.amazonaws.com"
         if o.origin_id == "logjam-ota"
       ])
     )
-    error_message = "Only /ota/* may reach the OTA origin, read-only over HTTPS, through an origin access control."
+    error_message = "Only /ota/assets/* may reach the OTA origin, read-only over HTTPS, through an origin access control."
+  }
+}
+
+run "ota_bucket_is_versioned_private_and_never_expires_current_objects" {
+  command = plan
+  plan_options {
+    target = [module.ota]
+  }
+
+  # A Terraform test cannot read a module's rendered rules (its outputs are
+  # unknown in a targeted plan), so these assert on the locals ota.tf hands the
+  # module, and the first assert holds the hand-over.
+
+  # Mutation: an inline `versioning_enabled`, `public_access_block` or
+  # `lifecycle_rules` in module "ota", any of the three lines commented out, or
+  # a local renamed with a suffix (a value the next asserts do not see). The
+  # lines are matched whole, so `fmt`'s padding of `=` is fine.
+  assert {
+    condition = (
+      local.ota_versioned != null &&
+      can(regex("(?m)^[ \\t]*versioning_enabled[ \\t]*=[ \\t]*local\\.ota_versioned[ \\t]*$", regex("(?s)module \"ota\" \\{.*?\n\\}\n", file("ota.tf")))) &&
+      can(regex("(?m)^[ \\t]*public_access_block[ \\t]*=[ \\t]*local\\.ota_public_access_block[ \\t]*$", regex("(?s)module \"ota\" \\{.*?\n\\}\n", file("ota.tf")))) &&
+      can(regex("(?m)^[ \\t]*lifecycle_rules[ \\t]*=[ \\t]*local\\.ota_lifecycle_rules[ \\t]*$", regex("(?s)module \"ota\" \\{.*?\n\\}\n", file("ota.tf"))))
+    )
+    error_message = "module \"ota\" in ota.tf must set versioning_enabled, public_access_block and lifecycle_rules to local.ota_versioned, local.ota_public_access_block and local.ota_lifecycle_rules, each on its own uncommented line: the other asserts in this run read those locals. Change the locals, not the module call."
+  }
+
+  # Mutation: `ota_versioned = false` (overwriting a channel pointer is final,
+  # and the 30-day undo for a bad publish is gone).
+  assert {
+    condition     = local.ota_versioned == true
+    error_message = "The OTA bucket must stay versioned: versioning is how an overwritten channel pointer or manifest is undone."
+  }
+
+  # Mutation: any of the four flags set false makes the private bucket
+  # public-capable.
+  assert {
+    condition     = alltrue(values(local.ota_public_access_block)) && length(local.ota_public_access_block) == 4
+    error_message = "The OTA bucket must block public ACLs and policies: CloudFront reads it through its origin access control alone."
+  }
+
+  # Mutation: an `expiration_days` on any rule expires current objects: a
+  # channel pointer that expires takes an update off every phone, and an asset
+  # that expires breaks the update a pointer still names.
+  assert {
+    condition = alltrue([
+      for r in local.ota_lifecycle_rules : try(r.expiration_days, null) == null
+    ])
+    error_message = "No lifecycle rule on the OTA bucket may expire current objects in days: a channel pointer or asset that expires takes an update off every phone. Use noncurrent_expiration_days (local.ota_lifecycle_rules in infra/terraform/envs/prod/ota.tf)."
+  }
+
+  # Mutation: removing the whole-bucket noncurrent rule, or changing its 30
+  # days, leaves versions for ever (a cost) or changes the undo window.
+  assert {
+    condition = anytrue([
+      for r in local.ota_lifecycle_rules :
+      r.prefix == "" && try(r.noncurrent_expiration_days, null) == 30
+    ])
+    error_message = "The OTA bucket needs a whole-bucket (prefix \"\") rule with noncurrent_expiration_days = 30."
   }
 }
 

@@ -68,14 +68,14 @@ resource "aws_cloudfront_distribution" "web" {
   }
 
   # Logjam GPS's OTA assets (ota.tf): content-addressed, so cached for a year.
-  # The bucket policy lets this distribution read ota/* only, so manifests/*
-  # and channels/* are not reachable here.
+  # The bucket policy lets this distribution read ota/assets/* only, so
+  # manifests/* and channels/* are not reachable here.
   ordered_cache_behavior {
     allowed_methods        = ["GET", "HEAD"]
     cache_policy_id        = aws_cloudfront_cache_policy.ota_assets.id
     cached_methods         = ["GET", "HEAD"]
     compress               = true
-    path_pattern           = "/ota/*"
+    path_pattern           = "/ota/assets/*"
     smooth_streaming       = false
     target_origin_id       = "logjam-ota"
     trusted_key_groups     = []

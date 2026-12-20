@@ -66,8 +66,8 @@ resource "aws_s3_bucket_policy" "topo_jobs" {
   })
 }
 
-# The OTA bucket: CloudFront (the web distribution's /ota/* behaviour) reads
-# ota/* and nothing else; the brain and the publish role are IAM grants
+# The OTA bucket: CloudFront (the web distribution's /ota/assets/* behaviour)
+# reads ota/assets/* and nothing else; the brain and the publish role are IAM grants
 # (ota.tf, brain_iam.tf). Guard: tests/guards.tftest.hcl
 # (ota_is_private_and_cloudfront_reads_only_ota).
 resource "aws_s3_bucket_policy" "ota" {
@@ -79,7 +79,7 @@ resource "aws_s3_bucket_policy" "ota" {
       Effect    = "Allow"
       Principal = { Service = "cloudfront.amazonaws.com" }
       Action    = "s3:GetObject"
-      Resource  = "${local.ota_bucket_arn}/ota/*"
+      Resource  = "${local.ota_bucket_arn}/ota/assets/*"
       Condition = {
         StringEquals = {
           "AWS:SourceArn" = aws_cloudfront_distribution.web.arn

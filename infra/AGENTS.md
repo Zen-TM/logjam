@@ -37,6 +37,16 @@ dev's MiniStack resources and `.env.local` (`terraform/envs/local`, which
   values. Objects in this account's buckets and log events are denied by
   default; a bucket CI must read objects from is added to the Deny's
   exceptions and to its guard.
+- **The OTA bucket serves Logjam GPS's updates and holds no user data**
+  ([0057](../docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)).
+  CloudFront reads `ota/assets/*` only, the brain reads `channels/*` only, and the
+  `logjam-ota-publish` role trusts the `mobile-ota` Environment alone and
+  deletes nothing. The privacy Deny keeps CI from reading its objects, so
+  Terraform manages none. Guards:
+  `ota_bucket_is_versioned_private_and_never_expires_current_objects`,
+  `ota_is_private_and_cloudfront_reads_only_ota`,
+  `ota_role_trusts_only_mobile_ota_and_writes_only_ota_keys`,
+  `brain_role_has_only_its_grants`.
 - **The privacy Deny lists every route to a shell on an instance or in a task,
   to a command's output and to a disk snapshot's contents** (`ssm:SendCommand`,
   `ssm:StartSession`, `ssm:ResumeSession`, `ecs:ExecuteCommand`;
@@ -49,14 +59,6 @@ dev's MiniStack resources and `.env.local` (`terraform/envs/local`, which
   records EBS direct API calls on snapshots; the audit bucket itself never
   does. The trail uses advanced selectors only, so a new bucket is a new
   selector there, not a basic one. Guard: `audit_trail_records_every_route_to_user_data`.
-- **The OTA bucket serves Logjam GPS's updates and holds no user data**
-  ([0057](../docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)).
-  CloudFront reads `ota/*` only, the brain reads `channels/*` only, and the
-  `logjam-ota-publish` role trusts the `mobile-ota` Environment alone and
-  deletes nothing. The privacy Deny keeps CI from reading its objects, so
-  Terraform manages none. Guards: `ota_is_private_and_cloudfront_reads_only_ota`,
-  `ota_role_trusts_only_mobile_ota_and_writes_only_ota_keys`,
-  `brain_role_has_only_its_grants`.
 - **The brain's rules** (the bullets from here down that name the brain, and the
   two above this one about shells and the audit trail) are explained in
   [0047](../docs/decisions/0047-prod-runs-on-one-self-managed-instance-with-object-lock-backups.md);
