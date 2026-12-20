@@ -40,7 +40,7 @@ vi.mock("../offline/freeSpace", () => ({
 }));
 vi.mock("../offline/registryDb", () => ({
   insertArtifact: vi.fn(),
-  deleteArtifact: vi.fn(),
+  deleteArtifact: vi.fn(async () => null),
 }));
 const ids = vi.hoisted(() => ({ next: 0 }));
 vi.mock("../imports/vectorImports", () => ({
