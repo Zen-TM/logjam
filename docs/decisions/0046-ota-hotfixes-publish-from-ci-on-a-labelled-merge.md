@@ -1,7 +1,7 @@
 # 0046. OTA hotfixes publish from CI when a labelled PR merges, signed by a key only main's workflows can read
 
 - **Date:** 2026-11-07
-- **Status:** Accepted
+- **Status:** Superseded by [0057](0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)
 - **Supersedes:** [0009](0009-signed-ota-updates.md)
 
 ## Context

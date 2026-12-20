@@ -1,0 +1,262 @@
+# 0057. OTA updates are served from our own bucket and API and signed at publish time
+
+- **Date:** 2026-12-20
+- **Status:** Accepted
+- **Supersedes:** [0046](0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md)
+
+## Context
+
+[0046](0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md) has an
+`ota-hotfix` merge publish an update to EAS Update, signed with the key in
+`mobile-ota`. The first such run (`ota-hotfix.yml`, run 50610343073,
+2026-12-20) failed at "Publish to preview": EAS Update refuses a code-signed
+update without the EAS Production plan, $200 a month.
+[0009](0009-signed-ota-updates.md) and
+[0023](0023-ota-runtime-is-the-native-fingerprint.md) stand on signing, and
+the 0.1.0 build on Play (`mobile/certs/certificate.pem` inside it) accepts
+only signed updates. So the choice was to pay, to give up signing, or to
+serve updates ourselves. The expo-updates protocol is open
+(<https://docs.expo.dev/technical-specs/expo-updates-1/>), and the client
+checks the signature, not the server.
+
+0.1.0 points at `u.expo.dev` and never gets an update this way; the first
+build that can is the next `mobile-v*` tag.
+
+Everything 0046 decided about who may publish, and when, still holds and is
+restated below. What changes is where an update is published to, how phones
+fetch it, and that the signing key is used by our own publish step rather than
+by `eas update`.
+
+## Decision
+
+1. **Phones fetch updates from Logjam, not from Expo.** The build's
+   `updates.url` is `https://api.logjam.earth/ota/manifest`. That API route is
+   unauthenticated and serves no user data. It reads the request headers
+   `expo-protocol-version` (1), `expo-platform`, `expo-runtime-version` and
+   `expo-channel-name`, refuses a value outside an allow-list of characters
+   before building a key, and reads
+   `channels/<channel>/<runtimeVersion>/<platform>.json` from the OTA bucket.
+   No such object is a `204` (protocol 1's "no update"); otherwise it answers
+   `multipart/mixed` with the stored bytes verbatim and the stored signature.
+   **The server never signs and never holds a key.** The assets (the JS bundle
+   and everything it loads) are fetched from
+   `https://api.logjam.earth/ota/assets/<sha256><ext>`. Guard: none yet; the API
+   change that adds the route adds its tests and names them here.
+2. **One private S3 bucket holds all of it** (`infra/terraform/envs/prod/ota.tf`), in three
+   prefixes: `ota/assets/<sha256><ext>` (content-addressed, immutable), `manifests/<updateId>.json`
+   (every published update, for promotion and rollback) and `channels/...`
+   (the pointer the route serves). The bucket is versioned, blocks public
+   access, and never expires a current object, so a channel pointer cannot
+   lapse and take an update off every phone. Three grants, each the least
+   that works: an ordered `/ota/assets/*` behaviour on the `api`
+   distribution reads `ota/assets/*` only, so the public sees nothing but the
+   immutable assets (every other path still goes to the brain, and the
+   default behaviour is untouched); the `mobile-ota` Environment's role
+   (`logjam-ota-publish`, trusting that Environment's `sub` alone) reads and
+   writes `ota/assets/*`, `manifests/*` and `channels/*` and deletes nothing;
+   the brain's instance role reads `channels/*` only. **The assets ride the
+   `api` distribution, not `web`,** because each CloudFront flat-rate plan's
+   allowance is per distribution (the Free plan's is 1 M requests and 100 GB
+   a month, about 100 KB a request): the API is many tiny responses and OTA
+   files are few large ones, so they share one plan without either using it
+   up, and a release's downloads cannot spend what Logjam Web and the
+   basemap tiles share. Guards:
+   `ota_bucket_is_versioned_private_and_never_expires_current_objects`,
+   `ota_is_private_and_cloudfront_reads_only_ota`,
+   `ota_role_trusts_only_mobile_ota_and_writes_only_ota_keys` and
+   `brain_role_has_only_its_grants` in
+   `infra/terraform/envs/prod/tests/guards.tftest.hcl`;
+   `ota_environment_names_the_prod_bucket_and_role` in
+   `infra/terraform/envs/github/tests/guards.tftest.hcl`, which also holds the
+   asset base URL equal to the api distribution's alias and OTA path and the
+   sign-in values a bundle embeds equal to the ones prod's API checks.
+3. **OTA updates are code-signed, every one when it is published, and the
+   private key is never in this repo.** The publish step signs the exact
+   manifest (or rollback directive) JSON with RSA-SHA256 and stores the
+   signature beside it. `mobile/certs/certificate.pem` is committed and
+   embedded in every build ([0009](0009-signed-ota-updates.md) chose signing
+   and 0.1.0 refuses an unsigned update). The key is `OTA_PRIVATE_KEY` in the
+   `mobile-ota` GitHub Environment, which admits workflows on `main` only,
+   and a backup kept with the keystore. An attacker therefore needs both
+   write access to the bucket and the signing key to put code on a phone; a
+   stolen Expo account or token is no longer a route, since Expo leaves the
+   update path and no `EXPO_TOKEN` is needed to publish. Guard for where the
+   key can be read: the `ota_updates_are_signed_on_main_only` run in
+   `infra/terraform/envs/github/tests/guards.tftest.hcl`. Guard for the signing
+   itself: none yet; the publish change adds its tests and names them here.
+4. **A hotfix is a PR to `main` labelled `ota-hotfix`.** The label is the
+   decision that the fix is worth one.
+   - **`ota-plan.yml` holds no secrets.** It applies the PR's diff to
+     `release/mobile-vX.Y.Z` of the newest release tag (the tag itself when
+     the branch doesn't exist yet) and refuses, in
+     `mobile/scripts/ota-hotfix.js`, when there is no release tag, the PR also
+     changes `api/` (which deploys on the same merge), it changes nothing
+     under `mobile/` or `shared/`, it conflicts or is already there, or the
+     native fingerprint ([0023](0023-ota-runtime-is-the-native-fingerprint.md))
+     moves. It then runs Logjam GPS's lint, typecheck, unit tests and the
+     emulator smoke on the patched tree.
+   - **`ota-plan` is a required check.** A labelled PR whose plan is red,
+     cancelled or still running cannot merge, so a PR cannot reach `main`
+     under the label with nothing published; taking the label off turns the
+     check to skipped, which passes. Two things make that true: the plan runs
+     on every event while the label is on, a change of labels included, so a
+     skipped run means only that the label is off; and the `ota-plan` job
+     starts with its run and waits for the result, since a job that waits
+     through `needs` has no check until the others finish and the ruleset
+     would read an older run's meanwhile.
+   - **The merge publishes, from `main`.** `ota-hotfix.yml` acts only when
+     the repository owner both merged the PR and started the run (a re-run by
+     anyone else is refused), and the `ota-plan` run GitHub Actions started
+     last on the PR's head, skipped runs aside, finished and passed: one still
+     running refuses. It re-runs the plan's refusals on the release branch as
+     it is then, cherry-picks the squash commit, publishes it to `preview`,
+     uploads the update's sourcemaps to Sentry
+     ([0004](0004-mobile-sentry-and-scrubber.md): a crash in an OTA update is
+     unreadable without its map; a failed upload stops the run with the update
+     still on `preview`, so none reaches `production` without its maps),
+     promotes it to `production` and pushes the branch. The publish step
+     writes the assets, `manifests/<id>.json` and the `preview` channel
+     pointer to the OTA bucket; promoting copies a stored manifest to the
+     `production` pointer, after the production check of 0023
+     (`mobile/scripts/check-production-update.js`: only
+     `release/mobile-v<version>`, descended from its tag, and a runtime
+     version some finished production build has); `ota-rollback.yml` undoes an
+     update, for the owner alone, by writing a signed `rollBackToEmbedded`
+     directive or re-pointing to an earlier stored update.
+   - Guards: the gate tests in `mobile/src/otaHotfix.test.ts`, which also
+     check both workflows call `ota-hotfix.js gate` first;
+     `mobile/src/productionUpdate.test.ts` for the production check;
+     `mobile/src/sentryUpload.test.ts`, which holds the upload's place
+     between the two steps; the `main_admits_only_green_squashed_prs` run in
+     `infra/terraform/envs/github/tests/guards.tftest.hcl` and
+     `infra/scripts/check-required-checks.py` (the check reports on every
+     pull request) for the required check. What the new publish, promote and
+     rollback steps write is guarded by tests the publish change adds and
+     names here.
+5. **The `preview` channel has a manual lane:** an owner-only
+   `workflow_dispatch` publishes a given ref to `preview` and nowhere else,
+   which is how the rollback drill (`docs/operations/mobile-release.md`) runs
+   before a hotfix is ever needed. `production` is reached only through
+   rule 4. Guard: none yet; the publish change adds its test and names it
+   here.
+6. **Only admins and the deploy key in `mobile-ota` may push
+   `release/mobile-v*`.** Guard: the `releases_stay_the_maintainers` run in
+   `infra/terraform/envs/github/tests/guards.tftest.hcl`.
+
+## Consequences
+
+- **Positive:** hotfixes ship with signing, for the cost of an S3 bucket.
+  Expo's servers and tokens leave the update path. The hotfix runs the same
+  steps every time on a clean runner, and the human decision (the label) and
+  check (review of the PR, and `ota-plan`) happen before the merge. The
+  signature, not the server, is what a phone trusts, so a compromised API or
+  CloudFront alone cannot run code on a phone.
+- **Negative:** we now run an update server: the API route is on the launch
+  path of every build that has `updates.url` set, and a bug or outage there
+  is a failed update check on every cold start (the phone then runs its
+  embedded or last good bundle). Code that runs in `mobile-ota` can sign
+  JavaScript every phone of a release runs, and holds the Sentry upload token
+  and write access to the bucket, so the role's `sub` must stay main-only.
+  That is the trust a merge to `main` already has for prod, but a leaked
+  GitHub secret reaches phones, not only servers. A bucket write alone cannot
+  run code, but it can withdraw an update or point a channel at an older
+  signed one. The one `production` pointer per runtime version can serve an
+  old signed update for as long as its key lives. The key has two copies to
+  replace on rotation, and rotating needs a new build and reinstall, since the
+  certificate is embedded at build time; losing both copies means no OTA at
+  all until a build ships a new certificate. EAS Update's rollout, analytics
+  and dashboard are gone. The publisher reimplements the manifest the
+  expo-updates client expects, so an SDK upgrade must re-check it. The
+  automated lane promotes to `production` straight after `preview`, without
+  the manual lane's check of the update on a release candidate; the emulator
+  smoke runs the dev client against a local stack, not the store build. Every
+  push to a labelled PR, and every change to its labels, runs the emulator, up
+  to an hour, with a second runner waiting on it, and with branches required
+  to be up to date the plan must finish before `main` moves again for the PR
+  to merge. The `ota-plan` result is advisory against a PR that edits
+  `ota-plan.yml`, since the check runs the PR's own workflow: its lint, tests
+  and smoke can be made to pass, though the refusals that matter (the
+  fingerprint, `api/`, a conflict) run again at publish from `main`. If the
+  push fails after a publish, nothing stops the next hotfix from being
+  planned on the branch without the first fix and taking it back off phones;
+  the PR comment says to push by hand first.
+- **Negative, continued:** the `api` distribution's Free plan now also
+  carries OTA downloads. Its allowance is not a hard limit: past it there is
+  no overage charge, but delivery may be adjusted, so a sustained OTA overage
+  would slow the API's delivery too. The fix then is the Pro plan on `api`
+  ($15 a month). The API's per-IP rate rule (300 requests in 5 minutes,
+  `infra/terraform/envs/prod/waf.tf`) now also applies to asset downloads, and a plan refuses
+  a rule scoped by path, so it cannot be lifted for them: many phones behind
+  one carrier address updating at once could be refused for a few minutes,
+  and retry. Published asset URLs name `api.logjam.earth`, so moving them
+  later means publishing again.
+- **Neutral:** 0.1.0 stays on `u.expo.dev` and never receives an update.
+  `deploy-mobile.yml` still builds and submits through EAS and keeps its own
+  `EXPO_TOKEN` in `mobile-release`. Assets are never deleted, so the bucket
+  grows by the changed assets of each update (about a bundle's size).
+  GitHub's deploy-key bypass covers every deploy key of the repository, so no
+  other deploy key may have write access. The manual lane stays as the
+  fallback only in that the publish script can be run by hand with the key.
+  Before first use, the rollback drill on `preview`, and 0023's question of
+  whether `preview` and `production` builds of one commit share a fingerprint,
+  both wait for the first `mobile-v*` tag that carries the new `updates.url`.
+
+## Alternatives considered
+
+- **The EAS Production plan:** $200 a month for signed EAS Updates. It was the
+  least work and keeps EAS's dashboard, but the maintainer will not pay it
+  for a few hotfixes a year.
+- **Unsigned EAS Update:** works on the free plan, but 0.1.0 refuses unsigned
+  updates, and any Expo account or token compromise would run code on every
+  phone. 0009 chose signing for exactly that.
+- **A CloudFront function over static S3 objects, with no API route:** the
+  channel pointer is a file, so no code of ours runs per request. But a
+  static origin cannot answer `204`, so every release would have to publish a
+  signed "no update" object for every runtime version it does not update, or
+  phones would see an error on every launch; the API route does it by
+  absence.
+- **A route on a new Lambda or a second service:** another thing to deploy and
+  watch for a read of one small object. The API already runs on the brain, on
+  the launch path of every build.
+- **A `/ota/*` behaviour on the website's distribution (`web`), or a
+  distribution of its own:** the first design was a behaviour on `web`, the
+  second a new distribution for `ota.logjam.earth` with its own Free plan, web
+  ACL and certificate. `web` is rejected because its allowance would be shared
+  by Logjam Web, the basemap tiles and every phone downloading an update; a
+  release could degrade the website, or the website an update. A new
+  distribution is rejected because the account holds three Free plans, and
+  the third is kept for map data; the `api` plan has the room.
+- **Serving the assets through the API too:** every launch would pull the
+  bundle through the brain, a `t4g` instance; CloudFront with immutable
+  content-addressed keys costs the brain nothing.
+- **Publish on every merge to `main` that touches `mobile/` or `shared/`:**
+  every JavaScript-only merge would reach phones without qualification, the
+  fingerprint can't see JavaScript that needs an API route the build's era
+  lacks, and `x-logjam-client` would stop telling
+  [0022](0022-mobile-builds-supported-three-months.md)'s support window which
+  code a phone runs.
+- **Publish `main` to the `preview` channel only:** release candidates of
+  X.Y.Z share the release's fingerprint, so they would be updated past the
+  tagged commit they exist to test, and it would replace hotfixes published to
+  `preview` for checking.
+- **Leave `ota-plan` advisory,** read only by the publish gate: a labelled PR
+  merged with a red or running plan reached `main` and published nothing, and
+  the fix then went out by hand.
+- **Publish from a run on the release branch,** dispatched by the merge job,
+  so the Environment could admit `release/mobile-v*` alone: a dispatched run
+  uses the workflow file as it was at the tag, so a fix to the workflow never
+  reaches older branches. With only the owner's merges publishing, admitting
+  `main` costs nothing.
+- **A required-reviewer approval for each publish:** a second human step
+  after PR review, which is already the check.
+- **GitHub Actions as the bypass actor on `release/mobile-v*`,** with the
+  workflow's own token: any collaborator's pull-request workflow can ask for a
+  write token, and could then push the branch the next hotfix is built on
+  and signed from.
+- **The key in `certs/` behind a file-level gitignore exception** (0009): a
+  file-level exception in a committed directory is one typo away from
+  publishing the key in a public repo.
+- **Keep publishing by hand from a laptop** (0009): the manual steps are the
+  ones that go wrong under pressure (a `node_modules` out of step with the
+  lockfile changes the fingerprint; a dirty tree is bundled). It stays as the
+  fallback only in that the publish script can be run by hand with the key.

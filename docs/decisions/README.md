@@ -150,7 +150,7 @@ supersede instead.
 | [0043](0043-geopdfs-render-in-the-browser.md) | GeoPDFs render in the browser, and nothing about one reaches the server | 2026-10-29 | Accepted |
 | [0044](0044-river-gauges-are-public-files-from-waternsw-and-bom.md) | River gauges are public files, with readings from WaterNSW and history from the Bureau of Meteorology | 2026-10-30 | Accepted |
 | [0045](0045-clients-speak-oidc-draw-their-own-forms-under-cognito.md) | Clients speak OIDC, draw their own forms under Cognito, and a deployment has one issuer | 2026-11-02 | Accepted |
-| [0046](0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md) | OTA hotfixes publish from CI when a labelled PR merges, signed by a key only main's workflows can read | 2026-11-07 | Accepted |
+| [0046](0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md) | OTA hotfixes publish from CI when a labelled PR merges, signed by a key only main's workflows can read | 2026-11-07 | Superseded by [0057](0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md) |
 | [0047](0047-prod-runs-on-one-self-managed-instance-with-object-lock-backups.md) | Prod's API and Postgres run on one self-managed instance, backed up to an Object Lock bucket, with no control plane | 2026-11-10 | Accepted |
 | [0048](0048-database-connections-verify-the-brains-certificate-and-never-fall-back-to-plain.md) | Database connections verify the brain's certificate and never fall back to plain | 2026-11-11 | Accepted |
 | [0049](0049-the-weather-overlay-is-public-files-cut-from-open-meteos-grids-by-a-job.md) | The Weather overlay is public files cut from Open-Meteo's grids by a scheduled job, which alone runs Open-Meteo's GPL reader | 2026-11-07 | Accepted |
@@ -161,3 +161,4 @@ supersede instead.
 | [0054](0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md) | A new region's heights are a Mapterhorn extract, transcoded to ADR 0030 tiles and hosted by Logjam | 2026-11-14 | Accepted |
 | [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md) | A region's terrain archives are filled with the world's heights out to whole world tiles, and what is the region's follows its borders | 2026-11-30 | Accepted |
 | [0056](0056-a-split-import-writes-each-ways-own-file-and-matches-places-of-its-own-type.md) | A split import writes each Way its own file, and an import matches only Places of its own type | 2026-12-17 | Accepted |
+| [0057](0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md) | OTA updates are served from our own bucket and API and signed at publish time | 2026-12-20 | Accepted |

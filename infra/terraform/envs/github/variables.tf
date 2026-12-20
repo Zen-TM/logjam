@@ -31,3 +31,34 @@ resource "github_actions_variable" "plan_value_check" {
   variable_name = "PLAN_VALUE_CHECK"
   value         = "enforce"
 }
+
+# What the OTA publish workflows (ota-hotfix.yml, ota-rollback.yml, the preview
+# dispatch) read in `mobile-ota`: the bucket and the role the Environment
+# assumes, the URL its assets are served from (envs/prod/cloudfront.tf), with
+# no trailing slash, and the sign-in values an exported bundle embeds, which
+# EAS supplied while updates went through it. All public: names, and values
+# every build carries. Literals, as this root cannot read prod's outputs; the
+# guard compares the bucket and role with the prod root's own names, the asset
+# URL with the api distribution's alias and OTA path (envs/prod/cloudfront.tf),
+# and the sign-in pair with the OIDC_ISSUER and OIDC_AUDIENCE the prod API
+# checks (envs/prod/ecs.tf). The Sentry DSN is a hand-set secret of the
+# Environment instead (EAS keeps it marked sensitive, and variables show in
+# public Actions logs).
+# Guard: tests/guards.tftest.hcl (ota_environment_names_the_prod_bucket_and_role).
+locals {
+  ota_variables = {
+    OTA_BUCKET                 = "logjam-ota-620853681701"
+    OTA_AWS_ROLE_ARN           = "arn:aws:iam::620853681701:role/logjam-ota-publish"
+    OTA_ASSET_BASE_URL         = "https://api.logjam.earth/ota/assets"
+    EXPO_PUBLIC_OIDC_ISSUER    = "https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_x5zPhJXMk"
+    EXPO_PUBLIC_OIDC_CLIENT_ID = "545ofbb8l9d1sl6ggbmk6oonn9"
+  }
+}
+
+resource "github_actions_environment_variable" "ota" {
+  for_each      = local.ota_variables
+  repository    = github_repository.logjam.name
+  environment   = github_repository_environment.this["mobile-ota"].environment
+  variable_name = each.key
+  value         = each.value
+}
