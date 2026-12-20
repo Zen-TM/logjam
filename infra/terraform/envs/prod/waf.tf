@@ -93,7 +93,9 @@ resource "aws_wafv2_web_acl" "api" {
     # distribution under /master/*, not here), so 300/5min is generous.
     # Location search as you type (/places/search) counts here too: this
     # distribution's CloudFront pricing plan refuses a rule scoped by URI
-    # path, so search can't have a limit of its own. Guard: run
+    # path, so search can't have a limit of its own. OTA asset downloads
+    # (/ota/assets/*, ADR 0057) count here too, so a lower limit must still
+    # let one phone fetch a whole update's assets. Guard: run
     # "api_rate_limit_is_one_plain_ip_rule" in tests/guards.tftest.hcl.
     action {
       block {}
