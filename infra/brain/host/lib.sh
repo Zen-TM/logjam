@@ -92,3 +92,18 @@ pg_cid() { compose ps -q postgres; }
 pgb() { docker exec -u postgres "$(pg_cid)" pgbackrest --stanza=logjam "$@"; }
 psql_agent() { docker exec -i -u postgres "$(pg_cid)" psql -U brain_agent -d postgres -X -q -tA -v ON_ERROR_STOP=1 "$@"; }
 psql_super() { docker exec -i -u postgres "$(pg_cid)" psql -U postgres -X -q -v ON_ERROR_STOP=1 "$@"; }
+
+# Keep the running API's image and the two newest other $BRAIN_API_REPO tags, untag the rest (other
+# images are never touched). An image is about 1 GB and a day brings about a dozen deploys, so the
+# age-based prune this replaced left 15 of them on a 16 GB root disk and `compose pull` died of "no
+# space left on device" (2026-12-21). A rollback further back pulls its image again from ECR. The
+# running one is excluded by name, not left to `docker rmi` failing. Callers ignore a failure: a prune
+# never blocks a release. Guard: tests/e2e.sh "7 releases and rollbacks" (the images left after a run).
+prune_api_images() {
+  local cid keep=''
+  cid=$(compose ps -aq api) || return 0
+  [ -z "$cid" ] || keep=$(docker inspect -f '{{.Config.Image}}' "$cid") || return 0
+  # `docker image ls` lists the newest first.
+  docker image ls "$BRAIN_API_REPO" --format '{{.Repository}}:{{.Tag}}' | { grep -vxF "$keep" || true; } | tail -n +3 \
+    | xargs -r docker rmi > /dev/null
+}

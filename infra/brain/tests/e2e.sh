@@ -33,6 +33,10 @@
 #   host/status.sh: dropping `SELECT pg_switch_wal()` [8b]
 #   host/boot.sh: an unreadable repository read as empty (`elif stanzas and all(` -> `elif True or all(`) [3]
 #   host/boot.sh: dropping the pg_control check (`-e /data/postgres/global/pg_control` -> `-e /nonexistent`) [8c]
+#   host/lib.sh: the API image prune keeping every tag (`tail -n +3` -> `tail -n +99`) [7]
+#   host/lib.sh: the API image prune untagging the running one (`grep -vxF "$keep"` -> `cat`) [7]
+#   host/release-agent.sh: no prune before the pull (the first `prune_api_images || true` deleted) [7]
+#   host/release-agent.sh: no prune after the `up` (the last `prune_api_images || true` deleted) [7]
 #   host/boot.sh: the restart baseline (`"true $restarts"` -> `"true 0"`) [2]
 #   host/release-agent.sh: keeping the new api.env after a failed `compose up` (no `rm -f`) [7]
 #   host/boot.sh: ignoring the setup marker (`if [ -e "$marker" ]` -> `if false`) [8c]
@@ -570,6 +574,32 @@ check "...and the running API is untouched" [ "$(cid api)" = "$id" ]
 brain_env BRAIN_SIGNALS_BUCKET "$SIGNALS"
 agent
 check "the next run reads it again and changes nothing" [ "$(cid api)" = "$id" ]
+
+# Old API images fill the root disk (about 1 GB each, a dozen deploys a day): a run keeps the running image and
+# the two newest others, and it prunes before the pull, so a pull that fails still frees the space. Each extra
+# tag is a distinct image, created a second apart, so "newest" is not a tie.
+api_tags() { docker image ls "$API_REPO" --format '{{.Tag}}' | sort | paste -sd' '; }
+extra_images() { # <tag>...: one new image under each tag, each newer than the last
+  local t
+  for t; do
+    sleep 1
+    printf 'FROM %s:release-a\nLABEL e2e-prune=%s\n' "$API_REPO" "$t" | docker build -q -t "$API_REPO:$t" - > /dev/null || fatal "no image for $t"
+  done
+}
+API_ID=$(docker image inspect -f '{{.Id}}' "$API_REPO:release-a")
+extra_images old-1 old-2 old-3 old-4
+point release-missing; agent
+check "a pull that fails still pruned first: the running image and the two newest others remain" [ "$(api_tags)" = "old-3 old-4 release-a" ]
+check "...and the running API is untouched" [ "$(api_tag)" = "$API_REPO:release-a" ]
+docker tag "$API_ID" "$API_REPO:release-b"
+extra_images new-1 new-2
+point release-b; agent
+check "after a release: the running image and the two newest others remain" [ "$(api_tags)" = "new-1 new-2 release-b" ]
+check "...and the API is on release-b" [ "$(api_tag)" = "$API_REPO:release-b" ]
+docker tag "$API_ID" "$API_REPO:release-a"
+point release-a; agent
+check "back on release-a" [ "$(api_tag)" = "$API_REPO:release-a" ]
+check "...and answers /ready" wait_for 90 ready
 
 # A tick never starts the aws CLI: it costs about 89 MB and a second of CPU a start on the brain, three
 # starts a minute. An `aws` first on PATH records any call and passes it on.
