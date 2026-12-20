@@ -89,7 +89,7 @@ UI ([0020](decisions/0020-share-the-decision-not-the-drawing.md)).
   (`terraform output topo_cdn_base_url`) is the site itself.
 - *api* serves `api.logjam.earth` and forwards everything, uncached, to the
   brain, except `/ota/assets/*`: Logjam GPS's OTA update assets, served from
-  the OTA bucket and cached for a year
+  the OTA bucket and cached for as long as each file's Cache-Control says (a year)
   ([0057](decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)).
   They ride this distribution, and not the website's, because a pricing plan's
   allowance is per distribution and the API is many tiny responses where OTA

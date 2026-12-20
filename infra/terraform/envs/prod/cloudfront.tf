@@ -140,14 +140,17 @@ resource "aws_cloudfront_distribution" "api" {
     }
   }
 
-  # Logjam GPS's OTA assets (ota.tf): content-addressed, so cached for a year.
+  # Logjam GPS's OTA assets (ota.tf): content-addressed and uploaded with a
+  # year-long Cache-Control, which the managed CachingOptimized policy honours.
+  # The distribution's Free pricing plan refuses a custom cache policy at
+  # apply, though a plan passes; the guard below holds the managed one.
   # The bucket policy lets this distribution read ota/assets/* only, so
   # manifests/* and channels/* are not reachable here. Every other path still
   # goes to the brain through the default behaviour above. Guard:
   # tests/guards.tftest.hcl (ota_is_private_and_cloudfront_reads_only_ota).
   ordered_cache_behavior {
     allowed_methods        = ["GET", "HEAD"]
-    cache_policy_id        = aws_cloudfront_cache_policy.ota_assets.id
+    cache_policy_id        = "658327ea-f89d-4fab-a63d-7e88639e58f6"
     cached_methods         = ["GET", "HEAD"]
     compress               = true
     path_pattern           = "/ota/assets/*"

@@ -33,7 +33,7 @@ resource "github_actions_variable" "plan_value_check" {
 }
 
 # What the OTA publish workflows (ota-hotfix.yml, ota-rollback.yml, the preview
-# dispatch) read in `mobile-ota`: the bucket and the role the Environment
+# dispatch) read: the bucket and the role the `mobile-ota` Environment
 # assumes, the URL its assets are served from (envs/prod/cloudfront.tf), with
 # no trailing slash, and the sign-in values an exported bundle embeds, which
 # EAS supplied while updates went through it. All public: names, and values
@@ -41,10 +41,15 @@ resource "github_actions_variable" "plan_value_check" {
 # guard compares the bucket and role with the prod root's own names, the asset
 # URL with the api distribution's alias and OTA path (envs/prod/cloudfront.tf),
 # and the sign-in pair with the OIDC_ISSUER and OIDC_AUDIENCE the prod API
-# checks (envs/prod/ecs.tf). The Sentry DSN is a hand-set secret of the
-# Environment instead (EAS keeps it marked sensitive, and variables show in
-# public Actions logs).
-# Guard: tests/guards.tftest.hcl (ota_environment_names_the_prod_bucket_and_role).
+# checks (envs/prod/ecs.tf). Repository variables, not `mobile-ota` ones: the
+# apply App's token is refused (403) writing Environment variables, though
+# ADR 0025 lists Environments and Variables write for it. Naming the role
+# grants nothing, as only a `mobile-ota` run can assume it (guard:
+# ota_role_trusts_only_mobile_ota_and_writes_only_ota_keys in
+# envs/prod/tests/guards.tftest.hcl). The
+# Sentry DSN is a hand-set secret of `mobile-ota` instead (EAS keeps it marked
+# sensitive, and variables show in public Actions logs).
+# Guard: tests/guards.tftest.hcl (ota_variables_name_the_prod_bucket_and_role).
 locals {
   ota_variables = {
     OTA_BUCKET                 = "logjam-ota-620853681701"
@@ -55,10 +60,9 @@ locals {
   }
 }
 
-resource "github_actions_environment_variable" "ota" {
+resource "github_actions_variable" "ota" {
   for_each      = local.ota_variables
   repository    = github_repository.logjam.name
-  environment   = github_repository_environment.this["mobile-ota"].environment
   variable_name = each.key
   value         = each.value
 }
