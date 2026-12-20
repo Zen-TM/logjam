@@ -27,12 +27,16 @@ env:
 - inputText: ${TEST_PASSWORD}
 - hideKeyboard
 - tapOn: "Sign in"
-# The shell opens once finishSignIn has settled whose phone this is, behind
-# the one question a new install is asked: whether to send crash reports.
+# The shell opens once finishSignIn has settled whose phone this is.
 - extendedWaitUntil:
-    visible: "Send crash reports?"
+    visible: "Not now|Places"
     timeout: 60000
-- tapOn: "Not now"
+# A new install is asked once whether to send crash reports, over the shell.
+- runFlow:
+    when:
+      visible: "Not now"
+    commands:
+      - tapOn: "Not now"
 - assertVisible: "Places"
 - tapOn: "More"
 - tapOn: "Account"

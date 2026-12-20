@@ -8,8 +8,14 @@ appId: earth.logjam.gps
 ---
 - openLink: "exp+logjam-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
 - extendedWaitUntil:
-    visible: "Map"
+    visible: "Not now|Map"
     timeout: 30000
+# A new install is asked once whether to send crash reports, over the shell.
+- runFlow:
+    when:
+      visible: "Not now"
+    commands:
+      - tapOn: "Not now"
 - tapOn: "Map"
 # Layers picker lists the full basemap catalog.
 - tapOn: "Choose layers"
@@ -22,8 +28,10 @@ appId: earth.logjam.gps
 # The attribution sits behind the map's info button.
 - tapOn: "Close Map layers"
 - tapOn: "Map data attribution"
+# Only the vector basemap's credit says "Protomaps build"; the sheet always
+# shows a preview-tile credit with "OpenStreetMap contributors" in it.
 - extendedWaitUntil:
-    visible: ".*OpenStreetMap contributors.*"
+    visible: ".*Protomaps build.*"
     timeout: 15000
 - back
 # Locate-me control present (permission prompt is environment-dependent, so
