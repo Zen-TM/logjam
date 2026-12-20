@@ -6,7 +6,8 @@
 // user panned. `patches/@maplibre+maplibre-react-native+<version>.patch` asks
 // for a repaint whenever the surface is created. Pixels can't be tested here
 // and patch-package does not fail an install where postinstall never ran, so
-// check the installed source itself.
+// check the installed source itself. The repaint works around MapLibre Native,
+// not MLRN: drop it and this test with #1305.
 // Red when the patch is dropped or an MLRN upgrade loses it. To see it: delete
 // the `surfaceView.holder.addCallback(...)` block from MLRNMapView.kt in
 // node_modules and rerun this test.
