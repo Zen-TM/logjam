@@ -33,8 +33,8 @@ export const SIGN_IN_COPY = {
 export function signInIntro(regions: readonly Region[] = REGIONS): string {
   const only = soleRegion(regions);
   return only
-    ? t`Your private map and trips for canyoning in ${only.fullName}.`
-    : t`Your private map and trips for canyoning.`;
+    ? t`Your private map and logbook for off-track trips in ${only.fullName}.`
+    : t`Your private map and logbook for off-track trips.`;
 }
 
 /** The verify form's intro: where the code went, and where it may be hiding. */
