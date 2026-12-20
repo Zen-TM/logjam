@@ -121,8 +121,6 @@ export const enUS: Catalogue = {
   "You cancelled this.": "You canceled this.",
   "You're not on Wi-Fi. Download over mobile data?":
     "You're not on Wi-Fi. Download over cellular data?",
-  "Your canyoning trips and offline maps.":
-    "Your canyoneering trips and offline maps.",
   "mobile reception": "cell reception",
   "no mobile reception": "no cell reception",
   "# abseils": { one: "# rappel", other: "# rappels" },
