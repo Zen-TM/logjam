@@ -93,13 +93,12 @@ pgb() { docker exec -u postgres "$(pg_cid)" pgbackrest --stanza=logjam "$@"; }
 psql_agent() { docker exec -i -u postgres "$(pg_cid)" psql -U brain_agent -d postgres -X -q -tA -v ON_ERROR_STOP=1 "$@"; }
 psql_super() { docker exec -i -u postgres "$(pg_cid)" psql -U postgres -X -q -v ON_ERROR_STOP=1 "$@"; }
 
-# Keeps the running API image and the two newest other $BRAIN_API_REPO tags. Images are 1 GB and deploys a
-# dozen a day: the 72 h prune let 15 fill the 16 GB root disk and `compose pull` failed (2026-12-21). A
-# rollback past these pulls again from ECR. Guard: tests/e2e.sh "7 releases and rollbacks".
+# Keeps the running API image, the one deploying and the two newest other tags: images are 1 GB, deploys a
+# dozen a day, and the 72 h prune let 15 fill the root disk (2026-12-21). A rollback past these pulls again.
+# Guard: tests/e2e.sh "7 releases and rollbacks".
 prune_api_images() {
-  local cid keep=''
-  cid=$(compose ps -aq api) || return 0
-  [ -z "$cid" ] || keep=$(docker inspect -f '{{.Config.Image}}' "$cid") || return 0
-  docker image ls "$BRAIN_API_REPO" --format '{{.Repository}}:{{.Tag}}' | { grep -vxF "$keep" || true; } | tail -n +3 \
+  local cid keep=
+  cid=$(compose ps -aq api) && [ -z "$cid" ] || keep=$(docker inspect -f '{{.Config.Image}}' "$cid") || return 0
+  docker image ls "$BRAIN_API_REPO" --format '{{.Repository}}:{{.Tag}}' | { grep -vxF -e "$keep" -e "$BRAIN_API_REPO:${BRAIN_API_TAG:-unset}" || true; } | tail -n +3 \
     | xargs -r docker rmi > /dev/null # newest first
 }

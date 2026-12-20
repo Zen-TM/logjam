@@ -542,8 +542,7 @@ check "...and changes nothing" [ "$(r cat /etc/brain/api.env)" = "$before" ]
 
 # --- 7. releases and rollbacks -----------------------------------------------------------------------------------
 S="7 releases and rollbacks"
-echo "PRUNEDEBUG before: $(docker image ls "$API_REPO" --format "{{.Repository}}:{{.Tag}}" | paste -sd" ")"; docker ps -a --format "{{.Names}} {{.Image}} {{.Status}}"
-point release-b CORS_ORIGIN=https://b.example; agent; echo "PRUNEDEBUG after: $(api_tags)"; cat "$WORK/agent.log"
+point release-b CORS_ORIGIN=https://b.example; agent
 check "a new pointer: the API is on release-b" [ "$(api_tag)" = "$API_REPO:release-b" ]
 check "...with its environment" api_has CORS_ORIGIN=https://b.example
 check "...and answers /ready" wait_for 90 ready
@@ -589,12 +588,12 @@ extra_images() { # <tag>...: one new image under each tag, each newer than the l
 }
 API_ID=$(docker image inspect -f '{{.Id}}' "$API_REPO:release-a")
 extra_images old-1 old-2 old-3 old-4
-point release-missing; agent; echo "PRUNEDEBUG r1: $(api_tags)"; cat "$WORK/agent.log"
+point release-missing; agent
 check "a pull that fails still pruned first: the running image and the two newest others remain" [ "$(api_tags)" = "old-3 old-4 release-a" ]
 check "...and the running API is untouched" [ "$(api_tag)" = "$API_REPO:release-a" ]
 docker tag "$API_ID" "$API_REPO:release-b"
 extra_images new-1 new-2
-point release-b; agent; echo "PRUNEDEBUG r2: $(api_tags)"; cat "$WORK/agent.log"
+point release-b; agent
 check "after a release: the running image and the two newest others remain" [ "$(api_tags)" = "new-1 new-2 release-b" ]
 check "...and the API is on release-b" [ "$(api_tag)" = "$API_REPO:release-b" ]
 docker tag "$API_ID" "$API_REPO:release-a"
