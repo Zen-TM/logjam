@@ -40,8 +40,15 @@ by `eas update`.
    `multipart/mixed` with the stored bytes verbatim and the stored signature.
    **The server never signs and never holds a key.** The assets (the JS bundle
    and everything it loads) are fetched from
-   `https://api.logjam.earth/ota/assets/<sha256><ext>`. Guard: none yet; the API
-   change that adds the route adds its tests and names them here.
+   `https://api.logjam.earth/ota/assets/<sha256><ext>`. Guards: in
+   `api/src/__tests__/ota.test.ts`, "answers 204 with the protocol header when
+   no pointer exists", "serves the stored body byte for byte with its
+   signature", "names the part a directive when the pointer is one", "refuses
+   %s with a 400" and "accepts %s (no pointer, so 204)"; in
+   `api/src/routes/ota.unit.test.ts`, "answers 204 for a missing key only",
+   "answers 502 for %s without the key in the response or the log" and "never
+   logs the stored text of a pointer %s"; and `api/src/routes/routeAuth.unit.test.ts`
+   for the route being open by a listed reason.
 2. **One private S3 bucket holds all of it** (`infra/terraform/envs/prod/ota.tf`), in three
    prefixes: `ota/assets/<sha256><ext>` (content-addressed, immutable), `manifests/<updateId>.json`
    (every published update, for promotion and rollback) and `channels/...`
