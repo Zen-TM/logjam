@@ -39,7 +39,7 @@ dev's MiniStack resources and `.env.local` (`terraform/envs/local`, which
   exceptions and to its guard.
 - **The OTA bucket serves Logjam GPS's updates and holds no user data**
   ([0057](../docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)).
-  the api distribution reads `ota/assets/*` only, the brain reads `channels/*` only, and the
+  The api distribution reads `ota/assets/*` only, the brain reads `channels/*` only, and the
   `logjam-ota-publish` role trusts the `mobile-ota` Environment alone and
   deletes nothing. The privacy Deny keeps CI from reading its objects, so
   Terraform manages none. Guards:
