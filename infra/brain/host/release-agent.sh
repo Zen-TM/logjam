@@ -50,10 +50,10 @@ if [ -z "$changed" ] && [ -n "$cid" ] \
 fi
 chmod 0600 "$new"
 mv "$new" /etc/brain/api.env
-# The prune comes before the pull as well: a full disk must not block the pull that would free it.
+# Before the pull too: a full disk must not block the pull that would free it.
 prune_api_images || true
 # --no-deps: only boot.sh starts Postgres. The pull comes first so the old container is not stopped
 # while a layer downloads (tags are immutable: an image that is here is not pulled again).
 # A failed pull or `up` takes the new file away again, or the next run would see nothing to change.
 { compose pull -q --policy missing api && compose up -d --no-deps --force-recreate api; } || { rm -f /etc/brain/api.env; die "the API did not start at $sha: the next run tries again"; }
-prune_api_images || true # lib.sh says what it keeps and why
+prune_api_images || true
