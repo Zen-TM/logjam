@@ -67,6 +67,25 @@ resource "aws_cloudfront_distribution" "web" {
     }
   }
 
+  # Logjam GPS's OTA assets (ota.tf): content-addressed, so cached for a year.
+  # The bucket policy lets this distribution read ota/* only, so manifests/*
+  # and channels/* are not reachable here.
+  ordered_cache_behavior {
+    allowed_methods        = ["GET", "HEAD"]
+    cache_policy_id        = aws_cloudfront_cache_policy.ota_assets.id
+    cached_methods         = ["GET", "HEAD"]
+    compress               = true
+    path_pattern           = "/ota/*"
+    smooth_streaming       = false
+    target_origin_id       = "logjam-ota"
+    trusted_key_groups     = []
+    trusted_signers        = []
+    viewer_protocol_policy = "redirect-to-https"
+    grpc_config {
+      enabled = false
+    }
+  }
+
   origin {
     connection_attempts      = 3
     connection_timeout       = 10
@@ -81,6 +100,14 @@ resource "aws_cloudfront_distribution" "web" {
     domain_name              = "logjam-topo-jobs.s3.ap-southeast-2.amazonaws.com"
     origin_access_control_id = "E23DDV2YT80WV"
     origin_id                = "logjam-topo-jobs.s3.ap-southeast-2.amazonaws.com"
+  }
+
+  origin {
+    connection_attempts      = 3
+    connection_timeout       = 10
+    domain_name              = "${local.ota_bucket}.s3.ap-southeast-2.amazonaws.com"
+    origin_access_control_id = aws_cloudfront_origin_access_control.ota.id
+    origin_id                = "logjam-ota"
   }
 
   restrictions {

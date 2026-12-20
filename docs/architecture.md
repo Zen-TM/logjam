@@ -147,6 +147,7 @@ and CloudFront reads them through origin access control:
 | media | photos and other trip media; "Send a copy" files (expire after 8 days); versioned, so a deleted file can be brought back for about 10 days ([how](operations/brain.md#bringing-back-deleted-media)) | `s3_bucket_media` |
 | topo-jobs | LiDAR ZIP uploads, job outputs, exports, the `/master/*` basemap | `s3_bucket_topo` |
 | frontend | the Logjam Web build | `s3_bucket_frontend` |
+| ota | Logjam GPS's OTA updates: public assets under `ota/` through the web distribution, signed manifests and channel pointers the API serves ([0057](decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)) | `s3_bucket_ota` |
 | access logs | S3 access logs for media and topo-jobs, read by the egress meter | `s3_bucket_access_logs` |
 | audit | CloudTrail and Postgres audit (pgaudit) records, object-locked (`envs/prod/audit.tf`) | `audit_bucket` |
 | brain backups | the database's WAL and full backups, object-locked for 7 days (`envs/prod/brain_s3.tf`) | none: `logjam-brain-backups-` plus the account id |
@@ -342,7 +343,7 @@ releases Logjam GPS.
 | `topo/` | `deploy-topo-worker.yml`, after CI passes on `main` | Build and push the worker image, then pin the topo task definitions to it. The next job runs it. |
 | `infra/terraform/envs/prod/` (and `modules/`), `infra/lambda/` | `terraform-plan.yml` (`plan-prod`) on the PR, `terraform-apply.yml` (`apply-prod`) on merge | The PR gets a read-only plan as a comment. Merging applies that plan and refuses anything different ([0026](decisions/0026-plan-fingerprint-covers-planned-values.md)). |
 | `infra/terraform/envs/github/` | `terraform-plan.yml` (`plan-github`) on the PR, `terraform-apply.yml` (`apply-github`) on merge | The repository's own GitHub settings: rulesets, Environments, Actions variables, labels. The PR gets a read-only plan as a comment. Merging applies that plan and refuses anything different ([0025](decisions/0025-github-settings-in-terraform.md)). |
-| Logjam GPS | `deploy-mobile.yml`, on a `mobile-v*` tag the maintainer pushes | EAS builds it; a release tag also submits a draft to Google Play. An OTA hotfix publishes from `ota-hotfix.yml` when the maintainer merges a PR labelled `ota-hotfix`, signed in the `mobile-ota` Environment ([0046](decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md)). See [`operations/mobile-release.md`](operations/mobile-release.md). |
+| Logjam GPS | `deploy-mobile.yml`, on a `mobile-v*` tag the maintainer pushes | EAS builds it; a release tag also submits a draft to Google Play. An OTA hotfix publishes from `ota-hotfix.yml` when the maintainer merges a PR labelled `ota-hotfix`, signed in the `mobile-ota` Environment and served from our own bucket and API ([0057](decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)). See [`operations/mobile-release.md`](operations/mobile-release.md). |
 
 Migrations run before the new API version serves traffic, so every migration
 must also work with the release before it
@@ -407,7 +408,7 @@ access (`terraform init` first). The output always beats any copy of a value.
 
 | You need | Run |
 |---|---|
-| Media, topo-jobs, frontend, access-log buckets | `terraform output s3_bucket_media`, `s3_bucket_topo`, `s3_bucket_frontend`, `s3_bucket_access_logs` |
+| Media, topo-jobs, frontend, OTA, access-log buckets | `terraform output s3_bucket_media`, `s3_bucket_topo`, `s3_bucket_frontend`, `s3_bucket_ota`, `s3_bucket_access_logs` |
 | Audit bucket | `terraform output audit_bucket` |
 | CloudFront distributions | `terraform output web_cloudfront_distribution_id`, `api_cloudfront_distribution_id` |
 | Topo CDN base URL | `terraform output topo_cdn_base_url` |

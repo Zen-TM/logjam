@@ -876,6 +876,105 @@ run "brain_deploy_role_writes_only_release_json" {
   }
 }
 
+run "ota_role_trusts_only_mobile_ota_and_writes_only_ota_keys" {
+  command = plan
+  plan_options {
+    target = [aws_iam_role.ota_publish, aws_iam_role_policy.ota_publish]
+  }
+
+  # Mutation: adding a subject (another Environment, a branch, `*`, a
+  # StringLike condition) or a second statement lets a workflow outside the
+  # main-only mobile-ota Environment assume the role that writes what phones run.
+  assert {
+    condition = (
+      length(jsondecode(aws_iam_role.ota_publish.assume_role_policy).Statement) == 1 &&
+      keys(jsondecode(aws_iam_role.ota_publish.assume_role_policy).Statement[0].Condition) == ["StringEquals"] &&
+      jsondecode(aws_iam_role.ota_publish.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:Zen-TM/logjam:environment:mobile-ota"
+    )
+    error_message = "The OTA publish role must trust only runs in the mobile-ota Environment."
+  }
+
+  # Mutation: another bucket, a wildcard resource, a Delete action or a key
+  # outside ota/, manifests/ and channels/ lets a publish run touch more than
+  # the three prefixes (or erase an update).
+  assert {
+    condition = (
+      [for st in jsondecode(aws_iam_role_policy.ota_publish.policy).Statement : [st.Sid, flatten([st.Action]), flatten([st.Resource])]] == [
+        ["OtaObjects", ["s3:GetObject", "s3:PutObject"], [
+          "arn:aws:s3:::logjam-ota-620853681701/ota/*",
+          "arn:aws:s3:::logjam-ota-620853681701/manifests/*",
+          "arn:aws:s3:::logjam-ota-620853681701/channels/*",
+        ]],
+        ["OtaList", ["s3:ListBucket"], ["arn:aws:s3:::logjam-ota-620853681701"]],
+      ]
+    )
+    error_message = "The OTA publish role may read and write ota/*, manifests/* and channels/* and list the OTA bucket: nothing else."
+  }
+}
+
+run "ota_is_private_and_cloudfront_reads_only_ota" {
+  command = plan
+  plan_options {
+    target = [
+      module.ota,
+      aws_s3_bucket_policy.ota,
+      aws_cloudfront_distribution.web,
+    ]
+  }
+
+  override_resource {
+    target          = aws_cloudfront_distribution.web
+    values          = { arn = "arn:aws:cloudfront::620853681701:distribution/EWEBMOCK" }
+    override_during = plan
+  }
+  override_resource {
+    target          = aws_cloudfront_origin_access_control.ota
+    values          = { id = "EOTAOACMOCK" }
+    override_during = plan
+  }
+
+  # Mutation: widening the Allow's resource to the bucket's objects (or
+  # manifests/*, channels/*), adding an action, or naming another principal
+  # lets the public read the stored manifests or the channel pointers (which
+  # name the live update), or write the bucket.
+  assert {
+    condition = (
+      [for st in jsondecode(aws_s3_bucket_policy.ota.policy).Statement : st if st.Effect == "Allow"] == [{
+        Sid       = "AllowCloudFrontOtaAssets"
+        Effect    = "Allow"
+        Principal = { Service = "cloudfront.amazonaws.com" }
+        Action    = "s3:GetObject"
+        Resource  = "arn:aws:s3:::logjam-ota-620853681701/ota/*"
+        Condition = { StringEquals = { "AWS:SourceArn" = "arn:aws:cloudfront::620853681701:distribution/EWEBMOCK" } }
+      }]
+    )
+    error_message = "CloudFront may read only ota/* of the OTA bucket, as the web distribution."
+  }
+
+  # Mutation: pointing the default behaviour or any other path at the OTA
+  # origin, widening /ota/* past GET and HEAD, or serving it over plain HTTP,
+  # exposes more of the bucket than the immutable assets (the bucket policy
+  # above is the second lock); an OTA origin with no access control cannot be
+  # read at all, since the bucket is private.
+  assert {
+    condition = (
+      [for b in aws_cloudfront_distribution.web.ordered_cache_behavior : b.path_pattern if b.target_origin_id == "logjam-ota"] == ["/ota/*"] &&
+      aws_cloudfront_distribution.web.default_cache_behavior[0].target_origin_id != "logjam-ota" &&
+      alltrue([
+        for b in aws_cloudfront_distribution.web.ordered_cache_behavior :
+        toset(b.allowed_methods) == toset(["GET", "HEAD"]) && b.viewer_protocol_policy == "redirect-to-https"
+        if b.target_origin_id == "logjam-ota"
+      ]) &&
+      alltrue([
+        for o in aws_cloudfront_distribution.web.origin :
+        o.origin_access_control_id != "" && o.domain_name == "logjam-ota-620853681701.s3.ap-southeast-2.amazonaws.com"
+        if o.origin_id == "logjam-ota"
+      ])
+    )
+    error_message = "Only /ota/* may reach the OTA origin, read-only over HTTPS, through an origin access control."
+  }
+}
+
 run "brain_security_group_has_two_ingress_rules" {
   command = plan
   plan_options {
@@ -981,9 +1080,10 @@ run "brain_role_has_only_its_grants" {
         ]) : contains([
         "logjam-media", "logjam-topo-jobs", "logjam-access-logs-620853681701",
         "logjam-brain-backups-620853681701", "logjam-brain-signals-620853681701",
+        "logjam-ota-620853681701",
       ], regex("^arn:aws:s3:::([^/]+)", r)[0])
     ])
-    error_message = "The brain's role may reach only the media, topo, access-log, backup and signals buckets: never the audit bucket."
+    error_message = "The brain's role may reach only the media, topo, access-log, backup, signals and OTA buckets: never the audit bucket."
   }
 
   # Mutation: dropping s3:ListBucketVersions or s3:GetObjectVersion from the
@@ -1039,6 +1139,22 @@ run "brain_role_has_only_its_grants" {
       ["SignalsList", ["s3:ListBucket"], ["arn:aws:s3:::logjam-brain-signals-620853681701"]],
     ]
     error_message = "The brain's role may read release.json, list the signals bucket and write status.json: nothing else."
+  }
+
+  # Mutation: adding PutObject or DeleteObject, or widening the resource past
+  # channels/* (to manifests/*, ota/*, or the bucket's objects), lets a
+  # compromised API rewrite what every phone is told to run, or read the
+  # publisher's stored manifests; dropping ListBucket turns a channel with no
+  # pointer into a 403 instead of "no update".
+  assert {
+    condition = [
+      for st in jsondecode(aws_iam_role_policy.brain.policy).Statement : [st.Sid, flatten([st.Action]), flatten([st.Resource])]
+      if strcontains(jsonencode(st.Resource), "logjam-ota")
+      ] == [
+      ["OtaChannelsRead", ["s3:GetObject"], ["arn:aws:s3:::logjam-ota-620853681701/channels/*"]],
+      ["OtaList", ["s3:ListBucket"], ["arn:aws:s3:::logjam-ota-620853681701"]],
+    ]
+    error_message = "The brain's role may read channels/* and list the OTA bucket: nothing else."
   }
 
   # Mutation: adding any action (a revived AdminCreateUser, ListUsers) to the

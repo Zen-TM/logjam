@@ -142,7 +142,7 @@ run "releases_stay_the_maintainers" {
   # Mutation: making the second bypass actor on the branches GitHub Actions
   # (Integration 15368), or adding a third, lets any pull-request workflow
   # that asks for a write token push the branch an OTA hotfix publishes from
-  # (docs/decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md).
+  # (docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md).
   assert {
     condition = (
       length(github_repository_ruleset.mobile_release_branches.bypass_actors) == 2 &&
@@ -170,7 +170,26 @@ run "ota_updates_are_signed_on_main_only" {
       github_repository_environment_deployment_policy.this["mobile-ota"].branch_pattern == "main" &&
       github_repository_environment_deployment_policy.this["mobile-ota"].tag_pattern == null
     )
-    error_message = "The mobile-ota Environment must be deployable from main and nothing else: it holds the OTA signing key (docs/decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md)."
+    error_message = "The mobile-ota Environment must be deployable from main and nothing else: it holds the OTA signing key (docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)."
+  }
+}
+
+run "ota_environment_names_the_prod_bucket_and_role" {
+  command = plan
+
+  # Mutation: a bucket or role name that differs from envs/prod/ota.tf (a
+  # typo, a rename in one root) makes every OTA publish assume nothing or
+  # write to a bucket that is not there; a variable on any other Environment
+  # would hand its name to workflows that should not publish.
+  assert {
+    condition = (
+      github_actions_environment_variable.ota["OTA_BUCKET"].value == "logjam-ota-620853681701" &&
+      github_actions_environment_variable.ota["OTA_AWS_ROLE_ARN"].value == "arn:aws:iam::620853681701:role/logjam-ota-publish" &&
+      alltrue([for v in github_actions_environment_variable.ota : v.environment == "mobile-ota"]) &&
+      strcontains(file("../prod/ota.tf"), "ota_bucket     = \"logjam-ota-$${local.account_id}\"") &&
+      strcontains(file("../prod/ota.tf"), "name        = \"logjam-ota-publish\"")
+    )
+    error_message = "OTA_BUCKET and OTA_AWS_ROLE_ARN on mobile-ota must name the bucket and role envs/prod/ota.tf declares."
   }
 }
 

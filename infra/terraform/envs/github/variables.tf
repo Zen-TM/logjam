@@ -31,3 +31,23 @@ resource "github_actions_variable" "plan_value_check" {
   variable_name = "PLAN_VALUE_CHECK"
   value         = "enforce"
 }
+
+# What the OTA publish workflows (ota-hotfix.yml, ota-rollback.yml, the preview
+# dispatch) read in `mobile-ota`: the bucket and the role the Environment
+# assumes (envs/prod/ota.tf). Names, not secrets. Literals, as this root cannot
+# read prod's outputs; the guard compares them with the prod root's own names.
+# Guard: tests/guards.tftest.hcl (ota_environment_names_the_prod_bucket_and_role).
+locals {
+  ota_variables = {
+    OTA_BUCKET       = "logjam-ota-620853681701"
+    OTA_AWS_ROLE_ARN = "arn:aws:iam::620853681701:role/logjam-ota-publish"
+  }
+}
+
+resource "github_actions_environment_variable" "ota" {
+  for_each      = local.ota_variables
+  repository    = github_repository.logjam.name
+  environment   = github_repository_environment.this["mobile-ota"].environment
+  variable_name = each.key
+  value         = each.value
+}
