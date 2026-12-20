@@ -67,6 +67,7 @@ const { importGeoPdfFile, deleteGeoPdfImport } = await import(
   "./importPipeline"
 );
 const { deleteGeoPdfImportRow } = await import("./geoPdfImportsDb");
+const { deleteArtifact } = await import("../offline/registryDb");
 
 describe("importGeoPdfFile", () => {
   beforeEach(() => {
@@ -101,8 +102,10 @@ describe("deleteGeoPdfImport", () => {
   });
 
   // Mutation: delete the row before the folder, and a folder that fails to
-  // delete is left on the phone with nothing that lists it or can delete it.
-  it("keeps the row when its folder fails to delete", async () => {
+  // delete is left on the phone with nothing that lists it or can delete it;
+  // delete the artifact after the folder, and the map layer draws from
+  // deleted tiles.
+  it("drops the layer and keeps the row when its folder fails to delete", async () => {
     run.token = { cancelled: false };
     await importGeoPdfFile(
       "Sheet.pdf",
@@ -114,6 +117,7 @@ describe("deleteGeoPdfImport", () => {
     await expect(deleteGeoPdfImport(db.inserted[0].id)).rejects.toThrow(
       "EBUSY",
     );
+    expect(deleteArtifact).toHaveBeenCalledWith(`geopdf-${db.inserted[0].id}`);
     expect(deleteGeoPdfImportRow).not.toHaveBeenCalled();
   });
 });
