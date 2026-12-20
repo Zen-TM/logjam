@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -101,8 +104,8 @@ describe("the daily update check", () => {
       expect(updates.checkForUpdateAsync).not.toHaveBeenCalled();
     });
 
-    // Mutation: start the check at mount (delay 0, or call checkForUpdateOnce
-    // directly): it then competes with the first sync after sign-in.
+    // Mutation: start the check at mount (a delay of 0): it then competes with
+    // the first sync after sign-in.
     it("starts a minute after mount, and not at all once unmounted", () => {
       vi.useFakeTimers();
       try {
@@ -120,6 +123,16 @@ describe("the daily update check", () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    // Mutation: call checkForUpdateOnce from App.tsx's mount effect, or drop
+    // the scheduleUpdateCheck effect: the check then runs at mount, or never.
+    it("is scheduled once from App.tsx, never called there directly", () => {
+      const app = readFileSync(join(__dirname, "../App.tsx"), "utf8");
+      expect(
+        app.match(/useEffect\(\(\) => scheduleUpdateCheck\(\), \[\]\)/g),
+      ).toHaveLength(1);
+      expect(app).not.toMatch(/checkForUpdateOnce\(/);
     });
 
     // Mutation: drop the `__DEV__`/`isEnabled` guard: a dev client or a build
