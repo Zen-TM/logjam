@@ -14,14 +14,18 @@ appId: earth.logjam.gps
 # Layers picker lists the full basemap catalog.
 - tapOn: "Choose layers"
 - extendedWaitUntil:
-    visible: "Six Maps Topo"
+    visible: "SIX Maps Topo"
     timeout: 10000
-- assertVisible: "Vector Map"
+- assertVisible: "OSM Vector"
 # Swap to the Protomaps vector basemap; attribution must follow.
-- tapOn: "Vector Map"
+- tapOn: "OSM Vector"
+# The attribution sits behind the map's info button.
+- tapOn: "Close Map layers"
+- tapOn: "Map data attribution"
 - extendedWaitUntil:
     visible: ".*OpenStreetMap contributors.*"
     timeout: 15000
+- back
 # Locate-me control present (permission prompt is environment-dependent, so
 # only assert the control exists).
-- assertVisible: "Locate me"
+- assertVisible: "Show where I am|Following.*|Facing your direction.*"

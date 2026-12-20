@@ -20,12 +20,18 @@ appId: earth.logjam.gps
 # always first.
 - assertVisible: "All"
 - assertVisible: "Canyon"
+# The seed holds more places than one screen shows: search, don't scroll.
+- tapOn: "Search places"
+- inputText: "Claustral"
 - tapOn: "Claustral Canyon"
 - extendedWaitUntil:
     visible: "Notes|Location|Grade"
     timeout: 10000
 - back
 - tapOn: "Trips"
+# Inbox and Account live under More.
+- tapOn: "More"
 - tapOn: "Inbox"
+- back
 - tapOn: "Account"
 - assertVisible: "Sign out"
