@@ -47,6 +47,9 @@ describe("Logjam GPS draws what the weather contracts name", () => {
     expect(view).toContain("cards={found.cards}");
     // Every gauge's row, not the first. Mutation: `rows.find` → red.
     expect(view).toContain(".filter((r) => r.key === row)");
+    // Those rows share one section and part as the sections do. Mutation:
+    // drop `style={styles.stack}` from the section wrapper → red.
+    expect(view).toContain("<View key={key} style={styles.stack}>");
     const rail = read("../ui/ForecastRail.tsx");
     // A gauge week's total that sums a modelled day is marked like the day,
     // and read as including it. Mutation: drop `summaryNote` or
