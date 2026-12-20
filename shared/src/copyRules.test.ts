@@ -206,9 +206,18 @@ describe("the words an API failure shows", () => {
 
 // The sentences in shared/src outside contracts/ (labels, notification text,
 // validation and error sentences) keep the same rules as the contracts and the
-// clients: a hit is fixed here, with no baseline. Mutation that turns it red: put "Please"
+// clients: a hit is fixed here, with no baseline, unless ALLOWED lists it with
+// its reason, as the clients' scans do. Mutation that turns it red: put "Please"
 // back into `STATUS_MESSAGES[401]` in `apiErrors.ts`.
 describe("shared copy outside contracts/", () => {
+  const ALLOWED: { file: string; text: string; reason: string }[] = [
+    {
+      file: "signInForm.ts",
+      text: "Your private map and logbook for off-track trips",
+      reason:
+        "the tagline describes the whole product as a logbook; the trips feature is still called trips",
+    },
+  ];
   const SRC = dirname(fileURLToPath(import.meta.url));
   const files = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -275,14 +284,23 @@ describe("shared copy outside contracts/", () => {
           !PROVIDER_TEXT.has(relative(SRC, path)),
       )
       .flatMap((path) =>
-        sentences(path).flatMap((found) =>
-          copyViolations(found.text)
-            .filter((id) => id !== "title-case")
-            .map(
-              (id) =>
-                `${relative(SRC, path)}:${found.line}: "${found.text}" — ${copySay(id)}`,
-            ),
-        ),
+        sentences(path)
+          .filter(
+            (found) =>
+              !ALLOWED.some(
+                (entry) =>
+                  relative(SRC, path) === entry.file &&
+                  found.text.includes(entry.text),
+              ),
+          )
+          .flatMap((found) =>
+            copyViolations(found.text)
+              .filter((id) => id !== "title-case")
+              .map(
+                (id) =>
+                  `${relative(SRC, path)}:${found.line}: "${found.text}" — ${copySay(id)}`,
+              ),
+          ),
       );
     expect(offenders).toEqual([]);
   });
