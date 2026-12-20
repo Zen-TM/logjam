@@ -8,12 +8,10 @@
 #   MAESTRO_TEST_EMAIL=... MAESTRO_TEST_PASSWORD=... \
 #     maestro test e2e/signin.yaml
 #
-# NOT verified on a device: run it once by hand on a phone and fix the
-# selectors before relying on it. Under another issuer the screen is one
-# button to the provider's page instead, which this flow does not drive. A new
-# account also meets the welcome screen only if sign-up could not record its
-# consent, which this flow does not drive: use a test user that has already
-# consented.
+# Under another issuer the screen is one button to the provider's page
+# instead, which this flow does not drive. A new account also meets the
+# welcome screen only if sign-up could not record its consent, which this flow
+# does not drive: use a test user that has already consented.
 appId: earth.logjam.gps
 env:
   TEST_EMAIL: ${MAESTRO_TEST_EMAIL}
@@ -31,7 +29,15 @@ env:
 - tapOn: "Sign in"
 # The shell opens once finishSignIn has settled whose phone this is.
 - extendedWaitUntil:
-    visible: "Places"
+    visible: "Not now|Places"
     timeout: 60000
+# A new install is asked once whether to send crash reports, over the shell.
+- runFlow:
+    when:
+      visible: "Not now"
+    commands:
+      - tapOn: "Not now"
+- assertVisible: "Places"
+- tapOn: "More"
 - tapOn: "Account"
 - assertVisible: "Sign out"

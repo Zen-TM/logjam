@@ -7,25 +7,42 @@ appId: earth.logjam.gps
 ---
 - openLink: "exp+logjam-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
 - extendedWaitUntil:
-    visible: "Places"
+    visible: "Not now|Places"
     timeout: 30000
+# A new install is asked once whether to send crash reports, over the shell.
+- runFlow:
+    when:
+      visible: "Not now"
+    commands:
+      - tapOn: "Not now"
 # The shell lands on the Map tab; the list lives on the Places tab. (The map
 # also labels places, so assert/tap only after switching tabs.)
 - tapOn: "Places"
-# Place list loaded from the seeded API — alice owns Claustral Canyon.
+# The search field appears once the list has places from the seeded API.
+- extendedWaitUntil:
+    visible: "Search places"
+    timeout: 15000
+# The seed holds more places than one screen shows: search, don't scroll.
+# alice owns Claustral Canyon.
+- tapOn: "Search places"
+- inputText: "Claustral"
 - extendedWaitUntil:
     visible: "Claustral Canyon"
     timeout: 15000
 # The type rail: one tab per place type the account actually uses. "All" is
-# always first.
+# always first, and the rail stays while a search is active.
 - assertVisible: "All"
 - assertVisible: "Canyon"
 - tapOn: "Claustral Canyon"
 - extendedWaitUntil:
-    visible: "Notes|Location|Grade"
+    visible: "Position|Notes|Grade"
     timeout: 10000
 - back
 - tapOn: "Trips"
-- tapOn: "Inbox"
+# Inbox and Account live under More.
+# Both carry an unread badge in their labels.
+- tapOn: "More.*"
+- tapOn: "Inbox.*"
+- back
 - tapOn: "Account"
 - assertVisible: "Sign out"

@@ -17,8 +17,12 @@ appId: earth.logjam.gps
 - extendedWaitUntil:
     visible: "Continue without an account"
     timeout: 30000
-- assertVisible: "not backed up anywhere"
 - tapOn: "Continue without an account"
+# A second screen says what a guest gives up before they commit.
+- assertVisible: ".*never uploaded or backed up.*"
+- tapOn: "Continue anyway"
+# A new install is asked once whether to send crash reports.
+- tapOn: "Not now"
 
 # The shell mounts for a guest — same tabs as an authed user.
 - extendedWaitUntil:
@@ -39,8 +43,11 @@ appId: earth.logjam.gps
 - assertVisible: "Canyon"
 - tapOn: "Name"
 - inputText: "Guest Test Canyon"
+# On a phone-sized screen the keyboard covers the next field.
+- hideKeyboard
 - tapOn: "Position"
 - inputText: "-33.5603, 150.4033"
+- hideKeyboard
 - tapOn: "Add place"
 - extendedWaitUntil:
     visible: "Guest Test Canyon"
