@@ -34,13 +34,19 @@ resource "github_actions_variable" "plan_value_check" {
 
 # What the OTA publish workflows (ota-hotfix.yml, ota-rollback.yml, the preview
 # dispatch) read in `mobile-ota`: the bucket and the role the Environment
-# assumes (envs/prod/ota.tf). Names, not secrets. Literals, as this root cannot
-# read prod's outputs; the guard compares them with the prod root's own names.
+# assumes (envs/prod/ota.tf), and the sign-in values an exported bundle embeds,
+# which EAS supplied while updates went through it. All public: names, and
+# values every build carries. Literals, as this root cannot read prod's
+# outputs; the guard compares the bucket and role with the prod root's own
+# names. The Sentry DSN is a hand-set secret of the Environment instead (EAS
+# keeps it marked sensitive, and variables show in public Actions logs).
 # Guard: tests/guards.tftest.hcl (ota_environment_names_the_prod_bucket_and_role).
 locals {
   ota_variables = {
-    OTA_BUCKET       = "logjam-ota-620853681701"
-    OTA_AWS_ROLE_ARN = "arn:aws:iam::620853681701:role/logjam-ota-publish"
+    OTA_BUCKET                 = "logjam-ota-620853681701"
+    OTA_AWS_ROLE_ARN           = "arn:aws:iam::620853681701:role/logjam-ota-publish"
+    EXPO_PUBLIC_OIDC_ISSUER    = "https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_x5zPhJXMk"
+    EXPO_PUBLIC_OIDC_CLIENT_ID = "545ofbb8l9d1sl6ggbmk6oonn9"
   }
 }
 
