@@ -64,13 +64,21 @@ const sha = (b: Buffer, enc: "hex" | "base64url") =>
 function memoryStore() {
   const objects = new Map<string, Buffer>();
   const writes: string[] = [];
+  const headers = new Map<string, { contentType?: string; cache?: string }>();
   return {
     objects,
     writes,
+    headers,
     has: (k: string) => objects.has(k),
     get: (k: string) => objects.get(k) ?? null,
-    put: (k: string, bytes: Buffer | string) => {
+    put: (
+      k: string,
+      bytes: Buffer | string,
+      contentType?: string,
+      cache?: string,
+    ) => {
       writes.push(k);
+      headers.set(k, { contentType, cache });
       objects.set(k, Buffer.from(bytes));
     },
     json: (k: string) => JSON.parse(objects.get(k)?.toString() ?? "null"),
@@ -248,6 +256,38 @@ describe("signing", () => {
 });
 
 describe("publish", () => {
+  // Mutation: drop the cache-control argument of an asset's put, or send it
+  // for a pointer. The api distribution's CachingOptimized policy takes its
+  // TTL from the object (default one day), so an asset without it is
+  // refetched daily and a pointer with it would be served stale for a year.
+  it("stores assets as immutable with their type, and manifests and pointers uncached", async () => {
+    const store = memoryStore();
+    const result = await publish({ ...base, store, channel: "preview" });
+    const assets = [...store.headers].filter(([k]) =>
+      k.startsWith("ota/assets/"),
+    );
+    expect(assets).toHaveLength(3);
+    for (const [, h] of assets)
+      expect(h.cache).toBe("public, max-age=31536000, immutable");
+    expect(
+      Object.fromEntries(
+        assets.map(([k, h]) => [k.slice(k.indexOf(".")), h.contentType]),
+      ),
+    ).toEqual({
+      ".bundle": "application/javascript",
+      ".png": "image/png",
+      ".ttf": "font/ttf",
+    });
+    for (const k of [
+      manifestKey(result.updateId),
+      channelKey("preview", RUNTIME, "android"),
+    ])
+      expect(store.headers.get(k), k).toEqual({
+        contentType: "application/json",
+        cache: undefined,
+      });
+  });
+
   // Mutation: write the pointer before the manifest or the assets, so a phone
   // can read an update whose files are missing.
   it("uploads the assets, then the manifest, then the pointer", async () => {

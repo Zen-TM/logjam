@@ -73,8 +73,7 @@ const ASSET_PREFIX = "ota/assets";
 const assetKey = (sha256, ext) =>
   `${ASSET_PREFIX}/${safe("sha256", sha256)}${safe("ext", ext)}`;
 
-// Where phones fetch assets (OTA_ASSET_BASE_URL, a variable of the mobile-ota
-// Environment). CloudFront serves the bucket's ota/assets/ at the same path
+// Where phones fetch assets (OTA_ASSET_BASE_URL, a repository variable). CloudFront serves the bucket's ota/assets/ at the same path
 // without an origin path, so the URL's path must be that prefix: a base that
 // is not would publish URLs no phone can fetch. One slash joins it to a key,
 // whatever slashes the variable ends with.
@@ -515,7 +514,7 @@ function exportEnv(mobile, env, profileName = "preview") {
   const missing = FROM_ENVIRONMENT.filter((n) => !env[n]);
   if (missing.length > 0)
     throw new Error(
-      `${missing.join(", ")} not set (the mobile-ota Environment's variables and secrets): the bundle would crash on launch or report no errors.`,
+      `${missing.join(", ")} not set (repository variables, and the mobile-ota secret for the Sentry DSN): the bundle would crash on launch or report no errors.`,
     );
   const merged = Object.fromEntries(
     Object.entries(env).filter(([n]) => !n.startsWith("EXPO_PUBLIC_")),

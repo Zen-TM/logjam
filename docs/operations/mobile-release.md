@@ -68,9 +68,10 @@ Needed before the first release tag.
 7. **The OTA hotfix lane** (before the first labelled PR merges). Updates go
    to our own bucket and API, not to Expo
    ([0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)),
-   so no Expo token is involved. In Settings → Environments → `mobile-ota`,
-   which `infra/terraform/envs/github` declares deployable from `main` only:
-   - **Variables** `OTA_BUCKET`, `OTA_AWS_ROLE_ARN`, `OTA_ASSET_BASE_URL`
+   so no Expo token is involved. The values come from two places
+   (`infra/terraform/envs/github` declares both):
+   - **Repository variables** (Settings → Secrets and variables → Actions →
+     Variables), set by Terraform: `OTA_BUCKET`, `OTA_AWS_ROLE_ARN`, `OTA_ASSET_BASE_URL`
      (`https://api.logjam.earth/ota/assets`), `EXPO_PUBLIC_OIDC_ISSUER` and
      `EXPO_PUBLIC_OIDC_CLIENT_ID` come from Terraform (the bucket, the role the
      Environment assumes by OIDC, where assets are served, and the sign-in
@@ -80,12 +81,15 @@ Needed before the first release tag.
      `production` for the hotfix lane and `preview` for `ota-preview`, so an
      update matches the build it updates. The publisher drops any other
      `EXPO_PUBLIC_*` from the runner and ignores `mobile/.env`;
-   - `EXPO_PUBLIC_SENTRY_DSN` (secret, set by hand): the same value as the EAS
-     `production` environment's, which EAS keeps marked sensitive. A secret,
-     not a variable, because variables show in this public repo's Actions logs;
-   - `OTA_PRIVATE_KEY` (secret): the contents of `mobile/keys/private-key.pem`,
+   - **Secrets of the `mobile-ota` Environment** (Settings → Environments;
+     Terraform declares it deployable from `main` only), set by hand:
+     `EXPO_PUBLIC_SENTRY_DSN`, the same value as the EAS
+     `production` environment's, which EAS keeps marked sensitive (a secret,
+     not a variable, because variables show in this public repo's Actions
+     logs);
+   - `OTA_PRIVATE_KEY`: the contents of `mobile/keys/private-key.pem`,
      the key whose certificate is `mobile/certs/certificate.pem`;
-   - `RELEASE_BRANCH_DEPLOY_KEY` (secret): the private half of a new SSH key
+   - `RELEASE_BRANCH_DEPLOY_KEY`: the private half of a new SSH key
      (`ssh-keygen -t ed25519 -N '' -C ota-hotfix -f ota-deploy-key`). Add the
      public half under Settings → Deploy keys, with write access. The
      `mobile-release-branches` ruleset lets deploy keys push
@@ -194,7 +198,7 @@ and its files to the OTA bucket. At most once a day, when the app starts,
 a phone asks `https://api.logjam.earth/ota/manifest` for its runtime version
 and channel, checks the signature against `mobile/certs/certificate.pem`, and
 downloads the files from `https://api.logjam.earth/ota/assets/` (the base URL
-is the `OTA_ASSET_BASE_URL` variable of `mobile-ota`). Only builds with the new `updates.url`
+is the `OTA_ASSET_BASE_URL` repository variable). Only builds with the new `updates.url`
 ask, which is every build from 0.1.1: **0.1.0 points at Expo and never gets an
 update.** A build reads one channel: `preview` for a release candidate,
 `production` for a Play build.

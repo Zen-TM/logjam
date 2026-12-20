@@ -147,9 +147,9 @@ jobs:
 
       # The bundle is built with eas.json's production profile, which is what
       # it is promoted to (`--profile`), plus what EAS kept for a store build:
-      # the sign-in values are variables of this Environment, the Sentry DSN a
-      # secret of it (the script refuses without them), and the asset URL a
-      # variable too. The signing key is in this step's environment alone.
+      # the sign-in values are repository variables, the Sentry DSN a secret of
+      # this Environment (the script refuses without them), and the asset URL a
+      # repository variable too. The signing key is in this step's environment alone.
       - name: Publish to preview
         id: publish
         working-directory: ${{ env.TREE }}/mobile
