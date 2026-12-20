@@ -107,6 +107,7 @@ jobs:
       AWS_SECRET_ACCESS_KEY: test
       S3_BUCKET_MEDIA: logjam-media-local
       S3_BUCKET_TOPO: logjam-topo-local
+      OTA_BUCKET: logjam-ota-local
       TOPO_CDN_BASE_URL: http://localhost:4566/logjam-topo-local
       CORS_ORIGIN: http://localhost:5173
       # A stub that answers OK (started below). The live release posts to it

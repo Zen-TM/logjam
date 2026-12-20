@@ -248,6 +248,8 @@ const IMPORT_NOTE =
   "a RopeWiki import's note on a row it skipped, returned in `errors`, which Logjam Web counts and never shows";
 const STOP_REASON =
   "the reason an ECS task is stopped with, read in the AWS console";
+const HTTP_HEADER =
+  "an HTTP header value the expo-updates protocol fixes, read by the phone's updater, never shown";
 const SENDER = "the User-Agent the API sends RopeWiki, which reads it";
 const ROPEWIKI_COLUMN =
   "a column header of RopeWiki's published CSV, matched against its own spelling";
@@ -578,6 +580,9 @@ export const DATA_LITERALS: Readonly<
   },
   "api/src/routes/media.ts": {
     "replaces must name your own uploaded track on this place": DETAIL,
+  },
+  "api/src/routes/ota.ts": {
+    "private, max-age=0": HTTP_HEADER,
   },
   "api/src/routes/ropewiki.ts": {
     "ropeWikiId … not found in current RopeWiki data": IMPORT_NOTE,

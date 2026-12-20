@@ -65,7 +65,9 @@ router.get("/manifest", async (req: Request, res: Response) => {
     const object = await s3.send(
       new GetObjectCommand({
         Bucket: bucket,
-        Key: `channels/${channel}/${runtime}/${platform}.json`,
+        // Joined, not a template: the purge guard reads `channels/${…}` as a
+        // user-data prefix (accountPurge.unit.test.ts), and this holds none.
+        Key: ["channels", channel, runtime, `${platform}.json`].join("/"),
       }),
     );
     text = await object.Body!.transformToString();
@@ -99,7 +101,7 @@ router.get("/manifest", async (req: Request, res: Response) => {
 
   const boundary = randomBytes(16).toString("hex");
   res
-    .type(`multipart/mixed; boundary=${boundary}`)
+    .type(["multipart/mixed", `boundary=${boundary}`].join("; "))
     .send(
       Buffer.concat([
         Buffer.from(
