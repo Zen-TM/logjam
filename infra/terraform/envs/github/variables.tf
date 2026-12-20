@@ -42,8 +42,11 @@ resource "github_actions_variable" "plan_value_check" {
 # URL with the api distribution's alias and OTA path (envs/prod/cloudfront.tf),
 # and the sign-in pair with the OIDC_ISSUER and OIDC_AUDIENCE the prod API
 # checks (envs/prod/ecs.tf). Repository variables, not `mobile-ota` ones: the
-# settings Apps cannot write Environment variables, and naming the role grants
-# nothing, as only a `mobile-ota` run can assume it (envs/prod/ota.tf). The
+# apply App's token is refused (403) writing Environment variables, though
+# ADR 0025 lists Environments and Variables write for it. Naming the role
+# grants nothing, as only a `mobile-ota` run can assume it (guard:
+# ota_role_trusts_only_mobile_ota_and_writes_only_ota_keys in
+# envs/prod/tests/guards.tftest.hcl). The
 # Sentry DSN is a hand-set secret of `mobile-ota` instead (EAS keeps it marked
 # sensitive, and variables show in public Actions logs).
 # Guard: tests/guards.tftest.hcl (ota_variables_name_the_prod_bucket_and_role).

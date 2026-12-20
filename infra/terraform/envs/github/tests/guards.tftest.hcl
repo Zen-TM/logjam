@@ -205,7 +205,7 @@ run "ota_variables_name_the_prod_bucket_and_role" {
       strcontains(file("../prod/ecs.tf"), "\"${github_actions_variable.ota["EXPO_PUBLIC_OIDC_ISSUER"].value}\"") &&
       strcontains(file("../prod/ecs.tf"), "\"${github_actions_variable.ota["EXPO_PUBLIC_OIDC_CLIENT_ID"].value}\"")
     )
-    error_message = "EXPO_PUBLIC_OIDC_ISSUER and EXPO_PUBLIC_OIDC_CLIENT_ID on mobile-ota must equal the OIDC_ISSUER and OIDC_AUDIENCE the prod API checks (envs/prod/ecs.tf): a bundle that embeds another pool's sign-in fails on every phone that takes the update."
+    error_message = "EXPO_PUBLIC_OIDC_ISSUER and EXPO_PUBLIC_OIDC_CLIENT_ID must equal the OIDC_ISSUER and OIDC_AUDIENCE the prod API checks (envs/prod/ecs.tf): a bundle that embeds another pool's sign-in fails on every phone that takes the update."
   }
 }
 
