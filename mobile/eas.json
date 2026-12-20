@@ -8,9 +8,9 @@
       "developmentClient": true,
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "channel": "development",
       "environment": "development",
       "env": {
+        "LOGJAM_UPDATE_CHANNEL": "development",
         "LOGJAM_SENSOR_LOG": "1",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
@@ -18,10 +18,10 @@
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "channel": "preview",
       "autoIncrement": true,
       "environment": "preview",
       "env": {
+        "LOGJAM_UPDATE_CHANNEL": "preview",
         "EXPO_PUBLIC_API_URL": "https://api.logjam.earth",
         "EXPO_PUBLIC_WEB_URL": "https://logjam.earth",
         "EXPO_PUBLIC_AUTH_MODE": "oidc",
@@ -32,8 +32,8 @@
       "extends": "preview",
       "distribution": "store",
       "android": { "buildType": "app-bundle" },
-      "channel": "production",
-      "environment": "production"
+      "environment": "production",
+      "env": { "LOGJAM_UPDATE_CHANNEL": "production" }
     }
   },
   "submit": {

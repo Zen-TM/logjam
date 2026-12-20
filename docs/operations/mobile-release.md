@@ -9,7 +9,7 @@ is how a build gets from `main` to phones, and what is checked first.
 |---|---|---|---|
 | Release | tag `mobile-vX.Y.Z` | Play bundle, EAS `production` profile, channel `production` | Play internal track as a draft; promoted by hand |
 | Release candidate | tag `mobile-vX.Y.Z-rc.N` | APK, EAS `preview` profile, channel `preview` | whoever installs the APK; nothing is submitted |
-| OTA hotfix | merging a PR labelled `ota-hotfix` (by hand as a fallback) | a signed JavaScript update, from `release/mobile-vX.Y.Z` | builds of X.Y.Z on `preview` and `production` |
+| OTA hotfix | merging a PR labelled `ota-hotfix` (by hand as a fallback) | a signed JavaScript update in our own bucket, from `release/mobile-vX.Y.Z` | builds of X.Y.Z, from 0.1.1 on, that read the `preview` and `production` channels |
 
 Both tags run `.github/workflows/deploy-mobile.yml`. It refuses a tag that
 does not name `mobile/package.json`'s version, has no section in
@@ -36,6 +36,7 @@ Needed before the first release tag.
 2. **`EXPO_TOKEN`**, the Environment's one secret, set by hand (Settings →
    Environments → `mobile-release`): a robot-user access token from expo.dev
    for the `logjamnsw` account, with access to the `logjam-mobile` project.
+   Only builds and submissions use it: OTA updates no longer touch Expo.
 3. **Play Console app** for `earth.logjam.gps`. Google accepts the first
    bundle of a new app only by hand upload, so the first release tag's
    automatic submission fails. Download that build's `.aab` from its EAS build
@@ -51,7 +52,10 @@ Needed before the first release tag.
    `EXPO_PUBLIC_SENTRY_DSN`, `GOOGLE_SERVICES_JSON`), and should carry the
    same values: both profiles talk to the production stack
    (`mobile/eas.json`). `mobile/scripts/check-eas-env.sh` refuses a store build
-   or an update when either OIDC variable is missing. The
+   when either OIDC variable is missing. Each profile's `env` also names the
+   update channel its phones read (`LOGJAM_UPDATE_CHANNEL`:
+   `mobile/plugins/withUpdateChannel.js` writes it into the build, and a build
+   on EAS without it fails). The
    `GOOGLE_SERVICES_JSON` file comes from a Firebase Android app registered
    for `earth.logjam.gps`: the Gradle plugin fails a build whose file has no
    client for the application id.
@@ -61,18 +65,38 @@ Needed before the first release tag.
    Play Console. Until then a release goes no further than internal or closed
    testing. Check Play Console's current wording before starting the clock.
 
-7. **The OTA hotfix lane** (before the first labelled PR merges): in
-   Settings → Environments → `mobile-ota`, which
-   `infra/terraform/envs/github` declares deployable from `main` only, set:
-   - `EXPO_TOKEN`: a robot token as in step 2 (the same one is fine);
-   - `OTA_PRIVATE_KEY`: the contents of `mobile/keys/private-key.pem`, the
-     key whose certificate is `mobile/certs/certificate.pem`;
-   - `RELEASE_BRANCH_DEPLOY_KEY`: the private half of a new SSH key
-     (`ssh-keygen -t ed25519 -N '' -C ota-hotfix -f ota-deploy-key`). Add the
-     public half under Settings → Deploy keys, with write access. The
-     `mobile-release-branches` ruleset lets deploy keys push
-     `release/mobile-v*`, so this must stay the repository's only deploy key
-     with write access. Delete the local files once both are set.
+7. **The OTA hotfix lane** (before the first labelled PR merges). Updates go
+   to our own bucket and API, not to Expo
+   ([0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)),
+   so no Expo token is involved. The publisher needs these, and refuses
+   without them:
+   - **Repository variables** (Settings → Secrets and variables → Actions →
+     Variables), which Terraform sets (`infra/terraform/envs/github`):
+     `OTA_BUCKET`, `OTA_AWS_ROLE_ARN` (the role the `mobile-ota` Environment
+     assumes by OIDC), `OTA_ASSET_BASE_URL` (`https://api.logjam.earth/ota/assets`,
+     where phones fetch files), `EXPO_PUBLIC_OIDC_ISSUER` and
+     `EXPO_PUBLIC_OIDC_CLIENT_ID` (the sign-in values the bundle bakes in).
+   - **Secrets of the `mobile-ota` Environment** (Settings → Environments;
+     Terraform declares it deployable from `main` only), all set by hand:
+     - `OTA_PRIVATE_KEY`: the contents of `mobile/keys/private-key.pem`,
+       the key whose certificate is `mobile/certs/certificate.pem`;
+     - `EXPO_PUBLIC_SENTRY_DSN`: the same value as the EAS `production`
+       environment's, which EAS keeps marked sensitive (a secret, not a
+       variable, because variables show in this public repo's Actions logs);
+     - `RELEASE_BRANCH_DEPLOY_KEY`: the private half of a new SSH key
+       (`ssh-keygen -t ed25519 -N '' -C ota-hotfix -f ota-deploy-key`). Add
+       the public half under Settings → Deploy keys, with write access. The
+       `mobile-release-branches` ruleset lets deploy keys push
+       `release/mobile-v*`, so this must stay the repository's only deploy
+       key with write access. Delete the local files once both are set;
+     - `SENTRY_AUTH_TOKEN`: step 9.
+   - Every other `EXPO_PUBLIC_*` the bundle embeds (the API, web and topo
+     URLs, the auth mode) comes from the `env` of `mobile/eas.json`'s profile,
+     `production` for the hotfix lane and `preview` for `ota-preview`, so an
+     update matches the build it updates. The publisher drops any other
+     `EXPO_PUBLIC_*` from the runner and ignores `mobile/.env`.
+
+   Delete any `EXPO_TOKEN` secret in `mobile-ota`: nothing there uses it.
 8. **Account deletion URL:** in the Play Console Data safety form, enter
    `https://logjam.earth/delete-account.html` (`frontend/public/delete-account.html`).
 9. **`SENTRY_AUTH_TOKEN`, so a crash report from a release is readable.** Every
@@ -87,7 +111,7 @@ Needed before the first release tag.
    - EAS, in the `preview` and `production` environments, as a secret:
      `eas env:set --name SENTRY_AUTH_TOKEN --value <token> --environment preview --environment production --visibility secret`;
    - GitHub, as the `SENTRY_AUTH_TOKEN` secret of the `mobile-ota`
-     Environment (step 7).
+     Environment (listed in step 7).
 
    To check a release's symbols arrived, open Sentry → project `react-native`
    → Settings → Debug Files (native symbols) and → Source Maps (JavaScript):
@@ -166,7 +190,18 @@ The exception, not a release path. Use one only when a released build has a
 JavaScript-only bug bad enough that waiting for the next release is worse: a
 crash, lost or unsynced data, a broken sign-in. Everything else waits for a
 release. The rules are [0023](../decisions/0023-ota-runtime-is-the-native-fingerprint.md)
-and [0046](../decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md).
+and [0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md).
+
+**How an update reaches a phone.** `mobile/scripts/ota-publish.js` bundles
+the JavaScript, signs a manifest with the key in `mobile-ota`, and writes it
+and its files to the OTA bucket. At most once a day, about a minute after the app starts,
+a phone asks `https://api.logjam.earth/ota/manifest` for its runtime version
+and channel, checks the signature against `mobile/certs/certificate.pem`, and
+downloads the files from `https://api.logjam.earth/ota/assets/` (the base URL
+is the `OTA_ASSET_BASE_URL` repository variable). Only builds with the new `updates.url`
+ask, which is every build from 0.1.1: **0.1.0 points at Expo and never gets an
+update.** Until `mobile-v0.1.1` is tagged, `ota-plan` refuses a labelled PR for that reason. A build reads one channel: `preview` for a release candidate,
+`production` for a Play build.
 
 A hotfix goes to the newest release, X.Y.Z (the newest `mobile-vX.Y.Z` tag),
 from `release/mobile-vX.Y.Z`: a branch cut from that tag that holds only
@@ -200,11 +235,12 @@ stays X.Y.Z: the update must match the build.
    when the repository owner merged (and started the run) and `ota-plan`
    passed on the PR's head. It
    cherry-picks the squash commit onto `release/mobile-vX.Y.Z`, publishes it
-   to `preview`, uploads its sourcemaps to Sentry, promotes that group to
-   `production` (through the same `check-production-update.js` checks as by
-   hand), then pushes the branch.
-   It comments on the PR with both group ids, or with what failed: if the
-   upload or the promotion fails, the update is on `preview` only. If the comment says the
+   to `preview`, uploads its sourcemaps to Sentry, promotes that update to
+   `production` (only from that branch, descending from the tag), then pushes
+   the branch.
+   It comments on the PR with the update id and the runtime version, or with
+   what failed: if the upload or the promotion fails, the update is on
+   `preview` only. If the comment says the
    branch was not pushed, push it by hand (By hand, step 1, with the
    cherry-pick) before anything else merges with the label: the next hotfix
    is planned on the branch as it is on GitHub, so it would lack this fix and
@@ -212,19 +248,63 @@ stays X.Y.Z: the update must match the build.
    a third one merged meanwhile cancels the waiting one, which comments so:
    re-run it.
 4. **Watch Sentry** for the next launches. To undo, run
-   `gh workflow run ota-rollback.yml -f group=<production group id>` on
-   `main` (or Actions → ota-rollback). It republishes the update before it,
-   or tells phones to run the JavaScript embedded in the build when there is
-   none. The group must be the newest on its branch.
+   `gh workflow run ota-rollback.yml -f runtime=<runtime> -f to=embedded`
+   (Actions → ota-rollback; the runtime is in the hotfix's comment). Phones
+   then run the JavaScript embedded in their build. To go back to an earlier
+   update instead, give its id as `to`: it is republished under a new id and
+   time, since a phone never moves back to an update older than the one it
+   runs. Promoting refuses to overwrite a production pointer that is a
+   rollback made after the update, or a newer update: a rollback that ran while a
+   hotfix was publishing is not undone by it, and the hotfix comment says the
+   update is on `preview` only. Add `--force` (by hand only) to promote anyway,
+   when you mean the older update to win, such as publishing again over a
+   rollback you now want undone. Earlier updates are the `manifests/<id>.json` objects in the OTA
+   bucket (`aws s3 ls s3://<bucket>/manifests/`). `-f channel=` takes
+   another channel than `production`.
 5. **Delete `release/mobile-vX.Y.Z`** once the next release is out. Until
    then a second hotfix for the same build starts from it.
 
-A phone checks for an update on launch and applies it on the next launch
-(`fallbackToCacheTimeout: 0`), so a fix takes two launches to take effect.
+A phone checks for an update about a minute after it starts, when the last
+successful check is 24 hours old or more, on any network
+(`mobile/src/dailyUpdateCheck.ts`; a guest checks too, since the request
+carries no user data, and a build with no channel, such as a local one, does
+not), and
+downloads what it finds without applying it: the update runs from the next
+cold start (`fallbackToCacheTimeout: 0`). So a fix reaches a phone within a
+day of being published, and takes effect on the launch after that. The
+build's own launch check is off (`updates.checkAutomatically` is
+`ON_ERROR_RECOVERY` in `mobile/app.json`): a launch never waits on the
+update server, and the one automatic check left is expo-updates' crash
+recovery, which looks for a fix when a new update fails at launch and falls
+back to the previous or the embedded bundle if none comes. A phone with no
+signal, or an endpoint that is down, only skips the check, and tries again at
+the next launch: it runs its last good bundle.
 
-Before the first hotfix, drill the rollback on `preview` by hand: publish,
-confirm a candidate build picks it up, roll back, confirm it returns to the
-previous JavaScript.
+### Drill on `preview`
+
+Before the first hotfix, and after any change to this lane, prove publish and
+rollback end to end on a spare phone, with nothing on `production`:
+
+1. **Install a build that reads `preview`** and has the lane's URL: a
+   release candidate of a release that has it (tag `mobile-vX.Y.Z-rc.N`, the
+   `preview` profile), or a local one from the commit you will publish:
+   `LOGJAM_UPDATE_CHANNEL=preview mobile/scripts/build-local-apk.sh` (its
+   header has the rest). Open it once, so it has run its embedded bundle.
+2. **Publish a change you can see** (a changed string will do) to `preview`:
+   Actions → ota-preview → Run workflow, with the ref, or
+   `gh workflow run ota-preview.yml -f ref=<branch>`. The workflow is
+   the owner's alone, and publishes to no other channel. The job summary
+   prints the update id and the runtime version.
+3. **Make the check due, then cold start the app twice.** The phone checks
+   once a day and step 1 just did, so clear its storage (Settings → Apps →
+   Logjam → Storage → Clear data; the app asks you to sign in again) and open
+   it, wait a minute, and force-stop it. Open it again: the change shows.
+4. **Roll back:** `gh workflow run ota-rollback.yml -f channel=preview -f runtime=<runtime> -f to=embedded`.
+   Clear its storage and cold start twice as in step 3: the original returns.
+
+The runtime version has to equal the build's, which means the same
+native inputs ([Runtime versions](#runtime-versions)); a local build and a
+release candidate of another commit usually differ.
 
 ### By hand
 
@@ -243,9 +323,14 @@ maintainer's machine, after the fix has merged to `main`:
    ```
 
 2. **Prepare the checkout:** `npm ci` in `shared/` (then `npm run build`)
-   and `mobile/`; `mobile/google-services.json` and `mobile/keys/private-key.pem`
-   restored (both gitignored), with `GOOGLE_SERVICES_JSON` pointing at the
-   former.
+   and `mobile/`. Export what the script reads, in the shell:
+   `OTA_BUCKET` (the bucket's name, `terraform output s3_bucket_ota` in
+   `infra/terraform/envs/prod`), `OTA_ASSET_BASE_URL`,
+   `OTA_PRIVATE_KEY="$(cat keys/private-key.pem)"`
+   (restore `mobile/keys/private-key.pem` from its backup), the three
+   `EXPO_PUBLIC_*` values of step 7 above, and AWS credentials that can write
+   the bucket (your own: the publish role trusts the `mobile-ota` Environment
+   only).
 3. **Check the runtime version** matches the build's:
 
    ```sh
@@ -258,26 +343,25 @@ maintainer's machine, after the fix has merged to `main`:
    If they differ, stop. Either the checkout differs (another commit, or
    `node_modules` out of step with the lockfile) or the fix changed something native (a dependency,
    a plugin, `patches/`, `eas.json`, npm scripts), and it needs a release, not
-   an update. Published anyway, it would reach no phone and say nothing.
-   `update:production` repeats this check for the checkout, and
-   `promote:production` for the update group it republishes (so it needs
-   `--group`). Both also refuse a branch other than `release/mobile-vX.Y.Z` or
-   one that does not descend from the tag, and `update:production` refuses
-   uncommitted changes, which `eas update` would bundle.
+   an update. Published anyway, it would reach no phone and say nothing. The
+   script cannot make this check (it holds no Expo token); promoting to
+   `production` does refuse a branch other than `release/mobile-vX.Y.Z` or one
+   that does not descend from the tag.
 4. **Publish to `preview` and check it** on a release candidate of X.Y.Z, if
    one exists and has the same runtime version:
-   `npm run update:preview -- --message "<what it fixes>"`.
-   The script passes `--environment`, so the bundle uses the EAS
-   environment's variables, not `mobile/.env`, which points at the local
-   stack. Then upload its sourcemaps from the same checkout, which `eas
-   update` left in `dist/`:
+   `node scripts/ota-publish.js publish --channel preview --profile production --message "<what it fixes>"`.
+   It prints the update id. The bundle uses `mobile/eas.json`'s production
+   `env` and the sign-in and Sentry values from the shell, not `mobile/.env`,
+   which points at the local stack. Then upload its sourcemaps from the same
+   checkout, which the publish left in `dist/`:
    `SENTRY_AUTH_TOKEN=<token> npx sentry-expo-upload-sourcemaps dist`.
 5. **Promote the same update to `production`:**
-   `npm run promote:production -- --group <update group id>`.
-   With no candidate to check it on, publish directly instead:
-   `npm run update:production -- --message "<what it fixes>"`, then upload its
-   sourcemaps: `SENTRY_AUTH_TOKEN=<token> npx sentry-expo-upload-sourcemaps dist`.
-6. **Undo** with `eas update:rollback <group id> --private-key-path keys/private-key.pem`.
+   `node scripts/ota-publish.js promote --from preview --to production --update <id>`.
+   There is no direct publish to `production`. It refuses a production pointer
+   that is a rollback made after the update, or a newer update, unless you add
+   `--force`: use that only when you want this update to win over it.
+6. **Undo** with `node scripts/ota-publish.js rollback --channel production --runtime <runtime> --embedded`
+   (or `--to <earlier update id>`).
 
 ## Backports
 

@@ -22,6 +22,7 @@ import {
 } from "./src/auth/oidcSession";
 import { runSignOut } from "./src/auth/signOutSequence";
 import { mountsAppShell, useAuth } from "./src/auth/useAuth";
+import { scheduleUpdateCheck } from "./src/dailyUpdateCheck";
 import { requestSync } from "./src/sync/syncEngine";
 import { isReachableNow } from "./src/map/connectivity";
 import { countSignOutLosses } from "./src/offline/signOutCounts";
@@ -132,6 +133,9 @@ export default function App() {
     void applyScreenCapturePolicy().catch(console.error);
     void excludeLocalDataFromBackup().catch(console.error);
   }, []);
+
+  // An OTA update, at most once a day; it applies on the next cold launch.
+  useEffect(() => scheduleUpdateCheck(), []);
 
   // The hard block is for a build that is too old AND on a
   // connection where the update is free and to hand. Everything else shows the

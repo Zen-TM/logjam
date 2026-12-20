@@ -11,8 +11,9 @@
       "policy": "fingerprint"
     },
     "updates": {
-      "url": "https://u.expo.dev/8008fb2a-ea4c-4cc1-a637-97eb64500cb7",
+      "url": "https://api.logjam.earth/ota/manifest",
       "fallbackToCacheTimeout": 0,
+      "checkAutomatically": "ON_ERROR_RECOVERY",
       "codeSigningCertificate": "./certs/certificate.pem",
       "codeSigningMetadata": {
         "keyid": "main",
@@ -136,6 +137,7 @@
           "backgroundColor": "#4E4944"
         }
       ],
+      "./plugins/withUpdateChannel.js",
       "expo-updates",
       "./plugins/withCameraCapture"
     ],
