@@ -137,7 +137,8 @@ export function WeatherView({ weather }: { weather: Weather }) {
             </Text>
           );
         return (
-          <View key={key}>
+          // Past holds a row per gauge: they part as the sections do.
+          <View key={key} style={styles.stack}>
             {WEATHER_SECTIONS[key]({ forecast, rows, rainCredit: credit })}
           </View>
         );
