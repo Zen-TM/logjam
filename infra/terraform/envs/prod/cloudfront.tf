@@ -2,7 +2,13 @@
 #   web (E22J79PHZM2K): logjam.earth + www — multi-origin, serves the frontend
 #     SPA bucket (default behavior) AND topo tiles from logjam-topo-jobs under
 #     /master/* (ordered behavior). This is TOPO_CDN_BASE_URL (https://logjam.earth).
-#   api (E29GLTTDM6CXX4): api.logjam.earth — fronts the API on the brain.
+#   api (E29GLTTDM6CXX4): api.logjam.earth — fronts the API on the brain, and
+#     serves Logjam GPS's OTA assets from the OTA bucket under /ota/assets/*
+#     (ota.tf). A flat-rate plan's allowance is per distribution, and the Free
+#     plan's (1 M requests, 100 GB) is about 100 KB a request: the API is many
+#     tiny responses and OTA files are few large ones, so they share one plan
+#     without either using it up. A sustained overage from OTA would slow the
+#     API's delivery too; the fix then is the Pro plan on this distribution.
 # Both are on CloudFront's Free pricing plan (set in the console, not here),
 # which takes aliases from one root domain only: UpdateDistribution refused a
 # second on 2026-11-13 ("Aliases with different root domains"). On this plan a
@@ -134,6 +140,27 @@ resource "aws_cloudfront_distribution" "api" {
     }
   }
 
+  # Logjam GPS's OTA assets (ota.tf): content-addressed, so cached for a year.
+  # The bucket policy lets this distribution read ota/assets/* only, so
+  # manifests/* and channels/* are not reachable here. Every other path still
+  # goes to the brain through the default behaviour above. Guard:
+  # tests/guards.tftest.hcl (ota_is_private_and_cloudfront_reads_only_ota).
+  ordered_cache_behavior {
+    allowed_methods        = ["GET", "HEAD"]
+    cache_policy_id        = aws_cloudfront_cache_policy.ota_assets.id
+    cached_methods         = ["GET", "HEAD"]
+    compress               = true
+    path_pattern           = "/ota/assets/*"
+    smooth_streaming       = false
+    target_origin_id       = "logjam-ota"
+    trusted_key_groups     = []
+    trusted_signers        = []
+    viewer_protocol_policy = "redirect-to-https"
+    grpc_config {
+      enabled = false
+    }
+  }
+
   origin {
     connection_attempts = 3
     connection_timeout  = 10
@@ -159,6 +186,14 @@ resource "aws_cloudfront_distribution" "api" {
       origin_read_timeout      = 30
       origin_ssl_protocols     = ["SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2"]
     }
+  }
+
+  origin {
+    connection_attempts      = 3
+    connection_timeout       = 10
+    domain_name              = "${local.ota_bucket}.s3.ap-southeast-2.amazonaws.com"
+    origin_access_control_id = aws_cloudfront_origin_access_control.ota.id
+    origin_id                = "logjam-ota"
   }
 
   restrictions {

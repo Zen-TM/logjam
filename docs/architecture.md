@@ -36,6 +36,7 @@ flowchart LR
 
   frontend[("frontend<br/>bucket")]
   data[("media and<br/>topo-jobs buckets")]
+  ota[("ota<br/>bucket")]
 
   web -- "sign in" --> cognito
   gps -- "sign in" --> cognito
@@ -44,6 +45,7 @@ flowchart LR
   cfweb -- "/master/* basemap tiles" --> data
   web -- "JWT" --> cfapi
   gps -- "JWT" --> cfapi
+  cfapi -- "/ota/assets/* OTA update assets" --> ota
   cfapi --> brain
   brain -- "verify JWT" --> cognito
   brain -- "mint presigned URLs" --> data
@@ -86,7 +88,12 @@ UI ([0020](decisions/0020-share-the-decision-not-the-drawing.md)).
   from the topo-jobs bucket. That is why the apps' topo CDN base URL
   (`terraform output topo_cdn_base_url`) is the site itself.
 - *api* serves `api.logjam.earth` and forwards everything, uncached, to the
-  brain.
+  brain, except `/ota/assets/*`: Logjam GPS's OTA update assets, served from
+  the OTA bucket and cached for a year
+  ([0057](decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)).
+  They ride this distribution, and not the website's, because a pricing plan's
+  allowance is per distribution and the API is many tiny responses where OTA
+  files are few large ones.
 
 The API accepts only traffic that came through the *api* distribution. Two
 guards enforce this: the brain's security group admits port 80 only from
@@ -147,6 +154,7 @@ and CloudFront reads them through origin access control:
 | media | photos and other trip media; "Send a copy" files (expire after 8 days); versioned, so a deleted file can be brought back for about 10 days ([how](operations/brain.md#bringing-back-deleted-media)) | `s3_bucket_media` |
 | topo-jobs | LiDAR ZIP uploads, job outputs, exports, the `/master/*` basemap | `s3_bucket_topo` |
 | frontend | the Logjam Web build | `s3_bucket_frontend` |
+| ota | Logjam GPS's OTA updates: public assets under `ota/assets/` through the api distribution, signed manifests and channel pointers the API serves ([0057](decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)) | `s3_bucket_ota` |
 | access logs | S3 access logs for media and topo-jobs, read by the egress meter | `s3_bucket_access_logs` |
 | audit | CloudTrail and Postgres audit (pgaudit) records, object-locked (`envs/prod/audit.tf`) | `audit_bucket` |
 | brain backups | the database's WAL and full backups, object-locked for 7 days (`envs/prod/brain_s3.tf`) | none: `logjam-brain-backups-` plus the account id |
@@ -342,7 +350,7 @@ releases Logjam GPS.
 | `topo/` | `deploy-topo-worker.yml`, after CI passes on `main` | Build and push the worker image, then pin the topo task definitions to it. The next job runs it. |
 | `infra/terraform/envs/prod/` (and `modules/`), `infra/lambda/` | `terraform-plan.yml` (`plan-prod`) on the PR, `terraform-apply.yml` (`apply-prod`) on merge | The PR gets a read-only plan as a comment. Merging applies that plan and refuses anything different ([0026](decisions/0026-plan-fingerprint-covers-planned-values.md)). |
 | `infra/terraform/envs/github/` | `terraform-plan.yml` (`plan-github`) on the PR, `terraform-apply.yml` (`apply-github`) on merge | The repository's own GitHub settings: rulesets, Environments, Actions variables, labels. The PR gets a read-only plan as a comment. Merging applies that plan and refuses anything different ([0025](decisions/0025-github-settings-in-terraform.md)). |
-| Logjam GPS | `deploy-mobile.yml`, on a `mobile-v*` tag the maintainer pushes | EAS builds it; a release tag also submits a draft to Google Play. An OTA hotfix publishes from `ota-hotfix.yml` when the maintainer merges a PR labelled `ota-hotfix`, signed in the `mobile-ota` Environment ([0046](decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md)). See [`operations/mobile-release.md`](operations/mobile-release.md). |
+| Logjam GPS | `deploy-mobile.yml`, on a `mobile-v*` tag the maintainer pushes | EAS builds it; a release tag also submits a draft to Google Play. An OTA hotfix publishes from `ota-hotfix.yml` when the maintainer merges a PR labelled `ota-hotfix`, signed in the `mobile-ota` Environment and served from our own bucket and API ([0057](decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)). See [`operations/mobile-release.md`](operations/mobile-release.md). |
 
 Migrations run before the new API version serves traffic, so every migration
 must also work with the release before it
@@ -351,17 +359,20 @@ must also work with the release before it
 schema. For a manual rollback, see [`operations/rollback.md`](operations/rollback.md).
 
 GitHub Actions reaches AWS through OIDC, with no stored keys. There are three
-roles, all in `envs/prod/iam.tf` and `envs/prod/iam_apply.tf`:
+roles in `envs/prod/iam.tf` and `envs/prod/iam_apply.tf`, and a fourth, for OTA
+publishing, in `envs/prod/ota.tf`:
 
 | Role | Used by | Trusted when |
 |---|---|---|
 | deploy (`github_actions_deploy_role_arn`) | the deploy, deploy-guard and rollback workflows | the job runs in the `prod` GitHub Environment, which only `main` can deploy to |
 | apply (`github_actions_apply_role_arn`) | `terraform-apply.yml`: `apply-prod`, and `apply-github` only to write its state; the `envs/github` drift run only to read it | the job runs in the `prod` Environment; a permission boundary denies it user data, the database, secrets and changes to itself |
 | plan (`github_actions_plan_role_arn`) | `terraform-plan.yml` and the `envs/prod` drift run; for `plan-github`, only to read its state | a pull request, or `main`; read-only, and denied user data and secret values |
+| OTA publish (`logjam-ota-publish`) | the OTA publish workflows: `ota-hotfix.yml`, `ota-rollback.yml` and the preview dispatch | the job runs in the `mobile-ota` GitHub Environment, which only `main` can deploy to; reads and writes the OTA bucket's `ota/assets/`, `manifests/` and `channels/` prefixes, and deletes nothing ([0057](decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)) |
 
 Logjam GPS releases use a separate `mobile-release` Environment (`mobile-v*`
-tags only), and OTA hotfixes and rollbacks a `mobile-ota` Environment (`main`
-only, holding the signing key); neither touches AWS.
+tags only), which touches no AWS, and OTA hotfixes and rollbacks a `mobile-ota`
+Environment (`main` only, holding the signing key), which assumes the OTA
+publish role.
 
 `envs/github` changes GitHub, not AWS, so it reaches GitHub through two
 GitHub Apps installed on this repository only, mirroring the plan and apply
@@ -407,7 +418,7 @@ access (`terraform init` first). The output always beats any copy of a value.
 
 | You need | Run |
 |---|---|
-| Media, topo-jobs, frontend, access-log buckets | `terraform output s3_bucket_media`, `s3_bucket_topo`, `s3_bucket_frontend`, `s3_bucket_access_logs` |
+| Media, topo-jobs, frontend, OTA, access-log buckets | `terraform output s3_bucket_media`, `s3_bucket_topo`, `s3_bucket_frontend`, `s3_bucket_ota`, `s3_bucket_access_logs` |
 | Audit bucket | `terraform output audit_bucket` |
 | CloudFront distributions | `terraform output web_cloudfront_distribution_id`, `api_cloudfront_distribution_id` |
 | Topo CDN base URL | `terraform output topo_cdn_base_url` |
