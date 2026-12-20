@@ -336,7 +336,11 @@ async function importStagedFile(
   if (token.cancelled) return { status: "cancelled" };
 
   onProgress({ phase: "copying", fraction: 0, label });
-  const dir = new Directory(importsRootDir(), sha256);
+  const id = randomId();
+  // Named after the import, not the PDF's hash: MapLibre keeps drawing what it
+  // read from a path, so a sheet deleted and imported again at the same path
+  // showed the deleted tiles until the app closed. Guard: importPipeline.test.ts.
+  const dir = new Directory(importsRootDir(), id);
 
   // ROW FIRST, THEN THE FILE. Copying before inserting would risk leaving an
   // orphan source.pdf on disk if killed mid-copy: absent from Saved and the
@@ -344,7 +348,7 @@ async function importStagedFile(
   // interrupted copy yields a tracked row that the resume path reports and
   // the user can discard.
   const record: GeoPdfImport = {
-    id: randomId(),
+    id,
     label,
     sha256,
     pageIndex: 0,

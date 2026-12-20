@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { GeoPdfImport } from "./geoPdfImportsDb";
+
+vi.mock("expo-document-picker", () => ({ getDocumentAsync: vi.fn() }));
+vi.mock("expo-file-system/legacy", () => ({ deleteAsync: vi.fn() }));
+// Cancelling during the copy stops the import before the renderer runs.
+const run = vi.hoisted(() => ({ token: { cancelled: false } }));
+vi.mock("expo-file-system", () => ({
+  File: class {
+    size = 1;
+    exists = false;
+    copy() {
+      run.token.cancelled = true;
+    }
+  },
+  Directory: class {
+    uri: string;
+    exists = true;
+    constructor(parent: string | { uri: string }, name?: string) {
+      const base = typeof parent === "string" ? parent : parent.uri;
+      this.uri = name ? `${base.replace(/\/$/, "")}/${name}` : base;
+    }
+  },
+}));
+vi.mock(
+  "../../modules/logjam-pdf-renderer/src/LogjamPdfRendererModule",
+  () => ({ default: { sha256File: vi.fn(async () => "same-bytes") } }),
+);
+vi.mock("../offline/localStores", () => ({ IMPORTS_DIR: "file:///imports/" }));
+vi.mock("../offline/freeSpace", () => ({
+  NotEnoughSpaceError: class extends Error {},
+  assertSpaceFor: vi.fn(),
+}));
+vi.mock("../offline/registryDb", () => ({
+  insertArtifact: vi.fn(),
+  deleteArtifact: vi.fn(),
+}));
+const ids = vi.hoisted(() => ({ next: 0 }));
+vi.mock("../imports/vectorImports", () => ({
+  randomId: () => `id-${++ids.next}`,
+}));
+vi.mock("../imports/stagedFile", () => ({
+  stageIncomingFile: vi.fn(async ({ uri }: { uri: string }) => ({
+    uri,
+    scratch: null,
+  })),
+}));
+const db = vi.hoisted(() => ({ inserted: [] as GeoPdfImport[] }));
+vi.mock("./geoPdfImportsDb", () => ({
+  deleteGeoPdfImportRow: vi.fn(),
+  findGeoPdfImportBySha256: vi.fn(async () => null),
+  insertGeoPdfImport: vi.fn(async (record: GeoPdfImport) => {
+    db.inserted.push(record);
+  }),
+  listGeoPdfImports: vi.fn(async () => []),
+  updateGeoPdfImport: vi.fn(),
+}));
+
+const { importGeoPdfFile } = await import("./importPipeline");
+
+describe("importGeoPdfFile", () => {
+  beforeEach(() => {
+    db.inserted = [];
+  });
+
+  // Mutation: name the import's folder after the PDF's hash, and the second
+  // import writes where the first was deleted from: MapLibre, which keeps
+  // drawing what it read from a path, shows the deleted import's tiles until
+  // the app is closed.
+  it("gives a re-import of the same PDF its own folder", async () => {
+    for (let i = 0; i < 2; i++) {
+      run.token = { cancelled: false };
+      const outcome = await importGeoPdfFile(
+        "Sheet.pdf",
+        "file:///in/sheet.pdf",
+        () => {},
+        run.token,
+      );
+      expect(outcome.status).toBe("paused");
+    }
+    const [first, second] = db.inserted;
+    expect(first.sha256).toBe(second.sha256);
+    expect(second.dirPath).not.toBe(first.dirPath);
+  });
+});

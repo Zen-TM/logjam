@@ -79,7 +79,7 @@ import {
   type SavedCategory,
 } from "./savedKeys";
 import { shareMark, sharedWithLabel } from "./shareMark";
-import { formatBytes, formatMinutes } from "../format";
+import { formatBytes } from "../format";
 import { useApiQuery } from "../api/queries";
 import {
   useMirrorIncomingShareOwners,
@@ -138,7 +138,7 @@ import {
   useGeoPdfImportRun,
 } from "../geopdf/importRunner";
 import { useGeoPdfImports } from "../geopdf/useGeoPdfImports";
-import { showsGeoPdfRunCard } from "./geoPdfRunCard";
+import { geoPdfRunSubtitle, showsGeoPdfRunCard } from "./geoPdfRunCard";
 import { pickVectorFile } from "../imports/vectorImports";
 import { useImportFlow } from "../imports/useImportFlow";
 import type { ImportResult } from "../imports/saveImport";
@@ -1971,19 +1971,10 @@ export function SavedScreen({
         {importRun && showsGeoPdfRunCard(filter) ? (
           <Row
             title={importRun.label}
-            subtitle={[
+            subtitle={geoPdfRunSubtitle(
               GEOPDF_PHASE_LABEL[importRun.phase],
-              importRun.fraction != null
-                ? `${Math.round(importRun.fraction * 100)}%`
-                : null,
-              // What the run is going to cost, as soon as planning knows —
-              // a GeoPDF import is minutes of rendering.
-              importRun.estimate
-                ? t`about ${formatMinutes(importRun.estimate.seconds)}`
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+              importRun,
+            )}
             icon="geoPdf"
             hue={assetHue.geoPdf}
             progress={importRun.fraction ?? 0}
