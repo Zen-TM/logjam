@@ -27,6 +27,7 @@ resource "local_file" "env_local" {
 
     s3_bucket_media        = module.media.bucket_id
     s3_bucket_topo         = module.topo.bucket_id
+    s3_bucket_ota          = module.ota.bucket_id
     svtm_formation_s3_path = "s3://${module.topo.bucket_id}/svtm/svtm_formation.tif"
 
     port              = "8080"
