@@ -5,7 +5,10 @@ import type { GeoPdfImport } from "./geoPdfImportsDb";
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: vi.fn() }));
 vi.mock("expo-file-system/legacy", () => ({ deleteAsync: vi.fn() }));
 // Cancelling during the copy stops the import before the renderer runs.
-const run = vi.hoisted(() => ({ token: { cancelled: false } }));
+const run = vi.hoisted(() => ({
+  token: { cancelled: false },
+  deleteFails: false,
+}));
 vi.mock("expo-file-system", () => ({
   File: class {
     size = 1;
@@ -20,6 +23,9 @@ vi.mock("expo-file-system", () => ({
     constructor(parent: string | { uri: string }, name?: string) {
       const base = typeof parent === "string" ? parent : parent.uri;
       this.uri = name ? `${base.replace(/\/$/, "")}/${name}` : base;
+    }
+    delete() {
+      if (run.deleteFails) throw new Error("EBUSY");
     }
   },
 }));
@@ -53,11 +59,14 @@ vi.mock("./geoPdfImportsDb", () => ({
   insertGeoPdfImport: vi.fn(async (record: GeoPdfImport) => {
     db.inserted.push(record);
   }),
-  listGeoPdfImports: vi.fn(async () => []),
+  listGeoPdfImports: vi.fn(async () => db.inserted),
   updateGeoPdfImport: vi.fn(),
 }));
 
-const { importGeoPdfFile } = await import("./importPipeline");
+const { importGeoPdfFile, deleteGeoPdfImport } = await import(
+  "./importPipeline"
+);
+const { deleteGeoPdfImportRow } = await import("./geoPdfImportsDb");
 
 describe("importGeoPdfFile", () => {
   beforeEach(() => {
@@ -82,5 +91,25 @@ describe("importGeoPdfFile", () => {
     const [first, second] = db.inserted;
     expect(first.sha256).toBe(second.sha256);
     expect(second.dirPath).not.toBe(first.dirPath);
+  });
+});
+
+describe("deleteGeoPdfImport", () => {
+  // Mutation: delete the row before the folder, and a folder that fails to
+  // delete is left on the phone with nothing that lists it or can delete it.
+  it("keeps the row when its folder fails to delete", async () => {
+    db.inserted = [];
+    run.token = { cancelled: false };
+    await importGeoPdfFile(
+      "Sheet.pdf",
+      "file:///in/sheet.pdf",
+      () => {},
+      run.token,
+    );
+    run.deleteFails = true;
+    await expect(deleteGeoPdfImport(db.inserted[0].id)).rejects.toThrow(
+      "EBUSY",
+    );
+    expect(deleteGeoPdfImportRow).not.toHaveBeenCalled();
   });
 });

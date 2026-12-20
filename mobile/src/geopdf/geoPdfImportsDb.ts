@@ -232,16 +232,8 @@ export async function updateGeoPdfImport(
   notifyChanged();
 }
 
-export async function deleteGeoPdfImportRow(
-  id: string,
-): Promise<GeoPdfImport | null> {
+export async function deleteGeoPdfImportRow(id: string): Promise<void> {
   const db = await getOfflineDb();
-  const rows = await db.getAllAsync<GeoPdfRow>(
-    "SELECT * FROM geo_pdf_import WHERE id = ?",
-    id,
-  );
-  if (rows.length === 0) return null;
   await db.runAsync("DELETE FROM geo_pdf_import WHERE id = ?", id);
   notifyChanged();
-  return rowToImport(rows[0]);
 }
