@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { checkForUpdateOnce, updateCheckDue } from "./dailyUpdateCheck";
+import {
+  CHECK_DELAY_MS,
+  checkForUpdateOnce,
+  scheduleUpdateCheck,
+  updateCheckDue,
+} from "./dailyUpdateCheck";
 
 const updates = vi.hoisted(() => ({
   isEnabled: true,
+  channel: "production" as string | null,
   checkForUpdateAsync: vi.fn(),
   fetchUpdateAsync: vi.fn(),
   reloadAsync: vi.fn(),
@@ -37,6 +43,7 @@ describe("the daily update check", () => {
     beforeEach(() => {
       vi.stubGlobal("__DEV__", false);
       updates.isEnabled = true;
+      updates.channel = "production";
       prefs.read.mockReturnValue(null);
       updates.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
       updates.fetchUpdateAsync.mockResolvedValue({});
@@ -62,6 +69,57 @@ describe("the daily update check", () => {
       updates.fetchUpdateAsync.mockRejectedValueOnce(new Error("offline"));
       await expect(checkForUpdateOnce(NOW)).resolves.toBeUndefined();
       expect(prefs.write).not.toHaveBeenCalled();
+    });
+
+    // Mutation: fetch only when `isAvailable` (drop `|| isRollBackToEmbedded`):
+    // a rollBackToEmbedded directive answers isAvailable false, so the phone
+    // never takes it and `ota-rollback.yml -f to=embedded` reaches no one.
+    it("fetches a rollBackToEmbedded directive, and nothing when there is none", async () => {
+      updates.checkForUpdateAsync.mockResolvedValue({
+        isAvailable: false,
+        isRollBackToEmbedded: true,
+      });
+      await checkForUpdateOnce(NOW);
+      expect(updates.fetchUpdateAsync).toHaveBeenCalledOnce();
+
+      updates.fetchUpdateAsync.mockClear();
+      updates.checkForUpdateAsync.mockResolvedValue({
+        isAvailable: false,
+        isRollBackToEmbedded: false,
+      });
+      await checkForUpdateOnce(NOW);
+      expect(updates.fetchUpdateAsync).not.toHaveBeenCalled();
+    });
+
+    // Mutation: drop the `!Updates.channel` guard: a build with no channel
+    // (build-local-apk.sh) asks the endpoint on every launch and gets a 400.
+    it("skips a build that has no update channel", async () => {
+      updates.channel = null;
+      await checkForUpdateOnce(NOW);
+      updates.channel = "";
+      await checkForUpdateOnce(NOW);
+      expect(updates.checkForUpdateAsync).not.toHaveBeenCalled();
+    });
+
+    // Mutation: start the check at mount (delay 0, or call checkForUpdateOnce
+    // directly): it then competes with the first sync after sign-in.
+    it("starts a minute after mount, and not at all once unmounted", () => {
+      vi.useFakeTimers();
+      try {
+        const cancel = scheduleUpdateCheck();
+        vi.advanceTimersByTime(CHECK_DELAY_MS - 1);
+        expect(updates.checkForUpdateAsync).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(updates.checkForUpdateAsync).toHaveBeenCalledOnce();
+
+        updates.checkForUpdateAsync.mockClear();
+        scheduleUpdateCheck()();
+        vi.advanceTimersByTime(CHECK_DELAY_MS * 2);
+        expect(updates.checkForUpdateAsync).not.toHaveBeenCalled();
+        cancel();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     // Mutation: drop the `__DEV__`/`isEnabled` guard: a dev client or a build

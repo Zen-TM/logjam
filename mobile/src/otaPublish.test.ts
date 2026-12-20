@@ -428,6 +428,68 @@ describe("promote and rollback", () => {
     ).rejects.toThrow(/does not verify/);
   });
 
+  // Mutation: drop `newerPointer` from promote, or compare `<` for `>`, or
+  // ignore --force: a stale --update, or a hotfix running beside a rollback,
+  // overwrites what production serves, and the bad update goes live again.
+  it("refuses to overwrite a newer update or a rollback, unless forced", async () => {
+    const store = memoryStore();
+    const at = (iso: string) => ({ ...base, store, now: () => iso });
+    const go = (updateId: string, force?: boolean) =>
+      promote({
+        productionGuard: () => null,
+        store,
+        from: "preview",
+        to: "production",
+        updateId,
+        certificate: pair.publicKey,
+        now: base.now,
+        force,
+      });
+    const old = await publish({
+      ...at("2026-12-20T00:00:00.000Z"),
+      channel: "preview",
+    });
+    const newer = await publish({
+      ...at("2026-12-20T01:00:00.000Z"),
+      channel: "preview",
+    });
+    await go(newer.updateId);
+    // Production serves the newer update: the older one would reach no phone.
+    await expect(go(old.updateId)).rejects.toThrow(/after update/);
+    expect(
+      store.json(channelKey("production", RUNTIME, "android")),
+    ).toMatchObject({ updateId: newer.updateId });
+    await go(old.updateId, true);
+    expect(
+      store.json(channelKey("production", RUNTIME, "android")),
+    ).toMatchObject({ updateId: old.updateId });
+
+    // A rollback made after the update was published stays.
+    await rollback({
+      ...at("2026-12-20T02:00:00.000Z"),
+      channel: "production",
+      runtimeVersion: RUNTIME,
+      embedded: true,
+    });
+    await expect(go(newer.updateId)).rejects.toThrow(/rollback/);
+    await go(newer.updateId, true);
+    // A rollback, then an update published after it, is the normal hotfix.
+    await rollback({
+      ...at("2026-12-20T03:00:00.000Z"),
+      channel: "production",
+      runtimeVersion: RUNTIME,
+      embedded: true,
+    });
+    const fix = await publish({
+      ...at("2026-12-20T04:00:00.000Z"),
+      channel: "preview",
+    });
+    await go(fix.updateId);
+    expect(
+      store.json(channelKey("production", RUNTIME, "android")),
+    ).toMatchObject({ updateId: fix.updateId });
+  });
+
   // Mutation: make the commitTime a constant, drop the type, or sign nothing.
   it("rolls back to the embedded bundle with a signed directive", async () => {
     const store = memoryStore();

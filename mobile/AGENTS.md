@@ -84,7 +84,7 @@ navigation failure. [0006](../docs/decisions/0006-on-device-data-privacy.md)
   branch, never from `main`; anything native needs a release.
   [0057](../docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md), [0023](../docs/decisions/0023-ota-runtime-is-the-native-fingerprint.md);
   procedure: `docs/operations/mobile-release.md`. Guards: `src/otaPublish.test.ts`,
-  `src/productionUpdate.test.ts`, `src/otaHotfix.test.ts`, `src/updateChannel.test.ts`,
+  `src/productionUpdate.test.ts`, `src/otaPublishCli.test.ts`, `src/otaHotfix.test.ts`, `src/updateChannel.test.ts`,
   `src/dailyUpdateCheck.test.ts` (the once-a-day check).
 - **A build's update channel is its `eas.json` profile's
   `LOGJAM_UPDATE_CHANNEL`,** written by `plugins/withUpdateChannel.js`, never

@@ -47,7 +47,8 @@ JavaScript to reach a build whose native code it does not match:
 3. **Before publishing,** the runtime version of the checkout
    (`npx expo-updates runtimeversion:resolve --platform android`) equals the
    target build's (`eas build:view`). A mismatch means the update would reach
-   no one, or the fix changed native code and needs a store build.
+   no one, or the fix changed native code and needs a store build. (Updated
+   2026-12-21: the publisher no longer checks this; see the update below.)
 
 - **Update 2026-10-02: `google-services.json` is left out of the
   fingerprint** (`mobile/.fingerprintignore`: the file, and EAS's
@@ -57,15 +58,18 @@ JavaScript to reach a build whose native code it does not match:
   An FCM config change cannot break JavaScript, so nothing is lost. Guard:
   `mobile/src/runtimeVersion.test.ts`. Everything else above stands.
 
-Rules 2 and 3 are checked when a production update is promoted (updated
-2026-12-20): `mobile/scripts/ota-publish.js promote --to production` first
-runs `mobile/scripts/check-production-update.js`, which refuses any branch but
-`release/mobile-v<version>` and a checkout that does not descend from the tag
-`mobile-v<version>`. It no longer compares the runtime version with a finished
-production build of that version: that needed EAS, and the job that publishes
-holds no Expo token. `ota-plan` instead refuses a hotfix that moves the
-release's fingerprint, and by hand `docs/operations/mobile-release.md` has the
-`eas build:list` comparison. Guard: `mobile/src/productionUpdate.test.ts`.
+- **Update 2026-12-21: the publisher checks rules 2 and 3 only in part.**
+  `mobile/scripts/ota-publish.js promote --to production` first runs
+  `mobile/scripts/check-production-update.js`, which refuses any branch but
+  `release/mobile-v<version>` and a checkout that does not descend from the tag
+  `mobile-v<version>`. It no longer compares the runtime version with a finished
+  production build of that version (rule 3's `eas build:view`): that needed EAS,
+  and the job that publishes holds no Expo token. Rule 3 is now a check by hand,
+  in `docs/operations/mobile-release.md` (`eas build:list`); the automated lane
+  relies on `ota-plan`, which refuses a hotfix whose patched fingerprint differs
+  from its release's. Guards: `mobile/src/productionUpdate.test.ts` for the
+  refusals, and `mobile/src/otaPublishCli.test.ts` for the guard being wired
+  into `promote`. Everything else above stands.
 
 ## Consequences
 
@@ -81,15 +85,18 @@ release's fingerprint, and by hand `docs/operations/mobile-release.md` has the
   exists. The runtime version is a 40-character hash, not a
   version a person can read. Builds already installed with runtime `0.1.0`
   receive no further updates.
-- **Neutral:** three config plugins change the native build from environment
-  flags the hash cannot see (`LOGJAM_SENSOR_LOG` in `withSensorLogging.js`,
-  and the flags of `withLocalApiCleartext.js` and
-  `withLocalDebuggableRelease.js`). They are set only for the `development`
-  profile and `scripts/build-local-apk.sh`, never for a `preview` or
-  `production` build. Whether a `preview` and a `production` build of one
+- **Neutral:** four config plugins change the native build from environment
+  flags the hash cannot see. Three are set only for the `development` profile
+  and `scripts/build-local-apk.sh`, never for a `preview` or `production`
+  build: `LOGJAM_SENSOR_LOG` in `withSensorLogging.js`, and the flags of
+  `withLocalApiCleartext.js` and `withLocalDebuggableRelease.js`. The fourth,
+  `LOGJAM_UPDATE_CHANNEL` in `withUpdateChannel.js`, is set in every
+  `eas.json` profile, `preview` and `production` included, and is held out of
+  the fingerprint by `mobile/src/updateChannel.test.ts` ("is no part of the
+  native fingerprint"). Whether a `preview` and a `production` build of one
   commit get the same fingerprint, which a hotfix checked on a release
   candidate first relies on, is confirmed at the first dry run of
-  `deploy-mobile.yml`.
+  `deploy-mobile.yml` (updated 2026-12-21).
 
 ## Alternatives considered
 

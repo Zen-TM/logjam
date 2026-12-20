@@ -82,8 +82,16 @@ by `eas update`.
    stolen Expo account or token is no longer a route, since Expo leaves the
    update path and no `EXPO_TOKEN` is needed to publish. Guard for where the
    key can be read: the `ota_updates_are_signed_on_main_only` run in
-   `infra/terraform/envs/github/tests/guards.tftest.hcl`. Guard for the signing
-   itself: none yet; the publish change adds its tests and names them here.
+   `infra/terraform/envs/github/tests/guards.tftest.hcl`. Guards for the signing
+   itself: in `mobile/src/otaPublish.test.ts`, "signs the exact body,
+   verifiable with the public key", "uploads nothing when the key does not
+   match the certificate", "checks against the committed certificate" and the
+   directive and rollback tests; in `mobile/src/otaHotfix.test.ts`, "gives the
+   signing key to the publishing step alone"; and in
+   `mobile/src/otaPublishCli.test.ts`, "gives no child process the signing
+   key, and only `aws` the AWS session" (the key leaves `process.env` at the
+   top of the script's `main`, so the checked-out tree's own code, which
+   `expo export`, `expo config` and the fingerprint run, never sees it).
 4. **A hotfix is a PR to `main` labelled `ota-hotfix`.** The label is the
    decision that the fix is worth one.
    - **`ota-plan.yml` holds no secrets.** It applies the PR's diff to
@@ -91,9 +99,10 @@ by `eas update`.
      the branch doesn't exist yet) and refuses, in
      `mobile/scripts/ota-hotfix.js`, when there is no release tag, the PR also
      changes `api/` (which deploys on the same merge), it changes nothing
-     under `mobile/` or `shared/`, it conflicts or is already there, or the
+     under `mobile/` or `shared/`, it conflicts or is already there, the
      native fingerprint ([0023](0023-ota-runtime-is-the-native-fingerprint.md))
-     moves. It then runs Logjam GPS's lint, typecheck, unit tests and the
+     moves, or the release's tree has no `mobile/scripts/ota-publish.js` (0.1.0:
+     hotfixes start from 0.1.1). It then runs Logjam GPS's lint, typecheck, unit tests and the
      emulator smoke on the patched tree.
    - **`ota-plan` is a required check.** A labelled PR whose plan is red,
      cancelled or still running cannot merge, so a PR cannot reach `main`
@@ -119,29 +128,68 @@ by `eas update`.
      pointer to the OTA bucket; promoting copies a stored manifest to the
      `production` pointer, after the production check of 0023
      (`mobile/scripts/check-production-update.js`: only
-     `release/mobile-v<version>`, descended from its tag, and a runtime
-     version some finished production build has); `ota-rollback.yml` undoes an
-     update, for the owner alone, by writing a signed `rollBackToEmbedded`
-     directive or re-pointing to an earlier stored update.
+     `release/mobile-v<version>`, descended from its tag; the runtime version
+     is not compared with a store build, see 0023's update) and only if that
+     pointer is not a rollback no older than the update or a manifest created
+     after it, unless `--force`, so a rollback that ran beside a hotfix is not
+     undone by it; `ota-rollback.yml` undoes an update, for the owner alone,
+     by writing a signed `rollBackToEmbedded` directive or by republishing an
+     earlier stored update under a new id and time (a phone never moves back
+     to an older one).
    - Guards: the gate tests in `mobile/src/otaHotfix.test.ts`, which also
-     check both workflows call `ota-hotfix.js gate` first;
-     `mobile/src/productionUpdate.test.ts` for the production check;
+     check both workflows call `ota-hotfix.js gate` first, and its "refuses
+     while the newest release has no publisher (0.1.0)";
+     `mobile/src/productionUpdate.test.ts` for the production check, and
+     `mobile/src/otaPublishCli.test.ts` ("promote to production") for its
+     wiring into `promote`;
      `mobile/src/sentryUpload.test.ts`, which holds the upload's place
      between the two steps; the `main_admits_only_green_squashed_prs` run in
      `infra/terraform/envs/github/tests/guards.tftest.hcl` and
      `infra/scripts/check-required-checks.py` (the check reports on every
-     pull request) for the required check. What the new publish, promote and
-     rollback steps write is guarded by tests the publish change adds and
-     names here.
+     pull request) for the required check. What the publish, promote and
+     rollback steps write: `mobile/src/otaPublish.test.ts`, "uploads the
+     assets, then the manifest, then the pointer", "stores assets as immutable
+     with their type, and manifests and pointers uncached", "calls only
+     head-object, put-object and a cp read, and needs the asset base" (the
+     role's grants), "refuses to overwrite a newer update or a rollback,
+     unless forced" and the rollback and key tests; the bundle's environment:
+     "refuses to bundle without the sign-in and Sentry values", "gives the
+     export only the profile's and the Environment's EXPO_PUBLIC values" and
+     "takes the API and web URLs from eas.json's preview profile"; and, in
+     `otaHotfix.test.ts`, "gives each publishing step the asset URL, and the
+     hotfix the production profile". Asset URLs: "describes each asset as
+     expo-updates protocol 1 expects", "joins the asset base and key with
+     exactly one slash" and "refuses an asset base that is missing or not the
+     https ota/assets path".
 5. **The `preview` channel has a manual lane:** an owner-only
    `workflow_dispatch` publishes a given ref to `preview` and nowhere else,
    which is how the rollback drill (`docs/operations/mobile-release.md`) runs
    before a hotfix is ever needed. `production` is reached only through
-   rule 4. Guard: none yet; the publish change adds its test and names it
-   here.
+   rule 4. That is a promise of the workflow's file, not of what it runs: the
+   job runs the named ref's own `scripts/ota-publish.js` with the signing key
+   and the bucket role, which can write any channel. It holds because only the
+   owner can start it, and the `mobile-ota` Environment admits `main` only:
+   the owner's trust is the same as publishing by hand. Guard:
+   `mobile/src/otaHotfix.test.ts`, "runs the gate before every publish and
+   rollback", which also checks the workflow publishes `--channel preview` and
+   names neither `production` nor `promote`.
 6. **Only admins and the deploy key in `mobile-ota` may push
    `release/mobile-v*`.** Guard: the `releases_stay_the_maintainers` run in
    `infra/terraform/envs/github/tests/guards.tftest.hcl`.
+
+- **Update 2026-12-21: a phone looks for an update once a day, not at
+  launch.** `updates.checkAutomatically` is `ON_ERROR_RECOVERY` in
+  `mobile/app.json`, so a launch never waits on the update server, and
+  `mobile/src/dailyUpdateCheck.ts` asks about a minute after the app starts
+  when the last completed check is 24 hours old or more, downloads what it
+  finds (an update, or a rollback to the embedded bundle) and never reloads:
+  it applies on the next cold start. `ON_ERROR_RECOVERY` and not `NEVER`
+  because expo-updates' crash recovery then still fetches a replacement when a
+  new update fails at launch, where `NEVER` falls straight back to the
+  embedded or previous bundle. A guest checks too, and a build with no channel
+  does not. Guards: `mobile/src/dailyUpdateCheck.test.ts` and
+  `mobile/src/updateChannel.test.ts` ("puts the %s channel in the build's
+  manifest, and the endpoint's URL"). Everything else above stands.
 
 ## Consequences
 
@@ -151,10 +199,11 @@ by `eas update`.
   check (review of the PR, and `ota-plan`) happen before the merge. The
   signature, not the server, is what a phone trusts, so a compromised API or
   CloudFront alone cannot run code on a phone.
-- **Negative:** we now run an update server: the API route is on the launch
-  path of every build that has `updates.url` set, and a bug or outage there
-  is a failed update check on every cold start (the phone then runs its
-  embedded or last good bundle). Code that runs in `mobile-ota` can sign
+- **Negative:** we now run an update server: every build that has
+  `updates.url` set asks the API route about once a day (and expo-updates'
+  crash recovery asks it when a new update fails at launch), and a bug or
+  outage there skips that day's check (the phone runs its embedded or last
+  good bundle) (updated 2026-12-21). Code that runs in `mobile-ota` can sign
   JavaScript every phone of a release runs, and holds the Sentry upload token
   and write access to the bucket, so the role's `sub` must stay main-only.
   That is the trust a merge to `main` already has for prod, but a leaked
@@ -216,8 +265,8 @@ by `eas update`.
   phones would see an error on every launch; the API route does it by
   absence.
 - **A route on a new Lambda or a second service:** another thing to deploy and
-  watch for a read of one small object. The API already runs on the brain, on
-  the launch path of every build.
+  watch for a read of one small object. The API already runs on the brain, and
+  a phone asks it once a day.
 - **A `/ota/*` behaviour on the website's distribution (`web`), or a
   distribution of its own:** the first design was a behaviour on `web`, the
   second a new distribution for `ota.logjam.earth` with its own Free plan, web

@@ -10,7 +10,9 @@ name: ota-preview
 # The owner alone, re-runs included, as with a publish (the job's `if:`, and
 # `ota-hotfix.js gate` to say why). The Environment admits main only, so the
 # workflow runs from main; the ref it publishes is the owner's to name, and the
-# signing key is in the publish step's environment alone.
+# signing key is in the publish step's environment alone. "Preview and nowhere
+# else" is what this file asks for: the ref's own script runs with the key and
+# the role, so it rests on the owner's trust (0057 rule 5).
 # Guard: mobile/src/otaHotfix.test.ts.
 
 on:

@@ -475,6 +475,7 @@ describe("ota-hotfix.js plan", () => {
       }),
     );
     write("mobile/native.txt", "abc\n");
+    write("mobile/scripts/ota-publish.js", "// stand-in\n");
     write("mobile/src/a.ts", "export const a = 1;\n");
     sh(
       "npm",
@@ -540,5 +541,21 @@ describe("ota-hotfix.js plan", () => {
       "-d",
       "refs/remotes/origin/release/mobile-v1.0.0",
     ]);
+  }, 60_000);
+
+  // Mutation: drop the cat-file check from `plan` (or its `publisher` argument
+  // to planRefusal): a labelled PR passes while the newest release cannot run
+  // the publisher, and the hotfix fails after the cherry-pick and AWS login.
+  it("refuses while the newest release has no publisher (0.1.0)", () => {
+    sh("git", ["switch", "-q", "-c", "old", "mobile-v1.0.0"]);
+    sh("git", ["rm", "-q", "mobile/scripts/ota-publish.js"]);
+    sh("git", ["commit", "-q", "-m", "an old release"]);
+    sh("git", ["tag", "mobile-v1.0.1"]);
+    write("mobile/src/a.ts", "export const a = 7;\n");
+    sh("git", ["commit", "-qam", "late fix"]);
+    const result = plan("late", sh("git", ["rev-parse", "HEAD"]));
+    expect(result).toMatchObject({ version: "1.0.1", base: "", runtime: "" });
+    expect(result.refusal).toMatch(/ota-publish\.js.*start from 0\.1\.1/);
+    sh("git", ["tag", "-d", "mobile-v1.0.1"]);
   }, 60_000);
 });

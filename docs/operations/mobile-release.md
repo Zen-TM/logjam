@@ -68,35 +68,35 @@ Needed before the first release tag.
 7. **The OTA hotfix lane** (before the first labelled PR merges). Updates go
    to our own bucket and API, not to Expo
    ([0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)),
-   so no Expo token is involved. The values come from two places
-   (`infra/terraform/envs/github` declares both):
+   so no Expo token is involved. The publisher needs these, and refuses
+   without them:
    - **Repository variables** (Settings → Secrets and variables → Actions →
-     Variables), set by Terraform: `OTA_BUCKET`, `OTA_AWS_ROLE_ARN`, `OTA_ASSET_BASE_URL`
-     (`https://api.logjam.earth/ota/assets`), `EXPO_PUBLIC_OIDC_ISSUER` and
-     `EXPO_PUBLIC_OIDC_CLIENT_ID` come from Terraform (the bucket, the role the
-     Environment assumes by OIDC, where assets are served, and the sign-in
-     values the bundle bakes in). The publisher refuses without them;
-   - every other `EXPO_PUBLIC_*` the bundle embeds (the API, web and topo
+     Variables), which Terraform sets (`infra/terraform/envs/github`):
+     `OTA_BUCKET`, `OTA_AWS_ROLE_ARN` (the role the `mobile-ota` Environment
+     assumes by OIDC), `OTA_ASSET_BASE_URL` (`https://api.logjam.earth/ota/assets`,
+     where phones fetch files), `EXPO_PUBLIC_OIDC_ISSUER` and
+     `EXPO_PUBLIC_OIDC_CLIENT_ID` (the sign-in values the bundle bakes in).
+   - **Secrets of the `mobile-ota` Environment** (Settings → Environments;
+     Terraform declares it deployable from `main` only), all set by hand:
+     - `OTA_PRIVATE_KEY`: the contents of `mobile/keys/private-key.pem`,
+       the key whose certificate is `mobile/certs/certificate.pem`;
+     - `EXPO_PUBLIC_SENTRY_DSN`: the same value as the EAS `production`
+       environment's, which EAS keeps marked sensitive (a secret, not a
+       variable, because variables show in this public repo's Actions logs);
+     - `RELEASE_BRANCH_DEPLOY_KEY`: the private half of a new SSH key
+       (`ssh-keygen -t ed25519 -N '' -C ota-hotfix -f ota-deploy-key`). Add
+       the public half under Settings → Deploy keys, with write access. The
+       `mobile-release-branches` ruleset lets deploy keys push
+       `release/mobile-v*`, so this must stay the repository's only deploy
+       key with write access. Delete the local files once both are set;
+     - `SENTRY_AUTH_TOKEN`: step 9.
+   - Every other `EXPO_PUBLIC_*` the bundle embeds (the API, web and topo
      URLs, the auth mode) comes from the `env` of `mobile/eas.json`'s profile,
      `production` for the hotfix lane and `preview` for `ota-preview`, so an
      update matches the build it updates. The publisher drops any other
-     `EXPO_PUBLIC_*` from the runner and ignores `mobile/.env`;
-   - **Secrets of the `mobile-ota` Environment** (Settings → Environments;
-     Terraform declares it deployable from `main` only), set by hand:
-     `EXPO_PUBLIC_SENTRY_DSN`, the same value as the EAS
-     `production` environment's, which EAS keeps marked sensitive (a secret,
-     not a variable, because variables show in this public repo's Actions
-     logs);
-   - `OTA_PRIVATE_KEY`: the contents of `mobile/keys/private-key.pem`,
-     the key whose certificate is `mobile/certs/certificate.pem`;
-   - `RELEASE_BRANCH_DEPLOY_KEY`: the private half of a new SSH key
-     (`ssh-keygen -t ed25519 -N '' -C ota-hotfix -f ota-deploy-key`). Add the
-     public half under Settings → Deploy keys, with write access. The
-     `mobile-release-branches` ruleset lets deploy keys push
-     `release/mobile-v*`, so this must stay the repository's only deploy key
-     with write access. Delete the local files once both are set.
-   An `EXPO_TOKEN` left in this Environment by the earlier lane, which
-   published through EAS Update, is not used any more: delete it.
+     `EXPO_PUBLIC_*` from the runner and ignores `mobile/.env`.
+
+   Delete any `EXPO_TOKEN` secret in `mobile-ota`: nothing there uses it.
 8. **Account deletion URL:** in the Play Console Data safety form, enter
    `https://logjam.earth/delete-account.html` (`frontend/public/delete-account.html`).
 9. **`SENTRY_AUTH_TOKEN`, so a crash report from a release is readable.** Every
@@ -111,7 +111,7 @@ Needed before the first release tag.
    - EAS, in the `preview` and `production` environments, as a secret:
      `eas env:set --name SENTRY_AUTH_TOKEN --value <token> --environment preview --environment production --visibility secret`;
    - GitHub, as the `SENTRY_AUTH_TOKEN` secret of the `mobile-ota`
-     Environment (step 7).
+     Environment (listed in step 7).
 
    To check a release's symbols arrived, open Sentry → project `react-native`
    → Settings → Debug Files (native symbols) and → Source Maps (JavaScript):
@@ -194,13 +194,13 @@ and [0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-
 
 **How an update reaches a phone.** `mobile/scripts/ota-publish.js` bundles
 the JavaScript, signs a manifest with the key in `mobile-ota`, and writes it
-and its files to the OTA bucket. At most once a day, when the app starts,
+and its files to the OTA bucket. At most once a day, about a minute after the app starts,
 a phone asks `https://api.logjam.earth/ota/manifest` for its runtime version
 and channel, checks the signature against `mobile/certs/certificate.pem`, and
 downloads the files from `https://api.logjam.earth/ota/assets/` (the base URL
 is the `OTA_ASSET_BASE_URL` repository variable). Only builds with the new `updates.url`
 ask, which is every build from 0.1.1: **0.1.0 points at Expo and never gets an
-update.** A build reads one channel: `preview` for a release candidate,
+update.** Until `mobile-v0.1.1` is tagged, `ota-plan` refuses a labelled PR for that reason. A build reads one channel: `preview` for a release candidate,
 `production` for a Play build.
 
 A hotfix goes to the newest release, X.Y.Z (the newest `mobile-vX.Y.Z` tag),
@@ -253,14 +253,22 @@ stays X.Y.Z: the update must match the build.
    then run the JavaScript embedded in their build. To go back to an earlier
    update instead, give its id as `to`: it is republished under a new id and
    time, since a phone never moves back to an update older than the one it
-   runs. Earlier updates are the `manifests/<id>.json` objects in the OTA
+   runs. Promoting refuses to overwrite a production pointer that is a
+   rollback made after the update, or a newer update: a rollback that ran while a
+   hotfix was publishing is not undone by it, and the hotfix comment says the
+   update is on `preview` only. Add `--force` (by hand only) to promote anyway,
+   when you mean the older update to win, such as publishing again over a
+   rollback you now want undone. Earlier updates are the `manifests/<id>.json` objects in the OTA
    bucket (`aws s3 ls s3://<bucket>/manifests/`). `-f channel=` takes
    another channel than `production`.
 5. **Delete `release/mobile-vX.Y.Z`** once the next release is out. Until
    then a second hotfix for the same build starts from it.
 
-A phone checks for an update when it starts and the last successful check is
-24 hours old or more, on any network (`mobile/src/dailyUpdateCheck.ts`), and
+A phone checks for an update about a minute after it starts, when the last
+successful check is 24 hours old or more, on any network
+(`mobile/src/dailyUpdateCheck.ts`; a guest checks too, since the request
+carries no user data, and a build with no channel, such as a local one, does
+not), and
 downloads what it finds without applying it: the update runs from the next
 cold start (`fallbackToCacheTimeout: 0`). So a fix reaches a phone within a
 day of being published, and takes effect on the launch after that. The
@@ -349,7 +357,9 @@ maintainer's machine, after the fix has merged to `main`:
    `SENTRY_AUTH_TOKEN=<token> npx sentry-expo-upload-sourcemaps dist`.
 5. **Promote the same update to `production`:**
    `node scripts/ota-publish.js promote --from preview --to production --update <id>`.
-   There is no direct publish to `production`.
+   There is no direct publish to `production`. It refuses a production pointer
+   that is a rollback made after the update, or a newer update, unless you add
+   `--force`: use that only when you want this update to win over it.
 6. **Undo** with `node scripts/ota-publish.js rollback --channel production --runtime <runtime> --embedded`
    (or `--to <earlier update id>`).
 

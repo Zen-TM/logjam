@@ -16,8 +16,10 @@
 //     [--skip-export] uses the existing --export-dir (default dist);
 //     [--dry-run] builds and signs, uploads nothing; [--message] is kept in
 //     the stored object, for the record.
-//   node scripts/ota-publish.js promote --from preview --to production [--update <id>]
+//   node scripts/ota-publish.js promote --from preview --to production [--update <id>] [--force]
 //     Points <to> at the stored manifest as it is (same id, same signature).
+//     Refuses when <to> already serves a rollback directive no older than the
+//     update, or a newer update, unless --force (docs/operations/mobile-release.md).
 //     Without --update, the one <from> serves now for this tree's runtime.
 //     To production only from release/mobile-vX.Y.Z (0023).
 //   node scripts/ota-publish.js rollback --channel production --runtime <rv> (--embedded | --to <id>)
@@ -281,6 +283,23 @@ async function readStored(store, key) {
   return JSON.parse(bytes.toString("utf8"));
 }
 
+// Why the pointer promote would overwrite must not be: it serves a rollback
+// directive no older than the update, or a manifest created after it. Phones
+// take the newest, so an older update written over either would go live for no
+// phone (a stale --update) or undo a rollback that ran beside a hotfix.
+async function newerPointer(store, key, manifest) {
+  const bytes = await store.get(key);
+  if (bytes === null) return null;
+  const current = JSON.parse(JSON.parse(bytes.toString("utf8")).body);
+  const at = Date.parse(current.parameters?.commitTime ?? current.createdAt);
+  const ours = Date.parse(manifest.createdAt);
+  if (current.type === "rollBackToEmbedded" && !(at < ours))
+    return `${key} serves a rollback to the embedded bundle from ${current.parameters.commitTime}, no older than update ${manifest.id} (${manifest.createdAt}). Publish again, or pass --force to overwrite it.`;
+  if (current.id && at > ours)
+    return `${key} serves update ${current.id}, created ${current.createdAt}, after update ${manifest.id} (${manifest.createdAt}). Pass --force to overwrite it.`;
+  return null;
+}
+
 // To production only past `productionGuard`, which returns why not, or null
 // (check-production-update.js): there is no way to forget it.
 /** @param {any} options Optional keys are left out by the caller. */
@@ -293,6 +312,7 @@ async function promote({
   certificate,
   now,
   productionGuard,
+  force,
 }) {
   safe("channel", from);
   safe("channel", to);
@@ -328,8 +348,11 @@ async function promote({
     throw new Error(
       "The stored signature does not verify against certs/certificate.pem.",
     );
+  const target = channelKey(to, manifest.runtimeVersion, PLATFORM);
+  const newer = force ? null : await newerPointer(store, target, manifest);
+  if (newer) throw new Error(`Refusing to promote: ${newer}`);
   await store.put(
-    channelKey(to, manifest.runtimeVersion, PLATFORM),
+    target,
     JSON.stringify({
       ...object,
       channel: to,
@@ -478,11 +501,16 @@ const need = (value, name) => {
 
 // The runtime version the build has: the native fingerprint, as ota-hotfix.js
 // resolves it.
-function resolveRuntime(mobile) {
+function resolveRuntime(mobile, env) {
   const out = execFileSync(
     "npx",
     ["expo-updates", "runtimeversion:resolve", "--platform", PLATFORM],
-    { cwd: mobile, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+    {
+      cwd: mobile,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+      env,
+    },
   );
   return JSON.parse(out).runtimeVersion;
 }
@@ -525,6 +553,15 @@ function exportEnv(mobile, env, profileName = "preview") {
 }
 
 async function main(argv) {
+  // The key is for signing here and nowhere else: no child process, the tree's
+  // own code included (expo export and config, the fingerprint), may inherit it.
+  const privateKey = process.env.OTA_PRIVATE_KEY;
+  delete process.env.OTA_PRIVATE_KEY;
+  // Nor the AWS session: only the `aws` calls need it.
+  const childEnv = () =>
+    Object.fromEntries(
+      Object.entries(process.env).filter(([n]) => !n.startsWith("AWS_")),
+    );
   const [cmd, ...rest] = argv;
   const mobile = dirname(require.resolve("../package.json"));
   const { values: o } = parseArgs({
@@ -540,6 +577,7 @@ async function main(argv) {
       profile: { type: "string", default: "preview" },
       "skip-export": { type: "boolean" },
       "dry-run": { type: "boolean" },
+      force: { type: "boolean" },
       message: { type: "string" },
       certificate: {
         type: "string",
@@ -559,9 +597,6 @@ async function main(argv) {
     const assetBaseUrl = assetBase(process.env.OTA_ASSET_BASE_URL);
     const dir = resolve(mobile, o["export-dir"]);
     if (!o["skip-export"]) {
-      // The key is not for the export, whose code is the tree's own.
-      const env = { ...process.env };
-      delete env.OTA_PRIVATE_KEY;
       execFileSync(
         "npx",
         [
@@ -576,7 +611,10 @@ async function main(argv) {
         {
           cwd: mobile,
           stdio: ["ignore", 2, "inherit"],
-          env: { ...exportEnv(mobile, env, o.profile), EXPO_NO_DOTENV: "1" },
+          env: {
+            ...exportEnv(mobile, childEnv(), o.profile),
+            EXPO_NO_DOTENV: "1",
+          },
         },
       );
     }
@@ -585,17 +623,18 @@ async function main(argv) {
         cwd: mobile,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "inherit"],
+        env: childEnv(),
       }),
     );
     return publish({
       store: o["dry-run"] ? null : store(),
       channel: o.channel,
-      runtimeVersion: resolveRuntime(mobile),
+      runtimeVersion: resolveRuntime(mobile, childEnv()),
       metadata: JSON.parse(readFileSync(join(dir, "metadata.json"), "utf8")),
       read: (p) => readFileSync(join(dir, p)),
       expoClient,
       assetBaseUrl,
-      privateKey: need(process.env.OTA_PRIVATE_KEY, "OTA_PRIVATE_KEY"),
+      privateKey: need(privateKey, "OTA_PRIVATE_KEY"),
       certificate: certificate(),
       gitCommit: git("rev-parse", "HEAD"),
       message: o.message,
@@ -610,9 +649,10 @@ async function main(argv) {
       from: o.from,
       to: o.to,
       updateId: o.update,
-      runtimeVersion: o.update ? undefined : resolveRuntime(mobile),
+      runtimeVersion: o.update ? undefined : resolveRuntime(mobile, childEnv()),
       certificate: certificate(),
       now,
+      force: o.force,
       productionGuard: () =>
         productionRefusal(
           {
@@ -635,7 +675,7 @@ async function main(argv) {
       runtimeVersion: o.runtime,
       embedded: o.embedded,
       to: o.to,
-      privateKey: need(process.env.OTA_PRIVATE_KEY, "OTA_PRIVATE_KEY"),
+      privateKey: need(privateKey, "OTA_PRIVATE_KEY"),
       certificate: certificate(),
       now,
       newId: randomUUID,
