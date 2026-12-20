@@ -82,9 +82,10 @@ navigation failure. [0006](../docs/decisions/0006-on-device-data-privacy.md)
   bucket and API serve updates, so never `eas update`. A production update
   comes only from promoting a `preview` one on a `release/mobile-vX.Y.Z`
   branch, never from `main`; anything native needs a release.
-  [0046](../docs/decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md), [0023](../docs/decisions/0023-ota-runtime-is-the-native-fingerprint.md);
+  [0057](../docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md), [0023](../docs/decisions/0023-ota-runtime-is-the-native-fingerprint.md);
   procedure: `docs/operations/mobile-release.md`. Guards: `src/otaPublish.test.ts`,
-  `src/productionUpdate.test.ts`, `src/otaHotfix.test.ts`.
+  `src/productionUpdate.test.ts`, `src/otaHotfix.test.ts`, `src/updateChannel.test.ts`,
+  `src/dailyUpdateCheck.test.ts` (the once-a-day check).
 - **A build's update channel is its `eas.json` profile's
   `LOGJAM_UPDATE_CHANNEL`,** written by `plugins/withUpdateChannel.js`, never
   an `updates.requestHeaders` in the config: the config is part of the

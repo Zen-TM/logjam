@@ -145,22 +145,24 @@ jobs:
           role-to-assume: ${{ vars.OTA_AWS_ROLE_ARN }}
           aws-region: ap-southeast-2
 
-      # The bundle bakes in what EAS keeps for a store build: the sign-in and
-      # Sentry values are variables of this Environment (the script refuses
-      # without them), the API and web URLs come from eas.json. The signing key
-      # is in this step's environment alone.
+      # The bundle is built with eas.json's production profile, which is what
+      # it is promoted to (`--profile`), plus what EAS kept for a store build:
+      # the sign-in values are variables of this Environment, the Sentry DSN a
+      # secret of it (the script refuses without them), and the asset URL a
+      # variable too. The signing key is in this step's environment alone.
       - name: Publish to preview
         id: publish
         working-directory: ${{ env.TREE }}/mobile
         env:
           OTA_BUCKET: ${{ vars.OTA_BUCKET }}
+          OTA_ASSET_BASE_URL: ${{ vars.OTA_ASSET_BASE_URL }}
           OTA_PRIVATE_KEY: ${{ secrets.OTA_PRIVATE_KEY }}
           EXPO_PUBLIC_OIDC_ISSUER: ${{ vars.EXPO_PUBLIC_OIDC_ISSUER }}
           EXPO_PUBLIC_OIDC_CLIENT_ID: ${{ vars.EXPO_PUBLIC_OIDC_CLIENT_ID }}
           EXPO_PUBLIC_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
         run: |
           set -euo pipefail
-          out=$(node scripts/ota-publish.js publish --channel preview --message "$TITLE (#$PR)")
+          out=$(node scripts/ota-publish.js publish --channel preview --profile production --message "$TITLE (#$PR)")
           echo "$out"
           echo "update=$(jq -r .updateId <<< "$out")" >> "$GITHUB_OUTPUT"
           echo "runtime=$(jq -r .runtimeVersion <<< "$out")" >> "$GITHUB_OUTPUT"

@@ -70,11 +70,16 @@ Needed before the first release tag.
    ([0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)),
    so no Expo token is involved. In Settings → Environments → `mobile-ota`,
    which `infra/terraform/envs/github` declares deployable from `main` only:
-   - **Variables** `OTA_BUCKET`, `OTA_AWS_ROLE_ARN`,
-     `EXPO_PUBLIC_OIDC_ISSUER` and `EXPO_PUBLIC_OIDC_CLIENT_ID` come from
-     Terraform (the bucket, the role the Environment assumes by OIDC, and the
-     sign-in values the bundle bakes in). The publisher refuses without them;
-     the API and web URLs come from `mobile/eas.json`;
+   - **Variables** `OTA_BUCKET`, `OTA_AWS_ROLE_ARN`, `OTA_ASSET_BASE_URL`
+     (`https://api.logjam.earth/ota/assets`), `EXPO_PUBLIC_OIDC_ISSUER` and
+     `EXPO_PUBLIC_OIDC_CLIENT_ID` come from Terraform (the bucket, the role the
+     Environment assumes by OIDC, where assets are served, and the sign-in
+     values the bundle bakes in). The publisher refuses without them;
+   - every other `EXPO_PUBLIC_*` the bundle embeds (the API, web and topo
+     URLs, the auth mode) comes from the `env` of `mobile/eas.json`'s profile,
+     `production` for the hotfix lane and `preview` for `ota-preview`, so an
+     update matches the build it updates. The publisher drops any other
+     `EXPO_PUBLIC_*` from the runner and ignores `mobile/.env`;
    - `EXPO_PUBLIC_SENTRY_DSN` (secret, set by hand): the same value as the EAS
      `production` environment's, which EAS keeps marked sensitive. A secret,
      not a variable, because variables show in this public repo's Actions logs;
@@ -181,14 +186,15 @@ The exception, not a release path. Use one only when a released build has a
 JavaScript-only bug bad enough that waiting for the next release is worse: a
 crash, lost or unsynced data, a broken sign-in. Everything else waits for a
 release. The rules are [0023](../decisions/0023-ota-runtime-is-the-native-fingerprint.md)
-and [0046](../decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md).
+and [0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md).
 
 **How an update reaches a phone.** `mobile/scripts/ota-publish.js` bundles
 the JavaScript, signs a manifest with the key in `mobile-ota`, and writes it
-and its files to the OTA bucket. A phone asks `https://api.logjam.earth/ota/manifest`
-at each launch for its runtime version and channel, checks the signature
-against `mobile/certs/certificate.pem`, and downloads the files from
-`https://logjam.earth/ota/assets/`. Only builds with the new `updates.url`
+and its files to the OTA bucket. At most once a day, when the app starts,
+a phone asks `https://api.logjam.earth/ota/manifest` for its runtime version
+and channel, checks the signature against `mobile/certs/certificate.pem`, and
+downloads the files from `https://api.logjam.earth/ota/assets/` (the base URL
+is the `OTA_ASSET_BASE_URL` variable of `mobile-ota`). Only builds with the new `updates.url`
 ask, which is every build from 0.1.1: **0.1.0 points at Expo and never gets an
 update.** A build reads one channel: `preview` for a release candidate,
 `production` for a Play build.
@@ -249,10 +255,18 @@ stays X.Y.Z: the update must match the build.
 5. **Delete `release/mobile-vX.Y.Z`** once the next release is out. Until
    then a second hotfix for the same build starts from it.
 
-A phone checks for an update on launch and applies it on the next launch
-(`fallbackToCacheTimeout: 0`), so a fix takes two launches to take effect.
-A phone with no signal, or an endpoint that is down, only skips the check: it
-runs its last good bundle.
+A phone checks for an update when it starts and the last successful check is
+24 hours old or more, on any network (`mobile/src/dailyUpdateCheck.ts`), and
+downloads what it finds without applying it: the update runs from the next
+cold start (`fallbackToCacheTimeout: 0`). So a fix reaches a phone within a
+day of being published, and takes effect on the launch after that. The
+build's own launch check is off (`updates.checkAutomatically` is
+`ON_ERROR_RECOVERY` in `mobile/app.json`): a launch never waits on the
+update server, and the one automatic check left is expo-updates' crash
+recovery, which looks for a fix when a new update fails at launch and falls
+back to the previous or the embedded bundle if none comes. A phone with no
+signal, or an endpoint that is down, only skips the check, and tries again at
+the next launch: it runs its last good bundle.
 
 ### Drill on `preview`
 
@@ -269,10 +283,12 @@ rollback end to end on a spare phone, with nothing on `production`:
    `gh workflow run ota-preview.yml -f ref=<branch>`. The workflow is
    the owner's alone, and publishes to no other channel. The job summary
    prints the update id and the runtime version.
-3. **Cold start the app twice** (the first launch downloads, the second runs
-   it): the change shows.
+3. **Make the check due, then cold start the app twice.** The phone checks
+   once a day and step 1 just did, so clear its storage (Settings → Apps →
+   Logjam → Storage → Clear data; the app asks you to sign in again) and open
+   it, wait a minute, and force-stop it. Open it again: the change shows.
 4. **Roll back:** `gh workflow run ota-rollback.yml -f channel=preview -f runtime=<runtime> -f to=embedded`.
-   Cold start twice: the original returns.
+   Clear its storage and cold start twice as in step 3: the original returns.
 
 The runtime version has to equal the build's, which means the same
 native inputs ([Runtime versions](#runtime-versions)); a local build and a
@@ -297,7 +313,8 @@ maintainer's machine, after the fix has merged to `main`:
 2. **Prepare the checkout:** `npm ci` in `shared/` (then `npm run build`)
    and `mobile/`. Export what the script reads, in the shell:
    `OTA_BUCKET` (the bucket's name, `terraform output s3_bucket_ota` in
-   `infra/terraform/envs/prod`), `OTA_PRIVATE_KEY="$(cat keys/private-key.pem)"`
+   `infra/terraform/envs/prod`), `OTA_ASSET_BASE_URL`,
+   `OTA_PRIVATE_KEY="$(cat keys/private-key.pem)"`
    (restore `mobile/keys/private-key.pem` from its backup), the three
    `EXPO_PUBLIC_*` values of step 7 above, and AWS credentials that can write
    the bucket (your own: the publish role trusts the `mobile-ota` Environment
@@ -320,9 +337,9 @@ maintainer's machine, after the fix has merged to `main`:
    that does not descend from the tag.
 4. **Publish to `preview` and check it** on a release candidate of X.Y.Z, if
    one exists and has the same runtime version:
-   `node scripts/ota-publish.js publish --channel preview --message "<what it fixes>"`.
-   It prints the update id. The bundle uses `mobile/eas.json`'s preview
-   `env` and the `EXPO_PUBLIC_*` values from the shell, not `mobile/.env`,
+   `node scripts/ota-publish.js publish --channel preview --profile production --message "<what it fixes>"`.
+   It prints the update id. The bundle uses `mobile/eas.json`'s production
+   `env` and the sign-in and Sentry values from the shell, not `mobile/.env`,
    which points at the local stack. Then upload its sourcemaps from the same
    checkout, which the publish left in `dist/`:
    `SENTRY_AUTH_TOKEN=<token> npx sentry-expo-upload-sourcemaps dist`.

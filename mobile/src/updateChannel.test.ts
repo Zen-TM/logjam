@@ -47,7 +47,9 @@ afterEach(() => {
 describe("update channel", () => {
   // Mutation: list the plugin after "expo-updates" in app.json, whose own mod
   // then removes the header it finds no `updates.requestHeaders` for; or
-  // write a different header name, and the endpoint answers every phone 400.
+  // write a different header name, and the endpoint answers every phone 400;
+  // or set `updates.checkAutomatically` to ON_LOAD/NEVER: the launch waits on
+  // the update server again, or a crashing update is never replaced.
   it.each(["preview", "production"])(
     "puts the %s channel in the build's manifest, and the endpoint's URL",
     async (channel) => {
@@ -58,6 +60,11 @@ describe("update channel", () => {
       );
       expect(meta["expo.modules.updates.EXPO_UPDATE_URL"]).toBe(
         "https://api.logjam.earth/ota/manifest",
+      );
+      // No check at launch (dailyUpdateCheck.ts makes it), but expo-updates'
+      // crash recovery may still fetch a fix.
+      expect(meta["expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH"]).toBe(
+        "ERROR_RECOVERY_ONLY",
       );
       expect(meta["expo.modules.updates.CODE_SIGNING_CERTIFICATE"]).toContain(
         "BEGIN CERTIFICATE",

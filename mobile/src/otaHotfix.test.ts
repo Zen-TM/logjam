@@ -21,7 +21,7 @@ import {
 } from "../scripts/ota-hotfix";
 
 // The automated OTA hotfix lane: docs/operations/mobile-release.md, and
-// docs/decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md.
+// docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md.
 describe("OTA hotfix plan", () => {
   // Mutation: compare versions as strings, or let a release candidate through.
   it("targets the newest release tag, never a candidate", () => {
@@ -308,6 +308,33 @@ describe("OTA hotfix plan", () => {
       );
       expect(text, name).not.toMatch(/EXPO_TOKEN|eas update|eas-cli/);
     }
+  });
+
+  // Mutation: drop OTA_ASSET_BASE_URL from a publishing step (the script then
+  // refuses on the first real publish), take it from anywhere but the
+  // Environment's variable, or publish the hotfix's bundle with the preview
+  // profile: it is promoted to production, so it must embed what a production
+  // build does.
+  it("gives each publishing step the asset URL, and the hotfix the production profile", () => {
+    const publishes = (name: string) => {
+      const text = readFileSync(
+        join(__dirname, "../../.github/workflows", name),
+        "utf8",
+      );
+      const start = text.indexOf("- name: Publish to preview");
+      const end = text.indexOf("node scripts/ota-publish.js publish", start);
+      expect(start, name).toBeGreaterThan(-1);
+      expect(end, name).toBeGreaterThan(start);
+      const step = text.slice(start, end);
+      expect(step, name).toContain(
+        "OTA_ASSET_BASE_URL: ${{ vars.OTA_ASSET_BASE_URL }}",
+      );
+      return text;
+    };
+    expect(publishes("ota-hotfix.yml")).toContain(
+      "publish --channel preview --profile production ",
+    );
+    expect(publishes("ota-preview.yml")).not.toContain("--profile production");
   });
 
   // `ota-plan` is a required check, and the ruleset reads the newest check of

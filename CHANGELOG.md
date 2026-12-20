@@ -14,7 +14,8 @@ cut: [docs/operations/mobile-release.md](docs/operations/mobile-release.md).
 ### Changed
 
 - Logjam GPS now checks for JavaScript updates at Logjam's own servers, not
-  Expo's, so the check at launch no longer reaches Expo.
+  Expo's, and looks once a day, when it starts, not at every launch. An update
+  it finds is downloaded and runs from the next time Logjam GPS is opened.
 
 ## [0.1.0] - 2026-12-20
 

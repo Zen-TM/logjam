@@ -13,6 +13,7 @@
     "updates": {
       "url": "https://api.logjam.earth/ota/manifest",
       "fallbackToCacheTimeout": 0,
+      "checkAutomatically": "ON_ERROR_RECOVERY",
       "codeSigningCertificate": "./certs/certificate.pem",
       "codeSigningMetadata": {
         "keyid": "main",

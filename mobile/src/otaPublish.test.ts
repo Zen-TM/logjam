@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  assetBase,
   assetKey,
   buildManifest,
   channelKey,
@@ -31,6 +32,7 @@ const other = generateKeyPairSync("rsa", {
   privateKeyEncoding: { type: "pkcs8", format: "pem" },
 });
 
+const BASE = "https://api.logjam.earth/ota/assets";
 const RUNTIME = "0de07cd7bcea2c5e40988b3cd574ace7dd889fb8";
 const BUNDLE = Buffer.from("hermes bytecode");
 const ICON = Buffer.from("png bytes");
@@ -81,6 +83,7 @@ const base = {
   metadata,
   read,
   expoClient: { name: "Logjam" },
+  assetBaseUrl: BASE,
   privateKey: pair.privateKey,
   certificate: pair.publicKey,
   gitCommit: "abc123",
@@ -99,20 +102,21 @@ describe("manifest", () => {
       metadata,
       read,
       expoClient: { name: "Logjam" },
+      assetBaseUrl: BASE,
     });
     expect(manifest.launchAsset).toEqual({
       hash: sha(BUNDLE, "base64url"),
       key: createHash("md5").update(BUNDLE).digest("hex"),
       fileExtension: ".bundle",
       contentType: "application/javascript",
-      url: `https://logjam.earth/ota/assets/${sha(BUNDLE, "hex")}.bundle`,
+      url: `${BASE}/${sha(BUNDLE, "hex")}.bundle`,
     });
     expect(manifest.assets).toHaveLength(2);
     expect(manifest.assets[0]).toMatchObject({
       hash: sha(ICON, "base64url"),
       fileExtension: ".png",
       contentType: "image/png",
-      url: `https://logjam.earth/ota/assets/${sha(ICON, "hex")}.png`,
+      url: `${BASE}/${sha(ICON, "hex")}.png`,
     });
     expect(manifest.assets[1].fileExtension).toBe(".ttf");
     expect(manifest).toMatchObject({
@@ -122,7 +126,7 @@ describe("manifest", () => {
     });
     // The URL's path is the storage key the bucket serves it from.
     expect(
-      uploads.map((u: { key: string }) => `https://logjam.earth/${u.key}`),
+      uploads.map((u: { key: string }) => `https://api.logjam.earth/${u.key}`),
     ).toEqual([manifest.launchAsset, ...manifest.assets].map((a) => a.url));
   });
 
@@ -136,8 +140,48 @@ describe("manifest", () => {
         metadata: { fileMetadata: { ios: { bundle: "b", assets: [] } } },
         read,
         expoClient: {},
+        assetBaseUrl: BASE,
       }),
     ).toThrow(/no android bundle/);
+  });
+
+  // Mutation: join with a bare "+", or skip the trailing-slash strip: a variable
+  // set with a slash gives `ota/assets//<sha>` URLs, which the api distribution
+  // does not map to the bucket's key.
+  it("joins the asset base and key with exactly one slash", () => {
+    for (const given of [BASE, `${BASE}/`, `${BASE}///`]) {
+      expect(assetBase(given)).toBe(BASE);
+      const { manifest } = buildManifest({
+        id: "x",
+        createdAt: "x",
+        runtimeVersion: RUNTIME,
+        metadata,
+        read,
+        expoClient: {},
+        assetBaseUrl: given,
+      });
+      expect(manifest.launchAsset.url).toBe(
+        `${BASE}/${sha(BUNDLE, "hex")}.bundle`,
+      );
+    }
+  });
+
+  // Mutation: accept any value of OTA_ASSET_BASE_URL: a manifest naming a URL
+  // phones cannot fetch (or a plain-http one) is signed and published.
+  it("refuses an asset base that is missing or not the https ota/assets path", () => {
+    for (const bad of [
+      undefined,
+      "",
+      "https://api.logjam.earth",
+      "https://api.logjam.earth/ota",
+      "https://api.logjam.earth/ota/assets/x",
+      "http://api.logjam.earth/ota/assets",
+      "https://api.logjam.earth/ota/assets?x=1",
+      "not a url",
+    ])
+      expect(() => assetBase(bad as string), String(bad)).toThrow(
+        /OTA_ASSET_BASE_URL/,
+      );
   });
 });
 
@@ -450,6 +494,27 @@ describe("keys", () => {
   });
 });
 
+describe("the publish role's policy", () => {
+  const source = readFileSync(
+    join(__dirname, "../scripts/ota-publish.js"),
+    "utf8",
+  );
+
+  // Mutation: add a delete-object, `s3 rm`, `s3 sync` or list call, or drop
+  // the base-URL check from `publish`. The logjam-ota-publish role (ADR 0057,
+  // infra/terraform/envs/prod/ota.tf) gets and puts objects and deletes
+  // nothing, so such a call fails only on the first real publish.
+  it("calls only head-object, put-object and a cp read, and needs the asset base", () => {
+    const calls = [...source.matchAll(/"(s3api|s3)",\s*"([a-z-]+)"/g)].map(
+      (m) => `${m[1]} ${m[2]}`,
+    );
+    expect(new Set(calls)).toEqual(
+      new Set(["s3api head-object", "s3api put-object", "s3 cp"]),
+    );
+    expect(source).toMatch(/assetBase\(process\.env\.OTA_ASSET_BASE_URL\)/);
+  });
+});
+
 describe("export environment", () => {
   const full = {
     EXPO_PUBLIC_OIDC_ISSUER: "https://issuer.example",
@@ -472,6 +537,23 @@ describe("export environment", () => {
         new RegExp(name),
       );
     }
+  });
+
+  // Mutation: pass the runner's EXPO_PUBLIC_* through, or read the preview
+  // profile for a production export: a bundle then embeds a value no EAS
+  // build of it carries (a fake sign-in, a simulated region).
+  it("gives the export only the profile's and the Environment's EXPO_PUBLIC values", () => {
+    const out = exportEnv(
+      mobile,
+      { ...full, EXPO_PUBLIC_FAKE_SUB: "alice", PATH: "/bin" },
+      "production",
+    );
+    expect(out.EXPO_PUBLIC_FAKE_SUB).toBeUndefined();
+    expect(out.PATH).toBe("/bin");
+    expect(out.EXPO_PUBLIC_AUTH_MODE).toBe("oidc");
+    expect(out.LOGJAM_UPDATE_CHANNEL).toBe("production");
+    expect(exportEnv(mobile, full).LOGJAM_UPDATE_CHANNEL).toBe("preview");
+    expect(() => exportEnv(mobile, full, "development")).toThrow(/profile/);
   });
 
   // Mutation: let the runner's environment override eas.json's API URL.

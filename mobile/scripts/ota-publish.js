@@ -10,6 +10,9 @@
 //     `expo export` for Android, then upload the assets (skipping keys that
 //     exist), manifests/<id>.json, and last the channel's pointer. Only
 //     `preview`: production is reached by promote.
+//     [--profile preview|production] the eas.json profile whose env the
+//     bundle is built with (default preview; the hotfix lane passes
+//     production, as the bundle is promoted to it);
 //     [--skip-export] uses the existing --export-dir (default dist);
 //     [--dry-run] builds and signs, uploads nothing; [--message] is kept in
 //     the stored object, for the record.
@@ -22,8 +25,10 @@
 //     update, republished under a new id and a new createdAt, since a phone
 //     never moves back to an update older than the one it runs.
 //
-// Environment: OTA_BUCKET, AWS credentials (the mobile-ota role), and for
-// publish and rollback OTA_PRIVATE_KEY (PEM). Every signature is checked
+// Environment: OTA_BUCKET, AWS credentials (the mobile-ota role; it reads and
+// writes ota/assets/, manifests/ and channels/ and deletes nothing, so no call
+// here may delete), and for publish and rollback OTA_PRIVATE_KEY (PEM); for
+// publish also OTA_ASSET_BASE_URL and the EXPO_PUBLIC_* values below. Every signature is checked
 // against certs/certificate.pem, the certificate inside every build, before
 // anything is uploaded. Prints one JSON line on stdout.
 const {
@@ -43,7 +48,6 @@ const { parseArgs } = require("node:util");
 const { productionRefusal } = require("./check-production-update");
 
 const PLATFORM = "android";
-const ASSET_BASE = "https://logjam.earth/ota/assets/";
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
 // These land in an S3 key and in a header the API checks against its own
@@ -65,8 +69,34 @@ function safe(what, value) {
 const channelKey = (channel, runtime, platform) =>
   `channels/${safe("channel", channel)}/${safe("runtime", runtime)}/${safe("platform", platform)}.json`;
 const manifestKey = (id) => `manifests/${safe("id", id)}.json`;
+const ASSET_PREFIX = "ota/assets";
 const assetKey = (sha256, ext) =>
-  `ota/assets/${safe("sha256", sha256)}${safe("ext", ext)}`;
+  `${ASSET_PREFIX}/${safe("sha256", sha256)}${safe("ext", ext)}`;
+
+// Where phones fetch assets (OTA_ASSET_BASE_URL, a variable of the mobile-ota
+// Environment). CloudFront serves the bucket's ota/assets/ at the same path
+// without an origin path, so the URL's path must be that prefix: a base that
+// is not would publish URLs no phone can fetch. One slash joins it to a key,
+// whatever slashes the variable ends with.
+function assetBase(value) {
+  if (!value) throw new Error("OTA_ASSET_BASE_URL is not set.");
+  let url;
+  try {
+    url = new URL(String(value).replace(/\/+$/, ""));
+  } catch {
+    throw new Error(`OTA_ASSET_BASE_URL is not a URL: ${value}`);
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.pathname !== `/${ASSET_PREFIX}` ||
+    url.search ||
+    url.hash
+  )
+    throw new Error(
+      `OTA_ASSET_BASE_URL must be an https URL ending in /${ASSET_PREFIX}: ${value}`,
+    );
+  return `${url.origin}${url.pathname}`;
+}
 
 const sha = (algorithm, bytes, encoding) =>
   createHash(algorithm).update(bytes).digest(encoding);
@@ -89,7 +119,7 @@ const MIME = {
 // One manifest asset from a file of the export: the hash the client checks
 // (base64url SHA-256), the key it matches embedded assets by (Metro's md5),
 // and where it is stored (its SHA-256, so unchanged assets are shared).
-function describeAsset(bytes, ext, launch) {
+function describeAsset(bytes, ext, launch, base) {
   const fileExtension = launch ? ".bundle" : ext ? `.${ext}` : "";
   const sha256 = sha("sha256", bytes, "hex");
   return {
@@ -100,7 +130,7 @@ function describeAsset(bytes, ext, launch) {
       contentType: launch
         ? "application/javascript"
         : (MIME[ext] ?? "application/octet-stream"),
-      url: `${ASSET_BASE}${sha256}${fileExtension}`,
+      url: `${base}/${sha256}${fileExtension}`,
     },
     upload: { key: assetKey(sha256, fileExtension), bytes },
   };
@@ -114,13 +144,15 @@ function buildManifest({
   metadata,
   read,
   expoClient,
+  assetBaseUrl,
 }) {
+  const base = assetBase(assetBaseUrl);
   const platform = metadata.fileMetadata?.[PLATFORM];
   if (!platform?.bundle)
     throw new Error(`The export has no ${PLATFORM} bundle.`);
   const uploads = [];
   const make = (path, ext, launch) => {
-    const { asset, upload } = describeAsset(read(path), ext, launch);
+    const { asset, upload } = describeAsset(read(path), ext, launch, base);
     uploads.push({ ...upload, contentType: asset.contentType });
     return asset;
   };
@@ -183,6 +215,7 @@ async function publish({
   metadata,
   read,
   expoClient,
+  assetBaseUrl,
   privateKey,
   certificate,
   gitCommit,
@@ -205,6 +238,7 @@ async function publish({
     metadata,
     read,
     expoClient,
+    assetBaseUrl,
   });
   const body = JSON.stringify(manifest);
   const signature = checkedSignature(body, privateKey, certificate);
@@ -454,24 +488,39 @@ function resolveRuntime(mobile) {
   return JSON.parse(out).runtimeVersion;
 }
 
-// The export bakes in EXPO_PUBLIC_*: eas.json's preview profile (the API and
-// web URLs; production extends it) and, from the mobile-ota Environment, the
-// values EAS keeps for a store build. Missing sign-in values would build a
-// bundle that throws on every launch (assertOidcConfigured, index.ts).
+// The export bakes in EXPO_PUBLIC_*, so it gets what an EAS build of the same
+// profile gets: that profile's `env` in eas.json (following `extends`; the API
+// and web URLs) and, from the mobile-ota Environment, the values EAS keeps for
+// a store build. Nothing else: an EXPO_PUBLIC_* of the runner's shell (or a
+// .env file, switched off in main) would be baked into the bundle and in no
+// build. Missing sign-in values would build a bundle that throws on every
+// launch (assertOidcConfigured, index.ts). Guard: src/otaPublish.test.ts.
 const FROM_ENVIRONMENT = [
   "EXPO_PUBLIC_OIDC_ISSUER",
   "EXPO_PUBLIC_OIDC_CLIENT_ID",
   "EXPO_PUBLIC_SENTRY_DSN",
 ];
-function exportEnv(mobile, env) {
-  const profile = JSON.parse(readFileSync(join(mobile, "eas.json"), "utf8"))
-    .build.preview.env;
-  const merged = { ...env, ...profile };
+function profileEnv(builds, name) {
+  const profile = builds[name];
+  if (!profile) throw new Error(`eas.json has no build profile ${name}.`);
+  return {
+    ...(profile.extends ? profileEnv(builds, profile.extends) : {}),
+    ...profile.env,
+  };
+}
+function exportEnv(mobile, env, profileName = "preview") {
+  const { build } = JSON.parse(readFileSync(join(mobile, "eas.json"), "utf8"));
+  if (!["preview", "production"].includes(profileName))
+    throw new Error(`--profile is preview or production, not ${profileName}.`);
   const missing = FROM_ENVIRONMENT.filter((n) => !env[n]);
   if (missing.length > 0)
     throw new Error(
-      `${missing.join(", ")} not set (variables of the mobile-ota Environment): the bundle would crash on launch or report no errors.`,
+      `${missing.join(", ")} not set (the mobile-ota Environment's variables and secrets): the bundle would crash on launch or report no errors.`,
     );
+  const merged = Object.fromEntries(
+    Object.entries(env).filter(([n]) => !n.startsWith("EXPO_PUBLIC_")),
+  );
+  Object.assign(merged, profileEnv(build, profileName));
   for (const n of FROM_ENVIRONMENT) merged[n] = env[n];
   return merged;
 }
@@ -489,6 +538,7 @@ async function main(argv) {
       runtime: { type: "string" },
       embedded: { type: "boolean" },
       "export-dir": { type: "string", default: "dist" },
+      profile: { type: "string", default: "preview" },
       "skip-export": { type: "boolean" },
       "dry-run": { type: "boolean" },
       message: { type: "string" },
@@ -506,6 +556,8 @@ async function main(argv) {
     execFileSync("git", a, { cwd: mobile, encoding: "utf8" }).trim();
 
   if (cmd === "publish") {
+    // Before the export, which takes minutes.
+    const assetBaseUrl = assetBase(process.env.OTA_ASSET_BASE_URL);
     const dir = resolve(mobile, o["export-dir"]);
     if (!o["skip-export"]) {
       // The key is not for the export, whose code is the tree's own.
@@ -525,7 +577,7 @@ async function main(argv) {
         {
           cwd: mobile,
           stdio: ["ignore", 2, "inherit"],
-          env: exportEnv(mobile, env),
+          env: { ...exportEnv(mobile, env, o.profile), EXPO_NO_DOTENV: "1" },
         },
       );
     }
@@ -543,6 +595,7 @@ async function main(argv) {
       metadata: JSON.parse(readFileSync(join(dir, "metadata.json"), "utf8")),
       read: (p) => readFileSync(join(dir, p)),
       expoClient,
+      assetBaseUrl,
       privateKey: need(process.env.OTA_PRIVATE_KEY, "OTA_PRIVATE_KEY"),
       certificate: certificate(),
       gitCommit: git("rev-parse", "HEAD"),
@@ -605,6 +658,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  assetBase,
   assetKey,
   buildManifest,
   channelKey,
