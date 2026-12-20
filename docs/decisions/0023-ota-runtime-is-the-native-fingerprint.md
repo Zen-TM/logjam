@@ -57,13 +57,15 @@ JavaScript to reach a build whose native code it does not match:
   An FCM config change cannot break JavaScript, so nothing is lost. Guard:
   `mobile/src/runtimeVersion.test.ts`. Everything else above stands.
 
-Rules 2 and 3 are checked when a production update is published (updated
-2026-10-18): `update:production` and `promote:production` first run
-`mobile/scripts/check-production-update.js`, which refuses any branch but
-`release/mobile-v<version>`, a checkout that does not descend from the tag
-`mobile-v<version>` or (except for a promotion) has uncommitted changes, and a
-runtime version (the checkout's, or for `promote:production` the
-republished group's) that no finished production build of that version has. Guard: `mobile/src/productionUpdate.test.ts`.
+Rules 2 and 3 are checked when a production update is promoted (updated
+2026-12-20): `mobile/scripts/ota-publish.js promote --to production` first
+runs `mobile/scripts/check-production-update.js`, which refuses any branch but
+`release/mobile-v<version>` and a checkout that does not descend from the tag
+`mobile-v<version>`. It no longer compares the runtime version with a finished
+production build of that version: that needed EAS, and the job that publishes
+holds no Expo token. `ota-plan` instead refuses a hotfix that moves the
+release's fingerprint, and by hand `docs/operations/mobile-release.md` has the
+`eas build:list` comparison. Guard: `mobile/src/productionUpdate.test.ts`.
 
 ## Consequences
 

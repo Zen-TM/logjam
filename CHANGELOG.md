@@ -11,6 +11,11 @@ cut: [docs/operations/mobile-release.md](docs/operations/mobile-release.md).
 
 ## [Unreleased]
 
+### Changed
+
+- Logjam GPS now checks for JavaScript updates at Logjam's own servers, not
+  Expo's, so the check at launch no longer reaches Expo.
+
 ## [0.1.0] - 2026-12-20
 
 The first release.

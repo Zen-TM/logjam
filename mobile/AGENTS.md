@@ -77,9 +77,15 @@ navigation failure. [0006](../docs/decisions/0006-on-device-data-privacy.md)
 - **A fresh worktree needs real installs** (`npm ci` in `shared/` and `mobile/`):
   symlinked `node_modules` pass typecheck and vitest, then Metro fails. It also
   lacks the gitignored `.env`, `google-services.json` and `keys/`.
-- **OTA is `npm run update:preview` / `update:production` /
-  `promote:production`,** never bare `eas update` (the signing key path, and
-  the production guard). A production update comes only from a
-  `release/mobile-vX.Y.Z` branch, never `main`; anything native needs a
-  release. [0046](../docs/decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md), [0023](../docs/decisions/0023-ota-runtime-is-the-native-fingerprint.md);
-  procedure: `docs/operations/mobile-release.md`.
+- **OTA is `node scripts/ota-publish.js` (publish, promote, rollback),**
+  run by `ota-hotfix.yml`, `ota-rollback.yml` and `ota-preview.yml`: our own
+  bucket and API serve updates, so never `eas update`. A production update
+  comes only from promoting a `preview` one on a `release/mobile-vX.Y.Z`
+  branch, never from `main`; anything native needs a release.
+  [0046](../docs/decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md), [0023](../docs/decisions/0023-ota-runtime-is-the-native-fingerprint.md);
+  procedure: `docs/operations/mobile-release.md`. Guards: `src/otaPublish.test.ts`,
+  `src/productionUpdate.test.ts`, `src/otaHotfix.test.ts`.
+- **A build's update channel is its `eas.json` profile's
+  `LOGJAM_UPDATE_CHANNEL`,** written by `plugins/withUpdateChannel.js`, never
+  an `updates.requestHeaders` in the config: the config is part of the
+  fingerprint, which is the runtime version. Guard: `src/updateChannel.test.ts`.

@@ -1,21 +1,31 @@
 name: ota-rollback
 
-# Undoes a Logjam GPS OTA update: `eas update:rollback <group>` republishes the
-# group published before it on its branch, or tells phones to run the
-# JavaScript embedded in their build when there is none. The group must be
-# the latest on its branch for its runtime. Run it on main (Actions →
-# ota-rollback, or `gh workflow run ota-rollback.yml -f group=<id>`), so
-# undoing a hotfix doesn't depend on which machine holds the signing key.
+# Undoes a Logjam GPS OTA update (mobile/scripts/ota-publish.js rollback):
+# `to=embedded` writes a signed rollBackToEmbedded directive as the channel's
+# pointer, so phones run the JavaScript embedded in their build; `to=<update
+# id>` republishes that earlier update under a new id and time, since a phone
+# never moves back to an update older than the one it runs. Run it on main
+# (Actions -> ota-rollback, or `gh workflow run ota-rollback.yml -f
+# runtime=<rv> -f to=embedded`), so undoing a hotfix doesn't depend on which
+# machine holds the signing key. The runtime is in the hotfix's PR comment.
 # The owner alone, re-runs included, as with a publish (the job's `if:`, and
 # `ota-hotfix.js gate` to say why). Guard: mobile/src/otaHotfix.test.ts.
 
 on:
   workflow_dispatch:
     inputs:
-      group:
-        description: Update group to roll back (the production group the hotfix's PR comment names)
+      runtime:
+        description: Runtime version of the builds to roll back (the hotfix's PR comment names it)
         type: string
         required: true
+      to:
+        description: '"embedded", or the id of an earlier update to republish'
+        type: string
+        required: true
+      channel:
+        description: Channel to roll back
+        type: string
+        default: production
 
 permissions:
   contents: read
@@ -32,6 +42,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: mobile-ota
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,8 +52,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
       - name: Only the owner rolls back
         env:
           ACTOR: ${{ github.actor }}
@@ -49,21 +60,19 @@ jobs:
         run: |
           refusal=$(node mobile/scripts/ota-hotfix.js gate rollback)
           if [ -n "$refusal" ]; then echo "::error::$refusal"; exit 1; fi
-      # eas-cli evaluates app.config.ts for the signing certificate.
-      - name: Install
-        working-directory: mobile
-        run: npm ci
-      - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
         with:
-          eas-version: 24.8.0
-          token: ${{ secrets.EXPO_TOKEN }}
+          role-to-assume: ${{ vars.OTA_AWS_ROLE_ARN }}
+          aws-region: ap-southeast-2
       - name: Roll back
-        working-directory: mobile
         env:
-          GROUP: ${{ inputs.group }}
+          OTA_BUCKET: ${{ vars.OTA_BUCKET }}
           OTA_PRIVATE_KEY: ${{ secrets.OTA_PRIVATE_KEY }}
+          CHANNEL: ${{ inputs.channel }}
+          RUNTIME: ${{ inputs.runtime }}
+          TO: ${{ inputs.to }}
         run: |
           set -euo pipefail
-          mkdir -p keys
-          printf '%s\n' "$OTA_PRIVATE_KEY" > keys/private-key.pem
-          eas update:rollback "$GROUP" --private-key-path keys/private-key.pem --non-interactive
+          target=(--to "$TO")
+          if [ "$TO" = embedded ]; then target=(--embedded); fi
+          node mobile/scripts/ota-publish.js rollback --channel "$CHANNEL" --runtime "$RUNTIME" "${target[@]}"

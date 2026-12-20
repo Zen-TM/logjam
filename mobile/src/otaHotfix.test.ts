@@ -257,12 +257,57 @@ describe("OTA hotfix plan", () => {
     const step = between(
       rollback,
       "- name: Only the owner rolls back",
-      'eas update:rollback "$GROUP"',
+      "node mobile/scripts/ota-publish.js rollback",
     );
     for (const line of actorEnv) expect(step).toContain(line);
     expect(step).toContain(
       'refusal=$(node mobile/scripts/ota-hotfix.js gate rollback)\n          if [ -n "$refusal" ]; then echo "::error::$refusal"; exit 1; fi\n',
     );
+
+    // The preview lane is the owner's too, and reaches no other channel.
+    const preview = workflow("ota-preview.yml");
+    expect(between(preview, "\n  publish:\n", "runs-on:")).toContain(
+      `if: ${owner}\n`,
+    );
+    const previewGate = between(
+      preview,
+      "- name: Only the owner publishes",
+      "node scripts/ota-publish.js publish",
+    );
+    for (const line of actorEnv) expect(previewGate).toContain(line);
+    expect(previewGate).toContain(
+      'refusal=$(node mobile/scripts/ota-hotfix.js gate rollback)\n          if [ -n "$refusal" ]; then echo "::error::$refusal"; exit 1; fi\n',
+    );
+    expect(preview).toContain("publish --channel preview ");
+    expect(preview.replace(/^\s*#.*$/gm, "")).not.toMatch(/production|promote/);
+  });
+
+  // The signing key and the bucket's role are the Environment's, and the key
+  // is in one step's environment: a step that runs the tree's own code (npm ci,
+  // expo export in the hotfix, which the publish step runs) must not see it.
+  // Mutation: set OTA_PRIVATE_KEY at the job's or workflow's `env:`, or give
+  // the AWS step a role from anywhere but the Environment's variable.
+  it("gives the signing key to the publishing step alone", () => {
+    for (const name of [
+      "ota-hotfix.yml",
+      "ota-preview.yml",
+      "ota-rollback.yml",
+    ]) {
+      const text = readFileSync(
+        join(__dirname, "../../.github/workflows", name),
+        "utf8",
+      );
+      const uses = text.match(
+        /OTA_PRIVATE_KEY: \$\{\{ secrets\.OTA_PRIVATE_KEY \}\}/g,
+      );
+      expect(uses, name).toHaveLength(1);
+      // Its line is indented as a step's env (10 spaces), not a job's (6).
+      expect(text, name).toMatch(/\n {10}OTA_PRIVATE_KEY: /);
+      expect(text, name).toContain(
+        "role-to-assume: ${{ vars.OTA_AWS_ROLE_ARN }}",
+      );
+      expect(text, name).not.toMatch(/EXPO_TOKEN|eas update|eas-cli/);
+    }
   });
 
   // `ota-plan` is a required check, and the ruleset reads the newest check of
