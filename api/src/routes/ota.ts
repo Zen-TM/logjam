@@ -3,10 +3,12 @@
 //
 // Deliberately unauthenticated: a phone asks before it signs in, and the answer
 // is a signed update description that holds no user data. The server only
-// relays: the publisher (mobile/scripts) signed the manifest and stored it, and
-// the phone checks that signature against the certificate inside the build, so
-// nothing here signs and no key is on the server. Still behind the global rate
-// limiter. Guard: ota.test.ts.
+// relays: the publish step ADR 0057 describes signed the manifest and stored
+// it, and the phone checks that signature against the certificate inside the
+// build, so nothing here signs and no key is on the server. Still behind the
+// global rate limiter. Guards: routeAuth.unit.test.ts (the route is open by a
+// listed reason and no other is), ota.test.ts and ota.unit.test.ts (what it
+// answers).
 //
 // The pointer the publisher stores at
 // channels/<channel>/<runtimeVersion>/<platform>.json:
@@ -18,7 +20,6 @@ import { randomBytes } from "node:crypto";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { Router, Request, Response } from "express";
 import { getEnv } from "../lib/env";
-import { isMissingObjectError } from "../lib/fileSendAccess";
 import { fault, malformed } from "../middleware/errorHandler";
 import { s3 } from "../services/awsClients";
 
@@ -29,8 +30,10 @@ const PLATFORMS = ["android", "ios"];
 // character is alphanumeric), nothing S3 or a path could read as structure.
 const CHANNEL = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const RUNTIME_VERSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-// Goes into a response header: base64 or base64url only.
-const SIGNATURE = /^[A-Za-z0-9+/_-]+={0,2}$/;
+// Goes into a response header: standard base64 only. Android's code-signing
+// check decodes it with the standard alphabet, so a base64url signature would
+// pass here and fail on every phone.
+const SIGNATURE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 function header(req: Request, name: string): string {
   const value = req.header(name);
@@ -72,7 +75,9 @@ router.get("/manifest", async (req: Request, res: Response) => {
     );
     text = await object.Body!.transformToString();
   } catch (err) {
-    if (isMissingObjectError(err)) {
+    // The name, not the status: S3 answers 404 NoSuchBucket for a mistyped
+    // bucket, and that must surface as a 502, not as "no update".
+    if ((err as Error).name === "NoSuchKey") {
       res.status(204).end();
       return;
     }

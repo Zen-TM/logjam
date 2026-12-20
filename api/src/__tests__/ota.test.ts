@@ -84,6 +84,20 @@ afterAll(async () => {
 });
 
 describe("GET /ota/manifest", () => {
+  // Mutation: tightening RUNTIME_VERSION to drop "." or lowering a length
+  // bound: a real version such as 1.0.0, or a 64-character value, is then a
+  // 400 and no phone on it ever finds an update.
+  it.each([
+    ["a dotted runtime version", { "expo-runtime-version": "1.0.0" }],
+    [
+      "a 64-character runtime version",
+      { "expo-runtime-version": `1.${"0".repeat(62)}` },
+    ],
+    ["a 64-character channel", { "expo-channel-name": "c".repeat(64) }],
+  ])("accepts %s (no pointer, so 204)", async (_name, over) => {
+    expect((await asks(over)).status).toBe(204);
+  });
+
   // Mutation: answering 200 or 404 with no pointer, or dropping the
   // protocol-version header from the 204 (expo-updates reads 204 as "no
   // update" only for protocol 1).
@@ -134,8 +148,9 @@ describe("GET /ota/manifest", () => {
     expect(part.body.toString("utf8")).toBe(body);
   });
 
-  // Mutation: building the key before validating, or loosening a pattern to
-  // let "/" or ".." through.
+  // Mutation: loosening a pattern to let "/" or ".." through (the request then
+  // reaches the bucket and answers 204, not 400). That no key is built or read
+  // first is ota.unit.test.ts's.
   it.each([
     ["a protocol version of 0", { "expo-protocol-version": "0" }],
     ["a protocol version of 2", { "expo-protocol-version": "2" }],
@@ -156,13 +171,14 @@ describe("GET /ota/manifest", () => {
       "an over-long runtime version",
       { "expo-runtime-version": "1".repeat(65) },
     ],
-  ])("refuses %s with a 400 before any S3 read", async (_name, over) => {
+  ])("refuses %s with a 400", async (_name, over) => {
     const res = await asks(over);
     expect(res.status).toBe(400);
   });
 
-  // Mutation: putting `body` into the fault's detail or an error response, or
-  // letting a pointer with no signature through.
+  // Mutation: echoing `body` into the response, or letting a pointer with no
+  // signature through. That the stored text stays out of the log is
+  // ota.unit.test.ts's.
   it.each([
     ["not JSON", "SECRET-BODY-MARKER {"],
     [
@@ -175,6 +191,14 @@ describe("GET /ota/manifest", () => {
         kind: "manifest",
         body: "SECRET-BODY-MARKER",
         signature: 'x", evil="1',
+      }),
+    ],
+    [
+      "with a base64url signature",
+      JSON.stringify({
+        kind: "manifest",
+        body: "SECRET-BODY-MARKER",
+        signature: "ab-_cd",
       }),
     ],
     [
