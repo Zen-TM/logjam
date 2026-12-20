@@ -36,6 +36,12 @@ const ALLOWED: { file: string; text: string; reason: string }[] = [
     reason: "the wordmark on the sign-in screen",
   },
   {
+    file: "screens/LandingScreen.tsx",
+    text: "Your private map and logbook for off-track trips.",
+    reason:
+      'the tagline describes the whole product as a logbook, as the store listing does; the trips feature is still "trips"',
+  },
+  {
     file: "screens/ConsentGate.tsx",
     text: "Logjam",
     reason: "the terms and the agreement are the service's, on both clients",
