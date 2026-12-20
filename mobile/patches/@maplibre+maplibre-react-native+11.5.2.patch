@@ -1,0 +1,81 @@
+diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
+index b088909..74a63e8 100644
+--- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
++++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
+@@ -10,6 +10,7 @@ import android.os.Looper
+ import android.util.AttributeSet
+ import android.view.Gravity
+ import android.view.MotionEvent
++import android.view.SurfaceHolder
+ import android.view.View
+ import android.view.ViewGroup
+ import android.widget.FrameLayout
+@@ -402,6 +403,30 @@ open class MLRNMapView(
+                 .filterIsInstance<MapLibreSurfaceView>()
+                 .firstOrNull() ?: return // texture mode renders into a TextureView
+ 
++        // Logjam patch: repaint whenever the surface is (re)created. A SurfaceView
++        // that detaches and re-attaches (react-native-screens does it to the map
++        // under a pushed screen) gets a fresh native renderer. It draws one blank
++        // frame from the stale update parameters and then waits for the map to ask
++        // for another, which only a camera or style change, a location puck or a
++        // sync does: with none of those running, the map stays blank until the
++        // next gesture.
++        surfaceView.holder.addCallback(
++            object : SurfaceHolder.Callback {
++                override fun surfaceCreated(holder: SurfaceHolder) {
++                    if (!destroyed) mapLibreMap?.triggerRepaint()
++                }
++
++                override fun surfaceChanged(
++                    holder: SurfaceHolder,
++                    format: Int,
++                    width: Int,
++                    height: Int,
++                ) {}
++
++                override fun surfaceDestroyed(holder: SurfaceHolder) {}
++            },
++        )
++
+         try {
+             val listenerField =
+                 MapLibreSurfaceView::class.java
+diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
+index 7db7762..8b63fc2 100644
+--- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
++++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
+@@ -28,7 +28,12 @@ data class HeaderConfig(
+ )
+ 
+ class TransformRequestInterceptor : Interceptor {
+-    private val urlTransforms: LinkedHashMap<String, UrlTransformConfig> = LinkedHashMap()
++    // Logjam patch: copy-on-write. OkHttp threads iterate this map in
++    // intercept() while the UI thread adds and removes transforms; a plain
++    // LinkedHashMap throws ConcurrentModificationException mid-iteration.
++    // Each write swaps in a new map, so an iteration holds a snapshot.
++    @Volatile
++    private var urlTransforms: Map<String, UrlTransformConfig> = linkedMapOf()
+     private val urlSearchParams: LinkedHashMap<String, UrlSearchParamConfig> = LinkedHashMap()
+     private val headers: LinkedHashMap<String, HeaderConfig> = LinkedHashMap()
+ 
+@@ -53,15 +58,16 @@ class TransformRequestInterceptor : Interceptor {
+         find: String,
+         replace: String,
+     ) {
+-        urlTransforms[id] = UrlTransformConfig(match?.let { Regex(it) }, Regex(find), replace)
++        val config = UrlTransformConfig(match?.let { Regex(it) }, Regex(find), replace)
++        synchronized(this) { urlTransforms = LinkedHashMap(urlTransforms).apply { put(id, config) } }
+     }
+ 
+     fun removeUrlTransform(id: String) {
+-        urlTransforms.remove(id)
++        synchronized(this) { urlTransforms = LinkedHashMap(urlTransforms).apply { remove(id) } }
+     }
+ 
+     fun clearUrlTransforms() {
+-        urlTransforms.clear()
++        synchronized(this) { urlTransforms = linkedMapOf() }
+     }
+ 
+     fun addUrlSearchParam(
