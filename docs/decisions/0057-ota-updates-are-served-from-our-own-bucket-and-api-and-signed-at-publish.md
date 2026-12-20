@@ -40,7 +40,7 @@ by `eas update`.
    `multipart/mixed` with the stored bytes verbatim and the stored signature.
    **The server never signs and never holds a key.** The assets (the JS bundle
    and everything it loads) are fetched from
-   `https://logjam.earth/ota/assets/<sha256><ext>`. Guard: none yet; the API
+   `https://api.logjam.earth/ota/assets/<sha256><ext>`. Guard: none yet; the API
    change that adds the route adds its tests and names them here.
 2. **One private S3 bucket holds all of it** (`infra/terraform/envs/prod/ota.tf`), in three
    prefixes: `ota/assets/<sha256><ext>` (content-addressed, immutable), `manifests/<updateId>.json`
@@ -48,12 +48,19 @@ by `eas update`.
    (the pointer the route serves). The bucket is versioned, blocks public
    access, and never expires a current object, so a channel pointer cannot
    lapse and take an update off every phone. Three grants, each the least
-   that works: CloudFront's `/ota/assets/*` behaviour on the `web`
+   that works: an ordered `/ota/assets/*` behaviour on the `api`
    distribution reads `ota/assets/*` only, so the public sees nothing but the
-   immutable assets; the `mobile-ota` Environment's role (`logjam-ota-publish`,
-   trusting that Environment's `sub` alone) reads and writes `ota/assets/*`,
-   `manifests/*` and `channels/*` and deletes nothing; the brain's instance
-   role reads `channels/*` only. Guards:
+   immutable assets (every other path still goes to the brain, and the
+   default behaviour is untouched); the `mobile-ota` Environment's role
+   (`logjam-ota-publish`, trusting that Environment's `sub` alone) reads and
+   writes `ota/assets/*`, `manifests/*` and `channels/*` and deletes nothing;
+   the brain's instance role reads `channels/*` only. **The assets ride the
+   `api` distribution, not `web`,** because each CloudFront flat-rate plan's
+   allowance is per distribution (the Free plan's is 1 M requests and 100 GB
+   a month, about 100 KB a request): the API is many tiny responses and OTA
+   files are few large ones, so they share one plan without either using it
+   up, and a release's downloads cannot spend what Logjam Web and the
+   basemap tiles share. Guards:
    `ota_bucket_is_versioned_private_and_never_expires_current_objects`,
    `ota_is_private_and_cloudfront_reads_only_ota`,
    `ota_role_trusts_only_mobile_ota_and_writes_only_ota_keys` and
@@ -61,6 +68,7 @@ by `eas update`.
    `infra/terraform/envs/prod/tests/guards.tftest.hcl`;
    `ota_environment_names_the_prod_bucket_and_role` in
    `infra/terraform/envs/github/tests/guards.tftest.hcl`, which also holds the
+   asset base URL equal to the api distribution's alias and OTA path and the
    sign-in values a bundle embeds equal to the ones prod's API checks.
 3. **OTA updates are code-signed, every one when it is published, and the
    private key is never in this repo.** The publish step signs the exact
@@ -172,6 +180,16 @@ by `eas update`.
   push fails after a publish, nothing stops the next hotfix from being
   planned on the branch without the first fix and taking it back off phones;
   the PR comment says to push by hand first.
+- **Negative, continued:** the `api` distribution's Free plan now also
+  carries OTA downloads. Its allowance is not a hard limit: past it there is
+  no overage charge, but delivery may be adjusted, so a sustained OTA overage
+  would slow the API's delivery too. The fix then is the Pro plan on `api`
+  ($15 a month). The API's per-IP rate rule (300 requests in 5 minutes,
+  `infra/terraform/envs/prod/waf.tf`) now also applies to asset downloads, and a plan refuses
+  a rule scoped by path, so it cannot be lifted for them: many phones behind
+  one carrier address updating at once could be refused for a few minutes,
+  and retry. Published asset URLs name `api.logjam.earth`, so moving them
+  later means publishing again.
 - **Neutral:** 0.1.0 stays on `u.expo.dev` and never receives an update.
   `deploy-mobile.yml` still builds and submits through EAS and keeps its own
   `EXPO_TOKEN` in `mobile-release`. Assets are never deleted, so the bucket
@@ -200,6 +218,14 @@ by `eas update`.
 - **A route on a new Lambda or a second service:** another thing to deploy and
   watch for a read of one small object. The API already runs on the brain, on
   the launch path of every build.
+- **A `/ota/*` behaviour on the website's distribution (`web`), or a
+  distribution of its own:** the first design was a behaviour on `web`, the
+  second a new distribution for `ota.logjam.earth` with its own Free plan, web
+  ACL and certificate. `web` is rejected because its allowance would be shared
+  by Logjam Web, the basemap tiles and every phone downloading an update; a
+  release could degrade the website, or the website an update. A new
+  distribution is rejected because the account holds three Free plans, and
+  the third is kept for map data; the `api` plan has the room.
 - **Serving the assets through the API too:** every launch would pull the
   bundle through the brain, a `t4g` instance; CloudFront with immutable
   content-addressed keys costs the brain nothing.

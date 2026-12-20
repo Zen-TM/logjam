@@ -43,9 +43,9 @@ flowchart LR
   web --> cfweb
   cfweb -- "the SPA" --> frontend
   cfweb -- "/master/* basemap tiles" --> data
-  cfweb -- "/ota/assets/* OTA assets" --> ota
   web -- "JWT" --> cfapi
   gps -- "JWT" --> cfapi
+  cfapi -- "/ota/assets/* OTA update assets" --> ota
   cfapi --> brain
   brain -- "verify JWT" --> cognito
   brain -- "mint presigned URLs" --> data
@@ -85,11 +85,15 @@ UI ([0020](decisions/0020-share-the-decision-not-the-drawing.md)).
 
 - *web* serves `logjam.earth` (and `www.`). The default behaviour serves the
   SPA from the frontend bucket; `/master/*` serves the shared basemap tiles
-  from the topo-jobs bucket; `/ota/assets/*` serves Logjam GPS's OTA update
-  assets from the OTA bucket. That is why the apps' topo CDN base URL
+  from the topo-jobs bucket. That is why the apps' topo CDN base URL
   (`terraform output topo_cdn_base_url`) is the site itself.
 - *api* serves `api.logjam.earth` and forwards everything, uncached, to the
-  brain.
+  brain, except `/ota/assets/*`: Logjam GPS's OTA update assets, served from
+  the OTA bucket and cached for a year
+  ([0057](decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)).
+  They ride this distribution, and not the website's, because a pricing plan's
+  allowance is per distribution and the API is many tiny responses where OTA
+  files are few large ones.
 
 The API accepts only traffic that came through the *api* distribution. Two
 guards enforce this: the brain's security group admits port 80 only from
@@ -150,7 +154,7 @@ and CloudFront reads them through origin access control:
 | media | photos and other trip media; "Send a copy" files (expire after 8 days); versioned, so a deleted file can be brought back for about 10 days ([how](operations/brain.md#bringing-back-deleted-media)) | `s3_bucket_media` |
 | topo-jobs | LiDAR ZIP uploads, job outputs, exports, the `/master/*` basemap | `s3_bucket_topo` |
 | frontend | the Logjam Web build | `s3_bucket_frontend` |
-| ota | Logjam GPS's OTA updates: public assets under `ota/assets/` through the web distribution, signed manifests and channel pointers the API serves ([0057](decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)) | `s3_bucket_ota` |
+| ota | Logjam GPS's OTA updates: public assets under `ota/assets/` through the api distribution, signed manifests and channel pointers the API serves ([0057](decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)) | `s3_bucket_ota` |
 | access logs | S3 access logs for media and topo-jobs, read by the egress meter | `s3_bucket_access_logs` |
 | audit | CloudTrail and Postgres audit (pgaudit) records, object-locked (`envs/prod/audit.tf`) | `audit_bucket` |
 | brain backups | the database's WAL and full backups, object-locked for 7 days (`envs/prod/brain_s3.tf`) | none: `logjam-brain-backups-` plus the account id |

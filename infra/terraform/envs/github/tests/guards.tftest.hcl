@@ -179,7 +179,9 @@ run "ota_environment_names_the_prod_bucket_and_role" {
 
   # Mutation: a bucket or role name that differs from envs/prod/ota.tf (a
   # typo, a rename in one root) makes every OTA publish assume nothing or
-  # write to a bucket that is not there; a variable on any other Environment
+  # write to a bucket that is not there; an asset base URL that names another
+  # host or path than the api distribution's OTA behaviour serves makes every
+  # published manifest point phones at files that are not served; a variable on any other Environment
   # would hand its name to workflows that should not publish. A sign-in issuer
   # or client id that differs from the one prod's API checks (envs/prod/ecs.tf)
   # makes every OTA bundle embed a sign-in that fails on every phone that
@@ -190,9 +192,12 @@ run "ota_environment_names_the_prod_bucket_and_role" {
       github_actions_environment_variable.ota["OTA_AWS_ROLE_ARN"].value == "arn:aws:iam::620853681701:role/logjam-ota-publish" &&
       alltrue([for v in github_actions_environment_variable.ota : v.environment == "mobile-ota"]) &&
       can(regex("(?m)^[ \\t]*ota_bucket[ \\t]*=[ \\t]*\"logjam-ota-\\$\\{local\\.account_id\\}\"[ \\t]*$", file("../prod/ota.tf"))) &&
-      can(regex("(?m)^[ \\t]*name[ \\t]*=[ \\t]*\"logjam-ota-publish\"[ \\t]*$", file("../prod/ota.tf")))
+      can(regex("(?m)^[ \\t]*name[ \\t]*=[ \\t]*\"logjam-ota-publish\"[ \\t]*$", file("../prod/ota.tf"))) &&
+      github_actions_environment_variable.ota["OTA_ASSET_BASE_URL"].value == "https://api.logjam.earth/ota/assets" &&
+      can(regex("(?s)resource \"aws_cloudfront_distribution\" \"api\" \\{[^\n]*\n[ \\t]*aliases[ \\t]*=[ \\t]*\\[\"api\\.logjam\\.earth\"\\]", file("../prod/cloudfront.tf"))) &&
+      can(regex("(?m)^[ \\t]*path_pattern[ \\t]*=[ \\t]*\"/ota/assets/\\*\"[ \\t]*$", file("../prod/cloudfront.tf")))
     )
-    error_message = "OTA_BUCKET and OTA_AWS_ROLE_ARN on mobile-ota must name the bucket and role envs/prod/ota.tf declares."
+    error_message = "OTA_BUCKET, OTA_AWS_ROLE_ARN and OTA_ASSET_BASE_URL on mobile-ota must name the bucket and role envs/prod/ota.tf declares and the host and path envs/prod/cloudfront.tf serves the assets from."
   }
 
   assert {

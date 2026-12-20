@@ -4,7 +4,9 @@
 # One private bucket, three prefixes:
 #   ota/assets/<sha256><ext>  the JS bundle and assets, content-addressed and
 #                             immutable; the only prefix CloudFront can read,
-#                             served at https://logjam.earth/ota/assets/...
+#                             served at https://api.logjam.earth/ota/assets/...
+#                             by an ordered behaviour of the api distribution
+#                             (cloudfront.tf)
 #   manifests/<updateId>.json every published update, kept for promotion and
 #                             rollback
 #   channels/<channel>/<runtimeVersion>/<platform>.json

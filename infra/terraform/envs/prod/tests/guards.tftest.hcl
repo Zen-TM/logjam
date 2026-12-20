@@ -914,17 +914,22 @@ run "ota_role_trusts_only_mobile_ota_and_writes_only_ota_keys" {
 
 run "ota_is_private_and_cloudfront_reads_only_ota" {
   command = plan
+  # The api distribution's origin is the brain's address, so a brain must exist.
+  variables {
+    brain_pg_image_tag = "test"
+  }
   plan_options {
     target = [
       module.ota,
       aws_s3_bucket_policy.ota,
+      aws_cloudfront_distribution.api,
       aws_cloudfront_distribution.web,
     ]
   }
 
   override_resource {
-    target          = aws_cloudfront_distribution.web
-    values          = { arn = "arn:aws:cloudfront::620853681701:distribution/EWEBMOCK" }
+    target          = aws_cloudfront_distribution.api
+    values          = { arn = "arn:aws:cloudfront::620853681701:distribution/EAPIMOCK" }
     override_during = plan
   }
   override_resource {
@@ -935,8 +940,8 @@ run "ota_is_private_and_cloudfront_reads_only_ota" {
 
   # Mutation: widening the Allow's resource to ota/* or the bucket's objects (or
   # manifests/*, channels/*), adding an action, or naming another principal
-  # lets the public read the stored manifests or the channel pointers (which
-  # name the live update), or write the bucket.
+  # (the web distribution included) lets the public read the stored manifests
+  # or the channel pointers (which name the live update), or write the bucket.
   assert {
     condition = (
       [for st in jsondecode(aws_s3_bucket_policy.ota.policy).Statement : st if st.Effect == "Allow"] == [{
@@ -945,33 +950,58 @@ run "ota_is_private_and_cloudfront_reads_only_ota" {
         Principal = { Service = "cloudfront.amazonaws.com" }
         Action    = "s3:GetObject"
         Resource  = "arn:aws:s3:::logjam-ota-620853681701/ota/assets/*"
-        Condition = { StringEquals = { "AWS:SourceArn" = "arn:aws:cloudfront::620853681701:distribution/EWEBMOCK" } }
+        Condition = { StringEquals = { "AWS:SourceArn" = "arn:aws:cloudfront::620853681701:distribution/EAPIMOCK" } }
       }]
     )
-    error_message = "CloudFront may read only ota/assets/* of the OTA bucket, as the web distribution."
+    error_message = "CloudFront may read only ota/assets/* of the OTA bucket, as the api distribution."
   }
 
-  # Mutation: pointing the default behaviour or any other path at the OTA
-  # origin, widening /ota/assets/* past GET and HEAD, or serving it over plain HTTP,
-  # exposes more of the bucket than the immutable assets (the bucket policy
-  # above is the second lock); an OTA origin with no access control cannot be
-  # read at all, since the bucket is private.
+  # Mutation: a second behaviour or another path at the OTA origin, pointing
+  # the default behaviour at it, a method past GET and HEAD, plain HTTP, an
+  # origin with no access control (the bucket is private, so it could not be
+  # read at all), or another bucket: the distribution then serves more than
+  # the immutable assets (the bucket policy above is the second lock).
   assert {
     condition = (
-      [for b in aws_cloudfront_distribution.web.ordered_cache_behavior : b.path_pattern if b.target_origin_id == "logjam-ota"] == ["/ota/assets/*"] &&
-      aws_cloudfront_distribution.web.default_cache_behavior[0].target_origin_id != "logjam-ota" &&
+      [for b in aws_cloudfront_distribution.api.ordered_cache_behavior : b.path_pattern if b.target_origin_id == "logjam-ota"] == ["/ota/assets/*"] &&
+      length(aws_cloudfront_distribution.api.ordered_cache_behavior) == 1 &&
+      aws_cloudfront_distribution.api.default_cache_behavior[0].target_origin_id == "logjam-brain" &&
       alltrue([
-        for b in aws_cloudfront_distribution.web.ordered_cache_behavior :
+        for b in aws_cloudfront_distribution.api.ordered_cache_behavior :
         toset(b.allowed_methods) == toset(["GET", "HEAD"]) && b.viewer_protocol_policy == "redirect-to-https"
-        if b.target_origin_id == "logjam-ota"
       ]) &&
+      toset([for o in aws_cloudfront_distribution.api.origin : o.origin_id]) == toset(["logjam-brain", "logjam-ota"]) &&
       alltrue([
-        for o in aws_cloudfront_distribution.web.origin :
+        for o in aws_cloudfront_distribution.api.origin :
         try(length(o.origin_access_control_id) > 0, false) && o.domain_name == "logjam-ota-620853681701.s3.ap-southeast-2.amazonaws.com"
         if o.origin_id == "logjam-ota"
       ])
     )
-    error_message = "Only /ota/assets/* may reach the OTA origin, read-only over HTTPS, through an origin access control."
+    error_message = "Only /ota/assets/* may reach the OTA origin, read-only over HTTPS, through an origin access control; every other path stays with the brain."
+  }
+
+  # Mutation: a change to the api distribution's default behaviour (a cache
+  # policy that caches, an origin request policy that forwards less) changes
+  # what the API receives and returns for every request, and the plan's one
+  # in-place update to this distribution is meant to add the OTA behaviour only.
+  assert {
+    condition = (
+      aws_cloudfront_distribution.api.default_cache_behavior[0].cache_policy_id == "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" &&
+      aws_cloudfront_distribution.api.default_cache_behavior[0].origin_request_policy_id == "216adef6-5c7f-47e4-b989-5492eafa07d3"
+    )
+    error_message = "The api distribution's default behaviour must keep its CachingDisabled cache policy and its origin request policy: the OTA behaviour is an addition, not a change to how the API is served."
+  }
+
+  # Mutation: pointing any behaviour of the web distribution at the OTA bucket
+  # puts a release's downloads on the allowance the website and the basemap
+  # tiles share, which is why the OTA assets ride the api distribution's.
+  assert {
+    condition = (
+      aws_cloudfront_distribution.web.default_cache_behavior[0].target_origin_id != "logjam-ota" &&
+      alltrue([for b in aws_cloudfront_distribution.web.ordered_cache_behavior : b.target_origin_id != "logjam-ota"]) &&
+      alltrue([for o in aws_cloudfront_distribution.web.origin : !strcontains(o.domain_name, "logjam-ota")])
+    )
+    error_message = "The web distribution must not reach the OTA bucket: OTA assets are served by the api distribution so that a release's downloads do not spend the website's plan allowance."
   }
 }
 
@@ -2347,7 +2377,8 @@ run "prod_runs_on_the_brain" {
 
   # Prod has no other database and no other origin: every task definition that
   # has a DB_HOST names the brain's address with the certificate path to
-  # verify it by, and CloudFront's API origin is the brain's address, whatever
+  # verify it by, and CloudFront's API origin (the one the default behaviour
+  # names; the other is the OTA bucket's) is the brain's address, whatever
   # the settings say. The definitions are enumerated here and the DB_HOST
   # literals counted in every .tf file (the one entry of local.db_environment),
   # so a new definition with a DB_HOST of its own fails until it follows the
@@ -2365,7 +2396,7 @@ run "prod_runs_on_the_brain" {
         { for e in jsondecode(td.container_definitions)[0].environment : e.name => e.value }["DATABASE_SSL_CA"] == "/app/brain-ca.pem"
       ]) &&
       sum([for f in fileset(".", "*.tf") : length(regexall("\"DB_HOST\"", file(f)))]) == 1 &&
-      one(aws_cloudfront_distribution.api.origin).domain_name == aws_eip.brain[0].public_dns
+      one([for o in aws_cloudfront_distribution.api.origin : o if o.origin_id == aws_cloudfront_distribution.api.default_cache_behavior[0].target_origin_id]).domain_name == aws_eip.brain[0].public_dns
     )
     error_message = "Every task definition with a DB_HOST must name the brain and set DATABASE_SSL_CA, and CloudFront's API origin must be the brain's address."
   }
@@ -2388,10 +2419,10 @@ run "prod_runs_on_the_brain" {
   # default behavior names.
   assert {
     condition = (
-      one(aws_cloudfront_distribution.api.origin).origin_id == aws_cloudfront_distribution.api.default_cache_behavior[0].target_origin_id &&
-      [for h in one(aws_cloudfront_distribution.api.origin).custom_header : h.name] == ["X-Origin-Verify"] &&
-      one(aws_cloudfront_distribution.api.origin).custom_origin_config[0].http_port == 80 &&
-      one(aws_cloudfront_distribution.api.origin).custom_origin_config[0].origin_protocol_policy == "http-only"
+      one([for o in aws_cloudfront_distribution.api.origin : o if o.origin_id == aws_cloudfront_distribution.api.default_cache_behavior[0].target_origin_id]).origin_id == aws_cloudfront_distribution.api.default_cache_behavior[0].target_origin_id &&
+      [for h in one([for o in aws_cloudfront_distribution.api.origin : o if o.origin_id == aws_cloudfront_distribution.api.default_cache_behavior[0].target_origin_id]).custom_header : h.name] == ["X-Origin-Verify"] &&
+      one([for o in aws_cloudfront_distribution.api.origin : o if o.origin_id == aws_cloudfront_distribution.api.default_cache_behavior[0].target_origin_id]).custom_origin_config[0].http_port == 80 &&
+      one([for o in aws_cloudfront_distribution.api.origin : o if o.origin_id == aws_cloudfront_distribution.api.default_cache_behavior[0].target_origin_id]).custom_origin_config[0].origin_protocol_policy == "http-only"
     )
     error_message = "The API origin must keep its id, send X-Origin-Verify, and stay plain HTTP on port 80: the brain's security group admits CloudFront on 80 only."
   }
