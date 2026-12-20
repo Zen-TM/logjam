@@ -95,10 +95,14 @@ describe("importGeoPdfFile", () => {
 });
 
 describe("deleteGeoPdfImport", () => {
+  beforeEach(() => {
+    db.inserted = [];
+    run.deleteFails = false;
+  });
+
   // Mutation: delete the row before the folder, and a folder that fails to
   // delete is left on the phone with nothing that lists it or can delete it.
   it("keeps the row when its folder fails to delete", async () => {
-    db.inserted = [];
     run.token = { cancelled: false };
     await importGeoPdfFile(
       "Sheet.pdf",
