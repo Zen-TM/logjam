@@ -584,7 +584,9 @@ extra_images() { # <tag>...: one new image under each tag, each newer than the l
   local t c
   for t; do
     sleep 1
-    c=$(docker create "$API_REPO:release-a" true) && docker commit "$c" "$API_REPO:$t" > /dev/null && docker rm "$c" > /dev/null || fatal "no image for $t"
+    c=$(docker create "$API_REPO:release-a" true) || fatal "no container for $t"
+    docker commit "$c" "$API_REPO:$t" > /dev/null || fatal "no image for $t"
+    docker rm "$c" > /dev/null
   done
 }
 API_ID=$(docker image inspect -f '{{.Id}}' "$API_REPO:release-a")
