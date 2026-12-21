@@ -11,11 +11,19 @@ cut: [docs/operations/mobile-release.md](docs/operations/mobile-release.md).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-21
+
 ### Changed
 
+- The sign-in screen no longer says Logjam GPS is only for canyoning.
 - Logjam GPS now checks for JavaScript updates at Logjam's own servers, not
   Expo's, and looks once a day, a minute after it starts, not at every launch. An update
   it finds is downloaded and runs from the next time Logjam GPS is opened.
+
+### Fixed
+
+- The map is no longer left blank after something covers it, such as the
+  lock screen or another app, and then goes away.
 
 ## [0.1.0] - 2026-12-20
 
