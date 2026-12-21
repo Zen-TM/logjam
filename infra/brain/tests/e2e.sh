@@ -34,7 +34,7 @@
 #   host/boot.sh: an unreadable repository read as empty (`elif stanzas and all(` -> `elif True or all(`) [3]
 #   host/boot.sh: dropping the pg_control check (`-e /data/postgres/global/pg_control` -> `-e /nonexistent`) [8c]
 #   host/lib.sh: the API image prune keeping every tag (`tail -n +3` -> `tail -n +99`) [7]
-#   host/lib.sh: the API image prune untagging the running one (`grep -vxF "$keep"` -> `cat`) [7]
+#   host/lib.sh: the API image prune keeping neither the running nor the deploying tag (`grep -vxF -e "$keep" -e "$BRAIN_API_REPO:${BRAIN_API_TAG:-unset}"` -> `cat`) [7]
 #   host/release-agent.sh: no prune before the pull (the first `prune_api_images || true` deleted) [7]
 #   host/release-agent.sh: no prune after the `up` (the last `prune_api_images || true` deleted) [7]
 #   host/boot.sh: the restart baseline (`"true $restarts"` -> `"true 0"`) [2]
@@ -133,6 +133,7 @@ cleanup() {
   r rm -rf /opt/brain /etc/brain /run/brain /run/brain-e2e-data /run/brain-e2e-serving /run/brain-e2e-bootstrap /run/brain-release.lock
   [ -z "${IMDS_PID:-}" ] || kill "$IMDS_PID" 2> /dev/null
   rm -rf "$WORK"
+  [ -z "${API_ID:-}" ] || docker tag "$API_ID" "$API_IMAGE" 2> /dev/null # scenario 7's prune untags it; an E2E_PREBUILT rerun needs it
 }
 
 fulls() { r docker exec -u postgres "$(cid postgres)" pgbackrest --stanza=logjam info --output=json | python3 -c '
