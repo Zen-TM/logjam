@@ -99,6 +99,6 @@ psql_super() { docker exec -i -u postgres "$(pg_cid)" psql -U postgres -X -q -v 
 prune_api_images() {
   local cid keep=
   cid=$(compose ps -aq api) && [ -z "$cid" ] || keep=$(docker inspect -f '{{.Config.Image}}' "$cid") || return 0
-  docker image ls "$BRAIN_API_REPO" --format '{{.Repository}}:{{.Tag}}' | { grep -vxF -e "$keep" -e "$BRAIN_API_REPO:${BRAIN_API_TAG:-unset}" || true; } | tail -n +3 \
+  docker image ls "$BRAIN_API_REPO" --format '{{.Repository}}:{{.Tag}}' | { grep -vxF -e "$keep" -e "$BRAIN_API_REPO:${BRAIN_API_TAG:-unset}" || true; } | tail -n +99 \
     | xargs -r docker rmi > /dev/null # newest first
 }
