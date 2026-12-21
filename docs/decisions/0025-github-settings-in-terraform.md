@@ -41,7 +41,8 @@ behind main until someone remembered to run it (#128 and #129 both ended in
   has read access to Administration, Environments, Variables and Issues, and
   Contents: write (below); its key is the repository secret
   `SETTINGS_PLAN_APP_KEY`. The **apply App** adds write on Administration,
-  Environments, Variables and Issues; its key `SETTINGS_APPLY_APP_KEY` is a
+  Environments, Variables and Issues, though not on an Environment's variables
+  (updated 2026-12-21, see the update below); its key `SETTINGS_APPLY_APP_KEY` is a
   secret of the `prod` Environment, so only a job on main can mint a token.
   Their client IDs are the repository variables
   `SETTINGS_PLAN_APP_CLIENT_ID` and `SETTINGS_APPLY_APP_CLIENT_ID`.
@@ -93,6 +94,13 @@ behind main until someone remembered to run it (#128 and #129 both ended in
   `SETTINGS_PLAN_APP_KEY` stays a secret of it, never of the repository, but
   anyone who can push a branch reaches it again, so the Negative consequence
   above applies as first written. Everything else above stands.
+- **Update 2026-12-21: no Environment variables.** The apply App's token is
+  refused (403) when it creates a variable on an Environment: the first apply
+  of the OTA lane's `mobile-ota` variables failed that way. A value a workflow
+  reads is a repository variable instead (`infra/terraform/envs/github/variables.tf`),
+  which the App writes. That only works for public values: one a single
+  Environment's jobs alone should read is a hand-set Environment secret, as
+  `EXPO_PUBLIC_SENTRY_DSN` is. Everything else above stands.
 
 Guards: `infra/terraform/envs/github/tests/guards.tftest.hcl` (run by
 `terraform-ci.yml`'s `test-github`, offline against a mocked provider)
