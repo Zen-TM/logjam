@@ -111,14 +111,29 @@ describe("app variant", () => {
         .map((name) => join(__dirname, dir, name)),
     );
     expect(flows.length).toBeGreaterThanOrEqual(6);
+    let links = 0;
     for (const flow of flows) {
       const text = readFileSync(flow, "utf8");
       expect(text.split("\n"), flow).toContain(
         `appId: ${dev.android?.package}`,
       );
-      for (const [, link] of text.matchAll(/openLink: "([^:]+):/g))
-        expect(link, flow).toBe(dev.scheme);
+      for (const [, link] of text.matchAll(/openLink:\s*(\S+)/g)) {
+        expect(link, flow).toMatch(new RegExp(`^"${dev.scheme}://`));
+        links++;
+      }
     }
+    expect(links).toBeGreaterThanOrEqual(8);
+  });
+
+  // signin.yaml types the test password, which Maestro writes into its log;
+  // signin.sh keeps that log in a directory it deletes.
+  // Mutation: drop --test-output-dir from signin.sh.
+  it("signin.sh keeps Maestro's log out of ~/.maestro", () => {
+    const script = readFileSync(join(__dirname, "../e2e/signin.sh"), "utf8");
+    expect(script).toMatch(
+      /maestro test .*--debug-output "\$out" --test-output-dir "\$out"/,
+    );
+    expect(script).toContain(`trap 'rm -rf "$out"' EXIT`);
   });
 
   // A typo that fell back to the real id would install over Logjam GPS.

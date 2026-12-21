@@ -22,7 +22,10 @@ the real Logjam GPS. Prereqs:
    does the reverses and the launch).
 4. From `mobile/`: `maestro test e2e/<flow>.yaml`, except `signin.yaml`, which
    runs as `e2e/signin.sh`: Maestro's log keeps every typed text, and the
-   script deletes it.
+   script deletes it. That covers files only: the terminal still prints the
+   password as Maestro types it, so not in a shared or recorded terminal. A
+   failed run leaves no screenshot or log either; its output names the failed
+   step.
 
 | Flow          | Auth mode (`mobile/.env`) | Needs                                                                                                                                                                      |
 | ------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -36,7 +39,7 @@ install has chosen guest or account, the chooser never appears again, and the
 flow's first assertion is that it does. `fake` auth mode won't work for it
 either — that mode boots straight to `authenticated`, past the chooser.
 After the clear, Android leaves Logjam GPS stopped and drops the flow's deep
-link: launch it once first (`npm run dev:android` does).
+link: launch it once first (`LOGJAM_APP_VARIANT=dev npm run dev:android` does).
 
 ## The pseudo-language walk
 
