@@ -5,19 +5,20 @@
 # account, never committed creds; privacy rule mirrors
 # frontend/e2e/auth-lifecycle.spec.ts):
 #
-#   MAESTRO_TEST_EMAIL=... MAESTRO_TEST_PASSWORD=... \
-#     maestro test e2e/signin.yaml
+#   MAESTRO_TEST_EMAIL=... MAESTRO_TEST_PASSWORD=... e2e/signin.sh
+#
+# Not `maestro test` directly: its log keeps the typed password (signin.sh).
 #
 # Under another issuer the screen is one button to the provider's page
 # instead, which this flow does not drive. A new account also meets the
 # welcome screen only if sign-up could not record its consent, which this flow
 # does not drive: use a test user that has already consented.
-appId: earth.logjam.gps
+appId: earth.logjam.gps.dev
 env:
   TEST_EMAIL: ${MAESTRO_TEST_EMAIL}
   TEST_PASSWORD: ${MAESTRO_TEST_PASSWORD}
 ---
-- openLink: "exp+logjam-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- openLink: "logjamdev://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
 - extendedWaitUntil:
     visible: "Create an account"
     timeout: 30000
