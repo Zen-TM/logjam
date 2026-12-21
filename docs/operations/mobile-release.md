@@ -300,7 +300,11 @@ rollback end to end on a spare phone, with nothing on `production`:
    Logjam → Storage → Clear data; the app asks you to sign in again) and open
    it, wait a minute, and force-stop it. Open it again: the change shows.
 4. **Roll back:** `gh workflow run ota-rollback.yml -f channel=preview -f runtime=<runtime> -f to=embedded`.
-   Clear its storage and cold start twice as in step 3: the original returns.
+   Don't clear storage this time: that deletes the downloaded update too, so
+   the original would come back even if the rollback failed. Make the check
+   due by turning off automatic date and time and setting the phone a day
+   ahead, then cold start twice as in step 3: the original returns. Turn
+   automatic date and time back on.
 
 The runtime version has to equal the build's, which means the same
 native inputs ([Runtime versions](#runtime-versions)); a local build and a

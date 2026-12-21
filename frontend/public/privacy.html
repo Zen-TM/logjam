@@ -206,11 +206,17 @@
         registers for notifications only if you allow them.
       </li>
       <li>
-        <strong>App updates:</strong> when it starts, Logjam GPS asks
-        <strong>Expo</strong> (<code>u.expo.dev</code>, United States) whether
-        a newer version of Logjam GPS is available. Expo receives your IP address,
-        the installed app version and platform, and a random identifier for the
-        install &mdash; not your account or any of your data.
+        <strong>App updates:</strong> Logjam GPS checks whether a newer version
+        of Logjam GPS is available. From version 0.1.1, about once a day (and
+        when a new update fails at launch), it asks Logjam's own server
+        (<code>api.logjam.earth</code>, on AWS in Sydney and delivered through
+        CloudFront like the rest of Logjam). It sends the installed app
+        version, platform and update channel; the server sees your IP address,
+        not your account or any of your data. Version 0.1.0 still asks
+        <strong>Expo</strong> (<code>u.expo.dev</code>, United States) when it
+        starts. Expo receives your IP address, the installed app version and
+        platform, and a random identifier for the install &mdash; not your
+        account or any of your data.
       </li>
       <li>
         <strong>Crash reports</strong> (only if you turn them on): sent to
