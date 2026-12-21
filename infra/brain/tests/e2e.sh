@@ -575,15 +575,16 @@ brain_env BRAIN_SIGNALS_BUCKET "$SIGNALS"
 agent
 check "the next run reads it again and changes nothing" [ "$(cid api)" = "$id" ]
 
-# Old API images fill the root disk (about 1 GB each, a dozen deploys a day): a run keeps the running image and
-# the two newest others, and it prunes before the pull, so a pull that fails still frees the space. Each extra
-# tag is a distinct image, created a second apart, so "newest" is not a tie.
+# Old API images fill the root disk (about 1 GB each, a dozen deploys a day): a run keeps the running image, the
+# one being deployed and the two newest others, and it prunes before the pull, so a pull that fails still frees
+# the space. Each extra tag is a committed container, so its creation time is real and a second apart (docker
+# build can stamp every image alike, and `docker image ls` lists ties in no order).
 api_tags() { docker image ls "$API_REPO" --format '{{.Tag}}' | sort | paste -sd' '; }
 extra_images() { # <tag>...: one new image under each tag, each newer than the last
-  local t
+  local t c
   for t; do
     sleep 1
-    printf 'FROM %s:release-a\nLABEL e2e-prune=%s\n' "$API_REPO" "$t" | docker build -q -t "$API_REPO:$t" - > /dev/null || fatal "no image for $t"
+    c=$(docker create "$API_REPO:release-a" true) && docker commit "$c" "$API_REPO:$t" > /dev/null && docker rm "$c" > /dev/null || fatal "no image for $t"
   done
 }
 API_ID=$(docker image inspect -f '{{.Id}}' "$API_REPO:release-a")
