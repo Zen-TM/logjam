@@ -165,7 +165,7 @@ next release, or an OTA hotfix if the fix is JavaScript only.
 ## Release qualification
 
 A release is **qualified** when the four Maestro flows below (in `mobile/e2e/`) pass in
-one session, on a dev client built from the commit to be tagged (rebuild it
+one session, on the dev variant's dev client built from the commit to be tagged (rebuild it
 if native code changed since the installed one), on an Android emulator or a
 real Android phone, against the local stack. Setup, and what each flow
 needs: [`mobile/e2e/README.md`](../../mobile/e2e/README.md).
@@ -174,8 +174,8 @@ needs: [`mobile/e2e/README.md`](../../mobile/e2e/README.md).
 |---|---|---|
 | `browse.yaml` | `fake` | the signed-in shell: tabs, place list from the API, place detail, inbox, account |
 | `map.yaml` | `fake` | map tab, layers picker, the vector basemap and its attribution, locate-me |
-| `guest.yaml` | `oidc`, after `adb shell pm clear earth.logjam.gps` | the entry chooser, a guest's local place, account features shown disabled |
-| `signin.yaml` | `oidc`, with the test Cognito user | real password sign-in on the landing screen to the shell |
+| `guest.yaml` | `oidc`, after `adb shell pm clear earth.logjam.gps.dev` | the entry chooser, a guest's local place, account features shown disabled |
+| `signin.yaml` | `oidc`, with the test Cognito user, run as `e2e/signin.sh` | real password sign-in on the landing screen to the shell |
 
 A flow that fails is not retried until it passes: find out why. A flow broken
 by an intended UI change is fixed in a PR to `main`, and the release waits

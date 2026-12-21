@@ -6,24 +6,30 @@ four in the table below is what qualifies a Logjam GPS release
 ([docs/operations/mobile-release.md](../../docs/operations/mobile-release.md#release-qualification)).
 `pseudo.yaml` is not one of them: see [The pseudo-language walk](#the-pseudo-language-walk).
 
-Each of the four opens Logjam GPS through the dev client
-(`exp+logjam-mobile://expo-development-client/...`), so it runs against a dev
-client and Metro, not a Play or preview build. Prereqs:
+Every flow here opens the dev variant's dev client (`earth.logjam.gps.dev`,
+link `logjamdev://expo-development-client/...`), so it runs against a dev
+client and Metro, not a Play or preview build, and on a phone that also holds
+the real Logjam GPS. Prereqs:
 
-1. An emulator or phone with the dev client installed, built from the commit
-   under test if native code changed. An emulator can run headless:
+1. An emulator or phone with the dev variant's dev client installed
+   (`LOGJAM_APP_VARIANT=dev` at prebuild, or `gh workflow run dev-apk.yml`),
+   built from the commit under test if native code changed. An emulator can
+   run headless:
    `emulator -avd <name> -no-window -no-audio -gpu swiftshader_indirect`.
 2. Local stack: `make dev`, then `cd api && npm run dev`.
-3. Metro: `cd mobile && npm start`, plus `adb reverse tcp:8081 tcp:8081`
-   (`npm run dev:android` does the reverses and the launch).
-4. `maestro test e2e/<flow>.yaml`.
+3. Metro: `cd mobile && LOGJAM_APP_VARIANT=dev npm start`, plus
+   `adb reverse tcp:8081 tcp:8081` (`LOGJAM_APP_VARIANT=dev npm run dev:android`
+   does the reverses and the launch).
+4. From `mobile/`: `maestro test e2e/<flow>.yaml`, except `signin.yaml`, which
+   runs as `e2e/signin.sh`: Maestro's log keeps every typed text, and the
+   script deletes it.
 
-| Flow          | Auth mode (`mobile/.env`) | Needs                                                                                                                                         |
-| ------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `browse.yaml` | `fake`                    | seeded local API (alice)                                                                                                                      |
-| `map.yaml`    | `fake`                    | seeded local API (alice)                                                                                                                      |
-| `signin.yaml` | `oidc`                    | `MAESTRO_TEST_EMAIL` / `MAESTRO_TEST_PASSWORD` — a confirmed **test** Cognito user (operator-provided; never a real account, never committed) |
-| `guest.yaml`  | `oidc`                    | nothing — no credentials, no API. **Run `adb shell pm clear earth.logjam.gps` first**                                                         |
+| Flow          | Auth mode (`mobile/.env`) | Needs                                                                                                                                                                      |
+| ------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `browse.yaml` | `fake`                    | seeded local API (alice)                                                                                                                                                   |
+| `map.yaml`    | `fake`                    | seeded local API (alice)                                                                                                                                                   |
+| `signin.yaml` | `oidc`                    | `MAESTRO_TEST_EMAIL` / `MAESTRO_TEST_PASSWORD` — a confirmed **test** Cognito user (operator-provided; never a real account, never committed); run it with `e2e/signin.sh` |
+| `guest.yaml`  | `oidc`                    | nothing — no credentials, no API. **Run `adb shell pm clear earth.logjam.gps.dev` first**                                                                                  |
 
 `guest.yaml` needs the clear because the entry choice is persisted: once an
 install has chosen guest or account, the chooser never appears again, and the
@@ -43,15 +49,10 @@ skipped the catalogue, and for a label that is cut short or spills. It ends by
 choosing English (Australia) and starting Logjam GPS once more, so the account
 records English again.
 
-It needs the same emulator or phone, local stack and Metro as the flows above,
-with two differences:
-
-- the dev variant of the dev client (`LOGJAM_APP_VARIANT=dev`, the build
-  `../maestro/smoke.yaml` runs on), which the flow opens by its own id and
-  link;
-- `EXPO_PUBLIC_AUTH_MODE=fake` and `EXPO_PUBLIC_SIM_REGIONS=1` in
-  `mobile/.env`: the pseudo-language is offered only where the simulated
-  regions are on.
+It needs the same emulator or phone, local stack and Metro as the flows
+above, with `EXPO_PUBLIC_AUTH_MODE=fake` and `EXPO_PUBLIC_SIM_REGIONS=1` in
+`mobile/.env`: the pseudo-language is offered only where the simulated
+regions are on.
 
 Run it from `mobile/`, with the screenshots written outside the tree (they
 show a phone that may hold real data):

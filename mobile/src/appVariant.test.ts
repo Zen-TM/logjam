@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -98,6 +98,27 @@ describe("app variant", () => {
     expect(
       resolve({ ...env, LOGJAM_APP_VARIANT: "dev" }).android,
     ).not.toHaveProperty("googleServicesFile");
+  });
+
+  // Every Maestro flow drives the dev variant: a phone that holds the real
+  // Logjam GPS has only that one, and a flow under the real id fails there.
+  // Mutation: set one flow's appId back to earth.logjam.gps.
+  it("every Maestro flow opens the dev variant", () => {
+    const dev = resolve({ LOGJAM_APP_VARIANT: "dev" });
+    const flows = ["../e2e", "../maestro"].flatMap((dir) =>
+      readdirSync(join(__dirname, dir))
+        .filter((name) => name.endsWith(".yaml"))
+        .map((name) => join(__dirname, dir, name)),
+    );
+    expect(flows.length).toBeGreaterThanOrEqual(6);
+    for (const flow of flows) {
+      const text = readFileSync(flow, "utf8");
+      expect(text.split("\n"), flow).toContain(
+        `appId: ${dev.android?.package}`,
+      );
+      for (const [, link] of text.matchAll(/openLink: "([^:]+):/g))
+        expect(link, flow).toBe(dev.scheme);
+    }
   });
 
   // A typo that fell back to the real id would install over Logjam GPS.
