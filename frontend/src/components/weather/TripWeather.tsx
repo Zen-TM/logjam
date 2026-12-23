@@ -6,7 +6,7 @@ import {
   fetchTripWeather,
   tripWeatherCells,
   tripWeatherOffered,
-  tripWeatherRow,
+  tripWeatherView,
   type TripWeather as TripWeatherFigures,
 } from "@logjam/shared";
 import {
@@ -16,6 +16,7 @@ import {
   LoadingState,
   Row,
   SectionHeader,
+  StatGrid,
 } from "../../ui";
 import { useOnline } from "./useWeather";
 import classes from "./WeatherView.module.css";
@@ -39,7 +40,7 @@ type State =
 
 /**
  * The weather on a trip's date at its places: one row until it is pressed,
- * then a row per cell. Opening the trip sends nothing (`TripWeather.test.tsx`,
+ * then, for each cell, the day's figures and the rain of the days before. Opening the trip sends nothing (`TripWeather.test.tsx`,
  * "asks nothing until pressed"), and nothing is kept (ADR 0038). Draws nothing
  * with no place, or for a trip still to come.
  * Key it by the trip, its date and its places.
@@ -112,28 +113,28 @@ export function TripWeather({
       ) : (
         <div className={classes.view}>
           {state.found.map(({ weather, names }, i) => {
-            const row = tripWeatherRow(
+            const view = tripWeatherView(
               weather,
               cells.length > 1 ? names : null,
               state.now,
             );
             return (
               <div key={i} className={classes.row}>
+                <h4 className={classes.dayTitle}>{view.title}</h4>
+                <StatGrid stats={view.day} />
                 <ForecastRail
-                  title={row.title}
-                  summary={row.summary}
-                  summaryNote={row.summaryNote}
-                  summarySpoken={row.summarySpoken}
+                  title={view.before.title}
+                  summary={view.before.summary}
                   labels={{
-                    back: `${WEATHER.copy.earlier}: ${row.title}`,
-                    on: `${WEATHER.copy.later}: ${row.title}`,
+                    back: `${WEATHER.copy.earlier}: ${view.before.title}`,
+                    on: `${WEATHER.copy.later}: ${view.before.title}`,
                   }}
-                  cards={row.cards}
+                  cards={view.before.cards}
                 />
-                {row.note && <p className={classes.muted}>{row.note}</p>}
               </div>
             );
           })}
+          <p className={classes.muted}>{WEATHER.copy.tripModelled}</p>
           <a
             className={classes.credit}
             href={WEATHER_CREDIT_URL}

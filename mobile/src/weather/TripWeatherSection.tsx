@@ -1,9 +1,10 @@
 // The weather on a trip's date at its places: one row until it is pressed,
-// then a row per cell. Opening the trip sends nothing, nor does a press while
-// offline or in "Simulating offline mode" (`weatherContracts.test.ts`, "a
-// trip's weather asks only on a press, through mayFetch"), and nothing is
-// kept, on the phone or anywhere (ADR 0038). Draws nothing with no place, or
-// for a trip still to come. Key it by the trip, its date and its places.
+// then, for each cell, the day's figures and the rain of the days before.
+// Opening the trip sends nothing, nor does a press while offline
+// (`weatherContracts.test.ts`, "a trip's weather asks only on a press, and
+// only online"), and nothing is kept, on the phone or anywhere (ADR 0038).
+// Draws nothing with no place, or for a trip still to come. Key it by the
+// trip, its date and its places.
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import {
@@ -12,15 +13,13 @@ import {
   fetchTripWeather,
   tripWeatherCells,
   tripWeatherOffered,
-  tripWeatherRow,
+  tripWeatherView,
   type TripWeather,
 } from "@logjam/shared";
 
 import { useConnectivity } from "../map/connectivity";
-import { isOfflineOnly } from "../offline/offlineOnlyMode";
 import { makeStyles, muted, spacing } from "../theme";
-import { Button, ForecastRail, Row, SectionHeader } from "../ui";
-import { mayFetch } from "./weatherState";
+import { Button, ForecastRail, Row, SectionHeader, StatGrid } from "../ui";
 import { WeatherCredit } from "./WeatherView";
 
 type Place = {
@@ -49,7 +48,7 @@ export function TripWeatherSection({
   date: string;
 }) {
   const styles = useStyles();
-  const canFetch = useConnectivity(isOfflineOnly()) === "online";
+  const canFetch = useConnectivity() === "online";
   const [state, setState] = useState<State>({ status: "idle" });
   const [opened] = useState(Date.now);
   const inFlight = useRef<AbortController | null>(null);
@@ -59,7 +58,7 @@ export function TripWeatherSection({
   if (cells.length === 0 || !tripWeatherOffered(date, opened)) return null;
 
   const load = () => {
-    if (!mayFetch({ canFetch, offlineOnlyNow: isOfflineOnly() })) return;
+    if (!canFetch) return;
     inFlight.current?.abort();
     const controller = new AbortController();
     inFlight.current = controller;
@@ -114,24 +113,26 @@ export function TripWeatherSection({
       ) : (
         <View style={styles.stack}>
           {state.found.map(({ weather, names }, i) => {
-            const row = tripWeatherRow(
+            const view = tripWeatherView(
               weather,
               cells.length > 1 ? names : null,
               state.now,
             );
             return (
               <View key={i} style={styles.row}>
+                <Text style={styles.dayTitle} accessibilityRole="header">
+                  {view.title}
+                </Text>
+                <StatGrid stats={view.day} />
                 <ForecastRail
-                  title={row.title}
-                  summary={row.summary}
-                  summaryNote={row.summaryNote}
-                  summarySpoken={row.summarySpoken}
-                  cards={row.cards}
+                  title={view.before.title}
+                  summary={view.before.summary}
+                  cards={view.before.cards}
                 />
-                {row.note ? <Text style={styles.note}>{row.note}</Text> : null}
               </View>
             );
           })}
+          <Text style={styles.note}>{WEATHER.copy.tripModelled}</Text>
           <WeatherCredit rain={null} />
         </View>
       )}
@@ -141,6 +142,7 @@ export function TripWeatherSection({
 
 const useStyles = makeStyles((theme, textRole) => ({
   stack: { gap: spacing(1.5) },
-  row: { gap: spacing(0.5) },
+  row: { gap: spacing(1) },
+  dayTitle: { ...textRole.control, color: theme.text },
   note: { ...muted(theme, textRole.detail) },
 }));

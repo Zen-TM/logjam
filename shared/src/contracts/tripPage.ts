@@ -17,7 +17,7 @@ export const TRIP_PAGE = {
     // now. Absent when no linked place has a gauge or no date has a value.
     { key: "gauge" },
     // The weather on the trip's date at its linked places, behind a press
-    // (`tripWeatherRow`). Absent with no linked place or a date after today.
+    // (`tripWeatherView`). Absent with no linked place or a date after today.
     { key: "weather" },
     // After the places, the order of a place's page: what was recorded, the
     // notes, then the files.

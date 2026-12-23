@@ -60,6 +60,30 @@ describe("the kept forecasts", () => {
     expect(parseWeatherCache(text)[weatherCellKey(f.cell)]).toEqual(f);
   });
 
+  // A figure Open-Meteo sent none for is null, and the forecast is still
+  // worth showing offline. Mutation that turns it red: require a number for
+  // any figure in `isForecast`.
+  it("keeps a forecast with a figure Open-Meteo sent none for", () => {
+    const f = forecastAt(0, 1000);
+    f.hours[0] = {
+      ...f.hours[0],
+      code: null,
+      tempC: null,
+      rainMm: null,
+      windKmh: null,
+    };
+    f.days[0] = {
+      ...f.days[0],
+      code: null,
+      tempMaxC: null,
+      rainMm: null,
+      windMaxKmh: null,
+    };
+    f.past.days[0] = { ...f.past.days[0], rainMm: null };
+    const text = JSON.stringify(withForecast({}, f));
+    expect(parseWeatherCache(text)[weatherCellKey(f.cell)]).toEqual(f);
+  });
+
   // Mutation that turns it red: drop `isForecast` from `parseWeatherCache`
   // (the bad entry then survives under its valid key).
   it("drops a malformed entry and keeps the good ones", () => {

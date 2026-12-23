@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   WEATHER,
+  WEATHER_UNKNOWN,
   tripWeatherOffered,
-  tripWeatherRow,
+  tripWeatherView,
 } from "./contracts/weather.js";
 import {
   fetchTripWeather,
@@ -129,18 +130,24 @@ describe("fetchTripWeather", () => {
   });
 });
 
-describe("tripWeatherRow", () => {
+describe("tripWeatherView", () => {
   const weather = parseTripWeather(answer, cell, date);
   const now = new Date(2026, 11, 10, 9).getTime();
 
-  // The day leads, as no rail scrolls to its current card. Mutation that
-  // turns it red: draw the day last, drop it, or mark a day before it as the
-  // current one.
-  it("draws the day with every figure first, then the rain of each day before", () => {
-    const row = tripWeatherRow(weather, null, now);
-    expect(row.title).toBe(WEATHER.copy.tripRow);
-    expect(row.cards.map((c) => c.key)).toEqual([
-      date,
+  // The day is the trip's own, so it stands apart with every figure, and the
+  // nearest day before leads the rain. Mutation that turns it red: put the
+  // day back in the rail, drop a figure from it, or run the days before
+  // oldest first.
+  it("sets the day apart with every figure, then the rain of each day before, nearest first", () => {
+    const view = tripWeatherView(weather, null, now);
+    expect(view.title).toBe(WEATHER.copy.tripDay);
+    expect(view.day.map((f) => f.value)).toEqual([
+      "Showers",
+      "6–17°",
+      expect.stringMatching(/^4\smm$/),
+      expect.stringMatching(/^22\skm\/h$/),
+    ]);
+    expect(view.before.cards.map((c) => c.key)).toEqual([
       "2026-10-17",
       "2026-10-16",
       "2026-10-15",
@@ -149,20 +156,29 @@ describe("tripWeatherRow", () => {
       "2026-10-12",
       "2026-10-11",
     ]);
-    expect(row.cards.filter((c) => c.current).map((c) => c.key)).toEqual([
-      date,
-    ]);
-    expect(row.cards[1].temperature).toBeNull();
-    const day = row.cards[0];
-    expect(day.temperature).toBe("6–17°");
-    expect(day.wind).not.toBeNull();
-    expect(row.note).toMatch(/^33\smm /);
+    expect(view.before.cards.every((c) => c.temperature === null)).toBe(true);
+    expect(view.before.summary).toMatch(/^33\smm$/);
   });
 
   it("names its places when the trip spans cells", () => {
-    expect(tripWeatherRow(weather, ["Katoomba", "Far"], now).title).toBe(
+    expect(tripWeatherView(weather, ["Katoomba", "Far"], now).title).toBe(
       "Katoomba, Far",
     );
+  });
+
+  // Mutation that turns it red: read a missing figure as zero in
+  // `parseTripWeather`, or sum the days before past a missing one.
+  it("says a figure Open-Meteo sent none for is not known, never none", () => {
+    const gaps = structuredClone(answer);
+    gaps.daily.precipitation_sum[7] = null as unknown as number;
+    gaps.daily.weather_code[7] = null as unknown as number;
+    gaps.daily.precipitation_sum[2] = null as unknown as number;
+    const view = tripWeatherView(parseTripWeather(gaps, cell, date), null, now);
+    expect(view.day[0].value).toBe(WEATHER.copy.unknown);
+    expect(view.day[2].value).toBe(WEATHER.copy.unknown);
+    expect(view.before.summary).toBe(WEATHER_UNKNOWN);
+    expect(view.before.cards[4].rain).toBe(WEATHER_UNKNOWN);
+    expect(view.before.cards[4].spoken).toContain("rain not known");
   });
 });
 

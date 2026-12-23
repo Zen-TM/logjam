@@ -82,8 +82,13 @@ export const WEATHER = {
     outOfDate: t`This forecast has run out.`,
     today: t`Today`,
     credit: t`Weather data by Open-Meteo.com`,
-    // A trip's row (`tripWeatherRow`), when its places share one cell.
-    tripRow: t`The day, and the ${WEATHER_PAST_DAYS} days before`,
+    // A figure Open-Meteo sent no value for (`WEATHER_UNKNOWN` on a card).
+    unknown: t`Not known`,
+    // A trip's weather (`tripWeatherView`): the day's figures, then the rain
+    // that led up to it.
+    tripDay: t`On the day`,
+    tripBefore: t`Rain in the ${WEATHER_PAST_DAYS} days before`,
+    tripModelled: t`Modelled by Open-Meteo, not measured.`,
   },
 } as const satisfies ScreenContract;
 
@@ -108,7 +113,8 @@ const WEATHER_CONDITIONS: readonly [
   [(c) => c >= 95, { label: t`Thunderstorms`, icon: "weatherStorm" }],
 ];
 
-export function weatherCondition(code: number): WeatherCondition {
+export function weatherCondition(code: number | null): WeatherCondition {
+  if (code === null) return { label: WEATHER.copy.unknown, icon: "help" };
   return (
     WEATHER_CONDITIONS.find(([test]) => test(code))?.[1] ?? {
       label: t`Cloudy`,
@@ -136,6 +142,9 @@ export function weatherDaysFrom(
 /** Drawn where a figure is none (0 mm, 0%, no wind): the wet ones stand out. */
 export const WEATHER_NONE = "–";
 
+/** Drawn where Open-Meteo sent no figure: never the dash, which says none fell. */
+export const WEATHER_UNKNOWN = "?";
+
 /** The least rain a figure is drawn for: below it "0.0 mm" would be noise. */
 const RAIN_SHOWN_MM = 0.05;
 
@@ -145,12 +154,35 @@ const RAIN_SHOWN_MM = 0.05;
 const figureOrNone = (text: string): string =>
   /[1-9]/.test(text) ? text : WEATHER_NONE;
 
-const rainText = (mm: number): string =>
-  mm >= RAIN_SHOWN_MM ? figureOrNone(formatRainMm(mm)) : WEATHER_NONE;
+const rainText = (mm: number | null): string =>
+  mm === null
+    ? WEATHER_UNKNOWN
+    : mm >= RAIN_SHOWN_MM
+      ? figureOrNone(formatRainMm(mm))
+      : WEATHER_NONE;
 const chanceText = (percent: number): string =>
   percent > 0 ? `${percent}%` : WEATHER_NONE;
-const windText = (kmh: number): string =>
-  Math.round(kmh) > 0 ? figureOrNone(formatWind(kmh)) : WEATHER_NONE;
+const windText = (kmh: number | null): string =>
+  kmh === null
+    ? WEATHER_UNKNOWN
+    : Math.round(kmh) > 0
+      ? figureOrNone(formatWind(kmh))
+      : WEATHER_NONE;
+const temperatureText = (celsius: number | null): string =>
+  celsius === null ? WEATHER_UNKNOWN : formatTemperature(celsius);
+const temperatureRangeText = (
+  min: number | null,
+  max: number | null,
+): string =>
+  min === null || max === null
+    ? WEATHER_UNKNOWN
+    : formatTemperatureRange(min, max);
+/** A total over days of which any is not known is itself not known: summed
+ *  without it, it would say less rain fell than may have. */
+const rainTotalText = (mm: (number | null)[]): string =>
+  mm.some((value) => value === null)
+    ? WEATHER_UNKNOWN
+    : formatRainMm(mm.reduce<number>((sum, value) => sum + (value ?? 0), 0));
 
 /** Rain in the display units: `formatRain` in `units.ts`. */
 export function formatRainMm(mm: number): string {
@@ -189,7 +221,7 @@ export function weatherDayFacts(day: WeatherDay, now: number): WeatherDayFacts {
     condition: weatherCondition(day.code),
     // Degrees alone, as an hour's card says them: a "C" wrapped onto its own
     // line in a day card with a two-digit low (weather.test.ts pins it).
-    temperature: formatTemperatureRange(day.tempMinC, day.tempMaxC),
+    temperature: temperatureRangeText(day.tempMinC, day.tempMaxC),
     rain: rainText(day.rainMm),
     chance: day.rainChance != null ? chanceText(day.rainChance) : null,
     wind: windText(day.windMaxKmh),
@@ -264,10 +296,10 @@ const RAIN_FULL_MM: Record<WeatherRowKey, number> = {
 // A bar is empty where the card's text is the dash, so a bar never draws rain
 // the text says did not fall (0.1 mm reads "0.00 in"). Test: `units.test.ts`,
 // "draws no bar for rain its text reads as the dash".
-function rainLevels(key: WeatherRowKey, mm: number[]): number[] {
-  const full = Math.max(RAIN_FULL_MM[key], ...mm);
+function rainLevels(key: WeatherRowKey, mm: (number | null)[]): number[] {
+  const full = Math.max(RAIN_FULL_MM[key], ...mm.map((value) => value ?? 0));
   return mm.map((value) =>
-    rainText(value) === WEATHER_NONE ? 0 : value / full,
+    value === null || rainText(value) === WEATHER_NONE ? 0 : value / full,
   );
 }
 
@@ -334,7 +366,7 @@ export function weatherRows(
             current,
             glyph: condition.icon,
             glyphLabel: condition.label,
-            temperature: formatTemperature(hour.tempC),
+            temperature: temperatureText(hour.tempC),
             rain: rainText(hour.rainMm),
             rainLevel: hourLevels[i],
             chance:
@@ -393,7 +425,7 @@ function pastRow(
     "past",
     days.map((d) => d.mm),
   );
-  const summary = formatRainMm(days.reduce((sum, d) => sum + d.mm, 0));
+  const summary = rainTotalText(days.map((d) => d.mm));
   const modelled = days.some((d) => d.modelled);
   return {
     key: "past",
@@ -458,14 +490,24 @@ function withSpoken(cards: BareCard[]): WeatherCard[] {
     spoken: [
       spokenLabel ?? card.label,
       card.glyphLabel,
-      card.temperature,
-      card.rain === WEATHER_NONE ? t`no rain` : t`rain ${card.rain}`,
+      card.temperature === WEATHER_UNKNOWN
+        ? t`temperature not known`
+        : card.temperature,
+      card.rain === WEATHER_NONE
+        ? t`no rain`
+        : card.rain === WEATHER_UNKNOWN
+          ? t`rain not known`
+          : t`rain ${card.rain}`,
       card.chance &&
         (card.chance === WEATHER_NONE
           ? t`0% chance`
           : t`${card.chance} chance`),
       card.wind &&
-        (card.wind === WEATHER_NONE ? t`no wind` : t`wind ${card.wind}`),
+        (card.wind === WEATHER_NONE
+          ? t`no wind`
+          : card.wind === WEATHER_UNKNOWN
+            ? t`wind not known`
+            : t`wind ${card.wind}`),
       card.note === WEATHER.copy.modelledDay && t`modelled`,
     ]
       .filter(Boolean)
@@ -478,61 +520,72 @@ export function tripWeatherOffered(date: string, now: number): boolean {
   return date <= localDate(now);
 }
 
+export type TripWeatherView = {
+  /** "On the day", or the cell's places when the trip's span more than one. */
+  title: string;
+  /** The day's figures, each a label over its value, in words for a screen
+   *  reader too: no dash or "?" stands for one. */
+  day: { label: string; value: string }[];
+  /** The rain of each day before, the nearest first: neither client's rail
+   *  scrolls to its end, and the nearest day matters most. */
+  before: Omit<WeatherRow, "key">;
+};
+
 /**
- * A trip's weather as one row: the day itself first, marked as the row's
- * current card, with every figure, then the rain of each day before it going
- * back. First, because neither client's rail scrolls to its current card, and
- * the day is what the row is for. `names` titles
- * the row when the trip's places span more than one cell; null otherwise.
+ * A trip's weather: the day on its own, with every figure, then the rain
+ * that led up to it. `names` titles it when the trip's places span more than
+ * one cell; null otherwise.
  */
-export function tripWeatherRow(
+export function tripWeatherView(
   weather: TripWeather,
   names: string[] | null,
   now: number,
-): Omit<WeatherRow, "key"> {
-  const past = weather.past.days;
-  const back = [...past].reverse();
-  const levels = rainLevels("past", [
-    weather.day.rainMm,
-    ...back.map((d) => d.rainMm),
-  ]);
+): TripWeatherView {
+  const back = [...weather.past.days].reverse();
+  const levels = rainLevels(
+    "past",
+    back.map((d) => d.rainMm),
+  );
   const facts = weatherDayFacts(weather.day, now);
-  const total = formatRainMm(past.reduce((sum, d) => sum + d.rainMm, 0));
+  const said = (text: string, none: string) =>
+    text === WEATHER_UNKNOWN
+      ? WEATHER.copy.unknown
+      : text === WEATHER_NONE
+        ? none
+        : text;
   return {
-    title: names ? names.join(", ") : WEATHER.copy.tripRow,
-    summary: null,
-    summaryNote: null,
-    summarySpoken: null,
-    // Model figures, said as such: a reader of a log may take them for a gauge's.
-    note: t`${total} in the ${WEATHER_PAST_DAYS} days before, modelled by Open-Meteo.`,
-    cards: withSpoken([
+    title: names ? names.join(", ") : WEATHER.copy.tripDay,
+    day: [
+      { label: t`Sky`, value: facts.condition.label },
       {
-        key: facts.date,
-        label: facts.day,
-        current: true,
-        glyph: facts.condition.icon,
-        glyphLabel: facts.condition.label,
-        temperature: facts.temperature,
-        rain: facts.rain,
-        rainLevel: levels[0],
-        chance: null,
-        wind: facts.wind,
-        note: null,
+        label: t`Temperature`,
+        value: said(facts.temperature, WEATHER.copy.unknown),
       },
-      ...back.map((day, i) => ({
-        key: day.date,
-        label: weekdayLabel(day.date),
-        current: false,
-        glyph: null,
-        glyphLabel: "",
-        temperature: null,
-        rain: rainText(day.rainMm),
-        rainLevel: levels[i + 1],
-        chance: null,
-        wind: null,
-        note: null,
-      })),
-    ]),
+      { label: t`Rain`, value: said(facts.rain, t`None`) },
+      { label: t`Wind`, value: said(facts.wind, t`Calm`) },
+    ],
+    before: {
+      title: WEATHER.copy.tripBefore,
+      summary: rainTotalText(back.map((d) => d.rainMm)),
+      summaryNote: null,
+      summarySpoken: null,
+      note: null,
+      cards: withSpoken(
+        back.map((day, i) => ({
+          key: day.date,
+          label: weekdayLabel(day.date),
+          current: false,
+          glyph: null,
+          glyphLabel: "",
+          temperature: null,
+          rain: rainText(day.rainMm),
+          rainLevel: levels[i],
+          chance: null,
+          wind: null,
+          note: null,
+        })),
+      ),
+    },
   };
 }
 

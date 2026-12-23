@@ -70,6 +70,8 @@ export const enUS: Catalogue = {
   "Everyone you know is ticked.": "Everyone you know is checked.",
   "Mobile coverage": "Cell coverage",
   "Modelled rain, past {0} days": "Modeled rain, past {0} days",
+  "Modelled by Open-Meteo, not measured.":
+    "Modeled by Open-Meteo, not measured.",
   "Need a lift": "Need a ride",
   "No colour": "No color",
   "No GPS signal — the grey arrow is where you last had one.":
@@ -132,8 +134,6 @@ export const enUS: Catalogue = {
     "A grayed period isn't in this run or has run out.",
   "ECMWF's forecast, coloured by what you pick. Drag the bar on the map to move through the week; past rain is the model's estimate of what fell, not a gauge's.":
     "ECMWF's forecast, colored by what you pick. Drag the bar on the map to move through the week; past rain is the model's estimate of what fell, not a gauge's.",
-  "{0} in the {1} days before, modelled by Open-Meteo.":
-    "{0} in the {1} days before, modeled by Open-Meteo.",
   "{0}, including modelled days": "{0}, including modeled days",
   modelled: "modeled",
 };

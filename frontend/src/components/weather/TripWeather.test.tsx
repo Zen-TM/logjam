@@ -63,7 +63,8 @@ describe("TripWeather", () => {
     expect(requested(fetch)).toHaveLength(1);
     expect(url.search).not.toContain("71234");
     expect(url.searchParams.get("end_date")).toBe(date);
-    expect(await screen.findByText(WEATHER.copy.tripRow)).toBeTruthy();
+    expect(await screen.findByText(WEATHER.copy.tripDay)).toBeTruthy();
+    expect(screen.getByText(WEATHER.copy.tripBefore)).toBeTruthy();
     expect(screen.getByText(WEATHER.copy.credit)).toBeTruthy();
   });
 

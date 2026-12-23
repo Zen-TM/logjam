@@ -68,17 +68,20 @@ export type WeatherCell = {
   model?: WeatherModelId;
 };
 
+// A figure Open-Meteo sent as null is null here, and drawn as not known: read
+// as zero it would be a dry, clear, calm day nobody measured. Guard:
+// `weather.test.ts` ("keeps a missing figure missing").
 export type WeatherDay = {
   /** YYYY-MM-DD, in the spot's own time zone. */
   date: string;
   /** WMO weather interpretation code. */
-  code: number;
-  tempMaxC: number;
-  tempMinC: number;
-  rainMm: number;
+  code: number | null;
+  tempMaxC: number | null;
+  tempMinC: number | null;
+  rainMm: number | null;
   /** Null for a day already past, which has no probability. */
   rainChance: number | null;
-  windMaxKmh: number;
+  windMaxKmh: number | null;
 };
 
 export type WeatherHour = {
@@ -86,11 +89,11 @@ export type WeatherHour = {
   time: string;
   /** Epoch ms of the start of the hour. */
   at: number;
-  code: number;
-  tempC: number;
-  rainMm: number;
+  code: number | null;
+  tempC: number | null;
+  rainMm: number | null;
   rainChance: number | null;
-  windKmh: number;
+  windKmh: number | null;
 };
 
 /** Open-Meteo's past days are the model's own; measured rain is a gauge's,
@@ -100,7 +103,7 @@ export type WeatherRainSource = "model";
 export type WeatherPastDay = {
   /** YYYY-MM-DD, in the spot's own time zone. */
   date: string;
-  rainMm: number;
+  rainMm: number | null;
 };
 
 export type WeatherPastRain = {
@@ -282,11 +285,11 @@ function hours(
     (t, i): WeatherHour => ({
       time: String(t),
       at: zonedInstant(String(t), zone, offsetMs),
-      code: code[i] ?? 0,
-      tempC: temp[i] ?? NaN,
-      rainMm: rain[i] ?? 0,
+      code: code[i],
+      tempC: temp[i],
+      rainMm: rain[i],
       rainChance: chance[i],
-      windKmh: wind[i] ?? NaN,
+      windKmh: wind[i],
     }),
   );
   return all
@@ -310,12 +313,12 @@ export function parseForecast(
   );
   const days: WeatherDay[] = time.map((date, i) => ({
     date: String(date),
-    code: code[i] ?? 0,
-    tempMaxC: max[i] ?? NaN,
-    tempMinC: min[i] ?? NaN,
-    rainMm: rain[i] ?? 0,
+    code: code[i],
+    tempMaxC: max[i],
+    tempMinC: min[i],
+    rainMm: rain[i],
     rainChance: chance[i],
-    windMaxKmh: wind[i] ?? NaN,
+    windMaxKmh: wind[i],
   }));
   return {
     cell,
@@ -432,18 +435,18 @@ export function parseTripWeather(
     cell,
     day: {
       date,
-      code: code[i] ?? 0,
-      tempMaxC: max[i] ?? NaN,
-      tempMinC: min[i] ?? NaN,
-      rainMm: rain[i] ?? 0,
+      code: code[i],
+      tempMaxC: max[i],
+      tempMinC: min[i],
+      rainMm: rain[i],
       rainChance: null,
-      windMaxKmh: wind[i] ?? NaN,
+      windMaxKmh: wind[i],
     },
     past: {
       source: "model",
       days: time
         .slice(0, i)
-        .map((day, j) => ({ date: String(day), rainMm: rain[j] ?? 0 })),
+        .map((day, j) => ({ date: String(day), rainMm: rain[j] })),
     },
   };
 }
