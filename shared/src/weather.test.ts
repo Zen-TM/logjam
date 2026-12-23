@@ -174,7 +174,7 @@ describe("parseForecast", () => {
   // Mutation that turns it red: put back `?? 0` on a figure in
   // `parseForecast` or `hours`, or draw a null as the dash.
   it("keeps a missing figure missing, and draws it as not known", () => {
-    const json = structuredClone(forecastJson) as typeof forecastJson & {
+    const json = structuredClone(forecastJson) as unknown as {
       daily: Record<string, (number | null)[]>;
       hourly: Record<string, (number | null)[]>;
     };
