@@ -97,7 +97,12 @@ export const RoutesLayer = memo(function RoutesLayer({
         onPressRoute &&
         ((event) => {
           stopSourcePress(event);
-          const routeId = event.nativeEvent.features[0]?.properties?.routeId;
+          // A plan's line wins over one of the user's own under it.
+          const { features } = event.nativeEvent;
+          const routeId = (
+            features.find((feature) => !feature.properties?.muted) ??
+            features[0]
+          )?.properties?.routeId;
           if (typeof routeId === "string") onPressRoute(routeId);
         })
       }

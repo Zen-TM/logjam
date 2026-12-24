@@ -39,6 +39,7 @@ export function PlanPlaceSheet({
   online,
   onClose,
   onInfo,
+  onTopChange,
 }: {
   planId: string;
   /** The place shown; null while the sheet is closed. */
@@ -46,6 +47,8 @@ export function PlanPlaceSheet({
   online: boolean;
   onClose: () => void;
   onInfo: (message: string, tone?: "done" | "error") => void;
+  /** As `BottomSheet`'s, for a map behind it that keeps the pin clear. */
+  onTopChange?: (top: number | null) => void;
 }) {
   const theme = useTheme();
   const styles = useStyles();
@@ -104,6 +107,7 @@ export function PlanPlaceSheet({
       visible={place !== null}
       onClose={back ?? onClose}
       onBack={back}
+      onTopChange={onTopChange}
       closable={!saving || panel.closable}
       title={saving ? panel.title : (place?.name ?? "")}
       footer={saving ? panel.footer : undefined}

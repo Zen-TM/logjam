@@ -72,13 +72,18 @@ export function litTab(stack: PageStack, panel: PanelId | null): NavTab {
   return tabOf(stack.length > 0 ? stack[0].panel : panel);
 }
 
-/** A plan is what Show on map left on the map only when it is the page under
- *  the Map: Measure or a drawn route leaves `selectedPlanId` set behind them. */
-export function isPlanShownOnMap(
+/** Whether an open plan stays on the map under what is on screen: the Map its
+ *  Show on map left, or a detail page opened over it. A root page or a tool
+ *  leaves `selectedPlanId` set behind it. Guard: pageStack.test.ts. */
+export function isPlanUnder(
   stack: PageStack,
+  panel: PanelId | null,
   shownOnMap: boolean,
 ): boolean {
-  return shownOnMap && stack[stack.length - 1]?.panel === "plan-detail";
+  return (
+    (shownOnMap || isDetailPanel(panel)) &&
+    stack.some((page) => page.panel === "plan-detail")
+  );
 }
 
 /** What the arrow says, from where it goes: "Back to Map", "Back to Trips",

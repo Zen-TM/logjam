@@ -2723,7 +2723,11 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
-      const id = e.features?.[0]?.properties?.id;
+      // A plan's line wins over one of the user's own under it (`muted`).
+      const id = (
+        e.features?.find((feature) => !feature.properties?.muted) ??
+        e.features?.[0]
+      )?.properties?.id;
       if (typeof id === "string")
         selectRouteRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
     };
@@ -2743,6 +2747,13 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
+      if (
+        e.features?.[0]?.properties?.muted &&
+        map
+          .queryRenderedFeatures(e.point, { layers: ["routes-hit"] })
+          .some((feature) => !feature.properties.muted)
+      )
+        return;
       const id = e.features?.[0]?.properties?.mediaId;
       if (typeof id === "string")
         selectTrackRef.current(id, [e.lngLat.lng, e.lngLat.lat]);

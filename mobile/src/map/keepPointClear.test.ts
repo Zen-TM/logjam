@@ -136,4 +136,13 @@ describe("panIfHidden", () => {
   it("does nothing when the view cannot be measured", async () => {
     expect(await run({ measure: async () => null })).not.toHaveBeenCalled();
   });
+
+  // Mutation: skip `centreBetween` when `upper` is given, or centre on the
+  // whole map instead of the gap, and this goes red.
+  it("centres a place's point between the top controls and the sheet", async () => {
+    const pan = await run({ upper: 100, pointY: 250 });
+    // In view already, at y 250; the gap's middle is y 300, so the camera
+    // centre goes 50 up from the view's middle. x goes to the point's own.
+    expect(pan).toHaveBeenCalledWith([123, 350]);
+  });
 });

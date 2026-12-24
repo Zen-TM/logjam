@@ -408,6 +408,29 @@ describe("place hit discs", () => {
     expect(pressedPlaceId(map, [100, 100])).toBe("badged");
   });
 
+  // Mutation: drop `ownLast`, and of a plan's pin and the user's copy under it
+  // the user's takes the press.
+  it("gives two pins on one spot to the one that is not muted", () => {
+    for (const layer of ["place-circles", "place-hit"]) {
+      const map = {
+        getLayer: () => ({}),
+        queryRenderedFeatures: (_p: unknown, o: { layers: string[] }) =>
+          o.layers.includes(layer)
+            ? [
+                { id: "mine", muted: true },
+                { id: "plan", muted: false },
+              ].map((properties) => ({
+                properties,
+                geometry: { type: "Point", coordinates: [100, 100] },
+              }))
+            : [],
+        project: ([x, y]: [number, number]) => ({ x, y }),
+        unproject: ([x]: [number, number]) => ({ lng: x }),
+      };
+      expect(pressedPlaceId(map, [100, 100])).toBe("plan");
+    }
+  });
+
   // Mutation: project the feature's own longitude, and of two pins either side
   // of the 180th meridian the one on the far copy loses however close it is.
   it("measures a pin across the 180th meridian on the copy pressed", () => {
@@ -448,7 +471,7 @@ describe("place hit discs", () => {
       );
     }
     const yields = source.match(
-      /if \(pressedPlaceId\(map, \[e\.point\.x, e\.point\.y\]\)\) return;\n\s+const id = e\.features\?\.\[0\]\?\.properties\?\.(id|mediaId);/g,
+      /if \(pressedPlaceId\(map, \[e\.point\.x, e\.point\.y\]\)\) return;/g,
     );
     expect(yields).toHaveLength(2);
   });

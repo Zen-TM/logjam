@@ -120,6 +120,7 @@ vi.mock("../../plansApi", async (importOriginal) => ({
 }));
 vi.mock("../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../placeUtils")>()),
+  useElevationProfile: () => ({ profile: null, loading: false, error: null }),
   getFriends: async () => [
     { id: "u2", username: "bob", friendshipId: "f1" },
     { id: "u5", username: "erin", friendshipId: "f2" },
@@ -252,8 +253,6 @@ function renderPanel(
       currentUser={null}
       onOwnChanged={() => {}}
       onOpenItem={() => {}}
-      addCopyRequest={null}
-      onAddCopyRequestConsumed={() => {}}
       onPickPoint={() => {}}
       onDrawRoute={() => {}}
       onBack={() => {}}
@@ -264,6 +263,39 @@ function renderPanel(
     />,
   );
 }
+
+describe("a plan item pressed on the map", () => {
+  // Mutation: ignore `viewRequest`, and a press on the plan's pin or line
+  // leaves the plan's page as it was.
+  it("opens its page from whichever view is up, and hands the request back", () => {
+    const onViewRequestConsumed = vi.fn();
+    renderPanel({
+      initialView: "people",
+      view: {
+        ...plan,
+        routes: [
+          {
+            kind: "route",
+            id: "r1",
+            addedBy: null,
+            placeId: null,
+            name: "Exit track",
+            color: "#000",
+            points: [
+              [150, -33],
+              [150.01, -33],
+            ],
+            anchors: null,
+          },
+        ],
+      } as typeof plan,
+      viewRequest: { kind: "route", id: "r1" },
+      onViewRequestConsumed,
+    });
+    expect(screen.getByRole("heading", { name: "Exit track" })).toBeTruthy();
+    expect(onViewRequestConsumed).toHaveBeenCalled();
+  });
+});
 
 describe("the plan's page after a failed write", () => {
   // Mutation: refetch the list after any archive, and one failure is said
@@ -1141,7 +1173,6 @@ describe("Add a place or way stopped halfway", () => {
         routes={[]}
         files={[]}
         user={null}
-        initial={null}
         onAdded={onAdded}
         onClose={() => {}}
       />,
@@ -1307,48 +1338,12 @@ describe("adding what is already in the plan", () => {
         routes={[]}
         files={[]}
         user={null}
-        initial={null}
         onAdded={() => {}}
         onClose={() => {}}
       />,
     );
     expect(screen.getByText("In the plan")).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: "Claustral" })).toBeNull();
-  });
-});
-
-describe("opening Add a place or way on a pressed place", () => {
-  // Mutation: drop the scroll in PlanAddCopyDialog, and a place far down a long
-  // list opens out of sight.
-  it("scrolls that place's row to the centre and keeps it ticked", () => {
-    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
-    const places = ["a", "b", "c"].map(
-      (id) => ({ id, name: `Place ${id}` }) as TPlace,
-    );
-    render(
-      <PlanAddCopyDialog
-        planId="p1"
-        plan={{ places: [], routes: [], files: [] }}
-        places={places}
-        routes={[]}
-        files={[]}
-        user={null}
-        initial={{ kind: "place", id: "c" }}
-        onAdded={() => {}}
-        onClose={() => {}}
-      />,
-    );
-    expect(scroll).toHaveBeenCalledWith({ block: "center" });
-    const row = scroll.mock.contexts[
-      scroll.mock.contexts.length - 1
-    ] as HTMLElement;
-    expect(row.textContent).toContain("Place c");
-    expect(
-      screen
-        .getByRole("checkbox", { name: "Place c" })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    scroll.mockRestore();
   });
 });
 

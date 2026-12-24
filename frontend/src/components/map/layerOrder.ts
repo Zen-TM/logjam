@@ -147,14 +147,21 @@ export function pressedPlaceId(
   };
   const idOf = (f: { properties?: Record<string, unknown> | null }) =>
     typeof f.properties?.id === "string" ? f.properties.id : null;
-  const drawn = query(PLACE_MARK_LAYERS).find(idOf);
+  // Under an open plan the user's own pins are `muted`, and the plan's win.
+  const ownLast = <F extends { properties?: Record<string, unknown> | null }>(
+    features: F[],
+  ) =>
+    [...features].sort(
+      (a, b) => Number(!!a.properties?.muted) - Number(!!b.properties?.muted),
+    );
+  const drawn = ownLast(query(PLACE_MARK_LAYERS)).find(idOf);
   if (drawn) return idOf(drawn);
   // A feature's longitude is its world copy's at 0; project it on the copy
   // pressed, or a pin across the 180th meridian is a world away.
   const pressedLng = map.unproject(point).lng;
   let best: string | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
-  for (const feature of query(PLACE_HIT_LAYERS)) {
+  for (const feature of ownLast(query(PLACE_HIT_LAYERS))) {
     const id = idOf(feature);
     if (!id || feature.geometry?.type !== "Point") continue;
     const [lng, lat] = feature.geometry.coordinates as [number, number];

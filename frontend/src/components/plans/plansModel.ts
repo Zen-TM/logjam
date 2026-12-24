@@ -1,5 +1,5 @@
 // The pure decisions of Plans' pages that Logjam Web draws itself (the print
-// summary, what a press on the map asks, where the map fits), out of the components so a test can
+// summary, where the map fits), out of the components so a test can
 // hold them (frontend/DESIGN.md §4). The edit forms' own are in shared.
 import {
   currentTripPlanAnswers,
@@ -15,7 +15,6 @@ import { placesBounds } from "../sidebar/panels/placesModel";
 import type {
   TripPlanFormPresetId,
   TripPlanFormView,
-  TripPlanItemKind,
   TripPlanView,
 } from "@logjam/shared";
 
@@ -124,45 +123,6 @@ export function addedBy(plan: TripPlanView, userId: string) {
     ways: mine(plan.routes).length + mine(plan.files).length,
     bytes: files.reduce((sum, file) => sum + Number(file.sizeBytes), 0),
   };
-}
-
-/**
- * What a press on the map asks while a plan is open: Add a place or way of one of
- * the user's own things, or nothing (the plan's own, or someone else's). A
- * file of theirs asks for itself, even on a place: its place brings it only
- * with its photos. Any other track on their place asks for the place.
- */
-export function planMapPress(
-  press: { kind: "place" | "route" | "track"; id: string },
-  own: {
-    places: readonly { id: string }[];
-    routes: readonly { id: string; ownerId: string }[];
-    files: readonly { id: string; linkedPlaceId: string | null }[];
-    tracks: readonly { mediaId: string; placeId: string }[];
-  },
-  me: string | null,
-): { kind: TripPlanItemKind; id: string } | null {
-  const mine = (placeId: string | null | undefined) =>
-    placeId != null && own.places.some((place) => place.id === placeId)
-      ? { kind: "place" as const, id: placeId }
-      : null;
-  switch (press.kind) {
-    case "place":
-      return mine(press.id);
-    case "route":
-      return own.routes.some(
-        (route) => route.id === press.id && route.ownerId === me,
-      )
-        ? { kind: "route", id: press.id }
-        : null;
-    case "track": {
-      if (own.files.some((file) => file.id === press.id))
-        return { kind: "media", id: press.id };
-      return mine(
-        own.tracks.find((each) => each.mediaId === press.id)?.placeId,
-      );
-    }
-  }
 }
 
 /** The box the map fits to when a plan opens, as MapLibre's `fitBounds` takes

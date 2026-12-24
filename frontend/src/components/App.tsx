@@ -20,7 +20,8 @@ import {
   backLabelOf,
   stackAfterOpen,
   litTab,
-  isPlanShownOnMap,
+  isDetailPanel,
+  isPlanUnder,
   type PageSnapshot,
   type PageStack,
 } from "./sidebar/pageStack";
@@ -161,10 +162,10 @@ import {
 } from "./sidebar/panels/placeVerbMenu";
 import FriendInviteDialog from "./dialogs/FriendInviteDialog";
 import PlansPanel from "./plans/PlansPanel";
-import PlanDetailPanel from "./plans/PlanDetailPanel";
+import PlanDetailPanel, { type PlanViewed } from "./plans/PlanDetailPanel";
 import PlanInvitedPage from "./plans/PlanInvitedPage";
 import PlanInviteLinkDialog from "./plans/PlanInviteLinkDialog";
-import { planBounds, planMapPress } from "./plans/plansModel";
+import { planBounds } from "./plans/plansModel";
 import { addPlanItem, usePlan, usePlans } from "../plansApi";
 import ConfirmDialog from "./dialogs/ConfirmDialog";
 import {
@@ -188,11 +189,9 @@ import {
   MAP_OVERLAY_DEFAULTS,
   canyonOffersFor,
   opensPreview,
-  planItemAddMenu,
   TRIP_PLAN_PAGE,
   tripPlansBadgeCount,
   tripPlanTripLogPrefill,
-  type TripPlanItemKind,
   type TripPlanView,
   type TripPlanPageView,
   accountRegion,
@@ -452,8 +451,11 @@ function App() {
   }
   // A stack under no page (the Map, after a flow or a tool closed one) is
   // stale: Back would restore it and the tab bar would light its tab.
+  // A desk keeps one too while a page is open over a plan, so the plan stays
+  // drawn and Back returns to it.
+  const overPlan = pageStack.some((page) => page.panel === "plan-detail");
   if (
-    (!isNarrow || (activePanel === null && !shownOnMap)) &&
+    ((!isNarrow && !overPlan) || (activePanel === null && !shownOnMap)) &&
     pageStack.length > 0
   )
     setPageStack([]);
@@ -477,7 +479,13 @@ function App() {
   const setActivePanel = useCallback(
     (panel: PanelId | null) => {
       const from = snapshotRef.current;
-      if (isNarrow) setPageStack((stack) => stackAfterOpen(stack, from, panel));
+      setPageStack((stack) =>
+        isNarrow ||
+        stack.length > 0 ||
+        (from.panel === "plan-detail" && isDetailPanel(panel))
+          ? stackAfterOpen(stack, from, panel)
+          : stack,
+      );
       setShownOnMap(false);
       setActivePanelRaw(panel);
     },
@@ -485,10 +493,10 @@ function App() {
   );
   // Back out of a pushed page: whatever it was opened from, as it was. False
   // with nothing to go back to, and the caller goes to its list.
-  const popPage = () => {
-    const page = pageStack[pageStack.length - 1];
+  const popPage = (to = pageStack.length - 1) => {
+    const page = pageStack[to];
     if (!page) return false;
-    setPageStack(pageStack.slice(0, -1));
+    setPageStack(pageStack.slice(0, to));
     setShownOnMap(page.shownOnMap);
     setActivePanelRaw(page.panel);
     setSelectedPlaceIDRaw(page.placeId);
@@ -966,11 +974,14 @@ function App() {
     setActivePanel(null);
   }, [activePanel, setActivePanel]);
 
-  const [planAddCopy, setPlanAddCopy] = useState<{
-    kind: TripPlanItemKind;
-    id: string;
-  } | null>(null);
-  const consumePlanAddCopy = useCallback(() => setPlanAddCopy(null), []);
+  // A plan place or way pressed on the map, until the plan's page has taken it.
+  const [planViewRequest, setPlanViewRequest] = useState<PlanViewed | null>(
+    null,
+  );
+  const consumePlanViewRequest = useCallback(
+    () => setPlanViewRequest(null),
+    [],
+  );
   const openPlan = useCallback(
     (planId: string, view: TripPlanPageView = "writeUp", invited = false) => {
       setSelectedPlanId(planId);
@@ -1002,12 +1013,10 @@ function App() {
     );
   // The open plan's full fetch: its page renders from it, and while it is
   // open the map draws its places and ways instead of the user's own.
-  // A plan is what Show on map left on the map only when it is the page under
-  // the Map: Measure or a drawn route leaves `selectedPlanId` set behind them.
-  const planShownOnMap = isPlanShownOnMap(pageStack, shownOnMap);
+  const planUnder = isPlanUnder(pageStack, activePanel, shownOnMap);
   const planFetch = usePlan(
     loadsUserData &&
-      (activePanel === "plan-detail" || planShownOnMap) &&
+      (activePanel === "plan-detail" || planUnder) &&
       !planPreviewed
       ? selectedPlanId
       : null,
@@ -1025,7 +1034,7 @@ function App() {
   // Show on map, at phone width: the page goes under the Map (pushed, so Back
   // returns to it) and the map fits the thing. A place's page already fitted it
   // on opening; this fits again, as the user may have panned since. A plan stays
-  // drawn: `planShownOnMap` keeps its fetch and its notice up.
+  // drawn: `planUnder` keeps its fetch and its notice up.
   const showOnMap = (target: ShowOnMapTarget) => {
     if (target.kind === "place")
       setFlyToPlace({ lat: target.latitude, lng: target.longitude });
@@ -1136,30 +1145,12 @@ function App() {
         : new Set(),
     [planOnMap, places, sharedPlaces, routes, standaloneFiles],
   );
-  // One of the user's own things pressed on the map asks for Add a place or way,
-  // only while the page itself offers it (not on an archived plan).
-  const pressInPlan = (press: Parameters<typeof planMapPress>[0]) => {
-    const pick = planMapPress(
-      press,
-      {
-        places: [...places, ...sharedPlaces],
-        routes,
-        files: standaloneFiles,
-        tracks: placeTracks,
-      },
-      currentUser?.id ?? null,
-    );
-    if (
-      pick &&
-      planOnMap &&
-      planItemAddMenu("web", planOnMap.myRole, planOnMap.archivedAt != null) !=
-        null
-    ) {
-      // The dialog is the plan page's: from the Map under it, the page returns
-      // to ask.
-      if (activePanel === null) popPage();
-      setPlanAddCopy(pick);
-    }
+  // The plan's own place or way pressed on the map: its page inside the plan,
+  // whichever page is over the plan. The user's own open as with no plan.
+  const openPlanItem = (item: PlanViewed) => {
+    setPlanViewRequest(item);
+    if (activePanel !== "plan-detail")
+      popPage(pageStack.findIndex((page) => page.panel === "plan-detail"));
   };
 
   // Ways is built from three fetches, so it has nothing to say until all three
@@ -2191,7 +2182,7 @@ function App() {
         const pick = () => {
           // A plan on the map by Show on map is a page's too: the pick is on
           // the user's own map, as on a desk.
-          if (planShownOnMap) backToMyMap();
+          if (planUnder) backToMyMap();
           leavePageForMap();
           setToolPick(true);
           startPickingCoords((latitude, longitude) => {
@@ -2530,8 +2521,9 @@ function App() {
                         if (bounds) setFlyToBounds(bounds);
                       }
                     }}
-                    addCopyRequest={planAddCopy}
-                    onAddCopyRequestConsumed={consumePlanAddCopy}
+                    viewRequest={planViewRequest}
+                    onViewRequestConsumed={consumePlanViewRequest}
+                    onViewChange={setPlanView}
                     onPickPoint={startPickingCoords}
                     onDrawRoute={startDrawingRouteForPlan}
                     backLabel={backLabel}
@@ -2708,7 +2700,8 @@ function App() {
             searchOpensGauge={!mapFlowActive}
             routeHover={routeHover}
             selectRoute={(id, at) => {
-              if (planOnMap) return pressInPlan({ kind: "route", id });
+              if (planOnMap?.routes.some((route) => route.id === id))
+                return openPlanItem({ kind: "route", id });
               const route = routes.find((r) => r.id === id);
               if (!route) return;
               const way = wayFromRoute(
@@ -2728,7 +2721,6 @@ function App() {
             onMeasureFrom={startMeasuring}
             onDrawRouteFrom={startDrawingRoute}
             selectTrack={(mediaId, at) => {
-              if (planOnMap) return pressInPlan({ kind: "track", id: mediaId });
               const way = allWays.find(
                 (each) => each.kind !== "route" && each.id === mediaId,
               );
@@ -2751,10 +2743,8 @@ function App() {
             onDrawPointDelete={routeDraft.deleteAnchorAt}
             onDrawPointInsert={routeDraft.insertAnchorAt}
             selectPlace={(id) => {
-              if (planOnMap) {
-                if (id) pressInPlan({ kind: "place", id });
-                return;
-              }
+              if (id && planOnMap?.places.some((place) => place.id === id))
+                return openPlanItem({ kind: "place", id });
               const pin = allPlaces.find((each) => each.id === id);
               if (isNarrow && pin) {
                 openPress({

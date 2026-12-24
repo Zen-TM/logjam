@@ -119,6 +119,7 @@ import {
 } from "../plans/addDrawnRoute";
 import { readCachedPlan } from "../plans/plansCache";
 import { PlanPlaceSheet } from "../plans/PlanPlaceSheet";
+import { PlanWaySheet } from "../plans/PlanWaySheet";
 
 import { bboxOfPoints, type Bbox } from "../saved/bboxOfPoints";
 import type { SavedItemReveal } from "../saved/SavedScreen";
@@ -1181,6 +1182,7 @@ export function MapScreen({
     planDispatch({ type: "arrive", planMode });
   const { shownPlanId, plan: planOnMap } = planState;
   const [planPlaceId, setPlanPlaceId] = useState<string | null>(null);
+  const [planWayId, setPlanWayId] = useState<string | null>(null);
   const leavePlan = () => planDispatch({ type: "leave" });
   // Re-read whenever the cache changes: a plan the user lost leaves the map,
   // one that gained items draws them.
@@ -2569,12 +2571,25 @@ export function MapScreen({
     keepClear,
     panToClear,
   );
+  // A place's pin is also centred in what its sheet leaves of the map.
+  const underSearch = insets.top + CHROME_GAP + SEARCH_SIZE;
   const clearPinSheet = useKeepPointClear(
     mapRef,
     rootRef,
     optionsPlace ? [optionsPlace.longitude, optionsPlace.latitude] : null,
     keepClear,
     panToClear,
+    underSearch,
+  );
+  const planPlace =
+    planOnMap?.places.find((place) => place.id === planPlaceId) ?? null;
+  const clearPlanPinSheet = useKeepPointClear(
+    mapRef,
+    rootRef,
+    planPlace ? [planPlace.longitude, planPlace.latitude] : null,
+    keepClear,
+    panToClear,
+    underSearch,
   );
   const clearGaugeSheet = useKeepPointClear(
     mapRef,
@@ -2869,12 +2884,13 @@ export function MapScreen({
     visibleImports,
     readyGeoPdfImports,
   ]);
-  // A plan's way has no options sheet of the user's.
+  // A plan's way opens its info, the user's own its options.
   const pressRoute = useCallback(
     (routeId: string) => {
       if (ignoreMapPress.current) return;
-      if (!planRoutes?.some((route) => route.id === routeId))
-        setOptionsRouteId(routeId);
+      if (planRoutes?.some((route) => route.id === routeId))
+        setPlanWayId(routeId);
+      else setOptionsRouteId(routeId);
     },
     [planRoutes],
   );
@@ -6198,12 +6214,22 @@ export function MapScreen({
 
       <PlanPlaceSheet
         planId={planOnMap?.id ?? ""}
-        place={
-          planOnMap?.places.find((place) => place.id === planPlaceId) ?? null
-        }
+        place={planPlace}
+        onTopChange={clearPlanPinSheet}
         online={connectivity === "online"}
         onClose={() => setPlanPlaceId(null)}
         onInfo={(text, tone) => notify(text, tone ?? "done")}
+      />
+      <PlanWaySheet
+        route={
+          planOnMap?.routes.find((route) => route.id === planWayId) ?? null
+        }
+        places={planOnMap?.places ?? []}
+        onClose={() => setPlanWayId(null)}
+        onOpenPlace={(id) => {
+          setPlanWayId(null);
+          setPlanPlaceId(id);
+        }}
       />
       {/* Tapping a route line opens its VERBS; the stats are a sub-mode one tap
           in (DESIGN.md). No "Show on map" row here — the user is looking at

@@ -113,6 +113,7 @@ import { PlanAddMenu } from "./PlanAddMenu";
 import { planAddMenuView, type PlanAddMenuView } from "./planAddMenuUtils";
 import { PlanNewPlaceSheet } from "./PlanNewPlaceSheet";
 import { PlanPlaceSheet } from "./PlanPlaceSheet";
+import { PlanWaySheet } from "./PlanWaySheet";
 import { planBbox } from "./planMap";
 import { itemTitle, PlanItemSheet } from "./PlanItemSheet";
 import { PlanOptionsSheet } from "./PlanOptionsSheet";
@@ -950,6 +951,7 @@ function Items({
     );
   const { assetHue } = useHues();
   const [placeId, setPlaceId] = useState<string | null>(null);
+  const [wayId, setWayId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<ViewerMedia[] | null>(null);
   // A downloaded file opens from the phone; one that isn't, from its URL
   // while online (`planFileSource`).
@@ -999,6 +1001,15 @@ function Items({
         onClose={() => setPlaceId(null)}
         onInfo={onInfo}
       />
+      <PlanWaySheet
+        route={plan.routes.find((each) => each.id === wayId) ?? null}
+        places={plan.places}
+        onClose={() => setWayId(null)}
+        onOpenPlace={(id) => {
+          setWayId(null);
+          setPlaceId(id);
+        }}
+      />
       {headed && ways > 0 ? (
         <SectionHeader title={copy.itemsWays} count={ways} />
       ) : null}
@@ -1011,8 +1022,7 @@ function Items({
           // Its actions all need a connection.
           subtitle={subtitle(addedBy(route), false)}
           right={menu(route)}
-          // A row on the card colour answers a press; its ⋯ is its only verb.
-          onPress={menu(route) ? () => setMenuItem(route) : undefined}
+          onPress={() => setWayId(route.id)}
         />
       ))}
       {plan.files.map((file) => {
