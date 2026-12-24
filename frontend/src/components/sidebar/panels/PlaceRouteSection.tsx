@@ -48,7 +48,8 @@ export default function PlaceRouteSection({
   routes: TRoute[];
   /** This place's attachments: a track file may fill the slot. */
   media: MediaItem[];
-  onFocusBounds: (bounds: [number, number, number, number]) => void;
+  /** Absent where there is no map to show it on: the row is not pressable. */
+  onFocusBounds?: (bounds: [number, number, number, number]) => void;
   onOpenRoute: (route: TRoute) => void;
   onRoutesChanged: () => void;
   onReloadMedia: () => void;
@@ -80,10 +81,13 @@ export default function PlaceRouteSection({
           leading={<IconTile icon="route" hue="var(--hue-route)" />}
           title={drawnRoute.name}
           subtitle={t`Drawn route · ${formatDistanceM(routeLengthM(drawnRoute.points))}`}
-          onOpen={() => {
-            const bounds = boundsOfPoints(drawnRoute.points);
-            if (bounds) onFocusBounds(bounds);
-          }}
+          onOpen={
+            onFocusBounds &&
+            (() => {
+              const bounds = boundsOfPoints(drawnRoute.points);
+              if (bounds) onFocusBounds(bounds);
+            })
+          }
           trailing={
             <>
               <IconButton

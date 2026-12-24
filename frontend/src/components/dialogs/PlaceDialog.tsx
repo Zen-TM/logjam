@@ -51,6 +51,8 @@ import {
 import { messageFromError } from "../../errors/messageFromError";
 import { useToast } from "../feedback/ToastProvider";
 import { discardUploads } from "./discardUploads";
+import ConfirmDialog from "./ConfirmDialog";
+import { deleteFileConfirm } from "../media/mediaFiles";
 import AddWayDialog from "./AddWayDialog";
 import PlaceRouteSection from "../sidebar/panels/PlaceRouteSection";
 import AddCustomFieldForm from "./AddCustomFieldForm";
@@ -229,6 +231,8 @@ function PlaceDialog({
   // The Add a way dialog is open over the Route section: this form steps aside
   // for it, as for a pick, and is still here, as it was, when it closes.
   const [addingWay, setAddingWay] = useState(false);
+  const [fileToDelete, setFileToDelete] = useState<MediaItem | null>(null);
+  const [deletingFile, setDeletingFile] = useState(false);
 
   // Tracks a pick-on-map cycle, so returning from it doesn't reset the form.
   const [picking, setPicking] = useState(false);
@@ -432,6 +436,22 @@ function PlaceDialog({
     setMedia((prev) => prev.filter((m) => m.id !== id));
     setUploadedIds((prev) => prev.filter((u) => u !== id));
     onMediaChanged?.();
+  }
+
+  async function handleDeleteFile() {
+    if (!fileToDelete) return;
+    setDeletingFile(true);
+    try {
+      await deleteMedia(fileToDelete.id);
+      handleMediaDeleted(fileToDelete.id);
+      newPlaceWays?.onQuotaChanged();
+    } catch (err) {
+      console.error(err);
+      setError(messageFromError(err, t`Couldn't delete that file. Try again.`));
+    } finally {
+      setFileToDelete(null);
+      setDeletingFile(false);
+    }
   }
 
   // A way linked to the draft place: the media shown is the draft's.
@@ -946,22 +966,10 @@ function PlaceDialog({
         shared={false}
         routes={newPlaceWays.routes}
         media={media}
-        onFocusBounds={() => {}}
         onOpenRoute={() => {}}
         onRoutesChanged={newPlaceWays.onRoutesChanged}
         onReloadMedia={reloadDraftMedia}
-        onDeleteFile={(file) => {
-          deleteMedia(file.id)
-            .then(() => {
-              handleMediaDeleted(file.id);
-              newPlaceWays.onQuotaChanged();
-            })
-            .catch((err: unknown) =>
-              setError(
-                messageFromError(err, t`Couldn't delete that file. Try again.`),
-              ),
-            );
-        }}
+        onDeleteFile={setFileToDelete}
         onAddWay={() => setAddingWay(true)}
         addBlockedReason={
           draftPlaceId || (name.trim() && point)
@@ -1011,6 +1019,13 @@ function PlaceDialog({
         </form>
       </Dialog>
       {routeSlot?.dialog}
+      <ConfirmDialog
+        open={fileToDelete != null}
+        copy={fileToDelete && deleteFileConfirm(fileToDelete.filename)}
+        busy={deletingFile}
+        onConfirm={() => void handleDeleteFile()}
+        onClose={() => setFileToDelete(null)}
+      />
       {!place && newPlaceWays && (
         <AddWayDialog
           open={open && addingWay}

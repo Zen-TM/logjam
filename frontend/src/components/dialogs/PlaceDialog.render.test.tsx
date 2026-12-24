@@ -24,6 +24,7 @@ import {
   createPlace,
   deleteMedia,
   deletePlace,
+  getPlaceDetail,
   updatePlace,
   updateRoute,
 } from "../../placeUtils";
@@ -556,5 +557,41 @@ describe("PlaceDialog, adding a way to a new place", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(await screen.findByRole("button", { name: /discard/i }));
     await waitFor(() => expect(deletePlace).toHaveBeenCalledWith("new"));
+  });
+
+  // An uploaded route has no other copy. Mutation: hand the section a delete
+  // that calls `deleteMedia` itself.
+  it("asks before deleting an uploaded route file", async () => {
+    vi.mocked(deleteMedia).mockClear();
+    vi.mocked(getPlaceDetail).mockResolvedValue({
+      media: [
+        {
+          id: "f1",
+          filename: "approach.gpx",
+          mediaType: "application/gpx+xml",
+          linkedType: "place",
+          linkedId: "new",
+          origin: null,
+          displayUrl: "blob:x",
+        },
+      ],
+    } as never);
+    render(dialog(null));
+    fireEvent.change(nameBox(), { target: { value: "Delta Slot" } });
+    fireEvent.change(box(/^Position/), {
+      target: { value: "-33.6290, 150.3156" },
+    });
+    fireEvent.click(addWay());
+    fireEvent.click(
+      screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Synthetic approach" }));
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Delete the track / }),
+    );
+    expect(deleteMedia).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteMedia).toHaveBeenCalledWith("f1"));
   });
 });
