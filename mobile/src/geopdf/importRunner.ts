@@ -249,9 +249,10 @@ export async function runGeoPdfImport(
     }
     return outcome;
   } catch (err) {
-    console.error(err);
-    // Words are ours, never the exception's message: it can carry a file name.
+    // Words are ours, never the exception's message: it can carry a file name
+    // or a content:// URI, in the toast and in the log alike.
     const code = geoPdfErrorCode(err);
+    console.error("[geopdf]", code ?? (err as Error).name);
     emitToast(
       (code && GEOPDF_ERRORS[code]) || t`Couldn't import that PDF.`,
       "error",

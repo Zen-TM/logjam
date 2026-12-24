@@ -70,7 +70,7 @@ import { t } from "@logjam/shared";
  * the user should receive a clear error. A typical NSW 1:25 000 sheet is ~8 MB,
  * so 64 MB remains generous, and a cap that fails cleanly beats one that crashes.
  */
-const MAX_GEOPDF_FILE_BYTES = 64 * 1024 * 1024;
+export const MAX_GEOPDF_FILE_BYTES = 64 * 1024 * 1024;
 /** Tiles per native call — the progress/cancel granularity. */
 const BATCH_SIZE = 32;
 
