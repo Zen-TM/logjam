@@ -13,14 +13,7 @@ import {
   PLACE_MAX_ALT_NAMES,
   PLACE_NAME_MAX_LENGTH,
 } from "./placeValidation.js";
-import {
-  asWebLink,
-  isHttpUrl,
-  SOURCE_LABEL_MAX,
-  SOURCE_URL_MAX,
-  SOURCES_MAX,
-  type SourcePair,
-} from "./placeSources.js";
+import { fitSources, isHttpUrl, type SourcePair } from "./placeSources.js";
 import { isInternalFieldValueKey } from "./placeTypes.js";
 
 export type ImportedPosition = number[]; // [lon, lat] or [lon, lat, ele]
@@ -685,20 +678,16 @@ function geoJsonDetails(
   if (altNames.length > 0)
     details.altNames = [...new Set(altNames)].slice(0, PLACE_MAX_ALT_NAMES);
 
-  const sources = asArray(properties.sources).flatMap(
-    (source): SourcePair[] => {
-      const { label, url } = (source ?? {}) as Record<string, unknown>;
-      const typed = typeof url === "string" ? url.trim() : "";
-      const link = (typed && asWebLink(typed)) || "";
-      const safe = link.length > SOURCE_URL_MAX ? "" : link;
-      const title =
-        typeof label === "string"
-          ? label.trim().slice(0, SOURCE_LABEL_MAX)
-          : "";
-      return title || safe ? [[title, safe]] : [];
-    },
-  );
-  if (sources.length > 0) details.sources = sources.slice(0, SOURCES_MAX);
+  const pairs = asArray(properties.sources).map((source): SourcePair => {
+    const { label, url } = (source ?? {}) as Record<string, unknown>;
+    return [label, url].map((part) =>
+      typeof part === "string" ? part.trim() : "",
+    ) as SourcePair;
+  });
+  // Nothing is said of what this cuts: only a hand-made file holds more than
+  // Logjam's own limits let an export write.
+  const { sources } = fitSources(pairs);
+  if (sources.length > 0) details.sources = sources;
 
   const { fields } = properties;
   if (fields && typeof fields === "object" && !Array.isArray(fields)) {
