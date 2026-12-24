@@ -36,7 +36,7 @@ import type { MirrorMedia } from "../sync/mirrorStore";
 import { ADD_PHOTO_LABEL, PHOTO_SOURCES, pickMedia } from "./pickMedia";
 import { attachBatch } from "./attachBatch";
 import { stripOffers } from "./stripOffers";
-import { BottomSheet, confirm, Row, Icon, type Glyph } from "../ui";
+import { BottomSheet, confirm, holdTick, Row, Icon, type Glyph } from "../ui";
 import { MediaViewer } from "./MediaViewer";
 
 /**
@@ -305,7 +305,14 @@ function AttachmentTile({
       accessibilityRole="imagebutton"
       accessibilityLabel={item.filename ?? t`Attachment`}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={
+        onLongPress
+          ? () => {
+              holdTick();
+              onLongPress();
+            }
+          : undefined
+      }
       style={styles.tileWrap}
     >
       {hasThumb && item.localThumbPath ? (

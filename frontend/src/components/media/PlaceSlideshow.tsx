@@ -20,7 +20,7 @@ export default function PlaceSlideshow({
   onDelete?: (item: MediaItem) => void;
 }) {
   const [index, setIndex] = useState(0);
-  const [lightbox, setLightbox] = useState<MediaItem | null>(null);
+  const [lightboxId, setLightboxId] = useState<string | null>(null);
   // Slides that failed to load (e.g. a 404'd S3 object). Tracked by
   // id so a broken slide shows a labelled fallback instead of the browser's
   // broken-image glyph on the black letterbox.
@@ -48,7 +48,7 @@ export default function PlaceSlideshow({
       <div className={classes.frame}>
         <button
           className={classes.slide}
-          onClick={() => setLightbox(current)}
+          onClick={() => setLightboxId(current.id)}
           aria-label={
             isVideo
               ? t`Play video ${current.filename}`
@@ -81,16 +81,16 @@ export default function PlaceSlideshow({
             <button
               className={`${classes.arrow} ${classes.arrowLeft}`}
               onClick={() => step(-1)}
-              aria-label={t`Previous photo`}
+              aria-label={t`Previous attachment`}
             >
               <Icon idea="back" size={20} />
             </button>
             <button
               className={`${classes.arrow} ${classes.arrowRight}`}
               onClick={() => step(1)}
-              aria-label={t`Next photo`}
+              aria-label={t`Next attachment`}
             >
-              <Icon idea="disclosure" size={20} />
+              <Icon idea="forward" size={20} />
             </button>
           </>
         )}
@@ -124,8 +124,12 @@ export default function PlaceSlideshow({
         >{t`Delete this photo`}</Button>
       )}
 
-      {lightbox && (
-        <Lightbox item={lightbox} onClose={() => setLightbox(null)} />
+      {lightboxId && (
+        <Lightbox
+          items={media}
+          startId={lightboxId}
+          onClose={() => setLightboxId(null)}
+        />
       )}
     </div>
   );
