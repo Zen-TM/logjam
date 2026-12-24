@@ -1559,7 +1559,8 @@ function TripLogDialog({
           <TripWayPicker
             mode={wayMode}
             onMode={setWayMode}
-            // Nothing is pickable until the trip's files are known.
+            // Nothing is pickable while the trip's files load. Guard:
+            // TripLogDialog.way.test.tsx.
             busy={wayBusy || mediaLoading || attachingTrack}
             error={wayError}
             onTrip={media}

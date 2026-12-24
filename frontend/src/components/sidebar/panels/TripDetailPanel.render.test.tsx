@@ -168,11 +168,11 @@ describe("the trip panel's river gauge", () => {
 // or `onRefetchTripLogs` from `handleMediaAdded`; drop the `canManageMedia`
 // guard and a page that may not edit offers it.
 describe("the trip panel's Add a way", () => {
-  function panel(canManageMedia: boolean, refetch = vi.fn()) {
+  function panel(canManageMedia: boolean, refetch = vi.fn(), shown = trip) {
     const noop = vi.fn();
     return (
       <TripDetailPanel
-        tripLog={trip}
+        tripLog={shown}
         places={[]}
         customFieldDefs={[]}
         onCustomFieldDefsChange={noop}
@@ -230,6 +230,29 @@ describe("the trip panel's Add a way", () => {
       screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
     );
     expect(screen.getByText(ADD_WAY.copy.alreadyOnTrip)).toBeTruthy();
+  });
+
+  // Mutation: drop `mediaLoading` from the picker's `busy`, or let the last
+  // trip's answer end this one's loading.
+  it("offers no way until this trip's own files have loaded", async () => {
+    type Full = Awaited<ReturnType<typeof getTripLog>>;
+    const answers: ((full: Full) => void)[] = [];
+    const pending = () => new Promise<Full>((resolve) => answers.push(resolve));
+    vi.mocked(getTripLog)
+      .mockImplementationOnce(pending)
+      .mockImplementationOnce(pending);
+    const { rerender } = render(panel(true));
+    rerender(panel(true, vi.fn(), { ...trip, id: "t2" }));
+    fireEvent.click(button()!);
+    const source = () =>
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: ADD_WAY.copy.routeTitle,
+      });
+    expect(source().disabled).toBe(true);
+    await act(async () => answers[0]({ ...trip, media: [] } as Full));
+    expect(source().disabled).toBe(true);
+    await act(async () => answers[1]({ ...trip, media: [] } as Full));
+    expect(source().disabled).toBe(false);
   });
 
   // The form adds and removes files at once, whether or not it is saved.

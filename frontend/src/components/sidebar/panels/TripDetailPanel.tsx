@@ -133,7 +133,9 @@ function TripDetailPanel({
         console.error(err);
         toast.error(messageFromError(err, t`Couldn't load trip files.`));
       })
-      .finally(() => setMediaLoading(false));
+      .finally(() => {
+        if (shownRef.current === id) setMediaLoading(false);
+      });
   }
   useEffect(() => {
     shownRef.current = tripLogId;
@@ -497,7 +499,8 @@ function TripDetailPanel({
           <TripWayPicker
             mode={wayMode}
             onMode={setWayMode}
-            // Nothing is pickable until the trip's files are known.
+            // Nothing is pickable while the trip's files load. Guard:
+            // TripDetailPanel.render.test.tsx.
             busy={wayBusy || mediaLoading}
             error={wayError}
             onTrip={media}

@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -11,7 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TripLogDialog from "./TripLogDialog";
 import { ToastProvider } from "../feedback/ToastProvider";
 import { CurrentUserIdContext } from "../../CurrentUserIdContext";
-import { createTripLog, uploadMedia } from "../../placeUtils";
+import {
+  createTripLog,
+  getTripLog,
+  uploadMedia,
+  type TTripLog,
+} from "../../placeUtils";
 
 const creekLine = routeTripFile({
   name: "Creek line",
@@ -76,6 +82,7 @@ vi.mock("../../placeUtils", async (importOriginal) => ({
     loaded: true,
     refetch: () => {},
   }),
+  getTripLog: vi.fn(),
   createTripLog: vi.fn(async () => ({ id: "trip-1" })),
   uploadMedia: vi.fn(
     async (params: { file: File; sourceMediaId?: string }) => ({
@@ -120,12 +127,13 @@ vi.stubGlobal(
   ),
 );
 
-function open() {
+function open(tripLog?: TTripLog) {
   render(
     <ToastProvider>
       <CurrentUserIdContext.Provider value="alice">
         <TripLogDialog
           open
+          tripLog={tripLog}
           onClose={vi.fn()}
           onSaved={vi.fn()}
           places={[]}
@@ -236,6 +244,30 @@ describe("Add a way on the trip form", () => {
     fireEvent.click(screen.getByText("Use a recorded track"));
     expect(screen.getByText(ADD_WAY.copy.alreadyOnTrip)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /descent\.gpx/ })).toBeNull();
+  });
+
+  // Mutation: drop `mediaLoading` from the way picker's `busy`.
+  it("offers no way until the edited trip's files have loaded", async () => {
+    type Full = Awaited<ReturnType<typeof getTripLog>>;
+    let answer!: (full: Full) => void;
+    vi.mocked(getTripLog).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    const trip = {
+      id: "t1",
+      date: "2026-11-07",
+      places: [],
+      types: [],
+      customFields: {},
+    };
+    open(trip as unknown as TTripLog);
+    const source = () =>
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: ADD_WAY.copy.routeTitle,
+      });
+    expect(source().disabled).toBe(true);
+    await act(async () => answer({ media: [] } as unknown as Full));
+    expect(source().disabled).toBe(false);
   });
 
   it("refuses the same file uploaded twice", async () => {
