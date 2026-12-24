@@ -1,6 +1,6 @@
+import { fitSources } from "@logjam/shared";
 import { describe, it, expect } from "vitest";
 import {
-  fitSources,
   parseFloatStrict,
   parseIntStrict,
   parseLatLng,

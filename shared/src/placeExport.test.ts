@@ -6,6 +6,12 @@ import {
   PLACE_EXPORT_FORMATS,
   PLACE_TYPE_HEADER,
 } from "./placeExport.js";
+import {
+  importContents,
+  planImport,
+  plannedPlaceDetails,
+} from "./importSplit.js";
+import { parseVectorImport } from "./vectorImport.js";
 
 const place = {
   id: "p1",
@@ -123,5 +129,48 @@ describe("buildPlaceExport, CSV place type", () => {
       "'=Hut",
       "",
     ]);
+  });
+});
+
+describe("export then import", () => {
+  const exported = {
+    ...place,
+    name: "Made-up Falls",
+    altNames: ["Pretend Falls"],
+    notes: 'Two anchors.\n<b>Kept as typed</b> ]]> & "quoted"',
+    fieldValues: {
+      hours: 4,
+      _sources: [["Example", "https://example.com/a"]],
+    },
+  } as unknown as TPlace;
+  const imported = (format: "gpx" | "kml" | "geojson") => {
+    const { content, filename } = buildPlaceExport([exported], format);
+    const parsed = parseVectorImport(filename, content);
+    return planImport(
+      importContents(parsed),
+      { ways: "none", waypoints: "places" },
+      "f",
+    ).places[0];
+  };
+
+  // Mutation: drop any of altNames, notes, sources or fields from
+  // geoJsonDetails.
+  it("brings a GeoJSON export's place back whole", () => {
+    expect(
+      plannedPlaceDetails(imported("geojson"), [
+        { key: "hours", label: "Hours", type: "float" },
+      ]),
+    ).toEqual({
+      altNames: exported.altNames,
+      notes: exported.notes,
+      fieldValues: exported.fieldValues,
+    });
+  });
+
+  // Mutation: drop `placemark.description` from collectPlacemarks.
+  it.each(["gpx", "kml"] as const)("keeps a %s export's text as notes", (f) => {
+    const { notes } = imported(f);
+    expect(notes).toContain("Also known as: Pretend Falls");
+    expect(notes).toContain("Sources: Example (https://example.com/a)");
   });
 });

@@ -3,6 +3,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  SOURCE_LABEL_MAX,
+  SOURCE_URL_MAX,
+  sourceRowsError,
+  SOURCES_MAX,
+} from "./placeSources";
+import {
   IMPORT_ERRORS,
   IMPORT_SENTENCES,
   importFailureMessage,
@@ -10,6 +16,7 @@ import {
   parseGpx,
   parseKml,
   parseVectorImport,
+  plainText,
 } from "./vectorImport";
 
 const fixture = (name: string) =>
@@ -312,5 +319,158 @@ describe("importFailureMessage", () => {
       expect(sentence.replace(/20 MB/, "")).not.toMatch(/\d/);
     }
     expect(IMPORT_SENTENCES.tooLarge).toContain("20 MB");
+  });
+});
+
+describe("a point's details", () => {
+  const points = (name: string, text: string) =>
+    parseVectorImport(name, text).features.map((f) => f.properties.details);
+
+  // Mutation that turns it red: drop `wpt.cmt` from xmlNotes in parseGpx.
+  it("reads a GPX desc and cmt, each once", () => {
+    const wpt = (body: string) => `<wpt lat="-33.5" lon="150.5">${body}</wpt>`;
+    expect(
+      points(
+        "a.gpx",
+        `<gpx>${wpt("<desc>Two anchors</desc><cmt>Two anchors</cmt>")}${wpt("<desc>A</desc><cmt>B &amp; C</cmt>")}${wpt("")}</gpx>`,
+      ),
+    ).toEqual([{ notes: "Two anchors" }, { notes: "A\nB & C" }, undefined]);
+  });
+
+  // Mutation that turns it red: return `text` unchanged from plainText.
+  it("turns a KML HTML description into text, keeping links", () => {
+    const description =
+      "<![CDATA[<div>Deep <b>pool</b>&nbsp;below.</div><script>alert(1)</script>" +
+      '<p><a href="https://example.com/x">Notes</a> <a href="javascript:alert(1)">no</a> &#60;3</p>]]>';
+    expect(
+      points(
+        "a.kml",
+        `<kml><Placemark><description>${description}</description><Point><coordinates>150.5,-33.5</coordinates></Point></Placemark></kml>`,
+      ),
+    ).toEqual([
+      { notes: "Deep pool below.\nNotes (https://example.com/x) no <3" },
+    ]);
+  });
+
+  // Mutation that turns it red: take only a quoted href in keepLinkAddresses, or
+  // only a label with no tag in it.
+  it.each([
+    [
+      '<a href="https://example.com/x"><b>Topo</b></a>',
+      "Topo (https://example.com/x)",
+    ],
+    [
+      '<a href="https://example.com/x"><img src="p.png"></a>',
+      "https://example.com/x",
+    ],
+    ["<a href=https://example.com/x>Topo</a>", "Topo (https://example.com/x)"],
+    ["<a href='javascript:alert(1)'><i>no</i></a>", "no"],
+    [
+      '<p><a href="https://example.com/x">https://example.com/x</a></p>',
+      "https://example.com/x",
+    ],
+  ])("keeps the address of %s", (html, text) => {
+    expect(plainText(html)).toBe(text);
+  });
+
+  // Mutation that turns it red: drop `|$` from the script pattern, or take
+  // any run of spaces in the line-end pattern and collapse spaces after it.
+  it.each([
+    ['<a href="https://example.com">', 200_000],
+    ["<script>", 200_000],
+    ["<style>", 200_000],
+    ["<a ", 200_000],
+    // Stripped tags leave one long run of spaces: longer, to tell it apart.
+    ["<b></b> ", 1_000_000],
+  ])("takes linear time over many %s", (piece, length) => {
+    const started = Date.now();
+    plainText(`<p>${piece.repeat(length / piece.length)}`);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  // Mutation that turns it red: drop the HTML_TAG early return from plainText.
+  it("leaves plain text with angle brackets as it is", () => {
+    expect(plainText("depth <name> 2 < 3\nnext")).toBe(
+      "depth <name> 2 < 3\nnext",
+    );
+  });
+
+  // Mutation that turns it red: keep any url in geoJsonDetails.
+  it("takes only well-shaped GeoJSON properties", () => {
+    const feature = (properties: unknown) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [150.5, -33.5] },
+      properties,
+    });
+    expect(
+      points(
+        "a.geojson",
+        JSON.stringify({
+          type: "FeatureCollection",
+          features: [
+            feature({ description: "<p>Hi</p>" }),
+            feature({
+              notes: 7,
+              altNames: [" A ", 3, null, "A"],
+              sources: [
+                null,
+                "x",
+                { label: "Bad", url: "javascript:alert(1)" },
+                { label: "Bare", url: "example.com" },
+              ],
+              fields: { _sources: "x", ok: true, nested: {} },
+            }),
+            feature({ altNames: {}, sources: "x", fields: [1] }),
+          ],
+        }),
+      ),
+    ).toEqual([
+      { notes: "Hi" },
+      {
+        notes: "7",
+        altNames: ["A"],
+        sources: [
+          ["Bad", ""],
+          ["Bare", "https://example.com"],
+        ],
+        fields: { ok: true },
+      },
+      undefined,
+    ]);
+  });
+
+  // Mutation: keep a file's sources as they come, and the API refuses the whole
+  // Place when Logjam GPS syncs it.
+  it("cuts a file's sources to what the API takes", () => {
+    const [details] = points(
+      "a.geojson",
+      JSON.stringify({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [150.5, -33.5] },
+        properties: {
+          sources: [
+            { label: "L".repeat(SOURCE_LABEL_MAX + 1), url: "a.example/x" },
+            {
+              label: "Long",
+              url: `https://a.example/${"x".repeat(SOURCE_URL_MAX)}`,
+            },
+            ...Array.from({ length: SOURCES_MAX }, (_, i) => ({
+              label: `Source ${i}`,
+              url: "",
+            })),
+          ],
+        },
+      }),
+    );
+    const sources = details?.sources ?? [];
+    expect(sources).toHaveLength(SOURCES_MAX);
+    expect(sources[0]).toEqual([
+      "L".repeat(SOURCE_LABEL_MAX),
+      "https://a.example/x",
+    ]);
+    expect(sources[1]).toEqual(["Long", ""]);
+    expect(
+      sourceRowsError(sources.map(([label, url]) => ({ label, url }))),
+    ).toBeNull();
   });
 });
