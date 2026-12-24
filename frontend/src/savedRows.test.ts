@@ -47,6 +47,29 @@ describe("a saved row shows before the refetch", () => {
     expect(result.current.view?.name).toBe("New");
   });
 
+  // Mutation: lay the row over the plan as it was when Save was pressed.
+  it("keeps what landed in the plan while a section's save was out", async () => {
+    const plan = {
+      id: "a",
+      sections: [{ id: "s1", title: "Old" }],
+      forms: [],
+      places: [],
+      routes: [],
+      files: [],
+    } as unknown as TripPlanView;
+    answerOnce(plan);
+    const { result } = renderHook(() => usePlan("a"));
+    await waitFor(() => expect(result.current.view).not.toBeNull());
+    const { refetch } = result.current;
+    const routes = [{ id: "r1" }] as TripPlanView["routes"];
+    act(() => result.current.setView({ ...plan, routes }));
+    act(() =>
+      refetch({ savedRow: { id: "s1", title: "New" } as TripPlanSectionView }),
+    );
+    expect(result.current.view?.sections[0].title).toBe("New");
+    expect(result.current.view?.routes).toEqual(routes);
+  });
+
   // Mutation: return `plan` as it was from `withSavedRow`.
   it("puts a plan's saved section in its place, the rest untouched", () => {
     const plan = {

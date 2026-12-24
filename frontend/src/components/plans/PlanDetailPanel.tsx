@@ -86,8 +86,8 @@ import {
   patchPlan,
   patchSection,
   putAnswer,
+  type RefetchPlan,
   reorderSections,
-  withSavedRow,
 } from "../../plansApi";
 import PlanDetailsDialog from "./PlanDetailsDialog";
 import PlanSectionDialog from "./PlanSectionDialog";
@@ -144,7 +144,7 @@ export default function PlanDetailPanel({
   /** The plan's name from the list, for the hero while the page loads. */
   name?: string;
   /** Fetch the plan again; `quiet` after a write whose failure was just said. */
-  refetch: (options?: { quiet?: boolean; saved?: TripPlanView }) => void;
+  refetch: RefetchPlan;
   /** The caller's own lists, for Add a place or way. */
   own: {
     places: TPlace[];
@@ -877,7 +877,7 @@ export default function PlanDetailPanel({
             ? await patchForm(plan.id, buildingForm.id, patch)
             : await createForm(plan.id, values);
           setBuilding(null);
-          refetch({ saved: withSavedRow(plan, saved) });
+          refetch({ savedRow: saved });
         }}
       />
       <ConfirmDialog
@@ -928,7 +928,7 @@ export default function PlanDetailPanel({
             ? await patchSection(plan.id, sectionOpen.id, patch)
             : await createSection(plan.id, values);
           setSectionOpen(null);
-          refetch({ saved: withSavedRow(plan, saved) });
+          refetch({ savedRow: saved });
         }}
       />
       <ConfirmDialog
