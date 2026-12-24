@@ -69,7 +69,11 @@ export const afterPaint = () =>
 
 /** Checks and parses a picked file. Parsing is synchronous and long for a big
  *  route: callers show their progress first and `afterPaint` before this. */
-export async function readImportFile(picked: File): Promise<ReadImport> {
+export async function readImportFile(
+  picked: File,
+  /** The friend who sent it, whose file name is then what it goes by. */
+  sentBy: string | null = null,
+): Promise<ReadImport> {
   if (!isWayFile(picked)) throw new Error(IMPORT_ERRORS.unsupportedExtension);
   if (picked.size > MEDIA_SIZE_CAPS.track)
     throw new Error(IMPORT_ERRORS.tooLarge);
@@ -87,7 +91,7 @@ export async function readImportFile(picked: File): Promise<ReadImport> {
     name: importDisplayName({
       contentName: parsed.name,
       filename: file.name,
-      sentBy: null,
+      sentBy,
     }),
   };
 }

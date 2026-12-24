@@ -38,6 +38,13 @@ export type WaypointImport = {
   ) => void;
 };
 
+type ImportSource = {
+  /** The friend who sent the file. */
+  sentBy: string | null;
+  /** Places' import: its points default to Places. */
+  fromPlaces: boolean;
+};
+
 type Preview = {
   read: ReadImport;
   contents: ImportContents;
@@ -68,13 +75,13 @@ export function useWayImport(
   );
   const [error, setError] = useState<string | null>(null);
 
-  async function importFile(file: File, fromPlaces: boolean) {
+  async function importFile(file: File, { sentBy, fromPlaces }: ImportSource) {
     // The toast stays until this ends, and the parse waits for it to be drawn:
     // a big file's parse blocks the page for seconds.
     const stop = toast.busy(t`Importing…`);
     try {
       await afterPaint();
-      const read = await readImportFile(file);
+      const read = await readImportFile(file, sentBy);
       const contents = importContents(read.parsed);
       if (planId || !waypoints || !needsImportChoice(contents)) {
         await uploadWay(read, { name: read.name, features: null }, planId);
@@ -150,11 +157,15 @@ export function useWayImport(
       waypoints.onWaypoints(plan.places, placeTypeId, wayIds);
   }
 
-  function start(file: File, fromPlaces = false, onNothingSaved?: () => void) {
+  function start(
+    file: File,
+    source: ImportSource = { sentBy: null, fromPlaces: false },
+    onNothingSaved?: () => void,
+  ) {
     if (busy.current) return false;
     busy.current = true;
     nothingSaved.current = onNothingSaved;
-    void importFile(file, fromPlaces);
+    void importFile(file, source);
     return true;
   }
 
@@ -202,9 +213,15 @@ export function useWayImport(
       if (!busy.current) inputRef.current?.click();
     },
     input,
+    /** A file got some other way than the picker: a friend's, from the Inbox.
+     *  False when another import is running and this one was not taken. */
+    importFile: (file: File, sentBy: string | null) =>
+      start(file, { sentBy, fromPlaces: false }),
+    /** Asked before fetching a file for `importFile`. */
+    importRunning: () => busy.current,
     /** A file Places' import was given: its points default to Places. False
      *  when another import is running and this one was not taken. */
     importFromPlaces: (file: File, onNothingSaved: () => void) =>
-      start(file, true, onNothingSaved),
+      start(file, { sentBy: null, fromPlaces: true }, onNothingSaved),
   };
 }

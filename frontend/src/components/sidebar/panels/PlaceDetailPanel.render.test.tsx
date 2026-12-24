@@ -10,6 +10,7 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ADD_WAY,
+  IMPORT_SENTENCES,
   MAP_POINT,
   NSW_REGION,
   PLACE_PAGE,
@@ -396,6 +397,14 @@ describe("adding a route from the place page", () => {
     ]);
   });
 
+  /** A made-up line, padded to `size` bytes. */
+  const gpxFile = (name = "line.gpx", size = 0) => {
+    const xml =
+      '<gpx><trk><trkseg><trkpt lat="-33.6" lon="150.3"/>' +
+      '<trkpt lat="-33.61" lon="150.31"/></trkseg></trk></gpx>';
+    return new File([xml.padEnd(size)], name);
+  };
+
   // Mutation: skip the extension check, and a photo picked here is uploaded as
   // the place's route.
   it("uploads a GPX or KML onto the place, and refuses anything else", async () => {
@@ -411,12 +420,12 @@ describe("adding a route from the place page", () => {
       target: { files: [new File(["x"], "pic.png", { type: "image/png" })] },
     });
     expect(
-      await within(dialog).findByText(ADD_WAY.copy.notRouteFile),
+      await within(dialog).findByText(IMPORT_SENTENCES.unsupportedExtension),
     ).toBeTruthy();
     expect(api.uploadMedia).not.toHaveBeenCalled();
 
     fireEvent.change(input, {
-      target: { files: [new File(["<gpx/>"], "line.gpx")] },
+      target: { files: [gpxFile()] },
     });
     await waitFor(() => expect(api.uploadMedia).toHaveBeenCalledTimes(1));
     expect(api.uploadMedia).toHaveBeenCalledWith(
@@ -428,9 +437,6 @@ describe("adding a route from the place page", () => {
     );
     expect(toast.done).toHaveBeenCalledWith(ADD_WAY.copy.fileDone);
   });
-
-  const gpxFile = (name = "line.gpx", size = 6) =>
-    new File([new Uint8Array(size)], name);
 
   // Mutation: route the confirm through the "kept" wording for every file, and
   // an uploaded GPX is deleted on a promise that it is kept.
@@ -502,8 +508,11 @@ describe("adding a route from the place page", () => {
     fireEvent.change(dialog.querySelector('input[type="file"]')!, {
       target: { files: [big] },
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
-    expect(await within(dialog).findByText(ADD_WAY.copy.tooLarge)).toBeTruthy();
+    // Refused at the pick, before anything is agreed to.
+    expect(
+      await within(dialog).findByText(IMPORT_SENTENCES.tooLarge),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
     expect(api.deleteMedia).not.toHaveBeenCalled();
     expect(api.uploadMedia).not.toHaveBeenCalled();
   });

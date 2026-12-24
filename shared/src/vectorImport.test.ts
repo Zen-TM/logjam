@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   IMPORT_ERRORS,
+  readRouteFile,
   IMPORT_SENTENCES,
   importFailureMessage,
   parseGeoJson,
@@ -312,5 +313,37 @@ describe("importFailureMessage", () => {
       expect(sentence.replace(/20 MB/, "")).not.toMatch(/\d/);
     }
     expect(IMPORT_SENTENCES.tooLarge).toContain("20 MB");
+  });
+});
+
+describe("readRouteFile", () => {
+  const line = JSON.stringify({
+    type: "LineString",
+    coordinates: [
+      [150.1, -33.1],
+      [150.3, -33.2],
+    ],
+  });
+
+  it("names a .json .geojson, which is what the API takes", () => {
+    expect(readRouteFile("Ridge.JSON", line)).toEqual({
+      fileName: "Ridge.geojson",
+      mediaType: "application/geo+json",
+    });
+    expect(readRouteFile("ridge.geojson", line).fileName).toBe("ridge.geojson");
+  });
+
+  // Mutation: drop the line count, and a file of points fills a route slot.
+  it.each([
+    ["ridge.kmz", line, IMPORT_ERRORS.kmzNotAttachable],
+    ["ridge.pdf", line, IMPORT_ERRORS.unsupportedExtension],
+    ["ridge.json", "{}", IMPORT_ERRORS.unparseable],
+    [
+      "camp.geojson",
+      JSON.stringify({ type: "Point", coordinates: [150.1, -33.1] }),
+      IMPORT_ERRORS.noLine,
+    ],
+  ])("refuses %s", (name, text, error) => {
+    expect(() => readRouteFile(name, text)).toThrow(error);
   });
 });
