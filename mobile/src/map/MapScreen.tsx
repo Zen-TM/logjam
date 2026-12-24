@@ -5811,7 +5811,11 @@ export function MapScreen({
             that outranks it (data being lost), above every tool and status. */}
         {navTarget ? (
           <NavReadout
-            name={navTarget.name}
+            // Its live name: a place can be renamed while being navigated to.
+            name={
+              places.data?.find((place) => place.id === navTarget.id)?.name ??
+              navTarget.name
+            }
             distanceM={navDistanceM}
             bearingDeg={navBearingDeg}
             quality={gpsQuality}

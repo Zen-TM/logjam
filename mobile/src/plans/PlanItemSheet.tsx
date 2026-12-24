@@ -16,6 +16,7 @@ import {
   itemWords,
   ITEM_ATTR,
   mediaDisplayName,
+  recordedFileLabel,
   messageFromError,
   planItemDeleteConfirm,
   planDocumentKind,
@@ -301,6 +302,9 @@ export function PlanItemSheet({
     >
       {item && !editing ? (
         <View style={styles.verbs}>
+          {item.kind === "media" && recordedFileLabel(item.item) ? (
+            <Text style={styles.note}>{recordedFileLabel(item.item)}</Text>
+          ) : null}
           {verbs.map((verb, at, all) => (
             <Fragment key={verb.id}>
               {verb.separated && at > 0 && !all[at - 1].separated ? (
