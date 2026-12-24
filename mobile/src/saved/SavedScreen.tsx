@@ -45,6 +45,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import {
   abandonConfirm,
   BASEMAP_CATALOG,
+  NSW_STYLE,
   SHARPENED_SOURCE_PREFIX,
   TOPO_LAYERS,
   formatDistanceM,
@@ -168,6 +169,7 @@ import {
 } from "../offline/regionDownloads";
 import { renameArtifact } from "../offline/registryDb";
 import { canUpdateRegion, startRegionUpdate } from "../offline/regionUpdate";
+import { dropRetiredSaves, needsBaseMap } from "../offline/retiredSaves";
 import { archiveLabel } from "../offline/regionTilePlanning";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
 import {
@@ -393,6 +395,8 @@ type SavedItem = {
   subtitle?: string;
   sizeBytes: number;
   pill?: { label: string; tone: "accent" | "outline" | "warning" | "muted" };
+  /** The row's glyph in the warning colour: something is missing from it. */
+  warn?: boolean;
   /**
    * People this OWNED row is shared with — rendered as a glyph beside the
    * backed-up cloud, never as a pill. See `shareMark.ts` for why the two share
@@ -793,7 +797,11 @@ export function SavedScreen({
     // The live ids go IN, rather than filtering the result: opening a file the
     // queue is writing is what cost a download its finalize.
     const live = new Set(queuedIds ? queuedIds.split(",") : []);
-    listUnfinishedRegions(live).then(setOrphans).catch(console.error);
+    // After the drop, so a deleted map is not offered for resuming.
+    dropRetiredSaves()
+      .then(() => listUnfinishedRegions(live))
+      .then(setOrphans)
+      .catch(console.error);
   }, [queuedIds]);
   useEffect(refreshOrphans, [refreshOrphans]);
 
@@ -1104,6 +1112,7 @@ export function SavedScreen({
       const basemapMembers = group.members.filter(
         (a) => a.kind === "basemap-region",
       );
+      const lostBaseMap = needsBaseMap(group, artifacts);
       rows.push({
         key: savedRegionKey(group.key),
         category: "region",
@@ -1112,24 +1121,29 @@ export function SavedScreen({
           ? updateProgressLine(
               updatingCards.get(group.key) as RegionDownloadGroup,
             )
-          : updatedDay
-            ? plural(
-                group.members.length,
-                "# layer · saved {0} · updated {1}",
-                "# layers · saved {0} · updated {1}",
-                savedDay,
-                updatedDay,
-              )
-            : plural(
-                group.members.length,
-                "# layer · saved {0}",
-                "# layers · saved {0}",
-                savedDay,
-              ),
+          : lostBaseMap
+            ? t`Update to save the ${basemapName(NSW_STYLE.sourceId)}`
+            : updatedDay
+              ? plural(
+                  group.members.length,
+                  "# layer · saved {0} · updated {1}",
+                  "# layers · saved {0} · updated {1}",
+                  savedDay,
+                  updatedDay,
+                )
+              : plural(
+                  group.members.length,
+                  "# layer · saved {0}",
+                  "# layers · saved {0}",
+                  savedDay,
+                ),
         sizeBytes: group.sizeBytes,
         ...(group.members.some(outOfDateSave) && {
           pill: { label: t`Needs update`, tone: "warning" as const },
         }),
+        // An icon colour, not a pill: beside a pill the sentence wraps to a
+        // word a line.
+        warn: lostBaseMap,
         locatable: group.bbox != null,
         // Which basemap to switch the map to on "Show on map" — the first of
         // the area's maps; the others cover the same ground.
@@ -1140,13 +1154,17 @@ export function SavedScreen({
           first.groupId
             ? renameRegionGroup(first.groupId, name)
             : renameArtifact(first.id, name),
-        update: canUpdateRegion(group.members)
+        update: canUpdateRegion(group.members, lostBaseMap)
           ? {
               savedLabel,
               busy: isGroupBusy(regionJobs, group.key),
               running: updatingCards.get(group.key),
               run: () =>
-                startRegionUpdate(group.members, group.label ?? t`Offline map`),
+                startRegionUpdate(
+                  group.members,
+                  group.label ?? t`Offline map`,
+                  lostBaseMap,
+                ),
             }
           : undefined,
         members: group.members.map((artifact) => ({
@@ -2128,7 +2146,7 @@ export function SavedScreen({
                 subtitle={item.subtitle}
                 icon={CATEGORY_META[item.category].icon}
                 hue={
-                  item.update?.running?.settled
+                  item.update?.running?.settled || item.warn
                     ? theme.warning
                     : assetHue[item.category]
                 }

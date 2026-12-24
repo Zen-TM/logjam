@@ -333,7 +333,7 @@ is worldwide).
   licence: say in the entry's comment which clause allows it.
 - A raster entry that can be saved needs measured `tileBytes`.
   `shared/scripts/calibrate-basemap-tile-sizes.mjs` samples live tiles and prints
-  them, but it measures only the sources in its `SOURCES` list (the three SIX
+  them, but it measures only the sources in its `SOURCES` list (the SIX
   services and Terrarium: an id, a URL builder and a zoom range each), so a new
   provider needs an entry there. Its sample areas, `BBOXES`, are in the Blue
   Mountains: change them to the new region's. It takes a source id as an argument,

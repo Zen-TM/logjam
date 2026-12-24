@@ -153,8 +153,8 @@ export function regionGroupToastText(group: RegionDownloadGroup): string {
     if (group.unfinished > 0 || group.demUnfinished) {
       return plural(
         group.unfinished,
-        "{0} partly updated · # map didn't finish · older copies kept",
-        "{0} partly updated · # maps didn't finish · older copies kept",
+        "{0} partly updated · # map didn't finish",
+        "{0} partly updated · # maps didn't finish",
         group.label,
       );
     }

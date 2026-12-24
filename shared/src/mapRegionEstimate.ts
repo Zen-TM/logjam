@@ -271,8 +271,8 @@ export interface RegionSizeEstimate {
 /**
  * Size of one source's pyramid, weighted per zoom — the plan's own per-level
  * counts times that level's measured tile size, never an average over the whole
- * pyramid (75 % of the tiles live at the deepest level, where `six-base` tiles
- * are a tenth of their z12 size).
+ * pyramid (75 % of the tiles live at the deepest level, where `nsw-base` tiles
+ * are an eighth of their z12 size).
  */
 export function estimateRegionSize(
   plan: RegionTilePlan,

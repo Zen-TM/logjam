@@ -56,7 +56,7 @@ function input(
         base.scale * (map.h / 1000),
       ),
       elements: { compass: false, scaleText: false, scaleBar: false },
-      baseLayer: "six-base",
+      baseLayer: "six-topo",
       overlays: ["hillshade", "slope"],
       ...over,
     },
@@ -194,7 +194,7 @@ describe("a sheet in another region", () => {
   // reads its z17 tiles from z15, stretched.
   it("reads at its archive's top zoom, in and beside a sharpened area", () => {
     const { config } = input(
-      { scale: 15000, overlays: ["slope"] },
+      { scale: 15000, baseLayer: "six-imagery", overlays: ["slope"] },
       [],
       NZ_CENTRE,
     );
@@ -255,7 +255,7 @@ describe("rasterBaseTiles", () => {
   // Mutation: read at `geometry.zoom`, and a 1:25 000 print's labels land at
   // half the size, off a base with four times the tiles.
   it("reads a base with fixed-size labels shallower than the map image", () => {
-    const { config } = input({ baseLayer: "six-base", overlays: [] });
+    const { config } = input({ baseLayer: "osm-topo", overlays: [] });
     const geometry = printGeometry(config);
     const tiles = rasterBaseTiles(config, geometry);
     expect(geometry.zoom).toBe(16);
@@ -277,7 +277,7 @@ describe("vectorBasemap", () => {
   };
 
   it("is nothing for a raster base", () => {
-    const { config, geometry } = print("six-base", 25000);
+    const { config, geometry } = print("six-topo", 25000);
     expect(vectorBasemap(config, geometry, NSW_REGION.vector)).toBeNull();
   });
 
