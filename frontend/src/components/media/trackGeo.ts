@@ -96,6 +96,31 @@ export function parseTrackGeoJSON(
   return { type: "FeatureCollection", features };
 }
 
+/** The extent of the file's lines, which are all the map draws of it; null
+ *  when it has none. A loop, as a long track overflows `Math.min(...)`. */
+export function lineBounds(
+  collection: GeoJSON.FeatureCollection,
+): [number, number, number, number] | null {
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+  const walk = (coordinates: unknown) => {
+    if (!Array.isArray(coordinates)) return;
+    const [lng, lat] = coordinates;
+    if (typeof lng !== "number") return coordinates.forEach(walk);
+    west = Math.min(west, lng);
+    south = Math.min(south, lat);
+    east = Math.max(east, lng);
+    north = Math.max(north, lat);
+  };
+  const visit = (geometry: GeoJSON.Geometry) => {
+    if (geometry.type === "GeometryCollection")
+      geometry.geometries.forEach(visit);
+    else if (geometry.type !== "Point" && geometry.type !== "MultiPoint")
+      walk(geometry.coordinates);
+  };
+  for (const feature of collection.features) visit(feature.geometry);
+  return west <= east ? [west, south, east, north] : null;
+}
+
 /**
  * The cache key for one parsed track file on one map layer: id, stamp AND
  * colour. The colour is stamped into the features at parse time, so it has to

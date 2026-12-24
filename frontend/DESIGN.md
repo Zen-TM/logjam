@@ -177,7 +177,8 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
 - **A verb that needs a form opens the page with that verb armed**
   (`onOpenWay(way, verb)`).
 - **A file to download or a page to open is a `Row` with an `href`**, a real
-  anchor, so middle-click works.
+  anchor, so middle-click works. A route file the map can draw (a trip's) is
+  the exception: its row draws it, and Download is in its ⋯.
 
 ## 4. Kit
 

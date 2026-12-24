@@ -21,6 +21,15 @@ HTMLDialogElement.prototype.close = function close() {
   this.removeAttribute("open");
 };
 
+// jsdom has no popover either; the row's menu needs it.
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+HTMLElement.prototype.showPopover = () => {};
+HTMLElement.prototype.hidePopover = () => {};
+
 afterEach(cleanup);
 
 const track: MediaItem = {
@@ -65,7 +74,7 @@ describe("a track in the gallery is a row", () => {
     ).toBeTruthy();
   });
 
-  it("offers no menu to someone who cannot delete", () => {
+  it("offers only Download to someone who cannot delete", () => {
     render(
       <MediaGallery
         media={[track]}
@@ -75,7 +84,13 @@ describe("a track in the gallery is a row", () => {
       />,
     );
     expect(screen.getByRole("link", { name: "descent" })).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Actions for descent" }),
+    );
+    expect(screen.getAllByRole("menuitem", { hidden: true })).toHaveLength(1);
+    expect(
+      screen.getByRole("menuitem", { name: "Download", hidden: true }),
+    ).toBeTruthy();
   });
 });
 
@@ -133,5 +148,39 @@ describe("the viewer", () => {
       within(viewer).getByRole("button", { name: "Next attachment" }),
     );
     expect(within(viewer).getByRole("img", { name: "a.jpg" })).toBeTruthy();
+  });
+});
+
+// Mutations that turn these red: keep the row's href when it can draw, or
+// drop Download from a menu that has no Delete.
+describe("a track that can be drawn", () => {
+  it("is drawn by its row, and downloads from a menu without Delete", () => {
+    const onShowTrack = vi.fn();
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    render(
+      <MediaGallery
+        media={[track]}
+        variant="tracks"
+        canDelete={false}
+        onDeleted={() => {}}
+        onShowTrack={onShowTrack}
+      />,
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "descent" }));
+    expect(onShowTrack).toHaveBeenCalledWith(track);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Actions for descent" }),
+    );
+    expect(
+      screen.queryByRole("menuitem", { name: "Delete", hidden: true }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Download", hidden: true }),
+    );
+    expect(click).toHaveBeenCalledOnce();
+    click.mockRestore();
   });
 });
