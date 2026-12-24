@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   basemapHere,
   BASEMAP_CATALOG,
+  NSW_STYLE,
   serverAnswers,
   vectorBasemapIn,
   withBasemapDown,
@@ -27,13 +28,19 @@ const PROBE_TILE = { z: 13, x: 7516, y: 4911 };
  *  archive and has no third-party server to probe. */
 export const probedBasemaps = (view: LonLatBox): BasemapId[] =>
   mobileBasemaps(view).filter(
-    (id) => BASEMAP_CATALOG.find((e) => e.id === id)?.kind === "raster",
+    (id) => BASEMAP_CATALOG.find((e) => e.id === id)?.kind !== "vector",
   );
 
 function probeUrl(id: BasemapId): string {
   const entry = BASEMAP_CATALOG.find((e) => e.id === id);
-  if (entry?.kind !== "raster") throw new Error(`Unknown basemap id: ${id}`);
-  return entry.urlTemplate
+  const template =
+    entry?.kind === "raster"
+      ? entry.urlTemplate
+      : entry?.kind === "hosted-vector"
+        ? NSW_STYLE.source.tiles[0]
+        : undefined;
+  if (template === undefined) throw new Error(`Unknown basemap id: ${id}`);
+  return template
     .replace("{z}", String(PROBE_TILE.z))
     .replace("{x}", String(PROBE_TILE.x))
     .replace("{y}", String(PROBE_TILE.y));

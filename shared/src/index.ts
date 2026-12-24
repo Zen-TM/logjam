@@ -106,6 +106,7 @@ export * from "./land.js";
 export * from "./fireHistory.js";
 export * from "./coverage.js";
 export * from "./terrain.js";
+export * from "./nswStyle.js";
 export * from "./demTiles.js";
 export * from "./demSlope.js";
 export * from "./snapToPath.js";

@@ -10,7 +10,7 @@
 // The remote host is only the fallback while installing on first
 // launch or if the install fails. No user data rides these requests either way.
 import { useMemo } from "react";
-import type { ThemeTokens } from "@logjam/shared";
+import { NSW_STYLE, nswTerrainAnchor, type ThemeTokens } from "@logjam/shared";
 import type { StyleSpecification } from "@maplibre/maplibre-react-native";
 
 import { useTheme } from "../../theme";
@@ -21,18 +21,61 @@ export const BASEMAP_ASSETS_REMOTE_BASE =
 
 export type ProtomapsFlavor = "light" | "dark";
 
+/**
+ * Whether the map's style draws the NSW vector map: the resolver's answer, so
+ * it is left out offline, when another basemap stands in, and on every map
+ * showing something else.
+ */
+export function drawsNswStyle(
+  basemap: readonly { status: string; sourceType?: string }[],
+): boolean {
+  return basemap.some(
+    (r) => r.status === "ok" && r.sourceType === "hosted-vector",
+  );
+}
+
+/**
+ * The NSW style's layers by the band marker each goes under, split where the
+ * Terrain group goes in, as the Protomaps stack is (`protomapsBandMarkers`).
+ * Until the bundled fonts and sprite are on the phone it draws without the
+ * layers that need them.
+ */
+function nswBands(
+  assetsReady: boolean,
+): Record<string, typeof NSW_STYLE.layers> {
+  const at = (id: string) =>
+    NSW_STYLE.layers.findIndex((l) => l.id === nswTerrainAnchor(id));
+  const water = at("water");
+  const top = at("water_stream");
+  const drawn = (from: number, to?: number) =>
+    NSW_STYLE.layers
+      .slice(from, to)
+      .filter(
+        (l) =>
+          assetsReady || (l.type !== "symbol" && !l.paint?.["fill-pattern"]),
+      );
+  return {
+    [BAND_MARKERS.land]: drawn(0, water),
+    [BAND_MARKERS.water]: drawn(water, top),
+    [BAND_MARKERS.top]: drawn(top),
+  };
+}
+
 export function buildShellStyle(
   localAssetsBaseUrl: string | null,
   flavor: ProtomapsFlavor,
   theme: ThemeTokens,
+  nsw = false,
 ): StyleSpecification {
   const base = (localAssetsBaseUrl ?? BASEMAP_ASSETS_REMOTE_BASE).replace(
     /\/+$/,
     "",
   );
+  const bands = nsw ? nswBands(localAssetsBaseUrl != null) : {};
+  const sprite = `${base}/sprites/v4/${flavor}`;
   return {
     version: 8,
-    sources: {},
+    sources: nsw ? { [NSW_STYLE.sourceId]: NSW_STYLE.source } : {},
     layers: [
       // A background layer so the style is never empty. It is the PAGE colour,
       // and it has to be the same colour the offline shade washes with: where
@@ -43,14 +86,25 @@ export function buildShellStyle(
         type: "background",
         paint: { "background-color": theme.page },
       },
-      ...Object.values(BAND_MARKERS).map((id) => ({
-        id,
-        type: "background" as const,
-        layout: { visibility: "none" as const },
-      })),
+      ...Object.values(BAND_MARKERS).flatMap((id) => [
+        ...((bands[id] ?? []) as StyleSpecification["layers"]),
+        {
+          id,
+          type: "background" as const,
+          layout: { visibility: "none" as const },
+        },
+      ]),
     ],
     glyphs: `${base}/fonts/{fontstack}/{range}.pbf`,
-    sprite: `${base}/sprites/v4/${flavor}`,
+    // NSW's icons sit beside Protomaps' under their own prefix; only the
+    // bundled copy holds them.
+    sprite:
+      nsw && localAssetsBaseUrl != null
+        ? [
+            { id: "default", url: sprite },
+            { id: NSW_STYLE.spriteId, url: `${base}/sprites/nsw/sprite` },
+          ]
+        : sprite,
   };
 }
 
@@ -62,10 +116,11 @@ export function buildShellStyle(
 export function useShellStyle(
   localAssetsBaseUrl: string | null,
   flavor: ProtomapsFlavor,
+  nsw: boolean,
 ): StyleSpecification {
   const theme = useTheme();
   return useMemo(
-    () => buildShellStyle(localAssetsBaseUrl, flavor, theme),
-    [localAssetsBaseUrl, flavor, theme],
+    () => buildShellStyle(localAssetsBaseUrl, flavor, theme, nsw),
+    [localAssetsBaseUrl, flavor, theme, nsw],
   );
 }

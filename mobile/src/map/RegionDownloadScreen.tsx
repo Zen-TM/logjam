@@ -247,6 +247,8 @@ export function RegionDownloadScreen({
   const shellStyle = useShellStyle(
     basemapAssets.localBaseUrl,
     PROTOMAPS_FLAVOR,
+    // The preview draws only maps a save can hold.
+    false,
   );
   const mapRef = useRef<MapRef>(null);
   const framedRef = useRef(false);

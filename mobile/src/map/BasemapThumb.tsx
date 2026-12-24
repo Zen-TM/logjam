@@ -65,6 +65,10 @@ const THUMBS: Partial<Record<BasemapId, { drawable: string; asset: number }>> =
       drawable: "assets_basemapthumbs_sixbase",
       asset: require("../../assets/basemap-thumbs/six-base.png"),
     },
+    "nsw-base": {
+      drawable: "assets_basemapthumbs_nswbase",
+      asset: require("../../assets/basemap-thumbs/nsw-base.png"),
+    },
     "six-imagery": {
       drawable: "assets_basemapthumbs_siximagery",
       asset: require("../../assets/basemap-thumbs/six-imagery.png"),

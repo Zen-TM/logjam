@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   BASEMAP_CATALOG,
   BASEMAP_UNAVAILABLE_LABEL,
@@ -10,7 +10,14 @@ import { nextEnabledIndex } from "../../ui/rovingFocus";
 import { previewUrlFor, type TileLayer } from "../sidebar/panels/tilePreview";
 import classes from "./BasemapGallery.module.css";
 
-export type BaseLayer = TileLayer & { id: string; name: string };
+export type BaseLayer = TileLayer & {
+  id: string;
+  name: string;
+  /** A bundled picture, where there is no tile to preview. */
+  thumbnail?: string;
+  /** A URL whose answer says the server is up, beside a bundled picture. */
+  probe?: string;
+};
 
 // A vector basemap has no XYZ tile, so its swatch is the tile of the raster
 // rendering of the same OpenStreetMap cartography: it tracks the view like the
@@ -94,6 +101,23 @@ export default function BasemapGallery({
         return next;
       });
   };
+  const probed = layers.find((layer) => layer.probe);
+  const probe = probed?.probe;
+  const probedId = probed?.id;
+  const setDownRef = useRef(setDown);
+  useEffect(() => {
+    setDownRef.current = setDown;
+  });
+  useEffect(() => {
+    if (!probe || !probedId) return;
+    let live = true;
+    void serverAnswers(probe).then((ok) => {
+      if (live) setDownRef.current(probedId, !ok);
+    });
+    return () => {
+      live = false;
+    };
+  }, [probe, probedId]);
   const tileRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // The one tab stop: the active tile, or the first enabled one when the
   // active basemap is down (its button is disabled, so it can't take focus).
@@ -130,13 +154,15 @@ export default function BasemapGallery({
         const active = layer.id === activeLayerId;
         const vector = layer.tiles.length === 0;
         const down = isDown(layer.id);
-        const thumbnail = !mapView
-          ? null
-          : vector
-            ? lookalikeFailed
-              ? null
-              : previewUrlFor(OSM_LOOKALIKE, mapView)
-            : previewUrlFor(layer, mapView);
+        const thumbnail = layer.thumbnail
+          ? layer.thumbnail
+          : !mapView
+            ? null
+            : vector
+              ? lookalikeFailed
+                ? null
+                : previewUrlFor(OSM_LOOKALIKE, mapView)
+              : previewUrlFor(layer, mapView);
         return (
           <button
             key={layer.id}

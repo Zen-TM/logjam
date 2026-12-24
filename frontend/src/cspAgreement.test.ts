@@ -147,6 +147,7 @@ const NOT_FETCHED: Record<string, string> = {
   "www.usgs.gov": "copyright notice link in licences.ts",
   "dataspace.copernicus.eu": "licence page link in licences.ts",
   "www.spatial.nsw.gov.au": "terms link and credit",
+  "web.archive.org": "the archived copy of the SIX terms in licences.ts",
   "spatial.nsw.gov.au": "credit link",
   "data.nsw.gov.au": "credit link",
   "www.abs.gov.au": "credit link",

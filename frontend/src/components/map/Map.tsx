@@ -60,6 +60,7 @@ import {
   contourMinorFilter,
   contourSpecOf,
   nswContourStyle,
+  nswTerrainAnchor,
   layerIn,
   type Region,
   COVERAGE_HATCH_PIXEL_RATIO,
@@ -243,6 +244,7 @@ import {
 } from "./terrainRouter";
 import { messageFromError } from "../../errors/messageFromError";
 import { BASE_LAYERS } from "./baseLayers";
+import { addNswBasemap, nswGlyphUrl, setNswVisibility } from "./nswBasemap";
 import {
   BASEMAP_CATALOG,
   BASEMAP_FAIL_AFTER,
@@ -1153,6 +1155,10 @@ function Map({
       touchPitch: false, // pinch-rotate is enough for 3D; touch-pitch is a nuisance
       maxPitch: 0,
       attributionControl: false,
+      transformRequest: (url) => {
+        const nsw = nswGlyphUrl(url, window.location.origin);
+        return nsw ? { url: nsw } : undefined;
+      },
     });
 
     // Zoom, compass and locate are MapChrome's buttons over the map, driving it
@@ -1296,6 +1302,10 @@ function Map({
             window.location.origin,
           );
           addProtomapsBasemap(map, visibility, archive);
+          return;
+        }
+        if (layer.kind === "hosted-vector") {
+          addNswBasemap(map, visibility, window.location.origin);
           return;
         }
         map.addSource(layer.id, {
@@ -2869,6 +2879,10 @@ function Map({
         }
         return;
       }
+      if (layer.kind === "hosted-vector") {
+        setNswVisibility(map, visibility);
+        return;
+      }
       map.setLayoutProperty(layer.id, "visibility", visibility);
     });
   }, [activeLayerId, mapLoaded]);
@@ -2977,13 +2991,20 @@ function Map({
 
     // Skip if the layer set is unchanged (avoids flicker from
     // new array references with identical contents).
-    // Over the vector basemap the Terrain group goes inside it, under its roads
+    // Over a vector basemap the Terrain group goes inside it, under its roads
     // and labels (shared TERRAIN_BASEMAP_ANCHORS). Every other topo layer, and
     // the group over a raster basemap, stacks over the basemap, under the routes.
-    const inBasemap =
-      BASE_LAYERS.find((b) => b.id === activeLayerId)?.kind === "vector";
+    const kind = BASE_LAYERS.find((b) => b.id === activeLayerId)?.kind;
+    const anchorId =
+      kind === "vector"
+        ? (id: string) => PROTOMAPS_LAYER_PREFIX + id
+        : kind === "hosted-vector"
+          ? nswTerrainAnchor
+          : null;
     const topoKey =
-      layers.map((l) => `${l.id}:${l.pmtilesUrl}`).join("|") + "::" + inBasemap;
+      layers.map((l) => `${l.id}:${l.pmtilesUrl}`).join("|") +
+      "::" +
+      (anchorId ? kind : "over");
     if (topoKey === prevTopoKeyRef.current) return;
     prevTopoKeyRef.current = topoKey;
 
@@ -3309,7 +3330,7 @@ function Map({
       map,
       layers.map(({ id }) => ownedLayerIds(id)),
     );
-    if (inBasemap)
+    if (anchorId)
       moveTerrainIntoBasemap(
         map,
         Object.fromEntries(
@@ -3320,7 +3341,7 @@ function Map({
               .flatMap(({ id }) => ownedLayerIds(id)),
           ]),
         ) as Record<TerrainLayerKey, string[]>,
-        PROTOMAPS_LAYER_PREFIX,
+        anchorId,
       );
   }, [topoLayers, region, mapLoaded, activeLayerId]);
 
