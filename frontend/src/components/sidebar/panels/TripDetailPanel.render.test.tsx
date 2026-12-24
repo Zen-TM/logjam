@@ -13,7 +13,7 @@ import {
   gaugeLatestPath,
   routeTripFile,
 } from "@logjam/shared";
-import type { TTripLog } from "../../../placeUtils";
+import { getTripLog, type TTripLog } from "../../../placeUtils";
 import TripDetailPanel from "./TripDetailPanel";
 import { uploadTripTrack } from "../../dialogs/tripWayModel";
 
@@ -30,6 +30,11 @@ vi.mock("../../../placeUtils", async (importOriginal) => ({
   }),
   useStandaloneFiles: () => ({ files: [], loaded: true, error: null }),
 }));
+vi.mock("../../dialogs/TripLogDialog", () => ({
+  default: ({ onClose }: { onClose: () => void }) => (
+    <button onClick={onClose}>Close the form</button>
+  ),
+}));
 vi.mock("../../dialogs/tripWayModel", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../dialogs/tripWayModel")>()),
   uploadTripTrack: vi.fn(async () => ({
@@ -42,7 +47,8 @@ vi.mock("../../dialogs/tripWayModel", async (importOriginal) => ({
   })),
 }));
 
-// jsdom has no matchMedia, ResizeObserver, scrollIntoView or modal <dialog>.
+// jsdom has no matchMedia, ResizeObserver, scrollIntoView, popover or modal
+// <dialog>.
 beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
@@ -58,6 +64,8 @@ beforeEach(() => {
     removeEventListener() {},
   }));
   Element.prototype.scrollIntoView = () => {};
+  HTMLElement.prototype.showPopover = () => {};
+  HTMLElement.prototype.hidePopover = () => {};
 });
 
 afterEach(() => {
@@ -222,6 +230,20 @@ describe("the trip panel's Add a way", () => {
       screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
     );
     expect(screen.getByText(ADD_WAY.copy.alreadyOnTrip)).toBeTruthy();
+  });
+
+  // The form adds and removes files at once, whether or not it is saved.
+  // Mutation: only close the form in onClose, and a way added there is still
+  // offered here.
+  it("reads the trip's files again when the edit form closes unsaved", async () => {
+    render(panel(true));
+    await act(async () => {});
+    const reads = vi.mocked(getTripLog).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: /^Actions/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Edit/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Close the form" }));
+    await act(async () => {});
+    expect(vi.mocked(getTripLog).mock.calls.length).toBe(reads + 1);
   });
 
   // Mutation: close the dialog from a source's list, or leave the title alone.

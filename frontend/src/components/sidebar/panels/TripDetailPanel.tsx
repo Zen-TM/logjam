@@ -112,14 +112,14 @@ function TripDetailPanel({
 
   // The trip's media, with fresh presigned URLs: the row this page was opened
   // from comes from a list that does not carry any.
-  // Another trip shows its files loading, and no trip empties them, during
+  // Another trip empties the last one's files and shows its own loading, during
   // render; the effect fetches.
   const tripLogId = tripLog?.id ?? null;
   const [mediaFor, setMediaFor] = useState<string | null>(null);
   if (tripLogId !== mediaFor) {
     setMediaFor(tripLogId);
-    if (tripLogId === null) setMedia([]);
-    else setMediaLoading(true);
+    setMedia([]);
+    if (tripLogId !== null) setMediaLoading(true);
   }
   // The trip on screen now: an answer or an upload for one already left must
   // not land on the next.
@@ -445,10 +445,13 @@ function TripDetailPanel({
       {editing && (
         <TripLogDialog
           open={!pickingCoords}
-          onClose={() => setEditing(false)}
+          onClose={() => {
+            setEditing(false);
+            // The form adds and removes files at once, saved or not.
+            loadMedia(trip.id);
+          }}
           onSaved={(saved) => {
             setEditing(false);
-            loadMedia(trip.id);
             onRefetchTripLogs(saved);
           }}
           places={places}
