@@ -6210,7 +6210,11 @@ export function MapScreen({
         onTopChange={clearPlanPinSheet}
         online={connectivity === "online"}
         // Opened from a way's sheet: Back returns there.
-        onBack={planWayId ? () => setPlanPlaceId(null) : undefined}
+        onBack={
+          planOnMap?.routes.some((route) => route.id === planWayId)
+            ? () => setPlanPlaceId(null)
+            : undefined
+        }
         onClose={() => {
           setPlanPlaceId(null);
           setPlanWayId(null);

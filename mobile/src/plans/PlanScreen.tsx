@@ -999,7 +999,11 @@ function Items({
         place={plan.places.find((each) => each.id === placeId) ?? null}
         online={online}
         // Opened from a way's sheet: Back returns there.
-        onBack={wayId ? () => setPlaceId(null) : undefined}
+        onBack={
+          plan.routes.some((each) => each.id === wayId)
+            ? () => setPlaceId(null)
+            : undefined
+        }
         onClose={() => {
           setPlaceId(null);
           setWayId(null);
