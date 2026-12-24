@@ -206,13 +206,13 @@ export function stackTopoLayers(
 /**
  * Over the vector basemap, moves the Terrain group (`layerIds`, each key's
  * layers bottom first) out of the topo band and into the basemap, under its
- * roads and labels. `prefix` is what Map.tsx puts before a Protomaps id.
+ * roads and labels. `anchorId` turns a Protomaps id into the map's.
  */
 export function moveTerrainIntoBasemap(
   map: { moveLayer(id: string, beforeId?: string): unknown },
   layerIds: Readonly<Record<TerrainLayerKey, readonly string[]>>,
-  prefix: string,
+  anchorId: (protomapsLayerId: string) => string,
 ): void {
-  for (const [lid, before] of terrainBeforeIds(layerIds, (id) => prefix + id))
+  for (const [lid, before] of terrainBeforeIds(layerIds, anchorId))
     map.moveLayer(lid, before);
 }

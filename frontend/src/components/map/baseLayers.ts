@@ -1,11 +1,13 @@
 import {
   LISTED_BASEMAPS,
   basemapHere,
+  basemapProbeUrl,
   offeredBasemaps,
   vectorBasemapIn,
   type BasemapCatalogEntry,
   type LonLatBox,
 } from "@logjam/shared";
+import nswThumb from "./nswThumb.png";
 
 // Derived from the canonical shared basemap catalog —
 // same ids, order, URLs, and zoom caps as before the consolidation. The
@@ -14,7 +16,8 @@ import {
 //
 // `kind` rides along because the two entry kinds are not interchangeable
 // downstream: a raster entry is an XYZ template, the vector entry a PMTiles
-// archive drawn from its style.
+// archive drawn from its style, a hosted-vector entry a provider's vector
+// tiles drawn from ours.
 const toBaseLayer = (entry: BasemapCatalogEntry) => ({
   id: entry.id,
   name: entry.name,
@@ -24,6 +27,12 @@ const toBaseLayer = (entry: BasemapCatalogEntry) => ({
   tiles: entry.kind === "raster" ? [entry.urlTemplate] : [],
   maxzoom: entry.displayMaxZoom,
   attribution: entry.attributionHtml,
+  // A hosted-vector entry has no raster tile to show, so its picture is
+  // bundled, and its server is asked directly whether it is up.
+  ...(entry.kind === "hosted-vector" && {
+    thumbnail: nswThumb,
+    probe: basemapProbeUrl(entry.id),
+  }),
 });
 
 /** The gallery's basemaps for the ground a map shows (ADR 0051). */

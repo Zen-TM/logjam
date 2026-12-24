@@ -17,7 +17,7 @@ import {
   printableBaseLayersFor,
   seedBaseLayer,
   sheetBox,
-  UNPRINTABLE_NOTE,
+  unprintableNote,
 } from "./geoPdfBaseLayer";
 import {
   contoursPrintedHere,
@@ -334,6 +334,7 @@ function GeoPdfDialog({
     () => sheetBox(extentValid ? extentState : null, mapCenter),
     [extentValid, extentState, mapCenter],
   );
+  const policyNote = unprintableNote(groundBox);
   const selectedBaseLayer = useMemo(
     () => baseLayerHere(pickedBaseLayer, groundBox),
     [pickedBaseLayer, groundBox],
@@ -1409,9 +1410,7 @@ function GeoPdfDialog({
                     mapView={mapCenter ?? null}
                     oneRow
                   />
-                  {UNPRINTABLE_NOTE && (
-                    <p className={classes.note}>{UNPRINTABLE_NOTE}</p>
-                  )}
+                  {policyNote && <p className={classes.note}>{policyNote}</p>}
                 </div>
                 <ChipPicker
                   label={MAP_TERRAIN.title}
