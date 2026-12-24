@@ -97,9 +97,9 @@ export function MediaStrip({
   /** Routed to the same channel, for the one line a successful pick leaves. */
   onAdded: (message: string) => void;
   /**
-   * Show a route attachment on the map. Given for `kind="track"`, a tap opens
-   * the map rather than the viewer — a line on a basemap is the only useful way
-   * to read a GPX, and a full-screen "open it elsewhere" page is a dead end.
+   * Show a route attachment on the map: what a tap on a `kind="track"` tile
+   * does, never the viewer — a line on a basemap is the only useful way to read
+   * a GPX. Absent where leaving for the map would lose a form.
    */
   onShowRoute?: (item: MirrorMedia) => void;
   /** No add tile: a form adds with its own staged section. */
@@ -217,10 +217,10 @@ export function MediaStrip({
             <AttachmentTile
               key={item.id}
               item={item}
-              onPress={() =>
-                kind === "track" && onShowRoute
-                  ? onShowRoute(item)
-                  : setViewerIndex(itemIndex)
+              onPress={
+                kind === "media"
+                  ? () => setViewerIndex(itemIndex)
+                  : onShowRoute && (() => onShowRoute(item))
               }
               onLongPress={
                 offers.remove ? () => void confirmDelete(item) : undefined
@@ -291,7 +291,7 @@ function AttachmentTile({
 }: {
   item: MirrorMedia;
   online: boolean;
-  onPress: () => void;
+  onPress?: () => void;
   onLongPress?: () => void;
 }) {
   const theme = useTheme();

@@ -20,7 +20,7 @@ import {
 } from "../sync/mediaUpload";
 import type { MirrorMedia, MirrorRoute } from "../sync/mirrorStore";
 import { updateRouteLocal } from "../sync/outbox";
-import { occupantKind } from "./routeSlot";
+import { slotFileVerb } from "./routeSlot";
 import { makeStyles, muted, useHues } from "../theme";
 import { Button, confirm, IconButton, Row } from "../ui";
 
@@ -114,7 +114,7 @@ export function PlaceRouteSlot({
               // An import or a recording is the user's own file, so it comes
               // off the place and stays; a file uploaded onto the place can
               // only be deleted.
-              occupantKind({ kind: "file", media: slot.file }) === "file" ? (
+              slotFileVerb(slot.file) === "unlink" ? (
                 <IconButton
                   icon="unlink"
                   accessibilityLabel={t`Unlink from this place`}

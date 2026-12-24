@@ -74,6 +74,7 @@ import {
 } from "../sync/useSyncQueries";
 import { PlaceRouteSlot } from "./PlaceRouteSlot";
 import { MediaStrip } from "../media/MediaStrip";
+import { useConnectivity } from "../map/connectivity";
 import { placeTypeGlyph } from "./placeTypeIcon";
 import {
   BottomSheet,
@@ -227,6 +228,7 @@ export function PlaceEditSheet({
   const { staged, setStaged } = media;
   // What an existing place already holds, for its sections and for what a new
   // way would displace.
+  const online = useConnectivity() === "online";
   const attachments = useMirrorMedia("place", place?.id ?? "").data ?? [];
   const routes = useMirrorRoutes().data ?? [];
   const { defs: customFieldDefs, setDefs: setCustomFieldDefs } =
@@ -619,6 +621,7 @@ export function PlaceEditSheet({
         {place ? (
           <MediaStrip
             kind="media"
+            online={online}
             noAdd
             linkedType="place"
             linkedId={place.id}
@@ -638,6 +641,7 @@ export function PlaceEditSheet({
           routes={routes}
           attachments={attachments}
           emptyHint={PLACE_PAGE.copy.routeEmpty}
+          online={online}
           onAddWay={() => media.stepOutTo("way")}
           onDone={onSaved}
           onError={setFormError}
