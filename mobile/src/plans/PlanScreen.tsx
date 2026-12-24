@@ -1013,7 +1013,7 @@ function Items({
       <PlanWaySheet
         planId={plan.id}
         route={
-          placeId
+          plan.places.some((each) => each.id === placeId)
             ? null
             : (plan.routes.find((each) => each.id === wayId) ?? null)
         }
