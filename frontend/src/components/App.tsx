@@ -1286,6 +1286,8 @@ function App() {
   const {
     openPicker: openWayImportPicker,
     input: wayImportInput,
+    importFile: importWayFile,
+    importRunning: wayImportRunning,
     importFromPlaces,
   } = useWayImport(
     () => {
@@ -2634,6 +2636,8 @@ function App() {
               onAddPlace={() => setShowAdd(true)}
               onOpenUnifiedImport={() => setShowUnifiedImport(true)}
               onImportWay={openWayImportPicker}
+              onImportFile={importWayFile}
+              importRunning={wayImportRunning}
               onSharePlaces={(ids) => openSelection(ids, "share")}
               onExportPlaces={(ids) => openSelection(ids, "export")}
               onMakeMap={makeMap}
