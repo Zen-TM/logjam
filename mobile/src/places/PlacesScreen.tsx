@@ -180,12 +180,16 @@ const mapViewNow = () =>
 export function PlacesScreen({
   onOpenPlace,
   onShowOnMap,
+  onNavigateTo,
   onPickPoint,
   onPickArea,
+  onDrawRoute,
 }: {
   onOpenPlace: (place: MirrorPlace) => void;
   /** Focuses the map on one place (a tight bbox around its point). */
   onShowOnMap: (place: MirrorPlace) => void;
+  /** Point the map's distance and bearing at this place. */
+  onNavigateTo: (place: MirrorPlace) => void;
   /**
    * Open the full-screen point picker, starting on `from` if the form already
    * holds a coordinate. It hands its answer back through `pickedPoint.ts`,
@@ -198,6 +202,8 @@ export function PlacesScreen({
    * params — a drawn region of places does not go into navigation state.
    */
   onPickArea: () => void;
+  /** Arm the map's pen for a place edited from this list. */
+  onDrawRoute: (placeId: string) => void;
 }) {
   const theme = useTheme();
   const heroCollapse = useHeroCollapse();
@@ -936,6 +942,7 @@ export function PlacesScreen({
         onClose={closeMenu}
         onOpenPlace={onOpenPlace}
         onShowOnMap={onShowOnMap}
+        onNavigateTo={onNavigateTo}
         onLogTrip={setLoggingFor}
         onEdit={startEditing}
         onInfo={info}
@@ -1015,6 +1022,7 @@ export function PlacesScreen({
         pickedCoords={pickedCoords}
         resuming={resumingEdit}
         mapView={mapViewNow()}
+        onDrawRoute={onDrawRoute}
         onClose={() => {
           setEditing(null);
           // The round trip is over: the next open seeds from scratch again.

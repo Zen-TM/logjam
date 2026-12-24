@@ -7,22 +7,26 @@ import { Text } from "react-native";
 import {
   abandonConfirm,
   ITEM_ATTR,
+  itemSourcesError,
   newPlaceFieldDefs,
   messageFromError,
   newPlaceWords,
   PLACE_FORM,
   retypePlaceWords,
   sameValue,
+  sourceWords,
   SYSTEM_PLACE_TYPE_IDS,
   SYSTEM_PLACE_TYPES,
   t,
   TRIP_PLAN_PAGE,
   pointBox,
+  wordSources,
   type ItemWords,
 } from "@logjam/shared";
 
 import { unavailableReasonText } from "../auth/capabilities";
 import { placeTypeGlyph } from "../places/placeTypeIcon";
+import { SourceFields } from "../places/SourceFields";
 import { makeStyles, muted } from "../theme";
 import {
   BottomSheet,
@@ -83,6 +87,7 @@ export function PlanNewPlaceSheet({
     }
   }
   const defs = newPlaceFieldDefs(typeId, values);
+  const sourcesError = asked ? itemSourcesError(values) : null;
   const reference = at ? pointBox(at.longitude, at.latitude) : null;
   const dirty = at != null && !sameValue(values, newPlaceWords(typeId, at));
 
@@ -175,6 +180,17 @@ export function PlanNewPlaceSheet({
             onPickDate={setDateKey}
             reference={reference}
             asked={asked}
+          />
+          <SourceFields
+            rows={wordSources(values)}
+            error={
+              sourcesError && {
+                index: sourcesError.index,
+                message: sourcesError.error,
+                field: sourcesError.field,
+              }
+            }
+            onChange={(rows) => set(sourceWords(rows))}
           />
         </FormStack>
       )}

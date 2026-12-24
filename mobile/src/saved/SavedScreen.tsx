@@ -48,6 +48,8 @@ import {
   SHARPENED_SOURCE_PREFIX,
   TOPO_LAYERS,
   formatDistanceM,
+  recordedFileLabel,
+  recordedLabel,
   mediaDisplayName,
   routeLengthM,
   messageFromError,
@@ -409,6 +411,7 @@ type SavedItem = {
    * opposed to `undefined`, which means "the key is the id".
    */
   syncEntityId?: string | null;
+  recorded?: AssetActions["recorded"];
   /** Recovery/primary inline action shown left of the overflow button. */
   inlineAction?: { icon: "refresh"; label: string; onPress: () => void };
   /** False when the asset has no geographic extent to fly to. */
@@ -1361,7 +1364,12 @@ export function SavedScreen({
         key: track.id,
         category: "track",
         title: track.name,
-        subtitle: t`${formatDistanceM(track.distanceM)} · recorded ${formatDay(track.startedAt)}`,
+        subtitle: [
+          formatDistanceM(track.distanceM),
+          recordedLabel(track.startedAt),
+        ]
+          .filter(Boolean)
+          .join(" · "),
         // Tracks are DB rows, not files — they carry no meaningful on-disk
         // size, so they stay out of the capacity meter.
         sizeBytes: 0,
@@ -1392,9 +1400,14 @@ export function SavedScreen({
         category: "track",
         title: mediaDisplayName(file),
         subtitle:
-          file.metadata.distanceM != null && file.metadata.startedAt
-            ? t`${formatDistanceM(file.metadata.distanceM)} · recorded ${formatDay(file.metadata.startedAt)}`
-            : t`Recorded on another device`,
+          [
+            file.metadata.distanceM != null
+              ? formatDistanceM(file.metadata.distanceM)
+              : null,
+            recordedFileLabel(file),
+          ]
+            .filter(Boolean)
+            .join(" · ") || t`Recorded on another device`,
         sizeBytes: file.fileSizeBytes ?? 0,
         ...remoteTrackActions(file, loggedTrackIds),
       });
@@ -2458,6 +2471,9 @@ export function SavedScreen({
             sharePanel.body
           ) : (
             <>
+              {menuItem.recorded ? (
+                <Text style={styles.note}>{menuItem.recorded}</Text>
+              ) : null}
               {menuItem.locatable ? (
                 <Row
                   title={wayVerbLabel("show", "gps")}
@@ -2919,6 +2935,7 @@ const useStyles = makeStyles((theme, textRole) => ({
   // occupies exactly what it replaced and the row cannot resize on selection.
   size: { ...textRole.caption, color: theme.textMuted },
   sheetBody: { gap: spacing(1) },
+  note: { ...muted(theme, textRole.detail) },
   // Same treatment as the map's waypoint sheet hint: a footnote above the
   // verbs, not a warning.
   // Small and honest: the constraint is real, but it is a footnote to the

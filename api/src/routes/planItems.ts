@@ -22,6 +22,7 @@ import {
   PLAN_DOCUMENT_MAX_BYTES,
   planDocumentKind,
   say,
+  SOURCES_FIELD_KEY,
   tripPlanChangedSentence,
   validateRoutePayload,
   type TripPlanItemAdd,
@@ -33,6 +34,7 @@ import prisma from "../services/prisma";
 import { accepted, AppError, malformed } from "../middleware/errorHandler";
 import { s3 } from "../services/awsClients";
 import { getParam } from "../lib/getParam";
+import { refuseSources } from "../lib/placeSources";
 import { resolveUser } from "../lib/resolveUser";
 import {
   canChangeItem,
@@ -113,10 +115,12 @@ async function refuseNewItem(input: TripPlanItemAdd): Promise<void> {
   const defs = await defsForPlaceType(null, place.placeTypeId);
   if (
     Object.keys(place.fieldValues ?? {}).some(
-      (key) => !defs.some((def) => def.key === key),
+      (key) =>
+        key !== SOURCES_FIELD_KEY && !defs.some((def) => def.key === key),
     )
   )
     throw malformed("a field isn't one of the type's attributes");
+  refuseSources(place.fieldValues);
   const refusal =
     placePayloadRefusal(place, { requireCoords: true, defs }) ??
     validatePlaceTextFields(place);
@@ -423,8 +427,16 @@ async function editPlace(
   const defs = await defsForPlaceType(null, placeTypeId);
   // fieldValues is a pair per attribute written, each compared on its own.
   const valuePairs = Object.entries(edit.fieldValues ?? {});
-  if (valuePairs.some(([key]) => !defs.some((def) => def.key === key)))
+  if (
+    valuePairs.some(
+      ([key]) =>
+        key !== SOURCES_FIELD_KEY && !defs.some((def) => def.key === key),
+    )
+  )
     throw malformed("a field can't be edited");
+  refuseSources({
+    [SOURCES_FIELD_KEY]: edit.fieldValues?.[SOURCES_FIELD_KEY]?.to,
+  });
   const position = edit.position?.to;
   const payload = {
     name: edit.name?.to,

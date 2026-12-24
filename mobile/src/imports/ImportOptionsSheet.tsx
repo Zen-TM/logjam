@@ -130,6 +130,7 @@ export function ImportOptionsSheet({
   const placePicker = usePlacePicker({
     source: "import",
     active: attaching,
+    currentPlaceId: imported?.linkedPlaceId ?? null,
     attach: async (placeId, _placeName, replaces) => {
       if (!actions?.attachToPlace)
         throw new Error("This import has no original file.");

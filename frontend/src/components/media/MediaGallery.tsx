@@ -8,6 +8,7 @@ import {
 import { deleteMedia } from "../../placeUtils";
 import { messageFromError } from "../../errors/messageFromError";
 import ConfirmDialog from "../dialogs/ConfirmDialog";
+import { deleteFileConfirm } from "./mediaFiles";
 import Lightbox from "./Lightbox";
 import TrackIcon from "./TrackIcon";
 import classes from "./MediaGallery.module.css";
@@ -186,14 +187,7 @@ export default function MediaGallery({
 
       <ConfirmDialog
         open={pendingDelete != null}
-        copy={
-          pendingDelete && {
-            confirmTitle: t`Delete ${pendingDelete.filename}?`,
-            confirmBody: t`The file is deleted and can't be brought back.`,
-            confirmLabel: t`Delete`,
-            tone: "destructive",
-          }
-        }
+        copy={pendingDelete && deleteFileConfirm(pendingDelete.filename)}
         busy={deletingId === pendingDelete?.id}
         onConfirm={() => pendingDelete && void handleDelete(pendingDelete.id)}
         onClose={() => setPendingDelete(null)}

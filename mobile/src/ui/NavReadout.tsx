@@ -80,7 +80,7 @@ export function NavReadout({
 
   return (
     <View style={styles.card}>
-      <View style={styles.top}>
+      <View style={styles.text}>
         {/* Its own focus target, so the X stays a button of its own. */}
         <View
           accessible
@@ -95,22 +95,25 @@ export function NavReadout({
           </Text>
           <Text style={figure}>{f.bearing}</Text>
         </View>
-        <IconButton
-          icon="close"
-          size={16}
-          accessibilityLabel={t`Stop navigating`}
-          onPress={onStop}
-        />
+        <Text style={styles.name} numberOfLines={2}>
+          {second}
+        </Text>
       </View>
-      <Text style={styles.name} numberOfLines={2}>
-        {second}
-      </Text>
+      <IconButton
+        icon="close"
+        size={24}
+        accessibilityLabel={t`Stop navigating`}
+        onPress={onStop}
+      />
     </View>
   );
 }
 
 const useStyles = makeStyles((theme, textRole) => ({
   card: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing(1.5),
     alignSelf: "stretch",
     backgroundColor: theme.card,
     borderRadius: radius.lg,
@@ -119,9 +122,8 @@ const useStyles = makeStyles((theme, textRole) => ({
     paddingHorizontal: spacing(1.5),
     paddingVertical: spacing(1),
   },
-  top: { flexDirection: "row", alignItems: "center", gap: spacing(1.5) },
+  text: { flex: 1 },
   figures: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing(1.5),

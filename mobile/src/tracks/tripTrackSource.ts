@@ -21,6 +21,9 @@ import { listTrackPoints, type Track } from "./tracksDb";
  */
 export type TripTrackSource = {
   name: string;
+  /** What a trip's copy of it names, so it is not offered twice
+   *  (`isWayOnTrip`). A recording with no account file yet has a local key. */
+  sourceMediaId: string;
   /** ISO 8601, or null where the track does not say. */
   startedAt: string | null;
   /** The bytes are not on this phone, so attaching needs a connection. */
@@ -37,6 +40,7 @@ export type TripTrackSource = {
 export function recordedTrackSource(track: Track): TripTrackSource {
   return {
     name: track.name,
+    sourceMediaId: track.mediaId ?? `track:${track.id}`,
     startedAt: track.startedAt,
     needsConnection: false,
     attach: (tripId) => attachRecordedTrack("tripLog", tripId, track),
@@ -60,6 +64,7 @@ export function syncedTrackSource(
 ): TripTrackSource {
   return {
     name: file.title,
+    sourceMediaId: file.id,
     startedAt: file.metadata.startedAt ?? null,
     needsConnection: file.localDisplayPath === null,
     attach: async (tripId) => {

@@ -70,6 +70,8 @@ export type VectorImport = {
   positionCount: number;
   sizeBytes: number;
   createdAt: string;
+  /** The place this file is the route of, if any. */
+  linkedPlaceId: string | null;
   /** True while the upload has not completed — the row exists only here so far. */
   pendingUpload: boolean;
 };
@@ -134,6 +136,7 @@ function join(
     positionCount: media.metadata.positionCount ?? 0,
     sizeBytes: media.fileSizeBytes ?? 0,
     createdAt: media.createdAt,
+    linkedPlaceId: media.linkedType === "place" ? media.linkedId : null,
     pendingUpload: media.syncState === "pendingUpload",
   };
 }

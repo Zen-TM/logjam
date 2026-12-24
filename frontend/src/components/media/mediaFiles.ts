@@ -6,7 +6,9 @@ import {
   MEDIA_EXTENSION_BY_MIME,
   TRACK_MIME_TYPES,
   mediaCategory,
+  type ConfirmCopy,
   type MediaCategory,
+  t,
 } from "@logjam/shared";
 
 const THUMBNAIL_MAX_PX = 400;
@@ -125,4 +127,14 @@ function videoThumbnail(file: File): Promise<Blob> {
     };
     video.src = url;
   });
+}
+
+/** What deleting an uploaded file asks first, wherever it is pressed. */
+export function deleteFileConfirm(filename: string): ConfirmCopy {
+  return {
+    confirmTitle: t`Delete ${filename}?`,
+    confirmBody: t`The file is deleted and can't be brought back.`,
+    confirmLabel: t`Delete`,
+    tone: "destructive",
+  };
 }
