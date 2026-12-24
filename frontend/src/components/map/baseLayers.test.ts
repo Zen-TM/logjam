@@ -17,6 +17,7 @@ describe("baseLayersFor", () => {
       "osm-cycle",
       "six-topo",
       "six-base",
+      "nsw-base",
       "six-imagery",
     ]);
   });

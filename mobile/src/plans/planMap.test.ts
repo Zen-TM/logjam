@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   isPlanPin,
+  isPlanWay,
+  pressedLine,
+  pressedPinId,
   planBbox,
   planMapSaved,
   mutedFeatures,
@@ -126,5 +129,42 @@ describe("mutedFeatures", () => {
       muted: true,
     });
     expect(fc.features[0].properties).toEqual({ id: "a" });
+  });
+});
+
+describe("a press on the map with a plan shown", () => {
+  const plan = {
+    places: [{ id: "p1" }],
+    routes: [{ id: "r1" }],
+  } as unknown as Parameters<typeof isPlanPin>[0] &
+    Parameters<typeof planBbox>[0];
+  const feature = (properties: object): GeoJSON.Feature => ({
+    type: "Feature",
+    properties,
+    geometry: { type: "Point", coordinates: [0, 0] },
+  });
+
+  // Mutation: take the first feature on the spot, and the user's own pin keeps
+  // the plan's copy from ever opening.
+  it("takes the plan's pin over the user's own on one spot", () => {
+    const own = feature({ id: "mine" });
+    expect(pressedPinId(plan, [own, feature({ id: "p1" })])).toBe("p1");
+    expect(pressedPinId(plan, [own])).toBe("mine");
+    expect(pressedPinId(null, [])).toBeNull();
+  });
+
+  // Mutation: call no line a plan's, and a plan's way opens the user's options.
+  it("tells the plan's way from the user's", () => {
+    expect(isPlanWay(plan?.routes, "r1")).toBe(true);
+    expect(isPlanWay(plan?.routes, "mine")).toBe(false);
+    expect(isPlanWay(null, "r1")).toBe(false);
+  });
+
+  // Mutation: take the first line, and a muted one of the user's wins.
+  it("takes the plan's line over the user's own under it", () => {
+    const own = feature({ routeId: "mine", muted: true });
+    const planned = feature({ routeId: "r1" });
+    expect(pressedLine([own, planned])).toBe(planned);
+    expect(pressedLine([own])).toBe(own);
   });
 });

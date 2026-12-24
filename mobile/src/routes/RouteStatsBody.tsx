@@ -31,7 +31,11 @@ import { ProfileChart, StatGrid } from "../ui";
 import { useElevationProfile } from "../map/useElevationProfile";
 import type { MirrorRoute } from "../sync/mirrorStore";
 
-export function RouteStatsBody({ route }: { route: MirrorRoute }) {
+export function RouteStatsBody({
+  route,
+}: {
+  route: Pick<MirrorRoute, "points" | "color">;
+}) {
   const styles = useStyles();
 
   const { profile, loading } = useElevationProfile([route.points]);

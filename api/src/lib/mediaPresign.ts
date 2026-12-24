@@ -5,6 +5,7 @@ import { getEnv } from "./env";
 import {
   isMediaOrigin,
   mediaCategory,
+  PDF_MIME_TYPE,
   readMediaMetadata,
   type MediaItem,
   type MediaLinkedType,
@@ -48,9 +49,30 @@ export function visibleSourceMediaId(row: {
   return row.linkedType === "tripLog" ? row.sourceMediaId : null;
 }
 
-async function presignGet(
+/**
+ * A forced download under `filename`. S3 refuses a header outside ISO-8859-1,
+ * so the plain name is ASCII and the real one goes in RFC 5987's `filename*`,
+ * which every supported browser prefers.
+ */
+function attachmentHeader(filename: string): string {
+  // Strip quotes (close the filename token) and control chars incl. CR/LF.
+  // No proven injection path: this value is a SIGNED query param on a
+  // presigned URL (the AWS SDK url-encodes it, so raw CR/LF become %0D%0A
+  // and S3 — not this API — emits the eventual header). The control-char
+  // strip is belt-and-braces hardening, not a fix for a reachable bug.
+  const clean = filename.replace(/["\x00-\x1f]/g, "");
+  const ascii = clean.replace(/[^\x20-\x7e]/g, "_");
+  if (ascii === clean) return `attachment; filename="${clean}"`;
+  // A lone surrogate would make encodeURIComponent throw.
+  const encoded = encodeURIComponent(
+    clean.replace(/\p{Surrogate}/gu, "_"),
+  ).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
+export async function presignGet(
   key: string,
-  opts?: { downloadFilename?: string },
+  opts?: { downloadFilename?: string; contentType?: string },
 ): Promise<string> {
   return getSignedUrl(
     s3,
@@ -58,13 +80,9 @@ async function presignGet(
       Bucket: MEDIA_BUCKET,
       Key: key,
       ...(opts?.downloadFilename && {
-        // Strip quotes (close the filename token) and control chars incl. CR/LF.
-        // No proven injection path: this value is a SIGNED query param on a
-        // presigned URL (the AWS SDK url-encodes it, so raw CR/LF become %0D%0A
-        // and S3 — not this API — emits the eventual header). The control-char
-        // strip is belt-and-braces hardening, not a fix for a reachable bug.
-        ResponseContentDisposition: `attachment; filename="${opts.downloadFilename.replace(/["\x00-\x1f]/g, "")}"`,
+        ResponseContentDisposition: attachmentHeader(opts.downloadFilename),
       }),
+      ...(opts?.contentType && { ResponseContentType: opts.contentType }),
     }),
     { expiresIn: MEDIA_PRESIGN_TTL_SECONDS },
   );
@@ -72,12 +90,17 @@ async function presignGet(
 
 // Maps a Media row to the client DTO, minting fresh presigned URLs. Track files
 // (no thumbnail) force a download with their original filename; images/videos
-// load inline.
+// load inline. So does a plan's PDF, which opens in a tab of its own: its type
+// is ours, since the uploader's PUT may have stored it as a web page.
 export async function toMediaItem(row: MediaRow): Promise<MediaItem> {
   const category = mediaCategory(row.mediaType);
   const displayUrl = await presignGet(
     row.s3KeyDisplay,
-    category === "track" ? { downloadFilename: row.filename } : undefined,
+    category === "track"
+      ? { downloadFilename: row.filename }
+      : row.mediaType === PDF_MIME_TYPE
+        ? { contentType: PDF_MIME_TYPE }
+        : undefined,
   );
   const thumbnailUrl = row.s3KeyThumbnail
     ? await presignGet(row.s3KeyThumbnail)

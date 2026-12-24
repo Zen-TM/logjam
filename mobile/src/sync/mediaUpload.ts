@@ -9,6 +9,7 @@
 // (allowBackup=false), never logged. The three-phase flow reuses the same
 // authed endpoints + anti-oracle as the web client.
 import * as Crypto from "expo-crypto";
+import { File } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { getThumbnailAsync } from "expo-video-thumbnails";
@@ -17,6 +18,7 @@ import {
   isUuidV4,
   mediaCategory,
   MEDIA_EXTENSION_BY_MIME,
+  stripPhotoMetadata,
   type MediaMetadata,
   type MediaOrigin,
   type TrackClimb,
@@ -24,7 +26,7 @@ import {
 
 import { apiFetch } from "../api/apiFetch";
 import { markTransferCut } from "../api/noResponse";
-import type { MirrorMedia } from "./mirrorStore";
+import { type MirrorMedia, UNLESS_RENAME_QUEUED } from "./mirrorStore";
 import { getSyncDb, notifyMirrorChanged, withSyncTransaction } from "./syncDb";
 import { scheduleMutationSync } from "./mediaSyncBridge";
 import type { SyncErrorCode } from "./parkedError";
@@ -119,6 +121,8 @@ function mintUuid(): string {
  * presign mints no thumbnail URL for them, and the flush already treats a
  * missing thumbnail as normal. An unsupported MIME type throws rather than
  * uploading something the server will reject at confirm.
+ *
+ * A photo's copy loses its embedded metadata, coordinates included.
  */
 export async function attachMediaLocal(
   linkedType: "place" | "tripLog",
@@ -143,6 +147,13 @@ export async function attachMediaLocal(
   let thumbPath: string | null = null;
   try {
     await FileSystem.copyAsync({ from: file.uri, to: displayPath });
+    // Before the size is read below: it is what the upload declares. A photo
+    // that can't be parsed throws, and the catch drops the copy.
+    // Guard: mediaUpload.test.ts ("a photo's embedded metadata").
+    if (category === "image") {
+      const copy = new File(displayPath);
+      await copy.write(stripPhotoMetadata(await copy.bytes()));
+    }
 
     if (categoryHasThumbnail(category)) {
       // A video's thumbnail has to be extracted from a frame first —
@@ -357,6 +368,12 @@ export async function renameStandaloneMediaLocal(
       mediaId,
     );
     await db.runAsync(
+      `UPDATE outbox SET fields_json = json_set(fields_json, '$.displayName', ?)
+       WHERE entity = 'media' AND op = 'create' AND entity_id = ?`,
+      displayName,
+      mediaId,
+    );
+    await db.runAsync(
       `DELETE FROM outbox
        WHERE entity = 'media' AND op = 'rename' AND entity_id = ?
          AND state = 'queued'`,
@@ -379,8 +396,8 @@ export async function renameStandaloneMediaLocal(
 /**
  * Recolour a standalone file. Optimistic like a rename, and supersedes for the
  * same reason: two picks are one colour. A file still waiting to upload has its
- * queued create rewritten too, so the confirm hands back the new colour
- * rather than overwriting the local row with the old one.
+ * create rewritten too, so the confirm hands back the new colour. One already
+ * uploading shows the old colour again until its recolour op has synced.
  */
 export async function recolourStandaloneMediaLocal(
   mediaId: string,
@@ -395,8 +412,7 @@ export async function recolourStandaloneMediaLocal(
     );
     await db.runAsync(
       `UPDATE outbox SET fields_json = json_set(fields_json, '$.color', ?)
-       WHERE entity = 'media' AND op = 'create' AND entity_id = ?
-         AND state = 'queued'`,
+       WHERE entity = 'media' AND op = 'create' AND entity_id = ?`,
       color,
       mediaId,
     );
@@ -423,7 +439,7 @@ export async function recolourStandaloneMediaLocal(
 /**
  * Replace a recorded track's climb on its file. Optimistic like a recolour and
  * supersedes for the same reason: two readings are one climb. A file still
- * waiting to upload has its queued create rewritten too, so the confirm does
+ * waiting to upload has its create rewritten too, so the confirm does
  * not hand the old figures back over the new ones.
  */
 export async function reclimbStandaloneMediaLocal(
@@ -443,8 +459,7 @@ export async function reclimbStandaloneMediaLocal(
     );
     await db.runAsync(
       `UPDATE outbox SET fields_json = json_patch(fields_json, ?)
-       WHERE entity = 'media' AND op = 'create' AND entity_id = ?
-         AND state = 'queued'`,
+       WHERE entity = 'media' AND op = 'create' AND entity_id = ?`,
       JSON.stringify({ metadata: climb }),
       mediaId,
     );
@@ -612,7 +627,8 @@ async function finalizeConfirmed(
   // the same set.
   await db.runAsync(
     `UPDATE media SET sync_state = 'synced', color = ?, file_size_bytes = ?,
-       media_type = ?, filename = ?, display_name = ?, updated_at = ?
+       media_type = ?, filename = ?, display_name = ${UNLESS_RENAME_QUEUED},
+       updated_at = ?
      WHERE id = ?`,
     confirmed.color,
     String(confirmed.fileSizeBytes),

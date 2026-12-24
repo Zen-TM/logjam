@@ -32,6 +32,7 @@ import {
   tripPlanSetAsideRows,
   tripPlanBucket,
   tripPlanCounts,
+  tripPlanCountsAddedBy,
   tripPlanDatesLabel,
   tripPlanDatesLine,
   tripPlanGoing,
@@ -434,6 +435,7 @@ describe("a plan's verbs", () => {
       "newPlace",
       "route",
       "import",
+      "file",
     ]);
     // In the menu's order, so the Map's buttons read as the menu does.
     expect(
@@ -448,9 +450,9 @@ describe("a plan's verbs", () => {
   // finished plan offers adds the API refuses; reorder the declaration, and
   // the new-item verbs lose their rule.
   it.each(["web", "gps"] as const)(
-    "gives %s's one Add a place or way button its menu, by role and archive",
+    "gives %s's one add button its menu, by role and archive",
     (platform) => {
-      expect(PLAN_ITEM_ADD.label).toBe("Add a place or way");
+      expect(PLAN_ITEM_ADD.label).toBe("Add a place, way or file");
       for (const role of ["leader", "editor", "member"] as const) {
         const menu = planItemAddMenu(platform, role, false)!;
         expect(menu.label).toBe(PLAN_ITEM_ADD.label);
@@ -478,6 +480,7 @@ describe("a plan's verbs", () => {
         "newPlace",
         "route",
         "import",
+        "file",
         "form",
         "invite",
       ]);
@@ -691,6 +694,30 @@ describe("a plan's items", () => {
     ).toEqual(["download", "save"]);
   });
 
+  // Mutation: drop the planDocumentKind check, and Save a copy is offered on
+  // what the API won't copy to an account.
+  it("offers Download and no Save a copy on a photo or PDF", () => {
+    for (const mediaType of ["application/pdf", "image/jpeg"])
+      expect(
+        ids(
+          planItemVerbs(
+            "editor",
+            { kind: "media", mine: false, mediaType },
+            live,
+          ),
+        ),
+      ).toEqual(["download", "edit", "delete"]);
+    expect(
+      ids(
+        planItemVerbs(
+          "member",
+          { kind: "media", mine: false, mediaType: "application/gpx+xml" },
+          live,
+        ),
+      ),
+    ).toEqual(["download", "save"]);
+  });
+
   // Mutation: leave the count out, and a place's photos go unannounced
   // (shared/DESIGN.md §9: a destructive confirm counts what goes).
   it("counts a deleted place's photos", () => {
@@ -852,16 +879,41 @@ describe("Invite people", () => {
 });
 
 describe("tripPlanCounts", () => {
-  // Mutation: count only routes as ways. A plan's imported tracks would go
-  // uncounted in the delete confirm.
-  it("counts routes and files as ways", () => {
+  // Mutation: count only routes as ways, and a plan's imported tracks go
+  // uncounted in the delete confirm; count every file as one, and a PDF is a way.
+  it("counts a way's file as a way, and a photo or PDF as a file", () => {
     expect(
       tripPlanCounts({
         places: [1, 2],
         routes: [1],
-        files: [1, 2],
+        files: [
+          "application/gpx+xml",
+          "application/geo+json",
+          "application/pdf",
+          "image/jpeg",
+        ].map((mediaType) => ({ item: { mediaType } })),
       }),
-    ).toEqual({ places: 2, ways: 3 });
+    ).toEqual({ places: 2, ways: 3, files: 2 });
+  });
+});
+
+describe("tripPlanCountsAddedBy", () => {
+  // Mutation: count documents as neither ways nor files, and someone who added
+  // only a PDF is never asked whether to take it with them.
+  it("counts a PDF for the person who added it, and no one else", () => {
+    const plan = {
+      places: [],
+      routes: [{ addedBy: null }],
+      files: [
+        { addedBy: { id: "ann" }, item: { mediaType: "application/pdf" } },
+      ],
+    } as unknown as Parameters<typeof tripPlanCountsAddedBy>[0];
+    expect(tripPlanCountsAddedBy(plan, "ann")).toEqual({
+      places: 0,
+      ways: 0,
+      files: 1,
+    });
+    expect(tripPlanCountsAddedBy(plan, "tom").files).toBe(0);
   });
 });
 
@@ -1478,7 +1530,7 @@ describe("a plan's page sections", () => {
     expect(contractSectionKeys(TRIP_PLAN_PAGE, "web")).not.toContain(
       "showOnMap",
     );
-    expect(contractSectionKeys(TRIP_PLAN_PAGE, "web", "add", true)).toContain(
+    expect(contractSectionKeys(TRIP_PLAN_PAGE, "web", true)).toContain(
       "showOnMap",
     );
     expect(contractSectionKeys(TRIP_PLAN_PAGE, "gps")).toContain("showOnMap");

@@ -26,6 +26,7 @@ import {
   type TripPlanView,
 } from "../tripPlans.js";
 import { SYSTEM_PLACE_TYPES } from "../placeTypes.js";
+import { splitPlanFiles } from "../planFiles.js";
 import type { ScreenContract } from "./types.js";
 import { formatBytes } from "../format.js";
 import { friendMatches } from "../friendSearch.js";
@@ -409,7 +410,7 @@ export const TRIP_PLAN_PAGE = {
     // The things on the map.
     itemsPlaces: t`Places`,
     itemsWays: t`Ways`,
-    itemsEmpty: t`Places and ways you add show up here.`,
+    itemsEmpty: t`Places, ways and files you add show up here.`,
     addCopyLine: t`Everyone in this plan, including people who join later, can see and copy what you add to it.`,
     searchByName: t`Search by name`,
     searchNoMatch: t`Nothing matches that name.`,
@@ -424,6 +425,7 @@ export const TRIP_PLAN_PAGE = {
     itemEdit: t`Edit`,
     itemEditPlace: t`Edit place`,
     itemEditWay: t`Edit way`,
+    itemEditFile: t`Edit file`,
     itemNewPlace: t`New place`,
     itemType: t`Type`,
     routeAdded: t`Route added to the plan.`,
@@ -1333,17 +1335,36 @@ export function tripPlanRemovedMessage(username: string): string {
 
 /**
  * What a plan holds, as its delete confirm and its On the map view count it:
- * a way is a route or a standalone file (an import or a recording).
+ * a way is a route or a way's file (an import or a recording); the photos and
+ * PDFs are its files.
  */
 export function tripPlanCounts(plan: {
   places: readonly unknown[];
   routes: readonly unknown[];
-  files: readonly unknown[];
-}): { places: number; ways: number } {
+  files: readonly { item: { mediaType: string } }[];
+}): { places: number; ways: number; files: number } {
+  const { ways, documents } = splitPlanFiles(plan.files);
   return {
     places: plan.places.length,
-    ways: plan.routes.length + plan.files.length,
+    ways: plan.routes.length + ways.length,
+    files: documents.length,
   };
+}
+
+/** What one person added to a plan, counted the same way: what Leave offers to
+ *  delete. */
+export function tripPlanCountsAddedBy(
+  plan: Pick<TripPlanView, "places" | "routes" | "files">,
+  userId: string,
+): ReturnType<typeof tripPlanCounts> {
+  const mine = <T extends { addedBy: { id: string } | null }>(
+    items: readonly T[],
+  ) => items.filter((item) => item.addedBy?.id === userId);
+  return tripPlanCounts({
+    places: mine(plan.places),
+    routes: mine(plan.routes),
+    files: mine(plan.files),
+  });
 }
 
 /**

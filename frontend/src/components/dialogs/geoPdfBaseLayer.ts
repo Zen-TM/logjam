@@ -52,19 +52,26 @@ export function printableBaseLayersFor(box: LonLatBox | null) {
 }
 
 /**
- * Why the map's picker offers a basemap this one does not, or null when it
- * offers none: the layers control and this list are one set otherwise.
+ * Why the map's picker over `box` offers a basemap this list does not, or null:
+ * only the maps whose provider's policy forbids a print. Every raster draws the
+ * same way, so an unprintable one is refused; a hosted-vector map left out is
+ * one the renderer cannot draw, and saying a policy forbids it would be false.
+ * Guard: `geoPdfBaseLayer.test.ts`.
  */
-export const UNPRINTABLE_NOTE = (() => {
+export function unprintableNote(box: LonLatBox | null): string | null {
+  const offered = offeredIn(box);
   const names = BASE_LAYERS.filter(
-    (layer) => !PRINTABLE_BASE_LAYERS.includes(layer),
+    (layer) =>
+      layer.kind === "raster" &&
+      !VALID_GEOPDF_BASE_LAYERS.has(layer.id) &&
+      (!offered || offered.has(layer.id)),
   ).map((layer) => layer.name);
   return names.length === 0
     ? null
     : names.length === 1
       ? t`${names[0]} can't be printed: its map server's policy forbids it.`
       : t`${names.join(" and ")} can't be printed: their map server's policy forbids it.`;
-})();
+}
 
 /**
  * The base layer a sheet over `box` is printed from: the pick where it can be

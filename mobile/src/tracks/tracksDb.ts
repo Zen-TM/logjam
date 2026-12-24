@@ -346,6 +346,22 @@ export async function updateTrack(
   notifyChanged();
 }
 
+/** The account renamed the backup of a recording made on this phone. */
+export async function renameBackedUpTrack(
+  mediaId: string,
+  name: string,
+): Promise<void> {
+  const db = await getOfflineDb();
+  const { changes } = await db.runAsync(
+    "UPDATE track SET name = ?, updatedAt = ? WHERE mediaId = ? AND name != ?",
+    name,
+    new Date().toISOString(),
+    mediaId,
+    name,
+  );
+  if (changes > 0) notifyChanged();
+}
+
 export async function deleteTrack(id: string): Promise<void> {
   const db = await getOfflineDb();
   // All three or none — a crash between them must not leave orphaned

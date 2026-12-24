@@ -1,4 +1,4 @@
-// What a form that makes a NEW place or trip holds while the photos and the way
+// What a place or trip form holds while the photos and ways
 // are picked: the picks themselves, the sheet that picks them, and the form
 // stepping out of its way while a system picker runs. Shared by
 // `PlaceEditSheet` and `TripEditSheet`, so the two cannot drift.
@@ -8,7 +8,7 @@
 // map picker's `resuming` round trip. Nothing is queued until the form saves
 // (`stagedPlaceMedia.ts`), so cancelling leaves nothing behind but the picked
 // files, which `reset` and `cancel` delete.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { mediaCategory, t } from "@logjam/shared";
 
 import { useHues } from "../theme";
@@ -24,7 +24,11 @@ import {
 
 export type PickSheet = "photos" | "way";
 
-export function useStagedMedia(onPickFailed: () => void) {
+export function useStagedMedia(
+  onPickFailed: () => void,
+  /** A trip takes any number of ways; a place's one slot is replaced. */
+  { manyWays = false } = {},
+) {
   const [staged, setStaged] = useState<StagedMedia>(NO_STAGED_MEDIA);
   const [pickSheet, setPickSheet] = useState<PickSheet | null>(null);
   // Outlasts the picking sheet: it clears on that sheet's `onClosed`, after any
@@ -44,15 +48,21 @@ export function useStagedMedia(onPickFailed: () => void) {
   return {
     staged,
     setStaged,
-    /** Stage a way, freeing the one it replaces. */
+    /** Stage a way. Where only one is held, it frees the one it replaces. */
     stageWay(way: StagedWay) {
-      void staged.way?.discard?.();
-      setStaged((current) => ({ ...current, way }));
+      if (!manyWays) for (const old of staged.ways) void old.discard?.();
+      setStaged((current) => ({
+        ...current,
+        ways: manyWays ? [...current.ways, way] : [way],
+      }));
     },
-    /** Take the staged way out, freeing what it holds. */
-    removeWay() {
-      void staged.way?.discard?.();
-      setStaged((current) => ({ ...current, way: null }));
+    /** Take a staged way out, freeing what it holds. */
+    removeWay(way: StagedWay) {
+      void way.discard?.();
+      setStaged((current) => ({
+        ...current,
+        ways: current.ways.filter((held) => held !== way),
+      }));
     },
     pickSheet,
     setPickSheet,
@@ -113,14 +123,18 @@ export function StagedPhotosSection({
   media,
   title,
   hint,
+  children,
 }: {
   media: StagedMediaState;
   title: string;
   hint: string;
+  /** What an edited place or trip already holds. */
+  children?: ReactNode;
 }) {
   return (
     <>
       <SectionHeader title={title} />
+      {children}
       {media.staged.files.map((file, index) => {
         const video = mediaCategory(file.mimeType ?? "image/jpeg") === "video";
         const name = file.fileName ?? (video ? t`Video` : t`Photo`);
@@ -156,27 +170,29 @@ export function StagedPhotosSection({
   );
 }
 
-/** The way picked so far, and the way to pick another. */
+/** The ways picked so far, and the way to pick another. */
 export function StagedWaySection({
   media,
   title,
   hint,
   addLabel,
-  chooseAnotherLabel,
+  children,
 }: {
   media: StagedMediaState;
   title: string;
   hint: string;
   addLabel: string;
-  chooseAnotherLabel: string;
+  children?: ReactNode;
 }) {
   const { assetHue } = useHues();
-  const way = media.staged.way;
+  const { ways } = media.staged;
   return (
     <>
       <SectionHeader title={title} />
-      {way ? (
+      {children}
+      {ways.map((way, index) => (
         <Row
+          key={`${way.label}-${index}`}
           icon="route"
           hue={assetHue.route}
           title={way.label}
@@ -185,14 +201,14 @@ export function StagedWaySection({
             <IconButton
               icon="close"
               accessibilityLabel={t`Remove ${way.label}`}
-              onPress={media.removeWay}
+              onPress={() => media.removeWay(way)}
             />
           }
         />
-      ) : null}
+      ))}
       <Button
-        label={way ? chooseAnotherLabel : addLabel}
-        icon={way ? "replace" : "add"}
+        label={addLabel}
+        icon="add"
         variant="outlineAccent"
         onPress={() => media.stepOutTo("way")}
       />

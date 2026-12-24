@@ -100,6 +100,7 @@ export function AddWaySheet({
   onClose,
   onClosed,
   onDrawRoute,
+  drawBlockedReason,
   onStage,
   forTrip = false,
   onInfo,
@@ -117,6 +118,8 @@ export function AddWaySheet({
   onClosed?: () => void;
   /** Arm the map's pen for this place. Absent when the host has no map. */
   onDrawRoute?: () => void;
+  /** Why the pen cannot be taken up from here: the row stays, saying so. */
+  drawBlockedReason?: string;
   onStage?: (way: StagedWay) => void;
   /** The way is for a trip being logged, not a place: every source stages a
    *  COPY of its file (`tripWays.ts`), and there is no pen. `placeId` is null. */
@@ -400,16 +403,16 @@ export function AddWaySheet({
             disabled={busy}
             onPress={() => setMode("routes")}
           />
-          {onDrawRoute ? (
+          {onDrawRoute || drawBlockedReason ? (
             <Row
               icon="draw"
               hue={assetHue.route}
               title={ADD_WAY.copy.drawTitle}
-              subtitle={ADD_WAY.copy.drawSubtitle}
-              disabled={busy}
+              subtitle={drawBlockedReason ?? ADD_WAY.copy.drawSubtitle}
+              disabled={busy || drawBlockedReason !== undefined}
               onPress={() => {
                 close();
-                onDrawRoute();
+                onDrawRoute?.();
               }}
             />
           ) : null}

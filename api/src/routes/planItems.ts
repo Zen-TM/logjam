@@ -23,6 +23,8 @@ import {
   parseTripPlanItemAdd,
   parseTripPlanPlacePatch,
   parseTripPlanRoutePatch,
+  PLAN_DOCUMENT_MAX_BYTES,
+  planDocumentKind,
   say,
   SOURCES_FIELD_KEY,
   tripPlanChangedSentence,
@@ -49,7 +51,7 @@ import {
   UPLOAD_URL_TTL_SECONDS,
   uploadedSize,
 } from "../lib/uploadedFile";
-import { validateUploadSizes } from "../lib/mediaUploadValidation";
+import { validateUploadSize } from "../lib/mediaUploadValidation";
 import { assertHasStorageQuota } from "../lib/storageQuota";
 import {
   addPlanItem,
@@ -197,10 +199,47 @@ router.post(
 );
 
 // ── POST /plans/:planId/items/media/presign and …/:mediaId/confirm ──
-// A way imported straight into the plan: the account's own import flow
-// (POST /media/presign, /media/:id/confirm), for a track file only and with the
-// plan as its owner. The adder is charged what S3 holds, as for a copy.
-// Guard: __tests__/planItemsNew.test.ts.
+// A file uploaded straight into the plan, by the account's own import flow
+// (POST /media/presign, /media/:id/confirm) with the plan as its owner: a way's
+// (GPX, KML, GeoJSON), or a photo or PDF, which only a plan takes this way. The
+// adder is charged what S3 holds, as for a copy.
+// Guards: __tests__/planItemsNew.test.ts, __tests__/planDocuments.test.ts.
+type PlanUpload = {
+  mediaType: string;
+  filename: string;
+  maxBytes: number;
+  origin: "import" | null;
+  metadata: Prisma.InputJsonValue;
+};
+
+function parsePlanUpload(body: Record<string, unknown>): PlanUpload {
+  const { mediaType, filename } = body;
+  if (typeof mediaType === "string" && planDocumentKind(mediaType)) {
+    if (typeof filename !== "string" || !filename.trim())
+      throw malformed("filename and mediaType are required");
+    return {
+      mediaType,
+      filename,
+      maxBytes: PLAN_DOCUMENT_MAX_BYTES,
+      origin: null,
+      metadata: {},
+    };
+  }
+  const track = validateMediaType(mediaType, filename);
+  if (track.category !== "track")
+    throw malformed("a plan takes a track file, a photo or a PDF here");
+  return {
+    mediaType: track.mediaType,
+    filename: track.filename,
+    maxBytes: MEDIA_SIZE_CAPS.track,
+    origin: "import",
+    metadata: parseMediaMetadataOr400(
+      "import",
+      body.metadata,
+    ) as Prisma.InputJsonValue,
+  };
+}
+
 router.post(
   "/media/presign",
   requireAuth,
@@ -208,17 +247,8 @@ router.post(
     const user = await resolveUser(req.user!.sub);
     await requirePlanWrite(user.id, getParam(req.params.planId));
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const { category, mediaType } = validateMediaType(
-      body.mediaType,
-      body.filename,
-    );
-    if (category !== "track") throw malformed("a plan takes a track file here");
-    parseMediaMetadataOr400("import", body.metadata);
-    const { sizeBytes } = validateUploadSizes(
-      category,
-      body.sizeBytes,
-      undefined,
-    );
+    const { mediaType, maxBytes } = parsePlanUpload(body);
+    const sizeBytes = validateUploadSize(body.sizeBytes, maxBytes);
     await assertHasStorageQuota(user.id, BigInt(sizeBytes));
     const mediaId = randomUUID();
     const { displayKey } = mediaKeys(user.id, mediaId, mediaType);
@@ -244,12 +274,8 @@ router.post(
     const access = await requirePlanWrite(user.id, getParam(req.params.planId));
     const mediaId = getParam(req.params.mediaId);
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const { category, mediaType, filename } = validateMediaType(
-      body.mediaType,
-      body.filename,
-    );
-    if (category !== "track") throw malformed("a plan takes a track file here");
-    const metadata = parseMediaMetadataOr400("import", body.metadata);
+    const { mediaType, filename, maxBytes, origin, metadata } =
+      parsePlanUpload(body);
     const displayName = parseMediaDisplayName(body.displayName);
 
     // A confirm that already landed: its row, charged once. Another's id is 404.
@@ -263,9 +289,7 @@ router.post(
     let existing = await landed();
     if (!existing) {
       const { displayKey } = mediaKeys(user.id, mediaId, mediaType);
-      const bytes = await uploadedSize(displayKey, MEDIA_SIZE_CAPS.track, [
-        displayKey,
-      ]);
+      const bytes = await uploadedSize(displayKey, maxBytes, [displayKey]);
       try {
         await createPlanFile(user, access.plan.id, {
           mediaId,
@@ -273,8 +297,9 @@ router.post(
           mediaType,
           filename,
           displayName,
-          metadata: metadata as Prisma.InputJsonValue,
+          metadata,
           color: parseRouteColor(body.color),
+          origin,
         });
       } catch (err) {
         // A concurrent confirm of the same upload won: answer with its row.
@@ -339,6 +364,13 @@ router.post(
           where: { id, planId: access.plan.id, linkedType: "none" },
         });
         if (!file) throw itemNotFound();
+        // An account's own files are ways only. Logjam GPS builds from before
+        // plans took these offer Save a copy on them.
+        if (planDocumentKind(file.mediaType))
+          throw new AppError(
+            403,
+            say`Photos and PDFs in a plan can't be saved to your account.`,
+          );
         const row = await copyStandaloneFile(file, user.id, {
           ownerId: user.id,
         });

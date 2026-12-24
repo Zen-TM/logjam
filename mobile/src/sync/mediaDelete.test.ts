@@ -55,6 +55,7 @@ vi.mock("expo-video-thumbnails", () => ({ getThumbnailAsync: () => {} }));
 vi.mock("expo-crypto", () => ({
   randomUUID: () => "00000000-0000-4000-8000-000000000000",
 }));
+vi.mock("expo-file-system", () => ({ File: class {} }));
 vi.mock("expo-file-system/legacy", () => ({
   deleteAsync: (path: string) => {
     unlinked.push(path);

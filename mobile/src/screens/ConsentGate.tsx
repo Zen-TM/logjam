@@ -1,5 +1,5 @@
 // Blocking re-consent screen — Agree or Sign out only (mirrors Logjam Web
-// ConsentGate). Shown when needsReconsent() is true for the fetched current
+// ConsentGate, but see consentPass.ts). Shown when needsReconsent() is true for the fetched current
 // user; the server rejects any consentVersion other than the one it named.
 //
 // A brand-new account (no consent recorded) lands here too: the provider's
@@ -22,6 +22,7 @@ import {
 import type { AccountState } from "../auth/capabilities";
 import type { SignOutHandler } from "../offline/signOutConfirm";
 import { updateConsent } from "../api/queries";
+import { mayPassUnrecorded } from "./consentPass";
 import { spacing, makeStyles } from "../theme";
 import { Button, ErrorBanner, SwitchRow, TextField } from "../ui";
 import { RegionStep } from "./RegionStep";
@@ -92,6 +93,12 @@ export function ConsentGate({
       else onConsented();
     } catch (err) {
       console.error(err);
+      // An account that has agreed before is not locked out by a link too weak
+      // to send the answer: nothing is recorded, so the next launch asks again.
+      if (mayPassUnrecorded(err, newAccount)) {
+        onConsented();
+        return;
+      }
       const failure = consentSubmitFailure(err, newAccount);
       if (failure.field === "username") setUsernameError(failure.message);
       else setBanner(failure);
