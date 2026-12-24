@@ -48,6 +48,7 @@ import {
   SHARPENED_SOURCE_PREFIX,
   TOPO_LAYERS,
   formatDistanceM,
+  ADD_WAY,
   recordedFileLabel,
   recordedLabel,
   mediaDisplayName,
@@ -221,6 +222,7 @@ import {
 import { removeSharedEntity } from "../sharing/removeShare";
 import { useSharePanel, useShareRowProps } from "../sharing/SharePanel";
 import { useStandaloneTrackMedia } from "../tracks/useRemoteTracks";
+import { usePlacePicker } from "../places/usePlacePicker";
 import { BulkShareButton, BulkShareSheet } from "../sharing/BulkShareSheet";
 import { useTracks } from "../tracks/useTracks";
 import type { TripTrackSource } from "../tracks/tripTrackSource";
@@ -497,6 +499,9 @@ type SavedItem = {
   sendCopy?: NonNullable<AssetActions["sendCopy"]>;
   /** A track that can go into a new trip — see `AssetActions.logTrip`. */
   logTrip?: AssetActions["logTrip"];
+  /** See `AssetActions.attachToPlace`. Only a recording made on another device
+   *  shows it here: the other kinds that have it open their own sheets. */
+  attachToPlace?: AssetActions["attachToPlace"];
   /** What the row's search matches against — lowercased, and wider than the
    *  visible title. */
   search?: { haystack: string };
@@ -671,7 +676,7 @@ export function SavedScreen({
   const [menuItemKey, setMenuItemKey] = useState<string | null>(null);
   const [renameDirty, setRenameDirty] = useState(false);
   const [menuMode, setMenuMode] = useState<
-    "actions" | "rename" | "share" | "sendCopy"
+    "actions" | "rename" | "share" | "sendCopy" | "link"
   >("actions");
   const closeItemSheet = useCallback(() => {
     setMenuItemKey(null);
@@ -1826,6 +1831,25 @@ export function SavedScreen({
     },
   });
 
+  // The place picker for a recording made on another device, as a sub-mode of
+  // the inline sheet: the same panel the track sheet renders for one made here.
+  const placePicker = usePlacePicker({
+    source: "track",
+    active: menuMode === "link",
+    currentPlaceId:
+      remoteTracks.find(
+        (file) => file.id === menuItemKey && file.linkedType === "place",
+      )?.linkedId ?? null,
+    attach: async (placeId, _placeName, replaces) => {
+      if (!menuItem?.attachToPlace)
+        throw new Error("This recording has no line to link.");
+      await menuItem.attachToPlace(placeId, replaces);
+      info(ADD_WAY.copy.linkedDone);
+    },
+    onDone: closeItemSheet,
+    onError: fail,
+  });
+
   // Both verb rows below carry this: offline they dim and say why.
   //
   // The id is the LIVE share's server row, and only the Share row can have one
@@ -2452,7 +2476,9 @@ export function SavedScreen({
             ? abandonConfirm("name", false)
             : null
         }
-        onClose={closeItemSheet}
+        onClose={
+          menuMode === "link" ? () => setMenuMode("actions") : closeItemSheet
+        }
         title={
           menuItem == null
             ? ""
@@ -2460,12 +2486,14 @@ export function SavedScreen({
               ? renameTitle(menuItem.category)
               : menuMode === "sendCopy" || menuMode === "share"
                 ? sharePanel.title
-                : menuItem.title
+                : menuMode === "link"
+                  ? t`Link to a place`
+                  : menuItem.title
         }
         // The sharing sub-modes go BACK to the actions list; a plain rename
         // closes instead.
         onBack={
-          menuMode === "share" || menuMode === "sendCopy"
+          menuMode === "share" || menuMode === "sendCopy" || menuMode === "link"
             ? () => setMenuMode("actions")
             : undefined
         }
@@ -2473,6 +2501,7 @@ export function SavedScreen({
         // (DESIGN.md): a confirm that scrolls away leaves the drag handle as
         // the only exit, and the handle means discard.
         footer={menuMode === "sendCopy" ? sharePanel.footer : undefined}
+        header={menuMode === "link" ? placePicker.header : undefined}
       >
         <View style={styles.sheetBody}>
           {menuItem == null ? null : menuMode === "rename" ? (
@@ -2493,6 +2522,8 @@ export function SavedScreen({
           ) : (menuMode === "sendCopy" && menuItem.sendCopy) ||
             (menuMode === "share" && menuItem.share) ? (
             sharePanel.body
+          ) : menuMode === "link" ? (
+            placePicker.body
           ) : (
             <>
               {menuItem.recorded ? (
@@ -2530,6 +2561,15 @@ export function SavedScreen({
                     closeItemSheet();
                     if (source) setLoggingTrack(source);
                   }}
+                />
+              ) : null}
+              {menuItem.attachToPlace ? (
+                <Row
+                  title={t`Link to a place`}
+                  subtitle={t`As that place's route`}
+                  icon="link"
+                  hue={assetHue.route}
+                  onPress={() => setMenuMode("link")}
                 />
               ) : null}
               {/* "Share", not "Send a copy": this hands a friend a LIVE view of
