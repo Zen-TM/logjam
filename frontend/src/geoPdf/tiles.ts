@@ -11,7 +11,15 @@ import {
   type RangeResponse,
   type Source,
 } from "pmtiles";
-import { wrapTileX } from "@logjam/shared";
+import { VectorTile } from "@mapbox/vector-tile";
+import {
+  cutTile,
+  nswTileSource,
+  wrapTileX,
+  type NswTileIndex,
+  type TileCoord,
+} from "@logjam/shared";
+import { PbfReader } from "pbf";
 import type { TileCache } from "./cache";
 
 /** Time one request, body included, may take. */
@@ -56,6 +64,9 @@ const THIRD_PARTY_LIMITS: Record<string, number> = {
   // them cut off "excessive use" and set no number that we could read; the
   // default for a silent policy, in line with the live map's browser pool.
   "maps.six.nsw.gov.au": HOST_LIMITS.other,
+  // The NSW Base Map's vector tiles. The portal terms (CC BY 4.0) set no
+  // number; the same default for a silent policy.
+  "portal.spatial.nsw.gov.au": HOST_LIMITS.other,
 };
 
 /** The host class a URL belongs to: what the limit is counted over. */
@@ -481,6 +492,28 @@ export class TileFetcher {
   }
 
   /**
+   * A vector tile over HTTP: its bytes, "empty" where the server says it holds
+   * nothing there (204, or 404), null where the read failed.
+   */
+  vector(url: string, priority: number): Promise<TileBytes | "empty"> {
+    return this.scheduler.run(
+      hostClassOf(url, this.origin),
+      priority,
+      async () => {
+        try {
+          const res = await fetchBytes(url, this.signal);
+          if (res.status === 204 || res.status === 404) return "empty";
+          if (res.status !== 200) return null;
+          return res.bytes.byteLength > 0 ? res.bytes : "empty";
+        } catch {
+          if (this.signal.aborted) throw aborted();
+          return null;
+        }
+      },
+    );
+  }
+
+  /**
    * A tile of a PMTiles archive: its bytes, or null for a miss or failure. A
    * column past the 180° line (a sheet laid out across it) reads the one the
    * archive holds, `wrapTileX`.
@@ -524,4 +557,40 @@ export class TileFetcher {
       },
     );
   }
+}
+
+/**
+ * The NSW Base Map's tiles by its tile index: a tile the server holds is read,
+ * and one it does not is never asked for. With `cut` it is made from its
+ * nearest ancestor, else it is "empty". An ancestor is read once however many
+ * tiles share it. Guard: tiles.test.ts ("nswTileReader").
+ */
+export function nswTileReader(
+  index: NswTileIndex,
+  read: (url: string) => Promise<TileBytes | "empty">,
+) {
+  const reads = new Map<string, Promise<TileBytes | "empty">>();
+  return async (
+    urlTemplate: string,
+    { z, x, y }: TileCoord,
+    cut: boolean,
+  ): Promise<TileBytes | "empty"> => {
+    const at = nswTileSource(index, z, wrapTileX(x, z), y);
+    // No ancestor, or none wanted: there is nothing to draw there.
+    if (!at || (at.dz > 0 && !cut)) return "empty";
+    const url = urlTemplate
+      .replace("{z}", String(at.z))
+      .replace("{y}", String(at.y))
+      .replace("{x}", String(at.x));
+    let data = reads.get(url);
+    if (!data) reads.set(url, (data = read(url)));
+    const bytes = await data;
+    if (at.dz === 0 || bytes === null || bytes === "empty") return bytes;
+    const child = cutTile(new Uint8Array(bytes), at.dz, at.dx, at.dy);
+    // Outside NSW the deepest ancestor is a country-wide tile, and what is cut
+    // from it holds nothing: not a tile drawn, so that a sheet wholly out
+    // there still fails.
+    const { layers } = new VectorTile(new PbfReader(child));
+    return Object.keys(layers).length ? child.slice().buffer : "empty";
+  };
 }

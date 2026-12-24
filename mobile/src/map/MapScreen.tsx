@@ -106,6 +106,7 @@ import {
   type SearchPin,
   searchPinAfter,
   t,
+  NSW_STYLE,
   WAY_IMPORT,
 } from "@logjam/shared";
 import {
@@ -290,13 +291,12 @@ import { RoutesLayer } from "./RoutesLayer";
 import {
   BASEMAP_CATALOG,
   basemapFallbackNotice,
-  basemapToShow,
   pointBox,
   placeStatus,
   gaugeFeedOf,
   FLY_TO_ZOOM,
 } from "@logjam/shared";
-import { basemapFallbackFor, useDownBasemaps } from "./basemapReachability";
+import { shownBasemap, useDownBasemaps } from "./basemapReachability";
 import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
 import type { MirrorPlace, MirrorRoute } from "../sync/mirrorStore";
 import { onMirrorChanged } from "../sync/syncDb";
@@ -393,13 +393,15 @@ import { useTracks } from "../tracks/useTracks";
 import { ensureForegroundLocationPermission } from "./locationPermission";
 import { useRegionDownloads } from "../offline/regionDownloadQueue";
 import { groupRegionJobs } from "../offline/regionDownloadGroups";
+import { staleNswInView } from "../offline/coveredByOfflineMaps";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
+import { useViewInSavedNsw } from "../offline/useViewInSavedNsw";
 import { useBasemapAssets } from "./basemap/basemapAssets";
 import { useOverviewUri } from "./basemap/overviewAsset";
 import { OVERVIEW_MAX_ZOOM } from "./basemap/overviewVersion";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
 import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
-import { drawsNswStyle, useShellStyle } from "./basemap/shellStyle";
+import { drawnNsw, useShellStyle } from "./basemap/shellStyle";
 import { withDefaultEasing } from "./cameraStop";
 import {
   ANCHOR_DROP_SELECT_MS,
@@ -960,7 +962,7 @@ export function MapScreen({
   const styles = useStyles();
 
   const connectivity = useConnectivity();
-  const { artifacts } = useMapArtifacts();
+  const { artifacts, drawnArtifacts, nswStore } = useMapArtifacts();
   // Bundled glyph/sprite install. Map render is gated below until it
   // resolves — swapping the style's glyphs URL after mount rebuilds the whole
   // style. Post-install launches resolve in ~ms; install failure falls back
@@ -1092,10 +1094,14 @@ export function MapScreen({
     connectivity === "online",
     basemapView,
   );
-  const shownBasemapId = basemapToShow(
+  // Inside up-to-date NSW saves the saved file is drawn, whatever the signal
+  // or the server, so nothing stands in for the pick there.
+  const viewInSaves = useViewInSavedNsw(drawnArtifacts, viewportBbox);
+  const { basemapId: shownBasemapId, nswFromSave } = shownBasemap(
     basemapId,
     downBasemaps,
-    basemapFallbackFor(basemapId, downBasemaps, basemapView),
+    basemapView,
+    viewInSaves,
   );
   // Both point tools run the SAME draft model — same anchors, same drag,
   // delete and snapping. What differs is the exit (measure discards silently,
@@ -1604,15 +1610,28 @@ export function MapScreen({
       stop();
     };
   }, []);
+  // Deferred with `renderedBasemapId`, or the old basemap is resolved once
+  // under the new answer: a style rebuild thrown away at once.
+  const renderedNswFromSave = useDeferredValue(nswFromSave);
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,
       artifacts,
       cdnBaseUrl: config.topoCdnBaseUrl,
+      nswStore,
+      nswFromSave: renderedNswFromSave,
       sharpenedAreas,
       keptSharpenedAreas: isGuest ? [] : keptAreas,
     }),
-    [connectivity, artifacts, sharpenedAreas, isGuest, keptAreas],
+    [
+      connectivity,
+      artifacts,
+      nswStore,
+      renderedNswFromSave,
+      sharpenedAreas,
+      isGuest,
+      keptAreas,
+    ],
   );
 
   /**
@@ -1661,7 +1680,7 @@ export function MapScreen({
   const shellStyle = useShellStyle(
     basemapAssets.localBaseUrl,
     PROTOMAPS_FLAVOR,
-    drawsNswStyle(basemapResolved),
+    drawnNsw(basemapResolved),
   );
   const savedClipBefore = useMemo(
     () => savedClipBeforeIds(basemapResolved, (key) => `basemap-layer-${key}`),
@@ -1787,7 +1806,7 @@ export function MapScreen({
       return { current: true, others: [] as BasemapId[] };
     }
     const covering = basemapsCoveringViewport(
-      artifacts,
+      drawnArtifacts,
       viewportBbox,
       mobileBasemaps(viewportBbox),
       terrainRegion,
@@ -1796,7 +1815,13 @@ export function MapScreen({
       current: covering.includes(renderedBasemapId),
       others: covering.filter((id) => id !== renderedBasemapId),
     };
-  }, [artifacts, renderedBasemapId, viewportBbox, connectivity, terrainRegion]);
+  }, [
+    drawnArtifacts,
+    renderedBasemapId,
+    viewportBbox,
+    connectivity,
+    terrainRegion,
+  ]);
 
   // Offline, the map shows what it can, and marks what is not saved: a wash
   // over everywhere outside the saved ground and a line round the ground itself
@@ -5283,7 +5308,13 @@ export function MapScreen({
         ? t`This map is unavailable.`
         : null;
     }
-    if (coverageHere.current) return null;
+    if (coverageHere.current) {
+      return renderedBasemapId === NSW_STYLE.sourceId &&
+        viewportBbox !== null &&
+        staleNswInView(drawnArtifacts, viewportBbox)
+        ? t`This saved map is out of date and may show wrong symbols. Update it in Saved.`
+        : null;
+    }
     return coverageHere.others.length > 0
       ? t`No saved version of this map here — switch to one you saved.`
       : t`No saved map here.`;
@@ -6389,6 +6420,7 @@ export function MapScreen({
         connectivity={connectivity}
         region={terrainRegion}
         basemapId={basemapId}
+        shownBasemapId={shownBasemapId}
         onBasemapChange={chooseBasemap}
         view={basemapView}
         downBasemaps={downBasemaps}
