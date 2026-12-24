@@ -851,6 +851,7 @@ const LiveCompassStrip = memo(function LiveCompassStrip({
 
 export function MapScreen({
   onOpenPlace,
+  onIncomingFile,
   onImportFile,
   onSaveMapsOffline,
   onPickPoint,
@@ -873,6 +874,11 @@ export function MapScreen({
     center: [number, number];
     zoom: number;
   }) => void;
+  /**
+   * Another app sent a file: bring this screen to the front. A sheet it opens
+   * while covered is invisible and still takes every touch.
+   */
+  onIncomingFile: () => void;
   /** The layers sheet's "Import a file": Saved, with the file picker open. */
   onImportFile?: () => void;
   /**
@@ -3076,6 +3082,7 @@ export function MapScreen({
     async (url: string | null | undefined) => {
       if (!url || !isFileIntentUrl(url) || handledIntentUrls.has(url)) return;
       handledIntentUrls.add(url);
+      onIncomingFile();
       // Said from the start: copying a big file in takes seconds too. Taken
       // back once the import has its own progress, preview or result.
       const reading: ToastMessage = {
@@ -3139,7 +3146,7 @@ export function MapScreen({
         toastQueue.retract(reading);
       }
     },
-    [beginImport, fitCameraToBbox, notify],
+    [beginImport, fitCameraToBbox, notify, onIncomingFile],
   );
   const onIncomingUrl = useEffectEvent(handleIncomingUrl);
   useEffect(() => {

@@ -459,6 +459,10 @@ function MapStackNav() {
             onOpenPlace={(placeId, name) =>
               navigation.navigate("MapPlaceDetail", { placeId, name })
             }
+            onIncomingFile={() => {
+              navigation.popTo("MapView");
+              navigation.getParent()?.navigate("Map");
+            }}
             onImportFile={() =>
               navigation.getParent()?.navigate("Saved", {
                 screen: "SavedHome",
