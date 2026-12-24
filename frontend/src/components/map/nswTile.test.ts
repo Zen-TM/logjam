@@ -16,6 +16,7 @@ const answer = (status: number, body: string | null = null) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("a NSW tile request", () => {
+  // Mutation: hand fetch the protocol's URL.
   it("is the server's tile", async () => {
     const fetched = answer(200, "abc");
     vi.stubGlobal("fetch", fetched);
@@ -37,23 +38,40 @@ describe("a NSW tile request", () => {
     await expect(ask(`15/${status}/1.pbf`)).rejects.toMatchObject({
       status: 404,
     });
-    // Asked once: the children cut from one ancestor climb through it.
-    await expect(ask(`15/${status}/1.pbf`)).rejects.toMatchObject({
-      status: 404,
-    });
-    expect(fetched).toHaveBeenCalledTimes(1);
   });
 
-  // Mutation: remember any failure as a missing tile, and a server that comes
-  // back stays blank.
-  it("keeps a server fault a fault, and asks again", async () => {
-    const fetched = answer(503);
-    vi.stubGlobal("fetch", fetched);
-    await expect(ask("15/2/2.pbf")).rejects.toMatchObject({ status: 503 });
-    await expect(ask("15/2/2.pbf")).rejects.toMatchObject({ status: 503 });
-    expect(fetched).toHaveBeenCalledTimes(2);
+  // Mutation: remember an answer, and a tile that comes back stays missing.
+  it("asks the server every time", async () => {
+    vi.stubGlobal("fetch", answer(204));
+    await expect(ask("15/4/4.pbf")).rejects.toMatchObject({ status: 404 });
+    vi.stubGlobal("fetch", answer(200, "abc"));
+    await expect(ask("15/4/4.pbf")).resolves.toBeDefined();
   });
 
+  // Mutation: take every failure as a missing tile, and a fault goes unreported.
+  it("keeps a server fault a fault", async () => {
+    vi.stubGlobal("fetch", answer(503));
+    await expect(ask("15/2/2.pbf")).rejects.toMatchObject({ status: 503 });
+  });
+
+  // Mutation: drop the rethrow, and every tile a pan cancels counts as the
+  // server being unreachable.
+  it("rethrows an abort as it is", async () => {
+    const abort = new AbortController();
+    const error = new DOMException("aborted", "AbortError");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        abort.abort();
+        throw error;
+      }),
+    );
+    await expect(
+      nswTile({ url: `${NSW_PROTOCOL}://https://tiles.test/a.pbf` }, abort),
+    ).rejects.toBe(error);
+  });
+
+  // Mutation: rethrow fetch's TypeError, which has no status to count.
   it("reads an unreachable server as status 0", async () => {
     vi.stubGlobal(
       "fetch",

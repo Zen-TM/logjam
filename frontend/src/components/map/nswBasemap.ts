@@ -6,8 +6,6 @@ import type * as maplibregl from "maplibre-gl";
 /** NSW's tiles go through `nswTile`: a missing one must not draw as empty. */
 export const NSW_PROTOCOL = "logjam-nsw";
 
-const missing = new Set<string>();
-
 /** By `status`, as MapLibre reads a tile's failure. */
 const tileError = (status: number) =>
   Object.assign(new Error(`NSW tile: ${status}`), { status });
@@ -22,7 +20,6 @@ export async function nswTile(
   abort: AbortController,
 ): Promise<{ data: ArrayBuffer }> {
   const url = params.url.slice(`${NSW_PROTOCOL}://`.length);
-  if (missing.has(url)) throw tileError(404);
   let res: Response;
   try {
     res = await fetch(url, { signal: abort.signal });
@@ -33,7 +30,6 @@ export async function nswTile(
   if (res.ok && res.status !== 204) return { data: await res.arrayBuffer() };
   if (!isNswTileMissing(res.status, await res.text()))
     throw tileError(res.status);
-  missing.add(url);
   throw tileError(404);
 }
 

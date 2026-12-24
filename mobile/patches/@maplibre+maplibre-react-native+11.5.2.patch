@@ -1,3 +1,18 @@
+diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt
+index bb43851..5f681e3 100644
+--- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt
++++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/MLRNPackage.kt
+@@ -173,7 +173,9 @@ class MLRNPackage : BaseReactPackage() {
+                     MLRNTransformRequestModule.NAME,
+                     MLRNTransformRequestModule.NAME,
+                     canOverrideExistingModule = false,
+-                    needsEagerInit = false,
++                    // Logjam patch: its `initialize` installs the interceptor,
++                    // which must not wait on JavaScript first reaching for it.
++                    needsEagerInit = true,
+                     isCxxModule = false,
+                     isTurboModule = true,
+                 )
 diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
 index b088909..74a63e8 100644
 --- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/components/mapview/MLRNMapView.kt
@@ -56,7 +71,7 @@ index ded9239..9f58cb9 100644
              TransformRequestInterceptor.INSTANCE.jsLogger = { level, tag, message ->
                  logModule.onLog(level, tag, message)
 diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
-index 7db7762..cceed08 100644
+index 7db7762..eade180 100644
 --- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
 +++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
 @@ -6,6 +6,7 @@ import okhttp3.HttpUrl
@@ -101,7 +116,7 @@ index 7db7762..cceed08 100644
      }
  
      fun addUrlSearchParam(
-@@ -173,11 +180,36 @@ class TransformRequestInterceptor : Interceptor {
+@@ -173,11 +180,37 @@ class TransformRequestInterceptor : Interceptor {
          }
  
          request = requestBuilder.build()
@@ -121,6 +136,7 @@ index 7db7762..cceed08 100644
 +        // Its 304 says gzip with `content-length: 0`, so OkHttp tries to unzip
 +        // nothing and the request fails: a revalidated parent would be an error.
 +        if (response.code == 304) {
++            response.body?.close()
 +            return response
 +                .newBuilder()
 +                .body(ByteArray(0).toResponseBody())
