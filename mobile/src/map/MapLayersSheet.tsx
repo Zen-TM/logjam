@@ -345,6 +345,7 @@ export function MapLayersSheet({
       title={legend ? MAP_TERRAIN.copy[legend] : MAP_LAYERS.title}
       // The slope bands editor has no rail to hold still, and wants the room.
       steady={legend !== "slopeBands"}
+      scrollKey={legend === "slopeBands" ? legend : tab}
       header={
         legend ? undefined : (
           <ChipRail

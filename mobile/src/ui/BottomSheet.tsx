@@ -3,6 +3,7 @@ import {
   memo,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -164,6 +165,7 @@ export function BottomSheet({
   discard = null,
   onTopChange,
   steady = false,
+  scrollKey,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -235,6 +237,11 @@ export function BottomSheet({
    * height moves the rail under the thumb. Short content leaves the rest blank.
    */
   steady?: boolean;
+  /**
+   * Names what `children` is, for a rail pinned in `header`: new content opens
+   * at its top, not as far down as the last tab was scrolled.
+   */
+  scrollKey?: string;
 }) {
   const theme = useTheme();
   const styles = useStyles();
@@ -292,6 +299,9 @@ export function BottomSheet({
     },
     [],
   );
+  useLayoutEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [scrollKey]);
   // Keyboard handling is done by hand rather than with KeyboardAvoidingView.
   // KAV's "height" behavior shrinks its own frame, and a sheet that MOUNTS
   // while the IME is already up inherits that shrunk frame and never gets it

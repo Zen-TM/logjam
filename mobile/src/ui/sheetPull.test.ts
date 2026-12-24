@@ -351,3 +351,16 @@ it("a sheet whose rail swaps its content is steady", () => {
   for (const file of ["../map/MapLayersSheet.tsx", "../plans/AddCopySheet.tsx"])
     expect(read(file), file).toMatch(/<BottomSheet[\s\S]*?\n {6}steady\b/);
 });
+
+// Red when Map layers' rail moves back into the sheet's content, where it
+// scrolls away, or when a tab opens as far down as the last one was scrolled.
+it("Map layers pins its rail and opens each tab at its top", () => {
+  const read = (file: string) =>
+    readFileSync(new URL(file, import.meta.url), "utf8");
+  const layers = read("../map/MapLayersSheet.tsx");
+  expect(layers).toMatch(/header=\{\s*legend \? undefined : \(\s*<ChipRail/);
+  expect(layers).toMatch(/scrollKey=\{[^}]*\btab\}/);
+  expect(read("./BottomSheet.tsx")).toMatch(
+    /scrollTo\(\{ y: 0, animated: false \}\);\s*\}, \[scrollKey\]\)/,
+  );
+});
