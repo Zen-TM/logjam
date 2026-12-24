@@ -41,9 +41,7 @@ import {
 } from "@logjam/shared";
 
 import type { SignOutHandler } from "../offline/signOutConfirm";
-import { apiFetch } from "../api/apiFetch";
-import { fetchCurrentUser, useApiQuery } from "../api/queries";
-import type { TUser } from "../api/types";
+import { updateUsername, useCurrentUser } from "../api/queries";
 import { useAccountState } from "../auth/AccountStateContext";
 import { deleteAccountEverywhere } from "../auth/deleteAccount";
 import { getSession } from "../auth/oidcSession";
@@ -175,10 +173,6 @@ function GuestAccountScreen({
   );
 }
 
-function updateUsername(username: string): Promise<TUser> {
-  return apiFetch<TUser>("/users/me", { method: "PATCH", body: { username } });
-}
-
 // Change email and sign out everywhere are Cognito's own calls: another
 // provider has neither, so its users don't see them.
 const COGNITO_ACCOUNT = hasCognitoAccount(config.authMode, config.oidcIssuer);
@@ -228,7 +222,7 @@ function LinkedAccountScreen({
   const { assetHue } = useHues();
   const styles = useStyles();
 
-  const query = useApiQuery(fetchCurrentUser, t`Couldn't load your account.`);
+  const query = useCurrentUser(t`Couldn't load your account.`);
   const online = useConnectivity() === "online";
   const [sheet, setSheet] = useState<SheetMode>("closed");
   const [formDirty, setFormDirty] = useState(false);

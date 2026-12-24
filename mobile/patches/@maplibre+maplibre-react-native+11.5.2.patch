@@ -41,11 +41,33 @@ index b088909..74a63e8 100644
          try {
              val listenerField =
                  MapLibreSurfaceView::class.java
+diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt
+index ded9239..9f58cb9 100644
+--- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt
++++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/MLRNTransformRequestModule.kt
+@@ -21,6 +21,9 @@ class MLRNTransformRequestModule(
+     override fun getName() = NAME
+ 
+     override fun initialize() {
++        // Logjam patch: installed from the start, not at the first transform,
++        // for the NSW tiles rule in the interceptor.
++        reactApplicationContext.runOnUiQueueThread { ensureInterceptorAdded() }
+         reactApplicationContext.getNativeModule(MLRNLogModule::class.java)?.let { logModule ->
+             TransformRequestInterceptor.INSTANCE.jsLogger = { level, tag, message ->
+                 logModule.onLog(level, tag, message)
 diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
-index 7db7762..8b63fc2 100644
+index 7db7762..cceed08 100644
 --- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
 +++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
-@@ -28,7 +28,12 @@ data class HeaderConfig(
+@@ -6,6 +6,7 @@ import okhttp3.HttpUrl
+ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+ import okhttp3.Interceptor
+ import okhttp3.Response
++import okhttp3.ResponseBody.Companion.toResponseBody
+ import java.io.IOException
+ import kotlin.collections.iterator
+ 
+@@ -28,7 +29,12 @@ data class HeaderConfig(
  )
  
  class TransformRequestInterceptor : Interceptor {
@@ -59,7 +81,7 @@ index 7db7762..8b63fc2 100644
      private val urlSearchParams: LinkedHashMap<String, UrlSearchParamConfig> = LinkedHashMap()
      private val headers: LinkedHashMap<String, HeaderConfig> = LinkedHashMap()
  
-@@ -53,15 +58,16 @@ class TransformRequestInterceptor : Interceptor {
+@@ -53,15 +59,16 @@ class TransformRequestInterceptor : Interceptor {
          find: String,
          replace: String,
      ) {
@@ -79,3 +101,41 @@ index 7db7762..8b63fc2 100644
      }
  
      fun addUrlSearchParam(
+@@ -173,11 +180,36 @@ class TransformRequestInterceptor : Interceptor {
+         }
+ 
+         request = requestBuilder.build()
+-        return chain.proceed(request)
++        return keepParent(request.url.toString(), chain.proceed(request))
++    }
++
++    // Logjam patch: NSW's vector service holds no tile where the parent says it
++    // all. MapLibre Native draws a 204 (and a 404) as an empty tile over the
++    // parent; after any other error it keeps the parent, and a 410 it does not
++    // retry. Guard: mobile/src/map/mlrnMissingTilePatch.test.ts.
++    private fun keepParent(
++        url: String,
++        response: Response,
++    ): Response {
++        if (!url.startsWith(NSW_TILES)) return response
++        // Its 304 says gzip with `content-length: 0`, so OkHttp tries to unzip
++        // nothing and the request fails: a revalidated parent would be an error.
++        if (response.code == 304) {
++            return response
++                .newBuilder()
++                .body(ByteArray(0).toResponseBody())
++                .build()
++        }
++        val missing =
++            response.code == 204 ||
++                (response.code == 500 && response.peekBody(64).string() == NSW_MISSING_BODY)
++        return if (missing) response.newBuilder().code(410).build() else response
+     }
+ 
+     companion object {
+         val INSTANCE: TransformRequestInterceptor = TransformRequestInterceptor()
++        private const val NSW_TILES = "https://portal.spatial.nsw.gov.au/vectortileservices/rest/services/Hosted/NSW_BaseMap_VectorTile/VectorTileServer/tile/"
++        private const val NSW_MISSING_BODY = "{\"error\":\"Failed to fetch tile\"}"
+         private val TAG by lazy {
+             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.N_MR1) {
+                 "TransformReqInterceptor"

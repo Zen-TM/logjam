@@ -71,6 +71,7 @@ function AccountPanel({
   currentUser,
   error,
   onRetry,
+  onUserSaved,
 }: {
   currentUser: TUser | null;
   /** The user record's own fetch failed. The page cannot answer its question
@@ -78,6 +79,7 @@ function AccountPanel({
    *  beside it — otherwise "Loading…" is what a user sees for good. */
   error: string | null;
   onRetry: () => void;
+  onUserSaved: (user: TUser) => void;
 }) {
   const toast = useToast();
   const [username, setUsername] = useState<string | null>(null);
@@ -306,8 +308,9 @@ function AccountPanel({
             open={renameOpen}
             current={username}
             onClose={() => setRenameOpen(false)}
-            onSaved={(next) => {
-              setUsername(next);
+            onSaved={(user) => {
+              setUsername(user.username);
+              onUserSaved(user);
               setRenameOpen(false);
             }}
           />
@@ -365,7 +368,7 @@ function UsernameDialog({
   open: boolean;
   current: string;
   onClose: () => void;
-  onSaved: (username: string) => void;
+  onSaved: (user: TUser) => void;
 }) {
   return open ? (
     <UsernameForm current={current} onClose={onClose} onSaved={onSaved} />
@@ -379,7 +382,7 @@ function UsernameForm({
 }: {
   current: string;
   onClose: () => void;
-  onSaved: (username: string) => void;
+  onSaved: (user: TUser) => void;
 }) {
   const formId = useId();
   const [value, setValue] = useState(current);
@@ -402,7 +405,7 @@ function UsernameForm({
     setError(null);
     try {
       const updated = await updateUsername(trimmed);
-      onSaved(updated.username);
+      onSaved(updated);
     } catch (err) {
       console.error(err);
       // The server's own 409 text ("Username already taken") is worth showing,

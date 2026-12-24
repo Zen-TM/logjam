@@ -12,15 +12,19 @@ import {
   ApiError,
   itemFieldDefs,
   itemPatch,
+  itemSourcesError,
   itemWordGroups,
   itemWords,
   ITEM_ATTR,
   mediaDisplayName,
+  recordedFileLabel,
   messageFromError,
   planItemDeleteConfirm,
   planDocumentKind,
   planItemVerbs,
   pointBox,
+  sourcesLine,
+  sourceWords,
   tripPlanAdoptTheirs,
   tripPlanInPlanNow,
   tripPlanSetAsideRows,
@@ -34,10 +38,12 @@ import {
   type TripPlanRole,
   displayUnits,
   t,
+  wordSources,
 } from "@logjam/shared";
 
 import { unavailableReasonText } from "../auth/capabilities";
 import { AttributeTable } from "../customFields/CustomFieldValues";
+import { SourceFields } from "../places/SourceFields";
 import { makeStyles, muted, spacing, useTheme } from "../theme";
 import {
   BottomSheet,
@@ -201,7 +207,7 @@ export function PlanItemSheet({
     const defs = target.kind === "place" ? itemFieldDefs(target) : [];
     if (target.kind === "place") {
       setAsked(true);
-      const problem = placeFormProblem(values, defs);
+      const problem = placeFormProblem(values, defs, seen ?? target);
       if (problem) return setError(problem);
     }
     const base = seen ?? target;
@@ -230,6 +236,10 @@ export function PlanItemSheet({
   }
 
   const attrDefs = item?.kind === "place" ? itemFieldDefs(item) : [];
+  const sourcesError =
+    asked && editing && seen?.kind === "place"
+      ? itemSourcesError(values, itemWords(seen))
+      : null;
   const set = (next: Record<string, string>) => {
     setValues((was) => ({ ...was, ...next }));
     setError(null);
@@ -301,6 +311,9 @@ export function PlanItemSheet({
     >
       {item && !editing ? (
         <View style={styles.verbs}>
+          {item.kind === "media" && recordedFileLabel(item.item) ? (
+            <Text style={styles.note}>{recordedFileLabel(item.item)}</Text>
+          ) : null}
           {verbs.map((verb, at, all) => (
             <Fragment key={verb.id}>
               {verb.separated && at > 0 && !all[at - 1].separated ? (
@@ -349,6 +362,23 @@ export function PlanItemSheet({
                 asked={asked}
                 theirs={theirs}
               />
+              <SourceFields
+                capped
+                rows={wordSources(values)}
+                error={
+                  sourcesError && {
+                    index: sourcesError.index,
+                    message: sourcesError.error,
+                    field: sourcesError.field,
+                  }
+                }
+                onChange={(rows) => set(sourceWords(rows))}
+              />
+              {theirs("sources") != null && nowWords ? (
+                <Text style={styles.note}>
+                  {tripPlanInPlanNow(sourcesLine(nowWords))}
+                </Text>
+              ) : null}
               {item?.kind === "place" &&
               tripPlanSetAsideRows(item).length > 0 ? (
                 <>

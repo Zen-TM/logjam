@@ -9,6 +9,7 @@ import {
   canyonGradeRows,
   formatElevationM,
   messageFromError,
+  placeSources,
   plural,
   userFieldValues,
   PLACE_PAGE,
@@ -24,6 +25,7 @@ import {
 import { unavailableReasonText } from "../auth/capabilities";
 import { placeTypeGlyph } from "../places/placeTypeIcon";
 import { PositionRows } from "../places/PositionRows";
+import { SourceRows } from "../places/SourceRows";
 import { AttributeTable } from "../customFields/CustomFieldValues";
 import { MediaViewer, type ViewerMedia } from "../media/MediaViewer";
 import { NoteBody } from "./WriteUpBody";
@@ -39,6 +41,8 @@ export function PlanPlaceSheet({
   online,
   onClose,
   onInfo,
+  onTopChange,
+  onBack,
 }: {
   planId: string;
   /** The place shown; null while the sheet is closed. */
@@ -46,6 +50,10 @@ export function PlanPlaceSheet({
   online: boolean;
   onClose: () => void;
   onInfo: (message: string, tone?: "done" | "error") => void;
+  /** As `BottomSheet`'s, for a map behind it that keeps the pin clear. */
+  onTopChange?: (top: number | null) => void;
+  /** Set when it was opened from a way's sheet, which Back returns to. */
+  onBack?: () => void;
 }) {
   const theme = useTheme();
   const styles = useStyles();
@@ -81,7 +89,7 @@ export function PlanPlaceSheet({
     ? () => {
         if (panel.closable) setSaving(false);
       }
-    : undefined;
+    : onBack;
   // Its photos open from the phone once downloaded, else from their URLs
   // while online (`planFileSource`).
   const files = useMemo(() => (place ? placeFiles(place) : []), [place]);
@@ -91,6 +99,7 @@ export function PlanPlaceSheet({
     : [];
   const type = place ? tripPlanPlaceType(place) : null;
   const setAside = place ? tripPlanSetAsideRows(place) : [];
+  const sources = place ? placeSources(place.fieldValues) : [];
   // A plan place is always of a system type, so the system definitions
   // label its attributes.
   const attributes = place
@@ -104,6 +113,7 @@ export function PlanPlaceSheet({
       visible={place !== null}
       onClose={back ?? onClose}
       onBack={back}
+      onTopChange={onTopChange}
       closable={!saving || panel.closable}
       title={saving ? panel.title : (place?.name ?? "")}
       footer={saving ? panel.footer : undefined}
@@ -154,6 +164,18 @@ export function PlanPlaceSheet({
                 {TRIP_PLAN_PAGE.copy.placeSetAsideHint}
               </Text>
               <AttributeTable rows={setAside} />
+            </>
+          ) : null}
+          {sources.length > 0 ? (
+            <>
+              <SectionHeader
+                title={PLACE_PAGE.copy.sources}
+                count={sources.length}
+              />
+              <SourceRows
+                sources={sources}
+                onError={(message) => onInfo(message, "error")}
+              />
             </>
           ) : null}
           {place.media.length > 0 ? (

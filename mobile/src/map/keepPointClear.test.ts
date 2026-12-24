@@ -3,9 +3,45 @@ import { liftToClearPanel } from "@logjam/shared";
 import {
   centreToClearSheet,
   panIfHidden,
+  PIN_EASE_MS,
+  useKeepPointClear,
   type MapBox,
   type PointProjector,
 } from "./keepPointClear";
+
+// Enough of React to run a hook by hand (mobile's vitest has no renderer):
+// each `render` is one pass, and an effect reruns when its deps change.
+const hooks = vi.hoisted(() => ({
+  slots: [] as unknown[],
+  at: 0,
+  pending: [] as (() => void)[],
+}));
+vi.mock("react", () => {
+  const slot = <T>(init: () => T): [T, number] => {
+    const at = hooks.at++;
+    if (!(at in hooks.slots)) hooks.slots[at] = init();
+    return [hooks.slots[at] as T, at];
+  };
+  return {
+    useRef: (current: unknown) => slot(() => ({ current }))[0],
+    useState: (init: unknown) => {
+      const [value, at] = slot(() => init);
+      return [value, (next: unknown) => (hooks.slots[at] = next)];
+    },
+    useCallback: (fn: unknown) => fn,
+    useEffect: (fn: () => (() => void) | void, deps?: unknown[]) => {
+      const [effect] = slot(
+        () => ({}) as { deps?: unknown[]; off?: (() => void) | void },
+      );
+      if (deps && effect.deps?.every((d, i) => Object.is(d, deps[i]))) return;
+      effect.deps = deps;
+      hooks.pending.push(() => {
+        effect.off?.();
+        effect.off = fn();
+      });
+    },
+  };
+});
 
 // A 400 x 800 dp map whose top is the screen's top; the view's middle is
 // (200, 400). `project` puts the point at a fixed y, and `unproject` names the
@@ -135,5 +171,58 @@ describe("panIfHidden", () => {
   // Mutation: skip the `!box` return and an unmeasured view reads `.top` of null.
   it("does nothing when the view cannot be measured", async () => {
     expect(await run({ measure: async () => null })).not.toHaveBeenCalled();
+  });
+
+  // Mutation: skip `centreBetween` when `upper` is given, or centre on the
+  // whole map instead of the gap, and this goes red.
+  it("centres a place's point between the top controls and the sheet", async () => {
+    const pan = await run({ upper: 100, pointY: 250 });
+    // In view already, at y 250; the gap's middle is y 300, so the camera
+    // centre goes 50 up from the view's middle. x goes to the point's own.
+    expect(pan).toHaveBeenCalledWith([123, 350]);
+  });
+});
+
+describe("useKeepPointClear over a place's pin", () => {
+  // Mutation: mark the point centred as soon as it is panned to, and the height
+  // inside the ease only lifts it; never mark it, and a later sheet height
+  // moves a map whose point is already in view.
+  it("centres once, again for a height inside the ease, then only if hidden", async () => {
+    vi.useFakeTimers();
+    hooks.slots = [];
+    const pan = vi.fn();
+    const mapRef = { current: mapAt(250) };
+    const viewRef = {
+      current: {
+        measureInWindow: (
+          done: (x: number, y: number, w: number, h: number) => void,
+        ) => done(0, 0, size.width, size.height),
+      } as never,
+    };
+    let top: (value: number) => void = () => {};
+    const render = async () => {
+      hooks.at = 0;
+      // eslint-disable-next-line react-hooks/rules-of-hooks -- React is stubbed above
+      top = useKeepPointClear(mapRef, viewRef, [1, 2], true, pan, 100);
+      for (const run of hooks.pending.splice(0)) run();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const sheetAt = async (value: number) => {
+      top(value);
+      await render();
+    };
+    await render();
+
+    await sheetAt(500);
+    expect(pan).toHaveBeenLastCalledWith([123, 350]);
+    await vi.advanceTimersByTimeAsync(PIN_EASE_MS / 2);
+    await sheetAt(400);
+    expect(pan).toHaveBeenCalledTimes(2);
+    expect(pan).toHaveBeenLastCalledWith([123, 400]);
+
+    await vi.advanceTimersByTimeAsync(PIN_EASE_MS);
+    await sheetAt(450);
+    expect(pan).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
   });
 });

@@ -39,12 +39,10 @@ import {
   formatCanyonGrade,
   withFieldUnit,
   canyonGradeRows,
-  formatDistanceM,
   formatTripDate,
   mediaCategory,
   messageFromError,
   placeRoute,
-  routeLengthM,
   placeStatus,
   attributeRows,
   truncationHint,
@@ -69,14 +67,14 @@ import { PlaceWeatherSection } from "../weather/PlaceWeatherSection";
 import { MediaStrip } from "../media/MediaStrip";
 import { resolveRouteAttachmentBbox } from "../media/routeAttachmentBbox";
 import { AddWaySheet } from "./AddWaySheet";
+import { PlaceRouteSlot } from "./PlaceRouteSlot";
 import { NoteBody } from "../plans/WriteUpBody";
-import { spacing, makeStyles, useTheme, useHues, muted } from "../theme";
+import { spacing, makeStyles, useTheme, muted } from "../theme";
 import type { MirrorPlace, MirrorTrip } from "../sync/mirrorStore";
 import {
   createPlaceLinkLocal,
   deletePlaceLinkLocal,
   updatePlaceLocal,
-  updateRouteLocal,
 } from "../sync/outbox";
 import {
   resolveForeignField,
@@ -110,6 +108,7 @@ import {
   confirm,
   type ToastMessage,
 } from "../ui";
+import { SourceRows } from "./SourceRows";
 import { TripEditSheet } from "../logs/TripEditSheet";
 import { PlaceEditSheet } from "./PlaceEditSheet";
 import { placeStatusMeta } from "./placeMeta";
@@ -149,6 +148,7 @@ export function PlaceDetailScreen({
   backLabel,
   onOpenTrip,
   onShowOnMap,
+  onNavigateTo,
   onFocusOnMap,
   onDrawRoute,
   onShowPlaceOnMap,
@@ -160,19 +160,20 @@ export function PlaceDetailScreen({
   /** Opens one of the viewer's own logged trips at this place. */
   onOpenTrip: (trip: MirrorTrip) => void;
   onShowOnMap: (place: MirrorPlace) => void;
+  /** Point the map's distance and bearing at this place. */
+  onNavigateTo: (place: MirrorPlace) => void;
   /** Opens the Map tab framed on a route's extent — a media route attachment
-   *  (its bbox resolved here, first) or a drawn route's own points. Neither
-   *  is drawn on the map; this only flies the camera there. */
+   *  (its bbox resolved here, first) or a drawn route's own points — with the
+   *  map's Place routes layer on, so the line is there. */
   onFocusOnMap: (bbox: [number, number, number, number]) => void;
   /** Opens the Map tab with the draw tool armed, saving into this place's slot. */
-  onDrawRoute?: (placeId: string) => void;
+  onDrawRoute: (placeId: string) => void;
   /** Centres the map on one of the places linked to this one. */
   onShowPlaceOnMap?: (place: { latitude: number; longitude: number }) => void;
   /** The place this screen is showing is gone — leave, don't render a husk. */
   onDeleted: () => void;
 }) {
   const theme = useTheme();
-  const { assetHue } = useHues();
   const styles = useStyles();
 
   const query = useMirrorPlace(placeId);
@@ -199,7 +200,6 @@ export function PlaceDetailScreen({
 
   // Above the early returns — hooks cannot be conditional.
   const [addingWay, setAddingWay] = useState(false);
-  const [routeSlotMenu, setRouteSlotMenu] = useState(false);
   /** The link picker, and the text narrowing it. */
   const [linking, setLinking] = useState(false);
   const [linkQuery, setLinkQuery] = useState("");
@@ -243,12 +243,7 @@ export function PlaceDetailScreen({
     const category = mediaCategory(item.mediaType);
     return category === "image" || category === "video";
   }).length;
-  // The place's route slot, as filled by a DRAWN route. It is a Route row,
-  // not media, so nothing in MediaStrip would ever show it — and a link that
-  // appears to do nothing is worse than no link at all.
-  const slot = placeRoute(placeId, routes.data ?? [], attachments);
-  const linkedRoute = slot?.kind === "drawn" ? slot.route : null;
-  const hasRoute = slot !== null;
+  const hasRoute = placeRoute(placeId, routes.data ?? [], attachments) !== null;
   // Symmetric and many-to-many, unlike the route slot: a carpark serving three
   // canyons off one trailhead is linked from all three, and the link is stored
   // once with this place at either end.
@@ -523,23 +518,10 @@ export function PlaceDetailScreen({
             })}
             count={sources.length}
           />
-          {sources.map((source, index) => (
-            <Row
-              key={index}
-              icon={source.linkable ? "openExternal" : "link"}
-              title={source.label}
-              subtitle={source.linkable ? source.host : undefined}
-              onPress={
-                source.linkable
-                  ? () => {
-                      Linking.openURL(source.url).catch(() =>
-                        notify(t`Couldn't open that link.`, "error"),
-                      );
-                    }
-                  : undefined
-              }
-            />
-          ))}
+          <SourceRows
+            sources={sources}
+            onError={(message) => notify(message, "error")}
+          />
         </>
       ) : null,
 
@@ -576,74 +558,35 @@ export function PlaceDetailScreen({
             filled: hasRoute,
           })}
         />
-        {/* One route per place — the API enforces it, so the UI has to as well
-            (see `limit` in MediaStrip).
-
-            NOT BUILT YET: the web has a map layer toggle that draws every
-            place's route at once (`showPlaceTracks` in LayersPanel +
-            `GET /places/tracks`). The mobile map has no equivalent; a tap here
-            draws this ONE route transiently. Belongs in the map-page redesign,
-            where the layer sheet lives — the mirror already holds the files, so
-            it can work offline. */}
-        {/* The slot is filled by a DRAWN route: show it, and skip the media
-            strip entirely rather than rendering an "add a file" affordance for
-            a slot that is taken. Swapping back to a file means unlinking the
-            route first, from its own options. */}
-        {linkedRoute ? (
-          <>
-            <Row
-              title={linkedRoute.name}
-              subtitle={t`Drawn route · ${formatDistanceM(routeLengthM(linkedRoute.points))}`}
-              icon="route"
-              hue={assetHue.route}
-              onPress={() => onFocusOnMap(routeBbox(linkedRoute.points))}
-              right={
-                isOwner ? (
-                  <IconButton
-                    icon="overflow"
-                    accessibilityLabel={t`Route options`}
-                    onPress={() => setRouteSlotMenu(true)}
-                  />
-                ) : undefined
-              }
-            />
-            <Text style={styles.muted}>{t`One route per place.`}</Text>
-          </>
-        ) : (
-          <MediaStrip
-            kind="track"
-            online={online}
-            limit={1}
-            linkedType="place"
-            linkedId={placeId}
-            media={attachments}
-            emptyHint={copy.routeEmpty}
-            readOnly={!isOwner}
-            onFailed={(text) => notify(text, "error")}
-            onAdded={(text) => notify(text, "done")}
-            onShowRoute={(item) => {
-              resolveRouteAttachmentBbox({
-                mediaId: item.id,
-                filename: item.filename ?? "Route",
-                localPath: item.localDisplayPath,
-              })
-                .then(onFocusOnMap)
-                .catch((err: unknown) => {
-                  notify(
-                    messageFromError(
-                      err,
-                      t`Couldn't read that route file. It may not be downloaded yet.`,
-                    ),
-                    "error",
-                  );
-                });
-            }}
-            // The slot's five sources are one panel, owned by this screen —
-            // three of them are not media at all, so the strip does not try to
-            // offer them (AddWaySheet.tsx).
-            onAddWay={isOwner ? () => setAddingWay(true) : undefined}
-          />
-        )}
+        <PlaceRouteSlot
+          placeId={placeId}
+          isOwner={isOwner}
+          routes={routes.data ?? []}
+          attachments={attachments}
+          emptyHint={copy.routeEmpty}
+          online={online}
+          onShowRoute={(route) => onFocusOnMap(routeBbox(route.points))}
+          onShowFile={(file) => {
+            resolveRouteAttachmentBbox({
+              mediaId: file.id,
+              filename: file.filename ?? "Route",
+              localPath: file.localDisplayPath,
+            })
+              .then(onFocusOnMap)
+              .catch((err: unknown) => {
+                notify(
+                  messageFromError(
+                    err,
+                    t`Couldn't read that route file. It may not be downloaded yet.`,
+                  ),
+                  "error",
+                );
+              });
+          }}
+          onAddWay={() => setAddingWay(true)}
+          onDone={(text) => notify(text, "done")}
+          onError={(text) => notify(text, "error")}
+        />
       </>
     ),
 
@@ -772,6 +715,7 @@ export function PlaceDetailScreen({
         onClose={() => setMenuOpen(false)}
         onOpenPlace={() => {}}
         onShowOnMap={onShowOnMap}
+        onNavigateTo={onNavigateTo}
         onLogTrip={() => setLogging(true)}
         onEdit={() => setEditing(true)}
         onInfo={(text) => notify(text, "done")}
@@ -784,6 +728,7 @@ export function PlaceDetailScreen({
         place={place}
         onClose={() => setEditing(false)}
         onSaved={(text) => notify(text, "done")}
+        onDrawRoute={onDrawRoute}
       />
 
       <TripEditSheet
@@ -975,50 +920,8 @@ export function PlaceDetailScreen({
         </View>
       </BottomSheet>
 
-      <BottomSheet
-        visible={routeSlotMenu}
-        // Choices only: nothing typed to lose.
-        discard={null}
-        onClose={() => setRouteSlotMenu(false)}
-        title={linkedRoute?.name ?? t`Route`}
-      >
-        <View style={styles.sheetBody}>
-          {/* The same panel the empty slot opens: replacing and adding offer
-              the same sources. */}
-          <Row
-            title={t`Replace with another way`}
-            icon="replace"
-            hue={assetHue.route}
-            onPress={() => {
-              setRouteSlotMenu(false);
-              setAddingWay(true);
-            }}
-          />
-          <Row
-            title={t`Unlink from this place`}
-            subtitle={t`The route is kept.`}
-            icon="link"
-            hue={theme.warning}
-            onPress={() => {
-              const target = linkedRoute;
-              setRouteSlotMenu(false);
-              if (!target) return;
-              updateRouteLocal(target.id, { placeId: null })
-                .then(() => notify(t`Route unlinked.`, "done"))
-                .catch((err: unknown) => {
-                  console.error(err);
-                  notify(
-                    messageFromError(err, t`Couldn't unlink that route.`),
-                    "error",
-                  );
-                });
-            }}
-          />
-        </View>
-      </BottomSheet>
-
       {/* Every way of filling this place's one route slot, from the empty
-          slot AND from the replace row above — one panel, one displacement
+          slot AND a filled one — one panel, one displacement
           decision (places/routeSlot.ts). */}
       <AddWaySheet
         placeId={placeId}
@@ -1026,7 +929,7 @@ export function PlaceDetailScreen({
         media={attachments}
         visible={addingWay}
         onClose={() => setAddingWay(false)}
-        onDrawRoute={onDrawRoute ? () => onDrawRoute(placeId) : undefined}
+        onDrawRoute={() => onDrawRoute(placeId)}
         onInfo={(text) => notify(text, "done")}
         onError={(text) => notify(text, "error")}
       />
