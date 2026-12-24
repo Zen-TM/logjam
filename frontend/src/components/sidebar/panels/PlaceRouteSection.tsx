@@ -8,6 +8,7 @@ import {
   mediaDisplayName,
   placeRoute,
   placeSectionTitle,
+  recordedFileLabel,
   routeLengthM,
   t,
   type MediaItem,
@@ -116,7 +117,9 @@ export default function PlaceRouteSection({
         <Row
           leading={<IconTile icon="track" hue="var(--hue-track)" />}
           title={mediaDisplayName(track)}
-          subtitle={t`Click to download`}
+          subtitle={[recordedFileLabel(track), t`Click to download`]
+            .filter(Boolean)
+            .join(" · ")}
           href={track.displayUrl}
           download={track.filename}
           trailing={

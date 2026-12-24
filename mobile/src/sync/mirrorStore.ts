@@ -380,15 +380,32 @@ export async function upsertCustomFieldDef(
   );
 }
 
+/** A `display_name = ?` value that keeps the mirror's name while this phone's
+ *  own rename of the file has not been sent. */
+export const UNLESS_RENAME_QUEUED = `CASE WHEN EXISTS (
+  SELECT op FROM outbox WHERE entity = 'media' AND op = 'rename'
+    AND entity_id = media.id) THEN display_name ELSE ? END`;
+
+/** Returns the new name when the account renamed a row this phone already
+ *  held. */
 export async function upsertMedia(
   db: SQLiteDatabase,
   row: SyncDeltaMediaRow,
-): Promise<void> {
+): Promise<string | null> {
+  const nameOf = async () =>
+    (
+      await db.getFirstAsync<{ display_name: string | null }>(
+        "SELECT display_name FROM media WHERE id = ?",
+        row.id,
+      )
+    )?.display_name;
+  const before = await nameOf();
   // Preserve local cache/upload columns across re-delivery: INSERT OR
   // REPLACE would null local_display_path etc., so update-then-insert.
   const updated = await db.runAsync(
     `UPDATE media SET linked_type = ?, linked_id = ?, media_type = ?,
-       filename = ?, display_name = ?, file_size_bytes = ?, color = ?,
+       filename = ?, display_name = ${UNLESS_RENAME_QUEUED},
+       file_size_bytes = ?, color = ?,
        origin = ?, metadata_json = ?, created_at = ?, updated_at = ?,
        extra_json = ?, sync_state = 'synced'
      WHERE id = ?`,
@@ -428,6 +445,10 @@ export async function upsertMedia(
       splitExtras(row, MEDIA_KNOWN),
     );
   }
+  // `undefined` is a row new to this phone, which renames nothing.
+  if (before === undefined) return null;
+  const after = await nameOf();
+  return after && after !== before ? after : null;
 }
 
 export async function upsertShare(

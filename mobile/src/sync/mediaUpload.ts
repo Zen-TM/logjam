@@ -24,7 +24,7 @@ import {
 
 import { apiFetch } from "../api/apiFetch";
 import { markTransferCut } from "../api/noResponse";
-import type { MirrorMedia } from "./mirrorStore";
+import { type MirrorMedia, UNLESS_RENAME_QUEUED } from "./mirrorStore";
 import { getSyncDb, notifyMirrorChanged, withSyncTransaction } from "./syncDb";
 import { scheduleMutationSync } from "./mediaSyncBridge";
 import type { SyncErrorCode } from "./parkedError";
@@ -357,6 +357,12 @@ export async function renameStandaloneMediaLocal(
       mediaId,
     );
     await db.runAsync(
+      `UPDATE outbox SET fields_json = json_set(fields_json, '$.displayName', ?)
+       WHERE entity = 'media' AND op = 'create' AND entity_id = ?`,
+      displayName,
+      mediaId,
+    );
+    await db.runAsync(
       `DELETE FROM outbox
        WHERE entity = 'media' AND op = 'rename' AND entity_id = ?
          AND state = 'queued'`,
@@ -379,7 +385,7 @@ export async function renameStandaloneMediaLocal(
 /**
  * Recolour a standalone file. Optimistic like a rename, and supersedes for the
  * same reason: two picks are one colour. A file still waiting to upload has its
- * queued create rewritten too, so the confirm hands back the new colour
+ * create rewritten too, so the confirm hands back the new colour
  * rather than overwriting the local row with the old one.
  */
 export async function recolourStandaloneMediaLocal(
@@ -395,8 +401,7 @@ export async function recolourStandaloneMediaLocal(
     );
     await db.runAsync(
       `UPDATE outbox SET fields_json = json_set(fields_json, '$.color', ?)
-       WHERE entity = 'media' AND op = 'create' AND entity_id = ?
-         AND state = 'queued'`,
+       WHERE entity = 'media' AND op = 'create' AND entity_id = ?`,
       color,
       mediaId,
     );
@@ -423,7 +428,7 @@ export async function recolourStandaloneMediaLocal(
 /**
  * Replace a recorded track's climb on its file. Optimistic like a recolour and
  * supersedes for the same reason: two readings are one climb. A file still
- * waiting to upload has its queued create rewritten too, so the confirm does
+ * waiting to upload has its create rewritten too, so the confirm does
  * not hand the old figures back over the new ones.
  */
 export async function reclimbStandaloneMediaLocal(
@@ -443,8 +448,7 @@ export async function reclimbStandaloneMediaLocal(
     );
     await db.runAsync(
       `UPDATE outbox SET fields_json = json_patch(fields_json, ?)
-       WHERE entity = 'media' AND op = 'create' AND entity_id = ?
-         AND state = 'queued'`,
+       WHERE entity = 'media' AND op = 'create' AND entity_id = ?`,
       JSON.stringify({ metadata: climb }),
       mediaId,
     );
@@ -612,7 +616,8 @@ async function finalizeConfirmed(
   // the same set.
   await db.runAsync(
     `UPDATE media SET sync_state = 'synced', color = ?, file_size_bytes = ?,
-       media_type = ?, filename = ?, display_name = ?, updated_at = ?
+       media_type = ?, filename = ?, display_name = ${UNLESS_RENAME_QUEUED},
+       updated_at = ?
      WHERE id = ?`,
     confirmed.color,
     String(confirmed.fileSizeBytes),

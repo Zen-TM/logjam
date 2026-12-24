@@ -30,7 +30,7 @@ import {
   formatHeight,
   formatHeightRange,
   routeLengthM,
-  recordedLabel,
+  recordedFileLabel,
   exportFilename,
   mediaDisplayName,
   routeToGpx,
@@ -248,10 +248,7 @@ export default function WayDetailPanel({
       trackFile.origin === "track" ? trackFile.metadata.durationMs : null,
   };
 
-  const recorded =
-    trackFile?.origin === "track"
-      ? recordedLabel(trackFile.metadata.startedAt)
-      : null;
+  const recorded = trackFile ? recordedFileLabel(trackFile) : null;
 
   const owned = !way.shared;
   // WHICH PLACE, from the live row rather than from `way`.
@@ -610,10 +607,10 @@ export default function WayDetailPanel({
           (`e2e/a11y.spec.ts`, "a recording's page"). */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region is the case the rule's own docs exempt */}
       <div className={classes.body} tabIndex={0}>
-        {/* A file's page hands its figures to `TrackProfiles`, which lists
-            them among the ones it reads from the file. */}
         {recorded && <p className={classes.note}>{recorded}</p>}
 
+        {/* A file's page hands its figures to `TrackProfiles`, which lists
+            them among the ones it reads from the file. */}
         {!trackSource && stats.length > 0 && (
           <StatGrid stats={pairedStatLayout(stats)} />
         )}
@@ -794,6 +791,7 @@ export default function WayDetailPanel({
           busy={busy}
           onSave={(name) => {
             setRenaming(false);
+            const previous = route ? route.name : mediaDisplayName(file!);
             onRenaming(name);
             void run(
               () =>
@@ -801,7 +799,8 @@ export default function WayDetailPanel({
                   ? updateRoute(route.id, { name })
                   : renameMedia(file!.id, name)
                 ).catch((err: unknown) => {
-                  // Puts the stored name back.
+                  // Both: offline, the refetch fails too and keeps the rows.
+                  onRenaming(previous);
                   onChanged();
                   throw err;
                 }),

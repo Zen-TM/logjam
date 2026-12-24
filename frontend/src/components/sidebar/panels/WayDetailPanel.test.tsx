@@ -147,6 +147,22 @@ describe("WayDetailPanel: rename a route", () => {
   });
 });
 
+describe("WayDetailPanel: a rename that fails", () => {
+  // Mutation: leave the undo to `onChanged`, whose refetch fails offline too.
+  it("puts the old name back itself", async () => {
+    api.updateRoute.mockRejectedValueOnce(new Error("offline"));
+    const onRenaming = vi.fn();
+    mount("rename", { shared: false }, { onRenaming });
+    fireEvent.change(screen.getByLabelText("Route name"), {
+      target: { value: "Spur" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(onRenaming.mock.calls).toEqual([["Spur"], ["Ridge line"]]),
+    );
+  });
+});
+
 describe("WayDetailPanel: a recording's date", () => {
   // Mutation: drop the line, or show it for an import too.
   it("says when a recording started, and nothing for an import", () => {

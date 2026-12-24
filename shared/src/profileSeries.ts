@@ -232,6 +232,16 @@ export function recordedLabel(
   return t`Recorded ${day}, ${time}`;
 }
 
+/** `recordedLabel` for an account file: only a recording has one, though an
+ *  import's points may carry times too. */
+export function recordedFileLabel(file: {
+  origin?: string | null;
+  metadata?: { startedAt?: unknown } | null;
+}): string | null {
+  const startedAt = file.origin === "track" ? file.metadata?.startedAt : null;
+  return typeof startedAt === "string" ? recordedLabel(startedAt) : null;
+}
+
 /** Reads a speed sample's `atMs` as the time of day it was. */
 export function speedTimeFormatter(
   speed: SpeedProfile,

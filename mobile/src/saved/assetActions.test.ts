@@ -546,6 +546,18 @@ describe("delete reach, for every descriptor", () => {
   });
 });
 
+describe("another phone's recording", () => {
+  // Mutation: drop `recorded` from `remoteTrackActions`.
+  it("says when it started", () => {
+    const file = {
+      id: "m1",
+      origin: "track",
+      metadata: { startedAt: new Date(2026, 2, 15, 9, 5).toISOString() },
+    } as unknown as Parameters<typeof remoteTrackActions>[0];
+    expect(remoteTrackActions(file).recorded).toMatch(/^Recorded 15 Mar 2026/);
+  });
+});
+
 describe("renaming a recording", () => {
   // Mutation: rename the phone's row only, and the account keeps the old name.
   it("renames its backup in the account too", async () => {

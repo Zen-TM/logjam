@@ -69,6 +69,7 @@ import {
   ROUTE_NAME_MAX_LENGTH,
   exportFilename,
   mediaDisplayName,
+  recordedFileLabel,
   removeShareConfirm,
   sharedRowVisibility,
   trackPointsToGpx,
@@ -132,6 +133,9 @@ export type AssetActions = {
    * is preserved for sharees).
    */
   sharedWithYou?: true;
+  /** When a recording made on another phone started (`recordedFileLabel`):
+   *  its sheet has no stats to carry the date. */
+  recorded?: string | null;
   /**
    * Stop seeing something shared WITH you — the recipient's own revoke, and the
    * one verb a shared row does get.
@@ -424,6 +428,7 @@ export function remoteTrackActions(
 ): AssetActions {
   const bbox = file.metadata.bbox ?? null;
   return {
+    recorded: recordedFileLabel(file),
     locatable: bbox !== null,
     resolveBbox: async () => bbox,
     rename: (name) => renameStandaloneMediaLocal(file.id, name),

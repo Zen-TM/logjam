@@ -299,10 +299,10 @@ export function TrackOptionsSheet({
         </View>
       ) : showingStats ? (
         <View style={styles.body}>
+          <Text style={styles.note}>{recorded}</Text>
           {/* The stored duration, not the series': a track's recording time is
               wall-clock minus pauses, and the point-derived span stops at the
               last accepted fix (see `recordedDurationMs`). */}
-          <Text style={styles.note}>{recorded}</Text>
           <TrackStatsBody
             color={track.color}
             detail={detail}

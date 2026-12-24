@@ -20,6 +20,7 @@ import {
   type TripPlanPlace,
   type TripPlanView,
   displayUnits,
+  recordedFileLabel,
   t,
 } from "@logjam/shared";
 import {
@@ -197,6 +198,7 @@ export default function PlanItems({
                   item.addedBy?.id === myUserId
                     ? null
                     : tripPlanAddedByLine(item.addedBy),
+                  item.kind === "media" ? recordedFileLabel(item.item) : null,
                   url && copy.itemDownloadHint,
                 ]
                   .filter(Boolean)
