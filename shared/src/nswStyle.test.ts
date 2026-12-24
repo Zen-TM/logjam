@@ -6,12 +6,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { BASEMAP_CATALOG } from "./geoPdfBaseLayers";
-import {
-  NSW_GLYPH_RANGES,
-  NSW_SPRITE_FILES,
-  NSW_STYLE,
-  nswTerrainAnchor,
-} from "./nswStyle";
+import { NSW_STYLE, nswTerrainAnchor } from "./nswStyle";
 import { TERRAIN_BASEMAP_ANCHORS } from "./terrain";
 
 const vendored = (path: string) =>
@@ -78,7 +73,7 @@ describe("the NSW style", () => {
     expect([...named].sort()).toEqual(NSW_STYLE.fonts);
     for (const font of named)
       expect(readdirSync(vendored(`fonts/${font}`)).sort()).toEqual(
-        NSW_GLYPH_RANGES.map((range) => `${range}.pbf`).sort(),
+        NSW_STYLE.glyphRanges.map((range) => `${range}.pbf`).sort(),
       );
     expect(existsSync(vendored("fonts/OFL.txt"))).toBe(true);
   });
@@ -93,8 +88,9 @@ describe("the NSW style", () => {
       ].filter((v): v is string => typeof v === "string"),
     );
     expect(icons.length).toBeGreaterThanOrEqual(60);
-    for (const file of NSW_SPRITE_FILES)
-      expect(existsSync(vendored(file))).toBe(true);
+    expect(readdirSync(vendored("")).sort()).toEqual(
+      ["fonts", ...NSW_STYLE.spriteFiles].sort(),
+    );
     for (const sheet of ["sprite.json", "sprite@2x.json"]) {
       const held = json(sheet);
       const missing = icons.filter(

@@ -350,6 +350,8 @@ async function main() {
     /** The folder under Logjam Web's origin that holds `fonts/` and `sprite`. */
     assets: `nsw-map/${assets}`,
     fonts,
+    glyphRanges: GLYPH_RANGES,
+    spriteFiles: SPRITE_FILES,
     sourceId: SOURCE_ID,
     spriteId: SPRITE_ID,
     sources: {

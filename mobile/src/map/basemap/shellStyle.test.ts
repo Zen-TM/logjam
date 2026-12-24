@@ -1,8 +1,6 @@
 import { readFileSync } from "node:fs";
 import {
   DEFAULT_THEME_SCHEME_ID,
-  NSW_GLYPH_RANGES,
-  NSW_SPRITE_FILES,
   NSW_STYLE,
   THEME_SCHEMES,
 } from "@logjam/shared";
@@ -118,9 +116,9 @@ describe("the NSW style in the shell", () => {
     );
     expect(NSW_STYLE.fonts.length).toBeGreaterThanOrEqual(4);
     for (const font of NSW_STYLE.fonts)
-      for (const range of NSW_GLYPH_RANGES)
+      for (const range of NSW_STYLE.glyphRanges)
         expect(files).toContain(`fonts/${font}/${range}.pbf`);
-    for (const name of NSW_SPRITE_FILES)
+    for (const name of NSW_STYLE.spriteFiles)
       expect(files).toContain(`sprites/nsw/${name}`);
     expect(files).toContain("fonts/OFL-Public-Sans.txt");
     expect(BASEMAP_ASSETS_COMMIT).toContain(

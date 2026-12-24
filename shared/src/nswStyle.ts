@@ -35,28 +35,11 @@ export const NSW_STYLE = {
   assets: style.assets,
   /** The font stacks the layers name, each a folder under `fonts/`. */
   fonts: style.fonts,
+  /** Each font folder's `<range>.pbf` files, and the sprite's files. */
+  glyphRanges: style.glyphRanges,
+  spriteFiles: style.spriteFiles,
   layers: style.layers as NswStyleLayer[],
 };
-
-/**
- * The vendored files the style cannot name: the glyph ranges of each font
- * (Latin and its extensions, combining marks and punctuation) and the sprite.
- */
-export const NSW_GLYPH_RANGES = [
-  "0-255",
-  "256-511",
-  "512-767",
-  "768-1023",
-  "7680-7935",
-  "8192-8447",
-  "8448-8703",
-];
-export const NSW_SPRITE_FILES = [
-  "sprite.json",
-  "sprite.png",
-  "sprite@2x.json",
-  "sprite@2x.png",
-];
 
 /**
  * `terrainBeforeIds`' anchor for this map: the layer a Terrain layer anchored
