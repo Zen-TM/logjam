@@ -30,7 +30,7 @@ export default function MediaGallery({
   emptyText?: string;
   variant?: "all" | "visual" | "tracks";
 }) {
-  const [lightbox, setLightbox] = useState<MediaItem | null>(null);
+  const [lightboxId, setLightboxId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // One-tap Trash2 permanently deletes the S3 object with no
@@ -83,7 +83,7 @@ export default function MediaGallery({
                 <button
                   type="button"
                   className={classes.tileButton}
-                  onClick={() => setLightbox(m)}
+                  onClick={() => setLightboxId(m.id)}
                   aria-label={
                     isVideo
                       ? t`Play video ${m.filename}`
@@ -176,8 +176,12 @@ export default function MediaGallery({
         </div>
       )}
 
-      {lightbox && (
-        <Lightbox item={lightbox} onClose={() => setLightbox(null)} />
+      {lightboxId && (
+        <Lightbox
+          items={visual}
+          startId={lightboxId}
+          onClose={() => setLightboxId(null)}
+        />
       )}
 
       <ConfirmDialog
