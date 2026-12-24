@@ -1273,6 +1273,7 @@ function App() {
     importFromPlaces,
   } = useWayImport(
     () => {
+      setImportedFromOnboarding(false);
       refetchStandaloneFiles();
       refetchCurrentUser();
     },
@@ -3030,16 +3031,12 @@ function App() {
           waypoints={waypointImport}
           onWaysRemoved={refetchStandaloneFiles}
           onWayFile={(file) => {
-            // A file that saves nothing puts the user back where they were.
-            const fromOnboarding = importedFromOnboarding;
-            const taken = importFromPlaces(file, () => {
-              setShowUnifiedImport(true);
-              setImportedFromOnboarding(fromOnboarding);
-            });
-            if (taken) {
-              setShowUnifiedImport(false);
-              setImportedFromOnboarding(false);
-            }
+            // A file that saves nothing puts the user back where they were, so
+            // importedFromOnboarding stays until something is saved.
+            const taken = importFromPlaces(file, () =>
+              setShowUnifiedImport(true),
+            );
+            if (taken) setShowUnifiedImport(false);
             return taken;
           }}
           onClose={() => {
@@ -3051,6 +3048,7 @@ function App() {
             importedFromOnboarding
               ? () => {
                   setShowUnifiedImport(false);
+                  setWaypointImport(null);
                   setImportedFromOnboarding(false);
                   setShowOnboarding(true);
                 }
