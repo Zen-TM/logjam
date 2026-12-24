@@ -29,7 +29,6 @@ import { fillRouteSlot } from "./fillRouteSlot";
 import { linkablePlaces } from "./linkablePlaces";
 import {
   IMPORT_TO_PLACE_PROMISE,
-  TRACK_TO_ROUTE_PROMISE,
   routeSlotOccupant,
   type WaySource,
 } from "./routeSlot";
@@ -41,7 +40,7 @@ import {
 
 /** Said where the user is about to act, not argued at each call site. */
 const PROMISE: Partial<Record<WaySource, string>> = {
-  track: TRACK_TO_ROUTE_PROMISE,
+  track: IMPORT_TO_PLACE_PROMISE,
   import: IMPORT_TO_PLACE_PROMISE,
 };
 

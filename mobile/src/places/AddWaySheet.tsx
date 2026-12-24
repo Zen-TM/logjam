@@ -8,8 +8,8 @@
 //
 //   a route you drew   → the Route row is linked (Route.placeId)
 //   an import          → the stored import is linked to the place
-//   a recorded track   → a Route is CREATED from it and that is linked; the
-//                        recording is an observation and is never linked
+//   a recorded track   → its account file is linked, registered first if it
+//                        has none yet (`linkRecordingToPlace`)
 //   a .gpx/.kml file   → uploaded as media
 //   draw on the map    → hands over to the map's pen; the save writes the link
 //
@@ -26,9 +26,10 @@
 //
 // PRIVACY: nothing here logs a filename, a place name or a coordinate; the
 // error paths carry our own copy.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import {
   ADD_WAY,
   mediaDisplayName,
@@ -37,6 +38,10 @@ import {
   addWayNoImports,
   addWayNoTracks,
   attachableRoutes,
+  isWayOnTrip,
+  mediaCategory,
+  recordedFileLabel,
+  routeTripFile,
   formatDistanceM,
   formatDurationMs,
   routeLengthM,
@@ -58,20 +63,26 @@ import { useMirrorRoutes } from "../sync/useSyncQueries";
 import { listStandaloneMedia, type MirrorMedia } from "../sync/mirrorStore";
 import { routeFileMimeType } from "../media/routeFileMime";
 import { listVectorImports, type VectorImport } from "../imports/importsDb";
-import { listTracks, type Track } from "../tracks/tracksDb";
+import { listTrackPoints, listTracks, type Track } from "../tracks/tracksDb";
+import { recordedTripFile } from "../tracks/attachRecordedTrack";
 import { trackActions, vectorImportActions } from "../saved/assetActions";
-import { syncedTrackSource } from "../tracks/tripTrackSource";
 import {
+  recordedTrackSource,
+  syncedTrackSource,
+} from "../tracks/tripTrackSource";
+import {
+  recordingCopy,
   trackSourceWay,
   tripFileWay,
   tripImportWay,
   tripRecordingWay,
   tripRouteWay,
+  type TripCopy,
 } from "../logs/tripWays";
 import { fillRouteSlot } from "./fillRouteSlot";
 import {
   IMPORT_TO_PLACE_PROMISE,
-  TRACK_TO_ROUTE_PROMISE,
+  canTakeFile,
   routeSlotOccupant,
   type WaySource,
 } from "./routeSlot";
@@ -90,7 +101,11 @@ export type StagedWay = {
   /** Frees what the pick holds until it is written (a picker's cache file).
    *  Called when the way is removed, swapped or the form is cancelled. */
   discard?: () => Promise<void>;
+  /** A trip's way: what its copy will be, so it is not picked twice. */
+  copy?: TripCopy;
 };
+
+const NONE_STAGED: readonly StagedWay[] = [];
 
 export function AddWaySheet({
   placeId,
@@ -103,6 +118,7 @@ export function AddWaySheet({
   drawBlockedReason,
   onStage,
   forTrip = false,
+  staged = NONE_STAGED,
   onInfo,
   onError,
 }: {
@@ -110,7 +126,8 @@ export function AddWaySheet({
    *  instead of written, and nothing in the slot can be displaced. */
   placeId: string | null;
   placeName: string;
-  /** This place's attachments — half of what can be occupying the slot. */
+  /** This place's attachments — half of what can be occupying the slot — or,
+   *  for a trip, what it already has. */
   media: MirrorMedia[];
   visible: boolean;
   onClose: () => void;
@@ -124,6 +141,8 @@ export function AddWaySheet({
   /** The way is for a trip being logged, not a place: every source stages a
    *  COPY of its file (`tripWays.ts`), and there is no pen. `placeId` is null. */
   forTrip?: boolean;
+  /** The ways the trip form holds and has not saved yet. */
+  staged?: readonly StagedWay[];
   onInfo: (message: string) => void;
   onError: (message: string) => void;
 }) {
@@ -136,9 +155,16 @@ export function AddWaySheet({
   const [busy, setBusy] = useState(false);
   const [imports, setImports] = useState<VectorImport[] | null>(null);
   const [tracks, setTracks] = useState<Track[] | null>(null);
-  // A trip only: the account's recordings made on another device. A trip takes
-  // a copy of the file, so these work like Logjam Web's list.
-  const [remoteTracks, setRemoteTracks] = useState<MirrorMedia[]>([]);
+  // Every recording in the account, those made on other devices included: the
+  // list Logjam Web offers.
+  const [trackFiles, setTrackFiles] = useState<MirrorMedia[]>([]);
+  // The trip's route files, with their content where this phone has it.
+  const [copies, setCopies] = useState<TripCopy[]>([]);
+  // A recording with no account file yet is copied without naming itself, so
+  // the trip's copy of it is matched as the file it would be. By track id.
+  const [unbacked, setUnbacked] = useState<ReadonlyMap<string, TripCopy>>(
+    new Map(),
+  );
   /**
    * Work deferred until this sheet has fully closed. A system picker launched
    * from inside an open Modal can never attach its own window, and its promise
@@ -181,10 +207,12 @@ export function AddWaySheet({
   useEffect(() => {
     if (mode !== "tracks") return;
     let cancelled = false;
-    listTracks()
-      .then((all) => {
-        if (!cancelled)
-          setTracks(all.filter((track) => track.state === "done"));
+    // Together: a local row is filtered by where its file is linked.
+    Promise.all([listTracks(), listStandaloneMedia("track")])
+      .then(([local, files]) => {
+        if (cancelled) return;
+        setTracks(local);
+        setTrackFiles(files);
       })
       .catch((err: unknown) => {
         console.error(err);
@@ -196,17 +224,61 @@ export function AddWaySheet({
   }, [mode]);
 
   useEffect(() => {
-    if (mode !== "tracks" || !forTrip) return;
+    if (!forTrip || !tracks) return;
     let cancelled = false;
-    listStandaloneMedia("track")
-      .then((all) => {
-        if (!cancelled) setRemoteTracks(all);
+    Promise.all(
+      tracks
+        .filter((track) => !track.mediaId && track.state === "done")
+        .map(
+          async (track) =>
+            [
+              track.id,
+              recordedTripFile(track.name, await listTrackPoints(track.id)),
+            ] as const,
+        ),
+    )
+      .then((next) => {
+        if (!cancelled) setUnbacked(new Map(next));
       })
       .catch(console.error);
     return () => {
       cancelled = true;
     };
-  }, [mode, forTrip]);
+  }, [forTrip, tracks]);
+
+  useEffect(() => {
+    if (!visible || !forTrip) return;
+    let cancelled = false;
+    Promise.all(
+      media
+        .filter((item) => mediaCategory(item.mediaType) === "track")
+        .map(async (item) => ({
+          filename: item.filename ?? "",
+          sizeBytes: item.fileSizeBytes ?? 0,
+          sourceMediaId: item.sourceMediaId,
+          text: item.localDisplayPath
+            ? await FileSystem.readAsStringAsync(item.localDisplayPath).catch(
+                () => undefined,
+              )
+            : undefined,
+        })),
+    )
+      .then((next) => {
+        // Same state for none after none: a caller's `?? []` is a new array
+        // each render, and a new state for it would run this again for ever.
+        if (!cancelled)
+          setCopies((held) => (held.length + next.length ? next : held));
+      })
+      .catch(console.error);
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, forTrip, media]);
+
+  const onTrip = useMemo(
+    () => [...copies, ...staged.flatMap((way) => way.copy ?? [])],
+    [copies, staged],
+  );
 
   const close = useCallback(() => {
     setMode("sources");
@@ -223,9 +295,10 @@ export function AddWaySheet({
       label: string,
       write: (placeId: string, replaces?: string) => Promise<string>,
       discard?: () => Promise<void>,
+      copy?: TripCopy,
     ) => {
       if (placeId === null) {
-        onStage?.({ label, write: (id) => write(id), discard });
+        onStage?.({ label, write: (id) => write(id), discard, copy });
         close();
         return;
       }
@@ -292,6 +365,16 @@ export function AddWaySheet({
     // it lives — it appears in Saved like every other import, survives being
     // replaced here, and can be put on another place later.
     if (forTrip) {
+      const copy = {
+        filename: asset.name,
+        sizeBytes: asset.size ?? 0,
+        text: await FileSystem.readAsStringAsync(asset.uri),
+      };
+      if (isWayOnTrip(copy, onTrip)) {
+        await discardPickedFile(asset.uri);
+        onError(ADD_WAY.copy.alreadyOnTrip);
+        return;
+      }
       // A trip's file is its own copy: nothing is imported into Saved.
       fill(
         "file",
@@ -299,6 +382,7 @@ export function AddWaySheet({
         tripFileWay({ uri: asset.uri, mimeType, fileName: asset.name }),
         // The picker's cache copy, until Save hands it to the upload.
         () => discardPickedFile(asset.uri),
+        copy,
       );
       return;
     }
@@ -307,7 +391,7 @@ export function AddWaySheet({
       await linkStandaloneMediaLocal(record.id, id, replaces);
       return ADD_WAY.copy.fileDone;
     });
-  }, [fill, forTrip, onError]);
+  }, [fill, forTrip, onError, onTrip]);
 
   // A route shared with you belongs to someone else; the API refuses the
   // write, so it must not be offered. (A trip's copy of its line is fine, but
@@ -320,22 +404,39 @@ export function AddWaySheet({
     : attachableRoutes(ownRoutes, placeId ?? "", query);
 
   // A verb that can only refuse is absent (DESIGN.md): an import with no
-  // .gpx/.kml original, and a recording too short to make a route from, both
-  // withhold their descriptor, so neither reaches this list.
+  // .gpx/.kml original, and a recording with no file and too short to make one
+  // worth having, both stay off their list.
   const attachableImports = (imports ?? []).filter((row) =>
     forTrip
       ? tripImportWay(row) != null
-      : vectorImportActions(row).attachToPlace != null,
+      : vectorImportActions(row).attachToPlace != null &&
+        canTakeFile(row.linkedPlaceId, placeId),
   );
-  const convertibleTracks = (tracks ?? []).filter(
-    (track) => trackActions(track).createRouteFrom != null,
-  );
+  const fileById = new Map(trackFiles.map((file) => [file.id, file]));
+  const localTracks = (tracks ?? []).filter((track) => {
+    if (track.state !== "done") return false;
+    const file = track.mediaId ? fileById.get(track.mediaId) : undefined;
+    return file && !forTrip
+      ? canTakeFile(file.linkedId, placeId)
+      : trackActions(track).attachToPlace != null;
+  });
 
   // The ones made here are in the list above, under their own name.
   const madeHere = new Set((tracks ?? []).map((track) => track.mediaId));
-  const otherDeviceTracks = remoteTracks.filter(
-    (file) => !madeHere.has(file.id),
+  const otherDeviceTracks = trackFiles.filter(
+    (file) =>
+      !madeHere.has(file.id) &&
+      (forTrip || canTakeFile(file.linkedId, placeId)),
   );
+
+  /** A row already filling the slot, or already on the trip: shown done. */
+  const doneWords = (linkedHere: boolean, copy: () => TripCopy | null) => {
+    if (!forTrip) return linkedHere ? ADD_WAY.copy.alreadyHere : undefined;
+    const way = copy();
+    return way && isWayOnTrip(way, onTrip)
+      ? ADD_WAY.copy.alreadyOnTrip
+      : undefined;
+  };
 
   return (
     <BottomSheet
@@ -452,19 +553,19 @@ export function AddWaySheet({
             </Text>
           ) : (
             drawnRoutes.map((route) => {
-              const here = placeId !== null && route.placeId === placeId;
+              const copy = forTrip ? routeTripFile(route) : undefined;
+              const done = doneWords(
+                placeId !== null && route.placeId === placeId,
+                () => copy ?? null,
+              );
               return (
                 <Row
                   key={route.id}
                   title={route.name}
-                  subtitle={
-                    here
-                      ? ADD_WAY.copy.alreadyHere
-                      : formatDistanceM(routeLengthM(route.points))
-                  }
-                  icon={here ? "done" : "route"}
-                  hue={here ? theme.accent : assetHue.route}
-                  disabled={busy || here}
+                  subtitle={done ?? formatDistanceM(routeLengthM(route.points))}
+                  icon={done ? "done" : "route"}
+                  hue={done ? theme.accent : assetHue.route}
+                  disabled={busy || done !== undefined}
                   onPress={() =>
                     fill(
                       "route",
@@ -475,6 +576,8 @@ export function AddWaySheet({
                             await updateRouteLocal(route.id, { placeId: id });
                             return ADD_WAY.copy.routeDone;
                           },
+                      undefined,
+                      copy,
                     )
                   }
                 />
@@ -494,30 +597,46 @@ export function AddWaySheet({
           ) : attachableImports.length === 0 ? (
             <Text style={styles.hint}>{addWayNoImports("gps")}</Text>
           ) : (
-            attachableImports.map((row) => (
-              <Row
-                key={row.id}
-                icon="importedFile"
-                hue={row.color}
-                title={row.name}
-                disabled={busy}
-                onPress={() =>
-                  fill(
-                    "import",
-                    row.name,
-                    forTrip
-                      ? tripImportWay(row)!
-                      : async (id, replaces) => {
-                          await vectorImportActions(row).attachToPlace!(
-                            id,
-                            replaces,
-                          );
-                          return ADD_WAY.copy.linkedDone;
-                        },
-                  )
-                }
-              />
-            ))
+            attachableImports.map((row) => {
+              const original = forTrip
+                ? vectorImportActions(row).sendCopy
+                : undefined;
+              const copy = original && {
+                filename: original.filename,
+                sizeBytes: row.sizeBytes,
+              };
+              const done = doneWords(
+                placeId !== null && row.linkedPlaceId === placeId,
+                () => copy ?? null,
+              );
+              return (
+                <Row
+                  key={row.id}
+                  icon={done ? "done" : "importedFile"}
+                  hue={done ? theme.accent : row.color}
+                  title={row.name}
+                  subtitle={done}
+                  disabled={busy || done !== undefined}
+                  onPress={() =>
+                    fill(
+                      "import",
+                      row.name,
+                      forTrip
+                        ? tripImportWay(row)!
+                        : async (id, replaces) => {
+                            await vectorImportActions(row).attachToPlace!(
+                              id,
+                              replaces,
+                            );
+                            return ADD_WAY.copy.linkedDone;
+                          },
+                      undefined,
+                      copy,
+                    )
+                  }
+                />
+              );
+            })
           )}
         </View>
       ) : null}
@@ -525,72 +644,114 @@ export function AddWaySheet({
       {mode === "tracks" ? (
         <View style={styles.body}>
           <Text style={styles.hint}>
-            {forTrip ? TRIP_FORM.copy.wayCopiedHint : TRACK_TO_ROUTE_PROMISE}
+            {forTrip ? TRIP_FORM.copy.wayCopiedHint : IMPORT_TO_PLACE_PROMISE}
           </Text>
           {tracks === null ? (
             <ActivityIndicator color={theme.accent} />
-          ) : convertibleTracks.length === 0 &&
-            otherDeviceTracks.length === 0 ? (
+          ) : localTracks.length === 0 && otherDeviceTracks.length === 0 ? (
             <Text style={styles.hint}>{addWayNoTracks("gps")}</Text>
           ) : (
             <>
-              {convertibleTracks.length > 0 ? (
-                <SectionHeader
-                  title={t`${convertibleTracks.length} finished`}
-                />
+              {localTracks.length > 0 ? (
+                <SectionHeader title={t`${localTracks.length} finished`} />
               ) : null}
-              {convertibleTracks.map((track) => (
-                <Row
-                  key={track.id}
-                  icon="track"
-                  hue={track.color}
-                  title={track.name}
-                  subtitle={trackSummary(track)}
-                  disabled={busy}
-                  onPress={() =>
-                    fill(
-                      "track",
-                      track.name,
-                      forTrip
-                        ? tripRecordingWay(track)
-                        : async (id) => {
-                            const { name, pointCount } =
-                              await trackActions(track).createRouteFrom!(id);
-                            // RDP always throws points away; saying how many
-                            // survived is what stops the user concluding Logjam
-                            // GPS lost their recording.
-                            return t`Saved “${name}” — ${pointCount} points — as this place's route.`;
-                          },
-                    )
-                  }
-                />
-              ))}
-              {forTrip && otherDeviceTracks.length > 0 ? (
+              {localTracks.map((track) => {
+                const copy = recordingCopy(
+                  recordedTrackSource(track).sourceMediaId,
+                );
+                const file = unbacked.get(track.id);
+                const done =
+                  doneWords(
+                    placeId !== null &&
+                      fileById.get(track.mediaId ?? "")?.linkedId === placeId,
+                    () => copy,
+                  ) ??
+                  (file && doneWords(false, () => file));
+                return (
+                  <Row
+                    key={track.id}
+                    icon={done ? "done" : "track"}
+                    hue={done ? theme.accent : track.color}
+                    title={track.name}
+                    subtitle={done ?? trackSummary(track)}
+                    disabled={busy || done !== undefined}
+                    onPress={() =>
+                      fill(
+                        "track",
+                        track.name,
+                        forTrip
+                          ? tripRecordingWay(track)
+                          : async (id, replaces) => {
+                              await trackActions(track).attachToPlace!(
+                                id,
+                                replaces,
+                              );
+                              return ADD_WAY.copy.linkedDone;
+                            },
+                        undefined,
+                        copy,
+                      )
+                    }
+                  />
+                );
+              })}
+              {otherDeviceTracks.length > 0 ? (
                 <>
                   <SectionHeader title={t`From your other devices`} />
-                  {otherDeviceTracks.map((file) => (
-                    <Row
-                      key={file.id}
-                      icon="track"
-                      hue={file.color ?? assetHue.track}
-                      title={mediaDisplayName(file)}
-                      subtitle={
-                        file.localDisplayPath === null
-                          ? t`Needs a connection to copy`
-                          : undefined
-                      }
-                      disabled={busy}
-                      onPress={() => {
-                        const way = trackSourceWay(
-                          syncedTrackSource({
-                            ...file,
-                            title: mediaDisplayName(file),
-                          }),
-                        );
-                        fill("track", way.label, way.write);
-                      }}
-                    />
-                  ))}
+                  {otherDeviceTracks.map((file) => {
+                    const copy = recordingCopy(file.id);
+                    const done = doneWords(
+                      placeId !== null && file.linkedId === placeId,
+                      () => copy,
+                    );
+                    return (
+                      <Row
+                        key={file.id}
+                        icon={done ? "done" : "track"}
+                        hue={
+                          done ? theme.accent : (file.color ?? assetHue.track)
+                        }
+                        title={mediaDisplayName(file)}
+                        subtitle={
+                          done ??
+                          (forTrip && file.localDisplayPath === null
+                            ? t`Needs a connection to copy`
+                            : (recordedFileLabel(file) ?? undefined))
+                        }
+                        disabled={busy || done !== undefined}
+                        onPress={() => {
+                          if (!forTrip) {
+                            fill(
+                              "track",
+                              mediaDisplayName(file),
+                              async (id, replaces) => {
+                                await linkStandaloneMediaLocal(
+                                  file.id,
+                                  id,
+                                  replaces,
+                                );
+                                return ADD_WAY.copy.linkedDone;
+                              },
+                            );
+                            return;
+                          }
+                          const way = trackSourceWay(
+                            syncedTrackSource({
+                              ...file,
+                              title: mediaDisplayName(file),
+                            }),
+                          );
+                          fill(
+                            "track",
+                            way.label,
+                            way.write,
+                            undefined,
+                            way.copy,
+                          );
+                        }}
+                      />
+                    );
+                  })}
                 </>
               ) : null}
             </>

@@ -26,30 +26,35 @@ import {
   routeSlotDisplaceConfirm as sharedDisplaceConfirm,
   type ConfirmCopy,
   type WaySource,
-  t,
 } from "@logjam/shared";
 import type { MirrorMedia } from "../sync/mirrorStore";
 
 export { IMPORT_TO_PLACE_PROMISE, type WaySource };
 
 /**
- * What a source actually WRITES into the slot. A recorded track is converted
- * into a Route first (the recording is an immutable observation and is never
- * linked), so it writes a route link; an import and a picked file link the
- * media row itself.
+ * What a source actually WRITES into the slot. An import, a recording (its
+ * account file) and a picked file link the media row itself; a route you chose
+ * or drew links the Route row.
  *
  * Both are links. The distinction exists only because the two live in
  * different tables and the swap has to know which one to unlink.
  */
 export function waySourceWrites(source: WaySource): "route" | "media" {
-  return source === "import" || source === "file" ? "media" : "route";
+  return source === "route" || source === "draw" ? "route" : "media";
 }
 
 /**
- * The sentence a recorded track says BEFORE the fact, because what it does is
- * not what its verb sounds like. The import's is shared with Logjam Web.
+ * Whether an import or recording can be offered for a place, as Logjam Web's
+ * `attachableFiles` decides it: on no place, or on this one (shown as done).
+ * Moving it off another place would change what that place's sharees see.
+ * `placeId` is null for a place not made yet.
  */
-export const TRACK_TO_ROUTE_PROMISE = t`A route is created from the recording and linked to the place. The recording itself is left alone.`;
+export function canTakeFile(
+  linkedPlaceId: string | null,
+  placeId: string | null,
+): boolean {
+  return linkedPlaceId === null || linkedPlaceId === placeId;
+}
 
 export type RouteSlotOccupant =
   | { kind: "route"; id: string; name: string }

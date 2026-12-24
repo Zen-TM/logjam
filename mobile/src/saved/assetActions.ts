@@ -14,8 +14,8 @@
 //   imports/ImportOptionsSheet.tsx — imports,  from BOTH Saved and the map
 
 //   places/AddWaySheet.tsx        — a place's route slot, which renders a
-//                                    TRACK's createRouteFrom and an IMPORT's
-//                                    attachToPlace from the place's side
+//                                    TRACK's and an IMPORT's attachToPlace
+//                                    from the place's side
 //   saved/SavedScreen.tsx          — regions, GeoPDFs and LiDAR overlays (its
 //                                    inline sheet). These are the kinds with
 //                                    no map tap surface of their own;
@@ -85,6 +85,7 @@ import {
   syncedTrackSource,
   type TripTrackSource,
 } from "../tracks/tripTrackSource";
+import { linkRecordingToPlace } from "../tracks/trackBackup";
 import { bboxOfPoints, type Bbox } from "./bboxOfPoints";
 // Narrow imports rather than the namespace: this module is pure descriptors
 // and the only filesystem work in it is the track scratch file below.
@@ -207,22 +208,14 @@ export type AssetActions = {
    * is untouched — and simplifying is unavoidable: a real recording is
    * thousands of fixes and the cap is MAX_ROUTE_POINTS. Resolves with the
    * point count kept so the caller can say what happened.
-   *
-   * `placeId` fills that place's route slot in the SAME write: the track
-   * itself is an immutable observation and is never linked to anything, so
-   * "attach this recording to a place" is this verb with a destination.
-   * Creating and then updating would leave a window where the route exists
-   * unlinked, and a failed second write would strand it there.
    */
-  createRouteFrom?: (
-    placeId?: string,
-  ) => Promise<{ name: string; pointCount: number }>;
+  createRouteFrom?: () => Promise<{ name: string; pointCount: number }>;
   /**
    * Link this asset to a place's route slot.
    *
-   * An import is TRACK media (which the API requires for place route attachments)
-   * and linking connects the existing standalone media row without duplicating
-   * the underlying file.
+   * An import or a recording is TRACK media (which the API requires for place
+   * route attachments) and linking connects the existing standalone media row
+   * without duplicating the underlying file.
    */
   attachToPlace?: (placeId: string, replaces?: string) => Promise<unknown>;
   /**
@@ -543,11 +536,14 @@ export function trackActions(
     !(track.mediaId && loggedTrackIds?.has(track.mediaId))
       ? { logTrip: recordedTrackSource(track) }
       : {}),
-    // A recording is an observation and stays immutable; this makes a SEPARATE
-    // route from it, which is the editable thing. Both exist afterwards.
+    // A recording is an observation and stays immutable. It goes on a place as
+    // its own file, as on Logjam Web; "Create route from this" makes a
+    // SEPARATE, editable route.
     ...(track.pointCount >= MIN_ROUTE_POINTS
       ? {
-          createRouteFrom: async (placeId?: string) => {
+          attachToPlace: (placeId: string, replaces?: string) =>
+            linkRecordingToPlace(track.id, placeId, replaces),
+          createRouteFrom: async () => {
             const fixes = await listTrackPoints(track.id);
             const { points } = simplifyToFit(
               fixes.map(({ lon, lat }): RoutePoint => [lon, lat]),
@@ -558,12 +554,7 @@ export function trackActions(
             );
             // No anchors: every vertex came from RDP, not from a finger, so
             // there is no "the user placed these" subset to record.
-            await createRouteLocal({
-              name,
-              points,
-              color: track.color,
-              ...(placeId ? { placeId } : {}),
-            });
+            await createRouteLocal({ name, points, color: track.color });
             return { name, pointCount: points.length };
           },
         }
