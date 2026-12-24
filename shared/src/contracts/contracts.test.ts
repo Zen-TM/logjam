@@ -244,7 +244,10 @@ describe("every screen contract", () => {
       "dates",
       "onMap",
     ]);
-    expect(contractSectionKeys(PLACES_ADD, "gps")).toEqual(["add"]);
+    expect(contractSectionKeys(PLACES_ADD, "gps")).toEqual([
+      "add",
+      "importFile",
+    ]);
   });
 });
 

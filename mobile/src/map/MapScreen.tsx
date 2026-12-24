@@ -106,6 +106,7 @@ import {
   type SearchPin,
   searchPinAfter,
   t,
+  WAY_IMPORT,
 } from "@logjam/shared";
 import {
   isPlanPin,
@@ -3082,10 +3083,7 @@ export function MapScreen({
         const head = Uint8Array.from(atob(headB64), (c) => c.charCodeAt(0));
         const kind = classifyIncomingBytes(head);
         if (kind === null) {
-          notify(
-            t`Can't open this file. Logjam GPS can import GeoPDF, GPX, KML/KMZ and GeoJSON files.`,
-            "error",
-          );
+          notify(WAY_IMPORT.unknownOnGps, "error");
           return;
         }
         if (kind === "pdf") {

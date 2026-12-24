@@ -139,7 +139,6 @@ import {
 } from "../geopdf/importRunner";
 import { useGeoPdfImports } from "../geopdf/useGeoPdfImports";
 import { geoPdfRunSubtitle, showsGeoPdfRunCard } from "./geoPdfRunCard";
-import { pickVectorFile } from "../imports/vectorImports";
 import { useImportFlow } from "../imports/useImportFlow";
 import type { ImportResult } from "../imports/saveImport";
 import type { VectorImport } from "../imports/importsDb";
@@ -993,7 +992,7 @@ export function SavedScreen({
     open: openImport,
     onSaved: importSaved,
   });
-  const beginImport = importFlow.begin;
+  const pickImport = importFlow.pick;
   const handleImportFile = useCallback(async () => {
     try {
       setImportBusy(true);
@@ -1002,8 +1001,8 @@ export function SavedScreen({
         category: "import",
         fraction: null,
       });
-      const asset = await pickVectorFile();
-      if (asset) await beginImport(asset.uri, asset.name);
+      // A GeoPDF's row and progress card are on their own tab.
+      if ((await pickImport()) === "geoPdf") setFilter("geoPdf");
     } catch (err) {
       console.error(err);
       fail(importFailureMessage(err, WAY_IMPORT.failed));
@@ -1011,7 +1010,7 @@ export function SavedScreen({
       setImportBusy(false);
       setActiveOp(null);
     }
-  }, [beginImport, fail]);
+  }, [fail, pickImport]);
 
   // --- GeoPDF imports ---
   const { geoPdfImports } = useGeoPdfImports();
@@ -2333,7 +2332,7 @@ export function SavedScreen({
         title={t`Add to this device`}
       >
         {/* NO SUBTITLES. Every row here names a verb and an object — "Import a
-            GeoPDF file" — and a second line explaining that a file comes from
+            file" — and a second line explaining that a file comes from
             this phone's storage is a sentence nobody needed twice. Order is
             the filter rail's (CATEGORY_ORDER), with each kind's own-device
             source above its account one. */}
@@ -2349,13 +2348,16 @@ export function SavedScreen({
             }}
           />
           <Row
-            title={t`Import a GeoPDF file`}
-            icon="geoPdf"
-            hue={assetHue.geoPdf}
-            onPress={() => {
-              setAddSheetOpen(false);
-              handleImportGeoPdf();
-            }}
+            title={WAY_IMPORT.file}
+            icon="upload"
+            onPress={
+              importBusy
+                ? undefined
+                : () => {
+                    setAddSheetOpen(false);
+                    void handleImportFile();
+                  }
+            }
           />
           {/* Not up with the regions: this is something you made on the web and
               are pulling down, which is less like a basemap download. */}
@@ -2396,19 +2398,6 @@ export function SavedScreen({
               setAddSheetOpen(false);
               onDrawRoute();
             }}
-          />
-          <Row
-            title={WAY_IMPORT.menu}
-            icon="importedFile"
-            hue={assetHue.import}
-            onPress={
-              importBusy
-                ? undefined
-                : () => {
-                    setAddSheetOpen(false);
-                    handleImportFile();
-                  }
-            }
           />
         </View>
       </BottomSheet>

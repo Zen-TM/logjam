@@ -50,6 +50,9 @@ import {
   PLACES_ADD_ICON,
   PLACES_FILTER_SHEET,
   PLACES_LIST,
+  importFailureMessage,
+  WAY_IMPORT,
+  type ToastAction,
   placeDeleteConfirm,
   placeDeleteDone,
   placesEmptyKind,
@@ -125,6 +128,7 @@ import {
   mergeScrollProps,
   useRefreshFromTop,
 } from "../ui";
+import { useImportFlow } from "../imports/useImportFlow";
 import { useStoredSort } from "../sortPreference";
 import { deletePlaceLocal } from "../sync/outbox";
 import { TripEditSheet } from "../logs/TripEditSheet";
@@ -299,14 +303,36 @@ export function PlacesScreen({
   const [loggingFor, setLoggingFor] = useState<MirrorPlace | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastNonce = useRef(0);
-  const info = useCallback((text: string) => {
+  const info = useCallback((text: string, action?: ToastAction) => {
     toastNonce.current += 1;
-    setToast({ text, tone: "done", nonce: toastNonce.current });
+    setToast({ text, tone: "done", action, nonce: toastNonce.current });
   }, []);
   const fail = useCallback((text: string) => {
     toastNonce.current += 1;
     setToast({ text, tone: "error", nonce: toastNonce.current });
   }, []);
+
+  const importFlow = useImportFlow({
+    report: useCallback(
+      (text: string, tone: "done" | "error", action?: ToastAction) =>
+        tone === "error" ? fail(text) : info(text, action),
+      [fail, info],
+    ),
+    fromPlaces: true,
+  });
+  const pickImport = importFlow.pick;
+  const importFile = useCallback(async () => {
+    try {
+      const went = await pickImport(() => info(t`Reading the file…`));
+      // Its progress card is on Saved, not here.
+      if (went === "geoPdf") {
+        info(t`Importing the GeoPDF. The Saved tab shows its progress.`);
+      }
+    } catch (err) {
+      console.error(err);
+      fail(importFailureMessage(err, WAY_IMPORT.failed));
+    }
+  }, [fail, info, pickImport]);
 
   // Sheets don't outlive the tab (DESIGN.md) — with ONE exception, and it is
   // the same focus effect because the two must not race: arriving back from the
@@ -722,18 +748,28 @@ export function PlacesScreen({
                     setSheet("filters");
                   }}
                 />
-                {/* One way in on this client, so a button and no menu. With no
-                  places the empty state carries the one add. */}
+                {/* Two ways in, so two buttons and no menu. With no places the
+                  empty state carries both. */}
                 {places.length > 0 &&
-                  contractSectionKeys(PLACES_ADD, "gps").map((key) => (
-                    <HeroAdd
-                      key={key}
-                      label={PLACES_ADD.copy[key]}
-                      icon={PLACES_ADD_ICON[key]}
-                      compact={compact}
-                      onPress={() => startEditing(null)}
-                    />
-                  ))}
+                  contractSectionKeys(PLACES_ADD, "gps").map((key) =>
+                    key === "add" ? (
+                      <HeroAdd
+                        key={key}
+                        label={PLACES_ADD.copy[key]}
+                        icon={PLACES_ADD_ICON[key]}
+                        compact={compact}
+                        onPress={() => startEditing(null)}
+                      />
+                    ) : (
+                      <IconButton
+                        key={key}
+                        icon={PLACES_ADD_ICON[key]}
+                        accessibilityLabel={PLACES_ADD.copy[key]}
+                        color={theme.textMuted}
+                        onPress={() => void importFile()}
+                      />
+                    ),
+                  )}
               </View>
             }
           >
@@ -863,6 +899,7 @@ export function PlacesScreen({
           <EmptyPanel
             kind={placesEmptyKind({ total: places.length })}
             onAdd={() => startEditing(null)}
+            onImport={() => void importFile()}
             onClear={() => {
               // "Show me everything" — the ONE place the type tab clears too,
               // because the user is looking at nothing and asking why.
@@ -1003,6 +1040,8 @@ export function PlacesScreen({
         onSaved={info}
       />
 
+      {importFlow.sheet}
+
       <Toast message={toast} onDismissed={() => setToast(null)} />
     </View>
   );
@@ -1108,10 +1147,12 @@ const PlaceRow = memo(function PlaceRow({
 function EmptyPanel({
   kind,
   onAdd,
+  onImport,
   onClear,
 }: {
   kind: PlacesEmptyKind;
   onAdd: () => void;
+  onImport: () => void;
   onClear: () => void;
 }) {
   // Without an account there is no web list to import from and nothing will
@@ -1134,6 +1175,16 @@ function EmptyPanel({
               label: PLACES_ADD.copy.add,
               icon: PLACES_ADD_ICON.add,
               onPress: onAdd,
+            }
+      }
+      secondary={
+        state.action === "clear"
+          ? undefined
+          : {
+              label: PLACES_ADD.copy.importFile,
+              icon: PLACES_ADD_ICON.importFile,
+              variant: "outlineAccent",
+              onPress: onImport,
             }
       }
     />
