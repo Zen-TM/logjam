@@ -49,7 +49,7 @@ import { IMPORTS_DIR } from "../offline/localStores";
 import { NotEnoughSpaceError, assertSpaceFor } from "../offline/freeSpace";
 import { insertArtifact, deleteArtifact } from "../offline/registryDb";
 import { randomId } from "../imports/vectorImports";
-import { stageIncomingFile } from "../imports/stagedFile";
+import { FileTooLargeError, stageIncomingFile } from "../imports/stagedFile";
 import {
   deleteGeoPdfImportRow,
   findGeoPdfImportBySha256,
@@ -160,6 +160,7 @@ export function geoPdfErrorCode(err: unknown): string | null {
   if (err instanceof GeoPdfParseError || err instanceof GeoPdfImportError)
     return err.code;
   if (err instanceof NotEnoughSpaceError) return "NO_SPACE";
+  if (err instanceof FileTooLargeError) return "FILE_TOO_LARGE";
   return null;
 }
 

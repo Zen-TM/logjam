@@ -349,7 +349,8 @@ import { misalignedGeoPdfNotice } from "../geopdf/geoPdfMisalignment";
 import { setVectorImportVisible } from "../imports/importsDb";
 import { ImportOptionsSheet } from "../imports/ImportOptionsSheet";
 import { isFileIntentUrl, syntheticNameFor } from "../imports/incomingIntent";
-import { withIncomingFile } from "../imports/stagedFile";
+import { failureLabel } from "../imports/failureLabel";
+import { FileTooLargeError, withIncomingFile } from "../imports/stagedFile";
 import { randomId } from "../imports/vectorImports";
 import { useVectorImports } from "../imports/useVectorImports";
 import { useImportFlow } from "../imports/useImportFlow";
@@ -522,6 +523,7 @@ const LINE_GRAB_DP = 24;
 // URI — imports must not run twice for one "Open in Logjam".
 const handledIntentUrls = new Set<string>();
 const readingToastOwner = Symbol("reading-file-toast");
+const INCOMING_TOO_LARGE = t`That file is over ${MAX_GEOPDF_FILE_BYTES / 1024 / 1024} MB, the most Logjam GPS can import.`;
 
 /**
  * One-shot compass read, for the moment a mode is ENTERED — as opposed to the
@@ -3094,7 +3096,7 @@ export function MapScreen({
             // The kind is unknown until the copy is read: the largest any
             // import takes. Each import then applies its own cap.
             maxBytes: MAX_GEOPDF_FILE_BYTES,
-            tooLargeMessage: GEOPDF_ERRORS.FILE_TOO_LARGE,
+            tooLargeMessage: INCOMING_TOO_LARGE,
             scratchName: `incoming-${randomId()}`,
           },
           async (fileUri, kind) => {
@@ -3125,12 +3127,14 @@ export function MapScreen({
           },
         );
       } catch (err) {
-        const code = (err as { code?: string }).code;
+        const code = (err as { code?: string } | null)?.code;
         // Not the error itself: its message can carry the URI and file name.
-        console.error("[incoming]", code ?? (err as Error).name);
+        console.error("[incoming]", failureLabel(err));
         notify(
-          (code && GEOPDF_ERRORS[code]) ??
-            messageFromError(err, t`Couldn't import that file.`),
+          err instanceof FileTooLargeError
+            ? INCOMING_TOO_LARGE
+            : ((code && GEOPDF_ERRORS[code]) ??
+                messageFromError(err, t`Couldn't import that file.`)),
           "error",
         );
       } finally {

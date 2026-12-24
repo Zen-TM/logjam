@@ -16,6 +16,11 @@ import * as FileSystem from "expo-file-system/legacy";
 import { scratchFileUri } from "../offline/localStores";
 import { classifyIncomingBytes, type IncomingFileKind } from "./incomingIntent";
 
+/** The file is over the cap its caller gave. */
+export class FileTooLargeError extends Error {
+  override name = "FileTooLargeError";
+}
+
 /**
  * Size in bytes, for a `file://` or a `content://` URI alike (expo answers the
  * latter from the stream's `available()`). Throws when the URI can't be opened
@@ -45,7 +50,8 @@ export async function stageIncomingFile(params: {
   const size = await fileSizeBytes(params.uri);
   // 0 = the provider wouldn't say. Not a licence to read it unbounded: the
   // parser's own guards are downstream of a bounded read either way.
-  if (size > params.maxBytes) throw new Error(params.tooLargeMessage);
+  if (size > params.maxBytes)
+    throw new FileTooLargeError(params.tooLargeMessage);
   if (params.uri.startsWith("file://"))
     return { uri: params.uri, scratch: null };
   const scratch = await scratchFileUri(params.scratchName);
