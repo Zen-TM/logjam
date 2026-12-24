@@ -19,10 +19,12 @@ import {
   ApiError,
   importFailureMessage,
   contractSectionKeys,
-  mediaCategory,
   mediaDisplayName,
   messageFromError,
+  PLAN_DOCUMENTS,
   planAddVerbLabel,
+  planDocumentKind,
+  splitPlanFiles,
   tripPlanAddedMessage,
   planItemVerbs,
   TRIP_PLAN_MAX_FORMS,
@@ -53,6 +55,7 @@ import {
   type DateOnly,
   type PlanItemAddVerbId,
   type SectionKeysOn,
+  type TripPlanFile,
   type TripPlanItem,
   type TripPlanItemGroup,
   type TripPlanPageView,
@@ -65,7 +68,13 @@ import {
   unavailableReasonText,
 } from "../auth/capabilities";
 import { importVectorFileIntoPlan } from "../imports/vectorImports";
+import {
+  ExportUnsupportedError,
+  exportPlanFile,
+  savedMessage,
+} from "../fileExport";
 import { useConnectivity } from "../map/connectivity";
+import { NotEnoughSpaceError } from "../offline/freeSpace";
 import { takePickedPoint } from "../map/pickedPoint";
 import { MediaViewer, type ViewerMedia } from "../media/MediaViewer";
 import { getSyncStateValue, onMirrorChanged } from "../sync/syncDb";
@@ -109,7 +118,14 @@ import {
   PlanDownload,
   usePlanFilesOnPhone,
 } from "./PlanDownload";
-import { openablePlanMedia, planFiles } from "./planFiles";
+import { planFiles } from "./planFiles";
+import { PdfViewer } from "./PdfViewer";
+import { PlanAddFilesSheet } from "./PlanAddFilesSheet";
+import {
+  addPlanDocuments,
+  pickPlanDocuments,
+  type PlanDocumentSource,
+} from "./planDocuments";
 import { PlanAddMenu } from "./PlanAddMenu";
 import { planAddMenuView, type PlanAddMenuView } from "./planAddMenuUtils";
 import { PlanNewPlaceSheet } from "./PlanNewPlaceSheet";
@@ -126,6 +142,7 @@ import {
   afterPlanWrite,
   fetchesOnOpen,
   fetchPlan,
+  planFileOnPhone,
   planMovedOn,
   readCachedPlan,
   readCachedPlanStamps,
@@ -452,7 +469,7 @@ function PlanPage({
   const toAnswer = tripPlanFormsToAnswer(plan, today);
   const going = tripPlanGoing(plan.members);
   const counts = tripPlanCounts(plan);
-  const itemCount = counts.places + counts.ways;
+  const itemCount = counts.places + counts.ways + counts.files;
   const views: ChipOption<TripPlanPageView>[] = [
     { value: "writeUp", label: copy.viewWriteUp },
     // A zero is left out (shared/DESIGN.md §11).
@@ -853,7 +870,7 @@ function Items({
 }: {
   plan: TripPlanView;
   online: boolean;
-  /** The one Add a place or way button's menu; none on an archived plan. */
+  /** The one Add a place, way or file button's menu; none on an archived plan. */
   addMenu: PlanAddMenuView | null;
   /** The caller's user id: a member changes only what they added. */
   me: string | null;
@@ -901,6 +918,21 @@ function Items({
       })
       .finally(() => setImporting(false));
   };
+  const [addingFiles, setAddingFiles] = useState(false);
+  const addFiles = (source: PlanDocumentSource) => {
+    pickPlanDocuments(source)
+      .then(async (picked) => {
+        if (picked.length === 0) return;
+        setImporting(true);
+        const outcome = await addPlanDocuments(plan.id, picked);
+        if (outcome) onInfo(outcome.message, outcome.tone);
+      })
+      .catch((err: unknown) => {
+        console.error(err);
+        onError(PLAN_DOCUMENTS.addFailed);
+      })
+      .finally(() => setImporting(false));
+  };
   const run: Record<PlanItemAddVerbId, () => void> = {
     copyPlace: () => openCopies("places"),
     copyWay: () => openCopies("ways"),
@@ -910,6 +942,7 @@ function Items({
     },
     route: onDrawRoute,
     import: importWay,
+    file: () => setAddingFiles(true),
   };
   const add = addMenu ? (
     <ListEnd>
@@ -930,6 +963,11 @@ function Items({
           onDone={onInfo}
         />
       ) : null}
+      <PlanAddFilesSheet
+        visible={addingFiles}
+        onClose={() => setAddingFiles(false)}
+        onPick={addFiles}
+      />
       <PlanNewPlaceSheet
         planId={plan.id}
         at={newPlaceAt}
@@ -948,9 +986,13 @@ function Items({
     // A leader's own item on an archived plan has no verb: no ⋯.
     planItemVerbs(
       plan.myRole,
-      { kind: item.kind, mine: item.addedBy?.id === me },
+      {
+        kind: item.kind,
+        mine: item.addedBy?.id === me,
+        mediaType: item.kind === "media" ? item.item.mediaType : undefined,
+      },
       { archived: plan.archivedAt != null },
-    ).filter((verb) => verb.id !== "download").length === 0 ? undefined : (
+    ).length === 0 ? undefined : (
       <IconButton
         icon="overflow"
         accessibilityLabel={tripPlanActionsFor(itemTitle(item))}
@@ -967,14 +1009,41 @@ function Items({
   const onPhone = usePlanFilesOnPhone(plan.id, files);
   const failed = (err: unknown) =>
     onInfo(messageFromError(err, TRIP_PLAN_PAGE.copy.loadFailed));
+  const { ways: wayFiles, documents } = splitPlanFiles(plan.files);
+  const [reading, setReading] = useState<{ uri: string; title: string } | null>(
+    null,
+  );
+  // The file being brought to the phone to open or save, one at a time.
+  const [fetching, setFetching] = useState<string | null>(null);
+  const withFile = (
+    file: TripPlanFile,
+    failure: string,
+    use: (uri: string) => Promise<void>,
+  ) => {
+    if (fetching) return;
+    setFetching(file.id);
+    planFileOnPhone(plan.id, file.id)
+      .then((uri) => (uri ? use(uri) : onError(copy.itemGone)))
+      .catch((err: unknown) => {
+        console.error(err);
+        onError(
+          err instanceof NotEnoughSpaceError ||
+            err instanceof ExportUnsupportedError
+            ? err.message
+            : messageFromError(err, failure),
+        );
+      })
+      .finally(() => setFetching(null));
+  };
   // Your own items need no byline.
   const addedBy = (item: TripPlanItem) =>
     item.addedBy?.id === me ? undefined : tripPlanAddedByLine(item.addedBy);
   // Offline, what can't open says why under its name.
   const subtitle = (addedBy: string | undefined, opens: boolean) =>
     opens || online ? addedBy : [addedBy, OFFLINE].filter(Boolean).join(" · ");
-  const { ways } = tripPlanCounts(plan);
-  if (plan.places.length + ways === 0)
+  const { places, ways, files: documentCount } = tripPlanCounts(plan);
+  const counts = [places, ways, documentCount];
+  if (counts.every((n) => n === 0))
     return (
       <>
         {/* An archived plan takes no add, so it doesn't invite one. */}
@@ -985,7 +1054,7 @@ function Items({
       </>
     );
   // A heading needs a second group to divide from (shared/DESIGN.md §2).
-  const headed = [plan.places.length, ways].filter((n) => n > 0).length > 1;
+  const headed = counts.filter((n) => n > 0).length > 1;
   return (
     <>
       {headed && plan.places.length > 0 ? (
@@ -1025,43 +1094,46 @@ function Items({
           onPress={menu(route) ? () => setMenuItem(route) : undefined}
         />
       ))}
-      {plan.files.map((file) => {
-        const category = mediaCategory(file.item.mediaType);
-        // A GPX or KML file has no viewer that keeps it out of the caller's
-        // account: importing it is Save a copy.
-        const shown =
-          category === "image" || category === "video"
-            ? openablePlanMedia(plan.id, [file.item], files, onPhone, online)
-            : null;
+      {wayFiles.map((file) => (
+        <Row
+          key={file.id}
+          icon="importedFile"
+          hue={assetHue.import}
+          title={mediaDisplayName(file.item)}
+          right={menu(file)}
+          // It has no viewer that keeps it out of the caller's account: its
+          // actions are its ⋯, and only Download works offline.
+          subtitle={subtitle(addedBy(file), onPhone.has(file.id))}
+          onPress={() => setMenuItem(file)}
+        />
+      ))}
+      {headed && documentCount > 0 ? (
+        <SectionHeader title={PLAN_DOCUMENTS.title} count={documentCount} />
+      ) : null}
+      {documents.map((file) => {
+        const photo = planDocumentKind(file.item.mediaType) === "photo";
+        const opens = online || onPhone.has(file.id);
+        const open = () =>
+          photo
+            ? void openPlanMedia(plan.id, [file.item], files, onPhone, online)
+                .then(setViewing)
+                .catch(failed)
+            : withFile(file, PLAN_DOCUMENTS.openFailed, async (uri) =>
+                setReading({ uri, title: mediaDisplayName(file.item) }),
+              );
         return (
           <Row
             key={file.id}
-            icon="importedFile"
+            icon={photo ? "photo" : "attachment"}
             hue={assetHue.import}
             title={mediaDisplayName(file.item)}
             right={menu(file)}
-            subtitle={subtitle(
-              addedBy(file),
-              // Opens only as a photo or video; a GPX/KML row's one action
-              // is Save a copy, which needs a connection.
-              !!shown?.length,
-            )}
-            onPress={
-              shown?.length
-                ? () =>
-                    void openPlanMedia(
-                      plan.id,
-                      [file.item],
-                      files,
-                      onPhone,
-                      online,
-                    )
-                      .then(setViewing)
-                      .catch(failed)
-                : menu(file)
-                  ? () => setMenuItem(file)
-                  : undefined
+            subtitle={
+              fetching === file.id
+                ? PLAN_DOCUMENTS.fetching
+                : subtitle(addedBy(file), opens)
             }
+            onPress={opens ? open : () => setMenuItem(file)}
           />
         );
       })}
@@ -1075,6 +1147,13 @@ function Items({
         archived={plan.archivedAt != null}
         online={online}
         onClose={() => setMenuItem(null)}
+        onDownload={(file) =>
+          withFile(file, PLAN_DOCUMENTS.downloadFailed, async (uri) => {
+            const saved = await exportPlanFile(uri, file.item);
+            if (saved) onInfo(savedMessage(saved));
+          })
+        }
+        onPhone={menuItem != null && onPhone.has(menuItem.id)}
         onSave={(item) =>
           setSaving({
             kind: item.kind,
@@ -1092,6 +1171,13 @@ function Items({
         onClose={() => setSaving(null)}
         onDone={onInfo}
       />
+      {reading ? (
+        <PdfViewer
+          uri={reading.uri}
+          title={reading.title}
+          onClose={() => setReading(null)}
+        />
+      ) : null}
       {viewing?.length ? (
         <MediaViewer
           items={viewing}

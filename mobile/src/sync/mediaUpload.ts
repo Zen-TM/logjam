@@ -9,6 +9,7 @@
 // (allowBackup=false), never logged. The three-phase flow reuses the same
 // authed endpoints + anti-oracle as the web client.
 import * as Crypto from "expo-crypto";
+import { File } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { getThumbnailAsync } from "expo-video-thumbnails";
@@ -17,6 +18,7 @@ import {
   isUuidV4,
   mediaCategory,
   MEDIA_EXTENSION_BY_MIME,
+  stripPhotoMetadata,
   type MediaMetadata,
   type MediaOrigin,
   type TrackClimb,
@@ -119,6 +121,8 @@ function mintUuid(): string {
  * presign mints no thumbnail URL for them, and the flush already treats a
  * missing thumbnail as normal. An unsupported MIME type throws rather than
  * uploading something the server will reject at confirm.
+ *
+ * A photo's copy loses its embedded metadata, coordinates included.
  */
 export async function attachMediaLocal(
   linkedType: "place" | "tripLog",
@@ -143,6 +147,13 @@ export async function attachMediaLocal(
   let thumbPath: string | null = null;
   try {
     await FileSystem.copyAsync({ from: file.uri, to: displayPath });
+    // Before the size is read below: it is what the upload declares. A photo
+    // that can't be parsed throws, and the catch drops the copy.
+    // Guard: mediaUpload.test.ts ("a photo's embedded metadata").
+    if (category === "image") {
+      const copy = new File(displayPath);
+      await copy.write(stripPhotoMetadata(await copy.bytes()));
+    }
 
     if (categoryHasThumbnail(category)) {
       // A video's thumbnail has to be extracted from a frame first —

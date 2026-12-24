@@ -58,7 +58,11 @@ import {
 // file cannot drift. Every existing `from "./placeUtils"` import still resolves.
 export type { TPlace, TNotification, TTripLog, TUser } from "@logjam/shared";
 import type { TPlace, TNotification, TTripLog, TUser } from "@logjam/shared";
-import { usernameAvailable as sharedUsernameAvailable } from "@logjam/shared";
+import {
+  mediaCategory,
+  stripPhotoMetadata,
+  usernameAvailable as sharedUsernameAvailable,
+} from "@logjam/shared";
 
 export type TFriend = {
   id: string;
@@ -1477,6 +1481,9 @@ export function putToPresignedUrl(
 }
 
 // Orchestrates the two-phase upload: presign → PUT display (+ thumbnail) → confirm.
+// A photo loses its embedded metadata first, coordinates included; one that
+// can't be read is refused rather than sent as it is.
+// Guard: placeUtils.photoMetadata.test.ts.
 // `thumbnail` is the client-generated JPEG for images/videos, or null for tracks.
 export async function uploadMedia(params: {
   linkedType: MediaLinkedType;
@@ -1492,6 +1499,12 @@ export async function uploadMedia(params: {
    *  them when the upload is confirmed, so a failed upload keeps the old one. */
   replaces?: string;
 }): Promise<MediaItem> {
+  const body =
+    mediaCategory(params.mediaType) === "image"
+      ? new Blob([
+          stripPhotoMetadata(new Uint8Array(await params.file.arrayBuffer())),
+        ])
+      : params.file;
   const meta: MediaUploadMeta = {
     linkedType: params.linkedType,
     linkedId: params.linkedId,
@@ -1509,15 +1522,11 @@ export async function uploadMedia(params: {
     method: "POST",
     body: {
       ...meta,
-      sizeBytes: params.file.size,
+      sizeBytes: body.size,
       thumbnailSizeBytes: params.thumbnail ? params.thumbnail.size : undefined,
     },
   });
-  await putToPresignedUrl(
-    presigned.displayUploadUrl,
-    params.file,
-    params.mediaType,
-  );
+  await putToPresignedUrl(presigned.displayUploadUrl, body, params.mediaType);
   if (presigned.thumbnailUploadUrl && params.thumbnail) {
     await putToPresignedUrl(
       presigned.thumbnailUploadUrl,

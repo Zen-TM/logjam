@@ -30,6 +30,7 @@ function adapter() {
 vi.mock("expo-sqlite", () => ({
   openDatabaseAsync: async () => adapter(),
 }));
+vi.mock("expo-file-system", () => ({ File: class {} }));
 vi.mock("expo-file-system/legacy", () => ({
   deleteAsync: async () => {},
   getInfoAsync: async () => ({ exists: true, size: 1 }),

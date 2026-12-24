@@ -24,13 +24,23 @@ import {
   type PlanFile,
 } from "./planFiles";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
+import { onMirrorChanged } from "../sync/syncDb";
 import { planBbox, planMapSaved } from "./planMap";
 import { planForUrls, type CachedPlan } from "./plansCache";
 
-/** Which files of the plan are not on the phone, read again as a run ends;
- *  null until read. */
+/** Moves when the cache says something changed: a file opened or saved on its
+ *  own has landed on the phone (`planFileOnPhone`). */
+function useFilesMoved(): number {
+  const [moved, setMoved] = useState(0);
+  useEffect(() => onMirrorChanged(() => setMoved((n) => n + 1)), []);
+  return moved;
+}
+
+/** Which files of the plan are not on the phone, read again as a run ends or
+ *  a file lands; null until read. */
 function useMissingFiles(plan: CachedPlan["plan"], running: boolean) {
   const [missing, setMissing] = useState<PlanFile[] | null>(null);
+  const moved = useFilesMoved();
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -40,7 +50,7 @@ function useMissingFiles(plan: CachedPlan["plan"], running: boolean) {
     return () => {
       cancelled = true;
     };
-  }, [plan, running]);
+  }, [plan, running, moved]);
   return missing;
 }
 
@@ -151,12 +161,13 @@ export function PlanDownloadRows({
 }
 
 /** Which of these files of a plan are on the phone, read again as a download
- *  ends. `files` is memoised by the caller. */
+ *  ends or a file lands. `files` is memoised by the caller. */
 export function usePlanFilesOnPhone(
   planId: string,
   files: readonly PlanFile[],
 ): ReadonlySet<string> {
   const running = usePlanDownload(planId) !== null;
+  const moved = useFilesMoved();
   const [onPhone, setOnPhone] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     let cancelled = false;
@@ -174,7 +185,7 @@ export function usePlanFilesOnPhone(
     return () => {
       cancelled = true;
     };
-  }, [planId, files, running]);
+  }, [planId, files, running, moved]);
   return onPhone;
 }
 

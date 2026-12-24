@@ -13,6 +13,7 @@ import {
   itemPatch,
   itemWordGroups,
   itemWords,
+  planDocumentKind,
   pointBox,
   sameValue,
   TRIP_PLAN_PAGE,
@@ -75,6 +76,9 @@ export default function PlanItemEditDialog({
   const nameError =
     openedItem.kind === "route" ? wayNameError(values.name, asked) : null;
   const place = openedItem.kind === "place" ? openedItem : null;
+  const isDocument =
+    openedItem.kind === "media" &&
+    planDocumentKind(openedItem.item.mediaType) != null;
   const defs = place ? itemFieldDefs(place) : [];
   // A short grid reference typed into the position reads at the point the form
   // opened with.
@@ -136,10 +140,23 @@ export default function PlanItemEditDialog({
     <>
       <Dialog
         open
-        title={place ? copy.itemEditPlace : copy.itemEditWay}
+        title={
+          place
+            ? copy.itemEditPlace
+            : isDocument
+              ? copy.itemEditFile
+              : copy.itemEditWay
+        }
         size="large"
         onClose={onClose}
-        discard={dirty ? abandonConfirm(place ? "place" : "way", false) : null}
+        discard={
+          dirty
+            ? abandonConfirm(
+                place ? "place" : isDocument ? "file" : "way",
+                false,
+              )
+            : null
+        }
         dismissible={!busy}
         footer={(requestClose) => (
           <>
