@@ -129,6 +129,16 @@ describe("fitSources", () => {
     });
   });
 
+  // Mutation: drop asWebLink's username check.
+  it("doesn't take an email address for a link", () => {
+    expect(fitSources([["Bob", "bob@example.com"]])).toEqual({
+      sources: [["Bob", ""]],
+      warnings: [
+        'Source link "bob@example.com" isn\'t a web address — left empty',
+      ],
+    });
+  });
+
   it("reads a port as part of the link, not a scheme", () => {
     expect(fitSources([["Guide", "example.org:8080/a"]]).sources).toEqual([
       ["Guide", "https://example.org:8080/a"],

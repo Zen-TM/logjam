@@ -263,7 +263,9 @@ function asWebLink(url: string): string | null {
   if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(url)) return null;
   try {
     const link = `https://${url}`;
-    return new URL(link).hostname.includes(".") ? link : null;
+    const { hostname, username } = new URL(link);
+    // A username is an email address.
+    return hostname.includes(".") && !username ? link : null;
   } catch {
     return null;
   }
