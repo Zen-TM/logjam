@@ -359,6 +359,29 @@ router.post(
     const createOpByKey = new Map<string, CreateOp>();
     let created = 0;
 
+    // What each merged place holds after the rows so far: a second row merges
+    // into that, not into the stored place, or it would drop what the first
+    // added. `target` stays the stored place, which Undo restores.
+    const mergedById = new Map<string, (typeof mergeTargetLookup)[number]>();
+    const mergeRow = (
+      stored: (typeof mergeTargetLookup)[number],
+      data: BulkPlaceInput,
+    ) => {
+      const soFar = mergedById.get(stored.id) ?? stored;
+      const merged = mergePlace(soFar, data, policy);
+      const mergedData = {
+        altNames: merged.altNames,
+        notes: merged.notes ?? null,
+        fieldValues: merged.fieldValues as Prisma.InputJsonValue,
+      };
+      mergedById.set(stored.id, {
+        ...soFar,
+        ...mergedData,
+        fieldValues: merged.fieldValues as Prisma.JsonObject,
+      });
+      return mergedData;
+    };
+
     for (const row of rowsAfterTargetCheck) {
       const { data, importKey, resolution } = row;
 
@@ -366,17 +389,11 @@ router.post(
       const existingPlace = existingByKey.get(importKey);
       if (existingPlace) {
         // Merge into existing — do NOT create, do NOT touch its importBatchId.
-        // Cast attributes from Prisma JsonValue to Record<string, unknown> for mergePlace.
-        const mergedResult = mergePlace(existingPlace, data, policy);
         merges.push({
           kind: "merge",
           placeId: existingPlace.id,
           target: existingPlace,
-          mergedData: {
-            altNames: mergedResult.altNames,
-            notes: mergedResult.notes ?? null,
-            fieldValues: mergedResult.fieldValues as Prisma.InputJsonValue,
-          },
+          mergedData: mergeRow(existingPlace, data),
           setImportKey: null, // Already has an importKey.
           sourceName: data.name,
           targetName: existingPlace.name,
@@ -389,7 +406,6 @@ router.post(
         const targetId = (resolution as { kind: "merge"; placeId: string })
           .placeId;
         const target = mergeTargetById.get(targetId)!;
-        const mergedResult = mergePlace(target, data, policy);
         // Set importKey if currently null (so future re-imports are idempotent)
         // — but only if no create row and no earlier merge in this request
         // already claims it, otherwise the write races to the same
@@ -409,11 +425,7 @@ router.post(
           kind: "merge",
           placeId: targetId,
           target,
-          mergedData: {
-            altNames: mergedResult.altNames,
-            notes: mergedResult.notes ?? null,
-            fieldValues: mergedResult.fieldValues as Prisma.InputJsonValue,
-          },
+          mergedData: mergeRow(target, data),
           setImportKey,
           sourceName: data.name,
           targetName: target.name,
@@ -482,9 +494,7 @@ router.post(
         });
       }
 
-      // One update per place. Two rows merging into one place both merged
-      // into its stored values, so the later row's values are the ones that
-      // land.
+      // One update per place: the last row's `mergedData` holds every row's.
       const updateByPlace = new Map<
         string,
         { target: MergeOp["target"]; data: Record<string, unknown> }
