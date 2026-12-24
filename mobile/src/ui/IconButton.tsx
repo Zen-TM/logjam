@@ -4,6 +4,7 @@ import { Pressable, StyleSheet } from "react-native";
 import {
   controlSize,
   hitSlop,
+  ON_SCRIM,
   opacity,
   radius,
   wash,
@@ -37,6 +38,7 @@ export function IconButton({
   filled = false,
   size = 20,
   compact = false,
+  onPhoto = false,
 }: {
   icon: Glyph;
   onPress: () => void;
@@ -47,10 +49,13 @@ export function IconButton({
   /** Drawn at `controlSize.sm` (the hit area is still 48 with `hitSlop`), for
    *  a row where 40 would make the bar tall (the weather bar). */
   compact?: boolean;
+  /** Over a photo's black, which no scheme colours: white, `controlSize.lg`, as
+   *  Logjam Web's `onPhoto` tone is. */
+  onPhoto?: boolean;
 } & Disablable) {
   const theme = useTheme();
   const INTENTS = useIntents();
-  color ??= theme.textMuted;
+  color ??= onPhoto ? ON_SCRIM : theme.textMuted;
 
   return (
     <Pressable
@@ -74,6 +79,7 @@ export function IconButton({
       style={({ pressed }) => [
         styles.base,
         compact && styles.compact,
+        onPhoto && styles.onPhoto,
         filled && { backgroundColor: withAlpha(color, wash.strong) },
         pressed && !disabled && styles.pressed,
         disabled && styles.disabled,
@@ -103,6 +109,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   compact: { width: controlSize.sm, height: controlSize.sm },
+  onPhoto: {
+    width: controlSize.lg,
+    height: controlSize.lg,
+    backgroundColor: withAlpha(ON_SCRIM, wash.strong),
+  },
   pressed: { opacity: opacity.pressed },
   disabled: { opacity: opacity.disabled },
 });

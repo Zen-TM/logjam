@@ -109,3 +109,29 @@ describe("deleting a file", () => {
     expect(onDeleted).not.toHaveBeenCalled();
   });
 });
+
+describe("the viewer", () => {
+  // Mutation: pass `media` to Lightbox, and it steps onto the track.
+  it("steps through the photos and never the tracks", () => {
+    const photo = (id: string) => ({
+      ...track,
+      id,
+      mediaType: "image/jpeg",
+      filename: `${id}.jpg`,
+    });
+    render(
+      <MediaGallery
+        media={[photo("a"), track, photo("b")]}
+        canDelete={false}
+        onDeleted={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "View b.jpg" }));
+    const viewer = screen.getByRole("dialog", { name: "Media preview" });
+    expect(within(viewer).getByText("2 / 2")).toBeTruthy();
+    fireEvent.click(
+      within(viewer).getByRole("button", { name: "Next attachment" }),
+    );
+    expect(within(viewer).getByRole("img", { name: "a.jpg" })).toBeTruthy();
+  });
+});

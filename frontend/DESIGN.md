@@ -124,7 +124,8 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
 ## 3. Surfaces and actions
 
 - **`Dialog`** for making and changing: `small` for a confirm or short form,
-  `large` for a long one. Footer: Cancel, then the one primary action. Save
+  `large` for a long one, hung from a fixed top edge so a rail that swaps its
+  form stays put (`e2e/steady-tabs.spec.ts`). Footer: Cancel, then the one primary action. Save
   is `type="submit"` tied by `form={formId}` and wears `busy`; pass
   `dismissible={false}` while a request runs. First focus is the element
   marked `data-autofocus`. A dialog for reading (a maintainer message) has no
