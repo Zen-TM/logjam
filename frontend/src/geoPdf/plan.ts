@@ -158,7 +158,7 @@ export function hostedBasemap(
     main: read(NSW_STYLE.sourceId),
     detail:
       config.scale <= NSW_TRACKS_MAX_SCALE
-        ? read(`${NSW_STYLE.sourceId}-detail`)
+        ? read(NSW_STYLE.detailSourceId)
         : null,
   };
 }

@@ -4,7 +4,8 @@ import { glyphsAlong, mergeLines, offsetLine, wrapText } from "./symbols";
 const line = (...xy: number[]) => new Float64Array(xy);
 
 // Mutation: drop the reversal or the turn test in `glyphsAlong`, the sign of
-// `offsetLine`'s normal, or either end test in `mergeLines`.
+// `offsetLine`'s normal, either end test in `mergeLines`, or the width test in
+// `wrapText`.
 describe("symbol layout", () => {
   it("letters a westward line left to right, above or below as asked", () => {
     const glyphs = glyphsAlong(

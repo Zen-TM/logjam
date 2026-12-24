@@ -84,10 +84,12 @@ export function nswPrintStyle(sprite: Sprite): PrintStyle {
     },
     mapLayout: true,
     sprite,
-    detailSource: `${NSW_STYLE.sourceId}-detail`,
+    detailSource: NSW_STYLE.detailSourceId,
   };
 }
 
+/** The NSW style's walking tracks, with their bridges and tunnels. */
+const WALKING_TRACK = /\/Path(\/|$)/;
 /** A road's number means nothing without the shield its sprite draws round it. */
 const NEEDS_SPRITE = new Set(["roads_shields"]);
 /** MapLibre's own default gap between repeats of a line's label, in style px. */
@@ -304,10 +306,12 @@ export function buildBasemap(
       "source" in layer &&
       layer.source === style.detailSource;
     if (!isDetail) return { tiles: main, zoom: styleZoom };
-    // The sheet draws these from a smaller zoom than the map does: the caller
-    // decides that by handing over `detail`.
-    return detail
-      ? { tiles: deep, zoom: Math.max(styleZoom, layer.minzoom ?? 0) }
+    // The sheet draws walking tracks from a smaller zoom than the map does: the
+    // caller decides that by handing over `detail`. The other detail layers
+    // (road bridges, driveways) are sized for their own zoom's wider roads.
+    const minzoom = layer.minzoom ?? 0;
+    return detail && (styleZoom >= minzoom || WALKING_TRACK.test(layer.id))
+      ? { tiles: deep, zoom: Math.max(styleZoom, minzoom) }
       : { tiles: [], zoom: styleZoom };
   };
 

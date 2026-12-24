@@ -201,6 +201,8 @@ export default defineConfig(({ mode, command }) => {
       entries: ["index.html", "geopdf-bench.html"],
       include: [
         "@cantoo/pdf-lib",
+        // Only the GeoPDF worker imports these, which the scan does not follow.
+        "@maplibre/maplibre-gl-style-spec",
         "@mapbox/vector-tile",
         "geomagnetism",
         "pbf",
