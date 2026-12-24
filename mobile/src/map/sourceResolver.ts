@@ -12,7 +12,11 @@
 //    current and covers a possibly outdated download, and a tile that is
 //    missing or slow shows the download. While its server is down and another
 //    basemap stands in, the clips sit OVER that fallback (`resolveBasemap`).
-//    The vector basemap is remote alone online: its labels would draw twice.
+//    A vector basemap is never stacked on its own saves: its labels would draw
+//    twice. Ours is remote alone online. NSW's is one source or the other:
+//    the saved file while the view lies wholly inside up-to-date saves
+//    (`viewInSavedNsw`), so a weak signal or a down server leaves them drawn,
+//    and the service elsewhere.
 //  - OSM-family basemaps are online-only by policy; offline they resolve to
 //    "unavailable" and the picker greys them out.
 //
@@ -26,6 +30,7 @@ import {
   lonMid,
   lonOverlap,
   lonWidth,
+  NSW_STYLE,
   REGIONS,
   WORLD,
   wrapLon,
@@ -48,6 +53,8 @@ import {
   vectorIn,
   worldFillCredit,
 } from "@logjam/shared";
+
+import type { NswStore } from "../offline/nswStore";
 
 import {
   sharpenedArchiveAddress,
@@ -147,6 +154,8 @@ export type ResolvedTileSource =
        * stands in for it. Offline there is no remote and it is left out.
        */
       placement?: "below" | "above";
+      /** A saved NSW vector map's areas: its one source has no `bounds`. */
+      savedBoxes?: [west: number, south: number, east: number, north: number][];
     }
   | {
       status: "unavailable";
@@ -220,9 +229,24 @@ export interface MapArtifact {
    * before it was kept.
    */
   archivePath?: string | null;
+  /**
+   * The upstream style a saved NSW vector map's tiles belong to (see
+   * `outOfDateSave`). Null on every other artifact.
+   */
+  styleVersion?: string | null;
 }
 
 export interface ResolveContext {
+  /**
+   * The one file the saved NSW vector map is drawn from, and the saves it holds
+   * (nswStore.ts). A save it does not hold is not saved ground here.
+   */
+  nswStore?: Pick<NswStore, "path" | "ids"> | null;
+  /**
+   * Online, draw the NSW vector map from that file: the view lies wholly inside
+   * up-to-date saves (`viewInSavedNsw`).
+   */
+  nswFromSave?: boolean;
   connectivity: "online" | "offline";
   artifacts: MapArtifact[];
   /** e.g. TOPO_CDN_BASE_URL — protomaps archive + glyph/sprite host. */
@@ -326,6 +350,22 @@ export function holdsBasemap(
   return archive !== null && artifact.archivePath === archive.archivePath;
 }
 
+/**
+ * A saved NSW vector map whose tiles were made for another style than the one
+ * bundled: its symbol numbers may mean other things now, so its card asks for
+ * an update and the offline map says so. Guard: `sourceResolver.test.ts`
+ * ("an out of date NSW save").
+ */
+export function outOfDateSave(
+  artifact: Pick<MapArtifact, "kind" | "logicalKey" | "styleVersion">,
+): boolean {
+  return (
+    artifact.kind === "basemap-region" &&
+    artifact.logicalKey === NSW_STYLE.sourceId &&
+    artifact.styleVersion !== NSW_STYLE.version
+  );
+}
+
 function resolveBasemap(
   basemapId: BasemapId,
   ctx: ResolveContext,
@@ -353,7 +393,7 @@ function resolveBasemap(
    */
   const withSavedClips = (remote: ResolvedTileSource): ResolvedTileSource[] => {
     const entry = catalogEntry(clipsOf);
-    if (clipsOf === "protomaps" || !entry) return [remote];
+    if (entry?.kind !== "raster") return [remote];
     const placement = clipsOf === basemapId ? "below" : "above";
     const clips = ctx.artifacts
       .filter((a) => holdsBasemap(a, clipsOf, null))
@@ -412,22 +452,38 @@ function resolveBasemap(
   }
 
   const entry = catalogEntry(basemapId);
-  // Online only until it can be saved: nothing on the phone can stand in.
+  // The NSW vector map: one source, never stacked (two stacks would label
+  // everything twice). The file of every saved area offline, and online inside
+  // them; otherwise the service.
   if (entry?.kind === "hosted-vector") {
+    const base = {
+      status: "ok",
+      sourceType: "hosted-vector",
+      attribution: entry.attribution,
+    } as const;
+    const held = regions.filter((a) => ctx.nswStore?.ids.includes(a.id));
+    const saved = held.length > 0 ? ctx.nswStore!.path : null;
+    if (online && !(ctx.nswFromSave && saved)) {
+      return [{ ...base, key: `${logicalId}:remote`, origin: "remote" }];
+    }
+    if (!saved) {
+      return [
+        {
+          status: "unavailable",
+          key: logicalId,
+          reason: "offline-not-downloaded",
+        },
+      ];
+    }
+    const uri = `mbtiles://${saved}`;
     return [
-      online
-        ? {
-            status: "ok",
-            key: `${logicalId}:remote`,
-            sourceType: "hosted-vector",
-            attribution: entry.attribution,
-            origin: "remote",
-          }
-        : {
-            status: "unavailable",
-            key: logicalId,
-            reason: "online-only-source",
-          },
+      {
+        ...base,
+        key: `${logicalId}:local:${hashKey(uri)}`,
+        tiles: [uri],
+        savedBoxes: held.flatMap((a) => (a.bbox ? [a.bbox] : [])),
+        origin: "local",
+      },
     ];
   }
   if (entry?.kind !== "raster") {

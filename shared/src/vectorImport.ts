@@ -9,6 +9,12 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { messageFromError } from "./apiErrors.js";
 import { MEDIA_SIZE_CAPS } from "./media.js";
 import { t } from "./i18n.js";
+import {
+  PLACE_MAX_ALT_NAMES,
+  PLACE_NAME_MAX_LENGTH,
+} from "./placeValidation.js";
+import { fitSources, isHttpUrl, type SourcePair } from "./placeSources.js";
+import { isInternalFieldValueKey } from "./placeTypes.js";
 
 export type ImportedPosition = number[]; // [lon, lat] or [lon, lat, ele]
 
@@ -20,11 +26,23 @@ export type ImportedGeometry =
   | { type: "Polygon"; coordinates: ImportedPosition[][] }
   | { type: "MultiPolygon"; coordinates: ImportedPosition[][][] };
 
+/** What a point says about itself besides its name. Untrusted text from a file. */
+export type ImportedPointDetails = {
+  notes?: string;
+  /** These three are what Logjam's own GeoJSON export holds (placeExport.ts). */
+  altNames?: string[];
+  sources?: SourcePair[];
+  /** Attribute values by key, not yet checked against any place type. */
+  fields?: Record<string, string | number | boolean>;
+};
+
 export type ImportedFeature = {
   type: "Feature";
   geometry: ImportedGeometry;
   properties: {
     name?: string;
+    /** Points only. */
+    details?: ImportedPointDetails;
     /**
      * Per-vertex times, ISO 8601, parallel to a line's `coordinates`. The
      * `coordTimes` name is the togeojson/Mapbox convention rather than
@@ -206,6 +224,99 @@ function textOf(value: unknown): string | null {
   return null;
 }
 
+const HTML_TAG =
+  /<\/?(?:a|b|i|u|p|br|hr|div|span|em|strong|font|center|img|table|tbody|tr|td|th|ul|ol|li|h[1-6]|html|head|body)\b[^<>]*>/i;
+
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+/**
+ * A description as plain text: KML ones are often HTML. Text with no HTML tag
+ * is returned as it is. A link keeps its address. No DOM, so Hermes runs it.
+ * Every step is linear: the text is a stranger's file.
+ */
+export function plainText(text: string): string {
+  if (!HTML_TAG.test(text)) return text;
+  return (
+    keepLinkAddresses(
+      text
+        // An unclosed one runs to the end, as in a browser.
+        .replace(/<(script|style)\b[^<>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
+        .replace(/\s+/g, " "),
+    )
+      .replace(
+        /<(?:br|hr)\b[^<>]*>|<\/(?:p|div|tr|li|table|h[1-6])\s*>/gi,
+        "\n",
+      )
+      .replace(/<\/t[dh]\s*>/gi, " ")
+      .replace(/<\/?[a-z!][^<>]*>/gi, "")
+      .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, name: string) => {
+        if (name[0] !== "#") return ENTITIES[name.toLowerCase()] ?? whole;
+        const code =
+          name[1].toLowerCase() === "x"
+            ? parseInt(name.slice(2), 16)
+            : Number(name.slice(1));
+        return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+      })
+      // Runs of spaces go first, or the line-end pattern is quadratic on one.
+      .replace(/ {2,}/g, " ")
+      .replace(/ ?\n ?/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+  );
+}
+
+/** Each link's http(s) address written after its label, whatever it holds. */
+function keepLinkAddresses(html: string): string {
+  let url = "";
+  let labelStart = 0;
+  return html.replace(
+    /<(\/?)a\b([^<>]*)>/gi,
+    (tag, close: string, attributes: string, at: number) => {
+      if (!close) {
+        const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/i.exec(
+          attributes,
+        );
+        url = href?.[1] ?? href?.[2] ?? href?.[3] ?? "";
+        labelStart = at + tag.length;
+        return "";
+      }
+      const link = url;
+      url = "";
+      if (!isHttpUrl(link)) return "";
+      const label = html
+        .slice(labelStart, at)
+        .replace(/<[^<>]*>/g, "")
+        .trim();
+      if (label === link) return "";
+      return label ? ` (${link})` : ` ${link} `;
+    },
+  );
+}
+
+/** `details` as a feature's properties hold it: absent when it says nothing. */
+function withDetails(details: ImportedPointDetails): {
+  details?: ImportedPointDetails;
+} {
+  return Object.keys(details).length > 0 ? { details } : {};
+}
+
+/** A point's notes from its description elements, each said once. */
+function xmlNotes(...elements: unknown[]): { details?: ImportedPointDetails } {
+  const texts = elements
+    .map((element) => plainText(textOf(element) ?? ""))
+    .filter((text) => text !== "");
+  return withDetails(
+    texts.length > 0 ? { notes: [...new Set(texts)].join("\n") } : {},
+  );
+}
+
 function makeXmlParser(): XMLParser {
   return new XMLParser({
     ignoreAttributes: false,
@@ -225,6 +336,8 @@ type GpxPoint = {
   "@_lon"?: string;
   ele?: string;
   time?: string;
+  desc?: unknown;
+  cmt?: unknown;
 };
 
 function gpxPosition(pt: GpxPoint): ImportedPosition {
@@ -295,7 +408,10 @@ export function parseGpx(text: string): VectorImportResult {
     features.push({
       type: "Feature",
       geometry: { type: "Point", coordinates: gpxPosition(wpt) },
-      properties: name ? { name } : {},
+      properties: {
+        ...(name ? { name } : {}),
+        ...xmlNotes(wpt.desc, wpt.cmt),
+      },
     });
   }
 
@@ -473,7 +589,9 @@ function collectPlacemarks(
         properties: {
           ...(name ? { name } : {}),
           ...(coordTimes ? { coordTimes } : {}),
-          ...(isPoint ? {} : { track: next.track }),
+          ...(isPoint
+            ? xmlNotes(placemark.description)
+            : { track: next.track }),
         },
       });
       if (!isPoint) drew = true;
@@ -537,6 +655,52 @@ function geoJsonCoordTimes(
   return times;
 }
 
+/**
+ * A point's properties as details. `notes`, `altNames`, `sources` and `fields`
+ * are the shape Logjam exports; `description` and `desc` are other apps'.
+ */
+function geoJsonDetails(
+  properties: Record<string, unknown>,
+): ImportedPointDetails {
+  const details: ImportedPointDetails = {};
+  const notes =
+    textOf(properties.notes) ??
+    plainText(textOf(properties.description) ?? textOf(properties.desc) ?? "");
+  if (notes) details.notes = notes;
+
+  const altNames = asArray(properties.altNames)
+    .map((name) =>
+      typeof name === "string"
+        ? name.trim().slice(0, PLACE_NAME_MAX_LENGTH)
+        : "",
+    )
+    .filter((name) => name !== "");
+  if (altNames.length > 0)
+    details.altNames = [...new Set(altNames)].slice(0, PLACE_MAX_ALT_NAMES);
+
+  const pairs = asArray(properties.sources).map((source): SourcePair => {
+    const { label, url } = (source ?? {}) as Record<string, unknown>;
+    return [label, url].map((part) =>
+      typeof part === "string" ? part.trim() : "",
+    ) as SourcePair;
+  });
+  // Nothing is said of what this cuts: only a hand-made file holds more than
+  // Logjam's own limits let an export write.
+  const { sources } = fitSources(pairs);
+  if (sources.length > 0) details.sources = sources;
+
+  const { fields } = properties;
+  if (fields && typeof fields === "object" && !Array.isArray(fields)) {
+    const values = Object.entries(fields).filter(
+      ([key, value]) =>
+        !isInternalFieldValueKey(key) &&
+        ["string", "number", "boolean"].includes(typeof value),
+    );
+    if (values.length > 0) details.fields = Object.fromEntries(values);
+  }
+  return details;
+}
+
 function normalizeGeoJsonFeature(raw: unknown, track: number): ImportedFeature {
   const feature = raw as {
     type?: unknown;
@@ -563,7 +727,9 @@ function normalizeGeoJsonFeature(raw: unknown, track: number): ImportedFeature {
     properties: {
       ...(name ? { name } : {}),
       ...(coordTimes ? { coordTimes } : {}),
-      ...(isPoint ? {} : { track }),
+      ...(isPoint
+        ? withDetails(geoJsonDetails(feature.properties ?? {}))
+        : { track }),
     },
   };
 }

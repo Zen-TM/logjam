@@ -241,8 +241,13 @@ describe("estimateRegionSize", () => {
   it("offers a save the downloadable basemaps of the ground it frames", () => {
     const ids = (box: RegionBbox, regions?: readonly Region[]) =>
       downloadableBasemaps(box, regions).map((e) => e.id);
-    expect(ids(TEN_KM)).toEqual(["six-topo", "six-base", "six-imagery"]);
-    // Every one is a raster the downloader can price.
+    expect(ids(TEN_KM)).toEqual([
+      "six-topo",
+      "six-base",
+      "nsw-base",
+      "six-imagery",
+    ]);
+    // Every one the downloader can price.
     const plan = planRegionTiles(TEN_KM, 12, 12);
     for (const id of ids(TEN_KM))
       expect(() => estimateRegionSize(plan, id)).not.toThrow();
@@ -257,16 +262,17 @@ describe("estimateRegionSize", () => {
     expect(ids(TEN_KM, [NSW_REGION, own])).toEqual([
       "six-topo",
       "six-base",
+      "nsw-base",
       "six-imagery",
     ]);
   });
 
   // Mutation: drop the offline-capable raster check in `pyramidTileBytes` and
   // the refusal is a TypeError on missing figures, not the named error.
-  it("refuses a basemap that is not a downloadable raster", () => {
+  it("refuses a basemap that is not downloaded tile by tile", () => {
     const plan = planRegionTiles(TEN_KM, 12, 12);
     const refused = BASEMAP_CATALOG.filter(
-      (e) => !(e.offlineCapable && e.kind === "raster"),
+      (e) => !(e.offlineCapable && e.kind !== "vector"),
     );
     expect(refused.map((e) => e.id)).toContain("osm");
     expect(refused.map((e) => e.id)).toContain("protomaps");
@@ -284,6 +290,13 @@ describe("planRegionForBasemaps", () => {
   /** The basemap pyramids only — every plan also carries the DEM (see below). */
   const basemapSources = (job: ReturnType<typeof planRegionForBasemaps>) =>
     job.perSource.filter((s) => s.basemapId !== DEM_SOURCE_ID);
+
+  // Mutation: clamp it to the detail asked, as a raster is, and the saved map
+  // has no walking tracks.
+  it("saves the NSW vector map to z16 whatever the detail", () => {
+    const job = planRegionForBasemaps(TEN_KM, ["nsw-base"], 12, maxZoomFor);
+    expect(basemapSources(job)).toMatchObject([{ zMin: 8, zMax: 16 }]);
+  });
 
   // Mutation: save only the finest DEM that covers the area and a line that
   // leaves it offline has no height, and no source to measure the seam in.

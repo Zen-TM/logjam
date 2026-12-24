@@ -8,9 +8,13 @@
 // module logs, and its errors are static strings.
 import { escapeXml } from "./escapeXml.js";
 import { t } from "./i18n.js";
+import { setFieldValues } from "./fieldValues.js";
+import { SOURCES_FIELD_KEY } from "./placeTypes.js";
+import { invalidFieldValueKeys } from "./placeValidation.js";
 import { MEDIA_DISPLAY_NAME_MAX } from "./media.js";
 import type {
   ImportedFeature,
+  ImportedPointDetails,
   ImportedPosition,
   VectorImportResult,
 } from "./vectorImport.js";
@@ -19,6 +23,7 @@ import type {
 export type ImportedWaypoint = {
   name: string | null;
   position: ImportedPosition;
+  details?: ImportedPointDetails;
 };
 
 export type ImportContents = {
@@ -33,11 +38,13 @@ export function importContents(parsed: VectorImportResult): ImportContents {
   for (const feature of parsed.features) {
     const { geometry } = feature;
     const name = feature.properties.name ?? null;
+    const { details } = feature.properties;
+    const extra = details ? { details } : {};
     if (geometry.type === "Point") {
-      waypoints.push({ name, position: geometry.coordinates });
+      waypoints.push({ name, position: geometry.coordinates, ...extra });
     } else if (geometry.type === "MultiPoint") {
       for (const position of geometry.coordinates)
-        waypoints.push({ name, position });
+        waypoints.push({ name, position, ...extra });
     } else {
       const key = feature.properties.track ?? -1;
       const group = byTrack.get(key);
@@ -156,7 +163,7 @@ export type PlannedPlace = {
   name: string;
   latitude: number;
   longitude: number;
-};
+} & ImportedPointDetails;
 
 export type ImportPlan = { ways: PlannedWay[]; places: PlannedPlace[] };
 
@@ -195,12 +202,48 @@ export function planImport(
   const places: PlannedPlace[] =
     choice.waypoints !== "places"
       ? []
-      : contents.waypoints.map(({ name, position }) => ({
+      : contents.waypoints.map(({ name, position, details }) => ({
           name: name ?? t`Point ${++untitled}`,
           latitude: position[1],
           longitude: position[0],
+          ...details,
         }));
   return { ways, places };
+}
+
+/**
+ * What a planned Place holds besides its name and position, as a Place of the
+ * chosen type stores it. `defs` are that type's attributes: a value in the file
+ * is kept only under an attribute with the same key that accepts it.
+ */
+export function plannedPlaceDetails(
+  place: PlannedPlace,
+  defs: Parameters<typeof invalidFieldValueKeys>[1],
+): {
+  altNames?: string[];
+  notes?: string;
+  fieldValues?: Record<string, unknown>;
+} {
+  const fields = place.fields ?? {};
+  const invalid = new Set(invalidFieldValueKeys(fields, defs));
+  const fieldValues = setFieldValues(
+    {},
+    Object.fromEntries(
+      defs
+        .filter(
+          ({ key }) =>
+            Object.prototype.hasOwnProperty.call(fields, key) &&
+            !invalid.has(key),
+        )
+        .map(({ key }) => [key, fields[key]]),
+    ),
+  );
+  if (place.sources) fieldValues[SOURCES_FIELD_KEY] = place.sources;
+  return {
+    ...(place.altNames ? { altNames: place.altNames } : {}),
+    ...(place.notes ? { notes: place.notes } : {}),
+    ...(Object.keys(fieldValues).length > 0 ? { fieldValues } : {}),
+  };
 }
 
 // ── Writing a Way's file ─────────────────────────────────────────────────────

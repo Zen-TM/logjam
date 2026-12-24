@@ -53,7 +53,6 @@ import {
 } from "@maplibre/maplibre-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
-import * as FileSystem from "expo-file-system/legacy";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
 import {
@@ -106,6 +105,7 @@ import {
   type SearchPin,
   searchPinAfter,
   t,
+  NSW_STYLE,
 } from "@logjam/shared";
 import {
   isPlanPin,
@@ -289,13 +289,12 @@ import { RoutesLayer } from "./RoutesLayer";
 import {
   BASEMAP_CATALOG,
   basemapFallbackNotice,
-  basemapToShow,
   pointBox,
   placeStatus,
   gaugeFeedOf,
   FLY_TO_ZOOM,
 } from "@logjam/shared";
-import { basemapFallbackFor, useDownBasemaps } from "./basemapReachability";
+import { shownBasemap, useDownBasemaps } from "./basemapReachability";
 import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
 import type { MirrorPlace, MirrorRoute } from "../sync/mirrorStore";
 import { onMirrorChanged } from "../sync/syncDb";
@@ -339,17 +338,20 @@ import {
   usePlaceMapFilter,
 } from "../places/placeMapFilter";
 import { updateGeoPdfImport } from "../geopdf/geoPdfImportsDb";
-import { GEOPDF_ERRORS, importGeoPdfFile } from "../geopdf/importPipeline";
+import {
+  GEOPDF_ERRORS,
+  importGeoPdfFile,
+  MAX_GEOPDF_FILE_BYTES,
+} from "../geopdf/importPipeline";
 import { runGeoPdfImport } from "../geopdf/importRunner";
 import { useGeoPdfImports } from "../geopdf/useGeoPdfImports";
 import { misalignedGeoPdfNotice } from "../geopdf/geoPdfMisalignment";
 import { setVectorImportVisible } from "../imports/importsDb";
 import { ImportOptionsSheet } from "../imports/ImportOptionsSheet";
-import {
-  classifyIncomingBytes,
-  isFileIntentUrl,
-  syntheticNameFor,
-} from "../imports/incomingIntent";
+import { isFileIntentUrl, syntheticNameFor } from "../imports/incomingIntent";
+import { failureLabel, incomingFailureText } from "../imports/failureLabel";
+import { withIncomingFile } from "../imports/stagedFile";
+import { randomId } from "../imports/vectorImports";
 import { useVectorImports } from "../imports/useVectorImports";
 import { useImportFlow } from "../imports/useImportFlow";
 import { updateTrack, type Track, type Waypoint } from "../tracks/tracksDb";
@@ -384,13 +386,15 @@ import { useTracks } from "../tracks/useTracks";
 import { ensureForegroundLocationPermission } from "./locationPermission";
 import { useRegionDownloads } from "../offline/regionDownloadQueue";
 import { groupRegionJobs } from "../offline/regionDownloadGroups";
+import { staleNswInView } from "../offline/coveredByOfflineMaps";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
+import { useViewInSavedNsw } from "../offline/useViewInSavedNsw";
 import { useBasemapAssets } from "./basemap/basemapAssets";
 import { useOverviewUri } from "./basemap/overviewAsset";
 import { OVERVIEW_MAX_ZOOM } from "./basemap/overviewVersion";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
 import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
-import { drawsNswStyle, useShellStyle } from "./basemap/shellStyle";
+import { drawnNsw, useShellStyle } from "./basemap/shellStyle";
 import { withDefaultEasing } from "./cameraStop";
 import {
   ANCHOR_DROP_SELECT_MS,
@@ -521,6 +525,7 @@ const LINE_GRAB_DP = 24;
 // URI — imports must not run twice for one "Open in Logjam".
 const handledIntentUrls = new Set<string>();
 const readingToastOwner = Symbol("reading-file-toast");
+const INCOMING_TOO_LARGE = t`That file is over ${MAX_GEOPDF_FILE_BYTES / 1024 / 1024} MB, the most Logjam GPS can import.`;
 
 /**
  * One-shot compass read, for the moment a mode is ENTERED — as opposed to the
@@ -848,6 +853,7 @@ const LiveCompassStrip = memo(function LiveCompassStrip({
 
 export function MapScreen({
   onOpenPlace,
+  onIncomingFile,
   onImportFile,
   onSaveMapsOffline,
   onPickPoint,
@@ -870,6 +876,12 @@ export function MapScreen({
     center: [number, number];
     zoom: number;
   }) => void;
+  /**
+   * Another app sent a file: bring this screen to the front. A sheet it opens
+   * while covered is invisible and still takes every touch. Guard:
+   * `imports/failureLabel.test.ts`.
+   */
+  onIncomingFile: () => void;
   /** The layers sheet's "Import a file": Saved, with the file picker open. */
   onImportFile?: () => void;
   /**
@@ -943,7 +955,7 @@ export function MapScreen({
   const styles = useStyles();
 
   const connectivity = useConnectivity();
-  const { artifacts } = useMapArtifacts();
+  const { artifacts, drawnArtifacts, nswStore } = useMapArtifacts();
   // Bundled glyph/sprite install. Map render is gated below until it
   // resolves — swapping the style's glyphs URL after mount rebuilds the whole
   // style. Post-install launches resolve in ~ms; install failure falls back
@@ -1075,10 +1087,14 @@ export function MapScreen({
     connectivity === "online",
     basemapView,
   );
-  const shownBasemapId = basemapToShow(
+  // Inside up-to-date NSW saves the saved file is drawn, whatever the signal
+  // or the server, so nothing stands in for the pick there.
+  const viewInSaves = useViewInSavedNsw(drawnArtifacts, viewportBbox);
+  const { basemapId: shownBasemapId, nswFromSave } = shownBasemap(
     basemapId,
     downBasemaps,
-    basemapFallbackFor(basemapId, downBasemaps, basemapView),
+    basemapView,
+    viewInSaves,
   );
   // Both point tools run the SAME draft model — same anchors, same drag,
   // delete and snapping. What differs is the exit (measure discards silently,
@@ -1587,15 +1603,28 @@ export function MapScreen({
       stop();
     };
   }, []);
+  // Deferred with `renderedBasemapId`, or the old basemap is resolved once
+  // under the new answer: a style rebuild thrown away at once.
+  const renderedNswFromSave = useDeferredValue(nswFromSave);
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,
       artifacts,
       cdnBaseUrl: config.topoCdnBaseUrl,
+      nswStore,
+      nswFromSave: renderedNswFromSave,
       sharpenedAreas,
       keptSharpenedAreas: isGuest ? [] : keptAreas,
     }),
-    [connectivity, artifacts, sharpenedAreas, isGuest, keptAreas],
+    [
+      connectivity,
+      artifacts,
+      nswStore,
+      renderedNswFromSave,
+      sharpenedAreas,
+      isGuest,
+      keptAreas,
+    ],
   );
 
   /**
@@ -1644,7 +1673,7 @@ export function MapScreen({
   const shellStyle = useShellStyle(
     basemapAssets.localBaseUrl,
     PROTOMAPS_FLAVOR,
-    drawsNswStyle(basemapResolved),
+    drawnNsw(basemapResolved),
   );
   const savedClipBefore = useMemo(
     () => savedClipBeforeIds(basemapResolved, (key) => `basemap-layer-${key}`),
@@ -1770,7 +1799,7 @@ export function MapScreen({
       return { current: true, others: [] as BasemapId[] };
     }
     const covering = basemapsCoveringViewport(
-      artifacts,
+      drawnArtifacts,
       viewportBbox,
       mobileBasemaps(viewportBbox),
       terrainRegion,
@@ -1779,7 +1808,13 @@ export function MapScreen({
       current: covering.includes(renderedBasemapId),
       others: covering.filter((id) => id !== renderedBasemapId),
     };
-  }, [artifacts, renderedBasemapId, viewportBbox, connectivity, terrainRegion]);
+  }, [
+    drawnArtifacts,
+    renderedBasemapId,
+    viewportBbox,
+    connectivity,
+    terrainRegion,
+  ]);
 
   // Offline, the map shows what it can, and marks what is not saved: a wash
   // over everywhere outside the saved ground and a line round the ground itself
@@ -3092,64 +3127,71 @@ export function MapScreen({
     async (url: string | null | undefined) => {
       if (!url || !isFileIntentUrl(url) || handledIntentUrls.has(url)) return;
       handledIntentUrls.add(url);
+      onIncomingFile();
+      // Said from the start: copying a big file in takes seconds too. Taken
+      // back once the import has its own progress, preview or result.
+      const reading: ToastMessage = {
+        text: t`Reading the file…`,
+        tone: "done",
+        informs: true,
+        nonce: Date.now(),
+      };
+      toastQueue.publish({
+        owner: readingToastOwner,
+        message: reading,
+        onDismissed: () => {},
+      });
       try {
-        const headB64 = await FileSystem.readAsStringAsync(url, {
-          encoding: FileSystem.EncodingType.Base64,
-          position: 0,
-          length: 4096,
-        });
-        const head = Uint8Array.from(atob(headB64), (c) => c.charCodeAt(0));
-        const kind = classifyIncomingBytes(head);
-        if (kind === null) {
-          notify(
-            t`Can't open this file. Logjam GPS can import GeoPDF, GPX, KML/KMZ and GeoJSON files.`,
-            "error",
-          );
-          return;
-        }
-        if (kind === "pdf") {
-          // Through the shared background runner, exactly like the Saved tab's
-          // import: a progress card, a toast on the outcome, and Logjam GPS
-          // usable throughout with progress reporting.
-          const outcome = await runGeoPdfImport(
-            t`Shared map`,
-            (onProgress, token) =>
-              importGeoPdfFile(t`Shared map`, url, onProgress, token),
-          );
-          if (outcome?.status === "imported" && outcome.record.bbox) {
-            fitCameraToBbox(outcome.record.bbox);
-          }
-        } else {
-          // Parsing a big file takes seconds: say so until the preview or the
-          // result takes over, then take the toast back.
-          const reading: ToastMessage = {
-            text: t`Reading the file…`,
-            tone: "done",
-            informs: true,
-            nonce: Date.now(),
-          };
-          toastQueue.publish({
-            owner: readingToastOwner,
-            message: reading,
-            onDismissed: () => {},
-          });
-          try {
-            await beginImport(url, syntheticNameFor(kind));
-          } finally {
-            toastQueue.retract(reading);
-          }
-        }
+        await withIncomingFile(
+          url,
+          {
+            // The kind is unknown until the copy is read: the largest any
+            // import takes. Each import then applies its own cap.
+            maxBytes: MAX_GEOPDF_FILE_BYTES,
+            tooLargeMessage: INCOMING_TOO_LARGE,
+            scratchName: `incoming-${randomId()}`,
+          },
+          async (fileUri, kind) => {
+            if (kind === null) {
+              notify(
+                t`Can't open this file. Logjam GPS can import GeoPDF, GPX, KML/KMZ and GeoJSON files.`,
+                "error",
+              );
+              return;
+            }
+            if (kind === "pdf") {
+              toastQueue.retract(reading);
+              // Through the shared background runner, exactly like the Saved
+              // tab's import: a progress card, a toast on the outcome, and
+              // Logjam GPS usable throughout with progress reporting.
+              const outcome = await runGeoPdfImport(
+                t`Shared map`,
+                (onProgress, token) =>
+                  importGeoPdfFile(t`Shared map`, fileUri, onProgress, token),
+              );
+              if (outcome?.status === "imported" && outcome.record.bbox) {
+                fitCameraToBbox(outcome.record.bbox);
+              }
+            } else {
+              // Parsing a big file takes seconds.
+              await beginImport(fileUri, syntheticNameFor(kind));
+            }
+          },
+        );
       } catch (err) {
-        console.error(err);
-        const code = (err as { code?: string }).code;
+        const code = (err as { code?: string } | null)?.code;
+        // Not the error itself: its message can carry the URI and file name.
+        console.error("[incoming]", failureLabel(err));
         notify(
           (code && GEOPDF_ERRORS[code]) ??
-            messageFromError(err, t`Couldn't import that file.`),
+            incomingFailureText(err, INCOMING_TOO_LARGE),
           "error",
         );
+      } finally {
+        toastQueue.retract(reading);
       }
     },
-    [beginImport, fitCameraToBbox, notify],
+    [beginImport, fitCameraToBbox, notify, onIncomingFile],
   );
   const onIncomingUrl = useEffectEvent(handleIncomingUrl);
   useEffect(() => {
@@ -5254,7 +5296,13 @@ export function MapScreen({
         ? t`This map is unavailable.`
         : null;
     }
-    if (coverageHere.current) return null;
+    if (coverageHere.current) {
+      return renderedBasemapId === NSW_STYLE.sourceId &&
+        viewportBbox !== null &&
+        staleNswInView(drawnArtifacts, viewportBbox)
+        ? t`This saved map is out of date and may show wrong symbols. Update it in Saved.`
+        : null;
+    }
     return coverageHere.others.length > 0
       ? t`No saved version of this map here — switch to one you saved.`
       : t`No saved map here.`;
@@ -6360,6 +6408,7 @@ export function MapScreen({
         connectivity={connectivity}
         region={terrainRegion}
         basemapId={basemapId}
+        shownBasemapId={shownBasemapId}
         onBasemapChange={chooseBasemap}
         view={basemapView}
         downBasemaps={downBasemaps}

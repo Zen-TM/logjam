@@ -438,7 +438,10 @@ function UnifiedImportDialog({
     if (!waypoints) return;
     setImportPlaceTypeId(waypoints.placeTypeId);
     setRemainingWayIds(waypoints.wayIds);
-    const rows = waypointRows(waypoints.places);
+    const rows = waypointRows(
+      waypoints.places,
+      defsForType(placeCustomFieldDefs, waypoints.placeTypeId),
+    );
     const matches = startPlaceStage(
       { rows, warnings: [], skippedRows: [], droppedRows: 0 },
       waypoints.placeTypeId,
@@ -1065,10 +1068,27 @@ function UnifiedImportDialog({
         mergePolicy: policy,
       });
 
+      const errors = formatPlaceRowErrors(rows, result.errors, run.lines);
+      if (result.unsent) {
+        const reason = messageFromError(
+          result.unsent.error,
+          t`Couldn't import places. Try again.`,
+        );
+        errors.push(
+          plural(
+            result.unsent.count,
+            "# row wasn't imported: {0}",
+            "# rows weren't imported: {0}",
+            reason,
+          ),
+        );
+        if (run.chainTrips) errors.push(t`Your trips weren't imported.`);
+      }
+
       // Staged combined import: if a logbook was also dropped, don't finish here.
       // Refetch the place list (now including the just-imported places) and move
       // into the logbook stage, matching trips against the fresh places.
-      if (run.chainTrips) {
+      if (run.chainTrips && !result.unsent) {
         const all = await apiFetch<TPlace[]>("/places");
         onRefetchPlaces();
         setImporting(false);
@@ -1083,7 +1103,7 @@ function UnifiedImportDialog({
             merges: result.merges,
             skipped: result.skipped,
             droppedRows: run.droppedRows,
-            errors: formatPlaceRowErrors(rows, result.errors, run.lines),
+            errors,
             warnings: [
               ...run.warnings,
               ...formatPlaceRowErrors(rows, result.warnings, run.lines),
@@ -1103,7 +1123,7 @@ function UnifiedImportDialog({
         merges: result.merges,
         skipped: result.skipped,
         droppedRows: run.droppedRows,
-        errors: formatPlaceRowErrors(rows, result.errors, run.lines),
+        errors,
         warnings: [
           ...run.warnings,
           ...formatPlaceRowErrors(rows, result.warnings, run.lines),
@@ -1185,6 +1205,8 @@ function UnifiedImportDialog({
             mergePolicy,
           });
           createdPlaces = result.created;
+          // Linking a row that wasn't sent could pick some other place.
+          if (result.unsent) throw result.unsent.error;
           // Surface server-rejected create rows with their REAL per-row message
           // (the meaningful label here is the place name, not a CSV line) and
           // skip the pointless id-match for them — a rejected row created no

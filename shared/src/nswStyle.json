@@ -30,7 +30,9 @@
     "sprite@2x.png"
   ],
   "sourceId": "nsw-base",
+  "detailSourceId": "nsw-base-detail",
   "spriteId": "nsw",
+  "tileIndexUrl": "https://portal.spatial.nsw.gov.au/vectortileservices/rest/services/Hosted/NSW_BaseMap_VectorTile/VectorTileServer/tilemap?f=json",
   "sources": {
     "nsw-base": {
       "type": "vector",
