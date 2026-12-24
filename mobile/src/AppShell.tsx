@@ -191,7 +191,7 @@ type MapStackParams = {
         continueTrack?: { trackId: string; nonce: number };
         // `startRecording` = "Record a track" from Saved's add sheet.
         startRecording?: { nonce: number };
-        // `navigatePlace` = "Navigate to this place" from a place's verbs. An id,
+        // `navigatePlace` = "Navigate here" from a place's verbs. An id,
         // never a coordinate: navigation params are persisted and dumped by
         // devtools, and the map reads the point from the mirror it already has.
         navigatePlace?: { placeId: string; nonce: number };
@@ -557,8 +557,10 @@ function MapStackNav() {
             onShowOnMap={(place) =>
               navigation.navigate("MapView", { focus: placeFocus(place) })
             }
+            // Back to the map this page sits on: a second one would take the
+            // navigation with it on Back.
             onNavigateTo={(place) =>
-              navigation.navigate("MapView", {
+              navigation.popTo("MapView", {
                 navigatePlace: { placeId: place.id, nonce: Date.now() },
               })
             }

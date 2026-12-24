@@ -331,6 +331,7 @@ import { PlaceEditSheet } from "../places/PlaceEditSheet";
 import { fillRouteSlot } from "../places/fillRouteSlot";
 import { routeSlotOccupant } from "../places/routeSlot";
 import { PlaceOptionsSheet } from "../places/PlaceOptionsSheet";
+import { liveNavTarget, MAP_POINT_ID } from "./navTarget";
 import { TripEditSheet } from "../logs/TripEditSheet";
 import {
   isWithholdingPlaces,
@@ -928,7 +929,7 @@ export function MapScreen({
   // "Record a track" from the Saved tab's add sheet. Same reasoning as
   // `continueTrack`: the prompt and the recording mode both belong here.
   startRecording?: { nonce: number } | null;
-  // "Navigate to this place". An id only — the point comes from the mirror
+  // "Navigate here". An id only — the point comes from the mirror
   // this screen already reads, so no coordinate travels in navigation params.
   navigatePlace?: { placeId: string; nonce: number } | null;
   // "Show on map" from a plan: the plan's items only, from the phone's cached
@@ -1806,12 +1807,6 @@ export function MapScreen({
   // "Show only these on the map" — the Places screen's filter, opt-in, handed
   // over as a set of ids (never a bbox; nothing persisted). Until that screen
   // has published, or with the option off, every place draws.
-  //
-  // NOT BUILT YET: the web also has a layer toggle that draws every place's
-  // ROUTE (`showPlaceTracks` + GET /places/tracks). There is no mobile
-  // equivalent — a route is drawn one at a time, transiently, from a place's
-  // detail screen. It belongs in the map-page redesign, alongside the layer
-  // sheet; the mirror already holds the files, so it can work offline.
   const mapFilter = usePlaceMapFilter();
   const allowedPlaceIds = useMemo(
     () =>
@@ -2927,7 +2922,9 @@ export function MapScreen({
   // any more. A fresh double tap already supersedes it (`startZoomRamp`
   // cancels first) — this is the "the user left" half.
   useEffect(() => cancelZoomRamp, [followMode, mapFocused, cancelZoomRamp]);
-  const [navTarget, setNavTarget] = useState<Waypoint | null>(null);
+  const [navWanted, setNavTarget] = useState<Waypoint | null>(null);
+  // Guard: map/navTarget.test.ts.
+  const navTarget = liveNavTarget(navWanted, places.data);
   const stopNavigating = useCallback(() => setNavTarget(null), []);
   const navDistanceM =
     navTarget && userCoord
@@ -4535,7 +4532,7 @@ export function MapScreen({
   const navigateToPoint = useCallback(
     (point: { latitude: number; longitude: number }) => {
       setNavTarget({
-        id: `map-point-${Date.now()}`,
+        id: `${MAP_POINT_ID}${Date.now()}`,
         name: t`Tapped point`,
         lon: point.longitude,
         lat: point.latitude,
@@ -4763,7 +4760,7 @@ export function MapScreen({
   }, [continueTrack, continueTrackNonce, handleContinueRecording, tracks]);
 
   /**
-   * Point the bearing line at one place — what "Navigate to this place" does.
+   * Point the bearing line at one place — what "Navigate here" does.
    */
   const startNavigatingTo = useCallback(
     (place: MirrorPlace) => {
@@ -4780,7 +4777,7 @@ export function MapScreen({
     [dotWanted, handleLocateMe],
   );
 
-  // "Navigate to this place", arriving as a navigation param. Same nonce shape
+  // "Navigate here", arriving as a navigation param. Same nonce shape
   // as `continueTrack` above, and the same rule: a request the mirror cannot
   // answer yet is left for the next render with rows.
   const navigatePlaceNonce = navigatePlace?.nonce ?? null;

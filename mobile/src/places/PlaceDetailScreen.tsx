@@ -163,8 +163,8 @@ export function PlaceDetailScreen({
   /** Point the map's distance and bearing at this place. */
   onNavigateTo: (place: MirrorPlace) => void;
   /** Opens the Map tab framed on a route's extent — a media route attachment
-   *  (its bbox resolved here, first) or a drawn route's own points. Neither
-   *  is drawn on the map; this only flies the camera there. */
+   *  (its bbox resolved here, first) or a drawn route's own points — with the
+   *  map's Place routes layer on, so the line is there. */
   onFocusOnMap: (bbox: [number, number, number, number]) => void;
   /** Opens the Map tab with the draw tool armed, saving into this place's slot. */
   onDrawRoute: (placeId: string) => void;
