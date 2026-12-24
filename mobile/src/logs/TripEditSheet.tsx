@@ -928,7 +928,8 @@ export function TripEditSheet({
       <AddWaySheet
         placeId={null}
         placeName=""
-        media={[]}
+        media={attachments}
+        staged={staged.ways}
         forTrip
         visible={media.pickSheet === "way"}
         onClose={() => media.setPickSheet(null)}

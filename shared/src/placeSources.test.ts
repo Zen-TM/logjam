@@ -6,6 +6,7 @@ import { PLACE_FORM } from "./contracts/placeForm.js";
 import { placeSources } from "./contracts/placePage.js";
 import { setFieldValues } from "./fieldValues.js";
 import {
+  unionSources,
   cleanSources,
   deleteSourceLabel,
   isHttpUrl,
@@ -100,6 +101,7 @@ describe("a place form's source rows", () => {
     expect(cleanSources([{ label: "x", url: "javascript:alert(1)" }])).toEqual({
       error: PLACE_FORM.copy.sourceLinkInvalid,
       index: 0,
+      field: "url",
     });
     // Even on a row that has no label: the whole save is refused, and the
     // error names the first such row.
@@ -109,7 +111,11 @@ describe("a place form's source rows", () => {
         { label: "", url: "ftp://x.example" },
         { label: "x", url: "javascript:1" },
       ]),
-    ).toEqual({ error: PLACE_FORM.copy.sourceLinkInvalid, index: 1 });
+    ).toEqual({
+      error: PLACE_FORM.copy.sourceLinkInvalid,
+      index: 1,
+      field: "url",
+    });
   });
 
   // Mutation: return an empty list from `cleanSources` when nothing is left,
@@ -146,6 +152,7 @@ describe("a place form's source rows", () => {
     expect(sourcesPatch(touched, seeded)).toEqual({
       error: PLACE_FORM.copy.sourceLinkInvalid,
       index: 0,
+      field: "url",
     });
     const fixed = [{ label: "RopeWiki", url: "https://ropewiki.com/x" }];
     expect(sourcesPatch(fixed, seeded)).toEqual({
@@ -221,5 +228,42 @@ describe("both clients edit sources through the shared helpers", () => {
     expect(sheet.match(/sourcesPatch: sourcesResult\.patch/g)).toHaveLength(1);
     const edit = readFileSync(join(repo, "shared/src/placeEdit.ts"), "utf8");
     expect(edit).toContain("...args.sourcesPatch");
+  });
+});
+
+// Mutation: drop either condition from unionSources.
+describe("unionSources", () => {
+  const pair = (i: number): [string, string] => [
+    `${i}`,
+    `https://example.com/${i}`,
+  ];
+  const stored = Array.from({ length: 49 }, (_, i) => pair(i));
+
+  it("adds new links up to the cap, after every stored one", () => {
+    expect(unionSources(stored, [pair(0), pair(100), pair(101)])).toEqual([
+      ...stored,
+      pair(100),
+    ]);
+  });
+
+  // Mutation: match by link alone, and every source without one is the same.
+  it("tells sources without a link apart by label", () => {
+    expect(
+      unionSources(
+        [["Guidebook", ""]],
+        [
+          ["Blog", ""],
+          ["Guidebook", ""],
+        ],
+      ),
+    ).toEqual([
+      ["Guidebook", ""],
+      ["Blog", ""],
+    ]);
+  });
+
+  it("never drops a stored pair", () => {
+    const over = [...stored, pair(50), pair(51)];
+    expect(unionSources(over, [pair(100)])).toEqual(over);
   });
 });
