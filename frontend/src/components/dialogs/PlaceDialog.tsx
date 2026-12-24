@@ -105,8 +105,7 @@ function PlaceDialog({
   place: TPlace | null;
   open: boolean;
   onClose: () => void;
-  /** `saved` is the row an edit answered with. */
-  onSaved: (saved?: TPlace) => void;
+  onSaved: () => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   onCancelPickCoords: () => void;
   /** SCOPED definitions: which types each appears on decides which fields this
@@ -546,7 +545,6 @@ function PlaceDialog({
         fieldValues,
         sources,
       };
-      let saved: TPlace | undefined;
       if (isEdit) {
         // Only what the user changed, so a pull that landed while the dialog
         // was open is not overwritten by what it opened with.
@@ -560,16 +558,15 @@ function PlaceDialog({
           typeFieldDefs,
           sourcesPatch: sourcesResult.patch,
         });
-        if (Object.keys(edit).length > 0)
-          saved = await updatePlace(place.id, edit);
+        if (Object.keys(edit).length > 0) await updatePlace(place.id, edit);
       } else if (draftPlaceId) {
         // A draft was already created to hold uploaded media — persist the form.
-        saved = await updatePlace(draftPlaceId, data);
+        await updatePlace(draftPlaceId, data);
       } else {
         await createPlace(data);
       }
       committedRef.current = true;
-      onSaved(saved);
+      onSaved();
       toast.done(isEdit ? PLACE_FORM.copy.saved : PLACE_FORM.copy.added);
       onClose();
     } catch (err) {

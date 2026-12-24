@@ -119,7 +119,7 @@ function TripLogsPanel({
   state: LoadState;
   /** Our sentence for a first load that failed. */
   error: string | null;
-  onRefetchTripLogs: (saved?: TTripLog) => void;
+  onRefetchTripLogs: () => void;
   customFieldDefs: ScopedCustomFieldDef[];
   onCustomFieldDefsChange: (defs: ScopedCustomFieldDef[]) => void;
   places: TPlace[];
@@ -778,9 +778,9 @@ function TripLogsPanel({
         <TripLogDialog
           open={!pickingCoords}
           onClose={() => setEditingTripLog(null)}
-          onSaved={(saved) => {
+          onSaved={() => {
             setEditingTripLog(null);
-            onRefetchTripLogs(saved);
+            onRefetchTripLogs();
           }}
           places={places}
           tripLog={editingTripLog}

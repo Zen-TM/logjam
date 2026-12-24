@@ -56,7 +56,7 @@ import { setRoutedAreas } from "./map/terrainRouter";
 import { useBootDefinitions } from "../useBootDefinitions";
 import { useCompletedTopoJobs } from "../useCompletedTopoJobs";
 import { createPlaceHighlight } from "./map/placeHighlight";
-import type { TFilters, TPlace, TPlaceType, TTripLog } from "../placeUtils";
+import type { TFilters, TPlace, TPlaceType } from "../placeUtils";
 import type {
   Region,
   ScopedCustomFieldDef,
@@ -150,7 +150,6 @@ import {
   boundsOfPoints,
   buildWays,
   wayFromRoute,
-  liveWay,
   type WayItem,
 } from "./sidebar/panels/waysModel";
 import { createRouteHoverChannel } from "./map/routeHover";
@@ -204,7 +203,6 @@ import {
   gaugeFeedOf,
   type LonLatBox,
   t,
-  withLivePlaceNames,
 } from "@logjam/shared";
 import type {
   MapPointCoord,
@@ -1062,12 +1060,10 @@ function App() {
     tracks: placeTracks,
     loaded: placeTracksLoaded,
     refetch: refetchPlaceTracks,
-    rename: renamePlaceTrack,
   } = usePlaceTracks(
     // Every line is drawn by "Ways", wherever it came from — a friend's place's
     // tracks included.
-    loadsUserData &&
-      (showWays || activePanel === "ways" || activePanel === "way-detail"),
+    loadsUserData && (showWays || activePanel === "ways"),
   );
   // Standalone files: the user's own imports and Logjam GPS recordings. They
   // hang off no place, so Ways is the only page they surface on.
@@ -1080,14 +1076,10 @@ function App() {
     loaded: standaloneFilesLoaded,
     error: standaloneFilesError,
     refetch: refetchStandaloneFiles,
-    rename: renameStandaloneFile,
   } = useStandaloneFiles(
     // A plan's page offers them to Add a place or way, whatever the Ways layer says.
     loadsUserData &&
-      (activePanel === "ways" ||
-        activePanel === "way-detail" ||
-        activePanel === "plan-detail" ||
-        showWays),
+      (activePanel === "ways" || activePanel === "plan-detail" || showWays),
   );
   const shownStandaloneIds = useMemo(
     () => (showWays ? standaloneFiles.map((file) => file.id) : []),
@@ -1119,13 +1111,11 @@ function App() {
     routes,
     loaded: routesLoaded,
     refetch: refetchRoutes,
-    rename: renameRoute,
   } = useRoutes(
     loadsUserData &&
       (showWays ||
         drawingRoute ||
         activePanel === "ways" ||
-        activePanel === "way-detail" ||
         activePanel === "plan-detail"),
   );
   // Beside a plan the user's own are drawn as the layer switches allow, all
@@ -1234,16 +1224,12 @@ function App() {
     overrideRead: overrideNotificationRead,
   } = useNotifications(loadsUserData);
   const {
-    tripLogs: fetchedTripLogs,
+    tripLogs,
     total: tripLogsTotal,
     state: tripLogsState,
     error: tripLogsError,
     refetch: refetchTripLogs,
   } = useTripLogs(loadsUserData);
-  const tripLogs = useMemo(
-    () => withLivePlaceNames(fetchedTripLogs, [...places, ...sharedPlaces]),
-    [fetchedTripLogs, places, sharedPlaces],
-  );
   useEffect(() => {
     tripLogsRef.current = tripLogs;
   });
@@ -1256,16 +1242,13 @@ function App() {
   // the count came from. Every trip create/edit/delete/import already funnels
   // through onRefetchTripLogs, so pairing the two here covers all of them at
   // once (and any site added later) instead of at each call site.
-  const refetchAfterTripWrite = useCallback(
-    (saved?: TTripLog) => {
-      refetchTripLogs(saved);
-      refetch();
-      // A trip logged from a recording (or deleted) changes whether the
-      // recording still offers "Log a trip".
-      refetchStandaloneFiles();
-    },
-    [refetchTripLogs, refetch, refetchStandaloneFiles],
-  );
+  const refetchAfterTripWrite = useCallback(() => {
+    refetchTripLogs();
+    refetch();
+    // A trip logged from a recording (or deleted) changes whether the
+    // recording still offers "Log a trip".
+    refetchStandaloneFiles();
+  }, [refetchTripLogs, refetch, refetchStandaloneFiles]);
 
   // Trip-log definitions, read from the same row-grain endpoint as the place
   // ones. A trip field carries scoping too (`tripTypes`, the trip's own tags),
@@ -2424,7 +2407,7 @@ function App() {
               wayDetail={
                 selectedWay ? (
                   <WayDetailPanel
-                    way={liveWay(selectedWay, allWays)}
+                    way={selectedWay}
                     route={selectedRoute}
                     file={
                       standaloneFiles.find(
@@ -2450,12 +2433,6 @@ function App() {
                     }}
                     onEdit={startEditingRoute}
                     onCopied={showCopiedRoute}
-                    // Ids are unique across the three lists.
-                    onRenaming={(name) => {
-                      renameRoute(selectedWay.id, name);
-                      renameStandaloneFile(selectedWay.id, name);
-                      renamePlaceTrack(selectedWay.id, name);
-                    }}
                     onChanged={() => {
                       refetchRoutes();
                       refetchStandaloneFiles();

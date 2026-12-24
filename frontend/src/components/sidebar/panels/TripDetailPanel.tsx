@@ -81,7 +81,7 @@ function TripDetailPanel({
   /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
   backLabel?: string;
   onOpenPlace: (placeId: string) => void;
-  onRefetchTripLogs: (saved?: TTripLog) => void;
+  onRefetchTripLogs: () => void;
   onRefetchPlaces: () => void;
   onQuotaChanged: () => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
@@ -374,9 +374,9 @@ function TripDetailPanel({
         <TripLogDialog
           open={!pickingCoords}
           onClose={() => setEditing(false)}
-          onSaved={(saved) => {
+          onSaved={() => {
             setEditing(false);
-            onRefetchTripLogs(saved);
+            onRefetchTripLogs();
           }}
           places={places}
           tripLog={trip}

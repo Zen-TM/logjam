@@ -179,8 +179,7 @@ function TripLogDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  /** `saved` is the row an edit answered with. */
-  onSaved: (saved?: TTripLog) => void;
+  onSaved: () => void;
   places: TPlace[];
   // Create-mode default selection (e.g. the place whose detail panel opened the
   // dialog) — seeds the initial multi-selection. Edit mode always uses the
@@ -1108,9 +1107,8 @@ function TripLogDialog({
         );
       }
 
-      let saved: TTripLog | undefined;
       if (tripLog) {
-        saved = await updateTripLog(tripLog.id, {
+        await updateTripLog(tripLog.id, {
           date,
           notes: notes || null,
           customFields,
@@ -1120,7 +1118,7 @@ function TripLogDialog({
         });
       } else if (draftTripId) {
         // A draft was already created to hold uploaded files — persist the form.
-        saved = await updateTripLog(draftTripId, {
+        await updateTripLog(draftTripId, {
           date,
           notes: notes || null,
           customFields,
@@ -1143,7 +1141,7 @@ function TripLogDialog({
       // Only in create mode — in edit mode the slot holds an unrelated create
       // draft that this save says nothing about.
       if (!tripLog) clearTripDraft();
-      onSaved(saved);
+      onSaved();
       toast.done(tripLog ? TRIP_FORM.copy.saved : TRIP_FORM.copy.logged);
       onClose();
     } catch (err) {

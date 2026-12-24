@@ -55,7 +55,7 @@ export default function PlanItemEditDialog({
   opened: TripPlanItem;
   /** That item as the plan now has it: absent once it is deleted. */
   item?: TripPlanItem;
-  onSaved: (saved: TripPlanItem) => void;
+  onSaved: () => void;
   /** A 409, 404 or 403 came back: fetch the plan again so `item` is the
    *  current one, or absent. */
   onStale: () => void;
@@ -123,7 +123,8 @@ export default function PlanItemEditDialog({
     if (!patch) return onClose();
     setBusy(true);
     try {
-      onSaved(await patchPlanItem(planId, seen.kind, seen.id, patch));
+      await patchPlanItem(planId, seen.kind, seen.id, patch);
+      onSaved();
     } catch (err) {
       console.error(err);
       setError(messageFromError(err, copy.itemSaveFailed));
