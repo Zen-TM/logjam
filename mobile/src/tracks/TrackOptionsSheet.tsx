@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import {
   abandonConfirm,
+  ADD_WAY,
   climbFromProfile,
   messageFromError,
   TRACK_COLORS,
@@ -43,6 +44,7 @@ import { usePlacePicker } from "../places/usePlacePicker";
 import type { Bbox } from "../saved/bboxOfPoints";
 import { ExportUnsupportedError, savedMessage } from "../fileExport";
 import { type Track } from "./tracksDb";
+import { useStandaloneTrackMedia } from "./useRemoteTracks";
 import type { TripTrackSource } from "./tripTrackSource";
 import { useSharePanel, useShareRowProps } from "../sharing/SharePanel";
 import { useConnectivity } from "../map/connectivity";
@@ -183,18 +185,18 @@ export function TrackOptionsSheet({
   // THE place picker, as a sub-mode of this sheet — the same panel a route's
   // and an import's options render. Called unconditionally, like the share
   // panel above it; with the sub-mode closed it issues nothing.
+  const trackFiles = useStandaloneTrackMedia();
   const placePicker = usePlacePicker({
     source: "track",
     active: attaching,
-    attach: async (placeId, placeName) => {
-      if (!actions?.createRouteFrom)
-        throw new Error("This track can't become a route.");
-      // RDP always throws points away; saying how many survived is what stops
-      // the user concluding Logjam GPS lost their recording.
-      const { name, pointCount } = await actions.createRouteFrom(placeId);
-      onInfo(
-        t`Saved “${name}” — ${pointCount} points — as ${placeName}'s route.`,
-      );
+    currentPlaceId:
+      trackFiles.find((file) => file.id === track?.mediaId)?.linkedId ?? null,
+    prepare: actions?.prepareAttach,
+    attach: async (placeId, _placeName, replaces) => {
+      if (!actions?.attachToPlace)
+        throw new Error("This recording has no line to link.");
+      await actions.attachToPlace(placeId, replaces);
+      onInfo(ADD_WAY.copy.linkedDone);
     },
     onDone: () => {
       setAttaching(false);
@@ -418,10 +420,7 @@ export function TrackOptionsSheet({
               }}
             />
           ) : null}
-          {/* The track is never linked itself — it is an observation, and stays
-              one. This creates a route from it and links THAT, which the
-              picker says before the fact (routeSlot.ts's promise). */}
-          {actions.createRouteFrom ? (
+          {actions.attachToPlace ? (
             <Row
               title={t`Link to a place`}
               subtitle={t`As that place's route`}

@@ -53,16 +53,13 @@ export function printableBaseLayersFor(box: LonLatBox | null) {
 
 /**
  * Why the map's picker over `box` offers a basemap this list does not, or null:
- * only the maps whose provider's policy forbids a print. Every raster draws the
- * same way, so an unprintable one is refused; a hosted-vector map left out is
- * one the renderer cannot draw, and saying a policy forbids it would be false.
- * Guard: `geoPdfBaseLayer.test.ts`.
+ * the maps whose provider's policy forbids a print. The renderer draws every
+ * kind of basemap, so a policy is the only reason one is left out. Guard: `geoPdfBaseLayer.test.ts`.
  */
 export function unprintableNote(box: LonLatBox | null): string | null {
   const offered = offeredIn(box);
   const names = BASE_LAYERS.filter(
     (layer) =>
-      layer.kind === "raster" &&
       !VALID_GEOPDF_BASE_LAYERS.has(layer.id) &&
       (!offered || offered.has(layer.id)),
   ).map((layer) => layer.name);

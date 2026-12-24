@@ -82,6 +82,20 @@ describe("tileUrlFrom", () => {
 });
 
 describe("classifyTileResponse", () => {
+  // Mutation: retry a 204 (a bush save becomes "provider errors"), or take any
+  // 200 as a tile.
+  it("reads a vector tile: protobuf, or nothing there", () => {
+    const vector = (status: number, type: string | null, bytes: number) =>
+      classifyTileResponse(status, type, bytes, true);
+    expect(vector(200, "application/x-protobuf", 100)).toBe("ok");
+    expect(vector(204, null, 0)).toBe("empty");
+    expect(vector(200, null, 0)).toBe("empty");
+    expect(vector(200, "application/json; charset=utf-8", 32)).toBe("retry");
+    expect(vector(200, "text/html", 512)).toBe("retry");
+    expect(vector(429, null, 0)).toBe("backoff");
+    expect(classifyTileResponse(204, null, 0)).toBe("retry");
+  });
+
   it("treats a 404 as a gap, not a failure", () => {
     // Measured: six-imagery answers 404 for a third of z18 bush tiles. Retrying
     // those would grind against the provider for tiles that do not exist.

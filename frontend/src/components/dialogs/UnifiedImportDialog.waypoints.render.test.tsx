@@ -35,6 +35,7 @@ const api = vi.hoisted(() => ({
       merges: [],
       skipped: 0,
       errors: [],
+      warnings: [],
     }),
   ),
 }));
@@ -181,6 +182,28 @@ describe("UnifiedImportDialog, Undo after waypoints", () => {
   });
 });
 
+describe("UnifiedImportDialog, an import a later request failed", () => {
+  // Mutation: drop the `unsent` line from importPlaces, or throw instead.
+  it("says what wasn't imported and offers Undo for what was", async () => {
+    api.bulkPlaceImport.mockResolvedValueOnce({
+      batchId: "b",
+      created: 2,
+      merged: 0,
+      merges: [],
+      skipped: 0,
+      errors: [],
+      warnings: [],
+      unsent: { count: 1, error: new TypeError("Failed to fetch") },
+    });
+    const onRefetchPlaces = vi.fn();
+    render(dialog([], WAYPOINTS, [], { onRefetchPlaces }));
+    await screen.findByText("Import complete");
+    expect(screen.getByText(/^1 row wasn't imported: /)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Undo/ })).toBeTruthy();
+    expect(onRefetchPlaces).toHaveBeenCalled();
+  });
+});
+
 describe("UnifiedImportDialog, Undo that part-fails", () => {
   const undo = async () => {
     fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
@@ -228,6 +251,7 @@ describe("UnifiedImportDialog, Undo that part-fails", () => {
       merges: [],
       skipped: 0,
       errors: [],
+      warnings: [],
     });
     render(dialog([], WAYPOINTS, ["way-a"]));
     await screen.findByText("Import complete");

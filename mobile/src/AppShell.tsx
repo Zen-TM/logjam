@@ -170,6 +170,7 @@ type MapStackParams = {
           reveal?: SavedItemReveal;
           /** It is a place's own route: turn that layer on. */
           placeRoutes?: true;
+          tripRoutes?: true;
         };
         // `editRoute` = "Edit points" from Saved: arm the draw tool on an
         // existing route. An id, never geometry — the map reads the points
@@ -603,7 +604,7 @@ function MapStackNav() {
             }
             onFocusOnMap={(bbox) =>
               navigation.navigate("MapView", {
-                focus: { bbox, nonce: Date.now() },
+                focus: { bbox, nonce: Date.now(), tripRoutes: true },
               })
             }
           />
@@ -874,7 +875,9 @@ function PlacesStackNav() {
             onFocusOnMap={(bbox) =>
               navigation.getParent()?.navigate("Map", {
                 screen: "MapView",
-                params: { focus: { bbox, nonce: Date.now() } },
+                params: {
+                  focus: { bbox, nonce: Date.now(), tripRoutes: true },
+                },
               })
             }
           />
@@ -924,7 +927,9 @@ function TripsStackNav() {
             onFocusOnMap={(bbox) =>
               navigation.getParent()?.navigate("Map", {
                 screen: "MapView",
-                params: { focus: { bbox, nonce: Date.now() } },
+                params: {
+                  focus: { bbox, nonce: Date.now(), tripRoutes: true },
+                },
               })
             }
           />
@@ -1603,7 +1608,13 @@ export function AppShell({
                         onFocusOnMap={(bbox) =>
                           navigation.getParent()?.navigate("Map", {
                             screen: "MapView",
-                            params: { focus: { bbox, nonce: Date.now() } },
+                            params: {
+                              focus: {
+                                bbox,
+                                nonce: Date.now(),
+                                tripRoutes: true,
+                              },
+                            },
                           })
                         }
                       />

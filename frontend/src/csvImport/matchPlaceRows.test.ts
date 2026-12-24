@@ -16,11 +16,14 @@ const EXISTING: MatchCandidate = {
   latitude: -33.5,
   longitude: 150.5,
 };
-const WAYPOINTS = waypointRows([
-  { name: "Anchor", latitude: -33.1, longitude: 150.1 },
-  { name: "Anchor", latitude: -33.5, longitude: 150.5 },
-  { name: "Anchor", latitude: -33.9, longitude: 150.9 },
-]);
+const WAYPOINTS = waypointRows(
+  [
+    { name: "Anchor", latitude: -33.1, longitude: 150.1 },
+    { name: "Anchor", latitude: -33.5, longitude: 150.5 },
+    { name: "Anchor", latitude: -33.9, longitude: 150.9 },
+  ],
+  [],
+);
 
 describe("matchPlaceRows", () => {
   // Mutation: key `matchPlaceRows` by `row.sourceName.toLowerCase()` again, and
@@ -59,6 +62,35 @@ describe("matchPlaceRows", () => {
       rowIndex: 1,
       sourceName: "Anchor",
       input: { name: "Anchor", latitude: -33.5, longitude: 150.5 },
+    });
+  });
+
+  // Mutation: drop plannedPlaceDetails from waypointRows.
+  it("carries a point's notes, names, sources and accepted attributes", () => {
+    const [row] = waypointRows(
+      [
+        {
+          name: "Made-up Falls",
+          latitude: -33.5,
+          longitude: 150.5,
+          notes: "Two anchors",
+          altNames: ["Pretend Falls"],
+          sources: [["Example", "https://example.com"]],
+          fields: { depth: 4, unknown: "x" },
+        },
+      ],
+      [{ key: "depth", label: "Depth", type: "integer" }],
+    );
+    expect(row.input).toEqual({
+      name: "Made-up Falls",
+      latitude: -33.5,
+      longitude: 150.5,
+      notes: "Two anchors",
+      altNames: ["Pretend Falls"],
+      fieldValues: {
+        depth: 4,
+        _sources: [["Example", "https://example.com"]],
+      },
     });
   });
 });
