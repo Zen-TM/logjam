@@ -33,7 +33,7 @@ import {
   type WaySource,
 } from "./routeSlot";
 import {
-  useMirrorPlaceTracks,
+  useMirrorLinkedTracks,
   useMirrorPlaces,
   useMirrorRoutes,
 } from "../sync/useSyncQueries";
@@ -83,7 +83,7 @@ export function usePlacePicker({
 
   const places = useMirrorPlaces();
   const routes = useMirrorRoutes();
-  const attachments = useMirrorPlaceTracks(TRACK_MIME_TYPES);
+  const attachments = useMirrorLinkedTracks("place", TRACK_MIME_TYPES);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
 
