@@ -401,7 +401,7 @@ export async function runRegionDownload(
     // regionMbtiles.ts says must not happen — while the user watched a frozen
     // counter for two minutes and reasonably concluded it had hung.
     let gapsAtLastFlush = 0;
-    const flush = async (force: boolean) => {
+    const writeDue = async (force: boolean) => {
       const newGaps = gaps.size !== gapsAtLastFlush;
       if (pending.length === 0 && !newGaps) return;
       if (
@@ -418,6 +418,11 @@ export async function runRegionDownload(
       await writeRegionBatch(target, batch, buildState());
       report();
     };
+    // One write at a time: tiles that need no request arrive faster than a
+    // transaction ends, and a second one finds the file locked.
+    let written = Promise.resolve();
+    const flush = (force: boolean) =>
+      (written = written.then(() => writeDue(force)));
 
     const fetchTile = async (
       z: number,

@@ -155,6 +155,22 @@ async function run(
 }
 
 describe("runRegionDownload", () => {
+  // Mutation: let each worker write its own batch: two exclusive transactions
+  // at once end the save in "database is locked".
+  it("writes one batch at a time", async () => {
+    serve(tileIndex(10), 10);
+    let writing = 0;
+    let most = 0;
+    batches.mockImplementation(async () => {
+      most = Math.max(most, ++writing);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      writing -= 1;
+    });
+    await run(WESTERN);
+    batches.mockReset();
+    expect(most).toBe(1);
+  });
+
   // Mutation: fetch a tile whatever the index says, or cut at z16 too.
   it("asks only for the tiles the index has, and cuts the rest from them", async () => {
     serve(tileIndex(10), 10);
