@@ -57,6 +57,14 @@ export function canTakeFile(
   return linkedPlaceId === null || linkedPlaceId === placeId;
 }
 
+/** The same for a recording made on this phone, whose `file` is its copy in the
+ *  account, if it has one yet. One too short to attach is never offered. */
+export const offersRecording = (
+  canAttach: boolean,
+  file: { linkedId: string | null } | undefined,
+  placeId: string | null,
+): boolean => canAttach && (!file || canTakeFile(file.linkedId, placeId));
+
 export type RouteSlotOccupant =
   | { kind: "route"; id: string; name: string }
   | { kind: "file"; media: MirrorMedia }

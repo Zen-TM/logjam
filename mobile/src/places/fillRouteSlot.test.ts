@@ -7,12 +7,14 @@ const calls = vi.hoisted(() => ({
   confirm: vi.fn(async () => true),
   deleteMediaLocal: vi.fn(async () => {}),
   linkStandaloneMediaLocal: vi.fn(async () => {}),
+  queuedLinkReplaces: vi.fn(async (): Promise<string | undefined> => undefined),
   updateRouteLocal: vi.fn(async () => {}),
 }));
 vi.mock("../ui", () => ({ confirm: calls.confirm }));
 vi.mock("../sync/mediaUpload", () => ({
   deleteMediaLocal: calls.deleteMediaLocal,
   linkStandaloneMediaLocal: calls.linkStandaloneMediaLocal,
+  queuedLinkReplaces: calls.queuedLinkReplaces,
 }));
 vi.mock("../sync/outbox", () => ({
   updateRouteLocal: calls.updateRouteLocal,
@@ -146,8 +148,27 @@ describe("fillRouteSlot", () => {
     ).rejects.toThrow("x");
     expect(calls.linkStandaloneMediaLocal.mock.calls).toEqual([
       ["m1", null],
-      ["m1", "p1"],
+      ["m1", "p1", undefined],
     ]);
+  });
+
+  // Mutation: relink without the unsent link's `replaces`, and the API refuses
+  // it (409) for the upload still on the place.
+  it("puts the old file back with the upload its unsent link replaces", async () => {
+    calls.queuedLinkReplaces.mockResolvedValueOnce("upload-1");
+    await expect(
+      fillRouteSlot({
+        placeName: "P",
+        source: "file",
+        occupant: file("import"),
+        write: () => Promise.reject(new Error("x")),
+      }),
+    ).rejects.toThrow("x");
+    expect(calls.linkStandaloneMediaLocal).toHaveBeenLastCalledWith(
+      "m1",
+      "p1",
+      "upload-1",
+    );
   });
 
   // Mutation: drop `movedFrom` from the confirm, and a file leaves its place

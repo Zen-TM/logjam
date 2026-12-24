@@ -6,6 +6,7 @@ import {
   routeSlotOccupant,
   slotFileVerb,
   canTakeFile,
+  offersRecording,
   waySourceWrites,
 } from "./routeSlot";
 import type { MirrorMedia } from "../sync/mirrorStore";
@@ -183,6 +184,18 @@ describe("waySourceWrites", () => {
 
 // Mutation: drop either arm, and a file on another place is offered (moving it
 // hides it from that place's sharees), or this place's own vanishes.
+describe("offersRecording", () => {
+  // Mutation: ignore `canAttach` when there is a file, and a one-point
+  // recording is listed with nothing to run when tapped.
+  it("leaves out a recording too short to attach, backed up or not", () => {
+    expect(offersRecording(false, { linkedId: null }, "c1")).toBe(false);
+    expect(offersRecording(false, undefined, "c1")).toBe(false);
+    expect(offersRecording(true, undefined, "c1")).toBe(true);
+    expect(offersRecording(true, { linkedId: null }, "c1")).toBe(true);
+    expect(offersRecording(true, { linkedId: "c2" }, "c1")).toBe(false);
+  });
+});
+
 describe("canTakeFile", () => {
   it("takes a free file and this place's own, as Logjam Web does", () => {
     expect(canTakeFile(null, "c1")).toBe(true);

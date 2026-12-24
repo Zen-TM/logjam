@@ -18,6 +18,7 @@ import {
 import {
   deleteMediaLocal,
   linkStandaloneMediaLocal,
+  queuedLinkReplaces,
 } from "../sync/mediaUpload";
 import { updateRouteLocal } from "../sync/outbox";
 
@@ -81,14 +82,18 @@ export async function fillRouteSlot({
       : null;
 
   if (remove && removeOccupantFirst(writes, occupant)) {
+    // Unlinking drops a link not yet sent, and with it what that one replaced.
+    const file = occupant?.kind === "file" ? occupant.media : null;
+    const queued = file?.linkedId
+      ? await queuedLinkReplaces(file.id, file.linkedId)
+      : undefined;
     await remove();
     await write(replaces).catch(async (err: unknown) => {
       // Only a file is removed first, and it was only unlinked: put it back.
-      if (occupant?.kind === "file")
-        await linkStandaloneMediaLocal(
-          occupant.media.id,
-          occupant.media.linkedId,
-        ).catch(console.error);
+      if (file)
+        await linkStandaloneMediaLocal(file.id, file.linkedId, queued).catch(
+          console.error,
+        );
       throw err;
     });
   } else await write(replaces);

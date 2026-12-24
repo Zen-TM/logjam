@@ -83,6 +83,7 @@ import { fillRouteSlot } from "./fillRouteSlot";
 import {
   IMPORT_TO_PLACE_PROMISE,
   canTakeFile,
+  offersRecording,
   routeSlotOccupant,
   type WaySource,
 } from "./routeSlot";
@@ -417,10 +418,9 @@ export function AddWaySheet({
   const fileById = new Map(trackFiles.map((file) => [file.id, file]));
   const localTracks = (tracks ?? []).filter((track) => {
     if (track.state !== "done") return false;
+    const canAttach = trackActions(track).attachToPlace != null;
     const file = track.mediaId ? fileById.get(track.mediaId) : undefined;
-    return file && !forTrip
-      ? canTakeFile(file.linkedId, placeId)
-      : trackActions(track).attachToPlace != null;
+    return forTrip ? canAttach : offersRecording(canAttach, file, placeId);
   });
 
   // The ones made here are in the list above, under their own name.
