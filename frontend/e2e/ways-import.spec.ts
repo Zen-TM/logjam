@@ -128,3 +128,55 @@ test("the Layers popover's Import a file opens the same picker", async ({
   expect(picker.isMultiple()).toBe(false);
   await expect(page.getByRole("dialog", { name: /CSV/ })).toHaveCount(0);
 });
+
+// A first import that saves nothing must not strand a new account in an empty
+// app. Saves nothing itself. Mutation: clear `importedFromOnboarding` in App's
+// `onWayFile`, and the points' review closes with no welcome to go back to.
+test("an onboarding import that saves nothing returns to the welcome", async ({
+  page,
+}) => {
+  // The seeded account has Places; the welcome is for one with none.
+  await page.route(/\/places(\?.*)?$/, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: [] })
+      : route.fallback(),
+  );
+  await page.route(/\/places\/bulk(\?.*)?$/, (route) =>
+    route.fulfill({ status: 500, json: { error: "made-up failure" } }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Import my own files/ }).click();
+  const importer = page.getByRole("dialog", { name: "Import a file" });
+  const pick = (name: string, text: string) =>
+    importer.locator("input[type=file]").setInputFiles({
+      name,
+      mimeType: "application/gpx+xml",
+      buffer: Buffer.from(text),
+    });
+
+  // Unreadable: the importer comes back.
+  await pick("broken.gpx", "not a gpx");
+  await expect(page.getByText(/^Importing…$/)).toHaveCount(0);
+  await expect(importer).toBeVisible();
+
+  // Points only, whose save fails: back out of that dialog.
+  await pick(
+    "made-up-points.gpx",
+    '<gpx><wpt lat="-33.6" lon="150.3"><name>Made-up anchor</name></wpt></gpx>',
+  );
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Import/ })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Confirm import" })
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: /^Discard/ })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Welcome to Logjam" }),
+  ).toBeVisible();
+});
