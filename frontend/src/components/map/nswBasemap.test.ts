@@ -1,4 +1,8 @@
-import { NSW_STYLE, nswTerrainAnchor } from "@logjam/shared";
+import {
+  NSW_STYLE,
+  nswTerrainAnchor,
+  TERRAIN_BASEMAP_ANCHORS,
+} from "@logjam/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import { addNswBasemap, nswGlyphUrl, setNswVisibility } from "./nswBasemap";
@@ -46,7 +50,7 @@ describe("the NSW basemap on Logjam Web", () => {
       NSW_STYLE.layers.length,
     );
     expect(NSW_STYLE.layers.map((l) => l.id)).toContain(
-      nswTerrainAnchor("water"),
+      nswTerrainAnchor(TERRAIN_BASEMAP_ANCHORS.hillshade),
     );
   });
 });

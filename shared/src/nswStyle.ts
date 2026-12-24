@@ -39,6 +39,26 @@ export const NSW_STYLE = {
 };
 
 /**
+ * The vendored files the style cannot name: the glyph ranges of each font
+ * (Latin and its extensions, combining marks and punctuation) and the sprite.
+ */
+export const NSW_GLYPH_RANGES = [
+  "0-255",
+  "256-511",
+  "512-767",
+  "768-1023",
+  "7680-7935",
+  "8192-8447",
+  "8448-8703",
+];
+export const NSW_SPRITE_FILES = [
+  "sprite.json",
+  "sprite.png",
+  "sprite@2x.json",
+  "sprite@2x.png",
+];
+
+/**
  * `terrainBeforeIds`' anchor for this map: the layer a Terrain layer anchored
  * at the Protomaps layer `id` goes under here.
  */
