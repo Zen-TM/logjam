@@ -5,6 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TRoute } from "../../../placeUtils";
 import { ToastProvider } from "../../feedback/ToastProvider";
@@ -17,6 +18,7 @@ const api = vi.hoisted(() => ({
   updateRoute: vi.fn(),
   unshareEntityWith: vi.fn(),
   getEntityShares: vi.fn(async () => []),
+  getMediaDownloadUrls: vi.fn(async () => ({ items: [] })),
 }));
 vi.mock("../../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../placeUtils")>()),
@@ -68,7 +70,11 @@ const way: WayItem = {
   hasTrip: false,
 };
 
-function mount(initialVerb: string, over: Partial<WayItem> = {}) {
+function mount(
+  initialVerb: string,
+  over: Partial<WayItem> = {},
+  props: Partial<ComponentProps<typeof WayDetailPanel>> = {},
+) {
   render(
     <ToastProvider>
       <WayDetailPanel
@@ -78,6 +84,7 @@ function mount(initialVerb: string, over: Partial<WayItem> = {}) {
         placeTrack={null}
         initialVerb={initialVerb as never}
         onVerbConsumed={() => {}}
+        onRenaming={() => {}}
         friends={[]}
         ownedPlaces={[]}
         sharedPlaces={[]}
@@ -90,6 +97,7 @@ function mount(initialVerb: string, over: Partial<WayItem> = {}) {
         onLogTrip={() => {}}
         onDeleteFile={async () => {}}
         routeHover={createRouteHoverChannel()}
+        {...props}
       />
     </ToastProvider>,
   );
@@ -136,5 +144,40 @@ describe("WayDetailPanel: rename a route", () => {
     await waitFor(() =>
       expect(api.updateRoute).toHaveBeenCalledWith("r1", { name: "Spur" }),
     );
+  });
+});
+
+describe("WayDetailPanel: a recording's date", () => {
+  // Mutation: drop the line, or show it for an import too.
+  it("says when a recording started, and nothing for an import", () => {
+    const at = new Date(2026, 2, 15, 9, 5).toISOString();
+    const file = (origin: "track" | "import") => ({
+      id: "f1",
+      mediaType: "application/gpx+xml",
+      filename: "walk.gpx",
+      displayName: "Morning walk",
+      fileSizeBytes: 10,
+      color: null,
+      origin,
+      metadata: { startedAt: at },
+      linkedPlaceId: null,
+      hasTrip: false,
+      createdAt: at,
+      updatedAt: at,
+    });
+    for (const [origin, lines] of [
+      ["track", 1],
+      ["import", 0],
+    ] as const) {
+      mount(
+        "open",
+        { key: "file-f1", id: "f1", kind: origin, shared: false },
+        { route: null, file: file(origin) },
+      );
+      expect(screen.queryAllByText(/^Recorded 15 Mar 2026/)).toHaveLength(
+        lines,
+      );
+      cleanup();
+    }
   });
 });

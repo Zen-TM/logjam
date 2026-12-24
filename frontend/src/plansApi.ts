@@ -346,11 +346,14 @@ export function usePlan(
   }, [id, request]);
 
   const refetch = useCallback(
-    (options?: { quiet?: boolean }) =>
+    // `saved`, the plan a write answered with, shows before the read is back.
+    (options?: { quiet?: boolean; saved?: TripPlanView }) => {
+      if (options?.saved) setView(options.saved);
       setRequest((was) => ({
         count: was.count + 1,
         quiet: options?.quiet ?? false,
-      })),
+      }));
+    },
     [],
   );
   // Another plan's view or error is never shown while this one loads.

@@ -11,6 +11,7 @@ import type { ElevationProfile } from "./elevation.js";
 import type { TrackDetail } from "./trackStats.js";
 
 import {
+  recordedLabel,
   nearestPlotPoint,
   PROFILE_CHART,
   profilePlot,
@@ -418,5 +419,15 @@ describe("profileSpan", () => {
 
   it("is never zero, so a chart of one value can divide by it", () => {
     expect(profileSpan(0.5, 0.5)).toBe(1);
+  });
+});
+
+describe("recordedLabel", () => {
+  it("says the day and start time, and nothing with no start", () => {
+    // Built from local parts, so the answer does not depend on the zone.
+    const at = new Date(2026, 2, 15, 9, 5).toISOString();
+    expect(recordedLabel(at)).toMatch(/^Recorded 15 Mar 2026, 9:05/);
+    expect(recordedLabel(undefined)).toBeNull();
+    expect(recordedLabel("not a time")).toBeNull();
   });
 });

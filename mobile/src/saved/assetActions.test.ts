@@ -11,7 +11,8 @@ import {
   vectorImportActions,
 } from "./assetActions";
 import { WAY_SHARE_VERB } from "@logjam/shared";
-import type { Track } from "../tracks/tracksDb";
+import { updateTrack, type Track } from "../tracks/tracksDb";
+import { renameStandaloneMediaLocal } from "../sync/mediaUpload";
 import type { MirrorRoute } from "../sync/mirrorStore";
 import type { VectorImport } from "../imports/importsDb";
 import type { GeoPdfImport } from "../geopdf/geoPdfImportsDb";
@@ -542,5 +543,14 @@ describe("delete reach, for every descriptor", () => {
   it("says from device for a device-only group", () => {
     expect(deleteLabel({ synced: false })).toBe("Delete from device");
     expect(deleteLabel({ synced: false }, 3)).toBe("Delete all from device");
+  });
+});
+
+describe("renaming a recording", () => {
+  // Mutation: rename the phone's row only, and the account keeps the old name.
+  it("renames its backup in the account too", async () => {
+    await trackActions({ id: "t1", mediaId: "m1" } as Track).rename!("Creek");
+    expect(updateTrack).toHaveBeenCalledWith("t1", { name: "Creek" });
+    expect(renameStandaloneMediaLocal).toHaveBeenCalledWith("m1", "Creek");
   });
 });

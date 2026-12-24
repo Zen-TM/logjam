@@ -526,7 +526,11 @@ export function trackActions(
     locatable: track.pointCount > 0,
     // A track's extent isn't stored; derive it from its points on demand.
     resolveBbox: async () => bboxOfPoints(await listTrackPoints(track.id)),
-    rename: (name) => updateTrack(track.id, { name }),
+    rename: async (name) => {
+      await updateTrack(track.id, { name });
+      // The backup carries the name to Logjam Web and other phones.
+      if (track.mediaId) await renameStandaloneMediaLocal(track.mediaId, name);
+    },
     setColor: (color: string) => updateTrack(track.id, { color }),
     // Attaching writes the points out as a GPX, which needs a line to write.
     // Not offered again once a trip has been logged from it.

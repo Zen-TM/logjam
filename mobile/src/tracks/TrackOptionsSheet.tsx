@@ -25,6 +25,7 @@ import {
   ELEVATION_TRACK_MAX_SAMPLES,
   plural,
   t,
+  recordedLabel,
 } from "@logjam/shared";
 
 import { spacing, makeStyles, useTheme, useHues, muted } from "../theme";
@@ -147,6 +148,8 @@ export function TrackOptionsSheet({
     if (trackId == null || !showingStats) return;
     void storeTrackClimb(trackId, climbFromProfile(demProfile)).catch(() => {});
   }, [trackId, showingStats, demProfile]);
+
+  const recorded = recordedLabel(track?.startedAt);
 
   const passedHere =
     passes && track
@@ -299,6 +302,7 @@ export function TrackOptionsSheet({
           {/* The stored duration, not the series': a track's recording time is
               wall-clock minus pauses, and the point-derived span stops at the
               last accepted fix (see `recordedDurationMs`). */}
+          <Text style={styles.note}>{recorded}</Text>
           <TrackStatsBody
             color={track.color}
             detail={detail}
@@ -315,6 +319,7 @@ export function TrackOptionsSheet({
         </View>
       ) : (
         <View style={styles.body}>
+          <Text style={styles.note}>{recorded}</Text>
           {passedHere ? <Text style={styles.note}>{passedHere}</Text> : null}
           {/* The one row the two surfaces differ by, and it leads the list. */}
           {onShowOnMap && actions.locatable ? (

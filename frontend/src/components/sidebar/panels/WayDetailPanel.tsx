@@ -30,6 +30,7 @@ import {
   formatHeight,
   formatHeightRange,
   routeLengthM,
+  recordedLabel,
   exportFilename,
   mediaDisplayName,
   routeToGpx,
@@ -124,6 +125,7 @@ export default function WayDetailPanel({
   backLabel = t`Back to Ways`,
   onEdit,
   onCopied,
+  onRenaming,
   onChanged,
   onOpenPlace,
   onLogTrip,
@@ -164,6 +166,8 @@ export default function WayDetailPanel({
    *  half of "save it and remove the share" and the two halves must not be
    *  able to drift apart. */
   onCopied: (copy: TRoute) => void;
+  /** The new name is being written: show it now, not after the refetch. */
+  onRenaming: (name: string) => void;
   onChanged: () => void;
   onOpenPlace: (placeId: string) => void;
   /** Open the trip form with this track in it. The form is App's, as the
@@ -243,6 +247,11 @@ export default function WayDetailPanel({
     recordedMs:
       trackFile.origin === "track" ? trackFile.metadata.durationMs : null,
   };
+
+  const recorded =
+    trackFile?.origin === "track"
+      ? recordedLabel(trackFile.metadata.startedAt)
+      : null;
 
   const owned = !way.shared;
   // WHICH PLACE, from the live row rather than from `way`.
@@ -603,6 +612,8 @@ export default function WayDetailPanel({
       <div className={classes.body} tabIndex={0}>
         {/* A file's page hands its figures to `TrackProfiles`, which lists
             them among the ones it reads from the file. */}
+        {recorded && <p className={classes.note}>{recorded}</p>}
+
         {!trackSource && stats.length > 0 && (
           <StatGrid stats={pairedStatLayout(stats)} />
         )}
@@ -783,11 +794,17 @@ export default function WayDetailPanel({
           busy={busy}
           onSave={(name) => {
             setRenaming(false);
+            onRenaming(name);
             void run(
               () =>
-                route
+                (route
                   ? updateRoute(route.id, { name })
-                  : renameMedia(file!.id, name),
+                  : renameMedia(file!.id, name)
+                ).catch((err: unknown) => {
+                  // Puts the stored name back.
+                  onChanged();
+                  throw err;
+                }),
               route
                 ? t`Couldn't rename that route.`
                 : t`Couldn't rename that file.`,

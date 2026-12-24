@@ -143,7 +143,7 @@ export default function PlanDetailPanel({
   /** The plan's name from the list, for the hero while the page loads. */
   name?: string;
   /** Fetch the plan again; `quiet` after a write whose failure was just said. */
-  refetch: (options?: { quiet: boolean }) => void;
+  refetch: (options?: { quiet?: boolean; saved?: TripPlanView }) => void;
   /** The caller's own lists, for Add a place or way. */
   own: {
     places: TPlace[];
@@ -902,14 +902,15 @@ export default function PlanDetailPanel({
         plan={plan}
         onClose={() => setEditing(false)}
         onSubmit={async (_values, patch) => {
+          let saved;
           try {
-            await patchPlan(plan.id, patch);
+            saved = await patchPlan(plan.id, patch);
           } catch (err) {
             // The dialog says it, above its submit.
             refetch({ quiet: true });
             throw err;
           }
-          refetch();
+          refetch({ saved });
           setEditing(false);
           onPlansChanged();
         }}

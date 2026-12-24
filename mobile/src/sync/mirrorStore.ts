@@ -22,6 +22,7 @@ import {
   isKnownSyncEntityType,
   readMediaMetadata,
   SYSTEM_PLACE_TYPES,
+  withLivePlaceNames,
   isSystemPlaceTypeId,
   tripLoggedTrackIds,
 } from "@logjam/shared";
@@ -960,12 +961,23 @@ function rowToTrip(row: TripRow): MirrorTrip {
   };
 }
 
+/** The row holds the place names it was synced with, so they are re-read. */
+async function withPlaceNames(
+  db: SQLiteDatabase,
+  rows: TripRow[],
+): Promise<MirrorTrip[]> {
+  const places = await db.getAllAsync<{ id: string; name: string }>(
+    "SELECT id, name FROM places",
+  );
+  return withLivePlaceNames(rows.map(rowToTrip), places);
+}
+
 export async function listMirrorTrips(): Promise<MirrorTrip[]> {
   const db = await getSyncDb();
   const rows = await db.getAllAsync<TripRow>(
     "SELECT * FROM trip_logs ORDER BY date DESC, created_at DESC",
   );
-  return rows.map(rowToTrip);
+  return withPlaceNames(db, rows);
 }
 
 export async function getMirrorTrip(id: string): Promise<MirrorTrip | null> {
@@ -974,7 +986,7 @@ export async function getMirrorTrip(id: string): Promise<MirrorTrip | null> {
     "SELECT * FROM trip_logs WHERE id = ?",
     id,
   );
-  return row ? rowToTrip(row) : null;
+  return row ? (await withPlaceNames(db, [row]))[0] : null;
 }
 
 export type MirrorMedia = {

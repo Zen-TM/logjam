@@ -24,6 +24,7 @@ import {
   type TrackDetail,
 } from "./trackStats.js";
 import { REGIONS, WORLD } from "./regions.js";
+import { formatDayMonthYear, localDay } from "./dateFormat.js";
 import { t } from "./i18n.js";
 import { formatHeight } from "./units.js";
 
@@ -217,6 +218,18 @@ export function timeOfDayFormatter(
       hour: "numeric",
       minute: "2-digit",
     });
+}
+
+/** "Recorded 15 Mar 2026, 9:05 am", in the device's zone. Null with no start
+ *  time, as on a file that was not recorded. */
+export function recordedLabel(
+  startedAt: string | null | undefined,
+): string | null {
+  const ms = Date.parse(startedAt ?? "");
+  if (Number.isNaN(ms)) return null;
+  const day = formatDayMonthYear(localDay(new Date(ms)));
+  const time = timeOfDayFormatter(ms, ms)(ms);
+  return t`Recorded ${day}, ${time}`;
 }
 
 /** Reads a speed sample's `atMs` as the time of day it was. */
