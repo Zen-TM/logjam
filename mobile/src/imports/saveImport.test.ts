@@ -497,7 +497,13 @@ describe("what the user is told", () => {
   // an import that also made Places.
   it("says Ways alone went to Saved when the import started on Places", () => {
     const way = { id: "w", name: "Ridge" } as never;
-    const result = { ways: [way], placeIds: [], existing: 0, bbox: null };
+    const result = {
+      ways: [way],
+      placeIds: [],
+      existing: 0,
+      bbox: null,
+      restores: [],
+    };
     expect(importResultText(result, true)).toBe(
       WAY_IMPORT.savedInSaved("Ridge"),
     );

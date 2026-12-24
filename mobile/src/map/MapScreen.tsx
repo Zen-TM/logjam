@@ -3118,49 +3118,6 @@ export function MapScreen({
         onDismissed: () => {},
       });
       try {
-        const headB64 = await FileSystem.readAsStringAsync(url, {
-          encoding: FileSystem.EncodingType.Base64,
-          position: 0,
-          length: 4096,
-        });
-        const head = Uint8Array.from(atob(headB64), (c) => c.charCodeAt(0));
-        const kind = classifyIncomingBytes(head);
-        if (kind === null) {
-          notify(WAY_IMPORT.unknownOnGps, "error");
-          return;
-        }
-        if (kind === "pdf") {
-          // Through the shared background runner, exactly like the Saved tab's
-          // import: a progress card, a toast on the outcome, and Logjam GPS
-          // usable throughout with progress reporting.
-          const outcome = await runGeoPdfImport(
-            t`Shared map`,
-            (onProgress, token) =>
-              importGeoPdfFile(t`Shared map`, url, onProgress, token),
-          );
-          if (outcome?.status === "imported" && outcome.record.bbox) {
-            fitCameraToBbox(outcome.record.bbox);
-          }
-        } else {
-          // Parsing a big file takes seconds: say so until the preview or the
-          // result takes over, then take the toast back.
-          const reading: ToastMessage = {
-            text: t`Reading the file…`,
-            tone: "done",
-            informs: true,
-            nonce: Date.now(),
-          };
-          toastQueue.publish({
-            owner: readingToastOwner,
-            message: reading,
-            onDismissed: () => {},
-          });
-          try {
-            await beginImport(url, syntheticNameFor(kind));
-          } finally {
-            toastQueue.retract(reading);
-          }
-        }
         await withIncomingFile(
           url,
           {
@@ -3172,10 +3129,7 @@ export function MapScreen({
           },
           async (fileUri, kind) => {
             if (kind === null) {
-              notify(
-                t`Can't open this file. Logjam GPS can import GeoPDF, GPX, KML/KMZ and GeoJSON files.`,
-                "error",
-              );
+              notify(WAY_IMPORT.unknownOnGps, "error");
               return;
             }
             if (kind === "pdf") {
