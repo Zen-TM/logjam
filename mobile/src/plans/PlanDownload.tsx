@@ -61,7 +61,7 @@ export function PlanDownload({ cached }: { cached: CachedPlan }) {
   const { plan } = cached;
   const progress = usePlanDownload(plan.id);
   const missing = useMissingFiles(plan, progress !== null);
-  const { artifacts } = useMapArtifacts();
+  const { drawnArtifacts } = useMapArtifacts();
 
   if (progress)
     return (
@@ -80,7 +80,7 @@ export function PlanDownload({ cached }: { cached: CachedPlan }) {
     );
   if (!missing || !cached.downloadedAt || missing.length > 0) return null;
   const bbox = planBbox(plan);
-  const mapSaved = bbox !== null && planMapSaved(bbox, artifacts);
+  const mapSaved = bbox !== null && planMapSaved(bbox, drawnArtifacts);
   return (
     // Beside "Updated …" in the hero (a downloaded plan keeps itself current,
     // so the stamp's own age says nothing more).
@@ -120,13 +120,13 @@ export function PlanDownloadRows({
   const { plan } = cached;
   const running = usePlanDownload(plan.id) !== null;
   const missing = useMissingFiles(plan, running);
-  const { artifacts } = useMapArtifacts();
+  const { drawnArtifacts } = useMapArtifacts();
   if (running || missing === null) return null;
   const reason = online ? undefined : unavailableReasonText("needs-connection");
 
   if (cached.downloadedAt && missing.length === 0) {
     const bbox = planBbox(plan);
-    if (!bbox || planMapSaved(bbox, artifacts)) return null;
+    if (!bbox || planMapSaved(bbox, drawnArtifacts)) return null;
     return (
       <Row
         icon="map"

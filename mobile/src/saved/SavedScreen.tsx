@@ -153,7 +153,11 @@ import {
   unavailableReasonText,
 } from "../auth/capabilities";
 import { useConnectivity } from "../map/connectivity";
-import type { BasemapId, MapArtifact } from "../map/sourceResolver";
+import {
+  outOfDateSave,
+  type BasemapId,
+  type MapArtifact,
+} from "../map/sourceResolver";
 import {
   mergeSavedOverlayJobs,
   type CompletedOverlaysResponse,
@@ -753,7 +757,7 @@ export function SavedScreen({
   } | null>(null);
 
   // --- Downloaded regions + topo overlays (registry-backed) ---
-  const { artifacts } = useMapArtifacts();
+  const { artifacts, nswStore } = useMapArtifacts();
   // The DEM saved with a run belongs to that run's card: its bytes are part of
   // what the area cost, and deleting the area has to take it with it. It is not
   // one of the "maps", though — see `basemapMembers`.
@@ -1124,6 +1128,9 @@ export function SavedScreen({
                 savedDay,
               ),
         sizeBytes: group.sizeBytes,
+        ...(group.members.some(outOfDateSave) && {
+          pill: { label: t`Needs update`, tone: "warning" as const },
+        }),
         locatable: group.bbox != null,
         // Which basemap to switch the map to on "Show on map" — the first of
         // the area's maps; the others cover the same ground.
@@ -1454,7 +1461,11 @@ export function SavedScreen({
   const segments: MeterSegment[] = CATEGORY_ORDER.map((category) => {
     const bytes = items
       .filter((item) => item.category === category)
-      .reduce((sum, item) => sum + item.sizeBytes, 0);
+      // The merged NSW copy belongs to no card but takes the room.
+      .reduce(
+        (sum, item) => sum + item.sizeBytes,
+        category === "region" ? nswStore.copyBytes : 0,
+      );
     return {
       label: CATEGORY_META[category].plural,
       value: bytes,
