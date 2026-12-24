@@ -105,6 +105,7 @@ function SidebarPanel({
   onOpenUnifiedImport,
   onImportWay,
   onImportFile,
+  importRunning,
   onRefetch,
   filters,
   onChangeFilters,
@@ -209,7 +210,9 @@ function SidebarPanel({
   /** Opens the picker for a GPX, KML or GeoJSON file (Ways). */
   onImportWay: () => void;
   /** Saves a file a friend sent as a Way, from its Inbox row. */
-  onImportFile: (file: File, sentBy: string | null) => void;
+  onImportFile: (file: File, sentBy: string | null) => boolean;
+  /** Whether an import is running, so another can't be taken. */
+  importRunning: () => boolean;
   onRefetch: () => void;
   filters: TFilters;
   onChangeFilters: (f: TFilters) => void;
@@ -489,6 +492,7 @@ function SidebarPanel({
               onOpenRoute={onOpenRouteById}
               onShowSharpened={onShowSharpened}
               onImportFile={onImportFile}
+              importRunning={importRunning}
             />
           )}
           {!accountFailed && activePanel === "logs" && logsView === "stats" && (

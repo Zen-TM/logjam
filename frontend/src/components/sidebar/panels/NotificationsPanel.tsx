@@ -48,6 +48,7 @@ import {
   type NotificationKind,
   plural,
   t,
+  WAY_IMPORT,
 } from "@logjam/shared";
 import type { TNotification } from "../../../placeUtils";
 import {
@@ -171,6 +172,7 @@ function NotificationsPanel({
   onOpenRoute,
   onShowSharpened,
   onImportFile,
+  importRunning,
 }: {
   notifications: TNotification[];
   notificationsLoaded: boolean;
@@ -191,7 +193,8 @@ function NotificationsPanel({
   /** Opens the Layers popover on Terrain → Sharpened areas. */
   onShowSharpened: () => void;
   /** Saves a file a friend sent as a Way (`useWayImport`). */
-  onImportFile: (file: File, sentBy: string | null) => void;
+  onImportFile: (file: File, sentBy: string | null) => boolean;
+  importRunning: () => boolean;
 }) {
   const toast = useToast();
   const dayIdPrefix = useId();
@@ -556,7 +559,7 @@ function NotificationsPanel({
   ) => {
     const run = async () => {
       setBusyId(n.id);
-      // Only a file ACCEPT or IMPORT leaves the notification alive (as the finished "Saved" row);
+      // Only a file ACCEPT or IMPORT leaves the notification alive (as the finished row);
       // the server purges the notification on the other three.
       const survives = target.type === "file_sent" && action.kind !== "decline";
       try {
@@ -586,6 +589,11 @@ function NotificationsPanel({
           // the phone's "find it in Saved" would send the user looking for nothing.
           toast.done(t`Downloading ${filename}.`);
         } else if (action.kind === "import") {
+          // Before accepting: a send spent on a file nothing takes is lost.
+          if (importRunning()) {
+            toast.error(WAY_IMPORT.running);
+            return;
+          }
           const { downloadUrl, filename } = await acceptFileSend(
             target.targetId,
           );
@@ -593,10 +601,10 @@ function NotificationsPanel({
           // Status only: the URL names the file.
           if (!response.ok)
             throw new Error(`Couldn't fetch the file (${response.status})`);
-          onImportFile(
-            new File([await response.blob()], filename),
-            target.sender,
-          );
+          const file = new File([await response.blob()], filename);
+          // A pick can start one during the fetch.
+          if (!onImportFile(file, target.sender))
+            toast.error(WAY_IMPORT.running);
         } else {
           await declineFileSend(target.targetId);
         }

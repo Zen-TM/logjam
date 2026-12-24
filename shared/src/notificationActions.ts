@@ -30,10 +30,11 @@ import {
 } from "./contracts/plans.js";
 import { planTurnDownConfirm } from "./contracts/planVerbs.js";
 import { friendAcceptedMessage } from "./contracts/friends.js";
+import { routeMediaType } from "./vectorImport.js";
 import { t } from "./i18n.js";
 
-/** The two answers. `decline` is always the destructive one. */
-/** `import` is Logjam Web's alone: accept, and save the file as a Way. */
+/** `decline` is always the destructive one. `import` is Logjam Web's alone:
+ *  accept, and save the file as a Way. */
 export type NotificationActionKind = "accept" | "decline" | "import";
 
 export type NotificationInlineAction = {
@@ -248,7 +249,7 @@ export function notificationActions(
     // Logjam GPS's Accept already imports; on Logjam Web it is a second button
     // beside the download, for the files Ways can read.
     const importable: NotificationInlineAction[] =
-      web && /\.(gpx|kml|geojson)$/i.test(filename)
+      web && routeMediaType(filename)
         ? [
             {
               kind: "import",
@@ -265,7 +266,8 @@ export function notificationActions(
         type: "file_sent",
         targetId: fileSendId,
         requesterId: null,
-        pill: web ? t`Downloaded` : t`Saved`,
+        // Web's Accept is Download or Import, which the server can't tell apart.
+        pill: web ? t`Accepted` : t`Saved`,
         sender,
         actions: [
           ...importable,

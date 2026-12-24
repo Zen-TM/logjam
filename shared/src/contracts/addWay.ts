@@ -57,7 +57,8 @@ export const ADD_WAY = {
     linkedDone: t`Linked as this place's route.`,
     fileDone: t`Route file linked to this place.`,
     failed: t`Couldn't set that as this place's route.`,
-    tooLarge: t`That file is too big to use as a route.`,
+    // `failed`, on a trip.
+    tripFailed: t`Couldn't add that way to the trip.`,
     // The write landed and taking the old way out did not.
     removalFailed: t`The new route is in place; the old one couldn't be removed.`,
   },

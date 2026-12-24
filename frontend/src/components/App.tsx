@@ -1270,6 +1270,7 @@ function App() {
     openPicker: openWayImportPicker,
     input: wayImportInput,
     importFile: importWayFile,
+    importRunning: wayImportRunning,
   } = useWayImport(
     () => {
       refetchStandaloneFiles();
@@ -2611,6 +2612,7 @@ function App() {
               onOpenUnifiedImport={() => setShowUnifiedImport(true)}
               onImportWay={openWayImportPicker}
               onImportFile={importWayFile}
+              importRunning={wayImportRunning}
               onSharePlaces={(ids) => openSelection(ids, "share")}
               onExportPlaces={(ids) => openSelection(ids, "export")}
               onMakeMap={makeMap}

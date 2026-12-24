@@ -29,7 +29,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
-import * as FileSystem from "expo-file-system/legacy";
 import {
   ADD_WAY,
   mediaDisplayName,
@@ -38,10 +37,7 @@ import {
   addWayNoImports,
   addWayNoTracks,
   attachableRoutes,
-  IMPORT_ERRORS,
   importFailureMessage,
-  MEDIA_SIZE_CAPS,
-  readRouteFile,
   formatDistanceM,
   formatDurationMs,
   routeLengthM,
@@ -57,6 +53,7 @@ import {
   discardPickedFile,
   linkStandaloneMediaLocal,
 } from "../sync/mediaUpload";
+import { readPickedRouteFile } from "./pickedRouteFile";
 import { importVectorSource } from "../imports/vectorImports";
 import { updateRouteLocal } from "../sync/outbox";
 import { useMirrorRoutes } from "../sync/useSyncQueries";
@@ -277,7 +274,7 @@ export function AddWaySheet({
   const pickFile = useCallback(async () => {
     const result = await DocumentPicker.getDocumentAsync({
       // Android reports a route file's type inconsistently, so accept anything
-      // and let the extension decide (`readRouteFile`).
+      // and let the extension decide (`readPickedRouteFile`).
       type: "*/*",
       copyToCacheDirectory: true,
     });
@@ -286,15 +283,15 @@ export function AddWaySheet({
     // Read before anything is agreed to or written.
     let route;
     try {
-      if ((asset.size ?? 0) > MEDIA_SIZE_CAPS.track)
-        throw new Error(IMPORT_ERRORS.tooLarge);
-      route = readRouteFile(
-        asset.name,
-        await FileSystem.readAsStringAsync(asset.uri),
-      );
+      route = await readPickedRouteFile(asset);
     } catch (err) {
       await discardPickedFile(asset.uri);
-      onError(importFailureMessage(err, ADD_WAY.copy.failed));
+      onError(
+        importFailureMessage(
+          err,
+          forTrip ? ADD_WAY.copy.tripFailed : ADD_WAY.copy.failed,
+        ),
+      );
       return;
     }
     // The confirm comes AFTER the file is chosen: a user who backs out of the
@@ -337,7 +334,7 @@ export function AddWaySheet({
     : attachableRoutes(ownRoutes, placeId ?? "", query);
 
   // A verb that can only refuse is absent (DESIGN.md): an import with no
-  // .gpx/.kml original, and a recording too short to make a route from, both
+  // route file original, and a recording too short to make a route from, both
   // withhold their descriptor, so neither reaches this list.
   const attachableImports = (imports ?? []).filter((row) =>
     forTrip

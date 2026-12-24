@@ -3,10 +3,9 @@
 // frame for videos). Tracks have no thumbnail.
 
 import {
-  MEDIA_EXTENSION_BY_MIME,
-  TRACK_MIME_TYPES,
   mediaCategory,
   readRouteFile,
+  routeMediaType,
   type ConfirmCopy,
   type MediaCategory,
   t,
@@ -17,13 +16,6 @@ const THUMBNAIL_QUALITY = 0.7;
 
 // Browsers report unreliable MIME types for GPX/KML/GeoJSON (often "" or
 // application/octet-stream), so tracks are resolved by extension.
-//
-// INVERTED from the shared table rather than restated: two lists that must
-// agree are one declaration (AGENTS.md). Deriving extension lookup from
-// TRACK_MIME_TYPES keeps it in sync as track types are added.
-const TRACK_MIME_BY_EXTENSION: Record<string, string> = Object.fromEntries(
-  TRACK_MIME_TYPES.map((mime) => [MEDIA_EXTENSION_BY_MIME[mime], mime]),
-);
 
 export function resolveMediaType(
   file: File,
@@ -32,10 +24,8 @@ export function resolveMediaType(
   if (fromMime === "image" || fromMime === "video") {
     return { mediaType: file.type, category: fromMime };
   }
-  const extension = file.name.split(".").pop()?.toLowerCase();
-  if (extension && TRACK_MIME_BY_EXTENSION[extension]) {
-    return { mediaType: TRACK_MIME_BY_EXTENSION[extension], category: "track" };
-  }
+  const track = routeMediaType(file.name);
+  if (track) return { mediaType: track, category: "track" };
   return null;
 }
 

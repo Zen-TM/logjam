@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { IMPORT_SENTENCES } from "@logjam/shared";
 import TripLogDialog from "./TripLogDialog";
 import { ToastProvider } from "../feedback/ToastProvider";
 import { CurrentUserIdContext } from "../../CurrentUserIdContext";
@@ -148,6 +149,44 @@ describe("Add a way on the trip form", () => {
       linkedId: "trip-1",
       sourceMediaId: "rec-1",
     });
+  });
+
+  const pickUpload = (file: File) => {
+    open();
+    fireEvent.change(document.querySelector('input[accept*=".geojson"]')!, {
+      target: { files: [file] },
+    });
+  };
+  const collection = (geometry: unknown) =>
+    JSON.stringify({
+      type: "FeatureCollection",
+      features: [{ type: "Feature", properties: {}, geometry }],
+    });
+
+  // Mutation: hand the picked file to `onPick` without `readRouteUpload`, and a
+  // file of points is put on the trip, a `.json` under a name the API refuses.
+  it("refuses a file with no line, and uploads nothing", async () => {
+    const points = collection({ type: "Point", coordinates: [150.1, -33.1] });
+    pickUpload(new File([points], "points.geojson"));
+    expect(await screen.findByText(IMPORT_SENTENCES.noLine)).toBeTruthy();
+    expect(uploadMedia).not.toHaveBeenCalled();
+    expect(createTripLog).not.toHaveBeenCalled();
+  });
+
+  // Mutation: the same as above.
+  it("uploads a .json line as .geojson", async () => {
+    const line = collection({
+      type: "LineString",
+      coordinates: [
+        [150.1, -33.1],
+        [150.2, -33.2],
+      ],
+    });
+    pickUpload(new File([line], "creek.json"));
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(uploadMedia).mock.calls[0][0].file.name).toBe(
+      "creek.geojson",
+    );
   });
 
   // Mutation: drop `!wayBusy` from the dialog's `dismissible` and the X, Escape

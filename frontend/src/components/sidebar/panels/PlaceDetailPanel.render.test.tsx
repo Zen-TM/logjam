@@ -509,7 +509,9 @@ describe("adding a route from the place page", () => {
       target: { files: [big] },
     });
     // Refused at the pick, before anything is agreed to.
-    expect(await within(dialog).findByText(ADD_WAY.copy.tooLarge)).toBeTruthy();
+    expect(
+      await within(dialog).findByText(IMPORT_SENTENCES.tooLarge),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
     expect(api.deleteMedia).not.toHaveBeenCalled();
     expect(api.uploadMedia).not.toHaveBeenCalled();

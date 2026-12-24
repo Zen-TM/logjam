@@ -138,9 +138,10 @@ export function useWayImport(
   }
 
   function start(file: File, sentBy: string | null = null) {
-    if (busy.current) return;
+    if (busy.current) return false;
     busy.current = true;
     void importFile(file, sentBy);
+    return true;
   }
 
   const input = (
@@ -183,7 +184,10 @@ export function useWayImport(
       if (!busy.current) inputRef.current?.click();
     },
     input,
-    /** A file got some other way than the picker: a friend's, from the Inbox. */
+    /** A file got some other way than the picker: a friend's, from the Inbox.
+     *  False when another import is running and this one was not taken. */
     importFile: start,
+    /** Asked before fetching a file for `importFile`. */
+    importRunning: () => busy.current,
   };
 }

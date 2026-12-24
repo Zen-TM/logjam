@@ -20,6 +20,7 @@ import {
   addWayNoTracks,
   formatDistanceM,
   importFailureMessage,
+  IMPORT_SENTENCES,
   mediaDisplayName,
   MEDIA_SIZE_CAPS,
   ROUTE_FILE_ACCEPT,
@@ -31,7 +32,7 @@ import {
 } from "@logjam/shared";
 import { CurrentUserIdContext } from "../../CurrentUserIdContext";
 import { useRoutes, useStandaloneFiles } from "../../placeUtils";
-import { ErrorBanner, IconTile, Row, SearchField } from "../../ui";
+import { ErrorBanner, IconTile, ProgressBar, Row, SearchField } from "../../ui";
 import { readRouteUpload } from "../media/mediaFiles";
 import { afterPaint } from "../sidebar/panels/wayImport";
 import {
@@ -67,23 +68,27 @@ export default function TripWayPicker({
   const fileInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
   const { routes } = useRoutes(true);
   const { files, loaded, error: loadError } = useStandaloneFiles(true);
 
   const pickFile = async (picked: File | undefined) => {
     if (!picked) return;
     if (picked.size > MEDIA_SIZE_CAPS.track) {
-      setFileError(ADD_WAY.copy.tooLarge);
+      setFileError(IMPORT_SENTENCES.tooLarge);
       return;
     }
     setFileError(null);
+    setReading(true);
     try {
-      // Parsing blocks the page: let the closing file chooser draw first.
+      // Parsing blocks the page: let the progress bar draw first.
       await afterPaint();
       const { file } = await readRouteUpload(picked);
       onPick({ name: file.name, load: async () => file });
     } catch (err) {
-      setFileError(importFailureMessage(err, ADD_WAY.copy.failed));
+      setFileError(importFailureMessage(err, ADD_WAY.copy.tripFailed));
+    } finally {
+      setReading(false);
     }
   };
 
@@ -118,7 +123,7 @@ export default function TripWayPicker({
             ? formatDistanceM(file.metadata.distanceM)
             : undefined
         }
-        disabled={busy}
+        disabled={busy || reading}
         onOpen={() =>
           onPick({
             name: mediaDisplayName(file),
@@ -135,13 +140,15 @@ export default function TripWayPicker({
     <div className={classes.body}>
       {(error ?? fileError) && <ErrorBanner message={(error ?? fileError)!} />}
 
+      {reading && <ProgressBar label={t`Reading the file…`} />}
+
       {mode === "sources" ? (
         <>
           <Row
             leading={<IconTile icon="route" hue="var(--hue-route)" />}
             title={ADD_WAY.copy.routeTitle}
             subtitle={ADD_WAY.copy.routeSubtitle}
-            disabled={busy}
+            disabled={busy || reading}
             onOpen={() => {
               setQuery("");
               onMode("routes");
@@ -151,21 +158,21 @@ export default function TripWayPicker({
             leading={<IconTile icon="track" hue="var(--hue-track)" />}
             title={ADD_WAY.copy.trackTitle}
             subtitle={ADD_WAY.copy.trackSubtitle}
-            disabled={busy}
+            disabled={busy || reading}
             onOpen={() => onMode("tracks")}
           />
           <Row
             leading={<IconTile icon="importedFile" hue="var(--hue-import)" />}
             title={ADD_WAY.copy.importTitle}
             subtitle={addWayImportSubtitle("web")}
-            disabled={busy}
+            disabled={busy || reading}
             onOpen={() => onMode("imports")}
           />
           <Row
             leading={<IconTile icon="upload" hue="var(--hue-import)" />}
             title={fileRow.title}
             subtitle={fileRow.subtitle}
-            disabled={busy}
+            disabled={busy || reading}
             onOpen={() => fileInput.current?.click()}
           />
           <input
@@ -203,7 +210,7 @@ export default function TripWayPicker({
                 leading={<IconTile icon="route" hue="var(--hue-route)" />}
                 title={route.name}
                 subtitle={formatDistanceM(routeLengthM(route.points))}
-                disabled={busy}
+                disabled={busy || reading}
                 onOpen={() =>
                   onPick({
                     name: route.name,

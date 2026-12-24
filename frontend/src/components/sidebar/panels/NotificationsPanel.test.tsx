@@ -12,6 +12,7 @@ import {
   areaExportTooLargeSentence,
   INBOX,
   pseudo,
+  WAY_IMPORT,
 } from "@logjam/shared";
 import { withReadOverrides } from "../../../notificationReadOverrides";
 import type { TNotification } from "../../../placeUtils";
@@ -80,7 +81,10 @@ const announcement: TNotification = {
 };
 
 const noop = () => {};
-const onImportFile = vi.fn();
+const onImportFile = vi.fn<(file: File, sentBy: string | null) => boolean>(
+  () => true,
+);
+const importRunning = vi.fn(() => false);
 
 // Read marks really apply, as App's do, so a row read in Unread leaves it.
 function Harness({
@@ -118,6 +122,7 @@ function Harness({
         setActivePanel={noop}
         onShowSharpened={noop}
         onImportFile={onImportFile}
+        importRunning={importRunning}
         onTopoFlyTarget={noop}
         onOpenPlan={noop}
         onOpenRoute={onOpenRoute}
@@ -388,7 +393,9 @@ describe("NotificationsPanel: a sent route file", () => {
       downloadUrl: "https://s3.test/x",
       filename: "Ridge.gpx",
     });
-    vi.stubGlobal("fetch", async () => new Response("<gpx/>"));
+    const fetched = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("<gpx/>"));
     renderPanel([sent]);
     expect(screen.getByRole("button", { name: "Download" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Import" }));
@@ -399,6 +406,34 @@ describe("NotificationsPanel: a sent route file", () => {
       "<gpx/>",
       "bob",
     ]);
-    vi.unstubAllGlobals();
+    fetched.mockRestore();
+  });
+
+  // Mutation: accept before asking whether an import runs, and the send is
+  // spent on bytes that are then dropped.
+  it("refuses, and says why, while another import runs", async () => {
+    importRunning.mockReturnValueOnce(true);
+    renderPanel([sent]);
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    expect(await screen.findByText(WAY_IMPORT.running)).toBeTruthy();
+    expect(api.acceptFileSend).not.toHaveBeenCalled();
+    expect(onImportFile).not.toHaveBeenCalled();
+  });
+
+  // Mutation: ignore `onImportFile`'s answer, and a file fetched after a pick
+  // started is dropped without a word.
+  it("says so when an import started while it was fetching", async () => {
+    api.acceptFileSend.mockResolvedValue({
+      downloadUrl: "https://s3.test/x",
+      filename: "Ridge.gpx",
+    });
+    const fetched = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("<gpx/>"));
+    onImportFile.mockReturnValueOnce(false);
+    renderPanel([sent]);
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    expect(await screen.findByText(WAY_IMPORT.running)).toBeTruthy();
+    fetched.mockRestore();
   });
 });

@@ -146,9 +146,7 @@ describe("notificationActions", () => {
       expect(web?.actions.find((a) => a.kind === "accept")?.failure).toBe(
         "Couldn't download that file.",
       );
-      expect(web?.pill).toBe(
-        fileSendStatus === "accepted" ? "Downloaded" : null,
-      );
+      expect(web?.pill).toBe(fileSendStatus === "accepted" ? "Accepted" : null);
     }
   });
 

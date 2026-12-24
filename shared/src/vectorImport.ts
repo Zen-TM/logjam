@@ -632,23 +632,41 @@ export function parseVectorImport(
 /** What a picker for a place's or trip's route offers. */
 export const ROUTE_FILE_ACCEPT = ".gpx,.kml,.geojson,.json";
 
+/** The type a route file of this name uploads as, by its extension; undefined
+ *  for any other file. */
+export function routeMediaType(fileName: string): string | undefined {
+  const extension = fileName.toLowerCase().split(".").pop();
+  return TRACK_MIME_TYPES.find(
+    (mime) => MEDIA_EXTENSION_BY_MIME[mime] === extension,
+  );
+}
+
 /**
- * A file picked as a place's or trip's route: the name and type it uploads
- * under, a `.json` as `.geojson` because the API takes no `.json`. Throws an
- * `IMPORT_ERRORS` message when it can't be read or has no line to draw.
+ * The name and type a picked route file uploads under, a `.json` as `.geojson`
+ * because the API takes no `.json`. Throws an `IMPORT_ERRORS` message for any
+ * other file, from the name alone, so a caller can refuse it unread.
+ */
+export function routeFileUpload(fileName: string): {
+  fileName: string;
+  mediaType: string;
+} {
+  if (/\.kmz$/i.test(fileName)) throw new Error(IMPORT_ERRORS.kmzNotAttachable);
+  const uploadName = fileName.replace(/\.json$/i, ".geojson");
+  const mediaType = routeMediaType(uploadName);
+  if (!mediaType) throw new Error(IMPORT_ERRORS.unsupportedExtension);
+  return { fileName: uploadName, mediaType };
+}
+
+/**
+ * A file picked as a place's or trip's route: `routeFileUpload`, and it also
+ * throws when the file can't be read or has no line to draw.
  */
 export function readRouteFile(
   fileName: string,
   text: string,
 ): { fileName: string; mediaType: string } {
-  if (/\.kmz$/i.test(fileName)) throw new Error(IMPORT_ERRORS.kmzNotAttachable);
-  const uploadName = fileName.replace(/\.json$/i, ".geojson");
-  const extension = uploadName.toLowerCase().split(".").pop();
-  const mediaType = TRACK_MIME_TYPES.find(
-    (mime) => MEDIA_EXTENSION_BY_MIME[mime] === extension,
-  );
-  if (!mediaType) throw new Error(IMPORT_ERRORS.unsupportedExtension);
+  const upload = routeFileUpload(fileName);
   if (parseVectorImport(fileName, text).stats.lines === 0)
     throw new Error(IMPORT_ERRORS.noLine);
-  return { fileName: uploadName, mediaType };
+  return upload;
 }

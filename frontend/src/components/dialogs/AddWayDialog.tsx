@@ -32,6 +32,7 @@ import {
   wayFailureMessage,
   WayRemovalError,
   importFailureMessage,
+  IMPORT_SENTENCES,
   ROUTE_FILE_ACCEPT,
   type WaySource,
   t,
@@ -48,6 +49,7 @@ import {
   Dialog,
   ErrorBanner,
   IconTile,
+  ProgressBar,
   Row,
   SearchField,
 } from "../../ui";
@@ -109,6 +111,7 @@ export default function AddWayDialog({
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
   // Fetched only while the dialog is open: most visits to a place never add one.
   const { files, loaded, error: loadError } = useStandaloneFiles(open);
 
@@ -164,13 +167,14 @@ export default function AddWayDialog({
     if (!picked) return;
     setError(null);
     if (picked.size > MEDIA_SIZE_CAPS.track) {
-      setError(ADD_WAY.copy.tooLarge);
+      setError(IMPORT_SENTENCES.tooLarge);
       return;
     }
     setBusy(true);
+    setReading(true);
     let upload;
     try {
-      // Parsing blocks the page: let the busy state draw first.
+      // Parsing blocks the page: let the progress bar draw first.
       await afterPaint();
       upload = await readRouteUpload(picked);
     } catch (err) {
@@ -178,6 +182,7 @@ export default function AddWayDialog({
       return;
     } finally {
       setBusy(false);
+      setReading(false);
     }
     const { file, mediaType } = upload;
     fill(
@@ -293,6 +298,7 @@ export default function AddWayDialog({
       >
         <div className={classes.body}>
           {error && <ErrorBanner message={error} />}
+          {reading && <ProgressBar label={t`Reading the file…`} />}
 
           {mode === "sources" && (
             <>
