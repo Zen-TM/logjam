@@ -226,9 +226,9 @@ export function PlaceEditSheet({
   // The photos and way picked so far and the sheets that pick them.
   const media = useStagedMedia(() => setFormError(PLACE_FORM.copy.pickFailed));
   const { staged, setStaged } = media;
+  const online = useConnectivity() === "online";
   // What an existing place already holds, for its sections and for what a new
   // way would displace.
-  const online = useConnectivity() === "online";
   const attachments = useMirrorMedia("place", place?.id ?? "").data ?? [];
   const routes = useMirrorRoutes().data ?? [];
   const { defs: customFieldDefs, setDefs: setCustomFieldDefs } =
