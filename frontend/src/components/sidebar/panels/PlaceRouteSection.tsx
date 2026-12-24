@@ -38,6 +38,7 @@ export default function PlaceRouteSection({
   onReloadMedia,
   onDeleteFile,
   onAddWay,
+  addBlockedReason,
   leaveBlockedReason,
 }: {
   place: Pick<TPlace, "id" | "name">;
@@ -47,13 +48,16 @@ export default function PlaceRouteSection({
   routes: TRoute[];
   /** This place's attachments: a track file may fill the slot. */
   media: MediaItem[];
-  onFocusBounds: (bounds: [number, number, number, number]) => void;
+  /** Absent where there is no map to show it on: the row is not pressable. */
+  onFocusBounds?: (bounds: [number, number, number, number]) => void;
   onOpenRoute: (route: TRoute) => void;
   onRoutesChanged: () => void;
   onReloadMedia: () => void;
   onDeleteFile: (file: MediaItem) => void;
   /** Open the Add a way dialog, which its owner draws: a modal is not nested. */
   onAddWay: () => void;
+  /** Why a way can't be added just now: the button stays, saying so. */
+  addBlockedReason?: string;
   /** Why Open way cannot take the user away from where this is shown just
    *  now: it replaces the page, and a form over it goes too. */
   leaveBlockedReason?: string;
@@ -77,10 +81,13 @@ export default function PlaceRouteSection({
           leading={<IconTile icon="route" hue="var(--hue-route)" />}
           title={drawnRoute.name}
           subtitle={t`Drawn route · ${formatDistanceM(routeLengthM(drawnRoute.points))}`}
-          onOpen={() => {
-            const bounds = boundsOfPoints(drawnRoute.points);
-            if (bounds) onFocusBounds(bounds);
-          }}
+          onOpen={
+            onFocusBounds &&
+            (() => {
+              const bounds = boundsOfPoints(drawnRoute.points);
+              if (bounds) onFocusBounds(bounds);
+            })
+          }
           trailing={
             <>
               <IconButton
@@ -161,6 +168,9 @@ export default function PlaceRouteSection({
             compact
             icon={drawnRoute || track ? "replace" : "add"}
             onClick={onAddWay}
+            {...(addBlockedReason
+              ? { disabled: true, disabledReason: addBlockedReason }
+              : { disabled: false })}
           >
             {drawnRoute || track
               ? ADD_WAY.copy.replaceTitle

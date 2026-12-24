@@ -3055,6 +3055,12 @@ function App() {
         {/* Add place dialog */}
         <PlaceDialog
           place={null}
+          newPlaceWays={{
+            routes,
+            currentUserId: currentUser?.id ?? null,
+            onRoutesChanged: refetchRoutes,
+            onQuotaChanged: refetchCurrentUser,
+          }}
           open={showAdd && !pickingCoords}
           initialCoords={addPlaceAt}
           onClose={() => {

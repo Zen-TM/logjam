@@ -79,6 +79,7 @@ export default function AddWayDialog({
   onFilled,
   onDrawRoute,
   drawBlockedReason,
+  resolvePlaceId,
 }: {
   open: boolean;
   placeId: string;
@@ -95,6 +96,9 @@ export default function AddWayDialog({
   onDrawRoute: () => void;
   /** Why the pen cannot be taken up just now: the row stays, disabled, saying so. */
   drawBlockedReason?: string;
+  /** A place still being added: makes it at the first write, so opening and
+   *  closing this creates nothing. `placeId` is "" until then. */
+  resolvePlaceId?: () => Promise<string>;
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -107,6 +111,9 @@ export default function AddWayDialog({
   const { files, loaded, error: loadError } = useStandaloneFiles(open);
 
   const incumbent = slotIncumbent(placeId, routes, media);
+
+  const target = async () =>
+    resolvePlaceId ? await resolvePlaceId() : placeId;
 
   const close = () => {
     setMode("sources");
@@ -160,10 +167,10 @@ export default function AddWayDialog({
     }
     fill(
       "file",
-      (replaces) =>
+      async (replaces) =>
         uploadMedia({
           linkedType: "place",
-          linkedId: placeId,
+          linkedId: await target(),
           file,
           mediaType: resolved.mediaType,
           thumbnail: null,
@@ -241,8 +248,8 @@ export default function AddWayDialog({
                 : () =>
                     fill(
                       source,
-                      (replaces) =>
-                        linkMediaToPlace(file.id, placeId, replaces),
+                      async (replaces) =>
+                        linkMediaToPlace(file.id, await target(), replaces),
                       ADD_WAY.copy.linkedDone,
                     )
             }
@@ -374,7 +381,10 @@ export default function AddWayDialog({
                           : () =>
                               fill(
                                 "route",
-                                () => updateRoute(route.id, { placeId }),
+                                async () =>
+                                  updateRoute(route.id, {
+                                    placeId: await target(),
+                                  }),
                                 ADD_WAY.copy.routeDone,
                               )
                       }

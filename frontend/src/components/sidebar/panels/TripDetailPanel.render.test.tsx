@@ -1,8 +1,15 @@
-import { cleanup, render } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GAUGE_PREFIX, gaugeLatestPath } from "@logjam/shared";
+import { ADD_WAY, GAUGE_PREFIX, gaugeLatestPath } from "@logjam/shared";
 import type { TTripLog } from "../../../placeUtils";
 import TripDetailPanel from "./TripDetailPanel";
+import { uploadTripTrack } from "../../dialogs/tripWayModel";
 
 vi.mock("../../feedback/ToastProvider", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
@@ -10,6 +17,20 @@ vi.mock("../../feedback/ToastProvider", () => ({
 vi.mock("../../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../placeUtils")>()),
   getTripLog: vi.fn(async () => ({ media: [] })),
+  useRoutes: () => ({
+    routes: [
+      { id: "r1", name: "Synthetic approach", ownerId: null, points: [] },
+    ],
+  }),
+  useStandaloneFiles: () => ({ files: [], loaded: true, error: null }),
+}));
+vi.mock("../../dialogs/tripWayModel", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../dialogs/tripWayModel")>()),
+  uploadTripTrack: vi.fn(async () => ({
+    id: "m1",
+    mediaType: "application/gpx+xml",
+    filename: "Synthetic approach.gpx",
+  })),
 }));
 
 // jsdom has no matchMedia, ResizeObserver, scrollIntoView or modal <dialog>.
@@ -123,5 +144,82 @@ describe("the trip panel's river gauge", () => {
       `/${gaugeLatestPath(GAUGE_PREFIX)}`,
       `/${GAUGE_PREFIX}history/900001.json`,
     ]);
+  });
+});
+
+// The page adds what the place page adds. Mutation: drop the Add a way button,
+// or `onRefetchTripLogs` from `handleMediaAdded`; drop the `canManageMedia`
+// guard and a page that may not edit offers it.
+describe("the trip panel's Add a way", () => {
+  function panel(canManageMedia: boolean, refetch = vi.fn()) {
+    const noop = vi.fn();
+    return (
+      <TripDetailPanel
+        tripLog={trip}
+        places={[]}
+        customFieldDefs={[]}
+        onCustomFieldDefsChange={noop}
+        existingTripTypes={[]}
+        onBack={noop}
+        onOpenPlace={noop}
+        onRefetchTripLogs={refetch}
+        onRefetchPlaces={noop}
+        onQuotaChanged={noop}
+        onPickCoords={noop}
+        pickingCoords={false}
+        onAfterDelete={noop}
+        canManageMedia={canManageMedia}
+      />
+    );
+  }
+  const button = () =>
+    screen.queryByRole("button", { name: ADD_WAY.copy.title });
+
+  it("is not offered on a trip that can't be edited", () => {
+    render(panel(false));
+    expect(button()).toBeNull();
+  });
+
+  it("copies a route onto the trip and refreshes the lists", async () => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    const refetch = vi.fn();
+    render(panel(true, refetch));
+    fireEvent.click(button()!);
+    fireEvent.click(
+      screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Synthetic approach" }));
+    await waitFor(() => expect(refetch).toHaveBeenCalled());
+    expect(uploadTripTrack).toHaveBeenCalledWith(
+      "t1",
+      expect.any(File),
+      undefined,
+    );
+  });
+
+  // Mutation: close the dialog from a source's list, or leave the title alone.
+  it("backs out of a source's list to the sources, naming the step", () => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    render(panel(true));
+    fireEvent.click(button()!);
+    fireEvent.click(
+      screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: ADD_WAY.copy.routeTitle,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(dialog.getAttribute("open")).not.toBeNull();
+    screen.getByRole("dialog", { name: ADD_WAY.copy.title });
   });
 });

@@ -7,6 +7,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -243,6 +244,7 @@ function usePlan(planId: string, online: boolean, blocked: boolean) {
 export function PlanScreen({
   planId,
   name,
+  onRenamed,
   initialView,
   joined,
   arrival,
@@ -258,6 +260,9 @@ export function PlanScreen({
   planId: string;
   /** The list row's name, for the hero before the cache is read. */
   name: string;
+  /** The plan's name has moved on from `name`, which a screen pushed over this
+   *  one reads as its way back. */
+  onRenamed: (name: string) => void;
   /** The tab it opens on; the write-up when absent. */
   initialView?: TripPlanPageView;
   /** Arrived by joining from an invite: say so once. */
@@ -292,6 +297,11 @@ export function PlanScreen({
   const block = capabilityScreenBlock("plans", accountState);
   const { cached, changed, error, gone, refreshing, refresh, now, setLeaving } =
     usePlan(planId, online, block !== null);
+  const planName = cached?.plan.name;
+  const reportName = useEffectEvent(onRenamed);
+  useEffect(() => {
+    if (planName && planName !== name) reportName(planName);
+  }, [planName, name]);
   const [view, setView] = useState<TripPlanPageView>(initialView ?? "writeUp");
   // Read once for the whole page; it draws after it, so nothing pops in
   // (a leader's tally, a member's own-item ⋯). Null: no mirror account.
