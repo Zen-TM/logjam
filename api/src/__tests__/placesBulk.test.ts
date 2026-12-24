@@ -168,6 +168,58 @@ describe("POST /places/bulk — import contract (fake auth = alice)", () => {
     }
   });
 
+  // Mutation that turns it red: merge each row against the stored place in
+  // routes/placesBulk.ts, not against what earlier rows left of it.
+  it("keeps what every row merging into one place adds, and Undo restores the stored one", async () => {
+    const id = await createPlace(`bulk two rows ${Date.now()}`);
+    const importBatchId = randomUUID();
+    const stored = await prisma.place.findUniqueOrThrow({ where: { id } });
+    const row = (extra: object) => ({
+      data: {
+        name: stored.name,
+        latitude: -33.7,
+        longitude: 150.3,
+        ...extra,
+      },
+      resolution: { kind: "merge", placeId: id },
+    });
+    const snapshotted = () =>
+      prisma.place.findUniqueOrThrow({
+        where: { id },
+        select: { notes: true, altNames: true, fieldValues: true },
+      });
+    const before = await snapshotted();
+
+    try {
+      const res = await request(API_URL)
+        .post("/places/bulk")
+        .set(AUTH)
+        .send({
+          placeTypeId: CANYON_TYPE_ID,
+          importBatchId,
+          rows: [
+            row({ notes: "first", altNames: ["One"] }),
+            row({ altNames: ["Two"], fieldValues: { v_grade: 3 } }),
+          ],
+        });
+      expect(res.status).toBe(200);
+      expect(res.body.merged).toBe(2);
+      expect(await snapshotted()).toMatchObject({
+        notes: "first",
+        altNames: ["One", "Two"],
+        fieldValues: { v_grade: 3 },
+      });
+
+      const undo = await request(API_URL)
+        .delete(`/imports/${importBatchId}`)
+        .set(AUTH);
+      expect(undo.body).toMatchObject({ restoredPlaces: 1, keptFields: 0 });
+      expect(await snapshotted()).toEqual(before);
+    } finally {
+      await request(API_URL).delete(`/places/${id}`).set(AUTH);
+    }
+  });
+
   it("a merge row with a non-existent placeId is reported as a per-row error", async () => {
     const res = await request(API_URL)
       .post("/places/bulk")

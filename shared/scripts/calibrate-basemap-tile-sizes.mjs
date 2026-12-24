@@ -31,6 +31,15 @@ const SOURCES = [
   { id: "six-topo", url: six("NSW_Topo_Map"), minZoom: 12, maxZoom: 16 },
   { id: "six-base", url: six("NSW_Base_Map"), minZoom: 12, maxZoom: 18 },
   { id: "six-imagery", url: six("NSW_Imagery"), minZoom: 12, maxZoom: 18 },
+  // Vector tiles, to the depth a save holds. An area the service has no tile
+  // for answers 204, which counts as the 0 bytes a save stores.
+  {
+    id: "nsw-base",
+    url: (z, x, y) =>
+      `https://portal.spatial.nsw.gov.au/vectortileservices/rest/services/Hosted/NSW_BaseMap_VectorTile/VectorTileServer/tile/${z}/${y}/${x}.pbf`,
+    minZoom: 12,
+    maxZoom: 16,
+  },
   // The DEM the offline elevation download saves. ONE zoom, because that is the
   // only level anything reads it at (`sampleZoom` in src/demSources.ts) — a
   // pyramid would be tiles nothing ever opens.

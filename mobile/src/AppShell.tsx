@@ -460,6 +460,11 @@ function MapStackNav() {
             onOpenPlace={(placeId, name) =>
               navigation.navigate("MapPlaceDetail", { placeId, name })
             }
+            onIncomingFile={() => {
+              // Merged, or the map loses its params and leaves plan mode.
+              navigation.popTo("MapView", undefined, { merge: true });
+              navigation.getParent()?.navigate("Map");
+            }}
             onImportFile={() =>
               navigation.getParent()?.navigate("Saved", {
                 screen: "SavedHome",

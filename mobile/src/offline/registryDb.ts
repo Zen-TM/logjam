@@ -82,6 +82,7 @@ type ArtifactRow = {
   groupLabel: string | null;
   firstSavedAt: string | null;
   archivePath: string | null;
+  styleVersion: string | null;
 };
 
 function rowToArtifact(row: ArtifactRow): MapArtifact {
@@ -108,6 +109,7 @@ function rowToArtifact(row: ArtifactRow): MapArtifact {
     groupLabel: row.groupLabel,
     firstSavedAt: row.firstSavedAt,
     archivePath: row.archivePath,
+    styleVersion: row.styleVersion,
   };
 }
 
@@ -119,15 +121,20 @@ export async function listArtifacts(): Promise<MapArtifact[]> {
   return rows.map(rowToArtifact);
 }
 
-export async function insertArtifact(artifact: MapArtifact): Promise<void> {
+/** `announce: false` for a file not yet closed: the caller calls
+ *  `notifyRegistryChanged` once it is, as a listener may open it. */
+export async function insertArtifact(
+  artifact: MapArtifact,
+  { announce = true } = {},
+): Promise<void> {
   const db = await getDb();
   await db.runAsync(
     `INSERT OR REPLACE INTO map_artifact
        (id, kind, logicalKey, format, sourceType, path,
         west, south, east, north, minzoom, maxzoom,
         sizeBytes, downloadedAt, label, groupId, groupLabel, firstSavedAt,
-        archivePath)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        archivePath, styleVersion)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     artifact.id,
     artifact.kind,
     artifact.logicalKey,
@@ -147,8 +154,9 @@ export async function insertArtifact(artifact: MapArtifact): Promise<void> {
     artifact.groupLabel ?? null,
     artifact.firstSavedAt ?? null,
     artifact.archivePath ?? null,
+    artifact.styleVersion ?? null,
   );
-  notifyChanged();
+  if (announce) notifyChanged();
 }
 
 export async function setArtifactFirstSaved(

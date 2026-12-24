@@ -215,6 +215,7 @@ export function savedGroundBoxes(
   return [
     ...basemap.flatMap((r) => {
       if (r.status !== "ok" || r.origin !== "local") return [];
+      if (r.savedBoxes) return r.savedBoxes;
       if (r.bounds) return [r.bounds];
       // A clip across the 180° line has no `bounds` to hand a tile source
       // (`localArtifactSource`); its box is still the artifact's.
@@ -237,7 +238,12 @@ export function savedGroundBoxes(
  * more than once round gives longitudes a turn or more out). A wrapped box,
  * west past east, is not stored: bboxes are written west < east.
  */
-function withinTheWorld([west, south, east, north]: SavedBox): SavedBox[] {
+export function withinTheWorld([
+  west,
+  south,
+  east,
+  north,
+]: SavedBox): SavedBox[] {
   const turn = lonTurn(west);
   const [w, e] = [west - turn, east - turn];
   return e > 180

@@ -17,26 +17,36 @@
 //     (regionTileDownload.test.ts).
 //   - a 403 or 429 stops the whole job immediately rather than retrying into it
 //
-// The ToS gate (DESIGN.md) was cleared by the operator for the three NSW SIX rasters,
-// whose CC licence permits redistribution; `offlineCapable` in the shared basemap
-// catalog stays the single source of which sources may be downloaded at all.
+// The ToS gate (DESIGN.md) was cleared by the operator for the three NSW SIX
+// rasters and the NSW vector map, whose CC licences permit redistribution;
+// `offlineCapable` in the shared basemap catalog stays the single source of
+// which sources may be downloaded at all.
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import * as FileSystem from "expo-file-system/legacy";
 import { fetch as expoFetch } from "expo/fetch";
 import {
   BASEMAP_CATALOG,
+  NSW_STYLE,
   REGION_MIN_ZOOM,
   TERRARIUM,
+  cutTile,
+  nswTileSource,
+  parseNswTileIndex,
   planRegionTiles,
   type DownloadableTileSourceId,
+  type NswTileIndex,
   type RegionBbox,
 } from "@logjam/shared";
 
 import type { MapArtifact } from "../map/sourceResolver";
 import { failureDetail } from "./failureDetail";
 import { connectionAllowsMetered } from "./networkPolicy";
-import { insertArtifact, setArtifactSize } from "./registryDb";
+import {
+  insertArtifact,
+  notifyRegistryChanged,
+  setArtifactSize,
+} from "./registryDb";
 import {
   classifyTileResponse,
   deadTileBudget,
@@ -56,7 +66,8 @@ import {
   listRegionTileKeys,
   openRegionMbtiles,
   readRegionBuildState,
-  sampleRegionTilesLookLikeImages,
+  readRegionTile,
+  sampleRegionTilesLookRight,
   writeRegionBatch,
   type RegionBuildState,
   type RegionTile,
@@ -144,6 +155,8 @@ const BUCKET_CAPACITY = 6;
 const BUCKET_REFILL_PER_SECOND = 3;
 const CONCURRENCY = 2;
 const TILE_TIMEOUT_MS = 15_000;
+/** The NSW tile index is 1.7 MB, far more than a tile. */
+const INDEX_TIMEOUT_MS = 30_000;
 const MAX_TILE_ATTEMPTS = 5;
 const BATCH_TILES = 16;
 const BATCH_MS = 2_000;
@@ -216,6 +229,8 @@ function tileSourceFor(sourceId: DownloadableTileSourceId): {
   urlTemplate: string;
   attribution: string;
   kind: MapArtifact["kind"];
+  /** Set for vector tiles: the style their symbol numbers belong to. */
+  styleVersion?: string;
 } {
   if (sourceId === TERRARIUM.id) {
     return {
@@ -226,10 +241,18 @@ function tileSourceFor(sourceId: DownloadableTileSourceId): {
   }
   const entry = BASEMAP_CATALOG.find((candidate) => candidate.id === sourceId);
   if (!entry) throw new Error(`Unknown basemap id: ${sourceId}`);
-  if (!entry.offlineCapable || entry.kind !== "raster") {
+  if (!entry.offlineCapable || entry.kind === "vector") {
     // A programming error: the picker must never offer a source the catalog
     // marks online-only, nor the vector map, which is saved as clips.
     throw new Error(`Basemap ${sourceId} is not offline-capable`);
+  }
+  if (entry.kind === "hosted-vector") {
+    return {
+      urlTemplate: NSW_STYLE.tileUrlTemplate,
+      attribution: entry.attribution,
+      kind: "basemap-region",
+      styleVersion: NSW_STYLE.version,
+    };
   }
   return {
     urlTemplate: entry.urlTemplate,
@@ -237,6 +260,31 @@ function tileSourceFor(sourceId: DownloadableTileSourceId): {
     kind: "basemap-region",
   };
 }
+
+/** Which tiles the NSW service holds; null when the answer is no index, and
+ *  "backoff" when the provider pushed back. */
+async function readNswTileIndex(): Promise<NswTileIndex | "backoff" | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), INDEX_TIMEOUT_MS);
+  try {
+    // No headers, as for a tile.
+    const response = await expoFetch(NSW_STYLE.tileIndexUrl, {
+      signal: controller.signal,
+    });
+    if (response.status === 403 || response.status === 429) return "backoff";
+    return response.status === 200
+      ? parseNswTileIndex(await response.json())
+      : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** What came of asking for a tile; "stopped" when the job is to stop. */
+type Obtained =
+  { kind: "tile"; bytes: Uint8Array } | { kind: "gap" | "dead" | "stopped" };
 
 // ── The engine ───────────────────────────────────────────────────────────────
 
@@ -271,6 +319,7 @@ export async function runRegionDownload(
       zMax: spec.zMax,
       attribution: source.attribution,
       planHash,
+      styleVersion: source.styleVersion,
     });
 
     const checkpoint = await readRegionBuildState(target.db);
@@ -286,13 +335,6 @@ export async function runRegionDownload(
       return !done.has(key) && !gaps.has(key);
     });
 
-    const bucket = new TokenBucket();
-    let cursor = 0;
-    let tilesDone = done.size;
-    let bytesDone = 0;
-    let dead = 0;
-    let pending: RegionTile[] = [];
-    let lastFlush = Date.now();
     // Set by any worker; every worker checks it and stops. Held in an object
     // rather than a bare `let` because it is only ever assigned inside the
     // worker closure, and TS's control-flow analysis would narrow a plain local
@@ -304,6 +346,71 @@ export async function runRegionDownload(
         | { kind: "failed"; code: RegionFailureCode }
         | null;
     } = { stop: null };
+    /** The pause for a request out of retries, or null if the provider failed. */
+    const outOfAttempts = async () => {
+      const outcome = exhaustedTileOutcome(
+        AppState.currentState,
+        await connectionAllows(spec.allowCellular),
+      );
+      return outcome === "dead"
+        ? null
+        : ({
+            kind: "paused",
+            reason: outcome === "park" ? "background" : "connectivity",
+          } as const);
+    };
+
+    const vector = source.styleVersion != null;
+    // The NSW service prunes its pyramid, so what it lacks is never asked for
+    // (shared/src/nswTiles.ts). Without its index the save stops, resumable:
+    // a missing tile can answer as an empty one, which would be kept as a hole.
+    let tileIndex: NswTileIndex | null = null;
+    for (
+      let attempt = 1;
+      vector &&
+      queue.length > 0 &&
+      !tileIndex &&
+      halt.stop === null &&
+      token.stop === null;
+      attempt++
+    ) {
+      if (!(await connectionAllows(spec.allowCellular))) {
+        halt.stop = { kind: "paused", reason: "connectivity" };
+        break;
+      }
+      const read = await readNswTileIndex();
+      if (read === "backoff") {
+        halt.stop = { kind: "paused", reason: "provider-backoff" };
+      } else if (read) {
+        tileIndex = read;
+      } else if (attempt >= MAX_TILE_ATTEMPTS) {
+        halt.stop = (await outOfAttempts()) ?? {
+          kind: "failed",
+          code: "provider-errors",
+        };
+      } else {
+        await sleep(jitter(1000 * 2 ** (attempt - 1)));
+      }
+    }
+    /** The tile to read for one of the plan's, or null where none holds it. */
+    const sourceOf = (z: number, x: number, y: number) =>
+      tileIndex
+        ? nswTileSource(tileIndex, z, x, y)
+        : { z, x, y, dz: 0, dx: 0, dy: 0 };
+    // The tiles that others are cut from, each asked for once and kept.
+    const ancestors = new Map<string, Promise<Obtained> | null>();
+    for (const [z, x, y] of queue) {
+      if (z === NSW_STYLE.savedMaxZoom && vector) continue;
+      const from = sourceOf(z, x, y);
+      if (from?.dz) ancestors.set(`${from.z}/${from.x}/${from.y}`, null);
+    }
+    const bucket = new TokenBucket();
+    let cursor = 0;
+    let tilesDone = done.size;
+    let bytesDone = 0;
+    let dead = 0;
+    let pending: RegionTile[] = [];
+    let lastFlush = Date.now();
 
     const buildState = (): RegionBuildState => ({
       v: 1,
@@ -333,7 +440,7 @@ export async function runRegionDownload(
     // regionMbtiles.ts says must not happen — while the user watched a frozen
     // counter for two minutes and reasonably concluded it had hung.
     let gapsAtLastFlush = 0;
-    const flush = async (force: boolean) => {
+    const writeDue = async (force: boolean) => {
       const newGaps = gaps.size !== gapsAtLastFlush;
       if (pending.length === 0 && !newGaps) return;
       if (
@@ -350,6 +457,11 @@ export async function runRegionDownload(
       await writeRegionBatch(target, batch, buildState());
       report();
     };
+    // One write at a time: tiles that need no request arrive faster than a
+    // transaction ends, and a second one finds the file locked.
+    let written = Promise.resolve();
+    const flush = (force: boolean) =>
+      (written = written.then(() => writeDue(force)));
 
     const fetchTile = async (
       z: number,
@@ -366,7 +478,7 @@ export async function runRegionDownload(
         );
         if (response.status !== 200) {
           return {
-            verdict: classifyTileResponse(response.status, null, 0),
+            verdict: classifyTileResponse(response.status, null, 0, vector),
           };
         }
         const bytes = await response.bytes();
@@ -374,6 +486,7 @@ export async function runRegionDownload(
           response.status,
           response.headers.get("content-type"),
           bytes.byteLength,
+          vector,
         );
         return verdict === "ok" ? { verdict, bytes } : { verdict };
       } catch {
@@ -383,6 +496,59 @@ export async function runRegionDownload(
       } finally {
         clearTimeout(timer);
       }
+    };
+
+    const download = async (
+      z: number,
+      x: number,
+      y: number,
+    ): Promise<Obtained> => {
+      for (let attempt = 1; ; attempt++) {
+        await bucket.take();
+        // The job may have stopped while this worker waited: ask for nothing
+        // more.
+        if (halt.stop !== null || token.stop !== null)
+          return { kind: "stopped" };
+        const result = await fetchTile(z, x, y);
+        // An empty tile is kept as a row with no bytes: done, and drawn as
+        // nothing.
+        if (result.verdict === "empty")
+          return { kind: "tile", bytes: new Uint8Array() };
+        if (result.verdict === "ok" && result.bytes)
+          return { kind: "tile", bytes: result.bytes };
+        if (result.verdict === "gap") return { kind: "gap" };
+        if (result.verdict === "backoff") {
+          // The provider pushed back. Stop the whole job now — grinding
+          // through retries is exactly what the envelope exists to prevent.
+          halt.stop = { kind: "paused", reason: "provider-backoff" };
+          return { kind: "stopped" };
+        }
+        if (attempt >= MAX_TILE_ATTEMPTS) {
+          const pause = await outOfAttempts();
+          if (!pause) return { kind: "dead" };
+          halt.stop = pause;
+          return { kind: "stopped" };
+        }
+        await sleep(jitter(1000 * 2 ** (attempt - 1)));
+      }
+    };
+
+    /** `download`, but an ancestor is read from the file or asked for once. */
+    const obtain = (z: number, x: number, y: number) => {
+      const key = `${z}/${x}/${y}`;
+      const held = ancestors.get(key);
+      if (held === undefined) return download(z, x, y);
+      if (held) return held;
+      const read: Promise<Obtained> = gaps.has(key)
+        ? Promise.resolve({ kind: "gap" })
+        : done.has(key)
+          ? readRegionTile(target.db, z, x, y).then((bytes) => ({
+              kind: "tile",
+              bytes,
+            }))
+          : download(z, x, y);
+      ancestors.set(key, read);
+      return read;
     };
 
     const worker = async () => {
@@ -409,50 +575,39 @@ export async function runRegionDownload(
           halt.stop = { kind: "paused", reason: "connectivity" };
           return;
         }
-        let attempt = 0;
-        for (;;) {
-          await bucket.take();
-          const result = await fetchTile(z, x, y);
-          if (result.verdict === "ok" && result.bytes) {
-            pending.push({ z, x, y, bytes: result.bytes });
-            tilesDone += 1;
-            bytesDone += result.bytes.byteLength;
-            await flush(false);
-            break;
-          }
-          if (result.verdict === "gap") {
-            gaps.add(`${z}/${x}/${y}`);
-            await flush(false);
-            break;
-          }
-          if (result.verdict === "backoff") {
-            // The provider pushed back. Stop the whole job now — grinding
-            // through retries is exactly what the envelope exists to prevent.
-            halt.stop = { kind: "paused", reason: "provider-backoff" };
-            return;
-          }
-          attempt += 1;
-          if (attempt >= MAX_TILE_ATTEMPTS) {
-            const outcome = exhaustedTileOutcome(
-              AppState.currentState,
-              await connectionAllows(spec.allowCellular),
-            );
-            if (outcome !== "dead") {
-              halt.stop = {
-                kind: "paused",
-                reason: outcome === "park" ? "background" : "connectivity",
-              };
-              return;
-            }
-            dead += 1;
-            if (dead > deadTileBudget(plan.totalTiles)) {
-              halt.stop = { kind: "failed", code: "provider-errors" };
-              return;
-            }
-            break;
-          }
-          await sleep(jitter(1000 * 2 ** (attempt - 1)));
+        const keep = async (bytes: Uint8Array) => {
+          pending.push({ z, x, y, bytes });
+          tilesDone += 1;
+          bytesDone += bytes.byteLength;
+          await flush(false);
+        };
+        const from = sourceOf(z, x, y);
+        // Nothing to cut from; and the walking tracks a z16 tile is saved for
+        // are in real z16 tiles alone.
+        if (!from || (from.dz && z === NSW_STYLE.savedMaxZoom && vector)) {
+          await keep(new Uint8Array());
+          continue;
         }
+        const got = await obtain(from.z, from.x, from.y);
+        if (got.kind === "tile") {
+          if (!from.dz) {
+            await keep(got.bytes);
+            continue;
+          }
+          // Copied: the writer's buffer is larger than the tile in it.
+          await keep(cutTile(got.bytes, from.dz, from.dx, from.dy).slice());
+          // Cutting waits for nothing: let the screen have the thread.
+          await sleep(0);
+        } else if (got.kind === "gap") {
+          gaps.add(`${z}/${x}/${y}`);
+          await flush(false);
+        } else if (got.kind === "dead") {
+          dead += 1;
+          if (dead > deadTileBudget(plan.totalTiles)) {
+            halt.stop = { kind: "failed", code: "provider-errors" };
+          }
+        }
+        // "stopped": the loop's head ends the job.
       }
     };
 
@@ -481,7 +636,7 @@ export async function runRegionDownload(
     const accounted = stored + gaps.size + dead;
     if (
       accounted < plan.totalTiles ||
-      !(await sampleRegionTilesLookLikeImages(target.db))
+      !(await sampleRegionTilesLookRight(target.db, vector))
     ) {
       await closeRegionMbtiles(target);
       return { status: "failed", code: "verify-failed" };
@@ -502,7 +657,8 @@ export async function runRegionDownload(
       kind: source.kind,
       logicalKey: spec.basemapId,
       format: "mbtiles",
-      sourceType: "raster",
+      sourceType: vector ? "vector" : "raster",
+      styleVersion: source.styleVersion,
       path: target.path,
       bbox: [spec.bbox.west, spec.bbox.south, spec.bbox.east, spec.bbox.north],
       minzoom: zMin,
@@ -520,9 +676,15 @@ export async function runRegionDownload(
     // there turned a finished 17 MB region into invisible, unusable,
     // undeletable disk. This order can only ever leave the region listed
     // twice, which is visible and recoverable.
-    await insertArtifact(artifact);
-    await finalizeRegionMbtiles(target, gaps.size);
-    await closeRegionMbtiles(target);
+    // Unannounced until the file is closed and out of WAL: the NSW merge
+    // attaches every save it hears of, which would fail the journal flip.
+    await insertArtifact(artifact, { announce: false });
+    try {
+      await finalizeRegionMbtiles(target, gaps.size);
+    } finally {
+      await closeRegionMbtiles(target);
+      notifyRegistryChanged();
+    }
 
     // Now the WAL has been checkpointed into the file and the sidecars are
     // gone, so this is what the region actually costs the user. A failure to
