@@ -31,13 +31,19 @@ describe("MLRN missing-tile patch", () => {
     expect(interceptor).toContain(".code(410)");
     // The server's 304 is one OkHttp cannot read as it stands.
     expect(interceptor).toContain("response.code == 304");
+    // Or each revalidation leaks the unzipper OkHttp wrapped the body in.
+    expect(interceptor).toContain("response.body?.close()");
   });
 
   // Stock MLRN installs its interceptor only once a transform is added, which
-  // a guest never does. Red if the module stops installing it as it starts.
+  // a guest never does. Red if the module stops installing it as it starts, or
+  // React Native is left to start it only when JavaScript asks for it.
   it("installs the interceptor when the module starts", () => {
     expect(source("MLRNTransformRequestModule.kt")).toMatch(
       /override fun initialize\(\) \{[^}]*?runOnUiQueueThread \{ ensureInterceptorAdded\(\) \}/s,
+    );
+    expect(source("../MLRNPackage.kt")).toMatch(
+      /MLRNTransformRequestModule\.NAME,\s+canOverrideExistingModule = false,[^)]*?needsEagerInit = true/,
     );
   });
 });

@@ -101,6 +101,52 @@ function nswSources(nsw: NswDrawn): StyleSpecification["sources"] {
 }
 
 /**
+ * Where NSW holds no tile, MapLibre Native draws the z14 one as it is, so none
+ * of the road layers that start at z16 exist and from there a vehicle track
+ * would vanish. So each thin line that stops at z16 has a second layer that
+ * takes over there, under the wide ones and narrowed to stay hidden where those
+ * do draw. It starts at the thin line's own minzoom, not at 16, or the z14 tile
+ * would not hold it either; opacity hides it until then. Logjam Web's MapLibre
+ * lays a parent out at the map's zoom and needs none of this. Guard:
+ * shellStyle.test.ts.
+ */
+function keepThinRoads(
+  layers: typeof NSW_STYLE.layers,
+): typeof NSW_STYLE.layers {
+  const roads = layers.filter(
+    (l) => l.type === "line" && l["source-layer"] === "RoadAgg_M",
+  );
+  const thin = roads.filter((l) => l.maxzoom === 16 && l.minzoom! < 16);
+  const wide = roads.filter((l) => l.minzoom === 16 && !l.maxzoom);
+  const width = (l: (typeof layers)[number]) =>
+    l.paint!["line-width"] as number;
+  const symbol = (l: (typeof layers)[number]) => l.filter![2];
+  // One factor for a road's casing and fill: the widest of them just inside
+  // the widest solid line that will be drawn over it.
+  const narrowed = (l: (typeof layers)[number]) => {
+    const same = (other: typeof l) => symbol(other) === symbol(l);
+    const cover = Math.max(
+      ...wide.filter((w) => same(w) && !w.paint!["line-dasharray"]).map(width),
+    );
+    const widest = Math.max(...thin.filter(same).map(width));
+    return width(l) * Math.min(1, (0.85 * cover) / widest);
+  };
+  const copies = thin.map(({ maxzoom: _, ...l }) => ({
+    ...l,
+    id: `${l.id} under`,
+    paint: {
+      ...l.paint,
+      "line-width": narrowed(l),
+      "line-opacity": ["step", ["zoom"], 0, 16, 1],
+    },
+  }));
+  const before = layers.indexOf(wide[0]!);
+  return [...layers.slice(0, before), ...copies, ...layers.slice(before)];
+}
+
+const NSW_LAYERS = keepThinRoads(NSW_STYLE.layers);
+
+/**
  * The NSW style's layers by the band marker each goes under, split where the
  * Terrain group goes in, as the Protomaps stack is (`protomapsBandMarkers`).
  * Until the bundled fonts and sprite are on the phone it draws without the
@@ -111,12 +157,11 @@ function nswBands(
   saved: boolean,
 ): Record<string, typeof NSW_STYLE.layers> {
   const at = (id: string) =>
-    NSW_STYLE.layers.findIndex((l) => l.id === nswTerrainAnchor(id));
+    NSW_LAYERS.findIndex((l) => l.id === nswTerrainAnchor(id));
   const water = at(TERRAIN_BASEMAP_ANCHORS.hillshade);
   const top = at(TERRAIN_BASEMAP_ANCHORS.slope);
   const drawn = (from: number, to?: number) =>
-    NSW_STYLE.layers
-      .slice(from, to)
+    NSW_LAYERS.slice(from, to)
       .filter(
         (l) =>
           assetsReady || (l.type !== "symbol" && !l.paint?.["fill-pattern"]),
