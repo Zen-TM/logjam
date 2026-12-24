@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { IMPORT_ERRORS, IMPORT_SENTENCES } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
 
-import { failureLabel } from "./failureLabel";
+import { failureLabel, incomingFailureText } from "./failureLabel";
 
 const source = (path: string) =>
   readFileSync(join(__dirname, "..", path), "utf8");
@@ -14,6 +15,16 @@ it("names a failure without its message, whatever was thrown", () => {
   expect(failureLabel(Object.assign(err, { code: "ERR_X" }))).toBe("ERR_X");
   expect(failureLabel(undefined)).toBe("unknown");
   expect(failureLabel("content://x/Creek.pdf")).toBe("unknown");
+});
+
+// Mutation: show `tooLarge` for any oversized file, and a 30 MB GPX is told the
+// limit is 64 MB.
+it("says the cap that refused the file", () => {
+  const text = (message: string) =>
+    incomingFailureText(new Error(message), "Over 64 MB.");
+  expect(text("Over 64 MB.")).toBe("Over 64 MB.");
+  expect(text(IMPORT_ERRORS.tooLarge)).toBe(IMPORT_SENTENCES.tooLarge);
+  expect(text("content://x/Creek.pdf")).toBe("Couldn't import that file.");
 });
 
 describe("a file another app opens", () => {

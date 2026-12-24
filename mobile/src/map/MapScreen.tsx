@@ -349,8 +349,8 @@ import { misalignedGeoPdfNotice } from "../geopdf/geoPdfMisalignment";
 import { setVectorImportVisible } from "../imports/importsDb";
 import { ImportOptionsSheet } from "../imports/ImportOptionsSheet";
 import { isFileIntentUrl, syntheticNameFor } from "../imports/incomingIntent";
-import { failureLabel } from "../imports/failureLabel";
-import { FileTooLargeError, withIncomingFile } from "../imports/stagedFile";
+import { failureLabel, incomingFailureText } from "../imports/failureLabel";
+import { withIncomingFile } from "../imports/stagedFile";
 import { randomId } from "../imports/vectorImports";
 import { useVectorImports } from "../imports/useVectorImports";
 import { useImportFlow } from "../imports/useImportFlow";
@@ -3131,10 +3131,8 @@ export function MapScreen({
         // Not the error itself: its message can carry the URI and file name.
         console.error("[incoming]", failureLabel(err));
         notify(
-          err instanceof FileTooLargeError
-            ? INCOMING_TOO_LARGE
-            : ((code && GEOPDF_ERRORS[code]) ??
-                messageFromError(err, t`Couldn't import that file.`)),
+          (code && GEOPDF_ERRORS[code]) ??
+            incomingFailureText(err, INCOMING_TOO_LARGE),
           "error",
         );
       } finally {
