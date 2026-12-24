@@ -35,8 +35,9 @@ should match nothing the user has.
   as it is only when one Way holds all of it (`PlannedWay.features` is `null`).
   Any other Way's file is written by `writeImportFile` from the parsed features.
 - **That file is in the format of the picked file:** GPX from a GPX, KML from a
-  KML or KMZ, GeoJSON from a GeoJSON. It holds what the parser reads (geometry,
-  name, per-vertex times), and `parseVectorImport` reads back the same features.
+  KML or KMZ, GeoJSON from a GeoJSON. It holds what the parser reads of a line
+  (geometry, name, per-vertex times; updated 2026-12-24), and
+  `parseVectorImport` reads back the same features.
   Guard: the corpus round trip in `shared/src/importSplit.test.ts`.
 - **A track is the file's own unit, not a line:** a GPX `<trk>` or `<rte>`, a
   KML Placemark, a GeoJSON Feature (`ImportedFeature.properties.track`). A track
@@ -45,6 +46,15 @@ should match nothing the user has.
   for the CSV Places import alike: `matchCandidatesOfType`, guard
   `shared/src/placeMatch.test.ts`. Importing into a type with no Places yet
   shows no match review.
+- **Update 2026-12-24: the parser also keeps what a waypoint says about its
+  Place.** `parseVectorImport` reads a point's notes (GPX `<desc>` and `<cmt>`,
+  KML `<description>`, GeoJSON `notes`, `description` or `desc`) and, from
+  GeoJSON, its other names, sources and attribute values, so Logjam's own
+  export comes back whole. A waypoint that matches a Place adds only what that
+  Place lacks and never replaces what it holds: `mergeAdditions` in
+  `shared/src/mergePlace.ts`, guards `shared/src/importSplit.test.ts` and
+  `mobile/src/imports/saveImport.test.ts`. A line still keeps only geometry,
+  name and times. Everything else above stands.
 
 ## Consequences
 
