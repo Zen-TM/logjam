@@ -188,6 +188,18 @@ describe("the overview map under every basemap", () => {
 // The shade and the outline of saved ground are anchored by name into the
 // ground chain, first in it: over the basemap bands (the markers) and the
 // statewide contours, under every overlay, route, track and pin.
+describe("the saved NSW file", () => {
+  // Mutation: await the merge before `setState`, and every saved map and the
+  // app lock wait on a copy; or never ask for it.
+  it("is asked for after the saves are published, and not waited on", () => {
+    expect(
+      readFileSync(join(SRC, "offline/useMapArtifacts.ts"), "utf8"),
+    ).toMatch(
+      /setState\(\{ artifacts, loaded: true \}\);\s+(\/\/.*\s+)*void requestNswStore\(artifacts\);/,
+    );
+  });
+});
+
 // Mutation: list them after `groundBandIds` (the topo overlays) in `groundIds`, or mount either
 // without a `beforeId`, and they wash over what the user draws.
 describe("the shade of unsaved ground", () => {

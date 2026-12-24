@@ -236,8 +236,8 @@ describe("the merged NSW file", () => {
   });
 });
 
-// Mutation: keep every save, or drop other basemaps' saves too.
 describe("nswDrawnArtifacts", () => {
+  // Mutation: keep every save, or drop other basemaps' saves too.
   it("keeps every artifact but the NSW saves the file does not hold", () => {
     const a = save("a", "1", {});
     const b = save("b", "2", {});
