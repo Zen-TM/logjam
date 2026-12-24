@@ -3,7 +3,8 @@
 //
 // One confirm that says what goes and what stays, and counts it
 // (`shared/DESIGN.md` §9). A line appears only for a kind that has something
-// in it, and with nothing to lose there is no confirm at all.
+// in it. It asks even with no lines: the synced copy leaves the phone too, and
+// only a sign-in, which needs a connection, brings it back.
 //
 // PRIVACY: counts and a total size, never a name, a coordinate or a bounding
 // box: an alert is the screen most likely to be screenshotted.
@@ -40,7 +41,7 @@ export type SignOutConfirm = {
   lines: string[];
   /** What stays. */
   keeps: string;
-  /** Also ends the account's other sessions, so it asks even with no `lines`. */
+  /** Also ends the account's other sessions. */
   everywhere: boolean;
   /** Offer "Sync first": there is unsynced work and the phone can reach Logjam. */
   canSyncFirst: boolean;
@@ -116,24 +117,23 @@ const LINES: { loss: Loss; text: (n: number, c: SignOutCounts) => string }[] = [
 ];
 
 /**
- * The confirmation for these counts, or null when there is nothing to lose and
- * so nothing to ask. `online` is whether Logjam can be reached right now.
+ * The confirmation for these counts. `online` is whether Logjam can be reached
+ * right now.
  */
 export function signOutConfirm(
   counts: SignOutCounts,
   online: boolean,
   everywhere = false,
-): SignOutConfirm | null {
+): SignOutConfirm {
   const lines = LINES.filter(({ loss }) => counts[loss] > 0).map(
     ({ text, loss }) => text(counts[loss], counts),
   );
-  if (lines.length === 0 && !everywhere) return null;
   return {
     title: everywhere ? t`Sign out everywhere?` : t`Sign out of Logjam GPS?`,
     everywhere,
     intro: t`This removes from this phone:`,
     lines,
-    keeps: t`Your synced places and trips stay in your account.`,
+    keeps: t`Your synced places and trips stay in your account. To see them on this phone again, you need to sign in, which needs an internet connection.`,
     canSyncFirst: online && counts.unsynced > 0,
   };
 }
