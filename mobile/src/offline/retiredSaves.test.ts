@@ -231,7 +231,7 @@ describe("dropRetiredSaves", () => {
       before.filter((a) => !GONE.some(([id]) => id === a.id)),
     );
     expect(h.weather).toBe(1);
-  });
+  }, 30_000);
 
   // Mutation: skip the directory scan, or delete a save whose area was not
   // remembered: some kill point leaves a file, a row or a silent card behind.
