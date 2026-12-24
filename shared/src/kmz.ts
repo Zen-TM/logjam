@@ -48,7 +48,16 @@ export function kmlFromKmz(bytes: Uint8Array): {
   }
   let entries: Record<string, Uint8Array>;
   try {
-    entries = unzipSync(bytes, { filter: ({ name }) => name === entry.name });
+    // Only the first record of that name, the one checked above: a zip can
+    // hold two, and the other's declared size is unchecked (kmz.test.ts).
+    let taken = false;
+    entries = unzipSync(bytes, {
+      filter: ({ name }) => {
+        if (taken || name !== entry.name) return false;
+        taken = true;
+        return true;
+      },
+    });
   } catch {
     throw new Error(IMPORT_ERRORS.unparseable);
   }

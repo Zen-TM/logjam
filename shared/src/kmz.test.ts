@@ -33,6 +33,29 @@ describe("kmlFromKmz", () => {
     expect(() => kmlFromKmz(zip)).toThrow(/too (big|large)/i);
   });
 
+  // Mutation: let the second pass inflate every record of the chosen name, and
+  // the unchecked one is inflated too, and wins.
+  it("inflates only the record it checked when a name is used twice", () => {
+    const zip = zipSync(
+      {
+        "doc.kml": strToU8(KML),
+        "dob.kml": new Uint8Array(31 * 1024 * 1024),
+      },
+      { level: 9 },
+    );
+    // zipSync takes unique names, so rename the second in its two headers.
+    const name = strToU8("dob.kml");
+    let renamed = 0;
+    for (let i = 0; i <= zip.length - name.length; i++) {
+      if (name.every((byte, j) => zip[i + j] === byte)) {
+        zip[i + 2] = "c".charCodeAt(0);
+        renamed++;
+      }
+    }
+    expect(renamed).toBe(2);
+    expect(kmlFromKmz(zip)).toEqual({ fileName: "doc.kml", text: KML });
+  });
+
   it("refuses an archive with no .kml in it", () => {
     const zip = zipSync({ "overlay.png": new Uint8Array(16) });
     expect(() => kmlFromKmz(zip)).toThrow();

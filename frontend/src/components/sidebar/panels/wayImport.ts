@@ -1,9 +1,10 @@
-// Importing a file of lines (GPX, KML, GeoJSON) as Ways of kind Import.
+// Importing a file of lines (GPX, KML, KMZ, GeoJSON) as Ways of kind Import.
 //
-// The same row Logjam GPS's Saved screen makes: the original file is stored
-// untouched as a standalone `import` when one Way holds all of it, and the
-// parse only supplies its name and the bounds the list and map need. A split
-// Way gets a file of its own (ADR 0056). Parse errors are the parser's static
+// The same row Logjam GPS's Saved screen makes: when one Way holds all of the
+// file it is stored as a standalone `import`, and the parse only supplies its
+// name and the bounds the list and map need. It is stored as picked, except
+// that a KMZ is stored as the KML inside it and a `.json` is named `.geojson`.
+// A split Way gets a file of its own (ADR 0056). Parse errors are the parser's static
 // strings, so nothing here carries a filename or a coordinate to a log.
 import {
   IMPORT_ERRORS,

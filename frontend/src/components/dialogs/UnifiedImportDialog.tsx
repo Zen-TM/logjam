@@ -41,6 +41,7 @@ import {
   type ScopedCustomFieldDef,
   plural,
   t,
+  WAY_IMPORT,
 } from "@logjam/shared";
 import {
   positionText,
@@ -257,8 +258,9 @@ function UnifiedImportDialog({
   // Back button and the title-bar close return to the welcome hub instead of
   // dropping the user into an empty app.
   onBack?: () => void;
-  /** A GPX, KML, KMZ or GeoJSON file was given: not for this dialog to read. */
-  onWayFile: (file: File) => void;
+  /** A GPX, KML, KMZ or GeoJSON file was given: not for this dialog to read.
+   *  False when it was not taken, because another one is still importing. */
+  onWayFile: (file: File) => boolean;
   places: TPlace[];
   customFieldDefs: ScopedCustomFieldDef[];
   onCustomFieldDefsChange: (defs: ScopedCustomFieldDef[]) => void;
@@ -588,8 +590,8 @@ function UnifiedImportDialog({
       setError(
         t`Import a GPX, KML, KMZ or GeoJSON file on its own, apart from any CSV or other file.`,
       );
-    } else {
-      onWayFile(wayFile);
+    } else if (!onWayFile(wayFile)) {
+      setError(WAY_IMPORT.running);
     }
   }
 
