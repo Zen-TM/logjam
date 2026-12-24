@@ -3,6 +3,7 @@
 // UnifiedImportDialog.tsx so a golden corpus can drive the real thing without
 // rendering the dialog (csvImport/importCorpus.test.ts).
 import {
+  fitSources,
   setFieldValues,
   SOURCES_FIELD_KEY,
   makeCustomFieldKey,
@@ -19,11 +20,7 @@ import type { BulkPlaceInput } from "../placeUtils";
 import { ROLE_LABELS, GRADE_RANGES, type PlaceFieldRole } from "./placeColumns";
 import type { ColumnRole } from "./detectColumns";
 import { toIsoDate, type DateFormat } from "./detectDateFormat";
-import {
-  fitSources,
-  parseByRole,
-  type MismatchKind,
-} from "./placeValueParsers";
+import { parseByRole, type MismatchKind } from "./placeValueParsers";
 import {
   describeDroppedPlaceRow,
   describeDroppedTripRow,
