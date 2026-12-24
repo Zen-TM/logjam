@@ -116,8 +116,12 @@ export type ResolvedTileSource =
       status: "ok";
       /** Stable identity — React key for the source component; change ⇔ remount. */
       key: string;
-      /** `raster-dem`: a terrarium DEM, which MapLibre draws itself. */
-      sourceType: "vector" | "raster" | "raster-dem";
+      /**
+       * `raster-dem`: a terrarium DEM, which MapLibre draws itself.
+       * `hosted-vector`: the NSW vector map, whose source and layers are part
+       * of the map's style (basemap/shellStyle.ts), so nothing mounts for it.
+       */
+      sourceType: "vector" | "raster" | "raster-dem" | "hosted-vector";
       url?: string;
       tiles?: string[];
       tileSize?: number;
@@ -408,6 +412,24 @@ function resolveBasemap(
   }
 
   const entry = catalogEntry(basemapId);
+  // Online only until it can be saved: nothing on the phone can stand in.
+  if (entry?.kind === "hosted-vector") {
+    return [
+      online
+        ? {
+            status: "ok",
+            key: `${logicalId}:remote`,
+            sourceType: "hosted-vector",
+            attribution: entry.attribution,
+            origin: "remote",
+          }
+        : {
+            status: "unavailable",
+            key: logicalId,
+            reason: "online-only-source",
+          },
+    ];
+  }
   if (entry?.kind !== "raster") {
     // Fail loudly — an unknown basemap id is a programming error, not a
     // degradable state. The one vector entry is drawn above.

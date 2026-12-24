@@ -389,7 +389,7 @@ import { useOverviewUri } from "./basemap/overviewAsset";
 import { OVERVIEW_MAX_ZOOM } from "./basemap/overviewVersion";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
 import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
-import { useShellStyle } from "./basemap/shellStyle";
+import { drawsNswStyle, useShellStyle } from "./basemap/shellStyle";
 import { withDefaultEasing } from "./cameraStop";
 import {
   ANCHOR_DROP_SELECT_MS,
@@ -943,10 +943,6 @@ export function MapScreen({
   // style. Post-install launches resolve in ~ms; install failure falls back
   // to the remote asset host (online-only labels).
   const basemapAssets = useBasemapAssets();
-  const shellStyle = useShellStyle(
-    basemapAssets.localBaseUrl,
-    PROTOMAPS_FLAVOR,
-  );
   // Whether the Map (and therefore the camera) is mounted at all — the same
   // condition as the render gate at the bottom of this component. Anything that
   // drives the camera from an effect has to wait for this.
@@ -1631,6 +1627,11 @@ export function MapScreen({
         ctx,
       ),
     [renderedBasemapId, renderedPickId, terrainRegion, ctx],
+  );
+  const shellStyle = useShellStyle(
+    basemapAssets.localBaseUrl,
+    PROTOMAPS_FLAVOR,
+    drawsNswStyle(basemapResolved),
   );
   const savedClipBefore = useMemo(
     () => savedClipBeforeIds(basemapResolved, (key) => `basemap-layer-${key}`),

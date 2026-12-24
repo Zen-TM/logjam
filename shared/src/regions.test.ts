@@ -228,6 +228,7 @@ describe("the declaration", () => {
     expect(NSW_REGION.basemaps).toEqual([
       "six-topo",
       "six-base",
+      "nsw-base",
       "six-imagery",
     ]);
     expect(NSW_REGION.defaultBasemap).toBe("six-topo");
@@ -477,6 +478,7 @@ describe("offeredBasemaps", () => {
       "osm-topo",
       "six-topo",
       "six-base",
+      "nsw-base",
       "six-imagery",
     ]);
     expect(ids(offeredBasemaps(atSea, two))).toEqual(["osm-topo"]);
@@ -491,6 +493,7 @@ describe("offeredBasemaps", () => {
       "osm-cycle",
       "six-topo",
       "six-base",
+      "nsw-base",
       "six-imagery",
     ]);
   });

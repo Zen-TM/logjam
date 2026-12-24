@@ -13,6 +13,7 @@ import {
   printableBaseLayersFor,
   seedBaseLayer,
   sheetBox,
+  unprintableNote,
 } from "./geoPdfBaseLayer";
 
 // Made-up boxes: Katoomba (NSW), inside the first simulated New Zealand box,
@@ -57,6 +58,18 @@ describe("the base layers a sheet can be printed from", () => {
       "six-base",
       "six-imagery",
     ]);
+  });
+});
+
+describe("why a basemap the map offers is not listed", () => {
+  // Mutation: name every unprintable basemap, and the NSW Base Map is said to
+  // be refused by a policy it does not have, over New Zealand too.
+  it("names the maps a policy forbids, of those the ground offers", () => {
+    for (const box of [KATOOMBA, NZ, null]) {
+      expect(unprintableNote(box)).toBe(
+        "OSM Cycle Topo can't be printed: its map server's policy forbids it.",
+      );
+    }
   });
 });
 

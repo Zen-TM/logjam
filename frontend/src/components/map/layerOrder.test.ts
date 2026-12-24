@@ -185,7 +185,7 @@ describe("moveTerrainIntoBasemap", () => {
         land: ["topo-nswland-fill"],
         hillshade: ["topo-nswhillshade-dem"],
       },
-      "pm-",
+      (id) => `pm-${id}`,
     );
     expect(map.ids).toEqual([
       "pm-earth",

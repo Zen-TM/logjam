@@ -321,7 +321,7 @@ describe("GeoPdfDialog, remembers the last settings", () => {
     );
   });
 
-  // Mutation: drop UNPRINTABLE_NOTE, and the Layers list offers a basemap the
+  // Mutation: drop the unprintable note, and the Layers list offers a basemap the
   // Export list silently lacks.
   it("says why a basemap the map offers is not here", () => {
     render(dialog({ open: true }));
