@@ -1,5 +1,6 @@
 package expo.modules.logjampdfrenderer
 
+import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -98,6 +99,21 @@ class LogjamPdfRendererModule : Module() {
   private fun pathFromUri(uri: String): String =
     if (uri.startsWith("file://")) uri.removePrefix("file://") else uri
 
+  /**
+   * Another app's `content://` URI, or throws. One served by our own providers
+   * is refused: those reach our private files, and any app can send us one.
+   */
+  private fun incomingUri(context: Context, uri: String): Uri {
+    val parsed = Uri.parse(uri)
+    // "user@authority" reaches the same provider.
+    val authority = parsed.authority?.substringAfterLast('@') ?: ""
+    val owner = context.packageManager.resolveContentProvider(authority, 0)?.packageName
+    if (parsed.scheme != "content" || owner == context.packageName) {
+      throw CodedException("ERR_INCOMING", "Refused", null)
+    }
+    return parsed
+  }
+
   private fun documentOrThrow(handle: Int): OpenDocument =
     documents[handle] ?: throw CodedException("ERR_BAD_HANDLE", "No open document $handle", null)
 
@@ -165,25 +181,11 @@ class LogjamPdfRendererModule : Module() {
       }
     }
 
-    // SHA-256 of a file, streamed. The import pipeline dedupes by content hash
-    // and names the artifact directory after it, so this runs before anything
-    // else — and it must not be the thing that reads the whole PDF into the JS
-    // heap to get there. Handing expo-crypto a Uint8Array costs a sync file
-    // read plus a bridge copy of every byte, on the UI thread, twice for a file
-    // that then has to be written back out again.
-    // The sender's name for a file opened or shared into Logjam GPS. Throws for
-    // a URI served by one of our own providers: those reach our private files,
-    // and any app can send us such a URI.
+    // The sender's name for a file opened or shared into Logjam GPS.
     AsyncFunction("incomingFileName") { uri: String ->
       val context = appContext.reactContext
         ?: throw CodedException("ERR_INCOMING", "No context", null)
-      val parsed = Uri.parse(uri)
-      // "user@authority" reaches the same provider.
-      val authority = parsed.authority?.substringAfterLast('@') ?: ""
-      val owner = context.packageManager.resolveContentProvider(authority, 0)?.packageName
-      if (parsed.scheme != "content" || owner == context.packageName) {
-        throw CodedException("ERR_INCOMING", "Refused", null)
-      }
+      val parsed = incomingUri(context, uri)
       // A provider that won't answer costs only the name.
       try {
         context.contentResolver
@@ -204,7 +206,7 @@ class LogjamPdfRendererModule : Module() {
         try {
           val context = appContext.reactContext!!
           val to = File(Uri.parse(toUri).path!!)
-          context.contentResolver.openInputStream(Uri.parse(uri))!!.use { input ->
+          context.contentResolver.openInputStream(incomingUri(context, uri))!!.use { input ->
             to.outputStream().use { output ->
               val buffer = ByteArray(64 * 1024)
               var total = 0L
@@ -225,6 +227,12 @@ class LogjamPdfRendererModule : Module() {
       }.start()
     }
 
+    // SHA-256 of a file, streamed. The import pipeline dedupes by content hash
+    // and names the artifact directory after it, so this runs before anything
+    // else — and it must not be the thing that reads the whole PDF into the JS
+    // heap to get there. Handing expo-crypto a Uint8Array costs a sync file
+    // read plus a bridge copy of every byte, on the UI thread, twice for a file
+    // that then has to be written back out again.
     AsyncFunction("sha256File") { fileUri: String, promise: Promise ->
       executor.execute {
         try {

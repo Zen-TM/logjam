@@ -76,8 +76,9 @@ export function syntheticNameFor(
 
 /**
  * True for URIs that carry another app's document. Never `file://`: a sender
- * could point one at Logjam GPS's own private files. Its own content providers
- * are refused natively (`incomingFileName`).
+ * could point one at Logjam GPS's own private files (guard:
+ * incomingIntent.test.ts, "takes content:// only"). Its own content providers
+ * are refused natively, for the name and the copy alike (`incomingUri`).
  */
 export function isFileIntentUrl(url: string): boolean {
   return url.startsWith("content://");
