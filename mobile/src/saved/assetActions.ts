@@ -616,7 +616,7 @@ export function trackActions(
       // A finished recording is backed up to the account as a file; leaving
       // the backup behind would put the same trip straight back in this list as a
       // recorded-elsewhere row, which reads as the delete having failed.
-      confirmBody: t`The recorded points and the backup in your account are both deleted. This can't be undone.`,
+      confirmBody: t`The recorded points and the copy in your account are both deleted, so it goes from Logjam Web and your other devices too. This can't be undone.`,
       run: () => deleteRecordedTrack(track),
     },
   };
