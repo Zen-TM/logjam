@@ -12,7 +12,6 @@ import { positionMessage } from "./contracts/placeForm.js";
 import { fieldValue } from "./fieldValues.js";
 import {
   cleanSources,
-  planSourcesError,
   sourceRows,
   sourcesPatch,
   type SourceError,
@@ -68,11 +67,8 @@ export function itemSourcesError(
   now: ItemWords,
   was: ItemWords = { name: "", notes: "" },
 ): SourceError | null {
-  const rows = wordSources(now);
-  return "patch" in sourcesPatch(rows, wordSources(was)) &&
-    (now.sources || "[]") === (was.sources || "[]")
-    ? null
-    : planSourcesError(rows);
+  const result = sourcesPatch(wordSources(now), wordSources(was));
+  return "error" in result ? result : null;
 }
 
 /**

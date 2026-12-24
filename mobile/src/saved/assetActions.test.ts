@@ -301,10 +301,14 @@ describe("the share / send-a-copy verb matrix", () => {
 
   it("never offers Link to a place on the kinds that are not files", () => {
     expect(routeActions(route("owner")).attachToPlace).toBeUndefined();
-    // A recording gets there through createRouteFrom instead: the track itself
-    // is never linked, a route made from it is.
-    expect(trackActions(track(3)).attachToPlace).toBeUndefined();
+  });
+
+  // Mutation: withhold it from a recording, and TrackOptionsSheet loses "Link
+  // to a place".
+  it("offers it on a recording with a line, beside Create route from this", () => {
+    expect(trackActions(track(3)).attachToPlace).toBeDefined();
     expect(trackActions(track(3)).createRouteFrom).toBeDefined();
+    expect(trackActions(track(1)).attachToPlace).toBeUndefined();
   });
 
   // "Log a trip" attaches the recording as a GPX, which needs a line to write.

@@ -18,6 +18,7 @@ import {
 import {
   deleteMediaLocal,
   linkStandaloneMediaLocal,
+  queuedLinkReplaces,
 } from "../sync/mediaUpload";
 import { updateRouteLocal } from "../sync/outbox";
 
@@ -37,15 +38,23 @@ export async function fillRouteSlot({
   placeName,
   source,
   occupant,
+  movedFrom,
+  prepare,
   write,
 }: {
   placeName: string;
   source: WaySource;
   occupant: RouteSlotOccupant;
+  /** The place the incoming file is on now, when it is being moved. */
+  movedFrom?: string;
+  /** What the write needs that can fail on its own (registering a recording's
+   *  file): done before anything is displaced. */
+  prepare?: () => Promise<unknown>;
   write: (replaces?: string) => Promise<unknown>;
 }): Promise<boolean> {
-  const displace = routeSlotDisplaceConfirm(placeName, occupant);
+  const displace = routeSlotDisplaceConfirm(placeName, occupant, movedFrom);
   if (displace && !(await confirm(displace))) return false;
+  await prepare?.();
 
   const writes = waySourceWrites(source);
   const replaces = replacedUploadId(
@@ -72,8 +81,22 @@ export async function fillRouteSlot({
                 linkStandaloneMediaLocal(occupant.media.id, null)
       : null;
 
-  if (remove && removeOccupantFirst(writes, occupant)) await remove();
-  await write(replaces);
+  if (remove && removeOccupantFirst(writes, occupant)) {
+    // Unlinking drops a link not yet sent, and with it what that one replaced.
+    const file = occupant?.kind === "file" ? occupant.media : null;
+    const queued = file?.linkedId
+      ? await queuedLinkReplaces(file.id, file.linkedId)
+      : undefined;
+    await remove();
+    await write(replaces).catch(async (err: unknown) => {
+      // Only a file is removed first, and it was only unlinked: put it back.
+      if (file)
+        await linkStandaloneMediaLocal(file.id, file.linkedId, queued).catch(
+          console.error,
+        );
+      throw err;
+    });
+  } else await write(replaces);
   if (remove && !removeOccupantFirst(writes, occupant)) {
     // The new way is in: say that, not that nothing happened.
     await remove().catch((err: unknown) => {

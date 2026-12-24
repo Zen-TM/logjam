@@ -144,7 +144,7 @@ import {
   useMirrorPlaces,
   useMirrorPlaceTypes,
   useMirrorTrips,
-  useMirrorPlaceTracks,
+  useMirrorLinkedTracks,
   useMirrorRoutes,
   usePendingSyncCount,
 } from "../sync/useSyncQueries";
@@ -903,6 +903,8 @@ export function MapScreen({
     /** It is a place's own route, so its layer goes on: off by default, it
      *  would leave the camera on an empty patch. */
     placeRoutes?: true;
+    /** The same for a trip's own route. */
+    tripRoutes?: true;
   } | null;
   // "Edit points" from the Saved tab: arm the draw tool on a saved route. An
   // id only — the geometry comes from the mirror.
@@ -1231,6 +1233,8 @@ export function MapScreen({
   // "Place routes" layer (web parity), off by default: it is a lot of ink to
   // add to a map unasked, and the layers sheet is where it belongs.
   const [showPlaceRoutes, setShowPlaceRoutes] = useState(false);
+  // Its twin for the route files on trips, off for the same reason.
+  const [showTripRoutes, setShowTripRoutes] = useState(false);
   // The rest of the layer masters. Every kind drawn over the basemap now has
   // one, INCLUDING the three that never had a switch at all (own places,
   // shared places, waypoints) — a map you cannot take the pins off is a map
@@ -1268,6 +1272,8 @@ export function MapScreen({
   const [routesStatus, setRoutesStatus] = useState<PlaceRoutesStatus | null>(
     null,
   );
+  const [tripRoutesStatus, setTripRoutesStatus] =
+    useState<PlaceRoutesStatus | null>(null);
   // Settled camera readout, used only to hand the offline-download screen the
   // ground the user is looking at. The scale bar does NOT read this: it follows
   // the camera continuously through its own ref (see scaleBarRef), because
@@ -1526,7 +1532,10 @@ export function MapScreen({
   // Every place route ATTACHMENT on the account. Read here rather than beside
   // its tally below, because the route tool's save consults it to see what it
   // would displace (routeSlot.ts) and that runs earlier in this component.
-  const { data: placeTrackMedia } = useMirrorPlaceTracks(TRACK_MIME_TYPES);
+  const { data: placeTrackMedia } = useMirrorLinkedTracks(
+    "place",
+    TRACK_MIME_TYPES,
+  );
   // Only for the trip form a place pin can open — the type vocabulary is the
   // user's own history, and a form that offered fewer types here than on the
   // Logs tab would be the same drift this sheet exists to remove.
@@ -2841,6 +2850,14 @@ export function MapScreen({
   // the row has to state its tally with the switch off, which is exactly when
   // someone is deciding whether to turn it on.
   const placeRouteCount = placeTrackMedia?.length ?? 0;
+  const { data: tripTrackMedia } = useMirrorLinkedTracks(
+    "tripLog",
+    TRACK_MIME_TYPES,
+  );
+  const tripRouteCount = tripTrackMedia?.length ?? 0;
+  const routesNotDownloaded =
+    (showPlaceRoutes ? (routesStatus?.unavailable ?? 0) : 0) +
+    (showTripRoutes ? (tripRoutesStatus?.unavailable ?? 0) : 0);
 
   /**
    * The two route toggles split by WHAT THE ROUTE BELONGS TO, not by how it
@@ -2887,6 +2904,7 @@ export function MapScreen({
       sharedPins: sharedFc,
       routes: visibleRoutes,
       placeRoutes: showPlaceRoutes,
+      tripRoutes: showTripRoutes,
       tracks: showTracks,
       imports: visibleImports,
       geoPdfs: readyGeoPdfImports,
@@ -2897,6 +2915,7 @@ export function MapScreen({
     sharedFc,
     visibleRoutes,
     showPlaceRoutes,
+    showTripRoutes,
     showTracks,
     visibleImports,
     readyGeoPdfImports,
@@ -3256,6 +3275,7 @@ export function MapScreen({
     // on an empty patch. A region's "layer" IS the basemap (handled above);
     // everything else toggles its own kind on.
     if (focus.placeRoutes) setShowPlaceRoutes(true);
+    if (focus.tripRoutes) setShowTripRoutes(true);
     if (focus.reveal) {
       switch (focus.reveal.category) {
         case "track":
@@ -4989,13 +5009,20 @@ export function MapScreen({
         standaloneRoutes.length +
         placeRouteCount +
         placeLinkedRoutes.length +
+        tripRouteCount +
         imports.length +
         savedTracks.length,
-      value: showRoutes || showPlaceRoutes || showVectorImports || showTracks,
+      value:
+        showRoutes ||
+        showPlaceRoutes ||
+        showTripRoutes ||
+        showVectorImports ||
+        showTracks,
       // All the kinds together: on draws every kind, off hides every kind.
       onChange: (next: boolean) => {
         setShowRoutes(next);
         setShowPlaceRoutes(next);
+        setShowTripRoutes(next);
         setShowVectorImports(next);
         setShowTracks(next);
       },
@@ -5015,6 +5042,14 @@ export function MapScreen({
           count: placeRouteCount + placeLinkedRoutes.length,
           value: showPlaceRoutes,
           onChange: setShowPlaceRoutes,
+        },
+        {
+          key: "trip-routes",
+          title: MAP_OVERLAY_REFINEMENTS.ways.tripRoutes,
+          hue: assetHue.route,
+          count: tripRouteCount,
+          value: showTripRoutes,
+          onChange: setShowTripRoutes,
         },
         {
           key: "vector-imports",
@@ -5037,8 +5072,8 @@ export function MapScreen({
       // is on AND something is missing: a map drawing less than it says has to
       // say so (shared/DESIGN.md §11).
       note:
-        showPlaceRoutes && routesStatus && routesStatus.unavailable > 0
-          ? t`${routesStatus.unavailable} not downloaded yet`
+        routesNotDownloaded > 0
+          ? t`${routesNotDownloaded} not downloaded yet`
           : undefined,
     },
     {
@@ -5210,6 +5245,7 @@ export function MapScreen({
     showTracks ? tracks.map((track) => track.id).join(",") : "",
     showRoutes,
     showPlaceRoutes,
+    showTripRoutes,
     drawingRoute,
     measuring,
     // The draft's LINE layer is added and removed as the point count crosses
@@ -5542,7 +5578,15 @@ export function MapScreen({
             top of their own lines. */}
         {showPlaceRoutes ? (
           <PlaceRoutesLayer
+            linkedType="place"
             onStatus={setRoutesStatus}
+            dim={planOnMap != null}
+          />
+        ) : null}
+        {showTripRoutes ? (
+          <PlaceRoutesLayer
+            linkedType="tripLog"
+            onStatus={setTripRoutesStatus}
             dim={planOnMap != null}
           />
         ) : null}
