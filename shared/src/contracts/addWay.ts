@@ -57,7 +57,6 @@ export const ADD_WAY = {
     linkedDone: t`Linked as this place's route.`,
     fileDone: t`Route file linked to this place.`,
     failed: t`Couldn't set that as this place's route.`,
-    notRouteFile: t`Pick a .gpx or .kml file.`,
     tooLarge: t`That file is too big to use as a route.`,
     // The write landed and taking the old way out did not.
     removalFailed: t`The new route is in place; the old one couldn't be removed.`,
@@ -69,13 +68,13 @@ export const IMPORT_TO_PLACE_PROMISE = SHARE_SENTENCES.linkedFile;
 
 export function addWayImportSubtitle(platform: ContractPlatform): string {
   return platform === "gps"
-    ? t`A GPX or KML already in Saved`
-    : t`A GPX or KML already in Ways`;
+    ? t`A GPX, KML or GeoJSON file already in Saved`
+    : t`A GPX, KML or GeoJSON file already in Ways`;
 }
 
 /** The file source differs in what it does, so its words differ: Logjam GPS
  *  makes the picked file an import and links it; Logjam Web uploads it onto the
- *  place and nothing else (it has no importer for GPX or KML). A trip takes a
+ *  place and nothing else. A trip takes a
  *  copy on either client and imports nothing, so Logjam GPS does not say so. */
 export function addWayFileRow(
   platform: ContractPlatform,
@@ -87,18 +86,18 @@ export function addWayFileRow(
   return platform === "gps"
     ? {
         title: target === "trip" ? t`Choose a file` : t`Import a new file`,
-        subtitle: t`A .gpx or .kml from this phone`,
+        subtitle: t`A GPX, KML or GeoJSON file from this phone`,
       }
     : {
         title: t`Upload a file`,
-        subtitle: t`A .gpx or .kml from this computer`,
+        subtitle: t`A GPX, KML or GeoJSON file from this computer`,
       };
 }
 
 export function addWayNoImports(platform: ContractPlatform): string {
   return platform === "gps"
-    ? t`No imported GPX or KML on this phone. Import one from Saved and it shows up here.`
-    : t`No imported GPX or KML is free to use. Import one in Logjam GPS and it shows up here.`;
+    ? t`No imported files on this phone. Import one from Saved and it shows up here.`
+    : t`No imported file is free to use. Import one in Ways or Logjam GPS and it shows up here.`;
 }
 
 export function addWayNoTracks(platform: ContractPlatform): string {

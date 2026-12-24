@@ -6,6 +6,7 @@ import {
   MEDIA_EXTENSION_BY_MIME,
   TRACK_MIME_TYPES,
   mediaCategory,
+  readRouteFile,
   type ConfirmCopy,
   type MediaCategory,
   t,
@@ -36,6 +37,17 @@ export function resolveMediaType(
     return { mediaType: TRACK_MIME_BY_EXTENSION[extension], category: "track" };
   }
   return null;
+}
+
+/** A file picked as a route, checked by reading it, as it will upload. */
+export async function readRouteUpload(
+  file: File,
+): Promise<{ file: File; mediaType: string }> {
+  const { fileName, mediaType } = readRouteFile(file.name, await file.text());
+  return {
+    file: new File([file], fileName, { type: mediaType }),
+    mediaType,
+  };
 }
 
 export async function generateThumbnail(

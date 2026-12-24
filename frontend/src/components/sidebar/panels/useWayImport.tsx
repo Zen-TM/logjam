@@ -62,13 +62,13 @@ export function useWayImport(
   );
   const [error, setError] = useState<string | null>(null);
 
-  async function importFile(file: File) {
+  async function importFile(file: File, sentBy: string | null) {
     // The toast stays until this ends, and the parse waits for it to be drawn:
     // a big file's parse blocks the page for seconds.
     const stop = toast.busy(t`Importing…`);
     try {
       await afterPaint();
-      const read = await readImportFile(file);
+      const read = await readImportFile(file, sentBy);
       const contents = importContents(read.parsed);
       if (planId || !waypoints || !needsImportChoice(contents)) {
         await uploadWay(read, { name: read.name, features: null }, planId);
@@ -137,6 +137,12 @@ export function useWayImport(
       waypoints.onWaypoints(plan.places, placeTypeId, wayIds);
   }
 
+  function start(file: File, sentBy: string | null = null) {
+    if (busy.current) return;
+    busy.current = true;
+    void importFile(file, sentBy);
+  }
+
   const input = (
     <>
       <input
@@ -149,9 +155,7 @@ export function useWayImport(
           const file = event.target.files?.[0];
           // Reset so choosing the same file again still fires.
           event.target.value = "";
-          if (!file || busy.current) return;
-          busy.current = true;
-          void importFile(file);
+          if (file) start(file);
         }}
       />
       {preview && waypoints && (
@@ -179,5 +183,7 @@ export function useWayImport(
       if (!busy.current) inputRef.current?.click();
     },
     input,
+    /** A file got some other way than the picker: a friend's, from the Inbox. */
+    importFile: start,
   };
 }

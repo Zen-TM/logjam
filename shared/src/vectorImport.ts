@@ -7,7 +7,11 @@
 // values (test: shared/src/vectorImport.test.ts).
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { messageFromError } from "./apiErrors.js";
-import { MEDIA_SIZE_CAPS } from "./media.js";
+import {
+  MEDIA_SIZE_CAPS,
+  MEDIA_EXTENSION_BY_MIME,
+  TRACK_MIME_TYPES,
+} from "./media.js";
 import { t } from "./i18n.js";
 
 export type ImportedPosition = number[]; // [lon, lat] or [lon, lat, ele]
@@ -70,6 +74,9 @@ export const IMPORT_ERRORS = {
   // string, so "too big" has to be answerable from a stat.
   tooLarge: "File is too large to import",
   unsupportedExtension: "Unsupported file type — use GPX, KML, or GeoJSON",
+  // A route file only (`readRouteFile`).
+  kmzNotAttachable: "A KMZ is not attachable",
+  noLine: "No line found in the file",
 } as const;
 
 /**
@@ -83,6 +90,8 @@ export const IMPORT_SENTENCES: Record<keyof typeof IMPORT_ERRORS, string> = {
   tooManyPositions: t`That file has too many points. Try saving a shorter section.`,
   tooLarge: t`That file is over ${MEDIA_SIZE_CAPS.track / 1024 / 1024} MB. Try saving a shorter section.`,
   unsupportedExtension: t`That file isn't a GPX, KML or GeoJSON file.`,
+  kmzNotAttachable: t`A KMZ can't be attached here. Use a GPX, KML or GeoJSON file.`,
+  noLine: t`There's no line in that file to draw on the map.`,
 };
 
 /**
@@ -616,4 +625,30 @@ export function parseVectorImport(
     default:
       throw new Error(IMPORT_ERRORS.unsupportedExtension);
   }
+}
+
+// ── a file as a route ───────────────────────────────────────────────────────
+
+/** What a picker for a place's or trip's route offers. */
+export const ROUTE_FILE_ACCEPT = ".gpx,.kml,.geojson,.json";
+
+/**
+ * A file picked as a place's or trip's route: the name and type it uploads
+ * under, a `.json` as `.geojson` because the API takes no `.json`. Throws an
+ * `IMPORT_ERRORS` message when it can't be read or has no line to draw.
+ */
+export function readRouteFile(
+  fileName: string,
+  text: string,
+): { fileName: string; mediaType: string } {
+  if (/\.kmz$/i.test(fileName)) throw new Error(IMPORT_ERRORS.kmzNotAttachable);
+  const uploadName = fileName.replace(/\.json$/i, ".geojson");
+  const extension = uploadName.toLowerCase().split(".").pop();
+  const mediaType = TRACK_MIME_TYPES.find(
+    (mime) => MEDIA_EXTENSION_BY_MIME[mime] === extension,
+  );
+  if (!mediaType) throw new Error(IMPORT_ERRORS.unsupportedExtension);
+  if (parseVectorImport(fileName, text).stats.lines === 0)
+    throw new Error(IMPORT_ERRORS.noLine);
+  return { fileName: uploadName, mediaType };
 }

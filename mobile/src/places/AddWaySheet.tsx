@@ -10,7 +10,7 @@
 //   an import          → the stored import is linked to the place
 //   a recorded track   → a Route is CREATED from it and that is linked; the
 //                        recording is an observation and is never linked
-//   a .gpx/.kml file   → uploaded as media
+//   a route file       → parsed, then imported and linked
 //   draw on the map    → hands over to the map's pen; the save writes the link
 //
 // Every one of them may displace an incumbent, and NONE of them decides what
@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import {
   ADD_WAY,
   mediaDisplayName,
@@ -37,6 +38,10 @@ import {
   addWayNoImports,
   addWayNoTracks,
   attachableRoutes,
+  IMPORT_ERRORS,
+  importFailureMessage,
+  MEDIA_SIZE_CAPS,
+  readRouteFile,
   formatDistanceM,
   formatDurationMs,
   routeLengthM,
@@ -56,7 +61,6 @@ import { importVectorSource } from "../imports/vectorImports";
 import { updateRouteLocal } from "../sync/outbox";
 import { useMirrorRoutes } from "../sync/useSyncQueries";
 import { listStandaloneMedia, type MirrorMedia } from "../sync/mirrorStore";
-import { routeFileMimeType } from "../media/routeFileMime";
 import { listVectorImports, type VectorImport } from "../imports/importsDb";
 import { listTracks, type Track } from "../tracks/tracksDb";
 import { trackActions, vectorImportActions } from "../saved/assetActions";
@@ -272,16 +276,25 @@ export function AddWaySheet({
 
   const pickFile = useCallback(async () => {
     const result = await DocumentPicker.getDocumentAsync({
-      // Android reports .gpx/.kml inconsistently, so accept anything and let
-      // the extension decide (routeFileMime.ts).
+      // Android reports a route file's type inconsistently, so accept anything
+      // and let the extension decide (`readRouteFile`).
       type: "*/*",
       copyToCacheDirectory: true,
     });
     if (result.canceled || result.assets.length === 0) return;
     const asset = result.assets[0];
-    const mimeType = routeFileMimeType(asset.name, asset.mimeType);
-    if (mimeType === null) {
-      onError(ADD_WAY.copy.notRouteFile);
+    // Read before anything is agreed to or written.
+    let route;
+    try {
+      if ((asset.size ?? 0) > MEDIA_SIZE_CAPS.track)
+        throw new Error(IMPORT_ERRORS.tooLarge);
+      route = readRouteFile(
+        asset.name,
+        await FileSystem.readAsStringAsync(asset.uri),
+      );
+    } catch (err) {
+      await discardPickedFile(asset.uri);
+      onError(importFailureMessage(err, ADD_WAY.copy.failed));
       return;
     }
     // The confirm comes AFTER the file is chosen: a user who backs out of the
@@ -296,7 +309,11 @@ export function AddWaySheet({
       fill(
         "file",
         asset.name,
-        tripFileWay({ uri: asset.uri, mimeType, fileName: asset.name }),
+        tripFileWay({
+          uri: asset.uri,
+          mimeType: route.mediaType,
+          fileName: route.fileName,
+        }),
         // The picker's cache copy, until Save hands it to the upload.
         () => discardPickedFile(asset.uri),
       );

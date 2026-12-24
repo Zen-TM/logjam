@@ -20,6 +20,7 @@ import NotificationsPanel from "./NotificationsPanel";
 
 const api = vi.hoisted(() => ({
   markNotificationRead: vi.fn(async () => {}),
+  acceptFileSend: vi.fn(),
 }));
 const plans = vi.hoisted(() => ({
   joinPlan: vi.fn(async () => {}),
@@ -79,6 +80,7 @@ const announcement: TNotification = {
 };
 
 const noop = () => {};
+const onImportFile = vi.fn();
 
 // Read marks really apply, as App's do, so a row read in Unread leaves it.
 function Harness({
@@ -115,6 +117,7 @@ function Harness({
         setSelectedPlaceID={noop}
         setActivePanel={noop}
         onShowSharpened={noop}
+        onImportFile={onImportFile}
         onTopoFlyTarget={noop}
         onOpenPlan={noop}
         onOpenRoute={onOpenRoute}
@@ -367,5 +370,35 @@ describe("NotificationsPanel: a failed export", () => {
       },
     ]);
     expect(screen.queryByRole("button", { name: "Report a bug" })).toBeNull();
+  });
+});
+
+// Mutation: drop the `import` branch of `answer`, and Import declines the send.
+describe("NotificationsPanel: a sent route file", () => {
+  const sent: TNotification = {
+    id: "n10",
+    type: "file_sent",
+    payload: { fileSendId: "f1", filename: "Ridge.gpx", sentByUsername: "bob" },
+    read: true,
+    createdAt: new Date().toISOString(),
+  };
+
+  it("accepts it and hands the bytes to the Ways import", async () => {
+    api.acceptFileSend.mockResolvedValue({
+      downloadUrl: "https://s3.test/x",
+      filename: "Ridge.gpx",
+    });
+    vi.stubGlobal("fetch", async () => new Response("<gpx/>"));
+    renderPanel([sent]);
+    expect(screen.getByRole("button", { name: "Download" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await vi.waitFor(() => expect(onImportFile).toHaveBeenCalled());
+    const [file, sender] = onImportFile.mock.calls[0];
+    expect([file.name, await file.text(), sender]).toEqual([
+      "Ridge.gpx",
+      "<gpx/>",
+      "bob",
+    ]);
+    vi.unstubAllGlobals();
   });
 });

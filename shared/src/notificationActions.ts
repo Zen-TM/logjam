@@ -18,6 +18,7 @@
 // label and the confirm body because the recipient cannot answer "keep this?"
 // without knowing what it is. It is never logged, exactly as the sending side
 // treats it.
+import { WAY_IMPORT } from "./contracts/ways.js";
 import { ApiError } from "./apiErrors.js";
 import type { TNotification } from "./apiTypes.js";
 import type { ContractPlatform } from "./contracts/types.js";
@@ -32,7 +33,8 @@ import { friendAcceptedMessage } from "./contracts/friends.js";
 import { t } from "./i18n.js";
 
 /** The two answers. `decline` is always the destructive one. */
-export type NotificationActionKind = "accept" | "decline";
+/** `import` is Logjam Web's alone: accept, and save the file as a Way. */
+export type NotificationActionKind = "accept" | "decline" | "import";
 
 export type NotificationInlineAction = {
   kind: NotificationActionKind;
@@ -243,6 +245,21 @@ export function notificationActions(
     const acceptFailure = web
       ? t`Couldn't download that file.`
       : t`Couldn't save that file.`;
+    // Logjam GPS's Accept already imports; on Logjam Web it is a second button
+    // beside the download, for the files Ways can read.
+    const importable: NotificationInlineAction[] =
+      web && /\.(gpx|kml|geojson)$/i.test(filename)
+        ? [
+            {
+              kind: "import",
+              label: t`Import`,
+              confirm: null,
+              failure: WAY_IMPORT.failed,
+              success: t`Imported.`,
+              quiet: payload.fileSendStatus === "accepted",
+            },
+          ]
+        : [];
     if (payload.fileSendStatus === "accepted") {
       return {
         type: "file_sent",
@@ -251,6 +268,7 @@ export function notificationActions(
         pill: web ? t`Downloaded` : t`Saved`,
         sender,
         actions: [
+          ...importable,
           {
             kind: "accept",
             label: t`Download again`,
@@ -271,6 +289,7 @@ export function notificationActions(
       pill: null,
       sender,
       actions: [
+        ...importable,
         {
           kind: "accept",
           label: platform === "web" ? t`Download` : t`Accept`,

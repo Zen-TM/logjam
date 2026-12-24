@@ -106,9 +106,29 @@ describe("notificationActions", () => {
       fileSendStatus: "pending",
     });
     expect(actionsFor(sent, "web")?.actions.map((a) => a.label)).toEqual([
+      "Import",
       "Download",
       "Decline",
     ]);
+  });
+
+  // Mutation: offer Import for every sent file, and a PDF gets a button that
+  // can only fail.
+  it("offers Import on Logjam Web for a file Ways can read, and no other", () => {
+    const kinds = (filename: string, fileSendStatus: string) =>
+      actionsFor(
+        notification("file_sent", {
+          fileSendId: "s1",
+          filename,
+          fileSendStatus,
+        }),
+        "web",
+      )?.actions.map((a) => a.kind);
+    for (const name of ["a.gpx", "a.KML", "a.geojson"]) {
+      expect(kinds(name, "pending")).toEqual(["import", "accept", "decline"]);
+      expect(kinds(name, "accepted")).toEqual(["import", "accept"]);
+    }
+    expect(kinds("map.pdf", "pending")).toEqual(["accept", "decline"]);
   });
 
   // Mutation: return the phone's pill or failure on web, and Logjam Web says
@@ -123,7 +143,9 @@ describe("notificationActions", () => {
         }),
         "web",
       );
-      expect(web?.actions[0].failure).toBe("Couldn't download that file.");
+      expect(web?.actions.find((a) => a.kind === "accept")?.failure).toBe(
+        "Couldn't download that file.",
+      );
       expect(web?.pill).toBe(
         fileSendStatus === "accepted" ? "Downloaded" : null,
       );

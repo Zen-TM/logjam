@@ -105,7 +105,6 @@ describe("both clients draw the panel's words from the contract", () => {
       ADD_WAY.copy.linkedDone,
       ADD_WAY.copy.failed,
       ADD_WAY.copy.fileDone,
-      ADD_WAY.copy.notRouteFile,
       ADD_WAY.copy.noRoutes,
       ADD_WAY.copy.noRouteMatch,
       ADD_WAY.copy.removalFailed,

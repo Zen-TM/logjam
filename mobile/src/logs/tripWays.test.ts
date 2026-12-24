@@ -100,16 +100,21 @@ describe("the ways a trip takes", () => {
     });
   });
 
-  // Mutation: offer an import whose original is GeoJSON or not on this phone,
-  // and the row can only fail.
-  it("offers an import only while its original .gpx or .kml is on this phone", () => {
+  // Mutation: offer an import whose original is no route file or not on this
+  // phone, and the row can only fail. Drop GeoJSON and it is not offered.
+  it("offers an import only while its original route file is on this phone", () => {
     const row = {} as never;
+    expect(tripImportWay(row)).toBeNull();
+    sendCopy.current = {
+      filename: "ridge.pdf",
+      resolveFile: async () => ({ uri: "file:///x" }),
+    };
     expect(tripImportWay(row)).toBeNull();
     sendCopy.current = {
       filename: "ridge.geojson",
       resolveFile: async () => ({ uri: "file:///x" }),
     };
-    expect(tripImportWay(row)).toBeNull();
+    expect(tripImportWay(row)).not.toBeNull();
     sendCopy.current = {
       filename: "ridge.kml",
       resolveFile: async () => ({ uri: "file:///x" }),

@@ -5,7 +5,7 @@
 //   a route you drew      → its line, written out as a GPX
 //   a recorded track      → a copy of its file, naming the recording
 //   an imported file      → a copy of its file
-//   a .gpx/.kml file      → that file
+//   a route file          → that file, once it parses
 //
 // There is no pen: drawing writes a route linked to a place, and a trip keeps
 // files, not routes.
@@ -19,8 +19,10 @@ import {
   addWayNoImports,
   addWayNoTracks,
   formatDistanceM,
+  importFailureMessage,
   mediaDisplayName,
   MEDIA_SIZE_CAPS,
+  ROUTE_FILE_ACCEPT,
   routeLengthM,
   routesMatching,
   TRIP_FORM,
@@ -30,7 +32,8 @@ import {
 import { CurrentUserIdContext } from "../../CurrentUserIdContext";
 import { useRoutes, useStandaloneFiles } from "../../placeUtils";
 import { ErrorBanner, IconTile, Row, SearchField } from "../../ui";
-import { resolveMediaType } from "../media/mediaFiles";
+import { readRouteUpload } from "../media/mediaFiles";
+import { afterPaint } from "../sidebar/panels/wayImport";
 import {
   fetchMediaFile,
   routeGpxFile,
@@ -67,18 +70,21 @@ export default function TripWayPicker({
   const { routes } = useRoutes(true);
   const { files, loaded, error: loadError } = useStandaloneFiles(true);
 
-  const pickFile = (file: File | undefined) => {
-    if (!file) return;
-    if (resolveMediaType(file)?.category !== "track") {
-      setFileError(ADD_WAY.copy.notRouteFile);
-      return;
-    }
-    if (file.size > MEDIA_SIZE_CAPS.track) {
+  const pickFile = async (picked: File | undefined) => {
+    if (!picked) return;
+    if (picked.size > MEDIA_SIZE_CAPS.track) {
       setFileError(ADD_WAY.copy.tooLarge);
       return;
     }
     setFileError(null);
-    onPick({ name: file.name, load: async () => file });
+    try {
+      // Parsing blocks the page: let the closing file chooser draw first.
+      await afterPaint();
+      const { file } = await readRouteUpload(picked);
+      onPick({ name: file.name, load: async () => file });
+    } catch (err) {
+      setFileError(importFailureMessage(err, ADD_WAY.copy.failed));
+    }
   };
 
   const fileRow = addWayFileRow("web", "trip");
@@ -165,7 +171,7 @@ export default function TripWayPicker({
           <input
             ref={fileInput}
             type="file"
-            accept=".gpx,.kml"
+            accept={ROUTE_FILE_ACCEPT}
             className={classes.file}
             tabIndex={-1}
             aria-hidden
@@ -173,7 +179,7 @@ export default function TripWayPicker({
               const file = event.target.files?.[0];
               // Reset so choosing the same file again still fires.
               event.target.value = "";
-              pickFile(file);
+              void pickFile(file);
             }}
           />
         </>
