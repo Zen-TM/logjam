@@ -24,6 +24,7 @@ describe("the basemaps Logjam GPS offers", () => {
       "osm-cycle",
       "six-topo",
       "six-base",
+      "nsw-base",
       "six-imagery",
     ]);
     expect(defaultBasemap(["nsw"])).toBe("six-topo");

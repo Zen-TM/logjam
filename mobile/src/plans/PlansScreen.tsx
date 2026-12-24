@@ -362,7 +362,7 @@ export function PlansScreen({
     const cached = await readCachedPlan(plan.id).catch(() => null);
     const counts = cached
       ? tripPlanCounts(cached.plan)
-      : { places: 0, ways: 0 };
+      : { places: 0, ways: 0, files: 0 };
     if (!(await confirm(planDeleteConfirm(plan.name, counts)))) return;
     void write(
       plan,

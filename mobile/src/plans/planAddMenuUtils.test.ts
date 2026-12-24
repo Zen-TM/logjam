@@ -6,7 +6,7 @@ describe("planAddMenuView", () => {
   // Mutation: take the verbs from anything but `planItemAddMenu`, and the menu
   // lists the write-up, form or invite verbs, or loses an entry.
   it.each(["leader", "editor", "member"] as const)(
-    "gives a %s one Add a place or way button over the five item verbs, in order",
+    "gives a %s one Add a place, way or file button over the item verbs, in order",
     (role) => {
       const view = planAddMenuView(role, false)!;
       expect(view.label).toBe(PLAN_ITEM_ADD.label);

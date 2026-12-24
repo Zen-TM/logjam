@@ -1,8 +1,7 @@
 // A plan place's, way's or file's ⋯ (`planItemVerbs`, the declaration Logjam
 // Web's menu renders from), and the form behind Edit, as modes of one sheet
-// (mobile/DESIGN.md §4). Download is left out: a file opens in the viewer
-// from its row. Save a copy is the caller's sheet, opened once this one has
-// closed. Any refused write fetches the plan again and fails
+// (mobile/DESIGN.md §4). Save a copy is the caller's sheet, and Download the
+// system's folder picker: each opens once this one has closed. Any refused write fetches the plan again and fails
 // the save with the API's sentence over the form, which keeps what was typed
 // and shows the plan's value under a field the plan changed meanwhile
 // (`tripPlanInPlanNow`); an item gone from the plan closes the sheet.
@@ -19,6 +18,7 @@ import {
   mediaDisplayName,
   messageFromError,
   planItemDeleteConfirm,
+  planDocumentKind,
   planItemVerbs,
   pointBox,
   tripPlanAdoptTheirs,
@@ -29,6 +29,7 @@ import {
   TRIP_PLAN_PAGE,
   type ItemWords,
   type PlanItemVerbId,
+  type TripPlanFile,
   type TripPlanItem,
   type TripPlanRole,
   displayUnits,
@@ -69,6 +70,8 @@ export function PlanItemSheet({
   online,
   onClose,
   onSave,
+  onDownload,
+  onPhone,
   onInfo,
   onError,
 }: {
@@ -85,6 +88,10 @@ export function PlanItemSheet({
   onClose: () => void;
   /** Save a copy: the caller opens its sheet. */
   onSave: (item: TripPlanItem) => void;
+  /** Download: the caller writes the file to a folder the user picks. */
+  onDownload: (file: TripPlanFile) => void;
+  /** The file is on this phone, so Download needs no connection. */
+  onPhone: boolean;
   onInfo: (message: string) => void;
   onError: (message: string) => void;
 }) {
@@ -146,12 +153,20 @@ export function PlanItemSheet({
   // while this one is closing.
   const parked = useRef<(() => void) | null>(null);
 
+  const file = item?.kind === "media" ? item : null;
+  const isDocument =
+    file != null && planDocumentKind(file.item.mediaType) != null;
+  const runs = (id: PlanItemVerbId) => online || (id === "download" && onPhone);
   const verbs = item
     ? planItemVerbs(
         role,
-        { kind: item.kind, mine: item.addedBy?.id === me },
+        {
+          kind: item.kind,
+          mine: item.addedBy?.id === me,
+          mediaType: file?.item.mediaType,
+        },
         { archived },
-      ).filter((verb) => verb.id !== "download")
+      )
     : [];
 
   const confirmDelete = async (target: TripPlanItem) => {
@@ -174,6 +189,8 @@ export function PlanItemSheet({
   const run = (id: PlanItemVerbId, target: TripPlanItem) => {
     if (id === "edit") return setEditing(true);
     if (id === "save") parked.current = () => onSave(target);
+    if (id === "download" && target.kind === "media")
+      parked.current = () => onDownload(target);
     onClose();
     if (id === "delete") confirmDelete(target);
   };
@@ -236,7 +253,10 @@ export function PlanItemSheet({
       visible={item !== null}
       discard={
         dirty
-          ? abandonConfirm(item?.kind === "place" ? "place" : "way", false)
+          ? abandonConfirm(
+              item?.kind === "place" ? "place" : isDocument ? "file" : "way",
+              false,
+            )
           : null
       }
       onClose={back ?? onClose}
@@ -253,7 +273,9 @@ export function PlanItemSheet({
           : editing
             ? item?.kind === "place"
               ? copy.itemEditPlace
-              : copy.itemEditWay
+              : isDocument
+                ? copy.itemEditFile
+                : copy.itemEditWay
             : item
               ? itemTitle(item)
               : ""
@@ -288,8 +310,8 @@ export function PlanItemSheet({
                 icon={verb.icon}
                 hue={verb.danger ? theme.warning : undefined}
                 title={verb.label}
-                subtitle={online ? verb.disabledReason : OFFLINE}
-                disabled={!online || verb.disabledReason != null}
+                subtitle={runs(verb.id) ? verb.disabledReason : OFFLINE}
+                disabled={!runs(verb.id) || verb.disabledReason != null}
                 onPress={() => run(verb.id, item)}
               />
             </Fragment>

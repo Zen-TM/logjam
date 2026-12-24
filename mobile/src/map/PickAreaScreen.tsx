@@ -57,7 +57,7 @@ import { useBasemapAssets } from "./basemap/basemapAssets";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
 import { BAND_MARKERS, savedClipBeforeIds } from "./layerOrder";
 import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
-import { useShellStyle } from "./basemap/shellStyle";
+import { drawsNswStyle, useShellStyle } from "./basemap/shellStyle";
 import { PlacePinsLayer, toPlaceFeatureCollection } from "./PlacePinsLayer";
 import { readLastMapCamera } from "./lastCamera";
 import { readRegions } from "../regionsPreference";
@@ -128,10 +128,6 @@ export function PickAreaScreen({
   const [viewport, setViewport] = useState<FrameViewport | null>(null);
 
   const basemapAssets = useBasemapAssets();
-  const shellStyle = useShellStyle(
-    basemapAssets.localBaseUrl,
-    PROTOMAPS_FLAVOR,
-  );
 
   // Saved regions count here as they do everywhere else: a picker that needed
   // signal would be useless at the trailhead.
@@ -156,6 +152,11 @@ export function PickAreaScreen({
   const basemapResolved = useMemo(
     () => resolveMapSource({ kind: "basemap", basemapId, region }, ctx),
     [basemapId, region, ctx],
+  );
+  const shellStyle = useShellStyle(
+    basemapAssets.localBaseUrl,
+    PROTOMAPS_FLAVOR,
+    drawsNswStyle(basemapResolved),
   );
   // The pick's saved clips sit under its remote source, as on the map.
   const savedClipBefore = useMemo(

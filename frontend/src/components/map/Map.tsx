@@ -60,6 +60,7 @@ import {
   contourMinorFilter,
   contourSpecOf,
   nswContourStyle,
+  nswTerrainAnchor,
   layerIn,
   type Region,
   COVERAGE_HATCH_PIXEL_RATIO,
@@ -243,10 +244,10 @@ import {
 } from "./terrainRouter";
 import { messageFromError } from "../../errors/messageFromError";
 import { BASE_LAYERS } from "./baseLayers";
+import { baseTileFailed, baseTileLoaded } from "./basemapHealth";
+import { addNswBasemap, nswGlyphUrl, setNswVisibility } from "./nswBasemap";
 import {
   BASEMAP_CATALOG,
-  BASEMAP_FAIL_AFTER,
-  isServerFault,
   extentFromCentreAndSize,
   gaugeFeedOf,
   rgbaCssFromHex,
@@ -1153,6 +1154,10 @@ function Map({
       touchPitch: false, // pinch-rotate is enough for 3D; touch-pitch is a nuisance
       maxPitch: 0,
       attributionControl: false,
+      transformRequest: (url) => {
+        const nsw = nswGlyphUrl(url, window.location.origin);
+        return nsw ? { url: nsw } : undefined;
+      },
     });
 
     // Zoom, compass and locate are MapChrome's buttons over the map, driving it
@@ -1217,11 +1222,16 @@ function Map({
     // in place so MapLibre retries; one blip must not blacklist a healthy
     // overlay for the whole session.
     map.on("data", (event) => {
-      const { sourceId, tile } = event as { sourceId?: string; tile?: unknown };
-      if (tile && sourceId && baseFailsRef.current[sourceId]) {
-        baseFailsRef.current[sourceId] = 0;
-        onBasemapHealthRef.current?.(sourceId, false);
-      }
+      const { sourceId, tile } = event as {
+        sourceId?: unknown;
+        tile?: unknown;
+      };
+      if (tile)
+        baseTileLoaded(
+          baseFailsRef.current,
+          sourceId,
+          onBasemapHealthRef.current,
+        );
     });
     map.on("error", (event) => {
       const { sourceId } = event as { sourceId?: unknown };
@@ -1229,20 +1239,14 @@ function Map({
       // for a Terrain layer and for the 3D terrain source alike.
       if (isAbsentTerrainTile(event.error)) return;
       if (
-        typeof sourceId === "string" &&
-        BASE_LAYERS.some((layer) => layer.id === sourceId)
-      ) {
-        // A device with no signal is the offline notice's business, not an
-        // outage of this server.
-        const status = (event.error as { status?: number } | undefined)?.status;
-        if (navigator.onLine && isServerFault(status)) {
-          const fails = (baseFailsRef.current[sourceId] ?? 0) + 1;
-          baseFailsRef.current[sourceId] = fails;
-          if (fails >= BASEMAP_FAIL_AFTER)
-            onBasemapHealthRef.current?.(sourceId, true);
-        }
+        baseTileFailed(
+          baseFailsRef.current,
+          sourceId,
+          event.error,
+          onBasemapHealthRef.current,
+        )
+      )
         return;
-      }
       if (typeof sourceId !== "string" || !sourceId.startsWith("topo-src-")) {
         // Not ours — keep MapLibre's default behaviour of printing the error
         // (binding any "error" listener suppresses it otherwise).
@@ -1296,6 +1300,10 @@ function Map({
             window.location.origin,
           );
           addProtomapsBasemap(map, visibility, archive);
+          return;
+        }
+        if (layer.kind === "hosted-vector") {
+          addNswBasemap(map, visibility, window.location.origin);
           return;
         }
         map.addSource(layer.id, {
@@ -2869,6 +2877,10 @@ function Map({
         }
         return;
       }
+      if (layer.kind === "hosted-vector") {
+        setNswVisibility(map, visibility);
+        return;
+      }
       map.setLayoutProperty(layer.id, "visibility", visibility);
     });
   }, [activeLayerId, mapLoaded]);
@@ -2977,13 +2989,20 @@ function Map({
 
     // Skip if the layer set is unchanged (avoids flicker from
     // new array references with identical contents).
-    // Over the vector basemap the Terrain group goes inside it, under its roads
+    // Over a vector basemap the Terrain group goes inside it, under its roads
     // and labels (shared TERRAIN_BASEMAP_ANCHORS). Every other topo layer, and
     // the group over a raster basemap, stacks over the basemap, under the routes.
-    const inBasemap =
-      BASE_LAYERS.find((b) => b.id === activeLayerId)?.kind === "vector";
+    const kind = BASE_LAYERS.find((b) => b.id === activeLayerId)?.kind;
+    const anchorId =
+      kind === "vector"
+        ? (id: string) => PROTOMAPS_LAYER_PREFIX + id
+        : kind === "hosted-vector"
+          ? nswTerrainAnchor
+          : null;
     const topoKey =
-      layers.map((l) => `${l.id}:${l.pmtilesUrl}`).join("|") + "::" + inBasemap;
+      layers.map((l) => `${l.id}:${l.pmtilesUrl}`).join("|") +
+      "::" +
+      (anchorId ? kind : "over");
     if (topoKey === prevTopoKeyRef.current) return;
     prevTopoKeyRef.current = topoKey;
 
@@ -3309,7 +3328,7 @@ function Map({
       map,
       layers.map(({ id }) => ownedLayerIds(id)),
     );
-    if (inBasemap)
+    if (anchorId)
       moveTerrainIntoBasemap(
         map,
         Object.fromEntries(
@@ -3320,7 +3339,7 @@ function Map({
               .flatMap(({ id }) => ownedLayerIds(id)),
           ]),
         ) as Record<TerrainLayerKey, string[]>,
-        PROTOMAPS_LAYER_PREFIX,
+        anchorId,
       );
   }, [topoLayers, region, mapLoaded, activeLayerId]);
 

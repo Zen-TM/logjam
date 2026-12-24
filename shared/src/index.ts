@@ -106,6 +106,7 @@ export * from "./land.js";
 export * from "./fireHistory.js";
 export * from "./coverage.js";
 export * from "./terrain.js";
+export * from "./nswStyle.js";
 export * from "./demTiles.js";
 export * from "./demSlope.js";
 export * from "./snapToPath.js";
@@ -161,3 +162,5 @@ export {
 } from "./i18n.js";
 export type { Catalogue, Language, RichPart } from "./i18n.js";
 export * from "./reports.js";
+export * from "./photoMetadata.js";
+export * from "./planFiles.js";

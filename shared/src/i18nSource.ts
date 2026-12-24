@@ -289,6 +289,10 @@ export const DATA_LITERALS: Readonly<
       CREDIT,
     '&copy; State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to <a href="https://spatial.nsw.gov.au">spatial.nsw.gov.au</a>.':
       CREDIT,
+    "Base map © State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to spatial.nsw.gov.au. Map style changed by Logjam. CC BY 4.0.":
+      CREDIT,
+    '&copy; State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to <a href="https://spatial.nsw.gov.au">spatial.nsw.gov.au</a>. Map style changed by Logjam. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.':
+      CREDIT,
     "Base map © OpenStreetMap contributors (Protomaps build)": CREDIT,
     "Base map © OpenStreetMap contributors": CREDIT,
     "Base map © OpenTopoMap (CC-BY-SA), © OpenStreetMap contributors, SRTM":

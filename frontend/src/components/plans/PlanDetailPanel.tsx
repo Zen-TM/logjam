@@ -99,6 +99,7 @@ import PlanInvitePage from "./PlanInvitePage";
 import PlanItems from "./PlanItems";
 import PlanPlacePage from "./PlanPlacePage";
 import PlanAddCopyDialog from "./PlanAddCopyDialog";
+import PlanAddFilesDialog from "./PlanAddFilesDialog";
 import PlanNewPlaceDialog from "./PlanNewPlaceDialog";
 import { useWayImport } from "../sidebar/panels/useWayImport";
 import PlanTripLogPlacesDialog from "./PlanTripLogPlacesDialog";
@@ -254,6 +255,7 @@ export default function PlanDetailPanel({
     else if (viewingPlaceId != null) setViewingPlaceId(null);
     else closeFormPage();
   });
+  const [addingFiles, setAddingFiles] = useState(false);
   const [answering, setAnswering] = useState<string | null>(null);
   const [building, setBuilding] = useState<{ id: string | null } | null>(null);
 
@@ -364,6 +366,10 @@ export default function PlanDetailPanel({
       setTab("items");
       wayImport.openPicker();
     },
+    file: () => {
+      setTab("items");
+      setAddingFiles(true);
+    },
     form: () => {
       setTab("forms");
       setBuilding({ id: null });
@@ -443,7 +449,7 @@ export default function PlanDetailPanel({
       value: "items" as const,
       label: copy.viewItems,
       // A zero is left out (shared/DESIGN.md §11).
-      count: counts.places + counts.ways || undefined,
+      count: counts.places + counts.ways + counts.files || undefined,
     },
     {
       value: "forms" as const,
@@ -749,7 +755,7 @@ export default function PlanDetailPanel({
   const leaveCopy = planLeaveConfirm(plan.name);
   const mineCount = myUserId
     ? addedBy(plan, myUserId)
-    : { places: 0, ways: 0, bytes: 0 };
+    : { places: 0, ways: 0, files: 0, bytes: 0 };
   const sectionCopy =
     confirm?.kind === "section"
       ? planSectionDeleteConfirm(confirm.section.title)
@@ -828,6 +834,16 @@ export default function PlanDetailPanel({
         />
       )}
       {wayImport.input}
+      {addingFiles && (
+        <PlanAddFilesDialog
+          planId={plan.id}
+          onAdded={() => {
+            refetch();
+            onOwnChanged();
+          }}
+          onClose={() => setAddingFiles(false)}
+        />
+      )}
       {newPlaceAt && (
         <PlanNewPlaceDialog
           planId={plan.id}
@@ -967,7 +983,7 @@ export default function PlanDetailPanel({
           }
         }}
       >
-        {mineCount.places + mineCount.ways > 0 && (
+        {mineCount.places + mineCount.ways + mineCount.files > 0 && (
           <Checkbox
             label={planLeaveDeleteAddedLabel(
               mineCount,
