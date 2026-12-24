@@ -255,17 +255,16 @@ const asMap = (value: unknown) => (value ?? {}) as Record<string, unknown>;
 
 /**
  * Put back each field, and each attribute, that still holds what the import
- * wrote; one changed since is kept and counted (ADR 0037).
+ * wrote; one changed since is kept and added to `kept` (ADR 0037), once however
+ * many waypoints wrote to it.
  */
-async function takeBack({
-  placeId,
-  before,
-  wrote,
-}: PlaceRestore): Promise<number> {
+async function takeBack(
+  { placeId, before, wrote }: PlaceRestore,
+  kept: Set<string>,
+): Promise<void> {
   const stored = (await listMirrorPlaces()).find((p) => p.id === placeId);
-  if (!stored) return 0;
+  if (!stored) return;
   const fields: Record<string, unknown> = {};
-  let kept = 0;
   for (const [field, value] of Object.entries(wrote)) {
     const now = (stored as unknown as Record<string, unknown>)[field];
     if (field === "fieldValues") {
@@ -274,15 +273,16 @@ async function takeBack({
         const was = asMap(before[field])[key];
         if (same(written, was)) continue;
         if (same(asMap(now)[key], written)) patch[key] = was ?? null;
-        else if (!same(asMap(now)[key], was)) kept += 1;
+        else if (!same(asMap(now)[key], was))
+          kept.add(JSON.stringify([placeId, field, key]));
       }
       if (Object.keys(patch).length > 0)
         fields[field] = setFieldValues(now, patch);
     } else if (same(now, value)) fields[field] = before[field];
-    else if (!same(now, before[field])) kept += 1;
+    else if (!same(now, before[field]))
+      kept.add(JSON.stringify([placeId, field]));
   }
   if (Object.keys(fields).length > 0) await updatePlaceLocal(placeId, fields);
-  return kept;
 }
 
 /**
@@ -291,12 +291,12 @@ async function takeBack({
  * tried. Returns how many fields were kept because they changed since.
  */
 export async function undoImport(result: ImportResult): Promise<number> {
-  let kept = 0;
+  const kept = new Set<string>();
   const steps = [
     // Newest first, so a Place added to twice ends as it began.
-    ...[...result.restores].reverse().map((restore) => async () => {
-      kept += await takeBack(restore);
-    }),
+    ...[...result.restores]
+      .reverse()
+      .map((restore) => () => takeBack(restore, kept)),
     ...result.placeIds.map((id) => () => deletePlaceLocal(id)),
     ...result.ways.map((way) => () => deleteVectorImport(way.id)),
   ];
@@ -309,7 +309,7 @@ export async function undoImport(result: ImportResult): Promise<number> {
     }
   }
   if (failure) throw failure.error;
-  return kept;
+  return kept.size;
 }
 
 /** The toast line for an Undo that kept `kept` fields. */

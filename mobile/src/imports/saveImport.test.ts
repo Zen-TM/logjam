@@ -369,6 +369,24 @@ describe("a waypoint that is a Place already", () => {
     expect(await undoImport(result)).toBe(0);
     expect(mirror("bare")).toMatchObject({ notes: null, altNames: [] });
   });
+
+  // Mutation: count a kept field for each waypoint that wrote to it.
+  it("counts a field two waypoints added to once", async () => {
+    device.places = [stored("bare", "Anchor", MARKER)];
+    const result = await saveImport({
+      preview,
+      plan: { ways: [], places: [] },
+      placeTypeId: MARKER,
+      create: [],
+      same: [
+        { placeId: "bare", place: noted("Theirs", ["One"]) },
+        { placeId: "bare", place: noted("Theirs", ["Two"]) },
+      ],
+    });
+    Object.assign(mirror("bare"), { altNames: ["Edited"] });
+    expect(await undoImport(result)).toBe(1);
+    expect(mirror("bare")).toMatchObject({ notes: null, altNames: ["Edited"] });
+  });
 });
 
 describe("undoImport", () => {
