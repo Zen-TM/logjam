@@ -85,6 +85,44 @@ export function sourcesPatch(
     : { patch: { [SOURCES_FIELD_KEY]: cleaned.sources } };
 }
 
+/** A plan place's sources are clicked by other members, so they are capped. */
+export const PLAN_SOURCES_MAX = 50;
+export const PLAN_SOURCE_LABEL_MAX = 200;
+export const PLAN_SOURCE_URL_MAX = 2000;
+
+/**
+ * Why a plan place's source rows can't be saved, and the row it is on: the
+ * API's limits, checked by the form first. Unlabelled rows don't count, as
+ * `cleanSources` drops them.
+ */
+export function planSourcesError(
+  rows: readonly SourceRow[],
+): { error: string; index: number } | null {
+  let kept = 0;
+  for (const [index, row] of rows.entries()) {
+    const label = row.label.trim();
+    const url = row.url.trim();
+    if (url && !isHttpUrl(url))
+      return { error: PLACE_FORM.copy.sourceLinkInvalid, index };
+    if (label && ++kept > PLAN_SOURCES_MAX)
+      return {
+        error: t`A place can have up to ${PLAN_SOURCES_MAX} sources.`,
+        index,
+      };
+    if (label.length > PLAN_SOURCE_LABEL_MAX)
+      return {
+        error: t`A source's label can be up to ${PLAN_SOURCE_LABEL_MAX} characters.`,
+        index,
+      };
+    if (url.length > PLAN_SOURCE_URL_MAX)
+      return {
+        error: t`A source's link can be up to ${PLAN_SOURCE_URL_MAX} characters.`,
+        index,
+      };
+  }
+  return null;
+}
+
 /** A source row's delete button, named by its label, else its place in the list. */
 export const deleteSourceLabel = (row: SourceRow, index: number) =>
   t`Delete the source ${row.label || index + 1}`;

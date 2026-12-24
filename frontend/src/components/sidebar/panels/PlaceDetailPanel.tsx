@@ -78,6 +78,7 @@ import ShareDialog from "../../dialogs/ShareDialog";
 import { NoteBody } from "../../plans/WriteUpBody";
 import TripLogDialog from "../../dialogs/TripLogDialog";
 import ConfirmDialog from "../../dialogs/ConfirmDialog";
+import SourceRows from "./SourceRows";
 import PlaceRouteSection from "./PlaceRouteSection";
 import AddWayDialog from "../../dialogs/AddWayDialog";
 import type {
@@ -1020,21 +1021,7 @@ function PlaceDetailPanel({
             })}
             count={sources.length}
           />
-          {sources.map((source, index) => (
-            <Row
-              key={index}
-              leading={
-                <IconTile
-                  icon={source.linkable ? "openExternal" : "link"}
-                  hue="var(--color-neutral)"
-                />
-              }
-              title={source.label}
-              subtitle={source.linkable ? source.host : undefined}
-              href={source.linkable ? source.url : undefined}
-              external={source.linkable}
-            />
-          ))}
+          <SourceRows sources={sources} />
         </section>
       ) : null,
 

@@ -32,7 +32,6 @@ import {
   PLACE_PAGE,
   displayUnits,
   t,
-  deleteSourceLabel,
   placeEditChanges,
   touchedFieldValues,
   type PlaceFormValues,
@@ -69,6 +68,7 @@ import {
   ErrorBanner,
   FieldBeside,
 } from "../../ui";
+import SourceFields from "./SourceFields";
 import classes from "./PlaceDialog.module.css";
 
 /**
@@ -831,57 +831,15 @@ function PlaceDialog({
       </>
     ),
     sources: (
-      <>
-        <section className={classes.section}>
-          <SectionHeader title={PLACE_FORM.copy.sources} />
-          {sources.map((source, index) => (
-            <div key={index} className={classes.source}>
-              <TextField
-                label={PLACE_FORM.copy.sourceLabel}
-                className={classes.grow}
-                value={source.label}
-                onChange={(event) => {
-                  const next = [...sources];
-                  next[index] = { ...next[index], label: event.target.value };
-                  setSources(next);
-                }}
-              />
-              <TextField
-                label={PLACE_FORM.copy.sourceLink}
-                className={classes.grow}
-                value={source.url}
-                placeholder={PLACE_FORM.copy.sourceLinkPlaceholder}
-                error={
-                  sourceError?.index === index ? sourceError.message : null
-                }
-                onChange={(event) => {
-                  if (sourceError?.index === index) setSourceError(null);
-                  const next = [...sources];
-                  next[index] = { ...next[index], url: event.target.value };
-                  setSources(next);
-                }}
-              />
-              <IconButton
-                icon="delete"
-                label={deleteSourceLabel(source, index)}
-                tone="danger"
-                onClick={() => {
-                  setSourceError(null);
-                  setSources(sources.filter((_, other) => other !== index));
-                }}
-              />
-            </div>
-          ))}
-          <Button
-            compact
-            icon="add"
-            className={classes.addAttribute}
-            onClick={() => setSources([...sources, { label: "", url: "" }])}
-          >
-            {PLACE_FORM.copy.addSource}
-          </Button>
-        </section>
-      </>
+      <SourceFields
+        rows={sources}
+        problem={sourceError}
+        onChange={setSources}
+        onClearError={(index) => {
+          if (index === undefined || sourceError?.index === index)
+            setSourceError(null);
+        }}
+      />
     ),
     photos: (
       <>

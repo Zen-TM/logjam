@@ -14,7 +14,6 @@ import {
   ATTRIBUTE_NOUN,
   contractSectionKeys,
   placeFormDefs,
-  deleteSourceLabel,
   isValidLatitude,
   isValidLongitude,
   placeAttributesTitle,
@@ -75,7 +74,6 @@ import {
   ErrorBanner,
   Field,
   FormStack,
-  IconButton,
   Row,
   SectionHeader,
   ChipRail,
@@ -84,6 +82,7 @@ import {
   type ChipOption,
   Icon,
 } from "../ui";
+import { SourceFields } from "./SourceFields";
 
 /**
  * Add or edit a place — one sheet for both (DESIGN.md). The fields are
@@ -743,62 +742,15 @@ export function PlaceEditSheet({
       </>
     ),
     sources: (
-      <>
-        <SectionHeader title={PLACE_FORM.copy.sources} />
-        {sources.map((source, index) => (
-          // Rows have no identity of their own, and are only ever added at the
-          // end or removed, so the index is a stable key within an edit.
-          <FormStack key={index}>
-            <TextField
-              label={PLACE_FORM.copy.sourceLabel}
-              value={source.label}
-              autoCapitalize="sentences"
-              onChangeText={(label) =>
-                setSources((rows) =>
-                  rows.map((row, at) =>
-                    at === index ? { ...row, label } : row,
-                  ),
-                )
-              }
-              accessory={
-                <IconButton
-                  icon="delete"
-                  accessibilityLabel={deleteSourceLabel(source, index)}
-                  color={theme.warning}
-                  onPress={() => {
-                    setSourceError(null);
-                    setSources((rows) => rows.filter((_, at) => at !== index));
-                  }}
-                />
-              }
-            />
-            <TextField
-              label={PLACE_FORM.copy.sourceLink}
-              value={source.url}
-              placeholder={PLACE_FORM.copy.sourceLinkPlaceholder}
-              keyboardType="url"
-              autoCapitalize="none"
-              autoCorrect={false}
-              error={sourceError?.index === index ? sourceError.message : null}
-              onChangeText={(url) => {
-                if (sourceError?.index === index) setSourceError(null);
-                setSources((rows) =>
-                  rows.map((row, at) => (at === index ? { ...row, url } : row)),
-                );
-              }}
-            />
-          </FormStack>
-        ))}
-        <Button
-          compact
-          variant="outlineAccent"
-          icon="add"
-          label={PLACE_FORM.copy.addSource}
-          onPress={() =>
-            setSources((rows) => [...rows, { label: "", url: "" }])
-          }
-        />
-      </>
+      <SourceFields
+        rows={sources}
+        error={sourceError}
+        onChange={setSources}
+        onClearError={(index) => {
+          if (index === undefined || sourceError?.index === index)
+            setSourceError(null);
+        }}
+      />
     ),
   };
 

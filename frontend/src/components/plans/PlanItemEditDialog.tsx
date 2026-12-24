@@ -11,10 +11,13 @@ import {
   formatFieldValue,
   itemFieldDefs,
   itemPatch,
+  itemSourcesError,
   itemWordGroups,
   itemWords,
   pointBox,
   sameValue,
+  sourcesLine,
+  sourceWords,
   TRIP_PLAN_PAGE,
   tripPlanAdoptTheirs,
   tripPlanInPlanNow,
@@ -23,6 +26,7 @@ import {
   type ItemWords,
   type TripPlanItem,
   t,
+  wordSources,
 } from "@logjam/shared";
 import {
   Button,
@@ -34,6 +38,7 @@ import {
 import { messageFromError } from "../../errors/messageFromError";
 import { ApiError } from "../../errors/ApiError";
 import { patchPlanItem } from "../../plansApi";
+import SourceFields from "../dialogs/SourceFields";
 import { wayNameError } from "../sidebar/panels/waysModel";
 import PlanPlaceFields from "./PlanPlaceFields";
 import { placeDetailsInvalid } from "./placeDetailsInvalid";
@@ -109,12 +114,13 @@ export default function PlanItemEditDialog({
   };
 
   const detailsInvalid = place != null && placeDetailsInvalid(values, defs);
+  const sourcesError = place ? itemSourcesError(values, itemWords(seen)) : null;
 
   async function submit() {
     if (!item) return setError(copy.itemGone);
     setAsked(true);
     if (openedItem.kind === "route" && wayNameError(values.name, true)) return;
-    if (place && detailsInvalid) return;
+    if (place && (detailsInvalid || sourcesError)) return;
     const patch = itemPatch(seen, values, defs);
     if (!patch) return onClose();
     setBusy(true);
@@ -180,6 +186,23 @@ export default function PlanItemEditDialog({
                 set={set}
                 reference={reference}
                 theirsHint={theirsHint}
+              />
+              <SourceFields
+                rows={wordSources(values)}
+                problem={
+                  asked && sourcesError
+                    ? {
+                        index: sourcesError.index,
+                        message: sourcesError.error,
+                      }
+                    : null
+                }
+                hint={
+                  theirs("sources") != null && current
+                    ? tripPlanInPlanNow(sourcesLine(current))
+                    : undefined
+                }
+                onChange={(rows) => set(sourceWords(rows))}
               />
               {place && tripPlanSetAsideRows(place).length > 0 && (
                 <section className={classes.form}>
