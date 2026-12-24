@@ -50,6 +50,7 @@ export function usePlacePicker({
   currentPlaceId = null,
   ignoreRouteId = null,
   onUnlink,
+  prepare,
   attach,
   onDone,
   onError,
@@ -64,6 +65,8 @@ export function usePlacePicker({
   ignoreRouteId?: string | null;
   /** Offered as the first row when the asset is already linked somewhere. */
   onUnlink?: () => Promise<unknown>;
+  /** `fillRouteSlot`'s `prepare`. */
+  prepare?: () => Promise<unknown>;
   /** Write the new way into this place. The caller says what happened. */
   attach: (
     placeId: string,
@@ -133,6 +136,9 @@ export function usePlacePicker({
           placeName,
           source,
           occupant,
+          // A route's move is its own row, "Change linked place".
+          movedFrom: source === "route" ? undefined : linkedPlace?.name,
+          prepare,
           write: (replaces) => attach(placeId, placeName, replaces),
         }).then((filled) => {
           if (filled) onDone();

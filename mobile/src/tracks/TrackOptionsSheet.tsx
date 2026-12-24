@@ -191,6 +191,7 @@ export function TrackOptionsSheet({
     active: attaching,
     currentPlaceId:
       trackFiles.find((file) => file.id === track?.mediaId)?.linkedId ?? null,
+    prepare: actions?.prepareAttach,
     attach: async (placeId, _placeName, replaces) => {
       if (!actions?.attachToPlace)
         throw new Error("This recording has no line to link.");

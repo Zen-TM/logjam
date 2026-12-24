@@ -296,6 +296,7 @@ export function AddWaySheet({
       write: (placeId: string, replaces?: string) => Promise<string>,
       discard?: () => Promise<void>,
       copy?: TripCopy,
+      prepare?: () => Promise<unknown>,
     ) => {
       if (placeId === null) {
         onStage?.({ label, write: (id) => write(id), discard, copy });
@@ -311,6 +312,7 @@ export function AddWaySheet({
         placeName,
         source,
         occupant: routeSlotOccupant(placeId, routes.data ?? [], media),
+        prepare,
         write: (replaces) =>
           write(placeId, replaces).then((said) => {
             message = said;
@@ -690,6 +692,7 @@ export function AddWaySheet({
                             },
                         undefined,
                         copy,
+                        forTrip ? undefined : trackActions(track).prepareAttach,
                       )
                     }
                   />

@@ -171,6 +171,28 @@ export function routeSlotDisplaceConfirm(
 }
 
 /**
+ * Asked before a file is moved off the place it is on (`fromName`) onto another,
+ * in place of the displace confirm so a taken target is asked about once.
+ */
+export function routeMoveConfirm(
+  platform: ContractPlatform,
+  placeName: string,
+  incumbent: RouteSlotIncumbent | null,
+  fromName: string,
+): ConfirmCopy {
+  const left = t`${fromName} will have no route.`;
+  const displace = routeSlotDisplaceConfirm(platform, placeName, incumbent);
+  return displace
+    ? { ...displace, confirmBody: `${displace.confirmBody} ${left}` }
+    : {
+        confirmTitle: t`Move it from ${fromName}?`,
+        confirmBody: left,
+        confirmLabel: t`Move`,
+        tone: "filled",
+      };
+}
+
+/**
  * The new way was written and the incumbent could not be removed afterwards:
  * the place holds both, and "couldn't set that" would be untrue.
  */

@@ -23,6 +23,7 @@ import {
   IMPORT_TO_PLACE_PROMISE,
   mediaCategory,
   mediaDisplayName,
+  routeMoveConfirm,
   routeSlotDisplaceConfirm as sharedDisplaceConfirm,
   type ConfirmCopy,
   type WaySource,
@@ -103,19 +104,25 @@ export function routeSlotOccupant(
  * not chosen a file yet at the moment this is asked, and a sentence that can
  * only sometimes name the replacement is a sentence that reads differently
  * depending on how you got here.
+ *
+ * `movedFrom` is the place an import or recording is being taken off, which is
+ * asked about even when the slot is free.
  */
 export function routeSlotDisplaceConfirm(
   placeName: string,
   occupant: RouteSlotOccupant,
+  movedFrom?: string,
 ): ConfirmCopy | null {
-  if (!occupant) return null;
-  return sharedDisplaceConfirm("gps", placeName, {
+  const incumbent = occupant && {
     kind: occupantKind(occupant),
     name:
       occupant.kind === "route"
         ? occupant.name
         : mediaDisplayName(occupant.media),
-  });
+  };
+  return movedFrom === undefined
+    ? sharedDisplaceConfirm("gps", placeName, incumbent)
+    : routeMoveConfirm("gps", placeName, incumbent, movedFrom);
 }
 
 /**

@@ -37,15 +37,23 @@ export async function fillRouteSlot({
   placeName,
   source,
   occupant,
+  movedFrom,
+  prepare,
   write,
 }: {
   placeName: string;
   source: WaySource;
   occupant: RouteSlotOccupant;
+  /** The place the incoming file is on now, when it is being moved. */
+  movedFrom?: string;
+  /** What the write needs that can fail on its own (registering a recording's
+   *  file): done before anything is displaced. */
+  prepare?: () => Promise<unknown>;
   write: (replaces?: string) => Promise<unknown>;
 }): Promise<boolean> {
-  const displace = routeSlotDisplaceConfirm(placeName, occupant);
+  const displace = routeSlotDisplaceConfirm(placeName, occupant, movedFrom);
   if (displace && !(await confirm(displace))) return false;
+  await prepare?.();
 
   const writes = waySourceWrites(source);
   const replaces = replacedUploadId(
@@ -72,8 +80,18 @@ export async function fillRouteSlot({
                 linkStandaloneMediaLocal(occupant.media.id, null)
       : null;
 
-  if (remove && removeOccupantFirst(writes, occupant)) await remove();
-  await write(replaces);
+  if (remove && removeOccupantFirst(writes, occupant)) {
+    await remove();
+    await write(replaces).catch(async (err: unknown) => {
+      // Only a file is removed first, and it was only unlinked: put it back.
+      if (occupant?.kind === "file")
+        await linkStandaloneMediaLocal(
+          occupant.media.id,
+          occupant.media.linkedId,
+        ).catch(console.error);
+      throw err;
+    });
+  } else await write(replaces);
   if (remove && !removeOccupantFirst(writes, occupant)) {
     // The new way is in: say that, not that nothing happened.
     await remove().catch((err: unknown) => {

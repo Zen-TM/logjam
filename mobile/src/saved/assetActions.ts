@@ -85,7 +85,10 @@ import {
   syncedTrackSource,
   type TripTrackSource,
 } from "../tracks/tripTrackSource";
-import { linkRecordingToPlace } from "../tracks/trackBackup";
+import {
+  ensureRecordingFile,
+  linkRecordingToPlace,
+} from "../tracks/trackBackup";
 import { bboxOfPoints, type Bbox } from "./bboxOfPoints";
 // Narrow imports rather than the namespace: this module is pure descriptors
 // and the only filesystem work in it is the track scratch file below.
@@ -218,6 +221,8 @@ export type AssetActions = {
    * without duplicating the underlying file.
    */
   attachToPlace?: (placeId: string, replaces?: string) => Promise<unknown>;
+  /** What `attachToPlace` needs first: a recording's file, registered. */
+  prepareAttach?: () => Promise<unknown>;
   /**
    * Present on a track that can be attached to a trip: "Log a trip" opens the
    * trip form on the track's day, and the track goes with the trip. The track
@@ -541,6 +546,7 @@ export function trackActions(
     // SEPARATE, editable route.
     ...(track.pointCount >= MIN_ROUTE_POINTS
       ? {
+          prepareAttach: () => ensureRecordingFile(track.id),
           attachToPlace: (placeId: string, replaces?: string) =>
             linkRecordingToPlace(track.id, placeId, replaces),
           createRouteFrom: async () => {

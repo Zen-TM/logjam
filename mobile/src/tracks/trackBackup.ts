@@ -29,6 +29,7 @@ import {
   createStandaloneMediaLocal,
   deleteMediaLocal,
   linkStandaloneMediaLocal,
+  queuedLinkReplaces,
 } from "../sync/mediaUpload";
 import { getMediaById } from "../sync/mirrorStore";
 import {
@@ -145,10 +146,15 @@ export async function backUpFinishedTrack(
     const superseded =
       track.mediaId === null ? null : await getMediaById(track.mediaId);
     if (superseded) {
+      const placeId =
+        superseded.linkedType === "place" ? superseded.linkedId : null;
+      // An unsent link's upload-to-replace is still on the place.
+      const replaces = placeId
+        ? await queuedLinkReplaces(superseded.id, placeId)
+        : undefined;
       await deleteMediaLocal(superseded);
       // After the delete: the API refuses a second track on a place.
-      if (superseded.linkedType === "place" && superseded.linkedId)
-        await linkStandaloneMediaLocal(mediaId, superseded.linkedId);
+      if (placeId) await linkStandaloneMediaLocal(mediaId, placeId, replaces);
     }
     await updateTrack(track.id, { mediaId });
     return mediaId;
@@ -181,16 +187,8 @@ export async function retryTrackBackup(
   return backUpFinishedTrack(track, await listTrackPoints(trackId));
 }
 
-/**
- * Make a recording's account file a place's route, registering the file first
- * where the recording has none. A local write: the link waits in the outbox for
- * the upload (`flush.ts`, `isLinkPending`).
- */
-export async function linkRecordingToPlace(
-  trackId: string,
-  placeId: string,
-  replaces?: string,
-): Promise<void> {
+/** A recording's account file, registered now where it has none. */
+export async function ensureRecordingFile(trackId: string): Promise<string> {
   // Read now: the caller's copy of the row may predate the backup.
   const known = (await getTrack(trackId))?.mediaId;
   const mediaId =
@@ -198,7 +196,23 @@ export async function linkRecordingToPlace(
       ? known
       : await retryTrackBackup(trackId);
   if (!mediaId) throw new Error("This recording has nothing to link");
-  await linkStandaloneMediaLocal(mediaId, placeId, replaces);
+  return mediaId;
+}
+
+/**
+ * Make a recording's account file a place's route. A local write: the link
+ * waits in the outbox for the upload (`flush.ts`, `isLinkPending`).
+ */
+export async function linkRecordingToPlace(
+  trackId: string,
+  placeId: string,
+  replaces?: string,
+): Promise<void> {
+  await linkStandaloneMediaLocal(
+    await ensureRecordingFile(trackId),
+    placeId,
+    replaces,
+  );
 }
 
 /**

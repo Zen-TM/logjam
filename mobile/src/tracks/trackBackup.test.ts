@@ -29,12 +29,17 @@ vi.mock("expo-file-system/legacy", () => ({
 const createStandaloneMediaLocal = vi.fn(async () => "media-1");
 const deleteMediaLocal = vi.fn(async () => {});
 const linkStandaloneMediaLocal = vi.fn(async () => {});
+const queuedLinkReplaces = vi.fn(
+  async (): Promise<string | undefined> => undefined,
+);
 vi.mock("../sync/mediaUpload", () => ({
   createStandaloneMediaLocal: (...args: unknown[]) =>
     createStandaloneMediaLocal(...(args as [])),
   deleteMediaLocal: (...args: unknown[]) => deleteMediaLocal(...(args as [])),
   linkStandaloneMediaLocal: (...args: unknown[]) =>
     linkStandaloneMediaLocal(...(args as [])),
+  queuedLinkReplaces: (...args: unknown[]) =>
+    queuedLinkReplaces(...(args as [])),
 }));
 
 type FileRow = { id: string; linkedType?: string; linkedId?: string };
@@ -226,9 +231,32 @@ describe("backing a finished recording up", () => {
     expect(linkStandaloneMediaLocal).toHaveBeenCalledExactlyOnceWith(
       "media-2",
       "place-1",
+      undefined,
     );
     expect(deleteMediaLocal.mock.invocationCallOrder[0]).toBeLessThan(
       linkStandaloneMediaLocal.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  // The first link has not been sent, so the upload it replaces is still on
+  // the place and the API would refuse a second track. Mutation: drop
+  // `queuedLinkReplaces` from the re-link.
+  it("carries over what the unsent link was to replace", async () => {
+    createStandaloneMediaLocal.mockResolvedValue("media-2");
+    getMediaById.mockResolvedValueOnce({
+      id: "media-0",
+      linkedType: "place",
+      linkedId: "place-1",
+    });
+    queuedLinkReplaces.mockResolvedValueOnce("upload-1");
+
+    await backUpFinishedTrack(finishedTrack({ mediaId: "media-0" }), points());
+
+    expect(queuedLinkReplaces).toHaveBeenCalledWith("media-0", "place-1");
+    expect(linkStandaloneMediaLocal).toHaveBeenCalledExactlyOnceWith(
+      "media-2",
+      "place-1",
+      "upload-1",
     );
   });
 });
