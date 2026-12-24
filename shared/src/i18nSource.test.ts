@@ -380,7 +380,7 @@ describe("bareCopyIn", () => {
   it("reads the words under an id-keyed map's hyphenated key", () => {
     expect(
       bare(
-        'const a = { "six-base": "Base Map", "new-attr": "New custom attribute" };',
+        'const a = { "six-topo": "Base Map", "new-attr": "New custom attribute" };',
       ),
     ).toEqual(["Base Map", "New custom attribute"]);
   });

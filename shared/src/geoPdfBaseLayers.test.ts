@@ -79,7 +79,6 @@ describe("the bases a GeoPDF may print", () => {
       "nsw-base",
       "osm-topo",
       "protomaps",
-      "six-base",
       "six-imagery",
       "six-topo",
     ]);
