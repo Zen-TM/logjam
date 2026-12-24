@@ -9,6 +9,7 @@ import {
   computeZoom,
   geoPdfBaseTileZoom,
   geoPdfMaxNativeZoom,
+  NSW_STYLE,
   TARGET_DPI,
   type SharpenedOverlay,
   type TerrainArchive,
@@ -102,6 +103,63 @@ export function vectorBasemap(
       g.nativeW,
       g.nativeH,
     ),
+  };
+}
+
+/** Whether the base layer is a provider's own vector tiles, drawn here. */
+export const isHostedBase = (config: GeoPdfRenderInput["config"]): boolean =>
+  BASEMAP_CATALOG.some(
+    (e) => e.id === config.baseLayer && e.kind === "hosted-vector",
+  );
+
+/**
+ * The finest scale denominator whose sheet still draws the NSW map's walking
+ * tracks, which only its z16 tiles hold. 1:25 000 is the state's own bushwalking
+ * sheet, and a track's dashes there are about 1 mm wide; past it an A0 sheet
+ * would also ask the server for thousands of tiles. Guard:
+ * e2e/geopdf-render.spec.ts ("reads its z16 tiles").
+ */
+export const NSW_TRACKS_MAX_SCALE = 25_000;
+
+/**
+ * The tiles the NSW Base Map is read from, or null for any other base: the
+ * main source overzoomed past its deepest zoom, and the detail source on a
+ * sheet fine enough to draw it. No prefetch: a third party's tiles are read
+ * only when a print is asked for.
+ */
+export function hostedBasemap(
+  config: GeoPdfRenderInput["config"],
+  g: PrintGeometry,
+) {
+  if (!isHostedBase(config)) return null;
+  const { north, south, east, west } = config.extent;
+  const styleZoom = displayZoomForScale(config.scale, g.centreLat);
+  const read = (id: string) => {
+    const source = NSW_STYLE.sources[id]!;
+    const zoom = Math.max(
+      source.minzoom,
+      Math.min(Math.floor(styleZoom), source.maxzoom),
+    );
+    return {
+      urlTemplate: source.tiles[0]!,
+      transform: computeTileToMapTransform(
+        zoom,
+        north,
+        south,
+        east,
+        west,
+        g.nativeW,
+        g.nativeH,
+      ),
+    };
+  };
+  return {
+    styleZoom,
+    main: read(NSW_STYLE.sourceId),
+    detail:
+      config.scale <= NSW_TRACKS_MAX_SCALE
+        ? read(`${NSW_STYLE.sourceId}-detail`)
+        : null,
   };
 }
 

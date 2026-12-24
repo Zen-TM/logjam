@@ -56,6 +56,9 @@ const THIRD_PARTY_LIMITS: Record<string, number> = {
   // them cut off "excessive use" and set no number that we could read; the
   // default for a silent policy, in line with the live map's browser pool.
   "maps.six.nsw.gov.au": HOST_LIMITS.other,
+  // The NSW Base Map's vector tiles. The portal terms (CC BY 4.0) set no
+  // number; the same default for a silent policy.
+  "portal.spatial.nsw.gov.au": HOST_LIMITS.other,
 };
 
 /** The host class a URL belongs to: what the limit is counted over. */
@@ -472,6 +475,28 @@ export class TileFetcher {
         try {
           const res = await fetchBytes(url, this.signal);
           return res.status === 200 ? res.bytes : null;
+        } catch {
+          if (this.signal.aborted) throw aborted();
+          return null;
+        }
+      },
+    );
+  }
+
+  /**
+   * A vector tile over HTTP: its bytes, "empty" where the server says it holds
+   * nothing there (204, or 404), null where the read failed.
+   */
+  vector(url: string, priority: number): Promise<TileBytes | "empty"> {
+    return this.scheduler.run(
+      hostClassOf(url, this.origin),
+      priority,
+      async () => {
+        try {
+          const res = await fetchBytes(url, this.signal);
+          if (res.status === 204 || res.status === 404) return "empty";
+          if (res.status !== 200) return null;
+          return res.bytes.byteLength > 0 ? res.bytes : "empty";
         } catch {
           if (this.signal.aborted) throw aborted();
           return null;

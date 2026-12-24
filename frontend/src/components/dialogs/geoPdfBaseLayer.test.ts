@@ -40,6 +40,7 @@ describe("the base layers a sheet can be printed from", () => {
       "osm-topo",
       "six-topo",
       "six-base",
+      "nsw-base",
       "six-imagery",
     ]);
     for (const box of [NZ, UTAH, OCEAN]) {
@@ -55,6 +56,7 @@ describe("the base layers a sheet can be printed from", () => {
       "osm-topo",
       "six-topo",
       "six-base",
+      "nsw-base",
       "six-imagery",
     ]);
   });

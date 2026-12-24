@@ -112,8 +112,8 @@ type BasemapOffline =
  * "raster" = XYZ tile provider. "vector" = self-hosted PMTiles, read from the
  * archive of the region in view (`vectorIn`; the mobile resolver prefixes the
  * CDN base URL), so the entry names no file of its own. Web BASE_LAYERS keeps
- * both; the GeoPDF renderer draws a vector entry from its archive with
- * `frontend/src/geoPdf/draw/basemap.ts`.
+ * both; the GeoPDF renderer draws a vector entry from its archive, and a
+ * hosted-vector one from its server, with `frontend/src/geoPdf/draw/basemap.ts`.
  */
 type BasemapSource =
   | { kind: "vector" }
@@ -301,7 +301,9 @@ export const BASEMAP_CATALOG: BasemapCatalogEntry[] = [
     attributionHtml:
       '&copy; State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to <a href="https://spatial.nsw.gov.au">spatial.nsw.gov.au</a>. Map style changed by Logjam. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.',
     offlineCapable: false,
-    printable: false,
+    // CC BY 4.0 allows the sheet. A print reads the tiles of its own page, 6 at
+    // a time and never prefetched (geoPdf/tiles.ts).
+    printable: true,
   },
   {
     id: "six-imagery",
