@@ -64,8 +64,8 @@ describe("the base layers a sheet can be printed from", () => {
 });
 
 describe("why a basemap the map offers is not listed", () => {
-  // Mutation: name every unprintable basemap, and the NSW Base Map is said to
-  // be refused by a policy it does not have, over New Zealand too.
+  // Mutation: drop the `VALID_GEOPDF_BASE_LAYERS` test, and every map is said to
+  // be refused.
   it("names the maps a policy forbids, of those the ground offers", () => {
     for (const box of [KATOOMBA, NZ, null]) {
       expect(unprintableNote(box)).toBe(

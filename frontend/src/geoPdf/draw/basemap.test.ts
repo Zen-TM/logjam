@@ -322,16 +322,22 @@ describe("the NSW style", () => {
     geometry: line(100, 3000, 3900, 3000),
     tags: { _symbol: 8 },
   };
-  const draw = (detail: boolean) => {
+  const bridge: Feature = {
+    layer: "RoadSegment Bridge",
+    type: 2,
+    geometry: line(100, 3500, 3900, 3500),
+    tags: { _symbol: 5 },
+  };
+  const draw = (detail: boolean, zoom = 14) => {
     const drawing = buildBasemap(
       [tile([creek, ...cliff, track])],
       transform,
-      14,
+      zoom,
       1,
       { width: SIZE, height: SIZE },
       recorder().ctx,
       nswPrintStyle(sprite),
-      detail ? { tiles: [tile([track])], transform } : undefined,
+      detail ? { tiles: [tile([track, bridge])], transform } : undefined,
     );
     const { ctx, drawn } = recorder();
     for (let band = 0; band < BASEMAP_BANDS; band++)
@@ -360,6 +366,18 @@ describe("the NSW style", () => {
       ).length;
     expect(strokes(false)).toBe(0);
     expect(strokes(true)).toBeGreaterThan(0);
+  });
+
+  // Mutation: drop the `WALKING_TRACK` test, and a bridge 21 px wide is drawn
+  // over a road 5 px wide.
+  it("leaves the detail tiles' road bridges to the zoom they are sized for", () => {
+    const strokes = (detail: boolean, zoom: number) =>
+      draw(detail, zoom).filter((d) => d.op === "stroke").length;
+    const tracksAlone = draw(true, 14).filter(
+      (d) => d.op === "stroke" && d.style === "rgba(163,157,147,1)",
+    ).length;
+    expect(strokes(true, 14)).toBe(strokes(false, 14) + tracksAlone);
+    expect(strokes(true, 16)).toBeGreaterThan(strokes(false, 16) + tracksAlone);
   });
 });
 
