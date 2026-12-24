@@ -47,4 +47,15 @@ describe("a file another app opens", () => {
     expect(handler).toContain("await withIncomingFile(");
     expect(handler).not.toMatch(/FileSystem\./);
   });
+
+  // Mutation: drop either half, and a file opened over another tab or page
+  // leaves an invisible sheet that takes every touch.
+  it("brings the map to the front first", () => {
+    const front = handler.indexOf("onIncomingFile();");
+    expect(front).toBeGreaterThan(-1);
+    expect(front).toBeLessThan(handler.indexOf("await "));
+    expect(source("AppShell.tsx")).toMatch(
+      /onIncomingFile=\{\(\) => \{\s*navigation\.popTo\("MapView"\);\s*navigation\.getParent\(\)\?\.navigate\("Map"\);/,
+    );
+  });
 });
