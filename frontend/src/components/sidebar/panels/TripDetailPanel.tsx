@@ -450,6 +450,7 @@ function TripDetailPanel({
           onClose={() => {
             setEditing(false);
             // The form adds and removes files at once, saved or not.
+            setMediaLoading(true);
             loadMedia(trip.id);
           }}
           onSaved={(saved) => {

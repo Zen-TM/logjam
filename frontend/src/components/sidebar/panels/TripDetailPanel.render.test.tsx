@@ -267,7 +267,11 @@ describe("the trip panel's Add a way", () => {
       screen.getByRole("menuitem", { name: /Edit/, hidden: true }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Close the form" }));
+    // Mutation: drop `setMediaLoading(true)` there, and a way just added can be
+    // picked again until the answer comes.
+    screen.getByText("Loading files…");
     await act(async () => {});
+    expect(screen.queryByText("Loading files…")).toBeNull();
     expect(vi.mocked(getTripLog).mock.calls.length).toBe(reads + 1);
   });
 
