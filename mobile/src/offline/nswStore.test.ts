@@ -3,7 +3,15 @@
 // the phone's does.
 import { existsSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { MapArtifact } from "../map/sourceResolver";
 
@@ -96,6 +104,8 @@ beforeEach(async () => {
   store = await import("./nswStore");
   for (const file of readdirSync(h.dir)) rmSync(`${h.dir}${file}`);
 });
+// A store's sweep timer is real, and would delete a later test's files.
+afterEach(() => store.stopNswStoreForWipe());
 afterAll(() => rmSync(h.dir, { recursive: true, force: true }));
 
 describe("the merged NSW file", () => {
@@ -140,6 +150,7 @@ describe("the merged NSW file", () => {
   it("goes straight to a merged file already on disk", async () => {
     const saves = [save("a", "1", { 1: 1 }), save("b", "2", { 2: 2 })];
     await store.requestNswStore(saves);
+    await store.stopNswStoreForWipe();
     vi.resetModules();
     store = await import("./nswStore");
     const published: (string | null)[] = [];
