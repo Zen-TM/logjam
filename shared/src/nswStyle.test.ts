@@ -22,7 +22,8 @@ const { layers } = NSW_STYLE;
 const index = (id: string) => layers.findIndex((layer) => layer.id === id);
 
 // Mutation that turns it red: delete a font range or a sprite entry from
-// frontend/public/nsw-map, or have the generator leave a layer out of `nsw-`.
+// frontend/public/nsw-map, have the generator leave a layer out of `nsw-`, or
+// take 8 out of its DETAIL_ONLY.
 describe("the NSW style", () => {
   it("is the source of the catalogue's hosted-vector entry", () => {
     expect(
@@ -30,17 +31,34 @@ describe("the NSW style", () => {
         (e) => e.id,
       ),
     ).toEqual([NSW_STYLE.sourceId]);
-    expect(NSW_STYLE.source.maxzoom).toBe(15);
+    // Past 15 most bush tiles are empty, so more would blank the map there.
+    expect(NSW_STYLE.sources[NSW_STYLE.sourceId]?.maxzoom).toBe(15);
   });
 
-  it("holds the layers, each namespaced and on its one source", () => {
+  it("holds the layers, each namespaced and on one of its sources", () => {
     // 417 when written: a generator that drops half the map must not pass.
     expect(layers.length).toBeGreaterThanOrEqual(380);
     expect(new Set(layers.map((l) => l.id)).size).toBe(layers.length);
     for (const layer of layers) {
       expect(layer.id.startsWith("nsw-")).toBe(true);
       if (layer.type !== "background")
-        expect(layer.source).toBe(NSW_STYLE.sourceId);
+        expect(Object.keys(NSW_STYLE.sources)).toContain(layer.source);
+    }
+  });
+
+  it("draws walking tracks from the z16 tiles, which alone hold them", () => {
+    const paths = layers.filter(
+      (l) =>
+        l["source-layer"] === "RoadAgg_M" &&
+        JSON.stringify(l.filter) === '["==","_symbol",8]',
+    );
+    expect(paths.length).toBeGreaterThan(0);
+    for (const path of paths) {
+      expect(path.minzoom).toBe(16);
+      expect(NSW_STYLE.sources[path.source as string]).toMatchObject({
+        minzoom: 16,
+        maxzoom: 16,
+      });
     }
   });
 

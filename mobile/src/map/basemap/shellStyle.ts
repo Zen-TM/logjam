@@ -75,7 +75,7 @@ export function buildShellStyle(
   const sprite = `${base}/sprites/v4/${flavor}`;
   return {
     version: 8,
-    sources: nsw ? { [NSW_STYLE.sourceId]: NSW_STYLE.source } : {},
+    sources: nsw ? NSW_STYLE.sources : {},
     layers: [
       // A background layer so the style is never empty. It is the PAGE colour,
       // and it has to be the same colour the offline shade washes with: where

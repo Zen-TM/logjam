@@ -37,7 +37,7 @@ function probeUrl(id: BasemapId): string {
     entry?.kind === "raster"
       ? entry.urlTemplate
       : entry?.kind === "hosted-vector"
-        ? NSW_STYLE.source.tiles[0]
+        ? NSW_STYLE.sources[NSW_STYLE.sourceId]!.tiles[0]
         : undefined;
   if (template === undefined) throw new Error(`Unknown basemap id: ${id}`);
   return template

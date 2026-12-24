@@ -10,7 +10,10 @@ import {
 import nswThumb from "./nswThumb.png";
 
 /** The Katoomba tile the pictures are of: a hosted-vector server's probe. */
-const NSW_PROBE = NSW_STYLE.source.tiles[0]!.replace("{z}", "13")
+const NSW_PROBE = NSW_STYLE.sources[NSW_STYLE.sourceId]!.tiles[0]!.replace(
+  "{z}",
+  "13",
+)
   .replace("{x}", "7516")
   .replace("{y}", "4911");
 

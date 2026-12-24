@@ -21,12 +21,14 @@ export type NswStyleLayer = {
 export const NSW_STYLE = {
   /** Also the catalogue entry's id. */
   sourceId: style.sourceId,
-  source: style.source as {
-    type: "vector";
-    tiles: string[];
-    minzoom: number;
-    maxzoom: number;
-  },
+  /**
+   * `sourceId`'s tiles (to z15, overzoomed beyond) and the z16-only ones some
+   * layers need: see the generator.
+   */
+  sources: style.sources as Record<
+    string,
+    { type: "vector"; tiles: string[]; minzoom: number; maxzoom: number }
+  >,
   /** Icon names in the layers are `<spriteId>:<name>`. */
   spriteId: style.spriteId,
   /** The folder under Logjam Web's origin holding `fonts/` and `sprite`. */

@@ -44,6 +44,25 @@ const PREFIX = "nsw-";
 const SOURCE_ID = "nsw-base";
 const SPRITE_ID = "nsw";
 
+// The service's tile cache is uneven: it says z22, but bush tiles are empty
+// from z16, so the map overzooms z15. Where there are z16 tiles they alone
+// hold these (walking tracks are `RoadAgg_M` 8), so the layers that draw them
+// read a second source that is only ever z16. Measured by decoding tiles
+// around towns and bush, not declared anywhere upstream.
+const DETAIL_ID = `${SOURCE_ID}-detail`;
+const DETAIL_ONLY = {
+  RoadAgg_M: [6, 8, 10],
+  "RoadSegment Bridge": [0, 1, 4, 5, 8],
+  "RoadSegment Tunnel": [8],
+  "Railway Bridge": [0],
+  PlacePoint: [5],
+};
+
+const TILES = {
+  type: "vector",
+  tiles: [`${SERVICE}/tile/{z}/{y}/{x}.pbf`],
+};
+
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const STYLE_OUT = join(REPO, "shared", "src", "nswStyle.json");
 const PUBLIC_OUT = join(REPO, "frontend", "public", "nsw-map");
@@ -181,6 +200,19 @@ function orderForTerrain(layers) {
   };
 }
 
+/** Splits each layer between the z15 source and the z16-only one. */
+function useDetail(layers) {
+  return layers.map((layer) => {
+    const only = DETAIL_ONLY[layer["source-layer"]] ?? [];
+    const symbols = symbolsOf(layer) ?? [];
+    const deep = symbols.filter((s) => only.includes(s));
+    if (!deep.length) return layer;
+    if (deep.length !== symbols.length)
+      throw new Error(`${layer.id}: takes symbols from both sources`);
+    return { ...layer, source: DETAIL_ID };
+  });
+}
+
 // ── Fewer layers, same picture ───────────────────────────────────────────────
 
 const clear = (colour) => /^rgba\([^)]*,\s*0\)$/.test(colour ?? "");
@@ -231,7 +263,9 @@ function namespaced(layer) {
   return {
     ...layer,
     id: PREFIX + layer.id,
-    ...(layer.source && { source: SOURCE_ID }),
+    ...(layer.source && {
+      source: layer.source === DETAIL_ID ? DETAIL_ID : SOURCE_ID,
+    }),
     layout: prefix(layer.layout),
     paint: prefix(layer.paint),
   };
@@ -252,7 +286,7 @@ function build(style) {
         type: "background",
         paint: { "background-color": "#FFFFFF" },
       },
-      ...merge(ordered.layers).map(namespaced),
+      ...merge(useDetail(ordered.layers)).map(namespaced),
     ],
     anchors: {
       water: PREFIX + ordered.anchors.water,
@@ -318,12 +352,9 @@ async function main() {
     fonts,
     sourceId: SOURCE_ID,
     spriteId: SPRITE_ID,
-    source: {
-      type: "vector",
-      tiles: [`${SERVICE}/tile/{z}/{y}/{x}.pbf`],
-      minzoom: 3,
-      // The service says 22, but its bush tiles are empty from z16: overzoom.
-      maxzoom: 15,
+    sources: {
+      [SOURCE_ID]: { ...TILES, minzoom: 3, maxzoom: 15 },
+      [DETAIL_ID]: { ...TILES, minzoom: 16, maxzoom: 16 },
     },
     anchors,
     layers,

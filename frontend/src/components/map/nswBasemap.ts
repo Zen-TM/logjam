@@ -11,10 +11,8 @@ export function addNswBasemap(
   const entry = BASEMAP_CATALOG.find((e) => e.id === NSW_STYLE.sourceId);
   if (!entry) throw new Error("nsw-base missing from BASEMAP_CATALOG");
   map.addSprite(NSW_STYLE.spriteId, `${origin}/${NSW_STYLE.assets}/sprite`);
-  map.addSource(NSW_STYLE.sourceId, {
-    ...NSW_STYLE.source,
-    attribution: entry.attributionHtml,
-  });
+  for (const [id, source] of Object.entries(NSW_STYLE.sources))
+    map.addSource(id, { ...source, attribution: entry.attributionHtml });
   for (const layer of NSW_STYLE.layers)
     map.addLayer({
       ...layer,

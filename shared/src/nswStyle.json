@@ -16,13 +16,23 @@
   ],
   "sourceId": "nsw-base",
   "spriteId": "nsw",
-  "source": {
-    "type": "vector",
-    "tiles": [
-      "https://portal.spatial.nsw.gov.au/vectortileservices/rest/services/Hosted/NSW_BaseMap_VectorTile/VectorTileServer/tile/{z}/{y}/{x}.pbf"
-    ],
-    "minzoom": 3,
-    "maxzoom": 15
+  "sources": {
+    "nsw-base": {
+      "type": "vector",
+      "tiles": [
+        "https://portal.spatial.nsw.gov.au/vectortileservices/rest/services/Hosted/NSW_BaseMap_VectorTile/VectorTileServer/tile/{z}/{y}/{x}.pbf"
+      ],
+      "minzoom": 3,
+      "maxzoom": 15
+    },
+    "nsw-base-detail": {
+      "type": "vector",
+      "tiles": [
+        "https://portal.spatial.nsw.gov.au/vectortileservices/rest/services/Hosted/NSW_BaseMap_VectorTile/VectorTileServer/tile/{z}/{y}/{x}.pbf"
+      ],
+      "minzoom": 16,
+      "maxzoom": 16
+    }
   },
   "anchors": {
     "water": "nsw-HydroArea_Major_G/WaterbodyArea/1",
@@ -620,7 +630,7 @@
     {
       "id": "nsw-RoadSegment Tunnel/Path",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Tunnel",
       "filter": ["==", "_symbol", 8],
       "minzoom": 16,
@@ -1638,7 +1648,7 @@
     {
       "id": "nsw-RoadAgg_M/AccessWay/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadAgg_M",
       "filter": ["==", "_symbol", 10],
       "minzoom": 16,
@@ -1652,7 +1662,7 @@
     {
       "id": "nsw-RoadAgg_M/AccessWay/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadAgg_M",
       "filter": ["==", "_symbol", 10],
       "minzoom": 16,
@@ -1765,7 +1775,7 @@
     {
       "id": "nsw-RoadAgg_M/Path",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadAgg_M",
       "filter": ["==", "_symbol", 8],
       "minzoom": 16,
@@ -1841,7 +1851,7 @@
     {
       "id": "nsw-RoadAgg_M/UrbanServiceLane/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadAgg_M",
       "filter": ["==", "_symbol", 6],
       "minzoom": 16,
@@ -1857,7 +1867,7 @@
     {
       "id": "nsw-RoadAgg_M/UrbanServiceLane/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadAgg_M",
       "filter": ["==", "_symbol", 6],
       "minzoom": 16,
@@ -2631,7 +2641,7 @@
     {
       "id": "nsw-Railway Bridge/Operational/3",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "Railway Bridge",
       "filter": ["==", "_symbol", 0],
       "minzoom": 16,
@@ -2646,7 +2656,7 @@
     {
       "id": "nsw-Railway Bridge/Operational/2",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "Railway Bridge",
       "filter": ["==", "_symbol", 0],
       "minzoom": 16,
@@ -2661,7 +2671,7 @@
     {
       "id": "nsw-Railway Bridge/Operational/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "Railway Bridge",
       "filter": ["==", "_symbol", 0],
       "minzoom": 16,
@@ -2676,7 +2686,7 @@
     {
       "id": "nsw-Railway Bridge/Operational/0",
       "type": "symbol",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "Railway Bridge",
       "filter": ["==", "_symbol", 0],
       "minzoom": 16,
@@ -2981,7 +2991,7 @@
     {
       "id": "nsw-RoadSegment Bridge/Path/2",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 8],
       "minzoom": 16,
@@ -2996,7 +3006,7 @@
     {
       "id": "nsw-RoadSegment Bridge/Path/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 8],
       "minzoom": 16,
@@ -3011,7 +3021,7 @@
     {
       "id": "nsw-RoadSegment Bridge/Path/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 8],
       "minzoom": 16,
@@ -3134,7 +3144,7 @@
     {
       "id": "nsw-RoadSegment Bridge/LocalRoad_1/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 5],
       "minzoom": 16,
@@ -3151,7 +3161,7 @@
     {
       "id": "nsw-RoadSegment Bridge/LocalRoad_1/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 5],
       "minzoom": 16,
@@ -3168,7 +3178,7 @@
     {
       "id": "nsw-RoadSegment Bridge/LocalRoad/2",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 5],
       "minzoom": 16,
@@ -3183,7 +3193,7 @@
     {
       "id": "nsw-RoadSegment Bridge/LocalRoad/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 5],
       "minzoom": 16,
@@ -3198,7 +3208,7 @@
     {
       "id": "nsw-RoadSegment Bridge/LocalRoad/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 5],
       "minzoom": 16,
@@ -3214,7 +3224,7 @@
     {
       "id": "nsw-RoadSegment Bridge/DistributorRoad_1/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 4],
       "minzoom": 16,
@@ -3231,7 +3241,7 @@
     {
       "id": "nsw-RoadSegment Bridge/DistributorRoad_1/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 4],
       "minzoom": 16,
@@ -3248,7 +3258,7 @@
     {
       "id": "nsw-RoadSegment Bridge/DistributorRoad/2",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 4],
       "minzoom": 16,
@@ -3263,7 +3273,7 @@
     {
       "id": "nsw-RoadSegment Bridge/DistributorRoad/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 4],
       "minzoom": 16,
@@ -3278,7 +3288,7 @@
     {
       "id": "nsw-RoadSegment Bridge/DistributorRoad/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 4],
       "minzoom": 16,
@@ -3488,7 +3498,7 @@
     {
       "id": "nsw-RoadSegment Bridge/PrimaryRoad_1/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 1],
       "minzoom": 16,
@@ -3505,7 +3515,7 @@
     {
       "id": "nsw-RoadSegment Bridge/PrimaryRoad_1/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 1],
       "minzoom": 16,
@@ -3522,7 +3532,7 @@
     {
       "id": "nsw-RoadSegment Bridge/PrimaryRoad_2/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 1],
       "minzoom": 16,
@@ -3539,7 +3549,7 @@
     {
       "id": "nsw-RoadSegment Bridge/PrimaryRoad_2/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 1],
       "minzoom": 16,
@@ -3556,7 +3566,7 @@
     {
       "id": "nsw-RoadSegment Bridge/PrimaryRoad/2",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 1],
       "minzoom": 16,
@@ -3571,7 +3581,7 @@
     {
       "id": "nsw-RoadSegment Bridge/PrimaryRoad/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 1],
       "minzoom": 16,
@@ -3586,7 +3596,7 @@
     {
       "id": "nsw-RoadSegment Bridge/PrimaryRoad/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 1],
       "minzoom": 16,
@@ -3602,7 +3612,7 @@
     {
       "id": "nsw-RoadSegment Bridge/Motorway_1/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 0],
       "minzoom": 16,
@@ -3618,7 +3628,7 @@
     {
       "id": "nsw-RoadSegment Bridge/Motorway_1/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 0],
       "minzoom": 16,
@@ -3635,7 +3645,7 @@
     {
       "id": "nsw-RoadSegment Bridge/Motorway_2/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 0],
       "minzoom": 16,
@@ -3652,7 +3662,7 @@
     {
       "id": "nsw-RoadSegment Bridge/Motorway_2/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 0],
       "minzoom": 16,
@@ -3669,7 +3679,7 @@
     {
       "id": "nsw-RoadSegment Bridge/Motorway/2",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 0],
       "minzoom": 16,
@@ -3684,7 +3694,7 @@
     {
       "id": "nsw-RoadSegment Bridge/Motorway/1",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 0],
       "minzoom": 16,
@@ -3699,7 +3709,7 @@
     {
       "id": "nsw-RoadSegment Bridge/Motorway/0",
       "type": "line",
-      "source": "nsw-base",
+      "source": "nsw-base-detail",
       "source-layer": "RoadSegment Bridge",
       "filter": ["==", "_symbol", 0],
       "minzoom": 16,
@@ -4680,9 +4690,24 @@
     {
       "id": "nsw-PlacePoint/7",
       "type": "circle",
+      "source": "nsw-base-detail",
+      "source-layer": "PlacePoint",
+      "filter": ["==", "_symbol", 5],
+      "minzoom": 16,
+      "layout": {},
+      "paint": {
+        "circle-radius": 2,
+        "circle-color": "#686868",
+        "circle-stroke-color": "#000000",
+        "circle-stroke-width": 0
+      }
+    },
+    {
+      "id": "nsw-PlacePoint/8",
+      "type": "circle",
       "source": "nsw-base",
       "source-layer": "PlacePoint",
-      "filter": ["in", "_symbol", 5, 6],
+      "filter": ["==", "_symbol", 6],
       "minzoom": 16,
       "layout": {},
       "paint": {
