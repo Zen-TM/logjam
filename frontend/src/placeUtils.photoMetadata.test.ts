@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { uploadMedia } from "./placeUtils";
+import { uploadPlanFile } from "./plansApi";
 
 vi.mock("./auth/oidc", () => ({ loadSession: vi.fn() }));
 
@@ -37,7 +38,13 @@ const upload = (bytes: Uint8Array<ArrayBuffer>, mediaType: string) =>
     thumbnail: null,
   });
 
-describe("uploadMedia and a photo's embedded metadata", () => {
+const uploadToPlan = (bytes: Uint8Array<ArrayBuffer>, mediaType: string) =>
+  uploadPlanFile("p", { file: new File([bytes], "a"), mediaType });
+
+describe.each([
+  ["uploadMedia", upload],
+  ["uploadPlanFile", uploadToPlan],
+])("%s and a photo's embedded metadata", (_name, upload) => {
   beforeEach(() => {
     puts.length = 0;
     sent.length = 0;

@@ -10,7 +10,6 @@ import {
   tripPlanAddOutcome,
   formatBytes,
   placeMatchesSearch,
-  PLAN_ITEM_ADD,
   TRIP_PLAN_PAGE,
   tripPlanAddCopiesLabel,
   tripPlanAddable,
@@ -203,12 +202,12 @@ export default function PlanAddCopyDialog({
     <Dialog
       open
       size="large"
-      title={PLAN_ITEM_ADD.label}
+      title={tripPlanAddCopiesLabel(0)}
       onClose={onClose}
       dismissible={!busy}
       toolbar={
         <ChipRail
-          label={PLAN_ITEM_ADD.label}
+          label={tripPlanAddCopiesLabel(0)}
           value={tab}
           onChange={setTab}
           options={TRIP_PLAN_ITEM_GROUPS.map(({ group, title }) => ({
