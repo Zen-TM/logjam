@@ -77,8 +77,9 @@ describe("the archive a vector clip was cut from", () => {
     expect(insert.args.at(-1)).toBe("abc");
   });
 
-  // Mutation: leave `archivePath` out of `rowToArtifact`, and the resolver
-  // sees every clip as saved before archives were kept.
+  // Mutation: leave `archivePath` or `styleVersion` out of `rowToArtifact`, and
+  // the resolver sees every clip as saved before archives were kept, or every
+  // NSW save as out of date.
   it("is read back with the clip", async () => {
     artifactRows.length = 0;
     artifactRows.push({
@@ -88,10 +89,12 @@ describe("the archive a vector clip was cut from", () => {
       east: null,
       north: null,
       archivePath: "master/basemap/a.pmtiles",
+      styleVersion: "abc",
     });
-    expect((await listArtifacts())[0]!.archivePath).toBe(
-      "master/basemap/a.pmtiles",
-    );
+    expect((await listArtifacts())[0]).toMatchObject({
+      archivePath: "master/basemap/a.pmtiles",
+      styleVersion: "abc",
+    });
   });
 });
 

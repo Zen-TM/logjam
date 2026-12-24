@@ -57,7 +57,7 @@ const PAPER = "nsw-saved-paper";
 
 /**
  * The style's sources: the service's, or offline the one file holding every
- * saved area (`ensureNswStore`), which starts at the pyramid's first zoom.
+ * saved area (nswStore.ts), which starts at the pyramid's first zoom.
  */
 function nswSources(nsw: NswDrawn): StyleSpecification["sources"] {
   const { tiles, savedBoxes = [] } = nsw;

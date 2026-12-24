@@ -115,7 +115,9 @@ the API path never could.
   numbers belong to, and one made for another style asks to be updated. Offline
   every saved area is drawn from one file (`offline/nswStore.ts`), copied from
   them when there are two or more: the style has some 400 layers, too many to
-  mount once per area. That file is also drawn online while the view lies
+  mount once per area. The copy is a large write like any other: with no room
+  for it the newest save is drawn alone, and only what the file holds counts as
+  saved ground (`nswStore.test.ts`). That file is also drawn online while the view lies
   wholly inside up-to-date saves (`viewInSavedNsw`): the service and the file
   cannot be stacked as a raster's are (the labels would draw twice), so a weak
   signal or a down server would otherwise leave saved ground blank. Guards:

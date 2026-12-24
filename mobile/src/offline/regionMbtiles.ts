@@ -29,6 +29,7 @@ import {
 import type { MapArtifact } from "../map/sourceResolver";
 
 import { REGION_DIR } from "./localStores";
+import { NSW_MERGED_PREFIX } from "./nswStore";
 import { sweepOrphanFiles } from "./registryDb";
 
 /** expo-sqlite's `directory` argument is a plain path, not a file:// URI. */
@@ -410,9 +411,14 @@ export async function listUnfinishedRegions(
   const names = await FileSystem.readDirectoryAsync(REGION_DIR);
   const unfinished: UnfinishedRegion[] = [];
   for (const name of names) {
-    if (!name.endsWith(".mbtiles")) continue;
+    // The merged NSW map is nobody's download (nswStore.ts).
+    if (!name.endsWith(".mbtiles") || name.startsWith(NSW_MERGED_PREFIX))
+      continue;
     const id = name.replace(/\.mbtiles$/, "");
     if (liveIds.has(id)) continue;
+    // Gone since the listing: opening it would create it again, empty.
+    if (!(await FileSystem.getInfoAsync(`${REGION_DIR}${name}`)).exists)
+      continue;
     const db = await SQLite.openDatabaseAsync(name, {}, REGION_DIR_PATH);
     try {
       // Read-only scan, but it still has to queue behind a writer's lock

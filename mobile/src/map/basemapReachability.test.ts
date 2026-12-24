@@ -49,9 +49,9 @@ describe("the probed basemaps", () => {
   });
 });
 
-// Mutation: fall back whatever the view holds (the stand-in draws over saved
-// ground), or keep any pick there.
 describe("the basemap drawn", () => {
+  // Mutation: fall back whatever the view holds (the stand-in draws over saved
+  // ground), or keep any pick there.
   it("keeps the NSW map inside its saves, and stands in for it outside", () => {
     const down = new Set<BasemapId>(["nsw-base", "six-imagery"]);
     expect(shownBasemap("nsw-base", down, NSW, true)).toEqual({

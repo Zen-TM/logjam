@@ -57,6 +57,13 @@ vi.mock("@logjam/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@logjam/shared")>()),
   clearWeatherTile: () => record("clear:weather-tile"),
 }));
+vi.mock("./nswStore", () => ({
+  stopNswStoreForWipe: () => {
+    record("stop:nsw");
+    return Promise.resolve();
+  },
+  resumeNswStoreAfterWipe: () => record("resume:nsw"),
+}));
 vi.mock("./demLookup", () => ({ clearOfflineDemCache: () => {} }));
 vi.mock("../api/apiFetch", () => ({ invalidateCurrentUser: () => {} }));
 vi.mock("./regionDownloadQueue", () => ({
@@ -333,11 +340,20 @@ describe("wipeAllLocalData", () => {
       "stop:notifications",
       "stop:notification-deletes",
       "stop:placeregistry",
+      "stop:nsw",
     ]) {
       const at = events.indexOf(stop);
       expect(at).toBeGreaterThanOrEqual(0);
       expect(at).toBeLessThan(firstDelete);
     }
+  });
+
+  // Mutation: drop `resumeNswStoreAfterWipe()`, and the next account's saves
+  // are never drawn.
+  it("lets the NSW store run again, after the deletes", async () => {
+    await wipeAllLocalData();
+    const last = events.findLastIndex((e) => /^(sql|delete):/.test(e));
+    expect(events.indexOf("resume:nsw")).toBeGreaterThan(last);
   });
 
   // Mutation: drop `clearWeatherTile()` from the wipe, and the held forecast

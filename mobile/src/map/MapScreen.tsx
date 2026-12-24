@@ -936,7 +936,7 @@ export function MapScreen({
   const styles = useStyles();
 
   const connectivity = useConnectivity();
-  const { artifacts, nswStore } = useMapArtifacts();
+  const { artifacts, drawnArtifacts, nswStore } = useMapArtifacts();
   // Bundled glyph/sprite install. Map render is gated below until it
   // resolves — swapping the style's glyphs URL after mount rebuilds the whole
   // style. Post-install launches resolve in ~ms; install failure falls back
@@ -1070,7 +1070,7 @@ export function MapScreen({
   );
   // Inside up-to-date NSW saves the saved file is drawn, whatever the signal
   // or the server, so nothing stands in for the pick there.
-  const viewInSaves = useViewInSavedNsw(artifacts, viewportBbox);
+  const viewInSaves = useViewInSavedNsw(drawnArtifacts, viewportBbox);
   const { basemapId: shownBasemapId, nswFromSave } = shownBasemap(
     basemapId,
     downBasemaps,
@@ -1576,13 +1576,16 @@ export function MapScreen({
       stop();
     };
   }, []);
+  // Deferred with `renderedBasemapId`, or the old basemap is resolved once
+  // under the new answer: a style rebuild thrown away at once.
+  const renderedNswFromSave = useDeferredValue(nswFromSave);
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,
       artifacts,
       cdnBaseUrl: config.topoCdnBaseUrl,
       nswStore,
-      nswFromSave,
+      nswFromSave: renderedNswFromSave,
       sharpenedAreas,
       keptSharpenedAreas: isGuest ? [] : keptAreas,
     }),
@@ -1590,7 +1593,7 @@ export function MapScreen({
       connectivity,
       artifacts,
       nswStore,
-      nswFromSave,
+      renderedNswFromSave,
       sharpenedAreas,
       isGuest,
       keptAreas,
@@ -1769,7 +1772,7 @@ export function MapScreen({
       return { current: true, others: [] as BasemapId[] };
     }
     const covering = basemapsCoveringViewport(
-      artifacts,
+      drawnArtifacts,
       viewportBbox,
       mobileBasemaps(viewportBbox),
       terrainRegion,
@@ -1778,7 +1781,13 @@ export function MapScreen({
       current: covering.includes(renderedBasemapId),
       others: covering.filter((id) => id !== renderedBasemapId),
     };
-  }, [artifacts, renderedBasemapId, viewportBbox, connectivity, terrainRegion]);
+  }, [
+    drawnArtifacts,
+    renderedBasemapId,
+    viewportBbox,
+    connectivity,
+    terrainRegion,
+  ]);
 
   // Offline, the map shows what it can, and marks what is not saved: a wash
   // over everywhere outside the saved ground and a line round the ground itself
@@ -5224,7 +5233,7 @@ export function MapScreen({
     if (coverageHere.current) {
       return renderedBasemapId === NSW_STYLE.sourceId &&
         viewportBbox !== null &&
-        staleNswInView(artifacts, viewportBbox)
+        staleNswInView(drawnArtifacts, viewportBbox)
         ? t`This saved map is out of date and may show wrong symbols. Update it in Saved.`
         : null;
     }
@@ -6297,6 +6306,7 @@ export function MapScreen({
         connectivity={connectivity}
         region={terrainRegion}
         basemapId={basemapId}
+        shownBasemapId={shownBasemapId}
         onBasemapChange={chooseBasemap}
         view={basemapView}
         downBasemaps={downBasemaps}

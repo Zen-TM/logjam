@@ -164,9 +164,12 @@ export function PickPointScreen({
   // Saved regions count here exactly as they do on the map: a picker that only
   // worked with signal would be useless at the trailhead, which is where a
   // place most often gets added.
-  const { artifacts, nswStore } = useMapArtifacts();
+  const { artifacts, drawnArtifacts, nswStore } = useMapArtifacts();
   const connectivity = useConnectivity();
-  const nswFromSave = useViewInSavedNsw(artifacts, settledBounds ? view : null);
+  const nswFromSave = useViewInSavedNsw(
+    drawnArtifacts,
+    settledBounds ? view : null,
+  );
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,

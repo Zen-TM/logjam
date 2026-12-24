@@ -371,6 +371,14 @@ describe("saved clips and the remote basemap", () => {
     expect(screen).toContain("clipsOf: renderedPickId");
     expect(screen).toContain("useDeferredValue(basemapId)");
     expect(screen).toMatch(/shownBasemap\(\s*basemapId,\s*downBasemaps,/);
-    expect(read("map/MapLayersSheet.tsx")).toContain("basemapRowState({");
+    const sheet = read("map/MapLayersSheet.tsx");
+    expect(sheet).toContain("basemapRowState({");
+    // The sheet names the basemap the screen draws, never its own working out.
+    expect(screen).toContain("shownBasemapId={shownBasemapId}");
+    expect(sheet).not.toContain("basemapToShow");
+    // What the screen calls saved leaves out the NSW saves the drawn file does
+    // not hold.
+    expect(screen).toMatch(/basemapsCoveringViewport\(\s*drawnArtifacts,/);
+    expect(screen).toMatch(/staleNswInView\(drawnArtifacts,/);
   });
 });

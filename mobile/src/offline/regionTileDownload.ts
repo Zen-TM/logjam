@@ -38,7 +38,11 @@ import {
 import type { MapArtifact } from "../map/sourceResolver";
 import { failureDetail } from "./failureDetail";
 import { connectionAllowsMetered } from "./networkPolicy";
-import { insertArtifact, setArtifactSize } from "./registryDb";
+import {
+  insertArtifact,
+  notifyRegistryChanged,
+  setArtifactSize,
+} from "./registryDb";
 import {
   classifyTileResponse,
   deadTileBudget,
@@ -437,6 +441,7 @@ export async function runRegionDownload(
           await flush(false);
         };
         let answerSiblings: ((empty: boolean) => void) | undefined;
+        let childEmpty = false;
         if (vector && z === NSW_STYLE.savedMaxZoom) {
           const parent = `${x >> 1}/${y >> 1}`;
           const known = emptyParents.get(parent);
@@ -453,54 +458,59 @@ export async function runRegionDownload(
           }
         }
         let attempt = 0;
-        for (;;) {
-          await bucket.take();
-          const result = await fetchTile(z, x, y);
-          // Any answer but "empty" sends the siblings to ask for themselves.
-          if (result.verdict !== "retry") {
-            answerSiblings?.(result.verdict === "empty");
-          }
-          if (result.verdict === "empty") {
-            await keep(new Uint8Array());
-            break;
-          }
-          if (result.verdict === "ok" && result.bytes) {
-            await keep(result.bytes);
-            break;
-          }
-          if (result.verdict === "gap") {
-            gaps.add(`${z}/${x}/${y}`);
-            await flush(false);
-            break;
-          }
-          if (result.verdict === "backoff") {
-            // The provider pushed back. Stop the whole job now — grinding
-            // through retries is exactly what the envelope exists to prevent.
-            halt.stop = { kind: "paused", reason: "provider-backoff" };
-            return;
-          }
-          attempt += 1;
-          if (attempt >= MAX_TILE_ATTEMPTS) {
-            answerSiblings?.(false);
-            const outcome = exhaustedTileOutcome(
-              AppState.currentState,
-              await connectionAllows(spec.allowCellular),
-            );
-            if (outcome !== "dead") {
-              halt.stop = {
-                kind: "paused",
-                reason: outcome === "park" ? "background" : "connectivity",
-              };
+        try {
+          for (;;) {
+            await bucket.take();
+            // The job may have stopped while this worker waited: ask for nothing
+            // more, and let the loop's head end it.
+            if (halt.stop !== null || token.stop !== null) break;
+            const result = await fetchTile(z, x, y);
+            childEmpty = result.verdict === "empty";
+            if (result.verdict === "empty") {
+              await keep(new Uint8Array());
+              break;
+            }
+            if (result.verdict === "ok" && result.bytes) {
+              await keep(result.bytes);
+              break;
+            }
+            if (result.verdict === "gap") {
+              gaps.add(`${z}/${x}/${y}`);
+              await flush(false);
+              break;
+            }
+            if (result.verdict === "backoff") {
+              // The provider pushed back. Stop the whole job now — grinding
+              // through retries is exactly what the envelope exists to prevent.
+              halt.stop = { kind: "paused", reason: "provider-backoff" };
               return;
             }
-            dead += 1;
-            if (dead > deadTileBudget(plan.totalTiles)) {
-              halt.stop = { kind: "failed", code: "provider-errors" };
-              return;
+            attempt += 1;
+            if (attempt >= MAX_TILE_ATTEMPTS) {
+              const outcome = exhaustedTileOutcome(
+                AppState.currentState,
+                await connectionAllows(spec.allowCellular),
+              );
+              if (outcome !== "dead") {
+                halt.stop = {
+                  kind: "paused",
+                  reason: outcome === "park" ? "background" : "connectivity",
+                };
+                return;
+              }
+              dead += 1;
+              if (dead > deadTileBudget(plan.totalTiles)) {
+                halt.stop = { kind: "failed", code: "provider-errors" };
+                return;
+              }
+              break;
             }
-            break;
+            await sleep(jitter(1000 * 2 ** (attempt - 1)));
           }
-          await sleep(jitter(1000 * 2 ** (attempt - 1)));
+        } finally {
+          // Last, so a stop this tile raised is set before the siblings wake.
+          // Anything but "empty" sends them to ask for themselves.
+          answerSiblings?.(childEmpty);
         }
       }
     };
@@ -570,9 +580,15 @@ export async function runRegionDownload(
     // there turned a finished 17 MB region into invisible, unusable,
     // undeletable disk. This order can only ever leave the region listed
     // twice, which is visible and recoverable.
-    await insertArtifact(artifact);
-    await finalizeRegionMbtiles(target, gaps.size);
-    await closeRegionMbtiles(target);
+    // Unannounced until the file is closed and out of WAL: the NSW merge
+    // attaches every save it hears of, which would fail the journal flip.
+    await insertArtifact(artifact, { announce: false });
+    try {
+      await finalizeRegionMbtiles(target, gaps.size);
+    } finally {
+      await closeRegionMbtiles(target);
+      notifyRegistryChanged();
+    }
 
     // Now the WAL has been checkpointed into the file and the sidecars are
     // gone, so this is what the region actually costs the user. A failure to
