@@ -1606,6 +1606,7 @@ export function AppShell({
                         <PlanScreen
                           planId={route.params.planId}
                           name={route.params.name}
+                          onRenamed={(name) => navigation.setParams({ name })}
                           initialView={route.params.view}
                           joined={route.params.joined}
                           arrival={route.params.notice}
