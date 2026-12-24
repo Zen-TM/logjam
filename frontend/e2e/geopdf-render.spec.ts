@@ -459,7 +459,7 @@ test.describe("the in-browser GeoPDF renderer", () => {
     expect(r).toMatchObject({ ok: false, reason: "failed" });
   });
 
-  // Mutation: in render.ts, read a tile without the index when it is not read.
+  // Mutation: in render.ts, take every tile to exist when the index will not read.
   test("an NSW sheet with no tile index fails", async ({ page }) => {
     await stubNetwork(page);
     await stubNsw(page);
