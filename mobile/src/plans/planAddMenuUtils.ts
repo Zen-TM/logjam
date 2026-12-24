@@ -1,4 +1,4 @@
-// What the one "Add a place or way" button and its sheet draw on Logjam GPS:
+// What the one "Add a place, way or file" button and its sheet draw on Logjam GPS:
 // `planItemAddMenu`'s declaration for this role, with where its rule goes.
 import {
   planItemAddMenu,

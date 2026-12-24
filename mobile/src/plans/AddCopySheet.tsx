@@ -13,7 +13,6 @@ import {
   mediaDisplayName,
   messageFromError,
   placeMatchesSearch,
-  PLAN_ITEM_ADD,
   tripPlanAddCopiesLabel,
   tripPlanAddCopyPriceLine,
   tripPlanAddOutcome,
@@ -266,7 +265,8 @@ export function AddCopySheet({
       onClose={onClose}
       // Not while adding: the run's end would land on the next session.
       closable={!busy}
-      title={PLAN_ITEM_ADD.label}
+      title={tripPlanAddCopiesLabel(0)}
+      steady
       footer={
         <View style={styles.footer}>
           {error ? <ErrorBanner message={error} /> : null}

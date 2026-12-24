@@ -106,14 +106,26 @@ export async function syncThumbnailCache(): Promise<void> {
   if (cachedAny) notifyMirrorChanged();
 }
 
+/** One download per file: the viewer wraps, so in a set of two the same photo
+ *  is the page on both sides, and both ask at once. */
+const displayFetches = new Map<string, Promise<string | null>>();
+
 /**
  * Lazy full-res fetch on view. Returns the local file URI, or null
  * when the blob isn't cached and can't be fetched (offline) — the caller
  * renders the thumbnail with an "available online" hint.
  */
-export async function ensureDisplayCached(
-  mediaId: string,
-): Promise<string | null> {
+export function ensureDisplayCached(mediaId: string): Promise<string | null> {
+  const running = displayFetches.get(mediaId);
+  if (running) return running;
+  const fetching = cacheDisplay(mediaId).finally(() =>
+    displayFetches.delete(mediaId),
+  );
+  displayFetches.set(mediaId, fetching);
+  return fetching;
+}
+
+async function cacheDisplay(mediaId: string): Promise<string | null> {
   const db = await getSyncDb();
   const row = await db.getFirstAsync<{ local_display_path: string | null }>(
     "SELECT local_display_path FROM media WHERE id = ?",

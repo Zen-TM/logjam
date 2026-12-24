@@ -90,13 +90,14 @@ export const addPlanItem = (planId: string, body: TripPlanItemAdd) =>
     mediaOutOfSpace?: true;
   }>(`${plan(planId)}/items`, { method: "POST", body });
 
-/** A way's file straight into the plan: presign, then PUT the file to the
- *  URL, then confirm (`planFileUpload.ts` runs the three). */
+/** A file straight into the plan: presign, then PUT the file to the URL, then
+ *  confirm (`planFileUpload.ts` runs the three). A photo or PDF has no
+ *  `metadata`. */
 export type PlanFileBody = {
   filename: string;
   mediaType: string;
   displayName?: string;
-  metadata: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 };
 export const presignPlanFile = (
   planId: string,
