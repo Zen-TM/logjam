@@ -24,6 +24,7 @@ import {
   type TripPlanRoute,
   type TripPlanView,
   displayUnits,
+  recordedFileLabel,
   t,
 } from "@logjam/shared";
 import {
@@ -41,7 +42,7 @@ import ConfirmDialog from "../dialogs/ConfirmDialog";
 import Lightbox from "../media/Lightbox";
 import { useToast } from "../feedback/ToastProvider";
 import { messageFromError } from "../../errors/messageFromError";
-import { deletePlanItem, savePlanItem } from "../../plansApi";
+import { deletePlanItem, type RefetchPlan, savePlanItem } from "../../plansApi";
 import { downloadFile } from "../sidebar/panels/mapsModel";
 import { menuEntries } from "./planMenu";
 import PlanItemEditDialog from "./PlanItemEditDialog";
@@ -96,7 +97,7 @@ export default function PlanItems({
   plan: TripPlanView;
   myUserId: string | null;
   /** Fetch the plan again; `quiet` after a write whose failure was just said. */
-  onChanged: (options?: { quiet: boolean }) => void;
+  onChanged: RefetchPlan;
   /** The caller's own lists or storage changed: a copy landed, or a thing
    *  they were charged for went. */
   onSaved: () => void;
@@ -214,6 +215,7 @@ export default function PlanItems({
                   item.addedBy?.id === myUserId
                     ? null
                     : tripPlanAddedByLine(item.addedBy),
+                  file && recordedFileLabel(file.item),
                   file &&
                     (document
                       ? PLAN_DOCUMENTS.openHint
@@ -331,9 +333,9 @@ export default function PlanItems({
           item={all.find((each) => sameItem(each, editing))}
           onStale={() => onChanged({ quiet: true })}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={(saved) => {
             setEditing(null);
-            onChanged();
+            onChanged({ savedRow: saved });
           }}
         />
       )}

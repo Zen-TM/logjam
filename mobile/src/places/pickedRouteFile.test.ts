@@ -1,4 +1,4 @@
-import { IMPORT_ERRORS, MEDIA_SIZE_CAPS } from "@logjam/shared";
+import { IMPORT_ERRORS, isWayOnTrip, MEDIA_SIZE_CAPS } from "@logjam/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readPickedRouteFile } from "./pickedRouteFile";
@@ -35,5 +35,22 @@ describe("readPickedRouteFile", () => {
     });
     await expect(pick("huge.gpx")).rejects.toThrow(IMPORT_ERRORS.tooLarge);
     expect(readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  // Mutation: build `copy` with `asset.name`, and the same `.json` goes on a
+  // trip twice.
+  it("knows a .json already on the trip by the name it uploaded as", async () => {
+    const text = JSON.stringify({
+      type: "LineString",
+      coordinates: [
+        [150.1, -33.1],
+        [150.2, -33.2],
+      ],
+    });
+    getInfoAsync.mockResolvedValue({ exists: true, size: text.length });
+    readAsStringAsync.mockResolvedValueOnce(text);
+    const { copy } = await pick("creek.json");
+    const held = { filename: "creek.geojson", sizeBytes: text.length, text };
+    expect(isWayOnTrip(copy, [held])).toBe(true);
   });
 });

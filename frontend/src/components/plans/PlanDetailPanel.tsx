@@ -85,6 +85,7 @@ import {
   patchPlan,
   patchSection,
   putAnswer,
+  type RefetchPlan,
   reorderSections,
 } from "../../plansApi";
 import PlanDetailsDialog from "./PlanDetailsDialog";
@@ -146,7 +147,7 @@ export default function PlanDetailPanel({
   /** The plan's name from the list, for the hero while the page loads. */
   name?: string;
   /** Fetch the plan again; `quiet` after a write whose failure was just said. */
-  refetch: (options?: { quiet: boolean }) => void;
+  refetch: RefetchPlan;
   /** The caller's own lists, for Add a place or way. */
   own: {
     places: TPlace[];
@@ -913,10 +914,11 @@ export default function PlanDetailPanel({
         onStale={() => refetch({ quiet: true })}
         onClose={() => setBuilding(null)}
         onSubmit={async (values, patch) => {
-          if (buildingForm) await patchForm(plan.id, buildingForm.id, patch);
-          else await createForm(plan.id, values);
+          const saved = buildingForm
+            ? await patchForm(plan.id, buildingForm.id, patch)
+            : await createForm(plan.id, values);
           setBuilding(null);
-          refetch();
+          refetch({ savedRow: saved });
         }}
       />
       <ConfirmDialog
@@ -943,14 +945,15 @@ export default function PlanDetailPanel({
         plan={plan}
         onClose={() => setEditing(false)}
         onSubmit={async (_values, patch) => {
+          let saved;
           try {
-            await patchPlan(plan.id, patch);
+            saved = await patchPlan(plan.id, patch);
           } catch (err) {
             // The dialog says it, above its submit.
             refetch({ quiet: true });
             throw err;
           }
-          refetch();
+          refetch({ saved });
           setEditing(false);
           onPlansChanged();
         }}
@@ -962,11 +965,11 @@ export default function PlanDetailPanel({
         onStale={() => refetch({ quiet: true })}
         onClose={() => setSectionOpen(null)}
         onSubmit={async (values, patch) => {
-          if (sectionOpen?.id)
-            await patchSection(plan.id, sectionOpen.id, patch);
-          else await createSection(plan.id, values);
+          const saved = sectionOpen?.id
+            ? await patchSection(plan.id, sectionOpen.id, patch)
+            : await createSection(plan.id, values);
           setSectionOpen(null);
-          refetch();
+          refetch({ savedRow: saved });
         }}
       />
       <ConfirmDialog

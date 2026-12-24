@@ -16,10 +16,13 @@ import {
   WayRemovalError,
   addWayFileRow,
   attachableRoutes,
+  isWayOnTrip,
+  routeTripFile,
   routesMatching,
   wayFailureMessage,
   addWayImportSubtitle,
   replacedUploadId,
+  routeMoveConfirm,
   routeSlotDisplaceConfirm,
 } from "./addWay.js";
 import { contractSectionKeys } from "./types.js";
@@ -226,5 +229,64 @@ describe("the file row", () => {
     expect(addWayFileRow("gps", "trip").title).toBe("Choose a file");
     expect(addWayFileRow("gps").title).toBe("Import a new file");
     expect(addWayFileRow("web", "trip").title).toBe("Upload a file");
+  });
+});
+
+// Mutations: match a file on its name alone, or drop the content comparison,
+// and two routes of one name can't both go on a trip; drop the size, and a
+// different file of the same name is refused.
+describe("a way already on a trip", () => {
+  const route = {
+    name: "Creek é",
+    points: [
+      [150.1, -33.1],
+      [150.2, -33.2],
+    ] as [number, number][],
+  };
+  const other = {
+    name: route.name,
+    points: [route.points[0]!, [150.3, -33.3]] as [number, number][],
+  };
+  const copy = routeTripFile(route);
+
+  it("knows a recording by the copy's source", () => {
+    const onTrip = [{ ...copy, sourceMediaId: "rec-1" }];
+    expect(isWayOnTrip({ sourceMediaId: "rec-1" }, onTrip)).toBe(true);
+    expect(isWayOnTrip({ sourceMediaId: "rec-2" }, onTrip)).toBe(false);
+  });
+
+  it("knows a file by name and size", () => {
+    const held = [{ filename: "a.gpx", sizeBytes: 5 }];
+    expect(isWayOnTrip({ filename: "a.gpx", sizeBytes: 5 }, held)).toBe(true);
+    expect(isWayOnTrip({ filename: "a.gpx", sizeBytes: 6 }, held)).toBe(false);
+    expect(isWayOnTrip({ filename: "b.gpx", sizeBytes: 5 }, held)).toBe(false);
+  });
+
+  it("tells two routes of one name and size apart by content", () => {
+    expect(copy.sizeBytes).toBe(Buffer.byteLength(copy.text, "utf8"));
+    expect(routeTripFile(other).sizeBytes).toBe(copy.sizeBytes);
+    expect(isWayOnTrip(copy, [copy])).toBe(true);
+    expect(isWayOnTrip(routeTripFile(other), [copy])).toBe(false);
+  });
+});
+
+// Mutations: drop the old place's sentence from the joined confirm, and moving
+// onto a taken place says nothing of the one it leaves.
+describe("moving a file from one place to another", () => {
+  it("says the old place will have no route", () => {
+    expect(routeMoveConfirm("gps", "Ranon", null, "Claustral")).toMatchObject({
+      confirmTitle: "Move it from Claustral?",
+      confirmBody: "Claustral will have no route.",
+      confirmLabel: "Move",
+    });
+  });
+
+  it("says both things at once when the new place has a route", () => {
+    const incumbent = { kind: "upload", name: "c.gpx" } as const;
+    const alone = routeSlotDisplaceConfirm("gps", "Ranon", incumbent)!;
+    expect(routeMoveConfirm("gps", "Ranon", incumbent, "Claustral")).toEqual({
+      ...alone,
+      confirmBody: `${alone.confirmBody} Claustral will have no route.`,
+    });
   });
 });

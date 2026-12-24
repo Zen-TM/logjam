@@ -60,6 +60,7 @@ import {
   rich,
   utcDay,
   t,
+  withLivePlaceNames,
 } from "@logjam/shared";
 import type { LonLatBox } from "@logjam/shared";
 import { placesBounds } from "./placesModel";
@@ -79,6 +80,7 @@ import { NoteBody } from "../../plans/WriteUpBody";
 import TripLogDialog from "../../dialogs/TripLogDialog";
 import ConfirmDialog from "../../dialogs/ConfirmDialog";
 import { deleteFileConfirm } from "../../media/mediaFiles";
+import SourceRows from "./SourceRows";
 import PlaceRouteSection from "./PlaceRouteSection";
 import AddWayDialog from "../../dialogs/AddWayDialog";
 import type {
@@ -277,7 +279,7 @@ function PlaceDetailPanel({
   onWaysChanged: () => void;
   // Retrigger the global Trip Logs list/search after a trip is created or
   // deleted here — the place-scoped refetch below only updates this panel.
-  onRefetchTripLogs: () => void;
+  onRefetchTripLogs: (saved?: TTripLog) => void;
   // Leave the (now-empty) place-detail panel after a delete so it doesn't
   // dead-end in "No place selected".
   onAfterDelete: () => void;
@@ -314,7 +316,11 @@ function PlaceDetailPanel({
   const [fileToDelete, setFileToDelete] = useState<MediaItem | null>(null);
   const [deletingFile, setDeletingFile] = useState(false);
 
-  const [tripLogs, setTripLogs] = useState<TTripLog[]>([]);
+  const [fetchedTripLogs, setTripLogs] = useState<TTripLog[]>([]);
+  const tripLogs = useMemo(
+    () => withLivePlaceNames(fetchedTripLogs, places),
+    [fetchedTripLogs, places],
+  );
   const [placeMedia, setPlaceMedia] = useState<MediaItem[]>([]);
   const [loadingTrips, setLoadingTrips] = useState(false);
   const [showTripLogDialog, setShowTripLogDialog] = useState(false);
@@ -676,7 +682,7 @@ function PlaceDetailPanel({
     onWaysChanged();
   }
 
-  function refreshTripLogs() {
+  function refreshTripLogs(saved?: TTripLog) {
     getTripLogs(current.id)
       .then(setTripLogs)
       .catch((err) => {
@@ -684,7 +690,7 @@ function PlaceDetailPanel({
         toast.error(messageFromError(err, t`Couldn't refresh trips.`));
       });
     // Also refresh the global Trip Logs list/search (separate query).
-    onRefetchTripLogs();
+    onRefetchTripLogs(saved);
   }
 
   async function handleDeleteFile() {
@@ -1021,21 +1027,7 @@ function PlaceDetailPanel({
             })}
             count={sources.length}
           />
-          {sources.map((source, index) => (
-            <Row
-              key={index}
-              leading={
-                <IconTile
-                  icon={source.linkable ? "openExternal" : "link"}
-                  hue="var(--color-neutral)"
-                />
-              }
-              title={source.label}
-              subtitle={source.linkable ? source.host : undefined}
-              href={source.linkable ? source.url : undefined}
-              external={source.linkable}
-            />
-          ))}
+          <SourceRows sources={sources} />
         </section>
       ) : null,
 
@@ -1398,10 +1390,10 @@ function PlaceDetailPanel({
           setShowTripLogDialog(false);
           setEditingTripLog(undefined);
         }}
-        onSaved={() => {
+        onSaved={(saved) => {
           setShowTripLogDialog(false);
           setEditingTripLog(undefined);
-          refreshTripLogs();
+          refreshTripLogs(saved);
         }}
         places={places}
         defaultPlaceId={current.id}

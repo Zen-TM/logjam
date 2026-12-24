@@ -135,6 +135,21 @@ export function wayFromRoute(
   };
 }
 
+/**
+ * The row an open way's page reads: the one in the list as it is now, so a
+ * rename or any other edit shows without reopening the page. `opened` while
+ * the list does not hold it.
+ */
+export function liveWay(opened: WayItem, ways: readonly WayItem[]): WayItem {
+  return (
+    ways.find(
+      (way) =>
+        way.id === opened.id &&
+        (way.kind === "route") === (opened.kind === "route"),
+    ) ?? opened
+  );
+}
+
 export function buildWays({
   routes,
   standaloneFiles,

@@ -91,7 +91,7 @@ function TripDetailPanel({
   /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
   backLabel?: string;
   onOpenPlace: (placeId: string) => void;
-  onRefetchTripLogs: () => void;
+  onRefetchTripLogs: (saved?: TTripLog) => void;
   onRefetchPlaces: () => void;
   onQuotaChanged: () => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
@@ -112,14 +112,14 @@ function TripDetailPanel({
 
   // The trip's media, with fresh presigned URLs: the row this page was opened
   // from comes from a list that does not carry any.
-  // Another trip shows its files loading, and no trip empties them, during
+  // Another trip empties the last one's files and shows its own loading, during
   // render; the effect fetches.
   const tripLogId = tripLog?.id ?? null;
   const [mediaFor, setMediaFor] = useState<string | null>(null);
   if (tripLogId !== mediaFor) {
     setMediaFor(tripLogId);
-    if (tripLogId === null) setMedia([]);
-    else setMediaLoading(true);
+    setMedia([]);
+    if (tripLogId !== null) setMediaLoading(true);
   }
   // The trip on screen now: an answer or an upload for one already left must
   // not land on the next.
@@ -133,7 +133,9 @@ function TripDetailPanel({
         console.error(err);
         toast.error(messageFromError(err, t`Couldn't load trip files.`));
       })
-      .finally(() => setMediaLoading(false));
+      .finally(() => {
+        if (shownRef.current === id) setMediaLoading(false);
+      });
   }
   useEffect(() => {
     shownRef.current = tripLogId;
@@ -445,11 +447,15 @@ function TripDetailPanel({
       {editing && (
         <TripLogDialog
           open={!pickingCoords}
-          onClose={() => setEditing(false)}
-          onSaved={() => {
+          onClose={() => {
             setEditing(false);
+            // The form adds and removes files at once, saved or not.
+            setMediaLoading(true);
             loadMedia(trip.id);
-            onRefetchTripLogs();
+          }}
+          onSaved={(saved) => {
+            setEditing(false);
+            onRefetchTripLogs(saved);
           }}
           places={places}
           tripLog={trip}
@@ -494,8 +500,11 @@ function TripDetailPanel({
           <TripWayPicker
             mode={wayMode}
             onMode={setWayMode}
-            busy={wayBusy}
+            // Nothing is pickable while the trip's files load. Guard:
+            // TripDetailPanel.render.test.tsx.
+            busy={wayBusy || mediaLoading}
             error={wayError}
+            onTrip={media}
             onPick={(way) => void addWay(trip.id, way)}
           />
         )}

@@ -9,8 +9,8 @@
 //
 // Bottom to top: the bands of `BAND_MARKERS`, the offline shade and the outline
 // of saved ground, then the ground band (topo overlays, GeoPDFs, vector
-// imports), place routes, saved routes, recorded tracks, nav line, place pins. The route being drawn is deliberately
-// unanchored and stays on top.
+// imports), place and trip routes, saved routes, recorded tracks, nav line, place
+// pins. The route being drawn is deliberately unanchored and stays on top.
 
 import { TERRAIN_BASEMAP_ANCHORS } from "@logjam/shared";
 
