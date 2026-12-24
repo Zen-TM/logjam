@@ -30,7 +30,8 @@ export const SCHEMA_SQL = `
           groupId      TEXT,
           groupLabel   TEXT,
           firstSavedAt TEXT,
-          archivePath  TEXT
+          archivePath  TEXT,
+          styleVersion TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_map_artifact_lookup
           ON map_artifact(kind, logicalKey);
@@ -198,6 +199,9 @@ export const ADDED_COLUMNS: {
   // region it shows. NULL on every other artifact and on a vector clip saved
   // before this.
   { table: "map_artifact", column: "archivePath", definition: "TEXT" },
+  // The upstream style a saved NSW vector map's tiles belong to
+  // (`NSW_STYLE.version`). NULL on every other artifact.
+  { table: "map_artifact", column: "styleVersion", definition: "TEXT" },
   // Wall-clock recording time. Deriving elapsed time from the fix series alone
   // would omit time between the last accepted fix and the Finish tap. Pauses
   // are accumulated explicitly at pause/resume taps.

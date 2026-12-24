@@ -59,6 +59,7 @@ import {
   formatGroundStep,
   t,
   terrainBeforeIds,
+  NSW_STYLE,
 } from "@logjam/shared";
 
 import { config } from "../config";
@@ -129,7 +130,7 @@ import { GridLayer } from "./GridLayer";
 import { TrackMapLayers } from "../tracks/TrackMapLayers";
 import { useTracks } from "../tracks/useTracks";
 import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
-import { useShellStyle } from "./basemap/shellStyle";
+import { drawnNsw, useShellStyle } from "./basemap/shellStyle";
 import { readLastMapCamera } from "./lastCamera";
 import { readRegions } from "../regionsPreference";
 import { homeView } from "./mapChrome";
@@ -244,12 +245,6 @@ export function RegionDownloadScreen({
   const startCenter = initialCenter ?? lastCamera?.center ?? home.center;
   const startZoom = initialZoom ?? lastCamera?.zoom ?? home.zoom;
   const basemapAssets = useBasemapAssets();
-  const shellStyle = useShellStyle(
-    basemapAssets.localBaseUrl,
-    PROTOMAPS_FLAVOR,
-    // The preview draws only maps a save can hold.
-    false,
-  );
   const mapRef = useRef<MapRef>(null);
   const framedRef = useRef(false);
   const startArea = useMemo(
@@ -306,8 +301,8 @@ export function RegionDownloadScreen({
     viewport && frame ? frameToBbox(viewport, frame) : null;
 
   // What may be kept on the device, of the ground the frame holds: the
-  // `offlineCapable` raster basemaps offered there. Over NSW those are the
-  // three SIX rasters, whose CC licence permits redistribution
+  // `offlineCapable` provider basemaps offered there. Over NSW those are the
+  // three SIX rasters and the NSW vector map, whose CC licences permit redistribution
   // (operator-verified); the OSM-family sources are NOT, and are absent rather
   // than disabled. Over ground with none, the row is not shown. `protomaps`,
   // our own vector basemap, is not a choice: an area in a region that has a
@@ -369,6 +364,11 @@ export function RegionDownloadScreen({
         },
       ),
     [previewBasemap, previewRegion],
+  );
+  const shellStyle = useShellStyle(
+    basemapAssets.localBaseUrl,
+    PROTOMAPS_FLAVOR,
+    drawnNsw(previewResolved),
   );
 
   // Stable identity: the frame's gesture handlers are rebuilt whenever this
@@ -557,11 +557,17 @@ export function RegionDownloadScreen({
   // caption as "z-Infinity · ≈ Infinity m per pixel".)
   const rasterZooms =
     job?.perSource
-      .filter((source) => source.basemapId !== DEM_SOURCE_ID)
+      .filter(
+        (source) =>
+          source.basemapId !== DEM_SOURCE_ID &&
+          source.basemapId !== NSW_STYLE.sourceId,
+      )
       .map((source) => source.zMax) ?? [];
   const deepestZoom =
     rasterZooms.length > 0 ? Math.max(...rasterZooms) : detailZoom;
   const vectorOnly = pyramidIds.length === 0;
+  // Vector maps with no raster beside them: the detail rail prices nothing.
+  const noRaster = pyramidIds.every((id) => id === NSW_STYLE.sourceId);
 
   // ONE warning, over the map (DESIGN.md). The three cap reasons
   // (edge-too-long, area-too-large, tile-cap) all mean the same thing to the
@@ -914,7 +920,9 @@ export function RegionDownloadScreen({
                   archive comes with you. */}
                 {vectorOnly
                   ? t`Detailed map only · sharp at any zoom`
-                  : t`Sharp to about ${formatGroundStep(metresPerPixel(centreLat, deepestZoom))} on the ground`}
+                  : noRaster
+                    ? t`Sharp at any zoom`
+                    : t`Sharp to about ${formatGroundStep(metresPerPixel(centreLat, deepestZoom))} on the ground`}
               </Text>
             }
           >
