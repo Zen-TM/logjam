@@ -43,6 +43,19 @@ export type PreparedPlaceRow = {
   input: BulkPlaceInput;
 };
 
+/** The server's per-row messages, named by file line. Their `rowIndex` is into
+ *  the POST body, which holds the prepared rows in order. */
+export function formatPlaceRowErrors(
+  rows: PreparedPlaceRow[],
+  errors: { rowIndex: number; message: string }[],
+  lines?: number[],
+): string[] {
+  return errors.map(({ rowIndex: sent, message }) => {
+    const rowIndex = rows[sent]?.rowIndex ?? sent;
+    return t`Row ${lines?.[rowIndex] ?? rowIndex + 2}: ${message}`;
+  });
+}
+
 // Per-trip-row prepared content. `sourcePlaceName` is the raw file string.
 // `types` is free text split on ";" (each trimmed, empties dropped, deduped
 // case-insensitively) — no enum validation.
