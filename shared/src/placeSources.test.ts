@@ -246,6 +246,22 @@ describe("unionSources", () => {
     ]);
   });
 
+  // Mutation: match by link alone, and every source without one is the same.
+  it("tells sources without a link apart by label", () => {
+    expect(
+      unionSources(
+        [["Guidebook", ""]],
+        [
+          ["Blog", ""],
+          ["Guidebook", ""],
+        ],
+      ),
+    ).toEqual([
+      ["Guidebook", ""],
+      ["Blog", ""],
+    ]);
+  });
+
   it("never drops a stored pair", () => {
     const over = [...stored, pair(50), pair(51)];
     expect(unionSources(over, [pair(100)])).toEqual(over);

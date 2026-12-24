@@ -8,6 +8,7 @@ import { Prisma } from "@prisma/client";
 import {
   say,
   asFieldValues,
+  isSameSource,
   sourceRows,
   SOURCES_MAX,
   defaultPlaceMergePolicy,
@@ -372,9 +373,9 @@ router.post(
       row: ValidatedRow,
       merged: { fieldValues: Record<string, unknown> },
     ) => {
-      const kept = sourceRows(merged.fieldValues).map(({ url }) => url);
+      const kept = sourceRows(merged.fieldValues);
       const leftOut = sourceRows(row.data.fieldValues).filter(
-        ({ url }) => !kept.includes(url),
+        (source) => !kept.some((other) => isSameSource(other, source)),
       ).length;
       if (leftOut > 0)
         warnings.push({

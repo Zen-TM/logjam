@@ -131,8 +131,14 @@ export function sourceRowsError(
 export const deleteSourceLabel = (row: SourceRow, index: number) =>
   t`Delete the source ${row.label || index + 1}`;
 
+/** Whether two entries are one source: by link, or by label when neither has one. */
+export const isSameSource = (a: SourceRow, b: SourceRow): boolean =>
+  a.url || b.url ? a.url === b.url : a.label === b.label;
+
+const asRow = ([label, url]: SourcePair): SourceRow => ({ label, url });
+
 /**
- * Two lists as one, matched by link: every stored pair, then those of
+ * Two lists as one (`isSameSource`): every stored pair, then those of
  * `incoming` there is room for. A stored pair is never dropped.
  */
 export function unionSources(
@@ -143,7 +149,7 @@ export function unionSources(
   for (const pair of incoming)
     if (
       merged.length < SOURCES_MAX &&
-      !merged.some(([, url]) => url === pair[1])
+      !merged.some((kept) => isSameSource(asRow(kept), asRow(pair)))
     )
       merged.push(pair);
   return merged;
