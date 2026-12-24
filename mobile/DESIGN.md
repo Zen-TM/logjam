@@ -59,7 +59,8 @@ BottomSheet     acquisition, per-item verbs, forms
 - **A control under the rail stays mounted** (dimmed and inert during a
   selection), so the rail's height never changes.
 - **A sheet with several subjects gets a rail inside it** (`MapLayersSheet`),
-  never stacked sections.
+  never stacked sections. It passes `steady`, so the sheet keeps one height and
+  the rail stays put from tab to tab (`sheetPull.test.ts`).
 - **A list of layers is one row per kind**: glyph, hue, "4 of 4 shown", a
   master switch, a chevron to its items.
 - **A time-ordered list is a `SectionList` with sticky year or day headers**
@@ -106,8 +107,9 @@ handler or a camera write, read
   recording; a running one stays. Pause, Resume and Finish are full size
   (48), share the footer (`CardActions`) and are never compact.
 - **A press-and-hold that commits ticks once** (`holdTick`: finishing a
-  recording, dropping a point on the map, selecting a row). Nothing else
-  vibrates.
+  recording, dropping a point on the map, selecting a row, deleting an attachment).
+  Nothing else vibrates. Guard, for a hold on a `Pressable`:
+  `src/ui/holdTick.test.ts`.
 - **A tool is a mode with a panel in the notice stack.** Measure and route
   draw are one implementation (`useRouteDraft`, `DraftToolPanel`); what a
   tool lacks is an absent prop. A question asked once (measure) draws dotted

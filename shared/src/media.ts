@@ -37,6 +37,10 @@ export const TRACK_MIME_TYPES = [
   "application/geo+json",
 ] as const;
 
+/** Taken by a plan and nothing else, so it is no `MediaCategory`
+ *  (`planFiles.ts`). */
+export const PDF_MIME_TYPE = "application/pdf";
+
 // Per-category upload size caps, enforced authoritatively server-side against
 // the real S3 object size (never the client's declared size).
 export const MEDIA_SIZE_CAPS: Record<MediaCategory, number> = {
@@ -57,6 +61,7 @@ export const MEDIA_EXTENSION_BY_MIME: Record<string, string> = {
   "application/gpx+xml": "gpx",
   "application/vnd.google-earth.kml+xml": "kml",
   "application/geo+json": "geojson",
+  [PDF_MIME_TYPE]: "pdf",
 };
 
 // Palette assigned to place/trip-log tracks at upload time and reused for the

@@ -1,6 +1,9 @@
 // Shell style builder. Same shell approach as Logjam Web's
-// frontend/src/components/map/Map.tsx: empty style + glyphs/sprite only; every
-// source and layer is declarative on top. Must be an OBJECT — a JSON string is
+// frontend/src/components/map/Map.tsx: empty style + glyphs/sprite only, with
+// sources and layers mounted declaratively on top. The NSW map is the
+// exception: its 400-odd layers are already style-spec JSON, so they go into
+// the style as they are, under the band markers, rather than as that many
+// mounted components. The style must be an OBJECT — a JSON string is
 // treated as a style URL by the native side, which drops the glyphs entry and
 // silently kills every symbol layer's text (shellStyle.test.ts).
 //
@@ -14,6 +17,7 @@ import {
   NSW_STYLE,
   nswTerrainAnchor,
   REGION_MIN_ZOOM,
+  TERRAIN_BASEMAP_ANCHORS,
   type ThemeTokens,
 } from "@logjam/shared";
 import type { StyleSpecification } from "@maplibre/maplibre-react-native";
@@ -108,8 +112,8 @@ function nswBands(
 ): Record<string, typeof NSW_STYLE.layers> {
   const at = (id: string) =>
     NSW_STYLE.layers.findIndex((l) => l.id === nswTerrainAnchor(id));
-  const water = at("water");
-  const top = at("water_stream");
+  const water = at(TERRAIN_BASEMAP_ANCHORS.hillshade);
+  const top = at(TERRAIN_BASEMAP_ANCHORS.slope);
   const drawn = (from: number, to?: number) =>
     NSW_STYLE.layers
       .slice(from, to)

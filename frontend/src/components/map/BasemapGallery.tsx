@@ -109,7 +109,8 @@ export default function BasemapGallery({
     setDownRef.current = setDown;
   });
   useEffect(() => {
-    if (!probe || !probedId) return;
+    // An offline device marks nothing down.
+    if (!probe || !probedId || !navigator.onLine) return;
     let live = true;
     void serverAnswers(probe).then((ok) => {
       if (live) setDownRef.current(probedId, !ok);

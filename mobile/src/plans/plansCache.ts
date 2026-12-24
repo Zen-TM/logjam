@@ -27,7 +27,9 @@ import {
 import {
   deletePlanFolder,
   downloadPlanFiles,
+  fetchPlanFile,
   missingPlanFiles,
+  planFileUri,
   planFiles,
   prunePlanFiles,
   sweepPlanFolders,
@@ -393,6 +395,42 @@ export function downloadPlan(
   downloads.add(run);
   void run.catch(() => {}).finally(() => downloads.delete(run));
   return run;
+}
+
+/**
+ * One of a plan's files on this phone, fetched first if it isn't (its URL
+ * signed afresh when the cached one may have expired): what the PDF viewer and
+ * Download read. It stays with the plan's other files, so it opens offline
+ * from then on. Null when the plan no longer has it, or the sign-out wipe
+ * stopped it.
+ */
+export function planFileOnPhone(
+  planId: string,
+  fileId: string,
+): Promise<string | null> {
+  const run = fetchOne(planId, fileId);
+  downloads.add(run);
+  void run.catch(() => {}).finally(() => downloads.delete(run));
+  return run;
+}
+
+async function fetchOne(
+  planId: string,
+  fileId: string,
+): Promise<string | null> {
+  const began = epoch;
+  const find = (plan: TripPlanView | undefined) =>
+    plan && planFiles(plan).find((each) => each.id === fileId);
+  const cached = find((await readCachedPlan(planId))?.plan);
+  if (cached && (await missingPlanFiles(planId, [cached])).length === 0)
+    return planFileUri(planId, cached);
+  const file = find(await planForUrls(planId));
+  if (!file) return null;
+  await assertSpaceFor(file.sizeBytes);
+  if (!(await fetchPlanFile(planId, file, () => began === epoch))) return null;
+  // The plan's page reads again which files are here.
+  notifyMirrorChanged();
+  return planFileUri(planId, file);
 }
 
 async function runDownload(

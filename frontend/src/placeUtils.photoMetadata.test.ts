@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { uploadMedia } from "./placeUtils";
+import { uploadPlanFile } from "./plansApi";
+
+vi.mock("./auth/oidc", () => ({ loadSession: vi.fn() }));
+
+const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
+// Start, a comment segment holding "SECRET", a one-byte scan, end.
+const PHOTO = Uint8Array.from([
+  ...[0xff, 0xd8, 0xff, 0xfe, 0, 8, ...ascii("SECRET")],
+  ...[0xff, 0xda, 0, 2, 7, 0xff, 0xd9],
+]);
+const STRIPPED = [0xff, 0xd8, 0xff, 0xda, 0, 2, 7, 0xff, 0xd9];
+
+const puts: Blob[] = [];
+const sent: { sizeBytes?: number }[] = [];
+class FakeXhr {
+  upload = {};
+  status = 200;
+  onload?: () => void;
+  onloadend?: () => void;
+  open() {}
+  setRequestHeader() {}
+  send(body: Blob) {
+    puts.push(body);
+    this.onload?.();
+    this.onloadend?.();
+  }
+}
+
+const upload = (bytes: Uint8Array<ArrayBuffer>, mediaType: string) =>
+  uploadMedia({
+    linkedType: "place",
+    linkedId: "p",
+    file: new File([bytes], "a"),
+    mediaType,
+    thumbnail: null,
+  });
+
+const uploadToPlan = (bytes: Uint8Array<ArrayBuffer>, mediaType: string) =>
+  uploadPlanFile("p", { file: new File([bytes], "a"), mediaType });
+
+describe.each([
+  ["uploadMedia", upload],
+  ["uploadPlanFile", uploadToPlan],
+])("%s and a photo's embedded metadata", (_name, upload) => {
+  beforeEach(() => {
+    puts.length = 0;
+    sent.length = 0;
+    // Fake auth, as `make dev` has it: CI has no session to load.
+    vi.stubEnv("VITE_AUTH_MODE", "fake");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string }) => {
+        sent.push(JSON.parse(init.body));
+        return new Response(
+          JSON.stringify({
+            mediaId: "m",
+            displayUploadUrl: "u",
+            thumbnailUploadUrl: null,
+          }),
+        );
+      }),
+    );
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  // Mutation: PUT params.file, or declare params.file.size.
+  it("uploads the stripped photo and declares its size", async () => {
+    await upload(PHOTO, "image/jpeg");
+    expect([...new Uint8Array(await puts[0].arrayBuffer())]).toEqual(STRIPPED);
+    expect(sent[0].sizeBytes).toBe(STRIPPED.length);
+  });
+
+  // Mutation: fall back to the original file when the strip throws.
+  it("sends nothing for a photo it can't read", async () => {
+    await expect(
+      upload(Uint8Array.from(ascii("not a photo")), "image/jpeg"),
+    ).rejects.toThrow("could not be parsed");
+    expect(sent).toEqual([]);
+    expect(puts).toEqual([]);
+  });
+
+  // Mutation: strip every category, and a track is refused.
+  it("leaves a track file as it is", async () => {
+    const track = Uint8Array.from(ascii("<gpx/>"));
+    await upload(track, "application/gpx+xml");
+    expect([...new Uint8Array(await puts[0].arrayBuffer())]).toEqual([
+      ...track,
+    ]);
+  });
+});

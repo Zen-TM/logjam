@@ -162,3 +162,5 @@ export {
 } from "./i18n.js";
 export type { Catalogue, Language, RichPart } from "./i18n.js";
 export * from "./reports.js";
+export * from "./photoMetadata.js";
+export * from "./planFiles.js";

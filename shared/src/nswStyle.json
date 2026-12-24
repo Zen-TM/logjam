@@ -14,6 +14,21 @@
     "Public Sans Medium Italic",
     "Public Sans Regular"
   ],
+  "glyphRanges": [
+    "0-255",
+    "256-511",
+    "512-767",
+    "768-1023",
+    "7680-7935",
+    "8192-8447",
+    "8448-8703"
+  ],
+  "spriteFiles": [
+    "sprite.json",
+    "sprite.png",
+    "sprite@2x.json",
+    "sprite@2x.png"
+  ],
   "sourceId": "nsw-base",
   "spriteId": "nsw",
   "sources": {

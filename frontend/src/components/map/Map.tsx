@@ -244,11 +244,10 @@ import {
 } from "./terrainRouter";
 import { messageFromError } from "../../errors/messageFromError";
 import { BASE_LAYERS } from "./baseLayers";
+import { baseTileFailed, baseTileLoaded } from "./basemapHealth";
 import { addNswBasemap, nswGlyphUrl, setNswVisibility } from "./nswBasemap";
 import {
   BASEMAP_CATALOG,
-  BASEMAP_FAIL_AFTER,
-  isServerFault,
   extentFromCentreAndSize,
   gaugeFeedOf,
   rgbaCssFromHex,
@@ -1223,11 +1222,16 @@ function Map({
     // in place so MapLibre retries; one blip must not blacklist a healthy
     // overlay for the whole session.
     map.on("data", (event) => {
-      const { sourceId, tile } = event as { sourceId?: string; tile?: unknown };
-      if (tile && sourceId && baseFailsRef.current[sourceId]) {
-        baseFailsRef.current[sourceId] = 0;
-        onBasemapHealthRef.current?.(sourceId, false);
-      }
+      const { sourceId, tile } = event as {
+        sourceId?: unknown;
+        tile?: unknown;
+      };
+      if (tile)
+        baseTileLoaded(
+          baseFailsRef.current,
+          sourceId,
+          onBasemapHealthRef.current,
+        );
     });
     map.on("error", (event) => {
       const { sourceId } = event as { sourceId?: unknown };
@@ -1235,20 +1239,14 @@ function Map({
       // for a Terrain layer and for the 3D terrain source alike.
       if (isAbsentTerrainTile(event.error)) return;
       if (
-        typeof sourceId === "string" &&
-        BASE_LAYERS.some((layer) => layer.id === sourceId)
-      ) {
-        // A device with no signal is the offline notice's business, not an
-        // outage of this server.
-        const status = (event.error as { status?: number } | undefined)?.status;
-        if (navigator.onLine && isServerFault(status)) {
-          const fails = (baseFailsRef.current[sourceId] ?? 0) + 1;
-          baseFailsRef.current[sourceId] = fails;
-          if (fails >= BASEMAP_FAIL_AFTER)
-            onBasemapHealthRef.current?.(sourceId, true);
-        }
+        baseTileFailed(
+          baseFailsRef.current,
+          sourceId,
+          event.error,
+          onBasemapHealthRef.current,
+        )
+      )
         return;
-      }
       if (typeof sourceId !== "string" || !sourceId.startsWith("topo-src-")) {
         // Not ours — keep MapLibre's default behaviour of printing the error
         // (binding any "error" listener suppresses it otherwise).

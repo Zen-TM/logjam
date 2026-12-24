@@ -10,8 +10,8 @@
 //   Weather  — what is the weather doing, and which quantity is drawn?
 //
 // Tabs rather than a second sheet, per DESIGN.md: one sheet, content swapped
-// in place. The rail is pinned, so switching tabs never scrolls the list you are
-// working in out of reach (DESIGN.md).
+// in place. The rail is pinned (`header`) and the sheet is `steady`, so neither
+// scrolling nor switching tabs moves it (DESIGN.md).
 //
 // The Layers tab is one row PER KIND, not per file: listing every track and
 // GeoPDF individually would produce a scroll of near-identical switches with no
@@ -343,6 +343,21 @@ export function MapLayersSheet({
       onClose={legend ? () => setLegend(null) : onClose}
       onBack={legend ? () => setLegend(null) : undefined}
       title={legend ? MAP_TERRAIN.copy[legend] : MAP_LAYERS.title}
+      // The slope bands editor has no rail to hold still, and wants the room.
+      steady={legend !== "slopeBands"}
+      scrollKey={legend === "slopeBands" ? legend : tab}
+      header={
+        legend ? undefined : (
+          <ChipRail
+            options={contractSectionKeys(MAP_LAYERS, "gps").map((key) => ({
+              value: key,
+              label: TAB_LABEL[key],
+            }))}
+            value={tab}
+            onChange={(next) => setTab(next as Tab)}
+          />
+        )
+      }
       // Over the tab rather than in place of it, so the sheet keeps its height.
       // The slope bands editor is taller than any tab, so it takes the tab's
       // place instead.
@@ -386,24 +401,7 @@ export function MapLayersSheet({
         ) : null
       }
     >
-      {legend === "slopeBands" ? (
-        <SlopeBandsEditor />
-      ) : (
-        <>
-          <View style={styles.rail}>
-            <ChipRail
-              options={contractSectionKeys(MAP_LAYERS, "gps").map((key) => ({
-                value: key,
-                label: TAB_LABEL[key],
-              }))}
-              value={tab}
-              onChange={(next) => setTab(next as Tab)}
-            />
-          </View>
-
-          {panes[tab]()}
-        </>
-      )}
+      {legend === "slopeBands" ? <SlopeBandsEditor /> : panes[tab]()}
     </BottomSheet>
   );
 }
@@ -950,9 +948,6 @@ function ItemRow({
 }
 
 const useStyles = makeStyles((theme, textRole) => ({
-  // The gap the list scrolls against, exactly as a screen's pinned rail owns
-  // (DESIGN.md).
-  rail: { paddingBottom: spacing(0.5) },
   body: { gap: spacing(1) },
   group: { gap: spacing(0.5) },
   // A row something above it has already decided for.

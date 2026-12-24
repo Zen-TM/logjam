@@ -190,6 +190,9 @@ export type TripPlanFile = TripPlanItemBase &
     kind: "media";
     /** The media wire shape, presigned. */
     item: MediaItem;
+    /** Saves the file under its own name, where `item.displayUrl` shows a
+     *  photo or PDF. Absent from a plan a phone cached before it was sent. */
+    downloadUrl?: string;
   };
 
 export type TripPlanItem = TripPlanPlace | TripPlanRoute | TripPlanFile;

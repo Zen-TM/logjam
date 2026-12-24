@@ -1,12 +1,13 @@
 // The generated NSW style (scripts/basemap/generate-nsw-style.mjs) against
 // what it names: every font and icon is vendored, the ids are namespaced, and
 // the Terrain group's anchors are in it.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { BASEMAP_CATALOG } from "./geoPdfBaseLayers";
 import { NSW_STYLE, nswTerrainAnchor } from "./nswStyle";
+import { TERRAIN_BASEMAP_ANCHORS } from "./terrain";
 
 const vendored = (path: string) =>
   fileURLToPath(
@@ -21,10 +22,9 @@ const json = (path: string): Record<string, unknown> =>
 const { layers } = NSW_STYLE;
 const index = (id: string) => layers.findIndex((layer) => layer.id === id);
 
-// Mutation that turns it red: delete a font range or a sprite entry from
-// frontend/public/nsw-map, have the generator leave a layer out of `nsw-`, or
-// take 8 out of its DETAIL_ONLY.
 describe("the NSW style", () => {
+  // Mutation: give the entry another id than the style's, or raise the
+  // source's maxzoom to 16.
   it("is the source of the catalogue's hosted-vector entry", () => {
     expect(
       BASEMAP_CATALOG.filter((e) => e.kind === "hosted-vector").map(
@@ -35,8 +35,9 @@ describe("the NSW style", () => {
     expect(NSW_STYLE.sources[NSW_STYLE.sourceId]?.maxzoom).toBe(15);
   });
 
+  // Mutation: have the generator leave a layer out of `nsw-`.
   it("holds the layers, each namespaced and on one of its sources", () => {
-    // 417 when written: a generator that drops half the map must not pass.
+    // 418 when written: a generator that drops half the map must not pass.
     expect(layers.length).toBeGreaterThanOrEqual(380);
     expect(new Set(layers.map((l) => l.id)).size).toBe(layers.length);
     for (const layer of layers) {
@@ -46,6 +47,7 @@ describe("the NSW style", () => {
     }
   });
 
+  // Mutation: take 8 out of the generator's DETAIL_ONLY for RoadAgg_M.
   it("draws walking tracks from the z16 tiles, which alone hold them", () => {
     const paths = layers.filter(
       (l) =>
@@ -62,6 +64,7 @@ describe("the NSW style", () => {
     }
   });
 
+  // Mutation: delete a glyph range or fonts/OFL.txt from frontend/public/nsw-map.
   it("names only vendored fonts", () => {
     const named = new Set(
       layers.flatMap((l) => (l.layout?.["text-font"] as string[]) ?? []),
@@ -69,11 +72,13 @@ describe("the NSW style", () => {
     expect(named.size).toBeGreaterThanOrEqual(4);
     expect([...named].sort()).toEqual(NSW_STYLE.fonts);
     for (const font of named)
-      for (const range of ["0-255", "256-511", "8192-8447"])
-        expect(existsSync(vendored(`fonts/${font}/${range}.pbf`))).toBe(true);
+      expect(readdirSync(vendored(`fonts/${font}`)).sort()).toEqual(
+        NSW_STYLE.glyphRanges.map((range) => `${range}.pbf`).sort(),
+      );
     expect(existsSync(vendored("fonts/OFL.txt"))).toBe(true);
   });
 
+  // Mutation: delete a sprite entry or sprite@2x.png from frontend/public/nsw-map.
   it("names only icons the vendored sprite holds, at both densities", () => {
     const icons = layers.flatMap((l) =>
       [
@@ -83,6 +88,9 @@ describe("the NSW style", () => {
       ].filter((v): v is string => typeof v === "string"),
     );
     expect(icons.length).toBeGreaterThanOrEqual(60);
+    expect(readdirSync(vendored("")).sort()).toEqual(
+      ["fonts", ...NSW_STYLE.spriteFiles].sort(),
+    );
     for (const sheet of ["sprite.json", "sprite@2x.json"]) {
       const held = json(sheet);
       const missing = icons.filter(
@@ -94,9 +102,13 @@ describe("the NSW style", () => {
     }
   });
 
+  // Mutation: have the generator leave the creek lines under the water fills,
+  // or swap the two anchors.
   it("has its Terrain anchors in order, water under the creek lines", () => {
-    const hillshade = index(nswTerrainAnchor("water"));
-    const slope = index(nswTerrainAnchor("water_stream"));
+    const hillshade = index(
+      nswTerrainAnchor(TERRAIN_BASEMAP_ANCHORS.hillshade),
+    );
+    const slope = index(nswTerrainAnchor(TERRAIN_BASEMAP_ANCHORS.slope));
     expect(hillshade).toBeGreaterThan(0);
     expect(slope).toBeGreaterThan(hillshade);
     // Contours and labels over the whole Terrain group.
