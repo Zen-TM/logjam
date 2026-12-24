@@ -81,7 +81,8 @@ describe("the NSW style in the shell", () => {
   });
 
   // Mutation: draw the copies over the wide lines, at full width, or below
-  // z16, and a place with tiles changes; drop them, and a parent has no roads.
+  // z16, and a place with tiles changes; drop them, or start them at z16, and a
+  // parent has no roads.
   it("keeps thin roads from z16, hidden under the wide ones", () => {
     const layers = buildShellStyle(local, "light", theme, true).layers as {
       id: string;
@@ -100,8 +101,10 @@ describe("the NSW style in the shell", () => {
     );
     expect(copies.length).toBeGreaterThanOrEqual(16);
     for (const copy of copies) {
-      expect(copy.minzoom).toBe(16);
+      // Laid out in a z14 tile, invisible below z16.
+      expect(copy.minzoom).toBeLessThanOrEqual(14);
       expect(copy.maxzoom).toBeUndefined();
+      expect(copy.paint!["line-opacity"]).toEqual(["step", ["zoom"], 0, 16, 1]);
       const covers = layers
         .slice(layers.indexOf(copy) + 1)
         .filter(

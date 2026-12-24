@@ -43,12 +43,14 @@ export function drawsNswStyle(
 }
 
 /**
- * Where NSW holds no tile, MapLibre Native draws the z14 one at its own zoom,
- * which has none of the road layers that start at z16: from there a vehicle
- * track would vanish. So the thin lines below it are drawn again from z16,
- * under the wide ones, and narrowed to stay hidden where those do draw.
- * Logjam Web's MapLibre lays a parent out at the map's zoom and needs none of
- * this. Guard: shellStyle.test.ts.
+ * Where NSW holds no tile, MapLibre Native draws the z14 one as it is, so none
+ * of the road layers that start at z16 exist and from there a vehicle track
+ * would vanish. So each thin line that stops at z16 has a second layer that
+ * takes over there, under the wide ones and narrowed to stay hidden where those
+ * do draw. It starts at the thin line's own minzoom, not at 16, or the z14 tile
+ * would not hold it either; opacity hides it until then. Logjam Web's MapLibre
+ * lays a parent out at the map's zoom and needs none of this. Guard:
+ * shellStyle.test.ts.
  */
 function keepThinRoads(
   layers: typeof NSW_STYLE.layers,
@@ -74,8 +76,11 @@ function keepThinRoads(
   const copies = thin.map(({ maxzoom: _, ...l }) => ({
     ...l,
     id: `${l.id} under`,
-    minzoom: 16,
-    paint: { ...l.paint, "line-width": narrowed(l) } as typeof l.paint,
+    paint: {
+      ...l.paint,
+      "line-width": narrowed(l),
+      "line-opacity": ["step", ["zoom"], 0, 16, 1],
+    },
   }));
   const before = layers.indexOf(wide[0]!);
   return [...layers.slice(0, before), ...copies, ...layers.slice(before)];
