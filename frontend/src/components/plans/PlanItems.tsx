@@ -21,8 +21,10 @@ import {
   type TripPlanFile,
   type TripPlanItem,
   type TripPlanPlace,
+  type TripPlanRoute,
   type TripPlanView,
   displayUnits,
+  recordedFileLabel,
   t,
 } from "@logjam/shared";
 import {
@@ -40,7 +42,7 @@ import ConfirmDialog from "../dialogs/ConfirmDialog";
 import Lightbox from "../media/Lightbox";
 import { useToast } from "../feedback/ToastProvider";
 import { messageFromError } from "../../errors/messageFromError";
-import { deletePlanItem, savePlanItem } from "../../plansApi";
+import { deletePlanItem, type RefetchPlan, savePlanItem } from "../../plansApi";
 import { downloadFile } from "../sidebar/panels/mapsModel";
 import { menuEntries } from "./planMenu";
 import PlanItemEditDialog from "./PlanItemEditDialog";
@@ -90,13 +92,12 @@ export default function PlanItems({
   onSaved,
   add,
   onAdd,
-  onOpen,
   onView,
 }: {
   plan: TripPlanView;
   myUserId: string | null;
   /** Fetch the plan again; `quiet` after a write whose failure was just said. */
-  onChanged: (options?: { quiet: boolean }) => void;
+  onChanged: RefetchPlan;
   /** The caller's own lists or storage changed: a copy landed, or a thing
    *  they were charged for went. */
   onSaved: () => void;
@@ -107,10 +108,8 @@ export default function PlanItems({
     verbs: PlanVerb<PlanItemAddVerbId>[];
   } | null;
   onAdd: (verb: PlanItemAddVerbId) => void;
-  /** Fit the map to it. */
-  onOpen: (item: TripPlanItem) => void;
-  /** A place's page, one step inside the plan. */
-  onView: (place: TripPlanPlace) => void;
+  /** A place's or way's page, one step inside the plan. */
+  onView: (item: TripPlanPlace | TripPlanRoute) => void;
 }) {
   const toast = useToast();
   const [saving, setSaving] = useState<TripPlanItem | null>(null);
@@ -216,6 +215,7 @@ export default function PlanItems({
                   item.addedBy?.id === myUserId
                     ? null
                     : tripPlanAddedByLine(item.addedBy),
+                  file && recordedFileLabel(file.item),
                   file &&
                     (document
                       ? PLAN_DOCUMENTS.openHint
@@ -234,8 +234,7 @@ export default function PlanItems({
                     if (document === "photo") return setViewing(file.id);
                     return saveFile(file);
                   }
-                  onOpen(item);
-                  if (item.kind === "place") onView(item);
+                  if (item.kind !== "media") onView(item);
                 }}
                 trailing={
                   verbs.length > 0 ? (
@@ -334,9 +333,9 @@ export default function PlanItems({
           item={all.find((each) => sameItem(each, editing))}
           onStale={() => onChanged({ quiet: true })}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={(saved) => {
             setEditing(null);
-            onChanged();
+            onChanged({ savedRow: saved });
           }}
         />
       )}

@@ -243,15 +243,16 @@ describe("copy on Logjam GPS", () => {
 
   // A sharee's strips offer no Add and no delete, because the API refuses both
   // (`assertOwnsTarget`). The pure rule is `media/stripOffers.test.ts`; this is
-  // the wiring. Mutation: drop `readOnly={!isOwner}` from either strip in
-  // `places/PlaceDetailScreen.tsx`.
+  // the wiring. Mutation: drop `readOnly={!isOwner}` from the photo strip in
+  // `places/PlaceDetailScreen.tsx`, or pass the route slot `isOwner` as true.
   it("passes readOnly={!isOwner} to every place media strip", () => {
     const source = readFileSync(
       join(SRC, "places", "PlaceDetailScreen.tsx"),
       "utf8",
     );
     const strips = source.match(/<MediaStrip\b[\s\S]*?\n\s*\/>/g) ?? [];
-    expect(strips.length).toBeGreaterThanOrEqual(2);
+    expect(strips.length).toBeGreaterThanOrEqual(1);
     for (const strip of strips) expect(strip).toContain("readOnly={!isOwner}");
+    expect(source).toMatch(/<PlaceRouteSlot\b[^>]*?\bisOwner=\{isOwner\}/);
   });
 });

@@ -12,8 +12,17 @@ import {
   itemPositionProblem,
   itemWordGroups,
   retypePlaceWords,
+  itemSourcesError,
+  sourcesLine,
+  sourceWords,
   type ItemWords,
 } from "./planItemEdit.js";
+import {
+  PLAN_SOURCE_LABEL_MAX,
+  PLAN_SOURCE_URL_MAX,
+  PLAN_SOURCES_MAX,
+  planSourcesError,
+} from "./placeSources.js";
 import { SYSTEM_PLACE_TYPE_IDS } from "./placeTypes.js";
 import { tripPlanAdoptTheirs } from "./tripPlanEdits.js";
 import { setDisplayUnits } from "./units.js";
@@ -293,6 +302,7 @@ describe("retypePlaceWords", () => {
     const next = retypePlaceWords(was, SYSTEM_PLACE_TYPE_IDS.marker);
     expect(next).toEqual({
       name: "Water drop",
+      sources: "[]",
       notes: "Fills in March",
       altNames: "The drop",
       elevation: "412",
@@ -452,5 +462,91 @@ describe("adopting the plan's changes", () => {
   it("groups nothing for a way or a file", () => {
     expect(itemWordGroups(file)).toEqual([]);
     expect(itemWordGroups(place)).toHaveLength(1);
+  });
+});
+
+describe("a plan place's sources", () => {
+  const stored: [string, string][] = [["Guide", "https://example.com/a"]];
+  const sourced = {
+    ...place,
+    fieldValues: { _sources: stored },
+  } as unknown as TripPlanItem;
+
+  // Mutation: drop the `_sources` pair from itemPatch.
+  it("is one value, compared as the plan had it", () => {
+    const words = itemWords(sourced);
+    expect(patchOf(sourced, words)).toBeNull();
+    expect(
+      patchOf(sourced, {
+        ...words,
+        ...sourceWords([{ label: "New", url: "https://example.com/b" }]),
+      }),
+    ).toEqual({
+      fieldValues: {
+        _sources: { from: stored, to: [["New", "https://example.com/b"]] },
+      },
+    });
+    expect(patchOf(sourced, { ...words, ...sourceWords([]) })).toEqual({
+      fieldValues: { _sources: { from: stored, to: null } },
+    });
+  });
+
+  // Mutation: show a row's label or its link, not both.
+  it("shows the plan's link beside its label", () => {
+    expect(
+      sourcesLine({
+        ...newPlaceWords(SYSTEM_PLACE_TYPE_IDS.marker),
+        ...sourceWords([
+          { label: "Guide", url: "https://example.com/a" },
+          { label: "Book", url: "" },
+          { label: "", url: "https://example.com/b" },
+        ]),
+      }),
+    ).toBe("Guide https://example.com/a, Book, https://example.com/b");
+  });
+
+  // Mutation: name the same field for every refusal.
+  it("names the field that is wrong", () => {
+    const field = (label: string, url: string) =>
+      planSourcesError([{ label, url }])?.field;
+    expect(field("x".repeat(PLAN_SOURCE_LABEL_MAX + 1), "")).toBe("label");
+    expect(field("x", "javascript:alert(1)")).toBe("url");
+    expect(
+      field("x", `https://a.example/${"a".repeat(PLAN_SOURCE_URL_MAX)}`),
+    ).toBe("url");
+  });
+
+  // Mutation: drop `sources` from retypePlaceWords.
+  it("goes with a new place, cleaned, and survives a type change", () => {
+    const words = {
+      ...newPlaceWords(SYSTEM_PLACE_TYPE_IDS.marker),
+      ...sourceWords([
+        { label: " Guide ", url: "https://example.com/a" },
+        { label: "", url: "" },
+      ]),
+    };
+    expect(
+      newPlaceFromWords(
+        SYSTEM_PLACE_TYPE_IDS.marker,
+        retypePlaceWords(words, SYSTEM_PLACE_TYPE_IDS.marker),
+      ).fieldValues,
+    ).toEqual({ _sources: stored });
+  });
+
+  // Mutation: check unchanged sources too.
+  it("refuses a link that isn't http(s) or a list over the cap, only once changed", () => {
+    const bad = sourceWords([{ label: "x", url: "javascript:alert(1)" }]);
+    const opened = { ...itemWords(sourced), ...bad };
+    expect(itemSourcesError(opened, opened)).toBeNull();
+    expect(itemSourcesError(opened, itemWords(sourced))?.index).toBe(0);
+    const many = sourceWords(
+      Array.from({ length: PLAN_SOURCES_MAX + 1 }, () => ({
+        label: "x",
+        url: "",
+      })),
+    );
+    expect(itemSourcesError({ ...opened, ...many })?.index).toBe(
+      PLAN_SOURCES_MAX,
+    );
   });
 });

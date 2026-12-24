@@ -119,3 +119,19 @@ describe("a selected chip is its fill alone", () => {
     );
   });
 });
+
+describe("a decorative leading tile does not swallow the press", () => {
+  // `.leading` sits above the title's stretched button, so a tile there has to
+  // stand aside or a click on it opens nothing. jsdom cannot hit-test, so the
+  // rule itself is held. Mutation that turns it red: delete it, or drop
+  // `button` from its list (the tile checkbox stops taking its own clicks).
+  it("lets the click through unless the leading slot holds a control", () => {
+    const [[, body]] = rules(
+      css("Row.module.css").replace(/\s+/g, " "),
+      (s) =>
+        s ===
+        '.row:has(.open) .leading:not(:has(button, a, input, select, textarea, [role="switch"]))',
+    );
+    expect(body).toContain("pointer-events: none");
+  });
+});

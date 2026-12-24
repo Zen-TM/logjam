@@ -217,6 +217,12 @@ describe("shared copy outside contracts/", () => {
       reason:
         "the tagline describes the whole product as a logbook; the trips feature is still called trips",
     },
+    {
+      file: "nswTiles.ts",
+      text: "Failed to fetch tile",
+      reason:
+        "NSW's server's own answer, matched to tell a missing tile; never shown",
+    },
   ];
   const SRC = dirname(fileURLToPath(import.meta.url));
   const files = (dir: string): string[] =>

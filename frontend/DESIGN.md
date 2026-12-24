@@ -108,7 +108,8 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   page. At phone width a press on a pin or a line opens its verbs in a docked
   panel instead (`PinSheet`), titled with its name and Open first, as on Logjam
   GPS: a verb that needs a form opens the page with it armed, and the map eases
-  up so the pin stays visible above the panel.
+  up so the pin stays visible above the panel. An open plan's own pin or line
+  opens its page there instead.
 
 ### Sheets beside the list
 
