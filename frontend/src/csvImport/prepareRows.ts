@@ -19,7 +19,11 @@ import type { BulkPlaceInput } from "../placeUtils";
 import { ROLE_LABELS, GRADE_RANGES, type PlaceFieldRole } from "./placeColumns";
 import type { ColumnRole } from "./detectColumns";
 import { toIsoDate, type DateFormat } from "./detectDateFormat";
-import { parseByRole, type MismatchKind } from "./placeValueParsers";
+import {
+  fitSources,
+  parseByRole,
+  type MismatchKind,
+} from "./placeValueParsers";
 import {
   describeDroppedPlaceRow,
   describeDroppedTripRow,
@@ -38,6 +42,19 @@ export type PreparedPlaceRow = {
   sourceName: string;
   input: BulkPlaceInput;
 };
+
+/** The server's per-row messages, named by file line. Their `rowIndex` is into
+ *  the POST body, which holds the prepared rows in order. */
+export function formatPlaceRowErrors(
+  rows: PreparedPlaceRow[],
+  errors: { rowIndex: number; message: string }[],
+  lines?: number[],
+): string[] {
+  return errors.map(({ rowIndex: sent, message }) => {
+    const rowIndex = rows[sent]?.rowIndex ?? sent;
+    return t`Row ${lines?.[rowIndex] ?? rowIndex + 2}: ${message}`;
+  });
+}
 
 // Per-trip-row prepared content. `sourcePlaceName` is the raw file string.
 // `types` is free text split on ";" (each trimmed, empties dropped, deduped
@@ -207,12 +224,15 @@ export function buildPlaceInput(
         values["quality"] =
           value != null && !isNaN(Number(value)) ? Number(value) : null;
         break;
-      case "sources":
+      case "sources": {
+        const fitted = fitSources((value ?? []) as [string, string][]);
+        warnings.push(...fitted.warnings);
         values[SOURCES_FIELD_KEY] =
-          Array.isArray(value) && value.length > 0 ? value : null;
+          fitted.sources.length > 0 ? fitted.sources : null;
         // Guard: the maintainer-shape place golden (mutation: store [] again
         // and every row without sources gains "_sources": []).
         break;
+      }
       default:
         // attr:* / new-attr — an ordinary field value. An `attr:<key>` column
         // carries its storage key in the role (the exporter's convention); a

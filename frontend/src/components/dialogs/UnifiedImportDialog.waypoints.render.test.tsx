@@ -35,6 +35,7 @@ const api = vi.hoisted(() => ({
       merges: [],
       skipped: 0,
       errors: [],
+      warnings: [],
     }),
   ),
 }));
@@ -191,6 +192,7 @@ describe("UnifiedImportDialog, an import a later request failed", () => {
       merges: [],
       skipped: 0,
       errors: [],
+      warnings: [],
       unsent: { count: 1, error: new TypeError("Failed to fetch") },
     });
     const onRefetchPlaces = vi.fn();
@@ -249,6 +251,7 @@ describe("UnifiedImportDialog, Undo that part-fails", () => {
       merges: [],
       skipped: 0,
       errors: [],
+      warnings: [],
     });
     render(dialog([], WAYPOINTS, ["way-a"]));
     await screen.findByText("Import complete");

@@ -11,7 +11,8 @@ import {
   vectorImportActions,
 } from "./assetActions";
 import { WAY_SHARE_VERB } from "@logjam/shared";
-import type { Track } from "../tracks/tracksDb";
+import { updateTrack, type Track } from "../tracks/tracksDb";
+import { renameStandaloneMediaLocal } from "../sync/mediaUpload";
 import type { MirrorRoute } from "../sync/mirrorStore";
 import type { VectorImport } from "../imports/importsDb";
 import type { GeoPdfImport } from "../geopdf/geoPdfImportsDb";
@@ -300,10 +301,14 @@ describe("the share / send-a-copy verb matrix", () => {
 
   it("never offers Link to a place on the kinds that are not files", () => {
     expect(routeActions(route("owner")).attachToPlace).toBeUndefined();
-    // A recording gets there through createRouteFrom instead: the track itself
-    // is never linked, a route made from it is.
-    expect(trackActions(track(3)).attachToPlace).toBeUndefined();
+  });
+
+  // Mutation: withhold it from a recording, and TrackOptionsSheet loses "Link
+  // to a place".
+  it("offers it on a recording with a line, beside Create route from this", () => {
+    expect(trackActions(track(3)).attachToPlace).toBeDefined();
     expect(trackActions(track(3)).createRouteFrom).toBeDefined();
+    expect(trackActions(track(1)).attachToPlace).toBeUndefined();
   });
 
   // "Log a trip" attaches the recording as a GPX, which needs a line to write.
@@ -542,5 +547,26 @@ describe("delete reach, for every descriptor", () => {
   it("says from device for a device-only group", () => {
     expect(deleteLabel({ synced: false })).toBe("Delete from device");
     expect(deleteLabel({ synced: false }, 3)).toBe("Delete all from device");
+  });
+});
+
+describe("another phone's recording", () => {
+  // Mutation: drop `recorded` from `remoteTrackActions`.
+  it("says when it started", () => {
+    const file = {
+      id: "m1",
+      origin: "track",
+      metadata: { startedAt: new Date(2026, 2, 15, 9, 5).toISOString() },
+    } as unknown as Parameters<typeof remoteTrackActions>[0];
+    expect(remoteTrackActions(file).recorded).toMatch(/^Recorded 15 Mar 2026/);
+  });
+});
+
+describe("renaming a recording", () => {
+  // Mutation: rename the phone's row only, and the account keeps the old name.
+  it("renames its backup in the account too", async () => {
+    await trackActions({ id: "t1", mediaId: "m1" } as Track).rename!("Creek");
+    expect(updateTrack).toHaveBeenCalledWith("t1", { name: "Creek" });
+    expect(renameStandaloneMediaLocal).toHaveBeenCalledWith("m1", "Creek");
   });
 });

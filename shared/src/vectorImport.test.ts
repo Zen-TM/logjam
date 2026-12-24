@@ -3,6 +3,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  SOURCE_LABEL_MAX,
+  SOURCE_URL_MAX,
+  sourceRowsError,
+  SOURCES_MAX,
+} from "./placeSources";
+import {
   IMPORT_ERRORS,
   IMPORT_SENTENCES,
   importFailureMessage,
@@ -425,11 +431,46 @@ describe("a point's details", () => {
         altNames: ["A"],
         sources: [
           ["Bad", ""],
-          ["Bare", "example.com"],
+          ["Bare", "https://example.com"],
         ],
         fields: { ok: true },
       },
       undefined,
     ]);
+  });
+
+  // Mutation: keep a file's sources as they come, and the API refuses the whole
+  // Place when Logjam GPS syncs it.
+  it("cuts a file's sources to what the API takes", () => {
+    const [details] = points(
+      "a.geojson",
+      JSON.stringify({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [150.5, -33.5] },
+        properties: {
+          sources: [
+            { label: "L".repeat(SOURCE_LABEL_MAX + 1), url: "a.example/x" },
+            {
+              label: "Long",
+              url: `https://a.example/${"x".repeat(SOURCE_URL_MAX)}`,
+            },
+            ...Array.from({ length: SOURCES_MAX }, (_, i) => ({
+              label: `Source ${i}`,
+              url: "",
+            })),
+          ],
+        },
+      }),
+    );
+    const sources = details?.sources ?? [];
+    expect(sources).toHaveLength(SOURCES_MAX);
+    expect(sources[0]).toEqual([
+      "L".repeat(SOURCE_LABEL_MAX),
+      "https://a.example/x",
+    ]);
+    expect(sources[1]).toEqual(["Long", ""]);
+    expect(
+      sourceRowsError(sources.map(([label, url]) => ({ label, url }))),
+    ).toBeNull();
   });
 });

@@ -93,6 +93,7 @@ import {
 } from "../../csvImport/matchPlaceRows";
 import {
   dateSamples,
+  formatPlaceRowErrors,
   NO_PLACE_ROWS_ERROR,
   NO_TRIP_ROWS_ERROR,
   preparePlaceRows,
@@ -1029,21 +1030,6 @@ function UnifiedImportDialog({
 
   // ── Confirm → Import ─────────────────────────────────────────────────────────
 
-  // Server per-row errors carry a `rowIndex` into the POST body (== index into
-  // the prepared rows, since `resolvePlaceRows` maps them in order). Turn that
-  // back into the original CSV line number (header = line 1) so the message
-  // matches the user's file — a single, consistent index.
-  function formatPlaceRowErrors(
-    rows: PreparedPlaceRow[],
-    errs: { rowIndex: number; message: string }[],
-  ): string[] {
-    return errs.map((e) => {
-      const prepared = rows[e.rowIndex];
-      const line = prepared ? prepared.rowIndex + 2 : e.rowIndex + 1;
-      return t`Row ${line}: ${e.message}`;
-    });
-  }
-
   async function importPlaces(
     rows: PreparedPlaceRow[],
     matches: PlaceRowMatches,
@@ -1056,6 +1042,8 @@ function UnifiedImportDialog({
       droppedRows: number;
       warnings: string[];
       skippedRows: SkippedRow[];
+      /** The file line each row starts on, when it came from a CSV. */
+      lines?: number[];
     },
   ) {
     const batchId = sessionBatchId();
@@ -1069,7 +1057,7 @@ function UnifiedImportDialog({
         mergePolicy: policy,
       });
 
-      const errors = formatPlaceRowErrors(rows, result.errors);
+      const errors = formatPlaceRowErrors(rows, result.errors, run.lines);
       if (result.unsent) {
         const reason = messageFromError(
           result.unsent.error,
@@ -1105,7 +1093,10 @@ function UnifiedImportDialog({
             skipped: result.skipped,
             droppedRows: run.droppedRows,
             errors,
-            warnings: run.warnings,
+            warnings: [
+              ...run.warnings,
+              ...formatPlaceRowErrors(rows, result.warnings, run.lines),
+            ],
             skippedRows: run.skippedRows,
           });
         }
@@ -1122,7 +1113,10 @@ function UnifiedImportDialog({
         skipped: result.skipped,
         droppedRows: run.droppedRows,
         errors,
-        warnings: run.warnings,
+        warnings: [
+          ...run.warnings,
+          ...formatPlaceRowErrors(rows, result.warnings, run.lines),
+        ],
         skippedRows: run.skippedRows,
       });
     } catch (err) {
@@ -2045,6 +2039,7 @@ function UnifiedImportDialog({
                       droppedRows: placeDroppedRows,
                       warnings: placeWarnings,
                       skippedRows: placeSkipped,
+                      lines: placeFile?.lines,
                     },
                   )
               : handleImportTrips

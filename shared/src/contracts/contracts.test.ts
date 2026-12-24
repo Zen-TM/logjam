@@ -394,6 +394,15 @@ describe("a place's verbs", () => {
           expect(ids(platform, surface, owned)).toContain("exportPlace");
   });
 
+  // Red when "navigate" is owner-only or leaves out a surface.
+  it("lets Logjam GPS navigate to any place, from any surface", () => {
+    for (const owned of [true, false])
+      for (const surface of ["row", "page", "pin"] as const) {
+        expect(ids("gps", surface, owned)).toContain("navigate");
+        expect(ids("web", surface, owned)).not.toContain("navigate");
+      }
+  });
+
   it("never offers to edit, share, delete or log a trip at a place someone shared with you", () => {
     for (const platform of ["web", "gps"] as const) {
       const shared = ids(platform, "row", false);

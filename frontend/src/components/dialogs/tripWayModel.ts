@@ -7,7 +7,7 @@ import {
   ADD_WAY,
   GPX_MIME_TYPE,
   mediaCategory,
-  routeToGpx,
+  routeTripFile,
   t,
   type MediaItem,
   type StandaloneFile,
@@ -66,9 +66,8 @@ export async function fetchMediaFile(
 
 /** A drawn route's line, written out as the GPX a track upload takes. */
 export function routeGpxFile(route: Pick<TRoute, "name" | "points">): File {
-  return new File([routeToGpx(route.name, route.points)], `${route.name}.gpx`, {
-    type: GPX_MIME_TYPE,
-  });
+  const { text, filename } = routeTripFile(route);
+  return new File([text], filename, { type: GPX_MIME_TYPE });
 }
 
 /** The picker's steps. Its owner holds the step, so its dialog can name it and

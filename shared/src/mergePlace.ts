@@ -16,6 +16,7 @@
 // does not error, it falls back to the default (`keepExisting`).
 
 import { asFieldValues, setFieldValues } from "./fieldValues.js";
+import { unionSources, type SourcePair } from "./placeSources.js";
 import { SOURCES_FIELD_KEY } from "./placeTypes.js";
 
 /**
@@ -130,17 +131,10 @@ function mergeSources(
   existing: unknown,
   incoming: unknown,
 ): [string, string][] | undefined {
-  const left = Array.isArray(existing) ? (existing as [string, string][]) : [];
-  const right = Array.isArray(incoming) ? (incoming as [string, string][]) : [];
+  const left = Array.isArray(existing) ? (existing as SourcePair[]) : [];
+  const right = Array.isArray(incoming) ? (incoming as SourcePair[]) : [];
   if (!left.length && !right.length) return undefined;
-  const merged = [...left];
-  for (const entry of right) {
-    if (!Array.isArray(entry)) continue;
-    const [, url] = entry;
-    if (!merged.some(([, existingUrl]) => existingUrl === url)) {
-      merged.push(entry as [string, string]);
-    }
-  }
+  const merged = unionSources(left, right.filter(Array.isArray));
   return merged.length ? merged : undefined;
 }
 

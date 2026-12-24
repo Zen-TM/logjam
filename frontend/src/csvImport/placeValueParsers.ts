@@ -1,3 +1,10 @@
+import {
+  asWebLink,
+  SOURCE_LABEL_MAX,
+  SOURCE_URL_MAX,
+  SOURCES_MAX,
+  t,
+} from "@logjam/shared";
 import type { PlaceFieldRole } from "./placeColumns";
 import { GRADE_RANGES } from "./placeColumns";
 
@@ -247,6 +254,41 @@ export function parseSources(raw: string): ParseResult<[string, string][]> {
     }
   }
   return { ok: true, value: result };
+}
+
+/**
+ * Parsed sources cut to what the API takes (`sourceRowsError`'s limits), with
+ * a line for each thing changed that the user would miss: one bad link must
+ * not cost the row its place.
+ */
+export function fitSources(pairs: [string, string][]): {
+  sources: [string, string][];
+  warnings: string[];
+} {
+  const warnings: string[] = [];
+  const sources = pairs.flatMap(([label, raw]): [string, string][] => {
+    const typed = raw.trim();
+    let url = typed && asWebLink(typed);
+    if (url === null) {
+      warnings.push(t`Source link "${typed}" isn't a web address — left empty`);
+      url = "";
+    } else if (url.length > SOURCE_URL_MAX) {
+      warnings.push(
+        t`A source's link is over ${SOURCE_URL_MAX} characters — left empty`,
+      );
+      url = "";
+    }
+    if (label.length > SOURCE_LABEL_MAX) {
+      warnings.push(
+        t`A source's label is over ${SOURCE_LABEL_MAX} characters — cut short`,
+      );
+      label = label.slice(0, SOURCE_LABEL_MAX);
+    }
+    return label || url ? [[label, url]] : [];
+  });
+  if (sources.length > SOURCES_MAX)
+    warnings.push(t`Only the first ${SOURCES_MAX} sources were kept`);
+  return { sources: sources.slice(0, SOURCES_MAX), warnings };
 }
 
 export function parseByRole(

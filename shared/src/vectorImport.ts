@@ -13,7 +13,14 @@ import {
   PLACE_MAX_ALT_NAMES,
   PLACE_NAME_MAX_LENGTH,
 } from "./placeValidation.js";
-import { isHttpUrl, type SourcePair } from "./placeSources.js";
+import {
+  asWebLink,
+  isHttpUrl,
+  SOURCE_LABEL_MAX,
+  SOURCE_URL_MAX,
+  SOURCES_MAX,
+  type SourcePair,
+} from "./placeSources.js";
 import { isInternalFieldValueKey } from "./placeTypes.js";
 
 export type ImportedPosition = number[]; // [lon, lat] or [lon, lat, ele]
@@ -681,15 +688,17 @@ function geoJsonDetails(
   const sources = asArray(properties.sources).flatMap(
     (source): SourcePair[] => {
       const { label, url } = (source ?? {}) as Record<string, unknown>;
-      const link = typeof url === "string" ? url.trim() : "";
-      // A link with no scheme is inert and kept; any scheme but http(s) is not.
-      const safe =
-        !/^[a-z][a-z0-9+.-]*:/i.test(link) || isHttpUrl(link) ? link : "";
-      const title = typeof label === "string" ? label.trim() : "";
+      const typed = typeof url === "string" ? url.trim() : "";
+      const link = (typed && asWebLink(typed)) || "";
+      const safe = link.length > SOURCE_URL_MAX ? "" : link;
+      const title =
+        typeof label === "string"
+          ? label.trim().slice(0, SOURCE_LABEL_MAX)
+          : "";
       return title || safe ? [[title, safe]] : [];
     },
   );
-  if (sources.length > 0) details.sources = sources;
+  if (sources.length > 0) details.sources = sources.slice(0, SOURCES_MAX);
 
   const { fields } = properties;
   if (fields && typeof fields === "object" && !Array.isArray(fields)) {

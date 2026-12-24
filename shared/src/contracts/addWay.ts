@@ -11,6 +11,8 @@ import type { ConfirmCopy } from "./confirm.js";
 import { SHARE_SENTENCES } from "./share.js";
 import type { ContractPlatform, ScreenContract } from "./types.js";
 import { t } from "../i18n.js";
+import { routeToGpx } from "../routeExport.js";
+import type { RoutePoint } from "../routeValidation.js";
 
 /** Where a new way comes from; the order is the order a client lists them in. */
 export type WaySource = "route" | "track" | "import" | "file" | "draw";
@@ -48,6 +50,8 @@ export const ADD_WAY = {
     noRouteMatch: t`No route of yours matches that.`,
     // A row already filling the slot is shown, not hidden, so it reads as done.
     alreadyHere: t`Already this place's route`,
+    // A trip holds several ways, but the same one only once.
+    alreadyOnTrip: t`Already on this trip`,
 
     // The place was deleted (or unshared) while its route was being drawn.
     placeGone: t`That place is gone, so the route was saved on its own.`,
@@ -97,13 +101,13 @@ export function addWayFileRow(
 
 export function addWayNoImports(platform: ContractPlatform): string {
   return platform === "gps"
-    ? t`No imported GPX or KML on this phone. Import one from Saved and it shows up here.`
+    ? t`No imported GPX or KML to use here. Import one from Saved and it shows up here.`
     : t`No imported GPX or KML is free to use. Import one in Logjam GPS and it shows up here.`;
 }
 
 export function addWayNoTracks(platform: ContractPlatform): string {
   return platform === "gps"
-    ? t`No finished recording here is long enough to make a route from. Start one from the map and it shows up here once you stop it.`
+    ? t`No recording to use here. Start one from the map and it shows up here once you stop it.`
     : t`No recorded track is free to use. Record one in Logjam GPS and it shows up here.`;
 }
 
@@ -167,6 +171,28 @@ export function routeSlotDisplaceConfirm(
 }
 
 /**
+ * Asked before a file is moved off the place it is on (`fromName`) onto another,
+ * in place of the displace confirm so a taken target is asked about once.
+ */
+export function routeMoveConfirm(
+  platform: ContractPlatform,
+  placeName: string,
+  incumbent: RouteSlotIncumbent | null,
+  fromName: string,
+): ConfirmCopy {
+  const left = t`${fromName} will have no route.`;
+  const displace = routeSlotDisplaceConfirm(platform, placeName, incumbent);
+  return displace
+    ? { ...displace, confirmBody: `${displace.confirmBody} ${left}` }
+    : {
+        confirmTitle: t`Move it from ${fromName}?`,
+        confirmBody: left,
+        confirmLabel: t`Move`,
+        tone: "filled",
+      };
+}
+
+/**
  * The new way was written and the incumbent could not be removed afterwards:
  * the place holds both, and "couldn't set that" would be untrue.
  */
@@ -218,5 +244,50 @@ export function routesMatching<R extends { name: string }>(
   const needle = query.trim().toLowerCase();
   return routes.filter(
     (route) => !needle || route.name.toLowerCase().includes(needle),
+  );
+}
+
+/** A file as a trip would hold it. `text` is its content, where the client has
+ *  it without a wait or has fetched it. */
+export type TripWayFile = {
+  filename: string;
+  sizeBytes: number;
+  text?: string;
+};
+
+/** A drawn route's copy: the same bytes every time for the same name and line,
+ *  which is what lets a trip's copy be recognised. */
+export function routeTripFile(route: {
+  name: string;
+  points: readonly RoutePoint[];
+}): Required<TripWayFile> {
+  const text = routeToGpx(route.name, route.points);
+  let sizeBytes = 0;
+  // UTF-8 length; `TextEncoder` is not in this package's types.
+  for (const char of text) {
+    const code = char.codePointAt(0)!;
+    sizeBytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  return { filename: `${route.name}.gpx`, sizeBytes, text };
+}
+
+/**
+ * Whether a way is already on a trip, which holds a copy and no link back. A
+ * recording's copy names it (`sourceMediaId`). Anything else is known by
+ * filename and size, then by content where both sides have it: two routes of
+ * one name and point count are the same size.
+ */
+export function isWayOnTrip(
+  way: { sourceMediaId: string } | TripWayFile,
+  onTrip: readonly (TripWayFile & { sourceMediaId?: string | null })[],
+): boolean {
+  return onTrip.some((copy) =>
+    "sourceMediaId" in way
+      ? copy.sourceMediaId === way.sourceMediaId
+      : copy.filename === way.filename &&
+        copy.sizeBytes === way.sizeBytes &&
+        (copy.text === undefined ||
+          way.text === undefined ||
+          copy.text === way.text),
   );
 }

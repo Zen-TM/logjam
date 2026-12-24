@@ -179,6 +179,7 @@ describe("wipeAllLocalData", () => {
       sharedPins: none,
       routes: [],
       placeRoutes: false,
+      tripRoutes: false,
       tracks: true,
       imports: [],
       geoPdfs: [],

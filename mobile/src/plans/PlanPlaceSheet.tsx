@@ -9,6 +9,7 @@ import {
   canyonGradeRows,
   formatElevationM,
   messageFromError,
+  placeSources,
   plural,
   userFieldValues,
   PLACE_PAGE,
@@ -24,6 +25,7 @@ import {
 import { unavailableReasonText } from "../auth/capabilities";
 import { placeTypeGlyph } from "../places/placeTypeIcon";
 import { PositionRows } from "../places/PositionRows";
+import { SourceRows } from "../places/SourceRows";
 import { AttributeTable } from "../customFields/CustomFieldValues";
 import { MediaViewer, type ViewerMedia } from "../media/MediaViewer";
 import { NoteBody } from "./WriteUpBody";
@@ -97,6 +99,7 @@ export function PlanPlaceSheet({
     : [];
   const type = place ? tripPlanPlaceType(place) : null;
   const setAside = place ? tripPlanSetAsideRows(place) : [];
+  const sources = place ? placeSources(place.fieldValues) : [];
   // A plan place is always of a system type, so the system definitions
   // label its attributes.
   const attributes = place
@@ -161,6 +164,18 @@ export function PlanPlaceSheet({
                 {TRIP_PLAN_PAGE.copy.placeSetAsideHint}
               </Text>
               <AttributeTable rows={setAside} />
+            </>
+          ) : null}
+          {sources.length > 0 ? (
+            <>
+              <SectionHeader
+                title={PLACE_PAGE.copy.sources}
+                count={sources.length}
+              />
+              <SourceRows
+                sources={sources}
+                onError={(message) => onInfo(message, "error")}
+              />
             </>
           ) : null}
           {place.media.length > 0 ? (

@@ -31,7 +31,6 @@ import {
   type LonLatBox,
   displayUnits,
   t,
-  deleteSourceLabel,
   placeEditChanges,
   touchedFieldValues,
   type PlaceFormValues,
@@ -73,6 +72,7 @@ import {
   ErrorBanner,
   FieldBeside,
 } from "../../ui";
+import SourceFields from "./SourceFields";
 import classes from "./PlaceDialog.module.css";
 
 /**
@@ -116,7 +116,8 @@ function PlaceDialog({
   place: TPlace | null;
   open: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  /** `saved` is the row an edit answered with. */
+  onSaved: (saved?: TPlace) => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   onCancelPickCoords: () => void;
   /** SCOPED definitions: which types each appears on decides which fields this
@@ -162,6 +163,7 @@ function PlaceDialog({
   const [sourceError, setSourceError] = useState<{
     index: number;
     message: string;
+    field: "label" | "url";
   } | null>(null);
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   // THE TYPE, chosen first. It decides which fields the form below has, so it
@@ -538,6 +540,7 @@ function PlaceDialog({
         setSourceError({
           index: sourcesResult.index,
           message: sourcesResult.error,
+          field: sourcesResult.field,
         });
       }
       if (invalid || "error" in sourcesResult) {
@@ -588,6 +591,7 @@ function PlaceDialog({
         fieldValues,
         sources,
       };
+      let saved: TPlace | undefined;
       if (isEdit) {
         // Only what the user changed, so a pull that landed while the dialog
         // was open is not overwritten by what it opened with.
@@ -601,15 +605,16 @@ function PlaceDialog({
           typeFieldDefs,
           sourcesPatch: sourcesResult.patch,
         });
-        if (Object.keys(edit).length > 0) await updatePlace(place.id, edit);
+        if (Object.keys(edit).length > 0)
+          saved = await updatePlace(place.id, edit);
       } else if (draftPlaceId) {
         // A draft was already created to hold uploaded media — persist the form.
-        await updatePlace(draftPlaceId, data);
+        saved = await updatePlace(draftPlaceId, data);
       } else {
         await createPlace(data);
       }
       committedRef.current = true;
-      onSaved();
+      onSaved(saved);
       toast.done(isEdit ? PLACE_FORM.copy.saved : PLACE_FORM.copy.added);
       onClose();
     } catch (err) {
@@ -874,57 +879,15 @@ function PlaceDialog({
       </>
     ),
     sources: (
-      <>
-        <section className={classes.section}>
-          <SectionHeader title={PLACE_FORM.copy.sources} />
-          {sources.map((source, index) => (
-            <div key={index} className={classes.source}>
-              <TextField
-                label={PLACE_FORM.copy.sourceLabel}
-                className={classes.grow}
-                value={source.label}
-                onChange={(event) => {
-                  const next = [...sources];
-                  next[index] = { ...next[index], label: event.target.value };
-                  setSources(next);
-                }}
-              />
-              <TextField
-                label={PLACE_FORM.copy.sourceLink}
-                className={classes.grow}
-                value={source.url}
-                placeholder={PLACE_FORM.copy.sourceLinkPlaceholder}
-                error={
-                  sourceError?.index === index ? sourceError.message : null
-                }
-                onChange={(event) => {
-                  if (sourceError?.index === index) setSourceError(null);
-                  const next = [...sources];
-                  next[index] = { ...next[index], url: event.target.value };
-                  setSources(next);
-                }}
-              />
-              <IconButton
-                icon="delete"
-                label={deleteSourceLabel(source, index)}
-                tone="danger"
-                onClick={() => {
-                  setSourceError(null);
-                  setSources(sources.filter((_, other) => other !== index));
-                }}
-              />
-            </div>
-          ))}
-          <Button
-            compact
-            icon="add"
-            className={classes.addAttribute}
-            onClick={() => setSources([...sources, { label: "", url: "" }])}
-          >
-            {PLACE_FORM.copy.addSource}
-          </Button>
-        </section>
-      </>
+      <SourceFields
+        rows={sources}
+        problem={sourceError}
+        onChange={setSources}
+        onClearError={(index) => {
+          if (index === undefined || sourceError?.index === index)
+            setSourceError(null);
+        }}
+      />
     ),
     photos: (
       <>

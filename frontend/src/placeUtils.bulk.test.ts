@@ -23,6 +23,7 @@ beforeEach(() => {
         merges: [],
         skipped: 0,
         errors: [{ rowIndex: 0, message: "no" }],
+        warnings: [{ rowIndex: 0, message: "cut" }],
       }),
     );
   });
@@ -41,6 +42,7 @@ describe("bulkPlaceImport", () => {
     expect(sent.mock.calls.map(([body]) => body.rows.length)).toEqual([2, 1]);
     expect(result.created).toBe(3);
     expect(result.errors.map((e) => e.rowIndex)).toEqual([0, 2]);
+    expect(result.warnings.map((w) => w.rowIndex)).toEqual([0, 2]);
   });
 
   // Mutation: let a later request's failure throw, and what the earlier ones
