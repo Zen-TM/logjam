@@ -4,8 +4,8 @@ import { Text } from "react-native";
 import {
   deleteSourceLabel,
   PLACE_FORM,
-  PLAN_SOURCES_MAX,
-  planSourcesFull,
+  SOURCES_MAX,
+  sourcesFull,
   type SourceRow,
 } from "@logjam/shared";
 
@@ -15,15 +15,12 @@ import { Button, FormStack, IconButton, SectionHeader, TextField } from "../ui";
 export function SourceFields({
   rows,
   error,
-  capped,
   onChange,
   onClearError,
 }: {
   rows: SourceRow[];
   /** What is wrong, under its field of the row it is on: the link unless said. */
   error?: { index: number; message: string; field?: "label" | "url" } | null;
-  /** A plan place's: no more than `PLAN_SOURCES_MAX`. */
-  capped?: boolean;
   onChange: (rows: SourceRow[]) => void;
   /** The user touched the row in error, or removed a row. */
   onClearError?: (index?: number) => void;
@@ -48,7 +45,10 @@ export function SourceFields({
                 ? error.message
                 : null
             }
-            onChangeText={(label) => set(index, { label })}
+            onChangeText={(label) => {
+              onClearError?.(index);
+              set(index, { label });
+            }}
             accessory={
               <IconButton
                 icon="delete"
@@ -80,8 +80,8 @@ export function SourceFields({
           />
         </FormStack>
       ))}
-      {capped && rows.length >= PLAN_SOURCES_MAX ? (
-        <Text style={styles.note}>{planSourcesFull()}</Text>
+      {rows.length >= SOURCES_MAX ? (
+        <Text style={styles.note}>{sourcesFull()}</Text>
       ) : (
         <Button
           compact

@@ -34,6 +34,7 @@ import {
   DEFAULT_REGION_IDS,
   REGIONS,
   SOURCES_FIELD_KEY,
+  unionSources,
   SYSTEM_PLACE_TYPE_IDS,
 } from "@logjam/shared";
 import { Prisma } from "@prisma/client";
@@ -521,11 +522,7 @@ router.post(
         (existingValues[SOURCES_FIELD_KEY] as [string, string][] | undefined) ??
         [];
       const freshSources = freshWithOz.attributes?.sources ?? [];
-      const mergedSources = [...existingSources];
-      for (const [label, url] of freshSources) {
-        if (!mergedSources.some(([, u]) => u === url))
-          mergedSources.push([label, url]);
-      }
+      const mergedSources = unionSources(existingSources, freshSources);
       const sourcesChanged = !attributesSourcesEqual(
         { sources: existingSources.length ? existingSources : undefined },
         { sources: mergedSources.length ? mergedSources : undefined },
