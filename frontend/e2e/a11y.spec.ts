@@ -1474,15 +1474,15 @@ test.describe("desktop", () => {
     await openApp(page);
     await page.getByRole("button", { name: "Places", exact: true }).click();
     await page.getByRole("button", { name: /^Add/ }).first().click();
-    await page.getByRole("menuitem", { name: "Import from CSV" }).click();
+    await page.getByRole("menuitem", { name: "Import a file" }).click();
 
     const dialog = page.locator("dialog[open]");
     await expect(
-      dialog.getByRole("heading", { name: "Import from CSV" }),
+      dialog.getByRole("heading", { name: "Import a file" }),
     ).toBeVisible();
     // Nothing dropped yet: the zone is a real <button>, not a div with a click.
     await expect(
-      dialog.getByRole("button", { name: /^Drop a CSV here/ }),
+      dialog.getByRole("button", { name: /^Drop a CSV, GPX/ }),
     ).toBeVisible();
     await expectNoViolations(page, "dialog");
 

@@ -95,6 +95,18 @@ describe("choosing", () => {
     expect(split.waypoints).toBe("places");
   });
 
+  // Mutation that turns it red: ignore `pointsAsPlaces`.
+  it("starts the points on Places for an import begun from Places", () => {
+    expect(defaultImportChoice(options, true)).toEqual({
+      ways: "one",
+      waypoints: "places",
+    });
+    expect(defaultImportChoice(importOptions(contentsOf(1, 0)), true)).toEqual({
+      ways: "one",
+      waypoints: "none",
+    });
+  });
+
   it("starts a points-only file on Places", () => {
     expect(defaultImportChoice(importOptions(contentsOf(0, 2)))).toEqual({
       ways: "none",

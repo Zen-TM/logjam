@@ -10,6 +10,7 @@ import { placeSortLabel } from "../placeFilterOptions.js";
 import type { PlaceSortKey } from "../placeFilter.js";
 import type { ClientOnly, ContractPlatform, ScreenContract } from "./types.js";
 import { plural, t } from "../i18n.js";
+import { WAY_IMPORT } from "./ways.js";
 
 export const PLACES_LIST = {
   id: "places.list",
@@ -69,17 +70,17 @@ export const PLACES_ADD = {
     {
       key: "importFile",
       on: "web",
-      reason: t`Importing a spreadsheet is desk work: the file is on a computer. Logjam GPS's first-run empty state sends the user to Logjam Web.`,
+      gap: t`Logjam GPS's Places screen has no file import yet; GPX, KML and GeoJSON files are imported from Saved.`,
     },
     {
       key: "importRopewiki",
       on: "web",
-      reason: t`Importing a spreadsheet is desk work: the file is on a computer. Logjam GPS's first-run empty state sends the user to Logjam Web.`,
+      reason: t`Loading RopeWiki is a one-off set-up of the account, and sync brings its places to Logjam GPS.`,
     },
   ],
   copy: {
     add: t`Add a place`,
-    importFile: t`Import from CSV`,
+    importFile: WAY_IMPORT.file,
     importRopewiki: t`Import from RopeWiki`,
     importingRopewiki: t`Importing from RopeWiki…`,
     menu: t`Add places`,
@@ -117,7 +118,7 @@ export const PLACES_ONBOARDING = [
   {
     id: "welcomeDialog",
     on: "web",
-    reason: t`Loading RopeWiki and importing files is desk work, like the imports in the Add menu. Logjam GPS's first-run empty state sends the user to Logjam Web for it.`,
+    reason: t`It sets up a new account, which starts on Logjam Web. Logjam GPS's first-run empty state sends the user there.`,
   },
 ] as const satisfies readonly ClientOnly[];
 

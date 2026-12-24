@@ -86,14 +86,21 @@ export function needsImportChoice(contents: ImportContents): boolean {
   return contents.tracks.length > 1 || contents.waypoints.length > 0;
 }
 
-/** What a file imports as when the user changes nothing: what it always did. */
-export function defaultImportChoice(options: ImportOptions): ImportChoice {
+/**
+ * What a file imports as when the user changes nothing: what it always did.
+ * `pointsAsPlaces` is for an import started from Places, where the points are
+ * what the user came for.
+ */
+export function defaultImportChoice(
+  options: ImportOptions,
+  pointsAsPlaces = false,
+): ImportChoice {
   return {
     ways: options.ways.length > 0 ? "one" : "none",
     waypoints:
       options.waypoints.length === 0
         ? "none"
-        : options.waypoints.includes("onWay")
+        : options.waypoints.includes("onWay") && !pointsAsPlaces
           ? "onWay"
           : "places",
   };
