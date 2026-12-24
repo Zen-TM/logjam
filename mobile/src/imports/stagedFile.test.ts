@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fileSizeBytes, stageIncomingFile } from "./stagedFile";
+import {
+  fileSizeBytes,
+  stageIncomingFile,
+  withIncomingFile,
+} from "./stagedFile";
 
 // Guard against measuring file size after an expensive step: import paths must
 // check size before copying a large file or reading an unbounded stream into
@@ -8,10 +12,40 @@ import { fileSizeBytes, stageIncomingFile } from "./stagedFile";
 
 const getInfoAsync = vi.fn();
 const copyAsync = vi.fn(async (_options: unknown) => {});
+const deleteAsync = vi.fn(
+  async (_uri: string, _options?: unknown): Promise<void> => {},
+);
+// As the native module does (expo-file-system
+// android/.../legacy/FileSystemLegacyModule.kt, `getInputStream`): a content://
+// URI is readable only from external storage. `copyAsync` takes any.
+const readAsStringAsync = vi.fn(async (uri: string, _options?: unknown) => {
+  if (
+    uri.startsWith("content://") &&
+    !uri.startsWith("content://com.android.externalstorage")
+  )
+    throw new Error(`Unsupported scheme for location '${uri}'.`);
+  return btoa("%PDF-1.7\n");
+});
 vi.mock("expo-file-system/legacy", () => ({
+  EncodingType: { Base64: "base64" },
+  deleteAsync: (uri: string, options?: unknown) => deleteAsync(uri, options),
+  readAsStringAsync: (uri: string, options?: unknown) =>
+    readAsStringAsync(uri, options),
   getInfoAsync: (uri: string, options?: unknown) => getInfoAsync(uri, options),
   copyAsync: (options: unknown) => copyAsync(options),
 }));
+const copyIncomingFile = vi.fn(
+  async (_uri: string, _to: string, _max: number): Promise<void> => {},
+);
+vi.mock(
+  "../../modules/logjam-pdf-renderer/src/LogjamPdfRendererModule",
+  () => ({
+    default: {
+      copyIncomingFile: (uri: string, to: string, max: number) =>
+        copyIncomingFile(uri, to, max),
+    },
+  }),
+);
 vi.mock("../offline/localStores", () => ({
   scratchFileUri: vi.fn(async (name: string) => `file:///scratch/${name}`),
 }));
@@ -28,6 +62,8 @@ const stage = (uri: string) =>
 beforeEach(() => {
   getInfoAsync.mockReset();
   copyAsync.mockReset();
+  copyIncomingFile.mockReset();
+  deleteAsync.mockClear();
 });
 
 describe("stageIncomingFile", () => {
@@ -36,7 +72,7 @@ describe("stageIncomingFile", () => {
     await expect(stage("content://provider/big.pdf")).rejects.toThrow(
       "too big",
     );
-    expect(copyAsync).not.toHaveBeenCalled();
+    expect(copyIncomingFile).not.toHaveBeenCalled();
   });
 
   it("refuses an oversized file:// one without reading it", async () => {
@@ -53,21 +89,78 @@ describe("stageIncomingFile", () => {
     expect(copyAsync).not.toHaveBeenCalled();
   });
 
-  it("stages a content:// URI into scratch and reports it for cleanup", async () => {
-    getInfoAsync.mockResolvedValue({ exists: true, size: 2 * MB });
+  // Red if a content:// URI is copied without the cap.
+  it("stages a content:// URI into scratch, bounded, and reports it for cleanup", async () => {
+    getInfoAsync.mockResolvedValue({ exists: true, size: 0 });
     const staged = await stage("content://provider/ok.kmz");
     expect(staged).toEqual({
       uri: "file:///scratch/incoming.bin",
       scratch: "file:///scratch/incoming.bin",
     });
-    expect(copyAsync).toHaveBeenCalledWith({
-      from: "content://provider/ok.kmz",
-      to: "file:///scratch/incoming.bin",
-    });
+    expect(copyIncomingFile).toHaveBeenCalledWith(
+      "content://provider/ok.kmz",
+      "file:///scratch/incoming.bin",
+      30 * MB,
+    );
+    expect(copyAsync).not.toHaveBeenCalled();
   });
 
   it("throws on a file it cannot even open", async () => {
     getInfoAsync.mockResolvedValue({ exists: false });
     await expect(fileSizeBytes("content://gone")).rejects.toThrow();
+  });
+});
+
+describe("a failed copy", () => {
+  it("deletes the partial scratch file", async () => {
+    getInfoAsync.mockResolvedValue({ exists: true, size: 2 * MB });
+    copyIncomingFile.mockRejectedValue(new Error("stream died"));
+    await expect(stage("content://provider/ok.gpx")).rejects.toThrow(
+      "stream died",
+    );
+    expect(deleteAsync).toHaveBeenCalledWith("file:///scratch/incoming.bin", {
+      idempotent: true,
+    });
+  });
+});
+
+describe("withIncomingFile", () => {
+  const open = (uri: string, use: Parameters<typeof withIncomingFile>[2]) =>
+    withIncomingFile(
+      uri,
+      {
+        maxBytes: 64 * MB,
+        tooLargeMessage: "too big",
+        scratchName: "incoming.bin",
+      },
+      use,
+    );
+
+  // Red if the head is read from the URI the other app sent.
+  it("opens a content:// file from any app, through one scratch copy", async () => {
+    getInfoAsync.mockResolvedValue({ exists: true, size: 2 * MB });
+    const use = vi.fn(async () => {});
+    await open("content://com.google.android.gm.sapi/att/1", use);
+    expect(use).toHaveBeenCalledWith("file:///scratch/incoming.bin", "pdf");
+    expect(copyIncomingFile).toHaveBeenCalledTimes(1);
+    expect(deleteAsync).toHaveBeenCalledWith("file:///scratch/incoming.bin", {
+      idempotent: true,
+    });
+  });
+
+  it("deletes the scratch file when the import throws", async () => {
+    getInfoAsync.mockResolvedValue({ exists: true, size: 2 * MB });
+    await expect(
+      open("content://provider/x.gpx", async () => {
+        throw new Error("bad file");
+      }),
+    ).rejects.toThrow("bad file");
+    expect(deleteAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("never deletes a file it did not copy", async () => {
+    getInfoAsync.mockResolvedValue({ exists: true, size: 2 * MB });
+    await open("file:///docs/ok.pdf", async () => {});
+    expect(deleteAsync).not.toHaveBeenCalled();
   });
 });

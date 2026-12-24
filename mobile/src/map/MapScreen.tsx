@@ -54,7 +54,6 @@ import {
 } from "@maplibre/maplibre-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
-import * as FileSystem from "expo-file-system/legacy";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
 import {
@@ -340,18 +339,23 @@ import {
   usePlaceMapFilter,
 } from "../places/placeMapFilter";
 import { updateGeoPdfImport } from "../geopdf/geoPdfImportsDb";
-import { GEOPDF_ERRORS, importGeoPdfFile } from "../geopdf/importPipeline";
+import {
+  GEOPDF_ERRORS,
+  importGeoPdfFile,
+  MAX_GEOPDF_FILE_BYTES,
+} from "../geopdf/importPipeline";
 import { runGeoPdfImport } from "../geopdf/importRunner";
 import { useGeoPdfImports } from "../geopdf/useGeoPdfImports";
 import { misalignedGeoPdfNotice } from "../geopdf/geoPdfMisalignment";
 import { setVectorImportVisible } from "../imports/importsDb";
 import { ImportOptionsSheet } from "../imports/ImportOptionsSheet";
 import {
-  classifyIncomingBytes,
   cleanDisplayName,
   isFileIntentUrl,
   syntheticNameFor,
 } from "../imports/incomingIntent";
+import { withIncomingFile } from "../imports/stagedFile";
+import { randomId } from "../imports/vectorImports";
 import LogjamPdfRenderer from "../../modules/logjam-pdf-renderer/src/LogjamPdfRendererModule";
 import { useVectorImports } from "../imports/useVectorImports";
 import { useImportFlow } from "../imports/useImportFlow";
@@ -3076,57 +3080,62 @@ export function MapScreen({
     async (url: string | null | undefined) => {
       if (!url || !isFileIntentUrl(url) || handledIntentUrls.has(url)) return;
       handledIntentUrls.add(url);
+      // Said from the start: copying a big file in takes seconds too. Taken
+      // back once the import has its own progress, preview or result.
+      const reading: ToastMessage = {
+        text: t`Reading the file…`,
+        tone: "done",
+        informs: true,
+        nonce: Date.now(),
+      };
+      toastQueue.publish({
+        owner: readingToastOwner,
+        message: reading,
+        onDismissed: () => {},
+      });
       try {
-        // Before any read: it also refuses our own providers' URIs.
+        // Before the copy: it also refuses our own providers' URIs.
         const name =
           Platform.OS === "android"
             ? cleanDisplayName(await LogjamPdfRenderer.incomingFileName(url))
             : null;
-        const headB64 = await FileSystem.readAsStringAsync(url, {
-          encoding: FileSystem.EncodingType.Base64,
-          position: 0,
-          length: 4096,
-        });
-        const head = Uint8Array.from(atob(headB64), (c) => c.charCodeAt(0));
-        const kind = classifyIncomingBytes(head);
-        if (kind === null) {
-          notify(
-            t`Can't open this file. Logjam GPS can import GeoPDF, GPX, KML/KMZ and GeoJSON files.`,
-            "error",
-          );
-          return;
-        }
-        if (kind === "pdf") {
-          // Through the shared background runner, exactly like the Saved tab's
-          // import: a progress card, a toast on the outcome, and Logjam GPS
-          // usable throughout with progress reporting.
-          const label = name ?? t`Shared map`;
-          const outcome = await runGeoPdfImport(label, (onProgress, token) =>
-            importGeoPdfFile(label, url, onProgress, token),
-          );
-          if (outcome?.status === "imported" && outcome.record.bbox) {
-            fitCameraToBbox(outcome.record.bbox);
-          }
-        } else {
-          // Parsing a big file takes seconds: say so until the preview or the
-          // result takes over, then take the toast back.
-          const reading: ToastMessage = {
-            text: t`Reading the file…`,
-            tone: "done",
-            informs: true,
-            nonce: Date.now(),
-          };
-          toastQueue.publish({
-            owner: readingToastOwner,
-            message: reading,
-            onDismissed: () => {},
-          });
-          try {
-            await beginImport(url, syntheticNameFor(kind, name));
-          } finally {
-            toastQueue.retract(reading);
-          }
-        }
+        await withIncomingFile(
+          url,
+          {
+            // The kind is unknown until the copy is read: the largest any
+            // import takes. Each import then applies its own cap.
+            maxBytes: MAX_GEOPDF_FILE_BYTES,
+            tooLargeMessage: GEOPDF_ERRORS.FILE_TOO_LARGE,
+            scratchName: `incoming-${randomId()}`,
+          },
+          async (fileUri, kind) => {
+            if (kind === null) {
+              notify(
+                t`Can't open this file. Logjam GPS can import GeoPDF, GPX, KML/KMZ and GeoJSON files.`,
+                "error",
+              );
+              return;
+            }
+            if (kind === "pdf") {
+              toastQueue.retract(reading);
+              // Through the shared background runner, exactly like the Saved
+              // tab's import: a progress card, a toast on the outcome, and
+              // Logjam GPS usable throughout with progress reporting.
+              const label = name ?? t`Shared map`;
+              const outcome = await runGeoPdfImport(
+                label,
+                (onProgress, token) =>
+                  importGeoPdfFile(label, fileUri, onProgress, token),
+              );
+              if (outcome?.status === "imported" && outcome.record.bbox) {
+                fitCameraToBbox(outcome.record.bbox);
+              }
+            } else {
+              // Parsing a big file takes seconds.
+              await beginImport(fileUri, syntheticNameFor(kind, name));
+            }
+          },
+        );
       } catch (err) {
         const code = (err as { code?: string }).code;
         // Not the error itself: its message can carry the URI and file name.
@@ -3136,6 +3145,8 @@ export function MapScreen({
             messageFromError(err, t`Couldn't import that file.`),
           "error",
         );
+      } finally {
+        toastQueue.retract(reading);
       }
     },
     [beginImport, fitCameraToBbox, notify],

@@ -194,6 +194,37 @@ class LogjamPdfRendererModule : Module() {
       }
     }
 
+    // Copy another app's `content://` file into our own storage, stopping past
+    // `maxBytes`: the size a provider claims is not a bound, and a stream need
+    // never end. The caller deletes the partial file.
+    AsyncFunction("copyIncomingFile") { uri: String, toUri: String, maxBytes: Double, promise: Promise ->
+      // Its own thread: a provider that stalls must not hold up the executor
+      // the renderer and hasher share.
+      Thread {
+        try {
+          val context = appContext.reactContext!!
+          val to = File(Uri.parse(toUri).path!!)
+          context.contentResolver.openInputStream(Uri.parse(uri))!!.use { input ->
+            to.outputStream().use { output ->
+              val buffer = ByteArray(64 * 1024)
+              var total = 0L
+              while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                check(total <= maxBytes) { "Too large" }
+                output.write(buffer, 0, read)
+              }
+            }
+          }
+          promise.resolve(null)
+        } catch (e: Exception) {
+          // No message: it can carry the URI and file name.
+          promise.reject("ERR_INCOMING", "Copy failed", null)
+        }
+      }.start()
+    }
+
     AsyncFunction("sha256File") { fileUri: String, promise: Promise ->
       executor.execute {
         try {

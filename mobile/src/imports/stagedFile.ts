@@ -6,14 +6,16 @@
 // disk with oversized files or reading unbounded files into memory.
 //
 // Staging exists because a `content://` URI is not a file: neither the native
-// hasher nor `expo-file-system/next` can open one. The legacy `copyAsync` can,
-// and does it natively — which is also what lets the KMZ reader take the bytes
-// as a `Uint8Array` instead of decoding base64 a character at a time.
+// hasher nor `expo-file-system/next` can open one. It is copied natively — which
+// is also what lets the KMZ reader take the bytes as a `Uint8Array` instead of
+// decoding base64 a character at a time.
 //
 // PRIVACY: file names and paths stay in-app; nothing here logs either.
 import * as FileSystem from "expo-file-system/legacy";
 
+import LogjamPdfRenderer from "../../modules/logjam-pdf-renderer/src/LogjamPdfRendererModule";
 import { scratchFileUri } from "../offline/localStores";
+import { classifyIncomingBytes, type IncomingFileKind } from "./incomingIntent";
 
 /**
  * Size in bytes, for a `file://` or a `content://` URI alike (expo answers the
@@ -42,12 +44,57 @@ export async function stageIncomingFile(params: {
   scratchName: string;
 }): Promise<{ uri: string; scratch: string | null }> {
   const size = await fileSizeBytes(params.uri);
-  // 0 = the provider wouldn't say. Not a licence to read it unbounded: the
-  // parser's own guards are downstream of a bounded read either way.
+  // What the provider says, or 0 when it won't: the copy is what holds the cap.
   if (size > params.maxBytes) throw new Error(params.tooLargeMessage);
   if (params.uri.startsWith("file://"))
     return { uri: params.uri, scratch: null };
   const scratch = await scratchFileUri(params.scratchName);
-  await FileSystem.copyAsync({ from: params.uri, to: scratch });
+  try {
+    // `content://` is Android's alone, and only its copy can be bounded.
+    if (params.uri.startsWith("content://"))
+      await LogjamPdfRenderer.copyIncomingFile(
+        params.uri,
+        scratch,
+        params.maxBytes,
+      );
+    else await FileSystem.copyAsync({ from: params.uri, to: scratch });
+  } catch (err) {
+    await FileSystem.deleteAsync(scratch, { idempotent: true }).catch(() => {});
+    throw err;
+  }
   return { uri: scratch, scratch };
+}
+
+/**
+ * Open a file another app hands over: staged first, because expo's
+ * `readAsStringAsync` refuses a `content://` URI from any provider but external
+ * storage, then sniffed from the copy. `handle` gets a
+ * `file://` URI, so the import's own staging makes no second copy; the scratch
+ * file lasts until `handle` settles.
+ */
+export async function withIncomingFile(
+  uri: string,
+  params: Omit<Parameters<typeof stageIncomingFile>[0], "uri">,
+  handle: (fileUri: string, kind: IncomingFileKind | null) => Promise<void>,
+): Promise<void> {
+  const staged = await stageIncomingFile({ ...params, uri });
+  try {
+    const head = await FileSystem.readAsStringAsync(staged.uri, {
+      encoding: FileSystem.EncodingType.Base64,
+      position: 0,
+      length: 4096,
+    });
+    await handle(
+      staged.uri,
+      classifyIncomingBytes(
+        Uint8Array.from(atob(head), (c) => c.charCodeAt(0)),
+      ),
+    );
+  } finally {
+    if (staged.scratch) {
+      await FileSystem.deleteAsync(staged.scratch, { idempotent: true }).catch(
+        () => {},
+      );
+    }
+  }
 }
