@@ -447,7 +447,16 @@ export function usePlaceTracks(enabled: boolean) {
 
   const refetch = useCallback(() => setFetchCount((n) => n + 1), []);
 
-  return { tracks, loaded, error, refetch };
+  /** Shows a new name at once; the refetch after the write confirms it. */
+  const rename = useCallback((id: string, name: string) => {
+    setTracks((rows) =>
+      rows.map((row) =>
+        row.mediaId === id ? { ...row, displayName: name } : row,
+      ),
+    );
+  }, []);
+
+  return { tracks, loaded, error, refetch, rename };
 }
 
 // ── Routes ───────────────────────────────────────────────────────────────
@@ -682,7 +691,19 @@ export function useRoutes(enabled: boolean) {
 
   const refetch = useCallback(() => setFetchCount((n) => n + 1), []);
 
-  return { routes, loaded, error, refetch };
+  /** Shows a new name at once; the refetch after the write confirms it. */
+  const rename = useCallback((id: string, name: string) => {
+    setRoutes((rows) =>
+      rows.map((row) => (row.id === id ? { ...row, name: name } : row)),
+    );
+  }, []);
+
+  return { routes, loaded, error, refetch, rename };
+}
+
+/** `rows` with `saved` laid over the row of the same id. */
+function withSaved<T extends { id: string }>(rows: T[], saved: T): T[] {
+  return rows.map((row) => (row.id === saved.id ? { ...row, ...saved } : row));
 }
 
 export function usePlaces(enabled: boolean) {
@@ -732,7 +753,11 @@ export function usePlaces(enabled: boolean) {
     };
   }, [enabled, fetchCount]);
 
-  const refetch = useCallback(() => setFetchCount((n) => n + 1), []);
+  /** `saved`, the row a write answered with, shows before the list comes back. */
+  const refetch = useCallback((saved?: TPlace) => {
+    if (saved) setPlaces((rows) => withSaved(rows, saved));
+    setFetchCount((n) => n + 1);
+  }, []);
 
   return {
     places,
@@ -1366,7 +1391,11 @@ export function useTripLogs(enabled: boolean) {
     };
   }, [enabled, fetchCount]);
 
-  const refetch = useCallback(() => setFetchCount((n) => n + 1), []);
+  /** `saved`, the row a write answered with, shows before the list comes back. */
+  const refetch = useCallback((saved?: TTripLog) => {
+    if (saved) setTripLogs((rows) => withSaved(rows, saved));
+    setFetchCount((n) => n + 1);
+  }, []);
 
   return {
     tripLogs,
@@ -1579,7 +1608,14 @@ export function useStandaloneFiles(enabled: boolean) {
     setFetchCount((n) => n + 1);
   }, []);
 
-  return { files, loaded, error, refetch };
+  /** Shows a new name at once; the refetch after the write confirms it. */
+  const rename = useCallback((id: string, name: string) => {
+    setFiles((rows) =>
+      rows.map((row) => (row.id === id ? { ...row, displayName: name } : row)),
+    );
+  }, []);
+
+  return { files, loaded, error, refetch, rename };
 }
 
 export function renameMedia(

@@ -305,7 +305,7 @@ function SidebarPanel({
   /** False until the first trip fetch settles. */
   tripLogsState: LoadState;
   tripLogsError: string | null;
-  onRefetchTripLogs: () => void;
+  onRefetchTripLogs: (saved?: TTripLog) => void;
   customFieldDefs: ScopedCustomFieldDef[];
   onCustomFieldDefsChange: (defs: ScopedCustomFieldDef[]) => void;
   placeCustomFieldDefs: ScopedCustomFieldDef[];
@@ -527,6 +527,7 @@ function SidebarPanel({
               currentUser={currentUser}
               error={currentUserError}
               onRetry={onRetryCurrentUser}
+              onUserSaved={onCurrentUserChange}
             />
           )}
           {!accountFailed && activePanel === "settings" && (
