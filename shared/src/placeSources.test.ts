@@ -50,6 +50,15 @@ describe("a place page's source links", () => {
     expect(rows.map((row) => row.linkable)).toEqual([false, false, true]);
     expect(rows[2].host).toBe("a.example");
   });
+
+  // Mutation: map the stored value in `placeSources` as pairs, without
+  // `sourceRows`, and another account's `null` entry throws.
+  it("skips a malformed stored entry", () => {
+    const rows = placeSources({
+      [SOURCES_FIELD_KEY]: [null, ["x"], ["n", 3], ["y", "https://a.example"]],
+    });
+    expect(rows.map((row) => row.label)).toEqual(["y"]);
+  });
 });
 
 describe("a place form's source rows", () => {
@@ -167,17 +176,28 @@ describe("a place form's source rows", () => {
 
 describe("both clients edit sources through the shared helpers", () => {
   const repo = join(import.meta.dirname, "..", "..");
+  // The form, then the source rows it and the plan place forms draw.
   const clients = [
-    ["Logjam Web", "frontend/src/components/dialogs/PlaceDialog.tsx"],
-    ["Logjam GPS", "mobile/src/places/PlaceEditSheet.tsx"],
+    [
+      "Logjam Web",
+      "frontend/src/components/dialogs/PlaceDialog.tsx",
+      "frontend/src/components/dialogs/SourceFields.tsx",
+    ],
+    [
+      "Logjam GPS",
+      "mobile/src/places/PlaceEditSheet.tsx",
+      "mobile/src/places/SourceFields.tsx",
+    ],
   ] as const;
 
   // Mutation: check the link with a rule typed into either client, or type
   // "Add a source" there, and the two stop agreeing on what a source takes.
   it.each(clients)(
     "%s reads, cleans and words them from here",
-    (_name, file) => {
-      const source = readFileSync(join(repo, file), "utf8");
+    (_name, form, rows) => {
+      const read = (file: string) => readFileSync(join(repo, file), "utf8");
+      const source = read(form) + read(rows);
+      expect(source).toContain("<SourceFields");
       expect(source).toContain("sourceRows(");
       expect(source).toContain("sourcesPatch(sources, seeded?.sources ?? [])");
       expect(source).not.toContain("cleanSources(");

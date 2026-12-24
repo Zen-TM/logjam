@@ -108,6 +108,7 @@ import {
   confirm,
   type ToastMessage,
 } from "../ui";
+import { SourceRows } from "./SourceRows";
 import { TripEditSheet } from "../logs/TripEditSheet";
 import { PlaceEditSheet } from "./PlaceEditSheet";
 import { placeStatusMeta } from "./placeMeta";
@@ -514,23 +515,10 @@ export function PlaceDetailScreen({
             })}
             count={sources.length}
           />
-          {sources.map((source, index) => (
-            <Row
-              key={index}
-              icon={source.linkable ? "openExternal" : "link"}
-              title={source.label}
-              subtitle={source.linkable ? source.host : undefined}
-              onPress={
-                source.linkable
-                  ? () => {
-                      Linking.openURL(source.url).catch(() =>
-                        notify(t`Couldn't open that link.`, "error"),
-                      );
-                    }
-                  : undefined
-              }
-            />
-          ))}
+          <SourceRows
+            sources={sources}
+            onError={(message) => notify(message, "error")}
+          />
         </>
       ) : null,
 
