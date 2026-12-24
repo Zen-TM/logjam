@@ -4,6 +4,7 @@
 // onto the draft trip: the original is never touched and survives the trip.
 // Logjam GPS's `logs/tripWays.ts` is the same decision over its own mirror.
 import {
+  ADD_WAY,
   GPX_MIME_TYPE,
   mediaCategory,
   routeToGpx,
@@ -68,4 +69,17 @@ export function routeGpxFile(route: Pick<TRoute, "name" | "points">): File {
   return new File([routeToGpx(route.name, route.points)], `${route.name}.gpx`, {
     type: GPX_MIME_TYPE,
   });
+}
+
+/** The picker's steps. Its owner holds the step, so its dialog can name it and
+ *  back out of it one layer at a time. */
+export type TripWayMode = "sources" | "routes" | "tracks" | "imports";
+
+export function tripWayTitle(mode: TripWayMode): string {
+  return {
+    sources: ADD_WAY.copy.title,
+    routes: ADD_WAY.copy.routeTitle,
+    tracks: ADD_WAY.copy.trackTitle,
+    imports: ADD_WAY.copy.importTitle,
+  }[mode];
 }

@@ -36,7 +36,11 @@ import { messageFromError } from "../../../errors/messageFromError";
 import MediaGallery from "../../media/MediaGallery";
 import MediaUpload from "../../media/MediaUpload";
 import TripWayPicker, { type TripWay } from "../../dialogs/TripWayPicker";
-import { uploadTripTrack } from "../../dialogs/tripWayModel";
+import {
+  tripWayTitle,
+  type TripWayMode,
+  uploadTripTrack,
+} from "../../dialogs/tripWayModel";
 import ConfirmDialog from "../../dialogs/ConfirmDialog";
 import { NoteBody } from "../../plans/WriteUpBody";
 import TripLogDialog from "../../dialogs/TripLogDialog";
@@ -147,6 +151,7 @@ function TripDetailPanel({
   const [addingWay, setAddingWay] = useState(false);
   const [wayBusy, setWayBusy] = useState(false);
   const [wayError, setWayError] = useState<string | null>(null);
+  const [wayMode, setWayMode] = useState<TripWayMode>("sources");
   async function addWay(id: string, way: TripWay) {
     setWayBusy(true);
     setWayError(null);
@@ -364,6 +369,7 @@ function TripDetailPanel({
               icon="add"
               onClick={() => {
                 setWayError(null);
+                setWayMode("sources");
                 setAddingWay(true);
               }}
             >
@@ -458,21 +464,36 @@ function TripDetailPanel({
 
       <Dialog
         open={addingWay}
-        title={ADD_WAY.copy.title}
+        title={tripWayTitle(wayMode)}
         dismissible={!wayBusy}
-        onClose={() => setAddingWay(false)}
+        onClose={
+          wayMode === "sources"
+            ? () => setAddingWay(false)
+            : () => setWayMode("sources")
+        }
         footer={
-          <Button
-            onClick={() => setAddingWay(false)}
-            disabled={wayBusy}
-            disabledReason={t`Adding…`}
-          >{t`Cancel`}</Button>
+          wayMode === "sources" ? (
+            <Button
+              onClick={() => setAddingWay(false)}
+              disabled={wayBusy}
+              disabledReason={t`Adding…`}
+            >{t`Cancel`}</Button>
+          ) : (
+            <Button
+              icon="back"
+              onClick={() => setWayMode("sources")}
+              disabled={wayBusy}
+              disabledReason={t`Adding…`}
+            >{t`Back`}</Button>
+          )
         }
       >
         {/* Mounted only while open: it fetches the user's ways, and starts
             back at its sources each time. */}
         {addingWay && (
           <TripWayPicker
+            mode={wayMode}
+            onMode={setWayMode}
             busy={wayBusy}
             error={wayError}
             onPick={(way) => void addWay(trip.id, way)}

@@ -201,4 +201,25 @@ describe("the trip panel's Add a way", () => {
       undefined,
     );
   });
+
+  // Mutation: close the dialog from a source's list, or leave the title alone.
+  it("backs out of a source's list to the sources, naming the step", () => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    render(panel(true));
+    fireEvent.click(button()!);
+    fireEvent.click(
+      screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: ADD_WAY.copy.routeTitle,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(dialog.getAttribute("open")).not.toBeNull();
+    screen.getByRole("dialog", { name: ADD_WAY.copy.title });
+  });
 });
