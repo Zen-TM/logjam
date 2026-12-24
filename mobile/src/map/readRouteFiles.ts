@@ -73,6 +73,7 @@ export async function readRouteFiles({
           if (cancelled()) return;
         }
         const uri = row.localDisplayPath ?? (await ensureDisplayCached(row.id));
+        if (cancelled()) return;
         if (uri === null) {
           unavailable += 1;
           continue;

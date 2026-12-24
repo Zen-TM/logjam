@@ -136,6 +136,26 @@ describe("readRouteFiles", () => {
     expect(app.listeners.size).toBe(0);
   });
 
+  // Mutation: drop the cancel check after the fetch, and a run whose files
+  // can't be fetched asks for every one of them after its layer is gone.
+  it("stops once cancelled, though the fetch came back empty", async () => {
+    let cancelled = false;
+    fetchFile.mockImplementationOnce(() => {
+      cancelled = true;
+      return Promise.resolve(null);
+    });
+    const publish = vi.fn();
+    await readRouteFiles({
+      rows: [row("a"), row("b")],
+      parsedFiles,
+      fallbackColor: "#000",
+      cancelled: () => cancelled,
+      publish,
+    });
+    expect(fetchFile).toHaveBeenCalledTimes(1);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
   // Mutation: drop the publish inside the loop, and hundreds of files draw
   // nothing until the last has arrived; drop `batch *= 2`, and each draw of a
   // long run comes as soon after the last as the first.
