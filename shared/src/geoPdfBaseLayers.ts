@@ -116,8 +116,8 @@ type BasemapOffline =
  * "raster" = XYZ tile provider. "vector" = self-hosted PMTiles, read from the
  * archive of the region in view (`vectorIn`; the mobile resolver prefixes the
  * CDN base URL), so the entry names no file of its own. Web BASE_LAYERS keeps
- * both; the GeoPDF renderer draws a vector entry from its archive with
- * `frontend/src/geoPdf/draw/basemap.ts`.
+ * both; the GeoPDF renderer draws a vector entry from its archive, and a
+ * hosted-vector one from its server, with `frontend/src/geoPdf/draw/basemap.ts`.
  */
 type BasemapSource =
   | { kind: "vector" }
@@ -314,7 +314,9 @@ export const BASEMAP_CATALOG: BasemapCatalogEntry[] = [
       15: { meanBytes: 16_331, p90Bytes: 34_615 },
       16: { meanBytes: 4_686, p90Bytes: 19_782 },
     },
-    printable: false,
+    // CC BY 4.0 allows the sheet. A print reads the tiles of its own page, 6 at
+    // a time and never prefetched (geoPdf/tiles.ts).
+    printable: true,
   },
   {
     id: "six-imagery",
