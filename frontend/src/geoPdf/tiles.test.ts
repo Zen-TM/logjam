@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { geoPdfFileName } from "./client";
 import { pmtiles } from "../../e2e/__fixtures__/geoPdfTiles";
 import type { TileCache } from "./cache";
+import { parseNswTileIndex } from "@logjam/shared";
+import { PbfWriter } from "pbf";
 import {
   cacheableArchive,
   fetchBytes,
@@ -11,6 +13,7 @@ import {
   openArchive,
   Scheduler,
   TileFetcher,
+  nswTileReader,
 } from "./tiles";
 
 const ORIGIN = "https://app.example";
@@ -422,5 +425,80 @@ describe("the persistent cache", () => {
     const { store, calls } = fakeStore();
     await read(`${ORIGIN}/master/a.pmtiles`, store);
     expect(calls).toEqual([]);
+  });
+});
+
+// Mutations: drop the `!cut` test (a detail tile is cut), the `reads` memo, or
+// the empty-layers test in `nswTileReader`.
+describe("nswTileReader", () => {
+  // One layer, one point in the north-west quarter.
+  const tile = () => {
+    const out = new PbfWriter();
+    out.writeMessage(
+      3,
+      (_, layer) => {
+        layer.writeStringField(1, "Spot");
+        layer.writeMessage(
+          2,
+          (_f, pbf) => {
+            pbf.writeVarintField(3, 1);
+            pbf.writePackedVarint(4, [9, 200, 200]);
+          },
+          null,
+        );
+        layer.writeVarintField(5, 4096);
+        layer.writeVarintField(15, 2);
+      },
+      null,
+    );
+    return out.finish().slice().buffer;
+  };
+  // z0 and its north-west child exist; nothing else does.
+  const index = parseNswTileIndex({ index: [1, 0, 0, 0] });
+  const url = "{z}/{x}/{y}";
+  const reader = (answer: ArrayBuffer | "empty" | null = tile()) => {
+    const read = vi.fn<(url: string) => Promise<ArrayBuffer | "empty" | null>>(
+      async () => answer,
+    );
+    return { read, get: nswTileReader(index, read) };
+  };
+
+  it("reads a tile the index holds, and a failure of it stays one", async () => {
+    const { read, get } = reader(null);
+    expect(await get(url, { z: 1, x: 0, y: 0 }, true)).toBeNull();
+    expect(read).toHaveBeenCalledWith("1/0/0");
+  });
+
+  it("cuts a missing tile from its ancestor, read once", async () => {
+    const { read, get } = reader();
+    const cut = await Promise.all([
+      get(url, { z: 2, x: 0, y: 0 }, true),
+      get(url, { z: 2, x: 1, y: 0 }, true),
+    ]);
+    expect(cut[0]).toBeInstanceOf(ArrayBuffer);
+    expect(read.mock.calls).toEqual([["1/0/0"]]);
+  });
+
+  it("is empty, not drawn, where the cut holds nothing", async () => {
+    const { get } = reader();
+    expect(await get(url, { z: 1, x: 1, y: 1 }, true)).toBe("empty");
+  });
+
+  it("asks for nothing when it may not cut", async () => {
+    const { read, get } = reader();
+    expect(await get(url, { z: 2, x: 0, y: 0 }, false)).toBe("empty");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("is empty with no ancestor at all", async () => {
+    const read = vi.fn();
+    const get = nswTileReader(parseNswTileIndex({ index: [0, 0, 0, 0] }), read);
+    expect(await get(url, { z: 1, x: 0, y: 0 }, false)).toBe("empty");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("passes on an ancestor that failed", async () => {
+    const { get } = reader(null);
+    expect(await get(url, { z: 2, x: 0, y: 0 }, true)).toBeNull();
   });
 });

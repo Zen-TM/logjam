@@ -332,6 +332,19 @@ describe("savedGroundBoxes", () => {
     downloadedAt: "2026-10-30T00:00:00.000Z",
   });
 
+  // Mutation: drop the `savedBoxes` line, and the merged NSW map, which has no
+  // `bounds`, is shaded as unsaved.
+  it("takes the boxes of a source that lists its saves", () => {
+    const merged: ResolvedTileSource = {
+      status: "ok",
+      key: "basemap:nsw-base:local:a",
+      sourceType: "hosted-vector",
+      savedBoxes: [AREA_A, AREA_B],
+      origin: "local",
+    };
+    expect(savedGroundBoxes([merged], [])).toEqual([AREA_A, AREA_B]);
+  });
+
   // Mutation: drop the artifacts line and a save whose basemap clip failed is
   // shaded as unsaved, Terrain group included.
   it.each([

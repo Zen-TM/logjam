@@ -5,7 +5,12 @@ import {
 } from "@logjam/shared";
 import { describe, expect, it, vi } from "vitest";
 
-import { addNswBasemap, nswGlyphUrl, setNswVisibility } from "./nswBasemap";
+import {
+  addNswBasemap,
+  NSW_PROTOCOL,
+  nswGlyphUrl,
+  setNswVisibility,
+} from "./nswBasemap";
 
 const ORIGIN = "https://logjam.test";
 
@@ -52,5 +57,18 @@ describe("the NSW basemap on Logjam Web", () => {
     expect(NSW_STYLE.layers.map((l) => l.id)).toContain(
       nswTerrainAnchor(TERRAIN_BASEMAP_ANCHORS.hillshade),
     );
+  });
+
+  // Mutation: drop `sparse` or the protocol, and a pruned tile draws blank.
+  it("reads both sources through the protocol, sparse", () => {
+    const map = { addSprite: vi.fn(), addSource: vi.fn(), addLayer: vi.fn() };
+    addNswBasemap(map as never, "visible", ORIGIN);
+    expect(map.addSource).toHaveBeenCalledTimes(2);
+    for (const [, source] of map.addSource.mock.calls) {
+      expect(source.sparse).toBe(true);
+      expect(source.tiles[0]).toMatch(
+        new RegExp(`^${NSW_PROTOCOL}://https://`),
+      );
+    }
   });
 });
