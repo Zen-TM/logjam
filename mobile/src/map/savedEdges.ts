@@ -238,7 +238,12 @@ export function savedGroundBoxes(
  * more than once round gives longitudes a turn or more out). A wrapped box,
  * west past east, is not stored: bboxes are written west < east.
  */
-function withinTheWorld([west, south, east, north]: SavedBox): SavedBox[] {
+export function withinTheWorld([
+  west,
+  south,
+  east,
+  north,
+]: SavedBox): SavedBox[] {
   const turn = lonTurn(west);
   const [w, e] = [west - turn, east - turn];
   return e > 180

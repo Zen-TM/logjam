@@ -316,6 +316,16 @@ describe("viewInSavedNsw", () => {
     expect(viewInSavedNsw([], wellInside, true)).toBe(false);
   });
 
+  // Mutation: compare the raw view with the unsaved rectangles, which are all
+  // in [-180, 180]: a map panned once round finds no gap between saves.
+  it("reads a view panned round the world as the same ground", () => {
+    const apart = [nsw([150, -34, 150.3, -33]), nsw([150.32, -34, 151, -33])];
+    const gap = box(150.2 + 360, -33.6, 150.8 + 360, -33.4);
+    expect(viewInSavedNsw(apart, gap, true)).toBe(false);
+    const inside = box(150.4 - 360, -33.6, 150.6 - 360, -33.4);
+    expect(viewInSavedNsw(apart, inside, true)).toBe(true);
+  });
+
   // Mutation: count out-of-date saves, or any basemap's.
   it("counts only up-to-date NSW saves", () => {
     const view = box(150.4, -33.6, 150.6, -33.4);

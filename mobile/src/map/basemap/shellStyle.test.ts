@@ -80,6 +80,65 @@ describe("the NSW style in the shell", () => {
     );
   });
 
+  // Mutation: draw the copies over the other roads, at full width, or before
+  // their thin line, and a place with tiles changes; drop them, or give them the
+  // thin line's own minzoom, and a z13 parent has no local roads.
+  it("keeps thin roads over a parent tile, hidden under the rest elsewhere", () => {
+    const layers = buildShellStyle(local, "light", theme, {}).layers as {
+      id: string;
+      minzoom?: number;
+      maxzoom?: number;
+      filter?: unknown[];
+      paint?: Record<string, unknown>;
+    }[];
+    const originals = layers.filter((l) => !l.id.endsWith(" under"));
+    expect(originals.filter((l) => l.id.startsWith("nsw-"))).toEqual(
+      NSW_STYLE.layers,
+    );
+    const copies = layers.filter((l) => l.id.endsWith(" under"));
+    expect(copies.map((l) => l.id)).toContain(
+      "nsw-RoadAgg_M/Track-Vehicular_1/0 under",
+    );
+    expect(copies.length).toBeGreaterThanOrEqual(16);
+    for (const copy of copies) {
+      // Laid out in a z12 tile, invisible until its line may be missing.
+      expect(copy.minzoom).toBe(12);
+      expect(copy.maxzoom).toBeUndefined();
+      const thin = originals.find((l) => `${l.id} under` === copy.id)!;
+      const from = thin.minzoom === 12 ? 16 : thin.minzoom!;
+      expect(copy.paint!["line-opacity"]).toEqual([
+        "step",
+        ["zoom"],
+        0,
+        from,
+        1,
+      ]);
+      // Drawn beside its own line, it is no wider and lies under every road.
+      if (from < 16)
+        expect(copy.paint!["line-width"]).toBeLessThanOrEqual(
+          thin.paint!["line-width"] as number,
+        );
+      expect(layers.indexOf(copy)).toBeLessThan(
+        layers.findIndex(
+          (l) => originals.includes(l) && l.id.startsWith("nsw-RoadAgg_M/"),
+        ),
+      );
+      const covers = layers
+        .slice(layers.indexOf(copy) + 1)
+        .filter(
+          (l) =>
+            l.id.startsWith("nsw-RoadAgg_M/") &&
+            l.minzoom === 16 &&
+            !l.id.endsWith(" under") &&
+            l.filter?.[2] === copy.filter![2] &&
+            !l.paint!["line-dasharray"] &&
+            (l.paint!["line-width"] as number) >
+              (copy.paint!["line-width"] as number),
+        );
+      expect(covers, copy.id).not.toEqual([]);
+    }
+  });
+
   // Mutation: keep the symbol layers while the bundled copy is missing: they
   // ask Protomaps for Public Sans, and their tiles fail.
   it("draws only what needs no asset until the bundled copy is there", () => {

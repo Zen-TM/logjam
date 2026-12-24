@@ -8,6 +8,9 @@ import { Prisma } from "@prisma/client";
 import {
   say,
   asFieldValues,
+  isSameSource,
+  sourceRows,
+  SOURCES_MAX,
   defaultPlaceMergePolicy,
   isValidLatitude,
   isValidLongitude,
@@ -21,6 +24,7 @@ import {
   malformedRequestSentence,
   type UserSentence,
 } from "@logjam/shared";
+import { sourcesRefusal } from "../lib/placeSources";
 import { resolveUser } from "../lib/resolveUser";
 import { defsForPlaceType, resolvePlaceTypeId } from "../lib/placeTypes";
 import { placeImportKey } from "../lib/importKeys";
@@ -89,6 +93,11 @@ function validateInput(
   const values = asFieldValues(input.fieldValues);
   if (validateFieldValues(values, defs)) {
     errors.push({ rowIndex, message: fieldValueSentence(values, defs) });
+    return false;
+  }
+  const sources = sourcesRefusal(values);
+  if (sources) {
+    errors.push({ rowIndex, message: sources.message });
     return false;
   }
   return true;
@@ -358,6 +367,22 @@ router.post(
     // unique constraint error).
     const createOpByKey = new Map<string, CreateOp>();
     let created = 0;
+    // Rows that landed, less some of their sources: a union stops at the cap.
+    const warnings: BulkError[] = [];
+    const warnLeftOut = (
+      row: ValidatedRow,
+      merged: { fieldValues: Record<string, unknown> },
+    ) => {
+      const kept = sourceRows(merged.fieldValues);
+      const leftOut = sourceRows(row.data.fieldValues).filter(
+        (source) => !kept.some((other) => isSameSource(other, source)),
+      ).length;
+      if (leftOut > 0)
+        warnings.push({
+          rowIndex: row.rowIndex,
+          message: say`Sources not added: ${leftOut}. A place can have up to ${SOURCES_MAX}.`,
+        });
+    };
 
     for (const row of rowsAfterTargetCheck) {
       const { data, importKey, resolution } = row;
@@ -368,6 +393,7 @@ router.post(
         // Merge into existing — do NOT create, do NOT touch its importBatchId.
         // Cast attributes from Prisma JsonValue to Record<string, unknown> for mergePlace.
         const mergedResult = mergePlace(existingPlace, data, policy);
+        warnLeftOut(row, mergedResult);
         merges.push({
           kind: "merge",
           placeId: existingPlace.id,
@@ -390,6 +416,7 @@ router.post(
           .placeId;
         const target = mergeTargetById.get(targetId)!;
         const mergedResult = mergePlace(target, data, policy);
+        warnLeftOut(row, mergedResult);
         // Set importKey if currently null (so future re-imports are idempotent)
         // — but only if no create row and no earlier merge in this request
         // already claims it, otherwise the write races to the same
@@ -436,6 +463,7 @@ router.post(
             data,
             policy,
           );
+          warnLeftOut(row, folded);
           priorOp.data.altNames = folded.altNames;
           priorOp.data.notes = (folded.notes ?? null) as string | null;
           priorOp.data.fieldValues =
@@ -549,6 +577,7 @@ router.post(
       })),
       skipped: 0,
       errors,
+      warnings,
     });
   },
 );

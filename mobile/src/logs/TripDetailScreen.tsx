@@ -12,6 +12,7 @@
 import { Fragment, useCallback, useRef, useState, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import {
+  ADD_WAY,
   attributeRows,
   contractSectionKeys,
   tripDateKey,
@@ -22,6 +23,7 @@ import {
   messageFromError,
   TRIP_PAGE,
   tripTitle,
+  wayFailureMessage,
   type SectionKeysOn,
   t,
 } from "@logjam/shared";
@@ -32,6 +34,7 @@ import { TripWeatherSection } from "../weather/TripWeatherSection";
 import { useFieldDefs } from "../customFields/useFieldDefs";
 import { AttributeTable } from "../customFields/CustomFieldValues";
 import { MediaStrip } from "../media/MediaStrip";
+import { AddWaySheet } from "../places/AddWaySheet";
 import { resolveRouteAttachmentBbox } from "../media/routeAttachmentBbox";
 import { NoteBody } from "../plans/WriteUpBody";
 import { spacing, makeStyles, useTheme, muted } from "../theme";
@@ -43,6 +46,7 @@ import {
   useMirrorTrips,
 } from "../sync/useSyncQueries";
 import {
+  Button,
   Hero,
   IconButton,
   Row,
@@ -67,7 +71,7 @@ export function TripDetailScreen({
   backLabel: string;
   onOpenPlace: (placeId: string, name: string) => void;
   /** Opens the Map tab framed on this route attachment's extent (resolved
-   *  here, first) — nothing is drawn on the map. */
+   *  here, first). The Trip routes layer draws it. */
   onFocusOnMap: (bbox: [number, number, number, number]) => void;
 }) {
   const theme = useTheme();
@@ -86,6 +90,7 @@ export function TripDetailScreen({
 
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [addingWay, setAddingWay] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastNonce = useRef(0);
   const notify = useCallback((text: string, tone: "done" | "error") => {
@@ -227,6 +232,12 @@ export function TripDetailScreen({
               });
           }}
         />
+        <Button
+          label={ADD_WAY.copy.title}
+          icon="add"
+          variant="outlineAccent"
+          onPress={() => setAddingWay(true)}
+        />
       </>
     ),
 
@@ -299,6 +310,27 @@ export function TripDetailScreen({
         existingTypes={distinctTripTypes(allTrips.data ?? [])}
         onClose={() => setEditing(false)}
         onSaved={(text) => notify(text, "done")}
+      />
+
+      <AddWaySheet
+        placeId={null}
+        placeName=""
+        media={attachments}
+        forTrip
+        visible={addingWay}
+        onClose={() => setAddingWay(false)}
+        // The trip exists, so a pick is written at once.
+        onStage={(way) => {
+          way
+            .write(current.id)
+            .then(() => notify(t`1 route added.`, "done"))
+            .catch((err: unknown) => {
+              console.error(err);
+              notify(wayFailureMessage(err), "error");
+            });
+        }}
+        onInfo={(text) => notify(text, "done")}
+        onError={(text) => notify(text, "error")}
       />
 
       <Toast message={toast} onDismissed={() => setToast(null)} />

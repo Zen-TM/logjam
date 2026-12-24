@@ -110,6 +110,8 @@ import {
 } from "@logjam/shared";
 import {
   isPlanPin,
+  isPlanWay,
+  pressedPinId,
   mutedFeatures,
   planModeReducer,
   planModeStart,
@@ -120,6 +122,7 @@ import {
 } from "../plans/addDrawnRoute";
 import { readCachedPlan } from "../plans/plansCache";
 import { PlanPlaceSheet } from "../plans/PlanPlaceSheet";
+import { PlanWaySheet } from "../plans/PlanWaySheet";
 
 import { bboxOfPoints, type Bbox } from "../saved/bboxOfPoints";
 import type { SavedItemReveal } from "../saved/SavedScreen";
@@ -141,7 +144,7 @@ import {
   useMirrorPlaces,
   useMirrorPlaceTypes,
   useMirrorTrips,
-  useMirrorPlaceTracks,
+  useMirrorLinkedTracks,
   useMirrorRoutes,
   usePendingSyncCount,
 } from "../sync/useSyncQueries";
@@ -319,7 +322,7 @@ import { MapLayersSheetHost, type LayerToggleEntry } from "./MapLayersSheet";
 import { createLayersOpen } from "./layersOpen";
 import { MapHoldSheet, type MapHoldRun } from "./MapHoldSheet";
 import { MapPointSheet, type MapPoint, type OwnFix } from "./MapPointSheet";
-import { useKeepPointClear } from "./keepPointClear";
+import { PIN_EASE_MS, useKeepPointClear } from "./keepPointClear";
 import { GaugeSheet } from "../gauges/GaugeSheet";
 import { GaugesLayer } from "../gauges/GaugesLayer";
 import { GridLayer } from "./GridLayer";
@@ -328,6 +331,7 @@ import { PlaceEditSheet } from "../places/PlaceEditSheet";
 import { fillRouteSlot } from "../places/fillRouteSlot";
 import { routeSlotOccupant } from "../places/routeSlot";
 import { PlaceOptionsSheet } from "../places/PlaceOptionsSheet";
+import { liveNavTarget, MAP_POINT_ID } from "./navTarget";
 import { TripEditSheet } from "../logs/TripEditSheet";
 import {
   isWithholdingPlaces,
@@ -896,6 +900,11 @@ export function MapScreen({
     basemapId?: BasemapId;
     /** Which saved item this is, to toggle its layer on before flying. */
     reveal?: SavedItemReveal;
+    /** It is a place's own route, so its layer goes on: off by default, it
+     *  would leave the camera on an empty patch. */
+    placeRoutes?: true;
+    /** The same for a trip's own route. */
+    tripRoutes?: true;
   } | null;
   // "Edit points" from the Saved tab: arm the draw tool on a saved route. An
   // id only — the geometry comes from the mirror.
@@ -924,7 +933,7 @@ export function MapScreen({
   // "Record a track" from the Saved tab's add sheet. Same reasoning as
   // `continueTrack`: the prompt and the recording mode both belong here.
   startRecording?: { nonce: number } | null;
-  // "Navigate to this place". An id only — the point comes from the mirror
+  // "Navigate here". An id only — the point comes from the mirror
   // this screen already reads, so no coordinate travels in navigation params.
   navigatePlace?: { placeId: string; nonce: number } | null;
   // "Show on map" from a plan: the plan's items only, from the phone's cached
@@ -936,7 +945,7 @@ export function MapScreen({
   const styles = useStyles();
 
   const connectivity = useConnectivity();
-  const { artifacts, nswStore } = useMapArtifacts();
+  const { artifacts, drawnArtifacts, nswStore } = useMapArtifacts();
   // Bundled glyph/sprite install. Map render is gated below until it
   // resolves — swapping the style's glyphs URL after mount rebuilds the whole
   // style. Post-install launches resolve in ~ms; install failure falls back
@@ -1070,7 +1079,7 @@ export function MapScreen({
   );
   // Inside up-to-date NSW saves the saved file is drawn, whatever the signal
   // or the server, so nothing stands in for the pick there.
-  const viewInSaves = useViewInSavedNsw(artifacts, viewportBbox);
+  const viewInSaves = useViewInSavedNsw(drawnArtifacts, viewportBbox);
   const { basemapId: shownBasemapId, nswFromSave } = shownBasemap(
     basemapId,
     downBasemaps,
@@ -1183,6 +1192,7 @@ export function MapScreen({
     planDispatch({ type: "arrive", planMode });
   const { shownPlanId, plan: planOnMap } = planState;
   const [planPlaceId, setPlanPlaceId] = useState<string | null>(null);
+  const [planWayId, setPlanWayId] = useState<string | null>(null);
   const leavePlan = () => planDispatch({ type: "leave" });
   // Re-read whenever the cache changes: a plan the user lost leaves the map,
   // one that gained items draws them.
@@ -1223,6 +1233,8 @@ export function MapScreen({
   // "Place routes" layer (web parity), off by default: it is a lot of ink to
   // add to a map unasked, and the layers sheet is where it belongs.
   const [showPlaceRoutes, setShowPlaceRoutes] = useState(false);
+  // Its twin for the route files on trips, off for the same reason.
+  const [showTripRoutes, setShowTripRoutes] = useState(false);
   // The rest of the layer masters. Every kind drawn over the basemap now has
   // one, INCLUDING the three that never had a switch at all (own places,
   // shared places, waypoints) — a map you cannot take the pins off is a map
@@ -1260,6 +1272,8 @@ export function MapScreen({
   const [routesStatus, setRoutesStatus] = useState<PlaceRoutesStatus | null>(
     null,
   );
+  const [tripRoutesStatus, setTripRoutesStatus] =
+    useState<PlaceRoutesStatus | null>(null);
   // Settled camera readout, used only to hand the offline-download screen the
   // ground the user is looking at. The scale bar does NOT read this: it follows
   // the camera continuously through its own ref (see scaleBarRef), because
@@ -1518,7 +1532,10 @@ export function MapScreen({
   // Every place route ATTACHMENT on the account. Read here rather than beside
   // its tally below, because the route tool's save consults it to see what it
   // would displace (routeSlot.ts) and that runs earlier in this component.
-  const { data: placeTrackMedia } = useMirrorPlaceTracks(TRACK_MIME_TYPES);
+  const { data: placeTrackMedia } = useMirrorLinkedTracks(
+    "place",
+    TRACK_MIME_TYPES,
+  );
   // Only for the trip form a place pin can open — the type vocabulary is the
   // user's own history, and a form that offered fewer types here than on the
   // Logs tab would be the same drift this sheet exists to remove.
@@ -1576,13 +1593,16 @@ export function MapScreen({
       stop();
     };
   }, []);
+  // Deferred with `renderedBasemapId`, or the old basemap is resolved once
+  // under the new answer: a style rebuild thrown away at once.
+  const renderedNswFromSave = useDeferredValue(nswFromSave);
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,
       artifacts,
       cdnBaseUrl: config.topoCdnBaseUrl,
       nswStore,
-      nswFromSave,
+      nswFromSave: renderedNswFromSave,
       sharpenedAreas,
       keptSharpenedAreas: isGuest ? [] : keptAreas,
     }),
@@ -1590,7 +1610,7 @@ export function MapScreen({
       connectivity,
       artifacts,
       nswStore,
-      nswFromSave,
+      renderedNswFromSave,
       sharpenedAreas,
       isGuest,
       keptAreas,
@@ -1769,7 +1789,7 @@ export function MapScreen({
       return { current: true, others: [] as BasemapId[] };
     }
     const covering = basemapsCoveringViewport(
-      artifacts,
+      drawnArtifacts,
       viewportBbox,
       mobileBasemaps(viewportBbox),
       terrainRegion,
@@ -1778,7 +1798,13 @@ export function MapScreen({
       current: covering.includes(renderedBasemapId),
       others: covering.filter((id) => id !== renderedBasemapId),
     };
-  }, [artifacts, renderedBasemapId, viewportBbox, connectivity, terrainRegion]);
+  }, [
+    drawnArtifacts,
+    renderedBasemapId,
+    viewportBbox,
+    connectivity,
+    terrainRegion,
+  ]);
 
   // Offline, the map shows what it can, and marks what is not saved: a wash
   // over everywhere outside the saved ground and a line round the ground itself
@@ -1815,12 +1841,6 @@ export function MapScreen({
   // "Show only these on the map" — the Places screen's filter, opt-in, handed
   // over as a set of ids (never a bbox; nothing persisted). Until that screen
   // has published, or with the option off, every place draws.
-  //
-  // NOT BUILT YET: the web also has a layer toggle that draws every place's
-  // ROUTE (`showPlaceTracks` + GET /places/tracks). There is no mobile
-  // equivalent — a route is drawn one at a time, transiently, from a place's
-  // detail screen. It belongs in the map-page redesign, alongside the layer
-  // sheet; the mirror already holds the files, so it can work offline.
   const mapFilter = usePlaceMapFilter();
   const allowedPlaceIds = useMemo(
     () =>
@@ -2540,21 +2560,12 @@ export function MapScreen({
         void addToolPoint(lon, lat);
         return;
       }
-      // Two pins on one spot (a copy beside its original): the plan's wins
-      // while a plan is shown, so it can be opened from the map at all.
-      const features = event.nativeEvent.features;
-      const props = (
-        features.find((feature) => {
-          const id = feature.properties?.id;
-          return typeof id === "string" && isPlanPin(planOnMap, id);
-        }) ?? features[0]
-      )?.properties;
       // The OPTIONS sheet, not the detail screen: the same verbs the
       // Places list offers, with "Open place" first (DESIGN.md). Held as an id
       // so an edit made from inside the sheet re-renders it rather than showing
       // a stale copy.
-      const id = props?.id;
-      if (typeof id !== "string") return;
+      const id = pressedPinId(planOnMap, event.nativeEvent.features);
+      if (!id) return;
       if (isPlanPin(planOnMap, id)) setPlanPlaceId(id);
       else setOptionsPlaceId(id);
     },
@@ -2571,7 +2582,7 @@ export function MapScreen({
   const [mapLoaded, setMapLoaded] = useState(false);
   const keepClear = followMode === "off" && mapLoaded;
   const panToClear = (center: [number, number]) =>
-    setCameraStop({ center, duration: 300 });
+    setCameraStop({ center, duration: PIN_EASE_MS });
   const clearTappedSheet = useKeepPointClear(
     mapRef,
     rootRef,
@@ -2586,12 +2597,25 @@ export function MapScreen({
     keepClear,
     panToClear,
   );
+  // A place's pin is also centred in what its sheet leaves of the map.
+  const underSearch = insets.top + CHROME_GAP + SEARCH_SIZE;
   const clearPinSheet = useKeepPointClear(
     mapRef,
     rootRef,
     optionsPlace ? [optionsPlace.longitude, optionsPlace.latitude] : null,
     keepClear,
     panToClear,
+    underSearch,
+  );
+  const planPlace =
+    planOnMap?.places.find((place) => place.id === planPlaceId) ?? null;
+  const clearPlanPinSheet = useKeepPointClear(
+    mapRef,
+    rootRef,
+    planPlace ? [planPlace.longitude, planPlace.latitude] : null,
+    keepClear,
+    panToClear,
+    underSearch,
   );
   const clearGaugeSheet = useKeepPointClear(
     mapRef,
@@ -2826,6 +2850,14 @@ export function MapScreen({
   // the row has to state its tally with the switch off, which is exactly when
   // someone is deciding whether to turn it on.
   const placeRouteCount = placeTrackMedia?.length ?? 0;
+  const { data: tripTrackMedia } = useMirrorLinkedTracks(
+    "tripLog",
+    TRACK_MIME_TYPES,
+  );
+  const tripRouteCount = tripTrackMedia?.length ?? 0;
+  const routesNotDownloaded =
+    (showPlaceRoutes ? (routesStatus?.unavailable ?? 0) : 0) +
+    (showTripRoutes ? (tripRoutesStatus?.unavailable ?? 0) : 0);
 
   /**
    * The two route toggles split by WHAT THE ROUTE BELONGS TO, not by how it
@@ -2872,6 +2904,7 @@ export function MapScreen({
       sharedPins: sharedFc,
       routes: visibleRoutes,
       placeRoutes: showPlaceRoutes,
+      tripRoutes: showTripRoutes,
       tracks: showTracks,
       imports: visibleImports,
       geoPdfs: readyGeoPdfImports,
@@ -2882,16 +2915,17 @@ export function MapScreen({
     sharedFc,
     visibleRoutes,
     showPlaceRoutes,
+    showTripRoutes,
     showTracks,
     visibleImports,
     readyGeoPdfImports,
   ]);
-  // A plan's way has no options sheet of the user's.
+  // A plan's way opens its info, the user's own its options.
   const pressRoute = useCallback(
     (routeId: string) => {
       if (ignoreMapPress.current) return;
-      if (!planRoutes?.some((route) => route.id === routeId))
-        setOptionsRouteId(routeId);
+      if (isPlanWay(planRoutes, routeId)) setPlanWayId(routeId);
+      else setOptionsRouteId(routeId);
     },
     [planRoutes],
   );
@@ -2932,7 +2966,9 @@ export function MapScreen({
   // any more. A fresh double tap already supersedes it (`startZoomRamp`
   // cancels first) — this is the "the user left" half.
   useEffect(() => cancelZoomRamp, [followMode, mapFocused, cancelZoomRamp]);
-  const [navTarget, setNavTarget] = useState<Waypoint | null>(null);
+  const [navWanted, setNavTarget] = useState<Waypoint | null>(null);
+  // Guard: map/navTarget.test.ts.
+  const navTarget = liveNavTarget(navWanted, places.data);
   const stopNavigating = useCallback(() => setNavTarget(null), []);
   const navDistanceM =
     navTarget && userCoord
@@ -3238,6 +3274,8 @@ export function MapScreen({
     // Make the asset's layer visible before flying to it, or the camera lands
     // on an empty patch. A region's "layer" IS the basemap (handled above);
     // everything else toggles its own kind on.
+    if (focus.placeRoutes) setShowPlaceRoutes(true);
+    if (focus.tripRoutes) setShowTripRoutes(true);
     if (focus.reveal) {
       switch (focus.reveal.category) {
         case "track":
@@ -3338,6 +3376,36 @@ export function MapScreen({
     [fitCameraToBbox, handleCancelRouteDraw, measureDraft, routeDraft],
   );
 
+  /** Take up the pen for a new route, asking first if one is half drawn. */
+  const armPen = useCallback(
+    (target: {
+      placeId: string | null;
+      planId?: string;
+      planRouteColors?: string[];
+    }) => {
+      const arm = () => {
+        measureDraft.close();
+        routeDraft.open();
+        setEditingRouteId(null);
+        setDraftPlaceId(target.placeId);
+        setDraftPlanId(target.planId ?? null);
+        setDraftColor(
+          pickNextTrackColor(
+            target.planId
+              ? (target.planRouteColors ?? [])
+              : (routes.data?.map((r) => r.color) ?? []),
+          ),
+        );
+      };
+      if (routeDraft.active && routeDraft.points.length > 0) {
+        handleCancelRouteDraw(arm);
+      } else {
+        arm();
+      }
+    },
+    [handleCancelRouteDraw, measureDraft, routeDraft, routes.data],
+  );
+
   /** "Draw one on the map" arriving from a place page. */
   const drawRouteNonce = drawRouteFor?.nonce ?? null;
   const handledDrawNonce = useRef<number | null>(null);
@@ -3345,34 +3413,8 @@ export function MapScreen({
     if (!drawRouteFor || !draftRestoreDone) return;
     if (handledDrawNonce.current === drawRouteFor.nonce) return;
     handledDrawNonce.current = drawRouteFor.nonce;
-    const arm = () => {
-      measureDraft.close();
-      routeDraft.open();
-      setEditingRouteId(null);
-      setDraftPlaceId(drawRouteFor.placeId);
-      setDraftPlanId(drawRouteFor.planId ?? null);
-      setDraftColor(
-        pickNextTrackColor(
-          drawRouteFor.planId
-            ? (drawRouteFor.planRouteColors ?? [])
-            : (routes.data?.map((r) => r.color) ?? []),
-        ),
-      );
-    };
-    if (routeDraft.active && routeDraft.points.length > 0) {
-      handleCancelRouteDraw(arm);
-    } else {
-      arm();
-    }
-  }, [
-    draftRestoreDone,
-    drawRouteFor,
-    drawRouteNonce,
-    handleCancelRouteDraw,
-    measureDraft,
-    routeDraft,
-    routes.data,
-  ]);
+    armPen(drawRouteFor);
+  }, [armPen, draftRestoreDone, drawRouteFor, drawRouteNonce]);
 
   const editRouteNonce = editRoute?.nonce ?? null;
   const handledEditNonce = useRef<number | null>(null);
@@ -4535,7 +4577,7 @@ export function MapScreen({
   const navigateToPoint = useCallback(
     (point: { latitude: number; longitude: number }) => {
       setNavTarget({
-        id: `map-point-${Date.now()}`,
+        id: `${MAP_POINT_ID}${Date.now()}`,
         name: t`Tapped point`,
         lon: point.longitude,
         lat: point.latitude,
@@ -4763,7 +4805,7 @@ export function MapScreen({
   }, [continueTrack, continueTrackNonce, handleContinueRecording, tracks]);
 
   /**
-   * Point the bearing line at one place — what "Navigate to this place" does.
+   * Point the bearing line at one place — what "Navigate here" does.
    */
   const startNavigatingTo = useCallback(
     (place: MirrorPlace) => {
@@ -4780,7 +4822,7 @@ export function MapScreen({
     [dotWanted, handleLocateMe],
   );
 
-  // "Navigate to this place", arriving as a navigation param. Same nonce shape
+  // "Navigate here", arriving as a navigation param. Same nonce shape
   // as `continueTrack` above, and the same rule: a request the mirror cannot
   // answer yet is left for the next render with rows.
   const navigatePlaceNonce = navigatePlace?.nonce ?? null;
@@ -4967,13 +5009,20 @@ export function MapScreen({
         standaloneRoutes.length +
         placeRouteCount +
         placeLinkedRoutes.length +
+        tripRouteCount +
         imports.length +
         savedTracks.length,
-      value: showRoutes || showPlaceRoutes || showVectorImports || showTracks,
+      value:
+        showRoutes ||
+        showPlaceRoutes ||
+        showTripRoutes ||
+        showVectorImports ||
+        showTracks,
       // All the kinds together: on draws every kind, off hides every kind.
       onChange: (next: boolean) => {
         setShowRoutes(next);
         setShowPlaceRoutes(next);
+        setShowTripRoutes(next);
         setShowVectorImports(next);
         setShowTracks(next);
       },
@@ -4993,6 +5042,14 @@ export function MapScreen({
           count: placeRouteCount + placeLinkedRoutes.length,
           value: showPlaceRoutes,
           onChange: setShowPlaceRoutes,
+        },
+        {
+          key: "trip-routes",
+          title: MAP_OVERLAY_REFINEMENTS.ways.tripRoutes,
+          hue: assetHue.route,
+          count: tripRouteCount,
+          value: showTripRoutes,
+          onChange: setShowTripRoutes,
         },
         {
           key: "vector-imports",
@@ -5015,8 +5072,8 @@ export function MapScreen({
       // is on AND something is missing: a map drawing less than it says has to
       // say so (shared/DESIGN.md §11).
       note:
-        showPlaceRoutes && routesStatus && routesStatus.unavailable > 0
-          ? t`${routesStatus.unavailable} not downloaded yet`
+        routesNotDownloaded > 0
+          ? t`${routesNotDownloaded} not downloaded yet`
           : undefined,
     },
     {
@@ -5188,6 +5245,7 @@ export function MapScreen({
     showTracks ? tracks.map((track) => track.id).join(",") : "",
     showRoutes,
     showPlaceRoutes,
+    showTripRoutes,
     drawingRoute,
     measuring,
     // The draft's LINE layer is added and removed as the point count crosses
@@ -5224,7 +5282,7 @@ export function MapScreen({
     if (coverageHere.current) {
       return renderedBasemapId === NSW_STYLE.sourceId &&
         viewportBbox !== null &&
-        staleNswInView(artifacts, viewportBbox)
+        staleNswInView(drawnArtifacts, viewportBbox)
         ? t`This saved map is out of date and may show wrong symbols. Update it in Saved.`
         : null;
     }
@@ -5520,7 +5578,15 @@ export function MapScreen({
             top of their own lines. */}
         {showPlaceRoutes ? (
           <PlaceRoutesLayer
+            linkedType="place"
             onStatus={setRoutesStatus}
+            dim={planOnMap != null}
+          />
+        ) : null}
+        {showTripRoutes ? (
+          <PlaceRoutesLayer
+            linkedType="tripLog"
+            onStatus={setTripRoutesStatus}
             dim={planOnMap != null}
           />
         ) : null}
@@ -5821,7 +5887,11 @@ export function MapScreen({
             that outranks it (data being lost), above every tool and status. */}
         {navTarget ? (
           <NavReadout
-            name={navTarget.name}
+            // Its live name: a place can be renamed while being navigated to.
+            name={
+              places.data?.find((place) => place.id === navTarget.id)?.name ??
+              navTarget.name
+            }
             distanceM={navDistanceM}
             bearingDeg={navBearingDeg}
             quality={gpsQuality}
@@ -6174,6 +6244,7 @@ export function MapScreen({
         focusName={namingPlace !== null && editingPlace === null}
         initialCoords={addPlaceAt}
         mapView={viewportBbox}
+        onDrawRoute={(placeId) => armPen({ placeId })}
         onClose={() => {
           setAddPlaceAt(null);
           setEditingPlace(null);
@@ -6191,6 +6262,7 @@ export function MapScreen({
         visible={optionsPlace !== null}
         onClose={() => setOptionsPlaceId(null)}
         onOpenPlace={(place) => onOpenPlace(place.id, place.name)}
+        onNavigateTo={startNavigatingTo}
         onLogTrip={(place) => {
           setAddPlaceAt(null);
           setLoggingPlace(place);
@@ -6221,12 +6293,34 @@ export function MapScreen({
 
       <PlanPlaceSheet
         planId={planOnMap?.id ?? ""}
-        place={
-          planOnMap?.places.find((place) => place.id === planPlaceId) ?? null
-        }
+        place={planPlace}
+        onTopChange={clearPlanPinSheet}
         online={connectivity === "online"}
-        onClose={() => setPlanPlaceId(null)}
+        // Opened from a way's sheet: Back returns there.
+        onBack={
+          planOnMap?.routes.some((route) => route.id === planWayId)
+            ? () => setPlanPlaceId(null)
+            : undefined
+        }
+        onClose={() => {
+          setPlanPlaceId(null);
+          setPlanWayId(null);
+        }}
         onInfo={(text, tone) => notify(text, tone ?? "done")}
+      />
+      <PlanWaySheet
+        planId={planOnMap?.id ?? ""}
+        route={
+          planPlace
+            ? null
+            : (planOnMap?.routes.find((route) => route.id === planWayId) ??
+              null)
+        }
+        places={planOnMap?.places ?? []}
+        online={connectivity === "online"}
+        onClose={() => setPlanWayId(null)}
+        onInfo={(text, tone) => notify(text, tone ?? "done")}
+        onOpenPlace={setPlanPlaceId}
       />
       {/* Tapping a route line opens its VERBS; the stats are a sub-mode one tap
           in (DESIGN.md). No "Show on map" row here — the user is looking at
@@ -6297,6 +6391,7 @@ export function MapScreen({
         connectivity={connectivity}
         region={terrainRegion}
         basemapId={basemapId}
+        shownBasemapId={shownBasemapId}
         onBasemapChange={chooseBasemap}
         view={basemapView}
         downBasemaps={downBasemaps}

@@ -29,19 +29,18 @@ import { fillRouteSlot } from "./fillRouteSlot";
 import { linkablePlaces } from "./linkablePlaces";
 import {
   IMPORT_TO_PLACE_PROMISE,
-  TRACK_TO_ROUTE_PROMISE,
   routeSlotOccupant,
   type WaySource,
 } from "./routeSlot";
 import {
-  useMirrorPlaceTracks,
+  useMirrorLinkedTracks,
   useMirrorPlaces,
   useMirrorRoutes,
 } from "../sync/useSyncQueries";
 
 /** Said where the user is about to act, not argued at each call site. */
 const PROMISE: Partial<Record<WaySource, string>> = {
-  track: TRACK_TO_ROUTE_PROMISE,
+  track: IMPORT_TO_PLACE_PROMISE,
   import: IMPORT_TO_PLACE_PROMISE,
 };
 
@@ -51,6 +50,7 @@ export function usePlacePicker({
   currentPlaceId = null,
   ignoreRouteId = null,
   onUnlink,
+  prepare,
   attach,
   onDone,
   onError,
@@ -65,6 +65,8 @@ export function usePlacePicker({
   ignoreRouteId?: string | null;
   /** Offered as the first row when the asset is already linked somewhere. */
   onUnlink?: () => Promise<unknown>;
+  /** `fillRouteSlot`'s `prepare`. */
+  prepare?: () => Promise<unknown>;
   /** Write the new way into this place. The caller says what happened. */
   attach: (
     placeId: string,
@@ -81,7 +83,7 @@ export function usePlacePicker({
 
   const places = useMirrorPlaces();
   const routes = useMirrorRoutes();
-  const attachments = useMirrorPlaceTracks(TRACK_MIME_TYPES);
+  const attachments = useMirrorLinkedTracks("place", TRACK_MIME_TYPES);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -134,6 +136,9 @@ export function usePlacePicker({
           placeName,
           source,
           occupant,
+          // A route's move is its own row, "Change linked place".
+          movedFrom: source === "route" ? undefined : linkedPlace?.name,
+          prepare,
           write: (replaces) => attach(placeId, placeName, replaces),
         }).then((filled) => {
           if (filled) onDone();

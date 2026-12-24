@@ -35,6 +35,7 @@ const api = vi.hoisted(() => ({
       merges: [],
       skipped: 0,
       errors: [],
+      warnings: [],
     }),
   ),
 }));
@@ -228,6 +229,7 @@ describe("UnifiedImportDialog, Undo that part-fails", () => {
       merges: [],
       skipped: 0,
       errors: [],
+      warnings: [],
     });
     render(dialog([], WAYPOINTS, ["way-a"]));
     await screen.findByText("Import complete");

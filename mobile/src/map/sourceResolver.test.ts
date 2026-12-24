@@ -106,11 +106,12 @@ describe("basemap resolution", () => {
     const artifacts = [saved("a", 150), saved("b", 151)];
     const resolve = (
       connectivity: "online" | "offline",
-      nswStore: string | null,
+      path: string | null,
+      ids: string[] = ["a", "b"],
     ) =>
       resolveMapSource(
         { kind: "basemap", basemapId: "nsw-base", region: null },
-        ctx({ connectivity, artifacts, nswStore }),
+        ctx({ connectivity, artifacts, nswStore: { path, ids } }),
       );
     const online = resolve("online", "/files/merged.mbtiles");
     expect(online).toMatchObject([
@@ -132,16 +133,26 @@ describe("basemap resolution", () => {
     expect(resolve("offline", null)).toMatchObject([
       { status: "unavailable", reason: "offline-not-downloaded" },
     ]);
+    // A save the drawn file does not hold is not saved ground.
+    expect(resolve("offline", "/maps/a.mbtiles", ["a"])[0]).toMatchObject({
+      savedBoxes: [[150, -34, 151, -33]],
+    });
+    expect(resolve("offline", "/maps/a.mbtiles", [])).toMatchObject([
+      { status: "unavailable" },
+    ]);
   });
 
-  // Mutation: compare against nothing, or flag every basemap's save.
   // Mutation: ignore `nswFromSave` (a weak signal leaves saved ground blank),
   // or honour it with nothing saved.
   it("draws the NSW saves online where the view is inside them", () => {
     const resolve = (artifacts: MapArtifact[]) =>
       resolveMapSource(
         { kind: "basemap", basemapId: "nsw-base", region: null },
-        ctx({ artifacts, nswStore: "/maps/a.mbtiles", nswFromSave: true }),
+        ctx({
+          artifacts,
+          nswStore: { path: "/maps/a.mbtiles", ids: ["a1"] },
+          nswFromSave: true,
+        }),
       )[0];
     const saved = artifact({
       kind: "basemap-region",
@@ -157,6 +168,7 @@ describe("basemap resolution", () => {
     expect(resolve([])).toMatchObject({ origin: "remote" });
   });
 
+  // Mutation: compare against nothing, or flag every basemap's save.
   it("an out of date NSW save is one made for another style", () => {
     const save = (logicalKey: string, styleVersion: string | null) =>
       outOfDateSave({ kind: "basemap-region", logicalKey, styleVersion });

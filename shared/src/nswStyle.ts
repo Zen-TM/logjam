@@ -21,6 +21,10 @@ export type NswStyleLayer = {
 export const NSW_STYLE = {
   /** Also the catalogue entry's id. */
   sourceId: style.sourceId,
+  /** The z16-only source: see `sources`. */
+  detailSourceId: style.detailSourceId,
+  /** Which tiles exist (`parseNswTileIndex`). */
+  tileIndexUrl: style.tileIndexUrl,
   /**
    * `sourceId`'s tiles (to z15, overzoomed beyond) and the z16-only ones some
    * layers need: see the generator.

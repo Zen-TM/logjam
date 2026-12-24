@@ -11,7 +11,7 @@ import {
 } from "@logjam/shared";
 
 import { boundsView } from "../map/basemapMeta";
-import { unsavedShade, type SavedBox } from "../map/savedEdges";
+import { unsavedShade, withinTheWorld, type SavedBox } from "../map/savedEdges";
 import {
   bboxOnScreen,
   holdsBasemap,
@@ -143,19 +143,21 @@ export function viewInSavedNsw(
     view.north + dy,
   ];
   // The samples answer across the 180° line; the unsaved rectangles find the
-  // hole between saves that the samples miss.
-  return (
-    coveredByOfflineMaps([west, south, east, north], saves) &&
-    (
-      unsavedShade(saves.flatMap((a) => (a.bbox ? [a.bbox] : [])))
-        .geometry as GeoJSON.MultiPolygon
-    ).coordinates.every(
+  // hole between saves that the samples miss. Both sides of that comparison in
+  // [-180, 180], whichever turn of the world the view is on.
+  if (!coveredByOfflineMaps([west, south, east, north], saves)) return false;
+  const rings = (
+    unsavedShade(saves.flatMap((a) => (a.bbox ? withinTheWorld(a.bbox) : [])))
+      .geometry as GeoJSON.MultiPolygon
+  ).coordinates;
+  return withinTheWorld([west, south, east, north]).every(([w, s, e, n]) =>
+    rings.every(
       ([ring]) =>
-        ring![0]![0]! >= east ||
-        ring![2]![0]! <= west ||
-        ring![0]![1]! >= north ||
-        ring![2]![1]! <= south,
-    )
+        ring![0]![0]! >= e ||
+        ring![2]![0]! <= w ||
+        ring![0]![1]! >= n ||
+        ring![2]![1]! <= s,
+    ),
   );
 }
 

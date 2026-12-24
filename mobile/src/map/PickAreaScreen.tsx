@@ -132,9 +132,9 @@ export function PickAreaScreen({
 
   // Saved regions count here as they do everywhere else: a picker that needed
   // signal would be useless at the trailhead.
-  const { artifacts, nswStore } = useMapArtifacts();
+  const { artifacts, drawnArtifacts, nswStore } = useMapArtifacts();
   const connectivity = useConnectivity();
-  const nswFromSave = useViewInSavedNsw(artifacts, viewport);
+  const nswFromSave = useViewInSavedNsw(drawnArtifacts, viewport);
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,

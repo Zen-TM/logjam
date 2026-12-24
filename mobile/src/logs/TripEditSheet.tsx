@@ -42,7 +42,13 @@ import {
 } from "../theme";
 import type { TripTrackSource } from "../tracks/tripTrackSource";
 import { AddWaySheet } from "../places/AddWaySheet";
-import { queueStagedMedia } from "../places/stagedPlaceMedia";
+import {
+  hasStagedMedia,
+  NO_STAGED_MEDIA,
+  queueStagedMedia,
+} from "../places/stagedPlaceMedia";
+import { MediaStrip } from "../media/MediaStrip";
+import { useMirrorMedia } from "../sync/useSyncQueries";
 import {
   PhotoSourceSheet,
   StagedPhotosSection,
@@ -183,8 +189,24 @@ export function TripEditSheet({
   const [saveError, setSaveError] = useState<string | null>(null);
   // New trip only: the photos and the way picked so far, and the sheets that
   // pick them. A track logged from its options arrives as the way.
-  const media = useStagedMedia(() => setSaveError(TRIP_FORM.copy.pickFailed));
+  const media = useStagedMedia(() => setSaveError(TRIP_FORM.copy.pickFailed), {
+    manyWays: true,
+  });
   const { staged, setStaged } = media;
+  const attachments = useMirrorMedia("tripLog", trip?.id ?? "").data ?? [];
+  const existing = (kind: "media" | "track") =>
+    trip ? (
+      <MediaStrip
+        kind={kind}
+        online={online}
+        noAdd
+        linkedType="tripLog"
+        linkedId={trip.id}
+        media={attachments}
+        onFailed={setSaveError}
+        onAdded={onSaved}
+      />
+    ) : null;
   // Custom-field VALUES are held as strings while editing (like the web form)
   // and coerced to their declared type on save.
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
@@ -305,7 +327,7 @@ export function TripEditSheet({
     if (seededFor === null) {
       media.reset();
       if (!trip && fromTrack)
-        media.setStaged({ files: [], way: trackSourceWay(fromTrack) });
+        media.setStaged({ files: [], ways: [trackSourceWay(fromTrack)] });
     }
   }
 
@@ -347,7 +369,7 @@ export function TripEditSheet({
   });
   const mediaPrint = JSON.stringify({
     photos: staged.files.map((file) => file.uri),
-    way: staged.way?.label ?? null,
+    ways: staged.ways.map((way) => way.label),
   });
   const [pristine, setPristine] = useState<{
     for: string;
@@ -482,6 +504,16 @@ export function TripEditSheet({
       coerceCustomFields(fieldValues, visibleFieldDefs, trip?.customFields),
     );
     const base = openedWith ?? trip;
+    // After the trip's own write, so each waits behind it in the outbox. The
+    // trip is saved either way, so a photo or a way that will not queue is said
+    // in the outcome rather than failing the save and losing the form.
+    const queue = async (tripId: string, ok: string, notAll: string) => {
+      const { failed } = await queueStagedMedia(tripId, staged, (file) =>
+        attachMediaLocal("tripLog", tripId, file),
+      );
+      setStaged(NO_STAGED_MEDIA);
+      onSaved(failed ? notAll : ok);
+    };
     try {
       if (trip && base) {
         // Field-scoped: push only what the user changed since the sheet opened,
@@ -508,12 +540,13 @@ export function TripEditSheet({
         ) {
           changes.places = selected;
         }
-        if (Object.keys(changes).length === 0) {
+        const changed = Object.keys(changes).length > 0;
+        if (!changed && !hasStagedMedia(staged)) {
           onClose();
           return;
         }
-        await updateTripLocal(trip.id, changes);
-        onSaved(TRIP_FORM.copy.saved);
+        if (changed) await updateTripLocal(trip.id, changes);
+        await queue(trip.id, TRIP_FORM.copy.saved, TRIP_FORM.copy.savedNotAll);
       } else {
         const tripId = await createTripLocal({
           date: isoDate,
@@ -523,15 +556,7 @@ export function TripEditSheet({
           customFields: effectiveCustomFields,
           places: selected,
         });
-        // After the trip's own create, so each waits behind it in the outbox.
-        // The trip is saved either way, so a photo or a way that will not queue
-        // is said in the outcome rather than failing the save and losing the
-        // form.
-        const { failed } = await queueStagedMedia(tripId, staged, (file) =>
-          attachMediaLocal("tripLog", tripId, file),
-        );
-        setStaged({ files: [], way: null });
-        onSaved(failed ? TRIP_FORM.copy.loggedNotAll : TRIP_FORM.copy.logged);
+        await queue(tripId, TRIP_FORM.copy.logged, TRIP_FORM.copy.loggedNotAll);
       }
       onClose();
     } catch (err) {
@@ -736,14 +761,15 @@ export function TripEditSheet({
         ) : null}
       </>
     ),
-    // The two below are for a NEW trip only (`onlyWhenAdding` in the contract):
-    // an existing one has both on its page, with the real strip.
+    // What the trip has, then what Save adds to it.
     photos: (
       <StagedPhotosSection
         media={media}
         title={TRIP_FORM.copy.photos}
         hint={TRIP_FORM.copy.stagedHint}
-      />
+      >
+        {existing("media")}
+      </StagedPhotosSection>
     ),
     routes: (
       <StagedWaySection
@@ -751,8 +777,9 @@ export function TripEditSheet({
         title={TRIP_FORM.copy.routes}
         hint={TRIP_FORM.copy.stagedHint}
         addLabel={ADD_WAY.copy.title}
-        chooseAnotherLabel={TRIP_FORM.copy.chooseAnotherWay}
-      />
+      >
+        {existing("track")}
+      </StagedWaySection>
     ),
   };
 
@@ -888,36 +915,29 @@ export function TripEditSheet({
 
         {mode === "form" ? (
           <FormStack>
-            {contractSectionKeys(
-              TRIP_FORM,
-              "gps",
-              editing ? "edit" : "add",
-            ).map((key) => (
+            {contractSectionKeys(TRIP_FORM, "gps").map((key) => (
               <Fragment key={key}>{sections[key]}</Fragment>
             ))}
           </FormStack>
         ) : null}
       </BottomSheet>
 
-      {/* The pickers of a new trip's photos and way, each shown alone while the
+      {/* The pickers of the form's photos and ways, each shown alone while the
         form above is out of the way (DESIGN.md §4: never a second sheet). */}
-      {editing ? null : (
-        <>
-          <PhotoSourceSheet media={media} />
-          <AddWaySheet
-            placeId={null}
-            placeName=""
-            media={[]}
-            forTrip
-            visible={media.pickSheet === "way"}
-            onClose={() => media.setPickSheet(null)}
-            onClosed={() => media.setAway(false)}
-            onStage={media.stageWay}
-            onInfo={() => {}}
-            onError={setSaveError}
-          />
-        </>
-      )}
+      <PhotoSourceSheet media={media} />
+      <AddWaySheet
+        placeId={null}
+        placeName=""
+        media={attachments}
+        staged={staged.ways}
+        forTrip
+        visible={media.pickSheet === "way"}
+        onClose={() => media.setPickSheet(null)}
+        onClosed={() => media.setAway(false)}
+        onStage={media.stageWay}
+        onInfo={() => {}}
+        onError={setSaveError}
+      />
     </>
   );
 }

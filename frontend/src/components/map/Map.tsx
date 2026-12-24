@@ -107,6 +107,8 @@ import {
   pressClosedGauge,
   pressedGaugeId,
   pressedPlaceId,
+  ownLast,
+  yieldsToPlanLine,
   terrainKeyOf,
 } from "./layerOrder";
 import type { PlaceHighlight } from "./placeHighlight";
@@ -155,6 +157,7 @@ const pmtilesProtocol = new Protocol();
 maplibregl.addProtocol("pmtiles", pmtilesProtocol.tile.bind(pmtilesProtocol));
 // The Terrain group's tiles once the user can see a sharpened area.
 maplibregl.addProtocol(TERRAIN_PROTOCOL, terrainTile);
+maplibregl.addProtocol(NSW_PROTOCOL, nswTile);
 
 /** MapLibre's bounds as the shared box. Longitudes are raw: past ±180 after a pan round the world. */
 function boxOf(bounds: maplibregl.LngLatBounds): LonLatBox {
@@ -245,7 +248,13 @@ import {
 import { messageFromError } from "../../errors/messageFromError";
 import { BASE_LAYERS } from "./baseLayers";
 import { baseTileFailed, baseTileLoaded } from "./basemapHealth";
-import { addNswBasemap, nswGlyphUrl, setNswVisibility } from "./nswBasemap";
+import {
+  addNswBasemap,
+  NSW_PROTOCOL,
+  nswGlyphUrl,
+  nswTile,
+  setNswVisibility,
+} from "./nswBasemap";
 import {
   BASEMAP_CATALOG,
   extentFromCentreAndSize,
@@ -2731,7 +2740,7 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
-      const id = e.features?.[0]?.properties?.id;
+      const id = ownLast(e.features ?? [])[0]?.properties?.id;
       if (typeof id === "string")
         selectRouteRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
     };
@@ -2751,6 +2760,13 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
+      if (
+        yieldsToPlanLine(
+          e.features?.[0],
+          map.queryRenderedFeatures(e.point, { layers: ["routes-hit"] }),
+        )
+      )
+        return;
       const id = e.features?.[0]?.properties?.mediaId;
       if (typeof id === "string")
         selectTrackRef.current(id, [e.lngLat.lng, e.lngLat.lat]);

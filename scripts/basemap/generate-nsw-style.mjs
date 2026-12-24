@@ -353,7 +353,10 @@ async function main() {
     glyphRanges: GLYPH_RANGES,
     spriteFiles: SPRITE_FILES,
     sourceId: SOURCE_ID,
+    detailSourceId: DETAIL_ID,
     spriteId: SPRITE_ID,
+    // Which tiles exist: see shared `nswTiles.ts`.
+    tileIndexUrl: `${SERVICE}/tilemap?f=json`,
     sources: {
       [SOURCE_ID]: { ...TILES, minzoom: 3, maxzoom: 15 },
       [DETAIL_ID]: { ...TILES, minzoom: 16, maxzoom: 16 },

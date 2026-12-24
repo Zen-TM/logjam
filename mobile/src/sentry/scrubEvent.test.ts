@@ -356,6 +356,26 @@ describe("the typed search query", () => {
   });
 });
 
+describe("a NSW tile the server does not hold", () => {
+  // The line MapLibre Native logs on a device, as LogManager hands it to the
+  // console, with a made-up tile.
+  const line =
+    "MapLibre Native [ERROR] [Mbgl] {RenderThread 40}[Style]: Failed to load " +
+    "tile 15/29861/19406=>16 for source nsw-base: HTTP status code 410";
+
+  // Mutation: drop the tile triple rule, and where the map was looking leaves
+  // the phone to within a kilometre.
+  it("reaches a breadcrumb without which tile it was", () => {
+    const crumb = scrubBreadcrumb({
+      category: "console",
+      message: line,
+      data: { arguments: [line], logger: "console" },
+    });
+    expect(JSON.stringify(crumb)).not.toMatch(/29861|19406/);
+    expect(crumb.message).toContain("tile [redacted-tile]=>16 for source");
+  });
+});
+
 describe("scrubMessage", () => {
   it("applies both args-block and URL/tile redaction", () => {
     const msg = "failed https://x.test/a/1/2/3\n{ latitude: -33 }";

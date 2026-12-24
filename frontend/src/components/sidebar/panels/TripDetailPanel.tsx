@@ -6,8 +6,9 @@
 // form that edits it is the dialog this page raises. Reading a trip in a dialog
 // would put Logjam Web behind a modal and require closing the trip to open
 // linked places.
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ADD_WAY,
   attributeRows,
   contractSectionKeys,
   tripDateKey,
@@ -33,6 +34,13 @@ import { deleteTripLog, getTripLog } from "../../../placeUtils";
 import { useToast } from "../../feedback/ToastProvider";
 import { messageFromError } from "../../../errors/messageFromError";
 import MediaGallery from "../../media/MediaGallery";
+import MediaUpload from "../../media/MediaUpload";
+import TripWayPicker, { type TripWay } from "../../dialogs/TripWayPicker";
+import {
+  tripWayTitle,
+  type TripWayMode,
+  uploadTripTrack,
+} from "../../dialogs/tripWayModel";
 import ConfirmDialog from "../../dialogs/ConfirmDialog";
 import { NoteBody } from "../../plans/WriteUpBody";
 import TripLogDialog from "../../dialogs/TripLogDialog";
@@ -40,6 +48,8 @@ import { TripGaugeReading } from "../../gauges/TripGaugeReading";
 import { TripWeather } from "../../weather/TripWeather";
 import { tripTypeLook } from "./tripTypeIcon";
 import {
+  Button,
+  Dialog,
   EmptyState,
   Hero,
   IconButton,
@@ -81,7 +91,7 @@ function TripDetailPanel({
   /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
   backLabel?: string;
   onOpenPlace: (placeId: string) => void;
-  onRefetchTripLogs: () => void;
+  onRefetchTripLogs: (saved?: TTripLog) => void;
   onRefetchPlaces: () => void;
   onQuotaChanged: () => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
@@ -102,26 +112,66 @@ function TripDetailPanel({
 
   // The trip's media, with fresh presigned URLs: the row this page was opened
   // from comes from a list that does not carry any.
-  // Another trip shows its files loading, and no trip empties them, during
+  // Another trip empties the last one's files and shows its own loading, during
   // render; the effect fetches.
   const tripLogId = tripLog?.id ?? null;
   const [mediaFor, setMediaFor] = useState<string | null>(null);
   if (tripLogId !== mediaFor) {
     setMediaFor(tripLogId);
-    if (tripLogId === null) setMedia([]);
-    else setMediaLoading(true);
+    setMedia([]);
+    if (tripLogId !== null) setMediaLoading(true);
   }
-  useEffect(() => {
-    if (!tripLog) return;
-    const { id } = tripLog;
+  // The trip on screen now: an answer or an upload for one already left must
+  // not land on the next.
+  const shownRef = useRef(tripLogId);
+  function loadMedia(id: string) {
     getTripLog(id)
-      .then((full) => setMedia(full.media ?? []))
+      .then((full) => {
+        if (shownRef.current === id) setMedia(full.media ?? []);
+      })
       .catch((err) => {
         console.error(err);
         toast.error(messageFromError(err, t`Couldn't load trip files.`));
       })
-      .finally(() => setMediaLoading(false));
-  }, [tripLog?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+      .finally(() => {
+        if (shownRef.current === id) setMediaLoading(false);
+      });
+  }
+  useEffect(() => {
+    shownRef.current = tripLogId;
+    if (tripLogId) loadMedia(tripLogId);
+  }, [tripLogId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A file landed on a trip: the page, the quota and the lists that mark the
+  // trip or the recording it copies.
+  function handleMediaAdded(item: MediaItem, id: string) {
+    if (shownRef.current === id) setMedia((prev) => [...prev, item]);
+    onRefetchTripLogs();
+    onQuotaChanged();
+  }
+
+  const [addingWay, setAddingWay] = useState(false);
+  const [wayBusy, setWayBusy] = useState(false);
+  const [wayError, setWayError] = useState<string | null>(null);
+  const [wayMode, setWayMode] = useState<TripWayMode>("sources");
+  async function addWay(id: string, way: TripWay) {
+    setWayBusy(true);
+    setWayError(null);
+    try {
+      const item = await uploadTripTrack(
+        id,
+        await way.load(),
+        way.sourceMediaId,
+      );
+      handleMediaAdded(item, id);
+      setAddingWay(false);
+    } catch (err) {
+      console.error(err);
+      setWayError(messageFromError(err, ADD_WAY.copy.failed));
+    } finally {
+      setWayBusy(false);
+    }
+  }
 
   function handleMediaDeleted(id: string) {
     setMedia((prev) => prev.filter((m) => m.id !== id));
@@ -290,6 +340,15 @@ function TripDetailPanel({
             emptyText={copy.photosEmpty}
           />
         )}
+        {canManageMedia && (
+          <MediaUpload
+            key={trip.id}
+            category="visual"
+            linkedType="tripLog"
+            linkedId={trip.id}
+            onUploaded={(item) => handleMediaAdded(item, trip.id)}
+          />
+        )}
       </section>
     ),
 
@@ -304,6 +363,21 @@ function TripDetailPanel({
             onDeleted={handleMediaDeleted}
             emptyText={copy.routesEmpty}
           />
+        )}
+        {canManageMedia && (
+          <div>
+            <Button
+              compact
+              icon="add"
+              onClick={() => {
+                setWayError(null);
+                setWayMode("sources");
+                setAddingWay(true);
+              }}
+            >
+              {ADD_WAY.copy.title}
+            </Button>
+          </div>
         )}
       </section>
     ),
@@ -373,10 +447,15 @@ function TripDetailPanel({
       {editing && (
         <TripLogDialog
           open={!pickingCoords}
-          onClose={() => setEditing(false)}
-          onSaved={() => {
+          onClose={() => {
             setEditing(false);
-            onRefetchTripLogs();
+            // The form adds and removes files at once, saved or not.
+            setMediaLoading(true);
+            loadMedia(trip.id);
+          }}
+          onSaved={(saved) => {
+            setEditing(false);
+            onRefetchTripLogs(saved);
           }}
           places={places}
           tripLog={trip}
@@ -388,6 +467,48 @@ function TripDetailPanel({
           mapView={mapView}
         />
       )}
+
+      <Dialog
+        open={addingWay}
+        title={tripWayTitle(wayMode)}
+        dismissible={!wayBusy}
+        onClose={
+          wayMode === "sources"
+            ? () => setAddingWay(false)
+            : () => setWayMode("sources")
+        }
+        footer={
+          wayMode === "sources" ? (
+            <Button
+              onClick={() => setAddingWay(false)}
+              disabled={wayBusy}
+              disabledReason={t`Adding…`}
+            >{t`Cancel`}</Button>
+          ) : (
+            <Button
+              icon="back"
+              onClick={() => setWayMode("sources")}
+              disabled={wayBusy}
+              disabledReason={t`Adding…`}
+            >{t`Back`}</Button>
+          )
+        }
+      >
+        {/* Mounted only while open: it fetches the user's ways, and starts
+            back at its sources each time. */}
+        {addingWay && (
+          <TripWayPicker
+            mode={wayMode}
+            onMode={setWayMode}
+            // Nothing is pickable while the trip's files load. Guard:
+            // TripDetailPanel.render.test.tsx.
+            busy={wayBusy || mediaLoading}
+            error={wayError}
+            onTrip={media}
+            onPick={(way) => void addWay(trip.id, way)}
+          />
+        )}
+      </Dialog>
 
       <ConfirmDialog
         open={confirmingDelete}

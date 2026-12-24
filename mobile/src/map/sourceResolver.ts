@@ -54,6 +54,8 @@ import {
   worldFillCredit,
 } from "@logjam/shared";
 
+import type { NswStore } from "../offline/nswStore";
+
 import {
   sharpenedArchiveAddress,
   terrainRoutes,
@@ -236,11 +238,10 @@ export interface MapArtifact {
 
 export interface ResolveContext {
   /**
-   * The one file the saved NSW vector map is drawn from (`ensureNswStore`),
-   * or null with nothing saved. One source for every saved area: the style has
-   * some 400 layers, too many to mount once per area.
+   * The one file the saved NSW vector map is drawn from, and the saves it holds
+   * (nswStore.ts). A save it does not hold is not saved ground here.
    */
-  nswStore?: string | null;
+  nswStore?: Pick<NswStore, "path" | "ids"> | null;
   /**
    * Online, draw the NSW vector map from that file: the view lies wholly inside
    * up-to-date saves (`viewInSavedNsw`).
@@ -460,7 +461,8 @@ function resolveBasemap(
       sourceType: "hosted-vector",
       attribution: entry.attribution,
     } as const;
-    const saved = regions.length > 0 && ctx.nswStore ? ctx.nswStore : null;
+    const held = regions.filter((a) => ctx.nswStore?.ids.includes(a.id));
+    const saved = held.length > 0 ? ctx.nswStore!.path : null;
     if (online && !(ctx.nswFromSave && saved)) {
       return [{ ...base, key: `${logicalId}:remote`, origin: "remote" }];
     }
@@ -479,7 +481,7 @@ function resolveBasemap(
         ...base,
         key: `${logicalId}:local:${hashKey(uri)}`,
         tiles: [uri],
-        savedBoxes: regions.flatMap((a) => (a.bbox ? [a.bbox] : [])),
+        savedBoxes: held.flatMap((a) => (a.bbox ? [a.bbox] : [])),
         origin: "local",
       },
     ];

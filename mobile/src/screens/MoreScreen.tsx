@@ -40,7 +40,7 @@ import {
   t,
 } from "@logjam/shared";
 
-import { fetchCurrentUser, useApiQuery } from "../api/queries";
+import { useCurrentUser } from "../api/queries";
 import { useAccountState } from "../auth/AccountStateContext";
 import {
   capabilityRowProps,
@@ -118,11 +118,7 @@ export function MoreScreen({
   // Best-effort: the hub is fully usable without it (offline, or a failed
   // fetch), so a failure costs one subtitle rather than the screen. A guest has
   // no user record to fetch at all.
-  const userQuery = useApiQuery(
-    fetchCurrentUser,
-    t`Couldn't load your account.`,
-    !isGuest,
-  );
+  const userQuery = useCurrentUser(t`Couldn't load your account.`, !isGuest);
   const online = useConnectivity() === "online";
   const syncStatus = useSyncStatus();
   const pendingCount = usePendingSyncCount();
