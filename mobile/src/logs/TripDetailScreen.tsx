@@ -326,7 +326,7 @@ export function TripDetailScreen({
             .then(() => notify(t`1 route added.`, "done"))
             .catch((err: unknown) => {
               console.error(err);
-              notify(wayFailureMessage(err), "error");
+              notify(wayFailureMessage(err, ADD_WAY.copy.tripFailed), "error");
             });
         }}
         onInfo={(text) => notify(text, "done")}

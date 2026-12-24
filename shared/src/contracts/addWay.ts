@@ -186,10 +186,13 @@ export class WayRefusedError extends Error {
 }
 
 /** What to tell the user when filling the slot threw. */
-export function wayFailureMessage(err: unknown): string {
+export function wayFailureMessage(
+  err: unknown,
+  fallback: string = ADD_WAY.copy.failed,
+): string {
   return err instanceof WayRemovalError || err instanceof WayRefusedError
     ? err.message
-    : messageFromError(err, ADD_WAY.copy.failed);
+    : messageFromError(err, fallback);
 }
 
 /**
