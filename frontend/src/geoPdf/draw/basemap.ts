@@ -84,7 +84,7 @@ export function nswPrintStyle(sprite: Sprite): PrintStyle {
     },
     mapLayout: true,
     sprite,
-    detailSource: `${NSW_STYLE.sourceId}-detail`,
+    detailSource: NSW_STYLE.detailSourceId,
   };
 }
 

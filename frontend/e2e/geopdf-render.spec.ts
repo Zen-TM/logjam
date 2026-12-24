@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { NSW_REGION } from "@logjam/shared";
+import { NSW_MISSING_TILE_BODY, NSW_REGION } from "@logjam/shared";
 // Deliberate subpath imports: the import parser is kept out of the shared
 // barrel so pdf-lib never rides into the web bundle.
 import {
@@ -9,6 +9,7 @@ import {
 import { buildGeoTransform } from "@logjam/shared/dist/geoPdfImport/transform.js";
 import {
   baseTilePng,
+  nswIndex,
   nswMvt,
   statewideArchives,
   unreadableHeights,
@@ -101,11 +102,23 @@ async function stubNetwork(
 
 /**
  * The NSW Base Map's tile server: `status` is what a tile of zoom `z` answers,
- * and `seen` collects the zooms asked for.
+ * `deepest` the last zoom its tile index holds, and `seen` collects the zooms
+ * asked for.
  */
-async function stubNsw(page: Page, status: (z: number) => number = () => 200) {
+async function stubNsw(
+  page: Page,
+  status: (z: number) => number = () => 200,
+  deepest = 16,
+) {
   const zooms = new Set<number>();
+  const index = JSON.stringify({ index: nswIndex(deepest) });
   await page.route("https://portal.spatial.nsw.gov.au/**", async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/tilemap"))
+      return route.fulfill({
+        status: 200,
+        headers: { "access-control-allow-origin": "*" },
+        body: index,
+      });
     // .../tile/{z}/{y}/{x}.pbf
     const [z, y, x] = new URL(route.request().url()).pathname
       .replace(".pbf", "")
@@ -117,7 +130,8 @@ async function stubNsw(page: Page, status: (z: number) => number = () => 200) {
     await route.fulfill({
       status: code,
       headers: { "access-control-allow-origin": "*" },
-      body: code === 200 ? nswMvt(x, y) : "",
+      body:
+        code === 200 ? nswMvt(x, y) : code === 500 ? NSW_MISSING_TILE_BODY : "",
     });
   });
   return zooms;
@@ -413,6 +427,20 @@ test.describe("the in-browser GeoPDF renderer", () => {
     expect([...zooms]).toEqual([14]);
   });
 
+  // Mutation: in render.ts, pass `false` as `readTile`'s `cut`, and a sheet
+  // whose index ends at z13 has no base tile and fails.
+  test("an NSW tile the index lacks is not asked for, and the sheet prints", async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    const zooms = await stubNsw(page, (z) => (z > 13 ? 500 : 200), 13);
+    await openBench(page);
+    expect((await page.evaluate(() => window.geoPdfBench.run("nsw"))).ok).toBe(
+      true,
+    );
+    expect([...zooms]).toEqual([13]);
+  });
+
   // A tile the server holds nothing for (204) is empty ground; one that fails
   // is not. Mutation: drop the `detail.some(...)` throw in render.ts, and the
   // sheet prints with its tracks silently missing.
@@ -427,6 +455,21 @@ test.describe("the in-browser GeoPDF renderer", () => {
     );
     await page.unroute("https://portal.spatial.nsw.gov.au/**");
     await stubNsw(page, (z) => (z === 16 ? 500 : 200));
+    const r = await page.evaluate(() => window.geoPdfBench.run("nsw"));
+    expect(r).toMatchObject({ ok: false, reason: "failed" });
+  });
+
+  // Mutation: in render.ts, read a tile without the index when it is not read.
+  test("an NSW sheet with no tile index fails", async ({ page }) => {
+    await stubNetwork(page);
+    await stubNsw(page);
+    await page.route("**/tilemap?f=json", (route) =>
+      route.fulfill({
+        status: 404,
+        headers: { "access-control-allow-origin": "*" },
+      }),
+    );
+    await openBench(page);
     const r = await page.evaluate(() => window.geoPdfBench.run("nsw"));
     expect(r).toMatchObject({ ok: false, reason: "failed" });
   });

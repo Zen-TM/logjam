@@ -25,6 +25,8 @@ import {
   GEOPDF_PADDING_MM,
   getPaperDimensions,
   nswContourStyle,
+  NSW_STYLE,
+  parseNswTileIndex,
   TILE_SIZE,
   wrapTileX,
   type SharpenedOverlay,
@@ -61,7 +63,12 @@ import {
 } from "./plan";
 import { bandRows } from "./terrainJobs";
 import { TerrainPool } from "./terrainPool";
-import { openArchive, TileFetcher, type TileBytes } from "./tiles";
+import {
+  openArchive,
+  TileFetcher,
+  nswTileReader,
+  type TileBytes,
+} from "./tiles";
 import { upperBoundTerrainLines } from "./credits";
 import { loadMapFonts } from "./fonts";
 import {
@@ -531,7 +538,18 @@ async function renderInner(
         return data ? { x: tile.x, y: tile.y, data } : null;
       })
     : [];
-  // The NSW map's tiles, every one before the first strip too.
+  // The NSW map's tiles, every one before the first strip too. Which exist is
+  // read once; without that a missing tile cannot be told from a failed one, so
+  // an index that will not read fails the sheet.
+  const nswRead = hosted
+    ? fetcher.http(NSW_STYLE.tileIndexUrl, RANK.base).then((bytes) => {
+        if (!bytes) throw new Error("no base tile loaded");
+        const index = parseNswTileIndex(
+          JSON.parse(new TextDecoder().decode(bytes)),
+        );
+        return nswTileReader(index, (url) => fetcher.vector(url, RANK.base));
+      })
+    : null;
   const hostedReads = (
     source: "main" | "detail",
     layer: string,
@@ -539,11 +557,12 @@ async function renderInner(
     const read = hosted?.[source];
     return Promise.all(
       (read?.transform.tiles ?? []).map(async (tile) => {
-        const url = read!.urlTemplate
-          .replace("{z}", String(tile.z))
-          .replace("{y}", String(tile.y))
-          .replace("{x}", String(wrapTileX(tile.x, tile.z)));
-        const data = await track(layer, fetcher.vector(url, RANK.base));
+        const readTile = await nswRead!;
+        const data = await track(
+          layer,
+          // The detail source has one zoom, so nothing to cut from.
+          readTile(read!.urlTemplate, tile, source === "main"),
+        );
         return data === "empty" ? null : { x: tile.x, y: tile.y, data };
       }),
     );

@@ -332,6 +332,25 @@ export function basemapMvt(x: number, y: number): Buffer {
 }
 
 /**
+ * A tile index (`parseNswTileIndex`) holding every tile round CENTRE down to
+ * zoom `deepest`, and none below.
+ */
+export function nswIndex(deepest: number) {
+  // Down to z8 only CENTRE's branch is spelled out: whole below it.
+  const node = (z: number, x: number, y: number): unknown => {
+    if (z === deepest) return 1;
+    return [0, 1, 2, 3].map((i) => {
+      const [cx, cy] = [x * 2 + (i % 2), y * 2 + (i >> 1)];
+      const off =
+        z < 8 &&
+        (cx !== lon2x(CENTRE.lon, z + 1) || cy !== lat2y(CENTRE.lat, z + 1));
+      return off ? 1 : node(z + 1, cx, cy);
+    });
+  };
+  return node(0, 0, 0);
+}
+
+/**
  * A made-up NSW Base Map tile: contours, a cliff (its line, ticks and stipple),
  * a creek with a name along it and a walking track, so that every way the NSW
  * style draws meets a strip's edge. The same at every zoom and both sources.
