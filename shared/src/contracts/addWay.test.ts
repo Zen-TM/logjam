@@ -22,6 +22,7 @@ import {
   wayFailureMessage,
   addWayImportSubtitle,
   replacedUploadId,
+  routeMoveConfirm,
   routeSlotDisplaceConfirm,
 } from "./addWay.js";
 import { contractSectionKeys } from "./types.js";
@@ -264,5 +265,26 @@ describe("a way already on a trip", () => {
     expect(routeTripFile(other).sizeBytes).toBe(copy.sizeBytes);
     expect(isWayOnTrip(copy, [copy])).toBe(true);
     expect(isWayOnTrip(routeTripFile(other), [copy])).toBe(false);
+  });
+});
+
+// Mutations: drop the old place's sentence from the joined confirm, and moving
+// onto a taken place says nothing of the one it leaves.
+describe("moving a file from one place to another", () => {
+  it("says the old place will have no route", () => {
+    expect(routeMoveConfirm("gps", "Ranon", null, "Claustral")).toMatchObject({
+      confirmTitle: "Move it from Claustral?",
+      confirmBody: "Claustral will have no route.",
+      confirmLabel: "Move",
+    });
+  });
+
+  it("says both things at once when the new place has a route", () => {
+    const incumbent = { kind: "upload", name: "c.gpx" } as const;
+    const alone = routeSlotDisplaceConfirm("gps", "Ranon", incumbent)!;
+    expect(routeMoveConfirm("gps", "Ranon", incumbent, "Claustral")).toEqual({
+      ...alone,
+      confirmBody: `${alone.confirmBody} Claustral will have no route.`,
+    });
   });
 });

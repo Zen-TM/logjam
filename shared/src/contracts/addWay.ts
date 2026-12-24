@@ -101,13 +101,13 @@ export function addWayFileRow(
 
 export function addWayNoImports(platform: ContractPlatform): string {
   return platform === "gps"
-    ? t`No imported GPX or KML on this phone. Import one from Saved and it shows up here.`
+    ? t`No imported GPX or KML to use here. Import one from Saved and it shows up here.`
     : t`No imported GPX or KML is free to use. Import one in Logjam GPS and it shows up here.`;
 }
 
 export function addWayNoTracks(platform: ContractPlatform): string {
   return platform === "gps"
-    ? t`No finished recording here is long enough to make a route from. Start one from the map and it shows up here once you stop it.`
+    ? t`No recording to use here. Start one from the map and it shows up here once you stop it.`
     : t`No recorded track is free to use. Record one in Logjam GPS and it shows up here.`;
 }
 
@@ -168,6 +168,28 @@ export function routeSlotDisplaceConfirm(
     // Unlinked, not deleted: nothing is lost.
     tone: "filled",
   };
+}
+
+/**
+ * Asked before a file is moved off the place it is on (`fromName`) onto another,
+ * in place of the displace confirm so a taken target is asked about once.
+ */
+export function routeMoveConfirm(
+  platform: ContractPlatform,
+  placeName: string,
+  incumbent: RouteSlotIncumbent | null,
+  fromName: string,
+): ConfirmCopy {
+  const left = t`${fromName} will have no route.`;
+  const displace = routeSlotDisplaceConfirm(platform, placeName, incumbent);
+  return displace
+    ? { ...displace, confirmBody: `${displace.confirmBody} ${left}` }
+    : {
+        confirmTitle: t`Move it from ${fromName}?`,
+        confirmBody: left,
+        confirmLabel: t`Move`,
+        tone: "filled",
+      };
 }
 
 /**
