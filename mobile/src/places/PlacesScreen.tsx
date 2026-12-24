@@ -176,6 +176,7 @@ const mapViewNow = () =>
 export function PlacesScreen({
   onOpenPlace,
   onShowOnMap,
+  onNavigateTo,
   onPickPoint,
   onPickArea,
   onDrawRoute,
@@ -183,6 +184,8 @@ export function PlacesScreen({
   onOpenPlace: (place: MirrorPlace) => void;
   /** Focuses the map on one place (a tight bbox around its point). */
   onShowOnMap: (place: MirrorPlace) => void;
+  /** Point the map's distance and bearing at this place. */
+  onNavigateTo: (place: MirrorPlace) => void;
   /**
    * Open the full-screen point picker, starting on `from` if the form already
    * holds a coordinate. It hands its answer back through `pickedPoint.ts`,
@@ -902,6 +905,7 @@ export function PlacesScreen({
         onClose={closeMenu}
         onOpenPlace={onOpenPlace}
         onShowOnMap={onShowOnMap}
+        onNavigateTo={onNavigateTo}
         onLogTrip={setLoggingFor}
         onEdit={startEditing}
         onInfo={info}
