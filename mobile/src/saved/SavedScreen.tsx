@@ -394,6 +394,8 @@ type SavedItem = {
   subtitle?: string;
   sizeBytes: number;
   pill?: { label: string; tone: "accent" | "outline" | "warning" | "muted" };
+  /** The row's glyph in the warning colour: something is missing from it. */
+  warn?: boolean;
   /**
    * People this OWNED row is shared with — rendered as a glyph beside the
    * backed-up cloud, never as a pill. See `shareMark.ts` for why the two share
@@ -1118,7 +1120,7 @@ export function SavedScreen({
               updatingCards.get(group.key) as RegionDownloadGroup,
             )
           : lostBaseMap
-            ? t`Save this area again for the ${basemapName(NSW_STYLE.sourceId)}`
+            ? t`Save again for the ${basemapName(NSW_STYLE.sourceId)}`
             : updatedDay
               ? plural(
                   group.members.length,
@@ -1134,12 +1136,12 @@ export function SavedScreen({
                   savedDay,
                 ),
         sizeBytes: group.sizeBytes,
-        ...((lostBaseMap || group.members.some(outOfDateSave)) && {
-          pill: {
-            label: lostBaseMap ? t`Map missing` : t`Needs update`,
-            tone: "warning" as const,
-          },
+        ...(group.members.some(outOfDateSave) && {
+          pill: { label: t`Needs update`, tone: "warning" as const },
         }),
+        // An icon colour, not a pill: beside a pill the sentence wraps to a
+        // word a line.
+        warn: lostBaseMap,
         locatable: group.bbox != null,
         // Which basemap to switch the map to on "Show on map" — the first of
         // the area's maps; the others cover the same ground.
@@ -2128,7 +2130,7 @@ export function SavedScreen({
                 subtitle={item.subtitle}
                 icon={CATEGORY_META[item.category].icon}
                 hue={
-                  item.update?.running?.settled
+                  item.update?.running?.settled || item.warn
                     ? theme.warning
                     : assetHue[item.category]
                 }
