@@ -13,6 +13,7 @@ import {
   type ScopedCustomFieldDef,
   type TPlace,
   type TUser,
+  WAY_IMPORT,
 } from "@logjam/shared";
 
 import UnifiedImportDialog from "./UnifiedImportDialog";
@@ -85,7 +86,7 @@ const CAMPSITE: TPlaceType = {
   name: "Campsite",
 } as TPlaceType;
 
-const onWayFile = vi.fn();
+const onWayFile = vi.fn(() => true);
 
 function dialog(
   currentUser: TUser | null,
@@ -220,6 +221,15 @@ describe("UnifiedImportDialog, files that are not a CSV", () => {
       expect(onWayFile).toHaveBeenCalledWith(expect.objectContaining({ name }));
     },
   );
+
+  // Mutation: ignore what `onWayFile` returns, and the file is lost unsaid.
+  it("says so when another import is still running", async () => {
+    onWayFile.mockReturnValueOnce(false);
+    await give("route.gpx");
+    expect(document.querySelector("dialog")!.textContent).toContain(
+      WAY_IMPORT.running,
+    );
+  });
 
   it("takes neither of a mixed pick, and says why", async () => {
     onWayFile.mockClear();

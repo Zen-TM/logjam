@@ -60,6 +60,8 @@ export function useWayImport(
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
+  // Told when the running import ends with nothing saved.
+  const nothingSaved = useRef<() => void>(undefined);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [saving, setSaving] = useState<{ done: number; total: number } | null>(
     null,
@@ -90,6 +92,7 @@ export function useWayImport(
       }
     } catch (err) {
       toast.error(importFailureMessage(err, WAY_IMPORT.failed));
+      nothingSaved.current?.();
     } finally {
       stop();
     }
@@ -147,10 +150,12 @@ export function useWayImport(
       waypoints.onWaypoints(plan.places, placeTypeId, wayIds);
   }
 
-  function start(file: File, fromPlaces = false) {
-    if (busy.current) return;
+  function start(file: File, fromPlaces = false, onNothingSaved?: () => void) {
+    if (busy.current) return false;
     busy.current = true;
+    nothingSaved.current = onNothingSaved;
     void importFile(file, fromPlaces);
+    return true;
   }
 
   const input = (
@@ -183,7 +188,10 @@ export function useWayImport(
           onImport={(choice, placeTypeId) =>
             void saveChoice(choice, placeTypeId)
           }
-          onClose={closePreview}
+          onClose={() => {
+            closePreview();
+            nothingSaved.current?.();
+          }}
         />
       )}
     </>
@@ -194,7 +202,9 @@ export function useWayImport(
       if (!busy.current) inputRef.current?.click();
     },
     input,
-    /** A file Places' import was given: its points default to Places. */
-    importFromPlaces: (file: File) => start(file, true),
+    /** A file Places' import was given: its points default to Places. False
+     *  when another import is running and this one was not taken. */
+    importFromPlaces: (file: File, onNothingSaved: () => void) =>
+      start(file, true, onNothingSaved),
   };
 }

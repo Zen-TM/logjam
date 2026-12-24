@@ -51,6 +51,7 @@ export const WAY_IMPORT = {
   /** An import made straight into a plan, not into the account. */
   addedToPlan: (name: string) => t`“${name}” is in the plan.`,
   failed: t`Couldn't import that file.`,
+  running: t`Another file is still importing. Try again when it finishes.`,
   /** Several Ways saved at once; one is told by name (`saved`). */
   savedMany: (count: number) =>
     plural(
