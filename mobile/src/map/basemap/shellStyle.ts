@@ -71,21 +71,26 @@ function nswSources(nsw: NswDrawn): StyleSpecification["sources"] {
     ),
     [PAPER]: {
       type: "geojson",
+      // One feature a box: overlapping rings of one MultiPolygon cut holes.
+      // Guard: shellStyle.test.ts.
       data: {
-        type: "Feature",
-        properties: {},
-        geometry: {
-          type: "MultiPolygon",
-          coordinates: savedBoxes.map(([w, s, e, n]) => [
-            [
-              [w, s],
-              [e, s],
-              [e, n],
-              [w, n],
-              [w, s],
+        type: "FeatureCollection",
+        features: savedBoxes.map(([w, s, e, n]) => ({
+          type: "Feature",
+          properties: {},
+          geometry: {
+            type: "Polygon",
+            coordinates: [
+              [
+                [w, s],
+                [e, s],
+                [e, n],
+                [w, n],
+                [w, s],
+              ],
             ],
-          ]),
-        },
+          },
+        })),
       },
     },
   };

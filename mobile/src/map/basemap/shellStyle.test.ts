@@ -125,6 +125,26 @@ describe("the NSW style in the shell", () => {
     });
   });
 
+  // Mutation: gather the boxes into one MultiPolygon: MapLibre fills it even-odd,
+  // so where two saved areas overlap the overview map shows through.
+  it("keeps each saved area its own shape, so an overlap stays white", () => {
+    const style = buildShellStyle(local, "light", theme, {
+      tiles: ["mbtiles:///files/a.mbtiles"],
+      savedBoxes: [
+        [150, -34, 151, -33],
+        [150.5, -34, 151.5, -33],
+      ],
+    });
+    expect(style.sources["nsw-saved-paper"]).toMatchObject({
+      data: {
+        features: [
+          { geometry: { type: "Polygon" } },
+          { geometry: { type: "Polygon" } },
+        ],
+      },
+    });
+  });
+
   // Mutation: regenerate the style and skip fetch-assets.sh: the phone holds
   // the old fonts and sprite under an unchanged version.
   it("has its fonts and sprite in the bundled zip, under a new version", () => {
