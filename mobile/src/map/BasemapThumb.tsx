@@ -1,6 +1,6 @@
 // A basemap's row leads with a real tile OF that basemap, not a glyph.
 //
-// Three of the seven sources are renderings of the same NSW ground, and no icon
+// Three of the six sources are renderings of the same NSW ground, and no icon
 // vocabulary can say how "SIX Maps Topo" differs from "NSW Base Map" — a
 // 44pt square of each answers it instantly. Same idea as Logjam Web's basemap
 // gallery, without the live mini-map.

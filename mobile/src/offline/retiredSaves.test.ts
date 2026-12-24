@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   /** Writes left before the "process is killed"; every later one fails. */
   budget: Infinity,
   writes: 0,
+  /** Map files opened, the registry aside. */
+  opened: [] as string[],
   prefs: new Map<string, string>(),
   prefsWork: true,
   weather: 0,
@@ -44,6 +46,7 @@ vi.mock("expo-file-system/legacy", () => ({
 
 vi.mock("expo-sqlite", () => ({
   openDatabaseAsync: async (name: string, _o?: unknown, dir?: string) => {
+    if (dir) h.opened.push(name);
     const db = new DatabaseSync(join(dir ?? h.root, name));
     return {
       execAsync: async (sql: string) => {
@@ -259,14 +262,17 @@ describe("dropRetiredSaves", () => {
     // Every kill point writes a phone's worth of files.
   }, 120_000);
 
-  // Mutation: write or delete before looking, and a phone with none of these
-  // saves is written to on every launch.
+  // Mutation: write or delete before looking, or drop the `finished` check, and
+  // a phone with none of these saves has every map written to or opened on
+  // every launch.
   it("does nothing when there is nothing to delete", async () => {
     await phone(KEPT, { partials: false });
     const { dropRetiredSaves } = await launch();
     h.writes = 0;
+    h.opened.length = 0;
     await dropRetiredSaves();
     expect(h.writes).toBe(0);
+    expect(h.opened).toEqual([]);
     expect(h.weather).toBe(0);
   });
 
@@ -290,8 +296,9 @@ describe("needsBaseMap", () => {
     kind,
     logicalKey,
   });
+  const bbox = [150.3, -33.8, 150.4, -33.7];
   const area = (...members: ReturnType<typeof member>[]) =>
-    ({ key: "a", members }) as never;
+    ({ key: "a", members, bbox }) as never;
 
   // Mutation: count the vector clip every area carries as a base map, and no
   // area in New South Wales ever asks.
@@ -301,10 +308,26 @@ describe("needsBaseMap", () => {
       member("basemap-region", "protomaps"),
       member("dem-region", "terrarium"),
     );
-    expect(needsBaseMap(bundled, ["a"])).toBe(true);
-    expect(needsBaseMap(bundled, [])).toBe(false);
+    expect(needsBaseMap(bundled, [], ["a"])).toBe(true);
+    expect(needsBaseMap(bundled, [], [])).toBe(false);
     expect(
-      needsBaseMap(area(member("basemap-region", "six-topo")), ["a"]),
+      needsBaseMap(area(member("basemap-region", "six-topo")), [], ["a"]),
     ).toBe(false);
+  });
+
+  // Mutation: drop the coverage check: the new save has a card of its own, so
+  // the old one would ask for good.
+  it("stops asking once NSW Base Map is saved over the area", async () => {
+    const { needsBaseMap } = await launch();
+    const bundled = area(member("basemap-region", "protomaps"));
+    const save = (logicalKey: string, box: number[]) =>
+      [{ kind: "basemap-region", logicalKey, bbox: box }] as never;
+    expect(needsBaseMap(bundled, save("nsw-base", bbox), ["a"])).toBe(false);
+    expect(needsBaseMap(bundled, save("six-topo", bbox), ["a"])).toBe(true);
+    expect(
+      needsBaseMap(bundled, save("nsw-base", [150.3, -33.8, 150.35, -33.7]), [
+        "a",
+      ]),
+    ).toBe(true);
   });
 });

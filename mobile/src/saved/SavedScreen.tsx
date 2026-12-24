@@ -1113,7 +1113,7 @@ export function SavedScreen({
       const basemapMembers = group.members.filter(
         (a) => a.kind === "basemap-region",
       );
-      const lostBaseMap = needsBaseMap(group);
+      const lostBaseMap = needsBaseMap(group, artifacts);
       rows.push({
         key: savedRegionKey(group.key),
         category: "region",
