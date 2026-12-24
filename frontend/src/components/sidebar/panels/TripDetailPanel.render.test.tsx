@@ -240,7 +240,9 @@ describe("the trip panel's Add a way", () => {
     await act(async () => {});
     const reads = vi.mocked(getTripLog).mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: /^Actions/ }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Edit/ }));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: /Edit/, hidden: true }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Close the form" }));
     await act(async () => {});
     expect(vi.mocked(getTripLog).mock.calls.length).toBe(reads + 1);
