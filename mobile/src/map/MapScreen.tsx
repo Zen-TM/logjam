@@ -354,8 +354,8 @@ import {
   isFileIntentUrl,
   syntheticNameFor,
 } from "../imports/incomingIntent";
-import { failureLabel } from "../imports/failureLabel";
-import { FileTooLargeError, withIncomingFile } from "../imports/stagedFile";
+import { failureLabel, incomingFailureText } from "../imports/failureLabel";
+import { withIncomingFile } from "../imports/stagedFile";
 import { randomId } from "../imports/vectorImports";
 import LogjamPdfRenderer from "../../modules/logjam-pdf-renderer/src/LogjamPdfRendererModule";
 import { useVectorImports } from "../imports/useVectorImports";
@@ -3143,10 +3143,8 @@ export function MapScreen({
         // Not the error itself: its message can carry the URI and file name.
         console.error("[incoming]", failureLabel(err));
         notify(
-          err instanceof FileTooLargeError
-            ? INCOMING_TOO_LARGE
-            : ((code && GEOPDF_ERRORS[code]) ??
-                messageFromError(err, t`Couldn't import that file.`)),
+          (code && GEOPDF_ERRORS[code]) ??
+            incomingFailureText(err, INCOMING_TOO_LARGE),
           "error",
         );
       } finally {

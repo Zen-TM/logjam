@@ -66,6 +66,9 @@ export async function stageIncomingFile(params: {
     else await FileSystem.copyAsync({ from: params.uri, to: scratch });
   } catch (err) {
     await FileSystem.deleteAsync(scratch, { idempotent: true }).catch(() => {});
+    // The provider understated the size: the copy found out.
+    if ((err as { code?: unknown }).code === "ERR_TOO_LARGE")
+      throw new FileTooLargeError(params.tooLargeMessage);
     throw err;
   }
   return { uri: scratch, scratch };

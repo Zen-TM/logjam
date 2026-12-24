@@ -102,6 +102,7 @@ class LogjamPdfRendererModule : Module() {
   /**
    * Another app's `content://` URI, or throws. One served by our own providers
    * is refused: those reach our private files, and any app can send us one.
+   * Guard: src/imports/stagedFile.test.ts, which reads this file.
    */
   private fun incomingUri(context: Context, uri: String): Uri {
     val parsed = Uri.parse(uri)
@@ -214,7 +215,9 @@ class LogjamPdfRendererModule : Module() {
                 val read = input.read(buffer)
                 if (read < 0) break
                 total += read
-                check(total <= maxBytes) { "Too large" }
+                if (total > maxBytes) {
+                  throw CodedException("ERR_TOO_LARGE", "Too large", null)
+                }
                 output.write(buffer, 0, read)
               }
             }
@@ -222,7 +225,8 @@ class LogjamPdfRendererModule : Module() {
           promise.resolve(null)
         } catch (e: Exception) {
           // No message: it can carry the URI and file name.
-          promise.reject("ERR_INCOMING", "Copy failed", null)
+          val tooLarge = (e as? CodedException)?.code == "ERR_TOO_LARGE"
+          promise.reject(if (tooLarge) "ERR_TOO_LARGE" else "ERR_INCOMING", "Copy failed", null)
         }
       }.start()
     }
