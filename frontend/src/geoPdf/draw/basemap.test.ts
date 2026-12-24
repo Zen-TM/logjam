@@ -368,8 +368,8 @@ describe("the NSW style", () => {
     expect(strokes(true)).toBeGreaterThan(0);
   });
 
-  // Mutation: drop the `WALKING_TRACK` test, and a bridge 21 px wide is drawn
-  // over a road 5 px wide.
+  // Mutation: draw every detail layer whenever there is `detail`, whatever the
+  // zoom, and a bridge 21 px wide is drawn over a road 5 px wide.
   it("leaves the detail tiles' road bridges to the zoom they are sized for", () => {
     const strokes = (detail: boolean, zoom: number) =>
       draw(detail, zoom).filter((d) => d.op === "stroke").length;
