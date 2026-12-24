@@ -12,6 +12,7 @@
 import { Fragment, useCallback, useRef, useState, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import {
+  ADD_WAY,
   attributeRows,
   contractSectionKeys,
   tripDateKey,
@@ -45,6 +46,7 @@ import {
   useMirrorTrips,
 } from "../sync/useSyncQueries";
 import {
+  Button,
   Hero,
   IconButton,
   Row,
@@ -212,7 +214,6 @@ export function TripDetailScreen({
           emptyHint={copy.routesEmpty}
           onFailed={(text) => notify(text, "error")}
           onAdded={(text) => notify(text, "done")}
-          onAddWay={() => setAddingWay(true)}
           onShowRoute={(item) => {
             resolveRouteAttachmentBbox({
               mediaId: item.id,
@@ -230,6 +231,12 @@ export function TripDetailScreen({
                 );
               });
           }}
+        />
+        <Button
+          label={ADD_WAY.copy.title}
+          icon="add"
+          variant="outlineAccent"
+          onPress={() => setAddingWay(true)}
         />
       </>
     ),

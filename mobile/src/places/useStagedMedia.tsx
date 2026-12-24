@@ -8,7 +8,7 @@
 // map picker's `resuming` round trip. Nothing is queued until the form saves
 // (`stagedPlaceMedia.ts`), so cancelling leaves nothing behind but the picked
 // files, which `reset` and `cancel` delete.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { mediaCategory, t } from "@logjam/shared";
 
 import { useHues } from "../theme";
@@ -123,14 +123,18 @@ export function StagedPhotosSection({
   media,
   title,
   hint,
+  children,
 }: {
   media: StagedMediaState;
   title: string;
   hint: string;
+  /** What an edited place or trip already holds. */
+  children?: ReactNode;
 }) {
   return (
     <>
       <SectionHeader title={title} />
+      {children}
       {media.staged.files.map((file, index) => {
         const video = mediaCategory(file.mimeType ?? "image/jpeg") === "video";
         const name = file.fileName ?? (video ? t`Video` : t`Photo`);
@@ -172,17 +176,20 @@ export function StagedWaySection({
   title,
   hint,
   addLabel,
+  children,
 }: {
   media: StagedMediaState;
   title: string;
   hint: string;
   addLabel: string;
+  children?: ReactNode;
 }) {
   const { assetHue } = useHues();
   const { ways } = media.staged;
   return (
     <>
       <SectionHeader title={title} />
+      {children}
       {ways.map((way, index) => (
         <Row
           key={`${way.label}-${index}`}

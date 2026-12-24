@@ -39,7 +39,6 @@ export const ADD_WAY = {
     // Why the pen is not on offer from a form, on both clients.
     drawNeedsPlace: t`Add the place first.`,
     drawNeedsSave: t`Save your changes first.`,
-    drawFromPage: t`Draw it from the place's page.`,
     trackTitle: t`Use a recorded track`,
     trackSubtitle: t`A track you recorded in Logjam GPS`,
     importTitle: t`Use an imported file`,

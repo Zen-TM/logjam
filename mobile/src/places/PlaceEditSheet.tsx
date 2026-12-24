@@ -22,7 +22,6 @@ import {
   type PlaceFormValues,
   PLACE_FORM,
   PLACE_PAGE,
-  mediaDisplayName,
   type SectionKeysOn,
   setFieldValues as withFieldValues,
   sourceRows,
@@ -41,7 +40,7 @@ import {
   t,
 } from "@logjam/shared";
 
-import { spacing, makeStyles, useTheme, useHues, muted } from "../theme";
+import { spacing, makeStyles, useTheme, muted } from "../theme";
 import type { MirrorPlace } from "../sync/mirrorStore";
 import { createPlaceLocal, updatePlaceLocal } from "../sync/outbox";
 import { attachMediaLocal } from "../sync/mediaUpload";
@@ -73,7 +72,8 @@ import {
   useMirrorPlaceTypes,
   useMirrorRoutes,
 } from "../sync/useSyncQueries";
-import { routeSlotOccupant } from "./routeSlot";
+import { PlaceRouteSlot } from "./PlaceRouteSlot";
+import { MediaStrip } from "../media/MediaStrip";
 import { placeTypeGlyph } from "./placeTypeIcon";
 import {
   BottomSheet,
@@ -182,8 +182,8 @@ export function PlaceEditSheet({
    *  Null where the sheet has no map. */
   mapView?: LonLatBox | null;
   onSaved: (message: string) => void;
-  /** Arm the map's pen for this place; only its page can. */
-  onDrawRoute?: () => void;
+  /** Arm the map's pen for this place. */
+  onDrawRoute: (placeId: string) => void;
 }) {
   const theme = useTheme();
   const styles = useStyles();
@@ -223,16 +223,12 @@ export function PlaceEditSheet({
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<Mode>("form");
   // The photos and way picked so far and the sheets that pick them.
-  const { assetHue } = useHues();
   const media = useStagedMedia(() => setFormError(PLACE_FORM.copy.pickFailed));
   const { staged, setStaged } = media;
-  // What an existing place already holds, for its route section and for what a
-  // new way would displace.
+  // What an existing place already holds, for its sections and for what a new
+  // way would displace.
   const attachments = useMirrorMedia("place", place?.id ?? "").data ?? [];
   const routes = useMirrorRoutes().data ?? [];
-  const occupant = place
-    ? routeSlotOccupant(place.id, routes, attachments)
-    : null;
   const { defs: customFieldDefs, setDefs: setCustomFieldDefs } =
     useFieldDefs("place");
   const placeTypes = useMirrorPlaceTypes();
@@ -613,35 +609,38 @@ export function PlaceEditSheet({
     (formFingerprint(form) !== pristine || hasStagedMedia(staged));
 
   const sections: Record<SectionKeysOn<typeof PLACE_FORM, "gps">, ReactNode> = {
-    // Added to what the place has on Save; the photos it has are on its page.
+    // What the place has, then what Save adds to it.
     photos: (
       <StagedPhotosSection
         media={media}
         title={PLACE_FORM.copy.photos}
         hint={PLACE_FORM.copy.stagedHint}
-      />
+      >
+        {place ? (
+          <MediaStrip
+            kind="media"
+            noAdd
+            linkedType="place"
+            linkedId={place.id}
+            media={attachments}
+            onFailed={setFormError}
+            onAdded={onSaved}
+          />
+        ) : null}
+      </StagedPhotosSection>
     ),
     route: place ? (
       <>
         <SectionHeader title={PLACE_FORM.copy.route} />
-        {occupant ? (
-          <Row
-            icon="route"
-            hue={assetHue.route}
-            title={
-              occupant.kind === "route"
-                ? occupant.name
-                : mediaDisplayName(occupant.media)
-            }
-          />
-        ) : (
-          <Text style={styles.routeEmpty}>{PLACE_PAGE.copy.routeEmpty}</Text>
-        )}
-        <Button
-          label={occupant ? ADD_WAY.copy.replaceTitle : ADD_WAY.copy.title}
-          icon={occupant ? "replace" : "add"}
-          variant="outlineAccent"
-          onPress={() => media.stepOutTo("way")}
+        <PlaceRouteSlot
+          placeId={place.id}
+          isOwner
+          routes={routes}
+          attachments={attachments}
+          emptyHint={PLACE_PAGE.copy.routeEmpty}
+          onAddWay={() => media.stepOutTo("way")}
+          onDone={onSaved}
+          onError={setFormError}
         />
       </>
     ) : (
@@ -994,21 +993,19 @@ export function PlaceEditSheet({
         onStage={media.stageWay}
         // The pen leaves for the map, which would lose an unsaved form.
         onDrawRoute={
-          onDrawRoute
+          place
             ? () => {
                 onClose();
-                onDrawRoute();
+                onDrawRoute(place.id);
               }
             : undefined
         }
         drawBlockedReason={
           !place
             ? ADD_WAY.copy.drawNeedsPlace
-            : !onDrawRoute
-              ? ADD_WAY.copy.drawFromPage
-              : dirty
-                ? ADD_WAY.copy.drawNeedsSave
-                : undefined
+            : dirty
+              ? ADD_WAY.copy.drawNeedsSave
+              : undefined
         }
         onInfo={onSaved}
         onError={setFormError}
@@ -1029,6 +1026,5 @@ function typeName(
 
 const useStyles = makeStyles((theme, textRole) => ({
   hint: { ...muted(theme, textRole.detail), flex: 1 },
-  routeEmpty: { ...muted(theme, textRole.detail) },
   fixNote: { flexDirection: "row", alignItems: "center", gap: spacing(0.5) },
 }));

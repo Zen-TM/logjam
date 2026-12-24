@@ -52,7 +52,8 @@ import { MediaViewer } from "./MediaViewer";
  * Adding queues through the outbox, so every source works with no signal.
  *
  * Photo sources live in a sheet rather than an Alert: there are more than
- * Android's three buttons. A way is added from `AddWaySheet` (`onAddWay`).
+ * Android's three buttons. A way is added from `AddWaySheet`, by the button
+ * its screen draws under a route strip.
  *
  * PRIVACY: a photo and a route file are location evidence. Nothing here leaves the device except through the outbox's
  * authed upload; the error paths carry no filenames, place names or
@@ -66,11 +67,10 @@ export function MediaStrip({
   linkedId,
   media,
   emptyHint,
-  limit,
   onFailed,
   onAdded,
   onShowRoute,
-  onAddWay,
+  noAdd,
   readOnly,
 }: {
   /**
@@ -92,15 +92,6 @@ export function MediaStrip({
   media: MirrorMedia[];
   /** Shown after the add tile when there are no attachments yet. */
   emptyHint?: string;
-  /**
-   * How many attachments this strip accepts. At the limit the add tile is
-   * replaced by a line saying so, rather than left there to fail on upload.
-   *
-   * A place takes exactly ONE route: the API rejects a second with 409 "This
-   * place already has a track" (`api/src/routes/media.ts`), and a rejected
-   * upload would sit in the outbox as a dead push. Photos are uncapped.
-   */
-  limit?: number;
   /** Routed to the screen's toast channel. */
   onFailed: (message: string) => void;
   /** Routed to the same channel, for the one line a successful pick leaves. */
@@ -111,13 +102,8 @@ export function MediaStrip({
    * to read a GPX, and a full-screen "open it elsewhere" page is a dead end.
    */
   onShowRoute?: (item: MirrorMedia) => void;
-  /**
-   * The "Add a way" panel (`AddWaySheet`), owned by the screen: what a
-   * `kind="track"` strip's add tile opens, as most of its sources are not
-   * media at all. A place's one slot keeps the tile past the limit as
-   * "Replace".
-   */
-  onAddWay?: () => void;
+  /** No add tile: a form adds with its own staged section. */
+  noAdd?: boolean;
   /** Someone else owns the row: no Add, no press-and-hold delete. */
   readOnly?: boolean;
 }) {
@@ -191,8 +177,7 @@ export function MediaStrip({
       void deleteMediaLocal(item).catch(console.error);
   }, []);
 
-  const atLimit = limit != null && shown.length >= limit;
-  const offers = stripOffers({ readOnly, atLimit, hasAddWay: !!onAddWay });
+  const offers = stripOffers({ readOnly, noAdd: noAdd || kind === "track" });
 
   return (
     <View>
@@ -202,25 +187,14 @@ export function MediaStrip({
         showsHorizontalScrollIndicator={false}
       >
         <View style={styles.row}>
-          {/* The slot's panel can REPLACE what is in it, so its tile outlives
-              the limit; a strip with no such panel still stops offering "Add"
-              at the limit rather than failing on upload. */}
           {offers.add ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={
-                kind !== "track"
-                  ? ADD_PHOTO_LABEL
-                  : atLimit
-                    ? t`Replace this place's route`
-                    : t`Add a way`
-              }
+              accessibilityLabel={ADD_PHOTO_LABEL}
               accessibilityState={{ busy }}
               // A second batch would run beside the first.
               onPress={() => {
-                if (busy) return;
-                if (kind === "track") onAddWay?.();
-                else setChoosing(true);
+                if (!busy) setChoosing(true);
               }}
               style={({ pressed }) => [
                 styles.tile,
@@ -231,14 +205,10 @@ export function MediaStrip({
               {busy ? (
                 <ActivityIndicator color={theme.accent} />
               ) : (
-                <Icon
-                  idea={atLimit ? "replace" : "add"}
-                  size={20}
-                  color={theme.accent}
-                />
+                <Icon idea="add" size={20} color={theme.accent} />
               )}
               <Text style={styles.addTileLabel}>
-                {busy ? t`Adding…` : atLimit ? t`Replace` : t`Add`}
+                {busy ? t`Adding…` : t`Add`}
               </Text>
             </Pressable>
           ) : null}
@@ -261,13 +231,6 @@ export function MediaStrip({
 
           {shown.length === 0 && emptyHint ? (
             <Text style={styles.emptyHint}>{emptyHint}</Text>
-          ) : null}
-          {atLimit && !readOnly ? (
-            <Text style={styles.emptyHint}>
-              {limit !== 1
-                ? t`This holds up to ${limit ?? 0} attachments.`
-                : t`One route per place.`}
-            </Text>
           ) : null}
         </View>
       </ScrollView>

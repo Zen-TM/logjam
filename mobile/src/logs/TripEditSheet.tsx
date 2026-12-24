@@ -47,6 +47,8 @@ import {
   NO_STAGED_MEDIA,
   queueStagedMedia,
 } from "../places/stagedPlaceMedia";
+import { MediaStrip } from "../media/MediaStrip";
+import { useMirrorMedia } from "../sync/useSyncQueries";
 import {
   PhotoSourceSheet,
   StagedPhotosSection,
@@ -191,6 +193,20 @@ export function TripEditSheet({
     manyWays: true,
   });
   const { staged, setStaged } = media;
+  const attachments = useMirrorMedia("tripLog", trip?.id ?? "").data ?? [];
+  const existing = (kind: "media" | "track") =>
+    trip ? (
+      <MediaStrip
+        kind={kind}
+        online={online}
+        noAdd
+        linkedType="tripLog"
+        linkedId={trip.id}
+        media={attachments}
+        onFailed={setSaveError}
+        onAdded={onSaved}
+      />
+    ) : null;
   // Custom-field VALUES are held as strings while editing (like the web form)
   // and coerced to their declared type on save.
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
@@ -745,13 +761,15 @@ export function TripEditSheet({
         ) : null}
       </>
     ),
-    // Added to what the trip has on Save; what it has is on its page.
+    // What the trip has, then what Save adds to it.
     photos: (
       <StagedPhotosSection
         media={media}
         title={TRIP_FORM.copy.photos}
         hint={TRIP_FORM.copy.stagedHint}
-      />
+      >
+        {existing("media")}
+      </StagedPhotosSection>
     ),
     routes: (
       <StagedWaySection
@@ -759,7 +777,9 @@ export function TripEditSheet({
         title={TRIP_FORM.copy.routes}
         hint={TRIP_FORM.copy.stagedHint}
         addLabel={ADD_WAY.copy.title}
-      />
+      >
+        {existing("track")}
+      </StagedWaySection>
     ),
   };
 
