@@ -241,6 +241,7 @@ export function PlaceEditSheet({
   const [sourceError, setSourceError] = useState<{
     index: number;
     message: string;
+    field: "label" | "url";
   } | null>(null);
   const [dateFieldKey, setDateFieldKey] = useState<string | null>(null);
   // The form as seeded: tells an edit from an untouched sheet (§10), and is
@@ -483,7 +484,11 @@ export function PlaceEditSheet({
     setNameError(nameProblem);
     setSourceError(
       "error" in sourcesResult
-        ? { index: sourcesResult.index, message: sourcesResult.error }
+        ? {
+            index: sourcesResult.index,
+            message: sourcesResult.error,
+            field: sourcesResult.field,
+          }
         : null,
     );
     if (nameProblem || positionProblem || "error" in sourcesResult) {

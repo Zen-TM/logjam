@@ -19,7 +19,11 @@ import type { BulkPlaceInput } from "../placeUtils";
 import { ROLE_LABELS, GRADE_RANGES, type PlaceFieldRole } from "./placeColumns";
 import type { ColumnRole } from "./detectColumns";
 import { toIsoDate, type DateFormat } from "./detectDateFormat";
-import { parseByRole, type MismatchKind } from "./placeValueParsers";
+import {
+  fitSources,
+  parseByRole,
+  type MismatchKind,
+} from "./placeValueParsers";
 import {
   describeDroppedPlaceRow,
   describeDroppedTripRow,
@@ -207,12 +211,15 @@ export function buildPlaceInput(
         values["quality"] =
           value != null && !isNaN(Number(value)) ? Number(value) : null;
         break;
-      case "sources":
+      case "sources": {
+        const fitted = fitSources((value ?? []) as [string, string][]);
+        warnings.push(...fitted.warnings);
         values[SOURCES_FIELD_KEY] =
-          Array.isArray(value) && value.length > 0 ? value : null;
+          fitted.sources.length > 0 ? fitted.sources : null;
         // Guard: the maintainer-shape place golden (mutation: store [] again
         // and every row without sources gains "_sources": []).
         break;
+      }
       default:
         // attr:* / new-attr — an ordinary field value. An `attr:<key>` column
         // carries its storage key in the role (the exporter's convention); a

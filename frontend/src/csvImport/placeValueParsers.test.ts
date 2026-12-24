@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  fitSources,
   parseFloatStrict,
   parseIntStrict,
   parseLatLng,
+  parseSources,
 } from "./placeValueParsers";
 
 describe("parseFloatStrict", () => {
@@ -107,5 +109,55 @@ describe("parseLatLng", () => {
     const r = parseLatLng("");
     expect(r.ok).toBe(true);
     expect(Number.isNaN((r as { value: number }).value)).toBe(true);
+  });
+});
+
+// Mutation: return the pairs as they came from fitSources.
+describe("fitSources", () => {
+  const sources = (raw: string) => {
+    const parsed = parseSources(raw);
+    return fitSources(parsed.ok ? parsed.value : []);
+  };
+
+  it("makes a scheme-less link https and keeps plain text as a name", () => {
+    expect(sources("example.org/x, see the guidebook")).toEqual({
+      sources: [
+        ["example", "https://example.org/x"],
+        ["see the guidebook", ""],
+      ],
+      warnings: [],
+    });
+  });
+
+  it("reads a port as part of the link, not a scheme", () => {
+    expect(fitSources([["Guide", "example.org:8080/a"]]).sources).toEqual([
+      ["Guide", "https://example.org:8080/a"],
+    ]);
+  });
+
+  it("leaves empty what isn't a web address, and says so", () => {
+    const out = sources(
+      JSON.stringify([
+        ["Script", "javascript:alert(1)"],
+        ["Note", "page 12"],
+        ["", "mailto:a@example.com"],
+      ]),
+    );
+    expect(out.sources).toEqual([
+      ["Script", ""],
+      ["Note", ""],
+    ]);
+    expect(out.warnings).toHaveLength(3);
+    expect(out.warnings[1]).toContain("page 12");
+  });
+
+  it("cuts to the API's limits, and says so", () => {
+    const out = fitSources([
+      ["a".repeat(201), `https://example.com/${"a".repeat(2000)}`],
+      ...Array.from({ length: 50 }, (_, i): [string, string] => [`${i}`, ""]),
+    ]);
+    expect(out.sources).toHaveLength(50);
+    expect(out.sources[0]).toEqual(["a".repeat(200), ""]);
+    expect(out.warnings).toHaveLength(3);
   });
 });

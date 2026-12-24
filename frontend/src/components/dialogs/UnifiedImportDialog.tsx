@@ -1085,7 +1085,10 @@ function UnifiedImportDialog({
             skipped: result.skipped,
             droppedRows: run.droppedRows,
             errors: formatPlaceRowErrors(rows, result.errors),
-            warnings: run.warnings,
+            warnings: [
+              ...run.warnings,
+              ...formatPlaceRowErrors(rows, result.warnings),
+            ],
             skippedRows: run.skippedRows,
           });
         }
@@ -1102,7 +1105,10 @@ function UnifiedImportDialog({
         skipped: result.skipped,
         droppedRows: run.droppedRows,
         errors: formatPlaceRowErrors(rows, result.errors),
-        warnings: run.warnings,
+        warnings: [
+          ...run.warnings,
+          ...formatPlaceRowErrors(rows, result.warnings),
+        ],
         skippedRows: run.skippedRows,
       });
     } catch (err) {

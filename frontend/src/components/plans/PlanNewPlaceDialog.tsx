@@ -141,7 +141,6 @@ export default function PlanNewPlaceDialog({
           reference={reference}
         />
         <SourceFields
-          capped
           rows={wordSources(values)}
           problem={
             asked && sourcesError
