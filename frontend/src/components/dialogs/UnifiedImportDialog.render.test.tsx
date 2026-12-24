@@ -10,7 +10,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SYSTEM_FIELD_DEFS,
   SYSTEM_PLACE_TYPE_IDS,
-  WAY_IMPORT,
   type ScopedCustomFieldDef,
   type TPlace,
   type TUser,
@@ -86,6 +85,8 @@ const CAMPSITE: TPlaceType = {
   name: "Campsite",
 } as TPlaceType;
 
+const onWayFile = vi.fn();
+
 function dialog(
   currentUser: TUser | null,
   { defs = [] as ScopedCustomFieldDef[], places = [EXISTING] } = {},
@@ -93,6 +94,7 @@ function dialog(
   return (
     <ToastProvider>
       <UnifiedImportDialog
+        onWayFile={onWayFile}
         open
         onClose={() => {}}
         places={places}
@@ -198,24 +200,34 @@ describe("UnifiedImportDialog, while open", () => {
   });
 });
 
-// Mutation that turns these red: send a GPX through parseCsv again, or put
-// "(see console)" back in the parse-warning toast.
+// Mutation that turns these red: send a GPX through parseCsv, or take the
+// first of a mixed drop and ignore the rest.
 describe("UnifiedImportDialog, files that are not a CSV", () => {
-  it("refuses a GPX with a message that says what is accepted and where GPX goes", async () => {
+  const give = async (...names: string[]) => {
     render(dialog(user()));
     const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
-    const file = new File(["<gpx></gpx>"], "route.gpx", {
-      type: "application/gpx+xml",
-    });
+    const files = names.map((name) => new File(["x"], name));
     await act(async () => {
-      fireEvent.change(input, { target: { files: [file] } });
+      fireEvent.change(input, { target: { files } });
     });
-    const text = document.querySelector("dialog")!.textContent!;
-    expect(text).toContain('"route.gpx" isn\'t a CSV');
-    expect(text).toContain(
-      `open Ways and choose Add, then “${WAY_IMPORT.menu}”`,
+  };
+
+  it.each(["a.gpx", "a.KML", "a.kmz", "a.geojson", "a.json"])(
+    "hands %s to the Ways import",
+    async (name) => {
+      onWayFile.mockClear();
+      await give(name);
+      expect(onWayFile).toHaveBeenCalledWith(expect.objectContaining({ name }));
+    },
+  );
+
+  it("takes neither of a mixed pick, and says why", async () => {
+    onWayFile.mockClear();
+    await give("places.csv", "route.gpx");
+    expect(onWayFile).not.toHaveBeenCalled();
+    expect(document.querySelector("dialog")!.textContent).toContain(
+      "file on its own",
     );
-    expect(text).not.toContain("see console");
   });
 });
 

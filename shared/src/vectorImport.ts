@@ -82,7 +82,7 @@ export const IMPORT_SENTENCES: Record<keyof typeof IMPORT_ERRORS, string> = {
   noFeatures: t`There's no line or point in that file to show on the map.`,
   tooManyPositions: t`That file has too many points. Try saving a shorter section.`,
   tooLarge: t`That file is over ${MEDIA_SIZE_CAPS.track / 1024 / 1024} MB. Try saving a shorter section.`,
-  unsupportedExtension: t`That file isn't a GPX, KML or GeoJSON file.`,
+  unsupportedExtension: t`That file isn't a GPX, KML, KMZ or GeoJSON file.`,
 };
 
 /**

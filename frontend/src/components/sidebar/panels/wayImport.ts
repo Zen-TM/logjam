@@ -8,7 +8,9 @@
 import {
   IMPORT_ERRORS,
   exportFilename,
+  fileNameWithoutExtension,
   importDisplayName,
+  kmlFromKmz,
   MEDIA_SIZE_CAPS,
   parseVectorImport,
   writeImportFile,
@@ -27,8 +29,25 @@ const STORAGE_UNREACHABLE = [
   "Upload stalled",
 ];
 
-/** What the file picker offers: the formats `parseVectorImport` reads. */
-export const WAY_IMPORT_ACCEPT = ".gpx,.kml,.geojson";
+/** What the file picker offers: what `parseVectorImport` reads, and a KMZ. */
+export const WAY_IMPORT_ACCEPT = ".gpx,.kml,.kmz,.geojson,.json";
+
+export const isWayFile = (file: File) =>
+  WAY_IMPORT_ACCEPT.split(",").some((extension) =>
+    file.name.toLowerCase().endsWith(extension),
+  );
+
+/** The file as it is stored: the API takes neither a KMZ nor a `.json`, so one
+ *  is kept as the KML inside it (as Logjam GPS does) and the other renamed. */
+async function storedFile(file: File): Promise<File> {
+  const stem = fileNameWithoutExtension(file.name);
+  if (/\.kmz$/i.test(file.name)) {
+    const { text } = kmlFromKmz(new Uint8Array(await file.arrayBuffer()));
+    return new File([text], `${stem}.kml`);
+  }
+  if (/\.json$/i.test(file.name)) return new File([file], `${stem}.geojson`);
+  return file;
+}
 
 /** What `readImportFile` found in a picked file, ready to save as Ways. */
 export type ReadImport = {
@@ -49,14 +68,14 @@ export const afterPaint = () =>
 
 /** Checks and parses a picked file. Parsing is synchronous and long for a big
  *  route: callers show their progress first and `afterPaint` before this. */
-export async function readImportFile(file: File): Promise<ReadImport> {
-  const resolved = resolveMediaType(file);
-  if (resolved?.category !== "track") {
-    throw new Error(IMPORT_ERRORS.unsupportedExtension);
-  }
-  if (file.size > MEDIA_SIZE_CAPS.track)
+export async function readImportFile(picked: File): Promise<ReadImport> {
+  if (!isWayFile(picked)) throw new Error(IMPORT_ERRORS.unsupportedExtension);
+  if (picked.size > MEDIA_SIZE_CAPS.track)
     throw new Error(IMPORT_ERRORS.tooLarge);
 
+  const file = await storedFile(picked);
+  const resolved = resolveMediaType(file);
+  if (!resolved) throw new Error(IMPORT_ERRORS.unsupportedExtension);
   const parsed = parseVectorImport(file.name, await file.text());
   const extension = file.name.toLowerCase().split(".").pop();
   return {

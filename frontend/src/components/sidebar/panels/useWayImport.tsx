@@ -38,7 +38,11 @@ export type WaypointImport = {
   ) => void;
 };
 
-type Preview = { read: ReadImport; contents: ImportContents };
+type Preview = {
+  read: ReadImport;
+  contents: ImportContents;
+  fromPlaces: boolean;
+};
 
 /**
  * The Ways list's and the map's Layers "Import a file": one hidden picker, so
@@ -62,7 +66,7 @@ export function useWayImport(
   );
   const [error, setError] = useState<string | null>(null);
 
-  async function importFile(file: File) {
+  async function importFile(file: File, fromPlaces: boolean) {
     // The toast stays until this ends, and the parse waits for it to be drawn:
     // a big file's parse blocks the page for seconds.
     const stop = toast.busy(t`Importing…`);
@@ -75,11 +79,13 @@ export function useWayImport(
         toast.done(
           planId
             ? WAY_IMPORT.addedToPlan(read.name)
-            : WAY_IMPORT.saved(read.name),
+            : (fromPlaces ? WAY_IMPORT.savedInWays : WAY_IMPORT.saved)(
+                read.name,
+              ),
         );
         onImported();
       } else {
-        setPreview({ read, contents });
+        setPreview({ read, contents, fromPlaces });
         return;
       }
     } catch (err) {
@@ -99,7 +105,7 @@ export function useWayImport(
 
   async function saveChoice(choice: ImportChoice, placeTypeId: string) {
     if (!preview || !waypoints) return;
-    const { read, contents } = preview;
+    const { read, contents, fromPlaces } = preview;
     const plan = planImport(contents, choice, read.name);
     setError(null);
     const wayIds: string[] = [];
@@ -128,13 +134,23 @@ export function useWayImport(
     if (plan.ways.length > 0) {
       toast.done(
         plan.ways.length === 1
-          ? WAY_IMPORT.saved(plan.ways[0].name)
-          : WAY_IMPORT.savedMany(plan.ways.length),
+          ? (fromPlaces ? WAY_IMPORT.savedInWays : WAY_IMPORT.saved)(
+              plan.ways[0].name,
+            )
+          : (fromPlaces ? WAY_IMPORT.savedManyInWays : WAY_IMPORT.savedMany)(
+              plan.ways.length,
+            ),
       );
       onImported();
     }
     if (plan.places.length > 0)
       waypoints.onWaypoints(plan.places, placeTypeId, wayIds);
+  }
+
+  function start(file: File, fromPlaces = false) {
+    if (busy.current) return;
+    busy.current = true;
+    void importFile(file, fromPlaces);
   }
 
   const input = (
@@ -149,15 +165,14 @@ export function useWayImport(
           const file = event.target.files?.[0];
           // Reset so choosing the same file again still fires.
           event.target.value = "";
-          if (!file || busy.current) return;
-          busy.current = true;
-          void importFile(file);
+          if (file) start(file);
         }}
       />
       {preview && waypoints && (
         <ImportPreviewDialog
           contents={preview.contents}
           fileName={preview.read.name}
+          pointsAsPlaces={preview.fromPlaces}
           placeTypes={waypoints.placeTypes}
           onPlaceTypesChange={waypoints.onPlaceTypesChange}
           placeDefs={waypoints.placeDefs}
@@ -179,5 +194,7 @@ export function useWayImport(
       if (!busy.current) inputRef.current?.click();
     },
     input,
+    /** A file Places' import was given: its points default to Places. */
+    importFromPlaces: (file: File) => start(file, true),
   };
 }

@@ -104,6 +104,7 @@ function dialog(
   return (
     <ToastProvider>
       <UnifiedImportDialog
+        onWayFile={() => {}}
         open={open}
         onClose={() => {}}
         places={places}

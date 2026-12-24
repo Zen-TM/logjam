@@ -115,6 +115,48 @@ const openPreview = async (text: string, props = {}) => {
 };
 const radio = (name: string) => screen.getByRole("radio", { name });
 
+// A file given to Places' "Import a file". Mutation: drop `pointsAsPlaces`, or
+// say `WAY_IMPORT.saved` for a file of lines only.
+describe("an import from Places", () => {
+  function FromPlaces({ picked }: { picked: File }) {
+    const { input, importFromPlaces } = useWayImport(() => {}, undefined, {
+      placeTypes: TYPES,
+      onPlaceTypesChange: () => {},
+      placeDefs: [],
+      onPlaceDefsChange: () => {},
+      uiPreferences: null,
+      onWaypoints: () => {},
+    });
+    return (
+      <>
+        {input}
+        <button onClick={() => importFromPlaces(picked)}>give</button>
+      </>
+    );
+  }
+  const give = (picked: File) => {
+    render(<FromPlaces picked={picked} />);
+    fireEvent.click(screen.getByRole("button", { name: "give" }));
+  };
+
+  it("starts the points on Places", async () => {
+    give(file(TWO_TRACKS_AND_CAMPS));
+    await screen.findByRole("heading", { name: "Import this file" });
+    expect(radio("As separate Places").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+  });
+
+  it("says a file of lines only went to Ways", async () => {
+    give(file(gpx(track("Ridge A", -33.1))));
+    await waitFor(() =>
+      expect(toast.done).toHaveBeenCalledWith(
+        WAY_IMPORT.savedInWays("Ridge A"),
+      ),
+    );
+  });
+});
+
 describe("the import preview", () => {
   // Mutation: skip `needsImportChoice` and always open the preview, or never.
   it("is not shown for one track and no waypoints", async () => {

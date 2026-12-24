@@ -48,7 +48,7 @@ import {
   type LonLatBox,
   CUSTOM_FIELD_TYPES,
   makeCustomFieldKey,
-  WAY_IMPORT,
+  PLACES_ADD,
 } from "@logjam/shared";
 import type {
   TPlace,
@@ -115,6 +115,7 @@ import ImportResultSummary, {
   type HeadlineCount,
   type DetailSection,
 } from "./ImportResultSummary";
+import { isWayFile, WAY_IMPORT_ACCEPT } from "../sidebar/panels/wayImport";
 import classes from "./UnifiedImportDialog.module.css";
 import { discardUploads } from "./discardUploads";
 import { undoToastMessage } from "./undoToastMessage";
@@ -236,6 +237,7 @@ function UnifiedImportDialog({
   open,
   onClose,
   onBack,
+  onWayFile,
   places,
   customFieldDefs,
   onCustomFieldDefsChange,
@@ -255,6 +257,8 @@ function UnifiedImportDialog({
   // Back button and the title-bar close return to the welcome hub instead of
   // dropping the user into an empty app.
   onBack?: () => void;
+  /** A GPX, KML, KMZ or GeoJSON file was given: not for this dialog to read. */
+  onWayFile: (file: File) => void;
   places: TPlace[];
   customFieldDefs: ScopedCustomFieldDef[];
   onCustomFieldDefsChange: (defs: ScopedCustomFieldDef[]) => void;
@@ -566,26 +570,31 @@ function UnifiedImportDialog({
   function handleDrop(e: React.DragEvent<HTMLElement>) {
     e.preventDefault();
     setDragging(false);
-    for (const file of Array.from(e.dataTransfer.files)) {
-      void loadFile(file);
-    }
+    void takeFiles(Array.from(e.dataTransfer.files));
   }
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files ? Array.from(e.target.files) : [];
-    for (const file of files) {
-      await loadFile(file);
-    }
     e.target.value = "";
+    await takeFiles(files);
+  }
+
+  /** A CSV is read here; a file of lines and points goes to the Ways import,
+   *  which takes one at a time. */
+  async function takeFiles(files: File[]) {
+    const wayFile = files.find(isWayFile);
+    if (!wayFile) {
+      for (const file of files) await loadFile(file);
+    } else if (files.length > 1 || placeFile || tripFile) {
+      setError(
+        t`Import a GPX, KML, KMZ or GeoJSON file on its own, apart from any CSV or other file.`,
+      );
+    } else {
+      onWayFile(wayFile);
+    }
   }
 
   async function loadFile(file: File) {
     setError(null);
-    if (/\.(gpx|kml|kmz|geojson)$/i.test(file.name)) {
-      setError(
-        t`"${file.name}" isn't a CSV. This importer reads CSV files of places and trips. To add a GPX, KML or GeoJSON file, open Ways and choose Add, then “${WAY_IMPORT.menu}”.`,
-      );
-      return;
-    }
     // PapaParse reads the whole file into memory with no streaming — an
     // accidentally-picked huge file (a photo mis-selected as CSV, an export of
     // something else entirely) would otherwise freeze the tab before any of
@@ -1348,7 +1357,7 @@ function UnifiedImportDialog({
   const bothFiles = !!placeFile && !!tripFile;
   const stepTitle =
     step === "map"
-      ? t`Import from CSV`
+      ? PLACES_ADD.copy.importFile
       : step === "review"
         ? t`Review matches`
         : t`Confirm import`;
@@ -1441,12 +1450,12 @@ function UnifiedImportDialog({
             aria-hidden
             className={classes.dropGlyph}
           />
-          <span>{t`Drop a CSV here, or click to browse. You can add a place list and a trip list together. Every place in a file gets the one place type you choose.`}</span>
+          <span>{t`Drop a CSV, GPX, KML, KMZ or GeoJSON file here, or click to browse. You can add a CSV place list and trip list together. Every place in a CSV gets the one place type you choose.`}</span>
         </button>
         <input
           ref={fileInputRef}
           type="file"
-          accept=".csv"
+          accept={`.csv,${WAY_IMPORT_ACCEPT}`}
           hidden
           multiple
           onChange={handleFileChange}

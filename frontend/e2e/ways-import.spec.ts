@@ -62,6 +62,52 @@ test("Ways imports a GPX file as an Import row, and offers no CSV", async ({
   }
 });
 
+// Places' "Import a file" hands a GPX to the Ways import. Mutation: drop
+// `onWayFile` in App, and nothing is saved.
+test("Places' Import a file takes a GPX and says it went to Ways", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole("button", { name: "Places", exact: true }).click();
+  await page.getByRole("button", { name: /^Add/ }).first().click();
+  await page.getByRole("menuitem", { name: "Import a file" }).click();
+  await page
+    .getByRole("dialog", { name: "Import a file" })
+    .locator("input[type=file]")
+    // Its own name: the first case imports the fixture, maybe at this moment.
+    .setInputFiles({
+      name: "made-up-gully.gpx",
+      mimeType: "application/gpx+xml",
+      buffer: Buffer.from(
+        '<gpx><trk><name>Made-up gully</name><trkseg><trkpt lat="-33.6" lon="150.3"/>' +
+          '<trkpt lat="-33.61" lon="150.31"/></trkseg></trk></gpx>',
+      ),
+    });
+
+  const row = page.locator('[data-way-kind="import"]', {
+    hasText: "Made-up gully",
+  });
+  try {
+    await expect(
+      page.getByText("“Made-up gully” is saved in Ways, under Imports."),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } finally {
+    await page.getByRole("button", { name: "Ways", exact: true }).click();
+    await expect(row).toBeVisible();
+    await row.getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: /^Delete/ })
+      .click();
+    await expect(row).toHaveCount(0);
+  }
+});
+
 // The map's Layers popover ends with the same import. Mutation: point App's
 // `onImportFile` back at the CSV importer, and no file chooser opens.
 test("the Layers popover's Import a file opens the same picker", async ({
