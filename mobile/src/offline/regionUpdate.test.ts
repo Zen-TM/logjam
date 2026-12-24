@@ -18,6 +18,7 @@ const { canUpdateRegion, regionUpdateSpecs, startRegionUpdate } = await import(
 );
 const NetInfo = (await import("@react-native-community/netinfo")).default;
 const { askAllowCellular } = await import("./askMobileData");
+const { enqueueRegionDownloads } = await import("./regionDownloadQueue");
 const { assertSpaceFor } = await import("./freeSpace");
 
 const BOX: [number, number, number, number] = [150.2, -33.7, 150.3, -33.6];
@@ -259,5 +260,17 @@ describe("an area that lost its base map", () => {
     const [[own], [withBaseMap]] = vi.mocked(assertSpaceFor).mock.calls;
     expect(own).toBe(1);
     expect(withBaseMap).toBeGreaterThan(1_000_000);
+  });
+
+  // Mutation: skip the cap, and Update starts a download the Save screen would
+  // refuse.
+  it("updates the rest and says why when the area is over the save limit", async () => {
+    vi.mocked(NetInfo.fetch).mockResolvedValue({ isConnected: true } as never);
+    vi.mocked(askAllowCellular).mockResolvedValue(false);
+    vi.mocked(enqueueRegionDownloads).mockClear();
+    const big = member({ id: "z", bbox: [150.2, -33.9, 150.6, -33.6] });
+    expect(await startRegionUpdate([big], "A", true)).toMatch(/too big/);
+    const [[queued]] = vi.mocked(enqueueRegionDownloads).mock.calls;
+    expect(queued.map((s) => s.basemapId)).toEqual(["six-topo"]);
   });
 });

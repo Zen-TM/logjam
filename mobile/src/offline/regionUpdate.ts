@@ -15,6 +15,7 @@ import {
   BASEMAP_CATALOG,
   NSW_STYLE,
   SHARPENED_SOURCE_PREFIX,
+  checkRegionCaps,
   planRegionForBasemaps,
   saveClipArchive,
   vectorArchiveAt,
@@ -34,6 +35,9 @@ import type { RegionJobSpec } from "./regionTileDownload";
 
 const ownFiles = (members: readonly MapArtifact[]) =>
   members.filter((a) => !a.logicalKey.startsWith(SHARPENED_SOURCE_PREFIX));
+
+const baseMapName = () =>
+  BASEMAP_CATALOG.find((e) => e.id === NSW_STYLE.sourceId)!.name;
 
 /** What a save of NSW Base Map alone over this area is planned as. */
 const baseMapPlan = (bbox: RegionBbox) =>
@@ -118,9 +122,7 @@ export function regionUpdateSpecs(
     specs.push({
       taskKind: "tile-pyramid",
       id: newId(),
-      label:
-        BASEMAP_CATALOG.find((e) => e.id === NSW_STYLE.sourceId)?.name ??
-        groupLabel,
+      label: baseMapName(),
       update: true,
       ...run,
       basemapId: NSW_STYLE.sourceId as RegionJobSpec["basemapId"],
@@ -138,14 +140,20 @@ export const canUpdateRegion = (
 
 /**
  * Ask what an update needs the user to decide, then queue it. Resolves to why
- * it was not queued when the caller should say so (offline, no room), or null
- * when it was queued, there was nothing to update or the user said no.
+ * it was not queued when the caller should say so (offline, no room, or a base
+ * map too big to add, which leaves the rest updating), or null when all of it
+ * was queued, there was nothing to update or the user said no.
  */
 export async function startRegionUpdate(
   members: readonly MapArtifact[],
   groupLabel: string,
-  addBaseMap = false,
+  wantsBaseMap = false,
 ): Promise<string | null> {
+  const bbox = updateBox(members);
+  const baseMap = wantsBaseMap && bbox ? baseMapPlan(bbox) : null;
+  // The limit a first save has: an area saved at coarse detail can pass it here.
+  const addBaseMap =
+    baseMap !== null && checkRegionCaps(bbox!, baseMap.plan.totalTiles).ok;
   // Before any question: a card with nothing to update would answer them all
   // and then do nothing.
   const specs = regionUpdateSpecs(
@@ -166,12 +174,14 @@ export async function startRegionUpdate(
     // The new copy is whole beside the old one before the old one goes.
     await assertSpaceFor(
       ownFiles(members).reduce((sum, a) => sum + a.sizeBytes, 0) +
-        (addBaseMap ? baseMapPlan(updateBox(members)!).size.p90Bytes : 0),
+        (addBaseMap ? baseMap.size.p90Bytes : 0),
     );
   } catch (err) {
     if (!(err instanceof NotEnoughSpaceError)) throw err;
     return [t`Not enough space.`, err.message].join(" ");
   }
   enqueueRegionDownloads(specs.map((spec) => ({ ...spec, allowCellular })));
-  return null;
+  return baseMap && !addBaseMap
+    ? t`This area is too big for the ${baseMapName()}. Save it as smaller areas.`
+    : null;
 }
