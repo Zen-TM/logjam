@@ -5,8 +5,8 @@ import { ensureDisplayCached } from "../sync/mediaCache";
 
 /**
  * Resolves a route attachment's (.gpx/.kml) map extent, so "show me where this
- * trip went" can fly the camera there without drawing anything — the file is
- * never rendered directly on the map. Parsing is what finds the extent.
+ * trip went" can fly the camera there. The drawing is the route layers'
+ * (map/PlaceRoutesLayer.tsx). Parsing is what finds the extent.
  *
  * Throws rather than returning null — an uncached attachment is a real,
  * expected case, and the caller must surface it (its own toast channel), not

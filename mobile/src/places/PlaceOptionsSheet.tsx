@@ -89,6 +89,7 @@ export function PlaceOptionsSheet({
   onGone,
   onOpenPlace,
   onShowOnMap,
+  onNavigateTo,
   onLogTrip,
   onEdit,
   onInfo,
@@ -111,6 +112,8 @@ export function PlaceOptionsSheet({
   onOpenPlace: (place: MirrorPlace) => void;
   /** Fly the map to this place. The list's; the pin's verbs leave it out. */
   onShowOnMap?: (place: MirrorPlace) => void;
+  /** Point the map's distance and bearing at this place. */
+  onNavigateTo: (place: MirrorPlace) => void;
   /**
    * Open the trip form with this place already linked. The caller's, not this
    * sheet's: a form is a sheet of its own and nothing may open a second sheet
@@ -371,6 +374,7 @@ export function PlaceOptionsSheet({
   const run: Record<GpsPlaceVerbId, () => void> = {
     open: leaveFor(onOpenPlace),
     show: leaveFor((target) => onShowOnMap?.(target)),
+    navigate: leaveFor(onNavigateTo),
     logTrip: leaveFor(onLogTrip),
     edit: leaveFor(onEdit),
     exportPlace: () => setExporting(true),

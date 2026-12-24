@@ -1277,6 +1277,8 @@ export type BulkPlaceResult = {
   merges: PlaceMergePair[];
   skipped: number;
   errors: { rowIndex: number; message: string }[];
+  /** Rows that landed with something left out. */
+  warnings: { rowIndex: number; message: string }[];
 };
 
 export function bulkPlaceImport(

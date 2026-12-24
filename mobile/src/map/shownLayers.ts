@@ -21,6 +21,8 @@ export type ShownLayers = {
   routes: readonly MirrorRoute[];
   /** The Place routes switch, which also draws every place's route file. */
   placeRoutes: boolean;
+  /** The Trip routes switch, which draws every trip's route file. */
+  tripRoutes: boolean;
   tracks: boolean;
   imports: readonly VectorImport[];
   geoPdfs: readonly GeoPdfImport[];

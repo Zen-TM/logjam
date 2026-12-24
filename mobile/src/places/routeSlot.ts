@@ -23,33 +23,47 @@ import {
   IMPORT_TO_PLACE_PROMISE,
   mediaCategory,
   mediaDisplayName,
+  routeMoveConfirm,
   routeSlotDisplaceConfirm as sharedDisplaceConfirm,
   type ConfirmCopy,
   type WaySource,
-  t,
 } from "@logjam/shared";
 import type { MirrorMedia } from "../sync/mirrorStore";
 
 export { IMPORT_TO_PLACE_PROMISE, type WaySource };
 
 /**
- * What a source actually WRITES into the slot. A recorded track is converted
- * into a Route first (the recording is an immutable observation and is never
- * linked), so it writes a route link; an import and a picked file link the
- * media row itself.
+ * What a source actually WRITES into the slot. An import, a recording (its
+ * account file) and a picked file link the media row itself; a route you chose
+ * or drew links the Route row.
  *
  * Both are links. The distinction exists only because the two live in
  * different tables and the swap has to know which one to unlink.
  */
 export function waySourceWrites(source: WaySource): "route" | "media" {
-  return source === "import" || source === "file" ? "media" : "route";
+  return source === "route" || source === "draw" ? "route" : "media";
 }
 
 /**
- * The sentence a recorded track says BEFORE the fact, because what it does is
- * not what its verb sounds like. The import's is shared with Logjam Web.
+ * Whether an import or recording can be offered for a place, as Logjam Web's
+ * `attachableFiles` decides it: on no place, or on this one (shown as done).
+ * Moving it off another place would change what that place's sharees see.
+ * `placeId` is null for a place not made yet.
  */
-export const TRACK_TO_ROUTE_PROMISE = t`A route is created from the recording and linked to the place. The recording itself is left alone.`;
+export function canTakeFile(
+  linkedPlaceId: string | null,
+  placeId: string | null,
+): boolean {
+  return linkedPlaceId === null || linkedPlaceId === placeId;
+}
+
+/** The same for a recording made on this phone, whose `file` is its copy in the
+ *  account, if it has one yet. One too short to attach is never offered. */
+export const offersRecording = (
+  canAttach: boolean,
+  file: { linkedId: string | null } | undefined,
+  placeId: string | null,
+): boolean => canAttach && (!file || canTakeFile(file.linkedId, placeId));
 
 export type RouteSlotOccupant =
   | { kind: "route"; id: string; name: string }
@@ -98,19 +112,25 @@ export function routeSlotOccupant(
  * not chosen a file yet at the moment this is asked, and a sentence that can
  * only sometimes name the replacement is a sentence that reads differently
  * depending on how you got here.
+ *
+ * `movedFrom` is the place an import or recording is being taken off, which is
+ * asked about even when the slot is free.
  */
 export function routeSlotDisplaceConfirm(
   placeName: string,
   occupant: RouteSlotOccupant,
+  movedFrom?: string,
 ): ConfirmCopy | null {
-  if (!occupant) return null;
-  return sharedDisplaceConfirm("gps", placeName, {
+  const incumbent = occupant && {
     kind: occupantKind(occupant),
     name:
       occupant.kind === "route"
         ? occupant.name
         : mediaDisplayName(occupant.media),
-  });
+  };
+  return movedFrom === undefined
+    ? sharedDisplaceConfirm("gps", placeName, incumbent)
+    : routeMoveConfirm("gps", placeName, incumbent, movedFrom);
 }
 
 /**

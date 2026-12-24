@@ -11,7 +11,7 @@
 // files, not routes.
 //
 // PRIVACY: nothing here logs a filename, a route name or a coordinate.
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   ADD_WAY,
   addWayFileRow,
@@ -19,11 +19,14 @@ import {
   addWayNoImports,
   addWayNoTracks,
   formatDistanceM,
+  isWayOnTrip,
   mediaDisplayName,
   MEDIA_SIZE_CAPS,
   routeLengthM,
   routesMatching,
+  routeTripFile,
   TRIP_FORM,
+  type MediaItem,
   type StandaloneFile,
   t,
 } from "@logjam/shared";
@@ -53,7 +56,10 @@ export default function TripWayPicker({
   onPick,
   mode,
   onMode,
+  onTrip,
 }: {
+  /** The trip's files: a way among them is shown but not offered again. */
+  onTrip: readonly MediaItem[];
   mode: TripWayMode;
   onMode: (mode: TripWayMode) => void;
   busy: boolean;
@@ -67,6 +73,29 @@ export default function TripWayPicker({
   const { routes } = useRoutes(true);
   const { files, loaded, error: loadError } = useStandaloneFiles(true);
 
+  // The content of the trip's GPX files, to tell a drawn route's copy from a
+  // namesake's. One that can't be fetched is matched on name and size alone.
+  const [texts, setTexts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (mode !== "routes") return;
+    for (const item of onTrip) {
+      if (item.sourceMediaId || !item.filename.endsWith(".gpx")) continue;
+      void fetch(item.displayUrl)
+        .then(async (response) => {
+          if (!response.ok) return;
+          const text = await response.text();
+          setTexts((prev) => ({ ...prev, [item.id]: text }));
+        })
+        .catch((err: unknown) => console.error(err));
+    }
+  }, [mode, onTrip]);
+  const copies = onTrip.map((item) => ({
+    filename: item.filename,
+    sizeBytes: item.fileSizeBytes,
+    sourceMediaId: item.sourceMediaId,
+    text: texts[item.id],
+  }));
+
   const pickFile = (file: File | undefined) => {
     if (!file) return;
     if (resolveMediaType(file)?.category !== "track") {
@@ -75,6 +104,10 @@ export default function TripWayPicker({
     }
     if (file.size > MEDIA_SIZE_CAPS.track) {
       setFileError(ADD_WAY.copy.tooLarge);
+      return;
+    }
+    if (isWayOnTrip({ filename: file.name, sizeBytes: file.size }, copies)) {
+      setFileError(ADD_WAY.copy.alreadyOnTrip);
       return;
     }
     setFileError(null);
@@ -97,32 +130,48 @@ export default function TripWayPicker({
           {source === "track" ? addWayNoTracks("web") : addWayNoImports("web")}
         </p>
       );
-    return list.map((file: StandaloneFile) => (
-      <Row
-        key={file.id}
-        leading={
-          <IconTile
-            icon={source === "track" ? "track" : "importedFile"}
-            hue={`var(--hue-${source})`}
-          />
-        }
-        title={mediaDisplayName(file)}
-        subtitle={
-          "distanceM" in file.metadata && file.metadata.distanceM !== undefined
-            ? formatDistanceM(file.metadata.distanceM)
-            : undefined
-        }
-        disabled={busy}
-        onOpen={() =>
-          onPick({
-            name: mediaDisplayName(file),
-            load: () => fetchMediaFile(file.id, file.filename),
-            // The API takes a source only from a recording.
-            sourceMediaId: source === "track" ? file.id : undefined,
-          })
-        }
-      />
-    ));
+    return list.map((file: StandaloneFile) => {
+      const here = isWayOnTrip(
+        source === "track"
+          ? { sourceMediaId: file.id }
+          : { filename: file.filename, sizeBytes: file.fileSizeBytes },
+        copies,
+      );
+      return (
+        <Row
+          key={file.id}
+          leading={
+            <IconTile
+              icon={
+                here ? "success" : source === "track" ? "track" : "importedFile"
+              }
+              hue={`var(--hue-${source})`}
+            />
+          }
+          title={mediaDisplayName(file)}
+          subtitle={
+            here
+              ? ADD_WAY.copy.alreadyOnTrip
+              : "distanceM" in file.metadata &&
+                  file.metadata.distanceM !== undefined
+                ? formatDistanceM(file.metadata.distanceM)
+                : undefined
+          }
+          disabled={busy}
+          onOpen={
+            here
+              ? undefined
+              : () =>
+                  onPick({
+                    name: mediaDisplayName(file),
+                    load: () => fetchMediaFile(file.id, file.filename),
+                    // The API takes a source only from a recording.
+                    sourceMediaId: source === "track" ? file.id : undefined,
+                  })
+          }
+        />
+      );
+    });
   };
 
   return (
@@ -191,21 +240,39 @@ export default function TripWayPicker({
               {query ? ADD_WAY.copy.noRouteMatch : ADD_WAY.copy.noRoutes}
             </p>
           ) : (
-            drawn.map((route) => (
-              <Row
-                key={route.id}
-                leading={<IconTile icon="route" hue="var(--hue-route)" />}
-                title={route.name}
-                subtitle={formatDistanceM(routeLengthM(route.points))}
-                disabled={busy}
-                onOpen={() =>
-                  onPick({
-                    name: route.name,
-                    load: async () => routeGpxFile(route),
-                  })
-                }
-              />
-            ))
+            drawn.map((route) => {
+              // The GPX is written out only for a name the trip already has.
+              const here =
+                copies.some((copy) => copy.filename === `${route.name}.gpx`) &&
+                isWayOnTrip(routeTripFile(route), copies);
+              return (
+                <Row
+                  key={route.id}
+                  leading={
+                    <IconTile
+                      icon={here ? "success" : "route"}
+                      hue="var(--hue-route)"
+                    />
+                  }
+                  title={route.name}
+                  subtitle={
+                    here
+                      ? ADD_WAY.copy.alreadyOnTrip
+                      : formatDistanceM(routeLengthM(route.points))
+                  }
+                  disabled={busy}
+                  onOpen={
+                    here
+                      ? undefined
+                      : () =>
+                          onPick({
+                            name: route.name,
+                            load: async () => routeGpxFile(route),
+                          })
+                  }
+                />
+              );
+            })
           )}
         </>
       )}
