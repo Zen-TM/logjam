@@ -125,6 +125,26 @@ export function addedBy(plan: TripPlanView, userId: string) {
   };
 }
 
+/** A plan place or way with its page open, and the page it was opened from
+ *  (a way's linked place), which Back returns to. */
+export type PlanViewed = {
+  kind: "place" | "route";
+  id: string;
+  from?: PlanViewed;
+};
+
+/** What a press on the map's pin or line is of the plan's own; null for the
+ *  user's, which opens as with no plan. */
+export function planPressed(
+  plan: Pick<TripPlanView, "places" | "routes"> | null | undefined,
+  kind: PlanViewed["kind"],
+  id: string | null,
+): PlanViewed | null {
+  const items: readonly { id: string }[] =
+    (kind === "place" ? plan?.places : plan?.routes) ?? [];
+  return id && items.some((item) => item.id === id) ? { kind, id } : null;
+}
+
 /** The box the map fits to when a plan opens, as MapLibre's `fitBounds` takes
  *  it. Padded 10% with a 2 km minimum edge by `placesBounds`, which Logjam GPS
  *  does not share: its `planBbox` frames a place at about 1 km, unpadded. */

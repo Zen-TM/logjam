@@ -21,6 +21,7 @@ import {
   routeArrowStyle,
 } from "./routeArrowStyle";
 import { stopSourcePress } from "./sourcePress";
+import { pressedLine } from "../plans/planMap";
 
 // The zoom floor for saved routes is SAVED_ROUTE_MIN_ZOOM in `@logjam/shared`
 // (`routeArrow.ts`): Logjam Web draws the same routes at the same floor, so the
@@ -97,12 +98,8 @@ export const RoutesLayer = memo(function RoutesLayer({
         onPressRoute &&
         ((event) => {
           stopSourcePress(event);
-          // A plan's line wins over one of the user's own under it.
-          const { features } = event.nativeEvent;
-          const routeId = (
-            features.find((feature) => !feature.properties?.muted) ??
-            features[0]
-          )?.properties?.routeId;
+          const routeId = pressedLine(event.nativeEvent.features)?.properties
+            ?.routeId;
           if (typeof routeId === "string") onPressRoute(routeId);
         })
       }

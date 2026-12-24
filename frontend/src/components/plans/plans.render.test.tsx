@@ -269,6 +269,7 @@ describe("a plan item pressed on the map", () => {
   // leaves the plan's page as it was.
   it("opens its page from whichever view is up, and hands the request back", () => {
     const onViewRequestConsumed = vi.fn();
+    const onOpenItem = vi.fn();
     renderPanel({
       initialView: "people",
       view: {
@@ -291,9 +292,87 @@ describe("a plan item pressed on the map", () => {
       } as typeof plan,
       viewRequest: { kind: "route", id: "r1" },
       onViewRequestConsumed,
+      onOpenItem,
     });
     expect(screen.getByRole("heading", { name: "Exit track" })).toBeTruthy();
     expect(onViewRequestConsumed).toHaveBeenCalled();
+    expect(onOpenItem).toHaveBeenCalled();
+  });
+});
+
+describe("a way's page inside the plan", () => {
+  const view = {
+    ...plan,
+    places: [
+      {
+        kind: "place",
+        id: "pl1",
+        addedBy: null,
+        name: "Linked canyon",
+        altNames: [],
+        latitude: -33,
+        longitude: 150,
+        elevation: null,
+        notes: null,
+        fieldValues: {},
+        setAside: [],
+        media: [],
+        placeTypeId: SYSTEM_PLACE_TYPE_IDS.canyon,
+      },
+    ],
+    routes: [
+      {
+        kind: "route",
+        id: "r1",
+        addedBy: null,
+        placeId: "pl1",
+        name: "Exit track",
+        color: "#000",
+        points: [
+          [150, -33],
+          [150.01, -33],
+        ],
+        anchors: null,
+      },
+    ],
+  } as unknown as typeof plan;
+  const heading = (name: string) => screen.queryByRole("heading", { name });
+  const press = (name: RegExp) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+
+  // Mutation: open only a place from its row, fit the map per caller (the
+  // linked place's row goes without), or drop `from`, and Back lands on the
+  // plan.
+  it("opens from its row, fits the map to what opens, and takes Back from its place", () => {
+    const onOpenItem = vi.fn();
+    const onViewingChange = vi.fn();
+    renderPanel({ initialView: "items", view, onOpenItem, onViewingChange });
+    press(/^Exit track/);
+    expect(heading("Exit track")).toBeTruthy();
+    expect(onOpenItem).toHaveBeenLastCalledWith(view.routes[0]);
+    press(/^Linked canyon/);
+    expect(heading("Linked canyon")).toBeTruthy();
+    expect(onOpenItem).toHaveBeenLastCalledWith(view.places[0]);
+    expect(onViewingChange).toHaveBeenLastCalledWith({
+      kind: "place",
+      id: "pl1",
+      from: { kind: "route", id: "r1" },
+    });
+    press(new RegExp(`^${TRIP_PLAN_PAGE.copy.back}`));
+    expect(heading("Exit track")).toBeTruthy();
+  });
+
+  // Mutation: start from no page whatever `initialViewing` says, and Back from
+  // the user's own pin lands on the plan instead of the page left.
+  it("comes back to the page that was open, without moving the map", () => {
+    const onOpenItem = vi.fn();
+    renderPanel({
+      view,
+      initialViewing: { kind: "route", id: "r1" },
+      onOpenItem,
+    });
+    expect(heading("Exit track")).toBeTruthy();
+    expect(onOpenItem).not.toHaveBeenCalled();
   });
 });
 

@@ -40,6 +40,7 @@ export function PlanPlaceSheet({
   onClose,
   onInfo,
   onTopChange,
+  onBack,
 }: {
   planId: string;
   /** The place shown; null while the sheet is closed. */
@@ -49,6 +50,8 @@ export function PlanPlaceSheet({
   onInfo: (message: string, tone?: "done" | "error") => void;
   /** As `BottomSheet`'s, for a map behind it that keeps the pin clear. */
   onTopChange?: (top: number | null) => void;
+  /** Set when it was opened from a way's sheet, which Back returns to. */
+  onBack?: () => void;
 }) {
   const theme = useTheme();
   const styles = useStyles();
@@ -84,7 +87,7 @@ export function PlanPlaceSheet({
     ? () => {
         if (panel.closable) setSaving(false);
       }
-    : undefined;
+    : onBack;
   // Its photos open from the phone once downloaded, else from their URLs
   // while online (`planFileSource`).
   const files = useMemo(() => (place ? placeFiles(place) : []), [place]);

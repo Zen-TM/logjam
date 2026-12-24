@@ -998,17 +998,26 @@ function Items({
         planId={plan.id}
         place={plan.places.find((each) => each.id === placeId) ?? null}
         online={online}
-        onClose={() => setPlaceId(null)}
+        // Opened from a way's sheet: Back returns there.
+        onBack={wayId ? () => setPlaceId(null) : undefined}
+        onClose={() => {
+          setPlaceId(null);
+          setWayId(null);
+        }}
         onInfo={onInfo}
       />
       <PlanWaySheet
-        route={plan.routes.find((each) => each.id === wayId) ?? null}
+        planId={plan.id}
+        route={
+          placeId
+            ? null
+            : (plan.routes.find((each) => each.id === wayId) ?? null)
+        }
         places={plan.places}
+        online={online}
         onClose={() => setWayId(null)}
-        onOpenPlace={(id) => {
-          setWayId(null);
-          setPlaceId(id);
-        }}
+        onInfo={onInfo}
+        onOpenPlace={setPlaceId}
       />
       {headed && ways > 0 ? (
         <SectionHeader title={copy.itemsWays} count={ways} />

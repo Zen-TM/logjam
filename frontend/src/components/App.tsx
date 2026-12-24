@@ -22,6 +22,7 @@ import {
   litTab,
   isDetailPanel,
   isPlanUnder,
+  unstackForDesk,
   type PageSnapshot,
   type PageStack,
 } from "./sidebar/pageStack";
@@ -162,10 +163,10 @@ import {
 } from "./sidebar/panels/placeVerbMenu";
 import FriendInviteDialog from "./dialogs/FriendInviteDialog";
 import PlansPanel from "./plans/PlansPanel";
-import PlanDetailPanel, { type PlanViewed } from "./plans/PlanDetailPanel";
+import PlanDetailPanel from "./plans/PlanDetailPanel";
 import PlanInvitedPage from "./plans/PlanInvitedPage";
 import PlanInviteLinkDialog from "./plans/PlanInviteLinkDialog";
-import { planBounds } from "./plans/plansModel";
+import { planBounds, planPressed, type PlanViewed } from "./plans/plansModel";
 import { addPlanItem, usePlan, usePlans } from "../plansApi";
 import ConfirmDialog from "./dialogs/ConfirmDialog";
 import {
@@ -422,6 +423,8 @@ function App() {
   // opens it, since the plans list may not know of an invite yet.
   const [planView, setPlanView] = useState<TripPlanPageView>("writeUp");
   const [planInvited, setPlanInvited] = useState(false);
+  // The plan's place or way page that is open, to come back to it.
+  const [planViewing, setPlanViewing] = useState<PlanViewed | null>(null);
 
   // What a phone's Back returns to (`pageStack.ts`). Every way to open a page
   // goes through `setActivePanel` below, so the stack is kept in one place;
@@ -436,10 +439,11 @@ function App() {
   // `popPage` applies a snapshot, but not `popPage` itself: it sets the stored
   // `logsView` during render, and a snapshot's own `shownOnMap` could re-arm
   // this.
-  const pageUnderMap = pageStack[pageStack.length - 1];
   if (!isNarrow && shownOnMap) {
     setShownOnMap(false);
+    const { page: pageUnderMap, under } = unstackForDesk(pageStack);
     if (pageUnderMap) {
+      setPageStack(under);
       setActivePanelRaw(pageUnderMap.panel);
       setSelectedPlaceIDRaw(pageUnderMap.placeId);
       setSelectedTripLogIdRaw(pageUnderMap.tripId);
@@ -447,6 +451,7 @@ function App() {
       setSelectedPlanId(pageUnderMap.planId);
       setPlanView(pageUnderMap.planView);
       setPlanInvited(pageUnderMap.planInvited);
+      setPlanViewing(pageUnderMap.planViewing);
     }
   }
   // A stack under no page (the Map, after a flow or a tool closed one) is
@@ -468,6 +473,7 @@ function App() {
     planId: selectedPlanId,
     planView,
     planInvited,
+    planViewing,
     logsView,
   };
   // The page as it was when the caller started, not as it will be: a caller
@@ -505,6 +511,7 @@ function App() {
     setSelectedPlanId(page.planId);
     setPlanView(page.planView);
     setPlanInvited(page.planInvited);
+    setPlanViewing(page.planViewing);
     setLogsView(page.logsView);
     return true;
   };
@@ -987,6 +994,7 @@ function App() {
       setSelectedPlanId(planId);
       setPlanView(view);
       setPlanInvited(invited);
+      setPlanViewing(null);
       setActivePanel("plan-detail");
     },
     [setActivePanel],
@@ -2524,6 +2532,8 @@ function App() {
                     viewRequest={planViewRequest}
                     onViewRequestConsumed={consumePlanViewRequest}
                     onViewChange={setPlanView}
+                    initialViewing={planViewing}
+                    onViewingChange={setPlanViewing}
                     onPickPoint={startPickingCoords}
                     onDrawRoute={startDrawingRouteForPlan}
                     backLabel={backLabel}
@@ -2700,8 +2710,8 @@ function App() {
             searchOpensGauge={!mapFlowActive}
             routeHover={routeHover}
             selectRoute={(id, at) => {
-              if (planOnMap?.routes.some((route) => route.id === id))
-                return openPlanItem({ kind: "route", id });
+              const planRoute = planPressed(planOnMap, "route", id);
+              if (planRoute) return openPlanItem(planRoute);
               const route = routes.find((r) => r.id === id);
               if (!route) return;
               const way = wayFromRoute(
@@ -2743,8 +2753,8 @@ function App() {
             onDrawPointDelete={routeDraft.deleteAnchorAt}
             onDrawPointInsert={routeDraft.insertAnchorAt}
             selectPlace={(id) => {
-              if (id && planOnMap?.places.some((place) => place.id === id))
-                return openPlanItem({ kind: "place", id });
+              const planPlace = planPressed(planOnMap, "place", id);
+              if (planPlace) return openPlanItem(planPlace);
               const pin = allPlaces.find((each) => each.id === id);
               if (isNarrow && pin) {
                 openPress({

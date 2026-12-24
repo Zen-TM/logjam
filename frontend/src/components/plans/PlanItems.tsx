@@ -80,7 +80,6 @@ export default function PlanItems({
   onSaved,
   add,
   onAdd,
-  onOpen,
   onView,
 }: {
   plan: TripPlanView;
@@ -97,8 +96,6 @@ export default function PlanItems({
     verbs: PlanVerb<PlanItemAddVerbId>[];
   } | null;
   onAdd: (verb: PlanItemAddVerbId) => void;
-  /** Fit the map to it. */
-  onOpen: (item: TripPlanItem) => void;
   /** A place's or way's page, one step inside the plan. */
   onView: (item: TripPlanPlace | TripPlanRoute) => void;
 }) {
@@ -207,7 +204,6 @@ export default function PlanItems({
                 // `download` would be ignored: it goes through downloadFile.
                 onOpen={() => {
                   if (url) return downloadFile(url);
-                  onOpen(item);
                   if (item.kind !== "media") onView(item);
                 }}
                 trailing={

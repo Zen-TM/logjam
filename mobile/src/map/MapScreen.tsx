@@ -109,6 +109,8 @@ import {
 } from "@logjam/shared";
 import {
   isPlanPin,
+  isPlanWay,
+  pressedPinId,
   mutedFeatures,
   planModeReducer,
   planModeStart,
@@ -320,7 +322,7 @@ import { MapLayersSheetHost, type LayerToggleEntry } from "./MapLayersSheet";
 import { createLayersOpen } from "./layersOpen";
 import { MapHoldSheet, type MapHoldRun } from "./MapHoldSheet";
 import { MapPointSheet, type MapPoint, type OwnFix } from "./MapPointSheet";
-import { useKeepPointClear } from "./keepPointClear";
+import { PIN_EASE_MS, useKeepPointClear } from "./keepPointClear";
 import { GaugeSheet } from "../gauges/GaugeSheet";
 import { GaugesLayer } from "../gauges/GaugesLayer";
 import { GridLayer } from "./GridLayer";
@@ -2525,21 +2527,12 @@ export function MapScreen({
         void addToolPoint(lon, lat);
         return;
       }
-      // Two pins on one spot (a copy beside its original): the plan's wins
-      // while a plan is shown, so it can be opened from the map at all.
-      const features = event.nativeEvent.features;
-      const props = (
-        features.find((feature) => {
-          const id = feature.properties?.id;
-          return typeof id === "string" && isPlanPin(planOnMap, id);
-        }) ?? features[0]
-      )?.properties;
       // The OPTIONS sheet, not the detail screen: the same verbs the
       // Places list offers, with "Open place" first (DESIGN.md). Held as an id
       // so an edit made from inside the sheet re-renders it rather than showing
       // a stale copy.
-      const id = props?.id;
-      if (typeof id !== "string") return;
+      const id = pressedPinId(planOnMap, event.nativeEvent.features);
+      if (!id) return;
       if (isPlanPin(planOnMap, id)) setPlanPlaceId(id);
       else setOptionsPlaceId(id);
     },
@@ -2556,7 +2549,7 @@ export function MapScreen({
   const [mapLoaded, setMapLoaded] = useState(false);
   const keepClear = followMode === "off" && mapLoaded;
   const panToClear = (center: [number, number]) =>
-    setCameraStop({ center, duration: 300 });
+    setCameraStop({ center, duration: PIN_EASE_MS });
   const clearTappedSheet = useKeepPointClear(
     mapRef,
     rootRef,
@@ -2888,8 +2881,7 @@ export function MapScreen({
   const pressRoute = useCallback(
     (routeId: string) => {
       if (ignoreMapPress.current) return;
-      if (planRoutes?.some((route) => route.id === routeId))
-        setPlanWayId(routeId);
+      if (isPlanWay(planRoutes, routeId)) setPlanWayId(routeId);
       else setOptionsRouteId(routeId);
     },
     [planRoutes],
@@ -6217,19 +6209,27 @@ export function MapScreen({
         place={planPlace}
         onTopChange={clearPlanPinSheet}
         online={connectivity === "online"}
-        onClose={() => setPlanPlaceId(null)}
+        // Opened from a way's sheet: Back returns there.
+        onBack={planWayId ? () => setPlanPlaceId(null) : undefined}
+        onClose={() => {
+          setPlanPlaceId(null);
+          setPlanWayId(null);
+        }}
         onInfo={(text, tone) => notify(text, tone ?? "done")}
       />
       <PlanWaySheet
+        planId={planOnMap?.id ?? ""}
         route={
-          planOnMap?.routes.find((route) => route.id === planWayId) ?? null
+          planPlace
+            ? null
+            : (planOnMap?.routes.find((route) => route.id === planWayId) ??
+              null)
         }
         places={planOnMap?.places ?? []}
+        online={connectivity === "online"}
         onClose={() => setPlanWayId(null)}
-        onOpenPlace={(id) => {
-          setPlanWayId(null);
-          setPlanPlaceId(id);
-        }}
+        onInfo={(text, tone) => notify(text, tone ?? "done")}
+        onOpenPlace={setPlanPlaceId}
       />
       {/* Tapping a route line opens its VERBS; the stats are a sub-mode one tap
           in (DESIGN.md). No "Show on map" row here — the user is looking at

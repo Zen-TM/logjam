@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   backLabelOf,
   isPlanUnder,
+  unstackForDesk,
   litTab,
   stackAfterOpen,
   type PageSnapshot,
@@ -17,6 +18,7 @@ const at = (panel: PanelId | null, rest: Partial<PageSnapshot> = {}) =>
     planId: null,
     planView: "writeUp",
     planInvited: false,
+    planViewing: null,
     logsView: "logs",
     shownOnMap: false,
     ...rest,
@@ -128,5 +130,17 @@ describe("isPlanUnder", () => {
     expect(isPlanUnder(plan, "measure", false)).toBe(false);
     expect(isPlanUnder(plan, null, false)).toBe(false);
     expect(isPlanUnder([at("place-detail")], "way-detail", true)).toBe(false);
+  });
+});
+
+describe("unstackForDesk", () => {
+  // Mutation: leave the restored page on the stack, and the first Back after
+  // widening a window puts the page up over itself.
+  it("takes the page it restores off the stack", () => {
+    const stack = [at("plans"), at("plan-detail")];
+    expect(unstackForDesk(stack)).toEqual({
+      page: at("plan-detail"),
+      under: [at("plans")],
+    });
   });
 });

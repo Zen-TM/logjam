@@ -37,6 +37,34 @@ export function isPlanPin(
   return plan?.places.some((place) => place.id === id) ?? false;
 }
 
+/** The pin a press meant, of those on one spot (a copy beside its original):
+ *  the plan's wins while a plan is shown, so it can be opened at all. */
+export function pressedPinId(
+  plan: Pick<TripPlanView, "places"> | null,
+  features: readonly GeoJSON.Feature[],
+): string | null {
+  const ids = features
+    .map((feature) => feature.properties?.id)
+    .filter((id): id is string => typeof id === "string");
+  return ids.find((id) => isPlanPin(plan, id)) ?? ids[0] ?? null;
+}
+
+/** As `isPlanPin`, for a line: a plan's way opens its sheet. */
+export function isPlanWay(
+  routes: TripPlanView["routes"] | null | undefined,
+  id: string,
+): boolean {
+  return routes?.some((route) => route.id === id) ?? false;
+}
+
+/** The line a press meant: a plan's wins over one of the user's own (`muted`)
+ *  under it. */
+export function pressedLine<F extends GeoJSON.Feature>(
+  features: readonly F[],
+): F | undefined {
+  return features.find((feature) => !feature.properties?.muted) ?? features[0];
+}
+
 /** What opened plan mode: Show on map's params, replaced on each arrival. */
 export type PlanModeParam =
   { planId: string; nonce: number } | null | undefined;

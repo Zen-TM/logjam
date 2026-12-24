@@ -56,6 +56,9 @@ export async function centreBetween(
   return map.unproject([x, size.height / 2 + down]);
 }
 
+/** How long the screen's `pan` eases for. */
+export const PIN_EASE_MS = 300;
+
 /** The map view as the screen sees it, in dp. */
 export type MapBox = { top: number; width: number; height: number };
 
@@ -110,7 +113,9 @@ export async function panIfHidden({
  * the screen's camera write (`setCameraStop`, which every move must use).
  *
  * With `centreUnder` (a place pin: the screen dp where the top controls end),
- * the first sheet top for a point centres it between the two, in view or not.
+ * the first sheet top for a point centres it between the two, in view or not,
+ * and so does a later one that arrives while the map is still easing there
+ * (it would otherwise cancel the ease with only a lift).
  */
 export function useKeepPointClear(
   mapRef: RefObject<PointProjector | null>,
@@ -130,10 +135,11 @@ export function useKeepPointClear(
   // A sheet that unmounts its content reports no close (`closedSheet`), so the
   // last point's top would otherwise be the next one's.
   if (lng === undefined && sheetTop !== null) setSheetTop(null);
-  // The point already centred: later heights only keep it in view.
+  // The point whose centring has landed: later heights only keep it in view.
   const centred = useRef<string | null>(null);
   useEffect(() => {
     let current = true;
+    let eased: ReturnType<typeof setTimeout> | undefined;
     const point = lng === undefined ? null : `${lng},${lat}`;
     if (point === null) centred.current = null;
     void panIfHidden({
@@ -153,10 +159,12 @@ export function useKeepPointClear(
       isCurrent: () => current,
       upper: centred.current === point ? undefined : centreUnder,
     }).then(() => {
-      if (current && sheetTop !== null) centred.current = point;
+      if (current && sheetTop !== null)
+        eased = setTimeout(() => (centred.current = point), PIN_EASE_MS);
     });
     return () => {
       current = false;
+      clearTimeout(eased);
     };
   }, [enabled, lng, lat, sheetTop, centreUnder, mapRef, viewRef]);
   return useCallback((top: number | null) => setSheetTop(top), []);

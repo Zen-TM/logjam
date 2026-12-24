@@ -5,7 +5,7 @@ import {
   type TripPlanFormView,
   type TripPlanView,
 } from "@logjam/shared";
-import { addedBy, planBounds, planSummary } from "./plansModel";
+import { addedBy, planBounds, planSummary, planPressed } from "./plansModel";
 
 describe("the print summary", () => {
   const user = (username: string) => ({ id: username, username });
@@ -265,5 +265,28 @@ describe("planBounds", () => {
 
   it("is null for a plan with nothing on the map", () => {
     expect(planBounds(plan([], []))).toBeNull();
+  });
+});
+
+describe("planPressed", () => {
+  const plan = {
+    places: [{ id: "p1" }],
+    routes: [{ id: "r1" }],
+  } as Parameters<typeof planPressed>[0];
+
+  // Mutation: return null for a plan's own, or an item for any id, and a press
+  // opens the wrong page.
+  it("is the plan's own place or way, and nothing of the user's", () => {
+    expect(planPressed(plan, "place", "p1")).toEqual({
+      kind: "place",
+      id: "p1",
+    });
+    expect(planPressed(plan, "route", "r1")).toEqual({
+      kind: "route",
+      id: "r1",
+    });
+    expect(planPressed(plan, "place", "mine")).toBeNull();
+    expect(planPressed(plan, "route", "p1")).toBeNull();
+    expect(planPressed(null, "route", "r1")).toBeNull();
   });
 });

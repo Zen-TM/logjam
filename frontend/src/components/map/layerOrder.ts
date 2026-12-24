@@ -118,6 +118,27 @@ export function pressedGaugeId(
     ?.properties?.id;
   return typeof id === "string" ? id : null;
 }
+type Drawn = { properties?: Record<string, unknown> | null };
+
+/** Under an open plan the user's own pins and lines are `muted`, and the
+ *  plan's win. */
+export function ownLast<F extends Drawn>(features: readonly F[]): F[] {
+  return [...features].sort(
+    (a, b) => Number(!!a.properties?.muted) - Number(!!b.properties?.muted),
+  );
+}
+
+/** Whether a press on a track leaves it to a plan's line under the same spot. */
+export function yieldsToPlanLine(
+  track: Drawn | undefined,
+  routes: readonly Drawn[],
+): boolean {
+  return (
+    !!track?.properties?.muted &&
+    routes.some((route) => !route.properties?.muted)
+  );
+}
+
 /**
  * The place a press at `point` picks, or null. A drawn pin or badge under the
  * press wins, the topmost if several; otherwise, of the hit discs it falls in,
@@ -147,13 +168,6 @@ export function pressedPlaceId(
   };
   const idOf = (f: { properties?: Record<string, unknown> | null }) =>
     typeof f.properties?.id === "string" ? f.properties.id : null;
-  // Under an open plan the user's own pins are `muted`, and the plan's win.
-  const ownLast = <F extends { properties?: Record<string, unknown> | null }>(
-    features: F[],
-  ) =>
-    [...features].sort(
-      (a, b) => Number(!!a.properties?.muted) - Number(!!b.properties?.muted),
-    );
   const drawn = ownLast(query(PLACE_MARK_LAYERS)).find(idOf);
   if (drawn) return idOf(drawn);
   // A feature's longitude is its world copy's at 0; project it on the copy

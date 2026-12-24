@@ -28,6 +28,8 @@ import {
   PLACE_PRESS_LAYERS,
   PRESSABLE_LAYERS,
   pressedPlaceId,
+  ownLast,
+  yieldsToPlanLine,
   terrainEntryId,
   terrainKeyOf,
   pressClosedGauge,
@@ -470,9 +472,27 @@ describe("place hit discs", () => {
         ),
       );
     }
-    const yields = source.match(
-      /if \(pressedPlaceId\(map, \[e\.point\.x, e\.point\.y\]\)\) return;/g,
-    );
-    expect(yields).toHaveLength(2);
+    // The yield comes before the handler reads what was pressed.
+    for (const select of ["selectRouteRef", "selectTrackRef"]) {
+      expect(source).toMatch(
+        new RegExp(
+          `if \\(pressedPlaceId\\(map, \\[e\\.point\\.x, e\\.point\\.y\\]\\)\\) return;(?:(?!map\\.on\\(|const on\\w+ = )[\\s\\S])*?${select}\\.current\\(`,
+        ),
+      );
+    }
+  });
+});
+
+describe("a plan's line over one of the user's own", () => {
+  const own = { properties: { id: "own", muted: true } };
+  const plan = { properties: { id: "plan" } };
+
+  // Mutation: take the features in the map's order, or let a muted track keep
+  // its press over a plan's line, and the user's own opens instead.
+  it("wins the press", () => {
+    expect(ownLast([own, plan])[0]).toBe(plan);
+    expect(yieldsToPlanLine(own, [own, plan])).toBe(true);
+    expect(yieldsToPlanLine(own, [own])).toBe(false);
+    expect(yieldsToPlanLine({ properties: {} }, [plan])).toBe(false);
   });
 });

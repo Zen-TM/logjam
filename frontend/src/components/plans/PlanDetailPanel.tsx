@@ -101,6 +101,7 @@ import PlanWayPage from "./PlanWayPage";
 import PlanAddCopyDialog from "./PlanAddCopyDialog";
 import PlanNewPlaceDialog from "./PlanNewPlaceDialog";
 import { useWayImport } from "../sidebar/panels/useWayImport";
+import type { PlanViewed } from "./plansModel";
 import PlanTripLogPlacesDialog from "./PlanTripLogPlacesDialog";
 import type { TPlace, TRoute, TUser } from "../../placeUtils";
 import { addedBy } from "./plansModel";
@@ -110,8 +111,6 @@ import WriteUpBody from "./WriteUpBody";
 import classes from "./plans.module.css";
 
 const copy = TRIP_PLAN_PAGE.copy;
-/** A plan place or way with its page open. */
-export type PlanViewed = { kind: "place" | "route"; id: string };
 const formsCopy = TRIP_PLAN_FORMS.copy;
 
 export default function PlanDetailPanel({
@@ -127,6 +126,8 @@ export default function PlanDetailPanel({
   viewRequest = null,
   onViewRequestConsumed,
   onViewChange,
+  initialViewing = null,
+  onViewingChange,
   onPickPoint,
   onDrawRoute,
   onBack,
@@ -161,6 +162,9 @@ export default function PlanDetailPanel({
   onViewRequestConsumed?: () => void;
   /** The view shown, for coming back to it. */
   onViewChange?: (view: TripPlanPageView) => void;
+  /** The place or way page open, for coming back to it. */
+  initialViewing?: PlanViewed | null;
+  onViewingChange?: (viewing: PlanViewed | null) => void;
   /** The map's pick-a-point flow: `onPicked` hears the point chosen. */
   onPickPoint: (
     onPicked: (latitude: number, longitude: number) => void,
@@ -213,7 +217,7 @@ export default function PlanDetailPanel({
   // A form's page, one step inside the Forms view; and its two dialogs.
   const [openFormId, setOpenFormId] = useState<string | null>(null);
   // A place's or way's page, one step inside the plan.
-  const [viewing, setViewing] = useState<PlanViewed | null>(null);
+  const [viewing, setViewing] = useState<PlanViewed | null>(initialViewing);
   const [requestSeen, setRequestSeen] = useState<PlanViewed | null>(null);
   if (viewRequest !== requestSeen) {
     setRequestSeen(viewRequest);
@@ -240,15 +244,29 @@ export default function PlanDetailPanel({
     setOpenFormId(null);
     focusSoon(`[data-form-id="${lastOpenedForm.current}"] button`);
   };
-  const openItemPage = ({ kind, id }: PlanViewed) => {
-    setViewing({ kind, id });
+  // What opening a place's or way's page does besides showing it, so every
+  // way there fits the map.
+  const arriveAt = ({ kind, id }: PlanViewed) => {
+    const items: readonly TripPlanItem[] =
+      (kind === "place" ? view?.places : view?.routes) ?? [];
+    const item = items.find((each) => each.id === id);
+    if (item) onOpenItem(item);
     focusSoon("header button");
   };
+  const openItemPage = (next: PlanViewed) => {
+    setViewing(next);
+    arriveAt(next);
+  };
+  const closeItemPage = () => {
+    setViewing(viewing?.from ?? null);
+    if (viewing?.from) focusSoon("header button");
+  };
   useEffect(() => {
-    if (!viewRequest) return;
-    focusSoon("header button");
+    if (!viewRequest || !view) return;
+    arriveAt(viewRequest);
     onViewRequestConsumed?.();
   });
+  useEffect(() => onViewingChange?.(viewing), [viewing, onViewingChange]);
   useEffect(() => onViewChange?.(tab), [tab, onViewChange]);
   const openInvite = () => {
     setTab("people");
@@ -265,7 +283,7 @@ export default function PlanDetailPanel({
   const inStep = inviting || viewing != null || openFormId != null;
   useEscape(inStep ? rootRef : null, () => {
     if (inviting) closeInvite();
-    else if (viewing != null) setViewing(null);
+    else if (viewing != null) closeItemPage();
     else closeFormPage();
   });
   const [answering, setAnswering] = useState<string | null>(null);
@@ -677,8 +695,7 @@ export default function PlanDetailPanel({
         onSaved={onOwnChanged}
         add={itemAdd}
         onAdd={(id) => addRunners[id]()}
-        onOpen={onOpenItem}
-        onView={openItemPage}
+        onView={(item) => openItemPage({ kind: item.kind, id: item.id })}
       />
     ),
     forms: tab === "forms" && (
@@ -785,13 +802,15 @@ export default function PlanDetailPanel({
       {inviting ? (
         <PlanInvitePage plan={plan} onBack={closeInvite} onInvited={refetch} />
       ) : viewingPlace ? (
-        <PlanPlacePage place={viewingPlace} onBack={() => setViewing(null)} />
+        <PlanPlacePage place={viewingPlace} onBack={closeItemPage} />
       ) : viewingRoute ? (
         <PlanWayPage
           route={viewingRoute}
           place={plan.places.find((each) => each.id === viewingRoute.placeId)}
-          onOpenPlace={(id) => openItemPage({ kind: "place", id })}
-          onBack={() => setViewing(null)}
+          onOpenPlace={(id) =>
+            openItemPage({ kind: "place", id, from: viewing ?? undefined })
+          }
+          onBack={closeItemPage}
         />
       ) : openForm ? (
         <PlanFormPage

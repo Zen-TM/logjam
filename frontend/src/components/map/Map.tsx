@@ -106,6 +106,8 @@ import {
   pressClosedGauge,
   pressedGaugeId,
   pressedPlaceId,
+  ownLast,
+  yieldsToPlanLine,
   terrainKeyOf,
 } from "./layerOrder";
 import type { PlaceHighlight } from "./placeHighlight";
@@ -2723,11 +2725,7 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
-      // A plan's line wins over one of the user's own under it (`muted`).
-      const id = (
-        e.features?.find((feature) => !feature.properties?.muted) ??
-        e.features?.[0]
-      )?.properties?.id;
+      const id = ownLast(e.features ?? [])[0]?.properties?.id;
       if (typeof id === "string")
         selectRouteRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
     };
@@ -2748,10 +2746,10 @@ function Map({
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
       if (
-        e.features?.[0]?.properties?.muted &&
-        map
-          .queryRenderedFeatures(e.point, { layers: ["routes-hit"] })
-          .some((feature) => !feature.properties.muted)
+        yieldsToPlanLine(
+          e.features?.[0],
+          map.queryRenderedFeatures(e.point, { layers: ["routes-hit"] }),
+        )
       )
         return;
       const id = e.features?.[0]?.properties?.mediaId;
