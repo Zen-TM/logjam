@@ -7,9 +7,35 @@ import {
   GPX_MIME_TYPE,
   mediaCategory,
   routeToGpx,
+  t,
+  type MediaItem,
   type StandaloneFile,
 } from "@logjam/shared";
-import { getMediaDownloadUrls, type TRoute } from "../../placeUtils";
+import {
+  getMediaDownloadUrls,
+  uploadMedia,
+  type TRoute,
+} from "../../placeUtils";
+import { generateThumbnail, resolveMediaType } from "../media/mediaFiles";
+
+/** A track file onto a trip. `sourceMediaId` is the recording it copies,
+ *  where it copies one. */
+export async function uploadTripTrack(
+  tripId: string,
+  file: File,
+  sourceMediaId?: string,
+): Promise<MediaItem> {
+  const resolved = resolveMediaType(file);
+  if (!resolved) throw new Error(t`Unsupported track file.`);
+  return uploadMedia({
+    linkedType: "tripLog",
+    linkedId: tripId,
+    file,
+    mediaType: resolved.mediaType,
+    thumbnail: await generateThumbnail(file, resolved.category),
+    sourceMediaId,
+  });
+}
 
 /** The user's recordings or imports a trip can copy: every route file of that
  *  origin. Unlike a place's slot, a file already on a place is fine, since the

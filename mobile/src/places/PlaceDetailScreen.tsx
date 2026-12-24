@@ -784,6 +784,7 @@ export function PlaceDetailScreen({
         place={place}
         onClose={() => setEditing(false)}
         onSaved={(text) => notify(text, "done")}
+        onDrawRoute={onDrawRoute ? () => onDrawRoute(placeId) : undefined}
       />
 
       <TripEditSheet

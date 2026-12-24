@@ -786,12 +786,9 @@ export default function PlanDetailPanel({
           onVerb={(id) => formRunners(openForm)[id]()}
         />
       ) : (
-        contractSectionKeys(
-          TRIP_PLAN_PAGE,
-          "web",
-          "add",
-          showOnMap != null,
-        ).map((key) => <Fragment key={key}>{sections[key]}</Fragment>)
+        contractSectionKeys(TRIP_PLAN_PAGE, "web", showOnMap != null).map(
+          (key) => <Fragment key={key}>{sections[key]}</Fragment>,
+        )
       )}
 
       {pickingTripPlaces && (

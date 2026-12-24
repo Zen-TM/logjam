@@ -38,6 +38,7 @@ export default function PlaceRouteSection({
   onReloadMedia,
   onDeleteFile,
   onAddWay,
+  addBlockedReason,
   leaveBlockedReason,
 }: {
   place: Pick<TPlace, "id" | "name">;
@@ -54,6 +55,8 @@ export default function PlaceRouteSection({
   onDeleteFile: (file: MediaItem) => void;
   /** Open the Add a way dialog, which its owner draws: a modal is not nested. */
   onAddWay: () => void;
+  /** Why a way can't be added just now: the button stays, saying so. */
+  addBlockedReason?: string;
   /** Why Open way cannot take the user away from where this is shown just
    *  now: it replaces the page, and a form over it goes too. */
   leaveBlockedReason?: string;
@@ -161,6 +164,9 @@ export default function PlaceRouteSection({
             compact
             icon={drawnRoute || track ? "replace" : "add"}
             onClick={onAddWay}
+            {...(addBlockedReason
+              ? { disabled: true, disabledReason: addBlockedReason }
+              : { disabled: false })}
           >
             {drawnRoute || track
               ? ADD_WAY.copy.replaceTitle

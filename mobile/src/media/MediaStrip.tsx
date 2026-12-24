@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -8,12 +8,9 @@ import {
   Text,
   View,
 } from "react-native";
-import * as DocumentPicker from "expo-document-picker";
 import {
   attachSummary,
   categoryHasThumbnail,
-  formatDistance,
-  formatDurationMs,
   mediaCategory,
   type MediaCategory,
   t,
@@ -35,21 +32,11 @@ import {
   deleteMediaLocal,
   type PickedFile,
 } from "../sync/mediaUpload";
-import { attachRecordedTrack } from "../tracks/attachRecordedTrack";
 import type { MirrorMedia } from "../sync/mirrorStore";
 import { ADD_PHOTO_LABEL, PHOTO_SOURCES, pickMedia } from "./pickMedia";
 import { attachBatch } from "./attachBatch";
 import { stripOffers } from "./stripOffers";
-import { routeFileMimeType } from "./routeFileMime";
-import { listTracks, type Track } from "../tracks/tracksDb";
-import {
-  BottomSheet,
-  confirm,
-  Row,
-  SectionHeader,
-  Icon,
-  type Glyph,
-} from "../ui";
+import { BottomSheet, confirm, Row, Icon, type Glyph } from "../ui";
 import { MediaViewer } from "./MediaViewer";
 
 /**
@@ -64,17 +51,13 @@ import { MediaViewer } from "./MediaViewer";
  * eager offline cache. Tapping opens it, long-press deletes after a confirm.
  * Adding queues through the outbox, so every source works with no signal.
  *
- * Sources live in a sheet rather than an Alert: there are five, they need
- * glyphs, one needs a sub-step (which recorded track), and Android's Alert caps
- * at three buttons (a sheet avoids the button count ceiling).
+ * Photo sources live in a sheet rather than an Alert: there are more than
+ * Android's three buttons. A way is added from `AddWaySheet` (`onAddWay`).
  *
- * PRIVACY: a photo is location evidence and a recorded track IS precise
- * location history. Nothing here leaves the device except through the outbox's
+ * PRIVACY: a photo and a route file are location evidence. Nothing here leaves the device except through the outbox's
  * authed upload; the error paths carry no filenames, place names or
  * coordinates. Guard: mobile/src/sentry/scrubEvent.test.ts.
  */
-
-type SourceMode = "sources" | "tracks";
 
 export function MediaStrip({
   kind,
@@ -129,12 +112,10 @@ export function MediaStrip({
    */
   onShowRoute?: (item: MirrorMedia) => void;
   /**
-   * The place route slot's own panel ("Add a way"), owned by the place screen
-   * — a place's slot can be filled five ways, three of which are not media at
-   * all, so this strip does not try to offer them. Given, the add tile opens
-   * that panel instead of this component's own source sheet, and the tile
-   * survives the limit as "Replace". A TRIP has no slot and no limit, passes
-   * nothing, and keeps the two file sources below.
+   * The "Add a way" panel (`AddWaySheet`), owned by the screen: what a
+   * `kind="track"` strip's add tile opens, as most of its sources are not
+   * media at all. A place's one slot keeps the tile past the limit as
+   * "Replace".
    */
   onAddWay?: () => void;
   /** Someone else owns the row: no Add, no press-and-hold delete. */
@@ -143,8 +124,7 @@ export function MediaStrip({
   const theme = useTheme();
   const styles = useStyles();
 
-  const [sourceMode, setSourceMode] = useState<SourceMode | null>(null);
-  const [tracks, setTracks] = useState<Track[] | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   /**
@@ -161,7 +141,7 @@ export function MediaStrip({
   );
   const runAfterSheet = useCallback((job: () => void | Promise<void>) => {
     setPending(() => job);
-    setSourceMode(null);
+    setChoosing(false);
   }, []);
 
   const attach = useCallback(
@@ -191,58 +171,6 @@ export function MediaStrip({
     },
     [attach],
   );
-
-  const pickRouteFile = useCallback(async () => {
-    const result = await DocumentPicker.getDocumentAsync({
-      // Android reports .gpx/.kml inconsistently (often octet-stream), so accept
-      // anything and let the extension decide.
-      type: "*/*",
-      copyToCacheDirectory: true,
-    });
-    if (result.canceled || result.assets.length === 0) return;
-    const asset = result.assets[0];
-    const mimeType = routeFileMimeType(asset.name, asset.mimeType);
-    if (mimeType === null) {
-      onFailed(t`Pick a .gpx or .kml file.`);
-      return;
-    }
-    await attach([{ uri: asset.uri, mimeType, fileName: asset.name }]);
-  }, [attach, onFailed]);
-
-  const attachTrack = useCallback(
-    async (track: Track) => {
-      setBusy(true);
-      try {
-        if (await attachRecordedTrack(linkedType, linkedId, track))
-          onAdded(t`1 route added.`);
-        else onFailed(t`That track has too few points to attach.`);
-      } catch (err) {
-        console.error(err);
-        onFailed(t`That track couldn't be attached.`);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [onAdded, onFailed, linkedId, linkedType],
-  );
-
-  // Loaded when the picker opens, not on mount — most visits never attach.
-  useEffect(() => {
-    if (sourceMode !== "tracks") return;
-    let cancelled = false;
-    listTracks()
-      .then((all) => {
-        if (!cancelled)
-          setTracks(all.filter((track) => track.state === "done"));
-      })
-      .catch((err: unknown) => {
-        console.error(err);
-        if (!cancelled) setTracks([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sourceMode]);
 
   const shown = media.filter((item) => {
     const category = mediaCategory(item.mediaType);
@@ -283,18 +211,16 @@ export function MediaStrip({
               accessibilityLabel={
                 kind !== "track"
                   ? ADD_PHOTO_LABEL
-                  : onAddWay
-                    ? atLimit
-                      ? t`Replace this place's route`
-                      : t`Add a way`
-                    : t`Add a route`
+                  : atLimit
+                    ? t`Replace this place's route`
+                    : t`Add a way`
               }
               accessibilityState={{ busy }}
               // A second batch would run beside the first.
               onPress={() => {
                 if (busy) return;
-                if (onAddWay) onAddWay();
-                else setSourceMode("sources");
+                if (kind === "track") onAddWay?.();
+                else setChoosing(true);
               }}
               style={({ pressed }) => [
                 styles.tile,
@@ -340,21 +266,15 @@ export function MediaStrip({
             <Text style={styles.emptyHint}>
               {limit !== 1
                 ? t`This holds up to ${limit ?? 0} attachments.`
-                : onAddWay
-                  ? t`One route per place.`
-                  : t`One route per place. Press and hold to replace it.`}
+                : t`One route per place.`}
             </Text>
           ) : null}
         </View>
       </ScrollView>
 
       <BottomSheet
-        visible={sourceMode !== null}
-        // The track list is a mode of this sheet, so backing out of it returns
-        // to the source list rather than closing the whole thing.
-        onClose={() =>
-          setSourceMode(sourceMode === "tracks" ? "sources" : null)
-        }
+        visible={choosing}
+        onClose={() => setChoosing(false)}
         onClosed={() => {
           const job = pending;
           if (!job) return;
@@ -367,75 +287,21 @@ export function MediaStrip({
             onFailed(t`Couldn't finish that. Try again.`);
           });
         }}
-        title={
-          sourceMode === "tracks"
-            ? t`Recorded tracks`
-            : kind === "track"
-              ? t`Add a route`
-              : ADD_PHOTO_LABEL
-        }
+        title={ADD_PHOTO_LABEL}
       >
-        {sourceMode === "sources" ? (
-          <View style={styles.sheetBody}>
-            {kind === "media" ? (
-              <>
-                {PHOTO_SOURCES.map((entry) => (
-                  <Row
-                    key={entry.title}
-                    icon={entry.icon}
-                    title={entry.title}
-                    onPress={() =>
-                      runAfterSheet(() => captureFrom(entry.source, entry.kind))
-                    }
-                  />
-                ))}
-              </>
-            ) : (
-              <>
-                <Row
-                  icon="map"
-                  title={t`Attach a route file`}
-                  subtitle={t`A .gpx or .kml from this phone`}
-                  onPress={() => runAfterSheet(pickRouteFile)}
-                />
-                <Row
-                  icon="track"
-                  title={t`Attach a recorded track`}
-                  subtitle={t`A track you recorded in Logjam GPS`}
-                  onPress={() => setSourceMode("tracks")}
-                />
-              </>
-            )}
-            {busy ? <ActivityIndicator color={theme.accent} /> : null}
-          </View>
-        ) : null}
-
-        {sourceMode === "tracks" ? (
-          <View style={styles.sheetBody}>
-            {tracks === null ? (
-              <ActivityIndicator color={theme.accent} />
-            ) : tracks.length === 0 ? (
-              <Text
-                style={styles.emptyHint}
-              >{t`No finished recordings yet. Start one from the map — it will appear here once you stop it.`}</Text>
-            ) : (
-              <>
-                <SectionHeader title={t`${tracks.length} finished`} />
-                {tracks.map((track) => (
-                  <Row
-                    key={track.id}
-                    icon="track"
-                    hue={track.color}
-                    title={track.name}
-                    subtitle={trackSummary(track)}
-                    onPress={() => void attachTrack(track)}
-                  />
-                ))}
-              </>
-            )}
-            {busy ? <ActivityIndicator color={theme.accent} /> : null}
-          </View>
-        ) : null}
+        <View style={styles.sheetBody}>
+          {PHOTO_SOURCES.map((entry) => (
+            <Row
+              key={entry.title}
+              icon={entry.icon}
+              title={entry.title}
+              onPress={() =>
+                runAfterSheet(() => captureFrom(entry.source, entry.kind))
+              }
+            />
+          ))}
+          {busy ? <ActivityIndicator color={theme.accent} /> : null}
+        </View>
       </BottomSheet>
 
       {viewerIndex !== null && shown.length > 0 ? (
@@ -521,10 +387,6 @@ function glyphFor(category: MediaCategory | null): Glyph {
   if (category === "track") return "route";
   if (category === "video") return "video";
   return "photo";
-}
-
-function trackSummary(track: Track): string {
-  return `${formatDistance(track.distanceM)} · ${formatDurationMs(track.durationMs)}`;
 }
 
 const TILE_SIZE = 96;

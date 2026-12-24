@@ -22,6 +22,7 @@ import {
   messageFromError,
   TRIP_PAGE,
   tripTitle,
+  wayFailureMessage,
   type SectionKeysOn,
   t,
 } from "@logjam/shared";
@@ -32,6 +33,7 @@ import { TripWeatherSection } from "../weather/TripWeatherSection";
 import { useFieldDefs } from "../customFields/useFieldDefs";
 import { AttributeTable } from "../customFields/CustomFieldValues";
 import { MediaStrip } from "../media/MediaStrip";
+import { AddWaySheet } from "../places/AddWaySheet";
 import { resolveRouteAttachmentBbox } from "../media/routeAttachmentBbox";
 import { NoteBody } from "../plans/WriteUpBody";
 import { spacing, makeStyles, useTheme, muted } from "../theme";
@@ -86,6 +88,7 @@ export function TripDetailScreen({
 
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [addingWay, setAddingWay] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastNonce = useRef(0);
   const notify = useCallback((text: string, tone: "done" | "error") => {
@@ -209,6 +212,7 @@ export function TripDetailScreen({
           emptyHint={copy.routesEmpty}
           onFailed={(text) => notify(text, "error")}
           onAdded={(text) => notify(text, "done")}
+          onAddWay={() => setAddingWay(true)}
           onShowRoute={(item) => {
             resolveRouteAttachmentBbox({
               mediaId: item.id,
@@ -299,6 +303,27 @@ export function TripDetailScreen({
         existingTypes={distinctTripTypes(allTrips.data ?? [])}
         onClose={() => setEditing(false)}
         onSaved={(text) => notify(text, "done")}
+      />
+
+      <AddWaySheet
+        placeId={null}
+        placeName=""
+        media={[]}
+        forTrip
+        visible={addingWay}
+        onClose={() => setAddingWay(false)}
+        // The trip exists, so a pick is written at once.
+        onStage={(way) => {
+          way
+            .write(current.id)
+            .then(() => notify(t`1 route added.`, "done"))
+            .catch((err: unknown) => {
+              console.error(err);
+              notify(wayFailureMessage(err), "error");
+            });
+        }}
+        onInfo={(text) => notify(text, "done")}
+        onError={(text) => notify(text, "error")}
       />
 
       <Toast message={toast} onDismissed={() => setToast(null)} />

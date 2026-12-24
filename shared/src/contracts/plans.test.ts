@@ -1478,7 +1478,7 @@ describe("a plan's page sections", () => {
     expect(contractSectionKeys(TRIP_PLAN_PAGE, "web")).not.toContain(
       "showOnMap",
     );
-    expect(contractSectionKeys(TRIP_PLAN_PAGE, "web", "add", true)).toContain(
+    expect(contractSectionKeys(TRIP_PLAN_PAGE, "web", true)).toContain(
       "showOnMap",
     );
     expect(contractSectionKeys(TRIP_PLAN_PAGE, "gps")).toContain("showOnMap");

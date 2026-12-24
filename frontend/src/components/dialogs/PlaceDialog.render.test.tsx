@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ADD_WAY,
   PLACE_FORM,
   parseCoordinates,
   PLACE_PAGE,
@@ -19,9 +20,15 @@ import PlaceDialog, {
   type RouteSlotContext,
 } from "./PlaceDialog";
 import { ToastProvider } from "../feedback/ToastProvider";
-import { createPlace, deleteMedia, updatePlace } from "../../placeUtils";
+import {
+  createPlace,
+  deleteMedia,
+  deletePlace,
+  updatePlace,
+  updateRoute,
+} from "../../placeUtils";
 import { ApiError } from "../../errors/ApiError";
-import type { TPlace, TPlaceType } from "../../placeUtils";
+import type { TPlace, TPlaceType, TRoute } from "../../placeUtils";
 
 vi.mock("../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../placeUtils")>()),
@@ -29,6 +36,9 @@ vi.mock("../../placeUtils", async (importOriginal) => ({
   deleteMedia: vi.fn(async () => {}),
   createPlace: vi.fn(async () => ({ id: "new" })),
   updatePlace: vi.fn(async () => ({})),
+  deletePlace: vi.fn(async () => {}),
+  updateRoute: vi.fn(async () => ({})),
+  useStandaloneFiles: () => ({ files: [], loaded: true, error: null }),
 }));
 // The real one needs a file chooser: this one "uploads" (m1, m2, ...) on a
 // press, and reports a slow one on another.
@@ -104,6 +114,21 @@ function place(id: string, name: string): TPlace {
   } as unknown as TPlace;
 }
 
+const WAYS = {
+  routes: [
+    {
+      id: "r1",
+      name: "Synthetic approach",
+      ownerId: "me",
+      placeId: null,
+      points: [],
+    } as unknown as TRoute,
+  ],
+  currentUserId: "me",
+  onRoutesChanged: vi.fn(),
+  onQuotaChanged: vi.fn(),
+};
+
 const OVER_SYDNEY = { west: 151, south: -34, east: 151.4, north: -33.6 };
 
 function dialog(p: TPlace | null, mapView: typeof OVER_SYDNEY | null = null) {
@@ -120,6 +145,7 @@ function dialog(p: TPlace | null, mapView: typeof OVER_SYDNEY | null = null) {
         onCustomFieldDefsChange={() => {}}
         placeTypes={[CANYON]}
         mapView={mapView}
+        newPlaceWays={WAYS}
       />
     </ToastProvider>
   );
@@ -493,5 +519,42 @@ describe("PlaceDialog, saving an edit", () => {
     ).toBeTruthy();
     expect(screen.getByText(PLACE_FORM.copy.nameMissing)).toBeTruthy();
     expect(updatePlace).not.toHaveBeenCalled();
+  });
+});
+
+// A place not yet saved takes a way from the same panel as a saved one, on a
+// draft made only when a way is chosen. Mutation: hand AddWayDialog no
+// `resolvePlaceId`, and the route is linked to no place; make the draft when
+// the panel opens, and opening it creates a place.
+describe("PlaceDialog, adding a way to a new place", () => {
+  const addWay = () => screen.getByRole("button", { name: ADD_WAY.copy.title });
+
+  it("waits for a name and a position", () => {
+    render(dialog(null));
+    expect(addWay().getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("makes the draft at the pick, links the route to it, and Discard takes only the draft", async () => {
+    vi.mocked(createPlace).mockClear();
+    render(dialog(null));
+    fireEvent.change(nameBox(), { target: { value: "Delta Slot" } });
+    fireEvent.change(box(/^Position/), {
+      target: { value: "-33.6290, 150.3156" },
+    });
+    fireEvent.click(addWay());
+    expect(createPlace).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Synthetic approach" }));
+    await waitFor(() =>
+      expect(updateRoute).toHaveBeenCalledWith("r1", { placeId: "new" }),
+    );
+    await waitFor(() => expect(WAYS.onRoutesChanged).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: /discard/i }));
+    await waitFor(() => expect(deletePlace).toHaveBeenCalledWith("new"));
   });
 });

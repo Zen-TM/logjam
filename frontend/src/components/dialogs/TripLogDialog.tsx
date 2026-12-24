@@ -60,7 +60,6 @@ import {
   getTripLog,
   createPlace,
   createCustomField,
-  uploadMedia,
 } from "../../placeUtils";
 import { messageFromError } from "../../errors/messageFromError";
 import { discardUploads } from "./discardUploads";
@@ -73,10 +72,9 @@ import {
   type TripDraftForm,
 } from "../../tripDraft";
 import MediaUpload from "../media/MediaUpload";
-import { generateThumbnail, resolveMediaType } from "../media/mediaFiles";
 import MediaGallery from "../media/MediaGallery";
 import TripWayPicker, { type TripWay } from "./TripWayPicker";
-import { fetchMediaFile } from "./tripWayModel";
+import { fetchMediaFile, uploadTripTrack } from "./tripWayModel";
 import { tripTypeOptions } from "../sidebar/panels/tripTypeIcon";
 import {
   Button,
@@ -767,20 +765,10 @@ function TripLogDialog({
   }
 
   // A track file onto the draft trip (made on the first one), so it can be
-  // taken out again and a Cancel deletes it with the draft. `sourceMediaId` is
-  // the recording it copies, where it copies one.
+  // taken out again and a Cancel deletes it with the draft.
   async function addTrackFile(file: File, sourceMediaId?: string) {
-    const resolved = resolveMediaType(file);
-    if (!resolved) throw new Error(t`Unsupported track file.`);
     const tripId = await ensureLinkedTripId();
-    const item = await uploadMedia({
-      linkedType: "tripLog",
-      linkedId: tripId,
-      file,
-      mediaType: resolved.mediaType,
-      thumbnail: await generateThumbnail(file, resolved.category),
-      sourceMediaId,
-    });
+    const item = await uploadTripTrack(tripId, file, sourceMediaId);
     setMedia((prev) => [...prev, item]);
   }
 
