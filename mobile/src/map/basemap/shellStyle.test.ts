@@ -80,6 +80,44 @@ describe("the NSW style in the shell", () => {
     );
   });
 
+  // Mutation: draw the copies over the wide lines, at full width, or below
+  // z16, and a place with tiles changes; drop them, and a parent has no roads.
+  it("keeps thin roads from z16, hidden under the wide ones", () => {
+    const layers = buildShellStyle(local, "light", theme, true).layers as {
+      id: string;
+      minzoom?: number;
+      maxzoom?: number;
+      filter?: unknown[];
+      paint?: Record<string, unknown>;
+    }[];
+    const originals = layers.filter((l) => !l.id.endsWith(" under"));
+    expect(originals.filter((l) => l.id.startsWith("nsw-"))).toEqual(
+      NSW_STYLE.layers,
+    );
+    const copies = layers.filter((l) => l.id.endsWith(" under"));
+    expect(copies.map((l) => l.id)).toContain(
+      "nsw-RoadAgg_M/Track-Vehicular_1/0 under",
+    );
+    expect(copies.length).toBeGreaterThanOrEqual(16);
+    for (const copy of copies) {
+      expect(copy.minzoom).toBe(16);
+      expect(copy.maxzoom).toBeUndefined();
+      const covers = layers
+        .slice(layers.indexOf(copy) + 1)
+        .filter(
+          (l) =>
+            l.id.startsWith("nsw-RoadAgg_M/") &&
+            l.minzoom === 16 &&
+            !l.id.endsWith(" under") &&
+            l.filter?.[2] === copy.filter![2] &&
+            !l.paint!["line-dasharray"] &&
+            (l.paint!["line-width"] as number) >
+              (copy.paint!["line-width"] as number),
+        );
+      expect(covers, copy.id).not.toEqual([]);
+    }
+  });
+
   // Mutation: keep the symbol layers while the bundled copy is missing: they
   // ask Protomaps for Public Sans, and their tiles fail.
   it("draws only what needs no asset until the bundled copy is there", () => {

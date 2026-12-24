@@ -37,8 +37,13 @@ describe("the NSW tile index", () => {
     expect(held(3)).toEqual([]);
   });
 
-  it("refuses an answer that is not an index", () => {
+  // Mutation: check only the root, and a subtree pointer (2) reads as a tile.
+  it("refuses an answer that is not an index, or a node it does not know", () => {
     expect(() => parseNswTileIndex({ error: "x" })).toThrow();
+    for (const node of [2, [1, 0, 0], null])
+      expect(() =>
+        parseNswTileIndex({ index: [1, [0, node, 0, 0], 0, 0] }),
+      ).toThrow();
   });
 
   // Mutation: stop at the parent, or lose the offset's low bits.
@@ -76,11 +81,15 @@ describe("a missing tile's answer", () => {
   });
 });
 
-const EXTENT = 4096;
+/** NSW's own, so that a child's share of it stays at or over 4096. */
+const EXTENT = 131072;
 type Ring = [number, number][];
 
 /** One feature per geometry type, each a list of parts in parent coordinates. */
-function parentTile(features: { type: 1 | 2 | 3; parts: Ring[] }[]) {
+function parentTile(
+  features: { type: 1 | 2 | 3; parts: Ring[] }[],
+  extent = EXTENT,
+) {
   const zig = (n: number) => ((n << 1) ^ (n >> 31)) >>> 0;
   const tile = new PbfWriter();
   tile.writeMessage(
@@ -123,7 +132,7 @@ function parentTile(features: { type: 1 | 2 | 3; parts: Ring[] }[]) {
       for (let i = 0; i < features.length; i++)
         layer.writeMessage(4, (__, v) => v.writeStringField(1, `f${i}`), null);
       layer.writeMessage(4, (__, v) => v.writeVarintField(5, 7), null);
-      layer.writeVarintField(5, EXTENT);
+      layer.writeVarintField(5, extent);
     },
     null,
   );
@@ -185,11 +194,11 @@ describe("cutTile", () => {
       ),
     );
 
-    // Mutation: swap dx and dy, or keep the parent's extent.
+    // Mutation: swap dx and dy, keep the parent's extent, or keep every
+    // point, so that each child labels its neighbours'.
     it(`shifts and shrinks to the child (dz ${dz})`, () => {
       expect(cut.extent).toBe(size);
       const [points, lines, polygon] = cut.features;
-      // Mutation: keep every point, and each child labels its neighbours'.
       expect(points).toEqual({
         id: 1,
         type: 1,
@@ -226,4 +235,205 @@ describe("cutTile", () => {
       ]);
     });
   }
+
+  // Mutation: drop either axis from the line's clip, or an edge of the box from
+  // the polygon's.
+  it("cuts a polygon on x and y, and a line on y", () => {
+    const cut = read(
+      cutTile(
+        parentTile(
+          [
+            // Over the child's top left and bottom right corners' edges.
+            {
+              type: 3,
+              parts: [
+                [
+                  [-1000, -1000],
+                  [2000, -1000],
+                  [2000, 2000],
+                  [-1000, 2000],
+                ],
+              ],
+            },
+            {
+              type: 3,
+              parts: [
+                [
+                  [2000, 2000],
+                  [6000, 2000],
+                  [6000, 6000],
+                  [2000, 6000],
+                ],
+              ],
+            },
+            {
+              type: 2,
+              parts: [
+                [
+                  [200, -EXTENT],
+                  [200, EXTENT],
+                ],
+              ],
+            },
+          ],
+          8192,
+        ),
+        1,
+        0,
+        0,
+      ),
+    );
+    // Rings start wherever the clip left them.
+    expect(cut.features.map((f) => f.parts)).toEqual([
+      [
+        [
+          [2000, -256],
+          [2000, 2000],
+          [-256, 2000],
+          [-256, -256],
+          [2000, -256],
+        ],
+      ],
+      [
+        [
+          [2000, 2000],
+          [4352, 2000],
+          [4352, 4352],
+          [2000, 4352],
+          [2000, 2000],
+        ],
+      ],
+      [
+        [
+          [200, -256],
+          [200, 4352],
+        ],
+      ],
+    ]);
+  });
+
+  // Mutation: keep the divided extent (dz 13 of 4096 is half a unit), or scale
+  // the coordinates without the offset.
+  it("scales a fine child up to an extent of 4096", () => {
+    // Child (3, 1) at dz 13 starts at (1.5, 0.5) of the parent's grid.
+    const cut = read(
+      cutTile(
+        parentTile(
+          [
+            {
+              type: 2,
+              parts: [
+                [
+                  [0, 1],
+                  [4, 1],
+                ],
+              ],
+            },
+          ],
+          4096,
+        ),
+        13,
+        3,
+        1,
+      ),
+    );
+    expect(cut.extent).toBe(4096);
+    expect(cut.features[0]!.parts).toEqual([
+      [
+        [-256, 4096],
+        [4352, 4096],
+      ],
+    ]);
+  });
+
+  // Mutation: keep an edge's zero-length piece, a repeated point or a ring of
+  // no area.
+  it("leaves no degenerate geometry", () => {
+    // Against the child's box [-256, 4352].
+    const cut = read(
+      cutTile(
+        parentTile(
+          [
+            // Touches the corner only.
+            {
+              type: 2,
+              parts: [
+                [
+                  [-456, -56],
+                  [-56, -456],
+                ],
+              ],
+            },
+            // Stands on the left edge from outside.
+            {
+              type: 3,
+              parts: [
+                [
+                  [-1000, 0],
+                  [-256, 0],
+                  [-256, 200],
+                  [-1000, 200],
+                ],
+              ],
+            },
+            // A repeated point.
+            {
+              type: 2,
+              parts: [
+                [
+                  [2, 2],
+                  [2, 2],
+                  [18, 18],
+                ],
+              ],
+            },
+            {
+              type: 3,
+              parts: [
+                [
+                  [0, 0],
+                  [100, 0],
+                  [100, 0],
+                  [100, 100],
+                ],
+                // A hole keeps its winding.
+                [
+                  [40, 20],
+                  [40, 40],
+                  [60, 20],
+                ],
+              ],
+            },
+          ],
+          8192,
+        ),
+        1,
+        0,
+        0,
+      ),
+    );
+    expect(cut.features.map((f) => f.id)).toEqual([3, 4]);
+    expect(cut.features.map((f) => f.parts)).toEqual([
+      [
+        [
+          [2, 2],
+          [18, 18],
+        ],
+      ],
+      [
+        [
+          [0, 0],
+          [100, 0],
+          [100, 100],
+          [0, 0],
+        ],
+        [
+          [40, 20],
+          [40, 40],
+          [60, 20],
+          [40, 20],
+        ],
+      ],
+    ]);
+  });
 });

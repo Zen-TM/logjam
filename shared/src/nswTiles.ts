@@ -18,10 +18,22 @@ type IndexNode = number | IndexNode[];
 
 export type NswTileIndex = { has(z: number, x: number, y: number): boolean };
 
+/**
+ * ArcGIS also has a 2, a subtree held in another file. NSW's index has none;
+ * one read as a tile would quietly draw an ancestor where there is a tile.
+ */
+function checkNode(node: unknown): void {
+  if (node === 0 || node === 1) return;
+  if (!Array.isArray(node) || node.length !== 4)
+    throw new Error("Unknown tile index node");
+  node.forEach(checkNode);
+}
+
 /** `NSW_STYLE.tileIndexUrl`'s answer: a quadtree, children [NW, NE, SW, SE]. */
 export function parseNswTileIndex(json: unknown): NswTileIndex {
   const root = (json as { index?: unknown } | null)?.index;
   if (!Array.isArray(root)) throw new Error("Not a tile index");
+  checkNode(root);
   return {
     has(z, x, y) {
       let node = root as IndexNode;
@@ -81,15 +93,19 @@ function clipSegment(a: Point, b: Point, { min, max }: Box) {
   return [at(from), at(to)] as const;
 }
 
+const samePoint = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
+
 function clipLine(line: Point[], box: Box): Point[][] {
   const parts: Point[][] = [];
   for (let i = 1; i < line.length; i++) {
     const segment = clipSegment(line[i - 1]!, line[i]!, box);
     if (!segment) continue;
     const [a, b] = segment;
+    // A repeated point, or an edge only touched.
+    if (samePoint(a, b)) continue;
     const last = parts[parts.length - 1];
     const end = last?.[last.length - 1];
-    if (end && end.x === a.x && end.y === a.y) last!.push(b);
+    if (end && samePoint(end, a)) last!.push(b);
     else parts.push([a, b]);
   }
   return parts;
@@ -120,7 +136,16 @@ function clipRing(ring: Point[], { min, max }: Box): Point[] {
     }
     points = next;
   }
-  return points.length < 3 ? [] : [...points, points[0]!];
+  // Cutting through a corner repeats it, and a ring only touching the box
+  // collapses to nothing: MVT allows neither.
+  points = points.filter(
+    (p, i) => !samePoint(p, points[(i + 1) % points.length]!),
+  );
+  const area = points.reduce((sum, p, i) => {
+    const q = points[(i + 1) % points.length]!;
+    return sum + p.x * q.y - q.x * p.y;
+  }, 0);
+  return area === 0 ? [] : [...points, points[0]!];
 }
 
 /** MVT geometry commands: every coordinate relative to the one before. */
@@ -171,7 +196,11 @@ function writeLayer(
   },
   pbf: PbfWriter,
 ) {
-  const extent = layer.extent / 2 ** dz;
+  // The child's share of the parent's grid. Deep down that is too coarse, or
+  // no whole number: then it is scaled up to the usual 4096.
+  const share = layer.extent / 2 ** dz;
+  const extent = share < 4096 || !Number.isInteger(share) ? 4096 : share;
+  const scale = extent / share;
   // Past the tile's edge, so a line's join or a polygon's outline is not seen.
   const box = { min: -extent / 16, max: extent + extent / 16 };
   const keys = new Map<string, number>();
@@ -183,11 +212,12 @@ function writeLayer(
   pbf.writeStringField(1, layer.name);
   for (let i = 0; i < layer.length; i++) {
     const feature = layer.feature(i);
-    const shifted = feature
-      .loadGeometry()
-      .map((part) =>
-        part.map((p) => ({ x: p.x - dx * extent, y: p.y - dy * extent })),
-      );
+    const shifted = feature.loadGeometry().map((part) =>
+      part.map((p) => ({
+        x: Math.round(p.x * scale) - dx * extent,
+        y: Math.round(p.y * scale) - dy * extent,
+      })),
+    );
     const parts =
       feature.type === 1
         ? // A point is one child's alone, or its label is drawn in several.
@@ -222,8 +252,8 @@ function writeLayer(
 
 /**
  * The child `dz` zooms down, `dx` across and `dy` down, cut out of an
- * ancestor's uncompressed MVT. Coordinates keep their scale and the extent
- * shrinks, so nothing is lost. Lines and polygons are cut close to the child:
+ * ancestor's uncompressed MVT. The extent shrinks, or is scaled up to 4096
+ * (`writeLayer`), so nothing is lost. Lines and polygons are cut close to the child:
  * left whole they would overflow MapLibre Native's 16-bit coordinates.
  */
 export function cutTile(
