@@ -25,6 +25,21 @@ export function isHttpUrl(url: string): boolean {
   }
 }
 
+/** A link as typed with no scheme ("example.org/x") made https, else null. */
+function asWebLink(url: string): string | null {
+  if (isHttpUrl(url)) return url;
+  // "name:" is a scheme, "host:8080" is not.
+  if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(url)) return null;
+  try {
+    const link = `https://${url}`;
+    const { hostname, username } = new URL(link);
+    // A username is an email address.
+    return hostname.includes(".") && !username ? link : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The rows a form starts from; an entry that is not a pair of strings is skipped. */
 export function sourceRows(fieldValues: unknown): SourceRow[] {
   const stored = fieldValue(fieldValues, SOURCES_FIELD_KEY);
@@ -153,4 +168,39 @@ export function unionSources(
     )
       merged.push(pair);
   return merged;
+}
+
+/**
+ * Parsed sources cut to what the API takes (`sourceRowsError`'s limits), with
+ * a line for each thing changed that the user would miss: one bad link must
+ * not cost the row its place.
+ */
+export function fitSources(pairs: readonly SourcePair[]): {
+  sources: SourcePair[];
+  warnings: string[];
+} {
+  const warnings: string[] = [];
+  const sources = pairs.flatMap(([label, raw]): SourcePair[] => {
+    const typed = raw.trim();
+    let url = typed && asWebLink(typed);
+    if (url === null) {
+      warnings.push(t`Source link "${typed}" isn't a web address — left empty`);
+      url = "";
+    } else if (url.length > SOURCE_URL_MAX) {
+      warnings.push(
+        t`A source's link is over ${SOURCE_URL_MAX} characters — left empty`,
+      );
+      url = "";
+    }
+    if (label.length > SOURCE_LABEL_MAX) {
+      warnings.push(
+        t`A source's label is over ${SOURCE_LABEL_MAX} characters — cut short`,
+      );
+      label = label.slice(0, SOURCE_LABEL_MAX);
+    }
+    return label || url ? [[label, url]] : [];
+  });
+  if (sources.length > SOURCES_MAX)
+    warnings.push(t`Only the first ${SOURCES_MAX} sources were kept`);
+  return { sources: sources.slice(0, SOURCES_MAX), warnings };
 }

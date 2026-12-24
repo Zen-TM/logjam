@@ -13,6 +13,7 @@ import {
   MEDIA_SIZE_CAPS,
   WAY_IMPORT,
 } from "@logjam/shared";
+import { strToU8, zipSync } from "fflate";
 import { importWayFile } from "./wayImport";
 import { useWayImport } from "./useWayImport";
 
@@ -107,6 +108,39 @@ describe("importWayFile", () => {
   });
 });
 
+// Mutation: upload the picked file as it is, and the API refuses its extension.
+describe("a KMZ and a .json", () => {
+  const stored = () =>
+    (api.uploadMedia.mock.calls[0] as unknown as [{ file: File }])[0];
+
+  it("keeps a KMZ as the KML inside it", async () => {
+    const kml =
+      "<kml><Placemark><LineString><coordinates>150.1,-33.1 150.3,-33.2" +
+      "</coordinates></LineString></Placemark></kml>";
+    const zip = zipSync({ "doc.kml": strToU8(kml) });
+    await importWayFile(new File([new Uint8Array(zip)], "ridge.kmz"));
+    expect(stored()).toMatchObject({
+      displayName: "ridge",
+      mediaType: "application/vnd.google-earth.kml+xml",
+    });
+    expect(stored().file.name).toBe("ridge.kml");
+    expect(await stored().file.text()).toBe(kml);
+  });
+
+  it("names a .json .geojson", async () => {
+    const json = JSON.stringify({
+      type: "LineString",
+      coordinates: [
+        [150.1, -33.1],
+        [150.3, -33.2],
+      ],
+    });
+    await importWayFile(new File([json], "ridge.json"));
+    expect(stored()).toMatchObject({ mediaType: "application/geo+json" });
+    expect(stored().file.name).toBe("ridge.geojson");
+  });
+});
+
 describe("importWayFile limits and failures", () => {
   // Mutation: delete the size check, and a file the API would refuse is read
   // and uploaded first.
@@ -143,7 +177,7 @@ describe("the picker", () => {
     const onImported = vi.fn();
     render(<Harness onImported={onImported} />);
     expect(screen.getByTestId("way-import-input").getAttribute("accept")).toBe(
-      ".gpx,.kml,.geojson",
+      ".gpx,.kml,.kmz,.geojson,.json",
     );
     pick(gpxFile());
     await waitFor(() =>

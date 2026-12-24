@@ -115,6 +115,92 @@ const openPreview = async (text: string, props = {}) => {
 };
 const radio = (name: string) => screen.getByRole("radio", { name });
 
+// A file given to Places' "Import a file". Mutation: drop `pointsAsPlaces`, or
+// say `WAY_IMPORT.saved` for a file of lines only.
+describe("an import from Places", () => {
+  const onNothingSaved = vi.fn();
+  let taken: boolean[] = [];
+  beforeEach(() => {
+    taken = [];
+  });
+  function FromPlaces({ picked }: { picked: File }) {
+    const { input, importFromPlaces } = useWayImport(() => {}, undefined, {
+      placeTypes: TYPES,
+      onPlaceTypesChange: () => {},
+      placeDefs: [],
+      onPlaceDefsChange: () => {},
+      uiPreferences: null,
+      onWaypoints: () => {},
+    });
+    return (
+      <>
+        {input}
+        <button
+          onClick={() => taken.push(importFromPlaces(picked, onNothingSaved))}
+        >
+          give
+        </button>
+      </>
+    );
+  }
+  const give = (picked: File) => {
+    render(<FromPlaces picked={picked} />);
+    fireEvent.click(screen.getByRole("button", { name: "give" }));
+  };
+
+  it("starts the points on Places", async () => {
+    give(file(TWO_TRACKS_AND_CAMPS));
+    await screen.findByRole("heading", { name: "Import this file" });
+    expect(radio("As separate Places").getAttribute("aria-checked")).toBe(
+      "true",
+    );
+  });
+
+  // Mutation: drop either `nothingSaved.current?.()`, or call it on success.
+  it("tells the caller when the file cannot be read", async () => {
+    give(file("not a map", "ridges.gpx"));
+    await waitFor(() => expect(onNothingSaved).toHaveBeenCalledTimes(1));
+    expect(toast.error).toHaveBeenCalled();
+  });
+
+  it("tells the caller when the preview is cancelled", async () => {
+    give(file(TWO_TRACKS_AND_CAMPS));
+    await screen.findByRole("heading", { name: "Import this file" });
+    expect(onNothingSaved).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onNothingSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps quiet when points go on to Places", async () => {
+    give(file(gpx(wpt("Camp", -33.3))));
+    await screen.findByRole("heading", { name: "Import this file" });
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 Place" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Import this file" }),
+      ).toBeNull(),
+    );
+    expect(onNothingSaved).not.toHaveBeenCalled();
+  });
+
+  // Mutation: return nothing from `start`, or true while one is running.
+  it("says a second file was not taken", async () => {
+    give(file(TWO_TRACKS_AND_CAMPS));
+    fireEvent.click(screen.getByRole("button", { name: "give" }));
+    expect(taken).toEqual([true, false]);
+    await screen.findByRole("heading", { name: "Import this file" });
+  });
+
+  it("says a file of lines only went to Ways", async () => {
+    give(file(gpx(track("Ridge A", -33.1))));
+    await waitFor(() =>
+      expect(toast.done).toHaveBeenCalledWith(
+        WAY_IMPORT.savedInWays("Ridge A"),
+      ),
+    );
+  });
+});
+
 describe("the import preview", () => {
   // Mutation: skip `needsImportChoice` and always open the preview, or never.
   it("is not shown for one track and no waypoints", async () => {

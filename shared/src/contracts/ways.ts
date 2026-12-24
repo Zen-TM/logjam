@@ -39,9 +39,19 @@ export const WAY_IMPORT = {
   menu: t`Import GPX, KML or GeoJSON`,
   file: t`Import a file`,
   saved: (name: string) => t`“${name}” is saved under Imports.`,
+  /** `saved` and `savedMany` for an import started from another list, which
+   *  has to say where the lines went. */
+  savedInWays: (name: string) => t`“${name}” is saved in Ways, under Imports.`,
+  savedManyInWays: (count: number) =>
+    plural(
+      count,
+      "# Way is saved in Ways, under Imports.",
+      "# Ways are saved in Ways, under Imports.",
+    ),
   /** An import made straight into a plan, not into the account. */
   addedToPlan: (name: string) => t`“${name}” is in the plan.`,
   failed: t`Couldn't import that file.`,
+  running: t`Another file is still importing. Try again when it finishes.`,
   /** Several Ways saved at once; one is told by name (`saved`). */
   savedMany: (count: number) =>
     plural(
