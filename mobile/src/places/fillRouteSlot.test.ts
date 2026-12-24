@@ -7,12 +7,14 @@ const calls = vi.hoisted(() => ({
   confirm: vi.fn(async () => true),
   deleteMediaLocal: vi.fn(async () => {}),
   linkStandaloneMediaLocal: vi.fn(async () => {}),
+  queuedLinkReplaces: vi.fn(async (): Promise<string | undefined> => undefined),
   updateRouteLocal: vi.fn(async () => {}),
 }));
 vi.mock("../ui", () => ({ confirm: calls.confirm }));
 vi.mock("../sync/mediaUpload", () => ({
   deleteMediaLocal: calls.deleteMediaLocal,
   linkStandaloneMediaLocal: calls.linkStandaloneMediaLocal,
+  queuedLinkReplaces: calls.queuedLinkReplaces,
 }));
 vi.mock("../sync/outbox", () => ({
   updateRouteLocal: calls.updateRouteLocal,
@@ -26,6 +28,7 @@ const file = (origin: MirrorMedia["origin"]) =>
       filename: "old.gpx",
       displayName: null,
       origin,
+      linkedId: "p1",
     } as MirrorMedia,
   }) as const;
 
@@ -115,5 +118,82 @@ describe("fillRouteSlot", () => {
       }),
     ).toBe(false);
     expect(write).not.toHaveBeenCalled();
+  });
+
+  // Mutation: run `prepare` after the removal (or inside `write`), and a
+  // recording that cannot be registered leaves the place with no way.
+  it("displaces nothing when preparing the new way fails", async () => {
+    await expect(
+      fillRouteSlot({
+        placeName: "P",
+        source: "track",
+        occupant: file("import"),
+        prepare: () => Promise.reject(new Error("disk full")),
+        write: async () => {},
+      }),
+    ).rejects.toThrow("disk full");
+    expect(calls.linkStandaloneMediaLocal).not.toHaveBeenCalled();
+  });
+
+  // Mutation: drop the relink, and a link that throws after the old file was
+  // taken off leaves the place with no way.
+  it("puts the old file back when the link throws after its removal", async () => {
+    await expect(
+      fillRouteSlot({
+        placeName: "P",
+        source: "track",
+        occupant: file("import"),
+        write: () => Promise.reject(new Error("x")),
+      }),
+    ).rejects.toThrow("x");
+    expect(calls.linkStandaloneMediaLocal.mock.calls).toEqual([
+      ["m1", null],
+      ["m1", "p1", undefined],
+    ]);
+  });
+
+  // Mutation: relink without the unsent link's `replaces`, and the API refuses
+  // it (409) for the upload still on the place.
+  it("puts the old file back with the upload its unsent link replaces", async () => {
+    calls.queuedLinkReplaces.mockResolvedValueOnce("upload-1");
+    await expect(
+      fillRouteSlot({
+        placeName: "P",
+        source: "file",
+        occupant: file("import"),
+        write: () => Promise.reject(new Error("x")),
+      }),
+    ).rejects.toThrow("x");
+    expect(calls.linkStandaloneMediaLocal).toHaveBeenLastCalledWith(
+      "m1",
+      "p1",
+      "upload-1",
+    );
+  });
+
+  // Mutation: drop `movedFrom` from the confirm, and a file leaves its place
+  // without a word; ask twice, and a taken target gets two confirms.
+  it("asks once before moving a file off another place", async () => {
+    for (const occupant of [null, file("import")]) {
+      vi.clearAllMocks();
+      calls.confirm.mockResolvedValueOnce(false);
+      const write = vi.fn(async () => {});
+      expect(
+        await fillRouteSlot({
+          placeName: "P",
+          source: "import",
+          occupant,
+          movedFrom: "Claustral",
+          write,
+        }),
+      ).toBe(false);
+      expect(calls.confirm).toHaveBeenCalledTimes(1);
+      expect(calls.confirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          confirmBody: expect.stringContaining("Claustral"),
+        }),
+      );
+      expect(write).not.toHaveBeenCalled();
+    }
   });
 });

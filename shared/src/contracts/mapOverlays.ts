@@ -100,6 +100,7 @@ export const MAP_OVERLAY_REFINEMENTS = {
   ways: {
     routes: t`My routes`,
     placeRoutes: t`Place routes`,
+    tripRoutes: t`Trip routes`,
     importedWays: t`Imported ways`,
     tracks: t`Tracks`,
   },

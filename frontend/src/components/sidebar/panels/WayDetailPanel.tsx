@@ -30,6 +30,7 @@ import {
   formatHeight,
   formatHeightRange,
   routeLengthM,
+  recordedFileLabel,
   exportFilename,
   mediaDisplayName,
   routeToGpx,
@@ -124,6 +125,7 @@ export default function WayDetailPanel({
   backLabel = t`Back to Ways`,
   onEdit,
   onCopied,
+  onRenaming,
   onChanged,
   onOpenPlace,
   onLogTrip,
@@ -164,6 +166,8 @@ export default function WayDetailPanel({
    *  half of "save it and remove the share" and the two halves must not be
    *  able to drift apart. */
   onCopied: (copy: TRoute) => void;
+  /** The new name is being written: show it now, not after the refetch. */
+  onRenaming: (name: string) => void;
   onChanged: () => void;
   onOpenPlace: (placeId: string) => void;
   /** Open the trip form with this track in it. The form is App's, as the
@@ -243,6 +247,8 @@ export default function WayDetailPanel({
     recordedMs:
       trackFile.origin === "track" ? trackFile.metadata.durationMs : null,
   };
+
+  const recorded = trackFile ? recordedFileLabel(trackFile) : null;
 
   const owned = !way.shared;
   // WHICH PLACE, from the live row rather than from `way`.
@@ -601,6 +607,8 @@ export default function WayDetailPanel({
           (`e2e/a11y.spec.ts`, "a recording's page"). */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region is the case the rule's own docs exempt */}
       <div className={classes.body} tabIndex={0}>
+        {recorded && <p className={classes.note}>{recorded}</p>}
+
         {/* A file's page hands its figures to `TrackProfiles`, which lists
             them among the ones it reads from the file. */}
         {!trackSource && stats.length > 0 && (
@@ -783,11 +791,19 @@ export default function WayDetailPanel({
           busy={busy}
           onSave={(name) => {
             setRenaming(false);
+            const previous = route ? route.name : mediaDisplayName(file!);
+            onRenaming(name);
             void run(
               () =>
-                route
+                (route
                   ? updateRoute(route.id, { name })
-                  : renameMedia(file!.id, name),
+                  : renameMedia(file!.id, name)
+                ).catch((err: unknown) => {
+                  // Both: offline, the refetch fails too and keeps the rows.
+                  onRenaming(previous);
+                  onChanged();
+                  throw err;
+                }),
               route
                 ? t`Couldn't rename that route.`
                 : t`Couldn't rename that file.`,

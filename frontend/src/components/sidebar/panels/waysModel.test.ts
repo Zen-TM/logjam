@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildWays,
+  liveWay,
+  wayFromRoute,
   wayKindCounts,
   wayMatchesSearch,
   type WayItem,
@@ -341,5 +343,15 @@ describe("wayKindCounts", () => {
       }),
     );
     expect(counts).toEqual({ all: 4, route: 2, track: 1, import: 1 });
+  });
+});
+
+describe("liveWay", () => {
+  // Mutation: return `opened`, the row as it was when the page was opened.
+  it("reads the open way from the list as it is now", () => {
+    const opened = wayFromRoute(route(), ME, new Set());
+    const now = wayFromRoute(route({ name: "Spur" }), ME, new Set());
+    expect(liveWay(opened, [now]).title).toBe("Spur");
+    expect(liveWay(opened, [])).toBe(opened);
   });
 });

@@ -23,23 +23,11 @@ export const PLACE_FORM = {
     // The chosen type's own attributes; `placeAttributesTitle` (the place page's) names them.
     { key: "attributes" },
     { key: "sources" },
-    // Both clients take photos and a route while a place is being made. Logjam
-    // GPS holds the picks until the place is saved; Logjam Web uploads them
-    // against a draft place.
-    {
-      key: "photos",
-      onlyWhenAdding: {
-        on: "gps",
-        gap: t`Logjam GPS edits an existing place's photos on its page, where the picker can run.`,
-      },
-    },
-    {
-      key: "route",
-      onlyWhenAdding: {
-        on: "gps",
-        gap: t`Logjam GPS edits an existing place's route on its page, where the picker can run.`,
-      },
-    },
+    // Both clients take photos and a route, adding and editing. Logjam GPS
+    // holds the photos, and a new place's route, until Save; Logjam Web
+    // uploads them against a draft place.
+    { key: "photos" },
+    { key: "route" },
   ],
   copy: {
     addTitle: t`Add a place`,
@@ -50,10 +38,9 @@ export const PLACE_FORM = {
     saved: t`Place saved.`,
     // Under a photo or a way picked on a new place, until Save queues it.
     stagedHint: t`Added to the place when you save.`,
-    // The way button once one is picked on a place not yet saved.
-    chooseAnotherWay: t`Choose another way`,
     pickFailed: t`Couldn't add that photo or video. Try again.`,
     addedNotAll: t`Place added. Some photos, videos or the route couldn't be added: add them from the place.`,
+    savedNotAll: t`Place saved. Some photos or videos couldn't be added: add them from the place.`,
     saveFailed: t`Couldn't save this place.`,
     fixFields: t`Fix the highlighted fields.`,
 

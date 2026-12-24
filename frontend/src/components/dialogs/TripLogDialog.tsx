@@ -60,7 +60,6 @@ import {
   getTripLog,
   createPlace,
   createCustomField,
-  uploadMedia,
 } from "../../placeUtils";
 import { messageFromError } from "../../errors/messageFromError";
 import { discardUploads } from "./discardUploads";
@@ -73,10 +72,14 @@ import {
   type TripDraftForm,
 } from "../../tripDraft";
 import MediaUpload from "../media/MediaUpload";
-import { generateThumbnail, resolveMediaType } from "../media/mediaFiles";
 import MediaGallery from "../media/MediaGallery";
 import TripWayPicker, { type TripWay } from "./TripWayPicker";
-import { fetchMediaFile } from "./tripWayModel";
+import {
+  fetchMediaFile,
+  tripWayTitle,
+  uploadTripTrack,
+  type TripWayMode,
+} from "./tripWayModel";
 import { tripTypeOptions } from "../sidebar/panels/tripTypeIcon";
 import {
   Button,
@@ -179,7 +182,8 @@ function TripLogDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  /** `saved` is the row an edit answered with. */
+  onSaved: (saved?: TTripLog) => void;
   places: TPlace[];
   // Create-mode default selection (e.g. the place whose detail panel opened the
   // dialog) — seeds the initial multi-selection. Edit mode always uses the
@@ -238,6 +242,7 @@ function TripLogDialog({
   // at once (before that, errors only show after a field is blurred).
   const [showFieldErrors, setShowFieldErrors] = useState(false);
   const [mode, setMode] = useState<"form" | "places" | "way">("form");
+  const [wayMode, setWayMode] = useState<TripWayMode>("sources");
   const [placeSearch, setPlaceSearch] = useState("");
   // A choice a picker refuses (the place or type cap) is that picker's own
   // error, under it, not a toast.
@@ -767,20 +772,10 @@ function TripLogDialog({
   }
 
   // A track file onto the draft trip (made on the first one), so it can be
-  // taken out again and a Cancel deletes it with the draft. `sourceMediaId` is
-  // the recording it copies, where it copies one.
+  // taken out again and a Cancel deletes it with the draft.
   async function addTrackFile(file: File, sourceMediaId?: string) {
-    const resolved = resolveMediaType(file);
-    if (!resolved) throw new Error(t`Unsupported track file.`);
     const tripId = await ensureLinkedTripId();
-    const item = await uploadMedia({
-      linkedType: "tripLog",
-      linkedId: tripId,
-      file,
-      mediaType: resolved.mediaType,
-      thumbnail: await generateThumbnail(file, resolved.category),
-      sourceMediaId,
-    });
+    const item = await uploadTripTrack(tripId, file, sourceMediaId);
     setMedia((prev) => [...prev, item]);
   }
 
@@ -948,6 +943,9 @@ function TripLogDialog({
     setMode("places");
   }
 
+  const backFromWay = () =>
+    wayMode === "sources" ? setMode("form") : setWayMode("sources");
+
   function backToForm() {
     setMode("form");
     setPlacesError(null);
@@ -1107,8 +1105,9 @@ function TripLogDialog({
         );
       }
 
+      let saved: TTripLog | undefined;
       if (tripLog) {
-        await updateTripLog(tripLog.id, {
+        saved = await updateTripLog(tripLog.id, {
           date,
           notes: notes || null,
           customFields,
@@ -1118,7 +1117,7 @@ function TripLogDialog({
         });
       } else if (draftTripId) {
         // A draft was already created to hold uploaded files — persist the form.
-        await updateTripLog(draftTripId, {
+        saved = await updateTripLog(draftTripId, {
           date,
           notes: notes || null,
           customFields,
@@ -1141,7 +1140,7 @@ function TripLogDialog({
       // Only in create mode — in edit mode the slot holds an unrelated create
       // draft that this save says nothing about.
       if (!tripLog) clearTripDraft();
-      onSaved();
+      onSaved(saved);
       toast.done(tripLog ? TRIP_FORM.copy.saved : TRIP_FORM.copy.logged);
       onClose();
     } catch (err) {
@@ -1478,6 +1477,7 @@ function TripLogDialog({
             variant="outline"
             onClick={() => {
               setWayError(null);
+              setWayMode("sources");
               setMode("way");
             }}
             disabled={saving}
@@ -1498,7 +1498,7 @@ function TripLogDialog({
           mode === "places"
             ? t`Places on this trip`
             : mode === "way"
-              ? ADD_WAY.copy.title
+              ? tripWayTitle(wayMode)
               : tripLog
                 ? TRIP_FORM.copy.editTitle
                 : TRIP_FORM.copy.addTitle
@@ -1512,7 +1512,7 @@ function TripLogDialog({
           mode === "places"
             ? backToForm
             : mode === "way"
-              ? () => setMode("form")
+              ? backFromWay
               : closeAndForget
         }
         discard={
@@ -1528,10 +1528,12 @@ function TripLogDialog({
           ) : mode === "way" ? (
             <Button
               icon="back"
-              onClick={() => setMode("form")}
+              onClick={backFromWay}
               disabled={wayBusy}
               disabledReason={t`Adding…`}
-            >{t`Back to the trip`}</Button>
+            >
+              {wayMode === "sources" ? t`Back to the trip` : t`Back`}
+            </Button>
           ) : (
             <>
               <Button
@@ -1554,7 +1556,16 @@ function TripLogDialog({
         }
       >
         {mode === "way" && (
-          <TripWayPicker busy={wayBusy} error={wayError} onPick={addWay} />
+          <TripWayPicker
+            mode={wayMode}
+            onMode={setWayMode}
+            // Nothing is pickable while the trip's files load. Guard:
+            // TripLogDialog.way.test.tsx.
+            busy={wayBusy || mediaLoading || attachingTrack}
+            error={wayError}
+            onTrip={media}
+            onPick={addWay}
+          />
         )}
 
         {mode === "places" && (

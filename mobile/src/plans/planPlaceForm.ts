@@ -3,6 +3,8 @@
 import {
   ITEM_ATTR,
   itemPositionProblem,
+  itemSourcesError,
+  itemWords,
   lengthFromInput,
   newPlaceFromWords,
   PLACE_FORM,
@@ -10,6 +12,7 @@ import {
   validatePlacePayload,
   type ItemWords,
   type TripLogCustomFieldDef,
+  type TripPlanItem,
 } from "@logjam/shared";
 
 import { coerceCustomFields } from "../customFields/fieldValueCoercion";
@@ -18,14 +21,20 @@ import { afterPlanWrite } from "./plansCache";
 
 const blank = (text: string) => text.trim() === "";
 
-/** The banner's sentence for what is wrong with a place's position, elevation
- *  or attributes, or null when it can be sent. The Position field says its own
- *  problem under it, so for that the banner only points there. */
+/** The banner's sentence for what is wrong with a place's position, elevation,
+ *  sources or attributes, or null when it can be sent. The Position and source
+ *  link fields say their own problem under them, so for those the banner only
+ *  points there. `seen` is the place being edited; absent for a new one. */
 export function placeFormProblem(
   values: ItemWords,
   defs: TripLogCustomFieldDef[],
+  seen?: TripPlanItem,
 ): string | null {
-  if (itemPositionProblem(values)) return PLACE_FORM.copy.fixFields;
+  if (
+    itemPositionProblem(values) ||
+    itemSourcesError(values, seen && itemWords(seen))
+  )
+    return PLACE_FORM.copy.fixFields;
   const attrs = Object.fromEntries(
     defs.map((def) => [def.key, values[ITEM_ATTR + def.key] ?? ""]),
   );

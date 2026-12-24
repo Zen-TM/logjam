@@ -14,6 +14,7 @@ import {
   SYNC_PROTOCOL,
   SYNC_PUSH_MAX_OPS,
   tallySyncFailure,
+  TRACK_MIME_TYPES,
   type OutboxEntry,
   type SyncPushOpResult,
   type SyncPushResponse,
@@ -410,11 +411,7 @@ async function flushMediaOps(): Promise<boolean> {
   let firstError: unknown = null;
 
   for (const row of rows) {
-    if (
-      (row.op === "create" || row.op === "link") &&
-      (await isLinkPending(db, row))
-    )
-      continue;
+    if (row.op !== "delete" && (await isLinkPending(db, row))) continue;
 
     await db.runAsync(
       "UPDATE outbox SET state = 'inflight', attempts = attempts + 1 WHERE seq = ?",
@@ -513,8 +510,9 @@ function runMediaOp(row: MediaOpRow & { op: string }): Promise<MediaOpOutcome> {
 
 /** A media create, or a link that moves a file onto a place, must wait for the
  * place (or trip) it points at to fully flush: an outbox row still targeting
- * that id means the row may not exist server-side yet. A link also waits for
- * the file's own upload, since the API cannot move a file it has not seen.
+ * that id means the row may not exist server-side yet. A link, rename, recolour
+ * or reclimb also waits for the file's own upload: the API has no row to change
+ * until then, and its 404 would drop the op.
  *
  * Held while the target's CREATE is parked too, not only while it is queued: a
  * photo sent behind a create that never lands presigns, 404s and parks as an
@@ -522,8 +520,9 @@ function runMediaOp(row: MediaOpRow & { op: string }): Promise<MediaOpOutcome> {
  * the way vanishes without a word. The parked create is the one Sync Issue; its
  * discard takes the held ops with it (`discardParkedOp`), and its Retry lets
  * them go. A parked UPDATE does not hold anything: the row exists. `retrying`
- * counts for the reason `selectFlushBatch` gives its dependents. A link holds
- * for a `blocked` upload the same way: Retry on the upload releases it. */
+ * counts for the reason `selectFlushBatch` gives its dependents. A change to the
+ * file holds for a `blocked` upload the same way: Retry on the upload releases
+ * it. */
 async function isLinkPending(
   db: Awaited<ReturnType<typeof getSyncDb>>,
   row: MediaOpRow & { op: string },
@@ -546,7 +545,7 @@ async function isLinkPending(
     if ((source?.n ?? 0) > 0) return true;
   }
   const targetId = row.op === "link" ? fields.placeId : fields.linkedId;
-  if (row.op === "link") {
+  if (row.op !== "create") {
     const upload = await db.getFirstAsync<{ n: number }>(
       `SELECT COUNT(*) AS n FROM outbox
         WHERE entity = 'media' AND op = 'create' AND entity_id = ?
@@ -556,6 +555,20 @@ async function isLinkPending(
     if ((upload?.n ?? 0) > 0) return true;
   }
   if (!targetId) return false;
+  // A place holds one track, so a link also waits for an owed delete of the
+  // file it takes over from: sent first, it is refused (409) and parks.
+  if (row.op === "link") {
+    const owed = await db.getFirstAsync<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM outbox o JOIN media m ON m.id = o.entity_id
+        WHERE o.entity = 'media' AND o.op = 'delete'
+          AND o.state IN ('queued', 'inflight')
+          AND m.linked_type = 'place' AND m.linked_id = ?
+          AND m.media_type IN (${TRACK_MIME_TYPES.map(() => "?").join(", ")})`,
+      targetId,
+      ...TRACK_MIME_TYPES,
+    );
+    if ((owed?.n ?? 0) > 0) return true;
+  }
   const pending = await db.getFirstAsync<{ n: number }>(
     `SELECT COUNT(*) AS n FROM outbox
       WHERE entity_id = ? AND entity != 'media'

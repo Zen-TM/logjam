@@ -45,7 +45,7 @@ const API_CLIENT_USERS: Entry[] = [
   {
     file: "api/queries.ts",
     gate: "wrapper",
-    why: "the account query is enabled only when not a guest (AppShell `useApiQuery(…, !isGuest)`); notification calls sit behind the `inbox` capability, or come from the inbox refresh, which `shellTriggers` arms only once linked; `recordLanguage` is sent from AppShell only where `languageToSend` (capability `serverPrefs`) says so, which a guest never does",
+    why: "the account query is enabled only when not a guest (AppShell `useApiQuery(…, !isGuest)`); notification calls sit behind the `inbox` capability, or come from the inbox refresh, which `shellTriggers` arms only once linked; `recordLanguage` is sent from AppShell only where `languageToSend` (capability `serverPrefs`) says so, which a guest never does; `updateUsername` is called only from the linked Account screen (a guest gets GuestAccountScreen)",
   },
   {
     file: "api/shares.ts",
@@ -121,11 +121,6 @@ const API_CLIENT_USERS: Entry[] = [
     file: "saved/SavedScreen.tsx",
     gate: "capability",
     why: "`lidarOverlays`, checked in this file",
-  },
-  {
-    file: "screens/AccountScreen.tsx",
-    gate: "linked-only screen",
-    why: "the guest branch returns GuestAccountScreen before any call",
   },
   {
     file: "screens/settings/DisplaySettingsScreen.tsx",
