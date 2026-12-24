@@ -53,7 +53,7 @@
     "eslint": "^10.16.0",
     "globals": "^17.14.0",
     "nodemon": "^3.1.14",
-    "prisma": "^7.10.1",
+    "prisma": "^8.0.1",
     "smtp-server": "^3.21.3",
     "supertest": "^7.0.0",
     "ts-node": "^10.9.2",
