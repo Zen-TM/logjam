@@ -1283,23 +1283,29 @@ function App() {
     placeTypeId: string;
     wayIds: string[];
   } | null>(null);
-  const { openPicker: openWayImportPicker, input: wayImportInput } =
-    useWayImport(
-      () => {
-        refetchStandaloneFiles();
-        refetchCurrentUser();
-      },
-      undefined,
-      {
-        placeTypes,
-        onPlaceTypesChange: setPlaceTypes,
-        placeDefs: placeCustomFieldDefs,
-        onPlaceDefsChange: setPlaceCustomFieldDefs,
-        uiPreferences: currentUser?.uiPreferences,
-        onWaypoints: (places, placeTypeId, wayIds) =>
-          setWaypointImport({ places, placeTypeId, wayIds }),
-      },
-    );
+  const {
+    openPicker: openWayImportPicker,
+    input: wayImportInput,
+    importFile: importWayFile,
+    importRunning: wayImportRunning,
+    importFromPlaces,
+  } = useWayImport(
+    () => {
+      setImportedFromOnboarding(false);
+      refetchStandaloneFiles();
+      refetchCurrentUser();
+    },
+    undefined,
+    {
+      placeTypes,
+      onPlaceTypesChange: setPlaceTypes,
+      placeDefs: placeCustomFieldDefs,
+      onPlaceDefsChange: setPlaceCustomFieldDefs,
+      uiPreferences: currentUser?.uiPreferences,
+      onWaypoints: (places, placeTypeId, wayIds) =>
+        setWaypointImport({ places, placeTypeId, wayIds }),
+    },
+  );
 
   // Surface background data-load errors as toasts. A failure the open panel
   // says in place (Places and Trips on a first load, Settings and Account for
@@ -2630,6 +2636,8 @@ function App() {
               onAddPlace={() => setShowAdd(true)}
               onOpenUnifiedImport={() => setShowUnifiedImport(true)}
               onImportWay={openWayImportPicker}
+              onImportFile={importWayFile}
+              importRunning={wayImportRunning}
               onSharePlaces={(ids) => openSelection(ids, "share")}
               onExportPlaces={(ids) => openSelection(ids, "export")}
               onMakeMap={makeMap}
@@ -3049,6 +3057,15 @@ function App() {
           open={(showUnifiedImport || waypointImport != null) && !pickingCoords}
           waypoints={waypointImport}
           onWaysRemoved={refetchStandaloneFiles}
+          onWayFile={(file) => {
+            // A file that saves nothing puts the user back where they were, so
+            // importedFromOnboarding stays until something is saved.
+            const taken = importFromPlaces(file, () =>
+              setShowUnifiedImport(true),
+            );
+            if (taken) setShowUnifiedImport(false);
+            return taken;
+          }}
           onClose={() => {
             setShowUnifiedImport(false);
             setWaypointImport(null);
@@ -3058,6 +3075,7 @@ function App() {
             importedFromOnboarding
               ? () => {
                   setShowUnifiedImport(false);
+                  setWaypointImport(null);
                   setImportedFromOnboarding(false);
                   setShowOnboarding(true);
                 }

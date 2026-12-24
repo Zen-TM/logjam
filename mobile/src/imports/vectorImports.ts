@@ -10,7 +10,6 @@
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { File } from "expo-file-system";
-import { unzipSync } from "fflate";
 
 import {
   parseVectorImport,
@@ -18,6 +17,7 @@ import {
   IMPORT_ERRORS,
   importContents,
   importDisplayName,
+  kmlFromKmz,
   pickNextTrackColor,
   writeImportFile,
   MEDIA_DISPLAY_NAME_MAX,
@@ -69,61 +69,6 @@ export function randomId(): string {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
-// A KMZ may not expand past what a bare .kml import is allowed to be (Guard:
-// vectorImports.test.ts). The ceiling above is checked against the COMPRESSED
-// file, so without this a 20 MB zip of zeroes inflates to gigabytes — on the
-// one input path an outside party controls, and before any downstream guard
-// (MAX_IMPORT_POSITIONS) gets to run.
-const MAX_KMZ_UNCOMPRESSED_BYTES = MAX_IMPORT_FILE_BYTES;
-
-/**
- * KMZ = zip with a KML inside (canonically doc.kml). Returns the KML text.
- *
- * Takes BYTES, not base64. Reading as bytes avoids per-byte JS decoding loops
- * on Hermes (without a JIT, decoding large strings in JS freezes the UI
- * thread). `new File(uri).bytes()` is native.
- *
- * TWO PASSES, and the first one inflates nothing. A bare `unzipSync(bytes)`
- * eagerly inflates EVERY entry — icons, overlays, and a hostile 10000:1 entry
- * alike — into JS memory before our first line runs. fflate's `filter` is
- * called with the central-directory record before any inflation, and it sizes
- * the output buffer from that same declared `originalSize`, so refusing there
- * is a real cap: a record that lies high is refused, one that lies low
- * truncates into an unparseable KML rather than growing the buffer.
- */
-export function kmlFromKmz(bytes: Uint8Array): {
-  fileName: string;
-  text: string;
-} {
-  const declared: { name: string; originalSize: number }[] = [];
-  try {
-    unzipSync(bytes, {
-      filter: ({ name, originalSize }) => {
-        declared.push({ name, originalSize });
-        return false; // listing pass only
-      },
-    });
-  } catch {
-    throw new Error(IMPORT_ERRORS.unparseable);
-  }
-  const entry =
-    declared.find((e) => e.name.toLowerCase() === "doc.kml") ??
-    declared.find((e) => e.name.toLowerCase().endsWith(".kml"));
-  if (!entry) throw new Error(IMPORT_ERRORS.unparseable);
-  if (entry.originalSize > MAX_KMZ_UNCOMPRESSED_BYTES) {
-    throw new Error(IMPORT_ERRORS.tooLarge);
-  }
-  let entries: Record<string, Uint8Array>;
-  try {
-    entries = unzipSync(bytes, { filter: ({ name }) => name === entry.name });
-  } catch {
-    throw new Error(IMPORT_ERRORS.unparseable);
-  }
-  const inflated = entries[entry.name];
-  if (!inflated) throw new Error(IMPORT_ERRORS.unparseable);
-  return { fileName: entry.name, text: new TextDecoder().decode(inflated) };
 }
 
 /** A picked file, read and parsed, held while the user decides what it becomes. */

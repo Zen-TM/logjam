@@ -40,10 +40,16 @@ export function EmptyState({
   hint,
   icon,
   action,
+  secondary,
 }: {
   title: string;
   hint?: string;
   icon?: Glyph;
+  /** Another way out of the same emptiness, under the first. */
+  secondary?: Pick<
+    ComponentProps<typeof Button>,
+    "label" | "onPress" | "icon" | "variant"
+  >;
   action?: Pick<
     ComponentProps<typeof Button>,
     "label" | "onPress" | "icon" | "variant" | "disabledReason"
@@ -68,6 +74,7 @@ export function EmptyState({
       {action?.disabledReason ? (
         <Text style={styles.hint}>{action.disabledReason}</Text>
       ) : null}
+      {secondary ? <Button {...secondary} /> : null}
     </View>
   );
 }

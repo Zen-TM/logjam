@@ -182,7 +182,6 @@ export function PlanNewPlaceSheet({
             asked={asked}
           />
           <SourceFields
-            capped
             rows={wordSources(values)}
             error={
               sourcesError && {

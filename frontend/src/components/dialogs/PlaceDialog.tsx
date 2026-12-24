@@ -163,6 +163,7 @@ function PlaceDialog({
   const [sourceError, setSourceError] = useState<{
     index: number;
     message: string;
+    field: "label" | "url";
   } | null>(null);
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   // THE TYPE, chosen first. It decides which fields the form below has, so it
@@ -539,6 +540,7 @@ function PlaceDialog({
         setSourceError({
           index: sourcesResult.index,
           message: sourcesResult.error,
+          field: sourcesResult.field,
         });
       }
       if (invalid || "error" in sourcesResult) {

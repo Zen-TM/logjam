@@ -10,12 +10,13 @@ import {
   isImportChoiceAllowed,
   needsImportChoice,
   planImport,
+  plannedPlaceDetails,
   writeImportFile,
   type ImportChoice,
   type ImportFileFormat,
 } from "./importSplit";
 import { IMPORT_PREVIEW } from "./contracts/ways";
-import { defaultPlaceMergePolicy, mergePlace } from "./mergePlace";
+import { mergeAdditions } from "./mergePlace";
 import {
   IMPORT_ERRORS,
   parseGeoJson,
@@ -93,6 +94,18 @@ describe("choosing", () => {
     );
     const split = chooseImport(options, start, "ways", "perTrack");
     expect(split.waypoints).toBe("places");
+  });
+
+  // Mutation that turns it red: ignore `pointsAsPlaces`.
+  it("starts the points on Places for an import begun from Places", () => {
+    expect(defaultImportChoice(options, true)).toEqual({
+      ways: "one",
+      waypoints: "places",
+    });
+    expect(defaultImportChoice(importOptions(contentsOf(1, 0)), true)).toEqual({
+      ways: "one",
+      waypoints: "none",
+    });
   });
 
   it("starts a points-only file on Places", () => {
@@ -318,27 +331,72 @@ describe("planImport names", () => {
   });
 });
 
-// Logjam GPS answers "Same as" by writing nothing, where Logjam Web sends the
-// point to the API's merge. That is the same result only while a point holds
-// nothing `mergePlace` would copy into the Place it matched.
-describe("a planned Place merged into the Place it matches", () => {
-  // Mutation that turns it red: give planImport's places a `notes` or
-  // `altNames` from the file.
-  it("leaves that Place as it was", () => {
-    const [point] = planImport(
-      contentsOf(0, 1),
-      { ways: "none", waypoints: "places" },
-      "f",
-    ).places;
-    // Empty but for what a merge never changes, so anything the point
-    // carried would land.
-    const existing = {
-      name: "Made-up Falls",
-      latitude: -33.4,
-      longitude: 150.4,
-    };
-    expect(mergePlace(existing, point, defaultPlaceMergePolicy([]))).toEqual(
-      mergePlace(existing, {}, defaultPlaceMergePolicy([])),
-    );
+// Logjam GPS's "Same as", which must match the API's merge under its default
+// policy: it adds what the Place lacks and changes nothing it has.
+describe("mergeAdditions", () => {
+  const existing = {
+    name: "Made-up Falls",
+    latitude: -33.4,
+    longitude: 150.4,
+    altNames: ["Pretend Falls"],
+    notes: "Mine",
+    fieldValues: { depth: 4, _sources: [["A", "https://example.com/a"]] },
+  };
+
+  // Mutation that turns it red: take the incoming notes when both have them.
+  it("adds nothing over what the Place holds", () => {
+    expect(
+      mergeAdditions(existing, {
+        notes: "Theirs",
+        altNames: ["Pretend Falls"],
+        fieldValues: { depth: 9 },
+      }),
+    ).toBeNull();
+    expect(mergeAdditions(existing, {})).toBeNull();
+  });
+
+  // Mutation that turns it red: drop the notes branch of mergeAdditions.
+  it("fills what the Place lacks", () => {
+    expect(
+      mergeAdditions(
+        { ...existing, notes: null },
+        {
+          notes: "Theirs",
+          altNames: ["Other"],
+          fieldValues: { _sources: [["B", "https://example.com/b"]] },
+        },
+      ),
+    ).toEqual({
+      notes: "Theirs",
+      altNames: ["Pretend Falls", "Other"],
+      fieldValues: {
+        depth: 4,
+        _sources: [
+          ["A", "https://example.com/a"],
+          ["B", "https://example.com/b"],
+        ],
+      },
+    });
+  });
+});
+
+describe("plannedPlaceDetails", () => {
+  // Mutation that turns it red: keep every field of the file.
+  it("keeps only values an attribute of the type accepts", () => {
+    const defs = [
+      { key: "depth", label: "Depth", type: "integer", min: 1, max: 9 },
+      { key: "rock", label: "Rock", type: "string" },
+    ];
+    expect(
+      plannedPlaceDetails(
+        {
+          name: "x",
+          latitude: 0,
+          longitude: 0,
+          fields: { depth: 40, rock: "granite", other: 1 },
+        },
+        defs,
+      ),
+    ).toEqual({ fieldValues: { rock: "granite" } });
   });
 });

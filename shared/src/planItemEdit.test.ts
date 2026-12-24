@@ -18,10 +18,10 @@ import {
   type ItemWords,
 } from "./planItemEdit.js";
 import {
-  PLAN_SOURCE_LABEL_MAX,
-  PLAN_SOURCE_URL_MAX,
-  PLAN_SOURCES_MAX,
-  planSourcesError,
+  SOURCE_LABEL_MAX,
+  SOURCE_URL_MAX,
+  SOURCES_MAX,
+  sourceRowsError,
 } from "./placeSources.js";
 import { SYSTEM_PLACE_TYPE_IDS } from "./placeTypes.js";
 import { tripPlanAdoptTheirs } from "./tripPlanEdits.js";
@@ -508,12 +508,12 @@ describe("a plan place's sources", () => {
   // Mutation: name the same field for every refusal.
   it("names the field that is wrong", () => {
     const field = (label: string, url: string) =>
-      planSourcesError([{ label, url }])?.field;
-    expect(field("x".repeat(PLAN_SOURCE_LABEL_MAX + 1), "")).toBe("label");
+      sourceRowsError([{ label, url }])?.field;
+    expect(field("x".repeat(SOURCE_LABEL_MAX + 1), "")).toBe("label");
     expect(field("x", "javascript:alert(1)")).toBe("url");
-    expect(
-      field("x", `https://a.example/${"a".repeat(PLAN_SOURCE_URL_MAX)}`),
-    ).toBe("url");
+    expect(field("x", `https://a.example/${"a".repeat(SOURCE_URL_MAX)}`)).toBe(
+      "url",
+    );
   });
 
   // Mutation: drop `sources` from retypePlaceWords.
@@ -540,13 +540,11 @@ describe("a plan place's sources", () => {
     expect(itemSourcesError(opened, opened)).toBeNull();
     expect(itemSourcesError(opened, itemWords(sourced))?.index).toBe(0);
     const many = sourceWords(
-      Array.from({ length: PLAN_SOURCES_MAX + 1 }, () => ({
+      Array.from({ length: SOURCES_MAX + 1 }, () => ({
         label: "x",
         url: "",
       })),
     );
-    expect(itemSourcesError({ ...opened, ...many })?.index).toBe(
-      PLAN_SOURCES_MAX,
-    );
+    expect(itemSourcesError({ ...opened, ...many })?.index).toBe(SOURCES_MAX);
   });
 });

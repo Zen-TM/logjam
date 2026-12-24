@@ -441,6 +441,8 @@ export const DATA_LITERALS: Readonly<
     "File has too many points to import": CODE_ERROR,
     "File is too large to import": CODE_ERROR,
     "Unsupported file type — use GPX, KML, or GeoJSON": CODE_ERROR,
+    "A KMZ is not attachable": CODE_ERROR,
+    "No line found in the file": CODE_ERROR,
   },
   "shared/src/weatherMap.ts": {
     "Weather data by Open-Meteo.com (CC BY 4.0), ECMWF IFS": CREDIT,

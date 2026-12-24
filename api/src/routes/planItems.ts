@@ -15,10 +15,6 @@ import {
   isTripPlanItemNew,
   MEDIA_SIZE_CAPS,
   parseRouteColor,
-  PLAN_SOURCE_LABEL_MAX,
-  PLAN_SOURCE_URL_MAX,
-  PLAN_SOURCES_MAX,
-  planSourcesError,
   parseTripPlanFilePatch,
   parseTripPlanItemAdd,
   parseTripPlanPlacePatch,
@@ -38,6 +34,7 @@ import prisma from "../services/prisma";
 import { accepted, AppError, malformed } from "../middleware/errorHandler";
 import { s3 } from "../services/awsClients";
 import { getParam } from "../lib/getParam";
+import { refuseSources } from "../lib/placeSources";
 import { resolveUser } from "../lib/resolveUser";
 import {
   canChangeItem,
@@ -104,44 +101,6 @@ async function planRow(planId: string, kind: TripPlanItemKind, id: string) {
 }
 
 /**
- * A plan place's `_sources`, the one internal key a member writes: [label,
- * url] pairs within the caps, http(s) links only since other members click
- * them. Null or absent is no sources. Guard: __tests__/planItemSources.test.ts
- * ("takes a place's sources").
- */
-function refuseSources(value: unknown): void {
-  if (value === undefined || value === null) return;
-  if (
-    !Array.isArray(value) ||
-    value.length === 0 ||
-    !value.every(
-      (pair) =>
-        Array.isArray(pair) &&
-        pair.length === 2 &&
-        pair.every((part) => typeof part === "string"),
-    )
-  )
-    throw malformed("sources are a list of [label, url] pairs");
-  if (value.length > PLAN_SOURCES_MAX)
-    throw malformed("sources are over the cap", 413);
-  const rows = (value as [string, string][]).map(([label, url]) => ({
-    label,
-    url,
-  }));
-  // Stored as sent, so capped as sent: planSourcesError measures them trimmed,
-  // as a form stores them.
-  if (
-    rows.some(
-      ({ label, url }) =>
-        label.length > PLAN_SOURCE_LABEL_MAX ||
-        url.length > PLAN_SOURCE_URL_MAX,
-    ) ||
-    planSourcesError(rows)
-  )
-    throw malformed("a source is over its cap or not an http(s) link");
-}
-
-/**
  * A new item is held to the rules an owner's own place or way, or a plan
  * item's edit, is: a place's values against its type's attributes, a way's
  * points as the way tools make them (parsed in shared). A plan holds system
@@ -161,7 +120,7 @@ async function refuseNewItem(input: TripPlanItemAdd): Promise<void> {
     )
   )
     throw malformed("a field isn't one of the type's attributes");
-  refuseSources(place.fieldValues?.[SOURCES_FIELD_KEY]);
+  refuseSources(place.fieldValues);
   const refusal =
     placePayloadRefusal(place, { requireCoords: true, defs }) ??
     validatePlaceTextFields(place);
@@ -475,7 +434,9 @@ async function editPlace(
     )
   )
     throw malformed("a field can't be edited");
-  refuseSources(edit.fieldValues?.[SOURCES_FIELD_KEY]?.to);
+  refuseSources({
+    [SOURCES_FIELD_KEY]: edit.fieldValues?.[SOURCES_FIELD_KEY]?.to,
+  });
   const position = edit.position?.to;
   const payload = {
     name: edit.name?.to,

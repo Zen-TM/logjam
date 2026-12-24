@@ -21,7 +21,7 @@ const CLIENTS: [file: string, uses: string[]][] = [
   ],
   [
     "mobile/src/saved/SavedScreen.tsx",
-    ["WAY_IMPORT.menu", "WAY_IMPORT.file", "WAY_IMPORT.failed"],
+    ["WAY_IMPORT.file", "WAY_IMPORT.failed"],
   ],
   ["mobile/src/imports/saveImport.ts", ["WAY_IMPORT.saved"]],
   ["mobile/src/imports/useImportFlow.tsx", ["WAY_IMPORT.failed"]],

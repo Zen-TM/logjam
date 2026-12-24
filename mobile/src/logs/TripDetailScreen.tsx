@@ -71,7 +71,7 @@ export function TripDetailScreen({
   backLabel: string;
   onOpenPlace: (placeId: string, name: string) => void;
   /** Opens the Map tab framed on this route attachment's extent (resolved
-   *  here, first) — nothing is drawn on the map. */
+   *  here, first). The Trip routes layer draws it. */
   onFocusOnMap: (bbox: [number, number, number, number]) => void;
 }) {
   const theme = useTheme();
@@ -315,7 +315,7 @@ export function TripDetailScreen({
       <AddWaySheet
         placeId={null}
         placeName=""
-        media={[]}
+        media={attachments}
         forTrip
         visible={addingWay}
         onClose={() => setAddingWay(false)}
@@ -326,7 +326,7 @@ export function TripDetailScreen({
             .then(() => notify(t`1 route added.`, "done"))
             .catch((err: unknown) => {
               console.error(err);
-              notify(wayFailureMessage(err), "error");
+              notify(wayFailureMessage(err, ADD_WAY.copy.tripFailed), "error");
             });
         }}
         onInfo={(text) => notify(text, "done")}
