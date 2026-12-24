@@ -882,7 +882,8 @@ export function MapScreen({
   }) => void;
   /**
    * Another app sent a file: bring this screen to the front. A sheet it opens
-   * while covered is invisible and still takes every touch.
+   * while covered is invisible and still takes every touch. Guard:
+   * `imports/failureLabel.test.ts`.
    */
   onIncomingFile: () => void;
   /** The layers sheet's "Import a file": Saved, with the file picker open. */
