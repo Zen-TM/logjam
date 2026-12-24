@@ -120,7 +120,6 @@ vi.mock("../../plansApi", async (importOriginal) => ({
 }));
 vi.mock("../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../placeUtils")>()),
-  useElevationProfile: () => ({ profile: null, loading: false, error: null }),
   getFriends: async () => [
     { id: "u2", username: "bob", friendshipId: "f1" },
     { id: "u5", username: "erin", friendshipId: "f2" },
@@ -253,6 +252,8 @@ function renderPanel(
       currentUser={null}
       onOwnChanged={() => {}}
       onOpenItem={() => {}}
+      addCopyRequest={null}
+      onAddCopyRequestConsumed={() => {}}
       onPickPoint={() => {}}
       onDrawRoute={() => {}}
       onBack={() => {}}
@@ -263,118 +264,6 @@ function renderPanel(
     />,
   );
 }
-
-describe("a plan item pressed on the map", () => {
-  // Mutation: ignore `viewRequest`, and a press on the plan's pin or line
-  // leaves the plan's page as it was.
-  it("opens its page from whichever view is up, and hands the request back", () => {
-    const onViewRequestConsumed = vi.fn();
-    const onOpenItem = vi.fn();
-    renderPanel({
-      initialView: "people",
-      view: {
-        ...plan,
-        routes: [
-          {
-            kind: "route",
-            id: "r1",
-            addedBy: null,
-            placeId: null,
-            name: "Exit track",
-            color: "#000",
-            points: [
-              [150, -33],
-              [150.01, -33],
-            ],
-            anchors: null,
-          },
-        ],
-      } as typeof plan,
-      viewRequest: { kind: "route", id: "r1" },
-      onViewRequestConsumed,
-      onOpenItem,
-    });
-    expect(screen.getByRole("heading", { name: "Exit track" })).toBeTruthy();
-    expect(onViewRequestConsumed).toHaveBeenCalled();
-    expect(onOpenItem).toHaveBeenCalled();
-  });
-});
-
-describe("a way's page inside the plan", () => {
-  const view = {
-    ...plan,
-    places: [
-      {
-        kind: "place",
-        id: "pl1",
-        addedBy: null,
-        name: "Linked canyon",
-        altNames: [],
-        latitude: -33,
-        longitude: 150,
-        elevation: null,
-        notes: null,
-        fieldValues: {},
-        setAside: [],
-        media: [],
-        placeTypeId: SYSTEM_PLACE_TYPE_IDS.canyon,
-      },
-    ],
-    routes: [
-      {
-        kind: "route",
-        id: "r1",
-        addedBy: null,
-        placeId: "pl1",
-        name: "Exit track",
-        color: "#000",
-        points: [
-          [150, -33],
-          [150.01, -33],
-        ],
-        anchors: null,
-      },
-    ],
-  } as unknown as typeof plan;
-  const heading = (name: string) => screen.queryByRole("heading", { name });
-  const press = (name: RegExp) =>
-    fireEvent.click(screen.getByRole("button", { name }));
-
-  // Mutation: open only a place from its row, fit the map per caller (the
-  // linked place's row goes without), or drop `from`, and Back lands on the
-  // plan.
-  it("opens from its row, fits the map to what opens, and takes Back from its place", () => {
-    const onOpenItem = vi.fn();
-    const onViewingChange = vi.fn();
-    renderPanel({ initialView: "items", view, onOpenItem, onViewingChange });
-    press(/^Exit track/);
-    expect(heading("Exit track")).toBeTruthy();
-    expect(onOpenItem).toHaveBeenLastCalledWith(view.routes[0]);
-    press(/^Linked canyon/);
-    expect(heading("Linked canyon")).toBeTruthy();
-    expect(onOpenItem).toHaveBeenLastCalledWith(view.places[0]);
-    expect(onViewingChange).toHaveBeenLastCalledWith({
-      kind: "place",
-      id: "pl1",
-      from: { kind: "route", id: "r1" },
-    });
-    press(new RegExp(`^${TRIP_PLAN_PAGE.copy.back}`));
-    expect(heading("Exit track")).toBeTruthy();
-  });
-
-  // Mutation: start from no page whatever `initialViewing` says, and Back from
-  // the user's own pin lands on the plan instead of the page left.
-  it("comes back to the page that was open, without moving the map", () => {
-    const onOpenItem = vi.fn();
-    renderPanel({
-      view,
-      initialViewing: { kind: "route", id: "r1" },
-      onOpenItem,
-    });
-    expect(heading("Exit track")).toBeTruthy();
-    expect(onOpenItem).not.toHaveBeenCalled();
-  });
-});
 
 describe("the plan's page after a failed write", () => {
   // Mutation: refetch the list after any archive, and one failure is said
@@ -1252,6 +1141,7 @@ describe("Add a place or way stopped halfway", () => {
         routes={[]}
         files={[]}
         user={null}
+        initial={null}
         onAdded={onAdded}
         onClose={() => {}}
       />,
@@ -1417,12 +1307,48 @@ describe("adding what is already in the plan", () => {
         routes={[]}
         files={[]}
         user={null}
+        initial={null}
         onAdded={() => {}}
         onClose={() => {}}
       />,
     );
     expect(screen.getByText("In the plan")).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: "Claustral" })).toBeNull();
+  });
+});
+
+describe("opening Add a place or way on a pressed place", () => {
+  // Mutation: drop the scroll in PlanAddCopyDialog, and a place far down a long
+  // list opens out of sight.
+  it("scrolls that place's row to the centre and keeps it ticked", () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const places = ["a", "b", "c"].map(
+      (id) => ({ id, name: `Place ${id}` }) as TPlace,
+    );
+    render(
+      <PlanAddCopyDialog
+        planId="p1"
+        plan={{ places: [], routes: [], files: [] }}
+        places={places}
+        routes={[]}
+        files={[]}
+        user={null}
+        initial={{ kind: "place", id: "c" }}
+        onAdded={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(scroll).toHaveBeenCalledWith({ block: "center" });
+    const row = scroll.mock.contexts[
+      scroll.mock.contexts.length - 1
+    ] as HTMLElement;
+    expect(row.textContent).toContain("Place c");
+    expect(
+      screen
+        .getByRole("checkbox", { name: "Place c" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    scroll.mockRestore();
   });
 });
 

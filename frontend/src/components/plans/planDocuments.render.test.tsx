@@ -79,6 +79,7 @@ const renderItems = () =>
       onSaved={() => {}}
       add={null}
       onAdd={() => {}}
+      onOpen={() => {}}
       onView={() => {}}
     />,
   );

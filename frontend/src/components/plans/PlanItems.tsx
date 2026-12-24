@@ -21,7 +21,6 @@ import {
   type TripPlanFile,
   type TripPlanItem,
   type TripPlanPlace,
-  type TripPlanRoute,
   type TripPlanView,
   displayUnits,
   t,
@@ -91,6 +90,7 @@ export default function PlanItems({
   onSaved,
   add,
   onAdd,
+  onOpen,
   onView,
 }: {
   plan: TripPlanView;
@@ -107,8 +107,10 @@ export default function PlanItems({
     verbs: PlanVerb<PlanItemAddVerbId>[];
   } | null;
   onAdd: (verb: PlanItemAddVerbId) => void;
-  /** A place's or way's page, one step inside the plan. */
-  onView: (item: TripPlanPlace | TripPlanRoute) => void;
+  /** Fit the map to it. */
+  onOpen: (item: TripPlanItem) => void;
+  /** A place's page, one step inside the plan. */
+  onView: (place: TripPlanPlace) => void;
 }) {
   const toast = useToast();
   const [saving, setSaving] = useState<TripPlanItem | null>(null);
@@ -232,7 +234,8 @@ export default function PlanItems({
                     if (document === "photo") return setViewing(file.id);
                     return saveFile(file);
                   }
-                  if (item.kind !== "media") onView(item);
+                  onOpen(item);
+                  if (item.kind === "place") onView(item);
                 }}
                 trailing={
                   verbs.length > 0 ? (

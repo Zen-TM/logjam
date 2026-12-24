@@ -28,8 +28,6 @@ import {
   PLACE_PRESS_LAYERS,
   PRESSABLE_LAYERS,
   pressedPlaceId,
-  ownLast,
-  yieldsToPlanLine,
   terrainEntryId,
   terrainKeyOf,
   pressClosedGauge,
@@ -410,29 +408,6 @@ describe("place hit discs", () => {
     expect(pressedPlaceId(map, [100, 100])).toBe("badged");
   });
 
-  // Mutation: drop `ownLast`, and of a plan's pin and the user's copy under it
-  // the user's takes the press.
-  it("gives two pins on one spot to the one that is not muted", () => {
-    for (const layer of ["place-circles", "place-hit"]) {
-      const map = {
-        getLayer: () => ({}),
-        queryRenderedFeatures: (_p: unknown, o: { layers: string[] }) =>
-          o.layers.includes(layer)
-            ? [
-                { id: "mine", muted: true },
-                { id: "plan", muted: false },
-              ].map((properties) => ({
-                properties,
-                geometry: { type: "Point", coordinates: [100, 100] },
-              }))
-            : [],
-        project: ([x, y]: [number, number]) => ({ x, y }),
-        unproject: ([x]: [number, number]) => ({ lng: x }),
-      };
-      expect(pressedPlaceId(map, [100, 100])).toBe("plan");
-    }
-  });
-
   // Mutation: project the feature's own longitude, and of two pins either side
   // of the 180th meridian the one on the far copy loses however close it is.
   it("measures a pin across the 180th meridian on the copy pressed", () => {
@@ -472,27 +447,9 @@ describe("place hit discs", () => {
         ),
       );
     }
-    // The yield comes before the handler reads what was pressed.
-    for (const select of ["selectRouteRef", "selectTrackRef"]) {
-      expect(source).toMatch(
-        new RegExp(
-          `if \\(pressedPlaceId\\(map, \\[e\\.point\\.x, e\\.point\\.y\\]\\)\\) return;(?:(?!map\\.on\\(|const on\\w+ = )[\\s\\S])*?${select}\\.current\\(`,
-        ),
-      );
-    }
-  });
-});
-
-describe("a plan's line over one of the user's own", () => {
-  const own = { properties: { id: "own", muted: true } };
-  const plan = { properties: { id: "plan" } };
-
-  // Mutation: take the features in the map's order, or let a muted track keep
-  // its press over a plan's line, and the user's own opens instead.
-  it("wins the press", () => {
-    expect(ownLast([own, plan])[0]).toBe(plan);
-    expect(yieldsToPlanLine(own, [own, plan])).toBe(true);
-    expect(yieldsToPlanLine(own, [own])).toBe(false);
-    expect(yieldsToPlanLine({ properties: {} }, [plan])).toBe(false);
+    const yields = source.match(
+      /if \(pressedPlaceId\(map, \[e\.point\.x, e\.point\.y\]\)\) return;\n\s+const id = e\.features\?\.\[0\]\?\.properties\?\.(id|mediaId);/g,
+    );
+    expect(yields).toHaveLength(2);
   });
 });

@@ -2,7 +2,7 @@
 // they commit, then added one request each, in order, as POST /plans/:id/items
 // takes one thing. A stop halfway says what landed and why it stopped, in the
 // API's words.
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   tripPlanAddKey,
   tripPlanAddPicks,
@@ -14,6 +14,7 @@ import {
   tripPlanAddCopiesLabel,
   tripPlanAddable,
   tripPlanInPlanIds,
+  TRIP_PLAN_ITEM_GROUP,
   TRIP_PLAN_ITEM_GROUPS,
   type TripPlanItemGroup,
   type StandaloneFile,
@@ -55,6 +56,7 @@ export default function PlanAddCopyDialog({
   routes,
   files,
   user,
+  initial,
   startOn = "places",
   onAdded,
   onClose,
@@ -67,7 +69,9 @@ export default function PlanAddCopyDialog({
   routes: TRoute[];
   files: StandaloneFile[];
   user: TUser | null;
-  /** The tab it opens on. */
+  /** Ticked on arrival: the thing pressed on the map. */
+  initial: Ticked | null;
+  /** The tab it opens on when nothing was pressed on the map. */
   startOn?: TripPlanItemGroup;
   onAdded: () => void;
   onClose: () => void;
@@ -75,8 +79,10 @@ export default function PlanAddCopyDialog({
   const toast = useToast();
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  const [tab, setTab] = useState<TripPlanItemGroup>(startOn);
-  const [picked, setPicked] = useState<Ticked[]>([]);
+  const [tab, setTab] = useState<TripPlanItemGroup>(
+    initial ? TRIP_PLAN_ITEM_GROUP[initial.kind] : startOn,
+  );
+  const [picked, setPicked] = useState<Ticked[]>(initial ? [initial] : []);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +148,16 @@ export default function PlanAddCopyDialog({
         ? was.filter((p) => key(p) !== key(pick))
         : [...was, pick],
     );
+
+  // The pressed place sits in a list of every place the user has: bring its
+  // row into view on arrival. After the dialog is shown (this effect is the
+  // parent's, so it runs after the dialog's own layout effect).
+  useEffect(() => {
+    if (!initial) return;
+    formRef.current
+      ?.querySelector(`[data-pick="${CSS.escape(key(initial))}"]`)
+      ?.scrollIntoView({ block: "center" });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- on arrival only
 
   async function submit() {
     if (chosen.length === 0) return setError(copy.nothingTicked);

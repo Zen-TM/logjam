@@ -5,7 +5,7 @@ import {
   type TripPlanFormView,
   type TripPlanView,
 } from "@logjam/shared";
-import { addedBy, planBounds, planSummary, planPressed } from "./plansModel";
+import { addedBy, planBounds, planMapPress, planSummary } from "./plansModel";
 
 describe("the print summary", () => {
   const user = (username: string) => ({ id: username, username });
@@ -246,6 +246,57 @@ describe("what someone going takes or leaves", () => {
   });
 });
 
+describe("a press on the map while a plan is open", () => {
+  const own = {
+    places: [{ id: "p1" }],
+    routes: [
+      { id: "r1", ownerId: "me" },
+      { id: "r2", ownerId: "friend" },
+    ],
+    files: [
+      { id: "f1", linkedPlaceId: null },
+      { id: "f2", linkedPlaceId: "p1" },
+    ],
+    tracks: [
+      { mediaId: "t1", placeId: "p1" },
+      { mediaId: "t2", placeId: "theirs" },
+    ],
+  };
+
+  // Mutation: treat a track press as outside the plan (open its way), and
+  // the way page replaces the plan, its bar and its things. Or send a
+  // place's file to its place: a file of the user's own asks for itself and
+  // brings its photos, and any other track on their place asks for the place.
+  it("asks Add a place or way for the user's own file, or a track's place", () => {
+    expect(planMapPress({ kind: "track", id: "f1" }, own, "me")).toEqual({
+      kind: "media",
+      id: "f1",
+    });
+    expect(planMapPress({ kind: "track", id: "f2" }, own, "me")).toEqual({
+      kind: "media",
+      id: "f2",
+    });
+    expect(planMapPress({ kind: "track", id: "t1" }, own, "me")).toEqual({
+      kind: "place",
+      id: "p1",
+    });
+    expect(planMapPress({ kind: "track", id: "t2" }, own, "me")).toBeNull();
+  });
+
+  // Mutation: drop the owner check, and a friend's route shared with the
+  // user opens an Add a place or way the API refuses.
+  it("asks nothing for the plan's own things or someone else's", () => {
+    expect(planMapPress({ kind: "route", id: "r1" }, own, "me")).toEqual({
+      kind: "route",
+      id: "r1",
+    });
+    expect(planMapPress({ kind: "route", id: "r2" }, own, "me")).toBeNull();
+    expect(
+      planMapPress({ kind: "place", id: "plan-place" }, own, "me"),
+    ).toBeNull();
+  });
+});
+
 describe("planBounds", () => {
   const plan = (
     places: [number, number][],
@@ -277,28 +328,5 @@ describe("planBounds", () => {
 
   it("is null for a plan with nothing on the map", () => {
     expect(planBounds(plan([], []))).toBeNull();
-  });
-});
-
-describe("planPressed", () => {
-  const plan = {
-    places: [{ id: "p1" }],
-    routes: [{ id: "r1" }],
-  } as Parameters<typeof planPressed>[0];
-
-  // Mutation: return null for a plan's own, or an item for any id, and a press
-  // opens the wrong page.
-  it("is the plan's own place or way, and nothing of the user's", () => {
-    expect(planPressed(plan, "place", "p1")).toEqual({
-      kind: "place",
-      id: "p1",
-    });
-    expect(planPressed(plan, "route", "r1")).toEqual({
-      kind: "route",
-      id: "r1",
-    });
-    expect(planPressed(plan, "place", "mine")).toBeNull();
-    expect(planPressed(plan, "route", "p1")).toBeNull();
-    expect(planPressed(null, "route", "r1")).toBeNull();
   });
 });

@@ -183,6 +183,7 @@ describe("adding places and ways", () => {
         routes={[]}
         files={[]}
         user={null}
+        initial={null}
         onAdded={() => {}}
         onClose={() => {}}
       />,

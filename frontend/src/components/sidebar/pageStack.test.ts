@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   backLabelOf,
-  isPlanUnder,
-  unstackForDesk,
+  isPlanShownOnMap,
   litTab,
   stackAfterOpen,
   type PageSnapshot,
@@ -18,7 +17,6 @@ const at = (panel: PanelId | null, rest: Partial<PageSnapshot> = {}) =>
     planId: null,
     planView: "writeUp",
     planInvited: false,
-    planViewing: null,
     logsView: "logs",
     shownOnMap: false,
     ...rest,
@@ -118,29 +116,13 @@ describe("backLabelOf", () => {
   });
 });
 
-describe("isPlanUnder", () => {
-  // Mutation: look only at the top of the stack, and a place opened from a pin
-  // over the plan takes the plan off the map; drop the panel check, and a tool
-  // or a list opened after a plan draws it again.
-  it("keeps the plan under the Map and a detail page opened over it", () => {
-    const plan = [at("plan-detail")];
-    expect(isPlanUnder(plan, null, true)).toBe(true);
-    expect(isPlanUnder(plan, "place-detail", false)).toBe(true);
-    expect(isPlanUnder([...plan, at(null)], "way-detail", false)).toBe(true);
-    expect(isPlanUnder(plan, "measure", false)).toBe(false);
-    expect(isPlanUnder(plan, null, false)).toBe(false);
-    expect(isPlanUnder([at("place-detail")], "way-detail", true)).toBe(false);
-  });
-});
-
-describe("unstackForDesk", () => {
-  // Mutation: leave the restored page on the stack, and the first Back after
-  // widening a window puts the page up over itself.
-  it("takes the page it restores off the stack", () => {
-    const stack = [at("plans"), at("plan-detail")];
-    expect(unstackForDesk(stack)).toEqual({
-      page: at("plan-detail"),
-      under: [at("plans")],
-    });
+describe("isPlanShownOnMap", () => {
+  // Mutation: drop the plan-detail check, and a place shown on the map after a
+  // plan was left under a tool draws the old plan again.
+  it("is true only with the Map held over a plan's page", () => {
+    expect(isPlanShownOnMap([at("plan-detail")], true)).toBe(true);
+    expect(isPlanShownOnMap([at("place-detail")], true)).toBe(false);
+    expect(isPlanShownOnMap([at("plan-detail")], false)).toBe(false);
+    expect(isPlanShownOnMap([], true)).toBe(false);
   });
 });

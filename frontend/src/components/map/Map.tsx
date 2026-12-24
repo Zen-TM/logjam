@@ -107,8 +107,6 @@ import {
   pressClosedGauge,
   pressedGaugeId,
   pressedPlaceId,
-  ownLast,
-  yieldsToPlanLine,
   terrainKeyOf,
 } from "./layerOrder";
 import type { PlaceHighlight } from "./placeHighlight";
@@ -2733,7 +2731,7 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
-      const id = ownLast(e.features ?? [])[0]?.properties?.id;
+      const id = e.features?.[0]?.properties?.id;
       if (typeof id === "string")
         selectRouteRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
     };
@@ -2753,13 +2751,6 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
-      if (
-        yieldsToPlanLine(
-          e.features?.[0],
-          map.queryRenderedFeatures(e.point, { layers: ["routes-hit"] }),
-        )
-      )
-        return;
       const id = e.features?.[0]?.properties?.mediaId;
       if (typeof id === "string")
         selectTrackRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
