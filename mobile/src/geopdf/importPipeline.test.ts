@@ -47,6 +47,7 @@ vi.mock("../imports/vectorImports", () => ({
   randomId: () => `id-${++ids.next}`,
 }));
 vi.mock("../imports/stagedFile", () => ({
+  FileTooLargeError: class extends Error {},
   stageIncomingFile: vi.fn(async ({ uri }: { uri: string }) => ({
     uri,
     scratch: null,

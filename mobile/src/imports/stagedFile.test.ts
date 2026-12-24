@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  FileTooLargeError,
   fileSizeBytes,
   stageIncomingFile,
   withIncomingFile,
@@ -69,8 +70,9 @@ beforeEach(() => {
 describe("stageIncomingFile", () => {
   it("refuses an oversized content:// file BEFORE copying it", async () => {
     getInfoAsync.mockResolvedValue({ exists: true, size: 900 * MB });
-    await expect(stage("content://provider/big.pdf")).rejects.toThrow(
-      "too big",
+    // Named, so its caller can say why: a message is never shown.
+    await expect(stage("content://provider/big.pdf")).rejects.toBeInstanceOf(
+      FileTooLargeError,
     );
     expect(copyIncomingFile).not.toHaveBeenCalled();
   });
