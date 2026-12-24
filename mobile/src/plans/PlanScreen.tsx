@@ -129,6 +129,7 @@ import { PlanAddMenu } from "./PlanAddMenu";
 import { planAddMenuView, type PlanAddMenuView } from "./planAddMenuUtils";
 import { PlanNewPlaceSheet } from "./PlanNewPlaceSheet";
 import { PlanPlaceSheet } from "./PlanPlaceSheet";
+import { PlanWaySheet } from "./PlanWaySheet";
 import { planBbox } from "./planMap";
 import { itemTitle, PlanItemSheet } from "./PlanItemSheet";
 import { PlanOptionsSheet } from "./PlanOptionsSheet";
@@ -992,6 +993,7 @@ function Items({
     );
   const { assetHue } = useHues();
   const [placeId, setPlaceId] = useState<string | null>(null);
+  const [wayId, setWayId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<ViewerMedia[] | null>(null);
   // A downloaded file opens from the phone; one that isn't, from its URL
   // while online (`planFileSource`).
@@ -1065,8 +1067,30 @@ function Items({
         planId={plan.id}
         place={plan.places.find((each) => each.id === placeId) ?? null}
         online={online}
-        onClose={() => setPlaceId(null)}
+        // Opened from a way's sheet: Back returns there.
+        onBack={
+          plan.routes.some((each) => each.id === wayId)
+            ? () => setPlaceId(null)
+            : undefined
+        }
+        onClose={() => {
+          setPlaceId(null);
+          setWayId(null);
+        }}
         onInfo={onInfo}
+      />
+      <PlanWaySheet
+        planId={plan.id}
+        route={
+          plan.places.some((each) => each.id === placeId)
+            ? null
+            : (plan.routes.find((each) => each.id === wayId) ?? null)
+        }
+        places={plan.places}
+        online={online}
+        onClose={() => setWayId(null)}
+        onInfo={onInfo}
+        onOpenPlace={setPlaceId}
       />
       {headed && ways > 0 ? (
         <SectionHeader title={copy.itemsWays} count={ways} />
@@ -1080,8 +1104,7 @@ function Items({
           // Its actions all need a connection.
           subtitle={subtitle(addedBy(route), false)}
           right={menu(route)}
-          // A row on the card colour answers a press; its ⋯ is its only verb.
-          onPress={menu(route) ? () => setMenuItem(route) : undefined}
+          onPress={() => setWayId(route.id)}
         />
       ))}
       {wayFiles.map((file) => (
