@@ -59,6 +59,7 @@ import {
   reviewChoiceOf,
   saveImport,
   undoImport,
+  undoResultText,
   type ImportResult,
   type PlaceDecision,
   type ReviewChoice,
@@ -106,12 +107,12 @@ export function useImportFlow({
     (result: ImportResult) => {
       const first = result.ways[0];
       let action: ToastAction | undefined;
-      if (result.placeIds.length > 0) {
+      if (result.placeIds.length + result.restores.length > 0) {
         action = {
           label: t`Undo`,
           onPress: () => {
             undoImport(result).then(
-              () => report(t`Import undone.`, "done"),
+              (kept) => report(undoResultText(kept), "done"),
               (err: unknown) => {
                 console.error(err);
                 report(t`Couldn't undo that import.`, "error");
@@ -155,7 +156,7 @@ export function useImportFlow({
             plan,
             placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
             create: [],
-            existing: 0,
+            same: [],
           });
           live.release();
           announce(result);
@@ -212,13 +213,13 @@ export function useImportFlow({
   const save = async (decisions: PlaceDecision[]) => {
     update({ saving: true, error: null });
     try {
-      const { create, existing } = resolvePlaces(decisions, session.answers);
+      const { create, same } = resolvePlaces(decisions, session.answers);
       const result = await saveImport({
         preview,
         plan,
         placeTypeId: session.placeTypeId,
         create,
-        existing,
+        same,
       });
       if (live.isLive(session.id)) close();
       announce(result);
