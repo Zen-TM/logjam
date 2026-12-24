@@ -6,7 +6,8 @@ const SRC = new URL("..", import.meta.url).pathname;
 
 describe("holdTick", () => {
   // A press-and-hold that commits ticks once (mobile/DESIGN.md §3). `Row` ticks
-  // for its callers, so only a bare `Pressable` can forget.
+  // for its callers; a bare `Pressable` has to
+  // remember. The map's own hold is not one, so this doesn't see it.
   // Red when one does: delete `holdTick();` in media/MediaStrip.tsx.
   it("every Pressable with a hold ticks", () => {
     const holds = readdirSync(SRC, { recursive: true, encoding: "utf8" })

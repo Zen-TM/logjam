@@ -21,9 +21,10 @@ import type { MirrorMedia } from "../sync/mirrorStore";
 import { IconButton, Icon } from "../ui";
 import { wrapPages } from "./wrapPages";
 
-// A photo is judged against black (`scrim.photo`), so the viewer's chrome
-// always wears a DARK scheme's colours, whatever Logjam GPS is painted in: a
-// light scheme's ink would vanish into the backdrop.
+// A photo is judged against black (`scrim.photo`), so the viewer's spinner and
+// notices always wear a DARK scheme's colours, whatever Logjam GPS is painted
+// in: a light scheme's ink would vanish into the backdrop. Its controls are
+// `ON_SCRIM`.
 const photoChrome = THEME_SCHEMES.sandstone.tokens;
 
 /** What the viewer needs of an item. A plan's photo, not a mirror row, gives
@@ -180,13 +181,6 @@ function MediaPage({ item, active }: { item: ViewerMedia; active: boolean }) {
     item.localDisplayPath ? "idle" : "loading",
   );
   const category = mediaCategory(item.mediaType);
-  // Another item with no file yet starts loading again, as the fetch below
-  // re-runs for it.
-  const [itemId, setItemId] = useState(item.id);
-  if (item.id !== itemId) {
-    setItemId(item.id);
-    if (uri === null) setState("loading");
-  }
 
   useEffect(() => {
     if (uri !== null) return;
