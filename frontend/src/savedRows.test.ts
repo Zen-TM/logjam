@@ -1,8 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { TripPlanView } from "@logjam/shared";
+import type { TripPlanSectionView, TripPlanView } from "@logjam/shared";
 import { usePlaces, type TPlace } from "./placeUtils";
-import { usePlan } from "./plansApi";
+import { usePlan, withSavedRow } from "./plansApi";
 
 // A save shows the row the API answered with while the read behind it is still
 // out. Here that read never comes back.
@@ -45,5 +45,24 @@ describe("a saved row shows before the refetch", () => {
       }),
     );
     expect(result.current.view?.name).toBe("New");
+  });
+
+  // Mutation: return `plan` as it was from `withSavedRow`.
+  it("puts a plan's saved section in its place, the rest untouched", () => {
+    const plan = {
+      sections: [
+        { id: "s1", title: "Old" },
+        { id: "s2", title: "Gear" },
+      ],
+      forms: [{ id: "f1" }],
+      places: [{ id: "p1" }],
+      routes: [],
+      files: [],
+    } as unknown as TripPlanView;
+    const saved = { id: "s1", title: "New" } as TripPlanSectionView;
+    expect(withSavedRow(plan, saved)).toEqual({
+      ...plan,
+      sections: [saved, plan.sections[1]],
+    });
   });
 });

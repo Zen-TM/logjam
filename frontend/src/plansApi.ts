@@ -285,6 +285,23 @@ export function usePlans(enabled: boolean) {
   return { plans, loaded, error, refetch };
 }
 
+/** The plan with one row as a write answered it, for `refetch`'s `saved`. */
+export function withSavedRow(
+  plan: TripPlanView,
+  saved: TripPlanItem | TripPlanSectionView | TripPlanFormView,
+): TripPlanView {
+  const put = <T extends { id: string }>(rows: T[]) =>
+    rows.map((row) => (row.id === saved.id ? (saved as unknown as T) : row));
+  return {
+    ...plan,
+    sections: put(plan.sections),
+    forms: put(plan.forms),
+    places: put(plan.places),
+    routes: put(plan.routes),
+    files: put(plan.files),
+  };
+}
+
 /**
  * GET /plans/:id: the full fetch the plan's page renders from. A first load
  * that fails is `error` (the page shows it in place); a later one that fails

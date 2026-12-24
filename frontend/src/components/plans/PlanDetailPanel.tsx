@@ -87,6 +87,7 @@ import {
   patchSection,
   putAnswer,
   reorderSections,
+  withSavedRow,
 } from "../../plansApi";
 import PlanDetailsDialog from "./PlanDetailsDialog";
 import PlanSectionDialog from "./PlanSectionDialog";
@@ -872,10 +873,11 @@ export default function PlanDetailPanel({
         onStale={() => refetch({ quiet: true })}
         onClose={() => setBuilding(null)}
         onSubmit={async (values, patch) => {
-          if (buildingForm) await patchForm(plan.id, buildingForm.id, patch);
-          else await createForm(plan.id, values);
+          const saved = buildingForm
+            ? await patchForm(plan.id, buildingForm.id, patch)
+            : await createForm(plan.id, values);
           setBuilding(null);
-          refetch();
+          refetch({ saved: withSavedRow(plan, saved) });
         }}
       />
       <ConfirmDialog
@@ -922,11 +924,11 @@ export default function PlanDetailPanel({
         onStale={() => refetch({ quiet: true })}
         onClose={() => setSectionOpen(null)}
         onSubmit={async (values, patch) => {
-          if (sectionOpen?.id)
-            await patchSection(plan.id, sectionOpen.id, patch);
-          else await createSection(plan.id, values);
+          const saved = sectionOpen?.id
+            ? await patchSection(plan.id, sectionOpen.id, patch)
+            : await createSection(plan.id, values);
           setSectionOpen(null);
-          refetch();
+          refetch({ saved: withSavedRow(plan, saved) });
         }}
       />
       <ConfirmDialog
