@@ -18,6 +18,8 @@ const { canUpdateRegion, regionUpdateSpecs, startRegionUpdate } = await import(
 );
 const NetInfo = (await import("@react-native-community/netinfo")).default;
 const { askAllowCellular } = await import("./askMobileData");
+const { enqueueRegionDownloads } = await import("./regionDownloadQueue");
+const { assertSpaceFor } = await import("./freeSpace");
 
 const BOX: [number, number, number, number] = [150.2, -33.7, 150.3, -33.6];
 const member = (extra: Partial<MapArtifact> & { id: string }): MapArtifact => ({
@@ -219,5 +221,56 @@ describe("a card that cannot be updated", () => {
       /needs a connection/,
     );
     expect(askAllowCellular).not.toHaveBeenCalled();
+  });
+});
+
+describe("an area that lost its base map", () => {
+  const newId = () => "job";
+
+  // Mutation: leave the base map out of the specs, and the card that says to
+  // update for it still says so after the update.
+  it("adds NSW Base Map for an area that lost its base map", () => {
+    const clip = member({
+      id: "c",
+      kind: "dem-region",
+      logicalKey: "nsw-5m",
+      format: "pmtiles",
+    });
+    const added = regionUpdateSpecs([clip], "Claustral", false, newId, true);
+    expect(added).toHaveLength(2);
+    expect(added?.[1]).toMatchObject({
+      taskKind: "tile-pyramid",
+      basemapId: "nsw-base",
+      groupId: "run-1",
+      zMax: 16,
+      bbox: { west: 150.2, south: -33.7, east: 150.3, north: -33.6 },
+    });
+    expect(regionUpdateSpecs([clip], "Claustral", false, newId)).toHaveLength(
+      1,
+    );
+  });
+
+  // Mutation: leave the base map out of the space check, and an update starts
+  // that the phone has no room to finish.
+  it("counts the added base map in the space it asks for", async () => {
+    vi.mocked(NetInfo.fetch).mockResolvedValue({ isConnected: true } as never);
+    vi.mocked(askAllowCellular).mockResolvedValue(false);
+    await startRegionUpdate([member({ id: "z" })], "A");
+    await startRegionUpdate([member({ id: "z" })], "A", true);
+    const [[own], [withBaseMap]] = vi.mocked(assertSpaceFor).mock.calls;
+    expect(own).toBe(1);
+    expect(withBaseMap).toBeGreaterThan(1_000_000);
+  });
+
+  // Mutation: skip the cap, and Update starts a download the Save screen would
+  // refuse.
+  it("updates the rest and says why when the area is over the save limit", async () => {
+    vi.mocked(NetInfo.fetch).mockResolvedValue({ isConnected: true } as never);
+    vi.mocked(askAllowCellular).mockResolvedValue(false);
+    vi.mocked(enqueueRegionDownloads).mockClear();
+    const big = member({ id: "z", bbox: [150.2, -33.9, 150.6, -33.6] });
+    expect(await startRegionUpdate([big], "A", true)).toMatch(/too big/);
+    const [[queued]] = vi.mocked(enqueueRegionDownloads).mock.calls;
+    expect(queued.map((s) => s.basemapId)).toEqual(["six-topo"]);
   });
 });

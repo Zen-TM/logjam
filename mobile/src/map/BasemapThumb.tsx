@@ -1,7 +1,7 @@
 // A basemap's row leads with a real tile OF that basemap, not a glyph.
 //
-// Three of the seven sources are renderings of the same NSW ground, and no icon
-// vocabulary can say how "SIX Maps Topo" differs from "SIX Maps Base Map" — a
+// Three of the six sources are renderings of the same NSW ground, and no icon
+// vocabulary can say how "SIX Maps Topo" differs from "NSW Base Map" — a
 // 44pt square of each answers it instantly. Same idea as Logjam Web's basemap
 // gallery, without the live mini-map.
 //
@@ -60,10 +60,6 @@ const THUMBS: Partial<Record<BasemapId, { drawable: string; asset: number }>> =
     "six-topo": {
       drawable: "assets_basemapthumbs_sixtopo",
       asset: require("../../assets/basemap-thumbs/six-topo.png"),
-    },
-    "six-base": {
-      drawable: "assets_basemapthumbs_sixbase",
-      asset: require("../../assets/basemap-thumbs/six-base.png"),
     },
     "nsw-base": {
       drawable: "assets_basemapthumbs_nswbase",
