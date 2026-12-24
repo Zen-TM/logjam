@@ -14,6 +14,7 @@ import {
   PLACE_NAME_MAX_LENGTH,
   plannedPlaceDetails,
   plural,
+  setFieldValues,
   t,
   type ImportPlan,
   type MatchCandidate,
@@ -124,14 +125,21 @@ export function resolvePlaces(
 /** A waypoint that is a Place the user already has. */
 export type SamePlace = { placeId: string; place: PlannedPlace };
 
+/** The fields an import wrote on a Place, each as it was and as written. */
+export type PlaceRestore = {
+  placeId: string;
+  before: Record<string, unknown>;
+  wrote: Record<string, unknown>;
+};
+
 export type ImportResult = {
   ways: VectorImport[];
   /** The Places this import made, for Undo. */
   placeIds: string[];
   /** Waypoints that were already in the user's Places. */
   existing: number;
-  /** What Undo writes back to the Places this import added to. */
-  restores: { placeId: string; fields: Record<string, unknown> }[];
+  /** What this import added to Places it did not make, for Undo. */
+  restores: PlaceRestore[];
   /** West, south, east, north over every Way and Place saved; null when none was. */
   bbox: [number, number, number, number] | null;
 };
@@ -228,39 +236,72 @@ async function addToSamePlaces(
         altNames: additions.altNames.slice(0, PLACE_MAX_ALT_NAMES),
       }),
     };
-    await updatePlaceLocal(placeId, fields);
     const before: Record<string, unknown> = {
       notes: stored.notes ?? null,
       altNames: stored.altNames,
       fieldValues: stored.fieldValues ?? {},
     };
-    result.restores.push({
-      placeId,
-      fields: Object.fromEntries(
-        Object.keys(fields).map((key) => [key, before[key]]),
-      ),
-    });
+    await updatePlaceLocal(placeId, fields);
+    result.restores.push({ placeId, before, wrote: fields });
   }
+}
+
+// A missing value and a null one are the same value: setFieldValues drops a
+// key set to null.
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+const asMap = (value: unknown) => (value ?? {}) as Record<string, unknown>;
+
+/**
+ * Put back each field, and each attribute, that still holds what the import
+ * wrote; one changed since is kept and counted (ADR 0037).
+ */
+async function takeBack({
+  placeId,
+  before,
+  wrote,
+}: PlaceRestore): Promise<number> {
+  const stored = (await listMirrorPlaces()).find((p) => p.id === placeId);
+  if (!stored) return 0;
+  const fields: Record<string, unknown> = {};
+  let kept = 0;
+  for (const [field, value] of Object.entries(wrote)) {
+    const now = (stored as unknown as Record<string, unknown>)[field];
+    if (field === "fieldValues") {
+      const patch: Record<string, unknown> = {};
+      for (const [key, written] of Object.entries(asMap(value))) {
+        const was = asMap(before[field])[key];
+        if (same(written, was)) continue;
+        if (same(asMap(now)[key], written)) patch[key] = was ?? null;
+        else if (!same(asMap(now)[key], was)) kept += 1;
+      }
+      if (Object.keys(patch).length > 0)
+        fields[field] = setFieldValues(now, patch);
+    } else if (same(now, value)) fields[field] = before[field];
+    else if (!same(now, before[field])) kept += 1;
+  }
+  if (Object.keys(fields).length > 0) await updatePlaceLocal(placeId, fields);
+  return kept;
 }
 
 /**
  * Delete what an import made and take back what it added, and nothing else.
- * Every step is attempted;
- * the first failure is thrown once the rest have been tried.
+ * Every step is attempted; the first failure is thrown once the rest have been
+ * tried. Returns how many fields were kept because they changed since.
  */
-export async function undoImport(result: ImportResult): Promise<void> {
-  const deletes = [
+export async function undoImport(result: ImportResult): Promise<number> {
+  let kept = 0;
+  const steps = [
     // Newest first, so a Place added to twice ends as it began.
-    ...[...result.restores].reverse().map(
-      ({ placeId, fields }) =>
-        () =>
-          updatePlaceLocal(placeId, fields),
-    ),
+    ...[...result.restores].reverse().map((restore) => async () => {
+      kept += await takeBack(restore);
+    }),
     ...result.placeIds.map((id) => () => deletePlaceLocal(id)),
     ...result.ways.map((way) => () => deleteVectorImport(way.id)),
   ];
   let failure: { error: unknown } | null = null;
-  for (const run of deletes) {
+  for (const run of steps) {
     try {
       await run();
     } catch (error) {
@@ -268,25 +309,47 @@ export async function undoImport(result: ImportResult): Promise<void> {
     }
   }
   if (failure) throw failure.error;
+  return kept;
+}
+
+/** The toast line for an Undo that kept `kept` fields. */
+export function undoResultText(kept: number): string {
+  const done = t`Import undone.`;
+  if (kept === 0) return done;
+  const stayed = plural(
+    kept,
+    "# field you changed since stays as you left it.",
+    "# fields you changed since stay as you left them.",
+  );
+  return t`${done} ${stayed}`;
 }
 
 /** The toast line for a finished import. */
 export function importResultText(result: ImportResult): string {
   const ways = result.ways.length;
   const places = result.placeIds.length;
+  const added = new Set(result.restores.map((r) => r.placeId)).size;
   if (ways === 1 && places === 0 && result.existing === 0) {
     return WAY_IMPORT.saved(result.ways[0].name);
   }
   const waysText = plural(ways, "# Way", "# Ways");
   const placesText = plural(places, "# Place", "# Places");
-  const made =
+  const addedText =
+    added > 0
+      ? plural(added, "Added details to # Place.", "Added details to # Places.")
+      : "";
+  const imported =
     ways > 0 && places > 0
       ? t`Imported ${waysText} and ${placesText}.`
       : ways > 0
         ? t`Imported ${waysText}.`
         : places > 0
           ? t`Imported ${placesText}.`
-          : t`Nothing new to import.`;
+          : "";
+  const made =
+    imported && addedText
+      ? t`${imported} ${addedText}`
+      : imported || addedText || t`Nothing new to import.`;
   if (result.existing === 0) return made;
   const already = plural(
     result.existing,

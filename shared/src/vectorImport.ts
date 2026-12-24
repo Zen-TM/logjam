@@ -239,32 +239,65 @@ const ENTITIES: Record<string, string> = {
 /**
  * A description as plain text: KML ones are often HTML. Text with no HTML tag
  * is returned as it is. A link keeps its address. No DOM, so Hermes runs it.
+ * Every step is linear: the text is a stranger's file.
  */
 export function plainText(text: string): string {
   if (!HTML_TAG.test(text)) return text;
-  return text
-    .replace(/<(script|style)\b[^<>]*>[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/\s+/g, " ")
-    .replace(
-      /<a\b[^<>]*?\bhref\s*=\s*["']([^"'<>]*)["'][^<>]*>([^<>]*)<\/a\s*>/gi,
-      (_, url: string, label: string) =>
-        isHttpUrl(url) && url !== label.trim() ? `${label} (${url})` : label,
+  return (
+    keepLinkAddresses(
+      text
+        // An unclosed one runs to the end, as in a browser.
+        .replace(/<(script|style)\b[^<>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
+        .replace(/\s+/g, " "),
     )
-    .replace(/<(?:br|hr)\b[^<>]*>|<\/(?:p|div|tr|li|table|h[1-6])\s*>/gi, "\n")
-    .replace(/<\/t[dh]\s*>/gi, " ")
-    .replace(/<\/?[a-z!][^<>]*>/gi, "")
-    .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, name: string) => {
-      if (name[0] !== "#") return ENTITIES[name.toLowerCase()] ?? whole;
-      const code =
-        name[1].toLowerCase() === "x"
-          ? parseInt(name.slice(2), 16)
-          : Number(name.slice(1));
-      return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    })
-    .replace(/ *\n */g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .replace(/ {2,}/g, " ")
-    .trim();
+      .replace(
+        /<(?:br|hr)\b[^<>]*>|<\/(?:p|div|tr|li|table|h[1-6])\s*>/gi,
+        "\n",
+      )
+      .replace(/<\/t[dh]\s*>/gi, " ")
+      .replace(/<\/?[a-z!][^<>]*>/gi, "")
+      .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, name: string) => {
+        if (name[0] !== "#") return ENTITIES[name.toLowerCase()] ?? whole;
+        const code =
+          name[1].toLowerCase() === "x"
+            ? parseInt(name.slice(2), 16)
+            : Number(name.slice(1));
+        return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+      })
+      // Runs of spaces go first, or the line-end pattern is quadratic on one.
+      .replace(/ {2,}/g, " ")
+      .replace(/ ?\n ?/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+  );
+}
+
+/** Each link's http(s) address written after its label, whatever it holds. */
+function keepLinkAddresses(html: string): string {
+  let url = "";
+  let labelStart = 0;
+  return html.replace(
+    /<(\/?)a\b([^<>]*)>/gi,
+    (tag, close: string, attributes: string, at: number) => {
+      if (!close) {
+        const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/i.exec(
+          attributes,
+        );
+        url = href?.[1] ?? href?.[2] ?? href?.[3] ?? "";
+        labelStart = at + tag.length;
+        return "";
+      }
+      const link = url;
+      url = "";
+      if (!isHttpUrl(link)) return "";
+      const label = html
+        .slice(labelStart, at)
+        .replace(/<[^<>]*>/g, "")
+        .trim();
+      if (label === link) return "";
+      return label ? ` (${link})` : ` ${link} `;
+    },
+  );
 }
 
 /** `details` as a feature's properties hold it: absent when it says nothing. */

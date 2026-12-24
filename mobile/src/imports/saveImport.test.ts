@@ -44,6 +44,7 @@ const {
   reviewChoiceOf,
   saveImport,
   undoImport,
+  undoResultText,
 } = await import("./saveImport");
 
 const MARKER = SYSTEM_PLACE_TYPE_IDS.marker;
@@ -255,13 +256,33 @@ describe("saveImport", () => {
 
 describe("a waypoint that is a Place already", () => {
   const preview = { contents: { tracks: [], waypoints: [] } } as never;
-  const noted = (notes: string): PlannedPlace => ({
+  const noted = (notes: string, altNames?: string[]): PlannedPlace => ({
     ...waypoint("Anchor"),
     notes,
+    ...(altNames && { altNames }),
+  });
+  const addTo = (placeId: string, place: PlannedPlace) =>
+    saveImport({
+      preview,
+      plan: { ways: [], places: [] },
+      placeTypeId: MARKER,
+      create: [],
+      same: [{ placeId, place }],
+    });
+  const mirror = (id: string) =>
+    (device.places as { id: string }[]).find((p) => p.id === id)!;
+
+  beforeEach(() => {
+    device.updatePlaceLocal.mockImplementation(
+      async (id: string, fields: object) => {
+        Object.assign(mirror(id), fields);
+      },
+    );
   });
 
-  // Mutation: skip addToSamePlaces, or write the file's notes over the Place's.
-  it("fills what the Place lacks, and Undo takes it back", async () => {
+  // Mutation: skip addToSamePlaces, write the file's notes over the Place's, or
+  // drop the added-details sentence from importResultText.
+  it("fills what the Place lacks, says so, and Undo takes it back", async () => {
     device.places = [
       stored("bare", "Anchor", MARKER),
       stored("full", "Anchor", MARKER, { notes: "Mine" }),
@@ -279,11 +300,74 @@ describe("a waypoint that is a Place already", () => {
     expect(device.updatePlaceLocal.mock.calls).toEqual([
       ["bare", { notes: "Theirs" }],
     ]);
+    expect(importResultText(result)).toBe(
+      "Added details to 1 Place. 2 were already in your Places.",
+    );
     device.updatePlaceLocal.mockClear();
-    await undoImport(result);
+    expect(await undoImport(result)).toBe(0);
     expect(device.updatePlaceLocal.mock.calls).toEqual([
       ["bare", { notes: null }],
     ]);
+  });
+
+  // Mutation: have takeBack write `before` back whatever the field holds now.
+  it("keeps a field changed since", async () => {
+    device.places = [
+      stored("bare", "Anchor", MARKER, { fieldValues: { old: 1 } }),
+    ];
+    const result = await addTo("bare", noted("Theirs", ["Other"]));
+    expect(mirror("bare")).toMatchObject({ notes: "Theirs" });
+    // As if the user edited the notes after the import.
+    Object.assign(mirror("bare"), { notes: "Edited" });
+    expect(await undoImport(result)).toBe(1);
+    expect(mirror("bare")).toMatchObject({ notes: "Edited", altNames: [] });
+    expect(undoResultText(1)).toBe(
+      "Import undone. 1 field you changed since stays as you left it.",
+    );
+  });
+
+  // Mutation: restore fieldValues as one value, not key by key.
+  it("puts back only the attributes the import's values are still in", async () => {
+    device.places = [
+      stored("attrs", "Anchor", MARKER, {
+        fieldValues: { a: "file", b: "edited", c: "later" },
+      }),
+    ];
+    const kept = await undoImport({
+      ways: [],
+      placeIds: [],
+      existing: 1,
+      bbox: null,
+      restores: [
+        {
+          placeId: "attrs",
+          before: { fieldValues: {} },
+          wrote: { fieldValues: { a: "file", b: "file" } },
+        },
+      ],
+    });
+    expect(kept).toBe(1);
+    expect((mirror("attrs") as { fieldValues?: object }).fieldValues).toEqual({
+      b: "edited",
+      c: "later",
+    });
+  });
+
+  // Mutation: undo the restores oldest first.
+  it("ends a Place added to twice as it began", async () => {
+    device.places = [stored("bare", "Anchor", MARKER)];
+    const result = await saveImport({
+      preview,
+      plan: { ways: [], places: [] },
+      placeTypeId: MARKER,
+      create: [],
+      same: [
+        { placeId: "bare", place: noted("Theirs", ["One"]) },
+        { placeId: "bare", place: noted("Theirs", ["Two"]) },
+      ],
+    });
+    expect(await undoImport(result)).toBe(0);
+    expect(mirror("bare")).toMatchObject({ notes: null, altNames: [] });
   });
 });
 

@@ -42,4 +42,33 @@ describe("bulkPlaceImport", () => {
     expect(result.created).toBe(3);
     expect(result.errors.map((e) => e.rowIndex)).toEqual([0, 2]);
   });
+
+  // Mutation: let a later request's failure throw, and what the earlier ones
+  // saved is never reported.
+  it("returns what was saved when a later request fails", async () => {
+    sent.mockImplementationOnce(() => {});
+    sent.mockImplementationOnce(() => {
+      throw new Error("offline");
+    });
+    const body = {
+      importBatchId: "b",
+      placeTypeId: "t",
+      rows: ["a", "b", "c"].map(row),
+    };
+    const result = await bulkPlaceImport(body);
+    expect(result).toMatchObject({ created: 2, unsent: { count: 1 } });
+  });
+
+  it("throws when the first request fails", async () => {
+    sent.mockImplementationOnce(() => {
+      throw new Error("offline");
+    });
+    await expect(
+      bulkPlaceImport({
+        importBatchId: "b",
+        placeTypeId: "t",
+        rows: [row("a")],
+      }),
+    ).rejects.toThrow("offline");
+  });
 });

@@ -1252,6 +1252,8 @@ export type BulkPlaceResult = {
   merges: PlaceMergePair[];
   skipped: number;
   errors: { rowIndex: number; message: string }[];
+  /** Set here, not by the API: a later request failed, so these weren't sent. */
+  unsent?: { count: number; error: unknown };
 };
 
 /** Under the API's 1 MB body cap, counted in UTF-8, with room for the rest. */
@@ -1259,8 +1261,8 @@ const BULK_ROWS_MAX_BYTES = 800_000;
 
 /**
  * Sends the rows in as many requests as their notes need, under one batch id so
- * Undo takes them all. ponytail: a later request failing leaves the earlier
- * ones saved; importing again is safe, the API matches them.
+ * Undo takes them all. A first request that fails throws. A later one returns
+ * what was saved, with `unsent`, so the caller can offer that Undo.
  */
 export async function bulkPlaceImport(
   body: BulkPlaceRequest,
@@ -1281,10 +1283,16 @@ export async function bulkPlaceImport(
   let total: BulkPlaceResult | undefined;
   let sent = 0;
   for (const rows of chunks) {
-    const result = await apiFetch<BulkPlaceResult>("/places/bulk", {
-      method: "POST",
-      body: { ...body, rows },
-    });
+    let result: BulkPlaceResult;
+    try {
+      result = await apiFetch<BulkPlaceResult>("/places/bulk", {
+        method: "POST",
+        body: { ...body, rows },
+      });
+    } catch (error) {
+      if (!total) throw error;
+      return { ...total, unsent: { count: body.rows.length - sent, error } };
+    }
     const offset = sent;
     sent += rows.length;
     total = total

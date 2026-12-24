@@ -50,11 +50,14 @@ should match nothing the user has.
   Place.** `parseVectorImport` reads a point's notes (GPX `<desc>` and `<cmt>`,
   KML `<description>`, GeoJSON `notes`, `description` or `desc`) and, from
   GeoJSON, its other names, sources and attribute values, so Logjam's own
-  export comes back whole. A waypoint that matches a Place adds only what that
-  Place lacks and never replaces what it holds: `mergeAdditions` in
-  `shared/src/mergePlace.ts`, guards `shared/src/importSplit.test.ts` and
-  `mobile/src/imports/saveImport.test.ts`. A line still keeps only geometry,
-  name and times. Everything else above stands.
+  export comes back whole. A waypoint that matches a Place adds what that
+  Place lacks and never replaces what it holds, unless the user's Logjam Web
+  merge settings say so (`mergeAdditions` in `shared/src/mergePlace.ts`). A
+  line still keeps only geometry, name and times. Everything else above
+  stands. Guards: `shared/src/vectorImport.test.ts` (what the parser reads),
+  `shared/src/placeExport.test.ts` (the export comes back),
+  `shared/src/importSplit.test.ts` and `mobile/src/imports/saveImport.test.ts`
+  (what a match adds).
 
 ## Consequences
 

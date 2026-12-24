@@ -346,6 +346,43 @@ describe("a point's details", () => {
     ]);
   });
 
+  // Mutation that turns it red: take only a quoted href in keepLinkAddresses, or
+  // only a label with no tag in it.
+  it.each([
+    [
+      '<a href="https://example.com/x"><b>Topo</b></a>',
+      "Topo (https://example.com/x)",
+    ],
+    [
+      '<a href="https://example.com/x"><img src="p.png"></a>',
+      "https://example.com/x",
+    ],
+    ["<a href=https://example.com/x>Topo</a>", "Topo (https://example.com/x)"],
+    ["<a href='javascript:alert(1)'><i>no</i></a>", "no"],
+    [
+      '<p><a href="https://example.com/x">https://example.com/x</a></p>',
+      "https://example.com/x",
+    ],
+  ])("keeps the address of %s", (html, text) => {
+    expect(plainText(html)).toBe(text);
+  });
+
+  // Mutation that turns it red: drop `|$` from the script pattern, or take
+  // any run of spaces in the line-end pattern and collapse spaces after it.
+  it.each([
+    ['<a href="https://example.com">', 200_000],
+    ["<script>", 200_000],
+    ["<style>", 200_000],
+    ["<a ", 200_000],
+    // Stripped tags leave one long run of spaces: longer, to tell it apart.
+    ["<b></b> ", 1_000_000],
+  ])("takes linear time over many %s", (piece, length) => {
+    const started = Date.now();
+    plainText(`<p>${piece.repeat(length / piece.length)}`);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  // Mutation that turns it red: drop the HTML_TAG early return from plainText.
   it("leaves plain text with angle brackets as it is", () => {
     expect(plainText("depth <name> 2 < 3\nnext")).toBe(
       "depth <name> 2 < 3\nnext",

@@ -59,6 +59,7 @@ import {
   reviewChoiceOf,
   saveImport,
   undoImport,
+  undoResultText,
   type ImportResult,
   type PlaceDecision,
   type ReviewChoice,
@@ -111,7 +112,7 @@ export function useImportFlow({
           label: t`Undo`,
           onPress: () => {
             undoImport(result).then(
-              () => report(t`Import undone.`, "done"),
+              (kept) => report(undoResultText(kept), "done"),
               (err: unknown) => {
                 console.error(err);
                 report(t`Couldn't undo that import.`, "error");
