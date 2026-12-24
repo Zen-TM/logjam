@@ -128,8 +128,10 @@ describe("the viewer", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "View b.jpg" }));
     const viewer = screen.getByRole("dialog", { name: "Media preview" });
-    expect(within(viewer).getByText("2 of 2")).toBeTruthy();
-    fireEvent.click(within(viewer).getByRole("button", { name: "Next photo" }));
+    expect(within(viewer).getByText("2 / 2")).toBeTruthy();
+    fireEvent.click(
+      within(viewer).getByRole("button", { name: "Next attachment" }),
+    );
     expect(within(viewer).getByRole("img", { name: "a.jpg" })).toBeTruthy();
   });
 });

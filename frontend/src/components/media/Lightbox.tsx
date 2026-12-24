@@ -9,7 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import { mediaCategory, type MediaItem, t } from "@logjam/shared";
 import classes from "./Lightbox.module.css";
-import { Icon } from "../../ui";
+import { Icon, IconButton } from "../../ui";
 import { useBackLayer } from "../../ui/backLayers";
 
 /** A finger that travels less than this has pressed, not swiped. */
@@ -126,6 +126,11 @@ export default function Lightbox({
     closeRef.current?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => onKey(event);
+    // A step or a failed load takes a focused video off the page, and focus
+    // falls to the body: the viewer is modal, so those keys are still its own.
+    const onStrayKeyDown = (event: KeyboardEvent) => {
+      if (!dialog.contains(event.target as Node)) onKey(event);
+    };
     const onCancel = (event: Event) => {
       event.preventDefault();
       close();
@@ -136,10 +141,12 @@ export default function Lightbox({
       if (!dialog.open) close();
     };
     dialog.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onStrayKeyDown, true);
     dialog.addEventListener("cancel", onCancel);
     dialog.addEventListener("close", onNativeClose);
     return () => {
       dialog.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onStrayKeyDown, true);
       dialog.removeEventListener("cancel", onCancel);
       dialog.removeEventListener("close", onNativeClose);
       // Closed before focus moves: the opener is inert while this is modal.
@@ -190,35 +197,35 @@ export default function Lightbox({
         touchRef.current = null;
       }}
     >
-      <button
+      <IconButton
         ref={closeRef}
-        type="button"
-        className={`${classes.control} ${classes.close}`}
+        tone="onPhoto"
+        icon="close"
+        size={22}
+        className={classes.close}
+        label={t`Close`}
         onClick={onClose}
-        aria-label={t`Close`}
-      >
-        <Icon idea="close" size={22} />
-      </button>
+      />
       {count > 1 && (
         <>
-          <button
-            type="button"
-            className={`${classes.control} ${classes.previous}`}
+          <IconButton
+            tone="onPhoto"
+            icon="back"
+            size={22}
+            className={classes.previous}
+            label={t`Previous attachment`}
             onClick={() => step(-1)}
-            aria-label={t`Previous photo`}
-          >
-            <Icon idea="back" size={22} />
-          </button>
-          <button
-            type="button"
-            className={`${classes.control} ${classes.next}`}
+          />
+          <IconButton
+            tone="onPhoto"
+            icon="forward"
+            size={22}
+            className={classes.next}
+            label={t`Next attachment`}
             onClick={() => step(1)}
-            aria-label={t`Next photo`}
-          >
-            <Icon idea="disclosure" size={22} />
-          </button>
+          />
           <p className={classes.count} aria-live="polite">
-            {t`${index + 1} of ${count}`}
+            {`${index + 1} / ${count}`}
           </p>
         </>
       )}

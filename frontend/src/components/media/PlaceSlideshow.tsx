@@ -81,16 +81,16 @@ export default function PlaceSlideshow({
             <button
               className={`${classes.arrow} ${classes.arrowLeft}`}
               onClick={() => step(-1)}
-              aria-label={t`Previous photo`}
+              aria-label={t`Previous attachment`}
             >
               <Icon idea="back" size={20} />
             </button>
             <button
               className={`${classes.arrow} ${classes.arrowRight}`}
               onClick={() => step(1)}
-              aria-label={t`Next photo`}
+              aria-label={t`Next attachment`}
             >
-              <Icon idea="disclosure" size={20} />
+              <Icon idea="forward" size={20} />
             </button>
           </>
         )}

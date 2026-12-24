@@ -46,25 +46,6 @@
   }
 }
 
-.control {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-lg);
-  height: var(--control-lg);
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-md);
-  background-color: rgba(255, 255, 255, 0.12);
-  color: #fff;
-  cursor: pointer;
-}
-
-.control:hover,
-.control:active {
-  opacity: var(--opacity-pressed);
-}
-
 .close {
   grid-area: close;
 }

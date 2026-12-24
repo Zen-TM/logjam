@@ -63,14 +63,14 @@ describe("Lightbox on a phone", () => {
     open(three, "c");
     const dialog = screen.getByRole("dialog");
     swipe(dialog, 200, 100);
-    expect(screen.getByText("1 of 3")).toBeTruthy();
+    expect(screen.getByText("1 / 3")).toBeTruthy();
     swipe(dialog, 100, 200);
-    expect(screen.getByText("3 of 3")).toBeTruthy();
+    expect(screen.getByText("3 / 3")).toBeTruthy();
     fireEvent.touchStart(dialog, { touches: [{ clientX: 0, clientY: 0 }] });
     fireEvent.touchEnd(dialog, {
       changedTouches: [{ clientX: 60, clientY: 200 }],
     });
-    expect(screen.getByText("3 of 3")).toBeTruthy();
+    expect(screen.getByText("3 / 3")).toBeTruthy();
   });
 
   // Mutation: drop `seeking` from `onTouchStart`.
@@ -79,9 +79,9 @@ describe("Lightbox on a phone", () => {
     const video = document.querySelector("video")!;
     video.getBoundingClientRect = () => ({ bottom: 400 }) as DOMRect;
     swipe(video, 200, 100, 390);
-    expect(screen.getByText("2 of 3")).toBeTruthy();
+    expect(screen.getByText("2 / 3")).toBeTruthy();
     swipe(video, 200, 100, 100);
-    expect(screen.getByText("3 of 3")).toBeTruthy();
+    expect(screen.getByText("3 / 3")).toBeTruthy();
   });
 });
 
@@ -90,10 +90,10 @@ describe("stepping", () => {
   it("goes by the arrows from the item pressed, and wraps at both ends", () => {
     open(three, "c");
     expect(screen.getByRole("img", { name: "c.jpeg" })).toBeTruthy();
-    press("Next photo");
+    press("Next attachment");
     expect(screen.getByRole("img", { name: "a.jpeg" })).toBeTruthy();
-    press("Previous photo");
-    expect(screen.getByText("3 of 3")).toBeTruthy();
+    press("Previous attachment");
+    expect(screen.getByText("3 / 3")).toBeTruthy();
   });
 
   // Mutation: drop the modifier test (Alt+Left is the browser's Back), or the
@@ -102,12 +102,12 @@ describe("stepping", () => {
     open(three, "a");
     const dialog = screen.getByRole("dialog");
     fireEvent.keyDown(dialog, { key: "ArrowLeft", altKey: true });
-    expect(screen.getByText("1 of 3")).toBeTruthy();
+    expect(screen.getByText("1 / 3")).toBeTruthy();
     fireEvent.keyDown(dialog, { key: "ArrowRight" });
     fireEvent.keyDown(document.querySelector("video")!, { key: "ArrowRight" });
-    expect(screen.getByText("2 of 3")).toBeTruthy();
+    expect(screen.getByText("2 / 3")).toBeTruthy();
     fireEvent.keyDown(dialog, { key: "ArrowLeft" });
-    expect(screen.getByText("1 of 3")).toBeTruthy();
+    expect(screen.getByText("1 / 3")).toBeTruthy();
   });
 
   // Mutation: drop the `key` on Slide, or draw every item and hide the rest.
@@ -115,9 +115,27 @@ describe("stepping", () => {
     const videos = [media("v", "video/mp4"), media("w", "video/mp4")];
     open(videos, "v");
     const first = document.querySelector("video")!;
-    press("Next photo");
+    press("Next attachment");
     expect(first.isConnected).toBe(false);
     expect(document.querySelectorAll("video")).toHaveLength(1);
+  });
+
+  // Mutation: drop `onStrayKeyDown`.
+  it("still hears the keys once a focused video has gone", () => {
+    const behind = vi.fn();
+    document.addEventListener("keydown", behind);
+    const onClose = open(three, "b");
+    const video = document.querySelector("video")!;
+    video.tabIndex = 0;
+    video.focus();
+    swipe(screen.getByRole("dialog"), 200, 100);
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(screen.getByText("1 / 3")).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(behind).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", behind);
   });
 
   // Mutation: keep `failed` in Lightbox rather than in the keyed Slide.
@@ -125,7 +143,7 @@ describe("stepping", () => {
     open(three, "a");
     fireEvent.error(screen.getByRole("img", { name: "a.jpeg" }));
     expect(screen.getByText("Couldn't load a.jpeg.")).toBeTruthy();
-    press("Previous photo");
+    press("Previous attachment");
     expect(screen.getByRole("img", { name: "c.jpeg" })).toBeTruthy();
   });
 
@@ -133,7 +151,7 @@ describe("stepping", () => {
   it("offers nothing to step to when there is one item", () => {
     open([media("a")], "a");
     expect(screen.getAllByRole("button")).toHaveLength(1);
-    expect(screen.queryByText("1 of 1")).toBeNull();
+    expect(screen.queryByText("1 / 1")).toBeNull();
   });
 });
 
