@@ -188,8 +188,7 @@ export function PlacesScreen({
   onNavigateTo: (place: MirrorPlace) => void;
   /**
    * Open the full-screen point picker, starting on `from` if the form already
-   * holds a coordinate. It hands its answer back through `pickedPoint.ts`,
-   * which this screen collects when it regains focus.
+   * holds a coordinate. The form collects the answer (`map/useMapPick.ts`).
    */
   onPickPoint: OpenPointPicker;
   /**

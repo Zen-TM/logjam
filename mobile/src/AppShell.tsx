@@ -92,6 +92,7 @@ import { AccountScreen } from "./screens/AccountScreen";
 import { PlaceDetailScreen } from "./places/PlaceDetailScreen";
 import { PlacesScreen } from "./places/PlacesScreen";
 import { PickPointScreen } from "./map/PickPointScreen";
+import { announcePickLeaveBlocked, onPointPicker } from "./map/pickerTabLock";
 import { PickAreaScreen } from "./map/PickAreaScreen";
 import { readAreaPickerStart, setPickedArea } from "./map/pickedArea";
 import { setPickedPoint } from "./map/pickedPoint";
@@ -1363,15 +1364,20 @@ export function AppShell({
             // anywhere else, so the tab bar refuses to take you off it. The draft
             // does survive (routeDraftStore), but nothing on another tab says so —
             // leaving would read as losing the route.
-            screenListeners={{
+            screenListeners={({ navigation }) => ({
               tabPress: (event) => {
+                if (onPointPicker(navigation.getState())) {
+                  event.preventDefault();
+                  announcePickLeaveBlocked();
+                  return;
+                }
                 if (!isRouteEditing()) return;
                 const target = event.target ?? "";
                 if (target.startsWith("Map")) return;
                 event.preventDefault();
                 announceRouteLeaveBlocked();
               },
-            }}
+            })}
             screenOptions={{
               headerShown: false,
               tabBarStyle: {

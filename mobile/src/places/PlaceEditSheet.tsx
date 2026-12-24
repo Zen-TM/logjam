@@ -117,8 +117,8 @@ import { SourceFields } from "./SourceFields";
  * (`stagedPlaceMedia.test.ts`). An existing place's way is written as it is
  * chosen, as on its page: its slot may hold one to be replaced. A
  * system picker cannot run under an open sheet (DESIGN.md §4), so while one of
- * their sheets is up this form steps out of the way, state intact, like the
- * map picker's `resuming` round trip.
+ * their sheets is up this form steps out of the way, state intact, like its
+ * trip to the map picker (`map/useMapPick.ts`).
  *
  * PRIVACY: a place's name and position are the most sensitive pair in the app.
  * They live in component state and leave only through the outbox's authed push;

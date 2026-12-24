@@ -168,8 +168,8 @@ export function PlaceDetailScreen({
    *  (its bbox resolved here, first) or a drawn route's own points — with the
    *  map's Place routes layer on, so the line is there. */
   onFocusOnMap: (bbox: [number, number, number, number]) => void;
-  /** Opens the Map tab with the draw tool armed, saving into this place's slot. */
   onPickPoint: OpenPointPicker;
+  /** Opens the Map tab with the draw tool armed, saving into this place's slot. */
   onDrawRoute: (placeId: string) => void;
   /** Centres the map on one of the places linked to this one. */
   onShowPlaceOnMap?: (place: { latitude: number; longitude: number }) => void;

@@ -887,9 +887,8 @@ export function MapScreen({
   onImportFile?: () => void;
   /**
    * Open the full-screen point picker for the place form, starting on
-   * `from` when the form already holds a coordinate. The answer comes back
-   * through `map/pickedPoint.ts`, collected when this screen regains focus —
-   * the same round trip the Saved tab's form makes.
+   * `from` when the form already holds a coordinate. The form collects the
+   * answer (`map/useMapPick.ts`).
    */
   onPickPoint: OpenPointPicker;
   // "Show on map" from the Saved tab: fit this bbox once on arrival. `nonce`

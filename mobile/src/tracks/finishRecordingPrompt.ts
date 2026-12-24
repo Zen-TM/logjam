@@ -6,8 +6,8 @@
 // teaches the user to stop reading it (DESIGN.md).
 //
 // It is also where finishing a recording is REPORTED, because it is the one
-// place both callers already funnel through: the one-time "it goes up when you
-// have signal" toast, and the "the track is saved but the backup isn't" retry.
+// place both callers already funnel through: the one-time "saved on phone"
+// toast, and the "the track is saved but the backup isn't" retry.
 //
 // PRIVACY: a recording is precise location history. Nothing here logs the
 // track's name, its points or the path its GPX was written to — a backup
@@ -65,7 +65,7 @@ export function onLogTripRequest(listener: LogTripListener): () => void {
  * queued recordings upload when they link one, and the notice is waiting for
  * the first recording they finish after that.
  */
-const SAVED_NOTICE = t`Saved. Goes up with signal.`;
+const SAVED_NOTICE = t`Saved on phone. Goes up later.`;
 
 const isGuest = () => readEntryChoice() === "guest";
 
