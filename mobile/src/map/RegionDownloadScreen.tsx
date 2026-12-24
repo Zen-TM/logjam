@@ -784,7 +784,10 @@ export function RegionDownloadScreen({
             beforeIds={overlayBefore}
           />
           {shown.mine?.placeRoutes ? (
-            <PlaceRoutesLayer onStatus={ignore} />
+            <PlaceRoutesLayer linkedType="place" onStatus={ignore} />
+          ) : null}
+          {shown.mine?.tripRoutes ? (
+            <PlaceRoutesLayer linkedType="tripLog" onStatus={ignore} />
           ) : null}
           {/* Always mounted, as on the map: the pins and the ground band are
               anchored to these layers (layerOrder.ts). */}

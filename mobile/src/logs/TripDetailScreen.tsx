@@ -71,7 +71,7 @@ export function TripDetailScreen({
   backLabel: string;
   onOpenPlace: (placeId: string, name: string) => void;
   /** Opens the Map tab framed on this route attachment's extent (resolved
-   *  here, first) — nothing is drawn on the map. */
+   *  here, first). The Trip routes layer draws it. */
   onFocusOnMap: (bbox: [number, number, number, number]) => void;
 }) {
   const theme = useTheme();

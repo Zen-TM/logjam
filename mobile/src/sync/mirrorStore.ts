@@ -1230,15 +1230,16 @@ export async function getMediaById(id: string): Promise<MirrorMedia | null> {
 }
 
 /**
- * Every place route attachment (.gpx/.kml) the mirror knows about — the map's
- * "Place routes" layer.
+ * Every route file (.gpx/.kml) attached to a place or to a trip, for the map's
+ * "Place routes" and "Trip routes" layers.
  *
  * Read from the MIRROR rather than `GET /places/tracks` (which is what the web
  * map uses): the rows and, for anything the user has looked at, the files are
  * already on the device, so the layer draws in a place with no signal. It also
  * means the feature adds no new server call and no new coordinate traffic.
  */
-export async function listPlaceTrackMedia(
+export async function listLinkedTrackMedia(
+  linkedType: "place" | "tripLog",
   trackMimeTypes: readonly string[],
 ): Promise<MirrorMedia[]> {
   const db = await getSyncDb();
@@ -1246,9 +1247,10 @@ export async function listPlaceTrackMedia(
   const rows = await db.getAllAsync<MediaSqlRow>(
     `SELECT ${MEDIA_SELECT}
      FROM media
-     WHERE linked_type = 'place' AND media_type IN (${placeholders})
+     WHERE linked_type = ? AND media_type IN (${placeholders})
        AND sync_state != 'pendingDelete'
      ORDER BY created_at ASC`,
+    linkedType,
     ...trackMimeTypes,
   );
   return rows.map(rowToMirrorMedia);
