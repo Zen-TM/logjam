@@ -54,7 +54,7 @@ vi.mock("../offline/localStores", () => ({
   ],
 }));
 vi.mock("expo-image-manipulator", () => ({
-  manipulateAsync: () => {},
+  manipulateAsync: () => Promise.resolve({ uri: "file:///tmp/thumb.jpg" }),
   SaveFormat: {},
 }));
 vi.mock("expo-video-thumbnails", () => ({ getThumbnailAsync: () => {} }));
@@ -64,6 +64,18 @@ vi.mock("expo-crypto", () => ({
 const uploaded: string[] = [];
 /** What the next upload task does instead of succeeding. */
 let uploadOutcome: { status: number } | Error | null = null;
+const written: { uri: string; bytes: Uint8Array }[] = [];
+let photoBytes = new Uint8Array();
+vi.mock("expo-file-system", () => ({
+  File: class {
+    constructor(private uri: string) {}
+    bytes = () => Promise.resolve(photoBytes);
+    write = (bytes: Uint8Array) => {
+      written.push({ uri: this.uri, bytes });
+      return Promise.resolve();
+    };
+  },
+}));
 vi.mock("expo-file-system/legacy", () => ({
   deleteAsync: (path: string) => {
     unlinked.push(path);
@@ -147,6 +159,49 @@ describe("attachMediaLocal", () => {
       fileName: "track.gpx",
     });
     expect(unlinked).not.toContain(source);
+  });
+});
+
+describe("a photo's embedded metadata", () => {
+  const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
+  // Start, a comment segment holding "SECRET", a one-byte scan, end.
+  const photo = Uint8Array.from([
+    ...[0xff, 0xd8, 0xff, 0xfe, 0, 8, ...ascii("SECRET")],
+    ...[0xff, 0xda, 0, 2, 7, 0xff, 0xd9],
+  ]);
+  const attach = () =>
+    attachMediaLocal("place", "place-1", {
+      uri: "file:///picker/a.jpg",
+      mimeType: "image/jpeg",
+      fileName: "a.jpg",
+    });
+
+  beforeEach(() => {
+    calls.length = 0;
+    unlinked.length = 0;
+    written.length = 0;
+  });
+
+  // Mutation: drop the strip from attachMediaLocal and nothing is rewritten.
+  it("is gone from the copy that is queued for upload", async () => {
+    photoBytes = photo;
+    await attach();
+    const op = calls.find((c) => c.sql.includes("INSERT INTO outbox"));
+    const { localDisplayPath } = JSON.parse(op?.args[2] as string);
+    expect(written.map((w) => w.uri)).toEqual([localDisplayPath]);
+    expect([...written[0].bytes]).toEqual([
+      ...[0xff, 0xd8, 0xff, 0xda, 0, 2, 7, 0xff, 0xd9],
+    ]);
+  });
+
+  // Mutation: catch the parse error and carry on, and an unread photo uploads
+  // with whatever it holds.
+  it("refuses a photo it can't read, queueing nothing", async () => {
+    photoBytes = Uint8Array.from(ascii("not a photo"));
+    await expect(attach()).rejects.toThrow("could not be parsed");
+    expect(calls).toEqual([]);
+    expect(unlinked.some((path) => path.endsWith(".display"))).toBe(true);
+    expect(unlinked).not.toContain("file:///picker/a.jpg");
   });
 });
 
