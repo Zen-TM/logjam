@@ -50,6 +50,15 @@ describe("a place page's source links", () => {
     expect(rows.map((row) => row.linkable)).toEqual([false, false, true]);
     expect(rows[2].host).toBe("a.example");
   });
+
+  // Mutation: map the stored value in `placeSources` as pairs, without
+  // `sourceRows`, and another account's `null` entry throws.
+  it("skips a malformed stored entry", () => {
+    const rows = placeSources({
+      [SOURCES_FIELD_KEY]: [null, ["x"], ["n", 3], ["y", "https://a.example"]],
+    });
+    expect(rows.map((row) => row.label)).toEqual(["y"]);
+  });
 });
 
 describe("a place form's source rows", () => {

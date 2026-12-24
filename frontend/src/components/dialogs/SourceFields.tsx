@@ -1,5 +1,11 @@
 // A place's source rows, as the place form and the plan place forms edit them.
-import { deleteSourceLabel, PLACE_FORM, type SourceRow } from "@logjam/shared";
+import {
+  deleteSourceLabel,
+  PLACE_FORM,
+  PLAN_SOURCES_MAX,
+  planSourcesFull,
+  type SourceRow,
+} from "@logjam/shared";
 import { Button, IconButton, SectionHeader, TextField } from "../../ui";
 import classes from "./PlaceDialog.module.css";
 
@@ -7,14 +13,17 @@ export default function SourceFields({
   rows,
   problem,
   hint,
+  capped,
   onChange,
   onClearError,
 }: {
   rows: SourceRow[];
-  /** What is wrong, under the link of the row it is on. */
-  problem?: { index: number; message: string } | null;
+  /** What is wrong, under its field of the row it is on: the link unless said. */
+  problem?: { index: number; message: string; field?: "label" | "url" } | null;
   /** Said under the rows: what the plan now says. */
   hint?: string;
+  /** A plan place's: no more than `PLAN_SOURCES_MAX`. */
+  capped?: boolean;
   onChange: (rows: SourceRow[]) => void;
   /** The user touched the row in error, or removed a row. */
   onClearError?: (index?: number) => void;
@@ -30,6 +39,11 @@ export default function SourceFields({
             label={PLACE_FORM.copy.sourceLabel}
             className={classes.grow}
             value={source.label}
+            error={
+              problem?.index === index && problem.field === "label"
+                ? problem.message
+                : null
+            }
             onChange={(event) => set(index, { label: event.target.value })}
           />
           <TextField
@@ -37,7 +51,11 @@ export default function SourceFields({
             className={classes.grow}
             value={source.url}
             placeholder={PLACE_FORM.copy.sourceLinkPlaceholder}
-            error={problem?.index === index ? problem.message : null}
+            error={
+              problem?.index === index && problem.field !== "label"
+                ? problem.message
+                : null
+            }
             onChange={(event) => {
               onClearError?.(index);
               set(index, { url: event.target.value });
@@ -55,14 +73,18 @@ export default function SourceFields({
         </div>
       ))}
       {hint && <p className={classes.muted}>{hint}</p>}
-      <Button
-        compact
-        icon="add"
-        className={classes.addAttribute}
-        onClick={() => onChange([...rows, { label: "", url: "" }])}
-      >
-        {PLACE_FORM.copy.addSource}
-      </Button>
+      {capped && rows.length >= PLAN_SOURCES_MAX ? (
+        <p className={classes.muted}>{planSourcesFull()}</p>
+      ) : (
+        <Button
+          compact
+          icon="add"
+          className={classes.addAttribute}
+          onClick={() => onChange([...rows, { label: "", url: "" }])}
+        >
+          {PLACE_FORM.copy.addSource}
+        </Button>
+      )}
     </section>
   );
 }

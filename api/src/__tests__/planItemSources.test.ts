@@ -88,6 +88,11 @@ describe("a plan place's sources", () => {
       [[["x", "javascript:alert(1)"]], 400],
       [[["x", `https://example.com/${"a".repeat(2000)}`]], 400],
       [[["x".repeat(201), ""]], 400],
+      // Stored as sent, so the caps count the padding a trim would drop.
+      [[["x" + " ".repeat(200), ""]], 400],
+      [[["x", `https://example.com/${" ".repeat(2000)}`]], 400],
+      [[[" ".repeat(201), ""]], 400],
+      [[["x", " ".repeat(2001)]], 400],
       [[["x"]], 400],
       ["https://example.com", 400],
       [[], 400],

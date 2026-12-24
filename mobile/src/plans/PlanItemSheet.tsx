@@ -337,11 +337,13 @@ export function PlanItemSheet({
                 theirs={theirs}
               />
               <SourceFields
+                capped
                 rows={wordSources(values)}
                 error={
                   sourcesError && {
                     index: sourcesError.index,
                     message: sourcesError.error,
+                    field: sourcesError.field,
                   }
                 }
                 onChange={(rows) => set(sourceWords(rows))}

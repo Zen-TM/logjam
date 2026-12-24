@@ -188,12 +188,14 @@ export default function PlanItemEditDialog({
                 theirsHint={theirsHint}
               />
               <SourceFields
+                capped
                 rows={wordSources(values)}
                 problem={
                   asked && sourcesError
                     ? {
                         index: sourcesError.index,
                         message: sourcesError.error,
+                        field: sourcesError.field,
                       }
                     : null
                 }

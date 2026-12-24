@@ -15,6 +15,8 @@ import {
   isTripPlanItemNew,
   MEDIA_SIZE_CAPS,
   parseRouteColor,
+  PLAN_SOURCE_LABEL_MAX,
+  PLAN_SOURCE_URL_MAX,
   PLAN_SOURCES_MAX,
   planSourcesError,
   parseTripPlanFilePatch,
@@ -102,7 +104,7 @@ async function planRow(planId: string, kind: TripPlanItemKind, id: string) {
 /**
  * A plan place's `_sources`, the one internal key a member writes: [label,
  * url] pairs within the caps, http(s) links only since other members click
- * them. Null or absent is no sources. Guard: __tests__/planItemsNew.test.ts
+ * them. Null or absent is no sources. Guard: __tests__/planItemSources.test.ts
  * ("takes a place's sources").
  */
 function refuseSources(value: unknown): void {
@@ -124,7 +126,16 @@ function refuseSources(value: unknown): void {
     label,
     url,
   }));
-  if (planSourcesError(rows))
+  // Stored as sent, so capped as sent: planSourcesError measures them trimmed,
+  // as a form stores them.
+  if (
+    rows.some(
+      ({ label, url }) =>
+        label.length > PLAN_SOURCE_LABEL_MAX ||
+        url.length > PLAN_SOURCE_URL_MAX,
+    ) ||
+    planSourcesError(rows)
+  )
     throw malformed("a source is over its cap or not an http(s) link");
 }
 

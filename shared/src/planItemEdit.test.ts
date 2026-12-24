@@ -13,10 +13,16 @@ import {
   itemWordGroups,
   retypePlaceWords,
   itemSourcesError,
+  sourcesLine,
   sourceWords,
   type ItemWords,
 } from "./planItemEdit.js";
-import { PLAN_SOURCES_MAX } from "./placeSources.js";
+import {
+  PLAN_SOURCE_LABEL_MAX,
+  PLAN_SOURCE_URL_MAX,
+  PLAN_SOURCES_MAX,
+  planSourcesError,
+} from "./placeSources.js";
 import { SYSTEM_PLACE_TYPE_IDS } from "./placeTypes.js";
 import { tripPlanAdoptTheirs } from "./tripPlanEdits.js";
 import { setDisplayUnits } from "./units.js";
@@ -483,6 +489,31 @@ describe("a plan place's sources", () => {
     expect(patchOf(sourced, { ...words, ...sourceWords([]) })).toEqual({
       fieldValues: { _sources: { from: stored, to: null } },
     });
+  });
+
+  // Mutation: show a row's label or its link, not both.
+  it("shows the plan's link beside its label", () => {
+    expect(
+      sourcesLine({
+        ...newPlaceWords(SYSTEM_PLACE_TYPE_IDS.marker),
+        ...sourceWords([
+          { label: "Guide", url: "https://example.com/a" },
+          { label: "Book", url: "" },
+          { label: "", url: "https://example.com/b" },
+        ]),
+      }),
+    ).toBe("Guide https://example.com/a, Book, https://example.com/b");
+  });
+
+  // Mutation: name the same field for every refusal.
+  it("names the field that is wrong", () => {
+    const field = (label: string, url: string) =>
+      planSourcesError([{ label, url }])?.field;
+    expect(field("x".repeat(PLAN_SOURCE_LABEL_MAX + 1), "")).toBe("label");
+    expect(field("x", "javascript:alert(1)")).toBe("url");
+    expect(
+      field("x", `https://a.example/${"a".repeat(PLAN_SOURCE_URL_MAX)}`),
+    ).toBe("url");
   });
 
   // Mutation: drop `sources` from retypePlaceWords.

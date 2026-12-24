@@ -15,6 +15,7 @@ import {
   planSourcesError,
   sourceRows,
   sourcesPatch,
+  type SourceError,
   type SourceRow,
 } from "./placeSources.js";
 import { t } from "./i18n.js";
@@ -55,7 +56,7 @@ export const sourceWords = (rows: readonly SourceRow[]) => ({
 /** The sources as words under a field, as "In the plan now: …" says them. */
 export const sourcesLine = (words: ItemWords) =>
   wordSources(words)
-    .map((row) => row.label || row.url)
+    .map((row) => [row.label, row.url].filter(Boolean).join(" "))
     .join(", ");
 
 /**
@@ -66,7 +67,7 @@ export const sourcesLine = (words: ItemWords) =>
 export function itemSourcesError(
   now: ItemWords,
   was: ItemWords = { name: "", notes: "" },
-): { error: string; index: number } | null {
+): SourceError | null {
   const rows = wordSources(now);
   return "patch" in sourcesPatch(rows, wordSources(was)) &&
     (now.sources || "[]") === (was.sources || "[]")

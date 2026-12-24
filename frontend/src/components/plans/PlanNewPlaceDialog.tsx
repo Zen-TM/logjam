@@ -141,10 +141,15 @@ export default function PlanNewPlaceDialog({
           reference={reference}
         />
         <SourceFields
+          capped
           rows={wordSources(values)}
           problem={
             asked && sourcesError
-              ? { index: sourcesError.index, message: sourcesError.error }
+              ? {
+                  index: sourcesError.index,
+                  message: sourcesError.error,
+                  field: sourcesError.field,
+                }
               : null
           }
           onChange={(rows) => set(sourceWords(rows))}

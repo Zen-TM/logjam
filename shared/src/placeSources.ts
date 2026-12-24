@@ -90,34 +90,43 @@ export const PLAN_SOURCES_MAX = 50;
 export const PLAN_SOURCE_LABEL_MAX = 200;
 export const PLAN_SOURCE_URL_MAX = 2000;
 
+export const planSourcesFull = () =>
+  t`A place can have up to ${PLAN_SOURCES_MAX} sources.`;
+
+/** What is wrong with one source row, and under which of its fields. */
+export type SourceError = {
+  error: string;
+  index: number;
+  field: "label" | "url";
+};
+
 /**
- * Why a plan place's source rows can't be saved, and the row it is on: the
+ * Why a plan place's source rows can't be saved, and where: the
  * API's limits, checked by the form first. Unlabelled rows don't count, as
  * `cleanSources` drops them.
  */
 export function planSourcesError(
   rows: readonly SourceRow[],
-): { error: string; index: number } | null {
+): SourceError | null {
   let kept = 0;
   for (const [index, row] of rows.entries()) {
     const label = row.label.trim();
     const url = row.url.trim();
     if (url && !isHttpUrl(url))
-      return { error: PLACE_FORM.copy.sourceLinkInvalid, index };
+      return { error: PLACE_FORM.copy.sourceLinkInvalid, index, field: "url" };
     if (label && ++kept > PLAN_SOURCES_MAX)
-      return {
-        error: t`A place can have up to ${PLAN_SOURCES_MAX} sources.`,
-        index,
-      };
+      return { error: planSourcesFull(), index, field: "label" };
     if (label.length > PLAN_SOURCE_LABEL_MAX)
       return {
         error: t`A source's label can be up to ${PLAN_SOURCE_LABEL_MAX} characters.`,
         index,
+        field: "label",
       };
     if (url.length > PLAN_SOURCE_URL_MAX)
       return {
         error: t`A source's link can be up to ${PLAN_SOURCE_URL_MAX} characters.`,
         index,
+        field: "url",
       };
   }
   return null;
