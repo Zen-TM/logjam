@@ -28,13 +28,26 @@ vi.mock("expo-file-system/legacy", () => ({
 
 const createStandaloneMediaLocal = vi.fn(async () => "media-1");
 const deleteMediaLocal = vi.fn(async () => {});
+const linkStandaloneMediaLocal = vi.fn(async () => {});
+const queuedLinkReplaces = vi.fn(
+  async (): Promise<string | undefined> => undefined,
+);
 vi.mock("../sync/mediaUpload", () => ({
   createStandaloneMediaLocal: (...args: unknown[]) =>
     createStandaloneMediaLocal(...(args as [])),
   deleteMediaLocal: (...args: unknown[]) => deleteMediaLocal(...(args as [])),
+  linkStandaloneMediaLocal: (...args: unknown[]) =>
+    linkStandaloneMediaLocal(...(args as [])),
+  queuedLinkReplaces: (...args: unknown[]) =>
+    queuedLinkReplaces(...(args as [])),
 }));
 
-const getMediaById = vi.fn(async () => ({ id: "media-0" }));
+type FileRow = { id: string; linkedType?: string; linkedId?: string };
+const getMediaById = vi.fn(
+  async (): Promise<FileRow | null> => ({
+    id: "media-0",
+  }),
+);
 vi.mock("../sync/mirrorStore", () => ({
   getMediaById: (...args: unknown[]) => getMediaById(...(args as [])),
 }));
@@ -42,15 +55,17 @@ vi.mock("../sync/mirrorStore", () => ({
 const updateTrack = vi.fn(async () => {});
 const listTracksNeedingBackup = vi.fn(async () => [] as unknown[]);
 const listTrackPoints = vi.fn(async () => [] as unknown[]);
+const getTrack = vi.fn(async (): Promise<unknown> => null);
 vi.mock("./tracksDb", () => ({
   updateTrack: (...args: unknown[]) => updateTrack(...(args as [])),
-  getTrack: vi.fn(async () => null),
+  getTrack: (...args: unknown[]) => getTrack(...(args as [])),
   listTrackPoints: (...args: unknown[]) => listTrackPoints(...(args as [])),
   listTracksNeedingBackup: () => listTracksNeedingBackup(),
 }));
 
 const {
   backUpFinishedTrack,
+  linkRecordingToPlace,
   sweepTrackBackups,
   trackBackupMetadata,
   TrackBackupError,
@@ -107,6 +122,7 @@ function points(): RecordedTrackPoint[] {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getTrack.mockResolvedValue(null);
   written.length = 0;
   deleted.length = 0;
   createStandaloneMediaLocal.mockResolvedValue("media-1");
@@ -196,6 +212,87 @@ describe("backing a finished recording up", () => {
     expect(createStandaloneMediaLocal).toHaveBeenCalledTimes(1);
     expect(deleteMediaLocal).toHaveBeenCalledWith({ id: "media-0" });
     expect(updateTrack).toHaveBeenCalledWith("track-1", { mediaId: "media-2" });
+    expect(linkStandaloneMediaLocal).not.toHaveBeenCalled();
+  });
+
+  // Continuing a recording that is a place's route must not take the route
+  // off the place. Mutation: drop the re-link in backUpFinishedTrack, or link
+  // before the delete (the API refuses a second track on a place).
+  it("puts the new file on the place the superseded one was on", async () => {
+    createStandaloneMediaLocal.mockResolvedValue("media-2");
+    getMediaById.mockResolvedValueOnce({
+      id: "media-0",
+      linkedType: "place",
+      linkedId: "place-1",
+    });
+
+    await backUpFinishedTrack(finishedTrack({ mediaId: "media-0" }), points());
+
+    expect(linkStandaloneMediaLocal).toHaveBeenCalledExactlyOnceWith(
+      "media-2",
+      "place-1",
+      undefined,
+    );
+    expect(deleteMediaLocal.mock.invocationCallOrder[0]).toBeLessThan(
+      linkStandaloneMediaLocal.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  // The first link has not been sent, so the upload it replaces is still on
+  // the place and the API would refuse a second track. Mutation: drop
+  // `queuedLinkReplaces` from the re-link.
+  it("carries over what the unsent link was to replace", async () => {
+    createStandaloneMediaLocal.mockResolvedValue("media-2");
+    getMediaById.mockResolvedValueOnce({
+      id: "media-0",
+      linkedType: "place",
+      linkedId: "place-1",
+    });
+    queuedLinkReplaces.mockResolvedValueOnce("upload-1");
+
+    await backUpFinishedTrack(finishedTrack({ mediaId: "media-0" }), points());
+
+    expect(queuedLinkReplaces).toHaveBeenCalledWith("media-0", "place-1");
+    expect(linkStandaloneMediaLocal).toHaveBeenCalledExactlyOnceWith(
+      "media-2",
+      "place-1",
+      "upload-1",
+    );
+  });
+});
+
+// Mutations: skip the registration and a recording with no account file links
+// nothing; always register and a backed-up one is uploaded twice.
+describe("linking a recording to a place", () => {
+  it("links the account file it already has", async () => {
+    getTrack.mockResolvedValue(finishedTrack({ mediaId: "media-0" }));
+
+    await linkRecordingToPlace("track-1", "place-1", "old");
+
+    expect(createStandaloneMediaLocal).not.toHaveBeenCalled();
+    expect(linkStandaloneMediaLocal).toHaveBeenCalledExactlyOnceWith(
+      "media-0",
+      "place-1",
+      "old",
+    );
+  });
+
+  it.each([
+    ["has none", null],
+    ["has lost its file", "media-gone"],
+  ])("registers the file first when the recording %s", async (_, mediaId) => {
+    getTrack.mockResolvedValue(finishedTrack({ mediaId }));
+    getMediaById.mockResolvedValue(null);
+
+    await linkRecordingToPlace("track-1", "place-1");
+
+    expect(createStandaloneMediaLocal).toHaveBeenCalledTimes(1);
+    expect(linkStandaloneMediaLocal).toHaveBeenCalledExactlyOnceWith(
+      "media-1",
+      "place-1",
+      undefined,
+    );
+    getMediaById.mockResolvedValue({ id: "media-0" });
   });
 });
 

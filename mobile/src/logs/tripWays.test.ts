@@ -138,6 +138,7 @@ describe("logging a trip from a track", () => {
     name: "Creek",
     startedAt: null,
     needsConnection: false,
+    sourceMediaId: "m1",
     attach,
   });
 

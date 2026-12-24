@@ -11,7 +11,7 @@
 // PRIVACY: a route's line is written to a scratch file and deleted; nothing
 // here logs a name or a coordinate.
 import * as FileSystem from "expo-file-system/legacy";
-import { GPX_MIME_TYPE, routeToGpx } from "@logjam/shared";
+import { GPX_MIME_TYPE, routeTripFile, type TripWayFile } from "@logjam/shared";
 
 import { routeFileMimeType } from "../media/routeFileMime";
 import { scratchFileUri } from "../offline/localStores";
@@ -27,6 +27,14 @@ import type { Track } from "../tracks/tracksDb";
 /** What a trip's copy of a way says once it is staged: nothing, the form says
  *  it with its own hint. */
 const SAID = "";
+
+/** What a trip holds, or is about to, for `isWayOnTrip`. */
+export type TripCopy = TripWayFile & { sourceMediaId?: string | null };
+
+/** A recording's copy, which is known by the recording and nothing else. */
+export function recordingCopy(sourceMediaId: string): TripCopy {
+  return { filename: "", sizeBytes: 0, sourceMediaId };
+}
 
 export function tripFileWay(file: PickedFile) {
   return async (tripId: string): Promise<string> => {
@@ -49,16 +57,14 @@ export function tripRouteWay(
   route: Pick<MirrorRoute, "id" | "name" | "points">,
 ) {
   return async (tripId: string): Promise<string> => {
+    const file = routeTripFile(route);
     const scratch = await scratchFileUri(`${route.id}.gpx`);
     try {
-      await FileSystem.writeAsStringAsync(
-        scratch,
-        routeToGpx(route.name, route.points),
-      );
+      await FileSystem.writeAsStringAsync(scratch, file.text);
       await attachMediaLocal("tripLog", tripId, {
         uri: scratch,
         mimeType: GPX_MIME_TYPE,
-        fileName: `${route.name}.gpx`,
+        fileName: file.filename,
       });
     } finally {
       await FileSystem.deleteAsync(scratch, { idempotent: true }).catch(
@@ -96,6 +102,7 @@ export function tripImportWay(row: VectorImport) {
 export function trackSourceWay(source: TripTrackSource): StagedWay {
   return {
     label: source.name,
+    copy: recordingCopy(source.sourceMediaId),
     write: async (tripId) => {
       if (!(await source.attach(tripId)))
         throw new Error("The track could not be attached.");
