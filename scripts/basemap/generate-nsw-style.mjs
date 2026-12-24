@@ -127,7 +127,7 @@ const CONTOUR_PAINT = {
 
 // Upstream draws a cliff as a hair line with tiny ticks and an area as grey
 // stipple, which vanish in a gorge: a rock-red band along the top and a tint
-// under the stipple, as strong as the SIX Base Map's pink.
+// under the stipple, a strong pink.
 const CLIFF_COLOUR = "#C0604C";
 const CLIFF_LINE_PAINT = {
   "line-color": "#6E3428",

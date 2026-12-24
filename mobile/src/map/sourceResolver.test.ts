@@ -386,21 +386,21 @@ describe("basemap resolution", () => {
     // loses to a different basemap).
     it("down: the fallback's remote with the pick's clips over it", () => {
       const ref = {
-        basemapId: "six-base",
+        basemapId: "six-topo",
         region: null,
         clipsOf: "six-imagery",
       } as const;
       expect(
         drawn(ref, {
-          artifacts: [saved("six-imagery"), saved("six-base", "c2")],
+          artifacts: [saved("six-imagery"), saved("six-topo", "c2")],
         }),
-      ).toEqual(["remote:six-base", "local:six-imagery:above"]);
+      ).toEqual(["remote:six-topo", "local:six-imagery:above"]);
     });
 
     it("down, with nothing saved: the fallback's remote alone", () => {
       expect(
-        drawn({ basemapId: "six-base", region: null, clipsOf: "six-imagery" }),
-      ).toEqual(["remote:six-base"]);
+        drawn({ basemapId: "six-topo", region: null, clipsOf: "six-imagery" }),
+      ).toEqual(["remote:six-topo"]);
     });
 
     // Mutation: stack the vector basemap's clips (its labels draw twice), or
@@ -447,14 +447,14 @@ describe("basemap resolution", () => {
       const pick = { basemapId: "six-imagery", region: null } as const;
       const fallback = {
         ...pick,
-        basemapId: "six-base",
+        basemapId: "six-topo",
         clipsOf: "six-imagery",
       } as const;
       const steps = [
         [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
         [pick, "offline", ["local:six-imagery"]],
         [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
-        [fallback, "online", ["remote:six-base", "local:six-imagery:above"]],
+        [fallback, "online", ["remote:six-topo", "local:six-imagery:above"]],
         [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
       ] as const;
       const clipKeys = new Set<string>();
@@ -616,7 +616,7 @@ describe("basemapsCoveringViewport", () => {
   const CANDIDATES: BasemapId[] = [
     "protomaps",
     "six-topo",
-    "six-base",
+    "nsw-base",
     "six-imagery",
   ];
   // Two saved regions over roughly the same ground, one basemap each: a big
@@ -755,7 +755,7 @@ describe("holdsBasemap", () => {
       holdsBasemap(file({ logicalKey: "six-topo" }), "six-topo", null),
     ).toBe(true);
     expect(
-      holdsBasemap(file({ logicalKey: "six-topo" }), "six-base", null),
+      holdsBasemap(file({ logicalKey: "six-topo" }), "six-imagery", null),
     ).toBe(false);
     expect(
       holdsBasemap(

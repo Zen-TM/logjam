@@ -147,7 +147,6 @@ describe("Make a map, over the ground the sheet covers", () => {
       "OSM Vector",
       "OSM Topo",
       "SIX Maps Topo",
-      "SIX Maps Base Map",
       "NSW Base Map",
       "SIX Maps Imagery",
     ]);

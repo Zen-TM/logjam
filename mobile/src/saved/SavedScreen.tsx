@@ -45,6 +45,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import {
   abandonConfirm,
   BASEMAP_CATALOG,
+  NSW_STYLE,
   SHARPENED_SOURCE_PREFIX,
   TOPO_LAYERS,
   formatDistanceM,
@@ -167,6 +168,7 @@ import {
 } from "../offline/regionDownloads";
 import { renameArtifact } from "../offline/registryDb";
 import { canUpdateRegion, startRegionUpdate } from "../offline/regionUpdate";
+import { dropRetiredSaves, needsBaseMap } from "../offline/retiredSaves";
 import { archiveLabel } from "../offline/regionTilePlanning";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
 import {
@@ -791,7 +793,11 @@ export function SavedScreen({
     // The live ids go IN, rather than filtering the result: opening a file the
     // queue is writing is what cost a download its finalize.
     const live = new Set(queuedIds ? queuedIds.split(",") : []);
-    listUnfinishedRegions(live).then(setOrphans).catch(console.error);
+    // After the drop, so a deleted map is not offered for resuming.
+    dropRetiredSaves()
+      .then(() => listUnfinishedRegions(live))
+      .then(setOrphans)
+      .catch(console.error);
   }, [queuedIds]);
   useEffect(refreshOrphans, [refreshOrphans]);
 
@@ -1102,6 +1108,7 @@ export function SavedScreen({
       const basemapMembers = group.members.filter(
         (a) => a.kind === "basemap-region",
       );
+      const lostBaseMap = needsBaseMap(group);
       rows.push({
         key: savedRegionKey(group.key),
         category: "region",
@@ -1110,23 +1117,28 @@ export function SavedScreen({
           ? updateProgressLine(
               updatingCards.get(group.key) as RegionDownloadGroup,
             )
-          : updatedDay
-            ? plural(
-                group.members.length,
-                "# layer · saved {0} · updated {1}",
-                "# layers · saved {0} · updated {1}",
-                savedDay,
-                updatedDay,
-              )
-            : plural(
-                group.members.length,
-                "# layer · saved {0}",
-                "# layers · saved {0}",
-                savedDay,
-              ),
+          : lostBaseMap
+            ? t`Save this area again for the ${basemapName(NSW_STYLE.sourceId)}`
+            : updatedDay
+              ? plural(
+                  group.members.length,
+                  "# layer · saved {0} · updated {1}",
+                  "# layers · saved {0} · updated {1}",
+                  savedDay,
+                  updatedDay,
+                )
+              : plural(
+                  group.members.length,
+                  "# layer · saved {0}",
+                  "# layers · saved {0}",
+                  savedDay,
+                ),
         sizeBytes: group.sizeBytes,
-        ...(group.members.some(outOfDateSave) && {
-          pill: { label: t`Needs update`, tone: "warning" as const },
+        ...((lostBaseMap || group.members.some(outOfDateSave)) && {
+          pill: {
+            label: lostBaseMap ? t`Map missing` : t`Needs update`,
+            tone: "warning" as const,
+          },
         }),
         locatable: group.bbox != null,
         // Which basemap to switch the map to on "Show on map" — the first of
