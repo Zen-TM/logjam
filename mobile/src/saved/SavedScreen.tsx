@@ -1123,7 +1123,7 @@ export function SavedScreen({
               updatingCards.get(group.key) as RegionDownloadGroup,
             )
           : lostBaseMap
-            ? t`Save again for the ${basemapName(NSW_STYLE.sourceId)}`
+            ? t`Update to save the ${basemapName(NSW_STYLE.sourceId)}`
             : updatedDay
               ? plural(
                   group.members.length,
@@ -1155,13 +1155,17 @@ export function SavedScreen({
           first.groupId
             ? renameRegionGroup(first.groupId, name)
             : renameArtifact(first.id, name),
-        update: canUpdateRegion(group.members)
+        update: canUpdateRegion(group.members, lostBaseMap)
           ? {
               savedLabel,
               busy: isGroupBusy(regionJobs, group.key),
               running: updatingCards.get(group.key),
               run: () =>
-                startRegionUpdate(group.members, group.label ?? t`Offline map`),
+                startRegionUpdate(
+                  group.members,
+                  group.label ?? t`Offline map`,
+                  lostBaseMap,
+                ),
             }
           : undefined,
         members: group.members.map((artifact) => ({

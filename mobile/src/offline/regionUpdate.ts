@@ -1,7 +1,8 @@
 // "Update" on a saved area: download the same area again, at the same detail
 // and with the same maps, into the same card. Each old file is deleted only
 // when its new one is whole (`supersededBy`, run by the queue), so a failed or
-// stopped update leaves the card as it was.
+// stopped update leaves the card as it was. An area whose base map this version
+// deleted (`needsBaseMap`) gets NSW Base Map with it: its card says to update.
 //
 // A sharpened area's clips are not re-cut: their download links come from the
 // account's list, which this does not ask for, and they stay as saved.
@@ -11,7 +12,10 @@
 import { randomUUID } from "expo-crypto";
 import NetInfo from "@react-native-community/netinfo";
 import {
+  BASEMAP_CATALOG,
+  NSW_STYLE,
   SHARPENED_SOURCE_PREFIX,
+  planRegionForBasemaps,
   saveClipArchive,
   vectorArchiveAt,
   type RegionBbox,
@@ -31,6 +35,23 @@ import type { RegionJobSpec } from "./regionTileDownload";
 const ownFiles = (members: readonly MapArtifact[]) =>
   members.filter((a) => !a.logicalKey.startsWith(SHARPENED_SOURCE_PREFIX));
 
+/** What a save of NSW Base Map alone over this area is planned as. */
+const baseMapPlan = (bbox: RegionBbox) =>
+  planRegionForBasemaps(
+    bbox,
+    [NSW_STYLE.sourceId as "nsw-base"],
+    NSW_STYLE.savedMaxZoom,
+    () => NSW_STYLE.savedMaxZoom,
+  ).perSource.find((s) => s.basemapId === NSW_STYLE.sourceId)!;
+
+/** The area a card's own files cover, or null for one with no extent. */
+function updateBox(members: readonly MapArtifact[]): RegionBbox | null {
+  const box = ownFiles(members).find((a) => a.bbox)?.bbox;
+  return box
+    ? { west: box[0], south: box[1], east: box[2], north: box[3] }
+    : null;
+}
+
 /**
  * The jobs that download a card's own files again, or null when the card holds
  * nothing to read an area from (a legacy row with no extent, or only a
@@ -42,16 +63,11 @@ export function regionUpdateSpecs(
   groupLabel: string,
   allowCellular: boolean,
   newId: () => string,
+  addBaseMap = false,
 ): RegionTaskSpec[] | null {
   const files = ownFiles(members);
-  const box = files.find((a) => a.bbox)?.bbox;
-  if (!box || files.length === 0) return null;
-  const bbox: RegionBbox = {
-    west: box[0],
-    south: box[1],
-    east: box[2],
-    north: box[3],
-  };
+  const bbox = updateBox(members);
+  if (!bbox) return null;
   const groupId = regionGroupKey(files[0]);
   const run = { bbox, groupId, groupLabel, allowCellular };
   const specs = files.flatMap((a): RegionTaskSpec[] => {
@@ -97,11 +113,28 @@ export function regionUpdateSpecs(
     if (!archiveId) return [];
     return [{ taskKind: "clip", ...base, basemapId: a.logicalKey, archiveId }];
   });
+  if (addBaseMap) {
+    const { zMin, zMax } = baseMapPlan(bbox);
+    specs.push({
+      taskKind: "tile-pyramid",
+      id: newId(),
+      label:
+        BASEMAP_CATALOG.find((e) => e.id === NSW_STYLE.sourceId)?.name ??
+        groupLabel,
+      update: true,
+      ...run,
+      basemapId: NSW_STYLE.sourceId as RegionJobSpec["basemapId"],
+      zMin,
+      zMax,
+    });
+  }
   return specs.length > 0 ? specs : null;
 }
 
-export const canUpdateRegion = (members: readonly MapArtifact[]) =>
-  regionUpdateSpecs(members, "", false, () => "") !== null;
+export const canUpdateRegion = (
+  members: readonly MapArtifact[],
+  addBaseMap = false,
+) => regionUpdateSpecs(members, "", false, () => "", addBaseMap) !== null;
 
 /**
  * Ask what an update needs the user to decide, then queue it. Resolves to why
@@ -111,10 +144,17 @@ export const canUpdateRegion = (members: readonly MapArtifact[]) =>
 export async function startRegionUpdate(
   members: readonly MapArtifact[],
   groupLabel: string,
+  addBaseMap = false,
 ): Promise<string | null> {
   // Before any question: a card with nothing to update would answer them all
   // and then do nothing.
-  const specs = regionUpdateSpecs(members, groupLabel, false, randomUUID);
+  const specs = regionUpdateSpecs(
+    members,
+    groupLabel,
+    false,
+    randomUUID,
+    addBaseMap,
+  );
   if (!specs) return null;
   const state = await NetInfo.fetch();
   if (state.isConnected === false) {
@@ -125,7 +165,8 @@ export async function startRegionUpdate(
   try {
     // The new copy is whole beside the old one before the old one goes.
     await assertSpaceFor(
-      ownFiles(members).reduce((sum, a) => sum + a.sizeBytes, 0),
+      ownFiles(members).reduce((sum, a) => sum + a.sizeBytes, 0) +
+        (addBaseMap ? baseMapPlan(updateBox(members)!).size.p90Bytes : 0),
     );
   } catch (err) {
     if (!(err instanceof NotEnoughSpaceError)) throw err;
