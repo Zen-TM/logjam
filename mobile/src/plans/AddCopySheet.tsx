@@ -267,6 +267,7 @@ export function AddCopySheet({
       // Not while adding: the run's end would land on the next session.
       closable={!busy}
       title={PLAN_ITEM_ADD.label}
+      steady
       footer={
         <View style={styles.footer}>
           {error ? <ErrorBanner message={error} /> : null}
