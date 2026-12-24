@@ -29,6 +29,8 @@ describe("MLRN missing-tile patch", () => {
     expect(interceptor).toContain("response.code == 204");
     expect(interceptor).toContain("response.code == 500");
     expect(interceptor).toContain(".code(410)");
+    // The server's 304 is one OkHttp cannot read as it stands.
+    expect(interceptor).toContain("response.code == 304");
   });
 
   // Stock MLRN installs its interceptor only once a transform is added, which

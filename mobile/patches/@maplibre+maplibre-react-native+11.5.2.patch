@@ -56,10 +56,18 @@ index ded9239..9f58cb9 100644
              TransformRequestInterceptor.INSTANCE.jsLogger = { level, tag, message ->
                  logModule.onLog(level, tag, message)
 diff --git a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
-index 7db7762..9f56142 100644
+index 7db7762..cceed08 100644
 --- a/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
 +++ b/node_modules/@maplibre/maplibre-react-native/android/src/main/java/org/maplibre/reactnative/modules/TransformRequestInterceptor.kt
-@@ -28,7 +28,12 @@ data class HeaderConfig(
+@@ -6,6 +6,7 @@ import okhttp3.HttpUrl
+ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+ import okhttp3.Interceptor
+ import okhttp3.Response
++import okhttp3.ResponseBody.Companion.toResponseBody
+ import java.io.IOException
+ import kotlin.collections.iterator
+ 
+@@ -28,7 +29,12 @@ data class HeaderConfig(
  )
  
  class TransformRequestInterceptor : Interceptor {
@@ -73,7 +81,7 @@ index 7db7762..9f56142 100644
      private val urlSearchParams: LinkedHashMap<String, UrlSearchParamConfig> = LinkedHashMap()
      private val headers: LinkedHashMap<String, HeaderConfig> = LinkedHashMap()
  
-@@ -53,15 +58,16 @@ class TransformRequestInterceptor : Interceptor {
+@@ -53,15 +59,16 @@ class TransformRequestInterceptor : Interceptor {
          find: String,
          replace: String,
      ) {
@@ -93,7 +101,7 @@ index 7db7762..9f56142 100644
      }
  
      fun addUrlSearchParam(
-@@ -173,11 +179,28 @@ class TransformRequestInterceptor : Interceptor {
+@@ -173,11 +180,36 @@ class TransformRequestInterceptor : Interceptor {
          }
  
          request = requestBuilder.build()
@@ -110,6 +118,14 @@ index 7db7762..9f56142 100644
 +        response: Response,
 +    ): Response {
 +        if (!url.startsWith(NSW_TILES)) return response
++        // Its 304 says gzip with `content-length: 0`, so OkHttp tries to unzip
++        // nothing and the request fails: a revalidated parent would be an error.
++        if (response.code == 304) {
++            return response
++                .newBuilder()
++                .body(ByteArray(0).toResponseBody())
++                .build()
++        }
 +        val missing =
 +            response.code == 204 ||
 +                (response.code == 500 && response.peekBody(64).string() == NSW_MISSING_BODY)
