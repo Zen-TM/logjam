@@ -9,6 +9,7 @@ import {
   type ConfirmCopy,
   type MediaCategory,
   t,
+  withRouteLost,
 } from "@logjam/shared";
 
 const THUMBNAIL_MAX_PX = 400;
@@ -130,10 +131,17 @@ function videoThumbnail(file: File): Promise<Blob> {
 }
 
 /** What deleting an uploaded file asks first, wherever it is pressed. */
-export function deleteFileConfirm(filename: string): ConfirmCopy {
+export function deleteFileConfirm(
+  filename: string,
+  /** The place whose route the file is. */
+  routeOf?: string,
+): ConfirmCopy {
   return {
     confirmTitle: t`Delete ${filename}?`,
-    confirmBody: t`The file is deleted and can't be brought back.`,
+    confirmBody: withRouteLost(
+      t`The file is deleted and can't be brought back.`,
+      routeOf,
+    ),
     confirmLabel: t`Delete`,
     tone: "destructive",
   };

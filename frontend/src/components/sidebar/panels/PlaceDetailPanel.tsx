@@ -1320,7 +1320,16 @@ function PlaceDetailPanel({
 
       <ConfirmDialog
         open={fileToDelete != null}
-        copy={fileToDelete && deleteFileConfirm(fileToDelete.filename)}
+        copy={
+          fileToDelete &&
+          deleteFileConfirm(
+            fileToDelete.filename,
+            // Photos ask through here too; a track here is the route.
+            mediaCategory(fileToDelete.mediaType) === "track"
+              ? current.name
+              : undefined,
+          )
+        }
         busy={deletingFile}
         onConfirm={handleDeleteFile}
         onClose={() => setFileToDelete(null)}

@@ -47,6 +47,7 @@ import {
   sharedWayNote,
   plural,
   t,
+  withRouteLost,
 } from "@logjam/shared";
 import {
   copyRoute,
@@ -867,7 +868,14 @@ export default function WayDetailPanel({
         open={confirmDelete}
         copy={{
           confirmTitle: t`Delete ${way.title}?`,
-          confirmBody: t`It is removed from your account, so it goes from Logjam GPS and your other devices too. This can't be undone.`,
+          confirmBody: withRouteLost(
+            t`It is removed from your account, so it goes from Logjam GPS and your other devices too. This can't be undone.`,
+            // The live row's place only: `way.placeId` outlives an unlink.
+            [...ownedPlaces, ...sharedPlaces].find(
+              (place) =>
+                place.id === (route ? route.placeId : file?.linkedPlaceId),
+            )?.name,
+          ),
           confirmLabel: t`Delete`,
           tone: "destructive",
         }}
