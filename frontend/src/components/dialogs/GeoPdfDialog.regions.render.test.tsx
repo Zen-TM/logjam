@@ -54,6 +54,12 @@ Object.assign(HTMLElement.prototype, {
   togglePopover() {},
 });
 
+// The base-layer pictures ask the NSW Base Map's server whether it is up.
+vi.stubGlobal(
+  "fetch",
+  vi.fn(async () => ({ status: 200 })),
+);
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -107,7 +113,7 @@ const baseLayers = () =>
   screen
     .getAllByRole("radio")
     .map((radio) => radio.getAttribute("aria-label") ?? radio.textContent)
-    .filter((name) => /^(OSM|SIX)/.test(name ?? ""));
+    .filter((name) => /^(OSM|SIX|NSW)/.test(name ?? ""));
 const sent = () =>
   renderGeoPdf.mock.calls.map(([input]) => input as GeoPdfRenderInput);
 
@@ -142,6 +148,7 @@ describe("Make a map, over the ground the sheet covers", () => {
       "OSM Topo",
       "SIX Maps Topo",
       "SIX Maps Base Map",
+      "NSW Base Map",
       "SIX Maps Imagery",
     ]);
   });

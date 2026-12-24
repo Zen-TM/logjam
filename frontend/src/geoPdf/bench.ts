@@ -85,6 +85,8 @@ export const SCENARIOS: Record<string, GeoPdfConfig> = {
     baseLayer: "protomaps",
     overlays: ["hillshade", "slope", "contours"],
   }),
+  // A provider's vector tiles, drawn from our style.
+  nsw: config({ baseLayer: "nsw-base", overlays: ["hillshade", "slope"] }),
   // The vector base over ground no region declares an archive of it for, where
   // the render has to refuse rather than print without a base.
   vectorElsewhere: config(
