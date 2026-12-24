@@ -186,13 +186,19 @@ describe("the print summary", () => {
 
 describe("what someone going takes or leaves", () => {
   const ref = (id: string) => ({ id, username: id });
-  const file = (sizeBytes: string, charged: string, added = charged) => ({
+  const file = (
+    sizeBytes: string,
+    charged: string,
+    added = charged,
+    mediaType = "application/gpx+xml",
+  ) => ({
     sizeBytes,
     chargedTo: ref(charged),
     addedBy: ref(added),
+    item: { mediaType },
   });
   // tom added a place with a photo, a route, a GPX file and a GeoPDF; mira
-  // added a place and a file, and pays for tom's photo after taking it on.
+  // added a place, a file and a PDF, and pays for tom's photo after taking it on.
   const plan = {
     places: [
       { addedBy: ref("tom"), media: [file("1000", "tom")] },
@@ -200,7 +206,11 @@ describe("what someone going takes or leaves", () => {
       { addedBy: ref("tom"), media: [file("300", "mira", "tom")] },
     ],
     routes: [{ addedBy: ref("tom") }],
-    files: [file("4000", "tom"), file("50", "mira")],
+    files: [
+      file("4000", "tom"),
+      file("50", "mira"),
+      file("7", "mira", "mira", "application/pdf"),
+    ],
     forms: [],
   } as unknown as TripPlanView;
 
@@ -213,23 +223,25 @@ describe("what someone going takes or leaves", () => {
       bytes: 5000,
     });
     expect(tripPlanFilesChargedTo(plan, "mira")).toEqual({
-      count: 3,
-      bytes: 370,
+      count: 4,
+      bytes: 377,
     });
   });
 
-  // Mutations: drop `+ mine(plan.files).length` from `ways`, or the media
+  // Mutations: drop `added.ways.length` from `ways`, or the media
   // from the bytes, and Leave's "Also delete what I added" undercounts.
   it("counts what a person added, as Leave prices it", () => {
     expect(addedBy(plan, "tom")).toEqual({
       places: 2,
       ways: 2,
+      files: 0,
       bytes: 5300,
     });
     expect(addedBy(plan, "mira")).toEqual({
       places: 1,
       ways: 1,
-      bytes: 70,
+      files: 1,
+      bytes: 77,
     });
   });
 });
