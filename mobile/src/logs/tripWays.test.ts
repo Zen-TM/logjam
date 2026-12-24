@@ -149,7 +149,7 @@ describe("logging a trip from a track", () => {
 
     const result = await queueStagedMedia(
       "trip-1",
-      { files: [], way },
+      { files: [], ways: [way] },
       vi.fn(),
     );
 
@@ -162,7 +162,7 @@ describe("logging a trip from a track", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await queueStagedMedia(
       "trip-1",
-      { files: [], way: trackSourceWay(source(async () => false)) },
+      { files: [], ways: [trackSourceWay(source(async () => false))] },
       vi.fn(),
     );
     expect(result).toEqual({ failed: true });

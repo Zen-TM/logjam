@@ -178,6 +178,7 @@ export function PlacesScreen({
   onShowOnMap,
   onPickPoint,
   onPickArea,
+  onDrawRoute,
 }: {
   onOpenPlace: (place: MirrorPlace) => void;
   /** Focuses the map on one place (a tight bbox around its point). */
@@ -194,6 +195,8 @@ export function PlacesScreen({
    * params — a drawn region of places does not go into navigation state.
    */
   onPickArea: () => void;
+  /** Arm the map's pen for a place edited from this list. */
+  onDrawRoute: (placeId: string) => void;
 }) {
   const theme = useTheme();
   const heroCollapse = useHeroCollapse();
@@ -978,6 +981,7 @@ export function PlacesScreen({
         pickedCoords={pickedCoords}
         resuming={resumingEdit}
         mapView={mapViewNow()}
+        onDrawRoute={onDrawRoute}
         onClose={() => {
           setEditing(null);
           // The round trip is over: the next open seeds from scratch again.

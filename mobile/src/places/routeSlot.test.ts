@@ -4,6 +4,7 @@ import {
   removeOccupantFirst,
   routeSlotDisplaceConfirm,
   routeSlotOccupant,
+  slotFileVerb,
   waySourceWrites,
 } from "./routeSlot";
 import type { MirrorMedia } from "../sync/mirrorStore";
@@ -38,6 +39,18 @@ const media = (
 });
 
 const GPX = "application/gpx+xml";
+
+describe("slotFileVerb", () => {
+  // Mutation: return "delete" for every file, which loses the user's own
+  // import or recording.
+  it("deletes only a file uploaded onto the place", () => {
+    const verb = (origin: MirrorMedia["origin"]) =>
+      slotFileVerb(media("m1", "c1", GPX, "alpha-creek.gpx", origin));
+    expect(verb("import")).toBe("unlink");
+    expect(verb("track")).toBe("unlink");
+    expect(verb(null)).toBe("delete");
+  });
+});
 
 describe("routeSlotOccupant", () => {
   it("is null on an empty slot", () => {

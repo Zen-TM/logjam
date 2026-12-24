@@ -3329,6 +3329,36 @@ export function MapScreen({
     [fitCameraToBbox, handleCancelRouteDraw, measureDraft, routeDraft],
   );
 
+  /** Take up the pen for a new route, asking first if one is half drawn. */
+  const armPen = useCallback(
+    (target: {
+      placeId: string | null;
+      planId?: string;
+      planRouteColors?: string[];
+    }) => {
+      const arm = () => {
+        measureDraft.close();
+        routeDraft.open();
+        setEditingRouteId(null);
+        setDraftPlaceId(target.placeId);
+        setDraftPlanId(target.planId ?? null);
+        setDraftColor(
+          pickNextTrackColor(
+            target.planId
+              ? (target.planRouteColors ?? [])
+              : (routes.data?.map((r) => r.color) ?? []),
+          ),
+        );
+      };
+      if (routeDraft.active && routeDraft.points.length > 0) {
+        handleCancelRouteDraw(arm);
+      } else {
+        arm();
+      }
+    },
+    [handleCancelRouteDraw, measureDraft, routeDraft, routes.data],
+  );
+
   /** "Draw one on the map" arriving from a place page. */
   const drawRouteNonce = drawRouteFor?.nonce ?? null;
   const handledDrawNonce = useRef<number | null>(null);
@@ -3336,34 +3366,8 @@ export function MapScreen({
     if (!drawRouteFor || !draftRestoreDone) return;
     if (handledDrawNonce.current === drawRouteFor.nonce) return;
     handledDrawNonce.current = drawRouteFor.nonce;
-    const arm = () => {
-      measureDraft.close();
-      routeDraft.open();
-      setEditingRouteId(null);
-      setDraftPlaceId(drawRouteFor.placeId);
-      setDraftPlanId(drawRouteFor.planId ?? null);
-      setDraftColor(
-        pickNextTrackColor(
-          drawRouteFor.planId
-            ? (drawRouteFor.planRouteColors ?? [])
-            : (routes.data?.map((r) => r.color) ?? []),
-        ),
-      );
-    };
-    if (routeDraft.active && routeDraft.points.length > 0) {
-      handleCancelRouteDraw(arm);
-    } else {
-      arm();
-    }
-  }, [
-    draftRestoreDone,
-    drawRouteFor,
-    drawRouteNonce,
-    handleCancelRouteDraw,
-    measureDraft,
-    routeDraft,
-    routes.data,
-  ]);
+    armPen(drawRouteFor);
+  }, [armPen, draftRestoreDone, drawRouteFor, drawRouteNonce]);
 
   const editRouteNonce = editRoute?.nonce ?? null;
   const handledEditNonce = useRef<number | null>(null);
@@ -6159,6 +6163,7 @@ export function MapScreen({
         focusName={namingPlace !== null && editingPlace === null}
         initialCoords={addPlaceAt}
         mapView={viewportBbox}
+        onDrawRoute={(placeId) => armPen({ placeId })}
         onClose={() => {
           setAddPlaceAt(null);
           setEditingPlace(null);

@@ -78,6 +78,7 @@ import ShareDialog from "../../dialogs/ShareDialog";
 import { NoteBody } from "../../plans/WriteUpBody";
 import TripLogDialog from "../../dialogs/TripLogDialog";
 import ConfirmDialog from "../../dialogs/ConfirmDialog";
+import { deleteFileConfirm } from "../../media/mediaFiles";
 import PlaceRouteSection from "./PlaceRouteSection";
 import AddWayDialog from "../../dialogs/AddWayDialog";
 import type {
@@ -1327,14 +1328,7 @@ function PlaceDetailPanel({
 
       <ConfirmDialog
         open={fileToDelete != null}
-        copy={
-          fileToDelete && {
-            confirmTitle: t`Delete ${fileToDelete.filename}?`,
-            confirmBody: t`The file is deleted and can't be brought back.`,
-            confirmLabel: t`Delete`,
-            tone: "destructive",
-          }
-        }
+        copy={fileToDelete && deleteFileConfirm(fileToDelete.filename)}
         busy={deletingFile}
         onConfirm={handleDeleteFile}
         onClose={() => setFileToDelete(null)}
