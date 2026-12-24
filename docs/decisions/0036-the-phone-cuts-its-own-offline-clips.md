@@ -340,3 +340,10 @@ Nothing new calls it.
   Rejected: its requests come out of output order, so the phone could no
   longer append each response to the file, and a partial file would not be a
   prefix to resume from.
+- **Update 2026-12-24: a save can also hold the NSW vector map, which is not a
+  clip.** It is a provider's vector tiles, fetched one by one as a raster
+  pyramid is ([0005](0005-offline-region-downloads.md)), so the "raster maps a
+  save offers" above are every `offlineCapable` map but our own vector map, and
+  its full depth is fixed as the vector clip's is. What holds the decision up
+  still holds: nothing about the area goes to the API. Everything else above
+  stands.

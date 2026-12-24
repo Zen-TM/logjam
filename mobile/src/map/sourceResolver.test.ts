@@ -12,11 +12,13 @@ import {
   terrainTileSource,
   type Region,
   type SharpenedOverlay,
+  NSW_STYLE,
 } from "@logjam/shared";
 import { tileRectBounds, tileRectCovering } from "./terrainRoutes";
 import {
   basemapsCoveringViewport,
   holdsBasemap,
+  outOfDateSave,
   resolveMapSource,
   resolveOverview,
   hashKey,
@@ -89,19 +91,56 @@ describe("basemap resolution", () => {
     expect(r.origin).toBe("remote");
   });
 
-  // Mutation: fall through to the raster branch, or treat it as saveable.
-  it("draws the NSW vector map online only", () => {
-    const resolve = (connectivity: "online" | "offline") =>
+  // Mutation: fall through to the raster branch, mount the saved file under the
+  // remote source online, or one source per saved area offline.
+  it("draws the NSW vector map remote online, and offline from one file", () => {
+    const saved = (id: string, west: number) =>
+      artifact({
+        id,
+        kind: "basemap-region",
+        logicalKey: "nsw-base",
+        format: "mbtiles",
+        sourceType: "vector",
+        bbox: [west, -34, west + 1, -33],
+      });
+    const artifacts = [saved("a", 150), saved("b", 151)];
+    const resolve = (
+      connectivity: "online" | "offline",
+      nswStore: string | null,
+    ) =>
       resolveMapSource(
         { kind: "basemap", basemapId: "nsw-base", region: null },
-        ctx({ connectivity }),
+        ctx({ connectivity, artifacts, nswStore }),
       );
-    expect(resolve("online")).toMatchObject([
-      { status: "ok", sourceType: "hosted-vector" },
+    const online = resolve("online", "/files/merged.mbtiles");
+    expect(online).toMatchObject([
+      { status: "ok", sourceType: "hosted-vector", origin: "remote" },
     ]);
-    expect(resolve("offline")).toMatchObject([
-      { status: "unavailable", reason: "online-only-source" },
+    expect(online[0]).not.toHaveProperty("tiles");
+    expect(resolve("offline", "/files/merged.mbtiles")).toMatchObject([
+      {
+        status: "ok",
+        sourceType: "hosted-vector",
+        origin: "local",
+        tiles: ["mbtiles:///files/merged.mbtiles"],
+        savedBoxes: [
+          [151, -34, 152, -33],
+          [150, -34, 151, -33],
+        ],
+      },
     ]);
+    expect(resolve("offline", null)).toMatchObject([
+      { status: "unavailable", reason: "offline-not-downloaded" },
+    ]);
+  });
+
+  // Mutation: compare against nothing, or flag every basemap's save.
+  it("an out of date NSW save is one made for another style", () => {
+    const save = (logicalKey: string, styleVersion: string | null) =>
+      outOfDateSave({ kind: "basemap-region", logicalKey, styleVersion });
+    expect(save("nsw-base", NSW_STYLE.version)).toBe(false);
+    expect(save("nsw-base", "older")).toBe(true);
+    expect(save("six-topo", null)).toBe(false);
   });
 
   it("offline: OSM-family is online-only by policy", () => {

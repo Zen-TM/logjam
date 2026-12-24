@@ -29,6 +29,15 @@ export const NSW_STYLE = {
     string,
     { type: "vector"; tiles: string[]; minzoom: number; maxzoom: number }
   >,
+  /** The upstream {z}/{y}/{x} template both sources read, and a save fetches. */
+  tileUrlTemplate: style.sources["nsw-base"].tiles[0]!,
+  /** The deepest tiles there are: a saved area holds them all. */
+  savedMaxZoom: style.sources["nsw-base-detail"].maxzoom,
+  /**
+   * The upstream style the layers were made from. Tiles hold `_symbol` numbers
+   * that mean something only with that style, so a saved area records it.
+   */
+  version: style._meta.styleSha256.slice(0, 12),
   /** Icon names in the layers are `<spriteId>:<name>`. */
   spriteId: style.spriteId,
   /** The folder under Logjam Web's origin holding `fonts/` and `sprite`. */

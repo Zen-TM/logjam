@@ -151,7 +151,11 @@ import {
   unavailableReasonText,
 } from "../auth/capabilities";
 import { useConnectivity } from "../map/connectivity";
-import type { BasemapId, MapArtifact } from "../map/sourceResolver";
+import {
+  outOfDateSave,
+  type BasemapId,
+  type MapArtifact,
+} from "../map/sourceResolver";
 import {
   mergeSavedOverlayJobs,
   type CompletedOverlaysResponse,
@@ -1121,6 +1125,9 @@ export function SavedScreen({
                 savedDay,
               ),
         sizeBytes: group.sizeBytes,
+        ...(group.members.some(outOfDateSave) && {
+          pill: { label: t`Needs update`, tone: "warning" as const },
+        }),
         locatable: group.bbox != null,
         // Which basemap to switch the map to on "Show on map" — the first of
         // the area's maps; the others cover the same ground.

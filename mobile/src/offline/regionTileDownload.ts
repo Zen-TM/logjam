@@ -17,15 +17,17 @@
 //     (regionTileDownload.test.ts).
 //   - a 403 or 429 stops the whole job immediately rather than retrying into it
 //
-// The ToS gate (DESIGN.md) was cleared by the operator for the three NSW SIX rasters,
-// whose CC licence permits redistribution; `offlineCapable` in the shared basemap
-// catalog stays the single source of which sources may be downloaded at all.
+// The ToS gate (DESIGN.md) was cleared by the operator for the three NSW SIX
+// rasters and the NSW vector map, whose CC licences permit redistribution;
+// `offlineCapable` in the shared basemap catalog stays the single source of
+// which sources may be downloaded at all.
 import { AppState } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import * as FileSystem from "expo-file-system/legacy";
 import { fetch as expoFetch } from "expo/fetch";
 import {
   BASEMAP_CATALOG,
+  NSW_STYLE,
   REGION_MIN_ZOOM,
   TERRARIUM,
   planRegionTiles,
@@ -56,7 +58,7 @@ import {
   listRegionTileKeys,
   openRegionMbtiles,
   readRegionBuildState,
-  sampleRegionTilesLookLikeImages,
+  sampleRegionTilesLookRight,
   writeRegionBatch,
   type RegionBuildState,
   type RegionTile,
@@ -216,6 +218,8 @@ function tileSourceFor(sourceId: DownloadableTileSourceId): {
   urlTemplate: string;
   attribution: string;
   kind: MapArtifact["kind"];
+  /** Set for vector tiles: the style their symbol numbers belong to. */
+  styleVersion?: string;
 } {
   if (sourceId === TERRARIUM.id) {
     return {
@@ -226,10 +230,18 @@ function tileSourceFor(sourceId: DownloadableTileSourceId): {
   }
   const entry = BASEMAP_CATALOG.find((candidate) => candidate.id === sourceId);
   if (!entry) throw new Error(`Unknown basemap id: ${sourceId}`);
-  if (!entry.offlineCapable || entry.kind !== "raster") {
+  if (!entry.offlineCapable || entry.kind === "vector") {
     // A programming error: the picker must never offer a source the catalog
     // marks online-only, nor the vector map, which is saved as clips.
     throw new Error(`Basemap ${sourceId} is not offline-capable`);
+  }
+  if (entry.kind === "hosted-vector") {
+    return {
+      urlTemplate: NSW_STYLE.tileUrlTemplate,
+      attribution: entry.attribution,
+      kind: "basemap-region",
+      styleVersion: NSW_STYLE.version,
+    };
   }
   return {
     urlTemplate: entry.urlTemplate,
@@ -271,6 +283,7 @@ export async function runRegionDownload(
       zMax: spec.zMax,
       attribution: source.attribution,
       planHash,
+      styleVersion: source.styleVersion,
     });
 
     const checkpoint = await readRegionBuildState(target.db);
@@ -286,6 +299,11 @@ export async function runRegionDownload(
       return !done.has(key) && !gaps.has(key);
     });
 
+    const vector = source.styleVersion != null;
+    // The NSW service has all four z16 children of a z15 tile or none, so the
+    // first of each four answers for the rest: parent key → whether it was
+    // empty. Most of a bush area's requests are these.
+    const emptyParents = new Map<string, Promise<boolean>>();
     const bucket = new TokenBucket();
     let cursor = 0;
     let tilesDone = done.size;
@@ -366,7 +384,7 @@ export async function runRegionDownload(
         );
         if (response.status !== 200) {
           return {
-            verdict: classifyTileResponse(response.status, null, 0),
+            verdict: classifyTileResponse(response.status, null, 0, vector),
           };
         }
         const bytes = await response.bytes();
@@ -374,6 +392,7 @@ export async function runRegionDownload(
           response.status,
           response.headers.get("content-type"),
           bytes.byteLength,
+          vector,
         );
         return verdict === "ok" ? { verdict, bytes } : { verdict };
       } catch {
@@ -409,15 +428,44 @@ export async function runRegionDownload(
           halt.stop = { kind: "paused", reason: "connectivity" };
           return;
         }
+        // An empty tile is kept as a row with no bytes: done, and drawn as
+        // nothing.
+        const keep = async (bytes: Uint8Array) => {
+          pending.push({ z, x, y, bytes });
+          tilesDone += 1;
+          bytesDone += bytes.byteLength;
+          await flush(false);
+        };
+        let answerSiblings: ((empty: boolean) => void) | undefined;
+        if (vector && z === NSW_STYLE.savedMaxZoom) {
+          const parent = `${x >> 1}/${y >> 1}`;
+          const known = emptyParents.get(parent);
+          if (!known) {
+            emptyParents.set(
+              parent,
+              new Promise((resolve) => {
+                answerSiblings = resolve;
+              }),
+            );
+          } else if (await known) {
+            await keep(new Uint8Array());
+            continue;
+          }
+        }
         let attempt = 0;
         for (;;) {
           await bucket.take();
           const result = await fetchTile(z, x, y);
+          // Any answer but "empty" sends the siblings to ask for themselves.
+          if (result.verdict !== "retry") {
+            answerSiblings?.(result.verdict === "empty");
+          }
+          if (result.verdict === "empty") {
+            await keep(new Uint8Array());
+            break;
+          }
           if (result.verdict === "ok" && result.bytes) {
-            pending.push({ z, x, y, bytes: result.bytes });
-            tilesDone += 1;
-            bytesDone += result.bytes.byteLength;
-            await flush(false);
+            await keep(result.bytes);
             break;
           }
           if (result.verdict === "gap") {
@@ -433,6 +481,7 @@ export async function runRegionDownload(
           }
           attempt += 1;
           if (attempt >= MAX_TILE_ATTEMPTS) {
+            answerSiblings?.(false);
             const outcome = exhaustedTileOutcome(
               AppState.currentState,
               await connectionAllows(spec.allowCellular),
@@ -481,7 +530,7 @@ export async function runRegionDownload(
     const accounted = stored + gaps.size + dead;
     if (
       accounted < plan.totalTiles ||
-      !(await sampleRegionTilesLookLikeImages(target.db))
+      !(await sampleRegionTilesLookRight(target.db, vector))
     ) {
       await closeRegionMbtiles(target);
       return { status: "failed", code: "verify-failed" };
@@ -502,7 +551,8 @@ export async function runRegionDownload(
       kind: source.kind,
       logicalKey: spec.basemapId,
       format: "mbtiles",
-      sourceType: "raster",
+      sourceType: vector ? "vector" : "raster",
+      styleVersion: source.styleVersion,
       path: target.path,
       bbox: [spec.bbox.west, spec.bbox.south, spec.bbox.east, spec.bbox.north],
       minzoom: zMin,

@@ -80,7 +80,7 @@ import { useBasemapAssets } from "./basemap/basemapAssets";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
 import { BAND_MARKERS, savedClipBeforeIds } from "./layerOrder";
 import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
-import { drawsNswStyle, useShellStyle } from "./basemap/shellStyle";
+import { drawnNsw, useShellStyle } from "./basemap/shellStyle";
 import { PlacePinsLayer, toPlaceFeatureCollection } from "./PlacePinsLayer";
 import { readLastMapCamera } from "./lastCamera";
 import { homeView } from "./mapChrome";
@@ -163,11 +163,16 @@ export function PickPointScreen({
   // Saved regions count here exactly as they do on the map: a picker that only
   // worked with signal would be useless at the trailhead, which is where a
   // place most often gets added.
-  const { artifacts } = useMapArtifacts();
+  const { artifacts, nswStore } = useMapArtifacts();
   const connectivity = useConnectivity();
   const ctx: ResolveContext = useMemo(
-    () => ({ connectivity, artifacts, cdnBaseUrl: config.topoCdnBaseUrl }),
-    [connectivity, artifacts],
+    () => ({
+      connectivity,
+      artifacts,
+      nswStore,
+      cdnBaseUrl: config.topoCdnBaseUrl,
+    }),
+    [connectivity, artifacts, nswStore],
   );
   // The vector basemap is read from the archive of the region the map shows.
   const region = useMemo(() => regionInView(view), [view]);
@@ -178,7 +183,7 @@ export function PickPointScreen({
   const shellStyle = useShellStyle(
     basemapAssets.localBaseUrl,
     PROTOMAPS_FLAVOR,
-    drawsNswStyle(basemapResolved),
+    drawnNsw(basemapResolved),
   );
   // The pick's saved clips sit under its remote source, as on the map.
   const savedClipBefore = useMemo(

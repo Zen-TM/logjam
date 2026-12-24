@@ -13,7 +13,7 @@ import { BASEMAP_ASSETS_COMMIT } from "./basemapAssetsVersion";
 import {
   BASEMAP_ASSETS_REMOTE_BASE,
   buildShellStyle,
-  drawsNswStyle,
+  drawnNsw,
 } from "./shellStyle";
 
 const theme = THEME_SCHEMES[DEFAULT_THEME_SCHEME_ID].tokens;
@@ -57,7 +57,7 @@ describe("buildShellStyle", () => {
 describe("the NSW style in the shell", () => {
   const local = "file:///data/basemap-assets/";
   const ids = (assets: string | null) =>
-    buildShellStyle(assets, "light", theme, true).layers.map((l) => l.id);
+    buildShellStyle(assets, "light", theme, {}).layers.map((l) => l.id);
 
   // Mutation: put the whole style in one band: the hillshade draws over the
   // roads and labels, or under the land fills.
@@ -83,7 +83,7 @@ describe("the NSW style in the shell", () => {
   // Mutation: keep the symbol layers while the bundled copy is missing: they
   // ask Protomaps for Public Sans, and their tiles fail.
   it("draws only what needs no asset until the bundled copy is there", () => {
-    const style = buildShellStyle(null, "light", theme, true);
+    const style = buildShellStyle(null, "light", theme, {});
     expect(style.sprite).toBe(`${BASEMAP_ASSETS_REMOTE_BASE}/sprites/v4/light`);
     expect(style.layers.some((l) => l.type === "symbol")).toBe(false);
     expect(ids(null).length).toBeGreaterThan(150);
@@ -92,11 +92,37 @@ describe("the NSW style in the shell", () => {
   // Mutation: decide from the pick: offline, or while another basemap stands
   // in, the NSW layers would still be fetched.
   it("is drawn only when the resolver says so", () => {
-    expect(drawsNswStyle([{ status: "ok", sourceType: "hosted-vector" }])).toBe(
-      true,
-    );
-    expect(drawsNswStyle([{ status: "unavailable" }])).toBe(false);
+    const nsw = {
+      status: "ok",
+      key: "k",
+      sourceType: "hosted-vector",
+      origin: "remote",
+    } as const;
+    expect(drawnNsw([nsw])).toBe(nsw);
+    expect(
+      drawnNsw([
+        { status: "unavailable", key: "k", reason: "online-only-source" },
+      ]),
+    ).toBeNull();
     expect(buildShellStyle(local, "light", theme).sources).toEqual({});
+  });
+
+  // Mutation: keep the world-wide white background offline (it hides the
+  // overview map), or leave the service's URL in a source.
+  it("offline reads the saved file alone, on white only inside the areas", () => {
+    const style = buildShellStyle(local, "light", theme, {
+      tiles: ["mbtiles:///files/a.mbtiles"],
+      savedBoxes: [[150, -34, 151, -33]],
+    });
+    for (const id of Object.keys(NSW_STYLE.sources))
+      expect(style.sources[id]).toMatchObject({
+        tiles: ["mbtiles:///files/a.mbtiles"],
+      });
+    expect(style.sources["nsw-base"]).toMatchObject({ minzoom: 8 });
+    expect(style.layers.find((l) => l.id === "nsw-background")).toMatchObject({
+      type: "fill",
+      source: "nsw-saved-paper",
+    });
   });
 
   // Mutation: regenerate the style and skip fetch-assets.sh: the phone holds

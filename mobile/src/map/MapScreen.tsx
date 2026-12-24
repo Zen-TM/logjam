@@ -106,6 +106,7 @@ import {
   type SearchPin,
   searchPinAfter,
   t,
+  NSW_STYLE,
 } from "@logjam/shared";
 import {
   isPlanPin,
@@ -386,7 +387,7 @@ import { useOverviewUri } from "./basemap/overviewAsset";
 import { OVERVIEW_MAX_ZOOM } from "./basemap/overviewVersion";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
 import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
-import { drawsNswStyle, useShellStyle } from "./basemap/shellStyle";
+import { drawnNsw, useShellStyle } from "./basemap/shellStyle";
 import { withDefaultEasing } from "./cameraStop";
 import {
   ANCHOR_DROP_SELECT_MS,
@@ -416,6 +417,7 @@ import {
 } from "../offline/sharpenedAreaStore";
 import {
   basemapsCoveringViewport,
+  outOfDateSave,
   resolveMapSource,
   resolveOverview,
   type BasemapId,
@@ -934,7 +936,7 @@ export function MapScreen({
   const styles = useStyles();
 
   const connectivity = useConnectivity();
-  const { artifacts } = useMapArtifacts();
+  const { artifacts, nswStore } = useMapArtifacts();
   // Bundled glyph/sprite install. Map render is gated below until it
   // resolves — swapping the style's glyphs URL after mount rebuilds the whole
   // style. Post-install launches resolve in ~ms; install failure falls back
@@ -1575,10 +1577,11 @@ export function MapScreen({
       connectivity,
       artifacts,
       cdnBaseUrl: config.topoCdnBaseUrl,
+      nswStore,
       sharpenedAreas,
       keptSharpenedAreas: isGuest ? [] : keptAreas,
     }),
-    [connectivity, artifacts, sharpenedAreas, isGuest, keptAreas],
+    [connectivity, artifacts, nswStore, sharpenedAreas, isGuest, keptAreas],
   );
 
   /**
@@ -1627,7 +1630,7 @@ export function MapScreen({
   const shellStyle = useShellStyle(
     basemapAssets.localBaseUrl,
     PROTOMAPS_FLAVOR,
-    drawsNswStyle(basemapResolved),
+    drawnNsw(basemapResolved),
   );
   const savedClipBefore = useMemo(
     () => savedClipBeforeIds(basemapResolved, (key) => `basemap-layer-${key}`),
@@ -5205,7 +5208,12 @@ export function MapScreen({
         ? t`This map is unavailable.`
         : null;
     }
-    if (coverageHere.current) return null;
+    if (coverageHere.current) {
+      return renderedBasemapId === NSW_STYLE.sourceId &&
+        artifacts.some(outOfDateSave)
+        ? t`This saved map is out of date and may show wrong symbols. Update it in Saved.`
+        : null;
+    }
     return coverageHere.others.length > 0
       ? t`No saved version of this map here — switch to one you saved.`
       : t`No saved map here.`;

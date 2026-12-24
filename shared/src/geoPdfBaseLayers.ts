@@ -96,15 +96,19 @@ type BasemapCatalogBase = {
 /**
  * Whether offline region downloads may target this provider.
  * OSM-family tile servers are online-only by policy (their usage policies
- * prohibit bulk scraping); SIX rasters and the self-hosted Protomaps
- * basemap are download-eligible. A raster one is saved as a tile pyramid, so
- * it carries the measured size of its tiles: an entry without them does not
- * compile.
+ * prohibit bulk scraping); SIX rasters, the NSW vector map and the self-hosted
+ * Protomaps basemap are download-eligible. All but the last are fetched from
+ * the provider as a tile pyramid, so each carries the measured size of its
+ * tiles: an entry without them does not compile.
  */
 type BasemapOffline =
   | { offlineCapable: false; tileBytes?: undefined }
   | { offlineCapable: true; kind: "vector"; tileBytes?: undefined }
-  | { offlineCapable: true; kind: "raster"; tileBytes: TileBytes };
+  | {
+      offlineCapable: true;
+      kind: "raster" | "hosted-vector";
+      tileBytes: TileBytes;
+    };
 
 /**
  * "hosted-vector" = a provider's own vector tiles, drawn with the style we
@@ -300,7 +304,16 @@ export const BASEMAP_CATALOG: BasemapCatalogEntry[] = [
       "Base map © State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to spatial.nsw.gov.au. Map style changed by Logjam. CC BY 4.0.",
     attributionHtml:
       '&copy; State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to <a href="https://spatial.nsw.gov.au">spatial.nsw.gov.au</a>. Map style changed by Logjam. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.',
-    offlineCapable: false,
+    offlineCapable: true,
+    // Measured as the SIX entries are, uncompressed as the phone stores them.
+    // A z16 tile the service has none of (HTTP 204) counts as 0 bytes.
+    tileBytes: {
+      12: { meanBytes: 38_171, p90Bytes: 56_185 },
+      13: { meanBytes: 27_793, p90Bytes: 32_768 },
+      14: { meanBytes: 14_124, p90Bytes: 16_852 },
+      15: { meanBytes: 16_331, p90Bytes: 34_615 },
+      16: { meanBytes: 4_686, p90Bytes: 19_782 },
+    },
     printable: false,
   },
   {

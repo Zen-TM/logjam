@@ -215,6 +215,7 @@ export function savedGroundBoxes(
   return [
     ...basemap.flatMap((r) => {
       if (r.status !== "ok" || r.origin !== "local") return [];
+      if (r.savedBoxes) return r.savedBoxes;
       if (r.bounds) return [r.bounds];
       // A clip across the 180° line has no `bounds` to hand a tile source
       // (`localArtifactSource`); its box is still the artifact's.

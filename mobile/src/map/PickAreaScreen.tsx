@@ -57,7 +57,7 @@ import { useBasemapAssets } from "./basemap/basemapAssets";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
 import { BAND_MARKERS, savedClipBeforeIds } from "./layerOrder";
 import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
-import { drawsNswStyle, useShellStyle } from "./basemap/shellStyle";
+import { drawnNsw, useShellStyle } from "./basemap/shellStyle";
 import { PlacePinsLayer, toPlaceFeatureCollection } from "./PlacePinsLayer";
 import { readLastMapCamera } from "./lastCamera";
 import { readRegions } from "../regionsPreference";
@@ -131,11 +131,16 @@ export function PickAreaScreen({
 
   // Saved regions count here as they do everywhere else: a picker that needed
   // signal would be useless at the trailhead.
-  const { artifacts } = useMapArtifacts();
+  const { artifacts, nswStore } = useMapArtifacts();
   const connectivity = useConnectivity();
   const ctx: ResolveContext = useMemo(
-    () => ({ connectivity, artifacts, cdnBaseUrl: config.topoCdnBaseUrl }),
-    [connectivity, artifacts],
+    () => ({
+      connectivity,
+      artifacts,
+      nswStore,
+      cdnBaseUrl: config.topoCdnBaseUrl,
+    }),
+    [connectivity, artifacts, nswStore],
   );
   // The vector basemap is read from the archive of the region the map shows:
   // what the camera opened on until the map first reports its bounds.
@@ -156,7 +161,7 @@ export function PickAreaScreen({
   const shellStyle = useShellStyle(
     basemapAssets.localBaseUrl,
     PROTOMAPS_FLAVOR,
-    drawsNswStyle(basemapResolved),
+    drawnNsw(basemapResolved),
   );
   // The pick's saved clips sit under its remote source, as on the map.
   const savedClipBefore = useMemo(

@@ -61,10 +61,20 @@ describe("the archive a vector clip was cut from", () => {
     await insertArtifact({ ...clip, archivePath: "master/basemap/a.pmtiles" });
     const insert = runs.find((r) => r.sql.includes("INSERT"))!;
     expect(insert.sql).toContain("archivePath");
-    expect(insert.args.at(-1)).toBe("master/basemap/a.pmtiles");
+    expect(insert.args.at(-2)).toBe("master/basemap/a.pmtiles");
     runs.length = 0;
     await insertArtifact(clip);
-    expect(runs[0]!.args.at(-1)).toBeNull();
+    expect(runs[0]!.args.at(-2)).toBeNull();
+  });
+
+  // Mutation: leave `styleVersion` out of the INSERT's values, and every saved
+  // NSW map reads as out of date.
+  it("is written beside a saved NSW map's style", async () => {
+    runs.length = 0;
+    await insertArtifact({ ...clip, styleVersion: "abc" });
+    const insert = runs.find((r) => r.sql.includes("INSERT"))!;
+    expect(insert.sql).toContain("styleVersion");
+    expect(insert.args.at(-1)).toBe("abc");
   });
 
   // Mutation: leave `archivePath` out of `rowToArtifact`, and the resolver
