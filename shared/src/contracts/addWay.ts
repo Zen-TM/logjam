@@ -79,7 +79,7 @@ export function addWayImportSubtitle(platform: ContractPlatform): string {
 
 /** The file source differs in what it does, so its words differ: Logjam GPS
  *  makes the picked file an import and links it; Logjam Web uploads it onto the
- *  place and nothing else (it has no importer for GPX or KML). A trip takes a
+ *  place and nothing else. A trip takes a
  *  copy on either client and imports nothing, so Logjam GPS does not say so. */
 export function addWayFileRow(
   platform: ContractPlatform,
@@ -102,7 +102,7 @@ export function addWayFileRow(
 export function addWayNoImports(platform: ContractPlatform): string {
   return platform === "gps"
     ? t`No imported GPX or KML to use here. Import one from Saved and it shows up here.`
-    : t`No imported GPX or KML is free to use. Import one in Logjam GPS and it shows up here.`;
+    : t`No imported GPX or KML is free to use. Import one from Ways and it shows up here.`;
 }
 
 export function addWayNoTracks(platform: ContractPlatform): string {
