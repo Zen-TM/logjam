@@ -7,6 +7,7 @@ import {
   TRIP_PLAN_FORM_PRESETS,
   TRIP_PLAN_PRINTED_COLUMNS,
   TRIP_PLAN_PRINTED_PRESETS,
+  tripPlanCountsAddedBy,
   tripPlanAnswerText,
   tripPlanRoleWord,
   t,
@@ -119,8 +120,7 @@ export function addedBy(plan: TripPlanView, userId: string) {
     ...places.flatMap((place) => place.media),
   ];
   return {
-    places: places.length,
-    ways: mine(plan.routes).length + mine(plan.files).length,
+    ...tripPlanCountsAddedBy(plan, userId),
     bytes: files.reduce((sum, file) => sum + Number(file.sizeBytes), 0),
   };
 }

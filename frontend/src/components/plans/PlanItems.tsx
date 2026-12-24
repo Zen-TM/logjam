@@ -1,21 +1,24 @@
 // A plan's "On the map" view: its places and ways in the rows and hues
 // their own pages use, each saying who added it. Opening a place or a route
-// fits the map to it; a file's row downloads it, which is also first in its ⋯
-// (`planItemVerbs`).
+// fits the map to it; a way's file downloads, which is also first in its ⋯
+// (`planItemVerbs`). A photo opens in the viewer and a PDF in a tab of its own,
+// under their own heading: neither is on the map.
 import { useState } from "react";
 import {
   mediaSkippedSentence,
+  PLAN_DOCUMENTS,
+  planDocumentKind,
   planItemDeleteConfirm,
   planItemVerbs,
   PLAN_ITEM_VERBS,
-  TRIP_PLAN_ITEM_GROUP,
-  TRIP_PLAN_ITEM_GROUPS,
   TRIP_PLAN_PAGE,
+  splitPlanFiles,
   tripPlanAddedByLine,
   tripPlanSavedMessage,
   type PlanItemAddVerbId,
   type PlanItemVerbId,
   type PlanVerb,
+  type TripPlanFile,
   type TripPlanItem,
   type TripPlanPlace,
   type TripPlanRoute,
@@ -35,6 +38,7 @@ import {
   type Glyph,
 } from "../../ui";
 import ConfirmDialog from "../dialogs/ConfirmDialog";
+import Lightbox from "../media/Lightbox";
 import { useToast } from "../feedback/ToastProvider";
 import { messageFromError } from "../../errors/messageFromError";
 import { deletePlanItem, savePlanItem } from "../../plansApi";
@@ -52,23 +56,30 @@ function look(item: TripPlanItem): { icon: Glyph; hue: string; title: string } {
       return { icon: "place", hue: "var(--color-accent)", title: item.name };
     case "route":
       return { icon: "route", hue: "var(--hue-route)", title: item.name };
-    case "media":
+    case "media": {
+      const title = item.item.displayName ?? item.item.filename;
+      const document = planDocumentKind(item.item.mediaType);
+      if (document)
+        return {
+          icon: document === "photo" ? "photo" : "attachment",
+          hue: "var(--hue-import)",
+          title,
+        };
       return {
         icon: item.item.origin === "track" ? "track" : "importedFile",
         hue:
           item.item.origin === "track"
             ? "var(--hue-track)"
             : "var(--hue-import)",
-        title: item.item.displayName ?? item.item.filename,
+        title,
       };
+    }
   }
 }
 
-/** A file's stored bytes, presigned in the full fetch: the row downloads it. */
-function fileUrl(item: TripPlanItem): string | null {
-  if (item.kind === "media") return item.item.displayUrl;
-  return null;
-}
+/** Save a file's stored bytes, presigned in the full fetch. */
+const saveFile = (file: TripPlanFile) =>
+  downloadFile(file.downloadUrl ?? file.item.displayUrl);
 
 const sameItem = (a: TripPlanItem, b: TripPlanItem) =>
   a.kind === b.kind && a.id === b.id;
@@ -89,7 +100,7 @@ export default function PlanItems({
   /** The caller's own lists or storage changed: a copy landed, or a thing
    *  they were charged for went. */
   onSaved: () => void;
-  /** The one Add a place or way button's menu; none on an archived plan. */
+  /** The one Add a place, way or file button's menu; none on an archived plan. */
   add: {
     label: string;
     icon: Glyph;
@@ -103,16 +114,19 @@ export default function PlanItems({
   const [saving, setSaving] = useState<TripPlanItem | null>(null);
   const [deleting, setDeleting] = useState<TripPlanItem | null>(null);
   const [editing, setEditing] = useState<TripPlanItem | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const archived = plan.archivedAt != null;
 
   const all: TripPlanItem[] = [...plan.places, ...plan.routes, ...plan.files];
-  const groups = TRIP_PLAN_ITEM_GROUPS.map(
-    ({ group, title }) =>
-      [
-        title,
-        all.filter((item) => TRIP_PLAN_ITEM_GROUP[item.kind] === group),
-      ] as const,
+  const { ways, documents } = splitPlanFiles(plan.files);
+  const groups: readonly (readonly [string, TripPlanItem[]])[] = [
+    [copy.itemsPlaces, plan.places],
+    [copy.itemsWays, [...plan.routes, ...ways]],
+    [PLAN_DOCUMENTS.title, documents],
+  ];
+  const photos = documents.flatMap((file) =>
+    planDocumentKind(file.item.mediaType) === "photo" ? [file.item] : [],
   );
   const shown = groups.filter(([, items]) => items.length > 0);
 
@@ -134,7 +148,7 @@ export default function PlanItems({
   }
 
   const runners = (item: TripPlanItem): Record<PlanItemVerbId, () => void> => ({
-    download: () => downloadFile(fileUrl(item)!),
+    download: () => item.kind === "media" && saveFile(item),
     save: () => setSaving(item),
     edit: () => setEditing(item),
     delete: () => setDeleting(item),
@@ -179,10 +193,15 @@ export default function PlanItems({
           )}
           {items.map((item) => {
             const { icon, hue, title } = look(item);
-            const url = fileUrl(item);
+            const file = item.kind === "media" ? item : null;
+            const document = file && planDocumentKind(file.item.mediaType);
             const verbs = planItemVerbs(
               plan.myRole,
-              { kind: item.kind, mine: item.addedBy?.id === myUserId },
+              {
+                kind: item.kind,
+                mine: item.addedBy?.id === myUserId,
+                mediaType: file?.item.mediaType,
+              },
               { archived },
             );
             const run = runners(item);
@@ -195,15 +214,24 @@ export default function PlanItems({
                   item.addedBy?.id === myUserId
                     ? null
                     : tripPlanAddedByLine(item.addedBy),
-                  url && copy.itemDownloadHint,
+                  file &&
+                    (document
+                      ? PLAN_DOCUMENTS.openHint
+                      : copy.itemDownloadHint),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
                 leading={<IconTile icon={icon} hue={hue} />}
+                // A PDF opens in a tab of its own, the browser's to draw.
+                href={document === "pdf" ? file?.item.displayUrl : undefined}
+                external
                 // A presigned link is another origin, so the row's own
                 // `download` would be ignored: it goes through downloadFile.
                 onOpen={() => {
-                  if (url) return downloadFile(url);
+                  if (file) {
+                    if (document === "photo") return setViewing(file.id);
+                    return saveFile(file);
+                  }
                   if (item.kind !== "media") onView(item);
                 }}
                 trailing={
@@ -230,6 +258,13 @@ export default function PlanItems({
       ))}
       {shown.length > 0 && !archived && <ListEnd>{addCopy}</ListEnd>}
 
+      {viewing && photos.some((photo) => photo.id === viewing) && (
+        <Lightbox
+          items={photos}
+          startId={viewing}
+          onClose={() => setViewing(null)}
+        />
+      )}
       <ConfirmDialog
         open={saving != null}
         copy={{

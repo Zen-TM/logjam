@@ -13,9 +13,13 @@ const transfer = vi.hoisted(() => ({
   downloadFromPresignedUrl: vi.fn(async () => ({ status: 200 })),
 }));
 vi.mock("../api/presignedTransfer", () => transfer);
-vi.mock("../offline/localStores", () => ({ PLAN_DIR: "file:///d/plans/" }));
+vi.mock("../offline/localStores", () => ({
+  PLAN_DIR: "file:///d/plans/",
+  scratchFileUri: async (name: string) => `file:///s/${name}`,
+}));
 const {
   downloadPlanFiles,
+  fetchPlanFile,
   planFileSource,
   planFileUri,
   planFiles,
@@ -116,6 +120,25 @@ describe("a plan's files leave the phone with it", () => {
       "file:///d/plans/p/gone.jpg",
       "file:///d/plans/p/gone.jpg.part",
     ]);
+  });
+});
+
+describe("fetchPlanFile", () => {
+  // Mutation: skip the status check, and S3's error page opens as the PDF;
+  // skip `alive`, and the file outlives the account it came from.
+  it("keeps a file that arrived whole, and nothing else", async () => {
+    const run = (alive = true) => fetchPlanFile("p", file("a"), () => alive);
+    expect(await run()).toBe(true);
+    expect(fs.moveAsync).toHaveBeenCalledWith({
+      from: "file:///s/plan-file-a",
+      to: "file:///d/plans/p/a.jpg",
+    });
+    fs.moveAsync.mockClear();
+    expect(await run(false)).toBe(false);
+    transfer.downloadFromPresignedUrl.mockResolvedValueOnce({ status: 403 });
+    await expect(run()).rejects.toThrow("403");
+    expect(fs.moveAsync).not.toHaveBeenCalled();
+    expect(deleted()).toEqual(Array(3).fill("file:///s/plan-file-a"));
   });
 });
 

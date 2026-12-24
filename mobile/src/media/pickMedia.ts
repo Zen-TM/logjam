@@ -77,6 +77,8 @@ export const PHOTO_SOURCES: readonly {
 export async function pickMedia(
   source: "camera" | "library",
   kind: "photo" | "video",
+  /** What the library offers for a "photo": a plan takes no video. */
+  library: ImagePicker.MediaType[] = ["images", "videos"],
 ): Promise<PickedFile[]> {
   // NO permission call for the camera here. `launchCameraAsync` always asks
   // natively (ImagePickerModule.ensureCameraPermissionsAreGranted), so a
@@ -91,11 +93,7 @@ export async function pickMedia(
   // video permissions policy allows those permissions only where the picker
   // cannot do the job, so they are blocked (plugins/withCameraCapture.js).
   const mediaTypes: ImagePicker.MediaType[] =
-    kind === "video"
-      ? ["videos"]
-      : source === "camera"
-        ? ["images"]
-        : ["images", "videos"];
+    kind === "video" ? ["videos"] : source === "camera" ? ["images"] : library;
   let result: ImagePicker.ImagePickerResult;
   try {
     result =

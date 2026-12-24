@@ -89,6 +89,7 @@ export const redactPaths = [
   "req.body.places[*].latitude",
   "req.body.places[*].longitude",
   "req.body.displayName",
+  "req.body.filename",
   // Location search (POST /places/search): the typed text, often the name of
   // a place the user would rather not publish. Body-shaped only, as above.
   "req.body.q",
