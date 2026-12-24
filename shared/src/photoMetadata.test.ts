@@ -48,6 +48,7 @@ const jpeg = (orientation: number) =>
     segment(0xed, SECRET),
     ADOBE,
     segment(0xfe, SECRET),
+    segment(0xf0, SECRET), // a marker reserved for extensions
     TABLE,
     SCAN,
     segment(0xfe, SECRET), // between two scans of a progressive photo
@@ -184,13 +185,22 @@ describe("stripPhotoMetadata", () => {
     expect(stripPhotoMetadata(cut)).toEqual(bytes(SOI, SCAN, EOI));
   });
 
+  // Mutation: throw at a byte that isn't a marker, or read a length after a
+  // marker that has none.
+  it("skips stray bytes between a JPEG's segments, without copying them", () => {
+    const stray = [...SECRET, 0xff, 0, 0xff, 0xd0, ...SECRET];
+    expect(stripPhotoMetadata(bytes(SOI, JFIF, stray, SCAN, EOI))).toEqual(
+      bytes(SOI, JFIF, SCAN, EOI),
+    );
+  });
+
   // Mutation: return the input when it can't be parsed.
   it.each([
     ["empty", bytes()],
     ["another format", bytes(ascii("....ftypheic"), SECRET)],
     ["a JPEG with no picture", bytes(SOI, segment(0xe1, SECRET), EOI)],
     ["a JPEG segment past the end", bytes(SOI, [0xff, 0xe1, 0xff, 0xff])],
-    ["a JPEG with bytes between segments", bytes(SOI, JFIF, SECRET, SCAN, EOI)],
+    ["a JPEG that never reaches a picture", bytes(SOI, JFIF, SECRET)],
     ["a PNG with no end", bytes(PNG_START, IHDR, IDAT)],
     ["a PNG chunk past the end", bytes(PNG_START, be32(999), IDAT)],
     ["a WebP chunk past the end", webpFile([...ascii("VP8 "), ...le32(99), 1])],
@@ -198,9 +208,12 @@ describe("stripPhotoMetadata", () => {
     expect(() => stripPhotoMetadata(photo)).toThrow(UnreadablePhotoError);
   });
 
-  // Mutation: drop a bounds check in readOrientation.
-  it("drops an EXIF block it can't read instead of failing", () => {
-    const broken = [...ascii("II"), 42, 0, ...le32(8), 9, 0];
+  // Mutation: drop the bounds check in readOrientation that the row names.
+  it.each([
+    ["the header", [...ascii("II"), 42, 0]],
+    ["the directory", [...ascii("II"), 42, 0, ...le32(999)]],
+    ["an entry", [...ascii("II"), 42, 0, ...le32(8), 9, 0]],
+  ])("drops an EXIF block that ends before %s", (_name, broken) => {
     const photo = bytes(SOI, segment(0xe1, [...EXIF, ...broken]), SCAN, EOI);
     expect(stripPhotoMetadata(photo)).toEqual(bytes(SOI, SCAN, EOI));
   });

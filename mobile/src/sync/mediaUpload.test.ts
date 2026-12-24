@@ -83,7 +83,12 @@ vi.mock("expo-file-system/legacy", () => ({
   },
   copyAsync: () => Promise.resolve(),
   makeDirectoryAsync: () => Promise.resolve(),
-  getInfoAsync: () => Promise.resolve({ exists: true, size: 1 }),
+  // A rewritten file has the size it was last written with.
+  getInfoAsync: (path: string) =>
+    Promise.resolve({
+      exists: true,
+      size: written.findLast((w) => w.uri === path)?.bytes.length ?? 1,
+    }),
   // The media PUT goes through uploadToPresignedUrl, which uses the TASK
   // api so it can cancel a transfer that never starts. The task
   // reports progress immediately here, so the first-byte deadline never fires.
@@ -182,16 +187,18 @@ describe("a photo's embedded metadata", () => {
     written.length = 0;
   });
 
-  // Mutation: drop the strip from attachMediaLocal and nothing is rewritten.
+  // Mutation: drop the strip from attachMediaLocal and nothing is rewritten;
+  // read the size before it and the upload declares the wrong one.
   it("is gone from the copy that is queued for upload", async () => {
     photoBytes = photo;
     await attach();
     const op = calls.find((c) => c.sql.includes("INSERT INTO outbox"));
-    const { localDisplayPath } = JSON.parse(op?.args[2] as string);
+    const { localDisplayPath, sizeBytes } = JSON.parse(op?.args[2] as string);
     expect(written.map((w) => w.uri)).toEqual([localDisplayPath]);
     expect([...written[0].bytes]).toEqual([
       ...[0xff, 0xd8, 0xff, 0xda, 0, 2, 7, 0xff, 0xd9],
     ]);
+    expect(sizeBytes).toBe(written[0].bytes.length);
   });
 
   // Mutation: catch the parse error and carry on, and an unread photo uploads

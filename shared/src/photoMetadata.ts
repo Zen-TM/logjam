@@ -93,15 +93,14 @@ const APP0 = 0xe0;
 const APP1 = 0xe1;
 const APP2 = 0xe2;
 const APP14 = 0xee;
-const APP15 = 0xef;
-const COM = 0xfe;
 
 function keepsJpegSegment(marker: number, body: Uint8Array): boolean {
   if (marker === APP0) return ascii(body, 0, 5) === "JFIF\0";
   if (marker === APP2) return ascii(body, 0, 12) === "ICC_PROFILE\0";
   // Says how the colours are encoded; without it some photos turn pink.
   if (marker === APP14) return ascii(body, 0, 5) === "Adobe";
-  return !(marker >= APP0 && marker <= APP15) && marker !== COM;
+  // Frame headers, tables and scans.
+  return marker >= 0xc0 && marker <= 0xdf;
 }
 
 /** Where a scan's compressed data ends: the next real marker, or the end. */
@@ -128,13 +127,21 @@ function stripJpeg(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   // Ends at the image's own end marker: a phone appends a motion photo's
   // video, or a second image with its own EXIF, after it.
   while (at < bytes.length) {
-    if (bytes[at] !== 0xff) throw unreadable();
+    // Stray bytes between segments are skipped, as browsers skip them, and
+    // never copied.
+    at = bytes.indexOf(0xff, at);
+    if (at === -1) throw unreadable();
     const marker = bytes[at + 1];
     if (marker === 0xff) {
       at += 1;
       continue;
     }
     if (marker === EOI) break;
+    // These carry no length: a stuffed byte, a restart, a second start.
+    if (marker <= 0x01 || (marker >= 0xd0 && marker <= SOI)) {
+      at += 2;
+      continue;
+    }
     if (at + 4 > bytes.length) throw unreadable();
     const length = view(bytes).getUint16(at + 2);
     const end = at + 2 + length;
