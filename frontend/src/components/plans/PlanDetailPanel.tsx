@@ -2,7 +2,7 @@
 // `TRIP_PLAN_PAGE` and rendered from the one full fetch (GET /plans/:id).
 // Every write refetches it: the plan is shared, and what someone else changed
 // meanwhile is part of the answer. Verbs are `planVerbs.ts`, by role.
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   contractSectionKeys,
   PLAN_FORM_VERBS,
@@ -50,7 +50,6 @@ import {
   type StandaloneFile,
   type TripPlanFormView,
   type TripPlanItem,
-  type TripPlanItemKind,
   type TripPlanSectionView,
   type TripPlanView,
   t,
@@ -99,10 +98,12 @@ import PlanPeople from "./PlanPeople";
 import PlanInvitePage from "./PlanInvitePage";
 import PlanItems from "./PlanItems";
 import PlanPlacePage from "./PlanPlacePage";
+import PlanWayPage from "./PlanWayPage";
 import PlanAddCopyDialog from "./PlanAddCopyDialog";
 import PlanAddFilesDialog from "./PlanAddFilesDialog";
 import PlanNewPlaceDialog from "./PlanNewPlaceDialog";
 import { useWayImport } from "../sidebar/panels/useWayImport";
+import type { PlanViewed } from "./plansModel";
 import PlanTripLogPlacesDialog from "./PlanTripLogPlacesDialog";
 import type { TPlace, TRoute, TUser } from "../../placeUtils";
 import { addedBy } from "./plansModel";
@@ -112,8 +113,6 @@ import WriteUpBody from "./WriteUpBody";
 import classes from "./plans.module.css";
 
 const copy = TRIP_PLAN_PAGE.copy;
-/** Add a place or way opened from the page rather than from a pin: nothing ticked. */
-const NOTHING_TICKED = { kind: "place" as const, id: "" };
 const formsCopy = TRIP_PLAN_FORMS.copy;
 
 export default function PlanDetailPanel({
@@ -126,8 +125,11 @@ export default function PlanDetailPanel({
   currentUser,
   onOwnChanged,
   onOpenItem,
-  addCopyRequest,
-  onAddCopyRequestConsumed,
+  viewRequest = null,
+  onViewRequestConsumed,
+  onViewChange,
+  initialViewing = null,
+  onViewingChange,
   onPickPoint,
   onDrawRoute,
   onBack,
@@ -157,9 +159,14 @@ export default function PlanDetailPanel({
   onOwnChanged: () => void;
   /** Fit the map to a plan item. */
   onOpenItem: (item: TripPlanItem) => void;
-  /** One of the caller's own things pressed on the map: Add a place or way, ticked. */
-  addCopyRequest: { kind: TripPlanItemKind; id: string } | null;
-  onAddCopyRequestConsumed: () => void;
+  /** A plan place or way pressed on the map: show its page. */
+  viewRequest?: PlanViewed | null;
+  onViewRequestConsumed?: () => void;
+  /** The view shown, for coming back to it. */
+  onViewChange?: (view: TripPlanPageView) => void;
+  /** The place or way page open, for coming back to it. */
+  initialViewing?: PlanViewed | null;
+  onViewingChange?: (viewing: PlanViewed | null) => void;
   /** The map's pick-a-point flow: `onPicked` hears the point chosen. */
   onPickPoint: (
     onPicked: (latitude: number, longitude: number) => void,
@@ -183,10 +190,7 @@ export default function PlanDetailPanel({
   const toast = useToast();
   const showOnMap = useShowOnMap();
   const [copyOn, setCopyOn] = useState<TripPlanItemGroup>("places");
-  const [addingCopy, setAddingCopy] = useState<{
-    kind: TripPlanItemKind;
-    id: string;
-  } | null>(null);
+  const [addingCopy, setAddingCopy] = useState(false);
   const [newPlaceAt, setNewPlaceAt] = useState<{
     latitude: number;
     longitude: number;
@@ -214,8 +218,16 @@ export default function PlanDetailPanel({
   const [deleteAdded, setDeleteAdded] = useState(false);
   // A form's page, one step inside the Forms view; and its two dialogs.
   const [openFormId, setOpenFormId] = useState<string | null>(null);
-  // A place's page, one step inside the Map view.
-  const [viewingPlaceId, setViewingPlaceId] = useState<string | null>(null);
+  // A place's or way's page, one step inside the plan.
+  const [viewing, setViewing] = useState<PlanViewed | null>(initialViewing);
+  const [requestSeen, setRequestSeen] = useState<PlanViewed | null>(null);
+  if (viewRequest !== requestSeen) {
+    setRequestSeen(viewRequest);
+    if (viewRequest) {
+      setViewing(viewRequest);
+      setInviting(false);
+    }
+  }
   const rootRef = useRef<HTMLDivElement>(null);
   // Focus follows a step inside the plan (a form's page, Invite people): in,
   // onto its back arrow; out, onto what opened it. Both are gone from the
@@ -234,10 +246,30 @@ export default function PlanDetailPanel({
     setOpenFormId(null);
     focusSoon(`[data-form-id="${lastOpenedForm.current}"] button`);
   };
-  const openPlacePage = (id: string) => {
-    setViewingPlaceId(id);
+  // What opening a place's or way's page does besides showing it, so every
+  // way there fits the map.
+  const arriveAt = ({ kind, id }: PlanViewed) => {
+    const items: readonly TripPlanItem[] =
+      (kind === "place" ? view?.places : view?.routes) ?? [];
+    const item = items.find((each) => each.id === id);
+    if (item) onOpenItem(item);
     focusSoon("header button");
   };
+  const openItemPage = (next: PlanViewed) => {
+    setViewing(next);
+    arriveAt(next);
+  };
+  const closeItemPage = () => {
+    setViewing(viewing?.from ?? null);
+    if (viewing?.from) focusSoon("header button");
+  };
+  useEffect(() => {
+    if (!viewRequest || !view) return;
+    arriveAt(viewRequest);
+    onViewRequestConsumed?.();
+  });
+  useEffect(() => onViewingChange?.(viewing), [viewing, onViewingChange]);
+  useEffect(() => onViewChange?.(tab), [tab, onViewChange]);
   const openInvite = () => {
     setTab("people");
     setInviting(true);
@@ -250,10 +282,10 @@ export default function PlanDetailPanel({
   // Escape steps back out of a form's page, a place's page or Invite people,
   // as the back arrow does. Only while one is open: on the plan's own page
   // the press is left to whatever holds it.
-  const inStep = inviting || viewingPlaceId != null || openFormId != null;
+  const inStep = inviting || viewing != null || openFormId != null;
   useEscape(inStep ? rootRef : null, () => {
     if (inviting) closeInvite();
-    else if (viewingPlaceId != null) setViewingPlaceId(null);
+    else if (viewing != null) closeItemPage();
     else closeFormPage();
   });
   const [addingFiles, setAddingFiles] = useState(false);
@@ -349,12 +381,12 @@ export default function PlanDetailPanel({
     copyPlace: () => {
       setTab("items");
       setCopyOn("places");
-      setAddingCopy(NOTHING_TICKED);
+      setAddingCopy(true);
     },
     copyWay: () => {
       setTab("items");
       setCopyOn("ways");
-      setAddingCopy(NOTHING_TICKED);
+      setAddingCopy(true);
     },
     newPlace: () => {
       setTab("items");
@@ -670,8 +702,7 @@ export default function PlanDetailPanel({
         onSaved={onOwnChanged}
         add={itemAdd}
         onAdd={(id) => addRunners[id]()}
-        onOpen={onOpenItem}
-        onView={(place) => openPlacePage(place.id)}
+        onView={(item) => openItemPage({ kind: item.kind, id: item.id })}
       />
     ),
     forms: tab === "forms" && (
@@ -763,7 +794,8 @@ export default function PlanDetailPanel({
       : null;
 
   const openForm = plan.forms.find((form) => form.id === openFormId);
-  const viewingPlace = plan.places.find((place) => place.id === viewingPlaceId);
+  const viewingPlace = plan.places.find((place) => place.id === viewing?.id);
+  const viewingRoute = plan.routes.find((route) => route.id === viewing?.id);
   const answeringForm = plan.forms.find((form) => form.id === answering);
   const buildingForm =
     building?.id != null
@@ -777,9 +809,15 @@ export default function PlanDetailPanel({
       {inviting ? (
         <PlanInvitePage plan={plan} onBack={closeInvite} onInvited={refetch} />
       ) : viewingPlace ? (
-        <PlanPlacePage
-          place={viewingPlace}
-          onBack={() => setViewingPlaceId(null)}
+        <PlanPlacePage place={viewingPlace} onBack={closeItemPage} />
+      ) : viewingRoute ? (
+        <PlanWayPage
+          route={viewingRoute}
+          place={plan.places.find((each) => each.id === viewingRoute.placeId)}
+          onOpenPlace={(id) =>
+            openItemPage({ kind: "place", id, from: viewing ?? undefined })
+          }
+          onBack={closeItemPage}
         />
       ) : openForm ? (
         <PlanFormPage
@@ -810,28 +848,18 @@ export default function PlanDetailPanel({
           }}
         />
       )}
-      {/* Opened from the page, or by one of the user's own pins pressed on
-          the map (App holds that request until the dialog closes). */}
-      {(addingCopy ?? addCopyRequest) && (
+      {addingCopy && (
         <PlanAddCopyDialog
           planId={plan.id}
           plan={plan}
           {...own}
           user={currentUser}
           startOn={copyOn}
-          initial={
-            addingCopy && addingCopy !== NOTHING_TICKED
-              ? addingCopy
-              : (addCopyRequest ?? null)
-          }
           onAdded={() => {
             refetch();
             onOwnChanged();
           }}
-          onClose={() => {
-            setAddingCopy(null);
-            onAddCopyRequestConsumed();
-          }}
+          onClose={() => setAddingCopy(false)}
         />
       )}
       {wayImport.input}
