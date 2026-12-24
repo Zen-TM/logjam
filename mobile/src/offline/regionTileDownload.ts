@@ -35,6 +35,7 @@ import {
   parseNswTileIndex,
   planRegionTiles,
   type DownloadableTileSourceId,
+  type NswTileIndex,
   type RegionBbox,
 } from "@logjam/shared";
 
@@ -260,11 +261,9 @@ function tileSourceFor(sourceId: DownloadableTileSourceId): {
   };
 }
 
-/**
- * Which tiles the NSW service holds, or null when that cannot be read: every
- * tile is then asked for, and one the service lacks may fail.
- */
-async function readNswTileIndex() {
+/** Which tiles the NSW service holds; null when the answer is no index, and
+ *  "backoff" when the provider pushed back. */
+async function readNswTileIndex(): Promise<NswTileIndex | "backoff" | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), INDEX_TIMEOUT_MS);
   try {
@@ -272,6 +271,7 @@ async function readNswTileIndex() {
     const response = await expoFetch(NSW_STYLE.tileIndexUrl, {
       signal: controller.signal,
     });
+    if (response.status === 403 || response.status === 429) return "backoff";
     return response.status === 200
       ? parseNswTileIndex(await response.json())
       : null;
@@ -335,13 +335,63 @@ export async function runRegionDownload(
       return !done.has(key) && !gaps.has(key);
     });
 
+    // Set by any worker; every worker checks it and stops. Held in an object
+    // rather than a bare `let` because it is only ever assigned inside the
+    // worker closure, and TS's control-flow analysis would narrow a plain local
+    // to `never` at the checks below.
+    const halt: {
+      stop:
+        | { kind: "paused"; reason: PausedReason }
+        | { kind: "cancelled" }
+        | { kind: "failed"; code: RegionFailureCode }
+        | null;
+    } = { stop: null };
+    /** The pause for a request out of retries, or null if the provider failed. */
+    const outOfAttempts = async () => {
+      const outcome = exhaustedTileOutcome(
+        AppState.currentState,
+        await connectionAllows(spec.allowCellular),
+      );
+      return outcome === "dead"
+        ? null
+        : ({
+            kind: "paused",
+            reason: outcome === "park" ? "background" : "connectivity",
+          } as const);
+    };
+
     const vector = source.styleVersion != null;
     // The NSW service prunes its pyramid, so what it lacks is never asked for
-    // (shared/src/nswTiles.ts). Not read over a connection the job may not use.
-    const tileIndex =
-      vector && queue.length > 0 && (await connectionAllows(spec.allowCellular))
-        ? await readNswTileIndex()
-        : null;
+    // (shared/src/nswTiles.ts). Without its index the save stops, resumable:
+    // a missing tile can answer as an empty one, which would be kept as a hole.
+    let tileIndex: NswTileIndex | null = null;
+    for (
+      let attempt = 1;
+      vector &&
+      queue.length > 0 &&
+      !tileIndex &&
+      halt.stop === null &&
+      token.stop === null;
+      attempt++
+    ) {
+      if (!(await connectionAllows(spec.allowCellular))) {
+        halt.stop = { kind: "paused", reason: "connectivity" };
+        break;
+      }
+      const read = await readNswTileIndex();
+      if (read === "backoff") {
+        halt.stop = { kind: "paused", reason: "provider-backoff" };
+      } else if (read) {
+        tileIndex = read;
+      } else if (attempt >= MAX_TILE_ATTEMPTS) {
+        halt.stop = (await outOfAttempts()) ?? {
+          kind: "failed",
+          code: "provider-errors",
+        };
+      } else {
+        await sleep(jitter(1000 * 2 ** (attempt - 1)));
+      }
+    }
     /** The tile to read for one of the plan's, or null where none holds it. */
     const sourceOf = (z: number, x: number, y: number) =>
       tileIndex
@@ -361,17 +411,6 @@ export async function runRegionDownload(
     let dead = 0;
     let pending: RegionTile[] = [];
     let lastFlush = Date.now();
-    // Set by any worker; every worker checks it and stops. Held in an object
-    // rather than a bare `let` because it is only ever assigned inside the
-    // worker closure, and TS's control-flow analysis would narrow a plain local
-    // to `never` at the checks below.
-    const halt: {
-      stop:
-        | { kind: "paused"; reason: PausedReason }
-        | { kind: "cancelled" }
-        | { kind: "failed"; code: RegionFailureCode }
-        | null;
-    } = { stop: null };
 
     const buildState = (): RegionBuildState => ({
       v: 1,
@@ -485,15 +524,9 @@ export async function runRegionDownload(
           return { kind: "stopped" };
         }
         if (attempt >= MAX_TILE_ATTEMPTS) {
-          const outcome = exhaustedTileOutcome(
-            AppState.currentState,
-            await connectionAllows(spec.allowCellular),
-          );
-          if (outcome === "dead") return { kind: "dead" };
-          halt.stop = {
-            kind: "paused",
-            reason: outcome === "park" ? "background" : "connectivity",
-          };
+          const pause = await outOfAttempts();
+          if (!pause) return { kind: "dead" };
+          halt.stop = pause;
           return { kind: "stopped" };
         }
         await sleep(jitter(1000 * 2 ** (attempt - 1)));

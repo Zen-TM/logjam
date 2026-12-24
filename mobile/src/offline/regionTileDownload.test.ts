@@ -124,13 +124,13 @@ const answer = (status: number, body = new Uint8Array()) => ({
 });
 
 /** The NSW service: its index, a tile where that has one, and 500 elsewhere. */
-function serve(index: unknown, depth: number) {
+function serve(index: unknown, depth: number, indexStatus = 200) {
   batches.mockClear();
   inFile.clear();
   tileFetch.mockReset();
   tileFetch.mockImplementation(async (url: string) => {
     if (url.includes("tilemap"))
-      return { status: index ? 200 : 503, json: async () => index };
+      return { status: indexStatus, json: async () => index };
     return tileOf(url).z <= depth ? answer(200, PARENT_TILE) : answer(500);
   });
 }
@@ -205,12 +205,21 @@ describe("runRegionDownload", () => {
     expect(asked()).toEqual([]);
   });
 
-  // Mutation: treat an unreadable index as one that holds nothing.
-  it("asks for every tile when the index cannot be read", async () => {
-    serve(null, 16);
-    await run(fourChildren());
-    expect(asked()).toHaveLength(4);
-  });
+  // Mutation: ask for tiles without the index: one the service lacks can
+  // answer 204, which is kept as an empty tile for good. Or retry a refusal.
+  it.each([
+    [503, 5, { status: "failed", code: "provider-errors" }],
+    [429, 1, { status: "paused", reason: "provider-backoff" }],
+    [403, 1, { status: "paused", reason: "provider-backoff" }],
+  ])(
+    "asks for no tile when the index answers %i",
+    async (status, tries, end) => {
+      serve(null, 16, status);
+      expect(await run(fourChildren())).toEqual(end);
+      expect(asked()).toEqual([]);
+      expect(tileFetch).toHaveBeenCalledTimes(tries);
+    },
+  );
 
   // Mutation: store an empty tile where the service fails on a tile it has.
   it("counts an error on a tile the index has as a failure", async () => {
@@ -223,8 +232,7 @@ describe("runRegionDownload", () => {
   // a file still open in WAL, and the download's journal flip fails.
   it("announces a save only once its file is closed", async () => {
     steps.length = 0;
-    tileFetch.mockReset();
-    tileFetch.mockResolvedValue({ status: 204, headers: new Headers() });
+    serve(tileIndex(16, fourChildren().bbox), 16);
     await runRegionDownload(fourChildren(), () => {}, { stop: null });
     expect(steps).toEqual(["insert", "finalize", "close", "announce"]);
   });

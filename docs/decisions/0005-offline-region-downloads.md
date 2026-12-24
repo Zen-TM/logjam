@@ -112,8 +112,8 @@ the API path never could.
   save reads its tile index once and asks only for tiles the index has
   (`shared/src/nswTiles.ts`). A tile it lacks at z15 or shallower is cut from
   the nearest ancestor and stored; one it lacks at z16 is stored as a row with
-  no bytes. With the index unreadable every tile is asked for, and one the
-  service lacks may count as a failure. Each save records the upstream style its symbol
+  no bytes. With the index unreadable the save stops and can be resumed: a
+  missing tile may answer 204, which would be kept as a hole. Each save records the upstream style its symbol
   numbers belong to, and one made for another style asks to be updated. Offline
   every saved area is drawn from one file (`offline/nswStore.ts`), copied from
   them when there are two or more: the style has some 400 layers, too many to
