@@ -6,6 +6,11 @@
 // Android hands a recreated activity its first intent again (from Recents, or
 // after the process was killed in the background): that file was already taken,
 // so it is not offered twice.
+//
+// A new file can reach that recreated activity before React Native can report
+// it, and React Native then drops it. So the newest file stays on the activity,
+// where Linking.getInitialURL finds it once JS is up; MapScreen's
+// `handledIntentUrls` keeps one that was reported too from importing twice.
 package expo.modules.logjampdfrenderer
 
 import android.app.Activity
@@ -15,6 +20,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Parcelable
+import androidx.activity.ComponentActivity
 import expo.modules.core.interfaces.ApplicationLifecycleListener
 import expo.modules.core.interfaces.Package
 import expo.modules.core.interfaces.ReactActivityLifecycleListener
@@ -62,15 +68,25 @@ class LogjamShareIntentPackage : Package {
         } else if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "content") {
           intent.data = null
         }
+        // While expo-updates still loads the app, Expo passes a new intent to
+        // the activity and to no listener below.
+        (activity as? ComponentActivity)?.addOnNewIntentListener { keep(activity, it) }
       }
 
       // The same Intent object goes on to React Native after this.
       override fun onNewIntent(intent: Intent?): Boolean {
-        sendAsView(intent)
+        keep(activityContext as? Activity, intent)
         return false
       }
     },
   )
+
+  private fun keep(activity: Activity?, intent: Intent?) {
+    sendAsView(intent)
+    if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "content") {
+      activity?.intent = intent
+    }
+  }
 
   @Suppress("DEPRECATION")
   private fun sendAsView(intent: Intent?) {
