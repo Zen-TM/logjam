@@ -20,7 +20,7 @@ import {
 // standing credit string can't carry that — the date is only known when the
 // tiles are actually fetched — so layers set `requiresExtractionDate` and the
 // renderer appends the dated line at draw time.
-// Terms: https://www.spatial.nsw.gov.au/products_and_services/web_services/terms_and_conditions
+// Terms: `LICENCES["six-web-services"]` (licences.ts).
 export const SIX_EXTRACTION_CREDIT_PREFIX = "© Department of Customer Service";
 
 // ── Basemap catalog ───────────────────────────────────────────────────────────
@@ -107,6 +107,8 @@ type BasemapOffline =
   | { offlineCapable: true; kind: "raster"; tileBytes: TileBytes };
 
 /**
+ * "hosted-vector" = a provider's own vector tiles, drawn with the style we
+ * keep for them (`nswStyle.ts`): neither a raster template nor our archive.
  * "raster" = XYZ tile provider. "vector" = self-hosted PMTiles, read from the
  * archive of the region in view (`vectorIn`; the mobile resolver prefixes the
  * CDN base URL), so the entry names no file of its own. Web BASE_LAYERS keeps
@@ -115,6 +117,7 @@ type BasemapOffline =
  */
 type BasemapSource =
   | { kind: "vector" }
+  | { kind: "hosted-vector" }
   | {
       kind: "raster";
       /** A {z}/{x}/{y} template. */
@@ -282,6 +285,23 @@ export const BASEMAP_CATALOG: BasemapCatalogEntry[] = [
     printable: true,
     printTileDpi: LABELLED_TILE_DPI,
     requiresExtractionDate: true,
+  },
+  {
+    id: "nsw-base",
+    printsContours: true,
+    name: t`NSW Base Map`,
+    chipName: t`NSW Base`,
+    kind: "hosted-vector",
+    // Past the source's z15 the vectors are drawn larger, and stay sharp.
+    displayMaxZoom: 18,
+    licence: "nsw-portal-cc-by-4",
+    // CC BY 4.0 asks that a change be indicated, and Logjam restyles the map.
+    attribution:
+      "Base map © State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to spatial.nsw.gov.au. Map style changed by Logjam. CC BY 4.0.",
+    attributionHtml:
+      '&copy; State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to <a href="https://spatial.nsw.gov.au">spatial.nsw.gov.au</a>. Map style changed by Logjam. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.',
+    offlineCapable: false,
+    printable: false,
   },
   {
     id: "six-imagery",

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  basemapProbeUrl,
   basemapToShow,
   isServerFault,
   serverAnswers,
@@ -33,6 +34,20 @@ describe("basemap availability", () => {
     expect(basemapToShow("x", new Set(), "d")).toBe("x");
     expect(basemapToShow("x", new Set(["x", "d"]), "d")).toBe("x");
     expect(basemapToShow("d", new Set(["d"]), "d")).toBe("d");
+  });
+});
+
+describe("basemapProbeUrl", () => {
+  // Mutation: fill `{x}` with the row, or leave a hosted-vector entry out, and
+  // a healthy server is asked for a tile it does not hold.
+  it("is the Katoomba tile of a raster and of the hosted-vector map", () => {
+    expect(basemapProbeUrl("six-topo")).toBe(
+      "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Topo_Map/MapServer/tile/13/4911/7516",
+    );
+    expect(basemapProbeUrl("nsw-base")).toMatch(
+      /^https:\/\/portal\.spatial\.nsw\.gov\.au\/.*\/tile\/13\/4911\/7516\.pbf$/,
+    );
+    expect(() => basemapProbeUrl("protomaps")).toThrow();
   });
 });
 

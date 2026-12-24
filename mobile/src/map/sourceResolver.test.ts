@@ -89,6 +89,21 @@ describe("basemap resolution", () => {
     expect(r.origin).toBe("remote");
   });
 
+  // Mutation: fall through to the raster branch, or treat it as saveable.
+  it("draws the NSW vector map online only", () => {
+    const resolve = (connectivity: "online" | "offline") =>
+      resolveMapSource(
+        { kind: "basemap", basemapId: "nsw-base", region: null },
+        ctx({ connectivity }),
+      );
+    expect(resolve("online")).toMatchObject([
+      { status: "ok", sourceType: "hosted-vector" },
+    ]);
+    expect(resolve("offline")).toMatchObject([
+      { status: "unavailable", reason: "online-only-source" },
+    ]);
+  });
+
   it("offline: OSM-family is online-only by policy", () => {
     const [r] = resolveMapSource(
       { kind: "basemap", basemapId: "osm-topo", region: null },
