@@ -179,6 +179,24 @@
   outline-color: var(--color-on-inverse);
 }
 
+/* An icon button over a photo's black: white in every scheme, its ring too
+   (shared/DESIGN.md §7). */
+.iconButton.onPhoto {
+  width: var(--control-lg);
+  height: var(--control-lg);
+  background: color-mix(in srgb, #fff 14%, transparent);
+  color: #fff;
+}
+
+.iconButton.onPhoto:hover:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, #fff 28%, transparent);
+  color: #fff;
+}
+
+.iconButton.onPhoto:focus-visible {
+  outline-color: #fff;
+}
+
 .iconButton.round {
   width: var(--control-sm);
   height: var(--control-sm);

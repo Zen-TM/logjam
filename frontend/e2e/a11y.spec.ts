@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { SYSTEM_PLACE_TYPE_IDS } from "@logjam/shared";
 import { stubMaster } from "./__fixtures__/stubMaster";
@@ -40,6 +40,49 @@ const SIGN_IN_URL = process.env.E2E_SIGN_IN_URL ?? "http://localhost:5199";
 // Mutation that turns it red: have a case click a confirming button (Delete
 // account, Save a copy), or `fetch(url, { method: "POST" })` from the page.
 const writes: string[] = [];
+/** The photo viewer over Claustral's page, on two made-up photos: the seed's
+ *  photos have no file behind them. */
+async function openPhotoViewer(page: Page) {
+  const photo = (id: string) => ({
+    id,
+    linkedType: "place",
+    mediaType: "image/jpeg",
+    filename: `${id}.jpg`,
+    displayUrl: `data:image/svg+xml,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#7a9"/></svg>`,
+    )}`,
+    thumbnailUrl: null,
+  });
+  await page.route(/\/places\/[0-9a-f-]{36}$/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const detail = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...detail, media: [photo("upper-pool"), photo("lower-pool")] },
+    });
+  });
+  await openApp(page);
+  await page.getByRole("button", { name: "Places", exact: true }).click();
+  await page
+    .locator("aside")
+    .getByRole("button", { name: SEED_NAMES.claustral, exact: true })
+    .click();
+  await page.getByRole("button", { name: "View upper-pool.jpg" }).click();
+  const viewer = page.getByRole("dialog", { name: "Media preview" });
+  await expect(viewer.getByText("1 / 2")).toBeVisible();
+  return viewer;
+}
+
+// Mutation, for both cases below: draw the viewer as a positioned div in the
+// panel again, and the rail and Layers (or the tab bar) take the press.
+async function expectViewerOnTop(viewer: Locator) {
+  await viewer.getByRole("button", { name: "Next attachment" }).click();
+  await expect(viewer.getByText("2 / 2")).toBeVisible();
+  await viewer.getByRole("button", { name: "Close" }).click({ timeout: 5_000 });
+  await expect(viewer).toHaveCount(0);
+}
+
 test.beforeEach(async ({ page, context }) => {
   writes.length = 0;
   context.on("request", (request) => {
@@ -892,6 +935,12 @@ test.describe("desktop", () => {
     await expect(form.getByRole("radiogroup", { name: "Type" })).toBeVisible();
     await expectNoViolations(page, "dialog");
     await page.keyboard.press("Escape");
+  });
+
+  test("the photo viewer over a place's page", async ({ page }) => {
+    const viewer = await openPhotoViewer(page);
+    await expectNoViolations(page, "dialog");
+    await expectViewerOnTop(viewer);
   });
 
   test("a place's Add a way dialog: its sources and a route list", async ({
@@ -2435,6 +2484,12 @@ test.describe("narrow web", () => {
     const box = (await form.boundingBox())!;
     expect(box.width).toBe(390);
     await page.keyboard.press("Escape");
+  });
+
+  test("the photo viewer on a phone", async ({ page }) => {
+    const viewer = await openPhotoViewer(page);
+    await expectNoViolations(page, "dialog");
+    await expectViewerOnTop(viewer);
   });
 
   test("a place's Add a way dialog stays inside the phone", async ({

@@ -80,7 +80,7 @@ function askSignOut(confirm: SignOutConfirm): Promise<SignOutChoice> {
 }
 
 /**
- * True when the user has settled it: nothing to lose, or they chose Sign out.
+ * True when the user chose Sign out.
  * "Sync first" runs a sync and asks again with the counts as they now are.
  */
 async function confirmSignOut(everywhere: boolean): Promise<boolean> {
@@ -90,7 +90,6 @@ async function confirmSignOut(everywhere: boolean): Promise<boolean> {
       await isReachableNow(),
       everywhere,
     );
-    if (!confirm) return true;
     const choice = await askSignOut(confirm);
     if (choice === "syncFirst") {
       await requestSync().catch(console.error);
