@@ -34,7 +34,7 @@ describe("the base layers a sheet can be printed from", () => {
   });
 
   // Mutation: return `PRINTABLE_BASE_LAYERS` from `printableBaseLayersFor`
-  // whatever the box, and a sheet over New Zealand lists the three SIX maps.
+  // whatever the box, and a sheet over New Zealand lists the two SIX maps.
   it("lists no SIX map outside New South Wales, and the same set inside", () => {
     expect(ids(KATOOMBA)).toEqual([
       "protomaps",

@@ -17,7 +17,7 @@
 //     (regionTileDownload.test.ts).
 //   - a 403 or 429 stops the whole job immediately rather than retrying into it
 //
-// The ToS gate (DESIGN.md) was cleared by the operator for the three NSW SIX
+// The ToS gate (DESIGN.md) was cleared by the operator for the two NSW SIX
 // rasters and the NSW vector map, whose CC licences permit redistribution;
 // `offlineCapable` in the shared basemap catalog stays the single source of
 // which sources may be downloaded at all.

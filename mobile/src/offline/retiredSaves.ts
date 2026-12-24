@@ -129,7 +129,7 @@ async function drop(): Promise<void> {
 
 let run: Promise<void> | null = null;
 
-/** Once per process; never rejects. Whoever lists unfinished downloads waits on it. */
+/** Once per process; never rejects. */
 export function dropRetiredSaves(): Promise<void> {
   return (run ??= drop().catch(console.error));
 }
