@@ -5,6 +5,7 @@ import {
   parseGpx,
   planImport,
   SYSTEM_PLACE_TYPE_IDS,
+  WAY_IMPORT,
   type MatchCandidate,
   type PlannedPlace,
 } from "@logjam/shared";
@@ -330,6 +331,22 @@ describe("what the user is told", () => {
     expect(
       importResultText({ ways: [], placeIds: [], existing: 1, bbox: null }),
     ).toBe("Nothing new to import. 1 was already in your Places.");
+  });
+
+  // Mutation: drop the `fromPlaces` branch of importResultText, or let it take
+  // an import that also made Places.
+  it("says Ways alone went to Saved when the import started on Places", () => {
+    const way = { id: "w", name: "Ridge" } as never;
+    const result = { ways: [way], placeIds: [], existing: 0, bbox: null };
+    expect(importResultText(result, true)).toBe(
+      WAY_IMPORT.savedInSaved("Ridge"),
+    );
+    expect(importResultText({ ...result, ways: [way, way] }, true)).toBe(
+      WAY_IMPORT.savedManyInSaved(2),
+    );
+    expect(importResultText({ ...result, placeIds: ["a"] }, true)).toBe(
+      "Imported 1 Way and 1 Place.",
+    );
   });
 });
 

@@ -12,7 +12,7 @@
 // they stay one Way (`importVectorSource`).
 //
 // PRIVACY: names and coordinates are the user's own. Nothing here logs one.
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import {
@@ -38,7 +38,7 @@ import {
 } from "@logjam/shared";
 
 import { importGeoPdfFile } from "../geopdf/importPipeline";
-import { runGeoPdfImport } from "../geopdf/importRunner";
+import { isGeoPdfImportRunning, runGeoPdfImport } from "../geopdf/importRunner";
 import { makeStyles, muted, spacing } from "../theme";
 import { placeTypeGlyph } from "../places/placeTypeIcon";
 import { usePlaceTypeForm } from "../places/PlaceTypesEditor";
@@ -110,8 +110,9 @@ export function useImportFlow({
   begin: (uri: string, name: string) => Promise<void>;
   /**
    * Pick any file and send it where its contents say. Answers where it went,
-   * null when nothing was imported. `onVector` runs before a vector file is
-   * parsed, which can take seconds. Throws what `begin` throws.
+   * null when nothing was imported or a pick is already under way. `onVector`
+   * runs before a vector file is parsed, which can take seconds. Throws what
+   * `begin` throws.
    */
   pick: (onVector?: () => void) => Promise<"geoPdf" | "vector" | null>;
   sheet: ReactNode;
@@ -199,37 +200,48 @@ export function useImportFlow({
     [announce, fromPlaces, live, report],
   );
 
+  // Held from the tap until the file is read: the OS picker rejects a second
+  // call, and a second picker would open over a file still being parsed.
+  const picking = useRef(false);
   const pick = useCallback(
     async (onVector?: () => void) => {
-      const asset = await pickVectorFile();
-      if (!asset) return null;
-      // The head only: a GeoPDF is too big to read into JS (ADR 0008).
-      const head = await FileSystem.readAsStringAsync(asset.uri, {
-        encoding: FileSystem.EncodingType.Base64,
-        position: 0,
-        length: 4096,
-      });
-      const route = routePickedFile(
-        asset.name,
-        Uint8Array.from(atob(head), (c) => c.charCodeAt(0)),
-      );
-      if (route.to === "csv" || route.to === "unknown") {
-        report(
-          route.to === "csv" ? WAY_IMPORT.csvOnWeb : WAY_IMPORT.unknownOnGps,
-          "error",
+      if (picking.current) return null;
+      picking.current = true;
+      try {
+        const asset = await pickVectorFile();
+        if (!asset) return null;
+        // The head only: a GeoPDF is too big to read into JS (ADR 0008).
+        const head = await FileSystem.readAsStringAsync(asset.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+          position: 0,
+          length: 4096,
+        });
+        const route = routePickedFile(
+          asset.name,
+          Uint8Array.from(atob(head), (c) => c.charCodeAt(0)),
         );
-        return null;
+        if (route.to === "csv" || route.to === "unknown") {
+          report(
+            route.to === "csv" ? WAY_IMPORT.csvOnWeb : WAY_IMPORT.unknownOnGps,
+            "error",
+          );
+          return null;
+        }
+        if (route.to === "geoPdf") {
+          // Read first: a second import is refused, with its own toast.
+          const refused = isGeoPdfImportRunning();
+          // Not awaited: it runs in the background and toasts its own outcome.
+          void runGeoPdfImport("GeoPDF", (onProgress, token) =>
+            importGeoPdfFile(asset.name, asset.uri, onProgress, token),
+          );
+          return refused ? null : "geoPdf";
+        }
+        onVector?.();
+        await begin(asset.uri, route.name);
+        return "vector";
+      } finally {
+        picking.current = false;
       }
-      if (route.to === "geoPdf") {
-        // Not awaited: it runs in the background and toasts its own outcome.
-        void runGeoPdfImport("GeoPDF", (onProgress, token) =>
-          importGeoPdfFile(asset.name, asset.uri, onProgress, token),
-        );
-        return "geoPdf";
-      }
-      onVector?.();
-      await begin(asset.uri, route.name);
-      return "vector";
     },
     [begin, report],
   );

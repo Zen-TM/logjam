@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { routePickedFile } from "./pickedRoute";
 
-const bytes = (text: string) => new TextEncoder().encode(text);
+const bytes = (head: string | Uint8Array) =>
+  typeof head === "string" ? new TextEncoder().encode(head) : head;
 
 describe("routePickedFile", () => {
   // Mutation that turns it red: route by the name's extension alone.
@@ -17,7 +18,7 @@ describe("routePickedFile", () => {
     ["list.csv", "name,lat", { to: "csv" }],
     ["scan.pdf", "junk %PDF", { to: "geoPdf" }],
     ["walk.gpx", "<!-- long -->", { to: "vector", name: "walk.gpx" }],
-    ["photo.jpg", "\xff\xd8\xff\xe0", { to: "unknown" }],
+    ["photo.jpg", new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), { to: "unknown" }],
   ])("%s holding %j", (name, head, route) => {
     expect(routePickedFile(name, bytes(head))).toEqual(route);
   });

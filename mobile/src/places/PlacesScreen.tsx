@@ -124,6 +124,7 @@ import {
   type MeterSegment,
   type ChipOption,
   type ToastMessage,
+  toastQueue,
   EmptyState,
   mergeScrollProps,
   useRefreshFromTop,
@@ -156,6 +157,7 @@ type Bucket = PlaceStatusFilterValue;
  *  `ChipRail` keys its chips by value. No place type can collide with
  *  it — an id is a UUID. */
 const ALL_TYPES = "all";
+const readingToastOwner = Symbol("reading-file-toast");
 
 /** A place plus the tallies the shared predicate reads off `_count`. */
 type Countable = MirrorPlace & {
@@ -309,10 +311,14 @@ export function PlacesScreen({
   const [loggingFor, setLoggingFor] = useState<MirrorPlace | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastNonce = useRef(0);
-  const info = useCallback((text: string, action?: ToastAction) => {
-    toastNonce.current += 1;
-    setToast({ text, tone: "done", action, nonce: toastNonce.current });
-  }, []);
+  const info = useCallback(
+    (text: string, action?: ToastAction, informs?: boolean) => {
+      toastNonce.current += 1;
+      const nonce = toastNonce.current;
+      setToast({ text, tone: "done", action, informs, nonce });
+    },
+    [],
+  );
   const fail = useCallback((text: string) => {
     toastNonce.current += 1;
     setToast({ text, tone: "error", nonce: toastNonce.current });
@@ -328,15 +334,35 @@ export function PlacesScreen({
   });
   const pickImport = importFlow.pick;
   const importFile = useCallback(async () => {
+    // Parsing a big file takes seconds: say so until the preview or the result
+    // takes over, then take the toast back.
+    const reading: ToastMessage = {
+      text: t`Reading the file…`,
+      tone: "done",
+      informs: true,
+      nonce: Date.now(),
+    };
     try {
-      const went = await pickImport(() => info(t`Reading the file…`));
+      const went = await pickImport(() =>
+        toastQueue.publish({
+          owner: readingToastOwner,
+          message: reading,
+          onDismissed: () => {},
+        }),
+      );
       // Its progress card is on Saved, not here.
       if (went === "geoPdf") {
-        info(t`Importing the GeoPDF. The Saved tab shows its progress.`);
+        info(
+          t`Importing the GeoPDF. The Saved tab shows its progress.`,
+          undefined,
+          true,
+        );
       }
     } catch (err) {
       console.error(err);
       fail(importFailureMessage(err, WAY_IMPORT.failed));
+    } finally {
+      toastQueue.retract(reading);
     }
   }, [fail, info, pickImport]);
 
@@ -1163,8 +1189,8 @@ function EmptyPanel({
   onImport: () => void;
   onClear: () => void;
 }) {
-  // Without an account there is no web list to import from and nothing will
-  // ever sync — promising both would be the first thing a new guest reads.
+  // A guest imports a file on the phone as anyone does, but nothing of theirs
+  // ever syncs: promising that would be the first thing a new guest reads.
   const guest = useAccountState().accountState === "guest";
   const state = placesEmptyState(kind, { platform: "gps", guest });
   return (

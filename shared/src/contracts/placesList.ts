@@ -47,11 +47,11 @@ export const PLACES_LIST = {
     loading: t`Loading your places…`,
 
     firstRunTitle: t`No places yet`,
-    // The first-run body names the ways in, and they differ: Logjam Web
-    // imports, Logjam GPS does not, and a guest's places never sync.
+    // The first-run body names the ways in, and they differ: Logjam Web also
+    // imports CSV and RopeWiki, and a guest's places stay on the phone.
     firstRunBodyWeb: t`Add a place on the map, or bring your list in from a file or RopeWiki. Places you add here reach Logjam GPS for offline use.`,
     firstRunBodyGps: t`Add places, or import them from a GPX, KML or GeoJSON file. Once synced, they work offline.`,
-    firstRunBodyGuest: t`Add places to start. Everything is saved on this phone and works offline.`,
+    firstRunBodyGuest: t`Add places, or import them from a GPX, KML or GeoJSON file. Everything is saved on this phone and works offline.`,
     filteredTitle: t`No places match`,
     filteredBody: t`Nothing matches your search and filters. Clear them to see the rest.`,
   },

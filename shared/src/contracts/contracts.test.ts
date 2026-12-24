@@ -309,12 +309,14 @@ describe("the places list", () => {
     expect(placesEmptyKind({ total: 5 })).toBe("filtered");
   });
 
-  it("never promises a guest an import or a sync", () => {
+  // Mutation: give the guest the signed-in body, or one without the file import.
+  it("names a guest's file import and never promises a sync", () => {
     const guest = placesEmptyState("firstRun", {
       platform: "gps",
       guest: true,
     });
-    expect(guest.body).not.toMatch(/import|sync/i);
+    expect(guest.body).toContain("GPX, KML or GeoJSON");
+    expect(guest.body).not.toMatch(/sync|Logjam Web/i);
     expect(placesEmptyState("firstRun", { platform: "web" }).body).toContain(
       "Logjam GPS",
     );
