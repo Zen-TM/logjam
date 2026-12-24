@@ -9,6 +9,7 @@ import {
   basemapToShow,
   BASEMAP_CATALOG,
   basemapProbeUrl,
+  NSW_STYLE,
   serverAnswers,
   vectorBasemapIn,
   withBasemapDown,
