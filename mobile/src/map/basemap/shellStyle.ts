@@ -43,12 +43,15 @@ export function drawsNswStyle(
 }
 
 /**
- * Where NSW holds no tile, MapLibre Native draws the z14 one at its own zoom,
- * which has none of the road layers that start at z16: from there a vehicle
- * track would vanish. So the thin lines below it are drawn again from z16,
- * under the wide ones, and narrowed to stay hidden where those do draw.
- * Logjam Web's MapLibre lays a parent out at the map's zoom and needs none of
- * this. Guard: shellStyle.test.ts.
+ * Where NSW holds no tile, MapLibre Native draws its parent (z14, z13 or
+ * coarser) as it is, without the road layers that start deeper than that: a
+ * vehicle track would vanish from z16, a local road over a z13 parent from z14.
+ * So each thin line that stops at z16 has a second layer, under every road and
+ * narrowed to stay hidden where the wide ones do draw. It starts at the thin
+ * roads' first zoom, or the parent would not hold it either, and opacity hides
+ * it until a parent could lack the line drawn there. Logjam Web's MapLibre
+ * lays a parent out at the map's zoom and needs none of this. Guard:
+ * shellStyle.test.ts.
  */
 function keepThinRoads(
   layers: typeof NSW_STYLE.layers,
@@ -58,6 +61,7 @@ function keepThinRoads(
   );
   const thin = roads.filter((l) => l.maxzoom === 16 && l.minzoom! < 16);
   const wide = roads.filter((l) => l.minzoom === 16 && !l.maxzoom);
+  const first = Math.min(...thin.map((l) => l.minzoom!));
   const width = (l: (typeof layers)[number]) =>
     l.paint!["line-width"] as number;
   const symbol = (l: (typeof layers)[number]) => l.filter![2];
@@ -74,8 +78,19 @@ function keepThinRoads(
   const copies = thin.map(({ maxzoom: _, ...l }) => ({
     ...l,
     id: `${l.id} under`,
-    minzoom: 16,
-    paint: { ...l.paint, "line-width": narrowed(l) } as typeof l.paint,
+    minzoom: first,
+    paint: {
+      ...l.paint,
+      "line-width": narrowed(l),
+      // From its own start on, the thin line covers its copy exactly.
+      "line-opacity": [
+        "step",
+        ["zoom"],
+        0,
+        l.minzoom! > first ? l.minzoom! : 16,
+        1,
+      ],
+    },
   }));
   const before = layers.indexOf(wide[0]!);
   return [...layers.slice(0, before), ...copies, ...layers.slice(before)];

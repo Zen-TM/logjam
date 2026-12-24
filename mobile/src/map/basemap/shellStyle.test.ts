@@ -80,9 +80,10 @@ describe("the NSW style in the shell", () => {
     );
   });
 
-  // Mutation: draw the copies over the wide lines, at full width, or below
-  // z16, and a place with tiles changes; drop them, and a parent has no roads.
-  it("keeps thin roads from z16, hidden under the wide ones", () => {
+  // Mutation: draw the copies over the other roads, at full width, or before
+  // their thin line, and a place with tiles changes; drop them, or give them the
+  // thin line's own minzoom, and a z13 parent has no local roads.
+  it("keeps thin roads over a parent tile, hidden under the rest elsewhere", () => {
     const layers = buildShellStyle(local, "light", theme, true).layers as {
       id: string;
       minzoom?: number;
@@ -100,8 +101,28 @@ describe("the NSW style in the shell", () => {
     );
     expect(copies.length).toBeGreaterThanOrEqual(16);
     for (const copy of copies) {
-      expect(copy.minzoom).toBe(16);
+      // Laid out in a z12 tile, invisible until its line may be missing.
+      expect(copy.minzoom).toBe(12);
       expect(copy.maxzoom).toBeUndefined();
+      const thin = originals.find((l) => `${l.id} under` === copy.id)!;
+      const from = thin.minzoom === 12 ? 16 : thin.minzoom!;
+      expect(copy.paint!["line-opacity"]).toEqual([
+        "step",
+        ["zoom"],
+        0,
+        from,
+        1,
+      ]);
+      // Drawn beside its own line, it is no wider and lies under every road.
+      if (from < 16)
+        expect(copy.paint!["line-width"]).toBeLessThanOrEqual(
+          thin.paint!["line-width"] as number,
+        );
+      expect(layers.indexOf(copy)).toBeLessThan(
+        layers.findIndex(
+          (l) => originals.includes(l) && l.id.startsWith("nsw-RoadAgg_M/"),
+        ),
+      );
       const covers = layers
         .slice(layers.indexOf(copy) + 1)
         .filter(
