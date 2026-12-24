@@ -385,8 +385,8 @@ export async function renameStandaloneMediaLocal(
 /**
  * Recolour a standalone file. Optimistic like a rename, and supersedes for the
  * same reason: two picks are one colour. A file still waiting to upload has its
- * create rewritten too, so the confirm hands back the new colour
- * rather than overwriting the local row with the old one.
+ * create rewritten too, so the confirm hands back the new colour. One already
+ * uploading shows the old colour again until its recolour op has synced.
  */
 export async function recolourStandaloneMediaLocal(
   mediaId: string,

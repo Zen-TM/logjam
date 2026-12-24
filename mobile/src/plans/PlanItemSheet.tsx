@@ -280,7 +280,7 @@ export function PlanItemSheet({
     >
       {item && !editing ? (
         <View style={styles.verbs}>
-          {item.kind === "media" ? (
+          {item.kind === "media" && recordedFileLabel(item.item) ? (
             <Text style={styles.note}>{recordedFileLabel(item.item)}</Text>
           ) : null}
           {verbs.map((verb, at, all) => (
