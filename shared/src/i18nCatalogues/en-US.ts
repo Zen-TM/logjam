@@ -70,6 +70,8 @@ export const enUS: Catalogue = {
   "Everyone you know is ticked.": "Everyone you know is checked.",
   "Mobile coverage": "Cell coverage",
   "Modelled rain, past {0} days": "Modeled rain, past {0} days",
+  "Modelled by Open-Meteo, not measured.":
+    "Modeled by Open-Meteo, not measured.",
   "Need a lift": "Need a ride",
   "No colour": "No color",
   "No GPS signal — the grey arrow is where you last had one.":
