@@ -1,21 +1,13 @@
 import {
   LISTED_BASEMAPS,
   basemapHere,
-  NSW_STYLE,
+  basemapProbeUrl,
   offeredBasemaps,
   vectorBasemapIn,
   type BasemapCatalogEntry,
   type LonLatBox,
 } from "@logjam/shared";
 import nswThumb from "./nswThumb.png";
-
-/** The Katoomba tile the pictures are of: a hosted-vector server's probe. */
-const NSW_PROBE = NSW_STYLE.sources[NSW_STYLE.sourceId]!.tiles[0]!.replace(
-  "{z}",
-  "13",
-)
-  .replace("{x}", "7516")
-  .replace("{y}", "4911");
 
 // Derived from the canonical shared basemap catalog —
 // same ids, order, URLs, and zoom caps as before the consolidation. The
@@ -39,7 +31,7 @@ const toBaseLayer = (entry: BasemapCatalogEntry) => ({
   // bundled, and its server is asked directly whether it is up.
   ...(entry.kind === "hosted-vector" && {
     thumbnail: nswThumb,
-    probe: NSW_PROBE,
+    probe: basemapProbeUrl(entry.id),
   }),
 });
 

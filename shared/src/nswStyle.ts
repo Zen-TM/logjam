@@ -35,6 +35,9 @@ export const NSW_STYLE = {
   assets: style.assets,
   /** The font stacks the layers name, each a folder under `fonts/`. */
   fonts: style.fonts,
+  /** Each font folder's `<range>.pbf` files, and the sprite's files. */
+  glyphRanges: style.glyphRanges,
+  spriteFiles: style.spriteFiles,
   layers: style.layers as NswStyleLayer[],
 };
 

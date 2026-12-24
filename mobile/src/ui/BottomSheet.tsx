@@ -3,6 +3,7 @@ import {
   memo,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -44,6 +45,7 @@ import {
   sheetRelease,
   sheetReseats,
   sheetSeated,
+  sheetSize,
   sheetUnwinds,
 } from "./sheetPull";
 import { t } from "@logjam/shared";
@@ -162,6 +164,8 @@ export function BottomSheet({
   closable = true,
   discard = null,
   onTopChange,
+  steady = false,
+  scrollKey,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -227,6 +231,17 @@ export function BottomSheet({
    * Measured from the sheet's own layout, never assumed.
    */
   onTopChange?: (top: number | null) => void;
+  /**
+   * One height whatever it holds (`sheetSize`), for a sheet whose rail swaps
+   * its content: it hangs from the bottom of the screen, so any change of
+   * height moves the rail under the thumb. Short content leaves the rest blank.
+   */
+  steady?: boolean;
+  /**
+   * Names what `children` is, for a rail pinned in `header`: new content opens
+   * at its top, not as far down as the last tab was scrolled.
+   */
+  scrollKey?: string;
 }) {
   const theme = useTheme();
   const styles = useStyles();
@@ -284,6 +299,9 @@ export function BottomSheet({
     },
     [],
   );
+  useLayoutEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [scrollKey]);
   // Keyboard handling is done by hand rather than with KeyboardAvoidingView.
   // KAV's "height" behavior shrinks its own frame, and a sheet that MOUNTS
   // while the IME is already up inherits that shrunk frame and never gets it
@@ -720,9 +738,12 @@ export function BottomSheet({
                 // off the screen, taking whatever field is up there with it — the
                 // exact field the user just tapped. Cap the height to what is left
                 // above the keyboard instead, and let the inner ScrollView pan.
-                maxHeight: keyboardUp
-                  ? viewportHeight - keyboardHeight - insets.top - spacing(2)
-                  : viewportHeight * 0.8,
+                ...sheetSize({
+                  viewport: viewportHeight,
+                  keyboard: keyboardHeight,
+                  topInset: insets.top + spacing(2),
+                  steady,
+                }),
                 paddingBottom: spacing(3) + (keyboardUp ? 0 : insets.bottom),
                 transform: [{ translateY }],
               },
@@ -775,12 +796,13 @@ export function BottomSheet({
             {/* flexShrink so the scroll area yields to the pinned footer under
               the sheet's maxHeight cap. Without it this wrapper claims the
               full content height and pushes the footer off-screen. */}
-            <View style={styles.scrollArea}>
+            <View style={[styles.scrollArea, steady && styles.fill]}>
               {/* Pushed down by the lift its sheet is raised by, so it stays
                 put on screen (see the top of the file). */}
               <Animated.View
                 style={[
                   styles.scrollHold,
+                  steady && styles.fill,
                   { transform: [{ translateY: scroll.hold }] },
                 ]}
               >
@@ -858,6 +880,8 @@ const useStyles = makeStyles((theme, textRole) => ({
   header: { paddingBottom: spacing(1) },
   scrollArea: { flexShrink: 1, overflow: "hidden" },
   scrollHold: { flexShrink: 1 },
+  // A steady sheet's blank space goes above its footer, not below it.
+  fill: { flexGrow: 1 },
   scroll: { overflow: "visible" },
   // Opaque, so the list it covers doesn't ghost through.
   overlay: { ...StyleSheet.absoluteFill, backgroundColor: theme.page },

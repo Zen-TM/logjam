@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   basemapHere,
   BASEMAP_CATALOG,
-  NSW_STYLE,
+  basemapProbeUrl,
   serverAnswers,
   vectorBasemapIn,
   withBasemapDown,
@@ -21,30 +21,12 @@ import {
   type MapArtifact,
 } from "./sourceResolver";
 
-// The Katoomba tile the bundled swatches are cut from.
-const PROBE_TILE = { z: 13, x: 7516, y: 4911 };
-
 /** The fetched basemaps the view offers. The drawn one is read from our own
  *  archive and has no third-party server to probe. */
 export const probedBasemaps = (view: LonLatBox): BasemapId[] =>
   mobileBasemaps(view).filter(
     (id) => BASEMAP_CATALOG.find((e) => e.id === id)?.kind !== "vector",
   );
-
-function probeUrl(id: BasemapId): string {
-  const entry = BASEMAP_CATALOG.find((e) => e.id === id);
-  const template =
-    entry?.kind === "raster"
-      ? entry.urlTemplate
-      : entry?.kind === "hosted-vector"
-        ? NSW_STYLE.sources[NSW_STYLE.sourceId]!.tiles[0]
-        : undefined;
-  if (template === undefined) throw new Error(`Unknown basemap id: ${id}`);
-  return template
-    .replace("{z}", String(PROBE_TILE.z))
-    .replace("{x}", String(PROBE_TILE.x))
-    .replace("{y}", String(PROBE_TILE.y));
-}
 
 /** How a basemap's row in the Layers sheet reads: `down` is its server not
  *  answering with nothing saved of it (disabled, `Not available right now`);
@@ -112,7 +94,7 @@ export function useDownBasemaps(
     if (!online) return;
     const mine = ++latest.current;
     for (const id of probing === "" ? [] : probing.split(",")) {
-      void serverAnswers(probeUrl(id)).then((ok) => {
+      void serverAnswers(basemapProbeUrl(id)).then((ok) => {
         if (latest.current !== mine) return;
         const next = withBasemapDown(verdict.current, id, !ok);
         if (next === verdict.current) return;

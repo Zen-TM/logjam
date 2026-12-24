@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "./errors/ApiError";
 import {
+  planDocumentKind,
+  stripPhotoMetadata,
   TRIP_PLAN_PAGE,
   TRIP_PLANS_LIST,
   type TripPlanAnswerPut,
@@ -186,18 +188,28 @@ export const addPlanItem = (planId: string, body: TripPlanItemAdd) =>
     mediaOutOfSpace?: true;
   }>(`${plan(planId)}/items`, { method: "POST", body });
 /**
- * A track file (an import) straight into the plan: presign, PUT, confirm, as
- * the account's own upload does. `meta` is sent to both, as it is there.
+ * A file straight into the plan, a way's import or a photo or PDF: presign,
+ * PUT, confirm, as the account's own upload does. `meta` is sent to both, as it
+ * is there. A photo loses its embedded metadata first, coordinates included;
+ * one that can't be read is refused. Guard:
+ * placeUtils.photoMetadata.test.ts.
  */
 export async function uploadPlanFile(
   planId: string,
   params: {
     file: File;
     mediaType: string;
-    displayName: string;
-    metadata: Record<string, unknown>;
+    /** A way's name and stats; a photo or PDF goes by its file name. */
+    displayName?: string;
+    metadata?: Record<string, unknown>;
   },
 ): Promise<TripPlanItem> {
+  const file =
+    planDocumentKind(params.mediaType) === "photo"
+      ? new Blob([
+          stripPhotoMetadata(new Uint8Array(await params.file.arrayBuffer())),
+        ])
+      : params.file;
   const meta = {
     filename: params.file.name,
     mediaType: params.mediaType,
@@ -210,13 +222,9 @@ export async function uploadPlanFile(
     displayUploadUrl: string;
   }>(`${base}/presign`, {
     method: "POST",
-    body: { ...meta, sizeBytes: params.file.size },
+    body: { ...meta, sizeBytes: file.size },
   });
-  await putToPresignedUrl(
-    presigned.displayUploadUrl,
-    params.file,
-    params.mediaType,
-  );
+  await putToPresignedUrl(presigned.displayUploadUrl, file, params.mediaType);
   const { item } = await apiFetch<{ item: TripPlanItem }>(
     `${base}/${presigned.mediaId}/confirm`,
     { method: "POST", body: meta },

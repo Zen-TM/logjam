@@ -99,8 +99,8 @@ describe("the NSW style in the shell", () => {
     expect(buildShellStyle(local, "light", theme).sources).toEqual({});
   });
 
-  // Mutation: regenerate the style and skip fetch-assets.sh: the phone holds
-  // the old fonts and sprite under an unchanged version.
+  // Mutation: regenerate the style and skip fetch-assets.sh, or drop a glyph
+  // range, a sprite file or the OFL text from the zip: the phone lacks it.
   it("has its fonts and sprite in the bundled zip, under a new version", () => {
     const files = new Set(
       Object.keys(
@@ -116,9 +116,11 @@ describe("the NSW style in the shell", () => {
     );
     expect(NSW_STYLE.fonts.length).toBeGreaterThanOrEqual(4);
     for (const font of NSW_STYLE.fonts)
-      expect(files).toContain(`fonts/${font}/0-255.pbf`);
-    for (const name of ["sprite.json", "sprite.png", "sprite@2x.json"])
+      for (const range of NSW_STYLE.glyphRanges)
+        expect(files).toContain(`fonts/${font}/${range}.pbf`);
+    for (const name of NSW_STYLE.spriteFiles)
       expect(files).toContain(`sprites/nsw/${name}`);
+    expect(files).toContain("fonts/OFL-Public-Sans.txt");
     expect(BASEMAP_ASSETS_COMMIT).toContain(
       NSW_STYLE.assets.replace("nsw-map/", "+"),
     );

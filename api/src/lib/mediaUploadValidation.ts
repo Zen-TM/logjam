@@ -18,6 +18,19 @@ function assertPositiveInteger(value: unknown, field: string): number {
   return value;
 }
 
+/** One declared upload size, at least a byte and no more than `cap`. */
+export function validateUploadSize(sizeBytes: unknown, cap: number): number {
+  const size = assertPositiveInteger(sizeBytes, "sizeBytes");
+  if (size > cap) {
+    const limitMb = Math.round(cap / 1024 / 1024);
+    throw new AppError(
+      413,
+      say`That file is too big. The limit is ${limitMb} MB.`,
+    );
+  }
+  return size;
+}
+
 /**
  * Validate the client-declared upload sizes for a presign request. Guard:
  * api/src/lib/mediaUploadValidation.unit.test.ts.
@@ -31,15 +44,7 @@ export function validateUploadSizes(
   sizeBytes: unknown,
   thumbnailSizeBytes: unknown,
 ): ValidatedUploadSizes {
-  const cap = MEDIA_SIZE_CAPS[category];
-  const size = assertPositiveInteger(sizeBytes, "sizeBytes");
-  if (size > cap) {
-    const limitMb = Math.round(cap / 1024 / 1024);
-    throw new AppError(
-      413,
-      say`That file is too big. The limit is ${limitMb} MB.`,
-    );
-  }
+  const size = validateUploadSize(sizeBytes, MEDIA_SIZE_CAPS[category]);
 
   if (!categoryHasThumbnail(category)) {
     if (thumbnailSizeBytes !== undefined && thumbnailSizeBytes !== null) {

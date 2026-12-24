@@ -196,6 +196,8 @@ describe("logger redaction", () => {
         },
       },
       { displayName: { from: null, to: "Secret Place exit" } },
+      // An upload's own name (POST …/items/media/presign and confirm).
+      { filename: "Secret Place notes.pdf" },
     ];
     for (const body of bodies) {
       const line = JSON.stringify(captureLog({ req: { body } }).req);
