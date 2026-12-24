@@ -5,12 +5,21 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { ADD_WAY, routeTripFile } from "@logjam/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import TripLogDialog from "./TripLogDialog";
 import { ToastProvider } from "../feedback/ToastProvider";
 import { CurrentUserIdContext } from "../../CurrentUserIdContext";
 import { createTripLog, uploadMedia } from "../../placeUtils";
+
+const creekLine = routeTripFile({
+  name: "Creek line",
+  points: [
+    [150.1, -33.1],
+    [150.2, -33.2],
+  ],
+});
 
 const recording = {
   id: "rec-1",
@@ -45,6 +54,17 @@ vi.mock("../../placeUtils", async (importOriginal) => ({
         ],
       },
       { id: "r2", ownerId: "bob", placeId: null, name: "Not mine", points: [] },
+      // The first route's name and point count, so its GPX is the same size.
+      {
+        id: "r3",
+        ownerId: "alice",
+        placeId: null,
+        name: "Creek line",
+        points: [
+          [150.1, -33.1],
+          [150.3, -33.3],
+        ],
+      },
     ],
     error: null,
     loaded: true,
@@ -57,7 +77,19 @@ vi.mock("../../placeUtils", async (importOriginal) => ({
     refetch: () => {},
   }),
   createTripLog: vi.fn(async () => ({ id: "trip-1" })),
-  uploadMedia: vi.fn(async () => ({ id: "copy-1" })),
+  uploadMedia: vi.fn(
+    async (params: { file: File; sourceMediaId?: string }) => ({
+      id: "copy-1",
+      mediaType: "application/gpx+xml",
+      filename: params.file.name,
+      fileSizeBytes: params.file.size,
+      sourceMediaId: params.sourceMediaId ?? null,
+      displayName: null,
+      metadata: {},
+      color: null,
+      displayUrl: "https://files.test/copy.gpx",
+    }),
+  ),
 }));
 
 vi.stubGlobal(
@@ -82,7 +114,10 @@ HTMLDialogElement.prototype.close = function () {
 };
 vi.stubGlobal(
   "fetch",
-  vi.fn(async () => new Response("<gpx/>")),
+  vi.fn(
+    async (url: string) =>
+      new Response(url.endsWith("copy.gpx") ? creekLine.text : "<gpx/>"),
+  ),
 );
 
 function open() {
@@ -129,7 +164,7 @@ describe("Add a way on the trip form", () => {
     open();
     fireEvent.click(screen.getByText("Choose a route you drew"));
     expect(screen.queryByText("Not mine")).toBeNull();
-    fireEvent.click(screen.getByText("Creek line"));
+    fireEvent.click(screen.getAllByText("Creek line")[0]);
     await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
     const call = vi.mocked(uploadMedia).mock.calls[0][0];
     expect(call).toMatchObject({ linkedType: "tripLog", linkedId: "trip-1" });
@@ -173,5 +208,47 @@ describe("Add a way on the trip form", () => {
     await waitFor(() =>
       expect(screen.queryByText("Use a recorded track")).toBeNull(),
     );
+  });
+
+  // Mutations: stop passing the trip's media to the picker and a way can go on
+  // twice; drop the content fetch and the second "Creek line" is refused too.
+  it("offers a drawn route once, and its namesake still", async () => {
+    open();
+    fireEvent.click(screen.getByText("Choose a route you drew"));
+    fireEvent.click(screen.getAllByText("Creek line")[0]);
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a way" }));
+    fireEvent.click(screen.getByText("Choose a route you drew"));
+    await waitFor(() =>
+      expect(screen.getAllByText(ADD_WAY.copy.alreadyOnTrip)).toHaveLength(1),
+    );
+    expect(screen.getAllByRole("button", { name: /Creek line/ })).toHaveLength(
+      1,
+    );
+  });
+
+  it("does not offer a recording already on the trip", async () => {
+    open();
+    fireEvent.click(screen.getByText("Use a recorded track"));
+    fireEvent.click(await screen.findByText("descent.gpx"));
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a way" }));
+    fireEvent.click(screen.getByText("Use a recorded track"));
+    expect(screen.getByText(ADD_WAY.copy.alreadyOnTrip)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /descent\.gpx/ })).toBeNull();
+  });
+
+  it("refuses the same file uploaded twice", async () => {
+    open();
+    const upload = () =>
+      fireEvent.change(document.querySelector('input[accept=".gpx,.kml"]')!, {
+        target: { files: [new File(["<gpx/>"], "walk.gpx")] },
+      });
+    upload();
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a way" }));
+    upload();
+    expect(screen.getByText(ADD_WAY.copy.alreadyOnTrip)).toBeTruthy();
+    expect(uploadMedia).toHaveBeenCalledTimes(1);
   });
 });

@@ -1559,8 +1559,10 @@ function TripLogDialog({
           <TripWayPicker
             mode={wayMode}
             onMode={setWayMode}
-            busy={wayBusy}
+            // Nothing is pickable until the trip's files are known.
+            busy={wayBusy || mediaLoading || attachingTrack}
             error={wayError}
+            onTrip={media}
             onPick={addWay}
           />
         )}

@@ -494,8 +494,10 @@ function TripDetailPanel({
           <TripWayPicker
             mode={wayMode}
             onMode={setWayMode}
-            busy={wayBusy}
+            // Nothing is pickable until the trip's files are known.
+            busy={wayBusy || mediaLoading}
             error={wayError}
+            onTrip={media}
             onPick={(way) => void addWay(trip.id, way)}
           />
         )}

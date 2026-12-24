@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -6,7 +7,12 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADD_WAY, GAUGE_PREFIX, gaugeLatestPath } from "@logjam/shared";
+import {
+  ADD_WAY,
+  GAUGE_PREFIX,
+  gaugeLatestPath,
+  routeTripFile,
+} from "@logjam/shared";
 import type { TTripLog } from "../../../placeUtils";
 import TripDetailPanel from "./TripDetailPanel";
 import { uploadTripTrack } from "../../dialogs/tripWayModel";
@@ -30,6 +36,9 @@ vi.mock("../../dialogs/tripWayModel", async (importOriginal) => ({
     id: "m1",
     mediaType: "application/gpx+xml",
     filename: "Synthetic approach.gpx",
+    fileSizeBytes: routeTripFile({ name: "Synthetic approach", points: [] })
+      .sizeBytes,
+    displayUrl: "https://files.test/copy.gpx",
   })),
 }));
 
@@ -187,8 +196,15 @@ describe("the trip panel's Add a way", () => {
     HTMLDialogElement.prototype.close = function () {
       this.open = false;
     };
+    const copy = routeTripFile({ name: "Synthetic approach", points: [] });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(copy.text)),
+    );
     const refetch = vi.fn();
     render(panel(true, refetch));
+    // Nothing is pickable until the trip's files have loaded.
+    await act(async () => {});
     fireEvent.click(button()!);
     fireEvent.click(
       screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
@@ -200,10 +216,16 @@ describe("the trip panel's Add a way", () => {
       expect.any(File),
       undefined,
     );
+    // Mutation: stop passing the page's media to the picker.
+    fireEvent.click(button()!);
+    fireEvent.click(
+      screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
+    );
+    expect(screen.getByText(ADD_WAY.copy.alreadyOnTrip)).toBeTruthy();
   });
 
   // Mutation: close the dialog from a source's list, or leave the title alone.
-  it("backs out of a source's list to the sources, naming the step", () => {
+  it("backs out of a source's list to the sources, naming the step", async () => {
     HTMLDialogElement.prototype.showModal = function () {
       this.open = true;
     };
@@ -211,6 +233,7 @@ describe("the trip panel's Add a way", () => {
       this.open = false;
     };
     render(panel(true));
+    await act(async () => {});
     fireEvent.click(button()!);
     fireEvent.click(
       screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
