@@ -431,7 +431,10 @@ function UnifiedImportDialog({
     if (!waypoints) return;
     setImportPlaceTypeId(waypoints.placeTypeId);
     setRemainingWayIds(waypoints.wayIds);
-    const rows = waypointRows(waypoints.places);
+    const rows = waypointRows(
+      waypoints.places,
+      defsForType(placeCustomFieldDefs, waypoints.placeTypeId),
+    );
     const matches = startPlaceStage(
       { rows, warnings: [], skippedRows: [], droppedRows: 0 },
       waypoints.placeTypeId,

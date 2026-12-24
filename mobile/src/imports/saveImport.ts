@@ -7,8 +7,12 @@
 import {
   defaultsToMergeOnImport,
   matchCandidatesOfType,
+  defsForType,
   matchPlace,
+  mergeAdditions,
+  PLACE_MAX_ALT_NAMES,
   PLACE_NAME_MAX_LENGTH,
+  plannedPlaceDetails,
   plural,
   t,
   type ImportPlan,
@@ -19,8 +23,13 @@ import {
 } from "@logjam/shared";
 
 import { unionBbox, type Bbox } from "../offline/artifactGroups";
+import { loadFieldDefs } from "../customFields/fieldDefsStore";
 import { listMirrorPlaces } from "../sync/mirrorStore";
-import { createPlaceLocal, deletePlaceLocal } from "../sync/outbox";
+import {
+  createPlaceLocal,
+  deletePlaceLocal,
+  updatePlaceLocal,
+} from "../sync/outbox";
 import {
   deleteVectorImport,
   saveImportWays,
@@ -31,7 +40,7 @@ import type { VectorImport } from "./importsDb";
 export type PlaceDecision =
   | { kind: "create"; place: PlannedPlace }
   /** Already in the user's Places, near enough that it needs no question. */
-  | { kind: "existing"; place: PlannedPlace }
+  | { kind: "existing"; place: PlannedPlace; placeId: string }
   | {
       kind: "review";
       place: PlannedPlace;
@@ -49,7 +58,8 @@ export function decidePlaces(
 ): PlaceDecision[] {
   return places.map((place) => {
     const result = matchPlace(place, candidates);
-    if (result.confidence === "auto") return { kind: "existing", place };
+    if (result.confidence === "auto" && result.best)
+      return { kind: "existing", place, placeId: result.best.candidate.id };
     if (result.confidence === "review" && result.best) {
       return {
         kind: "review",
@@ -81,28 +91,38 @@ export function reviewChoiceOf(
 }
 
 /**
- * Which waypoints become Places, and how many were already there.
+ * Which waypoints become Places, which are Places already, and how many.
  * `chosen` holds the user's answers to the review rows, by decision index.
  */
 export function resolvePlaces(
   decisions: readonly PlaceDecision[],
   chosen: Readonly<Record<number, ReviewChoice>>,
-): { create: PlannedPlace[]; existing: number } {
+): {
+  create: PlannedPlace[];
+  same: SamePlace[];
+  existing: number;
+} {
   const create: PlannedPlace[] = [];
-  let existing = 0;
+  const same: SamePlace[] = [];
   decisions.forEach((decision, i) => {
-    if (decision.kind === "existing") existing += 1;
+    if (decision.kind === "existing")
+      same.push({ placeId: decision.placeId, place: decision.place });
     else if (
       decision.kind === "create" ||
       reviewChoiceOf(decision, chosen[i]) === "new"
     )
       create.push(decision.place);
-    // "Same as" writes nothing: what Logjam Web's merge would leave of the
-    // matched Place (importSplit.test.ts).
-    else existing += 1;
+    else
+      same.push({
+        placeId: decision.match.candidate.id,
+        place: decision.place,
+      });
   });
-  return { create, existing };
+  return { create, same, existing: same.length };
 }
+
+/** A waypoint that is a Place the user already has. */
+export type SamePlace = { placeId: string; place: PlannedPlace };
 
 export type ImportResult = {
   ways: VectorImport[];
@@ -110,6 +130,8 @@ export type ImportResult = {
   placeIds: string[];
   /** Waypoints that were already in the user's Places. */
   existing: number;
+  /** What Undo writes back to the Places this import added to. */
+  restores: { placeId: string; fields: Record<string, unknown> }[];
   /** West, south, east, north over every Way and Place saved; null when none was. */
   bbox: [number, number, number, number] | null;
 };
@@ -141,22 +163,27 @@ export async function saveImport({
   plan,
   placeTypeId,
   create,
-  existing,
+  same,
 }: {
   preview: ImportPreview;
   plan: ImportPlan;
   placeTypeId: string;
   create: readonly PlannedPlace[];
-  existing: number;
+  same: readonly SamePlace[];
 }): Promise<ImportResult> {
   const result: ImportResult = {
     ways: [],
     placeIds: [],
-    existing,
+    existing: same.length,
+    restores: [],
     bbox: null,
   };
   try {
     result.ways = await saveImportWays(preview, plan.ways);
+    const defs =
+      create.length + same.length > 0
+        ? defsForType(await loadFieldDefs("place"), placeTypeId)
+        : [];
     for (const place of create) {
       result.placeIds.push(
         await createPlaceLocal({
@@ -164,9 +191,11 @@ export async function saveImport({
           latitude: place.latitude,
           longitude: place.longitude,
           placeTypeId,
+          ...plannedPlaceDetails(place, defs),
         }),
       );
     }
+    await addToSamePlaces(result, same, defs);
     result.bbox = importBbox(
       result.ways.map((way) => way.bbox),
       create,
@@ -179,11 +208,54 @@ export async function saveImport({
 }
 
 /**
- * Delete what an import made, and nothing else. Every delete is attempted;
+ * Fill what a matched Place lacks from its waypoint, never changing what it
+ * has: Logjam Web's merge under its default policy.
+ */
+async function addToSamePlaces(
+  result: ImportResult,
+  same: readonly SamePlace[],
+  defs: Parameters<typeof plannedPlaceDetails>[1],
+): Promise<void> {
+  for (const { placeId, place } of same) {
+    // Read each time: two waypoints may be the same Place.
+    const stored = (await listMirrorPlaces()).find((p) => p.id === placeId);
+    if (!stored) continue;
+    const additions = mergeAdditions(stored, plannedPlaceDetails(place, defs));
+    if (!additions) continue;
+    const fields = {
+      ...additions,
+      ...(additions.altNames && {
+        altNames: additions.altNames.slice(0, PLACE_MAX_ALT_NAMES),
+      }),
+    };
+    await updatePlaceLocal(placeId, fields);
+    const before: Record<string, unknown> = {
+      notes: stored.notes ?? null,
+      altNames: stored.altNames,
+      fieldValues: stored.fieldValues ?? {},
+    };
+    result.restores.push({
+      placeId,
+      fields: Object.fromEntries(
+        Object.keys(fields).map((key) => [key, before[key]]),
+      ),
+    });
+  }
+}
+
+/**
+ * Delete what an import made and take back what it added, and nothing else.
+ * Every step is attempted;
  * the first failure is thrown once the rest have been tried.
  */
 export async function undoImport(result: ImportResult): Promise<void> {
   const deletes = [
+    // Newest first, so a Place added to twice ends as it began.
+    ...[...result.restores].reverse().map(
+      ({ placeId, fields }) =>
+        () =>
+          updatePlaceLocal(placeId, fields),
+    ),
     ...result.placeIds.map((id) => () => deletePlaceLocal(id)),
     ...result.ways.map((way) => () => deleteVectorImport(way.id)),
   ];

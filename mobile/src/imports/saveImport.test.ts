@@ -16,6 +16,7 @@ const device = vi.hoisted(() => ({
   deleteVectorImport: vi.fn(),
   createPlaceLocal: vi.fn(),
   deletePlaceLocal: vi.fn(),
+  updatePlaceLocal: vi.fn(),
 }));
 vi.mock("../sync/mirrorStore", () => ({
   listMirrorPlaces: async () => device.places,
@@ -23,6 +24,10 @@ vi.mock("../sync/mirrorStore", () => ({
 vi.mock("../sync/outbox", () => ({
   createPlaceLocal: device.createPlaceLocal,
   deletePlaceLocal: device.deletePlaceLocal,
+  updatePlaceLocal: device.updatePlaceLocal,
+}));
+vi.mock("../customFields/fieldDefsStore", () => ({
+  loadFieldDefs: async () => [],
 }));
 vi.mock("./vectorImports", () => ({
   saveImportWays: device.saveImportWays,
@@ -164,6 +169,7 @@ describe("resolvePlaces", () => {
         waypoint("Anchor", -33.536),
         waypoint("Anchor", -33.537),
       ],
+      same: [{ placeId: "x", place: waypoint("Anchor") }],
       existing: 1,
     });
     expect(resolvePlaces(decisions, { 2: "same" })).toMatchObject({
@@ -202,7 +208,7 @@ describe("saveImport", () => {
       plan,
       placeTypeId: CANYON,
       create: plan.places,
-      existing: 3,
+      same: [1, 2, 3].map(() => ({ placeId: "gone", place: plan.places[0] })),
     });
     expect(device.saveImportWays).toHaveBeenCalledWith(preview, plan.ways);
     expect(device.createPlaceLocal.mock.calls.map(([draft]) => draft)).toEqual([
@@ -239,11 +245,45 @@ describe("saveImport", () => {
         plan,
         placeTypeId: MARKER,
         create: plan.places,
-        existing: 0,
+        same: [],
       }),
     ).rejects.toThrow("disk full");
     expect(device.deletePlaceLocal.mock.calls).toEqual([["place-1"]]);
     expect(device.deleteVectorImport.mock.calls).toEqual([["w1"]]);
+  });
+});
+
+describe("a waypoint that is a Place already", () => {
+  const preview = { contents: { tracks: [], waypoints: [] } } as never;
+  const noted = (notes: string): PlannedPlace => ({
+    ...waypoint("Anchor"),
+    notes,
+  });
+
+  // Mutation: skip addToSamePlaces, or write the file's notes over the Place's.
+  it("fills what the Place lacks, and Undo takes it back", async () => {
+    device.places = [
+      stored("bare", "Anchor", MARKER),
+      stored("full", "Anchor", MARKER, { notes: "Mine" }),
+    ];
+    const result = await saveImport({
+      preview,
+      plan: { ways: [], places: [] },
+      placeTypeId: MARKER,
+      create: [],
+      same: [
+        { placeId: "bare", place: noted("Theirs") },
+        { placeId: "full", place: noted("Theirs") },
+      ],
+    });
+    expect(device.updatePlaceLocal.mock.calls).toEqual([
+      ["bare", { notes: "Theirs" }],
+    ]);
+    device.updatePlaceLocal.mockClear();
+    await undoImport(result);
+    expect(device.updatePlaceLocal.mock.calls).toEqual([
+      ["bare", { notes: null }],
+    ]);
   });
 });
 
@@ -256,6 +296,7 @@ describe("undoImport", () => {
       placeIds: ["p1", "p2"],
       existing: 4,
       bbox: null,
+      restores: [],
     });
     expect(device.deletePlaceLocal.mock.calls).toEqual([["p1"], ["p2"]]);
     expect(device.deleteVectorImport.mock.calls).toEqual([["w1"], ["w2"]]);
@@ -274,6 +315,7 @@ describe("undoImport failures", () => {
         placeIds: ["p1", "p2"],
         existing: 0,
         bbox: null,
+        restores: [],
       }),
     ).rejects.toThrow("first");
     expect(device.deletePlaceLocal).toHaveBeenCalledTimes(2);
@@ -302,7 +344,10 @@ describe("an import with nothing left to make", () => {
       plan: { ways: [], places: [] },
       placeTypeId: MARKER,
       create: [],
-      existing: 3,
+      same: [1, 2, 3].map(() => ({
+        placeId: "gone",
+        place: waypoint("Anchor"),
+      })),
     });
     expect(device.createPlaceLocal).not.toHaveBeenCalled();
     expect(result.bbox).toBeNull();
@@ -317,7 +362,13 @@ describe("what the user is told", () => {
   it("keeps today's line for one Way, and counts what was already there", () => {
     const way = { id: "w", name: "Ridge" } as never;
     expect(
-      importResultText({ ways: [way], placeIds: [], existing: 0, bbox: null }),
+      importResultText({
+        ways: [way],
+        placeIds: [],
+        existing: 0,
+        bbox: null,
+        restores: [],
+      }),
     ).toBe("“Ridge” is saved under Imports.");
     expect(
       importResultText({
@@ -325,10 +376,17 @@ describe("what the user is told", () => {
         placeIds: ["a", "b"],
         existing: 3,
         bbox: null,
+        restores: [],
       }),
     ).toBe("Imported 1 Way and 2 Places. 3 were already in your Places.");
     expect(
-      importResultText({ ways: [], placeIds: [], existing: 1, bbox: null }),
+      importResultText({
+        ways: [],
+        placeIds: [],
+        existing: 1,
+        bbox: null,
+        restores: [],
+      }),
     ).toBe("Nothing new to import. 1 was already in your Places.");
   });
 });

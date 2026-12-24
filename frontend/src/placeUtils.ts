@@ -1254,10 +1254,57 @@ export type BulkPlaceResult = {
   errors: { rowIndex: number; message: string }[];
 };
 
-export function bulkPlaceImport(
+/** Under the API's 1 MB body cap, counted in UTF-8, with room for the rest. */
+const BULK_ROWS_MAX_BYTES = 800_000;
+
+/**
+ * Sends the rows in as many requests as their notes need, under one batch id so
+ * Undo takes them all. ponytail: a later request failing leaves the earlier
+ * ones saved; importing again is safe, the API matches them.
+ */
+export async function bulkPlaceImport(
   body: BulkPlaceRequest,
 ): Promise<BulkPlaceResult> {
-  return apiFetch<BulkPlaceResult>("/places/bulk", { method: "POST", body });
+  const encoder = new TextEncoder();
+  const chunks: BulkPlaceRow[][] = [[]];
+  let bytes = 0;
+  for (const row of body.rows) {
+    const size = encoder.encode(JSON.stringify(row)).length + 1;
+    if (bytes + size > BULK_ROWS_MAX_BYTES && bytes > 0) {
+      chunks.push([]);
+      bytes = 0;
+    }
+    chunks[chunks.length - 1].push(row);
+    bytes += size;
+  }
+
+  let total: BulkPlaceResult | undefined;
+  let sent = 0;
+  for (const rows of chunks) {
+    const result = await apiFetch<BulkPlaceResult>("/places/bulk", {
+      method: "POST",
+      body: { ...body, rows },
+    });
+    const offset = sent;
+    sent += rows.length;
+    total = total
+      ? {
+          batchId: result.batchId,
+          created: total.created + result.created,
+          merged: total.merged + result.merged,
+          merges: [...total.merges, ...result.merges],
+          skipped: total.skipped + result.skipped,
+          errors: [
+            ...total.errors,
+            ...result.errors.map((error) => ({
+              ...error,
+              rowIndex: error.rowIndex + offset,
+            })),
+          ],
+        }
+      : result;
+  }
+  return total!;
 }
 
 // One trip row to import. `placeId` is resolved client-side (null = place-less);

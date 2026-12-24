@@ -10,6 +10,7 @@ import {
   parseGpx,
   parseKml,
   parseVectorImport,
+  plainText,
 } from "./vectorImport";
 
 const fixture = (name: string) =>
@@ -312,5 +313,86 @@ describe("importFailureMessage", () => {
       expect(sentence.replace(/20 MB/, "")).not.toMatch(/\d/);
     }
     expect(IMPORT_SENTENCES.tooLarge).toContain("20 MB");
+  });
+});
+
+describe("a point's details", () => {
+  const points = (name: string, text: string) =>
+    parseVectorImport(name, text).features.map((f) => f.properties.details);
+
+  // Mutation that turns it red: drop `wpt.cmt` from xmlNotes in parseGpx.
+  it("reads a GPX desc and cmt, each once", () => {
+    const wpt = (body: string) => `<wpt lat="-33.5" lon="150.5">${body}</wpt>`;
+    expect(
+      points(
+        "a.gpx",
+        `<gpx>${wpt("<desc>Two anchors</desc><cmt>Two anchors</cmt>")}${wpt("<desc>A</desc><cmt>B &amp; C</cmt>")}${wpt("")}</gpx>`,
+      ),
+    ).toEqual([{ notes: "Two anchors" }, { notes: "A\nB & C" }, undefined]);
+  });
+
+  // Mutation that turns it red: return `text` unchanged from plainText.
+  it("turns a KML HTML description into text, keeping links", () => {
+    const description =
+      "<![CDATA[<div>Deep <b>pool</b>&nbsp;below.</div><script>alert(1)</script>" +
+      '<p><a href="https://example.com/x">Notes</a> <a href="javascript:alert(1)">no</a> &#60;3</p>]]>';
+    expect(
+      points(
+        "a.kml",
+        `<kml><Placemark><description>${description}</description><Point><coordinates>150.5,-33.5</coordinates></Point></Placemark></kml>`,
+      ),
+    ).toEqual([
+      { notes: "Deep pool below.\nNotes (https://example.com/x) no <3" },
+    ]);
+  });
+
+  it("leaves plain text with angle brackets as it is", () => {
+    expect(plainText("depth <name> 2 < 3\nnext")).toBe(
+      "depth <name> 2 < 3\nnext",
+    );
+  });
+
+  // Mutation that turns it red: keep any url in geoJsonDetails.
+  it("takes only well-shaped GeoJSON properties", () => {
+    const feature = (properties: unknown) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [150.5, -33.5] },
+      properties,
+    });
+    expect(
+      points(
+        "a.geojson",
+        JSON.stringify({
+          type: "FeatureCollection",
+          features: [
+            feature({ description: "<p>Hi</p>" }),
+            feature({
+              notes: 7,
+              altNames: [" A ", 3, null, "A"],
+              sources: [
+                null,
+                "x",
+                { label: "Bad", url: "javascript:alert(1)" },
+                { label: "Bare", url: "example.com" },
+              ],
+              fields: { _sources: "x", ok: true, nested: {} },
+            }),
+            feature({ altNames: {}, sources: "x", fields: [1] }),
+          ],
+        }),
+      ),
+    ).toEqual([
+      { notes: "Hi" },
+      {
+        notes: "7",
+        altNames: ["A"],
+        sources: [
+          ["Bad", ""],
+          ["Bare", "example.com"],
+        ],
+        fields: { ok: true },
+      },
+      undefined,
+    ]);
   });
 });
