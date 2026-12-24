@@ -10,7 +10,9 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import android.view.WindowManager
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
@@ -169,6 +171,29 @@ class LogjamPdfRendererModule : Module() {
     // heap to get there. Handing expo-crypto a Uint8Array costs a sync file
     // read plus a bridge copy of every byte, on the UI thread, twice for a file
     // that then has to be written back out again.
+    // The sender's name for a file opened or shared into Logjam GPS. Throws for
+    // a URI served by one of our own providers: those reach our private files,
+    // and any app can send us such a URI.
+    AsyncFunction("incomingFileName") { uri: String ->
+      val context = appContext.reactContext
+        ?: throw CodedException("ERR_INCOMING", "No context", null)
+      val parsed = Uri.parse(uri)
+      // "user@authority" reaches the same provider.
+      val authority = parsed.authority?.substringAfterLast('@') ?: ""
+      val owner = context.packageManager.resolveContentProvider(authority, 0)?.packageName
+      if (parsed.scheme != "content" || owner == context.packageName) {
+        throw CodedException("ERR_INCOMING", "Refused", null)
+      }
+      // A provider that won't answer costs only the name.
+      try {
+        context.contentResolver
+          .query(parsed, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+          ?.use { if (it.moveToFirst()) it.getString(0) else null }
+      } catch (e: Exception) {
+        null
+      }
+    }
+
     AsyncFunction("sha256File") { fileUri: String, promise: Promise ->
       executor.execute {
         try {

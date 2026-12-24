@@ -1,6 +1,5 @@
-// "Open in Logjam" (Android ACTION_VIEW / share-sheet) intent handling.
-// The OS hands Logjam GPS a content:// (or file://) URI with no reliable
-// filename or MIME, so the file KIND is classified by sniffing the leading
+// A file another app opens with or shares to Logjam GPS. The OS hands over a
+// content:// URI with no reliable filename or MIME, so the file KIND is classified by sniffing the leading
 // bytes, never by extension (Guard: incomingIntent.test.ts).
 //
 // PRIVACY: the flow is identical to the picker imports — entirely
@@ -46,17 +45,40 @@ export function classifyIncomingBytes(
   return null;
 }
 
-/** Synthetic filename for the extension-dispatching vector parser. */
+/**
+ * The sender's name for the file, safe to show and to store as an import's
+ * name: no path, control or direction characters, no leading dot, no file
+ * extension, at most 100 characters. Null when nothing is left.
+ */
+export function cleanDisplayName(raw: string | null): string | null {
+  const last = raw?.split(/[/\\]/).pop() ?? "";
+  const name = Array.from(
+    last.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").trim(),
+  )
+    .slice(0, 100)
+    .join("")
+    .replace(/\.(pdf|gpx|kml|kmz|geojson|json|xml|txt)$/i, "")
+    .replace(/^\.+/, "")
+    .trim();
+  return name || null;
+}
+
+/** Filename for the extension-dispatching vector parser. */
 export function syntheticNameFor(
   kind: Exclude<IncomingFileKind, "pdf">,
+  name: string | null = null,
 ): string {
-  // The words are the name's own from here on; `.${kind}` is what the parser
-  // dispatches on.
-  const words = t`Shared file`;
+  // `.${kind}` is what the parser dispatches on: it follows the sniffed
+  // contents, whatever extension the sender gave.
+  const words = name ?? t`Shared file`;
   return `${words}.${kind}`;
 }
 
-/** True for URIs that carry a document (not app-scheme deep links). */
+/**
+ * True for URIs that carry another app's document. Never `file://`: a sender
+ * could point one at Logjam GPS's own private files. Its own content providers
+ * are refused natively (`incomingFileName`).
+ */
 export function isFileIntentUrl(url: string): boolean {
-  return url.startsWith("content://") || url.startsWith("file://");
+  return url.startsWith("content://");
 }
