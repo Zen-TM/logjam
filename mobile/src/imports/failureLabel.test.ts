@@ -49,13 +49,14 @@ describe("a file another app opens", () => {
   });
 
   // Mutation: drop either half, and a file opened over another tab or page
-  // leaves an invisible sheet that takes every touch.
+  // leaves an invisible sheet that takes every touch. Drop `merge`, and
+  // opening a file ends plan mode.
   it("brings the map to the front first", () => {
     const front = handler.indexOf("onIncomingFile();");
     expect(front).toBeGreaterThan(-1);
     expect(front).toBeLessThan(handler.indexOf("await "));
     expect(source("AppShell.tsx")).toMatch(
-      /onIncomingFile=\{\(\) => \{\s*navigation\.popTo\("MapView"\);\s*navigation\.getParent\(\)\?\.navigate\("Map"\);/,
+      /onIncomingFile=\{\(\) => \{[^}]*navigation\.popTo\("MapView", undefined, \{ merge: true \}\);\s*navigation\.getParent\(\)\?\.navigate\("Map"\);/,
     );
   });
 });
