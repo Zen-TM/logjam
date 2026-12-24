@@ -234,6 +234,22 @@ export async function listRegionTileKeys(
   );
 }
 
+/** A stored tile's bytes, in XYZ terms; empty where it holds nothing. */
+export async function readRegionTile(
+  db: SQLite.SQLiteDatabase,
+  z: number,
+  x: number,
+  y: number,
+): Promise<Uint8Array> {
+  const row = await db.getFirstAsync<{ tile_data: Uint8Array | null }>(
+    "SELECT tile_data FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?",
+    z,
+    x,
+    xyzToTmsRow(z, y),
+  );
+  return row?.tile_data ?? new Uint8Array();
+}
+
 /**
  * One batch of fetched tiles plus the updated gap list, in a single transaction
  * — so the file never claims progress it doesn't have, and a kill between

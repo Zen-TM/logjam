@@ -30,6 +30,9 @@ import {
   NSW_STYLE,
   REGION_MIN_ZOOM,
   TERRARIUM,
+  cutTile,
+  nswTileSource,
+  parseNswTileIndex,
   planRegionTiles,
   type DownloadableTileSourceId,
   type RegionBbox,
@@ -62,6 +65,7 @@ import {
   listRegionTileKeys,
   openRegionMbtiles,
   readRegionBuildState,
+  readRegionTile,
   sampleRegionTilesLookRight,
   writeRegionBatch,
   type RegionBuildState,
@@ -150,6 +154,8 @@ const BUCKET_CAPACITY = 6;
 const BUCKET_REFILL_PER_SECOND = 3;
 const CONCURRENCY = 2;
 const TILE_TIMEOUT_MS = 15_000;
+/** The NSW tile index is 1.7 MB, far more than a tile. */
+const INDEX_TIMEOUT_MS = 30_000;
 const MAX_TILE_ATTEMPTS = 5;
 const BATCH_TILES = 16;
 const BATCH_MS = 2_000;
@@ -254,6 +260,32 @@ function tileSourceFor(sourceId: DownloadableTileSourceId): {
   };
 }
 
+/**
+ * Which tiles the NSW service holds, or null when that cannot be read: every
+ * tile is then asked for, and one the service lacks may fail.
+ */
+async function readNswTileIndex() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), INDEX_TIMEOUT_MS);
+  try {
+    // No headers, as for a tile.
+    const response = await expoFetch(NSW_STYLE.tileIndexUrl, {
+      signal: controller.signal,
+    });
+    return response.status === 200
+      ? parseNswTileIndex(await response.json())
+      : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** What came of asking for a tile; "stopped" when the job is to stop. */
+type Obtained =
+  { kind: "tile"; bytes: Uint8Array } | { kind: "gap" | "dead" | "stopped" };
+
 // ── The engine ───────────────────────────────────────────────────────────────
 
 /**
@@ -304,10 +336,24 @@ export async function runRegionDownload(
     });
 
     const vector = source.styleVersion != null;
-    // The NSW service has all four z16 children of a z15 tile or none, so the
-    // first of each four answers for the rest: parent key → whether it was
-    // empty. Most of a bush area's requests are these.
-    const emptyParents = new Map<string, Promise<boolean>>();
+    // The NSW service prunes its pyramid, so what it lacks is never asked for
+    // (shared/src/nswTiles.ts). Not read over a connection the job may not use.
+    const tileIndex =
+      vector && queue.length > 0 && (await connectionAllows(spec.allowCellular))
+        ? await readNswTileIndex()
+        : null;
+    /** The tile to read for one of the plan's, or null where none holds it. */
+    const sourceOf = (z: number, x: number, y: number) =>
+      tileIndex
+        ? nswTileSource(tileIndex, z, x, y)
+        : { z, x, y, dz: 0, dx: 0, dy: 0 };
+    // The tiles that others are cut from, each asked for once and kept.
+    const ancestors = new Map<string, Promise<Obtained> | null>();
+    for (const [z, x, y] of queue) {
+      if (z === NSW_STYLE.savedMaxZoom && vector) continue;
+      const from = sourceOf(z, x, y);
+      if (from?.dz) ancestors.set(`${from.z}/${from.x}/${from.y}`, null);
+    }
     const bucket = new TokenBucket();
     let cursor = 0;
     let tilesDone = done.size;
@@ -408,6 +454,65 @@ export async function runRegionDownload(
       }
     };
 
+    const download = async (
+      z: number,
+      x: number,
+      y: number,
+    ): Promise<Obtained> => {
+      for (let attempt = 1; ; attempt++) {
+        await bucket.take();
+        // The job may have stopped while this worker waited: ask for nothing
+        // more.
+        if (halt.stop !== null || token.stop !== null)
+          return { kind: "stopped" };
+        const result = await fetchTile(z, x, y);
+        // An empty tile is kept as a row with no bytes: done, and drawn as
+        // nothing.
+        if (result.verdict === "empty")
+          return { kind: "tile", bytes: new Uint8Array() };
+        if (result.verdict === "ok" && result.bytes)
+          return { kind: "tile", bytes: result.bytes };
+        if (result.verdict === "gap") return { kind: "gap" };
+        if (result.verdict === "backoff") {
+          // The provider pushed back. Stop the whole job now — grinding
+          // through retries is exactly what the envelope exists to prevent.
+          halt.stop = { kind: "paused", reason: "provider-backoff" };
+          return { kind: "stopped" };
+        }
+        if (attempt >= MAX_TILE_ATTEMPTS) {
+          const outcome = exhaustedTileOutcome(
+            AppState.currentState,
+            await connectionAllows(spec.allowCellular),
+          );
+          if (outcome === "dead") return { kind: "dead" };
+          halt.stop = {
+            kind: "paused",
+            reason: outcome === "park" ? "background" : "connectivity",
+          };
+          return { kind: "stopped" };
+        }
+        await sleep(jitter(1000 * 2 ** (attempt - 1)));
+      }
+    };
+
+    /** `download`, but an ancestor is read from the file or asked for once. */
+    const obtain = (z: number, x: number, y: number) => {
+      const key = `${z}/${x}/${y}`;
+      const held = ancestors.get(key);
+      if (held === undefined) return download(z, x, y);
+      if (held) return held;
+      const read: Promise<Obtained> = gaps.has(key)
+        ? Promise.resolve({ kind: "gap" })
+        : done.has(key)
+          ? readRegionTile(target.db, z, x, y).then((bytes) => ({
+              kind: "tile",
+              bytes,
+            }))
+          : download(z, x, y);
+      ancestors.set(key, read);
+      return read;
+    };
+
     const worker = async () => {
       while (halt.stop === null) {
         if (token.stop === "cancel") {
@@ -432,86 +537,39 @@ export async function runRegionDownload(
           halt.stop = { kind: "paused", reason: "connectivity" };
           return;
         }
-        // An empty tile is kept as a row with no bytes: done, and drawn as
-        // nothing.
         const keep = async (bytes: Uint8Array) => {
           pending.push({ z, x, y, bytes });
           tilesDone += 1;
           bytesDone += bytes.byteLength;
           await flush(false);
         };
-        let answerSiblings: ((empty: boolean) => void) | undefined;
-        let childEmpty = false;
-        if (vector && z === NSW_STYLE.savedMaxZoom) {
-          const parent = `${x >> 1}/${y >> 1}`;
-          const known = emptyParents.get(parent);
-          if (!known) {
-            emptyParents.set(
-              parent,
-              new Promise((resolve) => {
-                answerSiblings = resolve;
-              }),
-            );
-          } else if (await known) {
-            await keep(new Uint8Array());
+        const from = sourceOf(z, x, y);
+        // Nothing to cut from; and the walking tracks a z16 tile is saved for
+        // are in real z16 tiles alone.
+        if (!from || (from.dz && z === NSW_STYLE.savedMaxZoom && vector)) {
+          await keep(new Uint8Array());
+          continue;
+        }
+        const got = await obtain(from.z, from.x, from.y);
+        if (got.kind === "tile") {
+          if (!from.dz) {
+            await keep(got.bytes);
             continue;
           }
-        }
-        let attempt = 0;
-        try {
-          for (;;) {
-            await bucket.take();
-            // The job may have stopped while this worker waited: ask for nothing
-            // more, and let the loop's head end it.
-            if (halt.stop !== null || token.stop !== null) break;
-            const result = await fetchTile(z, x, y);
-            childEmpty = result.verdict === "empty";
-            if (result.verdict === "empty") {
-              await keep(new Uint8Array());
-              break;
-            }
-            if (result.verdict === "ok" && result.bytes) {
-              await keep(result.bytes);
-              break;
-            }
-            if (result.verdict === "gap") {
-              gaps.add(`${z}/${x}/${y}`);
-              await flush(false);
-              break;
-            }
-            if (result.verdict === "backoff") {
-              // The provider pushed back. Stop the whole job now — grinding
-              // through retries is exactly what the envelope exists to prevent.
-              halt.stop = { kind: "paused", reason: "provider-backoff" };
-              return;
-            }
-            attempt += 1;
-            if (attempt >= MAX_TILE_ATTEMPTS) {
-              const outcome = exhaustedTileOutcome(
-                AppState.currentState,
-                await connectionAllows(spec.allowCellular),
-              );
-              if (outcome !== "dead") {
-                halt.stop = {
-                  kind: "paused",
-                  reason: outcome === "park" ? "background" : "connectivity",
-                };
-                return;
-              }
-              dead += 1;
-              if (dead > deadTileBudget(plan.totalTiles)) {
-                halt.stop = { kind: "failed", code: "provider-errors" };
-                return;
-              }
-              break;
-            }
-            await sleep(jitter(1000 * 2 ** (attempt - 1)));
+          // Copied: the writer's buffer is larger than the tile in it.
+          await keep(cutTile(got.bytes, from.dz, from.dx, from.dy).slice());
+          // Cutting waits for nothing: let the screen have the thread.
+          await sleep(0);
+        } else if (got.kind === "gap") {
+          gaps.add(`${z}/${x}/${y}`);
+          await flush(false);
+        } else if (got.kind === "dead") {
+          dead += 1;
+          if (dead > deadTileBudget(plan.totalTiles)) {
+            halt.stop = { kind: "failed", code: "provider-errors" };
           }
-        } finally {
-          // Last, so a stop this tile raised is set before the siblings wake.
-          // Anything but "empty" sends them to ask for themselves.
-          answerSiblings?.(childEmpty);
         }
+        // "stopped": the loop's head ends the job.
       }
     };
 

@@ -108,10 +108,12 @@ the API path never could.
 - **Update 2026-12-24: the NSW vector map (`nsw-base`) is saved as a tile
   pyramid too**, from Spatial Services' vector tiles under the same envelope.
   It is always saved from z8 to z16, whatever the detail rail says, since only
-  its z16 tiles hold walking tracks. An HTTP 204, or a 200 with no bytes, is an
-  empty tile, stored as a row with no bytes; the service has all four z16
-  children of a z15 tile or none, so one empty child answers for the other
-  three without a request. Each save records the upstream style its symbol
+  its z16 tiles hold walking tracks. The service prunes its pyramid, so the
+  save reads its tile index once and asks only for tiles the index has
+  (`shared/src/nswTiles.ts`). A tile it lacks at z15 or shallower is cut from
+  the nearest ancestor and stored; one it lacks at z16 is stored as a row with
+  no bytes. With the index unreadable every tile is asked for, and one the
+  service lacks may count as a failure. Each save records the upstream style its symbol
   numbers belong to, and one made for another style asks to be updated. Offline
   every saved area is drawn from one file (`offline/nswStore.ts`), copied from
   them when there are two or more: the style has some 400 layers, too many to
@@ -124,7 +126,7 @@ the API path never could.
   `coveredByOfflineMaps.test.ts` ("viewInSavedNsw"), `mapRegionEstimate.test.ts` ("saves the NSW
   vector map to z16 whatever the detail"), `regionTilePlanning.test.ts` ("reads
   a vector tile: protobuf, or nothing there"), `regionTileDownload.test.ts`
-  ("asks once for four empty z16 tiles, and stores each as empty"),
+  ("asks only for the tiles the index has, and cuts the rest from them"),
   `sourceResolver.test.ts` ("an out of date NSW save is one made for another
   style"). Everything else above stands.
 
