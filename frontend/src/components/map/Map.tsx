@@ -157,6 +157,7 @@ const pmtilesProtocol = new Protocol();
 maplibregl.addProtocol("pmtiles", pmtilesProtocol.tile.bind(pmtilesProtocol));
 // The Terrain group's tiles once the user can see a sharpened area.
 maplibregl.addProtocol(TERRAIN_PROTOCOL, terrainTile);
+maplibregl.addProtocol(NSW_PROTOCOL, nswTile);
 
 /** MapLibre's bounds as the shared box. Longitudes are raw: past ±180 after a pan round the world. */
 function boxOf(bounds: maplibregl.LngLatBounds): LonLatBox {
@@ -247,7 +248,13 @@ import {
 import { messageFromError } from "../../errors/messageFromError";
 import { BASE_LAYERS } from "./baseLayers";
 import { baseTileFailed, baseTileLoaded } from "./basemapHealth";
-import { addNswBasemap, nswGlyphUrl, setNswVisibility } from "./nswBasemap";
+import {
+  addNswBasemap,
+  NSW_PROTOCOL,
+  nswGlyphUrl,
+  nswTile,
+  setNswVisibility,
+} from "./nswBasemap";
 import {
   BASEMAP_CATALOG,
   extentFromCentreAndSize,

@@ -48,7 +48,6 @@ import {
   BASEMAP_CATALOG,
   BASEMAP_UNAVAILABLE_LABEL,
   basemapFallbackNotice,
-  basemapToShow,
   contractSectionKeys,
   isOverlayTerrainKey,
   MAP_LAYERS,
@@ -90,7 +89,7 @@ import {
 } from "../ui";
 import { BasemapThumb } from "./BasemapThumb";
 import { mobileBasemaps } from "./basemapMeta";
-import { basemapFallbackFor, basemapRowState } from "./basemapReachability";
+import { basemapRowState } from "./basemapReachability";
 import type { Connectivity } from "./connectivity";
 import { useSlopeBands } from "./slopeBandsPreference";
 import { SlopeBandsEditor } from "./SlopeBandsEditor";
@@ -188,6 +187,7 @@ export function MapLayersSheet({
   connectivity,
   region,
   basemapId,
+  shownBasemapId,
   onBasemapChange,
   view,
   downBasemaps,
@@ -212,6 +212,8 @@ export function MapLayersSheet({
    *  Terrain layers are here, and its legends and carriers are the ones listed. */
   region: Region | null;
   basemapId: BasemapId;
+  /** What the map draws for that pick (`shownBasemap`). */
+  shownBasemapId: string;
   onBasemapChange: (id: BasemapId) => void;
   /** The ground the map shows: it decides which basemaps are listed. */
   view: LonLatBox;
@@ -278,6 +280,7 @@ export function MapLayersSheet({
     basemap: () => (
       <BasemapTab
         basemapId={basemapId}
+        shown={shownBasemapId}
         onBasemapChange={onBasemapChange}
         view={view}
         down={downBasemaps}
@@ -408,6 +411,7 @@ export function MapLayersSheet({
 
 function BasemapTab({
   basemapId,
+  shown,
   onBasemapChange,
   view,
   down,
@@ -415,6 +419,7 @@ function BasemapTab({
   online,
 }: {
   basemapId: BasemapId;
+  shown: string;
   onBasemapChange: (id: BasemapId) => void;
   view: LonLatBox;
   /** Basemaps whose server did not answer; one with saved clips stays pickable. */
@@ -424,13 +429,8 @@ function BasemapTab({
 }) {
   const theme = useTheme();
   const styles = useStyles();
-  // The map draws the fallback while the pick's server is down (MapScreen);
-  // the pick itself stays, so it comes back with the server.
-  const shown = basemapToShow(
-    basemapId,
-    down,
-    basemapFallbackFor(basemapId, down, view),
-  );
+  // `shown` differs while the map draws a fallback for a pick whose server is
+  // down; the pick itself stays, so it comes back with the server.
   const name = (id: string) =>
     BASEMAP_CATALOG.find((e) => e.id === id)?.name ?? id;
   const notice =
