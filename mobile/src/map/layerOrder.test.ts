@@ -370,9 +370,7 @@ describe("saved clips and the remote basemap", () => {
       expect(read(file)).toMatch(/savedClipBeforeIds\(\s*basemapResolved/);
     expect(screen).toContain("clipsOf: renderedPickId");
     expect(screen).toContain("useDeferredValue(basemapId)");
-    expect(screen).toMatch(
-      /basemapToShow\(\s*basemapId,\s*downBasemaps,\s*basemapFallbackFor\(basemapId, downBasemaps/,
-    );
+    expect(screen).toMatch(/shownBasemap\(\s*basemapId,\s*downBasemaps,/);
     expect(read("map/MapLayersSheet.tsx")).toContain("basemapRowState({");
   });
 });

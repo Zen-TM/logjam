@@ -115,7 +115,11 @@ the API path never could.
   numbers belong to, and one made for another style asks to be updated. Offline
   every saved area is drawn from one file (`offline/nswStore.ts`), copied from
   them when there are two or more: the style has some 400 layers, too many to
-  mount once per area. Guards: `mapRegionEstimate.test.ts` ("saves the NSW
+  mount once per area. That file is also drawn online while the view lies
+  wholly inside up-to-date saves (`viewInSavedNsw`): the service and the file
+  cannot be stacked as a raster's are (the labels would draw twice), so a weak
+  signal or a down server would otherwise leave saved ground blank. Guards:
+  `coveredByOfflineMaps.test.ts` ("viewInSavedNsw"), `mapRegionEstimate.test.ts` ("saves the NSW
   vector map to z16 whatever the detail"), `regionTilePlanning.test.ts` ("reads
   a vector tile: protobuf, or nothing there"), `regionTileDownload.test.ts`
   ("asks once for four empty z16 tiles, and stores each as empty"),

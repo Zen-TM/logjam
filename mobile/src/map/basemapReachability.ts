@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   basemapHere,
+  basemapToShow,
   BASEMAP_CATALOG,
   NSW_STYLE,
   serverAnswers,
@@ -17,6 +18,7 @@ import {
 import { mobileBasemaps } from "./basemapMeta";
 import {
   holdsBasemap,
+  outOfDateSave,
   type BasemapId,
   type MapArtifact,
 } from "./sourceResolver";
@@ -49,7 +51,8 @@ function probeUrl(id: BasemapId): string {
 /** How a basemap's row in the Layers sheet reads: `down` is its server not
  *  answering with nothing saved of it (disabled, `Not available right now`);
  *  `saved-down` the same with saved clips, which the map draws over the
- *  fallback, so it stays pickable; `offline` an online-only source with no
+ *  fallback (NSW's draws its own file instead, inside its saves:
+ *  `shownBasemap`), so it stays pickable; `offline` an online-only source with no
  *  connection. Guard: basemapReachability.test.ts ("a basemap's row"). */
 export type BasemapRowState = "ok" | "saved-down" | "down" | "offline";
 
@@ -65,8 +68,11 @@ export function basemapRowState({
   /** An online-only source while the phone has no connection. */
   offline: boolean;
 }): BasemapRowState {
-  // The same `holdsBasemap` the resolver asks which clips to draw.
-  const hasSaved = artifacts.some((a) => holdsBasemap(a, id, null));
+  // The same `holdsBasemap` the resolver asks which clips to draw. An
+  // out-of-date NSW save never stands in for its server.
+  const hasSaved = artifacts.some(
+    (a) => holdsBasemap(a, id, null) && !outOfDateSave(a),
+  );
   if (down.has(id) && !hasSaved) return "down";
   if (offline) return "offline";
   return down.has(id) ? "saved-down" : "ok";
@@ -85,6 +91,25 @@ export function basemapFallbackFor(
   const fallback = basemapHere("", view);
   const drawn = vectorBasemapIn(mobileBasemaps(view)) ?? picked;
   return picked === fallback || down.has(fallback) ? drawn : fallback;
+}
+
+/** The basemap the map draws for `picked`. NSW's stays where its saved file is
+ *  drawn (`viewInSavedNsw`), server down or not; else a pick whose server is
+ *  down gives way to `basemapFallbackFor`. Guard: basemapReachability.test.ts
+ *  ("keeps the NSW map inside its saves"). */
+export function shownBasemap(
+  picked: BasemapId,
+  down: ReadonlySet<BasemapId>,
+  view: LonLatBox,
+  viewInSaves: boolean,
+): { basemapId: string; nswFromSave: boolean } {
+  const nswFromSave = viewInSaves && picked === NSW_STYLE.sourceId;
+  return {
+    nswFromSave,
+    basemapId: nswFromSave
+      ? picked
+      : basemapToShow(picked, down, basemapFallbackFor(picked, down, view)),
+  };
 }
 
 /** The basemaps whose server did not answer, and `probe`, which asks again (the

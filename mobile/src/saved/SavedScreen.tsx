@@ -754,7 +754,7 @@ export function SavedScreen({
   } | null>(null);
 
   // --- Downloaded regions + topo overlays (registry-backed) ---
-  const { artifacts } = useMapArtifacts();
+  const { artifacts, nswCopyBytes } = useMapArtifacts();
   // The DEM saved with a run belongs to that run's card: its bytes are part of
   // what the area cost, and deleting the area has to take it with it. It is not
   // one of the "maps", though — see `basemapMembers`.
@@ -1448,7 +1448,11 @@ export function SavedScreen({
   const segments: MeterSegment[] = CATEGORY_ORDER.map((category) => {
     const bytes = items
       .filter((item) => item.category === category)
-      .reduce((sum, item) => sum + item.sizeBytes, 0);
+      // The merged NSW copy belongs to no card but takes the room.
+      .reduce(
+        (sum, item) => sum + item.sizeBytes,
+        category === "region" ? nswCopyBytes : 0,
+      );
     return {
       label: CATEGORY_META[category].plural,
       value: bytes,

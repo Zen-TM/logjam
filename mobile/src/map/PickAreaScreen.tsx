@@ -51,6 +51,7 @@ import { spacing, makeStyles } from "../theme";
 import { Button, Notice } from "../ui";
 import { useMirrorPlaces, useMirrorPlaceTypes } from "../sync/useSyncQueries";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
+import { useViewInSavedNsw } from "../offline/useViewInSavedNsw";
 import { useConnectivity } from "./connectivity";
 import { readEffectiveBasemap } from "./basemapPreference";
 import { useBasemapAssets } from "./basemap/basemapAssets";
@@ -133,14 +134,16 @@ export function PickAreaScreen({
   // signal would be useless at the trailhead.
   const { artifacts, nswStore } = useMapArtifacts();
   const connectivity = useConnectivity();
+  const nswFromSave = useViewInSavedNsw(artifacts, viewport);
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,
       artifacts,
       nswStore,
+      nswFromSave,
       cdnBaseUrl: config.topoCdnBaseUrl,
     }),
-    [connectivity, artifacts, nswStore],
+    [connectivity, artifacts, nswStore, nswFromSave],
   );
   // The vector basemap is read from the archive of the region the map shows:
   // what the camera opened on until the map first reports its bounds.

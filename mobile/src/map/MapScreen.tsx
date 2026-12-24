@@ -287,13 +287,12 @@ import { RoutesLayer } from "./RoutesLayer";
 import {
   BASEMAP_CATALOG,
   basemapFallbackNotice,
-  basemapToShow,
   pointBox,
   placeStatus,
   gaugeFeedOf,
   FLY_TO_ZOOM,
 } from "@logjam/shared";
-import { basemapFallbackFor, useDownBasemaps } from "./basemapReachability";
+import { shownBasemap, useDownBasemaps } from "./basemapReachability";
 import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
 import type { MirrorPlace, MirrorRoute } from "../sync/mirrorStore";
 import { onMirrorChanged } from "../sync/syncDb";
@@ -381,7 +380,9 @@ import { useTracks } from "../tracks/useTracks";
 import { ensureForegroundLocationPermission } from "./locationPermission";
 import { useRegionDownloads } from "../offline/regionDownloadQueue";
 import { groupRegionJobs } from "../offline/regionDownloadGroups";
+import { staleNswInView } from "../offline/coveredByOfflineMaps";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
+import { useViewInSavedNsw } from "../offline/useViewInSavedNsw";
 import { useBasemapAssets } from "./basemap/basemapAssets";
 import { useOverviewUri } from "./basemap/overviewAsset";
 import { OVERVIEW_MAX_ZOOM } from "./basemap/overviewVersion";
@@ -417,7 +418,6 @@ import {
 } from "../offline/sharpenedAreaStore";
 import {
   basemapsCoveringViewport,
-  outOfDateSave,
   resolveMapSource,
   resolveOverview,
   type BasemapId,
@@ -1068,10 +1068,14 @@ export function MapScreen({
     connectivity === "online",
     basemapView,
   );
-  const shownBasemapId = basemapToShow(
+  // Inside up-to-date NSW saves the saved file is drawn, whatever the signal
+  // or the server, so nothing stands in for the pick there.
+  const viewInSaves = useViewInSavedNsw(artifacts, viewportBbox);
+  const { basemapId: shownBasemapId, nswFromSave } = shownBasemap(
     basemapId,
     downBasemaps,
-    basemapFallbackFor(basemapId, downBasemaps, basemapView),
+    basemapView,
+    viewInSaves,
   );
   // Both point tools run the SAME draft model — same anchors, same drag,
   // delete and snapping. What differs is the exit (measure discards silently,
@@ -1578,10 +1582,19 @@ export function MapScreen({
       artifacts,
       cdnBaseUrl: config.topoCdnBaseUrl,
       nswStore,
+      nswFromSave,
       sharpenedAreas,
       keptSharpenedAreas: isGuest ? [] : keptAreas,
     }),
-    [connectivity, artifacts, nswStore, sharpenedAreas, isGuest, keptAreas],
+    [
+      connectivity,
+      artifacts,
+      nswStore,
+      nswFromSave,
+      sharpenedAreas,
+      isGuest,
+      keptAreas,
+    ],
   );
 
   /**
@@ -5210,7 +5223,8 @@ export function MapScreen({
     }
     if (coverageHere.current) {
       return renderedBasemapId === NSW_STYLE.sourceId &&
-        artifacts.some(outOfDateSave)
+        viewportBbox !== null &&
+        staleNswInView(artifacts, viewportBbox)
         ? t`This saved map is out of date and may show wrong symbols. Update it in Saved.`
         : null;
     }

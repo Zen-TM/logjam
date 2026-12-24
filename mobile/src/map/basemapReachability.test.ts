@@ -7,6 +7,7 @@ import type { BasemapId, MapArtifact } from "./sourceResolver";
 import {
   basemapFallbackFor,
   basemapRowState,
+  shownBasemap,
   probedBasemaps,
   useDownBasemaps,
 } from "./basemapReachability";
@@ -48,6 +49,27 @@ describe("the probed basemaps", () => {
   });
 });
 
+// Mutation: fall back whatever the view holds (the stand-in draws over saved
+// ground), or keep any pick there.
+describe("the basemap drawn", () => {
+  it("keeps the NSW map inside its saves, and stands in for it outside", () => {
+    const down = new Set<BasemapId>(["nsw-base", "six-imagery"]);
+    expect(shownBasemap("nsw-base", down, NSW, true)).toEqual({
+      basemapId: "nsw-base",
+      nswFromSave: true,
+    });
+    expect(shownBasemap("nsw-base", down, NSW, false).basemapId).not.toBe(
+      "nsw-base",
+    );
+    expect(shownBasemap("six-imagery", down, NSW, true).nswFromSave).toBe(
+      false,
+    );
+    expect(shownBasemap("six-imagery", down, NSW, true).basemapId).not.toBe(
+      "six-imagery",
+    );
+  });
+});
+
 describe("a basemap's row in the Layers sheet", () => {
   const clip = (logicalKey: string) =>
     ({ kind: "basemap-region", logicalKey }) as MapArtifact;
@@ -59,6 +81,18 @@ describe("a basemap's row in the Layers sheet", () => {
       offline: false,
       ...over,
     });
+
+  // Mutation: count an out-of-date NSW save as saved ground: the row stays
+  // pickable and nothing of it is drawn.
+  it("reads down where the only NSW save is out of date", () => {
+    expect(
+      state({
+        id: "nsw-base",
+        down: new Set<BasemapId>(["nsw-base"]),
+        artifacts: [{ ...clip("nsw-base"), styleVersion: "older" }],
+      }),
+    ).toBe("down");
+  });
 
   // Mutation: drop the saved-clips test from "down" (a down basemap with
   // saved ground is disabled and its download unreachable), ask only whether

@@ -66,37 +66,79 @@ async function build(name: string, saves: readonly MapArtifact[]) {
   });
 }
 
-/** Drop every merged file but `keep`. */
-async function sweep(keep: string | null) {
-  const names = await FileSystem.readDirectoryAsync(REGION_DIR).catch(() => []);
-  for (const name of names) {
-    if (name.startsWith(PREFIX) && name !== keep) {
-      await FileSystem.deleteAsync(`${REGION_DIR}${name}`, {
-        idempotent: true,
-      });
-    }
-  }
-}
+// The merged file last asked for, which a sweep keeps.
+let current: string | null = null;
 
-// Every mounted map asks on every registry change; one build at a time.
+// Every mounted map asks on every registry change; one build or sweep at a time.
 let last: Promise<unknown> = Promise.resolve();
 
-/** The path of the file to draw, building it if need be; null with no saves. */
-export function ensureNswStore(
-  artifacts: readonly MapArtifact[],
-): Promise<string | null> {
-  const run = last.then(async () => {
-    const saves = nswSaves(artifacts);
-    if (saves.length < 2) {
-      await sweep(null);
-      return saves[0]?.path ?? null;
-    }
-    const name = mergedName(saves);
-    const info = await FileSystem.getInfoAsync(`${REGION_DIR}${name}`);
-    if (!info.exists) await build(name, saves);
-    await sweep(name);
-    return `${DIR}${name}`;
-  });
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const run = last.then(work);
   last = run.catch(() => {});
   return run;
+}
+
+export type NswStore = {
+  /** The file to draw; null with no saves. */
+  path: string | null;
+  /** What the merged copy takes on disk, 0 where one save is drawn as it is. */
+  copyBytes: number;
+};
+
+/** The file to draw, building it if need be. Older merged files are left for
+ *  `sweepNswStores`: a map may still be drawing one. */
+export function ensureNswStore(
+  artifacts: readonly MapArtifact[],
+): Promise<NswStore> {
+  return inTurn(async () => {
+    const saves = nswSaves(artifacts);
+    if (saves.length < 2) {
+      current = null;
+      return { path: saves[0]?.path ?? null, copyBytes: 0 };
+    }
+    const name = mergedName(saves);
+    let info = await FileSystem.getInfoAsync(`${REGION_DIR}${name}`);
+    if (!info.exists) {
+      await build(name, saves);
+      info = await FileSystem.getInfoAsync(`${REGION_DIR}${name}`);
+    }
+    current = name;
+    return {
+      path: `${DIR}${name}`,
+      copyBytes: info.exists ? info.size : 0,
+    };
+  });
+}
+
+/** Delete every merged file but the one last asked for. */
+export function sweepNswStores(): Promise<void> {
+  return inTurn(async () => {
+    const names = await FileSystem.readDirectoryAsync(REGION_DIR).catch(
+      () => [],
+    );
+    for (const name of names) {
+      if (name.startsWith(PREFIX) && name !== current) {
+        await FileSystem.deleteAsync(`${REGION_DIR}${name}`, {
+          idempotent: true,
+        });
+      }
+    }
+  });
+}
+
+/**
+ * What to draw while the file for `artifacts` is being built: what was drawn,
+ * unless it was a save that has gone; else the newest save.
+ */
+export function interimNswStore(
+  drawn: string | null,
+  artifacts: readonly MapArtifact[],
+): string | null {
+  const saves = nswSaves(artifacts);
+  if (saves.length === 0) return null;
+  const kept =
+    drawn !== null &&
+    (drawn.startsWith(`${DIR}${PREFIX}`) ||
+      saves.some((a) => a.path === drawn));
+  return kept ? drawn : saves[0]!.path;
 }

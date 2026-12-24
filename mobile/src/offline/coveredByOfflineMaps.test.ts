@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { NSW_REGION } from "@logjam/shared";
+import { NSW_REGION, NSW_STYLE } from "@logjam/shared";
 
 import type { MapArtifact } from "../map/sourceResolver";
 import {
   coveredByOfflineMaps,
   heldBasemapIn,
   routeCoveredByOfflineMaps,
+  staleNswInView,
+  viewInSavedNsw,
 } from "./coveredByOfflineMaps";
 
 type Point = [lon: number, lat: number];
@@ -275,6 +277,82 @@ describe("heldBasemapIn", () => {
   it("holds no vector clip for a box outside every region", () => {
     expect(heldBasemapIn(files, "protomaps", [160, -40, 160.1, -39.9])).toEqual(
       [],
+    );
+  });
+});
+
+const nsw = (
+  bbox: [number, number, number, number],
+  styleVersion: string = NSW_STYLE.version,
+) =>
+  ({
+    kind: "basemap-region",
+    logicalKey: "nsw-base",
+    bbox,
+    styleVersion,
+  }) as MapArtifact;
+const box = (west: number, south: number, east: number, north: number) => ({
+  west,
+  south,
+  east,
+  north,
+});
+
+describe("viewInSavedNsw", () => {
+  const saved = [nsw([150, -34, 151, -33])];
+
+  // Mutation: drop the margin (a pan of a metre over an edge and back swaps
+  // the source each time), or ask it of staying too (the source flips while
+  // the view is still wholly saved).
+  it("takes a margin to switch to the saved file, and none to stay on it", () => {
+    const wellInside = box(150.4, -33.6, 150.6, -33.4);
+    const atTheEdge = box(150.79, -33.6, 150.99, -33.4);
+    expect(viewInSavedNsw(saved, wellInside, false)).toBe(true);
+    expect(viewInSavedNsw(saved, atTheEdge, false)).toBe(false);
+    expect(viewInSavedNsw(saved, atTheEdge, true)).toBe(true);
+    expect(viewInSavedNsw(saved, box(150.9, -33.6, 151.1, -33.4), true)).toBe(
+      false,
+    );
+    expect(viewInSavedNsw([], wellInside, true)).toBe(false);
+  });
+
+  // Mutation: count out-of-date saves, or any basemap's.
+  it("counts only up-to-date NSW saves", () => {
+    const view = box(150.4, -33.6, 150.6, -33.4);
+    expect(
+      viewInSavedNsw([nsw([150, -34, 151, -33], "older")], view, true),
+    ).toBe(false);
+    expect(
+      viewInSavedNsw(
+        [{ ...saved[0]!, logicalKey: "six-topo" } as MapArtifact],
+        view,
+        true,
+      ),
+    ).toBe(false);
+  });
+
+  // Mutation: trust the five sample points alone: a gap between saves that
+  // misses them is drawn blank online.
+  it("is not inside where a gap between saves misses every corner", () => {
+    const apart = [nsw([150, -34, 150.3, -33]), nsw([150.32, -34, 151, -33])];
+    expect(viewInSavedNsw(apart, box(150.2, -33.6, 150.8, -33.4), true)).toBe(
+      false,
+    );
+  });
+});
+
+describe("staleNswInView", () => {
+  const view = box(150.4, -33.6, 150.6, -33.4);
+  const stale = nsw([150, -34, 151, -33], "older");
+
+  // Mutation: ask whether ANY save is stale, or ignore the newer one over it.
+  it("is true only where a stale save shows in the view", () => {
+    expect(staleNswInView([stale], view)).toBe(true);
+    expect(staleNswInView([nsw([152, -34, 153, -33], "older")], view)).toBe(
+      false,
+    );
+    expect(staleNswInView([stale, nsw([150, -34, 151, -33])], view)).toBe(
+      false,
     );
   });
 });

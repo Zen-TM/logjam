@@ -70,6 +70,7 @@ import {
   useMirrorRoutes,
 } from "../sync/useSyncQueries";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
+import { useViewInSavedNsw } from "../offline/useViewInSavedNsw";
 import { useConnectivity } from "./connectivity";
 import { useTracks } from "../tracks/useTracks";
 import { BasemapThumb } from "./BasemapThumb";
@@ -165,14 +166,16 @@ export function PickPointScreen({
   // place most often gets added.
   const { artifacts, nswStore } = useMapArtifacts();
   const connectivity = useConnectivity();
+  const nswFromSave = useViewInSavedNsw(artifacts, settledBounds ? view : null);
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,
       artifacts,
       nswStore,
+      nswFromSave,
       cdnBaseUrl: config.topoCdnBaseUrl,
     }),
-    [connectivity, artifacts, nswStore],
+    [connectivity, artifacts, nswStore, nswFromSave],
   );
   // The vector basemap is read from the archive of the region the map shows.
   const region = useMemo(() => regionInView(view), [view]);

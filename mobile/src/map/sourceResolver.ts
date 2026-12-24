@@ -12,8 +12,11 @@
 //    current and covers a possibly outdated download, and a tile that is
 //    missing or slow shows the download. While its server is down and another
 //    basemap stands in, the clips sit OVER that fallback (`resolveBasemap`).
-//    A vector basemap (ours, or NSW's) is remote alone online: its labels
-//    would draw twice.
+//    A vector basemap is never stacked on its own saves: its labels would draw
+//    twice. Ours is remote alone online. NSW's is one source or the other:
+//    the saved file while the view lies wholly inside up-to-date saves
+//    (`viewInSavedNsw`), so a weak signal or a down server leaves them drawn,
+//    and the service elsewhere.
 //  - OSM-family basemaps are online-only by policy; offline they resolve to
 //    "unavailable" and the picker greys them out.
 //
@@ -238,6 +241,11 @@ export interface ResolveContext {
    * some 400 layers, too many to mount once per area.
    */
   nswStore?: string | null;
+  /**
+   * Online, draw the NSW vector map from that file: the view lies wholly inside
+   * up-to-date saves (`viewInSavedNsw`).
+   */
+  nswFromSave?: boolean;
   connectivity: "online" | "offline";
   artifacts: MapArtifact[];
   /** e.g. TOPO_CDN_BASE_URL — protomaps archive + glyph/sprite host. */
@@ -443,18 +451,20 @@ function resolveBasemap(
   }
 
   const entry = catalogEntry(basemapId);
-  // The NSW vector map: remote alone online, as the OSM one is (two stacks
-  // would label everything twice); offline the one file of every saved area.
+  // The NSW vector map: one source, never stacked (two stacks would label
+  // everything twice). The file of every saved area offline, and online inside
+  // them; otherwise the service.
   if (entry?.kind === "hosted-vector") {
     const base = {
       status: "ok",
       sourceType: "hosted-vector",
       attribution: entry.attribution,
     } as const;
-    if (online) {
+    const saved = regions.length > 0 && ctx.nswStore ? ctx.nswStore : null;
+    if (online && !(ctx.nswFromSave && saved)) {
       return [{ ...base, key: `${logicalId}:remote`, origin: "remote" }];
     }
-    if (regions.length === 0 || !ctx.nswStore) {
+    if (!saved) {
       return [
         {
           status: "unavailable",
@@ -463,7 +473,7 @@ function resolveBasemap(
         },
       ];
     }
-    const uri = `mbtiles://${ctx.nswStore}`;
+    const uri = `mbtiles://${saved}`;
     return [
       {
         ...base,

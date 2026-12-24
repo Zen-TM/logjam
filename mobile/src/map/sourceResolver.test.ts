@@ -135,6 +135,28 @@ describe("basemap resolution", () => {
   });
 
   // Mutation: compare against nothing, or flag every basemap's save.
+  // Mutation: ignore `nswFromSave` (a weak signal leaves saved ground blank),
+  // or honour it with nothing saved.
+  it("draws the NSW saves online where the view is inside them", () => {
+    const resolve = (artifacts: MapArtifact[]) =>
+      resolveMapSource(
+        { kind: "basemap", basemapId: "nsw-base", region: null },
+        ctx({ artifacts, nswStore: "/maps/a.mbtiles", nswFromSave: true }),
+      )[0];
+    const saved = artifact({
+      kind: "basemap-region",
+      logicalKey: "nsw-base",
+      format: "mbtiles",
+      sourceType: "vector",
+      bbox: [150, -34, 151, -33],
+    });
+    expect(resolve([saved])).toMatchObject({
+      origin: "local",
+      tiles: ["mbtiles:///maps/a.mbtiles"],
+    });
+    expect(resolve([])).toMatchObject({ origin: "remote" });
+  });
+
   it("an out of date NSW save is one made for another style", () => {
     const save = (logicalKey: string, styleVersion: string | null) =>
       outOfDateSave({ kind: "basemap-region", logicalKey, styleVersion });
