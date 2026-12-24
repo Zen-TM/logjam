@@ -315,7 +315,7 @@ export function TripDetailScreen({
       <AddWaySheet
         placeId={null}
         placeName=""
-        media={[]}
+        media={attachments}
         forTrip
         visible={addingWay}
         onClose={() => setAddingWay(false)}

@@ -14,13 +14,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls: { sql: string; args: unknown[] }[] = [];
 const unlinked: string[] = [];
+let firstRow: unknown = null;
 
 const db = {
   runAsync: (sql: string, ...args: unknown[]) => {
     calls.push({ sql, args });
     return Promise.resolve({ changes: 1, lastInsertRowId: 1 });
   },
-  getFirstAsync: () => Promise.resolve(null),
+  getFirstAsync: (_sql: string, ..._args: unknown[]) =>
+    Promise.resolve<unknown>(firstRow),
   getAllAsync: () => Promise.resolve([]),
 };
 
@@ -114,6 +116,7 @@ const {
   attachMediaLocal,
   discardPickedFile,
   linkStandaloneMediaLocal,
+  queuedLinkReplaces,
   reclimbStandaloneMediaLocal,
   recolourStandaloneMediaLocal,
   runMediaCreateOp,
@@ -548,6 +551,16 @@ describe("linking a file over an uploaded one", () => {
     apiFetch.mockRejectedValue({ status: 404 });
     expect(await runMediaLinkOp(op(queued))).toBe("done");
     expect(hidesAnything()).toBe(false);
+  });
+
+  // Mutation: answer it whatever place the queued link names, and a new link
+  // names a file on another place.
+  it("reads back what a queued link to that place replaces", async () => {
+    firstRow = { fields_json: JSON.stringify(queued) };
+    expect(await queuedLinkReplaces("imp", "place-1")).toBe("old");
+    expect(await queuedLinkReplaces("imp", "place-2")).toBeUndefined();
+    firstRow = null;
+    expect(await queuedLinkReplaces("imp", "place-1")).toBeUndefined();
   });
 
   it("sends the replaced id on the PATCH", async () => {

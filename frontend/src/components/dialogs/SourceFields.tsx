@@ -2,8 +2,8 @@
 import {
   deleteSourceLabel,
   PLACE_FORM,
-  PLAN_SOURCES_MAX,
-  planSourcesFull,
+  SOURCES_MAX,
+  sourcesFull,
   type SourceRow,
 } from "@logjam/shared";
 import { Button, IconButton, SectionHeader, TextField } from "../../ui";
@@ -13,7 +13,6 @@ export default function SourceFields({
   rows,
   problem,
   hint,
-  capped,
   onChange,
   onClearError,
 }: {
@@ -22,8 +21,6 @@ export default function SourceFields({
   problem?: { index: number; message: string; field?: "label" | "url" } | null;
   /** Said under the rows: what the plan now says. */
   hint?: string;
-  /** A plan place's: no more than `PLAN_SOURCES_MAX`. */
-  capped?: boolean;
   onChange: (rows: SourceRow[]) => void;
   /** The user touched the row in error, or removed a row. */
   onClearError?: (index?: number) => void;
@@ -44,7 +41,10 @@ export default function SourceFields({
                 ? problem.message
                 : null
             }
-            onChange={(event) => set(index, { label: event.target.value })}
+            onChange={(event) => {
+              onClearError?.(index);
+              set(index, { label: event.target.value });
+            }}
           />
           <TextField
             label={PLACE_FORM.copy.sourceLink}
@@ -73,8 +73,8 @@ export default function SourceFields({
         </div>
       ))}
       {hint && <p className={classes.muted}>{hint}</p>}
-      {capped && rows.length >= PLAN_SOURCES_MAX ? (
-        <p className={classes.muted}>{planSourcesFull()}</p>
+      {rows.length >= SOURCES_MAX ? (
+        <p className={classes.muted}>{sourcesFull()}</p>
       ) : (
         <Button
           compact

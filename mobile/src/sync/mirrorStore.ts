@@ -1032,6 +1032,8 @@ export type MirrorMedia = {
   /** Null means the blob is not on THIS phone yet, not that it is missing:
    *  rows sync eagerly and bytes are fetched on demand. */
   localDisplayPath: string | null;
+  /** A trip's copy of a recording: the recording's media id. */
+  sourceMediaId?: string | null;
 };
 
 /**
@@ -1097,9 +1099,11 @@ export async function incomingShareOwnerByPlace(): Promise<
 /** Every media column the app reads, in one place. */
 const MEDIA_SELECT = `id, linked_type, linked_id, media_type, filename,
             display_name, file_size_bytes, color, origin, metadata_json,
-            created_at, sync_state, local_thumb_path, local_display_path`;
+            created_at, sync_state, local_thumb_path, local_display_path,
+            extra_json`;
 
 type MediaSqlRow = {
+  extra_json: string | null;
   id: string;
   linked_type: string;
   linked_id: string | null;
@@ -1144,6 +1148,10 @@ function rowToMirrorMedia(row: MediaSqlRow): MirrorMedia {
     syncState: row.sync_state,
     localThumbPath: row.local_thumb_path,
     localDisplayPath: row.local_display_path,
+    sourceMediaId: parseJson<{ sourceMediaId?: string | null }>(
+      row.extra_json,
+      {},
+    ).sourceMediaId,
   };
 }
 

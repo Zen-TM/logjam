@@ -3,6 +3,8 @@ import {
   AUTO_LINK_DIST_M,
   fieldValue,
   SOURCES_FIELD_KEY,
+  type SourcePair,
+  unionSources,
   NAME_MATCH_DIST_M,
   REVIEW_DIST_M,
   BBOX_DEG,
@@ -190,22 +192,6 @@ export function buildProposals(
   return proposals;
 }
 
-// sources are unioned by URL so linking always preserves existing entries
-// (e.g. OzUltimate) while adding the RopeWiki source.
-function mergeSources(
-  existing: [string, string][] | undefined,
-  fresh: [string, string][] | undefined,
-): [string, string][] | undefined {
-  if (!fresh?.length) return existing;
-  const merged = [...(existing ?? [])];
-  for (const [label, url] of fresh) {
-    if (!merged.some(([, u]) => u === url)) {
-      merged.push([label, url]);
-    }
-  }
-  return merged.length ? merged : undefined;
-}
-
 // Merge policy: existing user data wins. RopeWiki values only fill fields the
 // place has no value for. ropeWikiId and ropeWikiSnapshot are always set so
 // subsequent /refresh calls work. sources are always unioned (additive).
@@ -236,11 +222,11 @@ export function mergeFillNulls(
     if (freshValues[key] !== undefined) merged[key] = freshValues[key];
   }
 
-  const sources = mergeSources(
-    existingValues[SOURCES_FIELD_KEY] as [string, string][] | undefined,
-    freshValues[SOURCES_FIELD_KEY] as [string, string][] | undefined,
+  const sources = unionSources(
+    (existingValues[SOURCES_FIELD_KEY] as SourcePair[] | undefined) ?? [],
+    (freshValues[SOURCES_FIELD_KEY] as SourcePair[] | undefined) ?? [],
   );
-  if (sources) merged[SOURCES_FIELD_KEY] = sources;
+  if (sources.length) merged[SOURCES_FIELD_KEY] = sources;
   else delete merged[SOURCES_FIELD_KEY];
 
   return {

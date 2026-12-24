@@ -528,6 +528,22 @@ export async function linkStandaloneMediaLocal(
   scheduleMutationSync();
 }
 
+/** What a link of this file to `placeId`, not yet sent, is to replace. */
+export async function queuedLinkReplaces(
+  mediaId: string,
+  placeId: string,
+): Promise<string | undefined> {
+  const db = await getSyncDb();
+  const row = await db.getFirstAsync<{ fields_json: string | null }>(
+    `SELECT fields_json FROM outbox
+     WHERE entity = 'media' AND op = 'link' AND entity_id = ?
+     ORDER BY seq DESC LIMIT 1`,
+    mediaId,
+  );
+  const link = JSON.parse(row?.fields_json ?? "{}") as Partial<LinkFields>;
+  return link.placeId === placeId ? link.replaces : undefined;
+}
+
 // ── flush-side: the three-phase resumable flow ─────────────────────────────
 
 export type MediaOpRow = {
