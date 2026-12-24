@@ -8,6 +8,21 @@ const read = vi.fn((_uri: string) => Promise.resolve(GPX));
 const fetchFile = vi.fn((id: string) =>
   Promise.resolve(id === "offline" ? null : `file:///${id}`),
 );
+const app = {
+  currentState: "active",
+  listeners: new Set<(state: string) => void>(),
+};
+vi.mock("react-native", () => ({
+  AppState: {
+    get currentState() {
+      return app.currentState;
+    },
+    addEventListener: (_: string, listener: (state: string) => void) => {
+      app.listeners.add(listener);
+      return { remove: () => app.listeners.delete(listener) };
+    },
+  },
+}));
 vi.mock("expo-file-system/legacy", () => ({
   readAsStringAsync: (uri: string) => read(uri),
 }));
@@ -42,6 +57,8 @@ const run = async (rows: MirrorMedia[]) => {
 };
 
 beforeEach(() => {
+  app.currentState = "active";
+  app.listeners.clear();
   parsedFiles.clear();
   read.mockClear();
   fetchFile.mockClear();
@@ -81,6 +98,42 @@ describe("readRouteFiles", () => {
     ]);
     expect(calls[0][0].map((f) => f.properties!.routeColor)).toEqual(["#f00"]);
     expect(calls.at(-1)![1]).toEqual({ drawn: 2, unavailable: 1 });
+  });
+
+  // Mutation: drop the `waitForFront` await, and the fetches carry on behind a
+  // dark screen; publish `unavailable` alone before it, and the paused layer
+  // says nothing is missing.
+  it("fetches nothing in the background, and carries on in front", async () => {
+    app.currentState = "background";
+    const publish = vi.fn();
+    const reading = readRouteFiles({
+      rows: [
+        { ...row("here"), localDisplayPath: "file:///here" },
+        row("a"),
+        row("b"),
+      ],
+      parsedFiles,
+      fallbackColor: "#000",
+      cancelled: () => false,
+      publish,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchFile).not.toHaveBeenCalled();
+    expect(publish.mock.calls.at(-1)![1]).toEqual({
+      drawn: 1,
+      unavailable: 2,
+    });
+
+    read.mockClear();
+    app.currentState = "active";
+    app.listeners.forEach((listener) => listener("active"));
+    await reading;
+    expect(read.mock.calls).toEqual([["file:///a"], ["file:///b"]]);
+    expect(publish.mock.calls.at(-1)![1]).toEqual({
+      drawn: 3,
+      unavailable: 0,
+    });
+    expect(app.listeners.size).toBe(0);
   });
 
   // Mutation: drop the publish inside the loop, and hundreds of files draw

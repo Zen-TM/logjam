@@ -1,6 +1,7 @@
 // The route layers' reading of their files, apart from the drawing
 // (PlaceRoutesLayer.tsx).
 import * as FileSystem from "expo-file-system/legacy";
+import { AppState } from "react-native";
 import { parseVectorImport } from "@logjam/shared";
 
 import { ensureDisplayCached } from "../sync/mediaCache";
@@ -11,6 +12,16 @@ import type { MirrorMedia } from "../sync/mirrorStore";
  *  and every draw hands the whole collection to the native map. */
 export const PUBLISH_EVERY = 25;
 
+/** Resolves when the app is next not in the background. */
+const waitForFront = () =>
+  new Promise<void>((resolve) => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") return;
+      subscription.remove();
+      resolve();
+    });
+  });
+
 export async function readRouteFiles({
   rows,
   parsedFiles,
@@ -20,7 +31,7 @@ export async function readRouteFiles({
 }: {
   rows: readonly MirrorMedia[];
   /** By media id, whose bytes never change: one file added must not re-read and
-   *  re-parse the hundreds already drawn. */
+   *  re-parse the hundreds already drawn. Guard: readRouteFiles.test.ts. */
   parsedFiles: Map<string, GeoJSON.Feature[]>;
   fallbackColor: string;
   cancelled: () => boolean;
@@ -35,7 +46,8 @@ export async function readRouteFiles({
   let fresh = 0;
   let batch = PUBLISH_EVERY;
   // What is on the phone first, drawn before anything is fetched: a route just
-  // tapped is there, and must not wait behind hundreds that aren't.
+  // tapped is there, and must not wait behind hundreds that aren't. Guard:
+  // readRouteFiles.test.ts.
   const onPhone = (row: MirrorMedia) =>
     parsedFiles.has(row.id) || row.localDisplayPath !== null;
   const here = rows.filter(onPhone);
@@ -46,6 +58,20 @@ export async function readRouteFiles({
     try {
       let parsed = parsedFiles.get(row.id);
       if (!parsed) {
+        // Nothing is fetched behind a dark screen (ADR 0013). Guard:
+        // readRouteFiles.test.ts.
+        if (
+          row.localDisplayPath === null &&
+          AppState.currentState === "background"
+        ) {
+          // Everything from here on is still to fetch.
+          publish([...features], {
+            drawn,
+            unavailable: unavailable + ordered.length - index,
+          });
+          await waitForFront();
+          if (cancelled()) return;
+        }
         const uri = row.localDisplayPath ?? (await ensureDisplayCached(row.id));
         if (uri === null) {
           unavailable += 1;
