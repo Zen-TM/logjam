@@ -34,7 +34,15 @@ export async function readRouteFiles({
   let unavailable = 0;
   let fresh = 0;
   let batch = PUBLISH_EVERY;
-  for (const row of rows) {
+  // What is on the phone first, drawn before anything is fetched: a route just
+  // tapped is there, and must not wait behind hundreds that aren't.
+  const onPhone = (row: MirrorMedia) =>
+    parsedFiles.has(row.id) || row.localDisplayPath !== null;
+  const here = rows.filter(onPhone);
+  const ordered = [...here, ...rows.filter((row) => !onPhone(row))];
+  for (const [index, row] of ordered.entries()) {
+    if (index > 0 && index === here.length)
+      publish([...features], { drawn, unavailable });
     try {
       let parsed = parsedFiles.get(row.id);
       if (!parsed) {

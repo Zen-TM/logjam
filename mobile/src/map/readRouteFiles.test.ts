@@ -71,6 +71,18 @@ describe("readRouteFiles", () => {
     expect(fetchFile).toHaveBeenCalledTimes(2);
   });
 
+  // Mutation: read the rows in the order given. A route just tapped is on the
+  // phone, and would wait behind every older file still to fetch.
+  it("draws the files on the phone before it fetches any", async () => {
+    const calls = await run([
+      row("offline"),
+      row("old"),
+      { ...row("tapped", "#f00"), localDisplayPath: "file:///tapped" },
+    ]);
+    expect(calls[0][0].map((f) => f.properties!.routeColor)).toEqual(["#f00"]);
+    expect(calls.at(-1)![1]).toEqual({ drawn: 2, unavailable: 1 });
+  });
+
   // Mutation: drop the publish inside the loop, and hundreds of files draw
   // nothing until the last has arrived; drop `batch *= 2`, and each draw of a
   // long run comes as soon after the last as the first.
