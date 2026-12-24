@@ -897,6 +897,9 @@ export function MapScreen({
     basemapId?: BasemapId;
     /** Which saved item this is, to toggle its layer on before flying. */
     reveal?: SavedItemReveal;
+    /** It is a place's own route, so its layer goes on: off by default, it
+     *  would leave the camera on an empty patch. */
+    placeRoutes?: true;
   } | null;
   // "Edit points" from the Saved tab: arm the draw tool on a saved route. An
   // id only — the geometry comes from the mirror.
@@ -3230,6 +3233,7 @@ export function MapScreen({
     // Make the asset's layer visible before flying to it, or the camera lands
     // on an empty patch. A region's "layer" IS the basemap (handled above);
     // everything else toggles its own kind on.
+    if (focus.placeRoutes) setShowPlaceRoutes(true);
     if (focus.reveal) {
       switch (focus.reveal.category) {
         case "track":
@@ -6186,6 +6190,7 @@ export function MapScreen({
         visible={optionsPlace !== null}
         onClose={() => setOptionsPlaceId(null)}
         onOpenPlace={(place) => onOpenPlace(place.id, place.name)}
+        onNavigateTo={startNavigatingTo}
         onLogTrip={(place) => {
           setAddPlaceAt(null);
           setLoggingPlace(place);

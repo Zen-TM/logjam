@@ -148,6 +148,7 @@ export function PlaceDetailScreen({
   backLabel,
   onOpenTrip,
   onShowOnMap,
+  onNavigateTo,
   onFocusOnMap,
   onDrawRoute,
   onShowPlaceOnMap,
@@ -159,6 +160,8 @@ export function PlaceDetailScreen({
   /** Opens one of the viewer's own logged trips at this place. */
   onOpenTrip: (trip: MirrorTrip) => void;
   onShowOnMap: (place: MirrorPlace) => void;
+  /** Point the map's distance and bearing at this place. */
+  onNavigateTo: (place: MirrorPlace) => void;
   /** Opens the Map tab framed on a route's extent — a media route attachment
    *  (its bbox resolved here, first) or a drawn route's own points. Neither
    *  is drawn on the map; this only flies the camera there. */
@@ -555,10 +558,6 @@ export function PlaceDetailScreen({
             filled: hasRoute,
           })}
         />
-        {/* NOT BUILT YET: the web has a map layer toggle that draws every
-            place's route at once (`showPlaceTracks` in LayersPanel +
-            `GET /places/tracks`). The mobile map has no equivalent; a tap here
-            draws this ONE route transiently. */}
         <PlaceRouteSlot
           placeId={placeId}
           isOwner={isOwner}
@@ -716,6 +715,7 @@ export function PlaceDetailScreen({
         onClose={() => setMenuOpen(false)}
         onOpenPlace={() => {}}
         onShowOnMap={onShowOnMap}
+        onNavigateTo={onNavigateTo}
         onLogTrip={() => setLogging(true)}
         onEdit={() => setEditing(true)}
         onInfo={(text) => notify(text, "done")}

@@ -168,6 +168,8 @@ type MapStackParams = {
           basemapId?: BasemapId;
           /** Which saved item this is, to toggle its layer on before flying. */
           reveal?: SavedItemReveal;
+          /** It is a place's own route: turn that layer on. */
+          placeRoutes?: true;
         };
         // `editRoute` = "Edit points" from Saved: arm the draw tool on an
         // existing route. An id, never geometry — the map reads the points
@@ -555,9 +557,14 @@ function MapStackNav() {
             onShowOnMap={(place) =>
               navigation.navigate("MapView", { focus: placeFocus(place) })
             }
+            onNavigateTo={(place) =>
+              navigation.navigate("MapView", {
+                navigatePlace: { placeId: place.id, nonce: Date.now() },
+              })
+            }
             onFocusOnMap={(bbox) =>
               navigation.navigate("MapView", {
-                focus: { bbox, nonce: Date.now() },
+                focus: { bbox, nonce: Date.now(), placeRoutes: true },
               })
             }
             onShowPlaceOnMap={(linked) =>
@@ -742,6 +749,14 @@ function PlacesStackNav() {
                 params: { focus: placeFocus(place) },
               })
             }
+            onNavigateTo={(place) =>
+              navigation.getParent()?.navigate("Map", {
+                screen: "MapView",
+                params: {
+                  navigatePlace: { placeId: place.id, nonce: Date.now() },
+                },
+              })
+            }
             onPickPoint={(from) =>
               navigation.navigate("PlacePickPoint", from ?? undefined)
             }
@@ -803,10 +818,20 @@ function PlacesStackNav() {
                 params: { focus: placeFocus(place) },
               })
             }
+            onNavigateTo={(place) =>
+              navigation.getParent()?.navigate("Map", {
+                screen: "MapView",
+                params: {
+                  navigatePlace: { placeId: place.id, nonce: Date.now() },
+                },
+              })
+            }
             onFocusOnMap={(bbox) =>
               navigation.getParent()?.navigate("Map", {
                 screen: "MapView",
-                params: { focus: { bbox, nonce: Date.now() } },
+                params: {
+                  focus: { bbox, nonce: Date.now(), placeRoutes: true },
+                },
               })
             }
             onShowPlaceOnMap={(linked) =>
@@ -914,10 +939,20 @@ function TripsStackNav() {
                 params: { focus: placeFocus(place) },
               })
             }
+            onNavigateTo={(place) =>
+              navigation.getParent()?.navigate("Map", {
+                screen: "MapView",
+                params: {
+                  navigatePlace: { placeId: place.id, nonce: Date.now() },
+                },
+              })
+            }
             onFocusOnMap={(bbox) =>
               navigation.getParent()?.navigate("Map", {
                 screen: "MapView",
-                params: { focus: { bbox, nonce: Date.now() } },
+                params: {
+                  focus: { bbox, nonce: Date.now(), placeRoutes: true },
+                },
               })
             }
             onShowPlaceOnMap={(linked) =>
@@ -1499,10 +1534,27 @@ export function AppShell({
                             params: { focus: placeFocus(place) },
                           })
                         }
+                        onNavigateTo={(place) =>
+                          navigation.getParent()?.navigate("Map", {
+                            screen: "MapView",
+                            params: {
+                              navigatePlace: {
+                                placeId: place.id,
+                                nonce: Date.now(),
+                              },
+                            },
+                          })
+                        }
                         onFocusOnMap={(bbox) =>
                           navigation.getParent()?.navigate("Map", {
                             screen: "MapView",
-                            params: { focus: { bbox, nonce: Date.now() } },
+                            params: {
+                              focus: {
+                                bbox,
+                                nonce: Date.now(),
+                                placeRoutes: true,
+                              },
+                            },
                           })
                         }
                         onShowPlaceOnMap={(linked) =>
