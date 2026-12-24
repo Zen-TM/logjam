@@ -45,6 +45,7 @@ import { listTracks, type Track } from "../tracks/tracksDb";
 import {
   BottomSheet,
   confirm,
+  holdTick,
   Row,
   SectionHeader,
   Icon,
@@ -476,7 +477,14 @@ function AttachmentTile({
       accessibilityRole="imagebutton"
       accessibilityLabel={item.filename ?? t`Attachment`}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={
+        onLongPress
+          ? () => {
+              holdTick();
+              onLongPress();
+            }
+          : undefined
+      }
       style={styles.tileWrap}
     >
       {hasThumb && item.localThumbPath ? (
