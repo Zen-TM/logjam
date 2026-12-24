@@ -1,17 +1,16 @@
 // "Select on map" — put a marker where the thing is, and hand the coordinates
 // back to the form that asked.
 //
-// The form that asks: adding a place (Places tab) from a
-// coordinate (Saved tab). One screen, because "where is it" is the same
-// question and a second copy is how the two would end up with different
-// basemaps and different reference layers.
+// The forms that ask: adding or editing a place, and a trip plan's place. One
+// screen, because "where is it" is the same question and a second copy is how
+// the two would end up with different basemaps and different reference layers.
 //
 // A SCREEN, not a mode of the add sheet, and that is forced rather than chosen:
 // a `BottomSheet` is an RN `Modal`, which renders in its own window above the
 // whole app, so a map drawn behind it would be invisible. Navigating away is
 // what lets the map have the screen — and the form is not lost, because
-// the host screen keeps its sheet mounted and re-opens it in the state the user
-// left it (see `resuming` in `PlaceEditSheet`).
+// the sheet stays mounted, hidden, and comes back as the user left it
+// (`useMapPick.ts`).
 //
 // WHAT IT DRAWS, and why that list:
 //

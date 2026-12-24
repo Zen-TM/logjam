@@ -74,6 +74,7 @@ import {
 import { PlaceRouteSlot } from "./PlaceRouteSlot";
 import { MediaStrip } from "../media/MediaStrip";
 import { useConnectivity } from "../map/connectivity";
+import { useMapPick, type OpenPointPicker } from "../map/useMapPick";
 import { placeTypeGlyph } from "./placeTypeIcon";
 import {
   BottomSheet,
@@ -141,8 +142,6 @@ export function PlaceEditSheet({
   place,
   initialCoords,
   onPickOnMap,
-  pickedCoords,
-  resuming = false,
   focusName = false,
   mapView = null,
   onSaved,
@@ -154,28 +153,8 @@ export function PlaceEditSheet({
   place?: MirrorPlace | null;
   /** Seeds a new place's position from a point picked on the map. */
   initialCoords?: { latitude: number; longitude: number } | null;
-  /**
-   * Open the full-screen map picker, carrying whatever is in the two coordinate
-   * fields right now so it can open there. Absent where there is nowhere to
-   * navigate to — this sheet is also mounted on the map itself and on a
-   * place's detail screen, and only the Places list owns the picker route.
-   */
-  onPickOnMap?: (
-    current: { latitude: number; longitude: number } | null,
-  ) => void;
-  /** A point the picker returned: writes the two fields and nothing else. */
-  pickedCoords?: { latitude: number; longitude: number } | null;
-  /**
-   * True when this sheet is being re-opened after the picker took the screen,
-   * rather than opened for a new edit.
-   *
-   * A sheet is a Modal, so it HAS to close for a full-screen map to be visible
-   * — and re-opening otherwise reseeds every field from the place, which would
-   * throw away the name and grades the user typed before going to look up where
-   * the thing is. The component stays mounted throughout, so its state is
-   * intact; this flag is only what stops the seed from wiping it.
-   */
-  resuming?: boolean;
+  /** Open the full-screen map picker. */
+  onPickOnMap: OpenPointPicker;
   /** Opens with the keyboard on Name: the one thing a quick drop left out. */
   focusName?: boolean;
   /** What the map shows now, where a short grid reference reads in an add.
@@ -256,9 +235,6 @@ export function PlaceEditSheet({
   // next one. Keyed on the place's ID, not the object: a detail screen hands
   // this a fresh object on every mirror change (a sync pull, an upload tick),
   // and re-seeding on that wiped whatever the user was halfway through typing.
-  // `resuming` is NOT in the key: it and `visible` flip in the same commit, and
-  // keying on it would re-run the seed the moment the parent cleared the flag
-  // afterwards — which is the wipe this exists to stop.
   //
   // The units are in the key: the form's length text and its conversion are in
   // one unit, so a change of units reseeds it (dropping what was typed) rather
@@ -273,9 +249,6 @@ export function PlaceEditSheet({
     units: displayUnits(),
   };
   const [seededFor, setSeededFor] = useState<typeof seedKey | null>(null);
-  // The units `seed` wrote the form's text in (a `seededFor` that skipped a
-  // resume does not know them).
-  const [seededUnits, setSeededUnits] = useState(seedKey.units);
   if (
     seededFor === null ||
     seededFor.placeId !== seedKey.placeId ||
@@ -284,21 +257,17 @@ export function PlaceEditSheet({
     seededFor.units !== seedKey.units
   ) {
     setSeededFor(seedKey);
-    // A return from the map picker keeps the form (`resuming`), unless the
-    // units changed while it was away: the typed length is in the old ones.
-    // A return from the picker, or a flip of units under the open form, keeps
-    // the media; opening a sheet starts it afresh.
+    // A flip of units under the open form keeps the media; opening a sheet
+    // starts it afresh.
     const onlyUnits =
       seededFor !== null &&
       seededFor.placeId === seedKey.placeId &&
       seededFor.initialCoords === seedKey.initialCoords &&
       seededFor.visible === seedKey.visible;
-    if (visible && (!resuming || seededUnits !== seedKey.units))
-      seed({ unitsOnly: resuming || onlyUnits });
+    if (visible) seed({ unitsOnly: onlyUnits });
   }
 
   function seed({ unitsOnly = false } = {}) {
-    setSeededUnits(displayUnits());
     setNameError(null);
     setAsked(false);
     setSourceError(null);
@@ -337,16 +306,12 @@ export function PlaceEditSheet({
     if (!unitsOnly) media.reset();
   }
 
-  // A point back from the picker touches the Position and nothing else —
+  // A point back from the picker touches the Position and nothing else:
   // everything else on this form is what the user was in the middle of typing.
-  const [appliedPick, setAppliedPick] = useState<typeof pickedCoords>(null);
-  if (pickedCoords !== appliedPick) {
-    setAppliedPick(pickedCoords);
-    if (pickedCoords) {
-      setPosition(positionText(pickedCoords.latitude, pickedCoords.longitude));
-      setPositionEdited(true);
-    }
-  }
+  const mapPick = useMapPick((picked) => {
+    setPosition(positionText(picked.latitude, picked.longitude));
+    setPositionEdited(true);
+  });
 
   /** Every type is offered here, including the empty ones — the list hides a
    *  type with no places, but you have to be able to make the first one. */
@@ -732,20 +697,21 @@ export function PlaceEditSheet({
         {/* Under the coordinates it fills in, because that is what it does —
             not at the top as a second way to start. Nothing is lost by going:
             the form comes back exactly as it was left. */}
-        {onPickOnMap ? (
-          <Button
-            label={PLACE_FORM.copy.selectOnMap}
-            icon="place"
-            variant="outlineAccent"
-            onPress={() =>
+        <Button
+          label={PLACE_FORM.copy.selectOnMap}
+          icon="place"
+          variant="outlineAccent"
+          onPress={() =>
+            mapPick.leave(() =>
               onPickOnMap(
                 point
                   ? { latitude: point.latitude, longitude: point.longitude }
                   : null,
-              )
-            }
-          />
-        ) : null}
+                place?.id,
+              ),
+            )
+          }
+        />
         {!editing && initialCoords ? (
           <View style={styles.fixNote}>
             <Icon idea="place" size={14} color={theme.accent} />
@@ -820,7 +786,7 @@ export function PlaceEditSheet({
   return (
     <>
       <BottomSheet
-        visible={visible && !media.away}
+        visible={visible && !media.away && !mapPick.away}
         // The attribute form inside this one is a form of its own: leaving it
         // for the list loses what was typed there, not this form's draft.
         discard={

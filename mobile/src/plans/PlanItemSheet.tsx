@@ -23,6 +23,9 @@ import {
   planDocumentKind,
   planItemVerbs,
   pointBox,
+  positionText,
+  positionWords,
+  readPosition,
   sourcesLine,
   sourceWords,
   tripPlanAdoptTheirs,
@@ -43,6 +46,7 @@ import {
 
 import { unavailableReasonText } from "../auth/capabilities";
 import { AttributeTable } from "../customFields/CustomFieldValues";
+import { useMapPick, type OpenPointPicker } from "../map/useMapPick";
 import { SourceFields } from "../places/SourceFields";
 import { makeStyles, muted, spacing, useTheme } from "../theme";
 import {
@@ -74,6 +78,7 @@ export function PlanItemSheet({
   me,
   archived,
   online,
+  onPickOnMap,
   onClose,
   onSave,
   onDownload,
@@ -91,6 +96,7 @@ export function PlanItemSheet({
   me: string | null;
   archived: boolean;
   online: boolean;
+  onPickOnMap: OpenPointPicker;
   onClose: () => void;
   /** Save a copy: the caller opens its sheet. */
   onSave: (item: TripPlanItem) => void;
@@ -245,6 +251,17 @@ export function PlanItemSheet({
     setError(null);
     setAsked(false);
   };
+  const reference =
+    item?.kind === "place" ? pointBox(item.longitude, item.latitude) : null;
+  const mapPick = useMapPick((point) =>
+    set(
+      positionWords(positionText(point.latitude, point.longitude), reference),
+    ),
+  );
+  const pickOnMap = () => {
+    const read = readPosition(values.position ?? "", reference);
+    mapPick.leave(() => onPickOnMap("error" in read ? null : read));
+  };
   // Inside Edit, every way out is back to the ⋯, not away with what was typed.
   const back = dateKey
     ? () => setDateKey(null)
@@ -260,7 +277,7 @@ export function PlanItemSheet({
     !tripPlanSame(values, itemWords(seen));
   return (
     <BottomSheet
-      visible={item !== null}
+      visible={item !== null && !mapPick.away}
       discard={
         dirty
           ? abandonConfirm(
@@ -357,6 +374,7 @@ export function PlanItemSheet({
                 defs={attrDefs}
                 set={set}
                 onPickDate={setDateKey}
+                onPickOnMap={pickOnMap}
                 // A short grid reference reads at the point the form opened with.
                 reference={pointBox(item.longitude, item.latitude)}
                 asked={asked}

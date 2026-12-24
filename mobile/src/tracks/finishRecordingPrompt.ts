@@ -65,7 +65,7 @@ export function onLogTripRequest(listener: LogTripListener): () => void {
  * queued recordings upload when they link one, and the notice is waiting for
  * the first recording they finish after that.
  */
-const SAVED_NOTICE = t`Saved on this phone. It goes up when you have signal.`;
+const SAVED_NOTICE = t`Saved. Goes up with signal.`;
 
 const isGuest = () => readEntryChoice() === "guest";
 

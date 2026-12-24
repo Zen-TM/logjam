@@ -110,6 +110,7 @@ import {
 } from "../ui";
 import { SourceRows } from "./SourceRows";
 import { TripEditSheet } from "../logs/TripEditSheet";
+import type { OpenPointPicker } from "../map/useMapPick";
 import { PlaceEditSheet } from "./PlaceEditSheet";
 import { placeStatusMeta } from "./placeMeta";
 import { PlaceOptionsSheet } from "./PlaceOptionsSheet";
@@ -151,6 +152,7 @@ export function PlaceDetailScreen({
   onNavigateTo,
   onFocusOnMap,
   onDrawRoute,
+  onPickPoint,
   onShowPlaceOnMap,
   onDeleted,
 }: {
@@ -167,6 +169,7 @@ export function PlaceDetailScreen({
    *  map's Place routes layer on, so the line is there. */
   onFocusOnMap: (bbox: [number, number, number, number]) => void;
   /** Opens the Map tab with the draw tool armed, saving into this place's slot. */
+  onPickPoint: OpenPointPicker;
   onDrawRoute: (placeId: string) => void;
   /** Centres the map on one of the places linked to this one. */
   onShowPlaceOnMap?: (place: { latitude: number; longitude: number }) => void;
@@ -728,6 +731,7 @@ export function PlaceDetailScreen({
         place={place}
         onClose={() => setEditing(false)}
         onSaved={(text) => notify(text, "done")}
+        onPickOnMap={onPickPoint}
         onDrawRoute={onDrawRoute}
       />
 
