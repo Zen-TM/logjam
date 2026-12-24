@@ -331,6 +331,114 @@ export function basemapMvt(x: number, y: number): Buffer {
   return Buffer.from(tile.finish());
 }
 
+/**
+ * A made-up NSW Base Map tile: contours, a cliff (its line, ticks and stipple),
+ * a creek with a name along it and a walking track, so that every way the NSW
+ * style draws meets a strip's edge. The same at every zoom and both sources.
+ */
+export function nswMvt(x: number, y: number): Buffer {
+  const EXTENT = 4096;
+  const zig = (v: number) => (v << 1) ^ (v >> 31);
+  const line = (points: [number, number][], close = false) => {
+    const out: number[] = [];
+    let [lx, ly] = [0, 0];
+    points.forEach(([px, py], k) => {
+      if (k === 0) out.push((1 << 3) | 1);
+      else if (k === 1) out.push(((points.length - 1) << 3) | 2);
+      out.push(zig(px - lx), zig(py - ly));
+      [lx, ly] = [px, py];
+    });
+    if (close) out.push((1 << 3) | 7);
+    return out;
+  };
+  const wave = (at: number) =>
+    Array.from({ length: 17 }, (_, i): [number, number] => [
+      i * 272 - 128,
+      at + Math.round(Math.sin((i + x * 16 + y) / 3) * 200),
+    ]);
+  const rows = [200, 900, 1600, 2300, 3000, 3700];
+  const layers: [
+    string,
+    number,
+    [number[], Record<string, string | number>][],
+  ][] = [
+    ["Contours", 2, rows.map((at, i) => [line(wave(at)), { _symbol: i % 3 }])],
+    [
+      "DLSArea",
+      3,
+      [
+        [
+          line(
+            [
+              [300, 1100],
+              [3800, 1100],
+              [3800, 1500],
+              [300, 1500],
+            ],
+            true,
+          ),
+          { _symbol: 9 },
+        ],
+      ],
+    ],
+    ["DLSLine", 2, [[line(wave(1100)), { _symbol: 0 }]]],
+    ["HydroLine", 2, [[line(wave(2000)), { _symbol: 0 }]]],
+    [
+      "NamedWatercourse/label",
+      2,
+      [500, 2000, 3400].map((at) => [
+        line(wave(at)),
+        { _label_class: 2, _name: `Madeup Creek ${x % 7}${y % 7}` },
+      ]),
+    ],
+    ["RoadAgg_M", 2, [[line(wave(2700)), { _symbol: 8 }]]],
+  ];
+  const tile = new PbfWriter();
+  for (const [name, type, features] of layers) {
+    tile.writeMessage(
+      3,
+      (_o, pbf) => {
+        pbf.writeStringField(1, name);
+        const keys: string[] = [];
+        const values: (string | number)[] = [];
+        const index = <T>(list: T[], item: T) => {
+          if (!list.includes(item)) list.push(item);
+          return list.indexOf(item);
+        };
+        for (const [geometry, properties] of features)
+          pbf.writeMessage(
+            2,
+            (feature, out) => {
+              out.writePackedVarint(2, feature.tags);
+              out.writeVarintField(3, type);
+              out.writePackedVarint(4, geometry);
+            },
+            {
+              tags: Object.entries(properties).flatMap(([k, v]) => [
+                index(keys, k),
+                index(values, v),
+              ]),
+            },
+          );
+        for (const key of keys) pbf.writeStringField(3, key);
+        for (const v of values)
+          pbf.writeMessage(
+            4,
+            (value, out) =>
+              typeof value === "number"
+                ? out.writeVarintField(5, value)
+                : out.writeStringField(1, value),
+            v,
+          );
+        pbf.writeVarintField(5, EXTENT);
+        pbf.writeVarintField(15, 2);
+      },
+      null,
+    );
+  }
+  return Buffer.from(tile.finish());
+}
+
 type ArchiveTile = { z: number; x: number; y: number; data: Buffer };
 
 function varint(n: number): number[] {

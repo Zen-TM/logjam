@@ -52,6 +52,7 @@ import {
 import { sheetTerrain } from "./sheetTerrain";
 import type { TileCache } from "./cache";
 import {
+  hostedBasemap,
   isVectorBase,
   planTerrainBlocks,
   printGeometry,
@@ -101,8 +102,10 @@ import {
   buildBasemap,
   drawBasemapBand,
   drawBasemapLabels,
+  nswPrintStyle,
   type BasemapTile,
 } from "./draw/basemap";
+import { loadNswSprite } from "./sprite";
 import {
   drawMissingTile,
   drawTile,
@@ -424,6 +427,10 @@ async function renderInner(
   if (!vectorBase && isVectorBase(config))
     throw new Error("no base tile loaded");
   const vectorBaseUrl = vectorBase && statewideUrl(vectorBase.path);
+  const hosted = hostedBasemap(config, geometry);
+  const sprite = hosted ? loadNswSprite(fetcher, input.origin) : null;
+  // Heard now, so an abort before it is awaited is not an unhandled one.
+  sprite?.catch(() => {});
 
   const fontsReady = loadMapFonts(signal);
   // A statewide archive that will not open leaves its layer off the map and
@@ -524,6 +531,26 @@ async function renderInner(
         return data ? { x: tile.x, y: tile.y, data } : null;
       })
     : [];
+  // The NSW map's tiles, every one before the first strip too.
+  const hostedReads = (
+    source: "main" | "detail",
+    layer: string,
+  ): Promise<(BasemapTile | null)[]> => {
+    const read = hosted?.[source];
+    return Promise.all(
+      (read?.transform.tiles ?? []).map(async (tile) => {
+        const url = read!.urlTemplate
+          .replace("{z}", String(tile.z))
+          .replace("{y}", String(tile.y))
+          .replace("{x}", String(wrapTileX(tile.x, tile.z)));
+        const data = await track(layer, fetcher.vector(url, RANK.base));
+        return data === "empty" ? null : { x: tile.x, y: tile.y, data };
+      }),
+    );
+  };
+  const hostedMain = hostedReads("main", "base");
+  const hostedDetail = hostedReads("detail", "detail");
+  for (const reads of [hostedMain, hostedDetail]) reads.catch(() => {});
   const baseOutcome = { loaded: 0 };
   void Promise.all(
     baseEntries.map((e) =>
@@ -780,10 +807,10 @@ async function renderInner(
   // The credits' upper bound, to find the strips that wait for every read.
   const measure = new OffscreenCanvas(1, 1).getContext("2d")!;
   const vectorBaseTiles = (await Promise.all(vectorBaseReads)).filter(
-    (t): t is BasemapTile => t !== null,
+    (t) => t !== null,
   );
   check();
-  const basemap = vectorBase
+  let basemap = vectorBase
     ? buildBasemap(
         vectorBaseTiles,
         vectorBase.transform,
@@ -793,7 +820,42 @@ async function renderInner(
         measure,
       )
     : null;
-  if (vectorBase && !basemap?.tilesDrawn)
+  if (hosted) {
+    const present = (t: BasemapTile | null): t is BasemapTile => t !== null;
+    const main = (await hostedMain).filter(present);
+    const detail = (await hostedDetail).filter(present);
+    check();
+    // A tile of the main source that fails prints grey. A detail tile failing
+    // under one that loaded would leave tracks silently missing: no sheet.
+    const down =
+      hosted.detail &&
+      hosted.detail.transform.tiles[0]!.z - hosted.main.transform.tiles[0]!.z;
+    const loaded = new Set(
+      main.filter((t) => t.data).map((t) => `${t.x} ${t.y}`),
+    );
+    if (
+      detail.some(
+        (t) => !t.data && loaded.has(`${t.x >> down!} ${t.y >> down!}`),
+      )
+    )
+      throw new Error("no base tile loaded");
+    basemap = buildBasemap(
+      main,
+      hosted.main.transform,
+      hosted.styleZoom,
+      vectorPxScale,
+      { width: nativeW, height: nativeH },
+      measure,
+      nswPrintStyle(await sprite!),
+      hosted.detail
+        ? {
+            tiles: detail.filter((t) => t.data),
+            transform: hosted.detail.transform,
+          }
+        : undefined,
+    );
+  }
+  if ((vectorBase || hosted) && !basemap?.tilesDrawn)
     throw new Error("no base tile loaded");
   const margin = mmToPx(5, elementDpi);
   const upperTerrain = new Set<TerrainLayerKey>();

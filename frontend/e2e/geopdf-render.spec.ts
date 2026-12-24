@@ -9,6 +9,7 @@ import {
 import { buildGeoTransform } from "@logjam/shared/dist/geoPdfImport/transform.js";
 import {
   baseTilePng,
+  nswMvt,
   statewideArchives,
   unreadableHeights,
 } from "./__fixtures__/geoPdfTiles";
@@ -98,6 +99,30 @@ async function stubNetwork(
   return seen;
 }
 
+/**
+ * The NSW Base Map's tile server: `status` is what a tile of zoom `z` answers,
+ * and `seen` collects the zooms asked for.
+ */
+async function stubNsw(page: Page, status: (z: number) => number = () => 200) {
+  const zooms = new Set<number>();
+  await page.route("https://portal.spatial.nsw.gov.au/**", async (route) => {
+    // .../tile/{z}/{y}/{x}.pbf
+    const [z, y, x] = new URL(route.request().url()).pathname
+      .replace(".pbf", "")
+      .split("/")
+      .slice(-3)
+      .map(Number) as [number, number, number];
+    zooms.add(z);
+    const code = status(z);
+    await route.fulfill({
+      status: code,
+      headers: { "access-control-allow-origin": "*" },
+      body: code === 200 ? nswMvt(x, y) : "",
+    });
+  });
+  return zooms;
+}
+
 async function openBench(page: Page) {
   await page.goto("/geopdf-bench.html");
   await page.waitForFunction(() => "geoPdfBench" in window);
@@ -106,12 +131,13 @@ async function openBench(page: Page) {
 test.describe("the in-browser GeoPDF renderer", () => {
   test.setTimeout(120_000);
 
-  for (const scenario of ["shade", "contours", "land", "vector"]) {
+  for (const scenario of ["shade", "contours", "land", "vector", "nsw"]) {
     // Every strip's rows must equal the same rows of a one-strip render, byte
     // for byte, at every layer: base tiles, terrain resampled from a DEM
     // block, contour lines and labels, the map elements.
     test(`strips seam to one-strip pixels: ${scenario}`, async ({ page }) => {
       await stubNetwork(page);
+      await stubNsw(page);
       await openBench(page);
       const r = await page.evaluate(
         (name) => window.geoPdfBench.seamCheck(name, 700_000),
@@ -365,6 +391,44 @@ test.describe("the in-browser GeoPDF renderer", () => {
     );
     expect(r).toMatchObject({ ok: false, reason: "failed" });
     expect(r.pdfBase64).toBeUndefined();
+  });
+
+  // Walking tracks are only in the z16 tiles. Mutation: raise or drop
+  // NSW_TRACKS_MAX_SCALE in plan.ts.
+  test("the NSW map reads its z16 tiles for a sheet at 1:25 000 and finer", async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    const zooms = await stubNsw(page);
+    await openBench(page);
+    expect((await page.evaluate(() => window.geoPdfBench.run("nsw"))).ok).toBe(
+      true,
+    );
+    expect([...zooms].sort()).toEqual([14, 16]);
+    zooms.clear();
+    const coarser = await page.evaluate(() =>
+      window.geoPdfBench.run("nsw", { config: { scale: 30000 } }),
+    );
+    expect(coarser.ok).toBe(true);
+    expect([...zooms]).toEqual([14]);
+  });
+
+  // A tile the server holds nothing for (204) is empty ground; one that fails
+  // is not. Mutation: drop the `detail.some(...)` throw in render.ts, and the
+  // sheet prints with its tracks silently missing.
+  test("an NSW detail tile that fails fails the sheet, an empty one does not", async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await stubNsw(page, (z) => (z === 16 ? 204 : 200));
+    await openBench(page);
+    expect((await page.evaluate(() => window.geoPdfBench.run("nsw"))).ok).toBe(
+      true,
+    );
+    await page.unroute("https://portal.spatial.nsw.gov.au/**");
+    await stubNsw(page, (z) => (z === 16 ? 500 : 200));
+    const r = await page.evaluate(() => window.geoPdfBench.run("nsw"));
+    expect(r).toMatchObject({ ok: false, reason: "failed" });
   });
 
   // Mutation: in render.ts, change `!vectorBase && isVectorBase(config)` to

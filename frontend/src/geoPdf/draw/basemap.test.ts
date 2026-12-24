@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { PbfWriter } from "pbf";
-import type { TileToMapTransform } from "@logjam/shared";
+import { NSW_STYLE, type TileToMapTransform } from "@logjam/shared";
 import {
   BASEMAP_BANDS,
   buildBasemap,
   drawBasemapBand,
   drawBasemapLabels,
+  nswPrintStyle,
+  protomapsStyle,
   type BasemapTile,
 } from "./basemap";
 import type { Ctx } from "./common";
@@ -17,7 +19,7 @@ type Feature = {
   layer: string;
   type: 1 | 2 | 3;
   geometry: number[];
-  tags?: Record<string, string>;
+  tags?: Record<string, string | number>;
 };
 
 const point = (x: number, y: number) => [(1 << 3) | 1, zig(x), zig(y)];
@@ -77,7 +79,10 @@ function mvt(features: Feature[]): ArrayBuffer {
         for (const v of values)
           layer.writeMessage(
             4,
-            (_v: unknown, out: PbfWriter) => out.writeStringField(1, v),
+            (_v: unknown, out: PbfWriter) =>
+              typeof v === "number"
+                ? out.writeVarintField(5, v)
+                : out.writeStringField(1, v),
             null,
           );
         layer.writeVarintField(5, EXTENT);
@@ -125,6 +130,11 @@ function recorder() {
     rotate(a: number) {
       angle = a;
     },
+    drawImage() {
+      drawn.push({ op: "icon", style: "" });
+    },
+    createPattern: () => ({ setTransform() {} }),
+    arc() {},
     fill() {
       drawn.push({ op: "fill", style: String(ctx.fillStyle) });
     },
@@ -154,7 +164,7 @@ const build = (tiles: BasemapTile[], zoom = 14, lang?: string) =>
     1,
     { width: SIZE, height: SIZE },
     recorder().ctx,
-    lang,
+    protomapsStyle(lang),
   );
 
 const tile = (features: Feature[]): BasemapTile => ({
@@ -210,7 +220,7 @@ describe("buildBasemap's labels", () => {
     return drawn.filter((d) => d.op === "text");
   };
 
-  // Mutation: use `STYLE` whatever `lang` in `buildBasemap`, and a sheet asked
+  // Mutation: ignore `lang` in `protomapsStyle`, and a sheet asked
   // for another language prints English names; make the default another
   // language, and a sheet that names none stops printing today's names.
   it("prints names in the language asked for, English by default", () => {
@@ -275,6 +285,81 @@ describe("buildBasemap's labels", () => {
     const { ctx, drawn } = recorder();
     drawBasemapLabels(ctx, build([tile([road])], 15.5), 0, SIZE);
     expect(drawn).toEqual([]);
+  });
+});
+
+describe("the NSW style", () => {
+  // Every name the style's layers use, as `loadNswSprite` would load them.
+  const sprite = new Map(
+    NSW_STYLE.layers
+      .flatMap((l) => [l.layout?.["icon-image"], l.paint?.["fill-pattern"]])
+      .filter((v): v is string => typeof v === "string")
+      .map((name) => [name, { image: { width: 6, height: 6 }, ratio: 2 }]),
+  ) as unknown as Parameters<typeof nswPrintStyle>[0];
+  const creek: Feature = {
+    layer: "NamedWatercourse/label",
+    type: 2,
+    geometry: line(100, 2000, 3900, 2400),
+    tags: { _label_class: 2, _name: "Madeup Creek" },
+  };
+  const cliff: Feature[] = [
+    {
+      layer: "DLSLine",
+      type: 2,
+      geometry: line(100, 1000, 3900, 1000),
+      tags: { _symbol: 0 },
+    },
+    {
+      layer: "DLSArea",
+      type: 3,
+      geometry: square(100, 900),
+      tags: { _symbol: 9 },
+    },
+  ];
+  const track: Feature = {
+    layer: "RoadAgg_M",
+    type: 2,
+    geometry: line(100, 3000, 3900, 3000),
+    tags: { _symbol: 8 },
+  };
+  const draw = (detail: boolean) => {
+    const drawing = buildBasemap(
+      [tile([creek, ...cliff, track])],
+      transform,
+      14,
+      1,
+      { width: SIZE, height: SIZE },
+      recorder().ctx,
+      nswPrintStyle(sprite),
+      detail ? { tiles: [tile([track])], transform } : undefined,
+    );
+    const { ctx, drawn } = recorder();
+    for (let band = 0; band < BASEMAP_BANDS; band++)
+      drawBasemapBand(ctx, drawing, band, 0, SIZE);
+    drawBasemapLabels(ctx, drawing, 0, SIZE);
+    return drawn;
+  };
+
+  // Mutation: return null from `inker` for symbol layers, or stop `textOf`
+  // filling `{_name}` in.
+  it("stamps cliff ticks along the line and letters a creek's name along it", () => {
+    const drawn = draw(false);
+    expect(drawn.filter((d) => d.op === "icon").length).toBeGreaterThan(20);
+    const letters = drawn.filter((d) => d.op === "text");
+    expect(letters.map((d) => d.text).join("")).toBe("Madeup Creek");
+    // Turned with the line, not set level.
+    expect(letters[0]!.angle).toBeCloseTo(Math.atan2(400, 3800), 2);
+  });
+
+  // Mutation: read the detail source's layers from the main tiles, or draw
+  // them without `detail`.
+  it("draws walking tracks from the detail tiles alone, below the map's zoom for them", () => {
+    const strokes = (detail: boolean) =>
+      draw(detail).filter(
+        (d) => d.op === "stroke" && d.style === "rgba(163,157,147,1)",
+      ).length;
+    expect(strokes(false)).toBe(0);
+    expect(strokes(true)).toBeGreaterThan(0);
   });
 });
 
