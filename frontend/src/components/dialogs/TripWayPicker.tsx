@@ -29,9 +29,14 @@ import {
 } from "@logjam/shared";
 import { CurrentUserIdContext } from "../../CurrentUserIdContext";
 import { useRoutes, useStandaloneFiles } from "../../placeUtils";
-import { Button, ErrorBanner, IconTile, Row, SearchField } from "../../ui";
+import { ErrorBanner, IconTile, Row, SearchField } from "../../ui";
 import { resolveMediaType } from "../media/mediaFiles";
-import { fetchMediaFile, routeGpxFile, tripFiles } from "./tripWayModel";
+import {
+  fetchMediaFile,
+  routeGpxFile,
+  tripFiles,
+  type TripWayMode,
+} from "./tripWayModel";
 import classes from "./AddWayDialog.module.css";
 
 /** A way the user chose: what to call it, and how to get its file. */
@@ -42,29 +47,25 @@ export type TripWay = {
   sourceMediaId?: string;
 };
 
-type Mode = "sources" | "routes" | "tracks" | "imports";
-
 export default function TripWayPicker({
   busy,
   error,
   onPick,
+  mode,
+  onMode,
 }: {
+  mode: TripWayMode;
+  onMode: (mode: TripWayMode) => void;
   busy: boolean;
   error: string | null;
   onPick: (way: TripWay) => void;
 }) {
   const currentUserId = useContext(CurrentUserIdContext);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [mode, setMode] = useState<Mode>("sources");
   const [query, setQuery] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
   const { routes } = useRoutes(true);
   const { files, loaded, error: loadError } = useStandaloneFiles(true);
-
-  const back = () => {
-    setMode("sources");
-    setQuery("");
-  };
 
   const pickFile = (file: File | undefined) => {
     if (!file) return;
@@ -135,21 +136,24 @@ export default function TripWayPicker({
             title={ADD_WAY.copy.routeTitle}
             subtitle={ADD_WAY.copy.routeSubtitle}
             disabled={busy}
-            onOpen={() => setMode("routes")}
+            onOpen={() => {
+              setQuery("");
+              onMode("routes");
+            }}
           />
           <Row
             leading={<IconTile icon="track" hue="var(--hue-track)" />}
             title={ADD_WAY.copy.trackTitle}
             subtitle={ADD_WAY.copy.trackSubtitle}
             disabled={busy}
-            onOpen={() => setMode("tracks")}
+            onOpen={() => onMode("tracks")}
           />
           <Row
             leading={<IconTile icon="importedFile" hue="var(--hue-import)" />}
             title={ADD_WAY.copy.importTitle}
             subtitle={addWayImportSubtitle("web")}
             disabled={busy}
-            onOpen={() => setMode("imports")}
+            onOpen={() => onMode("imports")}
           />
           <Row
             leading={<IconTile icon="upload" hue="var(--hue-import)" />}
@@ -173,14 +177,7 @@ export default function TripWayPicker({
             }}
           />
         </>
-      ) : (
-        <Button
-          icon="back"
-          onClick={back}
-          disabled={busy}
-          disabledReason={t`Adding…`}
-        >{t`Back`}</Button>
-      )}
+      ) : null}
 
       {mode === "routes" && (
         <>

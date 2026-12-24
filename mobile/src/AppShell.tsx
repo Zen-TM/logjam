@@ -746,6 +746,12 @@ function PlacesStackNav() {
               navigation.navigate("PlacePickPoint", from ?? undefined)
             }
             onPickArea={() => navigation.navigate("PlacePickArea")}
+            onDrawRoute={(id) =>
+              navigation.getParent()?.navigate("Map", {
+                screen: "MapView",
+                params: { drawRouteFor: { placeId: id, nonce: Date.now() } },
+              })
+            }
           />
         )}
       </PlacesStack.Screen>

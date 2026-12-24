@@ -125,6 +125,10 @@ export function occupantKind(
   return occupant.media.origin === null ? "upload" : "file";
 }
 
+/** What taking a file off a place does to it. */
+export const slotFileVerb = (media: MirrorMedia): "unlink" | "delete" =>
+  occupantKind({ kind: "file", media }) === "file" ? "unlink" : "delete";
+
 /**
  * Does the incumbent have to go BEFORE the new way is written?
  *
