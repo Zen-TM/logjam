@@ -563,6 +563,7 @@ export function PlaceDetailScreen({
         />
         <PlaceRouteSlot
           placeId={placeId}
+          placeName={place.name}
           isOwner={isOwner}
           routes={routes.data ?? []}
           attachments={attachments}
