@@ -62,6 +62,7 @@ const bar = (
     online?: boolean;
     settled?: WeatherPick | null;
     now?: number;
+    nextReady?: boolean;
   } = {},
 ) => {
   const onSettle = vi.fn();
@@ -77,8 +78,13 @@ const bar = (
     onDismiss,
     onChooseLayer,
   };
-  const view = (layerKey: WeatherLayerKey, state = over.state ?? ready) => (
+  const view = (
+    layerKey: WeatherLayerKey,
+    state = over.state ?? ready,
+    nextReady = over.nextReady ?? true,
+  ) => (
     <WeatherBar
+      nextReady={nextReady}
       state={state}
       layerKey={layerKey}
       now={over.now ?? T0 + 1.5 * hour}
@@ -96,6 +102,7 @@ const bar = (
     changeLayer: (key: WeatherLayerKey) => rerender(view(key)),
     setState: (state: WeatherMapState) =>
       rerender(view(over.layerKey ?? "rain", state)),
+    readNext: () => rerender(view(over.layerKey ?? "rain", undefined, true)),
   };
 };
 const slider = () =>
@@ -484,6 +491,18 @@ describe("the Weather bar's Play", () => {
         }) as HTMLInputElement
       ).value,
     ).toBe("2");
+  });
+
+  // Mutation: step whatever `nextReady` says, and on a slow connection the bar
+  // runs ahead of the map.
+  it("rests on its step until the next one is read", () => {
+    const { readNext } = bar({ nextReady: false });
+    play();
+    tick(3);
+    expect(slider().value).toBe("2");
+    readNext();
+    tick(1);
+    expect(slider().value).toBe("3");
   });
 
   // Mutation: mask Play by layer (`playingLayer === layerKey`) without

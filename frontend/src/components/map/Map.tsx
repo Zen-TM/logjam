@@ -21,7 +21,7 @@ import maplibreWorkerUrl from "virtual:maplibre-worker-url";
 // which Vite's bundling breaks. vite.config.ts emits the worker and the shared
 // chunk it imports under a content-hashed path and exposes its URL here.
 setWorkerUrl(maplibreWorkerUrl);
-import { PMTiles, Protocol } from "pmtiles";
+import { PMTiles } from "pmtiles";
 import {
   MAP_INK,
   mapGrid,
@@ -153,7 +153,6 @@ import {
 export type { SnapMode };
 
 // Register PMTiles protocol for serving topo overlay layers from S3
-const pmtilesProtocol = new Protocol();
 maplibregl.addProtocol("pmtiles", pmtilesProtocol.tile.bind(pmtilesProtocol));
 // The Terrain group's tiles once the user can see a sharpened area.
 maplibregl.addProtocol(TERRAIN_PROTOCOL, terrainTile);
@@ -237,6 +236,7 @@ import { fetchTrackGeoJSON, trackGeoCacheKey } from "../media/trackGeo";
 import { useToast } from "../feedback/ToastProvider";
 import { moveTerrainIntoBasemap, stackTopoLayers } from "./layerOrder";
 import { coverageLayerSpec } from "./coverageLayers";
+import { pmtilesProtocol } from "./pmtilesProtocol";
 import { placeWindArrows, weatherFieldLayerSpec } from "./weatherLayers";
 import { fireLayerSpecs } from "./fireLayers";
 import type { RoutedTiles } from "./terrainEntries";
