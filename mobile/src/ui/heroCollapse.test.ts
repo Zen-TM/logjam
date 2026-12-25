@@ -153,7 +153,7 @@ describe("settleStep", () => {
       scrollTo: 0,
     });
   });
-  // Mutation: answer `collapsed: true` for an unmeasured hero, or far down.
+  // Mutation: answer `collapsed: true` for an unmeasured hero, or `false` far down.
   it("rests where the list is, folded only past the collapse", () => {
     const rest = (y: number, distance = DISTANCE) =>
       settleStep({ y, distance, asked: null });
