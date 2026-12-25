@@ -27,7 +27,11 @@ import {
   listStandaloneMedia,
   type MirrorMedia,
 } from "../sync/mirrorStore";
-import { onMirrorChanged } from "../sync/syncDb";
+import {
+  mirrorNotifyHeld,
+  notifyMirrorChanged,
+  onMirrorChanged,
+} from "../sync/syncDb";
 
 export type VectorImport = {
   /** The media id. One identity for the file, its row and its device state. */
@@ -91,6 +95,12 @@ export function onImportsChanged(listener: Listener): () => void {
   };
 }
 export function notifyImportsChanged(): void {
+  // Every listener here hears the mirror too (`onImportsChanged`), so the one
+  // notify owed at the end of the hold covers this one.
+  if (mirrorNotifyHeld()) {
+    notifyMirrorChanged();
+    return;
+  }
   for (const listener of listeners) listener();
 }
 

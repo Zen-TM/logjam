@@ -26,6 +26,7 @@ import {
 import { unionBbox, type Bbox } from "../offline/artifactGroups";
 import { loadFieldDefs } from "../customFields/fieldDefsStore";
 import { listMirrorPlaces } from "../sync/mirrorStore";
+import { withOneMirrorNotify } from "../sync/syncDb";
 import {
   createPlaceLocal,
   deletePlaceLocal,
@@ -300,15 +301,17 @@ export async function undoImport(result: ImportResult): Promise<number> {
     ...result.placeIds.map((id) => () => deletePlaceLocal(id)),
     ...result.ways.map((way) => () => deleteVectorImport(way.id)),
   ];
-  let failure: { error: unknown } | null = null;
-  for (const run of steps) {
-    try {
-      await run();
-    } catch (error) {
-      failure ??= { error };
+  const failures: unknown[] = [];
+  await withOneMirrorNotify(async () => {
+    for (const run of steps) {
+      try {
+        await run();
+      } catch (error) {
+        failures.push(error);
+      }
     }
-  }
-  if (failure) throw failure.error;
+  });
+  if (failures.length > 0) throw failures[0];
   return kept.size;
 }
 
