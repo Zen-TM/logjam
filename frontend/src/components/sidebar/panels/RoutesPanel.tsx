@@ -46,6 +46,7 @@ import {
   LoadingState,
 } from "../../../ui";
 import { useShowOnMap } from "../showOnMap";
+import { useDownloadWay } from "./downloadWayFile";
 import { wayVerbEntries, type WayVerbId } from "./wayActions";
 import {
   buildWays,
@@ -215,6 +216,8 @@ export default function RoutesPanel({
     );
   };
 
+  const downloadWay = useDownloadWay();
+
   /**
    * A row's ⋯ — the SAME list the way's page offers (wayActions.ts).
    *
@@ -242,6 +245,9 @@ export default function RoutesPanel({
             return;
           case "exportKml":
             exportRoute(way, "kml");
+            return;
+          case "download":
+            void downloadWay(way);
             return;
           default:
             onOpenWay(way, id);
