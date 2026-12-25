@@ -172,13 +172,16 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   ranges, Ctrl/⌘+A selects all, Escape clears. Rows the verb cannot act on
   dim. `SelectionBar` verbs are icon buttons, so it stays one line at 380.
 - **Export writes a file from geometry the page holds; Download fetches the
-  stored bytes** and is the owner's alone. Never one word for both.
+  stored bytes**. On a way's page it is the owner's alone; a route file on a
+  trip's or a place's page is for everyone who can see it. Never one word for
+  both.
 - **A verb that edits geometry belongs to its tool**, not a menu.
 - **A verb that needs a form opens the page with that verb armed**
   (`onOpenWay(way, verb)`).
 - **A file to download or a page to open is a `Row` with an `href`**, a real
-  anchor, so middle-click works. A route file the map can draw (a trip's) is
-  the exception: its row draws it, and Download is in its ⋯.
+  anchor, so middle-click works. A route file on a trip's or a
+  place's page is the exception: its row draws it on the map, and Download is a
+  verb of the row's.
 
 ## 4. Kit
 
