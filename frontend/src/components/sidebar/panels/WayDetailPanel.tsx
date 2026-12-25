@@ -98,7 +98,6 @@ import type { WayItem } from "./waysModel";
 import TrackProfiles from "./TrackProfiles";
 import classes from "./WayDetailPanel.module.css";
 
-/** Export is made in the browser, from the route's geometry already here. */
 export default function WayDetailPanel({
   way,
   route,
