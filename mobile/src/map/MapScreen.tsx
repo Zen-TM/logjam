@@ -106,6 +106,7 @@ import {
   searchPinAfter,
   t,
   NSW_STYLE,
+  WAY_IMPORT,
 } from "@logjam/shared";
 import {
   isPlanPin,
@@ -3153,10 +3154,7 @@ export function MapScreen({
           },
           async (fileUri, kind) => {
             if (kind === null) {
-              notify(
-                t`Can't open this file. Logjam GPS can import GeoPDF, GPX, KML/KMZ and GeoJSON files.`,
-                "error",
-              );
+              notify(WAY_IMPORT.unknownOnGps, "error");
               return;
             }
             if (kind === "pdf") {

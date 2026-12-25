@@ -31,9 +31,9 @@ export const WAY_KIND_WORDS: Record<
 };
 
 /**
- * Adding a file of lines, named the same on both clients: Logjam GPS's Saved
- * sheet and Logjam Web's Ways menu. `menu` says what it takes; `file` is the
- * short name where the format is already clear.
+ * Adding a file of lines, named the same on both clients. `menu` says what it
+ * takes, for Logjam Web's Ways menu; `file` is the short name, for a way in
+ * that takes more than lines or where the format is already clear.
  */
 export const WAY_IMPORT = {
   menu: t`Import GPX, KML or GeoJSON`,
@@ -48,6 +48,20 @@ export const WAY_IMPORT = {
       "# Way is saved in Ways, under Imports.",
       "# Ways are saved in Ways, under Imports.",
     ),
+  /** `saved` and `savedMany` on Logjam GPS for an import started from Places,
+   *  where Ways are listed in the Saved tab. */
+  savedInSaved: (name: string) =>
+    t`“${name}” is in the Saved tab, under Imports.`,
+  savedManyInSaved: (count: number) =>
+    plural(
+      count,
+      "# Way is in the Saved tab, under Imports.",
+      "# Ways are in the Saved tab, under Imports.",
+    ),
+  /** Logjam GPS has no CSV importer. */
+  csvOnWeb: t`Logjam GPS can't read CSV files. Import this one on Logjam Web.`,
+  /** A file that is none of what Logjam GPS takes, wherever it came from. */
+  unknownOnGps: t`Can't open this file. Logjam GPS can import GeoPDF, GPX, KML/KMZ and GeoJSON files.`,
   /** An import made straight into a plan, not into the account. */
   addedToPlan: (name: string) => t`“${name}” is in the plan.`,
   failed: t`Couldn't import that file.`,

@@ -50,6 +50,9 @@ import {
   PLACES_ADD_ICON,
   PLACES_FILTER_SHEET,
   PLACES_LIST,
+  importFailureMessage,
+  WAY_IMPORT,
+  type ToastAction,
   placeDeleteConfirm,
   placeDeleteDone,
   placesEmptyKind,
@@ -121,10 +124,12 @@ import {
   type MeterSegment,
   type ChipOption,
   type ToastMessage,
+  toastQueue,
   EmptyState,
   mergeScrollProps,
   useRefreshFromTop,
 } from "../ui";
+import { useImportFlow } from "../imports/useImportFlow";
 import { useStoredSort } from "../sortPreference";
 import { deletePlaceLocal } from "../sync/outbox";
 import { TripEditSheet } from "../logs/TripEditSheet";
@@ -152,6 +157,7 @@ type Bucket = PlaceStatusFilterValue;
  *  `ChipRail` keys its chips by value. No place type can collide with
  *  it — an id is a UUID. */
 const ALL_TYPES = "all";
+const readingToastOwner = Symbol("reading-file-toast");
 
 /** A place plus the tallies the shared predicate reads off `_count`. */
 type Countable = MirrorPlace & {
@@ -305,14 +311,60 @@ export function PlacesScreen({
   const [loggingFor, setLoggingFor] = useState<MirrorPlace | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastNonce = useRef(0);
-  const info = useCallback((text: string) => {
-    toastNonce.current += 1;
-    setToast({ text, tone: "done", nonce: toastNonce.current });
-  }, []);
+  const info = useCallback(
+    (text: string, action?: ToastAction, informs?: boolean) => {
+      toastNonce.current += 1;
+      const nonce = toastNonce.current;
+      setToast({ text, tone: "done", action, informs, nonce });
+    },
+    [],
+  );
   const fail = useCallback((text: string) => {
     toastNonce.current += 1;
     setToast({ text, tone: "error", nonce: toastNonce.current });
   }, []);
+
+  const importFlow = useImportFlow({
+    report: useCallback(
+      (text: string, tone: "done" | "error", action?: ToastAction) =>
+        tone === "error" ? fail(text) : info(text, action),
+      [fail, info],
+    ),
+    fromPlaces: true,
+  });
+  const pickImport = importFlow.pick;
+  const importFile = useCallback(async () => {
+    // Parsing a big file takes seconds: say so until the preview or the result
+    // takes over, then take the toast back.
+    const reading: ToastMessage = {
+      text: t`Reading the file…`,
+      tone: "done",
+      informs: true,
+      nonce: Date.now(),
+    };
+    try {
+      const went = await pickImport(() =>
+        toastQueue.publish({
+          owner: readingToastOwner,
+          message: reading,
+          onDismissed: () => {},
+        }),
+      );
+      // Its progress card is on Saved, not here.
+      if (went === "geoPdf") {
+        info(
+          t`Importing the GeoPDF. The Saved tab shows its progress.`,
+          undefined,
+          true,
+        );
+      }
+    } catch (err) {
+      console.error(err);
+      fail(importFailureMessage(err, WAY_IMPORT.failed));
+    } finally {
+      toastQueue.retract(reading);
+    }
+  }, [fail, info, pickImport]);
 
   // Sheets don't outlive the tab (DESIGN.md) — with ONE exception, and it is
   // the same focus effect because the two must not race: arriving back from the
@@ -728,18 +780,28 @@ export function PlacesScreen({
                     setSheet("filters");
                   }}
                 />
-                {/* One way in on this client, so a button and no menu. With no
-                  places the empty state carries the one add. */}
+                {/* Two ways in, so two buttons and no menu. With no places the
+                  empty state carries both. */}
                 {places.length > 0 &&
-                  contractSectionKeys(PLACES_ADD, "gps").map((key) => (
-                    <HeroAdd
-                      key={key}
-                      label={PLACES_ADD.copy[key]}
-                      icon={PLACES_ADD_ICON[key]}
-                      compact={compact}
-                      onPress={() => startEditing(null)}
-                    />
-                  ))}
+                  contractSectionKeys(PLACES_ADD, "gps").map((key) =>
+                    key === "add" ? (
+                      <HeroAdd
+                        key={key}
+                        label={PLACES_ADD.copy[key]}
+                        icon={PLACES_ADD_ICON[key]}
+                        compact={compact}
+                        onPress={() => startEditing(null)}
+                      />
+                    ) : (
+                      <IconButton
+                        key={key}
+                        icon={PLACES_ADD_ICON[key]}
+                        accessibilityLabel={PLACES_ADD.copy[key]}
+                        color={theme.textMuted}
+                        onPress={() => void importFile()}
+                      />
+                    ),
+                  )}
               </View>
             }
           >
@@ -869,6 +931,7 @@ export function PlacesScreen({
           <EmptyPanel
             kind={placesEmptyKind({ total: places.length })}
             onAdd={() => startEditing(null)}
+            onImport={() => void importFile()}
             onClear={() => {
               // "Show me everything" — the ONE place the type tab clears too,
               // because the user is looking at nothing and asking why.
@@ -1011,6 +1074,8 @@ export function PlacesScreen({
         onSaved={info}
       />
 
+      {importFlow.sheet}
+
       <Toast message={toast} onDismissed={() => setToast(null)} />
     </View>
   );
@@ -1116,14 +1181,16 @@ const PlaceRow = memo(function PlaceRow({
 function EmptyPanel({
   kind,
   onAdd,
+  onImport,
   onClear,
 }: {
   kind: PlacesEmptyKind;
   onAdd: () => void;
+  onImport: () => void;
   onClear: () => void;
 }) {
-  // Without an account there is no web list to import from and nothing will
-  // ever sync — promising both would be the first thing a new guest reads.
+  // A guest imports a file on the phone as anyone does, but nothing of theirs
+  // ever syncs: promising that would be the first thing a new guest reads.
   const guest = useAccountState().accountState === "guest";
   const state = placesEmptyState(kind, { platform: "gps", guest });
   return (
@@ -1142,6 +1209,16 @@ function EmptyPanel({
               label: PLACES_ADD.copy.add,
               icon: PLACES_ADD_ICON.add,
               onPress: onAdd,
+            }
+      }
+      secondary={
+        state.action === "clear"
+          ? undefined
+          : {
+              label: PLACES_ADD.copy.importFile,
+              icon: PLACES_ADD_ICON.importFile,
+              variant: "outlineAccent",
+              onPress: onImport,
             }
       }
     />
