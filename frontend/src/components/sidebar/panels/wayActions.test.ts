@@ -298,10 +298,14 @@ describe("wayProperties", () => {
     expect(wayProperties(importFile({ shared: true })).colour).toBe(false);
   });
 
-  // A recording's colour is kept on the phone that made it, so a picker here
-  // would paint a line that phone never redraws.
-  it("offers no colour on a recorded track", () => {
-    expect(wayProperties(importFile({ kind: "track" })).colour).toBe(false);
+  // The phone that made it takes the new colour at its next sync. Mutation:
+  // limit files to `kind === "import"`.
+  it("offers Colour on a recording of your own, never a friend's", () => {
+    const track = { kind: "track" } as const;
+    expect(wayProperties(importFile(track)).colour).toBe(true);
+    expect(wayProperties(importFile({ ...track, shared: true })).colour).toBe(
+      false,
+    );
   });
 
   it("always says where a way lives", () => {
