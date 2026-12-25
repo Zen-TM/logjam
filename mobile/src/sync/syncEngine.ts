@@ -158,11 +158,12 @@ async function runCycleOnce(): Promise<void> {
   // Eager thumbnail cache: best-effort — an offline-again failure
   // must not mark the whole cycle failed (rows retry next pass).
   await syncThumbnailCache().catch(() => {});
-  // After the flush: the API keeps these beside a recording it already has.
-  await sendRejectedFixes().catch(() => {});
   // Not awaited: hundreds of files must not hold the status at "syncing" or
   // the next cycle back.
   void syncRouteFiles().catch(() => {});
+  // Nor these, and after the flush: the API keeps them beside a recording it
+  // already has.
+  void sendRejectedFixes().catch(() => {});
   await clearSyncStateValue(APPLY_FAILED_KEY);
   setStatus({
     state: "idle",

@@ -442,7 +442,7 @@ async function insertRows(
  *
  * DIAGNOSTIC ONLY — nothing draws or measures these, no file made from the
  * track holds them, and no code path outside this function writes them. They
- * leave the phone one way, to the account's own copy (`rejectedFixes.ts`). That isolation is the point: the accepted
+ * leave the phone one way, to the account's own copy (`rejectedFixes.ts`, and its test). That isolation is the point: the accepted
  * series and the filter's reference (`lastTrackPoint`) live in `track_point`
  * and cannot see this table, so a bug here cannot corrupt a recording.
  *

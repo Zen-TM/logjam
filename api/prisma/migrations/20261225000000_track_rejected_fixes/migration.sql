@@ -6,6 +6,7 @@
 CREATE TABLE "track_rejected_fixes" (
     "media_id" TEXT NOT NULL,
     "batch" INTEGER NOT NULL,
+    "count" INTEGER NOT NULL,
     "fixes" JSONB NOT NULL,
 
     CONSTRAINT "track_rejected_fixes_pkey" PRIMARY KEY ("media_id","batch")

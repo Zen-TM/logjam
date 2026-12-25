@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   REJECTED_FIX_BATCHES_MAX,
   REJECTED_FIXES_PER_BATCH,
+  trackPointsToGpx,
+  type RejectedFixColumns,
 } from "@logjam/shared";
 
 const sqlite = new DatabaseSync(":memory:");
@@ -21,11 +23,14 @@ const canRunNow = vi.fn(async (_job: string) => true);
 vi.mock("../offline/networkPolicy", () => ({
   canRunNow: (job: string) => canRunNow(job),
 }));
-type Sent = { path: string; fixes: unknown[] };
+type Sent = { path: string; fixes: RejectedFixColumns };
 let sent: Sent[] = [];
 let answer: (path: string) => void = () => {};
 vi.mock("../api/apiFetch", () => ({
-  apiFetch: async (path: string, init: { body: { fixes: unknown[] } }) => {
+  apiFetch: async (
+    path: string,
+    init: { body: { fixes: RejectedFixColumns } },
+  ) => {
     answer(path);
     sent.push({ path, fixes: init.body.fixes });
   },
@@ -40,6 +45,10 @@ vi.mock("../sync/mirrorStore", () => ({
 sqlite.exec(`
   CREATE TABLE track (id TEXT, state TEXT, mediaId TEXT, endedAt TEXT,
     rejectedSentFor TEXT);
+  CREATE TABLE track_point (trackId TEXT, seq INTEGER, segment INTEGER,
+    lon REAL, lat REAL, altitudeM REAL, accuracyM REAL, timestampMs INTEGER,
+    suppressedCount INTEGER, stationaryMs INTEGER, speedMps REAL,
+    headingDeg REAL, altitudeAccuracyM REAL);
   CREATE TABLE track_point_rejected (trackId TEXT, seq INTEGER, reason TEXT,
     segment INTEGER, lon REAL, lat REAL, altitudeM REAL, accuracyM REAL,
     timestampMs INTEGER, speedMps REAL, headingDeg REAL,
@@ -47,6 +56,7 @@ sqlite.exec(`
 `);
 
 const { sendRejectedFixes } = await import("./rejectedFixes");
+const { listTrackPoints } = await import("./tracksDb");
 
 function track(id: string, fixes: number, state = "done") {
   sqlite
@@ -80,15 +90,34 @@ describe("sendRejectedFixes", () => {
       "/media/media-1/rejected-fixes/0",
       "/media/media-1/rejected-fixes/1",
     ]);
-    expect(sent.flatMap((s) => s.fixes as { timestampMs: number }[])).toSatisfy(
-      (all: { timestampMs: number }[]) =>
-        all.every((f, i) => f.timestampMs === i),
-    );
-    expect(sent[1]!.fixes).toHaveLength(1);
+    const times = sent.flatMap((s) => s.fixes.timestampMs);
+    expect(times.every((ms, i) => ms === i)).toBe(true);
+    expect(times).toHaveLength(REJECTED_FIXES_PER_BATCH + 1);
     expect(await sendRejectedFixes()).toBe(0);
     expect(sent).toHaveLength(2);
   });
 
+  // Mutation: read `track_point_rejected` in listTrackPoints as well, which is
+  // where every file made from a recording gets its points.
+  it("keeps them out of the recording's file", async () => {
+    track("1", 1);
+    sqlite.exec(`
+      UPDATE track_point_rejected SET lon = 150.777;
+      INSERT INTO track_point (trackId, seq, segment, lon, lat, timestampMs)
+      VALUES ('1', 0, 0, 150.111, -33.5, 0)`);
+    const gpx = trackPointsToGpx("t", await listTrackPoints("1"));
+    expect(gpx).toContain("150.111");
+    expect(gpx).not.toContain("150.777");
+  });
+
+  // Mutation: drop `running`, and a cycle that starts meanwhile sends twice.
+  it("runs one pass at a time", async () => {
+    track("1", 1);
+    await Promise.all([sendRejectedFixes(), sendRejectedFixes()]);
+    expect(sent).toHaveLength(1);
+  });
+
+  // Mutation: loop until a batch comes back empty.
   it("stops at the most batches the API keeps", async () => {
     track("1", REJECTED_FIXES_PER_BATCH * REJECTED_FIX_BATCHES_MAX + 1);
     await sendRejectedFixes();
@@ -104,6 +133,7 @@ describe("sendRejectedFixes", () => {
     expect(paths()[1]).toBe("/media/media-new/rejected-fixes/0");
   });
 
+  // Mutation: drop the state, EXISTS or syncState check.
   it("leaves a live recording, one with nothing refused and one not uploaded yet", async () => {
     track("1", 1, "recording");
     track("2", 0);
@@ -113,12 +143,23 @@ describe("sendRejectedFixes", () => {
     expect(sent).toEqual([]);
   });
 
+  // Mutation: ask canRunNow("sync"), which mobile data may use.
   it("waits for a connection uploads may use", async () => {
     track("1", 1);
     canRunNow.mockResolvedValue(false);
     expect(await sendRejectedFixes()).toBe(0);
     expect(canRunNow).toHaveBeenCalledWith("mediaUpload");
     expect(sent).toEqual([]);
+  });
+
+  // Mutation: let a 400 end the recording's upload.
+  it("gives up only the batch the API can't read", async () => {
+    track("1", REJECTED_FIXES_PER_BATCH + 1);
+    answer = (path) => {
+      if (path.endsWith("/0")) refuse(400)();
+    };
+    expect(await sendRejectedFixes()).toBe(1);
+    expect(paths()).toEqual(["/media/media-1/rejected-fixes/1"]);
   });
 
   // Mutation: mark on every error, and a dropped connection loses them.

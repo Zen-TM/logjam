@@ -461,7 +461,10 @@ model Media {
 model TrackRejectedFixes {
   mediaId String @map("media_id")
   batch   Int
-  // RejectedFix[] (shared/src/rejectedFixes.ts), which is the shape's guard.
+  // How many, so the account's cap is summed without reading them.
+  count   Int
+  // RejectedFixColumns (shared/src/rejectedFixes.ts), whose parser holds the
+  // shape.
   fixes   Json
   media   Media  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
 
