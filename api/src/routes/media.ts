@@ -53,6 +53,12 @@ import {
   MEDIA_SIZE_CAPS,
   MEDIA_DISPLAY_NAME_MAX,
   readMediaMetadata,
+  parseRejectedFixes,
+  REJECTED_FIXES_PER_ACCOUNT,
+  REJECTED_FIXES_PER_BATCH,
+  REJECTED_FIX_BATCHES_MAX,
+  RejectedFixesError,
+  type RejectedFixColumns,
   type StandaloneFile,
   MEDIA_EXTENSION_BY_MIME,
   TRACK_MIME_TYPES,
@@ -883,6 +889,64 @@ router.patch(
       data,
     });
     res.json(await toMediaItem(updated));
+  },
+);
+
+// PUT /media/:id/rejected-fixes/:batch — keep the GPS fixes a recording's
+// filter refused, one batch at a time; sending a batch again replaces it.
+// Nothing here answers with them: the owner's data export is the way back
+// (guard: src/__tests__/rejectedFixes.test.ts).
+router.put(
+  "/:id/rejected-fixes/:batch",
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const user = await getUser(req.user!.sub);
+    const mediaId = getParam(req.params.id);
+    const batch = Number(getParam(req.params.batch));
+    if (
+      !Number.isInteger(batch) ||
+      batch < 0 ||
+      batch >= REJECTED_FIX_BATCHES_MAX
+    ) {
+      throw malformed("batch is out of range");
+    }
+    let fixes: RejectedFixColumns;
+    try {
+      fixes = parseRejectedFixes(
+        (req.body as { fixes?: unknown } | undefined)?.fixes,
+      );
+    } catch (err) {
+      if (err instanceof RejectedFixesError) throw malformed(err.message);
+      throw err;
+    }
+    const count = fixes.reason.length;
+    if (count > REJECTED_FIXES_PER_BATCH) {
+      throw malformed("Too many fixes in one batch", 413);
+    }
+    // The owner's own recording; anything else is the 404 a missing id gets.
+    const media = await prisma.media.findFirst({
+      where: { id: mediaId, ownerId: user.id, origin: "track" },
+      select: { id: true },
+    });
+    if (!media) throw new AppError(404, say`Couldn't find that file.`);
+    await prisma.trackRejectedFixes.upsert({
+      where: { mediaId_batch: { mediaId, batch } },
+      create: { mediaId, batch, count, fixes },
+      update: { count, fixes },
+    });
+    // Over the account's cap, its oldest recordings lose theirs: never a
+    // refusal, which would keep last year's and drop today's.
+    await prisma.$executeRaw`
+      DELETE FROM track_rejected_fixes WHERE (media_id, batch) IN (
+        SELECT media_id, batch FROM (
+          SELECT f.media_id, f.batch, SUM(f.count) OVER (
+            ORDER BY m.created_at DESC, f.media_id, f.batch
+          ) AS kept
+          FROM track_rejected_fixes f JOIN media m ON m.id = f.media_id
+          WHERE m.owner_id = ${user.id}
+        ) ranked WHERE kept > ${REJECTED_FIXES_PER_ACCOUNT}
+      )`;
+    res.status(204).send();
   },
 );
 

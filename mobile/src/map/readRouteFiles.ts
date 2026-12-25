@@ -2,7 +2,7 @@
 // (PlaceRoutesLayer.tsx).
 import * as FileSystem from "expo-file-system/legacy";
 import { AppState } from "react-native";
-import { parseVectorImport } from "@logjam/shared";
+import { parseVectorImport, splitFeatureAtGaps } from "@logjam/shared";
 
 import { ensureDisplayCached } from "../sync/mediaCache";
 import type { MirrorMedia } from "../sync/mirrorStore";
@@ -79,15 +79,21 @@ export async function readRouteFiles({
           continue;
         }
         const text = await FileSystem.readAsStringAsync(uri);
-        parsed = parseVectorImport(row.filename ?? "route.gpx", text)
-          .features as GeoJSON.Feature[];
+        parsed = parseVectorImport(
+          row.filename ?? "route.gpx",
+          text,
+        ).features.flatMap(splitFeatureAtGaps) as GeoJSON.Feature[];
         parsedFiles.set(row.id, parsed);
         fresh += 1;
       }
       // The attachment's own colour when it has one, so a route matches the
       // strip it came from.
-      const properties = { routeColor: row.color ?? fallbackColor };
-      for (const feature of parsed) features.push({ ...feature, properties });
+      const routeColor = row.color ?? fallbackColor;
+      for (const feature of parsed)
+        features.push({
+          ...feature,
+          properties: { routeColor, gap: feature.properties?.gap === true },
+        });
       drawn += 1;
     } catch (err) {
       // Counted and skipped: the rest of the layer still draws.

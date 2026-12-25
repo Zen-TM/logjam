@@ -15,7 +15,12 @@
 // read rather than quietly drawing a partial picture.
 import { memo, useEffect, useRef, useState } from "react";
 import { GeoJSONSource, Layer } from "@maplibre/maplibre-react-native";
-import { ASSET_HUES, MAP_INK, TRACK_MIME_TYPES } from "@logjam/shared";
+import {
+  ASSET_HUES,
+  MAP_INK,
+  TRACK_GAP_DASH,
+  TRACK_MIME_TYPES,
+} from "@logjam/shared";
 
 import { PLAN_DIM } from "../plans/planMap";
 import { ROUTES_FLOOR } from "./layerOrder";
@@ -87,6 +92,7 @@ export const PlaceRoutesLayer = memo(function PlaceRoutesLayer({
         type="line"
         id={`${id}-casing`}
         beforeId={ROUTES_FLOOR}
+        filter={["!", ["get", "gap"]] as never}
         style={{
           lineColor: MAP_INK.casing,
           lineWidth: 5,
@@ -100,12 +106,28 @@ export const PlaceRoutesLayer = memo(function PlaceRoutesLayer({
         type="line"
         id={`${id}-line`}
         beforeId={ROUTES_FLOOR}
+        filter={["!", ["get", "gap"]] as never}
         style={{
           lineColor: ["get", "routeColor"] as unknown as string,
           lineWidth: 2.5,
           lineOpacity: dim ? PLAN_DIM : 0.95,
           lineCap: "round",
           lineJoin: "round",
+        }}
+      />
+      {/* No points here though the phone moved (shared trackGaps.ts). */}
+      <Layer
+        key={`${id}-gaps`}
+        type="line"
+        id={`${id}-gaps`}
+        beforeId={ROUTES_FLOOR}
+        filter={["get", "gap"] as never}
+        style={{
+          lineColor: ["get", "routeColor"] as unknown as string,
+          lineWidth: 2.5,
+          lineOpacity: dim ? PLAN_DIM : 0.95,
+          lineCap: "round",
+          lineDasharray: [...TRACK_GAP_DASH],
         }}
       />
       <Layer
