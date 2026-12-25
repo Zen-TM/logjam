@@ -246,6 +246,9 @@ Reads come from the on-device mirror and writes queue in the outbox.
 - **Unasked work runs only at app start, on return to the foreground and on
   regained signal**, never on a timer, and goes through
   `offline/networkPolicy.ts`. Sync now always runs.
+- **Route files follow each sync** (`sync/mediaCache.ts`), in the foreground,
+  under the sync row's mobile-data setting. Photos and videos at full size
+  wait to be opened.
 - **Show an empty state on `data == null`**, never on
   `MirrorQueryState.loading`.
 - **Not downloaded yet is a state, not an error.**

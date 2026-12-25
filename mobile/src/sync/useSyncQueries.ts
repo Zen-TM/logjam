@@ -37,7 +37,7 @@ import { countSyncIssues } from "./syncIssues";
 import {
   getSyncStatus,
   onSyncStatusChanged,
-  requestSync,
+  syncNow,
   type SyncStatus,
 } from "./syncEngine";
 
@@ -105,7 +105,7 @@ function useMirrorQuery<T>(read: () => Promise<T>): MirrorQueryState<T> {
   }, [load]);
 
   const refresh = useCallback(() => {
-    void requestSync();
+    void syncNow();
   }, []);
 
   const neverSynced = synced === false;
