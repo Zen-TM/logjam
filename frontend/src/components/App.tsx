@@ -2145,6 +2145,7 @@ function App() {
         layerKey={weatherLayerKey}
         now={weatherMap.now}
         settled={weatherMap.settled}
+        nextReady={weatherMap.nextReady}
         onSettle={weatherMap.settle}
         online={online}
         onRetry={weatherMap.retry}
