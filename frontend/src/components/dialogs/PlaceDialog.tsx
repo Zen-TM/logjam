@@ -984,11 +984,7 @@ function PlaceDialog({
       {routeSlot?.dialog}
       <ConfirmDialog
         open={fileToDelete != null}
-        copy={
-          fileToDelete &&
-          // Only the route section asks through here.
-          deleteFileConfirm(fileToDelete.filename, place?.name)
-        }
+        copy={fileToDelete && deleteFileConfirm(fileToDelete.filename)}
         busy={deletingFile}
         onConfirm={() => void handleDeleteFile()}
         onClose={() => setFileToDelete(null)}
