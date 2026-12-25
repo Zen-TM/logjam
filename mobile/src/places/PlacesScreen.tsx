@@ -133,8 +133,8 @@ import { useImportFlow } from "../imports/useImportFlow";
 import { useStoredSort } from "../sortPreference";
 import { deletePlaceLocal } from "../sync/outbox";
 import { TripEditSheet } from "../logs/TripEditSheet";
+import type { OpenPointPicker } from "../map/useMapPick";
 import { PlaceEditSheet } from "./PlaceEditSheet";
-import { takePickedPoint } from "../map/pickedPoint";
 import { setAreaPickerStart, takePickedArea } from "../map/pickedArea";
 import { PlaceOptionsSheet } from "./PlaceOptionsSheet";
 import { usePlaceTypeForm, type NewPlaceType } from "./PlaceTypesEditor";
@@ -194,10 +194,9 @@ export function PlacesScreen({
   onNavigateTo: (place: MirrorPlace) => void;
   /**
    * Open the full-screen point picker, starting on `from` if the form already
-   * holds a coordinate. It hands its answer back through `pickedPoint.ts`,
-   * which this screen collects when it regains focus.
+   * holds a coordinate. The form collects the answer (`map/useMapPick.ts`).
    */
-  onPickPoint: (from: { latitude: number; longitude: number } | null) => void;
+  onPickPoint: OpenPointPicker;
   /**
    * Open the full-screen area picker. Where it opens and what it answers both
    * travel in memory through `pickedArea.ts` rather than through navigation
@@ -245,49 +244,21 @@ export function PlacesScreen({
   const [editing, setEditing] = useState<{ place: MirrorPlace | null } | null>(
     null,
   );
-  /**
-   * The picker round trip.
-   *
-   * `resumingEdit` is true from the moment the sheet is closed to make room for
-   * the map until the sheet is back on screen — it is what stops the reopen
-   * from reseeding the form (see `PlaceEditSheet`). `pickedCoords` is the
-   * answer, applied to the two coordinate fields and nothing else.
-   */
-  const [resumingEdit, setResumingEdit] = useState(false);
-  const [pickedCoords, setPickedCoords] = useState<{
-    latitude: number;
-    longitude: number;
-  } | null>(null);
-  /** Which place the interrupted edit belonged to (null = a new one). */
-  const pendingEditPlace = useRef<MirrorPlace | null>(null);
-  /**
-   * Away at the picker. A REF as well as the state above, because the two are
-   * cleared at different moments: this one the instant we are back (it is
-   * control flow), the state only when the sheet finally closes (it is the prop
-   * that suppresses the reseed, and clearing it while the sheet is open would
-   * wipe the form on the very next render).
-   */
+  /** The add/edit form is away at the point picker: the arrival back must not
+   *  close it. */
   const awayAtPicker = useRef(false);
 
   const startEditing = useCallback((place: MirrorPlace | null) => {
-    // A NEW edit, so the form seeds from scratch: every picker flag off first.
     awayAtPicker.current = false;
-    setResumingEdit(false);
-    setPickedCoords(null);
     setEditing({ place });
   }, []);
 
-  const openPicker = useCallback(
-    (from: { latitude: number; longitude: number } | null) => {
-      // The sheet is a Modal and would cover the map, so it has to go — but the
-      // component stays mounted, which is what makes the form survive.
-      pendingEditPlace.current = editing?.place ?? null;
+  const openPicker = useCallback<OpenPointPicker>(
+    (from, hidePlaceId) => {
       awayAtPicker.current = true;
-      setResumingEdit(true);
-      setEditing(null);
-      onPickPoint(from);
+      onPickPoint(from, hidePlaceId);
     },
-    [editing, onPickPoint],
+    [onPickPoint],
   );
 
   /**
@@ -367,12 +338,9 @@ export function PlacesScreen({
   }, [fail, info, pickImport]);
 
   // Sheets don't outlive the tab (DESIGN.md) — with ONE exception, and it is
-  // the same focus effect because the two must not race: arriving back from the
-  // point picker is not "the user came to this tab", it is the second half of
-  // something they started here. `takePickedPoint` consumes the answer, so a
-  // later ordinary arrival cannot re-apply a coordinate that has since been
-  // typed over, and a CANCELLED pick still restores the form — they went to
-  // look at a map, not to abandon what they had written.
+  // the same focus effect because the two must not race: arriving back from a
+  // picker is not "the user came to this tab", it is the second half of
+  // something they started here.
   const onFocus = useCallback(() => {
     if (awayAtAreaPicker.current) {
       awayAtAreaPicker.current = false;
@@ -388,9 +356,6 @@ export function PlacesScreen({
     }
     if (awayAtPicker.current) {
       awayAtPicker.current = false;
-      const point = takePickedPoint();
-      if (point) setPickedCoords(point);
-      setEditing({ place: pendingEditPlace.current });
       return;
     }
     setSheet(null);
@@ -1045,16 +1010,9 @@ export function PlacesScreen({
         visible={editing !== null}
         place={editing?.place ?? null}
         onPickOnMap={openPicker}
-        pickedCoords={pickedCoords}
-        resuming={resumingEdit}
         mapView={mapViewNow()}
         onDrawRoute={onDrawRoute}
-        onClose={() => {
-          setEditing(null);
-          // The round trip is over: the next open seeds from scratch again.
-          setResumingEdit(false);
-          setPickedCoords(null);
-        }}
+        onClose={() => setEditing(null)}
         onSaved={info}
       />
 
