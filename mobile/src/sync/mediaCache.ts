@@ -19,7 +19,6 @@ import {
 
 import { apiFetch } from "../api/apiFetch";
 import { getSyncDb, notifyMirrorChanged, withSyncTransaction } from "./syncDb";
-import { isReachableNow } from "../map/connectivity";
 import { hasSpaceFor } from "../offline/freeSpace";
 import { canRunNow, isMeteredAllowed } from "../offline/networkPolicy";
 import { MEDIA_CACHE_DIR as CACHE_DIR } from "../offline/localStores";
@@ -152,6 +151,7 @@ async function cacheDisplay(mediaId: string): Promise<string | null> {
     const info = await FileSystem.getInfoAsync(row.local_display_path);
     if (info.exists) return row.local_display_path;
   }
+  if (signal.aborted) return null; // a wipe is under way
   try {
     const url =
       batchUrls.get(mediaId) ??
@@ -178,6 +178,7 @@ async function writeDisplay(
   try {
     const result = await downloadFromPresignedUrl(url, path, undefined, signal);
     if (result.status !== 200) {
+      routeFailures.set(mediaId, (routeFailures.get(mediaId) ?? 0) + 1);
       await discard();
       return null;
     }
@@ -213,7 +214,8 @@ const writes = new Set<Promise<unknown>>();
 let wipeAbort = new AbortController();
 
 /** Route files not to ask for again this launch: gone from the server, or
- *  failed twice. Opening one still tries. */
+ *  refused twice. Opening one still tries. A transfer that broke off is not
+ *  counted: on a weak signal that would give up on every file. */
 const routeFailures = new Map<string, number>();
 const ROUTE_GIVE_UP = 2;
 
@@ -235,12 +237,17 @@ export function syncRouteFiles(asked = false): Promise<void> {
   return routePass;
 }
 
-/** For the wipe: stop the pass and every download, and wait for the writes. */
+/** For the wipe: stop the pass and every download, and wait for the writes.
+ *  Nothing starts until `resumeMediaDownloadsAfterWipe`, so a sync cycle
+ *  still running can't begin another pass. */
 export async function stopMediaDownloadsForWipe(): Promise<void> {
   wipeAbort.abort();
-  wipeAbort = new AbortController();
   batchUrls.clear();
   await Promise.allSettled([...writes]);
+}
+
+export function resumeMediaDownloadsAfterWipe(): void {
+  wipeAbort = new AbortController();
 }
 
 async function downloadRouteFiles(signal: AbortSignal): Promise<void> {
@@ -248,13 +255,12 @@ async function downloadRouteFiles(signal: AbortSignal): Promise<void> {
   const tried = new Set<string>();
   let cachedAny = false;
   let stopped = false;
+  let broken = 0;
   const mayContinue = async () =>
     !stopped &&
     !signal.aborted &&
     AppState.currentState !== "background" &&
     (await canRunNow("sync", routeAsked || isMeteredAllowed("sync")));
-  const failed = (id: string) =>
-    routeFailures.set(id, (routeFailures.get(id) ?? 0) + 1);
 
   try {
     while (await mayContinue()) {
@@ -284,7 +290,7 @@ async function downloadRouteFiles(signal: AbortSignal): Promise<void> {
       const worker = async () => {
         // One iterator between the workers, so each file is taken once.
         for (const row of next) {
-          if (!(await mayContinue())) return;
+          if (!(await mayContinue()) || signal.aborted) return;
           tried.add(row.id);
           if (!batchUrls.has(row.id)) {
             routeFailures.set(row.id, ROUTE_GIVE_UP);
@@ -295,12 +301,14 @@ async function downloadRouteFiles(signal: AbortSignal): Promise<void> {
             stopped = true;
             return;
           }
+          const refusals = routeFailures.get(row.id);
           if (await ensureDisplayCached(row.id)) {
             cachedAny = true;
-          } else if (!signal.aborted) {
-            // A lost signal is not the file's fault.
-            if (await isReachableNow()) failed(row.id);
-            else stopped = true;
+            broken = 0;
+          } else if (routeFailures.get(row.id) === refusals) {
+            // Broke off, one after another: the signal, not the files.
+            broken += 1;
+            if (broken >= ROUTES_AT_ONCE) stopped = true;
           }
         }
       };

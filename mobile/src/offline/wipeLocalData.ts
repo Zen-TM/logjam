@@ -42,7 +42,10 @@ import { forgetRegions } from "../regionsPreference";
 import { forgetUnits } from "../unitsPreference";
 import { stopPendingNotificationDeletesForWipe } from "../notifications/pendingNotificationDeletes";
 import { stopPlansForWipe } from "../plans/plansCache";
-import { stopMediaDownloadsForWipe } from "../sync/mediaCache";
+import {
+  resumeMediaDownloadsAfterWipe,
+  stopMediaDownloadsForWipe,
+} from "../sync/mediaCache";
 import { stopNotificationsForWipe } from "../sync/notificationsCache";
 import { wipeAllSyncData, withSyncTransaction } from "../sync/syncDb";
 import { stopGaugesForWipe } from "../gauges/gaugeStorage";
@@ -260,6 +263,7 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
 
     return { failed };
   } finally {
+    resumeMediaDownloadsAfterWipe();
     resumePlaceRegistryAfterWipe();
     resumeNswStoreAfterWipe();
   }

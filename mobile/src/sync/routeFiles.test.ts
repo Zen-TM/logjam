@@ -76,11 +76,7 @@ vi.mock("../offline/networkPolicy", () => ({
   canRunNow: (_: string, allowed: boolean) =>
     Promise.resolve(!metered || allowed),
 }));
-let reachable = true;
-vi.mock("../map/connectivity", () => ({
-  isReachableNow: () => Promise.resolve(reachable),
-}));
-let space = true;
+let space: boolean | Promise<boolean> = true;
 vi.mock("../offline/freeSpace", () => ({
   hasSpaceFor: () => Promise.resolve(space),
 }));
@@ -114,7 +110,6 @@ beforeEach(async () => {
   status = 200;
   metered = false;
   meteredAllowed = false;
-  reachable = true;
   space = true;
   notify.mockClear();
   // The given-up list is module state.
@@ -186,7 +181,7 @@ describe("syncRouteFiles", () => {
     expect(downloads).toEqual([]);
   });
 
-  // Mutations: drop the `routeFailures` filter, or `failed(row.id)`.
+  // Mutations: drop the `routeFailures` filter, or the count on a refusal.
   it("gives up on a missing file at once and a failing one twice", async () => {
     add("gone");
     add("bad");
@@ -198,15 +193,16 @@ describe("syncRouteFiles", () => {
     expect(files.size).toBe(0);
   });
 
-  // Mutation: count a failure without asking `isReachableNow`.
-  it("does not blame the file for a lost signal", async () => {
-    add("a");
-    status = 500;
-    reachable = false;
-    for (let i = 0; i < 3; i += 1) await media.syncRouteFiles();
-    status = 200;
+  // Mutations: count a transfer that broke off as a refusal, or drop `broken`.
+  it("ends the pass on a weak signal, and blames no file for it", async () => {
+    addMany(10);
+    during = () => Promise.reject(new Error("timed out"));
     await media.syncRouteFiles();
-    expect(paths()).toBe(1);
+    expect(downloads.length).toBeLessThan(10);
+    for (let i = 0; i < 2; i += 1) await media.syncRouteFiles();
+    during = () => {};
+    await media.syncRouteFiles();
+    expect(paths()).toBe(10);
   });
 
   // Mutation: drop the `changes === 0` discard, or the `pendingDelete` test.
@@ -238,5 +234,24 @@ describe("syncRouteFiles", () => {
     await pass;
     expect(downloads).toHaveLength(3);
     expect(paths()).toBe(0);
+  });
+
+  // Mutation: have the stop put a fresh controller in at once.
+  it("starts no file once a wipe has begun, until it ends", async () => {
+    addMany(3);
+    let answer!: (enough: boolean) => void;
+    space = new Promise((resolve) => (answer = resolve));
+    const pass = media.syncRouteFiles();
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve));
+    await media.stopMediaDownloadsForWipe();
+    answer(true);
+    await pass;
+    await media.syncRouteFiles();
+    await media.ensureDisplayCached("r00");
+    expect(downloads).toEqual([]);
+    media.resumeMediaDownloadsAfterWipe();
+    await media.syncRouteFiles();
+    expect(downloads).toHaveLength(3);
   });
 });

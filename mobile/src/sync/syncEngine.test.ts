@@ -397,4 +397,17 @@ describe("route files after a pull", () => {
     expect(routePasses).toEqual([false, true, false]);
     stop();
   });
+
+  // Mutation: clear the flag only once a cycle has pulled.
+  it("does not hand a failed Sync now's say-so to the next cycle", async () => {
+    const stop = registerSyncTriggers();
+    await settle();
+    routePasses.length = 0;
+    flushError = new Error("offline");
+    await syncNow();
+    flushError = null;
+    await requestSync();
+    expect(routePasses).toEqual([false]);
+    stop();
+  });
 });

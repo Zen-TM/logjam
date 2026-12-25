@@ -81,8 +81,8 @@ const METERED_ROWS: {
     subtitle: t`Usually small. Includes route files.`,
   },
   // Media PUTs (up to 30 MB an image, 500 MB a video) have their own allowance
-  // distinct from the sync allowance above (which is sized for a few kilobytes
-  // of JSON). No `needs`: an attach isn't gated by either auto-download
+  // distinct from the sync allowance above (which is sized for JSON and route
+  // files). No `needs`: an attach isn't gated by either auto-download
   // switch — it happens whenever the user attaches something.
   {
     job: "mediaUpload",

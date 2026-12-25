@@ -126,6 +126,9 @@ let running: Promise<void> | null = null;
 let followUpRequested = false;
 
 async function runCycleOnce(): Promise<void> {
+  // Taken first, so a cycle that fails doesn't leave it for an unasked one.
+  const asked = askedByUser;
+  askedByUser = false;
   const userId = await resolveCurrentUserId();
   // Cycle order (DESIGN.md): push then pull, so the pull's rebase sees post-flush
   // server state and just-created rows come back confirmed.
@@ -159,8 +162,7 @@ async function runCycleOnce(): Promise<void> {
   await syncThumbnailCache().catch(() => {});
   // Not awaited: hundreds of files must not hold the status at "syncing" or
   // the next cycle back.
-  void syncRouteFiles(askedByUser).catch(() => {});
-  askedByUser = false;
+  void syncRouteFiles(asked).catch(() => {});
   await clearSyncStateValue(APPLY_FAILED_KEY);
   setStatus({
     state: "idle",
@@ -399,9 +401,9 @@ let lastAutoSyncAt = 0;
  * declines is worse than no button.
  *
  * Sync defaults to allowed on mobile data (`networkPolicy.ts`): a cycle is a
- * few kilobytes of JSON, and a trip log that waits for Wi-Fi is a trip log that
- * exists on one phone for the week it matters. The switch is for people
- * roaming or on a hard cap.
+ * few kilobytes of JSON and the route files the phone lacks, and a trip log
+ * that waits for Wi-Fi is a trip log that exists on one phone for the week it
+ * matters. The switch is for people roaming or on a hard cap.
  */
 function requestAutoSync(): void {
   const now = Date.now();

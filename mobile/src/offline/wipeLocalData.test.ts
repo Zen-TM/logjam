@@ -154,6 +154,7 @@ vi.mock("../plans/plansCache", () => ({
   },
 }));
 vi.mock("../sync/mediaCache", () => ({
+  resumeMediaDownloadsAfterWipe: () => record("resume:media"),
   stopMediaDownloadsForWipe: () => {
     record("stop:media");
     return Promise.resolve();
@@ -264,6 +265,9 @@ describe("wipeAllLocalData", () => {
     expect(events).toContain("stop:placeregistry");
     expect(events).not.toContain("lapse:registries");
     expect(events).toContain("resume:registries");
+    // Mutation: drop `resumeMediaDownloadsAfterWipe()`, or take it out of the
+    // `finally`, and no photo or route file downloads until a restart.
+    expect(events).toContain("resume:media");
   });
 
   // Mutation: drop the try/catch around `lapsePlaceRegistries()` in the wipe, and
