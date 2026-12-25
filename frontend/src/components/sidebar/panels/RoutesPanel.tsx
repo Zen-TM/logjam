@@ -26,8 +26,6 @@ import {
 } from "@logjam/shared";
 import type { TFriend, TPlace, TRoute, PlaceTrack } from "../../../placeUtils";
 import { ownerUsername } from "../../../placeUtils";
-import { messageFromError } from "../../../errors/messageFromError";
-import { useToast } from "../../feedback/ToastProvider";
 import { useStoredState } from "../../../useStoredState";
 import {
   Button,
@@ -48,7 +46,7 @@ import {
   LoadingState,
 } from "../../../ui";
 import { useShowOnMap } from "../showOnMap";
-import { downloadWayFile } from "./downloadWayFile";
+import { useDownloadWay } from "./downloadWayFile";
 import { wayVerbEntries, type WayVerbId } from "./wayActions";
 import {
   buildWays,
@@ -218,15 +216,7 @@ export default function RoutesPanel({
     );
   };
 
-  const toast = useToast();
-  const downloadFile = async (way: WayItem) => {
-    try {
-      await downloadWayFile(way.id, way.title);
-    } catch (err) {
-      console.error(err);
-      toast.error(messageFromError(err, t`Couldn't download that file.`));
-    }
-  };
+  const downloadWay = useDownloadWay();
 
   /**
    * A row's ⋯ — the SAME list the way's page offers (wayActions.ts).
@@ -257,7 +247,7 @@ export default function RoutesPanel({
             exportRoute(way, "kml");
             return;
           case "download":
-            void downloadFile(way);
+            void downloadWay(way);
             return;
           default:
             onOpenWay(way, id);

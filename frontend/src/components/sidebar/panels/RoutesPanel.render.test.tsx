@@ -27,8 +27,14 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-const downloadWayFile = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock("./downloadWayFile", () => ({ downloadWayFile }));
+const triggerDownload = vi.hoisted(() => vi.fn());
+vi.mock("../../../download", () => ({ triggerDownload }));
+vi.mock("../../../placeUtils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../placeUtils")>()),
+  getMediaDownloadUrls: async () => ({
+    items: [{ displayUrl: "https://example.com/m1" }],
+  }),
+}));
 
 const draw = (props: Partial<ComponentProps<typeof RoutesPanel>> = {}) => {
   const onImportWay = vi.fn();
@@ -76,7 +82,7 @@ describe("the Ways list's import", () => {
 describe("a row's Download", () => {
   // Mutation: drop the "download" case from the row's verbs, so it falls
   // through to opening the way's page.
-  it("downloads the file without opening the way", () => {
+  it("downloads the file without opening the way", async () => {
     const onOpenWay = vi.fn();
     draw({
       onOpenWay,
@@ -93,9 +99,11 @@ describe("a row's Download", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /^Actions for/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Download" }));
-    expect(downloadWayFile).toHaveBeenCalledExactlyOnceWith(
-      "m1",
-      expect.stringContaining("Walk"),
+    await vi.waitFor(() =>
+      expect(triggerDownload).toHaveBeenCalledExactlyOnceWith(
+        "https://example.com/m1",
+        expect.stringContaining("Walk"),
+      ),
     );
     expect(onOpenWay).not.toHaveBeenCalled();
   });
