@@ -13,6 +13,7 @@ import {
 // The device edges: the mirror, the outbox and the Way store.
 const device = vi.hoisted(() => ({
   places: [] as unknown[],
+  listMirrorPlaces: vi.fn(),
   saveImportWays: vi.fn(),
   deleteVectorImport: vi.fn(),
   createPlaceLocal: vi.fn(),
@@ -20,7 +21,9 @@ const device = vi.hoisted(() => ({
   updatePlaceLocal: vi.fn(),
 }));
 vi.mock("../sync/mirrorStore", () => ({
-  listMirrorPlaces: async () => device.places,
+  listMirrorPlaces: device.listMirrorPlaces,
+  getMirrorPlace: async (id: string) =>
+    (device.places as { id: string }[]).find((p) => p.id === id) ?? null,
 }));
 vi.mock("../sync/outbox", () => ({
   createPlaceLocal: device.createPlaceLocal,
@@ -84,6 +87,7 @@ const stored = (
 beforeEach(() => {
   vi.clearAllMocks();
   device.places = [];
+  device.listMirrorPlaces.mockImplementation(async () => device.places);
   let made = 0;
   device.createPlaceLocal.mockImplementation(async () => `place-${++made}`);
   device.saveImportWays.mockResolvedValue([]);
@@ -451,8 +455,8 @@ describe("undoImport reloads", () => {
   });
 
   // Every write notifies, and each notify reloads every mounted list.
-  // Mutations: run undoImport's steps outside `withOneMirrorNotify`, or drop
-  // the hold from `notifyImportsChanged`.
+  // Mutations: run undoImport's steps outside `withOneMirrorNotify`, drop the
+  // hold from `notifyImportsChanged`, or have takeBack list every Place.
   it.each([false, true])(
     "reload the screens once, after the last step (one fails: %s)",
     async (fails) => {
@@ -487,6 +491,7 @@ describe("undoImport reloads", () => {
       if (fails) await expect(undo).rejects.toThrow("no");
       else await undo;
       expect(device.updatePlaceLocal).toHaveBeenCalledTimes(1);
+      expect(device.listMirrorPlaces).not.toHaveBeenCalled();
       expect(reloadsDuring).toBe(0);
       expect(reload).toHaveBeenCalledTimes(1);
       // The hold is over: the next write shows at once.
@@ -508,6 +513,53 @@ describe("importBbox", () => {
       150.5, -33.5, 150.5, -33.5,
     ]);
   });
+});
+
+describe("saveImport reloads", () => {
+  // Every write notifies, and each notify reloads every mounted list.
+  // Mutations: run saveImport outside `withOneMirrorNotify`, or find a matched
+  // Place by listing them all, which reads every Place once per waypoint.
+  it.each([false, true])(
+    "reload the screens once, after the last step (one fails: %s)",
+    async (fails) => {
+      const reload = vi.fn();
+      const unsubscribe = onImportsChanged(reload);
+      let reloadsDuring = -1;
+      device.places = [stored("bare", "Anchor", MARKER)];
+      device.saveImportWays.mockImplementationOnce(async () => {
+        notifyImportsChanged();
+        return [];
+      });
+      device.createPlaceLocal.mockImplementation(async () => {
+        notifyMirrorChanged();
+        return "p";
+      });
+      device.updatePlaceLocal.mockImplementationOnce(async () => {
+        notifyMirrorChanged();
+        reloadsDuring = reload.mock.calls.length;
+        if (fails) throw new Error("no");
+      });
+      const saving = saveImport({
+        preview: { contents: { tracks: [], waypoints: [] } } as never,
+        plan: { ways: [], places: [] },
+        placeTypeId: MARKER,
+        create: [waypoint("One"), waypoint("Two")],
+        same: [
+          {
+            placeId: "bare",
+            place: { ...waypoint("Anchor"), notes: "Theirs" },
+          },
+        ],
+      });
+      if (fails) await expect(saving).rejects.toThrow("no");
+      else await saving;
+      expect(device.createPlaceLocal).toHaveBeenCalledTimes(2);
+      expect(device.listMirrorPlaces).not.toHaveBeenCalled();
+      expect(reloadsDuring).toBe(0);
+      expect(reload).toHaveBeenCalledTimes(1);
+      unsubscribe();
+    },
+  );
 });
 
 describe("an import with nothing left to make", () => {
