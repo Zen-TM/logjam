@@ -16,6 +16,7 @@ import {
   defaultBasemapFor,
   LISTED_BASEMAPS,
   offeredBasemaps,
+  storedBasemapId,
   vectorBasemapIn,
 } from "./geoPdfBaseLayers.js";
 import {
@@ -227,7 +228,6 @@ describe("the declaration", () => {
     expect(NSW_REGION.gauges).toBe("master/gauges/v1/");
     expect(NSW_REGION.basemaps).toEqual([
       "six-topo",
-      "six-base",
       "nsw-base",
       "six-imagery",
     ]);
@@ -477,7 +477,6 @@ describe("offeredBasemaps", () => {
       "protomaps",
       "osm-topo",
       "six-topo",
-      "six-base",
       "nsw-base",
       "six-imagery",
     ]);
@@ -492,7 +491,6 @@ describe("offeredBasemaps", () => {
       "osm-topo",
       "osm-cycle",
       "six-topo",
-      "six-base",
       "nsw-base",
       "six-imagery",
     ]);
@@ -527,17 +525,28 @@ describe("offeredBasemaps", () => {
     expect(defaultBasemapFor([], two)).toBe("osm-topo");
   });
 
+  // Mutation: return the stored id as it is, and the pick reads as unknown,
+  // so the region's default is drawn in place of NSW Base Map.
+  it("reads a stored SIX Maps Base Map pick as NSW Base Map", () => {
+    expect(storedBasemapId("six-base")).toBe("nsw-base");
+    expect(storedBasemapId("six-topo")).toBe("six-topo");
+    expect(LISTED_BASEMAPS.map((entry) => entry.id)).not.toContain("six-base");
+    expect(basemapHere(storedBasemapId("six-base"), inNsw, two)).toBe(
+      "nsw-base",
+    );
+  });
+
   // Mutation: return the region's default for any pick, and a pick the view
   // offers is swapped for the default.
   it("keeps a pick the view offers", () => {
-    expect(basemapHere("six-base", inNsw, two)).toBe("six-base");
+    expect(basemapHere("nsw-base", inNsw, two)).toBe("nsw-base");
     expect(basemapHere("osm-topo", inNz, two)).toBe("osm-topo");
   });
 
   // Mutation: fall back to the first offered, and over New Zealand a picked
   // NSW sheet shows OSM Topo instead of the region's own default.
   it("shows the default of the region in view for a pick it does not offer", () => {
-    expect(basemapHere("six-base", inNz, two)).toBe("osm-cycle");
+    expect(basemapHere("nsw-base", inNz, two)).toBe("osm-cycle");
     expect(basemapHere("osm-cycle", inNsw, two)).toBe("six-topo");
     expect(basemapHere("gone", both, two)).toBe("six-topo");
   });
@@ -545,7 +554,7 @@ describe("offeredBasemaps", () => {
   // Mutation: return the pick when no region is in view, and a map over open
   // sea draws a sheet that covers none of it.
   it("shows the first offered where no region is in view", () => {
-    expect(basemapHere("six-base", atSea, two)).toBe("osm-topo");
+    expect(basemapHere("nsw-base", atSea, two)).toBe("osm-topo");
   });
 });
 

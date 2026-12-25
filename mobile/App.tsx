@@ -39,6 +39,7 @@ import { AppShell, dropPendingNotificationTap } from "./src/AppShell";
 import { AppLockGate } from "./src/offline/AppLockGate";
 import { applyScreenCapturePolicy } from "./src/offline/appLockPreference";
 import { excludeLocalDataFromBackup } from "./src/offline/localStores";
+import { dropRetiredSaves } from "./src/offline/retiredSaves";
 import { Button, LoadingState } from "./src/ui";
 import { makeStyles, muted, spacing, useThemeMode } from "./src/theme";
 
@@ -131,6 +132,11 @@ export default function App() {
   useEffect(() => {
     void applyScreenCapturePolicy().catch(console.error);
     void excludeLocalDataFromBackup().catch(console.error);
+  }, []);
+
+  // SIX Maps Base Map saves still on this phone.
+  useEffect(() => {
+    void dropRetiredSaves();
   }, []);
 
   // An OTA update, at most once a day; it applies on the next cold launch.

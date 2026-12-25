@@ -25,9 +25,8 @@ describe("every form of a length field converts it", () => {
   // (`String(raw)`, `coerceFieldValue(...)`, or `coerceCustomFields` without
   // the stored values), drop `fieldKey={def.key}` from either filter, drop the
   // units from any one input's seed key (`displayUnits()` in the trip sheet's
-  // `openKey`, `seedKey`, `seededUnits`, the plan item sheet's `key` or the
-  // plan item dialog's `key`), drop the `seededUnits` check from a pick's
-  // return that keeps the form, let a flip run all of `populateForm` (drop
+  // `openKey`, `seedKey`, the plan item sheet's `key` or the
+  // plan item dialog's `key`), let a flip run all of `populateForm` (drop
   // `unitsOnly`), call `media.reset()` on a flip of units in either phone
   // sheet (`seed`'s `unitsOnly`, the trip sheet's `seededFor === null`) or
   // take the trip sheet's media baseline anew (`pristine?.media`), give a plan
@@ -82,9 +81,8 @@ describe("every form of a length field converts it", () => {
         "coerceCustomFields( fieldValues, typeFieldDefs, place?.fieldValues, );",
         "units: displayUnits(),",
         "seededFor.units !== seedKey.units",
-        "if (visible && (!resuming || seededUnits !== seedKey.units)) seed({ unitsOnly: resuming || onlyUnits });",
+        "if (visible) seed({ unitsOnly: onlyUnits });",
         "if (!unitsOnly) media.reset();",
-        "setSeededUnits(displayUnits());",
       ],
     ],
     [

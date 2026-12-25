@@ -98,6 +98,7 @@ import {
 import { useShowOnMap } from "../showOnMap";
 import type { WayItem } from "./waysModel";
 import TrackProfiles from "./TrackProfiles";
+import { triggerDownload } from "../../../download";
 import classes from "./WayDetailPanel.module.css";
 
 /** Export is made in the browser, from the route's geometry already here. */
@@ -380,15 +381,7 @@ export default function WayDetailPanel({
     }, t`Couldn't save that route to your Ways.`);
   };
 
-  /**
-   * Hand back the file the user brought or recorded, byte for byte.
-   *
-   * An anchor rather than `window.open`: the URL is minted asynchronously, so
-   * by the time it arrives the click is no longer a user gesture and a popup
-   * would be blocked. A cross-origin `download` attribute is ignored by the
-   * browser, but a GPX or KML is not something it can render, so following the
-   * link saves it — which is the whole of what this verb promises.
-   */
+  /** Hand back the file the user brought or recorded, byte for byte. */
   const handleDownload = () => {
     if (!file) return;
     setBusy(true);
@@ -397,11 +390,7 @@ export default function WayDetailPanel({
         const { items } = await getMediaDownloadUrls([file.id]);
         const url = items[0]?.displayUrl;
         if (!url) throw new Error("The file could not be fetched.");
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = mediaDisplayName(file);
-        anchor.rel = "noopener";
-        anchor.click();
+        triggerDownload(url, mediaDisplayName(file));
       } catch (err) {
         console.error(err);
         toast.error(messageFromError(err, t`Couldn't download that file.`));

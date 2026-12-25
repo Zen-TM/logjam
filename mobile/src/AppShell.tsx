@@ -92,6 +92,7 @@ import { AccountScreen } from "./screens/AccountScreen";
 import { PlaceDetailScreen } from "./places/PlaceDetailScreen";
 import { PlacesScreen } from "./places/PlacesScreen";
 import { PickPointScreen } from "./map/PickPointScreen";
+import { announcePickLeaveBlocked, onPointPicker } from "./map/pickerTabLock";
 import { PickAreaScreen } from "./map/PickAreaScreen";
 import { readAreaPickerStart, setPickedArea } from "./map/pickedArea";
 import { setPickedPoint } from "./map/pickedPoint";
@@ -205,9 +206,7 @@ type MapStackParams = {
   // the form arrives as params, with the id of the place being moved so the
   // picker can leave its own pin off; the answer goes back through
   // `pickedPoint.ts`.
-  MapPickPoint:
-    | { latitude: number; longitude: number; placeId?: string }
-    | undefined;
+  MapPickPoint: PickPointParams;
   MapPlaceDetail: { placeId: string; name: string };
   MapTripDetail: { trip: MirrorTrip };
   // Where the map was looking when "Save an offline map" was tapped, so
@@ -237,7 +236,7 @@ type PlacesStackParams = {
    * to open, which is a coordinate the user typed themselves and is on screen
    * in front of them.
    */
-  PlacePickPoint: { latitude: number; longitude: number } | undefined;
+  PlacePickPoint: PickPointParams;
   /**
    * The full-screen area picker for the place filter. NOTHING travels here —
    * not even where to open. A drawn box is a region of places, which is the
@@ -246,6 +245,45 @@ type PlacesStackParams = {
    */
   PlacePickArea: undefined;
 };
+
+/** Where a point picker opens: the point the form already holds, and the place
+ *  being moved, whose own pin it leaves off. */
+type PickPointParams =
+  { latitude?: number; longitude?: number; placeId?: string } | undefined;
+
+function pickPointParams(
+  from: { latitude: number; longitude: number } | null,
+  placeId?: string,
+): PickPointParams {
+  return from || placeId ? { ...from, placeId } : undefined;
+}
+
+function PickPointRoute({
+  navigation,
+  params,
+}: {
+  navigation: { goBack: () => void };
+  params: PickPointParams;
+}) {
+  return (
+    <PickPointScreen
+      // A request may carry a place id and no coordinate (a blank form), which
+      // must open with no marker.
+      initialPoint={
+        params?.latitude != null && params.longitude != null
+          ? { latitude: params.latitude, longitude: params.longitude }
+          : null
+      }
+      subject="place"
+      hidePlaceId={params?.placeId ?? null}
+      onCancel={() => navigation.goBack()}
+      onConfirm={(point) => {
+        setPickedPoint(point);
+        navigation.goBack();
+      }}
+    />
+  );
+}
 
 type TripsStackParams = {
   TripList: undefined;
@@ -257,6 +295,7 @@ type TripsStackParams = {
   TripStats: { activity?: string } | undefined;
   TripDetail: { trip: MirrorTrip };
   TripPlaceDetail: { placeId: string; name: string };
+  TripPickPoint: PickPointParams;
 };
 
 type SavedStackParams = {
@@ -282,9 +321,7 @@ type SavedStackParams = {
    * Coordinates travel IN only (where to open); the answer comes back in memory
    * through `map/pickedPoint.ts`.
    */
-  SavedPickPoint:
-    | { latitude: number; longitude: number; placeId?: string }
-    | undefined;
+  SavedPickPoint: PickPointParams;
   // Saved's "Save an offline map", pushed here so Back is Saved.
   SavedRegionDownload: RegionDownloadParams;
 };
@@ -315,9 +352,9 @@ type MoreStackParams = {
     /** Said once as a toast on arrival: a route drawn for the plan was added. */
     notice?: string;
   };
-  // A new place's point, picked on a map. The answer comes back in memory
-  // through `map/pickedPoint.ts`; nothing travels here.
-  PlanPickPoint: undefined;
+  // A point picked on a map, for a plan's place or a place page's edit. The
+  // answer comes back in memory through `map/pickedPoint.ts`.
+  PlanPickPoint: PickPointParams;
   Account: undefined;
   Friends: undefined;
   // The per-friend sharing audit, pushed from a friend's overflow sheet. Params
@@ -460,6 +497,11 @@ function MapStackNav() {
             onOpenPlace={(placeId, name) =>
               navigation.navigate("MapPlaceDetail", { placeId, name })
             }
+            onIncomingFile={() => {
+              // Merged, or the map loses its params and leaves plan mode.
+              navigation.popTo("MapView", undefined, { merge: true });
+              navigation.getParent()?.navigate("Map");
+            }}
             onImportFile={() =>
               navigation.getParent()?.navigate("Saved", {
                 screen: "SavedHome",
@@ -504,9 +546,7 @@ function MapStackNav() {
             onPickPoint={(from, hidePlaceId) =>
               navigation.navigate(
                 "MapPickPoint",
-                from || hidePlaceId
-                  ? { ...(from ?? undefined), placeId: hidePlaceId }
-                  : undefined,
+                pickPointParams(from, hidePlaceId),
               )
             }
           />
@@ -514,25 +554,7 @@ function MapStackNav() {
       </MapStack.Screen>
       <MapStack.Screen name="MapPickPoint" options={{ headerShown: false }}>
         {({ navigation, route }) => (
-          <PickPointScreen
-            // A request that carries only a place id has no coordinate in it —
-            // the form was blank — so the picker must open with no marker.
-            initialPoint={
-              route.params?.latitude != null && route.params?.longitude != null
-                ? {
-                    latitude: route.params.latitude,
-                    longitude: route.params.longitude,
-                  }
-                : null
-            }
-            subject="place"
-            hidePlaceId={route.params?.placeId ?? null}
-            onCancel={() => navigation.goBack()}
-            onConfirm={(point) => {
-              setPickedPoint(point);
-              navigation.goBack();
-            }}
-          />
+          <PickPointRoute navigation={navigation} params={route.params} />
         )}
       </MapStack.Screen>
       {/* Its own hero owns the back affordance (DESIGN.md). */}
@@ -549,6 +571,12 @@ function MapStackNav() {
       <MapStack.Screen name="MapPlaceDetail" options={{ headerShown: false }}>
         {({ navigation, route }) => (
           <PlaceDetailScreen
+            onPickPoint={(from, placeId) =>
+              navigation.navigate(
+                "MapPickPoint",
+                pickPointParams(from, placeId),
+              )
+            }
             placeId={route.params.placeId}
             onBack={() => navigation.goBack()}
             backLabel={backLabelOf(navigation.getState(), route.key)}
@@ -655,9 +683,7 @@ function SavedStackNav() {
             onPickPoint={(from, hidePlaceId) =>
               navigation.navigate(
                 "SavedPickPoint",
-                from || hidePlaceId
-                  ? { ...(from ?? undefined), placeId: hidePlaceId }
-                  : undefined,
+                pickPointParams(from, hidePlaceId),
               )
             }
             // The recorder lives on the map, and so does the mode it puts
@@ -697,26 +723,7 @@ function SavedStackNav() {
       </SavedStack.Screen>
       <SavedStack.Screen name="SavedPickPoint" options={{ headerShown: false }}>
         {({ navigation, route }) => (
-          <PickPointScreen
-            // Same shape as the map stack's: a request may carry an id and no
-            // coordinate (a blank form on an existing place), and that must
-            // open with no marker rather than one at null island.
-            initialPoint={
-              route.params?.latitude != null && route.params?.longitude != null
-                ? {
-                    latitude: route.params.latitude,
-                    longitude: route.params.longitude,
-                  }
-                : null
-            }
-            subject="place"
-            hidePlaceId={route.params?.placeId ?? null}
-            onCancel={() => navigation.goBack()}
-            onConfirm={(point) => {
-              setPickedPoint(point);
-              navigation.goBack();
-            }}
-          />
+          <PickPointRoute navigation={navigation} params={route.params} />
         )}
       </SavedStack.Screen>
       <SavedStack.Screen
@@ -760,8 +767,11 @@ function PlacesStackNav() {
                 },
               })
             }
-            onPickPoint={(from) =>
-              navigation.navigate("PlacePickPoint", from ?? undefined)
+            onPickPoint={(from, hidePlaceId) =>
+              navigation.navigate(
+                "PlacePickPoint",
+                pickPointParams(from, hidePlaceId),
+              )
             }
             onPickArea={() => navigation.navigate("PlacePickArea")}
             onDrawRoute={(id) =>
@@ -795,20 +805,18 @@ function PlacesStackNav() {
         options={{ headerShown: false }}
       >
         {({ navigation, route }) => (
-          <PickPointScreen
-            initialPoint={route.params ?? null}
-            subject="place"
-            onCancel={() => navigation.goBack()}
-            onConfirm={(point) => {
-              setPickedPoint(point);
-              navigation.goBack();
-            }}
-          />
+          <PickPointRoute navigation={navigation} params={route.params} />
         )}
       </PlacesStack.Screen>
       <PlacesStack.Screen name="PlaceDetail" options={{ headerShown: false }}>
         {({ navigation, route }) => (
           <PlaceDetailScreen
+            onPickPoint={(from, placeId) =>
+              navigation.navigate(
+                "PlacePickPoint",
+                pickPointParams(from, placeId),
+              )
+            }
             placeId={route.params.placeId}
             onBack={() => navigation.goBack()}
             backLabel={backLabelOf(navigation.getState(), route.key)}
@@ -936,6 +944,12 @@ function TripsStackNav() {
       >
         {({ navigation, route }) => (
           <PlaceDetailScreen
+            onPickPoint={(from, placeId) =>
+              navigation.navigate(
+                "TripPickPoint",
+                pickPointParams(from, placeId),
+              )
+            }
             placeId={route.params.placeId}
             onBack={() => navigation.goBack()}
             backLabel={backLabelOf(navigation.getState(), route.key)}
@@ -978,6 +992,11 @@ function TripsStackNav() {
             }
             onDeleted={() => navigation.goBack()}
           />
+        )}
+      </TripsStack.Screen>
+      <TripsStack.Screen name="TripPickPoint" options={{ headerShown: false }}>
+        {({ navigation, route }) => (
+          <PickPointRoute navigation={navigation} params={route.params} />
         )}
       </TripsStack.Screen>
     </TripsStack.Navigator>
@@ -1345,15 +1364,20 @@ export function AppShell({
             // anywhere else, so the tab bar refuses to take you off it. The draft
             // does survive (routeDraftStore), but nothing on another tab says so —
             // leaving would read as losing the route.
-            screenListeners={{
+            screenListeners={({ navigation }) => ({
               tabPress: (event) => {
+                if (onPointPicker(navigation.getState())) {
+                  event.preventDefault();
+                  announcePickLeaveBlocked();
+                  return;
+                }
                 if (!isRouteEditing()) return;
                 const target = event.target ?? "";
                 if (target.startsWith("Map")) return;
                 event.preventDefault();
                 announceRouteLeaveBlocked();
               },
-            }}
+            })}
             screenOptions={{
               headerShown: false,
               tabBarStyle: {
@@ -1526,6 +1550,12 @@ export function AppShell({
                   >
                     {({ navigation, route }) => (
                       <PlaceDetailScreen
+                        onPickPoint={(from, placeId) =>
+                          navigation.navigate(
+                            "PlanPickPoint",
+                            pickPointParams(from, placeId),
+                          )
+                        }
                         placeId={route.params.placeId}
                         onBack={() => navigation.goBack()}
                         backLabel={backLabelOf(
@@ -1707,8 +1737,11 @@ export function AppShell({
                               },
                             })
                           }
-                          onPickPoint={() =>
-                            navigation.navigate("PlanPickPoint")
+                          onPickPoint={(from, hidePlaceId) =>
+                            navigation.navigate(
+                              "PlanPickPoint",
+                              pickPointParams(from, hidePlaceId),
+                            )
                           }
                           onDownloadMap={(bounds) =>
                             navigation.navigate("MoreRegionDownload", {
@@ -1728,15 +1761,10 @@ export function AppShell({
                     name="PlanPickPoint"
                     options={{ headerShown: false }}
                   >
-                    {({ navigation }) => (
-                      <PickPointScreen
-                        initialPoint={null}
-                        subject="place"
-                        onCancel={() => navigation.goBack()}
-                        onConfirm={(point) => {
-                          setPickedPoint(point);
-                          navigation.goBack();
-                        }}
+                    {({ navigation, route }) => (
+                      <PickPointRoute
+                        navigation={navigation}
+                        params={route.params}
                       />
                     )}
                   </MoreStack.Screen>

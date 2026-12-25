@@ -5,7 +5,7 @@
 //   a route you drew      → its line, written out as a GPX
 //   a recorded track      → a copy of its file, naming the recording
 //   an imported file      → a copy of its file
-//   a .gpx/.kml file      → that file
+//   a route file          → that file, once it parses
 //
 // There is no pen: drawing writes a route linked to a place, and a trip keeps
 // files, not routes.
@@ -19,9 +19,12 @@ import {
   addWayNoImports,
   addWayNoTracks,
   formatDistanceM,
+  importFailureMessage,
+  IMPORT_SENTENCES,
   isWayOnTrip,
   mediaDisplayName,
   MEDIA_SIZE_CAPS,
+  ROUTE_FILE_ACCEPT,
   routeLengthM,
   routesMatching,
   routeTripFile,
@@ -32,8 +35,9 @@ import {
 } from "@logjam/shared";
 import { CurrentUserIdContext } from "../../CurrentUserIdContext";
 import { useRoutes, useStandaloneFiles } from "../../placeUtils";
-import { ErrorBanner, IconTile, Row, SearchField } from "../../ui";
-import { resolveMediaType } from "../media/mediaFiles";
+import { ErrorBanner, IconTile, ProgressBar, Row, SearchField } from "../../ui";
+import { readRouteUpload } from "../media/mediaFiles";
+import { afterPaint } from "../sidebar/panels/wayImport";
 import {
   fetchMediaFile,
   routeGpxFile,
@@ -70,6 +74,7 @@ export default function TripWayPicker({
   const fileInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
   const { routes } = useRoutes(true);
   const { files, loaded, error: loadError } = useStandaloneFiles(true);
 
@@ -96,22 +101,29 @@ export default function TripWayPicker({
     text: texts[item.id],
   }));
 
-  const pickFile = (file: File | undefined) => {
-    if (!file) return;
-    if (resolveMediaType(file)?.category !== "track") {
-      setFileError(ADD_WAY.copy.notRouteFile);
-      return;
-    }
-    if (file.size > MEDIA_SIZE_CAPS.track) {
-      setFileError(ADD_WAY.copy.tooLarge);
-      return;
-    }
-    if (isWayOnTrip({ filename: file.name, sizeBytes: file.size }, copies)) {
-      setFileError(ADD_WAY.copy.alreadyOnTrip);
+  const pickFile = async (picked: File | undefined) => {
+    if (!picked) return;
+    if (picked.size > MEDIA_SIZE_CAPS.track) {
+      setFileError(IMPORT_SENTENCES.tooLarge);
       return;
     }
     setFileError(null);
-    onPick({ name: file.name, load: async () => file });
+    setReading(true);
+    try {
+      // Parsing blocks the page: let the progress bar draw first.
+      await afterPaint();
+      const { file } = await readRouteUpload(picked);
+      // The name it uploads under, which a `.json` has changed.
+      if (isWayOnTrip({ filename: file.name, sizeBytes: file.size }, copies)) {
+        setFileError(ADD_WAY.copy.alreadyOnTrip);
+        return;
+      }
+      onPick({ name: file.name, load: async () => file });
+    } catch (err) {
+      setFileError(importFailureMessage(err, ADD_WAY.copy.tripFailed));
+    } finally {
+      setReading(false);
+    }
   };
 
   const fileRow = addWayFileRow("web", "trip");
@@ -157,7 +169,7 @@ export default function TripWayPicker({
                 ? formatDistanceM(file.metadata.distanceM)
                 : undefined
           }
-          disabled={busy}
+          disabled={busy || reading}
           onOpen={
             here
               ? undefined
@@ -178,13 +190,15 @@ export default function TripWayPicker({
     <div className={classes.body}>
       {(error ?? fileError) && <ErrorBanner message={(error ?? fileError)!} />}
 
+      {reading && <ProgressBar label={t`Reading the file…`} />}
+
       {mode === "sources" ? (
         <>
           <Row
             leading={<IconTile icon="route" hue="var(--hue-route)" />}
             title={ADD_WAY.copy.routeTitle}
             subtitle={ADD_WAY.copy.routeSubtitle}
-            disabled={busy}
+            disabled={busy || reading}
             onOpen={() => {
               setQuery("");
               onMode("routes");
@@ -194,27 +208,27 @@ export default function TripWayPicker({
             leading={<IconTile icon="track" hue="var(--hue-track)" />}
             title={ADD_WAY.copy.trackTitle}
             subtitle={ADD_WAY.copy.trackSubtitle}
-            disabled={busy}
+            disabled={busy || reading}
             onOpen={() => onMode("tracks")}
           />
           <Row
             leading={<IconTile icon="importedFile" hue="var(--hue-import)" />}
             title={ADD_WAY.copy.importTitle}
             subtitle={addWayImportSubtitle("web")}
-            disabled={busy}
+            disabled={busy || reading}
             onOpen={() => onMode("imports")}
           />
           <Row
             leading={<IconTile icon="upload" hue="var(--hue-import)" />}
             title={fileRow.title}
             subtitle={fileRow.subtitle}
-            disabled={busy}
+            disabled={busy || reading}
             onOpen={() => fileInput.current?.click()}
           />
           <input
             ref={fileInput}
             type="file"
-            accept=".gpx,.kml"
+            accept={ROUTE_FILE_ACCEPT}
             className={classes.file}
             tabIndex={-1}
             aria-hidden
@@ -222,7 +236,7 @@ export default function TripWayPicker({
               const file = event.target.files?.[0];
               // Reset so choosing the same file again still fires.
               event.target.value = "";
-              pickFile(file);
+              void pickFile(file);
             }}
           />
         </>
@@ -260,7 +274,7 @@ export default function TripWayPicker({
                       ? ADD_WAY.copy.alreadyOnTrip
                       : formatDistanceM(routeLengthM(route.points))
                   }
-                  disabled={busy}
+                  disabled={busy || reading}
                   onOpen={
                     here
                       ? undefined

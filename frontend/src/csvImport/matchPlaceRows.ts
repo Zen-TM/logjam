@@ -5,6 +5,7 @@ import {
   defaultsToMergeOnImport,
   haversineMeters,
   matchPlace,
+  plannedPlaceDetails,
   type MatchCandidate,
   type PlannedPlace,
 } from "@logjam/shared";
@@ -33,15 +34,27 @@ export type PlaceRowMatches = {
 export const placeRowKey = (row: PreparedPlaceRow): string =>
   String(row.rowIndex);
 
-/** A file's waypoints as the rows the Places import prepares from a CSV. */
+/**
+ * A file's waypoints as the rows the Places import prepares from a CSV.
+ * `defs` are the attributes of the type they land in.
+ */
 export function waypointRows(
   places: readonly PlannedPlace[],
+  defs: Parameters<typeof plannedPlaceDetails>[1],
 ): PreparedPlaceRow[] {
-  return places.map(({ name, latitude, longitude }, rowIndex) => ({
-    rowIndex,
-    sourceName: name,
-    input: { name, latitude, longitude },
-  }));
+  return places.map((place, rowIndex) => {
+    const { name, latitude, longitude } = place;
+    return {
+      rowIndex,
+      sourceName: name,
+      input: {
+        name,
+        latitude,
+        longitude,
+        ...plannedPlaceDetails(place, defs),
+      },
+    };
+  });
 }
 
 /** `candidates` are the places the rows may merge into: those of their own type. */

@@ -1,5 +1,6 @@
 package expo.modules.logjampdfrenderer
 
+import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -10,7 +11,9 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import android.view.WindowManager
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
@@ -96,6 +99,22 @@ class LogjamPdfRendererModule : Module() {
   private fun pathFromUri(uri: String): String =
     if (uri.startsWith("file://")) uri.removePrefix("file://") else uri
 
+  /**
+   * Another app's `content://` URI, or throws. One served by our own providers
+   * is refused: those reach our private files, and any app can send us one.
+   * Guard: src/imports/stagedFile.test.ts, which reads this file.
+   */
+  private fun incomingUri(context: Context, uri: String): Uri {
+    val parsed = Uri.parse(uri)
+    // "user@authority" reaches the same provider.
+    val authority = parsed.authority?.substringAfterLast('@') ?: ""
+    val owner = context.packageManager.resolveContentProvider(authority, 0)?.packageName
+    if (parsed.scheme != "content" || owner == context.packageName) {
+      throw CodedException("ERR_INCOMING", "Refused", null)
+    }
+    return parsed
+  }
+
   private fun documentOrThrow(handle: Int): OpenDocument =
     documents[handle] ?: throw CodedException("ERR_BAD_HANDLE", "No open document $handle", null)
 
@@ -161,6 +180,55 @@ class LogjamPdfRendererModule : Module() {
           promise.reject(CodedException("ERR_PDF_OPEN", err.message, err))
         }
       }
+    }
+
+    // The sender's name for a file opened or shared into Logjam GPS.
+    AsyncFunction("incomingFileName") { uri: String ->
+      val context = appContext.reactContext
+        ?: throw CodedException("ERR_INCOMING", "No context", null)
+      val parsed = incomingUri(context, uri)
+      // A provider that won't answer costs only the name.
+      try {
+        context.contentResolver
+          .query(parsed, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+          ?.use { if (it.moveToFirst()) it.getString(0) else null }
+      } catch (e: Exception) {
+        null
+      }
+    }
+
+    // Copy another app's `content://` file into our own storage, stopping past
+    // `maxBytes`: the size a provider claims is not a bound, and a stream need
+    // never end. The caller deletes the partial file.
+    AsyncFunction("copyIncomingFile") { uri: String, toUri: String, maxBytes: Double, promise: Promise ->
+      // Its own thread: a provider that stalls must not hold up the executor
+      // the renderer and hasher share.
+      Thread {
+        try {
+          val context = appContext.reactContext!!
+          val to = File(Uri.parse(toUri).path!!)
+          context.contentResolver.openInputStream(incomingUri(context, uri))!!.use { input ->
+            to.outputStream().use { output ->
+              val buffer = ByteArray(64 * 1024)
+              var total = 0L
+              while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > maxBytes) {
+                  throw CodedException("ERR_TOO_LARGE", "Too large", null)
+                }
+                output.write(buffer, 0, read)
+              }
+            }
+          }
+          promise.resolve(null)
+        } catch (e: Exception) {
+          // No message: it can carry the URI and file name.
+          val tooLarge = (e as? CodedException)?.code == "ERR_TOO_LARGE"
+          promise.reject(if (tooLarge) "ERR_TOO_LARGE" else "ERR_INCOMING", "Copy failed", null)
+        }
+      }.start()
     }
 
     // SHA-256 of a file, streamed. The import pipeline dedupes by content hash

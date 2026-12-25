@@ -48,6 +48,7 @@ import {
   type NotificationKind,
   plural,
   t,
+  WAY_IMPORT,
 } from "@logjam/shared";
 import type { TNotification } from "../../../placeUtils";
 import {
@@ -170,6 +171,8 @@ function NotificationsPanel({
   onOpenPlan,
   onOpenRoute,
   onShowSharpened,
+  onImportFile,
+  importRunning,
 }: {
   notifications: TNotification[];
   notificationsLoaded: boolean;
@@ -189,6 +192,9 @@ function NotificationsPanel({
   onOpenRoute: (routeId: string) => Promise<boolean>;
   /** Opens the Layers popover on Terrain → Sharpened areas. */
   onShowSharpened: () => void;
+  /** Saves a file a friend sent as a Way (`useWayImport`). */
+  onImportFile: (file: File, sentBy: string | null) => boolean;
+  importRunning: () => boolean;
 }) {
   const toast = useToast();
   const dayIdPrefix = useId();
@@ -553,9 +559,9 @@ function NotificationsPanel({
   ) => {
     const run = async () => {
       setBusyId(n.id);
-      // Only a file ACCEPT leaves the notification alive (as the finished "Saved" row);
+      // Only a file ACCEPT or IMPORT leaves the notification alive (as the finished row);
       // the server purges the notification on the other three.
-      const survives = target.type === "file_sent" && action.kind === "accept";
+      const survives = target.type === "file_sent" && action.kind !== "decline";
       try {
         if (target.type === "friend_request") {
           await (action.kind === "accept"
@@ -582,6 +588,23 @@ function NotificationsPanel({
           // Logjam Web has no Saved: accepting a copy here IS the download, so
           // the phone's "find it in Saved" would send the user looking for nothing.
           toast.done(t`Downloading ${filename}.`);
+        } else if (action.kind === "import") {
+          // Before accepting: a send spent on a file nothing takes is lost.
+          if (importRunning()) {
+            toast.error(WAY_IMPORT.running);
+            return;
+          }
+          const { downloadUrl, filename } = await acceptFileSend(
+            target.targetId,
+          );
+          const response = await fetch(downloadUrl);
+          // Status only: the URL names the file.
+          if (!response.ok)
+            throw new Error(`Couldn't fetch the file (${response.status})`);
+          const file = new File([await response.blob()], filename);
+          // A pick can start one during the fetch.
+          if (!onImportFile(file, target.sender))
+            toast.error(WAY_IMPORT.running);
         } else {
           await declineFileSend(target.targetId);
         }
@@ -700,6 +723,8 @@ function NotificationsPanel({
   const rowFooter = (n: TNotification): ReactNode => {
     const target = notificationActions(n, "web");
     if (target) {
+      // One filled button: Import where it is offered, over the download.
+      const importable = target.actions.some(({ kind }) => kind === "import");
       return target.actions.map((action) => (
         <Button
           key={action.kind}
@@ -710,7 +735,8 @@ function NotificationsPanel({
           variant={
             action.quiet
               ? "plain"
-              : action.kind === "decline"
+              : action.kind === "decline" ||
+                  (importable && action.kind === "accept")
                 ? "outline"
                 : "filled"
           }

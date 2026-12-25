@@ -617,6 +617,7 @@ function Map({
   showMgaGrid,
   placeTracks,
   standaloneTracks,
+  tripRoute,
   routes,
   selectRoute,
   selectTrack,
@@ -706,6 +707,8 @@ function Map({
   // Standalone files (the user's own imports and recorded tracks), already
   // resolved to a presigned URL. Same fetch-and-parse treatment as placeTracks.
   standaloneTracks: StandaloneTrack[];
+  /** The trip route asked onto the map, drawn whatever the Ways layer says. */
+  tripRoute: GeoJSON.FeatureCollection | null;
   // User-authored routes. Geometry arrives inline, so unlike placeTracks
   // there is nothing to fetch and parse per feature.
   routes: TRoute[];
@@ -1412,6 +1415,28 @@ function Map({
           ],
           "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
           "line-opacity": dimmed(0.9),
+        },
+      });
+
+      // One trip route, asked for from its trip's page: not part of "Ways", so
+      // no switch hides it, and it opens nothing when pressed.
+      map.addSource("trip-route", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "trip-route-lines",
+        type: "line",
+        source: "trip-route",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": [
+            "coalesce",
+            ["get", "color"],
+            readCssVar("--color-accent", "#3b82f6"),
+          ],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
+          "line-opacity": 0.9,
         },
       });
 
@@ -2170,6 +2195,13 @@ function Map({
       cancelled = true;
     };
   }, [standaloneTracks, mapLoaded, loadTrackSource, muteBy]);
+
+  useEffect(() => {
+    if (!mapLoaded) return;
+    mapRef.current
+      ?.getSource<maplibregl.GeoJSONSource>("trip-route")
+      ?.setData(tripRoute ?? { type: "FeatureCollection", features: [] });
+  }, [tripRoute, mapLoaded]);
 
   // "What is here?": a press on EMPTY map asks (no tool armed and no pin, line
   // or feature under it), and Enter on the focused map asks about the middle of
