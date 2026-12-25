@@ -63,9 +63,8 @@ export function basemapRowState({
 
 /** What stands in for `picked` while its server is down: the default of the
  *  region in view, or the drawn basemap when the pick is the default or the
- *  default is down too (a SIX outage takes out topo and imagery together). The
- *  drawn basemap stands in only where the view offers it; elsewhere the pick
- *  stays, as there is nothing to draw instead. */
+ *  default is down too. The drawn basemap stands in only where the view offers
+ *  it; elsewhere the pick stays, as there is nothing to draw instead. */
 export function basemapFallbackFor(
   picked: BasemapId,
   down: ReadonlySet<BasemapId>,

@@ -1,7 +1,7 @@
 # Map flow — fake-auth local dev (same setup as browse.yaml).
 # Verifies the map core: map tab renders, the layers picker opens with every
-# basemap (including the self-hosted Protomaps vector entry), swapping to the
-# vector basemap updates the attribution line, and the picker lists topo
+# basemap (including the self-hosted Protomaps vector entry), swapping the
+# basemap updates the attribution line, and the picker lists topo
 # overlays when the seeded API has completed jobs.
 # Run: maestro test e2e/map.yaml (emulator + Metro + local API running).
 appId: earth.logjam.gps.dev
@@ -23,7 +23,7 @@ appId: earth.logjam.gps.dev
     visible: "SIX Maps Topo"
     timeout: 10000
 - assertVisible: "OSM Vector"
-# Swap to the Protomaps vector basemap; attribution must follow.
+# The Protomaps vector basemap, which a new install already shows.
 - tapOn: "OSM Vector"
 # The attribution sits behind the map's info button.
 - tapOn: "Close Map layers"
@@ -33,6 +33,16 @@ appId: earth.logjam.gps.dev
 - extendedWaitUntil:
     visible: ".*Protomaps build.*"
     timeout: 15000
+- back
+# Swap to a sheet: its credit replaces the vector basemap's.
+- tapOn: "Choose layers"
+- tapOn: "SIX Maps Topo"
+- tapOn: "Close Map layers"
+- tapOn: "Map data attribution"
+- extendedWaitUntil:
+    visible: ".*spatial.nsw.gov.au.*"
+    timeout: 15000
+- assertNotVisible: ".*Protomaps build.*"
 - back
 # Locate-me control present (permission prompt is environment-dependent, so
 # only assert the control exists).
