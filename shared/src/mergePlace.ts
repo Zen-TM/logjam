@@ -217,3 +217,33 @@ export function mergePlace(
     fieldValues,
   };
 }
+
+/**
+ * What merging `incoming` adds to `existing` and nothing it would change: empty
+ * notes filled, new other names, sources and values. Null when there is nothing.
+ * Logjam GPS's "Same as", matching the API's merge under the default policy.
+ */
+export function mergeAdditions(
+  existing: ExistingPlaceForMerge,
+  incoming: IncomingPlaceForMerge,
+): Partial<Pick<MergedPlace, "notes" | "altNames" | "fieldValues">> | null {
+  const merged = mergePlace(existing, incoming, {});
+  const stored = asFieldValues(existing.fieldValues);
+  const count = (values: Record<string, unknown>) =>
+    Object.values(values).filter(isPresent).length +
+    (Array.isArray(values[SOURCES_FIELD_KEY])
+      ? values[SOURCES_FIELD_KEY].length
+      : 0);
+  const additions = {
+    ...(!isPresent(existing.notes) && isPresent(merged.notes)
+      ? { notes: merged.notes }
+      : {}),
+    ...(merged.altNames.length > (existing.altNames?.length ?? 0)
+      ? { altNames: merged.altNames }
+      : {}),
+    ...(count(merged.fieldValues) > count(stored)
+      ? { fieldValues: merged.fieldValues }
+      : {}),
+  };
+  return Object.keys(additions).length > 0 ? additions : null;
+}

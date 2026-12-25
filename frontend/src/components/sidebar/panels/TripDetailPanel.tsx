@@ -178,7 +178,7 @@ function TripDetailPanel({
       setAddingWay(false);
     } catch (err) {
       console.error(err);
-      setWayError(messageFromError(err, ADD_WAY.copy.failed));
+      setWayError(messageFromError(err, ADD_WAY.copy.tripFailed));
     } finally {
       setWayBusy(false);
     }

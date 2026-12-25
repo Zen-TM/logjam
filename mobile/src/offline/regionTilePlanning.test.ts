@@ -49,7 +49,9 @@ describe("regionPlanHash", () => {
 
   it("changes when the source, the area or the depth changes", () => {
     const base = regionPlanHash(SPEC);
-    expect(regionPlanHash({ ...SPEC, basemapId: "six-base" })).not.toBe(base);
+    expect(regionPlanHash({ ...SPEC, basemapId: "six-imagery" })).not.toBe(
+      base,
+    );
     expect(regionPlanHash({ ...SPEC, zMax: 15 })).not.toBe(base);
     expect(
       regionPlanHash({ ...SPEC, bbox: { ...BBOX, north: -33.6 } }),

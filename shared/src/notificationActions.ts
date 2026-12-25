@@ -18,6 +18,7 @@
 // label and the confirm body because the recipient cannot answer "keep this?"
 // without knowing what it is. It is never logged, exactly as the sending side
 // treats it.
+import { WAY_IMPORT } from "./contracts/ways.js";
 import { ApiError } from "./apiErrors.js";
 import type { TNotification } from "./apiTypes.js";
 import type { ContractPlatform } from "./contracts/types.js";
@@ -29,10 +30,12 @@ import {
 } from "./contracts/plans.js";
 import { planTurnDownConfirm } from "./contracts/planVerbs.js";
 import { friendAcceptedMessage } from "./contracts/friends.js";
+import { routeMediaType } from "./vectorImport.js";
 import { t } from "./i18n.js";
 
-/** The two answers. `decline` is always the destructive one. */
-export type NotificationActionKind = "accept" | "decline";
+/** `decline` is always the destructive one. `import` is Logjam Web's alone:
+ *  accept, and save the file as a Way. */
+export type NotificationActionKind = "accept" | "decline" | "import";
 
 export type NotificationInlineAction = {
   kind: NotificationActionKind;
@@ -243,14 +246,31 @@ export function notificationActions(
     const acceptFailure = web
       ? t`Couldn't download that file.`
       : t`Couldn't save that file.`;
+    // Logjam GPS's Accept already imports; on Logjam Web it is a second button
+    // beside the download, for the files Ways can read.
+    const importable: NotificationInlineAction[] =
+      web && routeMediaType(filename)
+        ? [
+            {
+              kind: "import",
+              label: t`Import`,
+              confirm: null,
+              failure: WAY_IMPORT.failed,
+              success: t`Imported.`,
+              quiet: payload.fileSendStatus === "accepted",
+            },
+          ]
+        : [];
     if (payload.fileSendStatus === "accepted") {
       return {
         type: "file_sent",
         targetId: fileSendId,
         requesterId: null,
-        pill: web ? t`Downloaded` : t`Saved`,
+        // Web's Accept is Download or Import, which the server can't tell apart.
+        pill: web ? t`Accepted` : t`Saved`,
         sender,
         actions: [
+          ...importable,
           {
             kind: "accept",
             label: t`Download again`,
@@ -271,6 +291,7 @@ export function notificationActions(
       pill: null,
       sender,
       actions: [
+        ...importable,
         {
           kind: "accept",
           label: platform === "web" ? t`Download` : t`Accept`,

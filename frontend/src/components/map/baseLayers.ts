@@ -3,6 +3,7 @@ import {
   basemapHere,
   basemapProbeUrl,
   offeredBasemaps,
+  storedBasemapId,
   vectorBasemapIn,
   type BasemapCatalogEntry,
   type LonLatBox,
@@ -46,9 +47,10 @@ export const baseLayersFor = (view: LonLatBox) =>
  */
 export function basemapPicked(stored: string, view: LonLatBox): string {
   const offered = offeredBasemaps(view).map((entry) => entry.id);
-  return offered.includes(stored)
-    ? stored
-    : (vectorBasemapIn(offered) ?? basemapHere(stored, view));
+  const pick = storedBasemapId(stored);
+  return offered.includes(pick)
+    ? pick
+    : (vectorBasemapIn(offered) ?? basemapHere(pick, view));
 }
 
 const offerOf = (view: LonLatBox) =>

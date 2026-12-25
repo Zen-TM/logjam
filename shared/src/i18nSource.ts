@@ -190,7 +190,7 @@ const isMarkup = (text: string): boolean =>
   /<[?!/]?[A-Za-z][^>]*>/.test(text) &&
   !new RegExp(WORD, "u").test(text.replace(/<[^>]*>/g, " "));
 
-/** A map style property ("text-font", "icon-image"): its value is a font, an expression or an id. Another hyphenated key ("six-base") names a thing, and its value may be words. */
+/** A map style property ("text-font", "icon-image"): its value is a font, an expression or an id. Another hyphenated key ("six-topo") names a thing, and its value may be words. */
 const MAP_STYLE_KEY =
   /^(?:text|icon|line|circle|symbol|fill|raster|background|heatmap|hillshade|source)-/;
 
@@ -441,6 +441,8 @@ export const DATA_LITERALS: Readonly<
     "File has too many points to import": CODE_ERROR,
     "File is too large to import": CODE_ERROR,
     "Unsupported file type — use GPX, KML, or GeoJSON": CODE_ERROR,
+    "A KMZ is not attachable": CODE_ERROR,
+    "No line found in the file": CODE_ERROR,
   },
   "shared/src/weatherMap.ts": {
     "Weather data by Open-Meteo.com (CC BY 4.0), ECMWF IFS": CREDIT,
