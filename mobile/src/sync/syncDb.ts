@@ -51,6 +51,11 @@ export function notifyMirrorChanged(): void {
   for (const listener of listeners) listener();
 }
 
+/** True inside `withOneMirrorNotify`. */
+export function mirrorNotifyHeld(): boolean {
+  return notifyHolds > 0;
+}
+
 /**
  * Run many separate mirror writes with one notify at the end, thrown or not:
  * each notify makes every mounted screen re-read its whole list. For writes

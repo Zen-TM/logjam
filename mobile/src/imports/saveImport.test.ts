@@ -27,8 +27,9 @@ vi.mock("../sync/outbox", () => ({
   deletePlaceLocal: device.deletePlaceLocal,
   updatePlaceLocal: device.updatePlaceLocal,
 }));
-// The real notify hold, without the native database under it.
+// The real notifies, without the native databases under them.
 vi.mock("expo-sqlite", () => ({}));
+vi.mock("../offline/registryDb", () => ({}));
 vi.mock("../customFields/fieldDefsStore", () => ({
   loadFieldDefs: async () => [],
 }));
@@ -52,6 +53,8 @@ const {
 
 const { notifyMirrorChanged, onMirrorChanged, withOneMirrorNotify } =
   await import("../sync/syncDb");
+
+const { notifyImportsChanged, onImportsChanged } = await import("./importsDb");
 
 const MARKER = SYSTEM_PLACE_TYPE_IDS.marker;
 const CANYON = SYSTEM_PLACE_TYPE_IDS.canyon;
@@ -447,13 +450,16 @@ describe("undoImport reloads", () => {
     unsubscribe();
   });
 
-  // Every mirror write notifies, and each notify reloads every mounted list.
-  // Mutation: run undoImport's steps outside `withOneMirrorNotify`.
+  // Every write notifies, and each notify reloads every mounted list.
+  // Mutations: run undoImport's steps outside `withOneMirrorNotify`, or drop
+  // the hold from `notifyImportsChanged`.
   it.each([false, true])(
     "reload the screens once, after the last step (one fails: %s)",
     async (fails) => {
       const reload = vi.fn();
-      const unsubscribe = onMirrorChanged(reload);
+      // Hears both the mirror's notify and the imports' own.
+      const unsubscribe = onImportsChanged(reload);
+      let reloadsDuring = -1;
       const write = async () => notifyMirrorChanged();
       device.places = [stored("bare", "Anchor", MARKER, { notes: "Theirs" })];
       device.updatePlaceLocal.mockImplementationOnce(write);
@@ -461,8 +467,9 @@ describe("undoImport reloads", () => {
       if (fails) device.deletePlaceLocal.mockRejectedValueOnce(new Error("no"));
       else device.deletePlaceLocal.mockImplementationOnce(write);
       device.deleteVectorImport.mockImplementationOnce(async () => {
+        notifyImportsChanged();
         notifyMirrorChanged();
-        expect(reload).not.toHaveBeenCalled();
+        reloadsDuring = reload.mock.calls.length;
       });
       const undo = undoImport({
         ways: [{ id: "w1" }] as never,
@@ -480,6 +487,7 @@ describe("undoImport reloads", () => {
       if (fails) await expect(undo).rejects.toThrow("no");
       else await undo;
       expect(device.updatePlaceLocal).toHaveBeenCalledTimes(1);
+      expect(reloadsDuring).toBe(0);
       expect(reload).toHaveBeenCalledTimes(1);
       // The hold is over: the next write shows at once.
       notifyMirrorChanged();
