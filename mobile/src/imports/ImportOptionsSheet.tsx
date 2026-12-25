@@ -39,6 +39,7 @@ import {
 } from "../ui";
 import { deleteLabel, vectorImportActions } from "../saved/assetActions";
 import { usePlacePicker } from "../places/usePlacePicker";
+import { useMirrorPlaces } from "../sync/useSyncQueries";
 import type { Bbox } from "../saved/bboxOfPoints";
 import { ExportUnsupportedError, savedMessage } from "../fileExport";
 import { useSharePanel, useShareRowProps } from "../sharing/SharePanel";
@@ -106,7 +107,8 @@ export function ImportOptionsSheet({
   );
 
   const shareRowProps = useShareRowProps(online);
-  const actions = imported ? vectorImportActions(imported) : null;
+  const places = useMirrorPlaces().data ?? undefined;
+  const actions = imported ? vectorImportActions(imported, places) : null;
   // THE sharing panel, in its "send a copy" mode — the same component every
   // other surface renders, with the wording the one non-revocable verb needs.
   const share = useSharePanel({
