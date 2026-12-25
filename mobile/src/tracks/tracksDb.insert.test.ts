@@ -8,7 +8,7 @@ let inserts = 0;
 const db = {
   runAsync: async (sql: string, ...params: never[]) => {
     if (sql.startsWith("INSERT")) inserts += 1;
-    sqlite.prepare(sql).run(...params);
+    sqlite.prepare(sql).run(...(params.flat() as never[]));
     return { changes: 0, lastInsertRowId: 0 };
   },
   getFirstAsync: async (sql: string, ...params: never[]) =>
@@ -24,10 +24,14 @@ sqlite.exec(`
     lon REAL, lat REAL, altitudeM REAL, accuracyM REAL, timestampMs INTEGER,
     suppressedCount INTEGER, stationaryMs INTEGER, speedMps REAL,
     headingDeg REAL, altitudeAccuracyM REAL, PRIMARY KEY (trackId, seq));
+  CREATE TABLE track_point_rejected (trackId TEXT, seq INTEGER, reason TEXT,
+    segment INTEGER, lon REAL, lat REAL, altitudeM REAL, accuracyM REAL,
+    timestampMs INTEGER, speedMps REAL, headingDeg REAL,
+    altitudeAccuracyM REAL, PRIMARY KEY (trackId, seq));
   INSERT INTO track VALUES ('t1', 0, '');
 `);
 
-const { appendTrackPoints } = await import("./tracksDb");
+const { appendRejectedFixes, appendTrackPoints } = await import("./tracksDb");
 
 const points = (from: number, count: number) =>
   Array.from({ length: count }, (_, i) => ({
@@ -56,5 +60,22 @@ describe("appendTrackPoints", () => {
     expect(sqlite.prepare("SELECT pointCount FROM track").get()).toMatchObject({
       pointCount: 1503,
     });
+  });
+});
+
+describe("appendRejectedFixes", () => {
+  // Red if a column and its value fall out of step in the insert.
+  it("stores each fix's own values", async () => {
+    const [fix] = points(7, 1);
+    await appendRejectedFixes("t1", [
+      { ...fix!, reason: "too-close" },
+      { ...fix!, reason: "too-close", segment: 1 },
+    ]);
+    expect(
+      sqlite.prepare("SELECT * FROM track_point_rejected ORDER BY seq").all(),
+    ).toMatchObject([
+      { seq: 0, reason: "too-close", segment: 0, lon: 1, lat: 2, accuracyM: 5 },
+      { seq: 1, reason: "too-close", segment: 1, timestampMs: 7 },
+    ]);
   });
 });

@@ -434,7 +434,7 @@ async function insertRows(
     const placeholders = chunk
       .map((row) => `(${row.map(() => "?").join(",")})`)
       .join(",");
-    await db.runAsync(`${insert} VALUES ${placeholders}`, ...chunk.flat());
+    await db.runAsync(`${insert} VALUES ${placeholders}`, chunk.flat());
   }
 }
 
