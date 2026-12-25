@@ -28,6 +28,7 @@ import {
   AppState,
   BackHandler,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -349,10 +350,15 @@ import { useGeoPdfImports } from "../geopdf/useGeoPdfImports";
 import { misalignedGeoPdfNotice } from "../geopdf/geoPdfMisalignment";
 import { setVectorImportVisible } from "../imports/importsDb";
 import { ImportOptionsSheet } from "../imports/ImportOptionsSheet";
-import { isFileIntentUrl, syntheticNameFor } from "../imports/incomingIntent";
+import {
+  cleanDisplayName,
+  isFileIntentUrl,
+  syntheticNameFor,
+} from "../imports/incomingIntent";
 import { failureLabel, incomingFailureText } from "../imports/failureLabel";
 import { withIncomingFile } from "../imports/stagedFile";
 import { randomId } from "../imports/vectorImports";
+import LogjamPdfRenderer from "../../modules/logjam-pdf-renderer/src/LogjamPdfRendererModule";
 import { useVectorImports } from "../imports/useVectorImports";
 import { useImportFlow } from "../imports/useImportFlow";
 import { updateTrack, type Track, type Waypoint } from "../tracks/tracksDb";
@@ -523,7 +529,7 @@ const FOLLOW_ZOOM = 15;
 const LINE_GRAB_DP = 24;
 
 // A remount (tab switch) re-fires Linking.getInitialURL with the same intent
-// URI — imports must not run twice for one "Open in Logjam".
+// URI — imports must not run twice for one "Open with" or Share.
 const handledIntentUrls = new Set<string>();
 const readingToastOwner = Symbol("reading-file-toast");
 const INCOMING_TOO_LARGE = t`That file is over ${MAX_GEOPDF_FILE_BYTES / 1024 / 1024} MB, the most Logjam GPS can import.`;
@@ -3119,7 +3125,7 @@ export function MapScreen({
   });
   const beginImport = importFlow.begin;
 
-  // "Open in Logjam": ACTION_VIEW / share-sheet delivers a content:// URI.
+  // "Open with" and Share both arrive as ACTION_VIEW with a content:// URI.
   // Kind is sniffed from leading bytes (content URIs carry no reliable name).
   // A GeoPDF goes through the same background runner as every other import
   // surface, so it gets the same progress card in Saved and the same toast; a
@@ -3143,6 +3149,11 @@ export function MapScreen({
         onDismissed: () => {},
       });
       try {
+        // Before the copy: it also refuses our own providers' URIs.
+        const name =
+          Platform.OS === "android"
+            ? cleanDisplayName(await LogjamPdfRenderer.incomingFileName(url))
+            : null;
         await withIncomingFile(
           url,
           {
@@ -3162,17 +3173,18 @@ export function MapScreen({
               // Through the shared background runner, exactly like the Saved
               // tab's import: a progress card, a toast on the outcome, and
               // Logjam GPS usable throughout with progress reporting.
+              const label = name ?? t`Shared map`;
               const outcome = await runGeoPdfImport(
-                t`Shared map`,
+                label,
                 (onProgress, token) =>
-                  importGeoPdfFile(t`Shared map`, fileUri, onProgress, token),
+                  importGeoPdfFile(label, fileUri, onProgress, token),
               );
               if (outcome?.status === "imported" && outcome.record.bbox) {
                 fitCameraToBbox(outcome.record.bbox);
               }
             } else {
               // Parsing a big file takes seconds.
-              await beginImport(fileUri, syntheticNameFor(kind));
+              await beginImport(fileUri, syntheticNameFor(kind, name));
             }
           },
         );
@@ -3194,9 +3206,11 @@ export function MapScreen({
   const onIncomingUrl = useEffectEvent(handleIncomingUrl);
   useEffect(() => {
     Linking.getInitialURL().then((url) => onIncomingUrl(url));
-    const sub = Linking.addEventListener("url", (event) =>
-      onIncomingUrl(event.url),
-    );
+    // An event is always a new intent, so the same file shared again imports.
+    const sub = Linking.addEventListener("url", (event) => {
+      handledIntentUrls.delete(event.url);
+      onIncomingUrl(event.url);
+    });
     return () => sub.remove();
   }, []);
 
