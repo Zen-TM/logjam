@@ -197,3 +197,53 @@ describe("WayDetailPanel: a recording's date", () => {
     }
   });
 });
+
+describe("WayDetailPanel: delete a place's route", () => {
+  const places = [{ id: "p1", name: "Ranon" }] as ComponentProps<
+    typeof WayDetailPanel
+  >["ownedPlaces"];
+  const body = () => screen.getByRole("alertdialog").textContent;
+
+  // Mutation: drop `withRouteLost` from the delete confirm.
+  it("says the place will have no route", () => {
+    mount(
+      "delete",
+      { shared: false },
+      { route: { ...route, placeId: "p1" }, ownedPlaces: places },
+    );
+    expect(body()).toContain("Ranon will have no route.");
+  });
+
+  // Mutation: name the place from `route` alone.
+  it("says so for a linked file too", () => {
+    mount(
+      "delete",
+      { key: "file-f1", id: "f1", kind: "track", shared: false },
+      {
+        route: null,
+        file: {
+          id: "f1",
+          mediaType: "application/gpx+xml",
+          filename: "walk.gpx",
+          displayName: "Morning walk",
+          fileSizeBytes: 10,
+          color: null,
+          origin: "track",
+          metadata: {},
+          linkedPlaceId: "p1",
+          hasTrip: false,
+          createdAt: "2026-03-15T00:00:00.000Z",
+          updatedAt: "2026-03-15T00:00:00.000Z",
+        },
+        ownedPlaces: places,
+      },
+    );
+    expect(body()).toContain("Ranon will have no route.");
+  });
+
+  // Mutation: name the place from `way.placeId`, which outlives an unlink.
+  it("says nothing once the route has been unlinked", () => {
+    mount("delete", { shared: false, placeId: "p1" }, { ownedPlaces: places });
+    expect(body()).not.toContain("will have no route");
+  });
+});
