@@ -96,6 +96,14 @@ describe("a step change", () => {
     expect(weatherShownField(null, rain, none)).toBe(rain);
   });
 
+  // Mutation: list them by role (drop the sort), and a step back swaps two
+  // mounted fields' places, and the one just shown is removed and re-added.
+  it("keeps each field's place when its role changes", () => {
+    const [a, b] = [field("rain", 0), field("rain", 1)];
+    expect(weatherFields(b, a, b)).toEqual([a, b]);
+    expect(weatherFields(a, a, b)).toEqual([a, b]);
+  });
+
   // Mutation: mount a field twice, and two sources share an id; hide it with
   // opacity 0, and MapLibre never asks for its tiles; let the opacity fade,
   // and the map dips between steps.

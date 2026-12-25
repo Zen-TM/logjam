@@ -33,7 +33,8 @@ const copy = MAP_TERRAIN.copy;
  * Web's bar, from the same `weatherShown`. Compact: the stack is the map's
  * top, and a card a fifth of the screen high hides the map it is about.
  *
- * Play steps on by itself once a `WEATHER_MAP.playMs` and loops; the user's
+ * Play steps on by itself once a `WEATHER_MAP.playMs`, or as soon after as the
+ * map shows the step (`waiting`), and loops; the user's
  * own drag or press, a new layer, the app leaving the front, the Map tab or
  * screen losing focus (`active`), and the bar unmounting (Weather off) all stop it. The X in every state is Weather's
  * switch.

@@ -82,13 +82,17 @@ export function weatherShownField(
     : wanted;
 }
 
-/** The fields to mount, each once: the one shown, and those loading unseen. */
+/**
+ * The fields to mount, each once: the one shown, and those loading unseen. In
+ * step order whatever their roles: React Native moves a reordered child by
+ * removing and adding it, and a field re-added may have to load again.
+ */
 export function weatherFields(
   ...fields: (WeatherField | null)[]
 ): WeatherField[] {
   const byKey = new Map<string, WeatherField>();
   for (const field of fields) if (field) byKey.set(field.source.key, field);
-  return [...byKey.values()];
+  return [...byKey.values()].sort((a, b) => a.step - b.step);
 }
 
 /** Rounds to nothing on screen, yet is not 0: MapLibre asks for no tiles of a

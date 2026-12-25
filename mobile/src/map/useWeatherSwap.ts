@@ -8,7 +8,8 @@ import {
 
 /** A frame drawn this soon after a field mounts may be from before it did. */
 const MOUNT_MS = 100;
-/** Then `wanted` is shown however much of it is in: the bar already names it. */
+/** Held this long, the last step gives way to `wanted` however much of it is
+ *  in: the bar already names it. */
 const GIVE_UP_MS = 5000;
 
 /**
@@ -60,12 +61,25 @@ export function useWeatherSwap(
       // Loaded already, and no other frame may follow.
       if (full.current) markUp();
     }, MOUNT_MS);
-    const late = setTimeout(markUp, GIVE_UP_MS);
-    return () => {
-      clearTimeout(early);
-      clearTimeout(late);
-    };
+    return () => clearTimeout(early);
   }, [keys, markUp]);
+
+  // One clock for the whole hold, so steps pressed in a row don't restart it.
+  // Only `wanted` gives up waiting: `next` still has to load before its turn.
+  const wantedKey = wanted?.source.key;
+  const latestWanted = useRef(wantedKey);
+  useEffect(() => {
+    latestWanted.current = wantedKey;
+  }, [wantedKey]);
+  const holding = shown?.source.key !== wantedKey;
+  useEffect(() => {
+    if (!holding) return;
+    const late = setTimeout(() => {
+      const key = latestWanted.current;
+      if (key) setLoaded((prev) => new Set([...prev, key]));
+    }, GIVE_UP_MS);
+    return () => clearTimeout(late);
+  }, [holding]);
 
   const onFrame = useCallback(
     (fully: boolean) => {
