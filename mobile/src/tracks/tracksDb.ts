@@ -7,6 +7,7 @@
 // arm the app lock, stay local until explicit sync, and never reach logs,
 // telemetry or crash reports. Logging around this module is state transitions
 // and counts only.
+import type * as SQLite from "expo-sqlite";
 import type {
   CandidateFix,
   FixRejection,
@@ -420,6 +421,23 @@ export type RejectedFix = CandidateFix & {
   segment: number;
 };
 
+// One statement for the whole batch, not one per row: each call into SQLite
+// costs 10 ms or more in the headless recorder, and Android meters its job
+// time. Chunked to stay under SQLite's limit on bound parameters.
+async function insertRows(
+  db: SQLite.SQLiteDatabase,
+  insert: string,
+  rows: SQLite.SQLiteBindValue[][],
+): Promise<void> {
+  for (let i = 0; i < rows.length; i += 1000) {
+    const chunk = rows.slice(i, i + 1000);
+    const placeholders = chunk
+      .map((row) => `(${row.map(() => "?").join(",")})`)
+      .join(",");
+    await db.runAsync(`${insert} VALUES ${placeholders}`, chunk.flat());
+  }
+}
+
 /**
  * Keep the fixes `rejectTrackFix` threw away.
  *
@@ -446,12 +464,12 @@ export async function appendRejectedFixes(
       trackId,
     );
     let seq = (maxRow?.maxSeq ?? -1) + 1;
-    for (const fix of fixes) {
-      await db.runAsync(
-        `INSERT INTO track_point_rejected
-           (trackId, seq, reason, segment, lon, lat, altitudeM, accuracyM,
-            timestampMs, speedMps, headingDeg, altitudeAccuracyM)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    await insertRows(
+      db,
+      `INSERT INTO track_point_rejected
+         (trackId, seq, reason, segment, lon, lat, altitudeM, accuracyM,
+          timestampMs, speedMps, headingDeg, altitudeAccuracyM)`,
+      fixes.map((fix) => [
         trackId,
         seq++,
         fix.reason,
@@ -464,8 +482,8 @@ export async function appendRejectedFixes(
         fix.speedMps ?? null,
         fix.headingDeg ?? null,
         fix.altitudeAccuracyM ?? null,
-      );
-    }
+      ]),
+    );
   });
 }
 
@@ -489,13 +507,13 @@ export async function appendTrackPoints(
       trackId,
     );
     let seq = (maxRow?.maxSeq ?? -1) + 1;
-    for (const p of points) {
-      await db.runAsync(
-        `INSERT INTO track_point
-           (trackId, seq, segment, lon, lat, altitudeM, accuracyM, timestampMs,
-            suppressedCount, stationaryMs, speedMps, headingDeg,
-            altitudeAccuracyM)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    await insertRows(
+      db,
+      `INSERT INTO track_point
+         (trackId, seq, segment, lon, lat, altitudeM, accuracyM, timestampMs,
+          suppressedCount, stationaryMs, speedMps, headingDeg,
+          altitudeAccuracyM)`,
+      points.map((p) => [
         trackId,
         seq++,
         p.segment,
@@ -509,8 +527,8 @@ export async function appendTrackPoints(
         p.speedMps ?? null,
         p.headingDeg ?? null,
         p.altitudeAccuracyM ?? null,
-      );
-    }
+      ]),
+    );
     await db.runAsync(
       "UPDATE track SET pointCount = pointCount + ?, updatedAt = ? WHERE id = ?",
       points.length,
