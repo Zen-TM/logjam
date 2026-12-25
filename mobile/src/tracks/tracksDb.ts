@@ -9,9 +9,8 @@
 // and counts only.
 import type * as SQLite from "expo-sqlite";
 import type {
-  CandidateFix,
-  FixRejection,
   RecordedTrackPoint,
+  RejectedFix,
   TrackClimb,
   TrackStats,
 } from "@logjam/shared";
@@ -421,12 +420,6 @@ export async function lastTrackPoint(
   return rows.length > 0 ? rows[0] : null;
 }
 
-/** A fix the acceptance filter refused, with the reason it gave. */
-export type RejectedFix = CandidateFix & {
-  reason: FixRejection;
-  segment: number;
-};
-
 // One statement for the whole batch, not one per row: each call into SQLite
 // costs 10 ms or more in the headless recorder, and Android meters its job
 // time. Chunked to stay under SQLite's limit on bound parameters.
@@ -447,8 +440,9 @@ async function insertRows(
 /**
  * Keep the fixes `rejectTrackFix` threw away.
  *
- * DIAGNOSTIC ONLY — nothing draws, measures or exports these, and no code path
- * outside this function writes them. That isolation is the point: the accepted
+ * DIAGNOSTIC ONLY — nothing draws or measures these, no file made from the
+ * track holds them, and no code path outside this function writes them. They
+ * leave the phone one way, to the account's own copy (`rejectedFixes.ts`, and its test). That isolation is the point: the accepted
  * series and the filter's reference (`lastTrackPoint`) live in `track_point`
  * and cannot see this table, so a bug here cannot corrupt a recording.
  *
@@ -491,6 +485,55 @@ export async function appendRejectedFixes(
       ]),
     );
   });
+}
+
+/**
+ * Finished recordings whose account file has not had its refused fixes sent
+ * beside it, newest first. A recording that was continued has a new file, so
+ * it is due again.
+ */
+export async function listTracksOwingRejectedFixes(): Promise<
+  { id: string; mediaId: string }[]
+> {
+  const db = await getOfflineDb();
+  return db.getAllAsync<{ id: string; mediaId: string }>(
+    `SELECT id, mediaId FROM track
+     WHERE state = 'done' AND mediaId IS NOT NULL
+       AND rejectedSentFor IS NOT mediaId
+       AND EXISTS (SELECT 1 FROM track_point_rejected WHERE trackId = track.id)
+     ORDER BY endedAt DESC`,
+  );
+}
+
+/** Up to `limit` refused fixes from `fromSeq` on; `seq` is dense from 0. */
+export async function listRejectedFixes(
+  trackId: string,
+  fromSeq: number,
+  limit: number,
+): Promise<RejectedFix[]> {
+  const db = await getOfflineDb();
+  return db.getAllAsync<RejectedFix>(
+    `SELECT reason, segment, lon, lat, altitudeM, accuracyM, timestampMs,
+            speedMps, headingDeg, altitudeAccuracyM
+       FROM track_point_rejected WHERE trackId = ? AND seq >= ?
+       ORDER BY seq LIMIT ?`,
+    trackId,
+    fromSeq,
+    limit,
+  );
+}
+
+/** Note which account file has them. No notify: no screen shows it. */
+export async function markRejectedFixesSent(
+  trackId: string,
+  mediaId: string,
+): Promise<void> {
+  const db = await getOfflineDb();
+  await db.runAsync(
+    "UPDATE track SET rejectedSentFor = ? WHERE id = ?",
+    mediaId,
+    trackId,
+  );
 }
 
 /**

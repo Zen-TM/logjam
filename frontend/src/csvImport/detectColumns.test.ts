@@ -51,6 +51,15 @@ describe("detectColumns", () => {
     expect(result["Party"]).toBe("appendNotes");
   });
 
+  // Mutation that turns it red: testing PARTY_ALIASES before the definitions.
+  it("gives a Party column to the user's own Party field", () => {
+    const result = detectColumns(
+      ["Party"],
+      [{ key: "party", label: "Party", type: "string" }],
+    );
+    expect(result["Party"]).toBe("cf:party");
+  });
+
   // detectFileKind and detectColumns each keep a name and a date alias list.
   // Mutation that turns it red: adding an alias to one list only.
   it.each(["Name", "Place", "Place name", "Location", "Site", "Canyon"])(

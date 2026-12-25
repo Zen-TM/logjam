@@ -29,6 +29,7 @@ import {
   type CandidateFix,
   type RecordedTrackPoint,
   t,
+  type RejectedFix,
 } from "@logjam/shared";
 
 import { randomId } from "../imports/vectorImports";
@@ -54,7 +55,6 @@ import {
   listTrackPoints,
   listTracks,
   updateTrack,
-  type RejectedFix,
   type Track,
 } from "./tracksDb";
 
@@ -296,8 +296,8 @@ async function handleLocationBatch(locations: Location.LocationObject[]) {
     if (rejection !== null) {
       // Kept, not dropped: diagnosing fix quality requires comparing against
       // later fixes, so candidate filters can be tested against the fixes they
-      // judge. Diagnostic only: a separate table nothing draws, measures or
-      // exports (`appendRejectedFixes`).
+      // judge. Diagnostic only: a separate table nothing draws or measures
+      // (`appendRejectedFixes`).
       rejected.push({
         ...fix,
         reason: rejection,

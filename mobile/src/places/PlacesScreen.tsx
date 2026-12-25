@@ -19,6 +19,7 @@ import {
   gradeSystemOfView,
   numericFieldValue,
   pointBox,
+  plural,
   t,
 } from "@logjam/shared";
 import {
@@ -131,7 +132,7 @@ import {
 } from "../ui";
 import { useImportFlow } from "../imports/useImportFlow";
 import { useStoredSort } from "../sortPreference";
-import { deletePlaceLocal } from "../sync/outbox";
+import { deletePlacesLocal } from "../sync/outbox";
 import { TripEditSheet } from "../logs/TripEditSheet";
 import type { OpenPointPicker } from "../map/useMapPick";
 import { PlaceEditSheet } from "./PlaceEditSheet";
@@ -463,18 +464,18 @@ export function PlacesScreen({
       ))
     )
       return;
-    let failures = 0;
-    for (const place of targets) {
-      try {
-        await deletePlaceLocal(place.id);
-      } catch (err) {
-        console.error(err);
-        failures += 1;
-      }
+    try {
+      await deletePlacesLocal(targets.map((place) => place.id));
+    } catch (err) {
+      // All or none: the selection stays, so Delete can be pressed again.
+      console.error(err);
+      fail(
+        plural(count, "Couldn't delete # place.", "Couldn't delete # places."),
+      );
+      return;
     }
     clearSelection();
-    if (failures === 0) info(placeDeleteDone(count));
-    else fail(t`${failures} of ${count} couldn't be deleted.`);
+    info(placeDeleteDone(count));
   }, [selectedItems, clearSelection, fail, info]);
 
   // Every selectable place is one this user OWNS (`isDeletable` above), so a

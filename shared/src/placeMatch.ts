@@ -381,15 +381,21 @@ export function matchPlace(
     scored.push({ candidate, tier, distanceMeters });
   }
 
-  // Rank: exact before typo; within a tier, nearest first. With no coords,
-  // stable input order (sort is stable in modern engines).
+  // Rank: exact before typo; within a tier, nearest first; at one distance (or
+  // with no coords), the place whose own name is the input's. "exact" ignores
+  // type words and parentheticals, so "Box (Corrongooba)" is exact for "Box
+  // Creek Canyon" too.
+  const inputName = norm(input.name).trim();
+  const ownName = (s: ScoredCandidate) =>
+    norm(s.candidate.name).trim() === inputName ? 0 : 1;
   const tierRank = (tier: "exact" | "typo") => (tier === "exact" ? 0 : 1);
   scored.sort((a, b) => {
     const byTier = tierRank(a.tier) - tierRank(b.tier);
     if (byTier !== 0) return byTier;
     const da = a.distanceMeters ?? Number.POSITIVE_INFINITY;
     const db = b.distanceMeters ?? Number.POSITIVE_INFINITY;
-    return da - db;
+    // Not `da - db` alone: Infinity - Infinity is NaN.
+    return (da === db ? 0 : da - db) || ownName(a) - ownName(b);
   });
 
   const ranked = scored.slice(0, TOP_CANDIDATES);

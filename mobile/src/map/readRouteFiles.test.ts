@@ -80,6 +80,19 @@ describe("readRouteFiles", () => {
     expect(status).toEqual({ drawn: 3, unavailable: 0 });
   });
 
+  // Mutation: push the parsed features without their `gap`, and the layer draws
+  // a straight line nobody walked as a recorded one.
+  it("marks the stretch of a recording with no points", async () => {
+    read.mockResolvedValueOnce(
+      `<gpx version="1.1"><trk><trkseg><trkpt lat="-33.700" lon="150.3"><time>2026-01-01T00:00:00Z</time></trkpt><trkpt lat="-33.701" lon="150.3"><time>2026-01-01T00:01:00Z</time></trkpt><trkpt lat="-33.704" lon="150.3"><time>2026-01-01T00:14:00Z</time></trkpt></trkseg></trk></gpx>`,
+    );
+    const [features] = (await run([row("a", "#f00")])).at(-1)!;
+    expect(features.map((f) => f.properties)).toEqual([
+      { routeColor: "#f00", gap: false },
+      { routeColor: "#f00", gap: true },
+    ]);
+  });
+
   // Mutation: cache a file that could not be fetched, and it is never retried.
   it("counts a file it cannot fetch, and asks for it again", async () => {
     const [[, status]] = await run([row("offline")]);
