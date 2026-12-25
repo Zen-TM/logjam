@@ -55,12 +55,18 @@ vi.mock("../offline/networkPolicy", () => ({
 // The flush reports what it left behind; a pass with nothing retrying is the
 // ordinary case and the one these tests are about.
 let flushError: unknown = null;
+const routePasses: boolean[] = [];
 vi.mock("./flush", () => ({
   flushOutbox: () =>
     flushError ? Promise.reject(flushError) : Promise.resolve({ retrying: 0 }),
 }));
 vi.mock("./mediaCache", () => ({
   syncThumbnailCache: () => Promise.resolve(),
+  syncRouteFiles: (asked: boolean) => {
+    routePasses.push(asked);
+    // Never settles: the cycle must not wait for it.
+    return new Promise(() => {});
+  },
 }));
 // The cycle registers any recording that owes a backup before it flushes. Stubbed
 // here for the same reason the media cache is: the real module reaches the
@@ -108,6 +114,7 @@ const {
   getSyncStatus,
   registerSyncTriggers,
   requestSync,
+  syncNow,
 } = await import("./syncEngine");
 
 /** Let the engine's promise chain settle without waiting on real timers. */
@@ -127,6 +134,7 @@ beforeEach(() => {
   serverUserId = "user-1";
   mirrorClears = 0;
   stateWrites.userId = "user-1";
+  routePasses.length = 0;
 });
 
 afterEach(() => {
@@ -370,6 +378,51 @@ describe("persisted user id", () => {
     await settle();
     expect(mirrorClears).toBe(0);
     expect(stateWrites.userId).toBe("user-1");
+    stop();
+  });
+});
+
+describe("route files after a pull", () => {
+  // Mutations: await `syncRouteFiles` in the cycle, and it never reaches idle;
+  // pass `true` for every cycle, or drop the flag in `syncNow`.
+  it("goes idle without waiting for them, and says who asked", async () => {
+    // Earlier tests leave the engine stopped.
+    const stop = registerSyncTriggers();
+    await settle();
+    routePasses.length = 0;
+    await requestSync();
+    expect(getSyncStatus().state).toBe("idle");
+    await syncNow();
+    await requestSync();
+    expect(routePasses).toEqual([false, true, false]);
+    stop();
+  });
+
+  // Mutation: drop the flag's reset where a failed cycle drops its follow-up.
+  it("nor one made while a cycle was failing", async () => {
+    const stop = registerSyncTriggers();
+    await settle();
+    routePasses.length = 0;
+    flushError = new Error("offline");
+    const failing = requestSync();
+    void syncNow();
+    await failing;
+    flushError = null;
+    await requestSync();
+    expect(routePasses).toEqual([false]);
+    stop();
+  });
+
+  // Mutation: clear the flag only once a cycle has pulled.
+  it("does not hand a failed Sync now's say-so to the next cycle", async () => {
+    const stop = registerSyncTriggers();
+    await settle();
+    routePasses.length = 0;
+    flushError = new Error("offline");
+    await syncNow();
+    flushError = null;
+    await requestSync();
+    expect(routePasses).toEqual([false]);
     stop();
   });
 });

@@ -121,8 +121,7 @@ export function RouteOptionsSheet({
   // The places this phone can see, so a shared route can tell a share of its
   // own from one it inherited (assetActions.routeActions says why).
   const places = useMirrorPlaces();
-  const visiblePlaceIds = (places.data ?? []).map((place) => place.id);
-  const actions = route ? routeActions(route, visiblePlaceIds) : null;
+  const actions = route ? routeActions(route, places.data ?? []) : null;
   const viaPlaces = (places.data ?? []).filter((place) =>
     (actions?.sharedViaPlaceIds ?? []).includes(place.id),
   );

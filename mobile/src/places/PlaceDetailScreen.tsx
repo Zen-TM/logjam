@@ -92,6 +92,7 @@ import {
   useMirrorPlaceTypes,
   useMirrorTrips,
 } from "../sync/useSyncQueries";
+import { requestSync } from "../sync/syncEngine";
 import {
   BottomSheet,
   Button,
@@ -304,7 +305,7 @@ export function PlaceDetailScreen({
     resolveForeignField(placeId, item.key, action)
       .then(() => {
         setForeignKey(null);
-        query.refresh();
+        void requestSync();
         notify(
           action === "adopt"
             ? t`“${item.label}” is one of your fields now.`
@@ -563,6 +564,7 @@ export function PlaceDetailScreen({
         />
         <PlaceRouteSlot
           placeId={placeId}
+          placeName={place.name}
           isOwner={isOwner}
           routes={routes.data ?? []}
           attachments={attachments}

@@ -66,7 +66,11 @@ import { listStandaloneMedia, type MirrorMedia } from "../sync/mirrorStore";
 import { listVectorImports, type VectorImport } from "../imports/importsDb";
 import { listTrackPoints, listTracks, type Track } from "../tracks/tracksDb";
 import { recordedTripFile } from "../tracks/attachRecordedTrack";
-import { trackActions, vectorImportActions } from "../saved/assetActions";
+import {
+  remoteTrackActions,
+  trackActions,
+  vectorImportActions,
+} from "../saved/assetActions";
 import {
   recordedTrackSource,
   syncedTrackSource,
@@ -437,6 +441,7 @@ export function AddWaySheet({
   const otherDeviceTracks = trackFiles.filter(
     (file) =>
       !madeHere.has(file.id) &&
+      remoteTrackActions(file).attachToPlace != null &&
       (forTrip || canTakeFile(file.linkedId, placeId)),
   );
 
@@ -737,8 +742,7 @@ export function AddWaySheet({
                               "track",
                               mediaDisplayName(file),
                               async (id, replaces) => {
-                                await linkStandaloneMediaLocal(
-                                  file.id,
+                                await remoteTrackActions(file).attachToPlace!(
                                   id,
                                   replaces,
                                 );

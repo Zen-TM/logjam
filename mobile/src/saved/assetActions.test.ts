@@ -12,8 +12,11 @@ import {
 } from "./assetActions";
 import { WAY_SHARE_VERB } from "@logjam/shared";
 import { updateTrack, type Track } from "../tracks/tracksDb";
-import { renameStandaloneMediaLocal } from "../sync/mediaUpload";
-import type { MirrorRoute } from "../sync/mirrorStore";
+import {
+  linkStandaloneMediaLocal,
+  renameStandaloneMediaLocal,
+} from "../sync/mediaUpload";
+import type { MirrorMedia, MirrorRoute } from "../sync/mirrorStore";
 import type { VectorImport } from "../imports/importsDb";
 import type { GeoPdfImport } from "../geopdf/geoPdfImportsDb";
 
@@ -377,6 +380,27 @@ describe("the share / send-a-copy verb matrix", () => {
     ).toBe(false);
   });
 
+  // Its file is already in the account, so no download and no prepare step.
+  // Mutation: drop `attachToPlace` from `remoteTrackActions`, or its
+  // point-count floor.
+  it("links a recording made elsewhere to a place, if it has a line", async () => {
+    const file = (pointCount: number) =>
+      ({
+        id: "m1",
+        metadata: { pointCount },
+        localDisplayPath: null,
+      }) as unknown as Parameters<typeof remoteTrackActions>[0];
+    const actions = remoteTrackActions(file(2));
+    expect(actions.prepareAttach).toBeUndefined();
+    await actions.attachToPlace?.("p1", "old");
+    expect(linkStandaloneMediaLocal).toHaveBeenCalledExactlyOnceWith(
+      "m1",
+      "p1",
+      "old",
+    );
+    expect(remoteTrackActions(file(1)).attachToPlace).toBeUndefined();
+  });
+
   it("offers setColor on trackActions and updates track color", async () => {
     const { updateTrack } = await import("../tracks/tracksDb");
     const t = {
@@ -395,7 +419,9 @@ describe("the share / send-a-copy verb matrix", () => {
   // a place was shared with them is not — dropping the (nonexistent) share row
   // would 404, and offering it would promise a removal the next pull undoes.
   it("offers Remove on a route shared directly, with no place named", () => {
-    const actions = routeActions(route("shared"), ["c1"]);
+    const actions = routeActions(route("shared"), [
+      { id: "c1", name: "Ranon" },
+    ]);
     expect(actions.removeShare).toBeDefined();
     expect(actions.sharedViaPlaceIds).toBeUndefined();
     expect(actions.removeShare?.confirmTitle).toBe("Remove shared route?");
@@ -404,20 +430,26 @@ describe("the share / send-a-copy verb matrix", () => {
   });
 
   it("points a place-inherited route at its place instead of offering Remove", () => {
-    const actions = routeActions(route("shared", "c1"), ["c1"]);
+    const actions = routeActions(route("shared", "c1"), [
+      { id: "c1", name: "Ranon" },
+    ]);
     expect(actions.removeShare).toBeUndefined();
     expect(actions.sharedViaPlaceIds).toEqual(["c1"]);
   });
 
   it("treats a link to a place the user cannot see as no link at all", () => {
     // The place exists for its owner; this user was given only the route.
-    const actions = routeActions(route("shared", "c9"), ["c1"]);
+    const actions = routeActions(route("shared", "c9"), [
+      { id: "c1", name: "Ranon" },
+    ]);
     expect(actions.removeShare).toBeDefined();
     expect(actions.sharedViaPlaceIds).toBeUndefined();
   });
 
   it("offers neither on an owned route, whatever it is linked to", () => {
-    const actions = routeActions(route("owner", "c1"), ["c1"]);
+    const actions = routeActions(route("owner", "c1"), [
+      { id: "c1", name: "Ranon" },
+    ]);
     expect(actions.removeShare).toBeUndefined();
     expect(actions.sharedViaPlaceIds).toBeUndefined();
   });
@@ -431,7 +463,9 @@ describe("the share / send-a-copy verb matrix", () => {
   });
 
   it("never offers Remove on something the user owns", () => {
-    expect(routeActions(route("owner"), ["c1"]).removeShare).toBeUndefined();
+    expect(
+      routeActions(route("owner"), [{ id: "c1", name: "Ranon" }]).removeShare,
+    ).toBeUndefined();
   });
 
   it("revokes through the one online path, not through the outbox", async () => {
@@ -568,5 +602,47 @@ describe("renaming a recording", () => {
     await trackActions({ id: "t1", mediaId: "m1" } as Track).rename!("Creek");
     expect(updateTrack).toHaveBeenCalledWith("t1", { name: "Creek" });
     expect(renameStandaloneMediaLocal).toHaveBeenCalledWith("m1", "Creek");
+  });
+});
+
+describe("a delete that takes a place's route", () => {
+  const places = [{ id: "c1", name: "Ranon" }];
+  const file = (linkedId: string | null) =>
+    ({
+      id: "m1",
+      displayName: "Creek",
+      filename: "Creek.gpx",
+      linkedType: linkedId ? "place" : null,
+      linkedId,
+      metadata: {},
+    }) as unknown as MirrorMedia;
+  const imported = (linkedPlaceId: string | null) =>
+    ({
+      id: "i1",
+      name: "Creek",
+      sourcePath: null,
+      linkedPlaceId,
+    }) as unknown as VectorImport;
+  const recorded = { ...track(3), mediaId: "m1" } as Track;
+  const bodies = (placeId: string | null, seen = places) => [
+    routeActions(route("owner", placeId), seen).delete?.confirmBody,
+    vectorImportActions(imported(placeId), seen).delete?.confirmBody,
+    remoteTrackActions(file(placeId), undefined, seen).delete?.confirmBody,
+    trackActions(recorded, undefined, seen, [file(placeId)]).delete
+      ?.confirmBody,
+  ];
+
+  // Mutation: drop `withRouteLost` from any one of the four descriptors.
+  it("names the place, for every kind of way", () => {
+    for (const body of bodies("c1")) {
+      expect(body).toMatch(/ Ranon will have no route\.$/);
+    }
+  });
+
+  // Mutation: fall back to a generic noun when the name is not at hand.
+  it("says nothing for a way on no place, or on one this phone cannot see", () => {
+    for (const body of [...bodies(null), ...bodies("c1", [])]) {
+      expect(body).not.toContain("will have no route");
+    }
   });
 });
