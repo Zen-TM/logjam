@@ -77,6 +77,36 @@ describe("parseTrackGeoJSON", () => {
     expect(line?.properties?.placeId).toBe("place-3");
   });
 
+  // Mutation: drop `splitFeatureAtGaps` from `parseTrackGeoJSON`.
+  it("marks the stretch of a recording with no points, colour and ids kept", () => {
+    const recording = `<?xml version="1.0"?>
+<gpx version="1.1" creator="Logjam"><trk><name>Slot</name><trkseg>
+  <trkpt lat="-33.700" lon="150.30"><time>2026-01-01T00:00:00Z</time></trkpt>
+  <trkpt lat="-33.701" lon="150.30"><time>2026-01-01T00:01:00Z</time></trkpt>
+  <trkpt lat="-33.704" lon="150.30"><time>2026-01-01T00:14:00Z</time></trkpt>
+  <trkpt lat="-33.705" lon="150.30"><time>2026-01-01T00:15:00Z</time></trkpt>
+</trkseg></trk></gpx>`;
+    const { features } = parseTrackGeoJSON(recording, "#e6194b", {
+      mediaId: "media-1",
+    });
+    expect(features).toHaveLength(2);
+    expect(features[0]!.properties).not.toHaveProperty("gap");
+    expect(features[1]!.properties).toMatchObject({
+      gap: true,
+      color: "#e6194b",
+      mediaId: "media-1",
+    });
+    expect(features[1]!.geometry).toEqual({
+      type: "MultiLineString",
+      coordinates: [
+        [
+          [150.3, -33.701],
+          [150.3, -33.704],
+        ],
+      ],
+    });
+  });
+
   it("parses a GeoJSON FeatureCollection tagged with colour + mediaId", () => {
     const fc = parseTrackGeoJSON(GEOJSON, "#42d4f4", { mediaId: "media-1" });
     const line = fc.features.find((f) => f.geometry.type === "LineString");
