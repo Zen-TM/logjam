@@ -73,6 +73,7 @@ const plan = {
 const renderItems = () =>
   render(
     <PlanItems
+      pointPick={{ onPickPoint: () => {}, picking: false }}
       plan={plan}
       myUserId="alice"
       onChanged={() => {}}

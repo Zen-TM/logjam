@@ -131,6 +131,7 @@ export default function PlanDetailPanel({
   initialViewing = null,
   onViewingChange,
   onPickPoint,
+  pickingPoint,
   onDrawRoute,
   onBack,
   backLabel = copy.back,
@@ -171,6 +172,7 @@ export default function PlanDetailPanel({
   onPickPoint: (
     onPicked: (latitude: number, longitude: number) => void,
   ) => void;
+  pickingPoint: boolean;
   /** Hand the map to the route tool; a save adds the way to this plan. */
   onDrawRoute: (plan: TripPlanView) => void;
   onBack: () => void;
@@ -698,6 +700,7 @@ export default function PlanDetailPanel({
       <PlanItems
         plan={plan}
         myUserId={myUserId}
+        pointPick={{ onPickPoint, picking: pickingPoint }}
         onChanged={refetch}
         onSaved={onOwnChanged}
         add={itemAdd}
@@ -875,6 +878,7 @@ export default function PlanDetailPanel({
       )}
       {newPlaceAt && (
         <PlanNewPlaceDialog
+          pointPick={{ onPickPoint, picking: pickingPoint }}
           planId={plan.id}
           at={newPlaceAt}
           onSaved={() => {
