@@ -85,16 +85,16 @@ describe("the overlays a fresh install draws", () => {
 });
 
 describe("readTerrainLayers", () => {
-  it("is the contours, slope and any vegetation until the user switches", () => {
+  it("is the contours, hillshade and any vegetation until the user switches", () => {
     storedValue = null;
     expect(readTerrainLayers()).toEqual({
       contours: true,
-      slope: true,
+      slope: false,
       fire: false,
       coverage: false,
       weather: false,
       land: false,
-      hillshade: false,
+      hillshade: true,
       vegetation: true,
     });
   });
@@ -112,7 +112,7 @@ describe("readTerrainLayers", () => {
       coverage: false,
       weather: false,
       land: false,
-      hillshade: false,
+      hillshade: true,
       vegetation: true,
     });
   });
