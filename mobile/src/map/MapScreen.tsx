@@ -89,6 +89,7 @@ import {
   type SnapMode,
   type TrackPass,
   WEATHER_MAP,
+  weatherNextStep,
   weatherPointSource,
   weatherLayer,
   weatherTotalsNow,
@@ -456,10 +457,11 @@ import { WeatherBar } from "./WeatherBar";
 import { WeatherLayers } from "./WeatherLayers";
 import {
   WEATHER_ARROWS_ID,
-  weatherFieldLayerId,
+  WEATHER_FLOOR_ID,
   weatherSource,
 } from "./weatherLayersUtils";
 import { useSettled } from "./useSettled";
+import { useWeatherSwap } from "./useWeatherSwap";
 import { useKeptWeather, useWeatherMap } from "../weatherMap/useWeatherMap";
 import { weatherBarModel, weatherDrawnStep } from "../weatherMap/weatherBar";
 import { mapDataAttribution } from "./mapDataCredits";
@@ -1717,14 +1719,41 @@ export function MapScreen({
         : null,
     [weatherOn, weatherArrows, viewportBbox, camera.zoom],
   );
-  const weatherDrawn = useMemo(() => {
-    if (!weatherOn || !weather.file || weatherSettled === null) return null;
+  const weatherScrub = weatherBar.kind === "ready" ? weatherBar.scrub : null;
+  const weatherFirst = weatherScrub?.first ?? null;
+  const weatherLast = weatherScrub?.last ?? null;
+  // The step rested on, and the one after it, read ahead for Play and Later.
+  const [weatherWanted, weatherNext] = useMemo(() => {
+    if (!weatherOn || !weather.file || weatherSettled === null)
+      return [null, null];
+    const { file, base } = weather;
     const [key, at] = weatherSettled.split("|");
     const layer = key as WeatherLayerKey;
+    const fieldAt = (step: number) => {
+      const source = weatherSource(base, file, layer, step);
+      return source ? { source, layer, step } : null;
+    };
     const step = Number(at);
-    const source = weatherSource(weather.base, weather.file, layer, step);
-    return source ? { source, layer, step } : null;
-  }, [weatherOn, weather.file, weather.base, weatherSettled]);
+    return [
+      fieldAt(step),
+      weatherFirst === null || weatherLast === null
+        ? null
+        : fieldAt(weatherNextStep(step, weatherFirst, weatherLast)),
+    ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    weatherOn,
+    weather.file,
+    weather.base,
+    weatherSettled,
+    weatherFirst,
+    weatherLast,
+  ]);
+  const {
+    shown: weatherDrawn,
+    fields: weatherFields,
+    onFrame: onWeatherFrame,
+  } = useWeatherSwap(weatherWanted, weatherNext);
   const weatherResolved = useMemo(
     () => (weatherDrawn ? [weatherDrawn.source] : []),
     [weatherDrawn],
@@ -5283,10 +5312,7 @@ export function MapScreen({
   const terrainLayerIds: Record<TerrainLayerKey, string[]> = {
     ...terrainGroupLayerIds(terrain),
     weather: weatherDrawn
-      ? [
-          weatherFieldLayerId(weatherDrawn.source.key),
-          ...(weatherArrows ? [WEATHER_ARROWS_ID] : []),
-        ]
+      ? [WEATHER_FLOOR_ID, ...(weatherArrows ? [WEATHER_ARROWS_ID] : [])]
       : [],
   };
   // The Terrain group goes in the basemap's bands: under the vector map's roads
@@ -5410,6 +5436,12 @@ export function MapScreen({
         onRegionIsChanging={handleRegionIsChanging}
         onRegionDidChange={handleRegionDidChange}
         onDidFinishLoadingMap={() => setMapLoaded(true)}
+        onDidFinishRenderingFrame={
+          onWeatherFrame && (() => onWeatherFrame(false))
+        }
+        onDidFinishRenderingFrameFully={
+          onWeatherFrame && (() => onWeatherFrame(true))
+        }
         onPress={handleMapOrArrowPress}
         onLongPress={handleMapLongPress}
       >
@@ -5504,9 +5536,8 @@ export function MapScreen({
         <TerrainGroupLayers group={terrain} beforeIds={groundBefore} />
         {weatherDrawn ? (
           <WeatherLayers
-            source={weatherDrawn.source}
-            layer={weatherDrawn.layer}
-            step={weatherDrawn.step}
+            shown={weatherDrawn}
+            fields={weatherFields}
             wind={weather.wind}
             arrows={weatherArrows}
             view={weatherView}
@@ -5957,6 +5988,7 @@ export function MapScreen({
           <WeatherBar
             model={weatherBar}
             active={sensorsActive}
+            waiting={weatherDrawn?.step !== weatherNowStep}
             onStep={(step) =>
               weather.file && setWeatherPick({ path: weather.file.path, step })
             }

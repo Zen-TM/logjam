@@ -9,6 +9,8 @@ import {
   weatherArrowData,
   weatherFieldLayerId,
   weatherFieldPaint,
+  weatherFields,
+  weatherShownField,
   weatherSource,
 } from "./weatherLayersUtils";
 
@@ -66,6 +68,52 @@ describe("weatherSource", () => {
       weatherSource("https://cdn.example", file, "rainPast72", 0),
     ).toBeNull();
     expect(weatherSource("https://cdn.example", file, "rain", 99)).toBeNull();
+  });
+});
+
+describe("a step change", () => {
+  const field = (layer: "rain" | "wind", step: number) => ({
+    source: weatherSource("https://cdn.example", file, layer, step)!,
+    layer,
+    step,
+  });
+  const none = new Set<string>();
+
+  // Mutation: return `wanted` whatever is loaded, and the map goes blank
+  // between steps while the next one's tiles load.
+  it("keeps the last step until the next has loaded", () => {
+    const [was, now] = [field("rain", 0), field("rain", 1)];
+    expect(weatherShownField(was, now, none)).toBe(was);
+    expect(weatherShownField(was, now, new Set([now.source.key]))).toBe(now);
+  });
+
+  // Mutation: hold across layers, and rain's numbers stay up under the wind
+  // legend; hold past a null, and weather stays after it is switched off.
+  it("never keeps another layer's field, or any once weather is off", () => {
+    const [rain, wind] = [field("rain", 0), field("wind", 0)];
+    expect(weatherShownField(rain, wind, none)).toBe(wind);
+    expect(weatherShownField(rain, null, none)).toBeNull();
+    expect(weatherShownField(null, rain, none)).toBe(rain);
+  });
+
+  // Mutation: list them by role (drop the sort), and a step back swaps two
+  // mounted fields' places, and the one just shown is removed and re-added.
+  it("keeps each field's place when its role changes", () => {
+    const [a, b] = [field("rain", 0), field("rain", 1)];
+    expect(weatherFields(b, a, b)).toEqual([a, b]);
+    expect(weatherFields(a, a, b)).toEqual([a, b]);
+  });
+
+  // Mutation: mount a field twice, and two sources share an id; hide it with
+  // opacity 0, and MapLibre never asks for its tiles; let the opacity fade,
+  // and the map dips between steps.
+  it("mounts each step once, the unseen ones still loading", () => {
+    const [a, b] = [field("rain", 0), field("rain", 1)];
+    expect(weatherFields(a, a, b, null)).toEqual([a, b]);
+    const unseen = weatherFieldPaint("rain", false);
+    expect(unseen["color-relief-opacity"]).toBeGreaterThan(0);
+    expect(unseen["color-relief-opacity"]).toBeLessThan(1 / 255);
+    expect(unseen["color-relief-opacity-transition"].duration).toBe(0);
   });
 });
 
