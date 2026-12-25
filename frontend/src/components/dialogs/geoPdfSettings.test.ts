@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GeoPdfConfig } from "@logjam/shared";
+import { SIX_BASE_ID, type GeoPdfConfig } from "@logjam/shared";
 import { readSettings, settingsOf } from "./geoPdfSettings";
 
 const BASE_LAYERS = ["six-topo", "six-imagery"];
@@ -29,6 +29,12 @@ describe("settingsOf", () => {
     const json = JSON.stringify(settingsOf(config, choice));
     for (const secret of ["Secret", "33.61234", "150.45678", "Camp", "extent"])
       expect(json).not.toContain(secret);
+  });
+
+  // Mutation: take the stored base layer without `storedBasemapId`.
+  it("reads a stored SIX Maps Base Map as NSW Base Map", () => {
+    const stored = { ...settingsOf(config, choice), baseLayer: SIX_BASE_ID };
+    expect(readSettings(stored, ["nsw-base"]).baseLayer).toBe("nsw-base");
   });
 
   it("reads back what it stored", () => {

@@ -74,6 +74,7 @@ export * from "./rangeSelect.js";
 export * from "./mapRegionEstimate.js";
 export * from "./vectorImport.js";
 export * from "./importName.js";
+export * from "./kmz.js";
 export * from "./importSplit.js";
 export * from "./trackStats.js";
 export * from "./trackLine.js";

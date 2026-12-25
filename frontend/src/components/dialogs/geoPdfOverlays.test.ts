@@ -212,10 +212,10 @@ describe("the dialog and the planner", () => {
   // The base each layer is drawn over: imagery takes the contours and no
   // hillshade, and every other sheet the reverse.
   const LAYERS = [
-    { key: "hillshade", member: "heights", baseLayer: "six-base" },
-    { key: "slope", member: "slope", baseLayer: "six-base" },
+    { key: "hillshade", member: "heights", baseLayer: "six-topo" },
+    { key: "slope", member: "slope", baseLayer: "six-topo" },
     { key: "contours", member: "contours", baseLayer: "six-imagery" },
-    { key: "land", member: "land", baseLayer: "six-base" },
+    { key: "land", member: "land", baseLayer: "six-topo" },
   ] as const;
 
   const planned = (

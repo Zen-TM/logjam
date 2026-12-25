@@ -28,6 +28,7 @@ import {
   AppState,
   BackHandler,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -53,7 +54,6 @@ import {
 } from "@maplibre/maplibre-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
-import * as FileSystem from "expo-file-system/legacy";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import * as Location from "expo-location";
 import {
@@ -107,6 +107,7 @@ import {
   searchPinAfter,
   t,
   NSW_STYLE,
+  WAY_IMPORT,
 } from "@logjam/shared";
 import {
   isPlanPin,
@@ -327,6 +328,7 @@ import { GaugeSheet } from "../gauges/GaugeSheet";
 import { GaugesLayer } from "../gauges/GaugesLayer";
 import { GridLayer } from "./GridLayer";
 import { useGauges } from "../gauges/useGauges";
+import type { OpenPointPicker } from "./useMapPick";
 import { PlaceEditSheet } from "../places/PlaceEditSheet";
 import { fillRouteSlot } from "../places/fillRouteSlot";
 import { routeSlotOccupant } from "../places/routeSlot";
@@ -339,17 +341,25 @@ import {
   usePlaceMapFilter,
 } from "../places/placeMapFilter";
 import { updateGeoPdfImport } from "../geopdf/geoPdfImportsDb";
-import { GEOPDF_ERRORS, importGeoPdfFile } from "../geopdf/importPipeline";
+import {
+  GEOPDF_ERRORS,
+  importGeoPdfFile,
+  MAX_GEOPDF_FILE_BYTES,
+} from "../geopdf/importPipeline";
 import { runGeoPdfImport } from "../geopdf/importRunner";
 import { useGeoPdfImports } from "../geopdf/useGeoPdfImports";
 import { misalignedGeoPdfNotice } from "../geopdf/geoPdfMisalignment";
 import { setVectorImportVisible } from "../imports/importsDb";
 import { ImportOptionsSheet } from "../imports/ImportOptionsSheet";
 import {
-  classifyIncomingBytes,
+  cleanDisplayName,
   isFileIntentUrl,
   syntheticNameFor,
 } from "../imports/incomingIntent";
+import { failureLabel, incomingFailureText } from "../imports/failureLabel";
+import { withIncomingFile } from "../imports/stagedFile";
+import { randomId } from "../imports/vectorImports";
+import LogjamPdfRenderer from "../../modules/logjam-pdf-renderer/src/LogjamPdfRendererModule";
 import { useVectorImports } from "../imports/useVectorImports";
 import { useImportFlow } from "../imports/useImportFlow";
 import { updateTrack, type Track, type Waypoint } from "../tracks/tracksDb";
@@ -520,9 +530,10 @@ const FOLLOW_ZOOM = 15;
 const LINE_GRAB_DP = 24;
 
 // A remount (tab switch) re-fires Linking.getInitialURL with the same intent
-// URI — imports must not run twice for one "Open in Logjam".
+// URI — imports must not run twice for one "Open with" or Share.
 const handledIntentUrls = new Set<string>();
 const readingToastOwner = Symbol("reading-file-toast");
+const INCOMING_TOO_LARGE = t`That file is over ${MAX_GEOPDF_FILE_BYTES / 1024 / 1024} MB, the most Logjam GPS can import.`;
 
 /**
  * One-shot compass read, for the moment a mode is ENTERED — as opposed to the
@@ -850,6 +861,7 @@ const LiveCompassStrip = memo(function LiveCompassStrip({
 
 export function MapScreen({
   onOpenPlace,
+  onIncomingFile,
   onImportFile,
   onSaveMapsOffline,
   onPickPoint,
@@ -872,19 +884,20 @@ export function MapScreen({
     center: [number, number];
     zoom: number;
   }) => void;
+  /**
+   * Another app sent a file: bring this screen to the front. A sheet it opens
+   * while covered is invisible and still takes every touch. Guard:
+   * `imports/failureLabel.test.ts`.
+   */
+  onIncomingFile: () => void;
   /** The layers sheet's "Import a file": Saved, with the file picker open. */
   onImportFile?: () => void;
   /**
    * Open the full-screen point picker for the place form, starting on
-   * `from` when the form already holds a coordinate. The answer comes back
-   * through `map/pickedPoint.ts`, collected when this screen regains focus —
-   * the same round trip the Saved tab's form makes.
+   * `from` when the form already holds a coordinate. The form collects the
+   * answer (`map/useMapPick.ts`).
    */
-  onPickPoint: (
-    from: { latitude: number; longitude: number } | null,
-    /** The place being moved, so the picker can leave its pin off. */
-    hidePlaceId?: string,
-  ) => void;
+  onPickPoint: OpenPointPicker;
   // "Show on map" from the Saved tab: fit this bbox once on arrival. `nonce`
   // makes a repeat request for the same asset refocus instead of no-op.
   // Coordinates stay in navigation params + component state — never logged.
@@ -3108,7 +3121,7 @@ export function MapScreen({
   });
   const beginImport = importFlow.begin;
 
-  // "Open in Logjam": ACTION_VIEW / share-sheet delivers a content:// URI.
+  // "Open with" and Share both arrive as ACTION_VIEW with a content:// URI.
   // Kind is sniffed from leading bytes (content URIs carry no reliable name).
   // A GeoPDF goes through the same background runner as every other import
   // surface, so it gets the same progress card in Saved and the same toast; a
@@ -3117,71 +3130,83 @@ export function MapScreen({
     async (url: string | null | undefined) => {
       if (!url || !isFileIntentUrl(url) || handledIntentUrls.has(url)) return;
       handledIntentUrls.add(url);
+      onIncomingFile();
+      // Said from the start: copying a big file in takes seconds too. Taken
+      // back once the import has its own progress, preview or result.
+      const reading: ToastMessage = {
+        text: t`Reading the file…`,
+        tone: "done",
+        informs: true,
+        nonce: Date.now(),
+      };
+      toastQueue.publish({
+        owner: readingToastOwner,
+        message: reading,
+        onDismissed: () => {},
+      });
       try {
-        const headB64 = await FileSystem.readAsStringAsync(url, {
-          encoding: FileSystem.EncodingType.Base64,
-          position: 0,
-          length: 4096,
-        });
-        const head = Uint8Array.from(atob(headB64), (c) => c.charCodeAt(0));
-        const kind = classifyIncomingBytes(head);
-        if (kind === null) {
-          notify(
-            t`Can't open this file. Logjam GPS can import GeoPDF, GPX, KML/KMZ and GeoJSON files.`,
-            "error",
-          );
-          return;
-        }
-        if (kind === "pdf") {
-          // Through the shared background runner, exactly like the Saved tab's
-          // import: a progress card, a toast on the outcome, and Logjam GPS
-          // usable throughout with progress reporting.
-          const outcome = await runGeoPdfImport(
-            t`Shared map`,
-            (onProgress, token) =>
-              importGeoPdfFile(t`Shared map`, url, onProgress, token),
-          );
-          if (outcome?.status === "imported" && outcome.record.bbox) {
-            fitCameraToBbox(outcome.record.bbox);
-          }
-        } else {
-          // Parsing a big file takes seconds: say so until the preview or the
-          // result takes over, then take the toast back.
-          const reading: ToastMessage = {
-            text: t`Reading the file…`,
-            tone: "done",
-            informs: true,
-            nonce: Date.now(),
-          };
-          toastQueue.publish({
-            owner: readingToastOwner,
-            message: reading,
-            onDismissed: () => {},
-          });
-          try {
-            await beginImport(url, syntheticNameFor(kind));
-          } finally {
-            toastQueue.retract(reading);
-          }
-        }
+        // Before the copy: it also refuses our own providers' URIs.
+        const name =
+          Platform.OS === "android"
+            ? cleanDisplayName(await LogjamPdfRenderer.incomingFileName(url))
+            : null;
+        await withIncomingFile(
+          url,
+          {
+            // The kind is unknown until the copy is read: the largest any
+            // import takes. Each import then applies its own cap.
+            maxBytes: MAX_GEOPDF_FILE_BYTES,
+            tooLargeMessage: INCOMING_TOO_LARGE,
+            scratchName: `incoming-${randomId()}`,
+          },
+          async (fileUri, kind) => {
+            if (kind === null) {
+              notify(WAY_IMPORT.unknownOnGps, "error");
+              return;
+            }
+            if (kind === "pdf") {
+              toastQueue.retract(reading);
+              // Through the shared background runner, exactly like the Saved
+              // tab's import: a progress card, a toast on the outcome, and
+              // Logjam GPS usable throughout with progress reporting.
+              const label = name ?? t`Shared map`;
+              const outcome = await runGeoPdfImport(
+                label,
+                (onProgress, token) =>
+                  importGeoPdfFile(label, fileUri, onProgress, token),
+              );
+              if (outcome?.status === "imported" && outcome.record.bbox) {
+                fitCameraToBbox(outcome.record.bbox);
+              }
+            } else {
+              // Parsing a big file takes seconds.
+              await beginImport(fileUri, syntheticNameFor(kind, name));
+            }
+          },
+        );
       } catch (err) {
-        console.error(err);
-        const code = (err as { code?: string }).code;
+        const code = (err as { code?: string } | null)?.code;
+        // Not the error itself: its message can carry the URI and file name.
+        console.error("[incoming]", failureLabel(err));
         notify(
           (code && GEOPDF_ERRORS[code]) ??
-            messageFromError(err, t`Couldn't import that file.`),
+            incomingFailureText(err, INCOMING_TOO_LARGE),
           "error",
         );
+      } finally {
+        toastQueue.retract(reading);
       }
     },
-    [beginImport, fitCameraToBbox, notify],
+    [beginImport, fitCameraToBbox, notify, onIncomingFile],
   );
   const onIncomingUrl = useEffectEvent(handleIncomingUrl);
   useEffect(() => {
     Linking.getInitialURL().then((url) => onIncomingUrl(url));
-    const sub = Linking.addEventListener("url", (event) =>
-      onIncomingUrl(event.url),
-    );
+    // An event is always a new intent, so the same file shared again imports.
+    const sub = Linking.addEventListener("url", (event) => {
+      handledIntentUrls.delete(event.url);
+      onIncomingUrl(event.url);
+    });
     return () => sub.remove();
   }, []);
 
@@ -6244,6 +6269,7 @@ export function MapScreen({
         focusName={namingPlace !== null && editingPlace === null}
         initialCoords={addPlaceAt}
         mapView={viewportBbox}
+        onPickOnMap={onPickPoint}
         onDrawRoute={(placeId) => armPen({ placeId })}
         onClose={() => {
           setAddPlaceAt(null);

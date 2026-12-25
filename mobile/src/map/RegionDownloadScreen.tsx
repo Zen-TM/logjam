@@ -302,7 +302,7 @@ export function RegionDownloadScreen({
 
   // What may be kept on the device, of the ground the frame holds: the
   // `offlineCapable` provider basemaps offered there. Over NSW those are the
-  // three SIX rasters and the NSW vector map, whose CC licences permit redistribution
+  // SIX rasters and the NSW vector map, whose CC licences permit redistribution
   // (operator-verified); the OSM-family sources are NOT, and are absent rather
   // than disabled. Over ground with none, the row is not shown. `protomaps`,
   // our own vector basemap, is not a choice: an area in a region that has a

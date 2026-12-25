@@ -109,7 +109,6 @@ describe("both clients draw the panel's words from the contract", () => {
       ADD_WAY.copy.linkedDone,
       ADD_WAY.copy.failed,
       ADD_WAY.copy.fileDone,
-      ADD_WAY.copy.notRouteFile,
       ADD_WAY.copy.noRoutes,
       ADD_WAY.copy.noRouteMatch,
       ADD_WAY.copy.removalFailed,
@@ -176,6 +175,9 @@ describe("telling a failure", () => {
     );
     expect(wayFailureMessage(new WayRefusedError("Too big."))).toBe("Too big.");
     expect(wayFailureMessage(new Error("x"))).toBe(ADD_WAY.copy.failed);
+    expect(wayFailureMessage(new Error("x"), ADD_WAY.copy.tripFailed)).toBe(
+      ADD_WAY.copy.tripFailed,
+    );
   });
 
   it("is told the same way by both clients", () => {

@@ -5,6 +5,7 @@
 import {
   ITEM_ATTR,
   itemElevationLabel,
+  PLACE_FORM,
   positionWords,
   t,
   TRIP_PLAN_PAGE,
@@ -30,6 +31,7 @@ export function PlanPlaceFields({
   defs,
   set,
   onPickDate,
+  onPickOnMap,
   reference,
   asked = false,
   theirs = () => undefined,
@@ -42,6 +44,8 @@ export function PlanPlaceFields({
   asked?: boolean;
   defs: TripLogCustomFieldDef[];
   set: (next: Record<string, string>) => void;
+  /** Open the map picker: the sheet's, which hides itself for the trip. */
+  onPickOnMap: () => void;
   /** Enter the sheet's date-picker mode for this attribute. */
   onPickDate: (key: string) => void;
   /** The plan's words under a field someone else changed, if any. */
@@ -62,6 +66,12 @@ export function PlanPlaceFields({
         reference={reference}
         showError={asked}
         hint={theirs("position")}
+      />
+      <Button
+        label={PLACE_FORM.copy.selectOnMap}
+        icon="place"
+        variant="outlineAccent"
+        onPress={onPickOnMap}
       />
       <TextField
         label={itemElevationLabel()}
