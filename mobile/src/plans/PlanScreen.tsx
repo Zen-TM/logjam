@@ -76,6 +76,7 @@ import {
 import { useConnectivity } from "../map/connectivity";
 import { NotEnoughSpaceError } from "../offline/freeSpace";
 import { takePickedPoint } from "../map/pickedPoint";
+import type { OpenPointPicker } from "../map/useMapPick";
 import { MediaViewer, type ViewerMedia } from "../media/MediaViewer";
 import { getSyncStateValue, onMirrorChanged } from "../sync/syncDb";
 import {
@@ -285,7 +286,7 @@ export function PlanScreen({
    *  a colour not in `routeColors`. */
   onDrawRoute: (planId: string, routeColors: string[]) => void;
   /** The map's full-screen point picker; the answer is `takePickedPoint`'s. */
-  onPickPoint: () => void;
+  onPickPoint: OpenPointPicker;
   /** The caller left or deleted the plan: back to Plans, saying so. */
   onGone: (message: string) => void;
 }) {
@@ -407,7 +408,7 @@ function PlanPage({
   onShowOnMap: () => void;
   onDownloadMap: (bbox: [number, number, number, number]) => void;
   onDrawRoute: (planId: string, routeColors: string[]) => void;
-  onPickPoint: () => void;
+  onPickPoint: OpenPointPicker;
   onGone: (message: string) => void;
   onLeaving: (leaving: boolean) => void;
   joined?: boolean;
@@ -878,7 +879,7 @@ function Items({
   onInfo: (message: string, tone?: "done" | "error") => void;
   onError: (message: string) => void;
   onDrawRoute: () => void;
-  onPickPoint: () => void;
+  onPickPoint: OpenPointPicker;
 }) {
   const theme = useTheme();
   const [saving, setSaving] = useState<SaveCopyTarget | null>(null);
@@ -939,7 +940,7 @@ function Items({
     copyWay: () => openCopies("ways"),
     newPlace: () => {
       atPicker.current = true;
-      onPickPoint();
+      onPickPoint(null);
     },
     route: onDrawRoute,
     import: importWay,
@@ -973,6 +974,7 @@ function Items({
         planId={plan.id}
         at={newPlaceAt}
         online={online}
+        onPickOnMap={onPickPoint}
         onClose={() => setNewPlaceAt(null)}
         onAdded={() => {
           setNewPlaceAt(null);
@@ -1169,6 +1171,7 @@ function Items({
         me={me}
         archived={plan.archivedAt != null}
         online={online}
+        onPickOnMap={onPickPoint}
         onClose={() => setMenuItem(null)}
         onDownload={(file) =>
           withFile(file, PLAN_DOCUMENTS.downloadFailed, async (uri) => {

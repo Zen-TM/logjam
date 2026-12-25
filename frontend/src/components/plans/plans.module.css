@@ -190,3 +190,10 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+
+.position {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-1);
+}

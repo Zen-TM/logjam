@@ -324,10 +324,19 @@ export function undoResultText(kept: number): string {
   return t`${done} ${stayed}`;
 }
 
-/** The toast line for a finished import. */
-export function importResultText(result: ImportResult): string {
+/** The toast line for a finished import. `fromPlaces`: Ways alone say where
+ *  they went, since the list it started on won't show them. */
+export function importResultText(
+  result: ImportResult,
+  fromPlaces = false,
+): string {
   const ways = result.ways.length;
   const places = result.placeIds.length;
+  if (ways > 0 && places === 0 && result.existing === 0 && fromPlaces) {
+    return ways === 1
+      ? WAY_IMPORT.savedInSaved(result.ways[0].name)
+      : WAY_IMPORT.savedManyInSaved(ways);
+  }
   const added = new Set(result.restores.map((r) => r.placeId)).size;
   if (ways === 1 && places === 0 && result.existing === 0) {
     return WAY_IMPORT.saved(result.ways[0].name);

@@ -4,8 +4,8 @@
 // `PlaceEditSheet` and `TripEditSheet`, so the two cannot drift.
 //
 // A system picker cannot run under an open sheet (DESIGN.md §4), so while one
-// of the pickers is up the form steps out of the way, state intact, like the
-// map picker's `resuming` round trip. Nothing is queued until the form saves
+// of the pickers is up the form steps out of the way, state intact, like its
+// trip to the map picker (`map/useMapPick.ts`). Nothing is queued until the form saves
 // (`stagedPlaceMedia.ts`), so cancelling leaves nothing behind but the picked
 // files, which `reset` and `cancel` delete.
 import { useState, type ReactNode } from "react";

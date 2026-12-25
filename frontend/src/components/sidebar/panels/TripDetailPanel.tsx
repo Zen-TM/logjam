@@ -60,6 +60,7 @@ import {
   StatusPill,
   type MenuEntry,
 } from "../../../ui";
+import { useTripRoute } from "../showOnMap";
 import classes from "./TripDetailPanel.module.css";
 
 function TripDetailPanel({
@@ -109,6 +110,7 @@ function TripDetailPanel({
   const [media, setMedia] = useState<MediaItem[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
   const toast = useToast();
+  const tripRoute = useTripRoute();
 
   // The trip's media, with fresh presigned URLs: the row this page was opened
   // from comes from a list that does not carry any.
@@ -149,6 +151,15 @@ function TripDetailPanel({
     onRefetchTripLogs();
     onQuotaChanged();
   }
+
+  // A route deleted here or in the form leaves the map with it.
+  useEffect(() => {
+    if (tripLogId && !mediaLoading)
+      tripRoute?.keepOnly(
+        tripLogId,
+        media.map((m) => m.id),
+      );
+  }, [tripLogId, mediaLoading, media]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [addingWay, setAddingWay] = useState(false);
   const [wayBusy, setWayBusy] = useState(false);
@@ -359,6 +370,9 @@ function TripDetailPanel({
           <MediaGallery
             media={media}
             variant="tracks"
+            onShowTrack={
+              tripRoute ? (file) => tripRoute.draw(trip.id, file) : undefined
+            }
             canDelete={canManageMedia}
             onDeleted={handleMediaDeleted}
             emptyText={copy.routesEmpty}

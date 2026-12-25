@@ -6,13 +6,15 @@
 // Waypoints sent to Places that look like Places the user already has swap the
 // sheet to a short review, never a second sheet (mobile/DESIGN.md §4).
 //
-// Used by the Saved screen's picker and the share sheet's "Open in Logjam".
+// Used by the pickers on Saved and Places and the share sheet's "Open in
+// Logjam". The pickers take any file: a GeoPDF goes to its own runner.
 // Attaching a file to a Place, a received file and a plan import never open it:
 // they stay one Way (`importVectorSource`).
 //
 // PRIVACY: names and coordinates are the user's own. Nothing here logs one.
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
+import * as FileSystem from "expo-file-system/legacy";
 import {
   abandonConfirm,
   chooseImport,
@@ -35,6 +37,8 @@ import {
   IMPORT_PREVIEW,
 } from "@logjam/shared";
 
+import { importGeoPdfFile } from "../geopdf/importPipeline";
+import { isGeoPdfImportRunning, runGeoPdfImport } from "../geopdf/importRunner";
 import { makeStyles, muted, spacing } from "../theme";
 import { placeTypeGlyph } from "../places/placeTypeIcon";
 import { usePlaceTypeForm } from "../places/PlaceTypesEditor";
@@ -65,7 +69,12 @@ import {
   type ReviewChoice,
 } from "./saveImport";
 import type { VectorImport } from "./importsDb";
-import { readImportPreview, type ImportPreview } from "./vectorImports";
+import { routePickedFile } from "./pickedRoute";
+import {
+  pickVectorFile,
+  readImportPreview,
+  type ImportPreview,
+} from "./vectorImports";
 
 type Mode = "choose" | "newType" | "review";
 
@@ -88,15 +97,25 @@ export function useImportFlow({
   report,
   open,
   onSaved,
+  fromPlaces = false,
 }: {
   /** The screen's toast. */
   report: (text: string, tone: "done" | "error", action?: ToastAction) => void;
   /** Offered after an import that made only Ways, to show the first on the map. */
   open?: (record: VectorImport) => void;
   onSaved?: (result: ImportResult) => void;
+  /** Points start as Places, and Ways say they are in Saved. */
+  fromPlaces?: boolean;
 }): {
   /** Read the picked file, then import it or open the preview. Throws what the parser throws. */
   begin: (uri: string, name: string) => Promise<void>;
+  /**
+   * Pick any file and send it where its contents say. Answers where it went,
+   * null when nothing was imported or a pick is already under way. `onVector`
+   * runs before a vector file is parsed, which can take seconds. Throws what
+   * `begin` throws.
+   */
+  pick: (onVector?: () => void) => Promise<"geoPdf" | "vector" | null>;
   sheet: ReactNode;
 } {
   const styles = useStyles();
@@ -123,10 +142,10 @@ export function useImportFlow({
       } else if (open && first) {
         action = { label: t`Open`, onPress: () => open(first) };
       }
-      report(importResultText(result), "done", action);
+      report(importResultText(result, fromPlaces), "done", action);
       onSaved?.(result);
     },
-    [onSaved, open, report],
+    [fromPlaces, onSaved, open, report],
   );
 
   // The import that owns the sheet (or is being read), null when none does.
@@ -148,7 +167,7 @@ export function useImportFlow({
       try {
         const preview = await readImportPreview(uri, name);
         const options = importOptions(preview.contents);
-        const choice = defaultImportChoice(options);
+        const choice = defaultImportChoice(options, fromPlaces);
         if (!needsImportChoice(preview.contents)) {
           const plan = planImport(preview.contents, choice, preview.baseName);
           const result = await saveImport({
@@ -179,7 +198,53 @@ export function useImportFlow({
         throw err;
       }
     },
-    [announce, live, report],
+    [announce, fromPlaces, live, report],
+  );
+
+  // Held from the tap until the file is read: the OS picker rejects a second
+  // call, and a second picker would open over a file still being parsed.
+  const picking = useRef(false);
+  const pick = useCallback(
+    async (onVector?: () => void) => {
+      if (picking.current) return null;
+      picking.current = true;
+      try {
+        const asset = await pickVectorFile();
+        if (!asset) return null;
+        // The head only: a GeoPDF is too big to read into JS (ADR 0008).
+        const head = await FileSystem.readAsStringAsync(asset.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+          position: 0,
+          length: 4096,
+        });
+        const route = routePickedFile(
+          asset.name,
+          Uint8Array.from(atob(head), (c) => c.charCodeAt(0)),
+        );
+        if (route.to === "csv" || route.to === "unknown") {
+          report(
+            route.to === "csv" ? WAY_IMPORT.csvOnWeb : WAY_IMPORT.unknownOnGps,
+            "error",
+          );
+          return null;
+        }
+        if (route.to === "geoPdf") {
+          // Read first: a second import is refused, with its own toast.
+          const refused = isGeoPdfImportRunning();
+          // Not awaited: it runs in the background and toasts its own outcome.
+          void runGeoPdfImport("GeoPDF", (onProgress, token) =>
+            importGeoPdfFile(asset.name, asset.uri, onProgress, token),
+          );
+          return refused ? null : "geoPdf";
+        }
+        onVector?.();
+        await begin(asset.uri, route.name);
+        return "vector";
+      } finally {
+        picking.current = false;
+      }
+    },
+    [begin, report],
   );
 
   /** `id` names the import a late answer belongs to: another one's is left alone. */
@@ -196,7 +261,7 @@ export function useImportFlow({
     onAdded: (type) => update({ placeTypeId: type.id, mode: "choose" }),
   });
 
-  if (!session) return { begin, sheet: closedSheet };
+  if (!session) return { begin, pick, sheet: closedSheet };
   const { preview, options, choice, mode, saving } = session;
 
   const plan = planImport(preview.contents, choice, preview.baseName);
@@ -403,6 +468,7 @@ export function useImportFlow({
 
   return {
     begin,
+    pick,
     sheet: (
       <BottomSheet
         visible

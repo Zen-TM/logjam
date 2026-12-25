@@ -23,6 +23,7 @@ import {
   addWayImportSubtitle,
   replacedUploadId,
   routeMoveConfirm,
+  withRouteLost,
   routeSlotDisplaceConfirm,
 } from "./addWay.js";
 import { contractSectionKeys } from "./types.js";
@@ -288,5 +289,16 @@ describe("moving a file from one place to another", () => {
       ...alone,
       confirmBody: `${alone.confirmBody} Claustral will have no route.`,
     });
+  });
+});
+
+describe("a delete of a place's route", () => {
+  // Mutation: append the sentence when no name is at hand.
+  it("adds the sentence only where the place can be named", () => {
+    expect(withRouteLost("Gone.", "Ranon")).toBe(
+      "Gone. Ranon will have no route.",
+    );
+    expect(withRouteLost("Gone.", undefined)).toBe("Gone.");
+    expect(withRouteLost("Gone.", "")).toBe("Gone.");
   });
 });

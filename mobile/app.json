@@ -59,6 +59,51 @@
             },
             {
               "mimeType": "application/geo+json"
+            },
+            {
+              "mimeType": "application/json"
+            },
+            {
+              "mimeType": "application/xml"
+            },
+            {
+              "mimeType": "text/xml"
+            },
+            {
+              "mimeType": "application/octet-stream"
+            }
+          ]
+        },
+        {
+          "action": "SEND",
+          "category": ["DEFAULT"],
+          "data": [
+            {
+              "mimeType": "application/pdf"
+            },
+            {
+              "mimeType": "application/gpx+xml"
+            },
+            {
+              "mimeType": "application/vnd.google-earth.kml+xml"
+            },
+            {
+              "mimeType": "application/vnd.google-earth.kmz"
+            },
+            {
+              "mimeType": "application/geo+json"
+            },
+            {
+              "mimeType": "application/json"
+            },
+            {
+              "mimeType": "application/xml"
+            },
+            {
+              "mimeType": "text/xml"
+            },
+            {
+              "mimeType": "application/octet-stream"
             }
           ]
         }
