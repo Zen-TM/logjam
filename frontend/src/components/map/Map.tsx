@@ -122,6 +122,7 @@ import {
 import {
   arrowSegmentFeatures,
   DRAFT_LINE,
+  TRACK_GAP_DASH,
   draftAnchorIndices,
   draftPoints,
   fetchSnapLines,
@@ -1369,12 +1370,35 @@ function Map({
         id: "place-tracks-lines",
         type: "line",
         source: "place-tracks",
+        filter: ["!", ["to-boolean", ["get", "gap"]]],
         layout: {
           visibility: "none",
           "line-cap": "round",
           "line-join": "round",
         },
         paint: {
+          "line-color": [
+            "coalesce",
+            ["get", "color"],
+            readCssVar("--color-accent", "#3b82f6"),
+          ],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
+          "line-opacity": dimmed(0.9),
+        },
+      });
+      // No points here though the phone moved (shared trackGaps.ts).
+      map.addLayer({
+        id: "place-tracks-gaps",
+        type: "line",
+        source: "place-tracks",
+        filter: ["to-boolean", ["get", "gap"]],
+        layout: {
+          visibility: "none",
+          "line-cap": "round",
+          "line-join": "round",
+        },
+        paint: {
+          "line-dasharray": [...TRACK_GAP_DASH],
           "line-color": [
             "coalesce",
             ["get", "color"],
@@ -1406,8 +1430,26 @@ function Map({
         id: "standalone-tracks-lines",
         type: "line",
         source: "standalone-tracks",
+        filter: ["!", ["to-boolean", ["get", "gap"]]],
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
+          "line-color": [
+            "coalesce",
+            ["get", "color"],
+            readCssVar("--color-accent", "#3b82f6"),
+          ],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
+          "line-opacity": dimmed(0.9),
+        },
+      });
+      map.addLayer({
+        id: "standalone-tracks-gaps",
+        type: "line",
+        source: "standalone-tracks",
+        filter: ["to-boolean", ["get", "gap"]],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-dasharray": [...TRACK_GAP_DASH],
           "line-color": [
             "coalesce",
             ["get", "color"],
@@ -1428,8 +1470,26 @@ function Map({
         id: "route-file-lines",
         type: "line",
         source: "route-file",
+        filter: ["!", ["to-boolean", ["get", "gap"]]],
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
+          "line-color": [
+            "coalesce",
+            ["get", "color"],
+            readCssVar("--color-accent", "#3b82f6"),
+          ],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
+          "line-opacity": 0.9,
+        },
+      });
+      map.addLayer({
+        id: "route-file-gaps",
+        type: "line",
+        source: "route-file",
+        filter: ["to-boolean", ["get", "gap"]],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-dasharray": [...TRACK_GAP_DASH],
           "line-color": [
             "coalesce",
             ["get", "color"],
@@ -2362,11 +2422,13 @@ function Map({
     for (const id of [
       "place-tracks-hit",
       "place-tracks-lines",
+      "place-tracks-gaps",
       "routes-hit",
       "routes-lines",
       "routes-direction",
       "standalone-tracks-hit",
       "standalone-tracks-lines",
+      "standalone-tracks-gaps",
     ]) {
       mapRef.current.setLayoutProperty(
         id,
