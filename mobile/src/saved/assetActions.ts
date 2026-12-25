@@ -91,6 +91,7 @@ import {
   ensureRecordingFile,
   linkRecordingToPlace,
 } from "../tracks/trackBackup";
+import { exportRecordingFile } from "../tracks/recordingFile";
 import { bboxOfPoints, type Bbox } from "./bboxOfPoints";
 // Narrow imports rather than the namespace: this module is pure descriptors
 // and the only filesystem work in it is the track scratch file below.
@@ -201,6 +202,8 @@ export type AssetActions = {
      * "from device" wording; `assetActions.test.ts` holds each descriptor's.
      */
     synced: boolean;
+    /** The place left without a route, for a confirm that covers several. */
+    routeOf?: string;
     run: () => Promise<unknown>;
   };
   /**
@@ -326,6 +329,16 @@ export function geoPdfActions(geoPdf: GeoPdfImport): AssetActions {
   };
 }
 
+/** A delete's body and the place it names, from one lookup. */
+function losingRouteOf(
+  body: string,
+  places: SeenPlaces | undefined,
+  placeId: string | null | undefined,
+): { confirmBody: string; routeOf?: string } {
+  const routeOf = placeNameOf(places, placeId);
+  return { confirmBody: withRouteLost(body, routeOf), routeOf };
+}
+
 /** Extension of the file the user picked, or null on a row with no original. */
 function sourceFormatOf(
   imported: VectorImport,
@@ -420,9 +433,10 @@ export function vectorImportActions(
       // Imports sync across devices, so deletion removes the file from the
       // account and therefore from every device.
       synced: true,
-      confirmBody: withRouteLost(
+      ...losingRouteOf(
         t`This deletes the file from your account, so it goes from Logjam Web and your other devices too.`,
-        placeNameOf(places, imported.linkedPlaceId),
+        places,
+        imported.linkedPlaceId,
       ),
       run: () => deleteVectorImport(imported.id),
     },
@@ -431,12 +445,8 @@ export function vectorImportActions(
 
 /**
  * A recording made on ANOTHER device: a standalone media row with no local
- * track behind it, so there are no points here to fly to, resume, or export.
- *
- * A deliberately thin descriptor. Everything a recording can do on the phone
- * that made it needs its point series, and downloading a GPX to rebuild one is
- * a feature nobody has asked for — what this row is for is knowing the trip is
- * safe, being able to name it, and being able to get rid of it.
+ * track behind it. What needs its points reads them from the file
+ * (`tracks/recordingFile.ts`); resuming it needs the phone that made it.
  */
 export function remoteTrackActions(
   file: MirrorMedia,
@@ -451,6 +461,11 @@ export function remoteTrackActions(
     locatable: bbox !== null,
     resolveBbox: async () => bbox,
     rename: (name) => renameStandaloneMediaLocal(file.id, name),
+    setColor: (color) => recolourStandaloneMediaLocal(file.id, color),
+    exports: (["gpx", "kml"] as const).map((format) => ({
+      title: wayVerbLabel(format === "gpx" ? "exportGpx" : "exportKml", "gps"),
+      run: () => exportRecordingFile(file, mediaDisplayName(file), format),
+    })),
     // The file is already in the account, so linking needs no download. The
     // same floor as a recording made here (`trackActions`).
     ...(pointCount === undefined || pointCount >= MIN_ROUTE_POINTS
@@ -473,11 +488,10 @@ export function remoteTrackActions(
     delete: {
       confirmTitle: t`Delete ${mediaDisplayName(file)}?`,
       synced: true,
-      confirmBody: withRouteLost(
+      ...losingRouteOf(
         t`This deletes it from your account, so it goes from Logjam Web and the phone that recorded it too.`,
-        file.linkedType === "place"
-          ? placeNameOf(places, file.linkedId)
-          : undefined,
+        places,
+        file.linkedType === "place" ? file.linkedId : null,
       ),
       run: () => deleteMediaLocal(file),
     },
@@ -546,9 +560,10 @@ export function routeActions(
           delete: {
             confirmTitle: t`Delete ${route.name}?`,
             synced: true,
-            confirmBody: withRouteLost(
+            ...losingRouteOf(
               t`The route is removed from every device on your account. This can't be undone.`,
-              placeNameOf(places, route.placeId),
+              places,
+              route.placeId,
             ),
             run: () => deleteRouteLocal(route.id),
           },
@@ -657,11 +672,10 @@ export function trackActions(
       // A finished recording is backed up to the account as a file; leaving
       // the backup behind would put the same trip straight back in this list as a
       // recorded-elsewhere row, which reads as the delete having failed.
-      confirmBody: withRouteLost(
+      ...losingRouteOf(
         t`The recorded points and the copy in your account are both deleted, so it goes from Logjam Web and your other devices too. This can't be undone.`,
-        backup?.linkedType === "place"
-          ? placeNameOf(places, backup.linkedId)
-          : undefined,
+        places,
+        backup?.linkedType === "place" ? backup.linkedId : null,
       ),
       run: () => deleteRecordedTrack(track),
     },
