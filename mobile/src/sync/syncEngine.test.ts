@@ -398,6 +398,21 @@ describe("route files after a pull", () => {
     stop();
   });
 
+  // Mutation: drop the flag's reset where a failed cycle drops its follow-up.
+  it("nor one made while a cycle was failing", async () => {
+    const stop = registerSyncTriggers();
+    await settle();
+    routePasses.length = 0;
+    flushError = new Error("offline");
+    const failing = requestSync();
+    void syncNow();
+    await failing;
+    flushError = null;
+    await requestSync();
+    expect(routePasses).toEqual([false]);
+    stop();
+  });
+
   // Mutation: clear the flag only once a cycle has pulled.
   it("does not hand a failed Sync now's say-so to the next cycle", async () => {
     const stop = registerSyncTriggers();

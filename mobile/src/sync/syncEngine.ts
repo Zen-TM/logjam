@@ -274,6 +274,7 @@ export function requestSync(): Promise<void> {
       }
     } catch (err) {
       followUpRequested = false;
+      askedByUser = false;
       if (err instanceof SyncApplyError) {
         // Nothing about waiting changes the outcome, so do not schedule a
         // retry the user is then told about. The recovery is a fresh mirror
