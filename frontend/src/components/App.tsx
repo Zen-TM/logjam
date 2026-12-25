@@ -1304,22 +1304,22 @@ function App() {
     importRunning: wayImportRunning,
     importFromPlaces,
   } = useWayImport(
-      () => {
+    () => {
       setImportedFromOnboarding(false);
-        refetchStandaloneFiles();
-        refetchCurrentUser();
-      },
-      undefined,
-      {
-        placeTypes,
-        onPlaceTypesChange: setPlaceTypes,
-        placeDefs: placeCustomFieldDefs,
-        onPlaceDefsChange: setPlaceCustomFieldDefs,
-        uiPreferences: currentUser?.uiPreferences,
-        onWaypoints: (places, placeTypeId, wayIds) =>
-          setWaypointImport({ places, placeTypeId, wayIds }),
-      },
-    );
+      refetchStandaloneFiles();
+      refetchCurrentUser();
+    },
+    undefined,
+    {
+      placeTypes,
+      onPlaceTypesChange: setPlaceTypes,
+      placeDefs: placeCustomFieldDefs,
+      onPlaceDefsChange: setPlaceCustomFieldDefs,
+      uiPreferences: currentUser?.uiPreferences,
+      onWaypoints: (places, placeTypeId, wayIds) =>
+        setWaypointImport({ places, placeTypeId, wayIds }),
+    },
+  );
 
   // Surface background data-load errors as toasts. A failure the open panel
   // says in place (Places and Trips on a first load, Settings and Account for
@@ -2658,8 +2658,8 @@ function App() {
                 onAddPlace={() => setShowAdd(true)}
                 onOpenUnifiedImport={() => setShowUnifiedImport(true)}
                 onImportWay={openWayImportPicker}
-              onImportFile={importWayFile}
-              importRunning={wayImportRunning}
+                onImportFile={importWayFile}
+                importRunning={wayImportRunning}
                 onSharePlaces={(ids) => openSelection(ids, "share")}
                 onExportPlaces={(ids) => openSelection(ids, "export")}
                 onMakeMap={makeMap}
