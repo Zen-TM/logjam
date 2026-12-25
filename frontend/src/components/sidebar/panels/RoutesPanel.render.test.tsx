@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WAY_IMPORT } from "@logjam/shared";
 import RoutesPanel from "./RoutesPanel";
+import type { ComponentProps } from "react";
 
 vi.mock("../../feedback/ToastProvider", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
@@ -26,7 +27,16 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-const draw = () => {
+const triggerDownload = vi.hoisted(() => vi.fn());
+vi.mock("../../../download", () => ({ triggerDownload }));
+vi.mock("../../../placeUtils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../placeUtils")>()),
+  getMediaDownloadUrls: async () => ({
+    items: [{ displayUrl: "https://example.com/m1" }],
+  }),
+}));
+
+const draw = (props: Partial<ComponentProps<typeof RoutesPanel>> = {}) => {
   const onImportWay = vi.fn();
   render(
     <RoutesPanel
@@ -44,6 +54,7 @@ const draw = () => {
       onImportWay={onImportWay}
       onOpenWay={() => {}}
       onOpenPlace={() => {}}
+      {...props}
     />,
   );
   return onImportWay;
@@ -65,5 +76,35 @@ describe("the Ways list's import", () => {
     expect(screen.queryByText(/CSV/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: WAY_IMPORT.file }));
     expect(onImportWay).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a row's Download", () => {
+  // Mutation: drop the "download" case from the row's verbs, so it falls
+  // through to opening the way's page.
+  it("downloads the file without opening the way", async () => {
+    const onOpenWay = vi.fn();
+    draw({
+      onOpenWay,
+      standaloneFiles: [
+        {
+          id: "m1",
+          filename: "walk.gpx",
+          displayName: "Walk",
+          origin: "track",
+          metadata: {},
+          linkedPlaceId: null,
+        } as never,
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Actions for/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Download" }));
+    await vi.waitFor(() =>
+      expect(triggerDownload).toHaveBeenCalledExactlyOnceWith(
+        "https://example.com/m1",
+        expect.stringContaining("Walk"),
+      ),
+    );
+    expect(onOpenWay).not.toHaveBeenCalled();
   });
 });
