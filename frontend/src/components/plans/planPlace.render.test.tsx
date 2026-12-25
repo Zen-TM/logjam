@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -102,6 +103,7 @@ describe("a plan's place on Logjam Web", () => {
     cleanup();
     render(
       <PlanItemEditDialog
+        pointPick={{ onPickPoint: () => {}, picking: false }}
         planId="p1"
         opened={withSetAside as TripPlanItem}
         item={withSetAside as TripPlanItem}
@@ -119,6 +121,7 @@ describe("a plan's place on Logjam Web", () => {
   it("edits its details, each compared with what is stored", async () => {
     render(
       <PlanItemEditDialog
+        pointPick={{ onPickPoint: () => {}, picking: false }}
         planId="p1"
         opened={place as TripPlanItem}
         item={place as TripPlanItem}
@@ -141,6 +144,42 @@ describe("a plan's place on Logjam Web", () => {
         to: ["The Claustral", "Claustral Canyon"],
       },
       elevation: { from: 640, to: 700 },
+    });
+  });
+});
+
+describe("re-picking a plan place on the map", () => {
+  // Mutation: drop the button from PlanPlaceFields, or keep the dialog open
+  // while picking, so it covers the map it asks to be clicked.
+  it("hides the form, takes the point and saves it", async () => {
+    let picked: ((lat: number, lng: number) => void) | undefined;
+    const onPickPoint = vi.fn((onPicked) => {
+      picked = onPicked;
+    });
+    const dialog = (picking: boolean) => (
+      <PlanItemEditDialog
+        planId="p1"
+        opened={place as TripPlanItem}
+        item={place as TripPlanItem}
+        pointPick={{ onPickPoint, picking }}
+        onSaved={() => {}}
+        onStale={() => {}}
+        onClose={() => {}}
+      />
+    );
+    const { rerender } = render(dialog(false));
+    fireEvent.click(screen.getByRole("button", { name: "Select on map" }));
+    rerender(dialog(true));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => picked!(-33.6, 150.3));
+    rerender(dialog(false));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patchPlanItem).toHaveBeenCalled());
+    expect(patchPlanItem).toHaveBeenCalledWith("p1", "place", "pl1", {
+      position: {
+        from: { latitude: -33.5, longitude: 150.25 },
+        to: { latitude: -33.6, longitude: 150.3 },
+      },
     });
   });
 });

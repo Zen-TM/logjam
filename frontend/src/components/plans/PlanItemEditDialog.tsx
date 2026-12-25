@@ -41,7 +41,7 @@ import { ApiError } from "../../errors/ApiError";
 import { patchPlanItem } from "../../plansApi";
 import SourceFields from "../dialogs/SourceFields";
 import { wayNameError } from "../sidebar/panels/waysModel";
-import PlanPlaceFields from "./PlanPlaceFields";
+import PlanPlaceFields, { type PointPick } from "./PlanPlaceFields";
 import { placeDetailsInvalid } from "./placeDetailsInvalid";
 import classes from "./plans.module.css";
 
@@ -54,7 +54,9 @@ export default function PlanItemEditDialog({
   onSaved,
   onStale,
   onClose,
+  pointPick,
 }: {
+  pointPick: PointPick;
   planId: string;
   /** The item as the form opened on it. */
   opened: TripPlanItem;
@@ -145,7 +147,7 @@ export default function PlanItemEditDialog({
   return (
     <>
       <Dialog
-        open
+        open={!pointPick.picking}
         title={
           place
             ? copy.itemEditPlace
@@ -201,6 +203,7 @@ export default function PlanItemEditDialog({
                 asked={asked}
                 set={set}
                 reference={reference}
+                onPickPoint={pointPick.onPickPoint}
                 theirsHint={theirsHint}
               />
               <SourceFields

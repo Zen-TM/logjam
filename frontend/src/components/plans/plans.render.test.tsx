@@ -246,6 +246,7 @@ function renderPanel(
 ) {
   return render(
     <PlanDetailPanel
+      pickingPoint={false}
       view={plan}
       error={null}
       refetch={() => {}}
@@ -695,6 +696,7 @@ describe("a plan's page ends its views with their add buttons", () => {
     vi.mocked(addPlanItem).mockClear();
     render(
       <PlanNewPlaceDialog
+        pointPick={{ onPickPoint: () => {}, picking: false }}
         planId="p1"
         at={{ latitude: -33.5, longitude: 150.25 }}
         onSaved={() => {}}
@@ -1159,6 +1161,7 @@ describe("an item's edit over someone else's change", () => {
     } as unknown as TripPlanItem;
     const view = (now: TripPlanItem) => (
       <PlanItemEditDialog
+        pointPick={{ onPickPoint: () => {}, picking: false }}
         planId="p1"
         opened={stored}
         item={now}
@@ -1190,6 +1193,7 @@ describe("an item's edit refused", () => {
   } as TripPlanItem;
   const view = (onStale = () => {}) => (
     <PlanItemEditDialog
+      pointPick={{ onPickPoint: () => {}, picking: false }}
       planId="p1"
       opened={way}
       item={way}

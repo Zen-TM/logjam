@@ -24,7 +24,7 @@ import { messageFromError } from "../../errors/messageFromError";
 import { addPlanItem } from "../../plansApi";
 import { placeTypeLucideIcon } from "../sidebar/panels/placeTypeIcon";
 import SourceFields from "../dialogs/SourceFields";
-import PlanPlaceFields from "./PlanPlaceFields";
+import PlanPlaceFields, { type PointPick } from "./PlanPlaceFields";
 import { placeDetailsInvalid } from "./placeDetailsInvalid";
 import classes from "./plans.module.css";
 
@@ -35,7 +35,9 @@ export default function PlanNewPlaceDialog({
   at,
   onSaved,
   onClose,
+  pointPick,
 }: {
+  pointPick: PointPick;
   planId: string;
   /** The point picked on the map. */
   at: { latitude: number; longitude: number };
@@ -86,7 +88,7 @@ export default function PlanNewPlaceDialog({
 
   return (
     <Dialog
-      open
+      open={!pointPick.picking}
       title={copy.itemNewPlace}
       size="large"
       onClose={onClose}
@@ -139,6 +141,7 @@ export default function PlanNewPlaceDialog({
           asked={asked}
           set={set}
           reference={reference}
+          onPickPoint={pointPick.onPickPoint}
         />
         <SourceFields
           rows={wordSources(values)}

@@ -2585,6 +2585,7 @@ function App() {
                       initialViewing={planViewing}
                       onViewingChange={setPlanViewing}
                       onPickPoint={startPickingCoords}
+                      pickingPoint={pickingCoords}
                       onDrawRoute={startDrawingRouteForPlan}
                       backLabel={backLabel}
                       onBack={() => {
