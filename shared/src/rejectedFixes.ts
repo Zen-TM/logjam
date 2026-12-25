@@ -22,8 +22,8 @@ export const REJECTED_FIXES_PER_BATCH = 2000;
 export const REJECTED_FIX_BATCHES_MAX = 25;
 /**
  * Fixes kept per account, the newest recordings' first: about 70 long days at
- * the Detailed rate. It bounds what the owner's data export holds in memory at
- * once, on an API container of 384 MB.
+ * the Detailed rate. It bounds what one account can store and the size of its
+ * data export, about 20 MB.
  */
 export const REJECTED_FIXES_PER_ACCOUNT = 250_000;
 
