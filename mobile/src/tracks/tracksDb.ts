@@ -346,18 +346,24 @@ export async function updateTrack(
   notifyChanged();
 }
 
-/** The account renamed the backup of a recording made on this phone. */
-export async function renameBackedUpTrack(
+/** The account renamed or recoloured the backup of a recording made on this
+ *  phone. */
+export async function relabelBackedUpTrack(
   mediaId: string,
-  name: string,
+  {
+    name = null,
+    color = null,
+  }: { name?: string | null; color?: string | null },
 ): Promise<void> {
+  if (name === null && color === null) return;
   const db = await getOfflineDb();
   const { changes } = await db.runAsync(
-    "UPDATE track SET name = ?, updatedAt = ? WHERE mediaId = ? AND name != ?",
+    `UPDATE track SET name = COALESCE(?, name), color = COALESCE(?, color),
+       updatedAt = ? WHERE mediaId = ?`,
     name,
+    color,
     new Date().toISOString(),
     mediaId,
-    name,
   );
   if (changes > 0) notifyChanged();
 }
