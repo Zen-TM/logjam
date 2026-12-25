@@ -12,7 +12,10 @@ import {
 } from "./assetActions";
 import { WAY_SHARE_VERB } from "@logjam/shared";
 import { updateTrack, type Track } from "../tracks/tracksDb";
-import { renameStandaloneMediaLocal } from "../sync/mediaUpload";
+import {
+  linkStandaloneMediaLocal,
+  renameStandaloneMediaLocal,
+} from "../sync/mediaUpload";
 import type { MirrorMedia, MirrorRoute } from "../sync/mirrorStore";
 import type { VectorImport } from "../imports/importsDb";
 import type { GeoPdfImport } from "../geopdf/geoPdfImportsDb";
@@ -375,6 +378,27 @@ describe("the share / send-a-copy verb matrix", () => {
       remoteTrackActions(file("file:///cache/m1.display")).logTrip
         ?.needsConnection,
     ).toBe(false);
+  });
+
+  // Its file is already in the account, so no download and no prepare step.
+  // Mutation: drop `attachToPlace` from `remoteTrackActions`, or its
+  // point-count floor.
+  it("links a recording made elsewhere to a place, if it has a line", async () => {
+    const file = (pointCount: number) =>
+      ({
+        id: "m1",
+        metadata: { pointCount },
+        localDisplayPath: null,
+      }) as unknown as Parameters<typeof remoteTrackActions>[0];
+    const actions = remoteTrackActions(file(2));
+    expect(actions.prepareAttach).toBeUndefined();
+    await actions.attachToPlace?.("p1", "old");
+    expect(linkStandaloneMediaLocal).toHaveBeenCalledExactlyOnceWith(
+      "m1",
+      "p1",
+      "old",
+    );
+    expect(remoteTrackActions(file(1)).attachToPlace).toBeUndefined();
   });
 
   it("offers setColor on trackActions and updates track color", async () => {
