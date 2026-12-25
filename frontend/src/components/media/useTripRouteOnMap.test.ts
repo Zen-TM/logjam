@@ -94,12 +94,34 @@ describe("a trip's route on the map", () => {
     const drawing = result.current.draw("t1", file);
     await vi.waitFor(() => expect(answer).toBeDefined());
     act(() => leave(mounted));
+    expect(done).toHaveBeenCalled();
     await act(async () => {
       answer?.(new Response(gpx));
       await drawing;
     });
     expect(result.current.features).toBeNull();
     expect(fit).not.toHaveBeenCalled();
+  });
+
+  // Mutation: open the second toast without ending the first.
+  it("says the wait for the last row pressed", async () => {
+    const waits: string[] = [];
+    busy.mockImplementation(() => {
+      const id = `wait ${busy.mock.calls.length}`;
+      waits.push(`${id} opens`);
+      return done.mockImplementation(() => waits.push(`${id} ends`));
+    });
+    const { result } = hook();
+    await act(async () => {
+      const first = result.current.draw("t1", file);
+      await result.current.draw("t1", { ...file, id: "m2" });
+      await first;
+    });
+    expect(waits.slice(0, 3)).toEqual([
+      "wait 1 opens",
+      "wait 1 ends",
+      "wait 2 opens",
+    ]);
   });
 
   it("drops the line when its file leaves the trip", async () => {

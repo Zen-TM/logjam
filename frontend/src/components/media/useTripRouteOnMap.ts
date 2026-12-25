@@ -30,15 +30,22 @@ export function useTripRouteOnMap({
   // A download answers late: the last row pressed wins, and only while its
   // trip is still the one on screen and its file still on the trip.
   const asked = useRef<{ tripId: string; mediaId: string } | null>(null);
-  useEffect(() => {
+  // Its busy toast, ended before another opens: a second toast with the same
+  // words is dropped, so the wait would go by the first press.
+  const endWait = useRef<() => void>(undefined);
+  const forget = () => {
     asked.current = null;
-  }, [tripId]);
+    endWait.current?.();
+  };
+  useEffect(() => forget, [tripId]);
 
   async function draw(forTrip: string, file: MediaItem) {
+    forget();
     const mine = { tripId: forTrip, mediaId: file.id };
     asked.current = mine;
     const stale = () => mine !== asked.current;
     const done = busy(t`Opening the route…`);
+    endWait.current = done;
     try {
       const features = await fetchTrackGeoJSON(
         file.id,
@@ -66,7 +73,7 @@ export function useTripRouteOnMap({
   function keepOnly(forTrip: string, mediaIds: string[]) {
     const gone = (route: { tripId: string; mediaId: string } | null) =>
       route?.tripId === forTrip && !mediaIds.includes(route.mediaId);
-    if (gone(asked.current)) asked.current = null;
+    if (gone(asked.current)) forget();
     setDrawn((was) => (gone(was) ? null : was));
   }
 
