@@ -344,12 +344,12 @@ describe("wipeAllLocalData", () => {
       "stop:weather-map",
       "stop:sharpened",
       "stop:sharpened-areas",
+      "stop:media",
       "stop:plans",
       "stop:notifications",
       "stop:notification-deletes",
       "stop:placeregistry",
       "stop:nsw",
-      "stop:media",
     ]) {
       const at = events.indexOf(stop);
       expect(at).toBeGreaterThanOrEqual(0);
