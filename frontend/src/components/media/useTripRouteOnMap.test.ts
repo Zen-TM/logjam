@@ -57,7 +57,7 @@ describe("a trip's route on the map", () => {
     "not a track",
     '{"type": -33.71, 150.31',
     `<gpx><wpt lat="-33" lon="150"/></gpx>`,
-    '{"type":"LineString","coordinates":[[-33.5,150.1],[-33.4,150.3]]}',
+    '{"type":"LineString","coordinates":[[150.1,-33.5],[-33.4,150.3]]}',
     '{"type":"LineString","coordinates":[[150.1],[150.3]]}',
   ])(
     "says so, logs nothing and draws nothing for a file it can't use: %s",
