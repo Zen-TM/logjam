@@ -204,6 +204,7 @@ export default function PlanItemEditDialog({
                 set={set}
                 reference={reference}
                 onPickPoint={pointPick.onPickPoint}
+                busy={busy}
                 theirsHint={theirsHint}
               />
               <SourceFields

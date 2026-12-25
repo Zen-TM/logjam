@@ -8,6 +8,7 @@ import {
   PLACE_FORM,
   positionText,
   positionWords,
+  t,
   TRIP_PLAN_PAGE,
   type ItemWords,
   type LonLatBox,
@@ -41,6 +42,7 @@ export default function PlanPlaceFields({
   set,
   reference,
   onPickPoint,
+  busy,
   theirsHint = () => undefined,
 }: {
   values: ItemWords;
@@ -52,6 +54,8 @@ export default function PlanPlaceFields({
   asked: boolean;
   set: (next: Record<string, string>) => void;
   onPickPoint: PointPick["onPickPoint"];
+  /** A Save is in flight: it closes the form, so no pick may start. */
+  busy: boolean;
   /** The plan's words under a field someone else changed, if any. */
   theirsHint?: (field: string) => string | undefined;
 }) {
@@ -76,6 +80,8 @@ export default function PlanPlaceFields({
         <FieldBeside>
           <Button
             icon="place"
+            disabled={busy}
+            disabledReason={t`Saving…`}
             onClick={() =>
               onPickPoint((latitude, longitude) =>
                 set(

@@ -184,6 +184,35 @@ describe("re-picking a plan place on the map", () => {
   });
 });
 
+describe("Select on map while saving", () => {
+  // Mutation: drop `disabled={busy}`, and a pick started mid-save is left
+  // running when the save closes the form.
+  it("is off until the save answers", async () => {
+    vi.mocked(patchPlanItem).mockReturnValueOnce(new Promise(() => {}));
+    render(
+      <PlanItemEditDialog
+        planId="p1"
+        opened={place as TripPlanItem}
+        item={place as TripPlanItem}
+        pointPick={{ onPickPoint: () => {}, picking: false }}
+        onSaved={() => {}}
+        onStale={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/^Elevation/), {
+      target: { value: "700" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patchPlanItem).toHaveBeenCalled());
+    const pick = screen.getByRole("button", { name: /Select on map/ });
+    expect(
+      pick.getAttribute("aria-disabled") ??
+        String(pick.hasAttribute("disabled")),
+    ).toBe("true");
+  });
+});
+
 describe("a plan's dates in one calendar", () => {
   // Mutation: let the second click start over, and a range can never end.
   it("the first click starts, the second ends", async () => {

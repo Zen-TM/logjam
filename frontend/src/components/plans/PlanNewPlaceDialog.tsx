@@ -142,6 +142,7 @@ export default function PlanNewPlaceDialog({
           set={set}
           reference={reference}
           onPickPoint={pointPick.onPickPoint}
+          busy={busy}
         />
         <SourceFields
           rows={wordSources(values)}
