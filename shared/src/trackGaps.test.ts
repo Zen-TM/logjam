@@ -102,6 +102,35 @@ describe("splitFeatureAtGaps", () => {
     expect(splitFeatureAtGaps(paused)).toEqual([paused]);
   });
 
+  // togeojson leaves an untimed point, or a whole untimed segment, out of its
+  // times. Mutation: drop either length check, and later times slide onto
+  // earlier points.
+  it("ignores times that don't line up with the points", () => {
+    const line = [at(0), at(1), at(3), at(3)];
+    const shortLine = feature(
+      { type: "LineString", coordinates: line },
+      { coordinateProperties: { times: [iso(0), iso(1), iso(20)] } },
+    );
+    const shortFile = feature(
+      { type: "MultiLineString", coordinates: [[at(0), at(4)], line] },
+      { coordinateProperties: { times: [[iso(0), iso(13)]] } },
+    );
+    expect(splitFeatureAtGaps(shortLine)).toEqual([shortLine]);
+    expect(splitFeatureAtGaps(shortFile)).toEqual([shortFile]);
+    const oneShortLine = feature(
+      { type: "MultiLineString", coordinates: [line, [at(8), at(9)]] },
+      {
+        coordinateProperties: {
+          times: [
+            [iso(0), iso(1), iso(20)],
+            [iso(60), iso(61)],
+          ],
+        },
+      },
+    );
+    expect(splitFeatureAtGaps(oneShortLine)).toEqual([oneShortLine]);
+  });
+
   it("hands back a feature with no times, or no line, as it came", () => {
     const untimed = feature(
       { type: "LineString", coordinates: [at(0), at(9)] },
