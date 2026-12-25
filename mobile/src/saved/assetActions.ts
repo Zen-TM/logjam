@@ -27,7 +27,8 @@
 // as a callback: a callback is only as good as the caller that remembers to
 // pass it, which is the same asymmetry in a different shape. The place picker
 // behind the last of those is `places/usePlacePicker.tsx`, a sub-mode of the
-// route, track and import sheets alike.
+// route, track and import sheets alike, and of SavedScreen's inline sheet for
+// a recording made on another device.
 //
 // Regions and topo overlays are NOT here: they are registry artifacts with no
 // per-item row in the layer sheet, and their verbs stay inline in SavedScreen.
@@ -444,11 +445,20 @@ export function remoteTrackActions(
   places?: SeenPlaces,
 ): AssetActions {
   const bbox = file.metadata.bbox ?? null;
+  const { pointCount } = file.metadata;
   return {
     recorded: recordedFileLabel(file),
     locatable: bbox !== null,
     resolveBbox: async () => bbox,
     rename: (name) => renameStandaloneMediaLocal(file.id, name),
+    // The file is already in the account, so linking needs no download. The
+    // same floor as a recording made here (`trackActions`).
+    ...(pointCount === undefined || pointCount >= MIN_ROUTE_POINTS
+      ? {
+          attachToPlace: (placeId: string, replaces?: string) =>
+            linkStandaloneMediaLocal(file.id, placeId, replaces),
+        }
+      : {}),
     // The file is a recording of the account's own, so it can go into a trip
     // like one made here: its bytes are fetched once if they are not on the
     // phone (`needsConnection` says so, for the sheet that offers it).
