@@ -348,9 +348,13 @@ describe("UnifiedImportDialog, the grade columns a canyon list maps onto", () =>
 });
 
 // Mutation that turns it red: passing `abandonConfirm` alone as the dialog's
-// discard once the places of a combined import are saved.
+// discard once the places of a combined import are saved, or marking them saved
+// only after the refetch.
 describe("UnifiedImportDialog, closing at the trip review", () => {
-  it("says the places are already saved", async () => {
+  it.each([
+    ["at the review", false],
+    ["when the refetch fails", true],
+  ])("says the places are already saved %s", async (_, refetchFails) => {
     vi.mocked(bulkPlaceImport).mockResolvedValue({
       created: 1,
       merged: 0,
@@ -359,7 +363,8 @@ describe("UnifiedImportDialog, closing at the trip review", () => {
       errors: [],
       warnings: [],
     } as unknown as Awaited<ReturnType<typeof bulkPlaceImport>>);
-    vi.mocked(apiFetch).mockResolvedValue([]);
+    if (refetchFails) vi.mocked(apiFetch).mockRejectedValue(new Error("x"));
+    else vi.mocked(apiFetch).mockResolvedValue([]);
     render(dialog(user(), { places: [] }));
     const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
     await act(async () => {
@@ -384,7 +389,9 @@ describe("UnifiedImportDialog, closing at the trip review", () => {
         fireEvent.click(screen.getByRole("button", { name }));
       });
     }
-    await screen.findByText(/need a decision|couldn't be matched/i);
+    await screen.findByText(
+      refetchFails ? /couldn't import/i : /couldn't be matched/i,
+    );
     fireEvent.click(screen.getByRole("button", { name: /^close/i }));
     expect(screen.getByRole("alertdialog").textContent).toContain(
       "places are already saved",

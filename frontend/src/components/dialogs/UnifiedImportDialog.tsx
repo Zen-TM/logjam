@@ -1092,10 +1092,11 @@ function UnifiedImportDialog({
       // Refetch the place list (now including the just-imported places) and move
       // into the logbook stage, matching trips against the fresh places.
       if (run.chainTrips && !result.unsent) {
+        // Before the refetch, which can fail with the places already saved.
+        setPlacesSaved(true);
         const all = await apiFetch<TPlace[]>("/places");
         onRefetchPlaces();
         setImporting(false);
-        setPlacesSaved(true);
         const started = startTripStage(all.map(toMatchCandidate));
         if (!started) {
           // No usable trip rows — fall back to reporting the place result.
