@@ -637,6 +637,7 @@ export function PlaceEditSheet({
         <SectionHeader title={PLACE_FORM.copy.route} />
         <PlaceRouteSlot
           placeId={place.id}
+          placeName={place.name}
           isOwner
           routes={routes}
           attachments={attachments}

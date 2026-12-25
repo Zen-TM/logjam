@@ -170,6 +170,20 @@ export function routeSlotDisplaceConfirm(
   };
 }
 
+/** What losing its route does to a place, said before a move or a delete. */
+export function routeLost(placeName: string): string {
+  return t`${placeName} will have no route.`;
+}
+
+/** A delete confirm's body for a way that may be a place's route. Without the
+ *  place's name at hand the sentence is left out, never fetched for. */
+export function withRouteLost(
+  body: string,
+  placeName: string | null | undefined,
+): string {
+  return placeName ? `${body} ${routeLost(placeName)}` : body;
+}
+
 /**
  * Asked before a file is moved off the place it is on (`fromName`) onto another,
  * in place of the displace confirm so a taken target is asked about once.
@@ -180,7 +194,7 @@ export function routeMoveConfirm(
   incumbent: RouteSlotIncumbent | null,
   fromName: string,
 ): ConfirmCopy {
-  const left = t`${fromName} will have no route.`;
+  const left = routeLost(fromName);
   const displace = routeSlotDisplaceConfirm(platform, placeName, incumbent);
   return displace
     ? { ...displace, confirmBody: `${displace.confirmBody} ${left}` }
