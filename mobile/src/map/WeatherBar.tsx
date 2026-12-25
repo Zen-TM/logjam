@@ -41,6 +41,7 @@ const copy = MAP_TERRAIN.copy;
 export function WeatherBar({
   model,
   active,
+  waiting,
   onStep,
   onRetry,
   onDismiss,
@@ -50,6 +51,8 @@ export function WeatherBar({
   model: WeatherBarModel;
   /** Whether the Map tab is focused and the app in front (`sensorsActive`); Play runs only then. */
   active: boolean;
+  /** The map does not show the bar's step yet: Play rests on it until it does. */
+  waiting: boolean;
   onStep: (step: number) => void;
   onRetry: () => void;
   /** Turns Weather off, as its switch does. */
@@ -78,7 +81,7 @@ export function WeatherBar({
   useWeatherPlay(
     playing,
     () => {
-      if (stepped)
+      if (stepped && !waiting)
         onStep(weatherNextStep(stepped.step, stepped.first, stepped.last));
     },
     pause,

@@ -20,6 +20,11 @@ import { hashKey, type ResolvedTileSource } from "./sourceResolver";
 
 export const WEATHER_ARROWS_ID = "weather-arrows";
 export const WEATHER_WIND_SOURCE_ID = "weather-wind";
+/**
+ * An empty layer directly under the field. The layers around the field anchor
+ * to it, so a step, which is a new field layer, never re-adds them.
+ */
+export const WEATHER_FLOOR_ID = "weather-floor";
 
 export function weatherFieldLayerId(sourceKey: string): string {
   return `weather-field-${sourceKey}`;
@@ -51,13 +56,55 @@ export function weatherSource(
   };
 }
 
+/** One step of one layer, and the archive it is drawn from. */
+export type WeatherField = {
+  source: Extract<ResolvedTileSource, { status: "ok" }>;
+  layer: WeatherLayerKey;
+  step: number;
+};
+
+/**
+ * The field to show: `wanted` once its tiles are in (`loaded`, by source key),
+ * and until then the one shown before it. Another layer's never stays: its
+ * numbers under these colours would read as the wrong thing.
+ * Guard: weatherLayersUtils.test.ts.
+ */
+export function weatherShownField(
+  shown: WeatherField | null,
+  wanted: WeatherField | null,
+  loaded: ReadonlySet<string>,
+): WeatherField | null {
+  return wanted &&
+    shown &&
+    shown.layer === wanted.layer &&
+    !loaded.has(wanted.source.key)
+    ? shown
+    : wanted;
+}
+
+/** The fields to mount, each once: the one shown, and those loading unseen. */
+export function weatherFields(
+  ...fields: (WeatherField | null)[]
+): WeatherField[] {
+  const byKey = new Map<string, WeatherField>();
+  for (const field of fields) if (field) byKey.set(field.source.key, field);
+  return [...byKey.values()];
+}
+
+/** Rounds to nothing on screen, yet is not 0: MapLibre asks for no tiles of a
+ *  layer it need not draw. */
+const UNSEEN_OPACITY = 0.001;
+
 /**
  * The opacity is in the colour stops (light rain stays light), so the layer
- * itself is opaque.
+ * shown is itself opaque. One not `shown` loads its tiles unseen.
  */
-export function weatherFieldPaint(layer: WeatherLayerKey) {
+export function weatherFieldPaint(layer: WeatherLayerKey, shown = true) {
   return {
-    "color-relief-opacity": 1,
+    // Before the opacity: without it a step fades in over 300 ms, by when the
+    // last one is gone.
+    "color-relief-opacity-transition": { duration: 0, delay: 0 },
+    "color-relief-opacity": shown ? 1 : UNSEEN_OPACITY,
     "color-relief-color": weatherReliefColor(layer),
   };
 }
