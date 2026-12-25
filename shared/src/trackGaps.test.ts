@@ -102,8 +102,7 @@ describe("splitFeatureAtGaps", () => {
     expect(splitFeatureAtGaps(paused)).toEqual([paused]);
   });
 
-  // togeojson leaves an untimed point, or a whole untimed segment, out of its
-  // times. Mutation: drop either length check, and later times slide onto
+  // A KML `gx:Track` can have fewer times than points. Mutation: drop either length check, and later times slide onto
   // earlier points.
   it("ignores times that don't line up with the points", () => {
     const line = [at(0), at(1), at(3), at(3)];

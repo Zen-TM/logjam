@@ -66,8 +66,9 @@ type LineFeature = {
  * else its recorded part and its gaps, the latter with `gap: true` for the
  * layer filters. Reads the times where either client's parser leaves them:
  * `coordTimes` (`vectorImport.ts`), or togeojson's `coordinateProperties.times`,
- * nested per line for a MultiLineString. togeojson leaves an untimed point or
- * line out, so times count only where there is one for every point.
+ * nested per line for a MultiLineString. A file's times need not match its
+ * points (a KML `gx:Track` with fewer `<when>` than `<gx:coord>`), so they count
+ * only where there is one for every point.
  */
 export function splitFeatureAtGaps<F extends LineFeature>(feature: F): F[] {
   const { type, coordinates } = feature.geometry as {
