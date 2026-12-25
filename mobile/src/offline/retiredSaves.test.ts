@@ -11,8 +11,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { openSqliteFile } from "./sqliteFixture";
 
 const h = vi.hoisted(() => ({
   root: "",
@@ -47,7 +49,7 @@ vi.mock("expo-file-system/legacy", () => ({
 vi.mock("expo-sqlite", () => ({
   openDatabaseAsync: async (name: string, _o?: unknown, dir?: string) => {
     if (dir) h.opened.push(name);
-    const db = new DatabaseSync(join(dir ?? h.root, name));
+    const db = openSqliteFile(join(dir ?? h.root, name));
     return {
       execAsync: async (sql: string) => {
         if (/journal_mode\s*=\s*DELETE/.test(sql)) write();
@@ -98,7 +100,7 @@ async function launch() {
 const regions = () => join(h.root, "regions");
 
 function mbtiles(path: string, metadata: Record<string, string>): DatabaseSync {
-  const db = new DatabaseSync(path);
+  const db = openSqliteFile(path);
   db.exec(`PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
     CREATE TABLE metadata (name TEXT, value TEXT);
     CREATE TABLE tiles (zoom_level INTEGER);`);
