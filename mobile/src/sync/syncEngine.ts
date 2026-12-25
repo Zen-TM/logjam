@@ -18,6 +18,7 @@ import { canRunNow } from "../offline/networkPolicy";
 import { runDeltaPull, SyncApplyError } from "./deltaPull";
 import { flushOutbox } from "./flush";
 import { syncRouteFiles, syncThumbnailCache } from "./mediaCache";
+import { sendRejectedFixes } from "../tracks/rejectedFixes";
 import { sweepTrackBackups } from "../tracks/trackBackup";
 import { upgradeTrackClimbs } from "../tracks/trackClimb";
 import { setMutationSyncHandler } from "./mediaSyncBridge";
@@ -160,6 +161,9 @@ async function runCycleOnce(): Promise<void> {
   // Not awaited: hundreds of files must not hold the status at "syncing" or
   // the next cycle back.
   void syncRouteFiles().catch(() => {});
+  // Nor these, and after the flush: the API keeps them beside a recording it
+  // already has.
+  void sendRejectedFixes().catch(() => {});
   await clearSyncStateValue(APPLY_FAILED_KEY);
   setStatus({
     state: "idle",
