@@ -91,6 +91,7 @@ import {
   type Stat,
 } from "../../../ui";
 import type { TripLogTrack } from "../../dialogs/TripLogDialog";
+import { downloadWayFile } from "./downloadWayFile";
 import {
   WAY_VERB_ICON,
   wayProperties,
@@ -100,7 +101,6 @@ import {
 import { useShowOnMap } from "../showOnMap";
 import type { WayItem } from "./waysModel";
 import TrackProfiles from "./TrackProfiles";
-import { triggerDownload } from "../../../download";
 import classes from "./WayDetailPanel.module.css";
 
 /** Export is made in the browser, from the route's geometry already here. */
@@ -386,11 +386,8 @@ export default function WayDetailPanel({
     setBusy(true);
     void (async () => {
       try {
-        const { items } = await getMediaDownloadUrls([way.id]);
-        const url = items[0]?.displayUrl;
-        if (!url) throw new Error("The file could not be fetched.");
-        triggerDownload(
-          url,
+        await downloadWayFile(
+          way.id,
           trackFile ? mediaDisplayName(trackFile) : way.title,
         );
       } catch (err) {

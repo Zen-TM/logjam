@@ -79,6 +79,7 @@ export * from "./kmz.js";
 export * from "./importSplit.js";
 export * from "./trackStats.js";
 export * from "./trackLine.js";
+export * from "./trackGaps.js";
 export * from "./importedTrackSeries.js";
 export * from "./profileSeries.js";
 export * from "./units.js";

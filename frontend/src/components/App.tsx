@@ -218,6 +218,7 @@ import { useSlopeBands } from "../slopeBandsPreference";
 import { useRecordLanguage } from "../languageSetting";
 import { useThemePreferences } from "../themePreferences";
 import { useToast } from "./feedback/ToastProvider";
+import { useDownloadWay } from "./sidebar/panels/downloadWayFile";
 import { useToastOnce } from "./feedback/useToastOnce";
 import { useBasemapFallback } from "./map/useBasemapFallback";
 import { messageFromError } from "../errors/messageFromError";
@@ -238,6 +239,7 @@ const pressKey = (press: Press) =>
 
 function App() {
   const toast = useToast();
+  const downloadWay = useDownloadWay();
   // Session-scoped, like the search box beside it: every member of TFilters
   // hides places, and a filter the user set last month greets them as "my
   // places are missing" rather than as a favour. Sort order is the
@@ -2289,7 +2291,9 @@ function App() {
       title: way.title,
       entries: () =>
         wayVerbEntries(way, "row", (id) => {
-          if (id !== "openPlace") openWay(way, id === "open" ? undefined : id);
+          if (id === "download") void downloadWay(way);
+          else if (id !== "openPlace")
+            openWay(way, id === "open" ? undefined : id);
           else if (way.placeId) openPlaceFrom(way.placeId);
         }),
       onClose: closePressed,

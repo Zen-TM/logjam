@@ -8,7 +8,11 @@
 // gets stamped on the features, so the caller passes that stamp rather than
 // this file knowing about places.
 
-import { isValidLatitude, isValidLongitude } from "@logjam/shared";
+import {
+  isValidLatitude,
+  isValidLongitude,
+  splitFeatureAtGaps,
+} from "@logjam/shared";
 import { gpx, kml } from "@tmcw/togeojson";
 
 /** Extra feature properties the caller needs back out of the map layer —
@@ -87,10 +91,12 @@ export function parseTrackGeoJSON(
 
   // Drop features without geometry (e.g. metadata-only waypoints), then stamp
   // colour + ids so the map line layer can colour via ["get", "color"].
-  const features = parsed.features.filter(
-    (feature): feature is GeoJSON.Feature<GeoJSON.Geometry> =>
-      feature.geometry != null,
-  );
+  const features = parsed.features
+    .filter(
+      (feature): feature is GeoJSON.Feature<GeoJSON.Geometry> =>
+        feature.geometry != null,
+    )
+    .flatMap(splitFeatureAtGaps);
   for (const feature of features) {
     feature.properties = { ...(feature.properties ?? {}), color, ...stamp };
   }
