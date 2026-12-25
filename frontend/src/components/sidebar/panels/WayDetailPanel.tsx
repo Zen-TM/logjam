@@ -31,13 +31,8 @@ import {
   formatHeightRange,
   routeLengthM,
   recordedFileLabel,
-  exportFilename,
   mediaDisplayName,
-  routeToGpx,
-  routeToKml,
   trackColorName,
-  GPX_MIME_TYPE,
-  KML_MIME_TYPE,
   TRACK_COLORS,
   TRACK_PROFILE_COPY,
   type StandaloneFile,
@@ -91,7 +86,7 @@ import {
   type Stat,
 } from "../../../ui";
 import type { TripLogTrack } from "../../dialogs/TripLogDialog";
-import { downloadWayFile } from "./downloadWayFile";
+import { downloadWayFile, exportRouteFile } from "./downloadWayFile";
 import {
   WAY_VERB_ICON,
   wayProperties,
@@ -102,16 +97,6 @@ import { useShowOnMap } from "../showOnMap";
 import type { WayItem } from "./waysModel";
 import TrackProfiles from "./TrackProfiles";
 import classes from "./WayDetailPanel.module.css";
-
-/** Export is made in the browser, from the route's geometry already here. */
-function downloadText(filename: string, text: string, mimeType: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
 
 export default function WayDetailPanel({
   way,
@@ -346,14 +331,7 @@ export default function WayDetailPanel({
 
   // ── Verbs ─────────────────────────────────────────────────────────────
   const exportRoute = (format: "gpx" | "kml") => {
-    if (!route) return;
-    downloadText(
-      exportFilename(route.name, format),
-      format === "gpx"
-        ? routeToGpx(route.name, route.points)
-        : routeToKml(route.name, route.points),
-      format === "gpx" ? GPX_MIME_TYPE : KML_MIME_TYPE,
-    );
+    if (route) exportRouteFile(route, format);
   };
 
   /**
