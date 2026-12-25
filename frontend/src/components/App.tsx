@@ -1076,8 +1076,14 @@ function App() {
           ? routePage.placeId
           : null,
     // A phone's page covers the map, so it goes under it, as Show on map does.
+    // Not when the user got to the Map first, nor from under a form they opened
+    // during the wait. Guard: e2e/place-verbs.spec.ts.
     fit: (bounds) =>
-      isNarrow ? showOnMap({ kind: "bounds", bounds }) : setFlyToBounds(bounds),
+      isNarrow &&
+      !snapshotRef.current.shownOnMap &&
+      !document.querySelector("dialog[open]")
+        ? showOnMap({ kind: "bounds", bounds })
+        : setFlyToBounds(bounds),
     busy: toast.busy,
     onError: toast.error,
   });

@@ -177,6 +177,62 @@ test.describe("Show on map at phone width", () => {
     await expect(lit(page)).toHaveAccessibleName("Places");
   });
 
+  // Presses a place's route file with its download held back, so the user can
+  // act before it lands. `land` lets it through and waits for the line.
+  async function pressRouteFile(page: Page) {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = 0;
+    await page.route(/\.gpx(\?|$)/, async (route) => {
+      asked++;
+      await held;
+      await route.continue();
+    });
+    await start(page);
+    await tabs(page).getByRole("button", { name: "Places" }).click();
+    await aside(page, "Places")
+      .getByRole("button", { name: "Empress Falls", exact: true })
+      .click();
+    const placePage = aside(page, "Empress Falls");
+    await placePage.getByRole("button", { name: /^Empress Falls abs/ }).click();
+    const waiting = page.getByText("Opening the route…");
+    await expect(waiting).toBeVisible();
+    const land = async () => {
+      expect(asked).toBeGreaterThan(0);
+      release();
+      await expect(waiting).toHaveCount(0);
+    };
+    return { placePage, land };
+  }
+
+  // Mutation: have `fit` (App.tsx) call `showOnMap` whatever is up: the Map is
+  // then pushed over itself, the line goes, and the first Back does nothing.
+  test("a route file that lands on the Map keeps the page one Back away", async ({
+    page,
+  }) => {
+    const { placePage, land } = await pressRouteFile(page);
+    await placePage.getByRole("button", { name: "Show on map" }).click();
+    await expect(page.locator("#panel")).toHaveCount(0);
+    await land();
+    await page.goBack();
+    await expect(placePage).toBeVisible();
+  });
+
+  // Mutation: drop the open-dialog test from `fit`: the page leaves for the
+  // Map and takes the form, and what was typed in it, along.
+  test("a route file that lands under an open form leaves the form up", async ({
+    page,
+  }) => {
+    const { placePage, land } = await pressRouteFile(page);
+    await placePage.getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Edit place" }).click();
+    const form = page.getByRole("dialog", { name: "Edit place" });
+    const name = form.getByLabel("Name", { exact: true });
+    await name.fill("Half typed");
+    await land();
+    await expect(name).toHaveValue("Half typed");
+  });
+
   test("a place's row offers Show on map after Open place", async ({
     page,
   }) => {
