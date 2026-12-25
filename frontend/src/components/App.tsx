@@ -1072,6 +1072,7 @@ function App() {
     // A phone's page covers the map, so it goes under it, as Show on map does.
     fit: (bounds) =>
       isNarrow ? showOnMap({ kind: "bounds", bounds }) : setFlyToBounds(bounds),
+    busy: toast.busy,
     onError: toast.error,
   });
   const planMapPlaces = useMemo<TPlace[]>(

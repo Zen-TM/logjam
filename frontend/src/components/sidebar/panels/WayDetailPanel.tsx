@@ -98,7 +98,7 @@ import {
 import { useShowOnMap } from "../showOnMap";
 import type { WayItem } from "./waysModel";
 import TrackProfiles from "./TrackProfiles";
-import { downloadFile } from "../../media/mediaFiles";
+import { triggerDownload } from "../../../download";
 import classes from "./WayDetailPanel.module.css";
 
 /** Export is made in the browser, from the route's geometry already here. */
@@ -390,7 +390,7 @@ export default function WayDetailPanel({
         const { items } = await getMediaDownloadUrls([file.id]);
         const url = items[0]?.displayUrl;
         if (!url) throw new Error("The file could not be fetched.");
-        downloadFile(url, mediaDisplayName(file));
+        triggerDownload(url, mediaDisplayName(file));
       } catch (err) {
         console.error(err);
         toast.error(messageFromError(err, t`Couldn't download that file.`));

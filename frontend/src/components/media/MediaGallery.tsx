@@ -8,7 +8,8 @@ import {
 import { deleteMedia } from "../../placeUtils";
 import { messageFromError } from "../../errors/messageFromError";
 import ConfirmDialog from "../dialogs/ConfirmDialog";
-import { deleteFileConfirm, downloadFile } from "./mediaFiles";
+import { triggerDownload } from "../../download";
+import { deleteFileConfirm } from "./mediaFiles";
 import Lightbox from "./Lightbox";
 import TrackIcon from "./TrackIcon";
 import classes from "./MediaGallery.module.css";
@@ -163,7 +164,7 @@ export default function MediaGallery({
                       id: "download",
                       label: t`Download`,
                       icon: "download",
-                      onSelect: () => downloadFile(m.displayUrl, m.filename),
+                      onSelect: () => triggerDownload(m.displayUrl, m.filename),
                     },
                     ...(canDelete
                       ? [

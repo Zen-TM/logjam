@@ -138,14 +138,3 @@ export function deleteFileConfirm(filename: string): ConfirmCopy {
     tone: "destructive",
   };
 }
-
-/** Save a file from its presigned URL. An anchor rather than `window.open`,
- *  which a popup blocker stops once the click is no longer a gesture; a GPX or
- *  KML is not something a browser renders, so following the link saves it. */
-export function downloadFile(url: string, filename: string): void {
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.rel = "noopener";
-  anchor.click();
-}

@@ -15,10 +15,12 @@ const gpx = `<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
 
 const fit = vi.fn();
 const onError = vi.fn();
+const done = vi.fn();
+const busy = vi.fn(() => done);
 const hook = () =>
   renderHook(
     ({ tripId }: { tripId: string | null }) =>
-      useTripRouteOnMap({ tripId, fit, onError }),
+      useTripRouteOnMap({ tripId, fit, busy, onError }),
     { initialProps: { tripId: "t1" as string | null } },
   );
 const serve = (body: string) =>
@@ -49,28 +51,49 @@ describe("a trip's route on the map", () => {
     expect(result.current.features).toBeNull();
   });
 
-  it.each(["not a track", `<gpx><wpt lat="-33" lon="150"/></gpx>`])(
-    "says so and draws nothing for a file with no line: %s",
+  // Mutations: let `lineBounds` pass a latitude over 90 or a missing one, log
+  // the error in the catch, or send its own message to `onError`.
+  it.each([
+    "not a track",
+    '{"type": -33.71, 150.31',
+    `<gpx><wpt lat="-33" lon="150"/></gpx>`,
+    '{"type":"LineString","coordinates":[[-33.5,150.1],[-33.4,150.3]]}',
+    '{"type":"LineString","coordinates":[[150.1],[150.3]]}',
+  ])(
+    "says so, logs nothing and draws nothing for a file it can't use: %s",
     async (body) => {
       serve(body);
+      const logged = (["log", "info", "warn", "error", "debug"] as const).map(
+        (level) => vi.spyOn(console, level).mockImplementation(() => {}),
+      );
       const { result } = hook();
       await act(() => result.current.draw("t1", file));
       expect(result.current.features).toBeNull();
       expect(fit).not.toHaveBeenCalled();
-      expect(onError).toHaveBeenCalledOnce();
+      expect(onError.mock.calls).toEqual([["Couldn't read that file."]]);
+      expect(done).toHaveBeenCalledOnce();
+      for (const spy of logged) {
+        expect(spy).not.toHaveBeenCalled();
+        spy.mockRestore();
+      }
     },
   );
 
-  it("drops a download that lands after the page was left", async () => {
+  // Mutation: have `keepOnly` look at the drawn route alone.
+  it.each<[string, (h: ReturnType<typeof hook>) => void]>([
+    ["the page was left", ({ rerender }) => rerender({ tripId: null })],
+    ["the file was deleted", ({ result }) => result.current.keepOnly("t1", [])],
+  ])("drops a download that lands after %s", async (_when, leave) => {
     let answer: ((response: Response) => void) | undefined;
     vi.stubGlobal(
       "fetch",
       vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
     );
-    const { result, rerender } = hook();
+    const mounted = hook();
+    const { result } = mounted;
     const drawing = result.current.draw("t1", file);
     await vi.waitFor(() => expect(answer).toBeDefined());
-    rerender({ tripId: null });
+    act(() => leave(mounted));
     await act(async () => {
       answer?.(new Response(gpx));
       await drawing;

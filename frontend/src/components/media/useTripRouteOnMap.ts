@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { t, type MediaItem } from "@logjam/shared";
+import { messageFromError } from "../../errors/messageFromError";
 import { fetchTrackGeoJSON, lineBounds } from "./trackGeo";
 
 /**
@@ -9,11 +10,14 @@ import { fetchTrackGeoJSON, lineBounds } from "./trackGeo";
 export function useTripRouteOnMap({
   tripId,
   fit,
+  busy,
   onError,
 }: {
   /** The trip whose page is up or under the Map; null when there is none. */
   tripId: string | null;
   fit: (bounds: [number, number, number, number]) => void;
+  /** Says the wait on screen; returns what ends it. */
+  busy: (message: string) => () => void;
   onError: (message: string) => void;
 }) {
   const [drawn, setDrawn] = useState<{
@@ -24,17 +28,17 @@ export function useTripRouteOnMap({
   if (drawn && drawn.tripId !== tripId) setDrawn(null);
 
   // A download answers late: the last row pressed wins, and only while its
-  // trip is still the one on screen.
-  const asked = useRef(0);
-  const tripRef = useRef(tripId);
+  // trip is still the one on screen and its file still on the trip.
+  const asked = useRef<{ tripId: string; mediaId: string } | null>(null);
   useEffect(() => {
-    tripRef.current = tripId;
-    if (tripId === null) asked.current++;
+    asked.current = null;
   }, [tripId]);
 
   async function draw(forTrip: string, file: MediaItem) {
-    const mine = ++asked.current;
-    const stale = () => mine !== asked.current || tripRef.current !== forTrip;
+    const mine = { tripId: forTrip, mediaId: file.id };
+    asked.current = mine;
+    const stale = () => mine !== asked.current;
+    const done = busy(t`Opening the route…`);
     try {
       const features = await fetchTrackGeoJSON(
         file.id,
@@ -47,19 +51,23 @@ export function useTripRouteOnMap({
       if (stale()) return;
       setDrawn({ tripId: forTrip, mediaId: file.id, features });
       fit(bounds);
-    } catch {
+    } catch (err) {
       // Nothing logged: a parse error can quote the file.
+      // Guard: useTripRouteOnMap.test.ts.
       if (stale()) return;
       setDrawn(null);
-      onError(t`Couldn't read that file.`);
+      onError(messageFromError(err, t`Couldn't read that file.`));
+    } finally {
+      done();
     }
   }
 
-  /** Drop the line when its file is no longer on the trip. */
+  /** Drop the line, or the one on its way, when its file leaves the trip. */
   function keepOnly(forTrip: string, mediaIds: string[]) {
-    setDrawn((was) =>
-      was?.tripId === forTrip && !mediaIds.includes(was.mediaId) ? null : was,
-    );
+    const gone = (route: { tripId: string; mediaId: string } | null) =>
+      route?.tripId === forTrip && !mediaIds.includes(route.mediaId);
+    if (gone(asked.current)) asked.current = null;
+    setDrawn((was) => (gone(was) ? null : was));
   }
 
   return { features: drawn?.features ?? null, draw, keepOnly };
