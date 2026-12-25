@@ -17,6 +17,7 @@ import {
 } from "@logjam/shared";
 
 import UnifiedImportDialog from "./UnifiedImportDialog";
+import { apiFetch, bulkPlaceImport } from "../../placeUtils";
 import { ToastProvider } from "../feedback/ToastProvider";
 import type { TPlaceType } from "../../placeUtils";
 
@@ -47,6 +48,12 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   this.open = false;
 };
+
+vi.mock("../../placeUtils", async (original) => ({
+  ...(await original<typeof import("../../placeUtils")>()),
+  apiFetch: vi.fn(),
+  bulkPlaceImport: vi.fn(),
+}));
 
 afterEach(cleanup);
 
@@ -337,5 +344,50 @@ describe("UnifiedImportDialog, the grade columns a canyon list maps onto", () =>
     await loadCsv(ACA_CSV);
     expect(choice("ACA technical").value).toBe("attr:aca_technical");
     expect(offers("ACA technical", "attr:aca_water")).toBe(false);
+  });
+});
+
+// Mutation that turns it red: passing `abandonConfirm` alone as the dialog's
+// discard once the places of a combined import are saved.
+describe("UnifiedImportDialog, closing at the trip review", () => {
+  it("says the places are already saved", async () => {
+    vi.mocked(bulkPlaceImport).mockResolvedValue({
+      created: 1,
+      merged: 0,
+      skipped: 0,
+      merges: [],
+      errors: [],
+      warnings: [],
+    } as unknown as Awaited<ReturnType<typeof bulkPlaceImport>>);
+    vi.mocked(apiFetch).mockResolvedValue([]);
+    render(dialog(user(), { places: [] }));
+    const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
+    await act(async () => {
+      fireEvent.change(input, {
+        target: {
+          files: [
+            new File(
+              ["name,latitude,longitude\nTest Bravo,-33.9,150.5\n"],
+              "p.csv",
+              { type: "text/csv" },
+            ),
+            new File(["name,date\nUnknown,2020-01-01\n"], "t.csv", {
+              type: "text/csv",
+            }),
+          ],
+        },
+      });
+    });
+    await screen.findByRole("heading", { name: /^Trip columns/ });
+    for (const name of [/next|continue/i, /apply|import/i]) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name }));
+      });
+    }
+    await screen.findByText(/need a decision|couldn't be matched/i);
+    fireEvent.click(screen.getByRole("button", { name: /^close/i }));
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "places are already saved",
+    );
   });
 });

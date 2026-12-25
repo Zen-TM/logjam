@@ -309,6 +309,8 @@ function UnifiedImportDialog({
   );
   const waysUndone = useRef(0);
   const [error, setError] = useState<string | null>(null);
+  // A combined import saves its places before the trips are reviewed.
+  const [placesSaved, setPlacesSaved] = useState(false);
 
   // Step 1 (map) state
   const [dragging, setDragging] = useState(false);
@@ -508,6 +510,7 @@ function UnifiedImportDialog({
     waysUndone.current = 0;
     setRemainingWayIds([]);
     setStep("map");
+    setPlacesSaved(false);
     setShowingMergeSettings(false);
     setConfirmingUndo(false);
     setImporting(false);
@@ -1092,6 +1095,7 @@ function UnifiedImportDialog({
         const all = await apiFetch<TPlace[]>("/places");
         onRefetchPlaces();
         setImporting(false);
+        setPlacesSaved(true);
         const started = startTripStage(all.map(toMatchCandidate));
         if (!started) {
           // No usable trip rows — fall back to reporting the place result.
@@ -2076,7 +2080,12 @@ function UnifiedImportDialog({
         }
         discard={
           isDirty && !showingMergeSettings
-            ? abandonConfirm("import", true)
+            ? {
+                ...abandonConfirm("import", true),
+                ...(placesSaved && {
+                  confirmBody: t`The places are already saved. The trips won't be imported.`,
+                }),
+              }
             : null
         }
         footer={renderActions}
