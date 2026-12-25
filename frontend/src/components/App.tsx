@@ -2114,14 +2114,17 @@ function App() {
     <Notice
       icon="plan"
       twoLines
+      // Leaving the plan mid-pick would drop the hidden form behind it.
       action={
-        <IconButton
-          icon="close"
-          label={TRIP_PLAN_PAGE.copy.backToMap}
-          size={14}
-          round
-          onClick={backToMyMap}
-        />
+        mapFlowActive ? undefined : (
+          <IconButton
+            icon="close"
+            label={TRIP_PLAN_PAGE.copy.backToMap}
+            size={14}
+            round
+            onClick={backToMyMap}
+          />
+        )
       }
     >
       {`${TRIP_PLAN_PAGE.copy.barPrefix} ${planOnMap.name}`}
@@ -2585,6 +2588,7 @@ function App() {
                       initialViewing={planViewing}
                       onViewingChange={setPlanViewing}
                       onPickPoint={startPickingCoords}
+                      pickingPoint={pickingCoords}
                       onDrawRoute={startDrawingRouteForPlan}
                       backLabel={backLabel}
                       onBack={() => {
