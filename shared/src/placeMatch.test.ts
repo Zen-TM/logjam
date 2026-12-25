@@ -467,6 +467,17 @@ describe("defaultsToMergeOnImport", () => {
   });
 });
 
+// Mutation that turns it red: dropping the `ownName` tie-break in matchPlace.
+it("guesses the place whose own name is the row's, with nothing else to go on", () => {
+  const r = matchTripPlace("Box Creek Canyon", [
+    candidate("stripped", "Box (Corrongooba)"),
+    { ...candidate("alt", "Sleeper"), altNames: ["Box Creek Canyon"] },
+    candidate("own", "Box Creek Canyon"),
+  ]);
+  expect(r.confidence).toBe("review");
+  expect(r.best?.candidate.id).toBe("own");
+});
+
 // Mutation that turns it red: dropping the `fits.length === 1` test (a
 // numbered twin then pre-selects), or the `confidence !== "none"` early return
 // (an exact match is then re-scored as a prefix).

@@ -63,8 +63,6 @@ export function detectColumns(
       result[header] = "date";
     } else if (NOTES_ALIASES.has(n)) {
       result[header] = "notes";
-    } else if (PARTY_ALIASES.has(n)) {
-      result[header] = "appendNotes";
     } else if (TYPE_ALIASES.has(n)) {
       result[header] = "type";
     } else {
@@ -73,6 +71,8 @@ export function detectColumns(
       );
       if (matchDef) {
         result[header] = `cf:${matchDef.key}`;
+      } else if (PARTY_ALIASES.has(n)) {
+        result[header] = "appendNotes";
       } else {
         result[header] = "discard";
       }
