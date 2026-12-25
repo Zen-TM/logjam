@@ -17,7 +17,7 @@ import { fetchCurrentUser } from "../api/queries";
 import { canRunNow } from "../offline/networkPolicy";
 import { runDeltaPull, SyncApplyError } from "./deltaPull";
 import { flushOutbox } from "./flush";
-import { syncThumbnailCache } from "./mediaCache";
+import { syncRouteFiles, syncThumbnailCache } from "./mediaCache";
 import { sweepTrackBackups } from "../tracks/trackBackup";
 import { upgradeTrackClimbs } from "../tracks/trackClimb";
 import { setMutationSyncHandler } from "./mediaSyncBridge";
@@ -126,6 +126,9 @@ let running: Promise<void> | null = null;
 let followUpRequested = false;
 
 async function runCycleOnce(): Promise<void> {
+  // Taken first, so a cycle that fails doesn't leave it for an unasked one.
+  const asked = askedByUser;
+  askedByUser = false;
   const userId = await resolveCurrentUserId();
   // Cycle order (DESIGN.md): push then pull, so the pull's rebase sees post-flush
   // server state and just-created rows come back confirmed.
@@ -157,6 +160,9 @@ async function runCycleOnce(): Promise<void> {
   // Eager thumbnail cache: best-effort — an offline-again failure
   // must not mark the whole cycle failed (rows retry next pass).
   await syncThumbnailCache().catch(() => {});
+  // Not awaited: hundreds of files must not hold the status at "syncing" or
+  // the next cycle back.
+  void syncRouteFiles(asked).catch(() => {});
   await clearSyncStateValue(APPLY_FAILED_KEY);
   setStatus({
     state: "idle",
@@ -242,6 +248,14 @@ async function clearUnanswered(): Promise<void> {
 // engine → pull → engine cycle. Re-exported so existing callers are unaffected.
 export { APPLY_FAILED_KEY };
 
+let askedByUser = false;
+
+/** "Sync now" and pull-to-refresh: the user asking, mobile data and all. */
+export function syncNow(): Promise<void> {
+  askedByUser = true;
+  return requestSync();
+}
+
 export function requestSync(): Promise<void> {
   if (running) {
     followUpRequested = true;
@@ -260,6 +274,7 @@ export function requestSync(): Promise<void> {
       }
     } catch (err) {
       followUpRequested = false;
+      askedByUser = false;
       if (err instanceof SyncApplyError) {
         // Nothing about waiting changes the outcome, so do not schedule a
         // retry the user is then told about. The recovery is a fresh mirror
@@ -387,9 +402,9 @@ let lastAutoSyncAt = 0;
  * declines is worse than no button.
  *
  * Sync defaults to allowed on mobile data (`networkPolicy.ts`): a cycle is a
- * few kilobytes of JSON, and a trip log that waits for Wi-Fi is a trip log that
- * exists on one phone for the week it matters. The switch is for people
- * roaming or on a hard cap.
+ * few kilobytes of JSON and the route files the phone lacks, and a trip log
+ * that waits for Wi-Fi is a trip log that exists on one phone for the week it
+ * matters. The switch is for people roaming or on a hard cap.
  */
 function requestAutoSync(): void {
   const now = Date.now();
@@ -415,6 +430,7 @@ export function registerSyncTriggers(): () => void {
   retryAttempt = 0;
   lastAutoSyncAt = 0;
   followUpRequested = false;
+  askedByUser = false;
 
   // Wire the post-enqueue trigger (outbox + media paths call it via the
   // bridge), then run the one-time promotion of legacy local-only waypoints
