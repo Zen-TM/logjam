@@ -1012,6 +1012,7 @@ function TabIcon({ idea, color }: { idea: IconIdea; color: string }) {
 // nested navigators; runtime routes are the tab/screen names registered below.
 const navigationRef = createNavigationContainerRef<never>();
 type TapNav = { navigate: (name: string, params?: object) => void };
+type TabsState = Parameters<typeof onPointPicker>[0];
 
 /** The one way a destination is opened, from an Inbox row and from a tap on
  *  its push alike (the route itself is `destinationCall`). */
@@ -1022,14 +1023,23 @@ function openDestination(nav: TapNav, destination: DestinationTarget) {
 
 /** Where a tapped notification goes. Cold start, warm start and the app in the
  *  foreground all end here, via `tapIntake`. */
-function openNotificationTap(nav: TapNav, data: unknown) {
+function openNotificationTap(
+  nav: TapNav & { getRootState: () => TabsState | undefined },
+  data: unknown,
+) {
   // Where the tap goes — including the guard the tab bar applies, for the
   // same reason. The precedence lives in notifications/tapTarget, pure and
   // tested, because nothing in mobile/ can run this component.
+  const tabs = nav.getRootState();
   const target = notificationTapTarget({
     data,
     routeEditing: isRouteEditing(),
+    pickingPoint: !!tabs && onPointPicker(tabs),
   });
+  if (target.kind === "picking") {
+    announcePickLeaveBlocked();
+    return;
+  }
   if (target.kind === "blocked") {
     // With the toast, so the tap is answered rather than silently ignored.
     announceRouteLeaveBlocked();
@@ -1048,7 +1058,11 @@ function openNotificationTap(nav: TapNav, data: unknown) {
 
 const tapIntake = createTapIntake<unknown>(
   () => navigationRef.isReady(),
-  (data) => openNotificationTap(navigationRef as unknown as TapNav, data),
+  (data) =>
+    openNotificationTap(
+      navigationRef as unknown as Parameters<typeof openNotificationTap>[0],
+      data,
+    ),
 );
 
 function offerTap(response: Notifications.NotificationResponse) {
