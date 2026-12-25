@@ -1,5 +1,7 @@
 import { Router, Response } from "express";
 import { createHash } from "crypto";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { Prisma, User } from "@prisma/client";
 import { z } from "zod";
 import {
@@ -21,7 +23,12 @@ import {
   type Language,
 } from "@logjam/shared";
 import { defsForUserResponse } from "../lib/customFieldDefs";
-import { EXPORT_SCHEMA_VERSION, loadExportSections } from "../lib/dataExport";
+import {
+  EXPORT_SCHEMA_VERSION,
+  exportJson,
+  loadExportSections,
+  STREAMED_SECTION,
+} from "../lib/dataExport";
 import { requireAuth, AuthenticatedRequest } from "../middleware/auth";
 import prisma from "../services/prisma";
 import { placeIdOfMedia } from "../lib/mediaLink";
@@ -596,13 +603,16 @@ router.get(
     const filename = `logjam-export-${new Date().toISOString().slice(0, 10)}.json`;
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-    res.json(
-      JSON.parse(
-        JSON.stringify(payload, (_, v) =>
-          typeof v === "bigint" ? Number(v) : v,
-        ),
-      ),
-    );
+    try {
+      await pipeline(
+        Readable.from(exportJson(payload, STREAMED_SECTION.rows(user.id))),
+        res,
+      );
+    } catch (err) {
+      // The headers are gone, so there is no error to send: `pipeline` has cut
+      // the connection, and the browser reports a failed download.
+      logger.warn({ err: safeErrorForLog(err) }, "data_export_cut_short");
+    }
   },
 );
 
@@ -869,6 +879,9 @@ router.delete(
       // row has no owner and stays, so the month's pool still counts them.
       prisma.computeUsageCarryover.deleteMany({ where: { userId: user.id } }),
       prisma.fileSend.deleteMany({ where: { senderId: user.id } }),
+      prisma.trackRejectedFixes.deleteMany({
+        where: { media: { ownerId: user.id } },
+      }),
       prisma.media.deleteMany({ where: { ownerId: user.id } }),
       // Explicit even though TripLogPlace.tripLogId cascades on TripLog
       // delete — account-delete convention: never rely solely on an implicit

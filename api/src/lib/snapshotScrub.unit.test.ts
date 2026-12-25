@@ -140,6 +140,7 @@ const SAFE: Record<string, string[]> = {
   "geometry: a snapshot exists to give a dev real map data (see the end of snapshot-scrub.sql)":
     [
       "media.metadata",
+      "track_rejected_fixes.fixes",
       "routes.points",
       "routes.anchors",
       "topo_jobs.footprint",

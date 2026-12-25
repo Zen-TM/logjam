@@ -57,6 +57,7 @@ export * from "./ozUltimate.js";
 export * from "./media.js";
 export * from "./attachSummary.js";
 export * from "./mediaMetadata.js";
+export * from "./rejectedFixes.js";
 export * from "./consent.js";
 export * from "./stats.js";
 export * from "./topoRuntimeEstimate.js";

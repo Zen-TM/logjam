@@ -74,6 +74,9 @@ vi.mock("./mediaCache", () => ({
 vi.mock("../tracks/trackBackup", () => ({
   sweepTrackBackups: () => Promise.resolve(0),
 }));
+vi.mock("../tracks/rejectedFixes", () => ({
+  sendRejectedFixes: () => Promise.resolve(0),
+}));
 vi.mock("../tracks/trackClimb", () => ({
   upgradeTrackClimbs: () => Promise.resolve(0),
 }));
