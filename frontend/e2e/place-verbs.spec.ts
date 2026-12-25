@@ -233,6 +233,24 @@ test.describe("Show on map at phone width", () => {
     await expect(name).toHaveValue("Half typed");
   });
 
+  // Mutation: drop `[data-hidden-for-map]` from `fit`: a form that is away
+  // picking its point on the map is no open dialog, and goes with its page.
+  test("a route file that lands while a form picks on the map leaves the form", async ({
+    page,
+  }) => {
+    const { placePage, land } = await pressRouteFile(page);
+    await placePage.getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Edit place" }).click();
+    const form = page.getByRole("dialog", { name: "Edit place" });
+    const name = form.getByLabel("Name", { exact: true });
+    await name.fill("Half typed");
+    await form.getByRole("button", { name: "Select on map" }).click();
+    await expect(form).toHaveCount(0);
+    await land();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(name).toHaveValue("Half typed");
+  });
+
   test("a place's row offers Show on map after Open place", async ({
     page,
   }) => {
