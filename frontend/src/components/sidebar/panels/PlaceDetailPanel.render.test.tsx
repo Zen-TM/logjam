@@ -655,6 +655,8 @@ describe("a route file on the place page", () => {
   it("keeps only the place's files on the map, once they are known", async () => {
     renderOnMap();
     await inSection();
+    // The row shows a step before the loading flag clears and the effect runs.
+    await waitFor(() => expect(routeFile.keepOnly).toHaveBeenCalled());
     expect(routeFile.keepOnly.mock.calls[0]).toEqual(["p1", ["m1"]]);
     api.getPlaceDetail.mockResolvedValue({ tripLogs: [], media: [] });
     fireEvent.click(
