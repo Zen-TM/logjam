@@ -14,6 +14,7 @@ import {
 } from "vitest";
 
 import type { MapArtifact } from "../map/sourceResolver";
+import { openSqliteFile } from "./sqliteFixture";
 
 const h = vi.hoisted(() => ({
   dir: "",
@@ -42,7 +43,7 @@ vi.mock("expo-file-system/legacy", () => ({
 }));
 vi.mock("expo-sqlite", () => ({
   openDatabaseAsync: async (name: string, _: unknown, dir: string) => {
-    const db = new DatabaseSync(`${dir}${name}`);
+    const db = openSqliteFile(`${dir}${name}`);
     return {
       execAsync: async (sql: string) => {
         h.onExec(sql);
@@ -62,7 +63,7 @@ let store: Store;
 function save(id: string, at: string, tiles: Record<number, number>) {
   const file = `${h.dir}${id}.mbtiles`;
   rmSync(file, { force: true });
-  const db = new DatabaseSync(file);
+  const db = openSqliteFile(file);
   db.exec(
     "CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB)",
   );
