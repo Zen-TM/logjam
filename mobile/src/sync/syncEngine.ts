@@ -18,6 +18,7 @@ import { canRunNow } from "../offline/networkPolicy";
 import { runDeltaPull, SyncApplyError } from "./deltaPull";
 import { flushOutbox } from "./flush";
 import { syncRouteFiles, syncThumbnailCache } from "./mediaCache";
+import { sendRejectedFixes } from "../tracks/rejectedFixes";
 import { sweepTrackBackups } from "../tracks/trackBackup";
 import { upgradeTrackClimbs } from "../tracks/trackClimb";
 import { setMutationSyncHandler } from "./mediaSyncBridge";
@@ -157,6 +158,8 @@ async function runCycleOnce(): Promise<void> {
   // Eager thumbnail cache: best-effort — an offline-again failure
   // must not mark the whole cycle failed (rows retry next pass).
   await syncThumbnailCache().catch(() => {});
+  // After the flush: the API keeps these beside a recording it already has.
+  await sendRejectedFixes().catch(() => {});
   // Not awaited: hundreds of files must not hold the status at "syncing" or
   // the next cycle back.
   void syncRouteFiles().catch(() => {});

@@ -163,6 +163,11 @@ const API_CLIENT_USERS: Entry[] = [
     why: "the sync engine never starts for a guest (shellTriggers.test.ts)",
   },
   {
+    file: "tracks/rejectedFixes.ts",
+    gate: "shell triggers",
+    why: "runs in the sync cycle (`sendRejectedFixes`), which never starts for a guest",
+  },
+  {
     file: "tracks/trackClimb.ts",
     gate: "shell triggers",
     why: "runs in the sync cycle (`upgradeTrackClimbs`), which never starts for a guest",

@@ -53,6 +53,10 @@ import {
   MEDIA_SIZE_CAPS,
   MEDIA_DISPLAY_NAME_MAX,
   readMediaMetadata,
+  parseRejectedFixes,
+  REJECTED_FIXES_PER_BATCH,
+  REJECTED_FIX_BATCHES_MAX,
+  RejectedFixesError,
   type StandaloneFile,
   MEDIA_EXTENSION_BY_MIME,
   TRACK_MIME_TYPES,
@@ -883,6 +887,52 @@ router.patch(
       data,
     });
     res.json(await toMediaItem(updated));
+  },
+);
+
+// PUT /media/:id/rejected-fixes/:batch — keep the GPS fixes a recording's
+// filter refused, one batch at a time; sending a batch again replaces it.
+// Nothing here answers with them: the owner's data export is the way back.
+router.put(
+  "/:id/rejected-fixes/:batch",
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const user = await getUser(req.user!.sub);
+    const mediaId = getParam(req.params.id);
+    const batch = Number(getParam(req.params.batch));
+    if (
+      !Number.isInteger(batch) ||
+      batch < 0 ||
+      batch >= REJECTED_FIX_BATCHES_MAX
+    ) {
+      throw malformed("batch is out of range");
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (
+      Array.isArray(body.fixes) &&
+      body.fixes.length > REJECTED_FIXES_PER_BATCH
+    ) {
+      throw malformed("Too many fixes in one batch", 413);
+    }
+    let fixes: Prisma.InputJsonValue;
+    try {
+      fixes = parseRejectedFixes(body.fixes);
+    } catch (err) {
+      if (err instanceof RejectedFixesError) throw malformed(err.message);
+      throw err;
+    }
+    // The owner's own recording; anything else is the 404 a missing id gets.
+    const media = await prisma.media.findFirst({
+      where: { id: mediaId, ownerId: user.id, origin: "track" },
+      select: { id: true },
+    });
+    if (!media) throw new AppError(404, say`Couldn't find that file.`);
+    await prisma.trackRejectedFixes.upsert({
+      where: { mediaId_batch: { mediaId, batch } },
+      create: { mediaId, batch, fixes },
+      update: { fixes },
+    });
+    res.status(204).send();
   },
 );
 

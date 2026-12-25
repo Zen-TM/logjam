@@ -443,6 +443,7 @@ model Media {
   plan           TripPlan? @relation(fields: [planId], references: [id], onDelete: Cascade)
   addedBy        User?     @relation("MediaAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
   chargedTo      User?     @relation("MediaChargedTo", fields: [chargedToId], references: [id], onDelete: SetNull)
+  rejectedFixes  TrackRejectedFixes[]
 
   @@index([ownerId])
   @@index([linkedType, linkedId])
@@ -450,6 +451,22 @@ model Media {
   @@index([addedById])
   @@index([chargedToId])
   @@map("media")
+}
+
+// The GPS fixes a recording's filter refused, one row per batch the phone
+// sent. Beside the recording, never in its GPX or on its row: those reach a
+// place's sharees, a trip and whoever is sent a copy, and this is the
+// recorder's alone. Read back only through the owner's data export (guard:
+// src/__tests__/rejectedFixes.test.ts).
+model TrackRejectedFixes {
+  mediaId String @map("media_id")
+  batch   Int
+  // RejectedFix[] (shared/src/rejectedFixes.ts), which is the shape's guard.
+  fixes   Json
+  media   Media  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@id([mediaId, batch])
+  @@map("track_rejected_fixes")
 }
 
 model Friendship {

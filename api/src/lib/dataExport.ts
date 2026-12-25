@@ -63,6 +63,16 @@ export const EXPORT_SECTIONS = {
     models: ["Media"],
     load: (userId) => prisma.media.findMany({ where: { ownerId: userId } }),
   },
+  // The GPS fixes a recording left out of its track. Not in the file a
+  // download of the recording gives, so this is the only way to them.
+  trackRejectedFixes: {
+    models: ["TrackRejectedFixes"],
+    load: (userId) =>
+      prisma.trackRejectedFixes.findMany({
+        where: { media: { ownerId: userId } },
+        orderBy: [{ mediaId: "asc" }, { batch: "asc" }],
+      }),
+  },
   friendships: {
     models: ["Friendship"],
     load: (userId) =>
