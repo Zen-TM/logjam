@@ -386,26 +386,29 @@ export const UNLESS_RENAME_QUEUED = `CASE WHEN EXISTS (
   SELECT op FROM outbox WHERE entity = 'media' AND op = 'rename'
     AND entity_id = media.id) THEN display_name ELSE ? END`;
 
-/** Returns the new name when the account renamed a row this phone already
- *  held. */
+/** The same for `color = ?` and a recolour. */
+export const UNLESS_RECOLOUR_QUEUED = `CASE WHEN EXISTS (
+  SELECT op FROM outbox WHERE entity = 'media' AND op = 'recolour'
+    AND entity_id = media.id) THEN color ELSE ? END`;
+
+/** Returns the new name and colour where the account changed them on a row
+ *  this phone already held. */
 export async function upsertMedia(
   db: SQLiteDatabase,
   row: SyncDeltaMediaRow,
-): Promise<string | null> {
-  const nameOf = async () =>
-    (
-      await db.getFirstAsync<{ display_name: string | null }>(
-        "SELECT display_name FROM media WHERE id = ?",
-        row.id,
-      )
-    )?.display_name;
-  const before = await nameOf();
+): Promise<{ name?: string; color?: string }> {
+  const labels = () =>
+    db.getFirstAsync<{ name: string | null; color: string | null }>(
+      "SELECT display_name AS name, color FROM media WHERE id = ?",
+      row.id,
+    );
+  const before = await labels();
   // Preserve local cache/upload columns across re-delivery: INSERT OR
   // REPLACE would null local_display_path etc., so update-then-insert.
   const updated = await db.runAsync(
     `UPDATE media SET linked_type = ?, linked_id = ?, media_type = ?,
        filename = ?, display_name = ${UNLESS_RENAME_QUEUED},
-       file_size_bytes = ?, color = ?,
+       file_size_bytes = ?, color = ${UNLESS_RECOLOUR_QUEUED},
        origin = ?, metadata_json = ?, created_at = ?, updated_at = ?,
        extra_json = ?, sync_state = 'synced'
      WHERE id = ?`,
@@ -445,10 +448,15 @@ export async function upsertMedia(
       splitExtras(row, MEDIA_KNOWN),
     );
   }
-  // `undefined` is a row new to this phone, which renames nothing.
-  if (before === undefined) return null;
-  const after = await nameOf();
-  return after && after !== before ? after : null;
+  // No row before: new to this phone, which changes nothing it held.
+  if (!before) return {};
+  const after = await labels();
+  return {
+    ...(after?.name && after.name !== before.name ? { name: after.name } : {}),
+    ...(after?.color && after.color !== before.color
+      ? { color: after.color }
+      : {}),
+  };
 }
 
 export async function upsertShare(

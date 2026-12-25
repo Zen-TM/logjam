@@ -14,8 +14,10 @@ import { WAY_SHARE_VERB } from "@logjam/shared";
 import { updateTrack, type Track } from "../tracks/tracksDb";
 import {
   linkStandaloneMediaLocal,
+  recolourStandaloneMediaLocal,
   renameStandaloneMediaLocal,
 } from "../sync/mediaUpload";
+import { exportRecordingFile } from "../tracks/recordingFile";
 import type { MirrorMedia, MirrorRoute } from "../sync/mirrorStore";
 import type { VectorImport } from "../imports/importsDb";
 import type { GeoPdfImport } from "../geopdf/geoPdfImportsDb";
@@ -41,6 +43,7 @@ vi.mock("../fileExport", () => ({
   exportTrack: vi.fn(),
   exportStoredFile: vi.fn(),
 }));
+vi.mock("../tracks/recordingFile", () => ({ exportRecordingFile: vi.fn() }));
 vi.mock("../sync/mediaUpload", () => ({
   attachMediaLocal: vi.fn(),
   deleteMediaLocal: vi.fn(),
@@ -401,6 +404,28 @@ describe("the share / send-a-copy verb matrix", () => {
     expect(remoteTrackActions(file(1)).attachToPlace).toBeUndefined();
   });
 
+  // Mutation: drop `setColor` or `exports` from `remoteTrackActions`.
+  it("recolours and exports a recording made elsewhere, under its current name", async () => {
+    const file = {
+      id: "m1",
+      filename: "old.gpx",
+      displayName: "Creek",
+      metadata: {},
+      localDisplayPath: null,
+    } as unknown as Parameters<typeof remoteTrackActions>[0];
+    const actions = remoteTrackActions(file);
+    await actions.setColor?.("#3cb44b");
+    expect(recolourStandaloneMediaLocal).toHaveBeenCalledExactlyOnceWith(
+      "m1",
+      "#3cb44b",
+    );
+    for (const option of actions.exports ?? []) await option.run();
+    expect(vi.mocked(exportRecordingFile).mock.calls).toEqual([
+      [file, "Creek", "gpx"],
+      [file, "Creek", "kml"],
+    ]);
+  });
+
   it("offers setColor on trackActions and updates track color", async () => {
     const { updateTrack } = await import("../tracks/tracksDb");
     const t = {
@@ -596,12 +621,20 @@ describe("another phone's recording", () => {
   });
 });
 
-describe("renaming a recording", () => {
+describe("renaming or recolouring a recording", () => {
   // Mutation: rename the phone's row only, and the account keeps the old name.
   it("renames its backup in the account too", async () => {
     await trackActions({ id: "t1", mediaId: "m1" } as Track).rename!("Creek");
     expect(updateTrack).toHaveBeenCalledWith("t1", { name: "Creek" });
     expect(renameStandaloneMediaLocal).toHaveBeenCalledWith("m1", "Creek");
+  });
+
+  // Mutation: recolour the phone's row only.
+  it("recolours it too", async () => {
+    const actions = trackActions({ id: "t1", mediaId: "m1" } as Track);
+    await actions.setColor!("#3cb44b");
+    expect(updateTrack).toHaveBeenCalledWith("t1", { color: "#3cb44b" });
+    expect(recolourStandaloneMediaLocal).toHaveBeenCalledWith("m1", "#3cb44b");
   });
 });
 
@@ -624,25 +657,26 @@ describe("a delete that takes a place's route", () => {
       linkedPlaceId,
     }) as unknown as VectorImport;
   const recorded = { ...track(3), mediaId: "m1" } as Track;
-  const bodies = (placeId: string | null, seen = places) => [
-    routeActions(route("owner", placeId), seen).delete?.confirmBody,
-    vectorImportActions(imported(placeId), seen).delete?.confirmBody,
-    remoteTrackActions(file(placeId), undefined, seen).delete?.confirmBody,
-    trackActions(recorded, undefined, seen, [file(placeId)]).delete
-      ?.confirmBody,
+  const deletes = (placeId: string | null, seen = places) => [
+    routeActions(route("owner", placeId), seen).delete!,
+    vectorImportActions(imported(placeId), seen).delete!,
+    remoteTrackActions(file(placeId), undefined, seen).delete!,
+    trackActions(recorded, undefined, seen, [file(placeId)]).delete!,
   ];
 
-  // Mutation: drop `withRouteLost` from any one of the four descriptors.
+  // Mutation: drop `losingRouteOf` from any one of the four descriptors.
   it("names the place, for every kind of way", () => {
-    for (const body of bodies("c1")) {
-      expect(body).toMatch(/ Ranon will have no route\.$/);
+    for (const removal of deletes("c1")) {
+      expect(removal.confirmBody).toMatch(/ Ranon will have no route\.$/);
+      expect(removal.routeOf).toBe("Ranon");
     }
   });
 
   // Mutation: fall back to a generic noun when the name is not at hand.
   it("says nothing for a way on no place, or on one this phone cannot see", () => {
-    for (const body of [...bodies(null), ...bodies("c1", [])]) {
-      expect(body).not.toContain("will have no route");
+    for (const removal of [...deletes(null), ...deletes("c1", [])]) {
+      expect(removal.confirmBody).not.toContain("will have no route");
+      expect(removal.routeOf).toBeUndefined();
     }
   });
 });

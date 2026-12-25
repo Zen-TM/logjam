@@ -67,6 +67,8 @@ import {
   lidarJobSharePromise,
   type TopoLayerFormat,
   type TopoLayerName,
+  TRACK_COLORS,
+  trackColorName,
   MAP_TERRAIN,
   type ToastAction,
   formatDayMonth,
@@ -108,6 +110,7 @@ import {
   Meter,
   CollapsingHeader,
   CollapsingHero,
+  ColourField,
   HeroScrollView,
   compactHeroTitle,
   Hero,
@@ -223,6 +226,8 @@ import {
 import { removeSharedEntity } from "../sharing/removeShare";
 import { useSharePanel, useShareRowProps } from "../sharing/SharePanel";
 import { useStandaloneTrackMedia } from "../tracks/useRemoteTracks";
+import { RecordingFileStats } from "../tracks/RecordingFileStats";
+import { ExportUnsupportedError, savedMessage } from "../fileExport";
 import { usePlacePicker } from "../places/usePlacePicker";
 import { BulkShareButton, BulkShareSheet } from "../sharing/BulkShareSheet";
 import { useTracks } from "../tracks/useTracks";
@@ -423,6 +428,8 @@ type SavedItem = {
    */
   syncEntityId?: string | null;
   recorded?: AssetActions["recorded"];
+  setColor?: AssetActions["setColor"];
+  exports?: AssetActions["exports"];
   /** Recovery/primary inline action shown left of the overflow button. */
   inlineAction?: { icon: "refresh"; label: string; onPress: () => void };
   /** False when the asset has no geographic extent to fly to. */
@@ -480,6 +487,7 @@ type SavedItem = {
     confirmTitle: string;
     confirmBody: string;
     synced: boolean;
+    routeOf?: string;
     run: () => Promise<unknown>;
   };
   /** Present on an editable route — the map's draw tool reopens this id. */
@@ -679,7 +687,7 @@ export function SavedScreen({
   const [menuItemKey, setMenuItemKey] = useState<string | null>(null);
   const [renameDirty, setRenameDirty] = useState(false);
   const [menuMode, setMenuMode] = useState<
-    "actions" | "rename" | "share" | "sendCopy" | "link"
+    "actions" | "rename" | "share" | "sendCopy" | "link" | "stats"
   >("actions");
   const closeItemSheet = useCallback(() => {
     setMenuItemKey(null);
@@ -1353,7 +1361,7 @@ export function SavedScreen({
           placeIds: [route.placeId],
           ownersByPlace: shareOwners.data ?? {},
         }),
-        ...routeActions(route),
+        ...routeActions(route, places),
       });
     }
 
@@ -1387,7 +1395,7 @@ export function SavedScreen({
         ...(imported.sentBy
           ? { pill: { label: t`Copy`, tone: "muted" as const } }
           : {}),
-        ...vectorImportActions(imported),
+        ...vectorImportActions(imported, places),
       });
     }
 
@@ -1408,7 +1416,7 @@ export function SavedScreen({
         // The recording's account copy is the GPX it was backed up as; null
         // until that upload is registered.
         syncEntityId: track.mediaId,
-        ...trackActions(track, loggedTrackIds),
+        ...trackActions(track, loggedTrackIds, places, remoteTracks),
       });
     }
 
@@ -1848,15 +1856,22 @@ export function SavedScreen({
     },
   });
 
+  // A recording made on another device: the only synced file the inline sheet
+  // opens for. Its stats and exports read the file, fetched once if need be.
+  const menuRecording =
+    remoteTracks.find((file) => file.id === menuItemKey) ?? null;
+  const recordingFileRowProps =
+    menuRecording?.localDisplayPath === null && !online
+      ? { disabled: true, subtitle: t`Needs a connection` }
+      : {};
+
   // The place picker for a recording made on another device, as a sub-mode of
   // the inline sheet: the same panel the track sheet renders for one made here.
   const placePicker = usePlacePicker({
     source: "track",
     active: menuMode === "link",
     currentPlaceId:
-      remoteTracks.find(
-        (file) => file.id === menuItemKey && file.linkedType === "place",
-      )?.linkedId ?? null,
+      menuRecording?.linkedType === "place" ? menuRecording.linkedId : null,
     attach: async (placeId, _placeName, replaces) => {
       if (!menuItem?.attachToPlace)
         throw new Error("This recording has no line to link.");
@@ -2484,7 +2499,9 @@ export function SavedScreen({
             : null
         }
         onClose={
-          menuMode === "link" ? () => setMenuMode("actions") : closeItemSheet
+          menuMode === "link" || menuMode === "stats"
+            ? () => setMenuMode("actions")
+            : closeItemSheet
         }
         title={
           menuItem == null
@@ -2500,7 +2517,10 @@ export function SavedScreen({
         // The sharing sub-modes go BACK to the actions list; a plain rename
         // closes instead.
         onBack={
-          menuMode === "share" || menuMode === "sendCopy" || menuMode === "link"
+          menuMode === "share" ||
+          menuMode === "sendCopy" ||
+          menuMode === "link" ||
+          menuMode === "stats"
             ? () => setMenuMode("actions")
             : undefined
         }
@@ -2531,6 +2551,16 @@ export function SavedScreen({
             sharePanel.body
           ) : menuMode === "link" ? (
             placePicker.body
+          ) : menuMode === "stats" && menuRecording ? (
+            <>
+              {menuItem.recorded ? (
+                <Text style={styles.note}>{menuItem.recorded}</Text>
+              ) : null}
+              <RecordingFileStats
+                file={menuRecording}
+                color={menuRecording.color ?? TRACK_COLORS[0]}
+              />
+            </>
           ) : (
             <>
               {menuItem.recorded ? (
@@ -2570,6 +2600,37 @@ export function SavedScreen({
                   }}
                 />
               ) : null}
+              {menuRecording ? (
+                <>
+                  <ColourField
+                    icon="colour"
+                    hue={assetHue.track}
+                    label={t`Colour`}
+                    palette={TRACK_COLORS}
+                    value={menuRecording.color ?? TRACK_COLORS[0]}
+                    nameOf={trackColorName}
+                    onChange={(swatch) => {
+                      menuItem.setColor?.(swatch).catch((err: unknown) => {
+                        console.error(err);
+                        fail(
+                          messageFromError(
+                            err,
+                            t`Couldn't update track colour.`,
+                          ),
+                        );
+                      });
+                    }}
+                  />
+                  <Row
+                    title={t`View stats`}
+                    subtitle={t`Distance, climb, pace and profiles`}
+                    icon="stats"
+                    hue={assetHue.track}
+                    {...recordingFileRowProps}
+                    onPress={() => setMenuMode("stats")}
+                  />
+                </>
+              ) : null}
               {menuItem.attachToPlace ? (
                 <Row
                   title={t`Link to a place`}
@@ -2579,6 +2640,34 @@ export function SavedScreen({
                   onPress={() => setMenuMode("link")}
                 />
               ) : null}
+              {menuRecording
+                ? menuItem.exports?.map((option) => (
+                    <Row
+                      key={option.title}
+                      title={option.title}
+                      icon="export"
+                      hue={theme.neutral}
+                      {...recordingFileRowProps}
+                      onPress={() => {
+                        closeItemSheet();
+                        option.run().then(
+                          // Null: backed out of the folder picker.
+                          (filename) => {
+                            if (filename) info(savedMessage(filename));
+                          },
+                          (err: unknown) => {
+                            if (err instanceof ExportUnsupportedError) {
+                              fail(err.message);
+                              return;
+                            }
+                            console.error(err);
+                            fail(t`Couldn't save that file.`);
+                          },
+                        );
+                      }}
+                    />
+                  ))
+                : null}
               {/* "Share", not "Send a copy": this hands a friend a LIVE view of
                   the owner's record that the owner can revoke. The file kinds
                   get the other verb, and the two must not read alike. Absent on

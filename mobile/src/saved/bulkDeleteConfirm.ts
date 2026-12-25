@@ -9,19 +9,48 @@
 // of only one kind never mentions the other, rather than reading as a
 // filled-in template.
 import { formatBytes } from "../format";
-import { plural, t } from "@logjam/shared";
+import { plural, routeLost, t } from "@logjam/shared";
 
 /** The split, read from each item's own delete descriptor and never its kind. */
-export function bulkDeleteCounts(items: { delete?: { synced: boolean } }[]): {
+export function bulkDeleteCounts(
+  items: { delete?: { synced: boolean; routeOf?: string } }[],
+): {
   onDeviceCount: number;
   syncedCount: number;
+  placesLosingRoute: string[];
 } {
   const deletable = items.filter((item) => item.delete);
   const syncedCount = deletable.filter((item) => item.delete!.synced).length;
-  return { onDeviceCount: deletable.length - syncedCount, syncedCount };
+  return {
+    onDeviceCount: deletable.length - syncedCount,
+    syncedCount,
+    // One each: a place holds one route.
+    placesLosingRoute: deletable.flatMap((item) => item.delete!.routeOf ?? []),
+  };
 }
 
 export function bulkDeleteConfirmBody({
+  placesLosingRoute,
+  ...counts
+}: Parameters<typeof itemsDeleted>[0] & {
+  /** Named when there is one, counted when there are more. */
+  placesLosingRoute: readonly string[];
+}): string {
+  const body = itemsDeleted(counts);
+  const [first] = placesLosingRoute;
+  if (first === undefined) return body;
+  return `${body} ${
+    placesLosingRoute.length === 1
+      ? routeLost(first)
+      : plural(
+          placesLosingRoute.length,
+          "# place will have no route.",
+          "# places will have no route.",
+        )
+  }`;
+}
+
+function itemsDeleted({
   onDeviceCount,
   syncedCount,
   onDeviceBytes,
