@@ -25,7 +25,7 @@ import {
 
 import { unionBbox, type Bbox } from "../offline/artifactGroups";
 import { loadFieldDefs } from "../customFields/fieldDefsStore";
-import { listMirrorPlaces } from "../sync/mirrorStore";
+import { getMirrorPlace, listMirrorPlaces } from "../sync/mirrorStore";
 import { withOneMirrorNotify } from "../sync/syncDb";
 import {
   createPlaceLocal,
@@ -165,21 +165,27 @@ export function importBbox(
 
 /**
  * Save the Ways, then the Places. All or none: a failure removes whatever this
- * import had made. Guard: saveImport.test.ts.
+ * import had made. The screens reload once, at the end. Guard: saveImport.test.ts.
  */
-export async function saveImport({
-  preview,
-  plan,
-  placeTypeId,
-  create,
-  same,
-}: {
+export function saveImport(request: SaveRequest): Promise<ImportResult> {
+  return withOneMirrorNotify(() => saveAll(request));
+}
+
+type SaveRequest = {
   preview: ImportPreview;
   plan: ImportPlan;
   placeTypeId: string;
   create: readonly PlannedPlace[];
   same: readonly SamePlace[];
-}): Promise<ImportResult> {
+};
+
+async function saveAll({
+  preview,
+  plan,
+  placeTypeId,
+  create,
+  same,
+}: SaveRequest): Promise<ImportResult> {
   const result: ImportResult = {
     ways: [],
     placeIds: [],
@@ -227,7 +233,7 @@ async function addToSamePlaces(
 ): Promise<void> {
   for (const { placeId, place } of same) {
     // Read each time: two waypoints may be the same Place.
-    const stored = (await listMirrorPlaces()).find((p) => p.id === placeId);
+    const stored = await getMirrorPlace(placeId);
     if (!stored) continue;
     const additions = mergeAdditions(stored, plannedPlaceDetails(place, defs));
     if (!additions) continue;
@@ -263,7 +269,7 @@ async function takeBack(
   { placeId, before, wrote }: PlaceRestore,
   kept: Set<string>,
 ): Promise<void> {
-  const stored = (await listMirrorPlaces()).find((p) => p.id === placeId);
+  const stored = await getMirrorPlace(placeId);
   if (!stored) return;
   const fields: Record<string, unknown> = {};
   for (const [field, value] of Object.entries(wrote)) {
