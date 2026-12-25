@@ -64,11 +64,7 @@ import { useBootDefinitions } from "../useBootDefinitions";
 import { useCompletedTopoJobs } from "../useCompletedTopoJobs";
 import { createPlaceHighlight } from "./map/placeHighlight";
 import type { TFilters, TPlace, TPlaceType, TTripLog } from "../placeUtils";
-import type {
-  Region,
-  ScopedCustomFieldDef,
-  StandaloneFile,
-} from "@logjam/shared";
+import type { Region, ScopedCustomFieldDef } from "@logjam/shared";
 import {
   isDraftPanel,
   PANEL_TITLES,
@@ -80,7 +76,6 @@ import {
   usePlaceTracks,
   useStandaloneFiles,
   useStandaloneTracks,
-  deleteMedia,
   useRoutes,
   type TRoute,
   createRoute,
@@ -1139,21 +1134,6 @@ function App() {
   const { tracks: standaloneTracks } = useStandaloneTracks(
     standaloneFiles,
     shownStandaloneIds,
-  );
-
-  const handleDeleteStandaloneFile = useCallback(
-    async (file: StandaloneFile) => {
-      try {
-        await deleteMedia(file.id);
-        // Nothing to prune: what is drawn is DERIVED from the file list now, so
-        // the refetch below is what takes a deleted file off the map.
-        refetchStandaloneFiles();
-      } catch (err) {
-        console.error(err);
-        toast.error(messageFromError(err, t`Couldn't delete that file.`));
-      }
-    },
-    [refetchStandaloneFiles, toast],
   );
 
   // Routes load whenever the layer is on OR a draw/edit session is live (the
@@ -2507,7 +2487,6 @@ function App() {
                         setActivePanel("place-detail");
                       }}
                       onLogTrip={setLogTripFromTrack}
-                      onDeleteFile={handleDeleteStandaloneFile}
                       routeHover={routeHover}
                     />
                   ) : null

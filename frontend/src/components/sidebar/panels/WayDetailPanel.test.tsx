@@ -15,6 +15,7 @@ import type { WayItem } from "./waysModel";
 
 const api = vi.hoisted(() => ({
   copyRoute: vi.fn(),
+  deleteMedia: vi.fn(),
   updateRoute: vi.fn(),
   unshareEntityWith: vi.fn(),
   getEntityShares: vi.fn(async () => []),
@@ -25,6 +26,9 @@ vi.mock("../../../placeUtils", async (importOriginal) => ({
   ...api,
   useElevationProfile: () => ({ profile: null, loading: false, error: null }),
 }));
+
+// The charts fetch the file; no case here is about them.
+vi.mock("./TrackProfiles", () => ({ default: () => null }));
 
 // jsdom has no modal <dialog>; the kit's Dialog calls both.
 HTMLDialogElement.prototype.showModal = function showModal() {
@@ -95,7 +99,6 @@ function mount(
         onChanged={() => {}}
         onOpenPlace={() => {}}
         onLogTrip={() => {}}
-        onDeleteFile={async () => {}}
         routeHover={createRouteHoverChannel()}
         {...props}
       />
@@ -245,5 +248,74 @@ describe("WayDetailPanel: delete a place's route", () => {
   it("says nothing once the route has been unlinked", () => {
     mount("delete", { shared: false, placeId: "p1" }, { ownedPlaces: places });
     expect(body()).not.toContain("will have no route");
+  });
+});
+
+// The page has only the map's row of such a file (`placeTrack`), never `file`.
+describe("WayDetailPanel: a file uploaded in a place's form", () => {
+  const onPlace = (verb: string, props = {}) =>
+    mount(
+      verb,
+      {
+        key: "place-track-t1",
+        id: "t1",
+        kind: "import",
+        shared: false,
+        hasOrigin: false,
+        placeId: "p1",
+      },
+      {
+        route: null,
+        placeTrack: {
+          placeId: "p1",
+          mediaId: "t1",
+          color: null,
+          displayUrl: "https://example.com/t1",
+          filename: "old.gpx",
+          displayName: null,
+          origin: null,
+          fileSizeBytes: 10,
+          metadata: {},
+        },
+        ownedPlaces: [{ id: "p1", name: "Ranon" }] as ComponentProps<
+          typeof WayDetailPanel
+        >["ownedPlaces"],
+        ...props,
+      },
+    );
+  const confirmDelete = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+  // Mutation: delete by `file.id`, or drop `placeTrack` from the confirm's place.
+  it("deletes it, says the place loses its route, and leaves the page", async () => {
+    api.deleteMedia.mockResolvedValueOnce(undefined);
+    const onBack = vi.fn();
+    const onChanged = vi.fn();
+    onPlace("delete", { onBack, onChanged });
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "Ranon will have no route.",
+    );
+    confirmDelete();
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(api.deleteMedia).toHaveBeenCalledExactlyOnceWith("t1");
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  // Mutation: go back whether or not the delete worked.
+  it("stays on the page when the delete fails", async () => {
+    api.deleteMedia.mockRejectedValueOnce(new Error("offline"));
+    const onBack = vi.fn();
+    onPlace("delete", { onBack });
+    confirmDelete();
+    expect(await screen.findByText("Couldn't delete that file.")).toBeTruthy();
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  // Mutation: return early from `handleDownload` when `file` is null.
+  it("downloads it", async () => {
+    onPlace("download");
+    await waitFor(() =>
+      expect(api.getMediaDownloadUrls).toHaveBeenCalledWith(["t1"]),
+    );
   });
 });
