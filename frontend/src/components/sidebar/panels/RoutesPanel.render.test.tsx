@@ -28,7 +28,8 @@ afterEach(() => {
 });
 
 const triggerDownload = vi.hoisted(() => vi.fn());
-vi.mock("../../../download", () => ({ triggerDownload }));
+const downloadBlob = vi.hoisted(() => vi.fn());
+vi.mock("../../../download", () => ({ triggerDownload, downloadBlob }));
 vi.mock("../../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../placeUtils")>()),
   getMediaDownloadUrls: async () => ({
@@ -104,6 +105,35 @@ describe("a row's Download", () => {
         "https://example.com/m1",
         expect.stringContaining("Walk"),
       ),
+    );
+    expect(onOpenWay).not.toHaveBeenCalled();
+  });
+});
+
+describe("a route row's export", () => {
+  // Mutation: return false for the export verbs in useWayFileVerbs, so they
+  // fall through to opening the way's page.
+  it.each(["GPX", "KML"])("saves %s without opening the way", (format) => {
+    const onOpenWay = vi.fn();
+    draw({
+      onOpenWay,
+      routes: [
+        {
+          id: "r1",
+          ownerId: "alice",
+          name: "Ridge",
+          points: [
+            [150, -33],
+            [150.01, -33.01],
+          ],
+        } as never,
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Actions for/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(format) }));
+    expect(downloadBlob).toHaveBeenCalledWith(
+      expect.any(Blob),
+      `Ridge.${format.toLowerCase()}`,
     );
     expect(onOpenWay).not.toHaveBeenCalled();
   });

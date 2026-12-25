@@ -11,13 +11,8 @@
 // things.
 import { useMemo } from "react";
 import {
-  exportFilename,
   formatDistanceM,
-  GPX_MIME_TYPE,
   incomingLabel,
-  KML_MIME_TYPE,
-  routeToGpx,
-  routeToKml,
   type StandaloneFile,
   WAY_IMPORT,
   WAY_KIND_WORDS,
@@ -46,7 +41,7 @@ import {
   LoadingState,
 } from "../../../ui";
 import { useShowOnMap } from "../showOnMap";
-import { useDownloadWay } from "./downloadWayFile";
+import { useWayFileVerbs } from "./downloadWayFile";
 import { wayVerbEntries, type WayVerbId } from "./wayActions";
 import {
   buildWays,
@@ -66,16 +61,6 @@ const KIND_IDENTITY: Record<WayKind, { icon: Glyph; hue: string }> = {
   track: { icon: "track", hue: "var(--hue-track)" },
   import: { icon: "importedFile", hue: "var(--hue-import)" },
 };
-
-/** Export is made in the browser, from the route's geometry already here. */
-function downloadText(filename: string, text: string, mimeType: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
 
 export default function RoutesPanel({
   routes,
@@ -204,19 +189,7 @@ export default function RoutesPanel({
     );
   };
 
-  const exportRoute = (way: WayItem, format: "gpx" | "kml") => {
-    const route = routeById.get(way.id);
-    if (!route) return;
-    downloadText(
-      exportFilename(route.name, format),
-      format === "gpx"
-        ? routeToGpx(route.name, route.points)
-        : routeToKml(route.name, route.points),
-      format === "gpx" ? GPX_MIME_TYPE : KML_MIME_TYPE,
-    );
-  };
-
-  const downloadWay = useDownloadWay();
+  const runFileVerb = useWayFileVerbs(routes);
 
   /**
    * A row's ⋯ — the SAME list the way's page offers (wayActions.ts).
@@ -230,6 +203,7 @@ export default function RoutesPanel({
       way,
       "row",
       (id) => {
+        if (runFileVerb(way, id)) return;
         switch (id) {
           case "open":
             onOpenWay(way);
@@ -239,15 +213,6 @@ export default function RoutesPanel({
             return;
           case "openPlace":
             if (way.placeId) onOpenPlace(way.placeId);
-            return;
-          case "exportGpx":
-            exportRoute(way, "gpx");
-            return;
-          case "exportKml":
-            exportRoute(way, "kml");
-            return;
-          case "download":
-            void downloadWay(way);
             return;
           default:
             onOpenWay(way, id);
