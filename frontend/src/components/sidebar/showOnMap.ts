@@ -21,11 +21,11 @@ export const ShowOnMapContext = createContext<
 
 export const useShowOnMap = () => useContext(ShowOnMapContext);
 
-/** Draws one of a trip's route files on the map (`useTripRouteOnMap`). `null`
+/** Draws a route file of the open trip or place on the map (`useRouteFileOnMap`). `null`
  *  where no App provides it: the row is then a download link. */
-export const TripRouteContext = createContext<{
-  draw: (tripId: string, file: MediaItem) => void;
-  keepOnly: (tripId: string, mediaIds: string[]) => void;
+export const RouteFileContext = createContext<{
+  draw: (pageId: string, file: MediaItem) => void;
+  keepOnly: (pageId: string, mediaIds: string[]) => void;
 } | null>(null);
 
-export const useTripRoute = () => useContext(TripRouteContext);
+export const useRouteFile = () => useContext(RouteFileContext);

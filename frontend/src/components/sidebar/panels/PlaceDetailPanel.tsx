@@ -111,7 +111,7 @@ import MediaUpload from "../../media/MediaUpload";
 import PlacePicker from "../../common/PlacePicker";
 import { placeTypeLucideIcon } from "./placeTypeIcon";
 import { tripTypeLook } from "./tripTypeIcon";
-import { useShowOnMap } from "../showOnMap";
+import { useRouteFile, useShowOnMap } from "../showOnMap";
 import ReportDialog, { type ReportTarget } from "../../dialogs/ReportDialog";
 import { placeVerbEntries, type WebPlaceVerbId } from "./placeVerbMenu";
 import {
@@ -298,6 +298,7 @@ function PlaceDetailPanel({
 }) {
   const toast = useToast();
   const showOnMap = useShowOnMap();
+  const routeFile = useRouteFile();
   const factStat = useFactStat();
   const [showEdit, setShowEdit] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -490,6 +491,15 @@ function PlaceDetailPanel({
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.id, toast]);
+
+  // A route file that comes off the place leaves the map with it.
+  useEffect(() => {
+    if (placeId && !loadingTrips)
+      routeFile?.keepOnly(
+        placeId,
+        placeMedia.map((m) => m.id),
+      );
+  }, [placeId, loadingTrips, placeMedia]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!place) {
     return (
@@ -805,6 +815,7 @@ function PlaceDetailPanel({
   const routeSlot = (
     { leaveBlockedReason, addingWay, setAddingWay }: RouteSlotContext,
     draw: () => void,
+    onShowFile?: (file: MediaItem) => void,
   ): RouteSlot => ({
     section: (
       <PlaceRouteSection
@@ -814,6 +825,7 @@ function PlaceDetailPanel({
         routes={routes}
         media={placeMedia}
         onFocusBounds={onFocusBounds}
+        onShowFile={onShowFile}
         onOpenRoute={onOpenRoute}
         onRoutesChanged={onRoutesChanged}
         onReloadMedia={reloadPlaceMedia}
@@ -841,8 +853,10 @@ function PlaceDetailPanel({
       />
     ) : null,
   });
-  const pageRoute = routeSlot({ addingWay, setAddingWay }, () =>
-    onDrawRoute(current.id),
+  const pageRoute = routeSlot(
+    { addingWay, setAddingWay },
+    () => onDrawRoute(current.id),
+    routeFile ? (file) => routeFile.draw(current.id, file) : undefined,
   );
 
   const sections: Record<

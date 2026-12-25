@@ -19,6 +19,7 @@ import {
   type MediaItem,
 } from "@logjam/shared";
 import type { TPlace, TRoute } from "../../../placeUtils";
+import { RouteFileContext } from "../showOnMap";
 import PlaceDetailPanel from "./PlaceDetailPanel";
 
 const toast = vi.hoisted(() => ({
@@ -98,48 +99,47 @@ const place = {
 
 const noop = vi.fn();
 
+const panelProps: ComponentProps<typeof PlaceDetailPanel> = {
+  place: place,
+  places: [place],
+  isOwnedPlace: true,
+  friends: [],
+  onRefetch: noop,
+  onRefetchShared: noop,
+  onRefetchFriends: noop,
+  onRefetchNotifications: noop,
+  setSelectedPlaceID: noop,
+  onPickCoords: noop,
+  pickingCoords: false,
+  onCancelPickCoords: noop,
+  onBack: noop,
+  onOpenTrip: noop,
+  onMakeMap: noop,
+  sharpenFor: () => sharpenOffer(NSW_REGION),
+  onExportPlace: noop,
+  onWaysChanged: noop,
+  verbRequest: null,
+  onVerbRequestConsumed: noop,
+  customFieldDefs: [],
+  placeTypes: [],
+  onCustomFieldDefsChange: noop,
+  placeCustomFieldDefs: [],
+  onPlaceCustomFieldDefsChange: noop,
+  onQuotaChanged: noop,
+  onRefetchTripLogs: noop,
+  onAfterDelete: noop,
+  routes: [],
+  currentUserId: "alice",
+  onFocusBounds: noop,
+  onOpenRoute: noop,
+  onRoutesChanged: noop,
+  onDrawRoute: noop,
+};
+
 function renderPanel(
   props: Partial<ComponentProps<typeof PlaceDetailPanel>> = {},
 ) {
-  return render(
-    <PlaceDetailPanel
-      place={place}
-      places={[place]}
-      isOwnedPlace
-      friends={[]}
-      onRefetch={noop}
-      onRefetchShared={noop}
-      onRefetchFriends={noop}
-      onRefetchNotifications={noop}
-      setSelectedPlaceID={noop}
-      onPickCoords={noop}
-      pickingCoords={false}
-      onCancelPickCoords={noop}
-      onBack={noop}
-      onOpenTrip={noop}
-      onMakeMap={noop}
-      sharpenFor={() => sharpenOffer(NSW_REGION)}
-      onExportPlace={noop}
-      onWaysChanged={noop}
-      verbRequest={null}
-      onVerbRequestConsumed={noop}
-      customFieldDefs={[]}
-      placeTypes={[]}
-      onCustomFieldDefsChange={noop}
-      placeCustomFieldDefs={[]}
-      onPlaceCustomFieldDefsChange={noop}
-      onQuotaChanged={noop}
-      onRefetchTripLogs={noop}
-      onAfterDelete={noop}
-      routes={[]}
-      currentUserId="alice"
-      onFocusBounds={noop}
-      onOpenRoute={noop}
-      onRoutesChanged={noop}
-      onDrawRoute={noop}
-      {...props}
-    />,
-  );
+  return render(<PlaceDetailPanel {...panelProps} {...props} />);
 }
 
 describe("the place panel's coordinates", () => {
@@ -597,6 +597,72 @@ describe("adding a route from the place page", () => {
     expect(
       screen.queryByRole("button", { name: "Unlink from this place" }),
     ).toBeNull();
+  });
+});
+
+describe("a route file on the place page", () => {
+  const routeFile = { draw: vi.fn(), keepOnly: vi.fn() };
+  const renderOnMap: typeof renderPanel = (props) => {
+    api.getPlaceDetail.mockResolvedValue({
+      tripLogs: [],
+      media: [{ ...trackFile, displayUrl: "https://files.test/old.gpx" }],
+    });
+    return render(
+      <RouteFileContext.Provider value={routeFile}>
+        <PlaceDetailPanel {...panelProps} {...props} />
+      </RouteFileContext.Provider>,
+    );
+  };
+  const inSection = async (root: HTMLElement = document.body) =>
+    within(root).findByText("old.gpx");
+
+  // Mutations: leave the row a link when it can draw, or show Download to the
+  // owner alone.
+  it.each([true, false])(
+    "draws on a press and still downloads (owner: %s)",
+    async (isOwnedPlace) => {
+      const saved: string[] = [];
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, "click")
+        .mockImplementation(function (this: HTMLAnchorElement) {
+          saved.push(this.href);
+        });
+      renderOnMap({ isOwnedPlace });
+      fireEvent.click(await inSection());
+      expect(routeFile.draw).toHaveBeenCalledWith(
+        "p1",
+        expect.objectContaining({ id: "m1" }),
+      );
+      expect(saved).toEqual([]);
+      fireEvent.click(screen.getByRole("button", { name: "Download" }));
+      expect(saved).toEqual(["https://files.test/old.gpx"]);
+      click.mockRestore();
+    },
+  );
+
+  // Mutation: pass `onShowFile` to the edit dialog's section too. A press there
+  // would draw under the form or, on a phone, close it.
+  it("is a link to the file in the edit dialog", async () => {
+    renderOnMap({ verbRequest: { id: "edit" } });
+    const dialog = await screen.findByRole("dialog", { name: "Edit place" });
+    const link = (await inSection(dialog)).closest("a");
+    expect(link?.href).toBe("https://files.test/old.gpx");
+  });
+
+  // Mutation: drop the `loadingTrips` guard, and opening the page clears the
+  // line before its files are known; drop the effect, and an unlinked file
+  // stays drawn.
+  it("keeps only the place's files on the map, once they are known", async () => {
+    renderOnMap();
+    await inSection();
+    expect(routeFile.keepOnly.mock.calls[0]).toEqual(["p1", ["m1"]]);
+    api.getPlaceDetail.mockResolvedValue({ tripLogs: [], media: [] });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Unlink from this place" }),
+    );
+    await waitFor(() =>
+      expect(routeFile.keepOnly).toHaveBeenLastCalledWith("p1", []),
+    );
   });
 });
 

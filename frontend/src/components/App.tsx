@@ -17,10 +17,10 @@ import { plansForMore } from "./sidebar/navItems";
 import SidebarPanel from "./sidebar/SidebarPanel";
 import {
   ShowOnMapContext,
-  TripRouteContext,
+  RouteFileContext,
   type ShowOnMapTarget,
 } from "./sidebar/showOnMap";
-import { useTripRouteOnMap } from "./media/useTripRouteOnMap";
+import { useRouteFileOnMap } from "./media/useRouteFileOnMap";
 import {
   backLabelOf,
   stackAfterOpen,
@@ -1066,9 +1066,15 @@ function App() {
     setShownOnMap(true);
     setActivePanelRaw(null);
   };
-  const tripRoute = useTripRouteOnMap({
-    tripId:
-      activePanel === "trip-detail" || shownOnMap ? selectedTripLogId : null,
+  // Under the Map at phone width, the page is the top of the stack.
+  const routePage = shownOnMap ? pageStack[pageStack.length - 1] : snapshot;
+  const routeFile = useRouteFileOnMap({
+    pageId:
+      routePage?.panel === "trip-detail"
+        ? routePage.tripId
+        : routePage?.panel === "place-detail"
+          ? routePage.placeId
+          : null,
     // A phone's page covers the map, so it goes under it, as Show on map does.
     fit: (bounds) =>
       isNarrow ? showOnMap({ kind: "bounds", bounds }) : setFlyToBounds(bounds),
@@ -2413,7 +2419,7 @@ function App() {
           }}
         />
         <div className={dimUI ? classes.dimmed : undefined}>
-          <TripRouteContext.Provider value={tripRoute}>
+          <RouteFileContext.Provider value={routeFile}>
             <ShowOnMapContext.Provider value={isNarrow ? showOnMap : null}>
               <SidebarPanel
                 activePanel={activePanel}
@@ -2729,7 +2735,7 @@ function App() {
                 backLabel={backLabel}
               />
             </ShowOnMapContext.Provider>
-          </TripRouteContext.Provider>
+          </RouteFileContext.Provider>
         </div>
         {/* A phone's page covers the map; the map stays mounted under it but is
           out of reach of the keyboard and of assistive tech. A drawing tool's
@@ -2767,7 +2773,7 @@ function App() {
             searchSelects={!planOnMap && !mapFlowActive}
             searchOpensGauge={!mapFlowActive}
             routeHover={routeHover}
-            tripRoute={tripRoute.features}
+            routeFile={routeFile.features}
             selectRoute={(id, at) => {
               const planRoute = planPressed(planOnMap, "route", id);
               if (planRoute) return openPlanItem(planRoute);

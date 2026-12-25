@@ -2,7 +2,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import type { MediaItem } from "@logjam/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearTrackTexts } from "./trackGeo";
-import { useTripRouteOnMap } from "./useTripRouteOnMap";
+import { useRouteFileOnMap } from "./useRouteFileOnMap";
 
 const file = {
   id: "m1",
@@ -19,9 +19,9 @@ const done = vi.fn();
 const busy = vi.fn(() => done);
 const hook = () =>
   renderHook(
-    ({ tripId }: { tripId: string | null }) =>
-      useTripRouteOnMap({ tripId, fit, busy, onError }),
-    { initialProps: { tripId: "t1" as string | null } },
+    ({ pageId }: { pageId: string | null }) =>
+      useRouteFileOnMap({ pageId, fit, busy, onError }),
+    { initialProps: { pageId: "t1" as string | null } },
   );
 const serve = (body: string) =>
   vi.stubGlobal(
@@ -45,9 +45,9 @@ describe("a trip's route on the map", () => {
     await act(() => result.current.draw("t1", file));
     expect(result.current.features?.features).toHaveLength(1);
     expect(fit).toHaveBeenCalledWith([150.1, -33.5, 150.3, -33.4]);
-    rerender({ tripId: null });
+    rerender({ pageId: null });
     expect(result.current.features).toBeNull();
-    rerender({ tripId: "t1" });
+    rerender({ pageId: "t1" });
     expect(result.current.features).toBeNull();
   });
 
@@ -81,7 +81,7 @@ describe("a trip's route on the map", () => {
 
   // Mutation: have `keepOnly` look at the drawn route alone.
   it.each<[string, (h: ReturnType<typeof hook>) => void]>([
-    ["the page was left", ({ rerender }) => rerender({ tripId: null })],
+    ["the page was left", ({ rerender }) => rerender({ pageId: null })],
     ["the file was deleted", ({ result }) => result.current.keepOnly("t1", [])],
   ])("drops a download that lands after %s", async (_when, leave) => {
     let answer: ((response: Response) => void) | undefined;
