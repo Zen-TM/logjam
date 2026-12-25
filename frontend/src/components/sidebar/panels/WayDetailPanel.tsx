@@ -51,6 +51,7 @@ import {
 } from "@logjam/shared";
 import {
   copyRoute,
+  deleteMedia,
   deleteRoute,
   getMediaDownloadUrls,
   updateRoute,
@@ -131,7 +132,6 @@ export default function WayDetailPanel({
   onChanged,
   onOpenPlace,
   onLogTrip,
-  onDeleteFile,
   routeHover,
 }: {
   /** The row this page was opened from — the one description every kind has. */
@@ -175,7 +175,6 @@ export default function WayDetailPanel({
   /** Open the trip form with this track in it. The form is App's, as the
    *  place pages' is theirs: a dialog over the map, not part of this page. */
   onLogTrip: (track: TripLogTrack) => void;
-  onDeleteFile: (file: StandaloneFile) => Promise<void>;
   /** Where along a route the elevation cursor sits, so the map marks it. A
    *  channel rather than a callback into App state: it changes many times a
    *  second (`map/routeHover.ts`). */
@@ -384,14 +383,16 @@ export default function WayDetailPanel({
 
   /** Hand back the file the user brought or recorded, byte for byte. */
   const handleDownload = () => {
-    if (!file) return;
     setBusy(true);
     void (async () => {
       try {
-        const { items } = await getMediaDownloadUrls([file.id]);
+        const { items } = await getMediaDownloadUrls([way.id]);
         const url = items[0]?.displayUrl;
         if (!url) throw new Error("The file could not be fetched.");
-        triggerDownload(url, mediaDisplayName(file));
+        triggerDownload(
+          url,
+          trackFile ? mediaDisplayName(trackFile) : way.title,
+        );
       } catch (err) {
         console.error(err);
         toast.error(messageFromError(err, t`Couldn't download that file.`));
@@ -552,19 +553,20 @@ export default function WayDetailPanel({
   };
 
   const handleDelete = () => {
-    if (route) {
+    // By kind and id: `route` is null until the list has it.
+    if (way.kind === "route") {
       void run(async () => {
-        await deleteRoute(route.id);
+        await deleteRoute(way.id);
         onBack();
       }, t`Couldn't delete the route.`);
       return;
     }
-    if (file) {
-      setBusy(true);
-      void onDeleteFile(file)
-        .then(() => onBack())
-        .finally(() => setBusy(false));
-    }
+    // By the way's own id: a file uploaded in a place's form is no standalone
+    // file, so `file` is null for it.
+    void run(async () => {
+      await deleteMedia(way.id);
+      onBack();
+    }, t`Couldn't delete that file.`);
   };
 
   return (
@@ -862,7 +864,12 @@ export default function WayDetailPanel({
             // The live row's place only: `way.placeId` outlives an unlink.
             [...ownedPlaces, ...sharedPlaces].find(
               (place) =>
-                place.id === (route ? route.placeId : file?.linkedPlaceId),
+                place.id ===
+                (route
+                  ? route.placeId
+                  : file
+                    ? file.linkedPlaceId
+                    : placeTrack?.placeId),
             )?.name,
           ),
           confirmLabel: t`Delete`,
