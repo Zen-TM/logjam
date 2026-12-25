@@ -57,7 +57,7 @@ import {
   useSyncIssueCount,
   useSyncStatus,
 } from "../sync/useSyncQueries";
-import { getSyncStatus, syncNow as runSyncNow } from "../sync/syncEngine";
+import { getSyncStatus, requestSync } from "../sync/syncEngine";
 import { spacing, makeStyles, makeThemed, useTheme, muted } from "../theme";
 import {
   Button,
@@ -145,7 +145,7 @@ export function MoreScreen({
   // health line and its detail), so only a clean cycle is announced here.
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const syncNow = useCallback(async () => {
-    await runSyncNow();
+    await requestSync();
     if (getSyncStatus().state !== "error")
       setToast({ text: t`Synced.`, tone: "done", nonce: Date.now() });
   }, [setToast]);

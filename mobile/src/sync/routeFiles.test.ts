@@ -70,10 +70,9 @@ vi.mock("../api/apiFetch", () => ({
 }));
 
 let metered = false;
-let meteredAllowed = false;
 vi.mock("../offline/networkPolicy", () => ({
-  isMeteredAllowed: () => meteredAllowed,
-  canRunNow: (_: string, allowed: boolean) =>
+  // The setting is off; `allowed` is a caller overriding it.
+  canRunNow: (_: string, allowed = false) =>
     Promise.resolve(!metered || allowed),
 }));
 let space: boolean | Promise<boolean> = true;
@@ -109,7 +108,6 @@ beforeEach(async () => {
   during = () => {};
   status = 200;
   metered = false;
-  meteredAllowed = false;
   space = true;
   notify.mockClear();
   // The given-up list is module state.
@@ -161,15 +159,18 @@ describe("syncRouteFiles", () => {
     expect(downloads).toHaveLength(10);
   });
 
-  // Mutation: drop `canRunNow` from `mayContinue`, or `routeAsked ||`.
-  it("stops on mobile data with the setting off, unless asked", async () => {
+  // "Sync now" included: it runs this same pass. Mutation: drop `canRunNow`
+  // from `mayContinue`, or pass it `true`.
+  it("stops on mobile data with the setting off, until Wi-Fi", async () => {
     addMany(10);
     during = () => (metered = true);
     await media.syncRouteFiles();
     expect(downloads).toHaveLength(3);
     await media.syncRouteFiles();
     expect(downloads).toHaveLength(3);
-    await media.syncRouteFiles(true);
+    during = () => {};
+    metered = false;
+    await media.syncRouteFiles();
     expect(downloads).toHaveLength(10);
   });
 

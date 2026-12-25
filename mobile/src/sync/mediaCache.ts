@@ -20,7 +20,7 @@ import {
 import { apiFetch } from "../api/apiFetch";
 import { getSyncDb, notifyMirrorChanged, withSyncTransaction } from "./syncDb";
 import { hasSpaceFor } from "../offline/freeSpace";
-import { canRunNow, isMeteredAllowed } from "../offline/networkPolicy";
+import { canRunNow } from "../offline/networkPolicy";
 import { MEDIA_CACHE_DIR as CACHE_DIR } from "../offline/localStores";
 
 const DOWNLOAD_URLS_BATCH = 100;
@@ -220,19 +220,16 @@ const routeFailures = new Map<string, number>();
 const ROUTE_GIVE_UP = 2;
 
 let routePass: Promise<void> | null = null;
-let routeAsked = false;
 
 /**
  * Download every route file the phone lacks, a few at a time. Not awaited by
- * the sync cycle. Stops in the background, on mobile data the user disallowed,
- * short of space or out of reach, and the next sync carries on. `asked` is the
- * user's "Sync now", which runs on mobile data like the rest of that cycle.
+ * the sync cycle. Stops in the background, on mobile data the user disallowed
+ * ("Sync now" is no exception: the setting names route files), short of space
+ * or out of reach, and the next sync carries on.
  */
-export function syncRouteFiles(asked = false): Promise<void> {
-  routeAsked ||= asked;
+export function syncRouteFiles(): Promise<void> {
   routePass ??= downloadRouteFiles(wipeAbort.signal).finally(() => {
     routePass = null;
-    routeAsked = false;
   });
   return routePass;
 }
@@ -260,7 +257,7 @@ async function downloadRouteFiles(signal: AbortSignal): Promise<void> {
     !stopped &&
     !signal.aborted &&
     AppState.currentState !== "background" &&
-    (await canRunNow("sync", routeAsked || isMeteredAllowed("sync")));
+    (await canRunNow("sync"));
 
   try {
     while (await mayContinue()) {
