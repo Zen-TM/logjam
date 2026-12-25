@@ -1,6 +1,7 @@
 import {
   VALID_GEOPDF_OVERLAY_NAMES,
   VALID_GEOPDF_PAPER_SIZES,
+  storedBasemapId,
   type CoordMode,
   type GeoPdfConfig,
   type Orientation,
@@ -78,8 +79,10 @@ export function readSettings(
   if (ratio && positive(ratio.w) && positive(ratio.h))
     out.customRatio = { w: ratio.w, h: ratio.h };
   if (positive(s.scale)) out.scale = s.scale;
-  if (typeof s.baseLayer === "string" && baseLayers.includes(s.baseLayer))
-    out.baseLayer = s.baseLayer;
+  if (typeof s.baseLayer === "string") {
+    const baseLayer = storedBasemapId(s.baseLayer);
+    if (baseLayers.includes(baseLayer)) out.baseLayer = baseLayer;
+  }
   if (
     Array.isArray(s.overlays) &&
     s.overlays.every((o) => typeof o === "string")

@@ -418,7 +418,7 @@ export const NSW_REGION = {
       [142.13, -34.28],
     ],
   ],
-  basemaps: ["six-topo", "six-base", "nsw-base", "six-imagery"],
+  basemaps: ["six-topo", "nsw-base", "six-imagery"],
   defaultBasemap: "six-topo",
   // The vector basemap is the region's own extract of OpenStreetMap.
   vector: {

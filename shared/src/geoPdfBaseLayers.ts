@@ -241,13 +241,11 @@ export const BASEMAP_CATALOG: BasemapCatalogEntry[] = [
     // `shared/scripts/calibrate-basemap-tile-sizes.mjs` against the live SIXMaps
     // caches: 14 random tiles per zoom, half from Blue Mountains bush (dense
     // contours, no streets) and half from the Katoomba–Blackheath strip. Re-run
-    // that script and update the three SIX entries' `tileBytes` together.
+    // that script and update the SIX entries' `tileBytes` together.
     //
-    // Per ZOOM rather than one figure per source, because `six-base` varies 10x
-    // across the range (60 KB at z12 down to 6 KB at z18: a road-and-label map
-    // has less to draw per tile the further in you go, where imagery has the
-    // same amount of photo everywhere). A flat mean would over-estimate a deep
-    // download by an order of magnitude and under-estimate a shallow one.
+    // Per ZOOM rather than one figure per source, because a map with labels
+    // has less to draw per tile the further in you go (NSW Base Map varies
+    // 8x), where imagery has the same amount of photo everywhere.
     //
     // BOTH terrain types: a topo tile over a town carries streets, labels and
     // building fill and measures ~1.5x a bush tile at the same zoom. People
@@ -261,33 +259,6 @@ export const BASEMAP_CATALOG: BasemapCatalogEntry[] = [
       16: { meanBytes: 18_199, p90Bytes: 28_638 },
     },
     printable: true,
-    requiresExtractionDate: true,
-  },
-  {
-    id: "six-base",
-    printsContours: true,
-    name: t`SIX Maps Base Map`,
-    chipName: t`Base Map`,
-    kind: "raster",
-    urlTemplate:
-      "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Base_Map/MapServer/tile/{z}/{y}/{x}",
-    maxNativeZoom: 18,
-    displayMaxZoom: 18,
-    licence: "six-web-services",
-    attribution: SIX_ATTRIBUTION,
-    attributionHtml: SIX_ATTRIBUTION_HTML,
-    offlineCapable: true,
-    tileBytes: {
-      12: { meanBytes: 59_847, p90Bytes: 65_983 },
-      13: { meanBytes: 43_479, p90Bytes: 53_631 },
-      14: { meanBytes: 41_651, p90Bytes: 51_895 },
-      15: { meanBytes: 26_577, p90Bytes: 41_196 },
-      16: { meanBytes: 18_518, p90Bytes: 25_044 },
-      17: { meanBytes: 9_113, p90Bytes: 15_942 },
-      18: { meanBytes: 5_720, p90Bytes: 8_066 },
-    },
-    printable: true,
-    printTileDpi: LABELLED_TILE_DPI,
     requiresExtractionDate: true,
   },
   {
@@ -349,6 +320,20 @@ export const BASEMAP_CATALOG: BasemapCatalogEntry[] = [
     requiresExtractionDate: true,
   },
 ];
+
+/**
+ * SIX Maps Base Map's id. Not in the catalogue: picks, settings and offline
+ * saves on a user's devices can still hold it.
+ */
+export const SIX_BASE_ID = "six-base";
+
+/**
+ * A stored basemap pick as this build reads it: SIX Maps Base Map's is NSW
+ * Base Map's. Guard: `regions.test.ts` ("a stored SIX Maps Base Map pick").
+ */
+export function storedBasemapId(stored: string): string {
+  return stored === SIX_BASE_ID ? "nsw-base" : stored;
+}
 
 /**
  * Every catalogue entry some picker lists: all but those marked `offered:

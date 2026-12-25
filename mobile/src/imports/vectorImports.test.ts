@@ -3,6 +3,12 @@ import { zipSync, strToU8 } from "fflate";
 
 // vectorImports.ts is a device module (picker, filesystem, registry DB); only
 // the KMZ reader is pure, so the native edges are stubbed to get at it.
+vi.mock(
+  "../../modules/logjam-pdf-renderer/src/LogjamPdfRendererModule",
+  () => ({
+    default: { copyIncomingFile: vi.fn() },
+  }),
+);
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: vi.fn() }));
 vi.mock("expo-file-system/legacy", () => ({
   deleteAsync: vi.fn(),

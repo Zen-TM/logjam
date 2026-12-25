@@ -11,9 +11,13 @@
 // PRIVACY: a route's line is written to a scratch file and deleted; nothing
 // here logs a name or a coordinate.
 import * as FileSystem from "expo-file-system/legacy";
-import { GPX_MIME_TYPE, routeTripFile, type TripWayFile } from "@logjam/shared";
+import {
+  GPX_MIME_TYPE,
+  routeMediaType,
+  routeTripFile,
+  type TripWayFile,
+} from "@logjam/shared";
 
-import { routeFileMimeType } from "../media/routeFileMime";
 import { scratchFileUri } from "../offline/localStores";
 import type { VectorImport } from "../imports/importsDb";
 import { vectorImportActions } from "../saved/assetActions";
@@ -75,11 +79,11 @@ export function tripRouteWay(
   };
 }
 
-/** The import's ORIGINAL .gpx/.kml, or null where this phone has none or it is
+/** The import's ORIGINAL route file, or null where this phone has none or it is
  *  not a route file: a verb that can only refuse is absent (DESIGN.md). */
 export function tripImportWay(row: VectorImport) {
   const copy = vectorImportActions(row).sendCopy;
-  const mimeType = copy ? routeFileMimeType(copy.filename) : null;
+  const mimeType = copy && routeMediaType(copy.filename);
   if (!copy || !mimeType) return null;
   return async (tripId: string): Promise<string> => {
     const { uri, cleanup } = await copy.resolveFile();
