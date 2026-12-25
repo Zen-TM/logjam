@@ -77,6 +77,7 @@ import {
   type RoutePoint,
   wayVerbLabel,
   t,
+  withRouteLost,
 } from "@logjam/shared";
 import { removeSharedEntity } from "../sharing/removeShare";
 import { exportStoredFile, exportTrack } from "../fileExport";
@@ -284,6 +285,17 @@ export type AssetActions = {
   };
 };
 
+/** The places this phone can see, for a delete confirm to name the one whose
+ *  route it takes. */
+type SeenPlaces = readonly { id: string; name: string }[];
+
+function placeNameOf(
+  places: SeenPlaces | undefined,
+  placeId: string | null | undefined,
+): string | undefined {
+  return places?.find((place) => place.id === placeId)?.name;
+}
+
 export function geoPdfActions(geoPdf: GeoPdfImport): AssetActions {
   return {
     locatable: geoPdf.bbox != null,
@@ -334,7 +346,10 @@ function geoJsonSource(
   return imported.path;
 }
 
-export function vectorImportActions(imported: VectorImport): AssetActions {
+export function vectorImportActions(
+  imported: VectorImport,
+  places?: SeenPlaces,
+): AssetActions {
   const sourceFormat = sourceFormatOf(imported);
   // The original, when it is not already GeoJSON. A GeoJSON source collapses
   // into the row below rather than offering the same file twice under two
@@ -404,7 +419,10 @@ export function vectorImportActions(imported: VectorImport): AssetActions {
       // Imports sync across devices, so deletion removes the file from the
       // account and therefore from every device.
       synced: true,
-      confirmBody: t`This deletes the file from your account, so it goes from Logjam Web and your other devices too.`,
+      confirmBody: withRouteLost(
+        t`This deletes the file from your account, so it goes from Logjam Web and your other devices too.`,
+        placeNameOf(places, imported.linkedPlaceId),
+      ),
       run: () => deleteVectorImport(imported.id),
     },
   };
@@ -423,6 +441,7 @@ export function remoteTrackActions(
   file: MirrorMedia,
   /** The recordings a trip has been logged from (`useMirrorLoggedTrackIds`). */
   loggedTrackIds?: ReadonlySet<string>,
+  places?: SeenPlaces,
 ): AssetActions {
   const bbox = file.metadata.bbox ?? null;
   return {
@@ -444,7 +463,12 @@ export function remoteTrackActions(
     delete: {
       confirmTitle: t`Delete ${mediaDisplayName(file)}?`,
       synced: true,
-      confirmBody: t`This deletes it from your account, so it goes from Logjam Web and the phone that recorded it too.`,
+      confirmBody: withRouteLost(
+        t`This deletes it from your account, so it goes from Logjam Web and the phone that recorded it too.`,
+        file.linkedType === "place"
+          ? placeNameOf(places, file.linkedId)
+          : undefined,
+      ),
       run: () => deleteMediaLocal(file),
     },
   };
@@ -461,22 +485,22 @@ export function remoteTrackActions(
 export function routeActions(
   route: MirrorRoute,
   /**
-   * Ids of the places this phone can actually see. A route carries its
+   * The places this phone can actually see. A route carries its
    * `placeId` raw, so this is what separates "linked to a place shared with
    * me" (removed at the place) from "linked to a place I cannot see, and here
    * on a share of its own" (removable). Omitted — by the surfaces that only
    * need a bbox or an export — means neither Remove nor the place hint is
    * offered.
    */
-  visiblePlaceIds?: readonly string[],
+  places?: SeenPlaces,
 ): AssetActions {
   const readOnly = route.syncRole === "shared";
   const viaPlaceIds =
-    route.placeId && visiblePlaceIds?.includes(route.placeId)
+    route.placeId && places?.some((place) => place.id === route.placeId)
       ? [route.placeId]
       : [];
   const shareVisibility =
-    visiblePlaceIds === undefined
+    places === undefined
       ? "owned"
       : sharedRowVisibility({
           syncRole: route.syncRole,
@@ -512,7 +536,10 @@ export function routeActions(
           delete: {
             confirmTitle: t`Delete ${route.name}?`,
             synced: true,
-            confirmBody: t`The route is removed from every device on your account. This can't be undone.`,
+            confirmBody: withRouteLost(
+              t`The route is removed from every device on your account. This can't be undone.`,
+              placeNameOf(places, route.placeId),
+            ),
             run: () => deleteRouteLocal(route.id),
           },
           share: { entityType: "route", entityId: route.id },
@@ -524,7 +551,11 @@ export function trackActions(
   track: Track,
   /** The recordings a trip has been logged from (`useMirrorLoggedTrackIds`). */
   loggedTrackIds?: ReadonlySet<string>,
+  places?: SeenPlaces,
+  /** The account's recording files: a place links the backup, not the track. */
+  trackFiles: readonly MirrorMedia[] = [],
 ): AssetActions {
+  const backup = trackFiles.find((file) => file.id === track.mediaId);
   return {
     locatable: track.pointCount > 0,
     // A track's extent isn't stored; derive it from its points on demand.
@@ -616,7 +647,12 @@ export function trackActions(
       // A finished recording is backed up to the account as a file; leaving
       // the backup behind would put the same trip straight back in this list as a
       // recorded-elsewhere row, which reads as the delete having failed.
-      confirmBody: t`The recorded points and the copy in your account are both deleted, so it goes from Logjam Web and your other devices too. This can't be undone.`,
+      confirmBody: withRouteLost(
+        t`The recorded points and the copy in your account are both deleted, so it goes from Logjam Web and your other devices too. This can't be undone.`,
+        backup?.linkedType === "place"
+          ? placeNameOf(places, backup.linkedId)
+          : undefined,
+      ),
       run: () => deleteRecordedTrack(track),
     },
   };

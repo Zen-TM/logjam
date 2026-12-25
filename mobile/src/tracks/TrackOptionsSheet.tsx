@@ -39,7 +39,10 @@ import {
   ColourField,
 } from "../ui";
 import { trackActions } from "../saved/assetActions";
-import { useMirrorLoggedTrackIds } from "../sync/useSyncQueries";
+import {
+  useMirrorLoggedTrackIds,
+  useMirrorPlaces,
+} from "../sync/useSyncQueries";
 import { usePlacePicker } from "../places/usePlacePicker";
 import type { Bbox } from "../saved/bboxOfPoints";
 import { ExportUnsupportedError, savedMessage } from "../fileExport";
@@ -163,7 +166,11 @@ export function TrackOptionsSheet({
 
   const shareRowProps = useShareRowProps(online);
   const loggedTrackIds = useMirrorLoggedTrackIds().data ?? undefined;
-  const actions = track ? trackActions(track, loggedTrackIds) : null;
+  const places = useMirrorPlaces().data ?? undefined;
+  const trackFiles = useStandaloneTrackMedia();
+  const actions = track
+    ? trackActions(track, loggedTrackIds, places, trackFiles)
+    : null;
   // THE sharing panel, in its "send a copy" mode — the same component every
   // other surface renders, with the wording the one non-revocable verb needs.
   const share = useSharePanel({
@@ -185,7 +192,6 @@ export function TrackOptionsSheet({
   // THE place picker, as a sub-mode of this sheet — the same panel a route's
   // and an import's options render. Called unconditionally, like the share
   // panel above it; with the sub-mode closed it issues nothing.
-  const trackFiles = useStandaloneTrackMedia();
   const placePicker = usePlacePicker({
     source: "track",
     active: attaching,

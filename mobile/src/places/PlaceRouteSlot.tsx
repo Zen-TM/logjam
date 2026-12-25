@@ -12,6 +12,7 @@ import {
   placeRoute,
   routeLengthM,
   t,
+  withRouteLost,
 } from "@logjam/shared";
 
 import {
@@ -26,6 +27,7 @@ import { Button, confirm, IconButton, Row } from "../ui";
 
 export function PlaceRouteSlot({
   placeId,
+  placeName,
   isOwner,
   routes,
   attachments,
@@ -38,6 +40,7 @@ export function PlaceRouteSlot({
   onError,
 }: {
   placeId: string;
+  placeName: string;
   isOwner: boolean;
   routes: MirrorRoute[];
   attachments: MirrorMedia[];
@@ -67,7 +70,10 @@ export function PlaceRouteSlot({
     if (
       await confirm({
         confirmTitle: t`Delete this attachment?`,
-        confirmBody: t`It goes from your account and your other devices. This can't be undone.`,
+        confirmBody: withRouteLost(
+          t`It goes from your account and your other devices. This can't be undone.`,
+          placeName,
+        ),
         confirmLabel: t`Delete`,
         tone: "destructive",
       })

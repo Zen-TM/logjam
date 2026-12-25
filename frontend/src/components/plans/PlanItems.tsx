@@ -46,6 +46,7 @@ import { deletePlanItem, type RefetchPlan, savePlanItem } from "../../plansApi";
 import { downloadFile } from "../sidebar/panels/mapsModel";
 import { menuEntries } from "./planMenu";
 import PlanItemEditDialog from "./PlanItemEditDialog";
+import type { PointPick } from "./PlanPlaceFields";
 import classes from "./plans.module.css";
 
 const copy = TRIP_PLAN_PAGE.copy;
@@ -86,6 +87,7 @@ const sameItem = (a: TripPlanItem, b: TripPlanItem) =>
   a.kind === b.kind && a.id === b.id;
 
 export default function PlanItems({
+  pointPick,
   plan,
   myUserId,
   onChanged,
@@ -94,6 +96,7 @@ export default function PlanItems({
   onAdd,
   onView,
 }: {
+  pointPick: PointPick;
   plan: TripPlanView;
   myUserId: string | null;
   /** Fetch the plan again; `quiet` after a write whose failure was just said. */
@@ -328,6 +331,7 @@ export default function PlanItems({
           // length field converts it").
           key={displayUnits()}
           planId={plan.id}
+          pointPick={pointPick}
           opened={editing}
           // Follows the refetched plan, so a 409's re-read reaches the form.
           item={all.find((each) => sameItem(each, editing))}

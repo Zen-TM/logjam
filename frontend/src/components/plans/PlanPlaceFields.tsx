@@ -5,13 +5,18 @@ import {
   customFieldDisplayLabel,
   ITEM_ATTR,
   itemElevationLabel,
+  PLACE_FORM,
+  positionText,
   positionWords,
+  t,
   TRIP_PLAN_PAGE,
   type ItemWords,
   type LonLatBox,
   type TripLogCustomFieldDef,
 } from "@logjam/shared";
 import {
+  Button,
+  FieldBeside,
   NumberField,
   PositionField,
   SectionHeader,
@@ -22,12 +27,22 @@ import CustomFieldInput from "../dialogs/CustomFieldInput";
 import classes from "./plans.module.css";
 
 const copy = TRIP_PLAN_PAGE.copy;
+
+/** The map's pick-a-point flow. The form hides while `picking`. */
+export type PointPick = {
+  onPickPoint: (
+    onPicked: (latitude: number, longitude: number) => void,
+  ) => void;
+  picking: boolean;
+};
 export default function PlanPlaceFields({
   values,
   defs,
   asked,
   set,
   reference,
+  onPickPoint,
+  busy,
   theirsHint = () => undefined,
 }: {
   values: ItemWords;
@@ -38,6 +53,9 @@ export default function PlanPlaceFields({
   /** A Save was tried: show what is wrong. */
   asked: boolean;
   set: (next: Record<string, string>) => void;
+  onPickPoint: PointPick["onPickPoint"];
+  /** A Save is in flight: it closes the form, so no pick may start. */
+  busy: boolean;
   /** The plan's words under a field someone else changed, if any. */
   theirsHint?: (field: string) => string | undefined;
 }) {
@@ -49,14 +67,33 @@ export default function PlanPlaceFields({
         onChange={(event) => set({ altNames: event.target.value })}
         hint={theirsHint("altNames") ?? copy.itemAlsoKnownAsHint}
       />
-      <PositionField
-        required
-        value={values.position}
-        onChange={(text) => set(positionWords(text, reference))}
-        reference={reference}
-        showError={asked}
-        hint={theirsHint("position")}
-      />
+      <div className={classes.position}>
+        <PositionField
+          className={classes.grow}
+          required
+          value={values.position}
+          onChange={(text) => set(positionWords(text, reference))}
+          reference={reference}
+          showError={asked}
+          hint={theirsHint("position")}
+        />
+        <FieldBeside>
+          <Button
+            icon="place"
+            disabled={busy}
+            disabledReason={t`Saving…`}
+            onClick={() =>
+              onPickPoint((latitude, longitude) =>
+                set(
+                  positionWords(positionText(latitude, longitude), reference),
+                ),
+              )
+            }
+          >
+            {PLACE_FORM.copy.selectOnMap}
+          </Button>
+        </FieldBeside>
+      </div>
       <NumberField
         label={itemElevationLabel()}
         value={values.elevation}

@@ -87,6 +87,7 @@ import { useApiQuery } from "../api/queries";
 import {
   useMirrorIncomingShareOwners,
   useMirrorLoggedTrackIds,
+  useMirrorPlaces,
   useMirrorRoutes,
   usePendingCreateIds,
   usePendingSyncCount,
@@ -973,6 +974,7 @@ export function SavedScreen({
 
   // --- Drawn routes (synced records, not device files) ---
   const routes = useMirrorRoutes();
+  const places = useMirrorPlaces().data ?? undefined;
   // Who shared each incoming place with this user — the name on a received
   // row's pill. Mirror-backed, so it reads the same with no signal.
   const shareOwners = useMirrorIncomingShareOwners();
@@ -1434,7 +1436,7 @@ export function SavedScreen({
             .filter(Boolean)
             .join(" · ") || t`Recorded on another device`,
         sizeBytes: file.fileSizeBytes ?? 0,
-        ...remoteTrackActions(file, loggedTrackIds),
+        ...remoteTrackActions(file, loggedTrackIds, places),
       });
     }
 
