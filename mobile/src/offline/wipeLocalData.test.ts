@@ -153,6 +153,12 @@ vi.mock("../plans/plansCache", () => ({
     return Promise.resolve();
   },
 }));
+vi.mock("../sync/mediaCache", () => ({
+  stopMediaDownloadsForWipe: () => {
+    record("stop:media");
+    return Promise.resolve();
+  },
+}));
 const resetDatabase = vi.hoisted(() => vi.fn());
 vi.mock("@maplibre/maplibre-react-native", () => ({
   OfflineManager: { resetDatabase: () => resetDatabase() },
@@ -324,7 +330,8 @@ describe("wipeAllLocalData", () => {
   // departing account's region lands after the lapse; drop
   // `stopWeatherMapForWipe()`, and a kept run lands after the delete; drop
   // `stopPendingNotificationDeletesForWipe()`, and a swipe waiting out its Undo
-  // settles into the next account's outbox.
+  // settles into the next account's outbox; drop `stopMediaDownloadsForWipe()`,
+  // and a route file coming down is written after the delete.
   it("stops every producer before deleting anything", async () => {
     await wipeAllLocalData();
     const firstDelete = events.findIndex((e) => /^(sql|delete):/.test(e));
@@ -342,6 +349,7 @@ describe("wipeAllLocalData", () => {
       "stop:notification-deletes",
       "stop:placeregistry",
       "stop:nsw",
+      "stop:media",
     ]) {
       const at = events.indexOf(stop);
       expect(at).toBeGreaterThanOrEqual(0);

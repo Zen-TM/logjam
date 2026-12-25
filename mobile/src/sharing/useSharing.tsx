@@ -32,7 +32,7 @@ import { shareCapabilityStatus } from "../auth/capabilities";
 import type { Friend } from "../api/friends";
 import type { ShareRecipient } from "../api/shares";
 import { Avatar, confirm, ErrorBanner, IconButton, Row } from "../ui";
-import { getSyncStatus, requestSync } from "../sync/syncEngine";
+import { getSyncStatus, syncNow as runSyncNow } from "../sync/syncEngine";
 import { useTheme } from "../theme";
 import { shareGrantNotFound } from "./notOnServer";
 
@@ -244,7 +244,7 @@ export function SharingError({ sharing }: { sharing: Sharing }) {
   // keeps it, and the sync's own health line says why.
   const syncNow = async () => {
     setSyncing(true);
-    await requestSync();
+    await runSyncNow();
     setSyncing(false);
     if (getSyncStatus().state !== "error") sharing.clearError();
   };

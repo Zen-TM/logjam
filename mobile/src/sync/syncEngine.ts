@@ -17,7 +17,7 @@ import { fetchCurrentUser } from "../api/queries";
 import { canRunNow } from "../offline/networkPolicy";
 import { runDeltaPull, SyncApplyError } from "./deltaPull";
 import { flushOutbox } from "./flush";
-import { syncThumbnailCache } from "./mediaCache";
+import { syncRouteFiles, syncThumbnailCache } from "./mediaCache";
 import { sweepTrackBackups } from "../tracks/trackBackup";
 import { upgradeTrackClimbs } from "../tracks/trackClimb";
 import { setMutationSyncHandler } from "./mediaSyncBridge";
@@ -157,6 +157,10 @@ async function runCycleOnce(): Promise<void> {
   // Eager thumbnail cache: best-effort — an offline-again failure
   // must not mark the whole cycle failed (rows retry next pass).
   await syncThumbnailCache().catch(() => {});
+  // Not awaited: hundreds of files must not hold the status at "syncing" or
+  // the next cycle back.
+  void syncRouteFiles(askedByUser).catch(() => {});
+  askedByUser = false;
   await clearSyncStateValue(APPLY_FAILED_KEY);
   setStatus({
     state: "idle",
@@ -241,6 +245,14 @@ async function clearUnanswered(): Promise<void> {
 // deltaPull writes it too, and importing it from here would close an
 // engine → pull → engine cycle. Re-exported so existing callers are unaffected.
 export { APPLY_FAILED_KEY };
+
+let askedByUser = false;
+
+/** "Sync now" and pull-to-refresh: the user asking, mobile data and all. */
+export function syncNow(): Promise<void> {
+  askedByUser = true;
+  return requestSync();
+}
 
 export function requestSync(): Promise<void> {
   if (running) {
@@ -415,6 +427,7 @@ export function registerSyncTriggers(): () => void {
   retryAttempt = 0;
   lastAutoSyncAt = 0;
   followUpRequested = false;
+  askedByUser = false;
 
   // Wire the post-enqueue trigger (outbox + media paths call it via the
   // bridge), then run the one-time promotion of legacy local-only waypoints

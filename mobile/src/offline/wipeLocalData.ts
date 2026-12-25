@@ -42,6 +42,7 @@ import { forgetRegions } from "../regionsPreference";
 import { forgetUnits } from "../unitsPreference";
 import { stopPendingNotificationDeletesForWipe } from "../notifications/pendingNotificationDeletes";
 import { stopPlansForWipe } from "../plans/plansCache";
+import { stopMediaDownloadsForWipe } from "../sync/mediaCache";
 import { stopNotificationsForWipe } from "../sync/notificationsCache";
 import { wipeAllSyncData, withSyncTransaction } from "../sync/syncDb";
 import { stopGaugesForWipe } from "../gauges/gaugeStorage";
@@ -115,6 +116,7 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     stoppedInTime(stopWeatherMapForWipe()),
     stoppedInTime(forgetSharpenedAreas()),
     stoppedInTime(stopPlansForWipe()),
+    stoppedInTime(stopMediaDownloadsForWipe()),
     stoppedInTime(stopNotificationsForWipe()),
     // A swiped-away notification waiting out its Undo toast would otherwise
     // settle into the next account's outbox.
