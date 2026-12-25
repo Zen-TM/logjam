@@ -91,6 +91,7 @@ beforeEach(() => {
   let made = 0;
   device.createPlaceLocal.mockImplementation(async () => `place-${++made}`);
   device.saveImportWays.mockResolvedValue([]);
+  device.deletePlaceLocal.mockReset();
 });
 
 describe("matchCandidatesFor", () => {
@@ -517,8 +518,9 @@ describe("importBbox", () => {
 
 describe("saveImport reloads", () => {
   // Every write notifies, and each notify reloads every mounted list.
-  // Mutations: run saveImport outside `withOneMirrorNotify`, or find a matched
-  // Place by listing them all, which reads every Place once per waypoint.
+  // Mutations: run saveImport, or only its rollback, outside
+  // `withOneMirrorNotify`, or find a matched Place by listing them all, which
+  // reads every Place once per waypoint.
   it.each([false, true])(
     "reload the screens once, after the last step (one fails: %s)",
     async (fails) => {
@@ -539,6 +541,11 @@ describe("saveImport reloads", () => {
         reloadsDuring = reload.mock.calls.length;
         if (fails) throw new Error("no");
       });
+      // The rollback of a failed import is held with it.
+      device.deletePlaceLocal.mockImplementation(async () => {
+        notifyMirrorChanged();
+        reloadsDuring = reload.mock.calls.length;
+      });
       const saving = saveImport({
         preview: { contents: { tracks: [], waypoints: [] } } as never,
         plan: { ways: [], places: [] },
@@ -553,6 +560,7 @@ describe("saveImport reloads", () => {
       });
       if (fails) await expect(saving).rejects.toThrow("no");
       else await saving;
+      expect(device.deletePlaceLocal).toHaveBeenCalledTimes(fails ? 2 : 0);
       expect(device.createPlaceLocal).toHaveBeenCalledTimes(2);
       expect(device.listMirrorPlaces).not.toHaveBeenCalled();
       expect(reloadsDuring).toBe(0);
