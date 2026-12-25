@@ -234,6 +234,25 @@ describe("positionText", () => {
     expect(positionText(-33.1234567, 150)).toBe("-33.123457, 150");
   });
 
+  // Mutation: write every pair bare, and a point picked in France reads back
+  // south of the equator on a form that opened over Sydney.
+  it.each([
+    [45.2, 5.7],
+    [45.2, -111.9],
+    [-33.629, 150.3156],
+    [-13.5, -71.9],
+    [0, 0],
+  ])("reads back as itself over any map (%f, %f)", (latitude, longitude) => {
+    const text = positionText(latitude, longitude);
+    for (const reference of [OVER_SYDNEY, OVER_UTAH, null]) {
+      expect(readPosition(text, reference)).toEqual({
+        latitude,
+        longitude,
+        readsAs: null,
+      });
+    }
+  });
+
   // Mutation: return "undefined, undefined" or "0, 0" for a point not
   // recorded.
   it("is empty without a point", () => {
