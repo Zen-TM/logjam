@@ -126,9 +126,6 @@ let running: Promise<void> | null = null;
 let followUpRequested = false;
 
 async function runCycleOnce(): Promise<void> {
-  // Taken first, so a cycle that fails doesn't leave it for an unasked one.
-  const asked = askedByUser;
-  askedByUser = false;
   const userId = await resolveCurrentUserId();
   // Cycle order (DESIGN.md): push then pull, so the pull's rebase sees post-flush
   // server state and just-created rows come back confirmed.
@@ -162,7 +159,7 @@ async function runCycleOnce(): Promise<void> {
   await syncThumbnailCache().catch(() => {});
   // Not awaited: hundreds of files must not hold the status at "syncing" or
   // the next cycle back.
-  void syncRouteFiles(asked).catch(() => {});
+  void syncRouteFiles().catch(() => {});
   await clearSyncStateValue(APPLY_FAILED_KEY);
   setStatus({
     state: "idle",
@@ -248,14 +245,6 @@ async function clearUnanswered(): Promise<void> {
 // engine → pull → engine cycle. Re-exported so existing callers are unaffected.
 export { APPLY_FAILED_KEY };
 
-let askedByUser = false;
-
-/** "Sync now" and pull-to-refresh: the user asking, mobile data and all. */
-export function syncNow(): Promise<void> {
-  askedByUser = true;
-  return requestSync();
-}
-
 export function requestSync(): Promise<void> {
   if (running) {
     followUpRequested = true;
@@ -274,7 +263,6 @@ export function requestSync(): Promise<void> {
       }
     } catch (err) {
       followUpRequested = false;
-      askedByUser = false;
       if (err instanceof SyncApplyError) {
         // Nothing about waiting changes the outcome, so do not schedule a
         // retry the user is then told about. The recovery is a fresh mirror
@@ -430,7 +418,6 @@ export function registerSyncTriggers(): () => void {
   retryAttempt = 0;
   lastAutoSyncAt = 0;
   followUpRequested = false;
-  askedByUser = false;
 
   // Wire the post-enqueue trigger (outbox + media paths call it via the
   // bridge), then run the one-time promotion of legacy local-only waypoints
