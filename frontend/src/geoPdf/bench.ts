@@ -74,13 +74,13 @@ function config(
 // Which overlays a base can carry: hillshade over every sheet but imagery,
 // the statewide contours only over imagery (shared/src/contourRules.ts).
 export const SCENARIOS: Record<string, GeoPdfConfig> = {
-  shade: config({ baseLayer: "six-base", overlays: ["hillshade", "slope"] }),
+  shade: config({ baseLayer: "six-topo", overlays: ["hillshade", "slope"] }),
   contours: config({
     baseLayer: "six-imagery",
     overlays: ["slope", "contours"],
   }),
-  land: config({ baseLayer: "six-base", overlays: ["hillshade", "land"] }),
-  plain: config({ baseLayer: "six-base", overlays: [] }),
+  land: config({ baseLayer: "six-topo", overlays: ["hillshade", "land"] }),
+  plain: config({ baseLayer: "six-topo", overlays: [] }),
   vector: config({
     baseLayer: "protomaps",
     overlays: ["hillshade", "slope", "contours"],
@@ -97,7 +97,7 @@ export const SCENARIOS: Record<string, GeoPdfConfig> = {
   ),
   // Several megapixels more than the others, for timings.
   big: config(
-    { baseLayer: "six-base", overlays: ["hillshade", "slope"] },
+    { baseLayer: "six-topo", overlays: ["hillshade", "slope"] },
     10000,
   ),
 };
@@ -115,7 +115,7 @@ async function a3Scenario(scale = 25000): Promise<GeoPdfConfig> {
     `${location.origin}/${heights.archivePath}`,
   ).getHeader();
   return config(
-    { baseLayer: "six-base", overlays: ["hillshade", "slope"] },
+    { baseLayer: "six-topo", overlays: ["hillshade", "slope"] },
     scale,
     { paperSize: "A3", orientation: "landscape" },
     {

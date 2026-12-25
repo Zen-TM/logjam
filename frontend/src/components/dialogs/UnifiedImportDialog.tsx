@@ -41,6 +41,7 @@ import {
   type ScopedCustomFieldDef,
   plural,
   t,
+  WAY_IMPORT,
 } from "@logjam/shared";
 import {
   positionText,
@@ -48,7 +49,7 @@ import {
   type LonLatBox,
   CUSTOM_FIELD_TYPES,
   makeCustomFieldKey,
-  WAY_IMPORT,
+  PLACES_ADD,
 } from "@logjam/shared";
 import type {
   TPlace,
@@ -116,6 +117,7 @@ import ImportResultSummary, {
   type HeadlineCount,
   type DetailSection,
 } from "./ImportResultSummary";
+import { isWayFile, WAY_IMPORT_ACCEPT } from "../sidebar/panels/wayImport";
 import classes from "./UnifiedImportDialog.module.css";
 import { discardUploads } from "./discardUploads";
 import { undoToastMessage } from "./undoToastMessage";
@@ -237,6 +239,7 @@ function UnifiedImportDialog({
   open,
   onClose,
   onBack,
+  onWayFile,
   places,
   customFieldDefs,
   onCustomFieldDefsChange,
@@ -256,6 +259,9 @@ function UnifiedImportDialog({
   // Back button and the title-bar close return to the welcome hub instead of
   // dropping the user into an empty app.
   onBack?: () => void;
+  /** A GPX, KML, KMZ or GeoJSON file was given: not for this dialog to read.
+   *  False when it was not taken, because another one is still importing. */
+  onWayFile: (file: File) => boolean;
   places: TPlace[];
   customFieldDefs: ScopedCustomFieldDef[];
   onCustomFieldDefsChange: (defs: ScopedCustomFieldDef[]) => void;
@@ -432,7 +438,10 @@ function UnifiedImportDialog({
     if (!waypoints) return;
     setImportPlaceTypeId(waypoints.placeTypeId);
     setRemainingWayIds(waypoints.wayIds);
-    const rows = waypointRows(waypoints.places);
+    const rows = waypointRows(
+      waypoints.places,
+      defsForType(placeCustomFieldDefs, waypoints.placeTypeId),
+    );
     const matches = startPlaceStage(
       { rows, warnings: [], skippedRows: [], droppedRows: 0 },
       waypoints.placeTypeId,
@@ -567,26 +576,31 @@ function UnifiedImportDialog({
   function handleDrop(e: React.DragEvent<HTMLElement>) {
     e.preventDefault();
     setDragging(false);
-    for (const file of Array.from(e.dataTransfer.files)) {
-      void loadFile(file);
-    }
+    void takeFiles(Array.from(e.dataTransfer.files));
   }
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files ? Array.from(e.target.files) : [];
-    for (const file of files) {
-      await loadFile(file);
-    }
     e.target.value = "";
+    await takeFiles(files);
+  }
+
+  /** A CSV is read here; a file of lines and points goes to the Ways import,
+   *  which takes one at a time. */
+  async function takeFiles(files: File[]) {
+    const wayFile = files.find(isWayFile);
+    if (!wayFile) {
+      for (const file of files) await loadFile(file);
+    } else if (files.length > 1 || placeFile || tripFile) {
+      setError(
+        t`Import a GPX, KML, KMZ or GeoJSON file on its own, apart from any CSV or other file.`,
+      );
+    } else if (!onWayFile(wayFile)) {
+      setError(WAY_IMPORT.running);
+    }
   }
 
   async function loadFile(file: File) {
     setError(null);
-    if (/\.(gpx|kml|kmz|geojson)$/i.test(file.name)) {
-      setError(
-        t`"${file.name}" isn't a CSV. This importer reads CSV files of places and trips. To add a GPX, KML or GeoJSON file, open Ways and choose Add, then “${WAY_IMPORT.menu}”.`,
-      );
-      return;
-    }
     // PapaParse reads the whole file into memory with no streaming — an
     // accidentally-picked huge file (a photo mis-selected as CSV, an export of
     // something else entirely) would otherwise freeze the tab before any of
@@ -1054,10 +1068,27 @@ function UnifiedImportDialog({
         mergePolicy: policy,
       });
 
+      const errors = formatPlaceRowErrors(rows, result.errors, run.lines);
+      if (result.unsent) {
+        const reason = messageFromError(
+          result.unsent.error,
+          t`Couldn't import places. Try again.`,
+        );
+        errors.push(
+          plural(
+            result.unsent.count,
+            "# row wasn't imported: {0}",
+            "# rows weren't imported: {0}",
+            reason,
+          ),
+        );
+        if (run.chainTrips) errors.push(t`Your trips weren't imported.`);
+      }
+
       // Staged combined import: if a logbook was also dropped, don't finish here.
       // Refetch the place list (now including the just-imported places) and move
       // into the logbook stage, matching trips against the fresh places.
-      if (run.chainTrips) {
+      if (run.chainTrips && !result.unsent) {
         const all = await apiFetch<TPlace[]>("/places");
         onRefetchPlaces();
         setImporting(false);
@@ -1072,7 +1103,7 @@ function UnifiedImportDialog({
             merges: result.merges,
             skipped: result.skipped,
             droppedRows: run.droppedRows,
-            errors: formatPlaceRowErrors(rows, result.errors, run.lines),
+            errors,
             warnings: [
               ...run.warnings,
               ...formatPlaceRowErrors(rows, result.warnings, run.lines),
@@ -1092,7 +1123,7 @@ function UnifiedImportDialog({
         merges: result.merges,
         skipped: result.skipped,
         droppedRows: run.droppedRows,
-        errors: formatPlaceRowErrors(rows, result.errors, run.lines),
+        errors,
         warnings: [
           ...run.warnings,
           ...formatPlaceRowErrors(rows, result.warnings, run.lines),
@@ -1174,6 +1205,8 @@ function UnifiedImportDialog({
             mergePolicy,
           });
           createdPlaces = result.created;
+          // Linking a row that wasn't sent could pick some other place.
+          if (result.unsent) throw result.unsent.error;
           // Surface server-rejected create rows with their REAL per-row message
           // (the meaningful label here is the place name, not a CSV line) and
           // skip the pointless id-match for them — a rejected row created no
@@ -1342,7 +1375,7 @@ function UnifiedImportDialog({
   const bothFiles = !!placeFile && !!tripFile;
   const stepTitle =
     step === "map"
-      ? t`Import from CSV`
+      ? PLACES_ADD.copy.importFile
       : step === "review"
         ? t`Review matches`
         : t`Confirm import`;
@@ -1435,12 +1468,12 @@ function UnifiedImportDialog({
             aria-hidden
             className={classes.dropGlyph}
           />
-          <span>{t`Drop a CSV here, or click to browse. You can add a place list and a trip list together. Every place in a file gets the one place type you choose.`}</span>
+          <span>{t`Drop a CSV, GPX, KML, KMZ or GeoJSON file here, or click to browse. You can add a CSV place list and trip list together. Every place in a CSV gets the one place type you choose.`}</span>
         </button>
         <input
           ref={fileInputRef}
           type="file"
-          accept=".csv"
+          accept={`.csv,${WAY_IMPORT_ACCEPT}`}
           hidden
           multiple
           onChange={handleFileChange}

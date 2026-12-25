@@ -36,6 +36,7 @@ const NEW_TYPE = "new";
 export default function ImportPreviewDialog({
   contents,
   fileName,
+  pointsAsPlaces,
   placeTypes,
   onPlaceTypesChange,
   placeDefs,
@@ -49,6 +50,7 @@ export default function ImportPreviewDialog({
   contents: ImportContents;
   /** The name the file goes by as one Way, which a track with no name is numbered from. */
   fileName: string;
+  pointsAsPlaces: boolean;
   placeTypes: TPlaceType[];
   onPlaceTypesChange: (types: TPlaceType[]) => void;
   placeDefs: ScopedCustomFieldDef[];
@@ -61,7 +63,9 @@ export default function ImportPreviewDialog({
   onClose: () => void;
 }) {
   const options = importOptions(contents);
-  const [choice, setChoice] = useState(() => defaultImportChoice(options));
+  const [choice, setChoice] = useState(() =>
+    defaultImportChoice(options, pointsAsPlaces),
+  );
   const [typeId, setTypeId] = useState<string>(
     placeTypes.some((type) => type.id === SYSTEM_PLACE_TYPE_IDS.marker)
       ? SYSTEM_PLACE_TYPE_IDS.marker

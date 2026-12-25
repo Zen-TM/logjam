@@ -41,6 +41,14 @@ describe("Position fields", () => {
       expect(squash(f), f).toMatch(reads);
   });
 
+  // Mutation: drop the button from either form, or make `onPickOnMap` optional
+  // again, so a host can leave it out without the typecheck saying so.
+  it("offer Select on map, wherever the form is opened", () => {
+    for (const f of Object.keys(FORMS))
+      expect(squash(f), f).toContain("label={PLACE_FORM.copy.selectOnMap}");
+    expect(tsx().filter((f) => /onPickOnMap\?:/.test(source(f)))).toEqual([]);
+  });
+
   it("leave no Latitude or Longitude field in a form", () => {
     // Not vacuous: the pattern reads the labels it guards against.
     for (const label of [

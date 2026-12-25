@@ -4,7 +4,7 @@ import { parseVectorImport } from "@logjam/shared";
 import { ensureDisplayCached } from "../sync/mediaCache";
 
 /**
- * Resolves a route attachment's (.gpx/.kml) map extent, so "show me where this
+ * Resolves a route attachment's map extent, so "show me where this
  * trip went" can fly the camera there. The drawing is the route layers'
  * (map/PlaceRoutesLayer.tsx). Parsing is what finds the extent.
  *

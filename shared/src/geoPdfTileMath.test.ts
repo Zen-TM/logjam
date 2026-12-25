@@ -214,8 +214,7 @@ describe("geoPdfBaseTileZoom", () => {
   // that didn't need it.
   it("reads a tile with fixed-size labels shallower than one without", () => {
     expect(geoPdfBaseTileZoom("osm-topo", 25000, -33.7)).toBe(15);
-    expect(geoPdfBaseTileZoom("six-base", 25000, -33.7)).toBe(15);
-    expect(geoPdfBaseTileZoom("six-base", 10000, -33.7)).toBe(16);
+    expect(geoPdfBaseTileZoom("osm-topo", 10000, -33.7)).toBe(16);
     expect(geoPdfBaseTileZoom("six-topo", 25000, -33.7)).toBe(16);
     expect(geoPdfBaseTileZoom("six-imagery", 25000, -33.7)).toBe(16);
   });

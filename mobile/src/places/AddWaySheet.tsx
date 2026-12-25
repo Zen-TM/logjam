@@ -10,7 +10,7 @@
 //   an import          → the stored import is linked to the place
 //   a recorded track   → its account file is linked, registered first if it
 //                        has none yet (`linkRecordingToPlace`)
-//   a .gpx/.kml file   → uploaded as media
+//   a route file       → parsed, then imported and linked
 //   draw on the map    → hands over to the map's pen; the save writes the link
 //
 // Every one of them may displace an incumbent, and NONE of them decides what
@@ -38,6 +38,7 @@ import {
   addWayNoImports,
   addWayNoTracks,
   attachableRoutes,
+  importFailureMessage,
   isWayOnTrip,
   mediaCategory,
   recordedFileLabel,
@@ -57,11 +58,11 @@ import {
   discardPickedFile,
   linkStandaloneMediaLocal,
 } from "../sync/mediaUpload";
+import { readPickedRouteFile } from "./pickedRouteFile";
 import { importVectorSource } from "../imports/vectorImports";
 import { updateRouteLocal } from "../sync/outbox";
 import { useMirrorRoutes } from "../sync/useSyncQueries";
 import { listStandaloneMedia, type MirrorMedia } from "../sync/mirrorStore";
-import { routeFileMimeType } from "../media/routeFileMime";
 import { listVectorImports, type VectorImport } from "../imports/importsDb";
 import { listTrackPoints, listTracks, type Track } from "../tracks/tracksDb";
 import { recordedTripFile } from "../tracks/attachRecordedTrack";
@@ -352,16 +353,25 @@ export function AddWaySheet({
 
   const pickFile = useCallback(async () => {
     const result = await DocumentPicker.getDocumentAsync({
-      // Android reports .gpx/.kml inconsistently, so accept anything and let
-      // the extension decide (routeFileMime.ts).
+      // Android reports a route file's type inconsistently, so accept anything
+      // and let the extension decide (`readPickedRouteFile`).
       type: "*/*",
       copyToCacheDirectory: true,
     });
     if (result.canceled || result.assets.length === 0) return;
     const asset = result.assets[0];
-    const mimeType = routeFileMimeType(asset.name, asset.mimeType);
-    if (mimeType === null) {
-      onError(ADD_WAY.copy.notRouteFile);
+    // Read before anything is agreed to or written.
+    let route;
+    try {
+      route = await readPickedRouteFile(asset);
+    } catch (err) {
+      await discardPickedFile(asset.uri);
+      onError(
+        importFailureMessage(
+          err,
+          forTrip ? ADD_WAY.copy.tripFailed : ADD_WAY.copy.failed,
+        ),
+      );
       return;
     }
     // The confirm comes AFTER the file is chosen: a user who backs out of the
@@ -372,12 +382,7 @@ export function AddWaySheet({
     // it lives — it appears in Saved like every other import, survives being
     // replaced here, and can be put on another place later.
     if (forTrip) {
-      const copy = {
-        filename: asset.name,
-        sizeBytes: asset.size ?? 0,
-        text: await FileSystem.readAsStringAsync(asset.uri),
-      };
-      if (isWayOnTrip(copy, onTrip)) {
+      if (isWayOnTrip(route.copy, onTrip)) {
         await discardPickedFile(asset.uri);
         onError(ADD_WAY.copy.alreadyOnTrip);
         return;
@@ -386,10 +391,14 @@ export function AddWaySheet({
       fill(
         "file",
         asset.name,
-        tripFileWay({ uri: asset.uri, mimeType, fileName: asset.name }),
+        tripFileWay({
+          uri: asset.uri,
+          mimeType: route.mediaType,
+          fileName: route.fileName,
+        }),
         // The picker's cache copy, until Save hands it to the upload.
         () => discardPickedFile(asset.uri),
-        copy,
+        route.copy,
       );
       return;
     }
@@ -411,7 +420,7 @@ export function AddWaySheet({
     : attachableRoutes(ownRoutes, placeId ?? "", query);
 
   // A verb that can only refuse is absent (DESIGN.md): an import with no
-  // .gpx/.kml original, and a recording with no file and too short to make one
+  // route file original, and a recording with no file and too short to make one
   // worth having, both stay off their list.
   const attachableImports = (imports ?? []).filter((row) =>
     forTrip

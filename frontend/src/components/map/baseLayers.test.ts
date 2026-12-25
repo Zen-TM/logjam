@@ -1,4 +1,4 @@
-import { pointBox } from "@logjam/shared";
+import { pointBox, SIX_BASE_ID } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
 import { baseLayersFor, basemapPicked, viewForBasemaps } from "./baseLayers";
 
@@ -16,7 +16,6 @@ describe("baseLayersFor", () => {
       "osm-topo",
       "osm-cycle",
       "six-topo",
-      "six-base",
       "nsw-base",
       "six-imagery",
     ]);
@@ -63,5 +62,10 @@ describe("basemapPicked", () => {
   // swapped for it.
   it("keeps a pick the view offers", () => {
     expect(basemapPicked("six-topo", inNsw)).toBe("six-topo");
+  });
+
+  // Mutation: take the stored id without `storedBasemapId`.
+  it("shows NSW Base Map for a stored SIX Maps Base Map", () => {
+    expect(basemapPicked(SIX_BASE_ID, inNsw)).toBe("nsw-base");
   });
 });
