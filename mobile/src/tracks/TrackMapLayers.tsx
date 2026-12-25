@@ -4,13 +4,14 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { GeoJSONSource, Layer } from "@maplibre/maplibre-react-native";
 import {
+  TRACK_GAP_DASH,
   trackPassesNear,
   type RecordedTrackPoint,
   type TrackPass,
 } from "@logjam/shared";
 
 import { listTrackPoints, type Track } from "./tracksDb";
-import { trackPointsToFeature } from "./trackGeoJson";
+import { trackPointsToShape } from "./trackGeoJson";
 import { PLAN_DIM } from "../plans/planMap";
 import { PIN_FLOOR } from "../map/layerOrder";
 import { stopSourcePress } from "../map/sourcePress";
@@ -69,7 +70,7 @@ const TrackLine = memo(function TrackLine({
           },
         ]
       : stored;
-    return trackPointsToFeature(points);
+    return trackPointsToShape(points);
   }, [stored, tail, track.currentSegment]);
 
   // MOUNTED EVEN WHILE EMPTY (a MultiLineString with no coordinates draws
@@ -104,12 +105,28 @@ const TrackLine = memo(function TrackLine({
         // A track recorded or switched on after the pins mounted must still
         // draw under them (map/layerOrder.ts).
         beforeId={PIN_FLOOR}
+        filter={["!", ["get", "gap"]] as never}
         style={{
           lineColor: track.color,
           lineWidth: 3,
           lineOpacity: dim ? PLAN_DIM : 0.9,
           lineJoin: "round",
           lineCap: "round",
+        }}
+      />
+      {/* No points here though the phone moved (shared trackGaps.ts). */}
+      <Layer
+        key={`track-gaps-${track.id}`}
+        type="line"
+        id={`track-gaps-${track.id}`}
+        beforeId={PIN_FLOOR}
+        filter={["get", "gap"] as never}
+        style={{
+          lineColor: track.color,
+          lineWidth: 3,
+          lineOpacity: dim ? PLAN_DIM : 0.9,
+          lineCap: "round",
+          lineDasharray: [...TRACK_GAP_DASH],
         }}
       />
     </GeoJSONSource>

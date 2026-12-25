@@ -739,7 +739,7 @@ export function computeTrackDetail(
   // keying an array on the number would order `altitudes` by segment id while
   // `withAltitude` is in point order, so a series whose segment ids ever arrive
   // out of order would silently pair every height with another point's
-  // distance. A run is also the same rule `trackPointsToFeature` and
+  // distance. A run is also the same rule `trackPointsToShape` and
   // `toElevationLine` group by, so all three break a track in one place.
   const withAltitude: number[] = [];
   const segmentAltitudes: number[][] = [];
