@@ -294,7 +294,7 @@ describe("the ground a save starts on", () => {
 });
 
 describe("the map previewed by default", () => {
-  const offered = [{ id: "six-topo" }, { id: "six-base" }];
+  const offered = [{ id: "six-topo" }, { id: "six-imagery" }];
   const noVector = { ...SIM_UTAH, vector: null };
 
   // Mutation: return "protomaps" whatever the region (`vectorIn` left out), and
@@ -312,7 +312,9 @@ describe("the map previewed by default", () => {
   // as the last resort, and over ground that offers none the preview has no
   // source at all.
   it("is the first map the ground offers to save, else the vector map, where the region has no vector archive", () => {
-    expect(defaultPreviewFor(null, [{ id: "six-base" }])).toBe("six-base");
+    expect(defaultPreviewFor(null, [{ id: "six-imagery" }])).toBe(
+      "six-imagery",
+    );
     expect(defaultPreviewFor(null, [])).toBe("protomaps");
   });
 });

@@ -497,9 +497,29 @@ test.describe("the in-browser GeoPDF renderer", () => {
     page,
   }) => {
     const seen = await stubNetwork(page);
+    await page.route("https://a.tile.opentopomap.org/**", async (route) => {
+      // .../{z}/{x}/{y}.png
+      const [z, x, y] = new URL(route.request().url()).pathname
+        .split("/")
+        .slice(-3)
+        .map((part) => Number.parseInt(part, 10)) as [number, number, number];
+      seen.zooms.add(z);
+      await route.fulfill({
+        status: 200,
+        contentType: "image/png",
+        headers: { "access-control-allow-origin": "*" },
+        body: baseTilePng(z, x, y),
+      });
+    });
     await openBench(page);
     expect(
-      (await page.evaluate(() => window.geoPdfBench.run("plain"))).ok,
+      (
+        await page.evaluate(() =>
+          window.geoPdfBench.run("plain", {
+            config: { baseLayer: "osm-topo" },
+          }),
+        )
+      ).ok,
     ).toBe(true);
     expect([...seen.zooms]).toEqual([15]);
     seen.zooms.clear();

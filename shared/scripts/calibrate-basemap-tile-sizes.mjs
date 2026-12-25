@@ -29,7 +29,6 @@ const six = (service) => (z, x, y) =>
 
 const SOURCES = [
   { id: "six-topo", url: six("NSW_Topo_Map"), minZoom: 12, maxZoom: 16 },
-  { id: "six-base", url: six("NSW_Base_Map"), minZoom: 12, maxZoom: 18 },
   { id: "six-imagery", url: six("NSW_Imagery"), minZoom: 12, maxZoom: 18 },
   // Vector tiles, to the depth a save holds. An area the service has no tile
   // for answers 204, which counts as the 0 bytes a save stores.

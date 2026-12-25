@@ -180,15 +180,15 @@ describe("caps", () => {
 
 describe("estimateRegionSize", () => {
   it("weights each level by its own measured tile size", () => {
-    // six-base is the source that makes this matter: z12 tiles measured
-    // 57.8 KB, z18 tiles 4.3 KB. A pyramid ending at z18 must NOT be priced at
-    // the shallow rate, or the estimate is out by an order of magnitude.
-    const deep = planRegionTiles(TEN_KM, 17, 18);
+    // nsw-base is the source that makes this matter: its z12 tiles measure
+    // 38 KB and its z16 tiles 4.7 KB. A pyramid ending deep must NOT be priced
+    // at the shallow rate, or the estimate is out by several times.
+    const deep = planRegionTiles(TEN_KM, 16, 16);
     const shallow = planRegionTiles(TEN_KM, 12, 13);
     const perTileDeep =
-      estimateRegionSize(deep, "six-base").meanBytes / deep.totalTiles;
+      estimateRegionSize(deep, "nsw-base").meanBytes / deep.totalTiles;
     const perTileShallow =
-      estimateRegionSize(shallow, "six-base").meanBytes / shallow.totalTiles;
+      estimateRegionSize(shallow, "nsw-base").meanBytes / shallow.totalTiles;
     expect(perTileShallow).toBeGreaterThan(perTileDeep * 5);
   });
 
@@ -241,12 +241,7 @@ describe("estimateRegionSize", () => {
   it("offers a save the downloadable basemaps of the ground it frames", () => {
     const ids = (box: RegionBbox, regions?: readonly Region[]) =>
       downloadableBasemaps(box, regions).map((e) => e.id);
-    expect(ids(TEN_KM)).toEqual([
-      "six-topo",
-      "six-base",
-      "nsw-base",
-      "six-imagery",
-    ]);
+    expect(ids(TEN_KM)).toEqual(["six-topo", "nsw-base", "six-imagery"]);
     // Every one the downloader can price.
     const plan = planRegionTiles(TEN_KM, 12, 12);
     for (const id of ids(TEN_KM))
@@ -257,11 +252,10 @@ describe("estimateRegionSize", () => {
     // not a choice.
     expect(ids(inUtah, [NSW_REGION, SIM_UTAH])).toEqual([]);
     // A region that declares one of them offers it, and only it.
-    const own: Region = { ...SIM_UTAH, basemaps: ["six-base"] };
-    expect(ids(inUtah, [NSW_REGION, own])).toEqual(["six-base"]);
+    const own: Region = { ...SIM_UTAH, basemaps: ["six-imagery"] };
+    expect(ids(inUtah, [NSW_REGION, own])).toEqual(["six-imagery"]);
     expect(ids(TEN_KM, [NSW_REGION, own])).toEqual([
       "six-topo",
-      "six-base",
       "nsw-base",
       "six-imagery",
     ]);
@@ -283,7 +277,7 @@ describe("estimateRegionSize", () => {
 
 describe("planRegionForBasemaps", () => {
   const maxZoomFor = (id: OfflineBasemapId) =>
-    ({ "six-topo": 16, "six-base": 18, "six-imagery": 18 })[id]!;
+    ({ "six-topo": 16, "six-imagery": 18 })[id]!;
   const clip = (job: MultiSourceRegionPlan, kind: SaveClipKind) =>
     job.clips.find((c) => c.kind === kind)!.size;
 
@@ -653,7 +647,7 @@ describe("planRegionForBasemaps", () => {
   it("clamps each source to its own deepest served level", () => {
     const job = planRegionForBasemaps(
       TEN_KM,
-      ["six-topo", "six-base"],
+      ["six-topo", "six-imagery"],
       18,
       maxZoomFor,
     );
@@ -699,7 +693,7 @@ describe("planRegionForBasemaps", () => {
     const demAt = (zMax: number) =>
       planRegionForBasemaps(
         TEN_KM,
-        ["six-base"],
+        ["six-imagery"],
         zMax,
         maxZoomFor,
       ).perSource.find((s) => s.basemapId === DEM_SOURCE_ID)!;
@@ -794,10 +788,10 @@ describe("what a save costs, by the archives that cover its box", () => {
   const ids = {
     none: [],
     topo: ["six-topo"],
-    all: ["six-topo", "six-base", "six-imagery"],
+    all: ["six-topo", "six-imagery"],
   } as const;
   const maxZoomFor = (id: string) =>
-    ({ "six-topo": 16, "six-base": 18, "six-imagery": 18 })[id]!;
+    ({ "six-topo": 16, "six-imagery": 18 })[id]!;
   const cost = (box: RegionBbox, which: keyof typeof ids) => {
     const job = planRegionForBasemaps(box, [...ids[which]], 17, maxZoomFor);
     return [job.meanBytes, job.p90Bytes, job.totalTiles, job.seconds];
@@ -829,7 +823,7 @@ describe("what a save costs, by the archives that cover its box", () => {
   it.each([
     ["inside NSW", "none", INSIDE, [13_222_297, 17_837_433, 9, 3]],
     ["inside NSW", "topo", INSIDE, [25_052_493, 35_611_765, 629, 210]],
-    ["inside NSW", "all", INSIDE, [103_419_819, 139_675_896, 5231, 1744]],
+    ["inside NSW", "all", INSIDE, [71_964_585, 90_371_019, 2930, 977]],
     [
       "a 40 km box in the Blue Mountains",
       "none",
@@ -846,7 +840,7 @@ describe("what a save costs, by the archives that cover its box", () => {
       "a 40 km box in the Blue Mountains",
       "all",
       BLUE_MOUNTAINS_40_KM,
-      [1_685_931_572, 2_276_367_514, 88_167, 29_389],
+      [1_168_993_673, 1_458_366_502, 49_142, 16_381],
     ],
     [
       "across NSW's border",
@@ -864,7 +858,7 @@ describe("what a save costs, by the archives that cover its box", () => {
       "across NSW's border",
       "all",
       ACROSS_BORDER,
-      [302_863_872, 408_758_584, 15_606, 5202],
+      [210_407_249, 262_990_196, 8712, 2904],
     ],
   ] as const)(
     "costs %s with %s maps as it did before",
@@ -878,7 +872,7 @@ describe("what a save costs, by the archives that cover its box", () => {
   it.each([
     ["Perth", "none", PERTH, [443_330, 489_777, 12, 4]],
     ["Perth", "topo", PERTH, [12_147_523, 18_090_081, 625, 209]],
-    ["Perth", "all", PERTH, [88_576_708, 119_540_702, 5107, 1703]],
+    ["Perth", "all", PERTH, [57_810_406, 71_382_643, 2866, 956]],
     ["the Victorian Alps", "none", VICTORIAN_ALPS, [443_330, 489_777, 12, 4]],
     [
       "the Victorian Alps",
@@ -890,7 +884,7 @@ describe("what a save costs, by the archives that cover its box", () => {
       "the Victorian Alps",
       "all",
       VICTORIAN_ALPS,
-      [95_416_085, 128_712_616, 5513, 1838],
+      [62_259_674, 76_750_976, 3084, 1028],
     ],
   ] as const)(
     "costs %s with %s maps for its own tiles and the worldwide heights only",

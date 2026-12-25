@@ -1,4 +1,4 @@
-import { pointBox, WEATHER_LAYER_DEFAULT } from "@logjam/shared";
+import { pointBox, SIX_BASE_ID, WEATHER_LAYER_DEFAULT } from "@logjam/shared";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../prefsDb", () => ({
@@ -36,6 +36,12 @@ describe("readBasemapPreference", () => {
     storedValue = "six-imagery";
     expect(readBasemapPreference()).toBe("six-imagery");
     chosenRegions = ["nsw"];
+  });
+
+  // Mutation: read the pref without `storedBasemapId`.
+  it("returns NSW Base Map for a stored SIX Maps Base Map", () => {
+    storedValue = SIX_BASE_ID;
+    expect(readBasemapPreference()).toBe("nsw-base");
   });
 
   it("falls back to the default when nothing is recorded", () => {
