@@ -73,18 +73,11 @@ export function hasArrived(y: number, target: number): boolean {
   return Math.abs(y - target) < ARRIVED_PX;
 }
 
-/** Whether a list at rest at `y` has its hero folded. */
-export function isFolded(input: { y: number; distance: number }): boolean {
-  const { y, distance } = input;
-  return distance > 0 && (y >= distance || hasArrived(y, distance));
-}
-
 /**
  * Where a list should come to rest when the finger lets go at offset `y`,
  * given the `distance` the hero collapses over. A hero left half-folded is
  * wrong either way: rows hidden under it, or a compact row half-faded over
- * them. At either end, or past it (overscroll), it stays where it is, and so
- * does one that `hasArrived` there: asking again would never finish. Halfway
+ * them. At either end, or past it (overscroll), it stays where it is; halfway
  * or more goes to the collapsed end, less to the top. The list always has the
  * room to get there (`roomBelow`), so this never sends a user away from the
  * true bottom.
@@ -94,8 +87,28 @@ export function isFolded(input: { y: number; distance: number }): boolean {
 export function snapTarget(input: { y: number; distance: number }): number {
   const { y, distance } = input;
   if (!(distance > 0) || y <= 0 || y >= distance) return y;
-  if (hasArrived(y, 0) || hasArrived(y, distance)) return y;
   return y < distance / 2 ? 0 : distance;
+}
+
+/**
+ * What a list that stopped at `y` does next: scroll to an offset, or rest,
+ * folded or not. `asked` is the offset the code last asked for since a finger
+ * was on the list. A list that `hasArrived` there rests: asking again cancels
+ * the scroll still finishing and reports the same offset, so it would ask for
+ * ever and hang the app.
+ *
+ * Guard: heroCollapse.test.ts.
+ */
+export function settleStep(input: {
+  y: number;
+  distance: number;
+  asked: number | null;
+}): { scrollTo: number } | { collapsed: boolean } {
+  const { y, distance, asked } = input;
+  const target = snapTarget({ y, distance });
+  if (target !== y && !(asked === target && hasArrived(y, target)))
+    return { scrollTo: target };
+  return { collapsed: distance > 0 && target >= distance };
 }
 
 /**

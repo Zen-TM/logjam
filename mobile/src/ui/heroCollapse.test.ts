@@ -8,10 +8,10 @@ import {
   compactHeroTitle,
   hasArrived,
   heroReach,
-  isFolded,
   listTop,
   roomBelow,
   rowTarget,
+  settleStep,
   snapTarget,
 } from "./heroCollapseRule";
 
@@ -120,31 +120,47 @@ describe("snapTarget", () => {
     for (const y of [-30, 0, DISTANCE, DISTANCE + 1, 2500])
       expect(snapTarget({ ...list, y })).toBe(y);
   });
-  // Mutation: snap on an exact match (`y <= 0 || y >= distance`), and a scroll
-  // that counts as arrived just short of its end is asked for again, which
-  // cancels it on the spot and reports the same offset, for ever: the app hangs.
-  it("never asks again for a scroll that has arrived", () => {
-    let nearMisses = 0;
-    for (const end of [0, DISTANCE])
-      for (let off = -2; off <= 2; off += 0.25) {
-        const y = end + off;
-        if (!hasArrived(y, end)) continue;
-        nearMisses++;
-        expect(snapTarget({ ...list, y })).toBe(y);
-      }
-    expect(nearMisses).toBeGreaterThan(10);
-  });
-  // Mutation: compare with `y >= distance`, and a list resting a hair short of
-  // folded shows the compact row with the hidden full hero taking its taps.
-  it("reads a list that arrived at the folded end as folded", () => {
-    expect(isFolded({ ...list, y: DISTANCE - 1 })).toBe(true);
-    expect(isFolded({ ...list, y: 1 })).toBe(false);
-    expect(isFolded({ y: 0, distance: 0 })).toBe(false);
-  });
   // Mutation: remove the `distance > 0` guard, and an unmeasured hero snaps
   // every scroll to 0.
   it("does nothing before the hero is measured", () => {
     expect(snapTarget({ distance: 0, y: 40 })).toBe(40);
+  });
+});
+
+describe("settleStep", () => {
+  // Mutation: drop the `asked` test, and a scroll that counts as arrived just
+  // short of its end is asked for again, which cancels it on the spot and
+  // reports the same offset, for ever: the app hangs.
+  it("asks for an end once, then rests when the list has arrived there", () => {
+    let nearMisses = 0;
+    for (const end of [0, DISTANCE])
+      for (let off = 0.25; off < 2; off += 0.25) {
+        const y = end === 0 ? off : end - off;
+        const at = { y, distance: DISTANCE };
+        expect(settleStep({ ...at, asked: null })).toEqual({ scrollTo: end });
+        if (!hasArrived(y, end)) continue;
+        nearMisses++;
+        expect(settleStep({ ...at, asked: end })).toEqual({
+          collapsed: end === DISTANCE,
+        });
+      }
+    expect(nearMisses).toBeGreaterThan(8);
+  });
+  // Mutation: rest on `asked === target` alone, and a scroll that was cut off
+  // half way leaves the hero half-folded.
+  it("asks again when the scroll was cut off before it arrived", () => {
+    expect(settleStep({ y: 60, distance: DISTANCE, asked: 0 })).toEqual({
+      scrollTo: 0,
+    });
+  });
+  // Mutation: answer `collapsed: true` for an unmeasured hero, or far down.
+  it("rests where the list is, folded only past the collapse", () => {
+    const rest = (y: number, distance = DISTANCE) =>
+      settleStep({ y, distance, asked: null });
+    expect(rest(0)).toEqual({ collapsed: false });
+    expect(rest(DISTANCE)).toEqual({ collapsed: true });
+    expect(rest(2500)).toEqual({ collapsed: true });
+    expect(rest(40, 0)).toEqual({ collapsed: false });
   });
 });
 

@@ -15,11 +15,10 @@ import {
 import { spacing } from "../theme";
 import {
   hasArrived,
-  isFolded,
   listTop,
   roomBelow,
   rowTarget,
-  snapTarget,
+  settleStep,
 } from "./heroCollapseRule";
 import { useReducedMotionRef } from "./useReducedMotion";
 
@@ -74,7 +73,7 @@ type Scrollable = {
  * The JS side keeps the scroll offset in a ref (a listener that does nothing
  * else) and settles when the list stops: at the end of a momentum scroll, or
  * when the finger lifts and leaves no fling. A half-folded hero goes to the
- * nearer end (`snapTarget`). State changes once per gesture, not per frame.
+ * nearer end (`settleStep`). State changes once per gesture, not per frame.
  *
  * The list view starts under the header as folded (`listStyle`), not at the
  * top of the screen, so its scroll bar starts below the folded header (Android
@@ -139,6 +138,8 @@ export function useHeroCollapse() {
     flinging: false,
     /** Where a scroll the code asked for is headed. */
     arriving: null as number | null,
+    /** Where the last such scroll was headed, kept until a finger is down. */
+    asked: null as number | null,
     arrival: undefined as ReturnType<typeof setTimeout> | undefined,
     /** The header height the screen last rendered its list padding for. */
     paddedFor: 0,
@@ -157,6 +158,7 @@ export function useHeroCollapse() {
         | undefined;
       const s = scroll.current;
       s.arriving = y;
+      s.asked = y;
       clearTimeout(s.arrival);
       s.arrival = setTimeout(() => {
         s.arriving = null;
@@ -172,12 +174,12 @@ export function useHeroCollapse() {
     const s = scroll.current;
     if (s.dragging || s.flinging || s.arriving != null) return;
     const distance = distanceOf(metrics.current);
-    const target = snapTarget({ y: s.y, distance });
-    if (target !== s.y) {
-      scrollTo(target);
+    const step = settleStep({ y: s.y, distance, asked: s.asked });
+    if ("scrollTo" in step) {
+      scrollTo(step.scrollTo);
       return;
     }
-    patch({ collapsed: isFolded({ y: s.y, distance }), moving: false });
+    patch({ collapsed: step.collapsed, moving: false });
   }, [patch, scrollTo]);
   useEffect(() => {
     settleRef.current = settle;
@@ -246,6 +248,7 @@ export function useHeroCollapse() {
     s.dragging = true;
     s.flinging = false;
     s.arriving = null;
+    s.asked = null;
     clearTimeout(s.arrival);
     patch({ moving: true });
   }, [patch]);
@@ -300,6 +303,7 @@ export function useHeroCollapse() {
         dragging: false,
         flinging: false,
         arriving: null,
+        asked: null,
       });
       patch({ collapsed: false, moving: false });
     },
