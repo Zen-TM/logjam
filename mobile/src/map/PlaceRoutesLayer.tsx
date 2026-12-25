@@ -48,6 +48,10 @@ export const PlaceRoutesLayer = memo(function PlaceRoutesLayer({
   const [collection, setCollection] =
     useState<GeoJSON.FeatureCollection | null>(null);
 
+  const filesKey = tracks.data
+    ?.map((row) => `${row.id}${row.localDisplayPath ? "+" : ""}`)
+    .join(",");
+
   useEffect(() => {
     const rows = tracks.data;
     if (!rows) return;
@@ -93,10 +97,10 @@ export const PlaceRoutesLayer = memo(function PlaceRoutesLayer({
     return () => {
       cancelled = true;
     };
-    // Keyed on the set of route ids: re-parsing on every mirror change would
-    // re-read every file for an unrelated place edit.
+    // Keyed on the set of route ids and which are on the phone: re-running on
+    // every mirror change would restart the read for an unrelated place edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tracks.data?.map((row) => row.id).join(",")]);
+  }, [filesKey]);
 
   if (!collection || collection.features.length === 0) return null;
 
