@@ -590,7 +590,11 @@ export function trackActions(
       // The backup carries the name to Logjam Web and other phones.
       if (track.mediaId) await renameStandaloneMediaLocal(track.mediaId, name);
     },
-    setColor: (color: string) => updateTrack(track.id, { color }),
+    setColor: async (color) => {
+      await updateTrack(track.id, { color });
+      if (track.mediaId)
+        await recolourStandaloneMediaLocal(track.mediaId, color);
+    },
     // Attaching writes the points out as a GPX, which needs a line to write.
     // Not offered again once a trip has been logged from it.
     ...(track.pointCount >= 2 &&

@@ -12,8 +12,13 @@ import {
 
 import { exportTrack, type ExportFormat } from "../fileExport";
 import { ensureDisplayCached } from "../sync/mediaCache";
+import { notifyMirrorChanged } from "../sync/syncDb";
 
-type RecordingFile = { id: string; filename: string | null };
+type RecordingFile = {
+  id: string;
+  filename: string | null;
+  localDisplayPath: string | null;
+};
 
 /** Fetched once if it isn't on this phone; throws when it can't be. */
 export async function readRecordingFile(
@@ -21,6 +26,8 @@ export async function readRecordingFile(
 ): Promise<TrackSeriesPoint[]> {
   const uri = await ensureDisplayCached(file.id);
   if (uri === null) throw new Error("The recording's file isn't here.");
+  // Fetched just now: whoever asks for a connection first can stop.
+  if (file.localDisplayPath === null) notifyMirrorChanged();
   const text = await FileSystem.readAsStringAsync(uri);
   return importedFeaturesToSeries(
     parseVectorImport(file.filename ?? "track.gpx", text).features,

@@ -621,12 +621,20 @@ describe("another phone's recording", () => {
   });
 });
 
-describe("renaming a recording", () => {
+describe("renaming or recolouring a recording", () => {
   // Mutation: rename the phone's row only, and the account keeps the old name.
   it("renames its backup in the account too", async () => {
     await trackActions({ id: "t1", mediaId: "m1" } as Track).rename!("Creek");
     expect(updateTrack).toHaveBeenCalledWith("t1", { name: "Creek" });
     expect(renameStandaloneMediaLocal).toHaveBeenCalledWith("m1", "Creek");
+  });
+
+  // Mutation: recolour the phone's row only.
+  it("recolours it too", async () => {
+    const actions = trackActions({ id: "t1", mediaId: "m1" } as Track);
+    await actions.setColor!("#3cb44b");
+    expect(updateTrack).toHaveBeenCalledWith("t1", { color: "#3cb44b" });
+    expect(recolourStandaloneMediaLocal).toHaveBeenCalledWith("m1", "#3cb44b");
   });
 });
 

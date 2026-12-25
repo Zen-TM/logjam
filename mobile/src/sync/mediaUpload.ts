@@ -26,7 +26,11 @@ import {
 
 import { apiFetch } from "../api/apiFetch";
 import { markTransferCut } from "../api/noResponse";
-import { type MirrorMedia, UNLESS_RENAME_QUEUED } from "./mirrorStore";
+import {
+  type MirrorMedia,
+  UNLESS_RECOLOUR_QUEUED,
+  UNLESS_RENAME_QUEUED,
+} from "./mirrorStore";
 import { getSyncDb, notifyMirrorChanged, withSyncTransaction } from "./syncDb";
 import { scheduleMutationSync } from "./mediaSyncBridge";
 import type { SyncErrorCode } from "./parkedError";
@@ -396,8 +400,7 @@ export async function renameStandaloneMediaLocal(
 /**
  * Recolour a standalone file. Optimistic like a rename, and supersedes for the
  * same reason: two picks are one colour. A file still waiting to upload has its
- * create rewritten too, so the confirm hands back the new colour. One already
- * uploading shows the old colour again until its recolour op has synced.
+ * create rewritten too, so the confirm hands back the new colour.
  */
 export async function recolourStandaloneMediaLocal(
   mediaId: string,
@@ -642,7 +645,8 @@ async function finalizeConfirmed(
   // usually to the same value, since both run pickNextTrackColor over nearly
   // the same set.
   await db.runAsync(
-    `UPDATE media SET sync_state = 'synced', color = ?, file_size_bytes = ?,
+    `UPDATE media SET sync_state = 'synced', color = ${UNLESS_RECOLOUR_QUEUED},
+       file_size_bytes = ?,
        media_type = ?, filename = ?, display_name = ${UNLESS_RENAME_QUEUED},
        updated_at = ?
      WHERE id = ?`,

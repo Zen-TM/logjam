@@ -3,6 +3,7 @@ import { trackPointsToGpx } from "@logjam/shared";
 
 import { exportTrack } from "../fileExport";
 import { ensureDisplayCached } from "../sync/mediaCache";
+import { notifyMirrorChanged } from "../sync/syncDb";
 import { exportRecordingFile, readRecordingFile } from "./recordingFile";
 
 // Made-up points: two segments, the pause between them being the point.
@@ -19,11 +20,12 @@ vi.mock("expo-file-system/legacy", () => ({
   readAsStringAsync: () => Promise.resolve(text),
 }));
 vi.mock("../sync/mediaCache", () => ({ ensureDisplayCached: vi.fn() }));
+vi.mock("../sync/syncDb", () => ({ notifyMirrorChanged: vi.fn() }));
 vi.mock("../fileExport", () => ({
   exportTrack: vi.fn(() => Promise.resolve("Creek.kml")),
 }));
 
-const file = { id: "m1", filename: "old.gpx" };
+const file = { id: "m1", filename: "old.gpx", localDisplayPath: null };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -38,6 +40,15 @@ describe("a recording made on another device", () => {
   // Mutation: drop the segment or the times from what is read back.
   it("reads back the points the other phone wrote", async () => {
     expect(await readRecordingFile(file)).toEqual(points);
+  });
+
+  // Or Saved goes on saying "Needs a connection" for a file it has. Mutation:
+  // drop the call, or make it on every read.
+  it("says so once the file has come down", async () => {
+    await readRecordingFile(file);
+    expect(notifyMirrorChanged).toHaveBeenCalledOnce();
+    await readRecordingFile({ ...file, localDisplayPath: "file:///m1" });
+    expect(notifyMirrorChanged).toHaveBeenCalledOnce();
   });
 
   // Mutation: export under `file.filename`, or in a fixed format.

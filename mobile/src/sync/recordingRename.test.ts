@@ -182,6 +182,30 @@ describe("renaming a recording before its backup has uploaded", () => {
     expect(requests.at(-1)).toMatchObject({ body: { displayName: "Creek" } });
   });
 
+  // Mutation: let finalizeConfirmed write `confirmed.color` over a queued
+  // recolour.
+  it("keeps a new colour through one too", async () => {
+    const id = await backUp();
+    const colours: (string | undefined)[] = [];
+    const colour = async () =>
+      (
+        await (
+          await getSyncDb()
+        ).getFirstAsync<{ color: string }>(
+          "SELECT color FROM media WHERE id = ?",
+          id,
+        )
+      )?.color;
+    duringConfirm = () => media.recolourStandaloneMediaLocal(id, "#000000");
+    const { onMirrorChanged } = await import("./syncDb");
+    const stop = onMirrorChanged(() => {
+      void colour().then((now) => colours.push(now));
+    });
+    await flushOutbox();
+    stop();
+    expect(new Set(colours)).toEqual(new Set(["#000000"]));
+  });
+
   // Mutation: limit either rewrite to `state = 'queued'`, or the hold to
   // links.
   it("keeps the new name and colour on a parked upload", async () => {
@@ -200,15 +224,15 @@ describe("renaming a recording before its backup has uploaded", () => {
   });
 });
 
-describe("a recording renamed on another device", () => {
-  const row = (id: string, displayName: string) => ({
+describe("a recording renamed or recoloured on another device", () => {
+  const row = (id: string, displayName: string, color = "#336699") => ({
     id,
     linkedType: "none",
     linkedId: null,
     mediaType: "application/gpx+xml",
     filename: "walk.gpx",
     fileSizeBytes: "1",
-    color: null,
+    color,
     origin: "track",
     displayName,
     metadata: {},
@@ -230,7 +254,7 @@ describe("a recording renamed on another device", () => {
     return { id, trackId };
   }
 
-  // Mutation: drop the renameBackedUpTrack call in deltaPull.ts.
+  // Mutation: drop the relabelBackedUpTrack call in deltaPull.ts.
   it("takes the new name on the phone that recorded it", async () => {
     const { id, trackId } = await recorded();
     delta = [row(id, "Creek")];
@@ -256,5 +280,28 @@ describe("a recording renamed on another device", () => {
     await runDeltaPull("user-1");
     expect((await getTrack(trackId))?.name).toBe("Spur");
     expect(await mirrorName(id)).toBe("Spur");
+  });
+
+  // Mutation: drop `color` from what upsertMedia returns, or from the UPDATE
+  // in relabelBackedUpTrack.
+  it("takes a new colour, and keeps the name only this phone has", async () => {
+    const { id, trackId } = await recorded();
+    await updateTrack(trackId, { name: "Only on this phone" });
+    delta = [row(id, "Walk", "#3cb44b")];
+    await runDeltaPull("user-1");
+    expect(await getTrack(trackId)).toMatchObject({
+      name: "Only on this phone",
+      color: "#3cb44b",
+    });
+  });
+
+  // Mutation: upsertMedia takes the pulled colour over a queued recolour.
+  it("loses to a recolour still queued on this phone", async () => {
+    const { id, trackId } = await recorded();
+    await updateTrack(trackId, { color: "#000000" });
+    await media.recolourStandaloneMediaLocal(id, "#000000");
+    delta = [row(id, "Walk", "#3cb44b")];
+    await runDeltaPull("user-1");
+    expect((await getTrack(trackId))?.color).toBe("#000000");
   });
 });

@@ -58,7 +58,7 @@ vi.mock("./mirrorStore", () => ({
   },
 }));
 // The tracks database is another file, and no page here renames a recording.
-vi.mock("../tracks/tracksDb", () => ({ renameBackedUpTrack: () => {} }));
+vi.mock("../tracks/tracksDb", () => ({ relabelBackedUpTrack: () => {} }));
 vi.mock("./syncDb", () => ({
   APPLY_FAILED_KEY: "applyFailedAt",
   getSyncDb: () => Promise.resolve({ runAsync: () => Promise.resolve() }),
