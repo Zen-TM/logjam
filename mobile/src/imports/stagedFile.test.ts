@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FileTooLargeError,
@@ -35,6 +37,18 @@ vi.mock("expo-file-system/legacy", () => ({
   getInfoAsync: (uri: string, options?: unknown) => getInfoAsync(uri, options),
   copyAsync: (options: unknown) => copyAsync(options),
 }));
+const copyIncomingFile = vi.fn(
+  async (_uri: string, _to: string, _max: number): Promise<void> => {},
+);
+vi.mock(
+  "../../modules/logjam-pdf-renderer/src/LogjamPdfRendererModule",
+  () => ({
+    default: {
+      copyIncomingFile: (uri: string, to: string, max: number) =>
+        copyIncomingFile(uri, to, max),
+    },
+  }),
+);
 vi.mock("../offline/localStores", () => ({
   scratchFileUri: vi.fn(async (name: string) => `file:///scratch/${name}`),
 }));
@@ -51,6 +65,7 @@ const stage = (uri: string) =>
 beforeEach(() => {
   getInfoAsync.mockReset();
   copyAsync.mockReset();
+  copyIncomingFile.mockReset();
   deleteAsync.mockClear();
 });
 
@@ -61,7 +76,7 @@ describe("stageIncomingFile", () => {
     await expect(stage("content://provider/big.pdf")).rejects.toBeInstanceOf(
       FileTooLargeError,
     );
-    expect(copyAsync).not.toHaveBeenCalled();
+    expect(copyIncomingFile).not.toHaveBeenCalled();
   });
 
   it("refuses an oversized file:// one without reading it", async () => {
@@ -78,17 +93,20 @@ describe("stageIncomingFile", () => {
     expect(copyAsync).not.toHaveBeenCalled();
   });
 
-  it("stages a content:// URI into scratch and reports it for cleanup", async () => {
-    getInfoAsync.mockResolvedValue({ exists: true, size: 2 * MB });
+  // Red if a content:// URI is copied without the cap.
+  it("stages a content:// URI into scratch, bounded, and reports it for cleanup", async () => {
+    getInfoAsync.mockResolvedValue({ exists: true, size: 0 });
     const staged = await stage("content://provider/ok.kmz");
     expect(staged).toEqual({
       uri: "file:///scratch/incoming.bin",
       scratch: "file:///scratch/incoming.bin",
     });
-    expect(copyAsync).toHaveBeenCalledWith({
-      from: "content://provider/ok.kmz",
-      to: "file:///scratch/incoming.bin",
-    });
+    expect(copyIncomingFile).toHaveBeenCalledWith(
+      "content://provider/ok.kmz",
+      "file:///scratch/incoming.bin",
+      30 * MB,
+    );
+    expect(copyAsync).not.toHaveBeenCalled();
   });
 
   it("throws on a file it cannot even open", async () => {
@@ -100,7 +118,7 @@ describe("stageIncomingFile", () => {
 describe("a failed copy", () => {
   it("deletes the partial scratch file", async () => {
     getInfoAsync.mockResolvedValue({ exists: true, size: 2 * MB });
-    copyAsync.mockRejectedValue(new Error("stream died"));
+    copyIncomingFile.mockRejectedValue(new Error("stream died"));
     await expect(stage("content://provider/ok.gpx")).rejects.toThrow(
       "stream died",
     );
@@ -108,6 +126,45 @@ describe("a failed copy", () => {
       idempotent: true,
     });
   });
+});
+
+// Mutation: rethrow the native ERR_TOO_LARGE as it came, and the user is told
+// only that the file couldn't be imported.
+it("says a file is too large when only the copy finds out", async () => {
+  getInfoAsync.mockResolvedValue({ exists: true, size: 0 });
+  copyIncomingFile.mockRejectedValueOnce(
+    Object.assign(new Error("Copy failed"), { code: "ERR_TOO_LARGE" }),
+  );
+  const staged = stage("content://provider/endless.pdf");
+  await expect(staged).rejects.toBeInstanceOf(FileTooLargeError);
+  await expect(staged).rejects.toThrow("too big");
+});
+
+// The native module has no JVM tests, so its source is read. Any app can send
+// Logjam GPS a URI of its own provider, which reaches its private files.
+// Mutation: open or query `Uri.parse(uri)` in either function, or drop the
+// owner check from `incomingUri`.
+it("the native module refuses our own providers before it opens a URI", () => {
+  const kotlin = readFileSync(
+    join(
+      __dirname,
+      "../../modules/logjam-pdf-renderer/android/src/main/java/expo/modules/logjampdfrenderer/LogjamPdfRendererModule.kt",
+    ),
+    "utf8",
+  );
+  const between = (from: string, to: string) => {
+    const start = kotlin.indexOf(from);
+    expect(start).toBeGreaterThan(-1);
+    return kotlin.slice(start, kotlin.indexOf(to, start + from.length));
+  };
+  expect(between("fun incomingUri(", "return parsed")).toMatch(
+    /if \(parsed\.scheme != "content" \|\| owner == context\.packageName\) \{\s*throw /,
+  );
+  for (const name of ["incomingFileName", "copyIncomingFile"]) {
+    const body = between(`AsyncFunction("${name}")`, "AsyncFunction(");
+    expect(body).toContain("incomingUri(context, uri)");
+    expect(body).not.toContain("Uri.parse(uri)");
+  }
 });
 
 describe("withIncomingFile", () => {
@@ -128,7 +185,7 @@ describe("withIncomingFile", () => {
     const use = vi.fn(async () => {});
     await open("content://com.google.android.gm.sapi/att/1", use);
     expect(use).toHaveBeenCalledWith("file:///scratch/incoming.bin", "pdf");
-    expect(copyAsync).toHaveBeenCalledTimes(1);
+    expect(copyIncomingFile).toHaveBeenCalledTimes(1);
     expect(deleteAsync).toHaveBeenCalledWith("file:///scratch/incoming.bin", {
       idempotent: true,
     });

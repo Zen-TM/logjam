@@ -10,6 +10,10 @@ vi.mock("expo-file-system/legacy", () => ({
   readAsStringAsync: (uri: string) => readAsStringAsync(uri),
 }));
 vi.mock("../offline/localStores", () => ({ scratchFileUri: vi.fn() }));
+vi.mock(
+  "../../modules/logjam-pdf-renderer/src/LogjamPdfRendererModule",
+  () => ({ default: {} }),
+);
 
 const pick = (name: string) =>
   readPickedRouteFile({ name, uri: "file:///cache/picked" });
