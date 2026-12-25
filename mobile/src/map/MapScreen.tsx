@@ -328,6 +328,7 @@ import { GaugeSheet } from "../gauges/GaugeSheet";
 import { GaugesLayer } from "../gauges/GaugesLayer";
 import { GridLayer } from "./GridLayer";
 import { useGauges } from "../gauges/useGauges";
+import type { OpenPointPicker } from "./useMapPick";
 import { PlaceEditSheet } from "../places/PlaceEditSheet";
 import { fillRouteSlot } from "../places/fillRouteSlot";
 import { routeSlotOccupant } from "../places/routeSlot";
@@ -893,15 +894,10 @@ export function MapScreen({
   onImportFile?: () => void;
   /**
    * Open the full-screen point picker for the place form, starting on
-   * `from` when the form already holds a coordinate. The answer comes back
-   * through `map/pickedPoint.ts`, collected when this screen regains focus —
-   * the same round trip the Saved tab's form makes.
+   * `from` when the form already holds a coordinate. The form collects the
+   * answer (`map/useMapPick.ts`).
    */
-  onPickPoint: (
-    from: { latitude: number; longitude: number } | null,
-    /** The place being moved, so the picker can leave its pin off. */
-    hidePlaceId?: string,
-  ) => void;
+  onPickPoint: OpenPointPicker;
   // "Show on map" from the Saved tab: fit this bbox once on arrival. `nonce`
   // makes a repeat request for the same asset refocus instead of no-op.
   // Coordinates stay in navigation params + component state — never logged.
@@ -6273,6 +6269,7 @@ export function MapScreen({
         focusName={namingPlace !== null && editingPlace === null}
         initialCoords={addPlaceAt}
         mapView={viewportBbox}
+        onPickOnMap={onPickPoint}
         onDrawRoute={(placeId) => armPen({ placeId })}
         onClose={() => {
           setAddPlaceAt(null);

@@ -4,9 +4,9 @@
 // started it — the Saved tab's own toast would only fire if the user happened
 // to still be standing there when the job landed (DESIGN.md, the corollary).
 //
-// Six sources, one component: a GeoPDF import, a region download run, a
+// Seven sources, one component: a GeoPDF import, a region download run, a
 // plan's Download for the trip, a finished recording, a refused permission and
-// a blocked leave from route editing. A second mounted toast would let two of
+// a blocked leave from route editing or from the point picker. A second mounted toast would let two of
 // them overlap, and the user does not care which subsystem is talking.
 //
 // It draws nothing itself: `ToastHost` (ui/Toast.tsx) is the one place a toast
@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { Toast, type ToastMessage } from "./ui";
 import { onGeoPdfImportToast } from "./geopdf/importRunner";
 import { FINISH_ROUTE_FIRST, onRouteLeaveBlocked } from "./map/routeEditLock";
+import { FINISH_PICK_FIRST, onPickLeaveBlocked } from "./map/pickerTabLock";
 import { onRegionDownloadToast } from "./offline/regionDownloadQueue";
 import { onPermissionToast } from "./permissionAlert";
 import { onPlanDownloadToast } from "./plans/planDownloads";
@@ -44,6 +45,9 @@ export function BackgroundToast() {
       onPermissionToast(show),
       onRouteLeaveBlocked(() =>
         show({ text: FINISH_ROUTE_FIRST, tone: "error" }),
+      ),
+      onPickLeaveBlocked(() =>
+        show({ text: FINISH_PICK_FIRST, tone: "error" }),
       ),
       onLogTripRequest(setLogging),
     ];
