@@ -68,7 +68,7 @@ import {
   wash,
 } from "../theme";
 import type { MirrorTrip } from "../sync/mirrorStore";
-import { deleteTripLocal } from "../sync/outbox";
+import { deleteTripsLocal } from "../sync/outbox";
 import { useAccountState } from "../auth/AccountStateContext";
 import { useConnectivity } from "../map/connectivity";
 import {
@@ -267,18 +267,18 @@ export function LogsScreen({
       ))
     )
       return;
-    let failures = 0;
-    for (const trip of targets) {
-      try {
-        await deleteTripLocal(trip.id);
-      } catch (err) {
-        console.error(err);
-        failures += 1;
-      }
+    try {
+      await deleteTripsLocal(targets.map((trip) => trip.id));
+    } catch (err) {
+      // All or none: the selection stays, so Delete can be pressed again.
+      console.error(err);
+      fail(
+        plural(count, "Couldn't delete # trip.", "Couldn't delete # trips."),
+      );
+      return;
     }
     clearSelection();
-    if (failures === 0) info(tripDeleteDone(count));
-    else fail(t`${failures} of ${count} couldn't be deleted.`);
+    info(tripDeleteDone(count));
   }, [selectedItems, clearSelection, fail, info]);
 
   // Tallies come from the OTHER axes only, so a chip's count answers "how many
