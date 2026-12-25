@@ -13,7 +13,14 @@ import {
 } from "react-native";
 
 import { spacing } from "../theme";
-import { listTop, roomBelow, rowTarget, snapTarget } from "./heroCollapseRule";
+import {
+  hasArrived,
+  isFolded,
+  listTop,
+  roomBelow,
+  rowTarget,
+  snapTarget,
+} from "./heroCollapseRule";
 import { useReducedMotionRef } from "./useReducedMotion";
 
 /** Slower than this (dp/ms) a released finger leaves no fling behind it:
@@ -170,7 +177,7 @@ export function useHeroCollapse() {
       scrollTo(target);
       return;
     }
-    patch({ collapsed: distance > 0 && s.y >= distance, moving: false });
+    patch({ collapsed: isFolded({ y: s.y, distance }), moving: false });
   }, [patch, scrollTo]);
   useEffect(() => {
     settleRef.current = settle;
@@ -224,10 +231,7 @@ export function useHeroCollapse() {
             ownHeight: contentSize.height - s.paddedExtra,
             viewHeight: layoutMeasurement.height,
           });
-          if (
-            s.arriving != null &&
-            Math.abs(contentOffset.y - s.arriving) < 1.5
-          ) {
+          if (s.arriving != null && hasArrived(contentOffset.y, s.arriving)) {
             s.arriving = null;
             clearTimeout(s.arrival);
             settleRef.current();

@@ -6,7 +6,9 @@ import {
   STEP_PX,
   collapseRanges,
   compactHeroTitle,
+  hasArrived,
   heroReach,
+  isFolded,
   listTop,
   roomBelow,
   rowTarget,
@@ -117,6 +119,27 @@ describe("snapTarget", () => {
   it("leaves a list at either end, or past it, where it is", () => {
     for (const y of [-30, 0, DISTANCE, DISTANCE + 1, 2500])
       expect(snapTarget({ ...list, y })).toBe(y);
+  });
+  // Mutation: snap on an exact match (`y <= 0 || y >= distance`), and a scroll
+  // that counts as arrived just short of its end is asked for again, which
+  // cancels it on the spot and reports the same offset, for ever: the app hangs.
+  it("never asks again for a scroll that has arrived", () => {
+    let nearMisses = 0;
+    for (const end of [0, DISTANCE])
+      for (let off = -2; off <= 2; off += 0.25) {
+        const y = end + off;
+        if (!hasArrived(y, end)) continue;
+        nearMisses++;
+        expect(snapTarget({ ...list, y })).toBe(y);
+      }
+    expect(nearMisses).toBeGreaterThan(10);
+  });
+  // Mutation: compare with `y >= distance`, and a list resting a hair short of
+  // folded shows the compact row with the hidden full hero taking its taps.
+  it("reads a list that arrived at the folded end as folded", () => {
+    expect(isFolded({ ...list, y: DISTANCE - 1 })).toBe(true);
+    expect(isFolded({ ...list, y: 1 })).toBe(false);
+    expect(isFolded({ y: 0, distance: 0 })).toBe(false);
   });
   // Mutation: remove the `distance > 0` guard, and an unmeasured hero snaps
   // every scroll to 0.

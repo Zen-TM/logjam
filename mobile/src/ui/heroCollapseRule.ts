@@ -65,11 +65,26 @@ export function collapseRanges(distance: number, reduceMotion: boolean) {
   };
 }
 
+/** A scroll this close to its target has arrived: the last events of an
+ *  animated scroll, and an offset rounded to a physical pixel, stop short. */
+const ARRIVED_PX = 1.5;
+
+export function hasArrived(y: number, target: number): boolean {
+  return Math.abs(y - target) < ARRIVED_PX;
+}
+
+/** Whether a list at rest at `y` has its hero folded. */
+export function isFolded(input: { y: number; distance: number }): boolean {
+  const { y, distance } = input;
+  return distance > 0 && (y >= distance || hasArrived(y, distance));
+}
+
 /**
  * Where a list should come to rest when the finger lets go at offset `y`,
  * given the `distance` the hero collapses over. A hero left half-folded is
  * wrong either way: rows hidden under it, or a compact row half-faded over
- * them. At either end, or past it (overscroll), it stays where it is; halfway
+ * them. At either end, or past it (overscroll), it stays where it is, and so
+ * does one that `hasArrived` there: asking again would never finish. Halfway
  * or more goes to the collapsed end, less to the top. The list always has the
  * room to get there (`roomBelow`), so this never sends a user away from the
  * true bottom.
@@ -79,6 +94,7 @@ export function collapseRanges(distance: number, reduceMotion: boolean) {
 export function snapTarget(input: { y: number; distance: number }): number {
   const { y, distance } = input;
   if (!(distance > 0) || y <= 0 || y >= distance) return y;
+  if (hasArrived(y, 0) || hasArrived(y, distance)) return y;
   return y < distance / 2 ? 0 : distance;
 }
 
