@@ -49,7 +49,10 @@ export function readPosition(
   const [latitude, longitude] = [six(point.lat), six(point.lon)];
   const typed = PLAIN_PAIR.exec(plain);
   const same =
-    typed && Number(typed[1]) === latitude && Number(typed[2]) === longitude;
+    (typed &&
+      Number(typed[1]) === latitude &&
+      Number(typed[2]) === longitude) ||
+    plain === positionText(latitude, longitude);
   // A grid reference's label names the square; the point it is at follows, so
   // the user sees both. A decimal reading's label already is the point.
   const decimal = `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
@@ -59,12 +62,14 @@ export function readPosition(
 }
 
 /** An existing point as the field shows it: a decimal pair at 6 decimals (about
- *  10 cm), as a map pick fills it. "" for a point not recorded. */
+ *  10 cm), as a map pick fills it. "" for a point not recorded. A pair with no
+ *  minus sign says N and E, or it would read back over the reference's
+ *  hemispheres. Guard: coordinates.test.ts. */
 export function positionText(
   latitude: number | null | undefined,
   longitude: number | null | undefined,
 ): string {
-  return latitude == null || longitude == null
-    ? ""
-    : `${six(latitude)}, ${six(longitude)}`;
+  if (latitude == null || longitude == null) return "";
+  const [lat, lon] = [six(latitude), six(longitude)];
+  return lat < 0 || lon < 0 ? `${lat}, ${lon}` : `${lat}N, ${lon}E`;
 }
