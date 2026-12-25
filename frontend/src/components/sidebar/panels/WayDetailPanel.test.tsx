@@ -15,17 +15,23 @@ import type { WayItem } from "./waysModel";
 
 const api = vi.hoisted(() => ({
   copyRoute: vi.fn(),
+  deleteRoute: vi.fn(),
   deleteMedia: vi.fn(),
   updateRoute: vi.fn(),
   unshareEntityWith: vi.fn(),
   getEntityShares: vi.fn(async () => []),
-  getMediaDownloadUrls: vi.fn(async () => ({ items: [] })),
+  getMediaDownloadUrls: vi.fn(async (ids: string[]) => ({
+    items: ids.map((id) => ({ id, displayUrl: `https://example.com/${id}` })),
+  })),
 }));
 vi.mock("../../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../placeUtils")>()),
   ...api,
   useElevationProfile: () => ({ profile: null, loading: false, error: null }),
 }));
+
+const triggerDownload = vi.hoisted(() => vi.fn());
+vi.mock("../../../download", () => ({ triggerDownload }));
 
 // The charts fetch the file; no case here is about them.
 vi.mock("./TrackProfiles", () => ({ default: () => null }));
@@ -201,6 +207,18 @@ describe("WayDetailPanel: a recording's date", () => {
   });
 });
 
+describe("WayDetailPanel: delete a route the list hasn't loaded yet", () => {
+  // Mutation: choose the endpoint by `route` instead of the way's kind.
+  it("deletes the route, not a file of that id", async () => {
+    mount("delete", { shared: false }, { route: null });
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(api.deleteRoute).toHaveBeenCalledExactlyOnceWith("r1"),
+    );
+    expect(api.deleteMedia).not.toHaveBeenCalled();
+  });
+});
+
 describe("WayDetailPanel: delete a place's route", () => {
   const places = [{ id: "p1", name: "Ranon" }] as ComponentProps<
     typeof WayDetailPanel
@@ -315,7 +333,10 @@ describe("WayDetailPanel: a file uploaded in a place's form", () => {
   it("downloads it", async () => {
     onPlace("download");
     await waitFor(() =>
-      expect(api.getMediaDownloadUrls).toHaveBeenCalledWith(["t1"]),
+      expect(triggerDownload).toHaveBeenCalledExactlyOnceWith(
+        "https://example.com/t1",
+        "old.gpx",
+      ),
     );
   });
 });

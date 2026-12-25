@@ -553,9 +553,10 @@ export default function WayDetailPanel({
   };
 
   const handleDelete = () => {
-    if (route) {
+    // By kind and id: `route` is null until the list has it.
+    if (way.kind === "route") {
       void run(async () => {
-        await deleteRoute(route.id);
+        await deleteRoute(way.id);
         onBack();
       }, t`Couldn't delete the route.`);
       return;
