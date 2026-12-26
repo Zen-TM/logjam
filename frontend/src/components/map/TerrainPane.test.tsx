@@ -108,9 +108,9 @@ describe("the Terrain group on Logjam Web", () => {
   it("switches each layer by its key", () => {
     const props = draw();
     fireEvent.click(screen.getByRole("switch", { name: "Show slope" }));
-    expect(props.onChange).toHaveBeenCalledWith("slope", false);
+    expect(props.onChange).toHaveBeenCalledWith("slope", true);
     fireEvent.click(screen.getByRole("switch", { name: "Show hillshade" }));
-    expect(props.onChange).toHaveBeenCalledWith("hillshade", true);
+    expect(props.onChange).toHaveBeenCalledWith("hillshade", false);
     fireEvent.click(screen.getByRole("switch", { name: "Show contours" }));
     expect(props.onChange).toHaveBeenCalledWith("contours", false);
   });
@@ -152,7 +152,7 @@ describe("the Terrain group on Logjam Web", () => {
   it("switches a layer from anywhere on its card but a button inside it", () => {
     const props = draw("protomaps", undefined, true);
     fireEvent.click(screen.getByText(copy.hillshade));
-    expect(props.onChange).toHaveBeenCalledWith("hillshade", true);
+    expect(props.onChange).toHaveBeenCalledWith("hillshade", false);
     fireEvent.click(screen.getByText(copy.vegetationHint));
     expect(props.onChange).toHaveBeenCalledWith("vegetation", false);
     props.onChange.mockClear();

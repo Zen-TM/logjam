@@ -17,7 +17,7 @@ const atSea = pointBox(160, -40);
 describe("the basemaps Logjam GPS offers", () => {
   // Mutation: change a catalogue entry's order or `offered`, or a region's
   // `defaultBasemap`, and NSW users' picker or opening map changes.
-  it("are, over NSW, the list and default Logjam GPS always had", () => {
+  it("are, over NSW, the whole list, opening on the vector map", () => {
     expect(mobileBasemaps(inNsw)).toEqual([
       "protomaps",
       "osm-topo",
@@ -26,7 +26,7 @@ describe("the basemaps Logjam GPS offers", () => {
       "nsw-base",
       "six-imagery",
     ]);
-    expect(defaultBasemap(["nsw"])).toBe("six-topo");
+    expect(defaultBasemap(["nsw"])).toBe("protomaps");
   });
 
   // Mutation: list by the account's chosen regions again, and a phone carried

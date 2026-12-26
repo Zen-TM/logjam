@@ -244,7 +244,7 @@ export type Region = {
   borders: readonly Ring[];
   /** Ids in `BASEMAP_CATALOG`, each in one region at most (regions.test.ts). */
   basemaps: readonly string[];
-  /** The one a map opens on before the user picks; one of `basemaps`. */
+  /** The one a map opens on before the user picks: one of `basemaps`, or the vector basemap where `vector` declares a cut. */
   defaultBasemap: string;
   /**
    * The region's cut of the vector basemap, or null where it has none. The one
@@ -419,7 +419,7 @@ export const NSW_REGION = {
     ],
   ],
   basemaps: ["six-topo", "nsw-base", "six-imagery"],
-  defaultBasemap: "six-topo",
+  defaultBasemap: "protomaps",
   // The vector basemap is the region's own extract of OpenStreetMap.
   vector: {
     archivePath: "master/basemap/protomaps-nsw.pmtiles",

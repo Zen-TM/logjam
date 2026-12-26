@@ -90,7 +90,7 @@ describe("the base layer a sheet is printed from", () => {
   // over Utah opens on "six-topo", which prints nothing there.
   it("opens on the ground's own default when neither the map's layer nor the last printed one prints there", () => {
     expect(seedBaseLayer("osm-cycle", UTAH, "six-topo")).toBe("osm-topo");
-    expect(seedBaseLayer("osm-cycle", KATOOMBA)).toBe("six-topo");
+    expect(seedBaseLayer("osm-cycle", KATOOMBA)).toBe("protomaps");
     expect(seedBaseLayer("osm-topo", UTAH, "six-topo")).toBe("osm-topo");
     expect(seedBaseLayer("osm-cycle", NZ, "protomaps")).toBe("protomaps");
   });

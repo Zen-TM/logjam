@@ -60,6 +60,7 @@ import {
   t,
   terrainBeforeIds,
   NSW_STYLE,
+  pointBox,
 } from "@logjam/shared";
 
 import { config } from "../config";
@@ -112,6 +113,7 @@ import {
   readCoverageCarrier,
   readMgaGridLayer,
   readTerrainLayers,
+  readEffectiveBasemap,
 } from "./basemapPreference";
 import { readShownLayers } from "./shownLayers";
 import {
@@ -239,10 +241,12 @@ export function RegionDownloadScreen({
   // and re-reading a module store mid-session would move the frame the user is
   // already dragging.
   const [lastCamera] = useState(() => readLastMapCamera());
-  const startBasemapId: BasemapId =
-    initialBasemapId ?? lastCamera?.basemapId ?? "six-topo";
   const [home] = useState(() => homeView(readRegions()));
   const startCenter = initialCenter ?? lastCamera?.center ?? home.center;
+  const startBasemapId: BasemapId =
+    initialBasemapId ??
+    lastCamera?.basemapId ??
+    readEffectiveBasemap(pointBox(...startCenter));
   const startZoom = initialZoom ?? lastCamera?.zoom ?? home.zoom;
   const basemapAssets = useBasemapAssets();
   const mapRef = useRef<MapRef>(null);

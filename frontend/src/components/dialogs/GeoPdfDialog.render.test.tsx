@@ -271,9 +271,9 @@ describe("GeoPdfDialog, remembers the last settings", () => {
     expect(paper("1:25,000").ariaChecked).toBe("true");
   });
 
-  const slopeOn = () =>
+  const hillshadeOn = () =>
     screen
-      .getByRole("button", { name: "Slope" })
+      .getByRole("button", { name: "Hillshade" })
       .getAttribute("aria-pressed") === "true";
 
   // Mutation: drop `if (c.terrainPinned) setTerrainFollowsMap(false)` and a
@@ -287,10 +287,10 @@ describe("GeoPdfDialog, remembers the last settings", () => {
       render(dialog({ open: true }));
     };
     open(true);
-    expect(slopeOn()).toBe(false);
+    expect(hillshadeOn()).toBe(false);
     cleanup();
     open(false);
-    expect(slopeOn()).toBe(true);
+    expect(hillshadeOn()).toBe(true);
   });
 
   // Mutation: list Land tenure with the Terrain chips again, and the Export
@@ -1010,6 +1010,7 @@ describe("GeoPdfDialog, the Terrain layers over a LiDAR job", () => {
       completedTopoJobs: [job],
       pendingExtent,
       pendingScale: 25000,
+      terrainLayers: { ...TERRAIN_LAYER_DEFAULTS, hillshade: false },
     });
 
   it("follows the area until the user chooses", () => {

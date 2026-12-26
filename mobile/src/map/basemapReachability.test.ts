@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { basemapToShow, pointBox, serverAnswers } from "@logjam/shared";
 
-import { defaultBasemap } from "./basemapMeta";
 import type { BasemapId, MapArtifact } from "./sourceResolver";
 import {
   basemapFallbackFor,
@@ -35,7 +34,6 @@ vi.mock("react", async (original) => ({
 const NSW = pointBox(150.3, -33.7);
 // The Tasman Sea: outside every region, so no vector map is on offer.
 const AT_SEA = pointBox(160, -40);
-const DEFAULT_BASEMAP = defaultBasemap(["nsw"]);
 const PROBED_BASEMAPS = probedBasemaps(NSW);
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -116,28 +114,28 @@ describe("the basemap shown while a server is down", () => {
   // Mutation: make basemapFallbackFor return the pick itself, and a down pick
   // is drawn anyway (a blank map).
   it("stands in a basemap that is up, and keeps the pick otherwise", () => {
-    const down = new Set([DEFAULT_BASEMAP]);
+    const PICKED: BasemapId = "six-topo";
+    const down = new Set<BasemapId>([PICKED]);
     const shown = basemapToShow(
-      DEFAULT_BASEMAP,
+      PICKED,
       down,
-      basemapFallbackFor(DEFAULT_BASEMAP, down, NSW),
+      basemapFallbackFor(PICKED, down, NSW),
     );
-    expect(shown).not.toBe(DEFAULT_BASEMAP);
+    expect(shown).not.toBe(PICKED);
     expect(down.has(shown as never)).toBe(false);
     expect(
       basemapToShow(
-        DEFAULT_BASEMAP,
+        PICKED,
         new Set(),
-        basemapFallbackFor(DEFAULT_BASEMAP, new Set(), NSW),
+        basemapFallbackFor(PICKED, new Set(), NSW),
       ),
-    ).toBe(DEFAULT_BASEMAP);
+    ).toBe(PICKED);
   });
 
-  // Mutation: ignore `down` in basemapFallbackFor, and a SIX outage maps the
+  // Mutation: stand in the fetched topo sheet, and a SIX outage maps the
   // imagery pick to the also-down topo, which is drawn blank.
-  it("falls to the drawn basemap when the default is down too", () => {
-    const down = new Set<BasemapId>([DEFAULT_BASEMAP, "six-imagery"]);
-    expect(basemapFallbackFor("six-imagery", down, NSW)).toBe("protomaps");
+  it("falls to the drawn basemap in a SIX outage", () => {
+    const down = new Set<BasemapId>(["six-topo", "six-imagery"]);
     expect(
       basemapToShow(
         "six-imagery",
@@ -154,6 +152,13 @@ describe("the basemap shown over ground the vector map does not cover", () => {
   it("keeps the pick, as no drawn basemap is offered", () => {
     const down = new Set<BasemapId>(["osm-topo"]);
     expect(basemapFallbackFor("osm-topo", down, AT_SEA)).toBe("osm-topo");
+  });
+
+  // Mutation: ignore `down` in basemapFallbackFor, and a down pick is swapped
+  // for the default whose server is down too.
+  it("keeps the pick when the default is down as well", () => {
+    const down = new Set<BasemapId>(["osm-topo", "osm-cycle"]);
+    expect(basemapFallbackFor("osm-cycle", down, AT_SEA)).toBe("osm-cycle");
   });
 
   // Mutation: probe every catalogue entry, and a phone looking at the sea asks
