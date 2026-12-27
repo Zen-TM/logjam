@@ -983,6 +983,13 @@ describe("sharing", () => {
     expect(sharePromise("route")).toContain("stop sharing anytime");
   });
 
+  // Mutation: drop the plan from the place's promise. A friend can add a place
+  // shared with them to a plan (api/src/lib/planItems.ts, `addPlace`), which
+  // shows it to people its owner never picked.
+  it("says a shared place can end up in a plan", () => {
+    expect(sharePromise("place")).toContain("everyone in the plan can see it");
+  });
+
   it("names the way out of an empty friend picker", () => {
     expect(noFriendsMessage("copy").body).toContain("Copies go to friends");
     expect(noFriendsMessage("share").body).toContain("Add one in Friends");

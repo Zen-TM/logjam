@@ -63,7 +63,7 @@ export function lidarJobSharePromise(
 export function sharePromise(kind: SharePromiseKind | "selection"): string {
   switch (kind) {
     case "place":
-      return t`Friends you pick can see this place and its notes and photos, and save a copy or export it. Your trips stay private. Stopping sharing doesn't remove copies they've already made.`;
+      return t`Friends you pick can see this place and its notes and photos, save a copy, export it, or add it to a trip plan, where everyone in the plan can see it. Your trips stay private. Stopping sharing doesn't remove copies they've already made.`;
     case "route":
       return t`Friends you pick can see this route on their map and export it, but can't change or delete it. ${STOP}`;
     case "topoJob":
