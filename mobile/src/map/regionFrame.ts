@@ -15,11 +15,14 @@ import {
   downloadableBasemaps,
   formatGroundStep,
   pointBox,
+  REGIONS,
   t,
   vectorIn,
+  vectorsTouching,
   type LonLatBox,
   type Region,
   type RegionBbox,
+  WORLD,
 } from "@logjam/shared";
 
 export type FrameInsets = {
@@ -226,6 +229,24 @@ export function defaultPreviewFor(
   downloadable: readonly { id: string }[],
 ): string {
   return vectorIn(region) ? "protomaps" : (downloadable[0]?.id ?? "protomaps");
+}
+
+/**
+ * Whether a save of this ground brings any map to look at: one the ground
+ * offers to save, or a vector archive, which every save there carries. False
+ * where only worldwide online maps are drawn: their providers don't allow a
+ * saved copy, and heights and weather alone are not a map. Guard:
+ * `regionFrame.test.ts` ("the ground a save brings no map of").
+ */
+export function savesAMap(
+  box: RegionBbox,
+  regions: readonly Region[] = REGIONS,
+  world: Region = WORLD,
+): boolean {
+  return (
+    downloadableBasemaps(box, regions).length > 0 ||
+    vectorsTouching(box, regions, world).length > 0
+  );
 }
 
 /**

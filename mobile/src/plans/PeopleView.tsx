@@ -9,6 +9,9 @@ import { Fragment, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import {
   ApiError,
+  BLOCK,
+  blockConfirm,
+  blockedMessage,
   formatBytes,
   messageFromError,
   planAddVerbLabel,
@@ -32,7 +35,9 @@ import {
   t,
 } from "@logjam/shared";
 
+import { blockUser } from "../api/friends";
 import { unavailableReasonText } from "../auth/capabilities";
+import { requestSync } from "../sync/syncEngine";
 import { makeStyles, muted, spacing, useTheme } from "../theme";
 import {
   BottomSheet,
@@ -47,7 +52,7 @@ import {
 } from "../ui";
 import { InviteSheet } from "./InviteSheet";
 import { approveMember, removeMember, setMemberRole } from "./plansApi";
-import { afterPlanWrite } from "./plansCache";
+import { afterPlanWrite, fetchPlan, pollPlans } from "./plansCache";
 
 const copy = TRIP_PLAN_PAGE.copy;
 const OFFLINE = unavailableReasonText("needs-connection");
@@ -60,6 +65,8 @@ export function PeopleView({
   online,
   onInfo,
   onError,
+  onLeaving,
+  onGone,
 }: {
   plan: TripPlanView;
   /** The caller's user id: whose row is theirs. */
@@ -69,6 +76,11 @@ export function PeopleView({
   online: boolean;
   onInfo: (message: string) => void;
   onError: (message: string) => void;
+  /** A block that may take the caller out of the plan is under way (true), or
+   *  did not (false): the page keeps drawing the plan while it goes. */
+  onLeaving: (leaving: boolean) => void;
+  /** That block went through: the plan's page must go, saying so. */
+  onGone: (message: string) => void;
 }) {
   const theme = useTheme();
   const styles = useStyles();
@@ -139,6 +151,38 @@ export function PeopleView({
     go(deleteFiles);
   };
 
+  // Block asks first: it ends every share between the two, and takes one of
+  // them out of this plan.
+  const block = async (member: TripPlanMemberView) => {
+    const { id, username } = member.user;
+    if (!(await confirm(blockConfirm(username)))) return;
+    setBusyId(id);
+    onLeaving(true);
+    try {
+      await blockUser(id);
+      // Their shared places leave this phone on the pull.
+      void requestSync().catch(console.error);
+      // The API says whether the caller is out, not this copy of the plan: it
+      // can be days old, and dropping the plan drops its downloaded files. No
+      // answer keeps it, and a later poll drops it if they are out.
+      const left = await fetchPlan(plan.id).then(
+        () => false,
+        (err: unknown) => err instanceof ApiError && err.status === 404,
+      );
+      if (left) await afterPlanWrite(plan.id, true).catch(console.error);
+      else {
+        onLeaving(false);
+        void pollPlans().catch(console.error);
+      }
+      (left ? onGone : onInfo)(blockedMessage(username));
+    } catch (err) {
+      onLeaving(false);
+      onError(messageFromError(err, BLOCK.failed));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const letIn = (member: TripPlanMemberView) =>
     write(
       member,
@@ -160,6 +204,7 @@ export function PeopleView({
     if (id === "letIn") return letIn(member);
     if (id === "turnDown") return turnDown(member);
     if (id === "cancelInvite") return cancelInvite(member);
+    if (id === "block") return void block(member);
     const role = PLAN_ROLE_OF_VERB[id];
     if (!role) return remove(member);
     const change = () =>

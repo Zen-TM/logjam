@@ -1240,6 +1240,12 @@ function App() {
     refetch: refetchNotifications,
     overrideRead: overrideNotificationRead,
   } = useNotifications(loadsUserData);
+  // A block ends the friendship, its requests and every share between the two.
+  const refetchAfterBlock = () => {
+    refetchShared();
+    refetchFriends();
+    refetchNotifications();
+  };
   const {
     tripLogs: fetchedTripLogs,
     total: tripLogsTotal,
@@ -2540,6 +2546,12 @@ function App() {
                         setSelectedPlanId(null);
                         setActivePanel("plans");
                       }}
+                      onBlocked={() => {
+                        refetchAfterBlock();
+                        refetchPlans();
+                        setSelectedPlanId(null);
+                        setActivePanel("plans");
+                      }}
                     />
                   ) : selectedPlanId ? (
                     <PlanDetailPanel
@@ -2592,6 +2604,7 @@ function App() {
                         setActivePanel("plans");
                       }}
                       onPlansChanged={refetchPlans}
+                      onBlocked={refetchAfterBlock}
                       onStartTripLog={(plan, places) =>
                         setTripLogPrefill({
                           ...tripPlanTripLogPrefill(plan),

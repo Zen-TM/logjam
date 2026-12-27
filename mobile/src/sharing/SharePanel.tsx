@@ -61,6 +61,13 @@ import {
   type SharableEntityType,
   type SharePromiseKind,
   t,
+  bulkShareButtonLabel,
+  bulkShareConfirm,
+  bulkShareTitle,
+  bulkShareTriageLine,
+  type BulkShareOutcome,
+  type BulkSharePlan,
+  type BulkShareProgress,
 } from "@logjam/shared";
 
 import { useAccountState } from "../auth/AccountStateContext";
@@ -103,17 +110,7 @@ import {
 } from "../theme";
 import { friendListLoadKey } from "./friendListLoad";
 
-import {
-  bulkShareButtonLabel,
-  bulkShareConfirm,
-  bulkShareTitle,
-  bulkShareTriageLine,
-  type BulkShareCandidate,
-  type BulkShareOutcome,
-  type BulkSharePlan,
-  type BulkShareProgress,
-} from "./bulkShareTargets";
-import { runBulkShare } from "./runBulkShare";
+import { runBulkShare, type BulkShareCandidate } from "./runBulkShare";
 import {
   RecipientRows,
   SharingError,
