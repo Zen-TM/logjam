@@ -21,11 +21,12 @@
 import { messageFromError } from "./apiErrors.js";
 import { bulkSharePromises } from "./contracts/share.js";
 import { plural, t } from "./i18n.js";
-import type {
-  BulkShareItem,
-  BulkShareItemType,
-  BulkShareRequest,
-  BulkShareResult,
+import {
+  MAX_BULK_SHARE_ITEMS,
+  type BulkShareItem,
+  type BulkShareItemType,
+  type BulkShareRequest,
+  type BulkShareResult,
 } from "./sharing.js";
 
 /** What a screen hands in: one selected row, stripped to what decides its verb. */
@@ -149,6 +150,20 @@ export type BulkShareOutcome = {
 };
 
 /**
+ * Why this selection can't be shared at all, or null when it can: a disabled
+ * button's reason on both clients, and what `runBulkShare` checks first.
+ *
+ * The cap is `POST /bulk-share`'s. That call comes last, so finding out there
+ * would leave the copies already in a friend's hands.
+ */
+export function bulkShareRefusal(plan: BulkSharePlan): string | null {
+  if (plan.shares.length > MAX_BULK_SHARE_ITEMS)
+    return t`You can share up to ${MAX_BULK_SHARE_ITEMS} items at once`;
+  if (plan.actionableCount === 0) return t`None of these can be shared`;
+  return null;
+}
+
+/**
  * Run one bulk share, and report honestly on a partial one.
  *
  * ORDER IS LOAD-BEARING: copies first, `share` last. Every copy carries the
@@ -185,6 +200,16 @@ export async function runBulkShare<C extends BulkShareCandidate>({
 }): Promise<BulkShareOutcome> {
   let copiesSent = 0;
   const copiesFailed: string[] = [];
+  const refusal = bulkShareRefusal(plan);
+  if (refusal !== null)
+    return {
+      granted: 0,
+      alreadyShared: 0,
+      ineligible: 0,
+      copiesSent,
+      copiesFailed,
+      shareError: refusal,
+    };
   for (const [index, candidate] of plan.copies.entries()) {
     const { filename } = candidate.sendCopy!;
     onProgress({
