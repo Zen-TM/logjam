@@ -68,7 +68,8 @@ import classes from "./RoutesPanel.module.css";
 const ANY_KIND = "any";
 
 /** Deletes in flight at once: each is its own request, and a selection can be
- *  the whole list. */
+ *  the whole list. ponytail: past the API's 300 requests a minute the rest fail
+ *  and stay picked for a retry; a bulk endpoint if lists get that long. */
 const DELETES_AT_ONCE = 6;
 
 /** A kind's glyph and hue, from `ASSET_HUES` — the same identity Logjam GPS
