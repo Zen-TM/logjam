@@ -10,9 +10,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   bulkShareButtonLabel,
   bulkShareOutcomeMessage,
+  bulkShareRefusal,
   planBulkShareSelection,
   runBulkShare,
 } from "./bulkShareSelection.js";
+import { MAX_BULK_SHARE_ITEMS } from "./sharing.js";
 
 const clean = {
   granted: 12,
@@ -122,6 +124,47 @@ describe("bulkShareButtonLabel", () => {
     expect(bulkShareButtonLabel(mixed, 3, { phase: "shares" })).toBe(
       "Sharing…",
     );
+  });
+});
+
+describe("bulkShareRefusal", () => {
+  const routes = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      key: `r${i}`,
+      share: { entityType: "route" as const, entityId: `r${i}` },
+    }));
+  const file = { key: "f", sendCopy: { filename: "f.gpx" } };
+
+  // Mutation: compare with `>=`, or count the copies too.
+  it("refuses only more shares than one call takes, or nothing to do", () => {
+    const refusal = (rows: Parameters<typeof planBulkShareSelection>[0]) =>
+      bulkShareRefusal(planBulkShareSelection(rows));
+    expect(refusal([...routes(MAX_BULK_SHARE_ITEMS), file])).toBeNull();
+    expect(refusal(routes(MAX_BULK_SHARE_ITEMS + 1))).toBe(
+      "You can share up to 200 items at once",
+    );
+    expect(refusal([{ key: "region" }])).toBe("None of these can be shared");
+  });
+
+  // A copy can't be taken back. Mutation: drop the refusal from runBulkShare.
+  it("stops a run before its first copy", async () => {
+    const sendCopy = vi.fn(async () => {});
+    const share = vi.fn();
+    const outcome = await runBulkShare({
+      plan: planBulkShareSelection([file, ...routes(MAX_BULK_SHARE_ITEMS + 1)]),
+      recipientIds: ["bob"],
+      batchId: "batch",
+      sendCopy,
+      share,
+      onProgress: () => {},
+      onError: () => {},
+    });
+    expect(sendCopy).not.toHaveBeenCalled();
+    expect(share).not.toHaveBeenCalled();
+    expect(bulkShareOutcomeMessage(outcome)).toEqual({
+      text: "You can share up to 200 items at once",
+      tone: "error",
+    });
   });
 });
 

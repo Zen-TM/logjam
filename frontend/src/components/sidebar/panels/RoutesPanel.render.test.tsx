@@ -6,15 +6,17 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAX_BULK_SHARE_ITEMS, WAY_IMPORT } from "@logjam/shared";
+import { type BulkSharePlan, WAY_IMPORT } from "@logjam/shared";
 import RoutesPanel from "./RoutesPanel";
 import type { ComponentProps } from "react";
 
 const toast = vi.hoisted(() => ({ done: vi.fn(), error: vi.fn() }));
-// A small cap, so the test of it draws three rows and not hundreds.
+// Refuses three, so the test of it draws three rows and not hundreds. The real
+// rule's test is shared's bulkShareReport.test.ts.
 vi.mock("@logjam/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@logjam/shared")>()),
-  MAX_BULK_SHARE_ITEMS: 2,
+  bulkShareRefusal: (plan: BulkSharePlan) =>
+    plan.shares.length > 2 ? "Too many" : null,
 }));
 
 vi.mock("../../feedback/ToastProvider", () => ({
@@ -280,11 +282,10 @@ describe("selecting ways", () => {
     );
   });
 
-  // The share call comes last, so a refusal there would find the copies gone.
-  // Mutation: drop `tooManyRoutes` from the Share verb.
-  it("offers no Share past what one share call takes", () => {
+  // Mutation: drop `shareRefusal` from the Share verb.
+  it("offers no Share of a selection the shared rule refuses", () => {
     draw({
-      routes: Array.from({ length: MAX_BULK_SHARE_ITEMS + 1 }, (_, i) => ({
+      routes: Array.from({ length: 3 }, (_, i) => ({
         id: `r${i}`,
         ownerId: "alice",
         name: `Line ${i}`,
