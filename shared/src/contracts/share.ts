@@ -59,8 +59,22 @@ export function lidarJobSharePromise(
   return job.sharpened ? "sharpenedArea" : "topoJob";
 }
 
+/** Several things at once. A place can be copied or put in a plan and the rest
+ *  can't, so a selection holding one promises more. */
+export type SelectionPromiseKind = "selection" | "selectionWithPlaces";
+
+export function selectionPromiseKind(
+  items: readonly { entityType: BulkShareItemType }[],
+): SelectionPromiseKind {
+  return items.some((item) => item.entityType === "place")
+    ? "selectionWithPlaces"
+    : "selection";
+}
+
 /** What sharing one thing of this kind lets a friend do. */
-export function sharePromise(kind: SharePromiseKind | "selection"): string {
+export function sharePromise(
+  kind: SharePromiseKind | SelectionPromiseKind,
+): string {
   switch (kind) {
     case "place":
       return t`Friends you pick can see this place and its notes and photos, save a copy, export it, or add it to a trip plan, where everyone in the plan can see it. Your trips stay private. Stopping sharing doesn't remove copies they've already made.`;
@@ -78,6 +92,8 @@ export function sharePromise(kind: SharePromiseKind | "selection"): string {
       return t`Friends you pick can see this on their map. Only you can delete it. ${STOP}`;
     case "selection":
       return t`Friends you pick can view and export these, but can't change them. ${STOP}`;
+    case "selectionWithPlaces":
+      return t`Friends you pick can view and export these. They can also save copies of places, or add them to a trip plan, where everyone in the plan can see them. Stopping sharing doesn't remove copies they've already made.`;
   }
 }
 
