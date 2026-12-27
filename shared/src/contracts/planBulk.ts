@@ -375,9 +375,9 @@ function peopleOffers(
       icon:
         asking.length === all
           ? "ignore"
-          : onlyInvited
-            ? "close"
-            : "removeFriend",
+          : // Not a lone cancel's X: the bar's own X clears the selection, and
+            // this asks nothing first.
+            "removeFriend",
       confirm: onlyInvited
         ? null
         : {

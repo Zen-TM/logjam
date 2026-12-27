@@ -20,6 +20,7 @@ export function SelectionBar({
   deleteLabel = t`Delete the selected items`,
   deleteDisabledReason,
   destructive = true,
+  heldReason,
 }: {
   /** The words between the close and the buttons — "3 places selected". */
   countLabel: string;
@@ -60,15 +61,23 @@ export function SelectionBar({
   /** False when the slot only gives up access (leaving), which never wears
    *  the warning tone (shared/DESIGN.md §9). */
   destructive?: boolean;
+  /** Why the selection can't change just now (a run is working through it). */
+  heldReason?: string;
 }) {
   const theme = useTheme();
   const styles = useStyles();
+
+  const held = {
+    disabled: heldReason != null,
+    disabledReason: heldReason ?? "",
+  };
 
   return (
     <View style={styles.bar}>
       <IconButton
         icon="close"
         accessibilityLabel={t`Clear selection`}
+        {...held}
         onPress={onClear}
       />
       <Text style={styles.count} numberOfLines={1}>
@@ -78,6 +87,7 @@ export function SelectionBar({
         <IconButton
           icon="selectAll"
           accessibilityLabel={t`Select everything in this list`}
+          {...held}
           onPress={onSelectAll}
         />
       ) : null}

@@ -41,7 +41,7 @@ const plan = (over: object = {}) =>
         id: "f2",
         title: "Cars",
         myAnswer: null,
-        answers: [{ user: user("cat") }],
+        answers: [{ user: user("cat") }, { user: user("bob") }],
       },
     ],
     places: [
@@ -115,7 +115,7 @@ describe("planBulkOffers", () => {
   it("counts every answer deleted forms take", () => {
     const { end } = planBulkOffers(plan(), "forms", ["f1", "f2"], "me");
     expect(end?.confirm?.confirmTitle).toBe("Delete 2 forms?");
-    expect(end?.confirm?.confirmBody).toContain("3 answers");
+    expect(end?.confirm?.confirmBody).toContain("4 answers");
   });
 
   // Mutation: offer accept or a role on a mixed selection, and it skips
@@ -162,6 +162,8 @@ describe("planBulkOffers", () => {
     // An invite can be sent again, so cancelling only invites asks nothing.
     expect(cancel?.label).toBe("Cancel 1 invite");
     expect(cancel?.confirm).toBeNull();
+    // The bar's X clears the selection: this must not wear it.
+    expect(cancel?.icon).not.toBe("close");
     expect(cancel?.deleteFilesLabel).toBeUndefined();
   });
 });

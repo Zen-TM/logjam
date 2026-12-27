@@ -239,7 +239,12 @@ export default function PlanItems({
                   />
                 }
                 // A PDF opens in a tab of its own, the browser's to draw.
-                href={document === "pdf" ? file?.item.displayUrl : undefined}
+                // Not while dimmed: a link would still open it.
+                href={
+                  document === "pdf" && !pickedRow(picking, item.id).disabled
+                    ? file?.item.displayUrl
+                    : undefined
+                }
                 external
                 // A presigned link is another origin, so the row's own
                 // `download` would be ignored: it goes through downloadFile.

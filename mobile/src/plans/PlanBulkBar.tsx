@@ -79,6 +79,7 @@ export function pickable(
   return {
     selected,
     disabled: picking.selecting && !able,
+    disabledReason: PLAN_BULK_UNPICKABLE,
     onPress: picking.selecting ? toggle : row.onPress,
     onLongPress: able
       ? toggle
@@ -192,6 +193,7 @@ export function PlanBulkBar({
             />
           ) : null
         }
+        heldReason={busy ? t`Working…` : undefined}
         onClear={onClear}
         onSelectAll={onSelectAll}
         onDelete={end ? () => void start(end) : undefined}

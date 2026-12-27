@@ -81,7 +81,11 @@ function failedSentence(step: PlanBulkStep): string {
     case "role":
       return copy.roleFailed;
     case "remove":
-      return copy.removeFailed;
+      return step.status === "requested"
+        ? copy.turnDownFailed
+        : step.status === "invited"
+          ? copy.cancelInviteFailed
+          : copy.removeFailed;
   }
 }
 
