@@ -23,13 +23,13 @@ You need a connection, but no account.
 
 The download keeps going if you leave the screen. Watch it in **Saved** and wait for it to finish. **OSM Topo** and **OSM Cycle Topo** can't be saved.
 
-Every saved area also includes heights, so elevation profiles and climb figures work, and the latest weather map, which shows how old it is. In NSW it includes these too:
+Every saved area also includes heights, so elevation profiles and climb figures work, and the latest weather map, which shows how old it is. You also get:
 
 - **OSM Vector**, an OpenStreetMap map
 - the terrain layers, such as contours, slope and fire history
 - your sharpened areas inside the frame, if you're signed in. If Logjam GPS can't load the list, **Save without sharpened areas** leaves them out.
 
-**Outside NSW a saved area has no map to look at**, because OSM Topo and OSM Cycle Topo can't be saved. Take a [GeoPDF](exports.md#bring-a-geopdf-into-logjam-gps) instead.
+**You can't save an area that's entirely outside NSW**, because there's no map there that can be kept offline. Take a [GeoPDF](exports.md#bring-a-geopdf-into-logjam-gps) instead.
 
 One area can be up to about 40 km by 40 km (1,600 km²), with no side over 50 km. If it's too large or the phone is short of space, shrink the frame, lower the detail or pick fewer maps.
 

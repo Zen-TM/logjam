@@ -58,7 +58,7 @@ In **Friends**, open their **⋮** and press **Remove friend**. All sharing betw
 
 ## Block or report someone
 
-**Block** is in the **⋮** menu on a friend or friend request. On a place shared with you, it's **Block the owner**.
+**Block** is in the **⋮** menu on a friend or friend request. On a place shared with you, it's **Block the owner**. In a [plan](plans.md), open **People** and press the person's name. If someone you don't want to hear from invites you to a plan, open the invite and press **Block**.
 
 Blocking removes the friendship and all sharing both ways, and stops friend requests, invite links, searches and plan invites between you. They aren't told you blocked them.
 
