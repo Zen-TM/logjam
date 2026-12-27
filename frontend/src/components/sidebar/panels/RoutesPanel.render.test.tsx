@@ -11,6 +11,12 @@ import RoutesPanel from "./RoutesPanel";
 import type { ComponentProps } from "react";
 
 const toast = vi.hoisted(() => ({ done: vi.fn(), error: vi.fn() }));
+// A small cap, so the test of it draws three rows and not hundreds.
+vi.mock("@logjam/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@logjam/shared")>()),
+  MAX_BULK_SHARE_ITEMS: 2,
+}));
+
 vi.mock("../../feedback/ToastProvider", () => ({
   useToast: () => toast,
 }));
