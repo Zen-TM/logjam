@@ -5,6 +5,9 @@ not have, or when a copy of it is lost. One person runs Logjam, so every
 decision here is yours. Work through the steps in order. Not sure it counts?
 Start anyway.
 
+This is a working guide, not a promise to users. What Logjam promises is in the
+[privacy policy](https://logjam.earth/privacy.html).
+
 **If data is leaking now, [take the API offline](#take-the-api-offline) first.**
 It destroys no evidence.
 
@@ -47,7 +50,7 @@ days.
 
 | Record | Shows | Does not show |
 |---|---|---|
-| CloudTrail, in the audit bucket | Who used the AWS account, every read of a photo, topo file or backup, disk snapshots, and shells opened on the brain | What was typed in a shell. A read through a download link names the API, with the reader's IP address but not their account |
+| CloudTrail, in the audit bucket | Who used the AWS account, every sign-up and sign-in (IP address, device and the account's `sub`), every read of a photo, topo file or backup, disk snapshots, and shells opened on the brain | What was typed in a shell. A read through a download link names the API, with the reader's IP address but not their account |
 | Database audit, in the audit bucket and `/logjam/brain/postgres` | Every connection, every write, and every read by the superuser, without values | **Reads by the API's own role.** Someone using the API or its password can read without a record of what they read |
 | API log, `/logjam/brain/api` | Time, method, path and status of each request | Which user or IP address made it |
 | S3 access logs | Who fetched which file, by IP address | Fetches AWS failed to log or logged late |

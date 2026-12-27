@@ -90,7 +90,8 @@ _deliberate, recorded, and impossible-to-hide_:
     starting a Session Manager session or sending a command to the brain. This is
     what makes data _extraction_ recorded (see the snapshot limit below). It
     records who did it, when, on which instance and with which command
-    document, but not what the command said or returned.
+    document, but not what the command said or returned. It also records each
+    user's sign-ups and sign-ins, with the IP address, device type and account id.
   - **CloudTrail data events** — on the media and topo buckets, object reads and
     writes. Also every read of a backup object (a download, a head, a
     listing of the bucket, or a copy out to another bucket in this account) and
