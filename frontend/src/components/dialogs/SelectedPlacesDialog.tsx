@@ -293,7 +293,9 @@ function SelectedPlacesDialog({
             ) : (
               <>
                 {/* What the press will do, before the press. */}
-                <p className={classes.note}>{sharePromise("selection")}</p>
+                <p className={classes.note}>
+                  {sharePromise("selectionWithPlaces")}
+                </p>
                 {shareFriendIds.length > 0 && (
                   <>
                     {shareFriendIds.map((id) => {

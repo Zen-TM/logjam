@@ -395,6 +395,8 @@ router.post(
       throw malformed("mediaId is required");
     }
     const recipientIds = await parseRecipientIds(user.id, body.recipientIds);
+    // As confirm's: which bulk action this send is one file of, if any.
+    const batchId = parseClientSuppliedId(body.batchId, "batchId");
 
     const media = await prisma.media.findFirst({
       where: {
@@ -449,7 +451,7 @@ router.post(
       // The media row's size was read from S3 at its own confirm.
       sizeBytes: media.fileSizeBytes,
       recipientIds,
-      batchId: undefined,
+      batchId,
     });
     res.status(201).json(toSentView(send));
   },

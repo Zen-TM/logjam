@@ -6,11 +6,19 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WAY_IMPORT } from "@logjam/shared";
+import { type BulkSharePlan, WAY_IMPORT } from "@logjam/shared";
 import RoutesPanel from "./RoutesPanel";
 import type { ComponentProps } from "react";
 
 const toast = vi.hoisted(() => ({ done: vi.fn(), error: vi.fn() }));
+// Refuses three, so the test of it draws three rows and not hundreds. The real
+// rule's test is shared's bulkShareReport.test.ts.
+vi.mock("@logjam/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@logjam/shared")>()),
+  bulkShareRefusal: (plan: BulkSharePlan) =>
+    plan.shares.length > 2 ? "Too many" : null,
+}));
+
 vi.mock("../../feedback/ToastProvider", () => ({
   useToast: () => toast,
 }));
@@ -45,11 +53,15 @@ const triggerDownload = vi.hoisted(() => vi.fn());
 const downloadBlob = vi.hoisted(() => vi.fn());
 const deleteRoute = vi.hoisted(() => vi.fn());
 const deleteMedia = vi.hoisted(() => vi.fn());
+const bulkShare = vi.hoisted(() => vi.fn());
+const sendCopyOfMedia = vi.hoisted(() => vi.fn());
 vi.mock("../../../download", () => ({ triggerDownload, downloadBlob }));
 vi.mock("../../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../placeUtils")>()),
   deleteRoute,
   deleteMedia,
+  bulkShare,
+  sendCopyOfMedia,
   getMediaDownloadUrls: async () => ({
     items: [{ displayUrl: "https://example.com/m1" }],
   }),
@@ -232,6 +244,66 @@ describe("selecting ways", () => {
       ctrlKey: true,
     });
     expect(screen.getByText("2 selected")).toBeTruthy();
+  });
+
+  // Mutation: send the file with no batchId, or a batchId of its own; or call
+  // bulkShare first.
+  it("shares routes and sends files as one action, the share call last", async () => {
+    bulkShare.mockResolvedValue({
+      granted: 1,
+      alreadyShared: 0,
+      ineligible: 0,
+    });
+    draw({ ...mixed, friends: [{ id: "bob", username: "bob" }] as never });
+    pickBoth();
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(/^1 item will be shared/)).toBeTruthy();
+    expect(dialog.getByText(/you can't take them back/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole("checkbox", { name: "bob" }));
+    expect(bulkShare).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Send with 1 friend" }));
+    await vi.waitFor(() =>
+      expect(toast.done).toHaveBeenCalledWith("Shared 1 item and sent 1 copy."),
+    );
+    const [args] = bulkShare.mock.calls[0];
+    expect(args).toMatchObject({
+      items: [{ entityType: "route", entityId: "r1" }],
+      recipientIds: ["bob"],
+      copyCount: 1,
+    });
+    expect(sendCopyOfMedia).toHaveBeenCalledExactlyOnceWith(
+      "m1",
+      ["bob"],
+      args.batchId,
+    );
+    expect(sendCopyOfMedia.mock.invocationCallOrder[0]).toBeLessThan(
+      bulkShare.mock.invocationCallOrder[0],
+    );
+  });
+
+  // Mutation: drop `shareRefusal` from the Share verb.
+  it("offers no Share of a selection the shared rule refuses", () => {
+    draw({
+      routes: Array.from({ length: 3 }, (_, i) => ({
+        id: `r${i}`,
+        ownerId: "alice",
+        name: `Line ${i}`,
+        points: line,
+        placeId: null,
+      })) as never,
+    });
+    const first = screen.getByRole("checkbox", { name: "Select Line 0" });
+    fireEvent.click(first);
+    fireEvent.keyDown(first.closest("[data-way-key]")!, {
+      key: "a",
+      ctrlKey: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(first);
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
   // Mutation: count a rejected delete as done.

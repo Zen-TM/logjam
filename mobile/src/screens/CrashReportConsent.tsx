@@ -19,6 +19,7 @@ import { Text, View } from "react-native";
 
 import {
   needsCrashReportChoice,
+  releaseCrashReportWaiters,
   setCrashReportsEnabled,
 } from "../sentry/crashReportPreference";
 import { initSentry } from "../sentry/initSentry";
@@ -48,6 +49,7 @@ export function CrashReportConsent() {
     <BottomSheet
       visible={asking}
       onClose={() => answer(false)}
+      onClosed={releaseCrashReportWaiters}
       title={t`Send crash reports?`}
       footer={
         <View style={styles.actions}>

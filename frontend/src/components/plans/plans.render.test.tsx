@@ -258,6 +258,7 @@ function renderPanel(
       onDrawRoute={() => {}}
       onBack={() => {}}
       onPlansChanged={() => {}}
+      onBlocked={() => {}}
       onStartTripLog={() => {}}
       myUserId="u1"
       {...overrides}
@@ -946,6 +947,7 @@ describe("someone asking to join", () => {
         myUserId="u1"
         onChanged={() => {}}
         onInvite={() => {}}
+        onBlocked={() => {}}
       />,
     );
     expect(screen.queryByText("See answers")).toBeNull();
@@ -982,6 +984,7 @@ describe("pressing a person", () => {
         myUserId="u1"
         onChanged={() => {}}
         onInvite={() => {}}
+        onBlocked={() => {}}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "bob" }));
@@ -1008,6 +1011,7 @@ describe("a leader stepping down on their own row", () => {
         myUserId="u1"
         onChanged={() => {}}
         onInvite={() => {}}
+        onBlocked={() => {}}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Actions for alice" }));

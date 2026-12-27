@@ -11,10 +11,17 @@
 // things.
 import { useMemo, useState } from "react";
 import {
+  bulkShareOutcomeMessage,
+  bulkShareRefusal,
+  bulkShareTitle,
   formatDistanceM,
   incomingLabel,
   listSelectionLabel,
+  planBulkShareSelection,
   plural,
+  runBulkShare,
+  type BulkSharePlan,
+  type BulkShareProgress,
   type StandaloneFile,
   WAY_IMPORT,
   WAY_KIND_WORDS,
@@ -22,9 +29,16 @@ import {
   t,
 } from "@logjam/shared";
 import type { TFriend, TPlace, TRoute, PlaceTrack } from "../../../placeUtils";
-import { deleteMedia, deleteRoute, ownerUsername } from "../../../placeUtils";
+import {
+  bulkShare,
+  deleteMedia,
+  deleteRoute,
+  ownerUsername,
+  sendCopyOfMedia,
+} from "../../../placeUtils";
 import { messageFromError } from "../../../errors/messageFromError";
 import ConfirmDialog from "../../dialogs/ConfirmDialog";
+import SendCopyDialog from "../../dialogs/SendCopyDialog";
 import { useToast } from "../../feedback/ToastProvider";
 import { useStoredState } from "../../../useStoredState";
 import {
@@ -53,6 +67,7 @@ import { useWayFileVerbs } from "./downloadWayFile";
 import { useRowSelection } from "./useRowSelection";
 import {
   waysDeleteConfirm,
+  wayShareCandidate,
   wayVerbEntries,
   type WayVerbId,
 } from "./wayActions";
@@ -197,14 +212,46 @@ export default function RoutesPanel({
   // would I get if I pressed this" (shared/DESIGN.md §8).
   const counts = useMemo(() => wayKindCounts(searched), [searched]);
 
-  // Delete is the bar's verb, and only the owner has it.
+  // The bar's verbs are the owner's alone.
   const selectable = visible.filter((way) => !way.shared);
   const { rootRef, selectedIds, selecting, toggle, clear } = useRowSelection(
     selectable.map((way) => way.key),
   );
   const [pendingDelete, setPendingDelete] = useState<WayItem[] | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // The plan as it was when Share was pressed.
+  const [sharing, setSharing] = useState<{
+    plan: BulkSharePlan<ReturnType<typeof wayShareCandidate>>;
+    progress: BulkShareProgress | null;
+  } | null>(null);
   const toast = useToast();
+  const selected = selectable.filter((way) => selectedIds.includes(way.key));
+  const sharePlan = planBulkShareSelection(selected.map(wayShareCandidate));
+
+  const shareRefusal = bulkShareRefusal(sharePlan);
+
+  async function shareWith(
+    plan: BulkSharePlan<ReturnType<typeof wayShareCandidate>>,
+    recipientIds: string[],
+  ) {
+    const batchId = crypto.randomUUID();
+    const outcome = await runBulkShare({
+      plan,
+      recipientIds,
+      batchId,
+      sendCopy: ({ mediaId }) =>
+        sendCopyOfMedia(mediaId, recipientIds, batchId),
+      share: bulkShare,
+      onProgress: (progress) => setSharing({ plan, progress }),
+      onError: (err) => console.error(err),
+    });
+    // Once anything went, the selection goes too: sending it again would hand
+    // over a second copy, so the toast names what didn't go.
+    setSharing(null);
+    const { text, tone } = bulkShareOutcomeMessage(outcome);
+    if (tone === "done" || outcome.granted + outcome.copiesSent > 0) clear();
+    toast[tone](text);
+  }
 
   async function confirmDelete(targets: WayItem[]) {
     setDeleting(true);
@@ -343,12 +390,13 @@ export default function RoutesPanel({
           onClear={clear}
         >
           <SelectionVerb
+            disabled={shareRefusal !== null}
+            disabledReason={shareRefusal ?? ""}
+            onClick={() => setSharing({ plan: sharePlan, progress: null })}
+          >{t`Share`}</SelectionVerb>
+          <SelectionVerb
             danger
-            onClick={() =>
-              setPendingDelete(
-                selectable.filter((way) => selectedIds.includes(way.key)),
-              )
-            }
+            onClick={() => setPendingDelete(selected)}
           >{t`Delete`}</SelectionVerb>
         </SelectionBar>
       ) : (
@@ -522,6 +570,16 @@ export default function RoutesPanel({
         </div>
       )}
       {list}
+      {sharing && (
+        <SendCopyDialog
+          open
+          title={bulkShareTitle(sharing.plan)}
+          bulk={sharing}
+          friends={friends}
+          onClose={() => setSharing(null)}
+          send={(recipientIds) => shareWith(sharing.plan, recipientIds)}
+        />
+      )}
       <ConfirmDialog
         open={pendingDelete != null}
         copy={

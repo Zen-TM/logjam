@@ -6,7 +6,7 @@
 // routes that grant it, and it is written once so no screen words it again.
 import type { BulkShareItemType } from "../sharing.js";
 import type { ScreenContract } from "./types.js";
-import { t } from "../i18n.js";
+import { plural, t } from "../i18n.js";
 
 export const SHARE_SHEET = {
   id: "share.sheet",
@@ -59,11 +59,25 @@ export function lidarJobSharePromise(
   return job.sharpened ? "sharpenedArea" : "topoJob";
 }
 
+/** Several things at once. A place can be copied or put in a plan and the rest
+ *  can't, so a selection holding one promises more. */
+export type SelectionPromiseKind = "selection" | "selectionWithPlaces";
+
+export function selectionPromiseKind(
+  items: readonly { entityType: BulkShareItemType }[],
+): SelectionPromiseKind {
+  return items.some((item) => item.entityType === "place")
+    ? "selectionWithPlaces"
+    : "selection";
+}
+
 /** What sharing one thing of this kind lets a friend do. */
-export function sharePromise(kind: SharePromiseKind | "selection"): string {
+export function sharePromise(
+  kind: SharePromiseKind | SelectionPromiseKind,
+): string {
   switch (kind) {
     case "place":
-      return t`Friends you pick can see this place and its notes and photos, and save a copy or export it. Your trips stay private. Stopping sharing doesn't remove copies they've already made.`;
+      return t`Friends you pick can see this place and its notes and photos, save a copy, export it, or add it to a trip plan, where everyone in the plan can see it. Your trips stay private. Stopping sharing doesn't remove copies they've already made.`;
     case "route":
       return t`Friends you pick can see this route on their map and export it, but can't change or delete it. ${STOP}`;
     case "topoJob":
@@ -78,7 +92,43 @@ export function sharePromise(kind: SharePromiseKind | "selection"): string {
       return t`Friends you pick can see this on their map. Only you can delete it. ${STOP}`;
     case "selection":
       return t`Friends you pick can view and export these, but can't change them. ${STOP}`;
+    case "selectionWithPlaces":
+      return t`Friends you pick can view and export these. They can also save copies of places, or add them to a trip plan, where everyone in the plan can see them. Stopping sharing doesn't remove copies they've already made.`;
   }
+}
+
+/**
+ * What the run will do, one sentence per verb it uses, each in that verb's own
+ * words: a user who believes a sent file can be taken back was misled here. The
+ * copy half is LAST because it is the one that cannot be undone, and last is
+ * what a person still has in mind when they press the button.
+ */
+export function bulkSharePromises(
+  /** The run's two halves; only their lengths are read. */
+  plan: { shares: readonly unknown[]; copies: readonly unknown[] },
+): { text: string; forKeeps: boolean }[] {
+  const lines: { text: string; forKeeps: boolean }[] = [];
+  if (plan.shares.length > 0) {
+    lines.push({
+      text: plural(
+        plan.shares.length,
+        "# item will be shared — they can view and export, and you can stop sharing whenever you like.",
+        "# items will be shared — they can view and export, and you can stop sharing whenever you like.",
+      ),
+      forKeeps: false,
+    });
+  }
+  if (plan.copies.length > 0) {
+    lines.push({
+      text: plural(
+        plan.copies.length,
+        "# item will be sent as a copy — those become theirs to keep, and you can't take them back.",
+        "# items will be sent as a copy — those become theirs to keep, and you can't take them back.",
+      ),
+      forKeeps: true,
+    });
+  }
+  return lines;
 }
 
 /**

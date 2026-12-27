@@ -20,13 +20,13 @@ import { usePendingCreateIds } from "../sync/useSyncQueries";
 import { BottomSheet, IconButton } from "../ui";
 import { useTheme } from "../theme";
 import { useShareRowProps, useSharePanel } from "./SharePanel";
+import type { BulkShareCandidate } from "./runBulkShare";
 import {
   bulkShareOutcomeMessage,
   planBulkShareSelection,
-  type BulkShareCandidate,
+  t,
   type BulkShareOutcome,
-} from "./bulkShareTargets";
-import { t } from "@logjam/shared";
+} from "@logjam/shared";
 
 /**
  * The selection bar's share verb, for the bar's `extra` slot.

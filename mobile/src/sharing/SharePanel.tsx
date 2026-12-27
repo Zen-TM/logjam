@@ -56,11 +56,20 @@ import {
   SEND_COPY,
   sendCopyLabel,
   SHARE_SHEET,
+  selectionPromiseKind,
   sharePromise,
   type SectionKeysOn,
   type SharableEntityType,
   type SharePromiseKind,
   t,
+  bulkShareButtonLabel,
+  bulkShareConfirm,
+  bulkShareRefusal,
+  bulkShareTitle,
+  bulkShareTriageLine,
+  type BulkShareOutcome,
+  type BulkSharePlan,
+  type BulkShareProgress,
 } from "@logjam/shared";
 
 import { useAccountState } from "../auth/AccountStateContext";
@@ -103,17 +112,7 @@ import {
 } from "../theme";
 import { friendListLoadKey } from "./friendListLoad";
 
-import {
-  bulkShareButtonLabel,
-  bulkShareConfirm,
-  bulkShareTitle,
-  bulkShareTriageLine,
-  type BulkShareCandidate,
-  type BulkShareOutcome,
-  type BulkSharePlan,
-  type BulkShareProgress,
-} from "./bulkShareTargets";
-import { runBulkShare } from "./runBulkShare";
+import { runBulkShare, type BulkShareCandidate } from "./runBulkShare";
 import {
   RecipientRows,
   SharingError,
@@ -416,6 +415,7 @@ export function useSharePanel({
       friendMatches(friend.username, query),
     );
     const triage = bulkShareTriageLine(plan);
+    const refusal = bulkShareRefusal(plan);
     return {
       title,
       sharing,
@@ -436,7 +436,10 @@ export function useSharePanel({
           {plan.shares.length > 0 ? (
             // The PLURAL promise: "view and export it" is right above one item
             // and wrong above twenty.
-            <PromiseBanner tone="share" text={sharePromise("selection")} />
+            <PromiseBanner
+              tone="share"
+              text={sharePromise(selectionPromiseKind(plan.shares))}
+            />
           ) : null}
           {plan.copies.length > 0 ? (
             <PromiseBanner
@@ -475,15 +478,9 @@ export function useSharePanel({
             label={bulkShareButtonLabel(plan, selected.size, bulkProgress)}
             icon="shareFriend"
             onPress={confirmBulk}
-            disabled={
-              selected.size === 0 || sending || plan.actionableCount === 0
-            }
+            disabled={selected.size === 0 || sending || refusal !== null}
             disabledReason={
-              sending
-                ? t`Sending…`
-                : selected.size === 0
-                  ? t`Pick at least one friend`
-                  : t`None of these can be shared`
+              sending ? t`Sending…` : (refusal ?? t`Pick at least one friend`)
             }
           />
         </View>

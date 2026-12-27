@@ -11,7 +11,7 @@
 //
 // PRIVACY: every response is username-only, server-enforced.
 import type {
-  BulkShareItem,
+  BulkShareRequest,
   BulkShareResult,
   SharableEntityType,
 } from "@logjam/shared";
@@ -58,13 +58,7 @@ export function shareItem(
  *
  * Online-only, like every other call in this file.
  */
-export function bulkShare(args: {
-  items: BulkShareItem[];
-  recipientIds: string[];
-  /** Groups every notification this action creates. Mint one per action. */
-  batchId: string;
-  copyCount: number;
-}): Promise<BulkShareResult> {
+export function bulkShare(args: BulkShareRequest): Promise<BulkShareResult> {
   return apiFetch<BulkShareResult>("/bulk-share", {
     method: "POST",
     body: args,

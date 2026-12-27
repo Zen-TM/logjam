@@ -4,7 +4,11 @@
 // on someone going changes their role or removes them.
 import { useState } from "react";
 import {
+  BLOCK,
+  blockConfirm,
+  blockedMessage,
   formatBytes,
+  planBlockLeaves,
   planAddVerbLabel,
   tripPlanPerson,
   todayDateKey,
@@ -40,6 +44,7 @@ import ConfirmDialog from "../dialogs/ConfirmDialog";
 import { useToast } from "../feedback/ToastProvider";
 import { messageFromError } from "../../errors/messageFromError";
 import { approveMember, removeMember, setMemberRole } from "../../plansApi";
+import { blockUser } from "../../placeUtils";
 import { useBusyIds } from "../../useBusyIds";
 import { menuEntries } from "./planMenu";
 import classes from "./plans.module.css";
@@ -51,12 +56,15 @@ export default function PlanPeople({
   myUserId,
   onChanged,
   onInvite,
+  onBlocked,
 }: {
   plan: TripPlanView;
   myUserId: string | null;
   /** Fetch the plan again; `quiet` after a write whose failure was just said. */
   onChanged: (options?: { quiet: boolean }) => void;
   onInvite: () => void;
+  /** Someone was blocked; `left` when that took the caller out of the plan. */
+  onBlocked: (left: boolean) => void;
 }) {
   const toast = useToast();
   const busy = useBusyIds();
@@ -66,6 +74,7 @@ export default function PlanPeople({
   const [turningDown, setTurningDown] = useState<TripPlanMemberView | null>(
     null,
   );
+  const [blocking, setBlocking] = useState<TripPlanMemberView | null>(null);
   const [deleteFiles, setDeleteFiles] = useState(false);
   // Whose sheet is open, by id, so a write that removes them closes it.
   const [personId, setPersonId] = useState<string | null>(null);
@@ -108,6 +117,7 @@ export default function PlanPeople({
     if (id === "letIn") return letIn(member);
     if (id === "turnDown") return setTurningDown(member);
     if (id === "cancelInvite") return cancelInvite(member);
+    if (id === "block") return setBlocking(member);
     const role = PLAN_ROLE_OF_VERB[id];
     if (role && role !== "leader" && member.user.id === myUserId)
       setStepping(role);
@@ -122,6 +132,22 @@ export default function PlanPeople({
       setRemoving(member);
     }
   };
+
+  async function block(member: TripPlanMemberView) {
+    const { id, username } = member.user;
+    busy.start(id);
+    try {
+      await blockUser(id);
+      toast.done(blockedMessage(username));
+      onBlocked(planBlockLeaves(plan, member));
+    } catch (err) {
+      console.error(err);
+      toast.error(messageFromError(err, BLOCK.failed));
+    } finally {
+      busy.stop(id);
+      setBlocking(null);
+    }
+  }
 
   const letIn = (member: TripPlanMemberView) =>
     void run(
@@ -366,6 +392,13 @@ export default function PlanPeople({
             copy.roleFailed,
           ).then(() => setStepping(null));
         }}
+      />
+      <ConfirmDialog
+        open={blocking != null}
+        copy={blocking && blockConfirm(blocking.user.username)}
+        busy={busy.isBusy(blocking?.user.id)}
+        onClose={() => setBlocking(null)}
+        onConfirm={() => blocking && void block(blocking)}
       />
       <ConfirmDialog
         open={turnDownCopy != null}

@@ -34,6 +34,7 @@ import {
   noFriendsMatch,
   noFriendsMessage,
   sendCopyLabel,
+  selectionPromiseKind,
   sharePromise,
   sharedWayNote,
   lidarJobSharePromise,
@@ -982,6 +983,25 @@ describe("sharing", () => {
   it("says a place share leaves copies alone, and a route's can be stopped", () => {
     expect(sharePromise("place")).toContain("copies they've already made");
     expect(sharePromise("route")).toContain("stop sharing anytime");
+  });
+
+  // Mutation: drop the plan from the place's promise. A friend can add a place
+  // shared with them to a plan (api/src/lib/planItems.ts, `addPlace`), which
+  // shows it to people its owner never picked.
+  it("says a shared place can end up in a plan", () => {
+    expect(sharePromise("place")).toContain("everyone in the plan can see it");
+  });
+
+  // Mutation: always answer "selection", and sharing several places hides that
+  // copies stay; or always the other, and a route is promised to a plan.
+  it("says the same of a selection, only when a place is in it", () => {
+    const route = { entityType: "route" } as const;
+    const place = { entityType: "place" } as const;
+    expect(selectionPromiseKind([route])).toBe("selection");
+    expect(selectionPromiseKind([route, place])).toBe("selectionWithPlaces");
+    const promise = sharePromise("selectionWithPlaces");
+    expect(promise).toContain("everyone in the plan can see them");
+    expect(promise).toContain("copies they've already made");
   });
 
   it("names the way out of an empty friend picker", () => {

@@ -3,6 +3,7 @@
 // answered (a leader's view alone) and what the viewer may do to them.
 // Guard: planPerson.test.ts.
 import { t } from "../i18n.js";
+import { friendVerb } from "./friends.js";
 import type {
   DateOnly,
   TripPlanMemberView,
@@ -22,7 +23,7 @@ import {
 } from "./plans.js";
 
 export type PlanPersonActionId =
-  PlanMemberVerbId | "letIn" | "turnDown" | "cancelInvite";
+  PlanMemberVerbId | "letIn" | "turnDown" | "cancelInvite" | "block";
 
 export type PlanPersonAction = PlanVerb<PlanPersonActionId>;
 
@@ -39,6 +40,17 @@ export type PlanPersonView = {
   unanswered: string[] | null;
   actions: PlanPersonAction[];
 };
+
+/** Whether blocking this person takes the blocker out of the plan: someone
+ *  going, in a plan the blocker doesn't lead. A leader's block removes them
+ *  instead (api/src/lib/blockPlans.ts decides; this only says which page to
+ *  show next). */
+export function planBlockLeaves(
+  plan: Pick<TripPlanView, "myRole">,
+  member: Pick<TripPlanMemberView, "status">,
+): boolean {
+  return member.status === "active" && plan.myRole !== "leader";
+}
 
 export function tripPlanPerson(
   plan: TripPlanView,
@@ -88,6 +100,19 @@ export function tripPlanPerson(
         { archived, leaders },
       ),
     );
+  }
+
+  // Anyone may block anyone else here, archived or not: a plan's members need
+  // not be friends, so this may be the only place the two meet.
+  if (me && id !== me) {
+    const block = friendVerb("block");
+    actions.push({
+      id: "block",
+      label: block.label,
+      icon: block.icon,
+      danger: true,
+      separated: true,
+    });
   }
 
   // Nothing is asked of anyone once the plan is archived or the trip over.

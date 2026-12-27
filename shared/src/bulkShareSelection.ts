@@ -1,5 +1,5 @@
 // WHICH VERB EACH SELECTED ROW GETS, and the sentence that tells the user so
-// before anything leaves the phone.
+// before anything is shared or sent.
 //
 // A multi-select can hold a waypoint (shareable — live and revocable), a
 // recorded track (copyable only — a file, gone for good once taken), a region
@@ -11,26 +11,23 @@
 // screen, which is the same failure the single-item panel's two promise banners
 // exist to prevent (see SharePanel.tsx's header).
 //
-// Its own RN-free module, like `shareRowSubtitle.ts` and `tapTarget.ts`:
-// mobile's vitest cannot parse React Native's Flow sources, so the branching
-// and the copy are only testable away from the screen.
+// Both clients share a selection with this: Logjam GPS's Saved and Places
+// screens, and Logjam Web's Ways page. What differs is how one file is sent,
+// which each passes to `runBulkShare`.
 //
-// PRIVACY: item titles are user text and routinely name places. They are not
-// used here at all — the sentence counts rows, it never lists them — and
-// nothing in this module is logged.
-import type { BulkShareItem, BulkShareItemType } from "@logjam/shared";
-import { plural, t } from "@logjam/shared";
-
-/**
- * The `sendCopy` descriptor, structurally typed so this module never imports
- * the saved-asset types (and the RN filesystem behind them) to name a shape it
- * only passes through.
- */
-export type SendCopyDescriptor = {
-  sourceKind: "import" | "track";
-  filename: string;
-  resolveFile: () => Promise<{ uri: string; cleanup?: () => Promise<void> }>;
-};
+// PRIVACY: item titles are user text and routinely name places. The
+// sentences before a run count rows and never list them; a file's name reaches
+// only the progress line and the report. Nothing in this module logs.
+import { messageFromError } from "./apiErrors.js";
+import { bulkSharePromises } from "./contracts/share.js";
+import { plural, t } from "./i18n.js";
+import {
+  MAX_BULK_SHARE_ITEMS,
+  type BulkShareItem,
+  type BulkShareItemType,
+  type BulkShareRequest,
+  type BulkShareResult,
+} from "./sharing.js";
 
 /** What a screen hands in: one selected row, stripped to what decides its verb. */
 export type BulkShareCandidate = {
@@ -46,8 +43,9 @@ export type BulkShareCandidate = {
   sharedWithYou?: true;
   /** A live, revocable grant — see `AssetActions.share`. */
   share?: { entityType: BulkShareItemType; entityId: string };
-  /** A file handed over for keeps — see `AssetActions.sendCopy`. */
-  sendCopy?: SendCopyDescriptor;
+  /** A file handed over for keeps, by the name the user knows it by. A client
+   *  adds what it needs to send one. */
+  sendCopy?: { filename: string };
 };
 
 export type BulkShareSkipReason =
@@ -87,7 +85,7 @@ export function planBulkShareSelection<C extends BulkShareCandidate>(
    * skipped here rather than sent to an endpoint that answers 404 and reported
    * afterwards as a failure. Copies are unaffected — they ship a local file.
    */
-  notUploadedIds: ReadonlySet<string>,
+  notUploadedIds: ReadonlySet<string> = new Set(),
 ): BulkSharePlan<C> {
   const shares: BulkShareItem[] = [];
   const copies: C[] = [];
@@ -122,10 +120,10 @@ export function planBulkShareSelection<C extends BulkShareCandidate>(
 }
 
 // ── Running one, and reporting on it ─────────────────────────────────────────
-// The run itself is `./runBulkShare.ts`, which reaches expo-crypto and the API
-// client. The SHAPES and every WORD of the report live here, on the RN-free
-// side, because that is the half that has to be right and the half vitest can
-// reach.
+// THE TWO HALVES HAVE NOTHING IN COMMON BUT THE BUTTON THAT STARTED THEM.
+// Granting 60 shares is one request. Sending 8 copies is 8 requests, each of
+// which can fail on its own. So a run is a QUEUE with progress, and its result
+// is a report, not a boolean.
 
 export type BulkShareProgress =
   /** Uploading the copies, one at a time. `done` counts finished attempts. */
@@ -150,6 +148,113 @@ export type BulkShareOutcome = {
    */
   shareError: string | null;
 };
+
+/**
+ * Why this selection can't be shared at all, or null when it can: a disabled
+ * button's reason on both clients, and what `runBulkShare` checks first.
+ *
+ * The cap is `POST /bulk-share`'s. That call comes last, so finding out there
+ * would leave the copies already in a friend's hands.
+ */
+export function bulkShareRefusal(plan: BulkSharePlan): string | null {
+  if (plan.shares.length > MAX_BULK_SHARE_ITEMS)
+    return t`You can share up to ${MAX_BULK_SHARE_ITEMS} items at once`;
+  if (plan.actionableCount === 0) return t`None of these can be shared`;
+  return null;
+}
+
+/**
+ * Run one bulk share, and report honestly on a partial one.
+ *
+ * ORDER IS LOAD-BEARING: copies first, `share` last. Every copy carries the
+ * `batchId` and stays silent, and the final call fires the ONE push per
+ * recipient, so it arrives after the files it announces.
+ *
+ * RETRY IS NOT SYMMETRIC, so failures are reported per file. Re-running the
+ * share half is free: the server skips pairs that exist. Re-running the copies
+ * hands the recipient duplicates, and there is no unsend.
+ *
+ * PRIVACY: filenames routinely name places. They reach the progress line and
+ * the report, and never `onError`, which a client logs (bulkShareReport.test.ts,
+ * "loses one file to a failure").
+ */
+export async function runBulkShare<C extends BulkShareCandidate>({
+  plan,
+  recipientIds,
+  batchId,
+  sendCopy,
+  share,
+  onProgress,
+  onError,
+}: {
+  plan: BulkSharePlan<C>;
+  recipientIds: string[];
+  /** One per run: the recipient's inbox groups on it. */
+  batchId: string;
+  /** Send one file. A throw fails that file and no other. */
+  sendCopy: (candidate: C) => Promise<unknown>;
+  /** `POST /bulk-share`. */
+  share: (request: BulkShareRequest) => Promise<BulkShareResult>;
+  onProgress: (progress: BulkShareProgress) => void;
+  onError: (err: unknown) => void;
+}): Promise<BulkShareOutcome> {
+  let copiesSent = 0;
+  const copiesFailed: string[] = [];
+  const refusal = bulkShareRefusal(plan);
+  if (refusal !== null)
+    return {
+      granted: 0,
+      alreadyShared: 0,
+      ineligible: 0,
+      copiesSent,
+      copiesFailed,
+      shareError: refusal,
+    };
+  for (const [index, candidate] of plan.copies.entries()) {
+    const { filename } = candidate.sendCopy!;
+    onProgress({
+      phase: "copies",
+      done: index,
+      total: plan.copies.length,
+      filename,
+    });
+    try {
+      await sendCopy(candidate);
+      copiesSent += 1;
+    } catch (err) {
+      onError(err);
+      copiesFailed.push(filename);
+    }
+  }
+
+  const outcome: BulkShareOutcome = {
+    granted: 0,
+    alreadyShared: 0,
+    ineligible: 0,
+    copiesSent,
+    copiesFailed,
+    shareError: null,
+  };
+  // Called with no shares to grant too: it fires the push for the copies, and
+  // `copyCount` is how it knows to.
+  if (plan.shares.length === 0 && copiesSent === 0) return outcome;
+  onProgress({ phase: "shares" });
+  try {
+    const { granted, alreadyShared, ineligible } = await share({
+      items: plan.shares,
+      recipientIds,
+      batchId,
+      copyCount: copiesSent,
+    });
+    return { ...outcome, granted, alreadyShared, ineligible };
+  } catch (err) {
+    onError(err);
+    return {
+      ...outcome,
+      shareError: messageFromError(err, t`Couldn't share those items.`),
+    };
+  }
+}
 
 /**
  * The line shown in the panel BEFORE the button, when a selection contains rows
@@ -209,49 +314,25 @@ export function bulkShareTitle(plan: BulkSharePlan): string {
 }
 
 /**
- * THE CONFIRM. The one screen where a user learns that some of what they picked
- * is going out irrevocably.
- *
- * Two sentences at most, one per verb, each in that verb's own words — the same
- * rule the single-item panel's promise banners follow, for the same reason: a
- * user who believes a sent file can be taken back was misled here. The copy
- * half is stated LAST because it is the one that cannot be undone, and last is
- * what a person still has in mind when they tap the button.
- *
- * Returns null when there is nothing to confirm.
+ * THE CONFIRM on Logjam GPS, whose panel is a tap away from sending. Null when
+ * there is nothing to confirm.
  */
 export function bulkShareConfirm(
   plan: BulkSharePlan,
   recipientCount: number,
 ): { title: string; body: string; confirmLabel: string } | null {
   if (plan.actionableCount === 0 || recipientCount === 0) return null;
-  const lines: string[] = [];
-  if (plan.shares.length > 0) {
-    lines.push(
-      plural(
-        plan.shares.length,
-        "# item will be shared — they can view and export, and you can stop sharing whenever you like.",
-        "# items will be shared — they can view and export, and you can stop sharing whenever you like.",
-      ),
-    );
-  }
-  if (plan.copies.length > 0) {
-    lines.push(
-      plural(
-        plan.copies.length,
-        "# item will be sent as a copy — those become theirs to keep, and you can't take them back.",
-        "# items will be sent as a copy — those become theirs to keep, and you can't take them back.",
-      ),
-    );
-  }
   return {
     title: plural(recipientCount, "Send to # friend?", "Send to # friends?"),
-    body: lines.join("\n\n"),
+    body: bulkSharePromises(plan)
+      .map(({ text }) => text)
+      .join("\n\n"),
     // Never "Share": half of what is about to happen is not a share, and the
     // button is the last word the user reads.
     confirmLabel: plan.copies.length > 0 ? t`Send` : t`Share`,
   };
 }
+
 /**
  * The footer button's words, idle and mid-run.
  *
@@ -288,7 +369,7 @@ export function bulkShareButtonLabel(
  * success nor a failure, and a screen that picks one of those two words lies to
  * the user about what is now in their friends' hands.
  *
- * `alreadyShared` is deliberately NOT reported. It is a no-op the user did not
+ * `alreadyShared` is reported only when it is the whole outcome. It is a no-op the user did not
  * ask about, and the count exists so the SERVER can skip the write, not so the
  * sentence can explain it.
  */
@@ -307,6 +388,8 @@ export function bulkShareOutcomeMessage(outcome: BulkShareOutcome): {
         tone: "error",
       };
     }
+    if (outcome.alreadyShared > 0)
+      return { text: t`They already have these.`, tone: "done" };
     return { text: t`Nothing to share.`, tone: "error" };
   }
 

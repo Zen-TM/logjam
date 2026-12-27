@@ -1,4 +1,5 @@
 import { beforeAll, describe, it, expect } from "vitest";
+import { randomUUID } from "crypto";
 import request from "supertest";
 import {
   API_URL,
@@ -796,12 +797,13 @@ describe("file sends — send a copy of a file the account holds", () => {
     sub: string,
     mediaId: string,
     recipientIds: string[],
+    batchId?: string,
   ) =>
     request(API_URL)
       .post("/file-sends/from-media")
       .set(as(sub))
       .set(CLIENT)
-      .send({ mediaId, recipientIds });
+      .send({ mediaId, recipientIds, batchId });
 
   it("hands a friend the file's own bytes, under its label", async () => {
     const mediaId = await uploadMedia(
@@ -822,6 +824,33 @@ describe("file sends — send a copy of a file the account holds", () => {
       expect(accepted.status).toBe(200);
       const download = await fetch(accepted.body.downloadUrl);
       expect(await download.text()).toBe(GPX);
+    } finally {
+      await request(API_URL).delete(`/media/${mediaId}`).set(as(ALICE_SUB));
+    }
+  });
+
+  // Mutation: pass `batchId: undefined` to recordSend, or skip its check.
+  it("stamps a bulk action's batchId on the notification, and refuses a bad one", async () => {
+    const mediaId = await uploadMedia(ALICE_SUB, {
+      linkedType: "none",
+      origin: "import",
+    });
+    try {
+      const batchId = randomUUID();
+      const sent = await sendFromMedia(ALICE_SUB, mediaId, [BOB_ID], batchId);
+      expect(sent.status).toBe(201);
+      const inboxRows = await request(API_URL)
+        .get("/notifications")
+        .set(as(BOB_SUB));
+      expect(
+        inboxRows.body.filter(
+          (n: { payload: { batchId?: string } }) =>
+            n.payload.batchId === batchId,
+        ),
+      ).toHaveLength(1);
+
+      const bad = await sendFromMedia(ALICE_SUB, mediaId, [BOB_ID], "nope");
+      expect(bad.status).toBe(400);
     } finally {
       await request(API_URL).delete(`/media/${mediaId}`).set(as(ALICE_SUB));
     }

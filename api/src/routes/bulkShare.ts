@@ -9,9 +9,9 @@
 //
 // IT IS ALSO THE END OF THE ACTION, INCLUDING THE COPIES. A bulk share can
 // contain items that cannot be shared at all, only sent as a file (a recorded
-// track, an imported GPX) — those go through POST /file-sends/:id/confirm one
-// upload at a time, carrying the same `batchId`, and each of those confirms
-// stays silent. The client calls THIS endpoint last, so the single push lands
+// track, an imported GPX) — those go one at a time through POST /file-sends/:id/confirm
+// (Logjam GPS) or /file-sends/from-media (Logjam Web), carrying the same
+// `batchId`, and each stays silent. The client calls THIS endpoint last, so the single push lands
 // after the uploads it is announcing. `copyCount` is how it says that a
 // copy-only action still deserves that push.
 //

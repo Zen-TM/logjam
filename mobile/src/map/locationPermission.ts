@@ -4,6 +4,8 @@
 import * as Location from "expo-location";
 
 import { alertPermissionDenied } from "../permissionAlert";
+import { readPref, writePref } from "../prefsDb";
+import { crashReportChoiceMade } from "../sentry/crashReportPreference";
 import { t } from "@logjam/shared";
 
 /** True when granted. Denials are said out loud (never fail silently): a
@@ -27,4 +29,19 @@ export async function ensureForegroundLocationPermission(
     onMessage,
   });
   return false;
+}
+
+const ASKED_KEY = "mapLocationAsked";
+
+/** Asks the first time the map opens, and only then, after the crash report
+ *  question if that is up. A refusal here is silent: the controls that need a
+ *  position say so when tapped. */
+export async function askForLocationOnOpen(): Promise<boolean> {
+  const { status } = await Location.getForegroundPermissionsAsync();
+  if (status === "granted") return true;
+  await crashReportChoiceMade();
+  if (readPref(ASKED_KEY) === "yes") return false;
+  writePref(ASKED_KEY, "yes");
+  const asked = await Location.requestForegroundPermissionsAsync();
+  return asked.status === "granted";
 }
