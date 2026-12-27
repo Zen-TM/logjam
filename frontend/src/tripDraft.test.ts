@@ -364,6 +364,9 @@ describe("a draft's end date", () => {
   // Mutation: leave `endDate` out of tripFormFingerprint, or default it to ""
   // whatever the record holds; this goes red.
   it("is kept, and a draft from before there was one still restores", () => {
+    expect(tripFormFingerprint(form({ endDate: "2026-07-15" }))).not.toBe(
+      tripFormFingerprint(form()),
+    );
     const written = serializeTripDraft(
       ALICE,
       form({ endDate: "2026-07-15" }),

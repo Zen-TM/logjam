@@ -122,6 +122,8 @@ describe("tripPrefillFromTrack's end date", () => {
     // The next UTC day, but still the 15th in Sydney: one day.
     expect(endOf("2026-03-15T04:00:00.000Z")).toBeNull();
     expect(endOf("2026-03-16T04:00:00.000Z")).toBe("2026-03-16");
+    // The same UTC day, but the 16th in Sydney.
+    expect(endOf("2026-03-15T20:00:00.000Z")).toBe("2026-03-16");
     // Fourteen days on is the last believed.
     expect(endOf("2026-03-29T04:00:00.000Z")).toBe("2026-03-29");
     expect(endOf("2026-03-30T04:00:00.000Z")).toBeNull();

@@ -349,7 +349,8 @@ describe("a new trip's date", () => {
       </ToastProvider>,
     );
 
-  // Mutation: start `showEnd` true, or drop the help line; this goes red.
+  // Mutation: open a new form with `showEnd` true, or drop the help line; this
+  // goes red.
   it("is one day, with the help line, until an end date is asked for", () => {
     open();
     expect(screen.getByText(copy.outingHint)).toBeTruthy();
