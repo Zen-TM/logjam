@@ -820,6 +820,7 @@ export async function deletePlacesLocal(ids: string[]): Promise<void> {
 
 const TRIP_UPDATE_COLUMNS: Record<string, ColumnSpec> = {
   date: "date",
+  endDate: "end_date",
   displayName: "display_name",
   notes: "notes",
   types: {
@@ -837,6 +838,8 @@ const TRIP_UPDATE_COLUMNS: Record<string, ColumnSpec> = {
 export type TripDraftFields = {
   /** UTC-midnight ISO instant for a date-only value. */
   date: string;
+  /** The last day, after `date`; null or absent for a one-day trip. */
+  endDate?: string | null;
   displayName?: string | null;
   notes?: string | null;
   types?: string[];
@@ -915,6 +918,7 @@ export async function createTripLocal(draft: TripDraftFields): Promise<string> {
     date: draft.date,
     types,
     placeIds: places.map((link) => link.id),
+    ...(draft.endDate != null && { endDate: draft.endDate }),
     ...(Object.keys(customFields).length > 0 && { customFields }),
     ...(draft.displayName != null && { displayName: draft.displayName }),
     ...(draft.notes != null && { notes: draft.notes }),
@@ -924,11 +928,13 @@ export async function createTripLocal(draft: TripDraftFields): Promise<string> {
   await withSyncTransaction(db, async () => {
     await db.runAsync(
       `INSERT INTO trip_logs
-         (id, date, display_name, types_json, notes, custom_fields_json,
-          places_json, created_at, updated_at, extra_json, dirty_fields_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+         (id, date, end_date, display_name, types_json, notes,
+          custom_fields_json, places_json, created_at, updated_at, extra_json,
+          dirty_fields_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
       id,
       draft.date,
+      draft.endDate ?? null,
       draft.displayName ?? null,
       JSON.stringify(types),
       draft.notes ?? null,

@@ -51,6 +51,8 @@ import {
   tripPlansEmpty,
   tripPlansHeroTitle,
   tripPlanTripLogPrefill,
+  tripPlanNextOuting,
+  formatTripDates,
   tripPlanAnswerText,
   tripPlanSeesAnswers,
   tripPlanVisibilityLine,
@@ -87,6 +89,8 @@ import {
   tripPlanFormTallyLines,
   tripPlanFormsUrgent,
 } from "./index.js";
+
+import { formatDateKey, formatTripDate } from "../logbook.js";
 
 const TODAY = "2026-10-19";
 
@@ -530,6 +534,20 @@ describe("a plan's verbs", () => {
   });
 });
 
+describe("a trip's date line", () => {
+  // Mutation: let formatTripDates take the range branch for a one-day trip,
+  // or hide this year's year in it; this goes red.
+  it("leaves a one-day trip as it was and writes a range with its year", () => {
+    const date = "2026-10-31T00:00:00.000Z";
+    expect(formatTripDates({ date })).toBe(formatTripDate(date));
+    expect(formatTripDates({ date, endDate: date })).toBe(formatTripDate(date));
+    expect(formatTripDates({ date }, formatDateKey)).toBe("31 Oct 2026");
+    expect(formatTripDates({ date, endDate: "2026-11-02T00:00:00.000Z" })).toBe(
+      "Sat 31 Oct – Mon 2 Nov 2026",
+    );
+  });
+});
+
 describe("a trip log from a plan", () => {
   it("fills the trip form with the first day, the name, the types and the written sections", () => {
     expect(
@@ -546,10 +564,51 @@ describe("a trip log from a plan", () => {
       }),
     ).toEqual({
       date: "2026-11-07",
-      displayName: "Wollangambe trip",
+      // Two days: each outing is named after its places.
+      displayName: "",
       types: ["canyoning"],
       notes: "Access\n\nTwo days.",
     });
+  });
+
+  it.each([
+    ["a one-day plan", "2026-11-07", "2026-11-07"],
+    ["a plan with no end", "2026-11-07", null],
+  ])("names the trip after %s, and offers no more", (_, startDate, endDate) => {
+    const plan = {
+      name: "Ends",
+      startDate,
+      endDate,
+      tripTypes: [],
+      sections: [],
+    };
+    expect(tripPlanTripLogPrefill(plan).displayName).toBe("Ends");
+    expect(
+      tripPlanNextOuting(plan, {
+        date: "2026-11-07",
+        endDate: null,
+        types: [],
+      }),
+    ).toBeNull();
+  });
+
+  // Mutation: offer from the saved trip's first day instead of its last, or
+  // drop the plan's end from the bound; this goes red.
+  it("offers the day after the saved trip, while the plan still covers it", () => {
+    const plan = { startDate: "2026-10-30", endDate: "2026-11-02" };
+    const next = (date: string, endDate: string | null = null) =>
+      tripPlanNextOuting(plan, { date, endDate, types: ["canyoning"] });
+    expect(next("2026-10-31")).toEqual({
+      date: "2026-11-01",
+      displayName: "",
+      types: ["canyoning"],
+      notes: "",
+    });
+    expect(next("2026-10-30", "2026-11-01")?.date).toBe("2026-11-02");
+    expect(next("2026-11-02")).toBeNull();
+    expect(next("2026-10-31", "2026-11-02")).toBeNull();
+    // A trip moved to before the plan is not part of it.
+    expect(next("2026-10-01")).toBeNull();
   });
 
   it("dates a plan with only an end on that day", () => {

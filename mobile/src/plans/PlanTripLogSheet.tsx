@@ -6,6 +6,10 @@ import {
   tripPlanTripLogMatches,
   tripPlanTripLogPlacesLine,
   tripPlanTripLogPrefill,
+  tripPlanNextOuting,
+  tripPlanUnloggedPlaces,
+  type TripPlanTripLogPrefill,
+  type ToastAction,
   TRIP_PLACES_CAP_SENTENCE,
   TRIP_PLAN_PAGE,
   type TripPlanView,
@@ -27,18 +31,25 @@ const copy = TRIP_PLAN_PAGE.copy;
  * are left out, never copied, as
  * frontend/src/components/plans/PlanTripLogPlacesDialog.tsx does. Nothing is
  * saved, so it works offline. Picking none goes straight to the form.
+ *
+ * Over a plan of several days, "Trip logged." offers the next outing
+ * (`tripPlanNextOuting`): this sheet again, on the next day, with the places
+ * no trip of this run links. Held here only, never stored.
  */
 export function PlanTripLogSheet({
   plan,
   online,
   onClose,
   onSaved,
+  onReopen,
 }: {
   /** Null while closed. */
   plan: TripPlanView | null;
   online: boolean;
   onClose: () => void;
-  onSaved: (message: string, tone: "done") => void;
+  onSaved: (message: string, tone: "done", action?: ToastAction) => void;
+  /** Opens the sheet again, for the next outing. */
+  onReopen: () => void;
 }) {
   const styles = useStyles();
   const places = useMirrorPlaces();
@@ -47,10 +58,30 @@ export function PlanTripLogSheet({
     () => distinctTripTypes(trips.data ?? []),
     [trips.data],
   );
+  // The next outing, from "Log another outing"; `logged` is the places the
+  // run's trips so far link.
+  const [again, setAgain] = useState<{
+    prefill: TripPlanTripLogPrefill;
+    logged: string[];
+  } | null>(null);
   const prefill = useMemo(
-    () => (plan ? tripPlanTripLogPrefill(plan) : null),
-    [plan],
+    () => again?.prefill ?? (plan ? tripPlanTripLogPrefill(plan) : null),
+    [plan, again],
   );
+  // The trip API takes only the caller's own places, not a shared one.
+  const own = useMemo(
+    () => (places.data ?? []).filter((p) => p.syncRole === "owner"),
+    [places.data],
+  );
+  const planPlaces = useMemo(
+    () =>
+      plan ? tripPlanUnloggedPlaces(plan.places, own, again?.logged ?? []) : [],
+    [plan, own, again],
+  );
+  const close = () => {
+    setAgain(null);
+    onClose();
+  };
 
   // "saved": the places sheet is closing; the form opens once it has gone
   // (`onClosed`), as one modal can't open while another closes on Android.
@@ -60,20 +91,13 @@ export function PlanTripLogSheet({
   const [openedFor, setOpenedFor] = useState<string | null>(null);
   if (openKey !== openedFor) {
     setOpenedFor(openKey);
-    setStep(plan && plan.places.length > 0 ? "places" : "form");
+    setStep(planPlaces.length > 0 ? "places" : "form");
     setPicked([]);
   }
   const asking = plan !== null && step === "places";
-  // The trip API takes only the caller's own places, not a shared one.
   const matches = useMemo(
-    () =>
-      plan
-        ? tripPlanTripLogMatches(
-            plan.places,
-            (places.data ?? []).filter((p) => p.syncRole === "owner"),
-          )
-        : [],
-    [plan, places.data],
+    () => tripPlanTripLogMatches(planPlaces, own),
+    [planPlaces, own],
   );
   // Picks still in the plan, in its order (a refetch can take one away).
   const chosen = matches.filter((m) => picked.includes(m.place.id));
@@ -84,7 +108,7 @@ export function PlanTripLogSheet({
     <>
       <BottomSheet
         visible={asking}
-        onClose={onClose}
+        onClose={close}
         onClosed={() => setStep((was) => (was === "saved" ? "form" : was))}
         title={copy.tripLogPlaces}
         footer={
@@ -94,7 +118,7 @@ export function PlanTripLogSheet({
         {plan ? (
           <View style={styles.body}>
             <Text style={styles.muted}>
-              {tripPlanTripLogPlacesLine(matches.length, plan.places.length)}
+              {tripPlanTripLogPlacesLine(matches.length, planPlaces.length)}
             </Text>
             {matches.map(({ place }) => {
               const on = picked.includes(place.id);
@@ -127,8 +151,20 @@ export function PlanTripLogSheet({
         initialPlaces={initialPlaces}
         prefill={prefill}
         existingTypes={existingTypes}
-        onClose={onClose}
-        onSaved={(message) => onSaved(message, "done")}
+        onClose={close}
+        loggedAction={(trip) => {
+          const next = plan && tripPlanNextOuting(plan, trip);
+          if (!next) return undefined;
+          const logged = [...(again?.logged ?? []), ...trip.placeIds];
+          return {
+            label: copy.tripLogAnother,
+            onPress: () => {
+              setAgain({ prefill: next, logged });
+              onReopen();
+            },
+          };
+        }}
+        onSaved={(message, action) => onSaved(message, "done", action)}
       />
     </>
   );

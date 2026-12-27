@@ -25,6 +25,7 @@ import {
   defsForType,
   fieldValue,
   formatDateKey,
+  formatTripDates,
   formatFieldValue,
   isReservedFieldKey,
   mediaCategory,
@@ -1181,7 +1182,7 @@ function PlaceDetailPanel({
                   hue={tripTypeLook(primaryTripType(trip.types)).hue}
                 />
               }
-              title={formatDateKey(trip.date)}
+              title={formatTripDates(trip, formatDateKey)}
               subtitle={trip.notes ?? undefined}
               onOpen={() => onOpenTrip(trip.id)}
             />

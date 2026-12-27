@@ -22,3 +22,18 @@ export function tripPlanTripLogMatches<
     return mine ? [{ place, own: mine }] : [];
   });
 }
+
+/** The plan places the next outing is offered: those no trip logged in this
+ *  sequence links. `logged` is the caller's own places' ids. */
+export function tripPlanUnloggedPlaces(
+  places: readonly TripPlanPlace[],
+  own: Parameters<typeof tripPlanTripLogMatches>[1],
+  logged: readonly string[],
+): TripPlanPlace[] {
+  const done = new Set(
+    tripPlanTripLogMatches([...places], own)
+      .filter((match) => logged.includes(match.own.id))
+      .map((match) => match.place.id),
+  );
+  return places.filter((place) => !done.has(place.id));
+}

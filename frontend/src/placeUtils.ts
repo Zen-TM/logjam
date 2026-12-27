@@ -1180,6 +1180,7 @@ export function getTripLog(id: string): Promise<TTripLog> {
 
 export function createTripLog(data: {
   date: string;
+  endDate?: string | null;
   notes?: string | null;
   customFields?: Record<string, unknown>;
   // Ordered, max MAX_PLACES_PER_TRIP. Independent of displayName — both may be
@@ -1198,6 +1199,7 @@ export function updateTripLog(
   id: string,
   data: {
     date?: string;
+    endDate?: string | null;
     notes?: string | null;
     customFields?: Record<string, unknown>;
     // Replaces the full linked-place set when present.

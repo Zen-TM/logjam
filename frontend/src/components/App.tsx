@@ -165,6 +165,7 @@ import {
 import FriendInviteDialog from "./dialogs/FriendInviteDialog";
 import PlansPanel from "./plans/PlansPanel";
 import PlanDetailPanel from "./plans/PlanDetailPanel";
+import PlanTripLogPlacesDialog from "./plans/PlanTripLogPlacesDialog";
 import PlanInvitedPage from "./plans/PlanInvitedPage";
 import PlanInviteLinkDialog from "./plans/PlanInviteLinkDialog";
 import { planBounds, planPressed, type PlanViewed } from "./plans/plansModel";
@@ -194,6 +195,9 @@ import {
   TRIP_PLAN_PAGE,
   tripPlansBadgeCount,
   tripPlanTripLogPrefill,
+  tripPlanNextOuting,
+  tripPlanUnloggedPlaces,
+  type TripPlanTripLogPrefill,
   type TripPlanView,
   type TripPlanPageView,
   accountRegion,
@@ -300,9 +304,14 @@ function App() {
   // The plan whose page is open.
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   // "Start a trip log from this plan": the trip form, pre-filled.
-  const [tripLogPrefill, setTripLogPrefill] = useState<TripLogPrefill | null>(
-    null,
-  );
+  // `picked` null is the places step of "Log another outing"; `logged` is the
+  // places the sequence's trips so far link. Nothing here is stored.
+  const [planTripLog, setPlanTripLog] = useState<{
+    plan: TripPlanView;
+    prefill: TripPlanTripLogPrefill;
+    logged: string[];
+    picked: Pick<TripLogPrefill, "placeIds" | "placeTypeIds"> | null;
+  } | null>(null);
   // Which view the two-view pages open on — remembered for the session, so a
   // return to Logs lands where the user left it.
   const [logsView, setLogsView] = useStoredState<LogsView>(
@@ -2605,10 +2614,12 @@ function App() {
                       }}
                       onPlansChanged={refetchPlans}
                       onBlocked={refetchAfterBlock}
-                      onStartTripLog={(plan, places) =>
-                        setTripLogPrefill({
-                          ...tripPlanTripLogPrefill(plan),
-                          ...places,
+                      onStartTripLog={(plan, picked) =>
+                        setPlanTripLog({
+                          plan,
+                          prefill: tripPlanTripLogPrefill(plan),
+                          logged: [],
+                          picked,
                         })
                       }
                     />
@@ -3068,23 +3079,64 @@ function App() {
         )}
 
         {/* The trip form, opened from a plan's "Start a trip log". */}
-        {tripLogPrefill && (
+        {planTripLog?.picked && (
           <TripLogDialog
             open={!pickingCoords}
-            onClose={() => setTripLogPrefill(null)}
+            onClose={() => setPlanTripLog(null)}
             onSaved={() => {
-              setTripLogPrefill(null);
+              setPlanTripLog(null);
               refetchAfterTripWrite();
               refetchCurrentUser();
             }}
             places={places}
-            prefill={tripLogPrefill}
+            prefill={{ ...planTripLog.prefill, ...planTripLog.picked }}
+            loggedAction={(trip) => {
+              const { plan } = planTripLog;
+              const prefill = tripPlanNextOuting(plan, trip);
+              if (!prefill) return undefined;
+              const logged = [...planTripLog.logged, ...trip.placeIds];
+              const left = tripPlanUnloggedPlaces(plan.places, places, logged);
+              return {
+                label: TRIP_PLAN_PAGE.copy.tripLogAnother,
+                // Never over a form already open from the plan.
+                onPress: () =>
+                  setPlanTripLog(
+                    (open) =>
+                      open ?? {
+                        plan,
+                        prefill,
+                        logged,
+                        picked:
+                          left.length > 0
+                            ? null
+                            : { placeIds: [], placeTypeIds: [] },
+                      },
+                  ),
+              };
+            }}
             customFieldDefs={customFieldDefs}
             onCustomFieldDefsChange={setCustomFieldDefs}
             existingTripTypes={tripLogs.flatMap((trip) => trip.types)}
             onPickCoords={startPickingCoords}
             onPlaceCreated={refetch}
             mapView={mapBounds}
+          />
+        )}
+        {planTripLog && !planTripLog.picked && (
+          <PlanTripLogPlacesDialog
+            places={tripPlanUnloggedPlaces(
+              planTripLog.plan.places,
+              places,
+              planTripLog.logged,
+            )}
+            own={places}
+            onClose={() => setPlanTripLog(null)}
+            onDone={(placeIds, placeTypeIds) =>
+              setPlanTripLog({
+                ...planTripLog,
+                picked: { placeIds, placeTypeIds },
+              })
+            }
           />
         )}
 

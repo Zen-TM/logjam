@@ -14,7 +14,7 @@ import {
 
 import TripLogDialog, { type TripLogPrefill } from "./TripLogDialog";
 import { ToastProvider } from "../feedback/ToastProvider";
-import { deleteMedia } from "../../placeUtils";
+import { createTripLog, deleteMedia } from "../../placeUtils";
 import { ApiError } from "../../errors/ApiError";
 import type { TPlace, TTripLog } from "../../placeUtils";
 
@@ -22,6 +22,7 @@ vi.mock("../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../placeUtils")>()),
   getTripLog: vi.fn(async () => ({ media: [] })),
   deleteMedia: vi.fn(async () => {}),
+  createTripLog: vi.fn(async () => ({ id: "t-new" })),
 }));
 // The real one needs a file chooser: this one "uploads" (m1, m2, ...) on a
 // press, and reports a slow one on another.
@@ -327,5 +328,57 @@ describe("a trip log that creates its place inline", () => {
     expect(
       screen.getByLabelText(/^Position/).getAttribute("aria-invalid"),
     ).toBe("true");
+  });
+});
+
+describe("a new trip's date", () => {
+  const copy = TRIP_FORM.copy;
+  const open = (loggedAction?: () => undefined) =>
+    render(
+      <ToastProvider>
+        <TripLogDialog
+          open
+          onClose={() => {}}
+          onSaved={() => {}}
+          places={[]}
+          loggedAction={loggedAction}
+          customFieldDefs={[]}
+          onCustomFieldDefsChange={() => {}}
+          existingTripTypes={[]}
+        />
+      </ToastProvider>,
+    );
+
+  // Mutation: start `showEnd` true, or drop the help line; this goes red.
+  it("is one day, with the help line, until an end date is asked for", () => {
+    open();
+    expect(screen.getByText(copy.outingHint)).toBeTruthy();
+    expect(screen.queryByRole("group", { name: copy.dates })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: copy.addEndDate }));
+    expect(screen.getByRole("group", { name: copy.dates })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: copy.removeEndDate }));
+    expect(screen.queryByRole("group", { name: copy.dates })).toBeNull();
+    expect(screen.getByLabelText(new RegExp(copy.date))).toBeTruthy();
+  });
+
+  // Mutation: drop `endDate` from the createTripLog call, or from the
+  // loggedAction argument; this goes red.
+  it("saves the day picked as the end, and tells what follows", async () => {
+    const loggedAction = vi.fn(() => undefined);
+    open(loggedAction);
+    fireEvent.change(screen.getByLabelText(new RegExp(copy.date)), {
+      target: { value: "2026-03-14" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: copy.addEndDate }));
+    fireEvent.click(screen.getByRole("button", { name: /15 March 2026/ }));
+    fireEvent.click(screen.getByRole("button", { name: copy.addSubmit }));
+    await waitFor(() => expect(createTripLog).toHaveBeenCalled());
+    expect(vi.mocked(createTripLog).mock.calls[0][0]).toMatchObject({
+      date: "2026-03-14",
+      endDate: "2026-03-15",
+    });
+    expect(loggedAction).toHaveBeenCalledWith(
+      expect.objectContaining({ endDate: "2026-03-15" }),
+    );
   });
 });

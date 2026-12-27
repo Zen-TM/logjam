@@ -54,6 +54,7 @@ HTMLDialogElement.prototype.close = function () {
 //    the id-arrives and id-changes tests in (c) go red.
 const FORM: TripDraftForm = {
   date: "2026-07-14",
+  endDate: "",
   notes: "Cold swims, one hang re-rigged.",
   selectedPlaceIds: [],
   displayNameInput: "",

@@ -155,6 +155,7 @@ export const SYNC_TABLES: readonly TableSchema[] = [
     columns: {
       id: "TEXT PRIMARY KEY",
       date: "TEXT NOT NULL",
+      end_date: "TEXT",
       display_name: "TEXT",
       types_json: "TEXT",
       notes: "TEXT",

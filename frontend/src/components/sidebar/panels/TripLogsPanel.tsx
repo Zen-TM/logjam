@@ -14,7 +14,7 @@ import {
   dateRangeLabel,
   distinctTripTypes,
   filterTrips,
-  formatTripDate,
+  formatTripDates,
   groupTripsByYear,
   hasActiveTripFilter,
   NO_TYPE_FILTER_VALUE,
@@ -539,7 +539,7 @@ function TripLogsPanel({
         key={trip.id}
         title={title}
         subtitle={[
-          formatTripDate(trip.date),
+          formatTripDates(trip),
           trip.places.length > 1
             ? plural(trip.places.length, "# place", "# places")
             : null,

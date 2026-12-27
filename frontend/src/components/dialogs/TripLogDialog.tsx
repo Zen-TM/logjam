@@ -34,6 +34,9 @@ import {
   todayDateKey,
   gpxEnds,
   tripPrefillFromTrack,
+  tripEndDateToSave,
+  TRIP_PLAN_PAGE,
+  type ToastAction,
   TRIP_PAGE,
   TRIP_TYPE_SUGGESTIONS,
   TRIP_NEAR_TRACK_LABEL,
@@ -83,6 +86,7 @@ import {
 import { tripTypeOptions } from "../sidebar/panels/tripTypeIcon";
 import {
   Button,
+  DateRangeField,
   ChipPicker,
   Dialog,
   IconButton,
@@ -142,6 +146,7 @@ export type TripLogTrack = {
   /** The file's own name, extension included: the API pins the format on it. */
   filename: string;
   startedAt: string | null;
+  endedAt: string | null;
   /** The track's place, if it is on one the user owns. */
   placeId: string | null;
 };
@@ -153,6 +158,14 @@ export type TripLogPrefill = ReturnType<typeof tripPlanTripLogPrefill> & {
   placeIds: string[];
   /** Their types, which a canyon's tag needs before the list has them. */
   placeTypeIds: string[];
+};
+
+/** A trip just logged, for what a shortcut offers next. */
+export type LoggedTrip = {
+  date: string;
+  endDate: string | null;
+  types: string[];
+  placeIds: string[];
 };
 
 /**
@@ -172,6 +185,7 @@ function TripLogDialog({
   defaultPlaceId = null,
   fromTrack = null,
   prefill = null,
+  loggedAction,
   tripLog,
   customFieldDefs,
   onCustomFieldDefsChange,
@@ -194,6 +208,8 @@ function TripLogDialog({
   // Create-mode only: a shortcut's values, as "Start a trip log from this
   // plan" hands them over (shared/DESIGN.md §10: it opens the real form).
   prefill?: TripLogPrefill | null;
+  /** What the "Trip logged." toast offers. Create-mode only. */
+  loggedAction?: (trip: LoggedTrip) => ToastAction | undefined;
   tripLog?: TTripLog;
   customFieldDefs: ScopedCustomFieldDef[];
   onCustomFieldDefsChange: (defs: ScopedCustomFieldDef[]) => void;
@@ -214,6 +230,10 @@ function TripLogDialog({
   const toast = useToast();
   const formId = useId();
   const [date, setDate] = useState(todayDateKey());
+  // "" for a one-day trip. `showEnd` is the range calendar standing in for the
+  // one date box, which may hold no end yet.
+  const [endDate, setEndDate] = useState("");
+  const [showEnd, setShowEnd] = useState(false);
   const [notes, setNotes] = useState("");
   // Ordered ids of selected existing places — order is meaningful (drives the
   // derived title).
@@ -438,6 +458,7 @@ function TripLogDialog({
   function populateForm({ unitsOnly = false } = {}) {
     setSeededUnits(displayUnits());
     let initialDate: string;
+    let initialEndDate: string;
     let initialNotes: string;
     let initialSelectedPlaceIds: string[];
     let initialDisplayNameInput: string;
@@ -445,6 +466,7 @@ function TripLogDialog({
     let initialFieldValues: Record<string, string>;
     if (tripLog) {
       initialDate = tripLog.date.split("T")[0];
+      initialEndDate = tripLog.endDate?.split("T")[0] ?? "";
       initialNotes = tripLog.notes ?? "";
       initialSelectedPlaceIds = tripLog.places.map((c) => c.id);
       initialDisplayNameInput = tripLog.displayName ?? "";
@@ -470,6 +492,7 @@ function TripLogDialog({
         ? tripPrefillFromTrack(fromTrack)
         : null;
       initialDate = prefill?.date ?? fromTrackPrefill?.date ?? todayDateKey();
+      initialEndDate = fromTrackPrefill?.endDate ?? "";
       initialNotes = prefill?.notes ?? "";
       initialSelectedPlaceIds = prefill
         ? prefill.placeIds
@@ -492,6 +515,8 @@ function TripLogDialog({
       initialFieldValues = {};
     }
     setDate(initialDate);
+    setEndDate(initialEndDate);
+    setShowEnd(initialEndDate !== "");
     setNotes(initialNotes);
     setSelectedPlaceIds(initialSelectedPlaceIds);
     setDisplayNameInput(initialDisplayNameInput);
@@ -512,6 +537,7 @@ function TripLogDialog({
     setTypesError(null);
     const initialFingerprint = tripFormFingerprint({
       date: initialDate,
+      endDate: initialEndDate,
       notes: initialNotes,
       selectedPlaceIds: initialSelectedPlaceIds,
       displayNameInput: initialDisplayNameInput,
@@ -568,6 +594,7 @@ function TripLogDialog({
   const currentForm: TripDraftForm = useMemo(
     () => ({
       date,
+      endDate,
       notes,
       selectedPlaceIds,
       displayNameInput,
@@ -577,6 +604,7 @@ function TripLogDialog({
     }),
     [
       date,
+      endDate,
       notes,
       selectedPlaceIds,
       displayNameInput,
@@ -657,6 +685,8 @@ function TripLogDialog({
     if (!restorableDraft) return;
     const { form } = restorableDraft;
     setDate(form.date);
+    setEndDate(form.endDate);
+    setShowEnd(form.endDate !== "");
     setNotes(form.notes);
     setSelectedPlaceIds(form.selectedPlaceIds);
     setDisplayNameInput(form.displayNameInput);
@@ -743,6 +773,7 @@ function TripLogDialog({
     // valid (derives "Untitled trip" until the user fills in either).
     const promise = createTripLog({
       date,
+      endDate: tripEndDateToSave(date, endDate),
       notes: notes || null,
       customFields,
       placeIds: selectedPlaceIds,
@@ -1109,6 +1140,7 @@ function TripLogDialog({
       if (tripLog) {
         saved = await updateTripLog(tripLog.id, {
           date,
+          endDate: tripEndDateToSave(date, endDate),
           notes: notes || null,
           customFields,
           placeIds,
@@ -1119,6 +1151,7 @@ function TripLogDialog({
         // A draft was already created to hold uploaded files — persist the form.
         saved = await updateTripLog(draftTripId, {
           date,
+          endDate: tripEndDateToSave(date, endDate),
           notes: notes || null,
           customFields,
           placeIds,
@@ -1128,6 +1161,7 @@ function TripLogDialog({
       } else {
         await createTripLog({
           date,
+          endDate: tripEndDateToSave(date, endDate),
           notes: notes || null,
           customFields,
           placeIds,
@@ -1141,7 +1175,17 @@ function TripLogDialog({
       // draft that this save says nothing about.
       if (!tripLog) clearTripDraft();
       onSaved(saved);
-      toast.done(tripLog ? TRIP_FORM.copy.saved : TRIP_FORM.copy.logged);
+      if (tripLog) toast.done(TRIP_FORM.copy.saved);
+      else
+        toast.done(
+          TRIP_FORM.copy.logged,
+          loggedAction?.({
+            date,
+            endDate: tripEndDateToSave(date, endDate),
+            types,
+            placeIds,
+          }),
+        );
       onClose();
     } catch (err) {
       console.error(err);
@@ -1202,20 +1246,60 @@ function TripLogDialog({
   const sections: Record<SectionKeysOn<typeof TRIP_FORM, "web">, ReactNode> = {
     date: (
       <>
-        <TextField
-          data-autofocus={focusDateOnOpen || undefined}
-          label={TRIP_FORM.copy.date}
-          type="date"
-          required
-          requiredMark
-          reserveError
-          value={date}
-          onChange={(event) => setDate(event.target.value)}
-          error={showFieldErrors && !date ? TRIP_FORM.copy.dateMissing : null}
-          // Non-blocking — a future date is allowed (trip planning), it is
-          // only flagged so an accidental typo doesn't pass unnoticed.
-          hint={isFutureDate(date) ? TRIP_FORM.copy.futureDate : undefined}
-        />
+        {showEnd ? (
+          <DateRangeField
+            label={TRIP_FORM.copy.dates}
+            start={date || null}
+            end={endDate || null}
+            onChange={(start, end) => {
+              // Its clear button is "Remove end date": the trip keeps its day.
+              if (start) setDate(start);
+              else setShowEnd(false);
+              setEndDate(end ?? "");
+            }}
+            hint={
+              isFutureDate(endDate || date)
+                ? TRIP_FORM.copy.futureDate
+                : undefined
+            }
+            labels={{
+              none: TRIP_FORM.copy.dateMissing,
+              clear: TRIP_FORM.copy.removeEndDate,
+              prevMonth: TRIP_PLAN_PAGE.copy.datesPrevMonth,
+              nextMonth: TRIP_PLAN_PAGE.copy.datesNextMonth,
+            }}
+          />
+        ) : (
+          <>
+            <TextField
+              data-autofocus={focusDateOnOpen || undefined}
+              label={TRIP_FORM.copy.date}
+              type="date"
+              required
+              requiredMark
+              reserveError
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+              error={
+                showFieldErrors && !date ? TRIP_FORM.copy.dateMissing : null
+              }
+              // Non-blocking — a future date is allowed (trip planning), it is
+              // only flagged so an accidental typo doesn't pass unnoticed.
+              hint={isFutureDate(date) ? TRIP_FORM.copy.futureDate : undefined}
+            />
+            <Button
+              compact
+              icon="add"
+              className={classes.endDate}
+              onClick={() => setShowEnd(true)}
+            >
+              {TRIP_FORM.copy.addEndDate}
+            </Button>
+          </>
+        )}
+        {!tripLog && (
+          <p className={classes.muted}>{TRIP_FORM.copy.outingHint}</p>
+        )}
       </>
     ),
     places: (

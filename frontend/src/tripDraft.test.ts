@@ -21,6 +21,7 @@ const BOB = "user-bob";
 function form(overrides: Partial<TripDraftForm> = {}): TripDraftForm {
   return {
     date: "2026-07-14",
+    endDate: "",
     notes: "Cold swims, one hang re-rigged.",
     selectedPlaceIds: ["place-1"],
     displayNameInput: "",
@@ -42,6 +43,7 @@ describe("tripFormFingerprint", () => {
     // into the fingerprint an untouched form would read as dirty.
     const a: TripDraftForm = {
       date: "2026-07-14",
+      endDate: "",
       notes: "n",
       selectedPlaceIds: [],
       displayNameInput: "",
@@ -57,6 +59,7 @@ describe("tripFormFingerprint", () => {
       selectedPlaceIds: [],
       notes: "n",
       date: "2026-07-14",
+      endDate: "",
     } as TripDraftForm;
     expect(tripFormFingerprint(a)).toBe(tripFormFingerprint(b));
   });
@@ -354,5 +357,22 @@ describe("a draft typed in other units", () => {
     expect(
       readTripDraft(ALICE, NOW)!.form.fieldValues.longest_abseil,
     ).toBeUndefined();
+  });
+});
+
+describe("a draft's end date", () => {
+  // Mutation: leave `endDate` out of tripFormFingerprint, or default it to ""
+  // whatever the record holds; this goes red.
+  it("is kept, and a draft from before there was one still restores", () => {
+    const written = serializeTripDraft(
+      ALICE,
+      form({ endDate: "2026-07-15" }),
+      NOW,
+    );
+    if (written.status !== "ok") throw new Error("not serialised");
+    expect(parseTripDraft(written.raw, NOW)?.form.endDate).toBe("2026-07-15");
+    const old = JSON.parse(written.raw);
+    delete old.form.endDate;
+    expect(parseTripDraft(JSON.stringify(old), NOW)?.form.endDate).toBe("");
   });
 });

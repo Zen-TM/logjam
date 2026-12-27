@@ -61,6 +61,7 @@ describe("Log a trip from a recording", () => {
               mediaId: "rec-1",
               filename: "descent.gpx",
               startedAt: null,
+              endedAt: null,
               placeId: null,
             }}
           />
