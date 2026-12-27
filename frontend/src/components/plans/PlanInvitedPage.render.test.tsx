@@ -142,9 +142,14 @@ describe("a username invite's page", () => {
     expect(screen.getByText(TRIP_PLAN_PREVIEW.copy.writeUpEmpty)).toBeTruthy();
   });
 
-  // Mutation: block on the first press, or block someone other than whoever
-  // sent the invite.
-  it("blocks the inviter, asking first", async () => {
+  // Mutation: block on the first press; block someone other than whoever sent
+  // the invite; or drop the leavePlan, and an inviter who has since left the
+  // plan is blocked while their invite stays.
+  it("blocks the inviter and ends the invite, asking first", async () => {
+    // The block already dropped it: a 404 is not a failure.
+    vi.mocked(leavePlan)
+      .mockReset()
+      .mockRejectedValue(new ApiError(404, "/plans/p1/members/me", "DELETE"));
     vi.mocked(getInvitedPreview).mockResolvedValue({
       id: "p1",
       name: "Wollangambe trip",
@@ -173,5 +178,6 @@ describe("a username invite's page", () => {
     fireEvent.click(buttons[buttons.length - 1]);
     await vi.waitFor(() => expect(onBlocked).toHaveBeenCalled());
     expect(blockUser).toHaveBeenCalledWith("u1");
+    expect(leavePlan).toHaveBeenCalledWith("p1");
   });
 });

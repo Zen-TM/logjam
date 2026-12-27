@@ -189,6 +189,12 @@ export function PlanPreview({
     setError(null);
     try {
       await blockUser(person.id);
+      // The block drops the invite only while the inviter is still in the
+      // plan; one who has left it leaves the invite standing.
+      await leavePlan(planId).catch((err: unknown) => {
+        if (!(err instanceof ApiError && err.status === 404))
+          console.error(err);
+      });
       // Their shared places leave this phone on the pull.
       void requestSync().catch(console.error);
       await pollPlans().catch(console.error);

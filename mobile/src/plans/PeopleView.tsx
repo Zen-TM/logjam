@@ -53,7 +53,7 @@ import {
 } from "../ui";
 import { InviteSheet } from "./InviteSheet";
 import { approveMember, removeMember, setMemberRole } from "./plansApi";
-import { afterPlanWrite } from "./plansCache";
+import { afterPlanWrite, fetchPlan, pollPlans } from "./plansCache";
 
 const copy = TRIP_PLAN_PAGE.copy;
 const OFFLINE = unavailableReasonText("needs-connection");
@@ -77,8 +77,8 @@ export function PeopleView({
   online: boolean;
   onInfo: (message: string) => void;
   onError: (message: string) => void;
-  /** A block that takes the caller out of the plan is under way (true) or
-   *  failed (false): the page keeps drawing the plan while it goes. */
+  /** A block that may take the caller out of the plan is under way (true), or
+   *  did not (false): the page keeps drawing the plan while it goes. */
   onLeaving: (leaving: boolean) => void;
   /** That block went through: the plan's page must go, saying so. */
   onGone: (message: string) => void;
@@ -157,17 +157,29 @@ export function PeopleView({
   const block = async (member: TripPlanMemberView) => {
     const { id, username } = member.user;
     if (!(await confirm(blockConfirm(username)))) return;
-    const leaves = planBlockLeaves(plan, member);
     setBusyId(id);
-    if (leaves) onLeaving(true);
+    onLeaving(true);
     try {
       await blockUser(id);
       // Their shared places leave this phone on the pull.
       void requestSync().catch(console.error);
-      await afterPlanWrite(plan.id, leaves).catch(console.error);
-      (leaves ? onGone : onInfo)(blockedMessage(username));
+      // The API says whether the caller is out, not this copy of the plan: it
+      // can be days old, and dropping the plan drops its downloaded files.
+      const left = await fetchPlan(plan.id).then(
+        () => false,
+        (err: unknown) =>
+          err instanceof ApiError && err.status === 404
+            ? true
+            : planBlockLeaves(plan, member),
+      );
+      if (left) await afterPlanWrite(plan.id, true).catch(console.error);
+      else {
+        onLeaving(false);
+        void pollPlans().catch(console.error);
+      }
+      (left ? onGone : onInfo)(blockedMessage(username));
     } catch (err) {
-      if (leaves) onLeaving(false);
+      onLeaving(false);
       onError(messageFromError(err, BLOCK.failed));
     } finally {
       setBusyId(null);

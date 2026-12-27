@@ -112,6 +112,12 @@ export default function PlanInvitedPage({
     setBusy(true);
     try {
       await blockUser(person.id);
+      // The block drops the invite only while the inviter is still in the
+      // plan; one who has left it leaves the invite standing.
+      await leavePlan(planId).catch((err: unknown) => {
+        if (!(err instanceof ApiError && err.status === 404))
+          console.error(err);
+      });
       toast.done(blockedMessage(person.username));
       onBlocked();
     } catch (err) {
