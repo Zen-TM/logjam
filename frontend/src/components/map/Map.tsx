@@ -236,6 +236,7 @@ import {
 import { fetchTrackGeoJSON, trackGeoCacheKey } from "../media/trackGeo";
 import { useToast } from "../feedback/ToastProvider";
 import { moveTerrainIntoBasemap, stackTopoLayers } from "./layerOrder";
+import { lockRotationWhilePinching } from "./pinchRotateLock";
 import { coverageLayerSpec } from "./coverageLayers";
 import { pmtilesProtocol } from "./pmtilesProtocol";
 import { placeWindArrows, weatherFieldLayerSpec } from "./weatherLayers";
@@ -1172,6 +1173,8 @@ function Map({
         return nsw ? { url: nsw } : undefined;
       },
     });
+
+    lockRotationWhilePinching(map);
 
     // Zoom, compass and locate are MapChrome's buttons over the map, driving it
     // through its public API; MapLibre's NavigationControl is not added.

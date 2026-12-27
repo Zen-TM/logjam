@@ -1,9 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useIsMobile } from "./useIsMobile";
+import { PHONE_LANDSCAPE, useIsMobile } from "./useIsMobile";
 
 // A phone's viewport, and whether it is printing, as matchMedia reports them.
-let state = { narrow: true, print: false };
+let state = { narrow: true, print: false, sideways: false };
 const listeners = new Set<() => void>();
 const set = (next: Partial<typeof state>) =>
   act(() => {
@@ -13,7 +13,8 @@ const set = (next: Partial<typeof state>) =>
 
 vi.stubGlobal("matchMedia", (query: string) => ({
   get matches() {
-    return query === "print" ? state.print : state.narrow;
+    if (!query.startsWith("print")) return state.narrow;
+    return state.print || (state.sideways && query.includes(PHONE_LANDSCAPE));
   },
   addEventListener: (_: string, listener: () => void) =>
     listeners.add(listener),
@@ -22,7 +23,7 @@ vi.stubGlobal("matchMedia", (query: string) => ({
 }));
 
 afterEach(() => {
-  state = { narrow: true, print: false };
+  state = { narrow: true, print: false, sideways: false };
 });
 
 describe("useIsMobile", () => {
@@ -35,5 +36,15 @@ describe("useIsMobile", () => {
     expect(result.current).toBe(true);
     set({ print: false });
     expect(result.current).toBe(false);
+  });
+
+  // Mutation: hold for "print" alone, and turning a phone sideways and back
+  // remounts the page under the notice, dropping a half-typed form.
+  it("keeps a phone's answer while it is held sideways", () => {
+    const { result } = renderHook(() => useIsMobile());
+    set({ sideways: true, narrow: false });
+    expect(result.current).toBe(true);
+    set({ sideways: false, narrow: true });
+    expect(result.current).toBe(true);
   });
 });

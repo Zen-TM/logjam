@@ -71,6 +71,8 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   goes back to More (`hasNoCloseOnPhone`, `PanelBackContext`).
   One breakpoint: `useIsMobile()` for behaviour, `@media` for layout. A narrow
   branch changes the furniture, never a thing's landmark, name, roles or keys.
+- **A phone is portrait only.** Held sideways, `PortraitNotice` stands in for
+  the page, which stays mounted; never lay a page out for it.
 - **Chrome over the map is placed from `--map-inset-left`** (CSS, from
   `data-panel-open` and `data-sheet-open`). Never pass a width from JS.
 - **An armed map tool is a page in the panel**, never a card over the map.

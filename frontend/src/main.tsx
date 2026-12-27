@@ -7,6 +7,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./components/App.tsx";
+import { PortraitNotice } from "./components/PortraitNotice";
 import { ThemePreferencesProvider } from "./themePreferences";
 import { ToastProvider } from "./components/feedback/ToastProvider";
 import { RootErrorBoundary } from "./components/feedback/RootErrorBoundary";
@@ -29,6 +30,7 @@ if (root && !reconcileLanguage())
         <ThemePreferencesProvider>
           <ToastProvider>
             <App />
+            <PortraitNotice />
           </ToastProvider>
         </ThemePreferencesProvider>
       </RootErrorBoundary>
