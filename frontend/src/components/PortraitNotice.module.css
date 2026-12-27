@@ -1,0 +1,20 @@
+.notice {
+  composes: paragraph from "../textRoles.generated.module.css";
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: var(--space-3);
+  text-align: center;
+  color: var(--color-text);
+}
+
+/* Hidden, not covered: an open dialog or popover is in the top layer, over any
+   z-index. `!important` and the `*` because some descendants set their own
+   visibility. */
+body:has(> .notice) > :not(.notice),
+body:has(> .notice) > :not(.notice) * {
+  visibility: hidden !important;
+}

@@ -527,6 +527,10 @@ export const DATA_LITERALS: Readonly<
   "frontend/src/ui/Row.tsx": {
     "noopener noreferrer": "the rel of a link that opens a tab",
   },
+  "frontend/src/useIsMobile.ts": {
+    "(orientation: landscape) and (max-height: 500px) and (min-width: 500px) and (pointer: coarse)":
+      "a media query",
+  },
   "mobile/src/geopdf/geoPdfImportsDb.ts": {
     "west = ?, south = ?, east = ?, north = ?": SQL_TEXT,
   },
