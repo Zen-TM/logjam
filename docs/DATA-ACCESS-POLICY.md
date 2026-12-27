@@ -63,7 +63,7 @@ mode" screen. All operator access happens at the AWS/infrastructure layer, which
 is exactly why the controls below live in infrastructure, not in application
 code.
 
-Besides what I type, two things read the data on my behalf:
+Besides what I type, one thing reads the data on my behalf:
 
 - **A daily restore drill.** Each morning a short-lived task restores the
   latest backup onto its own scratch disk to prove the backup works, reads every
@@ -73,6 +73,7 @@ Besides what I type, two things read the data on my behalf:
   and its own log. That log lists table names, never values, and goes to an
   ordinary log group kept for 14 days, not the write-once bucket. The task's
   start and its reads of the backups are in the audit trail.
+
 This is **not** end-to-end encryption. Your data is encrypted in transit, but I
 hold the keys the application uses. Losing your password does **not** mean your
 data is unrecoverable to me — Logjam is not a zero-knowledge system.

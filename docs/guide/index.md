@@ -2,20 +2,18 @@
 
 Logjam is a private map and record for canyoning and other off-track trips in New South Wales. It keeps your places, trips, routes and plans.
 
+It comes in two parts that share one account, so what you save in one turns up in the other:
+
+- **Logjam Web** is the website. Use it at home to plan and tidy up: import lists, draw routes, make maps. It needs a connection.
+- **Logjam GPS** is the Android app. Take it with you to see where you are, drop markers, record your track and log the trip. It keeps your places and trips on the phone, so it works with no signal.
+
+Most people use both. You can start with either.
+
 Plenty of canyons are left unpublished on purpose, so nothing you save is public. Nobody else sees a place unless you [share it](sharing.md) with them or add it to a [plan](plans.md) they're in. The [privacy policy](/privacy.html) has the detail.
-
-## Which one do I use?
-
-Both, usually. They share one account, so what you save in one turns up in the other.
-
-- **Logjam Web** runs in a browser. It's for planning and tidying up at home: importing lists, drawing routes, making maps. It needs a connection.
-- **Logjam GPS** runs on your phone. Take it with you to drop markers, record your track and log the trip.
-
-Logjam GPS keeps your places and trips on the phone, so you can read them, add to them and record tracks with no signal. Changes upload when you're back in range. Sharing and plan changes need a connection. Before a trip, read [Offline use](offline.md), because maps have to be saved first.
 
 ## Make an account
 
-In either one, press **Create an account** and fill in the form. You need to be 18 or older. Your username is what other people see. We email you a code to finish, so check your spam folder if it's slow.
+On Logjam Web or Logjam GPS, press **Create an account** and fill in the form. You need to be 18 or older. Your username is what other people see. We email you a code to finish, so check your spam folder if it's slow.
 
 ### Without an account
 
@@ -48,4 +46,4 @@ To do something at a spot on the map, press it. A panel shows its coordinates, g
 
 - [Places](places.md): add your first canyon.
 - [Importing](importing.md): bring in what you already have.
-- [Offline use](offline.md): get your phone ready for no signal.
+- [Offline use](offline.md): get your phone ready for no signal. Do this before a trip, because maps have to be saved first.

@@ -32,6 +32,8 @@ const inDir = (dir, pattern) =>
     .sort()
     .map((name) => `${dir}/${name}`);
 
+const POLICIES_TITLE = t`Policies`;
+
 /** The sidebar, in order. A page is listed here or it is not built. */
 export const SECTIONS = [
   {
@@ -49,6 +51,10 @@ export const SECTIONS = [
     ],
   },
   {
+    title: POLICIES_TITLE,
+    pages: ["docs/DATA-ACCESS-POLICY.md", "SECURITY.md", "CODE_OF_CONDUCT.md"],
+  },
+  {
     title: t`Developers`,
     pages: [
       "README.md",
@@ -60,16 +66,16 @@ export const SECTIONS = [
       "mobile/DESIGN.md",
       "topo/README.md",
       "infra/terraform/README.md",
-      "SECURITY.md",
-      "CODE_OF_CONDUCT.md",
     ],
   },
   {
     title: t`Operations`,
     pages: [
       "docs/incident-response.md",
-      "docs/DATA-ACCESS-POLICY.md",
-      ...inDir("docs/operations", /\.md$/),
+      // A one-off, not an operation anyone repeats.
+      ...inDir("docs/operations", /\.md$/).filter(
+        (path) => !path.endsWith("purge-legacy-topo-jobs.md"),
+      ),
     ],
   },
   {
@@ -84,15 +90,21 @@ export const SECTIONS = [
 ];
 
 /** A sidebar label where a page's own title would not say what it is. */
-const LABELS = { "README.md": t`Overview` };
+const LABELS = {
+  "README.md": t`Overview`,
+  "docs/DATA-ACCESS-POLICY.md": t`Who can access your data`,
+};
 
-/** Linked from the sidebar, served by Logjam Web outside the docs. */
-const POLICIES = [
+/** First under Policies, served by Logjam Web outside the docs. */
+const LEGAL_PAGES = [
   { title: t`Privacy`, href: "/privacy.html" },
   { title: t`Terms`, href: "/tos.html" },
 ];
 
-/** A page's file under docs/: the guide at the top, the rest under dev/. */
+const POLICY_SECTION = SECTIONS.find((s) => s.title === POLICIES_TITLE);
+
+/** A page's file under docs/: the guide at the top, a policy under policies/,
+ *  the rest under dev/. */
 export function outputPath(source) {
   if (source.startsWith("docs/guide/"))
     return source.slice("docs/guide/".length).replace(/\.md$/, ".html");
@@ -101,7 +113,8 @@ export function outputPath(source) {
     .replace(/\.md$/, "")
     .replaceAll("/", "-")
     .toLowerCase();
-  return `dev/${slug}.html`;
+  const folder = POLICY_SECTION.pages.includes(source) ? "policies" : "dev";
+  return `${folder}/${slug}.html`;
 }
 
 /** GitHub's heading anchors, so a link written for GitHub lands here too. */
@@ -199,12 +212,13 @@ function sidebar(current) {
           `<a href="/docs/${outputPath(p)}"${p === current ? ' aria-current="page"' : ""}>${escapeHtml(LABELS[p] ?? titles.get(p))}</a>`,
       )
       .join("");
-    return `<details${open ? " open" : ""}><summary>${title}</summary>${links}</details>`;
+    const legal =
+      title === POLICIES_TITLE
+        ? LEGAL_PAGES.map((p) => `<a href="${p.href}">${p.title}</a>`).join("")
+        : "";
+    return `<details${open ? " open" : ""}><summary>${title}</summary>${legal}${links}</details>`;
   };
-  const policies = POLICIES.map(
-    (p) => `<a href="${p.href}">${p.title}</a>`,
-  ).join("");
-  return `${SECTIONS.map(group).join("")}<details><summary>${t`Policies`}</summary>${policies}</details>`;
+  return SECTIONS.map(group).join("");
 }
 
 // Every page refuses inline script, so its own script is docs.js (copied in
