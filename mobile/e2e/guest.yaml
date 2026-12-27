@@ -5,6 +5,7 @@
 # in front of the sign-in button, so this flow needs no credentials and no network
 # beyond Metro. It does need a CLEAN app state — `adb shell pm clear
 # earth.logjam.gps.dev` first, or the stored entry choice skips the chooser.
+# Then grant location (README.md), which the clear revokes.
 #
 # What it proves: a guest gets into the app, can create a place that lands in
 # local SQLite, and sees account-backed features disabled with the reason rather

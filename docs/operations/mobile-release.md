@@ -174,7 +174,7 @@ needs: [`mobile/e2e/README.md`](../../mobile/e2e/README.md).
 |---|---|---|
 | `browse.yaml` | `fake` | the signed-in shell: tabs, place list from the API, place detail, inbox, account |
 | `map.yaml` | `fake` | map tab, layers picker, the vector basemap and its attribution, locate-me |
-| `guest.yaml` | `oidc`, after `adb shell pm clear earth.logjam.gps.dev` | the entry chooser, a guest's local place, account features shown disabled |
+| `guest.yaml` | `oidc`, after `adb shell pm clear earth.logjam.gps.dev` and granting location (`mobile/e2e/README.md`) | the entry chooser, a guest's local place, account features shown disabled |
 | `signin.yaml` | `oidc`, with the test Cognito user, run as `e2e/signin.sh` | real password sign-in on the landing screen to the shell |
 
 A flow that fails is not retried until it passes: find out why. A flow broken
