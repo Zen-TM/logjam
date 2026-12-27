@@ -69,6 +69,11 @@ import {
   serializeTrip,
   tripPlacesInclude,
 } from "./tripLogsGlobal";
+import {
+  parseTripDate,
+  parseTripEndDate,
+  resolveTripEndDate,
+} from "../lib/tripDates";
 import { placePayloadRefusal, validatePlaceTextFields } from "./places";
 import { strandValuesOnTypeChange } from "../lib/placeCopy";
 import { serializeSharedPlace } from "../lib/placeVisibility";
@@ -773,6 +778,7 @@ export const PLACE_FIELDS = new Set([
 ]);
 const TRIP_FIELDS = new Set([
   "date",
+  "endDate",
   "displayName",
   "types",
   "notes",
@@ -905,26 +911,6 @@ export function parsePushOp(raw: unknown, index: number): PushOp {
 // flush engine runs the same closure). Re-exported so existing imports and
 // the unit suite keep working.
 export const opDependencies = pushOpDependencies;
-
-/**
- * A trip's `date` is a DATE, stored as UTC midnight — `tripFilter`'s
- * whole-day comparisons depend on it. The push path accepted any parseable
- * string, so a client sending an instant stored a trip with a nonzero time
- * that its own day's `dateTo` filter then excluded. Normalize at the boundary
- * rather than trusting the client to.
- */
-function tripDateFromPush(value: unknown): Date {
-  const parsed = new Date(value as string);
-  if (Number.isNaN(parsed.getTime()))
-    throw new AppError(400, say`The date on this trip isn't a real date.`);
-  return new Date(
-    Date.UTC(
-      parsed.getUTCFullYear(),
-      parsed.getUTCMonth(),
-      parsed.getUTCDate(),
-    ),
-  );
-}
 
 /**
  * A create op is replay-safe by "does this row exist?" — but a replay that
@@ -1139,11 +1125,17 @@ async function applyTripOp(userId: string, op: PushOp): Promise<PushOpResult> {
       parseTripTypes(fields.types) ?? [],
       linksCanyon(await placeTypeIdsOf(resolvedPlaceIds)),
     );
+    const date = parseTripDate(fields.date);
     const trip = await prisma.tripLog.create({
       data: {
         id: op.id,
         userId,
-        date: tripDateFromPush(fields.date),
+        date,
+        endDate: resolveTripEndDate(
+          null,
+          date,
+          parseTripEndDate(fields.endDate),
+        ),
         displayName: trimmedDisplayName,
         types: parsedTypes,
         notes: (fields.notes as string | null | undefined) ?? null,
@@ -1191,8 +1183,18 @@ async function applyTripOp(userId: string, op: PushOp): Promise<PushOpResult> {
       storedPlaceTypeIds: trip.places.map((link) => link.place.placeTypeId),
     });
 
+  const date =
+    fields.date !== undefined ? parseTripDate(fields.date) : undefined;
+  const parsedEndDate = parseTripEndDate(fields.endDate);
+  // Checked against the row as it will be, not the op alone.
+  const endDate =
+    date !== undefined || parsedEndDate !== undefined
+      ? resolveTripEndDate(trip, date ?? trip.date, parsedEndDate)
+      : undefined;
+
   const currentForConflicts: Record<string, unknown> = {
     date: trip.date.toISOString(),
+    endDate: trip.endDate?.toISOString() ?? null,
     displayName: trip.displayName,
     types: trip.types,
     notes: trip.notes,
@@ -1208,6 +1210,11 @@ async function applyTripOp(userId: string, op: PushOp): Promise<PushOpResult> {
     ...(fields.date !== undefined && {
       date: new Date(fields.date as string).toISOString(),
     }),
+    // Only when the op names it: an end moved along with the first day is not
+    // a field a build without `endDate` could show or put back.
+    ...(fields.endDate !== undefined && {
+      endDate: endDate?.toISOString() ?? null,
+    }),
     ...(fields.types !== undefined && { types: effectiveTypes }),
   };
   const conflicts = conflictReceipts(
@@ -1220,7 +1227,8 @@ async function applyTripOp(userId: string, op: PushOp): Promise<PushOpResult> {
   const updated = await prisma.tripLog.update({
     where: { id: op.id },
     data: {
-      ...(fields.date !== undefined && { date: tripDateFromPush(fields.date) }),
+      ...(date !== undefined && { date }),
+      ...(endDate !== undefined && { endDate }),
       ...(fields.notes !== undefined && {
         notes: fields.notes as string | null,
       }),

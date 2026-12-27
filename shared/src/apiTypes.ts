@@ -103,6 +103,8 @@ export type TTripLog = {
   places: { id: string; name: string }[];
   userId: string;
   date: string;
+  /** The last day, after `date`; absent or null for a one-day trip. */
+  endDate?: string | null;
   displayName: string | null;
   types: string[];
   notes: string | null;

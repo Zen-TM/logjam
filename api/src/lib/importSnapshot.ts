@@ -26,6 +26,7 @@ import {
   setFieldValues,
 } from "@logjam/shared";
 import prisma from "../services/prisma";
+import { resolveTripEndDate } from "./tripDates";
 
 export type RowFields = Record<string, unknown>;
 export type Change = { before: RowFields; after: RowFields };
@@ -136,6 +137,7 @@ export const tripFields = (trip: {
   displayName: string | null;
   types: string[];
   date: Date;
+  endDate: Date | null;
   notes: string | null;
   customFields: unknown;
   places: { placeId: string; position: number }[];
@@ -143,6 +145,7 @@ export const tripFields = (trip: {
   displayName: trip.displayName,
   types: trip.types,
   date: trip.date.toISOString(),
+  endDate: trip.endDate?.toISOString() ?? null,
   notes: trip.notes,
   customFields: trip.customFields,
   placeIds: [...trip.places]
@@ -244,6 +247,7 @@ export async function restoreBatch(
           displayName: true,
           types: true,
           date: true,
+          endDate: true,
           notes: true,
           customFields: true,
           places: {
@@ -309,6 +313,21 @@ export async function restoreBatch(
       if (Object.keys(restore).length === 0) continue;
       restoredTrips++;
       const { placeIds, ...data } = restore;
+      // Either day may have been kept as the user's own, so the pair is
+      // settled again: an end that now precedes the start is not put back.
+      if ("date" in data || "endDate" in data) {
+        const stored = snapshot.tripLog;
+        const date = new Date((data.date as string) ?? stored.date);
+        const wanted =
+          "endDate" in data
+            ? data.endDate && new Date(data.endDate as string)
+            : undefined;
+        data.endDate = resolveTripEndDate(
+          stored,
+          date,
+          wanted && wanted < date ? undefined : (wanted as Date | null),
+        );
+      }
       const links = Array.isArray(placeIds)
         ? (placeIds as string[]).filter((id) => linkable.has(id))
         : null;

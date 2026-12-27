@@ -119,7 +119,14 @@ function AnalyticsPanel({
   const rootRef = useRef<HTMLDivElement>(null);
 
   const ranges = useMemo(
-    () => logbookRanges(tripLogs.map((trip) => tripYear(trip.date))),
+    // Both ends: a year can hold only the last days of a trip.
+    () =>
+      logbookRanges(
+        tripLogs.flatMap((trip) => [
+          tripYear(trip.date),
+          tripYear(trip.endDate ?? trip.date),
+        ]),
+      ),
     [tripLogs],
   );
   const range: LogbookRange = logbookRangeById(ranges, rangeId);
@@ -130,6 +137,7 @@ function AnalyticsPanel({
         trips: tripLogs.map((trip) => ({
           id: trip.id,
           date: trip.date,
+          endDate: trip.endDate,
           types: trip.types,
           places: trip.places,
           customFields: trip.customFields,
@@ -201,7 +209,7 @@ function AnalyticsPanel({
       error={error}
       onRetry={onRetry}
       empty={
-        stats.trips === 0 ? (
+        stats.days === 0 ? (
           <EmptyState
             icon="stats"
             title={copy.emptyTitle}
@@ -218,7 +226,7 @@ function AnalyticsPanel({
     </ListBody>
   );
 
-  const showing = loaded && stats.trips > 0;
+  const showing = loaded && stats.days > 0;
   // Exhaustive by type: a section the contract names and this panel does not
   // draw, or the reverse, fails `tsc` (`STATS`, shared/src/contracts).
   const sections: Record<

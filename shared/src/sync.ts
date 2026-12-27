@@ -266,6 +266,8 @@ export type SyncDeltaTripRow = {
   id: string;
   userId: string;
   date: string;
+  /** The last day, after `date`; null for a one-day trip. */
+  endDate?: string | null;
   displayName: string | null;
   types: string[];
   notes: string | null;
@@ -517,6 +519,8 @@ const TRIP_ROW_SPEC: Record<string, FieldCheck> = {
   id: isString,
   userId: isString,
   date: isString,
+  // Optional: a server from before the field sends none.
+  endDate: (value) => value === undefined || nullable(isString)(value),
   displayName: nullable(isString),
   types: arrayOf(isString),
   notes: nullable(isString),

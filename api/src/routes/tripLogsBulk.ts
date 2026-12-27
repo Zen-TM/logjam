@@ -13,6 +13,7 @@ import {
   tripFields,
   type Change,
 } from "../lib/importSnapshot";
+import { resolveTripEndDate } from "../lib/tripDates";
 import { parseTripTypes, parseDisplayName } from "./tripLogsGlobal";
 import {
   malformedRequestSentence,
@@ -205,6 +206,7 @@ router.post(
               displayName: true,
               types: true,
               date: true,
+              endDate: true,
               notes: true,
               customFields: true,
               places: { select: { placeId: true, position: true } },
@@ -244,6 +246,8 @@ router.post(
         // or none). The change is what Undo restores, unless this batch
         // created the trip, which Undo deletes.
         const stored = tripFields(existing);
+        // A row has no end date; a re-import keeps the trip's own.
+        const endDate = resolveTripEndDate(existing, trip.date, undefined);
         updates.push({
           change:
             existing.importBatchId === body.importBatchId
@@ -253,6 +257,7 @@ router.post(
                   displayName: trip.displayName,
                   types: trip.types,
                   date: trip.date.toISOString(),
+                  endDate: endDate?.toISOString() ?? null,
                   notes: trip.notes,
                   customFields: trip.customFields,
                   placeIds: trip.placeId ? [trip.placeId] : [],
@@ -262,6 +267,7 @@ router.post(
             displayName: trip.displayName,
             types: trip.types,
             date: trip.date,
+            endDate,
             notes: trip.notes,
             customFields: trip.customFields as Prisma.InputJsonValue,
             places: { deleteMany: {}, ...placeLink },

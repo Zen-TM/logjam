@@ -333,6 +333,9 @@ model TripLog {
   id            String         @id @default(uuid())
   userId        String         @map("user_id")
   date          DateTime
+  // The last day of an outing with nights out: after `date`, else null
+  // (lib/tripDates.ts).
+  endDate       DateTime?      @map("end_date")
   displayName   String?        @map("display_name")
   types         String[]       @default([])
   notes         String?

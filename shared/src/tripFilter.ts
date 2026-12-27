@@ -16,6 +16,9 @@
  * both ends of the range are inclusive of trips falling exactly on them. Never
  * compare these in local time (AEST renders/compares the prior day; test:
  * shared/src/tripFilter.test.ts, "treats both date bounds as inclusive").
+ *
+ * A trip with an end date matches when any of its days is in the range. The
+ * API's GET /trips query says the same (src/__tests__/tripEndDate.test.ts).
  */
 
 import {
@@ -57,6 +60,7 @@ export type TripFilterCriteria = {
  * clients' trip types without importing either. */
 export type FilterableTrip = {
   date: string;
+  endDate?: string | null;
   displayName: string | null;
   types: string[];
   places: { name: string }[];
@@ -76,7 +80,10 @@ export function tripMatchesFilter(
       (trip.displayName?.toLowerCase().includes(search) ?? false);
     if (!matches) return false;
   }
-  if (criteria.dateFrom && new Date(trip.date) < new Date(criteria.dateFrom)) {
+  if (
+    criteria.dateFrom &&
+    new Date(trip.endDate ?? trip.date) < new Date(criteria.dateFrom)
+  ) {
     return false;
   }
   if (criteria.dateTo && new Date(trip.date) > new Date(criteria.dateTo)) {

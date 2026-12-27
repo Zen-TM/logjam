@@ -33,6 +33,8 @@ export type StatsTrip = {
   id: string;
   /** UTC-midnight ISO instant, as stored. */
   date: string;
+  /** The last day of a trip over several; absent or null otherwise. */
+  endDate?: string | null;
   types: string[];
   places: { id: string; name: string }[];
   customFields: unknown;
@@ -148,7 +150,8 @@ export type LogbookStats = {
   /** Distinct places linked by trips in range. */
   places: number;
   activities: number;
-  /** Date keys of the first and last trip in range, or null when there are none. */
+  /** The day the first trip in range started and the last day out in range,
+   *  as date keys, or null when there are none. */
   firstDate: string | null;
   lastDate: string | null;
   /** Mean days between consecutive days out. Null under two days out. */
@@ -237,6 +240,20 @@ function inRange(
   if (from && key < from) return false;
   if (to && key > to) return false;
   return true;
+}
+
+/** Every day a trip was out, as date keys, first to last. */
+function tripDayKeys(trip: StatsTrip): string[] {
+  const keys = [tripDateKey(trip.date)];
+  // Capped: an end date with a mistyped year would expand to millions of days.
+  const last = Math.min(
+    Date.parse(tripDateKey(trip.endDate ?? trip.date)),
+    Date.parse(keys[0]) + 366 * DAY_MS,
+  );
+  for (let day = Date.parse(keys[0]) + DAY_MS; day <= last; day += DAY_MS) {
+    keys.push(tripDateKey(new Date(day).toISOString()));
+  }
+  return keys;
 }
 
 function tripMatchesActivity(
@@ -366,8 +383,16 @@ export function computeLogbookStats(input: StatsInput): LogbookStats {
     .filter((trip) => inRange(tripDateKey(trip.date), input.from, input.to))
     .filter((trip) => tripMatchesActivity(trip, activity));
 
+  // Days are counted one by one, not by trip: every day of a trip that falls
+  // in the range, including a trip that started before it (which the trip
+  // figures leave to the range it started in).
   const dayKeys = [
-    ...new Set(selected.map((trip) => tripDateKey(trip.date))),
+    ...new Set(
+      trips
+        .filter((trip) => tripMatchesActivity(trip, activity))
+        .flatMap(tripDayKeys)
+        .filter((key) => inRange(key, input.from, input.to)),
+    ),
   ].sort();
   const placeIds = new Set(
     selected.flatMap((trip) => trip.places.map((p) => p.id)),
@@ -397,10 +422,13 @@ export function computeLogbookStats(input: StatsInput): LogbookStats {
         )
       : null;
 
-  const weekendTrips = selected.filter((trip) => {
-    const day = new Date(`${tripDateKey(trip.date)}T00:00:00Z`).getUTCDay();
-    return day === 0 || day === 6;
-  }).length;
+  // A trip fell on a weekend when any of its days did.
+  const weekendTrips = selected.filter((trip) =>
+    tripDayKeys(trip).some((key) => {
+      const day = new Date(`${key}T00:00:00Z`).getUTCDay();
+      return day === 0 || day === 6;
+    }),
+  ).length;
 
   // Buckets. Months for a narrow range, years for a wide one — the caller picks
   // which it draws, so both are computed here rather than guessed at.
@@ -587,7 +615,7 @@ export function computeLogbookStats(input: StatsInput): LogbookStats {
     activities: activityTallies.filter(
       (tally) => tally.type !== UNTAGGED_ACTIVITY,
     ).length,
-    firstDate: dayKeys[0] ?? null,
+    firstDate: selected.map((trip) => tripDateKey(trip.date)).sort()[0] ?? null,
     lastDate: dayKeys[dayKeys.length - 1] ?? null,
     averageGapDays,
     longestGapDays,

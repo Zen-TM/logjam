@@ -54,6 +54,21 @@ describe("tripMatchesFilter", () => {
     expect(tripMatchesFilter(t, { dateTo: "2026-03-14" })).toBe(false);
   });
 
+  // Mutation that turns it red: compare `dateFrom` against `trip.date` alone.
+  it("matches a trip over several days when the range overlaps it", () => {
+    const t = trip({
+      date: "2026-03-15T00:00:00.000Z",
+      endDate: "2026-03-17T00:00:00.000Z",
+    });
+    expect(tripMatchesFilter(t, { dateFrom: "2026-03-17" })).toBe(true);
+    expect(tripMatchesFilter(t, { dateTo: "2026-03-15" })).toBe(true);
+    expect(
+      tripMatchesFilter(t, { dateFrom: "2026-03-16", dateTo: "2026-03-16" }),
+    ).toBe(true);
+    expect(tripMatchesFilter(t, { dateFrom: "2026-03-18" })).toBe(false);
+    expect(tripMatchesFilter(t, { dateTo: "2026-03-14" })).toBe(false);
+  });
+
   it("filters by an explicit type", () => {
     expect(tripMatchesFilter(trip(), { type: "canyoning" })).toBe(true);
     expect(tripMatchesFilter(trip(), { type: "bushwalking" })).toBe(false);
