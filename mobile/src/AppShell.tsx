@@ -1710,6 +1710,11 @@ export function AppShell({
                               message: { text, at: Date.now() },
                             })
                           }
+                          onBlocked={(text) =>
+                            navigation.popTo("Plans", {
+                              message: { text, at: Date.now() },
+                            })
+                          }
                         />
                       ) : (
                         <PlanScreen

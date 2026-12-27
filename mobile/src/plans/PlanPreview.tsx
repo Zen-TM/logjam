@@ -7,7 +7,11 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 import {
   ApiError,
+  BLOCK,
+  blockConfirm,
+  blockedMessage,
   contractSectionKeys,
+  friendVerb,
   messageFromError,
   tripPlanInvitePage,
   tripTypeLabel,
@@ -17,12 +21,14 @@ import {
   type TripPlanInvitedPreview,
 } from "@logjam/shared";
 
+import { blockUser } from "../api/friends";
 import { useAccountState } from "../auth/AccountStateContext";
 import {
   capabilityScreenBlock,
   unavailableReasonText,
 } from "../auth/capabilities";
 import { useConnectivity } from "../map/connectivity";
+import { requestSync } from "../sync/syncEngine";
 import { makeStyles, muted, spacing } from "../theme";
 import {
   Avatar,
@@ -57,6 +63,7 @@ export function PlanPreview({
   backLabel,
   onJoined,
   onDeclined,
+  onBlocked,
 }: {
   planId: string;
   /** The row's name, for the hero before the preview is read. */
@@ -66,6 +73,8 @@ export function PlanPreview({
   /** In the plan now: open the member's page. */
   onJoined: () => void;
   onDeclined: (message: string) => void;
+  /** The person who invited them was blocked, which ends the invite. */
+  onBlocked: (message: string) => void;
 }) {
   const styles = useStyles();
   const online = useConnectivity() === "online";
@@ -77,7 +86,7 @@ export function PlanPreview({
   const [checked, setChecked] = useState(false);
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [reads, setReads] = useState(0);
-  const [busy, setBusy] = useState<"join" | "decline" | null>(null);
+  const [busy, setBusy] = useState<"join" | "decline" | "block" | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The caller's arrow, recreated on each of its renders: not a reason to
   // read the preview again.
@@ -174,6 +183,23 @@ export function PlanPreview({
     }
   }
 
+  const blockInviter = async (person: { id: string; username: string }) => {
+    if (!(await confirm(blockConfirm(person.username)))) return;
+    setBusy("block");
+    setError(null);
+    try {
+      await blockUser(person.id);
+      // Their shared places leave this phone on the pull.
+      void requestSync().catch(console.error);
+      await pollPlans().catch(console.error);
+      onBlocked(blockedMessage(person.username));
+    } catch (err) {
+      setError(messageFromError(err, BLOCK.failed));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (block)
     return (
       <View style={styles.screen}>
@@ -183,6 +209,7 @@ export function PlanPreview({
     );
 
   const preview = loaded.kind === "preview" ? loaded.preview : null;
+  const inviter = preview?.invitedBy ?? null;
   const page = preview ? tripPlanInvitePage(preview, tripTypeLabel) : null;
   const sections: Record<
     SectionKeysOn<typeof TRIP_PLAN_PREVIEW, "gps">,
@@ -218,6 +245,18 @@ export function PlanPreview({
                       reasonShown
                       onPress={askDecline}
                     />
+                    {inviter ? (
+                      <Button
+                        label={friendVerb("block").label}
+                        icon={friendVerb("block").icon}
+                        variant="ghost"
+                        loading={busy === "block"}
+                        disabled={!online}
+                        disabledReason={OFFLINE}
+                        reasonShown
+                        onPress={() => void blockInviter(inviter)}
+                      />
+                    ) : null}
                   </CardActions>
                 }
               />

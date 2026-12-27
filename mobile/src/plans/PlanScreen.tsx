@@ -651,6 +651,8 @@ function PlanPage({
           online={online}
           onInfo={notify}
           onError={(text) => notify(text, "error")}
+          onLeaving={onLeaving}
+          onGone={onGone}
         />
       ) : null,
   };

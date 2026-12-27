@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, TRIP_PLAN_PREVIEW } from "@logjam/shared";
+import { blockUser } from "../../placeUtils";
 import { getInvitedPreview, joinPlan, leavePlan } from "../../plansApi";
 import PlanInvitedPage from "./PlanInvitedPage";
 
@@ -12,6 +13,11 @@ vi.mock("../../plansApi", async (importOriginal) => ({
   getInvitedPreview: vi.fn(),
   joinPlan: vi.fn(),
   leavePlan: vi.fn(),
+}));
+
+vi.mock("../../placeUtils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../placeUtils")>()),
+  blockUser: vi.fn(),
 }));
 
 // jsdom has no modal dialogs.
@@ -46,6 +52,7 @@ describe("a username invite's page", () => {
         onBack={() => {}}
         onJoined={onJoined}
         onDeclined={() => {}}
+        onBlocked={() => {}}
       />,
     );
     fireEvent.click(
@@ -75,6 +82,7 @@ describe("a username invite's page", () => {
         onBack={() => {}}
         onJoined={() => {}}
         onDeclined={onDeclined}
+        onBlocked={() => {}}
       />,
     );
     fireEvent.click(
@@ -102,6 +110,7 @@ describe("a username invite's page", () => {
         onBack={() => {}}
         onJoined={() => {}}
         onDeclined={() => {}}
+        onBlocked={() => {}}
       />,
     );
     expect(await screen.findByText(TRIP_PLAN_PREVIEW.copy.gone)).toBeTruthy();
@@ -126,9 +135,43 @@ describe("a username invite's page", () => {
         onBack={() => {}}
         onJoined={() => {}}
         onDeclined={() => {}}
+        onBlocked={() => {}}
       />,
     );
     expect(await screen.findByText("mira invited you")).toBeTruthy();
     expect(screen.getByText(TRIP_PLAN_PREVIEW.copy.writeUpEmpty)).toBeTruthy();
+  });
+
+  // Mutation: block on the first press, or block someone other than whoever
+  // sent the invite.
+  it("blocks the inviter, asking first", async () => {
+    vi.mocked(getInvitedPreview).mockResolvedValue({
+      id: "p1",
+      name: "Wollangambe trip",
+      startDate: null,
+      endDate: null,
+      tripTypes: [],
+      invitedBy: { id: "u1", username: "mira" },
+      sections: [],
+      members: [{ id: "u2", username: "sol" }],
+    });
+    vi.mocked(blockUser).mockResolvedValue(undefined as never);
+    const onBlocked = vi.fn();
+    render(
+      <PlanInvitedPage
+        planId="p1"
+        onBack={() => {}}
+        onJoined={() => {}}
+        onDeclined={() => {}}
+        onBlocked={onBlocked}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Block" }));
+    expect(blockUser).not.toHaveBeenCalled();
+    expect(screen.getByText("Block mira?")).toBeTruthy();
+    const buttons = screen.getAllByRole("button", { name: "Block" });
+    fireEvent.click(buttons[buttons.length - 1]);
+    await vi.waitFor(() => expect(onBlocked).toHaveBeenCalled());
+    expect(blockUser).toHaveBeenCalledWith("u1");
   });
 });
