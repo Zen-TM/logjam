@@ -13,8 +13,9 @@
 
 /* Hidden, not covered: an open dialog or popover is in the top layer, over any
    z-index. `!important` and the `*` because some descendants set their own
-   visibility. */
-body:has(> .notice) > :not(.notice),
-body:has(> .notice) > :not(.notice) * {
+   visibility. Not while something is fullscreen: a video is watched sideways,
+   and it is over the notice already. */
+body:has(> .notice):not(:has(:fullscreen)) > :not(.notice),
+body:has(> .notice):not(:has(:fullscreen)) > :not(.notice) * {
   visibility: hidden !important;
 }

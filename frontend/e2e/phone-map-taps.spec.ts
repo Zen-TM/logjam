@@ -289,8 +289,9 @@ test.describe("on a touch screen", () => {
     expect(Math.abs(after.bearing - before.bearing)).toBeGreaterThan(20);
   });
 
-  // Mutation: drop `<PortraitNotice />` from main.tsx, or either
-  // `visibility: hidden` selector from its stylesheet.
+  // Mutation: drop `<PortraitNotice />` from main.tsx, or its stylesheet's
+  // `visibility: hidden` rule; or drop `:not(:has(:fullscreen))` there, and a
+  // video watched fullscreen goes black.
   test("held sideways it asks to be turned, and keeps the page for when it is", async ({
     page,
   }) => {
@@ -305,6 +306,10 @@ test.describe("on a touch screen", () => {
     await expect(notice).toBeVisible();
     await expect(panel).toBeHidden();
     await expect(page.locator("canvas.maplibregl-canvas")).toBeHidden();
+    await panel.evaluate((el) => el.requestFullscreen());
+    await expect(panel).toBeVisible();
+    await page.evaluate(() => document.exitFullscreen());
+    await expect(panel).toBeHidden();
     await page.setViewportSize(PHONE);
     await expect(notice).toBeHidden();
     await expect(page.locator("aside#panel[data-same]")).toBeVisible();
