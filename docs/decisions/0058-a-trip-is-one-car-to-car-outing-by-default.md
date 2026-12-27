@@ -36,7 +36,8 @@ days were missing from the days-out figures and from a date filter.
 - **Count by the start, measure days by the range.** The number of trips, the
   list's order, its month and year groups and the friends leaderboard go by
   `date`. Days out, gaps, runs and weekends
-  (`shared/src/logbookStats.ts`) read every day of the trip, and a date filter
+  (`shared/src/logbookStats.ts`) read every day of the trip (up to 366 past the start, so a mistyped year cannot
+  stall them), and a date filter
   finds a trip with any day in range (`shared/src/tripFilter.ts`, and the query
   in `api/src/routes/tripLogsGlobal.ts`). Guards:
   `shared/src/logbookStats.test.ts`, `shared/src/tripFilter.test.ts`,
