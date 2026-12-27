@@ -314,6 +314,16 @@ test.describe("on a touch screen", () => {
     await expect(notice).toBeHidden();
     await expect(page.locator("aside#panel[data-same]")).toBeVisible();
   });
+
+  // Mutation: drop `max-height` from PHONE_LANDSCAPE.
+  test("a tablet held sideways is not asked to turn", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 650 });
+    await loaded(page);
+    await expect(
+      page.getByText("Turn your phone upright to use Logjam Web."),
+    ).toBeHidden();
+    await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible();
+  });
 });
 
 test.describe("at desktop width", () => {

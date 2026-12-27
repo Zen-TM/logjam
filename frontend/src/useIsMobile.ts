@@ -4,7 +4,8 @@ import { useCallback, useState, useSyncExternalStore } from "react";
  *  media queries in the CSS Modules (NavRail, SidebarPanel, Map, index.css). */
 export const MOBILE_MAX_WIDTH_PX = 768;
 
-/** A phone held sideways, where `PortraitNotice` stands in for the page. The
+/** A phone held sideways, where `PortraitNotice` stands in for the page. Height
+ *  tells it from a tablet, which is 600 px or more on its short side. The
  *  width floor keeps out an upright phone whose keyboard has shrunk the window
  *  to wider than tall. */
 export const PHONE_LANDSCAPE =
