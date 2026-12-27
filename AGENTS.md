@@ -64,6 +64,10 @@ platform: privacy constrains every feature. Each package has its own
 - Committed files are setup-neutral: no personal machine, host, alias or path.
   Those go in `CLAUDE.local.md`, a `*.local` skill or `.git/info/exclude`.
 - Human-facing docs are written for a reader new to the repo.
+- A PR that makes a page wrong fixes the page: `docs/guide/` when what a user
+  sees or does changes, `docs/` and the READMEs when how it is built or run
+  does. Guard, for the names of buttons and labels only:
+  `frontend/src/docsSite.test.ts`.
 - A directory gets a `README.md` only when a person goes there to do a task
   (run, regenerate, release, look something up) that needs commands its
   `AGENTS.md` and `docs/` don't give, and every command in it runs as written
