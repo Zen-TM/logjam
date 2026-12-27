@@ -19,6 +19,14 @@ days were missing from the days-out figures and from a date filter.
   Web and Logjam GPS defaults to that. A walk-in camp is one trip with an end
   date; camping beside the car is one trip a day; two canyons in one outing are
   one trip with two places.
+- **Update 2026-12-27: what each way in opens with.** A new trip is one day,
+  with the line saying what a trip is; a track that finishes on a later local
+  day (at most 14 on) fills the end date (`tripPrefillFromTrack`); a plan of
+  several days opens on its first day, unnamed, and once saved offers the next
+  day as another trip (`tripPlanNextOuting`), stored nowhere. Guards:
+  `shared/src/trackTrip.test.ts`, `shared/src/contracts/plans.test.ts`,
+  `frontend/src/components/dialogs/TripLogDialog.render.test.tsx`. Logjam GPS's
+  form has no render test. Everything else above stands.
 - **It is never enforced:** no setting, no warning, no refusal, and nothing
   splits or rewrites a trip already logged.
 - **CSV import is the exception:** one row is one trip
@@ -51,8 +59,9 @@ days were missing from the days-out figures and from a date filter.
   already logged, and anything imported, may not follow the rule, so trip
   counts stay only as consistent as the people logging. A year's figures can
   hold days out from a trip counted in the year before.
-- **Neutral:** nothing checks the default itself; a new way of logging a trip
-  has to be designed to it. A trip carries no date per place.
+- **Neutral:** nothing finds a new way of logging a trip, so it has to be
+  designed to the default (updated 2026-12-27). A trip carries no date per
+  place.
 
 ## Alternatives considered
 

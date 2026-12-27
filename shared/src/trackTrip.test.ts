@@ -108,3 +108,28 @@ describe("tripLoggedTrackIds", () => {
     expect([...logged]).toEqual(["rec-1"]);
   });
 });
+
+describe("tripPrefillFromTrack's end date", () => {
+  const zone = "Australia/Sydney";
+  // 07:30 on 15 March in Sydney.
+  const startedAt = "2026-03-14T20:30:00.000Z";
+  const endOf = (endedAt: string | null | undefined, started = startedAt) =>
+    tripPrefillFromTrack({ startedAt: started, endedAt }, zone).endDate;
+
+  // Mutation: compare UTC days instead of local ones (slice both ISO
+  // strings), or drop the MAX_TRACK_DAYS bound; this goes red.
+  it("is the local day a track finishes on, only when later and plausible", () => {
+    // The next UTC day, but still the 15th in Sydney: one day.
+    expect(endOf("2026-03-15T04:00:00.000Z")).toBeNull();
+    expect(endOf("2026-03-16T04:00:00.000Z")).toBe("2026-03-16");
+    // The same UTC day, but the 16th in Sydney.
+    expect(endOf("2026-03-15T20:00:00.000Z")).toBe("2026-03-16");
+    // Fourteen days on is the last believed.
+    expect(endOf("2026-03-29T04:00:00.000Z")).toBe("2026-03-29");
+    expect(endOf("2026-03-30T04:00:00.000Z")).toBeNull();
+    for (const bad of [null, undefined, "nonsense", "2026-03-01T00:00:00Z"]) {
+      expect(endOf(bad)).toBeNull();
+    }
+    expect(endOf("2026-03-16T04:00:00.000Z", "nonsense")).toBeNull();
+  });
+});

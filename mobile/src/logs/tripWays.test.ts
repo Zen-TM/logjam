@@ -142,6 +142,7 @@ describe("logging a trip from a track", () => {
   const source = (attach: (tripId: string) => Promise<boolean>) => ({
     name: "Creek",
     startedAt: null,
+    endedAt: null,
     needsConnection: false,
     sourceMediaId: "m1",
     attach,

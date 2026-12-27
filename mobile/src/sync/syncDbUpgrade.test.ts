@@ -32,7 +32,7 @@ import { createSchemaSql } from "./mirrorSchema";
 // The newest version whose upgrade this file has been checked against. A bump
 // that changes a never-dropped table needs its old shape in LEGACY_DDL, the
 // rest are covered by the rebuild; either way someone has to look.
-const REVIEWED_THROUGH = 13;
+const REVIEWED_THROUGH = 14;
 
 const LEGACY_DDL = `
   CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);

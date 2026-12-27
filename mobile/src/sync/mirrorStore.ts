@@ -81,6 +81,7 @@ const PLACE_TYPE_KNOWN = [
 const TRIP_KNOWN = [
   "id",
   "date",
+  "endDate",
   "displayName",
   "types",
   "notes",
@@ -226,11 +227,12 @@ export async function upsertTrip(
 ): Promise<void> {
   await db.runAsync(
     `INSERT OR REPLACE INTO trip_logs
-       (id, date, display_name, types_json, notes, custom_fields_json,
+       (id, date, end_date, display_name, types_json, notes, custom_fields_json,
         places_json, created_at, updated_at, extra_json, dirty_fields_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     row.id,
     row.date,
+    row.endDate ?? null,
     row.displayName,
     JSON.stringify(row.types ?? []),
     row.notes,
@@ -961,6 +963,7 @@ export async function getMirrorPlace(id: string): Promise<MirrorPlace | null> {
 type TripRow = {
   id: string;
   date: string;
+  end_date: string | null;
   display_name: string | null;
   types_json: string | null;
   notes: string | null;
@@ -980,6 +983,7 @@ function rowToTrip(row: TripRow): MirrorTrip {
     id: row.id,
     userId: (extras.userId as string) ?? "",
     date: row.date,
+    endDate: row.end_date,
     displayName: row.display_name,
     types: parseJson<string[]>(row.types_json, []),
     notes: row.notes,

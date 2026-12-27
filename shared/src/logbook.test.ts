@@ -21,6 +21,7 @@ import {
   statsHeadline,
   statsSpark,
   todayDateKey,
+  tripEndDateToSave,
   attributeRows,
   formatDateKey,
   formatFieldValue,
@@ -35,6 +36,17 @@ import type { TripLogCustomFieldDef } from "./tripLogFields.js";
 const fromDateKey = (key: string) => new Date(`${key}T00:00:00.000Z`);
 
 describe("date handling", () => {
+  // Mutation: return `endDate || null`; this goes red.
+  it.each([
+    ["later", "2026-11-08", "2026-11-08"],
+    ["the same day", "2026-11-07", null],
+    ["earlier", "2026-11-06", null],
+    ["empty", "", null],
+    ["missing", undefined, null],
+  ])("saves an end date only after the start: %s", (_, end, saved) => {
+    expect(tripEndDateToSave("2026-11-07", end)).toBe(saved);
+  });
+
   // Mutation: write `formatTripDate` without the weekday, or with the month in full.
   it("reads a UTC-midnight date as its own calendar day", () => {
     // In AEST, a local-time read of this instant is 14 March.

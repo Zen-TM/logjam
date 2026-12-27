@@ -29,7 +29,7 @@ import {
   distinctPlaceCount,
   distinctTripTypes,
   filterTrips,
-  formatTripDate,
+  formatTripDates,
   groupTripsByYear,
   contractSectionKeys,
   hasActiveTripFilter,
@@ -704,7 +704,7 @@ const TripRow = memo(function TripRow({
       title={tripTitle(trip)}
       titleNumberOfLines={2}
       subtitle={[
-        formatTripDate(trip.date),
+        formatTripDates(trip),
         trip.places.length > 1
           ? plural(trip.places.length, "# place", "# places")
           : null,

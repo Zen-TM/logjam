@@ -14,7 +14,7 @@ import {
   tripDateKey,
   tripGaugeIdsByFeed,
   formatFieldValue,
-  formatTripDate,
+  formatTripDates,
   mediaCategory,
   TRIP_PAGE,
   tripDeleteConfirm,
@@ -269,7 +269,7 @@ function TripDetailPanel({
   > = {
     hero: () => (
       <div className={classes.summary}>
-        <p className={classes.date}>{formatTripDate(trip.date)}</p>
+        <p className={classes.date}>{formatTripDates(trip)}</p>
         <div className={classes.pills}>
           {trip.types.length > 0 ? (
             trip.types.map((type) => (

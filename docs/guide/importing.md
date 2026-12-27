@@ -34,7 +34,7 @@ The dialog offers a template for the chosen place type and one for trips. Delete
 
 **Places** need a name, latitude and longitude on every row. Coordinates can be decimal degrees or degrees, minutes and seconds, in one column or two. All the places in a file get one **Place type**, so import each type separately. Columns named after that type's attributes fill them in.
 
-**Trips** need a place name and a date. Check the **Date format** against a row you know, because 02/03/2020 could be February or March. Put several trip types in one cell with semicolons. Columns with nowhere else to go can be added to the notes.
+Each row becomes one trip. **Trips** need a place name and a date. Check the **Date format** against a row you know, because 02/03/2020 could be February or March. Put several trip types in one cell with semicolons. Columns with nowhere else to go can be added to the notes.
 
 A row with a missing name, or an unreadable position or date, is skipped and listed in the summary. A bad value in a number field just leaves that field empty.
 

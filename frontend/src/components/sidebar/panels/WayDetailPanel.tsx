@@ -401,6 +401,7 @@ export default function WayDetailPanel({
             mediaId: file.id,
             filename: file.filename,
             startedAt: file.metadata.startedAt ?? null,
+            endedAt: file.metadata.endedAt ?? null,
             // Only a place the user owns: a trip links nobody else's.
             placeId: linkedPlace?.id ?? null,
           });

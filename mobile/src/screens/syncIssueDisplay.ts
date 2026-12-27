@@ -54,6 +54,7 @@ const FIELD_LABEL: Record<string, { lower: string; capital: string }> = {
   quality: { lower: t`star rating`, capital: t`Star rating` },
   hours: { lower: t`trip time`, capital: t`Trip time` },
   date: { lower: t`date`, capital: t`Date` },
+  endDate: { lower: t`end date`, capital: t`End date` },
   displayName: { lower: t`title`, capital: t`Title` },
   types: { lower: t`trip type`, capital: t`Trip type` },
   customFields: { lower: t`attributes`, capital: t`Attributes` },

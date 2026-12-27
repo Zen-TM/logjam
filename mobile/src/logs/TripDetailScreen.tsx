@@ -18,7 +18,7 @@ import {
   tripDateKey,
   tripGaugeIdsByFeed,
   distinctTripTypes,
-  formatTripDate,
+  formatTripDates,
   mediaCategory,
   messageFromError,
   TRIP_PAGE,
@@ -264,7 +264,7 @@ export function TripDetailScreen({
   return (
     <View style={styles.screen}>
       <Hero
-        eyebrow={formatTripDate(current.date)}
+        eyebrow={formatTripDates(current)}
         title={tripTitle(current)}
         titleNumberOfLines={2}
         onBack={onBack}

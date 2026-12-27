@@ -106,3 +106,7 @@
   gap: 8px;
   margin-left: auto;
 }
+
+.endDate {
+  align-self: flex-start;
+}

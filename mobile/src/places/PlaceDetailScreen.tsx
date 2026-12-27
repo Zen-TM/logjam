@@ -39,7 +39,7 @@ import {
   formatCanyonGrade,
   withFieldUnit,
   canyonGradeRows,
-  formatTripDate,
+  formatTripDates,
   mediaCategory,
   messageFromError,
   placeRoute,
@@ -662,7 +662,7 @@ export function PlaceDetailScreen({
                 icon="trip"
                 hue={theme.accent}
                 title={tripTitle(trip)}
-                subtitle={formatTripDate(trip.date)}
+                subtitle={formatTripDates(trip)}
                 chevron
                 onPress={() => onOpenTrip(trip)}
               />

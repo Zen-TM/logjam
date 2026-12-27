@@ -26,6 +26,8 @@ export type TripTrackSource = {
   sourceMediaId: string;
   /** ISO 8601, or null where the track does not say. */
   startedAt: string | null;
+  /** When it finished, likewise. */
+  endedAt: string | null;
   /** The bytes are not on this phone, so attaching needs a connection. */
   needsConnection: boolean;
   /** Resolves false when the track could not be attached (too few points, a
@@ -42,6 +44,7 @@ export function recordedTrackSource(track: Track): TripTrackSource {
     name: track.name,
     sourceMediaId: track.mediaId ?? `track:${track.id}`,
     startedAt: track.startedAt,
+    endedAt: track.endedAt,
     needsConnection: false,
     attach: (tripId) => attachRecordedTrack("tripLog", tripId, track),
     ends: async () => {
@@ -66,6 +69,7 @@ export function syncedTrackSource(
     name: file.title,
     sourceMediaId: file.id,
     startedAt: file.metadata.startedAt ?? null,
+    endedAt: file.metadata.endedAt ?? null,
     needsConnection: file.localDisplayPath === null,
     attach: async (tripId) => {
       // Cached already, or fetched once and cached: null offline.

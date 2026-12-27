@@ -31,7 +31,8 @@ import type { ScreenContract } from "./types.js";
 import { formatBytes } from "../format.js";
 import { friendMatches } from "../friendSearch.js";
 import { mediaSkippedSentence } from "../friendShareRows.js";
-import { todayDateKey, type AttributeRow } from "../logbook.js";
+import { formatTripDate, todayDateKey, type AttributeRow } from "../logbook.js";
+import { tripDateKey } from "../logbookStats.js";
 import { withRowUnit } from "./placePage.js";
 import { PLACE_FORM } from "./placeForm.js";
 import {
@@ -207,7 +208,8 @@ export function tripPlansEmpty(
 export function tripPlanDatesLabel(
   startDate: DateOnly | null,
   endDate: DateOnly | null,
-  thisYear: number = new Date().getFullYear(),
+  /** Null writes the year whichever it is. */
+  thisYear: number | null = new Date().getFullYear(),
 ): string {
   if (startDate == null && endDate == null) return TRIP_PLANS_LIST.copy.noDates;
   if (startDate == null)
@@ -228,15 +230,30 @@ export function tripPlanDatesLabel(
 /** "Sat 8 Nov", or "Sat 8 Nov 2025" in another year. */
 export function tripPlanDayLabel(
   date: DateOnly,
-  thisYear: number = new Date().getFullYear(),
+  thisYear: number | null = new Date().getFullYear(),
 ): string {
   return dayLabel(dayOfKey(date), thisYear);
 }
 
-function dayLabel(day: Day, thisYear: number): string {
+function dayLabel(day: Day, thisYear: number | null): string {
   return day.year === thisYear
     ? formatWeekdayDayMonth(day)
     : formatWeekdayDayMonthYear(day);
+}
+
+/**
+ * A trip's date line: its one day as `oneDay` writes it, or with an end date
+ * its range, the year always written as a one-day trip's is.
+ */
+export function formatTripDates(
+  trip: { date: string; endDate?: string | null },
+  oneDay: (isoDate: string) => string = formatTripDate,
+): string {
+  const start = tripDateKey(trip.date);
+  const end = trip.endDate ? tripDateKey(trip.endDate) : null;
+  return end && end > start
+    ? tripPlanDatesLabel(start, end, null)
+    : oneDay(trip.date);
 }
 
 /** A list row's status, as a word: an invite and a request outrank a role,
@@ -450,6 +467,7 @@ export const TRIP_PLAN_PAGE = {
     placeSetAsideHint: t`The person who added this place had these attributes, and its type here doesn't have them. Save a copy to keep them.`,
     tripLogPlaces: t`Places on this trip`,
     tripLogNext: t`Next`,
+    tripLogAnother: t`Log another outing`,
 
     // Forms.
     formsEmpty: t`No forms yet`,
@@ -830,11 +848,25 @@ export function tripPlanInviteMessage(planName: string, url: string): string {
   return t`Join ${planName} on Logjam: ${url}`;
 }
 
+/** More than one day: its trips are logged one outing at a time. */
+function coversSeveralDays(plan: {
+  startDate: DateOnly | null;
+  endDate: DateOnly | null;
+}): boolean {
+  return (
+    plan.startDate != null &&
+    plan.endDate != null &&
+    plan.endDate > plan.startDate
+  );
+}
+
 /**
  * What "Start a trip log from this plan" puts in the real trip form: the
- * first day, the name, the types, and the write-up as notes ("Title", a blank
- * line, the text, for each section that has any). The places are picked in a step of their
- * own, since each is saved as the caller's copy first.
+ * first day, the types, and the write-up as notes ("Title", a blank
+ * line, the text, for each section that has any). A plan for one day names the
+ * trip after itself; over several days each outing is its own trip (ADR 0058),
+ * so it is left to be named after its places. The places are picked in a step
+ * of their own, since each is saved as the caller's copy first.
  */
 export function tripPlanTripLogPrefill(plan: {
   name: string;
@@ -850,7 +882,7 @@ export function tripPlanTripLogPrefill(plan: {
 } {
   return {
     date: firstDay(plan),
-    displayName: plan.name,
+    displayName: coversSeveralDays(plan) ? "" : plan.name,
     types: [...plan.tripTypes],
     // An empty section says nothing.
     notes: plan.sections
@@ -858,6 +890,33 @@ export function tripPlanTripLogPrefill(plan: {
       .map((section) => `${section.title}\n\n${section.body}`)
       .join("\n\n"),
   };
+}
+
+/** A trip just logged, for what a shortcut offers next. */
+export type LoggedTrip = {
+  date: DateOnly;
+  endDate: DateOnly | null;
+  types: string[];
+  /** The user's own places. */
+  placeIds: string[];
+};
+
+/**
+ * What "Log another outing" opens the form with once a trip from the plan is
+ * saved: the day after it ended, the same types, no name and no write-up.
+ * Null, so nothing is offered, unless that day is still within a plan of
+ * several days.
+ */
+export function tripPlanNextOuting(
+  plan: { startDate: DateOnly | null; endDate: DateOnly | null },
+  saved: Omit<LoggedTrip, "placeIds">,
+): TripPlanTripLogPrefill | null {
+  if (!coversSeveralDays(plan)) return null;
+  const after = new Date(`${saved.endDate ?? saved.date}T00:00:00Z`);
+  after.setUTCDate(after.getUTCDate() + 1);
+  const date = after.toISOString().slice(0, 10);
+  if (date < plan.startDate! || date > plan.endDate!) return null;
+  return { date, displayName: "", types: [...saved.types], notes: "" };
 }
 
 /** What the trip form opens with, from a plan. */

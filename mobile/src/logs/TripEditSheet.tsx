@@ -25,6 +25,11 @@ import {
   TRIP_NEAR_TRACK_LABEL,
   tripFieldDefs,
   tripPrefillFromTrack,
+  formatTripDates,
+  pickDay,
+  type ToastAction,
+  tripEndDateToSave,
+  type LoggedTrip,
   type TripPlanTripLogPrefill,
   type ScopedCustomFieldDef,
   displayUnits,
@@ -118,6 +123,10 @@ const CANYONING_LOCKED = new Set([CANYONING_TRIP_TYPE]);
 /** Which date the picker mode is editing: the trip's, or a custom date field. */
 type DateTarget = { kind: "trip" } | { kind: "field"; key: string };
 
+/** The day, or days, a track's trip opens on. */
+const trackDays = ({ startedAt, endedAt }: TripTrackSource) =>
+  tripPrefillFromTrack({ startedAt, endedAt });
+
 export function TripEditSheet({
   visible,
   onClose,
@@ -128,6 +137,7 @@ export function TripEditSheet({
   prefill,
   existingTypes,
   onSaved,
+  loggedAction,
   online,
 }: {
   visible: boolean;
@@ -158,7 +168,9 @@ export function TripEditSheet({
   prefill?: TripPlanTripLogPrefill | null;
   /** Types across the user's own history, unioned with the seed vocabulary. */
   existingTypes: string[];
-  onSaved: (message: string) => void;
+  onSaved: (message: string, action?: ToastAction) => void;
+  /** What a create's outcome offers next. */
+  loggedAction?: (trip: LoggedTrip) => ToastAction | undefined;
   /**
    * Trip edits queue offline, but field DEFINITIONS are an account-level
    * preference that needs the network — so that one door is closed with a
@@ -172,6 +184,10 @@ export function TripEditSheet({
   const editing = trip != null;
   const [mode, setMode] = useState<Mode>("form");
   const [dateKey, setDateKey] = useState(todayDateKey);
+  // Null for a one-day trip. `ranged` makes the date mode pick a range, which
+  // may have no end yet.
+  const [endKey, setEndKey] = useState<string | null>(null);
+  const [ranged, setRanged] = useState(false);
   const [selected, setSelected] = useState<TripPlaceLink[]>([]);
   const [displayName, setDisplayName] = useState("");
   const [types, setTypes] = useState<string[]>([]);
@@ -299,8 +315,17 @@ export function TripEditSheet({
       trip
         ? toDateKey(new Date(trip.date))
         : fromTrack
-          ? tripPrefillFromTrack({ startedAt: fromTrack.startedAt }).date
+          ? trackDays(fromTrack).date
           : (prefill?.date ?? todayDateKey()),
+    );
+    setEndKey(
+      trip
+        ? trip.endDate
+          ? toDateKey(new Date(trip.endDate))
+          : null
+        : fromTrack
+          ? trackDays(fromTrack).endDate
+          : null,
     );
     setSelected(
       trip ? trip.places.map((link) => ({ ...link })) : (initialPlaces ?? []),
@@ -359,6 +384,7 @@ export function TripEditSheet({
   // baseline for them, but the photos staged by then stay unsaved.
   const fieldsPrint = JSON.stringify({
     dateKey,
+    endKey,
     selected,
     displayName,
     types,
@@ -494,6 +520,8 @@ export function TripEditSheet({
     // user just saw are exactly what the server will store (shared derivation).
     const effectiveTypes = enforceCanyoningTag(types, linkedCanyon);
     const isoDate = `${dateKey}T00:00:00.000Z`;
+    const end = tripEndDateToSave(dateKey, endKey);
+    const isoEndDate = end && `${end}T00:00:00.000Z`;
     // Only the fields the form actually showed. A definition scoped to a type
     // this trip does not visit was never asked, and writing a null for it
     // would be the form inventing an answer.
@@ -507,12 +535,20 @@ export function TripEditSheet({
     // After the trip's own write, so each waits behind it in the outbox. The
     // trip is saved either way, so a photo or a way that will not queue is said
     // in the outcome rather than failing the save and losing the form.
-    const queue = async (tripId: string, ok: string, notAll: string) => {
+    const queue = async (
+      tripId: string,
+      ok: string,
+      notAll: string,
+      action?: ToastAction,
+    ) => {
       const { failed } = await queueStagedMedia(tripId, staged, (file) =>
         attachMediaLocal("tripLog", tripId, file),
       );
       setStaged(NO_STAGED_MEDIA);
-      onSaved(failed ? notAll : ok);
+      // A second argument only where there is something to offer: other
+      // callers' `onSaved` reads one as their own.
+      if (action) onSaved(failed ? notAll : ok, action);
+      else onSaved(failed ? notAll : ok);
     };
     try {
       if (trip && base) {
@@ -522,6 +558,11 @@ export function TripEditSheet({
         const changes: Parameters<typeof updateTripLocal>[1] = {};
         if (isoDate !== new Date(base.date).toISOString())
           changes.date = isoDate;
+        if (
+          isoEndDate !==
+          (base.endDate ? new Date(base.endDate).toISOString() : null)
+        )
+          changes.endDate = isoEndDate;
         if ((trimmedName || null) !== base.displayName) {
           changes.displayName = trimmedName || null;
         }
@@ -550,13 +591,24 @@ export function TripEditSheet({
       } else {
         const tripId = await createTripLocal({
           date: isoDate,
+          endDate: isoEndDate,
           displayName: trimmedName || null,
           notes: trimmedNotes || null,
           types: effectiveTypes,
           customFields: effectiveCustomFields,
           places: selected,
         });
-        await queue(tripId, TRIP_FORM.copy.logged, TRIP_FORM.copy.loggedNotAll);
+        await queue(
+          tripId,
+          TRIP_FORM.copy.logged,
+          TRIP_FORM.copy.loggedNotAll,
+          loggedAction?.({
+            date: dateKey,
+            endDate: end,
+            types: effectiveTypes,
+            placeIds: selected.map((link) => link.id),
+          }),
+        );
       }
       onClose();
     } catch (err) {
@@ -572,10 +624,12 @@ export function TripEditSheet({
   }, [
     visibleFieldDefs,
     dateKey,
+    endKey,
     displayName,
     fieldValues,
     linkedCanyon,
     notes,
+    loggedAction,
     onClose,
     openedWith,
     onSaved,
@@ -602,7 +656,9 @@ export function TripEditSheet({
   const title =
     mode === "date"
       ? dateTarget.kind === "trip"
-        ? t`Trip date`
+        ? ranged
+          ? TRIP_FORM.copy.dates
+          : t`Trip date`
         : (visibleFieldDefs.find((def) => def.key === dateTarget.key)?.label ??
           TRIP_FORM.copy.date)
       : mode === "places"
@@ -622,16 +678,38 @@ export function TripEditSheet({
     setMode("date");
   };
 
+  const openTripDates = (range: boolean) => {
+    setRanged(range);
+    setDateTarget({ kind: "trip" });
+    setMode("date");
+  };
+  const pickingRange = ranged && dateTarget.kind === "trip";
+  const isoDay = `${dateKey}T00:00:00.000Z`;
+
   const sections: Record<SectionKeysOn<typeof TRIP_FORM, "gps">, ReactNode> = {
     date: (
       <>
         <Row
           icon="date"
-          title={formatDateKey(`${dateKey}T00:00:00.000Z`)}
-          subtitle={TRIP_FORM.copy.date}
+          title={formatTripDates(
+            { date: isoDay, endDate: endKey && `${endKey}T00:00:00.000Z` },
+            formatDateKey,
+          )}
+          subtitle={endKey ? TRIP_FORM.copy.dates : TRIP_FORM.copy.date}
           chevron
-          onPress={() => setMode("date")}
+          onPress={() => openTripDates(endKey !== null)}
         />
+        <Button
+          label={
+            endKey ? TRIP_FORM.copy.removeEndDate : TRIP_FORM.copy.addEndDate
+          }
+          icon={endKey ? "close" : "add"}
+          variant="ghost"
+          onPress={() => (endKey ? setEndKey(null) : openTripDates(true))}
+        />
+        {!editing && (
+          <Text style={styles.hint}>{TRIP_FORM.copy.outingHint}</Text>
+        )}
       </>
     ),
     places: (
@@ -862,7 +940,14 @@ export function TripEditSheet({
                   ? dateKey
                   : fieldValues[dateTarget.key] || null
               }
+              range={pickingRange ? { start: dateKey, end: endKey } : undefined}
               onChange={(key) => {
+                if (pickingRange) {
+                  const next = pickDay({ start: dateKey, end: endKey }, key);
+                  setDateKey(next.start ?? key);
+                  setEndKey(next.end);
+                  return;
+                }
                 if (dateTarget.kind === "trip") {
                   setDateKey(key);
                   return;

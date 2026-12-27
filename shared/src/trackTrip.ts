@@ -5,6 +5,10 @@ import { haversineMeters } from "./placeGeo.js";
  * What a track already knows that the trip form holds, for "Log a trip" on a
  * track (shared/DESIGN.md §10: a shortcut opens the real form, pre-filled).
  *
+ * `endDate` is the local day it finished on, when that is a later one: an
+ * outing with a night out. A finish more than `MAX_TRACK_DAYS` later is a bad
+ * timestamp (or a recording never stopped), and is left out.
+ *
  * `date` is the track's own LOCAL day, not its UTC day: a descent that started
  * at 7:30 on an AEDT morning began the evening before in UTC, and a trip filed
  * under the day before is the first thing a user would notice. `timeZone` is
@@ -17,6 +21,8 @@ import { haversineMeters } from "./placeGeo.js";
 export type TripPrefill = {
   /** "YYYY-MM-DD". */
   date: string;
+  /** "YYYY-MM-DD", after `date`; null for a one-day trip. */
+  endDate: string | null;
   placeIds: string[];
   /**
    * Saved places near where the track started and ended, nearest first, for
@@ -31,6 +37,7 @@ export type LatLng = { latitude: number; longitude: number };
 
 const NEAR_PLACE_METERS = 2000;
 const NEAR_PLACE_LIMIT = 3;
+const MAX_TRACK_DAYS = 14;
 
 /** Saved places within 2 km of either end of a track, nearest first, at most 3. */
 export function placesNearTrackEnds(
@@ -72,6 +79,8 @@ export function gpxEnds(gpx: string): LatLng[] {
 export function tripPrefillFromTrack(
   track: {
     startedAt: string | null;
+    /** When it finished, where known. */
+    endedAt?: string | null;
     placeId?: string | null;
     /** Where the track began and ended, where known. */
     ends?: readonly LatLng[];
@@ -79,20 +88,29 @@ export function tripPrefillFromTrack(
   timeZone?: string,
   places: readonly (LatLng & { id: string })[] = [],
 ): TripPrefill {
-  const started = track.startedAt ? new Date(track.startedAt) : null;
-  const known = started !== null && !Number.isNaN(started.getTime());
+  /** The local day of an instant, or null where there is none to read. */
+  const localDay = (iso: string | null | undefined) => {
+    const at = iso ? new Date(iso) : null;
+    if (at === null || Number.isNaN(at.getTime())) return null;
+    // en-CA formats as YYYY-MM-DD.
+    return timeZone
+      ? new Intl.DateTimeFormat("en-CA", {
+          timeZone,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(at)
+      : todayDateKey(at);
+  };
+  const started = localDay(track.startedAt);
+  const ended = localDay(track.endedAt);
+  const daysOut =
+    started && ended
+      ? (Date.parse(ended) - Date.parse(started)) / 86_400_000
+      : 0;
   return {
-    date: !known
-      ? todayDateKey()
-      : timeZone
-        ? // en-CA formats as YYYY-MM-DD.
-          new Intl.DateTimeFormat("en-CA", {
-            timeZone,
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-          }).format(started)
-        : todayDateKey(started),
+    date: started ?? todayDateKey(),
+    endDate: daysOut > 0 && daysOut <= MAX_TRACK_DAYS ? ended : null,
     placeIds: track.placeId ? [track.placeId] : [],
     nearPlaceIds: track.ends?.length
       ? placesNearTrackEnds(track.ends, places).filter(

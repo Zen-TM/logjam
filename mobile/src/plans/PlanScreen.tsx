@@ -768,7 +768,10 @@ function PlanPage({
           onClose={() => setTripLogOpen(false)}
           // A toast only: the form closes itself after Log trip, and an
           // attribute added inside it saves without closing it.
-          onSaved={(text, tone) => notify(text, tone)}
+          onSaved={(text, tone, action) =>
+            setToast({ text, tone, action, nonce: Date.now() })
+          }
+          onReopen={() => setTripLogOpen(true)}
         />
       ) : null}
       <PlanDetailsSheet

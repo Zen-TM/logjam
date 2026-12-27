@@ -60,6 +60,8 @@ const TRIP_DRAFT_VERSION = 2;
 
 export type TripDraftForm = {
   date: string;
+  /** "" for a one-day trip. */
+  endDate: string;
   notes: string;
   selectedPlaceIds: string[];
   displayNameInput: string;
@@ -95,6 +97,7 @@ export type TripDraftWriteResult =
 export function tripFormFingerprint(form: TripDraftForm): string {
   return JSON.stringify({
     date: form.date,
+    endDate: form.endDate,
     notes: form.notes,
     selectedPlaceIds: form.selectedPlaceIds,
     displayNameInput: form.displayNameInput,
@@ -187,6 +190,8 @@ export function parseTripDraft(
   const f = form as Record<string, unknown>;
   if (
     typeof f.date !== "string" ||
+    // Absent from a draft saved before a trip had an end date.
+    (f.endDate !== undefined && typeof f.endDate !== "string") ||
     typeof f.notes !== "string" ||
     typeof f.displayNameInput !== "string" ||
     !isStringArray(f.selectedPlaceIds) ||
@@ -214,6 +219,7 @@ export function parseTripDraft(
     units,
     form: {
       date: f.date,
+      endDate: f.endDate ?? "",
       notes: f.notes,
       selectedPlaceIds: f.selectedPlaceIds,
       displayNameInput: f.displayNameInput,

@@ -60,6 +60,16 @@ export function formatTripDate(isoDate: string): string {
   return formatWeekdayDayMonthYearComma(utcDay(new Date(isoDate)));
 }
 
+/** The end date a trip form saves: null unless it is after the day it starts.
+ *  Both are "YYYY-MM-DD" keys. The API refuses an earlier end
+ *  (api/src/lib/tripDates.ts), so a form never sends one. */
+export function tripEndDateToSave(
+  date: string,
+  endDate: string | null | undefined,
+): string | null {
+  return endDate && endDate > date ? endDate : null;
+}
+
 /** "15 Mar 2026" — where the weekday would be noise (sheet titles, filter summaries). */
 export function formatDateKey(isoDate: string): string {
   return formatDayMonthYear(utcDay(new Date(isoDate)));

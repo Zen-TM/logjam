@@ -115,7 +115,14 @@ export function StatsScreen({
   // The rail is derived from the data: one pill per season the user actually
   // has, which is what makes a scrolling rail earn its scroll.
   const ranges = useMemo(
-    () => logbookRanges(trips.map((trip) => tripYear(trip.date))),
+    // Both ends: a year can hold only the last days of a trip.
+    () =>
+      logbookRanges(
+        trips.flatMap((trip) => [
+          tripYear(trip.date),
+          tripYear(trip.endDate ?? trip.date),
+        ]),
+      ),
     [trips],
   );
   // Remembered per install rather than per screen: a drill-down is a pushed
@@ -135,6 +142,7 @@ export function StatsScreen({
         trips: trips.map((trip) => ({
           id: trip.id,
           date: trip.date,
+          endDate: trip.endDate,
           types: trip.types,
           places: trip.places,
           customFields: trip.customFields,
@@ -170,7 +178,7 @@ export function StatsScreen({
     ? logbookActivityLabel(activity)
     : statsHeroTitle(stats.days);
 
-  const showing = stats.trips > 0;
+  const showing = stats.days > 0;
   // Exhaustive by type: a section the contract names and this screen does not
   // draw, or the reverse, fails `tsc` (`STATS`, shared/src/contracts).
   const sections: Record<

@@ -70,6 +70,8 @@ The **⋮** menu at the top of a plan has these, depending on your role.
 
 **Log a trip from this plan** appears on a dated plan and unlocks after the last day. It fills in the date, name, types and write-up, and offers the plan's places that you already have.
 
+For a plan of more than one day, the form opens on the first day with no name. Once that trip is saved, **Log another outing** appears briefly: it opens the next day's trip, with the places you haven't logged yet and without the write-up. Ignore it if the whole plan was [one outing](trips.md#log-a-trip).
+
 [Blocking someone](sharing.md#block-or-report-someone) you share a plan with takes one of you out of it.
 
 ## Take a plan offline
