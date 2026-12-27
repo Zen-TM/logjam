@@ -317,23 +317,17 @@ export function MapSettingsScreen() {
           }}
         />
 
-        {/* The two instruments that keep a sensor running carry the same one-line
-            cost, said the same way — a per-row variation would read as a
-            difference in kind when the only difference is which sensor. */}
         <PreferenceRow
           icon="compass"
           title={t`Compass`}
-          subtitle={t`Uses more battery on the map.`}
           value={compassEnabled}
           ready
           onToggle={() => void toggleCompass()}
         />
 
-        {/* Beneath the two instruments it joins in the same stack. */}
         <PreferenceRow
           icon="elevation"
           title={t`Speed and elevation`}
-          subtitle={t`Uses more battery on the map.`}
           value={speedElevation}
           ready
           onToggle={() => void toggleSpeedElevation()}

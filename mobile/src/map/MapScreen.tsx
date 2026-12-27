@@ -392,7 +392,10 @@ import {
   onTrackWriteHealthChanged,
 } from "../tracks/trackWriteQueue";
 import { useTracks } from "../tracks/useTracks";
-import { ensureForegroundLocationPermission } from "./locationPermission";
+import {
+  askForLocationOnOpen,
+  ensureForegroundLocationPermission,
+} from "./locationPermission";
 import { useRegionDownloads } from "../offline/regionDownloadQueue";
 import { groupRegionJobs } from "../offline/regionDownloadGroups";
 import { staleNswInView } from "../offline/coveredByOfflineMaps";
@@ -1374,6 +1377,8 @@ export function MapScreen({
   useLayoutEffect(() => {
     speedElevationEnabledRef.current = speedElevationEnabled;
   });
+  // The chip needs a position, so it waits for the permission.
+  const [locationAllowed, setLocationAllowed] = useState(false);
   useFocusEffect(
     useCallback(() => {
       setCompassEnabled(isCompassEnabled());
@@ -3265,14 +3270,14 @@ export function MapScreen({
     // View until then), and `setCameraStop` against a null ref is silently
     // dropped — so an effect that ran plainly on mount did nothing at all, on
     // every launch. `mapReady` is the same condition that gate uses.
-    if (!mapReady || centredOnOpen.current || openedWithDestination.current)
-      return;
+    if (!mapReady || centredOnOpen.current) return;
     centredOnOpen.current = true;
     let cancelled = false;
     void (async () => {
       try {
-        const { status } = await Location.getForegroundPermissionsAsync();
-        if (status !== "granted" || cancelled) return;
+        const allowed = await askForLocationOnOpen();
+        setLocationAllowed(allowed);
+        if (!allowed || cancelled || openedWithDestination.current) return;
         const position =
           (await Location.getLastKnownPositionAsync()) ??
           (await Location.getCurrentPositionAsync({
@@ -4004,6 +4009,15 @@ export function MapScreen({
   }, []);
   const sensorsActive = mapFocused && appActive;
 
+  // Re-read on every return to the map: the permission can be granted from
+  // Settings, the recording sheet or system settings.
+  useEffect(() => {
+    if (!sensorsActive) return;
+    Location.getForegroundPermissionsAsync()
+      .then(({ status }) => setLocationAllowed(status === "granted"))
+      .catch((err: unknown) => console.error(err));
+  }, [sensorsActive]);
+
   // A recording follows the same lifecycle: while someone is looking at the map
   // it records at the finest rate, and it drops back to their "Track detail"
   // rate the moment the tab loses focus or the app backgrounds.
@@ -4110,14 +4124,8 @@ export function MapScreen({
   }, [gpsQuality, sensorsActive, dotWanted, markerDrawn, notify]);
 
   /**
-   * Why a position watcher is running at all.
-   *
-   * TWO reasons now, not one: the user marker, and the speed + elevation chip
-   * (Settings → Map), which needs a fix and has no other source for one. The
-   * chip's switch is off by default and its settings row says it keeps GPS
-   * running, because this is the one preference in Logjam GPS that turns a sensor
-   * on for as long as the map is open without anything appearing on the map to
-   * account for it.
+   * Why a position watcher is running at all: the user marker, or the speed +
+   * elevation chip, which has no other source for a fix.
    */
   const fixWanted = dotWanted || speedElevationEnabled;
 
@@ -4203,7 +4211,7 @@ export function MapScreen({
   // recorder at the recorder's rate while this watcher moves the marker every
   // 3 s. The recorder is sped up explicitly instead, by the boost effect above.
   useEffect(() => {
-    if (!sensorsActive || !fixWanted) return;
+    if (!sensorsActive || !locationAllowed || !fixWanted) return;
     let subscription: Location.LocationSubscription | null = null;
     let cancelled = false;
     // Every delivery, applied or not, is what says the sky is still there.
@@ -4322,7 +4330,14 @@ export function MapScreen({
       // would turn "old" into "unknown", which renders the same but announces a
       // lost signal on every visit to the tab.
     };
-  }, [sensorsActive, fixWanted, applyFix, noteReadoutFix, noteGpsQuality]);
+  }, [
+    sensorsActive,
+    fixWanted,
+    locationAllowed,
+    applyFix,
+    noteReadoutFix,
+    noteGpsQuality,
+  ]);
 
   // The compass. Wanted by the tape (which runs with no fix at all) and by the
   // location arrow.
@@ -5276,7 +5291,7 @@ export function MapScreen({
     instrumentsBottom +
     (scaleBarEnabled ? SCALE_BAR_HEIGHT + INSTRUMENT_GAP : 0) +
     (compassEnabled ? compassStripHeight(fontScale) + INSTRUMENT_GAP : 0) +
-    (speedElevationEnabled
+    (speedElevationEnabled && locationAllowed
       ? (chipMeasured ?? readoutChipHeight(fontScale, scaleBarMaxWidth)) +
         INSTRUMENT_GAP
       : 0);
@@ -6169,7 +6184,7 @@ export function MapScreen({
             two that were here first must not move when this one is switched
             on. It subscribes to its own value — a fix must not re-render this
             screen (ADR 0010). */}
-        {speedElevationEnabled ? (
+        {speedElevationEnabled && locationAllowed ? (
           <SpeedElevationChip
             active={sensorsActive}
             maxWidth={scaleBarMaxWidth}

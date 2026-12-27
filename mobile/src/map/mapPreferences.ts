@@ -168,17 +168,12 @@ export function writeCompassWarningsEnabled(enabled: boolean): boolean {
 }
 
 /**
- * Whether the speed + elevation chip is drawn above the other instruments.
- *
- * OFF by default, and unlike the scale bar this default is about power rather
- * than pixels: the chip needs a POSITION, so switching it on runs the map's GPS
- * watcher for as long as the map tab is focused and foregrounded, whether or
- * not the user has asked to see themselves. That is the most expensive thing
- * any of these switches can turn on, so it is opt-in and the settings row says
- * what it costs.
+ * Whether the speed + elevation chip is drawn above the other instruments. On
+ * by default: the location marker already keeps GPS running while the map is
+ * up, so the chip adds only a terrain lookup.
  */
 export function isSpeedElevationEnabled(): boolean {
-  return readPref(SPEED_ELEVATION_KEY) === "on";
+  return readPref(SPEED_ELEVATION_KEY) !== "off";
 }
 
 export function writeSpeedElevationEnabled(enabled: boolean): boolean {
