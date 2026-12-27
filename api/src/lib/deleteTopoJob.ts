@@ -1,6 +1,5 @@
 // Deleting a LiDAR job's data: its objects, its shares, its row and its
-// storage charge. `DELETE /topo-jobs/:id` and the one-off purge of old jobs
-// (scripts/purgeLegacyTopoJobs.ts) both go through it; each checks first who
+// storage charge. `DELETE /topo-jobs/:id` goes through it, and checks first who
 // may delete the job and that no export is reading it.
 import { say } from "@logjam/shared";
 
