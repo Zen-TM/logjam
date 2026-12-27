@@ -453,7 +453,7 @@ export const TRIP_PLAN_PAGE = {
 
     // Forms.
     formsEmpty: t`No forms yet`,
-    formsEmptyBodyLeader: t`Start from gear, carpooling, experience, first aid, safety contacts or trip rules.`,
+    formsEmptyBodyLeader: t`Start from gear, carpooling, experience, first aid or safety contacts.`,
     formsEmptyBody: t`A leader adds forms for everyone to fill in.`,
     pillNotAnswered: t`Not answered`,
     seenByLeaders: t`Leaders see answers`,
@@ -967,7 +967,6 @@ export const TRIP_PLAN_FORM_PRESET_BLURBS: Record<
   experience: t`How much canyoning and abseiling people have done.`,
   firstAid: t`First aid training and what people carry.`,
   safetyContacts: t`Someone to call, and medical details people choose to share.`,
-  rules: t`The trip's ground rules, for each person to agree to.`,
 };
 
 /** Each question kind's name in the builder. */

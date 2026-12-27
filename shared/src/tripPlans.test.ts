@@ -421,6 +421,17 @@ describe("forms", () => {
     }
   });
 
+  // Mutation: drop the "rules" case in parseTripPlanFormCreate.
+  it("takes a retired preset from an older build as no preset", () => {
+    const form = value(
+      parseTripPlanFormCreate({
+        ...TRIP_PLAN_FORM_PRESETS.carpool,
+        preset: "rules",
+      }),
+    );
+    expect(form.preset).toBeNull();
+  });
+
   it("drops options from a kind that has none, and refuses a choice without two", () => {
     const form = value(
       parseTripPlanFormCreate({
@@ -551,7 +562,9 @@ describe("forms", () => {
 describe("answers", () => {
   const questions = TRIP_PLAN_FORM_PRESETS.carpool.questions;
   const gear = TRIP_PLAN_FORM_PRESETS.gear.questions;
-  const rules = TRIP_PLAN_FORM_PRESETS.rules.questions;
+  const rules: TripPlanQuestion[] = [
+    { id: "agree", kind: "agree", label: "Agree", required: true },
+  ];
 
   it("normalises: trims text, drops what says nothing, dedupes ticks", () => {
     expect(

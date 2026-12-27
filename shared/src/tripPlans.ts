@@ -376,7 +376,6 @@ export const TRIP_PLAN_FORM_PRESET_IDS = [
   "experience",
   "firstAid",
   "safetyContacts",
-  "rules",
 ] as const;
 export type TripPlanFormPresetId = (typeof TRIP_PLAN_FORM_PRESET_IDS)[number];
 export const isTripPlanFormPresetId = oneOf(TRIP_PLAN_FORM_PRESET_IDS);
@@ -406,12 +405,12 @@ export const TRIP_PLAN_FORM_PRESETS: Record<
         help: t`Tick only what you don't have.`,
         required: false,
         options: options(
-          ["harness", t`Harness`],
+          ["harness", t`Harness + PAS`],
           ["helmet", t`Helmet`],
           ["descender", t`Descender and carabiner`],
           ["wetsuit", t`Wetsuit`],
-          ["pack", t`Pack and dry bag`],
-          ["rope", t`Rope (leaders only)`],
+          ["pack", t`Pack`],
+          ["dryBag", t`Dry bag`],
         ),
       },
       {
@@ -586,20 +585,6 @@ export const TRIP_PLAN_FORM_PRESETS: Record<
         kind: "phone",
         label: t`Second contact's phone`,
         required: false,
-      },
-    ],
-  },
-  rules: {
-    title: t`Trip rules`,
-    preset: "rules",
-    visibleTo: "leaders",
-    questions: [
-      {
-        id: "agree",
-        kind: "agree",
-        label: t`I've read the trip rules and agree to follow them.`,
-        help: t`The rules are in the plan's write-up.`,
-        required: true,
       },
     ],
   },
@@ -1001,7 +986,9 @@ export function parseTripPlanFormCreate(
 ): TripPlanParsed<Required<TripPlanFormCreate>> {
   return checked(() => {
     const input = record(body, "body");
-    const preset = input.preset ?? null;
+    // "rules" is a retired preset that installed Logjam GPS builds still send
+    // (ADR 0022). Guard: tripPlans.test.ts ("a retired preset").
+    const preset = input.preset === "rules" ? null : (input.preset ?? null);
     if (preset !== null && !isTripPlanFormPresetId(preset))
       malformed("preset is not a preset");
     return {
