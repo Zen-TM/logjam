@@ -63,6 +63,7 @@ import {
   t,
   bulkShareButtonLabel,
   bulkShareConfirm,
+  bulkShareRefusal,
   bulkShareTitle,
   bulkShareTriageLine,
   type BulkShareOutcome,
@@ -413,6 +414,7 @@ export function useSharePanel({
       friendMatches(friend.username, query),
     );
     const triage = bulkShareTriageLine(plan);
+    const refusal = bulkShareRefusal(plan);
     return {
       title,
       sharing,
@@ -472,15 +474,9 @@ export function useSharePanel({
             label={bulkShareButtonLabel(plan, selected.size, bulkProgress)}
             icon="shareFriend"
             onPress={confirmBulk}
-            disabled={
-              selected.size === 0 || sending || plan.actionableCount === 0
-            }
+            disabled={selected.size === 0 || sending || refusal !== null}
             disabledReason={
-              sending
-                ? t`Sending…`
-                : selected.size === 0
-                  ? t`Pick at least one friend`
-                  : t`None of these can be shared`
+              sending ? t`Sending…` : (refusal ?? t`Pick at least one friend`)
             }
           />
         </View>
