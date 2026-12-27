@@ -228,16 +228,94 @@ Do this as soon as the statement is ready. Don't wait for the OAIC to reply.
     -c "select username, email from users where id in ('<id>', '<id>')"
   ```
 
-- **Every user:** send an [announcement](operations/announcements.md). It reaches
-  every inbox, with a push to phones that allow it, but people can only read it
-  once the API is back. Nothing in Logjam emails every user, so email the people
-  at most risk by hand.
+- **Everyone, or too many to do by hand:** [email them all](#email-every-user),
+  and send an [announcement](operations/announcements.md) too. The announcement
+  reaches every inbox, with a push to phones that allow it, but people can only
+  read it once the API is back.
 - **People who aren't users:** call or text if you have their number. Otherwise
   ask the user who added them to pass it on.
 - **People you can't reach:** publish the statement on logjam.earth and spread
   the word where canyoners will see it. This is required if telling people
   directly isn't practicable, and it is the way to reach everyone while the API
   is offline.
+
+### Email every user
+
+This sends each person their own email, so nobody sees another address. It works
+with the API offline. It has been run against a stand-in for Resend, never on
+prod.
+
+1. If the Resend key may have leaked, [replace it](#replace-a-secret) first.
+2. In Resend, check the plan. The free one sends
+   [100 emails a day](https://resend.com/docs/knowledge-base/account-quotas-and-limits),
+   and sign-up and password reset codes count towards that. For more than about
+   50 people, move to a paid plan before you send, or nobody can reset their
+   password.
+3. Open an interactive shell on the brain
+   ([brain.md](operations/brain.md#getting-a-shell)) and become root. Working
+   there keeps the addresses off your own computer. Get the addresses, adding a
+   `where` if only some people are affected:
+
+   ```sh
+   cd "$(mktemp -d)"
+   docker exec brain-postgres-1 psql -U postgres -d logjam -At \
+     -c "select email from users order by id" > to.txt
+   wc -l to.txt
+   cat > message.txt   # paste the statement: subject on line 1, then the rest. Ctrl-D ends it
+   ```
+
+4. Paste this in:
+
+   ```sh
+   cat > send.py <<'PY'
+   import hashlib, json, os, sys, time, urllib.error, urllib.request
+
+   subject, body = open("message.txt", encoding="utf-8").read().strip().split("\n", 1)
+   people = [a.strip() for a in open(sys.argv[1], encoding="utf-8") if a.strip()]
+   print(f"{len(people)} people. Subject: {subject}")
+   if sys.argv[2:] != ["--yes"]:
+       sys.exit("Nothing sent. Add --yes to send.")
+   for i in range(0, len(people), 100):
+       data = json.dumps([{
+           "from": "Logjam <noreply@notifications.logjam.earth>",
+           "reply_to": "support@logjam.earth",
+           "to": [person], "subject": subject, "text": body.strip(),
+       } for person in people[i:i + 100]]).encode()
+       request = urllib.request.Request("https://api.resend.com/emails/batch", data, {
+           "Authorization": "Bearer " + json.loads(os.environ["RESEND_SECRET"])["apiKey"],
+           "Content-Type": "application/json",
+           "User-Agent": "logjam",
+           # The same batch sent again within 24 hours is not delivered twice.
+           "Idempotency-Key": hashlib.sha256(data).hexdigest(),
+       })
+       try:
+           urllib.request.urlopen(request, timeout=30).read()
+       except urllib.error.HTTPError as error:
+           sys.exit(f"Stopped at line {i + 1} of {sys.argv[1]}: {error.code} {error.read().decode()}")
+       print(f"sent {min(i + 100, len(people))}")
+       time.sleep(0.2)
+   PY
+   export RESEND_SECRET="$(aws secretsmanager get-secret-value --region ap-southeast-2 \
+     --secret-id logjam/resend-api-key --query SecretString --output text)"
+   ```
+
+5. Send it to yourself and read it in your mailbox. Then check the count, and
+   send it to everyone:
+
+   ```sh
+   echo 'you@example.com' > me.txt
+   python3 send.py me.txt --yes
+   python3 send.py to.txt         # counts, sends nothing
+   python3 send.py to.txt --yes
+   ```
+
+If it stops, fix what it names and run the last command again within 24 hours,
+without changing the message or the lines already sent. One bad address refuses
+its whole batch of 100. A jump from a few emails to thousands can land in spam,
+so with more than a few thousand people, send to those at most risk first.
+
+Look in Resend for bounces, and treat those as people you can't reach. Then
+delete the folder: it holds every address.
 
 ### Check for rules outside Australia
 

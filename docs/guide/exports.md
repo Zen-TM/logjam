@@ -40,7 +40,7 @@ These are terrain files only, built on Logjam's computers, and they use processi
 3. Set the area, up to 100 km on a side.
 4. Press **Make it**.
 
-It arrives in your **Inbox**, and downloads by itself if the tab is still open. **Map files are deleted after 7 days.** Make it again if you need it back.
+It arrives in your **Inbox**, and downloads by itself if the tab is still open. Map files are deleted after 7 days. Make it again if you need it back.
 
 Sharpened areas inside the frame, yours or shared with you, are included at their finer detail. Terrain covers NSW only.
 
@@ -86,7 +86,7 @@ The **⋮** menus below save a copy as a file. Logjam GPS asks which folder to p
 
 The file has each place's position, names, notes, sources and attributes. Photos, routes, trips and anything listed under **Doesn't fit this type** aren't in it.
 
-**Routes and tracks** are under **Ways** on Logjam Web, which includes the files on your places, and under **Saved** on Logjam GPS. Press **⋮** on one.
+Routes and tracks are under **Ways** on Logjam Web, which includes the files on your places, and under **Saved** on Logjam GPS. Press **⋮** on one.
 
 | What it is | Logjam Web | Logjam GPS |
 | --- | --- | --- |

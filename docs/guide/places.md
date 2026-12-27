@@ -40,7 +40,7 @@ Attributes are the things you record about a place. Only the ones you fill in sh
 
 Canyons come with:
 
-- **V grade** (vertical) and **A grade** (water), 1 to 7, and **Commitment** (how hard it is to get out), 1 to 6. Together they show as something like **v3a4III**.
+- **V grade** (vertical) and **A grade** (water), 1 to 7, and **Commitment** (how hard it is to get out), 1 to 6. Together they show as something like `v3a4III`.
 - **Quality**, 1 to 5, your own verdict.
 - **Hours** for an average group, car to car.
 - **Pitches** (the number of abseils) and **Longest pitch** (measured along the rope).

@@ -6,7 +6,7 @@ You can bring in a spreadsheet of places or trips, or a GPX, KML, KMZ or GeoJSON
 
 - **Logjam Web:** open **Places**, press **Add**, then **Import a file**. Or open **Ways**, press **Add**, then **Import GPX, KML or GeoJSON**.
 - **Logjam GPS:** press the upload button (an arrow rising from a tray) at the top of **Places** (**Import a file** if you have no places yet), or go to **Saved**, press **Add**, then **Import a file**.
-- **From another Android app:** share or open the file and pick Logjam.
+- From another Android app: share or open the file and pick Logjam.
 
 A file with a single track is saved as it is, under **Imports** (in **Ways** on Logjam Web, **Saved** on Logjam GPS). If it has points or several tracks, you choose first:
 
@@ -34,7 +34,7 @@ The dialog offers a template for the chosen place type and one for trips. Delete
 
 **Places** need a name, latitude and longitude on every row. Coordinates can be decimal degrees or degrees, minutes and seconds, in one column or two. All the places in a file get one **Place type**, so import each type separately. Columns named after that type's attributes fill them in.
 
-**Trips** need a place name and a date. **Check the Date format** against a row you know, because 02/03/2020 could be February or March. Put several trip types in one cell with semicolons. Columns with nowhere else to go can be added to the notes.
+**Trips** need a place name and a date. Check the **Date format** against a row you know, because 02/03/2020 could be February or March. Put several trip types in one cell with semicolons. Columns with nowhere else to go can be added to the notes.
 
 A row with a missing name, or an unreadable position or date, is skipped and listed in the summary. A bad value in a number field just leaves that field empty.
 
@@ -52,7 +52,7 @@ A merge never changes your place's name or position, or clears a value with an e
 
 ## Undo an import
 
-**Undo this import** is on the result screen of a CSV import or places from a map file. **Once you close it, it's gone.** It deletes what the import created. For 24 hours it also restores what the import changed, except fields you've edited since. On Logjam GPS, press **Undo** on the message that appears after importing places.
+**Undo this import** is on the result screen of a CSV import or places from a map file. Once you close it, it's gone. It deletes what the import created. For 24 hours it also restores what the import changed, except fields you've edited since. On Logjam GPS, press **Undo** on the message that appears after importing places.
 
 ## Import from RopeWiki
 
@@ -62,4 +62,4 @@ On Logjam Web, **Places**, **Add**, **Import from RopeWiki** adds the public can
 
 On Logjam Web, open **Account** and press **Download my data**. You get a JSON file with your places, trips, routes, shares and more, including the recording positions Logjam rejected as inaccurate. Other people appear by username only.
 
-**Photos and videos aren't included, so this isn't a full backup.** To get a single place, route or track as a file, see [Exports](exports.md#export-a-place-route-or-track). The [privacy policy](/privacy.html) covers what Logjam keeps.
+Photos and videos aren't included, so this isn't a full backup. To get a single place, route or track as a file, see [Exports](exports.md#export-a-place-route-or-track). The [privacy policy](/privacy.html) covers what Logjam keeps.

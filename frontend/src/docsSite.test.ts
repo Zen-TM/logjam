@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { copySay, copyViolations, DOCS_URL } from "@logjam/shared";
+import ts from "typescript";
+import {
+  copySay,
+  copyViolations,
+  DOCS_URL,
+  ratchetReads,
+  scanSources,
+} from "@logjam/shared";
 import {
   buildDocs,
   CSP,
@@ -23,6 +30,36 @@ beforeAll(() => {
   written = buildDocs(out);
 }, 30_000);
 afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+/** Every message Logjam Web, Logjam GPS and shared can show, `{0}` for a value. */
+function screenText(): string[] {
+  const files = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (!ratchetReads(entry.name, entry.isDirectory())) return [];
+      return entry.isDirectory() ? files(path) : [path];
+    });
+  return ["shared", "frontend", "mobile"].flatMap((name) =>
+    scanSources(
+      ts,
+      name,
+      files(join(REPO, name, "src")).map((path) => ({
+        path,
+        source: readFileSync(path, "utf8"),
+      })),
+    ).messages.map((message) => message.key),
+  );
+}
+
+/** Bold in the guide that no message holds. */
+const NOT_MESSAGES = new Set([
+  // Place types and fields a new account starts with: data, not text in code.
+  ...["Canyon", "Campsite", "V grade", "Longest pitch"],
+  // On the ELVIS website.
+  ...["Search", "Industry", "Recreation"],
+  // File formats.
+  ...["GeoTIFF", "GeoPackage", "MBTiles"],
+]);
 
 describe("the docs site", () => {
   // Mutation: drop a page from SECTIONS, or add a .md to docs/guide/ without listing it.
@@ -111,6 +148,50 @@ describe("the docs site", () => {
     expect(lines).toBeGreaterThan(100);
     expect(hits).toEqual([]);
   });
+
+  // Mutation: rename a button the guide names (t`Sync now`) in its component.
+  it("names only buttons and labels that are still on the screen", () => {
+    const shown = screenText();
+    expect(shown.length).toBeGreaterThan(3000);
+    const exact = new Set(shown);
+    const holed = shown
+      .filter((text) => /\{\d+\}/.test(text) && /[A-Za-z]{4}/.test(text))
+      .map(
+        (text) =>
+          new RegExp(
+            `^${text
+              .split(/\{\d+\}/)
+              .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+              .join(".+")}$`,
+          ),
+      );
+    const onScreen = (name: string) =>
+      exact.has(name) ||
+      holed.some((pattern) => pattern.test(name)) ||
+      // Part of a longer message; one word would match almost anything.
+      (name.includes(" ") && shown.some((text) => text.includes(name)));
+    let names = 0;
+    const gone: string[] = [];
+    for (const file of readdirSync(join(REPO, GUIDE))) {
+      if (!file.endsWith(".md")) continue;
+      const text = readFileSync(join(REPO, GUIDE, file), "utf8").replace(
+        /`[^`\n]*`/g,
+        "",
+      );
+      for (const [, bold] of text.matchAll(/\*\*([^*]+)\*\*/g)) {
+        names += 1;
+        // An icon, which no message holds.
+        if (/^[^A-Za-z0-9]+$/.test(bold) || NOT_MESSAGES.has(bold)) continue;
+        if (!onScreen(bold.replace(/:$/, ""))) gone.push(`${file}: ${bold}`);
+      }
+    }
+    expect(names).toBeGreaterThan(300);
+    expect(
+      gone,
+      "Bold in docs/guide/ is text on the screen. Update the guide to what " +
+        "the screen now says, or take the bold off if it is not a label.",
+    ).toEqual([]);
+  }, 60_000);
 
   // Mutation: change DOCS_URL, or rename docs/guide/index.md.
   it("is where Logjam Web and Logjam GPS link as Help", () => {

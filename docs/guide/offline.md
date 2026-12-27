@@ -29,7 +29,7 @@ Every saved area also includes heights, so elevation profiles and climb figures 
 - the terrain layers, such as contours, slope and fire history
 - your sharpened areas inside the frame, if you're signed in. If Logjam GPS can't load the list, **Save without sharpened areas** leaves them out.
 
-**You can't save an area that's entirely outside NSW**, because there's no map there that can be kept offline. Take a [GeoPDF](exports.md#bring-a-geopdf-into-logjam-gps) instead.
+You can't save an area that's entirely outside NSW, because there's no map there that can be kept offline. Take a [GeoPDF](exports.md#bring-a-geopdf-into-logjam-gps) instead.
 
 One area can be up to about 40 km by 40 km (1,600 km²), with no side over 50 km. If it's too large or the phone is short of space, shrink the frame, lower the detail or pick fewer maps.
 
@@ -53,7 +53,7 @@ Press the record button (a ring, in the column of round buttons on the map) to s
 
 If you see **Points aren't being saved**, finish the recording and free some space.
 
-Where Logjam loses your position for 3 minutes or more while you move at least 100 m, the line is dotted. That is a straight join across the gap, **not the way you walked**. Don't follow it back.
+Where Logjam loses your position for 3 minutes or more while you move at least 100 m, the line is dotted. That is a straight join across the gap, not the way you walked. Don't follow it back.
 
 Finished tracks are in **Saved**, under **Tracks**. A track's **⋮** button lets you view its stats, continue recording, turn it into a route, or **Link to a place** as that place's route.
 
@@ -93,7 +93,7 @@ A flat phone is no use in a canyon, and the lit screen is the biggest drain.
 
 ## Use Logjam GPS without an account
 
-Press **Continue without an account** on the first screen, then **Continue anyway**. Everything you record stays on the phone and **is never backed up**. If you lose the phone, it's gone. Offline maps, recording, places, trips and GeoPDFs all work. Sharing, plans and sharpened areas from your account don't.
+Press **Continue without an account** on the first screen, then **Continue anyway**. Everything you record stays on the phone and is never backed up. If you lose the phone, it's gone. Offline maps, recording, places, trips and GeoPDFs all work. Sharing, plans and sharpened areas from your account don't.
 
 To add an account later, open **More**, press **Sign in**, then **Sign in or create an account**. What's on the phone is added to that account, merging with anything already there, and that can't be undone.
 
