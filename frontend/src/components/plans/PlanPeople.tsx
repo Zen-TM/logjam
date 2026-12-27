@@ -47,18 +47,21 @@ import { approveMember, removeMember, setMemberRole } from "../../plansApi";
 import { blockUser } from "../../placeUtils";
 import { useBusyIds } from "../../useBusyIds";
 import { menuEntries } from "./planMenu";
+import { pickedRow, PlanPickTile, type PlanPicking } from "./PlanBulkBar";
 import classes from "./plans.module.css";
 
 const copy = TRIP_PLAN_PAGE.copy;
 
 export default function PlanPeople({
   plan,
+  picking,
   myUserId,
   onChanged,
   onInvite,
   onBlocked,
 }: {
   plan: TripPlanView;
+  picking: PlanPicking;
   myUserId: string | null;
   /** Fetch the plan again; `quiet` after a write whose failure was just said. */
   onChanged: (options?: { quiet: boolean }) => void;
@@ -164,6 +167,14 @@ export default function PlanPeople({
       copy.inviteCancelled,
     );
 
+  const tile = (member: TripPlanMemberView) => (
+    <PlanPickTile
+      id={member.user.id}
+      name={member.user.username}
+      tile={<Avatar username={member.user.username} />}
+      picking={picking}
+    />
+  );
   const roleWord = (member: TripPlanMemberView) =>
     member.role === "member" ? null : tripPlanRoleWord(member.role);
 
@@ -211,9 +222,11 @@ export default function PlanPeople({
               key={member.user.id}
               title={member.user.username}
               onOpen={() => setPersonId(member.user.id)}
-              leading={<Avatar username={member.user.username} />}
+              {...pickedRow(picking, member.user.id)}
+              leading={tile(member)}
               trailing={
-                !archived && (
+                !archived &&
+                !picking.selecting && (
                   <>
                     <Button
                       compact
@@ -252,11 +265,12 @@ export default function PlanPeople({
             key={member.user.id}
             title={member.user.username}
             onOpen={() => setPersonId(member.user.id)}
-            leading={<Avatar username={member.user.username} />}
+            {...pickedRow(picking, member.user.id)}
+            leading={tile(member)}
             trailing={
               <>
                 {word && <StatusPill label={word} tone="outline" />}
-                {verbs.length > 0 && (
+                {verbs.length > 0 && !picking.selecting && (
                   <Menu
                     label={t`Actions for ${member.user.username}`}
                     title={member.user.username}
@@ -289,9 +303,11 @@ export default function PlanPeople({
                   ? `${TRIP_PLAN_JOIN.copy.invitedBy} ${member.invitedBy.username}`
                   : undefined
               }
-              leading={<Avatar username={member.user.username} />}
+              {...pickedRow(picking, member.user.id)}
+              leading={tile(member)}
               trailing={
-                !archived && (
+                !archived &&
+                !picking.selecting && (
                   <IconButton
                     icon="close"
                     label={`${copy.cancelInvite}: ${member.user.username}`}

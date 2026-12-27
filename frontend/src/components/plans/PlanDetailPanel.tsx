@@ -19,6 +19,7 @@ import {
   planVerbsFor,
   PLAN_ADD_VERBS,
   planItemAddMenu,
+  planBulkSelectable,
   PLAN_VERBS,
   planSectionsMoved,
   planSectionVerbs,
@@ -94,6 +95,7 @@ import PlanAnswerDialog from "./PlanAnswerDialog";
 import PlanFormBuilderDialog from "./PlanFormBuilderDialog";
 import PlanFormPage from "./PlanFormPage";
 import PlanPrintDialog from "./PlanPrintDialog";
+import PlanBulkBar, { PlanPickTile, type PlanPicking } from "./PlanBulkBar";
 import PlanPeople from "./PlanPeople";
 import PlanInvitePage from "./PlanInvitePage";
 import PlanItems from "./PlanItems";
@@ -102,6 +104,7 @@ import PlanWayPage from "./PlanWayPage";
 import PlanAddCopyDialog from "./PlanAddCopyDialog";
 import PlanAddFilesDialog from "./PlanAddFilesDialog";
 import PlanNewPlaceDialog from "./PlanNewPlaceDialog";
+import { useRowSelection } from "../sidebar/panels/useRowSelection";
 import { useWayImport } from "../sidebar/panels/useWayImport";
 import type { PlanViewed } from "./plansModel";
 import PlanTripLogPlacesDialog from "./PlanTripLogPlacesDialog";
@@ -205,7 +208,7 @@ export default function PlanDetailPanel({
     refetch();
     onOwnChanged();
   }, view?.id);
-  const [tab, setTab] = useState<TripPlanPageView>(initialView);
+  const [tab, setTabState] = useState<TripPlanPageView>(initialView);
   const [editing, setEditing] = useState(false);
   const [sectionOpen, setSectionOpen] = useState<{ id: string | null } | null>(
     null,
@@ -233,7 +236,17 @@ export default function PlanDetailPanel({
       setInviting(false);
     }
   }
-  const rootRef = useRef<HTMLDivElement>(null);
+  const inStep = inviting || viewing != null || openFormId != null;
+  // A step inside the plan covers the list, so its keys pick nothing there.
+  const selectable =
+    view && !inStep ? planBulkSelectable(view, tab, myUserId) : [];
+  const { rootRef, selectedIds, selecting, toggle, clear, selectOnly } =
+    useRowSelection(selectable);
+  const picking: PlanPicking = { selectable, selectedIds, selecting, toggle };
+  const setTab = (next: TripPlanPageView) => {
+    if (next !== tab) clear();
+    setTabState(next);
+  };
   // Focus follows a step inside the plan (a form's page, Invite people): in,
   // onto its back arrow; out, onto what opened it. Both are gone from the
   // page otherwise.
@@ -249,7 +262,9 @@ export default function PlanDetailPanel({
   };
   const closeFormPage = () => {
     setOpenFormId(null);
-    focusSoon(`[data-form-id="${lastOpenedForm.current}"] button`);
+    focusSoon(
+      `[data-form-id="${lastOpenedForm.current}"] button:not([role=checkbox])`,
+    );
   };
   // What opening a place's or way's page does besides showing it, so every
   // way there fits the map.
@@ -287,7 +302,6 @@ export default function PlanDetailPanel({
   // Escape steps back out of a form's page, a place's page or Invite people,
   // as the back arrow does. Only while one is open: on the plan's own page
   // the press is left to whatever holds it.
-  const inStep = inviting || viewing != null || openFormId != null;
   useEscape(inStep ? rootRef : null, () => {
     if (inviting) closeInvite();
     else if (viewing != null) closeItemPage();
@@ -622,12 +636,25 @@ export default function PlanDetailPanel({
     ),
     views: (
       <div className={classes.rails}>
-        <ChipRail
-          label={copy.views}
-          options={viewOptions}
-          value={tab}
-          onChange={setTab}
-        />
+        {selecting ? (
+          <PlanBulkBar
+            plan={plan}
+            view={tab}
+            myUserId={myUserId}
+            selectedIds={selectedIds}
+            onClear={clear}
+            onSelectOnly={selectOnly}
+            onChanged={refetch}
+            onOwnChanged={onOwnChanged}
+          />
+        ) : (
+          <ChipRail
+            label={copy.views}
+            options={viewOptions}
+            value={tab}
+            onChange={setTab}
+          />
+        )}
       </div>
     ),
     writeUp: tab === "writeUp" && (
@@ -701,6 +728,7 @@ export default function PlanDetailPanel({
       ) : null,
     items: tab === "items" && (
       <PlanItems
+        picking={picking}
         plan={plan}
         myUserId={myUserId}
         pointPick={{ onPickPoint, picking: pickingPoint }}
@@ -737,7 +765,15 @@ export default function PlanDetailPanel({
                 // stretch the row.
                 ...tallyLines(form).slice(0, 1),
               ].join(" · ")}
-              leading={<IconTile icon="form" hue="var(--hue-plan)" />}
+              selected={selectedIds.includes(form.id)}
+              leading={
+                <PlanPickTile
+                  id={form.id}
+                  name={form.title}
+                  tile={<IconTile icon="form" hue="var(--hue-plan)" />}
+                  picking={picking}
+                />
+              }
               data-form-id={form.id}
               onOpen={() => openFormPage(form.id)}
               // What the caller hasn't answered, a leader too (the card above
@@ -748,7 +784,7 @@ export default function PlanDetailPanel({
                   {tripPlanFormUnanswered(plan, form, today) && (
                     <StatusPill label={copy.pillNotAnswered} tone="warning" />
                   )}
-                  {formVerbs.length > 0 && (
+                  {formVerbs.length > 0 && !selecting && (
                     <Menu
                       label={`${formsCopy.actions}: ${form.title}`}
                       title={form.title}
@@ -777,6 +813,7 @@ export default function PlanDetailPanel({
     ),
     people: tab === "people" && (
       <PlanPeople
+        picking={picking}
         plan={plan}
         myUserId={myUserId}
         onChanged={refetch}

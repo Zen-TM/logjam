@@ -20,6 +20,7 @@ import {
   textScale,
   useTheme,
 } from "../theme";
+import { showDisabledReason } from "./disabledReason";
 import { holdTick } from "./holdTick";
 import { Icon, type Glyph } from "./Icon";
 import { PartsText } from "./PartsText";
@@ -63,6 +64,7 @@ export function Row({
   checked,
   selected = false,
   disabled = false,
+  disabledReason,
   accessibilityLabel,
   accessibilityActions,
   onAccessibilityAction,
@@ -139,6 +141,8 @@ export function Row({
    * does nothing, which is worse than a visibly dead one.
    */
   disabled?: boolean;
+  /** Why, where the subtitle doesn't say: the row stays pressable to tell it. */
+  disabledReason?: string;
   accessibilityLabel?: string;
   accessibilityActions?: ComponentProps<
     typeof Pressable
@@ -250,24 +254,35 @@ export function Row({
       </View>
     );
   }
+  const tellWhy =
+    disabled && disabledReason
+      ? () => showDisabledReason(disabledReason)
+      : undefined;
   return (
     <Pressable
       accessibilityRole={checked === undefined ? "button" : "switch"}
       accessibilityLabel={accessibilityLabel ?? title}
-      accessibilityHint={disabled ? subtitle : undefined}
-      accessibilityState={{ disabled, selected, checked }}
+      accessibilityHint={
+        tellWhy ? disabledReason : disabled ? subtitle : undefined
+      }
+      accessibilityState={{
+        disabled: disabled && !tellWhy,
+        selected,
+        checked,
+      }}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
-      onPress={onPress}
+      onPress={tellWhy ?? onPress}
       onLongPress={
-        onLongPress
+        tellWhy ??
+        (onLongPress
           ? () => {
               holdTick();
               onLongPress();
             }
-          : undefined
+          : undefined)
       }
-      disabled={disabled}
+      disabled={disabled && !tellWhy}
       hitSlop={hitSlop}
       style={({ pressed }) => [
         styles.row,

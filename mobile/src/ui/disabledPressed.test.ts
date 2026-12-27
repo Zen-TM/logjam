@@ -72,6 +72,16 @@ describe("a disabled row", () => {
   });
 });
 
+describe("a disabled row with a reason of its own", () => {
+  // Mutation: hand its Pressable plain `disabled={disabled}`, and holding a row
+  // a selection can't take says nothing.
+  it("stays pressable to say it", () => {
+    const row = source("Row.tsx");
+    expect(row).toContain("disabled={disabled && !tellWhy}");
+    expect(row).toContain("onPress={tellWhy ?? onPress}");
+  });
+});
+
 describe("a switch", () => {
   // Mutation: draw the off track in `theme.line` (1.17:1 on the card).
   it("draws the roles of Logjam Web's Toggle", () => {

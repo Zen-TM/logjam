@@ -19,9 +19,18 @@ import { downloadFile } from "../sidebar/panels/mapsModel";
 import PlanAddFilesDialog from "./PlanAddFilesDialog";
 import PlanItems from "./PlanItems";
 
+const noPicking = {
+  selectable: [],
+  selectedIds: [],
+  selecting: false,
+  toggle: () => {},
+};
 const toast = { done: vi.fn(), error: vi.fn() };
 vi.mock("../feedback/ToastProvider", () => ({ useToast: () => toast }));
-vi.mock("../../plansApi", () => ({ uploadPlanFile: vi.fn(async () => ({})) }));
+vi.mock("../../plansApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../plansApi")>()),
+  uploadPlanFile: vi.fn(async () => ({})),
+}));
 vi.mock("../sidebar/panels/mapsModel", () => ({ downloadFile: vi.fn() }));
 
 // jsdom has no modal dialogs, and no Popover API.
@@ -73,6 +82,7 @@ const plan = {
 const renderItems = () =>
   render(
     <PlanItems
+      picking={noPicking}
       pointPick={{ onPickPoint: () => {}, picking: false }}
       plan={plan}
       myUserId="alice"

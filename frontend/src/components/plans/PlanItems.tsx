@@ -45,6 +45,7 @@ import { messageFromError } from "../../errors/messageFromError";
 import { deletePlanItem, type RefetchPlan, savePlanItem } from "../../plansApi";
 import { downloadFile } from "../sidebar/panels/mapsModel";
 import { menuEntries } from "./planMenu";
+import { pickedRow, PlanPickTile, type PlanPicking } from "./PlanBulkBar";
 import PlanItemEditDialog from "./PlanItemEditDialog";
 import type { PointPick } from "./PlanPlaceFields";
 import classes from "./plans.module.css";
@@ -88,6 +89,7 @@ const sameItem = (a: TripPlanItem, b: TripPlanItem) =>
 
 export default function PlanItems({
   pointPick,
+  picking,
   plan,
   myUserId,
   onChanged,
@@ -97,6 +99,7 @@ export default function PlanItems({
   onView,
 }: {
   pointPick: PointPick;
+  picking: PlanPicking;
   plan: TripPlanView;
   myUserId: string | null;
   /** Fetch the plan again; `quiet` after a write whose failure was just said. */
@@ -226,9 +229,22 @@ export default function PlanItems({
                 ]
                   .filter(Boolean)
                   .join(" · ")}
-                leading={<IconTile icon={icon} hue={hue} />}
+                {...pickedRow(picking, item.id)}
+                leading={
+                  <PlanPickTile
+                    id={item.id}
+                    name={title}
+                    tile={<IconTile icon={icon} hue={hue} />}
+                    picking={picking}
+                  />
+                }
                 // A PDF opens in a tab of its own, the browser's to draw.
-                href={document === "pdf" ? file?.item.displayUrl : undefined}
+                // Not while dimmed: a link would still open it.
+                href={
+                  document === "pdf" && !pickedRow(picking, item.id).disabled
+                    ? file?.item.displayUrl
+                    : undefined
+                }
                 external
                 // A presigned link is another origin, so the row's own
                 // `download` would be ignored: it goes through downloadFile.
@@ -240,7 +256,7 @@ export default function PlanItems({
                   if (item.kind !== "media") onView(item);
                 }}
                 trailing={
-                  verbs.length > 0 ? (
+                  verbs.length > 0 && !picking.selecting ? (
                     <Menu
                       label={t`Actions for ${title}`}
                       title={title}
