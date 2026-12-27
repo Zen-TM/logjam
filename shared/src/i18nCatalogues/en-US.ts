@@ -60,6 +60,10 @@ export const enUS: Catalogue = {
   "How much canyoning and abseiling people have done.":
     "How much canyoneering and rappelling people have done.",
   "Invite cancelled.": "Invite canceled.",
+  "Cancelled # invites.": {
+    one: "Canceled # invite.",
+    other: "Canceled # invites.",
+  },
   "Land tenure": "Land ownership",
   "Land tenure couldn't be loaded — its map file is missing.":
     "Land ownership couldn't be loaded — its map file is missing.",

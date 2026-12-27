@@ -21,7 +21,7 @@ describe("the new form chooser", () => {
     const onPick = vi.fn();
     render(<PlanFormChooser planId="p2" onPick={onPick} />);
     expect(screen.getByText("A blank form")).toBeTruthy();
-    expect(screen.getByText("Trip rules")).toBeTruthy();
+    expect(screen.getByText("Carpooling")).toBeTruthy();
     expect(await screen.findByText(/From Claustral weekend/)).toBeTruthy();
     const gear = screen.getAllByText("Gear to borrow");
     fireEvent.click(gear[0]);

@@ -1,6 +1,7 @@
 // The one Leave confirm (Logjam Web's twin is the plan page's dialog): the
 // words, and "Also delete what I added" off by default. Used by the plan's ⋯,
-// a card's ⋯ and bulk leave.
+// a card's ⋯ and bulk leave, and by bulk remove for its "Delete their files
+// instead".
 import { useState } from "react";
 import { Text, View } from "react-native";
 
@@ -17,6 +18,7 @@ export function LeaveSheet({
   words,
   choiceLabel,
   busy = false,
+  destructive = false,
   onConfirm,
   onClose,
 }: {
@@ -26,6 +28,8 @@ export function LeaveSheet({
   /** The "also delete what I added" switch; null where nothing was added. */
   choiceLabel: string | null;
   busy?: boolean;
+  /** Removing others, not leaving: the button wears the warning fill. */
+  destructive?: boolean;
   onConfirm: (deleteAdded: boolean) => void;
   onClose: () => void;
 }) {
@@ -42,6 +46,8 @@ export function LeaveSheet({
       footer={
         <Button
           label={shown?.confirmLabel ?? ""}
+          variant={destructive ? "destructive" : undefined}
+          icon={destructive ? "unshare" : undefined}
           loading={busy}
           onPress={() => onConfirm(choiceLabel !== null && deleteAdded)}
         />
