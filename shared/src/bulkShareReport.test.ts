@@ -5,12 +5,14 @@
 // Retry is NOT symmetric, which is why a partial run names the files: re-running
 // the share half is free, re-running the copy half duplicates whatever already
 // went, and there is no unsend.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   bulkShareButtonLabel,
   bulkShareOutcomeMessage,
-} from "./bulkShareTargets";
+  planBulkShareSelection,
+  runBulkShare,
+} from "./bulkShareSelection.js";
 
 const clean = {
   granted: 12,
@@ -33,6 +35,13 @@ describe("bulkShareOutcomeMessage", () => {
     // skip the write, not so the sentence can explain it.
     const report = bulkShareOutcomeMessage({ ...clean, alreadyShared: 30 });
     expect(report.text).toBe("Shared 12 items.");
+  });
+
+  // Mutation: report it as "Nothing to share.", an error.
+  it("says so when they already had everything", () => {
+    expect(
+      bulkShareOutcomeMessage({ ...clean, granted: 0, alreadyShared: 2 }),
+    ).toEqual({ text: "They already have these.", tone: "done" });
   });
 
   it("NAMES the files that did not go, and reads as an error", () => {
@@ -113,5 +122,59 @@ describe("bulkShareButtonLabel", () => {
     expect(bulkShareButtonLabel(mixed, 3, { phase: "shares" })).toBe(
       "Sharing…",
     );
+  });
+});
+
+describe("runBulkShare", () => {
+  const plan = planBulkShareSelection([
+    { key: "a", sendCopy: { filename: "a.gpx" } },
+    { key: "b", sendCopy: { filename: "b.gpx" } },
+    { key: "r", share: { entityType: "route", entityId: "r" } },
+  ]);
+  const run = (sendCopy: (c: { key: string }) => Promise<unknown>) => {
+    const share = vi.fn(async () => ({
+      granted: 1,
+      alreadyShared: 0,
+      ineligible: 0,
+    }));
+    const outcome = runBulkShare({
+      plan,
+      recipientIds: ["bob"],
+      batchId: "batch",
+      sendCopy,
+      share,
+      onProgress: () => {},
+      onError: () => {},
+    });
+    return { share, outcome };
+  };
+
+  // Mutation: let one file's throw end the run, or count it in copyCount.
+  it("loses one file to a failure and still makes the last call", async () => {
+    const { share, outcome } = run(async ({ key }) => {
+      if (key === "a") throw new Error("offline");
+    });
+    expect(await outcome).toMatchObject({
+      granted: 1,
+      copiesSent: 1,
+      copiesFailed: ["a.gpx"],
+    });
+    expect(share).toHaveBeenCalledExactlyOnceWith({
+      items: [{ entityType: "route", entityId: "r" }],
+      recipientIds: ["bob"],
+      batchId: "batch",
+      copyCount: 1,
+    });
+  });
+
+  // The push that call fires announces the files. Mutation: call it first.
+  it("shares only once every copy has gone", async () => {
+    let shareCallsAtLastCopy = -1;
+    const { share, outcome } = run(async () => {
+      shareCallsAtLastCopy = share.mock.calls.length;
+    });
+    await outcome;
+    expect(shareCallsAtLastCopy).toBe(0);
+    expect(share).toHaveBeenCalledTimes(1);
   });
 });

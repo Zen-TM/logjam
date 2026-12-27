@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { WAY_SHARE_VERB } from "@logjam/shared";
-import { wayProperties, wayVerbs, type WaySurface } from "./wayActions";
+import {
+  wayProperties,
+  wayShareCandidate,
+  wayVerbs,
+  type WaySurface,
+} from "./wayActions";
 import type { WayItem } from "./waysModel";
 
 type Subject = Pick<
@@ -199,6 +204,29 @@ describe("wayVerbs", () => {
       expect(verbs.includes("sendCopy"), kind).toBe(
         WAY_SHARE_VERB[kind] === "sendCopy",
       );
+    }
+  });
+
+  // Mutation: drop the `hasOrigin` or `shared` test from wayShareCandidate.
+  it("goes in a bulk share by the verb its own menu offers", () => {
+    for (const kind of ["route", "track", "import"] as const) {
+      for (const shared of [false, true]) {
+        for (const hasOrigin of kind === "route" ? [true] : [true, false]) {
+          const way = { ...importFile(), kind, shared, hasOrigin };
+          const candidate = wayShareCandidate({
+            ...way,
+            key: "k",
+            id: "x",
+            title: "Walk",
+          });
+          const verbs = ids(way);
+          const what = JSON.stringify({ kind, shared, hasOrigin });
+          expect(candidate.share != null, what).toBe(verbs.includes("share"));
+          expect(candidate.sendCopy != null, what).toBe(
+            verbs.includes("sendCopy"),
+          );
+        }
+      }
     }
   });
 

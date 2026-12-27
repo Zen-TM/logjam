@@ -1947,15 +1947,23 @@ export function bulkSharePlaces(
   placeIds: string[],
   recipientIds: string[],
 ): Promise<BulkShareResult> {
-  return apiFetch<BulkShareResult>("/bulk-share", {
-    method: "POST",
-    body: {
-      items: placeIds.map((entityId) => ({ entityType: "place", entityId })),
-      recipientIds,
-      batchId: crypto.randomUUID(),
-      copyCount: 0,
-    },
+  return bulkShare({
+    items: placeIds.map((entityId) => ({ entityType: "place", entityId })),
+    recipientIds,
+    batchId: crypto.randomUUID(),
+    copyCount: 0,
   });
+}
+
+/** One bulk share, and the END of it: called after its file copies, so the one
+ *  push it fires announces files that have arrived. */
+export function bulkShare(body: {
+  items: BulkShareItem[];
+  recipientIds: string[];
+  batchId: string;
+  copyCount: number;
+}): Promise<BulkShareResult> {
+  return apiFetch<BulkShareResult>("/bulk-share", { method: "POST", body });
 }
 
 export function unsharePlaceWith(
@@ -2038,10 +2046,13 @@ export function ownerUsername(
 export function sendCopyOfMedia(
   mediaId: string,
   recipientIds: string[],
+  /** The bulk action this file is part of: the send notifies in the inbox but
+   *  pushes nothing, and `bulkShare`, called last, does that once. */
+  batchId?: string,
 ): Promise<{ filename: string }> {
   return apiFetch<{ filename: string }>("/file-sends/from-media", {
     method: "POST",
-    body: { mediaId, recipientIds },
+    body: { mediaId, recipientIds, batchId },
   });
 }
 
