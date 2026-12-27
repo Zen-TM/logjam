@@ -50,6 +50,7 @@ import {
   StatusPill,
   confirm,
 } from "../ui";
+import { pickable, type PlanPicking } from "./PlanBulkBar";
 import { InviteSheet } from "./InviteSheet";
 import { approveMember, removeMember, setMemberRole } from "./plansApi";
 import { afterPlanWrite, fetchPlan, pollPlans } from "./plansCache";
@@ -57,9 +58,11 @@ import { afterPlanWrite, fetchPlan, pollPlans } from "./plansCache";
 const copy = TRIP_PLAN_PAGE.copy;
 const OFFLINE = unavailableReasonText("needs-connection");
 const WORKING = t`Working…`;
+const SELECTING = t`Clear the selection first`;
 
 export function PeopleView({
   plan,
+  picking,
   myId,
   canInvite,
   online,
@@ -69,6 +72,7 @@ export function PeopleView({
   onGone,
 }: {
   plan: TripPlanView;
+  picking: PlanPicking;
   /** The caller's user id: whose row is theirs. */
   myId: string | null;
   /** Invite people is the caller's to run (a leader, the plan not archived). */
@@ -272,7 +276,9 @@ export function PeopleView({
           icon="account"
           title={member.user.username}
           subtitle={online ? undefined : OFFLINE}
-          onPress={() => setPersonId(member.user.id)}
+          {...pickable(picking, member.user.id, {
+            onPress: () => setPersonId(member.user.id),
+          })}
           // An archived plan takes no one in; turning down still works.
           answers={[
             ...(archived
@@ -291,8 +297,10 @@ export function PeopleView({
               onPress: () => turnDown(member),
             },
           ]}
-          disabled={!online || busyId === member.user.id}
-          disabledReason={online ? WORKING : OFFLINE}
+          disabled={!online || picking.selecting || busyId === member.user.id}
+          disabledReason={
+            !online ? OFFLINE : picking.selecting ? SELECTING : WORKING
+          }
           reasonShown={!online}
         />
       ))}
@@ -301,34 +309,36 @@ export function PeopleView({
       ) : null}
       {going.map((member) => {
         const verbs = verbsFor(member);
+        const role =
+          member.role === "member" ? null : (
+            <StatusPill label={tripPlanRoleWord(member.role)} tone="outline" />
+          );
         return (
           <Row
             key={member.user.id}
             icon="account"
             title={member.user.username}
-            onPress={() => setPersonId(member.user.id)}
-            right={
-              <View style={styles.right}>
-                {member.role === "member" ? null : (
-                  <StatusPill
-                    label={tripPlanRoleWord(member.role)}
-                    tone="outline"
-                  />
-                )}
-                {verbs.length > 0 ? (
-                  <IconButton
-                    icon="overflow"
-                    accessibilityLabel={tripPlanActionsFor(
-                      member.user.username,
-                    )}
-                    color={theme.textMuted}
-                    disabled={busyId === member.user.id}
-                    disabledReason={WORKING}
-                    onPress={() => setPersonId(member.user.id)}
-                  />
-                ) : null}
-              </View>
-            }
+            {...pickable(picking, member.user.id, {
+              onPress: () => setPersonId(member.user.id),
+              kept: role,
+              right: (
+                <View style={styles.right}>
+                  {role}
+                  {verbs.length > 0 ? (
+                    <IconButton
+                      icon="overflow"
+                      accessibilityLabel={tripPlanActionsFor(
+                        member.user.username,
+                      )}
+                      color={theme.textMuted}
+                      disabled={busyId === member.user.id}
+                      disabledReason={WORKING}
+                      onPress={() => setPersonId(member.user.id)}
+                    />
+                  ) : null}
+                </View>
+              ),
+            })}
           />
         );
       })}
@@ -340,7 +350,6 @@ export function PeopleView({
           key={member.user.id}
           icon="account"
           title={member.user.username}
-          onPress={() => setPersonId(member.user.id)}
           subtitle={
             !online
               ? OFFLINE
@@ -348,8 +357,9 @@ export function PeopleView({
                 ? t`Invited by ${member.invitedBy.username}`
                 : undefined
           }
-          right={
-            archived ? undefined : (
+          {...pickable(picking, member.user.id, {
+            onPress: () => setPersonId(member.user.id),
+            right: archived ? undefined : (
               <Button
                 label={copy.cancelInvite}
                 compact
@@ -360,8 +370,8 @@ export function PeopleView({
                 reasonShown
                 onPress={() => cancelInvite(member)}
               />
-            )
-          }
+            ),
+          })}
         />
       ))}
 

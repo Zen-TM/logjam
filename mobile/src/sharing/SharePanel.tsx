@@ -56,6 +56,7 @@ import {
   SEND_COPY,
   sendCopyLabel,
   SHARE_SHEET,
+  selectionPromiseKind,
   sharePromise,
   type SectionKeysOn,
   type SharableEntityType,
@@ -435,7 +436,10 @@ export function useSharePanel({
           {plan.shares.length > 0 ? (
             // The PLURAL promise: "view and export it" is right above one item
             // and wrong above twenty.
-            <PromiseBanner tone="share" text={sharePromise("selection")} />
+            <PromiseBanner
+              tone="share"
+              text={sharePromise(selectionPromiseKind(plan.shares))}
+            />
           ) : null}
           {plan.copies.length > 0 ? (
             <PromiseBanner

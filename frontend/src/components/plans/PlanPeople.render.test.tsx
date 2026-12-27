@@ -4,6 +4,13 @@ import type { TripPlanView } from "@logjam/shared";
 import { blockUser } from "../../placeUtils";
 import PlanPeople from "./PlanPeople";
 
+const noPicking = {
+  selectable: [],
+  selectedIds: [],
+  selecting: false,
+  toggle: () => {},
+};
+
 vi.mock("../feedback/ToastProvider", () => ({
   useToast: () => ({ done: vi.fn(), error: vi.fn() }),
 }));
@@ -57,6 +64,7 @@ describe("blocking someone from a plan's People", () => {
     const onBlocked = vi.fn();
     render(
       <PlanPeople
+        picking={noPicking}
         plan={plan(role)}
         myUserId="me"
         onChanged={() => {}}

@@ -23,6 +23,7 @@ import {
   messageFromError,
   PLAN_DOCUMENTS,
   planAddVerbLabel,
+  planBulkSelectable,
   planDocumentKind,
   splitPlanFiles,
   tripPlanAddedMessage,
@@ -106,12 +107,14 @@ import {
   todayDateKey,
   type ChipOption,
   type ToastMessage,
+  useBulkSelection,
   useNow,
   useRefreshFromTop,
 } from "../ui";
 import { FormBuilderSheet, type FormBuilderState } from "./FormBuilderSheet";
 import { FormSheet, type FormSheetState } from "./FormSheet";
 import { PlanDetailsSheet } from "./PlanDetailsSheet";
+import { pickable, PlanBulkBar, type PlanPicking } from "./PlanBulkBar";
 import { PeopleView } from "./PeopleView";
 import { WriteUpBody } from "./WriteUpBody";
 import {
@@ -449,6 +452,42 @@ function PlanPage({
     (text: string) => setToast({ text, tone: "error", nonce: Date.now() }),
     [],
   );
+  // Press and hold a row to select; the bar takes the view rail's slot.
+  const selectable = useMemo(
+    () => planBulkSelectable(plan, view, myId),
+    [plan, view, myId],
+  );
+  const selection = useBulkSelection({
+    items: selectable,
+    keyOf: sameId,
+    isDeletable: anyRow,
+  });
+  const { selecting } = selection;
+  // While a bulk run is under way the selection is its own: nothing clears or
+  // changes it, so the same rows can't be sent twice.
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const clearSelection = () => {
+    if (!bulkBusy) selection.clearSelection();
+  };
+  // As it was last drawn: the focus effect must not run again as a run ends,
+  // or it clears what failed.
+  const clearOnFocus = useRef(clearSelection);
+  useEffect(() => {
+    clearOnFocus.current = clearSelection;
+  });
+  useFocusEffect(useCallback(() => clearOnFocus.current(), []));
+  const changeView = (next: TripPlanPageView) => {
+    clearSelection();
+    onView(next);
+  };
+  const picking: PlanPicking = {
+    selectable,
+    selectedIds: selection.selectedItems,
+    selecting,
+    toggle: (id) => {
+      if (!bulkBusy) selection.toggleSelected(id);
+    },
+  };
   const archived = plan.archivedAt != null;
   // Add ▾'s verbs this caller may run; the page draws each where it belongs.
   const adds = useMemo(
@@ -544,7 +583,7 @@ function PlanPage({
               hue={toAnswer.urgent ? theme.warning : assetHue.plan}
               // A card with its own controls fills like one (UX §4); a press
               // on its body goes to the forms.
-              onPress={() => onView("forms")}
+              onPress={() => changeView("forms")}
               title={tripPlanFormsToAnswerLine(toAnswer.forms.length)}
               subtitle={online ? undefined : OFFLINE}
               footer={
@@ -572,8 +611,26 @@ function PlanPage({
         </View>
       ) : null,
     views: (
-      <View style={styles.rail}>
-        <ChipRail scroll options={views} value={view} onChange={onView} />
+      <View style={[styles.rail, selecting && styles.railPinned]}>
+        {selecting ? (
+          <PlanBulkBar
+            plan={plan}
+            view={view}
+            me={myId}
+            online={online}
+            picking={picking}
+            busy={bulkBusy}
+            onBusy={setBulkBusy}
+            onClear={clearSelection}
+            onSelectAll={() => {
+              if (!bulkBusy) selection.selectAll();
+            }}
+            onSelectOnly={selection.selectOnly}
+            onDone={notify}
+          />
+        ) : (
+          <ChipRail scroll options={views} value={view} onChange={changeView} />
+        )}
       </View>
     ),
     writeUp:
@@ -599,6 +656,7 @@ function PlanPage({
       view === "items" ? (
         <Items
           plan={plan}
+          picking={picking}
           online={online}
           addMenu={planAddMenuView(plan.myRole, archived)}
           me={myId}
@@ -618,6 +676,7 @@ function PlanPage({
         <>
           <Forms
             plan={plan}
+            picking={picking}
             me={myId}
             today={today}
             onOpen={(formId, mode) =>
@@ -646,6 +705,7 @@ function PlanPage({
       view === "people" ? (
         <PeopleView
           plan={plan}
+          picking={picking}
           myId={myId}
           canInvite={adds.has("invite")}
           online={online}
@@ -658,13 +718,15 @@ function PlanPage({
   };
 
   const keys = contractSectionKeys(TRIP_PLAN_PAGE, "gps");
+  // The bar stays in reach however far down the list the selection starts; the
+  // rail leaving the scroll makes up its height, so no row moves.
+  const pinned = (key: (typeof keys)[number]) =>
+    PINNED.includes(key) || (selecting && key === "views");
   return (
     <View style={styles.screen}>
-      {keys
-        .filter((key) => PINNED.includes(key))
-        .map((key) => (
-          <Fragment key={key}>{sections[key]}</Fragment>
-        ))}
+      {keys.filter(pinned).map((key) => (
+        <Fragment key={key}>{sections[key]}</Fragment>
+      ))}
       <ScrollView
         style={styles.body}
         contentContainerStyle={styles.bodyContent}
@@ -680,7 +742,7 @@ function PlanPage({
         }
       >
         {keys
-          .filter((key) => !PINNED.includes(key))
+          .filter((key) => !pinned(key))
           .map((key) => (
             <Fragment key={key}>{sections[key]}</Fragment>
           ))}
@@ -765,6 +827,9 @@ function PlanPage({
     </View>
   );
 }
+
+const sameId = (id: string) => id;
+const anyRow = () => true;
 
 /** True from the first time `open` is, for sheets that cost a mirror read. */
 function useOnceOpened(open: boolean): boolean {
@@ -864,6 +929,7 @@ function WriteUp({
 
 function Items({
   plan,
+  picking,
   online,
   addMenu,
   me,
@@ -873,6 +939,7 @@ function Items({
   onPickPoint,
 }: {
   plan: TripPlanView;
+  picking: PlanPicking;
   online: boolean;
   /** The one Add a place, way or file button's menu; none on an archived plan. */
   addMenu: PlanAddMenuView | null;
@@ -1073,8 +1140,10 @@ function Items({
           hue={theme.accent}
           title={each.name}
           subtitle={addedBy(each)}
-          right={menu(each)}
-          onPress={() => setPlaceId(each.id)}
+          {...pickable(picking, each.id, {
+            right: menu(each),
+            onPress: () => setPlaceId(each.id),
+          })}
         />
       ))}
       <PlanPlaceSheet
@@ -1117,8 +1186,10 @@ function Items({
           title={route.name}
           // Its actions all need a connection.
           subtitle={subtitle(addedBy(route), false)}
-          right={menu(route)}
-          onPress={() => setWayId(route.id)}
+          {...pickable(picking, route.id, {
+            right: menu(route),
+            onPress: () => setWayId(route.id),
+          })}
         />
       ))}
       {wayFiles.map((file) => (
@@ -1127,11 +1198,13 @@ function Items({
           icon="importedFile"
           hue={assetHue.import}
           title={mediaDisplayName(file.item)}
-          right={menu(file)}
           // It has no viewer that keeps it out of the caller's account: its
           // actions are its ⋯, and only Download works offline.
           subtitle={subtitle(addedBy(file), onPhone.has(file.id))}
-          onPress={() => setMenuItem(file)}
+          {...pickable(picking, file.id, {
+            right: menu(file),
+            onPress: () => setMenuItem(file),
+          })}
         />
       ))}
       {headed && documentCount > 0 ? (
@@ -1154,13 +1227,15 @@ function Items({
             icon={photo ? "photo" : "attachment"}
             hue={assetHue.import}
             title={mediaDisplayName(file.item)}
-            right={menu(file)}
             subtitle={
               fetching === file.id
                 ? PLAN_DOCUMENTS.fetching
                 : subtitle(addedBy(file), opens)
             }
-            onPress={opens ? open : () => setMenuItem(file)}
+            {...pickable(picking, file.id, {
+              right: menu(file),
+              onPress: opens ? open : () => setMenuItem(file),
+            })}
           />
         );
       })}
@@ -1234,11 +1309,13 @@ function liveItem(
 
 function Forms({
   plan,
+  picking,
   me,
   today,
   onOpen,
 }: {
   plan: TripPlanView;
+  picking: PlanPicking;
   /** The caller's user id, for a leader's tally. */
   me: string | null;
   /** For `tripPlanFormUnanswered`: an archived or finished plan marks none. */
@@ -1276,23 +1353,24 @@ function Forms({
         subtitle={
           form.visibleTo === "leaders" ? copy.seenByLeaders : copy.seenByMembers
         }
-        onPress={() => onOpen(form.id, "read")}
         // The pills sit under the line: beside the ⋯ they squeezed the title.
         footer={
           pending || tally ? (
             <FormFooter pending={pending} tally={tally} me={me} />
           ) : undefined
         }
-        right={
-          verbs.length > 0 ? (
-            <IconButton
-              icon="overflow"
-              accessibilityLabel={`${TRIP_PLAN_FORMS.copy.actions}: ${form.title}`}
-              color={theme.textMuted}
-              onPress={() => onOpen(form.id, "verbs")}
-            />
-          ) : undefined
-        }
+        {...pickable(picking, form.id, {
+          onPress: () => onOpen(form.id, "read"),
+          right:
+            verbs.length > 0 ? (
+              <IconButton
+                icon="overflow"
+                accessibilityLabel={`${TRIP_PLAN_FORMS.copy.actions}: ${form.title}`}
+                color={theme.textMuted}
+                onPress={() => onOpen(form.id, "verbs")}
+              />
+            ) : undefined,
+        })}
       />
     );
   });
@@ -1346,6 +1424,8 @@ const useStyles = makeStyles((theme, textRole) => ({
   notice: { paddingTop: spacing(1) },
   dates: { ...muted(theme, textRole.detail), paddingTop: spacing(1) },
   rail: { paddingVertical: spacing(1) },
+  // Out of the scroll: its side padding is the bar's own, and the gap under it.
+  railPinned: { paddingHorizontal: spacing(2), paddingBottom: spacing(2) },
   body: { flex: 1 },
   bodyContent: {
     paddingHorizontal: spacing(2),
