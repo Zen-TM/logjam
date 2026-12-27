@@ -6,15 +6,23 @@
 // the same line in `SharePanel.tsx` (ADR 0016), and the promise below is its
 // sentence, word for word.
 //
+// A BULK share comes here too (`bulk`): one file in it is a copy, so the whole
+// run waits for the button, and the promise says which part can't be undone.
+//
 // PRIVACY: usernames only. `TFriend` has no email field because the friends
 // endpoints never send one (api src/__tests__/friends.test.ts).
 import { Fragment, type ReactNode } from "react";
 import {
+  bulkShareButtonLabel,
+  bulkSharePromises,
+  bulkShareTriageLine,
   contractSectionKeys,
   noFriendsMatch,
   noFriendsMessage,
   SEND_COPY,
   sendCopyLabel,
+  type BulkSharePlan,
+  type BulkShareProgress,
   type SectionKeysOn,
   t,
 } from "@logjam/shared";
@@ -38,12 +46,15 @@ const SEARCH_FROM = 8;
 
 function SendCopyDialog({
   title,
+  bulk,
   friends,
   open,
   onClose,
   send,
 }: {
   title: string;
+  /** A selection rather than one file: its plan, and how far a run has got. */
+  bulk?: { plan: BulkSharePlan; progress: BulkShareProgress | null };
   friends: TFriend[];
   open: boolean;
   onClose: () => void;
@@ -80,7 +91,9 @@ function SendCopyDialog({
 
   const handleSend = async () => {
     if (picked.size === 0) {
-      setError(t`Pick a friend to send the copy to.`);
+      setError(
+        bulk ? t`Pick a friend first.` : t`Pick a friend to send the copy to.`,
+      );
       return;
     }
     setBusy(true);
@@ -100,6 +113,15 @@ function SendCopyDialog({
     ? friends.filter((friend) => friendMatches(friend.username, query))
     : friends;
 
+  const triage = bulk ? bulkShareTriageLine(bulk.plan) : null;
+  const promises = bulk
+    ? bulkSharePromises(bulk.plan)
+    : [{ text: SEND_COPY.copy.promise, forKeeps: true }];
+
+  const noFriends = noFriendsMessage(
+    bulk && bulk.plan.copies.length === 0 ? "share" : "copy",
+  );
+
   // Exhaustive by type: a section the contract names and this dialog does not
   // draw, or the reverse, fails `tsc` (`SEND_COPY`, shared/src/contracts).
   const sections: Record<
@@ -107,10 +129,22 @@ function SendCopyDialog({
     () => ReactNode
   > = {
     promise: () => (
-      <p className={classes.promise}>
-        <Icon idea="warning" size={16} aria-hidden className={classes.glyph} />
-        {SEND_COPY.copy.promise}
-      </p>
+      <>
+        {triage && <p className={classes.note}>{triage}</p>}
+        {promises.map(({ text, forKeeps }) => (
+          <p key={text} className={forKeeps ? classes.promise : classes.note}>
+            {forKeeps && (
+              <Icon
+                idea="warning"
+                size={16}
+                aria-hidden
+                className={classes.glyph}
+              />
+            )}
+            {text}
+          </p>
+        ))}
+      </>
     ),
     search: () =>
       searchable ? (
@@ -158,7 +192,9 @@ function SendCopyDialog({
               onClick={() => void handleSend()}
               busy={busy}
             >
-              {sendCopyLabel(picked.size)}
+              {bulk
+                ? bulkShareButtonLabel(bulk.plan, picked.size, bulk.progress)
+                : sendCopyLabel(picked.size)}
             </Button>
           )}
         </>
@@ -167,8 +203,8 @@ function SendCopyDialog({
       {friends.length === 0 ? (
         <EmptyState
           icon="friends"
-          title={noFriendsMessage("copy").title}
-          body={noFriendsMessage("copy").body}
+          title={noFriends.title}
+          body={noFriends.body}
         />
       ) : (
         <div className={classes.body}>

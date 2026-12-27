@@ -1209,12 +1209,19 @@ test.describe("desktop", () => {
     await expectNoViolations(page, "[role='menu']");
     await page.keyboard.press("Escape");
 
-    // A selection, up to its confirm: nothing is deleted.
+    // A selection, up to each verb's last press: nothing is sent or deleted.
     await aside
       .getByRole("checkbox", { name: /^Select / })
       .first()
       .click();
     const bar = aside.getByRole("group", { name: "Selection" });
+    await expect(bar).toContainText("1 selected");
+    await bar.getByRole("button", { name: "Share" }).click();
+    await expect(
+      page.getByRole("dialog").getByRole("button", { name: /^S(end|hare)/ }),
+    ).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.keyboard.press("Escape");
     await expect(bar).toContainText("1 selected");
     // The bar alone: a friend's rows dim, and axe reads their pills as text.
     await expectNoViolations(page, "[aria-label='Selection']");

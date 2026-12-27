@@ -88,6 +88,7 @@ export * from "./trackPasses.js";
 export * from "./apiTypes.js";
 export * from "./sync.js";
 export * from "./sharing.js";
+export * from "./bulkShareSelection.js";
 export * from "./friendSearch.js";
 export * from "./coordinates.js";
 export * from "./friendShareRows.js";
