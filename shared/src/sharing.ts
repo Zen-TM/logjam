@@ -149,6 +149,17 @@ export type BulkShareItem = {
   entityId: string;
 };
 
+/** The body of `POST /bulk-share`, called LAST in a bulk action. */
+export type BulkShareRequest = {
+  items: BulkShareItem[];
+  recipientIds: string[];
+  /** Groups every notification the action creates. One per action. */
+  batchId: string;
+  /** Copies already sent under this `batchId`, so a copy-only action still
+   *  fires its one push. */
+  copyCount: number;
+};
+
 /**
  * Cap on one bulk-share request.
  *

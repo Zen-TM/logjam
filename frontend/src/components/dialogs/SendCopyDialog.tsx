@@ -118,6 +118,10 @@ function SendCopyDialog({
     ? bulkSharePromises(bulk.plan)
     : [{ text: SEND_COPY.copy.promise, forKeeps: true }];
 
+  const noFriends = noFriendsMessage(
+    bulk && bulk.plan.copies.length === 0 ? "share" : "copy",
+  );
+
   // Exhaustive by type: a section the contract names and this dialog does not
   // draw, or the reverse, fails `tsc` (`SEND_COPY`, shared/src/contracts).
   const sections: Record<
@@ -199,8 +203,8 @@ function SendCopyDialog({
       {friends.length === 0 ? (
         <EmptyState
           icon="friends"
-          title={noFriendsMessage("copy").title}
-          body={noFriendsMessage("copy").body}
+          title={noFriends.title}
+          body={noFriends.body}
         />
       ) : (
         <div className={classes.body}>

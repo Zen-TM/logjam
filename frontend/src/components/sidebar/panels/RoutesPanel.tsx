@@ -16,6 +16,7 @@ import {
   formatDistanceM,
   incomingLabel,
   listSelectionLabel,
+  MAX_BULK_SHARE_ITEMS,
   planBulkShareSelection,
   plural,
   runBulkShare,
@@ -227,6 +228,8 @@ export default function RoutesPanel({
   const selected = selectable.filter((way) => selectedIds.includes(way.key));
   const sharePlan = planBulkShareSelection(selected.map(wayShareCandidate));
 
+  const tooManyRoutes = sharePlan.shares.length > MAX_BULK_SHARE_ITEMS;
+
   async function shareWith(
     plan: BulkSharePlan<ReturnType<typeof wayShareCandidate>>,
     recipientIds: string[],
@@ -387,8 +390,13 @@ export default function RoutesPanel({
           onClear={clear}
         >
           <SelectionVerb
-            disabled={sharePlan.actionableCount === 0}
-            disabledReason={t`These can't be shared`}
+            // The API refuses more, and by then the copies would have gone.
+            disabled={sharePlan.actionableCount === 0 || tooManyRoutes}
+            disabledReason={
+              tooManyRoutes
+                ? t`You can share up to ${MAX_BULK_SHARE_ITEMS} routes at once`
+                : t`These can't be shared`
+            }
             onClick={() => setSharing({ plan: sharePlan, progress: null })}
           >{t`Share`}</SelectionVerb>
           <SelectionVerb

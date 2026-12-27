@@ -19,10 +19,12 @@
 // sentences before a run count rows and never list them; a file's name reaches
 // only the progress line and the report. Nothing in this module logs.
 import { messageFromError } from "./apiErrors.js";
+import { bulkSharePromises } from "./contracts/share.js";
 import { plural, t } from "./i18n.js";
 import type {
   BulkShareItem,
   BulkShareItemType,
+  BulkShareRequest,
   BulkShareResult,
 } from "./sharing.js";
 
@@ -158,7 +160,8 @@ export type BulkShareOutcome = {
  * hands the recipient duplicates, and there is no unsend.
  *
  * PRIVACY: filenames routinely name places. They reach the progress line and
- * the report, and never `onError`, which a client logs.
+ * the report, and never `onError`, which a client logs (bulkShareReport.test.ts,
+ * "loses one file to a failure").
  */
 export async function runBulkShare<C extends BulkShareCandidate>({
   plan,
@@ -176,12 +179,7 @@ export async function runBulkShare<C extends BulkShareCandidate>({
   /** Send one file. A throw fails that file and no other. */
   sendCopy: (candidate: C) => Promise<unknown>;
   /** `POST /bulk-share`. */
-  share: (args: {
-    items: BulkShareItem[];
-    recipientIds: string[];
-    batchId: string;
-    copyCount: number;
-  }) => Promise<BulkShareResult>;
+  share: (request: BulkShareRequest) => Promise<BulkShareResult>;
   onProgress: (progress: BulkShareProgress) => void;
   onError: (err: unknown) => void;
 }): Promise<BulkShareOutcome> {
@@ -288,39 +286,6 @@ export function bulkShareTitle(plan: BulkSharePlan): string {
   return plan.copies.length > 0
     ? plural(plan.actionableCount, "Send # item", "Send # items")
     : plural(plan.actionableCount, "Share # item", "Share # items");
-}
-
-/**
- * What the run will do, one sentence per verb it uses, each in that verb's own
- * words: a user who believes a sent file can be taken back was misled here. The
- * copy half is LAST because it is the one that cannot be undone, and last is
- * what a person still has in mind when they press the button.
- */
-export function bulkSharePromises(
-  plan: BulkSharePlan,
-): { text: string; forKeeps: boolean }[] {
-  const lines: { text: string; forKeeps: boolean }[] = [];
-  if (plan.shares.length > 0) {
-    lines.push({
-      text: plural(
-        plan.shares.length,
-        "# item will be shared — they can view and export, and you can stop sharing whenever you like.",
-        "# items will be shared — they can view and export, and you can stop sharing whenever you like.",
-      ),
-      forKeeps: false,
-    });
-  }
-  if (plan.copies.length > 0) {
-    lines.push({
-      text: plural(
-        plan.copies.length,
-        "# item will be sent as a copy — those become theirs to keep, and you can't take them back.",
-        "# items will be sent as a copy — those become theirs to keep, and you can't take them back.",
-      ),
-      forKeeps: true,
-    });
-  }
-  return lines;
 }
 
 /**

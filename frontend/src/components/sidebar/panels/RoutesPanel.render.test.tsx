@@ -6,7 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WAY_IMPORT } from "@logjam/shared";
+import { MAX_BULK_SHARE_ITEMS, WAY_IMPORT } from "@logjam/shared";
 import RoutesPanel from "./RoutesPanel";
 import type { ComponentProps } from "react";
 
@@ -272,6 +272,31 @@ describe("selecting ways", () => {
     expect(sendCopyOfMedia.mock.invocationCallOrder[0]).toBeLessThan(
       bulkShare.mock.invocationCallOrder[0],
     );
+  });
+
+  // The share call comes last, so a refusal there would find the copies gone.
+  // Mutation: drop `tooManyRoutes` from the Share verb.
+  it("offers no Share past what one share call takes", () => {
+    draw({
+      routes: Array.from({ length: MAX_BULK_SHARE_ITEMS + 1 }, (_, i) => ({
+        id: `r${i}`,
+        ownerId: "alice",
+        name: `Line ${i}`,
+        points: line,
+        placeId: null,
+      })) as never,
+    });
+    const first = screen.getByRole("checkbox", { name: "Select Line 0" });
+    fireEvent.click(first);
+    fireEvent.keyDown(first.closest("[data-way-key]")!, {
+      key: "a",
+      ctrlKey: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(first);
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
   // Mutation: count a rejected delete as done.

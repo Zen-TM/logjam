@@ -38,6 +38,7 @@ import {
 } from "./notificationReadOverrides";
 import type {
   BulkShareItem,
+  BulkShareRequest,
   BulkShareResult,
   FriendShareRow,
   FriendShares,
@@ -1957,12 +1958,7 @@ export function bulkSharePlaces(
 
 /** One bulk share, and the END of it: called after its file copies, so the one
  *  push it fires announces files that have arrived. */
-export function bulkShare(body: {
-  items: BulkShareItem[];
-  recipientIds: string[];
-  batchId: string;
-  copyCount: number;
-}): Promise<BulkShareResult> {
+export function bulkShare(body: BulkShareRequest): Promise<BulkShareResult> {
   return apiFetch<BulkShareResult>("/bulk-share", { method: "POST", body });
 }
 

@@ -137,6 +137,7 @@ describe("runBulkShare", () => {
       alreadyShared: 0,
       ineligible: 0,
     }));
+    const onError = vi.fn();
     const outcome = runBulkShare({
       plan,
       recipientIds: ["bob"],
@@ -144,21 +145,24 @@ describe("runBulkShare", () => {
       sendCopy,
       share,
       onProgress: () => {},
-      onError: () => {},
+      onError,
     });
-    return { share, outcome };
+    return { share, onError, outcome };
   };
 
-  // Mutation: let one file's throw end the run, or count it in copyCount.
+  // Mutation: let one file's throw end the run, count it in copyCount, or pass
+  // onError the filename, which a client would log.
   it("loses one file to a failure and still makes the last call", async () => {
-    const { share, outcome } = run(async ({ key }) => {
-      if (key === "a") throw new Error("offline");
+    const failure = new Error("offline");
+    const { share, onError, outcome } = run(async ({ key }) => {
+      if (key === "a") throw failure;
     });
     expect(await outcome).toMatchObject({
       granted: 1,
       copiesSent: 1,
       copiesFailed: ["a.gpx"],
     });
+    expect(onError.mock.calls).toEqual([[failure]]);
     expect(share).toHaveBeenCalledExactlyOnceWith({
       items: [{ entityType: "route", entityId: "r" }],
       recipientIds: ["bob"],
