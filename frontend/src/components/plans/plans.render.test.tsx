@@ -40,6 +40,7 @@ import {
 import {
   addPlanItem,
   archivePlan,
+  deleteForm,
   inviteMember,
   patchPlanItem,
   savePlanItem,
@@ -66,6 +67,12 @@ import PlanNewPlaceDialog from "./PlanNewPlaceDialog";
 import PlanTripLogPlacesDialog from "./PlanTripLogPlacesDialog";
 import type { TPlace } from "../../placeUtils";
 
+const noPicking = {
+  selectable: [],
+  selectedIds: [],
+  selecting: false,
+  toggle: () => {},
+};
 const toast = { done: vi.fn(), error: vi.fn() };
 vi.mock("../feedback/ToastProvider", () => ({ useToast: () => toast }));
 
@@ -108,6 +115,7 @@ vi.mock("../../plansApi", async (importOriginal) => ({
     setView: vi.fn(),
   }),
   archivePlan: vi.fn(),
+  deleteForm: vi.fn(async () => {}),
   addPlanItem: vi.fn(),
   patchPlanItem: vi.fn(async () => ({})),
   savePlanItem: vi.fn(),
@@ -265,6 +273,66 @@ function renderPanel(
     />,
   );
 }
+
+describe("selecting several things in a plan", () => {
+  const forms = ["Gear", "Cars", "Food"].map((title) => ({
+    id: title,
+    title,
+    visibleTo: "members",
+    questions: [],
+    myAnswer: null,
+    answers: [],
+  })) as unknown as TripPlanView["forms"];
+  const tick = (name: string) =>
+    fireEvent.click(screen.getByRole("checkbox", { name: `Select ${name}` }));
+
+  // Mutation: leave every row picked after a run, and a retry repeats what
+  // already went through.
+  it("deletes the ticked forms after one confirm, keeping a failure ticked", async () => {
+    vi.mocked(deleteForm).mockImplementation(async (_plan, id) => {
+      if (id === "Cars") throw new Error("nope");
+    });
+    renderPanel({ initialView: "forms", view: { ...plan, forms } });
+    tick("Gear");
+    tick("Cars");
+    // The bar stands where the view rail was.
+    expect(screen.queryByRole("radio", { name: /Write-up/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(deleteForm).not.toHaveBeenCalled();
+    const dialog = screen.getByText("Delete 2 forms?").closest("dialog")!;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(vi.mocked(deleteForm).mock.calls.map(([, id]) => id)).toEqual([
+      "Gear",
+      "Cars",
+    ]);
+    expect(screen.getByText("1 selected")).toBeTruthy();
+  });
+
+  // Mutation: give every row a checkbox, and a leader can pick themselves, or
+  // a member a row the API refuses them.
+  it("gives a checkbox only to rows a bulk verb can act on", () => {
+    renderPanel({ initialView: "people" });
+    expect(screen.getByRole("checkbox", { name: "Select bob" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Select alice" })).toBeNull();
+    cleanup();
+    renderPanel({
+      initialView: "forms",
+      view: { ...plan, myRole: "member", forms },
+    });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  // Mutation: keep `inStep` out of the selectable rows, and Escape on a
+  // form's page clears a selection behind it instead of going back.
+  it("leaves Escape to a form's page opened over a selection", () => {
+    renderPanel({ initialView: "forms", view: { ...plan, forms } });
+    tick("Gear");
+    fireEvent.click(screen.getByRole("button", { name: /^Cars/ }));
+    fireEvent.keyDown(screen.getAllByRole("button")[0], { key: "Escape" });
+    expect(screen.getByText("1 selected")).toBeTruthy();
+  });
+});
 
 describe("a plan item pressed on the map", () => {
   // Mutation: ignore `viewRequest`, and a press on the plan's pin or line
@@ -943,6 +1011,7 @@ describe("someone asking to join", () => {
     };
     render(
       <PlanPeople
+        picking={noPicking}
         plan={asking}
         myUserId="u1"
         onChanged={() => {}}
@@ -980,6 +1049,7 @@ describe("pressing a person", () => {
     };
     render(
       <PlanPeople
+        picking={noPicking}
         plan={withForm}
         myUserId="u1"
         onChanged={() => {}}
@@ -1007,6 +1077,7 @@ describe("a leader stepping down on their own row", () => {
     };
     render(
       <PlanPeople
+        picking={noPicking}
         plan={twoLeaders}
         myUserId="u1"
         onChanged={() => {}}

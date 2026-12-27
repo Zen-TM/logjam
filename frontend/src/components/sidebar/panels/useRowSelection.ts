@@ -21,6 +21,12 @@ export function useRowSelection(rowIds: readonly string[]) {
     anchor.current = null;
   }, []);
 
+  /** Keep these and drop the rest: what a partly failed bulk action leaves. */
+  const selectOnly = (ids: string[]) => {
+    setPicked(ids);
+    anchor.current = null;
+  };
+
   const toggle = (id: string, extendRange: boolean) => {
     if (extendRange && anchor.current) {
       const range = idRange(rowIds, anchor.current, id);
@@ -56,5 +62,5 @@ export function useRowSelection(rowIds: readonly string[]) {
     return () => root.removeEventListener("keydown", onKeyDown);
   }, [selecting, rowIds, clear]);
 
-  return { rootRef, selectedIds, selecting, toggle, clear };
+  return { rootRef, selectedIds, selecting, toggle, clear, selectOnly };
 }

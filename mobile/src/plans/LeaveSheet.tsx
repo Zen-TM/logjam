@@ -1,6 +1,7 @@
 // The one Leave confirm (Logjam Web's twin is the plan page's dialog): the
 // words, and "Also delete what I added" off by default. Used by the plan's ⋯,
-// a card's ⋯ and bulk leave.
+// a card's ⋯ and bulk leave, and by bulk remove for its "Delete their files
+// instead".
 import { useState } from "react";
 import { Text, View } from "react-native";
 
