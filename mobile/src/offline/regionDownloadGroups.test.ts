@@ -292,15 +292,13 @@ describe("an update's finish toast", () => {
     );
   });
 
-  it("says what was kept when only some files were replaced", () => {
+  it("claims no older copy when only some files were saved: an added map has none", () => {
     expect(
       text([
         updating("a", { kind: "ready", gaps: 0, failed: 0 }),
         updating("b", { kind: "failed", code: "unknown" }),
       ]),
-    ).toBe(
-      "Test region partly updated · 1 map didn't finish · older copies kept",
-    );
+    ).toBe("Test region partly updated · 1 map didn't finish");
   });
 
   it("says updated when every file was replaced", () => {

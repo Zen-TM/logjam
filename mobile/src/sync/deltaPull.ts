@@ -52,6 +52,7 @@ import {
   wipeMirror,
   withSyncTransaction,
 } from "./syncDb";
+import { relabelBackedUpTrack } from "../tracks/tracksDb";
 
 /** Every pending op, in the shape the shared rebase helpers take. Uses the
  * single app-wide `rowToEntry` mapper so `opId` preserves `op_id` rather
@@ -269,7 +270,11 @@ export async function runDeltaPull(
         const { effective, dirtyNames } = rebase(row, "route", outbox);
         await upsertRoute(db, effective, dirtyNames);
       }
-      for (const row of changes.media) await upsertMedia(db, row);
+      // A recording's own name and colour are on its `track` row, in the other
+      // database: written before the cursor advances, so a crash re-pulls them.
+      for (const row of changes.media) {
+        await relabelBackedUpTrack(row.id, await upsertMedia(db, row));
+      }
       for (const row of changes.placeShares) {
         await upsertShare(db, row, currentUserId);
       }

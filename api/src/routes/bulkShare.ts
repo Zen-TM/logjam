@@ -39,7 +39,7 @@ import { malformed } from "../middleware/errorHandler";
 import { resolveUser } from "../lib/resolveUser";
 import { sendPushToUser } from "../services/push";
 import { parseClientSuppliedId } from "../lib/clientSuppliedId";
-import { parseFriendRecipientIds } from "../lib/friendRecipients";
+import { holdFriends, parseFriendRecipientIds } from "../lib/friendRecipients";
 import { filterOwnedEntityIds } from "../lib/shareAccess";
 import { filterOwnedPlaceIds } from "../lib/placeAccess";
 import {
@@ -196,6 +196,14 @@ router.post(
 
     if (plan.grants.length > 0) {
       await prisma.$transaction(async (tx) => {
+        // The recipients were checked before this transaction: a block that
+        // committed since is found here (lib/friendRecipients.ts holdFriends).
+        await holdFriends(
+          tx,
+          user.id,
+          recipientIds,
+          say`You can only share with friends.`,
+        );
         const placeGrants = plan.grants.filter(
           (grant) => grant.entityType === "place",
         );

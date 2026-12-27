@@ -37,6 +37,16 @@ dev's MiniStack resources and `.env.local` (`terraform/envs/local`, which
   values. Objects in this account's buckets and log events are denied by
   default; a bucket CI must read objects from is added to the Deny's
   exceptions and to its guard.
+- **The OTA bucket serves Logjam GPS's updates and holds no user data**
+  ([0057](../docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)).
+  The api distribution reads `ota/assets/*` only, the brain reads `channels/*` only, and the
+  `logjam-ota-publish` role trusts the `mobile-ota` Environment alone and
+  deletes nothing. The privacy Deny keeps CI from reading its objects, so
+  Terraform manages none. Guards:
+  `ota_bucket_is_versioned_private_and_never_expires_current_objects`,
+  `ota_is_private_and_cloudfront_reads_only_ota`,
+  `ota_role_trusts_only_mobile_ota_and_writes_only_ota_keys`,
+  `brain_role_has_only_its_grants`.
 - **The privacy Deny lists every route to a shell on an instance or in a task,
   to a command's output and to a disk snapshot's contents** (`ssm:SendCommand`,
   `ssm:StartSession`, `ssm:ResumeSession`, `ecs:ExecuteCommand`;

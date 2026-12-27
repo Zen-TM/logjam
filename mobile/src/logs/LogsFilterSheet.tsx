@@ -167,6 +167,8 @@ export function LogsFilterSheet(props: Props) {
   return (
     <BottomSheet
       visible={visible}
+      // Choices only: nothing typed to lose.
+      discard={null}
       // A calendar backs out to the filter list, not out of the sheet.
       onClose={bound == null ? onClose : () => setBound(null)}
       title={

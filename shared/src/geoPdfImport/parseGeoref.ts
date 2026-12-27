@@ -249,6 +249,15 @@ function parseViewport(
       "viewport BBox is degenerate",
     );
   }
+  // LPTS and Bounds are measured from the BBox corner written FIRST, not the
+  // sorted one: ArcMap, which makes NSW Spatial Services sheets, can write the
+  // top edge first (8930-1N Mount Wilson does), and then v = 1 is the bottom,
+  // as GDAL reads it. Guard: parseGeoref.test.ts ("measures LPTS from the BBox
+  // corner written first").
+  const fromBbox = (u: number, v: number) => ({
+    x: bbox[0] + u * (bbox[2] - bbox[0]),
+    y: bbox[1] + v * (bbox[3] - bbox[1]),
+  });
 
   const measure = asDict(ctx, viewportDict.get(name("Measure")));
   if (!measure) return null; // no Measure: not a geo viewport — skip, not an error
@@ -317,10 +326,7 @@ function parseViewport(
     const v = lpts[i + 1];
     const pagePt = legacyPageNormalised
       ? { x: u * quirkCtx.pageWidthPt, y: v * quirkCtx.pageHeightPt }
-      : {
-          x: bboxPt.x0 + u * (bboxPt.x1 - bboxPt.x0),
-          y: bboxPt.y0 + v * (bboxPt.y1 - bboxPt.y0),
-        };
+      : fromBbox(u, v);
     rawPoints.push({ pagePt, lat, lon });
   }
 
@@ -387,12 +393,11 @@ function parseViewport(
       boundsPolygonPt.push(
         legacyPageNormalised
           ? { x: u * quirkCtx.pageWidthPt, y: v * quirkCtx.pageHeightPt }
-          : {
-              x: bboxPt.x0 + u * (bboxPt.x1 - bboxPt.x0),
-              y: bboxPt.y0 + v * (bboxPt.y1 - bboxPt.y0),
-            },
+          : fromBbox(u, v),
       );
     }
+    const clipped = clipToRect(boundsPolygonPt, bboxPt);
+    boundsPolygonPt = clipped.length >= 3 ? clipped : undefined;
   }
 
   // GCS. Any of WKT / EPSG suffices. The legacy Logjam writer emitted WKT as
@@ -436,6 +441,51 @@ function parseViewport(
   }
 
   return { bboxPt, controlPoints, boundsPolygonPt, crs, quirks };
+}
+
+/**
+ * Sutherland–Hodgman against an axis-aligned rectangle. A viewport places only
+ * what lies in its BBox, and ArcMap writes /Bounds as the lat/lon box around
+ * the map, which reaches past the page: kept whole, the off-page part imported
+ * as a white band. Guard: parseGeoref.test.ts ("clips Bounds to the viewport
+ * BBox").
+ */
+function clipToRect(
+  polygon: { x: number; y: number }[],
+  rect: { x0: number; y0: number; x1: number; y1: number },
+): { x: number; y: number }[] {
+  const sides = [
+    ["x", rect.x0, 1],
+    ["x", rect.x1, -1],
+    ["y", rect.y0, 1],
+    ["y", rect.y1, -1],
+  ] as const;
+  let out = polygon;
+  for (const [axis, edge, sign] of sides) {
+    // The tolerance keeps a corner computed onto the edge from being cut.
+    const inside = (p: { x: number; y: number }) =>
+      sign * (p[axis] - edge) >= -1e-6;
+    const cross = (
+      a: { x: number; y: number },
+      b: { x: number; y: number },
+    ) => {
+      // Clamped: inside the tolerance band an edge nearly parallel to the
+      // line would otherwise cross it far beyond its own ends.
+      const t = Math.min(
+        1,
+        Math.max(0, (edge - a[axis]) / (b[axis] - a[axis])),
+      );
+      return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+    };
+    const input = out;
+    out = [];
+    input.forEach((cur, i) => {
+      const prev = input[(i + input.length - 1) % input.length];
+      if (inside(cur) !== inside(prev)) out.push(cross(prev, cur));
+      if (inside(cur)) out.push(cur);
+    });
+  }
+  return out;
 }
 
 export async function parseGeoPdfGeoref(

@@ -43,10 +43,15 @@ import { useFocusEffect } from "@react-navigation/native";
 import * as FileSystem from "expo-file-system/legacy";
 
 import {
+  abandonConfirm,
   BASEMAP_CATALOG,
+  NSW_STYLE,
   SHARPENED_SOURCE_PREFIX,
   TOPO_LAYERS,
   formatDistanceM,
+  ADD_WAY,
+  recordedFileLabel,
+  recordedLabel,
   mediaDisplayName,
   routeLengthM,
   messageFromError,
@@ -62,6 +67,8 @@ import {
   lidarJobSharePromise,
   type TopoLayerFormat,
   type TopoLayerName,
+  TRACK_COLORS,
+  trackColorName,
   MAP_TERRAIN,
   type ToastAction,
   formatDayMonth,
@@ -78,11 +85,12 @@ import {
   type SavedCategory,
 } from "./savedKeys";
 import { shareMark, sharedWithLabel } from "./shareMark";
-import { formatBytes, formatMinutes } from "../format";
+import { formatBytes } from "../format";
 import { useApiQuery } from "../api/queries";
 import {
   useMirrorIncomingShareOwners,
   useMirrorLoggedTrackIds,
+  useMirrorPlaces,
   useMirrorRoutes,
   usePendingCreateIds,
   usePendingSyncCount,
@@ -102,6 +110,7 @@ import {
   Meter,
   CollapsingHeader,
   CollapsingHero,
+  ColourField,
   HeroScrollView,
   compactHeroTitle,
   Hero,
@@ -137,8 +146,10 @@ import {
   useGeoPdfImportRun,
 } from "../geopdf/importRunner";
 import { useGeoPdfImports } from "../geopdf/useGeoPdfImports";
-import { showsGeoPdfRunCard } from "./geoPdfRunCard";
-import { importVectorFileFromPicker } from "../imports/vectorImports";
+import { geoPdfRunSubtitle, showsGeoPdfRunCard } from "./geoPdfRunCard";
+import { useImportFlow } from "../imports/useImportFlow";
+import type { ImportResult } from "../imports/saveImport";
+import type { VectorImport } from "../imports/importsDb";
 import { useVectorImports } from "../imports/useVectorImports";
 import { useAccountState } from "../auth/AccountStateContext";
 import {
@@ -147,7 +158,11 @@ import {
   unavailableReasonText,
 } from "../auth/capabilities";
 import { useConnectivity } from "../map/connectivity";
-import type { BasemapId, MapArtifact } from "../map/sourceResolver";
+import {
+  outOfDateSave,
+  type BasemapId,
+  type MapArtifact,
+} from "../map/sourceResolver";
 import {
   mergeSavedOverlayJobs,
   type CompletedOverlaysResponse,
@@ -159,6 +174,7 @@ import {
 } from "../offline/regionDownloads";
 import { renameArtifact } from "../offline/registryDb";
 import { canUpdateRegion, startRegionUpdate } from "../offline/regionUpdate";
+import { dropRetiredSaves, needsBaseMap } from "../offline/retiredSaves";
 import { archiveLabel } from "../offline/regionTilePlanning";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
 import {
@@ -210,6 +226,9 @@ import {
 import { removeSharedEntity } from "../sharing/removeShare";
 import { useSharePanel, useShareRowProps } from "../sharing/SharePanel";
 import { useStandaloneTrackMedia } from "../tracks/useRemoteTracks";
+import { RecordingFileStats } from "../tracks/RecordingFileStats";
+import { ExportUnsupportedError, savedMessage } from "../fileExport";
+import { usePlacePicker } from "../places/usePlacePicker";
 import { BulkShareButton, BulkShareSheet } from "../sharing/BulkShareSheet";
 import { useTracks } from "../tracks/useTracks";
 import type { TripTrackSource } from "../tracks/tripTrackSource";
@@ -384,6 +403,8 @@ type SavedItem = {
   subtitle?: string;
   sizeBytes: number;
   pill?: { label: string; tone: "accent" | "outline" | "warning" | "muted" };
+  /** The row's glyph in the warning colour: something is missing from it. */
+  warn?: boolean;
   /**
    * People this OWNED row is shared with — rendered as a glyph beside the
    * backed-up cloud, never as a pill. See `shareMark.ts` for why the two share
@@ -406,6 +427,9 @@ type SavedItem = {
    * opposed to `undefined`, which means "the key is the id".
    */
   syncEntityId?: string | null;
+  recorded?: AssetActions["recorded"];
+  setColor?: AssetActions["setColor"];
+  exports?: AssetActions["exports"];
   /** Recovery/primary inline action shown left of the overflow button. */
   inlineAction?: { icon: "refresh"; label: string; onPress: () => void };
   /** False when the asset has no geographic extent to fly to. */
@@ -463,6 +487,7 @@ type SavedItem = {
     confirmTitle: string;
     confirmBody: string;
     synced: boolean;
+    routeOf?: string;
     run: () => Promise<unknown>;
   };
   /** Present on an editable route — the map's draw tool reopens this id. */
@@ -485,6 +510,9 @@ type SavedItem = {
   sendCopy?: NonNullable<AssetActions["sendCopy"]>;
   /** A track that can go into a new trip — see `AssetActions.logTrip`. */
   logTrip?: AssetActions["logTrip"];
+  /** See `AssetActions.attachToPlace`. Only a recording made on another device
+   *  shows it here: the other kinds that have it open their own sheets. */
+  attachToPlace?: AssetActions["attachToPlace"];
   /** What the row's search matches against — lowercased, and wider than the
    *  visible title. */
   search?: { haystack: string };
@@ -657,8 +685,9 @@ export function SavedScreen({
   // the first closes never gets window focus, so the field's keyboard silently
   // fails to rise, and the user sees the sheet settle then jump.
   const [menuItemKey, setMenuItemKey] = useState<string | null>(null);
+  const [renameDirty, setRenameDirty] = useState(false);
   const [menuMode, setMenuMode] = useState<
-    "actions" | "rename" | "share" | "sendCopy"
+    "actions" | "rename" | "share" | "sendCopy" | "link" | "stats"
   >("actions");
   const closeItemSheet = useCallback(() => {
     setMenuItemKey(null);
@@ -745,7 +774,7 @@ export function SavedScreen({
   } | null>(null);
 
   // --- Downloaded regions + topo overlays (registry-backed) ---
-  const { artifacts } = useMapArtifacts();
+  const { artifacts, nswStore } = useMapArtifacts();
   // The DEM saved with a run belongs to that run's card: its bytes are part of
   // what the area cost, and deleting the area has to take it with it. It is not
   // one of the "maps", though — see `basemapMembers`.
@@ -782,7 +811,11 @@ export function SavedScreen({
     // The live ids go IN, rather than filtering the result: opening a file the
     // queue is writing is what cost a download its finalize.
     const live = new Set(queuedIds ? queuedIds.split(",") : []);
-    listUnfinishedRegions(live).then(setOrphans).catch(console.error);
+    // After the drop, so a deleted map is not offered for resuming.
+    dropRetiredSaves()
+      .then(() => listUnfinishedRegions(live))
+      .then(setOrphans)
+      .catch(console.error);
   }, [queuedIds]);
   useEffect(refreshOrphans, [refreshOrphans]);
 
@@ -954,6 +987,7 @@ export function SavedScreen({
 
   // --- Drawn routes (synced records, not device files) ---
   const routes = useMirrorRoutes();
+  const places = useMirrorPlaces().data ?? undefined;
   // Who shared each incoming place with this user — the name on a received
   // row's pill. Mirror-backed, so it reads the same with no signal.
   const shareOwners = useMirrorIncomingShareOwners();
@@ -961,6 +995,34 @@ export function SavedScreen({
   // --- Vector imports (GPX/KML/GeoJSON) ---
   const { imports } = useVectorImports();
   const [importBusy, setImportBusy] = useState(false);
+  const reportImport = useCallback(
+    (text: string, tone: "done" | "error", action?: ToastAction) =>
+      tone === "error" ? fail(text) : info(text, action),
+    [fail, info],
+  );
+  const openImport = useCallback(
+    (record: VectorImport) =>
+      onOpenMap(record.bbox, undefined, {
+        category: "import",
+        key: record.id,
+      }),
+    [onOpenMap],
+  );
+  const importSaved = useCallback(
+    (result: ImportResult) => {
+      // Land on the tab holding what was just added, so the new row is
+      // visible instead of buried in a size-sorted "All".
+      if (result.ways.length > 0) setFilter("import");
+      refreshFreeSpace();
+    },
+    [refreshFreeSpace],
+  );
+  const importFlow = useImportFlow({
+    report: reportImport,
+    open: openImport,
+    onSaved: importSaved,
+  });
+  const pickImport = importFlow.pick;
   const handleImportFile = useCallback(async () => {
     try {
       setImportBusy(true);
@@ -969,22 +1031,8 @@ export function SavedScreen({
         category: "import",
         fraction: null,
       });
-      const outcome = await importVectorFileFromPicker();
-      if (outcome.status === "imported") {
-        const { record } = outcome;
-        info(WAY_IMPORT.saved(record.name), {
-          label: t`Open`,
-          onPress: () =>
-            onOpenMap(record.bbox, undefined, {
-              category: "import",
-              key: record.id,
-            }),
-        });
-        // Land on the tab holding what was just added, so the new row is
-        // visible instead of buried in a size-sorted "All".
-        setFilter("import");
-        refreshFreeSpace();
-      }
+      // A GeoPDF's row and progress card are on their own tab.
+      if ((await pickImport()) === "geoPdf") setFilter("geoPdf");
     } catch (err) {
       console.error(err);
       fail(importFailureMessage(err, WAY_IMPORT.failed));
@@ -992,7 +1040,7 @@ export function SavedScreen({
       setImportBusy(false);
       setActiveOp(null);
     }
-  }, [fail, info, onOpenMap, refreshFreeSpace]);
+  }, [fail, pickImport]);
 
   // --- GeoPDF imports ---
   const { geoPdfImports } = useGeoPdfImports();
@@ -1079,6 +1127,7 @@ export function SavedScreen({
       const basemapMembers = group.members.filter(
         (a) => a.kind === "basemap-region",
       );
+      const lostBaseMap = needsBaseMap(group, artifacts);
       rows.push({
         key: savedRegionKey(group.key),
         category: "region",
@@ -1087,21 +1136,29 @@ export function SavedScreen({
           ? updateProgressLine(
               updatingCards.get(group.key) as RegionDownloadGroup,
             )
-          : updatedDay
-            ? plural(
-                group.members.length,
-                "# layer · saved {0} · updated {1}",
-                "# layers · saved {0} · updated {1}",
-                savedDay,
-                updatedDay,
-              )
-            : plural(
-                group.members.length,
-                "# layer · saved {0}",
-                "# layers · saved {0}",
-                savedDay,
-              ),
+          : lostBaseMap
+            ? t`Update to save the ${basemapName(NSW_STYLE.sourceId)}`
+            : updatedDay
+              ? plural(
+                  group.members.length,
+                  "# layer · saved {0} · updated {1}",
+                  "# layers · saved {0} · updated {1}",
+                  savedDay,
+                  updatedDay,
+                )
+              : plural(
+                  group.members.length,
+                  "# layer · saved {0}",
+                  "# layers · saved {0}",
+                  savedDay,
+                ),
         sizeBytes: group.sizeBytes,
+        ...(group.members.some(outOfDateSave) && {
+          pill: { label: t`Needs update`, tone: "warning" as const },
+        }),
+        // An icon colour, not a pill: beside a pill the sentence wraps to a
+        // word a line.
+        warn: lostBaseMap,
         locatable: group.bbox != null,
         // Which basemap to switch the map to on "Show on map" — the first of
         // the area's maps; the others cover the same ground.
@@ -1112,13 +1169,17 @@ export function SavedScreen({
           first.groupId
             ? renameRegionGroup(first.groupId, name)
             : renameArtifact(first.id, name),
-        update: canUpdateRegion(group.members)
+        update: canUpdateRegion(group.members, lostBaseMap)
           ? {
               savedLabel,
               busy: isGroupBusy(regionJobs, group.key),
               running: updatingCards.get(group.key),
               run: () =>
-                startRegionUpdate(group.members, group.label ?? t`Offline map`),
+                startRegionUpdate(
+                  group.members,
+                  group.label ?? t`Offline map`,
+                  lostBaseMap,
+                ),
             }
           : undefined,
         members: group.members.map((artifact) => ({
@@ -1300,7 +1361,7 @@ export function SavedScreen({
           placeIds: [route.placeId],
           ownersByPlace: shareOwners.data ?? {},
         }),
-        ...routeActions(route),
+        ...routeActions(route, places),
       });
     }
 
@@ -1334,7 +1395,7 @@ export function SavedScreen({
         ...(imported.sentBy
           ? { pill: { label: t`Copy`, tone: "muted" as const } }
           : {}),
-        ...vectorImportActions(imported),
+        ...vectorImportActions(imported, places),
       });
     }
 
@@ -1343,14 +1404,19 @@ export function SavedScreen({
         key: track.id,
         category: "track",
         title: track.name,
-        subtitle: t`${formatDistanceM(track.distanceM)} · recorded ${formatDay(track.startedAt)}`,
+        subtitle: [
+          formatDistanceM(track.distanceM),
+          recordedLabel(track.startedAt),
+        ]
+          .filter(Boolean)
+          .join(" · "),
         // Tracks are DB rows, not files — they carry no meaningful on-disk
         // size, so they stay out of the capacity meter.
         sizeBytes: 0,
         // The recording's account copy is the GPX it was backed up as; null
         // until that upload is registered.
         syncEntityId: track.mediaId,
-        ...trackActions(track, loggedTrackIds),
+        ...trackActions(track, loggedTrackIds, places, remoteTracks),
       });
     }
 
@@ -1374,11 +1440,16 @@ export function SavedScreen({
         category: "track",
         title: mediaDisplayName(file),
         subtitle:
-          file.metadata.distanceM != null && file.metadata.startedAt
-            ? t`${formatDistanceM(file.metadata.distanceM)} · recorded ${formatDay(file.metadata.startedAt)}`
-            : t`Recorded on another device`,
+          [
+            file.metadata.distanceM != null
+              ? formatDistanceM(file.metadata.distanceM)
+              : null,
+            recordedFileLabel(file),
+          ]
+            .filter(Boolean)
+            .join(" · ") || t`Recorded on another device`,
         sizeBytes: file.fileSizeBytes ?? 0,
-        ...remoteTrackActions(file, loggedTrackIds),
+        ...remoteTrackActions(file, loggedTrackIds, places),
       });
     }
 
@@ -1422,7 +1493,11 @@ export function SavedScreen({
   const segments: MeterSegment[] = CATEGORY_ORDER.map((category) => {
     const bytes = items
       .filter((item) => item.category === category)
-      .reduce((sum, item) => sum + item.sizeBytes, 0);
+      // The merged NSW copy belongs to no card but takes the room.
+      .reduce(
+        (sum, item) => sum + item.sizeBytes,
+        category === "region" ? nswStore.copyBytes : 0,
+      );
     return {
       label: CATEGORY_META[category].plural,
       value: bytes,
@@ -1781,6 +1856,32 @@ export function SavedScreen({
     },
   });
 
+  // A recording made on another device: the only synced file the inline sheet
+  // opens for. Its stats and exports read the file, fetched once if need be.
+  const menuRecording =
+    remoteTracks.find((file) => file.id === menuItemKey) ?? null;
+  const recordingFileRowProps =
+    menuRecording?.localDisplayPath === null && !online
+      ? { disabled: true, subtitle: t`Needs a connection` }
+      : {};
+
+  // The place picker for a recording made on another device, as a sub-mode of
+  // the inline sheet: the same panel the track sheet renders for one made here.
+  const placePicker = usePlacePicker({
+    source: "track",
+    active: menuMode === "link",
+    currentPlaceId:
+      menuRecording?.linkedType === "place" ? menuRecording.linkedId : null,
+    attach: async (placeId, _placeName, replaces) => {
+      if (!menuItem?.attachToPlace)
+        throw new Error("This recording has no line to link.");
+      await menuItem.attachToPlace(placeId, replaces);
+      info(ADD_WAY.copy.linkedDone);
+    },
+    onDone: closeItemSheet,
+    onError: fail,
+  });
+
   // Both verb rows below carry this: offline they dim and say why.
   //
   // The id is the LIVE share's server row, and only the Share row can have one
@@ -1952,19 +2053,10 @@ export function SavedScreen({
         {importRun && showsGeoPdfRunCard(filter) ? (
           <Row
             title={importRun.label}
-            subtitle={[
+            subtitle={geoPdfRunSubtitle(
               GEOPDF_PHASE_LABEL[importRun.phase],
-              importRun.fraction != null
-                ? `${Math.round(importRun.fraction * 100)}%`
-                : null,
-              // What the run is going to cost, as soon as planning knows —
-              // a GeoPDF import is minutes of rendering.
-              importRun.estimate
-                ? t`about ${formatMinutes(importRun.estimate.seconds)}`
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+              importRun,
+            )}
             icon="geoPdf"
             hue={assetHue.geoPdf}
             progress={importRun.fraction ?? 0}
@@ -2095,7 +2187,7 @@ export function SavedScreen({
                 subtitle={item.subtitle}
                 icon={CATEGORY_META[item.category].icon}
                 hue={
-                  item.update?.running?.settled
+                  item.update?.running?.settled || item.warn
                     ? theme.warning
                     : assetHue[item.category]
                 }
@@ -2298,6 +2390,8 @@ export function SavedScreen({
         ) : null}
       </HeroScrollView>
 
+      {importFlow.sheet}
+
       {/* Share the whole selection — the same sheet the Places screen opens,
           so the two cannot word a bulk share differently. */}
       <BulkShareSheet
@@ -2315,11 +2409,13 @@ export function SavedScreen({
 
       <BottomSheet
         visible={addSheetOpen}
+        // Choices only: nothing typed to lose.
+        discard={null}
         onClose={() => setAddSheetOpen(false)}
         title={t`Add to this device`}
       >
         {/* NO SUBTITLES. Every row here names a verb and an object — "Import a
-            GeoPDF file" — and a second line explaining that a file comes from
+            file" — and a second line explaining that a file comes from
             this phone's storage is a sentence nobody needed twice. Order is
             the filter rail's (CATEGORY_ORDER), with each kind's own-device
             source above its account one. */}
@@ -2335,13 +2431,16 @@ export function SavedScreen({
             }}
           />
           <Row
-            title={t`Import a GeoPDF file`}
-            icon="geoPdf"
-            hue={assetHue.geoPdf}
-            onPress={() => {
-              setAddSheetOpen(false);
-              handleImportGeoPdf();
-            }}
+            title={WAY_IMPORT.file}
+            icon="upload"
+            onPress={
+              importBusy
+                ? undefined
+                : () => {
+                    setAddSheetOpen(false);
+                    void handleImportFile();
+                  }
+            }
           />
           {/* Not up with the regions: this is something you made on the web and
               are pulling down, which is less like a basemap download. */}
@@ -2383,19 +2482,6 @@ export function SavedScreen({
               onDrawRoute();
             }}
           />
-          <Row
-            title={WAY_IMPORT.menu}
-            icon="importedFile"
-            hue={assetHue.import}
-            onPress={
-              importBusy
-                ? undefined
-                : () => {
-                    setAddSheetOpen(false);
-                    handleImportFile();
-                  }
-            }
-          />
         </View>
       </BottomSheet>
 
@@ -2406,7 +2492,17 @@ export function SavedScreen({
           !showTrackSheet &&
           !showImportSheet
         }
-        onClose={closeItemSheet}
+        // A rename is the one typed thing here; the verbs are choices.
+        discard={
+          menuMode === "rename" && renameDirty
+            ? abandonConfirm("name", false)
+            : null
+        }
+        onClose={
+          menuMode === "link" || menuMode === "stats"
+            ? () => setMenuMode("actions")
+            : closeItemSheet
+        }
         title={
           menuItem == null
             ? ""
@@ -2414,12 +2510,17 @@ export function SavedScreen({
               ? renameTitle(menuItem.category)
               : menuMode === "sendCopy" || menuMode === "share"
                 ? sharePanel.title
-                : menuItem.title
+                : menuMode === "link"
+                  ? t`Link to a place`
+                  : menuItem.title
         }
         // The sharing sub-modes go BACK to the actions list; a plain rename
         // closes instead.
         onBack={
-          menuMode === "share" || menuMode === "sendCopy"
+          menuMode === "share" ||
+          menuMode === "sendCopy" ||
+          menuMode === "link" ||
+          menuMode === "stats"
             ? () => setMenuMode("actions")
             : undefined
         }
@@ -2427,10 +2528,12 @@ export function SavedScreen({
         // (DESIGN.md): a confirm that scrolls away leaves the drag handle as
         // the only exit, and the handle means discard.
         footer={menuMode === "sendCopy" ? sharePanel.footer : undefined}
+        header={menuMode === "link" ? placePicker.header : undefined}
       >
         <View style={styles.sheetBody}>
           {menuItem == null ? null : menuMode === "rename" ? (
             <RenameForm
+              onDirtyChange={setRenameDirty}
               initialName={menuItem.title}
               onSubmit={(changed) => {
                 const target = menuItem;
@@ -2446,8 +2549,23 @@ export function SavedScreen({
           ) : (menuMode === "sendCopy" && menuItem.sendCopy) ||
             (menuMode === "share" && menuItem.share) ? (
             sharePanel.body
+          ) : menuMode === "link" ? (
+            placePicker.body
+          ) : menuMode === "stats" && menuRecording ? (
+            <>
+              {menuItem.recorded ? (
+                <Text style={styles.note}>{menuItem.recorded}</Text>
+              ) : null}
+              <RecordingFileStats
+                file={menuRecording}
+                color={menuRecording.color ?? TRACK_COLORS[0]}
+              />
+            </>
           ) : (
             <>
+              {menuItem.recorded ? (
+                <Text style={styles.note}>{menuItem.recorded}</Text>
+              ) : null}
               {menuItem.locatable ? (
                 <Row
                   title={wayVerbLabel("show", "gps")}
@@ -2482,6 +2600,74 @@ export function SavedScreen({
                   }}
                 />
               ) : null}
+              {menuRecording ? (
+                <>
+                  <ColourField
+                    icon="colour"
+                    hue={assetHue.track}
+                    label={t`Colour`}
+                    palette={TRACK_COLORS}
+                    value={menuRecording.color ?? TRACK_COLORS[0]}
+                    nameOf={trackColorName}
+                    onChange={(swatch) => {
+                      menuItem.setColor?.(swatch).catch((err: unknown) => {
+                        console.error(err);
+                        fail(
+                          messageFromError(
+                            err,
+                            t`Couldn't update track colour.`,
+                          ),
+                        );
+                      });
+                    }}
+                  />
+                  <Row
+                    title={t`View stats`}
+                    subtitle={t`Distance, climb, pace and profiles`}
+                    icon="stats"
+                    hue={assetHue.track}
+                    {...recordingFileRowProps}
+                    onPress={() => setMenuMode("stats")}
+                  />
+                </>
+              ) : null}
+              {menuItem.attachToPlace ? (
+                <Row
+                  title={t`Link to a place`}
+                  subtitle={t`As that place's route`}
+                  icon="link"
+                  hue={assetHue.route}
+                  onPress={() => setMenuMode("link")}
+                />
+              ) : null}
+              {menuRecording
+                ? menuItem.exports?.map((option) => (
+                    <Row
+                      key={option.title}
+                      title={option.title}
+                      icon="export"
+                      hue={theme.neutral}
+                      {...recordingFileRowProps}
+                      onPress={() => {
+                        closeItemSheet();
+                        option.run().then(
+                          // Null: backed out of the folder picker.
+                          (filename) => {
+                            if (filename) info(savedMessage(filename));
+                          },
+                          (err: unknown) => {
+                            if (err instanceof ExportUnsupportedError) {
+                              fail(err.message);
+                              return;
+                            }
+                            console.error(err);
+                            fail(t`Couldn't save that file.`);
+                          },
+                        );
+                      }}
+                    />
+                  ))
+                : null}
               {/* "Share", not "Send a copy": this hands a friend a LIVE view of
                   the owner's record that the owner can revoke. The file kinds
                   get the other verb, and the two must not read alike. Absent on
@@ -2700,6 +2886,8 @@ export function SavedScreen({
           under it — see the comment on `downloadSheetId`. */}
       <BottomSheet
         visible={downloadSheetGroup != null}
+        // Choices only: nothing typed to lose.
+        discard={null}
         onClose={() => setDownloadSheetId(null)}
         title={downloadSheetGroup?.label || t`Saving maps`}
       >
@@ -2907,6 +3095,7 @@ const useStyles = makeStyles((theme, textRole) => ({
   // occupies exactly what it replaced and the row cannot resize on selection.
   size: { ...textRole.caption, color: theme.textMuted },
   sheetBody: { gap: spacing(1) },
+  note: { ...muted(theme, textRole.detail) },
   // Same treatment as the map's waypoint sheet hint: a footnote above the
   // verbs, not a warning.
   // Small and honest: the constraint is real, but it is a footnote to the

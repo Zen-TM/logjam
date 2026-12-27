@@ -40,7 +40,7 @@ import { Text, View } from "react-native";
 import {
   formatDistanceM,
   routeLengthM,
-  MAP_MEASURE,
+  mapSnapButtonLabel,
   mapMeasurePointsLabel,
   mapMeasureVerbs,
   type MapMeasureVerb,
@@ -89,7 +89,6 @@ export function DraftToolPanel({
   onColorChange,
   snapMode,
   onSnapModeChange,
-  allowNetwork = true,
 }: {
   /** Which tool owns the taps — the only thing that varies in this panel. */
   tool: "route" | "measure";
@@ -114,16 +113,11 @@ export function DraftToolPanel({
   onColorChange?: (color: string) => void;
   snapMode: SnapMode;
   onSnapModeChange: (mode: SnapMode) => void;
-  /**
-   * False in "Simulating offline mode": elevation then comes only from tiles
-   * already on the phone, and nothing goes out.
-   */
-  allowNetwork?: boolean;
 }) {
   const theme = useTheme();
   const styles = useStyles();
 
-  const { profile, loading } = useElevationProfile([points], { allowNetwork });
+  const { profile, loading } = useElevationProfile([points]);
   const hasLine = points.length >= 2;
   const [snapOpen, setSnapOpen] = useState(false);
 
@@ -180,7 +174,7 @@ export function DraftToolPanel({
             onPress={onClear}
           />
           <Button
-            label={MAP_MEASURE.copy.snap}
+            label={mapSnapButtonLabel(snapMode)}
             icon={snapOpen ? "collapse" : "expand"}
             variant="ghost"
             compact
@@ -240,7 +234,11 @@ export function DraftToolPanel({
       {snapOpen ? (
         <SnapPicker
           mode={snapMode}
-          onChange={onSnapModeChange}
+          onChange={(mode) => {
+            onSnapModeChange(mode);
+            // The button names the pick, so the row has nothing left to say.
+            setSnapOpen(false);
+          }}
           disabled={saving}
         />
       ) : null}

@@ -20,11 +20,10 @@ ENV PGDATA=/var/lib/postgresql/data
 # The base image already configures the PGDG apt repository. OLD_MAJOR is the
 # transition's old major: its two packages are what major-upgrade.sh reads the
 # old data with (docs/operations/brain.md, "Upgrading Postgres to a new major").
-# Between upgrades the default is empty and the image carries one major; set it
-# back to empty once prod has run on 19 for a while. The tests pass it as a build
-# argument. Guard: tests/test.sh ("the image carries the Postgres majors it runs
-# and OLD_MAJOR's default, no other").
-ARG OLD_MAJOR=18
+# Between upgrades the default is empty and the image carries one major. The
+# tests pass it as a build argument. Guard: tests/test.sh ("the image carries the
+# Postgres majors it runs and OLD_MAJOR's default, no other").
+ARG OLD_MAJOR=
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl jq openssl pgbackrest postgresql-19-pgaudit \
     ${OLD_MAJOR:+postgresql-$OLD_MAJOR postgresql-$OLD_MAJOR-pgaudit} \

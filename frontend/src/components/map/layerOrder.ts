@@ -118,6 +118,27 @@ export function pressedGaugeId(
     ?.properties?.id;
   return typeof id === "string" ? id : null;
 }
+type Drawn = { properties?: Record<string, unknown> | null };
+
+/** Under an open plan the user's own pins and lines are `muted`, and the
+ *  plan's win. */
+export function ownLast<F extends Drawn>(features: readonly F[]): F[] {
+  return [...features].sort(
+    (a, b) => Number(!!a.properties?.muted) - Number(!!b.properties?.muted),
+  );
+}
+
+/** Whether a press on a track leaves it to a plan's line under the same spot. */
+export function yieldsToPlanLine(
+  track: Drawn | undefined,
+  routes: readonly Drawn[],
+): boolean {
+  return (
+    !!track?.properties?.muted &&
+    routes.some((route) => !route.properties?.muted)
+  );
+}
+
 /**
  * The place a press at `point` picks, or null. A drawn pin or badge under the
  * press wins, the topmost if several; otherwise, of the hit discs it falls in,
@@ -147,14 +168,14 @@ export function pressedPlaceId(
   };
   const idOf = (f: { properties?: Record<string, unknown> | null }) =>
     typeof f.properties?.id === "string" ? f.properties.id : null;
-  const drawn = query(PLACE_MARK_LAYERS).find(idOf);
+  const drawn = ownLast(query(PLACE_MARK_LAYERS)).find(idOf);
   if (drawn) return idOf(drawn);
   // A feature's longitude is its world copy's at 0; project it on the copy
   // pressed, or a pin across the 180th meridian is a world away.
   const pressedLng = map.unproject(point).lng;
   let best: string | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
-  for (const feature of query(PLACE_HIT_LAYERS)) {
+  for (const feature of ownLast(query(PLACE_HIT_LAYERS))) {
     const id = idOf(feature);
     if (!id || feature.geometry?.type !== "Point") continue;
     const [lng, lat] = feature.geometry.coordinates as [number, number];
@@ -206,13 +227,13 @@ export function stackTopoLayers(
 /**
  * Over the vector basemap, moves the Terrain group (`layerIds`, each key's
  * layers bottom first) out of the topo band and into the basemap, under its
- * roads and labels. `prefix` is what Map.tsx puts before a Protomaps id.
+ * roads and labels. `anchorId` turns a Protomaps id into the map's.
  */
 export function moveTerrainIntoBasemap(
   map: { moveLayer(id: string, beforeId?: string): unknown },
   layerIds: Readonly<Record<TerrainLayerKey, readonly string[]>>,
-  prefix: string,
+  anchorId: (protomapsLayerId: string) => string,
 ): void {
-  for (const [lid, before] of terrainBeforeIds(layerIds, (id) => prefix + id))
+  for (const [lid, before] of terrainBeforeIds(layerIds, anchorId))
     map.moveLayer(lid, before);
 }

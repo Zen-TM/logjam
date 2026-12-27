@@ -7,8 +7,18 @@
 // values (test: shared/src/vectorImport.test.ts).
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { messageFromError } from "./apiErrors.js";
-import { MEDIA_SIZE_CAPS } from "./media.js";
+import {
+  MEDIA_SIZE_CAPS,
+  MEDIA_EXTENSION_BY_MIME,
+  TRACK_MIME_TYPES,
+} from "./media.js";
 import { t } from "./i18n.js";
+import {
+  PLACE_MAX_ALT_NAMES,
+  PLACE_NAME_MAX_LENGTH,
+} from "./placeValidation.js";
+import { fitSources, isHttpUrl, type SourcePair } from "./placeSources.js";
+import { isInternalFieldValueKey } from "./placeTypes.js";
 
 export type ImportedPosition = number[]; // [lon, lat] or [lon, lat, ele]
 
@@ -20,11 +30,23 @@ export type ImportedGeometry =
   | { type: "Polygon"; coordinates: ImportedPosition[][] }
   | { type: "MultiPolygon"; coordinates: ImportedPosition[][][] };
 
+/** What a point says about itself besides its name. Untrusted text from a file. */
+export type ImportedPointDetails = {
+  notes?: string;
+  /** These three are what Logjam's own GeoJSON export holds (placeExport.ts). */
+  altNames?: string[];
+  sources?: SourcePair[];
+  /** Attribute values by key, not yet checked against any place type. */
+  fields?: Record<string, string | number | boolean>;
+};
+
 export type ImportedFeature = {
   type: "Feature";
   geometry: ImportedGeometry;
   properties: {
     name?: string;
+    /** Points only. */
+    details?: ImportedPointDetails;
     /**
      * Per-vertex times, ISO 8601, parallel to a line's `coordinates`. The
      * `coordTimes` name is the togeojson/Mapbox convention rather than
@@ -37,6 +59,13 @@ export type ImportedFeature = {
      * from the pair belongs to neither (see computeTrackDetail).
      */
     coordTimes?: string[];
+    /**
+     * Which track of the file a line or area came from, counted from 0: a GPX
+     * `<trk>` or `<rte>`, a KML Placemark, a GeoJSON Feature. A GPX track
+     * paused into several `<trkseg>`s is several lines with one `track`, so
+     * "one Way per track" never splits a walk at its pauses. Absent on points.
+     */
+    track?: number;
   };
 };
 
@@ -63,6 +92,9 @@ export const IMPORT_ERRORS = {
   // string, so "too big" has to be answerable from a stat.
   tooLarge: "File is too large to import",
   unsupportedExtension: "Unsupported file type — use GPX, KML, or GeoJSON",
+  // A route file only (`readRouteFile`).
+  kmzNotAttachable: "A KMZ is not attachable",
+  noLine: "No line found in the file",
 } as const;
 
 /**
@@ -75,7 +107,9 @@ export const IMPORT_SENTENCES: Record<keyof typeof IMPORT_ERRORS, string> = {
   noFeatures: t`There's no line or point in that file to show on the map.`,
   tooManyPositions: t`That file has too many points. Try saving a shorter section.`,
   tooLarge: t`That file is over ${MEDIA_SIZE_CAPS.track / 1024 / 1024} MB. Try saving a shorter section.`,
-  unsupportedExtension: t`That file isn't a GPX, KML or GeoJSON file.`,
+  unsupportedExtension: t`That file isn't a GPX, KML, KMZ or GeoJSON file.`,
+  kmzNotAttachable: t`A KMZ can't be attached here. Use a GPX, KML or GeoJSON file.`,
+  noLine: t`There's no line in that file to draw on the map.`,
 };
 
 /**
@@ -141,8 +175,15 @@ function* positionsOf(geometry: ImportedGeometry): Generator<ImportedPosition> {
 
 function finalize(
   name: string | null,
-  features: ImportedFeature[],
+  parsed: ImportedFeature[],
 ): VectorImportResult {
+  // A GeoJSON geometry may hold no position at all. Dropped here rather than
+  // drawn as nothing: a track with no positions would become an empty Way
+  // when the file is split (importSplit.ts), which the parser then refuses.
+  const features = parsed.filter((feature) => {
+    for (const _ of positionsOf(feature.geometry)) return true;
+    return false;
+  });
   let west = Infinity;
   let south = Infinity;
   let east = -Infinity;
@@ -192,6 +233,99 @@ function textOf(value: unknown): string | null {
   return null;
 }
 
+const HTML_TAG =
+  /<\/?(?:a|b|i|u|p|br|hr|div|span|em|strong|font|center|img|table|tbody|tr|td|th|ul|ol|li|h[1-6]|html|head|body)\b[^<>]*>/i;
+
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+/**
+ * A description as plain text: KML ones are often HTML. Text with no HTML tag
+ * is returned as it is. A link keeps its address. No DOM, so Hermes runs it.
+ * Every step is linear: the text is a stranger's file.
+ */
+export function plainText(text: string): string {
+  if (!HTML_TAG.test(text)) return text;
+  return (
+    keepLinkAddresses(
+      text
+        // An unclosed one runs to the end, as in a browser.
+        .replace(/<(script|style)\b[^<>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
+        .replace(/\s+/g, " "),
+    )
+      .replace(
+        /<(?:br|hr)\b[^<>]*>|<\/(?:p|div|tr|li|table|h[1-6])\s*>/gi,
+        "\n",
+      )
+      .replace(/<\/t[dh]\s*>/gi, " ")
+      .replace(/<\/?[a-z!][^<>]*>/gi, "")
+      .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, name: string) => {
+        if (name[0] !== "#") return ENTITIES[name.toLowerCase()] ?? whole;
+        const code =
+          name[1].toLowerCase() === "x"
+            ? parseInt(name.slice(2), 16)
+            : Number(name.slice(1));
+        return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+      })
+      // Runs of spaces go first, or the line-end pattern is quadratic on one.
+      .replace(/ {2,}/g, " ")
+      .replace(/ ?\n ?/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+  );
+}
+
+/** Each link's http(s) address written after its label, whatever it holds. */
+function keepLinkAddresses(html: string): string {
+  let url = "";
+  let labelStart = 0;
+  return html.replace(
+    /<(\/?)a\b([^<>]*)>/gi,
+    (tag, close: string, attributes: string, at: number) => {
+      if (!close) {
+        const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/i.exec(
+          attributes,
+        );
+        url = href?.[1] ?? href?.[2] ?? href?.[3] ?? "";
+        labelStart = at + tag.length;
+        return "";
+      }
+      const link = url;
+      url = "";
+      if (!isHttpUrl(link)) return "";
+      const label = html
+        .slice(labelStart, at)
+        .replace(/<[^<>]*>/g, "")
+        .trim();
+      if (label === link) return "";
+      return label ? ` (${link})` : ` ${link} `;
+    },
+  );
+}
+
+/** `details` as a feature's properties hold it: absent when it says nothing. */
+function withDetails(details: ImportedPointDetails): {
+  details?: ImportedPointDetails;
+} {
+  return Object.keys(details).length > 0 ? { details } : {};
+}
+
+/** A point's notes from its description elements, each said once. */
+function xmlNotes(...elements: unknown[]): { details?: ImportedPointDetails } {
+  const texts = elements
+    .map((element) => plainText(textOf(element) ?? ""))
+    .filter((text) => text !== "");
+  return withDetails(
+    texts.length > 0 ? { notes: [...new Set(texts)].join("\n") } : {},
+  );
+}
+
 function makeXmlParser(): XMLParser {
   return new XMLParser({
     ignoreAttributes: false,
@@ -211,6 +345,8 @@ type GpxPoint = {
   "@_lon"?: string;
   ele?: string;
   time?: string;
+  desc?: unknown;
+  cmt?: unknown;
 };
 
 function gpxPosition(pt: GpxPoint): ImportedPosition {
@@ -281,13 +417,18 @@ export function parseGpx(text: string): VectorImportResult {
     features.push({
       type: "Feature",
       geometry: { type: "Point", coordinates: gpxPosition(wpt) },
-      properties: name ? { name } : {},
+      properties: {
+        ...(name ? { name } : {}),
+        ...xmlNotes(wpt.desc, wpt.cmt),
+      },
     });
   }
 
+  let track = 0;
   type GpxTrk = { name?: string; trkseg?: unknown };
   for (const trk of asArray(gpx.trk as GpxTrk | GpxTrk[])) {
     const name = textOf(trk.name);
+    let drew = false;
     for (const seg of asArray(trk.trkseg as Record<string, unknown>[])) {
       const trkpts = asArray(seg?.trkpt as GpxPoint | GpxPoint[]);
       const pts = trkpts.map(gpxPosition);
@@ -302,9 +443,12 @@ export function parseGpx(text: string): VectorImportResult {
         properties: {
           ...(name ? { name } : {}),
           ...(coordTimes ? { coordTimes } : {}),
+          track,
         },
       });
+      drew = true;
     }
+    if (drew) track++;
   }
 
   type GpxRte = { name?: string; rtept?: unknown };
@@ -315,7 +459,7 @@ export function parseGpx(text: string): VectorImportResult {
     features.push({
       type: "Feature",
       geometry: { type: "LineString", coordinates: pts },
-      properties: name ? { name } : {},
+      properties: { ...(name ? { name } : {}), track: track++ },
     });
   }
 
@@ -439,28 +583,36 @@ function kmlShapes(node: Record<string, unknown>): KmlShape[] {
 function collectPlacemarks(
   node: Record<string, unknown>,
   features: ImportedFeature[],
+  next: { track: number },
 ): void {
   for (const placemark of asArray(
     node.Placemark as Record<string, unknown>[],
   )) {
     const name = textOf(placemark.name);
+    let drew = false;
     for (const { geometry, coordTimes } of kmlShapes(placemark)) {
+      const isPoint = geometry.type === "Point";
       features.push({
         type: "Feature",
         geometry,
         properties: {
           ...(name ? { name } : {}),
           ...(coordTimes ? { coordTimes } : {}),
+          ...(isPoint
+            ? xmlNotes(placemark.description)
+            : { track: next.track }),
         },
       });
+      if (!isPoint) drew = true;
     }
+    if (drew) next.track++;
   }
   // Placemarks nest under Document and arbitrarily deep Folder trees.
   for (const child of [
     ...asArray(node.Document as Record<string, unknown>[]),
     ...asArray(node.Folder as Record<string, unknown>[]),
   ]) {
-    collectPlacemarks(child, features);
+    collectPlacemarks(child, features, next);
   }
 }
 
@@ -470,7 +622,7 @@ export function parseKml(text: string): VectorImportResult {
   const kml = root.kml as Record<string, unknown> | undefined;
   if (kml == null) throw new Error(IMPORT_ERRORS.unparseable);
   const features: ImportedFeature[] = [];
-  collectPlacemarks(kml, features);
+  collectPlacemarks(kml, features, { track: 0 });
   const doc = asArray(kml.Document as Record<string, unknown>[])[0];
   return finalize(textOf(doc?.name), features);
 }
@@ -486,7 +638,79 @@ const GEOMETRY_TYPES = new Set([
   "MultiPolygon",
 ]);
 
-function normalizeGeoJsonFeature(raw: unknown): ImportedFeature {
+/**
+ * A line's `coordTimes`, kept only when there is one parseable time per vertex:
+ * the same rule as GPX and KML, so a file Logjam wrote back out (one Way per
+ * track) keeps its clock.
+ */
+function geoJsonCoordTimes(
+  geometry: ImportedGeometry,
+  raw: unknown,
+): string[] | undefined {
+  if (
+    geometry.type !== "LineString" ||
+    !Array.isArray(geometry.coordinates) ||
+    !Array.isArray(raw)
+  )
+    return undefined;
+  if (raw.length !== geometry.coordinates.length || raw.length === 0)
+    return undefined;
+  const times: string[] = [];
+  for (const value of raw) {
+    const parsed = typeof value === "string" ? Date.parse(value) : NaN;
+    if (!Number.isFinite(parsed)) return undefined;
+    times.push(new Date(parsed).toISOString());
+  }
+  return times;
+}
+
+/**
+ * A point's properties as details. `notes`, `altNames`, `sources` and `fields`
+ * are the shape Logjam exports; `description` and `desc` are other apps'.
+ */
+function geoJsonDetails(
+  properties: Record<string, unknown>,
+): ImportedPointDetails {
+  const details: ImportedPointDetails = {};
+  const notes =
+    textOf(properties.notes) ??
+    plainText(textOf(properties.description) ?? textOf(properties.desc) ?? "");
+  if (notes) details.notes = notes;
+
+  const altNames = asArray(properties.altNames)
+    .map((name) =>
+      typeof name === "string"
+        ? name.trim().slice(0, PLACE_NAME_MAX_LENGTH)
+        : "",
+    )
+    .filter((name) => name !== "");
+  if (altNames.length > 0)
+    details.altNames = [...new Set(altNames)].slice(0, PLACE_MAX_ALT_NAMES);
+
+  const pairs = asArray(properties.sources).map((source): SourcePair => {
+    const { label, url } = (source ?? {}) as Record<string, unknown>;
+    return [label, url].map((part) =>
+      typeof part === "string" ? part.trim() : "",
+    ) as SourcePair;
+  });
+  // Nothing is said of what this cuts: only a hand-made file holds more than
+  // Logjam's own limits let an export write.
+  const { sources } = fitSources(pairs);
+  if (sources.length > 0) details.sources = sources;
+
+  const { fields } = properties;
+  if (fields && typeof fields === "object" && !Array.isArray(fields)) {
+    const values = Object.entries(fields).filter(
+      ([key, value]) =>
+        !isInternalFieldValueKey(key) &&
+        ["string", "number", "boolean"].includes(typeof value),
+    );
+    if (values.length > 0) details.fields = Object.fromEntries(values);
+  }
+  return details;
+}
+
+function normalizeGeoJsonFeature(raw: unknown, track: number): ImportedFeature {
   const feature = raw as {
     type?: unknown;
     geometry?: { type?: unknown } | null;
@@ -499,11 +723,23 @@ function normalizeGeoJsonFeature(raw: unknown): ImportedFeature {
   ) {
     throw new Error(IMPORT_ERRORS.unparseable);
   }
+  const geometry = feature.geometry as ImportedGeometry;
   const name = textOf(feature.properties?.name);
+  const coordTimes = geoJsonCoordTimes(
+    geometry,
+    feature.properties?.coordTimes,
+  );
+  const isPoint = geometry.type === "Point" || geometry.type === "MultiPoint";
   return {
     type: "Feature",
-    geometry: feature.geometry as ImportedGeometry,
-    properties: name ? { name } : {},
+    geometry,
+    properties: {
+      ...(name ? { name } : {}),
+      ...(coordTimes ? { coordTimes } : {}),
+      ...(isPoint
+        ? withDetails(geoJsonDetails(feature.properties ?? {}))
+        : { track }),
+    },
   };
 }
 
@@ -522,14 +758,13 @@ export function parseGeoJson(text: string): VectorImportResult {
       throw new Error(IMPORT_ERRORS.unparseable);
     features = value.features.map(normalizeGeoJsonFeature);
   } else if (value?.type === "Feature") {
-    features = [normalizeGeoJsonFeature(value)];
+    features = [normalizeGeoJsonFeature(value, 0)];
   } else if (GEOMETRY_TYPES.has(value?.type as string)) {
     features = [
-      {
-        type: "Feature",
-        geometry: value as unknown as ImportedGeometry,
-        properties: {},
-      },
+      normalizeGeoJsonFeature(
+        { type: "Feature", geometry: value, properties: {} },
+        0,
+      ),
     ];
   } else {
     throw new Error(IMPORT_ERRORS.unparseable);
@@ -556,4 +791,48 @@ export function parseVectorImport(
     default:
       throw new Error(IMPORT_ERRORS.unsupportedExtension);
   }
+}
+
+// ── a file as a route ───────────────────────────────────────────────────────
+
+/** What a picker for a place's or trip's route offers. */
+export const ROUTE_FILE_ACCEPT = ".gpx,.kml,.geojson,.json";
+
+/** The type a route file of this name uploads as, by its extension; undefined
+ *  for any other file. */
+export function routeMediaType(fileName: string): string | undefined {
+  const extension = fileName.toLowerCase().split(".").pop();
+  return TRACK_MIME_TYPES.find(
+    (mime) => MEDIA_EXTENSION_BY_MIME[mime] === extension,
+  );
+}
+
+/**
+ * The name and type a picked route file uploads under, a `.json` as `.geojson`
+ * because the API takes no `.json`. Throws an `IMPORT_ERRORS` message for any
+ * other file, from the name alone, so a caller can refuse it unread.
+ */
+export function routeFileUpload(fileName: string): {
+  fileName: string;
+  mediaType: string;
+} {
+  if (/\.kmz$/i.test(fileName)) throw new Error(IMPORT_ERRORS.kmzNotAttachable);
+  const uploadName = fileName.replace(/\.json$/i, ".geojson");
+  const mediaType = routeMediaType(uploadName);
+  if (!mediaType) throw new Error(IMPORT_ERRORS.unsupportedExtension);
+  return { fileName: uploadName, mediaType };
+}
+
+/**
+ * A file picked as a place's or trip's route: `routeFileUpload`, and it also
+ * throws when the file can't be read or has no line to draw.
+ */
+export function readRouteFile(
+  fileName: string,
+  text: string,
+): { fileName: string; mediaType: string } {
+  const upload = routeFileUpload(fileName);
+  if (parseVectorImport(fileName, text).stats.lines === 0)
+    throw new Error(IMPORT_ERRORS.noLine);
+  return upload;
 }

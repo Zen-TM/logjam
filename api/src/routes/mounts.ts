@@ -14,6 +14,8 @@ import bulkShareRouter from "./bulkShare";
 import fileSendsRouter from "./fileSends";
 import friendsRouter from "./friends";
 import friendInvitesRouter from "./friendInvites";
+import blocksRouter from "./blocks";
+import reportsRouter from "./reports";
 import plansRouter from "./plans";
 import planItemsRouter from "./planItems";
 import planSectionsRouter from "./planSections";
@@ -30,6 +32,7 @@ import vectorStyleRouter from "./vectorStyle";
 import customFieldsRouter from "./customFields";
 import importsRouter from "./imports";
 import metaRouter from "./meta";
+import otaRouter from "./ota";
 import devicesRouter from "./devices";
 import routesRouter from "./routes";
 import elevationRouter from "./elevation";
@@ -41,6 +44,7 @@ import syncRouter from "./sync";
 // same list and checks every GET in it is guarded or left out for a reason.
 export const ROUTER_MOUNTS: [string, Router][] = [
   ["/meta", metaRouter],
+  ["/ota", otaRouter],
   ["/users", usersRouter],
   ["/place-types", placeTypesRouter],
   [PLACE_SEARCH_API_PATH, placeSearchRouter],
@@ -71,6 +75,8 @@ export const ROUTER_MOUNTS: [string, Router][] = [
   ["/plan-invites", planInvitesRouter],
   ["/plans", plansRouter],
   ["/friends", friendsRouter],
+  ["/blocks", blocksRouter],
+  ["/reports", reportsRouter],
   ["/notifications", notificationsRouter],
   ["/devices", devicesRouter],
   ["/ropewiki", ropewikiRouter],

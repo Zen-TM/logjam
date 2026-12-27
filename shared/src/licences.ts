@@ -98,7 +98,15 @@ export const LICENCES = {
   // Spatial Services' web services: data under CC BY, with its own credit line.
   "six-web-services": {
     name: t`NSW Spatial Services web services terms (CC BY)`,
-    url: "https://www.spatial.nsw.gov.au/products_and_services/web_services/terms_and_conditions",
+    // The archived copy: the live address now redirects to a page with no terms.
+    url: "https://web.archive.org/web/20260731063053/https://www.spatial.nsw.gov.au/products_and_services/web_services/terms_and_conditions",
+    commercialUse: true,
+  },
+  // Spatial Services' Open Data on the NSW Spatial portal (clause 7.2 of its
+  // terms of service).
+  "nsw-portal-cc-by-4": {
+    name: t`NSW Spatial portal terms (CC BY 4.0)`,
+    url: "https://portal.spatial.nsw.gov.au/portal/sharing/rest/content/items/cea14cc9368047d3888665389ed0d34a/data?f=json",
     commercialUse: true,
   },
   // Terrain Tiles hold many open datasets, each credited under its own terms

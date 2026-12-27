@@ -36,6 +36,12 @@ const ALLOWED: { file: string; text: string; reason: string }[] = [
     reason: "the wordmark on the sign-in screen",
   },
   {
+    file: "screens/LandingScreen.tsx",
+    text: "Your private map and logbook for off-track trips.",
+    reason:
+      'the tagline describes the whole product as a logbook, as the store listing does; the trips feature is still "trips"',
+  },
+  {
     file: "screens/ConsentGate.tsx",
     text: "Logjam",
     reason: "the terms and the agreement are the service's, on both clients",
@@ -237,15 +243,16 @@ describe("copy on Logjam GPS", () => {
 
   // A sharee's strips offer no Add and no delete, because the API refuses both
   // (`assertOwnsTarget`). The pure rule is `media/stripOffers.test.ts`; this is
-  // the wiring. Mutation: drop `readOnly={!isOwner}` from either strip in
-  // `places/PlaceDetailScreen.tsx`.
+  // the wiring. Mutation: drop `readOnly={!isOwner}` from the photo strip in
+  // `places/PlaceDetailScreen.tsx`, or pass the route slot `isOwner` as true.
   it("passes readOnly={!isOwner} to every place media strip", () => {
     const source = readFileSync(
       join(SRC, "places", "PlaceDetailScreen.tsx"),
       "utf8",
     );
     const strips = source.match(/<MediaStrip\b[\s\S]*?\n\s*\/>/g) ?? [];
-    expect(strips.length).toBeGreaterThanOrEqual(2);
+    expect(strips.length).toBeGreaterThanOrEqual(1);
     for (const strip of strips) expect(strip).toContain("readOnly={!isOwner}");
+    expect(source).toMatch(/<PlaceRouteSlot\b[^>]*?\bisOwner=\{isOwner\}/);
   });
 });

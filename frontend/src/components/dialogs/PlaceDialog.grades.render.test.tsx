@@ -133,11 +133,8 @@ describe("PlaceDialog, a canyon's grade fields", () => {
   it("follow the coordinates as they are typed", () => {
     render(dialog(place(NSW)));
     expect(has("ACA water")).toBe(false);
-    fireEvent.change(screen.getByRole("textbox", { name: /Latitude/ }), {
-      target: { value: "37.285" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: /Longitude/ }), {
-      target: { value: "-112.945" },
+    fireEvent.change(screen.getByRole("textbox", { name: /Position/ }), {
+      target: { value: "37.285, -112.945" },
     });
     expect(has("ACA water")).toBe(true);
     expect(has("V grade")).toBe(false);
@@ -161,11 +158,8 @@ describe("PlaceDialog, a canyon's grade fields", () => {
   it("keep a field the user filled in, when the position moves out of its system", () => {
     render(dialog(place(UTAH)));
     fireEvent.click(screen.getByRole("radio", { name: "C2" }));
-    fireEvent.change(screen.getByRole("textbox", { name: /Latitude/ }), {
-      target: { value: "-33.74" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: /Longitude/ }), {
-      target: { value: "150.31" },
+    fireEvent.change(screen.getByRole("textbox", { name: /Position/ }), {
+      target: { value: "-33.74, 150.31" },
     });
     expect(has("V grade")).toBe(true);
     expect(has("ACA water")).toBe(true);

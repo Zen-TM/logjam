@@ -21,6 +21,7 @@ import {
 } from "react";
 import { Text, View } from "react-native";
 import {
+  abandonConfirm,
   ACCOUNT,
   ACCOUNT_DELETE_BODY,
   contractSectionKeys,
@@ -40,9 +41,7 @@ import {
 } from "@logjam/shared";
 
 import type { SignOutHandler } from "../offline/signOutConfirm";
-import { apiFetch } from "../api/apiFetch";
-import { fetchCurrentUser, useApiQuery } from "../api/queries";
-import type { TUser } from "../api/types";
+import { updateUsername, useCurrentUser } from "../api/queries";
 import { useAccountState } from "../auth/AccountStateContext";
 import { deleteAccountEverywhere } from "../auth/deleteAccount";
 import { getSession } from "../auth/oidcSession";
@@ -70,6 +69,7 @@ import {
   SectionHeader,
   TextField,
   Toast,
+  useReportDirty,
   type ToastMessage,
 } from "../ui";
 
@@ -173,10 +173,6 @@ function GuestAccountScreen({
   );
 }
 
-function updateUsername(username: string): Promise<TUser> {
-  return apiFetch<TUser>("/users/me", { method: "PATCH", body: { username } });
-}
-
 // Change email and sign out everywhere are Cognito's own calls: another
 // provider has neither, so its users don't see them.
 const COGNITO_ACCOUNT = hasCognitoAccount(config.authMode, config.oidcIssuer);
@@ -226,9 +222,10 @@ function LinkedAccountScreen({
   const { assetHue } = useHues();
   const styles = useStyles();
 
-  const query = useApiQuery(fetchCurrentUser, t`Couldn't load your account.`);
+  const query = useCurrentUser(t`Couldn't load your account.`);
   const online = useConnectivity() === "online";
   const [sheet, setSheet] = useState<SheetMode>("closed");
+  const [formDirty, setFormDirty] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const notify = useCallback(
     (text: string, tone: ToastMessage["tone"] = "done") => {
@@ -403,12 +400,20 @@ function LinkedAccountScreen({
 
       <BottomSheet
         visible={sheet !== "closed"}
+        // The username and the email are typed; the delete phrase is the
+        // confirmation itself, not work.
+        discard={
+          formDirty && (sheet === "username" || sheet === "email")
+            ? abandonConfirm(sheet, false)
+            : null
+        }
         onClose={() => setSheet("closed")}
         title={sheet === "closed" ? "" : SHEET_TITLE[sheet]}
       >
         {sheet === "username" ? (
           <UsernameForm
             current={user.username}
+            onDirtyChange={setFormDirty}
             onSaved={() => {
               query.refetch();
               setSheet("closed");
@@ -419,6 +424,7 @@ function LinkedAccountScreen({
         {sheet === "email" ? (
           <EmailForm
             current={user.email}
+            onDirtyChange={setFormDirty}
             onSaved={() => {
               query.refetch();
               setSheet("closed");
@@ -442,13 +448,16 @@ function LinkedAccountScreen({
 function UsernameForm({
   current,
   onSaved,
+  onDirtyChange,
 }: {
   current: string;
   onSaved: () => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const styles = useStyles();
 
   const [value, setValue] = useState(current);
+  useReportDirty(value !== current, onDirtyChange);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -518,15 +527,18 @@ async function accessToken(): Promise<string> {
 function EmailForm({
   current,
   onSaved,
+  onDirtyChange,
 }: {
   current: string;
   onSaved: () => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const styles = useStyles();
 
   const [step, setStep] = useState<"request" | "confirm">("request");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  useReportDirty(email !== "" || code !== "", onDirtyChange);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

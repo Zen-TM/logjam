@@ -15,9 +15,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../services/prisma", () => ({ default: {} }));
 
-const { EXPORT_SECTIONS, EXPORTED_AS_USER, NOT_EXPORTED_MODELS } = await import(
-  "./dataExport"
-);
+const {
+  EXPORT_SECTIONS,
+  EXPORTED_AS_USER,
+  NOT_EXPORTED_MODELS,
+  STREAMED_SECTION,
+  exportJson,
+} = await import("./dataExport");
 
 const schema = readFileSync(
   join(import.meta.dirname, "..", "..", "prisma", "schema.prisma"),
@@ -31,6 +35,7 @@ const schemaModels = [...schema.matchAll(/^model (\w+) \{$/gm)].map(
 const exportedModels = new Set<string>([
   ...EXPORTED_AS_USER,
   ...Object.values(EXPORT_SECTIONS).flatMap((section) => section.models),
+  ...STREAMED_SECTION.models,
 ]);
 
 describe("data export coverage", () => {
@@ -61,4 +66,19 @@ describe("data export coverage", () => {
     ].filter((model) => !schemaModels.includes(model));
     expect(unknown).toEqual([]);
   });
+});
+
+describe("exportJson", () => {
+  // Mutation: drop the separator, or the replacer.
+  it.each([[[]], [[{ a: 1 }]], [[{ a: 1 }, { a: 2 }]]])(
+    "is one JSON document with %j streamed",
+    async (rows) => {
+      let text = "";
+      const source = (async function* () {
+        yield* rows;
+      })();
+      for await (const part of exportJson({ size: 5n }, source)) text += part;
+      expect(JSON.parse(text)).toEqual({ size: 5, trackRejectedFixes: rows });
+    },
+  );
 });

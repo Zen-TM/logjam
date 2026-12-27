@@ -10,8 +10,8 @@
 //   Weather  — what is the weather doing, and which quantity is drawn?
 //
 // Tabs rather than a second sheet, per DESIGN.md: one sheet, content swapped
-// in place. The rail is pinned, so switching tabs never scrolls the list you are
-// working in out of reach (DESIGN.md).
+// in place. The rail is pinned (`header`) and the sheet is `steady`, so neither
+// scrolling nor switching tabs moves it (DESIGN.md).
 //
 // The Layers tab is one row PER KIND, not per file: listing every track and
 // GeoPDF individually would produce a scroll of near-identical switches with no
@@ -48,7 +48,6 @@ import {
   BASEMAP_CATALOG,
   BASEMAP_UNAVAILABLE_LABEL,
   basemapFallbackNotice,
-  basemapToShow,
   contractSectionKeys,
   isOverlayTerrainKey,
   MAP_LAYERS,
@@ -76,14 +75,7 @@ import {
 } from "@logjam/shared";
 
 import { type LayersOpen, type LayersTab as OpenTab } from "./layersOpen";
-import {
-  spacing,
-  makeStyles,
-  useTheme,
-  useHues,
-  controlSize,
-  opacity,
-} from "../theme";
+import { spacing, makeStyles, useTheme, controlSize, opacity } from "../theme";
 import {
   BottomSheet,
   Button,
@@ -97,13 +89,13 @@ import {
 } from "../ui";
 import { BasemapThumb } from "./BasemapThumb";
 import { mobileBasemaps } from "./basemapMeta";
-import { basemapFallbackFor } from "./basemapReachability";
+import { basemapRowState } from "./basemapReachability";
 import type { Connectivity } from "./connectivity";
 import { useSlopeBands } from "./slopeBandsPreference";
 import { SlopeBandsEditor } from "./SlopeBandsEditor";
 import { pickCoverageCarrier } from "./coverageLayers";
 import { terrainSwitch, type TerrainSwitchState } from "./terrainSwitches";
-import type { BasemapId, MapArtifact } from "./sourceResolver";
+import { type BasemapId, type MapArtifact } from "./sourceResolver";
 
 type Tab = OpenTab;
 
@@ -195,6 +187,7 @@ export function MapLayersSheet({
   connectivity,
   region,
   basemapId,
+  shownBasemapId,
   onBasemapChange,
   view,
   downBasemaps,
@@ -207,8 +200,6 @@ export function MapLayersSheet({
   artifacts,
   layers,
   hasVegetation,
-  offlineOnly,
-  onOfflineOnlyChange,
   onImportFile,
 }: {
   visible: boolean;
@@ -221,6 +212,8 @@ export function MapLayersSheet({
    *  Terrain layers are here, and its legends and carriers are the ones listed. */
   region: Region | null;
   basemapId: BasemapId;
+  /** What the map draws for that pick (`shownBasemap`). */
+  shownBasemapId: string;
   onBasemapChange: (id: BasemapId) => void;
   /** The ground the map shows: it decides which basemaps are listed. */
   view: LonLatBox;
@@ -241,8 +234,6 @@ export function MapLayersSheet({
   layers: LayerToggleEntry[];
   /** Whether a sharpened area has a vegetation layer to switch. */
   hasVegetation: boolean;
-  offlineOnly: boolean;
-  onOfflineOnlyChange: (next: boolean) => void;
   /** The overlays list ends with the way to add one: the existing importer. */
   onImportFile: () => void;
 }) {
@@ -289,12 +280,12 @@ export function MapLayersSheet({
     basemap: () => (
       <BasemapTab
         basemapId={basemapId}
+        shown={shownBasemapId}
         onBasemapChange={onBasemapChange}
         view={view}
         down={downBasemaps}
+        artifacts={artifacts}
         online={online}
-        offlineOnly={offlineOnly}
-        onOfflineOnlyChange={onOfflineOnlyChange}
       />
     ),
     terrain: () => (
@@ -355,6 +346,21 @@ export function MapLayersSheet({
       onClose={legend ? () => setLegend(null) : onClose}
       onBack={legend ? () => setLegend(null) : undefined}
       title={legend ? MAP_TERRAIN.copy[legend] : MAP_LAYERS.title}
+      // The slope bands editor has no rail to hold still, and wants the room.
+      steady={legend !== "slopeBands"}
+      scrollKey={legend === "slopeBands" ? legend : tab}
+      header={
+        legend ? undefined : (
+          <ChipRail
+            options={contractSectionKeys(MAP_LAYERS, "gps").map((key) => ({
+              value: key,
+              label: TAB_LABEL[key],
+            }))}
+            value={tab}
+            onChange={(next) => setTab(next as Tab)}
+          />
+        )
+      }
       // Over the tab rather than in place of it, so the sheet keeps its height.
       // The slope bands editor is taller than any tab, so it takes the tab's
       // place instead.
@@ -398,55 +404,33 @@ export function MapLayersSheet({
         ) : null
       }
     >
-      {legend === "slopeBands" ? (
-        <SlopeBandsEditor />
-      ) : (
-        <>
-          <View style={styles.rail}>
-            <ChipRail
-              options={contractSectionKeys(MAP_LAYERS, "gps").map((key) => ({
-                value: key,
-                label: TAB_LABEL[key],
-              }))}
-              value={tab}
-              onChange={(next) => setTab(next as Tab)}
-            />
-          </View>
-
-          {panes[tab]()}
-        </>
-      )}
+      {legend === "slopeBands" ? <SlopeBandsEditor /> : panes[tab]()}
     </BottomSheet>
   );
 }
 
 function BasemapTab({
   basemapId,
+  shown,
   onBasemapChange,
   view,
   down,
+  artifacts,
   online,
-  offlineOnly,
-  onOfflineOnlyChange,
 }: {
   basemapId: BasemapId;
+  shown: string;
   onBasemapChange: (id: BasemapId) => void;
   view: LonLatBox;
+  /** Basemaps whose server did not answer; one with saved clips stays pickable. */
   down: ReadonlySet<BasemapId>;
+  artifacts: readonly MapArtifact[];
   online: boolean;
-  offlineOnly: boolean;
-  onOfflineOnlyChange: (next: boolean) => void;
 }) {
   const theme = useTheme();
-  const { assetHue } = useHues();
   const styles = useStyles();
-  // The map draws the fallback while the pick's server is down (MapScreen);
-  // the pick itself stays, so it comes back with the server.
-  const shown = basemapToShow(
-    basemapId,
-    down,
-    basemapFallbackFor(basemapId, down, view),
-  );
+  // `shown` differs while the map draws a fallback for a pick whose server is
+  // down; the pick itself stays, so it comes back with the server.
   const name = (id: string) =>
     BASEMAP_CATALOG.find((e) => e.id === id)?.name ?? id;
   const notice =
@@ -467,9 +451,13 @@ function BasemapTab({
         // Online-only sources are unavailable offline BY POLICY (their tile
         // usage terms), which is a different thing from "not downloaded" — the
         // subtitle says which.
-        const offline = !online && !entry.offlineCapable;
-        const serverDown = down.has(id);
-        const unavailable = offline || serverDown;
+        const state = basemapRowState({
+          id,
+          down,
+          artifacts,
+          offline: !online && !entry.offlineCapable,
+        });
+        const serverDown = state === "down";
         const active = basemapId === id;
         return (
           <Fragment key={entry.id}>
@@ -481,13 +469,15 @@ function BasemapTab({
               // STATE and nothing else — the offline reason when unavailable
               // (DESIGN.md).
               subtitle={
-                serverDown
+                state === "down"
                   ? BASEMAP_UNAVAILABLE_LABEL
-                  : offline
+                  : state === "offline"
                     ? t`Needs a connection`
-                    : undefined
+                    : state === "saved-down"
+                      ? t`Server not answering. Saved areas still show`
+                      : undefined
               }
-              disabled={unavailable}
+              disabled={state === "down" || state === "offline"}
               onPress={() => onBasemapChange(id)}
               // No "Showing" pill: the selection is a state of the row, not a
               // label on it. A filled check on an accent-lit card says it at a
@@ -503,15 +493,6 @@ function BasemapTab({
           </Fragment>
         );
       })}
-      <SwitchRow
-        icon="offline"
-        hue={assetHue.region}
-        title={t`Use only saved maps`}
-        description={t`Even when you have signal`}
-        descriptionNumberOfLines={2}
-        checked={offlineOnly}
-        onChange={onOfflineOnlyChange}
-      />
     </View>
   );
 }
@@ -967,9 +948,6 @@ function ItemRow({
 }
 
 const useStyles = makeStyles((theme, textRole) => ({
-  // The gap the list scrolls against, exactly as a screen's pinned rail owns
-  // (DESIGN.md).
-  rail: { paddingBottom: spacing(0.5) },
   body: { gap: spacing(1) },
   group: { gap: spacing(0.5) },
   // A row something above it has already decided for.

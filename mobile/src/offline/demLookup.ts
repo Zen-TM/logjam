@@ -30,8 +30,7 @@
 // What it reveals when it does run: WHEN you looked, and a ~4.9 km cell.
 // Accepted deliberately (operator decision) in exchange for
 // elevation outside saved regions; the local hit is tried first and tiles are
-// cached, so a session in one area is one request. The map's offline-only mode
-// suppresses it entirely.
+// cached, so a session in one area is one request.
 import * as SQLite from "expo-sqlite";
 import {
   clearDemArchives,
@@ -203,8 +202,8 @@ async function readTiles(
   const needed = new Map<string, DemTileAddress>();
   for (const address of wanted) {
     const key = demTileKey(address);
-    // A network tile held in memory is not usable while simulating offline, so
-    // it counts as missing and the saved regions get asked for it instead.
+    // A network tile held in memory is not usable by a saved-regions-only read,
+    // so it counts as missing and the saved regions get asked for it instead.
     const cached = cachedTile(cacheKey(key), { allowNetwork });
     if (cached) tiles.set(key, cached);
     else needed.set(key, address);

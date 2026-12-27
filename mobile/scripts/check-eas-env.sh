@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Fails a store build or an OTA update before it starts when its EAS environment
-# lacks what a real-auth build needs. Either would otherwise succeed, and every
-# launch of it would then throw (assertOidcConfigured, index.ts).
+# Fails a store build before it starts when its EAS environment lacks what a
+# real-auth build needs. It would otherwise succeed, and every launch of it
+# would then throw (assertOidcConfigured, index.ts). ota-publish.js makes the
+# same check on the values it bundles.
 #
 # Usage:  scripts/check-eas-env.sh <preview|production>
 set -euo pipefail

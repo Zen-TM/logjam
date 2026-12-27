@@ -22,6 +22,7 @@ import {
 } from "./src/auth/oidcSession";
 import { runSignOut } from "./src/auth/signOutSequence";
 import { mountsAppShell, useAuth } from "./src/auth/useAuth";
+import { scheduleUpdateCheck } from "./src/dailyUpdateCheck";
 import { requestSync } from "./src/sync/syncEngine";
 import { isReachableNow } from "./src/map/connectivity";
 import { countSignOutLosses } from "./src/offline/signOutCounts";
@@ -38,6 +39,7 @@ import { AppShell, dropPendingNotificationTap } from "./src/AppShell";
 import { AppLockGate } from "./src/offline/AppLockGate";
 import { applyScreenCapturePolicy } from "./src/offline/appLockPreference";
 import { excludeLocalDataFromBackup } from "./src/offline/localStores";
+import { dropRetiredSaves } from "./src/offline/retiredSaves";
 import { Button, LoadingState } from "./src/ui";
 import { makeStyles, muted, spacing, useThemeMode } from "./src/theme";
 
@@ -79,7 +81,7 @@ function askSignOut(confirm: SignOutConfirm): Promise<SignOutChoice> {
 }
 
 /**
- * True when the user has settled it: nothing to lose, or they chose Sign out.
+ * True when the user chose Sign out.
  * "Sync first" runs a sync and asks again with the counts as they now are.
  */
 async function confirmSignOut(everywhere: boolean): Promise<boolean> {
@@ -89,7 +91,6 @@ async function confirmSignOut(everywhere: boolean): Promise<boolean> {
       await isReachableNow(),
       everywhere,
     );
-    if (!confirm) return true;
     const choice = await askSignOut(confirm);
     if (choice === "syncFirst") {
       await requestSync().catch(console.error);
@@ -132,6 +133,14 @@ export default function App() {
     void applyScreenCapturePolicy().catch(console.error);
     void excludeLocalDataFromBackup().catch(console.error);
   }, []);
+
+  // SIX Maps Base Map saves still on this phone.
+  useEffect(() => {
+    void dropRetiredSaves();
+  }, []);
+
+  // An OTA update, at most once a day; it applies on the next cold launch.
+  useEffect(() => scheduleUpdateCheck(), []);
 
   // The hard block is for a build that is too old AND on a
   // connection where the update is free and to hand. Everything else shows the

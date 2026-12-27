@@ -3,6 +3,7 @@ import {
   choosesUnits,
   contractSectionKeys,
   DEFAULT_NOTIFICATION_PREFERENCES,
+  BLOCKED_PEOPLE,
   COPY_MEDIA_SETTING,
   LEADERBOARD_SETTING,
   normalizeUserUiPreferences,
@@ -51,6 +52,7 @@ import {
   LoadingState,
 } from "../../../ui";
 import { Rich } from "../../../ui/rich";
+import BlockedPeopleList from "./BlockedPeopleList";
 import CustomFieldSection from "./CustomFieldSection";
 import PlaceTypeSection from "./PlaceTypeSection";
 import LanguageChooser from "./LanguageChooser";
@@ -423,6 +425,9 @@ function SettingsPanel({
                   onChange={handleToggleLeaderboard}
                 />
               )}
+            </Group>
+            <Group lead={BLOCKED_PEOPLE.title}>
+              <BlockedPeopleList />
             </Group>
           </>
         ) : null}

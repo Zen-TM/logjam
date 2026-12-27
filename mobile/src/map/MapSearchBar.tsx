@@ -148,7 +148,7 @@ export function MapSearchBar({
    * (Settings → Map), so it never expands over the buttons.
    */
   side?: "left" | "right";
-  /** False offline and in offline-only mode: no API search then. */
+  /** False offline: no API search then. */
   online: boolean;
   /** The user's own places, waypoints, tracks and route files. */
   savedItems: readonly SavedSearchItem[];

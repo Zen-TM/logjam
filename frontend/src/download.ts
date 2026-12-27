@@ -1,9 +1,9 @@
-/** Start a browser download of a presigned URL, which carries its own
- *  Content-Disposition. */
-export function triggerDownload(url: string) {
+/** Start a browser download of a presigned URL. `fileName` is for one that
+ *  carries no Content-Disposition of its own. */
+export function triggerDownload(url: string, fileName = "") {
   const a = document.createElement("a");
   a.href = url;
-  a.download = "";
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   a.remove();

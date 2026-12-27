@@ -16,6 +16,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
+  abandonConfirm,
   ADD_WAY,
   ELEVATION_TRACK_MAX_SAMPLES,
   messageFromError,
@@ -38,6 +39,7 @@ import {
 } from "../ui";
 import { deleteLabel, vectorImportActions } from "../saved/assetActions";
 import { usePlacePicker } from "../places/usePlacePicker";
+import { useMirrorPlaces } from "../sync/useSyncQueries";
 import type { Bbox } from "../saved/bboxOfPoints";
 import { ExportUnsupportedError, savedMessage } from "../fileExport";
 import { useSharePanel, useShareRowProps } from "../sharing/SharePanel";
@@ -54,7 +56,6 @@ export function ImportOptionsSheet({
   onShowOnMap,
   onInfo,
   onError,
-  allowNetwork = true,
 }: {
   imported: VectorImport | null;
   visible: boolean;
@@ -67,14 +68,12 @@ export function ImportOptionsSheet({
   onShowOnMap?: (bbox: Bbox) => void;
   onInfo: (message: string) => void;
   onError: (message: string) => void;
-  /** False in "Simulating offline mode" — the stats sub-mode then reads
-   *  elevation only from tiles already on the phone. */
-  allowNetwork?: boolean;
 }) {
   const theme = useTheme();
   const { assetHue } = useHues();
 
   const [renaming, setRenaming] = useState(false);
+  const [renameDirty, setRenameDirty] = useState(false);
   const [showingStats, setShowingStats] = useState(false);
   const [attaching, setAttaching] = useState(false);
   // Rendered in this sheet rather than handed to the caller: this component is
@@ -104,11 +103,12 @@ export function ImportOptionsSheet({
   );
   const { profile: demProfile, loading: demLoading } = useElevationProfile(
     line,
-    { allowNetwork, maxSamples: ELEVATION_TRACK_MAX_SAMPLES },
+    { maxSamples: ELEVATION_TRACK_MAX_SAMPLES },
   );
 
   const shareRowProps = useShareRowProps(online);
-  const actions = imported ? vectorImportActions(imported) : null;
+  const places = useMirrorPlaces().data ?? undefined;
+  const actions = imported ? vectorImportActions(imported, places) : null;
   // THE sharing panel, in its "send a copy" mode — the same component every
   // other surface renders, with the wording the one non-revocable verb needs.
   const share = useSharePanel({
@@ -132,6 +132,7 @@ export function ImportOptionsSheet({
   const placePicker = usePlacePicker({
     source: "import",
     active: attaching,
+    currentPlaceId: imported?.linkedPlaceId ?? null,
     attach: async (placeId, _placeName, replaces) => {
       if (!actions?.attachToPlace)
         throw new Error("This import has no original file.");
@@ -189,6 +190,8 @@ export function ImportOptionsSheet({
   return (
     <BottomSheet
       visible={visible}
+      // A rename is the one typed thing here; the verbs are choices.
+      discard={renaming && renameDirty ? abandonConfirm("name", false) : null}
       onClose={leaveSubMode ?? close}
       // The stats sub-mode keeps the file's own name: it is the same subject,
       // seen as numbers.
@@ -212,6 +215,7 @@ export function ImportOptionsSheet({
       ) : renaming ? (
         <View style={styles.body}>
           <RenameForm
+            onDirtyChange={setRenameDirty}
             initialName={imported.name}
             onSubmit={(changed) => {
               if (!changed.name || !actions.rename) {
@@ -236,6 +240,7 @@ export function ImportOptionsSheet({
               whatever span its own timestamps describe — and a file without
               `<time>` renders no time-derived cell at all. */}
           <TrackStatsBody
+            color={imported.color}
             detail={detail}
             loading={loading}
             demProfile={demProfile}

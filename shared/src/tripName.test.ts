@@ -8,6 +8,7 @@ import {
   MAX_TRIP_TYPES_PER_TRIP,
   TRIP_TYPE_SUGGESTIONS,
   tripTitle,
+  withLivePlaceNames,
 } from "./tripName.js";
 
 describe("formatTripPlaceNames", () => {
@@ -234,5 +235,27 @@ describe("tripTitle", () => {
   // Red if the final fallback is removed.
   it("falls back to Untitled trip", () => {
     expect(tripTitle({ displayName: null, places: [] })).toBe("Untitled trip");
+  });
+});
+
+describe("withLivePlaceNames", () => {
+  // Mutation: drop the lookup and keep the row's own name.
+  it("names a linked place as it is now, keeping one not loaded", () => {
+    const trips = [
+      {
+        places: [
+          { id: "a", name: "Old" },
+          { id: "b", name: "Kept" },
+        ],
+      },
+    ];
+    expect(withLivePlaceNames(trips, [{ id: "a", name: "New" }])).toEqual([
+      {
+        places: [
+          { id: "a", name: "New" },
+          { id: "b", name: "Kept" },
+        ],
+      },
+    ]);
   });
 });

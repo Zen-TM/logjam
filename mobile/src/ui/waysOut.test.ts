@@ -37,6 +37,7 @@ describe("ways out", () => {
     expect(modals).toEqual([
       "ConfirmHost.tsx",
       "media/MediaViewer.tsx",
+      "plans/PdfViewer.tsx",
       "ui/BottomSheet.tsx",
       "ui/ColourField.tsx",
     ]);

@@ -99,6 +99,7 @@ function numberWordToDigit(token: string): string {
 export type NormalizedName = {
   base: string; // type-words + noise-words stripped, lowercased, apostrophes removed
   baseDespaced: string; // base with spaces/hyphens removed (run-together invariance)
+  full: string; // base with its type words kept, so nameTier can see a misspelt one
   tokens: string[];
   qualifiers: Set<string>; // upper|lower|middle|north|south|east|west (abbrevs normalized)
   locationHint: string | null; // non-qualifier parenthetical, e.g. "newnes plateau"
@@ -148,6 +149,10 @@ export function normalizePlaceName(raw: string): NormalizedName {
     }
   }
   tokens = afterQualifierExtraction;
+  const unNoised = tokens.filter((token) => !NOISE_WORDS.has(token));
+  const full = (unNoised.length > 0 ? unNoised : tokens)
+    .map((token) => numberWordToDigit(token))
+    .join(" ");
 
   // 6. Drop type-words and noise-words anywhere in the token list. Guard
   // against emptying the base entirely (e.g. a place literally named
@@ -164,7 +169,7 @@ export function normalizePlaceName(raw: string): NormalizedName {
   const base = tokens.join(" ");
   const baseDespaced = tokens.join("");
 
-  return { base, baseDespaced, tokens, qualifiers, locationHint };
+  return { base, baseDespaced, full, tokens, qualifiers, locationHint };
 }
 
 function setsEqual(a: Set<string>, b: Set<string>): boolean {
@@ -246,17 +251,23 @@ export function nameTier(a: NormalizedName, b: NormalizedName): NameTier {
   // Threshold scales with the (shorter) base length: short names get 1 edit,
   // longer names get 2, so a one-letter name can't typo-match an unrelated
   // one-letter name.
+  //
+  // A misspelt type word ("Grand Canyn") survives stripping and so inflates the
+  // base distance, so the names with their type words are compared too. They
+  // share the threshold the bases set: an edit to the type word spends the same
+  // budget as one to the name.
   const threshold = Math.min(a.base.length, b.base.length) <= 8 ? 1 : 2;
-  if (qualifiersEqual && damerauLevenshtein(a.base, b.base) <= threshold) {
-    return "typo";
-  }
+  // The length check only skips work: the distance is never below it.
+  const near = (x: string, y: string) =>
+    Math.abs(x.length - y.length) <= threshold &&
+    damerauLevenshtein(x, y) <= threshold;
+  const close = near(a.base, b.base) || near(a.full, b.full);
+  if (qualifiersEqual && close) return "typo";
 
   // Bases that despace-match but disagree on qualifiers were caught above. If
   // bases are within typo distance but qualifiers differ, that is a deliberate
   // non-match (Bowens Creek South vs North).
-  if (!qualifiersEqual && damerauLevenshtein(a.base, b.base) <= threshold) {
-    return "qualifier-mismatch";
-  }
+  if (!qualifiersEqual && close) return "qualifier-mismatch";
 
   return "none";
 }
@@ -268,6 +279,20 @@ export type MatchCandidate = {
   latitude: number;
   longitude: number;
 };
+
+/**
+ * The places an import may match or merge into: only those of the type the
+ * import lands in. A waypoint file of a new kind of thing then matches nothing,
+ * and a list of campsites never folds into a canyon of the same name. A
+ * duplicate across types is visible and deletable; a wrong merge is neither.
+ * [ADR 0056](../../docs/decisions/0056-a-split-import-writes-each-ways-own-file-and-matches-places-of-its-own-type.md)
+ */
+export function matchCandidatesOfType<T extends { placeTypeId: string }>(
+  places: readonly T[],
+  placeTypeId: string,
+): T[] {
+  return places.filter((place) => place.placeTypeId === placeTypeId);
+}
 
 export type MatchInput = {
   name: string;
@@ -356,15 +381,21 @@ export function matchPlace(
     scored.push({ candidate, tier, distanceMeters });
   }
 
-  // Rank: exact before typo; within a tier, nearest first. With no coords,
-  // stable input order (sort is stable in modern engines).
+  // Rank: exact before typo; within a tier, nearest first; at one distance (or
+  // with no coords), the place whose own name is the input's. "exact" ignores
+  // type words and parentheticals, so "Box (Corrongooba)" is exact for "Box
+  // Creek Canyon" too.
+  const inputName = norm(input.name).trim();
+  const ownName = (s: ScoredCandidate) =>
+    norm(s.candidate.name).trim() === inputName ? 0 : 1;
   const tierRank = (tier: "exact" | "typo") => (tier === "exact" ? 0 : 1);
   scored.sort((a, b) => {
     const byTier = tierRank(a.tier) - tierRank(b.tier);
     if (byTier !== 0) return byTier;
     const da = a.distanceMeters ?? Number.POSITIVE_INFINITY;
     const db = b.distanceMeters ?? Number.POSITIVE_INFINITY;
-    return da - db;
+    // Not `da - db` alone: Infinity - Infinity is NaN.
+    return (da === db ? 0 : da - db) || ownName(a) - ownName(b);
   });
 
   const ranked = scored.slice(0, TOP_CANDIDATES);

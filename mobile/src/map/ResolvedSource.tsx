@@ -30,6 +30,8 @@ export function ResolvedSource({
     ...(resolved.maxZoom != null && { maxzoom: resolved.maxZoom }),
     ...(resolved.attribution != null && { attribution: resolved.attribution }),
   };
+  // Drawn by the map's style (`drawsNswStyle`).
+  if (resolved.sourceType === "hosted-vector") return null;
   // Every DEM Logjam draws is a terrarium archive (ADR 0030).
   if (resolved.sourceType === "raster-dem")
     return (

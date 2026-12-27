@@ -177,27 +177,33 @@ describe("the statewide slope and hillshade", () => {
 describe("normalizeTerrainLayers", () => {
   // Mutation: default vegetation to false and a sharpened area's vegetation
   // layer, which its owner asked for, is hidden until the user finds the switch.
-  it("reads nothing stored as the defaults: contours, slope and any vegetation", () => {
+  it("reads nothing stored as the defaults: contours, hillshade and any vegetation", () => {
     expect(normalizeTerrainLayers(null)).toEqual(TERRAIN_LAYER_DEFAULTS);
     expect(TERRAIN_LAYER_DEFAULTS).toEqual({
       contours: true,
       weather: false,
       coverage: false,
       fire: false,
-      slope: true,
+      slope: false,
       land: false,
-      hillshade: false,
+      hillshade: true,
       vegetation: true,
     });
   });
 
   it("keeps what was stored and defaults the rest", () => {
-    expect(normalizeTerrainLayers({ contours: false, slope: "yes" })).toEqual({
+    expect(
+      normalizeTerrainLayers({
+        contours: false,
+        slope: "yes",
+        hillshade: false,
+      }),
+    ).toEqual({
       contours: false,
       weather: false,
       coverage: false,
       fire: false,
-      slope: true,
+      slope: false,
       land: false,
       hillshade: false,
       vegetation: true,

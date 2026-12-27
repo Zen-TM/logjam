@@ -11,26 +11,20 @@ cut: [docs/operations/mobile-release.md](docs/operations/mobile-release.md).
 
 ## [Unreleased]
 
-### Added
+## [0.1.1] - 2026-12-21
 
-- Friends: share an invite link from Add a friend, so someone can become a
-  friend without being searched for by username.
+### Changed
 
-## [0.1.0]
+- The sign-in screen no longer says Logjam GPS is only for canyoning.
+- Logjam GPS now checks for JavaScript updates at Logjam's own servers, not
+  Expo's, and looks once a day, a minute after it starts, not at every launch. An update
+  it finds is downloaded and runs from the next time Logjam GPS is opened.
 
-The first release. Before it, Logjam GPS was installed only as test builds.
+### Fixed
 
-### Added
+- The map is no longer left blank after something covers it, such as the
+  lock screen or another app, and then goes away.
 
-- Places of any place type, with their attributes, notes, photos and links,
-  kept on the phone and synced with Logjam Web.
-- Trips and a recorded GPS track, with a choice of fix rate.
-- Maps: topo and vector basemaps, topo overlays, offline regions downloaded
-  for use without signal, GeoPDF, GPX, KML and GeoJSON import.
-- A compass with a declination-corrected heading, and a warning when the
-  compass is unreliable.
-- Sharing a place with a friend, sending a copy, and an inbox for what others
-  send you.
-- Guest mode: use the app without an account, with everything kept on the
-  phone.
-- An optional app lock, and a wipe of everything on the phone at sign-out.
+## [0.1.0] - 2026-12-20
+
+The first release.

@@ -2,10 +2,11 @@ name: ota-hotfix
 
 # Publishes a Logjam GPS OTA hotfix when a PR labelled `ota-hotfix` merges:
 # cherry-picks the squash commit onto release/mobile-vX.Y.Z of the newest
-# release (cut from its tag if needed), publishes it to `preview`, promotes
-# that group to `production`, then pushes the branch. The rules are
-# docs/decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md and
-# 0023; the procedure, and the manual lane this automates,
+# release (cut from its tag if needed), publishes it to `preview` in our own
+# bucket (mobile/scripts/ota-publish.js), promotes that update to
+# `production`, then pushes the branch. The rules are
+# docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md
+# and 0023; the procedure, and the manual lane this automates,
 # docs/operations/mobile-release.md.
 #
 # It publishes only what ota-plan.yml passed on the PR's head, and only from
@@ -87,9 +88,9 @@ jobs:
       github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # EXPO_TOKEN, the Sentry token, the OTA signing key and the
-    # release-branch deploy key live only here; the Environment admits main alone
-    # (infra/terraform/envs/github/environments.tf).
+    # The Sentry token, the OTA signing key, the release-branch deploy key and
+    # the role that writes the OTA bucket live only here; the Environment
+    # admits main alone (infra/terraform/envs/github/environments.tf).
     environment: mobile-ota
     # One publish at a time: each builds on the release branch the one before
     # it pushed. GitHub keeps one pending job per group, so a third hotfix
@@ -100,6 +101,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      id-token: write
     env:
       GH_TOKEN: ${{ github.token }}
       PR: ${{ needs.find.outputs.pr }}
@@ -138,29 +140,34 @@ jobs:
         working-directory: ${{ env.TREE }}/shared
         run: npm ci && npm run build
 
-      - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
         with:
-          eas-version: 24.8.0
-          token: ${{ secrets.EXPO_TOKEN }}
+          role-to-assume: ${{ vars.OTA_AWS_ROLE_ARN }}
+          aws-region: ap-southeast-2
 
-      # keys/ is gitignored, so the tree stays clean for the production guard.
-      - name: Restore the signing key
-        working-directory: ${{ env.TREE }}/mobile
-        env:
-          OTA_PRIVATE_KEY: ${{ secrets.OTA_PRIVATE_KEY }}
-        run: |
-          mkdir -p keys
-          printf '%s\n' "$OTA_PRIVATE_KEY" > keys/private-key.pem
-
+      # The bundle is built with eas.json's production profile, which is what
+      # it is promoted to (`--profile`), plus what EAS kept for a store build:
+      # the sign-in values are repository variables, the Sentry DSN a secret of
+      # this Environment (the script refuses without them), and the asset URL a
+      # repository variable too. The signing key is in this step's environment alone.
       - name: Publish to preview
         id: publish
         working-directory: ${{ env.TREE }}/mobile
+        env:
+          OTA_BUCKET: ${{ vars.OTA_BUCKET }}
+          OTA_ASSET_BASE_URL: ${{ vars.OTA_ASSET_BASE_URL }}
+          OTA_PRIVATE_KEY: ${{ secrets.OTA_PRIVATE_KEY }}
+          EXPO_PUBLIC_OIDC_ISSUER: ${{ vars.EXPO_PUBLIC_OIDC_ISSUER }}
+          EXPO_PUBLIC_OIDC_CLIENT_ID: ${{ vars.EXPO_PUBLIC_OIDC_CLIENT_ID }}
+          EXPO_PUBLIC_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
         run: |
           set -euo pipefail
-          preview=$(npm run --silent update:preview -- --message "$TITLE (#$PR)" --non-interactive --json | jq -r '.[0].group')
-          echo "preview=$preview" >> "$GITHUB_OUTPUT"
+          out=$(node scripts/ota-publish.js publish --channel preview --profile production --message "$TITLE (#$PR)")
+          echo "$out"
+          echo "update=$(jq -r .updateId <<< "$out")" >> "$GITHUB_OUTPUT"
+          echo "runtime=$(jq -r .runtimeVersion <<< "$out")" >> "$GITHUB_OUTPUT"
 
-      # `eas update` leaves the bundle and its sourcemaps in dist/. The maps
+      # `expo export` leaves the bundle and its sourcemaps in dist/. The maps
       # carry Debug IDs (metro.config.js), which is how Sentry matches a crash
       # to them: no release name. Before the promotion, so a failure here
       # leaves the update on `preview` only. A missing token fails the step.
@@ -173,7 +180,7 @@ jobs:
           set -euo pipefail
           # The upload skips a bundle with no <bundle>.map beside it, and exits 0.
           bundles=$(find dist -name '*.hbc')
-          [ -n "$bundles" ] || { echo "::error::eas update left no bundle in dist/"; exit 1; }
+          [ -n "$bundles" ] || { echo "::error::expo export left no bundle in dist/"; exit 1; }
           missing=0
           while IFS= read -r bundle; do
             [ -f "$bundle.map" ] || { echo "::error::no sourcemap for $bundle"; missing=1; }
@@ -181,17 +188,19 @@ jobs:
           [ "$missing" = 0 ] || exit 1
           npx sentry-expo-upload-sourcemaps dist
 
-      # promote:production runs mobile/scripts/check-production-update.js:
-      # the branch, the tag, and a production build with the group's runtime.
+      # The script refuses a branch other than release/mobile-vX.Y.Z and a
+      # checkout that does not descend from the tag (0023). It promotes the
+      # update just published by id, not whatever `preview` holds by now.
       - name: Promote to production
         id: promote
         working-directory: ${{ env.TREE }}/mobile
         env:
-          PREVIEW: ${{ steps.publish.outputs.preview }}
+          OTA_BUCKET: ${{ vars.OTA_BUCKET }}
+          UPDATE: ${{ steps.publish.outputs.update }}
         run: |
           set -euo pipefail
-          production=$(npm run --silent promote:production -- --group "$PREVIEW" --message "$TITLE (#$PR)" --non-interactive --json | jq -r '.[0].group')
-          echo "production=$production" >> "$GITHUB_OUTPUT"
+          node scripts/ota-publish.js promote --from preview --to production --update "$UPDATE"
+          echo "production=$UPDATE" >> "$GITHUB_OUTPUT"
 
       - name: Push the release branch
         env:
@@ -203,18 +212,19 @@ jobs:
         env:
           OUTCOME: ${{ job.status }}
           VERSION: ${{ steps.plan.outputs.version }}
-          PREVIEW: ${{ steps.publish.outputs.preview }}
+          RUNTIME: ${{ steps.plan.outputs.runtime }}
+          PREVIEW: ${{ steps.publish.outputs.update }}
           PRODUCTION: ${{ steps.promote.outputs.production }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          rollback="\`gh workflow run ota-rollback.yml -f group=$PRODUCTION\`"
+          rollback="\`gh workflow run ota-rollback.yml -f runtime=$RUNTIME -f to=embedded\` (or \`-f to=<an earlier update id>\`)"
           if [ "$OUTCOME" = success ]; then
-            body="Published to $VERSION: \`preview\` group \`$PREVIEW\`, \`production\` group \`$PRODUCTION\`. Watch Sentry; to undo, $rollback."
+            body="Published to $VERSION: update \`$PREVIEW\` on \`preview\`, then \`production\` (runtime \`$RUNTIME\`). Watch Sentry; to undo, $rollback."
           elif [ -n "$PRODUCTION" ]; then
-            body="**Published to $VERSION** (\`production\` group \`$PRODUCTION\`), **but release/mobile-v$VERSION was not pushed:** push it by hand before another hotfix ($RUN_URL). To undo the update, $rollback."
+            body="**Published to $VERSION** (update \`$PRODUCTION\` on \`production\`), **but release/mobile-v$VERSION was not pushed:** push it by hand before another hotfix ($RUN_URL). To undo the update, $rollback."
           elif [ -n "$PREVIEW" ]; then
-            body="**OTA hotfix published to \`preview\` only** (group \`$PREVIEW\`): the sourcemap upload or the promotion failed ($RUN_URL). Nothing reached \`production\`."
+            body="**OTA hotfix published to \`preview\` only** (update \`$PREVIEW\`): the sourcemap upload or the promotion failed ($RUN_URL). Nothing reached \`production\`."
           else
             body="**OTA hotfix not published:** $RUN_URL"
           fi

@@ -150,7 +150,7 @@ export function usePlaceTypeForm({
    *  (`stepAfterPlaceTypeSave`). Called instead of `onSaved` and `onDone`:
    *  the sheet stays up, and its new title is the confirmation. */
   onAdded: (type: NewPlaceType) => void;
-}): { body: ReactNode; footer: ReactNode } {
+}): { body: ReactNode; footer: ReactNode; dirty: boolean } {
   const theme = useTheme();
   const styles = useStyles();
   const places = useMirrorPlaces();
@@ -352,7 +352,12 @@ export function usePlaceTypeForm({
     </FormStack>
   );
 
-  return { body, footer };
+  const seed = seedDraft(editing);
+  const dirty =
+    draft.name !== seed.name ||
+    draft.iconKey !== seed.iconKey ||
+    draft.color !== seed.color;
+  return { body, footer, dirty };
 }
 
 /** Cells per row. Both grids use the same count so the two blocks line up with

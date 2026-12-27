@@ -14,6 +14,8 @@
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import {
+  abandonConfirm,
+  ADD_WAY,
   climbFromProfile,
   messageFromError,
   TRACK_COLORS,
@@ -24,6 +26,7 @@ import {
   ELEVATION_TRACK_MAX_SAMPLES,
   plural,
   t,
+  recordedLabel,
 } from "@logjam/shared";
 
 import { spacing, makeStyles, useTheme, useHues, muted } from "../theme";
@@ -36,11 +39,15 @@ import {
   ColourField,
 } from "../ui";
 import { trackActions } from "../saved/assetActions";
-import { useMirrorLoggedTrackIds } from "../sync/useSyncQueries";
+import {
+  useMirrorLoggedTrackIds,
+  useMirrorPlaces,
+} from "../sync/useSyncQueries";
 import { usePlacePicker } from "../places/usePlacePicker";
 import type { Bbox } from "../saved/bboxOfPoints";
 import { ExportUnsupportedError, savedMessage } from "../fileExport";
 import { type Track } from "./tracksDb";
+import { useStandaloneTrackMedia } from "./useRemoteTracks";
 import type { TripTrackSource } from "./tripTrackSource";
 import { useSharePanel, useShareRowProps } from "../sharing/SharePanel";
 import { useConnectivity } from "../map/connectivity";
@@ -60,7 +67,6 @@ export function TrackOptionsSheet({
   onLogTrip,
   onInfo,
   onError,
-  allowNetwork = true,
 }: {
   track: Track | null;
   visible: boolean;
@@ -92,15 +98,13 @@ export function TrackOptionsSheet({
   onLogTrip: (track: TripTrackSource) => void;
   onInfo: (message: string) => void;
   onError: (message: string) => void;
-  /** False in "Simulating offline mode" — the stats sub-mode then reads
-   *  elevation only from tiles already on the phone. */
-  allowNetwork?: boolean;
 }) {
   const theme = useTheme();
   const { assetHue } = useHues();
   const styles = useStyles();
 
   const [renaming, setRenaming] = useState(false);
+  const [renameDirty, setRenameDirty] = useState(false);
   const [showingStats, setShowingStats] = useState(false);
   const [attaching, setAttaching] = useState(false);
   // Rendered in this sheet rather than handed to the caller: this component is
@@ -136,7 +140,6 @@ export function TrackOptionsSheet({
   const { profile: demProfile, loading: demLoading } = useElevationProfile(
     line,
     {
-      allowNetwork,
       gpsFixes,
       maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
     },
@@ -151,6 +154,8 @@ export function TrackOptionsSheet({
     void storeTrackClimb(trackId, climbFromProfile(demProfile)).catch(() => {});
   }, [trackId, showingStats, demProfile]);
 
+  const recorded = recordedLabel(track?.startedAt);
+
   const passedHere =
     passes && track
       ? passedHereText(passes, {
@@ -161,7 +166,11 @@ export function TrackOptionsSheet({
 
   const shareRowProps = useShareRowProps(online);
   const loggedTrackIds = useMirrorLoggedTrackIds().data ?? undefined;
-  const actions = track ? trackActions(track, loggedTrackIds) : null;
+  const places = useMirrorPlaces().data ?? undefined;
+  const trackFiles = useStandaloneTrackMedia();
+  const actions = track
+    ? trackActions(track, loggedTrackIds, places, trackFiles)
+    : null;
   // THE sharing panel, in its "send a copy" mode — the same component every
   // other surface renders, with the wording the one non-revocable verb needs.
   const share = useSharePanel({
@@ -186,15 +195,14 @@ export function TrackOptionsSheet({
   const placePicker = usePlacePicker({
     source: "track",
     active: attaching,
-    attach: async (placeId, placeName) => {
-      if (!actions?.createRouteFrom)
-        throw new Error("This track can't become a route.");
-      // RDP always throws points away; saying how many survived is what stops
-      // the user concluding Logjam GPS lost their recording.
-      const { name, pointCount } = await actions.createRouteFrom(placeId);
-      onInfo(
-        t`Saved “${name}” — ${pointCount} points — as ${placeName}'s route.`,
-      );
+    currentPlaceId:
+      trackFiles.find((file) => file.id === track?.mediaId)?.linkedId ?? null,
+    prepare: actions?.prepareAttach,
+    attach: async (placeId, _placeName, replaces) => {
+      if (!actions?.attachToPlace)
+        throw new Error("This recording has no line to link.");
+      await actions.attachToPlace(placeId, replaces);
+      onInfo(ADD_WAY.copy.linkedDone);
     },
     onDone: () => {
       setAttaching(false);
@@ -247,6 +255,8 @@ export function TrackOptionsSheet({
   return (
     <BottomSheet
       visible={visible}
+      // A rename is the one typed thing here; the verbs are choices.
+      discard={renaming && renameDirty ? abandonConfirm("name", false) : null}
       // A sub-mode backs out to its parent, not out of the sheet (DESIGN.md).
       onClose={leaveSubMode ?? close}
       // The stats sub-mode keeps the track's own name: it is the same subject,
@@ -274,6 +284,7 @@ export function TrackOptionsSheet({
       ) : renaming ? (
         <View style={styles.body}>
           <RenameForm
+            onDirtyChange={setRenameDirty}
             initialName={track.name}
             onSubmit={(changed) => {
               if (!changed.name) {
@@ -296,10 +307,12 @@ export function TrackOptionsSheet({
         </View>
       ) : showingStats ? (
         <View style={styles.body}>
+          <Text style={styles.note}>{recorded}</Text>
           {/* The stored duration, not the series': a track's recording time is
               wall-clock minus pauses, and the point-derived span stops at the
               last accepted fix (see `recordedDurationMs`). */}
           <TrackStatsBody
+            color={track.color}
             detail={detail}
             loading={loading}
             elapsedMs={track.durationMs}
@@ -314,6 +327,7 @@ export function TrackOptionsSheet({
         </View>
       ) : (
         <View style={styles.body}>
+          <Text style={styles.note}>{recorded}</Text>
           {passedHere ? <Text style={styles.note}>{passedHere}</Text> : null}
           {/* The one row the two surfaces differ by, and it leads the list. */}
           {onShowOnMap && actions.locatable ? (
@@ -412,10 +426,7 @@ export function TrackOptionsSheet({
               }}
             />
           ) : null}
-          {/* The track is never linked itself — it is an observation, and stays
-              one. This creates a route from it and links THAT, which the
-              picker says before the fact (routeSlot.ts's promise). */}
-          {actions.createRouteFrom ? (
+          {actions.attachToPlace ? (
             <Row
               title={t`Link to a place`}
               subtitle={t`As that place's route`}

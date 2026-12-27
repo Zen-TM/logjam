@@ -60,8 +60,10 @@ renumber.
 - **Offline is normal, not an error.** The UI answers three questions, once
   each: am I offline, is my work safe, what can't I do right now (§5).
 - **A confirm is for what can't come back**: losing data, spending something
-  (mobile data, credits), or ending something that is running. A step you can
-  undo where you are never confirms; it offers Undo. Nothing else asks.
+  (mobile data, credits), or ending something that is running. Signing out of
+  Logjam GPS counts: it takes the phone's copy, and only a connection brings it
+  back. A step you can undo where you are never confirms; it offers Undo.
+  Nothing else asks.
   Guards: `mobile/src/ui/confirm.test.ts` (Logjam GPS asks only through
   `confirm()`, bar the sign-out prompt in `App.tsx`, listed in the test's
   `BASELINE`), `shared/src/contracts/contracts.test.ts` (a delete confirm

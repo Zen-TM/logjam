@@ -27,7 +27,11 @@ import {
   listStandaloneMedia,
   type MirrorMedia,
 } from "../sync/mirrorStore";
-import { onMirrorChanged } from "../sync/syncDb";
+import {
+  mirrorNotifyHeld,
+  notifyMirrorChanged,
+  onMirrorChanged,
+} from "../sync/syncDb";
 
 export type VectorImport = {
   /** The media id. One identity for the file, its row and its device state. */
@@ -70,6 +74,8 @@ export type VectorImport = {
   positionCount: number;
   sizeBytes: number;
   createdAt: string;
+  /** The place this file is the route of, if any. */
+  linkedPlaceId: string | null;
   /** True while the upload has not completed — the row exists only here so far. */
   pendingUpload: boolean;
 };
@@ -89,6 +95,12 @@ export function onImportsChanged(listener: Listener): () => void {
   };
 }
 export function notifyImportsChanged(): void {
+  // Every listener here hears the mirror too (`onImportsChanged`), so the one
+  // notify owed at the end of the hold covers this one.
+  if (mirrorNotifyHeld()) {
+    notifyMirrorChanged();
+    return;
+  }
   for (const listener of listeners) listener();
 }
 
@@ -134,6 +146,7 @@ function join(
     positionCount: media.metadata.positionCount ?? 0,
     sizeBytes: media.fileSizeBytes ?? 0,
     createdAt: media.createdAt,
+    linkedPlaceId: media.linkedType === "place" ? media.linkedId : null,
     pendingUpload: media.syncState === "pendingUpload",
   };
 }

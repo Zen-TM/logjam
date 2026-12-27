@@ -33,20 +33,12 @@ import type { MirrorRoute } from "../sync/mirrorStore";
 
 export function RouteStatsBody({
   route,
-  allowNetwork = true,
 }: {
-  route: MirrorRoute;
-  /**
-   * False in "Simulating offline mode": elevation then comes only from tiles
-   * already on the phone, and nothing goes out.
-   */
-  allowNetwork?: boolean;
+  route: Pick<MirrorRoute, "points" | "color">;
 }) {
   const styles = useStyles();
 
-  const { profile, loading } = useElevationProfile([route.points], {
-    allowNetwork,
-  });
+  const { profile, loading } = useElevationProfile([route.points]);
 
   return (
     <View style={styles.body}>
@@ -87,6 +79,9 @@ export function RouteStatsBody({
             formatX={formatDistanceM}
             hint={t`Press or drag for heights.`}
             accessibilityLabel={t`Elevation profile`}
+            // The map draws a route with no colour of its own in the accent,
+            // which is the chart's default.
+            color={route.color ?? undefined}
           />
         </>
       ) : (

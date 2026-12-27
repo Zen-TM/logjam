@@ -7,21 +7,30 @@ import { Text } from "react-native";
 import {
   abandonConfirm,
   ITEM_ATTR,
+  itemSourcesError,
   newPlaceFieldDefs,
   messageFromError,
   newPlaceWords,
   PLACE_FORM,
   retypePlaceWords,
   sameValue,
+  sourceWords,
   SYSTEM_PLACE_TYPE_IDS,
   SYSTEM_PLACE_TYPES,
   t,
   TRIP_PLAN_PAGE,
+  pointBox,
+  positionText,
+  positionWords,
+  readPosition,
+  wordSources,
   type ItemWords,
 } from "@logjam/shared";
 
 import { unavailableReasonText } from "../auth/capabilities";
 import { placeTypeGlyph } from "../places/placeTypeIcon";
+import { useMapPick, type OpenPointPicker } from "../map/useMapPick";
+import { SourceFields } from "../places/SourceFields";
 import { makeStyles, muted } from "../theme";
 import {
   BottomSheet,
@@ -50,6 +59,7 @@ export function PlanNewPlaceSheet({
   planId,
   at,
   online,
+  onPickOnMap,
   onClose,
   onAdded,
 }: {
@@ -57,6 +67,7 @@ export function PlanNewPlaceSheet({
   /** The point picked on the map; null while the sheet is closed. */
   at: Point | null;
   online: boolean;
+  onPickOnMap: OpenPointPicker;
   onClose: () => void;
   onAdded: () => void;
 }) {
@@ -66,6 +77,8 @@ export function PlanNewPlaceSheet({
   const [dateKey, setDateKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A Save was tried: the Position shows what is wrong with it.
+  const [asked, setAsked] = useState(false);
   // A fresh form for each point the sheet opens on.
   const [shownFor, setShownFor] = useState<Point | null>(null);
   if (at !== shownFor) {
@@ -76,17 +89,32 @@ export function PlanNewPlaceSheet({
       setValues(newPlaceWords(marker, at));
       setDateKey(null);
       setError(null);
+      setAsked(false);
     }
   }
   const defs = newPlaceFieldDefs(typeId, values);
+  const sourcesError = asked ? itemSourcesError(values) : null;
+  const reference = at ? pointBox(at.longitude, at.latitude) : null;
   const dirty = at != null && !sameValue(values, newPlaceWords(typeId, at));
 
   const set = (next: Record<string, string>) => {
     setValues((was) => ({ ...was, ...next }));
     setError(null);
+    setAsked(false);
+  };
+
+  const mapPick = useMapPick((point) =>
+    set(
+      positionWords(positionText(point.latitude, point.longitude), reference),
+    ),
+  );
+  const pickOnMap = () => {
+    const read = readPosition(values.position ?? "", reference);
+    mapPick.leave(() => onPickOnMap("error" in read ? null : read));
   };
 
   async function submit() {
+    setAsked(true);
     const problem =
       values.name.trim() === ""
         ? PLACE_FORM.copy.nameMissing
@@ -108,7 +136,7 @@ export function PlanNewPlaceSheet({
   const dateDef = defs.find((def) => def.key === dateKey);
   return (
     <BottomSheet
-      visible={at !== null}
+      visible={at !== null && !mapPick.away}
       discard={dirty && !dateKey ? abandonConfirm("place", true) : null}
       onClose={back ?? onClose}
       onBack={back}
@@ -166,6 +194,20 @@ export function PlanNewPlaceSheet({
             defs={defs}
             set={set}
             onPickDate={setDateKey}
+            onPickOnMap={pickOnMap}
+            reference={reference}
+            asked={asked}
+          />
+          <SourceFields
+            rows={wordSources(values)}
+            error={
+              sourcesError && {
+                index: sourcesError.index,
+                message: sourcesError.error,
+                field: sourcesError.field,
+              }
+            }
+            onChange={(rows) => set(sourceWords(rows))}
           />
         </FormStack>
       )}

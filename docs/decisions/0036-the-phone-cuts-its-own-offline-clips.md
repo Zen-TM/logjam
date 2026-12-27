@@ -62,7 +62,8 @@ of the vector map, of each DEM archive the area touches and of the statewide
 contours (updated 2026-11-15: of the contours and every other Terrain archive
 of each region the area touches; outside every region, the vector map alone
 (updated 2026-11-16: the vector map of each region the area touches, else the
-world's where one is declared, else none)),
+world's where one is declared, else none)) (updated 2026-12-24: a save can also
+hold the NSW vector map, which is not a clip),
 and the phone cuts each one itself** from the public archive on the CDN. `regionClipSpecs` in `mobile/src/offline/regionTilePlanning.ts` is the
 one place that lists them, with no account check and no control to leave one
 out; a save with no raster picked is the vector map, the DEMs and the
@@ -242,7 +243,7 @@ Nothing new calls it.
   and filed as they were. The vector map's clip is not part of this (updated
   2026-11-16: it is, see the Update below). The raster maps a save offers are
   the `offlineCapable` ones the framed box's ground offers
-  (`downloadableBasemaps`), so over ground no region owns the row is absent.
+  (`downloadableBasemaps`; updated 2026-12-24: the NSW vector map among them), so over ground no region owns the row is absent.
   What holds the decision up still holds: the phone cuts every clip, no
   request about a clip goes to the API, and the bbox never reaches it. Guards:
   `regionTilePlanning.test.ts` ("gives an area the archives of the region it
@@ -273,6 +274,13 @@ Nothing new calls it.
   only the clips cut from the archive of the region shown"),
   `snapRegion.test.ts` ("declines a clip of another archive, or of none").
   Everything else above stands.
+- **Update 2026-12-24: a save can also hold the NSW vector map, which is not a
+  clip.** It is a provider's vector tiles, fetched one by one as a raster
+  pyramid is ([0005](0005-offline-region-downloads.md)), so the "raster maps a
+  save offers" above are every `offlineCapable` map but our own vector map, and
+  its full depth is fixed as the vector clip's is. What holds the decision up
+  still holds: nothing about the area goes to the API. Everything else above
+  stands.
 
 ## Consequences
 

@@ -13,6 +13,7 @@ import {
   printableBaseLayersFor,
   seedBaseLayer,
   sheetBox,
+  unprintableNote,
 } from "./geoPdfBaseLayer";
 
 // Made-up boxes: Katoomba (NSW), inside the first simulated New Zealand box,
@@ -33,13 +34,13 @@ describe("the base layers a sheet can be printed from", () => {
   });
 
   // Mutation: return `PRINTABLE_BASE_LAYERS` from `printableBaseLayersFor`
-  // whatever the box, and a sheet over New Zealand lists the three SIX maps.
+  // whatever the box, and a sheet over New Zealand lists the two SIX maps.
   it("lists no SIX map outside New South Wales, and the same set inside", () => {
     expect(ids(KATOOMBA)).toEqual([
       "protomaps",
       "osm-topo",
       "six-topo",
-      "six-base",
+      "nsw-base",
       "six-imagery",
     ]);
     for (const box of [NZ, UTAH, OCEAN]) {
@@ -54,9 +55,21 @@ describe("the base layers a sheet can be printed from", () => {
       "protomaps",
       "osm-topo",
       "six-topo",
-      "six-base",
+      "nsw-base",
       "six-imagery",
     ]);
+  });
+});
+
+describe("why a basemap the map offers is not listed", () => {
+  // Mutation: drop the `VALID_GEOPDF_BASE_LAYERS` test, and every map is said to
+  // be refused.
+  it("names the maps a policy forbids, of those the ground offers", () => {
+    for (const box of [KATOOMBA, NZ, null]) {
+      expect(unprintableNote(box)).toBe(
+        "OSM Cycle Topo can't be printed: its map server's policy forbids it.",
+      );
+    }
   });
 });
 
@@ -76,9 +89,9 @@ describe("the base layer a sheet is printed from", () => {
   // Mutation: read `FALLBACK_BASE_LAYER` whatever the ground, and the sheet
   // over Utah opens on "six-topo", which prints nothing there.
   it("opens on the ground's own default when neither the map's layer nor the last printed one prints there", () => {
-    expect(seedBaseLayer("osm-cycle", UTAH, "six-base")).toBe("osm-topo");
-    expect(seedBaseLayer("osm-cycle", KATOOMBA)).toBe("six-topo");
-    expect(seedBaseLayer("osm-topo", UTAH, "six-base")).toBe("osm-topo");
+    expect(seedBaseLayer("osm-cycle", UTAH, "six-topo")).toBe("osm-topo");
+    expect(seedBaseLayer("osm-cycle", KATOOMBA)).toBe("protomaps");
+    expect(seedBaseLayer("osm-topo", UTAH, "six-topo")).toBe("osm-topo");
     expect(seedBaseLayer("osm-cycle", NZ, "protomaps")).toBe("protomaps");
   });
 

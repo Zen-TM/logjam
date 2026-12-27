@@ -413,6 +413,11 @@ steps, including what to check on the host when the brain does not follow
 (`journalctl -u brain-release` and the status file's `api_sha`). A rollback only
 works to a release built after the certificate was bundled.
 
+The root disk holds the API images, about 1 GB each. Before and after every
+swap the host keeps the running image and the two newest other tags and removes
+the rest (`prune_api_images` in `infra/brain/host/lib.sh`), so a rollback to a
+release older than that pulls its image again from ECR.
+
 ## Changing a host file, and resizing
 
 The host's scripts, Compose file and units travel inside the instance's user

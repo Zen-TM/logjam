@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import {
   attachSummary,
+  UnreadablePhotoError,
   type MediaCategory,
   type MediaItem,
   type MediaLinkedType,
@@ -130,7 +131,10 @@ export default function MediaUpload({
           added.push(resolved.category);
         } catch (err) {
           console.error(err);
-          const detail = messageFromError(err, "");
+          const detail =
+            err instanceof UnreadablePhotoError
+              ? t`this photo couldn't be read, so it wasn't uploaded`
+              : messageFromError(err, "");
           failures.push(
             detail
               ? t`${file.name}: ${detail}`

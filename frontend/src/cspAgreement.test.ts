@@ -147,6 +147,7 @@ const NOT_FETCHED: Record<string, string> = {
   "www.usgs.gov": "copyright notice link in licences.ts",
   "dataspace.copernicus.eu": "licence page link in licences.ts",
   "www.spatial.nsw.gov.au": "terms link and credit",
+  "web.archive.org": "the archived copy of the SIX terms in licences.ts",
   "spatial.nsw.gov.au": "credit link",
   "data.nsw.gov.au": "credit link",
   "www.abs.gov.au": "credit link",
@@ -167,7 +168,7 @@ function sourceFiles(dir: string): string[] {
   return (fs.readdirSync(dir, { recursive: true }) as string[])
     .filter(
       (f) =>
-        /\.tsx?$/.test(f) &&
+        /\.(tsx?|json)$/.test(f) &&
         !/\.test\.tsx?$|\.d\.ts$|(^|\/)(__tests__|__fixtures__|node_modules|dist)\//.test(
           f,
         ),
@@ -200,7 +201,10 @@ describe("CSP_PROD against the origins the code names", () => {
   const hosts = sourceHosts();
   const csp = extractCspProdHosts(CSP_PROD);
 
+  // Mutation: scan `.ts` alone, and the NSW style's tile host is unchecked.
   it("finds the hosts the source names", () => {
+    const shared = fileURLToPath(new URL("../../shared/src", import.meta.url));
+    expect(sourceFiles(shared)).toContain(path.join(shared, "nswStyle.json"));
     // A scan that stops matching must not pass: 30 or so at the time of writing.
     expect(hosts.size).toBeGreaterThanOrEqual(25);
   });

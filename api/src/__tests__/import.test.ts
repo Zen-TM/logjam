@@ -8,6 +8,7 @@ import {
   BOB_ID,
   BOB_SUB,
   CANYON_TYPE_ID,
+  MARKER_TYPE_ID,
   as,
 } from "./_actors";
 
@@ -73,6 +74,83 @@ describe("POST /places/bulk — idempotent import (fake auth = alice)", () => {
       where: { ownerId: ALICE_ID, name },
     });
     expect(rows).toHaveLength(1);
+  });
+
+  // Mutation that turns it red: drop `placeTypeId` from the importKey lookup in
+  // placesBulk.ts, so the Marker row folds into the canyon.
+  it("the same name and spot under another type is a new place (ADR 0056)", async () => {
+    const run = Date.now();
+    const name = `IMP place two types ${run}`;
+    const first = await request(API_URL)
+      .post("/places/bulk")
+      .set(AUTH)
+      .send({
+        placeTypeId: CANYON_TYPE_ID,
+        importBatchId: newBatch(),
+        rows: [placeRow(name, -33.72, 150.32)],
+      });
+    expect(first.status).toBe(200);
+    expect(first.body.created).toBe(1);
+
+    const second = await request(API_URL)
+      .post("/places/bulk")
+      .set(AUTH)
+      .send({
+        placeTypeId: MARKER_TYPE_ID,
+        importBatchId: newBatch(),
+        rows: [placeRow(name, -33.72, 150.32)],
+      });
+    expect(second.status).toBe(200);
+    expect(second.body.created).toBe(1);
+    expect(second.body.merged).toBe(0);
+
+    const rows = await prisma.place.findMany({
+      where: { ownerId: ALICE_ID, name },
+      select: { placeTypeId: true },
+    });
+    expect(rows.map((row) => row.placeTypeId).sort()).toEqual(
+      [CANYON_TYPE_ID, MARKER_TYPE_ID].sort(),
+    );
+  });
+
+  // Mutation that turns it red: drop the placeTypeId check on merge targets in
+  // placesBulk.ts; the row then folds a Marker into a canyon.
+  it("refuses a merge into a place of another type, row by row", async () => {
+    const run = Date.now();
+    const canyon = await request(API_URL)
+      .post("/places/bulk")
+      .set(AUTH)
+      .send({
+        placeTypeId: CANYON_TYPE_ID,
+        importBatchId: newBatch(),
+        rows: [placeRow(`IMP cross-type target ${run}`, -33.73, 150.33)],
+      });
+    expect(canyon.status).toBe(200);
+    const target = await prisma.place.findFirstOrThrow({
+      where: { ownerId: ALICE_ID, name: `IMP cross-type target ${run}` },
+    });
+
+    const res = await request(API_URL)
+      .post("/places/bulk")
+      .set(AUTH)
+      .send({
+        placeTypeId: MARKER_TYPE_ID,
+        importBatchId: newBatch(),
+        rows: [
+          {
+            data: {
+              name: `IMP cross-type row ${run}`,
+              latitude: -33.73,
+              longitude: 150.33,
+            },
+            resolution: { kind: "merge", placeId: target.id },
+          },
+        ],
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.merged).toBe(0);
+    expect(res.body.errors).toHaveLength(1);
+    expect(res.body.errors[0].rowIndex).toBe(0);
   });
 
   it("respects mergePolicy on a conflicting field and unions null fields", async () => {

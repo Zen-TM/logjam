@@ -16,6 +16,11 @@ output "s3_bucket_frontend" {
   value = module.frontend.bucket_id
 }
 
+output "s3_bucket_ota" {
+  description = "OTA_BUCKET: Logjam GPS's OTA updates (ota.tf); the API reads channels/*, the mobile-ota role publishes."
+  value       = module.ota.bucket_id
+}
+
 output "ecs_cluster" {
   value = aws_ecs_cluster.main.name
 }

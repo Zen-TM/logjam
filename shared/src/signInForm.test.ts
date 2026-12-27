@@ -190,10 +190,10 @@ describe("signInIntro", () => {
   // region tells everyone Logjam is for canyoning in New South Wales.
   it("names the region while there is one, and no region with several", () => {
     expect(signInIntro([NSW_REGION])).toBe(
-      "Your private map and trips for canyoning in New South Wales.",
+      "Your private map and logbook for off-track trips in New South Wales.",
     );
     expect(signInIntro([NSW_REGION, SIM_NZ])).toBe(
-      "Your private map and trips for canyoning.",
+      "Your private map and logbook for off-track trips.",
     );
   });
 });

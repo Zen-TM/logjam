@@ -14,13 +14,13 @@ import {
   ATTRIBUTE_NOUN,
   contractSectionKeys,
   placeFormDefs,
-  deleteSourceLabel,
   isValidLatitude,
   isValidLongitude,
   placeAttributesTitle,
   placeEditChanges,
   type PlaceFormValues,
   PLACE_FORM,
+  PLACE_PAGE,
   type SectionKeysOn,
   setFieldValues as withFieldValues,
   sourceRows,
@@ -31,20 +31,15 @@ import {
   validatePlacePayload,
   type ScopedCustomFieldDef,
   type SourceRow,
-  coordinateEntry,
+  pointBox,
+  positionText,
+  readPosition,
+  type LonLatBox,
   displayUnits,
   t,
 } from "@logjam/shared";
 
 import { spacing, makeStyles, useTheme, muted } from "../theme";
-import {
-  coordinateBlur,
-  coordinateProblem,
-  coordinateText,
-  coordinateValue,
-  seedCoord,
-  shownCoord,
-} from "./coordinateText";
 import type { MirrorPlace } from "../sync/mirrorStore";
 import { createPlaceLocal, updatePlaceLocal } from "../sync/outbox";
 import { attachMediaLocal } from "../sync/mediaUpload";
@@ -71,7 +66,15 @@ import {
   withoutClearedFields,
 } from "../customFields/fieldValueCoercion";
 import { useFieldDefs } from "../customFields/useFieldDefs";
-import { useMirrorPlaceTypes } from "../sync/useSyncQueries";
+import {
+  useMirrorMedia,
+  useMirrorPlaceTypes,
+  useMirrorRoutes,
+} from "../sync/useSyncQueries";
+import { PlaceRouteSlot } from "./PlaceRouteSlot";
+import { MediaStrip } from "../media/MediaStrip";
+import { useConnectivity } from "../map/connectivity";
+import { useMapPick, type OpenPointPicker } from "../map/useMapPick";
 import { placeTypeGlyph } from "./placeTypeIcon";
 import {
   BottomSheet,
@@ -80,14 +83,15 @@ import {
   ErrorBanner,
   Field,
   FormStack,
-  IconButton,
   Row,
   SectionHeader,
   ChipRail,
   TextField,
+  PositionField,
   type ChipOption,
   Icon,
 } from "../ui";
+import { SourceFields } from "./SourceFields";
 
 /**
  * Add or edit a place — one sheet for both (DESIGN.md). The fields are
@@ -107,12 +111,14 @@ import {
  * never a second modal). A date-typed field needs the picker, which is the
  * other mode.
  *
- * A NEW place also takes photos, videos and a way (the place page's own
- * entries). They are only held here until Save, then queued behind the place's
- * create, so cancelling leaves nothing queued (`stagedPlaceMedia.test.ts`). A
+ * The form also takes photos, videos and a way (the place page's own entries).
+ * Photos, and a new place's way, are only held here until Save, then queued
+ * behind the place's write, so cancelling leaves nothing queued
+ * (`stagedPlaceMedia.test.ts`). An existing place's way is written as it is
+ * chosen, as on its page: its slot may hold one to be replaced. A
  * system picker cannot run under an open sheet (DESIGN.md §4), so while one of
- * their sheets is up this form steps out of the way, state intact, like the
- * map picker's `resuming` round trip.
+ * their sheets is up this form steps out of the way, state intact, like its
+ * trip to the map picker (`map/useMapPick.ts`).
  *
  * PRIVACY: a place's name and position are the most sensitive pair in the app.
  * They live in component state and leave only through the outbox's authed push;
@@ -136,10 +142,10 @@ export function PlaceEditSheet({
   place,
   initialCoords,
   onPickOnMap,
-  pickedCoords,
-  resuming = false,
   focusName = false,
+  mapView = null,
   onSaved,
+  onDrawRoute,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -147,36 +153,24 @@ export function PlaceEditSheet({
   place?: MirrorPlace | null;
   /** Seeds a new place's position from a point picked on the map. */
   initialCoords?: { latitude: number; longitude: number } | null;
-  /**
-   * Open the full-screen map picker, carrying whatever is in the two coordinate
-   * fields right now so it can open there. Absent where there is nowhere to
-   * navigate to — this sheet is also mounted on the map itself and on a
-   * place's detail screen, and only the Places list owns the picker route.
-   */
-  onPickOnMap?: (
-    current: { latitude: number; longitude: number } | null,
-  ) => void;
-  /** A point the picker returned: writes the two fields and nothing else. */
-  pickedCoords?: { latitude: number; longitude: number } | null;
-  /**
-   * True when this sheet is being re-opened after the picker took the screen,
-   * rather than opened for a new edit.
-   *
-   * A sheet is a Modal, so it HAS to close for a full-screen map to be visible
-   * — and re-opening otherwise reseeds every field from the place, which would
-   * throw away the name and grades the user typed before going to look up where
-   * the thing is. The component stays mounted throughout, so its state is
-   * intact; this flag is only what stops the seed from wiping it.
-   */
-  resuming?: boolean;
+  /** Open the full-screen map picker. */
+  onPickOnMap: OpenPointPicker;
   /** Opens with the keyboard on Name: the one thing a quick drop left out. */
   focusName?: boolean;
+  /** What the map shows now, where a short grid reference reads in an add.
+   *  Null where the sheet has no map. */
+  mapView?: LonLatBox | null;
   onSaved: (message: string) => void;
+  /** Arm the map's pen for this place. */
+  onDrawRoute: (placeId: string) => void;
 }) {
   const theme = useTheme();
   const styles = useStyles();
 
   const editing = place != null;
+  // A short grid reference reads where the form is: an edit at the point it
+  // opened with, an add at the map it came from.
+  const reference = place ? pointBox(place.longitude, place.latitude) : mapView;
   const nameRef = useRef<TextInputInstance>(null);
   useEffect(() => {
     if (!visible || !focusName) return;
@@ -187,31 +181,34 @@ export function PlaceEditSheet({
   }, [visible, focusName]);
   const [name, setName] = useState("");
   const [altNames, setAltNames] = useState("");
-  const [latitude, setLatitude] = useState("");
-  const [longitude, setLongitude] = useState("");
-  // Only a field the user has typed in (or a picked point filled) writes; the
-  // others follow the place's stored value (`coordinateText`).
-  const [latitudeEdited, setLatitudeEdited] = useState(false);
-  const [longitudeEdited, setLongitudeEdited] = useState(false);
+  const [position, setPosition] = useState("");
+  // Only a Position the user has typed in (or a picked point filled) writes;
+  // untouched, it follows the place's stored value, so a sync that moves the
+  // place while the sheet is open is not hidden behind stale text, and
+  // opening a place and saving never rounds it.
+  const [positionEdited, setPositionEdited] = useState(false);
   const [notes, setNotes] = useState("");
   const [placeTypeId, setPlaceTypeId] = useState<string>(
     SYSTEM_PLACE_TYPE_IDS.canyon,
   );
   // Attributed to their own control (shared/DESIGN.md §11): the name check and
-  // `validatePlacePayload`'s coordinate messages ("Latitude must be…",
-  // "Longitude must be…") each go under the field they're about. Everything
-  // else — a field-value range, a save the outbox rejected — belongs to no
-  // single control and is `formError`, the banner above Save.
+  // the Position's (`PositionField`, lit by a Save attempt) go under the field
+  // they're about. Everything else — a field-value range, a save the outbox
+  // rejected — belongs to no single control and is `formError`, the banner
+  // above Save.
   const [nameError, setNameError] = useState<string | null>(null);
-  const [latitudeError, setLatitudeError] = useState<string | null>(null);
-  const [longitudeError, setLongitudeError] = useState<string | null>(null);
+  const [asked, setAsked] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<Mode>("form");
-  // New place only: the photos and way picked so far and the sheets that pick
-  // them.
+  // The photos and way picked so far and the sheets that pick them.
   const media = useStagedMedia(() => setFormError(PLACE_FORM.copy.pickFailed));
   const { staged, setStaged } = media;
+  const online = useConnectivity() === "online";
+  // What an existing place already holds, for its sections and for what a new
+  // way would displace.
+  const attachments = useMirrorMedia("place", place?.id ?? "").data ?? [];
+  const routes = useMirrorRoutes().data ?? [];
   const { defs: customFieldDefs, setDefs: setCustomFieldDefs } =
     useFieldDefs("place");
   const placeTypes = useMirrorPlaceTypes();
@@ -223,6 +220,7 @@ export function PlaceEditSheet({
   const [sourceError, setSourceError] = useState<{
     index: number;
     message: string;
+    field: "label" | "url";
   } | null>(null);
   const [dateFieldKey, setDateFieldKey] = useState<string | null>(null);
   // The form as seeded: tells an edit from an untouched sheet (§10), and is
@@ -237,9 +235,6 @@ export function PlaceEditSheet({
   // next one. Keyed on the place's ID, not the object: a detail screen hands
   // this a fresh object on every mirror change (a sync pull, an upload tick),
   // and re-seeding on that wiped whatever the user was halfway through typing.
-  // `resuming` is NOT in the key: it and `visible` flip in the same commit, and
-  // keying on it would re-run the seed the moment the parent cleared the flag
-  // afterwards — which is the wipe this exists to stop.
   //
   // The units are in the key: the form's length text and its conversion are in
   // one unit, so a change of units reseeds it (dropping what was typed) rather
@@ -254,9 +249,6 @@ export function PlaceEditSheet({
     units: displayUnits(),
   };
   const [seededFor, setSeededFor] = useState<typeof seedKey | null>(null);
-  // The units `seed` wrote the form's text in (a `seededFor` that skipped a
-  // resume does not know them).
-  const [seededUnits, setSeededUnits] = useState(seedKey.units);
   if (
     seededFor === null ||
     seededFor.placeId !== seedKey.placeId ||
@@ -265,40 +257,30 @@ export function PlaceEditSheet({
     seededFor.units !== seedKey.units
   ) {
     setSeededFor(seedKey);
-    // A return from the map picker keeps the form (`resuming`), unless the
-    // units changed while it was away: the typed length is in the old ones.
-    // A return from the picker, or a flip of units under the open form, keeps
-    // the media; opening a sheet starts it afresh.
+    // A flip of units under the open form keeps the media; opening a sheet
+    // starts it afresh.
     const onlyUnits =
       seededFor !== null &&
       seededFor.placeId === seedKey.placeId &&
       seededFor.initialCoords === seedKey.initialCoords &&
       seededFor.visible === seedKey.visible;
-    if (visible && (!resuming || seededUnits !== seedKey.units))
-      seed({ unitsOnly: resuming || onlyUnits });
+    if (visible) seed({ unitsOnly: onlyUnits });
   }
 
   function seed({ unitsOnly = false } = {}) {
-    setSeededUnits(displayUnits());
     setNameError(null);
-    setLatitudeError(null);
-    setLongitudeError(null);
+    setAsked(false);
     setSourceError(null);
     setFormError(null);
     setSaving(false);
     const start: PlaceFormValues = {
       name: place?.name ?? "",
       altNames: (place?.altNames ?? []).join(", "),
-      // An existing place shows its position as its page does, to five places;
-      // `coordinate` hands the stored value back unless the user typed over it.
-      // A freshly picked point is trimmed too, because a map press carries
-      // fifteen meaningless decimals.
-      latitude: place
-        ? shownCoord(place.latitude)
-        : seedCoord(initialCoords?.latitude),
-      longitude: place
-        ? shownCoord(place.longitude)
-        : seedCoord(initialCoords?.longitude),
+      // A decimal pair to six places; a map press carries fifteen meaningless
+      // decimals. An unedited Position hands the stored value back (`point`).
+      position: place
+        ? positionText(place.latitude, place.longitude)
+        : positionText(initialCoords?.latitude, initialCoords?.longitude),
       notes: place?.notes ?? "",
       // A new place starts as a CANYON: this is a canyoning app, and a default
       // that is right most of the time beats a picker with nothing chosen. The
@@ -311,10 +293,8 @@ export function PlaceEditSheet({
     };
     setName(start.name);
     setAltNames(start.altNames);
-    setLatitude(start.latitude);
-    setLongitude(start.longitude);
-    setLatitudeEdited(false);
-    setLongitudeEdited(false);
+    setPosition(start.position);
+    setPositionEdited(false);
     setNotes(start.notes);
     setPlaceTypeId(start.placeTypeId);
     setFieldValues(start.fieldValues);
@@ -326,22 +306,12 @@ export function PlaceEditSheet({
     if (!unitsOnly) media.reset();
   }
 
-  // A point back from the picker touches the two coordinate fields and nothing
-  // else — everything else on this form is what the user was in the middle of
-  // typing. Trimmed like any freshly picked point: a map tap carries fifteen
-  // meaningless decimals.
-  const [appliedPick, setAppliedPick] = useState<typeof pickedCoords>(null);
-  if (pickedCoords !== appliedPick) {
-    setAppliedPick(pickedCoords);
-    if (pickedCoords) {
-      setLatitude(seedCoord(pickedCoords.latitude));
-      setLongitude(seedCoord(pickedCoords.longitude));
-      setLatitudeEdited(true);
-      setLongitudeEdited(true);
-      setLatitudeError(null);
-      setLongitudeError(null);
-    }
-  }
+  // A point back from the picker touches the Position and nothing else:
+  // everything else on this form is what the user was in the middle of typing.
+  const mapPick = useMapPick((picked) => {
+    setPosition(positionText(picked.latitude, picked.longitude));
+    setPositionEdited(true);
+  });
 
   /** Every type is offered here, including the empty ones — the list hides a
    *  type with no places, but you have to be able to make the first one. */
@@ -356,16 +326,18 @@ export function PlaceEditSheet({
     [placeTypes.data],
   );
 
-  const latitudeShown = coordinateText(
-    latitude,
-    latitudeEdited,
-    place?.latitude,
-  );
-  const longitudeShown = coordinateText(
-    longitude,
-    longitudeEdited,
-    place?.longitude,
-  );
+  const positionShown =
+    positionEdited || !place
+      ? position
+      : positionText(place.latitude, place.longitude);
+  const read = readPosition(positionShown, reference);
+  // The point the form holds: an unedited place's own stored one, exactly.
+  const point =
+    !positionEdited && place
+      ? { latitude: place.latitude, longitude: place.longitude }
+      : "error" in read
+        ? null
+        : read;
 
   /** The form in the shape both the validator and the ops speak. */
   const draft = useMemo(
@@ -375,20 +347,11 @@ export function PlaceEditSheet({
         .split(",")
         .map((entry) => entry.trim())
         .filter((entry) => entry !== ""),
-      latitude: coordinateValue(latitude, latitudeEdited, place?.latitude),
-      longitude: coordinateValue(longitude, longitudeEdited, place?.longitude),
+      latitude: point?.latitude ?? null,
+      longitude: point?.longitude ?? null,
       notes: notes.trim() || null,
     }),
-    [
-      altNames,
-      latitude,
-      latitudeEdited,
-      longitude,
-      longitudeEdited,
-      name,
-      notes,
-      place,
-    ],
+    [altNames, point?.latitude, point?.longitude, name, notes],
   );
 
   /**
@@ -431,29 +394,18 @@ export function PlaceEditSheet({
     () => ({
       name,
       altNames,
-      latitude,
-      longitude,
+      position,
       notes,
       placeTypeId,
       fieldValues,
       sources,
     }),
-    [
-      name,
-      altNames,
-      latitude,
-      longitude,
-      notes,
-      placeTypeId,
-      fieldValues,
-      sources,
-    ],
+    [name, altNames, position, notes, placeTypeId, fieldValues, sources],
   );
 
   const save = useCallback(async () => {
     setNameError(null);
-    setLatitudeError(null);
-    setLongitudeError(null);
+    setAsked(true);
     setSourceError(null);
     setFormError(null);
     const effectiveCustomFields = coerceCustomFields(
@@ -464,20 +416,7 @@ export function PlaceEditSheet({
     // Every check runs, so one press lights every bad field. The coordinates
     // are required on an edit too, as on Logjam Web.
     const nameProblem = draft.name === "" ? PLACE_FORM.copy.nameMissing : null;
-    const latitudeProblem = coordinateProblem(
-      latitudeShown,
-      draft.latitude,
-      isValidLatitude,
-      PLACE_FORM.copy.latitudeMissing,
-      PLACE_FORM.copy.latitudeInvalid,
-    );
-    const longitudeProblem = coordinateProblem(
-      longitudeShown,
-      draft.longitude,
-      isValidLongitude,
-      PLACE_FORM.copy.longitudeMissing,
-      PLACE_FORM.copy.longitudeInvalid,
-    );
+    const positionProblem = draft.latitude === null;
     // The same predicate the API applies, run before anything is queued: a
     // rejected op would otherwise sit in the outbox as a dead push whose reason
     // the user never sees. The coordinates are checked above, so only a valid
@@ -508,19 +447,16 @@ export function PlaceEditSheet({
     // Merged like a field value below: null removes the key.
     const sourcesResult = sourcesPatch(sources, seeded?.sources ?? []);
     setNameError(nameProblem);
-    setLatitudeError(latitudeProblem);
-    setLongitudeError(longitudeProblem);
     setSourceError(
       "error" in sourcesResult
-        ? { index: sourcesResult.index, message: sourcesResult.error }
+        ? {
+            index: sourcesResult.index,
+            message: sourcesResult.error,
+            field: sourcesResult.field,
+          }
         : null,
     );
-    if (
-      nameProblem ||
-      latitudeProblem ||
-      longitudeProblem ||
-      "error" in sourcesResult
-    ) {
+    if (nameProblem || positionProblem || "error" in sourcesResult) {
       setFormError(PLACE_FORM.copy.fixFields);
       return;
     }
@@ -532,27 +468,31 @@ export function PlaceEditSheet({
 
     setSaving(true);
     try {
+      let placeId: string;
+      let done: { ok: string; notAll: string };
       if (place) {
         const changes = placeEditChanges({
           seeded: seeded ?? form,
           form,
           parsed: draft,
-          touched: {
-            latitude: latitudeEdited,
-            longitude: longitudeEdited,
-          },
+          positionTouched: positionEdited,
           current: place,
           typeFieldDefs,
           sourcesPatch: sourcesResult.patch,
         });
-        if (Object.keys(changes).length === 0) {
+        const changed = Object.keys(changes).length > 0;
+        if (!changed && !hasStagedMedia(staged)) {
           onClose();
           return;
         }
-        await updatePlaceLocal(place.id, changes);
-        onSaved(PLACE_FORM.copy.saved);
+        if (changed) await updatePlaceLocal(place.id, changes);
+        placeId = place.id;
+        done = {
+          ok: PLACE_FORM.copy.saved,
+          notAll: PLACE_FORM.copy.savedNotAll,
+        };
       } else {
-        const newId = await createPlaceLocal({
+        placeId = await createPlaceLocal({
           name: draft.name,
           // Non-null by the validation above.
           latitude: draft.latitude as number,
@@ -568,13 +508,17 @@ export function PlaceEditSheet({
             },
           ),
         });
-        // After the place's own create, so each waits behind it in the outbox.
-        const { failed } = await queueStagedMedia(newId, staged, (file) =>
-          attachMediaLocal("place", newId, file),
-        );
-        setStaged(NO_STAGED_MEDIA);
-        onSaved(failed ? PLACE_FORM.copy.addedNotAll : PLACE_FORM.copy.added);
+        done = {
+          ok: PLACE_FORM.copy.added,
+          notAll: PLACE_FORM.copy.addedNotAll,
+        };
       }
+      // After the place's own write, so each waits behind it in the outbox.
+      const { failed } = await queueStagedMedia(placeId, staged, (file) =>
+        attachMediaLocal("place", placeId, file),
+      );
+      setStaged(NO_STAGED_MEDIA);
+      onSaved(failed ? done.notAll : done.ok);
       onClose();
     } catch (err) {
       console.error(err);
@@ -590,13 +534,10 @@ export function PlaceEditSheet({
     draft,
     fieldValues,
     form,
+    positionEdited,
     seeded,
-    latitudeEdited,
-    longitudeEdited,
     onClose,
     onSaved,
-    latitudeShown,
-    longitudeShown,
     placeTypeId,
     sources,
     staged,
@@ -639,22 +580,53 @@ export function PlaceEditSheet({
     (formFingerprint(form) !== pristine || hasStagedMedia(staged));
 
   const sections: Record<SectionKeysOn<typeof PLACE_FORM, "gps">, ReactNode> = {
-    // The two below are for a NEW place only (`onlyWhenAdding` in the
-    // contract): an existing one has both on its page, with the real strip.
+    // What the place has, then what Save adds to it.
     photos: (
       <StagedPhotosSection
         media={media}
         title={PLACE_FORM.copy.photos}
         hint={PLACE_FORM.copy.stagedHint}
-      />
+      >
+        {place ? (
+          <MediaStrip
+            kind="media"
+            online={online}
+            noAdd
+            linkedType="place"
+            linkedId={place.id}
+            media={attachments}
+            onFailed={setFormError}
+            onAdded={onSaved}
+          />
+        ) : null}
+      </StagedPhotosSection>
     ),
-    route: (
+    route: place ? (
+      <>
+        <SectionHeader title={PLACE_FORM.copy.route} />
+        <PlaceRouteSlot
+          placeId={place.id}
+          placeName={place.name}
+          isOwner
+          routes={routes}
+          attachments={attachments}
+          emptyHint={PLACE_PAGE.copy.routeEmpty}
+          online={online}
+          onAddWay={() => media.stepOutTo("way")}
+          onDone={onSaved}
+          onError={setFormError}
+        />
+      </>
+    ) : (
       <StagedWaySection
         media={media}
         title={PLACE_FORM.copy.route}
         hint={PLACE_FORM.copy.stagedHint}
-        addLabel={ADD_WAY.copy.title}
-        chooseAnotherLabel={PLACE_FORM.copy.chooseAnotherWay}
+        addLabel={
+          staged.ways.length > 0
+            ? ADD_WAY.copy.replaceTitle
+            : ADD_WAY.copy.title
+        }
       />
     ),
     type: (
@@ -711,107 +683,36 @@ export function PlaceEditSheet({
     ),
     position: (
       <>
-        <SectionHeader title={PLACE_FORM.copy.position} />
-        <View style={styles.coordRow}>
-          <View style={styles.coordField}>
-            <TextField
-              label={PLACE_FORM.copy.latitude}
-              requiredMark
-              reserveError
-              value={latitudeShown}
-              onChangeText={(next) => {
-                const entry = coordinateEntry(next, "latitude", latitudeShown);
-                setLatitude((was) => entry.latitude ?? was);
-                setLongitude((was) => entry.longitude ?? was);
-                setLatitudeEdited(true);
-                // A pair fills both, so neither keeps its old error.
-                if (
-                  entry.latitude !== undefined &&
-                  entry.longitude !== undefined
-                ) {
-                  setLatitudeEdited(true);
-                  setLongitudeEdited(true);
-                  setLatitudeError(null);
-                  setLongitudeError(null);
-                }
-                if (latitudeError) setLatitudeError(null);
-              }}
-              error={latitudeError}
-              keyboardType="numbers-and-punctuation"
-              onBlur={() => {
-                if (!latitudeEdited) return;
-                const left = coordinateBlur(
-                  latitudeShown,
-                  isValidLatitude,
-                  PLACE_FORM.copy.latitudeInvalid,
-                );
-                if (!left) return;
-                setLatitude(left.text);
-                setLatitudeError(left.error);
-              }}
-            />
-          </View>
-          <View style={styles.coordField}>
-            <TextField
-              label={PLACE_FORM.copy.longitude}
-              requiredMark
-              reserveError
-              value={longitudeShown}
-              onChangeText={(next) => {
-                const entry = coordinateEntry(
-                  next,
-                  "longitude",
-                  longitudeShown,
-                );
-                setLatitude((was) => entry.latitude ?? was);
-                setLongitude((was) => entry.longitude ?? was);
-                setLongitudeEdited(true);
-                // A pair fills both, so neither keeps its old error.
-                if (
-                  entry.latitude !== undefined &&
-                  entry.longitude !== undefined
-                ) {
-                  setLatitudeEdited(true);
-                  setLongitudeEdited(true);
-                  setLatitudeError(null);
-                  setLongitudeError(null);
-                }
-                if (longitudeError) setLongitudeError(null);
-              }}
-              error={longitudeError}
-              keyboardType="numbers-and-punctuation"
-              onBlur={() => {
-                if (!longitudeEdited) return;
-                const left = coordinateBlur(
-                  longitudeShown,
-                  isValidLongitude,
-                  PLACE_FORM.copy.longitudeInvalid,
-                );
-                if (!left) return;
-                setLongitude(left.text);
-                setLongitudeError(left.error);
-              }}
-            />
-          </View>
-        </View>
-        <Text style={styles.coordsHint}>{PLACE_FORM.copy.coordinatesHint}</Text>
+        {/* No SectionHeader: the field's own label already says "Position". */}
+        <PositionField
+          requiredMark
+          reserveError
+          value={positionShown}
+          onChangeText={(next) => {
+            setPosition(next);
+            setPositionEdited(true);
+          }}
+          reference={reference}
+          showError={asked}
+        />
         {/* Under the coordinates it fills in, because that is what it does —
             not at the top as a second way to start. Nothing is lost by going:
             the form comes back exactly as it was left. */}
-        {onPickOnMap ? (
-          <Button
-            label={PLACE_FORM.copy.selectOnMap}
-            icon="place"
-            variant="outlineAccent"
-            onPress={() =>
+        <Button
+          label={PLACE_FORM.copy.selectOnMap}
+          icon="place"
+          variant="outlineAccent"
+          onPress={() =>
+            mapPick.leave(() =>
               onPickOnMap(
-                draft.latitude != null && draft.longitude != null
-                  ? { latitude: draft.latitude, longitude: draft.longitude }
+                point
+                  ? { latitude: point.latitude, longitude: point.longitude }
                   : null,
-              )
-            }
-          />
-        ) : null}
+                place?.id,
+              ),
+            )
+          }
+        />
         {!editing && initialCoords ? (
           <View style={styles.fixNote}>
             <Icon idea="place" size={14} color={theme.accent} />
@@ -871,70 +772,31 @@ export function PlaceEditSheet({
       </>
     ),
     sources: (
-      <>
-        <SectionHeader title={PLACE_FORM.copy.sources} />
-        {sources.map((source, index) => (
-          // Rows have no identity of their own, and are only ever added at the
-          // end or removed, so the index is a stable key within an edit.
-          <FormStack key={index}>
-            <TextField
-              label={PLACE_FORM.copy.sourceLabel}
-              value={source.label}
-              autoCapitalize="sentences"
-              onChangeText={(label) =>
-                setSources((rows) =>
-                  rows.map((row, at) =>
-                    at === index ? { ...row, label } : row,
-                  ),
-                )
-              }
-              accessory={
-                <IconButton
-                  icon="delete"
-                  accessibilityLabel={deleteSourceLabel(source, index)}
-                  color={theme.warning}
-                  onPress={() => {
-                    setSourceError(null);
-                    setSources((rows) => rows.filter((_, at) => at !== index));
-                  }}
-                />
-              }
-            />
-            <TextField
-              label={PLACE_FORM.copy.sourceLink}
-              value={source.url}
-              placeholder={PLACE_FORM.copy.sourceLinkPlaceholder}
-              keyboardType="url"
-              autoCapitalize="none"
-              autoCorrect={false}
-              error={sourceError?.index === index ? sourceError.message : null}
-              onChangeText={(url) => {
-                if (sourceError?.index === index) setSourceError(null);
-                setSources((rows) =>
-                  rows.map((row, at) => (at === index ? { ...row, url } : row)),
-                );
-              }}
-            />
-          </FormStack>
-        ))}
-        <Button
-          compact
-          variant="outlineAccent"
-          icon="add"
-          label={PLACE_FORM.copy.addSource}
-          onPress={() =>
-            setSources((rows) => [...rows, { label: "", url: "" }])
-          }
-        />
-      </>
+      <SourceFields
+        rows={sources}
+        error={sourceError}
+        onChange={setSources}
+        onClearError={(index) => {
+          if (index === undefined || sourceError?.index === index)
+            setSourceError(null);
+        }}
+      />
     ),
   };
 
   return (
     <>
       <BottomSheet
-        visible={visible && !media.away}
-        discard={dirty ? abandonConfirm("place", !editing) : null}
+        visible={visible && !media.away && !mapPick.away}
+        // The attribute form inside this one is a form of its own: leaving it
+        // for the list loses what was typed there, not this form's draft.
+        discard={
+          dirty
+            ? abandonConfirm("place", !editing)
+            : mode === "fieldForm" && fieldForm.dirty
+              ? abandonConfirm("attribute", editingField === null)
+              : null
+        }
         // Inside a sub-mode, a drag or a backdrop tap means "back to the form" —
         // not "throw away everything I just typed".
         onClosed={media.formClosed}
@@ -1039,35 +901,43 @@ export function PlaceEditSheet({
 
         {mode !== "form" ? null : (
           <FormStack>
-            {contractSectionKeys(
-              PLACE_FORM,
-              "gps",
-              editing ? "edit" : "add",
-            ).map((key) => (
+            {contractSectionKeys(PLACE_FORM, "gps").map((key) => (
               <Fragment key={key}>{sections[key]}</Fragment>
             ))}
           </FormStack>
         )}
       </BottomSheet>
 
-      {/* The pickers of a new place's photos and way, each shown alone while the
+      {/* The pickers of the form's photos and way, each shown alone while the
         form above is out of the way (DESIGN.md §4: never a second sheet). */}
-      {editing ? null : (
-        <>
-          <PhotoSourceSheet media={media} />
-          <AddWaySheet
-            placeId={null}
-            placeName={draft.name}
-            media={[]}
-            visible={media.pickSheet === "way"}
-            onClose={() => media.setPickSheet(null)}
-            onClosed={() => media.setAway(false)}
-            onStage={media.stageWay}
-            onInfo={() => {}}
-            onError={setFormError}
-          />
-        </>
-      )}
+      <PhotoSourceSheet media={media} />
+      <AddWaySheet
+        placeId={place?.id ?? null}
+        placeName={place?.name ?? draft.name}
+        media={attachments}
+        visible={media.pickSheet === "way"}
+        onClose={() => media.setPickSheet(null)}
+        onClosed={() => media.setAway(false)}
+        onStage={media.stageWay}
+        // The pen leaves for the map, which would lose an unsaved form.
+        onDrawRoute={
+          place
+            ? () => {
+                onClose();
+                onDrawRoute(place.id);
+              }
+            : undefined
+        }
+        drawBlockedReason={
+          !place
+            ? ADD_WAY.copy.drawNeedsPlace
+            : dirty
+              ? ADD_WAY.copy.drawNeedsSave
+              : undefined
+        }
+        onInfo={onSaved}
+        onError={setFormError}
+      />
     </>
   );
 }
@@ -1084,8 +954,5 @@ function typeName(
 
 const useStyles = makeStyles((theme, textRole) => ({
   hint: { ...muted(theme, textRole.detail), flex: 1 },
-  coordsHint: muted(theme, textRole.detail),
-  coordRow: { flexDirection: "row", gap: spacing(1) },
-  coordField: { flex: 1 },
   fixNote: { flexDirection: "row", alignItems: "center", gap: spacing(0.5) },
 }));

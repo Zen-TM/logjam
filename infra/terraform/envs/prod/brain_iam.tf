@@ -165,6 +165,24 @@ resource "aws_iam_role_policy" "brain" {
         Resource = aws_s3_bucket.brain_signals.arn
       },
       {
+        # The API's /ota/manifest reads the channel pointer a publish wrote.
+        # Read only, and only channels/: the assets are public through
+        # CloudFront and the manifests are the publisher's. Guard:
+        # brain_role_has_only_its_grants.
+        Sid      = "OtaChannelsRead"
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "${local.ota_bucket_arn}/channels/*"
+      },
+      {
+        # As SignalsList: 403 for a channel with no pointer yet, not the 404
+        # the API turns into "no update". Key names only.
+        Sid      = "OtaList"
+        Effect   = "Allow"
+        Action   = "s3:ListBucket"
+        Resource = local.ota_bucket_arn
+      },
+      {
         # No resource-level permission.
         Sid      = "EcrAuth"
         Effect   = "Allow"

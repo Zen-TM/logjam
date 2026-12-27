@@ -49,6 +49,8 @@ let shelved: unknown[][] = [];
 /** Per-op rejections the fake server answers with, by opId. */
 let rejections = new Map<string, { code: number; message: string }>();
 let mediaRuns: number[] = [];
+/** Which place each file with a queued delete is on. */
+let deletedFrom = new Map<string, string>();
 
 function mediaRow(seq: number, extra: Partial<Row> = {}): Row {
   return {
@@ -176,6 +178,16 @@ const db = {
         ).length,
       });
     }
+    if (sql.includes("op = 'delete'")) {
+      return Promise.resolve({
+        n: rows.filter(
+          (row) =>
+            row.op === "delete" &&
+            ["queued", "inflight"].includes(row.state) &&
+            deletedFrom.get(row.entity_id) === args[0],
+        ).length,
+      });
+    }
     return Promise.resolve({
       n: sql.includes("'retrying'")
         ? rows.filter((row) => row.state === "retrying").length
@@ -226,7 +238,12 @@ vi.mock("./mediaUpload", () => ({
     rows = rows.filter((candidate) => candidate.seq !== row.seq);
     return Promise.resolve("done");
   },
-  runMediaDeleteOp: () => Promise.resolve("done"),
+  runMediaDeleteOp: (row: { seq: number }) => {
+    if (mediaErrors.has(row.seq))
+      return Promise.reject(mediaErrors.get(row.seq));
+    rows = rows.filter((candidate) => candidate.seq !== row.seq);
+    return Promise.resolve("done");
+  },
 }));
 vi.mock("../api/apiFetch", () => ({
   apiFetch: (_path: string, init: { body: { ops: { opId: string }[] } }) => {
@@ -256,6 +273,7 @@ const { flushOutbox } = await import("./flush");
 
 beforeEach(() => {
   rows = [];
+  deletedFrom = new Map();
   poison = new Set();
   pushCalls = [];
   deadMedia = new Set();
@@ -715,6 +733,25 @@ describe("media pass", () => {
 
     expect(mediaRuns).toEqual([]);
     expect(rows.map((row) => row.seq)).toEqual([1, 2]);
+  });
+
+  // A place holds one track: a link sent while the old file's delete is still
+  // owed is refused (409) and parks. Mutation: drop the delete wait from
+  // isLinkPending.
+  it("holds a link while a delete of a file on that place is owed", async () => {
+    rows = [
+      mediaRow(1, { op: "delete", entity_id: "old" }),
+      linkRow(2, "new", "place-1"),
+    ];
+    deletedFrom.set("old", "place-1");
+    mediaErrors.set(1, Object.assign(new Error("busy"), { status: 503 }));
+
+    await expect(flushOutbox()).rejects.toThrow("busy");
+    expect(mediaRuns).toEqual([]);
+
+    mediaErrors.clear();
+    await flushOutbox();
+    expect(mediaRuns).toEqual([2]);
   });
 
   it("holds a route file's link until its place exists", async () => {

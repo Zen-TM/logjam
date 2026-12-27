@@ -10,6 +10,7 @@ import {
   gridZonesFor,
   mgaZone,
   parseGridReference,
+  parseShortGridReference,
   toGrid,
   toGridAt,
   type GridId,
@@ -542,5 +543,163 @@ describe("full grid references", () => {
     expect(reference(85, 10)).toBeUndefined();
     expect(reference(-81, 10)).toBeUndefined();
     expect(reference(84, 10)).toMatch(/^UTM 32X /);
+  });
+});
+
+describe("short grid references", () => {
+  const sydney = { lat: -33.8, lon: 151.2 };
+  /** A point's reference cut to `figures` digits each way, as a map gives it. */
+  const short = (lat: number, lon: number, figures: number, prefix = "MGA") => {
+    const [, , e, n] = gridReferenceAt(lat, lon)!.text.split(" ");
+    const cut = (v: string) => v.slice(-5).slice(0, figures);
+    return `${prefix} ${cut(e!)} ${cut(n!)}`;
+  };
+  const metresApart = (a: { lat: number; lon: number }, b: typeof a) => {
+    const z = gridZoneAt(a.lon, a.lat);
+    const [p, q] = [toGrid(a.lat, a.lon, z), toGrid(b.lat, b.lon, z)];
+    return Math.hypot(p.easting - q.easting, p.northing - q.northing);
+  };
+
+  // Mutation: resolve against the first region's centre instead of `near`, or
+  // drop the square's offset, and the point lands in the wrong square.
+  it.each([
+    [3, 72],
+    [4, 7.2],
+    [5, 0.72],
+  ])(
+    "reads %i figures to within the cut-off, near the map's centre",
+    (figures, bound) => {
+      for (const [lat, lon] of [
+        [-33.71, 150.31],
+        [-33.9, 151.1],
+        [-29.5, 153.2],
+      ] as const) {
+        const text = short(lat, lon, figures);
+        const read = parseShortGridReference(text, {
+          lat: lat + 0.2,
+          lon: lon - 0.2,
+        })!;
+        expect(read, text).not.toBeNull();
+        expect(metresApart(read, { lat, lon }), text).toBeLessThan(bound);
+      }
+    },
+  );
+
+  it.each([
+    "MGA467143",
+    "MGA 467 143",
+    "mga 467,143",
+    "GR 467 143",
+    "GR467143",
+    "GR 4670 1430",
+    "GR 46700 14300",
+    "GR46700 14300",
+    "GR46701430",
+    "MGA4670 1430",
+    "GR4670014300",
+  ])("reads %s the same", (text) => {
+    const a = parseShortGridReference(text, sydney)!;
+    expect(a).not.toBeNull();
+    expect(a.label).toBe(parseShortGridReference("GR 467 143", sydney)!.label);
+  });
+
+  // Bug: a joined 8-figure reference split 5+3 and read as nothing. Mutation:
+  // go back to a spaced alternative whose separator is optional.
+  it.each([
+    ["GR44151032", "GR 4415 1032"],
+    ["MGA44151032", "GR 4415 1032"],
+    ["GR4415110321", "GR 44151 10321"],
+    ["GR 44151 10321", "GR 44151 10321"],
+    ["GR441103", "GR 441 103"],
+  ])("reads joined %s as it reads %s", (joined, spaced) => {
+    const a = parseShortGridReference(joined, sydney)!;
+    expect(a, joined).not.toBeNull();
+    const b = parseShortGridReference(spaced, sydney)!;
+    expect([a.lat, a.lon, a.label]).toEqual([b.lat, b.lon, b.label]);
+  });
+
+  // Bug: the 100 m cell's corner floors to the cell below, so a third of
+  // references read back one cell off. Mutation: drop the half cell.
+  it.each([3, 4, 5])(
+    "reads back as the %i figures it was cut from",
+    (figures) => {
+      for (const [lat, lon] of [
+        [-33.71, 150.31],
+        [-33.9, 151.1],
+        [-29.5, 153.2],
+        [-37.8, 144.9],
+      ] as const) {
+        const text = short(lat, lon, figures);
+        const read = parseShortGridReference(text, { lat, lon })!;
+        expect(short(read.lat, read.lon, figures), text).toBe(text);
+      }
+    },
+  );
+
+  // Bug: MGA's outer zones run on to infinity, so a view over Perth read
+  // "MGA 54 -1953300 6214300". Mutation: drop the easting range check.
+  it("refuses MGA from a view far outside the zones", () => {
+    expect(
+      parseShortGridReference("MGA 467 143", { lat: -31.9, lon: 115.8 }),
+    ).toBeNull();
+  });
+
+  // Mutation: round the offset toward zero or the other way for every
+  // reference, and one of these picks the farther square.
+  it("picks the square nearest the map's centre across a 100 km boundary", () => {
+    const zone = gridZoneAt(sydney.lon, sydney.lat);
+    const at = (easting: number, northing: number) => {
+      const p = fromGrid(easting, northing, zone);
+      return parseShortGridReference("GR 467 143", p)!;
+    };
+    for (const [centreE, centreN, wantE, wantN] of [
+      [480000, 6_250_000, 446700, 6_214300],
+      [510000, 6_270000, 546700, 6_314300],
+      [490000, 6_262000, 446700, 6_214300],
+    ] as const) {
+      const read = at(centreE, centreN);
+      const want = fromGrid(wantE + 50, wantN + 50, zone);
+      expect(metresApart(read, want), `${centreE} ${centreN}`).toBeLessThan(1);
+    }
+  });
+
+  // Mutation: choose the zone of the reference's own longitude, or refuse
+  // outside the centre's zone, and a point across the 150°E edge moves.
+  it("resolves across a zone boundary in the centre's zone", () => {
+    const point = { lat: -33.0, lon: 150.05 };
+    const text = short(point.lat, point.lon, 3, "GR");
+    // Resolved in MGA 55's grid from a centre in 55, the point is in 56.
+    const read = parseShortGridReference(text, { lat: -33.0, lon: 149.95 })!;
+    expect(read.label).toMatch(/^MGA 55 /);
+    expect(read.lon).toBeGreaterThan(150);
+  });
+
+  // Mutation: read a short reference with no prefix, and "089 123" stops
+  // being a latitude and longitude.
+  it("needs a prefix and equal figures each way, and MGA must be in Australia", () => {
+    expect(parseShortGridReference("467 143", sydney)).toBeNull();
+    expect(parseShortGridReference("467143", sydney)).toBeNull();
+    expect(parseShortGridReference("GR 4670 143", sydney)).toBeNull();
+    expect(parseShortGridReference("GR 46 14", sydney)).toBeNull();
+    expect(
+      parseShortGridReference("MGA 467 143", { lat: 40.7, lon: -111.9 }),
+    ).toBeNull();
+  });
+
+  // Mutation: use the first region's grid instead of the one at `near`.
+  it("reads in the grid at the centre: NZTM over NZ, UTM over Utah", () => {
+    const nz = parseShortGridReference(
+      "GR 490 270",
+      { lat: -41.3, lon: 174.8 },
+      MADE_UP,
+    )!;
+    expect(nz.label).toMatch(/^NZTM /);
+    expect(nz.lat).toBeCloseTo(-41.3, 0);
+    const utah = parseShortGridReference("GR 467 143", {
+      lat: 40.7,
+      lon: -111.9,
+    })!;
+    expect(utah.label).toMatch(/^UTM 12 /);
+    expect(metresApart(utah, { lat: 40.7, lon: -111.9 })).toBeLessThan(80_000);
   });
 });

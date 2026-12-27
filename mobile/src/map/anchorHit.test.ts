@@ -8,7 +8,7 @@ import {
   pressIsOnAnchor,
   pressIsOnFix,
 } from "./anchorHit";
-import { degreesPerDp } from "./scaleBar";
+import { degreesPerDp } from "./scaleBarUtils";
 
 // Zoom 15-ish: about 2.1e-5 degrees per DP. The exact value does not matter to
 // these cases, only that the tolerance scales with it.

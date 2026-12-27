@@ -14,11 +14,19 @@
 //
 // PRIVACY: these are wilderness coordinates. Nothing here logs.
 
+import { haversineMeters } from "./placeGeo.js";
 import type { RoutePoint } from "./routeValidation.js";
 
 export type RouteDraft = {
   /** The user's own vertices, in order. */
   anchors: RoutePoint[];
+  /**
+   * Where each anchor was placed, in step with `anchors`. A snapped run moves
+   * its anchors onto the way (`applySnapRun`), but a snap still in flight was
+   * computed for the placed position, so it is matched against that as well.
+   * Draft-only: nothing saves it.
+   */
+  tapped: RoutePoint[];
   /**
    * filler[i] holds the snapped vertices strictly between anchors[i] and
    * anchors[i + 1] — empty for a straight segment. Always anchors.length - 1
@@ -28,7 +36,7 @@ export type RouteDraft = {
   filler: RoutePoint[][];
 };
 
-export const emptyDraft: RouteDraft = { anchors: [], filler: [] };
+export const emptyDraft: RouteDraft = { anchors: [], filler: [], tapped: [] };
 
 /** The full geometry, which is what gets saved and drawn. */
 export function draftPoints(draft: RouteDraft): RoutePoint[] {
@@ -90,6 +98,7 @@ export function draftFromRoute(
     return {
       anchors: points.map((p) => p),
       filler: points.map(() => []).slice(1),
+      tapped: points.map((p) => p),
     };
   }
 
@@ -103,7 +112,7 @@ export function draftFromRoute(
       );
     }
   });
-  return { anchors, filler };
+  return { anchors, filler, tapped: [...anchors] };
 }
 
 /** Add a vertex at the end, with no filler behind it yet. */
@@ -111,31 +120,60 @@ export function appendAnchor(draft: RouteDraft, point: RoutePoint): RouteDraft {
   return {
     anchors: [...draft.anchors, point],
     filler: draft.anchors.length === 0 ? [] : [...draft.filler, []],
+    tapped: [...draft.tapped, point],
   };
 }
 
-/**
- * Attach a snapped run to the segment starting at `index`.
- *
- * Guarded by the anchors it was computed for: snapping is asynchronous, and by
- * the time a run comes back the user may have undone, moved or deleted the
- * points it belongs between. Applying it then would staple a track onto a
- * segment that no longer exists.
- */
-export function setFiller(
+/** The segment starting at the anchor index whose ends are `from` and `to`, as
+ *  placed or as snapped; -1 when no segment has both. */
+function segmentIndex(
   draft: RouteDraft,
   from: RoutePoint,
   to: RoutePoint,
-  points: readonly RoutePoint[],
+): number {
+  const is = (i: number, point: RoutePoint) =>
+    samePoint(draft.anchors[i], point) || samePoint(draft.tapped[i], point);
+  return draft.anchors.findIndex((_, i) => is(i, from) && is(i + 1, to));
+}
+
+/**
+ * Apply what `snapSegment` returned for `from` → `to`: its first and last
+ * points are where the taps meet the way, and the two anchors MOVE there. The
+ * line, and any distance measured along it, then follow the way instead of
+ * running out to a tap and back (shared/src/routeDraft.test.ts, "applySnapRun").
+ *
+ * An anchor already moved by the segment on its other side (the snaps land in
+ * any order) stays where it first landed, and this run is joined to it by its
+ * own end, unless that end is within a metre. A run that does not snap leaves
+ * its anchors where they were placed, because it is never applied.
+ */
+export function applySnapRun(
+  draft: RouteDraft,
+  from: RoutePoint,
+  to: RoutePoint,
+  run: readonly RoutePoint[],
 ): RouteDraft {
-  const index = draft.anchors.findIndex(
-    (anchor, i) =>
-      samePoint(anchor, from) && samePoint(draft.anchors[i + 1], to),
-  );
-  if (index === -1) return draft;
+  const index = segmentIndex(draft, from, to);
+  if (index === -1 || run.length < 2) return draft;
+  const anchors = [...draft.anchors];
   const filler = [...draft.filler];
-  filler[index] = points.map((p) => p);
-  return { ...draft, filler };
+  const body = run.map((p) => p);
+  const settle = (at: number, runEnd: RoutePoint, drop: () => void) => {
+    const moved = !samePoint(anchors[at], draft.tapped[at]);
+    if (!moved) {
+      anchors[at] = runEnd;
+      drop();
+    } else if (
+      haversineMeters(anchors[at]![1], anchors[at]![0], runEnd[1], runEnd[0]) <=
+      1
+    ) {
+      drop();
+    }
+  };
+  settle(index, body[0]!, () => body.shift());
+  settle(index + 1, run[run.length - 1]!, () => body.pop());
+  filler[index] = body;
+  return { ...draft, anchors, filler };
 }
 
 function samePoint(
@@ -161,10 +199,12 @@ export function moveAnchor(
   if (index < 0 || index >= draft.anchors.length) return draft;
   const anchors = [...draft.anchors];
   anchors[index] = point;
+  const tapped = [...draft.tapped];
+  tapped[index] = point;
   const filler = [...draft.filler];
   if (index > 0) filler[index - 1] = [];
   if (index < filler.length) filler[index] = [];
-  return { anchors, filler };
+  return { anchors, filler, tapped };
 }
 
 /**
@@ -174,7 +214,8 @@ export function moveAnchor(
 export function deleteAnchor(draft: RouteDraft, index: number): RouteDraft {
   if (index < 0 || index >= draft.anchors.length) return draft;
   const anchors = draft.anchors.filter((_, i) => i !== index);
-  if (anchors.length < 2) return { anchors, filler: [] };
+  const tapped = draft.tapped.filter((_, i) => i !== index);
+  if (anchors.length < 2) return { anchors, filler: [], tapped };
 
   const filler = [...draft.filler];
   if (index === 0) filler.shift();
@@ -183,7 +224,7 @@ export function deleteAnchor(draft: RouteDraft, index: number): RouteDraft {
     // Two segments become one; it has no snapped geometry of its own yet.
     filler.splice(index - 1, 2, []);
   }
-  return { anchors, filler };
+  return { anchors, filler, tapped };
 }
 
 /**
@@ -198,9 +239,11 @@ export function insertAnchor(
   if (index < 0 || index >= draft.anchors.length - 1) return draft;
   const anchors = [...draft.anchors];
   anchors.splice(index + 1, 0, point);
+  const tapped = [...draft.tapped];
+  tapped.splice(index + 1, 0, point);
   const filler = [...draft.filler];
   filler.splice(index, 1, [], []);
-  return { anchors, filler };
+  return { anchors, filler, tapped };
 }
 
 /**
@@ -281,6 +324,7 @@ function distanceToSegment(
 export function reverseDraft(draft: RouteDraft): RouteDraft {
   return {
     anchors: [...draft.anchors].reverse(),
+    tapped: [...draft.tapped].reverse(),
     filler: draft.filler.map((run) => [...run].reverse()).reverse(),
   };
 }

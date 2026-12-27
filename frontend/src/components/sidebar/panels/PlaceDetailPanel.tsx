@@ -17,6 +17,9 @@ import {
   type ReactNode,
 } from "react";
 import {
+  BLOCK,
+  blockConfirm,
+  blockedMessage,
   asForeignFields,
   copyAndRemoveConfirm,
   defsForType,
@@ -57,7 +60,9 @@ import {
   rich,
   utcDay,
   t,
+  withLivePlaceNames,
 } from "@logjam/shared";
+import type { LonLatBox } from "@logjam/shared";
 import { placesBounds } from "./placesModel";
 import classes from "./PlaceDetailPanel.module.css";
 import { Rich } from "../../../ui/rich";
@@ -74,6 +79,8 @@ import ShareDialog from "../../dialogs/ShareDialog";
 import { NoteBody } from "../../plans/WriteUpBody";
 import TripLogDialog from "../../dialogs/TripLogDialog";
 import ConfirmDialog from "../../dialogs/ConfirmDialog";
+import { deleteFileConfirm } from "../../media/mediaFiles";
+import SourceRows from "./SourceRows";
 import PlaceRouteSection from "./PlaceRouteSection";
 import AddWayDialog from "../../dialogs/AddWayDialog";
 import type {
@@ -96,6 +103,7 @@ import {
   getPlaceDetail,
   getPlaceShares,
   ownerUsername,
+  blockUser,
   updatePlace,
 } from "../../../placeUtils";
 import PlaceSlideshow from "../../media/PlaceSlideshow";
@@ -103,7 +111,8 @@ import MediaUpload from "../../media/MediaUpload";
 import PlacePicker from "../../common/PlacePicker";
 import { placeTypeLucideIcon } from "./placeTypeIcon";
 import { tripTypeLook } from "./tripTypeIcon";
-import { useShowOnMap } from "../showOnMap";
+import { useRouteFile, useShowOnMap } from "../showOnMap";
+import ReportDialog, { type ReportTarget } from "../../dialogs/ReportDialog";
 import { placeVerbEntries, type WebPlaceVerbId } from "./placeVerbMenu";
 import {
   Button,
@@ -196,9 +205,12 @@ function PlaceDetailPanel({
   friends,
   onRefetch,
   onRefetchShared,
+  onRefetchFriends,
+  onRefetchNotifications,
   setSelectedPlaceID,
   onPickCoords,
   pickingCoords,
+  mapView,
   onCancelPickCoords,
   onBack,
   backLabel = t`Back to Places`,
@@ -230,9 +242,15 @@ function PlaceDetailPanel({
   friends: TFriend[];
   onRefetch: () => void;
   onRefetchShared: () => void;
+  onRefetchFriends: () => void;
+  /** Blocking someone clears the invites and requests between you. */
+  onRefetchNotifications: () => void;
   setSelectedPlaceID: (id: string | null) => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   pickingCoords: boolean;
+  /** What the map shows now, where a short grid reference in the trip form's
+   *  new place reads (`PositionField`). */
+  mapView?: LonLatBox | null;
   onCancelPickCoords: () => void;
   /** Back to the list this place was opened from. */
   onBack: () => void;
@@ -261,7 +279,7 @@ function PlaceDetailPanel({
   onWaysChanged: () => void;
   // Retrigger the global Trip Logs list/search after a trip is created or
   // deleted here — the place-scoped refetch below only updates this panel.
-  onRefetchTripLogs: () => void;
+  onRefetchTripLogs: (saved?: TTripLog) => void;
   // Leave the (now-empty) place-detail panel after a delete so it doesn't
   // dead-end in "No place selected".
   onAfterDelete: () => void;
@@ -280,6 +298,7 @@ function PlaceDetailPanel({
 }) {
   const toast = useToast();
   const showOnMap = useShowOnMap();
+  const routeFile = useRouteFile();
   const factStat = useFactStat();
   const [showEdit, setShowEdit] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -287,13 +306,22 @@ function PlaceDetailPanel({
   const [confirmCopyAndRemove, setConfirmCopyAndRemove] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // Report or block whoever shared this place, from the ⋯ menu of a place
+  // that is not the user's own.
+  const [reporting, setReporting] = useState<ReportTarget | null>(null);
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  const [blocking, setBlocking] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [addingWay, setAddingWay] = useState(false);
   const [fileToDelete, setFileToDelete] = useState<MediaItem | null>(null);
   const [deletingFile, setDeletingFile] = useState(false);
 
-  const [tripLogs, setTripLogs] = useState<TTripLog[]>([]);
+  const [fetchedTripLogs, setTripLogs] = useState<TTripLog[]>([]);
+  const tripLogs = useMemo(
+    () => withLivePlaceNames(fetchedTripLogs, places),
+    [fetchedTripLogs, places],
+  );
   const [placeMedia, setPlaceMedia] = useState<MediaItem[]>([]);
   const [loadingTrips, setLoadingTrips] = useState(false);
   const [showTripLogDialog, setShowTripLogDialog] = useState(false);
@@ -464,6 +492,15 @@ function PlaceDetailPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.id, toast]);
 
+  // A route file that comes off the place leaves the map with it.
+  useEffect(() => {
+    if (placeId && !loadingTrips)
+      routeFile?.keepOnly(
+        placeId,
+        placeMedia.map((m) => m.id),
+      );
+  }, [placeId, loadingTrips, placeMedia]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!place) {
     return (
       <div className={classes.root}>
@@ -541,6 +578,29 @@ function PlaceDetailPanel({
       console.error(err);
       toast.error(messageFromError(err, t`Couldn't delete place. Try again.`));
       setDeleting(false);
+    }
+  }
+
+  /** The sharer, where the friends list still has them. */
+  const sharerName = ownerUsername(friends, current.ownerId);
+
+  async function handleBlockOwner() {
+    setBlocking(true);
+    try {
+      await blockUser(current.ownerId);
+      setConfirmBlock(false);
+      // Everything they shared is gone, this place with it.
+      onRefetchShared();
+      onRefetchFriends();
+      onRefetchNotifications();
+      setSelectedPlaceID(null);
+      onAfterDelete();
+      toast.done(blockedMessage(sharerName));
+    } catch (err) {
+      console.error(err);
+      toast.error(messageFromError(err, BLOCK.failed));
+    } finally {
+      setBlocking(false);
     }
   }
 
@@ -632,7 +692,7 @@ function PlaceDetailPanel({
     onWaysChanged();
   }
 
-  function refreshTripLogs() {
+  function refreshTripLogs(saved?: TTripLog) {
     getTripLogs(current.id)
       .then(setTripLogs)
       .catch((err) => {
@@ -640,7 +700,7 @@ function PlaceDetailPanel({
         toast.error(messageFromError(err, t`Couldn't refresh trips.`));
       });
     // Also refresh the global Trip Logs list/search (separate query).
-    onRefetchTripLogs();
+    onRefetchTripLogs(saved);
   }
 
   async function handleDeleteFile() {
@@ -705,6 +765,13 @@ function PlaceDetailPanel({
     copyAndRemove: () => setConfirmCopyAndRemove(true),
     remove: () => setConfirmRemove(true),
     delete: () => setShowDeleteConfirm(true),
+    report: () =>
+      setReporting({
+        userId: current.ownerId,
+        username: sharerName,
+        item: { type: "place", id: current.id },
+      }),
+    blockOwner: () => setConfirmBlock(true),
   };
 
   const sharpenOff = sharpenUnavailable(sharpenFor(placesBounds([current])));
@@ -748,6 +815,7 @@ function PlaceDetailPanel({
   const routeSlot = (
     { leaveBlockedReason, addingWay, setAddingWay }: RouteSlotContext,
     draw: () => void,
+    onShowFile?: (file: MediaItem) => void,
   ): RouteSlot => ({
     section: (
       <PlaceRouteSection
@@ -757,6 +825,7 @@ function PlaceDetailPanel({
         routes={routes}
         media={placeMedia}
         onFocusBounds={onFocusBounds}
+        onShowFile={onShowFile}
         onOpenRoute={onOpenRoute}
         onRoutesChanged={onRoutesChanged}
         onReloadMedia={reloadPlaceMedia}
@@ -784,8 +853,10 @@ function PlaceDetailPanel({
       />
     ) : null,
   });
-  const pageRoute = routeSlot({ addingWay, setAddingWay }, () =>
-    onDrawRoute(current.id),
+  const pageRoute = routeSlot(
+    { addingWay, setAddingWay },
+    () => onDrawRoute(current.id),
+    routeFile ? (file) => routeFile.draw(current.id, file) : undefined,
   );
 
   const sections: Record<
@@ -970,21 +1041,7 @@ function PlaceDetailPanel({
             })}
             count={sources.length}
           />
-          {sources.map((source, index) => (
-            <Row
-              key={index}
-              leading={
-                <IconTile
-                  icon={source.linkable ? "openExternal" : "link"}
-                  hue="var(--color-neutral)"
-                />
-              }
-              title={source.label}
-              subtitle={source.linkable ? source.host : undefined}
-              href={source.linkable ? source.url : undefined}
-              external={source.linkable}
-            />
-          ))}
+          <SourceRows sources={sources} />
         </section>
       ) : null,
 
@@ -1278,12 +1335,14 @@ function PlaceDetailPanel({
       <ConfirmDialog
         open={fileToDelete != null}
         copy={
-          fileToDelete && {
-            confirmTitle: t`Delete ${fileToDelete.filename}?`,
-            confirmBody: t`The file is deleted and can't be brought back.`,
-            confirmLabel: t`Delete`,
-            tone: "destructive",
-          }
+          fileToDelete &&
+          deleteFileConfirm(
+            fileToDelete.filename,
+            // Photos ask through here too; a track here is the route.
+            mediaCategory(fileToDelete.mediaType) === "track"
+              ? current.name
+              : undefined,
+          )
         }
         busy={deletingFile}
         onConfirm={handleDeleteFile}
@@ -1331,6 +1390,15 @@ function PlaceDetailPanel({
         onClose={() => setConfirmRemove(false)}
       />
 
+      <ReportDialog target={reporting} onClose={() => setReporting(null)} />
+      <ConfirmDialog
+        open={confirmBlock}
+        copy={blockConfirm(sharerName)}
+        busy={blocking}
+        onConfirm={handleBlockOwner}
+        onClose={() => setConfirmBlock(false)}
+      />
+
       <ConfirmDialog
         open={showDeleteConfirm}
         copy={deleteCopy}
@@ -1345,10 +1413,10 @@ function PlaceDetailPanel({
           setShowTripLogDialog(false);
           setEditingTripLog(undefined);
         }}
-        onSaved={() => {
+        onSaved={(saved) => {
           setShowTripLogDialog(false);
           setEditingTripLog(undefined);
-          refreshTripLogs();
+          refreshTripLogs(saved);
         }}
         places={places}
         defaultPlaceId={current.id}
@@ -1356,6 +1424,7 @@ function PlaceDetailPanel({
         customFieldDefs={customFieldDefs}
         onCustomFieldDefsChange={onCustomFieldDefsChange}
         existingTripTypes={existingTripTypes}
+        mapView={mapView}
       />
     </>
   );

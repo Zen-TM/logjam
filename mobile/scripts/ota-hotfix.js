@@ -41,9 +41,19 @@ function latestRelease(tags) {
 }
 
 // `pick` is the cherry-pick's outcome: "ok", "empty" or the conflicted paths.
-function planRefusal({ version, changed, pick, baseRuntime, patchedRuntime }) {
+// `publisher` is whether the release's tree has scripts/ota-publish.js.
+function planRefusal({
+  version,
+  changed,
+  pick,
+  baseRuntime,
+  patchedRuntime,
+  publisher = true,
+}) {
   if (!version)
     return "No mobile-vX.Y.Z tag exists, so there is no build to hotfix.";
+  if (!publisher)
+    return `mobile-v${version} has no mobile/scripts/ota-publish.js and its builds do not look for our updates, so there is nothing to hotfix: OTA hotfixes start from 0.1.1.`;
   // The API deploys on the same merge, so the two would race.
   const api = changed.filter((f) => f.startsWith("api/"));
   if (api.length > 0)
@@ -157,6 +167,14 @@ function plan(dir, commit) {
     "rev-parse",
     `${hasBranch ? `origin/${branch}` : `mobile-v${version}`}^{commit}`,
   );
+  const publisher =
+    spawnSync("git", [
+      "cat-file",
+      "-e",
+      `${out.base}:mobile/scripts/ota-publish.js`,
+    ]).status === 0;
+  const noPublisher = planRefusal({ version, changed, pick: "ok", publisher });
+  if (noPublisher) return { ...out, base: "", refusal: noPublisher };
   git("worktree", "add", "-B", branch, dir, out.base);
   const baseRuntime = resolveRuntime(join(dir, "mobile"));
 

@@ -33,6 +33,13 @@ describe("the save screen's preview", () => {
     }
   });
 
+  // Mutation: drop either PlaceRoutesLayer from RegionDownloadScreen.
+  it("mounts both route layers", () => {
+    const source = read("RegionDownloadScreen.tsx");
+    expect(source).toMatch(/<PlaceRoutesLayer linkedType="place"/);
+    expect(source).toMatch(/<PlaceRoutesLayer linkedType="tripLog"/);
+  });
+
   // Mutation: mount WeatherLayers or GaugesLayer in RegionDownloadScreen, and
   // the preview says a save keeps a forecast or a gauge reading it doesn't.
   it("leaves out what a save does not keep", () => {

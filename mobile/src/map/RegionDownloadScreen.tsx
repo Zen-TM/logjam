@@ -59,6 +59,8 @@ import {
   formatGroundStep,
   t,
   terrainBeforeIds,
+  NSW_STYLE,
+  pointBox,
 } from "@logjam/shared";
 
 import { config } from "../config";
@@ -111,6 +113,7 @@ import {
   readCoverageCarrier,
   readMgaGridLayer,
   readTerrainLayers,
+  readEffectiveBasemap,
 } from "./basemapPreference";
 import { readShownLayers } from "./shownLayers";
 import {
@@ -128,8 +131,8 @@ import { toPlaceFeatureCollection } from "./placeFeatures";
 import { GridLayer } from "./GridLayer";
 import { TrackMapLayers } from "../tracks/TrackMapLayers";
 import { useTracks } from "../tracks/useTracks";
-import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayers";
-import { useShellStyle } from "./basemap/shellStyle";
+import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
+import { drawnNsw, useShellStyle } from "./basemap/shellStyle";
 import { readLastMapCamera } from "./lastCamera";
 import { readRegions } from "../regionsPreference";
 import { homeView } from "./mapChrome";
@@ -238,16 +241,14 @@ export function RegionDownloadScreen({
   // and re-reading a module store mid-session would move the frame the user is
   // already dragging.
   const [lastCamera] = useState(() => readLastMapCamera());
-  const startBasemapId: BasemapId =
-    initialBasemapId ?? lastCamera?.basemapId ?? "six-topo";
   const [home] = useState(() => homeView(readRegions()));
   const startCenter = initialCenter ?? lastCamera?.center ?? home.center;
+  const startBasemapId: BasemapId =
+    initialBasemapId ??
+    lastCamera?.basemapId ??
+    readEffectiveBasemap(pointBox(...startCenter));
   const startZoom = initialZoom ?? lastCamera?.zoom ?? home.zoom;
   const basemapAssets = useBasemapAssets();
-  const shellStyle = useShellStyle(
-    basemapAssets.localBaseUrl,
-    PROTOMAPS_FLAVOR,
-  );
   const mapRef = useRef<MapRef>(null);
   const framedRef = useRef(false);
   const startArea = useMemo(
@@ -304,8 +305,8 @@ export function RegionDownloadScreen({
     viewport && frame ? frameToBbox(viewport, frame) : null;
 
   // What may be kept on the device, of the ground the frame holds: the
-  // `offlineCapable` raster basemaps offered there. Over NSW those are the
-  // three SIX rasters, whose CC licence permits redistribution
+  // `offlineCapable` provider basemaps offered there. Over NSW those are the
+  // SIX rasters and the NSW vector map, whose CC licences permit redistribution
   // (operator-verified); the OSM-family sources are NOT, and are absent rather
   // than disabled. Over ground with none, the row is not shown. `protomaps`,
   // our own vector basemap, is not a choice: an area in a region that has a
@@ -367,6 +368,11 @@ export function RegionDownloadScreen({
         },
       ),
     [previewBasemap, previewRegion],
+  );
+  const shellStyle = useShellStyle(
+    basemapAssets.localBaseUrl,
+    PROTOMAPS_FLAVOR,
+    drawnNsw(previewResolved),
   );
 
   // Stable identity: the frame's gesture handlers are rebuilt whenever this
@@ -555,11 +561,17 @@ export function RegionDownloadScreen({
   // caption as "z-Infinity · ≈ Infinity m per pixel".)
   const rasterZooms =
     job?.perSource
-      .filter((source) => source.basemapId !== DEM_SOURCE_ID)
+      .filter(
+        (source) =>
+          source.basemapId !== DEM_SOURCE_ID &&
+          source.basemapId !== NSW_STYLE.sourceId,
+      )
       .map((source) => source.zMax) ?? [];
   const deepestZoom =
     rasterZooms.length > 0 ? Math.max(...rasterZooms) : detailZoom;
   const vectorOnly = pyramidIds.length === 0;
+  // Vector maps with no raster beside them: the detail rail prices nothing.
+  const noRaster = pyramidIds.every((id) => id === NSW_STYLE.sourceId);
 
   // ONE warning, over the map (DESIGN.md). The three cap reasons
   // (edge-too-long, area-too-large, tile-cap) all mean the same thing to the
@@ -782,7 +794,10 @@ export function RegionDownloadScreen({
             beforeIds={overlayBefore}
           />
           {shown.mine?.placeRoutes ? (
-            <PlaceRoutesLayer onStatus={ignore} />
+            <PlaceRoutesLayer linkedType="place" onStatus={ignore} />
+          ) : null}
+          {shown.mine?.tripRoutes ? (
+            <PlaceRoutesLayer linkedType="tripLog" onStatus={ignore} />
           ) : null}
           {/* Always mounted, as on the map: the pins and the ground band are
               anchored to these layers (layerOrder.ts). */}
@@ -909,7 +924,9 @@ export function RegionDownloadScreen({
                   archive comes with you. */}
                 {vectorOnly
                   ? t`Detailed map only · sharp at any zoom`
-                  : t`Sharp to about ${formatGroundStep(metresPerPixel(centreLat, deepestZoom))} on the ground`}
+                  : noRaster
+                    ? t`Sharp at any zoom`
+                    : t`Sharp to about ${formatGroundStep(metresPerPixel(centreLat, deepestZoom))} on the ground`}
               </Text>
             }
           >
@@ -942,6 +959,8 @@ export function RegionDownloadScreen({
           jobs carry. */}
       <BottomSheet
         visible={naming != null}
+        // Dismissing keeps the name typed so far (`closeNaming`): nothing to lose.
+        discard={null}
         onClose={closeNaming}
         onClosed={() => {
           if (!leaving.current) return;

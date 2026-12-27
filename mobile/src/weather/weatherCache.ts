@@ -7,6 +7,10 @@ export const WEATHER_CACHE_CELLS = 50;
 
 export type WeatherCache = Record<string, WeatherForecast>;
 
+// A figure Open-Meteo sent none for is kept as null (shared `weather.ts`).
+const figure = (value: unknown): boolean =>
+  value === null || typeof value === "number";
+
 function isForecast(value: unknown): value is WeatherForecast {
   const f = value as WeatherForecast | null;
   return (
@@ -16,18 +20,18 @@ function isForecast(value: unknown): value is WeatherForecast {
     typeof f.past?.source === "string" &&
     Array.isArray(f.past.days) &&
     f.past.days.every(
-      (day) => typeof day?.date === "string" && typeof day.rainMm === "number",
+      (day) => typeof day?.date === "string" && figure(day.rainMm),
     ) &&
     Array.isArray(f.hours) &&
     f.hours.every(
       (hour) =>
         typeof hour?.time === "string" &&
         typeof hour.at === "number" &&
-        typeof hour.code === "number" &&
-        typeof hour.tempC === "number" &&
-        typeof hour.rainMm === "number" &&
-        typeof hour.windKmh === "number" &&
-        (hour.rainChance === null || typeof hour.rainChance === "number"),
+        figure(hour.code) &&
+        figure(hour.tempC) &&
+        figure(hour.rainMm) &&
+        figure(hour.windKmh) &&
+        figure(hour.rainChance),
     ) &&
     typeof f.cell?.latitude === "number" &&
     typeof f.cell?.longitude === "number" &&
@@ -36,12 +40,12 @@ function isForecast(value: unknown): value is WeatherForecast {
     f.days.every(
       (day) =>
         typeof day?.date === "string" &&
-        typeof day.code === "number" &&
-        typeof day.tempMaxC === "number" &&
-        typeof day.tempMinC === "number" &&
-        typeof day.rainMm === "number" &&
-        typeof day.windMaxKmh === "number" &&
-        (day.rainChance === null || typeof day.rainChance === "number"),
+        figure(day.code) &&
+        figure(day.tempMaxC) &&
+        figure(day.tempMinC) &&
+        figure(day.rainMm) &&
+        figure(day.windMaxKmh) &&
+        figure(day.rainChance),
     )
   );
 }

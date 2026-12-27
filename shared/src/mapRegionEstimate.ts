@@ -14,6 +14,7 @@ import {
   type BasemapCatalogEntry,
 } from "./geoPdfBaseLayers.js";
 import { landClip } from "./land.js";
+import { NSW_STYLE } from "./nswStyle.js";
 import {
   layerIn,
   REGIONS,
@@ -174,7 +175,8 @@ export function checkRegionCaps(
 
 /**
  * A basemap the tile-pyramid downloader can fetch: the id of a raster entry in
- * `BASEMAP_CATALOG` that is `offlineCapable`, which `pyramidTileBytes` checks.
+ * `BASEMAP_CATALOG` that is `offlineCapable` and not our own archive, which
+ * `pyramidTileBytes` checks.
  */
 export type OfflineBasemapId = string;
 
@@ -206,7 +208,7 @@ const TERRARIUM_TILE_BYTES: TileBytes = {
 
 /**
  * The basemaps a save of the ground in `view` offers as a tile pyramid: the
- * `offlineCapable` raster entries the view offers (`offeredBasemaps`), in the
+ * `offlineCapable` provider (not our own archive) entries the view offers (`offeredBasemaps`), in the
  * catalogue's order. A provider that serves one region is not offered for a box
  * outside it. Guard: `mapRegionEstimate.test.ts` ("offers a save the
  * downloadable basemaps of the ground it frames").
@@ -216,7 +218,7 @@ export function downloadableBasemaps(
   regions: readonly Region[] = REGIONS,
 ): BasemapCatalogEntry[] {
   return offeredBasemaps(view, regions).filter(
-    (entry) => entry.offlineCapable && entry.kind === "raster",
+    (entry) => entry.offlineCapable && entry.kind !== "vector",
   );
 }
 
@@ -244,7 +246,7 @@ const CONTAINER_OVERHEAD = 1.071;
 function pyramidTileBytes(sourceId: DownloadableTileSourceId): TileBytes {
   if (sourceId === TERRARIUM.id) return TERRARIUM_TILE_BYTES;
   const entry = BASEMAP_CATALOG.find((e) => e.id === sourceId);
-  if (!entry?.offlineCapable || entry.kind !== "raster")
+  if (!entry?.offlineCapable || entry.kind === "vector")
     throw new Error(`Unknown offline tile source id: ${sourceId}`);
   return entry.tileBytes;
 }
@@ -269,8 +271,8 @@ export interface RegionSizeEstimate {
 /**
  * Size of one source's pyramid, weighted per zoom — the plan's own per-level
  * counts times that level's measured tile size, never an average over the whole
- * pyramid (75 % of the tiles live at the deepest level, where `six-base` tiles
- * are a tenth of their z12 size).
+ * pyramid (75 % of the tiles live at the deepest level, where `nsw-base` tiles
+ * are an eighth of their z12 size).
  */
 export function estimateRegionSize(
   plan: RegionTilePlan,
@@ -342,12 +344,7 @@ export function planDemDownload(
 
 /** A layer of a region's Terrain group that a save cuts a clip of. */
 export type SaveClipKind =
-  | "heights"
-  | "slope"
-  | "contours"
-  | "land"
-  | "fire"
-  | "coverage";
+  "heights" | "slope" | "contours" | "land" | "fire" | "coverage";
 
 /**
  * One archive an offline save cuts a clip of, and what that clip costs. Bytes
@@ -540,7 +537,12 @@ export function planRegionForBasemaps(
 
   const perSource = [
     ...basemapIds.map((basemapId) => {
-      const clamped = Math.min(zMax, maxZoomFor(basemapId));
+      // The NSW vector map is always saved to full depth, whatever the detail
+      // asked: only its deepest tiles hold the walking tracks.
+      const clamped =
+        basemapId === NSW_STYLE.sourceId
+          ? NSW_STYLE.savedMaxZoom
+          : Math.min(zMax, maxZoomFor(basemapId));
       const plan = planRegionTiles(bbox, REGION_MIN_ZOOM, clamped);
       return {
         basemapId,

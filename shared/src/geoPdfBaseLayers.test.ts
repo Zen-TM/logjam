@@ -76,9 +76,9 @@ describe("the bases a GeoPDF may print", () => {
   // unviewed tile reads to a server whose policy forbids them.
   it("are the map's, but for those whose tile terms forbid an unviewed read", () => {
     expect([...VALID_GEOPDF_BASE_LAYERS].sort()).toEqual([
+      "nsw-base",
       "osm-topo",
       "protomaps",
-      "six-base",
       "six-imagery",
       "six-topo",
     ]);

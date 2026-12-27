@@ -30,7 +30,8 @@ export const SCHEMA_SQL = `
           groupId      TEXT,
           groupLabel   TEXT,
           firstSavedAt TEXT,
-          archivePath  TEXT
+          archivePath  TEXT,
+          styleVersion TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_map_artifact_lookup
           ON map_artifact(kind, logicalKey);
@@ -89,6 +90,7 @@ export const SCHEMA_SQL = `
           elevationLossM REAL NOT NULL DEFAULT 0,
           elevationSource TEXT,
           elevationCheckedFor TEXT,
+          rejectedSentFor TEXT,
           pointCount     INTEGER NOT NULL DEFAULT 0,
           startedAt      TEXT NOT NULL,
           endedAt        TEXT,
@@ -198,6 +200,9 @@ export const ADDED_COLUMNS: {
   // region it shows. NULL on every other artifact and on a vector clip saved
   // before this.
   { table: "map_artifact", column: "archivePath", definition: "TEXT" },
+  // The upstream style a saved NSW vector map's tiles belong to
+  // (`NSW_STYLE.version`). NULL on every other artifact.
+  { table: "map_artifact", column: "styleVersion", definition: "TEXT" },
   // Wall-clock recording time. Deriving elapsed time from the fix series alone
   // would omit time between the last accepted fix and the Finish tap. Pauses
   // are accumulated explicitly at pause/resume taps.
@@ -225,6 +230,10 @@ export const ADDED_COLUMNS: {
   // and had none: the upgrade pass asks again only when the list changes
   // (`tracks/trackClimb.ts`).
   { table: "track", column: "elevationCheckedFor", definition: "TEXT" },
+  // The media id whose account copy has this track's refused fixes beside it
+  // (`tracks/rejectedFixes.ts`). A continued recording gets a new media id, so
+  // an old one here means they are owed again.
+  { table: "track", column: "rejectedSentFor", definition: "TEXT" },
   // What the recorder REFUSED after this point: fixes too close to it to be
   // progress, and how long they kept arriving. Positive evidence of standing
   // still — the only thing that separates a stop from slow travel once the

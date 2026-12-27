@@ -2,7 +2,7 @@
 // `TRIP_PLAN_PAGE` and rendered from the one full fetch (GET /plans/:id).
 // Every write refetches it: the plan is shared, and what someone else changed
 // meanwhile is part of the answer. Verbs are `planVerbs.ts`, by role.
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   contractSectionKeys,
   PLAN_FORM_VERBS,
@@ -50,7 +50,6 @@ import {
   type StandaloneFile,
   type TripPlanFormView,
   type TripPlanItem,
-  type TripPlanItemKind,
   type TripPlanSectionView,
   type TripPlanView,
   t,
@@ -86,6 +85,7 @@ import {
   patchPlan,
   patchSection,
   putAnswer,
+  type RefetchPlan,
   reorderSections,
 } from "../../plansApi";
 import PlanDetailsDialog from "./PlanDetailsDialog";
@@ -98,9 +98,12 @@ import PlanPeople from "./PlanPeople";
 import PlanInvitePage from "./PlanInvitePage";
 import PlanItems from "./PlanItems";
 import PlanPlacePage from "./PlanPlacePage";
+import PlanWayPage from "./PlanWayPage";
 import PlanAddCopyDialog from "./PlanAddCopyDialog";
+import PlanAddFilesDialog from "./PlanAddFilesDialog";
 import PlanNewPlaceDialog from "./PlanNewPlaceDialog";
 import { useWayImport } from "../sidebar/panels/useWayImport";
+import type { PlanViewed } from "./plansModel";
 import PlanTripLogPlacesDialog from "./PlanTripLogPlacesDialog";
 import type { TPlace, TRoute, TUser } from "../../placeUtils";
 import { addedBy } from "./plansModel";
@@ -110,8 +113,6 @@ import WriteUpBody from "./WriteUpBody";
 import classes from "./plans.module.css";
 
 const copy = TRIP_PLAN_PAGE.copy;
-/** Add a place or way opened from the page rather than from a pin: nothing ticked. */
-const NOTHING_TICKED = { kind: "place" as const, id: "" };
 const formsCopy = TRIP_PLAN_FORMS.copy;
 
 export default function PlanDetailPanel({
@@ -124,9 +125,13 @@ export default function PlanDetailPanel({
   currentUser,
   onOwnChanged,
   onOpenItem,
-  addCopyRequest,
-  onAddCopyRequestConsumed,
+  viewRequest = null,
+  onViewRequestConsumed,
+  onViewChange,
+  initialViewing = null,
+  onViewingChange,
   onPickPoint,
+  pickingPoint,
   onDrawRoute,
   onBack,
   backLabel = copy.back,
@@ -143,7 +148,7 @@ export default function PlanDetailPanel({
   /** The plan's name from the list, for the hero while the page loads. */
   name?: string;
   /** Fetch the plan again; `quiet` after a write whose failure was just said. */
-  refetch: (options?: { quiet: boolean }) => void;
+  refetch: RefetchPlan;
   /** The caller's own lists, for Add a place or way. */
   own: {
     places: TPlace[];
@@ -155,13 +160,19 @@ export default function PlanDetailPanel({
   onOwnChanged: () => void;
   /** Fit the map to a plan item. */
   onOpenItem: (item: TripPlanItem) => void;
-  /** One of the caller's own things pressed on the map: Add a place or way, ticked. */
-  addCopyRequest: { kind: TripPlanItemKind; id: string } | null;
-  onAddCopyRequestConsumed: () => void;
+  /** A plan place or way pressed on the map: show its page. */
+  viewRequest?: PlanViewed | null;
+  onViewRequestConsumed?: () => void;
+  /** The view shown, for coming back to it. */
+  onViewChange?: (view: TripPlanPageView) => void;
+  /** The place or way page open, for coming back to it. */
+  initialViewing?: PlanViewed | null;
+  onViewingChange?: (viewing: PlanViewed | null) => void;
   /** The map's pick-a-point flow: `onPicked` hears the point chosen. */
   onPickPoint: (
     onPicked: (latitude: number, longitude: number) => void,
   ) => void;
+  pickingPoint: boolean;
   /** Hand the map to the route tool; a save adds the way to this plan. */
   onDrawRoute: (plan: TripPlanView) => void;
   onBack: () => void;
@@ -181,10 +192,7 @@ export default function PlanDetailPanel({
   const toast = useToast();
   const showOnMap = useShowOnMap();
   const [copyOn, setCopyOn] = useState<TripPlanItemGroup>("places");
-  const [addingCopy, setAddingCopy] = useState<{
-    kind: TripPlanItemKind;
-    id: string;
-  } | null>(null);
+  const [addingCopy, setAddingCopy] = useState(false);
   const [newPlaceAt, setNewPlaceAt] = useState<{
     latitude: number;
     longitude: number;
@@ -212,8 +220,16 @@ export default function PlanDetailPanel({
   const [deleteAdded, setDeleteAdded] = useState(false);
   // A form's page, one step inside the Forms view; and its two dialogs.
   const [openFormId, setOpenFormId] = useState<string | null>(null);
-  // A place's page, one step inside the Map view.
-  const [viewingPlaceId, setViewingPlaceId] = useState<string | null>(null);
+  // A place's or way's page, one step inside the plan.
+  const [viewing, setViewing] = useState<PlanViewed | null>(initialViewing);
+  const [requestSeen, setRequestSeen] = useState<PlanViewed | null>(null);
+  if (viewRequest !== requestSeen) {
+    setRequestSeen(viewRequest);
+    if (viewRequest) {
+      setViewing(viewRequest);
+      setInviting(false);
+    }
+  }
   const rootRef = useRef<HTMLDivElement>(null);
   // Focus follows a step inside the plan (a form's page, Invite people): in,
   // onto its back arrow; out, onto what opened it. Both are gone from the
@@ -232,10 +248,30 @@ export default function PlanDetailPanel({
     setOpenFormId(null);
     focusSoon(`[data-form-id="${lastOpenedForm.current}"] button`);
   };
-  const openPlacePage = (id: string) => {
-    setViewingPlaceId(id);
+  // What opening a place's or way's page does besides showing it, so every
+  // way there fits the map.
+  const arriveAt = ({ kind, id }: PlanViewed) => {
+    const items: readonly TripPlanItem[] =
+      (kind === "place" ? view?.places : view?.routes) ?? [];
+    const item = items.find((each) => each.id === id);
+    if (item) onOpenItem(item);
     focusSoon("header button");
   };
+  const openItemPage = (next: PlanViewed) => {
+    setViewing(next);
+    arriveAt(next);
+  };
+  const closeItemPage = () => {
+    setViewing(viewing?.from ?? null);
+    if (viewing?.from) focusSoon("header button");
+  };
+  useEffect(() => {
+    if (!viewRequest || !view) return;
+    arriveAt(viewRequest);
+    onViewRequestConsumed?.();
+  });
+  useEffect(() => onViewingChange?.(viewing), [viewing, onViewingChange]);
+  useEffect(() => onViewChange?.(tab), [tab, onViewChange]);
   const openInvite = () => {
     setTab("people");
     setInviting(true);
@@ -248,12 +284,13 @@ export default function PlanDetailPanel({
   // Escape steps back out of a form's page, a place's page or Invite people,
   // as the back arrow does. Only while one is open: on the plan's own page
   // the press is left to whatever holds it.
-  const inStep = inviting || viewingPlaceId != null || openFormId != null;
+  const inStep = inviting || viewing != null || openFormId != null;
   useEscape(inStep ? rootRef : null, () => {
     if (inviting) closeInvite();
-    else if (viewingPlaceId != null) setViewingPlaceId(null);
+    else if (viewing != null) closeItemPage();
     else closeFormPage();
   });
+  const [addingFiles, setAddingFiles] = useState(false);
   const [answering, setAnswering] = useState<string | null>(null);
   const [building, setBuilding] = useState<{ id: string | null } | null>(null);
 
@@ -346,12 +383,12 @@ export default function PlanDetailPanel({
     copyPlace: () => {
       setTab("items");
       setCopyOn("places");
-      setAddingCopy(NOTHING_TICKED);
+      setAddingCopy(true);
     },
     copyWay: () => {
       setTab("items");
       setCopyOn("ways");
-      setAddingCopy(NOTHING_TICKED);
+      setAddingCopy(true);
     },
     newPlace: () => {
       setTab("items");
@@ -363,6 +400,10 @@ export default function PlanDetailPanel({
     import: () => {
       setTab("items");
       wayImport.openPicker();
+    },
+    file: () => {
+      setTab("items");
+      setAddingFiles(true);
     },
     form: () => {
       setTab("forms");
@@ -443,7 +484,7 @@ export default function PlanDetailPanel({
       value: "items" as const,
       label: copy.viewItems,
       // A zero is left out (shared/DESIGN.md §11).
-      count: counts.places + counts.ways || undefined,
+      count: counts.places + counts.ways + counts.files || undefined,
     },
     {
       value: "forms" as const,
@@ -659,12 +700,12 @@ export default function PlanDetailPanel({
       <PlanItems
         plan={plan}
         myUserId={myUserId}
+        pointPick={{ onPickPoint, picking: pickingPoint }}
         onChanged={refetch}
         onSaved={onOwnChanged}
         add={itemAdd}
         onAdd={(id) => addRunners[id]()}
-        onOpen={onOpenItem}
-        onView={(place) => openPlacePage(place.id)}
+        onView={(item) => openItemPage({ kind: item.kind, id: item.id })}
       />
     ),
     forms: tab === "forms" && (
@@ -749,14 +790,15 @@ export default function PlanDetailPanel({
   const leaveCopy = planLeaveConfirm(plan.name);
   const mineCount = myUserId
     ? addedBy(plan, myUserId)
-    : { places: 0, ways: 0, bytes: 0 };
+    : { places: 0, ways: 0, files: 0, bytes: 0 };
   const sectionCopy =
     confirm?.kind === "section"
       ? planSectionDeleteConfirm(confirm.section.title)
       : null;
 
   const openForm = plan.forms.find((form) => form.id === openFormId);
-  const viewingPlace = plan.places.find((place) => place.id === viewingPlaceId);
+  const viewingPlace = plan.places.find((place) => place.id === viewing?.id);
+  const viewingRoute = plan.routes.find((route) => route.id === viewing?.id);
   const answeringForm = plan.forms.find((form) => form.id === answering);
   const buildingForm =
     building?.id != null
@@ -770,9 +812,15 @@ export default function PlanDetailPanel({
       {inviting ? (
         <PlanInvitePage plan={plan} onBack={closeInvite} onInvited={refetch} />
       ) : viewingPlace ? (
-        <PlanPlacePage
-          place={viewingPlace}
-          onBack={() => setViewingPlaceId(null)}
+        <PlanPlacePage place={viewingPlace} onBack={closeItemPage} />
+      ) : viewingRoute ? (
+        <PlanWayPage
+          route={viewingRoute}
+          place={plan.places.find((each) => each.id === viewingRoute.placeId)}
+          onOpenPlace={(id) =>
+            openItemPage({ kind: "place", id, from: viewing ?? undefined })
+          }
+          onBack={closeItemPage}
         />
       ) : openForm ? (
         <PlanFormPage
@@ -786,12 +834,9 @@ export default function PlanDetailPanel({
           onVerb={(id) => formRunners(openForm)[id]()}
         />
       ) : (
-        contractSectionKeys(
-          TRIP_PLAN_PAGE,
-          "web",
-          "add",
-          showOnMap != null,
-        ).map((key) => <Fragment key={key}>{sections[key]}</Fragment>)
+        contractSectionKeys(TRIP_PLAN_PAGE, "web", showOnMap != null).map(
+          (key) => <Fragment key={key}>{sections[key]}</Fragment>,
+        )
       )}
 
       {pickingTripPlaces && (
@@ -806,33 +851,34 @@ export default function PlanDetailPanel({
           }}
         />
       )}
-      {/* Opened from the page, or by one of the user's own pins pressed on
-          the map (App holds that request until the dialog closes). */}
-      {(addingCopy ?? addCopyRequest) && (
+      {addingCopy && (
         <PlanAddCopyDialog
           planId={plan.id}
           plan={plan}
           {...own}
           user={currentUser}
           startOn={copyOn}
-          initial={
-            addingCopy && addingCopy !== NOTHING_TICKED
-              ? addingCopy
-              : (addCopyRequest ?? null)
-          }
           onAdded={() => {
             refetch();
             onOwnChanged();
           }}
-          onClose={() => {
-            setAddingCopy(null);
-            onAddCopyRequestConsumed();
-          }}
+          onClose={() => setAddingCopy(false)}
         />
       )}
       {wayImport.input}
+      {addingFiles && (
+        <PlanAddFilesDialog
+          planId={plan.id}
+          onAdded={() => {
+            refetch();
+            onOwnChanged();
+          }}
+          onClose={() => setAddingFiles(false)}
+        />
+      )}
       {newPlaceAt && (
         <PlanNewPlaceDialog
+          pointPick={{ onPickPoint, picking: pickingPoint }}
           planId={plan.id}
           at={newPlaceAt}
           onSaved={() => {
@@ -872,10 +918,11 @@ export default function PlanDetailPanel({
         onStale={() => refetch({ quiet: true })}
         onClose={() => setBuilding(null)}
         onSubmit={async (values, patch) => {
-          if (buildingForm) await patchForm(plan.id, buildingForm.id, patch);
-          else await createForm(plan.id, values);
+          const saved = buildingForm
+            ? await patchForm(plan.id, buildingForm.id, patch)
+            : await createForm(plan.id, values);
           setBuilding(null);
-          refetch();
+          refetch({ savedRow: saved });
         }}
       />
       <ConfirmDialog
@@ -902,14 +949,15 @@ export default function PlanDetailPanel({
         plan={plan}
         onClose={() => setEditing(false)}
         onSubmit={async (_values, patch) => {
+          let saved;
           try {
-            await patchPlan(plan.id, patch);
+            saved = await patchPlan(plan.id, patch);
           } catch (err) {
             // The dialog says it, above its submit.
             refetch({ quiet: true });
             throw err;
           }
-          refetch();
+          refetch({ saved });
           setEditing(false);
           onPlansChanged();
         }}
@@ -921,11 +969,11 @@ export default function PlanDetailPanel({
         onStale={() => refetch({ quiet: true })}
         onClose={() => setSectionOpen(null)}
         onSubmit={async (values, patch) => {
-          if (sectionOpen?.id)
-            await patchSection(plan.id, sectionOpen.id, patch);
-          else await createSection(plan.id, values);
+          const saved = sectionOpen?.id
+            ? await patchSection(plan.id, sectionOpen.id, patch)
+            : await createSection(plan.id, values);
           setSectionOpen(null);
-          refetch();
+          refetch({ savedRow: saved });
         }}
       />
       <ConfirmDialog
@@ -970,7 +1018,7 @@ export default function PlanDetailPanel({
           }
         }}
       >
-        {mineCount.places + mineCount.ways > 0 && (
+        {mineCount.places + mineCount.ways + mineCount.files > 0 && (
           <Checkbox
             label={planLeaveDeleteAddedLabel(
               mineCount,

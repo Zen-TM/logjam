@@ -1,5 +1,5 @@
 // Mutations that turn it red: add a header or a query to the fetch; drop the
-// parse (a bad file replaces a good one); fetch while offline-only; drop the
+// parse (a bad file replaces a good one); fetch without a usable connection; drop the
 // five-minute debounce; keep the throttle across a wipe (the epoch kept in `lastOk`).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -23,16 +23,12 @@ const h = vi.hoisted(() => ({
   cacheHistory: vi.fn(async (..._args: unknown[]) => {}),
   cacheRain: vi.fn(async (..._args: unknown[]) => {}),
   kept: null as { ageMs: number } | null,
-  offlineOnly: false,
   canRun: true,
   canRunArgs: [] as unknown[][],
   epoch: 0,
 }));
 vi.mock("../config", () => ({
   config: { topoCdnBaseUrl: "https://cdn.example" },
-}));
-vi.mock("../offline/offlineOnlyMode", () => ({
-  isOfflineOnly: () => h.offlineOnly,
 }));
 vi.mock("../offline/networkPolicy", () => ({
   canRunNow: async (...args: unknown[]) => {
@@ -60,7 +56,6 @@ beforeEach(() => {
   h.cacheHistory.mockClear();
   h.cacheRain.mockClear();
   h.kept = null;
-  h.offlineOnly = false;
   h.canRun = true;
   h.canRunArgs = [];
   h.epoch = 0;
@@ -89,10 +84,7 @@ describe("refreshGauges", () => {
     expect(h.cache).not.toHaveBeenCalled();
   });
 
-  it("sends nothing in offline-only mode or without a usable connection", async () => {
-    h.offlineOnly = true;
-    expect(await refreshGauges(GAUGE_PREFIX)).toBeNull();
-    h.offlineOnly = false;
+  it("sends nothing without a usable connection", async () => {
     h.canRun = false;
     expect(await refreshGauges(GAUGE_PREFIX)).toBeNull();
     expect(h.fetch).not.toHaveBeenCalled();
@@ -135,7 +127,7 @@ describe("refreshGauges", () => {
 // Mutations that turn it red: fetch a gauge whose file is under a day old;
 // cache before parsing (a bad file replaces a good one); fetch two gauges at
 // once; drop the five-minute debounce (a 404 is asked again at every screen);
-// fetch with no id (a place with no gauge); ignore offline-only mode.
+// fetch with no id (a place with no gauge); ignore a missing connection.
 describe("refreshGaugeHistories", () => {
   const history = JSON.stringify({
     version: 1,
@@ -181,14 +173,11 @@ describe("refreshGaugeHistories", () => {
     ]);
   });
 
-  it("fetches nothing for no gauge, a fresh file, offline-only or no connection", async () => {
+  it("fetches nothing for no gauge, a fresh file or no connection", async () => {
     await refreshGaugeHistories(GAUGE_PREFIX, []);
     h.kept = { ageMs: 3_600_000 };
     await refreshGaugeHistories(GAUGE_PREFIX, ["900001"]);
     h.kept = null;
-    h.offlineOnly = true;
-    await refreshGaugeHistories(GAUGE_PREFIX, ["900001"]);
-    h.offlineOnly = false;
     h.canRun = false;
     await refreshGaugeHistories(GAUGE_PREFIX, ["900001"]);
     expect(h.fetch).not.toHaveBeenCalled();
@@ -273,10 +262,7 @@ describe("refreshRain", () => {
     expect(h.cacheRain).not.toHaveBeenCalled();
   });
 
-  it("sends nothing in offline-only mode or without a usable connection", async () => {
-    h.offlineOnly = true;
-    expect(await refreshRain()).toBeNull();
-    h.offlineOnly = false;
+  it("sends nothing without a usable connection", async () => {
     h.canRun = false;
     expect(await refreshRain()).toBeNull();
     expect(h.fetch).not.toHaveBeenCalled();

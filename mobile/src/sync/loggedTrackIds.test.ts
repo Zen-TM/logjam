@@ -30,6 +30,7 @@ const { listLoggedTrackIds, upsertMedia } = await import("./mirrorStore");
 
 beforeEach(() => {
   sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(createSchemaSql("local"));
   sqlite.exec(createSchemaSql("mirror"));
 });
 

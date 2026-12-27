@@ -4,11 +4,13 @@ import {
   parseWeatherMap,
   parseWeatherWind,
   weatherLayerUrl,
+  weatherNextStep,
   weatherPointSource,
   weatherWindUrl,
   type WeatherLayerKey,
   type WeatherWindFile,
 } from "@logjam/shared";
+import { holdArchive } from "./pmtilesProtocol";
 import {
   weatherView,
   type WeatherMapState,
@@ -23,8 +25,9 @@ const BASE = window.location.origin;
  * turned on, and again then or when the tab comes back to the front if it is
  * older than `WEATHER_MAP.refreshAfterMs` (nothing polls; guard:
  * useWeatherMap.test.tsx, "never again by itself"), and the wind
- * arrows' file, once per run and only for a layer that draws them. A failure is
- * only ever `failed`; nothing is logged.
+ * arrows' file, once per run and only for a layer that draws them. The step
+ * after the one drawn is read ahead (`nextReady`), so Play and Later draw it
+ * with no wait. A failure is only ever `failed`; nothing is logged.
  *
  * What is drawn is `settled`, the step the bar has rested on: the bar holds the
  * step while it is dragged, so a notch re-renders the bar and not the app.
@@ -108,6 +111,28 @@ export function useWeatherMap(on: boolean, layerKey: WeatherLayerKey) {
       : null;
 
   const drawnStep = drawn.kind === "ready" ? drawn.step : null;
+  const nextUrl =
+    file && drawn.kind === "ready" && drawn.step !== null
+      ? weatherLayerUrl(
+          BASE,
+          file,
+          drawn.layer.key,
+          weatherNextStep(drawn.step, drawn.first, drawn.last),
+        )
+      : null;
+  const [readAhead, setReadAhead] = useState<string | null>(null);
+  useEffect(() => {
+    if (!nextUrl) return;
+    const abort = new AbortController();
+    // A failed read counts as done: the map asks for the archive itself and
+    // says what is wrong, where Play would only stop without a word.
+    void holdArchive(nextUrl, abort.signal)
+      .catch(() => {})
+      .then(() => {
+        if (!abort.signal.aborted) setReadAhead(nextUrl);
+      });
+    return () => abort.abort();
+  }, [nextUrl]);
   const wantsWind =
     on && file !== null && drawn.kind === "ready" && !!drawn.layer.arrows;
   useEffect(() => {
@@ -179,6 +204,8 @@ export function useWeatherMap(on: boolean, layerKey: WeatherLayerKey) {
     state,
     now,
     drawnUrl,
+    /** The step after the one drawn needs no more waiting for. */
+    nextReady: readAhead === nextUrl,
     arrows,
     point,
     settled,

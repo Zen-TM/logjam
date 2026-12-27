@@ -46,7 +46,7 @@ import {
   placeMediaToCopy,
   type PlaceMediaCopyResult,
 } from "./copyPlaceMedia";
-import { toMediaItem } from "./mediaPresign";
+import { presignGet, toMediaItem } from "./mediaPresign";
 import { mediaKeys } from "./mediaKeys";
 import { MEDIA_BUCKET } from "./uploadedFile";
 import {
@@ -188,6 +188,9 @@ export async function loadPlanItems(
           ...itemBase(row),
           ...charge({ bytes: row.fileSizeBytes, chargedTo: row.chargedTo }),
           item: await toMediaItem(row),
+          downloadUrl: await presignGet(row.s3KeyDisplay, {
+            downloadFilename: row.filename,
+          }),
         }),
       ),
     ),
@@ -284,7 +287,9 @@ export async function copyStandaloneFile(
 }
 
 /**
- * A track file (an import) uploaded straight into the plan: the adder is
+ * A file uploaded straight into the plan: a way's (`origin` "import", which
+ * takes a colour) or a photo or PDF (`origin` null, which has none, and which
+ * nothing copies out of the plan). The adder is
  * charged the size S3 reports, in the transaction that writes the row, and
  * the object is removed again if that fails (chargeAndWrite).
  */
@@ -299,6 +304,7 @@ export async function createPlanFile(
     displayName: string | null;
     metadata: Prisma.InputJsonValue;
     color: string | null;
+    origin: "import" | null;
   },
 ): Promise<Media> {
   const { displayKey } = mediaKeys(user.id, file.mediaId, file.mediaType);
@@ -314,7 +320,7 @@ export async function createPlanFile(
           ...ownerColumns({ planId }, user.id),
           linkedType: "none",
           linkedId: null,
-          origin: "import",
+          origin: file.origin,
           s3KeyDisplay: displayKey,
           s3KeyThumbnail: null,
           mediaType: file.mediaType,
@@ -323,15 +329,17 @@ export async function createPlanFile(
           displayName: file.displayName,
           metadata: file.metadata,
           color:
-            file.color ??
-            pickNextTrackColor(
-              (
-                await tx.media.findMany({
-                  where: { planId, color: { not: null } },
-                  select: { color: true },
-                })
-              ).map((other) => other.color),
-            ),
+            file.origin === null
+              ? null
+              : (file.color ??
+                pickNextTrackColor(
+                  (
+                    await tx.media.findMany({
+                      where: { planId, color: { not: null } },
+                      select: { color: true },
+                    })
+                  ).map((other) => other.color),
+                )),
         },
       }),
   );

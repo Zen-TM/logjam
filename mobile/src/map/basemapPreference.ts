@@ -11,6 +11,7 @@ import {
   normalizeCarrier,
   carriersOf,
   normalizeTerrainLayers,
+  storedBasemapId,
   type LonLatBox,
   type TerrainSwitchKey,
   type WeatherLayerKey,
@@ -31,7 +32,7 @@ const BASEMAP_PREF_KEY = "mapBasemapId";
  * `readEffectiveBasemap`. Guard: `basemapPickReaders.test.ts`.
  */
 export function readBasemapPreference(): BasemapId {
-  const stored = readPref(BASEMAP_PREF_KEY);
+  const stored = storedBasemapId(readPref(BASEMAP_PREF_KEY) ?? "");
   // An id no picker lists (a removed source, an older build's pick) reads as
   // "nothing recorded" rather than throwing out of the resolver later.
   return (

@@ -11,8 +11,14 @@ import {
   formatFieldValue,
   itemFieldDefs,
   itemPatch,
+  itemSourcesError,
+  itemWordGroups,
   itemWords,
+  planDocumentKind,
+  pointBox,
   sameValue,
+  sourcesLine,
+  sourceWords,
   TRIP_PLAN_PAGE,
   tripPlanAdoptTheirs,
   tripPlanInPlanNow,
@@ -21,6 +27,7 @@ import {
   type ItemWords,
   type TripPlanItem,
   t,
+  wordSources,
 } from "@logjam/shared";
 import {
   Button,
@@ -32,8 +39,9 @@ import {
 import { messageFromError } from "../../errors/messageFromError";
 import { ApiError } from "../../errors/ApiError";
 import { patchPlanItem } from "../../plansApi";
+import SourceFields from "../dialogs/SourceFields";
 import { wayNameError } from "../sidebar/panels/waysModel";
-import PlanPlaceFields from "./PlanPlaceFields";
+import PlanPlaceFields, { type PointPick } from "./PlanPlaceFields";
 import { placeDetailsInvalid } from "./placeDetailsInvalid";
 import classes from "./plans.module.css";
 
@@ -46,13 +54,15 @@ export default function PlanItemEditDialog({
   onSaved,
   onStale,
   onClose,
+  pointPick,
 }: {
+  pointPick: PointPick;
   planId: string;
   /** The item as the form opened on it. */
   opened: TripPlanItem;
   /** That item as the plan now has it: absent once it is deleted. */
   item?: TripPlanItem;
-  onSaved: () => void;
+  onSaved: (saved: TripPlanItem) => void;
   /** A 409, 404 or 403 came back: fetch the plan again so `item` is the
    *  current one, or absent. */
   onStale: () => void;
@@ -73,11 +83,24 @@ export default function PlanItemEditDialog({
   const nameError =
     openedItem.kind === "route" ? wayNameError(values.name, asked) : null;
   const place = openedItem.kind === "place" ? openedItem : null;
+  const isDocument =
+    openedItem.kind === "media" &&
+    planDocumentKind(openedItem.item.mediaType) != null;
   const defs = place ? itemFieldDefs(place) : [];
+  // A short grid reference typed into the position reads at the point the form
+  // opened with.
+  const reference = place ? pointBox(place.longitude, place.latitude) : null;
 
   const current = item ? itemWords(item) : null;
   if (item && current && !sameValue(item, seen)) {
-    setValues(tripPlanAdoptTheirs(itemWords(seen), values, current).values);
+    setValues(
+      tripPlanAdoptTheirs(
+        itemWords(seen),
+        values,
+        current,
+        itemWordGroups(seen),
+      ).values,
+    );
     setSeen(item);
     setMoved(true);
   }
@@ -97,18 +120,18 @@ export default function PlanItemEditDialog({
   };
 
   const detailsInvalid = place != null && placeDetailsInvalid(values, defs);
+  const sourcesError = place ? itemSourcesError(values, itemWords(seen)) : null;
 
   async function submit() {
     if (!item) return setError(copy.itemGone);
     setAsked(true);
     if (openedItem.kind === "route" && wayNameError(values.name, true)) return;
-    if (place && detailsInvalid) return;
+    if (place && (detailsInvalid || sourcesError)) return;
     const patch = itemPatch(seen, values, defs);
     if (!patch) return onClose();
     setBusy(true);
     try {
-      await patchPlanItem(planId, seen.kind, seen.id, patch);
-      onSaved();
+      onSaved(await patchPlanItem(planId, seen.kind, seen.id, patch));
     } catch (err) {
       console.error(err);
       setError(messageFromError(err, copy.itemSaveFailed));
@@ -124,11 +147,24 @@ export default function PlanItemEditDialog({
   return (
     <>
       <Dialog
-        open
-        title={place ? copy.itemEditPlace : copy.itemEditWay}
+        open={!pointPick.picking}
+        title={
+          place
+            ? copy.itemEditPlace
+            : isDocument
+              ? copy.itemEditFile
+              : copy.itemEditWay
+        }
         size="large"
         onClose={onClose}
-        discard={dirty ? abandonConfirm(place ? "place" : "way", false) : null}
+        discard={
+          dirty
+            ? abandonConfirm(
+                place ? "place" : isDocument ? "file" : "way",
+                false,
+              )
+            : null
+        }
         dismissible={!busy}
         footer={(requestClose) => (
           <>
@@ -166,7 +202,28 @@ export default function PlanItemEditDialog({
                 defs={defs}
                 asked={asked}
                 set={set}
+                reference={reference}
+                onPickPoint={pointPick.onPickPoint}
+                busy={busy}
                 theirsHint={theirsHint}
+              />
+              <SourceFields
+                rows={wordSources(values)}
+                problem={
+                  asked && sourcesError
+                    ? {
+                        index: sourcesError.index,
+                        message: sourcesError.error,
+                        field: sourcesError.field,
+                      }
+                    : null
+                }
+                hint={
+                  theirs("sources") != null && current
+                    ? tripPlanInPlanNow(sourcesLine(current))
+                    : undefined
+                }
+                onChange={(rows) => set(sourceWords(rows))}
               />
               {place && tripPlanSetAsideRows(place).length > 0 && (
                 <section className={classes.form}>

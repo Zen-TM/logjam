@@ -8,6 +8,8 @@ import {
 import { deleteMedia } from "../../placeUtils";
 import { messageFromError } from "../../errors/messageFromError";
 import ConfirmDialog from "../dialogs/ConfirmDialog";
+import { triggerDownload } from "../../download";
+import { deleteFileConfirm } from "./mediaFiles";
 import Lightbox from "./Lightbox";
 import TrackIcon from "./TrackIcon";
 import classes from "./MediaGallery.module.css";
@@ -23,14 +25,18 @@ export default function MediaGallery({
   onDeleted,
   emptyText,
   variant = "all",
+  onShowTrack,
 }: {
   media: MediaItem[];
   canDelete: boolean;
   onDeleted: (id: string) => void;
   emptyText?: string;
   variant?: "all" | "visual" | "tracks";
+  /** Draws a track on the map: a press on its row does this. Absent where the
+   *  map can't be seen (a form), and the row is then a link to the file. */
+  onShowTrack?: (file: MediaItem) => void;
 }) {
-  const [lightbox, setLightbox] = useState<MediaItem | null>(null);
+  const [lightboxId, setLightboxId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // One-tap Trash2 permanently deletes the S3 object with no
@@ -83,7 +89,7 @@ export default function MediaGallery({
                 <button
                   type="button"
                   className={classes.tileButton}
-                  onClick={() => setLightbox(m)}
+                  onClick={() => setLightboxId(m.id)}
                   aria-label={
                     isVideo
                       ? t`Play video ${m.filename}`
@@ -131,8 +137,9 @@ export default function MediaGallery({
 
       {showTracks && tracks.length > 0 && (
         <div className={classes.trackList}>
-          {/* A file to download is a `Row` with an href (frontend/DESIGN.md §3);
-              its one verb is behind the ⋯ like any other row's. */}
+          {/* A row's press draws the track where it can; otherwise it is a
+              link to the file (frontend/DESIGN.md §3). Download is behind the
+              ⋯ either way, like any other verb of a row's. */}
           {tracks.map((m) => (
             <Row
               key={m.id}
@@ -144,52 +151,58 @@ export default function MediaGallery({
                 )
               }
               title={trackDisplayName(m.filename)}
-              href={m.displayUrl}
-              download={m.filename}
+              {...(onShowTrack
+                ? { onOpen: () => onShowTrack(m) }
+                : { href: m.displayUrl, download: m.filename })}
               trailing={
-                canDelete && (
-                  <Menu
-                    label={t`Actions for ${trackDisplayName(m.filename)}`}
-                    title={trackDisplayName(m.filename)}
-                    placement="right-start"
-                    entries={[
-                      {
-                        id: "delete",
-                        label: t`Delete`,
-                        icon: "delete",
-                        danger: true,
-                        onSelect: () => setPendingDelete(m),
-                      },
-                    ]}
-                    trigger={(props) => (
-                      <IconButton
-                        {...props}
-                        icon="overflow"
-                        label={t`Actions for ${trackDisplayName(m.filename)}`}
-                      />
-                    )}
-                  />
-                )
+                <Menu
+                  label={t`Actions for ${trackDisplayName(m.filename)}`}
+                  title={trackDisplayName(m.filename)}
+                  placement="right-start"
+                  entries={[
+                    {
+                      id: "download",
+                      label: t`Download`,
+                      icon: "download",
+                      onSelect: () => triggerDownload(m.displayUrl, m.filename),
+                    },
+                    ...(canDelete
+                      ? [
+                          {
+                            id: "delete",
+                            label: t`Delete`,
+                            icon: "delete" as const,
+                            danger: true,
+                            onSelect: () => setPendingDelete(m),
+                          },
+                        ]
+                      : []),
+                  ]}
+                  trigger={(props) => (
+                    <IconButton
+                      {...props}
+                      icon="overflow"
+                      label={t`Actions for ${trackDisplayName(m.filename)}`}
+                    />
+                  )}
+                />
               }
             />
           ))}
         </div>
       )}
 
-      {lightbox && (
-        <Lightbox item={lightbox} onClose={() => setLightbox(null)} />
+      {lightboxId && (
+        <Lightbox
+          items={visual}
+          startId={lightboxId}
+          onClose={() => setLightboxId(null)}
+        />
       )}
 
       <ConfirmDialog
         open={pendingDelete != null}
-        copy={
-          pendingDelete && {
-            confirmTitle: t`Delete ${pendingDelete.filename}?`,
-            confirmBody: t`The file is deleted and can't be brought back.`,
-            confirmLabel: t`Delete`,
-            tone: "destructive",
-          }
-        }
+        copy={pendingDelete && deleteFileConfirm(pendingDelete.filename)}
         busy={deletingId === pendingDelete?.id}
         onConfirm={() => pendingDelete && void handleDelete(pendingDelete.id)}
         onClose={() => setPendingDelete(null)}

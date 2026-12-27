@@ -1,74 +1,59 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { describe, expect, it } from "vitest";
 
 import {
   branchRefusal,
-  buildRefusal,
   checkoutRefusal,
-  promotedGroup,
+  productionRefusal,
 } from "../scripts/check-production-update";
+import { promote } from "../scripts/ota-publish";
 
 // Rules 2 and 3 of docs/decisions/0023-ota-runtime-is-the-native-fingerprint.md.
 describe("production OTA guard", () => {
   // Mutation: make branchRefusal accept any branch, or another version's.
-  it("publishes only from the release branch of the package version", () => {
+  it("promotes only from the release branch of the package version", () => {
     expect(branchRefusal("release/mobile-v1.2.0", "1.2.0")).toBeNull();
     expect(branchRefusal("main", "1.2.0")).toMatch(/release\/mobile-v1\.2\.0/);
     // A hotfix keeps the build's version: a bumped package.json is refused.
     expect(branchRefusal("release/mobile-v1.2.0", "1.2.1")).not.toBeNull();
   });
 
-  // Mutation: drop either condition in checkoutRefusal, or apply the clean-tree
-  // one to a promotion.
-  it("publishes only a clean checkout that descends from the release tag", () => {
-    const clean = { fromTag: true, status: "" };
-    expect(checkoutRefusal(clean, "1.2.0", false)).toBeNull();
+  // Mutation: drop the descent condition from productionRefusal.
+  it("promotes only a checkout that descends from the release tag", () => {
+    expect(checkoutRefusal(true, "1.2.0")).toBeNull();
+    expect(checkoutRefusal(false, "1.2.0")).toMatch(/mobile-v1\.2\.0/);
+    const ok = { branch: "release/mobile-v1.2.0", fromTag: true };
+    expect(productionRefusal(ok, "1.2.0")).toBeNull();
     expect(
-      checkoutRefusal({ ...clean, fromTag: false }, "1.2.0", false),
-    ).toMatch(/mobile-v1\.2\.0/);
-    const dirty = { ...clean, status: " M mobile/App.tsx" };
-    expect(checkoutRefusal(dirty, "1.2.0", false)).toMatch(/App\.tsx/);
-    expect(checkoutRefusal(dirty, "1.2.0", true)).toBeNull();
+      productionRefusal({ ...ok, fromTag: false }, "1.2.0"),
+    ).not.toBeNull();
+    expect(
+      productionRefusal({ ...ok, branch: "main" }, "1.2.0"),
+    ).not.toBeNull();
   });
 
-  // Mutation: drop the runtimeVersion or appVersion comparison in buildRefusal.
-  it("publishes only onto a production build of that version and runtime", () => {
-    const build = { appVersion: "1.2.0", runtimeVersion: "abc" };
-    expect(buildRefusal([build], "abc", "1.2.0")).toBeNull();
-    expect(buildRefusal([], "abc", "1.2.0")).toMatch(/reach no phone/);
-    expect(buildRefusal([build], "def", "1.2.0")).not.toBeNull();
-    expect(buildRefusal([build], "abc", "1.3.0")).not.toBeNull();
-  });
-
-  // Mutation: return null for a promotion without --group.
-  it("checks the group a promotion republishes, and requires one", () => {
-    expect(promotedGroup(["promote", "--group", "g1", "--message", "m"])).toBe(
-      "g1",
-    );
-    expect(promotedGroup(["promote"])).toBeUndefined();
-    expect(promotedGroup([])).toBeNull();
-  });
-
-  // Mutation: drop the guard from either script, or stop passing a promotion's
-  // arguments to it, and this goes red.
-  it("runs before every script that publishes to production", () => {
-    const { scripts } = JSON.parse(
-      readFileSync(join(__dirname, "../package.json"), "utf8"),
-    ) as { scripts: Record<string, string> };
-    const production = Object.entries(scripts).filter(([, cmd]) =>
-      /eas update.*production/.test(cmd),
-    );
-    expect(production.map(([name]) => name).sort()).toEqual([
-      "promote:production",
-      "update:production",
-    ]);
-    expect(scripts["update:production"]).toMatch(
-      /^node scripts\/check-production-update\.js && scripts\/check-eas-env\.sh production && eas update /,
-    );
-    expect(scripts["promote:production"]).toMatch(
-      /^sh -c 'node scripts\/check-production-update\.js promote "\$@" && eas update:republish .* "\$@"' sh$/,
-    );
+  // Mutation: let promote write the production pointer with no guard, or with
+  // one that refuses, or run the guard for another channel only.
+  it("promotes to production only past the guard", async () => {
+    const writes: string[] = [];
+    const store = {
+      get: () => {
+        throw new Error("read before the guard");
+      },
+      put: (k: string) => writes.push(k),
+      has: () => false,
+    };
+    const go = (productionGuard?: () => string | null) =>
+      promote({
+        store,
+        from: "preview",
+        to: "production",
+        updateId: "00000000-0000-4000-8000-000000000001",
+        certificate: "",
+        now: () => "",
+        productionGuard,
+      });
+    await expect(go()).rejects.toThrow(/no production guard/);
+    await expect(go(() => "wrong branch")).rejects.toThrow(/wrong branch/);
+    expect(writes).toEqual([]);
   });
 });

@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { contractSectionKeys, GAUGES } from "@logjam/shared";
 
-import { fromZero, GAUGE_SECTIONS } from "./GaugeSheet";
+import { GAUGE_SECTIONS } from "./GaugeSheet";
 
 vi.mock("react-native", () => ({ Text: "Text", View: "View" }));
 vi.mock("../theme", () => ({
@@ -18,23 +18,6 @@ vi.mock("../theme", () => ({
   spacing: (n: number) => n * 8,
 }));
 vi.mock("../ui", () => ({}));
-
-// Mutation: return the series unshifted; the chart then draws a week that
-// starts at epoch time as a flat block.
-describe("the chart's x axis", () => {
-  it("starts at zero and gives its start back", () => {
-    const { series, start } = fromZero({
-      points: [
-        { x: 5000, value: 1 },
-        { x: 9000, value: 2 },
-      ],
-      min: 1,
-      max: 2,
-    });
-    expect(series.points.map((p) => p.x)).toEqual([0, 4000]);
-    expect(start).toBe(5000);
-  });
-});
 
 const read = (file: string) =>
   readFileSync(new URL(file, import.meta.url), "utf8");

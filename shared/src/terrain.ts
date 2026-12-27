@@ -60,7 +60,7 @@ export function isOverlayTerrainKey(key: string): key is OverlayTerrainKey {
  * the water's fill and under its lines, the roads, the boundaries and every label. Over a raster basemap there is nothing to interleave, and the group
  * sits on top of it. Guards: `terrain.test.ts`, and each client's test that
  * the ids are in the style it draws (frontend `components/map/layerOrder.test.ts`,
- * mobile `map/basemap/protomapsLayers.test.ts`).
+ * mobile `map/basemap/protomapsLayersUtils.test.ts`).
  */
 export const TERRAIN_BASEMAP_ANCHORS: Readonly<
   Record<TerrainLayerKey, string>
@@ -129,8 +129,10 @@ export const TERRAIN_SWITCH_KEYS = [
 export type TerrainSwitchKey = (typeof TERRAIN_SWITCH_KEYS)[number];
 
 /**
- * What a map shows before the user touches a switch: contours and slope, and
- * any vegetation layer, which the owner asked for when they made the area.
+ * What a map shows before the user touches a switch: contours and hillshade,
+ * and any vegetation layer, which the owner asked for when they made the area.
+ * Slope is off: with no legend in sight its bands read as fire or hazard data,
+ * and they cover the creeks and contours of steep ground.
  */
 export const TERRAIN_LAYER_DEFAULTS: Readonly<
   Record<TerrainSwitchKey, boolean>
@@ -139,9 +141,9 @@ export const TERRAIN_LAYER_DEFAULTS: Readonly<
   weather: false,
   coverage: false,
   fire: false,
-  slope: true,
+  slope: false,
   land: false,
-  hillshade: false,
+  hillshade: true,
   vegetation: true,
 };
 

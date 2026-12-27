@@ -31,7 +31,7 @@ export function MapCoverageRow({
 }) {
   const navigation = useNavigation();
   const online = useConnectivity() === "online";
-  const { artifacts, loaded } = useMapArtifacts();
+  const { drawnArtifacts, loaded } = useMapArtifacts();
   // Nothing until the registry is read: "no map" is not yet known to be true.
   if (!loaded) return null;
 
@@ -39,7 +39,7 @@ export function MapCoverageRow({
   // is no help to a map open on Topo.
   const basemapId = readEffectiveBasemap(boundsView(bbox));
   const basemapName = BASEMAP_CATALOG.find((e) => e.id === basemapId)?.name;
-  const held = heldBasemapIn(artifacts, basemapId, bbox);
+  const held = heldBasemapIn(drawnArtifacts, basemapId, bbox);
   const covered = route
     ? routeCoveredByOfflineMaps(route, held)
     : coveredByOfflineMaps(bbox, held);

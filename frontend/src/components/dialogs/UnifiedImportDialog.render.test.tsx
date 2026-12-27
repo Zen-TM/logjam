@@ -10,13 +10,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SYSTEM_FIELD_DEFS,
   SYSTEM_PLACE_TYPE_IDS,
-  WAY_IMPORT,
   type ScopedCustomFieldDef,
   type TPlace,
   type TUser,
+  WAY_IMPORT,
 } from "@logjam/shared";
 
 import UnifiedImportDialog from "./UnifiedImportDialog";
+import { apiFetch, bulkPlaceImport } from "../../placeUtils";
 import { ToastProvider } from "../feedback/ToastProvider";
 import type { TPlaceType } from "../../placeUtils";
 
@@ -47,6 +48,12 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   this.open = false;
 };
+
+vi.mock("../../placeUtils", async (original) => ({
+  ...(await original<typeof import("../../placeUtils")>()),
+  apiFetch: vi.fn(),
+  bulkPlaceImport: vi.fn(),
+}));
 
 afterEach(cleanup);
 
@@ -86,6 +93,8 @@ const CAMPSITE: TPlaceType = {
   name: "Campsite",
 } as TPlaceType;
 
+const onWayFile = vi.fn(() => true);
+
 function dialog(
   currentUser: TUser | null,
   { defs = [] as ScopedCustomFieldDef[], places = [EXISTING] } = {},
@@ -93,6 +102,7 @@ function dialog(
   return (
     <ToastProvider>
       <UnifiedImportDialog
+        onWayFile={onWayFile}
         open
         onClose={() => {}}
         places={places}
@@ -198,24 +208,43 @@ describe("UnifiedImportDialog, while open", () => {
   });
 });
 
-// Mutation that turns these red: send a GPX through parseCsv again, or put
-// "(see console)" back in the parse-warning toast.
+// Mutation that turns these red: send a GPX through parseCsv, or take the
+// first of a mixed drop and ignore the rest.
 describe("UnifiedImportDialog, files that are not a CSV", () => {
-  it("refuses a GPX with a message that says what is accepted and where GPX goes", async () => {
+  const give = async (...names: string[]) => {
     render(dialog(user()));
     const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
-    const file = new File(["<gpx></gpx>"], "route.gpx", {
-      type: "application/gpx+xml",
-    });
+    const files = names.map((name) => new File(["x"], name));
     await act(async () => {
-      fireEvent.change(input, { target: { files: [file] } });
+      fireEvent.change(input, { target: { files } });
     });
-    const text = document.querySelector("dialog")!.textContent!;
-    expect(text).toContain('"route.gpx" isn\'t a CSV');
-    expect(text).toContain(
-      `open Ways and choose Add, then “${WAY_IMPORT.menu}”`,
+  };
+
+  it.each(["a.gpx", "a.KML", "a.kmz", "a.geojson", "a.json"])(
+    "hands %s to the Ways import",
+    async (name) => {
+      onWayFile.mockClear();
+      await give(name);
+      expect(onWayFile).toHaveBeenCalledWith(expect.objectContaining({ name }));
+    },
+  );
+
+  // Mutation: ignore what `onWayFile` returns, and the file is lost unsaid.
+  it("says so when another import is still running", async () => {
+    onWayFile.mockReturnValueOnce(false);
+    await give("route.gpx");
+    expect(document.querySelector("dialog")!.textContent).toContain(
+      WAY_IMPORT.running,
     );
-    expect(text).not.toContain("see console");
+  });
+
+  it("takes neither of a mixed pick, and says why", async () => {
+    onWayFile.mockClear();
+    await give("places.csv", "route.gpx");
+    expect(onWayFile).not.toHaveBeenCalled();
+    expect(document.querySelector("dialog")!.textContent).toContain(
+      "file on its own",
+    );
   });
 });
 
@@ -315,5 +344,57 @@ describe("UnifiedImportDialog, the grade columns a canyon list maps onto", () =>
     await loadCsv(ACA_CSV);
     expect(choice("ACA technical").value).toBe("attr:aca_technical");
     expect(offers("ACA technical", "attr:aca_water")).toBe(false);
+  });
+});
+
+// Mutation that turns it red: passing `abandonConfirm` alone as the dialog's
+// discard once the places of a combined import are saved, or marking them saved
+// only after the refetch.
+describe("UnifiedImportDialog, closing at the trip review", () => {
+  it.each([
+    ["at the review", false],
+    ["when the refetch fails", true],
+  ])("says the places are already saved %s", async (_, refetchFails) => {
+    vi.mocked(bulkPlaceImport).mockResolvedValue({
+      created: 1,
+      merged: 0,
+      skipped: 0,
+      merges: [],
+      errors: [],
+      warnings: [],
+    } as unknown as Awaited<ReturnType<typeof bulkPlaceImport>>);
+    if (refetchFails) vi.mocked(apiFetch).mockRejectedValue(new Error("x"));
+    else vi.mocked(apiFetch).mockResolvedValue([]);
+    render(dialog(user(), { places: [] }));
+    const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
+    await act(async () => {
+      fireEvent.change(input, {
+        target: {
+          files: [
+            new File(
+              ["name,latitude,longitude\nTest Bravo,-33.9,150.5\n"],
+              "p.csv",
+              { type: "text/csv" },
+            ),
+            new File(["name,date\nUnknown,2020-01-01\n"], "t.csv", {
+              type: "text/csv",
+            }),
+          ],
+        },
+      });
+    });
+    await screen.findByRole("heading", { name: /^Trip columns/ });
+    for (const name of [/next|continue/i, /apply|import/i]) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name }));
+      });
+    }
+    await screen.findByText(
+      refetchFails ? /couldn't import/i : /couldn't be matched/i,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^close/i }));
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "places are already saved",
+    );
   });
 });

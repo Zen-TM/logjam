@@ -48,6 +48,9 @@ import {
   friendRemoveConfirm,
   friendsEmptyKind,
   friendVerb,
+  blockConfirm,
+  blockedMessage,
+  BLOCK,
   type FriendsBucket,
   type SectionKeysOn,
   friendSearchHint,
@@ -66,6 +69,7 @@ import { useConfirm } from "./useConfirm";
 import FriendSharingSection from "./FriendSharingSection";
 import LeaderboardPage from "./LeaderboardPage";
 import { useRowSelection } from "./useRowSelection";
+import ReportDialog, { type ReportTarget } from "../../dialogs/ReportDialog";
 import { useToast } from "../../feedback/ToastProvider";
 import { messageFromError } from "../../../errors/messageFromError";
 import {
@@ -85,6 +89,7 @@ import {
   TileCheckbox,
   StatusPill,
   type ChipOption,
+  type MenuEntry,
 } from "../../../ui";
 import type { TFriend, TFriendRequest, TSearchUser } from "../../../placeUtils";
 import {
@@ -95,6 +100,7 @@ import {
   acceptFriendRequest,
   declineFriendRequest,
   removeFriend,
+  blockUser,
   getLeaderboard,
 } from "../../../placeUtils";
 
@@ -125,6 +131,12 @@ function FriendsPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<TFriend | null>(null);
   const [removingSelected, setRemovingSelected] = useState(false);
+  // Report and Block, from a friend's row or a request's: who, by id.
+  const [reporting, setReporting] = useState<ReportTarget | null>(null);
+  const [blocking, setBlocking] = useState<{
+    id: string;
+    username: string;
+  } | null>(null);
   // Non-null = the sharing audit for that friend replaces the list: at 380px
   // there is no room for both, and the audit is a page you go and read.
   const [openFriend, setOpenFriend] = useState<TFriend | null>(null);
@@ -230,6 +242,48 @@ function FriendsPanel({
     );
     setRemoving(null);
     onRefetchShared();
+  }
+
+  async function handleBlock(person: { id: string; username: string }) {
+    setBusyId(person.id);
+    try {
+      await blockUser(person.id);
+      toast.done(blockedMessage(person.username));
+      // The friendship, its requests and every share between you are gone.
+      onRefetchFriends();
+      onRefetchShared();
+      onRefetchNotifications();
+    } catch (err) {
+      console.error(err);
+      toast.error(messageFromError(err, BLOCK.failed));
+    } finally {
+      setBusyId(null);
+      setBlocking(null);
+    }
+  }
+
+  /** Report and Block for one person, the same two rows on a friend and on a
+   *  request. */
+  function safetyEntries(person: {
+    id: string;
+    username: string;
+  }): MenuEntry[] {
+    return [
+      {
+        id: "report",
+        label: friendVerb("report").label,
+        icon: friendVerb("report").icon,
+        onSelect: () =>
+          setReporting({ userId: person.id, username: person.username }),
+      },
+      {
+        id: "block",
+        label: friendVerb("block").label,
+        icon: friendVerb("block").icon,
+        danger: true,
+        onSelect: () => setBlocking(person),
+      },
+    ];
   }
 
   if (leaderboardOpen && leaderboardOptIn) {
@@ -388,6 +442,21 @@ function FriendsPanel({
                     subtitle={copy.requestSubtitle}
                     disabled={busyId === request.id}
                     accentEdge
+                    trailing={
+                      <Menu
+                        label={t`Actions for ${request.requester.username}`}
+                        title={request.requester.username}
+                        placement="bottom-end"
+                        entries={safetyEntries(request.requester)}
+                        trigger={(props) => (
+                          <IconButton
+                            {...props}
+                            icon="overflow"
+                            label={t`Actions for ${request.requester.username}`}
+                          />
+                        )}
+                      />
+                    }
                     footer={
                       <>
                         <Button
@@ -482,6 +551,7 @@ function FriendsPanel({
                               danger: true,
                               onSelect: () => setRemoving(friend),
                             },
+                            ...safetyEntries(friend),
                           ]}
                           trigger={(props) => (
                             <IconButton
@@ -520,6 +590,14 @@ function FriendsPanel({
       />
 
       {declineDialog}
+      <ReportDialog target={reporting} onClose={() => setReporting(null)} />
+      <ConfirmDialog
+        open={blocking != null}
+        copy={blocking && blockConfirm(blocking.username)}
+        busy={busyId != null}
+        onConfirm={() => blocking && void handleBlock(blocking)}
+        onClose={() => setBlocking(null)}
+      />
       <ConfirmDialog
         open={removing != null}
         copy={

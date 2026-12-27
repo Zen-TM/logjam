@@ -7,9 +7,11 @@
 // PRIVACY: every response here is username-only (server-enforced — no email on
 // friends joins). Search is capped server-side (min 3 chars, ≤10 results).
 import type {
+  BlockedUser,
   BulkShareItem,
   FriendShares,
   LeaderboardResponse,
+  ReportRequest,
 } from "@logjam/shared";
 
 import { apiFetch, apiFetchWithTotal } from "./apiFetch";
@@ -186,4 +188,22 @@ export function copySharedPlace(
       ? {}
       : { body: { copyMedia: options.copyMedia } }),
   });
+}
+
+// Blocking and reporting another person (api/src/routes/blocks.ts, reports.ts).
+// Online-only like the rest of this file; a report keeps nothing on the phone.
+export function blockUser(userId: string): Promise<BlockedUser> {
+  return apiFetch<BlockedUser>("/blocks", { method: "POST", body: { userId } });
+}
+
+export function getBlockedUsers(): Promise<BlockedUser[]> {
+  return apiFetch<BlockedUser[]>("/blocks");
+}
+
+export function unblockUser(userId: string): Promise<void> {
+  return apiFetch<void>(`/blocks/${userId}`, { method: "DELETE" });
+}
+
+export function reportUser(report: ReportRequest): Promise<void> {
+  return apiFetch<void>("/reports", { method: "POST", body: report });
 }

@@ -21,6 +21,7 @@
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
+import { failureLabel } from "../imports/failureLabel";
 import type { ToastMessage } from "../ui";
 import type { GeoPdfImportState } from "./geoPdfImportsDb";
 import type { GeoPdfImportEstimate } from "@logjam/shared/dist/geoPdfImport/tilePlan.js";
@@ -249,9 +250,11 @@ export async function runGeoPdfImport(
     }
     return outcome;
   } catch (err) {
-    console.error(err);
-    // Words are ours, never the exception's message: it can carry a file name.
+    // Words are ours, never the exception's message: it can carry a file name
+    // or a content:// URI, in the toast and in the log alike (guard:
+    // importRunner.test.ts).
     const code = geoPdfErrorCode(err);
+    console.error("[geopdf]", failureLabel(err));
     emitToast(
       (code && GEOPDF_ERRORS[code]) || t`Couldn't import that PDF.`,
       "error",

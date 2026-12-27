@@ -5,21 +5,20 @@
 # account, never committed creds; privacy rule mirrors
 # frontend/e2e/auth-lifecycle.spec.ts):
 #
-#   MAESTRO_TEST_EMAIL=... MAESTRO_TEST_PASSWORD=... \
-#     maestro test e2e/signin.yaml
+#   MAESTRO_TEST_EMAIL=... MAESTRO_TEST_PASSWORD=... e2e/signin.sh
 #
-# NOT verified on a device: run it once by hand on a phone and fix the
-# selectors before relying on it. Under another issuer the screen is one
-# button to the provider's page instead, which this flow does not drive. A new
-# account also meets the welcome screen only if sign-up could not record its
-# consent, which this flow does not drive: use a test user that has already
-# consented.
-appId: earth.logjam.gps
+# Not `maestro test` directly: its log keeps the typed password (signin.sh).
+#
+# Under another issuer the screen is one button to the provider's page
+# instead, which this flow does not drive. A new account also meets the
+# welcome screen only if sign-up could not record its consent, which this flow
+# does not drive: use a test user that has already consented.
+appId: earth.logjam.gps.dev
 env:
   TEST_EMAIL: ${MAESTRO_TEST_EMAIL}
   TEST_PASSWORD: ${MAESTRO_TEST_PASSWORD}
 ---
-- openLink: "exp+logjam-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- openLink: "logjamdev://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
 - extendedWaitUntil:
     visible: "Create an account"
     timeout: 30000
@@ -31,7 +30,15 @@ env:
 - tapOn: "Sign in"
 # The shell opens once finishSignIn has settled whose phone this is.
 - extendedWaitUntil:
-    visible: "Places"
+    visible: "Not now|Places"
     timeout: 60000
+# A new install is asked once whether to send crash reports, over the shell.
+- runFlow:
+    when:
+      visible: "Not now"
+    commands:
+      - tapOn: "Not now"
+- assertVisible: "Places"
+- tapOn: "More"
 - tapOn: "Account"
 - assertVisible: "Sign out"

@@ -64,6 +64,26 @@ export function tripTitle(trip: {
 }
 
 /**
+ * `trips` with each linked place named as the loaded place is now: a trip row
+ * carries the names from when it was fetched or synced, so without this a
+ * renamed place keeps its old name in every trip title.
+ *
+ * test: shared/src/tripName.test.ts (withLivePlaceNames)
+ */
+export function withLivePlaceNames<
+  T extends { places: { id: string; name: string }[] },
+>(trips: readonly T[], places: readonly { id: string; name: string }[]): T[] {
+  const names = new Map(places.map((place) => [place.id, place.name]));
+  return trips.map((trip) => ({
+    ...trip,
+    places: trip.places.map((link) => ({
+      ...link,
+      name: names.get(link.id) ?? link.name,
+    })),
+  }));
+}
+
+/**
  * Whether a trip linking places of these types is a canyoning trip: it links a
  * place of the system CANYON type.
  *

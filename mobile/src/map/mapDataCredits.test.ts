@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { mapDataAttribution } from "./mapDataCredits";
 import type { ResolvedTileSource } from "./sourceResolver";
 import { weatherFixture } from "../weatherMap/weatherMapFixture";
-import { weatherSource } from "./weatherLayers";
+import { weatherSource } from "./weatherLayersUtils";
 
 const ok = (key: string, attribution?: string): ResolvedTileSource => ({
   status: "ok",

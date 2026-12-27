@@ -61,7 +61,7 @@ export function LandingScreen({ auth }: { auth: Auth }) {
           <Text style={styles.appTitle}>{t`Logjam`}</Text>
           <Text
             style={styles.tagline}
-          >{t`Your canyoning trips and offline maps.`}</Text>
+          >{t`Your private map and logbook for off-track trips.`}</Text>
         </View>
 
         {mode === "signIn" && auth.ownForms ? (

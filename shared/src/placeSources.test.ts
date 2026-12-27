@@ -6,6 +6,7 @@ import { PLACE_FORM } from "./contracts/placeForm.js";
 import { placeSources } from "./contracts/placePage.js";
 import { setFieldValues } from "./fieldValues.js";
 import {
+  unionSources,
   cleanSources,
   deleteSourceLabel,
   isHttpUrl,
@@ -50,6 +51,15 @@ describe("a place page's source links", () => {
     expect(rows.map((row) => row.linkable)).toEqual([false, false, true]);
     expect(rows[2].host).toBe("a.example");
   });
+
+  // Mutation: map the stored value in `placeSources` as pairs, without
+  // `sourceRows`, and another account's `null` entry throws.
+  it("skips a malformed stored entry", () => {
+    const rows = placeSources({
+      [SOURCES_FIELD_KEY]: [null, ["x"], ["n", 3], ["y", "https://a.example"]],
+    });
+    expect(rows.map((row) => row.label)).toEqual(["y"]);
+  });
 });
 
 describe("a place form's source rows", () => {
@@ -91,6 +101,7 @@ describe("a place form's source rows", () => {
     expect(cleanSources([{ label: "x", url: "javascript:alert(1)" }])).toEqual({
       error: PLACE_FORM.copy.sourceLinkInvalid,
       index: 0,
+      field: "url",
     });
     // Even on a row that has no label: the whole save is refused, and the
     // error names the first such row.
@@ -100,7 +111,11 @@ describe("a place form's source rows", () => {
         { label: "", url: "ftp://x.example" },
         { label: "x", url: "javascript:1" },
       ]),
-    ).toEqual({ error: PLACE_FORM.copy.sourceLinkInvalid, index: 1 });
+    ).toEqual({
+      error: PLACE_FORM.copy.sourceLinkInvalid,
+      index: 1,
+      field: "url",
+    });
   });
 
   // Mutation: return an empty list from `cleanSources` when nothing is left,
@@ -137,6 +152,7 @@ describe("a place form's source rows", () => {
     expect(sourcesPatch(touched, seeded)).toEqual({
       error: PLACE_FORM.copy.sourceLinkInvalid,
       index: 0,
+      field: "url",
     });
     const fixed = [{ label: "RopeWiki", url: "https://ropewiki.com/x" }];
     expect(sourcesPatch(fixed, seeded)).toEqual({
@@ -167,17 +183,28 @@ describe("a place form's source rows", () => {
 
 describe("both clients edit sources through the shared helpers", () => {
   const repo = join(import.meta.dirname, "..", "..");
+  // The form, then the source rows it and the plan place forms draw.
   const clients = [
-    ["Logjam Web", "frontend/src/components/dialogs/PlaceDialog.tsx"],
-    ["Logjam GPS", "mobile/src/places/PlaceEditSheet.tsx"],
+    [
+      "Logjam Web",
+      "frontend/src/components/dialogs/PlaceDialog.tsx",
+      "frontend/src/components/dialogs/SourceFields.tsx",
+    ],
+    [
+      "Logjam GPS",
+      "mobile/src/places/PlaceEditSheet.tsx",
+      "mobile/src/places/SourceFields.tsx",
+    ],
   ] as const;
 
   // Mutation: check the link with a rule typed into either client, or type
   // "Add a source" there, and the two stop agreeing on what a source takes.
   it.each(clients)(
     "%s reads, cleans and words them from here",
-    (_name, file) => {
-      const source = readFileSync(join(repo, file), "utf8");
+    (_name, form, rows) => {
+      const read = (file: string) => readFileSync(join(repo, file), "utf8");
+      const source = read(form) + read(rows);
+      expect(source).toContain("<SourceFields");
       expect(source).toContain("sourceRows(");
       expect(source).toContain("sourcesPatch(sources, seeded?.sources ?? [])");
       expect(source).not.toContain("cleanSources(");
@@ -201,5 +228,42 @@ describe("both clients edit sources through the shared helpers", () => {
     expect(sheet.match(/sourcesPatch: sourcesResult\.patch/g)).toHaveLength(1);
     const edit = readFileSync(join(repo, "shared/src/placeEdit.ts"), "utf8");
     expect(edit).toContain("...args.sourcesPatch");
+  });
+});
+
+// Mutation: drop either condition from unionSources.
+describe("unionSources", () => {
+  const pair = (i: number): [string, string] => [
+    `${i}`,
+    `https://example.com/${i}`,
+  ];
+  const stored = Array.from({ length: 49 }, (_, i) => pair(i));
+
+  it("adds new links up to the cap, after every stored one", () => {
+    expect(unionSources(stored, [pair(0), pair(100), pair(101)])).toEqual([
+      ...stored,
+      pair(100),
+    ]);
+  });
+
+  // Mutation: match by link alone, and every source without one is the same.
+  it("tells sources without a link apart by label", () => {
+    expect(
+      unionSources(
+        [["Guidebook", ""]],
+        [
+          ["Blog", ""],
+          ["Guidebook", ""],
+        ],
+      ),
+    ).toEqual([
+      ["Guidebook", ""],
+      ["Blog", ""],
+    ]);
+  });
+
+  it("never drops a stored pair", () => {
+    const over = [...stored, pair(50), pair(51)];
+    expect(unionSources(over, [pair(100)])).toEqual(over);
   });
 });

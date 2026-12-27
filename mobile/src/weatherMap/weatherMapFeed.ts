@@ -18,7 +18,6 @@ import {
 
 import { config } from "../config";
 import { canRunNow } from "../offline/networkPolicy";
-import { isOfflineOnly } from "../offline/offlineOnlyMode";
 
 const TIMEOUT_MS = 15_000;
 
@@ -37,7 +36,7 @@ async function getJson(url: string): Promise<{ text: string } | null> {
 
 /**
  * The run on the CDN now, with the text it came as (to keep it as it is), or
- * null for no connection, offline-only mode, a failure or a manifest this
+ * null for no connection, a failure or a manifest this
  * build can't draw. Rides the "sync" setting like the gauge file: 4 KB, unless
  * the caller has the user's own answer for mobile data (`allowMetered`, a
  * download they started), which stands in for it.
@@ -46,7 +45,7 @@ export async function fetchWeatherManifest(allowMetered?: boolean): Promise<{
   file: WeatherMapFile;
   text: string;
 } | null> {
-  if (isOfflineOnly() || !(await canRunNow("sync", allowMetered))) return null;
+  if (!(await canRunNow("sync", allowMetered))) return null;
   const got = await getJson(
     `${config.topoCdnBaseUrl}/${WEATHER_MAP.manifestPath}`,
   );
@@ -63,7 +62,7 @@ export async function fetchWeatherManifest(allowMetered?: boolean): Promise<{
 export async function fetchWeatherWind(
   file: WeatherMapFile,
 ): Promise<WeatherWindFile | null> {
-  if (isOfflineOnly() || !(await canRunNow("sync"))) return null;
+  if (!(await canRunNow("sync"))) return null;
   const got = await getJson(weatherWindUrl(config.topoCdnBaseUrl, file));
   try {
     return got ? parseWeatherWind(JSON.parse(got.text)) : null;

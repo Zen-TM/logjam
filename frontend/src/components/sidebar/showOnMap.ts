@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { TripPlanPageView } from "@logjam/shared";
+import type { MediaItem, TripPlanPageView } from "@logjam/shared";
 
 /** What "Show on map" fits the map to: a place, a way's extent, or the open
  *  plan (whose bounds App holds, with the plan drawn), and the view its page
@@ -20,3 +20,12 @@ export const ShowOnMapContext = createContext<
 >(null);
 
 export const useShowOnMap = () => useContext(ShowOnMapContext);
+
+/** Draws a route file of the open trip or place on the map (`useRouteFileOnMap`). `null`
+ *  where no App provides it: the row is then a download link. */
+export const RouteFileContext = createContext<{
+  draw: (pageId: string, file: MediaItem) => void;
+  keepOnly: (pageId: string, mediaIds: string[]) => void;
+} | null>(null);
+
+export const useRouteFile = () => useContext(RouteFileContext);

@@ -41,7 +41,10 @@ export function TrackStatsBody({
   demProfile,
   demLoading,
   storedClimb,
+  color,
 }: {
+  /** The track's map colour, for its charts. */
+  color?: string;
   detail: TrackDetail | null;
   loading: boolean;
   /**
@@ -151,6 +154,7 @@ export function TrackStatsBody({
             formatX={formatDistanceM}
             hint={t`Press or drag for heights.`}
             accessibilityLabel={TRACK_PROFILE_COPY.elevationLabel}
+            color={color}
           />
           {/* Which surface these heights came from. Said out loud because the
               two can differ by a lot — a DEM cannot see inside a slot narrower
@@ -174,6 +178,7 @@ export function TrackStatsBody({
             formatX={formatClock}
             hint={t`Press or drag for speeds.`}
             accessibilityLabel={TRACK_PROFILE_COPY.speedLabel}
+            color={color}
           />
         </View>
       ) : null}

@@ -12,11 +12,27 @@ import {
 } from "./tapTarget";
 
 describe("notificationTapTarget", () => {
+  // Mutation: drop the pickingPoint line, and a tap navigates off the point
+  // picker, losing the form hidden behind it.
+  it.each([{ placeId: "c-1" }, { ongoing: "recording" }, {}])(
+    "refuses a tap while a point is being picked: %o",
+    (data) => {
+      expect(
+        notificationTapTarget({
+          data,
+          routeEditing: false,
+          pickingPoint: true,
+        }),
+      ).toEqual({ kind: "picking" });
+    },
+  );
+
   it("opens the place a push names", () => {
     expect(
       notificationTapTarget({
         data: { type: "placeShared", placeId: "c-1" },
         routeEditing: false,
+        pickingPoint: false,
       }),
     ).toEqual({ kind: "place", placeId: "c-1" });
   });
@@ -28,6 +44,7 @@ describe("notificationTapTarget", () => {
       notificationTapTarget({
         data: { type: "plan_join_request", planId: "p-1" },
         routeEditing: false,
+        pickingPoint: false,
       }),
     ).toEqual({
       kind: "plan",
@@ -46,6 +63,7 @@ describe("notificationTapTarget", () => {
         notificationTapTarget({
           data: { type, planId: "p-1" },
           routeEditing: false,
+          pickingPoint: false,
         }),
       ).toEqual({
         kind: "plan",
@@ -63,6 +81,7 @@ describe("notificationTapTarget", () => {
       notificationTapTarget({
         data: { type: "plan_invited", planId: "p-1" },
         routeEditing: false,
+        pickingPoint: false,
       }),
     ).toEqual({ kind: "plan", planId: "p-1", view: undefined, invited: true });
   });
@@ -73,6 +92,7 @@ describe("notificationTapTarget", () => {
       notificationTapTarget({
         data: { type: "announcement", announcementId: "a-1" },
         routeEditing: false,
+        pickingPoint: false,
       }),
     ).toEqual({ kind: "announcement", announcementId: "a-1" });
   });
@@ -89,7 +109,9 @@ describe("notificationTapTarget", () => {
     ["no payload", undefined],
     ["a null payload", null],
   ])("falls back to the inbox on %s", (_why, data) => {
-    expect(notificationTapTarget({ data, routeEditing: false })).toEqual({
+    expect(
+      notificationTapTarget({ data, routeEditing: false, pickingPoint: false }),
+    ).toEqual({
       kind: "inbox",
     });
   });
@@ -102,19 +124,23 @@ describe("notificationTapTarget", () => {
     ["an announcement push", { announcementId: "a-1" }],
     ["a malformed push", null],
   ])("refuses to leave a route being drawn, on %s", (_why, data) => {
-    expect(notificationTapTarget({ data, routeEditing: true })).toEqual({
+    expect(
+      notificationTapTarget({ data, routeEditing: true, pickingPoint: false }),
+    ).toEqual({
       kind: "blocked",
     });
   });
 
   it("blocks nothing once the route is finished", () => {
     const data = { placeId: "c-2" };
-    expect(notificationTapTarget({ data, routeEditing: true }).kind).toBe(
-      "blocked",
-    );
-    expect(notificationTapTarget({ data, routeEditing: false }).kind).toBe(
-      "place",
-    );
+    expect(
+      notificationTapTarget({ data, routeEditing: true, pickingPoint: false })
+        .kind,
+    ).toBe("blocked");
+    expect(
+      notificationTapTarget({ data, routeEditing: false, pickingPoint: false })
+        .kind,
+    ).toBe("place");
   });
 
   // What the API and the topo worker actually put in each push (type plus
@@ -160,6 +186,7 @@ describe("notificationTapTarget", () => {
       const target = notificationTapTarget({
         data: { type, ...PUSH_DATA[type] },
         routeEditing: false,
+        pickingPoint: false,
       });
       expect(target.kind).toBe(KIND_OF[NOTIFICATION_DESTINATIONS[type]]);
     },
@@ -171,6 +198,7 @@ describe("notificationTapTarget", () => {
       notificationTapTarget({
         data: { type: "bulk_shared", batchId: "b1" },
         routeEditing: false,
+        pickingPoint: false,
       }),
     ).toEqual({ kind: "inbox" });
   });
@@ -182,11 +210,13 @@ describe("notificationTapTarget", () => {
       notificationTapTarget({
         data: { type: "item_shared", entityType: "route", entityId: "r1" },
         routeEditing: false,
+        pickingPoint: false,
       }),
     ).toEqual({ kind: "saved", filter: "route", highlightKey: "r1" });
     const topo = notificationTapTarget({
       data: { type: "topo_complete", jobId: "j1" },
       routeEditing: false,
+      pickingPoint: false,
     });
     expect(topo).toMatchObject({ kind: "saved", filter: "overlay" });
     expect((topo as { highlightKey: string | null }).highlightKey).toContain(
@@ -205,6 +235,7 @@ describe("an ongoing notification's tap (ongoingTap.ts)", () => {
       notificationTapTarget({
         data: { ongoing: "recording" },
         routeEditing: true,
+        pickingPoint: false,
       }),
     ).toEqual({ kind: "recording" });
     expect(tapTargetCall({ kind: "recording" }, 1)).toEqual({
@@ -220,12 +251,14 @@ describe("an ongoing notification's tap (ongoingTap.ts)", () => {
       notificationTapTarget({
         data: { ongoing: "downloads" },
         routeEditing: false,
+        pickingPoint: false,
       }),
     ).toEqual({ kind: "saved", filter: "region", highlightKey: null });
     expect(
       notificationTapTarget({
         data: { ongoing: "downloads" },
         routeEditing: true,
+        pickingPoint: false,
       }),
     ).toEqual({ kind: "blocked" });
   });

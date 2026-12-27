@@ -108,7 +108,8 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   page. At phone width a press on a pin or a line opens its verbs in a docked
   panel instead (`PinSheet`), titled with its name and Open first, as on Logjam
   GPS: a verb that needs a form opens the page with it armed, and the map eases
-  up so the pin stays visible above the panel.
+  up so the pin stays visible above the panel. An open plan's own pin or line
+  opens its page there instead.
 
 ### Sheets beside the list
 
@@ -123,11 +124,21 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
 ## 3. Surfaces and actions
 
 - **`Dialog`** for making and changing: `small` for a confirm or short form,
-  `large` for a long one. Footer: Cancel, then the one primary action. Save
+  `large` for a long one, hung from a fixed top edge so a rail that swaps its
+  form stays put (`e2e/steady-tabs.spec.ts`). Footer: Cancel, then the one primary action. Save
   is `type="submit"` tied by `form={formId}` and wears `busy`; pass
   `dismissible={false}` while a request runs. First focus is the element
   marked `data-autofocus`. A dialog for reading (a maintainer message) has no
   footer; its × closes it.
+- **A wait with nothing else on screen is a busy toast** (`useToast().busy`):
+  it has no timer and stays until the function it returns is called, on
+  success and on failure alike, and wears the spinner where a done toast wears
+  the check. It is for work that runs after a file is picked and shows no
+  progress of its own (a big route parsed in the page); a dialog that is open
+  shows a `ProgressBar` or a busy button instead, and a condition that lasts
+  is still shown where it is true (shared/DESIGN.md §11). Web only: Logjam GPS
+  imports run behind its own screens, so `toastGlyph` is unchanged. Guard:
+  `ToastProvider.test.tsx`.
 - **`ConfirmDialog`**: `destructive` when something is lost, `filled` when
   nothing is. The menu item that leads to it is `danger`, without the fill.
 - **`Popover`** is non-modal. Whether an outside press closes it is the
@@ -161,12 +172,16 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   ranges, Ctrl/⌘+A selects all, Escape clears. Rows the verb cannot act on
   dim. `SelectionBar` verbs are icon buttons, so it stays one line at 380.
 - **Export writes a file from geometry the page holds; Download fetches the
-  stored bytes** and is the owner's alone. Never one word for both.
+  stored bytes**. On a way's page it is the owner's alone; a route file on a
+  trip's or a place's page is for everyone who can see it. Never one word for
+  both.
 - **A verb that edits geometry belongs to its tool**, not a menu.
 - **A verb that needs a form opens the page with that verb armed**
   (`onOpenWay(way, verb)`).
 - **A file to download or a page to open is a `Row` with an `href`**, a real
-  anchor, so middle-click works.
+  anchor, so middle-click works. A route file on a trip's or a
+  place's page is the exception: its row draws it on the map, and Download is a
+  verb of the row's.
 
 ## 4. Kit
 

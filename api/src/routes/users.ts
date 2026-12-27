@@ -1,5 +1,7 @@
 import { Router, Response } from "express";
 import { createHash } from "crypto";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { Prisma, User } from "@prisma/client";
 import { z } from "zod";
 import {
@@ -21,7 +23,12 @@ import {
   type Language,
 } from "@logjam/shared";
 import { defsForUserResponse } from "../lib/customFieldDefs";
-import { EXPORT_SCHEMA_VERSION, loadExportSections } from "../lib/dataExport";
+import {
+  EXPORT_SCHEMA_VERSION,
+  exportJson,
+  loadExportSections,
+  STREAMED_SECTION,
+} from "../lib/dataExport";
 import { requireAuth, AuthenticatedRequest } from "../middleware/auth";
 import prisma from "../services/prisma";
 import { placeIdOfMedia } from "../lib/mediaLink";
@@ -41,6 +48,7 @@ import { deleteS3Keys, deleteS3Prefix } from "../lib/s3Cleanup";
 import { deleteTopoJobObjects } from "../lib/topoUpload";
 import { handOverPlans } from "../lib/planItems";
 import { PLAN_PERSON_KEY } from "../lib/planMembership";
+import { OTHER_PERSON_KEY } from "../lib/notificationPersonKey";
 import { logger, safeErrorForLog } from "../lib/logger";
 import { accountDeleteTombstones } from "../lib/syncTombstones";
 
@@ -595,13 +603,16 @@ router.get(
     const filename = `logjam-export-${new Date().toISOString().slice(0, 10)}.json`;
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-    res.json(
-      JSON.parse(
-        JSON.stringify(payload, (_, v) =>
-          typeof v === "bigint" ? Number(v) : v,
-        ),
-      ),
-    );
+    try {
+      await pipeline(
+        Readable.from(exportJson(payload, STREAMED_SECTION.rows(user.id))),
+        res,
+      );
+    } catch (err) {
+      // The headers are gone, so there is no error to send: `pipeline` has cut
+      // the connection, and the browser reports a failed download.
+      logger.warn({ err: safeErrorForLog(err) }, "data_export_cut_short");
+    }
   },
 );
 
@@ -829,21 +840,15 @@ router.delete(
             }),
           ]
         : []),
-      // Direct shares and file sends this user made: the Share and
-      // FileSendRecipient rows cascade, the recipients' notification rows do
-      // not. Both payloads carry the sender's id.
+      // Rows other users hold that name this user: shares and file sends they
+      // made, friend requests, and acceptances. The Share and FileSendRecipient
+      // rows cascade, the recipients' notification rows do not.
       prisma.notification.deleteMany({
         where: {
-          OR: [
-            {
-              type: "item_shared",
-              payload: { path: ["sharedById"], equals: user.id },
-            },
-            {
-              type: "file_sent",
-              payload: { path: ["sentById"], equals: user.id },
-            },
-          ],
+          OR: Object.entries(OTHER_PERSON_KEY).map(([type, key]) => ({
+            type,
+            payload: { path: [key], equals: user.id },
+          })),
         },
       }),
       // Plan rows other members hold that name this user. Read time would
@@ -862,6 +867,10 @@ router.delete(
       prisma.friendship.deleteMany({
         where: { OR: [{ requesterId: user.id }, { addresseeId: user.id }] },
       }),
+      // Both directions: blocks this user made and blocks of them.
+      prisma.userBlock.deleteMany({
+        where: { OR: [{ blockerId: user.id }, { blockedId: user.id }] },
+      }),
       // Unspent invite links die with the account that issued them.
       prisma.friendInvite.deleteMany({ where: { inviterId: user.id } }),
       prisma.topoJob.deleteMany({ where: { userId: user.id } }),
@@ -870,6 +879,9 @@ router.delete(
       // row has no owner and stays, so the month's pool still counts them.
       prisma.computeUsageCarryover.deleteMany({ where: { userId: user.id } }),
       prisma.fileSend.deleteMany({ where: { senderId: user.id } }),
+      prisma.trackRejectedFixes.deleteMany({
+        where: { media: { ownerId: user.id } },
+      }),
       prisma.media.deleteMany({ where: { ownerId: user.id } }),
       // Explicit even though TripLogPlace.tripLogId cascades on TripLog
       // delete — account-delete convention: never rely solely on an implicit

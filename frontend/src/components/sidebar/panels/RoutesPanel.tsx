@@ -9,15 +9,12 @@
 // full list and hands the ones needing a form (share, rename, delete) to the
 // page with that verb armed, so the two surfaces can never offer different
 // things.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
-  exportFilename,
   formatDistanceM,
-  GPX_MIME_TYPE,
   incomingLabel,
-  KML_MIME_TYPE,
-  routeToGpx,
-  routeToKml,
+  listSelectionLabel,
+  plural,
   type StandaloneFile,
   WAY_IMPORT,
   WAY_KIND_WORDS,
@@ -25,7 +22,10 @@ import {
   t,
 } from "@logjam/shared";
 import type { TFriend, TPlace, TRoute, PlaceTrack } from "../../../placeUtils";
-import { ownerUsername } from "../../../placeUtils";
+import { deleteMedia, deleteRoute, ownerUsername } from "../../../placeUtils";
+import { messageFromError } from "../../../errors/messageFromError";
+import ConfirmDialog from "../../dialogs/ConfirmDialog";
+import { useToast } from "../../feedback/ToastProvider";
 import { useStoredState } from "../../../useStoredState";
 import {
   Button,
@@ -39,14 +39,23 @@ import {
   Row,
   RowList,
   SearchField,
+  SelectionBar,
+  SelectionVerb,
   StatusPill,
+  TileCheckbox,
   type MenuEntry,
   type Glyph,
   ErrorState,
   LoadingState,
 } from "../../../ui";
 import { useShowOnMap } from "../showOnMap";
-import { wayVerbEntries, type WayVerbId } from "./wayActions";
+import { useWayFileVerbs } from "./downloadWayFile";
+import { useRowSelection } from "./useRowSelection";
+import {
+  waysDeleteConfirm,
+  wayVerbEntries,
+  type WayVerbId,
+} from "./wayActions";
 import {
   buildWays,
   wayKindCounts,
@@ -58,6 +67,11 @@ import classes from "./RoutesPanel.module.css";
 
 const ANY_KIND = "any";
 
+/** Deletes in flight at once: each is its own request, and a selection can be
+ *  the whole list. ponytail: past the API's 300 requests a minute the rest fail
+ *  and stay picked for a retry; a bulk endpoint if lists get that long. */
+const DELETES_AT_ONCE = 6;
+
 /** A kind's glyph and hue, from `ASSET_HUES` — the same identity Logjam GPS
  *  gives it on its Saved tab (shared/DESIGN.md §8). */
 const KIND_IDENTITY: Record<WayKind, { icon: Glyph; hue: string }> = {
@@ -65,16 +79,6 @@ const KIND_IDENTITY: Record<WayKind, { icon: Glyph; hue: string }> = {
   track: { icon: "track", hue: "var(--hue-track)" },
   import: { icon: "importedFile", hue: "var(--hue-import)" },
 };
-
-/** Export is made in the browser, from the route's geometry already here. */
-function downloadText(filename: string, text: string, mimeType: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
 
 export default function RoutesPanel({
   routes,
@@ -91,6 +95,7 @@ export default function RoutesPanel({
   onImportWay,
   onOpenWay,
   onOpenPlace,
+  onWaysChanged,
 }: {
   routes: TRoute[];
   /** False until the first fetches settle — an empty list before then is not
@@ -118,6 +123,8 @@ export default function RoutesPanel({
    */
   onOpenWay: (way: WayItem, verb?: WayVerbId) => void;
   onOpenPlace: (placeId: string) => void;
+  /** Ways were deleted: refetch everything the list is built from. */
+  onWaysChanged: () => void;
 }): React.JSX.Element {
   const showOnMap = useShowOnMap();
   // Session-scoped, like every other page's search: a query remembered for a
@@ -190,6 +197,64 @@ export default function RoutesPanel({
   // would I get if I pressed this" (shared/DESIGN.md §8).
   const counts = useMemo(() => wayKindCounts(searched), [searched]);
 
+  // Delete is the bar's verb, and only the owner has it.
+  const selectable = visible.filter((way) => !way.shared);
+  const { rootRef, selectedIds, selecting, toggle, clear } = useRowSelection(
+    selectable.map((way) => way.key),
+  );
+  const [pendingDelete, setPendingDelete] = useState<WayItem[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const toast = useToast();
+
+  async function confirmDelete(targets: WayItem[]) {
+    setDeleting(true);
+    const errors: unknown[] = [];
+    for (let i = 0; i < targets.length; i += DELETES_AT_ONCE) {
+      const results = await Promise.allSettled(
+        targets
+          .slice(i, i + DELETES_AT_ONCE)
+          .map((way) =>
+            way.kind === "route" ? deleteRoute(way.id) : deleteMedia(way.id),
+          ),
+      );
+      for (const result of results)
+        if (result.status === "rejected") errors.push(result.reason);
+    }
+    const total = targets.length;
+    const done = total - errors.length;
+    if (errors.length === 0) {
+      toast.done(plural(total, "Deleted # way.", "Deleted # ways."));
+      clear();
+    } else {
+      // The ones that failed stay picked, to try again.
+      for (const error of errors) console.error(error);
+      toast.error(
+        done === 0
+          ? messageFromError(
+              errors[0],
+              total === 1
+                ? t`Couldn't delete that way.`
+                : t`Couldn't delete those ways.`,
+            )
+          : plural(
+              total,
+              "Deleted {0} of # way. The rest didn't go through.",
+              "Deleted {0} of # ways. The rest didn't go through.",
+              done,
+            ),
+      );
+    }
+    setDeleting(false);
+    setPendingDelete(null);
+    onWaysChanged();
+  }
+
+  /** The places these ways are the route of, once each. */
+  const placesLosingRoute = (targets: WayItem[]): string[] =>
+    [...new Set(targets.map((way) => way.placeId))].flatMap(
+      (id) => (id && placeById.get(id)?.name) || [],
+    );
+
   /** What a row says under its title: how long it is, then where it lives. */
   const subtitleOf = (way: WayItem): string | undefined => {
     const place = way.placeId ? placeById.get(way.placeId)?.name : null;
@@ -203,17 +268,7 @@ export default function RoutesPanel({
     );
   };
 
-  const exportRoute = (way: WayItem, format: "gpx" | "kml") => {
-    const route = routeById.get(way.id);
-    if (!route) return;
-    downloadText(
-      exportFilename(route.name, format),
-      format === "gpx"
-        ? routeToGpx(route.name, route.points)
-        : routeToKml(route.name, route.points),
-      format === "gpx" ? GPX_MIME_TYPE : KML_MIME_TYPE,
-    );
-  };
+  const runFileVerb = useWayFileVerbs(routes);
 
   /**
    * A row's ⋯ — the SAME list the way's page offers (wayActions.ts).
@@ -227,6 +282,7 @@ export default function RoutesPanel({
       way,
       "row",
       (id) => {
+        if (runFileVerb(way, id)) return;
         switch (id) {
           case "open":
             onOpenWay(way);
@@ -236,12 +292,6 @@ export default function RoutesPanel({
             return;
           case "openPlace":
             if (way.placeId) onOpenPlace(way.placeId);
-            return;
-          case "exportGpx":
-            exportRoute(way, "gpx");
-            return;
-          case "exportKml":
-            exportRoute(way, "kml");
             return;
           default:
             onOpenWay(way, id);
@@ -287,26 +337,43 @@ export default function RoutesPanel({
 
   const rails = (
     <div className={classes.rails}>
-      <ChipRail
-        label={t`Kind`}
-        options={[
-          { value: ANY_KIND, label: t`All`, count: counts.all },
-          ...WAY_KINDS.map((each) => ({
-            value: each,
-            label: WAY_KIND_WORDS[each].plural,
-            count: counts[each],
-            icon: KIND_IDENTITY[each].icon,
-            hue: KIND_IDENTITY[each].hue,
-            disabled: counts[each] === 0 && kind !== each,
-          })),
-        ]}
-        value={kind}
-        onChange={(next) => setKind(next as WayKind | typeof ANY_KIND)}
-      />
+      {selecting ? (
+        <SelectionBar
+          countLabel={listSelectionLabel(selectedIds.length)}
+          onClear={clear}
+        >
+          <SelectionVerb
+            danger
+            onClick={() =>
+              setPendingDelete(
+                selectable.filter((way) => selectedIds.includes(way.key)),
+              )
+            }
+          >{t`Delete`}</SelectionVerb>
+        </SelectionBar>
+      ) : (
+        <ChipRail
+          label={t`Kind`}
+          options={[
+            { value: ANY_KIND, label: t`All`, count: counts.all },
+            ...WAY_KINDS.map((each) => ({
+              value: each,
+              label: WAY_KIND_WORDS[each].plural,
+              count: counts[each],
+              icon: KIND_IDENTITY[each].icon,
+              hue: KIND_IDENTITY[each].hue,
+              disabled: counts[each] === 0 && kind !== each,
+            })),
+          ]}
+          value={kind}
+          onChange={(next) => setKind(next as WayKind | typeof ANY_KIND)}
+        />
+      )}
       {ways.length > 0 && (
         <SearchField
           label={t`Search ways`}
           value={query}
+          disabled={selecting}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== "Escape" || query === "") return;
@@ -375,6 +442,14 @@ export default function RoutesPanel({
             : placeById.get(way.placeId ?? "")?.ownerId;
         const owner =
           way.shared && ownerId ? ownerUsername(friends, ownerId) : null;
+        const isSelected = selectedIds.includes(way.key);
+        const tile = (
+          <IconTile
+            icon={identity.icon}
+            hue={identity.hue}
+            label={WAY_KIND_WORDS[way.kind].plural}
+          />
+        );
         return (
           <Row
             key={way.key}
@@ -384,12 +459,21 @@ export default function RoutesPanel({
             subtitle={subtitleOf(way)}
             description={WAY_KIND_WORDS[way.kind].plural}
             leading={
-              <IconTile
-                icon={identity.icon}
-                hue={identity.hue}
-                label={WAY_KIND_WORDS[way.kind].plural}
-              />
+              way.shared ? (
+                tile
+              ) : (
+                <TileCheckbox
+                  tile={tile}
+                  label={t`Select ${way.title}`}
+                  checked={isSelected}
+                  selecting={selecting}
+                  onToggle={(extendRange) => toggle(way.key, extendRange)}
+                />
+              )
             }
+            selected={isSelected}
+            disabled={selecting && way.shared}
+            disabledReason={t`Shared with you, so you can't select it`}
             // Every kind opens, and opening centres the map on it.
             onOpen={() => onOpenWay(way)}
             trailing={
@@ -401,19 +485,21 @@ export default function RoutesPanel({
                     tone="outline"
                   />
                 )}
-                <Menu
-                  label={t`Actions for ${way.title}`}
-                  title={way.title}
-                  placement="right-start"
-                  entries={entriesFor(way)}
-                  trigger={(props) => (
-                    <IconButton
-                      {...props}
-                      icon="overflow"
-                      label={t`Actions for ${way.title}`}
-                    />
-                  )}
-                />
+                {!selecting && (
+                  <Menu
+                    label={t`Actions for ${way.title}`}
+                    title={way.title}
+                    placement="right-start"
+                    entries={entriesFor(way)}
+                    trigger={(props) => (
+                      <IconButton
+                        {...props}
+                        icon="overflow"
+                        label={t`Actions for ${way.title}`}
+                      />
+                    )}
+                  />
+                )}
               </>
             }
           />
@@ -424,7 +510,7 @@ export default function RoutesPanel({
   );
 
   return (
-    <div className={classes.root}>
+    <div ref={rootRef} className={classes.root}>
       {hero}
       {rails}
       {standaloneFilesError && (
@@ -436,6 +522,16 @@ export default function RoutesPanel({
         </div>
       )}
       {list}
+      <ConfirmDialog
+        open={pendingDelete != null}
+        copy={
+          pendingDelete &&
+          waysDeleteConfirm(pendingDelete, placesLosingRoute(pendingDelete))
+        }
+        busy={deleting}
+        onConfirm={() => pendingDelete && void confirmDelete(pendingDelete)}
+        onClose={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

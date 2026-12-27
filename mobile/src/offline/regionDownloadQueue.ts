@@ -49,8 +49,7 @@ import { setRegionJobsLive } from "./regionLiveJobs";
  * transports, so they share the screen, the queue and this progress shape.
  */
 export type RegionTaskSpec =
-  | ({ taskKind: "tile-pyramid" } & RegionJobSpec)
-  | RegionClipTask;
+  ({ taskKind: "tile-pyramid" } & RegionJobSpec) | RegionClipTask;
 
 type RegionClipTask = { taskKind: "clip" } & RegionClipSpec;
 

@@ -4,9 +4,8 @@
 // Its verbs are `PLACE_VERBS` (surface "page"): the two a user reaches for
 // first sit on the page as buttons, every other one is behind the ⋯. A page
 // draws no verb of its own, so Delete and Remove are never a section.
-import { fieldValue } from "../fieldValues.js";
-import { isHttpUrl } from "../placeSources.js";
-import { isLengthField, SOURCES_FIELD_KEY } from "../placeTypes.js";
+import { isHttpUrl, sourceRows } from "../placeSources.js";
+import { isLengthField } from "../placeTypes.js";
 import { lengthInputText, lengthUnitLabel } from "../units.js";
 import { ATTRIBUTE_NOUN } from "../tripLogFields.js";
 import type { AttributeRow } from "../logbook.js";
@@ -197,9 +196,8 @@ export type PlaceSource = {
 /** The place's source links, or none. A reserved `_`-prefixed key in
  *  `fieldValues`, which no user-authored key can collide with. */
 export function placeSources(fieldValues: unknown): PlaceSource[] {
-  const stored = fieldValue(fieldValues, SOURCES_FIELD_KEY);
-  if (!Array.isArray(stored)) return [];
-  return (stored as [string, string][]).map(([label, url]) => {
+  // Another account wrote these: a malformed entry is skipped, not drawn.
+  return sourceRows(fieldValues).map(({ label, url }) => {
     let host: string | undefined;
     try {
       host = new URL(url).host;

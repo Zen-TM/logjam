@@ -16,3 +16,8 @@ android {
     abortOnError false
   }
 }
+
+dependencies {
+  // For androidx's ComponentActivity, which every React Native activity is.
+  compileOnly 'com.facebook.react:react-android'
+}

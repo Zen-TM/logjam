@@ -108,16 +108,6 @@
   gap: var(--space-2);
 }
 
-.pair {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1-5);
-}
-
-.pair > * {
-  flex: 1 1 10rem;
-}
-
 .buttonRow {
   display: flex;
   flex-wrap: wrap;
@@ -199,4 +189,11 @@
   text-align: right;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+
+.position {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-1);
 }

@@ -6,6 +6,7 @@ import { AppError, malformed } from "../middleware/errorHandler";
 import { getParam } from "../lib/getParam";
 import { say, normalizeUserUiPreferences } from "@logjam/shared";
 import { resolveUser } from "../lib/resolveUser";
+import { holdFriends } from "../lib/friendRecipients";
 import { sendPushToUser } from "../services/push";
 import { getPlaceRole, requirePlaceOwnerAccess } from "../lib/placeAccess";
 import { shareRevokeTombstones, writeTombstones } from "../lib/syncTombstones";
@@ -68,6 +69,14 @@ router.post(
 
     // Create the share and (optionally) notification in a transaction
     const share = await prisma.$transaction(async (tx) => {
+      // The friendship was read before this transaction: a block that
+      // committed since is found here (lib/friendRecipients.ts holdFriends).
+      await holdFriends(
+        tx,
+        user.id,
+        [sharedWithUserId],
+        say`You can only share with friends.`,
+      );
       const created = await tx.placeShare
         .create({
           data: {

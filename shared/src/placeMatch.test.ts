@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  matchCandidatesOfType,
   normalizePlaceName,
   damerauLevenshtein,
   nameTier,
@@ -178,6 +179,37 @@ describe("nameTier", () => {
         normalizePlaceName("Wollangambee Two"),
       ),
     ).toBe("typo");
+  });
+  // Mutation: drop the full-name comparison in nameTier and the first case
+  // reads "none" again, because the misspelt type word stays in its base.
+  it("typo when a type word is misspelt within one edit", () => {
+    const tier = (a: string, b: string) =>
+      nameTier(normalizePlaceName(a), normalizePlaceName(b));
+    expect(tier("Grand Canyn", "Grand Canyon")).toBe("typo");
+    expect(tier("Grand Canyon", "Grand Canyn")).toBe("typo");
+    expect(tier("Bowens Creel", "Bowens Creek")).toBe("typo");
+    expect(tier("Grand Canyn", "Grand Canyon Exit")).toBe("typo");
+    expect(tier("Bowens Creel", "Bowens")).toBe("none");
+  });
+  // Mutation: compare the full names under `threshold + 1`, and Smiths Canyn /
+  // Smithe Canyon reads "typo".
+  it("a misspelt type word spends the name's edit budget", () => {
+    const tier = (a: string, b: string) =>
+      nameTier(normalizePlaceName(a), normalizePlaceName(b));
+    // A short name has one edit, and the type word took it.
+    expect(tier("Smiths Canyn", "Smithe Canyon")).toBe("none");
+    expect(tier("Smiths Canyn", "Smythe Canyon")).toBe("none");
+    // A long name has two: one each is still a typo, three is not.
+    expect(tier("Smithsonian Canyn", "Smithsonyan Canyon")).toBe("typo");
+    expect(tier("Smithsonian Canyn", "Smythsonyan Canyon")).toBe("none");
+    expect(tier("Grand Canyn", "Grand Gorge")).toBe("none");
+    // Qualifiers and numbers still decide identity.
+    expect(tier("Bowens Creel North", "Bowens Creek South")).toBe(
+      "qualifier-mismatch",
+    );
+    expect(tier("Wollangambe Canyn One", "Wollangambe Canyon Two")).toBe(
+      "none",
+    );
   });
   it("still tolerates a genuine typo when neither name has a number", () => {
     expect(
@@ -435,6 +467,17 @@ describe("defaultsToMergeOnImport", () => {
   });
 });
 
+// Mutation that turns it red: dropping the `ownName` tie-break in matchPlace.
+it("guesses the place whose own name is the row's, with nothing else to go on", () => {
+  const r = matchTripPlace("Box Creek Canyon", [
+    candidate("stripped", "Box (Corrongooba)"),
+    { ...candidate("alt", "Sleeper"), altNames: ["Box Creek Canyon"] },
+    candidate("own", "Box Creek Canyon"),
+  ]);
+  expect(r.confidence).toBe("review");
+  expect(r.best?.candidate.id).toBe("own");
+});
+
 // Mutation that turns it red: dropping the `fits.length === 1` test (a
 // numbered twin then pre-selects), or the `confidence !== "none"` early return
 // (an exact match is then re-scored as a prefix).
@@ -463,5 +506,17 @@ describe("matchTripPlace", () => {
       "auto",
     );
     expect(matchTripPlace("Wollan", [one]).confidence).toBe("none");
+  });
+});
+
+describe("matchCandidatesOfType", () => {
+  // Mutation that turns it red: return `places` unfiltered.
+  it("offers only places of the import's type", () => {
+    const places = [
+      { id: "a", placeTypeId: "canyon" },
+      { id: "b", placeTypeId: "marker" },
+    ];
+    expect(matchCandidatesOfType(places, "marker")).toEqual([places[1]]);
+    expect(matchCandidatesOfType(places, "new-type")).toEqual([]);
   });
 });

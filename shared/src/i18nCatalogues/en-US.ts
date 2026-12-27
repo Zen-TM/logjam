@@ -70,6 +70,8 @@ export const enUS: Catalogue = {
   "Everyone you know is ticked.": "Everyone you know is checked.",
   "Mobile coverage": "Cell coverage",
   "Modelled rain, past {0} days": "Modeled rain, past {0} days",
+  "Modelled by Open-Meteo, not measured.":
+    "Modeled by Open-Meteo, not measured.",
   "Need a lift": "Need a ride",
   "No colour": "No color",
   "No GPS signal — the grey arrow is where you last had one.":
@@ -121,12 +123,6 @@ export const enUS: Catalogue = {
   "You cancelled this.": "You canceled this.",
   "You're not on Wi-Fi. Download over mobile data?":
     "You're not on Wi-Fi. Download over cellular data?",
-  "Your canyoning trips and offline maps.":
-    "Your canyoneering trips and offline maps.",
-  "Your private map and trips for canyoning in {0}.":
-    "Your private map and trips for canyoneering in {0}.",
-  "Your private map and trips for canyoning.":
-    "Your private map and trips for canyoneering.",
   "mobile reception": "cell reception",
   "no mobile reception": "no cell reception",
   "# abseils": { one: "# rappel", other: "# rappels" },

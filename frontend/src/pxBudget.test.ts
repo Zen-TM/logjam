@@ -53,7 +53,6 @@ const BUDGET: Record<string, number> = {
   "components/map/Map.module.css": 14,
   "components/map/MapChrome.module.css": 26,
   "components/map/MapSearchBox.module.css": 15,
-  "components/media/Lightbox.module.css": 1,
   "components/media/MediaGallery.module.css": 6,
   "components/media/PlaceSlideshow.module.css": 9,
   "components/routes/RouteDrawPanel.module.css": 5,

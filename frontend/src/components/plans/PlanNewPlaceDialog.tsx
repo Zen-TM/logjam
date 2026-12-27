@@ -4,22 +4,27 @@
 import { useId, useState } from "react";
 import {
   abandonConfirm,
+  itemSourcesError,
   newPlaceFieldDefs,
   newPlaceFromWords,
   newPlaceWords,
+  pointBox,
   retypePlaceWords,
   SYSTEM_PLACE_TYPE_IDS,
   SYSTEM_PLACE_TYPES,
   sameValue,
+  sourceWords,
   t,
   TRIP_PLAN_PAGE,
+  wordSources,
   type ItemWords,
 } from "@logjam/shared";
 import { Button, ChipRail, Dialog, ErrorBanner, TextField } from "../../ui";
 import { messageFromError } from "../../errors/messageFromError";
 import { addPlanItem } from "../../plansApi";
 import { placeTypeLucideIcon } from "../sidebar/panels/placeTypeIcon";
-import PlanPlaceFields from "./PlanPlaceFields";
+import SourceFields from "../dialogs/SourceFields";
+import PlanPlaceFields, { type PointPick } from "./PlanPlaceFields";
 import { placeDetailsInvalid } from "./placeDetailsInvalid";
 import classes from "./plans.module.css";
 
@@ -30,7 +35,9 @@ export default function PlanNewPlaceDialog({
   at,
   onSaved,
   onClose,
+  pointPick,
 }: {
+  pointPick: PointPick;
   planId: string;
   /** The point picked on the map. */
   at: { latitude: number; longitude: number };
@@ -46,6 +53,8 @@ export default function PlanNewPlaceDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const defs = newPlaceFieldDefs(typeId, values);
+  const sourcesError = itemSourcesError(values);
+  const reference = pointBox(at.longitude, at.latitude);
   const dirty = !sameValue(values, newPlaceWords(typeId, at));
 
   const set = (next: Record<string, string>) => {
@@ -61,7 +70,7 @@ export default function PlanNewPlaceDialog({
 
   async function submit() {
     setAsked(true);
-    if (placeDetailsInvalid(values, defs)) return;
+    if (placeDetailsInvalid(values, defs) || sourcesError) return;
     setBusy(true);
     try {
       await addPlanItem(planId, {
@@ -79,7 +88,7 @@ export default function PlanNewPlaceDialog({
 
   return (
     <Dialog
-      open
+      open={!pointPick.picking}
       title={copy.itemNewPlace}
       size="large"
       onClose={onClose}
@@ -126,7 +135,28 @@ export default function PlanNewPlaceDialog({
           data-autofocus
           onChange={(event) => set({ name: event.target.value })}
         />
-        <PlanPlaceFields values={values} defs={defs} asked={asked} set={set} />
+        <PlanPlaceFields
+          values={values}
+          defs={defs}
+          asked={asked}
+          set={set}
+          reference={reference}
+          onPickPoint={pointPick.onPickPoint}
+          busy={busy}
+        />
+        <SourceFields
+          rows={wordSources(values)}
+          problem={
+            asked && sourcesError
+              ? {
+                  index: sourcesError.index,
+                  message: sourcesError.error,
+                  field: sourcesError.field,
+                }
+              : null
+          }
+          onChange={(rows) => set(sourceWords(rows))}
+        />
         {error && <ErrorBanner message={error} />}
       </form>
     </Dialog>

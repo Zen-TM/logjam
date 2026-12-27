@@ -15,7 +15,13 @@
 // PRIVACY: rows carry names, grades, tallies — never coordinates or any derived
 // location detail (shared/DESIGN.md §13). Nothing here is logged, and the failure paths
 // print our own copy rather than an error string that might embed a place name.
-import { gradeSystemOfView, numericFieldValue, t } from "@logjam/shared";
+import {
+  gradeSystemOfView,
+  numericFieldValue,
+  pointBox,
+  plural,
+  t,
+} from "@logjam/shared";
 import {
   Fragment,
   memo,
@@ -40,10 +46,14 @@ import {
   type PlaceFilters,
   type PlaceSortKey,
   type RegionBbox,
+  abandonConfirm,
   PLACES_ADD,
   PLACES_ADD_ICON,
   PLACES_FILTER_SHEET,
   PLACES_LIST,
+  importFailureMessage,
+  WAY_IMPORT,
+  type ToastAction,
   placeDeleteConfirm,
   placeDeleteDone,
   placesEmptyKind,
@@ -77,6 +87,7 @@ import {
 import type { MirrorPlace } from "../sync/mirrorStore";
 import { useConnectivity } from "../map/connectivity";
 import { readLastMapCamera } from "../map/lastCamera";
+import { homeView } from "../map/mapChrome";
 import { readRegions } from "../regionsPreference";
 import {
   useMirrorPlaces,
@@ -114,15 +125,17 @@ import {
   type MeterSegment,
   type ChipOption,
   type ToastMessage,
+  toastQueue,
   EmptyState,
   mergeScrollProps,
   useRefreshFromTop,
 } from "../ui";
+import { useImportFlow } from "../imports/useImportFlow";
 import { useStoredSort } from "../sortPreference";
-import { deletePlaceLocal } from "../sync/outbox";
+import { deletePlacesLocal } from "../sync/outbox";
 import { TripEditSheet } from "../logs/TripEditSheet";
+import type { OpenPointPicker } from "../map/useMapPick";
 import { PlaceEditSheet } from "./PlaceEditSheet";
-import { takePickedPoint } from "../map/pickedPoint";
 import { setAreaPickerStart, takePickedArea } from "../map/pickedArea";
 import { PlaceOptionsSheet } from "./PlaceOptionsSheet";
 import { usePlaceTypeForm, type NewPlaceType } from "./PlaceTypesEditor";
@@ -145,6 +158,7 @@ type Bucket = PlaceStatusFilterValue;
  *  `ChipRail` keys its chips by value. No place type can collide with
  *  it — an id is a UUID. */
 const ALL_TYPES = "all";
+const readingToastOwner = Symbol("reading-file-toast");
 
 /** A place plus the tallies the shared predicate reads off `_count`. */
 type Countable = MirrorPlace & {
@@ -161,27 +175,37 @@ const readGradeSystem = () =>
     regions: readRegions(),
   });
 
+/** Where a short grid reference typed into a new place reads: the map as it
+ *  was last looking, else the account's opening view. */
+const mapViewNow = () =>
+  pointBox(...(readLastMapCamera()?.center ?? homeView(readRegions()).center));
+
 export function PlacesScreen({
   onOpenPlace,
   onShowOnMap,
+  onNavigateTo,
   onPickPoint,
   onPickArea,
+  onDrawRoute,
 }: {
   onOpenPlace: (place: MirrorPlace) => void;
   /** Focuses the map on one place (a tight bbox around its point). */
   onShowOnMap: (place: MirrorPlace) => void;
+  /** Point the map's distance and bearing at this place. */
+  onNavigateTo: (place: MirrorPlace) => void;
   /**
    * Open the full-screen point picker, starting on `from` if the form already
-   * holds a coordinate. It hands its answer back through `pickedPoint.ts`,
-   * which this screen collects when it regains focus.
+   * holds a coordinate. The form collects the answer (`map/useMapPick.ts`).
    */
-  onPickPoint: (from: { latitude: number; longitude: number } | null) => void;
+  onPickPoint: OpenPointPicker;
   /**
    * Open the full-screen area picker. Where it opens and what it answers both
    * travel in memory through `pickedArea.ts` rather than through navigation
    * params — a drawn region of places does not go into navigation state.
    */
   onPickArea: () => void;
+  /** Arm the map's pen for a place edited from this list. */
+  onDrawRoute: (placeId: string) => void;
 }) {
   const theme = useTheme();
   const heroCollapse = useHeroCollapse();
@@ -221,49 +245,21 @@ export function PlacesScreen({
   const [editing, setEditing] = useState<{ place: MirrorPlace | null } | null>(
     null,
   );
-  /**
-   * The picker round trip.
-   *
-   * `resumingEdit` is true from the moment the sheet is closed to make room for
-   * the map until the sheet is back on screen — it is what stops the reopen
-   * from reseeding the form (see `PlaceEditSheet`). `pickedCoords` is the
-   * answer, applied to the two coordinate fields and nothing else.
-   */
-  const [resumingEdit, setResumingEdit] = useState(false);
-  const [pickedCoords, setPickedCoords] = useState<{
-    latitude: number;
-    longitude: number;
-  } | null>(null);
-  /** Which place the interrupted edit belonged to (null = a new one). */
-  const pendingEditPlace = useRef<MirrorPlace | null>(null);
-  /**
-   * Away at the picker. A REF as well as the state above, because the two are
-   * cleared at different moments: this one the instant we are back (it is
-   * control flow), the state only when the sheet finally closes (it is the prop
-   * that suppresses the reseed, and clearing it while the sheet is open would
-   * wipe the form on the very next render).
-   */
+  /** The add/edit form is away at the point picker: the arrival back must not
+   *  close it. */
   const awayAtPicker = useRef(false);
 
   const startEditing = useCallback((place: MirrorPlace | null) => {
-    // A NEW edit, so the form seeds from scratch: every picker flag off first.
     awayAtPicker.current = false;
-    setResumingEdit(false);
-    setPickedCoords(null);
     setEditing({ place });
   }, []);
 
-  const openPicker = useCallback(
-    (from: { latitude: number; longitude: number } | null) => {
-      // The sheet is a Modal and would cover the map, so it has to go — but the
-      // component stays mounted, which is what makes the form survive.
-      pendingEditPlace.current = editing?.place ?? null;
+  const openPicker = useCallback<OpenPointPicker>(
+    (from, hidePlaceId) => {
       awayAtPicker.current = true;
-      setResumingEdit(true);
-      setEditing(null);
-      onPickPoint(from);
+      onPickPoint(from, hidePlaceId);
     },
-    [editing, onPickPoint],
+    [onPickPoint],
   );
 
   /**
@@ -287,22 +283,65 @@ export function PlacesScreen({
   const [loggingFor, setLoggingFor] = useState<MirrorPlace | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastNonce = useRef(0);
-  const info = useCallback((text: string) => {
-    toastNonce.current += 1;
-    setToast({ text, tone: "done", nonce: toastNonce.current });
-  }, []);
+  const info = useCallback(
+    (text: string, action?: ToastAction, informs?: boolean) => {
+      toastNonce.current += 1;
+      const nonce = toastNonce.current;
+      setToast({ text, tone: "done", action, informs, nonce });
+    },
+    [],
+  );
   const fail = useCallback((text: string) => {
     toastNonce.current += 1;
     setToast({ text, tone: "error", nonce: toastNonce.current });
   }, []);
 
+  const importFlow = useImportFlow({
+    report: useCallback(
+      (text: string, tone: "done" | "error", action?: ToastAction) =>
+        tone === "error" ? fail(text) : info(text, action),
+      [fail, info],
+    ),
+    fromPlaces: true,
+  });
+  const pickImport = importFlow.pick;
+  const importFile = useCallback(async () => {
+    // Parsing a big file takes seconds: say so until the preview or the result
+    // takes over, then take the toast back.
+    const reading: ToastMessage = {
+      text: t`Reading the file…`,
+      tone: "done",
+      informs: true,
+      nonce: Date.now(),
+    };
+    try {
+      const went = await pickImport(() =>
+        toastQueue.publish({
+          owner: readingToastOwner,
+          message: reading,
+          onDismissed: () => {},
+        }),
+      );
+      // Its progress card is on Saved, not here.
+      if (went === "geoPdf") {
+        info(
+          t`Importing the GeoPDF. The Saved tab shows its progress.`,
+          undefined,
+          true,
+        );
+      }
+    } catch (err) {
+      console.error(err);
+      fail(importFailureMessage(err, WAY_IMPORT.failed));
+    } finally {
+      toastQueue.retract(reading);
+    }
+  }, [fail, info, pickImport]);
+
   // Sheets don't outlive the tab (DESIGN.md) — with ONE exception, and it is
-  // the same focus effect because the two must not race: arriving back from the
-  // point picker is not "the user came to this tab", it is the second half of
-  // something they started here. `takePickedPoint` consumes the answer, so a
-  // later ordinary arrival cannot re-apply a coordinate that has since been
-  // typed over, and a CANCELLED pick still restores the form — they went to
-  // look at a map, not to abandon what they had written.
+  // the same focus effect because the two must not race: arriving back from a
+  // picker is not "the user came to this tab", it is the second half of
+  // something they started here.
   const onFocus = useCallback(() => {
     if (awayAtAreaPicker.current) {
       awayAtAreaPicker.current = false;
@@ -318,9 +357,6 @@ export function PlacesScreen({
     }
     if (awayAtPicker.current) {
       awayAtPicker.current = false;
-      const point = takePickedPoint();
-      if (point) setPickedCoords(point);
-      setEditing({ place: pendingEditPlace.current });
       return;
     }
     setSheet(null);
@@ -428,18 +464,18 @@ export function PlacesScreen({
       ))
     )
       return;
-    let failures = 0;
-    for (const place of targets) {
-      try {
-        await deletePlaceLocal(place.id);
-      } catch (err) {
-        console.error(err);
-        failures += 1;
-      }
+    try {
+      await deletePlacesLocal(targets.map((place) => place.id));
+    } catch (err) {
+      // All or none: the selection stays, so Delete can be pressed again.
+      console.error(err);
+      fail(
+        plural(count, "Couldn't delete # place.", "Couldn't delete # places."),
+      );
+      return;
     }
     clearSelection();
-    if (failures === 0) info(placeDeleteDone(count));
-    else fail(t`${failures} of ${count} couldn't be deleted.`);
+    info(placeDeleteDone(count));
   }, [selectedItems, clearSelection, fail, info]);
 
   // Every selectable place is one this user OWNS (`isDeletable` above), so a
@@ -710,18 +746,28 @@ export function PlacesScreen({
                     setSheet("filters");
                   }}
                 />
-                {/* One way in on this client, so a button and no menu. With no
-                  places the empty state carries the one add. */}
+                {/* Two ways in, so two buttons and no menu. With no places the
+                  empty state carries both. */}
                 {places.length > 0 &&
-                  contractSectionKeys(PLACES_ADD, "gps").map((key) => (
-                    <HeroAdd
-                      key={key}
-                      label={PLACES_ADD.copy[key]}
-                      icon={PLACES_ADD_ICON[key]}
-                      compact={compact}
-                      onPress={() => startEditing(null)}
-                    />
-                  ))}
+                  contractSectionKeys(PLACES_ADD, "gps").map((key) =>
+                    key === "add" ? (
+                      <HeroAdd
+                        key={key}
+                        label={PLACES_ADD.copy[key]}
+                        icon={PLACES_ADD_ICON[key]}
+                        compact={compact}
+                        onPress={() => startEditing(null)}
+                      />
+                    ) : (
+                      <IconButton
+                        key={key}
+                        icon={PLACES_ADD_ICON[key]}
+                        accessibilityLabel={PLACES_ADD.copy[key]}
+                        color={theme.textMuted}
+                        onPress={() => void importFile()}
+                      />
+                    ),
+                  )}
               </View>
             }
           >
@@ -851,6 +897,7 @@ export function PlacesScreen({
           <EmptyPanel
             kind={placesEmptyKind({ total: places.length })}
             onAdd={() => startEditing(null)}
+            onImport={() => void importFile()}
             onClear={() => {
               // "Show me everything" — the ONE place the type tab clears too,
               // because the user is looking at nothing and asking why.
@@ -887,6 +934,7 @@ export function PlacesScreen({
         onClose={closeMenu}
         onOpenPlace={onOpenPlace}
         onShowOnMap={onShowOnMap}
+        onNavigateTo={onNavigateTo}
         onLogTrip={setLoggingFor}
         onEdit={startEditing}
         onInfo={info}
@@ -914,6 +962,13 @@ export function PlacesScreen({
           new type's attributes follow in the same sheet. */}
       <BottomSheet
         visible={sheet === "placeTypeForm" || sheet === "typeAttributes"}
+        discard={
+          sheet === "typeAttributes"
+            ? typeAttributes.discard
+            : sheet === "placeTypeForm" && placeTypeForm.dirty
+              ? abandonConfirm("type", true)
+              : null
+        }
         onClose={
           sheet === "typeAttributes"
             ? typeAttributes.onClose
@@ -956,14 +1011,9 @@ export function PlacesScreen({
         visible={editing !== null}
         place={editing?.place ?? null}
         onPickOnMap={openPicker}
-        pickedCoords={pickedCoords}
-        resuming={resumingEdit}
-        onClose={() => {
-          setEditing(null);
-          // The round trip is over: the next open seeds from scratch again.
-          setResumingEdit(false);
-          setPickedCoords(null);
-        }}
+        mapView={mapViewNow()}
+        onDrawRoute={onDrawRoute}
+        onClose={() => setEditing(null)}
         onSaved={info}
       />
 
@@ -982,6 +1032,8 @@ export function PlacesScreen({
         onClose={() => setLoggingFor(null)}
         onSaved={info}
       />
+
+      {importFlow.sheet}
 
       <Toast message={toast} onDismissed={() => setToast(null)} />
     </View>
@@ -1088,14 +1140,16 @@ const PlaceRow = memo(function PlaceRow({
 function EmptyPanel({
   kind,
   onAdd,
+  onImport,
   onClear,
 }: {
   kind: PlacesEmptyKind;
   onAdd: () => void;
+  onImport: () => void;
   onClear: () => void;
 }) {
-  // Without an account there is no web list to import from and nothing will
-  // ever sync — promising both would be the first thing a new guest reads.
+  // A guest imports a file on the phone as anyone does, but nothing of theirs
+  // ever syncs: promising that would be the first thing a new guest reads.
   const guest = useAccountState().accountState === "guest";
   const state = placesEmptyState(kind, { platform: "gps", guest });
   return (
@@ -1114,6 +1168,16 @@ function EmptyPanel({
               label: PLACES_ADD.copy.add,
               icon: PLACES_ADD_ICON.add,
               onPress: onAdd,
+            }
+      }
+      secondary={
+        state.action === "clear"
+          ? undefined
+          : {
+              label: PLACES_ADD.copy.importFile,
+              icon: PLACES_ADD_ICON.importFile,
+              variant: "outlineAccent",
+              onPress: onImport,
             }
       }
     />

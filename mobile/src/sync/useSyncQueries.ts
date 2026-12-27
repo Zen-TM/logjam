@@ -9,7 +9,7 @@ import {
   countMediaByLinkedId,
   countOutgoingSharesByPlace,
   incomingShareOwnerByPlace,
-  listPlaceTrackMedia,
+  listLinkedTrackMedia,
   listMediaForLinked,
   listMirrorPlaces,
   listMirrorPlaceTypes,
@@ -163,15 +163,16 @@ export function useMirrorRoutes(): MirrorQueryState<MirrorRoute[]> {
 }
 
 /**
- * Every place route attachment on this account, for the map's "Place routes"
- * layer. Mirror-backed, so it works with no signal.
+ * Every route file attached to this account's places or trips, for the map's
+ * two route layers. Mirror-backed, so it works with no signal.
  */
-export function useMirrorPlaceTracks(
+export function useMirrorLinkedTracks(
+  linkedType: "place" | "tripLog",
   trackMimeTypes: readonly string[],
 ): MirrorQueryState<MirrorMedia[]> {
   const read = useCallback(
-    () => listPlaceTrackMedia(trackMimeTypes),
-    [trackMimeTypes],
+    () => listLinkedTrackMedia(linkedType, trackMimeTypes),
+    [linkedType, trackMimeTypes],
   );
   return useMirrorQuery(read);
 }

@@ -5,32 +5,57 @@ import {
   customFieldDisplayLabel,
   ITEM_ATTR,
   itemElevationLabel,
-  LATITUDE_RANGE,
-  LONGITUDE_RANGE,
+  PLACE_FORM,
+  positionText,
+  positionWords,
+  t,
   TRIP_PLAN_PAGE,
   type ItemWords,
+  type LonLatBox,
   type TripLogCustomFieldDef,
 } from "@logjam/shared";
-import { NumberField, SectionHeader, TextArea, TextField } from "../../ui";
+import {
+  Button,
+  FieldBeside,
+  NumberField,
+  PositionField,
+  SectionHeader,
+  TextArea,
+  TextField,
+} from "../../ui";
 import CustomFieldInput from "../dialogs/CustomFieldInput";
 import classes from "./plans.module.css";
 
 const copy = TRIP_PLAN_PAGE.copy;
-const LATITUDE = { min: LATITUDE_RANGE.min, max: LATITUDE_RANGE.max };
-const LONGITUDE = { min: LONGITUDE_RANGE.min, max: LONGITUDE_RANGE.max };
 
+/** The map's pick-a-point flow. The form hides while `picking`. */
+export type PointPick = {
+  onPickPoint: (
+    onPicked: (latitude: number, longitude: number) => void,
+  ) => void;
+  picking: boolean;
+};
 export default function PlanPlaceFields({
   values,
   defs,
   asked,
   set,
+  reference,
+  onPickPoint,
+  busy,
   theirsHint = () => undefined,
 }: {
   values: ItemWords;
+  /** Where a short grid reference in the position reads: the point the form
+   *  opened with. */
+  reference: LonLatBox | null;
   defs: TripLogCustomFieldDef[];
   /** A Save was tried: show what is wrong. */
   asked: boolean;
   set: (next: Record<string, string>) => void;
+  onPickPoint: PointPick["onPickPoint"];
+  /** A Save is in flight: it closes the form, so no pick may start. */
+  busy: boolean;
   /** The plan's words under a field someone else changed, if any. */
   theirsHint?: (field: string) => string | undefined;
 }) {
@@ -42,27 +67,32 @@ export default function PlanPlaceFields({
         onChange={(event) => set({ altNames: event.target.value })}
         hint={theirsHint("altNames") ?? copy.itemAlsoKnownAsHint}
       />
-      <div className={classes.pair}>
-        <NumberField
-          label={copy.itemLatitude}
+      <div className={classes.position}>
+        <PositionField
+          className={classes.grow}
           required
-          value={values.latitude}
-          onChange={(latitude) => set({ latitude })}
-          coordinate={{ axis: "latitude", onPair: set }}
-          constraints={LATITUDE}
+          value={values.position}
+          onChange={(text) => set(positionWords(text, reference))}
+          reference={reference}
           showError={asked}
-          hint={theirsHint("latitude")}
+          hint={theirsHint("position")}
         />
-        <NumberField
-          label={copy.itemLongitude}
-          required
-          value={values.longitude}
-          onChange={(longitude) => set({ longitude })}
-          coordinate={{ axis: "longitude", onPair: set }}
-          constraints={LONGITUDE}
-          showError={asked}
-          hint={theirsHint("longitude")}
-        />
+        <FieldBeside>
+          <Button
+            icon="place"
+            disabled={busy}
+            disabledReason={t`Saving…`}
+            onClick={() =>
+              onPickPoint((latitude, longitude) =>
+                set(
+                  positionWords(positionText(latitude, longitude), reference),
+                ),
+              )
+            }
+          >
+            {PLACE_FORM.copy.selectOnMap}
+          </Button>
+        </FieldBeside>
       </div>
       <NumberField
         label={itemElevationLabel()}

@@ -140,8 +140,11 @@ receives.**
   read-only role, or keeping that layer out of the exported cache. A later
   client-side reader means writing our own decoder.
 - **Neutral:** the bucket's 7 days limit past rain to a week; ERA5 runs 5
-  days behind, so no reanalysis covers the last 72 hours either. Each build
-  reads about 270 MB from the bucket, four times a day.
+  days behind, so it covers none of the last 72 hours either. Open-Meteo's
+  archive does reach today, at a point (its best match fills ERA5's last days
+  with ECMWF's own analyses), but serves no grid this layer could draw
+  (updated 2026-12-24). Each build reads about 270 MB from the bucket, four
+  times a day.
 
 ## Alternatives considered
 

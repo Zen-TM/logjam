@@ -24,13 +24,23 @@ import {
   type PlanFile,
 } from "./planFiles";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
+import { onMirrorChanged } from "../sync/syncDb";
 import { planBbox, planMapSaved } from "./planMap";
 import { planForUrls, type CachedPlan } from "./plansCache";
 
-/** Which files of the plan are not on the phone, read again as a run ends;
- *  null until read. */
+/** Moves when the cache says something changed: a file opened or saved on its
+ *  own has landed on the phone (`planFileOnPhone`). */
+function useFilesMoved(): number {
+  const [moved, setMoved] = useState(0);
+  useEffect(() => onMirrorChanged(() => setMoved((n) => n + 1)), []);
+  return moved;
+}
+
+/** Which files of the plan are not on the phone, read again as a run ends or
+ *  a file lands; null until read. */
 function useMissingFiles(plan: CachedPlan["plan"], running: boolean) {
   const [missing, setMissing] = useState<PlanFile[] | null>(null);
+  const moved = useFilesMoved();
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -40,7 +50,7 @@ function useMissingFiles(plan: CachedPlan["plan"], running: boolean) {
     return () => {
       cancelled = true;
     };
-  }, [plan, running]);
+  }, [plan, running, moved]);
   return missing;
 }
 
@@ -51,7 +61,7 @@ export function PlanDownload({ cached }: { cached: CachedPlan }) {
   const { plan } = cached;
   const progress = usePlanDownload(plan.id);
   const missing = useMissingFiles(plan, progress !== null);
-  const { artifacts } = useMapArtifacts();
+  const { drawnArtifacts } = useMapArtifacts();
 
   if (progress)
     return (
@@ -70,7 +80,7 @@ export function PlanDownload({ cached }: { cached: CachedPlan }) {
     );
   if (!missing || !cached.downloadedAt || missing.length > 0) return null;
   const bbox = planBbox(plan);
-  const mapSaved = bbox !== null && planMapSaved(bbox, artifacts);
+  const mapSaved = bbox !== null && planMapSaved(bbox, drawnArtifacts);
   return (
     // Beside "Updated …" in the hero (a downloaded plan keeps itself current,
     // so the stamp's own age says nothing more).
@@ -110,13 +120,13 @@ export function PlanDownloadRows({
   const { plan } = cached;
   const running = usePlanDownload(plan.id) !== null;
   const missing = useMissingFiles(plan, running);
-  const { artifacts } = useMapArtifacts();
+  const { drawnArtifacts } = useMapArtifacts();
   if (running || missing === null) return null;
   const reason = online ? undefined : unavailableReasonText("needs-connection");
 
   if (cached.downloadedAt && missing.length === 0) {
     const bbox = planBbox(plan);
-    if (!bbox || planMapSaved(bbox, artifacts)) return null;
+    if (!bbox || planMapSaved(bbox, drawnArtifacts)) return null;
     return (
       <Row
         icon="map"
@@ -151,12 +161,13 @@ export function PlanDownloadRows({
 }
 
 /** Which of these files of a plan are on the phone, read again as a download
- *  ends. `files` is memoised by the caller. */
+ *  ends or a file lands. `files` is memoised by the caller. */
 export function usePlanFilesOnPhone(
   planId: string,
   files: readonly PlanFile[],
 ): ReadonlySet<string> {
   const running = usePlanDownload(planId) !== null;
+  const moved = useFilesMoved();
   const [onPhone, setOnPhone] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     let cancelled = false;
@@ -174,7 +185,7 @@ export function usePlanFilesOnPhone(
     return () => {
       cancelled = true;
     };
-  }, [planId, files, running]);
+  }, [planId, files, running, moved]);
   return onPhone;
 }
 

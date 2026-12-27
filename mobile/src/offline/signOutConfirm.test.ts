@@ -19,13 +19,11 @@ const none: SignOutCounts = {
 };
 
 describe("signOutConfirm", () => {
-  // Nothing on the phone that the account lacks: a confirm would only be a
-  // speed bump.
-  it("asks nothing when there is nothing to lose", () => {
-    expect(signOutConfirm(none, true)).toBeNull();
-    expect(
-      signOutConfirm({ ...none, regionBytes: 5_000_000 }, true),
-    ).toBeNull();
+  // Mutation: return null from signOutConfirm when there are no lines.
+  it("asks even with nothing to lose, saying sign-in needs a connection", () => {
+    const body = signOutConfirmBody(signOutConfirm(none, true));
+    expect(body).toMatch(/needs an internet connection\.$/);
+    expect(body).not.toMatch(/removes from this phone/);
   });
 
   it("says what goes and what stays, one line per kind that has something", () => {
@@ -50,51 +48,51 @@ describe("signOutConfirm", () => {
         "1 imported GeoPDF. An imported file can only come back from the original file.",
         "4 sharpened areas",
       ],
-      keeps: "Your synced places and trips stay in your account.",
+      keeps:
+        "Your synced places and trips stay in your account. To see them on this phone again, you need to sign in, which needs an internet connection.",
       canSyncFirst: false,
     });
   });
 
   it("leaves out a kind with nothing in it", () => {
     const confirm = signOutConfirm({ ...none, topos: 1 }, true);
-    expect(confirm?.lines).toEqual(["1 sharpened area"]);
+    expect(confirm.lines).toEqual(["1 sharpened area"]);
   });
 
   it("says a single change is lost in the singular", () => {
-    expect(signOutConfirm({ ...none, unsynced: 1 }, false)?.lines).toEqual([
+    expect(signOutConfirm({ ...none, unsynced: 1 }, false).lines).toEqual([
       "1 change not yet synced. It is lost for good.",
     ]);
   });
 
   it("offers Sync first only with unsynced changes and a connection", () => {
-    expect(signOutConfirm({ ...none, unsynced: 2 }, true)?.canSyncFirst).toBe(
+    expect(signOutConfirm({ ...none, unsynced: 2 }, true).canSyncFirst).toBe(
       true,
     );
-    expect(signOutConfirm({ ...none, unsynced: 2 }, false)?.canSyncFirst).toBe(
+    expect(signOutConfirm({ ...none, unsynced: 2 }, false).canSyncFirst).toBe(
       false,
     );
     // Regions are not synced work: syncing cannot save them.
-    expect(signOutConfirm({ ...none, regions: 1 }, true)?.canSyncFirst).toBe(
+    expect(signOutConfirm({ ...none, regions: 1 }, true).canSyncFirst).toBe(
       false,
     );
   });
 
-  // Guard: drop the `everywhere` term from the null check in signOutConfirm and
-  // the first assertion goes red; drop the note from the body and the second does.
+  // Mutation: drop the note from signOutConfirmBody.
   it("asks about the other sessions even with nothing on the phone to lose", () => {
-    const confirm = signOutConfirm(none, true, true)!;
+    const confirm = signOutConfirm(none, true, true);
     expect(confirm.title).toBe("Sign out everywhere?");
     expect(signOutConfirmBody(confirm)).toBe(
       [
         "Every other phone and browser signed in to your account is signed out too.",
         "",
-        "Your synced places and trips stay in your account.",
+        "Your synced places and trips stay in your account. To see them on this phone again, you need to sign in, which needs an internet connection.",
       ].join("\n"),
     );
   });
 
   it("puts the other sessions first, then what this phone loses, in one confirm", () => {
-    const confirm = signOutConfirm({ ...none, topos: 1 }, true, true)!;
+    const confirm = signOutConfirm({ ...none, topos: 1 }, true, true);
     const body = signOutConfirmBody(confirm).split("\n");
     expect(body[0]).toMatch(/^Every other phone and browser/);
     expect(body).toContain("• 1 sharpened area");
@@ -114,7 +112,7 @@ describe("signOutConfirm", () => {
         topos: 2,
       },
       true,
-    )!;
+    );
     const body = signOutConfirmBody(confirm);
     expect(
       [confirm.title, confirm.intro, ...confirm.lines, confirm.keeps].flatMap(

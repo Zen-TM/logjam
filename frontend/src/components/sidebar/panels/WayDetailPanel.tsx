@@ -30,13 +30,9 @@ import {
   formatHeight,
   formatHeightRange,
   routeLengthM,
-  exportFilename,
+  recordedFileLabel,
   mediaDisplayName,
-  routeToGpx,
-  routeToKml,
   trackColorName,
-  GPX_MIME_TYPE,
-  KML_MIME_TYPE,
   TRACK_COLORS,
   TRACK_PROFILE_COPY,
   type StandaloneFile,
@@ -49,6 +45,7 @@ import {
 } from "@logjam/shared";
 import {
   copyRoute,
+  deleteMedia,
   deleteRoute,
   getMediaDownloadUrls,
   updateRoute,
@@ -88,9 +85,11 @@ import {
   type Stat,
 } from "../../../ui";
 import type { TripLogTrack } from "../../dialogs/TripLogDialog";
+import { downloadWayFile, exportRouteFile } from "./downloadWayFile";
 import {
   WAY_VERB_ICON,
   wayProperties,
+  waysDeleteConfirm,
   wayVerbs,
   type WayVerbId,
 } from "./wayActions";
@@ -98,16 +97,6 @@ import { useShowOnMap } from "../showOnMap";
 import type { WayItem } from "./waysModel";
 import TrackProfiles from "./TrackProfiles";
 import classes from "./WayDetailPanel.module.css";
-
-/** Export is made in the browser, from the route's geometry already here. */
-function downloadText(filename: string, text: string, mimeType: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
 
 export default function WayDetailPanel({
   way,
@@ -124,10 +113,10 @@ export default function WayDetailPanel({
   backLabel = t`Back to Ways`,
   onEdit,
   onCopied,
+  onRenaming,
   onChanged,
   onOpenPlace,
   onLogTrip,
-  onDeleteFile,
   routeHover,
 }: {
   /** The row this page was opened from — the one description every kind has. */
@@ -164,12 +153,13 @@ export default function WayDetailPanel({
    *  half of "save it and remove the share" and the two halves must not be
    *  able to drift apart. */
   onCopied: (copy: TRoute) => void;
+  /** The new name is being written: show it now, not after the refetch. */
+  onRenaming: (name: string) => void;
   onChanged: () => void;
   onOpenPlace: (placeId: string) => void;
   /** Open the trip form with this track in it. The form is App's, as the
    *  place pages' is theirs: a dialog over the map, not part of this page. */
   onLogTrip: (track: TripLogTrack) => void;
-  onDeleteFile: (file: StandaloneFile) => Promise<void>;
   /** Where along a route the elevation cursor sits, so the map marks it. A
    *  channel rather than a callback into App state: it changes many times a
    *  second (`map/routeHover.ts`). */
@@ -243,6 +233,8 @@ export default function WayDetailPanel({
     recordedMs:
       trackFile.origin === "track" ? trackFile.metadata.durationMs : null,
   };
+
+  const recorded = trackFile ? recordedFileLabel(trackFile) : null;
 
   const owned = !way.shared;
   // WHICH PLACE, from the live row rather than from `way`.
@@ -339,14 +331,7 @@ export default function WayDetailPanel({
 
   // ── Verbs ─────────────────────────────────────────────────────────────
   const exportRoute = (format: "gpx" | "kml") => {
-    if (!route) return;
-    downloadText(
-      exportFilename(route.name, format),
-      format === "gpx"
-        ? routeToGpx(route.name, route.points)
-        : routeToKml(route.name, route.points),
-      format === "gpx" ? GPX_MIME_TYPE : KML_MIME_TYPE,
-    );
+    if (route) exportRouteFile(route, format);
   };
 
   /**
@@ -374,28 +359,15 @@ export default function WayDetailPanel({
     }, t`Couldn't save that route to your Ways.`);
   };
 
-  /**
-   * Hand back the file the user brought or recorded, byte for byte.
-   *
-   * An anchor rather than `window.open`: the URL is minted asynchronously, so
-   * by the time it arrives the click is no longer a user gesture and a popup
-   * would be blocked. A cross-origin `download` attribute is ignored by the
-   * browser, but a GPX or KML is not something it can render, so following the
-   * link saves it — which is the whole of what this verb promises.
-   */
+  /** Hand back the file the user brought or recorded, byte for byte. */
   const handleDownload = () => {
-    if (!file) return;
     setBusy(true);
     void (async () => {
       try {
-        const { items } = await getMediaDownloadUrls([file.id]);
-        const url = items[0]?.displayUrl;
-        if (!url) throw new Error("The file could not be fetched.");
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = mediaDisplayName(file);
-        anchor.rel = "noopener";
-        anchor.click();
+        await downloadWayFile(
+          way.id,
+          trackFile ? mediaDisplayName(trackFile) : way.title,
+        );
       } catch (err) {
         console.error(err);
         toast.error(messageFromError(err, t`Couldn't download that file.`));
@@ -556,19 +528,20 @@ export default function WayDetailPanel({
   };
 
   const handleDelete = () => {
-    if (route) {
+    // By kind and id: `route` is null until the list has it.
+    if (way.kind === "route") {
       void run(async () => {
-        await deleteRoute(route.id);
+        await deleteRoute(way.id);
         onBack();
       }, t`Couldn't delete the route.`);
       return;
     }
-    if (file) {
-      setBusy(true);
-      void onDeleteFile(file)
-        .then(() => onBack())
-        .finally(() => setBusy(false));
-    }
+    // By the way's own id: a file uploaded in a place's form is no standalone
+    // file, so `file` is null for it.
+    void run(async () => {
+      await deleteMedia(way.id);
+      onBack();
+    }, t`Couldn't delete that file.`);
   };
 
   return (
@@ -601,6 +574,8 @@ export default function WayDetailPanel({
           (`e2e/a11y.spec.ts`, "a recording's page"). */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region is the case the rule's own docs exempt */}
       <div className={classes.body} tabIndex={0}>
+        {recorded && <p className={classes.note}>{recorded}</p>}
+
         {/* A file's page hands its figures to `TrackProfiles`, which lists
             them among the ones it reads from the file. */}
         {!trackSource && stats.length > 0 && (
@@ -783,11 +758,19 @@ export default function WayDetailPanel({
           busy={busy}
           onSave={(name) => {
             setRenaming(false);
+            const previous = route ? route.name : mediaDisplayName(file!);
+            onRenaming(name);
             void run(
               () =>
-                route
+                (route
                   ? updateRoute(route.id, { name })
-                  : renameMedia(file!.id, name),
+                  : renameMedia(file!.id, name)
+                ).catch((err: unknown) => {
+                  // Both: offline, the refetch fails too and keeps the rows.
+                  onRenaming(previous);
+                  onChanged();
+                  throw err;
+                }),
               route
                 ? t`Couldn't rename that route.`
                 : t`Couldn't rename that file.`,
@@ -849,12 +832,21 @@ export default function WayDetailPanel({
 
       <ConfirmDialog
         open={confirmDelete}
-        copy={{
-          confirmTitle: t`Delete ${way.title}?`,
-          confirmBody: t`It is removed from your account, so it goes from Logjam GPS and your other devices too. This can't be undone.`,
-          confirmLabel: t`Delete`,
-          tone: "destructive",
-        }}
+        copy={waysDeleteConfirm(
+          [way],
+          // The live row's place only: `way.placeId` outlives an unlink.
+          [...ownedPlaces, ...sharedPlaces]
+            .filter(
+              (place) =>
+                place.id ===
+                (route
+                  ? route.placeId
+                  : file
+                    ? file.linkedPlaceId
+                    : placeTrack?.placeId),
+            )
+            .map((place) => place.name),
+        )}
         busy={busy}
         onConfirm={() => {
           setConfirmDelete(false);

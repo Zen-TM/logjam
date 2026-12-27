@@ -20,19 +20,20 @@ import {
   Icon,
   ErrorBanner,
   FieldBeside,
+  PositionField,
 } from "../../ui";
 import {
   abandonConfirm,
+  matchCandidatesOfType,
   matchPlace,
   matchTripPlace,
-  haversineMeters,
-  defaultsToMergeOnImport,
   defaultPlaceMergePolicy,
   mergeableFieldsForDefs,
   defsForType,
   listedAttributeDefs,
   SYSTEM_PLACE_TYPE_IDS,
   type MatchCandidate,
+  type PlannedPlace,
   type PlaceMergePolicy,
   type MergeableField,
   type TripLogCustomFieldDef,
@@ -40,12 +41,15 @@ import {
   type ScopedCustomFieldDef,
   plural,
   t,
+  WAY_IMPORT,
 } from "@logjam/shared";
 import {
-  coordinateEntry,
+  positionText,
+  readPosition,
+  type LonLatBox,
   CUSTOM_FIELD_TYPES,
   makeCustomFieldKey,
-  WAY_IMPORT,
+  PLACES_ADD,
 } from "@logjam/shared";
 import type {
   TPlace,
@@ -82,10 +86,17 @@ import {
   type DateFormat,
 } from "../../csvImport/detectDateFormat";
 import {
+  matchPlaceRows,
+  placeRowKey,
+  resolvePlaceRows,
+  waypointRows,
+  type PlaceRowMatches,
+} from "../../csvImport/matchPlaceRows";
+import {
   dateSamples,
+  formatPlaceRowErrors,
   NO_PLACE_ROWS_ERROR,
   NO_TRIP_ROWS_ERROR,
-  placeRowDecision,
   preparePlaceRows,
   prepareTripRows,
   skippedRowLine,
@@ -106,7 +117,9 @@ import ImportResultSummary, {
   type HeadlineCount,
   type DetailSection,
 } from "./ImportResultSummary";
+import { isWayFile, WAY_IMPORT_ACCEPT } from "../sidebar/panels/wayImport";
 import classes from "./UnifiedImportDialog.module.css";
+import { discardUploads } from "./discardUploads";
 import { undoToastMessage } from "./undoToastMessage";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -125,7 +138,7 @@ type LoadedFile = {
 
 // A unique unmatched/ambiguous place name surfaced for review, plus the inline
 // create-place coords the user fills in when they pick "Create".
-type CreateForm = { name: string; latitude: string; longitude: string };
+type CreateForm = { name: string; position: string };
 
 // What the user decided for each surfaced trip-place name. Mirrors ReviewItem
 // decision kinds; `create` additionally requires a filled CreateForm.
@@ -226,6 +239,7 @@ function UnifiedImportDialog({
   open,
   onClose,
   onBack,
+  onWayFile,
   places,
   customFieldDefs,
   onCustomFieldDefsChange,
@@ -235,6 +249,9 @@ function UnifiedImportDialog({
   onRefetchPlaces,
   onRefetchTripLogs,
   onPickCoords,
+  mapView = null,
+  waypoints = null,
+  onWaysRemoved,
 }: {
   open: boolean;
   onClose: () => void;
@@ -242,6 +259,9 @@ function UnifiedImportDialog({
   // Back button and the title-bar close return to the welcome hub instead of
   // dropping the user into an empty app.
   onBack?: () => void;
+  /** A GPX, KML, KMZ or GeoJSON file was given: not for this dialog to read.
+   *  False when it was not taken, because another one is still importing. */
+  onWayFile: (file: File) => boolean;
   places: TPlace[];
   customFieldDefs: ScopedCustomFieldDef[];
   onCustomFieldDefsChange: (defs: ScopedCustomFieldDef[]) => void;
@@ -253,6 +273,19 @@ function UnifiedImportDialog({
   onRefetchPlaces: () => void;
   onRefetchTripLogs: () => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
+  /** What the map shows now, where a grid reference with no zone is read in a
+   *  new place's coordinates. */
+  mapView?: LonLatBox | null;
+  /** A file's waypoints, sent here from the import preview: there is no file to
+   *  map, so it opens at the review (or imports at once when nothing needs one). */
+  waypoints?: {
+    places: PlannedPlace[];
+    placeTypeId: string;
+    /** The Ways the same import saved: Undo takes them away with the places. */
+    wayIds: string[];
+  } | null;
+  /** Called once Undo has deleted those Ways. */
+  onWaysRemoved?: () => void;
 }) {
   const isMobile = useIsMobile();
   const toast = useToast();
@@ -268,7 +301,16 @@ function UnifiedImportDialog({
   const [importing, setImporting] = useState(false);
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
   const [undoing, setUndoing] = useState(false);
+  // The Ways a waypoint import saved and Undo has yet to delete, and whether its
+  // places are already undone, so a retry does only what is left.
+  const [remainingWayIds, setRemainingWayIds] = useState<string[]>([]);
+  const placesUndone = useRef<Awaited<ReturnType<typeof undoImport>> | null>(
+    null,
+  );
+  const waysUndone = useRef(0);
   const [error, setError] = useState<string | null>(null);
+  // A combined import saves its places before the trips are reviewed.
+  const [placesSaved, setPlacesSaved] = useState(false);
 
   // Step 1 (map) state
   const [dragging, setDragging] = useState(false);
@@ -394,6 +436,32 @@ function UnifiedImportDialog({
       ...(user?.uiPreferences?.importMergePolicy ?? {}),
     };
   }
+  const startWaypoints = useEffectEvent(() => {
+    if (!waypoints) return;
+    setImportPlaceTypeId(waypoints.placeTypeId);
+    setRemainingWayIds(waypoints.wayIds);
+    const rows = waypointRows(
+      waypoints.places,
+      defsForType(placeCustomFieldDefs, waypoints.placeTypeId),
+    );
+    const matches = startPlaceStage(
+      { rows, warnings: [], skippedRows: [], droppedRows: 0 },
+      waypoints.placeTypeId,
+    );
+    if (Object.keys(matches.options).length > 0) {
+      setStep("review");
+      return;
+    }
+    // The preview already asked; nothing needs a decision, so none is asked.
+    setStep("confirm");
+    // Nothing from an earlier import carries over: this one is only its points.
+    void importPlaces(rows, matches, waypoints.placeTypeId, undefined, {
+      chainTrips: false,
+      droppedRows: 0,
+      warnings: [],
+      skippedRows: [],
+    });
+  });
   // Opening reads the user as it is then; the user is not a trigger.
   const seedMergePolicy = useEffectEvent(() =>
     setMergePolicy(storedMergePolicy(currentUser)),
@@ -438,7 +506,11 @@ function UnifiedImportDialog({
       return;
     }
     batchIdRef.current = null;
+    placesUndone.current = null;
+    waysUndone.current = 0;
+    setRemainingWayIds([]);
     setStep("map");
+    setPlacesSaved(false);
     setShowingMergeSettings(false);
     setConfirmingUndo(false);
     setImporting(false);
@@ -470,6 +542,7 @@ function UnifiedImportDialog({
       autoMergeId: {},
     });
     seedMergePolicy();
+    startWaypoints();
   }, [open]);
 
   const noPlacesYet = places.length === 0;
@@ -506,26 +579,31 @@ function UnifiedImportDialog({
   function handleDrop(e: React.DragEvent<HTMLElement>) {
     e.preventDefault();
     setDragging(false);
-    for (const file of Array.from(e.dataTransfer.files)) {
-      void loadFile(file);
-    }
+    void takeFiles(Array.from(e.dataTransfer.files));
   }
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files ? Array.from(e.target.files) : [];
-    for (const file of files) {
-      await loadFile(file);
-    }
     e.target.value = "";
+    await takeFiles(files);
+  }
+
+  /** A CSV is read here; a file of lines and points goes to the Ways import,
+   *  which takes one at a time. */
+  async function takeFiles(files: File[]) {
+    const wayFile = files.find(isWayFile);
+    if (!wayFile) {
+      for (const file of files) await loadFile(file);
+    } else if (files.length > 1 || placeFile || tripFile) {
+      setError(
+        t`Import a GPX, KML, KMZ or GeoJSON file on its own, apart from any CSV or other file.`,
+      );
+    } else if (!onWayFile(wayFile)) {
+      setError(WAY_IMPORT.running);
+    }
   }
 
   async function loadFile(file: File) {
     setError(null);
-    if (/\.(gpx|kml|kmz|geojson)$/i.test(file.name)) {
-      setError(
-        t`"${file.name}" isn't a CSV. This importer reads CSV files of places and trips. To add a GPX, KML or GeoJSON file, open Ways and choose Add, then “${WAY_IMPORT.menu}”.`,
-      );
-      return;
-    }
     // PapaParse reads the whole file into memory with no streaming — an
     // accidentally-picked huge file (a photo mis-selected as CSV, an export of
     // something else entirely) would otherwise freeze the tab before any of
@@ -778,11 +856,7 @@ function UnifiedImportDialog({
         decisions[key] = result.best
           ? { kind: "link", id: result.best.candidate.id }
           : { kind: "noPlace" };
-        createForms[key] = {
-          name: row.sourcePlaceName,
-          latitude: "",
-          longitude: "",
-        };
+        createForms[key] = { name: row.sourcePlaceName, position: "" };
       }
     }
     setActiveKind("triplog");
@@ -802,6 +876,31 @@ function UnifiedImportDialog({
     return true;
   }
 
+  // Match place rows against the user's places of the type they land in, and
+  // keep what the review and the import read. Returns what matched, so a caller
+  // that skips the review can import it.
+  function startPlaceStage(
+    prepared: {
+      rows: PreparedPlaceRow[];
+      warnings: string[];
+      skippedRows: SkippedRow[];
+      droppedRows: number;
+    },
+    placeTypeId: string,
+  ): PlaceRowMatches {
+    setPlaceWarnings(prepared.warnings);
+    setPlaceSkipped(prepared.skippedRows);
+    setPlaceDroppedRows(prepared.droppedRows);
+    const matches = matchPlaceRows(
+      prepared.rows,
+      matchCandidatesOfType(places, placeTypeId).map(toMatchCandidate),
+    );
+    setActiveKind("place");
+    setPreparedPlaceRows(prepared.rows);
+    setReviewState({ ...matches, createForms: {} });
+    return matches;
+  }
+
   function handleMapNext() {
     if (!canProceedFromMap) {
       setError(
@@ -812,87 +911,21 @@ function UnifiedImportDialog({
       return;
     }
     setError(null);
-    const candidates = places.map(toMatchCandidate);
 
     // Process the place file first so trips can match the just-imported places.
     if (placeFile && placeMapValid) {
-      const { rows, warnings, skippedRows, droppedRows } = buildPlaceRows();
-      if (rows.length === 0) {
+      const prepared = buildPlaceRows();
+      if (prepared.rows.length === 0) {
         setError(NO_PLACE_ROWS_ERROR);
         return;
       }
-      setPlaceWarnings(warnings);
-      setPlaceSkipped(skippedRows);
-      setPlaceDroppedRows(droppedRows);
-      // Place files: auto-create on `none`; surface only the ambiguous middle.
-      const decisions: Record<string, ReviewDecision> = {};
-      const options: Record<string, MatchCandidate[]> = {};
-      const distances: Record<string, (number | null)[]> = {};
-      const bestGuessId: Record<string, string | null> = {};
-      const displayName: Record<string, string> = {};
-      const autoMergeId: Record<string, string> = {};
-      const surfaced = new Set<string>();
-      for (const row of rows) {
-        const key = row.sourceName.toLowerCase();
-        if (key in decisions || key in autoMergeId) continue;
-        displayName[key] = row.sourceName;
-        const result = matchPlace(
-          {
-            name: row.sourceName,
-            altNames: row.input.altNames,
-            latitude: row.input.latitude,
-            longitude: row.input.longitude,
-          },
-          candidates,
-        );
-        const decision = placeRowDecision(result);
-        if (decision === "merge" && result.best) {
-          autoMergeId[key] = result.best.candidate.id;
-        } else if (decision === "create") {
-          decisions[key] = { kind: "create" };
-        } else {
-          surfaced.add(key);
-          options[key] = result.candidates.map((c) => c.candidate);
-          // matchPlace reports Infinity for candidates beyond its coarse bbox
-          // (a matching-logic guard, not a real distance). For display, compute
-          // the true great-circle distance from the row's coords so every
-          // suggestion shows how far away it is.
-          distances[key] = result.candidates.map((c) =>
-            haversineMeters(
-              row.input.latitude,
-              row.input.longitude,
-              c.candidate.latitude,
-              c.candidate.longitude,
-            ),
-          );
-          bestGuessId[key] = result.best?.candidate.id ?? null;
-          // The guess is still offered (and still badged "best guess"), but only
-          // a match the coords corroborate arrives pre-selected — merging is the
-          // destructive direction, so a distant guess must not be accepted by
-          // default. See defaultsToMergeOnImport / MERGE_DEFAULT_DIST_M.
-          decisions[key] =
-            result.best && defaultsToMergeOnImport(result.best)
-              ? { kind: "link", id: result.best.candidate.id }
-              : { kind: "create" };
-        }
-      }
-      setActiveKind("place");
-      setPreparedPlaceRows(rows);
-      setReviewState({
-        decisions,
-        createForms: {},
-        options,
-        distances,
-        bestGuessId,
-        displayName,
-        autoMergeId,
-      });
-      setStep(surfaced.size > 0 ? "review" : "confirm");
+      const matches = startPlaceStage(prepared, importPlaceTypeId);
+      setStep(Object.keys(matches.options).length > 0 ? "review" : "confirm");
       return;
     }
 
     if (tripFile && tripMapValid) {
-      startTripStage(candidates);
+      startTripStage(places.map(toMatchCandidate));
       return;
     }
   }
@@ -911,9 +944,8 @@ function UnifiedImportDialog({
   const autoResolvedCount = useMemo(() => {
     const surfaced = new Set(surfacedKeys);
     if (activeKind === "place") {
-      return preparedPlaceRows.filter(
-        (r) => !surfaced.has(r.sourceName.toLowerCase()),
-      ).length;
+      return preparedPlaceRows.filter((r) => !surfaced.has(placeRowKey(r)))
+        .length;
     }
     if (activeKind === "triplog") {
       return preparedTripRows.filter(
@@ -977,11 +1009,7 @@ function UnifiedImportDialog({
       createForms: {
         ...prev.createForms,
         [key]: {
-          ...(prev.createForms[key] ?? {
-            name: key,
-            latitude: "",
-            longitude: "",
-          }),
+          ...(prev.createForms[key] ?? { name: key, position: "" }),
           ...patch,
         },
       },
@@ -993,82 +1021,79 @@ function UnifiedImportDialog({
     pickingForRef.current = key;
     pickScrollRef.current = contentRef.current?.scrollTop ?? 0;
     onPickCoords((lat, lng) => {
-      updateCreateForm(key, {
-        latitude: lat.toFixed(6),
-        longitude: lng.toFixed(6),
-      });
+      updateCreateForm(key, { position: positionText(lat, lng) });
       pickingForRef.current = null;
     });
   }
+
+  // The point a new place's Position text reads as, or null.
+  const createPoint = (f: CreateForm) => {
+    const read = readPosition(f.position, mapView);
+    return "error" in read ? null : read;
+  };
 
   // All surfaced trip "create" decisions must have valid coords before confirm.
   const reviewValid = useMemo(() => {
     if (activeKind !== "triplog") return true;
     return tripCreateKeys.every((key) => {
       const f = reviewState.createForms[key];
-      return (
-        f &&
-        f.name.trim() &&
-        f.latitude.trim() !== "" &&
-        f.longitude.trim() !== "" &&
-        !isNaN(Number(f.latitude)) &&
-        !isNaN(Number(f.longitude))
-      );
+      return f && f.name.trim() && createPoint(f);
     });
-  }, [activeKind, tripCreateKeys, reviewState.createForms]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `createPoint` reads `mapView`
+  }, [activeKind, tripCreateKeys, reviewState.createForms, mapView]);
 
   // ── Confirm → Import ─────────────────────────────────────────────────────────
 
-  // Resolved place rows for the POST. Each row's resolution is merge (when its
-  // name resolves to an existing place) or create.
-  function resolvedPlaceBody(batchId: string) {
-    const rows = preparedPlaceRows.map((row) => {
-      const key = row.sourceName.toLowerCase();
-      const autoId = reviewState.autoMergeId[key];
-      const decision = reviewState.decisions[key];
-      let resolution: { kind: "create" } | { kind: "merge"; placeId: string };
-      if (autoId) {
-        resolution = { kind: "merge", placeId: autoId };
-      } else if (decision?.kind === "link") {
-        resolution = { kind: "merge", placeId: decision.id };
-      } else {
-        resolution = { kind: "create" };
-      }
-      return { data: row.input, resolution };
-    });
-    return {
-      importBatchId: batchId,
-      placeTypeId: importPlaceTypeId,
-      rows,
-      mergePolicy,
-    };
-  }
-
-  // Server per-row errors carry a `rowIndex` into the POST body (== index into
-  // preparedPlaceRows, since resolvedPlaceBody maps them in order). Turn that
-  // back into the original CSV line number (header = line 1) so the message
-  // matches the user's file — a single, consistent index.
-  function formatPlaceRowErrors(
-    errs: { rowIndex: number; message: string }[],
-  ): string[] {
-    return errs.map((e) => {
-      const prepared = preparedPlaceRows[e.rowIndex];
-      const line = prepared ? prepared.rowIndex + 2 : e.rowIndex + 1;
-      return t`Row ${line}: ${e.message}`;
-    });
-  }
-
-  async function handleImportPlaces() {
+  async function importPlaces(
+    rows: PreparedPlaceRow[],
+    matches: PlaceRowMatches,
+    placeTypeId: string,
+    policy: PlaceMergePolicy | undefined,
+    /** Passed, not read from state: a waypoint import starts before the state
+     *  it resets has committed. */
+    run: {
+      chainTrips: boolean;
+      droppedRows: number;
+      warnings: string[];
+      skippedRows: SkippedRow[];
+      /** The file line each row starts on, when it came from a CSV. */
+      lines?: number[];
+    },
+  ) {
     const batchId = sessionBatchId();
     setImporting(true);
     setError(null);
     try {
-      const result = await bulkPlaceImport(resolvedPlaceBody(batchId));
+      const result = await bulkPlaceImport({
+        importBatchId: batchId,
+        placeTypeId,
+        rows: resolvePlaceRows(rows, matches),
+        mergePolicy: policy,
+      });
+
+      const errors = formatPlaceRowErrors(rows, result.errors, run.lines);
+      if (result.unsent) {
+        const reason = messageFromError(
+          result.unsent.error,
+          t`Couldn't import places. Try again.`,
+        );
+        errors.push(
+          plural(
+            result.unsent.count,
+            "# row wasn't imported: {0}",
+            "# rows weren't imported: {0}",
+            reason,
+          ),
+        );
+        if (run.chainTrips) errors.push(t`Your trips weren't imported.`);
+      }
 
       // Staged combined import: if a logbook was also dropped, don't finish here.
       // Refetch the place list (now including the just-imported places) and move
       // into the logbook stage, matching trips against the fresh places.
-      if (tripFile && tripMapValid) {
+      if (run.chainTrips && !result.unsent) {
+        // Before the refetch, which can fail with the places already saved.
+        setPlacesSaved(true);
         const all = await apiFetch<TPlace[]>("/places");
         onRefetchPlaces();
         setImporting(false);
@@ -1082,10 +1107,13 @@ function UnifiedImportDialog({
             merged: result.merged,
             merges: result.merges,
             skipped: result.skipped,
-            droppedRows: placeDroppedRows,
-            errors: formatPlaceRowErrors(result.errors),
-            warnings: placeWarnings,
-            skippedRows: placeSkipped,
+            droppedRows: run.droppedRows,
+            errors,
+            warnings: [
+              ...run.warnings,
+              ...formatPlaceRowErrors(rows, result.warnings, run.lines),
+            ],
+            skippedRows: run.skippedRows,
           });
         }
         return;
@@ -1099,10 +1127,13 @@ function UnifiedImportDialog({
         merged: result.merged,
         merges: result.merges,
         skipped: result.skipped,
-        droppedRows: placeDroppedRows,
-        errors: formatPlaceRowErrors(result.errors),
-        warnings: placeWarnings,
-        skippedRows: placeSkipped,
+        droppedRows: run.droppedRows,
+        errors,
+        warnings: [
+          ...run.warnings,
+          ...formatPlaceRowErrors(rows, result.warnings, run.lines),
+        ],
+        skippedRows: run.skippedRows,
       });
     } catch (err) {
       console.error(err);
@@ -1160,7 +1191,10 @@ function UnifiedImportDialog({
       if (tripCreateKeys.length > 0) {
         const createRows = tripCreateKeys
           .map((key) => ({ key, form: reviewState.createForms[key] }))
-          .filter((e): e is { key: string; form: CreateForm } => !!e.form);
+          .flatMap((e) => {
+            const at = e.form && createPoint(e.form);
+            return e.form && at ? [{ key: e.key, form: e.form, at }] : [];
+          });
         try {
           const result = await bulkPlaceImport({
             importBatchId: batchId,
@@ -1168,14 +1202,16 @@ function UnifiedImportDialog({
             rows: createRows.map((e) => ({
               data: {
                 name: e.form.name.trim(),
-                latitude: parseFloat(e.form.latitude),
-                longitude: parseFloat(e.form.longitude),
+                latitude: e.at.latitude,
+                longitude: e.at.longitude,
               },
               resolution: { kind: "create" as const },
             })),
             mergePolicy,
           });
           createdPlaces = result.created;
+          // Linking a row that wasn't sent could pick some other place.
+          if (result.unsent) throw result.unsent.error;
           // Surface server-rejected create rows with their REAL per-row message
           // (the meaningful label here is the place name, not a CSV line) and
           // skip the pointless id-match for them — a rejected row created no
@@ -1200,8 +1236,8 @@ function UnifiedImportDialog({
             const m = matchPlace(
               {
                 name: e.form.name.trim(),
-                latitude: parseFloat(e.form.latitude),
-                longitude: parseFloat(e.form.longitude),
+                latitude: e.at.latitude,
+                longitude: e.at.longitude,
               },
               candidates,
             );
@@ -1297,17 +1333,32 @@ function UnifiedImportDialog({
     if (!outcome) return;
     setConfirmingUndo(false);
     setUndoing(true);
+    setError(null);
+    let placesChanged = false;
+    let waysChanged = false;
     try {
-      const result = await undoImport(outcome.batchId);
-      onRefetchPlaces();
-      onRefetchTripLogs();
-      toast.done(undoToastMessage(result));
+      if (!placesUndone.current) {
+        placesUndone.current = await undoImport(outcome.batchId);
+        placesChanged = true;
+      }
+      await discardUploads(remainingWayIds, (id) => {
+        waysChanged = true;
+        waysUndone.current += 1;
+        setRemainingWayIds((left) => left.filter((other) => other !== id));
+      });
+      toast.done(undoToastMessage(placesUndone.current, waysUndone.current));
       onClose();
     } catch (err) {
       console.error(err);
       setError(messageFromError(err, t`Couldn't undo this import. Try again.`));
     } finally {
       setUndoing(false);
+      // Whatever step did go through is already gone from the lists.
+      if (placesChanged) {
+        onRefetchPlaces();
+        onRefetchTripLogs();
+      }
+      if (waysChanged) onWaysRemoved?.();
     }
   }
 
@@ -1329,7 +1380,7 @@ function UnifiedImportDialog({
   const bothFiles = !!placeFile && !!tripFile;
   const stepTitle =
     step === "map"
-      ? t`Import from CSV`
+      ? PLACES_ADD.copy.importFile
       : step === "review"
         ? t`Review matches`
         : t`Confirm import`;
@@ -1422,12 +1473,12 @@ function UnifiedImportDialog({
             aria-hidden
             className={classes.dropGlyph}
           />
-          <span>{t`Drop a CSV here, or click to browse. You can add a place list and a trip list together. Every place in a file gets the one place type you choose.`}</span>
+          <span>{t`Drop a CSV, GPX, KML, KMZ or GeoJSON file here, or click to browse. You can add a CSV place list and trip list together. Every place in a CSV gets the one place type you choose.`}</span>
         </button>
         <input
           ref={fileInputRef}
           type="file"
-          accept=".csv"
+          accept={`.csv,${WAY_IMPORT_ACCEPT}`}
           hidden
           multiple
           onChange={handleFileChange}
@@ -1670,11 +1721,7 @@ function UnifiedImportDialog({
   // Inline create-place coord form, rendered directly under the match whose
   // decision is "create" (trip imports only).
   function renderCreateForm(key: string) {
-    const f = reviewState.createForms[key] ?? {
-      name: key,
-      latitude: "",
-      longitude: "",
-    };
+    const f = reviewState.createForms[key] ?? { name: key, position: "" };
     return (
       <div className={classes.createForm}>
         <TextField
@@ -1686,41 +1733,11 @@ function UnifiedImportDialog({
           }
         />
         <div className={classes.coordRow}>
-          <TextField
-            label={t`Latitude`}
+          <PositionField
             className={classes.coordField}
-            value={f.latitude}
-            placeholder="-33.123456"
-            inputMode="decimal"
-            error={
-              f.latitude.trim() === "" || !isNaN(Number(f.latitude))
-                ? null
-                : t`Decimal degrees.`
-            }
-            onChange={(event) =>
-              updateCreateForm(
-                key,
-                coordinateEntry(event.target.value, "latitude", f.latitude),
-              )
-            }
-          />
-          <TextField
-            label={t`Longitude`}
-            className={classes.coordField}
-            value={f.longitude}
-            placeholder="150.123456"
-            inputMode="decimal"
-            error={
-              f.longitude.trim() === "" || !isNaN(Number(f.longitude))
-                ? null
-                : t`Decimal degrees.`
-            }
-            onChange={(event) =>
-              updateCreateForm(
-                key,
-                coordinateEntry(event.target.value, "longitude", f.longitude),
-              )
-            }
+            value={f.position}
+            onChange={(position) => updateCreateForm(key, { position })}
+            reference={mapView}
           />
           <FieldBeside>
             <Button
@@ -1815,6 +1832,7 @@ function UnifiedImportDialog({
               // the tiles, counted there once. `skipped` is the server's
               // merge-policy count, a different thing.
               { count: outcome.skipped, label: t`Kept as they were` },
+              { count: remainingWayIds.length, label: t`Ways saved` },
             ]
           : [
               { count: outcome.imported, label: t`Imported` },
@@ -1844,21 +1862,30 @@ function UnifiedImportDialog({
       // zero, so only what the import changed decides it.
       const hasUndoableChange =
         outcome.kind === "place"
-          ? outcome.created > 0 || outcome.merged > 0
+          ? outcome.created > 0 ||
+            outcome.merged > 0 ||
+            remainingWayIds.length > 0
           : outcome.imported > 0 ||
             outcome.updated > 0 ||
             outcome.createdPlaces > 0;
       return (
-        <ImportResultSummary
-          headline={headline}
-          details={details.length > 0 ? details : undefined}
-          detailsLabel={detailsLabel}
-          warnings={warnings}
-          skippedRows={outcome.skippedRows.map(skippedRowLine)}
-          errors={outcome.errors.length > 0 ? outcome.errors : undefined}
-          onUndo={hasUndoableChange ? () => setConfirmingUndo(true) : undefined}
-          undoing={undoing}
-        />
+        <>
+          {error && (
+            <ErrorBanner message={error} onDismiss={() => setError(null)} />
+          )}
+          <ImportResultSummary
+            headline={headline}
+            details={details.length > 0 ? details : undefined}
+            detailsLabel={detailsLabel}
+            warnings={warnings}
+            skippedRows={outcome.skippedRows.map(skippedRowLine)}
+            errors={outcome.errors.length > 0 ? outcome.errors : undefined}
+            onUndo={
+              hasUndoableChange ? () => setConfirmingUndo(true) : undefined
+            }
+            undoing={undoing}
+          />
+        </>
       );
     }
 
@@ -1938,7 +1965,8 @@ function UnifiedImportDialog({
   // a loaded file/mapping/review is real, non-trivial work. Once an outcome
   // exists there's nothing left to lose, so handleDismiss (= onClose) runs
   // unguarded.
-  const isDirty = !outcome && (placeFile != null || tripFile != null);
+  const isDirty =
+    !outcome && (placeFile != null || tripFile != null || waypoints != null);
 
   function renderContent() {
     if (showingMergeSettings) return renderMergeSettings();
@@ -1983,7 +2011,11 @@ function UnifiedImportDialog({
     if (step === "review") {
       return (
         <>
-          <Button onClick={() => setStep("map")}>{t`Back`}</Button>
+          {waypoints ? (
+            <Button onClick={requestClose}>{t`Cancel`}</Button>
+          ) : (
+            <Button onClick={() => setStep("map")}>{t`Back`}</Button>
+          )}
           <Button
             variant="filled"
             onClick={() => {
@@ -2001,13 +2033,32 @@ function UnifiedImportDialog({
     // confirm
     return (
       <>
-        <Button
-          onClick={() => setStep(surfacedKeys.length > 0 ? "review" : "map")}
-        >{t`Back`}</Button>
+        {waypoints && surfacedKeys.length === 0 ? (
+          <Button onClick={requestClose}>{t`Cancel`}</Button>
+        ) : (
+          <Button
+            onClick={() => setStep(surfacedKeys.length > 0 ? "review" : "map")}
+          >{t`Back`}</Button>
+        )}
         <Button
           variant="filled"
           onClick={
-            activeKind === "place" ? handleImportPlaces : handleImportTrips
+            activeKind === "place"
+              ? () =>
+                  void importPlaces(
+                    preparedPlaceRows,
+                    reviewState,
+                    importPlaceTypeId,
+                    mergePolicy,
+                    {
+                      chainTrips: !!tripFile && tripMapValid,
+                      droppedRows: placeDroppedRows,
+                      warnings: placeWarnings,
+                      skippedRows: placeSkipped,
+                      lines: placeFile?.lines,
+                    },
+                  )
+              : handleImportTrips
           }
         >{t`Import`}</Button>
       </>
@@ -2030,7 +2081,12 @@ function UnifiedImportDialog({
         }
         discard={
           isDirty && !showingMergeSettings
-            ? abandonConfirm("import", true)
+            ? {
+                ...abandonConfirm("import", true),
+                ...(placesSaved && {
+                  confirmBody: t`The places are already saved. The trips won't be imported.`,
+                }),
+              }
             : null
         }
         footer={renderActions}
@@ -2042,7 +2098,10 @@ function UnifiedImportDialog({
         open={confirmingUndo}
         copy={{
           confirmTitle: t`Undo this import?`,
-          confirmBody: t`Every place and trip this import created is deleted. For a day after the import, places and trips it changed also go back to the values they had before it, except fields you've changed since, which stay as you left them. This can't be undone.`,
+          confirmBody:
+            remainingWayIds.length > 0
+              ? t`Every place this import created is deleted, and so are the Ways it saved. For a day after the import, places it changed also go back to the values they had before it, except fields you've changed since, which stay as you left them. This can't be undone.`
+              : t`Every place and trip this import created is deleted. For a day after the import, places and trips it changed also go back to the values they had before it, except fields you've changed since, which stay as you left them. This can't be undone.`,
           confirmLabel: t`Undo this import`,
           tone: "destructive",
           icon: "undo",

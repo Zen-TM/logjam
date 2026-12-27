@@ -1,4 +1,10 @@
-import { Button, Checkbox, Notice, takeDismissingPress } from "../../ui";
+import {
+  Button,
+  Checkbox,
+  isDismissingPress,
+  Notice,
+  takeDismissingPress,
+} from "../../ui";
 import {
   useEffect,
   useEffectEvent,
@@ -15,7 +21,7 @@ import maplibreWorkerUrl from "virtual:maplibre-worker-url";
 // which Vite's bundling breaks. vite.config.ts emits the worker and the shared
 // chunk it imports under a content-hashed path and exposes its URL here.
 setWorkerUrl(maplibreWorkerUrl);
-import { PMTiles, Protocol } from "pmtiles";
+import { PMTiles } from "pmtiles";
 import {
   MAP_INK,
   mapGrid,
@@ -54,6 +60,7 @@ import {
   contourMinorFilter,
   contourSpecOf,
   nswContourStyle,
+  nswTerrainAnchor,
   layerIn,
   type Region,
   COVERAGE_HATCH_PIXEL_RATIO,
@@ -100,6 +107,8 @@ import {
   pressClosedGauge,
   pressedGaugeId,
   pressedPlaceId,
+  ownLast,
+  yieldsToPlanLine,
   terrainKeyOf,
 } from "./layerOrder";
 import type { PlaceHighlight } from "./placeHighlight";
@@ -113,12 +122,14 @@ import {
 import {
   arrowSegmentFeatures,
   DRAFT_LINE,
+  TRACK_GAP_DASH,
   draftAnchorIndices,
   draftPoints,
   fetchSnapLines,
   insertAnchor,
   moveAnchor,
   nearestSegment,
+  snapReachM,
   snapSegment,
   ARROW_FEATURE_KIND,
   GAUGE_ICON_IMAGE,
@@ -143,10 +154,10 @@ import {
 export type { SnapMode };
 
 // Register PMTiles protocol for serving topo overlay layers from S3
-const pmtilesProtocol = new Protocol();
 maplibregl.addProtocol("pmtiles", pmtilesProtocol.tile.bind(pmtilesProtocol));
 // The Terrain group's tiles once the user can see a sharpened area.
 maplibregl.addProtocol(TERRAIN_PROTOCOL, terrainTile);
+maplibregl.addProtocol(NSW_PROTOCOL, nswTile);
 
 /** MapLibre's bounds as the shared box. Longitudes are raw: past ±180 after a pan round the world. */
 function boxOf(bounds: maplibregl.LngLatBounds): LonLatBox {
@@ -226,6 +237,7 @@ import { fetchTrackGeoJSON, trackGeoCacheKey } from "../media/trackGeo";
 import { useToast } from "../feedback/ToastProvider";
 import { moveTerrainIntoBasemap, stackTopoLayers } from "./layerOrder";
 import { coverageLayerSpec } from "./coverageLayers";
+import { pmtilesProtocol } from "./pmtilesProtocol";
 import { placeWindArrows, weatherFieldLayerSpec } from "./weatherLayers";
 import { fireLayerSpecs } from "./fireLayers";
 import type { RoutedTiles } from "./terrainEntries";
@@ -236,10 +248,16 @@ import {
 } from "./terrainRouter";
 import { messageFromError } from "../../errors/messageFromError";
 import { BASE_LAYERS } from "./baseLayers";
+import { baseTileFailed, baseTileLoaded } from "./basemapHealth";
+import {
+  addNswBasemap,
+  NSW_PROTOCOL,
+  nswGlyphUrl,
+  nswTile,
+  setNswVisibility,
+} from "./nswBasemap";
 import {
   BASEMAP_CATALOG,
-  BASEMAP_FAIL_AFTER,
-  isServerFault,
   extentFromCentreAndSize,
   gaugeFeedOf,
   rgbaCssFromHex,
@@ -600,6 +618,7 @@ function Map({
   showMgaGrid,
   placeTracks,
   standaloneTracks,
+  routeFile,
   routes,
   selectRoute,
   selectTrack,
@@ -689,6 +708,8 @@ function Map({
   // Standalone files (the user's own imports and recorded tracks), already
   // resolved to a presigned URL. Same fetch-and-parse treatment as placeTracks.
   standaloneTracks: StandaloneTrack[];
+  /** The route file asked onto the map from a trip's or a place's page, drawn whatever the Ways layer says. */
+  routeFile: GeoJSON.FeatureCollection | null;
   // User-authored routes. Geometry arrives inline, so unlike placeTracks
   // there is nothing to fetch and parse per feature.
   routes: TRoute[];
@@ -978,7 +999,9 @@ function Map({
   const openGauge = gaugeFile?.gauges.find((g) => g.id === gaugeId);
   const closedGaugeRef = useRef<{ id: string; at: number } | null>(null);
   const closeGauge = useCallback((id: string) => {
-    closedGaugeRef.current = { id, at: performance.now() };
+    closedGaugeRef.current = isDismissingPress()
+      ? { id, at: performance.now() }
+      : null;
     setGaugeId(null);
   }, []);
   const selectRouteRef = useRef(selectRoute);
@@ -1040,7 +1063,7 @@ function Map({
    * Snap one segment and hand the run back, fire-and-forget.
    *
    * Reading the archive is a network round trip on a cold tile, so nothing
-   * waits on it: the straight segment is already drawn, and `setFiller` behind
+   * waits on it: the straight segment is already drawn, and `applySnapRun` behind
    * `onDrawSnap` drops a run whose anchors have since moved — which is what
    * makes a late result safe to apply to a draft the user has kept editing.
    */
@@ -1050,14 +1073,11 @@ function Map({
     // how far the map is zoomed.
     const archiveUrl = snapUrlFor(from, to, window.location.origin);
     if (!archiveUrl) return;
+    const reachM = snapReachM(to[1], mapRef.current?.getZoom() ?? 0);
     void fetchSnapLines(archiveUrl, snapModeRef.current, from, to)
       .then((lines) => {
-        const between = snapSegment(lines, from, to);
-        // `between` includes the graph nodes nearest both ends; drop them, or
-        // the line jumps sideways onto the track at each end.
-        if (between && between.length > 2) {
-          onDrawSnapRef.current(from, to, between.slice(1, -1));
-        }
+        const between = snapSegment(lines, from, to, reachM);
+        if (between) onDrawSnapRef.current(from, to, between);
       })
       .catch(() => {
         // Offline or unreachable archive: the straight line already drawn is
@@ -1069,11 +1089,10 @@ function Map({
   const placeDrawPointRef = useRef((at: { lng: number; lat: number }) => {
     const tapped: [number, number] = [at.lng, at.lat];
     const previous = drawPointsRef.current[drawPointsRef.current.length - 1];
-    // Snapping only ever ADDS intermediate points between the previous
-    // vertex and this one — the user's own clicks stay exactly where they
-    // put them, so a bad snap is undone by one Undo rather than by
-    // reconstructing what they meant. The tapped point lands immediately and
-    // the run fills in behind it; waiting would make every click feel laggy.
+    // The tapped point lands immediately and a snap that finds a way moves it
+    // (and the previous vertex) onto the way behind it; waiting would make
+    // every click feel laggy. A bad snap is undone by one Undo rather than by
+    // reconstructing what they meant.
     onDrawPointAddRef.current(tapped);
     if (previous && snapModeRef.current !== "off")
       snapBetweenRef.current(previous, tapped);
@@ -1148,6 +1167,10 @@ function Map({
       touchPitch: false, // pinch-rotate is enough for 3D; touch-pitch is a nuisance
       maxPitch: 0,
       attributionControl: false,
+      transformRequest: (url) => {
+        const nsw = nswGlyphUrl(url, window.location.origin);
+        return nsw ? { url: nsw } : undefined;
+      },
     });
 
     // Zoom, compass and locate are MapChrome's buttons over the map, driving it
@@ -1212,11 +1235,16 @@ function Map({
     // in place so MapLibre retries; one blip must not blacklist a healthy
     // overlay for the whole session.
     map.on("data", (event) => {
-      const { sourceId, tile } = event as { sourceId?: string; tile?: unknown };
-      if (tile && sourceId && baseFailsRef.current[sourceId]) {
-        baseFailsRef.current[sourceId] = 0;
-        onBasemapHealthRef.current?.(sourceId, false);
-      }
+      const { sourceId, tile } = event as {
+        sourceId?: unknown;
+        tile?: unknown;
+      };
+      if (tile)
+        baseTileLoaded(
+          baseFailsRef.current,
+          sourceId,
+          onBasemapHealthRef.current,
+        );
     });
     map.on("error", (event) => {
       const { sourceId } = event as { sourceId?: unknown };
@@ -1224,20 +1252,14 @@ function Map({
       // for a Terrain layer and for the 3D terrain source alike.
       if (isAbsentTerrainTile(event.error)) return;
       if (
-        typeof sourceId === "string" &&
-        BASE_LAYERS.some((layer) => layer.id === sourceId)
-      ) {
-        // A device with no signal is the offline notice's business, not an
-        // outage of this server.
-        const status = (event.error as { status?: number } | undefined)?.status;
-        if (navigator.onLine && isServerFault(status)) {
-          const fails = (baseFailsRef.current[sourceId] ?? 0) + 1;
-          baseFailsRef.current[sourceId] = fails;
-          if (fails >= BASEMAP_FAIL_AFTER)
-            onBasemapHealthRef.current?.(sourceId, true);
-        }
+        baseTileFailed(
+          baseFailsRef.current,
+          sourceId,
+          event.error,
+          onBasemapHealthRef.current,
+        )
+      )
         return;
-      }
       if (typeof sourceId !== "string" || !sourceId.startsWith("topo-src-")) {
         // Not ours — keep MapLibre's default behaviour of printing the error
         // (binding any "error" listener suppresses it otherwise).
@@ -1293,6 +1315,10 @@ function Map({
           addProtomapsBasemap(map, visibility, archive);
           return;
         }
+        if (layer.kind === "hosted-vector") {
+          addNswBasemap(map, visibility, window.location.origin);
+          return;
+        }
         map.addSource(layer.id, {
           type: "raster",
           tiles: layer.tiles,
@@ -1344,12 +1370,35 @@ function Map({
         id: "place-tracks-lines",
         type: "line",
         source: "place-tracks",
+        filter: ["!", ["to-boolean", ["get", "gap"]]],
         layout: {
           visibility: "none",
           "line-cap": "round",
           "line-join": "round",
         },
         paint: {
+          "line-color": [
+            "coalesce",
+            ["get", "color"],
+            readCssVar("--color-accent", "#3b82f6"),
+          ],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
+          "line-opacity": dimmed(0.9),
+        },
+      });
+      // No points here though the phone moved (shared trackGaps.ts).
+      map.addLayer({
+        id: "place-tracks-gaps",
+        type: "line",
+        source: "place-tracks",
+        filter: ["to-boolean", ["get", "gap"]],
+        layout: {
+          visibility: "none",
+          "line-cap": "round",
+          "line-join": "round",
+        },
+        paint: {
+          "line-dasharray": [...TRACK_GAP_DASH],
           "line-color": [
             "coalesce",
             ["get", "color"],
@@ -1381,6 +1430,7 @@ function Map({
         id: "standalone-tracks-lines",
         type: "line",
         source: "standalone-tracks",
+        filter: ["!", ["to-boolean", ["get", "gap"]]],
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": [
@@ -1390,6 +1440,63 @@ function Map({
           ],
           "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
           "line-opacity": dimmed(0.9),
+        },
+      });
+      map.addLayer({
+        id: "standalone-tracks-gaps",
+        type: "line",
+        source: "standalone-tracks",
+        filter: ["to-boolean", ["get", "gap"]],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-dasharray": [...TRACK_GAP_DASH],
+          "line-color": [
+            "coalesce",
+            ["get", "color"],
+            readCssVar("--color-accent", "#3b82f6"),
+          ],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
+          "line-opacity": dimmed(0.9),
+        },
+      });
+
+      // One route file, asked for from its trip's or place's page: not part of "Ways", so
+      // no switch hides it, and it opens nothing when pressed.
+      map.addSource("route-file", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "route-file-lines",
+        type: "line",
+        source: "route-file",
+        filter: ["!", ["to-boolean", ["get", "gap"]]],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": [
+            "coalesce",
+            ["get", "color"],
+            readCssVar("--color-accent", "#3b82f6"),
+          ],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
+          "line-opacity": 0.9,
+        },
+      });
+      map.addLayer({
+        id: "route-file-gaps",
+        type: "line",
+        source: "route-file",
+        filter: ["to-boolean", ["get", "gap"]],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-dasharray": [...TRACK_GAP_DASH],
+          "line-color": [
+            "coalesce",
+            ["get", "color"],
+            readCssVar("--color-accent", "#3b82f6"),
+          ],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
+          "line-opacity": 0.9,
         },
       });
 
@@ -2149,6 +2256,13 @@ function Map({
     };
   }, [standaloneTracks, mapLoaded, loadTrackSource, muteBy]);
 
+  useEffect(() => {
+    if (!mapLoaded) return;
+    mapRef.current
+      ?.getSource<maplibregl.GeoJSONSource>("route-file")
+      ?.setData(routeFile ?? { type: "FeatureCollection", features: [] });
+  }, [routeFile, mapLoaded]);
+
   // "What is here?": a press on EMPTY map asks (no tool armed and no pin, line
   // or feature under it), and Enter on the focused map asks about the middle of
   // what is visible. The panel is drawn by `MapPointPopover`; this only decides
@@ -2308,11 +2422,13 @@ function Map({
     for (const id of [
       "place-tracks-hit",
       "place-tracks-lines",
+      "place-tracks-gaps",
       "routes-hit",
       "routes-lines",
       "routes-direction",
       "standalone-tracks-hit",
       "standalone-tracks-lines",
+      "standalone-tracks-gaps",
     ]) {
       mapRef.current.setLayoutProperty(
         id,
@@ -2718,7 +2834,7 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
-      const id = e.features?.[0]?.properties?.id;
+      const id = ownLast(e.features ?? [])[0]?.properties?.id;
       if (typeof id === "string")
         selectRouteRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
     };
@@ -2738,6 +2854,13 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
+      if (
+        yieldsToPlanLine(
+          e.features?.[0],
+          map.queryRenderedFeatures(e.point, { layers: ["routes-hit"] }),
+        )
+      )
+        return;
       const id = e.features?.[0]?.properties?.mediaId;
       if (typeof id === "string")
         selectTrackRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
@@ -2864,6 +2987,10 @@ function Map({
         }
         return;
       }
+      if (layer.kind === "hosted-vector") {
+        setNswVisibility(map, visibility);
+        return;
+      }
       map.setLayoutProperty(layer.id, "visibility", visibility);
     });
   }, [activeLayerId, mapLoaded]);
@@ -2972,13 +3099,20 @@ function Map({
 
     // Skip if the layer set is unchanged (avoids flicker from
     // new array references with identical contents).
-    // Over the vector basemap the Terrain group goes inside it, under its roads
+    // Over a vector basemap the Terrain group goes inside it, under its roads
     // and labels (shared TERRAIN_BASEMAP_ANCHORS). Every other topo layer, and
     // the group over a raster basemap, stacks over the basemap, under the routes.
-    const inBasemap =
-      BASE_LAYERS.find((b) => b.id === activeLayerId)?.kind === "vector";
+    const kind = BASE_LAYERS.find((b) => b.id === activeLayerId)?.kind;
+    const anchorId =
+      kind === "vector"
+        ? (id: string) => PROTOMAPS_LAYER_PREFIX + id
+        : kind === "hosted-vector"
+          ? nswTerrainAnchor
+          : null;
     const topoKey =
-      layers.map((l) => `${l.id}:${l.pmtilesUrl}`).join("|") + "::" + inBasemap;
+      layers.map((l) => `${l.id}:${l.pmtilesUrl}`).join("|") +
+      "::" +
+      (anchorId ? kind : "over");
     if (topoKey === prevTopoKeyRef.current) return;
     prevTopoKeyRef.current = topoKey;
 
@@ -3304,7 +3438,7 @@ function Map({
       map,
       layers.map(({ id }) => ownedLayerIds(id)),
     );
-    if (inBasemap)
+    if (anchorId)
       moveTerrainIntoBasemap(
         map,
         Object.fromEntries(
@@ -3315,7 +3449,7 @@ function Map({
               .flatMap(({ id }) => ownedLayerIds(id)),
           ]),
         ) as Record<TerrainLayerKey, string[]>,
-        PROTOMAPS_LAYER_PREFIX,
+        anchorId,
       );
   }, [topoLayers, region, mapLoaded, activeLayerId]);
 

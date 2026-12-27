@@ -10,7 +10,7 @@ import {
 } from "@logjam/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeDemPng } from "../offline/demPng";
-import { canReadWeatherPoint, readWeatherPoint } from "./weatherPoint";
+import { readWeatherPoint } from "./weatherPoint";
 
 // A real terrarium tile stands in for the archive's (the weather tiles are
 // the same encoding, RGB, 256 square: topo/build_weather.py).
@@ -105,16 +105,6 @@ describe("the point sheet's weather map value", () => {
     expect(
       await readWeatherPoint(sourceAt("https://cdn.example"), point),
     ).toBeNull();
-  });
-
-  // Mutation: let "Simulating offline mode" read a CDN archive, and the sheet
-  // sends a request while the map is meant to be silent.
-  it("reads a CDN archive only with the network allowed", () => {
-    const cdn = sourceAt("https://cdn.example");
-    const kept = sourceAt("file:///data/weather");
-    expect(canReadWeatherPoint(cdn, true)).toBe(true);
-    expect(canReadWeatherPoint(cdn, false)).toBe(false);
-    expect(canReadWeatherPoint(kept, false)).toBe(true);
   });
 
   // Mutation: stop passing the weather figure to the facts, or the source to

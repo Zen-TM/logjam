@@ -69,11 +69,7 @@ const KEPT_FOR_RESUME = t`Kept as first sent, so Make it carries on the upload; 
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export type TopoJobStatus =
-  | "uploading"
-  | "pending"
-  | "processing"
-  | "complete"
-  | "failed";
+  "uploading" | "pending" | "processing" | "complete" | "failed";
 
 // Footprint geometry types are canonical in topoLayerTypes; re-exported here so
 // existing `from "../dialogs/TopoDialog"` imports keep working.

@@ -1,17 +1,16 @@
 // "Select on map" — put a marker where the thing is, and hand the coordinates
 // back to the form that asked.
 //
-// The form that asks: adding a place (Places tab) from a
-// coordinate (Saved tab). One screen, because "where is it" is the same
-// question and a second copy is how the two would end up with different
-// basemaps and different reference layers.
+// The forms that ask: adding or editing a place, and a trip plan's place. One
+// screen, because "where is it" is the same question and a second copy is how
+// the two would end up with different basemaps and different reference layers.
 //
 // A SCREEN, not a mode of the add sheet, and that is forced rather than chosen:
 // a `BottomSheet` is an RN `Modal`, which renders in its own window above the
 // whole app, so a map drawn behind it would be invisible. Navigating away is
 // what lets the map have the screen — and the form is not lost, because
-// the host screen keeps its sheet mounted and re-opens it in the state the user
-// left it (see `resuming` in `PlaceEditSheet`).
+// the sheet stays mounted, hidden, and comes back as the user left it
+// (`useMapPick.ts`).
 //
 // WHAT IT DRAWS, and why that list:
 //
@@ -70,6 +69,7 @@ import {
   useMirrorRoutes,
 } from "../sync/useSyncQueries";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
+import { useViewInSavedNsw } from "../offline/useViewInSavedNsw";
 import { useConnectivity } from "./connectivity";
 import { useTracks } from "../tracks/useTracks";
 import { BasemapThumb } from "./BasemapThumb";
@@ -78,9 +78,9 @@ import { effectiveBasemap, mobileBasemaps, settledView } from "./basemapMeta";
 import { pickPointStart } from "./pickPointStart";
 import { useBasemapAssets } from "./basemap/basemapAssets";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
-import { BAND_MARKERS } from "./layerOrder";
-import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayers";
-import { useShellStyle } from "./basemap/shellStyle";
+import { BAND_MARKERS, savedClipBeforeIds } from "./layerOrder";
+import { PROTOMAPS_FLAVOR } from "./basemap/protomapsLayersUtils";
+import { drawnNsw, useShellStyle } from "./basemap/shellStyle";
 import { PlacePinsLayer, toPlaceFeatureCollection } from "./PlacePinsLayer";
 import { readLastMapCamera } from "./lastCamera";
 import { homeView } from "./mapChrome";
@@ -159,25 +159,41 @@ export function PickPointScreen({
   const basemapId = effectiveBasemap(pickedBasemapId, view);
 
   const basemapAssets = useBasemapAssets();
-  const shellStyle = useShellStyle(
-    basemapAssets.localBaseUrl,
-    PROTOMAPS_FLAVOR,
-  );
 
   // Saved regions count here exactly as they do on the map: a picker that only
   // worked with signal would be useless at the trailhead, which is where a
   // place most often gets added.
-  const { artifacts } = useMapArtifacts();
+  const { artifacts, drawnArtifacts, nswStore } = useMapArtifacts();
   const connectivity = useConnectivity();
+  const nswFromSave = useViewInSavedNsw(
+    drawnArtifacts,
+    settledBounds ? view : null,
+  );
   const ctx: ResolveContext = useMemo(
-    () => ({ connectivity, artifacts, cdnBaseUrl: config.topoCdnBaseUrl }),
-    [connectivity, artifacts],
+    () => ({
+      connectivity,
+      artifacts,
+      nswStore,
+      nswFromSave,
+      cdnBaseUrl: config.topoCdnBaseUrl,
+    }),
+    [connectivity, artifacts, nswStore, nswFromSave],
   );
   // The vector basemap is read from the archive of the region the map shows.
   const region = useMemo(() => regionInView(view), [view]);
   const basemapResolved = useMemo(
     () => resolveMapSource({ kind: "basemap", basemapId, region }, ctx),
     [basemapId, region, ctx],
+  );
+  const shellStyle = useShellStyle(
+    basemapAssets.localBaseUrl,
+    PROTOMAPS_FLAVOR,
+    drawnNsw(basemapResolved),
+  );
+  // The pick's saved clips sit under its remote source, as on the map.
+  const savedClipBefore = useMemo(
+    () => savedClipBeforeIds(basemapResolved, (key) => `pick-basemap-${key}`),
+    [basemapResolved],
   );
 
   const places = useMirrorPlaces();
@@ -272,7 +288,10 @@ export function PickPointScreen({
                   key={`pick-basemap-${resolved.key}`}
                   type="raster"
                   id={`pick-basemap-${resolved.key}`}
-                  beforeId={BAND_MARKERS.land}
+                  beforeId={
+                    savedClipBefore[`pick-basemap-${resolved.key}`] ??
+                    BAND_MARKERS.land
+                  }
                   style={{ rasterOpacity: 1 }}
                 />
               )}

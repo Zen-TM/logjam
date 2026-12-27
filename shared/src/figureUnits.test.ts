@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 // or `${Math.round(width)} × ${Math.round(height)} km` in
 // `contracts/placesFilterSheet.ts`, or `${Math.round(elevationM)} m` back in
 // `mobile/src/tracks/TrackStatsBody.tsx`, or the scale bar's `${meters} m`
-// back in `mobile/src/map/scaleBar.ts`, or a spoken `${label} ${n} metres`
+// back in `mobile/src/map/scaleBarUtils.ts`, or a spoken `${label} ${n} metres`
 // back in `contracts/mapMeasure.ts`, or `plural(n, "# foot", "# feet")` there.
 // A unit spelled out (metres, feet, miles) counts the same as its symbol, in a
 // template hole or in a `plural` message.

@@ -27,10 +27,6 @@
 // GUESTS INCLUDED, via source 3. The tiles need no account, so a guest gets
 // elevation without an authenticated account.
 //
-// `allowNetwork: false` means "Simulating offline mode" — the map's offline-only
-// toggle. Source 1 still answers, because reading what is already on the phone
-// is exactly what that mode is for; 2 and 3 are both suppressed.
-//
 // PRIVACY: the line is precise wilderness coordinates. Source 2 sends it to our
 // own API and nowhere else; source 3 sends only TILE INDICES (a ~4.9 km cell)
 // to AWS's public bucket, from the user's own connection. Never log either.
@@ -125,11 +121,9 @@ async function profileFromDem(
 export function useElevationProfile(
   segments: readonly (readonly [number, number][])[],
   {
-    allowNetwork = true,
     gpsFixes = null,
     maxSamples,
   }: {
-    allowNetwork?: boolean;
     /** A recorded track's GPS heights along `segments`, to fill gaps. */
     gpsFixes?: readonly (readonly GpsFix[])[] | null;
     /** A track's higher sample ceiling; a drawn line leaves it out. */
@@ -180,7 +174,7 @@ export function useElevationProfile(
         try {
           const built = await profileFromDem(
             segments,
-            planElevationSources({ allowNetwork, isGuest }),
+            planElevationSources({ isGuest }),
             { gpsFixes: latestGpsFixes.current, maxSamples },
           );
           if (latestKey.current === geometryKey) setProfile(built);
@@ -197,7 +191,7 @@ export function useElevationProfile(
     }, ELEVATION_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [geometryKey, allowNetwork, isGuest, maxSamples]);
+  }, [geometryKey, isGuest, maxSamples]);
 
   return { profile, loading };
 }

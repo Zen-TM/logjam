@@ -24,3 +24,10 @@ module "topo" {
   bucket_name = "logjam-topo-local"
   cors_rules  = local.dev_cors
 }
+
+# Update pointers for GET /ota/manifest. Read by the API only, never from a
+# browser, so no CORS rule.
+module "ota" {
+  source      = "../../modules/storage"
+  bucket_name = "logjam-ota-local"
+}

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { UnreadablePhotoError } from "@logjam/shared";
 import MediaUpload from "./MediaUpload";
 
 const mocks = vi.hoisted(() => ({
@@ -65,6 +66,18 @@ describe("MediaUpload", () => {
     await waitFor(() => expect(view.container.textContent).toContain("b.jpg"));
     expect(mocks.toast.done).not.toHaveBeenCalled();
     expect(mocks.toast.error).not.toHaveBeenCalled();
+  });
+
+  // Mutation: let the refusal fall through to "upload failed", which reads as
+  // worth retrying.
+  it("says why a photo that can't be read wasn't uploaded", async () => {
+    mocks.uploadMedia.mockRejectedValue(new UnreadablePhotoError());
+    const view = pick([jpg("a.jpg")]);
+    await waitFor(() =>
+      expect(view.container.textContent).toContain(
+        "a.jpg: this photo couldn't be read, so it wasn't uploaded",
+      ),
+    );
   });
 
   // Mutation: size the noun from the file's name instead of the resolved kind.

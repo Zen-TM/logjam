@@ -26,8 +26,6 @@ import {
   enforceCanyoningTag,
   linksCanyon,
   formatTripPlaceNames,
-  isValidLatitude,
-  isValidLongitude,
   MAX_PLACES_PER_TRIP,
   TRIP_PLACES_CAP_SENTENCE,
   MAX_TRIP_TYPES_PER_TRIP,
@@ -45,8 +43,10 @@ import {
   type ScopedCustomFieldDef,
   type TripLogCustomFieldDef,
   type TripLogCustomFieldType,
-  coordinateEntry,
-  coordinateNumber,
+  positionMessage,
+  positionText,
+  readPosition,
+  type LonLatBox,
   displayUnits,
   plural,
   t,
@@ -60,7 +60,6 @@ import {
   getTripLog,
   createPlace,
   createCustomField,
-  uploadMedia,
 } from "../../placeUtils";
 import { messageFromError } from "../../errors/messageFromError";
 import { discardUploads } from "./discardUploads";
@@ -73,10 +72,14 @@ import {
   type TripDraftForm,
 } from "../../tripDraft";
 import MediaUpload from "../media/MediaUpload";
-import { generateThumbnail, resolveMediaType } from "../media/mediaFiles";
 import MediaGallery from "../media/MediaGallery";
 import TripWayPicker, { type TripWay } from "./TripWayPicker";
-import { fetchMediaFile } from "./tripWayModel";
+import {
+  fetchMediaFile,
+  tripWayTitle,
+  uploadTripTrack,
+  type TripWayMode,
+} from "./tripWayModel";
 import { tripTypeOptions } from "../sidebar/panels/tripTypeIcon";
 import {
   Button,
@@ -93,6 +96,7 @@ import {
   ErrorBanner,
   FieldError,
   FieldBeside,
+  PositionField,
 } from "../../ui";
 import AddCustomFieldForm from "./AddCustomFieldForm";
 import CustomFieldInput, { customFieldValueError } from "./CustomFieldInput";
@@ -174,10 +178,12 @@ function TripLogDialog({
   existingTripTypes,
   onPickCoords,
   onPlaceCreated,
+  mapView = null,
 }: {
   open: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  /** `saved` is the row an edit answered with. */
+  onSaved: (saved?: TTripLog) => void;
   places: TPlace[];
   // Create-mode default selection (e.g. the place whose detail panel opened the
   // dialog) — seeds the initial multi-selection. Edit mode always uses the
@@ -199,6 +205,10 @@ function TripLogDialog({
   // can refetch the place list/map (otherwise the new marker only shows after a
   // manual refresh).
   onPlaceCreated?: () => void;
+  /** What the map shows now, where a short grid reference in the new place's
+   *  Position reads. Null before the map's bounds settle, or where a caller
+   *  leaves it out. */
+  mapView?: LonLatBox | null;
 }) {
   const isMobile = useIsMobile();
   const toast = useToast();
@@ -232,6 +242,7 @@ function TripLogDialog({
   // at once (before that, errors only show after a field is blurred).
   const [showFieldErrors, setShowFieldErrors] = useState(false);
   const [mode, setMode] = useState<"form" | "places" | "way">("form");
+  const [wayMode, setWayMode] = useState<TripWayMode>("sources");
   const [placeSearch, setPlaceSearch] = useState("");
   // A choice a picker refuses (the place or type cap) is that picker's own
   // error, under it, not a toast.
@@ -696,18 +707,12 @@ function TripLogDialog({
   async function resolvePlaceIds(): Promise<string[]> {
     if (!creating) return selectedPlaceIds;
     if (!creating.name.trim()) throw new Error(t`Place name is required.`);
-    const lat = coordinateNumber(creating.latitude);
-    const lng = coordinateNumber(creating.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng))
-      throw new Error(t`Valid latitude and longitude are required.`);
-    if (!isValidLatitude(lat) || !isValidLongitude(lng))
-      throw new Error(
-        t`Latitude must be between -90 and 90, and longitude between -180 and 180.`,
-      );
+    const read = readPosition(creating.position, mapView);
+    if ("error" in read) throw new Error(positionMessage(read.error));
     const c = await createPlace({
       name: creating.name.trim(),
-      latitude: lat,
-      longitude: lng,
+      latitude: read.latitude,
+      longitude: read.longitude,
       // Creating a place INLINE from a trip log, by typing a name that matches
       // nothing. Canyon deliberately, and not a picker: the user is logging a
       // trip, not filing a place, and interrupting that with a type question
@@ -767,20 +772,10 @@ function TripLogDialog({
   }
 
   // A track file onto the draft trip (made on the first one), so it can be
-  // taken out again and a Cancel deletes it with the draft. `sourceMediaId` is
-  // the recording it copies, where it copies one.
+  // taken out again and a Cancel deletes it with the draft.
   async function addTrackFile(file: File, sourceMediaId?: string) {
-    const resolved = resolveMediaType(file);
-    if (!resolved) throw new Error(t`Unsupported track file.`);
     const tripId = await ensureLinkedTripId();
-    const item = await uploadMedia({
-      linkedType: "tripLog",
-      linkedId: tripId,
-      file,
-      mediaType: resolved.mediaType,
-      thumbnail: await generateThumbnail(file, resolved.category),
-      sourceMediaId,
-    });
+    const item = await uploadTripTrack(tripId, file, sourceMediaId);
     setMedia((prev) => [...prev, item]);
   }
 
@@ -798,7 +793,7 @@ function TripLogDialog({
       setMode("form");
     } catch (err) {
       console.error(err);
-      setWayError(messageFromError(err, ADD_WAY.copy.failed));
+      setWayError(messageFromError(err, ADD_WAY.copy.tripFailed));
     } finally {
       setWayBusy(false);
       handleUploadBusy(false);
@@ -924,8 +919,8 @@ function TripLogDialog({
     onPickCoords((lat, lng) => {
       setCreating((prev) =>
         prev
-          ? { ...prev, latitude: lat.toFixed(6), longitude: lng.toFixed(6) }
-          : { name: "", latitude: lat.toFixed(6), longitude: lng.toFixed(6) },
+          ? { ...prev, position: positionText(lat, lng) }
+          : { name: "", position: positionText(lat, lng) },
       );
     });
   }
@@ -947,6 +942,9 @@ function TripLogDialog({
     setPlacesError(null);
     setMode("places");
   }
+
+  const backFromWay = () =>
+    wayMode === "sources" ? setMode("form") : setWayMode("sources");
 
   function backToForm() {
     setMode("form");
@@ -980,8 +978,7 @@ function TripLogDialog({
     }
     setCreating({
       name,
-      latitude: creating?.latitude ?? "",
-      longitude: creating?.longitude ?? "",
+      position: creating?.position ?? "",
     });
     setPlaceSearch("");
   }
@@ -1080,7 +1077,9 @@ function TripLogDialog({
     const customFieldInvalid = visibleFieldDefs.some(
       (def) => customFieldValueError(def, getFieldValue(def.key)) != null,
     );
-    if (!date || customFieldInvalid) {
+    const positionInvalid =
+      creating !== null && "error" in readPosition(creating.position, mapView);
+    if (!date || customFieldInvalid || positionInvalid) {
       setError(TRIP_FORM.copy.fixFields);
       return;
     }
@@ -1106,8 +1105,9 @@ function TripLogDialog({
         );
       }
 
+      let saved: TTripLog | undefined;
       if (tripLog) {
-        await updateTripLog(tripLog.id, {
+        saved = await updateTripLog(tripLog.id, {
           date,
           notes: notes || null,
           customFields,
@@ -1117,7 +1117,7 @@ function TripLogDialog({
         });
       } else if (draftTripId) {
         // A draft was already created to hold uploaded files — persist the form.
-        await updateTripLog(draftTripId, {
+        saved = await updateTripLog(draftTripId, {
           date,
           notes: notes || null,
           customFields,
@@ -1140,7 +1140,7 @@ function TripLogDialog({
       // Only in create mode — in edit mode the slot holds an unrelated create
       // draft that this save says nothing about.
       if (!tripLog) clearTripDraft();
-      onSaved();
+      onSaved(saved);
       toast.done(tripLog ? TRIP_FORM.copy.saved : TRIP_FORM.copy.logged);
       onClose();
     } catch (err) {
@@ -1261,47 +1261,15 @@ function TripLogDialog({
                   : t`Where is the new place?`}
               </p>
               <div className={classes.coordinates}>
-                <TextField
-                  label={PLACE_FORM.copy.latitude}
+                <PositionField
                   className={classes.grow}
-                  inputMode="decimal"
-                  placeholder="-33.123456"
-                  value={creating.latitude}
-                  onChange={(event) =>
-                    setCreating((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            ...coordinateEntry(
-                              event.target.value,
-                              "latitude",
-                              prev.latitude,
-                            ),
-                          }
-                        : prev,
-                    )
+                  value={creating.position}
+                  onChange={(position) =>
+                    setCreating((prev) => (prev ? { ...prev, position } : prev))
                   }
-                />
-                <TextField
-                  label={PLACE_FORM.copy.longitude}
-                  className={classes.grow}
-                  inputMode="decimal"
-                  placeholder="150.123456"
-                  value={creating.longitude}
-                  onChange={(event) =>
-                    setCreating((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            ...coordinateEntry(
-                              event.target.value,
-                              "longitude",
-                              prev.longitude,
-                            ),
-                          }
-                        : prev,
-                    )
-                  }
+                  reference={mapView}
+                  showError={showFieldErrors}
+                  required
                 />
                 {onPickCoords && (
                   <FieldBeside>
@@ -1509,6 +1477,7 @@ function TripLogDialog({
             variant="outline"
             onClick={() => {
               setWayError(null);
+              setWayMode("sources");
               setMode("way");
             }}
             disabled={saving}
@@ -1529,7 +1498,7 @@ function TripLogDialog({
           mode === "places"
             ? t`Places on this trip`
             : mode === "way"
-              ? ADD_WAY.copy.title
+              ? tripWayTitle(wayMode)
               : tripLog
                 ? TRIP_FORM.copy.editTitle
                 : TRIP_FORM.copy.addTitle
@@ -1543,7 +1512,7 @@ function TripLogDialog({
           mode === "places"
             ? backToForm
             : mode === "way"
-              ? () => setMode("form")
+              ? backFromWay
               : closeAndForget
         }
         discard={
@@ -1559,10 +1528,12 @@ function TripLogDialog({
           ) : mode === "way" ? (
             <Button
               icon="back"
-              onClick={() => setMode("form")}
+              onClick={backFromWay}
               disabled={wayBusy}
               disabledReason={t`Adding…`}
-            >{t`Back to the trip`}</Button>
+            >
+              {wayMode === "sources" ? t`Back to the trip` : t`Back`}
+            </Button>
           ) : (
             <>
               <Button
@@ -1585,7 +1556,16 @@ function TripLogDialog({
         }
       >
         {mode === "way" && (
-          <TripWayPicker busy={wayBusy} error={wayError} onPick={addWay} />
+          <TripWayPicker
+            mode={wayMode}
+            onMode={setWayMode}
+            // Nothing is pickable while the trip's files load. Guard:
+            // TripLogDialog.way.test.tsx.
+            busy={wayBusy || mediaLoading || attachingTrack}
+            error={wayError}
+            onTrip={media}
+            onPick={addWay}
+          />
         )}
 
         {mode === "places" && (

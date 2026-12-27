@@ -10,7 +10,11 @@ const DOWNLOADS_TREE =
   "content://com.android.providers.downloads.documents/tree/downloads";
 
 const fs = vi.hoisted(() => {
-  const written: { name: string; mimeType: string | null; text: string }[] = [];
+  const written: {
+    name: string;
+    mimeType: string | null;
+    text: string | Uint8Array;
+  }[] = [];
   // `createdAs` is the name the provider's URI reports for the new file: the
   // requested name on external storage, a bare id on Downloads.
   const state = {
@@ -23,7 +27,7 @@ const fs = vi.hoisted(() => {
     }),
     createFile: (name: string, mimeType: string | null) => ({
       name: state.createdAs ?? name,
-      write: async (text: string) => {
+      write: async (text: string | Uint8Array) => {
         written.push({ name, mimeType, text });
       },
     }),
@@ -40,7 +44,14 @@ const fs = vi.hoisted(() => {
   };
   return { written, state, directory, Directory };
 });
-vi.mock("expo-file-system", () => ({ Directory: fs.Directory }));
+const PDF_BYTES = Uint8Array.from([0x25, 0xff, 0x00, 0x80]);
+const readBytes = vi.fn(async () => PDF_BYTES);
+vi.mock("expo-file-system", () => ({
+  Directory: fs.Directory,
+  File: class {
+    bytes = readBytes;
+  },
+}));
 vi.mock("expo-file-system/legacy", () => ({
   readAsStringAsync: vi.fn(async () => "stored"),
   StorageAccessFramework: {
@@ -64,9 +75,8 @@ vi.mock("expo-file-system/legacy", () => ({
   EncodingType: { UTF8: "utf8" },
 }));
 
-const { exportRoute, exportStoredFile, savedMessage } = await import(
-  "./fileExport"
-);
+const { exportPlanFile, exportRoute, exportStoredFile, savedMessage } =
+  await import("./fileExport");
 
 const STAMP = "2026-11-06 1432";
 
@@ -113,6 +123,25 @@ describe("saving an export to a folder the user picks", () => {
     expect(fs.written[1].name).toBe("Claustral 2026-11-06 1433.gpx");
   });
 
+  // Mutation: read it as text, and a PDF's bytes are mangled; drop the
+  // extension, and `stampedName` cuts the name's last letter.
+  it("writes a plan's PDF byte for byte, named so an app opens it", async () => {
+    for (const [filename, name] of [
+      ["Notes.pdf", `Notes ${STAMP}.pdf`],
+      ["Notes", `Notes ${STAMP}.pdf`],
+      ["Topo v1.2", `Topo v1.2 ${STAMP}.pdf`],
+    ]) {
+      fs.written.length = 0;
+      await exportPlanFile("file:///a", {
+        filename,
+        mediaType: "application/pdf",
+      });
+      expect(fs.written).toEqual([
+        { name, mimeType: "application/pdf", text: PDF_BYTES },
+      ]);
+    }
+  });
+
   // Red if saveExportFile calls directory.list() again to pick a free name.
   it("leaves unique naming to the provider and never lists the folder", async () => {
     await exportRoute(route, "gpx");
@@ -123,6 +152,16 @@ describe("saving an export to a folder the user picks", () => {
     fs.state.pick = "cancel";
     await expect(exportRoute(route, "gpx")).resolves.toBeNull();
     expect(fs.written).toHaveLength(0);
+  });
+
+  // Mutation: pass `await new File(uri).bytes()`, and backing out of the picker
+  // has already read up to 30 MB into memory.
+  it("reads a plan's file only once a folder is picked", async () => {
+    fs.state.pick = "cancel";
+    readBytes.mockClear();
+    const file = { filename: "Notes.pdf", mediaType: "application/pdf" };
+    await expect(exportPlanFile("file:///a", file)).resolves.toBeNull();
+    expect(readBytes).not.toHaveBeenCalled();
   });
 
   it("lets any other picker failure through for the caller to report", async () => {

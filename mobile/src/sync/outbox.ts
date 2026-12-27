@@ -788,24 +788,34 @@ export async function createPlaceLocal(
  * this, orphaned media and routes would persist indefinitely for a guest,
  * whose device is never registered for pulls.
  */
-export async function deletePlaceLocal(id: string): Promise<void> {
+export function deletePlaceLocal(id: string): Promise<void> {
+  return deletePlacesLocal([id]);
+}
+
+/** Several places at once, all or none: see `deleteTripsLocal`. */
+export async function deletePlacesLocal(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
   const db = await getSyncDb();
   const orphanedPaths = await withSyncTransaction(db, async () => {
-    const paths = await cascadePlaceDelete(db, id);
-    await appendOp(db, {
-      opId: mintUuid(),
-      entity: "place",
-      op: "delete",
-      id,
-    });
+    const paths: string[] = [];
+    for (const id of ids) {
+      paths.push(...(await cascadePlaceDelete(db, id)));
+      await appendOp(db, {
+        opId: mintUuid(),
+        entity: "place",
+        op: "delete",
+        id,
+      });
+    }
     return paths;
   });
-  // Cached blobs: best-effort, outside the transaction (same as deltaPull).
+  notifyMirrorChanged();
+  scheduleMutationSync();
+  // Cached blobs: best-effort, outside the transaction (same as deltaPull),
+  // and after the notify so the list doesn't wait on them.
   for (const path of orphanedPaths) {
     await FileSystem.deleteAsync(path, { idempotent: true }).catch(() => {});
   }
-  notifyMirrorChanged();
-  scheduleMutationSync();
 }
 
 const TRIP_UPDATE_COLUMNS: Record<string, ColumnSpec> = {
@@ -941,16 +951,29 @@ export async function createTripLocal(draft: TripDraftFields): Promise<string> {
   return id;
 }
 
-export async function deleteTripLocal(id: string): Promise<void> {
+export function deleteTripLocal(id: string): Promise<void> {
+  return deleteTripsLocal([id]);
+}
+
+/**
+ * Several trips at once, all or none. One transaction and one notify for the
+ * lot: every notify makes each mounted screen re-read its whole list, so
+ * deleting a hundred one by one reloads the logbook a hundred times
+ * (bulkDeleteLocal.test.ts).
+ */
+export async function deleteTripsLocal(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
   const db = await getSyncDb();
   await withSyncTransaction(db, async () => {
-    await db.runAsync("DELETE FROM trip_logs WHERE id = ?", id);
-    await appendOp(db, {
-      opId: mintUuid(),
-      entity: "tripLog",
-      op: "delete",
-      id,
-    });
+    for (const id of ids) {
+      await db.runAsync("DELETE FROM trip_logs WHERE id = ?", id);
+      await appendOp(db, {
+        opId: mintUuid(),
+        entity: "tripLog",
+        op: "delete",
+        id,
+      });
+    }
   });
   notifyMirrorChanged();
   scheduleMutationSync();

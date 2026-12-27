@@ -65,6 +65,14 @@ export function collapseRanges(distance: number, reduceMotion: boolean) {
   };
 }
 
+/** A scroll this close to its target has arrived: the last events of an
+ *  animated scroll, and an offset rounded to a physical pixel, stop short. */
+const ARRIVED_PX = 1.5;
+
+export function hasArrived(y: number, target: number): boolean {
+  return Math.abs(y - target) < ARRIVED_PX;
+}
+
 /**
  * Where a list should come to rest when the finger lets go at offset `y`,
  * given the `distance` the hero collapses over. A hero left half-folded is
@@ -80,6 +88,27 @@ export function snapTarget(input: { y: number; distance: number }): number {
   const { y, distance } = input;
   if (!(distance > 0) || y <= 0 || y >= distance) return y;
   return y < distance / 2 ? 0 : distance;
+}
+
+/**
+ * What a list that stopped at `y` does next: scroll to an offset, or rest,
+ * folded or not. `asked` is the offset the code last asked for since a finger
+ * was on the list. A list that `hasArrived` there rests: asking again cancels
+ * the scroll still finishing and reports the same offset, so it would ask for
+ * ever and hang the app.
+ *
+ * Guard: heroCollapse.test.ts.
+ */
+export function settleStep(input: {
+  y: number;
+  distance: number;
+  asked: number | null;
+}): { scrollTo: number } | { collapsed: boolean } {
+  const { y, distance, asked } = input;
+  const target = snapTarget({ y, distance });
+  if (target !== y && !(asked === target && hasArrived(y, target)))
+    return { scrollTo: target };
+  return { collapsed: distance > 0 && target >= distance };
 }
 
 /**

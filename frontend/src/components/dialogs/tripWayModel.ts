@@ -4,12 +4,39 @@
 // onto the draft trip: the original is never touched and survives the trip.
 // Logjam GPS's `logs/tripWays.ts` is the same decision over its own mirror.
 import {
+  ADD_WAY,
   GPX_MIME_TYPE,
   mediaCategory,
-  routeToGpx,
+  routeTripFile,
+  t,
+  type MediaItem,
   type StandaloneFile,
 } from "@logjam/shared";
-import { getMediaDownloadUrls, type TRoute } from "../../placeUtils";
+import {
+  getMediaDownloadUrls,
+  uploadMedia,
+  type TRoute,
+} from "../../placeUtils";
+import { generateThumbnail, resolveMediaType } from "../media/mediaFiles";
+
+/** A track file onto a trip. `sourceMediaId` is the recording it copies,
+ *  where it copies one. */
+export async function uploadTripTrack(
+  tripId: string,
+  file: File,
+  sourceMediaId?: string,
+): Promise<MediaItem> {
+  const resolved = resolveMediaType(file);
+  if (!resolved) throw new Error(t`Unsupported track file.`);
+  return uploadMedia({
+    linkedType: "tripLog",
+    linkedId: tripId,
+    file,
+    mediaType: resolved.mediaType,
+    thumbnail: await generateThumbnail(file, resolved.category),
+    sourceMediaId,
+  });
+}
 
 /** The user's recordings or imports a trip can copy: every route file of that
  *  origin. Unlike a place's slot, a file already on a place is fine, since the
@@ -39,7 +66,19 @@ export async function fetchMediaFile(
 
 /** A drawn route's line, written out as the GPX a track upload takes. */
 export function routeGpxFile(route: Pick<TRoute, "name" | "points">): File {
-  return new File([routeToGpx(route.name, route.points)], `${route.name}.gpx`, {
-    type: GPX_MIME_TYPE,
-  });
+  const { text, filename } = routeTripFile(route);
+  return new File([text], filename, { type: GPX_MIME_TYPE });
+}
+
+/** The picker's steps. Its owner holds the step, so its dialog can name it and
+ *  back out of it one layer at a time. */
+export type TripWayMode = "sources" | "routes" | "tracks" | "imports";
+
+export function tripWayTitle(mode: TripWayMode): string {
+  return {
+    sources: ADD_WAY.copy.title,
+    routes: ADD_WAY.copy.routeTitle,
+    tracks: ADD_WAY.copy.trackTitle,
+    imports: ADD_WAY.copy.importTitle,
+  }[mode];
 }

@@ -44,6 +44,7 @@ import {
   plural,
   t,
 } from "@logjam/shared";
+import type { LonLatBox } from "@logjam/shared";
 import type { TPlace, TTripLog } from "../../../placeUtils";
 import { bulkDeleteTripLogs, deleteTripLog } from "../../../placeUtils";
 import { useStoredState } from "../../../useStoredState";
@@ -102,6 +103,7 @@ function TripLogsPanel({
   places,
   onPickCoords,
   pickingCoords,
+  mapView,
   onQuotaChanged,
   onRefetchPlaces,
   onOpenUnifiedImport,
@@ -117,12 +119,15 @@ function TripLogsPanel({
   state: LoadState;
   /** Our sentence for a first load that failed. */
   error: string | null;
-  onRefetchTripLogs: () => void;
+  onRefetchTripLogs: (saved?: TTripLog) => void;
   customFieldDefs: ScopedCustomFieldDef[];
   onCustomFieldDefsChange: (defs: ScopedCustomFieldDef[]) => void;
   places: TPlace[];
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   pickingCoords: boolean;
+  /** What the map shows now, where a short grid reference in the trip form's
+   *  new place reads (`PositionField`). */
+  mapView?: LonLatBox | null;
   onQuotaChanged: () => void;
   onRefetchPlaces: () => void;
   onOpenUnifiedImport: () => void;
@@ -773,9 +778,9 @@ function TripLogsPanel({
         <TripLogDialog
           open={!pickingCoords}
           onClose={() => setEditingTripLog(null)}
-          onSaved={() => {
+          onSaved={(saved) => {
             setEditingTripLog(null);
-            onRefetchTripLogs();
+            onRefetchTripLogs(saved);
           }}
           places={places}
           tripLog={editingTripLog}
@@ -784,6 +789,7 @@ function TripLogsPanel({
           existingTripTypes={existingTripTypes}
           onPickCoords={onPickCoords}
           onPlaceCreated={onRefetchPlaces}
+          mapView={mapView}
         />
       )}
 
@@ -801,6 +807,7 @@ function TripLogsPanel({
         existingTripTypes={existingTripTypes}
         onPickCoords={onPickCoords}
         onPlaceCreated={onRefetchPlaces}
+        mapView={mapView}
       />
 
       <ConfirmDialog

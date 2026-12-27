@@ -29,10 +29,14 @@
 //   * VISIBILITY is handled by the Layers overlays for these files, so a
 //     per-file switch on a detail page is unnecessary.
 import {
+  plural,
+  routesLost,
+  t,
   WAY_SHARE_VERB,
   WAY_VERBS,
   wayVerbIcon,
   wayVerbLabel,
+  type ConfirmCopy,
 } from "@logjam/shared";
 import type { Glyph, MenuEntry } from "../../../ui";
 import type { WayItem, WayKind } from "./waysModel";
@@ -216,6 +220,31 @@ export function wayVerbEntries(
 }
 
 /**
+ * What deleting these ways asks first, for one way's page and a selection of
+ * them alike. `placesLosingRoute` names each place one of them is the route of.
+ */
+export function waysDeleteConfirm(
+  ways: readonly Pick<WayItem, "title">[],
+  placesLosingRoute: readonly string[],
+): ConfirmCopy {
+  const body =
+    ways.length === 1
+      ? t`It is removed from your account, so it goes from Logjam GPS and your other devices too. This can't be undone.`
+      : t`They are removed from your account, so they go from Logjam GPS and your other devices too. This can't be undone.`;
+  return {
+    confirmTitle:
+      ways.length === 1
+        ? t`Delete ${ways[0].title}?`
+        : plural(ways.length, "Delete # way?", "Delete # ways?"),
+    confirmBody: [body, routesLost(placesLosingRoute)]
+      .filter(Boolean)
+      .join(" "),
+    confirmLabel: t`Delete`,
+    tone: "destructive",
+  };
+}
+
+/**
  * Which PROPERTIES this way shows inline on its detail page.
  *
  * Declared beside the verbs so the split is visible in one file rather than
@@ -226,13 +255,9 @@ export function wayProperties(
 ): { colour: boolean; place: boolean } {
   const owned = !way.shared;
   return {
-    // The colour IS the way's identity on the map. A route's and an import's
-    // can be changed from here; a recording's lives on the phone that made it
-    // (its own table), so a picker here would paint a line that phone never
-    // redraws.
-    colour:
-      owned &&
-      (way.kind === "route" || (way.kind === "import" && way.hasOrigin)),
+    // The colour IS the way's identity on the map. A file with no origin is
+    // refused by `PATCH /media/:id`.
+    colour: owned && (way.kind === "route" || way.hasOrigin),
     // Which place it belongs to: shown always, changeable by the owner.
     place: true,
   };

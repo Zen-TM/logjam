@@ -8,6 +8,11 @@
 // gets stamped on the features, so the caller passes that stamp rather than
 // this file knowing about places.
 
+import {
+  isValidLatitude,
+  isValidLongitude,
+  splitFeatureAtGaps,
+} from "@logjam/shared";
 import { gpx, kml } from "@tmcw/togeojson";
 
 /** Extra feature properties the caller needs back out of the map layer —
@@ -86,14 +91,47 @@ export function parseTrackGeoJSON(
 
   // Drop features without geometry (e.g. metadata-only waypoints), then stamp
   // colour + ids so the map line layer can colour via ["get", "color"].
-  const features = parsed.features.filter(
-    (feature): feature is GeoJSON.Feature<GeoJSON.Geometry> =>
-      feature.geometry != null,
-  );
+  const features = parsed.features
+    .filter(
+      (feature): feature is GeoJSON.Feature<GeoJSON.Geometry> =>
+        feature.geometry != null,
+    )
+    .flatMap(splitFeatureAtGaps);
   for (const feature of features) {
     feature.properties = { ...(feature.properties ?? {}), color, ...stamp };
   }
   return { type: "FeatureCollection", features };
+}
+
+/** The extent of the file's lines, which are all the map draws of it; null
+ *  when it has none, or one with a point off the globe (longitude and latitude
+ *  swapped, say), which MapLibre throws on. A loop, as a long track overflows `Math.min(...)`. */
+export function lineBounds(
+  collection: GeoJSON.FeatureCollection,
+): [number, number, number, number] | null {
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+  let valid = true;
+  const walk = (coordinates: unknown) => {
+    if (!Array.isArray(coordinates) || coordinates.length === 0) return;
+    const [lng, lat] = coordinates;
+    if (Array.isArray(lng)) return coordinates.forEach(walk);
+    if (!isValidLongitude(lng) || !isValidLatitude(lat)) {
+      valid = false;
+      return;
+    }
+    west = Math.min(west, lng);
+    south = Math.min(south, lat);
+    east = Math.max(east, lng);
+    north = Math.max(north, lat);
+  };
+  const visit = (geometry: GeoJSON.Geometry) => {
+    if (geometry.type === "GeometryCollection")
+      geometry.geometries.forEach(visit);
+    else if (geometry.type !== "Point" && geometry.type !== "MultiPoint")
+      walk(geometry.coordinates);
+  };
+  for (const feature of collection.features) visit(feature.geometry);
+  return valid && west <= east ? [west, south, east, north] : null;
 }
 
 /**

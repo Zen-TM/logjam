@@ -31,6 +31,8 @@ import {
   planInviteRedeemLimiter,
 } from "../middleware/rateLimit";
 import { getParam } from "../lib/getParam";
+import { blockedWithAny } from "../lib/blocks";
+import { refuseBlockedJoiner } from "../lib/blockPlans";
 import { resolveUser } from "../lib/resolveUser";
 import {
   hashFriendInviteToken,
@@ -43,12 +45,7 @@ import {
   touchPlan,
 } from "../lib/planAccess";
 import { dateOnly } from "../lib/tripPlanView";
-import {
-  activeMemberIds,
-  blockedWithAny,
-  notifyPlan,
-  waitingFor,
-} from "../lib/planMembership";
+import { activeMemberIds, notifyPlan, waitingFor } from "../lib/planMembership";
 import { joinInvited } from "./planMembers";
 
 const TTL_MS = TRIP_PLAN_INVITE_TTL_DAYS * 24 * 60 * 60 * 1000;
@@ -250,6 +247,8 @@ async function request(
         ? invalidLink()
         : err;
     });
+    // A block with any active member, not only a leader, is the dead link.
+    await refuseBlockedJoiner(tx, planId, userId, invalidLink());
     const invite = await tx.tripPlanInvite.findFirst({
       where: {
         tokenHash,

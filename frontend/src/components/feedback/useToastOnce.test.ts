@@ -2,7 +2,7 @@ import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useToastOnce } from "./useToastOnce";
 
-const toast = () => ({ error: vi.fn(), done: vi.fn() });
+const toast = () => ({ error: vi.fn(), done: vi.fn(), busy: vi.fn() });
 
 describe("useToastOnce", () => {
   // Mutation that turns it red: drop the `last.current !== message` check, and

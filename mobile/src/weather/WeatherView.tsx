@@ -60,7 +60,7 @@ export const WEATHER_SECTIONS: Record<
   hours: ({ rows }) => <RowSection rows={rows} row="hours" />,
   days: ({ rows }) => <RowSection rows={rows} row="days" />,
   past: ({ rows }) => <RowSection rows={rows} row="past" />,
-  credit: ({ rainCredit }) => <Credit rain={rainCredit} />,
+  credit: ({ rainCredit }) => <WeatherCredit rain={rainCredit} />,
 };
 
 export function WeatherView({ weather }: { weather: Weather }) {
@@ -137,7 +137,8 @@ export function WeatherView({ weather }: { weather: Weather }) {
             </Text>
           );
         return (
-          <View key={key}>
+          // Past holds a row per gauge: they part as the sections do.
+          <View key={key} style={styles.stack}>
             {WEATHER_SECTIONS[key]({ forecast, rows, rainCredit: credit })}
           </View>
         );
@@ -146,7 +147,8 @@ export function WeatherView({ weather }: { weather: Weather }) {
   );
 }
 
-function Credit({ rain }: { rain: string | null }) {
+/** The credit CC BY 4.0 asks for, and the rain gauges' where their figures are drawn. */
+export function WeatherCredit({ rain }: { rain: string | null }) {
   const styles = useStyles();
   return (
     <View style={styles.stack}>

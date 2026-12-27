@@ -29,6 +29,7 @@ import {
 import type { MapArtifact } from "../map/sourceResolver";
 
 import { REGION_DIR } from "./localStores";
+import { NSW_MERGED_PREFIX } from "./nswStore";
 import { sweepOrphanFiles } from "./registryDb";
 
 /** expo-sqlite's `directory` argument is a plain path, not a file:// URI. */
@@ -151,15 +152,26 @@ export async function initRegionMbtiles(
     zMax: number;
     attribution: string;
     planHash: string;
+    /** Vector tiles only: the style their symbol numbers belong to. */
+    styleVersion?: string;
   },
 ): Promise<void> {
   const { west, south, east, north } = spec.bbox;
+  if (spec.styleVersion) {
+    // Tiles fetched for another style would draw the wrong symbols beside the
+    // ones still to come: start them again.
+    const made = await readRegionMetadata(target.db, "logjam:style");
+    if (made && made !== spec.styleVersion) {
+      await target.db.execAsync("DELETE FROM tiles;");
+    }
+    await putMetadata(target.db, { "logjam:style": spec.styleVersion });
+  }
   await putMetadata(target.db, {
     name: spec.label,
     // The SIX caches serve MIXED PNG/JPEG. MBTiles can only name one format, so
     // this row is advisory — MapLibre Native decodes raster tiles by content,
     // not by this string.
-    format: "png",
+    format: spec.styleVersion ? "pbf" : "png",
     type: "baselayer",
     bounds: `${west},${south},${east},${north}`,
     center: `${(west + east) / 2},${(south + north) / 2},${spec.zMin}`,
@@ -222,6 +234,22 @@ export async function listRegionTileKeys(
   );
 }
 
+/** A stored tile's bytes, in XYZ terms; empty where it holds nothing. */
+export async function readRegionTile(
+  db: SQLite.SQLiteDatabase,
+  z: number,
+  x: number,
+  y: number,
+): Promise<Uint8Array> {
+  const row = await db.getFirstAsync<{ tile_data: Uint8Array | null }>(
+    "SELECT tile_data FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?",
+    z,
+    x,
+    xyzToTmsRow(z, y),
+  );
+  return row?.tile_data ?? new Uint8Array();
+}
+
 /**
  * One batch of fetched tiles plus the updated gap list, in a single transaction
  * — so the file never claims progress it doesn't have, and a kill between
@@ -261,20 +289,28 @@ export async function countRegionTiles(
 }
 
 /**
- * Sample a few stored blobs and check they start like an image. Cheap integrity
+ * Sample a few stored blobs and check they start like a tile. Cheap integrity
  * check against a provider that answered 200 with an HTML error page — the
  * per-tile content-type check should have caught that, and this is the backstop
  * that runs before the region is declared usable.
  */
-export async function sampleRegionTilesLookLikeImages(
+export async function sampleRegionTilesLookRight(
   db: SQLite.SQLiteDatabase,
+  vector: boolean,
   sampleSize = 10,
 ): Promise<boolean> {
   const rows = await db.getAllAsync<{ tile_data: Uint8Array }>(
     "SELECT tile_data FROM tiles ORDER BY RANDOM() LIMIT ?",
     sampleSize,
   );
-  return rows.every((row) => looksLikeImage(row.tile_data));
+  return rows.every((row) =>
+    vector ? looksLikeVectorTile(row.tile_data) : looksLikeImage(row.tile_data),
+  );
+}
+
+/** Empty, or protobuf starting at a tile's one field (layers, tag 3). */
+export function looksLikeVectorTile(bytes: Uint8Array | null): boolean {
+  return !bytes || bytes.length === 0 || bytes[0] === 0x1a;
 }
 
 /** PNG (\x89PNG) or JPEG (\xFF\xD8\xFF) leading bytes. */
@@ -391,9 +427,14 @@ export async function listUnfinishedRegions(
   const names = await FileSystem.readDirectoryAsync(REGION_DIR);
   const unfinished: UnfinishedRegion[] = [];
   for (const name of names) {
-    if (!name.endsWith(".mbtiles")) continue;
+    // The merged NSW map is nobody's download (nswStore.ts).
+    if (!name.endsWith(".mbtiles") || name.startsWith(NSW_MERGED_PREFIX))
+      continue;
     const id = name.replace(/\.mbtiles$/, "");
     if (liveIds.has(id)) continue;
+    // Gone since the listing: opening it would create it again, empty.
+    if (!(await FileSystem.getInfoAsync(`${REGION_DIR}${name}`)).exists)
+      continue;
     const db = await SQLite.openDatabaseAsync(name, {}, REGION_DIR_PATH);
     try {
       // Read-only scan, but it still has to queue behind a writer's lock

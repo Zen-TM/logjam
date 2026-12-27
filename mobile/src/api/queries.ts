@@ -18,6 +18,33 @@ export function fetchCurrentUser(): Promise<TUser> {
   return apiFetch<TUser>("/users/me");
 }
 
+// A rename reaches every screen showing the account row at once: More stays
+// mounted under Account, and a refetch would show the old name until it lands.
+const userSavedListeners = new Set<(user: TUser) => void>();
+
+export function updateUsername(username: string): Promise<TUser> {
+  return apiFetch<TUser>("/users/me", {
+    method: "PATCH",
+    body: { username },
+  }).then((user) => {
+    for (const listener of userSavedListeners) listener(user);
+    return user;
+  });
+}
+
+/** `useApiQuery` of the account row, which a username save also updates. */
+export function useCurrentUser(errorFallback: string, enabled = true) {
+  const query = useApiQuery(fetchCurrentUser, errorFallback, enabled);
+  const { setData } = query;
+  useEffect(() => {
+    userSavedListeners.add(setData);
+    return () => {
+      userSavedListeners.delete(setData);
+    };
+  }, [setData]);
+  return query;
+}
+
 /** Before an account exists, so no token: the sign-up form's username check. */
 export const isUsernameFree = (username: string): Promise<boolean> =>
   usernameAvailable(config.apiUrl, username, {
@@ -147,6 +174,7 @@ export function customFieldDefsOf(
 
 export type QueryState<T> = {
   data: T | null;
+  setData: (data: T) => void;
   loading: boolean;
   error: string | null;
   refetch: () => void;
@@ -200,5 +228,5 @@ export function useApiQuery<T>(
 
   const refetch = useCallback(() => setFetchCount((n) => n + 1), []);
 
-  return { data, loading, error, refetch };
+  return { data, setData, loading, error, refetch };
 }

@@ -47,9 +47,11 @@ export type PlaceExportFile = {
 // An explicit whitelist — NEVER spread the raw place record, which
 // carries internal identifiers (ownerId, importBatchId, importKey, forkedFromId,
 // ropeWikiSnapshot, _count, …) that must not leak into files users hand to third
-// parties. These are exactly the columns of the CSV import template, so a GeoJSON
-// or CSV export round-trips back through import. `name`, `latitude`, `longitude`
-// are handled separately (name is the feature title; coords are the geometry).
+// parties. The CSV columns are those of the import template, so a CSV export
+// imports back. A GeoJSON export's points import back with their names, notes,
+// sources and the attributes the chosen type has (vectorImport.ts; guard:
+// placeExport.test.ts). GPX and KML carry the same as one description, which
+// imports back as notes. `name`, `latitude`, `longitude` are handled separately.
 const EXPORT_PROPERTY_KEYS = ["altNames", "notes"] as const;
 
 // Grade keys leave through `placeFieldValues` with every other field the

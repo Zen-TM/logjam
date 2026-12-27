@@ -23,6 +23,52 @@ type Db = SQLiteModule.SQLiteDatabase;
 
 // `undefined` = not tried yet, `null` = unavailable (see openDatabase).
 let database: Db | null | undefined;
+
+/**
+ * What a map with no recorded choice showed before the defaults became OSM
+ * Vector and hillshade, by preference key (`map/basemapPreference.ts`). A
+ * phone reads a default until its owner touches the switch, so without these a
+ * phone holding only a saved SIX Topo area would update and open, out of
+ * signal, on a map it holds none of.
+ */
+const EARLIER_MAP_DEFAULTS: Readonly<Record<string, string>> = {
+  mapBasemapId: "six-topo",
+  mapTerrainLayers: JSON.stringify({ slope: true, hillshade: false }),
+};
+
+/**
+ * Creates the table on a fresh install; on a phone an earlier build ran on,
+ * records that build's map defaults where nothing was chosen, once. The file's
+ * `user_version` marks it done. Guard: `prefsDb.test.ts`.
+ */
+export function preparePrefs(
+  db: Pick<Db, "execSync" | "getFirstSync" | "runSync">,
+): void {
+  const ranBefore =
+    db.getFirstSync("SELECT 1 FROM sqlite_master WHERE name = 'prefs'") !==
+    null;
+  db.execSync(
+    "CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+  );
+  try {
+    const version = db.getFirstSync<{ user_version: number }>(
+      "PRAGMA user_version",
+    );
+    if (version?.user_version !== 0) return;
+    if (ranBefore)
+      for (const [key, value] of Object.entries(EARLIER_MAP_DEFAULTS))
+        db.runSync(
+          "INSERT OR IGNORE INTO prefs (key, value) VALUES (?, ?)",
+          key,
+          value,
+        );
+    db.execSync("PRAGMA user_version = 1");
+  } catch (err) {
+    // A full disk refuses the write; what is stored still reads, and the next
+    // launch tries again.
+    console.error(err);
+  }
+}
 /** Why the last write failed. */
 export type PrefWriteError = "unavailable" | "not_stored";
 let lastWriteError: PrefWriteError | null = null;
@@ -38,9 +84,7 @@ function openDatabase(): Db | null {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const SQLite = require("expo-sqlite") as typeof SQLiteModule;
     const opened = SQLite.openDatabaseSync(DB_NAME);
-    opened.execSync(
-      "CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-    );
+    preparePrefs(opened);
     database = opened;
   } catch {
     database = null;

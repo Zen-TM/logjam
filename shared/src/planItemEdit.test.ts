@@ -8,10 +8,23 @@ import {
   newPlaceFieldDefs,
   newPlaceFromWords,
   newPlaceWords,
+  positionWords,
+  itemPositionProblem,
+  itemWordGroups,
   retypePlaceWords,
+  itemSourcesError,
+  sourcesLine,
+  sourceWords,
   type ItemWords,
 } from "./planItemEdit.js";
+import {
+  SOURCE_LABEL_MAX,
+  SOURCE_URL_MAX,
+  SOURCES_MAX,
+  sourceRowsError,
+} from "./placeSources.js";
 import { SYSTEM_PLACE_TYPE_IDS } from "./placeTypes.js";
+import { tripPlanAdoptTheirs } from "./tripPlanEdits.js";
 import { setDisplayUnits } from "./units.js";
 import { NSW_REGION } from "./regions.js";
 import { SIM_REGIONS } from "./simRegions.js";
@@ -289,9 +302,11 @@ describe("retypePlaceWords", () => {
     const next = retypePlaceWords(was, SYSTEM_PLACE_TYPE_IDS.marker);
     expect(next).toEqual({
       name: "Water drop",
+      sources: "[]",
       notes: "Fills in March",
       altNames: "The drop",
       elevation: "412",
+      position: "-33.5, 150.4",
       latitude: String(at.latitude),
       longitude: String(at.longitude),
     });
@@ -348,5 +363,188 @@ describe("a place made in a plan, where the form is typed", () => {
     } finally {
       setDisplayUnits("metric");
     }
+  });
+});
+
+describe("a plan place's Position words", () => {
+  const OVER_SYDNEY = { west: 151, south: -34, east: 151.4, north: -33.6 };
+
+  // Mutation: leave the latitude and longitude words as they were when the text
+  // changes, and the attributes by region and the patch follow the old point.
+  it("sets the point the text reads as, rounded, and blanks it while it does not read", () => {
+    expect(positionWords("-33.5000001, 150.25", null)).toEqual({
+      position: "-33.5000001, 150.25",
+      latitude: "-33.5",
+      longitude: "150.25",
+    });
+    expect(positionWords("-33.5", null)).toEqual({
+      position: "-33.5",
+      latitude: "",
+      longitude: "",
+    });
+  });
+
+  // Mutation: read a short reference without the reference, and it never
+  // reads in a plan form.
+  it("reads a short reference against the reference it is given", () => {
+    expect(positionWords("GR 441 103", null).latitude).toBe("");
+    expect(positionWords("GR 441 103", OVER_SYDNEY).latitude).not.toBe("");
+  });
+
+  // Mutation: send the patch from the text alone, so an untouched form
+  // rounds a stored point; or never from the text, so a typed position is lost.
+  it("moves a place by the words the text set, and leaves an untouched one", () => {
+    const stored = { ...place, latitude: -33.5000004, longitude: 150.25 };
+    expect(patchOf(stored, itemWords(stored))).toBeNull();
+    const moved = patchOf(stored, {
+      ...itemWords(stored),
+      ...positionWords("-34, 151", null),
+    }) as TripPlanPlacePatch;
+    expect(moved.position).toEqual({
+      from: { latitude: -33.5000004, longitude: 150.25 },
+      to: { latitude: -34, longitude: 151 },
+    });
+  });
+
+  // Mutation: say nothing for text that does not read, and a form saves.
+  it("says what is wrong with a position that does not read, and nothing otherwise", () => {
+    const words = (text: string) => ({
+      ...newPlaceWords(SYSTEM_PLACE_TYPE_IDS.marker),
+      ...positionWords(text, null),
+    });
+    expect(itemPositionProblem(words(""))).toBe("Enter a position.");
+    expect(itemPositionProblem(words("-33.5"))).toBe(
+      "Add the longitude after a comma.",
+    );
+    expect(itemPositionProblem(words("here"))).toMatch(/^Can't read that/);
+    expect(itemPositionProblem(words("-33.5, 150.25"))).toBeNull();
+  });
+});
+
+describe("adopting the plan's changes", () => {
+  const seen = { ...place, latitude: -33.5, longitude: 150.25 } as TripPlanItem;
+  const moved = { ...place, latitude: -34, longitude: 151 } as TripPlanItem;
+
+  // Mutation: drop `itemWordGroups` from the adopt call, and a position edited
+  // on one axis keeps the user's text and latitude but takes the plan's
+  // longitude, so the field and the patch disagree.
+  it("keeps the whole point of a position the user edited, and takes the plan's otherwise", () => {
+    const mine = {
+      ...itemWords(seen),
+      ...positionWords("-33.6, 150.25", null),
+    };
+    const kept = tripPlanAdoptTheirs(
+      itemWords(seen),
+      mine,
+      itemWords(moved),
+      itemWordGroups(seen),
+    ).values;
+    expect([kept.position, kept.latitude, kept.longitude]).toEqual([
+      "-33.6, 150.25",
+      "-33.6",
+      "150.25",
+    ]);
+    const followed = tripPlanAdoptTheirs(
+      itemWords(seen),
+      itemWords(seen),
+      itemWords(moved),
+      itemWordGroups(seen),
+    ).values;
+    expect([followed.position, followed.latitude, followed.longitude]).toEqual([
+      "-34, 151",
+      "-34",
+      "151",
+    ]);
+  });
+
+  // Mutation: return the place's group for every kind, and a way's words gain
+  // keys it never had.
+  it("groups nothing for a way or a file", () => {
+    expect(itemWordGroups(file)).toEqual([]);
+    expect(itemWordGroups(place)).toHaveLength(1);
+  });
+});
+
+describe("a plan place's sources", () => {
+  const stored: [string, string][] = [["Guide", "https://example.com/a"]];
+  const sourced = {
+    ...place,
+    fieldValues: { _sources: stored },
+  } as unknown as TripPlanItem;
+
+  // Mutation: drop the `_sources` pair from itemPatch.
+  it("is one value, compared as the plan had it", () => {
+    const words = itemWords(sourced);
+    expect(patchOf(sourced, words)).toBeNull();
+    expect(
+      patchOf(sourced, {
+        ...words,
+        ...sourceWords([{ label: "New", url: "https://example.com/b" }]),
+      }),
+    ).toEqual({
+      fieldValues: {
+        _sources: { from: stored, to: [["New", "https://example.com/b"]] },
+      },
+    });
+    expect(patchOf(sourced, { ...words, ...sourceWords([]) })).toEqual({
+      fieldValues: { _sources: { from: stored, to: null } },
+    });
+  });
+
+  // Mutation: show a row's label or its link, not both.
+  it("shows the plan's link beside its label", () => {
+    expect(
+      sourcesLine({
+        ...newPlaceWords(SYSTEM_PLACE_TYPE_IDS.marker),
+        ...sourceWords([
+          { label: "Guide", url: "https://example.com/a" },
+          { label: "Book", url: "" },
+          { label: "", url: "https://example.com/b" },
+        ]),
+      }),
+    ).toBe("Guide https://example.com/a, Book, https://example.com/b");
+  });
+
+  // Mutation: name the same field for every refusal.
+  it("names the field that is wrong", () => {
+    const field = (label: string, url: string) =>
+      sourceRowsError([{ label, url }])?.field;
+    expect(field("x".repeat(SOURCE_LABEL_MAX + 1), "")).toBe("label");
+    expect(field("x", "javascript:alert(1)")).toBe("url");
+    expect(field("x", `https://a.example/${"a".repeat(SOURCE_URL_MAX)}`)).toBe(
+      "url",
+    );
+  });
+
+  // Mutation: drop `sources` from retypePlaceWords.
+  it("goes with a new place, cleaned, and survives a type change", () => {
+    const words = {
+      ...newPlaceWords(SYSTEM_PLACE_TYPE_IDS.marker),
+      ...sourceWords([
+        { label: " Guide ", url: "https://example.com/a" },
+        { label: "", url: "" },
+      ]),
+    };
+    expect(
+      newPlaceFromWords(
+        SYSTEM_PLACE_TYPE_IDS.marker,
+        retypePlaceWords(words, SYSTEM_PLACE_TYPE_IDS.marker),
+      ).fieldValues,
+    ).toEqual({ _sources: stored });
+  });
+
+  // Mutation: check unchanged sources too.
+  it("refuses a link that isn't http(s) or a list over the cap, only once changed", () => {
+    const bad = sourceWords([{ label: "x", url: "javascript:alert(1)" }]);
+    const opened = { ...itemWords(sourced), ...bad };
+    expect(itemSourcesError(opened, opened)).toBeNull();
+    expect(itemSourcesError(opened, itemWords(sourced))?.index).toBe(0);
+    const many = sourceWords(
+      Array.from({ length: SOURCES_MAX + 1 }, () => ({
+        label: "x",
+        url: "",
+      })),
+    );
+    expect(itemSourcesError({ ...opened, ...many })?.index).toBe(SOURCES_MAX);
   });
 });

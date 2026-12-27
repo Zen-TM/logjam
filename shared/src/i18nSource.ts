@@ -190,7 +190,7 @@ const isMarkup = (text: string): boolean =>
   /<[?!/]?[A-Za-z][^>]*>/.test(text) &&
   !new RegExp(WORD, "u").test(text.replace(/<[^>]*>/g, " "));
 
-/** A map style property ("text-font", "icon-image"): its value is a font, an expression or an id. Another hyphenated key ("six-base") names a thing, and its value may be words. */
+/** A map style property ("text-font", "icon-image"): its value is a font, an expression or an id. Another hyphenated key ("six-topo") names a thing, and its value may be words. */
 const MAP_STYLE_KEY =
   /^(?:text|icon|line|circle|symbol|fill|raster|background|heatmap|hillshade|source)-/;
 
@@ -248,6 +248,8 @@ const IMPORT_NOTE =
   "a RopeWiki import's note on a row it skipped, returned in `errors`, which Logjam Web counts and never shows";
 const STOP_REASON =
   "the reason an ECS task is stopped with, read in the AWS console";
+const HTTP_HEADER =
+  "an HTTP header value the expo-updates protocol fixes, read by the phone's updater, never shown";
 const SENDER = "the User-Agent the API sends RopeWiki, which reads it";
 const ROPEWIKI_COLUMN =
   "a column header of RopeWiki's published CSV, matched against its own spelling";
@@ -286,6 +288,10 @@ export const DATA_LITERALS: Readonly<
     "Base map © State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to spatial.nsw.gov.au.":
       CREDIT,
     '&copy; State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to <a href="https://spatial.nsw.gov.au">spatial.nsw.gov.au</a>.':
+      CREDIT,
+    "Base map © State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to spatial.nsw.gov.au. Map style changed by Logjam. CC BY 4.0.":
+      CREDIT,
+    '&copy; State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to <a href="https://spatial.nsw.gov.au">spatial.nsw.gov.au</a>. Map style changed by Logjam. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.':
       CREDIT,
     "Base map © OpenStreetMap contributors (Protomaps build)": CREDIT,
     "Base map © OpenStreetMap contributors": CREDIT,
@@ -435,6 +441,8 @@ export const DATA_LITERALS: Readonly<
     "File has too many points to import": CODE_ERROR,
     "File is too large to import": CODE_ERROR,
     "Unsupported file type — use GPX, KML, or GeoJSON": CODE_ERROR,
+    "A KMZ is not attachable": CODE_ERROR,
+    "No line found in the file": CODE_ERROR,
   },
   "shared/src/weatherMap.ts": {
     "Weather data by Open-Meteo.com (CC BY 4.0), ECMWF IFS": CREDIT,
@@ -578,6 +586,9 @@ export const DATA_LITERALS: Readonly<
   },
   "api/src/routes/media.ts": {
     "replaces must name your own uploaded track on this place": DETAIL,
+  },
+  "api/src/routes/ota.ts": {
+    "private, max-age=0": HTTP_HEADER,
   },
   "api/src/routes/ropewiki.ts": {
     "ropeWikiId … not found in current RopeWiki data": IMPORT_NOTE,

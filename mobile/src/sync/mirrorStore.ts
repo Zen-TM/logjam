@@ -22,6 +22,7 @@ import {
   isKnownSyncEntityType,
   readMediaMetadata,
   SYSTEM_PLACE_TYPES,
+  withLivePlaceNames,
   isSystemPlaceTypeId,
   tripLoggedTrackIds,
 } from "@logjam/shared";
@@ -379,15 +380,35 @@ export async function upsertCustomFieldDef(
   );
 }
 
+/** A `display_name = ?` value that keeps the mirror's name while this phone's
+ *  own rename of the file has not been sent. */
+export const UNLESS_RENAME_QUEUED = `CASE WHEN EXISTS (
+  SELECT op FROM outbox WHERE entity = 'media' AND op = 'rename'
+    AND entity_id = media.id) THEN display_name ELSE ? END`;
+
+/** The same for `color = ?` and a recolour. */
+export const UNLESS_RECOLOUR_QUEUED = `CASE WHEN EXISTS (
+  SELECT op FROM outbox WHERE entity = 'media' AND op = 'recolour'
+    AND entity_id = media.id) THEN color ELSE ? END`;
+
+/** Returns the new name and colour where the account changed them on a row
+ *  this phone already held. */
 export async function upsertMedia(
   db: SQLiteDatabase,
   row: SyncDeltaMediaRow,
-): Promise<void> {
+): Promise<{ name?: string; color?: string }> {
+  const labels = () =>
+    db.getFirstAsync<{ name: string | null; color: string | null }>(
+      "SELECT display_name AS name, color FROM media WHERE id = ?",
+      row.id,
+    );
+  const before = await labels();
   // Preserve local cache/upload columns across re-delivery: INSERT OR
   // REPLACE would null local_display_path etc., so update-then-insert.
   const updated = await db.runAsync(
     `UPDATE media SET linked_type = ?, linked_id = ?, media_type = ?,
-       filename = ?, display_name = ?, file_size_bytes = ?, color = ?,
+       filename = ?, display_name = ${UNLESS_RENAME_QUEUED},
+       file_size_bytes = ?, color = ${UNLESS_RECOLOUR_QUEUED},
        origin = ?, metadata_json = ?, created_at = ?, updated_at = ?,
        extra_json = ?, sync_state = 'synced'
      WHERE id = ?`,
@@ -427,6 +448,15 @@ export async function upsertMedia(
       splitExtras(row, MEDIA_KNOWN),
     );
   }
+  // No row before: new to this phone, which changes nothing it held.
+  if (!before) return {};
+  const after = await labels();
+  return {
+    ...(after?.name && after.name !== before.name ? { name: after.name } : {}),
+    ...(after?.color && after.color !== before.color
+      ? { color: after.color }
+      : {}),
+  };
 }
 
 export async function upsertShare(
@@ -960,12 +990,23 @@ function rowToTrip(row: TripRow): MirrorTrip {
   };
 }
 
+/** The row holds the place names it was synced with, so they are re-read. */
+async function withPlaceNames(
+  db: SQLiteDatabase,
+  rows: TripRow[],
+): Promise<MirrorTrip[]> {
+  const places = await db.getAllAsync<{ id: string; name: string }>(
+    "SELECT id, name FROM places",
+  );
+  return withLivePlaceNames(rows.map(rowToTrip), places);
+}
+
 export async function listMirrorTrips(): Promise<MirrorTrip[]> {
   const db = await getSyncDb();
   const rows = await db.getAllAsync<TripRow>(
     "SELECT * FROM trip_logs ORDER BY date DESC, created_at DESC",
   );
-  return rows.map(rowToTrip);
+  return withPlaceNames(db, rows);
 }
 
 export async function getMirrorTrip(id: string): Promise<MirrorTrip | null> {
@@ -974,7 +1015,7 @@ export async function getMirrorTrip(id: string): Promise<MirrorTrip | null> {
     "SELECT * FROM trip_logs WHERE id = ?",
     id,
   );
-  return row ? rowToTrip(row) : null;
+  return row ? (await withPlaceNames(db, [row]))[0] : null;
 }
 
 export type MirrorMedia = {
@@ -999,6 +1040,8 @@ export type MirrorMedia = {
   /** Null means the blob is not on THIS phone yet, not that it is missing:
    *  rows sync eagerly and bytes are fetched on demand. */
   localDisplayPath: string | null;
+  /** A trip's copy of a recording: the recording's media id. */
+  sourceMediaId?: string | null;
 };
 
 /**
@@ -1064,9 +1107,11 @@ export async function incomingShareOwnerByPlace(): Promise<
 /** Every media column the app reads, in one place. */
 const MEDIA_SELECT = `id, linked_type, linked_id, media_type, filename,
             display_name, file_size_bytes, color, origin, metadata_json,
-            created_at, sync_state, local_thumb_path, local_display_path`;
+            created_at, sync_state, local_thumb_path, local_display_path,
+            extra_json`;
 
 type MediaSqlRow = {
+  extra_json: string | null;
   id: string;
   linked_type: string;
   linked_id: string | null;
@@ -1111,6 +1156,10 @@ function rowToMirrorMedia(row: MediaSqlRow): MirrorMedia {
     syncState: row.sync_state,
     localThumbPath: row.local_thumb_path,
     localDisplayPath: row.local_display_path,
+    sourceMediaId: parseJson<{ sourceMediaId?: string | null }>(
+      row.extra_json,
+      {},
+    ).sourceMediaId,
   };
 }
 
@@ -1197,15 +1246,16 @@ export async function getMediaById(id: string): Promise<MirrorMedia | null> {
 }
 
 /**
- * Every place route attachment (.gpx/.kml) the mirror knows about — the map's
- * "Place routes" layer.
+ * Every route file attached to a place or to a trip, for the map's
+ * "Place routes" and "Trip routes" layers.
  *
  * Read from the MIRROR rather than `GET /places/tracks` (which is what the web
  * map uses): the rows and, for anything the user has looked at, the files are
  * already on the device, so the layer draws in a place with no signal. It also
  * means the feature adds no new server call and no new coordinate traffic.
  */
-export async function listPlaceTrackMedia(
+export async function listLinkedTrackMedia(
+  linkedType: "place" | "tripLog",
   trackMimeTypes: readonly string[],
 ): Promise<MirrorMedia[]> {
   const db = await getSyncDb();
@@ -1213,9 +1263,10 @@ export async function listPlaceTrackMedia(
   const rows = await db.getAllAsync<MediaSqlRow>(
     `SELECT ${MEDIA_SELECT}
      FROM media
-     WHERE linked_type = 'place' AND media_type IN (${placeholders})
+     WHERE linked_type = ? AND media_type IN (${placeholders})
        AND sync_state != 'pendingDelete'
      ORDER BY created_at ASC`,
+    linkedType,
     ...trackMimeTypes,
   );
   return rows.map(rowToMirrorMedia);

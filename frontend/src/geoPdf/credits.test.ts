@@ -52,7 +52,7 @@ const input = (
   terrainLines: string[],
   overlays: TopoLayerName[],
 ): AttributionInput => ({
-  baseLayer: "six-base",
+  baseLayer: "six-topo",
   renderedOverlays: overlays,
   terrainLines,
   landCredit: null,

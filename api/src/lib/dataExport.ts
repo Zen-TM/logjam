@@ -71,6 +71,15 @@ export const EXPORT_SECTIONS = {
         include: { requester: otherUser, addressee: otherUser },
       }),
   },
+  // The people this user has blocked, never who has blocked them.
+  blocks: {
+    models: ["UserBlock"],
+    load: (userId) =>
+      prisma.userBlock.findMany({
+        where: { blockerId: userId },
+        select: { id: true, createdAt: true, blocked: otherUser },
+      }),
+  },
   // Unspent invite links: when each was made and ends. The link itself is
   // not kept, only its hash, which is left out as it is no use to its owner.
   friendInvites: {
@@ -236,4 +245,45 @@ export async function loadExportSections(
   return Object.fromEntries(
     names.map((name, i) => [name, loaded[i]]),
   ) as Record<keyof typeof EXPORT_SECTIONS, unknown>;
+}
+
+/**
+ * The GPS fixes a recording left out of its track. Not in the file a download
+ * of the recording gives, so this is the only way to them. Written a batch at a
+ * time: an account can hold 20 MB of these, and the API container has 384.
+ */
+export const STREAMED_SECTION = {
+  name: "trackRejectedFixes",
+  models: ["TrackRejectedFixes"],
+  rows: async function* (userId: string) {
+    const keys = await prisma.trackRejectedFixes.findMany({
+      where: { media: { ownerId: userId } },
+      select: { mediaId: true, batch: true },
+      orderBy: [{ mediaId: "asc" }, { batch: "asc" }],
+    });
+    for (const key of keys) {
+      const row = await prisma.trackRejectedFixes.findUnique({
+        where: { mediaId_batch: key },
+      });
+      // Deleted since the keys were read.
+      if (row) yield row;
+    }
+  },
+} as const;
+
+/** The export's JSON text in pieces: `payload`, then the streamed section. */
+export async function* exportJson(
+  payload: Record<string, unknown>,
+  rows: AsyncIterable<unknown>,
+): AsyncGenerator<string> {
+  const text = JSON.stringify(payload, (_, value: unknown) =>
+    typeof value === "bigint" ? Number(value) : value,
+  );
+  yield `${text.slice(0, -1)},"${STREAMED_SECTION.name}":[`;
+  let separator = "";
+  for await (const row of rows) {
+    yield separator + JSON.stringify(row);
+    separator = ",";
+  }
+  yield "]}";
 }

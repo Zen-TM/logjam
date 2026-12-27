@@ -232,26 +232,7 @@ describe("fillWaySlot", () => {
 });
 
 describe("fillWaySlot failures", () => {
-  const upload = { kind: "upload", id: "m", name: "x" } as const;
   const link = { kind: "file", id: "m", name: "x" } as const;
-
-  // Mutation: run the preflight after the write, and a file that fails its
-  // checks has already been uploaded.
-  it("refuses before writing anything when the preflight fails", async () => {
-    await expect(
-      fillWaySlot({
-        incumbent: upload,
-        source: "file",
-        write: vi.fn(),
-        preflight: async () => {
-          throw new Error("too big");
-        },
-      }),
-    ).rejects.toThrow("too big");
-    expect(api.deleteMedia).not.toHaveBeenCalled();
-    expect(api.updateRoute).not.toHaveBeenCalled();
-    expect(api.linkMediaToPlace).not.toHaveBeenCalled();
-  });
 
   it("rejects, and removes nothing more, when the write fails after the removal", async () => {
     const write = vi.fn().mockRejectedValue(new Error("network"));

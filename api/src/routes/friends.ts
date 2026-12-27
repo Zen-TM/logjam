@@ -30,13 +30,17 @@ import { logger } from "../lib/logger";
 import {
   friendshipDeleteTombstones,
   shareRevokeTombstones,
-  writeTombstones,
 } from "../lib/syncTombstones";
 import {
   filterOwnedEntityIds,
   hasPlaceInheritedAccess,
-  revokeAllSharesBetween,
 } from "../lib/shareAccess";
+import { severPair } from "../lib/severPair";
+import {
+  blockedIdsEitherWay,
+  blockedWithAny,
+  refuseIfBlocked,
+} from "../lib/blocks";
 import { parseBulkShareItems } from "../lib/bulkShare";
 import {
   revokeDirectShares,
@@ -79,6 +83,13 @@ async function acceptFriendRequest(
   );
 
   const updated = await prisma.$transaction(async (tx) => {
+    // A block that landed since the request was made.
+    await refuseIfBlocked(
+      tx,
+      userId,
+      requesterId,
+      new AppError(404, say`Couldn't find that friend request.`),
+    );
     const u = await tx.friendship.update({
       where: { id },
       data: { status: "accepted" },
@@ -121,6 +132,9 @@ async function acceptFriendRequest(
 /** One attempt at POST /friends/request. Throws P2002 when another write
  *  gives the pair its row between the read and the insert. */
 async function requestOrAccept(userId: string, addresseeId: string) {
+  // The refusal an unknown user gets, so it names no block.
+  const refusal = new AppError(403, say`Couldn't send that friend request.`);
+  if (await blockedWithAny(prisma, userId, [addresseeId])) throw refusal;
   const existing = await prisma.friendship.findFirst({
     where: {
       OR: [
@@ -130,8 +144,6 @@ async function requestOrAccept(userId: string, addresseeId: string) {
     },
   });
   if (existing) {
-    if (existing.status === "blocked")
-      throw new AppError(403, say`Couldn't send that friend request.`);
     if (existing.status === "accepted")
       throw new AppError(409, say`You're already friends.`);
     if (existing.requesterId === userId)
@@ -156,6 +168,7 @@ async function requestOrAccept(userId: string, addresseeId: string) {
   // Create friendship first so the notification can reference its real ID
   // atomically inside the same transaction.
   const friendship = await prisma.$transaction(async (tx) => {
+    await refuseIfBlocked(tx, userId, addresseeId, refusal);
     const created = await tx.friendship.create({
       data: {
         requesterId: userId,
@@ -531,99 +544,9 @@ router.delete(
         ? friendship.addresseeId
         : friendship.requesterId;
 
-    await prisma.$transaction(async (tx) => {
-      // The place shares in both directions, taken from their delete: each one
-      // gets its tombstones and its recipient's place_shared purge below, and
-      // a share made after a separate read would get neither.
-      const revokedShares = await tx.$queryRaw<
-        {
-          id: string;
-          placeId: string;
-          sharedById: string;
-          sharedWithId: string;
-        }[]
-      >`DELETE FROM place_shares
-         WHERE (shared_by_id = ${user.id} AND shared_with_id = ${otherId})
-            OR (shared_by_id = ${otherId} AND shared_with_id = ${user.id})
-        RETURNING id, place_id AS "placeId", shared_by_id AS "sharedById",
-                  shared_with_id AS "sharedWithId"`;
-
-      // Place-level media ids of every place whose share is being revoked —
-      // each sharee's mirror must forget the place AND its media (sync
-      // tombstone fan-out, written in the same transaction below).
-      const revokedPlaceIds = revokedShares.map((s) => s.placeId);
-      const revokedPlaceMedia =
-        revokedPlaceIds.length > 0
-          ? await tx.media.findMany({
-              where: { linkedType: "place", linkedId: { in: revokedPlaceIds } },
-              select: { id: true, linkedType: true, linkedId: true },
-            })
-          : [];
-      const mediaIdsByPlace = new Map<string, string[]>();
-      for (const m of revokedPlaceMedia) {
-        const placeId = placeIdOfMedia(m);
-        if (placeId === null) continue;
-        const list = mediaIdsByPlace.get(placeId) ?? [];
-        list.push(m.id);
-        mediaIdsByPlace.set(placeId, list);
-      }
-      // A linked route rides with the shared place record, so unfriending
-      // revokes it too.
-      const revokedRoutes =
-        revokedPlaceIds.length > 0
-          ? await tx.route.findMany({
-              where: { placeId: { in: revokedPlaceIds } },
-              select: { id: true, placeId: true },
-            })
-          : [];
-      const routeIdByPlace = new Map(
-        revokedRoutes.map((route) => [route.placeId!, route.id]),
-      );
-      const unfriendTombstones = [
-        ...friendshipDeleteTombstones({
-          friendshipId: id,
-          userIds: [friendship.requesterId, friendship.addresseeId],
-        }),
-        ...revokedShares.flatMap((s) =>
-          shareRevokeTombstones({
-            placeOwnerId: s.sharedById,
-            shareeId: s.sharedWithId,
-            shareId: s.id,
-            placeId: s.placeId,
-            placeMediaIds: mediaIdsByPlace.get(s.placeId) ?? [],
-            routeId: routeIdByPlace.get(s.placeId) ?? null,
-          }),
-        ),
-      ];
-      await writeTombstones(tx, unfriendTombstones);
-      // Every OTHER share type between the two users: direct per-item Shares
-      // (waypoint / route / topo job) in both directions, plus
-      // file sends the recipient has not taken yet. Place shares are the
-      // block above; this is the rest of the same promise — unfriending takes
-      // back all live access, not just places.
-      await revokeAllSharesBetween(tx, user.id, otherId);
-      // Drop the recipient's residual place_shared notifications for each
-      // place whose share was just revoked.
-      for (const s of revokedShares) {
-        await tx.notification.deleteMany({
-          where: {
-            userId: s.sharedWithId,
-            type: "place_shared",
-            payload: { path: ["placeId"], equals: s.placeId },
-          },
-        });
-      }
-      // Purge the friend_request / friend_request_accepted notifications that
-      // referenced this friendship on either party's side.
-      await tx.notification.deleteMany({
-        where: {
-          userId: { in: [friendship.requesterId, friendship.addresseeId] },
-          type: { in: ["friend_request", "friend_request_accepted"] },
-          payload: { path: ["friendshipId"], equals: id },
-        },
-      });
-      await tx.friendship.delete({ where: { id } });
-    });
+    await prisma.$transaction((tx) =>
+      severPair(tx, user.id, otherId, friendship),
+    );
 
     res.status(204).send();
   },
@@ -1103,9 +1026,10 @@ router.get(
 
     // Same where for the page and the count, so the total reveals nothing
     // the matching usernames would not.
+    // Either way round, a blocked person is not found.
     const where = {
       username: { contains: q, mode: "insensitive" as const },
-      id: { not: user.id },
+      id: { notIn: [user.id, ...(await blockedIdsEitherWay(prisma, user.id))] },
     };
     const [users, total] = await Promise.all([
       prisma.user.findMany({

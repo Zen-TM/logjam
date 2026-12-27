@@ -96,3 +96,33 @@ describe("toasts", () => {
     ).toHaveLength(2);
   });
 });
+
+describe("a busy toast", () => {
+  // Mutation: let a busy toast time out like a done one, and a long import
+  // shows nothing after the first few seconds.
+  it("stays until the function it returned is called", () => {
+    const grabbed: { toast?: ReturnType<typeof useToast> } = {};
+    const Grab = () => {
+      const api = useToast();
+      useEffect(() => {
+        grabbed.toast = api;
+      });
+      return null;
+    };
+    vi.useFakeTimers();
+    render(
+      <ToastProvider>
+        <Grab />
+      </ToastProvider>,
+    );
+    let stop = () => {};
+    act(() => {
+      stop = grabbed.toast!.busy("Importing…");
+    });
+    act(() => void vi.advanceTimersByTime(10 * 60_000));
+    expect(screen.getByText("Importing…")).toBeTruthy();
+    act(() => stop());
+    expect(screen.queryByText("Importing…")).toBeNull();
+    vi.useRealTimers();
+  });
+});

@@ -24,7 +24,7 @@ import {
 import Footer from "./Footer";
 import SignInTerrain from "./SignInTerrain";
 import TermsTick from "./TermsTick";
-import { signInCredit } from "./signInTerrain";
+import { signInCredit } from "./signInTerrainUtils";
 import useSignInArea from "./useSignInArea";
 import {
   FRIENDS,

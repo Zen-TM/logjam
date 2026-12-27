@@ -6,7 +6,7 @@
 //
 // It lives in the tool it changes, not in the layers sheet, because it governs
 // what the next tap does.
-import { MAP_SNAP_OPTIONS, type SnapMode } from "@logjam/shared";
+import { MAP_MEASURE, MAP_SNAP_OPTIONS, type SnapMode } from "@logjam/shared";
 
 import { ChipRail } from "../ui";
 
@@ -22,6 +22,7 @@ export function SnapPicker({
   return (
     <ChipRail
       scroll
+      label={MAP_MEASURE.copy.snap}
       options={MAP_SNAP_OPTIONS.map((option) => ({ ...option, disabled }))}
       value={mode}
       onChange={onChange}

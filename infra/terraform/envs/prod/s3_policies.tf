@@ -14,6 +14,7 @@ locals {
       audit         = aws_s3_bucket.audit.arn
       brain_backups = aws_s3_bucket.brain_backups.arn
       brain_signals = aws_s3_bucket.brain_signals.arn
+      ota           = local.ota_bucket_arn
       } : name => {
       Sid       = "DenyInsecureTransport"
       Effect    = "Deny"
@@ -62,6 +63,29 @@ resource "aws_s3_bucket_policy" "topo_jobs" {
         }
       }
     }, local.deny_insecure_transport["topo_jobs"]]
+  })
+}
+
+# The OTA bucket: CloudFront (the api distribution's /ota/assets/* behaviour) reads ota/assets/*
+# and nothing else; the brain and the publish role are IAM grants (ota.tf,
+# brain_iam.tf). Guard: tests/guards.tftest.hcl
+# (ota_is_private_and_cloudfront_reads_only_ota).
+resource "aws_s3_bucket_policy" "ota" {
+  bucket = module.ota.bucket_id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "AllowCloudFrontOtaAssets"
+      Effect    = "Allow"
+      Principal = { Service = "cloudfront.amazonaws.com" }
+      Action    = "s3:GetObject"
+      Resource  = "${local.ota_bucket_arn}/ota/assets/*"
+      Condition = {
+        StringEquals = {
+          "AWS:SourceArn" = aws_cloudfront_distribution.api.arn
+        }
+      }
+    }, local.deny_insecure_transport["ota"]]
   })
 }
 

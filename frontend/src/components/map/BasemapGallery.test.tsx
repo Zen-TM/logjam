@@ -12,6 +12,7 @@ import BasemapGallery, { type BaseLayer } from "./BasemapGallery";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const layers: BaseLayer[] = [
@@ -149,5 +150,65 @@ describe("BasemapGallery", () => {
     );
     fireEvent.click(tile);
     expect(onChange).toHaveBeenCalledWith("six-topo");
+  });
+
+  const hosted: BaseLayer = {
+    id: "nsw-base",
+    name: "NSW",
+    tiles: [],
+    maxzoom: 18,
+    thumbnail: "/nswThumb.png",
+    probe: "https://nsw.example/tile.pbf",
+  };
+  const drawHosted = (onHealth = vi.fn()) => {
+    const view = render(
+      <BasemapGallery
+        label="Map"
+        layers={[hosted]}
+        activeLayerId="nsw-base"
+        onChange={vi.fn()}
+        mapView={null}
+        onHealth={onHealth}
+      />,
+    );
+    return { ...view, onHealth };
+  };
+
+  // Mutation: drop `layer.thumbnail` from the picture's choice, and a map with
+  // no raster tile shows the drawn scrap.
+  it("shows a bundled picture, whatever the view", () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 200 }));
+    const { container } = drawHosted();
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(
+      "/nswThumb.png",
+    );
+  });
+
+  // Mutation: drop the probe effect, or only ever report down: a dead server is
+  // never found, or stays unavailable after it recovers.
+  it("marks a probed server down, and up again on the next open", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 503 }));
+    const first = drawHosted();
+    await waitFor(() =>
+      expect(first.onHealth).toHaveBeenLastCalledWith("nsw-base", true),
+    );
+    expect(screen.getByText("Not available right now")).toBeTruthy();
+    first.unmount();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 200 }));
+    const second = drawHosted();
+    await waitFor(() =>
+      expect(second.onHealth).toHaveBeenLastCalledWith("nsw-base", false),
+    );
+    expect(screen.queryByText("Not available right now")).toBeNull();
+  });
+
+  // Mutation: probe whatever `navigator.onLine` says, and opening the gallery
+  // offline calls the NSW server down.
+  it("asks nothing while the device is offline", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    drawHosted();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

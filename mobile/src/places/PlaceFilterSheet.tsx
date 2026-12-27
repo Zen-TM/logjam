@@ -65,8 +65,7 @@ type DateTarget =
   | { attribute: Pick<ScopedCustomFieldDef, "key" | "label"> };
 
 type Mode =
-  | { kind: "main" }
-  | { kind: "date"; target: DateTarget; bound: 0 | 1 };
+  { kind: "main" } | { kind: "date"; target: DateTarget; bound: 0 | 1 };
 
 type Props = {
   visible: boolean;
@@ -355,6 +354,8 @@ export function PlaceFilterSheet(props: Props) {
   return (
     <BottomSheet
       visible={visible}
+      // Choices only: nothing typed to lose.
+      discard={null}
       // A date picker backs out to the filter list, not out of the sheet.
       onClose={mode.kind === "main" ? onClose : () => setMode({ kind: "main" })}
       title={title}

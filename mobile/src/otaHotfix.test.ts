@@ -21,7 +21,7 @@ import {
 } from "../scripts/ota-hotfix";
 
 // The automated OTA hotfix lane: docs/operations/mobile-release.md, and
-// docs/decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md.
+// docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md.
 describe("OTA hotfix plan", () => {
   // Mutation: compare versions as strings, or let a release candidate through.
   it("targets the newest release tag, never a candidate", () => {
@@ -257,12 +257,84 @@ describe("OTA hotfix plan", () => {
     const step = between(
       rollback,
       "- name: Only the owner rolls back",
-      'eas update:rollback "$GROUP"',
+      "node mobile/scripts/ota-publish.js rollback",
     );
     for (const line of actorEnv) expect(step).toContain(line);
     expect(step).toContain(
       'refusal=$(node mobile/scripts/ota-hotfix.js gate rollback)\n          if [ -n "$refusal" ]; then echo "::error::$refusal"; exit 1; fi\n',
     );
+
+    // The preview lane is the owner's too, and reaches no other channel.
+    const preview = workflow("ota-preview.yml");
+    expect(between(preview, "\n  publish:\n", "runs-on:")).toContain(
+      `if: ${owner}\n`,
+    );
+    const previewGate = between(
+      preview,
+      "- name: Only the owner publishes",
+      "node scripts/ota-publish.js publish",
+    );
+    for (const line of actorEnv) expect(previewGate).toContain(line);
+    expect(previewGate).toContain(
+      'refusal=$(node mobile/scripts/ota-hotfix.js gate rollback)\n          if [ -n "$refusal" ]; then echo "::error::$refusal"; exit 1; fi\n',
+    );
+    expect(preview).toContain("publish --channel preview ");
+    expect(preview.replace(/^\s*#.*$/gm, "")).not.toMatch(/production|promote/);
+  });
+
+  // The signing key and the bucket's role are the Environment's, and the key
+  // is in one step's environment: a step that runs the tree's own code (npm ci,
+  // expo export in the hotfix, which the publish step runs) must not see it.
+  // Mutation: set OTA_PRIVATE_KEY at the job's or workflow's `env:`, or give
+  // the AWS step a role from anywhere but the Environment's variable.
+  it("gives the signing key to the publishing step alone", () => {
+    for (const name of [
+      "ota-hotfix.yml",
+      "ota-preview.yml",
+      "ota-rollback.yml",
+    ]) {
+      const text = readFileSync(
+        join(__dirname, "../../.github/workflows", name),
+        "utf8",
+      );
+      const uses = text.match(
+        /OTA_PRIVATE_KEY: \$\{\{ secrets\.OTA_PRIVATE_KEY \}\}/g,
+      );
+      expect(uses, name).toHaveLength(1);
+      // Its line is indented as a step's env (10 spaces), not a job's (6).
+      expect(text, name).toMatch(/\n {10}OTA_PRIVATE_KEY: /);
+      expect(text, name).toContain(
+        "role-to-assume: ${{ vars.OTA_AWS_ROLE_ARN }}",
+      );
+      expect(text, name).not.toMatch(/EXPO_TOKEN|eas update|eas-cli/);
+    }
+  });
+
+  // Mutation: drop OTA_ASSET_BASE_URL from a publishing step (the script then
+  // refuses on the first real publish), take it from anywhere but the
+  // Environment's variable, or publish the hotfix's bundle with the preview
+  // profile: it is promoted to production, so it must embed what a production
+  // build does.
+  it("gives each publishing step the asset URL, and the hotfix the production profile", () => {
+    const publishes = (name: string) => {
+      const text = readFileSync(
+        join(__dirname, "../../.github/workflows", name),
+        "utf8",
+      );
+      const start = text.indexOf("- name: Publish to preview");
+      const end = text.indexOf("node scripts/ota-publish.js publish", start);
+      expect(start, name).toBeGreaterThan(-1);
+      expect(end, name).toBeGreaterThan(start);
+      const step = text.slice(start, end);
+      expect(step, name).toContain(
+        "OTA_ASSET_BASE_URL: ${{ vars.OTA_ASSET_BASE_URL }}",
+      );
+      return text;
+    };
+    expect(publishes("ota-hotfix.yml")).toContain(
+      "publish --channel preview --profile production ",
+    );
+    expect(publishes("ota-preview.yml")).not.toContain("--profile production");
   });
 
   // `ota-plan` is a required check, and the ruleset reads the newest check of
@@ -403,6 +475,7 @@ describe("ota-hotfix.js plan", () => {
       }),
     );
     write("mobile/native.txt", "abc\n");
+    write("mobile/scripts/ota-publish.js", "// stand-in\n");
     write("mobile/src/a.ts", "export const a = 1;\n");
     sh(
       "npm",
@@ -468,5 +541,21 @@ describe("ota-hotfix.js plan", () => {
       "-d",
       "refs/remotes/origin/release/mobile-v1.0.0",
     ]);
+  }, 60_000);
+
+  // Mutation: drop the cat-file check from `plan` (or its `publisher` argument
+  // to planRefusal): a labelled PR passes while the newest release cannot run
+  // the publisher, and the hotfix fails after the cherry-pick and AWS login.
+  it("refuses while the newest release has no publisher (0.1.0)", () => {
+    sh("git", ["switch", "-q", "-c", "old", "mobile-v1.0.0"]);
+    sh("git", ["rm", "-q", "mobile/scripts/ota-publish.js"]);
+    sh("git", ["commit", "-q", "-m", "an old release"]);
+    sh("git", ["tag", "mobile-v1.0.1"]);
+    write("mobile/src/a.ts", "export const a = 7;\n");
+    sh("git", ["commit", "-qam", "late fix"]);
+    const result = plan("late", sh("git", ["rev-parse", "HEAD"]));
+    expect(result).toMatchObject({ version: "1.0.1", base: "", runtime: "" });
+    expect(result.refusal).toMatch(/ota-publish\.js.*start from 0\.1\.1/);
+    sh("git", ["tag", "-d", "mobile-v1.0.1"]);
   }, 60_000);
 });

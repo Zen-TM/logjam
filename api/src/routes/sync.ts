@@ -14,6 +14,7 @@ import { Prisma, type Place } from "@prisma/client";
 import { requireAuth, AuthenticatedRequest } from "../middleware/auth";
 import prisma from "../services/prisma";
 import { AppError, malformed } from "../middleware/errorHandler";
+import { refuseSources } from "../lib/placeSources";
 import {
   assertValidPlaceType,
   createPlaceType,
@@ -993,6 +994,7 @@ async function applyPlaceOp(userId: string, op: PushOp): Promise<PushOpResult> {
       defs: await defsForPlaceType(userId, typeId),
     });
     if (createError) throw createError;
+    refuseSources(fields.fieldValues);
 
     const place = await prisma.place.create({
       data: {
@@ -1033,6 +1035,7 @@ async function applyPlaceOp(userId: string, op: PushOp): Promise<PushOpResult> {
     defs: await defsForPlaceType(userId, typeId),
   });
   if (updateError) throw updateError;
+  refuseSources(fields.fieldValues, place.fieldValues);
 
   const conflicts = conflictReceipts(
     op.baseUpdatedAt,

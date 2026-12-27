@@ -7,7 +7,9 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ADD_WAY,
   PLACE_FORM,
+  parseCoordinates,
   PLACE_PAGE,
   SOURCES_FIELD_KEY,
   SYSTEM_PLACE_TYPE_IDS,
@@ -18,15 +20,26 @@ import PlaceDialog, {
   type RouteSlotContext,
 } from "./PlaceDialog";
 import { ToastProvider } from "../feedback/ToastProvider";
-import { deleteMedia, updatePlace } from "../../placeUtils";
+import {
+  createPlace,
+  deleteMedia,
+  deletePlace,
+  getPlaceDetail,
+  updatePlace,
+  updateRoute,
+} from "../../placeUtils";
 import { ApiError } from "../../errors/ApiError";
-import type { TPlace, TPlaceType } from "../../placeUtils";
+import type { TPlace, TPlaceType, TRoute } from "../../placeUtils";
 
 vi.mock("../../placeUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../placeUtils")>()),
   getPlaceDetail: vi.fn(async () => ({ media: [] })),
   deleteMedia: vi.fn(async () => {}),
+  createPlace: vi.fn(async () => ({ id: "new" })),
   updatePlace: vi.fn(async () => ({})),
+  deletePlace: vi.fn(async () => {}),
+  updateRoute: vi.fn(async () => ({})),
+  useStandaloneFiles: () => ({ files: [], loaded: true, error: null }),
 }));
 // The real one needs a file chooser: this one "uploads" (m1, m2, ...) on a
 // press, and reports a slow one on another.
@@ -102,7 +115,24 @@ function place(id: string, name: string): TPlace {
   } as unknown as TPlace;
 }
 
-function dialog(p: TPlace | null) {
+const WAYS = {
+  routes: [
+    {
+      id: "r1",
+      name: "Synthetic approach",
+      ownerId: "me",
+      placeId: null,
+      points: [],
+    } as unknown as TRoute,
+  ],
+  currentUserId: "me",
+  onRoutesChanged: vi.fn(),
+  onQuotaChanged: vi.fn(),
+};
+
+const OVER_SYDNEY = { west: 151, south: -34, east: 151.4, north: -33.6 };
+
+function dialog(p: TPlace | null, mapView: typeof OVER_SYDNEY | null = null) {
   return (
     <ToastProvider>
       <PlaceDialog
@@ -115,6 +145,8 @@ function dialog(p: TPlace | null) {
         customFieldDefs={[]}
         onCustomFieldDefsChange={() => {}}
         placeTypes={[CANYON]}
+        mapView={mapView}
+        newPlaceWays={WAYS}
       />
     </ToastProvider>
   );
@@ -149,25 +181,72 @@ describe("PlaceDialog, while open", () => {
 
 const box = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
 
-// Mutation: put NumberField's sanitising back
-// on the coordinate fields, and the pair is joined into -33.62901503156.
-describe("PlaceDialog, a coordinate pair pasted into Latitude", () => {
-  it("fills Latitude and Longitude", () => {
+// Mutation: give the Position field NumberField back (a decimal `inputMode`
+// and `sanitizeDecimalInput`), and "GR 441 103" loses its letters.
+describe("PlaceDialog, the Position field", () => {
+  it("is one field with the full keyboard, and shows its example", () => {
     render(dialog(null));
-    fireEvent.change(box(/^Latitude/), {
-      target: { value: "-33.6290, 150.3156" },
-    });
-    expect(box(/^Latitude/).value).toBe("-33.629");
-    expect(box(/^Longitude/).value).toBe("150.3156");
+    expect(box(/^Position/).getAttribute("inputmode")).toBeNull();
+    expect(screen.queryByLabelText(/^Latitude/)).toBeNull();
+    expect(screen.getByText(PLACE_FORM.copy.positionHint)).toBeTruthy();
   });
 
-  it("keeps other text as typed, and flags it", () => {
+  // Mutation: show the read-back for every text, and a plain pair gets a line
+  // that repeats it; or never, and a grid reference's zone is not shown.
+  it("says how a grid reference reads, and not for a plain pair", () => {
+    render(dialog(null, OVER_SYDNEY));
+    fireEvent.change(box(/^Position/), { target: { value: "GR 441 103" } });
+    expect(screen.getByText(/^Reads as MGA 56/)).toBeTruthy();
+    expect(screen.queryByText(PLACE_FORM.copy.positionHint)).toBeNull();
+    fireEvent.change(box(/^Position/), {
+      target: { value: "-33.6290, 150.3156" },
+    });
+    expect(screen.queryByText(/^Reads as/)).toBeNull();
+    expect(screen.getByText(PLACE_FORM.copy.positionHint)).toBeTruthy();
+  });
+
+  // Mutation: show the empty error on blur, and tapping "Select on map" with
+  // the field focused flashes it; drop `showError`, and Save lights nothing.
+  it("faults text it cannot read on leaving, and an empty field only on Save", () => {
+    const { unmount } = render(dialog(null));
+    fireEvent.blur(box(/^Position/));
+    expect(screen.queryByText(PLACE_FORM.copy.positionMissing)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: PLACE_FORM.copy.addSubmit }),
+    );
+    expect(screen.getByText(PLACE_FORM.copy.positionMissing)).toBeTruthy();
+    unmount();
     render(dialog(null));
-    fireEvent.change(box(/^Latitude/), { target: { value: "-33,6290 150" } });
-    expect(box(/^Latitude/).value).toBe("-33,6290 150");
-    expect(box(/^Longitude/).value).toBe("");
-    fireEvent.blur(box(/^Latitude/));
-    expect(screen.getByText(PLACE_FORM.copy.latitudeInvalid)).toBeTruthy();
+    fireEvent.change(box(/^Position/), { target: { value: "-33,6290 150" } });
+    expect(screen.queryByText(PLACE_FORM.copy.positionUnreadable)).toBeNull();
+    fireEvent.blur(box(/^Position/));
+    expect(screen.getByText(PLACE_FORM.copy.positionUnreadable)).toBeTruthy();
+    fireEvent.change(box(/^Position/), { target: { value: "-33.6" } });
+    expect(screen.getByText(PLACE_FORM.copy.positionLonely)).toBeTruthy();
+  });
+
+  // Mutation: read the text only on blur (a click on Save does not blur), and
+  // the payload holds nothing.
+  it("saves a grid reference typed and never left", async () => {
+    vi.mocked(createPlace).mockClear();
+    render(dialog(null, OVER_SYDNEY));
+    fireEvent.change(nameBox(), { target: { value: "Water drop" } });
+    fireEvent.change(box(/^Position/), { target: { value: "GR 441 103" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: PLACE_FORM.copy.addSubmit }),
+    );
+    await waitFor(() => expect(createPlace).toHaveBeenCalledTimes(1));
+    const sent = vi.mocked(createPlace).mock.calls[0][0];
+    const want = parseCoordinates("GR 441 103", OVER_SYDNEY)!;
+    expect(sent.latitude).toBeCloseTo(want.lat, 6);
+    expect(sent.longitude).toBeCloseTo(want.lon, 6);
+  });
+
+  // Mutation: seed the text from `String(place.latitude)` pieces, or leave it
+  // out, and an existing place opens with a field that is empty or not a pair.
+  it("opens an existing place as its decimal pair", () => {
+    render(dialog(place("p1", "Alpha Gorge")));
+    expect(box(/^Position/).value).toBe("-33.74, 150.31");
   });
 });
 
@@ -387,13 +466,14 @@ describe("PlaceDialog, saving an edit", () => {
     expect(updatePlace).toHaveBeenCalledWith("p1", { name: "Alpha Gorge 2" });
   });
 
-  // Mutation: leave the coordinates out of `placeEditChanges`'s result, or pass
-  // `touched` false for them, and a typed position is never sent.
+  // Mutation: leave the coordinates out of `placeEditChanges`'s result, or
+  // compare the typed text with the place as it is by then, and a typed
+  // position is never sent.
   it("sends a position the user typed, over the one a pull brought in", async () => {
     const { rerender } = render(
       dialog(stored("Old note", "https://old.example")),
     );
-    fireEvent.change(box(/^Latitude/), { target: { value: "-33.9" } });
+    fireEvent.change(box(/^Position/), { target: { value: "-33.9, 150.31" } });
 
     rerender(dialog(stored("Old note", "https://old.example", -33.8)));
     save();
@@ -440,5 +520,78 @@ describe("PlaceDialog, saving an edit", () => {
     ).toBeTruthy();
     expect(screen.getByText(PLACE_FORM.copy.nameMissing)).toBeTruthy();
     expect(updatePlace).not.toHaveBeenCalled();
+  });
+});
+
+// A place not yet saved takes a way from the same panel as a saved one, on a
+// draft made only when a way is chosen. Mutation: hand AddWayDialog no
+// `resolvePlaceId`, and the route is linked to no place; make the draft when
+// the panel opens, and opening it creates a place.
+describe("PlaceDialog, adding a way to a new place", () => {
+  const addWay = () => screen.getByRole("button", { name: ADD_WAY.copy.title });
+
+  it("waits for a name and a position", () => {
+    render(dialog(null));
+    expect(addWay().getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("makes the draft at the pick, links the route to it, and Discard takes only the draft", async () => {
+    vi.mocked(createPlace).mockClear();
+    render(dialog(null));
+    fireEvent.change(nameBox(), { target: { value: "Delta Slot" } });
+    fireEvent.change(box(/^Position/), {
+      target: { value: "-33.6290, 150.3156" },
+    });
+    fireEvent.click(addWay());
+    expect(createPlace).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Synthetic approach" }));
+    await waitFor(() =>
+      expect(updateRoute).toHaveBeenCalledWith("r1", { placeId: "new" }),
+    );
+    await waitFor(() => expect(WAYS.onRoutesChanged).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: /discard/i }));
+    await waitFor(() => expect(deletePlace).toHaveBeenCalledWith("new"));
+  });
+
+  // An uploaded route has no other copy. Mutation: hand the section a delete
+  // that calls `deleteMedia` itself.
+  it("asks before deleting an uploaded route file", async () => {
+    vi.mocked(deleteMedia).mockClear();
+    vi.mocked(getPlaceDetail).mockResolvedValue({
+      media: [
+        {
+          id: "f1",
+          filename: "approach.gpx",
+          mediaType: "application/gpx+xml",
+          linkedType: "place",
+          linkedId: "new",
+          origin: null,
+          displayUrl: "blob:x",
+        },
+      ],
+    } as never);
+    render(dialog(null));
+    fireEvent.change(nameBox(), { target: { value: "Delta Slot" } });
+    fireEvent.change(box(/^Position/), {
+      target: { value: "-33.6290, 150.3156" },
+    });
+    fireEvent.click(addWay());
+    fireEvent.click(
+      screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Synthetic approach" }));
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Delete the track / }),
+    );
+    expect(deleteMedia).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteMedia).toHaveBeenCalledWith("f1"));
   });
 });

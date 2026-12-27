@@ -57,6 +57,13 @@ vi.mock("@logjam/shared", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@logjam/shared")>()),
   clearWeatherTile: () => record("clear:weather-tile"),
 }));
+vi.mock("./nswStore", () => ({
+  stopNswStoreForWipe: () => {
+    record("stop:nsw");
+    return Promise.resolve();
+  },
+  resumeNswStoreAfterWipe: () => record("resume:nsw"),
+}));
 vi.mock("./demLookup", () => ({ clearOfflineDemCache: () => {} }));
 vi.mock("../api/apiFetch", () => ({ invalidateCurrentUser: () => {} }));
 vi.mock("./regionDownloadQueue", () => ({
@@ -146,6 +153,13 @@ vi.mock("../plans/plansCache", () => ({
     return Promise.resolve();
   },
 }));
+vi.mock("../sync/mediaCache", () => ({
+  resumeMediaDownloadsAfterWipe: () => record("resume:media"),
+  stopMediaDownloadsForWipe: () => {
+    record("stop:media");
+    return Promise.resolve();
+  },
+}));
 const resetDatabase = vi.hoisted(() => vi.fn());
 vi.mock("@maplibre/maplibre-react-native", () => ({
   OfflineManager: { resetDatabase: () => resetDatabase() },
@@ -179,6 +193,7 @@ describe("wipeAllLocalData", () => {
       sharedPins: none,
       routes: [],
       placeRoutes: false,
+      tripRoutes: false,
       tracks: true,
       imports: [],
       geoPdfs: [],
@@ -250,6 +265,9 @@ describe("wipeAllLocalData", () => {
     expect(events).toContain("stop:placeregistry");
     expect(events).not.toContain("lapse:registries");
     expect(events).toContain("resume:registries");
+    // Mutation: drop `resumeMediaDownloadsAfterWipe()`, or take it out of the
+    // `finally`, and no photo or route file downloads until a restart.
+    expect(events).toContain("resume:media");
   });
 
   // Mutation: drop the try/catch around `lapsePlaceRegistries()` in the wipe, and
@@ -316,7 +334,8 @@ describe("wipeAllLocalData", () => {
   // departing account's region lands after the lapse; drop
   // `stopWeatherMapForWipe()`, and a kept run lands after the delete; drop
   // `stopPendingNotificationDeletesForWipe()`, and a swipe waiting out its Undo
-  // settles into the next account's outbox.
+  // settles into the next account's outbox; drop `stopMediaDownloadsForWipe()`,
+  // and a route file coming down is written after the delete.
   it("stops every producer before deleting anything", async () => {
     await wipeAllLocalData();
     const firstDelete = events.findIndex((e) => /^(sql|delete):/.test(e));
@@ -329,15 +348,25 @@ describe("wipeAllLocalData", () => {
       "stop:weather-map",
       "stop:sharpened",
       "stop:sharpened-areas",
+      "stop:media",
       "stop:plans",
       "stop:notifications",
       "stop:notification-deletes",
       "stop:placeregistry",
+      "stop:nsw",
     ]) {
       const at = events.indexOf(stop);
       expect(at).toBeGreaterThanOrEqual(0);
       expect(at).toBeLessThan(firstDelete);
     }
+  });
+
+  // Mutation: drop `resumeNswStoreAfterWipe()`, and the next account's saves
+  // are never drawn.
+  it("lets the NSW store run again, after the deletes", async () => {
+    await wipeAllLocalData();
+    const last = events.findLastIndex((e) => /^(sql|delete):/.test(e));
+    expect(events.indexOf("resume:nsw")).toBeGreaterThan(last);
   });
 
   // Mutation: drop `clearWeatherTile()` from the wipe, and the held forecast

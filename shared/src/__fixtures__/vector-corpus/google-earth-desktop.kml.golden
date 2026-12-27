@@ -24,7 +24,8 @@
         ]
       },
       "properties": {
-        "name": "Corpus Drawn Path"
+        "name": "Corpus Drawn Path",
+        "track": 0
       }
     }
   ],

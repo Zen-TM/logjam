@@ -35,7 +35,8 @@ const copy = MAP_TERRAIN.copy;
  * only once it rests, so a drag re-renders the bar and not the app, and the
  * map is asked for the archive of the step it rests on, not each notch.
  *
- * Play steps on by itself, once a `WEATHER_MAP.playMs`, and loops; it stops
+ * Play steps on by itself, once a `WEATHER_MAP.playMs` or as soon after as the
+ * next step is read (`nextReady`), and loops; it stops
  * when the user moves the scrubber or steps, the layer changes, the page is
  * hidden, or the bar unmounts. The X in every state is Weather's switch.
  */
@@ -44,6 +45,7 @@ export default function WeatherBar({
   layerKey,
   now,
   settled,
+  nextReady,
   onSettle,
   online,
   onRetry,
@@ -55,6 +57,8 @@ export default function WeatherBar({
   layerKey: WeatherLayerKey;
   now: number;
   settled: WeatherPick | null;
+  /** Play waits on its step until the next one is read. */
+  nextReady: boolean;
   onSettle: (pick: WeatherPick) => void;
   online: boolean;
   onRetry: () => void;
@@ -86,7 +90,7 @@ export default function WeatherBar({
   useWeatherPlay(
     playing,
     () => {
-      if (path && stepped)
+      if (path && stepped && nextReady)
         setPick({
           path,
           step: weatherNextStep(stepped.step!, stepped.first, stepped.last),

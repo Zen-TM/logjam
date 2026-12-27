@@ -24,8 +24,7 @@ export type TerrainPointSource = {
  * The source for `archive` at `at` ([lng, lat]), or null. A saved clip of the
  * same archive (`logicalKey` is its id) answers for a point inside the box it
  * was cut to, at the zoom it holds; a clip of another archive never does.
- * `cdn` is the archive's public address, used only when `allowNetwork` (not
- * "Simulating offline mode") and no saved clip holds the point.
+ * `cdn` is the archive's public address, used when no saved clip holds the point.
  * Guard: terrainPointSource.test.ts.
  */
 export function terrainPointSource(
@@ -33,7 +32,6 @@ export function terrainPointSource(
   kind: MapArtifact["kind"],
   archive: TerrainArchive,
   at: readonly [number, number],
-  allowNetwork: boolean,
   cdn: (archivePath: string) => string,
   fromFile: (path: string) => TerrainPointArchive,
 ): TerrainPointSource | null {
@@ -53,7 +51,5 @@ export function terrainPointSource(
       archive: fromFile(clip.path),
       zoom: terrainPointZoom(archive, clip.maxzoom),
     };
-  return allowNetwork
-    ? { archive: cdn(archive.archivePath), zoom: terrainPointZoom(archive) }
-    : null;
+  return { archive: cdn(archive.archivePath), zoom: terrainPointZoom(archive) };
 }

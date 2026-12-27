@@ -143,6 +143,7 @@ SET payload = payload - 'planName' - 'filename' - 'jobName';
 
 -- DELIBERATELY NOT SCRUBBED, so the omission reads as a decision:
 --   places.latitude/longitude, routes.points/anchors, media.metadata,
+--   track_rejected_fixes.fixes,
 --   topo_jobs.footprint, topo_export_jobs.bbox —
 --   coordinates and geometry. A snapshot exists to give a dev real map data;
 --   scrubbing the coordinates leaves nothing to develop against. The operator's

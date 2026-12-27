@@ -2,6 +2,7 @@ import { Router, Response } from "express";
 import { requireAuth, AuthenticatedRequest } from "../middleware/auth";
 import prisma from "../services/prisma";
 import { AppError, malformed } from "../middleware/errorHandler";
+import { refuseSources } from "../lib/placeSources";
 import { defsForPlaceType, resolvePlaceTypeId } from "../lib/placeTypes";
 import {
   applyPlaceLinks,
@@ -379,6 +380,7 @@ router.post(
         defs: await defsForPlaceType(user.id, typeId),
       }) ?? validatePlaceTextFields(req.body);
     if (refusal) throw refusal;
+    refuseSources(fieldValues);
 
     // Optional client-minted id: own-id replay → 200 with the
     // existing row; foreign id → 404 (see lib/clientSuppliedId.ts).
@@ -612,6 +614,7 @@ router.patch(
         defs: await defsForPlaceType(user.id, typeId),
       }) ?? validatePlaceTextFields(req.body);
     if (refusal) throw refusal;
+    refuseSources(fieldValues, place.fieldValues);
 
     // Values the NEW type has no definition for are PARKED in `foreignFields`
     // rather than destroyed or left where nothing renders them. The

@@ -1,7 +1,13 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Menu, Popover, takeDismissingPress, useOutsidePress } from "./Menu";
+import {
+  isDismissingPress,
+  Menu,
+  Popover,
+  takeDismissingPress,
+  useOutsidePress,
+} from "./Menu";
 
 // jsdom has no Popover API, and a closed `popover` counts as unrendered
 // there, so showing one drops the attribute.
@@ -116,6 +122,22 @@ describe("useOutsidePress with suppressAskWithin", () => {
     expect(onOutside).toHaveBeenCalledTimes(1);
     expect(onMapClick).toHaveBeenCalledTimes(1);
     expect(takeDismissingPress()).toBe(true);
+    map.remove();
+  });
+
+  // Mutation: mark the press after `onOutside` runs, and a press on an open
+  // pin or gauge closes its panel without arming the re-press guard, so the
+  // click that follows opens it again.
+  it("marks the press before the close it causes, so the close can tell", () => {
+    const map = document.body.appendChild(document.createElement("div"));
+    let marked: boolean | undefined;
+    render(
+      <Host onOutside={() => (marked = isDismissingPress())} within={map} />,
+    );
+    fireEvent.pointerDown(map);
+    expect(marked).toBe(true);
+    takeDismissingPress();
+    expect(isDismissingPress()).toBe(false);
     map.remove();
   });
 

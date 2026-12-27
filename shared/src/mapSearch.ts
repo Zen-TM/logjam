@@ -5,7 +5,11 @@
 // PRIVACY: nothing here touches the network or a log. Recents hold place
 // names, so each client keeps them on the device only and clears them when the
 // account leaves (frontend useAuth.ts, mobile wipeLocalData.ts).
-import { boxCentre, parseGridReference } from "./grids.js";
+import {
+  boxCentre,
+  parseGridReference,
+  parseShortGridReference,
+} from "./grids.js";
 import { wrapBox } from "./placeGeo.js";
 import { REGIONS, type LonLatBox } from "./regions.js";
 import { t } from "./i18n.js";
@@ -122,14 +126,20 @@ function parseLatLon(
 /**
  * The point a typed string names, or null when it is not a coordinate: a grid
  * reference (grids.ts `parseGridReference`) or a latitude and longitude, both
- * read against where the map is looking (`view`).
+ * read against where the map is looking (`view`). A short reference ("GR 441
+ * 103") has no zone, so it needs a `view` and reads as nothing without one.
  */
 export function parseCoordinates(
   input: string,
   view?: LonLatBox | null,
 ): SearchPoint | null {
   const text = input.trim();
-  return parseGridReference(text, mapCentre(view)) ?? parseLatLon(text, view);
+  const centre = mapCentre(view);
+  return (
+    parseGridReference(text, centre) ??
+    (view ? parseShortGridReference(text, centre) : null) ??
+    parseLatLon(text, view)
+  );
 }
 
 export const MAX_RECENT_SEARCHES = 6;

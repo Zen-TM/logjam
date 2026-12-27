@@ -4,7 +4,6 @@
 import { useState } from "react";
 import { WEATHER, weatherCell, weatherCellKey } from "@logjam/shared";
 
-import { isOfflineOnly } from "../offline/offlineOnlyMode";
 import { Row, SectionHeader } from "../ui";
 import { useWeather } from "./useWeather";
 import { showWeatherRow } from "./weatherState";
@@ -24,7 +23,7 @@ export function PlaceWeatherSection({ place }: { place: Spot }) {
 }
 
 function Section({ place }: { place: Spot }) {
-  const weather = useWeather(place, place.elevation, !isOfflineOnly());
+  const weather = useWeather(place, place.elevation);
   const [pressed, setPressed] = useState(false);
   const row = showWeatherRow(weather);
 

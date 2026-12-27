@@ -38,7 +38,7 @@ describe("drawsNswContours", () => {
       "osm-topo",
       "osm-cycle",
       "six-topo",
-      "six-base",
+      "nsw-base",
     ]);
     for (const { id } of printing) {
       expect(drawsNswContours(id, true)).toBe(false);

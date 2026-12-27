@@ -88,12 +88,7 @@ export const PLACE_STATUS_FILTER_OPTIONS: readonly {
  * number, operator and value for an unbounded one.
  */
 export type AttributeFilterShape =
-  | "pills"
-  | "minMax"
-  | "threshold"
-  | "boolean"
-  | "text"
-  | "date";
+  "pills" | "minMax" | "threshold" | "boolean" | "text" | "date";
 
 export function attributeFilterShape(
   def: Pick<TripLogCustomFieldDef, "type" | "min" | "max">,

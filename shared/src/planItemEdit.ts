@@ -1,14 +1,29 @@
 // A plan item's edit form as words and as a compare-and-set body, for both
 // clients (Logjam Web's PlanItemEditDialog, Logjam GPS's PlanItemSheet). Every
 // word is a string as typed. A place holds its other names (comma separated),
-// position, elevation and one `attr:<key>` per attribute of its system type; a
+// position (the Position field's `position` text, and the `latitude` and
+// `longitude` words it reads as, `positionWords`), elevation, sources (its
+// rows as JSON, one value) and one `attr:<key>` per attribute of its system type; a
 // file with no name of its own is blank, so saving untouched never writes its
 // filename as its name.
 import { gradeFieldsAt, isCanyonGradeKey } from "./canyonGrade.js";
+import { positionText, readPosition } from "./coordinates.js";
+import { positionMessage } from "./contracts/placeForm.js";
 import { fieldValue } from "./fieldValues.js";
+import {
+  cleanSources,
+  sourceRows,
+  sourcesPatch,
+  type SourceError,
+  type SourceRow,
+} from "./placeSources.js";
 import { t } from "./i18n.js";
-import { SYSTEM_FIELD_DEFS, SYSTEM_PLACE_TYPES } from "./placeTypes.js";
-import { REGIONS, type Region } from "./regions.js";
+import {
+  SOURCES_FIELD_KEY,
+  SYSTEM_FIELD_DEFS,
+  SYSTEM_PLACE_TYPES,
+} from "./placeTypes.js";
+import { REGIONS, type LonLatBox, type Region } from "./regions.js";
 import { lengthFromInput, lengthInputText, lengthUnitLabel } from "./units.js";
 import {
   coerceFieldInput,
@@ -31,6 +46,75 @@ export type ItemWords = {
 };
 
 export const ITEM_ATTR = "attr:";
+
+export const wordSources = (words: ItemWords): SourceRow[] =>
+  JSON.parse(words.sources || "[]") as SourceRow[];
+export const sourceWords = (rows: readonly SourceRow[]) => ({
+  sources: JSON.stringify(rows),
+});
+/** The sources as words under a field, as "In the plan now: …" says them. */
+export const sourcesLine = (words: ItemWords) =>
+  wordSources(words)
+    .map((row) => [row.label, row.url].filter(Boolean).join(" "))
+    .join(", ");
+
+/**
+ * What is wrong with a plan place form's sources, or null. Sources left as the
+ * form opened them are not checked: a copied place's may hold what the form
+ * would refuse.
+ */
+export function itemSourcesError(
+  now: ItemWords,
+  was: ItemWords = { name: "", notes: "" },
+): SourceError | null {
+  const result = sourcesPatch(wordSources(now), wordSources(was));
+  return "error" in result ? result : null;
+}
+
+/**
+ * The words a Position field's text sets: the text, and the latitude and
+ * longitude it reads as (blank while it does not read), which are what the
+ * rest of the form and `itemPatch` use. `reference` is where a short grid
+ * reference reads: the point the form opened with, else the map it came from.
+ * The Position field is the only writer of these three words. Guards: the
+ * clients' `coordinateFields.test.ts` and `planItemEdit.test.ts` ("Position
+ * words").
+ */
+export function positionWords(
+  text: string,
+  reference: LonLatBox | null,
+): Record<"position" | "latitude" | "longitude", string> {
+  const read = readPosition(text, reference);
+  const at = "error" in read ? null : read;
+  return {
+    position: text,
+    latitude: at ? String(at.latitude) : "",
+    longitude: at ? String(at.longitude) : "",
+  };
+}
+
+/**
+ * The words that move together when a plan item's form adopts the plan's
+ * changes (`tripPlanAdoptTheirs`): a place's Position text and the point it
+ * reads as, so one edited axis keeps the user's whole point rather than a mix
+ * with someone else's. None for a way or a file. Guard: `planItemEdit.test.ts`
+ * ("adopting the plan's changes").
+ */
+export const itemWordGroups = (item: TripPlanItem) =>
+  item.kind === "place"
+    ? ([["position", "latitude", "longitude"]] as const)
+    : ([] as const);
+
+/**
+ * What is wrong with a place form's position, or null. The latitude and
+ * longitude words are blank exactly when the text did not read against the
+ * form's reference, so the text is read here without one only to say why.
+ */
+export function itemPositionProblem(words: ItemWords): string | null {
+  if (words.latitude?.trim() && words.longitude?.trim()) return null;
+  const read = readPosition(words.position ?? "", null);
+  return positionMessage("error" in read ? read.error : "unreadable");
+}
 
 /**
  * The elevation field's label, with the unit it is typed in ("Elevation (ft)").
@@ -102,10 +186,12 @@ export function itemWords(item: TripPlanItem): ItemWords {
         name: item.name,
         notes: item.notes ?? "",
         altNames: item.altNames.join(", "),
+        position: positionText(item.latitude, item.longitude),
         latitude: String(item.latitude),
         longitude: String(item.longitude),
         elevation:
           item.elevation == null ? "" : lengthInputText(item.elevation),
+        ...sourceWords(sourceRows(item.fieldValues)),
       };
       for (const def of itemFieldDefs(item)) {
         const raw = fieldValue(item.fieldValues, def.key);
@@ -180,6 +266,13 @@ export function itemPatch(
       if (!sameValue(to, from))
         (patch.fieldValues ??= {})[def.key] = { from, to };
     }
+    const sources = sourcesPatch(wordSources(now), wordSources(was));
+    if ("patch" in sources && SOURCES_FIELD_KEY in sources.patch) {
+      const from = fieldValue(seen.fieldValues, SOURCES_FIELD_KEY) ?? null;
+      const to = sources.patch[SOURCES_FIELD_KEY];
+      if (!sameValue(to, from))
+        (patch.fieldValues ??= {})[SOURCES_FIELD_KEY] = { from, to };
+    }
   }
   return Object.keys(patch).length > 0 ? patch : null;
 }
@@ -198,9 +291,11 @@ export function newPlaceWords(
     name: "",
     notes: "",
     altNames: "",
+    position: at ? positionText(at.latitude, at.longitude) : "",
     latitude: at ? String(at.latitude) : "",
     longitude: at ? String(at.longitude) : "",
     elevation: "",
+    ...sourceWords([]),
   };
   for (const def of newPlaceFieldDefs(placeTypeId, words))
     words[ITEM_ATTR + def.key] = "";
@@ -255,6 +350,9 @@ export function newPlaceFromWords(
     );
     if (value !== null) fieldValues[def.key] = value;
   }
+  const sources = cleanSources(wordSources(now));
+  if ("sources" in sources && sources.sources)
+    fieldValues[SOURCES_FIELD_KEY] = sources.sources;
   return {
     placeTypeId,
     name: now.name.trim(),
@@ -286,8 +384,10 @@ export function retypePlaceWords(
     name: was.name,
     notes: was.notes,
     altNames: was.altNames,
+    position: was.position,
     latitude: was.latitude,
     longitude: was.longitude,
     elevation: was.elevation,
+    sources: was.sources,
   };
 }

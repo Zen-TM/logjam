@@ -10,6 +10,7 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ADD_WAY,
+  IMPORT_SENTENCES,
   MAP_POINT,
   NSW_REGION,
   PLACE_PAGE,
@@ -18,6 +19,7 @@ import {
   type MediaItem,
 } from "@logjam/shared";
 import type { TPlace, TRoute } from "../../../placeUtils";
+import { RouteFileContext } from "../showOnMap";
 import PlaceDetailPanel from "./PlaceDetailPanel";
 
 const toast = vi.hoisted(() => ({
@@ -37,6 +39,8 @@ const api = vi.hoisted(() => ({
   linkMediaToPlace: vi.fn(async () => ({})),
   uploadMedia: vi.fn(async () => ({})),
   deleteMedia: vi.fn(async () => {}),
+  blockUser: vi.fn(async () => ({})),
+  reportUser: vi.fn(async () => {}),
   files: [] as unknown[],
   useStandaloneFiles: () => ({ files: api.files, loaded: true, error: null }),
 }));
@@ -95,46 +99,47 @@ const place = {
 
 const noop = vi.fn();
 
+const panelProps: ComponentProps<typeof PlaceDetailPanel> = {
+  place: place,
+  places: [place],
+  isOwnedPlace: true,
+  friends: [],
+  onRefetch: noop,
+  onRefetchShared: noop,
+  onRefetchFriends: noop,
+  onRefetchNotifications: noop,
+  setSelectedPlaceID: noop,
+  onPickCoords: noop,
+  pickingCoords: false,
+  onCancelPickCoords: noop,
+  onBack: noop,
+  onOpenTrip: noop,
+  onMakeMap: noop,
+  sharpenFor: () => sharpenOffer(NSW_REGION),
+  onExportPlace: noop,
+  onWaysChanged: noop,
+  verbRequest: null,
+  onVerbRequestConsumed: noop,
+  customFieldDefs: [],
+  placeTypes: [],
+  onCustomFieldDefsChange: noop,
+  placeCustomFieldDefs: [],
+  onPlaceCustomFieldDefsChange: noop,
+  onQuotaChanged: noop,
+  onRefetchTripLogs: noop,
+  onAfterDelete: noop,
+  routes: [],
+  currentUserId: "alice",
+  onFocusBounds: noop,
+  onOpenRoute: noop,
+  onRoutesChanged: noop,
+  onDrawRoute: noop,
+};
+
 function renderPanel(
   props: Partial<ComponentProps<typeof PlaceDetailPanel>> = {},
 ) {
-  return render(
-    <PlaceDetailPanel
-      place={place}
-      places={[place]}
-      isOwnedPlace
-      friends={[]}
-      onRefetch={noop}
-      onRefetchShared={noop}
-      setSelectedPlaceID={noop}
-      onPickCoords={noop}
-      pickingCoords={false}
-      onCancelPickCoords={noop}
-      onBack={noop}
-      onOpenTrip={noop}
-      onMakeMap={noop}
-      sharpenFor={() => sharpenOffer(NSW_REGION)}
-      onExportPlace={noop}
-      onWaysChanged={noop}
-      verbRequest={null}
-      onVerbRequestConsumed={noop}
-      customFieldDefs={[]}
-      placeTypes={[]}
-      onCustomFieldDefsChange={noop}
-      placeCustomFieldDefs={[]}
-      onPlaceCustomFieldDefsChange={noop}
-      onQuotaChanged={noop}
-      onRefetchTripLogs={noop}
-      onAfterDelete={noop}
-      routes={[]}
-      currentUserId="alice"
-      onFocusBounds={noop}
-      onOpenRoute={noop}
-      onRoutesChanged={noop}
-      onDrawRoute={noop}
-      {...props}
-    />,
-  );
+  return render(<PlaceDetailPanel {...panelProps} {...props} />);
 }
 
 describe("the place panel's coordinates", () => {
@@ -392,6 +397,14 @@ describe("adding a route from the place page", () => {
     ]);
   });
 
+  /** A made-up line, padded to `size` bytes. */
+  const gpxFile = (name = "line.gpx", size = 0) => {
+    const xml =
+      '<gpx><trk><trkseg><trkpt lat="-33.6" lon="150.3"/>' +
+      '<trkpt lat="-33.61" lon="150.31"/></trkseg></trk></gpx>';
+    return new File([xml.padEnd(size)], name);
+  };
+
   // Mutation: skip the extension check, and a photo picked here is uploaded as
   // the place's route.
   it("uploads a GPX or KML onto the place, and refuses anything else", async () => {
@@ -407,12 +420,12 @@ describe("adding a route from the place page", () => {
       target: { files: [new File(["x"], "pic.png", { type: "image/png" })] },
     });
     expect(
-      await within(dialog).findByText(ADD_WAY.copy.notRouteFile),
+      await within(dialog).findByText(IMPORT_SENTENCES.unsupportedExtension),
     ).toBeTruthy();
     expect(api.uploadMedia).not.toHaveBeenCalled();
 
     fireEvent.change(input, {
-      target: { files: [new File(["<gpx/>"], "line.gpx")] },
+      target: { files: [gpxFile()] },
     });
     await waitFor(() => expect(api.uploadMedia).toHaveBeenCalledTimes(1));
     expect(api.uploadMedia).toHaveBeenCalledWith(
@@ -424,9 +437,6 @@ describe("adding a route from the place page", () => {
     );
     expect(toast.done).toHaveBeenCalledWith(ADD_WAY.copy.fileDone);
   });
-
-  const gpxFile = (name = "line.gpx", size = 6) =>
-    new File([new Uint8Array(size)], name);
 
   // Mutation: route the confirm through the "kept" wording for every file, and
   // an uploaded GPX is deleted on a promise that it is kept.
@@ -498,8 +508,11 @@ describe("adding a route from the place page", () => {
     fireEvent.change(dialog.querySelector('input[type="file"]')!, {
       target: { files: [big] },
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
-    expect(await within(dialog).findByText(ADD_WAY.copy.tooLarge)).toBeTruthy();
+    // Refused at the pick, before anything is agreed to.
+    expect(
+      await within(dialog).findByText(IMPORT_SENTENCES.tooLarge),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
     expect(api.deleteMedia).not.toHaveBeenCalled();
     expect(api.uploadMedia).not.toHaveBeenCalled();
   });
@@ -584,6 +597,74 @@ describe("adding a route from the place page", () => {
     expect(
       screen.queryByRole("button", { name: "Unlink from this place" }),
     ).toBeNull();
+  });
+});
+
+describe("a route file on the place page", () => {
+  const routeFile = { draw: vi.fn(), keepOnly: vi.fn() };
+  const renderOnMap: typeof renderPanel = (props) => {
+    api.getPlaceDetail.mockResolvedValue({
+      tripLogs: [],
+      media: [{ ...trackFile, displayUrl: "https://files.test/old.gpx" }],
+    });
+    return render(
+      <RouteFileContext.Provider value={routeFile}>
+        <PlaceDetailPanel {...panelProps} {...props} />
+      </RouteFileContext.Provider>,
+    );
+  };
+  const inSection = async (root: HTMLElement = document.body) =>
+    within(root).findByText("old.gpx");
+
+  // Mutations: leave the row a link when it can draw, or show Download to the
+  // owner alone.
+  it.each([true, false])(
+    "draws on a press and still downloads (owner: %s)",
+    async (isOwnedPlace) => {
+      const saved: string[] = [];
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, "click")
+        .mockImplementation(function (this: HTMLAnchorElement) {
+          saved.push(this.href);
+        });
+      renderOnMap({ isOwnedPlace });
+      fireEvent.click(await inSection());
+      expect(routeFile.draw).toHaveBeenCalledWith(
+        "p1",
+        expect.objectContaining({ id: "m1" }),
+      );
+      expect(saved).toEqual([]);
+      fireEvent.click(screen.getByRole("button", { name: "Download" }));
+      expect(saved).toEqual(["https://files.test/old.gpx"]);
+      click.mockRestore();
+    },
+  );
+
+  // Mutation: pass `onShowFile` to the edit dialog's section too. A press there
+  // would draw under the form or, on a phone, close it.
+  it("is a link to the file in the edit dialog", async () => {
+    renderOnMap({ verbRequest: { id: "edit" } });
+    const dialog = await screen.findByRole("dialog", { name: "Edit place" });
+    const link = (await inSection(dialog)).closest("a");
+    expect(link?.href).toBe("https://files.test/old.gpx");
+  });
+
+  // Mutation: drop the `loadingTrips` guard, and opening the page clears the
+  // line before its files are known; drop the effect, and an unlinked file
+  // stays drawn.
+  it("keeps only the place's files on the map, once they are known", async () => {
+    renderOnMap();
+    await inSection();
+    // The row shows a step before the loading flag clears and the effect runs.
+    await waitFor(() => expect(routeFile.keepOnly).toHaveBeenCalled());
+    expect(routeFile.keepOnly.mock.calls[0]).toEqual(["p1", ["m1"]]);
+    api.getPlaceDetail.mockResolvedValue({ tripLogs: [], media: [] });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Unlink from this place" }),
+    );
+    await waitFor(() =>
+      expect(routeFile.keepOnly).toHaveBeenLastCalledWith("p1", []),
+    );
   });
 });
 
@@ -713,6 +794,73 @@ describe("the edit dialog's Open way", () => {
     fireEvent.click(await openWay(await editDialog()));
     expect(onOpenRoute).toHaveBeenCalledWith(
       expect.objectContaining({ id: "r1" }),
+    );
+  });
+});
+
+describe("a place someone shared with you", () => {
+  const shared = { ...place, ownerId: "bob" } as TPlace;
+  const bob = { id: "bob", username: "bob", friendshipId: "f1" } as never;
+  // An earlier test swaps in a stub that leaves the menu closed.
+  beforeEach(() => {
+    HTMLElement.prototype.showPopover = function (this: HTMLElement) {
+      this.removeAttribute("popover");
+    };
+  });
+  const open = (props: Parameters<typeof renderPanel>[0] = {}) => {
+    renderPanel({
+      place: shared,
+      places: [shared],
+      isOwnedPlace: false,
+      friends: [bob],
+      ...props,
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: `Actions for ${place.name}` }),
+    );
+  };
+
+  // Mutation: call `blockUser` before the confirm, send another id than the
+  // owner's, skip a refetch, or leave the panel open.
+  it("blocks the owner after asking, refetches and closes the panel", async () => {
+    const onRefetchShared = vi.fn();
+    const onRefetchFriends = vi.fn();
+    const onRefetchNotifications = vi.fn();
+    const setSelectedPlaceID = vi.fn();
+    const onAfterDelete = vi.fn();
+    open({
+      onRefetchShared,
+      onRefetchFriends,
+      onRefetchNotifications,
+      setSelectedPlaceID,
+      onAfterDelete,
+    });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Block the owner" }));
+    expect(api.blockUser).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Block" }));
+
+    await waitFor(() => expect(api.blockUser).toHaveBeenCalledWith("bob"));
+    await waitFor(() => expect(onAfterDelete).toHaveBeenCalled());
+    expect(onRefetchShared).toHaveBeenCalled();
+    expect(onRefetchFriends).toHaveBeenCalled();
+    expect(onRefetchNotifications).toHaveBeenCalled();
+    expect(setSelectedPlaceID).toHaveBeenCalledWith(null);
+  });
+
+  // Mutation: drop `item` from the target in the `report` runner, and the
+  // report names the person alone.
+  it("reports the place, naming it", async () => {
+    open();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Report this place" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Send report" }));
+
+    await waitFor(() =>
+      expect(api.reportUser).toHaveBeenCalledWith({
+        userId: "bob",
+        item: { type: "place", id: "p1" },
+      }),
     );
   });
 });

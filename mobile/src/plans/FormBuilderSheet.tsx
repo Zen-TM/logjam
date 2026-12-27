@@ -84,9 +84,7 @@ const OFFLINE = unavailableReasonText("needs-connection");
 
 /** Which builder is open: a new form, or one of the plan's. */
 export type FormBuilderState =
-  | { mode: "new" }
-  | { mode: "edit"; formId: string }
-  | null;
+  { mode: "new" } | { mode: "edit"; formId: string } | null;
 
 const valuesOf = (form: {
   title: string;

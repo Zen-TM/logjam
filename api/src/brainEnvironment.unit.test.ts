@@ -57,6 +57,22 @@ describe("infra/brain/api.env", () => {
     );
   });
 
+  // The brain reads update pointers from the bucket envs/prod/ota.tf declares.
+  // Mutation: a typo or a rename in either file: every update check then 502s,
+  // which a phone reads as "no update".
+  it("names the OTA bucket envs/prod/ota.tf declares", () => {
+    const tf = (name: string) =>
+      readFileSync(join(api, "..", "infra/terraform/envs/prod", name), "utf8");
+    const account = /^\s*account_id\s*=\s*"(\d+)"\s*$/m.exec(
+      tf("audit.tf"),
+    )?.[1];
+    expect(account).toBeTruthy();
+    expect(tf("ota.tf")).toMatch(
+      /^\s*ota_bucket\s*=\s*"logjam-ota-\$\{local\.account_id\}"\s*$/m,
+    );
+    expect(brainMap.get("OTA_BUCKET")).toBe(`logjam-ota-${account}`);
+  });
+
   it("sets no variable twice", () => {
     expect(
       brain.filter(([key], i) => brain.findIndex(([k]) => k === key) !== i),

@@ -19,9 +19,9 @@
     "*.py": "ruff format --force-exclude"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
-    "@playwright/mcp": "0.0.86",
-    "lint-staged": "^17.6.3",
+    "@biomejs/biome": "2.6.11",
+    "@playwright/mcp": "0.0.87",
+    "lint-staged": "^17.7.0",
     "simple-git-hooks": "^2.11.1"
   }
 }

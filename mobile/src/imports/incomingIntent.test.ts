@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyIncomingBytes, syntheticNameFor } from "./incomingIntent";
+import appJson from "../../app.json";
+import {
+  classifyIncomingBytes,
+  cleanDisplayName,
+  isFileIntentUrl,
+  syntheticNameFor,
+} from "./incomingIntent";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -48,4 +54,45 @@ describe("classifyIncomingBytes", () => {
     expect(syntheticNameFor("gpx")).toMatch(/\.gpx$/);
     expect(syntheticNameFor("kmz")).toMatch(/\.kmz$/);
   });
+
+  it("keeps the sender's name, under the sniffed extension", () => {
+    expect(syntheticNameFor("gpx", cleanDisplayName("Loop walk.xml"))).toBe(
+      "Loop walk.gpx",
+    );
+  });
+});
+
+// Red if the name keeps a path, a control or direction character or a
+// leading dot, or is not capped.
+it("cleanDisplayName treats the sender's name as hostile", () => {
+  expect(cleanDisplayName("../../databases/a\\b\u202e\n.Creek.gpx")).toBe(
+    "b.Creek",
+  );
+  expect(cleanDisplayName("..hidden")).toBe("hidden");
+  expect(cleanDisplayName("x".repeat(500))).toHaveLength(100);
+  expect(cleanDisplayName("/.pdf")).toBeNull();
+  expect(cleanDisplayName(null)).toBeNull();
+});
+
+// Red if `isFileIntentUrl` accepts file:// again.
+it("takes content:// only", () => {
+  expect(isFileIntentUrl("content://other.app/1")).toBe(true);
+  expect(isFileIntentUrl("file:///data/data/earth.logjam.gps/x.gpx")).toBe(
+    false,
+  );
+  expect(isFileIntentUrl("logjam://place/1")).toBe(false);
+});
+
+// Red if a type is added to VIEW or SEND alone, or one is added that would
+// offer Logjam GPS for every photo or text share.
+it("app.json offers the same file types to Open with and to Share", () => {
+  const types = (action: string) =>
+    appJson.expo.android.intentFilters
+      .filter((filter) => filter.action === action)
+      .flatMap((filter) => filter.data.map((d) => d.mimeType));
+  expect(types("VIEW").length).toBeGreaterThan(5);
+  expect(types("SEND")).toEqual(types("VIEW"));
+  for (const type of types("SEND")) {
+    expect(type).not.toMatch(/\*|^image\/|^video\/|^text\/plain$/);
+  }
 });

@@ -153,6 +153,25 @@ test.describe("at phone width", () => {
     });
   }
 
+  // Mutation: drop the `runFileVerb` line from the pin sheet's verbs in
+  // App.tsx, and Export opens the route's page.
+  test("Export from a route's sheet saves the file and opens no page", async ({
+    page,
+  }) => {
+    await loaded(page);
+    const name = SEED_NAMES.kanangraWalkIn;
+    await fitWay(page, name);
+    const spot = await bring(page, ["routes-hit"], null, 700);
+    await page.mouse.click(spot.x, spot.y);
+    const saved = page.waitForEvent("download");
+    await page
+      .getByRole("dialog", { name })
+      .getByRole("button", { name: "Export as GPX" })
+      .click();
+    expect((await saved).suggestedFilename()).toMatch(/\.gpx$/);
+    await expect(page.locator("#panel")).not.toBeAttached();
+  });
+
   // Mutation: drop `pressClosedGauge` from `openPress`: the press that closes
   // the panel (on pointerdown) then opens it again on its click.
   test("pressing the pin again closes its panel", async ({ page }) => {

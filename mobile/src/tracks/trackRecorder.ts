@@ -29,6 +29,7 @@ import {
   type CandidateFix,
   type RecordedTrackPoint,
   t,
+  type RejectedFix,
 } from "@logjam/shared";
 
 import { randomId } from "../imports/vectorImports";
@@ -54,20 +55,19 @@ import {
   listTrackPoints,
   listTracks,
   updateTrack,
-  type RejectedFix,
   type Track,
 } from "./tracksDb";
 
 export const TRACK_RECORDING_TASK = "logjam-track-recording";
 
 // Battery posture: 5 m distance filter, no high-rate polling.
-// High = GPS-priority in every preset — correct for recording outdoors
-// (Balanced is for the indoor locate-me dot; a recorded track wants GPS fixes,
-// not wifi centroids). What the user's "Track detail" choice moves is the RATE
-// (`FIX_RATE_OPTIONS`), and it is read at start/resume rather than cached: the
-// setting has to apply to the next track, and this module lives for the life of
-// the process. While the map is on screen the rate is the finest preset
-// whatever the setting says — see `setRecordingMapFocusBoost`.
+// High = GPS-priority in every preset, as for the map's own watcher: a recorded
+// track wants GPS fixes, not wifi centroids. What the user's "Track detail"
+// choice moves is the RATE (`FIX_RATE_OPTIONS`), and it is read at start/resume
+// rather than cached: the setting has to apply to the next track, and this
+// module lives for the life of the process. While the map is on screen the
+// rate is the finest preset whatever the setting says — see
+// `setRecordingMapFocusBoost`.
 let mapFocusBoosted = false;
 
 function locationOptions(): Location.LocationTaskOptions {
@@ -296,8 +296,8 @@ async function handleLocationBatch(locations: Location.LocationObject[]) {
     if (rejection !== null) {
       // Kept, not dropped: diagnosing fix quality requires comparing against
       // later fixes, so candidate filters can be tested against the fixes they
-      // judge. Diagnostic only: a separate table nothing draws, measures or
-      // exports (`appendRejectedFixes`).
+      // judge. Diagnostic only: a separate table nothing draws or measures
+      // (`appendRejectedFixes`).
       rejected.push({
         ...fix,
         reason: rejection,

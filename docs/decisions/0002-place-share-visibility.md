@@ -55,6 +55,18 @@ recipients:
   user has not opted into, sharee-reachable ones included. Guard:
   `api/src/routes/leaderboard.unit.test.ts`, `api/src/__tests__/leaderboard.test.ts`.
   Everything else above stands.
+- **Update 2026-12-18: a block takes back every share between the pair, both
+  ways, and is never named.** A row in `user_blocks` (`api/src/routes/blocks.ts`)
+  runs the same revoke as unfriending (`severPair`, `api/src/lib/severPair.ts`):
+  the friendship, place shares, direct shares and pending file sends go in both
+  directions, whichever of the two blocked. Until it is lifted, no friend
+  request, invite link, user search or plan join brings the pair back into
+  contact (`blockedWithAny`, `api/src/lib/blocks.ts`), and each refusal reads
+  as "no such user", the same anti-oracle reasoning as 404-not-403: a refusal
+  must not tell the blocked person they were blocked. What the blocked person
+  already added to a plan both belong to stays, and the blocker may remove it
+  or leave. A copy a friend already accepted stays theirs. Guard:
+  `api/src/__tests__/blocks.test.ts`. Everything else above stands.
 - **What a sharee may see is a DENYLIST plus a completeness guard, not a hand-kept `select`:**
   `OWNER_PRIVATE_PLACE_FIELDS` / `SHAREE_VISIBLE_PLACE_FIELDS` in `api/src/lib/placeVisibility.ts`
   name every column and why; `serializeSharedPlace` is the one filter and BOTH the REST and the
@@ -85,3 +97,8 @@ recipients:
   merged. Rejected on 2026-10-18 because the deploy would have shown every existing friend a
   count nobody had agreed to share, against root `AGENTS.md`'s "no default widens who sees
   something".
+- A block that revokes only the blocker's own shares (`DELETE /friends/:id/shares`):
+  rejected on 2026-12-18 because the blocked person's shares to the blocker would stay,
+  so the blocked person could still put content in front of the blocker.
+- A block refused with its own message ("this user has blocked you"): rejected because
+  it tells a harasser they were blocked.

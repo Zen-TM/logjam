@@ -316,6 +316,32 @@ describe("the map's sensors and timers", () => {
     ).toEqual([]);
   });
 
+  // Mutation: in MapScreen's `watchPositionAsync` options, change
+  // `Location.Accuracy.High` back to `Balanced`, and the arrow goes grey in a
+  // canyon with no cell (Balanced is Android's network-grade priority).
+  it("asks the map's GPS watcher for High accuracy", () => {
+    const accuracies: string[] = [];
+    walk(parse(mapScreen), (n) => {
+      if (
+        !ts.isCallExpression(n) ||
+        calleeText(n) !== "Location.watchPositionAsync"
+      )
+        return;
+      const options = n.arguments[0];
+      if (!options || !ts.isObjectLiteralExpression(options)) return;
+      for (const p of options.properties) {
+        if (ts.isPropertyAssignment(p) && p.name.getText() === "accuracy") {
+          accuracies.push(p.initializer.getText());
+        }
+      }
+    });
+    expect(accuracies.length).toBeGreaterThanOrEqual(1);
+    expect(
+      accuracies.filter((a) => a !== "Location.Accuracy.High"),
+      "The map's position watcher must use Location.Accuracy.High: Balanced barely wakes the GNSS chip, so with no cell signal the arrow never goes live.",
+    ).toEqual([]);
+  });
+
   it("ticks the GPS-quality age only under the same gate", () => {
     const timers = callsIn(
       mapScreen,

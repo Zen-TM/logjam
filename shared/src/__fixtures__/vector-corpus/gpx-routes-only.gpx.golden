@@ -21,7 +21,8 @@
         ]
       },
       "properties": {
-        "name": "Corpus Planned Route A"
+        "name": "Corpus Planned Route A",
+        "track": 0
       }
     },
     {
@@ -40,7 +41,8 @@
         ]
       },
       "properties": {
-        "name": "Corpus Planned Route B"
+        "name": "Corpus Planned Route B",
+        "track": 1
       }
     }
   ],

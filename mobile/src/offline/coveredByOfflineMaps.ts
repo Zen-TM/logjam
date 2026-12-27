@@ -5,11 +5,19 @@ import {
   lonMid,
   lonNear,
   lonWithin,
+  NSW_STYLE,
   regionInView,
+  type LonLatBox,
 } from "@logjam/shared";
 
 import { boundsView } from "../map/basemapMeta";
-import { holdsBasemap, type MapArtifact } from "../map/sourceResolver";
+import { unsavedShade, withinTheWorld, type SavedBox } from "../map/savedEdges";
+import {
+  bboxOnScreen,
+  holdsBasemap,
+  outOfDateSave,
+  type MapArtifact,
+} from "../map/sourceResolver";
 
 type Bbox = [number, number, number, number];
 type Region = Pick<MapArtifact, "kind" | "bbox">;
@@ -100,4 +108,67 @@ export function routeCoveredByOfflineMaps(
     }
   }
   return points.length > 0;
+}
+
+/** How far past the view, as a share of its size, saved ground must reach
+ *  before the map switches to it: a small pan over an edge then doesn't flip
+ *  the source back and forth. */
+const SWITCH_MARGIN = 0.15;
+
+/**
+ * Whether the view lies wholly inside ground covered by up-to-date NSW saves,
+ * where the NSW vector map is drawn from the phone even online
+ * (`ResolveContext.nswFromSave`). Entering asks for `SWITCH_MARGIN` beyond the
+ * view; staying only for the view, so the saved file is never drawn past its
+ * ground. Guard: `coveredByOfflineMaps.test.ts` ("viewInSavedNsw").
+ */
+export function viewInSavedNsw(
+  artifacts: readonly MapArtifact[],
+  view: LonLatBox,
+  wasSaved: boolean,
+): boolean {
+  const saves = artifacts.filter(
+    (a) =>
+      a.kind === "basemap-region" &&
+      a.logicalKey === NSW_STYLE.sourceId &&
+      !outOfDateSave(a),
+  );
+  const margin = wasSaved ? 0 : SWITCH_MARGIN;
+  const dx = (view.east - view.west) * margin;
+  const dy = (view.north - view.south) * margin;
+  const [west, south, east, north]: SavedBox = [
+    view.west - dx,
+    view.south - dy,
+    view.east + dx,
+    view.north + dy,
+  ];
+  // The samples answer across the 180° line; the unsaved rectangles find the
+  // hole between saves that the samples miss. Both sides of that comparison in
+  // [-180, 180], whichever turn of the world the view is on.
+  if (!coveredByOfflineMaps([west, south, east, north], saves)) return false;
+  const rings = (
+    unsavedShade(saves.flatMap((a) => (a.bbox ? withinTheWorld(a.bbox) : [])))
+      .geometry as GeoJSON.MultiPolygon
+  ).coordinates;
+  return withinTheWorld([west, south, east, north]).every(([w, s, e, n]) =>
+    rings.every(
+      ([ring]) =>
+        ring![0]![0]! >= e ||
+        ring![2]![0]! <= w ||
+        ring![0]![1]! >= n ||
+        ring![2]![1]! <= s,
+    ),
+  );
+}
+
+/** Whether an out-of-date NSW save shows in the view: one on screen, where the
+ *  view is not wholly inside newer ones (which draw over it). */
+export function staleNswInView(
+  artifacts: readonly MapArtifact[],
+  view: LonLatBox,
+): boolean {
+  return (
+    artifacts.some((a) => outOfDateSave(a) && bboxOnScreen(a.bbox, view)) &&
+    !viewInSavedNsw(artifacts, view, true)
+  );
 }

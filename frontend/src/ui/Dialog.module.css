@@ -23,8 +23,14 @@
   background: var(--scrim-light);
 }
 
+/* Hung from a fixed top edge, not centred: a rail inside that swaps the form
+   (Make a map's Format) then stays under the pointer when the height changes.
+   Guard: e2e/steady-tabs.spec.ts. */
 .large {
+  --dialog-top: 8dvh;
   width: min(640px, 100% - 2 * var(--gutter));
+  max-height: calc(100dvh - var(--dialog-top) - var(--gutter));
+  margin-top: var(--dialog-top);
 }
 
 /* Narrow web: a long form takes the screen, as Logjam GPS's sheet does. A small
@@ -34,6 +40,7 @@
     width: 100%;
     height: 100dvh;
     max-height: none;
+    margin-top: 0;
     border: none;
     border-radius: 0;
   }

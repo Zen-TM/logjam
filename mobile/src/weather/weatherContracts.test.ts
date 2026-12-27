@@ -5,7 +5,7 @@
 // delete `credit` from `WEATHER_SECTIONS`; draw a row's cards from anywhere but
 // `weatherRows` in `WeatherView.tsx`; drop the `return` after
 // `weather.refresh()` in `MapPointSheet.tsx` (the panel then closes on the press);
-// drop the `mayFetch` guard from `fetchCell` in `useWeather.ts`;
+// drop the `canFetch` guard from `fetchCell` in `useWeather.ts`;
 // move the `fetchForecast` call out of `fetchCell` in `useWeather.ts` (a fetch on
 // opening); draw the model chips from anything but `WEATHER_MODELS`, or call
 // `refresh` rather than `chooseModel` from them (the choice then asks nothing).
@@ -47,6 +47,9 @@ describe("Logjam GPS draws what the weather contracts name", () => {
     expect(view).toContain("cards={found.cards}");
     // Every gauge's row, not the first. Mutation: `rows.find` → red.
     expect(view).toContain(".filter((r) => r.key === row)");
+    // Those rows share one section and part as the sections do. Mutation:
+    // drop `style={styles.stack}` from the section wrapper → red.
+    expect(view).toContain("<View key={key} style={styles.stack}>");
     const rail = read("../ui/ForecastRail.tsx");
     // A gauge week's total that sums a modelled day is marked like the day,
     // and read as including it. Mutation: drop `summaryNote` or
@@ -67,13 +70,13 @@ describe("Logjam GPS draws what the weather contracts name", () => {
   });
 
   // ADR 0050: WaterNSW's terms ask for its notice wherever its figures are.
-  // Mutation: drop `rain` from Credit, or stop WeatherView passing it the
+  // Mutation: drop `rain` from WeatherCredit, or stop WeatherView passing it the
   // gauges' credit → red.
   it("draws the rain gauges' credit beside Open-Meteo's", () => {
     const view = read("./WeatherView.tsx");
     expect(view).toContain("rainCredit(weather.rain)");
     expect(view).toContain("rainCredit: credit");
-    expect(view).toContain("<Credit rain={rainCredit} />");
+    expect(view).toContain("<WeatherCredit rain={rainCredit} />");
     const section = WEATHER_SECTIONS.credit({
       forecast: {} as never,
       rows: [],
@@ -116,12 +119,12 @@ describe("the press is what asks for the weather", () => {
     expect(source).toContain('if (view === "weather") return <WeatherView');
   });
 
-  it("asks mayFetch before sending anything", () => {
+  it("checks canFetch before sending anything", () => {
     const source = read("./useWeather.ts");
-    expect(source.indexOf("mayFetch(")).toBeGreaterThan(
+    expect(source.indexOf("if (!canFetch) return;")).toBeGreaterThan(
       source.indexOf("const fetchCell"),
     );
-    expect(source.indexOf("mayFetch(")).toBeLessThan(
+    expect(source.indexOf("if (!canFetch) return;")).toBeLessThan(
       source.indexOf("fetchForecast("),
     );
   });
@@ -136,5 +139,24 @@ describe("the press is what asks for the weather", () => {
     expect(source.indexOf("fetchCell(cell)")).toBeGreaterThan(
       source.indexOf("const refresh"),
     );
+  });
+
+  // ADR 0038's boundary on a trip's page, whose request also carries the
+  // date. Mutation that turns it red: call `load` from an effect or at render,
+  // drop the `canFetch` guard from `load`, or call `fetchTripWeather` outside it.
+  it("a trip's weather asks only on a press, and only online", () => {
+    expect(read("../logs/TripDetailScreen.tsx")).toContain(
+      "weather: () => (\n      <TripWeatherSection",
+    );
+    const source = read("./TripWeatherSection.tsx");
+    const load = source.indexOf("const load");
+    expect(load).toBeGreaterThan(0);
+    expect(source.match(/fetchTripWeather\(/g)).toHaveLength(1);
+    const guard = source.indexOf("if (!canFetch) return;");
+    expect(guard).toBeGreaterThan(load);
+    expect(guard).toBeLessThan(source.indexOf("fetchTripWeather("));
+    // `load` is named only where it is made and as a press's handler.
+    expect(source.match(/\bload\b/g)).toHaveLength(3);
+    expect(source.match(/onPress=\{load\}/g)).toHaveLength(2);
   });
 });

@@ -4,6 +4,9 @@ import {
   removeOccupantFirst,
   routeSlotDisplaceConfirm,
   routeSlotOccupant,
+  slotFileVerb,
+  canTakeFile,
+  offersRecording,
   waySourceWrites,
 } from "./routeSlot";
 import type { MirrorMedia } from "../sync/mirrorStore";
@@ -38,6 +41,18 @@ const media = (
 });
 
 const GPX = "application/gpx+xml";
+
+describe("slotFileVerb", () => {
+  // Mutation: return "delete" for every file, which loses the user's own
+  // import or recording.
+  it("deletes only a file uploaded onto the place", () => {
+    const verb = (origin: MirrorMedia["origin"]) =>
+      slotFileVerb(media("m1", "c1", GPX, "alpha-creek.gpx", origin));
+    expect(verb("import")).toBe("unlink");
+    expect(verb("track")).toBe("unlink");
+    expect(verb(null)).toBe("delete");
+  });
+});
 
 describe("routeSlotOccupant", () => {
   it("is null on an empty slot", () => {
@@ -156,12 +171,38 @@ describe("routeSlotDisplaceConfirm", () => {
 });
 
 describe("waySourceWrites", () => {
-  it("uploads media only for the two file sources", () => {
+  // Mutation: make a recording write a route again, and it is displaced in the
+  // wrong order and cannot name the upload it replaces.
+  it("writes media for an import, a recording and a picked file", () => {
     expect(waySourceWrites("import")).toBe("media");
     expect(waySourceWrites("file")).toBe("media");
     expect(waySourceWrites("route")).toBe("route");
-    expect(waySourceWrites("track")).toBe("route");
+    expect(waySourceWrites("track")).toBe("media");
     expect(waySourceWrites("draw")).toBe("route");
+  });
+});
+
+// Mutation: drop either arm, and a file on another place is offered (moving it
+// hides it from that place's sharees), or this place's own vanishes.
+describe("offersRecording", () => {
+  // Mutation: ignore `canAttach` when there is a file, and a one-point
+  // recording is listed with nothing to run when tapped.
+  it("leaves out a recording too short to attach, backed up or not", () => {
+    expect(offersRecording(false, { linkedId: null }, "c1")).toBe(false);
+    expect(offersRecording(false, undefined, "c1")).toBe(false);
+    expect(offersRecording(true, undefined, "c1")).toBe(true);
+    expect(offersRecording(true, { linkedId: null }, "c1")).toBe(true);
+    expect(offersRecording(true, { linkedId: "c2" }, "c1")).toBe(false);
+  });
+});
+
+describe("canTakeFile", () => {
+  it("takes a free file and this place's own, as Logjam Web does", () => {
+    expect(canTakeFile(null, "c1")).toBe(true);
+    expect(canTakeFile("c1", "c1")).toBe(true);
+    expect(canTakeFile("c2", "c1")).toBe(false);
+    expect(canTakeFile("c2", null)).toBe(false);
+    expect(canTakeFile(null, null)).toBe(true);
   });
 });
 

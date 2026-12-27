@@ -18,6 +18,8 @@ import type {
   TrackClimb,
   SharableEntityType,
   Language,
+  BlockedUser,
+  ReportRequest,
 } from "@logjam/shared";
 import {
   ELEVATION_TRACK_MAX_SAMPLES,
@@ -56,7 +58,11 @@ import {
 // file cannot drift. Every existing `from "./placeUtils"` import still resolves.
 export type { TPlace, TNotification, TTripLog, TUser } from "@logjam/shared";
 import type { TPlace, TNotification, TTripLog, TUser } from "@logjam/shared";
-import { usernameAvailable as sharedUsernameAvailable } from "@logjam/shared";
+import {
+  mediaCategory,
+  stripPhotoMetadata,
+  usernameAvailable as sharedUsernameAvailable,
+} from "@logjam/shared";
 
 export type TFriend = {
   id: string;
@@ -441,7 +447,16 @@ export function usePlaceTracks(enabled: boolean) {
 
   const refetch = useCallback(() => setFetchCount((n) => n + 1), []);
 
-  return { tracks, loaded, error, refetch };
+  /** Shows a new name at once; the refetch after the write confirms it. */
+  const rename = useCallback((id: string, name: string) => {
+    setTracks((rows) =>
+      rows.map((row) =>
+        row.mediaId === id ? { ...row, displayName: name } : row,
+      ),
+    );
+  }, []);
+
+  return { tracks, loaded, error, refetch, rename };
 }
 
 // ── Routes ───────────────────────────────────────────────────────────────
@@ -676,7 +691,19 @@ export function useRoutes(enabled: boolean) {
 
   const refetch = useCallback(() => setFetchCount((n) => n + 1), []);
 
-  return { routes, loaded, error, refetch };
+  /** Shows a new name at once; the refetch after the write confirms it. */
+  const rename = useCallback((id: string, name: string) => {
+    setRoutes((rows) =>
+      rows.map((row) => (row.id === id ? { ...row, name: name } : row)),
+    );
+  }, []);
+
+  return { routes, loaded, error, refetch, rename };
+}
+
+/** `rows` with `saved` laid over the row of the same id. */
+function withSaved<T extends { id: string }>(rows: T[], saved: T): T[] {
+  return rows.map((row) => (row.id === saved.id ? { ...row, ...saved } : row));
 }
 
 export function usePlaces(enabled: boolean) {
@@ -726,7 +753,11 @@ export function usePlaces(enabled: boolean) {
     };
   }, [enabled, fetchCount]);
 
-  const refetch = useCallback(() => setFetchCount((n) => n + 1), []);
+  /** `saved`, the row a write answered with, shows before the list comes back. */
+  const refetch = useCallback((saved?: TPlace) => {
+    if (saved) setPlaces((rows) => withSaved(rows, saved));
+    setFetchCount((n) => n + 1);
+  }, []);
 
   return {
     places,
@@ -1246,12 +1277,76 @@ export type BulkPlaceResult = {
   merges: PlaceMergePair[];
   skipped: number;
   errors: { rowIndex: number; message: string }[];
+  /** Rows that landed with something left out. */
+  warnings: { rowIndex: number; message: string }[];
+  /** Set here, not by the API: a later request failed, so these weren't sent. */
+  unsent?: { count: number; error: unknown };
 };
 
-export function bulkPlaceImport(
+/** Under the API's 1 MB body cap, counted in UTF-8, with room for the rest. */
+const BULK_ROWS_MAX_BYTES = 800_000;
+
+/**
+ * Sends the rows in as many requests as their notes need, under one batch id so
+ * Undo takes them all. A first request that fails throws. A later one returns
+ * what was saved, with `unsent`, so the caller can offer that Undo.
+ */
+export async function bulkPlaceImport(
   body: BulkPlaceRequest,
 ): Promise<BulkPlaceResult> {
-  return apiFetch<BulkPlaceResult>("/places/bulk", { method: "POST", body });
+  const encoder = new TextEncoder();
+  const chunks: BulkPlaceRow[][] = [[]];
+  let bytes = 0;
+  for (const row of body.rows) {
+    const size = encoder.encode(JSON.stringify(row)).length + 1;
+    if (bytes + size > BULK_ROWS_MAX_BYTES && bytes > 0) {
+      chunks.push([]);
+      bytes = 0;
+    }
+    chunks[chunks.length - 1].push(row);
+    bytes += size;
+  }
+
+  let total: BulkPlaceResult | undefined;
+  let sent = 0;
+  for (const rows of chunks) {
+    let result: BulkPlaceResult;
+    try {
+      result = await apiFetch<BulkPlaceResult>("/places/bulk", {
+        method: "POST",
+        body: { ...body, rows },
+      });
+    } catch (error) {
+      if (!total) throw error;
+      return { ...total, unsent: { count: body.rows.length - sent, error } };
+    }
+    const offset = sent;
+    sent += rows.length;
+    total = total
+      ? {
+          batchId: result.batchId,
+          created: total.created + result.created,
+          merged: total.merged + result.merged,
+          merges: [...total.merges, ...result.merges],
+          skipped: total.skipped + result.skipped,
+          errors: [
+            ...total.errors,
+            ...result.errors.map((error) => ({
+              ...error,
+              rowIndex: error.rowIndex + offset,
+            })),
+          ],
+          warnings: [
+            ...total.warnings,
+            ...result.warnings.map((warning) => ({
+              ...warning,
+              rowIndex: warning.rowIndex + offset,
+            })),
+          ],
+        }
+      : result;
+  }
+  return total!;
 }
 
 // One trip row to import. `placeId` is resolved client-side (null = place-less);
@@ -1360,7 +1455,11 @@ export function useTripLogs(enabled: boolean) {
     };
   }, [enabled, fetchCount]);
 
-  const refetch = useCallback(() => setFetchCount((n) => n + 1), []);
+  /** `saved`, the row a write answered with, shows before the list comes back. */
+  const refetch = useCallback((saved?: TTripLog) => {
+    if (saved) setTripLogs((rows) => withSaved(rows, saved));
+    setFetchCount((n) => n + 1);
+  }, []);
 
   return {
     tripLogs,
@@ -1446,6 +1545,9 @@ export function putToPresignedUrl(
 }
 
 // Orchestrates the two-phase upload: presign → PUT display (+ thumbnail) → confirm.
+// A photo loses its embedded metadata first, coordinates included; one that
+// can't be read is refused rather than sent as it is.
+// Guard: placeUtils.photoMetadata.test.ts.
 // `thumbnail` is the client-generated JPEG for images/videos, or null for tracks.
 export async function uploadMedia(params: {
   linkedType: MediaLinkedType;
@@ -1461,6 +1563,12 @@ export async function uploadMedia(params: {
    *  them when the upload is confirmed, so a failed upload keeps the old one. */
   replaces?: string;
 }): Promise<MediaItem> {
+  const body =
+    mediaCategory(params.mediaType) === "image"
+      ? new Blob([
+          stripPhotoMetadata(new Uint8Array(await params.file.arrayBuffer())),
+        ])
+      : params.file;
   const meta: MediaUploadMeta = {
     linkedType: params.linkedType,
     linkedId: params.linkedId,
@@ -1478,15 +1586,11 @@ export async function uploadMedia(params: {
     method: "POST",
     body: {
       ...meta,
-      sizeBytes: params.file.size,
+      sizeBytes: body.size,
       thumbnailSizeBytes: params.thumbnail ? params.thumbnail.size : undefined,
     },
   });
-  await putToPresignedUrl(
-    presigned.displayUploadUrl,
-    params.file,
-    params.mediaType,
-  );
+  await putToPresignedUrl(presigned.displayUploadUrl, body, params.mediaType);
   if (presigned.thumbnailUploadUrl && params.thumbnail) {
     await putToPresignedUrl(
       presigned.thumbnailUploadUrl,
@@ -1568,7 +1672,14 @@ export function useStandaloneFiles(enabled: boolean) {
     setFetchCount((n) => n + 1);
   }, []);
 
-  return { files, loaded, error, refetch };
+  /** Shows a new name at once; the refetch after the write confirms it. */
+  const rename = useCallback((id: string, name: string) => {
+    setFiles((rows) =>
+      rows.map((row) => (row.id === id ? { ...row, displayName: name } : row)),
+    );
+  }, []);
+
+  return { files, loaded, error, refetch, rename };
 }
 
 export function renameMedia(
@@ -1723,6 +1834,23 @@ export function declineFriendRequest(friendshipId: string): Promise<void> {
 
 export function removeFriend(friendshipId: string): Promise<void> {
   return apiFetch<void>(`/friends/${friendshipId}`, { method: "DELETE" });
+}
+
+// Blocking and reporting another person (api/src/routes/blocks.ts, reports.ts).
+export function blockUser(userId: string): Promise<BlockedUser> {
+  return apiFetch<BlockedUser>("/blocks", { method: "POST", body: { userId } });
+}
+
+export function getBlockedUsers(): Promise<BlockedUser[]> {
+  return apiFetch<BlockedUser[]>("/blocks");
+}
+
+export function unblockUser(userId: string): Promise<void> {
+  return apiFetch<void>(`/blocks/${userId}`, { method: "DELETE" });
+}
+
+export function reportUser(report: ReportRequest): Promise<void> {
+  return apiFetch<void>("/reports", { method: "POST", body: report });
 }
 
 export function getLeaderboard(): Promise<LeaderboardResponse> {

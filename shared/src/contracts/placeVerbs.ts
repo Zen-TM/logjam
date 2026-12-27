@@ -40,6 +40,8 @@ type VerbDeclaration = {
   separated?: boolean;
 };
 
+const NAVIGATED_ON_FOOT = t`A live distance and bearing need the phone's position. Logjam Web is used at a desk.`;
+
 const NO_MAP_FROM_A_PLACE = t`Logjam GPS makes a map from an area framed on its map, not from a place.`;
 
 const MAPS_MADE_AT_A_DESK = t`A GeoPDF is printed and a GIS file is opened at a desk, so both are made on Logjam Web. Logjam GPS saves an area for offline use from its map.`;
@@ -60,6 +62,14 @@ export const PLACE_VERBS = [
     for: "both",
     omitOn: "pin",
     coversMap: true,
+  },
+  {
+    id: "navigate",
+    icon: "navigateTo",
+    label: t`Navigate here`,
+    for: "both",
+    on: "gps",
+    reason: NAVIGATED_ON_FOOT,
   },
   // Owner only: a trip links only its owner's places, and the API refuses the
   // rest.
@@ -121,6 +131,22 @@ export const PLACE_VERBS = [
     for: "owner",
     danger: true,
     separated: true,
+  },
+  // A place shared with you is somebody's words and photos: tell us about it,
+  // or stop them reaching you at all (Google Play's user-generated content
+  // policy asks for both).
+  {
+    id: "report",
+    icon: "report",
+    label: t`Report this place`,
+    for: "sharee",
+  },
+  {
+    id: "blockOwner",
+    icon: "block",
+    label: t`Block the owner`,
+    for: "sharee",
+    danger: true,
   },
 ] as const satisfies readonly VerbDeclaration[];
 

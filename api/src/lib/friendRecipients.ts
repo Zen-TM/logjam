@@ -13,9 +13,56 @@
 // PRIVACY: the failure is 403 for both an unknown user id and an existing
 // non-friend, and the friendship is checked BEFORE any user-row lookup, so the
 // status cannot distinguish "no such user" from "not your friend".
+import type { Prisma } from "@prisma/client";
 import { type UserSentence } from "@logjam/shared";
 import prisma from "../services/prisma";
 import { AppError, malformed } from "../middleware/errorHandler";
+import { lockPair } from "./blocks";
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+/** The ids among `ids` that are `senderId`'s accepted friends. */
+async function acceptedFriendIds(
+  db: Db,
+  senderId: string,
+  ids: string[],
+): Promise<Set<string>> {
+  const friendships = await db.friendship.findMany({
+    where: {
+      status: "accepted",
+      OR: [
+        { requesterId: senderId, addresseeId: { in: ids } },
+        { requesterId: { in: ids }, addresseeId: senderId },
+      ],
+    },
+    select: { requesterId: true, addresseeId: true },
+  });
+  return new Set(
+    friendships.map((row) =>
+      row.requesterId === senderId ? row.addresseeId : row.requesterId,
+    ),
+  );
+}
+
+/**
+ * The check every create of a share or a file send runs inside its own
+ * transaction, before the insert: lock each pair (in id order, so two sends
+ * at once cannot deadlock), then read the friendship again. A block commits
+ * its sever under the same lock (lib/blocks.ts `lockPair`), so a block that
+ * lands between the route's first read and this insert is seen here, and one
+ * that lands after waits for this transaction and then takes the row back.
+ * Guard: lib/friendRecipients.unit.test.ts.
+ */
+export async function holdFriends(
+  tx: Prisma.TransactionClient,
+  senderId: string,
+  ids: string[],
+  refusal: UserSentence,
+): Promise<void> {
+  for (const id of [...ids].sort()) await lockPair(tx, senderId, id);
+  const friends = await acceptedFriendIds(tx, senderId, ids);
+  if (ids.some((id) => !friends.has(id))) throw new AppError(403, refusal);
+}
 
 /**
  * Validate a recipient id list. Returns the ids, deduped, order not preserved
@@ -55,21 +102,7 @@ export async function parseFriendRecipientIds({
     throw new AppError(400, selfMessage);
   }
 
-  const friendships = await prisma.friendship.findMany({
-    where: {
-      status: "accepted",
-      OR: [
-        { requesterId: senderId, addresseeId: { in: ids } },
-        { requesterId: { in: ids }, addresseeId: senderId },
-      ],
-    },
-    select: { requesterId: true, addresseeId: true },
-  });
-  const friendIds = new Set(
-    friendships.map((row) =>
-      row.requesterId === senderId ? row.addresseeId : row.requesterId,
-    ),
-  );
+  const friendIds = await acceptedFriendIds(prisma, senderId, ids);
   if (ids.some((id) => !friendIds.has(id))) {
     throw new AppError(403, notFriendsMessage);
   }

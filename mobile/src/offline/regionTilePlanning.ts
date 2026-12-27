@@ -207,7 +207,7 @@ export function settledStop<Halt extends { kind: string }>(
   return halted;
 }
 
-export type TileVerdict = "ok" | "gap" | "backoff" | "retry";
+export type TileVerdict = "ok" | "empty" | "gap" | "backoff" | "retry";
 
 /**
  * What a tile response means.
@@ -215,17 +215,25 @@ export type TileVerdict = "ok" | "gap" | "backoff" | "retry";
  * - 404 is a GAP: the provider never cached that tile (measured: six-imagery
  *   answers 404 for a third of z18 bush tiles). Not a failure, never retried.
  * - 403/429 is the provider pushing back ⇒ stop the whole job.
- * - Anything else non-200, or a 200 that isn't a non-empty image, is retryable.
+ * - For vector tiles, a 204 or a 200 with no bytes is an EMPTY tile: there is
+ *   nothing there to draw, which is not a failure or a missing tile.
+ * - Anything else non-200, or a 200 that isn't a non-empty tile of the kind
+ *   asked for (an image, or protobuf), is retryable.
  */
 export function classifyTileResponse(
   status: number,
   contentType: string | null,
   byteLength: number,
+  vector = false,
 ): TileVerdict {
   if (status === 404) return "gap";
   if (status === 403 || status === 429) return "backoff";
+  if (vector && (status === 204 || (status === 200 && byteLength === 0))) {
+    return "empty";
+  }
   if (status !== 200) return "retry";
-  if (!contentType || !contentType.startsWith("image/")) return "retry";
+  const wanted = vector ? "application/x-protobuf" : "image/";
+  if (!contentType || !contentType.startsWith(wanted)) return "retry";
   if (byteLength <= 0) return "retry";
   return "ok";
 }

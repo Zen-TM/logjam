@@ -57,5 +57,5 @@ test("over New South Wales it lists the SIX maps as before", async ({
 }) => {
   const dialog = await openMakeAMapAt(page, SYDNEY);
   const layers = dialog.getByRole("radiogroup", { name: "Base layer" });
-  await expect(layers.getByRole("radio", { name: /^SIX Maps/ })).toHaveCount(3);
+  await expect(layers.getByRole("radio", { name: /^SIX Maps/ })).toHaveCount(2);
 });

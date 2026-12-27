@@ -1,3 +1,29 @@
+/** The share of the screen a `steady` sheet always takes. */
+export const STEADY_SHARE = 0.7;
+
+/**
+ * How tall a sheet may be, and for a `steady` one how tall it is. The keyboard
+ * caps both: a sheet lifted above it must keep its top edge on the screen.
+ * Guard: `sheetPull.test.ts`.
+ */
+export function sheetSize({
+  viewport,
+  keyboard,
+  topInset,
+  steady,
+}: {
+  viewport: number;
+  keyboard: number;
+  topInset: number;
+  steady: boolean;
+}): { maxHeight: number; height?: number } {
+  const maxHeight =
+    keyboard > 0 ? viewport - keyboard - topInset : viewport * 0.8;
+  return steady
+    ? { maxHeight, height: viewport * STEADY_SHARE }
+    : { maxHeight };
+}
+
 /** How far down a sheet is pulled before letting go closes it. */
 export const DISMISS_DISTANCE = 120;
 

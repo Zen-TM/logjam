@@ -8,7 +8,7 @@
 # `mobile-ota` holds what publishes a Logjam GPS OTA hotfix (ota-hotfix.yml,
 # ota-rollback.yml): the OTA signing key, so on any other ref a branch's own
 # code could sign an update phones would run
-# (docs/decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md).
+# (docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md).
 # `mobile-release` and `mobile-ota` hold secrets set by hand; Terraform does
 # not manage secrets.
 locals {

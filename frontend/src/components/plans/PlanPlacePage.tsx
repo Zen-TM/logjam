@@ -9,6 +9,7 @@ import {
   formatFieldValue,
   mediaCategory,
   PLACE_PAGE,
+  placeSources,
   positionFacts,
   SYSTEM_FIELD_DEFS,
   TRIP_PLAN_PAGE,
@@ -23,6 +24,7 @@ import { Hero, SectionHeader, StatGrid, type Stat } from "../../ui";
 import { useFactStat } from "../map/useFactStat";
 import { PlaceTypeIcon } from "../sidebar/panels/placeTypeIcon";
 import PlaceSlideshow from "../media/PlaceSlideshow";
+import SourceRows from "../sidebar/panels/SourceRows";
 import { NoteBody } from "./WriteUpBody";
 import classes from "./plans.module.css";
 
@@ -43,6 +45,7 @@ export default function PlanPlacePage({
     attributeRows(SYSTEM_FIELD_DEFS, userFieldValues(place.fieldValues)),
     place.fieldValues,
   );
+  const sources = placeSources(place.fieldValues);
   const photos = place.media.filter(
     (item) => mediaCategory(item.mediaType) !== "track",
   );
@@ -98,6 +101,12 @@ export default function PlanPlacePage({
                 </div>
               ))}
             </dl>
+          </>
+        )}
+        {sources.length > 0 && (
+          <>
+            <SectionHeader title={copy.sources} count={sources.length} />
+            <SourceRows sources={sources} />
           </>
         )}
       </div>

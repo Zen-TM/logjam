@@ -1,0 +1,11 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.note {
+  composes: detail from "../../textRoles.generated.module.css";
+  margin: 0;
+  color: var(--color-text-muted);
+}

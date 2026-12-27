@@ -17,6 +17,7 @@ export {
   FieldGroup,
   LiveNumberField,
   NumberField,
+  PositionField,
   SearchField,
   Select,
   TextArea,
@@ -26,6 +27,7 @@ export { ColourField } from "./ColourField";
 export {
   Menu,
   Popover,
+  isDismissingPress,
   takeDismissingPress,
   useOutsidePress,
   type MenuEntry,

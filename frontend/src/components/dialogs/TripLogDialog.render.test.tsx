@@ -6,7 +6,11 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDisplayUnits, SYSTEM_PLACE_TYPE_IDS } from "@logjam/shared";
+import {
+  setDisplayUnits,
+  SYSTEM_PLACE_TYPE_IDS,
+  TRIP_FORM,
+} from "@logjam/shared";
 
 import TripLogDialog, { type TripLogPrefill } from "./TripLogDialog";
 import { ToastProvider } from "../feedback/ToastProvider";
@@ -297,5 +301,31 @@ describe("a trip log being edited, when the units change under it", () => {
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(deleteMedia).toHaveBeenCalledWith("m1");
+  });
+});
+
+describe("a trip log that creates its place inline", () => {
+  // Mutation: drop `positionInvalid` from `handleSave`, and a new place with no
+  // Position goes on to `resolvePlaceIds`, whose message `saveFailed` swallows:
+  // the field never lights and "Fix the highlighted fields." never shows.
+  it("lights the Position and says to fix it when Save finds none", async () => {
+    render(dialog([]));
+    fireEvent.click(
+      screen.getByRole("button", { description: /Press to choose/ }),
+    );
+    fireEvent.change(screen.getByLabelText("Search your places"), {
+      target: { value: "Made-up Gully" },
+    });
+    fireEvent.keyDown(screen.getByLabelText("Search your places"), {
+      key: "Enter",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: TRIP_FORM.copy.addSubmit }),
+    );
+    expect(await screen.findByText("Fix the highlighted fields.")).toBeTruthy();
+    expect(
+      screen.getByLabelText(/^Position/).getAttribute("aria-invalid"),
+    ).toBe("true");
   });
 });

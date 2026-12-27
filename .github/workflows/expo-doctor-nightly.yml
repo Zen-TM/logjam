@@ -1,12 +1,18 @@
-name: expo-doctor nightly
+name: nightly drift
 
-# expo-doctor on main every night. The required check (expo-doctor.yml) only
-# runs for a release PR, so without this, drift from the versions Expo
-# publishes would be found on release day. A red run opens one issue (or
-# rewrites the open one), and a green run closes it. Its own workflow, on a
-# schedule only: a job that can never run on a pull request should not show
-# on every one as a skipped check (infra/scripts/check-required-checks.py
-# fails on a job a pull request starts that is neither required nor named).
+# Checks on main every night against what others publish, which no pull
+# request can be held to. A red one opens one issue (or rewrites the open
+# one), and a green one closes it. Their own workflow, on a schedule only: a
+# job that can never run on a pull request should not show on every one as a
+# skipped check (infra/scripts/check-required-checks.py fails on a job a pull
+# request starts that is neither required nor named).
+#
+# expo-doctor: the required check (expo-doctor.yml) only runs for a release
+# PR, so without this, drift from the versions Expo publishes would be found
+# on release day.
+#
+# nsw-map-style: NSW's vector tiles hold symbol numbers that mean something
+# only with the style they were published with, and ours is a copy.
 on:
   schedule:
     - cron: "47 16 * * *" # 02:47 AEST, after the nightly CI run
@@ -33,19 +39,42 @@ jobs:
         working-directory: mobile
         run: npx expo-doctor
 
+  nsw-map-style:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Is upstream's style the one we generated from?
+        run: node scripts/basemap/generate-nsw-style.mjs --check
+
   nightly-issue:
-    needs: expo-doctor
+    needs: [expo-doctor, nsw-map-style]
     # A run started by hand reports in its own log, not in the issue.
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - job: expo-doctor
+            title: "expo-doctor is red on main"
+            advice: "Usually Expo published a patch release or a package was deprecated. In `mobile/`, run `npx expo install --fix` and `npx expo-doctor`. Logjam GPS release PRs are gated on this check."
+          - job: nsw-map-style
+            title: "NSW republished its vector map style"
+            advice: "Run `node scripts/basemap/generate-nsw-style.mjs` and `bash scripts/basemap/fetch-assets.sh`, look at the NSW Base Map on both clients, and open a PR. A network error in the log means their server was down: the next green run closes this."
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TITLE: "expo-doctor is red on main"
-      RESULT: ${{ needs.expo-doctor.result }}
+      TITLE: ${{ matrix.title }}
+      JOB: ${{ matrix.job }}
+      ADVICE: ${{ matrix.advice }}
+      RESULT: ${{ needs[matrix.job].result }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Open, update or close the issue
@@ -57,7 +86,7 @@ jobs:
             [ -z "$n" ] || gh issue close "$n" --comment "Green again in $RUN_URL"
             exit 0
           fi
-          body="The nightly \`expo-doctor\` run on \`main\` failed: [run]($RUN_URL). Usually Expo published a patch release or a package was deprecated. In \`mobile/\`, run \`npx expo install --fix\` and \`npx expo-doctor\`. Logjam GPS release PRs are gated on this check."
+          body="The nightly \`$JOB\` run on \`main\` failed: [run]($RUN_URL). $ADVICE"
           if [ -n "$n" ]; then
             gh issue edit "$n" --body "$body"
           else

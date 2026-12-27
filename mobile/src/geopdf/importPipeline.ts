@@ -49,7 +49,7 @@ import { IMPORTS_DIR } from "../offline/localStores";
 import { NotEnoughSpaceError, assertSpaceFor } from "../offline/freeSpace";
 import { insertArtifact, deleteArtifact } from "../offline/registryDb";
 import { randomId } from "../imports/vectorImports";
-import { stageIncomingFile } from "../imports/stagedFile";
+import { FileTooLargeError, stageIncomingFile } from "../imports/stagedFile";
 import {
   deleteGeoPdfImportRow,
   findGeoPdfImportBySha256,
@@ -70,7 +70,7 @@ import { t } from "@logjam/shared";
  * the user should receive a clear error. A typical NSW 1:25 000 sheet is ~8 MB,
  * so 64 MB remains generous, and a cap that fails cleanly beats one that crashes.
  */
-const MAX_GEOPDF_FILE_BYTES = 64 * 1024 * 1024;
+export const MAX_GEOPDF_FILE_BYTES = 64 * 1024 * 1024;
 /** Tiles per native call — the progress/cancel granularity. */
 const BATCH_SIZE = 32;
 
@@ -160,6 +160,7 @@ export function geoPdfErrorCode(err: unknown): string | null {
   if (err instanceof GeoPdfParseError || err instanceof GeoPdfImportError)
     return err.code;
   if (err instanceof NotEnoughSpaceError) return "NO_SPACE";
+  if (err instanceof FileTooLargeError) return "FILE_TOO_LARGE";
   return null;
 }
 
@@ -336,7 +337,11 @@ async function importStagedFile(
   if (token.cancelled) return { status: "cancelled" };
 
   onProgress({ phase: "copying", fraction: 0, label });
-  const dir = new Directory(importsRootDir(), sha256);
+  const id = randomId();
+  // Named after the import, not the PDF's hash: MapLibre keeps drawing what it
+  // read from a path, so a sheet deleted and imported again at the same path
+  // showed the deleted tiles until the app closed. Guard: importPipeline.test.ts.
+  const dir = new Directory(importsRootDir(), id);
 
   // ROW FIRST, THEN THE FILE. Copying before inserting would risk leaving an
   // orphan source.pdf on disk if killed mid-copy: absent from Saved and the
@@ -344,7 +349,7 @@ async function importStagedFile(
   // interrupted copy yields a tracked row that the resume path reports and
   // the user can discard.
   const record: GeoPdfImport = {
-    id: randomId(),
+    id,
     label,
     sha256,
     pageIndex: 0,
@@ -604,12 +609,19 @@ async function pause(record: GeoPdfImport): Promise<GeoPdfImportOutcome> {
   return { status: "paused", record };
 }
 
-/** Delete an import: registry row, map artifact, and the whole directory. */
+/**
+ * Delete an import: the map artifact (so the layer lets go of the tiles),
+ * the whole directory, then the row. The row goes last, as the import
+ * inserts it first: a delete that fails or is killed leaves the sheet in
+ * Saved to delete again, never a folder nothing lists.
+ * Guard: importPipeline.test.ts.
+ */
 export async function deleteGeoPdfImport(id: string): Promise<void> {
-  const record = await deleteGeoPdfImportRow(id);
+  const record = (await listGeoPdfImports()).find((r) => r.id === id);
   await deleteArtifact(`geopdf-${id}`).catch(() => null);
   if (record) {
     const dir = new Directory(`file://${record.dirPath}`);
     if (dir.exists) dir.delete();
   }
+  await deleteGeoPdfImportRow(id);
 }

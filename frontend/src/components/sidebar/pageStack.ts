@@ -7,6 +7,7 @@ import {
   type PanelId,
 } from "./panels";
 import type { TripPlanPageView } from "@logjam/shared";
+import type { PlanViewed } from "../plans/plansModel";
 import { t } from "@logjam/shared";
 
 /**
@@ -28,6 +29,7 @@ export type PageSnapshot = {
   planId: string | null;
   planView: TripPlanPageView;
   planInvited: boolean;
+  planViewing: PlanViewed | null;
   logsView: LogsView;
   /** The Map was up because a page's Show on map asked for it. */
   shownOnMap: boolean;
@@ -72,13 +74,25 @@ export function litTab(stack: PageStack, panel: PanelId | null): NavTab {
   return tabOf(stack.length > 0 ? stack[0].panel : panel);
 }
 
-/** A plan is what Show on map left on the map only when it is the page under
- *  the Map: Measure or a drawn route leaves `selectedPlanId` set behind them. */
-export function isPlanShownOnMap(
+/** Whether an open plan stays on the map under what is on screen: the Map its
+ *  Show on map left, or a detail page opened over it. A root page or a tool
+ *  leaves `selectedPlanId` set behind it. Guard: pageStack.test.ts. */
+export function isPlanUnder(
   stack: PageStack,
+  panel: PanelId | null,
   shownOnMap: boolean,
 ): boolean {
-  return shownOnMap && stack[stack.length - 1]?.panel === "plan-detail";
+  return (
+    (shownOnMap || isDetailPanel(panel)) &&
+    stack.some((page) => page.panel === "plan-detail")
+  );
+}
+
+/** A window widened past a phone with the Map over a page: that page opens
+ *  beside the map, so it leaves the stack, or Back would restore it over
+ *  itself. Guard: pageStack.test.ts. */
+export function unstackForDesk(stack: PageStack) {
+  return { page: stack[stack.length - 1], under: stack.slice(0, -1) };
 }
 
 /** What the arrow says, from where it goes: "Back to Map", "Back to Trips",

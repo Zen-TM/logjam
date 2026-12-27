@@ -190,7 +190,7 @@ feature in NSW, never a geocoding service.**
 - **Bundling the file in app releases, or shipping guests a fixed copy:**
   freshness tied to releases, a bigger app for everyone, and a guest-only path.
 - **Refreshes by OTA update:** ties data to signed releases every month
-  ([0046](0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md)) and ignores the Wi-Fi rule.
+  ([0057](0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)) and ignores the Wi-Fi rule.
 - **Postgres trigram search:** it would rank differently from the phone, and
   the in-memory index measured above costs about 35 MB of heap and typed
   arrays (110 to 125 MB resident on a made-up file with NSW's row count, as the

@@ -283,7 +283,12 @@ export async function fetchSnapLines(
       .filter((line) => kinds.has(line.kind))
       .map(({ coords }) => ({ coords }));
   } catch {
-    // Offline, or the archive is unreachable. Straight line, no noise.
+    // Offline, or the archive is unreachable. Straight line, no noise. The
+    // PMTiles object goes too: its header and directory caches keep a
+    // REJECTED read as the answer, so a single dropped request would otherwise
+    // fail every later snap through it with no request at all. Guard:
+    // `snapTiles.test.ts` ("reads again after a read failed").
+    archives.delete(archiveKey(archive));
     return [];
   }
 }

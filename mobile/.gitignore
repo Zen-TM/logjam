@@ -26,7 +26,7 @@ google-services.json
 
 # expo-updates code signing: the PRIVATE key lives only here, on the machine
 # that publishes by hand, and in the main-only mobile-ota GitHub Environment
-# (docs/decisions/0046-ota-hotfixes-publish-from-ci-on-a-labelled-merge.md).
+# (docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md).
 # The certificate under certs/ is public by design — it is embedded in every
 # build and is what the client checks signatures against — so it IS
 # committed. Losing the private key means no further OTA updates until a new

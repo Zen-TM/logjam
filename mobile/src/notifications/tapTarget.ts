@@ -17,6 +17,7 @@ import { notificationDestination } from "./notificationDestination";
 /** Where a tapped notification sends the user — or that it sends them nowhere. */
 export type NotificationTapTarget =
   | { kind: "blocked" }
+  | { kind: "picking" }
   | { kind: "place"; placeId: string }
   | { kind: "plan"; planId: string; view?: "people"; invited?: boolean }
   | { kind: "announcement"; announcementId: string }
@@ -45,7 +46,11 @@ export type NotificationTapTarget =
 export function notificationTapTarget(args: {
   data: unknown;
   routeEditing: boolean;
+  /** The point picker is up, with a form hidden behind it (`pickerTabLock`). */
+  pickingPoint: boolean;
 }): NotificationTapTarget {
+  // Every destination would leave the picker, the recorder's map included.
+  if (args.pickingPoint) return { kind: "picking" };
   const data = args.data as
     | { placeId?: unknown; announcementId?: unknown; ongoing?: unknown }
     | null
@@ -143,9 +148,9 @@ export function destinationCall(
   };
 }
 
-/** The route a tap opens; `blocked` has none (the shell answers it). */
+/** The route a tap opens; a refused one has none (the shell answers it). */
 export function tapTargetCall(
-  target: Exclude<NotificationTapTarget, { kind: "blocked" }>,
+  target: Exclude<NotificationTapTarget, { kind: "blocked" | "picking" }>,
   nonce: number,
 ): RouteCall {
   switch (target.kind) {

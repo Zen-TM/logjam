@@ -54,6 +54,20 @@ declare class LogjamPdfRendererModule extends NativeModule {
   setSecureFlag(enabled: boolean): Promise<void>;
 
   /**
+   * ANDROID ONLY — the sender's name for a `content://` file opened or shared
+   * into Logjam GPS, null when it gives none. Untrusted (`cleanDisplayName`).
+   * Rejects a URI served by Logjam GPS's own providers, so call it before
+   * reading the file.
+   */
+  incomingFileName(uri: string): Promise<string | null>;
+
+  /**
+   * ANDROID ONLY — copy a `content://` file to a `file://` path, rejecting once
+   * it passes `maxBytes`. A rejected copy can leave a partial file.
+   */
+  copyIncomingFile(uri: string, toUri: string, maxBytes: number): Promise<void>;
+
+  /**
    * SHA-256 of a file as lowercase hex, streamed natively off the JS thread.
    * The import's content-address, computed without the bytes ever entering the
    * JS heap — see the Kotlin side for why that matters.

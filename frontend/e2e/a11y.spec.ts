@@ -1,5 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { SYSTEM_PLACE_TYPE_IDS } from "@logjam/shared";
 import { stubMaster } from "./__fixtures__/stubMaster";
 import { isWrite } from "./__fixtures__/writes";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
@@ -39,6 +40,49 @@ const SIGN_IN_URL = process.env.E2E_SIGN_IN_URL ?? "http://localhost:5199";
 // Mutation that turns it red: have a case click a confirming button (Delete
 // account, Save a copy), or `fetch(url, { method: "POST" })` from the page.
 const writes: string[] = [];
+/** The photo viewer over Claustral's page, on two made-up photos: the seed's
+ *  photos have no file behind them. */
+async function openPhotoViewer(page: Page) {
+  const photo = (id: string) => ({
+    id,
+    linkedType: "place",
+    mediaType: "image/jpeg",
+    filename: `${id}.jpg`,
+    displayUrl: `data:image/svg+xml,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#7a9"/></svg>`,
+    )}`,
+    thumbnailUrl: null,
+  });
+  await page.route(/\/places\/[0-9a-f-]{36}$/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const detail = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...detail, media: [photo("upper-pool"), photo("lower-pool")] },
+    });
+  });
+  await openApp(page);
+  await page.getByRole("button", { name: "Places", exact: true }).click();
+  await page
+    .locator("aside")
+    .getByRole("button", { name: SEED_NAMES.claustral, exact: true })
+    .click();
+  await page.getByRole("button", { name: "View upper-pool.jpg" }).click();
+  const viewer = page.getByRole("dialog", { name: "Media preview" });
+  await expect(viewer.getByText("1 / 2")).toBeVisible();
+  return viewer;
+}
+
+// Mutation, for both cases below: draw the viewer as a positioned div in the
+// panel again, and the rail and Layers (or the tab bar) take the press.
+async function expectViewerOnTop(viewer: Locator) {
+  await viewer.getByRole("button", { name: "Next attachment" }).click();
+  await expect(viewer.getByText("2 / 2")).toBeVisible();
+  await viewer.getByRole("button", { name: "Close" }).click({ timeout: 5_000 });
+  await expect(viewer).toHaveCount(0);
+}
+
 test.beforeEach(async ({ page, context }) => {
   writes.length = 0;
   context.on("request", (request) => {
@@ -133,6 +177,27 @@ async function withAnnouncementRead(page: Page) {
   });
 }
 
+// A made-up GPX of two tracks and some points, so the import preview opens. The
+// picker only reads it; nothing is sent until Import is pressed.
+const IMPORT_PREVIEW_GPX = `<gpx>
+<wpt lat="-33.30" lon="150.15"><name>Camp</name></wpt>
+<wpt lat="-33.40" lon="150.15"><name>Spring</name></wpt>
+<trk><name>Ridge A</name><trkseg><trkpt lat="-33.1" lon="150.1"/><trkpt lat="-33.11" lon="150.2"/></trkseg></trk>
+<trk><name>Ridge B</name><trkseg><trkpt lat="-33.5" lon="150.1"/><trkpt lat="-33.51" lon="150.2"/></trkseg></trk>
+</gpx>`;
+
+async function openImportPreview(page: Page) {
+  await openApp(page);
+  await page.getByTestId("way-import-input").setInputFiles({
+    name: "ridges.gpx",
+    mimeType: "application/gpx+xml",
+    buffer: Buffer.from(IMPORT_PREVIEW_GPX),
+  });
+  const dialog = page.getByRole("dialog", { name: "Import this file" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 async function openAnnouncement(page: Page, narrow = false) {
   if (narrow) {
     // Narrow web keeps the Inbox on the More page.
@@ -195,6 +260,18 @@ async function showWeather(page: Page) {
   const layers = page.getByRole("dialog", { name: "Map layers" });
   await layers.getByRole("radio", { name: /^Weather/ }).click();
   await layers.getByRole("switch", { name: "Show weather" }).click();
+}
+
+/** The first trip's page, and the Add a way dialog on it. Nothing is picked. */
+async function openFirstTripAddWay(page: Page) {
+  await page.getByRole("button", { name: "Trips", exact: true }).click();
+  const aside = page.locator("aside");
+  await aside
+    .getByRole("button", { name: /^Actions for / })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: "Open trip" }).click();
+  await aside.getByRole("button", { name: "Add a way" }).click();
 }
 
 // From the stepped card to the rain totals' card, whose period rail sits where
@@ -282,6 +359,14 @@ test.describe("desktop", () => {
     expect(await longestTransition()).toBeGreaterThan(50);
   });
 
+  test("the import preview, before Import", async ({ page }) => {
+    const dialog = await openImportPreview(page);
+    await expect(dialog.getByText("2 tracks · 2 points")).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("Friends, a request, the sharing audit and the share dialog", async ({
     page,
   }) => {
@@ -353,6 +438,26 @@ test.describe("desktop", () => {
     await expect(
       aside.getByRole("radio", { name: /^You share/ }),
     ).toBeVisible();
+  });
+
+  test("a friend's ⋯ and the report dialog, closed without sending", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Friends", exact: true }).click();
+    const aside = page.locator("aside");
+    const actions = aside.getByRole("button", { name: "Actions for bob" });
+    // The friends list loads slowly on a cold stack, as in the case above.
+    await expect(actions).toBeVisible({ timeout: 15_000 });
+    await actions.click();
+    await expectNoViolations(page, "[role='menu']");
+    await page.getByRole("menuitem", { name: "Report", exact: true }).click();
+    const dialog = page.locator("dialog[open]");
+    await expect(dialog.getByRole("textbox")).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    // Never sent: a report would be a write (and an email to support).
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   });
 
   test("Plans: the list, a plan's page and its views", async ({ page }) => {
@@ -523,8 +628,10 @@ test.describe("desktop", () => {
     await expect(dialog).toHaveCount(0);
 
     // Add a copy: alice's own places and ways, ticked and priced.
-    // The Map's one Add a place or way button holds every way in.
-    await aside.getByRole("button", { name: "Add a place or way" }).click();
+    // The Map's one Add a place, way or file button holds every way in.
+    await aside
+      .getByRole("button", { name: "Add a place, way or file" })
+      .click();
     await expect(page.getByRole("menu")).toBeVisible();
     await expectNoViolations(page, "[role='menu']");
     await page
@@ -536,9 +643,23 @@ test.describe("desktop", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
 
+    // Add photos or PDFs: who will see them, before anything is picked.
+    await aside
+      .getByRole("button", { name: "Add a place, way or file" })
+      .click();
+    await page.getByRole("menuitem", { name: "Add photos or PDFs" }).click();
+    await expect(
+      dialog.getByRole("button", { name: "Choose files" }),
+    ).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
     // New place: a point picked on the map, then the form. Closed unsaved:
     // nothing is written.
-    await aside.getByRole("button", { name: "Add a place or way" }).click();
+    await aside
+      .getByRole("button", { name: "Add a place, way or file" })
+      .click();
     await page.getByRole("menuitem", { name: "New place" }).click();
     await expect(
       page.getByText("Click the map to select a location"),
@@ -844,6 +965,12 @@ test.describe("desktop", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("the photo viewer over a place's page", async ({ page }) => {
+    const viewer = await openPhotoViewer(page);
+    await expectNoViolations(page, "dialog");
+    await expectViewerOnTop(viewer);
+  });
+
   test("a place's Add a way dialog: its sources and a route list", async ({
     page,
   }) => {
@@ -860,6 +987,27 @@ test.describe("desktop", () => {
     await expectNoViolations(page, "dialog");
 
     // A source opens a sub-view; Escape undoes that one layer, then the dialog.
+    await dialog
+      .getByRole("button", { name: /^Choose a route you drew/ })
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: "Choose a route you drew" }),
+    ).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("a trip page's Add a way dialog: its sources and a route list", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await openFirstTripAddWay(page);
+    const dialog = page.getByRole("dialog", { name: "Add a way" });
+    await expectNoViolations(page, "dialog");
+
     await dialog
       .getByRole("button", { name: /^Choose a route you drew/ })
       .click();
@@ -1060,6 +1208,22 @@ test.describe("desktop", () => {
     ).toHaveCount(0);
     await expectNoViolations(page, "[role='menu']");
     await page.keyboard.press("Escape");
+
+    // A selection, up to its confirm: nothing is deleted.
+    await aside
+      .getByRole("checkbox", { name: /^Select / })
+      .first()
+      .click();
+    const bar = aside.getByRole("group", { name: "Selection" });
+    await expect(bar).toContainText("1 selected");
+    // The bar alone: a friend's rows dim, and axe reads their pills as text.
+    await expectNoViolations(page, "[aria-label='Selection']");
+    await bar.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await bar.getByRole("button", { name: "Clear selection (Esc)" }).click();
+    await expect(bar).toHaveCount(0);
 
     // A file is sent as a copy: a friend picker that waits for its button.
     // Opened and closed only — nothing is sent.
@@ -1302,7 +1466,8 @@ test.describe("desktop", () => {
     page,
   }) => {
     // Merge settings appear only when a row matches a place you have, and the
-    // seed has none of the fixture's names: the list gains one, read-only.
+    // seed has none of the fixture's names: the list gains one, read-only, of
+    // the canyon type the import lands in (matching is within a type, ADR 0056).
     await page.route("**/places", async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       const response = await route.fetch();
@@ -1317,6 +1482,7 @@ test.describe("desktop", () => {
             name: "Test Alpha Gorge",
             latitude: -33.7101,
             longitude: 150.3102,
+            placeTypeId: SYSTEM_PLACE_TYPE_IDS.canyon,
           },
         ],
       });
@@ -1324,15 +1490,15 @@ test.describe("desktop", () => {
     await openApp(page);
     await page.getByRole("button", { name: "Places", exact: true }).click();
     await page.getByRole("button", { name: /^Add/ }).first().click();
-    await page.getByRole("menuitem", { name: "Import from CSV" }).click();
+    await page.getByRole("menuitem", { name: "Import a file" }).click();
 
     const dialog = page.locator("dialog[open]");
     await expect(
-      dialog.getByRole("heading", { name: "Import from CSV" }),
+      dialog.getByRole("heading", { name: "Import a file" }),
     ).toBeVisible();
     // Nothing dropped yet: the zone is a real <button>, not a div with a click.
     await expect(
-      dialog.getByRole("button", { name: /^Drop a CSV here/ }),
+      dialog.getByRole("button", { name: /^Drop a CSV, GPX/ }),
     ).toBeVisible();
     await expectNoViolations(page, "dialog");
 
@@ -1489,9 +1655,9 @@ test.describe("desktop", () => {
     });
     const point = page.getByRole("dialog", { name: "This point" });
     await expect(point).toBeVisible();
-    // Past the gauge's own re-press guard (GAUGE_RETAP_MS), which ignores a
-    // press on the gauge whose panel Escape has just closed.
-    await page.waitForTimeout(600);
+    // At once: the gauge's re-press guard (GAUGE_RETAP_MS) holds off only the
+    // press that closed its panel, never one after Escape. Mutation: arm
+    // `closedGaugeRef` in `closeGauge` whatever closed the panel.
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(panel).toBeVisible();
     await expect(point).toHaveCount(0);
@@ -1924,7 +2090,15 @@ test.describe("keyboard", () => {
           ...root.querySelectorAll<HTMLButtonElement>(
             '[data-row-open], [data-row] [role="checkbox"], [data-row] [aria-haspopup="menu"]',
           ),
-        ].filter((el) => el.tabIndex >= 0 && !el.disabled);
+        ].filter(
+          // A row with no open button (a friend request) is not in the list's
+          // roving stop: its ⋯ and Accept stay in the Tab order, as controls
+          // the row carries for another reason (`useListKeys`).
+          (el) =>
+            el.tabIndex >= 0 &&
+            !el.disabled &&
+            el.closest("[data-row]")?.querySelector("[data-row-open]"),
+        );
         return { lists: lists.length, stops: stops.length };
       });
       expect(lists).toBeGreaterThan(0);
@@ -2154,6 +2328,17 @@ test.describe("narrow web", () => {
     await page.keyboard.press("Escape");
     await expect(newPlace).toHaveCount(0);
 
+    // Add photos or PDFs inside the phone.
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Add photos or PDFs" }).click();
+    await expect(
+      newPlace.getByRole("button", { name: "Choose files" }),
+    ).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    expect((await newPlace.boundingBox())!.width).toBeLessThanOrEqual(390);
+    await page.keyboard.press("Escape");
+    await expect(newPlace).toHaveCount(0);
+
     // A plan carol invited alice to: its preview, with Join and Decline.
     await page.getByRole("button", { name: "Back to plans" }).click();
     await page
@@ -2161,6 +2346,14 @@ test.describe("narrow web", () => {
       .click();
     await expect(page.getByRole("button", { name: "Decline" })).toBeVisible();
     await expectNoViolations(page);
+  });
+
+  test("the import preview inside the phone", async ({ page }) => {
+    const dialog = await openImportPreview(page);
+    await expectNoViolations(page, "dialog");
+    expect((await dialog.boundingBox())!.width).toBeLessThanOrEqual(390);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   });
 
   test("a maintainer announcement inside the phone", async ({ page }) => {
@@ -2369,6 +2562,12 @@ test.describe("narrow web", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("the photo viewer on a phone", async ({ page }) => {
+    const viewer = await openPhotoViewer(page);
+    await expectNoViolations(page, "dialog");
+    await expectViewerOnTop(viewer);
+  });
+
   test("a place's Add a way dialog stays inside the phone", async ({
     page,
   }) => {
@@ -2382,6 +2581,20 @@ test.describe("narrow web", () => {
     await place
       .getByRole("button", { name: /^(Add a way|Replace this place's route)$/ })
       .click();
+    const dialog = page.getByRole("dialog", { name: "Add a way" });
+    await expect(dialog).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    const box = (await dialog.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    await page.keyboard.press("Escape");
+  });
+
+  test("a trip page's Add a way dialog stays inside the phone", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await openFirstTripAddWay(page);
     const dialog = page.getByRole("dialog", { name: "Add a way" });
     await expect(dialog).toBeVisible();
     await expectNoViolations(page, "dialog");

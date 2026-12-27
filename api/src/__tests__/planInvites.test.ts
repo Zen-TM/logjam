@@ -250,24 +250,43 @@ describe("holding a link", () => {
       expect(res.status).toBe(404);
       expect(res.body.error).toBe("This invite link no longer works.");
     };
-    const block = (requesterId: string, addresseeId: string, status: string) =>
-      prisma.friendship.updateMany({
-        where: { requesterId, addresseeId },
-        data: { status },
-      });
+    const block = (blockerId: string, blockedId: string) =>
+      prisma.userBlock.create({ data: { blockerId, blockedId } });
+    const unblock = () => prisma.userBlock.deleteMany();
     try {
       // The caller blocked the link's maker.
-      await block(CAROL_ID, ALICE_ID, "blocked");
+      await block(CAROL_ID, ALICE_ID);
       await dead(CAROL_SUB);
       expect((await redeem(CAROL_SUB, token)).status).toBe(404);
-      await block(CAROL_ID, ALICE_ID, "pending");
+      await unblock();
       // Another leader, not the link's maker, blocked the caller.
-      await block(BOB_ID, CAROL_ID, "blocked");
+      await block(BOB_ID, CAROL_ID);
       await dead(CAROL_SUB);
     } finally {
-      // The seed's rows; the sweep would write them back too.
-      await block(CAROL_ID, ALICE_ID, "pending");
-      await block(BOB_ID, CAROL_ID, "accepted");
+      await unblock();
+    }
+    expect(
+      await prisma.tripPlanMember.count({
+        where: { planId, userId: CAROL_ID },
+      }),
+    ).toBe(0);
+  });
+
+  // Mutation: drop `refuseBlockedJoiner` from `request()` in
+  // routes/planInvites.ts: resolveLink looks at leaders only, so a plain
+  // member's block lets the request through.
+  it("refuses a request from someone a non-leader member has blocked, as a dead link", async () => {
+    await prisma.userBlock.create({
+      data: { blockerId: BOB_ID, blockedId: CAROL_ID },
+    });
+    try {
+      // bob is a member, not a leader: the preview, which reads leaders, shows.
+      expect((await preview(CAROL_SUB, token)).status).toBe(200);
+      const res = await redeem(CAROL_SUB, token);
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe("This invite link no longer works.");
+    } finally {
+      await prisma.userBlock.deleteMany();
     }
     expect(
       await prisma.tripPlanMember.count({

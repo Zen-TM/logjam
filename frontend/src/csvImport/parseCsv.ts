@@ -23,7 +23,7 @@ export type ParsedCsv = {
 // this, a user staring at the column-mapping step sees an unexplained
 // "lat_1" and no clue two of their columns shared a name.
 function renamedHeaderNotices(
-  renamedHeaders: Record<string, string> | undefined,
+  renamedHeaders: Record<string, string> | null | undefined,
 ): string[] {
   if (!renamedHeaders) return [];
   return Object.entries(renamedHeaders).map(

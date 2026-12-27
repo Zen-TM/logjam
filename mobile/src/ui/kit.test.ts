@@ -139,4 +139,20 @@ describe("StatGrid", () => {
     expect(source).toContain("lastStatIsAlone(stats)");
     expect(source).toContain("loneLast && index === stats.length - 1");
   });
+
+  // Mutation: key a cell by its label alone, and a stat that was the lone last
+  // one while the facts arrived (Bearing, on "This point") keeps the whole row
+  // after the next fact joins it: Android kept the width when only the style
+  // changed.
+  it("remounts a cell when its width changes", () => {
+    const source = readFileSync(
+      new URL("./StatGrid.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(source).toContain(
+      'const key = `${stat.label}:${wide ? "wide" : "half"}`;',
+    );
+    expect(source.match(/key=\{key\}/g)).toHaveLength(2);
+    expect(source).not.toContain("key={stat.label}");
+  });
 });

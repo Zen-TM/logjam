@@ -98,6 +98,7 @@ const ICON_TONE_CLASS = {
   filled: "tinted",
   danger: "danger",
   onInverse: "onInverse",
+  onPhoto: "onPhoto",
 } as const;
 
 /**
@@ -125,7 +126,7 @@ export function IconButton({
   Disablable & {
     icon: Glyph;
     label: string;
-    tone?: "default" | "filled" | "danger" | "onInverse";
+    tone?: "default" | "filled" | "danger" | "onInverse" | "onPhoto";
     size?: number;
     /** At the end of a pill (a toast, a strip, a notice): a `--control-sm`
      *  circle. The host pads that end by (its height − that) / 2, so the circle

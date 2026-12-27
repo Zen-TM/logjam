@@ -1,8 +1,7 @@
 // A plan place's, way's or file's ⋯ (`planItemVerbs`, the declaration Logjam
 // Web's menu renders from), and the form behind Edit, as modes of one sheet
-// (mobile/DESIGN.md §4). Download is left out: a file opens in the viewer
-// from its row. Save a copy is the caller's sheet, opened once this one has
-// closed. Any refused write fetches the plan again and fails
+// (mobile/DESIGN.md §4). Save a copy is the caller's sheet, and Download the
+// system's folder picker: each opens once this one has closed. Any refused write fetches the plan again and fails
 // the save with the API's sentence over the form, which keeps what was typed
 // and shows the plan's value under a field the plan changed meanwhile
 // (`tripPlanInPlanNow`); an item gone from the plan closes the sheet.
@@ -13,12 +12,22 @@ import {
   ApiError,
   itemFieldDefs,
   itemPatch,
+  itemSourcesError,
+  itemWordGroups,
   itemWords,
   ITEM_ATTR,
   mediaDisplayName,
+  recordedFileLabel,
   messageFromError,
   planItemDeleteConfirm,
+  planDocumentKind,
   planItemVerbs,
+  pointBox,
+  positionText,
+  positionWords,
+  readPosition,
+  sourcesLine,
+  sourceWords,
   tripPlanAdoptTheirs,
   tripPlanInPlanNow,
   tripPlanSetAsideRows,
@@ -27,14 +36,18 @@ import {
   TRIP_PLAN_PAGE,
   type ItemWords,
   type PlanItemVerbId,
+  type TripPlanFile,
   type TripPlanItem,
   type TripPlanRole,
   displayUnits,
   t,
+  wordSources,
 } from "@logjam/shared";
 
 import { unavailableReasonText } from "../auth/capabilities";
 import { AttributeTable } from "../customFields/CustomFieldValues";
+import { useMapPick, type OpenPointPicker } from "../map/useMapPick";
+import { SourceFields } from "../places/SourceFields";
 import { makeStyles, muted, spacing, useTheme } from "../theme";
 import {
   BottomSheet,
@@ -65,8 +78,11 @@ export function PlanItemSheet({
   me,
   archived,
   online,
+  onPickOnMap,
   onClose,
   onSave,
+  onDownload,
+  onPhone,
   onInfo,
   onError,
 }: {
@@ -80,9 +96,14 @@ export function PlanItemSheet({
   me: string | null;
   archived: boolean;
   online: boolean;
+  onPickOnMap: OpenPointPicker;
   onClose: () => void;
   /** Save a copy: the caller opens its sheet. */
   onSave: (item: TripPlanItem) => void;
+  /** Download: the caller writes the file to a folder the user picks. */
+  onDownload: (file: TripPlanFile) => void;
+  /** The file is on this phone, so Download needs no connection. */
+  onPhone: boolean;
   onInfo: (message: string) => void;
   onError: (message: string) => void;
 }) {
@@ -102,6 +123,8 @@ export function PlanItemSheet({
   const [seen, setSeen] = useState<TripPlanItem | null>(null);
   const [opened, setOpened] = useState<ItemWords | null>(null);
   const [moved, setMoved] = useState(false);
+  // A Save was tried: the Position shows what is wrong with it.
+  const [asked, setAsked] = useState(false);
   // The units are in the key: the form's length text and its conversion are in
   // one unit, so a change of units reseeds it (dropping what was typed) rather
   // than saving feet as metres. Guard: `lengthFieldClients.test.ts` ("every form
@@ -112,13 +135,19 @@ export function PlanItemSheet({
     setEditing(false);
     setDateKey(null);
     setError(null);
+    setAsked(false);
     setSeen(item);
     setMoved(false);
     setOpened(item ? itemWords(item) : null);
     if (item) setValues(itemWords(item));
   } else if (seen && current && !tripPlanSame(current, seen)) {
     setValues(
-      tripPlanAdoptTheirs(itemWords(seen), values, itemWords(current)).values,
+      tripPlanAdoptTheirs(
+        itemWords(seen),
+        values,
+        itemWords(current),
+        itemWordGroups(seen),
+      ).values,
     );
     setSeen(current);
     setMoved(true);
@@ -136,12 +165,20 @@ export function PlanItemSheet({
   // while this one is closing.
   const parked = useRef<(() => void) | null>(null);
 
+  const file = item?.kind === "media" ? item : null;
+  const isDocument =
+    file != null && planDocumentKind(file.item.mediaType) != null;
+  const runs = (id: PlanItemVerbId) => online || (id === "download" && onPhone);
   const verbs = item
     ? planItemVerbs(
         role,
-        { kind: item.kind, mine: item.addedBy?.id === me },
+        {
+          kind: item.kind,
+          mine: item.addedBy?.id === me,
+          mediaType: file?.item.mediaType,
+        },
         { archived },
-      ).filter((verb) => verb.id !== "download")
+      )
     : [];
 
   const confirmDelete = async (target: TripPlanItem) => {
@@ -164,6 +201,8 @@ export function PlanItemSheet({
   const run = (id: PlanItemVerbId, target: TripPlanItem) => {
     if (id === "edit") return setEditing(true);
     if (id === "save") parked.current = () => onSave(target);
+    if (id === "download" && target.kind === "media")
+      parked.current = () => onDownload(target);
     onClose();
     if (id === "delete") confirmDelete(target);
   };
@@ -173,7 +212,8 @@ export function PlanItemSheet({
     // patch: the plan may have moved the place since `seen` was fetched.
     const defs = target.kind === "place" ? itemFieldDefs(target) : [];
     if (target.kind === "place") {
-      const problem = placeFormProblem(values, defs);
+      setAsked(true);
+      const problem = placeFormProblem(values, defs, seen ?? target);
       if (problem) return setError(problem);
     }
     const base = seen ?? target;
@@ -202,9 +242,25 @@ export function PlanItemSheet({
   }
 
   const attrDefs = item?.kind === "place" ? itemFieldDefs(item) : [];
+  const sourcesError =
+    asked && editing && seen?.kind === "place"
+      ? itemSourcesError(values, itemWords(seen))
+      : null;
   const set = (next: Record<string, string>) => {
     setValues((was) => ({ ...was, ...next }));
     setError(null);
+    setAsked(false);
+  };
+  const reference =
+    item?.kind === "place" ? pointBox(item.longitude, item.latitude) : null;
+  const mapPick = useMapPick((point) =>
+    set(
+      positionWords(positionText(point.latitude, point.longitude), reference),
+    ),
+  );
+  const pickOnMap = () => {
+    const read = readPosition(values.position ?? "", reference);
+    mapPick.leave(() => onPickOnMap("error" in read ? null : read));
   };
   // Inside Edit, every way out is back to the ⋯, not away with what was typed.
   const back = dateKey
@@ -221,10 +277,13 @@ export function PlanItemSheet({
     !tripPlanSame(values, itemWords(seen));
   return (
     <BottomSheet
-      visible={item !== null}
+      visible={item !== null && !mapPick.away}
       discard={
         dirty
-          ? abandonConfirm(item?.kind === "place" ? "place" : "way", false)
+          ? abandonConfirm(
+              item?.kind === "place" ? "place" : isDocument ? "file" : "way",
+              false,
+            )
           : null
       }
       onClose={back ?? onClose}
@@ -241,7 +300,9 @@ export function PlanItemSheet({
           : editing
             ? item?.kind === "place"
               ? copy.itemEditPlace
-              : copy.itemEditWay
+              : isDocument
+                ? copy.itemEditFile
+                : copy.itemEditWay
             : item
               ? itemTitle(item)
               : ""
@@ -267,6 +328,9 @@ export function PlanItemSheet({
     >
       {item && !editing ? (
         <View style={styles.verbs}>
+          {item.kind === "media" && recordedFileLabel(item.item) ? (
+            <Text style={styles.note}>{recordedFileLabel(item.item)}</Text>
+          ) : null}
           {verbs.map((verb, at, all) => (
             <Fragment key={verb.id}>
               {verb.separated && at > 0 && !all[at - 1].separated ? (
@@ -276,8 +340,8 @@ export function PlanItemSheet({
                 icon={verb.icon}
                 hue={verb.danger ? theme.warning : undefined}
                 title={verb.label}
-                subtitle={online ? verb.disabledReason : OFFLINE}
-                disabled={!online || verb.disabledReason != null}
+                subtitle={runs(verb.id) ? verb.disabledReason : OFFLINE}
+                disabled={!runs(verb.id) || verb.disabledReason != null}
                 onPress={() => run(verb.id, item)}
               />
             </Fragment>
@@ -310,8 +374,28 @@ export function PlanItemSheet({
                 defs={attrDefs}
                 set={set}
                 onPickDate={setDateKey}
+                onPickOnMap={pickOnMap}
+                // A short grid reference reads at the point the form opened with.
+                reference={pointBox(item.longitude, item.latitude)}
+                asked={asked}
                 theirs={theirs}
               />
+              <SourceFields
+                rows={wordSources(values)}
+                error={
+                  sourcesError && {
+                    index: sourcesError.index,
+                    message: sourcesError.error,
+                    field: sourcesError.field,
+                  }
+                }
+                onChange={(rows) => set(sourceWords(rows))}
+              />
+              {theirs("sources") != null && nowWords ? (
+                <Text style={styles.note}>
+                  {tripPlanInPlanNow(sourcesLine(nowWords))}
+                </Text>
+              ) : null}
               {item?.kind === "place" &&
               tripPlanSetAsideRows(item).length > 0 ? (
                 <>

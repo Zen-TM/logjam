@@ -72,7 +72,6 @@ const disk = { free: 1e12 };
 const failing = new Set<string>();
 /** Reads held until their promise settles, by URI. */
 const held = new Map<string, Promise<void>>();
-const offlineOnly = { on: false };
 /** A download that waits for this promise before it answers. */
 const downloadGate = { current: Promise.resolve() };
 /** Hold the next downloads until the returned function is called. */
@@ -215,7 +214,6 @@ vi.mock("../prefsDb", () => ({
   },
 }));
 vi.mock("./localStores", () => ({ PLACE_REGISTRY_DIR: DIR }));
-vi.mock("./offlineOnlyMode", () => ({ isOfflineOnly: () => offlineOnly.on }));
 vi.mock("../config", () => ({ config: { topoCdnBaseUrl: CDN } }));
 vi.mock("../map/connectivity", () => ({
   subscribeReconnect: (listener: () => void) => {
@@ -331,7 +329,6 @@ beforeEach(() => {
   app.reconnects.length = 0;
   network.expensive = false;
   network.connected = true;
-  offlineOnly.on = false;
   disk.free = 1e12;
   failing.clear();
   held.clear();
@@ -521,16 +518,6 @@ describe("the refresh", () => {
     network.expensive = true;
     const registry = await load();
     expect(await registry.refreshPlaceRegistry(NSW)).toBe("updated");
-  });
-
-  // Mutation: drop the `isOfflineOnly()` check.
-  it("does nothing in offline-only mode", async () => {
-    prefs.set("placeRegistryWanted", "on");
-    publish(build("2026-10-15"));
-    offlineOnly.on = true;
-    const registry = await load();
-    expect(await registry.refreshPlaceRegistry(NSW)).toBe("offline-only");
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("downloads nothing when the phone has the current build", async () => {

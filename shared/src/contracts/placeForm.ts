@@ -4,6 +4,7 @@
 import { LATITUDE_RANGE, LONGITUDE_RANGE } from "../placeValidation.js";
 import { SHARE_SENTENCES } from "./share.js";
 import { ROUTE_NOUN } from "../tripLogFields.js";
+import type { PositionError } from "../coordinates.js";
 import type { ScreenContract } from "./types.js";
 import { t } from "../i18n.js";
 
@@ -16,29 +17,17 @@ export const PLACE_FORM = {
     { key: "type" },
     { key: "name" },
     { key: "alsoKnownAs" },
-    // Latitude, longitude and the way to pick them on the map.
+    // One Position field (`readPosition`) and the way to pick it on the map.
     { key: "position" },
     { key: "notes" },
     // The chosen type's own attributes; `placeAttributesTitle` (the place page's) names them.
     { key: "attributes" },
     { key: "sources" },
-    // Both clients take photos and a route while a place is being made. Logjam
-    // GPS holds the picks until the place is saved; Logjam Web uploads them
-    // against a draft place.
-    {
-      key: "photos",
-      onlyWhenAdding: {
-        on: "gps",
-        gap: t`Logjam GPS edits an existing place's photos on its page, where the picker can run.`,
-      },
-    },
-    {
-      key: "route",
-      onlyWhenAdding: {
-        on: "gps",
-        gap: t`Logjam GPS edits an existing place's route on its page, where the picker can run.`,
-      },
-    },
+    // Both clients take photos and a route, adding and editing. Logjam GPS
+    // holds the photos, and a new place's route, until Save; Logjam Web
+    // uploads them against a draft place.
+    { key: "photos" },
+    { key: "route" },
   ],
   copy: {
     addTitle: t`Add a place`,
@@ -49,10 +38,9 @@ export const PLACE_FORM = {
     saved: t`Place saved.`,
     // Under a photo or a way picked on a new place, until Save queues it.
     stagedHint: t`Added to the place when you save.`,
-    // The way button once one is picked on a place not yet saved.
-    chooseAnotherWay: t`Choose another way`,
     pickFailed: t`Couldn't add that photo or video. Try again.`,
     addedNotAll: t`Place added. Some photos, videos or the route couldn't be added: add them from the place.`,
+    savedNotAll: t`Place saved. Some photos or videos couldn't be added: add them from the place.`,
     saveFailed: t`Couldn't save this place.`,
     fixFields: t`Fix the highlighted fields.`,
 
@@ -62,13 +50,14 @@ export const PLACE_FORM = {
     alsoKnownAs: t`Also known as`,
     alsoKnownAsHint: t`Separate alternative names with commas. They're searchable too.`,
     position: t`Position`,
-    latitude: t`Latitude`,
-    longitude: t`Longitude`,
     latitudeMissing: t`Enter a latitude.`,
     longitudeMissing: t`Enter a longitude.`,
     latitudeInvalid: t`Latitude must be a number between ${LATITUDE_RANGE.min} and ${LATITUDE_RANGE.max}`,
     longitudeInvalid: t`Longitude must be a number between ${LONGITUDE_RANGE.min} and ${LONGITUDE_RANGE.max}`,
-    coordinatesHint: t`Decimal degrees (WGS84).`,
+    positionHint: t`Decimal degrees, or a grid reference such as GR 441 103.`,
+    positionMissing: t`Enter a position.`,
+    positionLonely: t`Add the longitude after a comma.`,
+    positionUnreadable: t`Can't read that as a position. Try -33.629, 150.3156.`,
     selectOnMap: t`Select on map`,
     notes: t`Notes`,
     notesHint: SHARE_SENTENCES.notesHint,
@@ -82,3 +71,14 @@ export const PLACE_FORM = {
     route: ROUTE_NOUN.one,
   },
 } as const satisfies ScreenContract;
+
+/** What a Position field says about text that does not read. */
+export const positionMessage = (error: PositionError): string =>
+  ({
+    empty: PLACE_FORM.copy.positionMissing,
+    lonely: PLACE_FORM.copy.positionLonely,
+    unreadable: PLACE_FORM.copy.positionUnreadable,
+  })[error];
+
+/** Under the field while the text reads as something other than what was typed. */
+export const readsAs = (label: string): string => t`Reads as ${label}`;

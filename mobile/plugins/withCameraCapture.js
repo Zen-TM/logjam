@@ -37,10 +37,19 @@ const CAPTURE_ACTIONS = [
  * for something it cannot explain, which is exactly the posture the privacy
  * rules exist to avoid (root AGENTS.md).
  *
- * READ_MEDIA_IMAGES / READ_MEDIA_VIDEO stay: `expo-image-picker` genuinely
- * needs them for "Attach from library".
+ * READ_MEDIA_IMAGES / READ_MEDIA_VIDEO / READ_MEDIA_VISUAL_USER_SELECTED go
+ * too. "Choose from library" is `expo-image-picker` opening the system Photo
+ * Picker, which needs none of them, and Google Play's photo and video
+ * permissions policy lets an app hold them only when the picker cannot do its
+ * core job. The gallery copy writes through MediaStore, which needs no read
+ * grant on any Android version. Guard: src/androidPermissions.test.ts.
  */
-const BLOCKED_PERMISSIONS = ["android.permission.READ_MEDIA_AUDIO"];
+const BLOCKED_PERMISSIONS = [
+  "android.permission.READ_MEDIA_AUDIO",
+  "android.permission.READ_MEDIA_IMAGES",
+  "android.permission.READ_MEDIA_VIDEO",
+  "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+];
 
 module.exports = function withCameraCapture(config) {
   // `withBlockedPermissions` rather than filtering the array ourselves: plugin

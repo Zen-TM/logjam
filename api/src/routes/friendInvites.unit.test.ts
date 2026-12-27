@@ -8,10 +8,12 @@ import { describe, expect, it, vi } from "vitest";
 
 const findInvite = vi.fn();
 const findFriendship = vi.fn();
+const countBlocks = vi.fn();
 vi.mock("../services/prisma", () => ({
   default: {
     friendInvite: { findUnique: findInvite },
     friendship: { findFirst: findFriendship },
+    userBlock: { count: countBlocks },
   },
 }));
 vi.mock("../services/push", () => ({ sendPushToUser: vi.fn() }));
@@ -46,12 +48,11 @@ describe("friend invite routes", () => {
   });
 });
 
-// Nothing in the API writes a block yet, so no integration test can set one
-// up: the seed has none and no route makes one. The check is here for the day
-// one does, and both /preview and /redeem reach a link only through
-// `resolveInvite`.
+// Both /preview and /redeem reach a link only through `resolveInvite`; the
+// integration suite (blocks.test.ts) holds the whole path against a real
+// block, and this holds that the refusal is the one a dead link gets.
 //
-// Mutation that turns it red: drop the `blocked` check in resolveInvite. A
+// Mutation that turns it red: drop the `blockedWithAny` check in resolveInvite. A
 // blocked account's link then names its owner to the other party, and
 // spending it turns the block into a friendship.
 describe("a link between two accounts with a block", () => {
@@ -66,7 +67,8 @@ describe("a link between two accounts with a block", () => {
       expiresAt: new Date(Date.now() + 60_000),
       inviter: { id: "inviter", username: "inviter" },
     });
-    findFriendship.mockResolvedValue({ id: "f-1", status: "blocked" });
+    findFriendship.mockResolvedValue(null);
+    countBlocks.mockResolvedValue(1);
     const blocked = await resolveInvite(TOKEN, "caller").catch((err) => err);
 
     expect(blocked).toMatchObject({ statusCode: 404 });

@@ -1,4 +1,4 @@
-// The one "Add a place or way" button at the end of a plan's Map view and in
+// The one "Add a place, way or file" button at the end of a plan's Map view and in
 // its empty state, and the sheet of verbs it opens (`planItemAddMenu`). Logjam
 // Web's twin is the Menu in frontend/src/components/plans/PlanItems.tsx. A
 // chosen verb runs once the sheet has closed: a sheet can't open while this
@@ -10,7 +10,7 @@ import type { PlanItemAddVerbId } from "@logjam/shared";
 import { unavailableReasonText } from "../auth/capabilities";
 import { makeStyles, muted, spacing } from "../theme";
 import { BottomSheet, Button, Row } from "../ui";
-import type { PlanAddMenuView } from "./planAddMenu";
+import type { PlanAddMenuView } from "./planAddMenuUtils";
 
 const OFFLINE = unavailableReasonText("needs-connection");
 

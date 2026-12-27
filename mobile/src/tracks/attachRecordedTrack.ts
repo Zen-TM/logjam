@@ -1,9 +1,20 @@
 import * as FileSystem from "expo-file-system/legacy";
-import { trackPointsToGpx } from "@logjam/shared";
+import { trackPointsToGpx, type RecordedTrackPoint } from "@logjam/shared";
 
 import { scratchFileUri } from "../offline/localStores";
 import { attachMediaLocal } from "../sync/mediaUpload";
 import { getTrack, listTrackPoints, type Track } from "./tracksDb";
+
+/** A recording's GPX copy: its name and bytes, which is how a copy that names
+ *  no recording is recognised again (`isWayOnTrip`). */
+export function recordedTripFile(name: string, points: RecordedTrackPoint[]) {
+  const text = trackPointsToGpx(name, points);
+  return {
+    filename: `${name}.gpx`,
+    sizeBytes: new TextEncoder().encode(text).length,
+    text,
+  };
+}
 
 /**
  * Attach a recording to a place or a trip as a GPX file. A local write: the
@@ -42,10 +53,8 @@ export async function attachRecordedTrack(
     // shows on the Logjam Web trip and on the map, and the file is one the user
     // can open anywhere. The local recording is left untouched.
     scratch = await scratchFileUri(`${track.id}.gpx`);
-    await FileSystem.writeAsStringAsync(
-      scratch,
-      trackPointsToGpx(track.name, points),
-    );
+    const file = recordedTripFile(track.name, points);
+    await FileSystem.writeAsStringAsync(scratch, file.text);
     const sourceMediaId =
       linkedType === "tripLog"
         ? ((await getTrack(track.id))?.mediaId ?? undefined)
@@ -56,7 +65,7 @@ export async function attachRecordedTrack(
       {
         uri: scratch,
         mimeType: "application/gpx+xml",
-        fileName: `${track.name}.gpx`,
+        fileName: file.filename,
       },
       sourceMediaId,
     );

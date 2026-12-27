@@ -58,6 +58,11 @@ const files = vi.hoisted(() => ({
   ]),
   missingPlanFiles: vi.fn(async (_id: string, all: unknown[]) => all),
   downloadPlanFiles: vi.fn(async () => true),
+  // As the real one does: nothing is kept once `alive` says stop.
+  fetchPlanFile: vi.fn(
+    async (_id: string, _file: unknown, alive: () => boolean) => alive(),
+  ),
+  planFileUri: (id: string, file: { id: string }) => `${id}/${file.id}`,
   prunePlanFiles: vi.fn(async () => {}),
   deletePlanFolder: vi.fn(async () => {}),
   sweepPlanFolders: vi.fn(async () => {}),
@@ -76,6 +81,7 @@ const {
   fetchPlan,
   opensAsPreview,
   planChanged,
+  planFileOnPhone,
   planMovedOn,
   planForUrls,
   pollPlans,
@@ -571,5 +577,50 @@ describe("opensAsPreview", () => {
     api.getPlans.mockResolvedValueOnce({ plans: [summary("left")] });
     await pollPlans();
     expect(await opensAsPreview("left", true)).toBe(true);
+  });
+});
+
+describe("one file brought to the phone to open or save", () => {
+  beforeEach(async () => {
+    api.getPlan.mockResolvedValue({ id: "p", updatedAt: "2026-10-01" });
+    await fetchPlan("p");
+    vi.clearAllMocks();
+  });
+
+  // Mutation: drop the missingPlanFiles check, and a downloaded PDF needs a
+  // connection to open.
+  it("opens the phone's copy without a request", async () => {
+    files.missingPlanFiles.mockResolvedValueOnce([]);
+    expect(await planFileOnPhone("p", "f")).toBe("p/f");
+    expect(api.getPlan).not.toHaveBeenCalled();
+    expect(files.fetchPlanFile).not.toHaveBeenCalled();
+  });
+
+  it("fetches one that isn't here, and nothing the plan no longer has", async () => {
+    expect(await planFileOnPhone("p", "f")).toBe("p/f");
+    expect(files.fetchPlanFile).toHaveBeenCalledOnce();
+    expect(await planFileOnPhone("p", "gone")).toBeNull();
+    expect(files.fetchPlanFile).toHaveBeenCalledOnce();
+  });
+
+  // Mutation: leave the run out of `downloads`, or pass `() => true` as
+  // `alive`, and a file lands on the phone after the sign-out wipe.
+  it("is waited for by the sign-out wipe, and keeps nothing after it", async () => {
+    const landing = held<void>();
+    files.fetchPlanFile.mockImplementationOnce(async (_id, _file, alive) => {
+      await landing.promise;
+      return alive();
+    });
+    const opening = planFileOnPhone("p", "f");
+    await vi.waitFor(() => expect(files.fetchPlanFile).toHaveBeenCalled());
+    let wiped = false;
+    const wipe = stopPlansForWipe().then(() => {
+      wiped = true;
+    });
+    await Promise.resolve();
+    expect(wiped).toBe(false);
+    landing.land();
+    await wipe;
+    expect(await opening).toBeNull();
   });
 });

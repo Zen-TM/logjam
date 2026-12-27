@@ -58,6 +58,7 @@ const READ_PATHS: Record<string, [string, ...string[]]> = {
   "/media/standalone": ["/media/standalone"],
   "/notifications": ["/notifications"],
   "/notifications/unread-count": ["/notifications/unread-count"],
+  "/blocks": ["/blocks"],
   "/friends": ["/friends"],
   "/friends/requests": ["/friends/requests"],
   "/friends/:id/shares": ["/friends/:friendship/shares"],
@@ -80,6 +81,7 @@ const READ_PATHS: Record<string, [string, ...string[]]> = {
 const LEFT_OUT: Record<string, string> = {
   "/meta": "server constants; no database",
   "/meta/min-mobile-version": "server constants; no database",
+  "/ota/manifest": "reads one S3 object; no database",
   "/vector-style": "reads only the caller's user row, as every GET does",
   "/users/me/export": "the full export reads every table by design",
   "/friends/search": "a substring match reads every username by design",

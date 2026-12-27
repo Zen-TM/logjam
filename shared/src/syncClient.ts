@@ -16,11 +16,7 @@ import {
  * macro-ops additionally persist three-phase progress in `mediaPhase`, not in
  * `state`. */
 export type OutboxState =
-  | "queued"
-  | "inflight"
-  | "retrying"
-  | "blocked"
-  | "deadRemote";
+  "queued" | "inflight" | "retrying" | "blocked" | "deadRemote";
 
 /**
  * Whether a rejection is about THIS REQUEST or about the moment it was made.

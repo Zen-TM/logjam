@@ -18,7 +18,7 @@ describe("queueStagedMedia", () => {
     const write = vi.fn().mockResolvedValue("done");
     const staged: StagedMedia = {
       files: [photo("a.jpg"), photo("b.jpg")],
-      way: { label: "Creek", write },
+      ways: [{ label: "Creek", write }],
     };
 
     const result = await queueStagedMedia("place-1", staged, attach);
@@ -41,7 +41,10 @@ describe("queueStagedMedia", () => {
 
     const result = await queueStagedMedia(
       "place-1",
-      { files: [photo("a.jpg"), photo("b.jpg")], way: { label: "x", write } },
+      {
+        files: [photo("a.jpg"), photo("b.jpg")],
+        ways: [{ label: "x", write }],
+      },
       attach,
     );
 
@@ -56,7 +59,7 @@ describe("queueStagedMedia", () => {
       "place-1",
       {
         files: [],
-        way: { label: "x", write: () => Promise.reject(new Error()) },
+        ways: [{ label: "x", write: () => Promise.reject(new Error()) }],
       },
       vi.fn(),
     );
@@ -64,7 +67,8 @@ describe("queueStagedMedia", () => {
   });
 });
 
-// CANCELLING THE FORM LEAVES NOTHING QUEUED. Picks are only held in state;
+// CANCELLING THE FORM LEAVES NOTHING QUEUED. Picks are only held in state (an
+// existing place's way is AddWaySheet's own write, made at once);
 // the one call that turns them into outbox rows is `queueStagedMedia`, and it
 // runs inside `save`, after `createPlaceLocal`. Mutation: call
 // `attachMediaLocal` or `queueStagedMedia` from a pick handler, or before
@@ -99,7 +103,7 @@ describe("discardStagedMedia", () => {
     discardStagedMedia(
       {
         files: [photo("a.jpg"), photo("b.jpg")],
-        way: { label: "x", write: vi.fn(), discard: discardWay },
+        ways: [{ label: "x", write: vi.fn(), discard: discardWay }],
       },
       discardFile,
     );
@@ -114,7 +118,7 @@ describe("discardStagedMedia", () => {
   it("copes with a way that holds nothing to free", () => {
     expect(() =>
       discardStagedMedia(
-        { files: [], way: { label: "x", write: vi.fn() } },
+        { files: [], ways: [{ label: "x", write: vi.fn() }] },
         vi.fn(),
       ),
     ).not.toThrow();

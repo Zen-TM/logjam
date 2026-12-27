@@ -12,6 +12,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
   toMediaItem,
   mediaItemsByLinkedId,
+  presignGet,
   visibleSourceMediaId,
   type MediaRow,
 } from "./mediaPresign";
@@ -89,6 +90,20 @@ describe("toMediaItem", () => {
     );
     expect(item.displayUrl).not.toContain('ro"ute"');
     expect(item.displayUrl).toContain("route.gpx");
+  });
+
+  // Mutation: send the name as it is, and S3 answers a download of any file
+  // named outside ISO-8859-1 with a 400; drop the surrogate strip, and one
+  // broken name makes the whole plan or place throw.
+  it("names a download outside ASCII in filename*, with a plain fallback", async () => {
+    const disposition = (url: string) =>
+      JSON.parse(url.slice("signed:".length)).ResponseContentDisposition;
+    const url = await presignGet("k", {
+      downloadFilename: "Été – (notes)\ud800.pdf",
+    });
+    expect(disposition(url)).toBe(
+      "attachment; filename=\"_t_ _ (notes)_.pdf\"; filename*=UTF-8''%C3%89t%C3%A9%20%E2%80%93%20%28notes%29_.pdf",
+    );
   });
 });
 

@@ -162,25 +162,6 @@ export async function endPlanForOthers(
   );
 }
 
-/** Whether `userId` and any of `otherIds` have blocked each other, either
- *  way. A block is answered as if there were no one there. */
-export async function blockedWithAny(
-  db: Db,
-  userId: string,
-  otherIds: string[],
-): Promise<boolean> {
-  const blocked = await db.friendship.count({
-    where: {
-      status: "blocked",
-      OR: [
-        { requesterId: userId, addresseeId: { in: otherIds } },
-        { requesterId: { in: otherIds }, addresseeId: userId },
-      ],
-    },
-  });
-  return blocked > 0;
-}
-
 /** Active members' ids, minus `except`. */
 export async function activeMemberIds(
   db: Db,

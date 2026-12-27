@@ -144,6 +144,13 @@
   pointer-events: none;
 }
 
+/* The same for the tile on a row that opens. A tile with a `label` loses its
+   mouse tooltip there, which the press is worth. */
+.row:has(.open)
+  .leading:not(:has(button, a, input, select, textarea, [role="switch"])) {
+  pointer-events: none;
+}
+
 .main {
   flex: 1;
   min-width: 0;

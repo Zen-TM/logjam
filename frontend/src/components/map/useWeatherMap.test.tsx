@@ -31,7 +31,9 @@ const wind = {
 };
 
 let asked: string[];
+let readAhead: string[];
 let respond: (url: string) => unknown;
+let archive: () => Promise<unknown>;
 beforeEach(() => {
   vi.useFakeTimers({
     toFake: [
@@ -44,8 +46,17 @@ beforeEach(() => {
     now: NOW,
   });
   asked = [];
+  readAhead = [];
   respond = (url) => (url.endsWith("latest.json") ? manifest : wind);
+  archive = async () => ({
+    ok: true,
+    arrayBuffer: async () => new ArrayBuffer(0),
+  });
   vi.stubGlobal("fetch", async (input: string) => {
+    if (input.endsWith(".pmtiles")) {
+      readAhead.push(input);
+      return archive();
+    }
     asked.push(input);
     const body = respond(input);
     return body === null
@@ -153,6 +164,35 @@ describe("useWeatherMap", () => {
     expect(result.current.drawnUrl).toBe(url(2));
     act(() => result.current.settle({ path: "runs/other/", step: 2 }));
     expect(result.current.drawnUrl).toBe(url(1));
+  });
+
+  // Mutation: drop the read-ahead effect, and Play reaches a step the map has
+  // still to ask for; say ready before it is in, and Play does not wait.
+  it("reads the step after the one drawn, and says when it is in", async () => {
+    let arrive = () => {};
+    archive = () =>
+      new Promise((resolve) => {
+        arrive = () =>
+          resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) });
+      });
+    const { result } = renderHook(() => useWeatherMap(true, "temperature"));
+    await flush();
+    expect(result.current.drawnUrl).toMatch(/temperature\/001\.pmtiles$/);
+    expect(readAhead).toEqual([
+      expect.stringMatching(/temperature\/002\.pmtiles$/),
+    ]);
+    expect(result.current.nextReady).toBe(false);
+    arrive();
+    await flush();
+    expect(result.current.nextReady).toBe(true);
+  });
+
+  // Mutation: leave a failed read unready, and Play stops without a word.
+  it("does not hold Play on an archive that can't be read ahead", async () => {
+    archive = async () => ({ ok: false });
+    const { result } = renderHook(() => useWeatherMap(true, "gusts"));
+    await flush();
+    expect(result.current.nextReady).toBe(true);
   });
 
   // Mutation: skip the visibilitychange listener, and a tab left on Weather

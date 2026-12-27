@@ -94,20 +94,17 @@ export function attachableFiles(
  * An UPLOADED file in the slot is never removed here: its id goes to `write`
  * as `replaces`, and the API deletes it in the same step that lands the new
  * file, so a write that fails (network, quota, validation) leaves it where it
- * was. `preflight` still runs first for the checks that cost nothing.
+ * was.
  */
 export async function fillWaySlot({
   incumbent,
   source,
   write,
-  preflight,
 }: {
   incumbent: SlotIncumbent | null;
   source: WaySource;
   write: (replaces?: string) => Promise<unknown>;
-  preflight?: () => Promise<void>;
 }): Promise<void> {
-  await preflight?.();
   const fileWay =
     source === "import" || source === "track" || source === "file";
   const replaces = replacedUploadId(fileWay ? "media" : "route", incumbent);

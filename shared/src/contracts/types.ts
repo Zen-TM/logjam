@@ -30,10 +30,6 @@ export type ContractSection<K extends string = string> = {
   /** A friend the item is shared with sees this section. The owner's page says
    *  so in the section's title, so the owner knows what they hand over. */
   shareeSees?: true;
-  /** A form's section that one client draws only while ADDING: an existing
-   *  item has it elsewhere on that client. The sentence says where, so the
-   *  edit-mode gap is on the record rather than a `null` in a renderer. */
-  onlyWhenAdding?: { on: ContractPlatform; gap: string };
   /** Only where the page covers the map: Logjam GPS, and Logjam Web at phone
    *  width. Beside the map (a desk) the page has no use for it. Not a platform
    *  difference, so no reason. */
@@ -101,26 +97,17 @@ export function contractSectionsFor<
     .map((section) => section.key) as SectionKeysOn<C, P>[];
 }
 
-/** A client's sections, in the contract's order. `mode: "edit"` leaves out
- *  the ones that client draws only while adding (`onlyWhenAdding`); `coversMap`
- *  as on `contractSectionsFor`. */
+/** A client's sections, in the contract's order; `coversMap` as on
+ *  `contractSectionsFor`. */
 export function contractSectionKeys<
   C extends { sections: readonly ContractSection[] },
   P extends ContractPlatform,
 >(
   contract: C,
   platform: P,
-  mode: "add" | "edit" = "add",
   coversMap: boolean = platform === "gps",
 ): SectionKeysOn<C, P>[] {
-  return contractSectionsFor(contract, platform, true, coversMap).filter(
-    (key) =>
-      !(
-        mode === "edit" &&
-        contract.sections.find((section) => section.key === key)?.onlyWhenAdding
-          ?.on === platform
-      ),
-  );
+  return contractSectionsFor(contract, platform, true, coversMap);
 }
 
 /** The mark on a form field that cannot be left empty: both clients' text

@@ -26,8 +26,7 @@ export function helperCount(): number {
 
 /** What a helper is asked to do. */
 export type TerrainJob =
-  | { kind: "band"; band: TerrainBand }
-  | { kind: "decode"; bytes: ArrayBuffer };
+  { kind: "band"; band: TerrainBand } | { kind: "decode"; bytes: ArrayBuffer };
 
 type Result = Uint8ClampedArray | Float32Array | null;
 

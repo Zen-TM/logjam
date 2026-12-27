@@ -42,6 +42,10 @@ import { forgetRegions } from "../regionsPreference";
 import { forgetUnits } from "../unitsPreference";
 import { stopPendingNotificationDeletesForWipe } from "../notifications/pendingNotificationDeletes";
 import { stopPlansForWipe } from "../plans/plansCache";
+import {
+  resumeMediaDownloadsAfterWipe,
+  stopMediaDownloadsForWipe,
+} from "../sync/mediaCache";
 import { stopNotificationsForWipe } from "../sync/notificationsCache";
 import { wipeAllSyncData, withSyncTransaction } from "../sync/syncDb";
 import { stopGaugesForWipe } from "../gauges/gaugeStorage";
@@ -50,6 +54,7 @@ import { stopWeatherForWipe } from "../weather/weatherStorage";
 import { stopTrackRecordingForWipe } from "../tracks/trackRecorder";
 import { CACHE_ROOT, WIPED_DIRS } from "./localStores";
 import { clearOfflineDemCache } from "./demLookup";
+import { resumeNswStoreAfterWipe, stopNswStoreForWipe } from "./nswStore";
 import { cancelAllRegionDownloads } from "./regionDownloadQueue";
 import { forgetSharpenedAreas } from "./sharpenedAreaStore";
 import { getOfflineDb, notifyRegistryChanged } from "./registryDb";
@@ -105,6 +110,8 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
   stopSharpenedAreasForWipe();
   const stopped = await Promise.all([
     stoppedInTime(cancelAllRegionDownloads()),
+    // The merged NSW map is copied from the saves: held until the deletes are done.
+    stoppedInTime(stopNswStoreForWipe()),
     stoppedInTime(stopGeoPdfImportRun()),
     stoppedInTime(stopTrackRecordingForWipe()),
     stoppedInTime(stopWeatherForWipe()),
@@ -112,6 +119,7 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     stoppedInTime(stopWeatherMapForWipe()),
     stoppedInTime(forgetSharpenedAreas()),
     stoppedInTime(stopPlansForWipe()),
+    stoppedInTime(stopMediaDownloadsForWipe()),
     stoppedInTime(stopNotificationsForWipe()),
     // A swiped-away notification waiting out its Undo toast would otherwise
     // settle into the next account's outbox.
@@ -255,7 +263,9 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
 
     return { failed };
   } finally {
+    resumeMediaDownloadsAfterWipe();
     resumePlaceRegistryAfterWipe();
+    resumeNswStoreAfterWipe();
   }
 }
 

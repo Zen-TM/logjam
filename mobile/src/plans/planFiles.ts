@@ -9,13 +9,13 @@
 // the account (`offline/localStores.ts`). A plan dropped from the phone (left,
 // removed, deleted) takes its folder (`sweepPlanFolders`); an item gone from a
 // plan takes its file (`prunePlanFiles`). Keeping one is Save
-// a copy. Nothing here logs a URL or a path: a presigned URL is a bearer
+// a copy, or Download, which writes it to a folder the user picks. Nothing here logs a URL or a path: a presigned URL is a bearer
 // credential.
 import * as FileSystem from "expo-file-system/legacy";
 import type { TripPlanPlace, TripPlanView } from "@logjam/shared";
 
 import { downloadFromPresignedUrl } from "../api/presignedTransfer";
-import { PLAN_DIR } from "../offline/localStores";
+import { PLAN_DIR, scratchFileUri } from "../offline/localStores";
 
 /** One file a plan points at, and where it comes from. */
 export type PlanFile = {
@@ -152,6 +152,35 @@ export async function downloadPlanFiles(
     onProgress(done);
   }
   return true;
+}
+
+/**
+ * Fetch one file on its own, for opening or saving it: through the scratch
+ * store, so a Download for the trip running beside it never shares its
+ * partial. False when `alive` said to stop; nothing is kept then.
+ */
+export async function fetchPlanFile(
+  planId: string,
+  file: PlanFile,
+  alive: () => boolean,
+): Promise<boolean> {
+  const partial = await scratchFileUri(`plan-file-${file.id}`);
+  try {
+    const { status } = await downloadFromPresignedUrl(file.url, partial);
+    if (status !== 200)
+      throw new Error(`plan file download failed (${status})`);
+    if (!alive()) return false;
+    await FileSystem.makeDirectoryAsync(folder(planId), {
+      intermediates: true,
+    });
+    await FileSystem.moveAsync({
+      from: partial,
+      to: planFileUri(planId, file),
+    });
+    return true;
+  } finally {
+    await FileSystem.deleteAsync(partial, { idempotent: true }).catch(() => {});
+  }
 }
 
 /** Delete what the plan no longer points at: a removed item's file, and a

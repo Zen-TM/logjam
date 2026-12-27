@@ -28,6 +28,8 @@ import { bboxOfPoints } from "../saved/bboxOfPoints";
 import {
   createStandaloneMediaLocal,
   deleteMediaLocal,
+  linkStandaloneMediaLocal,
+  queuedLinkReplaces,
 } from "../sync/mediaUpload";
 import { getMediaById } from "../sync/mirrorStore";
 import {
@@ -99,7 +101,8 @@ export function trackBackupMetadata(
  * `track.mediaId` already set means this recording was backed up and then
  * CONTINUED (`continueTrackRecording`) — the stored file is now half a trip.
  * The new file is created first and the stale row deleted after, so a failure
- * on the way cannot leave the account with no copy at all.
+ * on the way cannot leave the account with no copy at all. Where the stale row
+ * was a place's route, the new one takes its place.
  *
  * Throws `TrackBackupError` and leaves nothing behind: a GPX whose media row
  * was never written is deleted, so a retry never has to reason about a file
@@ -142,7 +145,17 @@ export async function backUpFinishedTrack(
     registeredMediaId = mediaId;
     const superseded =
       track.mediaId === null ? null : await getMediaById(track.mediaId);
-    if (superseded) await deleteMediaLocal(superseded);
+    if (superseded) {
+      const placeId =
+        superseded.linkedType === "place" ? superseded.linkedId : null;
+      // An unsent link's upload-to-replace is still on the place.
+      const replaces = placeId
+        ? await queuedLinkReplaces(superseded.id, placeId)
+        : undefined;
+      await deleteMediaLocal(superseded);
+      // After the delete: the API refuses a second track on a place.
+      if (placeId) await linkStandaloneMediaLocal(mediaId, placeId, replaces);
+    }
     await updateTrack(track.id, { mediaId });
     return mediaId;
   } catch (error) {
@@ -172,6 +185,34 @@ export async function retryTrackBackup(
   const track = await getTrack(trackId);
   if (!track || track.state !== "done") return null;
   return backUpFinishedTrack(track, await listTrackPoints(trackId));
+}
+
+/** A recording's account file, registered now where it has none. */
+export async function ensureRecordingFile(trackId: string): Promise<string> {
+  // Read now: the caller's copy of the row may predate the backup.
+  const known = (await getTrack(trackId))?.mediaId;
+  const mediaId =
+    known && (await getMediaById(known))
+      ? known
+      : await retryTrackBackup(trackId);
+  if (!mediaId) throw new Error("This recording has nothing to link");
+  return mediaId;
+}
+
+/**
+ * Make a recording's account file a place's route. A local write: the link
+ * waits in the outbox for the upload (`flush.ts`, `isLinkPending`).
+ */
+export async function linkRecordingToPlace(
+  trackId: string,
+  placeId: string,
+  replaces?: string,
+): Promise<void> {
+  await linkStandaloneMediaLocal(
+    await ensureRecordingFile(trackId),
+    placeId,
+    replaces,
+  );
 }
 
 /**

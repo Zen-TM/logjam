@@ -1,4 +1,10 @@
-import { coordinateEntry } from "@logjam/shared";
+import {
+  PLACE_FORM,
+  positionMessage,
+  readPosition,
+  readsAs,
+  type LonLatBox,
+} from "@logjam/shared";
 import { FieldError } from "./FieldError";
 import {
   useId,
@@ -271,7 +277,6 @@ export function NumberField({
   explain,
   leftError = null,
   onBlur,
-  coordinate,
   ...fieldProps
 }: Omit<
   ComponentProps<typeof TextField>,
@@ -281,12 +286,6 @@ export function NumberField({
   onChange: (next: string) => void;
   constraints: NumericFieldConstraints;
   showError?: boolean;
-  /** A latitude or longitude: text is kept as typed (the error says what is
-   *  wrong with it) and a pasted "lat, lng" pair goes to both fields. */
-  coordinate?: {
-    axis: "latitude" | "longitude";
-    onPair: (pair: { latitude: string; longitude: string }) => void;
-  };
   /** What an empty field says on a Save attempt (`showError`), never on blur:
    *  tapping "Select on map" with the field focused must not flash it. */
   emptyError?: string;
@@ -319,21 +318,68 @@ export function NumberField({
       type="text"
       inputMode={constraints.integer ? "numeric" : "decimal"}
       value={value}
-      onChange={(event) => {
-        const text = event.target.value;
-        if (!coordinate) return onChange(sanitizeDecimalInput(text));
-        const entry = coordinateEntry(text, coordinate.axis, value);
-        if (entry.latitude !== undefined && entry.longitude !== undefined)
-          coordinate.onPair({
-            latitude: entry.latitude,
-            longitude: entry.longitude,
-          });
-        else onChange(text);
-      }}
+      onChange={(event) => onChange(sanitizeDecimalInput(event.target.value))}
       onBlur={(event) => {
         setTouched(true);
         onBlur?.(event);
       }}
+      error={error}
+    />
+  );
+}
+
+/**
+ * A place's Position: one text that reads what the map's search box reads
+ * (`readPosition`), so it takes the full keyboard, not NumberField's decimal
+ * one. Under it, the example; while the text reads as something other than
+ * what was typed, how it reads instead. The error waits for the field to be
+ * left or a Save attempt (`showError`), and an empty field is faulted only on
+ * a Save, so tapping "Select on map" with the field focused flashes nothing.
+ * The caller reads the same text with `readPosition` to save.
+ */
+export function PositionField({
+  value,
+  onChange,
+  reference,
+  showError = false,
+  hint,
+  ...fieldProps
+}: Omit<
+  ComponentProps<typeof TextField>,
+  "label" | "value" | "onChange" | "type" | "error" | "hint"
+> & {
+  value: string;
+  onChange: (next: string) => void;
+  /** Where a short grid reference reads: the point the form opened with, else
+   *  the map it came from. */
+  reference: LonLatBox | null;
+  showError?: boolean;
+  /** Replaces the example: what someone else changed it to, in a shared form. */
+  hint?: string;
+}) {
+  const [touched, setTouched] = useState(false);
+  const read = readPosition(value, reference);
+  const error =
+    "error" in read && (showError || (touched && read.error !== "empty"))
+      ? positionMessage(read.error)
+      : null;
+  const reads = "error" in read ? null : read.readsAs;
+  return (
+    <TextField
+      {...fieldProps}
+      label={PLACE_FORM.copy.position}
+      type="text"
+      autoCapitalize="off"
+      autoComplete="off"
+      autoCorrect="off"
+      spellCheck={false}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onBlur={(event) => {
+        setTouched(true);
+        fieldProps.onBlur?.(event);
+      }}
+      hint={hint ?? (reads ? readsAs(reads) : PLACE_FORM.copy.positionHint)}
       error={error}
     />
   );

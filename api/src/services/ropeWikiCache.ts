@@ -22,7 +22,8 @@ const TTL_MS = 60 * 60 * 1000;
  * live fetch therefore cannot be the default source any more.
  *
  * Instead each region's corpus is a CSV snapshot exported by hand from a
- * browser and uploaded to S3 at its `snapshotKey` (shared regions.ts). A
+ * browser and uploaded to S3 at its `snapshotKey` (shared regions.ts). The
+ * URL to open is what `ropeWikiCsvUrl` (ropewiki.ts) returns for the region. A
  * region's places change a handful of times a year, so a manual refresh every
  * few months loses nothing:
  *

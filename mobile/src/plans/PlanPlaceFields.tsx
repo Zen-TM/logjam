@@ -2,20 +2,27 @@
 // elevation, notes and the attributes of its system type. Drawn by the edit
 // sheet (which compares against the plan) and the new place sheet; both own
 // the date picker's sub-mode (`PlanDateEditor`).
-import { View } from "react-native";
 import {
-  coordinateEntry,
   ITEM_ATTR,
   itemElevationLabel,
+  PLACE_FORM,
+  positionWords,
   t,
   TRIP_PLAN_PAGE,
   type ItemWords,
+  type LonLatBox,
   type TripLogCustomFieldDef,
 } from "@logjam/shared";
 
 import { CustomFieldValueInputs } from "../customFields/CustomFieldValues";
-import { makeStyles, spacing } from "../theme";
-import { Button, DatePicker, FormStack, SectionHeader, TextField } from "../ui";
+import {
+  Button,
+  DatePicker,
+  FormStack,
+  PositionField,
+  SectionHeader,
+  TextField,
+} from "../ui";
 
 const copy = TRIP_PLAN_PAGE.copy;
 
@@ -24,17 +31,26 @@ export function PlanPlaceFields({
   defs,
   set,
   onPickDate,
+  onPickOnMap,
+  reference,
+  asked = false,
   theirs = () => undefined,
 }: {
   values: ItemWords;
+  /** Where a short grid reference in the position reads: the point the form
+   *  opened with. */
+  reference: LonLatBox | null;
+  /** A Save was tried: show what is wrong with the position. */
+  asked?: boolean;
   defs: TripLogCustomFieldDef[];
   set: (next: Record<string, string>) => void;
+  /** Open the map picker: the sheet's, which hides itself for the trip. */
+  onPickOnMap: () => void;
   /** Enter the sheet's date-picker mode for this attribute. */
   onPickDate: (key: string) => void;
   /** The plan's words under a field someone else changed, if any. */
   theirs?: (field: string) => string | undefined;
 }) {
-  const styles = useStyles();
   return (
     <>
       <TextField
@@ -44,30 +60,19 @@ export function PlanPlaceFields({
         autoCapitalize="words"
         onChangeText={(altNames) => set({ altNames })}
       />
-      <View style={styles.coordRow}>
-        <View style={styles.coordField}>
-          <TextField
-            label={copy.itemLatitude}
-            value={values.latitude}
-            hint={theirs("latitude")}
-            keyboardType="numbers-and-punctuation"
-            onChangeText={(next) =>
-              set(coordinateEntry(next, "latitude", values.latitude))
-            }
-          />
-        </View>
-        <View style={styles.coordField}>
-          <TextField
-            label={copy.itemLongitude}
-            value={values.longitude}
-            hint={theirs("longitude")}
-            keyboardType="numbers-and-punctuation"
-            onChangeText={(next) =>
-              set(coordinateEntry(next, "longitude", values.longitude))
-            }
-          />
-        </View>
-      </View>
+      <PositionField
+        value={values.position}
+        onChangeText={(text) => set(positionWords(text, reference))}
+        reference={reference}
+        showError={asked}
+        hint={theirs("position")}
+      />
+      <Button
+        label={PLACE_FORM.copy.selectOnMap}
+        icon="place"
+        variant="outlineAccent"
+        onPress={onPickOnMap}
+      />
       <TextField
         label={itemElevationLabel()}
         value={values.elevation}
@@ -128,8 +133,3 @@ export function PlanDateEditor({
     </FormStack>
   );
 }
-
-const useStyles = makeStyles(() => ({
-  coordRow: { flexDirection: "row", gap: spacing(1) },
-  coordField: { flex: 1 },
-}));

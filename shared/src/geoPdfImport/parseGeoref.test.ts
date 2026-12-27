@@ -135,6 +135,71 @@ describe("parseGeoPdfGeoref — synthetic cases (tier 1c)", () => {
     ]);
   });
 
+  // Mutation: map LPTS through the min/max-sorted BBox instead of the BBox as
+  // written, and the south-west corner lands at the top: the sheet draws
+  // upside down.
+  it("measures LPTS from the BBox corner written first, as ArcMap writes it top-first", async () => {
+    // NSW Spatial Services sheets: BBox top edge first, so v = 1 is the bottom.
+    const bytes = buildTestPdf({
+      vp: [
+        validVp(
+          { BBox: [28, 270, 393, 28] },
+          {
+            LPTS: [0, 1, 1, 1, 1, 0, 0, 0],
+            Bounds: [0, 1, 1, 1, 1, 0, 0, 0],
+          },
+        ),
+      ],
+    });
+    const vp = (await parseGeoPdfGeoref(bytes)).pages[0].viewports[0];
+    // GPTS is BL, BR, TR, TL: the same page corners as a bottom-first sheet.
+    const corners = [
+      { x: 28, y: 28 },
+      { x: 393, y: 28 },
+      { x: 393, y: 270 },
+      { x: 28, y: 270 },
+    ];
+    expect(vp.controlPoints.map((cp) => cp.pagePt)).toEqual(corners);
+    expect(vp.boundsPolygonPt).toEqual(corners);
+    expect(vp.bboxPt).toEqual({ x0: 28, y0: 28, x1: 393, y1: 270 });
+  });
+
+  // Mutation: keep /Bounds as written, and the corners past the BBox (off the
+  // page on an NSW sheet) are imported as a white band beside the map.
+  it("clips Bounds to the viewport BBox, as ArcMap's lat/lon box overshoots it", async () => {
+    // Mount Wilson 8930-1N: Bounds v runs from -0.045 to 1.045 of the BBox.
+    const bytes = buildTestPdf({
+      vp: [
+        validVp(
+          { BBox: [100, 100, 300, 200] },
+          { Bounds: [0, -0.5, 1, 0.5, 1, 1, 0, 1] },
+        ),
+      ],
+    });
+    const vp = (await parseGeoPdfGeoref(bytes)).pages[0].viewports[0];
+    // One corner reached y = 50, below the BBox: cut where its two edges
+    // cross y = 100.
+    expect(vp.boundsPolygonPt).toEqual([
+      { x: 100, y: 100 },
+      { x: 200, y: 100 },
+      { x: 300, y: 150 },
+      { x: 300, y: 200 },
+      { x: 100, y: 200 },
+    ]);
+    // Bounds wholly past the BBox leaves nothing to clip to: the BBox is used.
+    const outside = buildTestPdf({
+      vp: [
+        validVp(
+          { BBox: [100, 100, 300, 200] },
+          { Bounds: [2, 2, 3, 2, 3, 3, 2, 3] },
+        ),
+      ],
+    });
+    expect(
+      (await parseGeoPdfGeoref(outside)).pages[0].viewports[0].boundsPolygonPt,
+    ).toBeUndefined();
+  });
+
   it("accepts VP as a bare dict with the vp-not-array quirk", async () => {
     const result = await parseGeoPdfGeoref(buildTestPdf({ vp: validVp() }));
     expect(result.pages[0].viewports[0].quirks).toContain("vp-not-array");

@@ -41,8 +41,40 @@ export function onMirrorChanged(listener: Listener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+let notifyHolds = 0;
+let notifyOwed = false;
 export function notifyMirrorChanged(): void {
+  if (notifyHolds > 0) {
+    notifyOwed = true;
+    return;
+  }
   for (const listener of listeners) listener();
+}
+
+/** True inside `withOneMirrorNotify`. */
+export function mirrorNotifyHeld(): boolean {
+  return notifyHolds > 0;
+}
+
+/**
+ * Run many separate mirror writes with one notify at the end, thrown or not:
+ * each notify makes every mounted screen re-read its whole list. For writes
+ * that must each stand alone; ones that may be all or none share a transaction
+ * instead (`deletePlacesLocal`). Guard: saveImport.test.ts.
+ */
+export async function withOneMirrorNotify<T>(
+  task: () => Promise<T>,
+): Promise<T> {
+  notifyHolds += 1;
+  try {
+    return await task();
+  } finally {
+    notifyHolds -= 1;
+    if (notifyHolds === 0 && notifyOwed) {
+      notifyOwed = false;
+      notifyMirrorChanged();
+    }
+  }
 }
 
 export async function getSyncDb(): Promise<SQLite.SQLiteDatabase> {

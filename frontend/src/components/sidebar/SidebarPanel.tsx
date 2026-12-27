@@ -31,6 +31,7 @@ import type {
   StandaloneFile,
   ScopedCustomFieldDef,
 } from "@logjam/shared";
+import type { LonLatBox } from "@logjam/shared";
 import type { GeoJsonPolygonal } from "../dialogs/TopoDialog";
 import {
   accountRegion,
@@ -103,6 +104,8 @@ function SidebarPanel({
   onAddPlace,
   onOpenUnifiedImport,
   onImportWay,
+  onImportFile,
+  importRunning,
   onRefetch,
   filters,
   onChangeFilters,
@@ -165,6 +168,7 @@ function SidebarPanel({
   currentUserId,
   onPickCoords,
   pickingCoords,
+  mapView,
   onCancelPickCoords,
   // Trip logs
   tripLogs,
@@ -205,6 +209,10 @@ function SidebarPanel({
   onOpenUnifiedImport: () => void;
   /** Opens the picker for a GPX, KML or GeoJSON file (Ways). */
   onImportWay: () => void;
+  /** Saves a file a friend sent as a Way, from its Inbox row. */
+  onImportFile: (file: File, sentBy: string | null) => boolean;
+  /** Whether an import is running, so another can't be taken. */
+  importRunning: () => boolean;
   onRefetch: () => void;
   filters: TFilters;
   onChangeFilters: (f: TFilters) => void;
@@ -291,6 +299,9 @@ function SidebarPanel({
   currentUserId: string | null;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   pickingCoords: boolean;
+  /** What the map shows now, where a short grid reference in the trip form's
+   *  new place reads (`PositionField`). */
+  mapView?: LonLatBox | null;
   onCancelPickCoords: () => void;
   // Trip logs
   tripLogs: TTripLog[];
@@ -300,7 +311,7 @@ function SidebarPanel({
   /** False until the first trip fetch settles. */
   tripLogsState: LoadState;
   tripLogsError: string | null;
-  onRefetchTripLogs: () => void;
+  onRefetchTripLogs: (saved?: TTripLog) => void;
   customFieldDefs: ScopedCustomFieldDef[];
   onCustomFieldDefsChange: (defs: ScopedCustomFieldDef[]) => void;
   placeCustomFieldDefs: ScopedCustomFieldDef[];
@@ -480,6 +491,8 @@ function SidebarPanel({
               onOpenPlan={onOpenPlan}
               onOpenRoute={onOpenRouteById}
               onShowSharpened={onShowSharpened}
+              onImportFile={onImportFile}
+              importRunning={importRunning}
             />
           )}
           {!accountFailed && activePanel === "logs" && logsView === "stats" && (
@@ -511,6 +524,7 @@ function SidebarPanel({
               places={places}
               onPickCoords={onPickCoords}
               pickingCoords={pickingCoords}
+              mapView={mapView}
               onQuotaChanged={onQuotaChanged}
               onRefetchPlaces={onRefetch}
               onOpenUnifiedImport={onOpenUnifiedImport}
@@ -521,6 +535,7 @@ function SidebarPanel({
               currentUser={currentUser}
               error={currentUserError}
               onRetry={onRetryCurrentUser}
+              onUserSaved={onCurrentUserChange}
             />
           )}
           {!accountFailed && activePanel === "settings" && (
@@ -545,9 +560,12 @@ function SidebarPanel({
               friends={friends}
               onRefetch={onRefetch}
               onRefetchShared={onRefetchShared}
+              onRefetchFriends={onRefetchFriends}
+              onRefetchNotifications={onRefetchNotifications}
               setSelectedPlaceID={setSelectedPlaceID}
               onPickCoords={onPickCoords}
               pickingCoords={pickingCoords}
+              mapView={mapView}
               onCancelPickCoords={onCancelPickCoords}
               customFieldDefs={customFieldDefs}
               onCustomFieldDefsChange={onCustomFieldDefsChange}
@@ -596,6 +614,7 @@ function SidebarPanel({
               onQuotaChanged={onQuotaChanged}
               onPickCoords={onPickCoords}
               pickingCoords={pickingCoords}
+              mapView={mapView}
               onAfterDelete={() => setActivePanel("logs")}
             />
           )}
@@ -621,6 +640,11 @@ function SidebarPanel({
               onImportWay={onImportWay}
               onOpenWay={onOpenWay}
               onOpenPlace={openPlaceDetail}
+              onWaysChanged={() => {
+                onRoutesChanged();
+                onWaysChanged();
+                onQuotaChanged();
+              }}
             />
           )}
         </PanelBody>

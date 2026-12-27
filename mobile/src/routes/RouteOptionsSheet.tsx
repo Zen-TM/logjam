@@ -21,6 +21,7 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
+  abandonConfirm,
   messageFromError,
   copyAndRemoveOutcomeMessage,
   copyOutcomeMessage,
@@ -63,7 +64,6 @@ export function RouteOptionsSheet({
   onOpenPlace,
   onInfo,
   onError,
-  allowNetwork = true,
 }: {
   route: MirrorRoute | null;
   visible: boolean;
@@ -85,9 +85,6 @@ export function RouteOptionsSheet({
   onEdit: () => void;
   onInfo: (message: string) => void;
   onError: (message: string) => void;
-  /** False in "Simulating offline mode" — the stats sub-mode then reads
-   *  elevation only from tiles already on the phone. */
-  allowNetwork?: boolean;
 }) {
   const theme = useTheme();
   const { assetHue, placeHue } = useHues();
@@ -98,6 +95,7 @@ export function RouteOptionsSheet({
   // avoiding asymmetric verbs between the two surfaces.
   const [sharing, setSharing] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [renameDirty, setRenameDirty] = useState(false);
   const [showingStats, setShowingStats] = useState(false);
   const [linking, setLinking] = useState(false);
   const [copyMode, setCopyMode] = useState<"copy" | "copyAndRemove" | null>(
@@ -123,8 +121,7 @@ export function RouteOptionsSheet({
   // The places this phone can see, so a shared route can tell a share of its
   // own from one it inherited (assetActions.routeActions says why).
   const places = useMirrorPlaces();
-  const visiblePlaceIds = (places.data ?? []).map((place) => place.id);
-  const actions = route ? routeActions(route, visiblePlaceIds) : null;
+  const actions = route ? routeActions(route, places.data ?? []) : null;
   const viaPlaces = (places.data ?? []).filter((place) =>
     (actions?.sharedViaPlaceIds ?? []).includes(place.id),
   );
@@ -319,6 +316,8 @@ export function RouteOptionsSheet({
   return (
     <BottomSheet
       visible={visible}
+      // A rename is the one typed thing here; the verbs are choices.
+      discard={renaming && renameDirty ? abandonConfirm("name", false) : null}
       onClose={leaveSubMode ?? close}
       // The stats sub-mode keeps the route's own name: it is the same subject,
       // seen as numbers.
@@ -351,6 +350,7 @@ export function RouteOptionsSheet({
       ) : renaming && actions.rename ? (
         <View style={styles.body}>
           <RenameForm
+            onDirtyChange={setRenameDirty}
             initialName={route.name}
             onSubmit={(changed) => {
               if (!changed.name) {
@@ -369,7 +369,7 @@ export function RouteOptionsSheet({
           />
         </View>
       ) : showingStats ? (
-        <RouteStatsBody route={route} allowNetwork={allowNetwork} />
+        <RouteStatsBody route={route} />
       ) : (
         <View style={styles.body}>
           {/* The one row the two surfaces differ by, and it leads the list. */}

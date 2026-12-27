@@ -59,7 +59,8 @@ BottomSheet     acquisition, per-item verbs, forms
 - **A control under the rail stays mounted** (dimmed and inert during a
   selection), so the rail's height never changes.
 - **A sheet with several subjects gets a rail inside it** (`MapLayersSheet`),
-  never stacked sections.
+  never stacked sections. It passes `steady`, so the sheet keeps one height and
+  the rail stays put from tab to tab (`sheetPull.test.ts`).
 - **A list of layers is one row per kind**: glyph, hue, "4 of 4 shown", a
   master switch, a chevron to its items.
 - **A time-ordered list is a `SectionList` with sticky year or day headers**
@@ -106,8 +107,9 @@ handler or a camera write, read
   recording; a running one stays. Pause, Resume and Finish are full size
   (48), share the footer (`CardActions`) and are never compact.
 - **A press-and-hold that commits ticks once** (`holdTick`: finishing a
-  recording, dropping a point on the map, selecting a row). Nothing else
-  vibrates.
+  recording, dropping a point on the map, selecting a row, deleting an attachment).
+  Nothing else vibrates. Guard, for a hold on a `Pressable`:
+  `src/ui/holdTick.test.ts`.
 - **A tool is a mode with a panel in the notice stack.** Measure and route
   draw are one implementation (`useRouteDraft`, `DraftToolPanel`); what a
   tool lacks is an absent prop. A question asked once (measure) draws dotted
@@ -138,7 +140,11 @@ handler or a camera write, read
 - **A form sheet guards its own exits.** `BottomSheet` takes `discard`
   (`abandonConfirm`): while it is non-null, ×, the back gesture, the backdrop
   and a drag all raise the confirm, and a drag springs back meanwhile. A
-  sub-mode passes null and backs out to its form (`formDiscard.test.ts`).
+  sub-mode that only picks passes null and backs out to its form; a mode that
+  is a form itself (Settings' place type and attribute forms) passes `discard`
+  while it holds something typed. In a file with a form sheet, every other
+  sheet says `discard={null}` (`formDiscard.test.ts`); a search box is not
+  typed work.
 - **Give every sheet a title**: it draws the × and names the screen-reader
   dismiss.
 - **There is one toast host.** `<Toast>` draws nothing; `ToastHost` (mounted
@@ -219,7 +225,7 @@ Reads come from the on-device mirror and writes queue in the outbox.
 - **Offline is one muted `StatusPill` in the hero**; a second counts what is
   waiting to sync (`SyncStatusPills`). The map has no hero and never says
   "Offline": Logjam GPS is built to be used so. Its stack says only that the
-  view has no saved map, or that "Use only saved maps" is on; the waiting count
+  view has no saved map; the waiting count
   is not on the map (a Saved row's up arrow says it). Never a banner on a hero screen.
   A Saved row is marked only when its create has not reached the account.
 - **A network-only action is disabled with "Needs a connection" as its
@@ -240,6 +246,9 @@ Reads come from the on-device mirror and writes queue in the outbox.
 - **Unasked work runs only at app start, on return to the foreground and on
   regained signal**, never on a timer, and goes through
   `offline/networkPolicy.ts`. Sync now always runs.
+- **Route files follow each sync** (`sync/mediaCache.ts`), in the foreground,
+  under the sync row's mobile-data setting. Photos and videos at full size
+  wait to be opened.
 - **Show an empty state on `data == null`**, never on
   `MirrorQueryState.loading`.
 - **Not downloaded yet is a state, not an error.**

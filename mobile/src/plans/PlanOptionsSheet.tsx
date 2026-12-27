@@ -15,6 +15,7 @@ import {
   planLeaveDeleteAddedLabel,
   planVerbs,
   tripPlanCounts,
+  tripPlanCountsAddedBy,
   tripPlanIsOver,
   tripPlanLeaveState,
   TRIP_PLAN_OFFLINE,
@@ -69,14 +70,6 @@ export function PlanOptionsSheet({
   const styles = useStyles();
   const plan = cached?.plan ?? null;
   const [leaveFor, setLeaveFor] = useState<TripPlanView | null>(null);
-  const added = (target: TripPlanView) => {
-    const mine = <T extends { addedBy: { id: string } | null }>(rows: T[]) =>
-      rows.filter((row) => row.addedBy?.id === me).length;
-    return {
-      places: mine(target.places),
-      ways: mine(target.routes) + mine(target.files),
-    };
-  };
 
   // A plan that is gone for the caller (404) is dropped and its page goes;
   // any other refusal refetches, so the page shows the plan as it is.
@@ -155,7 +148,10 @@ export function PlanOptionsSheet({
         onStarted={onClose}
       />
     ) : null;
-  const leaveCounts = leaveFor ? added(leaveFor) : { places: 0, ways: 0 };
+  const leaveCounts =
+    leaveFor && me
+      ? tripPlanCountsAddedBy(leaveFor, me)
+      : { places: 0, ways: 0, files: 0 };
   return (
     <>
       {/* Titled with the plan, so a mis-tap can't delete the wrong one. */}
@@ -195,7 +191,7 @@ export function PlanOptionsSheet({
       <LeaveSheet
         words={leaveFor ? () => planLeaveConfirm(leaveFor.name) : null}
         choiceLabel={
-          leaveCounts.places + leaveCounts.ways > 0
+          leaveCounts.places + leaveCounts.ways + leaveCounts.files > 0
             ? planLeaveDeleteAddedLabel(leaveCounts)
             : null
         }

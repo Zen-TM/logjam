@@ -1,7 +1,7 @@
 {
   "name": "Logjam",
   "short_name": "Logjam",
-  "description": "Private canyoning logbook and mapping app",
+  "description": "Private map and logbook for off-track trips",
   "start_url": "/",
   "display": "standalone",
   "theme_color": "#4e4944",

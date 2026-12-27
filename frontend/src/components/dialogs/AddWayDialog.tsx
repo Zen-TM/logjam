@@ -6,7 +6,7 @@
 //   draw on the map       → the map's pen; the save writes the link
 //   a recorded track      → the stored recording is linked as the place's way
 //   an imported file      → the stored import is linked as the place's way
-//   a .gpx/.kml file      → uploaded onto the place
+//   a route file          → parsed, then uploaded onto the place
 //
 // Each list is a sub-view of this dialog, never a second dialog; the way out
 // undoes one layer. A new way may displace the incumbent, and the confirm
@@ -30,8 +30,10 @@ import {
   type StandaloneFile,
   MEDIA_SIZE_CAPS,
   wayFailureMessage,
-  WayRefusedError,
   WayRemovalError,
+  importFailureMessage,
+  IMPORT_SENTENCES,
+  ROUTE_FILE_ACCEPT,
   type WaySource,
   t,
 } from "@logjam/shared";
@@ -47,12 +49,14 @@ import {
   Dialog,
   ErrorBanner,
   IconTile,
+  ProgressBar,
   Row,
   SearchField,
 } from "../../ui";
 import { useToast } from "../feedback/ToastProvider";
 import { useConfirm } from "../sidebar/panels/useConfirm";
-import { resolveMediaType } from "../media/mediaFiles";
+import { readRouteUpload } from "../media/mediaFiles";
+import { afterPaint } from "../sidebar/panels/wayImport";
 import {
   attachableFiles,
   ownAttachableRoutes,
@@ -79,6 +83,7 @@ export default function AddWayDialog({
   onFilled,
   onDrawRoute,
   drawBlockedReason,
+  resolvePlaceId,
 }: {
   open: boolean;
   placeId: string;
@@ -95,6 +100,9 @@ export default function AddWayDialog({
   onDrawRoute: () => void;
   /** Why the pen cannot be taken up just now: the row stays, disabled, saying so. */
   drawBlockedReason?: string;
+  /** A place still being added: makes it at the first write, so opening and
+   *  closing this creates nothing. `placeId` is "" until then. */
+  resolvePlaceId?: () => Promise<string>;
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -103,10 +111,14 @@ export default function AddWayDialog({
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
   // Fetched only while the dialog is open: most visits to a place never add one.
   const { files, loaded, error: loadError } = useStandaloneFiles(open);
 
   const incumbent = slotIncumbent(placeId, routes, media);
+
+  const target = async () =>
+    resolvePlaceId ? await resolvePlaceId() : placeId;
 
   const close = () => {
     setMode("sources");
@@ -120,13 +132,12 @@ export default function AddWayDialog({
     source: WaySource,
     write: (replaces?: string) => Promise<unknown>,
     done: string,
-    preflight?: () => Promise<void>,
   ) => {
     const go = async () => {
       setBusy(true);
       setError(null);
       try {
-        await fillWaySlot({ incumbent, source, write, preflight });
+        await fillWaySlot({ incumbent, source, write });
         toast.done(done);
         onFilled();
         close();
@@ -151,31 +162,41 @@ export default function AddWayDialog({
     else void go();
   };
 
-  const pickFile = (file: File | undefined) => {
-    if (!file) return;
-    const resolved = resolveMediaType(file);
-    if (resolved?.category !== "track") {
-      setError(ADD_WAY.copy.notRouteFile);
+  // Checked before the confirm and before anything is written.
+  const pickFile = async (picked: File | undefined) => {
+    if (!picked) return;
+    setError(null);
+    if (picked.size > MEDIA_SIZE_CAPS.track) {
+      setError(IMPORT_SENTENCES.tooLarge);
       return;
     }
+    setBusy(true);
+    setReading(true);
+    let upload;
+    try {
+      // Parsing blocks the page: let the progress bar draw first.
+      await afterPaint();
+      upload = await readRouteUpload(picked);
+    } catch (err) {
+      setError(importFailureMessage(err, ADD_WAY.copy.failed));
+      return;
+    } finally {
+      setBusy(false);
+      setReading(false);
+    }
+    const { file, mediaType } = upload;
     fill(
       "file",
-      (replaces) =>
+      async (replaces) =>
         uploadMedia({
           linkedType: "place",
-          linkedId: placeId,
+          linkedId: await target(),
           file,
-          mediaType: resolved.mediaType,
+          mediaType,
           thumbnail: null,
           replaces,
         }),
       ADD_WAY.copy.fileDone,
-      // Fail here on what can be known without uploading.
-      async () => {
-        if (file.size > MEDIA_SIZE_CAPS.track)
-          throw new WayRefusedError(ADD_WAY.copy.tooLarge);
-        await file.arrayBuffer();
-      },
     );
   };
 
@@ -241,8 +262,8 @@ export default function AddWayDialog({
                 : () =>
                     fill(
                       source,
-                      (replaces) =>
-                        linkMediaToPlace(file.id, placeId, replaces),
+                      async (replaces) =>
+                        linkMediaToPlace(file.id, await target(), replaces),
                       ADD_WAY.copy.linkedDone,
                     )
             }
@@ -277,6 +298,7 @@ export default function AddWayDialog({
       >
         <div className={classes.body}>
           {error && <ErrorBanner message={error} />}
+          {reading && <ProgressBar label={t`Reading the file…`} />}
 
           {mode === "sources" && (
             <>
@@ -324,7 +346,7 @@ export default function AddWayDialog({
               <input
                 ref={fileInput}
                 type="file"
-                accept=".gpx,.kml"
+                accept={ROUTE_FILE_ACCEPT}
                 className={classes.file}
                 tabIndex={-1}
                 aria-hidden
@@ -332,7 +354,7 @@ export default function AddWayDialog({
                   const file = event.target.files?.[0];
                   // Reset so choosing the same file again still fires.
                   event.target.value = "";
-                  pickFile(file);
+                  void pickFile(file);
                 }}
               />
             </>
@@ -374,7 +396,10 @@ export default function AddWayDialog({
                           : () =>
                               fill(
                                 "route",
-                                () => updateRoute(route.id, { placeId }),
+                                async () =>
+                                  updateRoute(route.id, {
+                                    placeId: await target(),
+                                  }),
                                 ADD_WAY.copy.routeDone,
                               )
                       }

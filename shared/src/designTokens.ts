@@ -65,6 +65,13 @@ export const DRAFT_LINE = {
   measureCasingDash: MEASURE_DASH.map((d) => (d * DRAFT_CORE) / MEASURE_CASING),
 } as const;
 
+/**
+ * A stretch of a recorded track with no points (`trackGaps.ts`): round dots,
+ * in units of line width with round caps, so it reads apart from both the solid
+ * line and a measurement's dashes.
+ */
+export const TRACK_GAP_DASH = [0, 2] as const;
+
 /** Names on the map, a place's and a gauge's, appear from this zoom on both
  *  clients: further out they would only collide. */
 export const MAP_LABEL_MIN_ZOOM = 9;

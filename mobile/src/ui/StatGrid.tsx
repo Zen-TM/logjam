@@ -42,6 +42,10 @@ export function StatGrid({ stats }: { stats: Stat[] }) {
     <View style={styles.grid}>
       {stats.map((stat, index) => {
         const wide = stat.span || (loneLast && index === stats.length - 1);
+        // The width is in the key: facts arrive one by one, and a cell that
+        // was the lone last one kept its full width on Android once a later
+        // fact joined it, when only its style changed.
+        const key = `${stat.label}:${wide ? "wide" : "half"}`;
         const content = (
           <>
             <Text style={styles.label}>{stat.label}</Text>
@@ -70,7 +74,7 @@ export function StatGrid({ stats }: { stats: Stat[] }) {
         );
         return stat.onCopy ? (
           <Pressable
-            key={stat.label}
+            key={key}
             accessibilityRole="button"
             accessibilityLabel={`${stat.label}: ${stat.value}`}
             accessibilityHint={t`Copies it to the clipboard`}
@@ -85,7 +89,7 @@ export function StatGrid({ stats }: { stats: Stat[] }) {
           </Pressable>
         ) : (
           <View
-            key={stat.label}
+            key={key}
             style={[styles.cell, styles.readOnly, wide && styles.span]}
           >
             {content}

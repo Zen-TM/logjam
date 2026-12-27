@@ -55,7 +55,7 @@ describe("dataSources", () => {
       "basemap:osm-topo",
       "basemap:osm-cycle",
       "basemap:six-topo",
-      "basemap:six-base",
+      "basemap:nsw-base",
       "basemap:six-imagery",
       "dem:terrarium",
       "geocoder",

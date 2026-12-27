@@ -35,6 +35,13 @@
   color: var(--color-text-muted);
 }
 
+/* A trip's day, over its figures: a rail's title, as the rail under it has. */
+.dayTitle {
+  composes: control from "../../textRoles.generated.module.css";
+  margin: 0;
+  color: var(--color-text);
+}
+
 /* A rain gauge's row and the line under it; gauges stack like the rows. */
 .row {
   display: flex;

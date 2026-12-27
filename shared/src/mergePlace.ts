@@ -16,6 +16,7 @@
 // does not error, it falls back to the default (`keepExisting`).
 
 import { asFieldValues, setFieldValues } from "./fieldValues.js";
+import { unionSources, type SourcePair } from "./placeSources.js";
 import { SOURCES_FIELD_KEY } from "./placeTypes.js";
 
 /**
@@ -130,17 +131,10 @@ function mergeSources(
   existing: unknown,
   incoming: unknown,
 ): [string, string][] | undefined {
-  const left = Array.isArray(existing) ? (existing as [string, string][]) : [];
-  const right = Array.isArray(incoming) ? (incoming as [string, string][]) : [];
+  const left = Array.isArray(existing) ? (existing as SourcePair[]) : [];
+  const right = Array.isArray(incoming) ? (incoming as SourcePair[]) : [];
   if (!left.length && !right.length) return undefined;
-  const merged = [...left];
-  for (const entry of right) {
-    if (!Array.isArray(entry)) continue;
-    const [, url] = entry;
-    if (!merged.some(([, existingUrl]) => existingUrl === url)) {
-      merged.push(entry as [string, string]);
-    }
-  }
+  const merged = unionSources(left, right.filter(Array.isArray));
   return merged.length ? merged : undefined;
 }
 
@@ -222,4 +216,34 @@ export function mergePlace(
     notes,
     fieldValues,
   };
+}
+
+/**
+ * What merging `incoming` adds to `existing` and nothing it would change: empty
+ * notes filled, new other names, sources and values. Null when there is nothing.
+ * Logjam GPS's "Same as", matching the API's merge under the default policy.
+ */
+export function mergeAdditions(
+  existing: ExistingPlaceForMerge,
+  incoming: IncomingPlaceForMerge,
+): Partial<Pick<MergedPlace, "notes" | "altNames" | "fieldValues">> | null {
+  const merged = mergePlace(existing, incoming, {});
+  const stored = asFieldValues(existing.fieldValues);
+  const count = (values: Record<string, unknown>) =>
+    Object.values(values).filter(isPresent).length +
+    (Array.isArray(values[SOURCES_FIELD_KEY])
+      ? values[SOURCES_FIELD_KEY].length
+      : 0);
+  const additions = {
+    ...(!isPresent(existing.notes) && isPresent(merged.notes)
+      ? { notes: merged.notes }
+      : {}),
+    ...(merged.altNames.length > (existing.altNames?.length ?? 0)
+      ? { altNames: merged.altNames }
+      : {}),
+    ...(count(merged.fieldValues) > count(stored)
+      ? { fieldValues: merged.fieldValues }
+      : {}),
+  };
+  return Object.keys(additions).length > 0 ? additions : null;
 }

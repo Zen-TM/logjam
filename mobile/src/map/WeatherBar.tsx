@@ -33,7 +33,8 @@ const copy = MAP_TERRAIN.copy;
  * Web's bar, from the same `weatherShown`. Compact: the stack is the map's
  * top, and a card a fifth of the screen high hides the map it is about.
  *
- * Play steps on by itself once a `WEATHER_MAP.playMs` and loops; the user's
+ * Play steps on by itself once a `WEATHER_MAP.playMs`, or as soon after as the
+ * map shows the step (`waiting`), and loops; the user's
  * own drag or press, a new layer, the app leaving the front, the Map tab or
  * screen losing focus (`active`), and the bar unmounting (Weather off) all stop it. The X in every state is Weather's
  * switch.
@@ -41,6 +42,7 @@ const copy = MAP_TERRAIN.copy;
 export function WeatherBar({
   model,
   active,
+  waiting,
   onStep,
   onRetry,
   onDismiss,
@@ -50,6 +52,8 @@ export function WeatherBar({
   model: WeatherBarModel;
   /** Whether the Map tab is focused and the app in front (`sensorsActive`); Play runs only then. */
   active: boolean;
+  /** The map does not show the bar's step yet: Play rests on it until it does. */
+  waiting: boolean;
   onStep: (step: number) => void;
   onRetry: () => void;
   /** Turns Weather off, as its switch does. */
@@ -78,7 +82,7 @@ export function WeatherBar({
   useWeatherPlay(
     playing,
     () => {
-      if (stepped)
+      if (stepped && !waiting)
         onStep(weatherNextStep(stepped.step, stepped.first, stepped.last));
     },
     pause,

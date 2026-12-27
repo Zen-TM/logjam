@@ -6,18 +6,21 @@
   `index.ts`:** `queryPlans.test.ts` reads every GET from that list and fails on
   one it neither EXPLAINs nor leaves out for a reason. Guard for the `index.ts`
   half: `src/routes/mounts.unit.test.ts`.
-- **Every route but `/health`, `/ready`, `/meta`, `/places/search` and
-  `/users/username-available`** runs
+- **Every route but `/health`, `/ready`, `/meta`, `/ota/manifest`,
+  `/places/search` and `/users/username-available`** runs
   `requireAuth`, then `resolveUser(req.user!.sub)` (`lib/resolveUser.ts`) for
   the internal user; never look a user up by `subject` inline. `/ready`, like
   `/health`, is the platform's own probe: no user data, no auth. `/meta` is
   unauthenticated on purpose — a build too old to authenticate must still be
   told it is stale, and the body carries server constants only (`meta.ts`);
   `/places/search` needs auth but no user row, because nothing it touches is
-  stored (`placeSearch.ts`). `/users/username-available` answers yes or no for
+  stored (`placeSearch.ts`). `/ota/manifest` is the update check a phone makes
+  before it signs in: a signed update description from the OTA bucket, no user
+  data, relayed unsigned (`ota.ts`, [0057](../docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)).
+  `/users/username-available` answers yes or no for
   the sign-up form: usernames are public to anyone with an account, which anyone
   can make (`GET /friends/search`), and it has its own limiter. `/meta`,
-  `/elevation` and `/places/search` stay
+  `/ota/manifest`, `/elevation` and `/places/search` stay
   behind the global rate limiter; `/health` and `/ready` sit before it. A
   further exception needs the same kind of reason, written into the guard's
   list: `src/routes/routeAuth.unit.test.ts` (every route runs `requireAuth`),
@@ -36,6 +39,11 @@
   a username and a number per person, never which places. Guard:
   `src/routes/leaderboard.unit.test.ts`, `src/__tests__/leaderboard.test.ts`.
   [0002](../docs/decisions/0002-place-share-visibility.md)
+- **A block cuts every way one user sees another's data.** A new way for two
+  users to see each other's data (a share kind, a shared space, a count) is
+  revoked in `lib/severPair.ts` or `lib/blockPlans.ts` and refused to a
+  blocked pair at its gate through `lib/blocks.ts`, and gets a path in
+  `src/__tests__/blocks.test.ts`'s `sees()`, which fails if the block misses it.
 - **Errors are ``AppError(status, say`…`)``** from `middleware/errorHandler`,
   never `res.status(500)` or a bare `Error`: an upstream that refused is 502, a
   dependency we own that is missing is 503. Guard: `src/staticRules.unit.test.ts`.

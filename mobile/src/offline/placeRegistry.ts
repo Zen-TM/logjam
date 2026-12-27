@@ -38,7 +38,7 @@
 // too: the files are public CDN objects, not calls to our API). Every other
 // fetch is the automatic check, at app start, on return to the foreground and
 // on regained signal, as `topoAutoDownload.ts` is, Wi-Fi only by default, and
-// never in offline-only mode, on a timer or while the app is in the background
+// never on a timer or while the app is in the background
 // (ADR 0013). Guards: placeRegistry.test.ts ("does not check while the app is in
 // the background", "stops a check at the next region once the app goes to the
 // background", "still checks while the app's state is not yet known"). A
@@ -102,7 +102,6 @@ import { PLACE_REGISTRY_DIR } from "./localStores";
 import { boundsView } from "../map/basemapMeta";
 import { pendingRegionBoxes } from "./regionDownloadQueue";
 import { canRunNow } from "./networkPolicy";
-import { isOfflineOnly } from "./offlineOnlyMode";
 import { listArtifacts } from "./registryDb";
 
 /** The folder a region's copy is saved in: see WHERE A COPY LIVES above. */
@@ -390,7 +389,6 @@ export type FetchOutcome =
   | "updated"
   /** No connection, mobile data not allowed, or no space for a refresh. */
   | "skipped"
-  | "offline-only"
   /** The CDN's build is one this phone could not index before. */
   | "unreadable"
   /** Stopped before it installed anything: a wipe, or its region lapsed. */
@@ -453,7 +451,6 @@ async function runFetch(
   stop: AbortSignal,
 ): Promise<FetchOutcome> {
   if (wiping) return "stopped";
-  if (isOfflineOnly()) return "offline-only";
   if (!(await canRunNow("placeNames", allowMetered))) return "skipped";
   try {
     const pointer = await fetchPointer(region, stop);

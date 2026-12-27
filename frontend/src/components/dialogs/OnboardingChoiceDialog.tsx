@@ -160,7 +160,7 @@ function OnboardingChoiceDialog({
 
         <Row
           title={t`Import my own files`}
-          subtitle={t`A place list needs name, latitude and longitude. A trip list needs a place name and a date.`}
+          subtitle={t`A CSV of places or trips, or a GPX, KML, KMZ or GeoJSON file.`}
           leading={<IconTile icon="upload" hue="var(--color-neutral)" />}
           onOpen={onImportFiles}
           disabled={loading}

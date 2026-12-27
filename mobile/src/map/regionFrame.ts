@@ -10,7 +10,7 @@
 // It assumes a NORTH-UP, unpitched map, because `getVisibleBounds` returns the
 // axis-aligned box around a rotated view, which no linear mapping can undo. The
 // download screen disables rotation and pitch for exactly this reason.
-import { tileMetersPerPixel } from "./scaleBar";
+import { tileMetersPerPixel } from "./scaleBarUtils";
 import {
   downloadableBasemaps,
   formatGroundStep,
@@ -264,13 +264,13 @@ export function defaultFrameInsets(size: {
  * "z16" means nothing on its own; "≈ 2 m per pixel" is the thing a user can
  * actually judge a map against.
  *
- * Re-exported (not reimplemented) from scaleBar.ts's `tileMetersPerPixel`:
+ * Re-exported (not reimplemented) from scaleBarUtils.ts's `tileMetersPerPixel`:
  * this screen plans against slippy-tile zooms (256-based), the opposite
  * convention from a MapLibre `camera.zoom` — see that file's header for why
  * a second copy of this formula is how the convention split stops being
  * discoverable.
  */
-export { tileMetersPerPixel as metresPerPixel } from "./scaleBar";
+export { tileMetersPerPixel as metresPerPixel } from "./scaleBarUtils";
 
 /** A detail level named by the ground it resolves: "Fine, 2 m". */
 export function detailLabel(zoom: number, latitudeDeg: number): string {

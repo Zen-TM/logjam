@@ -20,7 +20,7 @@ import {
 // standing credit string can't carry that — the date is only known when the
 // tiles are actually fetched — so layers set `requiresExtractionDate` and the
 // renderer appends the dated line at draw time.
-// Terms: https://www.spatial.nsw.gov.au/products_and_services/web_services/terms_and_conditions
+// Terms: `LICENCES["six-web-services"]` (licences.ts).
 export const SIX_EXTRACTION_CREDIT_PREFIX = "© Department of Customer Service";
 
 // ── Basemap catalog ───────────────────────────────────────────────────────────
@@ -96,25 +96,32 @@ type BasemapCatalogBase = {
 /**
  * Whether offline region downloads may target this provider.
  * OSM-family tile servers are online-only by policy (their usage policies
- * prohibit bulk scraping); SIX rasters and the self-hosted Protomaps
- * basemap are download-eligible. A raster one is saved as a tile pyramid, so
- * it carries the measured size of its tiles: an entry without them does not
- * compile.
+ * prohibit bulk scraping); SIX rasters, the NSW vector map and the self-hosted
+ * Protomaps basemap are download-eligible. All but the last are fetched from
+ * the provider as a tile pyramid, so each carries the measured size of its
+ * tiles: an entry without them does not compile.
  */
 type BasemapOffline =
   | { offlineCapable: false; tileBytes?: undefined }
   | { offlineCapable: true; kind: "vector"; tileBytes?: undefined }
-  | { offlineCapable: true; kind: "raster"; tileBytes: TileBytes };
+  | {
+      offlineCapable: true;
+      kind: "raster" | "hosted-vector";
+      tileBytes: TileBytes;
+    };
 
 /**
+ * "hosted-vector" = a provider's own vector tiles, drawn with the style we
+ * keep for them (`nswStyle.ts`): neither a raster template nor our archive.
  * "raster" = XYZ tile provider. "vector" = self-hosted PMTiles, read from the
  * archive of the region in view (`vectorIn`; the mobile resolver prefixes the
  * CDN base URL), so the entry names no file of its own. Web BASE_LAYERS keeps
- * both; the GeoPDF renderer draws a vector entry from its archive with
- * `frontend/src/geoPdf/draw/basemap.ts`.
+ * both; the GeoPDF renderer draws a vector entry from its archive, and a
+ * hosted-vector one from its server, with `frontend/src/geoPdf/draw/basemap.ts`.
  */
 type BasemapSource =
   | { kind: "vector" }
+  | { kind: "hosted-vector" }
   | {
       kind: "raster";
       /** A {z}/{x}/{y} template. */
@@ -234,13 +241,11 @@ export const BASEMAP_CATALOG: BasemapCatalogEntry[] = [
     // `shared/scripts/calibrate-basemap-tile-sizes.mjs` against the live SIXMaps
     // caches: 14 random tiles per zoom, half from Blue Mountains bush (dense
     // contours, no streets) and half from the Katoomba–Blackheath strip. Re-run
-    // that script and update the three SIX entries' `tileBytes` together.
+    // that script and update the SIX entries' `tileBytes` together.
     //
-    // Per ZOOM rather than one figure per source, because `six-base` varies 10x
-    // across the range (60 KB at z12 down to 6 KB at z18: a road-and-label map
-    // has less to draw per tile the further in you go, where imagery has the
-    // same amount of photo everywhere). A flat mean would over-estimate a deep
-    // download by an order of magnitude and under-estimate a shallow one.
+    // Per ZOOM rather than one figure per source, because a map with labels
+    // has less to draw per tile the further in you go (NSW Base Map varies
+    // 8x), where imagery has the same amount of photo everywhere.
     //
     // BOTH terrain types: a topo tile over a town carries streets, labels and
     // building fill and measures ~1.5x a bush tile at the same zoom. People
@@ -257,31 +262,32 @@ export const BASEMAP_CATALOG: BasemapCatalogEntry[] = [
     requiresExtractionDate: true,
   },
   {
-    id: "six-base",
+    id: "nsw-base",
     printsContours: true,
-    name: t`SIX Maps Base Map`,
-    chipName: t`Base Map`,
-    kind: "raster",
-    urlTemplate:
-      "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Base_Map/MapServer/tile/{z}/{y}/{x}",
-    maxNativeZoom: 18,
+    name: t`NSW Base Map`,
+    chipName: t`NSW Base`,
+    kind: "hosted-vector",
+    // Past the source's z15 the vectors are drawn larger, and stay sharp.
     displayMaxZoom: 18,
-    licence: "six-web-services",
-    attribution: SIX_ATTRIBUTION,
-    attributionHtml: SIX_ATTRIBUTION_HTML,
+    licence: "nsw-portal-cc-by-4",
+    // CC BY 4.0 asks that a change be indicated, and Logjam restyles the map.
+    attribution:
+      "Base map © State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to spatial.nsw.gov.au. Map style changed by Logjam. CC BY 4.0.",
+    attributionHtml:
+      '&copy; State of New South Wales (Spatial Services, a business unit of the Department of Customer Service NSW). For current information go to <a href="https://spatial.nsw.gov.au">spatial.nsw.gov.au</a>. Map style changed by Logjam. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.',
     offlineCapable: true,
+    // Measured as the SIX entries are, uncompressed as the phone stores them.
+    // A z16 tile the service has none of (HTTP 204) counts as 0 bytes.
     tileBytes: {
-      12: { meanBytes: 59_847, p90Bytes: 65_983 },
-      13: { meanBytes: 43_479, p90Bytes: 53_631 },
-      14: { meanBytes: 41_651, p90Bytes: 51_895 },
-      15: { meanBytes: 26_577, p90Bytes: 41_196 },
-      16: { meanBytes: 18_518, p90Bytes: 25_044 },
-      17: { meanBytes: 9_113, p90Bytes: 15_942 },
-      18: { meanBytes: 5_720, p90Bytes: 8_066 },
+      12: { meanBytes: 38_171, p90Bytes: 56_185 },
+      13: { meanBytes: 27_793, p90Bytes: 32_768 },
+      14: { meanBytes: 14_124, p90Bytes: 16_852 },
+      15: { meanBytes: 16_331, p90Bytes: 34_615 },
+      16: { meanBytes: 4_686, p90Bytes: 19_782 },
     },
+    // CC BY 4.0 allows the sheet. A print reads the tiles of its own page, 6 at
+    // a time and never prefetched (geoPdf/tiles.ts).
     printable: true,
-    printTileDpi: LABELLED_TILE_DPI,
-    requiresExtractionDate: true,
   },
   {
     id: "six-imagery",
@@ -314,6 +320,20 @@ export const BASEMAP_CATALOG: BasemapCatalogEntry[] = [
     requiresExtractionDate: true,
   },
 ];
+
+/**
+ * SIX Maps Base Map's id. Not in the catalogue: picks, settings and offline
+ * saves on a user's devices can still hold it.
+ */
+export const SIX_BASE_ID = "six-base";
+
+/**
+ * A stored basemap pick as this build reads it: SIX Maps Base Map's is NSW
+ * Base Map's. Guard: `regions.test.ts` ("a stored SIX Maps Base Map pick").
+ */
+export function storedBasemapId(stored: string): string {
+  return stored === SIX_BASE_ID ? "nsw-base" : stored;
+}
 
 /**
  * Every catalogue entry some picker lists: all but those marked `offered:

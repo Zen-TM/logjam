@@ -26,13 +26,14 @@
 // it is precise timestamped location history. It goes only to the folder the
 // user chose; nothing here logs the name, the path, or the geometry.
 import { Platform } from "react-native";
-import { Directory } from "expo-file-system";
+import { Directory, File } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
 import {
   exportFilename,
   GEOJSON_MIME_TYPE,
   GPX_MIME_TYPE,
   KML_MIME_TYPE,
+  MEDIA_EXTENSION_BY_MIME,
   buildPlaceExport,
   type PlaceTypeName,
   routeToGpx,
@@ -92,7 +93,8 @@ function stampedName(filename: string, now = new Date()): string {
  */
 async function saveExportFile(
   filename: string,
-  content: string,
+  // Read once a folder is picked: a plan's file can be 30 MB.
+  content: string | (() => Promise<Uint8Array<ArrayBuffer>>),
   mimeType: string,
 ): Promise<string | null> {
   if (Platform.OS !== "android") throw new ExportUnsupportedError();
@@ -113,8 +115,9 @@ async function saveExportFile(
   // list the folder and count ourselves, but Directory.list() is a synchronous
   // call on the JS thread, one provider query per child, and on Downloads the
   // children's URIs are opaque ids whose names can't be compared.
+  const data = typeof content === "string" ? content : await content();
   const file = directory.createFile(stampedName(filename), mimeType);
-  await file.write(content);
+  await file.write(data);
 
   // The real name only when the URI says it. On Downloads the new file's id is
   // a number, so claiming `filename` could name a file that doesn't exist.
@@ -157,6 +160,24 @@ export async function exportStoredFile(
 ): Promise<string | null> {
   const content = await FileSystem.readAsStringAsync(`file://${storedPath}`);
   return saveExportFile(filename, content, mimeTypeForFilename(filename));
+}
+
+/** A plan's file, saved as the bytes it is. */
+export async function exportPlanFile(
+  uri: string,
+  file: { filename: string; mediaType: string },
+): Promise<string | null> {
+  // The API takes a PDF whatever it is called, and `stampedName` needs a dot.
+  const extension = MEDIA_EXTENSION_BY_MIME[file.mediaType] ?? "bin";
+  const lower = file.filename.toLowerCase();
+  const named =
+    lower.endsWith(`.${extension}`) ||
+    (extension === "jpg" && lower.endsWith(".jpeg"));
+  return saveExportFile(
+    named ? file.filename : `${file.filename}.${extension}`,
+    () => new File(uri).bytes(),
+    file.mediaType,
+  );
 }
 
 const mimeTypeForFilename = (filename: string) => {

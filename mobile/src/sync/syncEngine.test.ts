@@ -55,18 +55,27 @@ vi.mock("../offline/networkPolicy", () => ({
 // The flush reports what it left behind; a pass with nothing retrying is the
 // ordinary case and the one these tests are about.
 let flushError: unknown = null;
+let routePasses = 0;
 vi.mock("./flush", () => ({
   flushOutbox: () =>
     flushError ? Promise.reject(flushError) : Promise.resolve({ retrying: 0 }),
 }));
 vi.mock("./mediaCache", () => ({
   syncThumbnailCache: () => Promise.resolve(),
+  syncRouteFiles: () => {
+    routePasses += 1;
+    // Never settles: the cycle must not wait for it.
+    return new Promise(() => {});
+  },
 }));
 // The cycle registers any recording that owes a backup before it flushes. Stubbed
 // here for the same reason the media cache is: the real module reaches the
 // filesystem, and what this suite tests is the cycle's ORDER and its backoff.
 vi.mock("../tracks/trackBackup", () => ({
   sweepTrackBackups: () => Promise.resolve(0),
+}));
+vi.mock("../tracks/rejectedFixes", () => ({
+  sendRejectedFixes: () => Promise.resolve(0),
 }));
 vi.mock("../tracks/trackClimb", () => ({
   upgradeTrackClimbs: () => Promise.resolve(0),
@@ -127,6 +136,7 @@ beforeEach(() => {
   serverUserId = "user-1";
   mirrorClears = 0;
   stateWrites.userId = "user-1";
+  routePasses = 0;
 });
 
 afterEach(() => {
@@ -370,6 +380,20 @@ describe("persisted user id", () => {
     await settle();
     expect(mirrorClears).toBe(0);
     expect(stateWrites.userId).toBe("user-1");
+    stop();
+  });
+});
+
+describe("route files after a pull", () => {
+  // Mutation: await `syncRouteFiles` in the cycle, and it never reaches idle.
+  it("goes idle without waiting for them", async () => {
+    // Earlier tests leave the engine stopped.
+    const stop = registerSyncTriggers();
+    await settle();
+    routePasses = 0;
+    await requestSync();
+    expect(getSyncStatus().state).toBe("idle");
+    expect(routePasses).toBe(1);
     stop();
   });
 });

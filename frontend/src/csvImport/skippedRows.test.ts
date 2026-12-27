@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { detectPlaceColumns } from "./placeColumns";
 import { parseCsv } from "./parseCsv";
 import {
+  formatPlaceRowErrors,
   preparePlaceRows,
   prepareTripRows,
   skippedRowLine,
@@ -117,4 +118,22 @@ describe("parseCsv's line numbers", () => {
     expect(parsed.rows.map((r) => r.name)).toEqual(["A", "B"]);
     expect(parsed.lines).toEqual([2, 4]);
   });
+});
+
+// Mutation: number the message from the row's index and not `lines`.
+it("names a row the server reports by its line in the file", async () => {
+  const { headers, rows, lines } = await parseCsv(
+    new File(
+      ['name,latitude,longitude,notes\nA,-33,150,"one\ntwo"\nB,-33,150,\n'],
+      "a.csv",
+    ),
+  );
+  const prepared = preparePlaceRows(rows, detectPlaceColumns(headers), lines);
+  expect(
+    formatPlaceRowErrors(
+      prepared.rows,
+      [{ rowIndex: 1, message: "No." }],
+      lines,
+    ),
+  ).toEqual(["Row 4: No."]);
 });

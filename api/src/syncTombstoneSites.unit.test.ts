@@ -19,7 +19,7 @@ import { SYNC_ENTITY_TYPES } from "@logjam/shared";
 // `__tests__` pull the delta after a delete for that. Raw `$queryRaw` /
 // `$executeRaw` deletes are not scanned; those delta assertions hold them:
 // `DELETE FROM media` in lib/bulkDelete.ts (syncBoundary.test.ts,
-// tripLogsGlobal.test.ts), `place_shares` in routes/friends.ts
+// tripLogsGlobal.test.ts), `place_shares` in lib/severPair.ts
 // (friendPair.test.ts) and `shares` in lib/shareAccess.ts (directShare.test.ts).
 //
 // Mutation that turns it red: add a `tx.placeLink.delete(...)` to any function

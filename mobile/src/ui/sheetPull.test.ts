@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DISMISS_DISTANCE,
+  STEADY_SHARE,
   sheetHolds,
   sheetPinAfterQuiet,
   sheetPinAfterTouch,
@@ -11,6 +12,7 @@ import {
   sheetRelease,
   sheetReseats,
   sheetSeated,
+  sheetSize,
   sheetUnwinds,
 } from "./sheetPull";
 
@@ -315,5 +317,50 @@ it("BottomSheet scrolls a pinned hand-off back as the scroll reports it", () => 
   );
   expect(sheet).toMatch(
     /if \(sheetUnwinds\(\{ pinned: pull\.current\.pinned, pull: rawPull\(\) \}\)\)\s+outerRef\.current\?\.scrollToEnd\(\{ animated: false \}\)/,
+  );
+});
+
+describe("sheetSize", () => {
+  const phone = { viewport: 1000, keyboard: 0, topInset: 40 };
+
+  it("lets an ordinary sheet size itself, up to the cap", () => {
+    expect(sheetSize({ ...phone, steady: false })).toEqual({ maxHeight: 800 });
+  });
+
+  // Red when `height` is dropped: the sheet is as tall as its tab again.
+  it("gives a steady sheet one height, inside the cap", () => {
+    const { height, maxHeight } = sheetSize({ ...phone, steady: true });
+    expect(height).toBe(1000 * STEADY_SHARE);
+    expect(height).toBeLessThanOrEqual(maxHeight);
+  });
+
+  // Red when the keyboard no longer lowers the cap: the top edge, and the
+  // search field under it, go off the screen.
+  it("keeps the top edge on the screen above the keyboard", () => {
+    const { maxHeight } = sheetSize({ ...phone, keyboard: 500, steady: true });
+    expect(maxHeight).toBe(460);
+  });
+});
+
+// Red when `steady` comes off either sheet, or BottomSheet stops sizing itself
+// by `sheetSize`: the rail then moves from tab to tab.
+it("a sheet whose rail swaps its content is steady", () => {
+  const read = (file: string) =>
+    readFileSync(new URL(file, import.meta.url), "utf8");
+  expect(read("./BottomSheet.tsx")).toMatch(/\.\.\.sheetSize\(\{[^}]*steady,/);
+  for (const file of ["../map/MapLayersSheet.tsx", "../plans/AddCopySheet.tsx"])
+    expect(read(file), file).toMatch(/<BottomSheet[\s\S]*?\n {6}steady\b/);
+});
+
+// Red when Map layers' rail moves back into the sheet's content, where it
+// scrolls away, or when a tab opens as far down as the last one was scrolled.
+it("Map layers pins its rail and opens each tab at its top", () => {
+  const read = (file: string) =>
+    readFileSync(new URL(file, import.meta.url), "utf8");
+  const layers = read("../map/MapLayersSheet.tsx");
+  expect(layers).toMatch(/header=\{\s*legend \? undefined : \(\s*<ChipRail/);
+  expect(layers).toMatch(/scrollKey=\{[^}]*\btab\}/);
+  expect(read("./BottomSheet.tsx")).toMatch(
+    /scrollTo\(\{ y: 0, animated: false \}\);\s*\}, \[scrollKey\]\)/,
   );
 });

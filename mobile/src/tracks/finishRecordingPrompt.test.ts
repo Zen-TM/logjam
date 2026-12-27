@@ -101,9 +101,7 @@ describe("finishing a recording", () => {
   it("says where it went on the first queued recording, keeping the offer", async () => {
     state.noticeDue = true;
     const toast = await finish();
-    expect(toast.text).toBe(
-      "Saved on this phone. It goes up when you have signal.",
-    );
+    expect(toast.text).toBe("Saved on phone. Goes up later.");
     expect(toast.action?.label).toBe("Log a trip");
   });
 

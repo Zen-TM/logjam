@@ -34,7 +34,7 @@ import { getEnv } from "../lib/env";
 import { assertHasEgressQuota } from "../lib/egressQuota";
 import { getParam } from "../lib/getParam";
 import { resolveUser } from "../lib/resolveUser";
-import { parseFriendRecipientIds } from "../lib/friendRecipients";
+import { holdFriends, parseFriendRecipientIds } from "../lib/friendRecipients";
 import { parseClientSuppliedId } from "../lib/clientSuppliedId";
 import { logger } from "../lib/logger";
 import { sendPushToUser } from "../services/push";
@@ -275,6 +275,14 @@ async function recordSend(args: {
   let send;
   try {
     send = await prisma.$transaction(async (tx) => {
+      // The recipients were checked before the upload: a block since is found
+      // here (lib/friendRecipients.ts holdFriends).
+      await holdFriends(
+        tx,
+        senderId,
+        recipientIds,
+        say`You can only send files to friends.`,
+      );
       // Charge, then verify — an over-quota throw rolls the charge back
       // rather than needing a manual decrement (the pattern media confirm
       // uses).

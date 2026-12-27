@@ -5,6 +5,7 @@ import forecastJson from "./__fixtures__/openMeteoForecast.json" with {
 };
 import {
   WEATHER,
+  WEATHER_UNKNOWN,
   weatherAge,
   weatherCondition,
   weatherDayFacts,
@@ -136,7 +137,7 @@ describe("parseForecast", () => {
       "2026-10-17",
     ]);
     expect(
-      forecast.past.days.reduce((sum, day) => sum + day.rainMm, 0),
+      forecast.past.days.reduce((sum, day) => sum + (day.rainMm ?? 0), 0),
     ).toBeCloseTo(24.9);
     expect(forecast.days.map((day) => day.date)).toEqual([
       "2026-10-18",
@@ -167,6 +168,49 @@ describe("parseForecast", () => {
       code: 0,
     });
     expect(forecast.hours[47].time).toBe("2026-10-20T08:00");
+  });
+
+  // A null read as zero draws a dry, clear, calm day nobody measured.
+  // Mutation that turns it red: put back `?? 0` on a figure in
+  // `parseForecast` or `hours`, or draw a null as the dash.
+  it("keeps a missing figure missing, and draws it as not known", () => {
+    const json = structuredClone(forecastJson) as unknown as {
+      daily: Record<string, (number | null)[]>;
+      hourly: Record<string, (number | null)[]>;
+    };
+    for (const key of [
+      "weather_code",
+      "temperature_2m_max",
+      "precipitation_sum",
+      "wind_speed_10m_max",
+    ])
+      json.daily[key][7] = null;
+    json.daily.precipitation_sum[3] = null;
+    for (const key of Object.keys(json.hourly))
+      if (key !== "time") json.hourly[key] = json.hourly[key].map(() => null);
+    const forecast = parseForecast(json, cell, spotNine);
+    expect(forecast.days[0]).toMatchObject({
+      code: null,
+      tempMaxC: null,
+      rainMm: null,
+      windMaxKmh: null,
+    });
+    const [hours, days, past] = weatherRows(forecast, spotNine);
+    expect(hours.cards[0]).toMatchObject({
+      glyphLabel: WEATHER.copy.unknown,
+      temperature: WEATHER_UNKNOWN,
+      rain: WEATHER_UNKNOWN,
+      rainLevel: 0,
+      wind: WEATHER_UNKNOWN,
+    });
+    expect(hours.cards[0].spoken).toContain("rain not known");
+    expect(days.cards[0]).toMatchObject({
+      temperature: WEATHER_UNKNOWN,
+      rain: WEATHER_UNKNOWN,
+      wind: WEATHER_UNKNOWN,
+    });
+    expect(past.cards[3].rain).toBe(WEATHER_UNKNOWN);
+    expect(past.summary).toBe(WEATHER_UNKNOWN);
   });
 
   it("refuses an answer that isn't a forecast", () => {

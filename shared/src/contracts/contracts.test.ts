@@ -190,39 +190,16 @@ describe("every screen contract", () => {
     },
   );
 
-  // Mutation: delete `onlyWhenAdding` from a PLACE_FORM section and Logjam GPS's
-  // edit sheet is handed (and must draw) a picker it cannot run; add one with no
-  // gap sentence and the divergence is off the record.
-  it("leaves a section a client draws only while adding out of its edit form, and says why", () => {
-    for (const section of PLACE_FORM.sections)
-      if ("onlyWhenAdding" in section)
-        expect(section.onlyWhenAdding.gap.length).toBeGreaterThan(0);
-    expect(contractSectionKeys(PLACE_FORM, "gps", "edit")).not.toContain(
-      "photos",
-    );
-    expect(contractSectionKeys(PLACE_FORM, "gps", "edit")).not.toContain(
-      "route",
-    );
-    expect(contractSectionKeys(PLACE_FORM, "gps", "add")).toEqual(
-      expect.arrayContaining(["photos", "route"]),
-    );
-    // Logjam Web draws both in either mode.
-    expect(contractSectionKeys(PLACE_FORM, "web", "edit")).toEqual(
-      expect.arrayContaining(["photos", "route"]),
-    );
-  });
-
-  // Mutation: delete `onlyWhenAdding` from a TRIP_FORM section and Logjam GPS's
-  // edit sheet is handed a picker it cannot run; mark one `on: "web"` and Logjam
-  // GPS's add form loses it.
-  it("gives the trip form its photos and routes on both clients while adding, and Logjam Web's while editing", () => {
-    for (const key of ["photos", "routes"] as const) {
-      const section = TRIP_FORM.sections.find((s) => s.key === key);
-      expect(section && "onlyWhenAdding" in section, key).toBe(true);
-      expect(contractSectionKeys(TRIP_FORM, "gps", "add")).toContain(key);
-      expect(contractSectionKeys(TRIP_FORM, "gps", "edit")).not.toContain(key);
-      expect(contractSectionKeys(TRIP_FORM, "web", "add")).toContain(key);
-      expect(contractSectionKeys(TRIP_FORM, "web", "edit")).toContain(key);
+  // Mutation: mark a photos or route section `on` one client and that form
+  // stops offering it.
+  it("gives both forms photos and ways on both clients", () => {
+    for (const platform of ["web", "gps"] as const) {
+      expect(contractSectionKeys(PLACE_FORM, platform)).toEqual(
+        expect.arrayContaining(["photos", "route"]),
+      );
+      expect(contractSectionKeys(TRIP_FORM, platform)).toEqual(
+        expect.arrayContaining(["photos", "routes"]),
+      );
     }
   });
 
@@ -244,7 +221,10 @@ describe("every screen contract", () => {
       "dates",
       "onMap",
     ]);
-    expect(contractSectionKeys(PLACES_ADD, "gps")).toEqual(["add"]);
+    expect(contractSectionKeys(PLACES_ADD, "gps")).toEqual([
+      "add",
+      "importFile",
+    ]);
   });
 });
 
@@ -329,12 +309,14 @@ describe("the places list", () => {
     expect(placesEmptyKind({ total: 5 })).toBe("filtered");
   });
 
-  it("never promises a guest an import or a sync", () => {
+  // Mutation: give the guest the signed-in body, or one without the file import.
+  it("names a guest's file import and never promises a sync", () => {
     const guest = placesEmptyState("firstRun", {
       platform: "gps",
       guest: true,
     });
-    expect(guest.body).not.toMatch(/import|sync/i);
+    expect(guest.body).toContain("GPX, KML or GeoJSON");
+    expect(guest.body).not.toMatch(/sync|Logjam Web/i);
     expect(placesEmptyState("firstRun", { platform: "web" }).body).toContain(
       "Logjam GPS",
     );
@@ -418,6 +400,15 @@ describe("a place's verbs", () => {
           expect(ids(platform, surface, owned)).toContain("exportPlace");
   });
 
+  // Red when "navigate" is owner-only or leaves out a surface.
+  it("lets Logjam GPS navigate to any place, from any surface", () => {
+    for (const owned of [true, false])
+      for (const surface of ["row", "page", "pin"] as const) {
+        expect(ids("gps", surface, owned)).toContain("navigate");
+        expect(ids("web", surface, owned)).not.toContain("navigate");
+      }
+  });
+
   it("never offers to edit, share, delete or log a trip at a place someone shared with you", () => {
     for (const platform of ["web", "gps"] as const) {
       const shared = ids(platform, "row", false);
@@ -429,12 +420,14 @@ describe("a place's verbs", () => {
     }
   });
 
-  it("puts the parting verbs below the rule, and marks only Delete destructive", () => {
+  it("puts the parting verbs below the rule, and marks only Delete and Block the owner destructive", () => {
     const shared = placeVerbs("gps", "row", false);
     expect(
       shared.filter((verb) => verb.separated).map((verb) => verb.id),
     ).toEqual(["copyAndRemove", "remove"]);
-    expect(shared.some((verb) => verb.danger)).toBe(false);
+    expect(shared.filter((verb) => verb.danger).map((verb) => verb.id)).toEqual(
+      ["blockOwner"],
+    );
     expect(
       placeVerbs("web", "page", true)
         .filter((verb) => verb.danger)
@@ -894,8 +887,8 @@ describe("the account", () => {
 
 describe("the map's layers", () => {
   // Mutation: add a tab to `MAP_LAYERS` for one client alone, or move "weather"
-  // above "overlays". "Use only saved maps" is a row of the Map tab and "Save an
-  // offline map" a tool of the tray (`MAP_TOOLS`), so neither adds a tab.
+  // above "overlays". "Save an offline map" is a tool of the tray (`MAP_TOOLS`), so
+  // it adds no tab.
   it("draws the same four tabs on both clients", () => {
     const tabs = ["basemap", "terrain", "overlays", "weather"];
     expect(contractSectionKeys(MAP_LAYERS, "web")).toEqual(tabs);

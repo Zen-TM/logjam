@@ -567,6 +567,7 @@ describe("a way imported straight into the plan", () => {
           displayName: null,
           metadata: meta.metadata,
           color: null,
+          origin: "import",
         }),
       ).rejects.toMatchObject({ statusCode: 507 });
     } finally {
@@ -606,7 +607,7 @@ describe("a way imported straight into the plan", () => {
 
   it("refuses what the import never sends, and an upload that never landed", async () => {
     const cases: object[] = [
-      { mediaType: "image/png", filename: "a.png" },
+      { mediaType: "video/mp4", filename: "a.mp4" },
       { filename: "a.kml" },
       { metadata: { bbox: "x" } },
       { sizeBytes: 0 },

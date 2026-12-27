@@ -17,7 +17,8 @@ import { fetchCurrentUser } from "../api/queries";
 import { canRunNow } from "../offline/networkPolicy";
 import { runDeltaPull, SyncApplyError } from "./deltaPull";
 import { flushOutbox } from "./flush";
-import { syncThumbnailCache } from "./mediaCache";
+import { syncRouteFiles, syncThumbnailCache } from "./mediaCache";
+import { sendRejectedFixes } from "../tracks/rejectedFixes";
 import { sweepTrackBackups } from "../tracks/trackBackup";
 import { upgradeTrackClimbs } from "../tracks/trackClimb";
 import { setMutationSyncHandler } from "./mediaSyncBridge";
@@ -157,6 +158,12 @@ async function runCycleOnce(): Promise<void> {
   // Eager thumbnail cache: best-effort — an offline-again failure
   // must not mark the whole cycle failed (rows retry next pass).
   await syncThumbnailCache().catch(() => {});
+  // Not awaited: hundreds of files must not hold the status at "syncing" or
+  // the next cycle back.
+  void syncRouteFiles().catch(() => {});
+  // Nor these, and after the flush: the API keeps them beside a recording it
+  // already has.
+  void sendRejectedFixes().catch(() => {});
   await clearSyncStateValue(APPLY_FAILED_KEY);
   setStatus({
     state: "idle",
@@ -387,9 +394,9 @@ let lastAutoSyncAt = 0;
  * declines is worse than no button.
  *
  * Sync defaults to allowed on mobile data (`networkPolicy.ts`): a cycle is a
- * few kilobytes of JSON, and a trip log that waits for Wi-Fi is a trip log that
- * exists on one phone for the week it matters. The switch is for people
- * roaming or on a hard cap.
+ * few kilobytes of JSON and the route files the phone lacks, and a trip log
+ * that waits for Wi-Fi is a trip log that exists on one phone for the week it
+ * matters. The switch is for people roaming or on a hard cap.
  */
 function requestAutoSync(): void {
   const now = Date.now();

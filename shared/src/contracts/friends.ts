@@ -166,7 +166,7 @@ type FriendVerbDeclaration = {
   icon: IconIdea;
   label: string;
   /** What the row is: a person, or a request waiting on the user. */
-  for: "friend" | "request";
+  for: "friend" | "request" | "both";
   danger?: boolean;
   separated?: boolean;
 };
@@ -184,6 +184,15 @@ export const FRIEND_VERBS = [
   },
   { id: "accept", icon: "accept", label: t`Accept`, for: "request" },
   { id: "decline", icon: "ignore", label: t`Decline`, for: "request" },
+  // Either kind of row: a request is the likeliest place to need them.
+  {
+    id: "report",
+    icon: "report",
+    label: t`Report`,
+    for: "both",
+    separated: true,
+  },
+  { id: "block", icon: "block", label: t`Block`, for: "both", danger: true },
 ] as const satisfies readonly FriendVerbDeclaration[];
 
 export type FriendVerbId = (typeof FRIEND_VERBS)[number]["id"];

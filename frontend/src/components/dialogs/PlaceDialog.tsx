@@ -12,28 +12,25 @@ import type {
   MediaItem,
 } from "@logjam/shared";
 import {
+  ADD_WAY,
   abandonConfirm,
   fieldInputText,
   contractSectionKeys,
   placeAttributesTitle,
   PLACE_FORM,
   type SectionKeysOn,
-  mediaCategory,
   buildCustomFieldDef,
   fieldValue,
   setFieldValues as withFieldValues,
   SYSTEM_PLACE_TYPE_IDS,
   placeFormDefs,
-  LATITUDE_RANGE,
-  LONGITUDE_RANGE,
   isSystemFieldDef,
-  isValidLatitude,
-  isValidLongitude,
-  coordinateNumber,
-  PLACE_PAGE,
+  pointBox,
+  positionText,
+  readPosition,
+  type LonLatBox,
   displayUnits,
   t,
-  deleteSourceLabel,
   placeEditChanges,
   touchedFieldValues,
   type PlaceFormValues,
@@ -41,18 +38,22 @@ import {
   sourcesPatch,
   type SourceRow,
 } from "@logjam/shared";
-import type { NumericFieldConstraints } from "../../numberInput";
-import type { TPlace, TPlaceType } from "../../placeUtils";
+import type { TPlace, TPlaceType, TRoute } from "../../placeUtils";
 import {
   updatePlace,
   createPlace,
   deletePlace,
+  deleteMedia,
   getPlaceDetail,
   createCustomField,
 } from "../../placeUtils";
 import { messageFromError } from "../../errors/messageFromError";
 import { useToast } from "../feedback/ToastProvider";
 import { discardUploads } from "./discardUploads";
+import ConfirmDialog from "./ConfirmDialog";
+import { deleteFileConfirm } from "../media/mediaFiles";
+import AddWayDialog from "./AddWayDialog";
+import PlaceRouteSection from "../sidebar/panels/PlaceRouteSection";
 import AddCustomFieldForm from "./AddCustomFieldForm";
 import CustomFieldInput, { customFieldValueError } from "./CustomFieldInput";
 import DeleteCustomFieldDialog from "./DeleteCustomFieldDialog";
@@ -64,26 +65,15 @@ import {
   ChipRail,
   Dialog,
   IconButton,
-  NumberField,
+  PositionField,
   SectionHeader,
   TextArea,
   TextField,
   ErrorBanner,
   FieldBeside,
 } from "../../ui";
+import SourceFields from "./SourceFields";
 import classes from "./PlaceDialog.module.css";
-
-/** A typed coordinate that parses, else null: the position is not known yet. */
-const finiteOrNull = (value: number) => (Number.isFinite(value) ? value : null);
-
-const LAT_CONSTRAINTS: NumericFieldConstraints = {
-  min: LATITUDE_RANGE.min,
-  max: LATITUDE_RANGE.max,
-};
-const LNG_CONSTRAINTS: NumericFieldConstraints = {
-  min: LONGITUDE_RANGE.min,
-  max: LONGITUDE_RANGE.max,
-};
 
 /**
  * A place: what it is, where it is, and what this type of place records.
@@ -100,6 +90,12 @@ export type RouteSlotContext = {
   setAddingWay: (adding: boolean) => void;
 };
 export type RouteSlot = { section: ReactNode; dialog: ReactNode };
+export type NewPlaceWays = {
+  routes: TRoute[];
+  currentUserId: string | null;
+  onRoutesChanged: () => void;
+  onQuotaChanged: () => void;
+};
 
 function PlaceDialog({
   place,
@@ -113,12 +109,15 @@ function PlaceDialog({
   placeTypes,
   onMediaChanged,
   routeSlot: routeSlotFor,
+  newPlaceWays,
   initialCoords = null,
+  mapView = null,
 }: {
   place: TPlace | null;
   open: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  /** `saved` is the row an edit answered with. */
+  onSaved: (saved?: TPlace) => void;
   onPickCoords: (onPicked: (lat: number, lng: number) => void) => void;
   onCancelPickCoords: () => void;
   /** SCOPED definitions: which types each appears on decides which fields this
@@ -137,9 +136,14 @@ function PlaceDialog({
    *  The dialog is drawn beside this one, which steps aside while it is open
    *  and keeps its form. */
   routeSlot?: (ctx: RouteSlotContext) => RouteSlot;
+  /** Create mode only: what Add a way offers, and who to tell when it lands. */
+  newPlaceWays?: NewPlaceWays;
   /** Create mode only: the spot the form opens on ("Add a place here"), so the
    *  coordinates are already in and the user names it. */
   initialCoords?: { latitude: number; longitude: number } | null;
+  /** What the map shows now, where a short grid reference reads in an add.
+   *  Null where the caller does not hold it. */
+  mapView?: LonLatBox | null;
 }) {
   const isEdit = place != null;
 
@@ -147,14 +151,19 @@ function PlaceDialog({
   const formId = useId();
   const [name, setName] = useState("");
   const [altNames, setAltNames] = useState("");
-  const [latitude, setLatitude] = useState("");
-  const [longitude, setLongitude] = useState("");
+  const [position, setPosition] = useState("");
+  // A short grid reference reads where the form is: an edit at the point it
+  // opened with, an add at the map it came from.
+  const reference = place ? pointBox(place.longitude, place.latitude) : mapView;
+  const read = readPosition(position, reference);
+  const point = "error" in read ? null : read;
   const [notes, setNotes] = useState("");
   const [sources, setSources] = useState<SourceRow[]>([]);
   // The one Link that refused the save, under its own field.
   const [sourceError, setSourceError] = useState<{
     index: number;
     message: string;
+    field: "label" | "url";
   } | null>(null);
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
   // THE TYPE, chosen first. It decides which fields the form below has, so it
@@ -175,8 +184,8 @@ function PlaceDialog({
   const typeFieldDefs = placeFormDefs(
     customFieldDefs,
     placeTypeId,
-    finiteOrNull(coordinateNumber(longitude)),
-    finiteOrNull(coordinateNumber(latitude)),
+    point?.longitude ?? null,
+    point?.latitude ?? null,
     place?.fieldValues,
     fieldValues,
   );
@@ -224,6 +233,8 @@ function PlaceDialog({
   // The Add a way dialog is open over the Route section: this form steps aside
   // for it, as for a pick, and is still here, as it was, when it closes.
   const [addingWay, setAddingWay] = useState(false);
+  const [fileToDelete, setFileToDelete] = useState<MediaItem | null>(null);
+  const [deletingFile, setDeletingFile] = useState(false);
 
   // Tracks a pick-on-map cycle, so returning from it doesn't reset the form.
   const [picking, setPicking] = useState(false);
@@ -279,8 +290,7 @@ function PlaceDialog({
     setSeededUnits(displayUnits());
     let initialName: string;
     let initialAltNames: string;
-    let initialLatitude: string;
-    let initialLongitude: string;
+    let initialPosition: string;
     let initialNotes: string;
     let initialSources: SourceRow[];
     let initialFieldValues: Record<string, string>;
@@ -293,8 +303,7 @@ function PlaceDialog({
     if (place) {
       initialName = place.name;
       initialAltNames = place.altNames.join(", ");
-      initialLatitude = String(place.latitude);
-      initialLongitude = String(place.longitude);
+      initialPosition = positionText(place.latitude, place.longitude);
       initialNotes = place.notes ?? "";
       initialSources = sourceRows(place.fieldValues);
       // Existing field values as strings — the grades among them, which is
@@ -308,9 +317,8 @@ function PlaceDialog({
     } else {
       initialName = "";
       initialAltNames = "";
-      initialLatitude = initialCoords ? initialCoords.latitude.toFixed(6) : "";
-      initialLongitude = initialCoords
-        ? initialCoords.longitude.toFixed(6)
+      initialPosition = initialCoords
+        ? positionText(initialCoords.latitude, initialCoords.longitude)
         : "";
       initialNotes = "";
       initialSources = [];
@@ -318,8 +326,7 @@ function PlaceDialog({
     }
     setName(initialName);
     setAltNames(initialAltNames);
-    setLatitude(initialLatitude);
-    setLongitude(initialLongitude);
+    setPosition(initialPosition);
     setNotes(initialNotes);
     setSources(initialSources);
     setFieldValues(initialFieldValues);
@@ -327,8 +334,7 @@ function PlaceDialog({
     setSeeded({
       name: initialName,
       altNames: initialAltNames,
-      latitude: initialLatitude,
-      longitude: initialLongitude,
+      position: initialPosition,
       notes: initialNotes,
       sources: initialSources,
       fieldValues: initialFieldValues,
@@ -372,8 +378,7 @@ function PlaceDialog({
       JSON.stringify({
         name,
         altNames,
-        latitude,
-        longitude,
+        position,
         notes,
         sources,
         fieldValues,
@@ -400,30 +405,13 @@ function PlaceDialog({
     if (draftPlaceId) return Promise.resolve(draftPlaceId);
     if (draftPromiseRef.current) return draftPromiseRef.current;
 
-    const parsedLat = coordinateNumber(latitude);
-    const parsedLng = coordinateNumber(longitude);
-    if (
-      !name.trim() ||
-      !latitude ||
-      !longitude ||
-      isNaN(parsedLat) ||
-      isNaN(parsedLng)
-    ) {
-      return Promise.reject(
-        new Error("Enter a name and location before adding media."),
-      );
-    }
-    if (!isValidLatitude(parsedLat) || !isValidLongitude(parsedLng)) {
-      return Promise.reject(
-        new Error(
-          "Enter a valid location (latitude -90 to 90, longitude -180 to 180) before adding media.",
-        ),
-      );
+    if (!name.trim() || !point) {
+      return Promise.reject(new Error(t`Enter a name and a position first.`));
     }
     const promise = createPlace({
       name: name.trim(),
-      latitude: parsedLat,
-      longitude: parsedLng,
+      latitude: point.latitude,
+      longitude: point.longitude,
       // A media draft is always a new place, so it takes whatever type the
       // picker is showing.
       placeTypeId,
@@ -452,14 +440,44 @@ function PlaceDialog({
     onMediaChanged?.();
   }
 
+  async function handleDeleteFile() {
+    if (!fileToDelete) return;
+    setDeletingFile(true);
+    try {
+      await deleteMedia(fileToDelete.id);
+      handleMediaDeleted(fileToDelete.id);
+      newPlaceWays?.onQuotaChanged();
+    } catch (err) {
+      console.error(err);
+      setError(messageFromError(err, t`Couldn't delete that file. Try again.`));
+    } finally {
+      setFileToDelete(null);
+      setDeletingFile(false);
+    }
+  }
+
+  // A way linked to the draft place: the media shown is the draft's.
+  function reloadDraftMedia() {
+    void draftPromiseRef.current
+      ?.then(getPlaceDetail)
+      .then((detail) => setMedia(detail.media))
+      .catch((err) => {
+        console.error(err);
+        setError(messageFromError(err, t`Couldn't load place media.`));
+      });
+  }
+
   // Cancel/close. If a draft place was materialised but never saved, delete it
   // (cascades its media from S3 + DB + quota) before closing.
   async function handleRequestClose() {
     if (saving) return;
     if (!isEdit && draftPlaceId && !committedRef.current) {
       try {
+        // A route, import or recording linked to it survives, unlinked.
         await deletePlace(draftPlaceId);
         onSaved();
+        newPlaceWays?.onRoutesChanged();
+        newPlaceWays?.onQuotaChanged();
       } catch (err) {
         console.error(err);
         setError(
@@ -486,8 +504,7 @@ function PlaceDialog({
   function handlePickCoords() {
     setPicking(true);
     onPickCoords((lat, lng) => {
-      setLatitude(String(lat));
-      setLongitude(String(lng));
+      setPosition(positionText(lat, lng));
     });
   }
 
@@ -505,17 +522,13 @@ function PlaceDialog({
     setError(null);
     setSourceError(null);
     try {
-      const parsedLat = coordinateNumber(latitude);
-      const parsedLng = coordinateNumber(longitude);
-
       // Every check runs, so one press lights every bad field. Scoped to the
       // attributes this form showed: a field it did not render cannot have an
       // invalid value the user could go and fix.
       setShowFieldErrors(true);
       const invalid =
         !name.trim() ||
-        !isValidLatitude(parsedLat) ||
-        !isValidLongitude(parsedLng) ||
+        !point ||
         typeFieldDefs.some(
           (def) => customFieldValueError(def, getFieldValue(def.key)) != null,
         );
@@ -527,6 +540,7 @@ function PlaceDialog({
         setSourceError({
           index: sourcesResult.index,
           message: sourcesResult.error,
+          field: sourcesResult.field,
         });
       }
       if (invalid || "error" in sourcesResult) {
@@ -560,8 +574,9 @@ function PlaceDialog({
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean),
-        latitude: parsedLat,
-        longitude: parsedLng,
+        // Non-null by the check above.
+        latitude: point!.latitude,
+        longitude: point!.longitude,
         placeTypeId,
         notes: notes || null,
         fieldValues: withFieldValues(place?.fieldValues ?? {}, fieldPatch),
@@ -570,13 +585,13 @@ function PlaceDialog({
       const form: PlaceFormValues = {
         name,
         altNames,
-        latitude,
-        longitude,
+        position,
         notes,
         placeTypeId,
         fieldValues,
         sources,
       };
+      let saved: TPlace | undefined;
       if (isEdit) {
         // Only what the user changed, so a pull that landed while the dialog
         // was open is not overwritten by what it opened with.
@@ -585,23 +600,21 @@ function PlaceDialog({
           seeded: was,
           form,
           parsed: data,
-          touched: {
-            latitude: latitude !== was.latitude,
-            longitude: longitude !== was.longitude,
-          },
+          positionTouched: position !== was.position,
           current: place,
           typeFieldDefs,
           sourcesPatch: sourcesResult.patch,
         });
-        if (Object.keys(edit).length > 0) await updatePlace(place.id, edit);
+        if (Object.keys(edit).length > 0)
+          saved = await updatePlace(place.id, edit);
       } else if (draftPlaceId) {
         // A draft was already created to hold uploaded media — persist the form.
-        await updatePlace(draftPlaceId, data);
+        saved = await updatePlace(draftPlaceId, data);
       } else {
         await createPlace(data);
       }
       committedRef.current = true;
-      onSaved();
+      onSaved(saved);
       toast.done(isEdit ? PLACE_FORM.copy.saved : PLACE_FORM.copy.added);
       onClose();
     } catch (err) {
@@ -695,7 +708,7 @@ function PlaceDialog({
             : uploading > 0
               ? t`Uploading…`
               : isDirty
-                ? t`Save your changes first.`
+                ? ADD_WAY.copy.drawNeedsSave
                 : undefined,
           addingWay,
           setAddingWay,
@@ -761,41 +774,11 @@ function PlaceDialog({
       <>
         <div className={classes.field}>
           <div className={classes.coordinates}>
-            <NumberField
-              label={PLACE_FORM.copy.latitude}
+            <PositionField
               className={classes.grow}
-              value={latitude}
-              onChange={setLatitude}
-              coordinate={{
-                axis: "latitude",
-                onPair: (pair) => {
-                  setLatitude(pair.latitude);
-                  setLongitude(pair.longitude);
-                },
-              }}
-              constraints={LAT_CONSTRAINTS}
-              emptyError={PLACE_FORM.copy.latitudeMissing}
-              invalidError={PLACE_FORM.copy.latitudeInvalid}
-              showError={showFieldErrors}
-              required
-              requiredMark
-              reserveError
-            />
-            <NumberField
-              label={PLACE_FORM.copy.longitude}
-              className={classes.grow}
-              value={longitude}
-              onChange={setLongitude}
-              coordinate={{
-                axis: "longitude",
-                onPair: (pair) => {
-                  setLatitude(pair.latitude);
-                  setLongitude(pair.longitude);
-                },
-              }}
-              constraints={LNG_CONSTRAINTS}
-              emptyError={PLACE_FORM.copy.longitudeMissing}
-              invalidError={PLACE_FORM.copy.longitudeInvalid}
+              value={position}
+              onChange={setPosition}
+              reference={reference}
               showError={showFieldErrors}
               required
               requiredMark
@@ -812,7 +795,6 @@ function PlaceDialog({
               </Button>
             </FieldBeside>
           </div>
-          <p className={classes.hint}>{PLACE_FORM.copy.coordinatesHint}</p>
         </div>
       </>
     ),
@@ -897,57 +879,15 @@ function PlaceDialog({
       </>
     ),
     sources: (
-      <>
-        <section className={classes.section}>
-          <SectionHeader title={PLACE_FORM.copy.sources} />
-          {sources.map((source, index) => (
-            <div key={index} className={classes.source}>
-              <TextField
-                label={PLACE_FORM.copy.sourceLabel}
-                className={classes.grow}
-                value={source.label}
-                onChange={(event) => {
-                  const next = [...sources];
-                  next[index] = { ...next[index], label: event.target.value };
-                  setSources(next);
-                }}
-              />
-              <TextField
-                label={PLACE_FORM.copy.sourceLink}
-                className={classes.grow}
-                value={source.url}
-                placeholder={PLACE_FORM.copy.sourceLinkPlaceholder}
-                error={
-                  sourceError?.index === index ? sourceError.message : null
-                }
-                onChange={(event) => {
-                  if (sourceError?.index === index) setSourceError(null);
-                  const next = [...sources];
-                  next[index] = { ...next[index], url: event.target.value };
-                  setSources(next);
-                }}
-              />
-              <IconButton
-                icon="delete"
-                label={deleteSourceLabel(source, index)}
-                tone="danger"
-                onClick={() => {
-                  setSourceError(null);
-                  setSources(sources.filter((_, other) => other !== index));
-                }}
-              />
-            </div>
-          ))}
-          <Button
-            compact
-            icon="add"
-            className={classes.addAttribute}
-            onClick={() => setSources([...sources, { label: "", url: "" }])}
-          >
-            {PLACE_FORM.copy.addSource}
-          </Button>
-        </section>
-      </>
+      <SourceFields
+        rows={sources}
+        problem={sourceError}
+        onChange={setSources}
+        onClearError={(index) => {
+          if (index === undefined || sourceError?.index === index)
+            setSourceError(null);
+        }}
+      />
     ),
     photos: (
       <>
@@ -978,38 +918,30 @@ function PlaceDialog({
         </section>
       </>
     ),
-    // An existing place has the place page's own Route section. A place not
-    // yet saved has no page to add a way on, so its route is a file uploaded
-    // against the draft.
+    // An existing place has the place page's own Route section; a new one
+    // draws the same section over its draft.
     route: place ? (
       routeSlot?.section
-    ) : (
-      <section className={classes.section}>
-        <SectionHeader title={PLACE_FORM.copy.route} />
-        <MediaGallery
-          media={media}
-          variant="tracks"
-          canDelete
-          onDeleted={handleMediaDeleted}
-          emptyText={PLACE_PAGE.copy.routeEmpty}
-        />
-        <MediaUpload
-          category="track"
-          maxFiles={1}
-          linkedType="place"
-          linkedId=""
-          resolveLinkedId={ensureLinkedPlaceId}
-          onUploaded={handleMediaUploaded}
-          onBusyChange={handleUploadBusy}
-          disabled={saving}
-          disabledReason={
-            media.some((m) => mediaCategory(m.mediaType) === "track")
-              ? t`This place already has a route. Delete it to add another.`
-              : undefined
-          }
-        />
-      </section>
-    ),
+    ) : newPlaceWays ? (
+      <PlaceRouteSection
+        place={{ id: draftPlaceId ?? "", name: name.trim() }}
+        owned
+        shared={false}
+        routes={newPlaceWays.routes}
+        media={media}
+        onOpenRoute={() => {}}
+        onRoutesChanged={newPlaceWays.onRoutesChanged}
+        onReloadMedia={reloadDraftMedia}
+        onDeleteFile={setFileToDelete}
+        onAddWay={() => setAddingWay(true)}
+        addBlockedReason={
+          draftPlaceId || (name.trim() && point)
+            ? undefined
+            : t`Enter a name and a position first.`
+        }
+        leaveBlockedReason={ADD_WAY.copy.drawNeedsPlace}
+      />
+    ) : null,
   };
 
   return (
@@ -1050,6 +982,33 @@ function PlaceDialog({
         </form>
       </Dialog>
       {routeSlot?.dialog}
+      <ConfirmDialog
+        open={fileToDelete != null}
+        copy={fileToDelete && deleteFileConfirm(fileToDelete.filename)}
+        busy={deletingFile}
+        onConfirm={() => void handleDeleteFile()}
+        onClose={() => setFileToDelete(null)}
+      />
+      {!place && newPlaceWays && (
+        <AddWayDialog
+          open={open && addingWay}
+          placeId={draftPlaceId ?? ""}
+          resolvePlaceId={ensureLinkedPlaceId}
+          placeName={name.trim()}
+          routes={newPlaceWays.routes}
+          currentUserId={newPlaceWays.currentUserId}
+          media={media}
+          onClose={() => setAddingWay(false)}
+          onDrawRoute={() => {}}
+          // Leaving for the map would lose this form.
+          drawBlockedReason={ADD_WAY.copy.drawNeedsPlace}
+          onFilled={() => {
+            reloadDraftMedia();
+            newPlaceWays.onRoutesChanged();
+            newPlaceWays.onQuotaChanged();
+          }}
+        />
+      )}
 
       <DeleteCustomFieldDialog
         entity="place"

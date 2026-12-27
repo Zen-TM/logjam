@@ -229,8 +229,9 @@ infra/scripts/pin-release.sh "$REGISTRY/logjam-topo-worker:$SHA"
 - **The database.** Fix forward. For a disaster, restore the brain from its
   backups to a chosen time ([brain.md](brain.md), "Rewinding to a point in
   time"); data since that point is lost.
-- **Mobile.** An over-the-air update is rolled back by republishing the
-  previous update group on its channel (`eas update:republish`). An installed
+- **Mobile.** An over-the-air update is rolled back with `ota-rollback.yml`, which
+  republishes an earlier update on its channel or tells phones to run their
+  embedded bundle ([mobile-release.md](mobile-release.md)). An installed
   binary cannot be rolled back; ship a fix.
 - **Terraform.** Revert the PR, merge, apply. A destroyed stateful resource is
   not revertible; `prevent_destroy` on the brain's data volume and address, and

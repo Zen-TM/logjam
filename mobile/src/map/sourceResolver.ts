@@ -6,8 +6,17 @@
 // Policy (shared/DESIGN.md):
 //  - Full-coverage artifacts (topo overlays, imports): local-first ALWAYS once
 //    downloaded — connectivity flaps never remount a mid-place overlay.
-//  - Subset-coverage artifacts (basemap regions): remote online, local
-//    region(s) offline.
+//  - Subset-coverage artifacts (basemap regions): offline, the local region(s)
+//    alone. Online, the picked raster basemap's saved clips are always mounted
+//    (no probe is asked) UNDER its remote source, so a remote tile that loads is
+//    current and covers a possibly outdated download, and a tile that is
+//    missing or slow shows the download. While its server is down and another
+//    basemap stands in, the clips sit OVER that fallback (`resolveBasemap`).
+//    A vector basemap is never stacked on its own saves: its labels would draw
+//    twice. Ours is remote alone online. NSW's is one source or the other:
+//    the saved file while the view lies wholly inside up-to-date saves
+//    (`viewInSavedNsw`), so a weak signal or a down server leaves them drawn,
+//    and the service elsewhere.
 //  - OSM-family basemaps are online-only by policy; offline they resolve to
 //    "unavailable" and the picker greys them out.
 //
@@ -21,6 +30,7 @@ import {
   lonMid,
   lonOverlap,
   lonWidth,
+  NSW_STYLE,
   REGIONS,
   WORLD,
   wrapLon,
@@ -43,6 +53,8 @@ import {
   vectorIn,
   worldFillCredit,
 } from "@logjam/shared";
+
+import type { NswStore } from "../offline/nswStore";
 
 import {
   sharpenedArchiveAddress,
@@ -69,7 +81,18 @@ export type LogicalLayerRef =
    * Any other basemap ignores it. Required, so that a caller cannot leave the
    * vector map with no archive by leaving it out.
    */
-  | { kind: "basemap"; basemapId: BasemapId; region: Region | null }
+  | {
+      kind: "basemap";
+      basemapId: BasemapId;
+      region: Region | null;
+      /**
+       * Online, the basemap whose saved clips draw with this one's remote
+       * source: the user's pick. Differs from `basemapId` while the pick's
+       * server is down and `basemapId` stands in for it (`basemapToShow`); its
+       * clips then draw over the fallback. Omitted, `basemapId` itself.
+       */
+      clipsOf?: BasemapId;
+    }
   | {
       kind: "topo-overlay";
       jobId: string;
@@ -100,8 +123,12 @@ export type ResolvedTileSource =
       status: "ok";
       /** Stable identity — React key for the source component; change ⇔ remount. */
       key: string;
-      /** `raster-dem`: a terrarium DEM, which MapLibre draws itself. */
-      sourceType: "vector" | "raster" | "raster-dem";
+      /**
+       * `raster-dem`: a terrarium DEM, which MapLibre draws itself.
+       * `hosted-vector`: the NSW vector map, whose source and layers are part
+       * of the map's style (basemap/shellStyle.ts), so nothing mounts for it.
+       */
+      sourceType: "vector" | "raster" | "raster-dem" | "hosted-vector";
       url?: string;
       tiles?: string[];
       tileSize?: number;
@@ -121,6 +148,14 @@ export type ResolvedTileSource =
       fallbackOnly?: true;
       attribution?: string;
       origin: "remote" | "local";
+      /**
+       * Online only, on a saved clip of a raster basemap: `below` the remote
+       * source of the same basemap, or `above` the remote of the fallback that
+       * stands in for it. Offline there is no remote and it is left out.
+       */
+      placement?: "below" | "above";
+      /** A saved NSW vector map's areas: its one source has no `bounds`. */
+      savedBoxes?: [west: number, south: number, east: number, north: number][];
     }
   | {
       status: "unavailable";
@@ -194,10 +229,25 @@ export interface MapArtifact {
    * before it was kept.
    */
   archivePath?: string | null;
+  /**
+   * The upstream style a saved NSW vector map's tiles belong to (see
+   * `outOfDateSave`). Null on every other artifact.
+   */
+  styleVersion?: string | null;
 }
 
 export interface ResolveContext {
-  connectivity: "online" | "offline" | "forced-offline";
+  /**
+   * The one file the saved NSW vector map is drawn from, and the saves it holds
+   * (nswStore.ts). A save it does not hold is not saved ground here.
+   */
+  nswStore?: Pick<NswStore, "path" | "ids"> | null;
+  /**
+   * Online, draw the NSW vector map from that file: the view lies wholly inside
+   * up-to-date saves (`viewInSavedNsw`).
+   */
+  nswFromSave?: boolean;
+  connectivity: "online" | "offline";
   artifacts: MapArtifact[];
   /** e.g. TOPO_CDN_BASE_URL — protomaps archive + glyph/sprite host. */
   cdnBaseUrl: string;
@@ -246,6 +296,8 @@ function localArtifactSource(
   artifact: MapArtifact,
   logicalId: string,
   attribution?: string,
+  /** Online only: which side of the remote source the clip sits (`ResolvedTileSource.placement`). */
+  placement?: "below" | "above",
 ): ResolvedTileSource {
   const uri = localArtifactUri(artifact);
   const key = `${logicalId}:local:${hashKey(uri)}`;
@@ -273,6 +325,7 @@ function localArtifactSource(
       artifact.bbox[2] <= 180 && { bounds: artifact.bbox }),
     ...(attribution && { attribution }),
     origin: "local",
+    ...(placement && { placement }),
   };
 }
 
@@ -297,10 +350,27 @@ export function holdsBasemap(
   return archive !== null && artifact.archivePath === archive.archivePath;
 }
 
+/**
+ * A saved NSW vector map whose tiles were made for another style than the one
+ * bundled: its symbol numbers may mean other things now, so its card asks for
+ * an update and the offline map says so. Guard: `sourceResolver.test.ts`
+ * ("an out of date NSW save").
+ */
+export function outOfDateSave(
+  artifact: Pick<MapArtifact, "kind" | "logicalKey" | "styleVersion">,
+): boolean {
+  return (
+    artifact.kind === "basemap-region" &&
+    artifact.logicalKey === NSW_STYLE.sourceId &&
+    artifact.styleVersion !== NSW_STYLE.version
+  );
+}
+
 function resolveBasemap(
   basemapId: BasemapId,
   ctx: ResolveContext,
   region: Region | null,
+  clipsOf: BasemapId,
 ): ResolvedTileSource[] {
   const logicalId = `basemap:${basemapId}`;
   const online = ctx.connectivity === "online";
@@ -310,6 +380,34 @@ function resolveBasemap(
   const regions = ctx.artifacts
     .filter((a) => holdsBasemap(a, basemapId, region))
     .reverse();
+
+  /**
+   * Online, bottom to top: the saved clips of `clipsOf` then `remote` (the
+   * pick's own, so a tile that loads is current and covers an outdated
+   * download), or `remote` then the clips when another basemap stands in for
+   * a pick whose server is down. No probe is needed for the first: on poor
+   * reception the probe often passes while tiles do not. Never the vector
+   * map's clips (`protomaps`): stacked, its labels would draw twice. The side
+   * is `placement`, which MapScreen turns into a named band, not mount order.
+   * Guard: `sourceResolver.test.ts` ("saved clips and the remote source").
+   */
+  const withSavedClips = (remote: ResolvedTileSource): ResolvedTileSource[] => {
+    const entry = catalogEntry(clipsOf);
+    if (entry?.kind !== "raster") return [remote];
+    const placement = clipsOf === basemapId ? "below" : "above";
+    const clips = ctx.artifacts
+      .filter((a) => holdsBasemap(a, clipsOf, null))
+      .reverse()
+      .map((a) =>
+        localArtifactSource(
+          a,
+          `basemap:${clipsOf}`,
+          entry.attribution,
+          placement,
+        ),
+      );
+    return placement === "below" ? [...clips, remote] : [remote, ...clips];
+  };
 
   if (basemapId === "protomaps") {
     // Self-hosted vector basemap, read from the archive of the region the map
@@ -330,16 +428,14 @@ function resolveBasemap(
     }
     if (online) {
       const url = `pmtiles://${ctx.cdnBaseUrl}/${archive.archivePath}`;
-      return [
-        {
-          status: "ok",
-          key: `${logicalId}:remote:${hashKey(url)}`,
-          sourceType: "vector",
-          url,
-          attribution: protomapsEntry.attribution,
-          origin: "remote",
-        },
-      ];
+      return withSavedClips({
+        status: "ok",
+        key: `${logicalId}:remote:${hashKey(url)}`,
+        sourceType: "vector",
+        url,
+        attribution: protomapsEntry.attribution,
+        origin: "remote",
+      });
     }
     if (regions.length > 0) {
       return regions.map((r) =>
@@ -356,6 +452,40 @@ function resolveBasemap(
   }
 
   const entry = catalogEntry(basemapId);
+  // The NSW vector map: one source, never stacked (two stacks would label
+  // everything twice). The file of every saved area offline, and online inside
+  // them; otherwise the service.
+  if (entry?.kind === "hosted-vector") {
+    const base = {
+      status: "ok",
+      sourceType: "hosted-vector",
+      attribution: entry.attribution,
+    } as const;
+    const held = regions.filter((a) => ctx.nswStore?.ids.includes(a.id));
+    const saved = held.length > 0 ? ctx.nswStore!.path : null;
+    if (online && !(ctx.nswFromSave && saved)) {
+      return [{ ...base, key: `${logicalId}:remote`, origin: "remote" }];
+    }
+    if (!saved) {
+      return [
+        {
+          status: "unavailable",
+          key: logicalId,
+          reason: "offline-not-downloaded",
+        },
+      ];
+    }
+    const uri = `mbtiles://${saved}`;
+    return [
+      {
+        ...base,
+        key: `${logicalId}:local:${hashKey(uri)}`,
+        tiles: [uri],
+        savedBoxes: held.flatMap((a) => (a.bbox ? [a.bbox] : [])),
+        origin: "local",
+      },
+    ];
+  }
   if (entry?.kind !== "raster") {
     // Fail loudly — an unknown basemap id is a programming error, not a
     // degradable state. The one vector entry is drawn above.
@@ -364,21 +494,19 @@ function resolveBasemap(
 
   if (online) {
     const key = `${logicalId}:remote:${hashKey(entry.urlTemplate)}`;
-    return [
-      {
-        status: "ok",
-        key,
-        sourceType: "raster",
-        tiles: [entry.urlTemplate],
-        tileSize: RASTER_TILE_SIZE,
-        maxZoom: entry.displayMaxZoom,
-        attribution: entry.attribution,
-        origin: "remote",
-      },
-    ];
+    return withSavedClips({
+      status: "ok",
+      key,
+      sourceType: "raster",
+      tiles: [entry.urlTemplate],
+      tileSize: RASTER_TILE_SIZE,
+      maxZoom: entry.displayMaxZoom,
+      attribution: entry.attribution,
+      origin: "remote",
+    });
   }
 
-  // Offline / forced-offline.
+  // Offline.
   if (!entry.offlineCapable) {
     return [
       { status: "unavailable", key: logicalId, reason: "online-only-source" },
@@ -1150,7 +1278,12 @@ export function resolveMapSource(
 ): ResolvedTileSource[] {
   switch (ref.kind) {
     case "basemap":
-      return resolveBasemap(ref.basemapId, ctx, ref.region);
+      return resolveBasemap(
+        ref.basemapId,
+        ctx,
+        ref.region,
+        ref.clipsOf ?? ref.basemapId,
+      );
     case "topo-overlay":
       return resolveTopoOverlay(ref, ctx);
     case "terrain":

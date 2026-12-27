@@ -471,6 +471,8 @@ function PlacesPanel({
       copy: handOff("copy"),
       copyAndRemove: handOff("copyAndRemove"),
       remove: handOff("remove"),
+      report: handOff("report"),
+      blockOwner: handOff("blockOwner"),
       delete: () => setPendingDelete([place.id]),
     };
     const off = sharpenUnavailable(sharpenFor(placesBounds([place])));

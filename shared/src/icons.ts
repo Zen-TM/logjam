@@ -144,6 +144,8 @@ export const ICONS = {
   video: { web: "video", gps: "video" },
   attachment: { web: "paperclip", gps: "paperclip" },
   flag: { web: "flag", gps: "flag" },
+  report: { web: "octagon-alert", gps: "alert-octagon" }, // tell us about a person or what they shared
+  block: { web: "ban", gps: "slash" }, // stop a person seeing or reaching you
   device: { web: "hard-drive", gps: "hard-drive" }, // local storage
   phone: { web: "smartphone", gps: "smartphone" },
   typography: { web: "type", gps: "type" },

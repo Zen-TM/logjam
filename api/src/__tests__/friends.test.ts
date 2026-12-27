@@ -74,8 +74,8 @@ describe("friends routes (fake auth = alice)", () => {
       .post("/friends/request")
       .set(AUTH)
       .send({ addresseeId: NONEXISTENT_ID });
-    // The blocked pair is a throwaway user blocking alice; no API creates one,
-    // and rows of our own leave the seeded users and friendships alone.
+    // The blocked pair is a throwaway user blocking alice, and rows of our own
+    // leave the seeded users and friendships alone.
     const tag = randomUUID();
     const blocker = await prisma.user.create({
       data: {
@@ -84,12 +84,8 @@ describe("friends routes (fake auth = alice)", () => {
         email: `blocker-${tag}@example.invalid`,
       },
     });
-    await prisma.friendship.create({
-      data: {
-        requesterId: blocker.id,
-        addresseeId: ALICE_ID,
-        status: "blocked",
-      },
+    await prisma.userBlock.create({
+      data: { blockerId: blocker.id, blockedId: ALICE_ID },
     });
     try {
       const blocked = await request(API_URL)

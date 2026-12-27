@@ -13,6 +13,7 @@ describe("bulkDeleteConfirmBody", () => {
         onDeviceCount: 1,
         syncedCount: 0,
         onDeviceBytes: 684032,
+        placesLosingRoute: [],
       }),
     ).toBe(
       "It is deleted from this phone, freeing 668 KB. This can't be undone.",
@@ -25,6 +26,7 @@ describe("bulkDeleteConfirmBody", () => {
         onDeviceCount: 3,
         syncedCount: 0,
         onDeviceBytes: 0,
+        placesLosingRoute: [],
       }),
     ).toBe("They are deleted from this phone. This can't be undone.");
   });
@@ -35,6 +37,7 @@ describe("bulkDeleteConfirmBody", () => {
         onDeviceCount: 0,
         syncedCount: 4,
         onDeviceBytes: 0,
+        placesLosingRoute: [],
       }),
     ).toBe(
       "They are removed from your account and from any friends they're shared with. This can't be undone.",
@@ -47,6 +50,7 @@ describe("bulkDeleteConfirmBody", () => {
         onDeviceCount: 1,
         syncedCount: 4,
         onDeviceBytes: 684032,
+        placesLosingRoute: [],
       }),
     ).toBe(
       "4 of them are synced files and routes, removed from your account and from any friends they're shared with. The other one is deleted from this phone, freeing 668 KB. This can't be undone.",
@@ -59,6 +63,7 @@ describe("bulkDeleteConfirmBody", () => {
         onDeviceCount: 1,
         syncedCount: 1,
         onDeviceBytes: 0,
+        placesLosingRoute: [],
       }),
     ).toBe(
       "One of them is a synced file or route, removed from your account and from any friends they're shared with. The other one is deleted from this phone. This can't be undone.",
@@ -71,6 +76,7 @@ describe("bulkDeleteConfirmBody", () => {
         onDeviceCount: 2,
         syncedCount: 1,
         onDeviceBytes: 2097152,
+        placesLosingRoute: [],
       }),
     ).toBe(
       "One of them is a synced file or route, removed from your account and from any friends they're shared with. The other 2 are deleted from this phone, freeing 2 MB. This can't be undone.",
@@ -90,7 +96,7 @@ describe("bulkDeleteCounts", () => {
         { delete: { synced: false } }, // region
         {},
       ]),
-    ).toEqual({ syncedCount: 2, onDeviceCount: 1 });
+    ).toEqual({ syncedCount: 2, onDeviceCount: 1, placesLosingRoute: [] });
   });
 
   it("words a mixed selection as synced files and routes", () => {
@@ -99,9 +105,31 @@ describe("bulkDeleteCounts", () => {
         onDeviceCount: 1,
         syncedCount: 2,
         onDeviceBytes: 0,
+        placesLosingRoute: [],
       }),
     ).toBe(
       "2 of them are synced files and routes, removed from your account and from any friends they're shared with. The other one is deleted from this phone. This can't be undone.",
     );
+  });
+});
+
+describe("the places a bulk delete leaves without a route", () => {
+  const body = (...places: (string | undefined)[]) =>
+    bulkDeleteConfirmBody({
+      ...bulkDeleteCounts(
+        places.map((routeOf) => ({ delete: { synced: true, routeOf } })),
+      ),
+      onDeviceBytes: 0,
+    });
+
+  // Mutation: drop `placesLosingRoute` from the body, or count every item.
+  it("names one, counts more, and leaves the sentence out for none", () => {
+    expect(body("Ranon", undefined)).toMatch(
+      / This can't be undone\. Ranon will have no route\.$/,
+    );
+    expect(body("Ranon", undefined, "Claustral")).toMatch(
+      / 2 places will have no route\.$/,
+    );
+    expect(body(undefined)).not.toContain("no route");
   });
 });

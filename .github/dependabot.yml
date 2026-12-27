@@ -150,12 +150,6 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    # The Lambda runs nodejs22.x: its nodejs26.x successor is a public preview
-    # runtime, so @types/node stays on 22.
-    # Tracked in #229.
-    ignore:
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/infra/lambda/cognito-pre-signup"
@@ -169,10 +163,6 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    # Same runtime as cognito-email-sender: @types/node stays on 22 (#229).
-    ignore:
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "terraform"
     directory: "/infra/terraform/bootstrap"

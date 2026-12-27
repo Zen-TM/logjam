@@ -40,12 +40,12 @@ const API_CLIENT_USERS: Entry[] = [
   {
     file: "api/friends.ts",
     gate: "wrapper",
-    why: "its callers are the Friends screens, gated by the `friends` capability",
+    why: "its callers are the Friends screens, Privacy settings and the place options sheet, gated by the `friends` capability",
   },
   {
     file: "api/queries.ts",
     gate: "wrapper",
-    why: "the account query is enabled only when not a guest (AppShell `useApiQuery(…, !isGuest)`); notification calls sit behind the `inbox` capability, or come from the inbox refresh, which `shellTriggers` arms only once linked; `recordLanguage` is sent from AppShell only where `languageToSend` (capability `serverPrefs`) says so, which a guest never does",
+    why: "the account query is enabled only when not a guest (AppShell `useApiQuery(…, !isGuest)`); notification calls sit behind the `inbox` capability, or come from the inbox refresh, which `shellTriggers` arms only once linked; `recordLanguage` is sent from AppShell only where `languageToSend` (capability `serverPrefs`) says so, which a guest never does; `updateUsername` is called only from the linked Account screen (a guest gets GuestAccountScreen)",
   },
   {
     file: "api/shares.ts",
@@ -123,11 +123,6 @@ const API_CLIENT_USERS: Entry[] = [
     why: "`lidarOverlays`, checked in this file",
   },
   {
-    file: "screens/AccountScreen.tsx",
-    gate: "linked-only screen",
-    why: "the guest branch returns GuestAccountScreen before any call",
-  },
-  {
     file: "screens/settings/DisplaySettingsScreen.tsx",
     gate: "guest check",
     why: 'returns early when `accountState === "guest"`',
@@ -166,6 +161,11 @@ const API_CLIENT_USERS: Entry[] = [
     file: "sync/mediaUpload.ts",
     gate: "shell triggers",
     why: "the sync engine never starts for a guest (shellTriggers.test.ts)",
+  },
+  {
+    file: "tracks/rejectedFixes.ts",
+    gate: "shell triggers",
+    why: "runs in the sync cycle (`sendRejectedFixes`), which never starts for a guest",
   },
   {
     file: "tracks/trackClimb.ts",

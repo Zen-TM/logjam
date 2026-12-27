@@ -80,7 +80,7 @@ describe("US English", () => {
       "Color terrain based on how steep it is.",
     );
     expect(signIn.signInIntro()).toBe(
-      "Your private map and trips for canyoneering in New South Wales.",
+      "Your private map and logbook for off-track trips in New South Wales.",
     );
     expect(status.placeSummary({ fieldValues: { num_abseils: 3 } })).toBe(
       "3 rappels",
@@ -105,7 +105,7 @@ describe("US English", () => {
       "Colour terrain based on how steep it is.",
     );
     expect(signIn.signInIntro()).toBe(
-      "Your private map and trips for canyoning in New South Wales.",
+      "Your private map and logbook for off-track trips in New South Wales.",
     );
     expect(status.placeSummary({ fieldValues: { num_abseils: 3 } })).toBe(
       "3 abseils",

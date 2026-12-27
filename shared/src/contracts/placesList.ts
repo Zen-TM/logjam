@@ -10,6 +10,7 @@ import { placeSortLabel } from "../placeFilterOptions.js";
 import type { PlaceSortKey } from "../placeFilter.js";
 import type { ClientOnly, ContractPlatform, ScreenContract } from "./types.js";
 import { plural, t } from "../i18n.js";
+import { WAY_IMPORT } from "./ways.js";
 
 export const PLACES_LIST = {
   id: "places.list",
@@ -46,11 +47,11 @@ export const PLACES_LIST = {
     loading: t`Loading your places…`,
 
     firstRunTitle: t`No places yet`,
-    // The first-run body names the ways in, and they differ: Logjam Web
-    // imports, Logjam GPS does not, and a guest's places never sync.
+    // The first-run body names the ways in, and they differ: Logjam Web also
+    // imports CSV and RopeWiki, and a guest's places stay on the phone.
     firstRunBodyWeb: t`Add a place on the map, or bring your list in from a file or RopeWiki. Places you add here reach Logjam GPS for offline use.`,
-    firstRunBodyGps: t`Add places, or import your list on Logjam Web. Once synced, they work offline.`,
-    firstRunBodyGuest: t`Add places to start. Everything is saved on this phone and works offline.`,
+    firstRunBodyGps: t`Add places, or import them from a GPX, KML or GeoJSON file. Once synced, they work offline.`,
+    firstRunBodyGuest: t`Add places, or import them from a GPX, KML or GeoJSON file. Everything is saved on this phone and works offline.`,
     filteredTitle: t`No places match`,
     filteredBody: t`Nothing matches your search and filters. Clear them to see the rest.`,
   },
@@ -58,28 +59,23 @@ export const PLACES_LIST = {
 
 /**
  * The ways to add a place, in menu order. Logjam Web draws a menu; Logjam GPS
- * has one way in, so it draws that entry as a button (a step that asks
- * nothing is skipped).
+ * has two ways in, so it draws each as its own button.
  */
 export const PLACES_ADD = {
   id: "places.list.add",
   title: t`Add`,
   sections: [
     { key: "add" },
-    {
-      key: "importFile",
-      on: "web",
-      reason: t`Importing a spreadsheet is desk work: the file is on a computer. Logjam GPS's first-run empty state sends the user to Logjam Web.`,
-    },
+    { key: "importFile" },
     {
       key: "importRopewiki",
       on: "web",
-      reason: t`Importing a spreadsheet is desk work: the file is on a computer. Logjam GPS's first-run empty state sends the user to Logjam Web.`,
+      reason: t`Loading RopeWiki is a one-off set-up of the account, and sync brings its places to Logjam GPS.`,
     },
   ],
   copy: {
     add: t`Add a place`,
-    importFile: t`Import from CSV`,
+    importFile: WAY_IMPORT.file,
     importRopewiki: t`Import from RopeWiki`,
     importingRopewiki: t`Importing from RopeWiki…`,
     menu: t`Add places`,
@@ -117,7 +113,7 @@ export const PLACES_ONBOARDING = [
   {
     id: "welcomeDialog",
     on: "web",
-    reason: t`Loading RopeWiki and importing files is desk work, like the imports in the Add menu. Logjam GPS's first-run empty state sends the user to Logjam Web for it.`,
+    reason: t`It sets up a new account, which starts on Logjam Web. Logjam GPS's first-run empty state offers the same two ways in.`,
   },
 ] as const satisfies readonly ClientOnly[];
 

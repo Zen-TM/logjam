@@ -17,9 +17,9 @@
     "@cantoo/pdf-lib": "^2.11.1",
     "@mapbox/vector-tile": "^3.0.0",
     "fast-xml-parser": "^5.12.1",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "luxon": "^3.7.2",
-    "marked": "^18.4.0",
+    "marked": "^18.4.2",
     "pbf": "^5.2.1",
     "pmtiles": "^4.5.0",
     "proj4": "^2.23.0"
@@ -27,12 +27,12 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/luxon": "^3.7.6",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/proj4": "^2.19.0",
-    "eslint": "^10.16.0",
-    "globals": "^17.14.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "typescript": "^5.8.3",
-    "typescript-eslint": "^8.74.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
   },
   "overrides": {

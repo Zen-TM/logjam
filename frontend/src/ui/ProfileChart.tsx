@@ -12,14 +12,19 @@
 // `speedSeries` in `@logjam/shared`): the chart only places them and hands
 // them back to `formatX` and `formatValue` to be read out.
 import { useEffect, useRef, useState } from "react";
-import { profileSpan, type ProfileSeries, t } from "@logjam/shared";
+import {
+  nearestPlotPoint,
+  PROFILE_CHART,
+  profilePlot,
+  type ProfilePlotPoint,
+  type ProfileSeries,
+  t,
+} from "@logjam/shared";
 import classes from "./ProfileChart.module.css";
 
-/** Viewbox units. The SVG scales to its container; these only set the aspect. */
+/** Viewbox units across. The SVG stretches to its container's width; its
+ *  height is `PROFILE_CHART.height` px. */
 const WIDTH = 300;
-const HEIGHT = 90;
-/** Room under the plot, so the axis line isn't flush with the panel below. */
-const AXIS_HEIGHT = 14;
 /** Past this fraction of the width the readout flips to the left of its dot,
  *  or it would run off the panel. */
 const LABEL_FLIP_AT = 0.6;
@@ -39,15 +44,6 @@ type ProfileChartProps = {
   onHoverPointChange?: (index: number | null) => void;
 };
 
-type PlotPoint = {
-  x: number;
-  y: number;
-  index: number;
-  /** The series' own x and value, for the readout. */
-  at: number;
-  value: number;
-};
-
 export function ProfileChart({
   series,
   formatValue,
@@ -56,7 +52,7 @@ export function ProfileChart({
   color,
   onHoverPointChange,
 }: ProfileChartProps): React.JSX.Element | null {
-  const [hovered, setHovered] = useState<PlotPoint | null>(null);
+  const [hovered, setHovered] = useState<ProfilePlotPoint | null>(null);
 
   // A pointer emits moves far faster than the screen redraws, and each one
   // costs a scan of the samples, a re-render of this panel AND a GeoJSON write
@@ -76,35 +72,14 @@ export function ProfileChart({
     [],
   );
 
-  const { points, min, max } = series;
-  const known: PlotPoint[] = [];
-  const startX = points[0]?.x ?? 0;
-  const totalX = (points[points.length - 1]?.x ?? 0) - startX;
-  // A flat line would divide by zero; give it a nominal band so the line
-  // lands mid-plot rather than at an edge.
-  const span = profileSpan(min ?? 0, max ?? 0);
-  const plotHeight = HEIGHT - AXIS_HEIGHT;
-  points.forEach((point, index) => {
-    if (point.value == null || min == null) return;
-    known.push({
-      x: totalX === 0 ? 0 : ((point.x - startX) / totalX) * WIDTH,
-      y: plotHeight - ((point.value - min) / span) * (plotHeight - 4) - 2,
-      index,
-      at: point.x,
-      value: point.value,
-    });
-  });
-
+  const plot = profilePlot(series, WIDTH);
   // Two known values is the minimum that makes a line; below that there is
   // nothing to plot and the figures around the chart already say so.
-  if (known.length < 2 || min == null || max == null) return null;
+  if (!plot || series.min == null || series.max == null) return null;
+  const { points: known, line, area, plotHeight } = plot;
+  const { min, max } = series;
 
-  const line = known
-    .map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)
-    .join(" ");
-  const area = `M0,${plotHeight} L${line.replace(/ /g, " L")} L${WIDTH},${plotHeight} Z`;
-
-  const hover = (point: PlotPoint | null) => {
+  const hover = (point: ProfilePlotPoint | null) => {
     setHovered(point);
     onHoverPointChange?.(point?.index ?? null);
   };
@@ -115,12 +90,7 @@ export function ProfileChart({
     if (frame.current !== null) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = null;
-      const x = pendingX.current;
-      let nearest = known[0]!;
-      for (const point of known) {
-        if (Math.abs(point.x - x) < Math.abs(nearest.x - x)) nearest = point;
-      }
-      hover(nearest);
+      hover(nearestPlotPoint(known, pendingX.current));
     });
   };
 
@@ -138,7 +108,8 @@ export function ProfileChart({
     <div className={classes.root}>
       <svg
         className={classes.chart}
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        viewBox={`0 0 ${WIDTH} ${PROFILE_CHART.height}`}
+        height={PROFILE_CHART.height}
         preserveAspectRatio="none"
         role="img"
         // A pull down here scrolls the panel (touch-action: pan-y); the sheet must
@@ -148,12 +119,12 @@ export function ProfileChart({
         onPointerMove={handleMove}
         onPointerLeave={handleLeave}
       >
-        <path d={area} fill={color} className={classes.area} />
+        <path d={area} fill={color} fillOpacity={PROFILE_CHART.areaOpacity} />
         <polyline
           points={line}
           fill="none"
           stroke={color}
-          strokeWidth={2}
+          strokeWidth={PROFILE_CHART.strokeWidth}
           // preserveAspectRatio="none" stretches the viewBox, which would
           // stretch the stroke with it; this keeps it 2px on screen.
           vectorEffect="non-scaling-stroke"
@@ -165,6 +136,7 @@ export function ProfileChart({
           x2={WIDTH}
           y2={plotHeight}
           className={classes.axis}
+          strokeOpacity={PROFILE_CHART.axisOpacity}
           vectorEffect="non-scaling-stroke"
         />
         {hovered && (
@@ -180,8 +152,8 @@ export function ProfileChart({
       </svg>
       {/* Dot and readout are HTML, not SVG: preserveAspectRatio="none" stretches
           the viewBox horizontally, which would leave a circle elliptical and the
-          text squashed. The chart's height is fixed in CSS at HEIGHT px, so a
-          viewBox y maps straight to a pixel offset. */}
+          text squashed. The chart is PROFILE_CHART.height px tall, so a viewBox y
+          maps straight to a pixel offset. */}
       {hovered && (
         <div
           className={`${classes.marker} ${hovered.x > WIDTH * LABEL_FLIP_AT ? classes.markerFlipped : ""}`}

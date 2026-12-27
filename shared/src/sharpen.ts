@@ -255,9 +255,7 @@ export function demSourcesFor(
 
 /** Where a terrain tile comes from: the statewide archive, an area's, or none. */
 export type TerrainTileAnswer<A extends RoutedTerrain = SharpenedArea> =
-  | "statewide"
-  | "absent"
-  | A;
+  "statewide" | "absent" | A;
 
 const holds = (
   range: readonly [number, number, number, number],

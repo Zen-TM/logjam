@@ -77,6 +77,8 @@ export const SENSITIVE_KEYS = new Set([
   "name",
   "altnames",
   "notes",
+  // A report's free-text note about a place or a person (POST /reports).
+  "note",
   "gaugeid",
   // Generic free-text keys: a place, trip or media caption can reach a payload
   // under any of these. Tracing is off, so no span `description` is lost.

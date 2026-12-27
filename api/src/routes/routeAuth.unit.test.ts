@@ -62,6 +62,8 @@ const OPEN_ROUTES: Record<string, string> = {
     "a build too old to authenticate must still be told it is stale; server constants only",
   "GET /meta/min-mobile-version":
     "the same stale-build answer, as a bare version",
+  "GET /ota/manifest":
+    "a phone checks for an update before it signs in; a signed update description with no user data, relayed unsigned by us",
   "GET /users/username-available":
     "the sign-up form asks before an account exists; a yes or no, with its own limiter",
 };

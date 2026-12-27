@@ -1,0 +1,634 @@
+{
+  "DLSArea/IntertidalFlat/0": {
+    "x": 0,
+    "y": 0,
+    "width": 152,
+    "height": 160,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSArea/Swamp-Dry": {
+    "x": 152,
+    "y": 0,
+    "width": 126,
+    "height": 126,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSArea/Swamp-Wet": {
+    "x": 278,
+    "y": 0,
+    "width": 126,
+    "height": 126,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSArea/CliffArea": {
+    "x": 404,
+    "y": 0,
+    "width": 132,
+    "height": 122,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSArea/Sand": {
+    "x": 536,
+    "y": 0,
+    "width": 132,
+    "height": 122,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSArea/Rock-Awash": {
+    "x": 0,
+    "y": 160,
+    "width": 132,
+    "height": 122,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSArea/Rock-Inland": {
+    "x": 132,
+    "y": 160,
+    "width": 132,
+    "height": 122,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSArea/Reef": {
+    "x": 264,
+    "y": 160,
+    "width": 132,
+    "height": 122,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSArea/Mangrove": {
+    "x": 396,
+    "y": 160,
+    "width": 114,
+    "height": 96,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "TransportFacilityPoint/Airport": {
+    "x": 510,
+    "y": 160,
+    "width": 44,
+    "height": 44,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/Tower,WindGenerator": {
+    "x": 554,
+    "y": 160,
+    "width": 46,
+    "height": 44,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/Tower,Chimney": {
+    "x": 554,
+    "y": 160,
+    "width": 46,
+    "height": 44,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/Tower,Intake": {
+    "x": 554,
+    "y": 160,
+    "width": 46,
+    "height": 44,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/Tower,Observation": {
+    "x": 554,
+    "y": 160,
+    "width": 46,
+    "height": 44,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/Tower,Communication": {
+    "x": 554,
+    "y": 160,
+    "width": 46,
+    "height": 44,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/Tower,Undefined": {
+    "x": 554,
+    "y": 160,
+    "width": 46,
+    "height": 44,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "AncillaryHydroPoint/Lock": {
+    "x": 600,
+    "y": 160,
+    "width": 36,
+    "height": 44,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "AncillaryHydroPoint/Regulator": {
+    "x": 0,
+    "y": 282,
+    "width": 42,
+    "height": 42,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/CommunityFacility,PoliceStation": {
+    "x": 42,
+    "y": 282,
+    "width": 40,
+    "height": 40,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "AncillaryHydroPoint/Barrier": {
+    "x": 82,
+    "y": 282,
+    "width": 16,
+    "height": 40,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/GeneralRecreationPoint,Monument": {
+    "x": 98,
+    "y": 282,
+    "width": 32,
+    "height": 40,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "AncillaryHydroPoint/Rapids": {
+    "x": 130,
+    "y": 282,
+    "width": 22,
+    "height": 40,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/RecreationFacility,CaravanPark": {
+    "x": 152,
+    "y": 282,
+    "width": 38,
+    "height": 38,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/CommunityFacility,SES_Facility": {
+    "x": 190,
+    "y": 282,
+    "width": 38,
+    "height": 38,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/CommunityFacility,Ambulance": {
+    "x": 228,
+    "y": 282,
+    "width": 38,
+    "height": 38,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/CommunityFacility,FireStation-Urban": {
+    "x": 266,
+    "y": 282,
+    "width": 38,
+    "height": 38,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/CommunityFacility,FireStation-Bush": {
+    "x": 304,
+    "y": 282,
+    "width": 38,
+    "height": 38,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSPoint/Pinnacle": {
+    "x": 342,
+    "y": 282,
+    "width": 46,
+    "height": 38,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/Beacon,Lighthouse": {
+    "x": 388,
+    "y": 282,
+    "width": 36,
+    "height": 36,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/Beacon,Undefined": {
+    "x": 424,
+    "y": 282,
+    "width": 36,
+    "height": 36,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/GeneralRecreationPoint,CampingGround": {
+    "x": 460,
+    "y": 282,
+    "width": 36,
+    "height": 36,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/CommunityFacility,TouristInformationCentre": {
+    "x": 496,
+    "y": 282,
+    "width": 36,
+    "height": 36,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "TrafficControlDevice/Gate": {
+    "x": 532,
+    "y": 282,
+    "width": 50,
+    "height": 36,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/GeneralRecreationPoint,GolfCourse": {
+    "x": 582,
+    "y": 282,
+    "width": 36,
+    "height": 36,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/GeneralRecreationPoint,ShipWreck": {
+    "x": 618,
+    "y": 282,
+    "width": 46,
+    "height": 36,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/GeneralRecreationPoint,HistoricSite": {
+    "x": 0,
+    "y": 324,
+    "width": 20,
+    "height": 32,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "TrafficControlDevice/CattleGrid": {
+    "x": 20,
+    "y": 324,
+    "width": 98,
+    "height": 32,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/GeneralRecreationPoint,Lookout": {
+    "x": 118,
+    "y": 324,
+    "width": 32,
+    "height": 32,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "Railway Tunnel/Operational/0": {
+    "x": 150,
+    "y": 324,
+    "width": 26,
+    "height": 32,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "Railway Tunnel/UnderConstruction/0": {
+    "x": 150,
+    "y": 324,
+    "width": 26,
+    "height": 32,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "Railway Tunnel/Disused/0": {
+    "x": 176,
+    "y": 324,
+    "width": 26,
+    "height": 32,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "Railway Tunnel/Dismantled/0": {
+    "x": 176,
+    "y": 324,
+    "width": 26,
+    "height": 32,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSPoint/Cave": {
+    "x": 202,
+    "y": 324,
+    "width": 28,
+    "height": 32,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/MedicalFacility,GeneralHospital": {
+    "x": 230,
+    "y": 324,
+    "width": 32,
+    "height": 32,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "AncillaryHydroPoint/Waterfall": {
+    "x": 262,
+    "y": 324,
+    "width": 18,
+    "height": 32,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/GeneralIndustryPoint,WindPump": {
+    "x": 280,
+    "y": 324,
+    "width": 22,
+    "height": 30,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "TrafficControlDevice/Gate_1": {
+    "x": 302,
+    "y": 324,
+    "width": 38,
+    "height": 30,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSPoint/Rock-Inland": {
+    "x": 340,
+    "y": 324,
+    "width": 32,
+    "height": 30,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSPoint/Rock-Awash": {
+    "x": 340,
+    "y": 324,
+    "width": 32,
+    "height": 30,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/GeneralIndustryPoint,Mine-Underground": {
+    "x": 372,
+    "y": 324,
+    "width": 30,
+    "height": 26,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "TrafficControlDevice/CattleGrid_1": {
+    "x": 402,
+    "y": 324,
+    "width": 56,
+    "height": 24,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "FuzzyExtentPoint/MountainLike": {
+    "x": 458,
+    "y": 324,
+    "width": 22,
+    "height": 22,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "AncillaryHydroPoint/Spring": {
+    "x": 480,
+    "y": 324,
+    "width": 32,
+    "height": 22,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/GeneralRecreationPoint,PicnicArea": {
+    "x": 512,
+    "y": 324,
+    "width": 38,
+    "height": 20,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "HydroPoint/AncillaryHydro": {
+    "x": 550,
+    "y": 324,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "HydroPoint/WaterbodyPoint": {
+    "x": 550,
+    "y": 324,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/IndustryFacility,Homestead": {
+    "x": 566,
+    "y": 324,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/CommunityFacility,SES_Facility_1": {
+    "x": 582,
+    "y": 324,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/CommunityFacility,FireStation-Bush_1": {
+    "x": 582,
+    "y": 324,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/CommunityFacility,Ambulance_1": {
+    "x": 582,
+    "y": 324,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/CommunityFacility,FireStation-Urban_1": {
+    "x": 582,
+    "y": 324,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "BuildingComplexPoint/CommunityFacility,PoliceStation_1": {
+    "x": 582,
+    "y": 324,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "PointOfInterest - symbols/Shopping Centre": {
+    "x": 598,
+    "y": 324,
+    "width": 14,
+    "height": 14,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "PointOfInterest - symbols/Museum": {
+    "x": 598,
+    "y": 324,
+    "width": 14,
+    "height": 14,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/Building,Dwelling": {
+    "x": 598,
+    "y": 324,
+    "width": 14,
+    "height": 14,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "PointOfInterest - symbols/Combined Primary-High School; High School; Primary School; TAFE College; University": {
+    "x": 598,
+    "y": 324,
+    "width": 14,
+    "height": 14,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "PointOfInterest - symbols/Zoo": {
+    "x": 598,
+    "y": 324,
+    "width": 14,
+    "height": 14,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "GeneralCulturalPoint/Building,Undefined": {
+    "x": 612,
+    "y": 324,
+    "width": 12,
+    "height": 12,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSArea/LandSubjectToInundation/0": {
+    "x": 624,
+    "y": 324,
+    "width": 18,
+    "height": 8,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "Railway Bridge/Operational/0": {
+    "x": 642,
+    "y": 324,
+    "width": 20,
+    "height": 6,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "Railway/Disused/0": {
+    "x": 0,
+    "y": 356,
+    "width": 20,
+    "height": 6,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "Railway/Operational/0": {
+    "x": 20,
+    "y": 356,
+    "width": 20,
+    "height": 6,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "Railway/UnderConstruction/0": {
+    "x": 20,
+    "y": 356,
+    "width": 20,
+    "height": 6,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "Railway Bridge/Disused/0": {
+    "x": 40,
+    "y": 356,
+    "width": 20,
+    "height": 6,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSLine/Levee/0": {
+    "x": 60,
+    "y": 356,
+    "width": 14,
+    "height": 6,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "Railway Bridge/Dismantled/0": {
+    "x": 74,
+    "y": 356,
+    "width": 14,
+    "height": 6,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "Railway/Dismantled/0": {
+    "x": 74,
+    "y": 356,
+    "width": 14,
+    "height": 6,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSLine/ExcavationFace/0": {
+    "x": 88,
+    "y": 356,
+    "width": 12,
+    "height": 6,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "DLSLine/CliffTop/0": {
+    "x": 88,
+    "y": 356,
+    "width": 12,
+    "height": 6,
+    "pixelRatio": 2,
+    "sdf": false
+  }
+}

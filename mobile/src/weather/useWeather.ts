@@ -21,13 +21,11 @@ import {
 import { refreshRain } from "../gauges/gaugeFeed";
 import { readCachedRain } from "../gauges/gaugeStorage";
 import { useConnectivity } from "../map/connectivity";
-import { isOfflineOnly } from "../offline/offlineOnlyMode";
 import {
   cacheForecast,
   readCachedForecast,
   weatherEpoch,
 } from "./weatherStorage";
-import { mayFetch } from "./weatherState";
 import { readWeatherModel, writeWeatherModel } from "./weatherModelPreference";
 
 export type WeatherStatus = "idle" | "loading" | "failed";
@@ -35,7 +33,7 @@ export type WeatherStatus = "idle" | "loading" | "failed";
 export type Weather = {
   forecast: WeatherForecast | null;
   status: WeatherStatus;
-  /** Online, and not in "Simulating offline mode". */
+  /** Whether Logjam GPS is online. */
   canFetch: boolean;
   /** When the forecast was last read or fetched: what its age counts from. */
   now: number;
@@ -58,9 +56,8 @@ type Held = {
 export function useWeather(
   point: { latitude: number; longitude: number },
   elevationM: number | null,
-  allowNetwork: boolean,
 ): Weather {
-  const canFetch = useConnectivity(!allowNetwork) === "online";
+  const canFetch = useConnectivity() === "online";
   const [model, setModel] = useState(readWeatherModel);
   const cell = useMemo(
     () => weatherCell(point, elevationM, model),
@@ -124,7 +121,7 @@ export function useWeather(
   const fetchCell = useCallback(
     (target: WeatherCell) => {
       const key = weatherCellKey(target);
-      if (!mayFetch({ canFetch, offlineOnlyNow: isOfflineOnly() })) return;
+      if (!canFetch) return;
       const epoch = weatherEpoch();
       inFlight.current?.abort();
       const controller = new AbortController();

@@ -56,8 +56,7 @@ owns the "is this run over?" answer Saved's cards read: a job paused by `user` o
 `provider-backoff` is *settled* (nothing auto-resumes those, by design) even
 though it is not *finished*, so a card never reports work that will never move.
 
-**The offline map is drawn to its own edges.** With "Offline maps only" on (or
-no signal), the offline mask (its module is gone; `src/map/savedEdges.ts` replaced
+**The offline map is drawn to its own edges.** With no signal (updated 2026-12-14), the offline mask (its module is gone; `src/map/savedEdges.ts` replaced
 it, updated 2026-12-05) fills everywhere outside the downloaded
 regions with the page colour, mounted directly above the basemap band. Two
 things are load-bearing there: the mask is a MultiPolygon of the COMPLEMENT as
@@ -106,8 +105,33 @@ the API path never could.
   pyramid where the world declares an archive of its own", "saves the public
   Terrarium tiles, and no world clip, while the world declares nothing").
   Everything else above stands.
+- **Update 2026-12-24: the NSW vector map (`nsw-base`) is saved as a tile
+  pyramid too**, from Spatial Services' vector tiles under the same envelope.
+  It is always saved from z8 to z16, whatever the detail rail says, since only
+  its z16 tiles hold walking tracks. The service prunes its pyramid, so the
+  save reads its tile index once and asks only for tiles the index has
+  (`shared/src/nswTiles.ts`). A tile it lacks at z15 or shallower is cut from
+  the nearest ancestor and stored; one it lacks at z16 is stored as a row with
+  no bytes. With the index unreadable the save stops and can be resumed: a
+  missing tile may answer 204, which would be kept as a hole. Each save records the upstream style its symbol
+  numbers belong to, and one made for another style asks to be updated. Offline
+  every saved area is drawn from one file (`offline/nswStore.ts`), copied from
+  them when there are two or more: the style has some 400 layers, too many to
+  mount once per area. The copy is a large write like any other: with no room
+  for it the newest save is drawn alone, and only what the file holds counts as
+  saved ground (`nswStore.test.ts`). That file is also drawn online while the view lies
+  wholly inside up-to-date saves (`viewInSavedNsw`): the service and the file
+  cannot be stacked as a raster's are (the labels would draw twice), so a weak
+  signal or a down server would otherwise leave saved ground blank. Guards:
+  `coveredByOfflineMaps.test.ts` ("viewInSavedNsw"), `mapRegionEstimate.test.ts` ("saves the NSW
+  vector map to z16 whatever the detail"), `regionTilePlanning.test.ts` ("reads
+  a vector tile: protobuf, or nothing there"), `regionTileDownload.test.ts`
+  ("asks only for the tiles the index has, and cuts the rest from them"),
+  `sourceResolver.test.ts` ("an out of date NSW save is one made for another
+  style"). Everything else above stands.
 
-**Size estimates are measured, not guessed.** Each downloadable raster's entry in
+**Size estimates are measured, not guessed.** Each downloadable provider map's entry
+(updated 2026-12-24) in
 `shared/src/geoPdfBaseLayers.ts` holds its per-zoom tile sizes (`tileBytes`), and
 `shared/src/mapRegionEstimate.ts` prices a save from them, calibrated by
 `shared/scripts/calibrate-basemap-tile-sizes.mjs` (bush AND town samples — a

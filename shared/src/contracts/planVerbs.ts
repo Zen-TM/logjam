@@ -9,6 +9,7 @@ import type { IconIdea } from "../icons.js";
 import type { TripPlanRole } from "../tripPlans.js";
 import type { ConfirmCopy } from "./confirm.js";
 import type { ContractPlatform } from "./types.js";
+import { planDocumentKind } from "../planFiles.js";
 import { plural, t } from "../i18n.js";
 
 type PlanVerbDeclaration = {
@@ -98,9 +99,9 @@ export const PLAN_ADD_VERBS = [
     label: t`Add a write-up section`,
     roles: WRITERS,
   },
-  // The five below are the one "Add a place or way" button's menu
-  // (`PLAN_ITEM_ADD`). The first two copy one of the caller's own things; the
-  // rest make the item in the plan, never in the caller's account.
+  // The six below are the one `PLAN_ITEM_ADD` button's menu. The first two copy
+  // one of the caller's own things; the rest make the item in the plan, never
+  // in the caller's account.
   {
     id: "copyPlace",
     icon: "place",
@@ -117,6 +118,7 @@ export const PLAN_ADD_VERBS = [
   },
   { id: "route", icon: "route", label: t`Draw a route`, roles: ANY },
   { id: "import", icon: "importedFile", label: t`Import a way`, roles: ANY },
+  { id: "file", icon: "attachment", label: t`Add photos or PDFs`, roles: ANY },
   {
     id: "form",
     icon: "form",
@@ -126,8 +128,8 @@ export const PLAN_ADD_VERBS = [
   { id: "invite", icon: "addFriend", label: t`Invite people`, roles: LEADERS },
 ] as const satisfies readonly PlanVerbDeclaration[];
 
-/** The add verbs that put a place or way in the plan, in order: the menu under
- *  the Map view's one "Add a place or way" button on both clients, which draw
+/** The add verbs that put a place, way or file in the plan, in order: the menu
+ *  under the Map view's one `PLAN_ITEM_ADD` button on both clients, which draw
  *  them from `PLAN_ADD_VERBS`. */
 export const PLAN_ITEM_ADD_VERBS = [
   "copyPlace",
@@ -135,13 +137,14 @@ export const PLAN_ITEM_ADD_VERBS = [
   "newPlace",
   "route",
   "import",
+  "file",
 ] as const satisfies readonly PlanAddVerbId[];
 
 export type PlanItemAddVerbId = (typeof PLAN_ITEM_ADD_VERBS)[number];
 
 /** That button: the Map view's one add, for an empty view and a list's end. */
 export const PLAN_ITEM_ADD = {
-  label: t`Add a place or way`,
+  label: t`Add a place, way or file`,
   icon: "add",
 } as const satisfies { label: string; icon: IconIdea };
 
@@ -320,7 +323,7 @@ export function planCountsLabel(
 
 export function planDeleteConfirm(
   name: string,
-  counts: { places: number; ways: number },
+  counts: { places: number; ways: number; files?: number },
 ): ConfirmCopy {
   const things = planCountsLabel(counts);
   return {
@@ -343,7 +346,7 @@ export function planLeaveConfirm(name: string): ConfirmCopy {
 
 /** The leave dialog's box, priced: what deleting what the caller added frees. */
 export function planLeaveDeleteAddedLabel(
-  counts: { places: number; ways: number },
+  counts: { places: number; ways: number; files?: number },
   size?: string,
 ): string {
   return t`Also delete what I added (${planCountsLabel(counts, size)})`;
@@ -460,19 +463,21 @@ export type PlanItemVerbId = (typeof PLAN_ITEM_VERBS)[number]["id"];
 
 /**
  * The verbs a caller has on one plan item: Download on a file, and Save a
- * copy on what someone else added (you have your own original); Edit and Delete on what they added, or on anything for a
+ * copy on what someone else added (you have your own original), bar a photo or
+ * PDF, which no account holds and the API refuses; Edit and Delete on what they added, or on anything for a
  * leader or an editor, as planAccess.ts's `canChangeItem` allows.
  */
 export function planItemVerbs(
   callerRole: TripPlanRole,
-  item: { kind: string; mine: boolean },
+  item: { kind: string; mine: boolean; mediaType?: string },
   state: { archived: boolean },
 ): PlanVerb<PlanItemVerbId>[] {
   const changes = callerRole !== "member" || item.mine;
   const file = item.kind === "media";
+  const copies = !item.mine && !planDocumentKind(item.mediaType ?? "");
   return planVerbsFor(PLAN_ITEM_VERBS, "web", callerRole, state).filter(
     (verb) =>
-      verb.id === "download" ? file : verb.id === "save" ? !item.mine : changes,
+      verb.id === "download" ? file : verb.id === "save" ? copies : changes,
   );
 }
 

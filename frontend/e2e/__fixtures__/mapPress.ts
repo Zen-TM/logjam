@@ -88,9 +88,11 @@ export async function bring(
             ).length === 0
           );
         };
-        const all = found.flatMap(
-          (f: MapGeoJSONFeature) =>
-            (f.geometry as GeoJSON.LineString).coordinates,
+        // A recording with a gap in it is drawn in several parts.
+        const all = found.flatMap((f: MapGeoJSONFeature) =>
+          f.geometry.type === "MultiLineString"
+            ? f.geometry.coordinates.flat()
+            : (f.geometry as GeoJSON.LineString).coordinates,
         );
         const middle = all[Math.floor(all.length / 2)];
         return (all.find(clear) ?? middle) as [number, number];

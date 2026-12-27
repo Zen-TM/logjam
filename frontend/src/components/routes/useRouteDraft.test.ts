@@ -6,6 +6,7 @@ import { useRouteDraft } from "./useRouteDraft";
 const A: RoutePoint = [150.3, -33.7];
 const B: RoutePoint = [150.31, -33.71];
 const MID: RoutePoint = [150.305, -33.705];
+const MID2: RoutePoint = [150.308, -33.708];
 
 describe("useRouteDraft undo", () => {
   // Mutation: push history in `commit` without going through `withUndoStep`.
@@ -23,8 +24,8 @@ describe("useRouteDraft undo", () => {
     const { result } = renderHook(() => useRouteDraft());
     act(() => result.current.addAnchor(A));
     act(() => result.current.addAnchor(B));
-    act(() => result.current.applySnap(A, B, [MID]));
-    expect(result.current.points).toEqual([A, MID, B]);
+    act(() => result.current.applySnap(A, B, [MID, MID2]));
+    expect(result.current.points).toEqual([MID, MID2]);
     act(() => result.current.undo());
     expect(result.current.points).toEqual([A]);
   });
