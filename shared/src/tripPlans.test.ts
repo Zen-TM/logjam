@@ -660,12 +660,15 @@ describe("answers", () => {
   // Mutation: drop the multiChoice filter in currentTripPlanAnswers.
   it("keeps the ticks whose options are still there", () => {
     const fewer: TripPlanQuestion[] = [
-      { ...gear[0], options: gear[0].options?.filter((o) => o.id !== "rope") },
+      {
+        ...gear[0],
+        options: gear[0].options?.filter((o) => o.id !== "dryBag"),
+      },
     ];
     expect(
-      currentTripPlanAnswers(fewer, { items: ["harness", "rope"] }),
+      currentTripPlanAnswers(fewer, { items: ["harness", "dryBag"] }),
     ).toEqual({ items: ["harness"] });
-    expect(currentTripPlanAnswers(fewer, { items: ["rope"] })).toEqual({});
+    expect(currentTripPlanAnswers(fewer, { items: ["dryBag"] })).toEqual({});
   });
 });
 
