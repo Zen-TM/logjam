@@ -6109,9 +6109,9 @@ export function MapScreen({
       >
         {/* THE TOOL GROUP IS AT THE TOP OF THE COLUMN, and that is a layout
             constraint rather than a preference. Its tray opens SIDEWAYS, across
-            the map towards the opposite edge — which is where the instruments
-            live. Placed lower, the tray would collide with the speed/elevation
-            chip; from the top it clears the whole stack. It is also the
+            the map towards the opposite edge, where the instruments live: from
+            the top it covers the fewest of them, and the ones it would cover
+            hide while it is open (see the instruments below). It is also the
             least-reached button of the five, so the three that are reached
             (layers, locate, record) keep the thumb end of the column. */}
         <View onTouchStart={markToolsTouch}>
@@ -6176,8 +6176,20 @@ export function MapScreen({
       ) : null}
 
       {/* The map's own instruments, stacked along the bottom edge opposite the
-          buttons: which way the user is facing, then how far things are. */}
-      <View style={[styles.instruments, instrumentsEdge]} pointerEvents="none">
+          buttons: which way the user is facing, then how far things are.
+
+          Unseen while the tools tray is open: the tray's lower pills reach the
+          stack on every phone width, and further at a large text size. Opacity,
+          not an unmount: the stack keeps its measured height, which places the
+          native compass. Guard: mapTools.test.ts. */}
+      <View
+        style={[
+          styles.instruments,
+          instrumentsEdge,
+          toolsOpen && styles.instrumentsHidden,
+        ]}
+        pointerEvents="none"
+      >
         {/* Above the compass and the scale bar: the stack reads bottom-up from
             "how far" through "which way" to "how fast and how high", and the
             two that were here first must not move when this one is switched
@@ -6673,5 +6685,6 @@ const useStyles = makeStyles((theme, textRole) => ({
     alignItems: "flex-start",
     gap: INSTRUMENT_GAP,
   },
+  instrumentsHidden: { opacity: 0 },
   attributionText: { ...muted(theme, textRole.detail) },
 }));
