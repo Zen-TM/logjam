@@ -23,6 +23,7 @@ import {
   addWayImportSubtitle,
   replacedUploadId,
   routeMoveConfirm,
+  routesLost,
   withRouteLost,
   routeSlotDisplaceConfirm,
 } from "./addWay.js";
@@ -300,5 +301,12 @@ describe("a delete of a place's route", () => {
     );
     expect(withRouteLost("Gone.", undefined)).toBe("Gone.");
     expect(withRouteLost("Gone.", "")).toBe("Gone.");
+  });
+
+  // Mutation: count one place instead of naming it.
+  it("names one place and counts more", () => {
+    expect(routesLost([])).toBeNull();
+    expect(routesLost(["Ranon"])).toBe("Ranon will have no route.");
+    expect(routesLost(["Ranon", "Bell"])).toBe("2 places will have no route.");
   });
 });

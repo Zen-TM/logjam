@@ -9,7 +9,7 @@
 // of only one kind never mentions the other, rather than reading as a
 // filled-in template.
 import { formatBytes } from "../format";
-import { plural, routeLost, t } from "@logjam/shared";
+import { plural, routesLost, t } from "@logjam/shared";
 
 /** The split, read from each item's own delete descriptor and never its kind. */
 export function bulkDeleteCounts(
@@ -37,17 +37,8 @@ export function bulkDeleteConfirmBody({
   placesLosingRoute: readonly string[];
 }): string {
   const body = itemsDeleted(counts);
-  const [first] = placesLosingRoute;
-  if (first === undefined) return body;
-  return `${body} ${
-    placesLosingRoute.length === 1
-      ? routeLost(first)
-      : plural(
-          placesLosingRoute.length,
-          "# place will have no route.",
-          "# places will have no route.",
-        )
-  }`;
+  const lost = routesLost(placesLosingRoute);
+  return lost ? `${body} ${lost}` : body;
 }
 
 function itemsDeleted({

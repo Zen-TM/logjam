@@ -42,7 +42,6 @@ import {
   sharedWayNote,
   plural,
   t,
-  withRouteLost,
 } from "@logjam/shared";
 import {
   copyRoute,
@@ -90,6 +89,7 @@ import { downloadWayFile, exportRouteFile } from "./downloadWayFile";
 import {
   WAY_VERB_ICON,
   wayProperties,
+  waysDeleteConfirm,
   wayVerbs,
   type WayVerbId,
 } from "./wayActions";
@@ -832,12 +832,11 @@ export default function WayDetailPanel({
 
       <ConfirmDialog
         open={confirmDelete}
-        copy={{
-          confirmTitle: t`Delete ${way.title}?`,
-          confirmBody: withRouteLost(
-            t`It is removed from your account, so it goes from Logjam GPS and your other devices too. This can't be undone.`,
-            // The live row's place only: `way.placeId` outlives an unlink.
-            [...ownedPlaces, ...sharedPlaces].find(
+        copy={waysDeleteConfirm(
+          [way],
+          // The live row's place only: `way.placeId` outlives an unlink.
+          [...ownedPlaces, ...sharedPlaces]
+            .filter(
               (place) =>
                 place.id ===
                 (route
@@ -845,11 +844,9 @@ export default function WayDetailPanel({
                   : file
                     ? file.linkedPlaceId
                     : placeTrack?.placeId),
-            )?.name,
-          ),
-          confirmLabel: t`Delete`,
-          tone: "destructive",
-        }}
+            )
+            .map((place) => place.name),
+        )}
         busy={busy}
         onConfirm={() => {
           setConfirmDelete(false);

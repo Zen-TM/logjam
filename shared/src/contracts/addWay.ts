@@ -10,7 +10,7 @@ import { messageFromError } from "../apiErrors.js";
 import type { ConfirmCopy } from "./confirm.js";
 import { SHARE_SENTENCES } from "./share.js";
 import type { ContractPlatform, ScreenContract } from "./types.js";
-import { t } from "../i18n.js";
+import { plural, t } from "../i18n.js";
 import { routeToGpx } from "../routeExport.js";
 import type { RoutePoint } from "../routeValidation.js";
 
@@ -173,6 +173,20 @@ export function routeSlotDisplaceConfirm(
 /** What losing its route does to a place, said before a move or a delete. */
 export function routeLost(placeName: string): string {
   return t`${placeName} will have no route.`;
+}
+
+/** The same for a delete of many ways: the place is named when there is one,
+ *  counted when there are more, and null when none loses its route. */
+export function routesLost(placeNames: readonly string[]): string | null {
+  const [first] = placeNames;
+  if (first === undefined) return null;
+  return placeNames.length === 1
+    ? routeLost(first)
+    : plural(
+        placeNames.length,
+        "# place will have no route.",
+        "# places will have no route.",
+      );
 }
 
 /** A delete confirm's body for a way that may be a place's route. Without the
