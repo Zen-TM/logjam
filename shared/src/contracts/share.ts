@@ -6,7 +6,7 @@
 // routes that grant it, and it is written once so no screen words it again.
 import type { BulkShareItemType } from "../sharing.js";
 import type { ScreenContract } from "./types.js";
-import { t } from "../i18n.js";
+import { plural, t } from "../i18n.js";
 
 export const SHARE_SHEET = {
   id: "share.sheet",
@@ -79,6 +79,40 @@ export function sharePromise(kind: SharePromiseKind | "selection"): string {
     case "selection":
       return t`Friends you pick can view and export these, but can't change them. ${STOP}`;
   }
+}
+
+/**
+ * What the run will do, one sentence per verb it uses, each in that verb's own
+ * words: a user who believes a sent file can be taken back was misled here. The
+ * copy half is LAST because it is the one that cannot be undone, and last is
+ * what a person still has in mind when they press the button.
+ */
+export function bulkSharePromises(
+  /** The run's two halves; only their lengths are read. */
+  plan: { shares: readonly unknown[]; copies: readonly unknown[] },
+): { text: string; forKeeps: boolean }[] {
+  const lines: { text: string; forKeeps: boolean }[] = [];
+  if (plan.shares.length > 0) {
+    lines.push({
+      text: plural(
+        plan.shares.length,
+        "# item will be shared — they can view and export, and you can stop sharing whenever you like.",
+        "# items will be shared — they can view and export, and you can stop sharing whenever you like.",
+      ),
+      forKeeps: false,
+    });
+  }
+  if (plan.copies.length > 0) {
+    lines.push({
+      text: plural(
+        plan.copies.length,
+        "# item will be sent as a copy — those become theirs to keep, and you can't take them back.",
+        "# items will be sent as a copy — those become theirs to keep, and you can't take them back.",
+      ),
+      forKeeps: true,
+    });
+  }
+  return lines;
 }
 
 /**

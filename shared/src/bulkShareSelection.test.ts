@@ -9,7 +9,7 @@ import {
   bulkShareTriageLine,
   planBulkShareSelection,
   type BulkShareCandidate,
-} from "./bulkShareTargets";
+} from "./bulkShareSelection.js";
 
 const sendCopy = {
   sourceKind: "track" as const,
