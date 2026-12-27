@@ -218,9 +218,8 @@ export function MapSettingsScreen() {
   const [sensorCaps] = useState(sensorCapabilities);
   const [fixRate, setFixRate] = useState<FixRate>(readFixRate);
 
-  // Turning the compass ON is where the location permission gets asked for — it
-  // needs one, and a switch that goes on and shows nothing is the failure mode
-  // worth one prompt to avoid.
+  // Turning the compass ON asks for the location permission if it is missing:
+  // a switch that goes on and shows nothing is worth one prompt to avoid.
   //
   // THE STATE MOVES FIRST, and that is what stops the switch jittering. RN's
   // Switch animates to the new position the moment it is pressed, then snaps
@@ -239,9 +238,8 @@ export function MapSettingsScreen() {
     if (!stored(setCompassEnabled(next))) setCompassEnabledState(!next);
   }, [compassEnabled, stored]);
 
-  // Same shape as the compass toggle above, and for a stronger reason: this
-  // one needs a POSITION, so a switch that goes on and shows two dashes
-  // forever is exactly what one permission prompt avoids.
+  // Same shape as the compass toggle above, and for a stronger reason: the chip
+  // is hidden without a POSITION, so the switch would otherwise do nothing.
   const toggleSpeedElevation = useCallback(async () => {
     const next = !speedElevation;
     setSpeedElevation(next);

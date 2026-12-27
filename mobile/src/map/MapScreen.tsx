@@ -3248,9 +3248,8 @@ export function MapScreen({
   // that opens over the middle of NSW every time makes finding yourself the
   // first chore of every session.
   //
-  // Permission is CHECKED, never requested (same rule as the compass tape): a
-  // map that prompts the moment it opens is the prompt everyone learns to deny.
-  // Without it, this quietly does nothing and the locate button still works.
+  // The permission is asked for here, once, the first time the map opens: a map
+  // is little use without it. Refused, this does nothing.
   //
   // The OS's cached fix first, because it is instant and free. It is NOT always
   // there though — a phone that has just rebooted, or has had nothing ask for
@@ -4143,9 +4142,9 @@ export function MapScreen({
    * becomes a number in 200 ms, and outside DEM coverage the dash would be
    * permanent.
    *
-   * PRIVACY: `sampleElevations` sends TILE INDICES (a ~4.9 km cell) to the
-   * public terrarium bucket and nothing else, on the same client-direct path
-   * the region download already uses. Never logged. Nothing about the fix
+   * PRIVACY: `sampleElevations` reads byte ranges of our own height archive
+   * from our CDN, and where that has no height sends TILE INDICES (a ~4.9 km
+   * cell) to the public terrarium bucket. Never logged. Nothing about the fix
    * reaches our API from here.
    */
   const previousReadoutFix = useRef<ReadoutFix | null>(null);
