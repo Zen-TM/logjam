@@ -23,7 +23,7 @@ const { isSpeedElevationEnabled, writeSpeedElevationEnabled } = await import(
   "./mapPreferences"
 );
 const { askForLocationOnOpen } = await import("./locationPermission");
-const { setCrashReportsEnabled } = await import(
+const { releaseCrashReportWaiters, setCrashReportsEnabled } = await import(
   "../sentry/crashReportPreference"
 );
 
@@ -58,13 +58,17 @@ describe("askForLocationOnOpen", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  // Mutation: drop the `await crashReportChoiceMade()`.
-  it("waits for the crash report question to be answered", async () => {
+  // Mutation: drop the `await crashReportChoiceMade()`, or resolve the waiters
+  // in `setCrashReportsEnabled`.
+  it("waits for the crash report sheet to close", async () => {
     store.clear();
     const asked = askForLocationOnOpen();
     await new Promise((resolve) => setTimeout(resolve));
     expect(request).not.toHaveBeenCalled();
     setCrashReportsEnabled(false);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(request).not.toHaveBeenCalled();
+    releaseCrashReportWaiters();
     await asked;
     expect(request).toHaveBeenCalledTimes(1);
   });
