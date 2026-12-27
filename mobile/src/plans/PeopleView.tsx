@@ -15,7 +15,6 @@ import {
   formatBytes,
   messageFromError,
   planAddVerbLabel,
-  planBlockLeaves,
   tripPlanPerson,
   todayDateKey,
   planRemoveConfirm,
@@ -164,13 +163,11 @@ export function PeopleView({
       // Their shared places leave this phone on the pull.
       void requestSync().catch(console.error);
       // The API says whether the caller is out, not this copy of the plan: it
-      // can be days old, and dropping the plan drops its downloaded files.
+      // can be days old, and dropping the plan drops its downloaded files. No
+      // answer keeps it, and a later poll drops it if they are out.
       const left = await fetchPlan(plan.id).then(
         () => false,
-        (err: unknown) =>
-          err instanceof ApiError && err.status === 404
-            ? true
-            : planBlockLeaves(plan, member),
+        (err: unknown) => err instanceof ApiError && err.status === 404,
       );
       if (left) await afterPlanWrite(plan.id, true).catch(console.error);
       else {

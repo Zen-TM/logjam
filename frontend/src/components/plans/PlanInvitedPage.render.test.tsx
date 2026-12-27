@@ -2,7 +2,12 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, TRIP_PLAN_PREVIEW } from "@logjam/shared";
 import { blockUser } from "../../placeUtils";
-import { getInvitedPreview, joinPlan, leavePlan } from "../../plansApi";
+import {
+  getInvitedPreview,
+  joinPlan,
+  leavePlan,
+  removeMember,
+} from "../../plansApi";
 import PlanInvitedPage from "./PlanInvitedPage";
 
 vi.mock("../feedback/ToastProvider", () => ({
@@ -13,6 +18,7 @@ vi.mock("../../plansApi", async (importOriginal) => ({
   getInvitedPreview: vi.fn(),
   joinPlan: vi.fn(),
   leavePlan: vi.fn(),
+  removeMember: vi.fn(),
 }));
 
 vi.mock("../../placeUtils", async (importOriginal) => ({
@@ -143,11 +149,11 @@ describe("a username invite's page", () => {
   });
 
   // Mutation: block on the first press; block someone other than whoever sent
-  // the invite; or drop the leavePlan, and an inviter who has since left the
+  // the invite; or drop the removeMember, and an inviter who has since left the
   // plan is blocked while their invite stays.
   it("blocks the inviter and ends the invite, asking first", async () => {
     // The block already dropped it: a 404 is not a failure.
-    vi.mocked(leavePlan)
+    vi.mocked(removeMember)
       .mockReset()
       .mockRejectedValue(new ApiError(404, "/plans/p1/members/me", "DELETE"));
     vi.mocked(getInvitedPreview).mockResolvedValue({
@@ -178,6 +184,6 @@ describe("a username invite's page", () => {
     fireEvent.click(buttons[buttons.length - 1]);
     await vi.waitFor(() => expect(onBlocked).toHaveBeenCalled());
     expect(blockUser).toHaveBeenCalledWith("u1");
-    expect(leavePlan).toHaveBeenCalledWith("p1");
+    expect(removeMember).toHaveBeenCalledWith("p1", "me", "invited");
   });
 });

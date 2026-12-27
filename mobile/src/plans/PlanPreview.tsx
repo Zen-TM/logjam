@@ -43,7 +43,12 @@ import {
   SectionHeader,
   confirm,
 } from "../ui";
-import { getInvitedPreview, joinPlan, leavePlan } from "./plansApi";
+import {
+  getInvitedPreview,
+  joinPlan,
+  leavePlan,
+  removeMember,
+} from "./plansApi";
 import { fetchPlan, opensAsPreview, pollPlans } from "./plansCache";
 import { WriteUpBody } from "./WriteUpBody";
 
@@ -190,9 +195,10 @@ export function PlanPreview({
     try {
       await blockUser(person.id);
       // The block drops the invite only while the inviter is still in the
-      // plan; one who has left it leaves the invite standing.
-      await leavePlan(planId).catch((err: unknown) => {
-        if (!(err instanceof ApiError && err.status === 404))
+      // plan; one who has left it leaves the invite standing. `invited`, so a
+      // plan joined since on another device is never left (409).
+      await removeMember(planId, "me", "invited").catch((err: unknown) => {
+        if (!(err instanceof ApiError && [404, 409].includes(err.status)))
           console.error(err);
       });
       // Their shared places leave this phone on the pull.

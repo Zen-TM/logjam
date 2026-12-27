@@ -33,7 +33,12 @@ import {
 import ConfirmDialog from "../dialogs/ConfirmDialog";
 import { useToast } from "../feedback/ToastProvider";
 import { messageFromError } from "../../errors/messageFromError";
-import { getInvitedPreview, joinPlan, leavePlan } from "../../plansApi";
+import {
+  getInvitedPreview,
+  joinPlan,
+  leavePlan,
+  removeMember,
+} from "../../plansApi";
 import { blockUser } from "../../placeUtils";
 import WriteUpBody from "./WriteUpBody";
 import classes from "./plans.module.css";
@@ -113,9 +118,10 @@ export default function PlanInvitedPage({
     try {
       await blockUser(person.id);
       // The block drops the invite only while the inviter is still in the
-      // plan; one who has left it leaves the invite standing.
-      await leavePlan(planId).catch((err: unknown) => {
-        if (!(err instanceof ApiError && err.status === 404))
+      // plan; one who has left it leaves the invite standing. `invited`, so a
+      // plan joined since on another device is never left (409).
+      await removeMember(planId, "me", "invited").catch((err: unknown) => {
+        if (!(err instanceof ApiError && [404, 409].includes(err.status)))
           console.error(err);
       });
       toast.done(blockedMessage(person.username));
