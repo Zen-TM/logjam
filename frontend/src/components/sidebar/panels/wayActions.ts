@@ -36,6 +36,7 @@ import {
   WAY_VERBS,
   wayVerbIcon,
   wayVerbLabel,
+  type BulkShareCandidate,
   type ConfirmCopy,
 } from "@logjam/shared";
 import type { Glyph, MenuEntry } from "../../../ui";
@@ -217,6 +218,21 @@ export function wayVerbEntries(
       ? [{ id: `${verb.id}-sep`, separator: true } as MenuEntry, item]
       : [item];
   });
+}
+
+/**
+ * This way in a bulk share: by which verb it goes, if any. The conditions are
+ * `wayVerbs`' for Share and Send a copy (wayActions.test.ts checks they agree).
+ */
+export function wayShareCandidate(
+  way: Pick<WayItem, "key" | "id" | "kind" | "title" | "shared" | "hasOrigin">,
+): BulkShareCandidate & { mediaId: string } {
+  const base = { key: way.key, mediaId: way.id };
+  if (way.shared) return { ...base, sharedWithYou: true };
+  if (way.kind === "route") {
+    return { ...base, share: { entityType: "route", entityId: way.id } };
+  }
+  return way.hasOrigin ? { ...base, sendCopy: { filename: way.title } } : base;
 }
 
 /**

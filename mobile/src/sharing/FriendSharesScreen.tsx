@@ -298,7 +298,7 @@ export function FriendSharesScreen({
    * friend's shared list is tens of rows at most, so a bulk endpoint would buy
    * nothing but a second copy of the copy rules. One failure is one failure —
    * aborting would strand the user with no way to tell which rows landed — so
-   * the report names the ones that did not (`runBulkShare.ts`'s rule).
+   * the report names the ones that did not (`runBulkShare`'s rule, shared/src/bulkShareSelection.ts).
    */
   const [copyRequest, setCopyRequest] = useState<{
     targets: CopyAndRemoveTarget[];

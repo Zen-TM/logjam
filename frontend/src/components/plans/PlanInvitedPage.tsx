@@ -6,7 +6,11 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import {
   ApiError,
+  BLOCK,
+  blockConfirm,
+  blockedMessage,
   contractSectionKeys,
+  friendVerb,
   tripTypeLabel,
   TRIP_PLAN_JOIN,
   TRIP_PLAN_PAGE,
@@ -29,7 +33,13 @@ import {
 import ConfirmDialog from "../dialogs/ConfirmDialog";
 import { useToast } from "../feedback/ToastProvider";
 import { messageFromError } from "../../errors/messageFromError";
-import { getInvitedPreview, joinPlan, leavePlan } from "../../plansApi";
+import {
+  getInvitedPreview,
+  joinPlan,
+  leavePlan,
+  removeMember,
+} from "../../plansApi";
+import { blockUser } from "../../placeUtils";
 import WriteUpBody from "./WriteUpBody";
 import classes from "./plans.module.css";
 
@@ -39,6 +49,7 @@ export default function PlanInvitedPage({
   backLabel = TRIP_PLAN_PAGE.copy.back,
   onJoined,
   onDeclined,
+  onBlocked,
 }: {
   planId: string;
   onBack: () => void;
@@ -46,6 +57,8 @@ export default function PlanInvitedPage({
   backLabel?: string;
   onJoined: () => void;
   onDeclined: () => void;
+  /** The person who invited them was blocked, which ends the invite. */
+  onBlocked: () => void;
 }) {
   const toast = useToast();
   const [preview, setPreview] = useState<TripPlanInvitedPreview | null>(null);
@@ -54,6 +67,7 @@ export default function PlanInvitedPage({
   const [fetchCount, setFetchCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [declining, setDeclining] = useState(false);
+  const [blocking, setBlocking] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,6 +113,27 @@ export default function PlanInvitedPage({
     }
   }
 
+  async function block(person: { id: string; username: string }) {
+    setBusy(true);
+    try {
+      await blockUser(person.id);
+      // The block drops the invite only while the inviter is still in the
+      // plan; one who has left it leaves the invite standing. `invited`, so a
+      // plan joined since on another device is never left (409).
+      await removeMember(planId, "me", "invited").catch((err: unknown) => {
+        if (!(err instanceof ApiError && [404, 409].includes(err.status)))
+          console.error(err);
+      });
+      toast.done(blockedMessage(person.username));
+      onBlocked();
+    } catch (err) {
+      console.error(err);
+      toast.error(messageFromError(err, BLOCK.failed));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!preview)
     return (
       <div className={classes.root}>
@@ -123,6 +158,7 @@ export default function PlanInvitedPage({
     );
 
   const copy = TRIP_PLAN_PREVIEW.copy;
+  const inviter = preview.invitedBy;
   const page = tripPlanInvitePage(preview, tripTypeLabel);
   const sections: Record<
     SectionKeysOn<typeof TRIP_PLAN_PREVIEW, "web">,
@@ -153,6 +189,16 @@ export default function PlanInvitedPage({
               <Button compact busy={busy} onClick={() => setDeclining(true)}>
                 {copy.decline}
               </Button>
+              {inviter && (
+                <Button
+                  compact
+                  icon={friendVerb("block").icon}
+                  busy={busy}
+                  onClick={() => setBlocking(true)}
+                >
+                  {friendVerb("block").label}
+                </Button>
+              )}
             </>
           }
         />
@@ -200,6 +246,15 @@ export default function PlanInvitedPage({
         busy={busy}
         onClose={() => setDeclining(false)}
         onConfirm={() => void decline().then(() => setDeclining(false))}
+      />
+      <ConfirmDialog
+        open={blocking}
+        copy={inviter && blockConfirm(inviter.username)}
+        busy={busy}
+        onClose={() => setBlocking(false)}
+        onConfirm={() =>
+          inviter && void block(inviter).then(() => setBlocking(false))
+        }
       />
       {keys
         .filter((key) => above.has(key))

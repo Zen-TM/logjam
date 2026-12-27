@@ -322,7 +322,7 @@ export function usePlaceTypeForm({
 
       <Text
         style={styles.hint}
-      >{t`A ring around a pin means the place was shared with you by a friend.`}</Text>
+      >{t`A small person on a pin means a friend shared the place with you.`}</Text>
 
       {editing && inUse > 0 ? (
         <Text style={styles.hint}>{placeTypeInUseNote(inUse)}</Text>
