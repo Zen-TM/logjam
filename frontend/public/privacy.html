@@ -65,12 +65,14 @@
       <li><strong>Devices:</strong> for each Logjam GPS install that allows
           notifications, a push token (an address for sending notifications to
           that phone) and its platform.</li>
-      <li><strong>Operational logs:</strong> request logs, error logs and
+      <li><strong>Operational logs:</strong> request logs (the time, path
+          and result of each request, without your IP address), error logs and
           worker job state. Our application scrubs these so place names and
           coordinates do not appear in plain text.</li>
-      <li><strong>Access and audit logs:</strong> records of requests to our
-          servers and storage, including your IP address and, for web-server
-          logs, your browser or device type and the address requested. See
+      <li><strong>Access and audit logs:</strong> records of each file
+          fetched from or uploaded to our storage, and a small sample of the
+          requests that reach our firewall. Both include your IP address, your
+          browser or device type and the address requested. See
           &ldquo;Retention&rdquo; for how long each is kept.</li>
       <li><strong>Search text:</strong> as you type in the map&rsquo;s search
           in Logjam Web, the text is sent to our servers, which answer from a
@@ -400,6 +402,8 @@
       <li>Account verification, password reset and email-change codes.</li>
       <li>Notification when a topo job or export you started has
           finished.</li>
+      <li>A data breach that involves your information: what happened and
+          what you can do about it.</li>
     </ul>
     <p>No marketing email is ever sent.</p>
 
@@ -440,10 +444,12 @@
 
     <h2>Data breaches</h2>
     <p>
-      If a data breach occurs that is likely to result in serious harm, we will
-      assess it and notify affected users and, where appropriate, the Office of
-      the Australian Information Commissioner (OAIC), consistent with the
-      Notifiable Data Breaches scheme.
+      We follow the Notifiable Data Breaches scheme. If we suspect a data
+      breach, we will assess it. If it is likely to result in serious harm, we
+      will notify the people affected and the Office of the Australian
+      Information Commissioner (OAIC) as soon as practicable. If we cannot reach
+      everyone affected directly, we will publish a notice on
+      <code>logjam.earth</code>.
     </p>
 
     <h2>Complaints</h2>
@@ -472,11 +478,13 @@
     </p>
     <ul>
       <li id="retention-operational">Operational logs: 14 days. These are
-          the API&rsquo;s request and web-server logs (which include your IP
-          address and browser or device type), the storage access logs (which
-          record the IP address that fetched or uploaded each file, and meter
+          the API&rsquo;s request logs (which do not include your IP
+          address), the storage access logs (which record the IP address and
+          browser or device type that fetched or uploaded each file, and meter
           monthly download limits), database logs, and the logs of the
           rendering workers and of the service that sends account emails.</li>
+      <li>Our firewall&rsquo;s sample of recent requests, which includes IP
+          addresses: about 3 hours.</li>
       <li id="retention-audit">The operator-access audit logs described under
           &ldquo;Operator access&rdquo;: 365 days, in storage that cannot be
           altered or deleted before then. Besides operator activity, they
@@ -484,6 +492,13 @@
           including the IP address and the file&rsquo;s storage path, which
           contains your account&rsquo;s internal ID.</li>
     </ul>
+    <p id="retention-breach">
+      There is one exception to these limits. If we suspect a data breach, we may
+      keep a copy of the logs and the database from that time as evidence, which
+      can include data you have since deleted. We use it only to investigate the
+      breach, notify people and deal with any complaint, and delete it once that
+      is finished.
+    </p>
     <p>
       Our application scrubs its operational logs so place names and
       coordinates do not appear in plain text.
