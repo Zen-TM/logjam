@@ -1,174 +1,81 @@
 # Friends and sharing
 
-This page covers adding friends, sharing a place with a friend, what a friend can and can't see, saving a copy of a shared place, and the friends leaderboard.
-
-Nothing you record is shared until you choose to share it. Being friends with someone shows them nothing by itself. Sharing happens one place at a time, only between friends, and you can stop it whenever you like. Adding a place to a plan is different: everyone in the plan sees it. See [Plans](plans.md).
-
-For plans you share with a group, see [Plans](plans.md).
+Being friends with someone shows them none of your places or trips. They see a place only when you share it, and you can stop at any time, though you can't take back a copy they've already saved. [Plans](plans.md) are different: everyone in a plan sees what's added to it.
 
 ## Add a friend
 
-Friends are people with a Logjam account who have agreed to be connected. A friend sees your username, never your email address.
+Open **Friends** (under **More** on a phone), press **Add friend**, type at least 3 characters of their username and press **Add** (**Add friend** on Logjam GPS). Only 10 matches show, so type more if they're missing. They accept or decline under **Requests**. A decline sends you no message. Friends see your username, never your email.
 
-1. Open **Friends**.
-2. Choose **Add friend**.
-3. Under **Search by username**, type at least 3 characters. The search finds usernames that contain what you typed and shows at most 10, so type more to narrow it down.
-4. Choose **Add** next to the person you mean.
-
-The person gets a friend request. Until they answer, their row shows **Requested**. When they accept, it shows **Friend**.
-
-If you send a request to someone who has already sent you one, you become friends straight away.
-
-### Answer a request
-
-A request waits under **Requests** in Friends. Unless you've turned off **Friend requests** in Settings, it also appears in your Inbox. Choose **Accept** or **Decline**. If you decline, the other person isn't sent a message. Their **Requested** row disappears, and they can send another request later.
-
-### Add someone with a link
-
-If the person isn't at hand to spell out a username, send them an invite link instead.
-
-1. Open **Friends** and choose **Add friend**.
-2. On Logjam Web, choose **Copy invite link**. On Logjam GPS, choose **Share invite link** and pick an app to send it with.
-
-The link makes one person your friend when they open it and sign in. Nothing of theirs or yours is shared by that. The link stops working after 7 days. To end every link you haven't used yet, choose **Turn off my links**.
+If they're beside you or hard to search for, press **Copy invite link** (Logjam Web) or **Share invite link** (Logjam GPS) instead. The first person to open it, sign in and confirm becomes your friend straight away, so send it only to them. It lasts 7 days. **Turn off my links** cancels any unused ones.
 
 ## Share a place
 
-Only the owner of a place can share it, and only with a friend. A place shared with you can't be shared on.
+You can share only places you own, and only with friends. Open the place. On Logjam Web press **⋮**, then **Share…**; on Logjam GPS press **Share with a friend** on the place's page. Then press a name. They have it at once. On Logjam Web you can also tick several places in the list and press **Share**.
 
-1. Open the place.
-2. On Logjam Web, choose **Share…** in the place's menu. On Logjam GPS, choose **Share**.
-3. Under **Share with**, choose a friend. The place is shared at once.
+### What your friend sees
 
-The sheet is titled **Who can see this?** and says what your friends will be able to do. Friends you've already shared the place with are listed under **Shared with**. On Logjam Web, you can also share several places at once by selecting them in the places list and choosing **Share**.
-
-Your friend gets a row in their Inbox, such as "alice shared Example Creek with you". They can switch that off under **Shares with me** in Settings, in which case the place still appears for them but nothing is added to their Inbox.
-
-On your own place page, **Shared with** lists who has the place, or says "Not shared with anyone yet."
-
-## What a friend sees
-
-A friend sees the place as a record: where it is and what you wrote about it. They don't see your trips.
-
-| A friend sees | A friend never sees |
+| They see | They don't see |
 | --- | --- |
-| The place's name, other names and type | Your trips to the place, in any form |
-| Its exact position and elevation | How many trips you've logged there |
-| The attributes you filled in | Notes and photos on your trips |
-| Its notes | How many other people you've shared it with, or who they are |
-| Its photos and files | Other places you've linked to it |
-| Its linked route | Values that don't fit the place's type |
-| The river gauge you picked, read only | Your email address |
+| Name, other names and type | Your trips there, or how many |
+| Exact position and elevation | Notes, photos and tracks on your trips |
+| Notes, attributes and sources | Who else you've shared it with |
+| Photos and files on the place | Places you've [linked](places.md#linked-places) to it |
+| Its linked route | Values under **Doesn't fit this type** |
+| The river gauge you picked | Your email address |
 
-A friend also sees your username as the person who shared the place. A few of these deserve a plain word:
+They also see your username. They see your later changes to the place too.
 
-- **Position.** A friend sees the exact position. If a place is deliberately unpublished, share it only with people you'd tell yourself.
-- **Notes and photos.** Notes and photos on the place itself are shared. Notes and photos on a trip are not. The notes field says as much: "Visible to friends you share the place with. Per-trip notes stay private."
-- **Trips.** A friend never sees your trips, or even how many there are.
-- **Route.** A route linked to the place goes with it. Friends you share a place with can see its linked routes.
+The position is exact. If a spot is deliberately unpublished, share it only with people you'd tell yourself.
 
-A friend can look at the place, export it, and save a copy. They can't edit it, delete it, or share it on. Someone a place isn't shared with gets the same answer as for a place that doesn't exist.
+A friend can view it, export it and save a copy. They can't edit or delete your place, or give anyone else access to it. They can pass on what's in it, though:
 
-### Links between places
-
-You can link one place to another, such as a carpark, a campsite or an exit, from **Link a place** on the place page. A link is private to you. Sharing one place never shares the places linked to it, and a friend can't see that the links exist.
-
-A route is different. A route linked to a place is part of that place, so it is shared with it. The two are not the same thing.
-
-## Sharing and sending a copy
-
-Logjam has two ways to give a friend something, and they are not the same.
-
-| | **Share** | **Send a copy** |
-| --- | --- | --- |
-| What it is | A live view of something you still own | A file handed over |
-| Can you take it back? | Yes, with **Stop sharing** | No |
-| Can your friend edit it? | No | Yes, it becomes theirs |
-| Used for | Places, routes and LiDAR maps | Recorded tracks and imported files |
-
-Share is for places. The place stays yours, your friend sees changes you make to it, and it disappears from their account when you stop sharing.
-
-**Send a copy** is for a file, such as a track you recorded or a GPX file you imported. The friend gets a notification in their Inbox with the file's name. On Logjam Web they choose **Download**; on Logjam GPS they choose **Accept**, and it is saved on their phone. They can also choose **Decline**. The offer lasts 7 days. Once your friend has the file, it is theirs and you can't take it back.
-
-## Save a copy of a shared place
-
-A place shared with you is the owner's. You can see it but not change it. To keep your own version, save a copy.
-
-1. Open the shared place.
-2. Choose **Save a copy**.
-
-The copy goes into your own account. It has the place's name, other names, position, type, notes, the attributes that fit, and its route. It is yours to edit, and it stays if the owner stops sharing. The owner's original is untouched.
-
-The copy leaves out the river gauge the owner picked, and it doesn't carry the owner's trips.
-
-To keep the copy and drop the share in one step, choose **Save a copy and remove**. The copy is made first, so if it fails, the shared place stays where it was.
-
-### Photos and files
-
-A copy can bring the place's photos and files with it. They count against your storage.
-
-- **Copy photos too** is a switch under **Copying a place** in **Privacy and security** in Settings. It is on by default.
-- On Logjam GPS, the **Save a copy** sheet shows the same switch when the place has photos or files, with how many there are and how much space they take. Changing it there also changes your setting.
-- On Logjam Web, a copy follows the setting.
-
-If photos can't be copied, for instance because your storage is full, Logjam tells you how many were left behind. With **Save a copy and remove**, photos you didn't copy stop being available to you, so check the switch first.
+- An exported file or a saved copy is theirs, and they can share the copy.
+- They can add the place to a [plan](plans.md). Everyone in that plan sees it and can save it, including people who aren't your friends.
 
 ## Stop sharing
 
-You can stop sharing a place at any time.
+Open the share list again and press the button beside the friend under **Shared with** (a person with a cross on Logjam Web, an **×** on Logjam GPS). Or go to **Friends**, open the friend's **⋮**, press **Shared items**, and under **You share** press **Stop sharing** (on Logjam GPS, it's in the item's **⋮**).
 
-- From the place, open **Share…** (Logjam Web) or **Share** (Logjam GPS) and stop sharing with the friend listed under **Shared with**.
-- From **Friends**, choose **Shared items** on a friend. Under **You share**, choose **Stop sharing** on the row.
+They lose the place, its notes, photos and route. A phone with no signal keeps it until it next syncs. Saved copies, exported files and anything they've added to a plan stay.
 
-The friend loses the place, with its notes, photos and route. You stay friends, and what they share with you is unaffected.
+## Places shared with you
 
-Stopping sharing can't take back a copy your friend has already saved. That copy is theirs.
+**Save a copy**, in the place's **⋮** menu, makes it yours to edit, and it stays even if the owner stops sharing. It brings the position, notes, attributes, sources and route. It leaves behind the owner's river gauge choice.
 
-## Remove a place shared with you
+Photos and files come only if **Copy photos too** is on, and they count against your storage. It's on by default, under **Settings**, then **Privacy and security**; Logjam GPS also shows the switch as you copy. If you don't have room, nothing is copied.
 
-A place a friend shared with you can be taken off your account. Choose **Remove from my account** on the place, or on its row under **They share** in the friend's **Shared items**. The place goes from every device on your account, and the owner keeps the original. The owner can share it with you again.
+**Save a copy and remove** does both in one go. Photos you didn't copy are gone with the share, so check the switch first.
 
-A route that arrived with a shared place can't be removed on its own. Remove the place and the route goes with it.
+**Remove from my account** just drops it, on all your devices. The owner keeps theirs and can share it again.
 
-## Inbox
+## Send a copy
 
-Shares, friend requests and the files friends send you appear in your **Inbox**. Rows have **All**, **Unread** and **Read** views. Use **Mark all as read** to clear the unread count, or **Clear read notifications…** to delete everything you've read.
-
-You can choose which of these arrive under **Notify me in Logjam Web about** (or **Logjam GPS**) in Settings: **Friend requests** and **Shares with me**.
-
-## Friends leaderboard
-
-The leaderboard ranks you and your friends by how many different canyons you went to this season. It is off until you turn it on, and it shows only a count.
-
-### Join or leave
-
-1. Open Settings and go to **Privacy and security**.
-2. Under **Friends**, turn on **Canyon leaderboard**.
-
-The switch says "Friends see only your count." Turn it off any time to leave. You leave your friends' boards too.
-
-Until you join, you can't see the board and nobody sees you on it. If you have friends and haven't joined, Friends reminds you the switch exists.
-
-### Open the leaderboard
-
-Once you've joined, Friends has a **Leaderboard** button that shows your rank, such as **#2**. Open it to see the board. It needs a connection.
-
-### What it shows
-
-- Everyone on the board is you or a friend who has also joined. Each shows a username and a number of canyons.
-- You are ranked by how many different canyons your trips this season went to. Doing one canyon twice counts once.
-- Only places of the built-in **Canyon** type count, and only if a trip dated in the season is linked to them.
-- Ties share a rank.
-- A season runs from 21 June to 20 June for a region south of the equator, such as New South Wales. **How it works** on the leaderboard page gives the dates for your account.
-- If you finish in the top three, the leaderboard says so for a week after the season ends.
-- Friends who haven't joined are named under the board, so you can tell who isn't on it.
-
-Friends see your username and your count. They never see which canyons, which trips, or which places.
+Drawn routes and sharpened areas are shared like places, and you can take them back. Recorded tracks and imported files are sent with **Send a copy** (up to 64 MB). Your friend gets it from their Inbox, and it's theirs for good. The offer lapses after 7 days.
 
 ## Remove a friend
 
-1. Open **Friends**.
-2. On the friend's row, open the menu and choose **Remove friend**.
-3. Confirm.
+In **Friends**, open their **⋮** and press **Remove friend**. All sharing between you ends, both ways, along with any files still waiting to be accepted. Saved copies stay. Becoming friends again doesn't bring the sharing back. Plans you're both in aren't affected.
 
-Everything you share with each other stops being shared, both ways. You can send them a friend request again later, but sharing doesn't come back with it. Copies each of you has already saved stay with whoever saved them.
+## Block or report someone
+
+**Block** is in the **⋮** menu on a friend or friend request. On a place shared with you, it's **Block the owner**.
+
+Blocking removes the friendship and all sharing both ways, and stops friend requests, invite links, searches and plan invites between you. They aren't told you blocked them.
+
+In a plan you're both part of:
+
+- If you lead it, they're removed, and told only that they were removed.
+- If you don't, **you** leave the plan.
+- If one of you has only been invited or asked to join, that invite or request is dropped.
+
+Whoever leaves loses their form answers, but what they added stays in the plan. If you're the one leaving, the person you blocked can still see what you added. If you're the one removing them, their files in the plan count against your storage. Saved copies stay with whoever saved them.
+
+Unblock under **Settings**, **Privacy and security**, **Blocked people**. Nothing that was removed comes back.
+
+**Report** (**Report this place** on a shared place) emails the person who runs Logjam, with your note. The other person isn't told who reported them. Nothing happens automatically, and reporting doesn't block them, so do that too if you need to.
+
+## Friends leaderboard
+
+It ranks you and your friends by how many different canyons you've each logged this season. It's off until you turn on **Canyon leaderboard** under **Settings**, then **Privacy and security**, and friends need to turn it on too. They see your username and count, never which canyons.
+
+Then open **Friends** and press the medal button at the top (on Logjam Web it shows your rank). Only places of the built-in Canyon type count, once each. **How it works** there gives your season's dates.

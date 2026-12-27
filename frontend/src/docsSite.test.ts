@@ -96,7 +96,7 @@ describe("the docs site", () => {
           const text = line
             .replace(/`[^`]*`/g, "x")
             // A map's own name, as Logjam Web and Logjam GPS label it.
-            .replace(/SIX Maps Base Map/g, "x")
+            .replace(/NSW Base Map/g, "x")
             .replace(/\]\([^)]*\)/g, "]")
             .replace(/^\s*(?:#+|[-*]|\d+\.|>)\s*/, "")
             .replace(/[*_[\]]/g, "");

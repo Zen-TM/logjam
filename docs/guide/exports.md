@@ -1,162 +1,107 @@
 # Maps you take away
 
-This page covers printing a GeoPDF, bringing a GeoPDF into Logjam GPS, making a map file for QGIS or a GPS app, and sharpening an area with LiDAR you supply.
-
-Logjam Web makes the files. Logjam GPS carries the results into the field. Making a map is easier on a bigger screen.
+Print a GeoPDF to carry on paper or on your phone, make a terrain file for QGIS or a GPS app, or sharpen an area with LiDAR. You make all of these on Logjam Web, by pressing the **+** button on the map. You can also [export your places, routes and tracks](#export-a-place-route-or-track).
 
 ## Print a GeoPDF
 
-A GeoPDF is a PDF map that knows where it is on the ground. You can print it, or open it in Logjam GPS or another map app and see your position on it.
+A GeoPDF is a PDF map that knows where it is on the ground, so a map app can show your position on it.
 
-Logjam Web draws the GeoPDF in your browser. The title and the places you put on it never leave your browser. Nothing is stored, shared, emailed or charged against your credits, and there is no history of past prints. To draw the page, your browser reads the map for the area you pick from Logjam's map files and, for OSM Topo and the SIX Maps layers, from those providers, who can see which ground you are printing.
+1. Press **+**, then **Make a map**, and leave **Format** on **GeoPDF**.
+2. Pick the paper and scale. At 1:25,000, 1 cm on paper is 250 m on the ground.
+3. Set the area with **Pick on the map** or **Type the coordinates**.
+4. Choose the **Base layer** and anything to draw over it. OSM Cycle Topo can't be printed, because its provider doesn't allow it.
+5. Press **Make it**. The PDF downloads.
 
-1. Press **Tools**, then **Make a map**.
-2. Under **Format**, choose **GeoPDF**.
-3. Choose the area. Use **Pick on the map** and drag a frame, or **Type the coordinates** as latitude and longitude, or as an easting and northing.
-4. Choose the **Paper**: **A2**, **A3**, **A4**, **A5** or **Custom**, and **Portrait** or **Landscape**.
-5. Choose the **Scale**, such as 1:25,000. At 1:25,000, 1 cm on the paper is 250 m on the ground. **Other** takes a scale of your own.
-6. Under **Base layer**, pick the map. Add **Terrain** layers: **Contours**, **Slope** and **Hillshade**. Add **Overlays**: **My places**, **Shared places**, **Land tenure**, and **Vegetation** if one of your sharpened areas overlaps the frame.
-7. Under map elements, choose what to print: **Title**, **North arrow (TN / GN / MN)**, **Scale text**, **Scale bar** and **Grid lines**. **File name** is optional, and Logjam adds ".pdf".
-8. Press **Make it**.
+**My places** is on to start with, so turn it off if others will see the printout and your places are secret. **Shared places** (ones friends shared with you) stay off unless you turn them on.
 
-Logjam Web reads the map data it needs, draws the page and downloads it. The dialog shows "Getting the map ready.", "Drawing the map." and "Putting the PDF together." Then "Your GeoPDF is downloading." appears.
+The PDF is made in your browser. The title and places never leave it, nothing is stored, and it costs no credits. You do need a connection, and if you print OSM Topo, a SIX Maps layer or NSW Base Map, that provider can see which ground you asked for.
 
-A few things to know:
-
-- **Base layer** only lists maps that can be printed. OSM Cycle Topo isn't there, because its provider doesn't allow it. The others are OSM Vector, OSM Topo, SIX Maps Topo, SIX Maps Base Map and SIX Maps Imagery.
-- **Shared places** are off until you turn them on. Places shared with you are never printed unless you choose to.
-- Printing needs a recent browser: Safari 17, Chrome 114 or Firefox 125, or newer. In an older one, the dialog says so instead of trying.
-- A very big page may not be possible. If so, Logjam Web says "That GeoPDF is too large to make. Try a smaller paper size or a smaller area." If the map can't be read, it says "Couldn't make the GeoPDF. Check your connection, or try another map."
-- Printing needs a connection, because it reads map data as it draws.
+If it's too big to make, try smaller paper or a smaller area.
 
 ## Bring a GeoPDF into Logjam GPS
 
-Logjam GPS can import a GeoPDF made by Logjam Web or by another map maker. It becomes a map on the phone, with your position on it, and works with no signal. It works without an account, too.
+Logjam GPS shows your position on a GeoPDF with no signal and no account. It takes ones from Logjam Web or other map makers.
 
-1. Open **Saved**, press **Add**, then **Import a GeoPDF file**. If there are none yet, the empty screen has **Import a GeoPDF**.
-2. Pick the PDF. You can also open or share a PDF into Logjam GPS from another app.
-3. Watch the progress card. It reads the file, reads the georeferencing, works out the map data, renders it and finishes.
+Open **Saved**, press **Add**, then **Import a file**, and pick the PDF. You can also share a PDF into Logjam GPS from another app.
 
-Logjam GPS imports one GeoPDF at a time, in the background. You can leave the screen. If you close Logjam GPS part way, **Saved** says "Import paused — resume it from Saved."
+Importing takes a while, one GeoPDF at a time, and you can use other screens meanwhile. If you close Logjam GPS part way, resume it from **Saved**. The finished map is listed there under **GeoPDFs**, and you can show or hide them all with **GeoPDF maps** in the [map's overlays](maps.md#turn-on-overlays).
 
-When it finishes, the map fits to the GeoPDF. It is listed in **Saved** under **GeoPDFs**, and in the **Overlays** tab as **GeoPDF maps**, a switch that shows or hides it. See [The map](maps.md).
-
-A GeoPDF can't be imported if:
-
-- It is over 64 MB. The message is "This PDF is too large to import (64 MB limit)."
-- It isn't a PDF Logjam GPS can read, or is encrypted.
-- It has no georeferencing, so Logjam GPS can't place it on the map.
-- It uses a map projection Logjam GPS doesn't support.
-- It covers too much ground, or the phone is short of space.
-
-If the PDF's control points disagree, Logjam GPS still imports it and warns that it "may be up to" a number of metres "out of position". Take that as a limit on how far to trust the position on that map.
-
-Logjam GPS opens GPX, KML, KMZ and GeoJSON files by the same route. See [Importing](importing.md).
+A PDF won't import if it's over 64 MB, encrypted, has no georeferencing, uses an unsupported projection, covers too much ground or won't fit on your phone. If Logjam GPS warns that a map may be out of position by so many metres, don't trust your dot on it any closer than that.
 
 ## Make a map for QGIS or a GPS app
 
-**Make a map** can also produce a file of terrain for GIS software or another GPS app. Logjam makes it on its own computers, so it takes a while and uses processing credits.
+These are terrain files only, built on Logjam's computers, and they use processing credits.
 
-1. Press **Tools**, then **Make a map**.
-2. Under **Format**, choose one:
-   - **GeoTIFF**: a .zip of rasters, for QGIS or ArcGIS. It holds heights in metres, slope in degrees and hillshade.
-   - **GeoPackage**: one file for QGIS. It holds the same rasters, and the contours as lines that carry their height.
-   - **MBTiles**: map data for Gaia, Locus or OruxMaps, drawn over their own map. It holds slope, hillshade and contours, with slope in your slope bands as they are now. It has no heights.
-3. Choose the area, with **Pick on the map** or **Type the coordinates**. A map can be up to 100 km on a side. Splitting a big area into several maps is the way round that.
-4. Under **Include**, pick the layers. You need at least one.
-5. Press **Make it**.
+1. Press **+**, then **Make a map**.
+2. Choose a **Format**:
+   - **GeoTIFF**: heights, slope and hillshade as a .zip of rasters, for QGIS or ArcGIS.
+   - **GeoPackage**: the same in one QGIS file, plus contours.
+   - **MBTiles**: slope, hillshade and contours for Gaia, Locus or OruxMaps, over their own map. No heights.
+3. Set the area, up to 100 km on a side.
+4. Press **Make it**.
 
-Where the area holds one of your sharpened areas, or one shared with you, the map uses it at its own finer detail.
+It arrives in your **Inbox**, and downloads by itself if the tab is still open. **Map files are deleted after 7 days.** Make it again if you need it back.
 
-The dialog says it comes to your **Inbox**, and downloads itself if this tab is still open. A map file is kept for 7 days. After that, the **Inbox** says "That map file has expired or was deleted. Map files are kept for 7 days." To get one again, make it again.
+Sharpened areas inside the frame, yours or shared with you, are included at their finer detail. Terrain covers NSW only.
 
-A map still being made can't be deleted. If it fails, the **Inbox** says "This map couldn't be made. Start it again."
-
-These files show terrain from the NSW 5 m elevation model, and from your LiDAR where you sharpened. They may be wrong or out of date. Don't rely on them in place of your own navigation, judgement or rescue planning.
-
-Terrain data covers NSW. For ground with none, the dialog says "Terrain isn't available for that area. Choose an area where it is."
+The data may be wrong or out of date. Don't rely on it in place of your own navigation, judgement or rescue planning.
 
 ## Sharpen an area
 
-A sharpened area redraws contours, slope and hillshade from LiDAR you supply. They are drawn at the survey's own detail, instead of the statewide layers'. It can also draw how thick the scrub is. It is yours alone until you share it with a friend.
-
-LiDAR is a survey of the ground made from the air. You order it from a service called ELVIS for the area you want, and ELVIS emails you a ZIP file.
+The statewide terrain comes from a 5 m elevation model. Sharpening redraws contours, slope and hillshade for one area from finer LiDAR (an aerial survey of the ground), and can map how thick the scrub is. It's private unless you share it with a friend.
 
 ### Order the LiDAR
 
-On Logjam Web, press **Tools**, then **Sharpen an area**. If you haven't got a ZIP yet, press **Haven't got one? Order LiDAR from ELVIS**. It takes you through four steps:
+You get it from a government service called ELVIS, which emails you a ZIP. Press **+**, then **Sharpen an area**, then **Haven't got one? Order LiDAR from ELVIS**.
 
-1. **Mark out what you want covered.** Press **Draw the area** and **Download its shapefile**.
-2. **Order the data from ELVIS.** In ELVIS, choose Order Data, then Load File, then Search.
-3. **Take the 1 m or 2 m DEM**, not the 5 m one. Take Point Clouds too if you want the scrub layer.
-4. **Have it sent to you.** Choose Industry, then Recreation, enter your email and order the datasets. ELVIS emails a link to the ZIP.
+1. **Draw the area** you want and **Download its shapefile**.
+2. In ELVIS, choose **Order Data**, then **Load File**, give it the shapefile and press **Search**.
+3. Select the 1 m or 2 m DEM, not the 5 m one. Take **Point Clouds** too if you want the scrub layer.
+4. Under **Industry**, choose **Recreation**, enter your email and order.
 
 ### Send it to Logjam Web
 
-1. In **Sharpen an area**, drop the ZIP on the dialog. You don't need to unzip it.
-2. Check the summary: **Survey**, **Mode**, **Areas**, **Point clouds**, **DEM** and **Size**. **Credits** shows how many credits it will probably take, or says Logjam can't tell yet.
-3. Under **Name**, name the area.
-4. If the ZIP has point clouds, tick **Vegetation (experimental)** to draw scrub density too. It takes longer.
-5. Press **Make it**, and keep the window open while the ZIP uploads.
+1. In **Sharpen an area**, drop in the ZIP. Don't unzip it.
+2. Name the area. Check the summary, which includes what it will cost in credits if Logjam can tell.
+3. Tick **Vegetation (experimental)** if you want scrub density and your ZIP has point clouds. It takes longer.
+4. Press **Make it**, and keep the window open until the upload finishes.
 
-Then Logjam Web says the area "is being sharpened" and about how long it takes. You can close the window. When it finishes, you get a notification in your **Inbox** and, if you left the email setting on, an email.
+After that you can close it. You'll hear in your **Inbox** when it's done.
 
-Logjam Web can refuse for these reasons:
+It can be refused if you're out of storage or credits, the ZIP is too big, or there's nothing to sharpen (no LiDAR survey there, or the terrain is already at 1 m). A very large area may be made without the vegetation layer, and a note tells you.
 
-- **Storage quota is full.** Delete old sharpened areas to free space, then try again.
-- Not enough processing credits. The message says how many it needs and when your allowance resets.
-- The ZIP is too large, or holds too much data. Choose a smaller area.
-- No LiDAR survey covers the spot, or Logjam's terrain there is already at 1 m. Then there is nothing to sharpen.
+### Use it
 
-If the area is too large for the vegetation layer, the area is still made, without it. A note says so.
+Turn on terrain layers as usual and the sharper version draws inside your area. Heights for points and lines use it too.
 
-### Use a sharpened area
+On Logjam Web, open the layers button (stacked squares, top right), then **Terrain**, then **Sharpened areas**. The **⋮** menu on each one lets you make a map of it, share it, or delete it. Deleting removes it for your friends too, though map files already made stay until they expire. See [Sharing](sharing.md).
 
-A sharpened area draws over the statewide layers wherever you turn the layers on. Under **Terrain**, **Vegetation** appears when an area has the layer. Terrain heights, such as a point's **Elevation** and a line's **Ascent**, use it too.
+On Logjam GPS, open **Saved** and filter to **Sharpened areas**. Under **Available to download**, press the cloud button to put one on your phone before you lose signal. Saving an [offline map](offline.md#save-an-offline-map) also saves the sharpened areas inside it. To have new ones download by themselves, turn on **Sharpened areas** under **Fetch automatically** in **Settings**, then **Offline and storage**.
 
-On Logjam Web, **Sharpened areas** under **Terrain** opens a list. Press a row to fly there. A row's ⋯ menu has:
+## Export a place, route or track
 
-- **Make a map…**, which opens **Make a map** over the area. Anyone it is shared with can do this.
-- **Share…**, which shares it with a friend. See [Sharing a place](sharing.md).
-- **Delete**, if you own it. Friends you shared it with lose it too. A map file already made from it stays until it expires.
-- **Remove**, if it was shared with you. It removes it from your account.
+The **⋮** menus below save a copy as a file. Logjam GPS asks which folder to put it in.
 
-On Logjam GPS, sharpened areas are under **Saved**, in the **Sharpened areas** filter. An area ready on your account shows **Available to download**. Press **Save <name> for offline use** to put it on the phone. If you turn on **Sharpened areas** under **Fetch automatically** in Settings, then **Offline and storage**, Logjam GPS downloads an area when it finishes on Logjam Web. Logjam GPS can't sharpen an area itself. Saving an offline map also includes the sharpened areas inside its frame. See [Logjam GPS in the field](offline.md).
+**Places** export as GPX, KML, GeoJSON or CSV, including places shared with you. On Logjam Web, press **⋮** on a place, then **Export…**. For several of your own, press the icon on the left of a row in **Places**, pick the others, then press **Export**. On Logjam GPS, press **⋮** on a place, then **Export…**.
 
-## Credits and limits
+The file has each place's position, names, notes, sources and attributes. Photos, routes, trips and anything listed under **Doesn't fit this type** aren't in it.
 
-Sharpening an area, and making a GeoTIFF, GeoPackage or MBTiles map, run on Logjam's own computers. They use **Processing credits this month**. One credit is a minute of one processor. The count resets each month.
+**Routes and tracks** are under **Ways** on Logjam Web, which includes the files on your places, and under **Saved** on Logjam GPS. Press **⋮** on one.
 
-Printing a GeoPDF doesn't use credits. Neither does importing one.
+| What it is | Logjam Web | Logjam GPS |
+| --- | --- | --- |
+| A route you drew | **Export as GPX** or **Export as KML** | The same |
+| A recorded track | **Download** (GPX, with times) | **Export as GPX** or **Export as KML**, with times |
+| A file you imported | **Download**, the original file | **Export original** or **Export as GeoJSON** |
 
-See where you stand on the **Account** page of Logjam Web:
+You can't download someone else's imported file or track from Logjam Web.
 
-- **Processing credits this month**, with the date it resets.
-- **Storage**, for photos, videos and sharpened areas. A made map file isn't counted, because it is deleted after 7 days.
+For one file of your places, trips and shares, press **Download my data** on Logjam Web's **Account** page. It's JSON, and photos and videos aren't in it.
 
-A GeoTIFF, GeoPackage or MBTiles map is charged for the time it takes, so its cost isn't known until it has run. A sharpened area gives an estimate first. Logjam Web shows the estimate in credit-hours once it reaches 90 credits.
+## Credits and storage
 
-Limits to keep in mind:
+Sharpening and GeoTIFF, GeoPackage and MBTiles maps use **Processing credits this month**. One credit is a minute of one processor, and the count resets monthly. A map file's cost is only known after it has run.
 
-| Limit | Applies to |
-| --- | --- |
-| 100 km on a side | A GeoTIFF, GeoPackage or MBTiles map |
-| 7 days | How long a made map file is kept |
-| 64 MB | The biggest GeoPDF Logjam GPS imports |
-| One at a time | GeoPDF imports on Logjam GPS |
+Sharpened areas count towards your **Storage**. Both totals are on Logjam Web's **Account** page. There's also a monthly download limit, and Logjam warns you as you get close.
 
-Logjam also warns you when you near a monthly download limit, and tells you when you have reached it.
-
-## Get an email when a job finishes
-
-Making a map and sharpening an area both take a while, so Logjam can email you when they finish or fail.
-
-1. Open **Settings**, then **Notifications**.
-2. Under **Email me about**, turn **LiDAR maps** on or off. It covers a sharpened area finishing or failing.
-3. Turn **Print and GIS maps** on or off. It covers a map you made with **Make a map**, in GeoTIFF, GeoPackage or MBTiles.
-
-Both are on by default. A job that fails or runs out of time sends the failure email.
-
-You get a row in your **Inbox** whatever the email setting is, such as "GEOTIFF map ready" or "<name> map failed". On Logjam GPS, you also get a push notification where you have allowed them.
-
-A GeoPDF is made in your browser while you wait, so there is nothing to email.
+Logjam emails you when a job finishes or fails. To stop that, go to **Settings**, then **Notifications**, and turn off **LiDAR maps** or **Print and GIS maps**.

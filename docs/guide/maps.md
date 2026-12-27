@@ -1,184 +1,107 @@
 # The map
 
-This page covers the maps and layers you can draw, what each layer shows and where its data comes from, and how to measure a distance, search for a location and ask what is at a point.
+The map's buttons are icons. The layers button (stacked squares) changes what's drawn, and the **+** button starts things like measuring or drawing a route.
 
-Logjam's own layers cover New South Wales. Where the map shows ground a layer has no data for, that layer's switch says **Not available here**.
-
-## Open the layers
-
-On Logjam Web, press **Layers**. On Logjam GPS, press **Choose layers**. Both open the same four tabs:
-
-- **Map** picks the map drawn under everything else.
-- **Terrain** has the layers that show the shape of the ground.
-- **Overlays** has your places and lines, and the public layers for land, fire, mobile coverage and rivers.
-- **Weather** has the weather map.
-
-Each layer is a switch. A layer with a help button opens its key, what its source gets wrong and its credit.
+Logjam's own terrain and public layers cover New South Wales.
 
 ## Choose a map
 
-The **Map** tab lists the maps on offer for the ground on screen.
+Press the layers button: top right on Logjam Web, in the column of round buttons on Logjam GPS. The **Map** tab picks what's underneath everything.
 
-| Map | What it shows | On Logjam GPS with no signal |
+| Map | What it is | Works with no signal on Logjam GPS |
 | --- | --- | --- |
-| **OSM Vector** | OpenStreetMap roads, tracks and names, drawn by your device from Logjam's own copy of NSW | Yes, once saved |
-| **OSM Topo** | A topographic map with printed contours | No |
-| **OSM Cycle Topo** | A topographic map for cycling | No |
-| **SIX Maps Topo** | The NSW topographic map | Yes, once saved |
-| **SIX Maps Base Map** | The NSW map of roads and place names | Yes, once saved |
-| **SIX Maps Imagery** | Aerial photographs of NSW | Yes, once saved |
+| **OSM Vector** | OpenStreetMap roads, tracks and names. In NSW you start on this one. | Yes, if saved |
+| **OSM Topo** | Topographic, with contours | No |
+| **OSM Cycle Topo** | Topographic, for cycling | No |
+| **SIX Maps Topo** | The NSW topographic map | Yes, if saved |
+| **NSW Base Map** | NSW roads and place names | Yes, if saved |
+| **SIX Maps Imagery** | Aerial photos of NSW | Yes, if saved |
 
-OSM Vector and the three SIX Maps are listed where the map shows New South Wales. Elsewhere you get OSM Topo and OSM Cycle Topo. In NSW, Logjam opens on SIX Maps Topo until you pick another.
-
-If a map's provider stops answering, Logjam shows another map and says so. Your pick comes back when the provider does.
-
-On Logjam GPS, the **Map** tab also has **Use only saved maps**, "Even when you have signal". It makes the map draw only what is saved on the phone. See [Logjam GPS in the field](offline.md).
+Outside NSW you get OSM Topo and OSM Cycle Topo. If a map's provider stops responding, Logjam can switch to a different one until it's back. For offline maps, see [Logjam GPS in the field](offline.md).
 
 ## Show the shape of the ground
 
-The **Terrain** tab has these switches:
+The **Terrain** tab has:
 
-- **Contours**: a line every 10 m of height, with a heavier labelled line every 50 m. Contours draw only when you have zoomed in a little.
-- **Slope**: ground coloured by steepness. An easy walk is under 10°, a steep scramble is around 30° and a cliff is 45° or more. Ground flatter than the first band has no colour. Slope is stored in whole degrees. Open **Slope bands** to change the angles and colours.
-- **Hillshade**: ridges and gullies stand out.
-- **Vegetation**: scrub density for bushbashing, from one of your sharpened areas. This switch appears only when a sharpened area of yours has a vegetation layer.
-- **Sharpened areas**: your own LiDAR maps. On Logjam Web this row opens the list. On Logjam GPS they are under **Saved**. See [Maps you take away](exports.md).
+- **Contours**: a line every 10 m of height. They appear once you've zoomed in a bit.
+- **Hillshade**: shading that makes ridges and gullies stand out.
+- **Slope**: colours by steepness. Around 30° is a steep scramble, 45° or more is a cliff. It's off until you turn it on. To change the angles and colours, open **Slope bands** (the arrow on the **Slope** row on Logjam Web, the row under the switch on Logjam GPS).
+- **Vegetation**: how thick the scrub is. It only shows up if one of your [sharpened areas](exports.md#sharpen-an-area) has it.
 
-Contours, slope and hillshade are drawn from the NSW 5 m elevation model.
+The statewide layers come from a 5 m elevation model, so they can miss small cliffs. A greyed-out switch says why: the map already prints its own contours, say, or you're offline and haven't saved that layer.
 
-A switch can be dimmed for a reason it states:
-
-- **This map prints its own** is under **Contours** when the map already prints contours: OSM Topo, OSM Cycle Topo, SIX Maps Topo and SIX Maps Base Map.
-- **The photos have their own shadows** is under **Hillshade** over SIX Maps Imagery.
-- **Needs a connection** is shown on Logjam GPS with no signal when that layer isn't saved on the phone.
-
-On Logjam Web, **3D terrain** draws the ground in three dimensions from the same heights.
+For a tilted 3D view on Logjam Web, press the mountain button on the right of the map.
 
 ## Turn on overlays
 
-The **Overlays** tab lists these rows. Press a row's help button for its key.
+The **Overlays** tab has your **Places** and **Ways** (every line you've drawn, imported or recorded), plus the layers below. Where there's a **?** beside one, it shows the colour key and where the data falls short.
 
-| Overlay | What it shows | Where it comes from |
-| --- | --- | --- |
-| **Places** | Your places as pins. On by default. | Your account |
-| **Ways** | Every line you have: routes you drew, files you imported and tracks you recorded | Your account |
-| **GeoPDF maps** | The GeoPDFs you imported. Logjam GPS only. | Your phone |
-| **Land tenure** | Who holds the land: **Private land**, **National park**, **State forest**, **Crown leasehold**, **Crown land**, **Aboriginal Area** or **Tenure unresolved** | NSW Land Tenure, December 2024, from NSW Department of Primary Industries and Regional Development |
-| **Fire history** | How long since the ground last burnt. The darkest colour is within the year. It fades out by 10 years. | NPWS Fire History: Wildfires and Prescribed Burns, from NSW National Parks and Wildlife Service |
-| **Coverage** | Hatching where your carrier's model predicts no mobile reception | ACCC Mobile Infrastructure Report data |
-| **River gauges** | Gauges you can press for a reading. Off by default. | WaterNSW |
-| **MGA grid** | Grid lines in the grid your coordinates use. Off by default. | Logjam |
+- **Land tenure** shows who holds the land, not whether you may walk on it. Some private land can show wrongly, and roads and waterways are poorly mapped around Sydney and Wollongong.
+- **Fire history** shows how long since the ground burnt, up to 10 years. It only has fires National Parks mapped, so uncoloured ground may still have burnt.
+- **Coverage** hatches where your carrier predicts no mobile reception. Pick your carrier first. It's a prediction, and it's most often wrong in valleys and canyons.
+- **River gauges** puts WaterNSW gauges on the map.
+- **MGA grid** draws grid lines.
 
-On Logjam GPS, **Places** and **Ways** open into smaller switches. **Places** has **Shared with me**. **Ways** has **My routes**, **Place routes**, **Imported ways** and **Tracks**.
+On Logjam GPS, **Places** and **Ways** also expand, so you can hide some kinds. Two of them, **Place routes** and **Trip routes** (route files attached to places and trips), start off. **GeoPDF maps** shows the [GeoPDFs you imported](exports.md#bring-a-geopdf-into-logjam-gps).
 
-The last row, **Import a file**, brings in GPX, KML or GeoJSON. See [Importing](importing.md).
+## Search
 
-Some notes on what these layers can't tell you:
+On Logjam Web, type in the box over the map (or press **/**). On Logjam GPS, press the magnifying glass. You can search for your places, river gauges, and creeks, peaks and towns in NSW, or type a coordinate:
 
-- **Land tenure** shows who holds the land, not whether you may enter it. Crossing private land is up to its owner. Land Council freehold can show as private land. Roads, waterways and public areas aren't properly mapped around Sydney and Wollongong.
-- **Fire history** only shows fires National Parks and Wildlife Service mapped. A fire it didn't map, often on private land, has no colour. It shows from a wider view than **Coverage**, which shows only once you have zoomed in close.
-- **Coverage** is a prediction. Valley and canyon floors are where it is most often wrong. A reseller on Telstra's network may get less than Telstra's own map shows. Until you choose a carrier (**Telstra**, **Optus** or **TPG**) the row says **Choose your carrier** and draws nothing.
+- latitude and longitude
+- a full grid reference, such as MGA 56 250899 6266450
+- a short one, as read off a paper map, starting GR or MGA (GR 441 103). It's read as the match nearest the middle of your map, so look at the right area first.
 
-## Read the weather map
+The **Search locations for** row at the bottom asks OpenStreetMap's public search. Only if you press it, what you typed and the rough region your map shows go to OpenStreetMap.
 
-Open the **Weather** tab and turn on **Show weather**. Under **Show**, pick what the map draws:
+Logjam GPS searches your own things with no signal. Place names work offline too once you've saved your first offline map.
 
-- **Rain**, in millimetres an hour
-- **Temperature**
-- **Wind** and **Gusts**, which also draw arrows
-- **Rain accumulation**, with a period of **Past 7 days**, **Past 72 h**, **Past 24 h**, **Next 24 h** or **Next 72 h**
+## Ask what's at a point
 
-A bar over the map moves through time. Press **Play** or **Pause**, or step with **Earlier** and **Later**. A greyed rain period isn't in the current run or has run out. Press **Hide the weather map** to close it.
+Click a spot on Logjam Web, or tap it on Logjam GPS. **This point** shows coordinates and a grid reference (press to copy), elevation, slope, land tenure and more. Distance and bearing from you appear only if your device already has your position.
 
-The weather map is ECMWF's forecast, in cells about 9 km across. It shows the big systems, not a storm over one catchment. Past rain on the map is the model's estimate of what fell, not a gauge's. Its credit is "Weather data by Open-Meteo.com (CC BY 4.0), ECMWF IFS".
+**Options** lets you draw or measure from there, add a place, or check the weather. Logjam GPS can also **Navigate to this point** or **Drop a marker here**.
 
-Logjam checks for a new forecast every hour and builds the weather map when one is out, a few times a day, so it can be several hours old. The bar over the map says how old it is. The files are the same for everyone. Your device reads them. Nothing about you or your position is sent to get them.
-
-On Logjam GPS, an offline map you save also keeps the latest weather map for that area, about 12 MB. It shows how old it is.
-
-### Get a forecast for one spot
-
-1. Press the spot on the map. Or open a place.
-2. Choose **Options**, then **Show the weather here**.
-
-You get three rows of cards that scroll sideways:
-
-- **Next 24 hours**
-- **Next 7 days**
-- The rain of the past 7 days
-
-The past rain row is measured where it can be. Logjam shows up to three WaterNSW rain gauges within 15 km, each on its own row, named with its distance: for example "Rain gauge at Example Creek, 4.2 km". A day a gauge hasn't reported yet shows **Model**, which is Open-Meteo's figure. With no gauge in range, the row is **Modelled rain, past 7 days**, and where the gauge file loaded it says there is no gauge within 15 km.
-
-Under **Forecast model** you can pick **Best match**, **ECMWF**, **ICON**, **GFS** or **UK Met Office**.
-
-A forecast request asks for one grid cell 0.1° across, about 10 km, plus the spot's height to the nearest 10 m. It never sends your exact spot. It goes from your device straight to Open-Meteo, only when you press **Show the weather here**, and never through Logjam. The [privacy policy](/privacy.html) says more.
-
-On Logjam GPS, the last forecast for each spot is kept and shows its age when you have no signal. **Refresh** then says **Needs a connection**. Logjam Web keeps none.
-
-## Check a river gauge
-
-Turn on **River gauges** in the **Overlays** tab. Press a gauge to open **River gauge**.
-
-- **Level** and **Flow** show the latest reading, and how old it is.
-- **Last 7 days** is a graph of the week.
-- **View on WaterNSW** opens the gauge's own page.
-
-These are readings, not advice. Logjam never calls a river safe, high or runnable, and nothing is coloured by value.
-
-Readings are not live. Logjam refreshes the gauge files through the day, some gauges more often than others, so read the age beside the figures. If a gauge has sent nothing for a week, the panel says **This gauge has had no reading in the last 7 days.** The credit is "© State of New South Wales through WaterNSW".
-
-Gauge files are public and the same for everyone, so pressing a gauge sends nothing about you to WaterNSW. On Logjam GPS the last copy is kept for use without signal.
+Shortcuts: right-click on Logjam Web, or press and hold on Logjam GPS.
 
 ## Measure a distance
 
-1. On Logjam Web, press **Tools**, then **Measure distance**. On Logjam GPS, press **Map tools**, then **Measure distance**.
-2. Click or tap the map to add points. Each point extends the line.
-3. Read **Distance**. **Ascent** and **Descent** appear once Logjam has read the terrain under the line. The lowest and highest ground is shown with "above sea level".
+1. Press **+**, then **Measure distance**.
+2. Click or tap along the line you want.
+3. Read the distance. Ascent and descent follow once the terrain loads.
 
-Under **Snap to**, choose what the line follows: **Nothing (straight lines)**, **Trails**, **Creeks & rivers** or **Trails, creeks & rivers**.
+The curved arrow undoes your last change and the bin clears every point. Close with **×**. Nothing is saved.
 
-Press **Undo the last change** to remove the last point. Press **Clear all points** to start again. A line can have up to 1000 points. Close the tool with the × on Logjam Web, or **Close the tool** on Logjam GPS.
+## Draw a route
 
-A measurement is a question, not a thing: nothing is saved, so leaving the tool asks nothing. To keep a line, use **Draw a route** from the same tools.
+Press **+**, then **Draw a route**, and click or tap to add points. Drag a point to move it. To remove one, click it on Logjam Web. On Logjam GPS, tap it, then press the bin that appears beside it. Press **Save** when you're done. It lands in **Ways** on Logjam Web and **Saved** on Logjam GPS.
 
-You can also press a point on the map, choose **Options**, then **Measure from here**.
+You get straight lines to start with. To have the line follow the ground, change **Snap to** (on Logjam GPS, the **Snap: Nothing** button) to **Trails**, **Creeks** or **Both**. It works for measuring too. Zoom in for tighter snapping, and check the result: it follows OpenStreetMap, which may not match the creek or pad on the ground. With no signal, Logjam GPS can only snap inside a saved OSM Vector map.
 
-With no signal, Logjam GPS reads heights from offline maps you saved. Over ground you haven't saved, ascent and descent don't appear.
+A line can have up to 1000 points.
 
-## Search for a location
+## Your ways
 
-On Logjam Web, type in the box over the map, which says **Search places and locations**. Press **/** to jump to it when you aren't typing in a field. Matches appear as you type:
+Some recordings have dotted stretches. That's where the phone moved at least 100 m and recorded nothing for 3 minutes or more, often in a slot with no sky. The dots are a straight join, not where you walked.
 
-- Your places and places shared with you.
-- River gauges, by name.
-- Named features from OpenStreetMap in NSW, such as creeks, peaks and towns.
-- A coordinate you type, as latitude and longitude, or as a grid reference with its zone, easting and northing.
+On Logjam Web, the **Ways** page lists your lines. Open one to change its **Colour**, recordings included. To delete several, press the icon on the left of a row, pick the others, then press **Delete**. The confirmation says which places will lose their route.
 
-Choose a result and the map flies there and drops a temporary pin. Your recent picks are listed when the box is empty, up to six, and stay on your device only.
+## Check the weather
 
-The last row, **Search locations for** followed by what you typed, asks OpenStreetMap's public search. Logjam sends it only when you choose that row. What you typed goes to OpenStreetMap, along with the bounds of the region the map shows. Your own view never leaves your device.
+Open the **Weather** tab under the layers button and turn on **Show weather**. Choose rain, temperature, wind, gusts or rain totals, then drag the bar on the map through time.
 
-On Logjam GPS, use the search bar on the map. Your own places, shared places, tracks, routes and imported files come first, and they never touch the network. River gauges and place names come next. The phone searches its own copy of the NSW place names when it has one, so a name search works with no signal. The copy downloads with your first offline map, and its size is under **Place names for search** in Settings. A phone without the copy needs an account and signal to search by name.
+It's a forecast model in squares about 9 km across, so it shows big systems and can miss a storm over one catchment. Past rain is the model's estimate, not a measurement. The bar says how old the forecast is.
 
-## Ask what is at a point
+### Forecast for one spot
 
-Press a spot on the map to open **This point**. On Logjam GPS you tap. On Logjam Web you click.
+Press the spot on the map, then **Options**, then **Show the weather here**. A place's page has the same row. You get the next 24 hours, the next 7 days and the past week's rain.
 
-It shows:
+Past rain comes from up to three WaterNSW rain gauges within 15 km. Days marked **Model** are estimates, and with no gauge nearby they all are.
 
-- **Coordinates** and **Grid reference**. Press either to copy it.
-- **Elevation**. Offline, this needs a saved offline map, or it says **Needs a connection**.
-- **Distance** and **Bearing** from you, only if your device already has a position. Logjam never asks for one to show them.
-- **Slope**, **Land tenure**, **Last burnt** and **Coverage** for the spot. These are read from Logjam's public map files, so the point isn't sent anywhere.
-- The weather map's figure, while that overlay is on.
+Your device asks Open-Meteo directly, only when you press it, for a square about 10 km across plus the spot's height. Your exact spot isn't sent. Logjam GPS keeps the last forecast for each spot for when you're out of signal. Logjam Web doesn't.
 
-Choose **Options** for what you can do at the point:
+## Check a river gauge
 
-- **Navigate to this point** (Logjam GPS): a live distance and bearing, with nothing saved.
-- **Drop a marker here** (Logjam GPS)
-- **Draw a route from here**
-- **Add a place here**
-- **Measure from here**
-- **Show the weather here**
+Turn on **River gauges** and press a gauge for its latest level and flow and the last week's graph. Readings aren't live, so check how old they are. Logjam never says whether a river is safe.
 
-On Logjam GPS, press and hold the map to open **What goes here?**, which offers the same verbs except **Show the weather here**. In Settings, under **Map**, **Press and hold the map to** lets you skip that sheet and do one of them straight away. On Logjam Web, right-click to open **This point** already on **Options**.
+Gauge data is © State of New South Wales through WaterNSW.
