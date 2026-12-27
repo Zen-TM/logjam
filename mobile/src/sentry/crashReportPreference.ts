@@ -51,7 +51,18 @@ export function needsCrashReportChoice(): boolean {
   return readCrashReportChoice() === "unset";
 }
 
+const waiting: (() => void)[] = [];
+
+/** Resolves once the question is answered, at once if it already is: what
+ *  another first-run prompt waits on, so the two come one at a time. */
+export function crashReportChoiceMade(): Promise<void> {
+  if (!needsCrashReportChoice()) return Promise.resolve();
+  return new Promise((resolve) => waiting.push(resolve));
+}
+
 /** Returns false when the preference could not be stored. */
 export function setCrashReportsEnabled(enabled: boolean): boolean {
-  return writePref(CRASH_REPORTS_PREF_KEY, enabled ? "on" : "off");
+  const stored = writePref(CRASH_REPORTS_PREF_KEY, enabled ? "on" : "off");
+  for (const resolve of waiting.splice(0)) resolve();
+  return stored;
 }
