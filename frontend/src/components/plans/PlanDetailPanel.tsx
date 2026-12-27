@@ -135,6 +135,7 @@ export default function PlanDetailPanel({
   onDrawRoute,
   onBack,
   backLabel = copy.back,
+  onBlocked,
   onPlansChanged,
   onStartTripLog,
   myUserId,
@@ -178,6 +179,8 @@ export default function PlanDetailPanel({
   onBack: () => void;
   /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
   backLabel?: string;
+  /** Someone in the plan was blocked: every share between the two is gone. */
+  onBlocked: () => void;
   /** Something the list shows changed (name, dates, archive, membership). */
   onPlansChanged: () => void;
   /** The real trip form, pre-filled; `placeIds` are the caller's copies,
@@ -778,6 +781,12 @@ export default function PlanDetailPanel({
         myUserId={myUserId}
         onChanged={refetch}
         onInvite={openInvite}
+        onBlocked={(left) => {
+          onBlocked();
+          onPlansChanged();
+          if (left) onBack();
+          else refetch();
+        }}
       />
     ),
   };
