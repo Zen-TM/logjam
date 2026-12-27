@@ -39,8 +39,8 @@ const ASKED_KEY = "mapLocationAsked";
 export async function askForLocationOnOpen(): Promise<boolean> {
   const { status } = await Location.getForegroundPermissionsAsync();
   if (status === "granted") return true;
-  if (readPref(ASKED_KEY) === "yes") return false;
   await crashReportChoiceMade();
+  if (readPref(ASKED_KEY) === "yes") return false;
   writePref(ASKED_KEY, "yes");
   const asked = await Location.requestForegroundPermissionsAsync();
   return asked.status === "granted";
