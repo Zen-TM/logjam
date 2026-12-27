@@ -932,17 +932,19 @@ export function RegionDownloadScreen({
           <Field
             label={t`Detail`}
             aside={
-              <Text style={styles.detailCaption}>
-                {/* Metres-per-pixel describes a RASTER pyramid: fixed images at
+              noMap ? undefined : (
+                <Text style={styles.detailCaption}>
+                  {/* Metres-per-pixel describes a RASTER pyramid: fixed images at
                   fixed scales. A vector clip has no pixels — it redraws sharp
                   at any zoom, and the detail level only caps how much of the
                   archive comes with you. */}
-                {vectorOnly
-                  ? t`Detailed map only · sharp at any zoom`
-                  : noRaster
-                    ? t`Sharp at any zoom`
-                    : t`Sharp to about ${formatGroundStep(metresPerPixel(centreLat, deepestZoom))} on the ground`}
-              </Text>
+                  {vectorOnly
+                    ? t`Detailed map only · sharp at any zoom`
+                    : noRaster
+                      ? t`Sharp at any zoom`
+                      : t`Sharp to about ${formatGroundStep(metresPerPixel(centreLat, deepestZoom))} on the ground`}
+                </Text>
+              )
             }
           >
             <ChipRail
