@@ -55,6 +55,7 @@ import {
   downloadableBasemaps,
   planRegionForBasemaps,
   regionInView,
+  REGIONS,
   type RegionBbox,
   formatGroundStep,
   t,
@@ -142,6 +143,7 @@ import {
   bboxToFrame,
   defaultFrameInsets,
   defaultPreviewFor,
+  savesAMap,
   startingArea,
   startBox,
   startPicks,
@@ -551,7 +553,11 @@ export function RegionDownloadScreen({
     ? planRegionForBasemaps(bbox, pyramidIds, detailZoom, catalogMaxZoom)
     : null;
   const caps = bbox && job ? checkRegionCaps(bbox, job.totalTiles) : null;
-  const canDownload = bbox != null && caps?.ok === true && gate.canSave;
+  // Refused, not only warned of: the card in Saved would read as a map that
+  // is there, and the user finds out with no signal.
+  const noMap = bbox != null && !savesAMap(bbox);
+  const canDownload =
+    bbox != null && !noMap && caps?.ok === true && gate.canSave;
 
   const centreLat = bbox ? (bbox.north + bbox.south) / 2 : 0;
   // BASEMAP pyramids only. The DEM is in `perSource` too but its zoom is a
@@ -581,15 +587,18 @@ export function RegionDownloadScreen({
   // Why Save is off, for the press that asks: each cause as it reads on screen.
   const noArea = bbox == null || caps == null;
   const TOO_LARGE = t`Too large — reduce the area, detail or maps`;
+  const NO_MAP = t`No map to save here. Offline maps cover ${REGIONS.map((region) => region.fullName).join(", ")}.`;
   const noSaveReason = busy
     ? t`Saving…`
     : noArea
       ? t`Waiting for the map`
-      : overCap
-        ? TOO_LARGE
-        : gate.warning === "failed"
-          ? t`Couldn't check your sharpened areas`
-          : t`Checking your sharpened areas…`;
+      : noMap
+        ? NO_MAP
+        : overCap
+          ? TOO_LARGE
+          : gate.warning === "failed"
+            ? t`Couldn't check your sharpened areas`
+            : t`Checking your sharpened areas…`;
 
   const startDownloads = useCallback(
     (
@@ -827,9 +836,15 @@ export function RegionDownloadScreen({
         {/* The screen's ONLY warning, over the map rather than in the hero:
             a hero band would take vertical space the map needs, and the three
             cap reasons represent one message wearing three hats. One at a
-            time: the cap first, then the account's area list, which a save
+            time: ground with no map first, then the cap, then the account's area list, which a save
             waits for (`areasForSave`). */}
-        {overCap ? (
+        {noMap ? (
+          <View style={styles.mapWarning} pointerEvents="none">
+            <Notice icon="warning" tone="warning">
+              {NO_MAP}
+            </Notice>
+          </View>
+        ) : overCap ? (
           <View style={styles.mapWarning} pointerEvents="none">
             <Notice
               icon="warning"

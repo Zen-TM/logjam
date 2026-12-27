@@ -1,4 +1,4 @@
-import { NSW_REGION, setDisplayUnits, SIM_UTAH } from "@logjam/shared";
+import { NSW_REGION, setDisplayUnits, SIM_UTAH, WORLD } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -12,6 +12,7 @@ import {
   frameToBbox,
   metresPerPixel,
   moveFrameEdge,
+  savesAMap,
   startingArea,
   type FrameInsets,
   type FrameViewport,
@@ -316,5 +317,44 @@ describe("the map previewed by default", () => {
       "six-imagery",
     );
     expect(defaultPreviewFor(null, [])).toBe("protomaps");
+  });
+});
+
+describe("the ground a save brings no map of", () => {
+  const box = (west: number, south: number, east: number, north: number) => ({
+    west,
+    south,
+    east,
+    north,
+  });
+
+  // Mutation: return true, and an area outside NSW saves with nothing to see;
+  // ask of the frame's centre alone, and a frame across the border is refused.
+  it("is ground outside every region, and never a frame that reaches into one", () => {
+    expect(savesAMap(box(150.1, -33.8, 150.5, -33.6))).toBe(true);
+    // Hobart.
+    expect(savesAMap(box(147.1, -43.0, 147.5, -42.7))).toBe(false);
+    // Mostly Victoria, across the Murray at Albury.
+    expect(savesAMap(box(146.7, -36.4, 147.1, -36.0))).toBe(true);
+  });
+
+  // Mutation: drop either half, and a region with only a vector archive, or
+  // only maps its providers let us save, is refused.
+  it("takes a vector archive or a saveable map alone, from a region or the world", () => {
+    const nsw = box(150.1, -33.8, 150.5, -33.6);
+    const hobart = box(147.1, -43.0, 147.5, -42.7);
+    expect(savesAMap(nsw, [{ ...NSW_REGION, vector: null }])).toBe(true);
+    expect(savesAMap(nsw, [{ ...NSW_REGION, basemaps: [] }])).toBe(true);
+    // Another region lists NSW's maps: one no region lists counts as worldwide.
+    const elsewhere = { ...SIM_UTAH, basemaps: NSW_REGION.basemaps };
+    expect(
+      savesAMap(nsw, [
+        { ...NSW_REGION, basemaps: [], vector: null },
+        elsewhere,
+      ]),
+    ).toBe(false);
+    expect(savesAMap(hobart, [], { ...WORLD, vector: NSW_REGION.vector })).toBe(
+      true,
+    );
   });
 });
