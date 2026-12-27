@@ -7,16 +7,20 @@ import { getEnv } from "../lib/env";
 import { logger } from "../lib/logger";
 import { secretsManager } from "./awsClients";
 
-const TIMEOUT_MS = 10_000;
+// For every call together: the route still has an email to send when GitHub
+// hangs, and Logjam GPS stops waiting at 15 s (mobile/src/api/apiFetch.ts).
+const DEADLINE_MS = 6_000;
 
 /** A failure whose message is written here, so it is safe to log. */
 class Refused extends Error {}
 
 async function appSecret(
   id: string,
+  signal: AbortSignal,
 ): Promise<{ appId: string; privateKey: string }> {
   const { SecretString } = await secretsManager.send(
     new GetSecretValueCommand({ SecretId: id }),
+    { abortSignal: signal },
   );
   return JSON.parse(SecretString ?? "{}");
 }
@@ -34,6 +38,7 @@ async function github<T>(
   step: string,
   path: string,
   token: string,
+  signal: AbortSignal,
   body?: object,
 ): Promise<T> {
   const res = await fetch(`https://api.github.com${path}`, {
@@ -45,7 +50,7 @@ async function github<T>(
       "x-github-api-version": "2022-11-28",
     },
     body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal,
   });
   if (!res.ok) throw new Refused(`${step} answered ${res.status}`);
   return (await res.json()) as T;
@@ -63,17 +68,19 @@ export async function createBugReportIssue(issue: {
     getEnv();
   if (!repo || !secretId) return false;
   try {
-    const { appId, privateKey } = await appSecret(secretId);
+    const signal = AbortSignal.timeout(DEADLINE_MS);
+    const { appId, privateKey } = await appSecret(secretId, signal);
     const jwt = appJwt(appId, privateKey);
     const { id } = await github<{ id: number }>(
       "installation",
       `/repos/${repo}/installation`,
       jwt,
+      signal,
     );
     const { token, repositories } = await github<{
       token: string;
       repositories?: { private: boolean }[];
-    }>("token", `/app/installations/${id}/access_tokens`, jwt, {
+    }>("token", `/app/installations/${id}/access_tokens`, jwt, signal, {
       repositories: [repo.split("/")[1]],
       permissions: { issues: "write" },
     });
@@ -81,7 +88,7 @@ export async function createBugReportIssue(issue: {
     // or has been made, public.
     if (repositories?.length !== 1 || repositories[0].private !== true)
       throw new Refused("the repository is not private");
-    await github("issue", `/repos/${repo}/issues`, token, issue);
+    await github("issue", `/repos/${repo}/issues`, token, signal, issue);
     return true;
   } catch (err) {
     // Any other error's class only: its message can quote the key.

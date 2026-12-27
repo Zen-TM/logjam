@@ -460,6 +460,30 @@ test.describe("desktop", () => {
     await expect(dialog).toHaveCount(0);
   });
 
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ])
+    test(`the bug report form at ${viewport.width}, closed without sending`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await openApp(page);
+      // At phone width Account is a row on More.
+      if (viewport.width < 768)
+        await page.getByRole("button", { name: /^More/ }).click();
+      await page.getByRole("button", { name: "Account", exact: true }).click();
+      await page.getByRole("button", { name: "Report a bug" }).click();
+      const dialog = page.locator("dialog[open]");
+      await expect(dialog.getByRole("textbox")).toHaveCount(2);
+      // Refused before it is sent: nothing is typed.
+      await dialog.getByRole("button", { name: "Send report" }).click();
+      await expect(dialog.getByText("Say what happened.")).toBeVisible();
+      await expectNoViolations(page, "dialog");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+    });
+
   test("Plans: the list, a plan's page and its views", async ({ page }) => {
     await openApp(page);
     const aside = page.locator("aside");

@@ -65,6 +65,8 @@ export type Capability =
   | "serverPrefs"
   /** Push-token registration (POST /devices). */
   | "pushNotifications"
+  /** The bug report form (POST /bug-reports). A guest gets an email instead. */
+  | "bugReport"
   /** Manually running a sync cycle. */
   | "syncNow";
 
@@ -96,6 +98,7 @@ const NEEDS_CONNECTION: Record<Capability, boolean> = {
   placeSearch: true,
   serverPrefs: true,
   pushNotifications: true,
+  bugReport: true,
   syncNow: true,
 };
 
@@ -151,6 +154,8 @@ function needsAccountSentence(capability: Capability): string {
       return t`This preference needs a Logjam account.`;
     case "pushNotifications":
       return t`Push notifications needs a Logjam account.`;
+    case "bugReport":
+      return t`Reporting a bug needs a Logjam account.`;
     case "syncNow":
       return t`Syncing needs a Logjam account.`;
   }

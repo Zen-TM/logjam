@@ -90,6 +90,17 @@ describe("createBugReportIssue", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  // Mutation: give each call a timeout of its own. A GitHub that hangs then
+  // outlasts the phone's 15 s, and the report is sent twice.
+  it("puts one deadline on every call together", async () => {
+    githubAnswers(true);
+    await createBugReportIssue(issue);
+    const signals = fetchMock.mock.calls.map(([, init]) => init.signal);
+    expect(signals).toHaveLength(3);
+    expect(new Set(signals).size).toBe(1);
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+  });
+
   it("asks nothing of GitHub when it is not set up", async () => {
     env.BUG_REPORTS_REPO = undefined;
     expect(await createBugReportIssue(issue)).toBe(false);

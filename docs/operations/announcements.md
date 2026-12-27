@@ -1,7 +1,7 @@
 # Maintainer announcements
 
-An announcement is a message from the maintainer to every Logjam user. Each
-user gets it as one row in their inbox on Logjam Web and Logjam GPS, plus a
+An announcement is a message from the maintainer to every Logjam user, or to one of
+them. Each user gets it as one row in their inbox on Logjam Web and Logjam GPS, plus a
 phone push titled "A message from the Logjam maintainer". Opening the row shows
 the whole message. It is never emailed.
 

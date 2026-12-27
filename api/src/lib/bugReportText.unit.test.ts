@@ -43,6 +43,24 @@ describe("bugReportText", () => {
     );
   });
 
+  // Mutation: reword a heading or a surface here without bug.yml.
+  it("uses the public form's own headings", () => {
+    const form = readFileSync(
+      join(__dirname, "../../../.github/ISSUE_TEMPLATE/bug.yml"),
+      "utf8",
+    );
+    const { body } = bugReportText(report, "alice");
+    const headings = [...body.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+    expect(headings).toHaveLength(4);
+    for (const heading of headings)
+      expect(form).toContain(`label: ${heading}\n`);
+    for (const surface of ["web", "gps"] as const) {
+      const text = bugReportText({ ...report, surface }, "alice").body;
+      const name = /### Where\n\n(.+)/.exec(text)![1];
+      expect(form).toContain(`- ${name}\n`);
+    }
+  });
+
   // Mutation: use a fixed ``` fence. The text then ends its own code block and
   // the comment after it is hidden from whoever reviews the issue.
   it("fences text that holds a fence of its own", () => {

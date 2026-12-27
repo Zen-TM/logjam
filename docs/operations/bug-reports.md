@@ -17,7 +17,8 @@ report was not sent. Nothing is stored in Logjam's database.
 2. Edit the title and that text: take out place names, coordinates, people and
    anything else that identifies someone. The title starts as the first words
    of the report.
-3. Add the label `publish`. A workflow copies the issue to `Zen-TM/logjam` with
+3. Add the label `publish`, signed in as the repository's owner: anyone else's
+   label does nothing. A workflow copies the issue to `Zen-TM/logjam` with
    the labels `bug` and `triage`, comments with the link and closes the report.
    GitHub keeps the edit history on the private issue only.
 

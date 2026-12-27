@@ -40,7 +40,7 @@ const API_CLIENT_USERS: Entry[] = [
   {
     file: "api/friends.ts",
     gate: "wrapper",
-    why: "its callers are the Friends screens, Privacy settings and the place options sheet, gated by the `friends` capability; `reportBug` is behind LegalLinks, which gives a guest an email link instead",
+    why: "its callers are the Friends screens, Privacy settings and the place options sheet, gated by the `friends` capability; `reportBug` is behind the `bugReport` capability in LegalLinks, which gives a guest an email link instead",
   },
   {
     file: "api/queries.ts",

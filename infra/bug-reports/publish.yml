@@ -12,7 +12,12 @@ permissions:
 
 jobs:
   publish:
-    if: github.event.label.name == 'publish' && github.event.issue.state == 'open'
+    # Only a label the repository's owner put on: the App that files reports can
+    # label them too, so its key alone could otherwise publish.
+    if: >-
+      github.event.label.name == 'publish' &&
+      github.event.issue.state == 'open' &&
+      github.event.sender.login == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

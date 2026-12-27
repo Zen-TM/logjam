@@ -916,6 +916,12 @@ router.delete(
       // even though the FK cascade covers the rows.
       prisma.tripPlanAnswer.deleteMany({ where: { userId: user.id } }),
       prisma.tripPlanMember.deleteMany({ where: { userId: user.id } }),
+      // A message sent to this user alone (scripts/announce.ts --to), or any
+      // other that no inbox holds any more: nobody can open it.
+      prisma.$executeRaw`DELETE FROM announcements a WHERE NOT EXISTS (
+        SELECT 1 FROM notifications n
+        WHERE n.type = 'announcement'
+          AND n.payload->>'announcementId' = a.id::text)`,
       prisma.user.delete({ where: { id: user.id } }),
     ]);
 

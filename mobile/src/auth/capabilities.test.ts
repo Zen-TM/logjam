@@ -22,6 +22,7 @@ const ALL_CAPABILITIES: Capability[] = [
   "placeSearch",
   "serverPrefs",
   "pushNotifications",
+  "bugReport",
   "syncNow",
 ];
 

@@ -2,24 +2,23 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import {
-  abandonConfirm,
   ACCOUNT_FOOTER_LINKS,
   BUG_REPORT,
   BUG_REPORT_MAILTO,
   DOCS_URL,
-  t,
   type AccountFooterLinkId,
 } from "@logjam/shared";
 
-import { useIsGuest } from "../auth/AccountStateContext";
+import { useAccountState } from "../auth/AccountStateContext";
+import { capabilityStatus } from "../auth/capabilities";
 import {
   PRIVACY_POLICY_URL,
   TERMS_URL,
   openLegalDocument,
 } from "../legalLinks";
-import { BugReportForm } from "../safety/BugReportForm";
+import { BugReportSheet } from "../safety/BugReportSheet";
 import { spacing, makeStyles } from "../theme";
-import { BottomSheet, TextLink, Toast, type ToastMessage } from "../ui";
+import { TextLink, Toast, type ToastMessage } from "../ui";
 
 // Typed by id, so a link added to the Account contract has to be given a
 // destination here.
@@ -37,9 +36,11 @@ const URLS: Record<AccountFooterLinkId, string> = {
  */
 export function LegalLinks() {
   const styles = useStyles();
-  const isGuest = useIsGuest();
+  const { accountState } = useAccountState();
+  // Asked as if online: with no signal the form opens and says what it needs.
+  const hasForm =
+    capabilityStatus("bugReport", accountState, true).status === "available";
   const [reporting, setReporting] = useState(false);
-  const [dirty, setDirty] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   return (
     <>
@@ -49,34 +50,19 @@ export function LegalLinks() {
             key={id}
             label={label}
             onPress={() => {
-              if (id === "reportBug" && !isGuest) {
-                setDirty(false);
-                setReporting(true);
-              } else openLegalDocument(URLS[id]);
+              if (id === "reportBug" && hasForm) setReporting(true);
+              else openLegalDocument(URLS[id]);
             }}
           />
         ))}
       </View>
-      <BottomSheet
+      <BugReportSheet
         visible={reporting}
         onClose={() => setReporting(false)}
-        title={BUG_REPORT.title}
-        discard={dirty ? abandonConfirm(t`report`, true) : null}
-      >
-        {reporting ? (
-          <BugReportForm
-            onDirtyChange={setDirty}
-            onSent={() => {
-              setReporting(false);
-              setToast({
-                text: BUG_REPORT.thanks,
-                tone: "done",
-                nonce: Date.now(),
-              });
-            }}
-          />
-        ) : null}
-      </BottomSheet>
+        onSent={() =>
+          setToast({ text: BUG_REPORT.thanks, tone: "done", nonce: Date.now() })
+        }
+      />
       <Toast message={toast} onDismissed={() => setToast(null)} />
     </>
   );

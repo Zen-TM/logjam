@@ -39,9 +39,11 @@ export function bugReportText(
   username: string,
 ): { title: string; body: string } {
   const summary = report.what.replace(/\s+/g, " ").trim();
+  // By character, not by UTF-16 unit, which could cut an emoji in half.
+  const characters = [...summary];
   const start =
-    summary.length > TITLE_CHARS
-      ? `${summary.slice(0, TITLE_CHARS)}…`
+    characters.length > TITLE_CHARS
+      ? `${characters.slice(0, TITLE_CHARS).join("")}…`
       : summary;
   const title = `bug: ${start}`;
   return {
