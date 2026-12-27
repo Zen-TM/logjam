@@ -130,6 +130,7 @@ function AnalyticsPanel({
         trips: tripLogs.map((trip) => ({
           id: trip.id,
           date: trip.date,
+          endDate: trip.endDate,
           types: trip.types,
           places: trip.places,
           customFields: trip.customFields,

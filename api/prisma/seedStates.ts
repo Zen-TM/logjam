@@ -196,6 +196,7 @@ export const SEED_STATES: readonly SeedState[] = [
     "cardinality(types) > 0 AND NOT ('canyoning' = ANY(types))",
   ),
   some("a trip with no notes", "trip_logs", "notes IS NULL"),
+  some("a trip over several days", "trip_logs", "end_date IS NOT NULL"),
   some(
     "a trip dated on another day in Sydney than in UTC",
     "trip_logs",

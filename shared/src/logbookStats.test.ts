@@ -78,6 +78,36 @@ describe("computeLogbookStats", () => {
     expect(stats.lastDate).toBe("2026-12-31");
   });
 
+  // Mutation that turns it red: take the days out from the trips' first days.
+  describe("a trip over several days", () => {
+    const end = (key: string) => ({ endDate: `${key}T00:00:00.000Z` });
+
+    it("counts each day as a day out, and once as a trip", () => {
+      // Thu 29 Jan to Sun 1 Feb 2026, then Tue 3 Feb.
+      const stats = run({
+        trips: [trip("2026-01-29", end("2026-02-01")), trip("2026-02-03")],
+      });
+      expect(stats.trips).toBe(2);
+      expect(stats.days).toBe(5);
+      expect(stats.longestRunDays).toBe(4);
+      expect(stats.longestGapDays).toBe(2);
+      expect(stats.weekendTrips).toBe(1);
+      expect(stats.monthly).toEqual([
+        { year: 2026, month: 0, count: 1 },
+        { year: 2026, month: 1, count: 1 },
+      ]);
+    });
+
+    it("counts its days in each range they fall in, and the trip where it started", () => {
+      const trips = [trip("2025-12-31", end("2026-01-02"))];
+      const before = run({ trips, from: "2025-01-01", to: "2025-12-31" });
+      expect([before.trips, before.days]).toEqual([1, 1]);
+      const after = run({ trips, from: "2026-01-01", to: "2026-12-31" });
+      expect([after.trips, after.days]).toEqual([0, 2]);
+      expect(after.firstDate).toBeNull();
+    });
+  });
+
   describe("cadence", () => {
     it("measures the longest gap and the longest consecutive run", () => {
       const stats = run({

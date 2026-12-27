@@ -19,6 +19,7 @@ import {
   assertClientIdReplayable,
   parseClientSuppliedId,
 } from "../lib/clientSuppliedId";
+import { parseTripEndDate, resolveTripEndDate } from "../lib/tripDates";
 
 const router = Router();
 
@@ -157,6 +158,7 @@ export function parseDisplayName(value: unknown): string | null | undefined {
 // ── GET /trips ────────────────────────────────────────────────
 // Returns all trip logs owned by the current user.
 // Query params: ?search= (trip name or linked place name), ?dateFrom=, ?dateTo=
+// (every trip with a day in that range, as shared tripFilter.ts matches).
 router.get(
   "/",
   requireAuth,
@@ -203,11 +205,16 @@ router.get(
             ],
           }
         : {}),
-      ...(dateFromParsed || dateToParsed
+      ...(dateToParsed ? { date: { lte: dateToParsed } } : {}),
+      // `endDate` is after `date` or null, so either reaching `dateFrom` means
+      // the trip's last day does. Under AND: `search` holds the OR.
+      ...(dateFromParsed
         ? {
-            date: {
-              ...(dateFromParsed ? { gte: dateFromParsed } : {}),
-              ...(dateToParsed ? { lte: dateToParsed } : {}),
+            AND: {
+              OR: [
+                { date: { gte: dateFromParsed } },
+                { endDate: { gte: dateFromParsed } },
+              ],
             },
           }
         : {}),
@@ -261,7 +268,8 @@ router.get(
 // ── POST /trips ───────────────────────────────────────────────
 // Creates a trip log, optionally linked to any number of owned places
 // (placeIds omitted or [] = unassigned). displayName and types are
-// independent optional fields; a bare trip needs only a date. The default
+// independent optional fields; a bare trip needs only a date (`endDate` is for
+// an outing with nights out). The default
 // title (joined place names) is derived at render time, never stored.
 // A canyon-linked trip is force-tagged `canyoning` (enforceCanyoningTag).
 router.post(
@@ -273,6 +281,11 @@ router.post(
     const { date, notes, customFields, placeIds, displayName, types } =
       req.body;
     if (!date) throw new AppError(400, say`A trip needs a date.`);
+    const endDate = resolveTripEndDate(
+      null,
+      new Date(date),
+      parseTripEndDate(req.body.endDate),
+    );
 
     const resolvedPlaceIds = await resolveTripPlaceIds(user.id, placeIds);
     const trimmedDisplayName = parseDisplayName(displayName) ?? null;
@@ -307,6 +320,7 @@ router.post(
           ...(clientId && { id: clientId }),
           userId: user.id,
           date: new Date(date),
+          endDate,
           displayName: trimmedDisplayName,
           types: parsedTypes,
           notes,
@@ -383,6 +397,15 @@ router.patch(
         : undefined;
     const trimmedDisplayName = parseDisplayName(displayName);
     const parsedTypes = parseTripTypes(types);
+    const parsedEndDate = parseTripEndDate(req.body.endDate);
+    const endDate =
+      date !== undefined || parsedEndDate !== undefined
+        ? resolveTripEndDate(
+            trip,
+            date !== undefined ? new Date(date) : trip.date,
+            parsedEndDate,
+          )
+        : undefined;
 
     // "A place-linked trip carries the canyoning tag" is maintained on every
     // write, not only on writes that mention `types` — see the helper.
@@ -401,6 +424,7 @@ router.patch(
       where: { id },
       data: {
         ...(date !== undefined && { date: new Date(date) }),
+        ...(endDate !== undefined && { endDate }),
         ...(notes !== undefined && { notes }),
         ...(customFields !== undefined && {
           customFields: customFields ?? Prisma.JsonNull,

@@ -2954,6 +2954,7 @@ async function main() {
       id: seedId("c", 1002),
       userId: hank,
       date: new Date("2026-04-04T00:00:00.000Z"),
+      endDate: new Date("2026-04-05T00:00:00.000Z"),
       displayName: "رحلة الصمت 🏞️",
       notes: "Canón دقيق 💦\n\nA second line.",
       types: enforceCanyoningTag([], true),
