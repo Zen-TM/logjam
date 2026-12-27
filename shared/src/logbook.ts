@@ -61,8 +61,8 @@ export function formatTripDate(isoDate: string): string {
 }
 
 /** The end date a trip form saves: null unless it is after the day it starts.
- *  Both are "YYYY-MM-DD" keys. The API applies the same rule
- *  (api/src/lib/tripDates.ts). */
+ *  Both are "YYYY-MM-DD" keys. The API refuses an earlier end
+ *  (api/src/lib/tripDates.ts), so a form never sends one. */
 export function tripEndDateToSave(
   date: string,
   endDate: string | null | undefined,

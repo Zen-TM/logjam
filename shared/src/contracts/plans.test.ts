@@ -571,6 +571,8 @@ describe("a trip log from a plan", () => {
     });
   });
 
+  // Mutation: count an end equal to the start, or a missing one, as several
+  // days (`coversSeveralDays`); this goes red.
   it.each([
     ["a one-day plan", "2026-11-07", "2026-11-07"],
     ["a plan with no end", "2026-11-07", null],

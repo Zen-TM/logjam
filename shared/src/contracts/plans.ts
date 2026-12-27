@@ -892,6 +892,15 @@ export function tripPlanTripLogPrefill(plan: {
   };
 }
 
+/** A trip just logged, for what a shortcut offers next. */
+export type LoggedTrip = {
+  date: DateOnly;
+  endDate: DateOnly | null;
+  types: string[];
+  /** The user's own places. */
+  placeIds: string[];
+};
+
 /**
  * What "Log another outing" opens the form with once a trip from the plan is
  * saved: the day after it ended, the same types, no name and no write-up.
@@ -900,11 +909,7 @@ export function tripPlanTripLogPrefill(plan: {
  */
 export function tripPlanNextOuting(
   plan: { startDate: DateOnly | null; endDate: DateOnly | null },
-  saved: {
-    date: DateOnly;
-    endDate: DateOnly | null;
-    types: readonly string[];
-  },
+  saved: Omit<LoggedTrip, "placeIds">,
 ): TripPlanTripLogPrefill | null {
   if (!coversSeveralDays(plan)) return null;
   const after = new Date(`${saved.endDate ?? saved.date}T00:00:00Z`);

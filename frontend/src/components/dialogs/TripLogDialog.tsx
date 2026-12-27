@@ -35,6 +35,7 @@ import {
   gpxEnds,
   tripPrefillFromTrack,
   tripEndDateToSave,
+  type LoggedTrip,
   TRIP_PLAN_PAGE,
   type ToastAction,
   TRIP_PAGE,
@@ -158,14 +159,6 @@ export type TripLogPrefill = ReturnType<typeof tripPlanTripLogPrefill> & {
   placeIds: string[];
   /** Their types, which a canyon's tag needs before the list has them. */
   placeTypeIds: string[];
-};
-
-/** A trip just logged, for what a shortcut offers next. */
-export type LoggedTrip = {
-  date: string;
-  endDate: string | null;
-  types: string[];
-  placeIds: string[];
 };
 
 /**

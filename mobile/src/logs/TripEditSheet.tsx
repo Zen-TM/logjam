@@ -29,6 +29,7 @@ import {
   pickDay,
   type ToastAction,
   tripEndDateToSave,
+  type LoggedTrip,
   type TripPlanTripLogPrefill,
   type ScopedCustomFieldDef,
   displayUnits,
@@ -125,14 +126,6 @@ type DateTarget = { kind: "trip" } | { kind: "field"; key: string };
 /** The day, or days, a track's trip opens on. */
 const trackDays = ({ startedAt, endedAt }: TripTrackSource) =>
   tripPrefillFromTrack({ startedAt, endedAt });
-
-/** A trip just logged; the dates are "YYYY-MM-DD". */
-export type LoggedTrip = {
-  date: string;
-  endDate: string | null;
-  types: string[];
-  placeIds: string[];
-};
 
 export function TripEditSheet({
   visible,
