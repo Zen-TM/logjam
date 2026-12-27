@@ -54,6 +54,8 @@ afterAll(async () => {
 });
 
 describe("a trip's end date over REST", () => {
+  // Mutation that turns it red: PATCH passes no stored row to
+  // resolveTripEndDate.
   it("is stored, moved, cleared, and never before the start", async () => {
     const created = await create({ date: "2026-05-02", endDate: "2026-05-04" });
     expect(created.status).toBe(201);
@@ -205,6 +207,37 @@ describe("a re-import over a trip with an end date", () => {
     expect(await read()).toMatchObject({
       date: iso("2028-09-02"),
       endDate: iso("2028-09-04"),
+    });
+  });
+
+  // Mutation that turns it red: restore the old end without comparing it with
+  // the start the user has since moved (`restoreBatch`, lib/importSnapshot.ts).
+  it("keeps a start the user moved past the old end, and Undo does not invert it", async () => {
+    const row = {
+      placeId: null,
+      sourcePlaceName: TAG,
+      displayName: TAG,
+      date: "2029-09-10",
+    };
+    const importRows = (importBatchId: string) =>
+      api()
+        .post("/trips/bulk")
+        .set(AUTH)
+        .send({ importBatchId, trips: [row] });
+
+    await importRows(randomUUID());
+    const [{ id }] = await mine({ dateFrom: "2029-09-01" });
+    await patch(id, { date: "2029-09-02", endDate: "2029-09-04" });
+    const batch = randomUUID();
+    await importRows(batch);
+    await patch(id, { date: "2029-09-11" });
+
+    expect((await api().delete(`/imports/${batch}`).set(AUTH)).status).toBe(
+      200,
+    );
+    expect((await api().get(`/trips/${id}`).set(AUTH)).body).toMatchObject({
+      date: iso("2029-09-11"),
+      endDate: iso("2029-09-12"),
     });
   });
 });

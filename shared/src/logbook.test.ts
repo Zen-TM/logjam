@@ -404,6 +404,12 @@ describe("stats presentation", () => {
     expect(lines).toContain("longest run 2 days back to back");
   });
 
+  // Mutation that turns it red: push the weekend line whatever `trips` is.
+  it("says nothing of weekends over only the last days of an earlier trip", () => {
+    const tail = { ...base, trips: 0, weekendTrips: 0, days: 2 };
+    expect(statsCadence(tail, null).lines.join()).not.toContain("weekend");
+  });
+
   // Mutation: print the bare number again, "longest gap 730".
   it("gives the longest gap its unit", () => {
     const { lines } = statsCadence(base, null);

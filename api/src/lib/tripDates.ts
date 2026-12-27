@@ -20,10 +20,12 @@ export function parseTripEndDate(value: unknown): Date | null | undefined {
   return parseTripDate(value);
 }
 
-const utcMidnight = (date: Date) =>
-  new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
-  );
+// Not Date.UTC, which reads years 0 to 99 as 1900 to 1999.
+function utcMidnight(date: Date): Date {
+  const day = new Date(date);
+  day.setUTCHours(0, 0, 0, 0);
+  return day;
+}
 
 /**
  * The `endDate` to store, given the row before the write (null on a create),

@@ -404,9 +404,12 @@ export function statsCadence(
       t`every ${plural(stats.averageGapDays, "# day", "# days")} on average · longest gap ${plural(stats.longestGapDays, "# day", "# days")}`,
     );
   }
-  lines.push(
-    t`${stats.weekendTrips} of ${plural(stats.trips, "# trip", "# trips")} fell on a weekend`,
-  );
+  // None where the range holds only the last days of an earlier trip.
+  if (stats.trips > 0) {
+    lines.push(
+      t`${stats.weekendTrips} of ${plural(stats.trips, "# trip", "# trips")} fell on a weekend`,
+    );
+  }
   if (stats.longestRunDays > 1) {
     lines.push(
       t`longest run ${plural(stats.longestRunDays, "# day", "# days")} back to back`,

@@ -98,6 +98,12 @@ describe("computeLogbookStats", () => {
       ]);
     });
 
+    // Mutation that turns it red: drop the cap in tripDayKeys.
+    it("counts no more than a year past the first day, whatever the end", () => {
+      const stats = run({ trips: [trip("2026-01-01", end("9999-01-01"))] });
+      expect(stats.days).toBe(367);
+    });
+
     it("counts its days in each range they fall in, and the trip where it started", () => {
       const trips = [trip("2025-12-31", end("2026-01-02"))];
       const before = run({ trips, from: "2025-01-01", to: "2025-12-31" });

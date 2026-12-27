@@ -30,8 +30,8 @@ days were missing from the days-out figures and from a date filter.
   null for a one-day trip.** An end equal to the start is stored as null and an
   earlier one is refused. A write that moves the start past the end without
   naming an end keeps the trip's length. All of it is `resolveTripEndDate` in
-  `api/src/lib/tripDates.ts`, which every write that sets either day calls.
-  Guards: `api/src/lib/tripDates.unit.test.ts`,
+  `api/src/lib/tripDates.ts`, which REST, sync push, re-import and its undo
+  call (a CSV create has no end to settle). Guards: `api/src/lib/tripDates.unit.test.ts`,
   `api/src/__tests__/tripEndDate.test.ts`.
 - **Count by the start, measure days by the range.** The number of trips, the
   list's order, its month and year groups and the friends leaderboard go by

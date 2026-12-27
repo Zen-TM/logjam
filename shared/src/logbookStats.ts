@@ -244,8 +244,12 @@ function inRange(
 
 /** Every day a trip was out, as date keys, first to last. */
 function tripDayKeys(trip: StatsTrip): string[] {
-  const last = Date.parse(tripDateKey(trip.endDate ?? trip.date));
   const keys = [tripDateKey(trip.date)];
+  // Capped: an end date with a mistyped year would expand to millions of days.
+  const last = Math.min(
+    Date.parse(tripDateKey(trip.endDate ?? trip.date)),
+    Date.parse(keys[0]) + 366 * DAY_MS,
+  );
   for (let day = Date.parse(keys[0]) + DAY_MS; day <= last; day += DAY_MS) {
     keys.push(tripDateKey(new Date(day).toISOString()));
   }
