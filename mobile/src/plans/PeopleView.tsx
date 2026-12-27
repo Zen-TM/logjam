@@ -309,6 +309,10 @@ export function PeopleView({
       ) : null}
       {going.map((member) => {
         const verbs = verbsFor(member);
+        const role =
+          member.role === "member" ? null : (
+            <StatusPill label={tripPlanRoleWord(member.role)} tone="outline" />
+          );
         return (
           <Row
             key={member.user.id}
@@ -316,14 +320,10 @@ export function PeopleView({
             title={member.user.username}
             {...pickable(picking, member.user.id, {
               onPress: () => setPersonId(member.user.id),
+              kept: role,
               right: (
                 <View style={styles.right}>
-                  {member.role === "member" ? null : (
-                    <StatusPill
-                      label={tripPlanRoleWord(member.role)}
-                      tone="outline"
-                    />
-                  )}
+                  {role}
                   {verbs.length > 0 ? (
                     <IconButton
                       icon="overflow"

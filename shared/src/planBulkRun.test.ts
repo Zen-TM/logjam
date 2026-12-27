@@ -29,7 +29,9 @@ describe("runPlanBulkSteps", () => {
     );
     expect(result.failedIds).toEqual(["b"]);
     expect(result.tone).toBe("error");
-    expect(result.message).toMatch(/^Deleted 2 forms\. 1 didn't go through\./);
+    expect(result.message).toBe(
+      "Deleted 2 forms. 1 didn't go through. Couldn't delete the form.",
+    );
   });
 
   // Mutation: Promise.all the steps.

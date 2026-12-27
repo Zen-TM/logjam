@@ -47,7 +47,7 @@ import { approveMember, removeMember, setMemberRole } from "../../plansApi";
 import { blockUser } from "../../placeUtils";
 import { useBusyIds } from "../../useBusyIds";
 import { menuEntries } from "./planMenu";
-import { PlanPickTile, type PlanPicking } from "./PlanBulkBar";
+import { pickedRow, PlanPickTile, type PlanPicking } from "./PlanBulkBar";
 import classes from "./plans.module.css";
 
 const copy = TRIP_PLAN_PAGE.copy;
@@ -222,7 +222,7 @@ export default function PlanPeople({
               key={member.user.id}
               title={member.user.username}
               onOpen={() => setPersonId(member.user.id)}
-              selected={picking.selectedIds.includes(member.user.id)}
+              {...pickedRow(picking, member.user.id)}
               leading={tile(member)}
               trailing={
                 !archived &&
@@ -265,7 +265,7 @@ export default function PlanPeople({
             key={member.user.id}
             title={member.user.username}
             onOpen={() => setPersonId(member.user.id)}
-            selected={picking.selectedIds.includes(member.user.id)}
+            {...pickedRow(picking, member.user.id)}
             leading={tile(member)}
             trailing={
               <>
@@ -303,7 +303,7 @@ export default function PlanPeople({
                   ? `${TRIP_PLAN_JOIN.copy.invitedBy} ${member.invitedBy.username}`
                   : undefined
               }
-              selected={picking.selectedIds.includes(member.user.id)}
+              {...pickedRow(picking, member.user.id)}
               leading={tile(member)}
               trailing={
                 !archived &&

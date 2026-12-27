@@ -3,10 +3,11 @@
 // offers, its words and its run are shared (`planBulkOffers`,
 // `runPlanBulkSteps`); Logjam Web's twin is its own PlanBulkBar.
 import { useState } from "react";
-import { View } from "react-native";
+import { View, type ViewStyle } from "react-native";
 import {
   listSelectionLabel,
   PLAN_BULK_ROLE_LABEL,
+  PLAN_BULK_UNPICKABLE,
   planBulkOffers,
   runPlanBulkSteps,
   type PlanBulkAction,
@@ -25,6 +26,7 @@ import {
   Row,
   SelectionBar,
   SelectionMark,
+  showDisabledReason,
 } from "../ui";
 import { LeaveSheet } from "./LeaveSheet";
 import {
@@ -64,7 +66,12 @@ export type PlanPicking = {
 export function pickable(
   picking: PlanPicking,
   id: string,
-  row: { onPress: () => void; right?: React.ReactNode },
+  row: {
+    onPress: () => void;
+    right?: React.ReactNode;
+    /** What stays beside the tick (a role); `right` draws it otherwise. */
+    kept?: React.ReactNode;
+  },
 ) {
   const able = picking.selectable.includes(id);
   const selected = picking.selectedIds.includes(id);
@@ -73,14 +80,27 @@ export function pickable(
     selected,
     disabled: picking.selecting && !able,
     onPress: picking.selecting ? toggle : row.onPress,
-    onLongPress: able ? toggle : undefined,
+    onLongPress: able
+      ? toggle
+      : picking.selectable.length > 0
+        ? () => showDisabledReason(PLAN_BULK_UNPICKABLE)
+        : undefined,
     right: picking.selecting ? (
-      <SelectionMark selected={selected} selectable={able} />
+      <View style={keptBeside}>
+        {row.kept}
+        <SelectionMark selected={selected} selectable={able} />
+      </View>
     ) : (
       row.right
     ),
   };
 }
+
+const keptBeside: ViewStyle = {
+  flexDirection: "row",
+  alignItems: "center",
+  gap: spacing(1),
+};
 
 export function PlanBulkBar({
   plan,
@@ -88,6 +108,8 @@ export function PlanBulkBar({
   me,
   online,
   picking,
+  busy,
+  onBusy,
   onClear,
   onSelectAll,
   onSelectOnly,
@@ -98,6 +120,10 @@ export function PlanBulkBar({
   me: string | null;
   online: boolean;
   picking: PlanPicking;
+  /** A run is under way. The page holds it, not the bar, which goes when its
+   *  rows do: a second bar must not start the same copies again. */
+  busy: boolean;
+  onBusy: (busy: boolean) => void;
   onClear: () => void;
   onSelectAll: () => void;
   /** Keep only what didn't go through, to try again. */
@@ -106,7 +132,6 @@ export function PlanBulkBar({
 }) {
   const theme = useTheme();
   const styles = useStyles();
-  const [busy, setBusy] = useState(false);
   const [rolesOpen, setRolesOpen] = useState(false);
   // Removing people who pay for files: the confirm with its switch.
   const [removing, setRemoving] = useState<PlanBulkAction | null>(null);
@@ -115,7 +140,7 @@ export function PlanBulkBar({
 
   const run = async (action: PlanBulkAction, deleteFiles = false) => {
     setRemoving(null);
-    setBusy(true);
+    onBusy(true);
     const result = await runPlanBulkSteps(
       plan.id,
       action.steps,
@@ -125,9 +150,11 @@ export function PlanBulkBar({
     result.errors.forEach((err) => console.error(err));
     // Saved copies are the caller's own rows, which reach the phone by a pull.
     if (action.id === "save") void requestSync().catch(console.error);
-    else await afterPlanWrite(plan.id).catch(console.error);
-    setBusy(false);
+    // A copy leaves the plan as it was; a refused one may be of a row now gone.
+    if (action.id !== "save" || result.failedIds.length > 0)
+      await afterPlanWrite(plan.id).catch(console.error);
     onSelectOnly(result.failedIds);
+    onBusy(false);
     onDone(result.message, result.tone);
   };
   const start = async (action: PlanBulkAction) => {
@@ -193,6 +220,7 @@ export function PlanBulkBar({
         </View>
       </BottomSheet>
       <LeaveSheet
+        destructive
         words={removing?.confirm ? () => removing.confirm! : null}
         choiceLabel={removing?.deleteFilesLabel ?? null}
         onConfirm={(deleteFiles) => removing && void run(removing, deleteFiles)}

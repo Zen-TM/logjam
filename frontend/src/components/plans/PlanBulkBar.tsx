@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import {
   listSelectionLabel,
   PLAN_BULK_ROLE_LABEL,
+  PLAN_BULK_UNPICKABLE,
   planBulkOffers,
   runPlanBulkSteps,
   type PlanBulkAction,
@@ -48,6 +49,13 @@ export type PlanPicking = {
   selecting: boolean;
   toggle: (id: string, extendRange: boolean) => void;
 };
+
+/** What picking does to a row: ticked, or dimmed where no verb can act on it. */
+export const pickedRow = (picking: PlanPicking, id: string) => ({
+  selected: picking.selectedIds.includes(id),
+  disabled: picking.selecting && !picking.selectable.includes(id),
+  disabledReason: PLAN_BULK_UNPICKABLE,
+});
 
 /** A row's tile: its checkbox where a bulk verb can act on the row. */
 export function PlanPickTile({

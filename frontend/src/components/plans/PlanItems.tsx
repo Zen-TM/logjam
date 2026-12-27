@@ -45,7 +45,7 @@ import { messageFromError } from "../../errors/messageFromError";
 import { deletePlanItem, type RefetchPlan, savePlanItem } from "../../plansApi";
 import { downloadFile } from "../sidebar/panels/mapsModel";
 import { menuEntries } from "./planMenu";
-import { PlanPickTile, type PlanPicking } from "./PlanBulkBar";
+import { pickedRow, PlanPickTile, type PlanPicking } from "./PlanBulkBar";
 import PlanItemEditDialog from "./PlanItemEditDialog";
 import type { PointPick } from "./PlanPlaceFields";
 import classes from "./plans.module.css";
@@ -229,7 +229,7 @@ export default function PlanItems({
                 ]
                   .filter(Boolean)
                   .join(" · ")}
-                selected={picking.selectedIds.includes(item.id)}
+                {...pickedRow(picking, item.id)}
                 leading={
                   <PlanPickTile
                     id={item.id}

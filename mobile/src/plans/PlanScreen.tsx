@@ -462,8 +462,20 @@ function PlanPage({
     keyOf: sameId,
     isDeletable: anyRow,
   });
-  const { clearSelection, selecting } = selection;
-  useFocusEffect(useCallback(() => clearSelection(), [clearSelection]));
+  const { selecting } = selection;
+  // While a bulk run is under way the selection is its own: nothing clears or
+  // changes it, so the same rows can't be sent twice.
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const clearSelection = () => {
+    if (!bulkBusy) selection.clearSelection();
+  };
+  // As it was last drawn: the focus effect must not run again as a run ends,
+  // or it clears what failed.
+  const clearOnFocus = useRef(clearSelection);
+  useEffect(() => {
+    clearOnFocus.current = clearSelection;
+  });
+  useFocusEffect(useCallback(() => clearOnFocus.current(), []));
   const changeView = (next: TripPlanPageView) => {
     clearSelection();
     onView(next);
@@ -472,7 +484,9 @@ function PlanPage({
     selectable,
     selectedIds: selection.selectedItems,
     selecting,
-    toggle: selection.toggleSelected,
+    toggle: (id) => {
+      if (!bulkBusy) selection.toggleSelected(id);
+    },
   };
   const archived = plan.archivedAt != null;
   // Add ▾'s verbs this caller may run; the page draws each where it belongs.
@@ -605,8 +619,12 @@ function PlanPage({
             me={myId}
             online={online}
             picking={picking}
+            busy={bulkBusy}
+            onBusy={setBulkBusy}
             onClear={clearSelection}
-            onSelectAll={selection.selectAll}
+            onSelectAll={() => {
+              if (!bulkBusy) selection.selectAll();
+            }}
             onSelectOnly={selection.selectOnly}
             onDone={notify}
           />

@@ -18,6 +18,7 @@ export function LeaveSheet({
   words,
   choiceLabel,
   busy = false,
+  destructive = false,
   onConfirm,
   onClose,
 }: {
@@ -27,6 +28,8 @@ export function LeaveSheet({
   /** The "also delete what I added" switch; null where nothing was added. */
   choiceLabel: string | null;
   busy?: boolean;
+  /** Removing others, not leaving: the button wears the warning fill. */
+  destructive?: boolean;
   onConfirm: (deleteAdded: boolean) => void;
   onClose: () => void;
 }) {
@@ -43,6 +46,8 @@ export function LeaveSheet({
       footer={
         <Button
           label={shown?.confirmLabel ?? ""}
+          variant={destructive ? "destructive" : undefined}
+          icon={destructive ? "unshare" : undefined}
           loading={busy}
           onPress={() => onConfirm(choiceLabel !== null && deleteAdded)}
         />

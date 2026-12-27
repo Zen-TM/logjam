@@ -3,6 +3,7 @@
 // makes. Guard: planBulkRun.test.ts.
 import { messageFromError } from "./apiErrors.js";
 import type { PlanBulkStep } from "./contracts/planBulk.js";
+import { TRIP_PLAN_FORMS, TRIP_PLAN_PAGE } from "./contracts/plans.js";
 import { mediaSkippedSentence } from "./friendShareRows.js";
 import { plural, t } from "./i18n.js";
 import type {
@@ -62,6 +63,25 @@ function runStep(
         step.status,
         step.status === "active" && deleteFiles,
       );
+  }
+}
+
+/** The words the row's own verb fails with. A selection runs one verb. */
+function failedSentence(step: PlanBulkStep): string {
+  const copy = TRIP_PLAN_PAGE.copy;
+  switch (step.kind) {
+    case "deleteItem":
+      return copy.itemDeleteFailed;
+    case "saveItem":
+      return copy.saveCopyFailed;
+    case "deleteForm":
+      return TRIP_PLAN_FORMS.copy.deleteFailed;
+    case "letIn":
+      return copy.letInFailed;
+    case "role":
+      return copy.roleFailed;
+    case "remove":
+      return copy.removeFailed;
   }
 }
 
@@ -143,9 +163,7 @@ export async function runPlanBulkSteps(
     mediaSkippedSentence(skipped, outOfSpace),
     failed > 0 && done.length > 0 ? t`${failed} didn't go through.` : null,
     // One reason, the first: usually they all failed for it.
-    failed > 0
-      ? messageFromError(errors[0], t`Something went wrong. Try again.`)
-      : null,
+    failed > 0 ? messageFromError(errors[0], failedSentence(steps[0])) : null,
   ]
     .filter(Boolean)
     .join(" ");

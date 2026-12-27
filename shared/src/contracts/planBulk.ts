@@ -25,10 +25,12 @@ import {
 } from "./plans.js";
 import {
   PLAN_FORM_VERBS,
+  PLAN_MEMBER_VERBS,
   PLAN_ROLE_OF_VERB,
   planItemVerbs,
   planVerbsFor,
   type PlanItemVerbId,
+  type PlanMemberVerbId,
 } from "./planVerbs.js";
 
 export type PlanBulkStep =
@@ -41,7 +43,7 @@ export type PlanBulkAction = {
   id: "save" | "letIn" | "role" | "end";
   label: string;
   icon: IconIdea;
-  /** Null for what is easily changed back. */
+  /** Null for what is easily changed back, an invite cancelled included. */
   confirm: ConfirmCopy | null;
   /** The confirm's box, when removing people who pay for files. */
   deleteFilesLabel?: string;
@@ -60,6 +62,8 @@ export type PlanBulkOffers = {
 const NOTHING: PlanBulkOffers = { roles: [], main: null, end: null };
 
 export const PLAN_BULK_ROLE_LABEL = t`Change role`;
+/** Why a row can't be picked while others can. */
+export const PLAN_BULK_UNPICKABLE = t`No bulk action works on this one`;
 
 const itemVerbIds = (
   plan: TripPlanView,
@@ -245,15 +249,11 @@ function formOffers(
   };
 }
 
-const ROLE_VERBS = [
-  { id: "makeLeader", label: t`Make leaders`, icon: "flag" },
-  { id: "makeEditor", label: t`Make editors`, icon: "edit" },
-  { id: "makeMember", label: t`Make members`, icon: "account" },
-] as const satisfies readonly {
-  id: PlanPersonActionId;
-  label: string;
-  icon: IconIdea;
-}[];
+const ROLE_LABELS: Partial<Record<PlanMemberVerbId, string>> = {
+  makeLeader: t`Make leaders`,
+  makeEditor: t`Make editors`,
+  makeMember: t`Make members`,
+};
 
 function peopleOffers(
   plan: TripPlanView,
@@ -291,23 +291,19 @@ function peopleOffers(
   );
   // Remove, decline and cancel are one call by status, so any mix of people
   // has it; the words name each part.
+  const onlyInvited = invited.length === all;
   const [title, confirmLabel] =
     asking.length === all
       ? [plural(all, "Decline # request?", "Decline # requests?"), t`Decline`]
-      : invited.length === all
-        ? [
-            plural(all, "Cancel # invite?", "Cancel # invites?"),
-            plural(all, "Cancel # invite", "Cancel # invites"),
-          ]
-        : [
-            plural(
-              all,
-              "Remove # person from {0}?",
-              "Remove # people from {0}?",
-              plan.name,
-            ),
-            t`Remove`,
-          ];
+      : [
+          plural(
+            all,
+            "Remove # person from {0}?",
+            "Remove # people from {0}?",
+            plan.name,
+          ),
+          t`Remove`,
+        ];
   const body = [
     going.length > 0
       ? plural(
@@ -351,9 +347,10 @@ function peopleOffers(
         : null,
     roles:
       going.length === all
-        ? ROLE_VERBS.flatMap(({ id, label, icon }) => {
+        ? PLAN_MEMBER_VERBS.flatMap(({ id, icon }) => {
+            const label = ROLE_LABELS[id];
             const changing = may(id);
-            return changing.length === 0
+            return !label || changing.length === 0
               ? []
               : [
                   {
@@ -372,20 +369,24 @@ function peopleOffers(
         : [],
     end: {
       id: "end",
-      label: confirmLabel,
+      label: onlyInvited
+        ? plural(all, "Cancel # invite", "Cancel # invites")
+        : confirmLabel,
       icon:
         asking.length === all
           ? "ignore"
-          : invited.length === all
+          : onlyInvited
             ? "close"
             : "removeFriend",
-      confirm: {
-        confirmTitle: title,
-        confirmBody: body.filter(Boolean).join(" "),
-        confirmLabel,
-        tone: going.length > 0 ? "destructive" : "filled",
-        ...(going.length > 0 && { icon: "unshare" as const }),
-      },
+      confirm: onlyInvited
+        ? null
+        : {
+            confirmTitle: title,
+            confirmBody: body.filter(Boolean).join(" "),
+            confirmLabel,
+            tone: going.length > 0 ? "destructive" : "filled",
+            ...(going.length > 0 && { icon: "unshare" as const }),
+          },
       ...(files.count > 0 && {
         deleteFilesLabel: t`Delete their files instead (${counted})`,
       }),
