@@ -114,21 +114,14 @@ _deliberate, recorded, and impossible-to-hide_:
   ordinary application traffic — and because the application's own reads are not
   logged while operator reads are, an operator read does not hide in a sea of app
   traffic. The host's own scheduled jobs (a health check and the backup) connect as a third role that
-  cannot connect to the application's database at all. Two exceptions run the
+  cannot connect to the application's database at all. One exception runs the
   application's own code, as the application role, in a one-off task I launch:
   sending a message to every user
-  ([`operations/announcements.md`](operations/announcements.md)), and the
-  one-time deletion of LiDAR jobs from before areas were sharpened
-  ([`operations/purge-legacy-topo-jobs.md`](operations/purge-legacy-topo-jobs.md)).
-  Each launch, with its command (and an announcement's message), is a CloudTrail
+  ([`operations/announcements.md`](operations/announcements.md)).
+  Each launch, with its command and the message, is a CloudTrail
   management event in the WORM log. The announcement task reads only account
   ids and push device tokens, and its writes (the announcement, one inbox row
-  per user, and pruning dead push tokens) are logged like any other. The
-  deletion reads those jobs' ids, owners, statuses and sizes, and which
-  running exports use them (ids only). Its writes (deleting each job's row,
-  its shares and its sharees' share notifications, failing any export still
-  queued from it, and lowering its owner's storage charge) are logged like any
-  other; it deletes the jobs' files from S3.
+  per user, and pruning dead push tokens) are logged like any other.
 - **Data minimisation.** No third-party analytics or telemetry. Short retention on
   topo/LiDAR artifacts. Operational logs are scrubbed so canyon names and
   coordinates never appear in plain text — and the audit logs above record SQL
@@ -151,9 +144,9 @@ I will not pretend this is airtight. It is not.
    read via the application role from anywhere other than the app's own servers is
    therefore anomalous and on the record, even though the individual statements
    are not. The honest path — me reading as the database's superuser — logs every read.
-   The announcement and job-deletion tasks above are the operator actions
-   that run as the application from the app's own network; their connections
-   are logged but look like the application's own, so their record is the
+   The announcement task above is the one operator action
+   that runs as the application from the app's own network; its connections
+   are logged but look like the application's own, so its record is the
    CloudTrail launch event.
 2. **Snapshot exfiltration is recorded, but the downstream read is not.**
    The brain's disk has a read interface: EBS's direct APIs read a

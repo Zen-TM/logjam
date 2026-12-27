@@ -70,13 +70,7 @@ export const SECTIONS = [
   },
   {
     title: t`Operations`,
-    pages: [
-      "docs/incident-response.md",
-      // A one-off, not an operation anyone repeats.
-      ...inDir("docs/operations", /\.md$/).filter(
-        (path) => !path.endsWith("purge-legacy-topo-jobs.md"),
-      ),
-    ],
+    pages: ["docs/incident-response.md", ...inDir("docs/operations", /\.md$/)],
   },
   {
     title: t`Decisions`,
