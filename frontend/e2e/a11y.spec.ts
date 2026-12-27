@@ -1209,6 +1209,22 @@ test.describe("desktop", () => {
     await expectNoViolations(page, "[role='menu']");
     await page.keyboard.press("Escape");
 
+    // A selection, up to its confirm: nothing is deleted.
+    await aside
+      .getByRole("checkbox", { name: /^Select / })
+      .first()
+      .click();
+    const bar = aside.getByRole("group", { name: "Selection" });
+    await expect(bar).toContainText("1 selected");
+    // The bar alone: a friend's rows dim, and axe reads their pills as text.
+    await expectNoViolations(page, "[aria-label='Selection']");
+    await bar.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await bar.getByRole("button", { name: "Clear selection (Esc)" }).click();
+    await expect(bar).toHaveCount(0);
+
     // A file is sent as a copy: a friend picker that waits for its button.
     // Opened and closed only — nothing is sent.
     await aside

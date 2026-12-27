@@ -29,10 +29,14 @@
 //   * VISIBILITY is handled by the Layers overlays for these files, so a
 //     per-file switch on a detail page is unnecessary.
 import {
+  plural,
+  routesLost,
+  t,
   WAY_SHARE_VERB,
   WAY_VERBS,
   wayVerbIcon,
   wayVerbLabel,
+  type ConfirmCopy,
 } from "@logjam/shared";
 import type { Glyph, MenuEntry } from "../../../ui";
 import type { WayItem, WayKind } from "./waysModel";
@@ -213,6 +217,31 @@ export function wayVerbEntries(
       ? [{ id: `${verb.id}-sep`, separator: true } as MenuEntry, item]
       : [item];
   });
+}
+
+/**
+ * What deleting these ways asks first, for one way's page and a selection of
+ * them alike. `placesLosingRoute` names each place one of them is the route of.
+ */
+export function waysDeleteConfirm(
+  ways: readonly Pick<WayItem, "title">[],
+  placesLosingRoute: readonly string[],
+): ConfirmCopy {
+  const body =
+    ways.length === 1
+      ? t`It is removed from your account, so it goes from Logjam GPS and your other devices too. This can't be undone.`
+      : t`They are removed from your account, so they go from Logjam GPS and your other devices too. This can't be undone.`;
+  return {
+    confirmTitle:
+      ways.length === 1
+        ? t`Delete ${ways[0].title}?`
+        : plural(ways.length, "Delete # way?", "Delete # ways?"),
+    confirmBody: [body, routesLost(placesLosingRoute)]
+      .filter(Boolean)
+      .join(" "),
+    confirmLabel: t`Delete`,
+    tone: "destructive",
+  };
 }
 
 /**

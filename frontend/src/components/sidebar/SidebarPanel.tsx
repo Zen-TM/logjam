@@ -640,6 +640,11 @@ function SidebarPanel({
               onImportWay={onImportWay}
               onOpenWay={onOpenWay}
               onOpenPlace={openPlaceDetail}
+              onWaysChanged={() => {
+                onRoutesChanged();
+                onWaysChanged();
+                onQuotaChanged();
+              }}
             />
           )}
         </PanelBody>
