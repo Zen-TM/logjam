@@ -1,5 +1,6 @@
 import { S3Client } from "@aws-sdk/client-s3";
 import { ECSClient } from "@aws-sdk/client-ecs";
+import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
 
 const region = process.env.AWS_REGION ?? "ap-southeast-2";
@@ -17,6 +18,11 @@ export const s3 = new S3Client({
 });
 
 export const ecs = new ECSClient({
+  region,
+  ...(endpoint && { endpoint }),
+});
+
+export const secretsManager = new SecretsManagerClient({
   region,
   ...(endpoint && { endpoint }),
 });

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("../services/prisma", () => ({ default: {} }));
 vi.mock("../services/push", () => ({ sendPushToUser: vi.fn() }));
 
-import { prepareAnnouncement } from "./announce";
+import { parseSendFlags, prepareAnnouncement } from "./announce";
 
 describe("prepareAnnouncement", () => {
   it("takes the first line's heading as the title and the rest as the body", () => {
@@ -43,4 +43,28 @@ describe("prepareAnnouncement", () => {
   ])("refuses %s", (_, markdown) => {
     expect(prepareAnnouncement(markdown)).toHaveProperty("refused");
   });
+});
+
+describe("parseSendFlags", () => {
+  it("reads one recipient and the go-ahead, in either order", () => {
+    expect(parseSendFlags([])).toEqual({ confirmed: false });
+    expect(parseSendFlags(["--yes"])).toEqual({ confirmed: true });
+    for (const flags of [
+      ["--to", "alice", "--yes"],
+      ["--yes", "--to", "alice"],
+    ])
+      expect(parseSendFlags(flags)).toEqual({
+        confirmed: true,
+        username: "alice",
+      });
+  });
+
+  // Mutation: ignore what it does not know instead of returning null, and a
+  // reply meant for one person goes to every user.
+  it.each([[["--to"]], [["--to", "--yes"]], [["--too", "alice", "--yes"]]])(
+    "refuses %j",
+    (flags) => {
+      expect(parseSendFlags(flags)).toBeNull();
+    },
+  );
 });

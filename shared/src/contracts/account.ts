@@ -47,7 +47,10 @@ export const ACCOUNT = {
 
 export const SOURCE_URL = "https://github.com/Zen-TM/logjam";
 
-export const BUG_REPORT_URL = `${SOURCE_URL}/issues/new?template=bug.yml`;
+/** Report a bug for someone the form can't take one from: signed out, using
+ *  Logjam GPS with no account, or reading the docs. */
+export const BUG_REPORT_MAILTO =
+  "mailto:support@logjam.earth?subject=Logjam%20bug%20report";
 
 /** The docs site's home: the user guide, built by frontend/scripts/build-docs.mjs. */
 export const DOCS_URL = "https://logjam.earth/docs/index.html";

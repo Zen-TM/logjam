@@ -49,6 +49,10 @@ many users would get it. With `--yes` it sends: the announcement and every
 user's inbox row in one transaction, then the pushes. A push that fails is
 logged and skipped, since the inbox row is the message.
 
+Add `--to <username>` to either run to send to one person instead, for example
+to answer a [bug report](bug-reports.md). Nobody else gets it, but the push and
+the inbox look the same, so say in the message what it answers.
+
 The output is JSON log lines: `announcement_checked` (the title and
 `recipients`), `announcement_refused` (what to fix), `announcement_sent` (the
 `announcementId`; keep it to retract) and `announcement_pushed`.
@@ -60,6 +64,7 @@ Against the dev stack (`make dev`):
 ```sh
 make announce ARGS="send /path/to/message.md"
 make announce ARGS="send /path/to/message.md --yes"
+make announce ARGS="send /path/to/message.md --to alice --yes"
 ```
 
 ### In prod
@@ -72,7 +77,8 @@ changes; the message travels in an environment variable. This needs the
 maintainer's AWS access, in `ap-southeast-2`.
 
 The task connects as the application's database role, not the master
-account, and reads only user ids and push device tokens. Its record is the
+account, and reads only user ids and push device tokens (and, with `--to`, matches the
+username given). Its record is the
 `RunTask` call in CloudTrail, command and message included, in the write-once
 audit log ([DATA-ACCESS-POLICY.md](../DATA-ACCESS-POLICY.md)).
 
@@ -105,12 +111,12 @@ announce_task() {
     --log-stream-names "ecs/api-script/${task##*/}" --format short
 }
 
-# send <message.md> [--yes]
+# send <message.md> [--to <username>] [--yes]
 announce_send() {
-  announce_task "$(jq -n --rawfile md "$1" --arg yes "${2:-}" '{containerOverrides: [{
+  announce_task "$(jq -n --rawfile md "$1" --arg flags "${*:2}" '{containerOverrides: [{
     name: "api-script",
     environment: [{name: "ANNOUNCEMENT_MARKDOWN", value: $md}],
-    command: ["sh", "-c", "printf %s \"$ANNOUNCEMENT_MARKDOWN\" > /tmp/message.md && exec node dist/scripts/announce.js send /tmp/message.md \($yes)"]
+    command: ["sh", "-c", "printf %s \"$ANNOUNCEMENT_MARKDOWN\" > /tmp/message.md && exec node dist/scripts/announce.js send /tmp/message.md \($flags)"]
   }]}')"
 }
 

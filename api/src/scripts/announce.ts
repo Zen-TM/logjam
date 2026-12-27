@@ -3,12 +3,13 @@
 //
 //   node dist/scripts/announce.js send <file.md>          # checks, counts, sends nothing
 //   node dist/scripts/announce.js send <file.md> --yes    # sends
+//   node dist/scripts/announce.js send <file.md> --to <username> [--yes]  # one user
 //   node dist/scripts/announce.js retract <announcementId>
 //
 // How to run it against prod: docs/operations/announcements.md.
 //
-// Every existing user gets one Notification naming the announcement; whoever
-// signs up later gets none. Nothing is emailed: privacy.html promises account
+// Every existing user, or the one named by --to (a reply to a bug report), gets
+// one Notification naming the announcement; whoever signs up later gets none. Nothing is emailed: privacy.html promises account
 // codes and finished jobs only. The push is a fixed title and the id (Guard:
 // services/push.unit.test.ts, "titles an announcement generically…").
 import { readFileSync } from "node:fs";
@@ -47,17 +48,24 @@ export function prepareAnnouncement(
   return refused.length > 0 ? { refused } : { title, body };
 }
 
-/** Checks a message; with `confirmed`, sends it. Returns the exit code. */
+/** Checks a message; with `confirmed`, sends it to `username`, or to everyone
+ *  when there is none. Returns the exit code. */
 export async function send(
   markdown: string,
   confirmed: boolean,
+  username?: string,
 ): Promise<number> {
   const prepared = prepareAnnouncement(markdown);
   if ("refused" in prepared) {
     logger.error({ refused: prepared.refused }, "announcement_refused");
     return 1;
   }
-  const recipients = await prisma.user.count();
+  const where = username === undefined ? {} : { username };
+  const recipients = await prisma.user.count({ where });
+  if (username !== undefined && recipients === 0) {
+    logger.error("announcement_recipient_not_found");
+    return 1;
+  }
   if (!confirmed) {
     logger.info({ title: prepared.title, recipients }, "announcement_checked");
     return 0;
@@ -65,9 +73,9 @@ export async function send(
 
   const { announcement, userIds } = await prisma.$transaction(async (tx) => {
     const announcement = await tx.announcement.create({ data: prepared });
-    const userIds = (await tx.user.findMany({ select: { id: true } })).map(
-      (u) => u.id,
-    );
+    const userIds = (
+      await tx.user.findMany({ where, select: { id: true } })
+    ).map((u) => u.id);
     await tx.notification.createMany({
       data: userIds.map((userId) => ({
         userId,
@@ -116,13 +124,36 @@ export async function retract(id: string): Promise<number> {
   return 0;
 }
 
+/** What follows `send <file.md>`, or null for anything unexpected: a mistyped
+ *  --to must not become a message to everyone. */
+export function parseSendFlags(
+  flags: string[],
+): { confirmed: boolean; username?: string } | null {
+  const rest = [...flags];
+  let confirmed = false;
+  let username: string | undefined;
+  while (rest.length > 0) {
+    const flag = rest.shift();
+    if (flag === "--yes") confirmed = true;
+    else if (flag === "--to" && rest[0] && !rest[0].startsWith("--"))
+      username = rest.shift();
+    else return null;
+  }
+  return { confirmed, username };
+}
+
 async function main(args: string[]): Promise<number> {
-  const [command, target] = args;
-  if (command === "send" && target)
-    return send(readFileSync(target, "utf8"), args.includes("--yes"));
+  const [command, target, ...flags] = args;
+  const options = parseSendFlags(flags);
+  if (command === "send" && target && options)
+    return send(
+      readFileSync(target, "utf8"),
+      options.confirmed,
+      options.username,
+    );
   if (command === "retract" && target) return retract(target);
   logger.error(
-    "usage: announce.js send <file.md> [--yes] | retract <announcementId>",
+    "usage: announce.js send <file.md> [--to <username>] [--yes] | retract <announcementId>",
   );
   return 1;
 }

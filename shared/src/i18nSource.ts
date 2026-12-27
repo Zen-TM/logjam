@@ -233,6 +233,8 @@ const STORED =
   "a built-in's name or hint, which the seed and the migration write to rows";
 const CODE_ERROR = "an import failure code, matched with ===";
 const LAMBDA = "matched against the pre-signup Lambda's English message";
+const ISSUE =
+  "a bug report's heading or a surface's name, in English for the maintainer";
 const DETAIL =
   "developer detail: the API logs it (`malformed`), no client shows it";
 const SQL_TEXT = "SQL text the query is built from";
@@ -446,6 +448,17 @@ export const DATA_LITERALS: Readonly<
   },
   "shared/src/weatherMap.ts": {
     "Weather data by Open-Meteo.com (CC BY 4.0), ECMWF IFS": CREDIT,
+  },
+  "api/src/lib/bugReportText.ts": {
+    "=== Published from here down ===":
+      "the marker infra/bug-reports/publish.yml looks for",
+    "Logjam Web": ISSUE,
+    "Logjam GPS": ISSUE,
+    "What happened, and what you expected": ISSUE,
+    "Steps to reproduce": ISSUE,
+  },
+  "api/src/services/bugReportIssue.ts": {
+    "the repository is not private": DETAIL,
   },
   "frontend/src/components/map/terrainRouter.ts": {
     "absent terrain tile":

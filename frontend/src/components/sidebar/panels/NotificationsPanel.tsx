@@ -18,7 +18,6 @@ import {
   bulkReadAction,
   collapseBatches,
   countBatchRows,
-  BUG_REPORT_URL,
   expandBatchSelection,
   findNotificationBatches,
   CLEAR_READ_CONFIRM,
@@ -73,6 +72,7 @@ import type { PanelId } from "../panels";
 import type { GeoJsonPolygonal } from "../../dialogs/TopoDialog";
 import ConfirmDialog from "../../dialogs/ConfirmDialog";
 import AnnouncementDialog from "../../dialogs/AnnouncementDialog";
+import BugReportDialog from "../../dialogs/BugReportDialog";
 import { useToast } from "../../feedback/ToastProvider";
 import { messageFromError } from "../../../errors/messageFromError";
 import {
@@ -212,6 +212,7 @@ function NotificationsPanel({
     null,
   );
   const [confirming, setConfirming] = useState(false);
+  const [reportingBug, setReportingBug] = useState(false);
   const [messageOf, setMessageOf] = useState<TNotification | null>(null);
   // Where focus goes once a closed message's row has left the list: a row id,
   // or null for the page's title.
@@ -785,9 +786,7 @@ function NotificationsPanel({
           variant="outline"
           disabled={selecting}
           disabledReason={t`Not while selecting`}
-          onClick={() =>
-            window.open(BUG_REPORT_URL, "_blank", "noopener,noreferrer")
-          }
+          onClick={() => setReportingBug(true)}
         >{t`Report a bug`}</Button>
       );
     }
@@ -1104,6 +1103,10 @@ function NotificationsPanel({
           });
         }}
         onClose={() => setPendingConfirm(null)}
+      />
+      <BugReportDialog
+        open={reportingBug}
+        onClose={() => setReportingBug(false)}
       />
       <AnnouncementDialog
         message={messageOf && notificationAnnouncement(messageOf)}

@@ -221,6 +221,31 @@ describe("GET /notifications — announcements (fake auth = alice)", () => {
     }
   });
 
+  // Mutation: drop `where` from the findMany in announce.ts's transaction, and
+  // a reply to one person reaches everyone.
+  it("sends to one named user, and to nobody when there is no such user", async () => {
+    const title = "Made-up reply";
+    const message = `# ${title}\n\nMade-up body.`;
+    expect(await send(message, true, "no-such-user")).toBe(1);
+    expect(await prisma.announcement.count({ where: { title } })).toBe(0);
+
+    const { username } = await prisma.user.findUniqueOrThrow({
+      where: { id: ALICE_ID },
+    });
+    expect(await send(message, true, username)).toBe(0);
+    const { id } = await prisma.announcement.findFirstOrThrow({
+      where: { title },
+    });
+    try {
+      const rows = await prisma.notification.findMany({
+        where: { payload: { path: ["announcementId"], equals: id } },
+      });
+      expect(rows.map((row) => row.userId)).toEqual([ALICE_ID]);
+    } finally {
+      await retract(id);
+    }
+  });
+
   it("resolves the title and body, and drops the row once the announcement is gone", async () => {
     const announcement = await prisma.announcement.create({
       data: { title: "Made-up title", body: "Made-up **body**" },

@@ -52,8 +52,8 @@ resource "aws_iam_role_policy" "brain" {
     Version = "2012-10-17"
     Statement = [
       {
-        # The logjam_app credentials, the CloudFront origin-verify token and
-        # the Resend API key (SMTP password). The Resend secret is made
+        # The logjam_app credentials, the CloudFront origin-verify token, the
+        # bug reports GitHub App and the Resend API key (SMTP password). The Resend secret is made
         # outside Terraform, hence the literal ARN (as iam.tf).
         Sid    = "ReadOwnSecrets"
         Effect = "Allow"
@@ -61,6 +61,7 @@ resource "aws_iam_role_policy" "brain" {
         Resource = [
           aws_secretsmanager_secret.app_db.arn,
           aws_secretsmanager_secret.origin_verify.arn,
+          aws_secretsmanager_secret.bug_reports_app.arn,
           "arn:aws:secretsmanager:ap-southeast-2:620853681701:secret:logjam/resend-api-key-59egrs*",
         ]
       },
