@@ -57,7 +57,7 @@ describe("SelectedPlacesDialog", () => {
   it("shares with the contract's promise, no Delete, and nothing to warn about before a pick", () => {
     const { dialog } = open("share");
     expect(dialog.textContent).toContain("Share 1 place");
-    expect(dialog.textContent).toContain(sharePromise("selection"));
+    expect(dialog.textContent).toContain(sharePromise("selectionWithPlaces"));
     expect(dialog.textContent).not.toMatch(/Delete|Export|while the share/);
     expect(dialog.querySelector("[role=alert]")).toBeNull();
     const send = [...dialog.querySelectorAll("button")].find(
