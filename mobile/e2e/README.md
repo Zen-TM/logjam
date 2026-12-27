@@ -34,6 +34,10 @@ the real Logjam GPS. Prereqs:
 | `signin.yaml` | `oidc`                    | `MAESTRO_TEST_EMAIL` / `MAESTRO_TEST_PASSWORD` — a confirmed **test** Cognito user (operator-provided; never a real account, never committed); run it with `e2e/signin.sh` |
 | `guest.yaml`  | `oidc`                    | nothing — no credentials, no API. **Run `adb shell pm clear earth.logjam.gps.dev` first**                                                                                  |
 
+The first map open asks for location, and the flows don't answer that dialog.
+Grant it first, and again after any `pm clear`:
+`adb shell pm grant earth.logjam.gps.dev android.permission.ACCESS_FINE_LOCATION`.
+
 `guest.yaml` needs the clear because the entry choice is persisted: once an
 install has chosen guest or account, the chooser never appears again, and the
 flow's first assertion is that it does. `fake` auth mode won't work for it
