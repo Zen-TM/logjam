@@ -202,6 +202,11 @@ const RAW_FETCH: Entry[] = [
     why: "the river-gauge file on the public CDN",
   },
   {
+    file: "imports/canyonList.ts",
+    gate: "public",
+    why: "GET /ropewiki/canyons, when the user asks for it: no auth, no user data, only the region's id",
+  },
+  {
     file: "offline/demLookup.ts",
     gate: "public",
     why: "public elevation tiles",
@@ -321,7 +326,7 @@ describe("what can reach our API", () => {
     ).toEqual(names(RAW_FETCH));
   });
 
-  it("reads config.apiUrl in the client and the two pre-account calls only", () => {
+  it("reads config.apiUrl in the client and the three no-account calls only", () => {
     const found = files
       .filter((f) => {
         let reads = false;
@@ -338,8 +343,13 @@ describe("what can reach our API", () => {
       .sort();
     expect(
       found,
-      "Only api/apiFetch.ts, api/queries.ts (the sign-up username check) and useMinVersionGate.ts may build a URL on our API's base; everything else goes through apiFetch so a guest has no session to send (ADR 0007).",
-    ).toEqual(["api/apiFetch.ts", "api/queries.ts", "useMinVersionGate.ts"]);
+      "Only api/apiFetch.ts, api/queries.ts (the sign-up username check), imports/canyonList.ts (the public canyon list) and useMinVersionGate.ts may build a URL on our API's base; everything else goes through apiFetch so a guest has no session to send (ADR 0007).",
+    ).toEqual([
+      "api/apiFetch.ts",
+      "api/queries.ts",
+      "imports/canyonList.ts",
+      "useMinVersionGate.ts",
+    ]);
   });
 
   it("registers push tokens through the account-state gate", () => {

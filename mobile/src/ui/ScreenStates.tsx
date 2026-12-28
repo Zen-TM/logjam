@@ -1,5 +1,5 @@
 import type { LoadState } from "@logjam/shared";
-import type { ComponentProps, ReactNode } from "react";
+import { Fragment, type ComponentProps, type ReactNode } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
 import { spacing, makeStyles, useTheme, muted } from "../theme";
@@ -45,11 +45,11 @@ export function EmptyState({
   title: string;
   hint?: string;
   icon?: Glyph;
-  /** Another way out of the same emptiness, under the first. */
+  /** Other ways out of the same emptiness, under the first. */
   secondary?: Pick<
     ComponentProps<typeof Button>,
-    "label" | "onPress" | "icon" | "variant"
-  >;
+    "label" | "onPress" | "icon" | "variant" | "disabledReason"
+  >[];
   action?: Pick<
     ComponentProps<typeof Button>,
     "label" | "onPress" | "icon" | "variant" | "disabledReason"
@@ -74,7 +74,19 @@ export function EmptyState({
       {action?.disabledReason ? (
         <Text style={styles.hint}>{action.disabledReason}</Text>
       ) : null}
-      {secondary ? <Button {...secondary} /> : null}
+      {secondary?.map((way) => (
+        <Fragment key={way.label}>
+          <Button
+            {...way}
+            disabled={way.disabledReason != null}
+            disabledReason={way.disabledReason ?? ""}
+            reasonShown
+          />
+          {way.disabledReason ? (
+            <Text style={styles.hint}>{way.disabledReason}</Text>
+          ) : null}
+        </Fragment>
+      ))}
     </View>
   );
 }

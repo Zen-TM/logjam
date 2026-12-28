@@ -225,6 +225,7 @@ describe("every screen contract", () => {
     expect(contractSectionKeys(PLACES_ADD, "gps")).toEqual([
       "add",
       "importFile",
+      "importRopewiki",
     ]);
   });
 });

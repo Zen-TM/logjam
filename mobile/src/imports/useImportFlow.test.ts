@@ -35,6 +35,7 @@ vi.mock("../sync/useSyncQueries", () => ({
 }));
 vi.mock("../ui", () => ({ closedSheet: null }));
 vi.mock("./saveImport", () => ({ createLiveImport: () => ({}) }));
+vi.mock("./canyonList", () => ({}));
 vi.mock("./vectorImports", () => ({ pickVectorFile: device.pickVectorFile }));
 
 const { useImportFlow } = await import("./useImportFlow");
