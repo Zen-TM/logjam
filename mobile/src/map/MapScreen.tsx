@@ -280,6 +280,8 @@ import {
   readMgaGridLayer,
   setMgaGridLayer,
   setGaugesLayer,
+  readPlacePointsLayer,
+  setPlacePointsLayer,
 } from "./basemapPreference";
 import { useRegions } from "../regionsPreference";
 import { effectiveBasemap, mobileBasemaps } from "./basemapMeta";
@@ -321,6 +323,8 @@ import {
 } from "../ui";
 import { BASEMAP_THUMB_CREDIT } from "./BasemapThumb";
 import { PlaceRoutesLayer, type PlaceRoutesStatus } from "./PlaceRoutesLayer";
+import { PlacePointsLayer } from "./PlacePointsLayer";
+import { toPointFeatures } from "./placeFeatures";
 import { MapLayersSheetHost, type LayerToggleEntry } from "./MapLayersSheet";
 import { createLayersOpen } from "./layersOpen";
 import { MapHoldSheet, type MapHoldRun } from "./MapHoldSheet";
@@ -1267,6 +1271,13 @@ export function MapScreen({
   // written from Saved now rather than from the map.
   const [showPlaces, setShowPlaces] = useState(MAP_OVERLAY_DEFAULTS.places);
   const [showSharedPlaces, setShowSharedPlaces] = useState(true);
+  // Remembered, unlike the masters round it: the Places one still hides points.
+  const [showPlacePoints, setShowPlacePointsState] =
+    useState(readPlacePointsLayer);
+  const setShowPlacePoints = useCallback((on: boolean) => {
+    setShowPlacePointsState(on);
+    setPlacePointsLayer(on);
+  }, []);
   // Types whose pins are OFF, held as the exceptions rather than as the
   // allowed set: types arrive from the server and one created on another
   // device would otherwise be invisible here until this screen learned about
@@ -2011,6 +2022,31 @@ export function MapScreen({
     () => (planOnMap ? mutedFeatures(sharedFc) : sharedFc),
     [planOnMap, sharedFc],
   );
+  // Points follow the pins: what hides a place hides them.
+  const placePoints = useMemo(
+    () =>
+      toPointFeatures(showPlacePoints ? [pinsShared, pinsOwned] : [], [
+        ...ownedPlaces,
+        ...sharedPlaces,
+        ...(planOnMap?.places ?? []),
+      ]),
+    [
+      ownedPlaces,
+      pinsOwned,
+      pinsShared,
+      planOnMap,
+      sharedPlaces,
+      showPlacePoints,
+    ],
+  );
+  // The places the layer draws from, a plan's own among them, each once.
+  const placePointCount = Object.values(
+    Object.fromEntries(
+      [...ownedPlaces, ...sharedPlaces, ...(planOnMap?.places ?? [])].map(
+        (place) => [place.id, place.points?.length ?? 0],
+      ),
+    ),
+  ).reduce((n, count) => n + count, 0);
   const planRoutes = planOnMap?.routes;
 
   /** Follow a track between two anchors, if snapping is on and finds one.
@@ -2565,6 +2601,8 @@ export function MapScreen({
 
   /** When a place pin last took a press: a gauge under it yields. */
   const pinPressedAt = useRef(0);
+  /** When a point last took a press: a gauge under it yields. */
+  const pointPressedAt = useRef(0);
   const handleGaugePress = useCallback(
     (event: NativeSyntheticEvent<PressEventWithFeatures>) => {
       stopSourcePress(event);
@@ -2575,6 +2613,7 @@ export function MapScreen({
       // its turn, a gauge acts only if no pin took the press.
       setTimeout(() => {
         if (Date.now() - pinPressedAt.current < 250) return;
+        if (Date.now() - pointPressedAt.current < 250) return;
         if (collectingPoints) void addToolPoint(lon, lat);
         else if (typeof id === "string") {
           // Whichever press lands last wins: the gauge replaces what a
@@ -2617,6 +2656,40 @@ export function MapScreen({
       else setOptionsPlaceId(id);
     },
     [addToolPoint, collectingPoints, planOnMap],
+  );
+
+  // A point opens its place. A pin under the same press wins; a point wins
+  // over a line, whose own sheet this closes again.
+  const handlePointPress = useCallback(
+    (event: NativeSyntheticEvent<PressEventWithFeatures>) => {
+      stopSourcePress(event);
+      if (ignoreMapPress.current) return;
+      pointPressedAt.current = Date.now();
+      const [lon, lat] = event.nativeEvent.lngLat;
+      const placeId = event.nativeEvent.features[0]?.properties?.placeId;
+      // Every source hears one press, in any order.
+      setTimeout(() => {
+        if (Date.now() - pinPressedAt.current < 250) return;
+        if (collectingPoints) {
+          void addToolPoint(lon, lat);
+          return;
+        }
+        if (typeof placeId !== "string") return;
+        setTappedPoint(null);
+        setGaugeId(null);
+        setOptionsRouteId(null);
+        setOptionsTrackId(null);
+        setOptionsImportId(null);
+        setPlanWayId(null);
+        if (isPlanPin(planOnMap, placeId)) {
+          setPlanPlaceId(placeId);
+          return;
+        }
+        const place = (places.data ?? []).find((row) => row.id === placeId);
+        if (place) onOpenPlace(place.id, place.name);
+      }, 0);
+    },
+    [addToolPoint, collectingPoints, onOpenPlace, places.data, planOnMap],
   );
 
   const optionsPlace =
@@ -5050,6 +5123,18 @@ export function MapScreen({
                 return hidden;
               }),
           })),
+        ...(placePointCount > 0
+          ? [
+              {
+                key: "place-points",
+                title: MAP_OVERLAY_REFINEMENTS.places.points,
+                hue: OWNED_PLACE_COLOR,
+                count: placePointCount,
+                value: showPlacePoints && showPlaces,
+                onChange: setShowPlacePoints,
+              },
+            ]
+          : []),
         // The one axis that crosses every type: whose, not what kind.
         ...(sharedPlaces.length > 0
           ? [
@@ -5727,6 +5812,11 @@ export function MapScreen({
           ownedFc={pinsOwned}
           sharedFc={pinsShared}
           onPress={handlePlacePress}
+        />
+        <PlacePointsLayer
+          points={placePoints}
+          openPlaceId={optionsPlaceId ?? planPlaceId}
+          onPress={handlePointPress}
         />
 
         {/* The route being drawn — solid. */}

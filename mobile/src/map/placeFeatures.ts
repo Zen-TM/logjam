@@ -1,6 +1,6 @@
 // Pure GeoJSON shaping for the place pins; kept out of PlacePinsLayer.tsx so
 // it loads without the native map module (placeFeatures.test.ts).
-import { SYSTEM_PLACE_TYPES } from "@logjam/shared";
+import { SYSTEM_PLACE_TYPES, type PlacePoint } from "@logjam/shared";
 
 export const OWNED_PLACE_COLOR = SYSTEM_PLACE_TYPES[0].color;
 
@@ -57,5 +57,36 @@ export function toPlaceFeatureCollection(
           OWNED_PLACE_COLOR,
       },
     })),
+  };
+}
+
+/**
+ * The points of every place that has a pin in `pins`, so whatever hides a pin
+ * hides its points, and one drawn faint has faint points in its own colour.
+ */
+export function toPointFeatures(
+  pins: readonly PlaceFeatureCollection[],
+  places: readonly { id: string; points?: readonly PlacePoint[] }[],
+): GeoJSON.FeatureCollection {
+  const points = new Map(places.map((place) => [place.id, place.points ?? []]));
+  return {
+    type: "FeatureCollection",
+    features: pins.flatMap((fc) =>
+      fc.features.flatMap((pin) =>
+        (points.get(pin.id) ?? []).map((point) => ({
+          type: "Feature" as const,
+          geometry: {
+            type: "Point" as const,
+            coordinates: [point.longitude, point.latitude],
+          },
+          properties: {
+            ...pin.properties,
+            placeId: pin.id,
+            id: point.id,
+            name: point.name,
+          },
+        })),
+      ),
+    ),
   };
 }

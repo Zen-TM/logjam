@@ -113,6 +113,9 @@ export const SYNC_TABLES: readonly TableSchema[] = [
       gauge_id: "TEXT",
       // Elevation for the place. The icon belongs to the place type.
       elevation: "REAL",
+      // The place's points, a JSON array in the owner's order (ADR 0059).
+      // Added to an existing mirror by `addPlacePointsColumn` (syncDb.ts).
+      points_json: "TEXT",
       // JSON column keyed by custom field definition key: campsite and
       // canyon places share the same row structure differentiated by keys.
       field_values_json: "TEXT",

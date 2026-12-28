@@ -87,6 +87,15 @@ const readOverlay = (key: string, fallback: boolean): boolean => {
 };
 
 const GAUGES_PREF_KEY = "mapGaugesLayer";
+const PLACE_POINTS_PREF_KEY = "mapPlacePoints";
+
+/** Overlays → Places → Place points: on until switched off. */
+export const readPlacePointsLayer = (): boolean =>
+  readOverlay(PLACE_POINTS_PREF_KEY, true);
+
+export const setPlacePointsLayer = (on: boolean): void => {
+  writePref(PLACE_POINTS_PREF_KEY, on ? "on" : "off");
+};
 
 /** The river gauge layer, off until the user switches it on. */
 export const readGaugesLayer = (): boolean =>

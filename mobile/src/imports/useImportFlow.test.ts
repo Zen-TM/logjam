@@ -9,6 +9,7 @@ const device = vi.hoisted(() => ({
 }));
 vi.mock("react", () => ({
   useCallback: (fn: unknown) => fn,
+  useMemo: (make: () => unknown) => make(),
   useRef: (current: unknown) => ({ current }),
   useState: (initial: unknown) => [
     typeof initial === "function" ? initial() : initial,
@@ -16,6 +17,8 @@ vi.mock("react", () => ({
   ],
 }));
 vi.mock("react-native", () => ({}));
+vi.mock("expo-crypto", () => ({}));
+vi.mock("../places/linkablePlaces", () => ({}));
 vi.mock("expo-file-system/legacy", () => ({
   EncodingType: { Base64: "base64" },
   readAsStringAsync: async () => btoa(device.head),
@@ -32,6 +35,7 @@ vi.mock("../places/PlaceTypesEditor", () => ({
 }));
 vi.mock("../sync/useSyncQueries", () => ({
   useMirrorPlaceTypes: () => ({}),
+  useMirrorPlaces: () => ({}),
 }));
 vi.mock("../ui", () => ({ closedSheet: null }));
 vi.mock("./saveImport", () => ({ createLiveImport: () => ({}) }));

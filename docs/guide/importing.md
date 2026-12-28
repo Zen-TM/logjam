@@ -11,7 +11,7 @@ You can bring in a spreadsheet of places or trips, or a GPX, KML, KMZ or GeoJSON
 A file with a single track is saved as it is, under **Imports** (in **Ways** on Logjam Web, **Saved** on Logjam GPS). If it has points or several tracks, you choose first:
 
 - **Ways** (the lines): keep them as one, split them one per track, or leave them out.
-- **Points**: make them **As separate Places**, keep them **On the Way**, or leave them out. They start as places if you imported from **Places**. On Logjam Web you can also put them **As points on a place** you pick: they go after the [points](places.md#points-on-a-place) it already has, and **Undo** on the message takes them off again.
+- **Points**: make them **As separate Places**, keep them **On the Way**, or leave them out. They start as places if you imported from **Places**. You can also put them **As points on a place** you pick: they go after the [points](places.md#points-on-a-place) it already has, and **Undo** on the message takes them off again.
 
 Points that become places all get the one **Place type** you pick, and each point's description becomes the place's notes. Logjam checks them against your existing places of that type and asks about likely doubles. A GeoJSON file exported from Logjam also brings back other names, sources and matching attributes.
 

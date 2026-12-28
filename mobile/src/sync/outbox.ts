@@ -14,6 +14,7 @@ import {
   setFieldValues,
   SYSTEM_FIELD_DEFS,
   validatePlacePayload,
+  type PlacePoint,
   type CustomFieldEntity,
   type OutboxEntry,
   type TripLogCustomFieldDef,
@@ -645,6 +646,12 @@ const PLACE_UPDATE_COLUMNS: Record<string, ColumnSpec> = {
   // Elevation is stored directly on places. `symbol` did not come: the icon
   // is the place TYPE's.
   elevation: "elevation",
+  // The whole list, as the server replaces it (ADR 0059).
+  points: {
+    column: "points_json",
+    encode: (value) => JSON.stringify(value ?? []),
+    decode: (raw) => JSON.parse((raw as string | null) ?? "[]"),
+  },
   altNames: {
     column: "alt_names_json",
     encode: (value) => JSON.stringify(value ?? []),
@@ -708,6 +715,7 @@ export type PlaceDraftFields = {
   gaugeId?: string | null;
   /** Metres. Optional on every place; a dropped marker usually has one. */
   elevation?: number | null;
+  points?: PlacePoint[];
   /** Type-specific values, keyed by definition key — the seven grades
    *  included. Nulls are dropped rather than stored. */
   fieldValues?: Record<string, unknown>;
@@ -738,6 +746,7 @@ export async function createPlaceLocal(
     ...(draft.notes != null && { notes: draft.notes }),
     ...(draft.gaugeId != null && { gaugeId: draft.gaugeId }),
     ...(draft.elevation != null && { elevation: draft.elevation }),
+    ...(draft.points?.length && { points: draft.points }),
     ...(Object.keys(fieldValues).length > 0 && { fieldValues }),
   };
 
@@ -755,10 +764,10 @@ export async function createPlaceLocal(
     await db.runAsync(
       `INSERT INTO places
          (id, sync_role, name, latitude, longitude, alt_names_json,
-          place_type_id, notes, gauge_id, elevation, field_values_json,
+          place_type_id, notes, gauge_id, elevation, points_json, field_values_json,
           field_defs_snapshot_json, foreign_fields_json, forked_from_id,
           created_at, updated_at, extra_json, dirty_fields_json)
-       VALUES (?, 'owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, NULL, ?)`,
+       VALUES (?, 'owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, NULL, ?)`,
       id,
       draft.name,
       draft.latitude,
@@ -768,6 +777,7 @@ export async function createPlaceLocal(
       draft.notes ?? null,
       draft.gaugeId ?? null,
       draft.elevation ?? null,
+      JSON.stringify(draft.points ?? []),
       JSON.stringify(fieldValues),
       now,
       now,

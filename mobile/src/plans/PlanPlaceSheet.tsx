@@ -142,6 +142,23 @@ export function PlanPlaceSheet({
             </Text>
           ) : null}
           {place.notes ? <NoteBody notes={place.notes} /> : null}
+          {/* Copied in with the place: read only in the plan. */}
+          {place.points.length > 0 ? (
+            <>
+              <SectionHeader
+                title={PLACE_PAGE.copy.points}
+                count={place.points.length}
+              />
+              {place.points.map((point) => (
+                <Row
+                  key={point.id}
+                  icon="place"
+                  title={point.name}
+                  subtitle={point.note}
+                />
+              ))}
+            </>
+          ) : null}
           <SectionHeader title={PLACE_PAGE.copy.position} />
           <PositionRows
             point={place}
