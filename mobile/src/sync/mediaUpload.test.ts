@@ -115,8 +115,6 @@ vi.mock("expo-file-system/legacy", () => ({
 const {
   attachMediaLocal,
   discardPickedFile,
-  linkStandaloneMediaLocal,
-  queuedLinkReplaces,
   reclimbStandaloneMediaLocal,
   recolourStandaloneMediaLocal,
   runMediaCreateOp,
@@ -513,7 +511,8 @@ describe("recolouring a standalone file", () => {
   });
 });
 
-describe("linking a file over an uploaded one", () => {
+// An earlier build queues links to a place, which the API now refuses.
+describe("a queued link", () => {
   beforeEach(() => {
     calls.length = 0;
     apiFetch.mockReset().mockResolvedValue({});
@@ -526,78 +525,22 @@ describe("linking a file over an uploaded one", () => {
     media_phase: null,
     attempts: 0,
   });
-  const queued = { placeId: "place-1", replaces: "old" };
-  const hidesAnything = () =>
-    calls.some((c) => c.sql.includes("pendingDelete"));
 
-  // Mutation: leave `replaces` out of the queued fields, and the flush links
-  // without it and the API answers 409 over the upload it was to replace.
-  it("queues the replaced id with the link", async () => {
-    await linkStandaloneMediaLocal("imp", "place-1", "old");
-    const insert = calls.find(
-      (c) => c.sql.includes("'link'") && c.sql.includes("INSERT"),
-    );
-    expect(insert?.args[2]).toBe(JSON.stringify(queued));
+  // Mutation: drop the 400 from the statuses that park, and it retries for ever.
+  it("parks when refused, and finishes when the file is gone", async () => {
+    apiFetch.mockRejectedValueOnce({ status: 400 });
+    expect(await runMediaLinkOp(op({ placeId: "place-1" }))).toBe("blocked");
+    apiFetch.mockRejectedValueOnce({ status: 404 });
+    expect(await runMediaLinkOp(op({ placeId: "place-1" }))).toBe("done");
+    expect(apiFetch).toHaveBeenCalledTimes(2);
   });
 
-  // Mutation: hide the replaced row as the link is queued again, and a link
-  // that parks, 404s or is discarded leaves the upload gone from this phone
-  // while the server still holds it: only the delta after a landed swap may
-  // drop it.
-  it("leaves the replaced upload visible when queued, parked, refused or 404", async () => {
-    await linkStandaloneMediaLocal("imp", "place-1", "old");
-    apiFetch.mockRejectedValue({ status: 409 });
-    expect(await runMediaLinkOp(op(queued))).toBe("blocked");
-    apiFetch.mockRejectedValue({ status: 404 });
-    expect(await runMediaLinkOp(op(queued))).toBe("done");
-    expect(hidesAnything()).toBe(false);
-  });
-
-  // Mutation: answer it whatever place the queued link names, and a new link
-  // names a file on another place.
-  it("reads back what a queued link to that place replaces", async () => {
-    firstRow = { fields_json: JSON.stringify(queued) };
-    expect(await queuedLinkReplaces("imp", "place-1")).toBe("old");
-    expect(await queuedLinkReplaces("imp", "place-2")).toBeUndefined();
-    firstRow = null;
-    expect(await queuedLinkReplaces("imp", "place-1")).toBeUndefined();
-  });
-
-  it("sends the replaced id on the PATCH", async () => {
-    await runMediaLinkOp(op(queued));
+  it("sends an unlink", async () => {
+    expect(await runMediaLinkOp(op({ placeId: null }))).toBe("done");
     expect(apiFetch).toHaveBeenCalledWith("/media/imp/link", {
       method: "PATCH",
-      body: { linkedType: "place", linkedId: "place-1", replaces: "old" },
+      body: { linkedType: "none" },
     });
-  });
-
-  // Mutation: drop the retry, and a link whose replaced file was deleted on
-  // another device parks as a sync issue and the place never gets its way.
-  it("links without a replaced file the API no longer knows, once", async () => {
-    apiFetch.mockRejectedValueOnce({ status: 400 });
-    expect(await runMediaLinkOp(op(queued))).toBe("done");
-    expect(apiFetch).toHaveBeenCalledTimes(2);
-    expect(apiFetch.mock.calls[1][1]).toEqual({
-      method: "PATCH",
-      body: { linkedType: "place", linkedId: "place-1", replaces: undefined },
-    });
-  });
-
-  // Mutation: rewrite the op's fields before the retry (as the first version
-  // did), and a retry that also fails leaves an op that can no longer swap.
-  it("keeps `replaces` on the op when the retry fails too", async () => {
-    apiFetch.mockRejectedValue({ status: 400 });
-    expect(await runMediaLinkOp(op(queued))).toBe("blocked");
-    expect(apiFetch).toHaveBeenCalledTimes(2);
-    expect(
-      calls.some((c) => c.sql.startsWith("UPDATE outbox SET fields_json")),
-    ).toBe(false);
-  });
-
-  it("parks a 400 that has no replaced file to blame without a retry", async () => {
-    apiFetch.mockRejectedValue({ status: 400 });
-    expect(await runMediaLinkOp(op({ placeId: "place-1" }))).toBe("blocked");
-    expect(apiFetch).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -21,7 +21,7 @@ describe("the save screen's preview", () => {
     const shared = [
       "TerrainGroupLayers",
       "GroundBandLayers",
-      "PlaceRoutesLayer",
+      "TripRoutesLayer",
       "RoutesLayer",
       "TrackMapLayers",
       "GridLayer",
@@ -33,11 +33,10 @@ describe("the save screen's preview", () => {
     }
   });
 
-  // Mutation: drop either PlaceRoutesLayer from RegionDownloadScreen.
-  it("mounts both route layers", () => {
+  // Mutation: drop TripRoutesLayer from RegionDownloadScreen.
+  it("mounts the trip route layer", () => {
     const source = read("RegionDownloadScreen.tsx");
-    expect(source).toMatch(/<PlaceRoutesLayer linkedType="place"/);
-    expect(source).toMatch(/<PlaceRoutesLayer linkedType="tripLog"/);
+    expect(source).toMatch(/<TripRoutesLayer /);
   });
 
   // Mutation: mount WeatherLayers or GaugesLayer in RegionDownloadScreen, and

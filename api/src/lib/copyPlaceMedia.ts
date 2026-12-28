@@ -27,6 +27,7 @@
 import { randomUUID } from "crypto";
 import { CopyObjectCommand } from "@aws-sdk/client-s3";
 import type { Prisma } from "@prisma/client";
+import { TRACK_MIME_TYPES } from "@logjam/shared";
 
 import prisma from "../services/prisma";
 import { s3 } from "../services/awsClients";
@@ -56,10 +57,18 @@ export type PlaceMediaCopyResult = {
   outOfSpace?: true;
 };
 
-/** Place-level media on a place, and what copying it would cost in bytes. */
+/**
+ * Place-level media on a place, and what copying it would cost in bytes.
+ * Never a track file: a copy gets the place's routes (guard:
+ * src/__tests__/placeTracks.test.ts).
+ */
 export async function placeMediaToCopy(placeId: string) {
   const rows = await prisma.media.findMany({
-    where: { linkedType: "place", linkedId: placeId },
+    where: {
+      linkedType: "place",
+      linkedId: placeId,
+      mediaType: { notIn: [...TRACK_MIME_TYPES] },
+    },
     orderBy: { createdAt: "asc" },
   });
   // `fileSizeBytes` is display + thumbnail, as charged at confirm — so summing
@@ -113,8 +122,7 @@ export async function copyPlaceMedia(args: {
       filename: row.filename,
       fileSizeBytes: row.fileSizeBytes,
       // A place attachment carries no origin and no displayName (those belong
-      // to standalone files), and a track keeps its colour so the copied place
-      // draws its line the way the original did.
+      // to standalone files).
       color: row.color,
       metadata: row.metadata as Prisma.InputJsonValue,
     });

@@ -98,13 +98,7 @@ const EXPORTABLE_KINDS: readonly WayKind[] = ["route"];
 export function wayVerbs(
   way: Pick<
     WayItem,
-    | "kind"
-    | "shared"
-    | "placeId"
-    | "viaPlace"
-    | "hasOrigin"
-    | "hasTrip"
-    | "bounds"
+    "kind" | "shared" | "placeId" | "viaPlace" | "hasTrip" | "bounds"
   >,
   surface: WaySurface,
   coversMap = false,
@@ -147,7 +141,7 @@ export function wayVerbs(
   // route is a row `POST /shares` can grant, a file is not and is handed over
   // as a copy instead (`POST /file-sends/from-media`, owner only).
   if (owned && WAY_SHARE_VERB[way.kind] === "share") verbs.push(verb("share"));
-  if (owned && way.hasOrigin && WAY_SHARE_VERB[way.kind] === "sendCopy") {
+  if (owned && WAY_SHARE_VERB[way.kind] === "sendCopy") {
     verbs.push(verb("sendCopy"));
   }
   if (EXPORTABLE_KINDS.includes(way.kind)) {
@@ -159,7 +153,7 @@ export function wayVerbs(
   // file on someone else's place is not the caller's to pull.
   if (owned && way.kind !== "route") verbs.push(verb("download"));
   // A file with no origin was attached in a place's form, which names it.
-  if (owned && (way.kind === "route" || way.hasOrigin)) {
+  if (owned) {
     verbs.push(verb("rename"));
   }
 
@@ -225,14 +219,14 @@ export function wayVerbEntries(
  * `wayVerbs`' for Share and Send a copy (wayActions.test.ts checks they agree).
  */
 export function wayShareCandidate(
-  way: Pick<WayItem, "key" | "id" | "kind" | "title" | "shared" | "hasOrigin">,
+  way: Pick<WayItem, "key" | "id" | "kind" | "title" | "shared">,
 ): BulkShareCandidate & { mediaId: string } {
   const base = { key: way.key, mediaId: way.id };
   if (way.shared) return { ...base, sharedWithYou: true };
   if (way.kind === "route") {
     return { ...base, share: { entityType: "route", entityId: way.id } };
   }
-  return way.hasOrigin ? { ...base, sendCopy: { filename: way.title } } : base;
+  return { ...base, sendCopy: { filename: way.title } };
 }
 
 /**
@@ -267,13 +261,13 @@ export function waysDeleteConfirm(
  * being a habit each panel follows differently.
  */
 export function wayProperties(
-  way: Pick<WayItem, "kind" | "shared" | "placeId" | "hasOrigin">,
+  way: Pick<WayItem, "kind" | "shared" | "placeId">,
 ): { colour: boolean; place: boolean } {
   const owned = !way.shared;
   return {
     // The colour IS the way's identity on the map. A file with no origin is
     // refused by `PATCH /media/:id`.
-    colour: owned && (way.kind === "route" || way.hasOrigin),
+    colour: owned,
     // Which place it belongs to: shown always, changeable by the owner.
     place: true,
   };

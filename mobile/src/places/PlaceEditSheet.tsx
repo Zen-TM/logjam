@@ -606,12 +606,9 @@ export function PlaceEditSheet({
         <SectionHeader title={PLACE_FORM.copy.route} />
         <PlaceRouteSlot
           placeId={place.id}
-          placeName={place.name}
           isOwner
           routes={routes}
-          attachments={attachments}
           emptyHint={PLACE_PAGE.copy.routeEmpty}
-          online={online}
           onAddWay={() => media.stepOutTo("way")}
           onDone={onSaved}
           onError={setFormError}
@@ -909,8 +906,6 @@ export function PlaceEditSheet({
       <PhotoSourceSheet media={media} />
       <AddWaySheet
         placeId={place?.id ?? null}
-        placeName={place?.name ?? draft.name}
-        media={attachments}
         visible={media.pickSheet === "way"}
         onClose={() => media.setPickSheet(null)}
         onClosed={() => media.setAway(false)}

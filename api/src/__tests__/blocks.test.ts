@@ -26,10 +26,10 @@ import {
 } from "./_seedBaseline";
 import { seedId } from "../../prisma/seedIds";
 
-// alice's photo on the place she shares with bob, and bob's track on the one
-// he shares with alice (prisma/seed.ts).
+// alice's photo on the place she shares with bob, and bob's on the one he
+// shares with alice (prisma/seed.ts).
 const ALICE_SHARED_PLACE_MEDIA_ID = seedId("4", 1);
-const BOB_SHARED_PLACE_MEDIA_ID = seedId("4", 5);
+const BOB_SHARED_PLACE_MEDIA_ID = seedId("4", 8);
 
 // A block between two people, held against every way one of them sees the
 // other's data. The seed gives alice and bob a view of each other through

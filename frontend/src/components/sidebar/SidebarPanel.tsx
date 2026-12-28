@@ -22,7 +22,6 @@ import type {
   TTripLog,
   TUser,
   TRoute,
-  PlaceTrack,
   TPlaceType,
 } from "../../placeUtils";
 import type {
@@ -148,7 +147,6 @@ function SidebarPanel({
   placeVerbRequest,
   setPlaceVerbRequest,
   allRoutes,
-  placeTracks,
   standaloneFiles,
   standaloneFilesError,
   onRetryStandaloneFiles,
@@ -270,7 +268,6 @@ function SidebarPanel({
   setPlaceVerbRequest: (request: { id: WebPlaceVerbId } | null) => void;
   // Ways
   allRoutes: TRoute[];
-  placeTracks: PlaceTrack[];
   standaloneFiles: StandaloneFile[];
   standaloneFilesError: string | null;
   onRetryStandaloneFiles: () => void;
@@ -639,7 +636,6 @@ function SidebarPanel({
               waysLoaded={waysLoaded}
               currentUserId={currentUserId}
               friends={friends}
-              placeTracks={placeTracks}
               standaloneFiles={standaloneFiles}
               standaloneFilesError={standaloneFilesError}
               onRetryStandaloneFiles={onRetryStandaloneFiles}

@@ -161,7 +161,7 @@ describe("Add a way on the trip form", () => {
       "Choose a route you drew",
       "Use a recorded track",
       "Use an imported file",
-      "Upload a file",
+      "Choose a file",
     ])
       expect(screen.getByText(name)).toBeTruthy();
     expect(screen.queryByText("Draw a route on the map")).toBeNull();

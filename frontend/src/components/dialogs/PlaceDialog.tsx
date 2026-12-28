@@ -43,15 +43,12 @@ import {
   updatePlace,
   createPlace,
   deletePlace,
-  deleteMedia,
   getPlaceDetail,
   createCustomField,
 } from "../../placeUtils";
 import { messageFromError } from "../../errors/messageFromError";
 import { useToast } from "../feedback/ToastProvider";
 import { discardUploads } from "./discardUploads";
-import ConfirmDialog from "./ConfirmDialog";
-import { deleteFileConfirm } from "../media/mediaFiles";
 import AddWayDialog from "./AddWayDialog";
 import PlaceRouteSection from "../sidebar/panels/PlaceRouteSection";
 import AddCustomFieldForm from "./AddCustomFieldForm";
@@ -219,9 +216,9 @@ function PlaceDialog({
   const [media, setMedia] = useState<MediaItem[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
   const [draftPlaceId, setDraftPlaceId] = useState<string | null>(null);
-  // Photos and videos this open of the dialog has uploaded (and, on a new place,
-  // its route file). They are saved the moment they land, so they count as an unsaved change and Discard takes
-  // them back out.
+  // Photos and videos this open of the dialog has uploaded. They are saved the
+  // moment they land, so they count as an unsaved change and Discard takes them
+  // back out.
   const [uploadedIds, setUploadedIds] = useState<string[]>([]);
   // Uploads in flight, across the dialog's drop zones.
   const [uploading, setUploading] = useState(0);
@@ -233,8 +230,6 @@ function PlaceDialog({
   // The Add a way dialog is open over the Route section: this form steps aside
   // for it, as for a pick, and is still here, as it was, when it closes.
   const [addingWay, setAddingWay] = useState(false);
-  const [fileToDelete, setFileToDelete] = useState<MediaItem | null>(null);
-  const [deletingFile, setDeletingFile] = useState(false);
 
   // Tracks a pick-on-map cycle, so returning from it doesn't reset the form.
   const [picking, setPicking] = useState(false);
@@ -440,40 +435,13 @@ function PlaceDialog({
     onMediaChanged?.();
   }
 
-  async function handleDeleteFile() {
-    if (!fileToDelete) return;
-    setDeletingFile(true);
-    try {
-      await deleteMedia(fileToDelete.id);
-      handleMediaDeleted(fileToDelete.id);
-      newPlaceWays?.onQuotaChanged();
-    } catch (err) {
-      console.error(err);
-      setError(messageFromError(err, t`Couldn't delete that file. Try again.`));
-    } finally {
-      setFileToDelete(null);
-      setDeletingFile(false);
-    }
-  }
-
-  // A way linked to the draft place: the media shown is the draft's.
-  function reloadDraftMedia() {
-    void draftPromiseRef.current
-      ?.then(getPlaceDetail)
-      .then((detail) => setMedia(detail.media))
-      .catch((err) => {
-        console.error(err);
-        setError(messageFromError(err, t`Couldn't load place media.`));
-      });
-  }
-
   // Cancel/close. If a draft place was materialised but never saved, delete it
   // (cascades its media from S3 + DB + quota) before closing.
   async function handleRequestClose() {
     if (saving) return;
     if (!isEdit && draftPlaceId && !committedRef.current) {
       try {
-        // A route, import or recording linked to it survives, unlinked.
+        // A route added to it survives, unlinked.
         await deletePlace(draftPlaceId);
         onSaved();
         newPlaceWays?.onRoutesChanged();
@@ -891,7 +859,7 @@ function PlaceDialog({
     ),
     photos: (
       <>
-        {/* Media — photos/videos and a single optional track. In create mode
+        {/* Media — photos and videos. In create mode
               the first upload lazily materialises a draft place to link to. */}
         <section className={classes.section}>
           <SectionHeader title={PLACE_FORM.copy.photos} />
@@ -928,11 +896,8 @@ function PlaceDialog({
         owned
         shared={false}
         routes={newPlaceWays.routes}
-        media={media}
         onOpenRoute={() => {}}
         onRoutesChanged={newPlaceWays.onRoutesChanged}
-        onReloadMedia={reloadDraftMedia}
-        onDeleteFile={setFileToDelete}
         onAddWay={() => setAddingWay(true)}
         addBlockedReason={
           draftPlaceId || (name.trim() && point)
@@ -982,28 +947,18 @@ function PlaceDialog({
         </form>
       </Dialog>
       {routeSlot?.dialog}
-      <ConfirmDialog
-        open={fileToDelete != null}
-        copy={fileToDelete && deleteFileConfirm(fileToDelete.filename)}
-        busy={deletingFile}
-        onConfirm={() => void handleDeleteFile()}
-        onClose={() => setFileToDelete(null)}
-      />
       {!place && newPlaceWays && (
         <AddWayDialog
           open={open && addingWay}
           placeId={draftPlaceId ?? ""}
           resolvePlaceId={ensureLinkedPlaceId}
-          placeName={name.trim()}
           routes={newPlaceWays.routes}
           currentUserId={newPlaceWays.currentUserId}
-          media={media}
           onClose={() => setAddingWay(false)}
           onDrawRoute={() => {}}
           // Leaving for the map would lose this form.
           drawBlockedReason={ADD_WAY.copy.drawNeedsPlace}
           onFilled={() => {
-            reloadDraftMedia();
             newPlaceWays.onRoutesChanged();
             newPlaceWays.onQuotaChanged();
           }}

@@ -4,7 +4,7 @@ import { messageFromError } from "../../errors/messageFromError";
 import { fetchTrackGeoJSON, lineBounds } from "./trackGeo";
 
 /**
- * The one route file drawn on the map, asked for from its trip's or its place's
+ * The one route file drawn on the map, asked for from its trip's
  * page. It lasts as long as that page is up, or under the Map at phone width,
  * and is held nowhere else.
  */

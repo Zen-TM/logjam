@@ -110,6 +110,9 @@ import {
   NSW_STYLE,
   WAY_IMPORT,
   wayFailureMessage,
+  ADD_WAY,
+  MAX_ROUTES_PER_PLACE,
+  WayRefusedError,
 } from "@logjam/shared";
 import {
   isPlanPin,
@@ -320,7 +323,7 @@ import {
   type ToastMessage,
 } from "../ui";
 import { BASEMAP_THUMB_CREDIT } from "./BasemapThumb";
-import { PlaceRoutesLayer, type PlaceRoutesStatus } from "./PlaceRoutesLayer";
+import { TripRoutesLayer, type TripRoutesStatus } from "./TripRoutesLayer";
 import { MapLayersSheetHost, type LayerToggleEntry } from "./MapLayersSheet";
 import { createLayersOpen } from "./layersOpen";
 import { MapHoldSheet, type MapHoldRun } from "./MapHoldSheet";
@@ -332,8 +335,6 @@ import { GridLayer } from "./GridLayer";
 import { useGauges } from "../gauges/useGauges";
 import type { OpenPointPicker } from "./useMapPick";
 import { PlaceEditSheet } from "../places/PlaceEditSheet";
-import { fillRouteSlot } from "../places/fillRouteSlot";
-import { routeSlotOccupant } from "../places/routeSlot";
 import { PlaceOptionsSheet } from "../places/PlaceOptionsSheet";
 import { liveNavTarget, MAP_POINT_ID } from "./navTarget";
 import { TripEditSheet } from "../logs/TripEditSheet";
@@ -1288,11 +1289,8 @@ export function MapScreen({
   const [gaugeId, setGaugeId] = useState<string | null>(null);
   const [gaugeNow, setGaugeNow] = useState(0);
   const [showVectorImports, setShowVectorImports] = useState(true);
-  const [routesStatus, setRoutesStatus] = useState<PlaceRoutesStatus | null>(
-    null,
-  );
   const [tripRoutesStatus, setTripRoutesStatus] =
-    useState<PlaceRoutesStatus | null>(null);
+    useState<TripRoutesStatus | null>(null);
   // Settled camera readout, used only to hand the offline-download screen the
   // ground the user is looking at. The scale bar does NOT read this: it follows
   // the camera continuously through its own ref (see scaleBarRef), because
@@ -1550,13 +1548,6 @@ export function MapScreen({
   // Place overlay reads the offline mirror: instant, and the map
   // keeps its pins in airplane mode.
   const places = useMirrorPlaces();
-  // Every place route ATTACHMENT on the account. Read here rather than beside
-  // its tally below, because the route tool's save consults it to see what it
-  // would displace (routeSlot.ts) and that runs earlier in this component.
-  const { data: placeTrackMedia } = useMirrorLinkedTracks(
-    "place",
-    TRACK_MIME_TYPES,
-  );
   // Only for the trip form a place pin can open — the type vocabulary is the
   // user's own history, and a form that offered fewer types here than on the
   // Logs tab would be the same drift this sheet exists to remove.
@@ -2294,32 +2285,20 @@ export function MapScreen({
             ...(draftColor ? { color: draftColor } : {}),
           });
         } else if (draftPlaceId) {
-          // Drawn FOR a place, which may have gained a route file since the
-          // pen was armed (from another device, or from the place screen).
-          // The confirm and the swap order are routeSlot.ts's, exactly as they
-          // are for the four sources that write immediately — this one just
-          // asks at the moment it finally writes.
-          const filled = await fillRouteSlot({
-            placeName:
-              places.data?.find((place) => place.id === draftPlaceId)?.name ??
-              t`This place`,
-            source: "draw",
-            occupant: routeSlotOccupant(draftPlaceId, placeTrackMedia ?? []),
-            routesHeld: (routes.data ?? []).filter(
-              (route) => route.placeId === draftPlaceId,
-            ).length,
-            write: () =>
-              createRouteLocal({
-                name,
-                points,
-                anchors,
-                ...(draftColor ? { color: draftColor } : {}),
-                placeId: draftPlaceId,
-              }),
+          // Drawn FOR a place, which may have filled since the pen was armed.
+          // Offline the API's refusal would come too late.
+          const held = (routes.data ?? []).filter(
+            (route) => route.placeId === draftPlaceId,
+          ).length;
+          if (held >= MAX_ROUTES_PER_PLACE)
+            throw new WayRefusedError(ADD_WAY.copy.routesFull);
+          await createRouteLocal({
+            name,
+            points,
+            anchors,
+            ...(draftColor ? { color: draftColor } : {}),
+            placeId: draftPlaceId,
           });
-          // Cancelled the displacement confirm: the draft stays exactly as it
-          // was, so the user can pick a different name or back out themselves.
-          if (!filled) return;
         } else {
           await createRouteLocal({
             name,
@@ -2343,8 +2322,6 @@ export function MapScreen({
     },
     [
       notify,
-      placeTrackMedia,
-      places.data,
       draftPlaceId,
       draftPlanId,
       onOpenPlan,
@@ -2892,26 +2869,20 @@ export function MapScreen({
     ) ?? null;
   /** Finished recordings — what the Tracks layer draws, and its tally. */
   const savedTracks = tracks.filter((track) => track.state === "done");
-  // How many places have a route file on this phone. Counted here rather than
-  // taken from `routesStatus`, which only exists while the layer is MOUNTED —
-  // the row has to state its tally with the switch off, which is exactly when
-  // someone is deciding whether to turn it on.
-  const placeRouteCount = placeTrackMedia?.length ?? 0;
   const { data: tripTrackMedia } = useMirrorLinkedTracks(
     "tripLog",
     TRACK_MIME_TYPES,
   );
   const tripRouteCount = tripTrackMedia?.length ?? 0;
-  const routesNotDownloaded =
-    (showPlaceRoutes ? (routesStatus?.unavailable ?? 0) : 0) +
-    (showTripRoutes ? (tripRoutesStatus?.unavailable ?? 0) : 0);
+  const routesNotDownloaded = showTripRoutes
+    ? (tripRoutesStatus?.unavailable ?? 0)
+    : 0;
 
   /**
    * The two route toggles split by WHAT THE ROUTE BELONGS TO, not by how it
    * was made.
    *
-   * "Place routes" is every route attached to a place — the GPX and KML
-   * files counted above, and drawn routes carrying a `placeId`. "My routes"
+   * "Place routes" is every route carrying a `placeId`. "My routes"
    * is what is attached to nothing. Splitting it the other way (drawn vs
    * imported) put a place's own line under a switch labelled for loose
    * routes, so turning place routes off still drew half of them.
@@ -5075,7 +5046,6 @@ export function MapScreen({
       title: MAP_OVERLAYS.copy.ways,
       count:
         standaloneRoutes.length +
-        placeRouteCount +
         placeLinkedRoutes.length +
         tripRouteCount +
         imports.length +
@@ -5107,7 +5077,7 @@ export function MapScreen({
           key: "place-routes",
           title: MAP_OVERLAY_REFINEMENTS.ways.placeRoutes,
           hue: OWNED_PLACE_COLOR,
-          count: placeRouteCount + placeLinkedRoutes.length,
+          count: placeLinkedRoutes.length,
           value: showPlaceRoutes,
           onChange: setShowPlaceRoutes,
         },
@@ -5644,20 +5614,8 @@ export function MapScreen({
           onImportPress={handleImportPress}
         />
 
-        {/* Every place route at once (layers sheet → Layers → Place routes).
-            Mirror-backed, so it draws with no signal for any file this phone
-            has fetched; mounted before the place pins so the pins stay on
-            top of their own lines. */}
-        {showPlaceRoutes ? (
-          <PlaceRoutesLayer
-            linkedType="place"
-            onStatus={setRoutesStatus}
-            dim={planOnMap != null}
-          />
-        ) : null}
         {showTripRoutes ? (
-          <PlaceRoutesLayer
-            linkedType="tripLog"
+          <TripRoutesLayer
             onStatus={setTripRoutesStatus}
             dim={planOnMap != null}
           />

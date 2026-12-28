@@ -1444,13 +1444,21 @@ async function applyRouteOp(userId: string, op: PushOp): Promise<PushOpResult> {
         },
       });
       // Link through the shared helper so the cap has exactly one
-      // implementation (lib/routeLink.ts).
+      // implementation (lib/routeLink.ts). A place that filled up while this
+      // was drawn offline keeps none of it, but the line is not lost: the
+      // route stays, on no place. Guard: src/__tests__/routeBoundary.test.ts.
       if (resolvedPlaceId) {
-        await applyRoutePlaceLink(tx, {
-          routeId: route.id,
-          placeId: resolvedPlaceId,
-          currentPlaceId: null,
-        });
+        try {
+          await applyRoutePlaceLink(tx, {
+            routeId: route.id,
+            placeId: resolvedPlaceId,
+            currentPlaceId: null,
+          });
+        } catch (err) {
+          // 409 is the full place, refused before anything was written.
+          if (!(err instanceof AppError) || err.statusCode !== 409) throw err;
+          return route;
+        }
         return tx.route.findUniqueOrThrow({ where: { id: route.id } });
       }
       return route;

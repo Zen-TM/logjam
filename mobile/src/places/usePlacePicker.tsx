@@ -10,18 +10,17 @@
 // outbox op like any other edit. Only places the user OWNS are offered — the
 // API refuses the rest, and offering them is a 404 waiting to happen.
 //
-// What varies by kind is only the promise sentence and what `attach` does; the
-// displacement decision is `routeSlot.ts`'s and nobody else's.
+// What varies by kind is only the promise sentence and what `attach` does.
+//
+// What varies by kind is only the promise sentence and what `attach` does.
 import { useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import {
-  TRACK_MIME_TYPES,
   messageFromError,
   SHARE_SENTENCES,
   truncationHint,
   wayFailureMessage,
   WayRefusedError,
-  WayRemovalError,
   ADD_WAY,
   MAX_ROUTES_PER_PLACE,
   t,
@@ -29,51 +28,28 @@ import {
 
 import { spacing, makeStyles, useTheme, useHues, muted } from "../theme";
 import { Row, TextField } from "../ui";
-import { fillRouteSlot } from "./fillRouteSlot";
 import { linkablePlaces } from "./linkablePlaces";
-import {
-  IMPORT_TO_PLACE_PROMISE,
-  routeSlotOccupant,
-  type WaySource,
-} from "./routeSlot";
-import {
-  useMirrorLinkedTracks,
-  useMirrorPlaces,
-  useMirrorRoutes,
-} from "../sync/useSyncQueries";
-
-/** Said where the user is about to act, not argued at each call site. */
-const PROMISE: Partial<Record<WaySource, string>> = {
-  track: IMPORT_TO_PLACE_PROMISE,
-  import: IMPORT_TO_PLACE_PROMISE,
-};
+import { useMirrorPlaces, useMirrorRoutes } from "../sync/useSyncQueries";
 
 export function usePlacePicker({
   source,
   active,
   currentPlaceId = null,
   onUnlink,
-  prepare,
   attach,
   onDone,
   onError,
 }: {
   /** Which kind is being attached — picks the promise and the write order. */
-  source: Extract<WaySource, "route" | "track" | "import">;
+  source: "route" | "file";
   /** Whether the sub-mode is open; a closed picker forgets its search. */
   active: boolean;
-  /** The place this asset is already on. */
+  /** The place this route is already on. */
   currentPlaceId?: string | null;
-  /** Offered as the first row when the asset is already linked somewhere. */
+  /** Offered as the first row when the route is already on a place. */
   onUnlink?: () => Promise<unknown>;
-  /** `fillRouteSlot`'s `prepare`. */
-  prepare?: () => Promise<unknown>;
-  /** Write the new way into this place. The caller says what happened. */
-  attach: (
-    placeId: string,
-    placeName: string,
-    replaces?: string,
-  ) => Promise<unknown>;
+  /** Put it on this place. The caller says what happened. */
+  attach: (placeId: string, placeName: string) => Promise<unknown>;
   /** Filled — leave the sub-mode. */
   onDone: () => void;
   onError: (message: string) => void;
@@ -84,7 +60,6 @@ export function usePlacePicker({
 
   const places = useMirrorPlaces();
   const routes = useMirrorRoutes();
-  const attachments = useMirrorLinkedTracks("place", TRACK_MIME_TYPES);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -116,7 +91,7 @@ export function usePlacePicker({
         // picker still up is a failure the user never sees.
         onDone();
         onError(
-          err instanceof WayRemovalError || err instanceof WayRefusedError
+          err instanceof WayRefusedError
             ? wayFailureMessage(err)
             : messageFromError(err, failure),
         );
@@ -127,34 +102,25 @@ export function usePlacePicker({
   const routesOn = (placeId: string) =>
     (routes.data ?? []).filter((route) => route.placeId === placeId).length;
 
-  const pick = (placeId: string, placeName: string) => {
-    const occupant = routeSlotOccupant(placeId, attachments.data ?? []);
-    run(
-      () =>
-        fillRouteSlot({
-          placeName,
-          source,
-          occupant,
-          routesHeld: routesOn(placeId),
-          // A route's move is its own row, "Change linked place".
-          movedFrom: source === "route" ? undefined : linkedPlace?.name,
-          prepare,
-          write: (replaces) => attach(placeId, placeName, replaces),
-        }).then((filled) => {
-          if (filled) onDone();
-        }),
-      t`Couldn't link that to the place.`,
-    );
-  };
-
-  const promise = PROMISE[source];
+  const pick = (placeId: string, placeName: string) =>
+    run(async () => {
+      // Offline the API's refusal would come too late. A file's routes are
+      // counted where they are made (`addRoutesToPlace`).
+      if (source === "route" && routesOn(placeId) >= MAX_ROUTES_PER_PLACE)
+        throw new WayRefusedError(ADD_WAY.copy.routesFull);
+      await attach(placeId, placeName);
+      onDone();
+    }, t`Couldn't link that to the place.`);
 
   return {
     // Pinned: the field that narrows the list must not scroll away with it.
     header: (
       <View style={styles.header}>
-        {promise ? <Text style={styles.hint}>{promise}</Text> : null}
-        <Text style={styles.hint}>{SHARE_SENTENCES.linkedRoutes}</Text>
+        <Text style={styles.hint}>
+          {source === "file"
+            ? SHARE_SENTENCES.fileRoutes
+            : SHARE_SENTENCES.linkedRoutes}
+        </Text>
         <TextField
           label={t`Find a place`}
           value={query}
@@ -185,28 +151,17 @@ export function usePlacePicker({
         ) : (
           matches.map((place) => {
             const here = place.id === currentPlaceId;
-            const full =
-              !here &&
-              source === "route" &&
-              routesOn(place.id) >= MAX_ROUTES_PER_PLACE;
-            const hasFile =
-              !here &&
-              routeSlotOccupant(place.id, attachments.data ?? []) !== null;
+            const full = !here && routesOn(place.id) >= MAX_ROUTES_PER_PLACE;
             return (
               <Row
                 key={place.id}
                 title={place.name}
-                // State, not a warning: what displacing it costs is the
-                // confirm's job, and saying it twice makes the row taller for
-                // no new information.
                 subtitle={
                   here
                     ? ADD_WAY.copy.alreadyHere
                     : full
                       ? ADD_WAY.copy.routesFull
-                      : hasFile
-                        ? t`Has a route file`
-                        : undefined
+                      : undefined
                 }
                 icon={here ? "done" : "place"}
                 hue={here ? theme.accent : assetHue.route}

@@ -260,7 +260,7 @@ describe("no unanchored layer can bury the place pins", () => {
     .filter((rel) => /<Layer\b/.test(readFileSync(join(SRC, rel), "utf8")));
 
   it("finds the layer files at all", () => {
-    expect(files).toContain("map/PlaceRoutesLayer.tsx");
+    expect(files).toContain("map/TripRoutesLayer.tsx");
   });
 
   it.each(files)("%s", (rel) => {
