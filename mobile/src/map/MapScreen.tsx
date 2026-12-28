@@ -5476,7 +5476,9 @@ export function MapScreen({
         // the active heading steering it. In that mode the map's heading is the
         // user's heading, which the compass tape along the bottom already
         // reports, so the ornament is redundant.
-        compass={followMode !== "course-up"}
+        // Also hidden under the tools tray, with the instruments it sits above.
+        // Guard: mapTools.test.ts.
+        compass={followMode !== "course-up" && !toolsOpen}
         // Follows the instruments to whichever edge they are on (see
         // `instrumentsEdge`) — the position IS the margin in MLRN 11, which
         // takes corner insets rather than a corner index plus an x/y pair.

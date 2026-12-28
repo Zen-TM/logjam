@@ -72,7 +72,8 @@ describe("MapScreen's tools tray and a touch outside it", () => {
 
 // The open tray's lower pills reach the instruments' corner on every phone.
 // Mutation: drop `toolsOpen && styles.instrumentsHidden` from the instruments
-// View (the pills then cover the speed and elevation chip).
+// View (the pills then cover the speed and elevation chip), or `!toolsOpen`
+// from the map's `compass` prop (the needle is left alone under the tray).
 describe("the instruments under an open tools tray", () => {
   it("hide while it is open", () => {
     const source = readFileSync(
@@ -83,6 +84,9 @@ describe("the instruments under an open tools tray", () => {
       /styles\.instruments,\s*instrumentsEdge,\s*toolsOpen && styles\.instrumentsHidden,/,
     );
     expect(source).toContain("instrumentsHidden: { opacity: 0 }");
+    expect(source).toContain(
+      'compass={followMode !== "course-up" && !toolsOpen}',
+    );
   });
 });
 
