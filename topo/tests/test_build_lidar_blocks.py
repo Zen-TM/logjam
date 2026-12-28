@@ -256,7 +256,7 @@ def mercator_to(epsg, points):
     ).TransformPoints(points)
 
 
-def make_tile(folder, name, epsg, res, west, east, value):
+def make_tile(folder, name, epsg, res, west, east, value, nodata=-9999):
     """A GeoTIFF over the mercator x range `west`..`east` (fractions of the
     test block, whole height and 100 m beyond); `value(x, y)` in mercator.
     West or east may be an easting of the grid itself, in metres (over 10)."""
@@ -285,7 +285,7 @@ def make_tile(folder, name, epsg, res, west, east, value):
     at = np.array(to_mercator.TransformPoints(np.c_[px.ravel(), py.ravel()].tolist()))[
         :, :2
     ]
-    ds.GetRasterBand(1).SetNoDataValue(-9999)
+    ds.GetRasterBand(1).SetNoDataValue(nodata)
     ds.GetRasterBand(1).WriteArray(value(at[:, 0], at[:, 1]).reshape(rows, cols))
     ds = None
     return path
@@ -500,6 +500,59 @@ class TestRealKilled(Real):
         self.assertEqual(lb.build(cat, *fill, self.out, 1, box=box), 0)
         self.assertEqual([b["zmax"] for b in lb.built_blocks(self.out)], [16])
         self.assertEqual(list(self.out.glob("*.tmp")), [])
+
+
+# A project's page as ELVIS writes it from 2023: one for every tile, its dates
+# in words and "Australia" in the licence's name.
+PROJECT_PAGE = """<html><b>EPSG Code:</b> 7856 Data Capture Start Date: 12 December 2024
+Data Capture End Date: 2 January 2025 applied the Creative Commons Australia
+Attribution 4.0 Licence. attributed in the following manner: &copy; Spatial
+Services, NSW, 19/09/2025. Additional terms</html>"""
+
+
+# Mutations: give BuildVRT `srcNodata=-9999` (these tiles' -999999 is read as a
+# height), or drop either of TILE_NAME's forms or the project page lookup.
+class TestRealNewNames(Real):
+    def test_a_2023_style_survey_is_read_and_its_holes_are_fill(self):
+        def half(x, y):
+            return np.where(x < WEST + WIDE / 2, 100, -999999).astype(np.float32)
+
+        tif = make_tile(self.dir, "t.tif", 7856, 1, 0.0, 1.0, half, -999999)
+        base = "NSW Government - Spatial Services/"
+        path = self.dir / "DATA_2.zip"
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as zf:
+            zf.write(
+                tif,
+                f"{base}DEM/1 Metre/Picton_202412_LID1_AHD_1m_1km_56_2786220.tif",
+            )
+            zf.writestr(
+                f"{base}metadata/56/Picton_202412_56_Elevation_Metadata.html",
+                PROJECT_PAGE,
+            )
+        cat = lb.catalogue([path])
+        survey = next(iter(cat["surveys"].values()))
+        self.assertEqual(
+            {k: survey[k] for k in ("name", "captured", "res", "start", "licence")},
+            {
+                "name": "Picton",
+                "captured": "202412",
+                "res": 1,
+                "start": "2024-12-12",
+                "licence": "cc-by-4",
+            },
+        )
+        fill = make_fill(self.dir)
+        box = lb.tile_box(14, BX, BY, -0.001)
+        self.assertEqual(lb.build(cat, *fill, self.out, 1, box=box), 0)
+        heights = self.layer("heights")
+        row = heights.shape[0] // 2
+        self.assertAlmostEqual(float(heights[row, 100]), 100, delta=0.1)
+        self.assertAlmostEqual(float(heights[row, -100]), FILL, delta=0.1)
+        # The void is no-data in the VRT, not a height the warp blends from.
+        vrt = sharpen.pipeline.gdal.Open(str(next(self.out.glob(".vrt/*.vrt"))))
+        band = vrt.ReadAsArray()
+        self.assertGreater(float(band[band != -9999].min()), 0)
+        self.assertTrue((band == -9999).any())
 
 
 # Mutation: build a survey whose metadata names no licence that is known.

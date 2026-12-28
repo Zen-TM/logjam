@@ -81,8 +81,13 @@ SLIVER_PX = 2
 # GDA94: every one that could be tested was (Blue Mountains, 34 surveys).
 GDA2020_FROM = "201701"
 
-# <name><YYYYMM>-LID<category>-AHD_<easting km><northing km>_<zone>_..._<res>m.tif
-TILE_NAME = re.compile(r"([^/]+?)(\d{6})-LID\d-AHD_\d+_(\d\d)_\w*?_(\d+)m\.tif$")
+# The two ways ELVIS names a DEM tile:
+#   <name><YYYYMM>-LID<n>-AHD_<east><north>_<zone>_0002_0002_<res>m.tif
+#   <name>_<YYYYMM>_LID<n>_AHD_<res>m_1km_<zone>_<east><north>.tif   (2023 on)
+TILE_NAME = re.compile(
+    r"([^/]+?)_?(\d{6})[-_]LID\d[-_]AHD_"
+    r"(?:\d+_\d\d_\w*?_(\d+)m|(\d+)m_\d+km_\d\d_\d+)\.tif$"
+)
 LICENCES = {"3.0": "cc-by-3-au", "4.0": "cc-by-4"}
 LICENCE_NAMES = {"cc-by-3-au": "CC BY 3.0 AU", "cc-by-4": "CC BY 4.0"}
 
@@ -116,16 +121,20 @@ def parse_metadata(page: str) -> dict:
     text = " ".join(text.split())
     found = {}
     for key, pattern in (
-        ("licence", r"Creative Commons Attribution (\d\.\d)"),
+        ("licence", r"Creative Commons (?:Australia )?Attribution (\d\.\d)"),
         ("holder", r"following manner\s*:\s*(©[^.]+)\."),
-        ("start", r"Data Capture Start Date\s*:\s*(\d{4}-\d\d-\d\d)"),
-        ("end", r"Data Capture End Date\s*:\s*(\d{4}-\d\d-\d\d)"),
+        ("start", r"Data Capture Start Date\s*:\s*(\d{4}-\d\d-\d\d|\d+ \w+ \d{4})"),
+        ("end", r"Data Capture End Date\s*:\s*(\d{4}-\d\d-\d\d|\d+ \w+ \d{4})"),
         ("epsg", r"EPSG Code\s*:\s*(\d+)"),
         ("accuracy", r"accuracy of ([^.]*\.\d+[^()]*\([^)]*\) vertical)"),
     ):
         match = re.search(pattern, text)
         if match:
             found[key] = match[1].strip()
+    for key in ("start", "end"):
+        if " " in found.get(key, ""):
+            day = datetime.strptime(found[key], "%d %B %Y")
+            found[key] = day.strftime("%Y-%m-%d")
     if "licence" in found:
         found["licence"] = LICENCES.get(found["licence"])
     return found
@@ -149,7 +158,10 @@ def catalogue(zips: list) -> dict:
                     continue
                 name = Path(info.filename).name
                 match = TILE_NAME.search(name)
-                if not match or match[4] not in ("1", "2"):
+                res = match and (match[3] or match[4])
+                if res not in ("1", "2"):
+                    if re.search(r"/[12] Metre/", info.filename):
+                        sys.exit(f"a 1 or 2 m DEM whose name can't be read: {name}")
                     unread += 1
                     continue
                 if name in tiles:
@@ -169,7 +181,7 @@ def catalogue(zips: list) -> dict:
                 # carry an unnamed one with none.
                 srs = sharpen.pipeline.osr.SpatialReference(wkt)
                 datum, zone = srs.GetAttrValue("GEOGCS"), abs(srs.GetUTMZone())
-                key = f"{match[1]} {match[2]} {match[4]}m {datum} z{zone}"
+                key = f"{match[1]} {match[2]} {res}m {datum} z{zone}"
                 tiles[name] = {
                     "path": source,
                     "zip": path.name,
@@ -178,11 +190,17 @@ def catalogue(zips: list) -> dict:
                     "bbox": [min(lons), min(lats), max(lons), max(lats)],
                 }
                 survey = surveys.setdefault(
-                    key, {"name": match[1], "captured": match[2], "res": int(match[4])}
+                    key, {"name": match[1], "captured": match[2], "res": int(res)}
                 )
-                if "licence" not in survey and Path(name).stem in html_of:
-                    page = zf.read(html_of[Path(name).stem]).decode("utf-8", "replace")
-                    survey.update(parse_metadata(page))
+                if "licence" not in survey:
+                    # A page a tile, or from 2023 one a project and zone.
+                    project = f"{match[1]}_{match[2]}_"
+                    page = html_of.get(Path(name).stem) or next(
+                        (p for n, p in html_of.items() if n.startswith(project)), None
+                    )
+                    if page:
+                        text = zf.read(page).decode("utf-8", "replace")
+                        survey.update(parse_metadata(text))
     refused = sorted(
         k for k, s in surveys.items() if not (s.get("licence") and s.get("start"))
     )
@@ -340,8 +358,9 @@ def build_vrts(cat: dict, out: Path) -> dict:
     for i, key in enumerate(sorted(cat["surveys"])):
         sources = [t["path"] for t in cat["tiles"].values() if t["survey"] == key]
         path = str(folder / f"{i}.vrt")
+        # No srcNodata: each tile's own holds (-9999, or -999999 from 2023).
         # Unreferenced, so written and closed before it is read back.
-        gdal().BuildVRT(path, sources, srcNodata=-9999, VRTNodata=-9999)
+        gdal().BuildVRT(path, sources, VRTNodata=-9999)
         offset = cat["surveys"][key].get("offset")
         if offset:
             vrt = gdal().Open(path, gdal().GA_Update)
@@ -832,10 +851,11 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
         if want_slope < 30:
             gentle.append(value - want)
         slope_errors.append(slopes.pixel(zmax, col, row) - want_slope)
-        # Within 3 px of a 2 km source tile's edge.
+        # Within 3 px of a source tile's edge.
         res = surveys[winner]["res"]
         nx, ny = sources[winner].to_native.TransformPoint(*points[i])[:2]
-        if min(nx % 2000, 2000 - nx % 2000, ny % 2000, 2000 - ny % 2000) < 3 * res:
+        # Tiles are 2 km, and 1 km from 2023.
+        if min(nx % 1000, 1000 - nx % 1000, ny % 1000, 1000 - ny % 1000) < 3 * res:
             edges.append(value - want)
         here = Point(lonlats[i][:2])
         key = (res, surveys[winner]["captured"])
