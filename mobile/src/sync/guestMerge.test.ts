@@ -186,6 +186,23 @@ describe("combineGuestPlaces", () => {
     ]);
   });
 
+  // Mutation: skip a place the account shares, and the user finds it twice.
+  // What a guest adds to it is shared like any later edit (ADR 0007).
+  it("combines a place the account shares with friends", async () => {
+    pull = async () => {
+      await accountCanyon();
+      sqlite
+        .prepare(
+          "INSERT INTO place_shares (id, place_id, direction) VALUES ('s', ?, 'out')",
+        )
+        .run(ACCOUNT_ID);
+    };
+    await guestCanyon({ notes: "Guest notes" });
+    await signIn();
+    expect(await placeIds()).toEqual([ACCOUNT_ID]);
+    expect((await getMirrorPlace(ACCOUNT_ID))?.notes).toBe("Guest notes");
+  });
+
   // Mutation: leave out the outbox rewrite, or any one mirror table.
   it("moves the trips, photos, way and links across", async () => {
     const guest = await guestCanyon();
@@ -290,21 +307,8 @@ describe("combineGuestPlaces", () => {
     ).toEqual({ linked_type: "none", linked_id: null });
   });
 
-  // Mutation: drop any one condition in `foldGuestPlaces`. The shared one is
-  // the privacy boundary: the guest's notes would reach the friend.
+  // Mutation: drop any one condition in `foldGuestPlaces`.
   it.each<[string, () => Promise<unknown>, () => Promise<unknown>]>([
-    [
-      "a shared place",
-      async () => {
-        await accountCanyon();
-        sqlite
-          .prepare(
-            "INSERT INTO place_shares (id, place_id, direction) VALUES ('s', ?, 'out')",
-          )
-          .run(ACCOUNT_ID);
-      },
-      () => guestCanyon({ notes: "Private" }),
-    ],
     [
       "a friend's place",
       () => accountCanyon({ syncRole: "shared" }),

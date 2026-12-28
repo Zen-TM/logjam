@@ -36,8 +36,9 @@ in the update below.)
   same `ropeWikiIdOf` and type. The account's values stand, the guest's fill
   what is empty, and both sets of notes are kept. Its trips, photos, way and
   links move across by rewriting the mirror and the queued ops. **A place the
-  account shares is never combined:** the guest's notes and photos would reach
-  friends nobody chose. With no signal nothing goes
+  account shares is combined too,** so its friends see the notes, photos and way
+  the guest added: sharing a place covers what is added to it later, and signing
+  in adds to it. With no signal nothing goes
   up until the account's places are read. If they can't be applied or combined,
   or the server has kept answering with errors for a day, everything goes up
   uncombined. Guest writes are still the ordinary ones. Guard:
@@ -85,6 +86,9 @@ Crash-report consent, which guest mode made necessary, is in
 
 ## Alternatives considered
 
+- Leaving a RopeWiki canyon the account shares as two places, so nothing the
+  guest wrote reaches a friend: rejected, as it reads as a bug and the place was
+  already shared on purpose.
 - For the duplicates of a RopeWiki canyon: matching by name and distance as an
   import does, which could combine two different canyons with no one asked; and
   combining on the server, which would need the push to answer a create with

@@ -12,9 +12,9 @@
 // left for the server to refuse. That is a few seconds after a sign-in, so
 // nothing maps the old id for it.
 //
-// PRIVACY: a place shared with friends is left alone. The guest's notes, photos
-// and way would otherwise reach people nobody chose to show them to. Guard:
-// guestMerge.test.ts ("a shared place").
+// PRIVACY: a place the account shares is combined too, so its friends see what
+// the guest added, as they see any other addition to a place shared with them
+// (ADR 0007).
 import {
   canonicalLinkPair,
   mediaCategory,
@@ -29,11 +29,7 @@ import {
 import { isNoResponse } from "../api/noResponse";
 import { toastQueue } from "../ui";
 import { runDeltaPull, SyncApplyError } from "./deltaPull";
-import {
-  countOutgoingSharesByPlace,
-  listMirrorPlaces,
-  type MirrorPlace,
-} from "./mirrorStore";
+import { listMirrorPlaces, type MirrorPlace } from "./mirrorStore";
 import { pendingCreateIds, updatePlaceWithin } from "./outbox";
 import type { TripPlaceLink } from "./placeLinks";
 import {
@@ -119,7 +115,6 @@ async function foldGuestPlaces(): Promise<number> {
       const own = (await listMirrorPlaces()).filter(
         (place) => place.syncRole === "owner" && ropeWikiIdOf(place) !== null,
       );
-      const shared = await countOutgoingSharesByPlace();
       const held = new Map<number, MirrorPlace>();
       for (const place of own) {
         const page = ropeWikiIdOf(place)!;
@@ -138,12 +133,11 @@ async function foldGuestPlaces(): Promise<number> {
         const kept = held.get(page);
         if (
           !kept ||
-          shared[kept.id] ||
           // Its values belong to another type's attributes (ADR 0056).
-          kept.placeTypeId !== guest.placeTypeId ||
-          !(await freeTheWay(db, guest.id, kept.id))
+          kept.placeTypeId !== guest.placeTypeId
         )
           continue;
+        await freeTheWay(db, guest.id, kept.id);
         await fold(db, guest, kept);
         // One each: a second guest place from the same page stays its own.
         held.delete(page);
@@ -158,22 +152,21 @@ async function foldGuestPlaces(): Promise<number> {
 
 /**
  * A place holds one way. When both have one, take the guest's off its place, so
- * it stays in Saved on its own. False when it can't be: a file uploaded onto a
- * place has no life apart from it.
+ * it stays in Saved on its own. Every way a guest can give a place is a file or
+ * route with a life of its own.
  */
 async function freeTheWay(
   db: Db,
   guestId: string,
   keptId: string,
-): Promise<boolean> {
+): Promise<void> {
   const files = (
     await db.getAllAsync<{
       id: string;
       linked_id: string;
       media_type: string;
-      origin: string | null;
     }>(
-      `SELECT id, linked_id, media_type, origin FROM media
+      `SELECT id, linked_id, media_type FROM media
        WHERE linked_type = 'place' AND linked_id IN (?, ?)`,
       guestId,
       keptId,
@@ -185,10 +178,9 @@ async function freeTheWay(
       "SELECT id FROM routes WHERE place_id = ?",
       keptId,
     )) !== null;
-  if (!taken) return true;
+  if (!taken) return;
 
   const mine = files.filter((file) => file.linked_id === guestId);
-  if (mine.some((file) => file.origin === null)) return false;
   for (const file of mine) {
     await db.runAsync(
       "UPDATE media SET linked_type = 'none', linked_id = NULL WHERE id = ?",
@@ -208,7 +200,6 @@ async function freeTheWay(
      WHERE entity = 'route' AND json_extract(fields_json, '$.placeId') = ?`,
     guestId,
   );
-  return true;
 }
 
 async function fold(
