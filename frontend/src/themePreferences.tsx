@@ -23,9 +23,13 @@ import { messageFromError } from "./errors/messageFromError";
 
 /** Every scheme's colours are in tokens.generated.css under
  *  `[data-scheme="<id>"]`; choosing one is setting the attribute. The map
- *  listens for the event to repaint what it reads from those colours. */
+ *  listens for the event to repaint what it reads from those colours. The
+ *  `theme-color` tag tints the bar above the page, installed or in a tab. */
 function applyScheme(id: ThemeSchemeId) {
   document.documentElement.dataset.scheme = id;
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", THEME_SCHEMES[id].tokens.page);
   window.dispatchEvent(new Event("logjam-theme-change"));
 }
 
