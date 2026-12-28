@@ -157,15 +157,19 @@ async function fetchDemTiles(
     if (archivePath != null) {
       // Byte ranges of our own file: nothing in the request names a tile.
       const archive = demArchive(`${config.topoCdnBaseUrl}/${archivePath}`);
-      // The same patience as a public tile's: a stalled signal falls through
-      // to the next source. The archive is dropped with it, or the next lookup
-      // would wait on the same stalled read.
+      // A stalled signal falls through to the next source. The tiles of a long
+      // line share the link, so it gets longer than a tap: a slow signal is not
+      // a stalled one. The archive is dropped with it, or the next lookup would
+      // wait on the same stalled read.
+      const patience =
+        TILE_FETCH_TIMEOUT_MS *
+        Math.ceil(batch.length / MAX_TILES_PER_FETCH_Z13);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const stalled = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
           forgetDemArchive(archive);
           reject(new Error("timeout"));
-        }, TILE_FETCH_TIMEOUT_MS);
+        }, patience);
       });
       try {
         const read = readDemArchive(archive, source, batch);
