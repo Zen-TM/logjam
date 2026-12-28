@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   abandonConfirm,
+  MAX_PLACE_POINTS,
   movePoint,
   parsePlacePoints,
   PLACE_PAGE,
@@ -32,6 +33,7 @@ import {
   Menu,
   PositionField,
   Row,
+  RowList,
   SectionHeader,
   TextArea,
   TextField,
@@ -82,6 +84,12 @@ export default function PlacePointsSection({
   const [form, setForm] = useState<PlacePoint | null | undefined>(undefined);
   const [lit, setLit] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // The places may be read again while a write is in flight, so its answer is
+  // held against the place as it is when the answer lands.
+  const placeRef = useRef(place);
+  useEffect(() => {
+    placeRef.current = place;
+  }, [place]);
 
   if (focusId && focusId !== lit) setLit(focusId);
   useEffect(() => {
@@ -101,7 +109,10 @@ export default function PlacePointsSection({
     setSaving(true);
     try {
       const updated = await updatePlace(place.id, { points: parsed.points });
-      setWritten({ from: place, points: updated.points ?? parsed.points });
+      setWritten({
+        from: placeRef.current,
+        points: updated.points ?? parsed.points,
+      });
       editing?.onSaved();
       return null;
     } catch (err) {
@@ -147,6 +158,8 @@ export default function PlacePointsSection({
     },
   };
 
+  const full = points.length >= MAX_PLACE_POINTS;
+
   return (
     <section className={classes.section}>
       <SectionHeader
@@ -156,50 +169,52 @@ export default function PlacePointsSection({
       {points.length === 0 ? (
         <p className={classes.muted}>{copy.empty}</p>
       ) : (
-        <div className={classes.section} ref={listRef}>
-          {points.map((point, index) => (
-            <Row
-              key={point.id}
-              data-point-id={point.id}
-              selected={point.id === lit}
-              leading={<IconTile icon="place" hue={hue} />}
-              title={point.name}
-              subtitle={point.note}
-              onOpen={
-                onShow &&
-                (() => {
-                  setLit(point.id);
-                  onShow(point);
-                })
-              }
-              trailing={
-                editing && (
-                  <Menu
-                    label={copy.options(point.name)}
-                    title={point.name}
-                    placement="bottom-end"
-                    entries={placePointVerbs(true, index, points.length).map(
-                      (verb) => ({
-                        id: verb.id,
-                        label: verb.label,
-                        icon: verb.icon,
-                        danger: verb.danger,
-                        disabled: saving,
-                        onSelect: () => run[verb.id](point),
-                      }),
-                    )}
-                    trigger={(props) => (
-                      <IconButton
-                        {...props}
-                        icon="overflow"
-                        label={copy.options(point.name)}
-                      />
-                    )}
-                  />
-                )
-              }
-            />
-          ))}
+        <div ref={listRef}>
+          <RowList className={classes.section}>
+            {points.map((point, index) => (
+              <Row
+                key={point.id}
+                data-point-id={point.id}
+                selected={point.id === lit}
+                leading={<IconTile icon="place" hue={hue} />}
+                title={point.name}
+                subtitle={point.note}
+                onOpen={
+                  onShow &&
+                  (() => {
+                    setLit(point.id);
+                    onShow(point);
+                  })
+                }
+                trailing={
+                  editing && (
+                    <Menu
+                      label={copy.options(point.name)}
+                      title={point.name}
+                      placement="bottom-end"
+                      entries={placePointVerbs(true, index, points.length).map(
+                        (verb) => ({
+                          id: verb.id,
+                          label: verb.label,
+                          icon: verb.icon,
+                          danger: verb.danger,
+                          disabled: saving,
+                          onSelect: () => run[verb.id](point),
+                        }),
+                      )}
+                      trigger={(props) => (
+                        <IconButton
+                          {...props}
+                          icon="overflow"
+                          label={copy.options(point.name)}
+                        />
+                      )}
+                    />
+                  )
+                }
+              />
+            ))}
+          </RowList>
         </div>
       )}
       {editing && (
@@ -208,8 +223,11 @@ export default function PlacePointsSection({
             compact
             icon="add"
             onClick={() => setForm(null)}
-            {...(saving
-              ? { disabled: true, disabledReason: t`Saving…` }
+            {...(saving || full
+              ? {
+                  disabled: true,
+                  disabledReason: saving ? t`Saving…` : copy.full,
+                }
               : { disabled: false })}
           >
             {copy.add}

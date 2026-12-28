@@ -3,7 +3,11 @@
 // rules are `../placePoints.ts`; every write here replaces the whole list.
 import type { IconIdea } from "../icons.js";
 import type { PlannedPoint } from "../importSplit.js";
-import { parsePlacePoints, type PlacePoint } from "../placePoints.js";
+import {
+  MAX_PLACE_POINTS,
+  parsePlacePoints,
+  type PlacePoint,
+} from "../placePoints.js";
 import { plural, t } from "../i18n.js";
 
 /** Points show for every place on the map from this zoom; the open place's at
@@ -15,6 +19,11 @@ export const PLACE_POINT_RADIUS = 4;
 export const PLACE_POINTS_COPY = {
   empty: t`No points yet.`,
   add: t`Add a point`,
+  full: plural(
+    MAX_PLACE_POINTS,
+    "A place can have up to # point.",
+    "A place can have up to # points.",
+  ),
   addTitle: t`Add a point`,
   editTitle: t`Edit point`,
   addSubmit: t`Add`,
@@ -32,6 +41,7 @@ export const PLACE_POINTS_COPY = {
   pointsGoOn: (name: string) => t`The points go on ${name}.`,
   imported: (count: number, name: string) =>
     plural(count, "# point added to {0}.", "# points added to {0}.", name),
+  notAdded: (name: string) => t`The points weren't added to ${name}.`,
   importUndone: t`Those points were taken off again.`,
 } as const;
 

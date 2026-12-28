@@ -205,7 +205,14 @@ export function useWayImport(
       }
       // Retrying would save the first ones again, so it ends here.
       onImported();
-      toast.error(t`Saved ${saved} of ${plan.ways.length} Ways. ${message}`);
+      // Every Way landed, so it was the points that did not.
+      const lost =
+        onto && saved === plan.ways.length
+          ? ` ${PLACE_POINTS_COPY.notAdded(onto.name)}`
+          : "";
+      toast.error(
+        t`Saved ${saved} of ${plan.ways.length} Ways. ${message}` + lost,
+      );
       closePreview();
       return;
     }

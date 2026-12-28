@@ -1090,9 +1090,6 @@ function PlaceDetailPanel({
     // One route per place (the API enforces it).
     route: () => pageRoute.section,
 
-    // NAVIGATIONAL ONLY: a link grants no visibility (ADR 0019;
-    // api/src/__tests__/placeLinks.test.ts), so this is the owner's own filing
-    // and a recipient is sent no links at all.
     points: () =>
       isOwnedPlace || (current.points?.length ?? 0) > 0 ? (
         <PlacePointsSection
@@ -1127,6 +1124,9 @@ function PlaceDetailPanel({
         />
       ) : null,
 
+    // NAVIGATIONAL ONLY: a link grants no visibility (ADR 0019;
+    // api/src/__tests__/placeLinks.test.ts), so this is the owner's own filing
+    // and a recipient is sent no links at all.
     linkedPlaces: () => (
       <section className={classes.section}>
         <SectionHeader

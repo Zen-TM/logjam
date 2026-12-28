@@ -8,12 +8,17 @@ import {
   PLACE_POINTS_MIN_ZOOM,
   PLACE_TYPE_COLORS,
   PIN_CASING_WIDTH,
+  PIN_HALO_COLOR,
+  pinHaloRadius,
   type PlacePoint,
 } from "@logjam/shared";
 import type * as maplibregl from "maplibre-gl";
 import {
   PLACE_MARK_LAYERS,
+  PLACE_HIT_LAYERS,
+  PLACE_HIT_RADIUS,
   PLACE_POINT_DOT_LAYERS,
+  PLACE_POINT_HALO_LAYERS,
   PLACE_POINT_HIT_LAYERS,
   PLACE_POINT_LABEL_LAYERS,
 } from "./layerOrder";
@@ -21,13 +26,11 @@ import {
 export const PLACE_POINT_SOURCE = "place-points";
 
 export const PLACE_POINT_LAYERS = [
+  ...PLACE_POINT_HALO_LAYERS,
   ...PLACE_POINT_DOT_LAYERS,
   ...PLACE_POINT_HIT_LAYERS,
   ...PLACE_POINT_LABEL_LAYERS,
 ];
-/** The radius of the invisible disc a press lands on. */
-const HIT_RADIUS = 12;
-
 /** The filter of each of a pair: every place but the open one, and it alone. */
 function filters(openId: string | null): maplibregl.ExpressionSpecification[] {
   const id = openId ?? "";
@@ -88,7 +91,20 @@ export function addPlacePointDots(map: maplibregl.Map): void {
       source: PLACE_POINT_SOURCE,
       ...zoom,
       filter,
-      paint: { "circle-radius": HIT_RADIUS, "circle-opacity": 0 },
+      paint: { "circle-radius": PLACE_HIT_RADIUS, "circle-opacity": 0 },
+    });
+    // The pins' white halo, so a dot reads on satellite (shared/DESIGN.md §15).
+    map.addLayer({
+      id: PLACE_POINT_HALO_LAYERS[i],
+      type: "circle",
+      source: PLACE_POINT_SOURCE,
+      ...zoom,
+      filter,
+      paint: {
+        "circle-radius": pinHaloRadius(PLACE_POINT_RADIUS),
+        "circle-color": PIN_HALO_COLOR,
+        "circle-opacity": opacity,
+      },
     });
     map.addLayer({
       id: PLACE_POINT_DOT_LAYERS[i],
@@ -142,6 +158,7 @@ export function setOpenPointsPlace(
 ): void {
   const pair = filters(openId);
   for (const ids of [
+    PLACE_POINT_HALO_LAYERS,
     PLACE_POINT_DOT_LAYERS,
     PLACE_POINT_HIT_LAYERS,
     PLACE_POINT_LABEL_LAYERS,
@@ -149,9 +166,15 @@ export function setOpenPointsPlace(
     ids.forEach((id, i) => map.setFilter(id, pair[i]));
 }
 
+type Hit = {
+  properties?: Record<string, unknown> | null;
+  geometry?: { type: string; coordinates?: unknown } | null;
+};
+
 /**
- * The point a press at `at` picks, or null. A drawn pin or badge there wins; a
- * point wins over a pin's wider hit disc, a route and a track.
+ * The point a press at `at` picks, or null. A drawn pin or badge there wins,
+ * then a drawn dot; otherwise, of the discs it falls in, a point's or a pin's,
+ * the one whose centre is nearest. A point wins over a route and a track.
  */
 export function pressedPoint(
   map: {
@@ -159,7 +182,9 @@ export function pressedPoint(
     queryRenderedFeatures(
       point: [number, number],
       options: { layers: string[] },
-    ): { properties?: Record<string, unknown> | null }[];
+    ): Hit[];
+    project(lngLat: [number, number]): { x: number; y: number };
+    unproject(point: [number, number]): { lng: number };
   },
   at: [number, number],
 ): { placeId: string; pointId: string } | null {
@@ -168,10 +193,24 @@ export function pressedPoint(
     return layers.length ? map.queryRenderedFeatures(at, { layers }) : [];
   };
   if (query(PLACE_MARK_LAYERS).length) return null;
-  // The drawn dot under the press before a neighbour's wider target.
-  const { placeId, pointId } =
-    (query(PLACE_POINT_DOT_LAYERS)[0] ?? query(PLACE_POINT_HIT_LAYERS)[0])
-      ?.properties ?? {};
+  const pressedLng = map.unproject(at).lng;
+  const distance = ({ geometry }: Hit) => {
+    if (geometry?.type !== "Point") return Number.POSITIVE_INFINITY;
+    const [lng, lat] = geometry.coordinates as [number, number];
+    // On the world copy pressed, as `pressedPlaceId` does.
+    const on = map.project([
+      lng + Math.round((pressedLng - lng) / 360) * 360,
+      lat,
+    ]);
+    return Math.hypot(on.x - at[0], on.y - at[1]);
+  };
+  const drawn = query(PLACE_POINT_DOT_LAYERS)[0];
+  const hit =
+    drawn ??
+    [...query(PLACE_POINT_HIT_LAYERS), ...query(PLACE_HIT_LAYERS)].sort(
+      (a, b) => distance(a) - distance(b),
+    )[0];
+  const { placeId, pointId } = hit?.properties ?? {};
   return typeof placeId === "string" && typeof pointId === "string"
     ? { placeId, pointId }
     : null;

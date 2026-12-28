@@ -1738,9 +1738,10 @@ function Map({
         });
       }
 
+      addPlacePointDots(map);
+
       // The white halo round each pin's casing, under both pins so a shared
       // pin's halo never cuts into your own (mapPin.ts).
-      addPlacePointDots(map);
       for (const [id, source] of [
         ["place-halo", "places"],
         ["shared-place-halo", "shared-places"],

@@ -2866,8 +2866,14 @@ function App() {
               setSelectedPlaceIDRaw(placeId);
               setActivePanel("place-detail");
             }}
+            // A place's page, or a place opened inside a plan.
             openPlaceId={
-              routePage?.panel === "place-detail" ? routePage.placeId : null
+              routePage?.panel === "place-detail"
+                ? routePage.placeId
+                : routePage?.panel === "plan-detail" &&
+                    routePage.planViewing?.kind === "place"
+                  ? routePage.planViewing.id
+                  : null
             }
             pickingCoords={pickingCoords}
             onCoordsPicked={handleCoordsPicked}

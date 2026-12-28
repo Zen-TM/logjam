@@ -55,7 +55,12 @@ describe("the places' points on the map", () => {
   // own point opens the point.
   it("leaves a press on a drawn pin to the pin", () => {
     const feature = { properties: { placeId: "p", pointId: "q" } };
+    const flat = {
+      project: ([x, y]: [number, number]) => ({ x, y }),
+      unproject: ([lng]: [number, number]) => ({ lng }),
+    };
     const map = (pin: boolean) => ({
+      ...flat,
       getLayer: () => ({}),
       queryRenderedFeatures: (
         _: [number, number],
@@ -68,5 +73,29 @@ describe("the places' points on the map", () => {
       placeId: "p",
       pointId: "q",
     });
+  });
+
+  // Mutation: take any point's disc before a nearer pin's.
+  it("gives a press between a point and a pin to the nearer", () => {
+    const at = (x: number, properties: Record<string, string>) => ({
+      properties,
+      geometry: { type: "Point", coordinates: [x, 0] },
+    });
+    const map = {
+      getLayer: () => ({}),
+      project: ([x, y]: [number, number]) => ({ x, y }),
+      unproject: ([lng]: [number, number]) => ({ lng }),
+      queryRenderedFeatures: (
+        _: [number, number],
+        { layers }: { layers: string[] },
+      ) =>
+        layers.includes("place-points-hit")
+          ? [at(20, { placeId: "p", pointId: "q" })]
+          : layers.includes("place-hit")
+            ? [at(0, { id: "p" })]
+            : [],
+    };
+    expect(pressedPoint(map, [4, 0])).toBeNull();
+    expect(pressedPoint(map, [16, 0])).toMatchObject({ pointId: "q" });
   });
 });

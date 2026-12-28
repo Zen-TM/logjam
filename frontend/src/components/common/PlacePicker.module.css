@@ -20,7 +20,7 @@
 
 .results.inFlow {
   position: static;
-  margin-top: 4px;
+  margin-top: var(--space-0-5);
 }
 
 .list {

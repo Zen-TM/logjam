@@ -59,6 +59,7 @@ const pointLayers = (kind: string) => [
   `open-points${kind}`,
 ];
 export const PLACE_POINT_DOT_LAYERS = pointLayers("");
+export const PLACE_POINT_HALO_LAYERS = pointLayers("-halo");
 export const PLACE_POINT_HIT_LAYERS = pointLayers("-hit");
 export const PLACE_POINT_LABEL_LAYERS = pointLayers("-labels");
 
