@@ -100,6 +100,8 @@ describe("SignIn under Cognito", () => {
     expect(onRedirect).not.toHaveBeenCalled();
   });
 
+  // Mutation: clear the password in handleSignIn's catch, and a typo in it can't
+  // be corrected.
   it("keeps the form and shows what Cognito refused", async () => {
     const refused = new Error("Incorrect email or password.");
     refused.name = "NotAuthorizedException";
@@ -110,6 +112,9 @@ describe("SignIn under Cognito", () => {
     press("Sign in");
     await screen.findByText("Incorrect email or password.");
     expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(/^Password/).value).toBe(
+      PASSWORD,
+    );
   });
 
   // Mutation: drop the branch, and someone who closed the tab before entering
