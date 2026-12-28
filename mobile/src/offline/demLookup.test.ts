@@ -246,6 +246,28 @@ describe("with the public blocks held", () => {
     expect(done?.sourceIds).toEqual(["terrarium"]);
   });
 
+  // Mutation: give up on every read after `TILE_FETCH_TIMEOUT_MS`, and a long
+  // line on a slow signal falls to a coarser source.
+  it("waits longer for a long line than for a point", async () => {
+    const askedAfter = async (positions: number) => {
+      const asked = await withBlocks(() => new Promise<Response>(() => {}));
+      vi.useFakeTimers();
+      void sampleElevations(
+        Array.from({ length: positions }, (_, i) => ({
+          lon: 150.295 + i * 0.0008, // all in one block
+          lat: HERE.lat,
+          distanceM: i * 65,
+        })),
+        { allowNetwork: true },
+      );
+      await vi.advanceTimersByTimeAsync(15_000);
+      vi.useRealTimers();
+      return new Set(asked).size;
+    };
+    expect(await askedAfter(1)).toBe(2); // the block, then the 5 m archive
+    expect(await askedAfter(100)).toBe(1);
+  });
+
   // Mutation: have `lidarBlocks` wait for the first read of the index.
   it("does not hold a lookup for an index that has not answered", async () => {
     const { resetLidarFeed } = await import("../map/lidarFeed");
