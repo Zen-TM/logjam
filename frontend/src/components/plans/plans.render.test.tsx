@@ -1350,8 +1350,9 @@ describe("Add a place or way stopped halfway", () => {
 });
 
 describe("Picking several things to add to a plan", () => {
-  // Mutations: ignore the shift in `toggle`, and the row between stays clear;
-  // drop the form's Ctrl+A, and the last row does.
+  // Mutations: drop `event.shiftKey` from the row's `onOpen`, and the row
+  // between stays clear; move Ctrl+A back onto the form, and from the title
+  // the last row does.
   it("takes a shift-click range and Ctrl+A, as the help line says", () => {
     const mine = (id: string, name: string) => ({ id, name }) as TPlace;
     render(
@@ -1374,11 +1375,16 @@ describe("Picking several things to add to a plan", () => {
     const ticked = () => screen.queryAllByRole("checkbox", { checked: true });
     const claustral = screen.getByRole("checkbox", { name: "Claustral" });
     fireEvent.click(claustral);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Thunder" }), {
+    // The card's body, not its tile: most of the row.
+    fireEvent.click(screen.getByRole("button", { name: "Thunder" }), {
       shiftKey: true,
     });
     expect(ticked()).toHaveLength(3);
-    fireEvent.keyDown(claustral, { key: "a", ctrlKey: true });
+    // Where focus is when the dialog opens.
+    fireEvent.keyDown(screen.getByRole("heading"), {
+      key: "a",
+      ctrlKey: true,
+    });
     expect(ticked()).toHaveLength(4);
   });
 });

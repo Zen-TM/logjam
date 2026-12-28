@@ -27,7 +27,7 @@ export const PLACES_LIST = {
     {
       key: "listHead",
       on: "web",
-      reason: t`It carries the keyboard's range-selection hint, which a touch screen can't use. Logjam GPS names a sort that is not the default in the filter note instead.`,
+      reason: t`The wide screen has room to name the sort and count the list. Logjam GPS names a sort that is not the default in the filter note instead.`,
     },
     {
       key: "truncated",

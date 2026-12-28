@@ -203,130 +203,141 @@ export default function PlanAddCopyDialog({
   }
 
   return (
-    <Dialog
-      open
-      size="large"
-      title={tripPlanAddCopiesLabel(0)}
-      onClose={onClose}
-      dismissible={!busy}
-      toolbar={
-        <ChipRail
-          label={tripPlanAddCopiesLabel(0)}
-          value={tab}
-          onChange={setTab}
-          options={TRIP_PLAN_ITEM_GROUPS.map(({ group, title }) => ({
-            value: group,
-            label: title,
-            count: lists[group].length || undefined,
-          }))}
-        />
-      }
-      footer={
-        <>
-          <Button
-            onClick={onClose}
-            disabled={busy}
-            disabledReason={t`Adding…`}
-          >{t`Cancel`}</Button>
-          <Button type="submit" form={formId} variant="filled" busy={busy}>
-            {tripPlanAddCopiesLabel(chosen.length)}
-          </Button>
-        </>
-      }
+    // Ctrl+A from anywhere in the dialog, its title and tabs included: React
+    // bubbles keys up through the portal. `contents`, so it lays out nothing.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div
+      style={{ display: "contents" }}
+      onKeyDown={(event) => {
+        if (event.key.toLowerCase() !== "a") return;
+        if (!event.ctrlKey && !event.metaKey) return;
+        // In the search box it selects the text, as anywhere.
+        if ((event.target as HTMLElement).closest("input")) return;
+        event.preventDefault();
+        add(pickable);
+      }}
     >
-      {/* Ctrl+A from any tick in the list, as in a panel's selection. */}
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
-      <form
-        id={formId}
-        ref={formRef}
-        className={classes.form}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!busy) void submit();
-        }}
-        onKeyDown={(event) => {
-          if (event.key.toLowerCase() !== "a") return;
-          if (!event.ctrlKey && !event.metaKey) return;
-          // In the search box it selects the text, as anywhere.
-          if ((event.target as HTMLElement).closest("input")) return;
-          event.preventDefault();
-          add(pickable);
-        }}
-      >
-        <p className={classes.note}>{copy.addCopyLine}</p>
-        {lists[tab].length > 0 && (
-          <SearchField
-            label={copy.searchByName}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
+      <Dialog
+        open
+        size="large"
+        title={tripPlanAddCopiesLabel(0)}
+        onClose={onClose}
+        dismissible={!busy}
+        toolbar={
+          <ChipRail
+            label={tripPlanAddCopiesLabel(0)}
+            value={tab}
+            onChange={setTab}
+            options={TRIP_PLAN_ITEM_GROUPS.map(({ group, title }) => ({
+              value: group,
+              label: title,
+              count: lists[group].length || undefined,
+            }))}
           />
-        )}
-        {lists[tab].length > 0 && <SelectionHint />}
-        {lists[tab].length === 0 ? (
-          <p className={classes.note}>{copy.nothingToAdd}</p>
-        ) : listed.length === 0 ? (
-          <p className={classes.note}>{copy.searchNoMatch}</p>
-        ) : (
-          <div className={classes.block}>
-            {listed.map((row) => {
-              const ticked = picked.some((p) => key(p) === key(row));
-              const tile = (
-                <IconTile
-                  icon={
-                    row.kind === "place"
-                      ? "place"
-                      : row.kind === "route"
-                        ? "route"
-                        : "importedFile"
-                  }
-                  hue={
-                    row.kind === "place"
-                      ? "var(--color-accent)"
-                      : row.kind === "route"
-                        ? "var(--hue-route)"
-                        : "var(--hue-import)"
-                  }
-                />
-              );
-              return (
-                <Row
-                  key={key(row)}
-                  data-pick={key(row)}
-                  title={row.title}
-                  subtitle={
-                    row.inPlan
-                      ? copy.inPlan
-                      : row.bytes > 0
-                        ? formatBytes(row.bytes)
-                        : undefined
-                  }
-                  selected={ticked && !row.inPlan}
-                  disabled={row.inPlan}
-                  leading={
-                    row.inPlan ? (
-                      tile
-                    ) : (
-                      <TileCheckbox
-                        tile={tile}
-                        label={row.title}
-                        checked={ticked}
-                        selecting
-                        onToggle={(extendRange) => toggle(row, extendRange)}
-                      />
-                    )
-                  }
-                  onOpen={row.inPlan ? undefined : () => toggle(row)}
-                />
-              );
-            })}
-          </div>
-        )}
-        {/* Always there, so ticking never moves the list. */}
-        <p className={classes.body} aria-live="polite">
-          {priceLine ?? "\u00a0"}
-        </p>
-        {error && <ErrorBanner message={error} />}
-      </form>
-    </Dialog>
+        }
+        footer={
+          <>
+            <Button
+              onClick={onClose}
+              disabled={busy}
+              disabledReason={t`Adding…`}
+            >{t`Cancel`}</Button>
+            <Button type="submit" form={formId} variant="filled" busy={busy}>
+              {tripPlanAddCopiesLabel(chosen.length)}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          ref={formRef}
+          className={classes.form}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!busy) void submit();
+          }}
+        >
+          <p className={classes.note}>{copy.addCopyLine}</p>
+          {lists[tab].length > 0 && (
+            <SearchField
+              label={copy.searchByName}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          )}
+          {/* Above the list and always there: a dialog selects from the start, so
+            nothing shifts, and under a long list it would be out of sight. */}
+          {lists[tab].length > 0 && <SelectionHint />}
+          {lists[tab].length === 0 ? (
+            <p className={classes.note}>{copy.nothingToAdd}</p>
+          ) : listed.length === 0 ? (
+            <p className={classes.note}>{copy.searchNoMatch}</p>
+          ) : (
+            <div className={classes.block}>
+              {listed.map((row) => {
+                const ticked = picked.some((p) => key(p) === key(row));
+                const tile = (
+                  <IconTile
+                    icon={
+                      row.kind === "place"
+                        ? "place"
+                        : row.kind === "route"
+                          ? "route"
+                          : "importedFile"
+                    }
+                    hue={
+                      row.kind === "place"
+                        ? "var(--color-accent)"
+                        : row.kind === "route"
+                          ? "var(--hue-route)"
+                          : "var(--hue-import)"
+                    }
+                  />
+                );
+                return (
+                  <Row
+                    key={key(row)}
+                    data-pick={key(row)}
+                    title={row.title}
+                    subtitle={
+                      row.inPlan
+                        ? copy.inPlan
+                        : row.bytes > 0
+                          ? formatBytes(row.bytes)
+                          : undefined
+                    }
+                    selected={ticked && !row.inPlan}
+                    disabled={row.inPlan}
+                    leading={
+                      row.inPlan ? (
+                        tile
+                      ) : (
+                        <TileCheckbox
+                          tile={tile}
+                          label={row.title}
+                          checked={ticked}
+                          selecting
+                          onToggle={(extendRange) => toggle(row, extendRange)}
+                        />
+                      )
+                    }
+                    onOpen={
+                      row.inPlan
+                        ? undefined
+                        : (event) => toggle(row, event.shiftKey)
+                    }
+                  />
+                );
+              })}
+            </div>
+          )}
+          {/* Always there, so ticking never moves the list. */}
+          <p className={classes.body} aria-live="polite">
+            {priceLine ?? "\u00a0"}
+          </p>
+          {error && <ErrorBanner message={error} />}
+        </form>
+      </Dialog>
+    </div>
   );
 }
