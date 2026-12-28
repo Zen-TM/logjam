@@ -71,6 +71,9 @@ export const SHAREE_VISIBLE_PLACE_FIELDS: readonly string[] = [
   // The owner's pick, shown beside the place with its current reading. It
   // hints at the area, but a sharee already sees the exact coordinates.
   "gaugeId",
+  // Part of the record (ADR 0059): an abseil or an exit is what you'd need to
+  // do the place again.
+  "points",
   "fieldValues",
   "createdAt",
   "updatedAt",

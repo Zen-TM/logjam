@@ -163,3 +163,4 @@ supersede instead.
 | [0056](0056-a-split-import-writes-each-ways-own-file-and-matches-places-of-its-own-type.md) | A split import writes each Way its own file, and an import matches only Places of its own type | 2026-12-17 | Accepted |
 | [0057](0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md) | OTA updates are served from our own bucket and API and signed at publish time | 2026-12-20 | Accepted |
 | [0058](0058-a-trip-is-one-car-to-car-outing-by-default.md) | A trip is one car-to-car outing, by default and never enforced | 2026-12-27 | Accepted |
+| [0059](0059-a-place-carries-its-own-points-shared-with-it.md) | A place carries its own points, shared with it | 2026-12-28 | Accepted |

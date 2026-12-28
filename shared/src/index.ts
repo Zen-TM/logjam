@@ -78,6 +78,7 @@ export * from "./vectorImport.js";
 export * from "./importName.js";
 export * from "./kmz.js";
 export * from "./importSplit.js";
+export * from "./placePoints.js";
 export * from "./trackStats.js";
 export * from "./trackLine.js";
 export * from "./trackGaps.js";

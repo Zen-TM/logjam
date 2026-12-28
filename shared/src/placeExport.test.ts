@@ -76,6 +76,30 @@ describe("buildPlaceExport", () => {
 
 // Mutation: write the grade as `Grade:` (a user field labelled "Grade" would
 // then collide), stop skipping the three keys, or drop the partial case.
+// Mutation that turns it red: drop a format's points.
+describe("a place's points in an export", () => {
+  const withPoints = {
+    ...place,
+    points: [
+      {
+        id: "00000000-0000-4000-8000-000000000001",
+        name: "Abseil <1>",
+        latitude: -33.51,
+        longitude: 150.31,
+        note: "tree on the left",
+      },
+    ],
+  };
+
+  it.each([["gpx"], ["kml"], ["geojson"]] as const)("%s", (format) => {
+    const { content } = buildPlaceExport([withPoints], format);
+    expect(content).toContain("tree on the left");
+    expect(content).toContain("150.31");
+    // The point's own id stays home.
+    expect(content).not.toContain(withPoints.points[0].id);
+  });
+});
+
 describe.each([["gpx"], ["kml"]] as const)("%s description", (format) => {
   it.each([
     [{ v_grade: 3, a_grade: 4, commitment: 3 }, "Canyon grade: v3a4III"],

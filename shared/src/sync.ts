@@ -198,6 +198,7 @@ export function pushOpDependencies(op: SyncPushOp): string[] {
 // mobile mirror, never round-tripped).
 
 import type { ForeignFieldValue } from "./fieldValues.js";
+import type { PlacePoint } from "./placePoints.js";
 
 export type SyncUserRef = { id: string; username: string };
 
@@ -216,6 +217,8 @@ export type SyncDeltaPlaceRow = {
   gaugeId?: string | null;
   /** Metres, or null. */
   elevation: number | null;
+  /** In the owner's order. Absent from an older server. */
+  points?: PlacePoint[];
   /** Type-specific values, keyed by CustomFieldDef.key. Replaces the seven
    *  grade columns and the free-form `attributes` blob. */
   fieldValues: Record<string, unknown>;
@@ -491,6 +494,7 @@ const PLACE_ROW_SPEC: Record<string, FieldCheck> = {
   notes: nullable(isString),
   gaugeId: (value) => value === undefined || nullable(isString)(value),
   elevation: nullable(isNumber),
+  points: (value) => value === undefined || Array.isArray(value),
   fieldValues: isPlainObject,
   ropeWikiId: nullable(isNumber),
   forkedFromId: nullable(isString),

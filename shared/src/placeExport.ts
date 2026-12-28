@@ -89,6 +89,12 @@ function exportProperties(c: TPlace): Record<string, unknown> {
     // explicit assignment rather than a spread of the record: a future column
     // on TPlace cannot start leaking through here.
     fields: placeFieldValues(c),
+    points: (c.points ?? []).map(({ name, latitude, longitude, note }) => ({
+      name,
+      latitude,
+      longitude,
+      ...(note && { note }),
+    })),
   };
 }
 
@@ -154,10 +160,22 @@ function buildFilename(places: TPlace[], ext: TExportFormat): string {
 }
 
 function placesToGpx(places: TPlace[], defs: ExportFieldLabel[]): string {
+  // A place's points follow it as waypoints of their own.
+  const pointWpts = (c: TPlace) =>
+    (c.points ?? []).map((p) =>
+      [
+        `  <wpt lat="${p.latitude}" lon="${p.longitude}">`,
+        `    <name>${escapeXml(p.name)}</name>`,
+        p.note ? `    <desc>${escapeXml(p.note)}</desc>` : "",
+        `  </wpt>`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
   const wpts = places
-    .map((c) => {
+    .flatMap((c) => {
       const desc = descriptionText(c, defs);
-      return [
+      const own = [
         `  <wpt lat="${c.latitude}" lon="${c.longitude}">`,
         `    <name>${escapeXml(c.name)}</name>`,
         desc ? `    <desc>${escapeXml(desc)}</desc>` : "",
@@ -166,6 +184,7 @@ function placesToGpx(places: TPlace[], defs: ExportFieldLabel[]): string {
       ]
         .filter(Boolean)
         .join("\n");
+      return [own, ...pointWpts(c)];
     })
     .join("\n");
 
@@ -180,10 +199,24 @@ function placesToGpx(places: TPlace[], defs: ExportFieldLabel[]): string {
 }
 
 function placesToKml(places: TPlace[], defs: ExportFieldLabel[]): string {
+  const pointMarks = (c: TPlace) =>
+    (c.points ?? []).map((p) =>
+      [
+        `  <Placemark>`,
+        `    <name>${escapeXml(p.name)}</name>`,
+        p.note
+          ? `    <description><![CDATA[${escapeCdata(p.note)}]]></description>`
+          : "",
+        `    <Point><coordinates>${p.longitude},${p.latitude},0</coordinates></Point>`,
+        `  </Placemark>`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
   const placemarks = places
-    .map((c) => {
+    .flatMap((c) => {
       const desc = descriptionText(c, defs);
-      return [
+      const own = [
         `  <Placemark>`,
         `    <name>${escapeXml(c.name)}</name>`,
         desc
@@ -194,6 +227,7 @@ function placesToKml(places: TPlace[], defs: ExportFieldLabel[]): string {
       ]
         .filter(Boolean)
         .join("\n");
+      return [own, ...pointMarks(c)];
     })
     .join("\n");
 

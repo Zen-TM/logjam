@@ -98,6 +98,7 @@ export const IMPORT_PREVIEW = {
   pointsChoice: {
     places: t`As separate Places`,
     onWay: ON_WAY,
+    onPlace: t`As points on a place`,
     none: t`Don't import`,
   } satisfies Record<WaypointsChoice, string>,
   /** Why a disabled chip is disabled, said where the chips are. */

@@ -85,6 +85,16 @@ describe("scrubStructure", () => {
     });
   });
 
+  // Mutation that turns it red: delete `points` from SENSITIVE_KEYS.
+  it("censors a place's points, names, notes and positions", () => {
+    const points = [
+      { name: "Abseil 1", note: "tree", latitude: -33.7, longitude: 150.3 },
+    ];
+    expect(scrubStructure({ place: { points } })).toEqual({
+      place: { points: "[redacted]" },
+    });
+  });
+
   // `fieldValues` holds type-specific values (grades included) and
   // `foreignFields` holds another user's labels and values on copy. A crash
   // report carrying either would leak private field data.

@@ -278,7 +278,7 @@ describe("a waypoint that is a Place already", () => {
   const addTo = (placeId: string, place: PlannedPlace) =>
     saveImport({
       preview,
-      plan: { ways: [], places: [] },
+      plan: { ways: [], places: [], points: [] },
       placeTypeId: MARKER,
       create: [],
       same: [{ placeId, place }],
@@ -303,7 +303,7 @@ describe("a waypoint that is a Place already", () => {
     ];
     const result = await saveImport({
       preview,
-      plan: { ways: [], places: [] },
+      plan: { ways: [], places: [], points: [] },
       placeTypeId: MARKER,
       create: [],
       same: [
@@ -372,7 +372,7 @@ describe("a waypoint that is a Place already", () => {
     device.places = [stored("bare", "Anchor", MARKER)];
     const result = await saveImport({
       preview,
-      plan: { ways: [], places: [] },
+      plan: { ways: [], places: [], points: [] },
       placeTypeId: MARKER,
       create: [],
       same: [
@@ -389,7 +389,7 @@ describe("a waypoint that is a Place already", () => {
     device.places = [stored("bare", "Anchor", MARKER)];
     const result = await saveImport({
       preview,
-      plan: { ways: [], places: [] },
+      plan: { ways: [], places: [], points: [] },
       placeTypeId: MARKER,
       create: [],
       same: [
@@ -548,7 +548,7 @@ describe("saveImport reloads", () => {
       });
       const saving = saveImport({
         preview: { contents: { tracks: [], waypoints: [] } } as never,
-        plan: { ways: [], places: [] },
+        plan: { ways: [], places: [], points: [] },
         placeTypeId: MARKER,
         create: [waypoint("One"), waypoint("Two")],
         same: [
@@ -575,7 +575,7 @@ describe("an import with nothing left to make", () => {
   it("saves nothing and says what was already there", async () => {
     const result = await saveImport({
       preview: {} as never,
-      plan: { ways: [], places: [] },
+      plan: { ways: [], places: [], points: [] },
       placeTypeId: MARKER,
       create: [],
       same: [1, 2, 3].map(() => ({
