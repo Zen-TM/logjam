@@ -204,10 +204,10 @@ export default function PlanAddCopyDialog({
 
   return (
     // Ctrl+A from anywhere in the dialog, its title and tabs included: React
-    // bubbles keys up through the portal. `contents`, so it lays out nothing.
+    // bubbles keys up through the portal.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
-      style={{ display: "contents" }}
+      className={classes.keys}
       onKeyDown={(event) => {
         if (event.key.toLowerCase() !== "a") return;
         if (!event.ctrlKey && !event.metaKey) return;
