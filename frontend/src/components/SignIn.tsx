@@ -45,7 +45,7 @@ import { usernameAvailable } from "../placeUtils";
 import { friendInvite, planInvite } from "../pendingInvite";
 import BrandMark from "./brand/BrandMark";
 import BrandWordmark from "./brand/BrandWordmark";
-import { Button, Checkbox, TextField, ErrorBanner } from "../ui";
+import { Button, Checkbox, ErrorBanner, PasswordField, TextField } from "../ui";
 
 function Brand() {
   return (
@@ -499,18 +499,16 @@ function CognitoForms({
             autoComplete="one-time-code"
             inputMode="numeric"
           />
-          <TextField
+          <PasswordField
             label={t`New password`}
-            type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             required
             hint={PASSWORD_HINT}
             autoComplete="new-password"
           />
-          <TextField
+          <PasswordField
             label={t`Confirm new password`}
-            type="password"
             value={confirmNewPassword}
             onChange={(e) => setConfirmNewPassword(e.target.value)}
             required
@@ -585,18 +583,16 @@ function CognitoForms({
             hint={USERNAME_HINT}
             autoComplete="username"
           />
-          <TextField
+          <PasswordField
             label={t`Password`}
-            type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
             hint={PASSWORD_HINT}
             autoComplete="new-password"
           />
-          <TextField
+          <PasswordField
             label={t`Confirm password`}
-            type="password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             required
@@ -668,9 +664,8 @@ function CognitoForms({
           autoFocus
           autoComplete="email"
         />
-        <TextField
+        <PasswordField
           label={t`Password`}
-          type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
