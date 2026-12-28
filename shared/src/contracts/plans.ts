@@ -1518,11 +1518,9 @@ export function tripPlanInPlanIds(
 
 /**
  * What of the caller's own Add a place or way offers: their places, routes and
- * files. A place brings its linked route always,
- * and its files with its photos (api/src/lib/planItems.ts `addPlace`), so a
- * route or file of a place that is ticked is not offered again while it
- * would come with it, and is offered while it would not. Guard: plans.test.ts
- * ("what Add a place or way offers").
+ * files. A place brings its routes always (api/src/lib/planItems.ts
+ * `addPlace`), so a route of a place that is ticked is not offered again.
+ * Guard: plans.test.ts ("what Add a place or way offers").
  */
 export function tripPlanAddable<
   P extends { id: string },

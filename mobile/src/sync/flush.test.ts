@@ -735,25 +735,6 @@ describe("media pass", () => {
     expect(rows.map((row) => row.seq)).toEqual([1, 2]);
   });
 
-  // A place holds one track: a link sent while the old file's delete is still
-  // owed is refused (409) and parks. Mutation: drop the delete wait from
-  // isLinkPending.
-  it("holds a link while a delete of a file on that place is owed", async () => {
-    rows = [
-      mediaRow(1, { op: "delete", entity_id: "old" }),
-      linkRow(2, "new", "place-1"),
-    ];
-    deletedFrom.set("old", "place-1");
-    mediaErrors.set(1, Object.assign(new Error("busy"), { status: 503 }));
-
-    await expect(flushOutbox()).rejects.toThrow("busy");
-    expect(mediaRuns).toEqual([]);
-
-    mediaErrors.clear();
-    await flushOutbox();
-    expect(mediaRuns).toEqual([2]);
-  });
-
   it("holds a route file's link until its place exists", async () => {
     rows = [placeCreateRow(1, "c-2"), linkRow(2, "file-1", "c-2")];
     rejections.set("op-1", { code: 503, message: "busy" });

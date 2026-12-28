@@ -910,6 +910,7 @@ export function PlaceEditSheet({
         onClose={() => media.setPickSheet(null)}
         onClosed={() => media.setAway(false)}
         onStage={media.stageWay}
+        staged={media.staged.ways}
         // The pen leaves for the map, which would lose an unsaved form.
         onDrawRoute={
           place

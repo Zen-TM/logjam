@@ -23,7 +23,9 @@ import { ToastProvider } from "../feedback/ToastProvider";
 import {
   createPlace,
   deleteMedia,
+  createRoute,
   deletePlace,
+  deleteRoute,
   updatePlace,
   updateRoute,
 } from "../../placeUtils";
@@ -38,6 +40,8 @@ vi.mock("../../placeUtils", async (importOriginal) => ({
   updatePlace: vi.fn(async () => ({})),
   deletePlace: vi.fn(async () => {}),
   updateRoute: vi.fn(async () => ({})),
+  createRoute: vi.fn(async () => ({ id: "made" })),
+  deleteRoute: vi.fn(async () => {}),
   useStandaloneFiles: () => ({ files: [], loaded: true, error: null }),
 }));
 // The real one needs a file chooser: this one "uploads" (m1, m2, ...) on a
@@ -556,5 +560,31 @@ describe("PlaceDialog, adding a way to a new place", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(await screen.findByRole("button", { name: /discard/i }));
     await waitFor(() => expect(deletePlace).toHaveBeenCalledWith("new"));
+  });
+
+  // Mutation: drop the deletes from `handleRequestClose`.
+  it("takes back the routes a file made for a discarded draft", async () => {
+    render(dialog(null));
+    fireEvent.change(nameBox(), { target: { value: "Delta Slot" } });
+    fireEvent.change(box(/^Position/), {
+      target: { value: "-33.6290, 150.3156" },
+    });
+    fireEvent.click(addWay());
+    const file = new File(
+      [
+        '<gpx version="1.1" creator="t"><trk><trkseg><trkpt lat="-33" lon="150"/><trkpt lat="-33.1" lon="150.1"/></trkseg></trk></gpx>',
+      ],
+      "in.gpx",
+    );
+    fireEvent.change(
+      document.querySelector('input[type="file"][accept*="gpx"]')!,
+      { target: { files: [file] } },
+    );
+    await waitFor(() => expect(createRoute).toHaveBeenCalled());
+    await waitFor(() => expect(WAYS.onRoutesChanged).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: /discard/i }));
+    await waitFor(() => expect(deleteRoute).toHaveBeenCalledWith("made"));
   });
 });

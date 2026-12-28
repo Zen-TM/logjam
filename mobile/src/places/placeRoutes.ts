@@ -46,17 +46,17 @@ export async function textRoutes(
 
 /**
  * The routes of a file in the account: an import, or a recording made on
- * another device. `path` is this phone's copy of the original, where it has
- * one; without it the file is fetched once.
+ * another device. Read from this phone's copy where it has one, else fetched
+ * once. The format comes from the account's filename: a fetched copy's own
+ * name has no extension.
  */
 export async function storedRoutes(
   mediaId: string,
   name: string,
-  path: string | null,
 ): Promise<NewPlaceRoute[]> {
-  const uri = path ? `file://${path}` : await ensureDisplayCached(mediaId);
+  const uri = await ensureDisplayCached(mediaId);
   if (!uri) throw new WayRefusedError(t`Needs a connection to copy`);
-  const filename = path ?? (await getMediaById(mediaId))?.filename;
+  const filename = (await getMediaById(mediaId))?.filename;
   return textRoutes(uri, filename ?? "track.gpx", name);
 }
 

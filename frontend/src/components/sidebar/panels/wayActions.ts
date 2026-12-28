@@ -152,7 +152,6 @@ export function wayVerbs(
   // `POST /media/download-urls`, which is where the egress gate lives, and a
   // file on someone else's place is not the caller's to pull.
   if (owned && way.kind !== "route") verbs.push(verb("download"));
-  // A file with no origin was attached in a place's form, which names it.
   if (owned) {
     verbs.push(verb("rename"));
   }

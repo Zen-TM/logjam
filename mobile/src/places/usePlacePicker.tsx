@@ -11,8 +11,6 @@
 // API refuses the rest, and offering them is a 404 waiting to happen.
 //
 // What varies by kind is only the promise sentence and what `attach` does.
-//
-// What varies by kind is only the promise sentence and what `attach` does.
 import { useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import {

@@ -607,7 +607,7 @@ async function finalizeConfirmed(
  * confirm is idempotent server-side. `media_phase` records progress for
  * observability, but every step is safe to re-run.
  */
-// Presign failures a retry can never fix: quota exhausted, track slot taken,
+// Presign failures a retry can never fix: quota exhausted, a track file for a place,
 // payload too large, and outright validation/authorisation refusals. Anything
 // else — 5xx, 429, 401, or a network error with no status at all — is
 // transient and belongs in the backoff, not in the user's Sync Issues list.

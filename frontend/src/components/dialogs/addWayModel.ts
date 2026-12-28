@@ -36,6 +36,7 @@ export async function addFileRoutes({
   name,
   held,
   target,
+  onCreated,
 }: {
   fileName: string;
   text: string;
@@ -44,12 +45,17 @@ export async function addFileRoutes({
   /** How many routes the place already holds. */
   held: number;
   target: () => Promise<string>;
+  onCreated?: (routeId: string) => void;
 }): Promise<number> {
   const drafts = fileRoutes(parseVectorImport(fileName, text), name);
   await addPlaceRoutes({
     drafts,
     held,
-    create: async (draft) => createRoute({ ...draft, placeId: await target() }),
+    create: async (draft) => {
+      const route = await createRoute({ ...draft, placeId: await target() });
+      onCreated?.(route.id);
+      return route;
+    },
     remove: (route) => deleteRoute(route.id),
   });
   return drafts.length;

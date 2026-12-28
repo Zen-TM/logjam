@@ -67,6 +67,7 @@ export default function AddWayDialog({
   onDrawRoute,
   drawBlockedReason,
   resolvePlaceId,
+  onRouteCreated,
 }: {
   open: boolean;
   placeId: string;
@@ -83,6 +84,8 @@ export default function AddWayDialog({
   /** A place still being added: makes it at the first write, so opening and
    *  closing this creates nothing. `placeId` is "" until then. */
   resolvePlaceId?: () => Promise<string>;
+  /** Each route made from a file, for a draft's Discard. */
+  onRouteCreated?: (routeId: string) => void;
 }) {
   const toast = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -130,7 +133,16 @@ export default function AddWayDialog({
 
   /** Routes from a file's text, which is all of it that is used. */
   const addFrom = async (fileName: string, text: string, name: string) =>
-    routesAdded(await addFileRoutes({ fileName, text, name, held, target }));
+    routesAdded(
+      await addFileRoutes({
+        fileName,
+        text,
+        name,
+        held,
+        target,
+        onCreated: onRouteCreated,
+      }),
+    );
 
   // Checked before anything is written.
   const pickFile = async (picked: File | undefined) => {

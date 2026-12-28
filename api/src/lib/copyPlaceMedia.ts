@@ -60,7 +60,7 @@ export type PlaceMediaCopyResult = {
 /**
  * Place-level media on a place, and what copying it would cost in bytes.
  * Never a track file: a copy gets the place's routes (guard:
- * src/__tests__/placeTracks.test.ts).
+ * src/lib/copyPlaceMedia.unit.test.ts).
  */
 export async function placeMediaToCopy(placeId: string) {
   const rows = await prisma.media.findMany({

@@ -409,8 +409,7 @@ export function vectorImportActions(imported: VectorImport): AssetActions {
           },
         }
       : {}),
-    placeRoutes: () =>
-      storedRoutes(imported.id, imported.name, imported.sourcePath),
+    placeRoutes: () => storedRoutes(imported.id, imported.name),
     delete: {
       confirmTitle: t`Delete ${imported.name}?`,
       // Imports sync across devices, so deletion removes the file from the
@@ -447,8 +446,7 @@ export function remoteTrackActions(
     // The same floor as a recording made here (`trackActions`).
     ...(pointCount === undefined || pointCount >= MIN_ROUTE_POINTS
       ? {
-          placeRoutes: () =>
-            storedRoutes(file.id, mediaDisplayName(file), null),
+          placeRoutes: () => storedRoutes(file.id, mediaDisplayName(file)),
         }
       : {}),
     // The file is a recording of the account's own, so it can go into a trip

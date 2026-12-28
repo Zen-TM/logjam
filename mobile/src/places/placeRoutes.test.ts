@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { getMediaById } from "../sync/mirrorStore";
+import { ensureDisplayCached } from "../sync/mediaCache";
+import { readAsStringAsync } from "expo-file-system/legacy";
 import { addRoutesToPlace, storedRoutes } from "./placeRoutes";
 
 const listMirrorRoutes = vi.hoisted(() => vi.fn());
@@ -43,10 +47,33 @@ describe("adding routes to a place", () => {
     });
   });
 
-  // Mutation: read a null path, and offline the user gets a parse error.
+  // Mutation: take the format from the local file's path, and an import from
+  // another device cannot be read.
+  it("reads a fetched copy by the account's filename", async () => {
+    vi.mocked(ensureDisplayCached).mockResolvedValueOnce(
+      "file:///c/m1.display",
+    );
+    vi.mocked(getMediaById).mockResolvedValueOnce({
+      filename: "a.gpx",
+    } as never);
+    vi.mocked(readAsStringAsync).mockResolvedValueOnce(
+      '<gpx version="1.1" creator="t"><trk><trkseg><trkpt lat="-33" lon="150"/><trkpt lat="-33.1" lon="150.1"/></trkseg></trk></gpx>',
+    );
+    await expect(storedRoutes("m1", "Creek")).resolves.toHaveLength(1);
+  });
+
+  // Mutation: read a null uri, and offline the user gets a parse error.
   it("says a file not on this phone needs a connection", async () => {
-    await expect(storedRoutes("m1", "Creek", null)).rejects.toThrow(
+    await expect(storedRoutes("m1", "Creek")).rejects.toThrow(
       "Needs a connection",
     );
   });
+});
+
+// Logjam Web's twin is `fileRoutesParity.test.ts` (ADR 0020). Mutation: build
+// the routes or count the cap here instead of in shared.
+it("makes routes and counts the cap through the shared functions", () => {
+  const source = readFileSync("src/places/placeRoutes.ts", "utf8");
+  expect(source).toMatch(/\bfileRoutes\(/);
+  expect(source).toMatch(/\baddPlaceRoutes\(/);
 });

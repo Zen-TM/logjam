@@ -43,6 +43,7 @@ import {
   updatePlace,
   createPlace,
   deletePlace,
+  deleteRoute,
   getPlaceDetail,
   createCustomField,
 } from "../../placeUtils";
@@ -216,6 +217,8 @@ function PlaceDialog({
   const [media, setMedia] = useState<MediaItem[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
   const [draftPlaceId, setDraftPlaceId] = useState<string | null>(null);
+  // Routes this open made from files for the draft: Discard takes them too.
+  const madeRouteIds = useRef<string[]>([]);
   // Photos and videos this open of the dialog has uploaded. They are saved the
   // moment they land, so they count as an unsaved change and Discard takes them
   // back out.
@@ -441,7 +444,11 @@ function PlaceDialog({
     if (saving) return;
     if (!isEdit && draftPlaceId && !committedRef.current) {
       try {
-        // A route added to it survives, unlinked.
+        // Already gone is fine: a refused batch takes its own routes back.
+        await Promise.allSettled(
+          madeRouteIds.current.map((id) => deleteRoute(id)),
+        );
+        // An existing route added to it survives, unlinked.
         await deletePlace(draftPlaceId);
         onSaved();
         newPlaceWays?.onRoutesChanged();
@@ -952,6 +959,7 @@ function PlaceDialog({
           open={open && addingWay}
           placeId={draftPlaceId ?? ""}
           resolvePlaceId={ensureLinkedPlaceId}
+          onRouteCreated={(id) => madeRouteIds.current.push(id)}
           routes={newPlaceWays.routes}
           currentUserId={newPlaceWays.currentUserId}
           onClose={() => setAddingWay(false)}

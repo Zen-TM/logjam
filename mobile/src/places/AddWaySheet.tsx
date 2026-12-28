@@ -301,14 +301,14 @@ export function AddWaySheet({
 
   /** THE write: now, or held for a place not made yet. */
   const fill = useCallback(
-    (way: StagedWay) => {
+    async (way: StagedWay) => {
       if (placeId === null) {
         onStage?.(way);
         close();
         return;
       }
       setBusy(true);
-      way
+      await way
         .write(placeId)
         .then((said) => {
           onInfo(said);
@@ -334,7 +334,7 @@ export function AddWaySheet({
               create: async () => null,
               remove: async () => {},
             });
-          fill({
+          await fill({
             label,
             routeCount: drafts.length,
             write: async (id) =>
