@@ -55,7 +55,7 @@ If you see **Points aren't being saved**, finish the recording and free some spa
 
 Where Logjam loses your position for 3 minutes or more while you move at least 100 m, the line is dotted. That is a straight join across the gap, not the way you walked. Don't follow it back.
 
-Finished tracks are in **Saved**, under **Tracks**. A track's **⋮** button lets you view its stats, continue recording, turn it into a route, or **Link to a place** as that place's route.
+Finished tracks are in **Saved**, under **Tracks**. A track's **⋮** button lets you view its stats, continue recording, turn it into a route, or **Link to a place** to add it to that place.
 
 With an account, a copy of each recording uploads once you're on Wi-Fi, or over mobile data if you allow [uploads](#mobile-data). So do the positions Logjam GPS left out, such as inaccurate ones. Only you can see those, and they are never part of the track file. With no account everything stays on the phone.
 

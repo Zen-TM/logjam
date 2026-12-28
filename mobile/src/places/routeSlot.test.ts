@@ -11,12 +11,6 @@ import {
 } from "./routeSlot";
 import type { MirrorMedia } from "../sync/mirrorStore";
 
-const route = (id: string, name: string, placeId: string | null) => ({
-  id,
-  name,
-  placeId,
-});
-
 const media = (
   id: string,
   linkedId: string,
@@ -55,21 +49,13 @@ describe("slotFileVerb", () => {
 });
 
 describe("routeSlotOccupant", () => {
-  it("is null on an empty slot", () => {
-    expect(
-      routeSlotOccupant("c1", [route("r1", "Elsewhere", "c2")], []),
-    ).toBeNull();
-  });
-
-  it("finds the drawn route linked to this place", () => {
-    expect(
-      routeSlotOccupant("c1", [route("r1", "Alpha Creek", "c1")], []),
-    ).toEqual({ kind: "route", id: "r1", name: "Alpha Creek" });
+  it("is null on a place with no route file", () => {
+    expect(routeSlotOccupant("c1", [])).toBeNull();
   });
 
   it("finds the attached track file", () => {
     const file = media("m1", "c1", GPX, "alpha-creek.gpx");
-    expect(routeSlotOccupant("c1", [], [file])).toEqual({
+    expect(routeSlotOccupant("c1", [file])).toEqual({
       kind: "file",
       media: file,
     });
@@ -77,63 +63,17 @@ describe("routeSlotOccupant", () => {
 
   it("ignores photos and other places' attachments", () => {
     expect(
-      routeSlotOccupant(
-        "c1",
-        [],
-        [
-          media("m1", "c1", "image/jpeg", "photo.jpg"),
-          media("m2", "c2", GPX, "other.gpx"),
-        ],
-      ),
+      routeSlotOccupant("c1", [
+        media("m1", "c1", "image/jpeg", "photo.jpg"),
+        media("m2", "c2", GPX, "other.gpx"),
+      ]),
     ).toBeNull();
-  });
-
-  it("ignores the route being moved, so it never displaces itself", () => {
-    expect(
-      routeSlotOccupant("c1", [route("r1", "Claustral", "c1")], [], "r1"),
-    ).toBeNull();
-  });
-
-  it("still reports another route when the moved one is elsewhere", () => {
-    expect(
-      routeSlotOccupant(
-        "c1",
-        [route("r1", "Mine", "c2"), route("r2", "Incumbent", "c1")],
-        [],
-        "r1",
-      ),
-    ).toEqual({ kind: "route", id: "r2", name: "Incumbent" });
-  });
-
-  it("prefers the drawn route when both somehow occupy the slot", () => {
-    expect(
-      routeSlotOccupant(
-        "c1",
-        [route("r1", "Drawn", "c1")],
-        [media("m1", "c1", GPX, "file.gpx")],
-      ),
-    ).toEqual({ kind: "route", id: "r1", name: "Drawn" });
   });
 });
 
 describe("routeSlotDisplaceConfirm", () => {
   it("asks nothing about a free slot", () => {
     expect(routeSlotDisplaceConfirm("Claustral", null)).toBeNull();
-  });
-
-  it("promises a displaced route survives", () => {
-    expect(
-      routeSlotDisplaceConfirm("Claustral", {
-        kind: "route",
-        id: "r1",
-        name: "Old line",
-      }),
-    ).toEqual({
-      confirmTitle: "Claustral already has a route",
-      confirmBody: "“Old line” will be unlinked, but the route is kept.",
-      confirmLabel: "Replace",
-      tone: "filled",
-    });
   });
 
   it("promises a displaced file is KEPT — it is unlinked, not deleted", () => {
@@ -211,7 +151,6 @@ describe("removeOccupantFirst", () => {
     kind: "file",
     media: media("m1", "c1", GPX, "old.gpx"),
   } as const;
-  const drawn = { kind: "route", id: "r1", name: "Old line" } as const;
 
   it("removes a file first when another file is going in — the API 409s otherwise", () => {
     expect(removeOccupantFirst("media", file)).toBe(true);
@@ -219,8 +158,6 @@ describe("removeOccupantFirst", () => {
 
   it("writes the link first in every other case", () => {
     expect(removeOccupantFirst("route", file)).toBe(false);
-    expect(removeOccupantFirst("media", drawn)).toBe(false);
-    expect(removeOccupantFirst("route", drawn)).toBe(false);
     expect(removeOccupantFirst("media", null)).toBe(false);
     expect(removeOccupantFirst("route", null)).toBe(false);
   });

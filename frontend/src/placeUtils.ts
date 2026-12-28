@@ -481,11 +481,6 @@ export type TRoute = {
   updatedAt: string;
 };
 
-/** A PATCH/POST that changed a place link reports which route it displaced. */
-export type RouteWriteResult = TRoute & {
-  displacedRoute: { id: string; name: string } | null;
-};
-
 export function getRoutes(): Promise<TRoute[]> {
   return apiFetch<TRoute[]>("/routes");
 }
@@ -496,8 +491,8 @@ export function createRoute(data: {
   anchors?: number[] | null;
   placeId?: string | null;
   color?: string;
-}): Promise<RouteWriteResult> {
-  return apiFetch<RouteWriteResult>("/routes", { method: "POST", body: data });
+}): Promise<TRoute> {
+  return apiFetch<TRoute>("/routes", { method: "POST", body: data });
 }
 
 export function updateRoute(
@@ -509,8 +504,8 @@ export function updateRoute(
     placeId: string | null;
     color: string;
   }>,
-): Promise<RouteWriteResult> {
-  return apiFetch<RouteWriteResult>(`/routes/${id}`, {
+): Promise<TRoute> {
+  return apiFetch<TRoute>(`/routes/${id}`, {
     method: "PATCH",
     body: data,
   });

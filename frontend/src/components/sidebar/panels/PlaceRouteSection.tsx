@@ -1,12 +1,12 @@
-// One place's Route section: the way in the slot, and "Add a way". The place
-// page and the edit dialog both render this, so a way is added the same way
-// from either.
+// One place's Routes section: its drawn routes, its route file, and "Add a
+// way". The place page and the edit dialog both render this, so a way is added
+// the same way from either.
 import {
   ADD_WAY,
   PLACE_PAGE,
   formatDistanceM,
   mediaDisplayName,
-  placeRoute,
+  placeRoutes,
   placeSectionTitle,
   recordedFileLabel,
   routeLengthM,
@@ -26,8 +26,7 @@ import { useToast } from "../../feedback/ToastProvider";
 import { boundsOfPoints } from "./waysModel";
 import classes from "./PlaceDetailPanel.module.css";
 
-// One route per place (the API enforces it). A file's row draws it where the map
-// can be seen, and is a real link (middle-click, save as) in a form. It wears the
+// A file's row draws it where the map can be seen, and is a real link (middle-click, save as) in a form. It wears the
 // glyph and hue a track wears on Ways.
 export default function PlaceRouteSection({
   place,
@@ -48,9 +47,9 @@ export default function PlaceRouteSection({
   place: Pick<TPlace, "id" | "name">;
   owned: boolean;
   shared: boolean;
-  /** Every drawn route the user can see; one may fill this place's slot. */
+  /** Every drawn route the user can see; some may be on this place. */
   routes: TRoute[];
-  /** This place's attachments: a track file may fill the slot. */
+  /** This place's attachments: one may be a track file. */
   media: MediaItem[];
   /** Absent where there is no map to show it on: the row is not pressable. */
   onFocusBounds?: (bounds: [number, number, number, number]) => void;
@@ -70,9 +69,8 @@ export default function PlaceRouteSection({
   leaveBlockedReason?: string;
 }) {
   const toast = useToast();
-  const slot = placeRoute(place.id, routes, media);
-  const track = slot?.kind === "file" ? slot.file : null;
-  const drawnRoute = slot?.kind === "drawn" ? slot.route : null;
+  const { routes: drawn, file: track } = placeRoutes(place.id, routes, media);
+  const filled = drawn.length > 0 || track !== null;
 
   return (
     <section className={classes.section}>
@@ -80,18 +78,19 @@ export default function PlaceRouteSection({
         title={placeSectionTitle("route", PLACE_PAGE.copy.route, {
           owned,
           shared,
-          filled: Boolean(track || drawnRoute),
+          filled,
         })}
       />
-      {drawnRoute ? (
+      {drawn.map((route) => (
         <Row
+          key={route.id}
           leading={<IconTile icon="route" hue="var(--hue-route)" />}
-          title={drawnRoute.name}
-          subtitle={t`Drawn route · ${formatDistanceM(routeLengthM(drawnRoute.points))}`}
+          title={route.name}
+          subtitle={t`Drawn route · ${formatDistanceM(routeLengthM(route.points))}`}
           onOpen={
             onFocusBounds &&
             (() => {
-              const bounds = boundsOfPoints(drawnRoute.points);
+              const bounds = boundsOfPoints(route.points);
               if (bounds) onFocusBounds(bounds);
             })
           }
@@ -100,7 +99,7 @@ export default function PlaceRouteSection({
               <IconButton
                 icon="forward"
                 label={t`Open way`}
-                onClick={() => onOpenRoute(drawnRoute)}
+                onClick={() => onOpenRoute(route)}
                 {...(leaveBlockedReason
                   ? { disabled: true, disabledReason: leaveBlockedReason }
                   : { disabled: false })}
@@ -110,7 +109,7 @@ export default function PlaceRouteSection({
                   icon="unlink"
                   label={t`Unlink from this place`}
                   onClick={() => {
-                    updateRoute(drawnRoute.id, { placeId: null })
+                    updateRoute(route.id, { placeId: null })
                       .then(() => {
                         onRoutesChanged();
                         toast.done(t`Route unlinked.`);
@@ -126,7 +125,8 @@ export default function PlaceRouteSection({
             </>
           }
         />
-      ) : track ? (
+      ))}
+      {track && (
         <Row
           leading={<IconTile icon="track" hue="var(--hue-track)" />}
           title={mediaDisplayName(track)}
@@ -185,22 +185,19 @@ export default function PlaceRouteSection({
             </>
           }
         />
-      ) : (
-        <p className={classes.muted}>{PLACE_PAGE.copy.routeEmpty}</p>
       )}
+      {!filled && <p className={classes.muted}>{PLACE_PAGE.copy.routeEmpty}</p>}
       {owned && (
         <div>
           <Button
             compact
-            icon={drawnRoute || track ? "replace" : "add"}
+            icon="add"
             onClick={onAddWay}
             {...(addBlockedReason
               ? { disabled: true, disabledReason: addBlockedReason }
               : { disabled: false })}
           >
-            {drawnRoute || track
-              ? ADD_WAY.copy.replaceTitle
-              : ADD_WAY.copy.title}
+            {ADD_WAY.copy.title}
           </Button>
         </div>
       )}

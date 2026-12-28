@@ -1,7 +1,4 @@
-// "Add a way" — every way of filling ONE place's single route slot, in one
-// panel.
-//
-// One panel, rendered from the empty slot AND from the replace path, with all
+// "Add a way" — every way of adding one to ONE place, in one panel with all
 // five sources. "Way" is this codebase's umbrella word for route-or-track in
 // prose and labels — the `Route` and `Track` TYPES stay distinct
 // (mobile/AGENTS.md).
@@ -13,7 +10,7 @@
 //   a route file       → parsed, then imported and linked
 //   draw on the map    → hands over to the map's pen; the save writes the link
 //
-// Every one of them may displace an incumbent, and NONE of them decides what
+// Every one of them may displace the place's route file, and NONE of them decides what
 // that costs: `routeSlot.ts` owns the occupant, the sentence and the write
 // order, and `fillRouteSlot.ts` is the only thing that acts on them. The
 // confirm happens at the moment of the WRITE, not when the source is picked —
@@ -38,6 +35,7 @@ import {
   addWayNoImports,
   addWayNoTracks,
   attachableRoutes,
+  MAX_ROUTES_PER_PLACE,
   importFailureMessage,
   isWayOnTrip,
   mediaCategory,
@@ -109,6 +107,8 @@ export type StagedWay = {
   discard?: () => Promise<void>;
   /** A trip's way: what its copy will be, so it is not picked twice. */
   copy?: TripCopy;
+  /** A drawn route's id; absent for a file way. */
+  routeId?: string;
 };
 
 const NONE_STAGED: readonly StagedWay[] = [];
@@ -129,10 +129,10 @@ export function AddWaySheet({
   onError,
 }: {
   /** Null while the place is still being made: a pick is handed to `onStage`
-   *  instead of written, and nothing in the slot can be displaced. */
+   *  instead of written, and nothing on a place can be displaced. */
   placeId: string | null;
   placeName: string;
-  /** This place's attachments — half of what can be occupying the slot — or,
+  /** This place's attachments — where its route file is — or,
    *  for a trip, what it already has. */
   media: MirrorMedia[];
   visible: boolean;
@@ -303,21 +303,25 @@ export function AddWaySheet({
       discard?: () => Promise<void>,
       copy?: TripCopy,
       prepare?: () => Promise<unknown>,
+      routeId?: string,
     ) => {
       if (placeId === null) {
-        onStage?.({ label, write: (id) => write(id), discard, copy });
+        onStage?.({ label, write: (id) => write(id), discard, copy, routeId });
         close();
         return;
       }
       setBusy(true);
       // The write's own sentence, said only once the swap has finished — a
-      // toast fired before the incumbent is gone would describe a slot that
-      // still holds two things.
+      // toast fired before the incumbent is gone would describe a place that
+      // still holds two files.
       let message = "";
       fillRouteSlot({
         placeName,
         source,
-        occupant: routeSlotOccupant(placeId, routes.data ?? [], media),
+        occupant: routeSlotOccupant(placeId, media),
+        routesHeld: (routes.data ?? []).filter(
+          (route) => route.placeId === placeId,
+        ).length,
         prepare,
         write: (replaces) =>
           write(placeId, replaces).then((said) => {
@@ -445,7 +449,16 @@ export function AddWaySheet({
       (forTrip || canTakeFile(file.linkedId, placeId)),
   );
 
-  /** A row already filling the slot, or already on the trip: shown done. */
+  // A place not made yet holds what is staged for it.
+  const routesFull =
+    !forTrip &&
+    (placeId === null
+      ? staged.filter((way) => way.routeId !== undefined).length
+      : (routes.data ?? []).filter((route) => route.placeId === placeId)
+          .length) >= MAX_ROUTES_PER_PLACE;
+  const drawBlocked = routesFull ? ADD_WAY.copy.routesFull : drawBlockedReason;
+
+  /** A row already on the place, or already on the trip: shown done. */
   const doneWords = (linkedHere: boolean, copy: () => TripCopy | null) => {
     if (!forTrip) return linkedHere ? ADD_WAY.copy.alreadyHere : undefined;
     const way = copy();
@@ -504,7 +517,7 @@ export function AddWaySheet({
           {/* ORDER IS "what you already have", then "go and get one": the
               three things already on the phone, then the file picker, then the
               pen. Within the first three, most-likely-first — a drawn route is
-              what this slot is for.
+              what this is for.
 
               The two FILE rows share one glyph and one hue on purpose: they
               are the same kind of object, and now that they sit together the
@@ -516,17 +529,19 @@ export function AddWaySheet({
             icon="route"
             hue={assetHue.route}
             title={ADD_WAY.copy.routeTitle}
-            subtitle={ADD_WAY.copy.routeSubtitle}
-            disabled={busy}
+            subtitle={
+              routesFull ? ADD_WAY.copy.routesFull : ADD_WAY.copy.routeSubtitle
+            }
+            disabled={busy || routesFull}
             onPress={() => setMode("routes")}
           />
-          {onDrawRoute || drawBlockedReason ? (
+          {onDrawRoute || drawBlocked ? (
             <Row
               icon="draw"
               hue={assetHue.route}
               title={ADD_WAY.copy.drawTitle}
-              subtitle={drawBlockedReason ?? ADD_WAY.copy.drawSubtitle}
-              disabled={busy || drawBlockedReason !== undefined}
+              subtitle={drawBlocked ?? ADD_WAY.copy.drawSubtitle}
+              disabled={busy || drawBlocked !== undefined}
               onPress={() => {
                 close();
                 onDrawRoute?.();
@@ -594,6 +609,8 @@ export function AddWaySheet({
                           },
                       undefined,
                       copy,
+                      undefined,
+                      route.id,
                     )
                   }
                 />

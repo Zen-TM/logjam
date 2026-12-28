@@ -82,7 +82,7 @@ export const PLACE_PAGE = {
     // An empty slot gets a short label, not a lesson (UX §11).
     notesEmpty: t`No notes yet.`,
     photosEmpty: t`No photos yet.`,
-    routeEmpty: t`No route yet.`,
+    routeEmpty: t`No routes yet.`,
     linkedPlacesEmpty: t`No linked places.`,
     tripsEmpty: t`No trips logged here yet.`,
     // Trips are private to their owner, so a sharee sees only their own.

@@ -253,12 +253,12 @@ describe("PlaceDialog, the Position field", () => {
 // The form names its route section with the words the place page uses.
 // Mutation: write it back as a literal ("Track", "No track yet.").
 describe("PlaceDialog, route section", () => {
-  it("says route where the place page does", async () => {
+  it("says routes where the place page does", async () => {
     render(dialog(null));
     expect(
       (await screen.findByRole("heading", { name: PLACE_FORM.copy.route }))
         .textContent,
-    ).toBe("Route");
+    ).toBe("Routes");
     expect(await screen.findByText(PLACE_PAGE.copy.routeEmpty)).toBeTruthy();
   });
 

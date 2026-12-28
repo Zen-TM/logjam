@@ -521,7 +521,10 @@ async function addPlace(
     targetTypeId: placeTypeId,
     fieldValues: place.fieldValues,
   });
-  const route = await prisma.route.findUnique({ where: { placeId: place.id } });
+  const routes = await prisma.route.findMany({
+    where: { placeId: place.id },
+    orderBy: { createdAt: "asc" },
+  });
 
   const planPlace = await prisma.$transaction(async (tx) => {
     await touchPlanAsMember(tx, planId, user.id);
@@ -549,7 +552,7 @@ async function addPlace(
         ropeWikiId: place.ropeWikiId,
       },
     });
-    if (route)
+    for (const route of routes)
       await tx.route.create({
         data: {
           planId,

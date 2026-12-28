@@ -178,7 +178,7 @@ type MapStackParams = {
         // from the mirror it already has.
         editRoute?: { routeId: string; nonce: number };
         // `drawRouteFor` = "Draw one on the map": arm the pen. From a place
-        // page it carries that place's id and saves into its route slot;
+        // page it carries that place's id and saves onto it;
         // from Saved's add sheet the id is null and the route stands alone.
         drawRouteFor?: {
           placeId: string | null;

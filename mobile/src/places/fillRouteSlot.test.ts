@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WayRemovalError } from "@logjam/shared";
+import {
+  MAX_ROUTES_PER_PLACE,
+  WayRefusedError,
+  WayRemovalError,
+} from "@logjam/shared";
 import { fillRouteSlot } from "./fillRouteSlot";
 import type { MirrorMedia } from "../sync/mirrorStore";
 
@@ -8,16 +12,12 @@ const calls = vi.hoisted(() => ({
   deleteMediaLocal: vi.fn(async () => {}),
   linkStandaloneMediaLocal: vi.fn(async () => {}),
   queuedLinkReplaces: vi.fn(async (): Promise<string | undefined> => undefined),
-  updateRouteLocal: vi.fn(async () => {}),
 }));
 vi.mock("../ui", () => ({ confirm: calls.confirm }));
 vi.mock("../sync/mediaUpload", () => ({
   deleteMediaLocal: calls.deleteMediaLocal,
   linkStandaloneMediaLocal: calls.linkStandaloneMediaLocal,
   queuedLinkReplaces: calls.queuedLinkReplaces,
-}));
-vi.mock("../sync/outbox", () => ({
-  updateRouteLocal: calls.updateRouteLocal,
 }));
 
 const file = (origin: MirrorMedia["origin"]) =>
@@ -40,6 +40,7 @@ describe("fillRouteSlot", () => {
   it("deletes a file uploaded onto the place and unlinks an import", async () => {
     await fillRouteSlot({
       placeName: "P",
+      routesHeld: 0,
       source: "route",
       occupant: file(null),
       write: async () => {},
@@ -50,6 +51,7 @@ describe("fillRouteSlot", () => {
     vi.clearAllMocks();
     await fillRouteSlot({
       placeName: "P",
+      routesHeld: 0,
       source: "route",
       occupant: file("import"),
       write: async () => {},
@@ -66,6 +68,7 @@ describe("fillRouteSlot", () => {
       const write = vi.fn(async (_replaces?: string) => {});
       await fillRouteSlot({
         placeName: "P",
+        routesHeld: 0,
         source,
         occupant: file(null),
         write,
@@ -82,6 +85,7 @@ describe("fillRouteSlot", () => {
     const write = vi.fn(async (_replaces?: string) => {});
     await fillRouteSlot({
       placeName: "P",
+      routesHeld: 0,
       source: "import",
       occupant: file("import"),
       write,
@@ -98,6 +102,7 @@ describe("fillRouteSlot", () => {
     await expect(
       fillRouteSlot({
         placeName: "P",
+        routesHeld: 0,
         source: "route",
         occupant: file("import"),
         write,
@@ -106,12 +111,30 @@ describe("fillRouteSlot", () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
+  // Mutation: drop the cap check, and a route queued offline onto a full place
+  // is refused by the API long after the user was told it landed.
+  it("refuses a drawn route onto a full place before asking anything", async () => {
+    const write = vi.fn(async () => {});
+    await expect(
+      fillRouteSlot({
+        placeName: "P",
+        routesHeld: MAX_ROUTES_PER_PLACE,
+        source: "route",
+        occupant: file("import"),
+        write,
+      }),
+    ).rejects.toBeInstanceOf(WayRefusedError);
+    expect(calls.confirm).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("writes nothing when the user cancels the confirm", async () => {
     calls.confirm.mockResolvedValueOnce(false);
     const write = vi.fn(async () => {});
     expect(
       await fillRouteSlot({
         placeName: "P",
+        routesHeld: 0,
         source: "route",
         occupant: file("import"),
         write,
@@ -126,6 +149,7 @@ describe("fillRouteSlot", () => {
     await expect(
       fillRouteSlot({
         placeName: "P",
+        routesHeld: 0,
         source: "track",
         occupant: file("import"),
         prepare: () => Promise.reject(new Error("disk full")),
@@ -141,6 +165,7 @@ describe("fillRouteSlot", () => {
     await expect(
       fillRouteSlot({
         placeName: "P",
+        routesHeld: 0,
         source: "track",
         occupant: file("import"),
         write: () => Promise.reject(new Error("x")),
@@ -159,6 +184,7 @@ describe("fillRouteSlot", () => {
     await expect(
       fillRouteSlot({
         placeName: "P",
+        routesHeld: 0,
         source: "file",
         occupant: file("import"),
         write: () => Promise.reject(new Error("x")),
@@ -181,6 +207,7 @@ describe("fillRouteSlot", () => {
       expect(
         await fillRouteSlot({
           placeName: "P",
+          routesHeld: 0,
           source: "import",
           occupant,
           movedFrom: "Claustral",

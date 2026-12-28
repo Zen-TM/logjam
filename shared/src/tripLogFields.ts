@@ -49,8 +49,7 @@ export const ATTRIBUTE_NOUN = {
   add: t`Add an attribute`,
 } as const;
 
-/** A route section's title on every page and form: a place holds one route, a
- *  trip any number. */
+/** A route section's title on every page and form. */
 export const ROUTE_NOUN = { one: t`Route`, many: t`Routes` } as const;
 
 export type TripLogCustomFieldType =

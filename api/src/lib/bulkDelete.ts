@@ -175,8 +175,9 @@ export async function deletePlacesCascade(
         placeId,
         mediaIds: media.filter((m) => m.linkedId === placeId).map((m) => m.id),
         shares: shares.filter((s) => s.placeId === placeId),
-        routeId:
-          linkedRoutes.find((route) => route.placeId === placeId)?.id ?? null,
+        routeIds: linkedRoutes
+          .filter((route) => route.placeId === placeId)
+          .map((route) => route.id),
         unlinkedMediaIds: unlinkedMedia
           .filter((m) => m.linkedId === placeId)
           .map((m) => m.id),

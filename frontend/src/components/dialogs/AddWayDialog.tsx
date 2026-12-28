@@ -1,5 +1,5 @@
-// "Add a way": every way of filling ONE place's single route slot, from a
-// place's Route section, on its page and in its edit dialog. Logjam GPS's
+// "Add a way": every way of adding one to ONE place, from a place's Routes
+// section, on its page and in its edit dialog. Logjam GPS's
 // `AddWaySheet` is the same panel; its words are `ADD_WAY`'s.
 //
 //   a route you drew      → the Route row is linked (Route.placeId)
@@ -9,7 +9,7 @@
 //   a route file          → parsed, then uploaded onto the place
 //
 // Each list is a sub-view of this dialog, never a second dialog; the way out
-// undoes one layer. A new way may displace the incumbent, and the confirm
+// undoes one layer. A new way may displace the place's route file, and the confirm
 // comes at the moment of the write, after a file has been chosen, so backing
 // out of the picker agrees to nothing.
 //
@@ -17,6 +17,7 @@
 import { useRef, useState } from "react";
 import {
   ADD_WAY,
+  MAX_ROUTES_PER_PLACE,
   IMPORT_TO_PLACE_PROMISE,
   addWayFileRow,
   addWayImportSubtitle,
@@ -91,7 +92,7 @@ export default function AddWayDialog({
   /** Every drawn route the user can see; only their own are offered. */
   routes: TRoute[];
   currentUserId: string | null;
-  /** This place's attachments: half of what can be filling the slot. */
+  /** This place's attachments: where its route file is. */
   media: MediaItem[];
   onClose: () => void;
   /** The slot changed: the page refetches its routes and media. */
@@ -115,7 +116,11 @@ export default function AddWayDialog({
   // Fetched only while the dialog is open: most visits to a place never add one.
   const { files, loaded, error: loadError } = useStandaloneFiles(open);
 
-  const incumbent = slotIncumbent(placeId, routes, media);
+  const incumbent = slotIncumbent(placeId, media);
+  const routesFull =
+    routes.filter((route) => route.placeId === placeId).length >=
+    MAX_ROUTES_PER_PLACE;
+  const drawBlocked = routesFull ? ADD_WAY.copy.routesFull : drawBlockedReason;
 
   const target = async () =>
     resolvePlaceId ? await resolvePlaceId() : placeId;
@@ -306,15 +311,18 @@ export default function AddWayDialog({
                 leading={<IconTile icon="route" hue="var(--hue-route)" />}
                 title={ADD_WAY.copy.routeTitle}
                 subtitle={ADD_WAY.copy.routeSubtitle}
-                disabled={busy}
+                disabled={busy || routesFull}
+                disabledReason={
+                  routesFull ? ADD_WAY.copy.routesFull : undefined
+                }
                 onOpen={() => setMode("routes")}
               />
               <Row
                 leading={<IconTile icon="draw" hue="var(--hue-route)" />}
                 title={ADD_WAY.copy.drawTitle}
                 subtitle={ADD_WAY.copy.drawSubtitle}
-                disabled={busy || drawBlockedReason !== undefined}
-                disabledReason={drawBlockedReason}
+                disabled={busy || drawBlocked !== undefined}
+                disabledReason={drawBlocked}
                 onOpen={() => {
                   close();
                   onDrawRoute();
