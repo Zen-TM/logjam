@@ -243,6 +243,17 @@ describe("POST /plans/:id/items (Add a place or way)", () => {
       where: { id: view.body.routes[0].id },
     });
     expect(planRoute).toMatchObject({ ownerId: null, planId });
+    // Mutation: create the copies with no `createdAt` of their own: the
+    // database's clock can give both one millisecond, and they list in either
+    // order.
+    const stamps = (
+      await prisma.route.findMany({
+        where: { placeId: res.body.item.id },
+        orderBy: { name: "desc" },
+        select: { createdAt: true },
+      })
+    ).map((r) => r.createdAt.getTime());
+    expect(stamps[1] - stamps[0]).toBe(1);
 
     // The route added on its own comes in unlinked: its place is alice's.
     // Mutation: copy the source's placeId onto a plan route.

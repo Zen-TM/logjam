@@ -86,12 +86,6 @@ On the map, points appear once you zoom in close, and the open place's points sh
 
 Friends you share the place with can see its points, including ones you add later. So can everyone in a plan the place is added to.
 
-## Linked places
-
-Link a canyon to its carpark, campsite or exit so you can jump between them. Find **Linked places** on the place's page, then use **Link a place**. To undo it, press the **⋮** beside the linked place and choose **Unlink from this place**.
-
-A place can have up to 20 links. Sharing a place doesn't share its links or the places on the other end.
-
 ## Find a place
 
 Type in **Search places** (other names count), or pick a type from the row above the list. The sliders button at the top opens **Sort and filter**, where you can sort by grade or rating and filter by things like whether you've visited. A place counts as visited once you've logged a trip there. On Logjam GPS, **Only filtered places** applies the same filter to the map.

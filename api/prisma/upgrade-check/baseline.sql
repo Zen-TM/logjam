@@ -24,12 +24,12 @@
 
 \set ON_ERROR_STOP on
 
--- 20261229000000_place_holds_routes_only: every track file on a place comes
--- off it (a file with no origin becomes an import) and the place's sharees get
--- a tombstone for it. Photos stay. Off once the base has it.
+-- 20261230000000_no_track_file_left_on_a_place: every track file on a place
+-- comes off it (a file with no origin becomes an import) and the place's sharees
+-- get a tombstone for it. Photos stay. Off once the base has it.
 SELECT NOT EXISTS (
   SELECT 1 FROM _prisma_migrations
-   WHERE migration_name = '20261229000000_place_holds_routes_only'
+   WHERE migration_name = '20261230000000_no_track_file_left_on_a_place'
 ) AS routes_apply \gset
 \if :routes_apply
 \if :{?fixtures}

@@ -17,7 +17,6 @@ import { formatTripPlaceNames, TRIP_NAME_MAX_LENGTH } from "@logjam/shared";
 import { partitionPlaceMedia, unlinkStandaloneMedia } from "./mediaLink";
 import {
   placeDeleteTombstones,
-  placeLinkDeleteTombstones,
   tripDeleteTombstones,
   writeTombstones,
 } from "./syncTombstones";
@@ -58,7 +57,7 @@ export function truncateDisplayName(name: string | null): string | null {
  * Trip logs are NOT deleted or otherwise touched here: TripLogPlace join
  * rows cascade away at the DB level (ON DELETE CASCADE on
  * TripLogPlace.placeId) when the place row is deleted, but the trip itself
- * survives — it just loses this one linked place (or ends up unlinked, if it
+ * survives — it just loses this one place (or ends up unlinked, if it
  * had no others). Per-trip media is therefore never deleted by this path and
  * never contributes to the quota decrement below.
  */
@@ -108,8 +107,8 @@ export async function deletePlacesCascade(
       unlinkedMedia.map((m) => m.id),
     );
     // Preserve the (about-to-be-deleted) places' names on trips for which
-    // these were their ONLY linked places, so they still carry a label once
-    // the join rows cascade away. Trips that keep another linked place need
+    // these were their ONLY places, so they still carry a label once
+    // the join rows cascade away. Trips that keep another place need
     // no backfill (their title still derives from the survivor). Only fill
     // blanks so an explicit trip displayName is never overwritten. Queried
     // before place.deleteMany below, while the join rows still exist.
@@ -160,15 +159,6 @@ export async function deletePlacesCascade(
       where: { placeId: { in: ownedIds } },
       select: { id: true, placeId: true },
     });
-    // The PLACES at the other end of a link survive — the cascade takes the
-    // link row, not the place — but the link rows go, and only a tombstone
-    // tells the owner's mirror so. Owner-only: a link grants no visibility.
-    const links = await tx.placeLink.findMany({
-      where: {
-        OR: [{ aPlaceId: { in: ownedIds } }, { bPlaceId: { in: ownedIds } }],
-      },
-      select: { id: true },
-    });
     const tombstones = ownedIds.flatMap((placeId) =>
       placeDeleteTombstones({
         ownerId: userId,
@@ -183,13 +173,7 @@ export async function deletePlacesCascade(
           .map((m) => m.id),
       }),
     );
-    await writeTombstones(tx, [
-      ...tombstones,
-      ...placeLinkDeleteTombstones({
-        ownerId: userId,
-        linkIds: links.map((l) => l.id),
-      }),
-    ]);
+    await writeTombstones(tx, tombstones);
     await tx.placeShare.deleteMany({ where: { placeId: { in: ownedIds } } });
     // Purge place_shared notifications held by OTHER users (the share
     // recipients) that reference the deleted places. Unscoped on purpose: it

@@ -7,7 +7,7 @@
 //
 // `prefix` is one hex digit naming the owner/space: "0" users, "1" alice's
 // places (and from 200 up, the edge users' own), "2" bob's, "3" carol's, "4" media, "5" custom field definitions,
-// "6" marker places and the links between places (the waypoint space —
+// "6" marker places (the waypoint space —
 // waypoint ids are preserved as place ids), "7" routes, "8" direct (per-item)
 // shares, "9" user-created place types, "c" trip logs, "d" friendships, "e"
 // place shares, "f" jobs, templates, sends and invites (the

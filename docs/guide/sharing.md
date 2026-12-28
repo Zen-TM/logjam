@@ -19,8 +19,8 @@ You can share only places you own, and only with friends. Open the place. On Log
 | Name, other names and type | Your trips there, or how many |
 | Exact position and elevation | Notes, photos and tracks on your trips |
 | Notes, attributes and sources | Who else you've shared it with |
-| Photos and videos on the place | Places you've [linked](places.md#linked-places) to it |
-| Its routes | Values under **Doesn't fit this type** |
+| Photos and videos on the place | Values under **Doesn't fit this type** |
+| Its routes | |
 | Its [points](places.md#points-on-a-place) | |
 | The river gauge you picked | Your email address |
 

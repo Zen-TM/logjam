@@ -1,5 +1,5 @@
 // Trip-log naming + trip-type vocabulary. A trip's title defaults to the
-// joined names of its linked places ("Claustral, Ranon and Whungee Whengee");
+// joined names of its places ("Claustral, Ranon and Whungee Whengee");
 // the join lives here so the API and clients can never drift. displayName,
 // when set, always overrides the derived name.
 
@@ -47,7 +47,7 @@ export function formatTripPlaceNames(names: string[]): string | null {
 
 /**
  * A trip's title: an explicit displayName always wins; otherwise the joined
- * names of its linked places; otherwise a generic fallback. Every display site
+ * names of its places; otherwise a generic fallback. Every display site
  * must use this, never inline the displayName fallback chain.
  *
  * test: shared/src/tripName.test.ts (tripTitle)
@@ -64,7 +64,7 @@ export function tripTitle(trip: {
 }
 
 /**
- * `trips` with each linked place named as the loaded place is now: a trip row
+ * `trips` with each of its places named as the loaded place is now: a trip row
  * carries the names from when it was fetched or synced, so without this a
  * renamed place keeps its old name in every trip title.
  *

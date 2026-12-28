@@ -29,7 +29,6 @@ export const enUS: Catalogue = {
   "A box to tick": "A box to check",
   "Abseil count": "Rappel count",
   "For example, Abseil 3.": "For example, Rappel 3.",
-  "A carpark, a campsite, the exit.": "A parking lot, a campsite, the exit.",
   "A suburb is enough.": "A town or neighborhood is enough.",
   "Allow on mobile data": "Allow on cellular data",
   "About land tenure": "About land ownership",

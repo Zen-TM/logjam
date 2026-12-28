@@ -42,14 +42,6 @@ describe("countPendingOps", () => {
     expect(await countPendingOpRows()).toBe(4);
   });
 
-  // Mutation: exclude `placeLink` from the count (linking two existing places
-  // queues only the link, so the pill would say nothing is waiting).
-  it("counts a place link queued on its own as one thing", async () => {
-    const before = await countPendingOps();
-    enqueue("placeLink", "l1", "create");
-    expect(await countPendingOps()).toBe(before + 1);
-  });
-
   it("leaves out ops parked for the user to resolve", async () => {
     const before = await countPendingOps();
     enqueue("place", "p2", "create", "blocked");

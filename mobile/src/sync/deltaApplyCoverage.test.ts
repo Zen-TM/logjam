@@ -140,18 +140,6 @@ const CASES = {
       updatedAt: AT,
     },
   },
-  placeLinks: {
-    table: "place_links",
-    tombstone: "placeLink",
-    row: {
-      id: "placeLink-1",
-      ownerId: "user-1",
-      aPlaceId: "place-a",
-      bPlaceId: "place-b",
-      createdAt: AT,
-      updatedAt: AT,
-    },
-  },
   tripLogs: {
     table: "trip_logs",
     tombstone: "tripLog",
@@ -260,7 +248,7 @@ const count = (table: string, id: string): number =>
 describe("delta apply coverage", () => {
   it("covers a plausible number of entities", () => {
     // The loop below is vacuous if the declaration were emptied.
-    expect(DELTA_ENTITY_ORDER.length).toBeGreaterThanOrEqual(9);
+    expect(DELTA_ENTITY_ORDER.length).toBeGreaterThanOrEqual(8);
   });
 
   it.each(DELTA_ENTITY_ORDER)(

@@ -15,7 +15,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const applied = {
   places: [] as string[],
-  placeLinks: [] as string[],
   tombstones: [] as string[],
 };
 const stateWrites: Record<string, string> = {};
@@ -36,10 +35,6 @@ vi.mock("./mirrorStore", () => ({
   notifyMirrorChanged: () => {},
   upsertPlace: (_db: unknown, row: { id: string }) => {
     applied.places.push(row.id);
-    return Promise.resolve();
-  },
-  upsertPlaceLink: (_db: unknown, row: { id: string }) => {
-    applied.placeLinks.push(row.id);
     return Promise.resolve();
   },
   upsertTrip: () => Promise.resolve(),
@@ -104,7 +99,6 @@ function page(over: Record<string, unknown>) {
     changes: {
       places: [],
       tripLogs: [],
-      placeLinks: [],
       routes: [],
       media: [],
       placeShares: [],
@@ -117,7 +111,6 @@ function page(over: Record<string, unknown>) {
 
 beforeEach(() => {
   applied.places = [];
-  applied.placeLinks = [];
   applied.tombstones = [];
   for (const key of Object.keys(stateWrites)) delete stateWrites[key];
   fetchCount = 0;
@@ -135,7 +128,6 @@ describe("a malformed delta row", () => {
             { ...goodPlace, id: "place-bad", latitude: "-33.5" },
           ],
           tripLogs: [],
-          placeLinks: [],
           routes: [],
           media: [],
           placeShares: [],
@@ -156,7 +148,6 @@ describe("a malformed delta row", () => {
         changes: {
           places: [{ id: "nope" }],
           tripLogs: [],
-          placeLinks: [],
           routes: [],
           media: [],
           placeShares: [],
@@ -214,7 +205,6 @@ describe("a malformed delta row", () => {
         changes: {
           places: [goodPlace],
           tripLogs: [],
-          placeLinks: [],
           routes: [],
           media: [],
           placeShares: [],
@@ -244,7 +234,6 @@ describe("a change key this app version does not consume", () => {
         changes: {
           places: [],
           tripLogs: [],
-          placeLinks: [],
           routes: [],
           media: [],
           placeShares: [],
@@ -264,7 +253,6 @@ describe("a change key this app version does not consume", () => {
         changes: {
           places: [],
           tripLogs: [],
-          placeLinks: [],
           routes: [],
           media: [],
           placeShares: [],

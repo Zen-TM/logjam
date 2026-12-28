@@ -7,7 +7,6 @@ import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import {
   isUuidV4,
-  canonicalLinkPair,
   SYSTEM_PLACE_TYPE_IDS,
   pickNextTrackColor,
   planOutboxEnqueue,
@@ -67,9 +66,7 @@ export function rowToEntry(row: OutboxRow): OutboxEntry {
 
 /**
  * Things the user made or changed that the server has not accepted yet: a place
- * created and renamed offline is one thing, not two ops. A place link is a
- * thing of its own (linking two existing places queues only that link). Drives
- * the "N waiting to sync" indicator; `countPendingOpRows` is the work behind it.
+ * created and renamed offline is one thing, not two ops. Drives the "N waiting to sync" indicator; `countPendingOpRows` is the work behind it.
  */
 export async function countPendingOps(): Promise<number> {
   const db = await getSyncDb();
@@ -148,81 +145,6 @@ function mintUuid(): string {
   const id = Crypto.randomUUID();
   if (!isUuidV4(id)) throw new Error("UUID mint produced a non-v4 id");
   return id;
-}
-
-// ── place link mutation surface ──────────────────────────────────────────────
-//
-// A link has no fields, so its vocabulary is `create` and `delete` and nothing
-// else — there is no update op and nothing for the conflict machinery to
-// merge. Two phones linking the same pair from opposite ends both send a
-// create; the server canonicalises the pair, the unique index collides, and the
-// second one comes back alreadyApplied with the row that won.
-//
-// The pair is canonicalised HERE as well, so the optimistic mirror row matches
-// the row the server will return rather than flipping its ends on the next
-// pull.
-
-export async function createPlaceLinkLocal(
-  firstPlaceId: string,
-  secondPlaceId: string,
-): Promise<string> {
-  if (firstPlaceId === secondPlaceId) {
-    throw new Error("A place cannot be linked to itself");
-  }
-  const { aPlaceId, bPlaceId } = canonicalLinkPair(firstPlaceId, secondPlaceId);
-  const id = mintUuid();
-  const now = new Date().toISOString();
-  const fields: Record<string, unknown> = { aPlaceId, bPlaceId };
-
-  const db = await getSyncDb();
-  // Already linked (from either end) is not an error: the goal state is
-  // reached, and enqueueing a second create would only earn an alreadyApplied.
-  const existing = await db.getFirstAsync<{ id: string }>(
-    "SELECT id FROM place_links WHERE a_place_id = ? AND b_place_id = ?",
-    aPlaceId,
-    bPlaceId,
-  );
-  if (existing) return existing.id;
-
-  await withSyncTransaction(db, async () => {
-    await db.runAsync(
-      `INSERT INTO place_links
-         (id, owner_id, a_place_id, b_place_id, created_at, updated_at,
-          extra_json, dirty_fields_json)
-       VALUES (?, NULL, ?, ?, ?, ?, NULL, ?)`,
-      id,
-      aPlaceId,
-      bPlaceId,
-      now,
-      now,
-      JSON.stringify(Object.keys(fields)),
-    );
-    await appendOp(db, {
-      opId: mintUuid(),
-      entity: "placeLink",
-      op: "create",
-      id,
-      fields,
-    });
-  });
-  notifyMirrorChanged();
-  scheduleMutationSync();
-  return id;
-}
-
-export async function deletePlaceLinkLocal(id: string): Promise<void> {
-  const db = await getSyncDb();
-  await withSyncTransaction(db, async () => {
-    await db.runAsync("DELETE FROM place_links WHERE id = ?", id);
-    await appendOp(db, {
-      opId: mintUuid(),
-      entity: "placeLink",
-      op: "delete",
-      id,
-    });
-  });
-  notifyMirrorChanged();
-  scheduleMutationSync();
 }
 
 // A string list: the mirror stores it as JSON text while the OUTBOX carries the
@@ -1302,10 +1224,6 @@ export const UPDATE_TARGETS: Record<SyncPushEntity, UpdateTarget | null> = {
   place: { table: "places", columns: PLACE_UPDATE_COLUMNS },
   placeType: { table: "place_types", columns: PLACE_TYPE_UPDATE_COLUMNS },
   tripLog: { table: "trip_logs", columns: TRIP_UPDATE_COLUMNS },
-  // A link has no fields, so there is no update op to discard and nothing to
-  // put back. Null, not an empty column map: the difference is "cannot be
-  // updated" versus "updatable, with no columns declared yet".
-  placeLink: null,
   route: { table: "routes", columns: ROUTE_UPDATE_COLUMNS },
   customFieldDef: {
     table: "custom_field_defs",
@@ -1413,7 +1331,6 @@ const UPDATE_COLUMNS_BY_ENTITY: Record<
   place: PLACE_UPDATE_COLUMNS,
   placeType: PLACE_TYPE_UPDATE_COLUMNS,
   tripLog: TRIP_UPDATE_COLUMNS,
-  placeLink: null,
   route: ROUTE_UPDATE_COLUMNS,
   customFieldDef: CUSTOM_FIELD_DEF_UPDATE_COLUMNS,
   notification: null,

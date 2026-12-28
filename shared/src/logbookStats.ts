@@ -525,7 +525,7 @@ export function computeLogbookStats(input: StatsInput): LogbookStats {
 
   // ── Field stats ──
   // Two sample sources, one summariser. A TRIP field is answered once per trip;
-  // a PLACE field is answered once per linked place per trip, which is the
+  // a PLACE field is answered once per place per trip, which is the
   // trip-weighting the whole module is built around.
   const tripSamplesByKey = new Map<string, FieldSample[]>();
   // Keyed by `${placeTypeId}\u0000${fieldKey}`: a field scoped to two types is
