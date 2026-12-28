@@ -207,7 +207,7 @@ describe("App hands user-data hooks the gate's settled, not authenticated", () =
     // The consent decision itself is read from /users/me, so it cannot wait.
     "} = useCurrentUser(authenticated);",
     // The second argument is the job-poll's own sign-in check; the first is the gate.
-    "} = useCompletedTopoJobs(loadsUserData, authenticated);",
+    "} = useCompletedTopoJobs(loadsUserData, authenticated, lidar.built);",
     // Hydrating preferences from the user row, and the export snapshot: both
     // read what useCurrentUser already fetched.
     "if (!authenticated) return;",

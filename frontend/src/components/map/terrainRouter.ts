@@ -67,6 +67,16 @@ export function setRoutedAreas(
 ): void {
   routedAreas = areas;
   routedRegions = regions;
+  heldIn = new Map();
+}
+
+/** `areasInRegion` of the routed areas, worked out once a region: with public
+ *  LiDAR blocks listed it costs milliseconds, too much for every tile. */
+let heldIn = new Map<Region | null, readonly SharpenedOverlay[]>();
+function heldBy(region: Region | null): readonly SharpenedOverlay[] {
+  let held = heldIn.get(region);
+  if (!held) heldIn.set(region, (held = areasInRegion(region, routedAreas)));
+  return held;
 }
 
 const ABSENT = "absent terrain tile";
@@ -151,7 +161,7 @@ export async function terrainTile(
   const region = routedRegions.find(({ id }) => id === match[1]) ?? null;
   const archive = layerIn(region, key);
   if (!archive) throw new AbsentTerrainTile();
-  const held = areasInRegion(region, routedAreas);
+  const held = heldBy(region);
   // A tile is the region's or the world's whole. The region's archive holds the
   // world's heights past its own data, out to whole tiles of the world's deepest
   // zoom (`regionClaim`, ADR 0055), so no strip along a region's border is

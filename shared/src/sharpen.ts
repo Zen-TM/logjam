@@ -356,9 +356,10 @@ export function areaHolding<A extends RoutedTerrain>(
   const col = wrapTileX(x, z);
   const up = 15 - from;
   const shift = z - from;
-  return [...areas]
-    .sort(compareSharpenedAreas)
-    .find(
+  // Narrowed before it is sorted: this runs for every tile, and public LiDAR
+  // puts hundreds of blocks in the list.
+  return areas
+    .filter(
       (a) =>
         (layer !== "contours" || a.contours) &&
         holds(
@@ -371,7 +372,8 @@ export function areaHolding<A extends RoutedTerrain>(
           col >> shift,
           y >> shift,
         ),
-    );
+    )
+    .sort(compareSharpenedAreas)[0];
 }
 
 /**

@@ -56,6 +56,7 @@ import type {
   Orientation,
   CoordMode,
 } from "@logjam/shared";
+import type { LidarOverlay } from "../../useLidarBlocks";
 import {
   abandonConfirm,
   getPaperDimensions,
@@ -95,6 +96,7 @@ import {
   plural,
   t,
   type SharpenedArea,
+  withLidarBlocks,
   TERRAIN_LAYER_KEYS,
   type GeoPdfConfig,
   type TerrainLayerKey,
@@ -256,6 +258,8 @@ function centredOn(
   };
 }
 
+const NO_BLOCKS: readonly LidarOverlay[] = [];
+
 function GeoPdfDialog({
   open,
   onClose,
@@ -275,6 +279,7 @@ function GeoPdfDialog({
   pendingArea,
   onExportQueued,
   sharpenedAreas = [],
+  lidarBlocks = NO_BLOCKS,
 }: {
   open: boolean;
   onClose: () => void;
@@ -312,6 +317,9 @@ function GeoPdfDialog({
   /** The sharpened areas this user may read, which a GIS file includes
    *  where they fall inside its box (the API decides the same at submit). */
   sharpenedAreas?: readonly SharpenedArea[];
+  /** The public LiDAR blocks a GeoPDF's terrain is also read from, as the
+   *  map reads them. */
+  lidarBlocks?: readonly LidarOverlay[];
 }) {
   // ── State ────────────────────────────────────────────────────────────────
 
@@ -778,6 +786,15 @@ function GeoPdfDialog({
     [overlays, selectedBaseLayer, sheet],
   );
 
+  const terrainAreas = useCallback(
+    () =>
+      withLidarBlocks(
+        completedTopoJobs.flatMap((job) => job.sharpened ?? []),
+        lidarBlocks,
+      ),
+    [completedTopoJobs, lidarBlocks],
+  );
+
   // Warm the persistent tile cache while the dialog is open: once the area,
   // scale and layers have stood still for a second, the statewide tiles this
   // print reads are fetched in the background, so Make it often starts warm.
@@ -814,7 +831,7 @@ function GeoPdfDialog({
               elements: { compass: false, scaleText: false, scaleBar: false },
             },
             slopeBands,
-            areas: completedTopoJobs.flatMap((job) => job.sharpened ?? []),
+            areas: terrainAreas(),
             vegetationUrls: [],
             origin: location.origin,
           });
@@ -833,7 +850,7 @@ function GeoPdfDialog({
     selectedBaseLayer,
     printedOverlays,
     slopeBands,
-    completedTopoJobs,
+    terrainAreas,
   ]);
 
   const titleShown = titleTouched ? titleText : fileTouched ? fileText : "";
@@ -904,7 +921,7 @@ function GeoPdfDialog({
         {
           config,
           slopeBands,
-          areas: completedTopoJobs.flatMap((job) => job.sharpened ?? []),
+          areas: terrainAreas(),
           vegetationUrls: vegetationUrlsFor(completedTopoJobs, config.extent),
           origin: location.origin,
           fileName: fileText.trim() || undefined,
@@ -954,6 +971,7 @@ function GeoPdfDialog({
     showSharedPlacesOnPdf,
     slopeBands,
     completedTopoJobs,
+    terrainAreas,
     setStored,
     selectedOverlays,
     terrainFollowsMap,

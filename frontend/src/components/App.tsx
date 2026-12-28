@@ -58,6 +58,7 @@ import type { TBbox } from "./map/Map";
 import { pressClosedGauge, terrainKeyOf } from "./map/layerOrder";
 import { terrainDrawn } from "./map/terrainDrawn";
 import { terrainEntries } from "./map/terrainEntries";
+import { useLidarBlocks } from "../useLidarBlocks";
 import { nextViewRegion, startingView } from "./map/viewRegion";
 import { setRoutedAreas } from "./map/terrainRouter";
 import { useBootDefinitions } from "../useBootDefinitions";
@@ -180,6 +181,7 @@ import {
   wayFailureMessage,
   WayRemovalError,
   TERRAIN_LAYER_DEFAULTS,
+  withLidarBlocks,
   TERRAIN_LAYER_KEYS,
   normalizeTerrainLayers,
   normalizeCarrier,
@@ -692,13 +694,15 @@ function App() {
       signedUpNow: auth.newAccount,
     }),
   );
+  // The public LiDAR blocks: drawn like areas, listed for everyone.
+  const lidar = useLidarBlocks(loadsUserData);
   // All of the user's completed LiDAR jobs (with presigned URLs), forgotten
   // on signing out (useCompletedTopoJobs.ts).
   const {
     jobs: completedTopoJobs,
     loaded: completedTopoJobsLoaded,
     refetch: refetchCompletedTopoJobs,
-  } = useCompletedTopoJobs(loadsUserData, authenticated);
+  } = useCompletedTopoJobs(loadsUserData, authenticated, lidar.built);
   // One toast for the whole session, however many vegetation sources fail.
   const topoUnavailableToastShownRef = useRef(false);
 
@@ -828,6 +832,12 @@ function App() {
     () => completedTopoJobs.flatMap((job) => job.sharpened ?? []),
     [completedTopoJobs],
   );
+  // What the Terrain layers, 3D and a GeoPDF read: the user's areas and the
+  // public blocks, in the order they answer (`withLidarBlocks`).
+  const routedAreas = useMemo(
+    () => withLidarBlocks(sharpenedAreas, lidar.blocks),
+    [sharpenedAreas, lidar.blocks],
+  );
   // What sharpening offers for an action about `box`, else about the ground the
   // map shows (`sharpenOfferFor`).
   const sharpenFor = (box: LonLatBox | null) =>
@@ -870,8 +880,8 @@ function App() {
   const mapTopoLayers = useMemo(() => {
     // Here, not in an effect: the Map's effects run before this component's,
     // and its routed sources ask for tiles as soon as it adds them.
-    setRoutedAreas(sharpenedAreas);
-    const entries = terrainEntries(viewRegion, sharpenedAreas);
+    setRoutedAreas(routedAreas);
+    const entries = terrainEntries(viewRegion, routedAreas);
     return [
       ...[...TERRAIN_LAYER_KEYS]
         .reverse()
@@ -885,7 +895,7 @@ function App() {
         ),
       ...vegetationLayers,
     ];
-  }, [shown, vegetationLayers, sharpenedAreas, viewRegion, weatherUrl]);
+  }, [shown, vegetationLayers, routedAreas, viewRegion, weatherUrl]);
 
   // A PMTiles source failed to load (Map already tore it down to stop the
   // retry spam). Tell the user once.
@@ -2410,6 +2420,7 @@ function App() {
           pendingArea={pendingExportBox}
           onExportQueued={refetchTopoExports}
           sharpenedAreas={sharpenedAreas}
+          lidarBlocks={lidar.blocks}
         />
         {/* Outside the dimming wrapper: an opacity there would put the fixed tab
             bar under the map; the bar dims itself when inert. */}
@@ -2882,7 +2893,7 @@ function App() {
             onBasemapHealth={setBasemapHealth}
             topoLayers={mapTopoLayers}
             region={viewRegion}
-            sharpenedAreas={sharpenedAreas}
+            terrainAreas={routedAreas}
             slopeBands={slopeBands.drawn}
             coverageCarrier={carrierHere}
             storedCoverageCarrier={coverageCarrier}
