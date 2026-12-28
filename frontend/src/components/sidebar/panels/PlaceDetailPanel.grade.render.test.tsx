@@ -108,6 +108,9 @@ function renderPlace(place: TPlace, defs: ScopedCustomFieldDef[] = []) {
       onOpenRoute={noop}
       onRoutesChanged={noop}
       onDrawRoute={noop}
+      onFocusPoint={vi.fn()}
+      pointFocus={null}
+      onPointFocused={vi.fn()}
     />,
   );
 }

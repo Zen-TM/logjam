@@ -502,6 +502,7 @@ describe("a place's page", () => {
       "sources",
       "photos",
       "route",
+      "points",
       "weather",
       "gauge",
       "linkedPlaces",

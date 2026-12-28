@@ -965,6 +965,27 @@ test.describe("desktop", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("a place's points, a point's ⋯ and the point form", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Places", exact: true }).click();
+    const aside = page.locator("aside");
+    await aside
+      .getByRole("button", { name: SEED_NAMES.grandCanyon, exact: true })
+      .click();
+    await expect(
+      aside.getByRole("button", { name: "Exit track", exact: true }),
+    ).toBeVisible();
+    await expectNoViolations(page, "aside");
+    await aside.getByRole("button", { name: "Options for Abseil 1" }).click();
+    await expectNoViolations(page, "[role='menu']");
+    await page.getByRole("menuitem", { name: "Edit point" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Edit point" }),
+    ).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.keyboard.press("Escape");
+  });
+
   test("the photo viewer over a place's page", async ({ page }) => {
     const viewer = await openPhotoViewer(page);
     await expectNoViolations(page, "dialog");
@@ -980,9 +1001,7 @@ test.describe("desktop", () => {
     await list
       .getByRole("button", { name: SEED_NAMES.claustral, exact: true })
       .click();
-    await list
-      .getByRole("button", { name: /^(Add a way|Replace this place's route)$/ })
-      .click();
+    await list.getByRole("button", { name: "Add a way", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Add a way" });
     await expectNoViolations(page, "dialog");
 
@@ -2114,6 +2133,29 @@ test.describe("keyboard", () => {
     });
   }
 
+  // Mutation: draw a place's points in a plain `div`, and each is two tab stops.
+  test("a place's points are a list with one tab stop", {
+    tag: SCHEME_FREE,
+  }, async ({ page }) => {
+    const aside = await openPlaces(page);
+    await aside
+      .getByRole("button", { name: SEED_NAMES.grandCanyon, exact: true })
+      .click();
+    const titles = aside.locator("[data-point-id] [data-row-open]");
+    await expect(titles).toHaveCount(2);
+    await expect(titles.nth(0)).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Shift+F10",
+    );
+    await expect(titles.nth(1)).toHaveAttribute("tabindex", "-1");
+    await titles.nth(0).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(titles.nth(1)).toBeFocused();
+    await page.keyboard.press("Shift+F10");
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
+
   // Mutation: drop `usePanelFocus` and focus is the page's body after Enter,
   // and Escape does nothing.
   test("a place: Enter lands on the back arrow, Escape returns to its row", {
@@ -2258,6 +2300,21 @@ test.describe("ghost gum", { tag: SCHEME_FREE }, () => {
 
 test.describe("narrow web", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a place's points and the point form, narrow", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Places", exact: true }).click();
+    await page
+      .getByRole("button", { name: SEED_NAMES.grandCanyon, exact: true })
+      .click();
+    await page.getByRole("button", { name: "Add a point" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Add a point" }),
+    ).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.keyboard.press("Escape");
+    await expectNoViolations(page, "aside");
+  });
 
   // Mutation: size the panel from `top`/`left` at the pin (drop `docked`): it
   // leaves the phone, or covers the tab bar, for a pin low on the screen.
@@ -2585,9 +2642,7 @@ test.describe("narrow web", () => {
       .getByRole("button", { name: SEED_NAMES.claustral, exact: true })
       .click();
     const place = page.locator("aside");
-    await place
-      .getByRole("button", { name: /^(Add a way|Replace this place's route)$/ })
-      .click();
+    await place.getByRole("button", { name: "Add a way", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Add a way" });
     await expect(dialog).toBeVisible();
     await expectNoViolations(page, "dialog");

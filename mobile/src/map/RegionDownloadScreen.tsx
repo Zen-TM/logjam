@@ -126,7 +126,7 @@ import { GroundBandLayers, groundBandIds, groundMounts } from "./GroundBand";
 import { composeTopoOverlayRefs, mergeSavedOverlayJobs } from "./topoOverlays";
 import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
 import { RoutesLayer } from "./RoutesLayer";
-import { PlaceRoutesLayer } from "./PlaceRoutesLayer";
+import { TripRoutesLayer } from "./TripRoutesLayer";
 import { PlacePinsLayer } from "./PlacePinsLayer";
 import { toPlaceFeatureCollection } from "./placeFeatures";
 import { GridLayer } from "./GridLayer";
@@ -802,11 +802,8 @@ export function RegionDownloadScreen({
             imports={imports}
             beforeIds={overlayBefore}
           />
-          {shown.mine?.placeRoutes ? (
-            <PlaceRoutesLayer linkedType="place" onStatus={ignore} />
-          ) : null}
           {shown.mine?.tripRoutes ? (
-            <PlaceRoutesLayer linkedType="tripLog" onStatus={ignore} />
+            <TripRoutesLayer onStatus={ignore} />
           ) : null}
           {/* Always mounted, as on the map: the pins and the ground band are
               anchored to these layers (layerOrder.ts). */}

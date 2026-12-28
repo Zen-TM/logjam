@@ -30,6 +30,9 @@ vi.mock("../sync/outbox", () => ({
   deletePlaceLocal: device.deletePlaceLocal,
   updatePlaceLocal: device.updatePlaceLocal,
 }));
+vi.mock("expo-crypto", () => ({
+  randomUUID: () => "00000000-0000-4000-8000-000000000099",
+}));
 // The real notifies, without the native databases under them.
 vi.mock("expo-sqlite", () => ({}));
 vi.mock("../offline/registryDb", () => ({}));
@@ -278,7 +281,7 @@ describe("a waypoint that is a Place already", () => {
   const addTo = (placeId: string, place: PlannedPlace) =>
     saveImport({
       preview,
-      plan: { ways: [], places: [] },
+      plan: { ways: [], places: [], points: [] },
       placeTypeId: MARKER,
       create: [],
       same: [{ placeId, place }],
@@ -303,7 +306,7 @@ describe("a waypoint that is a Place already", () => {
     ];
     const result = await saveImport({
       preview,
-      plan: { ways: [], places: [] },
+      plan: { ways: [], places: [], points: [] },
       placeTypeId: MARKER,
       create: [],
       same: [
@@ -372,7 +375,7 @@ describe("a waypoint that is a Place already", () => {
     device.places = [stored("bare", "Anchor", MARKER)];
     const result = await saveImport({
       preview,
-      plan: { ways: [], places: [] },
+      plan: { ways: [], places: [], points: [] },
       placeTypeId: MARKER,
       create: [],
       same: [
@@ -389,7 +392,7 @@ describe("a waypoint that is a Place already", () => {
     device.places = [stored("bare", "Anchor", MARKER)];
     const result = await saveImport({
       preview,
-      plan: { ways: [], places: [] },
+      plan: { ways: [], places: [], points: [] },
       placeTypeId: MARKER,
       create: [],
       same: [
@@ -548,7 +551,7 @@ describe("saveImport reloads", () => {
       });
       const saving = saveImport({
         preview: { contents: { tracks: [], waypoints: [] } } as never,
-        plan: { ways: [], places: [] },
+        plan: { ways: [], places: [], points: [] },
         placeTypeId: MARKER,
         create: [waypoint("One"), waypoint("Two")],
         same: [
@@ -575,7 +578,7 @@ describe("an import with nothing left to make", () => {
   it("saves nothing and says what was already there", async () => {
     const result = await saveImport({
       preview: {} as never,
-      plan: { ways: [], places: [] },
+      plan: { ways: [], places: [], points: [] },
       placeTypeId: MARKER,
       create: [],
       same: [1, 2, 3].map(() => ({
@@ -663,5 +666,52 @@ describe("createLiveImport", () => {
     expect(second).not.toBe(first);
     expect(live.isLive(first as number)).toBe(false);
     expect(live.id()).toBe(second);
+  });
+});
+
+describe("points on a place", () => {
+  const preview = {} as Parameters<typeof saveImport>[0]["preview"];
+  const point = { name: "Abseil 1", ...HERE };
+  const plan = { ways: [], places: [], points: [point] };
+  const request = {
+    preview,
+    plan,
+    placeTypeId: MARKER,
+    create: [],
+    same: [],
+    onto: "a",
+  };
+  const id = "00000000-0000-4000-8000-000000000099";
+  const had = { id: "00000000-0000-4000-8000-000000000001", ...point };
+
+  // Mutation: write `plan.points` alone, or take the whole list off on Undo.
+  it("goes after what the place has, and Undo takes only its own", async () => {
+    device.places = [stored("a", "Claustral", CANYON, { points: [had] })];
+    const result = await saveImport(request);
+    const written = [had, { ...point, id }];
+    expect(device.updatePlaceLocal).toHaveBeenCalledWith("a", {
+      points: written,
+    });
+    expect(result.points).toEqual({
+      placeId: "a",
+      name: "Claustral",
+      ids: [id],
+    });
+    expect(importResultText(result)).toBe("1 point added to Claustral.");
+    device.places = [stored("a", "Claustral", CANYON, { points: written })];
+    await undoImport(result);
+    expect(device.updatePlaceLocal).toHaveBeenLastCalledWith("a", {
+      points: [had],
+    });
+  });
+
+  // Mutation: drop the check before `saveImportWays`.
+  it("saves nothing when the points don't fit", async () => {
+    device.places = [
+      stored("a", "Claustral", CANYON, { points: Array(50).fill(had) }),
+    ];
+    await expect(saveImport(request)).rejects.toThrow();
+    expect(device.saveImportWays).not.toHaveBeenCalled();
+    expect(device.updatePlaceLocal).not.toHaveBeenCalled();
   });
 });

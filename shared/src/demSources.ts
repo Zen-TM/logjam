@@ -250,6 +250,9 @@ export function demCredits(
 /** Every public block has its heights from this zoom down to its `zmax`. */
 const BLOCK_MIN_ZOOM = 15;
 
+const isBlock = (source: DemSource) =>
+  source.archivePath != null && source.id.startsWith(SHARPENED_SOURCE_PREFIX);
+
 /**
  * A long line reads the public blocks at z15 (4 m pixels). At their deepest
  * zoom a tile is 250 m across, so nearly every sample decodes, and on a phone
@@ -261,8 +264,6 @@ export function blocksAtLineDetail(
   positions: readonly SamplePosition[],
   maxTiles: number,
 ): readonly DemSource[] {
-  const isBlock = (source: DemSource) =>
-    source.archivePath != null && source.id.startsWith(SHARPENED_SOURCE_PREFIX);
   const deepest = Math.max(
     0,
     ...sources.filter(isBlock).map((source) => source.sampleZoom),
@@ -414,7 +415,8 @@ export function demSourceCovers(
  *
  * Nor is the step between two samples on different segments of the line (a
  * pause gap): that ground was not walked, whatever any source says of it, so
- * it is never read as a seam. `demSources.test.ts` holds each case.
+ * it is never read as a seam. Nor is the edge between two public blocks, which
+ * are one build of the same surveys. `demSources.test.ts` holds each case.
  */
 export async function sampleDem(
   positions: readonly SamplePosition[],
@@ -457,6 +459,10 @@ export async function sampleDem(
     open = open.filter((i) => !found.has(i));
   }
 
+  const oneSurface = (a: number, b: number) =>
+    sources[a]!.id === sources[b]!.id ||
+    (isBlock(sources[a]!) && isBlock(sources[b]!));
+
   const levelled = heights.slice();
   let previous = -1;
   let offset = 0;
@@ -465,7 +471,7 @@ export async function sampleDem(
     if (height == null) continue;
     const gap =
       previous >= 0 && positions[i]!.segment !== positions[previous]!.segment;
-    if (previous >= 0 && (gap || ranks[i] !== ranks[previous])) {
+    if (previous >= 0 && (gap || !oneSurface(ranks[i]!, ranks[previous]!))) {
       let step = 0;
       const coarser = Math.max(ranks[i]!, ranks[previous]!);
       for (let rank = coarser; !gap && rank < sources.length; rank++) {

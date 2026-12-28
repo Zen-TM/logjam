@@ -177,7 +177,7 @@ test.describe("Show on map at phone width", () => {
     await expect(lit(page)).toHaveAccessibleName("Places");
   });
 
-  // Presses a place's route file with its download held back, so the user can
+  // Presses a trip's route file with its download held back, so the user can
   // act before it lands. `land` lets it through and waits for the line.
   async function pressRouteFile(page: Page) {
     let release = () => {};
@@ -189,12 +189,15 @@ test.describe("Show on map at phone width", () => {
       await route.continue();
     });
     await start(page);
-    await tabs(page).getByRole("button", { name: "Places" }).click();
-    await aside(page, "Places")
-      .getByRole("button", { name: "Empress Falls", exact: true })
+    await tabs(page).getByRole("button", { name: "Trips" }).click();
+    await aside(page, "Trips")
+      .getByRole("button", {
+        name: "Newnes weekend (multi-place)",
+        exact: true,
+      })
       .click();
-    const placePage = aside(page, "Empress Falls");
-    await placePage.getByRole("button", { name: /^Empress Falls abs/ }).click();
+    const tripPage = aside(page, "Trip");
+    await tripPage.getByRole("button", { name: /^empress-falls/ }).click();
     const waiting = page.getByText("Opening the route…");
     await expect(waiting).toBeVisible();
     const land = async () => {
@@ -202,53 +205,24 @@ test.describe("Show on map at phone width", () => {
       release();
       await expect(waiting).toHaveCount(0);
     };
-    return { placePage, land };
+    return { tripPage, land };
   }
-
-  // Mutation: have `fit` (App.tsx) call `showOnMap` whatever is up: the Map is
-  // then pushed over itself, the line goes, and the first Back does nothing.
-  test("a route file that lands on the Map keeps the page one Back away", async ({
-    page,
-  }) => {
-    const { placePage, land } = await pressRouteFile(page);
-    await placePage.getByRole("button", { name: "Show on map" }).click();
-    await expect(page.locator("#panel")).toHaveCount(0);
-    await land();
-    await page.goBack();
-    await expect(placePage).toBeVisible();
-  });
 
   // Mutation: drop the open-dialog test from `fit`: the page leaves for the
   // Map and takes the form, and what was typed in it, along.
   test("a route file that lands under an open form leaves the form up", async ({
     page,
   }) => {
-    const { placePage, land } = await pressRouteFile(page);
-    await placePage.getByRole("button", { name: /^Actions for / }).click();
-    await page.getByRole("menuitem", { name: "Edit place" }).click();
-    const form = page.getByRole("dialog", { name: "Edit place" });
-    const name = form.getByLabel("Name", { exact: true });
-    await name.fill("Half typed");
+    const { tripPage, land } = await pressRouteFile(page);
+    await tripPage
+      .getByRole("button", { name: "Actions for Newnes weekend (multi-place)" })
+      .click();
+    await page.getByRole("menuitem", { name: "Edit trip" }).click();
+    const form = page.getByRole("dialog", { name: "Edit trip" });
+    const notes = form.getByLabel("Notes");
+    await notes.fill("Half typed");
     await land();
-    await expect(name).toHaveValue("Half typed");
-  });
-
-  // Mutation: drop `[data-hidden-for-map]` from `fit`: a form that is away
-  // picking its point on the map is no open dialog, and goes with its page.
-  test("a route file that lands while a form picks on the map leaves the form", async ({
-    page,
-  }) => {
-    const { placePage, land } = await pressRouteFile(page);
-    await placePage.getByRole("button", { name: /^Actions for / }).click();
-    await page.getByRole("menuitem", { name: "Edit place" }).click();
-    const form = page.getByRole("dialog", { name: "Edit place" });
-    const name = form.getByLabel("Name", { exact: true });
-    await name.fill("Half typed");
-    await form.getByRole("button", { name: "Select on map" }).click();
-    await expect(form).toHaveCount(0);
-    await land();
-    await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(name).toHaveValue("Half typed");
+    await expect(notes).toHaveValue("Half typed");
   });
 
   test("a place's row offers Show on map after Open place", async ({

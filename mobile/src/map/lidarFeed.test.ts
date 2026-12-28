@@ -35,10 +35,11 @@ afterEach(() => {
 });
 
 describe("the LiDAR block feed", () => {
-  // Mutation: add a header or a query to the request, or log the URL.
+  // Mutation: add a header or a query to the request.
   it("asks for the one public file with nothing else sent, at most hourly", async () => {
-    const first = await lidarBlocks();
+    const first = await refreshLidarBlocks();
     expect(first).toHaveLength(3);
+    expect(lidarBlocks()).toBe(first);
     expect(serve.mock.calls[0]![0]).toBe(
       "https://cdn.test/master/lidar/v1/index.json",
     );
@@ -47,10 +48,14 @@ describe("the LiDAR block feed", () => {
     expect(serve).toHaveBeenCalledTimes(1);
   });
 
-  // Mutation: replace the held list with nothing on a bad or missing file.
+  // Mutation: replace the held list with nothing on a bad or missing file, or
+  // log the URL or the error on any of the three.
   it("keeps the last good blocks, and has none where there never were any", async () => {
+    const logged = (["log", "info", "warn", "error", "debug"] as const).map(
+      (level) => vi.spyOn(console, level),
+    );
     serve.mockResolvedValueOnce(new Response("", { status: 404 }));
-    expect(await lidarBlocks()).toEqual([]);
+    expect(await refreshLidarBlocks()).toEqual([]);
     vi.advanceTimersByTime(3_600_000);
     const held = await refreshLidarBlocks();
     expect(held).toHaveLength(3);
@@ -62,6 +67,7 @@ describe("the LiDAR block feed", () => {
       serve.mockImplementationOnce(answer);
       expect(await refreshLidarBlocks()).toBe(held);
     }
+    for (const spy of logged) expect(spy).not.toHaveBeenCalled();
   });
 
   // Mutation: hand the map every block, however wide the view.

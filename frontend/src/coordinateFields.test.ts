@@ -29,6 +29,8 @@ const FORMS: Record<string, RegExp> = {
     /readPosition\(creating\.position,mapView\)/,
   "components/dialogs/UnifiedImportDialog.tsx":
     /readPosition\(f\.position,mapView\)/,
+  "components/sidebar/panels/PlacePointsSection.tsx":
+    /readPosition\(position,reference\)/,
   "components/plans/PlanPlaceFields.tsx":
     /set\(positionWords\(text,reference\)\)/,
 };

@@ -10,11 +10,11 @@ import {
   resolveLinkedPlaceIds,
 } from "../lib/placeLinks";
 import {
+  copiedPoints,
   reconcileCopiedPlace,
   resolveCopyPlaceType,
   strandValuesOnTypeChange,
 } from "../lib/placeCopy";
-import { sharedPlaceIdsFor } from "../lib/shareAccess";
 import { serializeSharedPlace } from "../lib/placeVisibility";
 import { Prisma, type Place } from "@prisma/client";
 import { getParam } from "../lib/getParam";
@@ -39,9 +39,11 @@ import {
   normalizeUserUiPreferences,
   PLACE_MAX_ALT_NAMES,
   PLACE_NAME_MAX_LENGTH,
-  TRACK_MIME_TYPES,
   validatePlacePayload,
   isValidGaugeId,
+  parsePlacePoints,
+  MAX_PLACE_POINTS,
+  type PlacePoint,
   type UserSentence,
 } from "@logjam/shared";
 import { serializeTrip, tripPlacesInclude } from "./tripLogsGlobal";
@@ -70,8 +72,22 @@ export function validatePlaceTextFields(payload: {
   notes?: unknown;
   attributes?: unknown;
   gaugeId?: unknown;
+  points?: unknown;
 }): AppError | null {
-  const { name, altNames, notes, attributes, gaugeId } = payload;
+  const { name, altNames, notes, attributes, gaugeId, points } = payload;
+
+  if (points !== undefined) {
+    const parsed = parsePlacePoints(points);
+    if ("error" in parsed)
+      // No client sends points yet; a screen that does runs `parsePlacePoints`
+      // first, so only a broken request gets here.
+      return parsed.tooMany
+        ? new AppError(
+            413,
+            say`A place can have up to ${MAX_PLACE_POINTS} points.`,
+          )
+        : malformed("points is not a list of points");
+  }
 
   if (name !== undefined) {
     if (typeof name !== "string") return malformed("name must be a string");
@@ -117,6 +133,13 @@ export function validatePlaceTextFields(payload: {
   }
 
   return null;
+}
+
+/** `points` as stored, once `validatePlaceTextFields` has passed it; undefined
+ *  when the request left them alone, which is what an older build does. */
+export function storedPoints(value: unknown): PlacePoint[] | undefined {
+  const parsed = value === undefined ? undefined : parsePlacePoints(value);
+  return parsed && "points" in parsed ? parsed.points : undefined;
 }
 
 type PlacePayloadOpts = Parameters<typeof validatePlacePayload>[1];
@@ -280,67 +303,6 @@ router.get(
   },
 );
 
-// GET /places/tracks — track (GPX/KML) media for every place the user can
-// access (owned + shared), for the map track layer. Derived purely from the
-// user's own access set, so it never accepts an arbitrary id and preserves the
-// 404-not-403 anti-oracle: a place the user can't see is simply absent.
-// Returns minimal projection (no coords/names) — only the presigned track URL
-// and its colour.
-router.get(
-  "/tracks",
-  requireAuth,
-  async (req: AuthenticatedRequest, res: Response) => {
-    const user = await resolveUser(req.user!.sub);
-    const accessible = await prisma.place.findMany({
-      where: {
-        OR: [
-          { ownerId: user.id },
-          { id: { in: await sharedPlaceIdsFor(user.id) } },
-        ],
-      },
-      select: { id: true },
-    });
-    const placeIds = accessible.map((place) => place.id);
-    if (placeIds.length === 0) {
-      res.json([]);
-      return;
-    }
-    const rows = await prisma.media.findMany({
-      where: {
-        linkedType: "place",
-        linkedId: { in: placeIds },
-        mediaType: { in: TRACK_MIME_TYPES as unknown as string[] },
-      },
-      orderBy: { createdAt: "asc" },
-    });
-    const items = await toMediaItems(rows);
-    res.json(
-      items.map((item) => ({
-        placeId: item.linkedId,
-        mediaId: item.id,
-        color: item.color,
-        displayUrl: item.displayUrl,
-        // What the file IS, so a client can list it beside the user's own files
-        // rather than as an unidentifiable fourth kind. Without these a caller
-        // has a place id, a media id and a colour, and cannot tell a recording
-        // from an import or name either one — Logjam Web listed them under a
-        // category of their own purely for want of this.
-        //
-        // Inside the existing share boundary: a PlaceShare recipient already
-        // sees place-level media (AGENTS.md, hybrid model), and these are
-        // the same fields `GET /media/standalone` returns for one's own files.
-        // Still no coordinates — `metadata.bbox` is the file's own extent, which
-        // rides the same delta page as the place's position already does.
-        filename: item.filename,
-        displayName: item.displayName,
-        origin: item.origin,
-        fileSizeBytes: item.fileSizeBytes,
-        metadata: item.metadata,
-      })),
-    );
-  },
-);
-
 // ── POST /places ─────────────────────────────────────────────
 // Creates a new place
 router.post(
@@ -422,6 +384,7 @@ router.post(
           notes,
           gaugeId: gaugeId ?? null,
           elevation: elevation ?? null,
+          points: storedPoints(req.body.points),
           fieldValues: asFieldValues(fieldValues) as Prisma.InputJsonValue,
         },
       });
@@ -647,6 +610,7 @@ router.patch(
         ...(notes !== undefined && { notes }),
         ...(gaugeId !== undefined && { gaugeId }),
         ...(elevation !== undefined && { elevation }),
+        points: storedPoints(req.body.points),
         ...(placeTypeId !== undefined && { placeTypeId: typeId }),
         // The reconciliation overrides both, because it is derived FROM them.
         fieldValues: stranded.fieldValues as Prisma.InputJsonValue,
@@ -780,6 +744,7 @@ export async function copyPlaceFor(
       placeTypeId: typeResolution.placeTypeId,
       notes: place.notes,
       elevation: place.elevation,
+      points: copiedPoints(place.points),
       fieldValues: reconciled.fieldValues as Prisma.InputJsonValue,
       foreignFields:
         reconciled.foreignFields.length > 0
@@ -791,23 +756,25 @@ export async function copyPlaceFor(
     },
   });
 
-  // The linked route is copied with the place — deliberately UNLIKE media,
+  // The linked routes are copied with the place — deliberately UNLIKE media,
   // which a copy does not duplicate. A route is one row the copier now owns;
-  // media is S3 objects plus a quota charge. The route is also the single
-  // most useful thing to receive with a copied place, and the copier can
-  // already see it (a linked route is part of the shared place record).
-  const sourceRoute = await prisma.route.findUnique({
+  // media is S3 objects plus a quota charge. Routes are also the most useful
+  // thing to receive with a copied place, and the copier can already see them
+  // (a linked route is part of the shared place record).
+  const sourceRoutes = await prisma.route.findMany({
     where: { placeId: place.id },
     select: { name: true, color: true, points: true },
+    orderBy: { createdAt: "asc" },
   });
-  if (sourceRoute) {
+  // One at a time, so the copies keep the source's order by createdAt.
+  for (const source of sourceRoutes) {
     await prisma.route.create({
       data: {
         ownerId: user.id,
         placeId: copiedPlace.id,
-        name: sourceRoute.name,
-        color: sourceRoute.color,
-        points: sourceRoute.points as Prisma.InputJsonValue,
+        name: source.name,
+        color: source.color,
+        points: source.points as Prisma.InputJsonValue,
       },
     });
   }

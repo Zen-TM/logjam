@@ -32,6 +32,7 @@ import {
   routeToGpx,
   routeToKml,
   SOURCES_FIELD_KEY,
+  type PlacePoint,
   SYSTEM_FIELD_DEFS,
   PLACE_TYPE_COLORS,
   canonicalLinkPair,
@@ -536,6 +537,7 @@ type SeedPlace = {
   ropeWikiId?: number;
   ropeWikiSnapshot?: Prisma.InputJsonValue;
   forkedFromId?: string;
+  points?: PlacePoint[];
 };
 
 // `sources()` stores entries under the reserved `_sources` key.
@@ -543,12 +545,27 @@ const sources = (...entries: [string, string][]): Record<string, unknown> => ({
   [SOURCES_FIELD_KEY]: entries,
 });
 
+// Made up, on published canyons, so both clients have points to show.
+const seedPoint = (
+  n: number,
+  name: string,
+  latitude: number,
+  longitude: number,
+  note?: string,
+): PlacePoint => ({
+  id: seedId("1", 950 + n),
+  name,
+  latitude,
+  longitude,
+  ...(note && { note }),
+});
+
 const ALICE_PLACES: SeedPlace[] = [
   // --- anchors (ids referenced by tests) ---
   {
     id: PLACE_IDS[0],
     ownerId: ALICE_ID,
-    name: "Grand Canyon",
+    name: SEED_NAMES.grandCanyon,
     latitude: -33.6563,
     longitude: 150.3179,
     numAbseils: 1,
@@ -558,6 +575,10 @@ const ALICE_PLACES: SeedPlace[] = [
     commitment: 3,
     quality: 3.4,
     hours: 3,
+    points: [
+      seedPoint(1, "Abseil 1", -33.6551, 150.3186, "Made-up seed point."),
+      seedPoint(2, "Exit track", -33.6538, 150.3201),
+    ],
     fieldValues: {},
   },
   {
@@ -573,6 +594,10 @@ const ALICE_PLACES: SeedPlace[] = [
     commitment: 3,
     quality: 4.9,
     hours: 9,
+    points: [
+      seedPoint(3, "Car park", -33.5575, 150.3991),
+      seedPoint(4, "Abseil 1", -33.5598, 150.4019, "Made-up seed point."),
+    ],
     fieldValues: {},
   },
   {
@@ -1891,10 +1916,7 @@ async function main() {
     ],
   });
 
-  // A place holds ONE way — a drawn route or an attached file, never both
-  // (shared/mobile routeSlot.ts, and assertPlaceTrackSlotFree on the media
-  // side), as no client can produce both. Each place below carries at most
-  // one, and the places that carry a FILE are named in the media block.
+  // A place holds any number of routes, and never a track file.
   await prisma.route.createMany({
     data: [
       {
@@ -1915,9 +1937,9 @@ async function main() {
         points: DU_FAUR_LINE,
         anchors: Prisma.DbNull,
       },
-      // Bob's route is unlinked, so his Coin Slot can carry the track file
-      // below. It keeps its direct share to alice, which is the whole point of
-      // it: a route shared with you on its own row, removable by you.
+      // Bob's route is unlinked: it keeps its direct share to alice, which is
+      // the whole point of it: a route shared with you on its own row,
+      // removable by you.
       {
         id: BOB_SHARED_ROUTE_ID,
         ownerId: BOB_ID,
@@ -1926,6 +1948,26 @@ async function main() {
         color: TRACK_COLORS[5],
         points: COIN_SLOT_LINE,
         anchors: [0, COIN_SLOT_LINE.length - 1],
+      },
+      {
+        id: rtid(8),
+        ownerId: ALICE_ID,
+        placeId: PLACE_IDS[2],
+        name: "Empress Falls abseils",
+        color: TRACK_COLORS[0],
+        points: EMPRESS_FALLS_LINE,
+        anchors: Prisma.DbNull,
+      },
+      // BOB's route on the place he shares with alice: the only way a line on
+      // someone ELSE's place is reachable in dev.
+      {
+        id: rtid(9),
+        ownerId: BOB_ID,
+        placeId: BOB_SHARED_PLACE_ID,
+        name: "Coin Slot descent",
+        color: TRACK_COLORS[3],
+        points: COIN_SLOT_DESCENT_LINE,
+        anchors: Prisma.DbNull,
       },
       {
         id: rtid(4),
@@ -2073,11 +2115,11 @@ async function main() {
   // believable JPEG is a different job from generating a believable track, and
   // a photo is not what a way's page draws.
   //
-  // Covers all three parent states, because they behave differently: a photo
-  // ATTACHED to a place (dies with it), a standalone import LINKED as a place's
-  // way (survives the place, and is the shape a sharee sees), and an unlinked
-  // recording (owner-private, in Saved and nowhere else). A seed with only
-  // attachments leaves every standalone path untested by the integration suite.
+  // Covers the parent states, because they behave differently: a photo
+  // ATTACHED to a place (dies with it), a trip's copy of a file, and standalone
+  // imports and recordings (owner-private, in Saved and nowhere else). A seed
+  // with only attachments leaves every standalone path untested by the
+  // integration suite.
   await prisma.media.createMany({
     data: [
       {
@@ -2091,14 +2133,13 @@ async function main() {
         filename: "grand-canyon.jpg",
         fileSizeBytes: BigInt(2_048_000),
       },
-      // Empress Falls carries a FILE as its way (no route is linked to it), and
-      // its extent sits on Empress Falls. Every extent below is the file's own,
-      // so it brackets the place it belongs to by construction.
+      // Every extent below is the file's own, so it brackets the line it was
+      // made from by construction.
       {
         id: seedId("4", 2),
         ownerId: ALICE_ID,
-        linkedType: "place",
-        linkedId: PLACE_IDS[2],
+        linkedType: "none",
+        linkedId: null,
         s3KeyDisplay: empressFile.key,
         mediaType: empressFile.contentType,
         filename: "empress-falls.gpx",
@@ -2156,14 +2197,12 @@ async function main() {
           ...WOLLANGAMBE_RECORDED,
         },
       },
-      // BOB's file on the place he shares with alice. This is the only way a
-      // track on someone ELSE's place is reachable in dev, and it is what the
-      // Ways page lists beside alice's own files.
+      // BOB's own import: nothing of alice's reaches it.
       {
         id: seedId("4", 5),
         ownerId: BOB_ID,
-        linkedType: "place",
-        linkedId: BOB_SHARED_PLACE_ID,
+        linkedType: "none",
+        linkedId: null,
         s3KeyDisplay: coinSlotFile.key,
         mediaType: coinSlotFile.contentType,
         filename: "coin-slot.gpx",
@@ -2176,6 +2215,37 @@ async function main() {
           featureCount: 1,
           positionCount: coinSlotFile.positionCount,
         },
+      },
+      // BOB's photo on the place he shares with alice: metadata only, as
+      // alice's is.
+      {
+        id: seedId("4", 8),
+        ownerId: BOB_ID,
+        linkedType: "place",
+        linkedId: BOB_SHARED_PLACE_ID,
+        s3KeyDisplay: "media/seed/coin-slot-1.jpg",
+        s3KeyThumbnail: "media/seed/coin-slot-1-thumb.jpg",
+        mediaType: "image/jpeg",
+        filename: "coin-slot.jpg",
+        fileSizeBytes: BigInt(1_024_000),
+      },
+      // A trip's copy of the Empress Falls import: the route file a trip's
+      // page draws.
+      {
+        id: seedId("4", 7),
+        ownerId: ALICE_ID,
+        linkedType: "tripLog",
+        linkedId: seedId(
+          "c",
+          trips.findIndex(
+            (t) => t.displayName === "Newnes weekend (multi-place)",
+          ) + 1,
+        ),
+        sourceMediaId: seedId("4", 2),
+        s3KeyDisplay: empressFile.key,
+        mediaType: empressFile.contentType,
+        filename: "empress-falls.gpx",
+        fileSizeBytes: BigInt(empressFile.fileSizeBytes),
       },
       // A second recording of alice's, so Tracks is not a single row and the
       // kind rail has something to narrow.
@@ -3495,6 +3565,7 @@ function placeCreate(c: SeedPlace): Prisma.PlaceCreateInput {
     longitude: c.longitude,
     notes: c.notes ?? null,
     altNames: c.altNames ?? [],
+    points: c.points ?? [],
     fieldValues: fieldValues as Prisma.InputJsonValue,
     ropeWikiId: c.ropeWikiId ?? null,
     ropeWikiSnapshot: c.ropeWikiSnapshot ?? Prisma.JsonNull,

@@ -172,8 +172,8 @@ handler or a camera write, read
 - **One picker for "which place?"** (`usePlacePicker`) **and one for
   people** (`useSharePanel`). Extend them.
 - **Share and Send a copy are dimmed offline, never withheld.**
-- **Filling a place's route slot goes through `fillRouteSlot.ts`**, which
-  confirms what displacing the incumbent costs.
+- **A place holds routes, never files**: a recording, import or file added to
+  one becomes routes through `places/placeRoutes.ts`, which holds the route cap.
 - **Multi-select starts with press-and-hold**; tap toggles, the last
   deselect ends it. The bar's last slot is the screen's one irreversible
   verb. A row the verb cannot act on is not selectable and says why on long

@@ -19,7 +19,7 @@
 //
 // WHAT THE LIST CANNOT SHOW, stated on the screen because it decides whether a
 // user believes the list: a shared place carries its place-level notes, its
-// place-level media and its linked route, and a waypoint linked to it inherits
+// points, its place-level media and its linked route, and a waypoint linked to it inherits
 // visibility with no share row of its own. Those are not rows here. Unsharing
 // the PLACE is what takes them back.
 //
@@ -178,8 +178,8 @@ export function unshareAllConfirm(args: {
       args.includesPlace
         ? plural(
             count,
-            "{0} loses access to # item, and a place takes its notes, its photos and its route with it.",
-            "{0} loses access to # items, and a place takes its notes, its photos and its route with it.",
+            "{0} loses access to # item, and a place takes its notes, its photos, its points and its route with it.",
+            "{0} loses access to # items, and a place takes its notes, its photos, its points and its route with it.",
             friendName,
           )
         : plural(

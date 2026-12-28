@@ -203,6 +203,16 @@ describe("fetching one plan", () => {
     );
   });
 
+  // Mutation: return the stored payload as it is. A copy downloaded before
+  // the API sent points crashes the place sheet, offline.
+  it("gives a place in an older copy an empty list of points", async () => {
+    api.getPlan.mockResolvedValue({ ...view("a"), places: [{ id: "p" }] });
+    await fetchPlan("a");
+    expect((await readCachedPlan("a"))?.plan.places).toEqual([
+      { id: "p", points: [] },
+    ]);
+  });
+
   // Mutation: drop the 404 branch. A plan deleted or left elsewhere would
   // keep reading from the cache.
   it("drops the cached copy when the plan is gone", async () => {

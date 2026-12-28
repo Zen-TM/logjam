@@ -76,8 +76,8 @@ export type DeltaEntityKey = (typeof DELTA_ENTITY_ORDER)[number];
  * Per-page row cap for routes specifically, well under
  * SYNC_DELTA_DEFAULT_LIMIT. A route carries its whole geometry inline (up to
  * MAX_ROUTE_POINTS ≈ 20 KB), so the default 500-row budget would build a
- * ~10 MB page. Every other delta entity is a fixed-size row and keeps the
- * default.
+ * ~10 MB page. Every other delta entity keeps the default: a place's points can
+ * make its row as large, but few places carry many.
  */
 export const SYNC_DELTA_ROUTE_LIMIT = 50;
 
@@ -198,6 +198,7 @@ export function pushOpDependencies(op: SyncPushOp): string[] {
 // mobile mirror, never round-tripped).
 
 import type { ForeignFieldValue } from "./fieldValues.js";
+import type { PlacePoint } from "./placePoints.js";
 
 export type SyncUserRef = { id: string; username: string };
 
@@ -216,6 +217,8 @@ export type SyncDeltaPlaceRow = {
   gaugeId?: string | null;
   /** Metres, or null. */
   elevation: number | null;
+  /** In the owner's order. Absent from an older server. */
+  points?: PlacePoint[];
   /** Type-specific values, keyed by CustomFieldDef.key. Replaces the seven
    *  grade columns and the free-form `attributes` blob. */
   fieldValues: Record<string, unknown>;
@@ -491,6 +494,7 @@ const PLACE_ROW_SPEC: Record<string, FieldCheck> = {
   notes: nullable(isString),
   gaugeId: (value) => value === undefined || nullable(isString)(value),
   elevation: nullable(isNumber),
+  points: (value) => value === undefined || Array.isArray(value),
   fieldValues: isPlainObject,
   ropeWikiId: nullable(isNumber),
   forkedFromId: nullable(isString),

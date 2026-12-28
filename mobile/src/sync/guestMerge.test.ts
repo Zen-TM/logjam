@@ -186,6 +186,35 @@ describe("combineGuestPlaces", () => {
     ]);
   });
 
+  const point = (n: number) => ({
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    name: `Abseil ${n}`,
+    latitude: -33.5,
+    longitude: 150.4,
+  });
+
+  // Mutation: leave `points` out of `additionsTo`, or take the guest's list.
+  it("puts the guest's points after the account's", async () => {
+    pull = () => accountCanyon({ points: [point(1)] });
+    await guestCanyon({ points: [point(2)] });
+    await signIn();
+    expect((await getMirrorPlace(ACCOUNT_ID))?.points).toEqual([
+      point(1),
+      point(2),
+    ]);
+  });
+
+  // Mutation: drop the cap check, and the fold throws or loses points.
+  it("leaves both places when their points are over the cap", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => point(i));
+    pull = () => accountCanyon({ points: many });
+    const guest = await guestCanyon({
+      points: many.map((_, i) => point(i + 100)),
+    });
+    await signIn();
+    expect((await placeIds()).sort()).toEqual([ACCOUNT_ID, guest].sort());
+  });
+
   // Mutation: skip a place the account shares, and the user finds it twice.
   // What a guest adds to it is shared like any later edit (ADR 0007).
   it("combines a place the account shares with friends", async () => {

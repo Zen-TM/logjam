@@ -1,6 +1,6 @@
 // What the Add-a-place form holds while the place is still being made: photos
-// and videos, and ways (a place holds one, a trip any number). Nothing is queued until the place is, so a
-// cancelled form leaves no upload, link or route behind.
+// and videos, and ways. Nothing is queued until the place is, so a cancelled
+// form leaves no upload, link or route behind.
 import { attachBatch } from "../media/attachBatch";
 import type { PickedFile } from "../sync/mediaUpload";
 import type { StagedWay } from "./AddWaySheet";

@@ -5,8 +5,8 @@
 //
 // PRIVACY: the request carries no headers and no query, only the public file's
 // path, so every phone sends the same thing. A failure is a state, never a log
-// line. Guard: lidarFeed.test.ts ("with nothing else sent"). A block's id is a
-// tile: never log it.
+// line. Guards: lidarFeed.test.ts ("with nothing else sent", "keeps the last
+// good blocks"). A block's id is a tile: never log it.
 import {
   LIDAR_INDEX_PATH,
   lidarBlockAreas,
@@ -44,10 +44,14 @@ export function refreshLidarBlocks({
   return running ?? Promise.resolve(held);
 }
 
-/** What a height lookup asks: the held blocks at once, refreshed behind it. */
-export function lidarBlocks(): Promise<readonly LidarBlock[]> {
-  const fresh = refreshLidarBlocks();
-  return heldBuilt === null ? fresh : Promise.resolve(held);
+/**
+ * What a height lookup asks: the held blocks, refreshed behind it. It never
+ * waits, so a stalled index delays no answer; a lookup made before the first
+ * read lands answers without blocks.
+ */
+export function lidarBlocks(): readonly LidarBlock[] {
+  void refreshLidarBlocks();
+  return held;
 }
 
 async function read(): Promise<readonly LidarBlock[]> {

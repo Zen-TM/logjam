@@ -83,6 +83,7 @@ import ConfirmDialog from "../../dialogs/ConfirmDialog";
 import { deleteFileConfirm } from "../../media/mediaFiles";
 import SourceRows from "./SourceRows";
 import PlaceRouteSection from "./PlaceRouteSection";
+import PlacePointsSection from "./PlacePointsSection";
 import AddWayDialog from "../../dialogs/AddWayDialog";
 import type {
   TPlace,
@@ -112,7 +113,7 @@ import MediaUpload from "../../media/MediaUpload";
 import PlacePicker from "../../common/PlacePicker";
 import { placeTypeLucideIcon } from "./placeTypeIcon";
 import { tripTypeLook } from "./tripTypeIcon";
-import { useRouteFile, useShowOnMap } from "../showOnMap";
+import { useShowOnMap } from "../showOnMap";
 import ReportDialog, { type ReportTarget } from "../../dialogs/ReportDialog";
 import { placeVerbEntries, type WebPlaceVerbId } from "./placeVerbMenu";
 import {
@@ -236,6 +237,9 @@ function PlaceDetailPanel({
   onOpenRoute,
   onRoutesChanged,
   onDrawRoute,
+  onFocusPoint,
+  pointFocus,
+  onPointFocused,
 }: {
   place: TPlace | undefined;
   places: TPlace[];
@@ -284,7 +288,7 @@ function PlaceDetailPanel({
   // Leave the (now-empty) place-detail panel after a delete so it doesn't
   // dead-end in "No place selected".
   onAfterDelete: () => void;
-  /** Every drawn route the user can see; one may fill this place's route slot. */
+  /** Every drawn route the user can see; some may be on this place. */
   routes: TRoute[];
   /** Whose routes are the user's own: only those can be attached here. */
   currentUserId: string | null;
@@ -294,12 +298,16 @@ function PlaceDetailPanel({
   onOpenRoute: (route: TRoute) => void;
   /** A route was changed here (unlinked); the Ways list must refetch. */
   onRoutesChanged: () => void;
-  /** Arm the map's pen for this place's route slot. */
+  /** Arm the map's pen to draw a route for this place. */
   onDrawRoute: (placeId: string) => void;
+  /** Centre the map on a point, where it is beside the page. */
+  onFocusPoint: (latitude: number, longitude: number) => void;
+  /** A point pressed on the map, whose row this page goes to. */
+  pointFocus: { placeId: string; pointId: string } | null;
+  onPointFocused: () => void;
 }) {
   const toast = useToast();
   const showOnMap = useShowOnMap();
-  const routeFile = useRouteFile();
   const factStat = useFactStat();
   const [showEdit, setShowEdit] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -492,15 +500,6 @@ function PlaceDetailPanel({
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.id, toast]);
-
-  // A route file that comes off the place leaves the map with it.
-  useEffect(() => {
-    if (placeId && !loadingTrips)
-      routeFile?.keepOnly(
-        placeId,
-        placeMedia.map((m) => m.id),
-      );
-  }, [placeId, loadingTrips, placeMedia]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!place) {
     return (
@@ -816,7 +815,6 @@ function PlaceDetailPanel({
   const routeSlot = (
     { leaveBlockedReason, addingWay, setAddingWay }: RouteSlotContext,
     draw: () => void,
-    onShowFile?: (file: MediaItem) => void,
   ): RouteSlot => ({
     section: (
       <PlaceRouteSection
@@ -824,13 +822,9 @@ function PlaceDetailPanel({
         owned={isOwnedPlace}
         shared={isShared}
         routes={routes}
-        media={placeMedia}
         onFocusBounds={onFocusBounds}
-        onShowFile={onShowFile}
         onOpenRoute={onOpenRoute}
         onRoutesChanged={onRoutesChanged}
-        onReloadMedia={reloadPlaceMedia}
-        onDeleteFile={setFileToDelete}
         onAddWay={() => setAddingWay(true)}
         leaveBlockedReason={leaveBlockedReason}
       />
@@ -839,25 +833,20 @@ function PlaceDetailPanel({
       <AddWayDialog
         open={addingWay}
         placeId={current.id}
-        placeName={current.name}
         routes={routes}
         currentUserId={currentUserId}
-        media={placeMedia}
         onClose={() => setAddingWay(false)}
         onDrawRoute={draw}
         drawBlockedReason={leaveBlockedReason}
         onFilled={() => {
-          reloadPlaceMedia();
           onRoutesChanged();
           onQuotaChanged();
         }}
       />
     ) : null,
   });
-  const pageRoute = routeSlot(
-    { addingWay, setAddingWay },
-    () => onDrawRoute(current.id),
-    routeFile ? (file) => routeFile.draw(current.id, file) : undefined,
+  const pageRoute = routeSlot({ addingWay, setAddingWay }, () =>
+    onDrawRoute(current.id),
   );
 
   const sections: Record<
@@ -1078,8 +1067,41 @@ function PlaceDetailPanel({
       </section>
     ),
 
-    // One route per place (the API enforces it).
     route: () => pageRoute.section,
+
+    points: () =>
+      isOwnedPlace || (current.points?.length ?? 0) > 0 ? (
+        <PlacePointsSection
+          key={current.id}
+          place={current}
+          title={placeSectionTitle("points", copy.points, {
+            owned: isOwnedPlace,
+            shared: isShared,
+            filled: (current.points?.length ?? 0) > 0,
+          })}
+          hue={placeType?.color ?? "var(--color-accent)"}
+          onShow={({ latitude, longitude }) =>
+            showOnMap
+              ? showOnMap({ kind: "place", latitude, longitude })
+              : onFocusPoint(latitude, longitude)
+          }
+          focusId={
+            pointFocus?.placeId === current.id ? pointFocus.pointId : null
+          }
+          onFocused={onPointFocused}
+          editing={
+            isOwnedPlace
+              ? {
+                  onSaved: onRefetch,
+                  onPickCoords,
+                  pickingCoords,
+                  onCancelPickCoords,
+                  mapView: mapView ?? null,
+                }
+              : undefined
+          }
+        />
+      ) : null,
 
     // NAVIGATIONAL ONLY: a link grants no visibility (ADR 0019;
     // api/src/__tests__/placeLinks.test.ts), so this is the owner's own filing
@@ -1335,16 +1357,7 @@ function PlaceDetailPanel({
 
       <ConfirmDialog
         open={fileToDelete != null}
-        copy={
-          fileToDelete &&
-          deleteFileConfirm(
-            fileToDelete.filename,
-            // Photos ask through here too; a track here is the route.
-            mediaCategory(fileToDelete.mediaType) === "track"
-              ? current.name
-              : undefined,
-          )
-        }
+        copy={fileToDelete && deleteFileConfirm(fileToDelete.filename)}
         busy={deletingFile}
         onConfirm={handleDeleteFile}
         onClose={() => setFileToDelete(null)}

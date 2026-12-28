@@ -11,6 +11,7 @@ import type { MediaItem } from "./media.js";
 import type { NotificationPreferences, ThemeSchemeId } from "./themeSchemes.js";
 import type { Language } from "./i18n.js";
 import type { ForeignFieldValue } from "./fieldValues.js";
+import type { PlacePoint } from "./placePoints.js";
 import type { TripLogCustomFieldDef } from "./tripLogFields.js";
 import type { SlopeBand } from "./topoSettings.js";
 import type { Units } from "./units.js";
@@ -28,6 +29,8 @@ export type TPlace = {
   gaugeId?: string | null;
   /** Metres. A canyon does not carry one; a marker usually does. */
   elevation: number | null;
+  /** In the owner's order; absent from an older server. */
+  points?: PlacePoint[];
   /** Type-specific values, keyed by CustomFieldDef.key. Internal `_`-prefixed
    *  keys (`_sources` today) are not user fields. */
   fieldValues: Record<string, unknown>;

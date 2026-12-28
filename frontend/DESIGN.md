@@ -181,14 +181,14 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   `SelectionHint`. Guard: `selectionHint.test.ts`.
 - **Export writes a file from geometry the page holds; Download fetches the
   stored bytes**. On a way's page it is the owner's alone; a route file on a
-  trip's or a place's page is for everyone who can see it. Never one word for
+  trip's page is for everyone who can see it. Never one word for
   both.
 - **A verb that edits geometry belongs to its tool**, not a menu.
 - **A verb that needs a form opens the page with that verb armed**
   (`onOpenWay(way, verb)`).
 - **A file to download or a page to open is a `Row` with an `href`**, a real
-  anchor, so middle-click works. A route file on a trip's or a
-  place's page is the exception: its row draws it on the map, and Download is a
+  anchor, so middle-click works. A route file on a trip's
+  page is the exception: its row draws it on the map, and Download is a
   verb of the row's.
 
 ## 4. Kit

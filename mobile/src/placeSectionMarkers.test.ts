@@ -16,7 +16,9 @@ const PAGE = readFileSync(
 describe("the owner's place page on Logjam GPS", () => {
   it("marks every section a friend sees", () => {
     const flagged = PLACE_PAGE.sections.filter(
-      (section) => "shareeSees" in section,
+      // A section Logjam GPS does not draw has no title here to mark.
+      (section) =>
+        "shareeSees" in section && !("on" in section && section.on === "web"),
     );
     expect(flagged.length).toBeGreaterThan(0);
     const unmarked = flagged

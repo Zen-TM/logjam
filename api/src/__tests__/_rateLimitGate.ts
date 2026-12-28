@@ -60,7 +60,6 @@ const FILE_BUDGET = 130;
 // entry.
 const OVER_BUDGET: Record<string, number> = {
   "placeCopy.test.ts": 170,
-  "replaceTrack.test.ts": 165,
   "planItems.test.ts": 370,
 };
 

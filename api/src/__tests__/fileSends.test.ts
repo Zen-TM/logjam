@@ -12,6 +12,7 @@ import {
   as,
   SHARED_PLACE_ID,
 } from "./_actors";
+import { uploadPhoto } from "./_tombstones";
 import type { Prisma } from "@prisma/client";
 import prisma from "../services/prisma";
 import { waitForLockWaiter } from "./_waitForLock";
@@ -751,27 +752,18 @@ describe("file sends — send a copy of a file the account holds", () => {
   /** Upload one file through the ordinary media flow; returns its id. */
   async function uploadMedia(
     sub: string,
-    link:
-      | { linkedType: "none"; origin: "import" }
-      | {
-          linkedType: "place";
-          linkedId: string;
-        },
+    link: { linkedType: "none"; origin: "import" },
     displayName?: string,
   ): Promise<string> {
     const body = {
       ...link,
       filename: `media-${Date.now()}.gpx`,
       mediaType: "application/gpx+xml",
-      ...(link.linkedType === "none"
-        ? {
-            metadata: {
-              bbox: [150.1, -33.2, 150.2, -33.1],
-              featureCount: 1,
-              positionCount: 2,
-            },
-          }
-        : {}),
+      metadata: {
+        bbox: [150.1, -33.2, 150.2, -33.1],
+        featureCount: 1,
+        positionCount: 2,
+      },
       ...(displayName ? { displayName } : {}),
     };
     const presign = await request(API_URL)
@@ -857,7 +849,7 @@ describe("file sends — send a copy of a file the account holds", () => {
   });
 
   // Mutation: drop `ownerId: user.id` from the from-media lookup → 201.
-  it("404s a file the caller can see but does not own", async () => {
+  it("404s a file the caller does not own", async () => {
     // Unique per run, so a send leaked by an earlier red run cannot match.
     const label = `Not bob's ${Date.now()}`;
     const mediaId = await uploadMedia(
@@ -866,19 +858,6 @@ describe("file sends — send a copy of a file the account holds", () => {
       label,
     );
     try {
-      // Linked to alice's place shared with bob: bob can see this file.
-      const link = await request(API_URL)
-        .patch(`/media/${mediaId}/link`)
-        .set(as(ALICE_SUB))
-        .send({ linkedType: "place", linkedId: SHARED_PLACE_ID });
-      expect(link.status).toBe(200);
-      const seen = await request(API_URL)
-        .get(`/places/${SHARED_PLACE_ID}`)
-        .set(as(BOB_SUB));
-      expect(
-        seen.body.media.some((m: { id: string }) => m.id === mediaId),
-      ).toBe(true);
-
       await ensureFriends(BOB_SUB, CAROL_ID, CAROL_SUB);
       const sent = await sendFromMedia(BOB_SUB, mediaId, [CAROL_ID]);
       expect(sent.status).toBe(404);
@@ -892,10 +871,7 @@ describe("file sends — send a copy of a file the account holds", () => {
 
   // Mutation: drop the `origin` filter from the from-media lookup → 201.
   it("404s a place attachment, which is not a standalone file", async () => {
-    const mediaId = await uploadMedia(ALICE_SUB, {
-      linkedType: "place",
-      linkedId: SHARED_PLACE_ID,
-    });
+    const mediaId = await uploadPhoto(ALICE_SUB, "place", SHARED_PLACE_ID);
     try {
       const sent = await sendFromMedia(ALICE_SUB, mediaId, [BOB_ID]);
       expect(sent.status).toBe(404);

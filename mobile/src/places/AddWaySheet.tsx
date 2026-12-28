@@ -1,24 +1,17 @@
-// "Add a way" — every way of filling ONE place's single route slot, in one
-// panel.
-//
-// One panel, rendered from the empty slot AND from the replace path, with all
+// "Add a way" — every way of adding one to ONE place, in one panel with all
 // five sources. "Way" is this codebase's umbrella word for route-or-track in
 // prose and labels — the `Route` and `Track` TYPES stay distinct
 // (mobile/AGENTS.md).
 //
 //   a route you drew   → the Route row is linked (Route.placeId)
-//   an import          → the stored import is linked to the place
-//   a recorded track   → its account file is linked, registered first if it
-//                        has none yet (`linkRecordingToPlace`)
-//   a route file       → parsed, then imported and linked
+//   an import          → routes made from its file
+//   a recorded track   → routes made from its points, or from its file when it
+//                        was made on another device
+//   a route file       → parsed, routes made from it; never imported or sent
 //   draw on the map    → hands over to the map's pen; the save writes the link
 //
-// Every one of them may displace an incumbent, and NONE of them decides what
-// that costs: `routeSlot.ts` owns the occupant, the sentence and the write
-// order, and `fillRouteSlot.ts` is the only thing that acts on them. The
-// confirm happens at the moment of the WRITE, not when the source is picked —
-// three of the five have not chosen a file yet at that point, and confirming a
-// deletion the user can still back out of is how a file goes missing.
+// A place takes routes and never a file (`placeRoutes.ts`). On a trip every
+// source but the pen is a copy of its file (`logs/tripWays.ts`).
 //
 // Each list is a SUB-MODE of this sheet, never a second sheet (DESIGN.md),
 // and every sub-mode resets on the sheet's OPEN edge, because the place screen
@@ -38,9 +31,16 @@ import {
   addWayNoImports,
   addWayNoTracks,
   attachableRoutes,
+  MAX_ROUTES_PER_PLACE,
   importFailureMessage,
   isWayOnTrip,
   mediaCategory,
+  addPlaceRoutes,
+  fileRoutes,
+  IMPORT_TO_PLACE_PROMISE,
+  parseVectorImport,
+  routesAdded,
+  type NewPlaceRoute,
   recordedFileLabel,
   routeTripFile,
   formatDistanceM,
@@ -54,12 +54,9 @@ import {
 
 import { spacing, makeStyles, useTheme, useHues, muted } from "../theme";
 import { BottomSheet, Row, SectionHeader, TextField } from "../ui";
-import {
-  discardPickedFile,
-  linkStandaloneMediaLocal,
-} from "../sync/mediaUpload";
+import { discardPickedFile } from "../sync/mediaUpload";
 import { readPickedRouteFile } from "./pickedRouteFile";
-import { importVectorSource } from "../imports/vectorImports";
+import { addRoutesToPlace } from "./placeRoutes";
 import { updateRouteLocal } from "../sync/outbox";
 import { useMirrorRoutes } from "../sync/useSyncQueries";
 import { listStandaloneMedia, type MirrorMedia } from "../sync/mirrorStore";
@@ -84,14 +81,6 @@ import {
   tripRouteWay,
   type TripCopy,
 } from "../logs/tripWays";
-import { fillRouteSlot } from "./fillRouteSlot";
-import {
-  IMPORT_TO_PLACE_PROMISE,
-  canTakeFile,
-  offersRecording,
-  routeSlotOccupant,
-  type WaySource,
-} from "./routeSlot";
 
 type Mode = "sources" | "routes" | "imports" | "tracks";
 
@@ -109,14 +98,18 @@ export type StagedWay = {
   discard?: () => Promise<void>;
   /** A trip's way: what its copy will be, so it is not picked twice. */
   copy?: TripCopy;
+  /** A drawn route's id; absent for a file way. */
+  routeId?: string;
+  /** How many routes it puts on the place; absent on a trip's. */
+  routeCount?: number;
 };
 
 const NONE_STAGED: readonly StagedWay[] = [];
+const NONE_MEDIA: MirrorMedia[] = [];
 
 export function AddWaySheet({
   placeId,
-  placeName,
-  media,
+  media = NONE_MEDIA,
   visible,
   onClose,
   onClosed,
@@ -129,12 +122,10 @@ export function AddWaySheet({
   onError,
 }: {
   /** Null while the place is still being made: a pick is handed to `onStage`
-   *  instead of written, and nothing in the slot can be displaced. */
+   *  instead of written. */
   placeId: string | null;
-  placeName: string;
-  /** This place's attachments — half of what can be occupying the slot — or,
-   *  for a trip, what it already has. */
-  media: MirrorMedia[];
+  /** For a trip, the files it already has. */
+  media?: MirrorMedia[];
   visible: boolean;
   onClose: () => void;
   /** The sheet has finished closing and any picker it parked has settled. */
@@ -213,7 +204,6 @@ export function AddWaySheet({
   useEffect(() => {
     if (mode !== "tracks") return;
     let cancelled = false;
-    // Together: a local row is filtered by where its file is linked.
     Promise.all([listTracks(), listStandaloneMedia("track")])
       .then(([local, files]) => {
         if (cancelled) return;
@@ -291,55 +281,70 @@ export function AddWaySheet({
     onClose();
   }, [onClose]);
 
-  /**
-   * THE write. Confirm what the incumbent's displacement costs, swap in the
-   * documented order, then say what happened — once, for every source.
-   */
+  /** How many routes the place being made has staged. */
+  const stagedRoutes = staged.reduce(
+    (sum, way) => sum + (way.routeCount ?? 0),
+    0,
+  );
+
+  // Close FIRST: a Toast is a plain view at the screen root and renders UNDER
+  // an open sheet, so a failure reported with this one still up is a failure
+  // the user never sees.
+  const failed = useCallback(
+    (err: unknown) => {
+      console.error(err);
+      close();
+      onError(wayFailureMessage(err));
+    },
+    [close, onError],
+  );
+
+  /** THE write: now, or held for a place not made yet. */
   const fill = useCallback(
-    (
-      source: WaySource,
-      label: string,
-      write: (placeId: string, replaces?: string) => Promise<string>,
-      discard?: () => Promise<void>,
-      copy?: TripCopy,
-      prepare?: () => Promise<unknown>,
-    ) => {
+    async (way: StagedWay) => {
       if (placeId === null) {
-        onStage?.({ label, write: (id) => write(id), discard, copy });
+        onStage?.(way);
         close();
         return;
       }
       setBusy(true);
-      // The write's own sentence, said only once the swap has finished — a
-      // toast fired before the incumbent is gone would describe a slot that
-      // still holds two things.
-      let message = "";
-      fillRouteSlot({
-        placeName,
-        source,
-        occupant: routeSlotOccupant(placeId, routes.data ?? [], media),
-        prepare,
-        write: (replaces) =>
-          write(placeId, replaces).then((said) => {
-            message = said;
-          }),
-      })
-        .then((filled) => {
-          if (!filled) return;
-          onInfo(message);
+      await way
+        .write(placeId)
+        .then((said) => {
+          onInfo(said);
           close();
         })
-        .catch((err: unknown) => {
-          console.error(err);
-          // Close FIRST: a Toast is a plain view at the screen root and renders
-          // UNDER an open sheet, so a failure reported with this one still up
-          // is a failure the user never sees.
-          close();
-          onError(wayFailureMessage(err));
-        })
+        .catch(failed)
         .finally(() => setBusy(false));
     },
-    [placeId, placeName, close, media, onError, onInfo, onStage, routes.data],
+    [placeId, close, failed, onInfo, onStage],
+  );
+
+  /** Put on the place the routes `read` makes, all of them or none. */
+  const fillRoutes = useCallback(
+    (label: string, read: () => Promise<NewPlaceRoute[]>) => {
+      setBusy(true);
+      read()
+        .then(async (drafts) => {
+          // A place not made yet is counted here, while nothing is written.
+          if (placeId === null)
+            await addPlaceRoutes({
+              drafts,
+              held: stagedRoutes,
+              create: async () => null,
+              remove: async () => {},
+            });
+          await fill({
+            label,
+            routeCount: drafts.length,
+            write: async (id) =>
+              routesAdded(await addRoutesToPlace(id, drafts)),
+          });
+        })
+        .catch(failed)
+        .finally(() => setBusy(false));
+    },
+    [placeId, stagedRoutes, fill, failed],
   );
 
   /** Close first, then run — every system picker needs a window of its own. */
@@ -374,13 +379,6 @@ export function AddWaySheet({
       );
       return;
     }
-    // The confirm comes AFTER the file is chosen: a user who backs out of the
-    // picker must not have agreed to displace anything.
-    //
-    // A picked file becomes an IMPORT and is then linked, rather than being
-    // uploaded straight onto the place. One kind of file, one row, one place
-    // it lives — it appears in Saved like every other import, survives being
-    // replaced here, and can be put on another place later.
     if (forTrip) {
       if (isWayOnTrip(route.copy, onTrip)) {
         await discardPickedFile(asset.uri);
@@ -388,26 +386,29 @@ export function AddWaySheet({
         return;
       }
       // A trip's file is its own copy: nothing is imported into Saved.
-      fill(
-        "file",
-        asset.name,
-        tripFileWay({
+      fill({
+        label: asset.name,
+        write: tripFileWay({
           uri: asset.uri,
           mimeType: route.mediaType,
           fileName: route.fileName,
         }),
         // The picker's cache copy, until Save hands it to the upload.
-        () => discardPickedFile(asset.uri),
-        route.copy,
-      );
+        discard: () => discardPickedFile(asset.uri),
+        copy: route.copy,
+      });
       return;
     }
-    fill("file", asset.name, async (id, replaces) => {
-      const record = await importVectorSource(asset.uri, asset.name);
-      await linkStandaloneMediaLocal(record.id, id, replaces);
-      return ADD_WAY.copy.fileDone;
-    });
-  }, [fill, forTrip, onError, onTrip]);
+    // Only its lines are kept: the file is read, then thrown away.
+    const text = route.copy.text ?? "";
+    await discardPickedFile(asset.uri);
+    fillRoutes(asset.name, async () =>
+      fileRoutes(
+        parseVectorImport(route.fileName, text),
+        asset.name.replace(/\.[^.]+$/, ""),
+      ),
+    );
+  }, [fill, fillRoutes, forTrip, onError, onTrip]);
 
   // A route shared with you belongs to someone else; the API refuses the
   // write, so it must not be offered. (A trip's copy of its line is fine, but
@@ -420,32 +421,35 @@ export function AddWaySheet({
     : attachableRoutes(ownRoutes, placeId ?? "", query);
 
   // A verb that can only refuse is absent (DESIGN.md): an import with no
-  // route file original, and a recording with no file and too short to make one
-  // worth having, both stay off their list.
+  // route file original, and a recording too short to make a line worth
+  // having, both stay off their list.
   const attachableImports = (imports ?? []).filter((row) =>
     forTrip
       ? tripImportWay(row) != null
-      : vectorImportActions(row).attachToPlace != null &&
-        canTakeFile(row.linkedPlaceId, placeId),
+      : vectorImportActions(row).placeRoutes != null,
   );
-  const fileById = new Map(trackFiles.map((file) => [file.id, file]));
-  const localTracks = (tracks ?? []).filter((track) => {
-    if (track.state !== "done") return false;
-    const canAttach = trackActions(track).attachToPlace != null;
-    const file = track.mediaId ? fileById.get(track.mediaId) : undefined;
-    return forTrip ? canAttach : offersRecording(canAttach, file, placeId);
-  });
+  const localTracks = (tracks ?? []).filter(
+    (track) =>
+      track.state === "done" && trackActions(track).placeRoutes != null,
+  );
 
   // The ones made here are in the list above, under their own name.
   const madeHere = new Set((tracks ?? []).map((track) => track.mediaId));
   const otherDeviceTracks = trackFiles.filter(
     (file) =>
-      !madeHere.has(file.id) &&
-      remoteTrackActions(file).attachToPlace != null &&
-      (forTrip || canTakeFile(file.linkedId, placeId)),
+      !madeHere.has(file.id) && remoteTrackActions(file).placeRoutes != null,
   );
 
-  /** A row already filling the slot, or already on the trip: shown done. */
+  // A place not made yet holds what is staged for it.
+  const routesFull =
+    !forTrip &&
+    (placeId === null
+      ? stagedRoutes
+      : (routes.data ?? []).filter((route) => route.placeId === placeId)
+          .length) >= MAX_ROUTES_PER_PLACE;
+  const drawBlocked = routesFull ? ADD_WAY.copy.routesFull : drawBlockedReason;
+
+  /** A route already on the place, or a way already on the trip: shown done. */
   const doneWords = (linkedHere: boolean, copy: () => TripCopy | null) => {
     if (!forTrip) return linkedHere ? ADD_WAY.copy.alreadyHere : undefined;
     const way = copy();
@@ -504,7 +508,7 @@ export function AddWaySheet({
           {/* ORDER IS "what you already have", then "go and get one": the
               three things already on the phone, then the file picker, then the
               pen. Within the first three, most-likely-first — a drawn route is
-              what this slot is for.
+              what this is for.
 
               The two FILE rows share one glyph and one hue on purpose: they
               are the same kind of object, and now that they sit together the
@@ -516,17 +520,19 @@ export function AddWaySheet({
             icon="route"
             hue={assetHue.route}
             title={ADD_WAY.copy.routeTitle}
-            subtitle={ADD_WAY.copy.routeSubtitle}
-            disabled={busy}
+            subtitle={
+              routesFull ? ADD_WAY.copy.routesFull : ADD_WAY.copy.routeSubtitle
+            }
+            disabled={busy || routesFull}
             onPress={() => setMode("routes")}
           />
-          {onDrawRoute || drawBlockedReason ? (
+          {onDrawRoute || drawBlocked ? (
             <Row
               icon="draw"
               hue={assetHue.route}
               title={ADD_WAY.copy.drawTitle}
-              subtitle={drawBlockedReason ?? ADD_WAY.copy.drawSubtitle}
-              disabled={busy || drawBlockedReason !== undefined}
+              subtitle={drawBlocked ?? ADD_WAY.copy.drawSubtitle}
+              disabled={busy || drawBlocked !== undefined}
               onPress={() => {
                 close();
                 onDrawRoute?.();
@@ -552,9 +558,9 @@ export function AddWaySheet({
           <Row
             icon="importedFile"
             hue={assetHue.import}
-            title={addWayFileRow("gps", forTrip ? "trip" : "place").title}
-            subtitle={addWayFileRow("gps", forTrip ? "trip" : "place").subtitle}
-            disabled={busy}
+            title={addWayFileRow("gps").title}
+            subtitle={addWayFileRow("gps").subtitle}
+            disabled={busy || routesFull}
             onPress={() => runAfterSheet(pickFile)}
           />
           {busy ? <ActivityIndicator color={theme.accent} /> : null}
@@ -584,16 +590,22 @@ export function AddWaySheet({
                   disabled={busy || done !== undefined}
                   onPress={() =>
                     fill(
-                      "route",
-                      route.name,
                       forTrip
-                        ? tripRouteWay(route)
-                        : async (id) => {
-                            await updateRouteLocal(route.id, { placeId: id });
-                            return ADD_WAY.copy.routeDone;
+                        ? {
+                            label: route.name,
+                            write: tripRouteWay(route),
+                            copy,
+                            routeId: route.id,
+                          }
+                        : {
+                            label: route.name,
+                            routeId: route.id,
+                            routeCount: 1,
+                            write: async (id) => {
+                              await updateRouteLocal(route.id, { placeId: id });
+                              return ADD_WAY.copy.routeDone;
+                            },
                           },
-                      undefined,
-                      copy,
                     )
                   }
                 />
@@ -621,10 +633,7 @@ export function AddWaySheet({
                 filename: original.filename,
                 sizeBytes: row.sizeBytes,
               };
-              const done = doneWords(
-                placeId !== null && row.linkedPlaceId === placeId,
-                () => copy ?? null,
-              );
+              const done = doneWords(false, () => copy ?? null);
               return (
                 <Row
                   key={row.id}
@@ -632,23 +641,18 @@ export function AddWaySheet({
                   hue={done ? theme.accent : row.color}
                   title={row.name}
                   subtitle={done}
-                  disabled={busy || done !== undefined}
+                  disabled={busy || routesFull || done !== undefined}
                   onPress={() =>
-                    fill(
-                      "import",
-                      row.name,
-                      forTrip
-                        ? tripImportWay(row)!
-                        : async (id, replaces) => {
-                            await vectorImportActions(row).attachToPlace!(
-                              id,
-                              replaces,
-                            );
-                            return ADD_WAY.copy.linkedDone;
-                          },
-                      undefined,
-                      copy,
-                    )
+                    forTrip
+                      ? fill({
+                          label: row.name,
+                          write: tripImportWay(row)!,
+                          copy,
+                        })
+                      : fillRoutes(
+                          row.name,
+                          vectorImportActions(row).placeRoutes!,
+                        )
                   }
                 />
               );
@@ -677,11 +681,7 @@ export function AddWaySheet({
                 );
                 const file = unbacked.get(track.id);
                 const done =
-                  doneWords(
-                    placeId !== null &&
-                      fileById.get(track.mediaId ?? "")?.linkedId === placeId,
-                    () => copy,
-                  ) ??
+                  doneWords(false, () => copy) ??
                   (file && doneWords(false, () => file));
                 return (
                   <Row
@@ -692,22 +692,16 @@ export function AddWaySheet({
                     subtitle={done ?? trackSummary(track)}
                     disabled={busy || done !== undefined}
                     onPress={() =>
-                      fill(
-                        "track",
-                        track.name,
-                        forTrip
-                          ? tripRecordingWay(track)
-                          : async (id, replaces) => {
-                              await trackActions(track).attachToPlace!(
-                                id,
-                                replaces,
-                              );
-                              return ADD_WAY.copy.linkedDone;
-                            },
-                        undefined,
-                        copy,
-                        forTrip ? undefined : trackActions(track).prepareAttach,
-                      )
+                      forTrip
+                        ? fill({
+                            label: track.name,
+                            write: tripRecordingWay(track),
+                            copy,
+                          })
+                        : fillRoutes(
+                            track.name,
+                            trackActions(track).placeRoutes!,
+                          )
                     }
                   />
                 );
@@ -717,10 +711,7 @@ export function AddWaySheet({
                   <SectionHeader title={t`From your other devices`} />
                   {otherDeviceTracks.map((file) => {
                     const copy = recordingCopy(file.id);
-                    const done = doneWords(
-                      placeId !== null && file.linkedId === placeId,
-                      () => copy,
-                    );
+                    const done = doneWords(false, () => copy);
                     return (
                       <Row
                         key={file.id}
@@ -738,16 +729,9 @@ export function AddWaySheet({
                         disabled={busy || done !== undefined}
                         onPress={() => {
                           if (!forTrip) {
-                            fill(
-                              "track",
+                            fillRoutes(
                               mediaDisplayName(file),
-                              async (id, replaces) => {
-                                await remoteTrackActions(file).attachToPlace!(
-                                  id,
-                                  replaces,
-                                );
-                                return ADD_WAY.copy.linkedDone;
-                              },
+                              remoteTrackActions(file).placeRoutes!,
                             );
                             return;
                           }
@@ -757,13 +741,7 @@ export function AddWaySheet({
                               title: mediaDisplayName(file),
                             }),
                           );
-                          fill(
-                            "track",
-                            way.label,
-                            way.write,
-                            undefined,
-                            way.copy,
-                          );
+                          fill(way);
                         }}
                       />
                     );

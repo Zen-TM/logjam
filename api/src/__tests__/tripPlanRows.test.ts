@@ -114,19 +114,16 @@ describe("the one-owner CHECK", () => {
 describe("plan rows stay out of every owner-scoped list", () => {
   // Mutation: add `OR: [{ planId: { not: null } }]` to any of these lists'
   // where clauses.
-  it.each([
-    "/places",
-    "/places/shared",
-    "/places/tracks",
-    "/routes",
-    "/media/standalone",
-  ])("GET %s", async (path) => {
-    for (const sub of EVERYONE) {
-      const res = await request(API_URL).get(path).set(as(sub));
-      expect(res.status).toBe(200);
-      expectNoPlanRows(res.body);
-    }
-  });
+  it.each(["/places", "/places/shared", "/routes", "/media/standalone"])(
+    "GET %s",
+    async (path) => {
+      for (const sub of EVERYONE) {
+        const res = await request(API_URL).get(path).set(as(sub));
+        expect(res.status).toBe(200);
+        expectNoPlanRows(res.body);
+      }
+    },
+  );
 
   // Mutation: drop the null-owner filter in POST /media/download-urls.
   it("POST /media/download-urls, even for a file on a place shared with the caller", async () => {

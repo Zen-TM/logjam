@@ -1,22 +1,21 @@
-// "Add a way": every way of filling ONE place's single route slot, from a
-// place's Route section, on its page and in its edit dialog. Logjam GPS's
+// "Add a way": every way of adding one to ONE place, from a place's Routes
+// section, on its page and in its edit dialog. Logjam GPS's
 // `AddWaySheet` is the same panel; its words are `ADD_WAY`'s.
 //
 //   a route you drew      → the Route row is linked (Route.placeId)
 //   draw on the map       → the map's pen; the save writes the link
-//   a recorded track      → the stored recording is linked as the place's way
-//   an imported file      → the stored import is linked as the place's way
-//   a route file          → parsed, then uploaded onto the place
+//   a recorded track      → routes made from its file
+//   an imported file      → routes made from it
+//   a route file          → parsed here, routes made from it; never uploaded
 //
 // Each list is a sub-view of this dialog, never a second dialog; the way out
-// undoes one layer. A new way may displace the incumbent, and the confirm
-// comes at the moment of the write, after a file has been chosen, so backing
-// out of the picker agrees to nothing.
+// undoes one layer.
 //
 // PRIVACY: nothing here logs a filename, a place name or a coordinate.
 import { useRef, useState } from "react";
 import {
   ADD_WAY,
+  MAX_ROUTES_PER_PLACE,
   IMPORT_TO_PLACE_PROMISE,
   addWayFileRow,
   addWayImportSubtitle,
@@ -24,26 +23,18 @@ import {
   addWayNoTracks,
   formatDistanceM,
   mediaDisplayName,
+  readRouteFile,
   routeLengthM,
-  routeSlotDisplaceConfirm,
-  type MediaItem,
+  routesAdded,
   type StandaloneFile,
   MEDIA_SIZE_CAPS,
   wayFailureMessage,
-  WayRemovalError,
   importFailureMessage,
   IMPORT_SENTENCES,
   ROUTE_FILE_ACCEPT,
-  type WaySource,
   t,
 } from "@logjam/shared";
-import {
-  linkMediaToPlace,
-  updateRoute,
-  uploadMedia,
-  useStandaloneFiles,
-  type TRoute,
-} from "../../placeUtils";
+import { updateRoute, useStandaloneFiles, type TRoute } from "../../placeUtils";
 import {
   Button,
   Dialog,
@@ -54,15 +45,9 @@ import {
   SearchField,
 } from "../../ui";
 import { useToast } from "../feedback/ToastProvider";
-import { useConfirm } from "../sidebar/panels/useConfirm";
-import { readRouteUpload } from "../media/mediaFiles";
 import { afterPaint } from "../sidebar/panels/wayImport";
-import {
-  attachableFiles,
-  ownAttachableRoutes,
-  fillWaySlot,
-  slotIncumbent,
-} from "./addWayModel";
+import { addFileRoutes, ownAttachableRoutes } from "./addWayModel";
+import { fetchMediaFile, tripFiles } from "./tripWayModel";
 import classes from "./AddWayDialog.module.css";
 
 /** A recording knows its length; an import only sometimes. */
@@ -75,26 +60,22 @@ type Mode = "sources" | "routes" | "tracks" | "imports";
 export default function AddWayDialog({
   open,
   placeId,
-  placeName,
   routes,
   currentUserId,
-  media,
   onClose,
   onFilled,
   onDrawRoute,
   drawBlockedReason,
   resolvePlaceId,
+  onRouteCreated,
 }: {
   open: boolean;
   placeId: string;
-  placeName: string;
   /** Every drawn route the user can see; only their own are offered. */
   routes: TRoute[];
   currentUserId: string | null;
-  /** This place's attachments: half of what can be filling the slot. */
-  media: MediaItem[];
   onClose: () => void;
-  /** The slot changed: the page refetches its routes and media. */
+  /** Routes changed: the page refetches them. */
   onFilled: () => void;
   /** Hand over to the map's pen; the save links the route to this place. */
   onDrawRoute: () => void;
@@ -103,9 +84,10 @@ export default function AddWayDialog({
   /** A place still being added: makes it at the first write, so opening and
    *  closing this creates nothing. `placeId` is "" until then. */
   resolvePlaceId?: () => Promise<string>;
+  /** Each route made from a file, for a draft's Discard. */
+  onRouteCreated?: (routeId: string) => void;
 }) {
   const toast = useToast();
-  const confirm = useConfirm();
   const fileInput = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<Mode>("sources");
   const [query, setQuery] = useState("");
@@ -115,7 +97,9 @@ export default function AddWayDialog({
   // Fetched only while the dialog is open: most visits to a place never add one.
   const { files, loaded, error: loadError } = useStandaloneFiles(open);
 
-  const incumbent = slotIncumbent(placeId, routes, media);
+  const held = routes.filter((route) => route.placeId === placeId).length;
+  const routesFull = held >= MAX_ROUTES_PER_PLACE;
+  const drawBlocked = routesFull ? ADD_WAY.copy.routesFull : drawBlockedReason;
 
   const target = async () =>
     resolvePlaceId ? await resolvePlaceId() : placeId;
@@ -127,42 +111,40 @@ export default function AddWayDialog({
     onClose();
   };
 
-  /** Confirm what the displacement costs, write, say what happened. */
-  const fill = (
-    source: WaySource,
-    write: (replaces?: string) => Promise<unknown>,
-    done: string,
-  ) => {
-    const go = async () => {
+  /** Write, then say what happened. */
+  const fill = (write: () => Promise<string>) => {
+    void (async () => {
       setBusy(true);
       setError(null);
       try {
-        await fillWaySlot({ incumbent, source, write });
-        toast.done(done);
+        toast.done(await write());
         onFilled();
         close();
       } catch (err) {
         console.error(err);
-        // The slot may have changed before the failure.
+        // Something may have been written before the failure.
         onFilled();
-        if (err instanceof WayRemovalError) {
-          // The new way is in; only the old one stayed. Nothing left to retry
-          // here, so leave the dialog and say so.
-          toast.error(ADD_WAY.copy.removalFailed);
-          close();
-        } else {
-          setError(wayFailureMessage(err));
-        }
+        setError(wayFailureMessage(err));
       } finally {
         setBusy(false);
       }
-    };
-    const copy = routeSlotDisplaceConfirm("web", placeName, incumbent);
-    if (copy) confirm.ask({ copy, run: go });
-    else void go();
+    })();
   };
 
-  // Checked before the confirm and before anything is written.
+  /** Routes from a file's text, which is all of it that is used. */
+  const addFrom = async (fileName: string, text: string, name: string) =>
+    routesAdded(
+      await addFileRoutes({
+        fileName,
+        text,
+        name,
+        held,
+        target,
+        onCreated: onRouteCreated,
+      }),
+    );
+
+  // Checked before anything is written.
   const pickFile = async (picked: File | undefined) => {
     if (!picked) return;
     setError(null);
@@ -172,11 +154,13 @@ export default function AddWayDialog({
     }
     setBusy(true);
     setReading(true);
-    let upload;
+    let text;
+    let fileName;
     try {
       // Parsing blocks the page: let the progress bar draw first.
       await afterPaint();
-      upload = await readRouteUpload(picked);
+      text = await picked.text();
+      fileName = readRouteFile(picked.name, text).fileName;
     } catch (err) {
       setError(importFailureMessage(err, ADD_WAY.copy.failed));
       return;
@@ -184,26 +168,13 @@ export default function AddWayDialog({
       setBusy(false);
       setReading(false);
     }
-    const { file, mediaType } = upload;
-    fill(
-      "file",
-      async (replaces) =>
-        uploadMedia({
-          linkedType: "place",
-          linkedId: await target(),
-          file,
-          mediaType,
-          thumbnail: null,
-          replaces,
-        }),
-      ADD_WAY.copy.fileDone,
-    );
+    fill(() => addFrom(fileName, text, picked.name.replace(/\.[^.]+$/, "")));
   };
 
   const fileRow = addWayFileRow("web");
   const drawn = ownAttachableRoutes(routes, currentUserId, placeId, query);
-  const recordings = attachableFiles(files, "track", placeId);
-  const imports = attachableFiles(files, "import", placeId);
+  const recordings = tripFiles(files, "track");
+  const imports = tripFiles(files, "import");
 
   const title =
     mode === "routes"
@@ -230,46 +201,35 @@ export default function AddWayDialog({
         {source === "track" ? addWayNoTracks("web") : addWayNoImports("web")}
       </p>
     ) : (
-      list.map((file) => {
-        const here = file.linkedPlaceId === placeId;
-        return (
-          <Row
-            key={file.id}
-            leading={
-              <IconTile
-                icon={
-                  here
-                    ? "success"
-                    : source === "track"
-                      ? "track"
-                      : "importedFile"
-                }
-                hue={`var(--hue-${source})`}
-              />
-            }
-            title={mediaDisplayName(file)}
-            subtitle={
-              here
-                ? ADD_WAY.copy.alreadyHere
-                : metersOf(file) !== undefined
-                  ? formatDistanceM(metersOf(file)!)
-                  : undefined
-            }
-            disabled={busy}
-            onOpen={
-              here
-                ? undefined
-                : () =>
-                    fill(
-                      source,
-                      async (replaces) =>
-                        linkMediaToPlace(file.id, await target(), replaces),
-                      ADD_WAY.copy.linkedDone,
-                    )
-            }
-          />
-        );
-      })
+      list.map((file) => (
+        <Row
+          key={file.id}
+          leading={
+            <IconTile
+              icon={source === "track" ? "track" : "importedFile"}
+              hue={`var(--hue-${source})`}
+            />
+          }
+          title={mediaDisplayName(file)}
+          subtitle={
+            metersOf(file) !== undefined
+              ? formatDistanceM(metersOf(file)!)
+              : undefined
+          }
+          disabled={busy || routesFull}
+          disabledReason={routesFull ? ADD_WAY.copy.routesFull : undefined}
+          onOpen={() =>
+            fill(async () => {
+              const stored = await fetchMediaFile(file.id, file.filename);
+              return addFrom(
+                file.filename,
+                await stored.text(),
+                mediaDisplayName(file),
+              );
+            })
+          }
+        />
+      ))
     );
 
   return (
@@ -306,15 +266,18 @@ export default function AddWayDialog({
                 leading={<IconTile icon="route" hue="var(--hue-route)" />}
                 title={ADD_WAY.copy.routeTitle}
                 subtitle={ADD_WAY.copy.routeSubtitle}
-                disabled={busy}
+                disabled={busy || routesFull}
+                disabledReason={
+                  routesFull ? ADD_WAY.copy.routesFull : undefined
+                }
                 onOpen={() => setMode("routes")}
               />
               <Row
                 leading={<IconTile icon="draw" hue="var(--hue-route)" />}
                 title={ADD_WAY.copy.drawTitle}
                 subtitle={ADD_WAY.copy.drawSubtitle}
-                disabled={busy || drawBlockedReason !== undefined}
-                disabledReason={drawBlockedReason}
+                disabled={busy || drawBlocked !== undefined}
+                disabledReason={drawBlocked}
                 onOpen={() => {
                   close();
                   onDrawRoute();
@@ -394,14 +357,12 @@ export default function AddWayDialog({
                         here
                           ? undefined
                           : () =>
-                              fill(
-                                "route",
-                                async () =>
-                                  updateRoute(route.id, {
-                                    placeId: await target(),
-                                  }),
-                                ADD_WAY.copy.routeDone,
-                              )
+                              fill(async () => {
+                                await updateRoute(route.id, {
+                                  placeId: await target(),
+                                });
+                                return ADD_WAY.copy.routeDone;
+                              })
                       }
                     />
                   );
@@ -425,7 +386,6 @@ export default function AddWayDialog({
           )}
         </div>
       </Dialog>
-      {confirm.dialog}
     </>
   );
 }

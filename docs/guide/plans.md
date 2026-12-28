@@ -39,7 +39,7 @@ In **Map**, press **Add a place, way or file**. You can copy in your own places 
 
 Everyone in the plan, including people who join later, can see these and save their own copies. Keep that in mind before adding a spot you haven't told anyone about, especially a friend's.
 
-- A copied place brings its notes, attributes, sources, route, photos and files. Your trips don't come.
+- A copied place brings its notes, attributes, sources, routes, photos and videos. Your trips don't come.
 - Files count against your storage, including a place's photos.
 - To correct a position, edit the place in the plan and pick it on the map again.
 - Check a place's **Sources** on its page, or add links when you edit it.
