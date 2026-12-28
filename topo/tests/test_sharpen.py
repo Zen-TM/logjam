@@ -509,6 +509,8 @@ class TestCaptureMonth(unittest.TestCase):
         ]
         self.assertEqual(sharpen_module.capture_month(names), "202107")
         self.assertIsNone(sharpen_module.capture_month(names[2:]))
+        names.append("/z/Picton_202412_LID1_AHD_1m_1km_56_2786220.tif")
+        self.assertEqual(sharpen_module.capture_month(names), "202412")
 
 
 class TestGround(unittest.TestCase):

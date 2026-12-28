@@ -303,11 +303,15 @@ def extraction_month(zip_path: str) -> Optional[str]:
     return max(dated).strftime("%B %Y") if dated else None
 
 
+# "Katoomba201804-LID2-…", and from 2023 "Picton_202412_LID1_…".
+_CAPTURE_MONTH_RE = re.compile(r"(\d{6})[-_]LID\d")
+
+
 def capture_month(paths) -> Optional[str]:
     """The newest capture month, "YYYYMM", that ELVIS's file names say, or None
     where none does. Public LiDAR blocks captured later rank above the area
     (`withLidarBlocks` in shared/src/lidarBlocks.ts)."""
-    found = (pipeline._ELVIS_CAPTURE_DATE_RE.search(os.path.basename(p)) for p in paths)
+    found = (_CAPTURE_MONTH_RE.search(os.path.basename(p)) for p in paths)
     return max((m.group(1) for m in found if m), default=None)
 
 
