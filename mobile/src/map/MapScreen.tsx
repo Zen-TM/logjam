@@ -5119,7 +5119,8 @@ export function MapScreen({
                 return hidden;
               }),
           })),
-        ...(placePointCount > 0
+        // Shown while off too: a plan's places may be all that have points.
+        ...(placePointCount > 0 || !showPlacePoints
           ? [
               {
                 key: "place-points",

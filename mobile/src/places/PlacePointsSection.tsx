@@ -5,7 +5,7 @@
 //
 // PRIVACY: names, notes and positions are as sensitive as the place's own.
 // Nothing here logs one.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import * as Crypto from "expo-crypto";
 import * as Location from "expo-location";
 import { Text } from "react-native";
@@ -91,14 +91,24 @@ export function PlacePointsSection({
   const [error, setError] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
   const [fixHint, setFixHint] = useState<string | undefined>(undefined);
+  /** Which fix request may still fill the form: a later form, or a typed or
+   *  picked position, has moved on. */
+  const fixRequest = useRef(0);
+
+  function dropFix() {
+    fixRequest.current += 1;
+    setFinding(false);
+    setFixHint(undefined);
+    setError(null);
+  }
 
   const chosenIndex = points.findIndex((point) => point.id === chosenId);
   const chosen = points[chosenIndex] ?? null;
   const reference = pointBox(place.longitude, place.latitude);
 
   const mapPick = useMapPick((picked) => {
+    dropFix();
     setPosition(positionText(picked.latitude, picked.longitude));
-    setFixHint(undefined);
   });
 
   /** Writes what `next` makes of the freshest list. Why not, or null. */
@@ -134,8 +144,7 @@ export function PlacePointsSection({
     setPosition(start.position);
     setNote(start.note);
     setAsked(false);
-    setError(null);
-    setFixHint(undefined);
+    dropFix();
     setChosenId(null);
     setForm({ id: point?.id ?? Crypto.randomUUID(), isNew: !point });
   }
@@ -163,10 +172,13 @@ export function PlacePointsSection({
   async function fillMyPosition() {
     setError(null);
     setFinding(true);
+    const request = ++fixRequest.current;
+    const stale = () => request !== fixRequest.current;
     try {
       // Checked, never requested: a permission window can't be raised over an
       // open sheet (mobile/DESIGN.md §4). The map asks when it first opens.
       const { status } = await Location.getForegroundPermissionsAsync();
+      if (stale()) return;
       if (status !== "granted") {
         setError(copy.noPermission);
         return;
@@ -182,6 +194,7 @@ export function PlacePointsSection({
             setTimeout(() => resolve(null), FIX_WAIT_MS),
           ),
         ]));
+      if (stale()) return;
       if (!fix) {
         setError(copy.noFix);
         return;
@@ -193,9 +206,9 @@ export function PlacePointsSection({
       );
     } catch (err) {
       console.error(err);
-      setError(copy.noFix);
+      if (!stale()) setError(copy.noFix);
     } finally {
-      setFinding(false);
+      if (!stale()) setFinding(false);
     }
   }
 
@@ -221,12 +234,13 @@ export function PlacePointsSection({
     setAsked(true);
     setError(null);
     const read = readPosition(position, reference);
+    // Said under the field it is about (shared/DESIGN.md §11).
+    if (!name.trim() || "error" in read) return;
     const point = {
       id: form.id,
       name,
-      // An unreadable position is refused by the list's own check.
-      latitude: "error" in read ? Number.NaN : read.latitude,
-      longitude: "error" in read ? Number.NaN : read.longitude,
+      latitude: read.latitude,
+      longitude: read.longitude,
       note,
     };
     const refused = await write((list) => withPoint(list, point));
@@ -299,7 +313,10 @@ export function PlacePointsSection({
       <BottomSheet
         visible={form !== null && !mapPick.away}
         discard={dirty ? abandonConfirm("point", form?.isNew ?? false) : null}
-        onClose={() => setForm(null)}
+        onClose={() => {
+          dropFix();
+          setForm(null);
+        }}
         title={form?.isNew ? copy.addTitle : copy.editTitle}
         footer={
           <FormStack>
@@ -317,15 +334,21 @@ export function PlacePointsSection({
             label={copy.name}
             hint={copy.nameHint}
             value={name}
-            onChangeText={setName}
+            onChangeText={(next) => {
+              setName(next);
+              setError(null);
+            }}
+            error={
+              asked && !name.trim() ? PLACE_FORM.copy.nameMissing : undefined
+            }
             maxLength={PLACE_POINT_NAME_MAX}
             autoCapitalize="sentences"
           />
           <PositionField
             value={position}
             onChangeText={(next) => {
+              dropFix();
               setPosition(next);
-              setFixHint(undefined);
             }}
             reference={reference}
             showError={asked}

@@ -640,11 +640,15 @@ function PlaceChoice({
           icon={place.id === target?.id ? "done" : "place"}
           hue={theme.accent}
           title={place.name}
+          selected={place.id === target?.id}
           disabled={disabled}
           onPress={() => onPick(place.id)}
         />
       ))}
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+      {visible.length === 0 ? (
+        <Text style={styles.hint}>{t`No place of yours matches that.`}</Text>
+      ) : null}
     </>
   );
 }

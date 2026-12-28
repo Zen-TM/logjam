@@ -38,8 +38,12 @@ vi.mock("expo-crypto", () => ({
     }),
 }));
 
+// What `syncIssues` would reach the network through.
+vi.mock("./syncEngine", () => ({ requestSync: () => {} }));
+vi.mock("./deltaPull", () => ({ loadOutboxEntries: () => [] }));
 const { createPlaceLocal, updatePlaceLocal } = await import("./outbox");
 const { getMirrorPlace, upsertPlace } = await import("./mirrorStore");
+const { recreateFromDeadRemote } = await import("./syncIssues");
 
 const TYPE = "b0000000-0000-4000-8000-000000000001";
 
@@ -103,5 +107,23 @@ describe("a place's points", () => {
     await updatePlaceLocal(id, { points: [] });
     expect((await getMirrorPlace(id))?.points).toEqual([]);
     expect(JSON.parse(ops()[0].fields_json).points).toEqual([]);
+  });
+
+  // Mutation: drop `points` from the recreate draft in `recreateFromDeadRemote`.
+  it("comes back with a place recreated from a dead remote", async () => {
+    const id = await createPlaceLocal({
+      name: "n",
+      latitude: -33.5,
+      longitude: 150.4,
+      placeTypeId: TYPE,
+      points: [point],
+    });
+    sqlite.exec("UPDATE outbox SET state = 'deadRemote'");
+    const [parked] = sqlite.prepare("SELECT seq FROM outbox").all() as {
+      seq: number;
+    }[];
+    const next = await recreateFromDeadRemote(parked.seq);
+    expect(next).not.toBe(id);
+    expect((await getMirrorPlace(next ?? ""))?.points).toEqual([point]);
   });
 });

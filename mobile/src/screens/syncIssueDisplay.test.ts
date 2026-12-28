@@ -84,6 +84,15 @@ describe("previewValue", () => {
     ).toBe("Abseil 1, Exit");
   });
 
+  // Mutation: let `readableValue` map the list with `String`.
+  it("names them in the sentences too", () => {
+    expect(
+      readableValue("points", [
+        { id: "a", name: "Abseil 1", latitude: -33.7, longitude: 150.3 },
+      ]),
+    ).toBe("Abseil 1");
+  });
+
   it("renders the values it is allowed to", () => {
     expect(previewValue("name", "Butterbox")).toBe("Butterbox");
     expect(previewValue("hours", 6)).toBe("6");

@@ -694,6 +694,7 @@ export function hasEarlierVersion(entry: ShelfEntry): boolean {
  */
 export function readableValue(field: string, value: unknown): string {
   if (UNRENDERABLE_FIELDS.has(field)) return "(hidden)";
+  if (field === "points") return previewValue(field, value);
   if (Array.isArray(value)) return value.map((v) => String(v)).join(", ");
   if (value && typeof value === "object") {
     return Object.entries(value as Record<string, unknown>)

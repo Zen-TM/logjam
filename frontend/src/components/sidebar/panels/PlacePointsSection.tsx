@@ -170,7 +170,10 @@ export default function PlacePointsSection({
         <p className={classes.muted}>{copy.empty}</p>
       ) : (
         <div ref={listRef}>
-          <RowList className={classes.section} arrowsOnly={!editing}>
+          <RowList
+            className={classes.section}
+            keys={editing ? "all" : onShow ? "arrows" : "none"}
+          >
             {points.map((point, index) => (
               <Row
                 key={point.id}

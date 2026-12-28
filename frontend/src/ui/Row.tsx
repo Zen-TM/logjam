@@ -130,26 +130,28 @@ const InRowList = createContext(false);
 export function RowList({
   children,
   className,
-  arrowsOnly = false,
+  keys = "all",
 }: {
   children: ReactNode;
   className?: string;
-  /** Rows with nothing to tick and no actions, so the hint names no keys for
-   *  them. */
-  arrowsOnly?: boolean;
+  /** What the rows answer to, for the hint: "arrows" with nothing to tick and
+   *  no actions, "none" for rows that don't open. */
+  keys?: "all" | "arrows" | "none";
 }) {
   const hintId = useId();
   return (
     <>
-      <span id={hintId} className="visually-hidden">
-        {arrowsOnly
-          ? t`Arrow keys move between rows.`
-          : t`Arrow keys move between rows, Space selects, Shift+F10 opens actions.`}
-      </span>
+      {keys !== "none" && (
+        <span id={hintId} className="visually-hidden">
+          {keys === "arrows"
+            ? t`Arrow keys move between rows.`
+            : t`Arrow keys move between rows, Space selects, Shift+F10 opens actions.`}
+        </span>
+      )}
       <div
         role="list"
         data-list=""
-        aria-describedby={hintId}
+        aria-describedby={keys === "none" ? undefined : hintId}
         className={[classes.rowList, className].filter(Boolean).join(" ")}
       >
         <InRowList.Provider value>{children}</InRowList.Provider>

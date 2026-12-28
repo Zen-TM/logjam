@@ -11,6 +11,7 @@ import {
   asFieldValues,
   SYSTEM_PLACE_TYPE_IDS,
   collectDirtyFields,
+  comparable,
   type SyncPushEntity,
   type SyncPushOp,
   type PlacePoint,
@@ -278,10 +279,9 @@ async function liveFieldValue(
     : undefined;
 }
 
+// `comparable`: the server's jsonb hands a list's keys back in its own order.
 function sameValue(a: unknown, b: unknown): boolean {
-  const flat = (value: unknown) =>
-    JSON.stringify(typeof value === "string" ? value.trim() : (value ?? null));
-  return flat(a) === flat(b);
+  return comparable(a) === comparable(b);
 }
 
 /** Two values worth joining: both real text, and not already the same text. */
