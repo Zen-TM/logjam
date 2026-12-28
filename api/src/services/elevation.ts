@@ -16,9 +16,10 @@
 // the tile I/O it is handed.
 //
 // A sharpened area the caller may read (`visibleSharpenedAreas`) is one more
-// source, finest of all, read from the job's private archive in S3 by range on
-// the API's own role (ADR 0040). Public LiDAR blocks (shared/src/lidarBlocks.ts)
-// are archives on the CDN, listed by one index (`routedAreas`).
+// source, read from the job's private archive in S3 by range on the API's own
+// role (ADR 0040). Public LiDAR blocks (shared/src/lidarBlocks.ts) are
+// archives on the CDN, listed by one index (`routedAreas`), and are ranked
+// with the areas, a newer block above an older area (`withLidarBlocks`).
 //
 // PRIVACY: positions passed in are precise wilderness coordinates. Nothing
 // here logs a coordinate, a tile URL, a tile index or an archive key — an

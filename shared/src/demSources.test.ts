@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  blocksAtLineDetail,
   CLIMB_SOURCES,
   climbRank,
   DEM_SOURCES,
@@ -559,6 +560,49 @@ describe("sampleDem", () => {
   const fine = source("fine", 1000, 1, [0, 100]);
   // 10 m higher everywhere: tree canopy against bare earth.
   const coarse = source("coarse", 1010, 1, null);
+
+  // Mutation: compare ranks alone in `sampleDem`, and the real step at a
+  // block edge is replaced by the coarser source's flat one.
+  it("counts the step where one public block meets the next", async () => {
+    const block = (s: ReturnType<typeof source>) => ({
+      ...s,
+      id: `lidar-${s.id}`,
+      archivePath: `${s.id}.pmtiles`,
+    });
+    const dem = await sampleDem([at(99), at(103)], reader, [
+      block(source("west", 1000, 0, [0, 100])),
+      block(source("east", 1005, 0, [101, 200])),
+      source("under", 500, 0, null),
+    ]);
+    expect(dem.levelled).toEqual([1000, 1005]);
+  });
+
+  // Mutation: drop the size check in `blocksAtLineDetail`, or lower every
+  // source rather than the blocks.
+  it("reads blocks at z15 only past the tile limit", () => {
+    const block = {
+      ...source("b", 0, 0, null),
+      id: "lidar-b",
+      sampleZoom: 17,
+      archivePath: "b.pmtiles",
+    };
+    const area = {
+      ...source("a", 0, 0, null),
+      id: "lidar-a",
+      sampleZoom: 17,
+    };
+    // Two z17 tiles.
+    const line = [
+      { lon: 150.3, lat: -33.7, distanceM: 0 },
+      { lon: 150.31, lat: -33.7, distanceM: 900 },
+    ];
+    const zooms = (maxTiles: number) =>
+      blocksAtLineDetail([block, area, coarse], line, maxTiles).map(
+        (s) => s.sampleZoom,
+      );
+    expect(zooms(2)).toEqual([17, 17, ZOOM]);
+    expect(zooms(1)).toEqual([15, 17, ZOOM]);
+  });
 
   it("gives every position the finest source that has it", async () => {
     const dem = await sampleDem([at(98), at(99), at(100)], reader, [

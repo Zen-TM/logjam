@@ -8,9 +8,9 @@
 // the nearest pixel) and the heights drift from the API's by metres.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { sampleElevations } from "./demLookup";
+import { clearOfflineDemCache, sampleElevations, slopeAt } from "./demLookup";
 import { clearDemTileCache } from "./demTileCache";
 
 const FIXTURES = join(__dirname, "../../../shared/src/__fixtures__");
@@ -28,6 +28,18 @@ const tile_data = new Uint8Array(
 /** Saved clips of archive sources; empty unless a test fills it. */
 const savedClips = vi.hoisted(() => [] as object[]);
 const savedAreas = vi.hoisted(() => [] as object[]);
+/** The zoom of every archive read, by source id; the real read still runs. */
+const archiveReads = vi.hoisted(() => [] as [string, number][]);
+vi.mock("@logjam/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@logjam/shared")>();
+  return {
+    ...actual,
+    readDemArchive: (...args: Parameters<typeof actual.readDemArchive>) => {
+      archiveReads.push([args[1].id, args[1].sampleZoom]);
+      return actual.readDemArchive(...args);
+    },
+  };
+});
 vi.mock("./sharpenedAreaStore", () => ({
   savedSharpenedAreas: async () => savedAreas,
 }));
@@ -170,11 +182,112 @@ it("asks for the public blocks only when the network is allowed", async () => {
   vi.unstubAllGlobals();
 });
 
+/** The made-up index's blocks held, and every other request given `answer`. */
+async function withBlocks(answer: () => Promise<Response>) {
+  const { refreshLidarBlocks, resetLidarFeed } = await import(
+    "../map/lidarFeed"
+  );
+  resetLidarFeed();
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("index.json"))
+      return new Response(
+        readFileSync(join(FIXTURES, "lidar-index.json"), "utf8"),
+      );
+    asked.push(url);
+    return answer();
+  });
+  await refreshLidarBlocks();
+  clearOfflineDemCache();
+  archiveReads.length = 0;
+  return asked;
+}
+const HERE = { lon: 150.3105, lat: -33.7005, distanceM: 0 };
+const NSW_CLIP = {
+  id: "nsw-clip",
+  kind: "dem-region",
+  logicalKey: "nsw-5m",
+  format: "pmtiles",
+  path: join(FIXTURES, "nsw-5m-z15-katoomba.pmtiles"),
+};
+const notThere = async () => new Response("", { status: 404 });
+
+describe("with the public blocks held", () => {
+  afterEach(() => {
+    savedClips.length = 0;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  // Mutation: leave the saved sources out from above the blocks in
+  // `sourcesFor`, and a block is asked for before the clip on the phone.
+  it("answers from a saved 5 m clip without asking for a block", async () => {
+    savedClips.push(NSW_CLIP);
+    const asked = await withBlocks(notThere);
+    const dem = await sampleElevations([HERE], { allowNetwork: true });
+    expect(dem.sourceIds).toEqual(["nsw-5m"]);
+    expect(
+      await slopeAt(HERE.lon, HERE.lat, { allowNetwork: true }),
+    ).not.toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  // Mutation: read an archive over the network with no timeout.
+  it("gives up on a stalled block and reads the next source", async () => {
+    const asked = await withBlocks(() => new Promise<Response>(() => {}));
+    vi.useFakeTimers();
+    let done: Awaited<ReturnType<typeof sampleElevations>> | undefined;
+    void sampleElevations([HERE], { allowNetwork: true }).then(
+      (dem) => (done = dem),
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked[0]).toContain("/heights.pmtiles");
+    // Both archives stall; the fixture's saved worldwide tile is left.
+    expect(done?.sourceIds).toEqual(["terrarium"]);
+  });
+
+  // Mutation: have `lidarBlocks` wait for the first read of the index.
+  it("does not hold a lookup for an index that has not answered", async () => {
+    const { resetLidarFeed } = await import("../map/lidarFeed");
+    resetLidarFeed();
+    clearOfflineDemCache();
+    vi.stubGlobal("fetch", (url: string) =>
+      url.endsWith("index.json") ? new Promise<Response>(() => {}) : notThere(),
+    );
+    const dem = await sampleElevations([HERE], { allowNetwork: true });
+    expect(dem.sourceIds).toEqual(["terrarium"]);
+  });
+
+  // Mutation: leave `blocksAtLineDetail` out of `sourcesFor`, and a long line
+  // reads the block at its z17, a tile per sample.
+  it("reads the blocks at z15 along a long line, and at full depth at a point", async () => {
+    await withBlocks(notThere);
+    const zooms = () => [
+      ...new Set(
+        archiveReads
+          .filter(([id]) => id.startsWith("lidar-b-3758-2455"))
+          .map(([, zoom]) => zoom),
+      ),
+    ];
+    await sampleElevations([HERE], { allowNetwork: true });
+    expect(zooms()).toEqual([17]);
+    archiveReads.length = 0;
+    await sampleElevations(
+      Array.from({ length: 80 }, (_, i) => ({
+        lon: 150.29 + i * 0.0015,
+        lat: -33.7005,
+        distanceM: i * 90,
+      })),
+      { allowNetwork: true },
+    );
+    expect(zooms()).toEqual([15]);
+  });
+});
+
 // Mutation: clear only the tile cache on sign-out, and an archive opened on a
 // saved clip outlives the user, with the saved area's bounds in its header.
 it("drops every open archive when the offline cache is cleared", async () => {
   const { demArchive } = await import("@logjam/shared");
-  const { clearOfflineDemCache } = await import("./demLookup");
   const opened = demArchive("https://cdn.test/held.pmtiles");
   expect(demArchive("https://cdn.test/held.pmtiles")).toBe(opened);
   clearOfflineDemCache();
