@@ -156,6 +156,7 @@ const EXPECTED_PROPERTY_KEYS = [
   "notes",
   "sources",
   "fields",
+  "points",
 ];
 
 describe("buildPlaceExport — GeoJSON", () => {

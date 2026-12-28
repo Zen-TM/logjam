@@ -70,9 +70,21 @@ Photos can be JPEG, PNG or WebP up to 30 MB. Videos can be MP4, MOV or WebM up t
 
 Logjam strips location data out of photos before uploading them. Videos upload as they are, so they may still carry where they were filmed.
 
-## A route on a place
+## Routes on a place
 
-A place holds one route, such as the line down the canyon or the walk in. Under **Route**, press **Add a way**. You can pick or draw a route, use a recorded track or imported file, or upload a GPX, KML or GeoJSON file. Friends you share the place with can see it.
+A place can have several routes, such as a walk in and a long exit. Under **Routes**, press **Add a way**. You can pick or draw a route, use a recorded track or imported file, or upload a GPX, KML or GeoJSON file. Friends you share the place with can see them.
+
+Routes you pick or draw add up, to 20 on a place. A recorded track, imported file or uploaded file is different: a place holds one, and using **Add a way** after it replaces it. You're asked first.
+
+## Points on a place
+
+Points mark the spots you want to find again: an abseil, an exit, a carpark, a water drop. Each has a name, a position and, if you like, a note such as "25 m, tree on the left". For now you add them on Logjam Web.
+
+Under **Points**, press **Add a point**. Type its position, or press **Select on map** and click the spot. The **⋮** beside a point lets you edit it, move it up or down the list, or delete it. A place can have up to 50.
+
+On the map, points appear once you zoom in close, and the open place's points show at any zoom. They follow the **Places** switch and your filters. Click one to open its place. Search doesn't find points.
+
+Friends you share the place with can see its points, including ones you add later. So can everyone in a plan the place is added to.
 
 ## Linked places
 

@@ -109,6 +109,7 @@ import {
   t,
   NSW_STYLE,
   WAY_IMPORT,
+  wayFailureMessage,
   withLidarBlocks,
 } from "@logjam/shared";
 import {
@@ -931,7 +932,7 @@ export function MapScreen({
   // id only — the geometry comes from the mirror.
   editRoute?: { routeId: string; nonce: number } | null;
   // "Draw one on the map": arm the tool. From a place it carries that
-  // place's id and saves into its route slot; from the Saved tab's add sheet
+  // place's id and saves onto it; from the Saved tab's add sheet
   // `placeId` is null and the route belongs to nothing until the user links
   // it.
   drawRouteFor?: {
@@ -2314,7 +2315,7 @@ export function MapScreen({
             ...(draftColor ? { color: draftColor } : {}),
           });
         } else if (draftPlaceId) {
-          // Drawn INTO a place's route slot, which may have filled since the
+          // Drawn FOR a place, which may have gained a route file since the
           // pen was armed (from another device, or from the place screen).
           // The confirm and the swap order are routeSlot.ts's, exactly as they
           // are for the four sources that write immediately — this one just
@@ -2324,11 +2325,10 @@ export function MapScreen({
               places.data?.find((place) => place.id === draftPlaceId)?.name ??
               t`This place`,
             source: "draw",
-            occupant: routeSlotOccupant(
-              draftPlaceId,
-              routes.data ?? [],
-              placeTrackMedia ?? [],
-            ),
+            occupant: routeSlotOccupant(draftPlaceId, placeTrackMedia ?? []),
+            routesHeld: (routes.data ?? []).filter(
+              (route) => route.placeId === draftPlaceId,
+            ).length,
             write: () =>
               createRouteLocal({
                 name,
@@ -2357,7 +2357,7 @@ export function MapScreen({
         setDraftColor(null);
       } catch (err) {
         console.error(err);
-        notify(t`Couldn't save that route.`, "error");
+        notify(wayFailureMessage(err, t`Couldn't save that route.`), "error");
       } finally {
         setSavingRoute(false);
       }

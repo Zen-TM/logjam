@@ -1,13 +1,18 @@
 import { describe, it, expect, afterAll } from "vitest";
+import { randomUUID } from "crypto";
 import request from "supertest";
+import { MAX_ROUTES_PER_PLACE, SYSTEM_PLACE_TYPE_IDS } from "@logjam/shared";
+import { deltaCursor, tombstonesSince } from "./_tombstones";
 import {
   API_URL,
   ALICE_SUB,
+  BOB_ID,
   BOB_SUB,
   CAROL_SUB,
   SHARED_PLACE_ID,
   as,
 } from "./_actors";
+import prisma from "../services/prisma";
 
 // Route visibility boundary, from the RECIPIENT and STRANGER sides.
 //
@@ -170,33 +175,189 @@ describe("route visibility — linked to a shared place", () => {
   });
 });
 
-describe("one route per place — linking displaces, never destroys", () => {
-  it("displaces the incumbent to standalone and names it in the response", async () => {
-    const first = await createRoute(
-      ALICE_SUB,
-      "Original approach",
-      SHARED_PLACE_ID,
-    );
-    const second = await createRoute(ALICE_SUB, "Better approach");
-
-    const link = await request(API_URL)
-      .patch(`/routes/${second}`)
+describe("several routes per place", () => {
+  // Mutation: return only the first of a place's routes anywhere on the way to
+  // a sharee, tombstone only one on unlink, or drop the route touch on share.
+  it("a sharee gets all of them by delta and loses each on unlink", async () => {
+    const place = await request(API_URL)
+      .post("/places")
       .set(as(ALICE_SUB))
-      .send({ placeId: SHARED_PLACE_ID });
-    expect(link.status).toBe(200);
-    expect(link.body.placeId).toBe(SHARED_PLACE_ID);
-    // The UI needs the displaced name to say which route moved.
-    expect(link.body.displacedRoute).toEqual({
-      id: first,
-      name: "Original approach",
-    });
+      .send({
+        name: "Two routes",
+        latitude: -33.5,
+        longitude: 150.4,
+        placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
+      });
+    expect(place.status).toBe(201);
+    const placeId = place.body.id as string;
+    try {
+      const first = await createRoute(ALICE_SUB, "Walk in", placeId);
+      const second = await createRoute(ALICE_SUB, "Long exit", placeId);
+      // Backdated past the delta's overlap window, so only the share can bring
+      // them into Bob's next page.
+      await prisma.route.updateMany({
+        where: { placeId },
+        data: { updatedAt: new Date(Date.now() - 3_600_000) },
+      });
+      const before = await deltaCursor(BOB_SUB);
+      const share = await request(API_URL)
+        .post(`/places/${placeId}/share`)
+        .set(as(ALICE_SUB))
+        .send({ sharedWithUserId: BOB_ID });
+      expect(share.status).toBe(201);
 
-    // The incumbent SURVIVES, merely unlinked.
-    const incumbent = await request(API_URL)
-      .get(`/routes/${first}`)
-      .set(as(ALICE_SUB));
-    expect(incumbent.status).toBe(200);
-    expect(incumbent.body.placeId).toBeNull();
+      const delta = await request(API_URL)
+        .get("/sync/delta")
+        .query({ cursor: before })
+        .set(as(BOB_SUB))
+        .set({ "x-logjam-client": "mobile/0.1.0-test" });
+      const sent = (delta.body.changes.routes as { id: string }[]).map(
+        (r) => r.id,
+      );
+      expect(sent).toEqual(expect.arrayContaining([first, second]));
+
+      // Bob's copy of the place brings both, as his own.
+      const copy = await request(API_URL)
+        .post(`/places/${placeId}/copy`)
+        .set(as(BOB_SUB));
+      expect(copy.status).toBe(201);
+      const copyId = copy.body.id as string;
+      const mine = await request(API_URL).get("/routes").set(as(BOB_SUB));
+      const copied = (
+        mine.body as { id: string; name: string; placeId: string }[]
+      ).filter((r) => r.placeId === copyId);
+      expect(copied.map((r) => r.name).sort()).toEqual([
+        "Long exit",
+        "Walk in",
+      ]);
+      for (const r of copied) created.push({ id: r.id, sub: BOB_SUB });
+      await request(API_URL).delete(`/places/${copyId}`).set(as(BOB_SUB));
+
+      for (const gone of [first, second]) {
+        const cursor = await deltaCursor(BOB_SUB);
+        const unlink = await request(API_URL)
+          .patch(`/routes/${gone}`)
+          .set(as(ALICE_SUB))
+          .send({ placeId: null });
+        expect(unlink.status).toBe(200);
+        expect(await tombstonesSince(BOB_SUB, cursor)).toContainEqual({
+          type: "route",
+          id: gone,
+        });
+        expect(
+          (await request(API_URL).get(`/routes/${gone}`).set(as(BOB_SUB)))
+            .status,
+        ).toBe(404);
+      }
+    } finally {
+      await request(API_URL).delete(`/places/${placeId}`).set(as(ALICE_SUB));
+    }
+  });
+
+  // Mutation: drop the route touch in routes/bulkShare.ts, or tombstone only
+  // one of a place's routes in lib/bulkDelete.ts.
+  it("a bulk share sends them, and a bulk delete takes both back", async () => {
+    const place = await request(API_URL)
+      .post("/places")
+      .set(as(ALICE_SUB))
+      .send({
+        name: "Bulk two routes",
+        latitude: -33.5,
+        longitude: 150.4,
+        placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
+      });
+    expect(place.status).toBe(201);
+    const placeId = place.body.id as string;
+    try {
+      const ids = [
+        await createRoute(ALICE_SUB, "Walk in", placeId),
+        await createRoute(ALICE_SUB, "Long exit", placeId),
+      ];
+      await prisma.route.updateMany({
+        where: { placeId },
+        data: { updatedAt: new Date(Date.now() - 3_600_000) },
+      });
+      const before = await deltaCursor(BOB_SUB);
+      const share = await request(API_URL)
+        .post("/bulk-share")
+        .set(as(ALICE_SUB))
+        .send({
+          batchId: randomUUID(),
+          items: [{ entityType: "place", entityId: placeId }],
+          recipientIds: [BOB_ID],
+        });
+      expect(share.status).toBe(200);
+      const delta = await request(API_URL)
+        .get("/sync/delta")
+        .query({ cursor: before })
+        .set(as(BOB_SUB))
+        .set({ "x-logjam-client": "mobile/0.1.0-test" });
+      expect(
+        (delta.body.changes.routes as { id: string }[]).map((r) => r.id),
+      ).toEqual(expect.arrayContaining(ids));
+
+      const cursor = await deltaCursor(BOB_SUB);
+      const deleted = await request(API_URL)
+        .post("/places/bulk/delete")
+        .set(as(ALICE_SUB))
+        .send({ ids: [placeId] });
+      expect(deleted.status).toBe(200);
+      const gone = await tombstonesSince(BOB_SUB, cursor);
+      for (const id of ids) {
+        expect(gone).toContainEqual({ type: "route", id });
+      }
+    } finally {
+      await request(API_URL).delete(`/places/${placeId}`).set(as(ALICE_SUB));
+    }
+  });
+
+  // Mutation: drop the count in applyRoutePlaceLink.
+  it("refuses one past the cap, on REST and on a sync push", async () => {
+    const place = await request(API_URL)
+      .post("/places")
+      .set(as(ALICE_SUB))
+      .send({
+        name: "Cap test",
+        latitude: -33.5,
+        longitude: 150.4,
+        placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
+      });
+    expect(place.status).toBe(201);
+    const placeId = place.body.id as string;
+    try {
+      for (let i = 0; i < MAX_ROUTES_PER_PLACE; i++) {
+        await createRoute(ALICE_SUB, `Cap ${i}`, placeId);
+      }
+      const over = await request(API_URL)
+        .post("/routes")
+        .set(as(ALICE_SUB))
+        .send({ name: "One over", points: LINE, placeId });
+      expect(over.status).toBe(409);
+      const id = randomUUID();
+      const push = await request(API_URL)
+        .post("/sync/push")
+        .set(as(ALICE_SUB))
+        .set({ "x-logjam-client": "mobile/0.1.0-test" })
+        .send({
+          protocol: 1,
+          ops: [
+            {
+              opId: randomUUID(),
+              entity: "route",
+              op: "create",
+              id,
+              fields: { name: "One over", points: LINE, placeId },
+            },
+          ],
+        });
+      expect(push.status).toBe(200);
+      expect(push.body.results[0].status).toBe("rejected");
+      expect(
+        (await request(API_URL).get(`/routes/${id}`).set(as(ALICE_SUB))).status,
+      ).toBe(404);
+    } finally {
+      await request(API_URL).delete(`/places/${placeId}`).set(as(ALICE_SUB));
+    }
   });
 
   it("rejects linking to a place the caller does not own", async () => {

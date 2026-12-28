@@ -275,6 +275,12 @@ function App() {
       ),
     [storedFilters, placeCustomFieldDefs],
   );
+  // A point pressed on the map, until its place's page has gone to it.
+  const [pointFocus, setPointFocus] = useState<{
+    placeId: string;
+    pointId: string;
+  } | null>(null);
+  const clearPointFocus = useCallback(() => setPointFocus(null), []);
   const [openFiltersRequested, setOpenFiltersRequested] = useState(false);
   const consumeOpenFilters = useCallback(
     () => setOpenFiltersRequested(false),
@@ -415,7 +421,7 @@ function App() {
   // what stands in the way (arming the measure tool over a draft with points).
   const afterRouteCancel = useRef<(() => void) | null>(null);
   const [editingRouteId, setEditingRouteId] = useState<string | null>(null);
-  // The place whose route slot a new drawing fills, when "Add a way" asked for
+  // The place a new drawing is added to, when "Add a way" asked for
   // the pen; the save links it and the way out comes back to that place.
   const [drawPlaceId, setDrawPlaceId] = useState<string | null>(null);
   // The plan a new drawing is for, when its page asked for the pen: the save
@@ -1335,6 +1341,8 @@ function App() {
       placeDefs: placeCustomFieldDefs,
       onPlaceDefsChange: setPlaceCustomFieldDefs,
       uiPreferences: currentUser?.uiPreferences,
+      places,
+      onPointsChanged: refetch,
       onWaypoints: (places, placeTypeId, wayIds) =>
         setWaypointImport({ places, placeTypeId, wayIds }),
     },
@@ -1985,12 +1993,12 @@ function App() {
   const saveDrawnRoute = async (name: string) => {
     const placeId = drawTarget(editingRouteId, drawPlaceId);
     if (!placeId) return void writeDrawnRoute(name, null, null);
-    // Into a place's route slot, which may have filled since the pen was armed
-    // (or the place may be gone): ask at the moment of the write, as every
+    // Onto a place, which may have gained a route file since the pen was armed
+    // (or be gone): ask at the moment of the write, as every
     // other source does.
     setSavingRoute(true);
     try {
-      const plan = await planDrawnSave(placeId, routes, getPlaceDetail);
+      const plan = await planDrawnSave(placeId, getPlaceDetail);
       setSavingRoute(false);
       if (plan.kind === "standalone")
         return void writeDrawnRoute(name, null, null, true);
@@ -2450,6 +2458,9 @@ function App() {
                 onLogsViewChange={setLogsView}
                 onStartDrawingRoute={() => startDrawingRoute()}
                 onDrawRouteForPlace={startDrawingRouteForPlace}
+                onFocusPoint={(lat, lng) => setFlyToPlace({ lat, lng })}
+                pointFocus={pointFocus}
+                onPointFocused={clearPointFocus}
                 waysLoaded={waysLoaded}
                 allRoutes={routes}
                 placeTracks={placeTracks}
@@ -2857,6 +2868,24 @@ function App() {
               setSelectedPlaceID(id);
               setActivePanel("place-detail");
             }}
+            selectPoint={(placeId, pointId) => {
+              const planPlace = planPressed(planOnMap, "place", placeId);
+              if (planPlace) return openPlanItem(planPlace);
+              closePressed();
+              setPointFocus({ placeId, pointId });
+              // No fly to the place: the user is looking at the point.
+              setSelectedPlaceIDRaw(placeId);
+              setActivePanel("place-detail");
+            }}
+            // A place's page, or a place opened inside a plan.
+            openPlaceId={
+              routePage?.panel === "place-detail"
+                ? routePage.placeId
+                : routePage?.panel === "plan-detail" &&
+                    routePage.planViewing?.kind === "place"
+                  ? routePage.planViewing.id
+                  : null
+            }
             pickingCoords={pickingCoords}
             onCoordsPicked={handleCoordsPicked}
             onCancelPickCoords={cancelPickingCoords}

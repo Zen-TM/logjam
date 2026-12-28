@@ -102,6 +102,7 @@ import {
   weatherFieldLayer,
   PLACE_HIT_LAYERS,
   PLACE_HIT_RADIUS,
+  PLACE_POINT_HIT_LAYERS,
   PLACE_PRESS_LAYERS,
   PRESSABLE_LAYERS,
   pressClosedGauge,
@@ -112,6 +113,15 @@ import {
   terrainKeyOf,
 } from "./layerOrder";
 import type { PlaceHighlight } from "./placeHighlight";
+import {
+  addPlacePointDots,
+  addPlacePointLabels,
+  PLACE_POINT_LAYERS,
+  PLACE_POINT_SOURCE,
+  placePointFeatures,
+  pressedPoint,
+  setOpenPointsPlace,
+} from "./placePointLayers";
 import type { RouteHoverChannel } from "./routeHover";
 import {
   initialVectorArchive,
@@ -609,6 +619,8 @@ function Map({
   places,
   sharedPlaces,
   selectPlace,
+  selectPoint,
+  openPlaceId,
   pickingCoords,
   onCoordsPicked,
   onCancelPickCoords,
@@ -690,6 +702,10 @@ function Map({
   places: TPlace[];
   sharedPlaces: TPlace[];
   selectPlace: (id: string | null) => void;
+  /** A point pressed: its place opens at it. */
+  selectPoint: (placeId: string, pointId: string) => void;
+  /** The place whose page is open: its points show at any zoom. */
+  openPlaceId: string | null;
   pickingCoords: boolean;
   onCoordsPicked: (lat: number, lng: number) => void;
   onCancelPickCoords: () => void;
@@ -944,6 +960,10 @@ function Map({
   useEffect(() => {
     selectPlaceRef.current = selectPlace;
   }, [selectPlace]);
+  const selectPointRef = useRef(selectPoint);
+  useEffect(() => {
+    selectPointRef.current = selectPoint;
+  }, [selectPoint]);
 
   // True whenever any coord-pick mode is active — read by once-on-load layer
   // handlers to suppress marker selection during picking.
@@ -1719,6 +1739,8 @@ function Map({
         });
       }
 
+      addPlacePointDots(map);
+
       // The white halo round each pin's casing, under both pins so a shared
       // pin's halo never cuts into your own (mapPin.ts).
       for (const [id, source] of [
@@ -1815,6 +1837,8 @@ function Map({
             id === "visited-place-badges" ? { "icon-opacity": dimmed(1) } : {},
         });
       }
+
+      addPlacePointLabels(map);
 
       map.addLayer({
         id: "place-labels",
@@ -1979,8 +2003,22 @@ function Map({
       // in several of them selects once, the place pressedPlaceId picks.
       map.on("click", PLACE_PRESS_LAYERS, (e) => {
         if (pickModeRef.current || drawingRouteRef.current) return;
+        if (pressedPoint(map, [e.point.x, e.point.y])) return;
         const id = pressedPlaceId(map, [e.point.x, e.point.y]);
         if (id) selectPlaceRef.current(id);
+      });
+      map.on("click", PLACE_POINT_HIT_LAYERS, (e) => {
+        if (pickModeRef.current || drawingRouteRef.current) return;
+        const hit = pressedPoint(map, [e.point.x, e.point.y]);
+        if (hit) selectPointRef.current(hit.placeId, hit.pointId);
+      });
+      map.on("mouseenter", PLACE_POINT_HIT_LAYERS, () => {
+        if (pickModeRef.current || drawingRouteRef.current) return;
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", PLACE_POINT_HIT_LAYERS, () => {
+        if (pickModeRef.current || drawingRouteRef.current) return;
+        map.getCanvas().style.cursor = "";
       });
       map.on("mouseenter", PLACE_PRESS_LAYERS, () => {
         if (pickModeRef.current || drawingRouteRef.current) return;
@@ -2089,6 +2127,19 @@ function Map({
       );
     }
 
+    mapRef.current
+      .getSource<maplibregl.GeoJSONSource>(PLACE_POINT_SOURCE)
+      ?.setData(
+        placePointFeatures(
+          [
+            ...places.filter((c) => passesFilters(c, filters, true)),
+            ...sharedPlaces.filter((c) => passesFilters(c, filters, false)),
+          ],
+          typeColor,
+          mutedIds,
+        ),
+      );
+
     const sharedSource = mapRef.current.getSource(
       "shared-places",
     ) as maplibregl.GeoJSONSource;
@@ -2101,6 +2152,11 @@ function Map({
       );
     }
   }, [places, sharedPlaces, filters, mapLoaded, placeTypes, mutedIds]);
+
+  useEffect(() => {
+    if (mapLoaded && mapRef.current)
+      setOpenPointsPlace(mapRef.current, openPlaceId);
+  }, [openPlaceId, mapLoaded]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -2385,6 +2441,8 @@ function Map({
     for (const id of ["place-halo", "shared-place-halo"])
       mapRef.current.setLayoutProperty(id, "visibility", vis(showPlaces));
     for (const id of PLACE_HIT_LAYERS)
+      mapRef.current.setLayoutProperty(id, "visibility", vis(showPlaces));
+    for (const id of PLACE_POINT_LAYERS)
       mapRef.current.setLayoutProperty(id, "visibility", vis(showPlaces));
     mapRef.current.setLayoutProperty(
       "place-circles",
@@ -2838,6 +2896,7 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
+      if (pressedPoint(map, [e.point.x, e.point.y])) return;
       const id = ownLast(e.features ?? [])[0]?.properties?.id;
       if (typeof id === "string")
         selectRouteRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
@@ -2858,6 +2917,7 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
+      if (pressedPoint(map, [e.point.x, e.point.y])) return;
       if (
         yieldsToPlanLine(
           e.features?.[0],

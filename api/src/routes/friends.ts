@@ -935,14 +935,11 @@ router.delete(
         list.push(m.id);
         mediaIdsByPlace.set(placeId, list);
       }
-      // A linked route rides with the shared place record.
+      // Linked routes ride with the shared place record.
       const revokedRoutes = await prisma.route.findMany({
         where: { placeId: { in: revoked.map((r) => r.placeId) } },
         select: { id: true, placeId: true },
       });
-      const routeIdByPlace = new Map(
-        revokedRoutes.map((route) => [route.placeId!, route.id]),
-      );
       await prisma.$transaction(async (tx) => {
         await tx.syncTombstone.createMany({
           data: revoked.flatMap((r) =>
@@ -952,7 +949,9 @@ router.delete(
               shareId: r.id,
               placeId: r.placeId,
               placeMediaIds: mediaIdsByPlace.get(r.placeId) ?? [],
-              routeId: routeIdByPlace.get(r.placeId) ?? null,
+              routeIds: revokedRoutes
+                .filter((route) => route.placeId === r.placeId)
+                .map((route) => route.id),
             }),
           ),
         });

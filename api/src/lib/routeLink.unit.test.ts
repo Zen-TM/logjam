@@ -1,25 +1,21 @@
-// The linking rule: a place holds at most one route, and claiming an
-// occupied slot DISPLACES the incumbent by unlinking it — never deleting it.
-// These tests pin both halves: the survival of the displaced route, and the
-// tombstone fan-out that revokes sharee visibility when a route leaves a
-// place (the leg with no delete behind it, so nothing else would catch it).
+// The linking rule: a place holds up to MAX_ROUTES_PER_PLACE routes, linking
+// one moves no other, and a route that leaves a place is tombstoned for the
+// place's sharees (the leg with no delete behind it, so nothing else would
+// catch it).
 import { describe, expect, it, vi } from "vitest";
+import { MAX_ROUTES_PER_PLACE } from "@logjam/shared";
 
 vi.mock("../services/prisma", () => ({ default: {} }));
 
 import { applyRoutePlaceLink } from "./routeLink";
 
-type Row = { id: string; name: string; ownerId: string };
-
 /** Minimal in-memory stand-in for the Prisma transaction client. */
 function makeTx(opts: {
-  /** placeId → the route currently occupying that slot. */
-  occupants?: Record<string, Row>;
+  /** placeId → how many routes it already holds. */
+  held?: Record<string, number>;
   /** placeId → sharee user ids. */
   sharees?: Record<string, string[]>;
 }) {
-  const occupants = opts.occupants ?? {};
-  const sharees = opts.sharees ?? {};
   const updates: { id: string; placeId: string | null }[] = [];
   const tombstones: { userId: string; entityType: string; entityId: string }[] =
     [];
@@ -27,13 +23,13 @@ function makeTx(opts: {
   const tx = {
     placeShare: {
       findMany: async ({ where }: { where: { placeId: string } }) =>
-        (sharees[where.placeId] ?? []).map((sharedWithId) => ({
+        (opts.sharees?.[where.placeId] ?? []).map((sharedWithId) => ({
           sharedWithId,
         })),
     },
     route: {
-      findUnique: async ({ where }: { where: { placeId: string } }) =>
-        occupants[where.placeId] ?? null,
+      count: async ({ where }: { where: { placeId: string } }) =>
+        opts.held?.[where.placeId] ?? 0,
       update: async ({
         where,
         data,
@@ -56,69 +52,50 @@ function makeTx(opts: {
 }
 
 describe("applyRoutePlaceLink", () => {
-  it("is a no-op when the place is unchanged", async () => {
-    const { tx, updates, tombstones } = makeTx({});
-    const result = await applyRoutePlaceLink(tx, {
+  it("is a no-op when the place is unchanged, full or not", async () => {
+    const { tx, updates, tombstones } = makeTx({
+      held: { c1: MAX_ROUTES_PER_PLACE },
+    });
+    await applyRoutePlaceLink(tx, {
       routeId: "r1",
       placeId: "c1",
       currentPlaceId: "c1",
     });
-    expect(result.displacedRoute).toBeNull();
     expect(updates).toEqual([]);
     expect(tombstones).toEqual([]);
   });
 
-  it("links into an empty slot without displacing anything", async () => {
-    const { tx, updates, tombstones } = makeTx({ sharees: { c1: [] } });
-    const result = await applyRoutePlaceLink(tx, {
-      routeId: "r1",
-      placeId: "c1",
-      currentPlaceId: null,
-    });
-    expect(result.displacedRoute).toBeNull();
-    expect(updates).toEqual([{ id: "r1", placeId: "c1" }]);
-    expect(tombstones).toEqual([]);
-  });
-
-  it("displaces the incumbent by UNLINKING it, never deleting it", async () => {
-    const { tx, updates } = makeTx({
-      occupants: {
-        c1: { id: "r-old", name: "Original approach", ownerId: "alice" },
-      },
-    });
-    const result = await applyRoutePlaceLink(tx, {
-      routeId: "r-new",
-      placeId: "c1",
-      currentPlaceId: null,
-    });
-    // The caller needs the name to warn the user which route moved.
-    expect(result.displacedRoute).toEqual({
-      id: "r-old",
-      name: "Original approach",
-    });
-    // The incumbent is unlinked (placeId → null), NOT removed.
-    expect(updates).toEqual([
-      { id: "r-old", placeId: null },
-      { id: "r-new", placeId: "c1" },
-    ]);
-  });
-
-  it("revokes the displaced route from the place's sharees", async () => {
-    const { tx, tombstones } = makeTx({
-      occupants: { c1: { id: "r-old", name: "Original", ownerId: "alice" } },
-      sharees: { c1: ["bob", "carol"] },
+  // Mutation: move the place's other routes off before linking, and a second
+  // update appears.
+  it("links beside the routes already there, moving none of them", async () => {
+    const { tx, updates, tombstones } = makeTx({
+      held: { c1: MAX_ROUTES_PER_PLACE - 1 },
+      sharees: { c1: ["bob"] },
     });
     await applyRoutePlaceLink(tx, {
       routeId: "r-new",
       placeId: "c1",
       currentPlaceId: null,
     });
-    expect(tombstones).toEqual([
-      { userId: "bob", entityType: "route", entityId: "r-old" },
-      { userId: "carol", entityType: "route", entityId: "r-old" },
-    ]);
-    // The owner keeps it — it is still their route, just standalone now.
-    expect(tombstones.some((t) => t.userId === "alice")).toBe(false);
+    expect(updates).toEqual([{ id: "r-new", placeId: "c1" }]);
+    expect(tombstones).toEqual([]);
+  });
+
+  // Mutation: compare with `>` instead of `>=`, and one route too many lands.
+  it("refuses a route past the cap, before writing anything", async () => {
+    const { tx, updates, tombstones } = makeTx({
+      held: { c2: MAX_ROUTES_PER_PLACE },
+      sharees: { c1: ["bob"] },
+    });
+    await expect(
+      applyRoutePlaceLink(tx, {
+        routeId: "r1",
+        placeId: "c2",
+        currentPlaceId: "c1",
+      }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(updates).toEqual([]);
+    expect(tombstones).toEqual([]);
   });
 
   it("revokes from the OLD place's sharees when a route moves between places", async () => {
@@ -149,21 +126,5 @@ describe("applyRoutePlaceLink", () => {
       { userId: "bob", entityType: "route", entityId: "r1" },
     ]);
     expect(updates).toEqual([{ id: "r1", placeId: null }]);
-  });
-
-  it("does not displace itself when re-linked to the place it already holds", async () => {
-    // Guards the unique-index ordering: finding yourself in the slot must not
-    // unlink you a moment before you claim it.
-    const { tx, updates } = makeTx({
-      occupants: { c1: { id: "r1", name: "Mine", ownerId: "alice" } },
-      sharees: { c1: [] },
-    });
-    const result = await applyRoutePlaceLink(tx, {
-      routeId: "r1",
-      placeId: "c1",
-      currentPlaceId: null,
-    });
-    expect(result.displacedRoute).toBeNull();
-    expect(updates).toEqual([{ id: "r1", placeId: "c1" }]);
   });
 });

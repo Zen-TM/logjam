@@ -254,7 +254,7 @@ describe("linked routes in place-delete and share-revoke", () => {
       placeId: "c1",
       mediaIds: [],
       shares: [{ id: "s1", sharedWithId: "bob" }],
-      routeId: "r1",
+      routeIds: ["r1", "r2"],
     });
     expect(
       has(rows, { userId: "bob", entityType: "route", entityId: "r1" }),
@@ -262,6 +262,9 @@ describe("linked routes in place-delete and share-revoke", () => {
     expect(
       has(rows, { userId: "alice", entityType: "route", entityId: "r1" }),
     ).toBe(false);
+    expect(
+      has(rows, { userId: "bob", entityType: "route", entityId: "r2" }),
+    ).toBe(true);
   });
 
   it("emits no route rows when the place had none", () => {
@@ -270,19 +273,20 @@ describe("linked routes in place-delete and share-revoke", () => {
       placeId: "c1",
       mediaIds: [],
       shares: [{ id: "s1", sharedWithId: "bob" }],
-      routeId: null,
+      routeIds: [],
     });
     expect(rows.some((r) => r.entityType === "route")).toBe(false);
   });
 
-  it("share revoke takes the linked route with the place record", () => {
+  // Mutation: tombstone only the first of `routeIds`.
+  it("share revoke takes every linked route with the place record", () => {
     const rows = shareRevokeTombstones({
       placeOwnerId: "alice",
       shareeId: "bob",
       shareId: "s1",
       placeId: "c1",
       placeMediaIds: [],
-      routeId: "r1",
+      routeIds: ["r1", "r2"],
     });
     expect(
       has(rows, { userId: "bob", entityType: "route", entityId: "r1" }),
@@ -290,6 +294,9 @@ describe("linked routes in place-delete and share-revoke", () => {
     expect(
       has(rows, { userId: "alice", entityType: "route", entityId: "r1" }),
     ).toBe(false);
+    expect(
+      has(rows, { userId: "bob", entityType: "route", entityId: "r2" }),
+    ).toBe(true);
   });
 });
 

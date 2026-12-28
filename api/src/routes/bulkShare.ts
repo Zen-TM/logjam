@@ -251,6 +251,11 @@ router.post(
               where: { id: { in: ids } },
               data: { updatedAt: now },
             });
+            // A newly shared place brings its routes (routes/sharing.ts).
+            await tx.route.updateMany({
+              where: { placeId: { in: ids } },
+              data: { updatedAt: now },
+            });
           }
           // Topo jobs are fetched through their own list endpoints and
           // reconcile on the next fetch — they are not delta-synced at all.

@@ -271,6 +271,17 @@ describe("unfriend revokes every share type", () => {
     };
     const bobPlace = await shareTo(BOB_SUB, CAROL_ID);
     const carolPlace = await shareTo(CAROL_SUB, BOB_ID);
+    const routeIds: string[] = [];
+    for (const name of ["unfriend-walk-in", "unfriend-exit"]) {
+      const routeId = await createRoute(BOB_SUB, name);
+      routeIds.push(routeId);
+      const linked = await request(API_URL)
+        .patch(`/routes/${routeId}`)
+        .set(as(BOB_SUB))
+        .set(CLIENT)
+        .send({ placeId: bobPlace });
+      expect(linked.status).toBe(200);
+    }
     const shares = await prisma.placeShare.findMany({
       where: { placeId: { in: [bobPlace, carolPlace] } },
     });
@@ -302,6 +313,12 @@ describe("unfriend revokes every share type", () => {
         where: { id: { in: shares.map((s) => s.id) } },
       }),
     ).toBe(0);
+    // Mutation: tombstone only one of a revoked place's routes (routes/friends.ts).
+    expect(
+      await prisma.syncTombstone.count({
+        where: { userId: CAROL_ID, entityId: { in: routeIds } },
+      }),
+    ).toBe(2);
     for (const s of shares) {
       expect(
         await prisma.notification.count({

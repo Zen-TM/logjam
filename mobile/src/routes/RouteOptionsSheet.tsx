@@ -212,7 +212,6 @@ export function RouteOptionsSheet({
     source: "route",
     active: linking,
     currentPlaceId: route?.placeId ?? null,
-    ignoreRouteId: route?.id ?? null,
     onUnlink: () =>
       updateRouteLocal(route!.id, { placeId: null }).then(() =>
         onInfo(t`Route unlinked.`),

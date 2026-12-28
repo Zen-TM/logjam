@@ -1,5 +1,5 @@
-// What Logjam Web's "Add a way" dialog decides, away from the DOM: who is in a
-// place's one route slot, which ways can fill it, and what order the swap is
+// What Logjam Web's "Add a way" dialog decides, away from the DOM: which route
+// file a place holds, which ways can be added, and what order the swap is
 // written in. Logjam GPS's `places/routeSlot.ts` is the same decision over its
 // own mirror; the words are `ADD_WAY`'s.
 import {
@@ -9,7 +9,7 @@ import {
   type ConfirmCopy,
   mediaCategory,
   mediaDisplayName,
-  placeRoute,
+  placeRoutes,
   type MediaItem,
   type RouteSlotIncumbent,
   type StandaloneFile,
@@ -17,36 +17,28 @@ import {
   WayRemovalError,
   replacedUploadId,
 } from "@logjam/shared";
-import {
-  deleteMedia,
-  linkMediaToPlace,
-  updateRoute,
-  type TRoute,
-} from "../../placeUtils";
+import { deleteMedia, linkMediaToPlace, type TRoute } from "../../placeUtils";
 
 export type SlotIncumbent = RouteSlotIncumbent & { id: string };
 
 /**
- * Who is in the slot now. A drawn route wins a tie, as `placeRoute` says on
- * both clients. A file with an `origin` is an import or a recording the user
- * keeps elsewhere, so it is unlinked; one without was uploaded onto the place
- * and goes with it.
+ * The place's route file, which a new way displaces. A file with an `origin` is
+ * an import or a recording the user keeps elsewhere, so it is unlinked; one
+ * without was uploaded onto the place and goes with it. Drawn routes are never
+ * displaced.
  */
 export function slotIncumbent(
   placeId: string,
-  routes: readonly TRoute[],
   media: readonly MediaItem[],
 ): SlotIncumbent | null {
-  const held = placeRoute(placeId, routes, media);
-  if (!held) return null;
-  if (held.kind === "drawn") {
-    return { kind: "route", id: held.route.id, name: held.route.name };
-  }
-  return {
-    kind: held.file.origin === null ? "upload" : "file",
-    id: held.file.id,
-    name: mediaDisplayName(held.file),
-  };
+  const { file } = placeRoutes(placeId, [], media);
+  return file
+    ? {
+        kind: file.origin === null ? "upload" : "file",
+        id: file.id,
+        name: mediaDisplayName(file),
+      }
+    : null;
 }
 
 /** The user's own routes the panel offers (`attachableRoutes` decides which). */
@@ -110,8 +102,7 @@ export async function fillWaySlot({
   const replaces = replacedUploadId(fileWay ? "media" : "route", incumbent);
   const remove =
     incumbent && !replaces ? () => removeIncumbent(incumbent) : null;
-  const fileOverFile =
-    fileWay && incumbent !== null && incumbent.kind !== "route";
+  const fileOverFile = fileWay && incumbent !== null;
   if (remove && fileOverFile) await remove();
   await write(replaces);
   if (remove && !fileOverFile) {
@@ -123,8 +114,6 @@ export async function fillWaySlot({
 
 function removeIncumbent(incumbent: SlotIncumbent): Promise<unknown> {
   switch (incumbent.kind) {
-    case "route":
-      return updateRoute(incumbent.id, { placeId: null });
     case "file":
       return linkMediaToPlace(incumbent.id, null);
     case "upload":
@@ -132,7 +121,7 @@ function removeIncumbent(incumbent: SlotIncumbent): Promise<unknown> {
   }
 }
 
-/** The place a drawing fills the route slot of; an edit never links. */
+/** The place a drawing is added to; an edit never links. */
 export function drawTarget(
   editingRouteId: string | null,
   drawPlaceId: string | null,
@@ -170,24 +159,23 @@ export type DrawnSave =
   | {
       kind: "place";
       incumbent: SlotIncumbent | null;
-      /** Null when the slot is free. */
+      /** Null when the place has no route file. */
       confirm: ConfirmCopy | null;
     };
 
 /**
  * What saving a drawing armed for `placeId` should do, read at the moment of
- * the save: the slot may have filled since the pen was armed, or the place may
- * be gone, in which case the drawing is kept as a route of its own rather than
+ * the save: the place may have gained a file since the pen was armed, or be
+ * gone, in which case the drawing is kept as a route of its own rather than
  * lost. Any other failure is the caller's to show.
  */
 export async function planDrawnSave(
   placeId: string,
-  routes: readonly TRoute[],
   getDetail: (id: string) => Promise<{ name: string; media: MediaItem[] }>,
 ): Promise<DrawnSave> {
   try {
     const detail = await getDetail(placeId);
-    const incumbent = slotIncumbent(placeId, routes, detail.media);
+    const incumbent = slotIncumbent(placeId, detail.media);
     return {
       kind: "place",
       incumbent,

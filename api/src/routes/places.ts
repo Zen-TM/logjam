@@ -10,6 +10,7 @@ import {
   resolveLinkedPlaceIds,
 } from "../lib/placeLinks";
 import {
+  copiedPoints,
   reconcileCopiedPlace,
   resolveCopyPlaceType,
   strandValuesOnTypeChange,
@@ -42,6 +43,9 @@ import {
   TRACK_MIME_TYPES,
   validatePlacePayload,
   isValidGaugeId,
+  parsePlacePoints,
+  MAX_PLACE_POINTS,
+  type PlacePoint,
   type UserSentence,
 } from "@logjam/shared";
 import { serializeTrip, tripPlacesInclude } from "./tripLogsGlobal";
@@ -70,8 +74,22 @@ export function validatePlaceTextFields(payload: {
   notes?: unknown;
   attributes?: unknown;
   gaugeId?: unknown;
+  points?: unknown;
 }): AppError | null {
-  const { name, altNames, notes, attributes, gaugeId } = payload;
+  const { name, altNames, notes, attributes, gaugeId, points } = payload;
+
+  if (points !== undefined) {
+    const parsed = parsePlacePoints(points);
+    if ("error" in parsed)
+      // No client sends points yet; a screen that does runs `parsePlacePoints`
+      // first, so only a broken request gets here.
+      return parsed.tooMany
+        ? new AppError(
+            413,
+            say`A place can have up to ${MAX_PLACE_POINTS} points.`,
+          )
+        : malformed("points is not a list of points");
+  }
 
   if (name !== undefined) {
     if (typeof name !== "string") return malformed("name must be a string");
@@ -117,6 +135,13 @@ export function validatePlaceTextFields(payload: {
   }
 
   return null;
+}
+
+/** `points` as stored, once `validatePlaceTextFields` has passed it; undefined
+ *  when the request left them alone, which is what an older build does. */
+export function storedPoints(value: unknown): PlacePoint[] | undefined {
+  const parsed = value === undefined ? undefined : parsePlacePoints(value);
+  return parsed && "points" in parsed ? parsed.points : undefined;
 }
 
 type PlacePayloadOpts = Parameters<typeof validatePlacePayload>[1];
@@ -422,6 +447,7 @@ router.post(
           notes,
           gaugeId: gaugeId ?? null,
           elevation: elevation ?? null,
+          points: storedPoints(req.body.points),
           fieldValues: asFieldValues(fieldValues) as Prisma.InputJsonValue,
         },
       });
@@ -647,6 +673,7 @@ router.patch(
         ...(notes !== undefined && { notes }),
         ...(gaugeId !== undefined && { gaugeId }),
         ...(elevation !== undefined && { elevation }),
+        points: storedPoints(req.body.points),
         ...(placeTypeId !== undefined && { placeTypeId: typeId }),
         // The reconciliation overrides both, because it is derived FROM them.
         fieldValues: stranded.fieldValues as Prisma.InputJsonValue,
@@ -780,6 +807,7 @@ export async function copyPlaceFor(
       placeTypeId: typeResolution.placeTypeId,
       notes: place.notes,
       elevation: place.elevation,
+      points: copiedPoints(place.points),
       fieldValues: reconciled.fieldValues as Prisma.InputJsonValue,
       foreignFields:
         reconciled.foreignFields.length > 0
@@ -791,23 +819,25 @@ export async function copyPlaceFor(
     },
   });
 
-  // The linked route is copied with the place — deliberately UNLIKE media,
+  // The linked routes are copied with the place — deliberately UNLIKE media,
   // which a copy does not duplicate. A route is one row the copier now owns;
-  // media is S3 objects plus a quota charge. The route is also the single
-  // most useful thing to receive with a copied place, and the copier can
-  // already see it (a linked route is part of the shared place record).
-  const sourceRoute = await prisma.route.findUnique({
+  // media is S3 objects plus a quota charge. Routes are also the most useful
+  // thing to receive with a copied place, and the copier can already see them
+  // (a linked route is part of the shared place record).
+  const sourceRoutes = await prisma.route.findMany({
     where: { placeId: place.id },
     select: { name: true, color: true, points: true },
+    orderBy: { createdAt: "asc" },
   });
-  if (sourceRoute) {
+  // One at a time, so the copies keep the source's order by createdAt.
+  for (const source of sourceRoutes) {
     await prisma.route.create({
       data: {
         ownerId: user.id,
         placeId: copiedPlace.id,
-        name: sourceRoute.name,
-        color: sourceRoute.color,
-        points: sourceRoute.points as Prisma.InputJsonValue,
+        name: source.name,
+        color: source.color,
+        points: source.points as Prisma.InputJsonValue,
       },
     });
   }

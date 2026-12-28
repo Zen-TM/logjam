@@ -13,7 +13,7 @@
 //   tracks/TrackOptionsSheet.tsx   — tracks,   from BOTH Saved and the map
 //   imports/ImportOptionsSheet.tsx — imports,  from BOTH Saved and the map
 
-//   places/AddWaySheet.tsx        — a place's route slot, which renders a
+//   places/AddWaySheet.tsx        — a place's ways, which renders a
 //                                    TRACK's and an IMPORT's attachToPlace
 //                                    from the place's side
 //   saved/SavedScreen.tsx          — regions, GeoPDFs and LiDAR overlays (its
@@ -219,7 +219,7 @@ export type AssetActions = {
    */
   createRouteFrom?: () => Promise<{ name: string; pointCount: number }>;
   /**
-   * Link this asset to a place's route slot.
+   * Add this asset to a place.
    *
    * An import or a recording is TRACK media (which the API requires for place
    * route attachments) and linking connects the existing standalone media row

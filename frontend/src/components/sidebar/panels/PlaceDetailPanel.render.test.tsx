@@ -10,6 +10,7 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ADD_WAY,
+  MAX_ROUTES_PER_PLACE,
   IMPORT_SENTENCES,
   MAP_POINT,
   NSW_REGION,
@@ -35,7 +36,7 @@ vi.mock("../../feedback/ToastProvider", () => ({ useToast: () => toast }));
 const api = vi.hoisted(() => ({
   getPlaceDetail: vi.fn(),
   getPlaceShares: vi.fn(async () => []),
-  updateRoute: vi.fn(async () => ({ displacedRoute: null })),
+  updateRoute: vi.fn(async () => ({})),
   linkMediaToPlace: vi.fn(async () => ({})),
   uploadMedia: vi.fn(async () => ({})),
   deleteMedia: vi.fn(async () => {}),
@@ -134,6 +135,9 @@ const panelProps: ComponentProps<typeof PlaceDetailPanel> = {
   onOpenRoute: noop,
   onRoutesChanged: noop,
   onDrawRoute: noop,
+  onFocusPoint: vi.fn(),
+  pointFocus: null,
+  onPointFocused: vi.fn(),
 };
 
 function renderPanel(
@@ -302,7 +306,7 @@ describe("adding a route from the place page", () => {
   // the API refuses.
   it("gives a sharee no button", async () => {
     renderPanel({ isOwnedPlace: false });
-    await screen.findByText("No route yet.");
+    await screen.findByText(PLACE_PAGE.copy.routeEmpty);
     expect(
       screen.queryByRole("button", { name: ADD_WAY.copy.title }),
     ).toBeNull();
@@ -335,33 +339,50 @@ describe("adding a route from the place page", () => {
     expect(onRoutesChanged).toHaveBeenCalled();
   });
 
-  // Mutation: skip the confirm, and a replaced route is unlinked unasked.
-  it("asks before replacing, then links the new way and unlinks the old", async () => {
+  // Mutation: list only the first route, or have the dialog treat a drawn
+  // route as an incumbent again.
+  it("lists every route and adds another without replacing one", async () => {
     renderPanel({
       routes: [
-        route({ id: "old", name: "Old line", placeId: "p1" }),
+        route({ id: "in", name: "Walk in", placeId: "p1" }),
+        route({ id: "out", name: "Long exit", placeId: "p1" }),
         route({ id: "new", name: "New line" }),
       ],
     });
-    fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
-    );
+    expect(await screen.findByText("Walk in")).toBeTruthy();
+    expect(screen.getByText("Long exit")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: ADD_WAY.copy.title }));
     fireEvent.click(
       await screen.findByRole("button", {
         name: new RegExp(ADD_WAY.copy.routeTitle),
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: /New line/ }));
-    expect(
-      await screen.findByText("Claustral already has a route"),
-    ).toBeTruthy();
-    expect(api.updateRoute).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
-    await waitFor(() => expect(api.updateRoute).toHaveBeenCalledTimes(2));
-    expect(api.updateRoute.mock.calls).toEqual([
-      ["new", { placeId: "p1" }],
-      ["old", { placeId: null }],
-    ]);
+    await waitFor(() =>
+      expect(api.updateRoute.mock.calls).toEqual([["new", { placeId: "p1" }]]),
+    );
+    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+  });
+
+  // Mutation: drop `routesFull` from the dialog's two route rows.
+  it("disables the drawn-route rows on a full place", async () => {
+    renderPanel({
+      routes: Array.from({ length: MAX_ROUTES_PER_PLACE }, (_, i) =>
+        route({ id: `r${i}`, name: `Line ${i}`, placeId: "p1" }),
+      ),
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: ADD_WAY.copy.title }),
+    );
+    for (const title of [ADD_WAY.copy.routeTitle, ADD_WAY.copy.drawTitle]) {
+      const row = await screen.findByRole("button", {
+        name: new RegExp(title),
+      });
+      expect(
+        row.hasAttribute("disabled") ||
+          row.getAttribute("aria-disabled") === "true",
+      ).toBe(true);
+    }
   });
 
   // Mutation: link the new file before unlinking the old, and the API's 409
@@ -381,7 +402,7 @@ describe("adding a route from the place page", () => {
     ];
     renderPanel();
     fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
+      await screen.findByRole("button", { name: ADD_WAY.copy.title }),
     );
     fireEvent.click(
       await screen.findByRole("button", {
@@ -447,7 +468,7 @@ describe("adding a route from the place page", () => {
     });
     renderPanel();
     fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
+      await screen.findByRole("button", { name: ADD_WAY.copy.title }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: ADD_WAY.copy.title,
@@ -475,7 +496,7 @@ describe("adding a route from the place page", () => {
     api.uploadMedia.mockRejectedValueOnce(new Error("quota"));
     renderPanel();
     fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
+      await screen.findByRole("button", { name: ADD_WAY.copy.title }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: ADD_WAY.copy.title,
@@ -498,7 +519,7 @@ describe("adding a route from the place page", () => {
     });
     renderPanel();
     fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
+      await screen.findByRole("button", { name: ADD_WAY.copy.title }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: ADD_WAY.copy.title,
@@ -538,21 +559,16 @@ describe("adding a route from the place page", () => {
   });
 
   // Mutation: show `failed` for a removal that follows a successful write.
-  it("says the new route is in place when only the old one could not be removed", async () => {
+  it("says the new route is in place when only the old file could not be removed", async () => {
     const onRoutesChanged = vi.fn();
-    api.updateRoute
-      .mockResolvedValueOnce({ displacedRoute: null })
-      .mockRejectedValueOnce(new Error("503"));
+    api.getPlaceDetail.mockResolvedValue({ tripLogs: [], media: [trackFile] });
+    api.linkMediaToPlace.mockRejectedValueOnce(new Error("503"));
     renderPanel({
-      routes: [
-        route({ id: "old", name: "Old line", placeId: "p1" }),
-        route({ id: "new", name: "New line" }),
-      ],
+      routes: [route({ id: "new", name: "New line" })],
       onRoutesChanged,
     });
-    fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
-    );
+    await screen.findByText("old.gpx");
+    fireEvent.click(screen.getByRole("button", { name: ADD_WAY.copy.title }));
     fireEvent.click(
       await screen.findByRole("button", {
         name: new RegExp(ADD_WAY.copy.routeTitle),

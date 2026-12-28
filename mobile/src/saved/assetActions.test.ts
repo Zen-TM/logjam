@@ -667,7 +667,7 @@ describe("a delete that takes a place's route", () => {
   // Mutation: drop `losingRouteOf` from any one of the four descriptors.
   it("names the place, for every kind of way", () => {
     for (const removal of deletes("c1")) {
-      expect(removal.confirmBody).toMatch(/ Ranon will have no route\.$/);
+      expect(removal.confirmBody).toMatch(/ Ranon will lose this route\.$/);
       expect(removal.routeOf).toBe("Ranon");
     }
   });
@@ -675,7 +675,7 @@ describe("a delete that takes a place's route", () => {
   // Mutation: fall back to a generic noun when the name is not at hand.
   it("says nothing for a way on no place, or on one this phone cannot see", () => {
     for (const removal of [...deletes(null), ...deletes("c1", [])]) {
-      expect(removal.confirmBody).not.toContain("will have no route");
+      expect(removal.confirmBody).not.toContain("will lose this route");
       expect(removal.routeOf).toBeUndefined();
     }
   });
