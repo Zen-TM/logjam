@@ -21,6 +21,7 @@ import { gradeSortKeys } from "./canyonGrade.js";
 import { numericFieldValue } from "./fieldValues.js";
 import type { RegionBbox } from "./mapRegionEstimate.js";
 import { lonWithin } from "./placeGeo.js";
+import { ropeWikiIdOf } from "./placeSources.js";
 import type { CanyonGradeSystem } from "./regions.js";
 import type { TripLogCustomFieldDef } from "./tripLogFields.js";
 
@@ -261,8 +262,10 @@ export function passesPlaceFilters(
     if (filters.completion === "not_done" && doneByViewer) return false;
   }
 
-  if (filters.ropewiki === "linked" && place.ropeWikiId == null) return false;
-  if (filters.ropewiki === "unlinked" && place.ropeWikiId != null) return false;
+  if (filters.ropewiki !== "any") {
+    const linked = ropeWikiIdOf(place) !== null;
+    if (linked !== (filters.ropewiki === "linked")) return false;
+  }
 
   if (filters.area && !isPlaceInArea(place, filters.area)) return false;
 

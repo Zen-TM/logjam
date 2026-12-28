@@ -10,6 +10,8 @@ import {
   NSW_REGION,
   parseVectorImport,
   planImport,
+  ropeWikiIdOf,
+  SOURCES_FIELD_KEY,
 } from "@logjam/shared";
 
 const getCanyons = vi.hoisted(() => vi.fn());
@@ -60,6 +62,19 @@ describe("GET /ropewiki/canyons", () => {
     expect(claustral.longitude).toBeCloseTo(150.4033, 4);
     expect(claustral.fields).toHaveProperty("v_grade");
     expect(claustral.sources?.[0][0]).toBe("RopeWiki");
+  });
+
+  // Mutation: change the link `parseRopeWikiCsv` writes, and "From RopeWiki"
+  // loses every canyon a guest imported.
+  it("links each canyon to the page its id is read back from", () => {
+    const { places } = parseRopeWikiCsv(csv, "french");
+    expect(places).toHaveLength(3);
+    for (const { ropeWikiId, attributes } of places)
+      expect(
+        ropeWikiIdOf({
+          fieldValues: { [SOURCES_FIELD_KEY]: attributes.sources },
+        }),
+      ).toBe(ropeWikiId);
   });
 
   // Mutation: pass `req.query.fresh` on, and a stranger makes us fetch.
