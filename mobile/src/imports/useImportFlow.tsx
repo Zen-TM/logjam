@@ -147,8 +147,12 @@ export function useImportFlow({
    * `begin` throws.
    */
   pick: (onVector?: () => void) => Promise<"geoPdf" | "vector" | null>;
-  /** Fetch a region's RopeWiki list and offer it as Canyons. Throws when it can't be had. */
-  beginCanyons: (region: Region) => Promise<void>;
+  /**
+   * Fetch a region's RopeWiki list and offer it as Canyons. Does nothing while
+   * one is being fetched, and drops the answer when `wanted` says the user has
+   * moved on. Throws when the list can't be had.
+   */
+  beginCanyons: (region: Region, wanted: () => boolean) => Promise<void>;
   sheet: ReactNode;
 } {
   const styles = useStyles();
@@ -225,19 +229,25 @@ export function useImportFlow({
     [announce, fromPlaces, live, report],
   );
 
+  const fetching = useRef(false);
   const beginCanyons = useCallback(
-    async (region: Region) => {
+    async (region: Region, wanted: () => boolean) => {
+      if (fetching.current) return;
       const id = live.tryClaim();
       if (id === null) {
         report(t`Finish the import that is open first.`, "error");
         return;
       }
+      fetching.current = true;
       try {
         const preview = await fetchCanyonList(region);
-        setSession(newSession(id, preview, true, region));
+        if (wanted()) setSession(newSession(id, preview, true, region));
+        else live.release();
       } catch (err) {
         live.release();
         throw err;
+      } finally {
+        fetching.current = false;
       }
     },
     [live, report],

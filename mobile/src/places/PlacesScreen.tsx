@@ -349,6 +349,16 @@ export function PlacesScreen({
     [isGuest, regionIds],
   );
   const beginCanyons = importFlow.beginCanyons;
+  // The list can take a while: its sheet must not open over another screen.
+  const focused = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      return () => {
+        focused.current = false;
+      };
+    }, []),
+  );
   const importCanyons = useCallback(
     async (region: Region) => {
       const fetching: ToastMessage = {
@@ -363,7 +373,7 @@ export function PlacesScreen({
         onDismissed: () => {},
       });
       try {
-        await beginCanyons(region);
+        await beginCanyons(region, () => focused.current);
       } catch (err) {
         console.error(err);
         fail(importFailureMessage(err, PLACES_ADD.copy.ropewikiFailed));
@@ -806,6 +816,8 @@ export function PlacesScreen({
                             canyonOffers.length,
                           )}
                           color={theme.textMuted}
+                          disabled={!online}
+                          disabledReason={t`Needs a connection`}
                           onPress={() => void importCanyons(region)}
                         />
                       ))
@@ -950,6 +962,7 @@ export function PlacesScreen({
             onAdd={() => startEditing(null)}
             onImport={() => void importFile()}
             canyonOffers={canyonOffers}
+            online={online}
             onImportCanyons={(region) => void importCanyons(region)}
             onClear={() => {
               // "Show me everything" — the ONE place the type tab clears too,
@@ -1195,6 +1208,7 @@ function EmptyPanel({
   onAdd,
   onImport,
   canyonOffers,
+  online,
   onImportCanyons,
   onClear,
 }: {
@@ -1202,6 +1216,7 @@ function EmptyPanel({
   onAdd: () => void;
   onImport: () => void;
   canyonOffers: readonly Region[];
+  online: boolean;
   onImportCanyons: (region: Region) => void;
   onClear: () => void;
 }) {
@@ -1242,6 +1257,7 @@ function EmptyPanel({
                 icon: PLACES_ADD_ICON.importRopewiki,
                 variant: "outlineAccent" as const,
                 onPress: () => onImportCanyons(region),
+                ...(online ? {} : { disabledReason: t`Needs a connection` }),
               })),
             ]
       }

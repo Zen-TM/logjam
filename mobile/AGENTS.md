@@ -33,8 +33,9 @@ Expo with a dev client and EAS Build, not Expo Go: it has native modules.
   before changing a layer, a press handler or a camera write.
 - **A guest syncs nothing yet:** gate a new server call through
   `auth/capabilities.ts` so a guest makes none, and never add a guest-only
-  write path. A public route that says nothing of the user is declared there instead
-  (`imports/canyonList.ts`). Guard: `src/guestGate.test.ts`. [0007](../docs/decisions/0007-guest-mode-is-dont-sync-yet.md)
+  write path. A public route that says nothing of the user is listed as
+  `public` in the guard instead (`imports/canyonList.ts`). Guard:
+  `src/guestGate.test.ts`. [0007](../docs/decisions/0007-guest-mode-is-dont-sync-yet.md)
 
 ## Privacy and battery
 

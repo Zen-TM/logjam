@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NSW_REGION } from "@logjam/shared";
+import { ApiError, messageFromError, NSW_REGION } from "@logjam/shared";
 
 vi.mock("../config", () => ({ config: { apiUrl: "https://api.test" } }));
 
@@ -15,12 +15,8 @@ const list = JSON.stringify({
     },
   ],
 });
-const answer = (ok: boolean) => {
-  const fetch = vi.fn().mockResolvedValue({
-    ok,
-    status: ok ? 200 : 503,
-    text: async () => list,
-  });
+const answer = (status: number, body: string) => {
+  const fetch = vi.fn().mockResolvedValue(new Response(body, { status }));
   vi.stubGlobal("fetch", fetch);
   return fetch;
 };
@@ -28,13 +24,14 @@ const answer = (ok: boolean) => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("fetchCanyonList", () => {
-  // Mutation: send a header, or anything of the phone's in the URL.
-  it("sends the region and nothing else", async () => {
-    const fetch = answer(true);
+  // Mutation: send another header, or anything of the phone's in the URL.
+  it("sends the region and the language, nothing else", async () => {
+    const fetch = answer(200, list);
     const { contents } = await fetchCanyonList(NSW_REGION);
     const [url, init] = fetch.mock.calls[0];
     expect(url).toBe("https://api.test/ropewiki/canyons?region=nsw");
-    expect(Object.keys(init)).toEqual(["signal"]);
+    expect(Object.keys(init).sort()).toEqual(["headers", "signal"]);
+    expect(Object.keys(init.headers)).toEqual(["Accept-Language"]);
     expect(contents.waypoints).toEqual([
       {
         name: "Example Canyon",
@@ -44,9 +41,18 @@ describe("fetchCanyonList", () => {
     ]);
   });
 
-  // Mutation: drop the `response.ok` check, and an error page is parsed.
-  it("throws when the server refuses", async () => {
-    answer(false);
-    await expect(fetchCanyonList(NSW_REGION)).rejects.toThrow("HTTP 503");
+  // Mutation: drop the `response.ok` check, or the API's own sentence (ADR
+  // 0033), and the first case reads "fallback".
+  it("says a refusal in the API's words when it sent some", async () => {
+    const said = async (status: number, body: string) => {
+      answer(status, body);
+      const err: unknown = await fetchCanyonList(NSW_REGION).catch((e) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      return messageFromError(err, "fallback");
+    };
+    expect(await said(503, JSON.stringify({ error: "Not right now." }))).toBe(
+      "Not right now.",
+    );
+    expect(await said(404, "<html>")).toBe("fallback");
   });
 });
