@@ -577,8 +577,7 @@ class TestRealWideJoins(Real):
         self.meet(lambda e, n: e - n, [-1.0, 1.0])
 
 
-# Mutations: leave a NaN out of the figures without counting it in `holes`, or
-# let `edge_steps` take `max` over a NaN ratio.
+# Mutation: leave a NaN out of the figures without counting it in `holes`.
 class TestRealHoles(Real):
     def test_check_fails_a_block_with_holes(self):
         cat = self.build([("A", "201804", 56, 1, -0.1, 1.1, flat(50))])
@@ -621,21 +620,73 @@ class TestRealNoGround(Real):
         self.assertIn("tiles missing", " ".join(problems(everywhere[0])))
 
 
+# Mutations: judge a missing slope like a missing height, by one point of the
+# 5 m; or expect a slope tile wherever the 5 m has any height.
+class TestRealSlopeRim(Real):
+    def test_heights_reach_a_pixel_past_the_slope_at_the_end_of_the_ground(self):
+        """The 5 m and the LiDAR both end in the block, one z15 pixel into a
+        tile: that pixel has a height and, Horn needing neighbours, no slope."""
+        edge = WEST + (0.5 + 0.9 / (2 * dem.TILE)) * WIDE
+
+        def ends(x, y):
+            return np.where(x < edge, 50, -9999).astype(np.float32)
+
+        cat = lb.catalogue(
+            [make_zip(self.dir, [("A", "201804", 56, 1, -0.1, 0.6, ends)])]
+        )
+        paths = []
+        for name, layer, value, cols in (
+            ("h", dem.HEIGHTS, FILL, 1),
+            ("s", dem.SLOPE, 0.0, 0),
+        ):
+            rows = []
+            for x in range(2 * BX - 2, 2 * BX + 2):
+                grid = np.full((dem.TILE, dem.TILE), value, np.float32)
+                if x == 2 * BX + 1:
+                    grid[:, cols:] = np.nan
+                tile = next(dem.tiles_of(grid, 0, 0, 0, layer), None)
+                if tile:
+                    rows += [(15, x, y, tile[3]) for y in range(2 * BY - 2, 2 * BY + 4)]
+            path = self.dir / f"rim-{name}.pmtiles"
+            sharpen.write_pmtiles(
+                rows, path, {"format": "png", "minzoom": "15", "maxzoom": "15"}
+            )
+            paths.append(str(path))
+        box = lb.tile_box(14, BX, BY, -0.001)
+        self.assertEqual(lb.build(cat, *paths, self.out, 1, box=box), 0)
+        with mock.patch.object(lb, "POINTS", 20_000):
+            report = lb.check(cat, paths[0], self.out)
+        self.assertEqual(next(iter(report["blocks"].values()))["problems"], [])
+
+
+# Mutations: count ground missing only from the right block, or drop the
+# `np.isfinite` filters (a NaN hides the step).
 class TestEdgeSteps(unittest.TestCase):
-    def test_a_hole_on_one_side_of_an_edge_is_counted(self):
-        class Holed:
+    def steps(self, value):
+        class Drawn:
             def __init__(self, path):
-                self.holed = "1-0-b" in str(path)
+                self.right = "1-0-b" in str(path)
 
             def pixel(self, z, col, row):
-                return np.nan if self.holed else 100.0
+                return value(self.right, row)
 
         blocks = [
             {"x": x, "y": 0, "rev": r, "zmax": 16} for x, r in ((0, "a"), (1, "b"))
         ]
-        with mock.patch.object(lb, "Tiles", Holed):
-            got = lb.edge_steps(blocks, Path("."))
-        self.assertEqual(got["one_sided"], 1)
+        with mock.patch.object(lb, "Tiles", Drawn):
+            return lb.edge_steps(blocks, Path("."))
+
+    def test_a_hole_on_either_side_of_an_edge_is_counted(self):
+        for side in (False, True):
+            with self.subTest(right=side):
+                got = self.steps(lambda right, row: np.nan if right == side else 100.0)
+                self.assertEqual(got["one_sided"], 1)
+
+    def test_a_hole_does_not_hide_a_step(self):
+        got = self.steps(
+            lambda right, row: np.nan if row < 100 else 105.0 if right else 100.0
+        )
+        self.assertEqual(got, {"edges": 1, "worst_p99_ratio": 50.0, "one_sided": 0})
 
 
 def plane(x, y):

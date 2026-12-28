@@ -404,7 +404,8 @@ def close_slivers(grid: np.ndarray, width: int) -> np.ndarray:
 
 def trim(ground: np.ndarray, pixels: int) -> np.ndarray:
     """`ground` without what is within `pixels` steps along rows and columns of
-    its no-data: a diamond, so an edge at any angle loses `pixels` across."""
+    its no-data: a diamond, as wide along a row whatever the edge's angle, which
+    is how `close_slivers` measures the gap this leaves."""
     void = np.isnan(ground)
     for _ in range(pixels):
         grown = void.copy()
@@ -853,16 +854,21 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
     order = sorted(info["surveys"], key=functools.partial(survey_order, surveys))
     problems = []
 
-    def ground(z, col, row):
-        """Whether the 5 m has ground under a tile. Past it (the sea) a tile is
-        only LiDAR's, and `holes` answers for that."""
+    def ground(z, col, row, sloping):
+        """Whether the 5 m has ground under a tile, or a slope if `sloping`: a
+        pixel has one only with ground all round it. Past the 5 m (the sea) a
+        tile is only LiDAR's, and `holes` answers for that."""
         k = 2 ** (z - sharpen.ZMIN)
         tile = fill.get(sharpen.ZMIN, col // k, row // k)
         if tile is None:
             return False
         n = dem.TILE // k
         part = tile[row % k * n :][:n, col % k * n :][:, :n]
-        return bool(np.isfinite(part).any())
+        solid = np.isfinite(part)
+        if sloping:
+            solid = np.lib.stride_tricks.sliding_window_view(solid, (3, 3))
+            return bool(solid.all((2, 3)).any())
+        return bool(solid.any())
 
     missing = 0
     for archive in (heights, slopes):
@@ -870,7 +876,7 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
             n = 2 ** (z - BLOCK_ZOOM)
             missing += sum(
                 archive.get(z, x * n + i, y * n + j) is None
-                and ground(z, x * n + i, y * n + j)
+                and ground(z, x * n + i, y * n + j, archive is slopes)
                 for i in range(n)
                 for j in range(n)
             )
@@ -921,9 +927,19 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
         want, want_slope = seen[winner][i]
         slope = slopes.pixel(zmax, col, row)
         if math.isnan(value) or math.isnan(slope):
-            # A trimmed rim with no fill behind it (the coast) is no hole.
-            holes += sources[winner].deep(points[i], TRIM_CELLS + 1) or not math.isnan(
-                fill.at(sharpen.ZMIN, *points[i])
+            # A trimmed rim with no fill behind it (the coast) is no hole. A
+            # slope needs ground all round, so it ends inside the heights.
+            bare = math.isnan(value)
+            reach = (
+                0 if bare else 3 * 2 * dem.HALF_WORLD_M / (2**sharpen.ZMIN * dem.TILE)
+            )
+            mx, my = points[i]
+            holes += sources[winner].deep(
+                points[i], TRIM_CELLS + (1 if bare else 3)
+            ) or not any(
+                math.isnan(fill.at(sharpen.ZMIN, mx + dx, my + dy))
+                for dx in (-reach, 0, reach)
+                for dy in (-reach, 0, reach)
             )
             continue
         height_errors.append(value - want)
@@ -987,7 +1003,7 @@ def edge_steps(blocks: list, out: Path) -> dict:
             size = 2 ** (zmax - BLOCK_ZOOM) * dem.TILE
             left = Tiles(out / block_name(a) / "heights.pmtiles")
             right = Tiles(out / block_name(b) / "heights.pmtiles")
-            across, inside = [], []
+            across, inside, lone = [], [], 0
             for t in range(0, size, 7):
                 if axis:
                     row = y * size + t
@@ -1001,9 +1017,9 @@ def edge_steps(blocks: list, out: Path) -> dict:
                     w = right.pixel(zmax, col, edge)
                 across.append(abs(w - v[1]))
                 inside.append(abs(v[1] - v[0]))
+                lone += math.isnan(w) != math.isnan(v[1])
             across, inside = np.array(across), np.array(inside)
-            lone = np.isnan(across) & ~np.isnan(inside)
-            one_sided += lone.sum() > len(across) / 100
+            one_sided += lone > len(across) / 100
             across = across[np.isfinite(across)]
             inside = inside[np.isfinite(inside)]
             if across.size and inside.size:
