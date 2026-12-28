@@ -95,7 +95,7 @@ A flat phone is no use in a canyon, and the lit screen is the biggest drain.
 
 Press **Continue without an account** on the first screen, then **Continue anyway**. Everything you record stays on the phone and is never backed up. If you lose the phone, it's gone. Offline maps, recording, places, trips and GeoPDFs all work. Sharing, plans and sharpened areas from your account don't.
 
-To add an account later, open **More**, press **Sign in**, then **Sign in or create an account**. What's on the phone is added to that account, merging with anything already there, and that can't be undone. A canyon you imported from RopeWiki on both is combined into one: your account's details stay, and what you added on the phone is added to them. If you share that canyon from your account, both copies are kept instead.
+To add an account later, open **More**, press **Sign in**, then **Sign in or create an account**. What's on the phone is added to that account, merging with anything already there, and that can't be undone. A canyon you imported from RopeWiki on both is combined into one: where both have a detail, your account's is kept, and anything only on the phone is added. Notes from both are kept. If you share that canyon from your account, both copies are kept instead.
 
 ## Syncing
 

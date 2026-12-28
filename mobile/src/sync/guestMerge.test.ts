@@ -5,9 +5,12 @@ import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ropeWikiIdOf,
+  SYNC_GIVE_UP_AFTER_MS,
   SYSTEM_PLACE_TYPE_IDS,
   type SyncDeltaPlaceRow,
 } from "@logjam/shared";
+
+import { markNoResponse } from "../api/noResponse";
 
 const { createSchemaSql } = await import("./mirrorSchema");
 
@@ -348,11 +351,29 @@ describe("combineGuestPlaces", () => {
     await guestCanyon();
     pull = () => Promise.reject(new Error("Network request failed"));
     await expect(signIn()).rejects.toThrow("Network request failed");
-    expect(state.get(GUEST_PLACES_KEY)).toBe("1");
+    expect(state.has(GUEST_PLACES_KEY)).toBe(true);
     pull = () => accountCanyon();
     await combineGuestPlaces("user-1");
     expect(await placeIds()).toEqual([ACCOUNT_ID]);
     expect(state.has(GUEST_PLACES_KEY)).toBe(false);
+  });
+
+  // Mutation: drop the day's limit, and a server that keeps answering with an
+  // error holds the guest's work on the phone for good; or drop `isNoResponse`,
+  // and a trip out of signal ends in duplicates.
+  it("waits a day for a server that answers with an error, longer for no signal", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const guest = await guestCanyon();
+    pull = () => Promise.reject(new Error("API error 500"));
+    await expect(signIn()).rejects.toThrow("500");
+    state.set(GUEST_PLACES_KEY, String(Date.now() - SYNC_GIVE_UP_AFTER_MS - 1));
+    pull = () => Promise.reject(markNoResponse(new Error("offline")));
+    await expect(combineGuestPlaces("user-1")).rejects.toThrow("offline");
+    pull = () => Promise.reject(new Error("API error 500"));
+    await combineGuestPlaces("user-1");
+    expect(state.has(GUEST_PLACES_KEY)).toBe(false);
+    expect(await placeIds()).toEqual([guest]);
+    error.mockRestore();
   });
 
   // Mutation: rethrow these, and nothing the guest made ever goes up.

@@ -7,6 +7,10 @@
 // folded into the account's place from the same RopeWiki page, and whatever
 // hung off it is pointed there instead.
 //
+// A form left open on a guest place while this runs still names it: its save is
+// refused and parks in Sync issues. That is a few seconds after a sign-in, so
+// nothing maps the old id for it.
+//
 // PRIVACY: a place shared with friends is left alone. The guest's notes, photos
 // and way would otherwise reach people nobody chose to show them to. Guard:
 // guestMerge.test.ts ("a shared place").
@@ -17,11 +21,17 @@ import {
   PLACE_MAX_ALT_NAMES,
   plural,
   ropeWikiIdOf,
+  SYNC_GIVE_UP_AFTER_MS,
 } from "@logjam/shared";
 
+import { isNoResponse } from "../api/noResponse";
 import { toastQueue } from "../ui";
 import { runDeltaPull, SyncApplyError } from "./deltaPull";
-import { listMirrorPlaces, type MirrorPlace } from "./mirrorStore";
+import {
+  countOutgoingSharesByPlace,
+  listMirrorPlaces,
+  type MirrorPlace,
+} from "./mirrorStore";
 import { pendingCreateIds, updatePlaceWithin } from "./outbox";
 import type { TripPlaceLink } from "./placeLinks";
 import {
@@ -35,29 +45,37 @@ import {
 
 type Db = Awaited<ReturnType<typeof getSyncDb>>;
 
-/** Set from a sign-in until its places have been combined. */
+/** Set from a sign-in, to when it was, until its places have been combined. */
 export const GUEST_PLACES_KEY = "combineGuestPlaces";
 
 /** A sign-in with places waiting to go up: they are to be combined first. */
 export async function noteGuestPlaces(): Promise<void> {
   if ((await pendingCreateIds()).size > 0)
-    await setSyncStateValue(GUEST_PLACES_KEY, "1");
+    await setSyncStateValue(GUEST_PLACES_KEY, String(Date.now()));
 }
 
-/** Before the flush. A failed pull throws, so nothing goes up uncombined. */
+/**
+ * Before the flush. A failed pull throws, so nothing goes up uncombined, unless
+ * waiting would keep the guest's work on the phone for good: then a duplicate
+ * the user can delete is the lesser harm.
+ */
 export async function combineGuestPlaces(userId: string): Promise<void> {
-  if ((await getSyncStateValue(GUEST_PLACES_KEY)) !== "1") return;
+  const since = await getSyncStateValue(GUEST_PLACES_KEY);
+  if (since === null) return;
   let combined = 0;
   try {
     await runDeltaPull(userId);
     combined = await foldGuestPlaces();
   } catch (err) {
-    // Offline: the next cycle asks again.
-    if (!(err instanceof SyncApplyError) && !(err instanceof FoldError))
-      throw err;
-    // It would fail the same way every time, and a duplicate the user can
-    // delete is better than work that never leaves the phone.
-    console.error("sync: guest places were not combined", err.cause);
+    // These fail the same way every time. An answer that is an error may not,
+    // so it gets as long as an op does. No answer is only no signal.
+    const hopeless =
+      err instanceof SyncApplyError ||
+      err instanceof FoldError ||
+      (!isNoResponse(err) &&
+        Date.now() - Number(since) >= SYNC_GIVE_UP_AFTER_MS);
+    if (!hopeless) throw err;
+    console.error("sync: guest places were not combined", err);
   }
   await clearSyncStateValue(GUEST_PLACES_KEY);
   if (combined === 0) return;
@@ -94,13 +112,7 @@ async function foldGuestPlaces(): Promise<number> {
       const own = (await listMirrorPlaces()).filter(
         (place) => place.syncRole === "owner" && ropeWikiIdOf(place) !== null,
       );
-      const sharedIds = new Set(
-        (
-          await db.getAllAsync<{ place_id: string }>(
-            "SELECT place_id FROM place_shares WHERE direction = 'out'",
-          )
-        ).map((row) => row.place_id),
-      );
+      const shared = await countOutgoingSharesByPlace();
       const held = new Map<number, MirrorPlace>();
       for (const place of own) {
         const page = ropeWikiIdOf(place)!;
@@ -119,7 +131,7 @@ async function foldGuestPlaces(): Promise<number> {
         const kept = held.get(page);
         if (
           !kept ||
-          sharedIds.has(kept.id) ||
+          shared[kept.id] ||
           // Its values belong to another type's attributes (ADR 0056).
           kept.placeTypeId !== guest.placeTypeId ||
           !(await freeTheWay(db, guest.id, kept.id))
@@ -258,9 +270,7 @@ function additionsTo(
     ...additions,
     ...(altNames && { altNames: altNames.slice(0, PLACE_MAX_ALT_NAMES) }),
     // Both wrote something: neither is dropped.
-    ...(theirs &&
-      mine &&
-      !theirs.includes(mine) && { notes: `${theirs}\n\n${mine}` }),
+    ...(theirs && mine && theirs !== mine && { notes: `${theirs}\n\n${mine}` }),
     ...(kept.gaugeId == null &&
       guest.gaugeId != null && { gaugeId: guest.gaugeId }),
     ...(kept.elevation == null &&

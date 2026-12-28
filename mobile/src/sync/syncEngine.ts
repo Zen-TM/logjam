@@ -132,7 +132,12 @@ let followUpRequested = false;
 
 async function runCycleOnce(): Promise<void> {
   const userId = await resolveCurrentUserId();
-  await combineGuestPlaces(userId);
+  try {
+    await combineGuestPlaces(userId);
+  } catch (err) {
+    if (isNoResponse(err)) await noteUnanswered();
+    throw err;
+  }
   // Cycle order (DESIGN.md): push then pull, so the pull's rebase sees post-flush
   // server state and just-created rows come back confirmed.
   //

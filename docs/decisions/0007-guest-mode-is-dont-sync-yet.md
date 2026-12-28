@@ -37,8 +37,10 @@ in the update below.)
   what is empty, and both sets of notes are kept. Its trips, photos, way and
   links move across by rewriting the mirror and the queued ops. **A place the
   account shares is never combined:** the guest's notes and photos would reach
-  friends nobody chose. If the account's places can't be read, everything goes
-  up uncombined. Guest writes are still the ordinary ones. Guard:
+  friends nobody chose. With no signal nothing goes
+  up until the account's places are read. If they can't be applied or combined,
+  or the server has answered only errors for a day, everything goes up
+  uncombined. Guest writes are still the ordinary ones. Guard:
   `mobile/src/sync/guestMerge.test.ts`. Everything else above stands.
 
 **Custom fields used to be the one exception to that equivalence. They are not
