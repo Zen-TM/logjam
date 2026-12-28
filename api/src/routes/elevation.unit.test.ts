@@ -9,6 +9,7 @@ const dem = vi.hoisted(() => ({ heights: vi.fn(), slope: vi.fn() }));
 vi.mock("../services/elevation", () => ({
   sampleElevations: dem.heights,
   sampleSlope: dem.slope,
+  routedAreas: async (areas: unknown) => areas,
 }));
 const visible = vi.hoisted(() => vi.fn());
 vi.mock("../lib/resolveUser", () => ({

@@ -17,7 +17,8 @@
 //
 // A sharpened area the caller may read (`visibleSharpenedAreas`) is one more
 // source, finest of all, read from the job's private archive in S3 by range on
-// the API's own role (ADR 0040).
+// the API's own role (ADR 0040). Public LiDAR blocks (shared/src/lidarBlocks.ts)
+// are archives on the CDN, listed by one index (`routedAreas`).
 //
 // PRIVACY: positions passed in are precise wilderness coordinates. Nothing
 // here logs a coordinate, a tile URL, a tile index or an archive key — an
@@ -27,6 +28,7 @@ import { loadImage, createCanvas } from "canvas";
 import { FetchSource, type PMTiles, type Source } from "pmtiles";
 import {
   clearDemArchives,
+  areasInBox,
   demArchive,
   demSourcesFor,
   forgetDemArchive,
@@ -34,13 +36,19 @@ import {
   demSlopeReading,
   demTileKey,
   demTileUrl,
+  LIDAR_INDEX_PATH,
+  lidarBlockAreas,
+  parseLidarIndex,
   readDemArchive,
   sampleDem,
   say,
+  SHARPENED_SOURCE_PREFIX,
+  withLidarBlocks,
   type DemSamples,
   type DemSlopeReading,
   type DemSource,
   type DemTileAddress,
+  type LidarBlock,
   type SamplePosition,
 } from "@logjam/shared";
 import { getEnv } from "../lib/env";
@@ -139,6 +147,77 @@ function timedSource(url: string): Source {
 const ARCHIVE_RETRY_MS = 5 * 60_000;
 const archives = new Map<string, { archive: PMTiles | null; at: number }>();
 
+/** How long a read of the block index answers before it is read again. */
+const INDEX_TTL_MS = 5 * 60_000;
+let held: { blocks: LidarBlock[]; at: number } | null = null;
+let refreshing: Promise<void> | null = null;
+
+/** Never fails: a read that does not give an index keeps the last one. */
+async function refreshBlocks(base: string): Promise<void> {
+  let blocks = held?.blocks ?? [];
+  try {
+    const response = await fetch(`${base}/${LIDAR_INDEX_PATH}`, {
+      signal: AbortSignal.timeout(TILE_FETCH_TIMEOUT_MS),
+    });
+    const index = response.ok ? parseLidarIndex(await response.json()) : null;
+    if (index) blocks = lidarBlockAreas(index);
+  } catch {
+    // Unreachable, stalled or not JSON: as though it were not there.
+  }
+  held = { blocks, at: Date.now() };
+}
+
+/**
+ * The public LiDAR blocks. Only the first call waits for the index; after
+ * that a stale copy answers while it is read again.
+ */
+async function lidarBlocks(): Promise<LidarBlock[]> {
+  const base = getEnv().TOPO_CDN_BASE_URL;
+  if (!base) return [];
+  if (!refreshing && (!held || Date.now() - held.at >= INDEX_TTL_MS))
+    refreshing = refreshBlocks(base.replace(/\/$/, "")).finally(() => {
+      refreshing = null;
+    });
+  if (!held) await refreshing;
+  return held?.blocks ?? [];
+}
+
+/** A user's sharpened area, or a public block. */
+type ReadableArea = VisibleSharpenedArea | LidarBlock;
+
+/** About 200 m: the slope at a point reads just past it. */
+const BOX_PAD_DEGREES = 0.002;
+
+/**
+ * What a request over `positions` reads: the caller's areas and the public
+ * blocks, ranked against each other, then cut to the ground asked about,
+ * because the sampler walks every source for every position.
+ */
+export async function routedAreas(
+  areas: readonly VisibleSharpenedArea[],
+  positions: readonly SamplePosition[],
+): Promise<ReadableArea[]> {
+  const box = {
+    west: Infinity,
+    south: Infinity,
+    east: -Infinity,
+    north: -Infinity,
+  };
+  for (const { lon, lat } of positions) {
+    box.west = Math.min(box.west, lon - BOX_PAD_DEGREES);
+    box.south = Math.min(box.south, lat - BOX_PAD_DEGREES);
+    box.east = Math.max(box.east, lon + BOX_PAD_DEGREES);
+    box.north = Math.max(box.north, lat + BOX_PAD_DEGREES);
+  }
+  return areasInBox<ReadableArea>(
+    withLidarBlocks<VisibleSharpenedArea, LidarBlock>(
+      areas,
+      await lidarBlocks(),
+    ),
+    box,
+  );
+}
+
 /**
  * The archive a source is read from, or null when there is none to read: no
  * `TOPO_CDN_BASE_URL`, or the archive is not there yet. That is "this source
@@ -163,7 +242,15 @@ export async function demArchiveFor(source: {
   try {
     await archive.getHeader();
   } catch {
-    logger.warn({ demSource: source.id }, "DEM archive could not be opened");
+    // A block's id is a tile: not logged.
+    logger.warn(
+      {
+        demSource: source.id.startsWith(SHARPENED_SOURCE_PREFIX)
+          ? undefined
+          : source.id,
+      },
+      "DEM archive could not be opened",
+    );
     // Or the retry in five minutes is handed this same object, which
     // remembers that it failed and never asks the CDN again.
     forgetDemArchive(archive);
@@ -207,11 +294,11 @@ function s3Source(key: string): Source {
 async function tileBytes(
   source: DemSource,
   wanted: readonly DemTileAddress[],
-  areas: readonly VisibleSharpenedArea[],
+  areas: readonly ReadableArea[],
 ): Promise<Map<string, Uint8Array>> {
   if (source.areaId != null) {
     const area = areas.find((a) => a.id === source.areaId);
-    if (!area) return new Map();
+    if (!area || !("keys" in area)) return new Map();
     // ponytail: one open archive per area ever read (`s3:` keys in shared's
     // archive map), each with its header and up to 100 directory entries,
     // held for the life of the process; cap those entries oldest-first, as
@@ -256,7 +343,7 @@ async function tileBytes(
 async function readTiles(
   source: DemSource,
   wanted: readonly DemTileAddress[],
-  areas: readonly VisibleSharpenedArea[],
+  areas: readonly ReadableArea[],
 ): Promise<Map<string, Float32Array>> {
   const tiles = new Map<string, Float32Array>();
   const missing: DemTileAddress[] = [];
@@ -281,7 +368,7 @@ async function readTiles(
  */
 export function sampleElevations(
   positions: readonly SamplePosition[],
-  areas: readonly VisibleSharpenedArea[] = [],
+  areas: readonly ReadableArea[] = [],
 ): Promise<DemSamples> {
   return sampleDem(
     positions,
@@ -294,7 +381,7 @@ export function sampleElevations(
 export function sampleSlope(
   lon: number,
   lat: number,
-  areas: readonly VisibleSharpenedArea[] = [],
+  areas: readonly ReadableArea[] = [],
 ): Promise<DemSlopeReading | null> {
   return demSlopeReading(
     lon,
@@ -309,4 +396,6 @@ export function clearDemTileCache() {
   tileCache.clear();
   archives.clear();
   clearDemArchives();
+  held = null;
+  refreshing = null;
 }
