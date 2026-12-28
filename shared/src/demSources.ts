@@ -206,7 +206,7 @@ export function demTileUrl(
 
 /**
  * The credit lines for the sources a result was read from, each once. A
- * sharpened area's carries the heights credit of the region it was filled
+ * sharpened area's, and a public LiDAR block's, carries the heights credit of the region it was filled
  * from too (`regionOfArea`): where its survey has no ground, its archive holds
  * that region's heights. A region's heights, and an area filled from them,
  * carry the world's heights credit too where the world declares heights: past
@@ -227,14 +227,17 @@ export function demCredits(
   const lines = sources
     .filter((source) => sourceIds.includes(source.id))
     .flatMap((source) => {
-      const { areaId, coverage } = source;
+      const { id, coverage } = source;
+      // An area or a block: filled from the region's heights where its
+      // survey has no ground.
+      const filled = id.startsWith(SHARPENED_SOURCE_PREFIX);
       const region =
-        areaId && coverage
+        filled && coverage
           ? regionOfArea(coverage, regions)
           : (regions.find((r) => r.dem.includes(source)) ?? null);
       return [
         source.credit,
-        areaId && coverage
+        filled && coverage
           ? (layerIn(region, "heights")?.credit ?? null)
           : null,
         worldFillCredit(region, world)?.credit ?? null,

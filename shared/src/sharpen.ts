@@ -152,7 +152,41 @@ export type SharpenedArea = {
   /** The survey's credit, as the worker wrote it into each archive. */
   credit: string;
   createdAt: string;
+  /**
+   * The newest capture month of the survey, "YYYYMM". Absent where the job
+   * did not record one; null for a public block that holds 5 m fill. A
+   * block's is the OLDEST month among its surveys.
+   */
+  captured?: string | null;
+  /**
+   * Its rank against public LiDAR blocks, compared before anything else:
+   * 0 (or absent) a user's area, 1 a block, 2 a user's area that blocks
+   * supersede. Set by `withLidarBlocks` (lidarBlocks.ts).
+   */
+  tier?: 0 | 1 | 2;
 };
+
+/**
+ * A block of public LiDAR heights, one z12 tile: routed and sampled as an
+ * area, but its archives are public files under the CDN's `/master`
+ * (lidarBlocks.ts).
+ */
+export type LidarBlock = SharpenedArea & {
+  tier: 1;
+  captured: string | null;
+  /** Each archive's path on the CDN; contours is null where it has none. */
+  paths: { heights: string; slope: string; contours: string | null };
+};
+
+export function isLidarBlock(area: object): area is LidarBlock {
+  return "paths" in area;
+}
+
+/**
+ * What public LiDAR blocks are listed as licensed under: their surveys are
+ * CC BY 3.0 AU and CC BY 4.0, and the index's credit names both.
+ */
+export const LIDAR_BLOCK_LICENCE = "cc-by-4" as const satisfies LicenceId;
 
 /**
  * What routing reads of an archive. Logjam GPS also routes statewide clips,
@@ -199,8 +233,8 @@ export const TERRAIN_ROUTED_FROM = {
 } as const satisfies Record<TerrainArchiveLayer, number>;
 
 /**
- * Which of two areas answers where both could: the finer, then the newer,
- * then the lower id, so the order never depends on how a list was fetched.
+ * Which of two areas answers where both could: the lower `tier`, then the
+ * finer, then the newer, then the lower id, so the order never depends on how a list was fetched.
  * The sampler and the tile router use the same order. They do not ask the
  * same question of an area: the sampler its `coverage`, the router its
  * `tiles15`, the coverage widened to whole z14 tiles. In that margin the
@@ -211,6 +245,8 @@ export function compareSharpenedAreas(
   a: RoutedTerrain,
   b: RoutedTerrain,
 ): number {
+  const tier = (a.tier ?? 0) - (b.tier ?? 0);
+  if (tier !== 0) return tier;
   if (a.zmax !== b.zmax) return b.zmax - a.zmax;
   if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -225,9 +261,10 @@ export const SHARPENED_LICENCE = "cc-by-3-au" as const satisfies LicenceId;
 
 /**
  * An area as a DEM source. It ranks above every statewide source
- * (ADR 0028), and its archive is private: each runtime opens it itself,
- * after it has checked the caller may read the area (the API's check:
- * `api/src/__tests__/sharpenedAreas.test.ts`).
+ * (ADR 0028). A user's area's archive is private: each runtime opens it
+ * itself, after it has checked the caller may read the area (the API's check:
+ * `api/src/__tests__/sharpenedAreas.test.ts`). A public block's is named by
+ * `archivePath`, and has no `areaId`.
  */
 export function sharpenedDemSource(area: SharpenedArea): DemSource {
   return {
@@ -235,9 +272,9 @@ export function sharpenedDemSource(area: SharpenedArea): DemSource {
     sampleZoom: area.zmax,
     coverage: area.coverage,
     urlTemplate: null,
-    archivePath: null,
-    areaId: area.id,
-    licence: SHARPENED_LICENCE,
+    ...(isLidarBlock(area)
+      ? { archivePath: area.paths.heights, licence: LIDAR_BLOCK_LICENCE }
+      : { archivePath: null, areaId: area.id, licence: SHARPENED_LICENCE }),
     credit: area.credit,
     creditHtml: escapeXml(area.credit),
   };
