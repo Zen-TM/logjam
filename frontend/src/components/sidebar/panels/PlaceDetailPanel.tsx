@@ -113,7 +113,7 @@ import MediaUpload from "../../media/MediaUpload";
 import PlacePicker from "../../common/PlacePicker";
 import { placeTypeLucideIcon } from "./placeTypeIcon";
 import { tripTypeLook } from "./tripTypeIcon";
-import { useRouteFile, useShowOnMap } from "../showOnMap";
+import { useShowOnMap } from "../showOnMap";
 import ReportDialog, { type ReportTarget } from "../../dialogs/ReportDialog";
 import { placeVerbEntries, type WebPlaceVerbId } from "./placeVerbMenu";
 import {
@@ -308,7 +308,6 @@ function PlaceDetailPanel({
 }) {
   const toast = useToast();
   const showOnMap = useShowOnMap();
-  const routeFile = useRouteFile();
   const factStat = useFactStat();
   const [showEdit, setShowEdit] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -501,15 +500,6 @@ function PlaceDetailPanel({
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.id, toast]);
-
-  // A route file that comes off the place leaves the map with it.
-  useEffect(() => {
-    if (placeId && !loadingTrips)
-      routeFile?.keepOnly(
-        placeId,
-        placeMedia.map((m) => m.id),
-      );
-  }, [placeId, loadingTrips, placeMedia]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!place) {
     return (
@@ -825,7 +815,6 @@ function PlaceDetailPanel({
   const routeSlot = (
     { leaveBlockedReason, addingWay, setAddingWay }: RouteSlotContext,
     draw: () => void,
-    onShowFile?: (file: MediaItem) => void,
   ): RouteSlot => ({
     section: (
       <PlaceRouteSection
@@ -833,13 +822,9 @@ function PlaceDetailPanel({
         owned={isOwnedPlace}
         shared={isShared}
         routes={routes}
-        media={placeMedia}
         onFocusBounds={onFocusBounds}
-        onShowFile={onShowFile}
         onOpenRoute={onOpenRoute}
         onRoutesChanged={onRoutesChanged}
-        onReloadMedia={reloadPlaceMedia}
-        onDeleteFile={setFileToDelete}
         onAddWay={() => setAddingWay(true)}
         leaveBlockedReason={leaveBlockedReason}
       />
@@ -848,25 +833,20 @@ function PlaceDetailPanel({
       <AddWayDialog
         open={addingWay}
         placeId={current.id}
-        placeName={current.name}
         routes={routes}
         currentUserId={currentUserId}
-        media={placeMedia}
         onClose={() => setAddingWay(false)}
         onDrawRoute={draw}
         drawBlockedReason={leaveBlockedReason}
         onFilled={() => {
-          reloadPlaceMedia();
           onRoutesChanged();
           onQuotaChanged();
         }}
       />
     ) : null,
   });
-  const pageRoute = routeSlot(
-    { addingWay, setAddingWay },
-    () => onDrawRoute(current.id),
-    routeFile ? (file) => routeFile.draw(current.id, file) : undefined,
+  const pageRoute = routeSlot({ addingWay, setAddingWay }, () =>
+    onDrawRoute(current.id),
   );
 
   const sections: Record<
@@ -1377,16 +1357,7 @@ function PlaceDetailPanel({
 
       <ConfirmDialog
         open={fileToDelete != null}
-        copy={
-          fileToDelete &&
-          deleteFileConfirm(
-            fileToDelete.filename,
-            // Photos ask through here too; a track here is the route.
-            mediaCategory(fileToDelete.mediaType) === "track"
-              ? current.name
-              : undefined,
-          )
-        }
+        copy={fileToDelete && deleteFileConfirm(fileToDelete.filename)}
         busy={deletingFile}
         onConfirm={handleDeleteFile}
         onClose={() => setFileToDelete(null)}

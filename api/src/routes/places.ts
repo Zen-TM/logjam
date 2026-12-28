@@ -15,7 +15,6 @@ import {
   resolveCopyPlaceType,
   strandValuesOnTypeChange,
 } from "../lib/placeCopy";
-import { sharedPlaceIdsFor } from "../lib/shareAccess";
 import { serializeSharedPlace } from "../lib/placeVisibility";
 import { Prisma, type Place } from "@prisma/client";
 import { getParam } from "../lib/getParam";
@@ -40,7 +39,6 @@ import {
   normalizeUserUiPreferences,
   PLACE_MAX_ALT_NAMES,
   PLACE_NAME_MAX_LENGTH,
-  TRACK_MIME_TYPES,
   validatePlacePayload,
   isValidGaugeId,
   parsePlacePoints,
@@ -302,67 +300,6 @@ router.get(
     ]);
     res.set("X-Total-Count", String(total));
     res.json(rows.map(serializeSharedPlace));
-  },
-);
-
-// GET /places/tracks — track (GPX/KML) media for every place the user can
-// access (owned + shared), for the map track layer. Derived purely from the
-// user's own access set, so it never accepts an arbitrary id and preserves the
-// 404-not-403 anti-oracle: a place the user can't see is simply absent.
-// Returns minimal projection (no coords/names) — only the presigned track URL
-// and its colour.
-router.get(
-  "/tracks",
-  requireAuth,
-  async (req: AuthenticatedRequest, res: Response) => {
-    const user = await resolveUser(req.user!.sub);
-    const accessible = await prisma.place.findMany({
-      where: {
-        OR: [
-          { ownerId: user.id },
-          { id: { in: await sharedPlaceIdsFor(user.id) } },
-        ],
-      },
-      select: { id: true },
-    });
-    const placeIds = accessible.map((place) => place.id);
-    if (placeIds.length === 0) {
-      res.json([]);
-      return;
-    }
-    const rows = await prisma.media.findMany({
-      where: {
-        linkedType: "place",
-        linkedId: { in: placeIds },
-        mediaType: { in: TRACK_MIME_TYPES as unknown as string[] },
-      },
-      orderBy: { createdAt: "asc" },
-    });
-    const items = await toMediaItems(rows);
-    res.json(
-      items.map((item) => ({
-        placeId: item.linkedId,
-        mediaId: item.id,
-        color: item.color,
-        displayUrl: item.displayUrl,
-        // What the file IS, so a client can list it beside the user's own files
-        // rather than as an unidentifiable fourth kind. Without these a caller
-        // has a place id, a media id and a colour, and cannot tell a recording
-        // from an import or name either one — Logjam Web listed them under a
-        // category of their own purely for want of this.
-        //
-        // Inside the existing share boundary: a PlaceShare recipient already
-        // sees place-level media (AGENTS.md, hybrid model), and these are
-        // the same fields `GET /media/standalone` returns for one's own files.
-        // Still no coordinates — `metadata.bbox` is the file's own extent, which
-        // rides the same delta page as the place's position already does.
-        filename: item.filename,
-        displayName: item.displayName,
-        origin: item.origin,
-        fileSizeBytes: item.fileSizeBytes,
-        metadata: item.metadata,
-      })),
-    );
   },
 );
 

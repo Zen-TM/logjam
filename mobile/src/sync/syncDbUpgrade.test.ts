@@ -208,6 +208,34 @@ describe("the mirror database upgrade", () => {
     },
   );
 
+  // `points_json` joins a current mirror without a version bump, which would
+  // drop a guest's places.
+  // Mutation: drop the UPDATE from `addPlacePointsColumn`, or bump
+  // `MIRROR_SCHEMA_VERSION` in its place.
+  it("moves points already pulled into their column, keeping the rows", async () => {
+    sqlite.exec(createSchemaSql());
+    sqlite.exec("ALTER TABLE places DROP COLUMN points_json");
+    sqlite
+      .prepare("INSERT INTO sync_state (key, value) VALUES (?, ?)")
+      .run("schemaVersion", String(MIRROR_SCHEMA_VERSION));
+    const insert = sqlite.prepare(
+      "INSERT INTO places (id, sync_role, name, latitude, longitude, extra_json) VALUES (?, 'owner', 'n', -33.5, 150.4, ?)",
+    );
+    insert.run("with", JSON.stringify({ points: [{ name: "Abseil 1" }] }));
+    insert.run("without", null);
+
+    vi.resetModules();
+    const { getSyncDb } = await import("./syncDb");
+    await getSyncDb();
+
+    expect(
+      sqlite.prepare("SELECT id, points_json FROM places ORDER BY id").all(),
+    ).toEqual([
+      { id: "with", points_json: '[{"name":"Abseil 1"}]' },
+      { id: "without", points_json: null },
+    ]);
+  });
+
   // A later column with an index on it, on one never-dropped table of each
   // kind: `local` (indexed by the local exec) and `keepOnReset` (by the mirror
   // exec). Both must gain the column before their index is created.

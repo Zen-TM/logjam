@@ -63,7 +63,6 @@ import {
   type TRoute,
   type TPlace,
   type TFriend,
-  type PlaceTrack,
 } from "../../../placeUtils";
 import { messageFromError } from "../../../errors/messageFromError";
 import { useToast } from "../../feedback/ToastProvider";
@@ -104,7 +103,6 @@ export default function WayDetailPanel({
   way,
   route,
   file,
-  placeTrack,
   initialVerb,
   onVerbConsumed,
   friends,
@@ -125,13 +123,8 @@ export default function WayDetailPanel({
   way: WayItem;
   /** Set when the way is a route: its geometry is inline. */
   route: TRoute | null;
-  /** Set when the way is one of the user's OWN files. A file on someone else's
-   *  place is not among them, so the page shows what the row knows and no
-   *  write controls. */
+  /** Set when the way is one of the user's files. */
   file: StandaloneFile | null;
-  /** Set when the way is a file the map draws as a place's track, a friend's
-   *  included: the download the map already has is what its charts read. */
-  placeTrack: PlaceTrack | null;
   /**
    * A verb a ROW asked for, run once this page mounts. It is how one verb list
    * serves both surfaces: a row shows Share, Rename and Delete without hosting
@@ -213,15 +206,12 @@ export default function WayDetailPanel({
   // Closing the panel mid-hover would otherwise strand the map marker.
   useEffect(() => () => routeHover.set(null), [routeHover]);
 
-  // A file's charts are read from the file. The user's own is downloaded
-  // from a URL minted for it; a track on a friend's place has only the URL the
-  // map draws it from, so without one there are no charts.
-  const trackFile = route ? null : (file ?? placeTrack);
+  // A file's charts are read from the file.
+  const trackFile = route ? null : file;
   const trackSource = trackFile && {
     mediaId: way.id,
     filename: trackFile.filename,
     displayUrl: async () => {
-      if (placeTrack) return placeTrack.displayUrl;
       const { items } = await getMediaDownloadUrls([way.id]);
       const url = items[0]?.displayUrl;
       if (!url) throw new Error("The file could not be fetched.");
@@ -239,7 +229,7 @@ export default function WayDetailPanel({
   // `way` is the snapshot taken when the page was opened and App never replaces
   // it. The route and the file ARE refetched, so they are the authority on
   // where this way lives; `way` is the fallback for a kind that has neither in
-  // hand (a friend's place's track).
+  // hand (a way the refetch no longer holds).
   const placeId = route?.placeId ?? file?.linkedPlaceId ?? way.placeId;
   const live = { ...way, placeId };
   const showOnMap = useShowOnMap();
@@ -634,53 +624,56 @@ export default function WayDetailPanel({
           </section>
         )}
 
-        <section className={classes.section}>
-          <SectionHeader title={t`Place`} />
-          {linkedPlace ? (
-            <div className={classes.linkRow}>
-              <span className={classes.linkName}>{linkedPlace.name}</span>
-              {owned && route && (
+        {/* A file is on no place: a place holds routes made from it. */}
+        {!file && (
+          <section className={classes.section}>
+            <SectionHeader title={t`Place`} />
+            {linkedPlace ? (
+              <div className={classes.linkRow}>
+                <span className={classes.linkName}>{linkedPlace.name}</span>
+                {owned && route && (
+                  <Button
+                    compact
+                    icon="unlink"
+                    disabled={busy}
+                    disabledReason={t`Working…`}
+                    onClick={handleUnlink}
+                  >{t`Unlink`}</Button>
+                )}
+              </div>
+            ) : owned && route ? (
+              // Typed, not scrolled. A dropdown of every place the user has is
+              // hundreds of options deep, and the platform's own type-to-find
+              // matches the START of the primary name only — so a place known by
+              // an alternative name would be unreachable.
+              <PlacePicker
+                label={t`Link to a place`}
+                places={ownedPlaces}
+                disabled={busy}
+                onSelect={(place) => linkNow(place.id)}
+                unavailable={(place) =>
+                  allRoutes.filter((other) => other.placeId === place.id)
+                    .length >= MAX_ROUTES_PER_PLACE
+                    ? ADD_WAY.copy.routesFull
+                    : undefined
+                }
+              />
+            ) : sharingPlace ? (
+              // The place whose share brought this way. Removing THAT is the only
+              // way to stop seeing it — it carries no share row of its own.
+              <div className={classes.linkRow}>
+                <span className={classes.linkName}>{sharingPlace.name}</span>
                 <Button
                   compact
-                  icon="unlink"
-                  disabled={busy}
-                  disabledReason={t`Working…`}
-                  onClick={handleUnlink}
-                >{t`Unlink`}</Button>
-              )}
-            </div>
-          ) : owned && route ? (
-            // Typed, not scrolled. A dropdown of every place the user has is
-            // hundreds of options deep, and the platform's own type-to-find
-            // matches the START of the primary name only — so a place known by
-            // an alternative name would be unreachable.
-            <PlacePicker
-              label={t`Link to a place`}
-              places={ownedPlaces}
-              disabled={busy}
-              onSelect={(place) => linkNow(place.id)}
-              unavailable={(place) =>
-                allRoutes.filter((other) => other.placeId === place.id)
-                  .length >= MAX_ROUTES_PER_PLACE
-                  ? ADD_WAY.copy.routesFull
-                  : undefined
-              }
-            />
-          ) : sharingPlace ? (
-            // The place whose share brought this way. Removing THAT is the only
-            // way to stop seeing it — it carries no share row of its own.
-            <div className={classes.linkRow}>
-              <span className={classes.linkName}>{sharingPlace.name}</span>
-              <Button
-                compact
-                icon="place"
-                onClick={() => onOpenPlace(sharingPlace.id)}
-              >{t`Open`}</Button>
-            </div>
-          ) : (
-            <p className={classes.note}>{t`Not linked to a place.`}</p>
-          )}
-        </section>
+                  icon="place"
+                  onClick={() => onOpenPlace(sharingPlace.id)}
+                >{t`Open`}</Button>
+              </div>
+            ) : (
+              <p className={classes.note}>{t`Not linked to a place.`}</p>
+            )}
+          </section>
+        )}
 
         {/* What this way IS to the reader, and nothing to press. Removing it
             is a verb and lives in the ⋯ with the others — an inline button
@@ -793,17 +786,9 @@ export default function WayDetailPanel({
         open={confirmDelete}
         copy={waysDeleteConfirm(
           [way],
-          // The live row's place only: `way.placeId` outlives an unlink.
           [...ownedPlaces, ...sharedPlaces]
-            .filter(
-              (place) =>
-                place.id ===
-                (route
-                  ? route.placeId
-                  : file
-                    ? file.linkedPlaceId
-                    : placeTrack?.placeId),
-            )
+            // The live row's place: `way.placeId` outlives an unlink.
+            .filter((place) => place.id === route?.placeId)
             .map((place) => place.name),
         )}
         busy={busy}

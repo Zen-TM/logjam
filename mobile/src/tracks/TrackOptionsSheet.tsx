@@ -15,7 +15,6 @@ import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import {
   abandonConfirm,
-  ADD_WAY,
   climbFromProfile,
   messageFromError,
   TRACK_COLORS,
@@ -27,6 +26,7 @@ import {
   plural,
   t,
   recordedLabel,
+  routesAdded,
 } from "@logjam/shared";
 
 import { spacing, makeStyles, useTheme, useHues, muted } from "../theme";
@@ -39,15 +39,12 @@ import {
   ColourField,
 } from "../ui";
 import { trackActions } from "../saved/assetActions";
-import {
-  useMirrorLoggedTrackIds,
-  useMirrorPlaces,
-} from "../sync/useSyncQueries";
+import { useMirrorLoggedTrackIds } from "../sync/useSyncQueries";
 import { usePlacePicker } from "../places/usePlacePicker";
+import { addRoutesToPlace } from "../places/placeRoutes";
 import type { Bbox } from "../saved/bboxOfPoints";
 import { ExportUnsupportedError, savedMessage } from "../fileExport";
 import { type Track } from "./tracksDb";
-import { useStandaloneTrackMedia } from "./useRemoteTracks";
 import type { TripTrackSource } from "./tripTrackSource";
 import { useSharePanel, useShareRowProps } from "../sharing/SharePanel";
 import { useConnectivity } from "../map/connectivity";
@@ -166,11 +163,7 @@ export function TrackOptionsSheet({
 
   const shareRowProps = useShareRowProps(online);
   const loggedTrackIds = useMirrorLoggedTrackIds().data ?? undefined;
-  const places = useMirrorPlaces().data ?? undefined;
-  const trackFiles = useStandaloneTrackMedia();
-  const actions = track
-    ? trackActions(track, loggedTrackIds, places, trackFiles)
-    : null;
+  const actions = track ? trackActions(track, loggedTrackIds) : null;
   // THE sharing panel, in its "send a copy" mode — the same component every
   // other surface renders, with the wording the one non-revocable verb needs.
   const share = useSharePanel({
@@ -193,16 +186,13 @@ export function TrackOptionsSheet({
   // and an import's options render. Called unconditionally, like the share
   // panel above it; with the sub-mode closed it issues nothing.
   const placePicker = usePlacePicker({
-    source: "track",
+    source: "file",
     active: attaching,
-    currentPlaceId:
-      trackFiles.find((file) => file.id === track?.mediaId)?.linkedId ?? null,
-    prepare: actions?.prepareAttach,
-    attach: async (placeId, _placeName, replaces) => {
-      if (!actions?.attachToPlace)
+    attach: async (placeId) => {
+      if (!actions?.placeRoutes)
         throw new Error("This recording has no line to link.");
-      await actions.attachToPlace(placeId, replaces);
-      onInfo(ADD_WAY.copy.linkedDone);
+      const drafts = await actions.placeRoutes();
+      onInfo(routesAdded(await addRoutesToPlace(placeId, drafts)));
     },
     onDone: () => {
       setAttaching(false);
@@ -426,10 +416,10 @@ export function TrackOptionsSheet({
               }}
             />
           ) : null}
-          {actions.attachToPlace ? (
+          {actions.placeRoutes ? (
             <Row
               title={t`Link to a place`}
-              subtitle={t`As that place's route`}
+              subtitle={t`As a route on that place`}
               icon="link"
               hue={assetHue.route}
               disabled={busy}

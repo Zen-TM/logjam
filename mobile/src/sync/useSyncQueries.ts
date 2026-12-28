@@ -163,8 +163,8 @@ export function useMirrorRoutes(): MirrorQueryState<MirrorRoute[]> {
 }
 
 /**
- * Every route file attached to this account's places or trips, for the map's
- * two route layers. Mirror-backed, so it works with no signal.
+ * Every route file attached to this account's trips, for the map's "Trip
+ * routes" layer. Mirror-backed, so it works with no signal.
  */
 export function useMirrorLinkedTracks(
   linkedType: "place" | "tripLog",

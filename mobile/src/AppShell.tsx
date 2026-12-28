@@ -274,7 +274,6 @@ function PickPointRoute({
           ? { latitude: params.latitude, longitude: params.longitude }
           : null
       }
-      subject="place"
       hidePlaceId={params?.placeId ?? null}
       onCancel={() => navigation.goBack()}
       onConfirm={(point) => {

@@ -19,7 +19,7 @@ export type ShownLayers = {
   sharedPins: PlaceFeatureCollection;
   /** The saved routes drawn, by the My routes and Place routes switches. */
   routes: readonly MirrorRoute[];
-  /** The Place routes switch, which also draws every place's route file. */
+  /** The Place routes switch. */
   placeRoutes: boolean;
   /** The Trip routes switch, which draws every trip's route file. */
   tripRoutes: boolean;

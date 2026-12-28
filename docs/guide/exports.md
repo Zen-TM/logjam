@@ -86,7 +86,7 @@ The **⋮** menus below save a copy as a file. Logjam GPS asks which folder to p
 
 The file has each place's position, names, notes, sources and attributes. Photos, routes, trips and anything listed under **Doesn't fit this type** aren't in it.
 
-Routes and tracks are under **Ways** on Logjam Web, which includes the files on your places, and under **Saved** on Logjam GPS. Press **⋮** on one.
+Routes and tracks are under **Ways** on Logjam Web and under **Saved** on Logjam GPS. Press **⋮** on one.
 
 | What it is | Logjam Web | Logjam GPS |
 | --- | --- | --- |

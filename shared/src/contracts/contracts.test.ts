@@ -510,14 +510,12 @@ describe("a place's page", () => {
       "sharedWith",
     ];
     const ownerOnly = ["doesntFit", "linkedPlaces", "sharedWith"];
-    // Points are not on Logjam GPS yet (the section's `gap`).
-    const gps = order.filter((key) => key !== "points");
-    expect(contractSectionsFor(PLACE_PAGE, "gps", true)).toEqual(gps);
+    expect(contractSectionsFor(PLACE_PAGE, "gps", true)).toEqual(order);
     expect(contractSectionsFor(PLACE_PAGE, "web", true)).toEqual(
       order.filter((key) => key !== "navigate"),
     );
     expect(contractSectionsFor(PLACE_PAGE, "gps", false)).toEqual(
-      gps.filter((key) => !ownerOnly.includes(key)),
+      order.filter((key) => !ownerOnly.includes(key)),
     );
   });
 

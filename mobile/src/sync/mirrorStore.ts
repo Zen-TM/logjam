@@ -61,6 +61,7 @@ const PLACE_KNOWN = [
   "notes",
   "gaugeId",
   "elevation",
+  "points",
   "fieldValues",
   "fieldDefsSnapshot",
   "foreignFields",
@@ -166,10 +167,10 @@ export async function upsertPlace(
   await db.runAsync(
     `INSERT OR REPLACE INTO places
        (id, sync_role, name, latitude, longitude, alt_names_json,
-        place_type_id, notes, gauge_id, elevation, field_values_json,
+        place_type_id, notes, gauge_id, elevation, points_json, field_values_json,
         field_defs_snapshot_json, foreign_fields_json, forked_from_id,
         created_at, updated_at, extra_json, dirty_fields_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     row.id,
     row.syncRole,
     row.name,
@@ -180,6 +181,7 @@ export async function upsertPlace(
     row.notes,
     row.gaugeId ?? null,
     row.elevation ?? null,
+    JSON.stringify(row.points ?? []),
     JSON.stringify(row.fieldValues ?? {}),
     // Present only on a place of a type this account does not own — a shared
     // place of the sender's own type. Otherwise the viewer holds the
@@ -732,6 +734,7 @@ type PlaceRow = {
   notes: string | null;
   gauge_id: string | null;
   elevation: number | null;
+  points_json: string | null;
   field_values_json: string | null;
   field_defs_snapshot_json: string | null;
   foreign_fields_json: string | null;
@@ -811,6 +814,7 @@ function rowToPlace(row: PlaceRow): MirrorPlace {
     notes: row.notes,
     gaugeId: row.gauge_id,
     elevation: row.elevation,
+    points: parseJson(row.points_json, []),
     fieldValues: parseJson(row.field_values_json, {}),
     fieldDefsSnapshot: row.field_defs_snapshot_json
       ? parseJson(row.field_defs_snapshot_json, [])
@@ -1274,13 +1278,11 @@ export async function getMediaById(id: string): Promise<MirrorMedia | null> {
 }
 
 /**
- * Every route file attached to a place or to a trip, for the map's
- * "Place routes" and "Trip routes" layers.
+ * Every route file attached to a trip, for the map's "Trip routes" layer.
  *
- * Read from the MIRROR rather than `GET /places/tracks` (which is what the web
- * map uses): the rows and, for anything the user has looked at, the files are
- * already on the device, so the layer draws in a place with no signal. It also
- * means the feature adds no new server call and no new coordinate traffic.
+ * Read from the mirror: the rows and, for anything the user has looked at, the
+ * files are already on the device, so the layer draws with no signal and adds
+ * no server call or coordinate traffic.
  */
 export async function listLinkedTrackMedia(
   linkedType: "place" | "tripLog",

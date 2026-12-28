@@ -77,7 +77,7 @@ async function requireOwnedRoute(userId: string, id: string) {
 
 // ── GET /routes ───────────────────────────────────────────────
 // Owned routes, plus routes linked to places shared with the caller. Derived
-// purely from the caller's own access set (same shape as GET /places/tracks),
+// purely from the caller's own access set (same shape as GET /places),
 // so it never accepts an arbitrary id.
 router.get(
   "/",

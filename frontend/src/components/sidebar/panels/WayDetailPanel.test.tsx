@@ -73,7 +73,6 @@ const way: WayItem = {
   color: route.color,
   shared: true,
   viaPlace: false,
-  hasOrigin: true,
   placeId: null,
   createdAt: route.createdAt,
   bounds: [150.3, -33.71, 150.31, -33.7],
@@ -91,7 +90,6 @@ function mount(
         way={{ ...way, ...over }}
         route={route}
         file={null}
-        placeTrack={null}
         initialVerb={initialVerb as never}
         onVerbConsumed={() => {}}
         onRenaming={() => {}}
@@ -235,108 +233,9 @@ describe("WayDetailPanel: delete a place's route", () => {
     expect(body()).toContain("Ranon will lose this route.");
   });
 
-  // Mutation: name the place from `route` alone.
-  it("says so for a linked file too", () => {
-    mount(
-      "delete",
-      { key: "file-f1", id: "f1", kind: "track", shared: false },
-      {
-        route: null,
-        file: {
-          id: "f1",
-          mediaType: "application/gpx+xml",
-          filename: "walk.gpx",
-          displayName: "Morning walk",
-          fileSizeBytes: 10,
-          color: null,
-          origin: "track",
-          metadata: {},
-          linkedPlaceId: "p1",
-          hasTrip: false,
-          createdAt: "2026-03-15T00:00:00.000Z",
-          updatedAt: "2026-03-15T00:00:00.000Z",
-        },
-        ownedPlaces: places,
-      },
-    );
-    expect(body()).toContain("Ranon will lose this route.");
-  });
-
   // Mutation: name the place from `way.placeId`, which outlives an unlink.
   it("says nothing once the route has been unlinked", () => {
     mount("delete", { shared: false, placeId: "p1" }, { ownedPlaces: places });
     expect(body()).not.toContain("will lose this route");
-  });
-});
-
-// The page has only the map's row of such a file (`placeTrack`), never `file`.
-describe("WayDetailPanel: a file uploaded in a place's form", () => {
-  const onPlace = (verb: string, props = {}) =>
-    mount(
-      verb,
-      {
-        key: "place-track-t1",
-        id: "t1",
-        kind: "import",
-        shared: false,
-        hasOrigin: false,
-        placeId: "p1",
-      },
-      {
-        route: null,
-        placeTrack: {
-          placeId: "p1",
-          mediaId: "t1",
-          color: null,
-          displayUrl: "https://example.com/t1",
-          filename: "old.gpx",
-          displayName: null,
-          origin: null,
-          fileSizeBytes: 10,
-          metadata: {},
-        },
-        ownedPlaces: [{ id: "p1", name: "Ranon" }] as ComponentProps<
-          typeof WayDetailPanel
-        >["ownedPlaces"],
-        ...props,
-      },
-    );
-  const confirmDelete = () =>
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-
-  // Mutation: delete by `file.id`, or drop `placeTrack` from the confirm's place.
-  it("deletes it, says the place loses its route, and leaves the page", async () => {
-    api.deleteMedia.mockResolvedValueOnce(undefined);
-    const onBack = vi.fn();
-    const onChanged = vi.fn();
-    onPlace("delete", { onBack, onChanged });
-    expect(screen.getByRole("alertdialog").textContent).toContain(
-      "Ranon will lose this route.",
-    );
-    confirmDelete();
-    await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(api.deleteMedia).toHaveBeenCalledExactlyOnceWith("t1");
-    expect(onBack).toHaveBeenCalledOnce();
-  });
-
-  // Mutation: go back whether or not the delete worked.
-  it("stays on the page when the delete fails", async () => {
-    api.deleteMedia.mockRejectedValueOnce(new Error("offline"));
-    const onBack = vi.fn();
-    onPlace("delete", { onBack });
-    confirmDelete();
-    expect(await screen.findByText("Couldn't delete that file.")).toBeTruthy();
-    expect(onBack).not.toHaveBeenCalled();
-  });
-
-  // Mutation: return early from `handleDownload` when `file` is null.
-  it("downloads it", async () => {
-    onPlace("download");
-    await waitFor(() =>
-      expect(triggerDownload).toHaveBeenCalledExactlyOnceWith(
-        "https://example.com/t1",
-        "old.gpx",
-      ),
-    );
   });
 });

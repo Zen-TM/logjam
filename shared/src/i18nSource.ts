@@ -588,9 +588,6 @@ export const DATA_LITERALS: Readonly<
     "Invalid token type": DETAIL,
     "Token is missing required identity claims": DETAIL,
   },
-  "api/src/routes/media.ts": {
-    "replaces must name your own uploaded track on this place": DETAIL,
-  },
   "api/src/routes/ota.ts": {
     "private, max-age=0": HTTP_HEADER,
   },

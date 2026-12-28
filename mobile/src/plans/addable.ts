@@ -1,6 +1,6 @@
 // What Add a copy offers from this phone: the mirror's rows narrowed to what
 // the API will copy (the caller's own, already on the server), then shared
-// `tripPlanAddable`'s rule (a route or file a ticked place brings is not
+// `tripPlanAddable`'s rule (a route a ticked place brings is not
 // offered twice). The API 404s anything else, which stops a run mid-loop.
 import { tripPlanAddable } from "@logjam/shared";
 
@@ -41,17 +41,11 @@ export function addableFromMirror(
         .map((route) => ({ ...route, ownerId: route.ownerId ?? "" })),
       // Uploaded, and not a shared place's way (the sharer's file, which a
       // sharee's mirror holds too).
-      files: own.files
-        .filter(
-          (file) =>
-            file.syncState === "synced" &&
-            (file.linkedType !== "place" ||
-              ownPlaceIds.has(file.linkedId ?? "")),
-        )
-        .map((file) => ({
-          ...file,
-          linkedPlaceId: file.linkedType === "place" ? file.linkedId : null,
-        })),
+      files: own.files.filter(
+        (file) =>
+          file.syncState === "synced" &&
+          (file.linkedType !== "place" || ownPlaceIds.has(file.linkedId ?? "")),
+      ),
     },
     {
       me: state.me,

@@ -1,11 +1,11 @@
 // Saved routes, drawn from the MIRROR.
 //
-// Unlike PlaceRoutesLayer (which parses GPX/KML out of the media cache and can
+// Unlike TripRoutesLayer (which parses GPX/KML out of the media cache and can
 // only draw what this phone has fetched), a route's geometry is a column on the
 // synced row — so there is nothing to fetch, nothing to parse, and no
 // "unavailable" count to report. It works offline the moment the delta lands.
 //
-// ONE GeoJSONSource for the same reason as PlaceRoutesLayer: per-feature colour
+// ONE GeoJSONSource for the same reason as TripRoutesLayer: per-feature colour
 // via a data-driven style beats N native sources.
 import { MAP_INK, SAVED_ROUTE_MIN_ZOOM } from "@logjam/shared";
 import { memo, useMemo } from "react";

@@ -567,7 +567,7 @@ router.delete(
 // arbitrary caller-supplied place id. These routes accept no place id: the
 // set is derived from the caller's own ownership via `place: { ownerId }`,
 // so a place the caller can't see is simply absent and there is no id to
-// vet. Same pattern (and same rationale) as GET /places/tracks and GET
+// vet. Same pattern (and same rationale) as GET
 // /places. Filtering on the place's `ownerId` rather than the share's
 // `sharedById` is deliberate: it derives from ownership directly instead of
 // trusting that `sharedById` still equals the owner.

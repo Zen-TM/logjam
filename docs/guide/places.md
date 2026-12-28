@@ -72,17 +72,17 @@ Logjam strips location data out of photos before uploading them. Videos upload a
 
 ## Routes on a place
 
-A place can have several routes, such as a walk in and a long exit. Under **Routes**, press **Add a way**. You can pick or draw a route, use a recorded track or imported file, or upload a GPX, KML or GeoJSON file. Friends you share the place with can see them.
+A place can have several routes, such as a walk in and a long exit, up to 20. Under **Routes**, press **Add a way**. You can pick or draw a route, or use a recorded track, an imported file or a GPX, KML or GeoJSON file from your device. Friends you share the place with can see them.
 
-Routes you pick or draw add up, to 20 on a place. A recorded track, imported file or uploaded file is different: a place holds one, and using **Add a way** after it replaces it. You're asked first.
+A place holds routes, not files. A track or file becomes a route (one for each track in it) with no times or heights, and the original stays with your ways, where only you can see it.
 
 ## Points on a place
 
-Points mark the spots you want to find again: an abseil, an exit, a carpark, a water drop. Each has a name, a position and, if you like, a note such as "25 m, tree on the left". For now you add them on Logjam Web.
+Points mark the spots you want to find again: an abseil, an exit, a carpark, a water drop. Each has a name, a position and, if you like, a note such as "25 m, tree on the left". Add them on Logjam Web or Logjam GPS. On Logjam GPS it works with no signal.
 
-Under **Points**, press **Add a point**. Type its position, or press **Select on map** and click the spot. The **⋮** beside a point lets you edit it, move it up or down the list, or delete it. A place can have up to 50.
+Under **Points**, press **Add a point**. Type its position, or press **Select on map** and click or tap the spot. On Logjam GPS you can also press **Use my position**. The **⋮** beside a point lets you edit it, move it up or down the list, or delete it. A place can have up to 50.
 
-On the map, points appear once you zoom in close, and the open place's points show at any zoom. They follow the **Places** switch and your filters. Click one to open its place. Search doesn't find points.
+On the map, points appear once you zoom in close, and the open place's points show at any zoom. They follow the **Places** switch and your filters. On Logjam GPS, **Place points** under **Places** in **Overlays** turns them off by themselves. Click or tap one to open its place. Search doesn't find points.
 
 Friends you share the place with can see its points, including ones you add later. So can everyone in a plan the place is added to.
 
@@ -113,7 +113,7 @@ Logjam GPS also has **Open in a maps app**, under the coordinates.
 
 ## Delete a place
 
-Its notes, photos, uploaded track files and shares go with it, and there's no undo. Trips stay, and so do routes, recordings and imported files that were linked to it. They're just unlinked.
+Its notes, photos and shares go with it, and there's no undo. Trips stay, and so do the routes that were on it. They're just unlinked.
 
 To delete several at once on Logjam Web, click the icon at the left of each row to tick it. On Logjam GPS, press and hold a row to start selecting.
 

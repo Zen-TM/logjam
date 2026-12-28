@@ -139,7 +139,7 @@ export function bulkSharePromises(
 export const SHARE_SENTENCES = {
   notesHint: t`Visible to friends you share the place with. Per-trip notes stay private.`,
   linkedRoutes: t`Friends you share a place with can see its linked routes.`,
-  linkedFile: t`The file is linked to the place, so friends you share the place with can see it. It stays in Saved, and unlinking it later leaves it there.`,
+  fileRoutes: t`A route is made from it, with no times. Friends you share the place with see the route, never the file, which stays yours.`,
 } as const;
 
 /**

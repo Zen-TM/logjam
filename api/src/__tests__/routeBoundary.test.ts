@@ -312,7 +312,9 @@ describe("several routes per place", () => {
   });
 
   // Mutation: drop the count in applyRoutePlaceLink.
-  it("refuses one past the cap, on REST and on a sync push", async () => {
+  // Mutation: let the full place's 409 out of the sync create, and a line drawn
+  // offline is lost.
+  it("refuses one past the cap on REST, and keeps a synced one off the place", async () => {
     const place = await request(API_URL)
       .post("/places")
       .set(as(ALICE_SUB))
@@ -351,10 +353,13 @@ describe("several routes per place", () => {
           ],
         });
       expect(push.status).toBe(200);
-      expect(push.body.results[0].status).toBe("rejected");
-      expect(
-        (await request(API_URL).get(`/routes/${id}`).set(as(ALICE_SUB))).status,
-      ).toBe(404);
+      expect(push.body.results[0].status).toBe("applied");
+      const kept = await request(API_URL)
+        .get(`/routes/${id}`)
+        .set(as(ALICE_SUB));
+      expect(kept.status).toBe(200);
+      expect(kept.body.placeId).toBeNull();
+      created.push({ id, sub: ALICE_SUB });
     } finally {
       await request(API_URL).delete(`/places/${placeId}`).set(as(ALICE_SUB));
     }

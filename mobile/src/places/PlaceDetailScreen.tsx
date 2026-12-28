@@ -34,6 +34,7 @@ import {
   placeVerbs,
   type PlaceVerbIdOn,
   type SectionKeysOn,
+  type ToastAction,
   userFieldValues,
   distinctTripTypes,
   formatCanyonGrade,
@@ -42,7 +43,6 @@ import {
   formatTripDates,
   mediaCategory,
   messageFromError,
-  placeRoutes,
   placeStatus,
   attributeRows,
   truncationHint,
@@ -65,9 +65,9 @@ import { PLACE_FOCUS_DEGREES } from "../saved/bboxOfPoints";
 import { PlaceGaugeSection } from "../gauges/PlaceGaugeSection";
 import { PlaceWeatherSection } from "../weather/PlaceWeatherSection";
 import { MediaStrip } from "../media/MediaStrip";
-import { resolveRouteAttachmentBbox } from "../media/routeAttachmentBbox";
 import { AddWaySheet } from "./AddWaySheet";
 import { PlaceRouteSlot } from "./PlaceRouteSlot";
+import { PlacePointsSection } from "./PlacePointsSection";
 import { NoteBody } from "../plans/WriteUpBody";
 import { spacing, makeStyles, useTheme, muted } from "../theme";
 import type { MirrorPlace, MirrorTrip } from "../sync/mirrorStore";
@@ -198,9 +198,17 @@ export function PlaceDetailScreen({
   const [menuOpen, setMenuOpen] = useState(false);
   const [shareOpenRequest, setShareOpenRequest] = useState(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-  const notify = useCallback((text: string, tone: "done" | "error") => {
-    setToast((prev) => ({ text, tone, nonce: (prev?.nonce ?? 0) + 1 }));
-  }, []);
+  const notify = useCallback(
+    (text: string, tone: "done" | "error", action?: ToastAction) => {
+      setToast((prev) => ({
+        text,
+        tone,
+        action,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+    },
+    [],
+  );
 
   // Above the early returns — hooks cannot be conditional.
   const [addingWay, setAddingWay] = useState(false);
@@ -247,8 +255,9 @@ export function PlaceDetailScreen({
     const category = mediaCategory(item.mediaType);
     return category === "image" || category === "video";
   }).length;
-  const ways = placeRoutes(placeId, routes.data ?? [], attachments);
-  const hasRoute = ways.routes.length > 0 || ways.file !== null;
+  const hasRoute = (routes.data ?? []).some(
+    (route) => route.placeId === placeId,
+  );
   // Symmetric and many-to-many, unlike a route: a carpark serving three
   // canyons off one trailhead is linked from all three, and the link is stored
   // once with this place at either end.
@@ -565,35 +574,30 @@ export function PlaceDetailScreen({
         />
         <PlaceRouteSlot
           placeId={placeId}
-          placeName={place.name}
           isOwner={isOwner}
           routes={routes.data ?? []}
-          attachments={attachments}
           emptyHint={copy.routeEmpty}
-          online={online}
           onShowRoute={(route) => onFocusOnMap(routeBbox(route.points))}
-          onShowFile={(file) => {
-            resolveRouteAttachmentBbox({
-              mediaId: file.id,
-              filename: file.filename ?? "Route",
-              localPath: file.localDisplayPath,
-            })
-              .then(onFocusOnMap)
-              .catch((err: unknown) => {
-                notify(
-                  messageFromError(
-                    err,
-                    t`Couldn't read that route file. It may not be downloaded yet.`,
-                  ),
-                  "error",
-                );
-              });
-          }}
           onAddWay={() => setAddingWay(true)}
           onDone={(text) => notify(text, "done")}
           onError={(text) => notify(text, "error")}
         />
       </>
+    ),
+
+    points: () => (
+      <PlacePointsSection
+        place={place}
+        owned={isOwner}
+        title={placeSectionTitle("points", copy.points, {
+          owned: isOwner,
+          shared: isShared,
+          filled: (place.points?.length ?? 0) > 0,
+        })}
+        onShow={onShowPlaceOnMap}
+        onPickOnMap={onPickPoint}
+        onNotify={notify}
+      />
     ),
 
     // Editable from the phone: linking is an outbox op like everything else,
@@ -927,12 +931,9 @@ export function PlaceDetailScreen({
         </View>
       </BottomSheet>
 
-      {/* Every way of adding a way to this place — one panel, one
-          displacement decision (places/routeSlot.ts). */}
+      {/* Every way of adding a way to this place, in one panel. */}
       <AddWaySheet
         placeId={placeId}
-        placeName={place.name}
-        media={attachments}
         visible={addingWay}
         onClose={() => setAddingWay(false)}
         onDrawRoute={() => onDrawRoute(placeId)}

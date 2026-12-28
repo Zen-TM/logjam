@@ -118,22 +118,28 @@ test("an owner adds a route from a GPX file", async ({ page }) => {
   });
 
   try {
-    await expect(
-      page.getByText("Route file linked to this place."),
-    ).toBeVisible();
-    await expect(aside.getByText("e2e-line.gpx")).toBeVisible();
+    await expect(page.getByText("Route added to this place.")).toBeVisible();
+    await expect(aside.getByText("e2e-line", { exact: true })).toBeVisible();
   } finally {
     // Put it back, even when an assertion failed.
-    const remove = aside.getByRole("button", {
-      name: "Delete the track e2e-line.gpx",
+    const unlink = aside.getByRole("button", {
+      name: "Unlink from this place",
     });
-    if ((await remove.count()) > 0) {
-      await remove.click();
+    if ((await unlink.count()) > 0) {
+      await unlink.click();
+      await expect(page.getByText("Route unlinked.")).toBeVisible();
+    }
+    // The route made from the file stays in Ways: delete it there.
+    await page.getByRole("button", { name: "Ways", exact: true }).click();
+    const row = aside.getByRole("button", { name: "Actions for e2e-line" });
+    if ((await row.count()) > 0) {
+      await row.click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
       await page
         .getByRole("alertdialog")
         .getByRole("button", { name: "Delete", exact: true })
         .click();
-      await expect(aside.getByText("No routes yet.")).toBeVisible();
+      await expect(row).toHaveCount(0);
     }
   }
 });

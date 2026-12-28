@@ -1,9 +1,6 @@
-// "Place routes" and "Trip routes" — every route file attached to a place, or
-// to a trip, drawn at once. One layer, mounted once per switch.
-//
-// Logjam Web parity for places (its map has a place-tracks layer): the standing
-// layers live behind toggles in the layers sheet because they are a lot of ink
-// to add to a map unasked.
+// "Trip routes" — every route file attached to a trip, drawn at once. The
+// standing layer lives behind a toggle in the layers sheet because it is a lot
+// of ink to add to a map unasked.
 //
 // ONE GeoJSONSource, not one per route: each parsed file's features are merged into
 // a single collection carrying a `routeColor` property, and the line layers read
@@ -27,28 +24,25 @@ import { ROUTES_FLOOR } from "./layerOrder";
 import { readRouteFiles } from "./readRouteFiles";
 import { useMirrorLinkedTracks } from "../sync/useSyncQueries";
 
-export type PlaceRoutesStatus = { drawn: number; unavailable: number };
+export type TripRoutesStatus = { drawn: number; unavailable: number };
 
 /** Default colour for a route attachment when it has none of its
  *  own: the route hue, which is not in the recorded-track palette, so a route
  *  reads as "not mine to edit" rather than as another live recording. */
 const ROUTE_COLOR = ASSET_HUES.route;
 
-export const PlaceRoutesLayer = memo(function PlaceRoutesLayer({
-  linkedType,
+export const TripRoutesLayer = memo(function TripRoutesLayer({
   onStatus,
   dim = false,
 }: {
-  /** Whose files: the places' or the trips'. */
-  linkedType: "place" | "tripLog";
   /** Drawn/unavailable counts, so the map can say when it is showing less than
    *  everything (shared/DESIGN.md §11: a map that hides things says so). */
-  onStatus: (status: PlaceRoutesStatus) => void;
+  onStatus: (status: TripRoutesStatus) => void;
   /** Faint, under a plan on the map. */
   dim?: boolean;
 }) {
-  const id = linkedType === "place" ? "place-routes" : "trip-routes";
-  const tracks = useMirrorLinkedTracks(linkedType, TRACK_MIME_TYPES);
+  const id = "trip-routes";
+  const tracks = useMirrorLinkedTracks("tripLog", TRACK_MIME_TYPES);
   const parsedFiles = useRef(new Map<string, GeoJSON.Feature[]>());
   const [collection, setCollection] =
     useState<GeoJSON.FeatureCollection | null>(null);

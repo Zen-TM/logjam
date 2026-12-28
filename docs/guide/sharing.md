@@ -19,8 +19,8 @@ You can share only places you own, and only with friends. Open the place. On Log
 | Name, other names and type | Your trips there, or how many |
 | Exact position and elevation | Notes, photos and tracks on your trips |
 | Notes, attributes and sources | Who else you've shared it with |
-| Photos and files on the place | Places you've [linked](places.md#linked-places) to it |
-| Its linked route | Values under **Doesn't fit this type** |
+| Photos and videos on the place | Places you've [linked](places.md#linked-places) to it |
+| Its routes | Values under **Doesn't fit this type** |
 | Its [points](places.md#points-on-a-place) | |
 | The river gauge you picked | Your email address |
 
@@ -41,9 +41,9 @@ They lose the place, its notes, photos and route. A phone with no signal keeps i
 
 ## Places shared with you
 
-**Save a copy**, in the place's **⋮** menu, makes it yours to edit, and it stays even if the owner stops sharing. It brings the position, notes, attributes, sources and route. It leaves behind the owner's river gauge choice.
+**Save a copy**, in the place's **⋮** menu, makes it yours to edit, and it stays even if the owner stops sharing. It brings the position, notes, attributes, sources and routes. It leaves behind the owner's river gauge choice.
 
-Photos and files come only if **Copy photos too** is on, and they count against your storage. It's on by default, under **Settings**, then **Privacy and security**; Logjam GPS also shows the switch as you copy. If you don't have room, nothing is copied.
+Photos and videos come only if **Copy photos too** is on, and they count against your storage. It's on by default, under **Settings**, then **Privacy and security**; Logjam GPS also shows the switch as you copy. If you don't have room, nothing is copied.
 
 **Save a copy and remove** does both in one go. Photos you didn't copy are gone with the share, so check the switch first.
 
