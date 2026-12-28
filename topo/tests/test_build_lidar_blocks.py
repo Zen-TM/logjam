@@ -1,0 +1,433 @@
+"""The public LiDAR blocks (build_lidar_blocks.py).
+
+The `Real` tests build whole blocks from made-up GeoTIFFs in a stored ZIP, so
+they need GDAL and skip on a host without it; the `topo-e2e` job runs this file
+in the worker image (infra/scripts/check-required-checks.py requires it there).
+They build z14 blocks, one unit each, so a block takes seconds, not minutes.
+
+Mutations that turn each red are named on its class.
+"""
+
+import json
+import math
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+import _native_stub  # noqa: F401,E402
+
+import build_lidar_blocks as lb  # noqa: E402
+import build_nsw_dem as dem  # noqa: E402
+import sharpen  # noqa: E402
+
+_REAL_GDAL = not _native_stub.is_stubbed("osgeo")
+
+PAGE = """<html><h4>Spatial Reference</h4><b>EPSG Code:</b> {epsg}<br>
+Data Capture Start Date:</b> 2018-04-02<br> Data Capture End Date: 2018-05-01
+<p>an accuracy of 0.3m (95% Confidence Interval) vertical</p>
+<p>Licence: applied the Creative Commons Attribution {version} Australia
+Licence. asserts the right to be attributed in the following manner:&copy;
+Department Finance, Services and Innovation. Additional terms</p></html>"""
+
+
+def cat_of(*tiles):
+    """A catalogue of (name, survey, res, captured, bbox, crc) tiles."""
+    return {
+        "surveys": {
+            s: {"name": s, "res": r, "captured": c, "licence": "cc-by-4"}
+            for _, s, r, c, _, _ in tiles
+        },
+        "tiles": {
+            n: {"survey": s, "bbox": list(b), "crc": crc, "zip": "a.zip", "path": n}
+            for n, s, _, _, b, crc in tiles
+        },
+        "extracted": ["December 2026"],
+    }
+
+
+# Mutations: leave the tile list or the CRC out of `made_of` in `plan` (a
+# changed input keeps its old path, which is served as immutable), hash every
+# tile of the catalogue (one new tile rebuilds the state), or sort surveys by
+# date before cell size in `survey_order`.
+class TestPlan(unittest.TestCase):
+    here = ("a", "A", 2, "201804", (150.30, -33.73, 150.32, -33.71), 1)
+    far = ("f", "F", 2, "201804", (151.50, -32.00, 151.52, -31.98), 2)
+
+    def revs(self, *tiles):
+        return {k: b["rev"] for k, b in lb.plan(cat_of(*tiles), [1]).items()}
+
+    def test_a_rev_changes_only_where_an_input_does(self):
+        before = self.revs(self.here, self.far)
+        self.assertEqual(before, self.revs(self.here, self.far))
+        new = ("n", "N", 2, "202107", (150.30, -33.73, 150.32, -33.71), 3)
+        after = self.revs(self.here, self.far, new)
+        near = dem.lonlat_to_tile(150.31, -33.72, 12)
+        away = dem.lonlat_to_tile(151.51, -31.99, 12)
+        self.assertNotEqual(before[near], after[near])
+        self.assertEqual(before[away], after[away])
+        repacked = self.here[:-1] + (9,)
+        self.assertNotEqual(before[near], self.revs(repacked, self.far)[near])
+        filled = lb.plan(cat_of(self.here, self.far), [2])
+        self.assertNotEqual(before[near], filled[near]["rev"])
+
+    def test_a_block_with_any_1_m_ground_is_z17(self):
+        fine = ("o", "O", 1, "201501", (150.31, -33.72, 150.311, -33.719), 4)
+        blocks = lb.plan(cat_of(self.here, self.far, fine), [1])
+        self.assertEqual(blocks[dem.lonlat_to_tile(150.31, -33.72, 12)]["zmax"], 17)
+        self.assertEqual(blocks[dem.lonlat_to_tile(151.51, -31.99, 12)]["zmax"], 16)
+
+    def test_finer_wins_then_newer(self):
+        surveys = cat_of(
+            ("a", "old1", 1, "201501", (0, 0, 1, 1), 1),
+            ("b", "new2", 2, "202101", (0, 0, 1, 1), 1),
+            ("c", "old2", 2, "201101", (0, 0, 1, 1), 1),
+        )["surveys"]
+        self.assertEqual(
+            sorted(surveys, key=lambda k: lb.survey_order(surveys, k)),
+            ["old1", "new2", "old2"],
+        )
+
+
+# Mutation: default a licence in `parse_metadata` when the page names none, or
+# names one that is not a Creative Commons Attribution version listed.
+class TestMetadata(unittest.TestCase):
+    def test_reads_licence_and_dates(self):
+        got = lb.parse_metadata(PAGE.format(epsg=28356, version="3.0"))
+        self.assertEqual(got["licence"], "cc-by-3-au")
+        self.assertEqual((got["start"], got["end"]), ("2018-04-02", "2018-05-01"))
+        self.assertEqual(got["epsg"], "28356")
+        self.assertTrue(got["holder"].startswith("© Department Finance"))
+
+    def test_an_unknown_licence_is_none(self):
+        self.assertIsNone(
+            lb.parse_metadata(PAGE.format(epsg=1, version="9.9"))["licence"]
+        )
+        self.assertNotIn("licence", lb.parse_metadata("<p>no terms</p>"))
+
+
+# The shape shared/src/lidarBlocks.ts parses (its fixture is
+# shared/src/__fixtures__/lidar-index.json). Mutations: add, drop or rename a
+# key in `build_index`, or list a block that is not in plan.json or lacks a file.
+class TestIndex(unittest.TestCase):
+    def block(self, out, x, rev, files, planned):
+        info = {
+            "x": x,
+            "y": 2455,
+            "rev": rev,
+            "zmax": 17,
+            "captured": "201804",
+            "contours": True,
+            "extracted": ["December 2026"],
+            "licences": ["cc-by-3-au", "cc-by-4"],
+        }
+        folder = out / lb.block_name(info)
+        folder.mkdir()
+        (folder / "block.json").write_text(json.dumps(info))
+        for name in files:
+            (folder / f"{name}.pmtiles").touch()
+        if planned:
+            self.plan.append(folder.name)
+        return info
+
+    def test_index_lists_only_whole_current_blocks(self):
+        self.plan = []
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            all3 = ["heights", "slope", "contours"]
+            whole = self.block(out, 3758, "9f8e7d6c", all3, True)
+            self.block(out, 3759, "11111111", ["heights", "slope"], True)
+            self.block(out, 3758, "00000000", all3, False)  # an older rev
+            (out / "plan.json").write_text(json.dumps(self.plan))
+            surveys = lb.surveys_name([whole])
+            (out / surveys).touch()
+            index = lb.build_index(out, built="2026-12-30T04:00:00Z")
+            self.assertEqual(index, json.loads((out / "index.json").read_text()))
+        self.assertEqual(
+            index,
+            {
+                "v": 1,
+                "built": "2026-12-30T04:00:00Z",
+                "credit": "Elevation: derived from LiDAR surveys, © Department of"
+                " Customer Service (NSW Spatial Services) and its predecessors,"
+                " extracted December 2026. CC BY 3.0 AU and CC BY 4.0.",
+                "surveys": surveys,
+                "blocks": [
+                    {
+                        "x": 3758,
+                        "y": 2455,
+                        "rev": "9f8e7d6c",
+                        "zmax": 17,
+                        "captured": "201804",
+                        "contours": True,
+                    }
+                ],
+            },
+        )
+
+
+# Mutation: drop the `+ gn * solved[1]` term's sign in `fit_offset`, or fit the
+# height step alone.
+class TestFitOffset(unittest.TestCase):
+    def test_recovers_a_shift(self):
+        def surface(e, n):
+            return 30 * np.sin(e / 60) + 25 * np.cos(n / 45)
+
+        e, n = np.meshgrid(np.arange(500) * 2.0, -np.arange(500) * 2.0)
+        old = surface(e, n)
+        new = surface(e - 0.5, n - 1.4) + 0.2
+        for got, want in zip(lb.fit_offset(new, old, 2.0), (0.5, 1.4, 0.2)):
+            self.assertAlmostEqual(got, want, delta=0.05)
+
+
+# ── Real builds ──────────────────────────────────────────────────────────────
+
+# A z14 tile across 150°E, where MGA zones 55 and 56 meet.
+BX, BY = dem.lonlat_to_tile(150.0, -33.7, 14)
+WEST, SOUTH, EAST, NORTH = dem.tile_bounds_3857(14, BX, BY)
+WIDE = EAST - WEST
+FILL = 5.0
+
+
+def mercator_to(epsg, points):
+    osr = sharpen.pipeline.osr
+    target = osr.SpatialReference()
+    target.ImportFromEPSG(epsg)
+    return lb.lonlat_transform(
+        sharpen.mercator_wkt(), target.ExportToWkt()
+    ).TransformPoints(points)
+
+
+def make_tile(folder, name, epsg, res, west, east, value):
+    """A GeoTIFF over the mercator x range `west`..`east` (fractions of the
+    test block, whole height and 100 m beyond); `value(x, y)` in mercator."""
+    gdal, osr = sharpen.pipeline.gdal, sharpen.pipeline.osr
+    corners = [
+        (WEST + f * WIDE, y)
+        for f in (west, east)
+        for y in (SOUTH - 100, NORTH + 100, (SOUTH + NORTH) / 2)
+    ]
+    native = mercator_to(epsg, corners)
+    xs, ys = [p[0] for p in native], [p[1] for p in native]
+    x0, y1 = math.floor(min(xs)), math.ceil(max(ys))
+    cols, rows = int((max(xs) - x0) / res), int((y1 - min(ys)) / res)
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(epsg)
+    path = str(folder / name)
+    ds = gdal.GetDriverByName("GTiff").Create(path, cols, rows, 1, gdal.GDT_Float32)
+    ds.SetProjection(srs.ExportToWkt())
+    ds.SetGeoTransform((x0, res, 0, y1, 0, -res))
+    px, py = np.meshgrid(
+        x0 + (np.arange(cols) + 0.5) * res, y1 - (np.arange(rows) + 0.5) * res
+    )
+    to_mercator = lb.lonlat_transform(srs.ExportToWkt(), sharpen.mercator_wkt())
+    at = np.array(to_mercator.TransformPoints(np.c_[px.ravel(), py.ravel()].tolist()))[
+        :, :2
+    ]
+    ds.GetRasterBand(1).SetNoDataValue(-9999)
+    ds.GetRasterBand(1).WriteArray(value(at[:, 0], at[:, 1]).reshape(rows, cols))
+    ds = None
+    return path
+
+
+def flat(height):
+    return lambda x, y: np.full(x.shape, height, np.float32)
+
+
+def make_zip(folder, tiles, licence="3.0"):
+    """tiles: (survey, captured, zone, res, west, east, value)."""
+    path = folder / "DATA_1.zip"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as zf:
+        for i, (survey, captured, zone, res, west, east, value) in enumerate(tiles):
+            stem = f"{survey}{captured}-LID1-AHD_{i:07d}_{zone}_0002_0002_{res}m"
+            tif = make_tile(
+                folder,
+                f"{stem}.tif",
+                28300 + zone,
+                res,
+                west,
+                east,
+                value,
+            )
+            base = f"NSW Government - Spatial Services/DEM/{res} Metre/"
+            zf.write(tif, f"{base}{stem}.tif")
+            zf.writestr(
+                f"{base}metadata/{stem}.html",
+                PAGE.format(epsg=28300 + zone, version=licence),
+            )
+            os.remove(tif)
+    return path
+
+
+def make_fill(folder):
+    """5 m archives: every z15 tile round the test block, at FILL and flat."""
+    paths = []
+    for name, layer, value in (("h", dem.HEIGHTS, FILL), ("s", dem.SLOPE, 0.0)):
+        grid = np.full((dem.TILE, dem.TILE), value, np.float32)
+        png = next(dem.tiles_of(grid, 0, 0, 0, layer))[3]
+        rows = [
+            (15, x, y, png)
+            for x in range(2 * BX - 2, 2 * BX + 4)
+            for y in range(2 * BY - 2, 2 * BY + 4)
+        ]
+        path = folder / f"{name}.pmtiles"
+        sharpen.write_pmtiles(
+            rows, path, {"format": "png", "minzoom": "15", "maxzoom": "15"}
+        )
+        paths.append(str(path))
+    return paths
+
+
+@unittest.skipUnless(_REAL_GDAL, "needs real GDAL; runs in the topo-e2e job's image")
+class Real(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.out = self.dir / "out"
+        for patch in (mock.patch.object(lb, "BLOCK_ZOOM", 14),):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def build(self, tiles, box=True):
+        cat = lb.catalogue([make_zip(self.dir, tiles)])
+        self.fill = make_fill(self.dir)
+        # Only the test block, not the slivers its neighbours get.
+        inside = lb.tile_box(14, BX, BY, -0.001) if box else None
+        self.assertEqual(lb.build(cat, *self.fill, self.out, 1, box=inside), 0)
+        return cat
+
+    def layer(self, name, x=BX, z=17):
+        """A built block's layer at zmax as one grid."""
+        folder = next(p for p in self.out.glob(f"{x}-{BY}-*") if p.is_dir())
+        tiles = lb.Tiles(folder / f"{name}.pmtiles")
+        n = 2 ** (z - 14)
+        return np.block(
+            [[tiles.get(z, x * n + i, BY * n + j) for i in range(n)] for j in range(n)]
+        )
+
+
+# Mutations: sort surveys coarse first or oldest first in `survey_order`; write
+# the fill over the survey (`fill` the wrong way round); name `zmax` 16 where a
+# block holds 1 m ground; take outlines' survey from the whole tile, not the
+# pixels it won.
+class TestRealOrder(Real):
+    def test_finest_then_newest_then_the_5_m_heights(self):
+        self.build(
+            [
+                ("Fine", "201501", 56, 1, 0.0, 0.3, flat(10)),
+                ("Newer", "202107", 56, 2, 0.1, 0.6, flat(20)),
+                ("Older", "201101", 56, 2, 0.4, 0.8, flat(30)),
+            ]
+        )
+        heights = self.layer("heights")
+        row = heights.shape[0] // 2
+        for at, want in ((0.2, 10), (0.5, 20), (0.7, 30), (0.9, FILL)):
+            self.assertAlmostEqual(
+                float(heights[row, int(at * heights.shape[1])]), want, delta=0.1
+            )
+        info = json.loads(next(self.out.glob("*/block.json")).read_text())
+        self.assertEqual(info["zmax"], 17)
+        self.assertIsNone(info["captured"])  # a fifth of it is 5 m fill
+        self.assertAlmostEqual(info["fill"], 0.2, delta=0.03)
+        folder = next(self.out.glob("*/block.json")).parent
+        for name in ("heights", "slope"):
+            tiles = lb.Tiles(folder / f"{name}.pmtiles")
+            for z in (15, 16, 17):
+                n = 2 ** (z - 14)
+                for i in range(n):
+                    for j in range(n):
+                        self.assertIsNotNone(tiles.get(z, BX * n + i, BY * n + j))
+        names = {
+            f["properties"]["name"]
+            for f in json.loads((folder / "surveys.geojson").read_text())["features"]
+        }
+        self.assertEqual(names, {"Fine", "Newer", "Older"})
+        report = lb.check(
+            lb.catalogue([self.dir / "DATA_1.zip"]), self.fill[0], self.out
+        )
+        self.assertEqual(
+            [r["problems"] for r in report["blocks"].values()], [[]], report
+        )
+        lb.build_surveys(self.out)
+        self.assertEqual(len(lb.build_index(self.out)["blocks"]), 1)
+
+
+# Mutation: pass `cut_block` no `ground_slope`, so Horn runs over the composite
+# and the 1 m step between two flat surveys reads as a 45 degree slope.
+class TestRealJoin(Real):
+    def test_a_step_between_surveys_is_no_cliff(self):
+        self.build(
+            [
+                ("West", "202107", 56, 1, 0.0, 0.55, flat(100)),
+                ("East", "201101", 56, 1, 0.45, 1.0, flat(101)),
+            ]
+        )
+        heights, slope = self.layer("heights"), self.layer("slope")
+        inner = slice(20, -20)
+        self.assertAlmostEqual(float(heights[inner, inner].min()), 100, delta=0.1)
+        self.assertAlmostEqual(float(heights[inner, inner].max()), 101, delta=0.1)
+        self.assertLess(float(slope[inner, inner].max()), 1.5)
+
+
+def plane(x, y):
+    return (100 + 0.2 * (x - WEST) + 0.1 * (y - SOUTH)).astype(np.float32)
+
+
+# Mutations: build a VRT a block or a ZIP instead of a survey (a seam at the
+# edge), or warp without the margin (`composite` over the block alone); for the
+# zones, key surveys without their CRS, and BuildVRT drops one zone.
+class TestRealEdges(Real):
+    def test_zones_and_neighbouring_blocks_meet(self):
+        cat = self.build(
+            [
+                ("West", "201804", 55, 1, -0.1, 0.55, plane),
+                ("East", "201804", 56, 1, 0.45, 1.25, plane),
+            ],
+            box=False,
+        )
+        self.assertEqual(len(cat["surveys"]), 2)
+        left, right = self.layer("heights"), self.layer("heights", x=BX + 1)
+        row = left.shape[0] // 2
+        px = WIDE / left.shape[1]
+        line = np.r_[left[row, 50:], right[row, :50]].astype(float)
+        steps = np.diff(line)
+        self.assertLess(float(np.abs(steps - 0.2 * px).max()), 0.15)
+
+
+# Mutation: write into the block's final directory, or index a block with no
+# block.json: a killed build leaves half a block in the index.
+class TestRealKilled(Real):
+    def test_a_killed_build_leaves_nothing_indexed_and_a_rerun_finishes(self):
+        tiles = [("A", "201804", 56, 2, 0.0, 0.5, flat(50))]
+        cat = lb.catalogue([make_zip(self.dir, tiles)])
+        fill = make_fill(self.dir)
+        box = lb.tile_box(14, BX, BY, -0.001)
+        with mock.patch.object(sharpen, "contour_archive", side_effect=KeyError):
+            with self.assertRaises(KeyError):
+                lb.build(cat, *fill, self.out, 1, box=box)
+        self.assertEqual(lb.built_blocks(self.out), [])
+        self.assertEqual(lb.build(cat, *fill, self.out, 1, box=box), 0)
+        self.assertEqual([b["zmax"] for b in lb.built_blocks(self.out)], [16])
+        self.assertEqual(list(self.out.glob("*.tmp")), [])
+
+
+# Mutation: build a survey whose metadata names no licence that is known.
+class TestRealCatalogue(Real):
+    def test_a_survey_without_a_licence_is_refused(self):
+        tiles = [("A", "201804", 56, 2, 0.0, 0.2, flat(1))]
+        cat = lb.catalogue([make_zip(self.dir, tiles, licence="9.9")])
+        self.assertEqual(cat["tiles"], {})
+        self.assertEqual(cat["refused"], ["A 201804 2m 28356"])
+
+
+if __name__ == "__main__":
+    unittest.main()

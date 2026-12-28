@@ -556,6 +556,89 @@ simulated build); the worker reads them from `as-built/` in the topo bucket
 
 ---
 
+## Public LiDAR blocks
+
+`build_lidar_blocks.py` turns ELVIS ZIPs of NSW 1 m and 2 m DEMs into the
+public LiDAR heights every signed-in user reads: one block per z12 map tile
+(about 8 km square), each with the `heights`, `slope` and `contours` archives a
+sharpened area has, filled with the 5 m heights where the LiDAR stops. It needs
+the 5 m height and slope archives of the ground it covers, as built (the two
+sections above). It is run by hand, in the worker image with `topo/` mounted
+over `/app`. With the ZIPs and the 5 m archives under one directory:
+
+```bash
+IMAGE=logjam-topo-worker:latest   # make build-workers
+DATA=$HOME/lidar                  # zips/, nsw-5m.pmtiles, nsw-5m-slope.pmtiles
+lidar() { docker run --rm --init -u "$(id -u):$(id -g)" -v "$DATA:/w" \
+  -v "$PWD/topo:/app:ro" --entrypoint python3 "$IMAGE" /app/build_lidar_blocks.py "$@"; }
+
+# 1. Read the ZIPs: prints each survey's tiles, capture dates and licence, and
+#    every survey it will not build for want of a licence or a date.
+lidar catalogue $(cd "$DATA" && ls zips/*.zip | sed 's|^|/w/|') --out /w/catalogue.json
+FILL="--heights /w/nsw-5m.pmtiles --slope /w/nsw-5m-slope.pmtiles"
+# 2. Build (--box w,s,e,n for some of it), 4 blocks at once in about 2 GB.
+lidar build --catalogue /w/catalogue.json $FILL --out /w/lidar/v1 --jobs 4
+# 3. Compare the blocks with their sources; exits 1 on a failure.
+lidar check --catalogue /w/catalogue.json --heights /w/nsw-5m.pmtiles --out /w/lidar/v1
+# 4. Which survey is where, then the index the clients read.
+lidar surveys --out /w/lidar/v1
+lidar index --out /w/lidar/v1
+```
+
+**Stopping and resuming.** `build` may be stopped at any moment: run it with
+`docker run -d --name lidar-build ...` for a long one, stop it with
+`docker stop lidar-build`, and run the same command again. Finished blocks are
+skipped, a half-built one (`*.tmp/`) is started again.
+
+**Adding a survey.** Add its ZIP, run `catalogue` again and `build`: only the
+blocks its ground reaches get a new `rev` and are built. Then `check`,
+`surveys` and `index`.
+
+**What is in a block.** Where surveys overlap, the finest wins, then the newest.
+Each pixel's slope comes from its own survey, so a step between two surveys is
+not a cliff; heights are published as surveyed, with no blending. A block is z17
+where it holds any 1 m ground, else z16. `index.json` is
+`{v, built, credit, surveys, blocks: [{x, y, rev, zmax, captured, contours}]}`,
+where `captured` is the oldest month among a block's surveys, null where more
+than 1 % of it is 5 m fill.
+
+### Publishing
+
+Only the maintainer runs these, with prod credentials, from the directory that
+holds `lidar/v1`. Blocks are immutable and only `index.json` changes, so it goes
+last.
+
+```bash
+B=s3://logjam-topo-jobs/master/lidar/v1
+IMM="public, max-age=31536000, immutable"
+
+# 0. The check passed for this set
+python3 -c "import json;assert json.load(open('lidar/v1/check.json'))['ok']"
+
+# 1. Archives first. Look at the dry run, then run it again without --dryrun.
+aws s3 sync lidar/v1 $B --exclude '*' --include '*.pmtiles' --exclude '*.tmp/*' \
+  --size-only --content-type application/vnd.pmtiles --cache-control "$IMM" --dryrun
+
+# 2. Every file the index names answers a range request (expect no output)
+python3 - <<'PY' | while read p; do c=$(curl -s -o /dev/null -w '%{http_code}' -r 0-6 https://logjam.earth/master/lidar/v1/$p); [ "$c" = 206 ] || echo "$c $p"; done
+import json
+i = json.load(open("lidar/v1/index.json"))
+print(i["surveys"])
+for b in i["blocks"]:
+    for f in ["heights", "slope"] + (["contours"] if b["contours"] else []):
+        print(f"{b['x']}-{b['y']}-{b['rev']}/{f}.pmtiles")
+PY
+
+# 3. Keep the live index for rollback (a 404 the first time is fine), then switch
+aws s3 cp $B/index.json index.previous.json
+aws s3 cp lidar/v1/index.json $B/index.json \
+  --content-type application/json --cache-control "public, max-age=300"
+```
+
+To roll back, upload `index.previous.json` the same way; to switch the blocks
+off, upload an index with `"blocks": []`. Readers refetch within about an hour.
+Old revs may be deleted a day after the switch.
+
 ## Building the place registry
 
 `build_place_registry.py` turns Geofabrik's OpenStreetMap extract of a region
