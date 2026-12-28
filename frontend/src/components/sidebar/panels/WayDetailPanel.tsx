@@ -42,6 +42,8 @@ import {
   sharedWayNote,
   plural,
   t,
+  ADD_WAY,
+  MAX_ROUTES_PER_PLACE,
 } from "@logjam/shared";
 import {
   copyRoute,
@@ -108,6 +110,7 @@ export default function WayDetailPanel({
   friends,
   ownedPlaces,
   sharedPlaces,
+  allRoutes,
   onBack,
   backLabel = t`Back to Ways`,
   onEdit,
@@ -140,6 +143,8 @@ export default function WayDetailPanel({
   friends: TFriend[];
   ownedPlaces: TPlace[];
   sharedPlaces: TPlace[];
+  /** To say which places are full. */
+  allRoutes: TRoute[];
   /** Back to Ways — the list this page is one step inside of. */
   onBack: () => void;
   /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
@@ -654,6 +659,12 @@ export default function WayDetailPanel({
               places={ownedPlaces}
               disabled={busy}
               onSelect={(place) => linkNow(place.id)}
+              unavailable={(place) =>
+                allRoutes.filter((other) => other.placeId === place.id)
+                  .length >= MAX_ROUTES_PER_PLACE
+                  ? ADD_WAY.copy.routesFull
+                  : undefined
+              }
             />
           ) : sharingPlace ? (
             // The place whose share brought this way. Removing THAT is the only

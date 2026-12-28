@@ -218,8 +218,8 @@ renumber.
   user lacks, or for type-to-confirm.
 - **Never disable the way in** (sign in, create an account).
 - **A control that is saving disables itself, not its neighbours.**
-- **A limit the server enforces is shown, not discovered**: a place holds one
-  route, so "Add" becomes "Replace" once one is there.
+- **A limit the server enforces is shown, not discovered**: a place holds 20
+  routes, so once it is full the rows that add one are disabled and say why.
 
 ## 6. One idea, one icon
 

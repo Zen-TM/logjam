@@ -297,10 +297,10 @@ export default function RoutesPanel({
     onWaysChanged();
   }
 
-  /** The places these ways are on, once each. */
+  /** The place of each of these ways that is on one (`routesLost`). */
   const placesLosingRoute = (targets: WayItem[]): string[] =>
-    [...new Set(targets.map((way) => way.placeId))].flatMap(
-      (id) => (id && placeById.get(id)?.name) || [],
+    targets.flatMap(
+      (way) => (way.placeId && placeById.get(way.placeId)?.name) || [],
     );
 
   /** What a row says under its title: how long it is, then where it lives. */

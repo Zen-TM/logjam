@@ -10,6 +10,7 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ADD_WAY,
+  MAX_ROUTES_PER_PLACE,
   IMPORT_SENTENCES,
   MAP_POINT,
   NSW_REGION,
@@ -358,6 +359,27 @@ describe("adding a route from the place page", () => {
       expect(api.updateRoute.mock.calls).toEqual([["new", { placeId: "p1" }]]),
     );
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+  });
+
+  // Mutation: drop `routesFull` from the dialog's two route rows.
+  it("disables the drawn-route rows on a full place", async () => {
+    renderPanel({
+      routes: Array.from({ length: MAX_ROUTES_PER_PLACE }, (_, i) =>
+        route({ id: `r${i}`, name: `Line ${i}`, placeId: "p1" }),
+      ),
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: ADD_WAY.copy.title }),
+    );
+    for (const title of [ADD_WAY.copy.routeTitle, ADD_WAY.copy.drawTitle]) {
+      const row = await screen.findByRole("button", {
+        name: new RegExp(title),
+      });
+      expect(
+        row.hasAttribute("disabled") ||
+          row.getAttribute("aria-disabled") === "true",
+      ).toBe(true);
+    }
   });
 
   // Mutation: link the new file before unlinking the old, and the API's 409

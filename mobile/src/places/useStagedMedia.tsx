@@ -16,6 +16,7 @@ import { ADD_PHOTO_LABEL, PHOTO_SOURCES, pickMedia } from "../media/pickMedia";
 import { discardPickedFile } from "../sync/mediaUpload";
 import { BottomSheet, Button, IconButton, Row, SectionHeader } from "../ui";
 import type { StagedWay } from "./AddWaySheet";
+import { keptStagedWays } from "./stagedWays";
 import {
   discardStagedMedia,
   NO_STAGED_MEDIA,
@@ -50,13 +51,13 @@ export function useStagedMedia(
     setStaged,
     /** Stage a way. Where only one is held, it frees the one it replaces. */
     stageWay(way: StagedWay) {
-      // On a place, a new way takes the staged file's spot, never a route's.
-      const kept = (old: StagedWay) =>
-        manyWays || (old.routeId !== undefined && old.routeId !== way.routeId);
-      for (const old of staged.ways) if (!kept(old)) void old.discard?.();
+      const kept = keptStagedWays(staged.ways, way, manyWays);
+      for (const old of staged.ways) {
+        if (!kept.includes(old)) void old.discard?.();
+      }
       setStaged((current) => ({
         ...current,
-        ways: [...current.ways.filter(kept), way],
+        ways: [...keptStagedWays(current.ways, way, manyWays), way],
       }));
     },
     /** Take a staged way out, freeing what it holds. */

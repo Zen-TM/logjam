@@ -29,12 +29,15 @@ export default function PlacePicker({
   places,
   onSelect,
   disabled = false,
+  unavailable,
 }: {
   /** The field's accessible name and its placeholder. */
   label: string;
   places: TPlace[];
   onSelect: (place: TPlace) => void;
   disabled?: boolean;
+  /** Why a place can't be chosen: its row stays, saying so. */
+  unavailable?: (place: TPlace) => string | undefined;
 }): React.JSX.Element {
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
@@ -56,6 +59,7 @@ export default function PlacePicker({
   const open = focused && trimmed !== "";
 
   const choose = (place: TPlace) => {
+    if (unavailable?.(place)) return;
     onSelect(place);
     setQuery("");
     setActiveIndex(-1);
@@ -120,6 +124,7 @@ export default function PlacePicker({
           >
             {matches.map((place, index) => (
               <li
+                aria-disabled={unavailable?.(place) ? true : undefined}
                 key={place.id}
                 id={`${listId}-${place.id}`}
                 role="option"
@@ -139,6 +144,7 @@ export default function PlacePicker({
                   className={classes.glyph}
                 />
                 <span className={classes.name}>{place.name}</span>
+                {unavailable?.(place) && <span>{unavailable(place)}</span>}
               </li>
             ))}
           </ul>

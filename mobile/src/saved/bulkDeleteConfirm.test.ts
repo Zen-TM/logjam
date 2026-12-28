@@ -128,7 +128,7 @@ describe("the places a bulk delete leaves without a route", () => {
       / This can't be undone\. Ranon will lose this route\.$/,
     );
     expect(body("Ranon", undefined, "Claustral")).toMatch(
-      / 2 places will lose a route\.$/,
+      / 2 places will lose routes\.$/,
     );
     expect(body(undefined)).not.toContain("no route");
   });

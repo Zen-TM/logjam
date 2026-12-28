@@ -74,7 +74,7 @@ Logjam strips location data out of photos before uploading them. Videos upload a
 
 A place can have several routes, such as a walk in and a long exit. Under **Routes**, press **Add a way**. You can pick or draw a route, use a recorded track or imported file, or upload a GPX, KML or GeoJSON file. Friends you share the place with can see them.
 
-Routes you pick or draw add up, to 20 on a place. A recorded track, imported file or uploaded file is different: a place holds one, and adding any way after it replaces it. You're asked first.
+Routes you pick or draw add up, to 20 on a place. A recorded track, imported file or uploaded file is different: a place holds one, and using **Add a way** after it replaces it. You're asked first.
 
 ## Linked places
 

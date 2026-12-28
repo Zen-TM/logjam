@@ -300,10 +300,11 @@ describe("a delete of a place's route", () => {
     expect(withRouteLost("Gone.", "")).toBe("Gone.");
   });
 
-  // Mutation: count one place instead of naming it.
-  it("names one place and counts more", () => {
+  // Mutation: count entries as places, or say "this route" for two of one's.
+  it("names one place, with how many it loses, and counts more places", () => {
+    expect(routesLost(["Ranon", "Ranon"])).toBe("Ranon will lose 2 routes.");
     expect(routesLost([])).toBeNull();
     expect(routesLost(["Ranon"])).toBe("Ranon will lose this route.");
-    expect(routesLost(["Ranon", "Bell"])).toBe("2 places will lose a route.");
+    expect(routesLost(["Ranon", "Bell"])).toBe("2 places will lose routes.");
   });
 });

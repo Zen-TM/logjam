@@ -60,9 +60,9 @@ export const ADD_WAY = {
 
     // What each source says once it has landed.
     routeDone: t`Route added to this place.`,
-    linkedDone: t`Linked as this place's route.`,
+    linkedDone: t`Added to this place.`,
     fileDone: t`Route file linked to this place.`,
-    failed: t`Couldn't set that as this place's route.`,
+    failed: t`Couldn't add that to this place.`,
     // `failed`, on a trip.
     tripFailed: t`Couldn't add that way to the trip.`,
     // The write landed and taking the old way out did not.
@@ -175,18 +175,23 @@ export function routeLost(placeName: string): string {
   return t`${placeName} will lose this route.`;
 }
 
-/** The same for a delete of many ways: the place is named when there is one,
- *  counted when there are more, and null when none loses a route. */
+/** The same for a delete of many ways, given the place's name once for each
+ *  way it loses: a place is named when there is only one, places are counted
+ *  when there are more, and null when none loses a route. */
 export function routesLost(placeNames: readonly string[]): string | null {
   const [first] = placeNames;
   if (first === undefined) return null;
+  const places = new Set(placeNames).size;
+  if (places > 1) {
+    return plural(
+      places,
+      "# place will lose routes.",
+      "# places will lose routes.",
+    );
+  }
   return placeNames.length === 1
     ? routeLost(first)
-    : plural(
-        placeNames.length,
-        "# place will lose a route.",
-        "# places will lose a route.",
-      );
+    : t`${first} will lose ${placeNames.length} routes.`;
 }
 
 /** A delete confirm's body for a way that may be on a place. Without the

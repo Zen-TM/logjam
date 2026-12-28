@@ -254,6 +254,63 @@ describe("several routes per place", () => {
     }
   });
 
+  // Mutation: drop the route touch in routes/bulkShare.ts, or tombstone only
+  // one of a place's routes in lib/bulkDelete.ts.
+  it("a bulk share sends them, and a bulk delete takes both back", async () => {
+    const place = await request(API_URL)
+      .post("/places")
+      .set(as(ALICE_SUB))
+      .send({
+        name: "Bulk two routes",
+        latitude: -33.5,
+        longitude: 150.4,
+        placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
+      });
+    expect(place.status).toBe(201);
+    const placeId = place.body.id as string;
+    try {
+      const ids = [
+        await createRoute(ALICE_SUB, "Walk in", placeId),
+        await createRoute(ALICE_SUB, "Long exit", placeId),
+      ];
+      await prisma.route.updateMany({
+        where: { placeId },
+        data: { updatedAt: new Date(Date.now() - 3_600_000) },
+      });
+      const before = await deltaCursor(BOB_SUB);
+      const share = await request(API_URL)
+        .post("/bulk-share")
+        .set(as(ALICE_SUB))
+        .send({
+          batchId: randomUUID(),
+          items: [{ entityType: "place", entityId: placeId }],
+          recipientIds: [BOB_ID],
+        });
+      expect(share.status).toBe(200);
+      const delta = await request(API_URL)
+        .get("/sync/delta")
+        .query({ cursor: before })
+        .set(as(BOB_SUB))
+        .set({ "x-logjam-client": "mobile/0.1.0-test" });
+      expect(
+        (delta.body.changes.routes as { id: string }[]).map((r) => r.id),
+      ).toEqual(expect.arrayContaining(ids));
+
+      const cursor = await deltaCursor(BOB_SUB);
+      const deleted = await request(API_URL)
+        .post("/places/bulk/delete")
+        .set(as(ALICE_SUB))
+        .send({ ids: [placeId] });
+      expect(deleted.status).toBe(200);
+      const gone = await tombstonesSince(BOB_SUB, cursor);
+      for (const id of ids) {
+        expect(gone).toContainEqual({ type: "route", id });
+      }
+    } finally {
+      await request(API_URL).delete(`/places/${placeId}`).set(as(ALICE_SUB));
+    }
+  });
+
   // Mutation: drop the count in applyRoutePlaceLink.
   it("refuses one past the cap, on REST and on a sync push", async () => {
     const place = await request(API_URL)

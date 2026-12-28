@@ -449,11 +449,13 @@ export function AddWaySheet({
       (forTrip || canTakeFile(file.linkedId, placeId)),
   );
 
+  // A place not made yet holds what is staged for it.
   const routesFull =
     !forTrip &&
-    placeId !== null &&
-    (routes.data ?? []).filter((route) => route.placeId === placeId).length >=
-      MAX_ROUTES_PER_PLACE;
+    (placeId === null
+      ? staged.filter((way) => way.routeId !== undefined).length
+      : (routes.data ?? []).filter((route) => route.placeId === placeId)
+          .length) >= MAX_ROUTES_PER_PLACE;
   const drawBlocked = routesFull ? ADD_WAY.copy.routesFull : drawBlockedReason;
 
   /** A row already on the place, or already on the trip: shown done. */

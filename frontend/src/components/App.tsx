@@ -2479,6 +2479,7 @@ function App() {
                       friends={friends}
                       ownedPlaces={places}
                       sharedPlaces={sharedPlaces}
+                      allRoutes={routes}
                       backLabel={backLabel}
                       onBack={() => {
                         if (popPage()) return;

@@ -97,6 +97,7 @@ function mount(
         onRenaming={() => {}}
         friends={[]}
         ownedPlaces={[]}
+        allRoutes={[]}
         sharedPlaces={[]}
         onBack={() => {}}
         onEdit={() => {}}
