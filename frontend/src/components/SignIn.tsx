@@ -29,6 +29,7 @@ import useSignInArea from "./useSignInArea";
 import {
   FRIENDS,
   isValidPassword,
+  keepsTypedPassword,
   isValidUsername,
   PASSWORD_HINT,
   resendCodeWaiting,
@@ -36,6 +37,7 @@ import {
   SIGN_IN_COPY,
   TRIP_PLAN_JOIN,
   signUpFormProblem,
+  type SignInScreen,
   USERNAME_HINT,
   usernameTaken,
   verifyIntro,
@@ -134,13 +136,6 @@ function RedirectCard({
   );
 }
 
-type Screen =
-  | "signIn"
-  | "signUp"
-  | "confirmSignUp"
-  | "forgotPassword"
-  | "confirmForgotPassword";
-
 function CognitoForms({
   error,
   onPasswordSignIn,
@@ -152,7 +147,7 @@ function CognitoForms({
     newAccountUsername?: string,
   ) => Promise<void>;
 }) {
-  const [screen, setScreen] = useState<Screen>(
+  const [screen, setScreen] = useState<SignInScreen>(
     // Someone opening a plan invite has usually never signed up.
     planInvite.pending() ? "signUp" : "signIn",
   );
@@ -200,11 +195,10 @@ function CognitoForms({
 
   const displayError = localError || error;
 
-  function goTo(next: Screen) {
+  function goTo(next: SignInScreen) {
     setLocalError(null);
     setCode("");
-    // Only the sign-up's email code needs the password that was just typed.
-    if (next !== "confirmSignUp") {
+    if (!keepsTypedPassword(screen, next)) {
       setPassword("");
       setConfirmPassword("");
       setNewPassword("");
