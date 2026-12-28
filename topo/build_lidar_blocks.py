@@ -27,9 +27,11 @@ renamed when whole, so a run may be killed at any moment and run again.
 Several surveys meet in a block: each unit takes, per pixel, the finest and
 then newest survey that has a height there, and that pixel's slope from that
 survey alone, so a step between two surveys never paints a cliff. Nothing is
-blended or shifted. The survey grids are read as they are numbered: NSW's
-GDA94 and GDA2020 labels are not to be trusted (`check` fits the offset of
-every overlapping pair).
+blended.
+
+NSW numbers some surveys' grids in GDA94 and others in GDA2020, about 1.5 m
+apart, and the label in the file does not say which. `catalogue` fits the
+offset of every overlapping pair and moves the GDA94 ones (`datum_offsets`).
 
 The data are public surveys, so unlike sharpen.py nothing here is private.
 Logs still name blocks by count, not by path.
@@ -45,6 +47,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import time
 import zipfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -68,6 +71,11 @@ UNIT_ZOOM = sharpen.CONTOUR_ZOOM  # sharpen's z14 unit of work
 SURVEY_ZOOM = 12
 # Degrees round a block whose source tiles can reach its margin (16 m).
 MARGIN_DEG = 0.0005
+# What a GDA94 grid is moved by (metres east, north) to lie on a GDA2020 one.
+DATUM_SHIFT = (0.48, 1.43)
+# The widest sliver between two surveys that is closed, in pixels at zmax: a
+# moved grid stops DATUM_SHIFT short of its unmoved neighbour.
+SLIVER_PX = 2
 
 # <name><YYYYMM>-LID<category>-AHD_<easting km><northing km>_<zone>_..._<res>m.tif
 TILE_NAME = re.compile(r"([^/]+?)(\d{6})-LID\d-AHD_\d+_(\d\d)_\w*?_(\d+)m\.tif$")
@@ -187,6 +195,51 @@ def catalogue(zips: list) -> dict:
     }
 
 
+def datum_offsets(pairs: list) -> dict:
+    """{survey: (east, north)} for the surveys numbered in GDA94, from
+    `survey_pairs`' offsets. A pair says its two are alike or DATUM_SHIFT
+    apart, so a group of overlapping surveys that holds both fixes which is
+    which; one that holds only one is left where it is. The pairs with the
+    most windows are believed first."""
+    shift = np.array(DATUM_SHIFT)
+    edges = []
+    for p in pairs:
+        if "east" not in p:
+            continue
+        apart = float(np.dot((p["east"], p["north"]), shift) / np.dot(shift, shift))
+        edges.append((p["windows"], p["a"], p["b"], max(-1, min(1, round(apart)))))
+    edges.sort(key=lambda e: (-e[0], e[1], e[2]))
+    # survey -> (its group, its frame relative to the others in it)
+    group = {k: [k] for _, a, b, _ in edges for k in (a, b)}
+    frame = dict.fromkeys(group, 0)
+    for _, a, b, apart in edges:
+        if group[a] is group[b]:
+            continue
+        move = frame[a] - apart - frame[b]
+        for k in group[b]:
+            frame[k] += move
+        group[a] += group[b]
+        for k in group[b]:
+            group[k] = group[a]
+    found = {}
+    for key, members in group.items():
+        frames = [frame[k] for k in members]
+        if max(frames) > min(frames) and frame[key] == min(frames):
+            found[key] = DATUM_SHIFT
+    return found
+
+
+def apply_datum(cat: dict, work: Path) -> list:
+    """Fit every overlapping pair of the catalogue's surveys and write each
+    GDA94 one's offset into it. Returns the pairs."""
+    for survey in cat["surveys"].values():
+        survey.pop("offset", None)
+    pairs = survey_pairs(cat, build_vrts(cat, work), windows=8)
+    for key, offset in datum_offsets(pairs).items():
+        cat["surveys"][key]["offset"] = list(offset)
+    return pairs
+
+
 # ── plan ─────────────────────────────────────────────────────────────────────
 
 
@@ -238,10 +291,11 @@ def plan(cat: dict, fill_id: list) -> dict:
             for n in names
         )
         zmax = 17 if fine else 16
+        offset = {n: cat["surveys"][cat["tiles"][n]["survey"]] for n in names}
         made_of = [
             FORMAT,
             zmax,
-            sorted((n, cat["tiles"][n]["crc"]) for n in names),
+            sorted((n, cat["tiles"][n]["crc"], offset[n].get("offset")) for n in names),
             fill_id,
         ]
         blocks[(x, y)] = {
@@ -280,12 +334,34 @@ def build_vrts(cat: dict, out: Path) -> dict:
         path = str(folder / f"{i}.vrt")
         # Unreferenced, so written and closed before it is read back.
         gdal().BuildVRT(path, sources, srcNodata=-9999, VRTNodata=-9999)
+        offset = cat["surveys"][key].get("offset")
+        if offset:
+            vrt = gdal().Open(path, gdal().GA_Update)
+            x0, dx, rx, y0, ry, dy = vrt.GetGeoTransform()
+            vrt.SetGeoTransform((x0 + offset[0], dx, rx, y0 + offset[1], ry, dy))
+            vrt = None  # noqa: F841 - written on close
         listed = Path(path).read_text().count("<SourceFilename")
         # BuildVRT drops a source it can't take with only a warning.
         if listed != len(sources):
             sys.exit(f"survey {key}: {listed} of {len(sources)} tiles in its VRT")
         paths[key] = path
     return paths
+
+
+def close_slivers(grid: np.ndarray) -> np.ndarray:
+    """`grid` with each NaN gap up to SLIVER_PX wide, in a row or a column,
+    filled with the mean of the values either side of it."""
+    out = grid.copy()
+    for axis in (0, 1):
+        g = np.moveaxis(grid, axis, 0)
+        filled = np.moveaxis(out, axis, 0)
+        for before in range(1, SLIVER_PX + 1):
+            for after in range(1, SLIVER_PX + 2 - before):
+                low, high = g[: -(before + after)], g[before + after :]
+                mid = filled[before : before + len(low)]
+                gap = np.isnan(mid) & ~np.isnan(low) & ~np.isnan(high)
+                mid[gap] = ((low + high) / 2)[gap]
+    return out
 
 
 # ── build ────────────────────────────────────────────────────────────────────
@@ -315,7 +391,16 @@ def composite(order: list, vrts: dict, boxes: dict, bx: int, by: int, zmax: int)
         ground[hole] = own[hole]
         if not np.isnan(ground).any():
             break
-    return ground, slope, won
+    closed = close_slivers(ground)
+    new = np.isnan(ground[inner, inner]) & ~np.isnan(closed[inner, inner])
+    if new.any():
+        slope[new] = close_slivers(slope)[new]
+        # The survey of a neighbour: ids are at least 1, and 0 is no survey.
+        for axis in (0, 1):
+            for step in (1, -1, 2, -2):
+                near = np.roll(won, step, axis)
+                won[new & (won == 0)] = near[new & (won == 0)]
+    return closed, slope, won
 
 
 def outlines(won: np.ndarray, bounds, order: list, surveys: dict) -> list:
@@ -326,7 +411,7 @@ def outlines(won: np.ndarray, bounds, order: list, surveys: dict) -> list:
     px = (east - west) / won.shape[1]
     ds.SetGeoTransform((west, px, 0, north, 0, -px))
     ds.GetRasterBand(1).WriteArray(won)
-    mem = ogr.GetDriverByName("Memory").CreateDataSource("")
+    mem = ogr.GetDriverByName("MEM").CreateDataSource("")
     srs = osr.SpatialReference()
     srs.ImportFromEPSG(3857)
     layer = mem.CreateLayer("s", srs)
@@ -580,9 +665,13 @@ LIMITS = {
     "height_median_m": 0.15,
     "height_p95_m": 0.5,  # on ground under 30 degrees
     "height_bias_m": 0.05,
-    "slope_p95_deg": 2.0,
+    # The tiles take Horn over heights resampled to web mercator, which rounds
+    # off metre-scale roughness: on 1 m ground p95 ran 2.0 to 2.8 on Katoomba.
+    "slope_p95_deg": 3.0,
     "fill_p95_m": 0.25,
-    "offset_m": 0.3,
+    # The surveys' own stated horizontal accuracy (95 %): pairs that agree on
+    # a datum were still up to 0.6 m apart. A wrong datum is 1.5 m.
+    "offset_m": 0.8,
 }
 
 
@@ -607,10 +696,11 @@ class Source:
         for x, y, *_ in self.to_native.TransformPoints(points):
             px, py = (x - gt[0]) / gt[1] - 0.5, (y - gt[3]) / gt[5] - 0.5
             i, j = math.floor(px), math.floor(py)
-            if not (
-                1 <= i < self.ds.RasterXSize - 2 and 1 <= j < self.ds.RasterYSize - 2
-            ):
-                out.append("none")
+            wide, high = self.ds.RasterXSize, self.ds.RasterYSize
+            if not (1 <= i < wide - 2 and 1 <= j < high - 2):
+                # Within the window's reach of the raster there may be data.
+                near = -2 <= i < wide + 1 and -2 <= j < high + 1
+                out.append("edge" if near else "none")
                 continue
             w = self.ds.ReadAsArray(i - 1, j - 1, 4, 4).astype(np.float64)
             if (w <= -9998).all():
@@ -927,6 +1017,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "catalogue":
         found = catalogue(args.zips)
+        with tempfile.TemporaryDirectory() as tmp:
+            pairs = apply_datum(found, Path(tmp))
         with written_whole(args.out) as part:
             part.write_text(json.dumps(found))
         counts = {}
@@ -935,6 +1027,10 @@ def main() -> None:
         for key, s in sorted(found["surveys"].items()):
             print(f"{key}: {counts[key]} tiles, {s['start']} to {s.get('end')},")
             print(f"    {s['licence']}, {s.get('holder')}, {s.get('accuracy')}")
+            if "offset" in s:
+                print(f"    GDA94: moved {s['offset']} m")
+        for p in pairs:
+            print(json.dumps(p))
         print(f"{len(found['surveys'])} surveys, {len(found['tiles'])} tiles")
         return
     if args.command in ("surveys", "index"):

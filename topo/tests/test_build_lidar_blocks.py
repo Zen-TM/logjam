@@ -97,6 +97,45 @@ class TestPlan(unittest.TestCase):
         )
 
 
+# Mutations: move the survey the fit says is ahead (flip `apart`'s sign), move
+# a group that shows no step, or let a one-window pair outrank an eight-window
+# one (drop the sort).
+class TestDatum(unittest.TestCase):
+    def pair(self, a, b, north, windows=8):
+        return {
+            "a": a,
+            "b": b,
+            "east": north / 3,
+            "north": north,
+            "windows": windows,
+        }
+
+    def test_only_the_older_frame_moves(self):
+        got = lb.datum_offsets(
+            [
+                self.pair("new", "old", 1.43),
+                self.pair("older", "new", -1.4),
+                self.pair("new", "also_new", 0.2),
+                self.pair("also_new", "old", 0.0, windows=1),  # outvoted
+                self.pair("lone", "friend", 0.3),
+                {"a": "lone", "b": "new", "step_m": 0.1},  # nothing to fit
+            ]
+        )
+        self.assertEqual(sorted(got), ["old", "older"])
+        self.assertEqual(got["old"], lb.DATUM_SHIFT)
+
+
+# Mutation: close a gap of any width (the 5 m fill would be drawn over).
+class TestSlivers(unittest.TestCase):
+    def test_only_narrow_gaps_are_closed(self):
+        nan = np.nan
+        row = np.array([[1, nan, 3, nan, nan, 6, nan, nan, nan, 10, nan]])
+        np.testing.assert_array_equal(
+            lb.close_slivers(row),
+            [[1, 2, 3, 4.5, 4.5, 6, nan, nan, nan, 10, nan]],
+        )
+
+
 # Mutation: default a licence in `parse_metadata` when the page names none, or
 # names one that is not a Creative Commons Attribution version listed.
 class TestMetadata(unittest.TestCase):
@@ -208,17 +247,20 @@ def mercator_to(epsg, points):
 
 def make_tile(folder, name, epsg, res, west, east, value):
     """A GeoTIFF over the mercator x range `west`..`east` (fractions of the
-    test block, whole height and 100 m beyond); `value(x, y)` in mercator."""
+    test block, whole height and 100 m beyond); `value(x, y)` in mercator.
+    West or east may be an easting of the grid itself, in metres (over 10)."""
     gdal, osr = sharpen.pipeline.gdal, sharpen.pipeline.osr
     corners = [
         (WEST + f * WIDE, y)
-        for f in (west, east)
+        for f in (west if west <= 10 else 0.5, east if east <= 10 else 0.5)
         for y in (SOUTH - 100, NORTH + 100, (SOUTH + NORTH) / 2)
     ]
     native = mercator_to(epsg, corners)
     xs, ys = [p[0] for p in native], [p[1] for p in native]
     x0, y1 = math.floor(min(xs)), math.ceil(max(ys))
-    cols, rows = int((max(xs) - x0) / res), int((y1 - min(ys)) / res)
+    x0 = west if west > 10 else x0
+    x1 = east if east > 10 else max(xs)
+    cols, rows = int((x1 - x0) / res), int((y1 - min(ys)) / res)
     srs = osr.SpatialReference()
     srs.ImportFromEPSG(epsg)
     path = str(folder / name)
@@ -376,6 +418,35 @@ class TestRealJoin(Real):
         self.assertAlmostEqual(float(heights[inner, inner].min()), 100, delta=0.1)
         self.assertAlmostEqual(float(heights[inner, inner].max()), 101, delta=0.1)
         self.assertLess(float(slope[inner, inner].max()), 1.5)
+
+
+# Mutation: drop `close_slivers` from `composite`: the moved survey stops short
+# of the other, and a line of 5 m heights runs down the join.
+class TestRealMoved(Real):
+    def test_a_moved_survey_leaves_no_sliver_of_fill(self):
+        # Two tiles that meet exactly on a grid line through the block.
+        middle = round(mercator_to(28356, [(WEST + WIDE / 2, SOUTH)])[0][0])
+        cat = lb.catalogue(
+            [
+                make_zip(
+                    self.dir,
+                    [
+                        ("Old", "201501", 56, 1, 0.0, middle, flat(100)),
+                        ("New", "202107", 56, 1, middle, 1.0, flat(100)),
+                    ],
+                )
+            ]
+        )
+        # Away from the other, so a gap opens whichever way the grid leans.
+        next(s for s in cat["surveys"].values() if s["name"] == "Old")["offset"] = [
+            -1.4,
+            0,
+        ]
+        fill = make_fill(self.dir)
+        box = lb.tile_box(14, BX, BY, -0.001)
+        self.assertEqual(lb.build(cat, *fill, self.out, 1, box=box), 0)
+        heights = self.layer("heights")[20:-20, 20:-20]
+        self.assertAlmostEqual(float(heights.min()), 100, delta=0.1)
 
 
 def plane(x, y):
