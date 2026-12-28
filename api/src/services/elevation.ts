@@ -37,10 +37,10 @@ import {
   demTileKey,
   demTileUrl,
   LIDAR_INDEX_PATH,
+  blocksAtLineDetail,
   lidarBlockAreas,
   parseLidarIndex,
   readDemArchive,
-  resolveDemSamples,
   sampleDem,
   say,
   SHARPENED_SOURCE_PREFIX,
@@ -374,33 +374,7 @@ export function sampleElevations(
   return sampleDem(
     positions,
     (source, wanted) => readTiles(source, wanted, areas),
-    blocksAtLineDetail(demSourcesFor(areas), positions),
-  );
-}
-
-/** Every public block has its heights from this zoom down to its `zmax`. */
-const BLOCK_MIN_ZOOM = 15;
-
-/**
- * A long line reads the public blocks at z15 (4 m pixels). At their deepest
- * zoom a tile is 250 m across, so nearly every sample decodes a tile of its
- * own: 100 km took 3 s, and again on every repeat, because the tiles outran
- * the cache.
- */
-function blocksAtLineDetail(
-  sources: readonly DemSource[],
-  positions: readonly SamplePosition[],
-): readonly DemSource[] {
-  const isBlock = (source: DemSource) =>
-    source.archivePath != null && source.id.startsWith(SHARPENED_SOURCE_PREFIX);
-  const deepest = Math.max(
-    0,
-    ...sources.filter(isBlock).map((source) => source.sampleZoom),
-  );
-  const tiles = new Set(resolveDemSamples(positions, deepest).map(demTileKey));
-  if (tiles.size <= MAX_CACHED_TILES) return sources;
-  return sources.map((source) =>
-    isBlock(source) ? { ...source, sampleZoom: BLOCK_MIN_ZOOM } : source,
+    blocksAtLineDetail(demSourcesFor(areas), positions, MAX_CACHED_TILES),
   );
 }
 

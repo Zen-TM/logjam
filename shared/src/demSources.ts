@@ -247,6 +247,33 @@ export function demCredits(
   return [...new Set(lines)];
 }
 
+/** Every public block has its heights from this zoom down to its `zmax`. */
+const BLOCK_MIN_ZOOM = 15;
+
+/**
+ * A long line reads the public blocks at z15 (4 m pixels). At their deepest
+ * zoom a tile is 250 m across, so nearly every sample decodes, and on a phone
+ * downloads, a tile of its own. `maxTiles` is how many the reader will take at
+ * that depth.
+ */
+export function blocksAtLineDetail(
+  sources: readonly DemSource[],
+  positions: readonly SamplePosition[],
+  maxTiles: number,
+): readonly DemSource[] {
+  const isBlock = (source: DemSource) =>
+    source.archivePath != null && source.id.startsWith(SHARPENED_SOURCE_PREFIX);
+  const deepest = Math.max(
+    0,
+    ...sources.filter(isBlock).map((source) => source.sampleZoom),
+  );
+  const tiles = new Set(resolveDemSamples(positions, deepest).map(demTileKey));
+  if (tiles.size <= maxTiles) return sources;
+  return sources.map((source) =>
+    isBlock(source) ? { ...source, sampleZoom: BLOCK_MIN_ZOOM } : source,
+  );
+}
+
 export type DemTileAddress = { tileX: number; tileY: number };
 
 /** The key a `DemTileReader` files a decoded tile under. */

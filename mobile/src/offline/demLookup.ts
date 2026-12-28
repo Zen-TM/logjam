@@ -33,6 +33,8 @@
 // cached, so a session in one area is one request.
 import * as SQLite from "expo-sqlite";
 import {
+  areasInBox,
+  blocksAtLineDetail,
   clearDemArchives,
   demArchive,
   demSlopeAt,
@@ -41,6 +43,7 @@ import {
   demTileUrl,
   readDemArchive,
   sampleDem,
+  withLidarBlocks,
   xyzToTmsRow,
   type DemSamples,
   type DemSource,
@@ -50,6 +53,7 @@ import {
 
 import { config } from "../config";
 import { fileSource } from "../map/snapLines";
+import { lidarBlocks } from "../map/lidarFeed";
 import type { MapArtifact } from "../map/sourceResolver";
 import { decodeDemPng } from "./demPng";
 import { cacheTile, cachedTile, clearDemTileCache } from "./demTileCache";
@@ -243,6 +247,31 @@ async function readTiles(
   return tiles;
 }
 
+/** A drawn line's blocks are read at z15 past this many of their tiles, the
+ *  most a fetch takes of a 5 m archive. */
+const MAX_BLOCK_TILES = MAX_TILES_PER_FETCH_Z13 * 4;
+
+/**
+ * The sources for these positions: the saved sharpened areas, and with the
+ * network the public LiDAR blocks there, ranked together (`withLidarBlocks`).
+ */
+async function sourcesFor(
+  positions: readonly SamplePosition[],
+  allowNetwork: boolean,
+): Promise<readonly DemSource[]> {
+  const areas = await savedSharpenedAreas();
+  if (!allowNetwork || positions.length === 0) return demSourcesFor(areas);
+  const lons = positions.map((p) => p.lon);
+  const lats = positions.map((p) => p.lat);
+  const near = areasInBox(withLidarBlocks(areas, await lidarBlocks()), {
+    west: Math.min(...lons),
+    south: Math.min(...lats),
+    east: Math.max(...lons),
+    north: Math.max(...lats),
+  });
+  return blocksAtLineDetail(demSourcesFor(near), positions, MAX_BLOCK_TILES);
+}
+
 /**
  * Read the DEM at each position. Null where neither the phone nor (when
  * `allowNetwork`) the public tiles can answer — the same answer the server's
@@ -257,7 +286,7 @@ export async function sampleElevations(
     (source, wanted) => readTiles(source, wanted, allowNetwork),
     // The account's sharpened areas first: a saved clip of one answers before
     // the statewide clip (ADR 0040).
-    demSourcesFor(await savedSharpenedAreas()),
+    await sourcesFor(positions, allowNetwork),
   );
 }
 
@@ -280,7 +309,7 @@ export async function slopeAt(
     lon,
     lat,
     (source, wanted) => readTiles(source, wanted, allowNetwork),
-    demSourcesFor(await savedSharpenedAreas()),
+    await sourcesFor([{ lon, lat, distanceM: 0 }], allowNetwork),
   );
 }
 

@@ -148,6 +148,28 @@ it("reads a saved clip of a sharpened area before the statewide one", async () =
   savedAreas.length = 0;
 });
 
+// Mutation: add the blocks whatever `allowNetwork` says, or never.
+it("asks for the public blocks only when the network is allowed", async () => {
+  const { resetLidarFeed } = await import("../map/lidarFeed");
+  resetLidarFeed();
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    asked.push(url);
+    return new Response(
+      readFileSync(join(FIXTURES, "lidar-index.json"), "utf8"),
+    );
+  });
+  clearDemTileCache();
+  const point = [{ lon: 150.3105, lat: -33.7005, distanceM: 0 }];
+  await sampleElevations(point);
+  expect(asked).toEqual([]);
+  // No block archive answers here, so the height falls through.
+  const dem = await sampleElevations(point, { allowNetwork: true });
+  expect(asked[0]).toBe("https://cdn.test/master/lidar/v1/index.json");
+  expect(dem.sourceIds).toEqual(["nsw-5m"]);
+  vi.unstubAllGlobals();
+});
+
 // Mutation: clear only the tile cache on sign-out, and an archive opened on a
 // saved clip outlives the user, with the saved area's bounds in its header.
 it("drops every open archive when the offline cache is cleared", async () => {

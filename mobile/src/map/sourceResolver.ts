@@ -43,6 +43,7 @@ import {
   TIER_OF_ARCHIVE_LAYER,
   type TerrainArchive,
   type TileRange,
+  type LidarBlock,
   type RoutedTerrain,
   type SharpenedArea,
   type SharpenedOverlay,
@@ -256,6 +257,12 @@ export interface ResolveContext {
    * the Terrain group reads each one's own archive inside it.
    */
   sharpenedAreas?: readonly SharpenedOverlay[];
+  /**
+   * The public LiDAR blocks near the view (lidarFeed.ts), drawn online only.
+   * `sharpenedAreas` is then already ranked against all of them
+   * (`withLidarBlocks`).
+   */
+  lidarBlocks?: readonly LidarBlock[];
   /**
    * The account's kept areas (offline/sharpenedAreaStore.ts): offline, the
    * Terrain group reads the clips saved of them.
@@ -704,13 +711,18 @@ function routeTerrain(
   const clips =
     !online && holds ? savedStatewideClips(ctx, holds, archive.credit) : [];
   const areas: RoutedArea[] = online
-    ? areasInRegion(
-        region,
-        (ctx.sharpenedAreas ?? []).map((area) => ({
+    ? areasInRegion(region, [
+        ...(ctx.sharpenedAreas ?? []).map((area) => ({
           ...area,
           tiles: `pmtiles://${sharpenedArchiveAddress(area.id, layer)}`,
         })),
-      )
+        // Public, at its own path on the CDN: no transform, unlike an area's.
+        // A block without contours has no path, and none is routed to it.
+        ...(ctx.lidarBlocks ?? []).map((block) => ({
+          ...block,
+          tiles: `pmtiles://${ctx.cdnBaseUrl}/${block.paths[layer]}`,
+        })),
+      ])
     : [
         ...areasInRegion(region, savedAreaClips(ctx, layer)),
         ...(clips.length > 1 ? clips : []),
