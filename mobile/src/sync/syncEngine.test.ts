@@ -56,9 +56,22 @@ vi.mock("../offline/networkPolicy", () => ({
 // ordinary case and the one these tests are about.
 let flushError: unknown = null;
 let routePasses = 0;
+const steps: string[] = [];
+let combineError: Error | null = null;
+vi.mock("./guestMerge", () => ({
+  noteGuestPlaces: () => Promise.resolve(void steps.push("note")),
+  combineGuestPlaces: () => {
+    steps.push("combine");
+    return combineError ? Promise.reject(combineError) : Promise.resolve();
+  },
+}));
 vi.mock("./flush", () => ({
-  flushOutbox: () =>
-    flushError ? Promise.reject(flushError) : Promise.resolve({ retrying: 0 }),
+  flushOutbox: () => {
+    steps.push("flush");
+    return flushError
+      ? Promise.reject(flushError)
+      : Promise.resolve({ retrying: 0 });
+  },
 }));
 vi.mock("./mediaCache", () => ({
   syncThumbnailCache: () => Promise.resolve(),
@@ -128,6 +141,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   appState.currentState = "active";
   pullError = null;
+  combineError = null;
+  steps.length = 0;
   flushError = null;
   reachable = true;
   delete stateWrites[UNANSWERED_KEY];
@@ -381,6 +396,36 @@ describe("persisted user id", () => {
     expect(mirrorClears).toBe(0);
     expect(stateWrites.userId).toBe("user-1");
     stop();
+  });
+});
+
+describe("a guest's places at sign-in", () => {
+  // Mutation: flush first, and the duplicates are up before they are looked for.
+  it("combines them before anything goes up", async () => {
+    stateWrites.userId = "";
+    const stop = registerSyncTriggers();
+    await settle();
+    stop();
+    expect(steps).toEqual(["note", "combine", "flush"]);
+    expect(stateWrites.userId).toBe("user-1");
+  });
+
+  // Mutation: note them on every cycle, and each one pulls twice.
+  it("notes them only when no account was here before", async () => {
+    const stop = registerSyncTriggers();
+    await settle();
+    stop();
+    expect(steps).toEqual(["combine", "flush"]);
+  });
+
+  // Mutation: carry on to the flush when combining could not reach the account.
+  it("sends nothing until they could be combined", async () => {
+    combineError = new Error("Network request failed");
+    const stop = registerSyncTriggers();
+    await settle();
+    stop();
+    expect(steps).toEqual(["combine"]);
+    expect(getSyncStatus().errorKind).toBe("unreachable");
   });
 });
 

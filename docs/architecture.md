@@ -194,7 +194,9 @@ it calls the REST routes directly. The wire types and constants
 `shared/src/sync.ts`.
 
 Local edits are queued as ops in an outbox. A sync cycle pushes the outbox,
-then pulls the changes made since the stored cursor:
+then pulls the changes made since the stored cursor. (The first cycle after a
+guest signs in pulls first too, to combine RopeWiki canyons the account already
+has: [0007](decisions/0007-guest-mode-is-dont-sync-yet.md).)
 
 ```mermaid
 sequenceDiagram

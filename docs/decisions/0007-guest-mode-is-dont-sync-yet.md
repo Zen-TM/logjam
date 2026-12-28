@@ -24,7 +24,22 @@ engine and the first cycle drains it. There is no import, no id remapping (ids
 are client-minted UUIDv4 already) and no merge code; the delta pull is
 `INSERT OR REPLACE`, so linking into an account that already has data merges
 rather than replaces. **Never add a guest-specific write path** — that
-equivalence is the whole feature.
+equivalence is the whole feature. (Updated 2026-12-28: one case has merge code,
+in the update below.)
+
+- **Update 2026-12-28: the first sync after a sign-in combines canyons from the
+  same RopeWiki page.** A guest can import the RopeWiki list
+  (`mobile/src/imports/canyonList.ts`), and an account often holds it already,
+  so linking would upload a second copy of every canyon. `combineGuestPlaces`
+  (`mobile/src/sync/guestMerge.ts`) pulls the account's places before anything
+  goes up, then folds each queued guest place into the account's place with the
+  same `ropeWikiIdOf` and type. The account's values stand, the guest's fill
+  what is empty, and both sets of notes are kept. Its trips, photos, way and
+  links move across by rewriting the mirror and the queued ops. **A place the
+  account shares is never combined:** the guest's notes and photos would reach
+  friends nobody chose. If the account's places can't be read, everything goes
+  up uncombined. Guest writes are still the ordinary ones. Guard:
+  `mobile/src/sync/guestMerge.test.ts`. Everything else above stands.
 
 **Custom fields used to be the one exception to that equivalence. They are not
 any more, and nothing else may become one.** Definitions were a USER PREFERENCE
@@ -61,12 +76,17 @@ Crash-report consent, which guest mode made necessary, is in
 
 ## Consequences
 
-- **Positive:** no import, no id remapping and no merge code on link.
+- **Positive:** no import, no id remapping and no merge code on link, but for
+  RopeWiki canyons (updated 2026-12-28).
 - **Negative:** Not recorded.
 - **Neutral:** a guest's outbox grows until an account is linked.
 
 ## Alternatives considered
 
+- For the duplicates of a RopeWiki canyon: matching by name and distance as an
+  import does, which could combine two different canyons with no one asked; and
+  combining on the server, which would need the push to answer a create with
+  another row's id and every client to follow it.
 - Custom field definitions as a user preference carried up by
   `adoptLocalFieldDefs` on link: replaced by rows. `adoptLocalFieldDefs`' old
   account-wins merge is gone with it — accepting silently would leave the phone

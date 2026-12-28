@@ -683,6 +683,14 @@ export async function updatePlaceLocal(
   await enqueueUpdate("place", "places", id, fields, PLACE_UPDATE_COLUMNS);
 }
 
+/** `updatePlaceLocal` inside the caller's transaction, which owns the notify. */
+export const updatePlaceWithin = (
+  db: Db,
+  id: string,
+  fields: Record<string, unknown>,
+): Promise<void> =>
+  applyUpdate(db, "place", "places", id, fields, PLACE_UPDATE_COLUMNS);
+
 /** The fields a place can be created with offline. Coordinates are required:
  * a place without a position isn't a place, and the server rejects it. */
 export type PlaceDraftFields = {
@@ -1126,74 +1134,86 @@ async function enqueueUpdate(
   columnByField: Record<string, ColumnSpec>,
 ): Promise<void> {
   const db = await getSyncDb();
-  await withSyncTransaction(db, async () => {
-    const current = await db.getFirstAsync<Record<string, unknown>>(
-      `SELECT * FROM ${table} WHERE id = ?`,
-      id,
-    );
-    if (!current) throw new Error(`${entity} row missing for local update`);
-
-    const dirtyNow = new Set(
-      JSON.parse((current.dirty_fields_json as string) ?? "[]") as string[],
-    );
-    const specFor = (field: string): ColumnSpec => {
-      const spec = columnByField[field];
-      if (!spec) throw new Error(`Unknown ${entity} field: ${field}`);
-      return spec;
-    };
-
-    // The base is the value the server will hold when this op arrives. For a
-    // field already dirty that is the earlier queued edit's value, which the
-    // column holds now: without it the server's receipt for that edit reads
-    // as another device's write and is shelved
-    // (updateConflictBase.test.ts). A merge into a queued op keeps that op's
-    // earlier base (appendOp).
-    const baseSnapshot: Record<string, unknown> = {};
-    for (const field of Object.keys(fields)) {
-      const spec = specFor(field);
-      baseSnapshot[field] =
-        typeof spec === "string"
-          ? (current[spec] ?? null)
-          : spec.decode(current[spec.column]);
-      dirtyNow.add(field);
-    }
-
-    // Materialize the effective values.
-    const assignments: string[] = [];
-    const values: unknown[] = [];
-    for (const [field, value] of Object.entries(fields)) {
-      const spec = specFor(field);
-      assignments.push(`${typeof spec === "string" ? spec : spec.column} = ?`);
-      values.push(
-        typeof spec === "string" ? (value ?? null) : spec.encode(value),
-      );
-    }
-    assignments.push("dirty_fields_json = ?");
-    values.push(JSON.stringify([...dirtyNow]));
-    await db.runAsync(
-      `UPDATE ${table} SET ${assignments.join(", ")} WHERE id = ?`,
-      ...(values as (string | number | null)[]),
-      id,
-    );
-
-    await appendOp(
-      db,
-      {
-        opId: mintUuid(),
-        entity,
-        op: "update",
-        id,
-        // Conflict DETECTION base (DESIGN.md): the server updatedAt this edit saw.
-        ...(typeof current.updated_at === "string" && {
-          baseUpdatedAt: current.updated_at,
-        }),
-        fields,
-      },
-      baseSnapshot,
-    );
-  });
+  await withSyncTransaction(db, () =>
+    applyUpdate(db, entity, table, id, fields, columnByField),
+  );
   notifyMirrorChanged();
   scheduleMutationSync();
+}
+
+/** `enqueueUpdate` inside the caller's transaction. */
+async function applyUpdate(
+  db: Db,
+  entity: SyncPushEntity,
+  table: string,
+  id: string,
+  fields: Record<string, unknown>,
+  columnByField: Record<string, ColumnSpec>,
+): Promise<void> {
+  const current = await db.getFirstAsync<Record<string, unknown>>(
+    `SELECT * FROM ${table} WHERE id = ?`,
+    id,
+  );
+  if (!current) throw new Error(`${entity} row missing for local update`);
+
+  const dirtyNow = new Set(
+    JSON.parse((current.dirty_fields_json as string) ?? "[]") as string[],
+  );
+  const specFor = (field: string): ColumnSpec => {
+    const spec = columnByField[field];
+    if (!spec) throw new Error(`Unknown ${entity} field: ${field}`);
+    return spec;
+  };
+
+  // The base is the value the server will hold when this op arrives. For a
+  // field already dirty that is the earlier queued edit's value, which the
+  // column holds now: without it the server's receipt for that edit reads
+  // as another device's write and is shelved
+  // (updateConflictBase.test.ts). A merge into a queued op keeps that op's
+  // earlier base (appendOp).
+  const baseSnapshot: Record<string, unknown> = {};
+  for (const field of Object.keys(fields)) {
+    const spec = specFor(field);
+    baseSnapshot[field] =
+      typeof spec === "string"
+        ? (current[spec] ?? null)
+        : spec.decode(current[spec.column]);
+    dirtyNow.add(field);
+  }
+
+  // Materialize the effective values.
+  const assignments: string[] = [];
+  const values: unknown[] = [];
+  for (const [field, value] of Object.entries(fields)) {
+    const spec = specFor(field);
+    assignments.push(`${typeof spec === "string" ? spec : spec.column} = ?`);
+    values.push(
+      typeof spec === "string" ? (value ?? null) : spec.encode(value),
+    );
+  }
+  assignments.push("dirty_fields_json = ?");
+  values.push(JSON.stringify([...dirtyNow]));
+  await db.runAsync(
+    `UPDATE ${table} SET ${assignments.join(", ")} WHERE id = ?`,
+    ...(values as (string | number | null)[]),
+    id,
+  );
+
+  await appendOp(
+    db,
+    {
+      opId: mintUuid(),
+      entity,
+      op: "update",
+      id,
+      // Conflict DETECTION base (DESIGN.md): the server updatedAt this edit saw.
+      ...(typeof current.updated_at === "string" && {
+        baseUpdatedAt: current.updated_at,
+      }),
+      fields,
+    },
+    baseSnapshot,
+  );
 }
 
 // ── Legacy waypoint migration ────────────────────────────────────────────────
