@@ -1,10 +1,10 @@
-// "Which place?" — ONE panel, for every kind that can fill a place's route
-// slot from its own options sheet: a route you drew, a recorded track, an
+// "Which place?" — ONE panel, for every kind that can be added to a place from
+// its own options sheet: a route you drew, a recorded track, an
 // imported file.
 //
 // Returns `{ header, body }` so the sheet that owns the verb renders it as a
-// sub-mode and never stacks a second sheet. Sharing one panel ensures all route
-// slot sources use consistent place filtering and warnings.
+// sub-mode and never stacks a second sheet. Sharing one panel ensures every
+// source uses consistent place filtering and warnings.
 //
 // Reads places from the MIRROR, so it works with no signal: the link is an
 // outbox op like any other edit. Only places the user OWNS are offered — the
@@ -19,7 +19,11 @@ import {
   messageFromError,
   SHARE_SENTENCES,
   truncationHint,
+  wayFailureMessage,
+  WayRefusedError,
   WayRemovalError,
+  ADD_WAY,
+  MAX_ROUTES_PER_PLACE,
   t,
 } from "@logjam/shared";
 
@@ -48,7 +52,6 @@ export function usePlacePicker({
   source,
   active,
   currentPlaceId = null,
-  ignoreRouteId = null,
   onUnlink,
   prepare,
   attach,
@@ -59,10 +62,8 @@ export function usePlacePicker({
   source: Extract<WaySource, "route" | "track" | "import">;
   /** Whether the sub-mode is open; a closed picker forgets its search. */
   active: boolean;
-  /** The place this asset already fills, when it can fill one (a route). */
+  /** The place this asset is already on. */
   currentPlaceId?: string | null;
-  /** The route being MOVED, so it is not treated as its own incumbent. */
-  ignoreRouteId?: string | null;
   /** Offered as the first row when the asset is already linked somewhere. */
   onUnlink?: () => Promise<unknown>;
   /** `fillRouteSlot`'s `prepare`. */
@@ -115,27 +116,26 @@ export function usePlacePicker({
         // picker still up is a failure the user never sees.
         onDone();
         onError(
-          err instanceof WayRemovalError
-            ? err.message
+          err instanceof WayRemovalError || err instanceof WayRefusedError
+            ? wayFailureMessage(err)
             : messageFromError(err, failure),
         );
       })
       .finally(() => setBusy(false));
   };
 
+  const routesOn = (placeId: string) =>
+    (routes.data ?? []).filter((route) => route.placeId === placeId).length;
+
   const pick = (placeId: string, placeName: string) => {
-    const occupant = routeSlotOccupant(
-      placeId,
-      routes.data ?? [],
-      attachments.data ?? [],
-      ignoreRouteId,
-    );
+    const occupant = routeSlotOccupant(placeId, attachments.data ?? []);
     run(
       () =>
         fillRouteSlot({
           placeName,
           source,
           occupant,
+          routesHeld: routesOn(placeId),
           // A route's move is its own row, "Change linked place".
           movedFrom: source === "route" ? undefined : linkedPlace?.name,
           prepare,
@@ -185,14 +185,13 @@ export function usePlacePicker({
         ) : (
           matches.map((place) => {
             const here = place.id === currentPlaceId;
-            const occupied =
+            const full =
               !here &&
-              routeSlotOccupant(
-                place.id,
-                routes.data ?? [],
-                attachments.data ?? [],
-                ignoreRouteId,
-              ) !== null;
+              source === "route" &&
+              routesOn(place.id) >= MAX_ROUTES_PER_PLACE;
+            const hasFile =
+              !here &&
+              routeSlotOccupant(place.id, attachments.data ?? []) !== null;
             return (
               <Row
                 key={place.id}
@@ -202,14 +201,16 @@ export function usePlacePicker({
                 // no new information.
                 subtitle={
                   here
-                    ? t`Already this place's route`
-                    : occupied
-                      ? t`Has a route already`
-                      : undefined
+                    ? ADD_WAY.copy.alreadyHere
+                    : full
+                      ? ADD_WAY.copy.routesFull
+                      : hasFile
+                        ? t`Has a route file`
+                        : undefined
                 }
                 icon={here ? "done" : "place"}
                 hue={here ? theme.accent : assetHue.route}
-                disabled={busy || here}
+                disabled={busy || here || full}
                 onPress={() => pick(place.id, place.name)}
               />
             );

@@ -419,7 +419,7 @@ function App() {
   // what stands in the way (arming the measure tool over a draft with points).
   const afterRouteCancel = useRef<(() => void) | null>(null);
   const [editingRouteId, setEditingRouteId] = useState<string | null>(null);
-  // The place whose route slot a new drawing fills, when "Add a way" asked for
+  // The place a new drawing is added to, when "Add a way" asked for
   // the pen; the save links it and the way out comes back to that place.
   const [drawPlaceId, setDrawPlaceId] = useState<string | null>(null);
   // The plan a new drawing is for, when its page asked for the pen: the save
@@ -1983,12 +1983,12 @@ function App() {
   const saveDrawnRoute = async (name: string) => {
     const placeId = drawTarget(editingRouteId, drawPlaceId);
     if (!placeId) return void writeDrawnRoute(name, null, null);
-    // Into a place's route slot, which may have filled since the pen was armed
-    // (or the place may be gone): ask at the moment of the write, as every
+    // Onto a place, which may have gained a route file since the pen was armed
+    // (or be gone): ask at the moment of the write, as every
     // other source does.
     setSavingRoute(true);
     try {
-      const plan = await planDrawnSave(placeId, routes, getPlaceDetail);
+      const plan = await planDrawnSave(placeId, getPlaceDetail);
       setSavingRoute(false);
       if (plan.kind === "standalone")
         return void writeDrawnRoute(name, null, null, true);

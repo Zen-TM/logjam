@@ -42,7 +42,7 @@ import {
   formatTripDates,
   mediaCategory,
   messageFromError,
-  placeRoute,
+  placeRoutes,
   placeStatus,
   attributeRows,
   truncationHint,
@@ -247,8 +247,9 @@ export function PlaceDetailScreen({
     const category = mediaCategory(item.mediaType);
     return category === "image" || category === "video";
   }).length;
-  const hasRoute = placeRoute(placeId, routes.data ?? [], attachments) !== null;
-  // Symmetric and many-to-many, unlike the route slot: a carpark serving three
+  const ways = placeRoutes(placeId, routes.data ?? [], attachments);
+  const hasRoute = ways.routes.length > 0 || ways.file !== null;
+  // Symmetric and many-to-many, unlike a route: a carpark serving three
   // canyons off one trailhead is linked from all three, and the link is stored
   // once with this place at either end.
   const linkedPlaceIds = new Set(
@@ -747,9 +748,9 @@ export function PlaceDetailScreen({
         onSaved={(text) => notify(text, "done")}
       />
 
-      {/* Changing what fills the route slot, from the place it belongs to —
+      {/* Changing one of the place's ways, from the place it belongs to —
           the same two verbs the route's own options offer, where the user is
-          looking at the slot rather than at the route. */}
+          looking at the place rather than at the route. */}
       {/* The link picker: this account's own places, narrowed by typing. A
           shared place is not offered — the server refuses a link to one, so
           offering it would be a 400 waiting to happen (`linkablePlaces`). */}
@@ -926,9 +927,8 @@ export function PlaceDetailScreen({
         </View>
       </BottomSheet>
 
-      {/* Every way of filling this place's one route slot, from the empty
-          slot AND a filled one — one panel, one displacement
-          decision (places/routeSlot.ts). */}
+      {/* Every way of adding a way to this place — one panel, one
+          displacement decision (places/routeSlot.ts). */}
       <AddWaySheet
         placeId={placeId}
         placeName={place.name}

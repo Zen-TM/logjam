@@ -288,7 +288,7 @@ function PlaceDetailPanel({
   // Leave the (now-empty) place-detail panel after a delete so it doesn't
   // dead-end in "No place selected".
   onAfterDelete: () => void;
-  /** Every drawn route the user can see; one may fill this place's route slot. */
+  /** Every drawn route the user can see; some may be on this place. */
   routes: TRoute[];
   /** Whose routes are the user's own: only those can be attached here. */
   currentUserId: string | null;
@@ -298,7 +298,7 @@ function PlaceDetailPanel({
   onOpenRoute: (route: TRoute) => void;
   /** A route was changed here (unlinked); the Ways list must refetch. */
   onRoutesChanged: () => void;
-  /** Arm the map's pen for this place's route slot. */
+  /** Arm the map's pen to draw a route for this place. */
   onDrawRoute: (placeId: string) => void;
   /** Centre the map on a point, where it is beside the page. */
   onFocusPoint: (latitude: number, longitude: number) => void;
@@ -1087,7 +1087,6 @@ function PlaceDetailPanel({
       </section>
     ),
 
-    // One route per place (the API enforces it).
     route: () => pageRoute.section,
 
     points: () =>

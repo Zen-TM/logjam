@@ -220,7 +220,7 @@ describe("selecting ways", () => {
     pickBoth();
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(screen.getByText("Delete 2 ways?")).toBeTruthy();
-    expect(screen.getByText(/Made-up Gully will have no route/)).toBeTruthy();
+    expect(screen.getByText(/Made-up Gully will lose this route/)).toBeTruthy();
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
         name: "Delete",

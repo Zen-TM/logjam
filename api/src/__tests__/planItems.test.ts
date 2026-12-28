@@ -204,6 +204,18 @@ describe("POST /plans/:id/items (Add a place or way)", () => {
         ],
       });
     expect(route.status, JSON.stringify(route.body)).toBe(201);
+    const exit = await request(API_URL)
+      .post("/routes")
+      .set(as(ALICE_SUB))
+      .send({
+        name: "Test exit",
+        placeId,
+        points: [
+          [150.31, -33.61],
+          [150.32, -33.62],
+        ],
+      });
+    expect(exit.status, JSON.stringify(exit.body)).toBe(201);
 
     const res = await add(ALICE_SUB, { kind: "place", id: placeId });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -225,6 +237,7 @@ describe("POST /plans/:id/items (Add a place or way)", () => {
     // Mutation: create the plan route with the source's placeId, or none.
     expect(view.body.routes).toMatchObject([
       { kind: "route", name: "Test way", placeId: res.body.item.id },
+      { kind: "route", name: "Test exit", placeId: res.body.item.id },
     ]);
     const planRoute = await prisma.route.findUniqueOrThrow({
       where: { id: view.body.routes[0].id },

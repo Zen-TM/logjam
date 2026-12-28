@@ -1,18 +1,20 @@
-// Putting a way into a place's one route slot: Logjam GPS's `AddWaySheet` and
-// Logjam Web's `AddWayDialog`, opened from a place's Route section (on its page
-// and in its edit dialog).
+// Adding a way to a place: Logjam GPS's `AddWaySheet` and Logjam Web's
+// `AddWayDialog`, opened from a place's Routes section (on its page and in its
+// edit dialog).
 // "Way" is the umbrella word for a route, a recording or an import in labels
 // and prose; the three stay distinct in code and in the lists.
 //
-// A place holds one route, so every source can displace an incumbent. The
-// words for that, and for each source, are written here once.
+// A place holds several drawn routes, and adding one moves none of them. It
+// also holds at most one route FILE (an import, a recording or an upload),
+// which any new way displaces. The words for that, and for each source, are
+// written here once.
 import { messageFromError } from "../apiErrors.js";
 import type { ConfirmCopy } from "./confirm.js";
 import { SHARE_SENTENCES } from "./share.js";
+import { MAX_ROUTES_PER_PLACE, type RoutePoint } from "../routeValidation.js";
 import type { ContractPlatform, ScreenContract } from "./types.js";
 import { plural, t } from "../i18n.js";
 import { routeToGpx } from "../routeExport.js";
-import type { RoutePoint } from "../routeValidation.js";
 
 /** Where a new way comes from; the order is the order a client lists them in. */
 export type WaySource = "route" | "track" | "import" | "file" | "draw";
@@ -31,8 +33,6 @@ export const ADD_WAY = {
   ],
   copy: {
     title: t`Add a way`,
-    // The Route section's button once the slot is full: the same panel.
-    replaceTitle: t`Replace this place's route`,
 
     routeTitle: t`Choose a route you drew`,
     routeSubtitle: t`One of your saved routes`,
@@ -48,8 +48,10 @@ export const ADD_WAY = {
     findRoute: t`Find a route`,
     noRoutes: t`You haven't drawn any routes yet.`,
     noRouteMatch: t`No route of yours matches that.`,
-    // A row already filling the slot is shown, not hidden, so it reads as done.
-    alreadyHere: t`Already this place's route`,
+    // A row already on the place is shown, not hidden, so it reads as done.
+    alreadyHere: t`Already on this place`,
+    // The drawn-route sources, once the place holds as many as it can.
+    routesFull: t`This place has ${MAX_ROUTES_PER_PLACE} routes, the most it can hold.`,
     // A trip holds several ways, but the same one only once.
     alreadyOnTrip: t`Already on this trip`,
 
@@ -57,10 +59,10 @@ export const ADD_WAY = {
     placeGone: t`That place is gone, so the route was saved on its own.`,
 
     // What each source says once it has landed.
-    routeDone: t`Route linked to this place.`,
-    linkedDone: t`Linked as this place's route.`,
+    routeDone: t`Route added to this place.`,
+    linkedDone: t`Added to this place.`,
     fileDone: t`Route file linked to this place.`,
-    failed: t`Couldn't set that as this place's route.`,
+    failed: t`Couldn't add that to this place.`,
     // `failed`, on a trip.
     tripFailed: t`Couldn't add that way to the trip.`,
     // The write landed and taking the old way out did not.
@@ -111,11 +113,11 @@ export function addWayNoTracks(platform: ContractPlatform): string {
     : t`No recorded track is free to use. Record one in Logjam GPS and it shows up here.`;
 }
 
-/** What fills the slot now, as far as the confirm needs to know. */
+/** The route file a place holds now, as far as the confirm needs to know. */
 export type RouteSlotIncumbent = {
-  /** A drawn route; a standalone file (import or recording) linked to the
-   *  place; or a file uploaded onto the place, which has no life apart from it. */
-  kind: "route" | "file" | "upload";
+  /** A standalone file (import or recording) linked to the place; or a file
+   *  uploaded onto it, which has no life apart from it. */
+  kind: "file" | "upload";
   name: string;
 };
 
@@ -147,7 +149,7 @@ export function routeSlotDisplaceConfirm(
   incumbent: RouteSlotIncumbent | null,
 ): ConfirmCopy | null {
   if (!incumbent) return null;
-  const confirmTitle = t`${placeName} already has a route`;
+  const confirmTitle = t`${placeName} already has a route file`;
   if (incumbent.kind === "upload") {
     return {
       confirmTitle,
@@ -159,37 +161,40 @@ export function routeSlotDisplaceConfirm(
   return {
     confirmTitle,
     confirmBody:
-      incumbent.kind === "route"
-        ? t`“${incumbent.name}” will be unlinked, but the route is kept.`
-        : platform === "gps"
-          ? t`“${incumbent.name}” will be unlinked, but the file is kept in Saved.`
-          : t`“${incumbent.name}” will be unlinked, but the file is kept in Ways.`,
+      platform === "gps"
+        ? t`“${incumbent.name}” will be unlinked, but the file is kept in Saved.`
+        : t`“${incumbent.name}” will be unlinked, but the file is kept in Ways.`,
     confirmLabel: t`Replace`,
     // Unlinked, not deleted: nothing is lost.
     tone: "filled",
   };
 }
 
-/** What losing its route does to a place, said before a move or a delete. */
+/** What a move or a delete of one of its ways does to a place. */
 export function routeLost(placeName: string): string {
-  return t`${placeName} will have no route.`;
+  return t`${placeName} will lose this route.`;
 }
 
-/** The same for a delete of many ways: the place is named when there is one,
- *  counted when there are more, and null when none loses its route. */
+/** The same for a delete of many ways, given the place's name once for each
+ *  way it loses: a place is named when there is only one, places are counted
+ *  when there are more, and null when none loses a route. */
 export function routesLost(placeNames: readonly string[]): string | null {
   const [first] = placeNames;
   if (first === undefined) return null;
+  const places = new Set(placeNames).size;
+  if (places > 1) {
+    return plural(
+      places,
+      "# place will lose routes.",
+      "# places will lose routes.",
+    );
+  }
   return placeNames.length === 1
     ? routeLost(first)
-    : plural(
-        placeNames.length,
-        "# place will have no route.",
-        "# places will have no route.",
-      );
+    : t`${first} will lose ${placeNames.length} routes.`;
 }
 
-/** A delete confirm's body for a way that may be a place's route. Without the
+/** A delete confirm's body for a way that may be on a place. Without the
  *  place's name at hand the sentence is left out, never fetched for. */
 export function withRouteLost(
   body: string,
@@ -267,7 +272,7 @@ export function attachableRoutes<
 }
 
 /** The routes whose name contains what they typed. A trip takes a copy of a
- *  route's line, so unlike a place's slot every route of theirs is on offer. */
+ *  route's line, so unlike a place every route of theirs is on offer. */
 export function routesMatching<R extends { name: string }>(
   routes: readonly R[],
   query: string,

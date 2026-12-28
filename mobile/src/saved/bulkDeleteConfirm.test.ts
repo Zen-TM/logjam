@@ -125,10 +125,10 @@ describe("the places a bulk delete leaves without a route", () => {
   // Mutation: drop `placesLosingRoute` from the body, or count every item.
   it("names one, counts more, and leaves the sentence out for none", () => {
     expect(body("Ranon", undefined)).toMatch(
-      / This can't be undone\. Ranon will have no route\.$/,
+      / This can't be undone\. Ranon will lose this route\.$/,
     );
     expect(body("Ranon", undefined, "Claustral")).toMatch(
-      / 2 places will have no route\.$/,
+      / 2 places will lose routes\.$/,
     );
     expect(body(undefined)).not.toContain("no route");
   });

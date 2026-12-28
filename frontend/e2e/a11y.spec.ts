@@ -1001,9 +1001,7 @@ test.describe("desktop", () => {
     await list
       .getByRole("button", { name: SEED_NAMES.claustral, exact: true })
       .click();
-    await list
-      .getByRole("button", { name: /^(Add a way|Replace this place's route)$/ })
-      .click();
+    await list.getByRole("button", { name: "Add a way", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Add a way" });
     await expectNoViolations(page, "dialog");
 
@@ -2644,9 +2642,7 @@ test.describe("narrow web", () => {
       .getByRole("button", { name: SEED_NAMES.claustral, exact: true })
       .click();
     const place = page.locator("aside");
-    await place
-      .getByRole("button", { name: /^(Add a way|Replace this place's route)$/ })
-      .click();
+    await place.getByRole("button", { name: "Add a way", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Add a way" });
     await expect(dialog).toBeVisible();
     await expectNoViolations(page, "dialog");

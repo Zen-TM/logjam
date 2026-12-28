@@ -97,8 +97,8 @@ function mount(
         onRenaming={() => {}}
         friends={[]}
         ownedPlaces={[]}
-        sharedPlaces={[]}
         allRoutes={[]}
+        sharedPlaces={[]}
         onBack={() => {}}
         onEdit={() => {}}
         onCopied={() => {}}
@@ -226,13 +226,13 @@ describe("WayDetailPanel: delete a place's route", () => {
   const body = () => screen.getByRole("alertdialog").textContent;
 
   // Mutation: drop `withRouteLost` from the delete confirm.
-  it("says the place will have no route", () => {
+  it("says the place will lose this route", () => {
     mount(
       "delete",
       { shared: false },
       { route: { ...route, placeId: "p1" }, ownedPlaces: places },
     );
-    expect(body()).toContain("Ranon will have no route.");
+    expect(body()).toContain("Ranon will lose this route.");
   });
 
   // Mutation: name the place from `route` alone.
@@ -259,13 +259,13 @@ describe("WayDetailPanel: delete a place's route", () => {
         ownedPlaces: places,
       },
     );
-    expect(body()).toContain("Ranon will have no route.");
+    expect(body()).toContain("Ranon will lose this route.");
   });
 
   // Mutation: name the place from `way.placeId`, which outlives an unlink.
   it("says nothing once the route has been unlinked", () => {
     mount("delete", { shared: false, placeId: "p1" }, { ownedPlaces: places });
-    expect(body()).not.toContain("will have no route");
+    expect(body()).not.toContain("will lose this route");
   });
 });
 
@@ -311,7 +311,7 @@ describe("WayDetailPanel: a file uploaded in a place's form", () => {
     const onChanged = vi.fn();
     onPlace("delete", { onBack, onChanged });
     expect(screen.getByRole("alertdialog").textContent).toContain(
-      "Ranon will have no route.",
+      "Ranon will lose this route.",
     );
     confirmDelete();
     await waitFor(() => expect(onChanged).toHaveBeenCalled());

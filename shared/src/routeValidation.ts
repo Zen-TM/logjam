@@ -37,6 +37,8 @@ import {
  * budget in the delta fill — not a one-line change.
  */
 export const MAX_ROUTE_POINTS = 1000;
+/** How many routes one place holds; `api/src/lib/routeLink.ts` refuses more. */
+export const MAX_ROUTES_PER_PLACE = 20;
 /** A line needs two ends. */
 export const MIN_ROUTE_POINTS = 2;
 export const ROUTE_NAME_MAX_LENGTH = 200;

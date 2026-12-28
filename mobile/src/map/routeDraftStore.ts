@@ -25,7 +25,7 @@ export type StoredRouteDraft = {
   /** Set when the route is being drawn for a plan's page: Save makes it in
    *  that plan, never in the account. */
   planId: string | null;
-  /** Set when the route is being drawn for a place's route slot: Save puts it
+  /** Set when the route is being drawn for a place: Save puts it
    *  on that place. */
   placeId: string | null;
 };

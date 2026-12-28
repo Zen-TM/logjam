@@ -622,11 +622,7 @@ export function PlaceEditSheet({
         media={media}
         title={PLACE_FORM.copy.route}
         hint={PLACE_FORM.copy.stagedHint}
-        addLabel={
-          staged.ways.length > 0
-            ? ADD_WAY.copy.replaceTitle
-            : ADD_WAY.copy.title
-        }
+        addLabel={ADD_WAY.copy.title}
       />
     ),
     type: (

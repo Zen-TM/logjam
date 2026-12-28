@@ -49,33 +49,16 @@ const stored = (over: Partial<StandaloneFile>) =>
 beforeEach(() => vi.clearAllMocks());
 
 describe("slotIncumbent", () => {
-  it("is nobody on a free slot, and ignores photos and other places' routes", () => {
-    expect(
-      slotIncumbent(
-        "p",
-        [route({ placeId: "other" })],
-        [gpx({ mediaType: "image/jpeg" })],
-      ),
-    ).toBeNull();
-  });
-
-  // Mutation: read `media` before `routes` and a drawn route is shown the
-  // file's confirm.
-  it("puts the drawn route ahead of a file, as the place page does", () => {
-    expect(
-      slotIncumbent("p", [route({ id: "r1", placeId: "p" })], [gpx({})]),
-    ).toEqual({ kind: "route", id: "r1", name: "Line" });
+  it("is nobody without a track file", () => {
+    expect(slotIncumbent("p", [gpx({ mediaType: "image/jpeg" })])).toBeNull();
+    expect(slotIncumbent("p", [])).toBeNull();
   });
 
   // Mutation: call every file "file" and replacing an uploaded GPX asks the
   // API to unlink a row it refuses to move (400), leaving two routes.
   it("tells a kept import from a file uploaded onto the place", () => {
-    expect(slotIncumbent("p", [], [gpx({ origin: "track" })])?.kind).toBe(
-      "file",
-    );
-    expect(slotIncumbent("p", [], [gpx({ origin: null })])?.kind).toBe(
-      "upload",
-    );
+    expect(slotIncumbent("p", [gpx({ origin: "track" })])?.kind).toBe("file");
+    expect(slotIncumbent("p", [gpx({ origin: null })])?.kind).toBe("upload");
   });
 });
 
@@ -219,16 +202,6 @@ describe("fillWaySlot", () => {
     });
     expect(seen).toHaveBeenCalledWith(undefined);
   });
-
-  it("unlinks a displaced drawn route after a file lands", async () => {
-    await fillWaySlot({
-      incumbent: { kind: "route", id: "r", name: "x" },
-      source: "file",
-      write,
-    });
-    expect(order).toEqual(["write", "unlink route"]);
-    expect(api.updateRoute).toHaveBeenCalledWith("r", { placeId: null });
-  });
 });
 
 describe("fillWaySlot failures", () => {
@@ -292,21 +265,17 @@ describe("drawing a route for a place", () => {
   });
 
   it("saves into a free slot with no question", async () => {
-    const plan = await planDrawnSave("p1", [], detail([]));
+    const plan = await planDrawnSave("p1", detail([]));
     expect(plan).toEqual({ kind: "place", incumbent: null, confirm: null });
   });
 
-  // Mutation: read the slot from the routes alone, and a file that landed on
-  // the place meanwhile is replaced without asking.
-  it("asks when the slot filled while the pen was out", async () => {
-    const plan = await planDrawnSave(
-      "p1",
-      [route({ id: "r9", placeId: "p1", name: "Old line" })],
-      detail([]),
-    );
+  // Mutation: skip reading the place's detail, and a file that landed on the
+  // place meanwhile is replaced without asking.
+  it("asks when a file landed while the pen was out", async () => {
+    const plan = await planDrawnSave("p1", detail([gpx({})]));
     expect(plan.kind).toBe("place");
     if (plan.kind !== "place") return;
-    expect(plan.incumbent?.id).toBe("r9");
+    expect(plan.incumbent?.id).toBe("m");
     expect(plan.confirm?.confirmLabel).toBe("Replace");
   });
 
@@ -316,13 +285,13 @@ describe("drawing a route for a place", () => {
     const gone = async () => {
       throw new ApiError(404, "/places/p1", "GET");
     };
-    expect(await planDrawnSave("p1", [], gone)).toEqual({ kind: "standalone" });
+    expect(await planDrawnSave("p1", gone)).toEqual({ kind: "standalone" });
   });
 
   it("does not hide a failure that is not the place being gone", async () => {
     const down = async () => {
       throw new ApiError(500, "/places/p1", "GET");
     };
-    await expect(planDrawnSave("p1", [], down)).rejects.toThrow();
+    await expect(planDrawnSave("p1", down)).rejects.toThrow();
   });
 });

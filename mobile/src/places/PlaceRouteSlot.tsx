@@ -1,5 +1,5 @@
-// A place's one route slot and its way in: what is in it, and "Add a way". The
-// place page and the edit form both draw this, as Logjam Web's two both draw
+// A place's ways: its drawn routes, its route file, and "Add a way". The place
+// page and the edit form both draw this, as Logjam Web's two both draw
 // `PlaceRouteSection`.
 //
 // PRIVACY: nothing here logs a filename, a route name or a coordinate.
@@ -9,7 +9,7 @@ import {
   formatDistanceM,
   mediaDisplayName,
   messageFromError,
-  placeRoute,
+  placeRoutes,
   routeLengthM,
   t,
   withRouteLost,
@@ -55,7 +55,7 @@ export function PlaceRouteSlot({
 }) {
   const styles = useStyles();
   const { assetHue } = useHues();
-  const slot = placeRoute(placeId, routes, attachments);
+  const { routes: drawn, file } = placeRoutes(placeId, routes, attachments);
 
   const unlink = (write: Promise<unknown>) => {
     write
@@ -83,30 +83,32 @@ export function PlaceRouteSlot({
 
   return (
     <>
-      {slot?.kind === "drawn" ? (
+      {drawn.map((route) => (
         <Row
-          title={slot.route.name}
-          subtitle={t`Drawn route · ${formatDistanceM(routeLengthM(slot.route.points))}`}
+          key={route.id}
+          title={route.name}
+          subtitle={t`Drawn route · ${formatDistanceM(routeLengthM(route.points))}`}
           icon="route"
           hue={assetHue.route}
-          onPress={onShowRoute && (() => onShowRoute(slot.route))}
+          onPress={onShowRoute && (() => onShowRoute(route))}
           right={
             isOwner ? (
               <IconButton
                 icon="unlink"
                 accessibilityLabel={t`Unlink from this place`}
                 onPress={() =>
-                  unlink(updateRouteLocal(slot.route.id, { placeId: null }))
+                  unlink(updateRouteLocal(route.id, { placeId: null }))
                 }
               />
             ) : undefined
           }
         />
-      ) : slot ? (
+      ))}
+      {file ? (
         <Row
-          title={mediaDisplayName(slot.file)}
+          title={mediaDisplayName(file)}
           subtitle={
-            slot.file.syncState === "pendingUpload"
+            file.syncState === "pendingUpload"
               ? online
                 ? t`Uploading…`
                 : t`Waiting`
@@ -114,37 +116,38 @@ export function PlaceRouteSlot({
           }
           icon="track"
           hue={assetHue.track}
-          onPress={onShowFile && (() => onShowFile(slot.file))}
+          onPress={onShowFile && (() => onShowFile(file))}
           right={
             isOwner ? (
               // An import or a recording is the user's own file, so it comes
               // off the place and stays; a file uploaded onto the place can
               // only be deleted.
-              slotFileVerb(slot.file) === "unlink" ? (
+              slotFileVerb(file) === "unlink" ? (
                 <IconButton
                   icon="unlink"
                   accessibilityLabel={t`Unlink from this place`}
                   onPress={() =>
-                    unlink(linkStandaloneMediaLocal(slot.file.id, null))
+                    unlink(linkStandaloneMediaLocal(file.id, null))
                   }
                 />
               ) : (
                 <IconButton
                   icon="delete"
-                  accessibilityLabel={t`Delete the track ${mediaDisplayName(slot.file)}`}
-                  onPress={() => void deleteUpload(slot.file)}
+                  accessibilityLabel={t`Delete the track ${mediaDisplayName(file)}`}
+                  onPress={() => void deleteUpload(file)}
                 />
               )
             ) : undefined
           }
         />
-      ) : (
+      ) : null}
+      {!file && drawn.length === 0 ? (
         <Text style={styles.routeEmpty}>{emptyHint}</Text>
-      )}
+      ) : null}
       {isOwner ? (
         <Button
-          label={slot ? ADD_WAY.copy.replaceTitle : ADD_WAY.copy.title}
-          icon={slot ? "replace" : "add"}
+          label={ADD_WAY.copy.title}
+          icon="add"
           variant="outlineAccent"
           onPress={onAddWay}
         />
