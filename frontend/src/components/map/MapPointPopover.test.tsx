@@ -309,7 +309,8 @@ describe("the point popover's Detail row", () => {
     terrain.reading = { ...terrain.reading!, demSourceIds: ["nsw-5m", "x"] };
     overlays.detail = { value: "5 m NSW elevation model", pending: false };
     mount();
-    expect(overlays.detailAsked.at(-1)).toBe("nsw-5m");
+    expect(overlays.detailAsked).toContain("nsw-5m");
+    expect(overlays.detailAsked).not.toContain("x");
     expect(document.body.textContent).toContain(
       "Detail5 m NSW elevation model",
     );
