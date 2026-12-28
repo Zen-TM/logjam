@@ -176,7 +176,9 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   field) or `useToast().error` (background).
 - **Selection starts from a row's tile**, which is its checkbox: Shift-click
   ranges, Ctrl/⌘+A selects all, Escape clears. Rows the verb cannot act on
-  dim. `SelectionBar` verbs are icon buttons, so it stays one line at 380.
+  dim. A `SelectionBar` verb is a short `SelectionVerb`, or an `IconButton`
+  where the glyph says it (a bin, ending a share). Every list with tiles shows
+  `SelectionHint`. Guard: `selectionHint.test.ts`.
 - **Export writes a file from geometry the page holds; Download fetches the
   stored bytes**. On a way's page it is the owner's alone; a route file on a
   trip's or a place's page is for everyone who can see it. Never one word for

@@ -54,6 +54,7 @@ import {
   RowList,
   SearchField,
   SelectionBar,
+  SelectionHint,
   SelectionVerb,
   StatusPill,
   TileCheckbox,
@@ -570,6 +571,7 @@ export default function RoutesPanel({
         </div>
       )}
       {list}
+      {selecting && <SelectionHint />}
       {sharing && (
         <SendCopyDialog
           open
