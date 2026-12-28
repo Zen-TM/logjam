@@ -14,7 +14,8 @@
 //
 // PRIVACY: a place the account shares is combined too, so its friends see what
 // the guest added, as they see any other addition to a place shared with them
-// (ADR 0007).
+// (ADR 0007). Guard: guestMerge.test.ts ("combines a place the account shares
+// with friends").
 import {
   canonicalLinkPair,
   mediaCategory,
