@@ -1349,6 +1349,40 @@ describe("Add a place or way stopped halfway", () => {
   });
 });
 
+describe("Picking several things to add to a plan", () => {
+  // Mutations: ignore the shift in `toggle`, and the row between stays clear;
+  // drop the form's Ctrl+A, and the last row does.
+  it("takes a shift-click range and Ctrl+A, as the help line says", () => {
+    const mine = (id: string, name: string) => ({ id, name }) as TPlace;
+    render(
+      <PlanAddCopyDialog
+        planId="p1"
+        plan={{ places: [], routes: [], files: [] }}
+        places={[
+          mine("a", "Claustral"),
+          mine("b", "Ranon"),
+          mine("c", "Thunder"),
+          mine("d", "Whungee"),
+        ]}
+        routes={[]}
+        files={[]}
+        user={null}
+        onAdded={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    const ticked = () => screen.queryAllByRole("checkbox", { checked: true });
+    const claustral = screen.getByRole("checkbox", { name: "Claustral" });
+    fireEvent.click(claustral);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Thunder" }), {
+      shiftKey: true,
+    });
+    expect(ticked()).toHaveLength(3);
+    fireEvent.keyDown(claustral, { key: "a", ctrlKey: true });
+    expect(ticked()).toHaveLength(4);
+  });
+});
+
 describe("Start a trip log from a plan", () => {
   const place = (id: string, name: string, latitude: number) =>
     ({

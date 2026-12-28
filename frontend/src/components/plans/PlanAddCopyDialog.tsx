@@ -30,7 +30,9 @@ import {
   Row,
   SearchField,
   TileCheckbox,
+  SelectionHint,
 } from "../../ui";
+import { idRange } from "../sidebar/panels/placesModel";
 import { useToast } from "../feedback/ToastProvider";
 import { messageFromError } from "../../errors/messageFromError";
 import type { TPlace, TRoute, TUser } from "../../placeUtils";
@@ -77,6 +79,8 @@ export default function PlanAddCopyDialog({
   const formRef = useRef<HTMLFormElement>(null);
   const [tab, setTab] = useState<TripPlanItemGroup>(startOn);
   const [picked, setPicked] = useState<Ticked[]>([]);
+  // Where a shift-click's range starts.
+  const anchor = useRef<string | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -136,12 +140,28 @@ export default function PlanAddCopyDialog({
     placeMatchesSearch({ name: row.title, altNames: row.altNames }, query),
   );
 
-  const toggle = (pick: Ticked) =>
-    setPicked((was) =>
-      was.some((p) => key(p) === key(pick))
-        ? was.filter((p) => key(p) !== key(pick))
-        : [...was, pick],
-    );
+  const pickable = listed.filter((row) => !row.inPlan);
+
+  /** Tick these as well as what is ticked. */
+  const add = (rows: Ticked[]) =>
+    setPicked((was) => [
+      ...was,
+      ...rows.filter((row) => !was.some((p) => key(p) === key(row))),
+    ]);
+
+  const toggle = (pick: Ticked, extendRange = false) => {
+    if (extendRange && anchor.current) {
+      const range = idRange(pickable.map(key), anchor.current, key(pick));
+      add(pickable.filter((row) => range.includes(key(row))));
+    } else {
+      setPicked((was) =>
+        was.some((p) => key(p) === key(pick))
+          ? was.filter((p) => key(p) !== key(pick))
+          : [...was, pick],
+      );
+    }
+    anchor.current = key(pick);
+  };
 
   async function submit() {
     if (chosen.length === 0) return setError(copy.nothingTicked);
@@ -214,6 +234,8 @@ export default function PlanAddCopyDialog({
         </>
       }
     >
+      {/* Ctrl+A from any tick in the list, as in a panel's selection. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <form
         id={formId}
         ref={formRef}
@@ -221,6 +243,14 @@ export default function PlanAddCopyDialog({
         onSubmit={(event) => {
           event.preventDefault();
           if (!busy) void submit();
+        }}
+        onKeyDown={(event) => {
+          if (event.key.toLowerCase() !== "a") return;
+          if (!event.ctrlKey && !event.metaKey) return;
+          // In the search box it selects the text, as anywhere.
+          if ((event.target as HTMLElement).closest("input")) return;
+          event.preventDefault();
+          add(pickable);
         }}
       >
         <p className={classes.note}>{copy.addCopyLine}</p>
@@ -231,6 +261,7 @@ export default function PlanAddCopyDialog({
             onChange={(event) => setQuery(event.target.value)}
           />
         )}
+        {lists[tab].length > 0 && <SelectionHint />}
         {lists[tab].length === 0 ? (
           <p className={classes.note}>{copy.nothingToAdd}</p>
         ) : listed.length === 0 ? (
@@ -280,7 +311,7 @@ export default function PlanAddCopyDialog({
                         label={row.title}
                         checked={ticked}
                         selecting
-                        onToggle={() => toggle(row)}
+                        onToggle={(extendRange) => toggle(row, extendRange)}
                       />
                     )
                   }
