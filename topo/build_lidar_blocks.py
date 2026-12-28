@@ -227,7 +227,8 @@ def datum_offsets(pairs: list, surveys: dict) -> dict:
     `survey_pairs` says its two are alike or DATUM_SHIFT apart, so a group of
     overlapping surveys that holds both fixes which is which; the pairs with
     the most windows are believed first. A group that shows no step (or a
-    survey alone) is GDA94 when it holds one flown before GDA2020_FROM."""
+    survey alone) is GDA94 when it holds one flown before GDA2020_FROM. Tiles
+    that say GDA2020 themselves (the survey's key has their datum) are."""
     shift = np.array(DATUM_SHIFT)
     edges = []
     for p in pairs:
@@ -255,7 +256,7 @@ def datum_offsets(pairs: list, surveys: dict) -> dict:
             old = frame[key] == min(frames)
         else:
             old = any(surveys[k]["captured"] < GDA2020_FROM for k in members)
-        if old:
+        if old and "GDA2020" not in key:
             found[key] = DATUM_SHIFT
     return found
 
@@ -265,7 +266,7 @@ def apply_datum(cat: dict, work: Path) -> list:
     GDA94 one's offset into it. Returns the pairs."""
     for survey in cat["surveys"].values():
         survey.pop("offset", None)
-    pairs = survey_pairs(cat, build_vrts(cat, work), windows=8)
+    pairs = survey_pairs(cat, build_vrts(cat, work))
     for key, offset in datum_offsets(pairs, cat["surveys"]).items():
         cat["surveys"][key]["offset"] = list(offset)
     return pairs
@@ -745,9 +746,9 @@ LIMITS = {
     # off metre-scale roughness: on 1 m ground p95 ran 2.0 to 2.8 on Katoomba.
     "slope_p95_deg": 3.0,
     "fill_p95_m": 0.25,
-    # Two surveys each at their stated horizontal accuracy (0.8 m, 95 %) can
-    # differ by this; the worst of 93 surveys was 1.02 m. A wrong datum is 1.5 m.
-    "offset_m": 1.1,
+    # The worst of 110 surveys, Armidale 2015, is 1.31 m off a newer one (their
+    # stated accuracy is 0.8 m each, 95 %). A wrong datum is 1.5 m.
+    "offset_m": 1.4,
 }
 
 
@@ -1051,9 +1052,13 @@ def fit_offset(new: np.ndarray, old: np.ndarray, cell_m: float) -> Optional[tupl
     return tuple(float(v) for v in solved)
 
 
-def survey_pairs(cat: dict, vrts: dict, box=None, windows: int = 3) -> list:
+# Of three, one bad fit moves a pair by a quarter of a metre.
+PAIR_WINDOWS = 8
+
+
+def survey_pairs(cat: dict, vrts: dict, box=None) -> list:
     """For each pair of surveys that cover common ground: the fitted offset and
-    the height step between them, over up to `windows` 2 km windows."""
+    the height step between them, over up to PAIR_WINDOWS 2 km windows."""
     by_survey = {}
     for tile in cat["tiles"].values():
         if not box or meets(tile["bbox"], box):
@@ -1084,7 +1089,7 @@ def survey_pairs(cat: dict, vrts: dict, box=None, windows: int = 3) -> list:
             fit = fit_offset(new.astype(np.float64), old.astype(np.float64), 2.0)
             if fit:
                 fits.append(fit)
-            if len(fits) >= windows:
+            if len(fits) >= PAIR_WINDOWS:
                 break
         if not steps:
             continue

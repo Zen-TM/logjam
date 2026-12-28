@@ -600,7 +600,8 @@ blocks its ground reaches get a new `rev` and are built. Then `check`,
 `surveys` and `index`.
 
 **GDA94 and GDA2020.** NSW numbers some surveys' grids in one and others in
-the other, about 1.5 m apart, and the label in the file does not say which.
+the other, about 1.5 m apart. A file marked GDA2020 is; one marked GDA94 may be
+either.
 `catalogue` fits the offset between every overlapping pair of surveys, moves the
 GDA94 ones and prints which; where no overlap tells, a survey flown before 2017
 is taken as GDA94. `check` fails if two overlapping surveys are still apart.

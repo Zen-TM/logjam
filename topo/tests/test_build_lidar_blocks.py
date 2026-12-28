@@ -101,8 +101,8 @@ class TestPlan(unittest.TestCase):
 
 
 # Mutations: move the survey the fit says is ahead (flip `apart`'s sign), let a
-# one-window pair outrank an eight-window one (drop the sort), or ignore the
-# capture month where nothing shows a step.
+# one-window pair outrank an eight-window one (drop the sort), ignore the
+# capture month where nothing shows a step, or the datum a survey's tiles state.
 class TestDatum(unittest.TestCase):
     def pair(self, a, b, north, windows=8):
         return {
@@ -137,6 +137,11 @@ class TestDatum(unittest.TestCase):
             {"a": "e", "b": "c", "step_m": 0.1},  # nothing to fit
         )
         self.assertEqual(got, ["a", "b", "e"])
+
+    def test_a_survey_whose_tiles_say_gda2020_is_never_moved(self):
+        new = "New 202507 1m GDA2020 z56"
+        got = self.offsets({new: "202507", "a": "201505"}, self.pair(new, "a", 0.3))
+        self.assertEqual(got, ["a"])
 
 
 # Mutation: close a gap of any width (the 5 m fill would be drawn over).
