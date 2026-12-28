@@ -3,18 +3,22 @@
 // component because the screens hand values to each other: the password typed
 // to sign up is what signs the account in once its email code is accepted.
 //
-// A password lives in this component's state only. It is cleared the moment it
-// has been sent, and is never stored or logged (Guard: auth/passwordPrivacy.test.ts).
+// A password lives in this component's state only, and is never stored or logged
+// (Guard: auth/passwordPrivacy.test.ts). It is cleared once it has signed in or
+// the provider's page has taken over, and on any move `keepsTypedPassword`
+// refuses (Guard: AccountForms.test.ts).
 // Anything the forms cannot finish opens the provider's page (useAuth).
 import { useState } from "react";
 import { Text, View } from "react-native";
 import {
   isValidEmailFormat,
   isValidPassword,
+  keepsTypedPassword,
   messageFromError,
   PASSWORD_HINT,
   SIGN_IN_COPY,
   signUpFormProblem,
+  type SignInScreen,
   USERNAME_HINT,
   usernameTaken,
   verifyIntro,
@@ -37,12 +41,6 @@ import {
 import { TermsSwitch } from "./TermsSwitch";
 
 type Auth = ReturnType<typeof useAuth>;
-type Screen =
-  | "signIn"
-  | "signUp"
-  | "confirmSignUp"
-  | "forgotPassword"
-  | "confirmForgotPassword";
 
 const EMAIL_PROPS = {
   autoCapitalize: "none",
@@ -62,7 +60,7 @@ export function AccountForms({
   onExplainGuest: () => void;
 }) {
   const styles = useStyles();
-  const [screen, setScreen] = useState<Screen>("signIn");
+  const [screen, setScreen] = useState<SignInScreen>("signIn");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
@@ -88,13 +86,12 @@ export function AccountForms({
     setConfirmPassword("");
   };
 
-  const goTo = (next: Screen) => {
+  const goTo = (next: SignInScreen) => {
     setError(null);
     setEmailError(null);
     setUsernameError(null);
     setCode("");
-    // Only the sign-up's email code needs the password that was just typed.
-    if (next !== "confirmSignUp") clearPasswords();
+    if (!keepsTypedPassword(screen, next)) clearPasswords();
     setNotice(null);
     setScreen(next);
   };
@@ -121,28 +118,22 @@ export function AccountForms({
     );
 
   const signInWith = async (newAccountUsername?: string) => {
-    let codeNeeded = false;
-    try {
-      const result = await auth.signInWithPassword(
-        email.trim(),
-        password,
-        newAccountUsername,
-      );
-      if (result.type === "done") return;
-      if (result.unconfirmed) {
-        // Signed up, never entered the code: send one and ask for it here. The
-        // password stays until the code is accepted, which signs them in.
-        codeNeeded = true;
-        setSignedUpUsername(undefined);
-        goTo("confirmSignUp");
-        await sendCode(email.trim());
-      } else {
-        goTo("signIn");
-        setError(result.message);
-      }
-    } finally {
-      // Sent, so gone, whichever way it went.
-      if (!codeNeeded) clearPasswords();
+    const result = await auth.signInWithPassword(
+      email.trim(),
+      password,
+      newAccountUsername,
+    );
+    if (result.type === "done") {
+      clearPasswords();
+    } else if (result.unconfirmed) {
+      // Signed up, never entered the code: send one and ask for it here. The
+      // password stays until the code is accepted, which signs them in.
+      setSignedUpUsername(undefined);
+      goTo("confirmSignUp");
+      await sendCode(email.trim());
+    } else {
+      goTo("signIn");
+      setError(result.message);
     }
   };
 
@@ -225,7 +216,6 @@ export function AccountForms({
         code.trim(),
         password,
       );
-      clearPasswords();
       goTo("signIn");
       setNotice(t`Password reset. Sign in with the new one.`);
     });

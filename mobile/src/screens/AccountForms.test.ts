@@ -47,14 +47,21 @@ describe("AccountForms", () => {
       expect(f).toContain('autoComplete="new-password"');
   });
 
-  // Mutation: drop `codeNeeded`: the code would be accepted, then an empty
-  // password sent. Or move the clear out of `finally`: a throw would keep it.
-  it("clears a sent password, unless an unconfirmed account's code is due", () => {
-    const signInWith = /const signInWith =[\s\S]*?\n {2}};/.exec(source)![0];
-    expect(signInWith).toMatch(/codeNeeded = true;\s+setSignedUpUsername/);
-    expect(signInWith).toMatch(
-      /finally \{[\s\S]*if \(!codeNeeded\) clearPasswords\(\);/,
+  // The rule itself is tested in `shared/src/signInForm.test.ts`. Mutations: write
+  // the comparison here again; or clear the password for any answer but "done",
+  // and a refused sign-in has to be typed again and an email code signs in blank.
+  it("clears the password by the shared rule, and once the sign-in is done", () => {
+    const goTo = /const goTo =[\s\S]*?\n {2}};/.exec(source)![0];
+    expect(goTo).toContain(
+      "if (!keepsTypedPassword(screen, next)) clearPasswords();",
     );
+    const signInWith = /const signInWith =[\s\S]*?\n {2}};/.exec(source)![0];
+    expect(signInWith).toMatch(
+      /if \(result\.type === "done"\) \{\s+clearPasswords\(\);\s+\}/,
+    );
+    // Those two, and nowhere else: a third call is a rule of this client's own.
+    expect(source.match(/clearPasswords\(\)/g)).toHaveLength(2);
+    expect(source.match(/set(Confirm)?Password\(/g)).toHaveLength(2);
   });
 
   // Mutation: console.error the password, or write it to a store.
