@@ -1,37 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { placeRoute } from "./placeRoute.js";
+import { placeRoutes } from "./placeRoute.js";
 
 const drawn = (id: string, placeId: string | null) => ({ id, placeId });
 const file = (id: string, mediaType: string) => ({ id, mediaType });
 
-describe("placeRoute", () => {
-  it("is the drawn route linked to the place", () => {
-    const hit = drawn("r2", "p1");
-    expect(placeRoute("p1", [drawn("r1", "p2"), hit], [])).toEqual({
-      kind: "drawn",
-      route: hit,
-    });
-  });
-
-  it("is the attached track file when nothing is drawn", () => {
+describe("placeRoutes", () => {
+  // Mutation: return the first match only, or let a drawn route hide the file.
+  it("is every drawn route on the place, and its track file", () => {
+    const [a, b] = [drawn("r1", "p1"), drawn("r3", "p1")];
     const gpx = file("m2", "application/gpx+xml");
     expect(
-      placeRoute("p1", [drawn("r1", null)], [file("m1", "image/jpeg"), gpx]),
-    ).toEqual({ kind: "file", file: gpx });
+      placeRoutes(
+        "p1",
+        [a, drawn("r2", "p2"), b],
+        [file("m1", "image/jpeg"), gpx],
+      ),
+    ).toEqual({ routes: [a, b], file: gpx });
   });
 
-  it("prefers the drawn route, as the slot is taken", () => {
-    const got = placeRoute(
-      "p1",
-      [drawn("r1", "p1")],
-      [file("m1", "application/gpx+xml")],
-    );
-    expect(got?.kind).toBe("drawn");
-  });
-
-  it("is null with neither", () => {
+  it("is empty with neither", () => {
     expect(
-      placeRoute("p1", [drawn("r1", "p2")], [file("m1", "image/png")]),
-    ).toBeNull();
+      placeRoutes("p1", [drawn("r1", null)], [file("m1", "image/png")]),
+    ).toEqual({ routes: [], file: null });
   });
 });

@@ -297,7 +297,7 @@ export default function RoutesPanel({
     onWaysChanged();
   }
 
-  /** The places these ways are the route of, once each. */
+  /** The places these ways are on, once each. */
   const placesLosingRoute = (targets: WayItem[]): string[] =>
     [...new Set(targets.map((way) => way.placeId))].flatMap(
       (id) => (id && placeById.get(id)?.name) || [],

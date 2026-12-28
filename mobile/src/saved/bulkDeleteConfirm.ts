@@ -24,8 +24,11 @@ export function bulkDeleteCounts(
   return {
     onDeviceCount: deletable.length - syncedCount,
     syncedCount,
-    // One each: a place holds one route.
-    placesLosingRoute: deletable.flatMap((item) => item.delete!.routeOf ?? []),
+    // Once each, however many of its ways go. By name, which is all a row
+    // carries, so two places of one name count once.
+    placesLosingRoute: [
+      ...new Set(deletable.flatMap((item) => item.delete!.routeOf ?? [])),
+    ],
   };
 }
 

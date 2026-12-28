@@ -63,11 +63,11 @@ describe("what replacing a way costs", () => {
     expect(routeSlotDisplaceConfirm("web", "Claustral", null)).toBeNull();
   });
 
-  it("promises a route or an imported file is kept, and says where", () => {
+  it("promises an imported file is kept, and says where", () => {
     expect(
-      routeSlotDisplaceConfirm("gps", "Claustral", { kind: "route", name: "A" })
+      routeSlotDisplaceConfirm("gps", "Claustral", { kind: "file", name: "a" })
         ?.confirmBody,
-    ).toBe("“A” will be unlinked, but the route is kept.");
+    ).toBe("“a” will be unlinked, but the file is kept in Saved.");
     const file = routeSlotDisplaceConfirm("web", "Claustral", {
       kind: "file",
       name: "b.gpx",
@@ -202,9 +202,6 @@ describe("which incumbent a write names as `replaces`", () => {
     expect(
       replacedUploadId("media", { kind: "file", id: "f" }),
     ).toBeUndefined();
-    expect(
-      replacedUploadId("media", { kind: "route", id: "r" }),
-    ).toBeUndefined();
     expect(replacedUploadId("route", upload)).toBeUndefined();
     expect(replacedUploadId("media", null)).toBeUndefined();
   });
@@ -275,10 +272,10 @@ describe("a way already on a trip", () => {
 // Mutations: drop the old place's sentence from the joined confirm, and moving
 // onto a taken place says nothing of the one it leaves.
 describe("moving a file from one place to another", () => {
-  it("says the old place will have no route", () => {
+  it("says what the old place loses", () => {
     expect(routeMoveConfirm("gps", "Ranon", null, "Claustral")).toMatchObject({
       confirmTitle: "Move it from Claustral?",
-      confirmBody: "Claustral will have no route.",
+      confirmBody: "Claustral will lose this route.",
       confirmLabel: "Move",
     });
   });
@@ -288,7 +285,7 @@ describe("moving a file from one place to another", () => {
     const alone = routeSlotDisplaceConfirm("gps", "Ranon", incumbent)!;
     expect(routeMoveConfirm("gps", "Ranon", incumbent, "Claustral")).toEqual({
       ...alone,
-      confirmBody: `${alone.confirmBody} Claustral will have no route.`,
+      confirmBody: `${alone.confirmBody} Claustral will lose this route.`,
     });
   });
 });
@@ -297,7 +294,7 @@ describe("a delete of a place's route", () => {
   // Mutation: append the sentence when no name is at hand.
   it("adds the sentence only where the place can be named", () => {
     expect(withRouteLost("Gone.", "Ranon")).toBe(
-      "Gone. Ranon will have no route.",
+      "Gone. Ranon will lose this route.",
     );
     expect(withRouteLost("Gone.", undefined)).toBe("Gone.");
     expect(withRouteLost("Gone.", "")).toBe("Gone.");
@@ -306,7 +303,7 @@ describe("a delete of a place's route", () => {
   // Mutation: count one place instead of naming it.
   it("names one place and counts more", () => {
     expect(routesLost([])).toBeNull();
-    expect(routesLost(["Ranon"])).toBe("Ranon will have no route.");
-    expect(routesLost(["Ranon", "Bell"])).toBe("2 places will have no route.");
+    expect(routesLost(["Ranon"])).toBe("Ranon will lose this route.");
+    expect(routesLost(["Ranon", "Bell"])).toBe("2 places will lose a route.");
   });
 });

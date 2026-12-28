@@ -1,21 +1,17 @@
-// The ONE decision about a place's single route slot: what is in it, what
-// displacing that costs, and in which order the swap has to be written.
+// The ONE decision about a place's route FILE: what is in it, what displacing
+// that costs, and in which order the swap has to be written.
 //
-// A place holds AT MOST ONE route, and that slot has two possible occupants
-// which nothing server-side knows about together:
+// A place holds several drawn Route rows (`Route.placeId`), which nothing here
+// ever moves, and at most one standalone FILE linked as a way
+// (`Media.linkedId`): an import the user brought in, or a recording.
 //
-//   - a drawn Route row (`Route.placeId`, unique);
-//   - a standalone FILE linked as the place's way (`Media.linkedId`) — an
-//     import the user brought in, or a recording.
+// Any new way displaces the file. It is linked (not copied), so unlinking
+// costs nothing and destroys nothing.
 //
-// Both are displaced by unlinking, and both survive it. A file is linked (not
-// copied), so replacing a way costs nothing and destroys nothing — the same
-// promise `Route.placeId`'s SetNull makes.
-//
-// Five sources fill that slot (a route you drew, an import, a recorded track, a
+// Five sources add a way (a route you drew, an import, a recorded track, a
 // file off the phone, a line drawn on the map). All read the occupant, the
-// confirmation copy and the write order from here to keep slot-replacement
-// semantics consistent. `fillRouteSlot.ts` is the runner that acts on them.
+// confirmation copy and the write order from here. `fillRouteSlot.ts` is the
+// runner that acts on them.
 //
 // PRIVACY: the place name and the attachment's filename appear only in a
 // confirm the user opened for that place — never in a log or an error string.
@@ -33,12 +29,9 @@ import type { MirrorMedia } from "../sync/mirrorStore";
 export { IMPORT_TO_PLACE_PROMISE, type WaySource };
 
 /**
- * What a source actually WRITES into the slot. An import, a recording (its
- * account file) and a picked file link the media row itself; a route you chose
- * or drew links the Route row.
- *
- * Both are links. The distinction exists only because the two live in
- * different tables and the swap has to know which one to unlink.
+ * What a source actually WRITES. An import, a recording (its account file) and
+ * a picked file link the media row itself; a route you chose or drew links the
+ * Route row.
  */
 export function waySourceWrites(source: WaySource): "route" | "media" {
   return source === "route" || source === "draw" ? "route" : "media";
@@ -65,48 +58,30 @@ export const offersRecording = (
   placeId: string | null,
 ): boolean => canAttach && (!file || canTakeFile(file.linkedId, placeId));
 
-export type RouteSlotOccupant =
-  | { kind: "route"; id: string; name: string }
-  | { kind: "file"; media: MirrorMedia }
-  | null;
+export type RouteSlotOccupant = { kind: "file"; media: MirrorMedia } | null;
 
 /**
- * What fills this place's route slot right now.
+ * The route file this place holds right now.
  *
- * @param routes every route the mirror holds (own + shared).
  * @param media place track attachments — one place's media or the whole
  *   account's; non-track rows and other places are filtered out here so no
  *   caller has to remember to.
- * @param ignoreRouteId the route being MOVED, when this is a re-link: it is
- *   its own incumbent otherwise, and would ask to displace itself.
- *
- * A drawn route wins a tie. Both occupants at once is a state neither the API
- * nor Logjam GPS can produce deliberately, and the drawn route is the one the
- * place screen shows, so it is the one the user is being asked about.
  */
 export function routeSlotOccupant(
   placeId: string,
-  routes: readonly { id: string; name: string; placeId: string | null }[],
   media: readonly MirrorMedia[],
-  ignoreRouteId?: string | null,
 ): RouteSlotOccupant {
-  const route = routes.find(
-    (candidate) =>
-      candidate.placeId === placeId && candidate.id !== ignoreRouteId,
-  );
-  if (route) return { kind: "route", id: route.id, name: route.name };
   const file = media.find(
     (item) =>
       item.linkedType === "place" &&
       item.linkedId === placeId &&
       mediaCategory(item.mediaType) === "track",
   );
-  if (file) return { kind: "file", media: file };
-  return null;
+  return file ? { kind: "file", media: file } : null;
 }
 
 /**
- * What the user is agreeing to. Null when the slot is free — nothing to ask.
+ * What the user is agreeing to. Null when there is no file — nothing to ask.
  *
  * The incoming way is deliberately NOT named: three of the five sources have
  * not chosen a file yet at the moment this is asked, and a sentence that can
@@ -123,10 +98,7 @@ export function routeSlotDisplaceConfirm(
 ): ConfirmCopy | null {
   const incumbent = occupant && {
     kind: occupantKind(occupant),
-    name:
-      occupant.kind === "route"
-        ? occupant.name
-        : mediaDisplayName(occupant.media),
+    name: mediaDisplayName(occupant.media),
   };
   return movedFrom === undefined
     ? sharedDisplaceConfirm("gps", placeName, incumbent)
@@ -140,8 +112,7 @@ export function routeSlotDisplaceConfirm(
  */
 export function occupantKind(
   occupant: NonNullable<RouteSlotOccupant>,
-): "route" | "file" | "upload" {
-  if (occupant.kind === "route") return "route";
+): "file" | "upload" {
   return occupant.media.origin === null ? "upload" : "file";
 }
 
@@ -166,5 +137,5 @@ export function removeOccupantFirst(
   writes: "route" | "media",
   occupant: RouteSlotOccupant,
 ): boolean {
-  return writes === "media" && occupant?.kind === "file";
+  return writes === "media" && occupant !== null;
 }

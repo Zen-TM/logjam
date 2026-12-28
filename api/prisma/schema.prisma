@@ -258,8 +258,7 @@ model Place {
   tripLogLinks     TripLogPlace[]
   linksA           PlaceLink[]      @relation("PlaceLinkA")
   linksB           PlaceLink[]      @relation("PlaceLinkB")
-  // At most one — the place's route slot. See Route.placeId.
-  route            Route?
+  routes           Route[]
   importSnapshots  ImportSnapshot[]
 
   @@unique([ownerId, ropeWikiId])
@@ -785,12 +784,9 @@ model Route {
   ownerId   String?   @map("owner_id")
   planId    String?   @map("plan_id")
   addedById String?   @map("added_by_id")
-  // The place's single route slot. @unique enforces one-route-per-place in
-  // the DB rather than app code (many NULLs are allowed, so unlinked routes
-  // are unconstrained). Linking to an occupied place UNLINKS the incumbent,
-  // which survives standalone — a link never destroys anything. SetNull keeps
-  // routes alive when a place dies.
-  placeId   String?   @unique @map("place_id")
+  // A place holds up to MAX_ROUTES_PER_PLACE (lib/routeLink.ts holds the cap).
+  // SetNull keeps routes alive when a place dies.
+  placeId   String?   @map("place_id")
   name      String
   // From TRACK_COLORS (shared/src/media.ts), so routes and legacy track media
   // share one palette on the map. Assigned server-side.
@@ -818,6 +814,7 @@ model Route {
   @@index([ownerId])
   @@index([planId])
   @@index([addedById])
+  @@index([placeId])
   @@map("routes")
 }
 

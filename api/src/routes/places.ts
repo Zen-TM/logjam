@@ -791,23 +791,25 @@ export async function copyPlaceFor(
     },
   });
 
-  // The linked route is copied with the place — deliberately UNLIKE media,
+  // The linked routes are copied with the place — deliberately UNLIKE media,
   // which a copy does not duplicate. A route is one row the copier now owns;
-  // media is S3 objects plus a quota charge. The route is also the single
-  // most useful thing to receive with a copied place, and the copier can
-  // already see it (a linked route is part of the shared place record).
-  const sourceRoute = await prisma.route.findUnique({
+  // media is S3 objects plus a quota charge. Routes are also the most useful
+  // thing to receive with a copied place, and the copier can already see them
+  // (a linked route is part of the shared place record).
+  const sourceRoutes = await prisma.route.findMany({
     where: { placeId: place.id },
     select: { name: true, color: true, points: true },
+    orderBy: { createdAt: "asc" },
   });
-  if (sourceRoute) {
+  // One at a time, so the copies keep the source's order by createdAt.
+  for (const source of sourceRoutes) {
     await prisma.route.create({
       data: {
         ownerId: user.id,
         placeId: copiedPlace.id,
-        name: sourceRoute.name,
-        color: sourceRoute.color,
-        points: sourceRoute.points as Prisma.InputJsonValue,
+        name: source.name,
+        color: source.color,
+        points: source.points as Prisma.InputJsonValue,
       },
     });
   }

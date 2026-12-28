@@ -1433,8 +1433,8 @@ async function applyRouteOp(userId: string, op: PushOp): Promise<PushOpResult> {
           anchors: anchors!,
         },
       });
-      // Link through the shared helper so displacement + its tombstones have
-      // exactly one implementation (lib/routeLink.ts).
+      // Link through the shared helper so the cap has exactly one
+      // implementation (lib/routeLink.ts).
       if (resolvedPlaceId) {
         await applyRoutePlaceLink(tx, {
           routeId: route.id,

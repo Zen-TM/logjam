@@ -1891,10 +1891,9 @@ async function main() {
     ],
   });
 
-  // A place holds ONE way — a drawn route or an attached file, never both
-  // (shared/mobile routeSlot.ts, and assertPlaceTrackSlotFree on the media
-  // side), as no client can produce both. Each place below carries at most
-  // one, and the places that carry a FILE are named in the media block.
+  // A place holds any number of drawn routes and at most one track file
+  // (assertPlaceTrackSlotFree on the media side). The places that carry a FILE
+  // are named in the media block.
   await prisma.route.createMany({
     data: [
       {

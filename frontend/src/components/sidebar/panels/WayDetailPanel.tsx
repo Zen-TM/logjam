@@ -108,7 +108,6 @@ export default function WayDetailPanel({
   friends,
   ownedPlaces,
   sharedPlaces,
-  allRoutes,
   onBack,
   backLabel = t`Back to Ways`,
   onEdit,
@@ -141,8 +140,6 @@ export default function WayDetailPanel({
   friends: TFriend[];
   ownedPlaces: TPlace[];
   sharedPlaces: TPlace[];
-  /** To warn before displacing a place's existing route. */
-  allRoutes: TRoute[];
   /** Back to Ways — the list this page is one step inside of. */
   onBack: () => void;
   /** What the arrow says when the page was opened from elsewhere: "Back to <where>". */
@@ -173,11 +170,6 @@ export default function WayDetailPanel({
   const [renaming, setRenaming] = useState(false);
   /** Which share-ending verb is waiting on its confirmation, if any. */
   const [ending, setEnding] = useState<"remove" | "copyAndRemove" | null>(null);
-  const [pendingLink, setPendingLink] = useState<{
-    placeId: string;
-    placeName: string;
-    incumbentName: string;
-  } | null>(null);
 
   // Only a route has geometry here; null points mean no request is made at all.
   const {
@@ -494,38 +486,12 @@ export default function WayDetailPanel({
     if (!route) return;
     const name = ownedPlaces.find((place) => place.id === targetPlaceId)?.name;
     void run(async () => {
-      const result = await updateRoute(route.id, { placeId: targetPlaceId });
+      await updateRoute(route.id, { placeId: targetPlaceId });
       // Say it worked. The panel showing the place afterwards is the real
       // confirmation, but it was silent even once that started working, and a
       // write with no acknowledgement reads as a write that did not happen.
       toast.done(name ? t`Linked to ${name}.` : t`Linked to a place.`);
-      if (result.displacedRoute) {
-        toast.done(
-          t`"${result.displacedRoute.name}" was unlinked and kept as a standalone route.`,
-        );
-      }
     }, t`Couldn't link the route.`);
-  };
-
-  // A place holds at most one way. Linking to an occupied one displaces the
-  // incumbent — it survives standalone, so this is not destructive, but it
-  // still changes what a sharee of that place sees. Ask first.
-  const handleLinkSelected = (targetPlaceId: string) => {
-    if (!route) return;
-    const incumbent = allRoutes.find(
-      (other) => other.placeId === targetPlaceId && other.id !== route.id,
-    );
-    if (!incumbent) {
-      linkNow(targetPlaceId);
-      return;
-    }
-    setPendingLink({
-      placeId: targetPlaceId,
-      placeName:
-        ownedPlaces.find((place) => place.id === targetPlaceId)?.name ??
-        t`That place`,
-      incumbentName: incumbent.name,
-    });
   };
 
   const handleDelete = () => {
@@ -687,7 +653,7 @@ export default function WayDetailPanel({
               label={t`Link to a place`}
               places={ownedPlaces}
               disabled={busy}
-              onSelect={(place) => handleLinkSelected(place.id)}
+              onSelect={(place) => linkNow(place.id)}
             />
           ) : sharingPlace ? (
             // The place whose share brought this way. Removing THAT is the only
@@ -780,25 +746,6 @@ export default function WayDetailPanel({
           onClose={() => setRenaming(false)}
         />
       )}
-
-      <ConfirmDialog
-        open={pendingLink !== null}
-        copy={
-          pendingLink && {
-            confirmTitle: t`Replace this place's route?`,
-            confirmBody: t`${pendingLink.placeName} already has the route "${pendingLink.incumbentName}". It will be unlinked and kept as a standalone route — nothing is deleted.`,
-            confirmLabel: t`Replace`,
-            tone: "filled",
-          }
-        }
-        busy={busy}
-        onConfirm={() => {
-          const target = pendingLink;
-          setPendingLink(null);
-          if (target) linkNow(target.placeId);
-        }}
-        onClose={() => setPendingLink(null)}
-      />
 
       {/* Removing a share destroys nothing — the owner keeps their row — so the
           wording comes from `removeShareConfirm` (the promise every surface
