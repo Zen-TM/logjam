@@ -257,6 +257,22 @@ describe("passesFilters — ropewiki link", () => {
     expect(passesFilters(place({ ropeWikiId: null }), f, true)).toBe(true);
     expect(passesFilters(place({ ropeWikiId: 42 }), f, true)).toBe(false);
   });
+
+  // Mutation: read only `ropeWikiId`, or take any ropewiki.com link.
+  it("knows a guest's import by its source link", () => {
+    const from = (url: string) =>
+      place({ ropeWikiId: null, fieldValues: { _sources: [["Page", url]] } });
+    const linked = (url: string) => {
+      const [yes, no] = (["linked", "unlinked"] as const).map((ropewiki) =>
+        passesFilters(from(url), filters({ ropewiki }), true),
+      );
+      expect(yes).toBe(!no);
+      return yes;
+    };
+    expect(linked("http://ropewiki.com/index.php?curid=42")).toBe(true);
+    expect(linked("http://ropewiki.com/Example_Canyon")).toBe(false);
+    expect(linked("https://example.org/index.php?curid=42")).toBe(false);
+  });
 });
 
 describe("passesFilters — area", () => {
