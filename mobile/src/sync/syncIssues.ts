@@ -13,6 +13,7 @@ import {
   collectDirtyFields,
   type SyncPushEntity,
   type SyncPushOp,
+  type PlacePoint,
   t,
 } from "@logjam/shared";
 
@@ -673,6 +674,9 @@ export async function recreateFromDeadRemote(
         gaugeId: pick<string>("gaugeId"),
         elevation:
           typeof merged.elevation === "number" ? merged.elevation : null,
+        points: Array.isArray(merged.points)
+          ? (merged.points as PlacePoint[])
+          : [],
         // The recovered copy keeps the type it had. Falling back to Canyon
         // would file a recovered campsite under canyons — a recovery that
         // quietly changes what the thing IS is worse than one that fails.

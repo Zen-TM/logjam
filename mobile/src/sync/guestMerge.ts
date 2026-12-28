@@ -20,6 +20,8 @@ import {
   canonicalLinkPair,
   mediaCategory,
   mergeAdditions,
+  parsePlacePoints,
+  type PlacePoint,
   PLACE_MAX_ALT_NAMES,
   plural,
   ropeWikiIdOf,
@@ -135,7 +137,9 @@ async function foldGuestPlaces(): Promise<number> {
         if (
           !kept ||
           // Its values belong to another type's attributes (ADR 0056).
-          kept.placeTypeId !== guest.placeTypeId
+          kept.placeTypeId !== guest.placeTypeId ||
+          // Together they are over the cap: both places stay, with their points.
+          "error" in parsePlacePoints(bothPoints(kept, guest))
         )
           continue;
         await freeTheWay(db, guest.id, kept.id);
@@ -257,6 +261,15 @@ async function fold(
   );
 }
 
+/** The account's points, then the guest's that it doesn't have. */
+function bothPoints(kept: MirrorPlace, guest: MirrorPlace): PlacePoint[] {
+  const have = kept.points ?? [];
+  const key = (p: PlacePoint) =>
+    JSON.stringify([p.name, p.latitude, p.longitude, p.note ?? ""]);
+  const keys = new Set(have.map(key));
+  return [...have, ...(guest.points ?? []).filter((p) => !keys.has(key(p)))];
+}
+
 /** The account's values stand, and the guest's fill what is empty. */
 function additionsTo(
   kept: MirrorPlace,
@@ -274,6 +287,9 @@ function additionsTo(
       guest.gaugeId != null && { gaugeId: guest.gaugeId }),
     ...(kept.elevation == null &&
       guest.elevation != null && { elevation: guest.elevation }),
+    ...(bothPoints(kept, guest).length > (kept.points?.length ?? 0) && {
+      points: bothPoints(kept, guest),
+    }),
   };
 }
 

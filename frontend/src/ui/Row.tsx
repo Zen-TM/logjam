@@ -130,17 +130,22 @@ const InRowList = createContext(false);
 export function RowList({
   children,
   className,
+  arrowsOnly = false,
 }: {
   children: ReactNode;
   className?: string;
+  /** Rows with nothing to tick and no actions, so the hint names no keys for
+   *  them. */
+  arrowsOnly?: boolean;
 }) {
   const hintId = useId();
   return (
     <>
-      <span
-        id={hintId}
-        className="visually-hidden"
-      >{t`Arrow keys move between rows, Space selects, Shift+F10 opens actions.`}</span>
+      <span id={hintId} className="visually-hidden">
+        {arrowsOnly
+          ? t`Arrow keys move between rows.`
+          : t`Arrow keys move between rows, Space selects, Shift+F10 opens actions.`}
+      </span>
       <div
         role="list"
         data-list=""

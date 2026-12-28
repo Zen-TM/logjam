@@ -1,5 +1,6 @@
 // The Points section of a place's page, and how the map draws them: Logjam
-// Web's `PlacePointsSection.tsx` and `placePointLayers.ts`. The list's own
+// Web's `PlacePointsSection.tsx` and `placePointLayers.ts`, Logjam GPS's
+// `places/PlacePointsSection.tsx` and `map/PlacePointsLayer.tsx`. The list's own
 // rules are `../placePoints.ts`; every write here replaces the whole list.
 import type { IconIdea } from "../icons.js";
 import type { PlannedPoint } from "../importSplit.js";
@@ -43,6 +44,11 @@ export const PLACE_POINTS_COPY = {
     plural(count, "# point added to {0}.", "# points added to {0}.", name),
   notAdded: (name: string) => t`The points weren't added to ${name}.`,
   importUndone: t`Those points were taken off again.`,
+  // Logjam GPS's form: a phone knows where it is.
+  useMyPosition: t`Use my position`,
+  noPermission: t`Location is off for Logjam GPS. Allow it, or type the position.`,
+  noFix: t`Couldn't find your position.`,
+  accuracy: (distance: string) => t`Your position, to about ${distance}.`,
 } as const;
 
 export type PlacePointVerbId = "edit" | "moveUp" | "moveDown" | "delete";
