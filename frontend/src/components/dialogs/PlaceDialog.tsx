@@ -362,6 +362,8 @@ function PlaceDialog({
   useEffect(() => {
     committedRef.current = false;
     draftPromiseRef.current = null;
+    // Or a later draft's Discard deletes the routes of a place already saved.
+    madeRouteIds.current = [];
   }, [formSession]);
 
   // Real dirty-check: current form fields vs. the snapshot taken when the

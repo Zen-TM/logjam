@@ -135,12 +135,16 @@ const WAYS = {
 
 const OVER_SYDNEY = { west: 151, south: -34, east: 151.4, north: -33.6 };
 
-function dialog(p: TPlace | null, mapView: typeof OVER_SYDNEY | null = null) {
+function dialog(
+  p: TPlace | null,
+  mapView: typeof OVER_SYDNEY | null = null,
+  open = true,
+) {
   return (
     <ToastProvider>
       <PlaceDialog
         place={p}
-        open
+        open={open}
         onClose={() => {}}
         onSaved={() => {}}
         onPickCoords={() => {}}
@@ -586,5 +590,49 @@ describe("PlaceDialog, adding a way to a new place", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(await screen.findByRole("button", { name: /discard/i }));
     await waitFor(() => expect(deleteRoute).toHaveBeenCalledWith("made"));
+  });
+
+  // Mutation: keep `madeRouteIds` across opens.
+  it("leaves a saved place's routes alone when a later draft is discarded", async () => {
+    vi.mocked(deleteRoute).mockClear();
+    vi.mocked(createRoute).mockClear();
+    const view = render(dialog(null));
+    const pick = async () => {
+      fireEvent.change(nameBox(), { target: { value: "Delta Slot" } });
+      fireEvent.change(box(/^Position/), {
+        target: { value: "-33.6290, 150.3156" },
+      });
+      fireEvent.click(addWay());
+      const gpx =
+        '<gpx version="1.1" creator="t"><trk><trkseg><trkpt lat="-33" lon="150"/><trkpt lat="-33.1" lon="150.1"/></trkseg></trk></gpx>';
+      fireEvent.change(
+        document.querySelector('input[type="file"][accept*="gpx"]')!,
+        { target: { files: [new File([gpx], "in.gpx")] } },
+      );
+      await waitFor(() => expect(createRoute).toHaveBeenCalled());
+    };
+    await pick();
+    vi.mocked(updatePlace).mockClear();
+    fireEvent.click(
+      await screen.findByRole("button", { name: PLACE_FORM.copy.addSubmit }),
+    );
+    await waitFor(() => expect(updatePlace).toHaveBeenCalled());
+
+    view.rerender(dialog(null, null, false));
+    view.rerender(dialog(null));
+    fireEvent.change(nameBox(), { target: { value: "Echo Slot" } });
+    fireEvent.change(box(/^Position/), {
+      target: { value: "-33.6290, 150.3156" },
+    });
+    fireEvent.click(addWay());
+    fireEvent.click(
+      screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Synthetic approach" }));
+    await waitFor(() => expect(updateRoute).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: /discard/i }));
+    await waitFor(() => expect(deletePlace).toHaveBeenCalled());
+    expect(deleteRoute).not.toHaveBeenCalled();
   });
 });
