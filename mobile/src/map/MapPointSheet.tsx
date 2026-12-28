@@ -29,7 +29,7 @@ import {
 
 import { spacing, makeStyles, muted } from "../theme";
 import { BottomSheet, Row, StatGrid, type Stat } from "../ui";
-import { slopeAt } from "../offline/demLookup";
+import { heightDetailAt, slopeAt } from "../offline/demLookup";
 import { factStat } from "./factStat";
 import { readWeatherPoint } from "../weatherMap/weatherPoint";
 import { useElevationProfile } from "./useElevationProfile";
@@ -208,6 +208,27 @@ function PointDetail({
     };
   }, [point.latitude, point.longitude]);
 
+  // How detailed that height is, from the source that gave it. The sheet is
+  // mounted per point, so an answer is never another point's.
+  const sourceId =
+    elevationM != null ? (profile?.demSourceIds?.[0] ?? null) : null;
+  const [detail, setDetail] = useState<string | null>(null);
+  useEffect(() => {
+    if (!sourceId) return;
+    let current = true;
+    // As slope: nothing shown or logged when it cannot be had.
+    heightDetailAt(sourceId, point.longitude, point.latitude, {
+      allowNetwork: true,
+    })
+      .catch(() => null)
+      .then((value) => {
+        if (current) setDetail(value);
+      });
+    return () => {
+      current = false;
+    };
+  }, [sourceId, point.latitude, point.longitude]);
+
   // The weather map's own value, for the layer and step drawn now. Never a
   // failure to show, and not logged: the error could carry the point.
   const [weatherRead, setWeatherRead] = useState<WeatherPointRead | null>(null);
@@ -260,6 +281,7 @@ function PointDetail({
       userCoord && !fix
         ? { latitude: userCoord[1], longitude: userCoord[0] }
         : null,
+    detail: sourceId ? detail : null,
     slopeDegrees: slopeDeg,
     land,
     fire,

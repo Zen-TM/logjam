@@ -41,6 +41,7 @@ import {
   demSourcesFor,
   demTileKey,
   demTileUrl,
+  heightDetail,
   readDemArchive,
   sampleDem,
   withLidarBlocks,
@@ -270,6 +271,25 @@ async function sourcesFor(
     north: Math.max(...lats),
   });
   return blocksAtLineDetail(demSourcesFor(near), positions, MAX_BLOCK_TILES);
+}
+
+/**
+ * The Detail row for a height `sourceId` gave at a point (`heightDetail`): what
+ * the reader above ranked, so blocks only with the network.
+ */
+export async function heightDetailAt(
+  sourceId: string,
+  lon: number,
+  lat: number,
+  { allowNetwork = false }: { allowNetwork?: boolean } = {},
+): Promise<string | null> {
+  const areas = await savedSharpenedAreas();
+  return heightDetail(
+    sourceId,
+    allowNetwork ? [...areas, ...(await lidarBlocks())] : areas,
+    (path) => `${config.topoCdnBaseUrl}/${path}`,
+    [lon, lat],
+  );
 }
 
 /**

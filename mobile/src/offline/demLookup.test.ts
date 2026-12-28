@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import { sampleElevations } from "./demLookup";
+import { heightDetailAt, sampleElevations } from "./demLookup";
 import { clearDemTileCache } from "./demTileCache";
 
 const FIXTURES = join(__dirname, "../../../shared/src/__fixtures__");
@@ -167,6 +167,32 @@ it("asks for the public blocks only when the network is allowed", async () => {
   const dem = await sampleElevations(point, { allowNetwork: true });
   expect(asked[0]).toBe("https://cdn.test/master/lidar/v1/index.json");
   expect(dem.sourceIds).toEqual(["nsw-5m"]);
+  vi.unstubAllGlobals();
+});
+
+// Mutation: look the outlines' block up whatever `allowNetwork` says, or leave
+// the blocks or the saved areas out of the list `heightDetail` is given.
+it("says the detail of what it can read", async () => {
+  const { resetLidarFeed } = await import("../map/lidarFeed");
+  resetLidarFeed();
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    asked.push(url);
+    return url.endsWith("index.json")
+      ? new Response(readFileSync(join(FIXTURES, "lidar-index.json"), "utf8"))
+      : new Response(null, { status: 404 });
+  });
+  const detail = (id: string, allowNetwork = false) =>
+    heightDetailAt(id, 150.3105, -33.7005, { allowNetwork });
+  savedAreas.push({ id: "job", zmax: 17, captured: "201903" });
+  expect(await detail("lidar-job")).toBe("1 m LiDAR, surveyed 2019");
+  expect(await detail("nsw-5m")).toBe("5 m NSW elevation model");
+  expect(await detail("lidar-b-3758-2455-9f8e7d6c")).toBeNull();
+  expect(asked).toEqual([]);
+  // The block is known now; its outlines are not there.
+  expect(await detail("lidar-b-3758-2455-9f8e7d6c", true)).toBeNull();
+  expect(asked.join()).toContain("surveys-1a2b3c4d.pmtiles");
+  savedAreas.length = 0;
   vi.unstubAllGlobals();
 });
 

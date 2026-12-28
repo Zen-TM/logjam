@@ -1262,6 +1262,27 @@ describe("the map point panel", () => {
     expect(facts.slice(2).some((fact) => fact.copy)).toBe(false);
   });
 
+  // Mutation: push the detail without asking the elevation's state, and the
+  // receiver's altitude, or no height at all, is given a map source's detail.
+  it("says the detail of a terrain height only, on its own line", () => {
+    const facts = (state: "known" | "receiver", pending = false) =>
+      mapPointFacts({
+        point,
+        elevation: { state, metres: 412 },
+        from: null,
+        detail: "5 m NSW elevation model",
+        detailPending: pending,
+      })
+        .slice(2)
+        .map((fact) => [fact.key, fact.value]);
+    expect(facts("known")).toEqual([
+      ["elevation", "412 m"],
+      ["detail", "5 m NSW elevation model"],
+    ]);
+    expect(facts("receiver")).toEqual([["elevation", "412 m"]]);
+    expect(facts("known", true)[1]).toEqual(["detail", "Checking…"]);
+  });
+
   // The regions passed in decide the grid: a point in simulated New Zealand
   // reads NZTM, though the real regions alone would read it as UTM.
   // Mutation: drop `input.regions` from mapPointFacts' `positionFacts` call,
@@ -1627,7 +1648,8 @@ describe("the map point panel", () => {
     const keys = MAP_POINT.sections.map((section) => section.key);
     const facts = mapPointFacts({
       point,
-      elevation: { state: "unavailable" },
+      elevation: { state: "known", metres: 412 },
+      detail: "5 m NSW elevation model",
       from: { latitude: -33.66, longitude: 150.34 },
       slopeDegrees: 12,
       land: "Private land",
