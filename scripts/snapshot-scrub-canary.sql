@@ -31,6 +31,7 @@ SET type_name = 'CANARY-places-type_name',
     "altNames" = ARRAY['CANARY-places-altNames'],
     notes = 'CANARY-places-notes',
     gauge_id = 'CANARY-places-gauge_id',
+    points = jsonb_build_array(jsonb_build_object('name', 'CANARY-places-points')),
     field_values = jsonb_build_object('k', 'CANARY-places-field_values'),
     foreign_fields = jsonb_build_object('k', 'CANARY-places-foreign_fields');
 

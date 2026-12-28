@@ -74,7 +74,11 @@ import {
   parseTripEndDate,
   resolveTripEndDate,
 } from "../lib/tripDates";
-import { placePayloadRefusal, validatePlaceTextFields } from "./places";
+import {
+  placePayloadRefusal,
+  storedPoints,
+  validatePlaceTextFields,
+} from "./places";
 import { strandValuesOnTypeChange } from "../lib/placeCopy";
 import { serializeSharedPlace } from "../lib/placeVisibility";
 import {
@@ -775,6 +779,7 @@ export const PLACE_FIELDS = new Set([
   // the icon is the place TYPE's, and mobile's waypointSymbol.ts said outright
   // that nothing ever wrote the column.
   "elevation",
+  "points",
 ]);
 const TRIP_FIELDS = new Set([
   "date",
@@ -952,6 +957,9 @@ async function applyPlaceOp(userId: string, op: PushOp): Promise<PushOpResult> {
   // and 500s the WHOLE batch (a poison pill that never drains).
   const textRefusal = validatePlaceTextFields(fields);
   if (textRefusal) throw textRefusal;
+  const points = storedPoints(fields.points);
+  // Compared as stored, so a replayed write owes no conflict receipt.
+  if (points) fields.points = points;
 
   if (op.op === "create") {
     if (
@@ -994,6 +1002,7 @@ async function applyPlaceOp(userId: string, op: PushOp): Promise<PushOpResult> {
         notes: (fields.notes as string | null | undefined) ?? null,
         gaugeId: (fields.gaugeId as string | null | undefined) ?? null,
         elevation: (fields.elevation as number | null | undefined) ?? null,
+        points,
         fieldValues: asFieldValues(fields.fieldValues) as Prisma.InputJsonValue,
       },
     });
@@ -1073,6 +1082,7 @@ async function applyPlaceOp(userId: string, op: PushOp): Promise<PushOpResult> {
       ...(fields.elevation !== undefined && {
         elevation: fields.elevation as number | null,
       }),
+      points,
       ...(fields.fieldValues !== undefined && {
         fieldValues: asFieldValues(fields.fieldValues) as Prisma.InputJsonValue,
       }),

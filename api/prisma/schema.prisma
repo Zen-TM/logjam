@@ -228,6 +228,9 @@ model Place {
   /// A river gauge the owner picked (`GaugeRecord.id`). Not checked against
   /// the registry: the list changes. Hints at the area; a sharee sees it too, as they see the coordinates.
   gaugeId          String?        @map("gauge_id")
+  /// The place's own points in the owner's order (`PlacePoint[]`, shared).
+  /// Shared, copied and deleted with the row (ADR 0059).
+  points           Json           @default("[]")
   /// Type-specific values, keyed by `CustomFieldDef.key`. Replaces the seven
   /// grade columns AND the free-form `attributes` blob. Values that were nested
   /// at `attributes.customFields[key]` are HOISTED to the top level here — see

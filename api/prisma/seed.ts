@@ -32,6 +32,7 @@ import {
   routeToGpx,
   routeToKml,
   SOURCES_FIELD_KEY,
+  type PlacePoint,
   SYSTEM_FIELD_DEFS,
   PLACE_TYPE_COLORS,
   canonicalLinkPair,
@@ -536,11 +537,27 @@ type SeedPlace = {
   ropeWikiId?: number;
   ropeWikiSnapshot?: Prisma.InputJsonValue;
   forkedFromId?: string;
+  points?: PlacePoint[];
 };
 
 // `sources()` stores entries under the reserved `_sources` key.
 const sources = (...entries: [string, string][]): Record<string, unknown> => ({
   [SOURCES_FIELD_KEY]: entries,
+});
+
+// Made up, on published canyons, so both clients have points to show.
+const seedPoint = (
+  n: number,
+  name: string,
+  latitude: number,
+  longitude: number,
+  note?: string,
+): PlacePoint => ({
+  id: seedId("1", 950 + n),
+  name,
+  latitude,
+  longitude,
+  ...(note && { note }),
 });
 
 const ALICE_PLACES: SeedPlace[] = [
@@ -558,6 +575,10 @@ const ALICE_PLACES: SeedPlace[] = [
     commitment: 3,
     quality: 3.4,
     hours: 3,
+    points: [
+      seedPoint(1, "Abseil 1", -33.6551, 150.3186, "Made-up seed point."),
+      seedPoint(2, "Exit track", -33.6538, 150.3201),
+    ],
     fieldValues: {},
   },
   {
@@ -573,6 +594,10 @@ const ALICE_PLACES: SeedPlace[] = [
     commitment: 3,
     quality: 4.9,
     hours: 9,
+    points: [
+      seedPoint(3, "Car park", -33.5575, 150.3991),
+      seedPoint(4, "Abseil 1", -33.5598, 150.4019, "Made-up seed point."),
+    ],
     fieldValues: {},
   },
   {
@@ -3494,6 +3519,7 @@ function placeCreate(c: SeedPlace): Prisma.PlaceCreateInput {
     longitude: c.longitude,
     notes: c.notes ?? null,
     altNames: c.altNames ?? [],
+    points: c.points ?? [],
     fieldValues: fieldValues as Prisma.InputJsonValue,
     ropeWikiId: c.ropeWikiId ?? null,
     ropeWikiSnapshot: c.ropeWikiSnapshot ?? Prisma.JsonNull,
