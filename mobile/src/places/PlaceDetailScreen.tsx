@@ -43,7 +43,6 @@ import {
   formatTripDates,
   mediaCategory,
   messageFromError,
-  placeRoutes,
   placeStatus,
   attributeRows,
   truncationHint,
@@ -66,7 +65,6 @@ import { PLACE_FOCUS_DEGREES } from "../saved/bboxOfPoints";
 import { PlaceGaugeSection } from "../gauges/PlaceGaugeSection";
 import { PlaceWeatherSection } from "../weather/PlaceWeatherSection";
 import { MediaStrip } from "../media/MediaStrip";
-import { resolveRouteAttachmentBbox } from "../media/routeAttachmentBbox";
 import { AddWaySheet } from "./AddWaySheet";
 import { PlaceRouteSlot } from "./PlaceRouteSlot";
 import { PlacePointsSection } from "./PlacePointsSection";
@@ -257,8 +255,9 @@ export function PlaceDetailScreen({
     const category = mediaCategory(item.mediaType);
     return category === "image" || category === "video";
   }).length;
-  const ways = placeRoutes(placeId, routes.data ?? [], attachments);
-  const hasRoute = ways.routes.length > 0 || ways.file !== null;
+  const hasRoute = (routes.data ?? []).some(
+    (route) => route.placeId === placeId,
+  );
   // Symmetric and many-to-many, unlike a route: a carpark serving three
   // canyons off one trailhead is linked from all three, and the link is stored
   // once with this place at either end.
@@ -575,30 +574,10 @@ export function PlaceDetailScreen({
         />
         <PlaceRouteSlot
           placeId={placeId}
-          placeName={place.name}
           isOwner={isOwner}
           routes={routes.data ?? []}
-          attachments={attachments}
           emptyHint={copy.routeEmpty}
-          online={online}
           onShowRoute={(route) => onFocusOnMap(routeBbox(route.points))}
-          onShowFile={(file) => {
-            resolveRouteAttachmentBbox({
-              mediaId: file.id,
-              filename: file.filename ?? "Route",
-              localPath: file.localDisplayPath,
-            })
-              .then(onFocusOnMap)
-              .catch((err: unknown) => {
-                notify(
-                  messageFromError(
-                    err,
-                    t`Couldn't read that route file. It may not be downloaded yet.`,
-                  ),
-                  "error",
-                );
-              });
-          }}
           onAddWay={() => setAddingWay(true)}
           onDone={(text) => notify(text, "done")}
           onError={(text) => notify(text, "error")}
@@ -952,12 +931,9 @@ export function PlaceDetailScreen({
         </View>
       </BottomSheet>
 
-      {/* Every way of adding a way to this place — one panel, one
-          displacement decision (places/routeSlot.ts). */}
+      {/* Every way of adding a way to this place, in one panel. */}
       <AddWaySheet
         placeId={placeId}
-        placeName={place.name}
-        media={attachments}
         visible={addingWay}
         onClose={() => setAddingWay(false)}
         onDrawRoute={() => onDrawRoute(placeId)}

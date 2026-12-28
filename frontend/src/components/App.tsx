@@ -73,7 +73,6 @@ import {
 } from "./sidebar/panels";
 import {
   usePlaces,
-  usePlaceTracks,
   useStandaloneFiles,
   useStandaloneTracks,
   useRoutes,
@@ -96,15 +95,7 @@ import {
   getTopoExport,
   getPlaceDetail,
 } from "../placeUtils";
-import {
-  drawExitPanel,
-  drawTarget,
-  fillWaySlot,
-  placeIsGone,
-  planDrawnSave,
-  type SlotIncumbent,
-} from "./dialogs/addWayModel";
-import { useConfirm } from "./sidebar/panels/useConfirm";
+import { drawExitPanel, drawTarget, placeIsGone } from "./dialogs/addWayModel";
 import LayersPopover, { type LayersStart } from "./map/LayersPopover";
 import WeatherBar from "./map/WeatherBar";
 import { useWeatherMap } from "./map/useWeatherMap";
@@ -178,7 +169,6 @@ import {
   pickNextTrackColor,
   ADD_WAY,
   wayFailureMessage,
-  WayRemovalError,
   TERRAIN_LAYER_DEFAULTS,
   TERRAIN_LAYER_KEYS,
   normalizeTerrainLayers,
@@ -425,7 +415,6 @@ function App() {
   // The plan a new drawing is for, when its page asked for the pen: the save
   // adds the way to that plan alone, and the way out comes back to its page.
   const [drawPlanId, setDrawPlanId] = useState<string | null>(null);
-  const displaceConfirm = useConfirm();
   const [savingRoute, setSavingRoute] = useState(false);
   const [namingRoute, setNamingRoute] = useState(false);
   // Persisted: a canyoner who wants creek-following wants it every session.
@@ -1111,18 +1100,6 @@ function App() {
     error: sharedError,
     refetch: refetchShared,
   } = useSharedPlaces(loadsUserData);
-  // Also fetched for the Routes panel, which lists the same track files.
-  const {
-    tracks: placeTracks,
-    loaded: placeTracksLoaded,
-    refetch: refetchPlaceTracks,
-    rename: renamePlaceTrack,
-  } = usePlaceTracks(
-    // Every line is drawn by "Ways", wherever it came from — a friend's place's
-    // tracks included.
-    loadsUserData &&
-      (showWays || activePanel === "ways" || activePanel === "way-detail"),
-  );
   // Standalone files: the user's own imports and Logjam GPS recordings. They
   // hang off no place, so Ways is the only page they surface on.
   //
@@ -1194,10 +1171,10 @@ function App() {
       popPage(pageStack.findIndex((page) => page.panel === "plan-detail"));
   };
 
-  // Ways is built from three fetches, so it has nothing to say until all three
+  // Ways is built from two fetches, so it has nothing to say until both
   // have settled — one still in flight would show a short list as if it were
   // the whole list (shared/DESIGN.md §11).
-  const waysLoaded = routesLoaded && standaloneFilesLoaded && placeTracksLoaded;
+  const waysLoaded = routesLoaded && standaloneFilesLoaded;
 
   /** The places shared WITH the user. What tells a route shared on its own from
    *  one seen through somebody's place, which decides the verbs it offers. */
@@ -1206,40 +1183,21 @@ function App() {
     [sharedPlaces],
   );
 
-  const ownPlaceIds = useMemo(
-    () => new Set(places.map((place) => place.id)),
-    [places],
-  );
-
-  // The overlay's count is the SAME list the Ways page builds — including its
-  // de-duplication of a file that both endpoints return — so the number on the
-  // layer row and the number in the page's heading cannot drift. A line pressed
+  // The overlay's count is the SAME list the Ways page builds, so the number
+  // on the layer row and the number in the page's heading cannot drift. A line pressed
   // on the map is looked up in it too, so a line opens the page its row does.
   const allWays = useMemo(
     () =>
       buildWays({
         routes,
         standaloneFiles,
-        placeTracks,
         currentUserId: currentUser?.id ?? null,
         sharedPlaceIds,
-        ownPlaceIds,
       }),
-    [
-      routes,
-      standaloneFiles,
-      placeTracks,
-      currentUser?.id,
-      sharedPlaceIds,
-      ownPlaceIds,
-    ],
+    [routes, standaloneFiles, currentUser?.id, sharedPlaceIds],
   );
   const wayCount = allWays.length;
 
-  // A place list change (e.g. after a track upload) should refresh the layer.
-  useEffect(() => {
-    if (showWays) refetchPlaceTracks();
-  }, [places, sharedPlaces, showWays, refetchPlaceTracks]);
   const {
     friends,
     requests: friendRequests,
@@ -1980,32 +1938,12 @@ function App() {
     setActivePanel("way-draw");
   };
 
-  const saveDrawnRoute = async (name: string) => {
-    const placeId = drawTarget(editingRouteId, drawPlaceId);
-    if (!placeId) return void writeDrawnRoute(name, null, null);
-    // Onto a place, which may have gained a route file since the pen was armed
-    // (or be gone): ask at the moment of the write, as every
-    // other source does.
-    setSavingRoute(true);
-    try {
-      const plan = await planDrawnSave(placeId, getPlaceDetail);
-      setSavingRoute(false);
-      if (plan.kind === "standalone")
-        return void writeDrawnRoute(name, null, null, true);
-      const go = async () => writeDrawnRoute(name, placeId, plan.incumbent);
-      if (plan.confirm) displaceConfirm.ask({ copy: plan.confirm, run: go });
-      else await go();
-    } catch (err) {
-      console.error(err);
-      setSavingRoute(false);
-      toast.error(wayFailureMessage(err));
-    }
-  };
+  const saveDrawnRoute = async (name: string) =>
+    writeDrawnRoute(name, drawTarget(editingRouteId, drawPlaceId));
 
   const writeDrawnRoute = async (
     name: string,
     placeId: string | null,
-    incumbent: SlotIncumbent | null,
     placeGone = false,
   ) => {
     setSavingRoute(true);
@@ -2026,28 +1964,11 @@ function App() {
         return;
       }
       if (editingRouteId) result = await updateRoute(editingRouteId, payload);
-      else if (placeId) {
-        try {
-          await fillWaySlot({
-            incumbent,
-            source: "draw",
-            write: async () => {
-              result = await createRoute({ ...payload, placeId });
-            },
-          });
-        } catch (err) {
-          // The route is in; only the old way stayed.
-          if (!(err instanceof WayRemovalError)) throw err;
-          toast.error(ADD_WAY.copy.removalFailed);
-        }
-      } else result = await createRoute(payload);
+      else result = await createRoute({ ...payload, placeId });
       setNamingRoute(false);
       cancelDrawingRoute();
       refetchRoutes();
       if (placeId) {
-        // A file the swap unlinked is drawn on the map from its own copy.
-        refetchStandaloneFiles();
-        refetchPlaceTracks();
         toast.done(ADD_WAY.copy.routeDone);
       } else {
         if (placeGone) toast.done(ADD_WAY.copy.placeGone);
@@ -2061,7 +1982,7 @@ function App() {
       if (placeId && (await placeStillGone(placeId))) {
         // Gone between the read and the write: keep the drawing on its own.
         setSavingRoute(false);
-        return void writeDrawnRoute(name, null, null, true);
+        return void writeDrawnRoute(name, null, true);
       }
       toast.error(
         placeId
@@ -2452,7 +2373,6 @@ function App() {
                 onPointFocused={clearPointFocus}
                 waysLoaded={waysLoaded}
                 allRoutes={routes}
-                placeTracks={placeTracks}
                 standaloneFiles={standaloneFiles}
                 standaloneFilesError={standaloneFilesError}
                 onRetryStandaloneFiles={refetchStandaloneFiles}
@@ -2480,11 +2400,6 @@ function App() {
                           (each) => each.id === selectedWay.id,
                         ) ?? null
                       }
-                      placeTrack={
-                        placeTracks.find(
-                          (each) => each.mediaId === selectedWay.id,
-                        ) ?? null
-                      }
                       initialVerb={pendingWayVerb}
                       onVerbConsumed={() => setPendingWayVerb(null)}
                       friends={friends}
@@ -2503,14 +2418,10 @@ function App() {
                       onRenaming={(name) => {
                         renameRoute(selectedWay.id, name);
                         renameStandaloneFile(selectedWay.id, name);
-                        renamePlaceTrack(selectedWay.id, name);
                       }}
                       onChanged={() => {
                         refetchRoutes();
                         refetchStandaloneFiles();
-                        // A file linked to a place is drawn by the place-tracks layer
-                        // too, from its own copy of the colour.
-                        refetchPlaceTracks();
                       }}
                       onOpenPlace={(placeId) => {
                         setSelectedPlaceID(placeId);
@@ -2713,7 +2624,6 @@ function App() {
                 onQuotaChanged={refetchCurrentUser}
                 onWaysChanged={() => {
                   refetchStandaloneFiles();
-                  refetchPlaceTracks();
                 }}
                 mapCenter={mapCenter}
                 currentUser={currentUser}
@@ -2784,7 +2694,6 @@ function App() {
             showGauges={showGauges && gaugesHere}
             onShowGauges={() => setShowGauges(true)}
             showMgaGrid={showMgaGrid}
-            placeTracks={!planOnMap || mineShown.ways ? placeTracks : []}
             standaloneTracks={
               !planOnMap || mineShown.ways ? standaloneTracks : []
             }
@@ -3051,8 +2960,6 @@ function App() {
             setRouteConfirm(null);
           }}
         />
-
-        {displaceConfirm.dialog}
 
         <RouteNameDialog
           open={namingRoute}

@@ -314,7 +314,6 @@ export function TripDetailScreen({
 
       <AddWaySheet
         placeId={null}
-        placeName=""
         media={attachments}
         forTrip
         visible={addingWay}

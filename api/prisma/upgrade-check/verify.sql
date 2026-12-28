@@ -5,119 +5,49 @@
 
 \set ON_ERROR_STOP on
 
--- The four ACA definitions exist with their bounds and exactly four scoping rows,
--- all on Canyon; every other definition and scoping row the base had is
--- unchanged; and an account's own definition that held one of the four keys is
--- renamed with its values, never dropped. Mutations, each seen red: change a bound
--- in the migration's first INSERT (aca_water's max 7 to 6); skip the
--- `field_values` move in the rename; choose the suffix without looking at what the
--- owner holds (the fixtures' aca_risk meets the aca_risk_2 they hold, and the
--- migration itself fails); drop `updated_at` from either UPDATE, so delta sync
--- never sends the change to a phone that has already synced.
-SELECT to_regclass('upgrade_check_aca.defs') IS NOT NULL AS aca_apply \gset
-\if :aca_apply
+-- 20261229000000_place_holds_routes_only: no track file is left on a place, each
+-- one that was is a file of the same owner or plan with its key and size, every
+-- sharee of its place has a tombstone for it, and no other row changed.
+-- Mutations, each seen red: drop the tombstone INSERT; drop `updated_at` from
+-- the UPDATE; drop `origin` from it; drop the `media_type` test (the photo
+-- comes off too).
+SELECT to_regclass('upgrade_check_routes.media') IS NOT NULL AS routes_apply \gset
+\if :routes_apply
 DO $$
 DECLARE bad BIGINT;
 BEGIN
-  -- A definition keeps its row and every column. Only the key of an account's own
-  -- definition that held one of the four may change, to `<key>_<n>`.
+  WITH was AS (
+    SELECT b.*, (b.linked_type = 'place' AND b.media_type IN
+      ('application/gpx+xml', 'application/vnd.google-earth.kml+xml', 'application/geo+json')) AS moved
+      FROM upgrade_check_routes.media b
+  )
   SELECT count(*) INTO bad
-    FROM upgrade_check_aca.defs b LEFT JOIN custom_field_defs d ON d.id = b.id
-   WHERE d.id IS NULL
-      OR (d.owner_id, d.label, d.type, d.min, d.max, d.position)
-         IS DISTINCT FROM (b.owner_id, b.label, b.type, b.min, b.max, b.position)
-      OR CASE
-           WHEN b.owner_id IS NOT NULL
-            AND b.key IN ('aca_technical', 'aca_water', 'aca_time', 'aca_risk')
-           THEN d.key !~ ('^' || b.key || '_[0-9]+$')
-           ELSE d.key <> b.key
+    FROM was b LEFT JOIN media m ON m.id = b.id
+   WHERE m.id IS NULL
+      OR (m.s3_key_display, m.file_size_bytes, m.owner_id, m.plan_id)
+         IS DISTINCT FROM (b.s3_key_display, b.file_size_bytes, b.owner_id, b.plan_id)
+      OR CASE WHEN b.moved
+           THEN m.linked_type <> 'none' OR m.linked_id IS NOT NULL
+             OR m.origin IS DISTINCT FROM COALESCE(b.origin, 'import')
+             OR m.updated_at <= b.updated_at
+           ELSE (m.linked_type, m.linked_id, m.origin, m.updated_at)
+                IS DISTINCT FROM (b.linked_type, b.linked_id, b.origin, b.updated_at)
          END;
   IF bad > 0 THEN
-    RAISE EXCEPTION 'upgrade-check: % definition(s) the base had were lost or changed', bad;
+    RAISE EXCEPTION 'upgrade-check: % media row(s) not as expected', bad;
   END IF;
 
   SELECT count(*) INTO bad
-    FROM upgrade_check_aca.scopes b
-    LEFT JOIN custom_field_def_place_types s
-      ON s.def_id = b.def_id AND s.place_type_id = b.place_type_id
-   WHERE s.def_id IS NULL;
+    FROM upgrade_check_routes.media b
+    JOIN upgrade_check_routes.shares s ON s.place_id = b.linked_id
+    LEFT JOIN sync_tombstones t
+      ON t.user_id = s.shared_with_id AND t.entity_type = 'media' AND t.entity_id = b.id
+   WHERE b.linked_type = 'place' AND b.media_type IN
+     ('application/gpx+xml', 'application/vnd.google-earth.kml+xml', 'application/geo+json')
+     AND t.id IS NULL;
   IF bad > 0 THEN
-    RAISE EXCEPTION 'upgrade-check: % scoping row(s) the base had were lost', bad;
-  END IF;
-
-  SELECT count(*) INTO bad FROM (VALUES
-      ('aca_technical', 1, 4), ('aca_water', 1, 7),
-      ('aca_time', 1, 6), ('aca_risk', 1, 5)
-    ) AS want(key, min, max)
-    LEFT JOIN custom_field_defs d
-      ON d.key = want.key AND d.owner_id IS NULL AND d.type = 'integer'
-     AND d.min = want.min AND d.max = want.max
-    LEFT JOIN custom_field_def_place_types s
-      ON s.def_id = d.id AND s.place_type_id = 'b0000000-0000-4000-8000-000000000001'
-   WHERE s.def_id IS NULL;
-  IF bad > 0 THEN
-    RAISE EXCEPTION 'upgrade-check: % ACA definition(s) missing, wrong or not on Canyon', bad;
-  END IF;
-
-  -- Canyon only: the four ids carry exactly four scoping rows between them.
-  SELECT count(*) INTO bad FROM custom_field_def_place_types
-   WHERE def_id IN ('a0000000-0000-4000-8000-000000000011', 'a0000000-0000-4000-8000-000000000012',
-                    'a0000000-0000-4000-8000-000000000013', 'a0000000-0000-4000-8000-000000000014');
-  IF bad <> 4 THEN
-    RAISE EXCEPTION 'upgrade-check: the ACA definitions have % scoping rows, expected 4', bad;
-  END IF;
-
-  -- No account's own definition keeps a system key.
-  SELECT count(*) INTO bad FROM custom_field_defs
-   WHERE entity = 'place' AND owner_id IS NOT NULL
-     AND key IN ('aca_technical', 'aca_water', 'aca_time', 'aca_risk');
-  IF bad > 0 THEN
-    RAISE EXCEPTION 'upgrade-check: % account definition(s) still hold an ACA key', bad;
+    RAISE EXCEPTION 'upgrade-check: % sharee tombstone(s) missing', bad;
   END IF;
 END $$;
-SELECT to_regclass('upgrade_check_aca.fixtures') IS NOT NULL AS aca_fixtures \gset
-\if :aca_fixtures
-DO $$
-DECLARE bad BIGINT;
-BEGIN
-  -- aca_water became aca_water_2; aca_risk skipped the aca_risk_2 the owner holds.
-  SELECT count(*) INTO bad FROM (VALUES
-      ('upgrade-fixture-aca-water', 'aca_water_2'),
-      ('upgrade-fixture-aca-risk', 'aca_risk_3'),
-      ('upgrade-fixture-aca-risk-2', 'aca_risk_2')
-    ) AS want(id, key)
-    LEFT JOIN custom_field_defs d ON d.id = want.id AND d.key = want.key
-   WHERE d.id IS NULL;
-  IF bad > 0 THEN
-    RAISE EXCEPTION 'upgrade-check: % fixture definition(s) not renamed as expected', bad;
-  END IF;
-
-  -- Delta sync selects by `updated_at`: each row the rename changed is newer than
-  -- it was, and the one the rename left alone (aca_risk_2) is not touched.
-  SELECT count(*) INTO bad FROM upgrade_check_aca.fixtures f
-    LEFT JOIN (SELECT id, updated_at FROM custom_field_defs
-               UNION ALL SELECT id, updated_at FROM places) now ON now.id = f.id
-   WHERE now.id IS NULL
-      OR CASE WHEN f.id = 'upgrade-fixture-aca-risk-2'
-              THEN now.updated_at <> f.updated_at
-              ELSE now.updated_at <= f.updated_at END;
-  IF bad > 0 THEN
-    RAISE EXCEPTION 'upgrade-check: % renamed fixture row(s) kept their updated_at', bad;
-  END IF;
-
-  -- The values moved with them, and nothing is left under a system key.
-  SELECT count(*) INTO bad FROM places
-   WHERE id = 'upgrade-fixture-aca-place'
-     AND field_values ->> 'aca_water_2' = 'mine'
-     AND field_values ->> 'aca_risk_3' = 'mine too'
-     AND field_values ->> 'aca_risk_2' = 'already here'
-     AND NOT field_values ? 'aca_water'
-     AND NOT field_values ? 'aca_risk'
-     AND (field_values ->> 'quality')::int = 4;
-  IF bad <> 1 THEN
-    RAISE EXCEPTION 'upgrade-check: the fixture place did not take its values to the renamed keys';
-  END IF;
-END $$;
-\endif
-DROP SCHEMA upgrade_check_aca CASCADE;
+DROP SCHEMA upgrade_check_routes CASCADE;
 \endif

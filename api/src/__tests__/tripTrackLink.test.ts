@@ -342,15 +342,24 @@ describe("a trip's copy of a recording names it", () => {
 describe("a sharee never sees a source recording", () => {
   it("on a shared place's file, in the place record or the delta", async () => {
     const placeFile = await uploadGpx(ALICE_SUB, {
-      linkedType: "place",
-      linkedId: SHARED_PLACE_ID,
+      linkedType: "none",
+      origin: "import",
+      metadata: {
+        bbox: [150.3, -33.71, 150.31, -33.7],
+        featureCount: 1,
+        positionCount: 2,
+      },
     });
     expect(placeFile.confirm?.status).toBe(201);
     const planted = randomUUID();
     try {
       await prisma.media.update({
         where: { id: placeFile.mediaId },
-        data: { sourceMediaId: planted },
+        data: {
+          linkedType: "place",
+          linkedId: SHARED_PLACE_ID,
+          sourceMediaId: planted,
+        },
       });
 
       const place = await request(API_URL)

@@ -4,12 +4,10 @@
 // "Way" is the umbrella word for a route, a recording or an import in labels
 // and prose; the three stay distinct in code and in the lists.
 //
-// A place holds several drawn routes, and adding one moves none of them. It
-// also holds at most one route FILE (an import, a recording or an upload),
-// which any new way displaces. The words for that, and for each source, are
-// written here once.
+// A place holds routes and never a file: a recording, import or picked file
+// becomes routes (`placeRoute.ts`), and adding one moves none of them. The
+// words for that, and for each source, are written here once.
 import { messageFromError } from "../apiErrors.js";
-import type { ConfirmCopy } from "./confirm.js";
 import { SHARE_SENTENCES } from "./share.js";
 import { MAX_ROUTES_PER_PLACE, type RoutePoint } from "../routeValidation.js";
 import type { ContractPlatform, ScreenContract } from "./types.js";
@@ -60,18 +58,14 @@ export const ADD_WAY = {
 
     // What each source says once it has landed.
     routeDone: t`Route added to this place.`,
-    linkedDone: t`Added to this place.`,
-    fileDone: t`Route file linked to this place.`,
     failed: t`Couldn't add that to this place.`,
     // `failed`, on a trip.
     tripFailed: t`Couldn't add that way to the trip.`,
-    // The write landed and taking the old way out did not.
-    removalFailed: t`The new route is in place; the old one couldn't be removed.`,
   },
 } as const satisfies ScreenContract;
 
-/** What an import or recording says BEFORE it is linked: the share sentence. */
-export const IMPORT_TO_PLACE_PROMISE = SHARE_SENTENCES.linkedFile;
+/** What an import or recording says BEFORE a route is made of it. */
+export const IMPORT_TO_PLACE_PROMISE = SHARE_SENTENCES.fileRoutes;
 
 export function addWayImportSubtitle(platform: ContractPlatform): string {
   return platform === "gps"
@@ -79,98 +73,32 @@ export function addWayImportSubtitle(platform: ContractPlatform): string {
     : t`A GPX, KML or GeoJSON file already in Ways`;
 }
 
-/** The file source differs in what it does, so its words differ: Logjam GPS
- *  makes the picked file an import and links it; Logjam Web uploads it onto the
- *  place and nothing else. A trip takes a
- *  copy on either client and imports nothing, so Logjam GPS does not say so. */
-export function addWayFileRow(
-  platform: ContractPlatform,
-  target: "place" | "trip" = "place",
-): {
+export function addWayFileRow(platform: ContractPlatform): {
   title: string;
   subtitle: string;
 } {
-  return platform === "gps"
-    ? {
-        title: target === "trip" ? t`Choose a file` : t`Import a new file`,
-        subtitle: t`A GPX, KML or GeoJSON file from this phone`,
-      }
-    : {
-        title: t`Upload a file`,
-        subtitle: t`A GPX, KML or GeoJSON file from this computer`,
-      };
+  return {
+    title: t`Choose a file`,
+    subtitle:
+      platform === "gps"
+        ? t`A GPX, KML or GeoJSON file from this phone`
+        : t`A GPX, KML or GeoJSON file from this computer`,
+  };
 }
 
 export function addWayNoImports(platform: ContractPlatform): string {
   return platform === "gps"
     ? t`No imported files to use here. Import one from Saved and it shows up here.`
-    : t`No imported file is free to use. Import one in Ways or Logjam GPS and it shows up here.`;
+    : t`No imported file to use here. Import one in Ways or Logjam GPS and it shows up here.`;
 }
 
 export function addWayNoTracks(platform: ContractPlatform): string {
   return platform === "gps"
     ? t`No recording to use here. Start one from the map and it shows up here once you stop it.`
-    : t`No recorded track is free to use. Record one in Logjam GPS and it shows up here.`;
+    : t`No recorded track to use here. Record one in Logjam GPS and it shows up here.`;
 }
 
-/** The route file a place holds now, as far as the confirm needs to know. */
-export type RouteSlotIncumbent = {
-  /** A standalone file (import or recording) linked to the place; or a file
-   *  uploaded onto it, which has no life apart from it. */
-  kind: "file" | "upload";
-  name: string;
-};
-
-/**
- * The uploaded file a write names as `replaces`, so the API deletes it in the
- * same step that lands the new file, or undefined. Only a write that puts a
- * FILE in the slot can name one, and only an upload can be named: an import or
- * recording is unlinked, never deleted. Deleting the upload first instead would
- * leave the place with no route if the write then failed.
- */
-export function replacedUploadId(
-  writes: "route" | "media",
-  incumbent: { kind: RouteSlotIncumbent["kind"]; id: string } | null,
-): string | undefined {
-  return writes === "media" && incumbent?.kind === "upload"
-    ? incumbent.id
-    : undefined;
-}
-
-/**
- * What the user agrees to when a new way displaces the incumbent. Null when the
- * slot is free. The incoming way is deliberately not named: some sources have
- * not chosen yet when this is asked, and a sentence that only sometimes names
- * its subject reads differently depending on how you got here.
- */
-export function routeSlotDisplaceConfirm(
-  platform: ContractPlatform,
-  placeName: string,
-  incumbent: RouteSlotIncumbent | null,
-): ConfirmCopy | null {
-  if (!incumbent) return null;
-  const confirmTitle = t`${placeName} already has a route file`;
-  if (incumbent.kind === "upload") {
-    return {
-      confirmTitle,
-      confirmBody: t`“${incumbent.name}” was uploaded to this place and will be deleted.`,
-      confirmLabel: t`Replace`,
-      tone: "destructive",
-    };
-  }
-  return {
-    confirmTitle,
-    confirmBody:
-      platform === "gps"
-        ? t`“${incumbent.name}” will be unlinked, but the file is kept in Saved.`
-        : t`“${incumbent.name}” will be unlinked, but the file is kept in Ways.`,
-    confirmLabel: t`Replace`,
-    // Unlinked, not deleted: nothing is lost.
-    tone: "filled",
-  };
-}
-
-/** What a move or a delete of one of its ways does to a place. */
+/** What a delete of one of its routes does to a place. */
 export function routeLost(placeName: string): string {
   return t`${placeName} will lose this route.`;
 }
@@ -203,39 +131,6 @@ export function withRouteLost(
   return placeName ? `${body} ${routeLost(placeName)}` : body;
 }
 
-/**
- * Asked before a file is moved off the place it is on (`fromName`) onto another,
- * in place of the displace confirm so a taken target is asked about once.
- */
-export function routeMoveConfirm(
-  platform: ContractPlatform,
-  placeName: string,
-  incumbent: RouteSlotIncumbent | null,
-  fromName: string,
-): ConfirmCopy {
-  const left = routeLost(fromName);
-  const displace = routeSlotDisplaceConfirm(platform, placeName, incumbent);
-  return displace
-    ? { ...displace, confirmBody: `${displace.confirmBody} ${left}` }
-    : {
-        confirmTitle: t`Move it from ${fromName}?`,
-        confirmBody: left,
-        confirmLabel: t`Move`,
-        tone: "filled",
-      };
-}
-
-/**
- * The new way was written and the incumbent could not be removed afterwards:
- * the place holds both, and "couldn't set that" would be untrue.
- */
-export class WayRemovalError extends Error {
-  constructor(readonly removalCause: unknown) {
-    super(ADD_WAY.copy.removalFailed);
-    this.name = "WayRemovalError";
-  }
-}
-
 /** A way refused before anything was written; its message is the user's. */
 export class WayRefusedError extends Error {
   constructor(message: string) {
@@ -244,12 +139,12 @@ export class WayRefusedError extends Error {
   }
 }
 
-/** What to tell the user when filling the slot threw. */
+/** What to tell the user when adding a way threw. */
 export function wayFailureMessage(
   err: unknown,
   fallback: string = ADD_WAY.copy.failed,
 ): string {
-  return err instanceof WayRemovalError || err instanceof WayRefusedError
+  return err instanceof WayRefusedError
     ? err.message
     : messageFromError(err, fallback);
 }

@@ -233,7 +233,6 @@ import { collapseCreditsOnce } from "./collapseCredits";
 import type {
   TPlace,
   TFilters,
-  PlaceTrack,
   StandaloneTrack,
   TRoute,
 } from "../../placeUtils";
@@ -629,7 +628,6 @@ function Map({
   showGauges,
   onShowGauges,
   showMgaGrid,
-  placeTracks,
   standaloneTracks,
   routeFile,
   routes,
@@ -721,13 +719,12 @@ function Map({
   showGauges: boolean;
   onShowGauges: () => void;
   showMgaGrid: boolean;
-  placeTracks: PlaceTrack[];
   // Standalone files (the user's own imports and recorded tracks), already
-  // resolved to a presigned URL. Same fetch-and-parse treatment as placeTracks.
+  // resolved to a presigned URL, fetched and parsed here.
   standaloneTracks: StandaloneTrack[];
-  /** The route file asked onto the map from a trip's or a place's page, drawn whatever the Ways layer says. */
+  /** The route file asked onto the map from a trip's page, drawn whatever the Ways layer says. */
   routeFile: GeoJSON.FeatureCollection | null;
-  // User-authored routes. Geometry arrives inline, so unlike placeTracks
+  // User-authored routes. Geometry arrives inline, so unlike track files
   // there is nothing to fetch and parse per feature.
   routes: TRoute[];
   selectRoute: (id: string, at: [number, number]) => void;
@@ -1369,74 +1366,11 @@ function Map({
         data: { type: "FeatureCollection", features: [] },
       });
 
-      // Place track (GPX/KML) line source + layer. Added before the place
-      // circle markers so the markers paint on top and stay clickable. Hidden
-      // until the "Place Tracks" layer is toggled on.
-      map.addSource("place-tracks", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-      });
-      // Invisible click/hover target, as `routes-hit` is for a route: a track
-      // line opens its page, with the same verbs as its row.
-      map.addLayer({
-        id: "place-tracks-hit",
-        type: "line",
-        source: "place-tracks",
-        layout: {
-          visibility: "none",
-          "line-cap": "round",
-          "line-join": "round",
-        },
-        paint: { "line-color": "#000000", "line-opacity": 0, "line-width": 18 },
-      });
-      map.addLayer({
-        id: "place-tracks-lines",
-        type: "line",
-        source: "place-tracks",
-        filter: ["!", ["to-boolean", ["get", "gap"]]],
-        layout: {
-          visibility: "none",
-          "line-cap": "round",
-          "line-join": "round",
-        },
-        paint: {
-          "line-color": [
-            "coalesce",
-            ["get", "color"],
-            readCssVar("--color-accent", "#3b82f6"),
-          ],
-          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
-          "line-opacity": dimmed(0.9),
-        },
-      });
-      // No points here though the phone moved (shared trackGaps.ts).
-      map.addLayer({
-        id: "place-tracks-gaps",
-        type: "line",
-        source: "place-tracks",
-        filter: ["to-boolean", ["get", "gap"]],
-        layout: {
-          visibility: "none",
-          "line-cap": "round",
-          "line-join": "round",
-        },
-        paint: {
-          "line-dasharray": [...TRACK_GAP_DASH],
-          "line-color": [
-            "coalesce",
-            ["get", "color"],
-            readCssVar("--color-accent", "#3b82f6"),
-          ],
-          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
-          "line-opacity": dimmed(0.9),
-        },
-      });
-
       // Standalone files: the user's own imports and the tracks Logjam GPS
-      // recorded. Same source/layer shape as place-tracks — a different origin
-      // for the list, the same line on the map. No zoom floor, for the same
-      // reason place tracks have none: a track file is the thing you came to
-      // look at, not incidental detail. Visibility is the list itself (an
+      // recorded. Added before the place markers so they paint on top and stay
+      // clickable. The hit layer is invisible, as `routes-hit` is for a route:
+      // a track line opens its page. No zoom floor: a track file is the thing
+      // you came to look at, not incidental detail. Visibility is the list itself (an
       // untoggled file is not in the source), so this layer stays visible.
       map.addSource("standalone-tracks", {
         type: "geojson",
@@ -1483,7 +1417,7 @@ function Map({
         },
       });
 
-      // One route file, asked for from its trip's or place's page: not part of "Ways", so
+      // One route file, asked for from its trip's page: not part of "Ways", so
       // no switch hides it, and it opens nothing when pressed.
       map.addSource("route-file", {
         type: "geojson",
@@ -1523,7 +1457,7 @@ function Map({
         },
       });
 
-      // User-authored routes. Same treatment as place-tracks (below the
+      // User-authored routes. Same treatment as the track files (below the
       // markers so pins stay clickable), but the geometry is already in hand —
       // no per-feature fetch. Hidden until the "Ways" layer is toggled on.
       map.addSource("routes", {
@@ -2167,7 +2101,7 @@ function Map({
     });
   }, [placeHighlight, mapLoaded]);
 
-  // Fetch + parse place track files into the line layer when enabled. Parsing
+  // Fetch + parse track files into their line layers. Parsing
   // is client-side (the API never echoes track contents — privacy rule); parsed
   // GeoJSON is cached by mediaId so toggling/re-renders don't refetch.
   // Keyed by mediaId. Plain object (not a JS Map) — `Map` is this component's name.
@@ -2258,33 +2192,6 @@ function Map({
     }),
     [mutedIds],
   );
-
-  useEffect(() => {
-    if (!mapLoaded || !mapRef.current || !showWays) return;
-    let cancelled = false;
-    void (async () => {
-      const features = await loadTrackSource(
-        placeTracks.map((track) => ({
-          mediaId: track.mediaId,
-          color: track.color,
-          displayUrl: track.displayUrl,
-          stamp: { placeId: track.placeId, mediaId: track.mediaId },
-        })),
-        t`Couldn't load a place track file.`,
-      );
-      if (cancelled) return;
-      const source = mapRef.current?.getSource("place-tracks") as
-        | maplibregl.GeoJSONSource
-        | undefined;
-      source?.setData({
-        type: "FeatureCollection",
-        features: features.map((feature) => muteBy(feature, "placeId")),
-      });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [showWays, placeTracks, mapLoaded, loadTrackSource, muteBy]);
 
   // Standalone files. The list is the visibility: whatever the user has toggled
   // on is what gets fetched and drawn.
@@ -2481,9 +2388,6 @@ function Map({
     // The route being drawn stays visible even with the layer off — hiding your
     // own in-progress work would read as the tool being broken.
     for (const id of [
-      "place-tracks-hit",
-      "place-tracks-lines",
-      "place-tracks-gaps",
       "routes-hit",
       "routes-lines",
       "routes-direction",
@@ -2928,11 +2832,7 @@ function Map({
       if (typeof id === "string")
         selectTrackRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
     };
-    const hitLayers = [
-      "routes-hit",
-      "place-tracks-hit",
-      "standalone-tracks-hit",
-    ];
+    const hitLayers = ["routes-hit", "standalone-tracks-hit"];
     for (const layer of hitLayers) {
       map.on(
         "click",

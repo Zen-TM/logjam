@@ -86,7 +86,6 @@ describe("PinSheet", () => {
       shared: false,
       placeId: null,
       viaPlace: false,
-      hasOrigin: true,
       hasTrip: false,
       bounds: null,
     };

@@ -72,9 +72,9 @@ Logjam strips location data out of photos before uploading them. Videos upload a
 
 ## Routes on a place
 
-A place can have several routes, such as a walk in and a long exit. Under **Routes**, press **Add a way**. You can pick or draw a route, use a recorded track or imported file, or upload a GPX, KML or GeoJSON file. Friends you share the place with can see them.
+A place can have several routes, such as a walk in and a long exit, up to 20. Under **Routes**, press **Add a way**. You can pick or draw a route, or use a recorded track, an imported file or a GPX, KML or GeoJSON file from your device. Friends you share the place with can see them.
 
-Routes you pick or draw add up, to 20 on a place. A recorded track, imported file or uploaded file is different: a place holds one, and using **Add a way** after it replaces it. You're asked first.
+A place holds routes, not files. A track or file becomes a route (one for each track in it) with no times or heights, and the original stays with your ways, where only you can see it.
 
 ## Points on a place
 
@@ -113,7 +113,7 @@ Logjam GPS also has **Open in a maps app**, under the coordinates.
 
 ## Delete a place
 
-Its notes, photos, uploaded track files and shares go with it, and there's no undo. Trips stay, and so do routes, recordings and imported files that were linked to it. They're just unlinked.
+Its notes, photos and shares go with it, and there's no undo. Trips stay, and so do the routes that were on it. They're just unlinked.
 
 To delete several at once on Logjam Web, click the icon at the left of each row to tick it. On Logjam GPS, press and hold a row to start selecting.
 

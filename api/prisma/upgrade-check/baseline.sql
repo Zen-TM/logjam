@@ -24,37 +24,37 @@
 
 \set ON_ERROR_STOP on
 
--- 20261114010000_aca_grade_fields: four system field definitions join Canyon.
--- A user's own place definition that already holds one of their keys is renamed
--- `<key>_<n>` and the values it holds move with it; every other definition and
--- scoping row stays as it was. Off once the base has it.
+-- 20261229000000_place_holds_routes_only: every track file on a place comes
+-- off it (a file with no origin becomes an import) and the place's sharees get
+-- a tombstone for it. Photos stay. Off once the base has it.
 SELECT NOT EXISTS (
   SELECT 1 FROM _prisma_migrations
-   WHERE migration_name = '20261114010000_aca_grade_fields'
-) AS aca_apply \gset
-\if :aca_apply
+   WHERE migration_name = '20261229000000_place_holds_routes_only'
+) AS routes_apply \gset
+\if :routes_apply
 \if :{?fixtures}
--- One owner holding aca_water, and aca_risk beside an aca_risk_2 of their own, so
--- the rename must pick the first suffix they do not hold (aca_risk_3).
+-- An owner's shared place holding an uploaded track, a linked recording and a
+-- photo, and a plan's place holding a copied track.
 INSERT INTO users (id, subject, username, email) VALUES
-  ('upgrade-fixture-aca', 'upgrade-fixture-aca-sub', 'upgrade_aca', 'aca@upgrade.invalid');
-INSERT INTO custom_field_defs (id, owner_id, entity, key, label, type, position, updated_at) VALUES
-  ('upgrade-fixture-aca-water', 'upgrade-fixture-aca', 'place', 'aca_water', 'ACA water', 'string', 0, CURRENT_TIMESTAMP),
-  ('upgrade-fixture-aca-risk', 'upgrade-fixture-aca', 'place', 'aca_risk', 'ACA risk', 'string', 1, CURRENT_TIMESTAMP),
-  ('upgrade-fixture-aca-risk-2', 'upgrade-fixture-aca', 'place', 'aca_risk_2', 'ACA risk 2', 'string', 2, CURRENT_TIMESTAMP);
-INSERT INTO places (id, owner_id, place_type_id, name, latitude, longitude, field_values, updated_at) VALUES
-  ('upgrade-fixture-aca-place', 'upgrade-fixture-aca', 'b0000000-0000-4000-8000-000000000001', 'Fixture canyon', -33.0, 150.0,
-   '{"aca_water": "mine", "aca_risk": "mine too", "aca_risk_2": "already here", "quality": 4}', CURRENT_TIMESTAMP);
-CREATE SCHEMA IF NOT EXISTS upgrade_check_aca;
--- When the fixtures were last changed, which the rename must move past.
-CREATE TABLE upgrade_check_aca.fixtures AS
-  SELECT id, updated_at FROM custom_field_defs WHERE id LIKE 'upgrade-fixture-aca-%'
-  UNION ALL
-  SELECT id, updated_at FROM places WHERE id = 'upgrade-fixture-aca-place';
+  ('upgrade-fixture-owner', 'upgrade-fixture-owner-sub', 'upgrade_owner', 'owner@upgrade.invalid'),
+  ('upgrade-fixture-sharee', 'upgrade-fixture-sharee-sub', 'upgrade_sharee', 'sharee@upgrade.invalid');
+INSERT INTO trip_plans (id, name, created_by_id, updated_at) VALUES
+  ('upgrade-fixture-plan', 'Fixture plan', 'upgrade-fixture-owner', CURRENT_TIMESTAMP);
+INSERT INTO places (id, owner_id, plan_id, place_type_id, name, latitude, longitude, updated_at) VALUES
+  ('upgrade-fixture-place', 'upgrade-fixture-owner', NULL, 'b0000000-0000-4000-8000-000000000001', 'Fixture canyon', -33.0, 150.0, CURRENT_TIMESTAMP),
+  ('upgrade-fixture-plan-place', NULL, 'upgrade-fixture-plan', 'b0000000-0000-4000-8000-000000000001', 'Fixture canyon', -33.0, 150.0, CURRENT_TIMESTAMP);
+INSERT INTO place_shares (id, place_id, shared_by_id, shared_with_id) VALUES
+  ('upgrade-fixture-share', 'upgrade-fixture-place', 'upgrade-fixture-owner', 'upgrade-fixture-sharee');
+INSERT INTO media (id, owner_id, plan_id, linked_type, linked_id, s3_key_display, media_type, filename, file_size_bytes, origin, updated_at) VALUES
+  ('upgrade-fixture-upload', 'upgrade-fixture-owner', NULL, 'place', 'upgrade-fixture-place', 'media/fixture/upload/display', 'application/gpx+xml', 'a.gpx', 10, NULL, '2026-01-01'),
+  ('upgrade-fixture-recording', 'upgrade-fixture-owner', NULL, 'place', 'upgrade-fixture-place', 'media/fixture/recording/display', 'application/geo+json', 'b.geojson', 10, 'track', '2026-01-01'),
+  ('upgrade-fixture-photo', 'upgrade-fixture-owner', NULL, 'place', 'upgrade-fixture-place', 'media/fixture/photo/display', 'image/jpeg', 'c.jpg', 10, NULL, '2026-01-01'),
+  ('upgrade-fixture-plan-track', NULL, 'upgrade-fixture-plan', 'place', 'upgrade-fixture-plan-place', 'media/fixture/plan/display', 'application/vnd.google-earth.kml+xml', 'd.kml', 10, NULL, '2026-01-01');
 \endif
-CREATE SCHEMA IF NOT EXISTS upgrade_check_aca;
-CREATE TABLE upgrade_check_aca.defs AS
-  SELECT id, owner_id, key, label, type, min, max, position FROM custom_field_defs;
-CREATE TABLE upgrade_check_aca.scopes AS
-  SELECT def_id, place_type_id FROM custom_field_def_place_types;
+CREATE SCHEMA IF NOT EXISTS upgrade_check_routes;
+CREATE TABLE upgrade_check_routes.media AS
+  SELECT id, linked_type, linked_id, origin, media_type, s3_key_display,
+         file_size_bytes, owner_id, plan_id, updated_at FROM media;
+CREATE TABLE upgrade_check_routes.shares AS
+  SELECT place_id, shared_with_id FROM place_shares;
 \endif

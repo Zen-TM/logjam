@@ -1,45 +1,28 @@
-// One place's Routes section: its drawn routes, its route file, and "Add a
-// way". The place page and the edit dialog both render this, so a way is added
+// One place's Routes section: its routes and "Add a way". The place page and the edit dialog both render this, so a way is added
 // the same way from either.
 import {
   ADD_WAY,
   PLACE_PAGE,
   formatDistanceM,
-  mediaDisplayName,
-  placeRoutes,
   placeSectionTitle,
-  recordedFileLabel,
   routeLengthM,
   t,
-  type MediaItem,
 } from "@logjam/shared";
-import { triggerDownload } from "../../../download";
 import { messageFromError } from "../../../errors/messageFromError";
-import {
-  linkMediaToPlace,
-  updateRoute,
-  type TPlace,
-  type TRoute,
-} from "../../../placeUtils";
+import { updateRoute, type TPlace, type TRoute } from "../../../placeUtils";
 import { Button, IconButton, IconTile, Row, SectionHeader } from "../../../ui";
 import { useToast } from "../../feedback/ToastProvider";
 import { boundsOfPoints } from "./waysModel";
 import classes from "./PlaceDetailPanel.module.css";
 
-// A file's row draws it where the map can be seen, and is a real link (middle-click, save as) in a form. It wears the
-// glyph and hue a track wears on Ways.
 export default function PlaceRouteSection({
   place,
   owned,
   shared,
   routes,
-  media,
   onFocusBounds,
-  onShowFile,
   onOpenRoute,
   onRoutesChanged,
-  onReloadMedia,
-  onDeleteFile,
   onAddWay,
   addBlockedReason,
   leaveBlockedReason,
@@ -49,17 +32,10 @@ export default function PlaceRouteSection({
   shared: boolean;
   /** Every drawn route the user can see; some may be on this place. */
   routes: TRoute[];
-  /** This place's attachments: one may be a track file. */
-  media: MediaItem[];
   /** Absent where there is no map to show it on: the row is not pressable. */
   onFocusBounds?: (bounds: [number, number, number, number]) => void;
-  /** Draws the file on the map: a press on its row does this. Absent where the
-   *  map can't be seen (a form), and the row is then a link to the file. */
-  onShowFile?: (file: MediaItem) => void;
   onOpenRoute: (route: TRoute) => void;
   onRoutesChanged: () => void;
-  onReloadMedia: () => void;
-  onDeleteFile: (file: MediaItem) => void;
   /** Open the Add a way dialog, which its owner draws: a modal is not nested. */
   onAddWay: () => void;
   /** Why a way can't be added just now: the button stays, saying so. */
@@ -69,8 +45,8 @@ export default function PlaceRouteSection({
   leaveBlockedReason?: string;
 }) {
   const toast = useToast();
-  const { routes: drawn, file: track } = placeRoutes(place.id, routes, media);
-  const filled = drawn.length > 0 || track !== null;
+  const drawn = routes.filter((route) => route.placeId === place.id);
+  const filled = drawn.length > 0;
 
   return (
     <section className={classes.section}>
@@ -126,66 +102,6 @@ export default function PlaceRouteSection({
           }
         />
       ))}
-      {track && (
-        <Row
-          leading={<IconTile icon="track" hue="var(--hue-track)" />}
-          title={mediaDisplayName(track)}
-          subtitle={[
-            recordedFileLabel(track),
-            !onShowFile && t`Click to download`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          {...(onShowFile
-            ? { onOpen: () => onShowFile(track) }
-            : { href: track.displayUrl, download: track.filename })}
-          trailing={
-            <>
-              {onShowFile && (
-                <IconButton
-                  icon="download"
-                  label={t`Download`}
-                  onClick={() =>
-                    triggerDownload(track.displayUrl, track.filename)
-                  }
-                />
-              )}
-              {/* An import or a recording is the user's own file, so it comes
-                  off the place and stays; only a file uploaded here has no life
-                  apart from the place and can only be deleted. */}
-              {owned &&
-                (track.origin !== null ? (
-                  <IconButton
-                    icon="unlink"
-                    label={t`Unlink from this place`}
-                    onClick={() => {
-                      linkMediaToPlace(track.id, null)
-                        .then(() => {
-                          onReloadMedia();
-                          toast.done(t`Route unlinked.`);
-                        })
-                        .catch((err: unknown) =>
-                          toast.error(
-                            messageFromError(
-                              err,
-                              t`Couldn't unlink that route.`,
-                            ),
-                          ),
-                        );
-                    }}
-                  />
-                ) : (
-                  <IconButton
-                    icon="delete"
-                    label={t`Delete the track ${mediaDisplayName(track)}`}
-                    tone="danger"
-                    onClick={() => onDeleteFile(track)}
-                  />
-                ))}
-            </>
-          }
-        />
-      )}
       {!filled && <p className={classes.muted}>{PLACE_PAGE.copy.routeEmpty}</p>}
       {owned && (
         <div>

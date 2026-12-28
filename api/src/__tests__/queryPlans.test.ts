@@ -38,7 +38,6 @@ const READ_PATHS: Record<string, [string, ...string[]]> = {
   "/place-types": ["/place-types"],
   "/places": ["/places"],
   "/places/shared": ["/places/shared"],
-  "/places/tracks": ["/places/tracks"],
   "/places/:id": [
     `/places/${SHARED_PLACE_ID}`,
     `/places/${BOB_SHARED_PLACE_ID}`,

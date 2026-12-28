@@ -83,7 +83,7 @@ export function parseRouteColor(value: unknown): string | null {
 }
 
 /** Round to ROUTE_COORD_DECIMALS without string round-tripping. */
-function roundCoord(value: number): number {
+export function roundCoord(value: number): number {
   const factor = 10 ** ROUTE_COORD_DECIMALS;
   return Math.round(value * factor) / factor;
 }

@@ -1278,13 +1278,11 @@ export async function getMediaById(id: string): Promise<MirrorMedia | null> {
 }
 
 /**
- * Every route file attached to a place or to a trip, for the map's
- * "Place routes" and "Trip routes" layers.
+ * Every route file attached to a trip, for the map's "Trip routes" layer.
  *
- * Read from the MIRROR rather than `GET /places/tracks` (which is what the web
- * map uses): the rows and, for anything the user has looked at, the files are
- * already on the device, so the layer draws in a place with no signal. It also
- * means the feature adds no new server call and no new coordinate traffic.
+ * Read from the mirror: the rows and, for anything the user has looked at, the
+ * files are already on the device, so the layer draws with no signal and adds
+ * no server call or coordinate traffic.
  */
 export async function listLinkedTrackMedia(
   linkedType: "place" | "tripLog",
