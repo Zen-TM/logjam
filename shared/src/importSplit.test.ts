@@ -116,6 +116,44 @@ describe("choosing", () => {
   });
 });
 
+describe("points on a place", () => {
+  const contents = contentsOf(1, 2);
+
+  // Mutation that turns it red: offer "onPlace" without being asked, or past
+  // the cap.
+  it("is offered only to a preview that can do it, and only if they fit", () => {
+    expect(importOptions(contents).waypoints).not.toContain("onPlace");
+    expect(importOptions(contents, { onPlace: true }).waypoints).toEqual([
+      "places",
+      "onWay",
+      "onPlace",
+      "none",
+    ]);
+    expect(
+      importOptions(contentsOf(0, 1), { onPlace: true }).waypoints,
+    ).toEqual(["places", "onPlace"]);
+    expect(
+      importOptions(contentsOf(1, 51), { onPlace: true }).waypoints,
+    ).not.toContain("onPlace");
+  });
+
+  // Mutation that turns it red: plan Places for "onPlace" too, or keep the
+  // picked file (which holds the points) as the Way.
+  it("plans points, no Places, and leaves them out of the Way", () => {
+    const plan = planImport(
+      contents,
+      { ways: "one", waypoints: "onPlace" },
+      "Trip",
+    );
+    expect(plan.places).toEqual([]);
+    expect(plan.ways[0].features).toHaveLength(2);
+    expect(plan.points).toEqual([
+      { name: "Anchor 0", latitude: -33.5, longitude: 150.5 },
+      { name: "Anchor 1", latitude: -33.5, longitude: 150.5 },
+    ]);
+  });
+});
+
 describe("planImport", () => {
   const contents = contentsOf(2, 2);
   const plan = (choice: ImportChoice) => planImport(contents, choice, "Trip");

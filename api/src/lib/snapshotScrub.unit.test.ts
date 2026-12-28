@@ -58,6 +58,7 @@ const SCRUBBED = [
   "places.altNames",
   "places.notes",
   "places.gauge_id",
+  "places.points",
   "places.field_values",
   "places.foreign_fields",
   "import_snapshots.before",

@@ -10,13 +10,18 @@
 // copy flow gets its type picker, and a second implementation of "which type
 // does this land in" is exactly the drift the shared implementation exists to prevent.
 
-import { say } from "@logjam/shared";
-import type { ForeignFieldValue, TripLogCustomFieldDef } from "@logjam/shared";
+import { randomUUID } from "node:crypto";
+import type {
+  ForeignFieldValue,
+  PlacePoint,
+  TripLogCustomFieldDef,
+} from "@logjam/shared";
 import {
   asFieldValues,
   asForeignFields,
   matchPlaceTypeByName,
   reconcileCopiedFieldValues,
+  say,
 } from "@logjam/shared";
 
 import { AppError, malformed, fault } from "../middleware/errorHandler";
@@ -26,6 +31,14 @@ import {
   defsForPlaceType,
   visiblePlaceTypeWhere,
 } from "./placeTypes";
+
+/** The same points under new ids: a copy's are its own. */
+export function copiedPoints(points: unknown): PlacePoint[] {
+  return (points as PlacePoint[]).map((point) => ({
+    ...point,
+    id: randomUUID(),
+  }));
+}
 
 export type CopyTypeResolution = {
   placeTypeId: string;
