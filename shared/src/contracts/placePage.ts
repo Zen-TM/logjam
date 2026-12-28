@@ -43,6 +43,12 @@ export const PLACE_PAGE = {
     { key: "sources", shareeSees: true },
     { key: "photos", shareeSees: true },
     { key: "route", shareeSees: true },
+    {
+      key: "points",
+      shareeSees: true,
+      on: "web",
+      gap: t`Not built yet on Logjam GPS.`,
+    },
     // "Show the weather here": WEATHER's words and figures.
     { key: "weather" },
     // The owner's pick of a river gauge, read-only to a sharee, who sees the
@@ -63,6 +69,7 @@ export const PLACE_PAGE = {
     alsoKnownAs: PLACE_FORM.copy.alsoKnownAs,
     photos: PLACE_FORM.copy.photos,
     route: PLACE_FORM.copy.route,
+    points: t`Points`,
     linkedPlaces: t`Linked places`,
     trips: t`Your trips`,
     sharedWith: t`Shared with`,

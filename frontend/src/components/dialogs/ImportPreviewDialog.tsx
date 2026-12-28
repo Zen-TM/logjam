@@ -6,6 +6,7 @@ import {
   importOptions,
   isImportChoiceAllowed,
   planImport,
+  PLACE_POINTS_COPY,
   SYSTEM_PLACE_TYPE_IDS,
   t,
   type ImportChoice,
@@ -22,7 +23,8 @@ import {
   Select,
   type ChipOption,
 } from "../../ui";
-import type { TPlaceType } from "../../placeUtils";
+import type { TPlace, TPlaceType } from "../../placeUtils";
+import PlacePicker from "../common/PlacePicker";
 import { NewPlaceTypeFlow } from "../sidebar/panels/PlaceTypeSection";
 import classes from "./ImportPreviewDialog.module.css";
 
@@ -37,6 +39,7 @@ export default function ImportPreviewDialog({
   contents,
   fileName,
   pointsAsPlaces,
+  places,
   placeTypes,
   onPlaceTypesChange,
   placeDefs,
@@ -51,6 +54,8 @@ export default function ImportPreviewDialog({
   /** The name the file goes by as one Way, which a track with no name is numbered from. */
   fileName: string;
   pointsAsPlaces: boolean;
+  /** The user's own places: points can go on one of them. */
+  places: TPlace[];
   placeTypes: TPlaceType[];
   onPlaceTypesChange: (types: TPlaceType[]) => void;
   placeDefs: ScopedCustomFieldDef[];
@@ -59,10 +64,17 @@ export default function ImportPreviewDialog({
   /** How many Ways are saved of how many, while it saves. */
   saving: { done: number; total: number } | null;
   error: string | null;
-  onImport: (choice: ImportChoice, placeTypeId: string) => void;
+  /** `target` is the place the points go on, where the choice says so. */
+  onImport: (
+    choice: ImportChoice,
+    placeTypeId: string,
+    target: TPlace | null,
+  ) => void;
   onClose: () => void;
 }) {
-  const options = importOptions(contents);
+  const options = importOptions(contents, { onPlace: places.length > 0 });
+  const [target, setTarget] = useState<TPlace | null>(null);
+  const [noTarget, setNoTarget] = useState(false);
   const [choice, setChoice] = useState(() =>
     defaultImportChoice(options, pointsAsPlaces),
   );
@@ -116,9 +128,17 @@ export default function ImportPreviewDialog({
             <Button
               variant="filled"
               busy={saving != null}
-              onClick={() => onImport(choice, typeId)}
+              onClick={() => {
+                if (choice.waypoints === "onPlace" && !target)
+                  setNoTarget(true);
+                else onImport(choice, typeId, target);
+              }}
             >
-              {IMPORT_PREVIEW.button(plan.ways.length, plan.places.length)}
+              {IMPORT_PREVIEW.button(
+                plan.ways.length,
+                plan.places.length,
+                plan.points.length,
+              )}
             </Button>
           </>
         )}
@@ -159,6 +179,28 @@ export default function ImportPreviewDialog({
                 hint={waypointsHint}
                 wrap
               />
+            </>
+          )}
+          {choice.waypoints === "onPlace" && (
+            <>
+              <PlacePicker
+                label={PLACE_POINTS_COPY.pickPlace}
+                places={places}
+                onSelect={(picked) => {
+                  setTarget(picked);
+                  setNoTarget(false);
+                }}
+                disabled={saving != null}
+                inFlow
+              />
+              {target && (
+                <p className={classes.note} role="status">
+                  {PLACE_POINTS_COPY.pointsGoOn(target.name)}
+                </p>
+              )}
+              {noTarget && (
+                <ErrorBanner message={PLACE_POINTS_COPY.choosePlace} />
+              )}
             </>
           )}
           {choice.waypoints === "places" && (

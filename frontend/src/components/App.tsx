@@ -273,6 +273,12 @@ function App() {
       ),
     [storedFilters, placeCustomFieldDefs],
   );
+  // A point pressed on the map, until its place's page has gone to it.
+  const [pointFocus, setPointFocus] = useState<{
+    placeId: string;
+    pointId: string;
+  } | null>(null);
+  const clearPointFocus = useCallback(() => setPointFocus(null), []);
   const [openFiltersRequested, setOpenFiltersRequested] = useState(false);
   const consumeOpenFilters = useCallback(
     () => setOpenFiltersRequested(false),
@@ -1325,6 +1331,8 @@ function App() {
       placeDefs: placeCustomFieldDefs,
       onPlaceDefsChange: setPlaceCustomFieldDefs,
       uiPreferences: currentUser?.uiPreferences,
+      places,
+      onPointsChanged: refetch,
       onWaypoints: (places, placeTypeId, wayIds) =>
         setWaypointImport({ places, placeTypeId, wayIds }),
     },
@@ -2439,6 +2447,9 @@ function App() {
                 onLogsViewChange={setLogsView}
                 onStartDrawingRoute={() => startDrawingRoute()}
                 onDrawRouteForPlace={startDrawingRouteForPlace}
+                onFocusPoint={(lat, lng) => setFlyToPlace({ lat, lng })}
+                pointFocus={pointFocus}
+                onPointFocused={clearPointFocus}
                 waysLoaded={waysLoaded}
                 allRoutes={routes}
                 placeTracks={placeTracks}
@@ -2846,6 +2857,18 @@ function App() {
               setSelectedPlaceID(id);
               setActivePanel("place-detail");
             }}
+            selectPoint={(placeId, pointId) => {
+              const planPlace = planPressed(planOnMap, "place", placeId);
+              if (planPlace) return openPlanItem(planPlace);
+              closePressed();
+              setPointFocus({ placeId, pointId });
+              // No fly to the place: the user is looking at the point.
+              setSelectedPlaceIDRaw(placeId);
+              setActivePanel("place-detail");
+            }}
+            openPlaceId={
+              routePage?.panel === "place-detail" ? routePage.placeId : null
+            }
             pickingCoords={pickingCoords}
             onCoordsPicked={handleCoordsPicked}
             onCancelPickCoords={cancelPickingCoords}

@@ -134,6 +134,9 @@ const panelProps: ComponentProps<typeof PlaceDetailPanel> = {
   onOpenRoute: noop,
   onRoutesChanged: noop,
   onDrawRoute: noop,
+  onFocusPoint: vi.fn(),
+  pointFocus: null,
+  onPointFocused: vi.fn(),
 };
 
 function renderPanel(

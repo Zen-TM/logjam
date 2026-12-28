@@ -8,18 +8,22 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   IMPORT_PREVIEW,
+  MAX_PLACE_POINTS,
   parseVectorImport,
   SYSTEM_PLACE_TYPE_IDS,
   WAY_IMPORT,
   type PlannedPlace,
 } from "@logjam/shared";
-import type { TPlaceType } from "../../../placeUtils";
+import type { TPlace, TPlaceType } from "../../../placeUtils";
 import { useWayImport } from "./useWayImport";
 
 const api = vi.hoisted(() => ({
   uploadMedia: vi.fn(async (upload: { displayName?: string }) => ({
     id: `id-${upload.displayName}`,
   })),
+  getPlaceDetail: vi.fn(),
+  updatePlace:
+    vi.fn<(id: string, data: { points?: unknown }) => Promise<unknown>>(),
 }));
 const plans = vi.hoisted(() => ({ uploadPlanFile: vi.fn(async () => ({})) }));
 vi.mock("../../../plansApi", async (importOriginal) => ({
@@ -100,6 +104,8 @@ function Harness({
     placeDefs: [],
     onPlaceDefsChange: () => {},
     uiPreferences: null,
+    places: [],
+    onPointsChanged: () => {},
     onWaypoints,
   });
   return input;
@@ -130,6 +136,8 @@ describe("an import from Places", () => {
       placeDefs: [],
       onPlaceDefsChange: () => {},
       uiPreferences: null,
+      places: [],
+      onPointsChanged: () => {},
       onWaypoints: () => {},
     });
     return (
@@ -410,5 +418,88 @@ describe("the import preview", () => {
       screen.queryByRole("heading", { name: "Import this file" }),
     ).toBeNull();
     expect(api.uploadMedia).not.toHaveBeenCalled();
+  });
+});
+
+// A file's points onto a place (ADR 0059). Mutation: save the file's points
+// alone, check the cap after the Ways are saved, or have Undo empty the list.
+describe("an import's points on a place", () => {
+  const had = {
+    id: "00000000-0000-4000-8000-000000000001",
+    name: "Exit",
+    latitude: -33,
+    longitude: 150,
+  };
+  const target = {
+    id: "p1",
+    name: "Made-up Gully",
+    altNames: [],
+  } as unknown as TPlace;
+
+  async function importOnto(points: (typeof had)[]) {
+    let stored = points;
+    api.getPlaceDetail.mockImplementation(async () => ({ points: stored }));
+    api.updatePlace.mockImplementation(async (_id, data) => {
+      stored = data.points as typeof points;
+      return { points: stored };
+    });
+    function OntoPlace() {
+      const { input } = useWayImport(() => {}, undefined, {
+        placeTypes: TYPES,
+        onPlaceTypesChange: () => {},
+        placeDefs: [],
+        onPlaceDefsChange: () => {},
+        uiPreferences: null,
+        places: [target],
+        onPointsChanged: () => {},
+        onWaypoints: () => {},
+      });
+      return input;
+    }
+    render(<OntoPlace />);
+    pick(file(gpx(track("Ridge A", -33.1), wpt("Abseil 1", -33.3))));
+    await screen.findByRole("heading", { name: "Import this file" });
+    fireEvent.click(radio("As points on a place"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Import 1 Way and 1 point" }),
+    );
+    // Pressed with no place picked: it says so and saves nothing.
+    screen.getByText("Choose a place for the points.");
+    fireEvent.focus(screen.getByRole("combobox"));
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "gully" },
+    });
+    fireEvent.pointerDown(screen.getByRole("option"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Import 1 Way and 1 point" }),
+    );
+    return () => stored;
+  }
+
+  it("saves them after the place's own, and Undo takes back only them", async () => {
+    const stored = await importOnto([had]);
+    await waitFor(() => expect(api.updatePlace).toHaveBeenCalled());
+    expect(stored().map((p) => p.name)).toEqual(["Exit", "Abseil 1"]);
+    await waitFor(() =>
+      expect(toast.done).toHaveBeenCalledWith(
+        "1 point added to Made-up Gully.",
+        expect.anything(),
+      ),
+    );
+    const undo = toast.done.mock.calls.find(([, action]) => action)?.[1];
+    undo.onPress();
+    await waitFor(() => expect(stored()).toEqual([had]));
+  });
+
+  it("refuses more than the cap before saving anything", async () => {
+    await importOnto(
+      Array.from({ length: MAX_PLACE_POINTS }, (_, i) => ({
+        ...had,
+        id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      })),
+    );
+    await screen.findByText("A place can have up to 50 points.");
+    expect(api.uploadMedia).not.toHaveBeenCalled();
+    expect(api.updatePlace).not.toHaveBeenCalled();
   });
 });

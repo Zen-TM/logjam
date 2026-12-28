@@ -965,6 +965,27 @@ test.describe("desktop", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("a place's points, a point's ⋯ and the point form", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Places", exact: true }).click();
+    const aside = page.locator("aside");
+    await aside
+      .getByRole("button", { name: SEED_NAMES.grandCanyon, exact: true })
+      .click();
+    await expect(
+      aside.getByRole("button", { name: "Exit track", exact: true }),
+    ).toBeVisible();
+    await expectNoViolations(page, "aside");
+    await aside.getByRole("button", { name: "Options for Abseil 1" }).click();
+    await expectNoViolations(page, "[role='menu']");
+    await page.getByRole("menuitem", { name: "Edit point" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Edit point" }),
+    ).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.keyboard.press("Escape");
+  });
+
   test("the photo viewer over a place's page", async ({ page }) => {
     const viewer = await openPhotoViewer(page);
     await expectNoViolations(page, "dialog");

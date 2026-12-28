@@ -36,6 +36,7 @@ export * from "./placesList.js";
 export * from "./placesFilterSheet.js";
 export * from "./placeVerbs.js";
 export * from "./placePage.js";
+export * from "./placePoints.js";
 export * from "./addWay.js";
 export * from "./tripVerbs.js";
 export * from "./tripPage.js";

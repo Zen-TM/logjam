@@ -29,12 +29,16 @@ export default function PlacePicker({
   places,
   onSelect,
   disabled = false,
+  inFlow = false,
 }: {
   /** The field's accessible name and its placeholder. */
   label: string;
   places: TPlace[];
   onSelect: (place: TPlace) => void;
   disabled?: boolean;
+  /** The matches push what follows down: in a dialog, which clips a list that
+   *  floats past its foot. */
+  inFlow?: boolean;
 }): React.JSX.Element {
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
@@ -111,7 +115,11 @@ export default function PlacePicker({
         }}
       />
       {open && (
-        <div className={classes.results}>
+        <div
+          className={
+            inFlow ? `${classes.results} ${classes.inFlow}` : classes.results
+          }
+        >
           <ul
             id={listId}
             role="listbox"

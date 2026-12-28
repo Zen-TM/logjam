@@ -74,6 +74,16 @@ Logjam strips location data out of photos before uploading them. Videos upload a
 
 A place holds one route, such as the line down the canyon or the walk in. Under **Route**, press **Add a way**. You can pick or draw a route, use a recorded track or imported file, or upload a GPX, KML or GeoJSON file. Friends you share the place with can see it.
 
+## Points on a place
+
+Points mark the spots you want to find again: an abseil, an exit, a carpark, a water drop. Each has a name, a position and, if you like, a note such as "25 m, tree on the left". For now you add them on Logjam Web.
+
+Under **Points**, press **Add a point**. Type its position, or press **Select on map** and click the spot. The **⋮** beside a point lets you edit it, move it up or down the list, or delete it. A place can have up to 50.
+
+On the map, points appear once you zoom in close, and the open place's points show at any zoom. They follow the **Places** switch and your filters. Click one to open its place. Search doesn't find points.
+
+Friends you share the place with can see its points, including ones you add later. So can everyone in a plan the place is added to.
+
 ## Linked places
 
 Link a canyon to its carpark, campsite or exit so you can jump between them. Find **Linked places** on the place's page, then use **Link a place**. To undo it, press the **⋮** beside the linked place and choose **Unlink from this place**.
