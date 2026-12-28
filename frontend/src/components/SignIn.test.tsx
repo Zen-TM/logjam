@@ -307,3 +307,51 @@ describe("SignIn, going from Sign in to Sign up", () => {
     }
   });
 });
+
+describe("SignIn, after a password reset", () => {
+  async function resetAfterWrongPassword() {
+    onPasswordSignIn.mockRejectedValueOnce(new Error("refused"));
+    draw();
+    type("Email", EMAIL);
+    type("Password", "wrong-password");
+    press("Sign in");
+    await screen.findByText("Couldn't sign in. Try again.");
+    press("Forgot password?");
+    press("Send reset code");
+    await screen.findByLabelText(/^Reset code/);
+    type("Reset code", "123456");
+    type("New password", PASSWORD);
+    type("Confirm new password", PASSWORD);
+  }
+
+  // Mutation: delete the `setPassword("")` in `goTo`.
+  it("does not bring back the password refused before it", async () => {
+    await resetAfterWrongPassword();
+    press("Reset password");
+    await screen.findByText("Password reset. Sign in to continue.");
+    expect(screen.getByLabelText<HTMLInputElement>(/^Password/).value).toBe("");
+    expect(screen.getByLabelText<HTMLInputElement>(/^Email/).value).toBe(EMAIL);
+  });
+
+  // Mutation: delete the `key`s on the forms, and "Confirm new password" becomes
+  // the Email box, which a password manager may still take for a password's.
+  it("gives each screen its own inputs", async () => {
+    await resetAfterWrongPassword();
+    const before = [...document.querySelectorAll("input")];
+    press("Reset password");
+    await screen.findByText("Password reset. Sign in to continue.");
+    const after = [...document.querySelectorAll("input")];
+    expect(before.length).toBeGreaterThanOrEqual(3);
+    expect(after.length).toBeGreaterThanOrEqual(2);
+    for (const input of after) expect(before).not.toContain(input);
+  });
+
+  // Mutation: delete the hidden username input from the reset form.
+  it("tells a password manager whose password is being reset", async () => {
+    await resetAfterWrongPassword();
+    const username = document.querySelector<HTMLInputElement>(
+      'input[autocomplete="username"]',
+    );
+    expect(username?.value).toBe(EMAIL);
+  });
+});
