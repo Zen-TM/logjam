@@ -4,8 +4,9 @@
 // to sign up is what signs the account in once its email code is accepted.
 //
 // A password lives in this component's state only, and is never stored or logged
-// (Guard: auth/passwordPrivacy.test.ts). It is cleared once it has signed in, and
-// on the moves `keepsTypedPassword` names.
+// (Guard: auth/passwordPrivacy.test.ts). It is cleared once it has signed in or
+// the provider's page has taken over, and on any move `keepsTypedPassword`
+// refuses (Guard: AccountForms.test.ts).
 // Anything the forms cannot finish opens the provider's page (useAuth).
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -215,7 +216,6 @@ export function AccountForms({
         code.trim(),
         password,
       );
-      clearPasswords();
       goTo("signIn");
       setNotice(t`Password reset. Sign in with the new one.`);
     });

@@ -50,7 +50,7 @@ describe("AccountForms", () => {
   // The rule itself is tested in `shared/src/signInForm.test.ts`. Mutations: write
   // the comparison here again; or clear the password for any answer but "done",
   // and a refused sign-in has to be typed again and an email code signs in blank.
-  it("clears the password by the shared rule, and once it has signed in", () => {
+  it("clears the password by the shared rule, and once the sign-in is done", () => {
     const goTo = /const goTo =[\s\S]*?\n {2}};/.exec(source)![0];
     expect(goTo).toContain(
       "if (!keepsTypedPassword(screen, next)) clearPasswords();",
@@ -59,7 +59,8 @@ describe("AccountForms", () => {
     expect(signInWith).toMatch(
       /if \(result\.type === "done"\) \{\s+clearPasswords\(\);\s+\}/,
     );
-    expect(signInWith.match(/clearPasswords|setPassword/g)).toHaveLength(1);
+    // Those two, and nowhere else: a third call is a rule of this client's own.
+    expect(source.match(/clearPasswords\(\)/g)).toHaveLength(2);
   });
 
   // Mutation: console.error the password, or write it to a store.
