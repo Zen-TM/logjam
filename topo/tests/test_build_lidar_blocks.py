@@ -593,6 +593,34 @@ class TestRealHoles(Real):
         self.assertIn("holes", next(iter(report["blocks"].values()))["problems"])
 
 
+# Mutations: count every absent tile as missing (the sea, past the 5 m), or none.
+class TestRealNoGround(Real):
+    def test_a_tile_is_missing_only_where_there_is_ground(self):
+        cat = lb.catalogue(
+            [make_zip(self.dir, [("A", "201804", 56, 1, -0.1, 0.3, flat(50))])]
+        )
+        everywhere = make_fill(self.dir)
+        # The same 5 m, ending at the block's middle.
+        rows = []
+        whole = sharpen.open_archive(everywhere[0])
+        for x in range(2 * BX - 2, 2 * BX + 1):
+            for y in range(2 * BY - 2, 2 * BY + 4):
+                rows.append((15, x, y, whole.get(15, x, y)))
+        west = str(self.dir / "west.pmtiles")
+        sharpen.write_pmtiles(
+            rows, Path(west), {"format": "png", "minzoom": "15", "maxzoom": "15"}
+        )
+        box = lb.tile_box(14, BX, BY, -0.001)
+        self.assertEqual(lb.build(cat, west, everywhere[1], self.out, 1, box=box), 0)
+
+        def problems(fill):
+            report = lb.check(cat, fill, self.out)
+            return next(iter(report["blocks"].values()))["problems"]
+
+        self.assertEqual(problems(west), [])
+        self.assertIn("tiles missing", " ".join(problems(everywhere[0])))
+
+
 class TestEdgeSteps(unittest.TestCase):
     def test_a_hole_on_one_side_of_an_edge_is_counted(self):
         class Holed:
