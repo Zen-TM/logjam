@@ -230,6 +230,16 @@ export function SelectionBar({
   );
 }
 
+/** The keys a selection answers to (`useRowSelection`). Under the list, so the
+ *  rows do not move when a selection starts. */
+export function SelectionHint() {
+  return (
+    <p className={classes.selectionHint}>
+      {t`Shift-click to select a range · Ctrl+A selects all`}
+    </p>
+  );
+}
+
 /** One transient message. The dismiss button sits at the far right edge. */
 export function Toast({
   message,

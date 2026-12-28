@@ -238,7 +238,9 @@ describe("selecting ways", () => {
     draw(mixed);
     expect(screen.queryByRole("checkbox", { name: "Select Bobs" })).toBeNull();
     const ridge = screen.getByRole("checkbox", { name: "Select Ridge" });
+    expect(screen.queryByText(/^Shift-click to select/)).toBeNull();
     fireEvent.click(ridge);
+    expect(screen.getByText(/^Shift-click to select/)).toBeTruthy();
     fireEvent.keyDown(ridge.closest("[data-way-key]")!, {
       key: "a",
       ctrlKey: true,

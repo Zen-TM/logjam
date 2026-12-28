@@ -98,6 +98,26 @@
   white-space: nowrap;
 }
 
+/* Nothing on a touch screen has a Shift to hold. */
+.selectionHint {
+  composes: meta from "../textRoles.generated.module.css";
+  flex-shrink: 0;
+  margin: 0;
+  padding: var(--space-0-5) var(--gutter, 0);
+  color: var(--color-text-muted);
+}
+
+/* A dialog's body is already inset. */
+dialog .selectionHint {
+  padding-inline: 0;
+}
+
+@media (hover: none) {
+  .selectionHint {
+    display: none;
+  }
+}
+
 /* The inverted surface, like the tooltip. It floats over the map, so it keeps
    the map's larger size. */
 .toast {

@@ -203,8 +203,13 @@ function CognitoForms({
   function goTo(next: Screen) {
     setLocalError(null);
     setCode("");
-    // A wrong password typed on Sign in is not carried into a new account's form.
-    if (next === "signUp" && screen === "signIn") setPassword("");
+    // Only the sign-up's email code needs the password that was just typed.
+    if (next !== "confirmSignUp") {
+      setPassword("");
+      setConfirmPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+    }
     setScreen(next);
   }
 
@@ -366,10 +371,17 @@ function CognitoForms({
     setSubmitting(false);
   }
 
+  // Each form is keyed by its screen: without it React turns one screen's password
+  // input into the next one's Email, which confuses a password manager.
   if (screen === "confirmSignUp") {
     return (
       <Frame>
-        <form className={classes.form} noValidate onSubmit={handleConfirm}>
+        <form
+          key={screen}
+          className={classes.form}
+          noValidate
+          onSubmit={handleConfirm}
+        >
           <Brand />
           <p className={classes.subtitle}>{verifyIntro(email)}</p>
           <TextField
@@ -416,6 +428,7 @@ function CognitoForms({
     return (
       <Frame>
         <form
+          key={screen}
           className={classes.form}
           noValidate
           onSubmit={handleForgotPassword}
@@ -460,6 +473,7 @@ function CognitoForms({
     return (
       <Frame>
         <form
+          key={screen}
           className={classes.form}
           noValidate
           onSubmit={handleConfirmForgotPassword}
@@ -468,6 +482,14 @@ function CognitoForms({
           <p
             className={classes.subtitle}
           >{t`Check your email for a reset code, then choose a new password`}</p>
+          {/* Tells a password manager which saved login to update. */}
+          <input
+            type="text"
+            autoComplete="username"
+            value={email}
+            readOnly
+            hidden
+          />
           <TextField
             label={t`Reset code`}
             value={code}
@@ -518,7 +540,12 @@ function CognitoForms({
   if (screen === "signUp") {
     return (
       <Frame>
-        <form className={classes.form} noValidate onSubmit={handleSignUp}>
+        <form
+          key={screen}
+          className={classes.form}
+          noValidate
+          onSubmit={handleSignUp}
+        >
           <Brand />
           <Intro />
           <InviteNote />
@@ -612,7 +639,12 @@ function CognitoForms({
   // Default: signIn
   return (
     <Frame>
-      <form className={classes.form} noValidate onSubmit={handleSignIn}>
+      <form
+        key={screen}
+        className={classes.form}
+        noValidate
+        onSubmit={handleSignIn}
+      >
         <Brand />
         <Intro />
         <InviteNote />

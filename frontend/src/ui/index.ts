@@ -53,6 +53,7 @@ export {
   LoadingState,
   ProgressBar,
   SelectionBar,
+  SelectionHint,
   SelectionVerb,
   StatusPill,
   Toast,

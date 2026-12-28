@@ -40,6 +40,7 @@ import {
   IconButton,
   IconTile,
   SelectionBar,
+  SelectionHint,
   SelectionVerb,
   TileCheckbox,
   LoadingState,
@@ -474,6 +475,7 @@ export default function PlansPanel({
       {contractSectionKeys(TRIP_PLANS_LIST, "web").map((key) => (
         <Fragment key={key}>{sections[key]}</Fragment>
       ))}
+      {selecting && <SelectionHint />}
       {confirm && (
         <ConfirmDialog
           open

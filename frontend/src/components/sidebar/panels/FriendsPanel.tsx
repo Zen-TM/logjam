@@ -85,6 +85,7 @@ import {
   RowList,
   SearchField,
   SelectionBar,
+  SelectionHint,
   SelectionVerb,
   TileCheckbox,
   StatusPill,
@@ -580,6 +581,7 @@ function FriendsPanel({
       {contractSectionKeys(FRIENDS, "web").map((key) => (
         <Fragment key={key}>{page[key]()}</Fragment>
       ))}
+      {selecting && <SelectionHint />}
 
       <AddFriendDialog
         open={addOpen}
