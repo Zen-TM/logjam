@@ -39,7 +39,7 @@ in the update below.)
   account shares is never combined:** the guest's notes and photos would reach
   friends nobody chose. With no signal nothing goes
   up until the account's places are read. If they can't be applied or combined,
-  or the server has answered only errors for a day, everything goes up
+  or the server has kept answering with errors for a day, everything goes up
   uncombined. Guest writes are still the ordinary ones. Guard:
   `mobile/src/sync/guestMerge.test.ts`. Everything else above stands.
 

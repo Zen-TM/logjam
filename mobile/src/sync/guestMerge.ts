@@ -7,8 +7,9 @@
 // folded into the account's place from the same RopeWiki page, and whatever
 // hung off it is pointed there instead.
 //
-// A form left open on a guest place while this runs still names it: its save is
-// refused and parks in Sync issues. That is a few seconds after a sign-in, so
+// A form left open on a guest place while this runs still names it: an edit to
+// the place fails in the form, and anything else saved against the old id is
+// left for the server to refuse. That is a few seconds after a sign-in, so
 // nothing maps the old id for it.
 //
 // PRIVACY: a place shared with friends is left alone. The guest's notes, photos
@@ -21,7 +22,8 @@ import {
   PLACE_MAX_ALT_NAMES,
   plural,
   ropeWikiIdOf,
-  SYNC_GIVE_UP_AFTER_MS,
+  shouldGiveUpOnSyncOp,
+  tallySyncFailure,
 } from "@logjam/shared";
 
 import { isNoResponse } from "../api/noResponse";
@@ -45,13 +47,14 @@ import {
 
 type Db = Awaited<ReturnType<typeof getSyncDb>>;
 
-/** Set from a sign-in, to when it was, until its places have been combined. */
+/** Set from a sign-in until its places have been combined: the tally of error
+ *  answers so far (`tallySyncFailure`), as an op's `error_json` holds. */
 export const GUEST_PLACES_KEY = "combineGuestPlaces";
 
 /** A sign-in with places waiting to go up: they are to be combined first. */
 export async function noteGuestPlaces(): Promise<void> {
   if ((await pendingCreateIds()).size > 0)
-    await setSyncStateValue(GUEST_PLACES_KEY, String(Date.now()));
+    await setSyncStateValue(GUEST_PLACES_KEY, "{}");
 }
 
 /**
@@ -60,21 +63,25 @@ export async function noteGuestPlaces(): Promise<void> {
  * the user can delete is the lesser harm.
  */
 export async function combineGuestPlaces(userId: string): Promise<void> {
-  const since = await getSyncStateValue(GUEST_PLACES_KEY);
-  if (since === null) return;
+  const tallied = await getSyncStateValue(GUEST_PLACES_KEY);
+  if (tallied === null) return;
   let combined = 0;
   try {
     await runDeltaPull(userId);
     combined = await foldGuestPlaces();
   } catch (err) {
-    // These fail the same way every time. An answer that is an error may not,
-    // so it gets as long as an op does. No answer is only no signal.
-    const hopeless =
-      err instanceof SyncApplyError ||
-      err instanceof FoldError ||
-      (!isNoResponse(err) &&
-        Date.now() - Number(since) >= SYNC_GIVE_UP_AFTER_MS);
-    if (!hopeless) throw err;
+    // No answer is only no signal: the next cycle asks again.
+    if (isNoResponse(err)) throw err;
+    // These two fail the same way every time. An error answer may not, so it
+    // gets as long as an op does.
+    if (!(err instanceof SyncApplyError) && !(err instanceof FoldError)) {
+      const now = new Date();
+      const tally = tallySyncFailure(JSON.parse(tallied), now);
+      if (!shouldGiveUpOnSyncOp(tally, true, now)) {
+        await setSyncStateValue(GUEST_PLACES_KEY, JSON.stringify(tally));
+        throw err;
+      }
+    }
     console.error("sync: guest places were not combined", err);
   }
   await clearSyncStateValue(GUEST_PLACES_KEY);

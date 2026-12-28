@@ -358,22 +358,33 @@ describe("combineGuestPlaces", () => {
     expect(state.has(GUEST_PLACES_KEY)).toBe(false);
   });
 
-  // Mutation: drop the day's limit, and a server that keeps answering with an
-  // error holds the guest's work on the phone for good; or drop `isNoResponse`,
+  // Mutation: never give up, and a server that keeps answering with an error
+  // holds the guest's work on the phone for good; or tally an unanswered pull,
   // and a trip out of signal ends in duplicates.
-  it("waits a day for a server that answers with an error, longer for no signal", async () => {
+  it("gives up on a day of error answers, never on no signal", async () => {
+    vi.useFakeTimers();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const guest = await guestCanyon();
-    pull = () => Promise.reject(new Error("API error 500"));
-    await expect(signIn()).rejects.toThrow("500");
-    state.set(GUEST_PLACES_KEY, String(Date.now() - SYNC_GIVE_UP_AFTER_MS - 1));
-    pull = () => Promise.reject(markNoResponse(new Error("offline")));
+    const refused = () => Promise.reject(new Error("API error 500"));
+    const offline = () => Promise.reject(markNoResponse(new Error("offline")));
+    await noteGuestPlaces();
+    pull = offline;
+    for (let i = 0; i < 9; i += 1)
+      await expect(combineGuestPlaces("user-1")).rejects.toThrow("offline");
+    // The first error answer, however long after the sign-in, starts the day.
+    vi.advanceTimersByTime(SYNC_GIVE_UP_AFTER_MS * 2);
+    pull = refused;
+    for (let i = 0; i < 9; i += 1)
+      await expect(combineGuestPlaces("user-1")).rejects.toThrow("500");
+    vi.advanceTimersByTime(SYNC_GIVE_UP_AFTER_MS);
+    pull = offline;
     await expect(combineGuestPlaces("user-1")).rejects.toThrow("offline");
-    pull = () => Promise.reject(new Error("API error 500"));
+    pull = refused;
     await combineGuestPlaces("user-1");
     expect(state.has(GUEST_PLACES_KEY)).toBe(false);
     expect(await placeIds()).toEqual([guest]);
     error.mockRestore();
+    vi.useRealTimers();
   });
 
   // Mutation: rethrow these, and nothing the guest made ever goes up.

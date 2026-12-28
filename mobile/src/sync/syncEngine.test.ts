@@ -427,6 +427,16 @@ describe("a guest's places at sign-in", () => {
     expect(steps).toEqual(["combine"]);
     expect(getSyncStatus().errorKind).toBe("unreachable");
   });
+
+  // Mutation: drop the engine's catch, and "waiting to send" never shows for a
+  // guest whose first sync gets no answer.
+  it("counts a combine that got no answer as an unanswered send", async () => {
+    combineError = markNoResponse(new Error("offline"));
+    const stop = registerSyncTriggers();
+    await settle();
+    stop();
+    expect(stateWrites[UNANSWERED_KEY]).toBeDefined();
+  });
 });
 
 describe("route files after a pull", () => {
