@@ -25,7 +25,12 @@ vi.mock("./SignInTerrain", () => ({ default: () => null }));
 vi.mock("./useSignInArea", () => ({ default: () => null }));
 vi.mock("./Footer", () => ({ default: () => null }));
 
-import { SIGN_IN_COPY } from "@logjam/shared";
+vi.mock("@logjam/shared", async (original) => {
+  const shared = await original<typeof import("@logjam/shared")>();
+  return { ...shared, keepsTypedPassword: vi.fn(shared.keepsTypedPassword) };
+});
+
+import { keepsTypedPassword, SIGN_IN_COPY } from "@logjam/shared";
 import SignIn from "./SignIn";
 
 const onRedirect = vi.fn(async () => {});
@@ -310,6 +315,24 @@ describe("SignIn, going from Sign in to Sign up", () => {
     for (const field of screen.getAllByLabelText(/password/i)) {
       expect((field as HTMLInputElement).value).toBe("");
     }
+  });
+});
+
+describe("SignIn, on every change of screen", () => {
+  // The rule itself is tested in `shared/src/signInForm.test.ts`. Mutation: write
+  // the comparison in `goTo` again, and the two clients can drift.
+  it("asks the shared rule whether to keep the password", () => {
+    draw();
+    press("Forgot password?");
+    expect(keepsTypedPassword).toHaveBeenLastCalledWith(
+      "signIn",
+      "forgotPassword",
+    );
+    press("Back to sign in");
+    expect(keepsTypedPassword).toHaveBeenLastCalledWith(
+      "forgotPassword",
+      "signIn",
+    );
   });
 });
 
