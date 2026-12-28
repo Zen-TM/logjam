@@ -57,7 +57,7 @@ export { useReducedMotion, useReducedMotionRef } from "./useReducedMotion";
 export { claimsHorizontalDrag } from "./toastSwipe";
 export { toastQueue } from "./toastStore";
 export { SearchField } from "./SearchField";
-export { TextField } from "./TextField";
+export { PasswordField, TextField } from "./TextField";
 export { PositionField } from "./PositionField";
 export { Field, FormStack } from "./Field";
 export { TextLink } from "./TextLink";

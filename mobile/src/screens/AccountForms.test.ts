@@ -7,7 +7,9 @@ import { SIGN_IN_COPY } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
 
 const source = readFileSync(join(__dirname, "AccountForms.tsx"), "utf8");
-const fields = [...source.matchAll(/<TextField\b[\s\S]*?\/>/g)].map(([m]) => m);
+const fields = [
+  ...source.matchAll(/<(?:Text|Password)Field\b[\s\S]*?\/>/g),
+].map(([m]) => m);
 const label = (field: string) => {
   const m = /label=(?:"([^"]+)"|\{t`([^`]+)`\})/.exec(field);
   return m?.[1] ?? m?.[2] ?? "";
@@ -18,14 +20,18 @@ describe("AccountForms", () => {
     expect(fields.length).toBeGreaterThanOrEqual(7);
   });
 
-  // Mutation: delete `secureTextEntry` from a password TextField.
+  // Mutation: draw a password as a TextField, or start `shown` true in PasswordField.
   it("hides every password as it is typed", () => {
     const passwords = fields.filter(
       (f) =>
         /password/i.test(label(f)) || /autoComplete="[a-z-]*password"/.test(f),
     );
     expect(passwords.length).toBeGreaterThanOrEqual(3);
-    for (const f of passwords) expect(f).toContain("secureTextEntry");
+    for (const f of passwords) expect(f).toMatch(/^<PasswordField/);
+    const kit = readFileSync(join(__dirname, "../ui/TextField.tsx"), "utf8");
+    const field = kit.slice(kit.indexOf("export function PasswordField"));
+    expect(field).toContain("const [shown, setShown] = useState(false);");
+    expect(field).toMatch(/\{\.\.\.props\}\s+secureTextEntry=\{!shown\}/);
   });
 
   // Mutation: set the sign-in field's autoComplete to "new-password".

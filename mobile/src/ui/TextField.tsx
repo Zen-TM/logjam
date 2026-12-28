@@ -1,3 +1,4 @@
+import { SIGN_IN_COPY } from "@logjam/shared";
 import { useState } from "react";
 import {
   TextInput,
@@ -14,6 +15,7 @@ import {
   useTheme,
 } from "../theme";
 import { Field } from "./Field";
+import { IconButton } from "./IconButton";
 
 type TextFieldProps = {
   label: string;
@@ -135,6 +137,38 @@ export function TextField({
         input
       )}
     </Field>
+  );
+}
+
+/** A password, hidden until its button is pressed. */
+export function PasswordField(
+  props: Omit<
+    TextFieldProps,
+    | "secureTextEntry"
+    | "accessory"
+    | "autoCapitalize"
+    | "autoCorrect"
+    | "keyboardType"
+    | "multiline"
+  >,
+) {
+  const [shown, setShown] = useState(false);
+  return (
+    <TextField
+      {...props}
+      secureTextEntry={!shown}
+      autoCapitalize="none"
+      autoCorrect={false}
+      accessory={
+        <IconButton
+          icon={shown ? "hide" : "show"}
+          accessibilityLabel={
+            shown ? SIGN_IN_COPY.hidePassword : SIGN_IN_COPY.showPassword
+          }
+          onPress={() => setShown(!shown)}
+        />
+      }
+    />
   );
 }
 

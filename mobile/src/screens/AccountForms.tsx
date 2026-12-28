@@ -29,6 +29,7 @@ import {
   Button,
   ErrorBanner,
   FormStack,
+  PasswordField,
   SwitchRow,
   TextField,
   TextLink,
@@ -246,25 +247,19 @@ export function AccountForms({
 
   const passwordFields = (label: string) => (
     <>
-      <TextField
+      <PasswordField
         label={label}
         value={password}
         onChangeText={setPassword}
         hint={PASSWORD_HINT}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
         autoComplete="new-password"
         textContentType="newPassword"
         editable={!submitting}
       />
-      <TextField
+      <PasswordField
         label={t`Confirm password`}
         value={confirmPassword}
         onChangeText={setConfirmPassword}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
         autoComplete="new-password"
         textContentType="newPassword"
         editable={!submitting}
@@ -418,13 +413,10 @@ export function AccountForms({
   return (
     <FormStack>
       {emailField()}
-      <TextField
+      <PasswordField
         label={t`Password`}
         value={password}
         onChangeText={setPassword}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
         autoComplete="current-password"
         textContentType="password"
         returnKeyType="go"

@@ -17,6 +17,7 @@ export {
   FieldGroup,
   LiveNumberField,
   NumberField,
+  PasswordField,
   PositionField,
   SearchField,
   Select,

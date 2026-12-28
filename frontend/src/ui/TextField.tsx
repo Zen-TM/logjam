@@ -1,4 +1,5 @@
 import {
+  SIGN_IN_COPY,
   PLACE_FORM,
   positionMessage,
   readPosition,
@@ -24,6 +25,7 @@ import {
 } from "../numberInput";
 import { FORM_REQUIRED } from "@logjam/shared";
 import classes from "./TextField.module.css";
+import { IconButton } from "./Button";
 import { Icon } from "./Icon";
 
 type FieldLabelling = {
@@ -226,11 +228,26 @@ export function TextField({
   id,
   className,
   ref,
+  trailing,
   ...inputProps
 }: InputHTMLAttributes<HTMLInputElement> &
-  FieldLabelling & { ref?: Ref<HTMLInputElement> }) {
+  FieldLabelling & {
+    ref?: Ref<HTMLInputElement>;
+    /** One `IconButton`, drawn inside the input at its end. */
+    trailing?: ReactNode;
+  }) {
   const autoId = useId();
   const inputId = id ?? autoId;
+  const input = (
+    <input
+      ref={ref}
+      id={inputId}
+      className={classes.input}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={describedBy(inputId, hint, error)}
+      {...inputProps}
+    />
+  );
   return (
     <Field
       inputId={inputId}
@@ -244,15 +261,38 @@ export function TextField({
       reserveError={reserveError}
       className={className}
     >
-      <input
-        ref={ref}
-        id={inputId}
-        className={classes.input}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(inputId, hint, error)}
-        {...inputProps}
-      />
+      {trailing ? (
+        <div className={classes.inputBox}>
+          {input}
+          {trailing}
+        </div>
+      ) : (
+        input
+      )}
     </Field>
+  );
+}
+
+/** A password, hidden until its button is pressed. */
+export function PasswordField(
+  props: Omit<ComponentProps<typeof TextField>, "type" | "trailing">,
+) {
+  const [shown, setShown] = useState(false);
+  return (
+    <TextField
+      autoCapitalize="none"
+      autoCorrect="off"
+      spellCheck={false}
+      {...props}
+      type={shown ? "text" : "password"}
+      trailing={
+        <IconButton
+          icon={shown ? "hide" : "show"}
+          label={shown ? SIGN_IN_COPY.hidePassword : SIGN_IN_COPY.showPassword}
+          onClick={() => setShown(!shown)}
+        />
+      }
+    />
   );
 }
 

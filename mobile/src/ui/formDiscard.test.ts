@@ -30,7 +30,7 @@ const sources = files(SRC).map((path) => ({
 }));
 const isSheet = (code: string) => /<BottomSheet\b/.test(code);
 const typesInto = (code: string) =>
-  /<(FormStack|TextField|TextInput)\b/.test(code);
+  /<(FormStack|TextField|PasswordField|TextInput)\b/.test(code);
 
 // Components and hooks that draw a form in their own body, in a file that is
 // not itself a sheet: one that draws a `<FormStack`, or a `*Form` that draws a

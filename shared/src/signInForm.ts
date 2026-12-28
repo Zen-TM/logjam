@@ -19,6 +19,8 @@ export const SIGN_IN_COPY = {
   haveAccount: t`Have an account?`,
   signIn: t`Sign in`,
   resendCode: t`Send a new code`,
+  showPassword: t`Show password`,
+  hidePassword: t`Hide password`,
   ageConfirm: t`I am 18 or older`,
   resetIntro: t`Enter your email and we'll send you a reset code.`,
 } as const;
