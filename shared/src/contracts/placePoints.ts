@@ -33,6 +33,7 @@ export const PLACE_POINTS_COPY = {
   nameHint: t`For example, Abseil 3.`,
   note: t`Note`,
   noteHint: t`For example, 25 m, tree on the left.`,
+  nameMissing: t`A point needs a name.`,
   saveFailed: t`Couldn't save this place's points.`,
   options: (name: string) => t`Options for ${name}`,
   deleted: (name: string) => t`Deleted “${name}”.`,

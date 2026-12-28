@@ -338,9 +338,7 @@ export function PlacePointsSection({
               setName(next);
               setError(null);
             }}
-            error={
-              asked && !name.trim() ? PLACE_FORM.copy.nameMissing : undefined
-            }
+            error={asked && !name.trim() ? copy.nameMissing : undefined}
             maxLength={PLACE_POINT_NAME_MAX}
             autoCapitalize="sentences"
           />

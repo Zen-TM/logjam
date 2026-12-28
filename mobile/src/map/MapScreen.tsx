@@ -2039,10 +2039,14 @@ export function MapScreen({
       showPlacePoints,
     ],
   );
-  const placePointCount = [...ownedPlaces, ...sharedPlaces].reduce(
-    (n, place) => n + (place.points?.length ?? 0),
-    0,
-  );
+  // The places the layer draws from, a plan's own among them, each once.
+  const placePointCount = Object.values(
+    Object.fromEntries(
+      [...ownedPlaces, ...sharedPlaces, ...(planOnMap?.places ?? [])].map(
+        (place) => [place.id, place.points?.length ?? 0],
+      ),
+    ),
+  ).reduce((n, count) => n + count, 0);
   const planRoutes = planOnMap?.routes;
 
   /** Follow a track between two anchors, if snapping is on and finds one.
@@ -5119,8 +5123,7 @@ export function MapScreen({
                 return hidden;
               }),
           })),
-        // Shown while off too: a plan's places may be all that have points.
-        ...(placePointCount > 0 || !showPlacePoints
+        ...(placePointCount > 0
           ? [
               {
                 key: "place-points",

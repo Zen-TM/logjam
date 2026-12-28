@@ -43,7 +43,9 @@ vi.mock("./syncEngine", () => ({ requestSync: () => {} }));
 vi.mock("./deltaPull", () => ({ loadOutboxEntries: () => [] }));
 const { createPlaceLocal, updatePlaceLocal } = await import("./outbox");
 const { getMirrorPlace, upsertPlace } = await import("./mirrorStore");
-const { recreateFromDeadRemote } = await import("./syncIssues");
+const { listShelfEntries, recreateFromDeadRemote } = await import(
+  "./syncIssues"
+);
 
 const TYPE = "b0000000-0000-4000-8000-000000000001";
 
@@ -125,5 +127,24 @@ describe("a place's points", () => {
     const next = await recreateFromDeadRemote(parked.seq);
     expect(next).not.toBe(id);
     expect((await getMirrorPlace(next ?? ""))?.points).toEqual([point]);
+  });
+
+  // Mutation: compare with `JSON.stringify` in `sameValue`: the server's jsonb
+  // hands the keys back in its own order.
+  it("does not read a reordered answer as changed since", async () => {
+    const id = await createPlaceLocal({
+      name: "n",
+      latitude: -33.5,
+      longitude: 150.4,
+      placeTypeId: TYPE,
+      points: [{ ...point, note: "25 m" }],
+    });
+    const wrote = { note: "25 m", ...point };
+    sqlite
+      .prepare(
+        "INSERT INTO conflict_shelf (entity, entity_id, field, shelved_json, at) VALUES ('place', ?, 'points', ?, '')",
+      )
+      .run(id, JSON.stringify([wrote]));
+    expect((await listShelfEntries())[0].changedSince).toBe(false);
   });
 });
