@@ -197,3 +197,8 @@
   align-items: flex-start;
   gap: var(--space-1);
 }
+
+/* Only there to hear keys: it lays out nothing. */
+.keys {
+  display: contents;
+}
