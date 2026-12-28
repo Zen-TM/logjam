@@ -155,7 +155,6 @@ afterEach(() => {
   overlays.asked = [];
   overlays.detail = { value: null, pending: false };
   overlays.detailAsked = [];
-  terrain.checking = false;
   mapElement.remove();
   terrain.checking = false;
   terrain.reading = { elevationM: 1013, slopeDegrees: null, demSourceIds: [] };
