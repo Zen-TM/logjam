@@ -25,6 +25,7 @@ const tsx = () =>
 // Each form and what it calls to read the field.
 const FORMS: Record<string, RegExp> = {
   "places/PlaceEditSheet.tsx": /readPosition\(positionShown,reference\)/,
+  "places/PlacePointsSection.tsx": /readPosition\(position,reference\)/,
   "plans/PlanPlaceFields.tsx": /set\(positionWords\(text,reference\)\)/,
 };
 

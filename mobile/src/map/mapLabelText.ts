@@ -20,6 +20,12 @@ export const PIN_LABEL_TEXT = {
   textSize: MAP_LABEL_SIZE.pin * Math.min(textScale, PIN_LABEL_MAX_SCALE),
 };
 
+/** A place point's name: quieter than a pin's. */
+export const POINT_LABEL_TEXT = {
+  textFont: MAP_LABEL_FONT,
+  textSize: MAP_LABEL_SIZE.point * Math.min(textScale, PIN_LABEL_MAX_SCALE),
+};
+
 // Base label-size bump matching Logjam Web's live map
 // (`frontend/src/components/map/Map.tsx`, `WEB_LABEL_BASE_SCALE` — the export
 // bakers deliberately diverge with their own larger base).

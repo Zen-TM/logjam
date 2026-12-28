@@ -4,7 +4,9 @@
 // it lands in, one at a time: ten waypoints called "Anchor" are ten decisions.
 //
 // PRIVACY: names and coordinates are the user's own. Nothing here logs one.
+import * as Crypto from "expo-crypto";
 import {
+  appendPoints,
   defaultsToMergeOnImport,
   matchCandidatesOfType,
   defsForType,
@@ -12,6 +14,7 @@ import {
   mergeAdditions,
   PLACE_MAX_ALT_NAMES,
   PLACE_NAME_MAX_LENGTH,
+  PLACE_POINTS_COPY,
   plannedPlaceDetails,
   plural,
   setFieldValues,
@@ -21,6 +24,7 @@ import {
   type PlannedPlace,
   type ScoredCandidate,
   WAY_IMPORT,
+  withoutPoints,
 } from "@logjam/shared";
 
 import { unionBbox, type Bbox } from "../offline/artifactGroups";
@@ -141,6 +145,8 @@ export type ImportResult = {
   existing: number;
   /** What this import added to Places it did not make, for Undo. */
   restores: PlaceRestore[];
+  /** The points it put on a place, for Undo. */
+  points?: { placeId: string; name: string; ids: string[] };
   /** West, south, east, north over every Way and Place saved; null when none was. */
   bbox: [number, number, number, number] | null;
 };
@@ -177,7 +183,21 @@ type SaveRequest = {
   placeTypeId: string;
   create: readonly PlannedPlace[];
   same: readonly SamePlace[];
+  /** The place `plan.points` go on. */
+  onto?: string | null;
 };
+
+/** The place's freshest points with the file's after them. Throws when there
+ *  is no such place any more, or they don't all fit. */
+async function withFilePoints(placeId: string, planned: ImportPlan["points"]) {
+  const place = await getMirrorPlace(placeId);
+  if (!place) throw new Error("The place for the points has gone");
+  const added = appendPoints(place.points ?? [], planned, () =>
+    Crypto.randomUUID(),
+  );
+  if ("error" in added) throw new Error("The points don't fit on the place");
+  return { ...added, name: place.name };
+}
 
 async function saveAll({
   preview,
@@ -185,6 +205,7 @@ async function saveAll({
   placeTypeId,
   create,
   same,
+  onto,
 }: SaveRequest): Promise<ImportResult> {
   const result: ImportResult = {
     ways: [],
@@ -193,6 +214,9 @@ async function saveAll({
     restores: [],
     bbox: null,
   };
+  const points = plan.points.length > 0 ? onto : null;
+  // Before anything is written: points that don't fit save nothing.
+  if (points) await withFilePoints(points, plan.points);
   try {
     result.ways = await saveImportWays(preview, plan.ways);
     const defs =
@@ -211,9 +235,15 @@ async function saveAll({
       );
     }
     await addToSamePlaces(result, same, defs);
+    if (points) {
+      // Read again: the Ways took a while, and a sync may have landed.
+      const next = await withFilePoints(points, plan.points);
+      await updatePlaceLocal(points, { points: next.points });
+      result.points = { placeId: points, name: next.name, ids: next.added };
+    }
     result.bbox = importBbox(
       result.ways.map((way) => way.bbox),
-      create,
+      points ? [...create, ...plan.points] : create,
     );
   } catch (err) {
     await undoImport(result).catch(() => {});
@@ -299,7 +329,19 @@ async function takeBack(
  */
 export async function undoImport(result: ImportResult): Promise<number> {
   const kept = new Set<string>();
+  const { points } = result;
   const steps = [
+    ...(points
+      ? [
+          async () => {
+            const stored = await getMirrorPlace(points.placeId);
+            if (stored)
+              await updatePlaceLocal(points.placeId, {
+                points: withoutPoints(stored.points ?? [], points.ids),
+              });
+          },
+        ]
+      : []),
     // Newest first, so a Place added to twice ends as it began.
     ...[...result.restores]
       .reverse()
@@ -341,6 +383,15 @@ export function importResultText(
 ): string {
   const ways = result.ways.length;
   const places = result.placeIds.length;
+  if (result.points) {
+    const added = PLACE_POINTS_COPY.imported(
+      result.points.ids.length,
+      result.points.name,
+    );
+    if (ways === 0) return added;
+    const imported = t`Imported ${plural(ways, "# Way", "# Ways")}.`;
+    return t`${imported} ${added}`;
+  }
   if (ways > 0 && places === 0 && result.existing === 0 && fromPlaces) {
     return ways === 1
       ? WAY_IMPORT.savedInSaved(result.ways[0].name)

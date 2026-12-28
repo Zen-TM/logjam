@@ -105,6 +105,7 @@ export async function getSyncDb(): Promise<SQLite.SQLiteDatabase> {
       await db.execAsync(createSchemaSql("local"));
       if (await dropStaleMirror(db)) await purgeDeadVocabularyOps(db);
       await db.execAsync(createSchemaSql("mirror"));
+      await addPlacePointsColumn(db);
       await stampMirrorSchemaVersion(db);
       return db;
     })();
@@ -146,6 +147,26 @@ async function ensureLocalColumns(db: SQLite.SQLiteDatabase): Promise<void> {
       );
     }
   }
+}
+
+/**
+ * `places.points_json`, added in place rather than by a version bump: a bump
+ * drops the mirror, which holds the only copy of a guest's places. A row pulled
+ * before this column held its points in `extra_json`, and a delta doesn't send
+ * an unchanged row again, so they are moved across. Guard:
+ * syncDbUpgrade.test.ts ("moves points already pulled").
+ */
+async function addPlacePointsColumn(db: SQLite.SQLiteDatabase): Promise<void> {
+  const columns = await db.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(places)",
+  );
+  if (columns.some((column) => column.name === "points_json")) return;
+  await db.withTransactionAsync(async () => {
+    await db.execAsync("ALTER TABLE places ADD COLUMN points_json TEXT");
+    await db.execAsync(
+      "UPDATE places SET points_json = json_extract(extra_json, '$.points')",
+    );
+  });
 }
 
 /**

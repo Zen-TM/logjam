@@ -34,6 +34,7 @@ import {
   placeVerbs,
   type PlaceVerbIdOn,
   type SectionKeysOn,
+  type ToastAction,
   userFieldValues,
   distinctTripTypes,
   formatCanyonGrade,
@@ -66,6 +67,7 @@ import { PlaceWeatherSection } from "../weather/PlaceWeatherSection";
 import { MediaStrip } from "../media/MediaStrip";
 import { AddWaySheet } from "./AddWaySheet";
 import { PlaceRouteSlot } from "./PlaceRouteSlot";
+import { PlacePointsSection } from "./PlacePointsSection";
 import { NoteBody } from "../plans/WriteUpBody";
 import { spacing, makeStyles, useTheme, muted } from "../theme";
 import type { MirrorPlace, MirrorTrip } from "../sync/mirrorStore";
@@ -196,9 +198,17 @@ export function PlaceDetailScreen({
   const [menuOpen, setMenuOpen] = useState(false);
   const [shareOpenRequest, setShareOpenRequest] = useState(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-  const notify = useCallback((text: string, tone: "done" | "error") => {
-    setToast((prev) => ({ text, tone, nonce: (prev?.nonce ?? 0) + 1 }));
-  }, []);
+  const notify = useCallback(
+    (text: string, tone: "done" | "error", action?: ToastAction) => {
+      setToast((prev) => ({
+        text,
+        tone,
+        action,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+    },
+    [],
+  );
 
   // Above the early returns — hooks cannot be conditional.
   const [addingWay, setAddingWay] = useState(false);
@@ -573,6 +583,21 @@ export function PlaceDetailScreen({
           onError={(text) => notify(text, "error")}
         />
       </>
+    ),
+
+    points: () => (
+      <PlacePointsSection
+        place={place}
+        owned={isOwner}
+        title={placeSectionTitle("points", copy.points, {
+          owned: isOwner,
+          shared: isShared,
+          filled: (place.points?.length ?? 0) > 0,
+        })}
+        onShow={onShowPlaceOnMap}
+        onPickOnMap={onPickPoint}
+        onNotify={notify}
+      />
     ),
 
     // Editable from the phone: linking is an outbox op like everything else,

@@ -11,8 +11,10 @@ import {
   asFieldValues,
   SYSTEM_PLACE_TYPE_IDS,
   collectDirtyFields,
+  comparable,
   type SyncPushEntity,
   type SyncPushOp,
+  type PlacePoint,
   t,
 } from "@logjam/shared";
 
@@ -277,10 +279,9 @@ async function liveFieldValue(
     : undefined;
 }
 
+// `comparable`: the server's jsonb hands a list's keys back in its own order.
 function sameValue(a: unknown, b: unknown): boolean {
-  const flat = (value: unknown) =>
-    JSON.stringify(typeof value === "string" ? value.trim() : (value ?? null));
-  return flat(a) === flat(b);
+  return comparable(a) === comparable(b);
 }
 
 /** Two values worth joining: both real text, and not already the same text. */
@@ -673,6 +674,9 @@ export async function recreateFromDeadRemote(
         gaugeId: pick<string>("gaugeId"),
         elevation:
           typeof merged.elevation === "number" ? merged.elevation : null,
+        points: Array.isArray(merged.points)
+          ? (merged.points as PlacePoint[])
+          : [],
         // The recovered copy keeps the type it had. Falling back to Canyon
         // would file a recovered campsite under canyons — a recovery that
         // quietly changes what the thing IS is worse than one that fails.

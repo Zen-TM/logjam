@@ -78,11 +78,11 @@ A place holds routes, not files. A track or file becomes a route (one for each t
 
 ## Points on a place
 
-Points mark the spots you want to find again: an abseil, an exit, a carpark, a water drop. Each has a name, a position and, if you like, a note such as "25 m, tree on the left". For now you add them on Logjam Web.
+Points mark the spots you want to find again: an abseil, an exit, a carpark, a water drop. Each has a name, a position and, if you like, a note such as "25 m, tree on the left". Add them on Logjam Web or Logjam GPS. On Logjam GPS it works with no signal.
 
-Under **Points**, press **Add a point**. Type its position, or press **Select on map** and click the spot. The **⋮** beside a point lets you edit it, move it up or down the list, or delete it. A place can have up to 50.
+Under **Points**, press **Add a point**. Type its position, or press **Select on map** and click or tap the spot. On Logjam GPS you can also press **Use my position**. The **⋮** beside a point lets you edit it, move it up or down the list, or delete it. A place can have up to 50.
 
-On the map, points appear once you zoom in close, and the open place's points show at any zoom. They follow the **Places** switch and your filters. Click one to open its place. Search doesn't find points.
+On the map, points appear once you zoom in close, and the open place's points show at any zoom. They follow the **Places** switch and your filters. On Logjam GPS, **Place points** under **Places** in **Overlays** turns them off by themselves. Click or tap one to open its place. Search doesn't find points.
 
 Friends you share the place with can see its points, including ones you add later. So can everyone in a plan the place is added to.
 

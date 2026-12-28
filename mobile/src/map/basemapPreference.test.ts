@@ -17,6 +17,7 @@ const {
   readCoverageCarrier,
   readGaugesLayer,
   readMgaGridLayer,
+  readPlacePointsLayer,
   readTerrainLayers,
   readWeatherLayer,
 } = await import("./basemapPreference");
@@ -74,10 +75,14 @@ describe("readEffectiveBasemap", () => {
 describe("the overlays a fresh install draws", () => {
   // Mutation: read an unset preference as "on", and the grid lines show over
   // every map (and the gauge file is fetched) before anyone asks.
-  it("has no river gauges and no MGA grid until switched on", () => {
+  it("has place points, but no river gauges or MGA grid, until switched", () => {
     storedValue = null;
     expect(readGaugesLayer()).toBe(false);
     expect(readMgaGridLayer()).toBe(false);
+    // On until switched off.
+    expect(readPlacePointsLayer()).toBe(true);
+    storedValue = "off";
+    expect(readPlacePointsLayer()).toBe(false);
     storedValue = "on";
     expect(readGaugesLayer()).toBe(true);
     expect(readMgaGridLayer()).toBe(true);

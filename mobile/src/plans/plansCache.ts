@@ -87,8 +87,11 @@ export async function readCachedPlan(
   );
   if (!row) return null;
   try {
+    const plan = JSON.parse(row.payload_json);
+    // A copy downloaded before the API sent points is not refetched offline.
+    for (const place of plan.places ?? []) place.points ??= [];
     return {
-      plan: JSON.parse(row.payload_json),
+      plan,
       fetchedAt: row.fetched_at,
       downloadedAt: row.downloaded_at,
     };

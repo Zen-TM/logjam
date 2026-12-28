@@ -37,6 +37,7 @@ const FIELD_LABEL: Record<string, { lower: string; capital: string }> = {
   altNames: { lower: t`other names`, capital: t`Other names` },
   notes: { lower: t`notes`, capital: t`Notes` },
   gaugeId: { lower: t`river gauge`, capital: t`River gauge` },
+  points: { lower: t`points`, capital: t`Points` },
   // Keyed by FIELD KEY now, because the seven grades are field values rather
   // than columns — same words, one level in.
   num_abseils: { lower: t`abseil count`, capital: t`Abseil count` },
@@ -458,6 +459,16 @@ export function opChanges(op: ParkedOp): OpChange[] {
   return changes;
 }
 
+function pointNames(points: unknown): string {
+  const names = Array.isArray(points)
+    ? points.flatMap((point: unknown) => {
+        const name = (point as { name?: unknown } | null)?.name;
+        return typeof name === "string" && name ? [name] : [];
+      })
+    : [];
+  return names.length > 0 ? names.join(", ") : "None";
+}
+
 /** A place's sources for a line: their labels (the links are long and say
  *  nothing at a glance), or "none" once the last one is gone. */
 function sourcesText(sources: unknown): string {
@@ -683,6 +694,7 @@ export function hasEarlierVersion(entry: ShelfEntry): boolean {
  */
 export function readableValue(field: string, value: unknown): string {
   if (UNRENDERABLE_FIELDS.has(field)) return "(hidden)";
+  if (field === "points") return previewValue(field, value);
   if (Array.isArray(value)) return value.map((v) => String(v)).join(", ");
   if (value && typeof value === "object") {
     return Object.entries(value as Record<string, unknown>)
@@ -699,6 +711,8 @@ export function readableValue(field: string, value: unknown): string {
 export function previewValue(field: string, value: unknown): string {
   if (UNRENDERABLE_FIELDS.has(field)) return "(hidden)";
   if (value === null || value === undefined) return "(empty)";
+  // Their names alone: each point holds a coordinate.
+  if (field === "points") return pointNames(value);
   if (typeof value === "string") return value;
   return JSON.stringify(value);
 }
