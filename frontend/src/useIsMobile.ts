@@ -5,6 +5,8 @@ import { useCallback, useState, useSyncExternalStore } from "react";
 export const MOBILE_MAX_WIDTH_PX = 768;
 
 /** A phone held sideways, where `PortraitNotice` stands in for the page. The
+ *  window's height tells it from a tablet: at 500 px or less the map buttons
+ *  and the nav rail run out of room, so a very small tablet may count too. The
  *  width floor keeps out an upright phone whose keyboard has shrunk the window
  *  to wider than tall. */
 export const PHONE_LANDSCAPE =

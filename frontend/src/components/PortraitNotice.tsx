@@ -4,8 +4,8 @@ import { PHONE_LANDSCAPE, useMediaQuery } from "../useIsMobile";
 import classes from "./PortraitNotice.module.css";
 
 /** Stands in for all of Logjam Web on a phone held sideways. A browser tab
- *  can't lock its orientation (an installed one can: manifest.webmanifest), so
- *  the page asks. Everything else stays mounted, only unseen: a half-typed form
+ *  can't lock its orientation, and the manifest's lock would hold tablets too,
+ *  so the page asks. Everything else stays mounted, only unseen: a half-typed form
  *  is still there when the phone turns back. */
 export function PortraitNotice() {
   if (!useMediaQuery(PHONE_LANDSCAPE)) return null;
