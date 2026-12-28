@@ -86,6 +86,7 @@ import {
   RowList,
   SearchField,
   SelectionBar,
+  SelectionHint,
   SelectionVerb,
   StatusPill,
   TileCheckbox,
@@ -943,11 +944,7 @@ function PlacesPanel({
     ),
     listHead: collection.length > 0 && (
       <div className={classes.listHead}>
-        <span>
-          {selecting
-            ? t`Shift-click to select a range · Ctrl+A selects all`
-            : SORTED_BY_LABEL[sort]}
-        </span>
+        <span>{SORTED_BY_LABEL[sort]}</span>
         <span>{visible.length}</span>
       </div>
     ),
@@ -980,6 +977,7 @@ function PlacesPanel({
           {contractSectionKeys(PLACES_LIST, "web").map((key) => (
             <Fragment key={key}>{sections[key]}</Fragment>
           ))}
+          {selecting && <SelectionHint />}
           {!isNarrow && sheet}
         </>
       )}
