@@ -8,7 +8,6 @@ import {
   isTransientSyncError,
   parseSyncDeltaPlaceRow,
   parseSyncDeltaTripRow,
-  parseSyncDeltaPlaceLinkRow,
   selectFlushBatch,
   shouldGiveUpOnSyncOp,
   SYNC_PROTOCOL,
@@ -37,7 +36,7 @@ import {
   type MediaOpRow,
   type MediaOpOutcome,
 } from "./mediaUpload";
-import { upsertPlace, upsertPlaceLink, upsertTrip } from "./mirrorStore";
+import { upsertPlace, upsertTrip } from "./mirrorStore";
 import { getSyncDb, notifyMirrorChanged } from "./syncDb";
 import type { SyncErrorCode } from "./parkedError";
 
@@ -365,12 +364,6 @@ async function applyConfirmedRow(
       const base = parseSyncDeltaTripRow(serverRow);
       const { effective, dirtyNames } = rebased(base);
       await upsertTrip(db, effective, dirtyNames);
-      break;
-    }
-    case "placeLink": {
-      // No rebase: a link has no updatable field, so there is never a pending
-      // local edit to lay over the server's row.
-      await upsertPlaceLink(db, parseSyncDeltaPlaceLinkRow(serverRow), []);
       break;
     }
     case "notification":

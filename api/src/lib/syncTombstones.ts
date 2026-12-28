@@ -296,26 +296,6 @@ export function routeUnlinkTombstones(args: {
   );
 }
 
-/** Links of a place that is being deleted. A PlaceLink is OWNER-PRIVATE — both
- * endpoints belong to `ownerId` and a link grants no visibility to anyone — so
- * the fan-out is one row per link for the owner alone, and no sharee ever
- * appears here. Without them the owner's mirror keeps link rows pointing at a
- * place that no longer exists, because the cascade that removes them writes
- * nothing to the delta. */
-export function placeLinkDeleteTombstones(args: {
-  ownerId: string;
-  linkIds: string[];
-}): TombstoneRow[] {
-  const { ownerId, linkIds } = args;
-  return linkIds.map(
-    (linkId): TombstoneRow => ({
-      userId: ownerId,
-      entityType: "placeLink",
-      entityId: linkId,
-    }),
-  );
-}
-
 /** A DIRECT share revoked (DELETE /shares/...), or the entity it pointed at
  * hard-deleted: the named users lose sight of it, the owner keeps it. The
  * sibling of routeUnlinkTombstones for the sharing path that does not run
@@ -349,9 +329,7 @@ export function directShareRevokeTombstones(args: {
  * last two are the ones a cascade silently drops: the Share rows vanish with
  * the user and the route rows are hard-deleted, but neither writes a
  * tombstone, so without these the recipient's mirror keeps the item forever.
- *
- * PlaceLinks need no group of their own: they are owner-private, and the owner
- * is the account going away. */
+ */
 export function accountDeleteTombstones(args: {
   userId: string;
   /** Place-level media ids, keyed by place id. */

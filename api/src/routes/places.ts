@@ -5,11 +5,6 @@ import { AppError, malformed } from "../middleware/errorHandler";
 import { refuseSources } from "../lib/placeSources";
 import { defsForPlaceType, resolvePlaceTypeId } from "../lib/placeTypes";
 import {
-  applyPlaceLinks,
-  linkedPlaceIdsFor,
-  resolveLinkedPlaceIds,
-} from "../lib/placeLinks";
-import {
   copiedPoints,
   reconcileCopiedPlace,
   resolveCopyPlaceType,
@@ -268,20 +263,7 @@ router.get(
       prisma.place.count({ where }),
     ]);
     res.set("X-Total-Count", String(total));
-    // Links are OWNER-PRIVATE and ride the owned list only — the same rule the
-    // `_count` above follows, for the same reason: a sharee learning which
-    // other places the owner filed this one against is the disclosure the
-    // "a link grants no visibility" rule exists to prevent.
-    const linked = await linkedPlaceIdsFor(
-      user.id,
-      rows.map((row) => row.id),
-    );
-    res.json(
-      rows.map((row) => ({
-        ...row,
-        linkedPlaceIds: linked.get(row.id) ?? [],
-      })),
-    );
+    res.json(rows);
   },
 );
 
@@ -320,7 +302,6 @@ router.post(
       notes,
       gaugeId,
       elevation,
-      linkedPlaceIds,
       fieldValues,
     } = req.body;
 
@@ -362,14 +343,6 @@ router.post(
       }
     }
 
-    // Resolved BEFORE the create so a foreign id is a 404 rather than a place
-    // that exists with links silently missing.
-    const createLinkIds = await resolveLinkedPlaceIds(
-      user.id,
-      clientId ?? "",
-      linkedPlaceIds,
-    );
-
     let place;
     try {
       place = await prisma.place.create({
@@ -407,17 +380,7 @@ router.post(
       throw err;
     }
 
-    if (createLinkIds !== undefined && createLinkIds.length > 0) {
-      await prisma.$transaction((tx) =>
-        applyPlaceLinks(tx, {
-          ownerId: user.id,
-          placeId: place.id,
-          linkedPlaceIds: createLinkIds,
-        }),
-      );
-    }
-
-    res.status(201).json({ ...place, linkedPlaceIds: createLinkIds ?? [] });
+    res.status(201).json(place);
   },
 );
 
@@ -502,10 +465,8 @@ router.get(
         ...serializeTrip(trip),
         media: mediaByTrip.get(trip.id) ?? [],
       }));
-      const linked = await linkedPlaceIdsFor(user.id, [placeId]);
       res.json({
         ...place,
-        linkedPlaceIds: linked.get(placeId) ?? [],
         media: await toMediaItems(placeMedia),
         tripLogs,
       });
@@ -518,7 +479,7 @@ router.get(
       where: { linkedType: "place", linkedId: placeId },
       orderBy: { createdAt: "asc" },
     });
-    // No `linkedPlaceIds` and no `foreignFields` on the sharee's copy — both
+    // No `foreignFields` on the sharee's copy — it is
     // owner-private, like the trip list and the `_count` above.
     res.json({
       ...serializeSharedPlace(place),
@@ -554,7 +515,6 @@ router.patch(
       notes,
       gaugeId,
       elevation,
-      linkedPlaceIds,
       fieldValues,
       placeTypeId,
     } = req.body;
@@ -594,12 +554,6 @@ router.patch(
       foreignFields: place.foreignFields,
     });
 
-    const patchLinkIds = await resolveLinkedPlaceIds(
-      user.id,
-      place.id,
-      linkedPlaceIds,
-    );
-
     const updated = await prisma.place.update({
       where: { id: getParam(req.params.id) },
       data: {
@@ -621,21 +575,7 @@ router.patch(
       },
     });
 
-    // After the field write, in its own transaction: a link change writes
-    // tombstones and they must not be able to land without the deletes they
-    // describe.
-    if (patchLinkIds !== undefined) {
-      await prisma.$transaction((tx) =>
-        applyPlaceLinks(tx, {
-          ownerId: user.id,
-          placeId: place.id,
-          linkedPlaceIds: patchLinkIds,
-        }),
-      );
-    }
-    const linked = await linkedPlaceIdsFor(user.id, [place.id]);
-
-    res.json({ ...updated, linkedPlaceIds: linked.get(place.id) ?? [] });
+    res.json(updated);
   },
 );
 
@@ -798,7 +738,6 @@ export async function copyPlaceFor(
   // a copy-and-remove there is no second chance to notice photos are missing.
   return {
     ...copiedPlace,
-    linkedPlaceIds: [],
     createdPlaceType: typeResolution.created,
     mediaCopied: media.copied,
     mediaSkipped: media.skipped,

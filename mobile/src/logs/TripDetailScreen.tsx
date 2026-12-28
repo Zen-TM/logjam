@@ -110,7 +110,7 @@ export function TripDetailScreen({
   const customFields = attributeRows(fieldDefs, current.customFields);
 
   const copy = TRIP_PAGE.copy;
-  const linkedPlaces = current.places.flatMap(
+  const tripPlaces = current.places.flatMap(
     (p) => placesQuery.data?.find((x) => x.id === p.id) ?? [],
   );
   const tripDate = tripDateKey(current.date);
@@ -165,7 +165,7 @@ export function TripDetailScreen({
     // One reading per feed the trip's gauges are in, each with its own credit.
     gauge: () => (
       <>
-        {tripGaugeIdsByFeed(linkedPlaces).map(({ feed, gaugeIds }) => (
+        {tripGaugeIdsByFeed(tripPlaces).map(({ feed, gaugeIds }) => (
           <TripGaugeReading
             key={feed}
             title={copy.gauge}
@@ -180,8 +180,8 @@ export function TripDetailScreen({
 
     weather: () => (
       <TripWeatherSection
-        key={`${current.id}:${tripDate}:${linkedPlaces.map((p) => `${p.latitude},${p.longitude},${p.elevation ?? ""}`).join(";")}`}
-        places={linkedPlaces}
+        key={`${current.id}:${tripDate}:${tripPlaces.map((p) => `${p.latitude},${p.longitude},${p.elevation ?? ""}`).join(";")}`}
+        places={tripPlaces}
         date={tripDate}
       />
     ),

@@ -1126,7 +1126,7 @@ export function updateTripLog(
     endDate?: string | null;
     notes?: string | null;
     customFields?: Record<string, unknown>;
-    // Replaces the full linked-place set when present.
+    // Replaces the trip's full place set when present.
     placeIds?: string[];
     displayName?: string | null;
     types?: string[] | null;

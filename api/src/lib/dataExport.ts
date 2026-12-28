@@ -35,10 +35,6 @@ export const EXPORT_SECTIONS = {
         include: { placeTypes: true },
       }),
   },
-  placeLinks: {
-    models: ["PlaceLink"],
-    load: (userId) => prisma.placeLink.findMany({ where: { ownerId: userId } }),
-  },
   routes: {
     models: ["Route"],
     load: (userId) => prisma.route.findMany({ where: { ownerId: userId } }),
@@ -215,6 +211,8 @@ export const EXPORTED_AS_USER = ["User"] as const;
 
 /** Models deliberately left out, and why. */
 export const NOT_EXPORTED_MODELS: Record<string, string> = {
+  PlaceLink:
+    "linked places, which were removed: nothing reads them and the table is to be dropped",
   SyncTombstone:
     "sync bookkeeping: the ids of records already deleted or unshared, which say nothing the rest of the export does not",
   EgressLogCursor:

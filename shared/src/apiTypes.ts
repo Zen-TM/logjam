@@ -41,12 +41,6 @@ export type TPlace = {
   /** The place this one was copied from, or null. Says which of the two ways a
    *  value came to not fit this type. */
   forkedFromId?: string | null;
-  /** The other end of every link touching this place. OWNER-PRIVATE and
-   *  present on the OWNED list and the owner's detail response only: a link
-   *  grants no visibility, and a sharee must not learn which other places the
-   *  owner filed this one against. Absent means "not yours to know", never
-   *  "no links" — the same rule `_count` below follows. */
-  linkedPlaceIds?: string[];
   createdAt: string;
   updatedAt: string;
   // Populated only by the place-detail endpoint (GET /places/:id), not the list.

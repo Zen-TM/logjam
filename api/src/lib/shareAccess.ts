@@ -93,9 +93,8 @@ export async function getRouteRole(
  * must not tombstone a user who keeps the place arm. This is the single source
  * of that arm, so the role helper above and the revoke path cannot disagree.
  *
- * Place links grant no visibility, but a route reaches a sharee through
- * `Route.placeId` (a foreign key), not a link: the route is part of the
- * shared place record.
+ * A route reaches a sharee through `Route.placeId` (a foreign key): the route
+ * is part of the shared place record.
  */
 export async function hasPlaceInheritedAccess(
   userId: string,

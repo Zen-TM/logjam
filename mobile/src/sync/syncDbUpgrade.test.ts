@@ -236,6 +236,40 @@ describe("the mirror database upgrade", () => {
     ]);
   });
 
+  // Mutation: drop either statement from `dropPlaceLinks`, or bump
+  // `MIRROR_SCHEMA_VERSION` in its place (the guest's place goes with it).
+  it("drops linked places and their queued changes, keeping the places", async () => {
+    sqlite.exec(createSchemaSql());
+    sqlite.exec("CREATE TABLE place_links (id TEXT PRIMARY KEY)");
+    sqlite
+      .prepare("INSERT INTO sync_state (key, value) VALUES (?, ?)")
+      .run("schemaVersion", String(MIRROR_SCHEMA_VERSION));
+    sqlite.exec(
+      "INSERT INTO places (id, sync_role, name, latitude, longitude) VALUES ('p', 'owner', 'n', -33.5, 150.4)",
+    );
+    const queue = sqlite.prepare(
+      "INSERT INTO outbox (op_id, entity, op, entity_id, created_at) VALUES (?, ?, 'create', ?, '')",
+    );
+    queue.run("op-place", "place", "p");
+    queue.run("op-link", "placeLink", "l");
+    sqlite.exec(
+      "INSERT INTO conflict_shelf (entity, entity_id, field, at) VALUES ('placeLink', 'l', 'f', '')",
+    );
+
+    vi.resetModules();
+    const { getSyncDb } = await import("./syncDb");
+    await getSyncDb();
+
+    expect(shapeOf(sqlite)).not.toHaveProperty("place_links");
+    expect(sqlite.prepare("SELECT op_id FROM outbox").all()).toEqual([
+      { op_id: "op-place" },
+    ]);
+    expect(sqlite.prepare("SELECT id FROM conflict_shelf").all()).toEqual([]);
+    expect(sqlite.prepare("SELECT id FROM places").all()).toEqual([
+      { id: "p" },
+    ]);
+  });
+
   // A later column with an index on it, on one never-dropped table of each
   // kind: `local` (indexed by the local exec) and `keepOnReset` (by the mirror
   // exec). Both must gain the column before their index is created.

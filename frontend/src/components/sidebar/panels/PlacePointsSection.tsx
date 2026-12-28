@@ -288,12 +288,13 @@ function PointDialog({
     setSubmitted(true);
     setError(null);
     const read = readPosition(position, reference);
+    // Said under the field it is about (shared/DESIGN.md §11).
+    if (!name.trim() || "error" in read) return;
     const refused = await onSave({
       id,
       name,
-      // An unreadable position is refused by the list's own check.
-      latitude: "error" in read ? Number.NaN : read.latitude,
-      longitude: "error" in read ? Number.NaN : read.longitude,
+      latitude: read.latitude,
+      longitude: read.longitude,
       note,
     });
     if (refused) setError(refused);
@@ -328,6 +329,7 @@ function PointDialog({
           label={copy.name}
           hint={copy.nameHint}
           value={name}
+          error={submitted && !name.trim() ? copy.nameMissing : undefined}
           maxLength={PLACE_POINT_NAME_MAX}
           onChange={(event) => setName(event.target.value)}
           data-autofocus

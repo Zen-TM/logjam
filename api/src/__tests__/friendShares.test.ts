@@ -227,9 +227,7 @@ describe("GET /friends/:id/shares — the audit surface", () => {
   // pulled the linked row.
   //
   // A route, not a waypoint: `Route.placeId` is a FOREIGN KEY and still
-  // carries the route to the place's sharees, while a PlaceLink grants no
-  // visibility at all (lib/shareAccess.ts). That distinction is the reason
-  // this two-arm case exists.
+  // carries the route to the place's sharees (lib/shareAccess.ts).
   it("marks a received row that ALSO rides a place the friend shared", async () => {
     // A place of bob's, shared with alice.
     const place = await request(API_URL).post("/places").set(as(BOB_SUB)).send({

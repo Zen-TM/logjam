@@ -5,7 +5,7 @@
 
 \set ON_ERROR_STOP on
 
--- 20261229000000_place_holds_routes_only: no track file is left on a place, each
+-- 20261230000000_no_track_file_left_on_a_place: no track file is left on a place, each
 -- one that was is a file of the same owner or plan with its key and size, every
 -- sharee of its place has a tombstone for it, and no other row changed.
 -- Mutations, each seen red: drop the tombstone INSERT; drop `updated_at` from

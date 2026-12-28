@@ -10,7 +10,6 @@ import {
   routeUnlinkTombstones,
   shareRevokeTombstones,
   tripDeleteTombstones,
-  placeLinkDeleteTombstones,
   type TombstoneRow,
 } from "./syncTombstones";
 
@@ -143,7 +142,7 @@ describe("routeDeleteTombstones", () => {
     ]);
   });
 
-  it("fans out to every sharee of the linked place", () => {
+  it("fans out to every sharee of the place", () => {
     const rows = routeDeleteTombstones({
       ownerId: "alice",
       routeId: "r1",
@@ -313,26 +312,6 @@ describe("friendshipDeleteTombstones", () => {
   });
 });
 
-describe("placeLinkDeleteTombstones", () => {
-  it("is owner-only — a link grants no visibility, so no sharee holds one", () => {
-    expect(
-      placeLinkDeleteTombstones({ ownerId: "alice", linkIds: ["l1", "l2"] }),
-    ).toEqual([
-      { userId: "alice", entityType: "placeLink", entityId: "l1" },
-      { userId: "alice", entityType: "placeLink", entityId: "l2" },
-    ]);
-  });
-
-  it("is empty for a place that was linked to nothing", () => {
-    expect(
-      placeLinkDeleteTombstones({ ownerId: "alice", linkIds: [] }),
-    ).toEqual([]);
-  });
-});
-
-// Direct sharing's revocation fan-out. The trap this guards: revoking a direct
-// share deletes NOTHING the owner can see, so without these rows the
-// recipient's mirror keeps the route forever.
 describe("directShareRevokeTombstones", () => {
   it("tombstones each losing user, and never the owner", () => {
     expect(

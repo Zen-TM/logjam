@@ -52,7 +52,6 @@ import {
   linksCanyon,
   type TripLogCustomFieldDef,
   validateRoutePayload,
-  canonicalLinkPair,
   parseRouteColor,
   parseRoutePoints,
   pickNextTrackColor,
@@ -91,7 +90,6 @@ import { deletePlacesCascade, deleteTripsCascade } from "../lib/bulkDelete";
 import {
   directShareRevokeTombstones,
   routeDeleteTombstones,
-  placeLinkDeleteTombstones,
   writeTombstones,
 } from "../lib/syncTombstones";
 import {
@@ -239,7 +237,6 @@ router.get(
           placeTypes: [],
           customFieldDefs: [],
           places: [],
-          placeLinks: [],
           tripLogs: [],
           routes: [],
           media: [],
@@ -408,25 +405,6 @@ router.get(
     ])) {
       sharedDefsByType.set(id, defs);
     }
-
-    // A link is OWNER-PRIVATE: both its endpoints belong to `ownerId` (asserted
-    // server-side on create), so filtering to the caller's own rows IS the
-    // both-endpoints-visible rule, expressed without a two-hop join on
-    // every page. A sharee gets no links at all — which is the point: they must
-    // never learn the owner also filed that carpark under three places they
-    // cannot see.
-    const placeLinks = await fill(
-      "placeLinks",
-      (after, take) =>
-        prisma.placeLink.findMany({
-          where: {
-            AND: [{ ownerId: user.id }, keysetWhere("updatedAt", since, after)],
-          },
-          orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
-          take,
-        }),
-      (row) => row.updatedAt,
-    );
 
     const tripLogs = await fill(
       "tripLogs",
@@ -625,7 +603,6 @@ router.get(
           placeTypes: placeTypes.length,
           customFieldDefs: customFieldDefs.length,
           places: places.length,
-          placeLinks: placeLinks.length,
           tripLogs: tripLogs.length,
           routes: routes.length,
           media: media.length,
@@ -650,7 +627,6 @@ router.get(
     const liveIds = new Map<string, Set<string>>([
       ["place", new Set(places.map((row) => row.id))],
       ["tripLog", new Set(tripLogs.map((row) => row.id))],
-      ["placeLink", new Set(placeLinks.map((row) => row.id))],
       ["route", new Set(routes.map((row) => row.id))],
       ["media", new Set(media.map((row) => row.id))],
       ["placeShare", new Set(placeShares.map((row) => row.id))],
@@ -670,9 +646,6 @@ router.get(
         places: places.map((place) =>
           serializePlace(place, user.id, sharedDefsByType),
         ),
-        // No syncRole and no sharedCount: a link is owner-private, so every row
-        // here is the caller's own and neither field would ever vary.
-        placeLinks,
         tripLogs: tripLogs.map(serializeTrip),
         // Geometry travels INLINE (no blob leg). syncRole tells the client
         // whether this is its own route or one seen through a place share —
@@ -1274,88 +1247,6 @@ async function applyTripOp(userId: string, op: PushOp): Promise<PushOpResult> {
     : { opId: op.opId, status: "applied", row: serializeTrip(updated) };
 }
 
-// A LINK op carries no fields to edit — `create` names its two endpoints,
-// `delete` names the link id, and that is the whole vocabulary (there is no
-// `update` in SYNC_PUSH_OPS_BY_ENTITY, because a fieldless row has nothing to
-// merge). The pair is canonicalised here as well as on the client: two devices
-// linking the same two places from opposite ends must collide on the unique
-// index rather than store the link twice.
-const PLACE_LINK_FIELDS = new Set(["aPlaceId", "bPlaceId"]);
-
-async function applyPlaceLinkOp(
-  userId: string,
-  op: PushOp,
-): Promise<PushOpResult> {
-  if (op.op === "delete") {
-    const link = await prisma.placeLink.findUnique({ where: { id: op.id } });
-    // Non-owner gets the same alreadyApplied as a missing row — no existence
-    // oracle. (Nobody but the owner can see a link at all, so this is the
-    // stranger case only.)
-    if (!link || link.ownerId !== userId) {
-      return { opId: op.opId, status: "alreadyApplied" };
-    }
-    await prisma.$transaction(async (tx) => {
-      await tx.placeLink.delete({ where: { id: op.id } });
-      // Owner-only fan-out: a link grants no visibility, so no sharee ever held
-      // this row. The owner's OTHER devices still need to be told.
-      await writeTombstones(
-        tx,
-        placeLinkDeleteTombstones({ ownerId: userId, linkIds: [op.id] }),
-      );
-    });
-    return { opId: op.opId, status: "applied" };
-  }
-
-  const fields = op.fields ?? {};
-  assertKnownFields(fields, PLACE_LINK_FIELDS);
-  const first = fields.aPlaceId;
-  const second = fields.bPlaceId;
-  if (typeof first !== "string" || typeof second !== "string") {
-    throw malformed("aPlaceId and bPlaceId are required");
-  }
-  if (first === second) {
-    throw new AppError(400, say`A place can't be linked to itself.`);
-  }
-  const { aPlaceId, bPlaceId } = canonicalLinkPair(first, second);
-
-  // BOTH endpoints must be the caller's own. This is the assertion that makes
-  // `ownerId` trustworthy everywhere else — the delta filter, the tombstone
-  // fan-out and the "a link grants no visibility" rule all read it and none of
-  // them re-checks the endpoints. A foreign or nonexistent place id is the same
-  // 404 either way (404-not-403): an offline client must not be able to probe
-  // for place ids by watching which links the server accepts.
-  const owned = await prisma.place.count({
-    where: { id: { in: [aPlaceId, bPlaceId] }, ownerId: userId },
-  });
-  if (owned !== 2) throw new AppError(404, say`Couldn't find that place.`);
-
-  const existing = await prisma.placeLink.findUnique({ where: { id: op.id } });
-  if (existing) {
-    if (existing.ownerId !== userId)
-      throw new AppError(404, say`Couldn't find that link.`);
-    return { opId: op.opId, status: "alreadyApplied", row: existing };
-  }
-  if (await createAlreadyTombstoned(userId, "placeLink", op.id)) {
-    return { opId: op.opId, status: "alreadyApplied" };
-  }
-  // The same pair from a second device carries a DIFFERENT client-minted id, so
-  // the unique index is the only thing that stops a duplicate. Return the row
-  // that won rather than an error: both devices asked for the same state and
-  // they now both have it.
-  const duplicate = await prisma.placeLink.findUnique({
-    where: {
-      ownerId_aPlaceId_bPlaceId: { ownerId: userId, aPlaceId, bPlaceId },
-    },
-  });
-  if (duplicate) {
-    return { opId: op.opId, status: "alreadyApplied", row: duplicate };
-  }
-  const link = await prisma.placeLink.create({
-    data: { id: op.id, ownerId: userId, aPlaceId, bPlaceId },
-  });
-  return { opId: op.opId, status: "applied", row: link };
-}
-
 async function applyRouteOp(userId: string, op: PushOp): Promise<PushOpResult> {
   if (op.op === "delete") {
     const route = await prisma.route.findUnique({ where: { id: op.id } });
@@ -1866,7 +1757,16 @@ router.post(
     if (ops.length > SYNC_PUSH_MAX_OPS) {
       throw malformed(`At most ${SYNC_PUSH_MAX_OPS} ops per push`, 413);
     }
-    const parsed = ops.map((raw, index) => parsePushOp(raw, index));
+    // A build from before linked places were removed may still hold a queued
+    // link change. An unknown entity refuses the whole batch, which would stop
+    // that phone syncing, so it is answered as done and nothing is written.
+    // Guard: "a queued link change" in __tests__/syncPush.test.ts.
+    const parsed = ops.map((raw, index) => {
+      const { entity, opId } = (raw ?? {}) as Record<string, unknown>;
+      return entity === "placeLink" && typeof opId === "string"
+        ? { removedOpId: opId }
+        : parsePushOp(raw, index);
+    });
 
     const results: PushOpResult[] = [];
     // Ids whose create (or a create they depended on) failed in THIS batch —
@@ -1878,6 +1778,10 @@ router.post(
     const appliedCreateIds = new Set<string>();
 
     for (const op of parsed) {
+      if ("removedOpId" in op) {
+        results.push({ opId: op.removedOpId, status: "alreadyApplied" });
+        continue;
+      }
       const failedDep = opDependencies(op).find((dep) => failedIds.has(dep));
       if (failedDep) {
         results.push({ opId: op.opId, status: "dependencyFailed" });
@@ -1892,9 +1796,6 @@ router.post(
             break;
           case "tripLog":
             result = await applyTripOp(user.id, op);
-            break;
-          case "placeLink":
-            result = await applyPlaceLinkOp(user.id, op);
             break;
           case "route":
             result = await applyRouteOp(user.id, op);

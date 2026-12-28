@@ -21,7 +21,8 @@ const purgeSource = read("src", "routes", "users.ts");
 
 // Rows with no data of their own beyond the link to the account, which the
 // cascade removes; the purge deliberately has no line for them.
-const REMOVED_BY_CASCADE = ["Share", "FileSendRecipient"];
+// PlaceLink: nothing reads or writes it, and its table is to be dropped.
+const REMOVED_BY_CASCADE = ["Share", "FileSendRecipient", "PlaceLink"];
 
 // Rows that belong to a plan, not to the user who made them, so they outlive
 // the account: every `User` relation is SetNull.

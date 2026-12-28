@@ -60,11 +60,10 @@ describe("sync push — request contract", () => {
 });
 
 describe("sync push — FIFO batch lifecycle", () => {
-  it("create place → trip linking it → marker linked to it; replay is alreadyApplied; delete wins", async () => {
+  it("create place → trip linking it → marker; replay is alreadyApplied; delete wins", async () => {
     const placeId = randomUUID();
     const tripId = randomUUID();
     const markerId = randomUUID();
-    const linkId = randomUUID();
     const ops = [
       {
         opId: "op-place",
@@ -97,22 +96,12 @@ describe("sync push — FIFO batch lifecycle", () => {
           longitude: 150.22,
         },
       },
-      // The link is its own entity, and it DEPENDS on both endpoints — which
-      // is why it is last in the batch and why `pushOpDependencies` collects
-      // `aPlaceId`/`bPlaceId`.
-      {
-        opId: "op-link",
-        entity: "placeLink",
-        op: "create",
-        id: linkId,
-        fields: { aPlaceId: placeId, bPlaceId: markerId },
-      },
     ];
 
     const first = await push(ALICE_SUB, ops);
     expect(first.status).toBe(200);
     expect(first.body.results.map((r: { status: string }) => r.status)).toEqual(
-      ["applied", "applied", "applied", "applied"],
+      ["applied", "applied", "applied"],
     );
     // The created trip carries the canyoning tag (validation parity with the
     // REST route, not a parallel dialect).
@@ -124,16 +113,10 @@ describe("sync push — FIFO batch lifecycle", () => {
     const replay = await push(ALICE_SUB, ops);
     expect(
       replay.body.results.map((r: { status: string }) => r.status),
-    ).toEqual([
-      "alreadyApplied",
-      "alreadyApplied",
-      "alreadyApplied",
-      "alreadyApplied",
-    ]);
+    ).toEqual(["alreadyApplied", "alreadyApplied", "alreadyApplied"]);
 
     // Deletes: applied, then alreadyApplied on replay.
     const deletes = [
-      { opId: "d-link", entity: "placeLink", op: "delete", id: linkId },
       { opId: "d-marker", entity: "place", op: "delete", id: markerId },
       { opId: "d-trip", entity: "tripLog", op: "delete", id: tripId },
       { opId: "d-place", entity: "place", op: "delete", id: placeId },
@@ -143,16 +126,60 @@ describe("sync push — FIFO batch lifecycle", () => {
       "applied",
       "applied",
       "applied",
-      "applied",
     ]);
     const delReplay = await push(ALICE_SUB, deletes);
     expect(
       delReplay.body.results.map((r: { status: string }) => r.status),
+    ).toEqual(["alreadyApplied", "alreadyApplied", "alreadyApplied"]);
+  });
+
+  // Logjam GPS 0.1.1 may hold a queued change to a linked place (ADR 0022).
+  // Mutation: let `parsePushOp` see it, and the whole batch is a 400.
+  it("accepts a queued link change and ignores it, landing the edits around it", async () => {
+    const placeId = randomUUID();
+    const res = await push(ALICE_SUB, [
+      {
+        opId: "add",
+        entity: "place",
+        op: "create",
+        id: placeId,
+        fields: {
+          placeTypeId: MARKER_TYPE_ID,
+          name: "Before the link",
+          latitude: -33.64,
+          longitude: 150.24,
+        },
+      },
+      {
+        opId: "link",
+        entity: "placeLink",
+        op: "create",
+        id: randomUUID(),
+        fields: { aPlaceId: placeId, bPlaceId: randomUUID() },
+      },
+      {
+        opId: "rename",
+        entity: "place",
+        op: "update",
+        id: placeId,
+        fields: { name: "After the link" },
+      },
+    ]);
+    expect(res.status).toBe(200);
+    expect(
+      res.body.results.map((r: { opId: string; status: string }) => [
+        r.opId,
+        r.status,
+      ]),
     ).toEqual([
-      "alreadyApplied",
-      "alreadyApplied",
-      "alreadyApplied",
-      "alreadyApplied",
+      ["add", "applied"],
+      ["link", "alreadyApplied"],
+      ["rename", "applied"],
+    ]);
+    expect(res.body.results[2].row.name).toBe("After the link");
+
+    await push(ALICE_SUB, [
+      { opId: "gone", entity: "place", op: "delete", id: placeId },
     ]);
   });
 

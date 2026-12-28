@@ -35,7 +35,6 @@ import {
   type PlacePoint,
   SYSTEM_FIELD_DEFS,
   PLACE_TYPE_COLORS,
-  canonicalLinkPair,
   PLACE_REGISTRY_POINTER_PATH,
   PLACE_REGISTRY_PREFIX,
   DEFAULT_MONTHLY_EGRESS_BYTES,
@@ -1528,7 +1527,6 @@ async function main() {
     prisma.friendship.deleteMany(),
     prisma.media.deleteMany(),
     prisma.tripLog.deleteMany(),
-    prisma.placeLink.deleteMany(),
     prisma.route.deleteMany(),
     prisma.place.deleteMany(),
     prisma.customFieldDefPlaceType.deleteMany(),
@@ -1888,30 +1886,6 @@ async function main() {
         name: "Surefire carpark",
         latitude: -33.2279,
         longitude: 150.2919,
-      },
-    ],
-  });
-
-  // Links between places — navigational only. A link grants NO visibility, so
-  // wpid(4) does NOT reach alice through bob's shared place: she sees
-  // the place she was shared, and nothing it points at. Both endpoints of every
-  // link belong to one owner, which the server asserts on create.
-  await prisma.placeLink.createMany({
-    data: [
-      {
-        id: seedId("6", 101),
-        ownerId: ALICE_ID,
-        ...canonicalLinkPair(PLACE_IDS[0], wpid(1)),
-      },
-      {
-        id: seedId("6", 102),
-        ownerId: ALICE_ID,
-        ...canonicalLinkPair(PLACE_IDS[1], wpid(2)),
-      },
-      {
-        id: seedId("6", 103),
-        ownerId: BOB_ID,
-        ...canonicalLinkPair(BOB_SHARED_PLACE_ID, wpid(4)),
       },
     ],
   });
@@ -3527,7 +3501,7 @@ async function main() {
   console.log(
     `Seed complete: 3 users and ${Object.keys(SEED_EDGE_USERS).length} more, one per state in seedStates.ts; for the three: ${ALL_PLACES.length} places (1 fork), 5 place shares ` +
       `(1 incoming to alice), 3 direct shares (2 incoming to alice), ` +
-      `${trips.length} trip logs, 6 marker places, 3 place links, 7 routes, ` +
+      `${trips.length} trip logs, 6 marker places, 7 routes, ` +
       `6 media, 3 topo jobs, 2 topo exports, 2 topo templates, ` +
       `2 file sends, 1 invite, 4 tombstones, 1 announcement, ` +
       `${NOTIFICATION_TYPES.length} notification types`,
