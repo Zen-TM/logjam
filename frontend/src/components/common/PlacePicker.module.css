@@ -18,6 +18,11 @@
   box-shadow: var(--shadow-float);
 }
 
+.results.inFlow {
+  position: static;
+  margin-top: var(--space-0-5);
+}
+
 .list {
   margin: 0;
   padding: 0;

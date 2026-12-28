@@ -158,6 +158,9 @@ function SidebarPanel({
   onRoutesChanged,
   onOpenRouteById,
   onDrawRouteForPlace,
+  onFocusPoint,
+  pointFocus,
+  onPointFocused,
   wayDetail,
   morePanel,
   plansPanel,
@@ -280,6 +283,9 @@ function SidebarPanel({
   /** Open a route's page by id (an Inbox row); false when it is gone. */
   onOpenRouteById: (routeId: string) => Promise<boolean>;
   onDrawRouteForPlace: (placeId: string) => void;
+  onFocusPoint: (latitude: number, longitude: number) => void;
+  pointFocus: { placeId: string; pointId: string } | null;
+  onPointFocused: () => void;
   /**
    * The open way's page and the route tool, built by App because App owns the
    * draft and the selection. Passed as nodes rather than as the fourteen props
@@ -595,6 +601,9 @@ function SidebarPanel({
               onOpenRoute={onOpenRoute}
               onRoutesChanged={onRoutesChanged}
               onDrawRoute={onDrawRouteForPlace}
+              onFocusPoint={onFocusPoint}
+              pointFocus={pointFocus}
+              onPointFocused={onPointFocused}
             />
           )}
           {!accountFailed && activePanel === "trip-detail" && (

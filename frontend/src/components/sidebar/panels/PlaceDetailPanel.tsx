@@ -83,6 +83,7 @@ import ConfirmDialog from "../../dialogs/ConfirmDialog";
 import { deleteFileConfirm } from "../../media/mediaFiles";
 import SourceRows from "./SourceRows";
 import PlaceRouteSection from "./PlaceRouteSection";
+import PlacePointsSection from "./PlacePointsSection";
 import AddWayDialog from "../../dialogs/AddWayDialog";
 import type {
   TPlace,
@@ -236,6 +237,9 @@ function PlaceDetailPanel({
   onOpenRoute,
   onRoutesChanged,
   onDrawRoute,
+  onFocusPoint,
+  pointFocus,
+  onPointFocused,
 }: {
   place: TPlace | undefined;
   places: TPlace[];
@@ -296,6 +300,11 @@ function PlaceDetailPanel({
   onRoutesChanged: () => void;
   /** Arm the map's pen to draw a route for this place. */
   onDrawRoute: (placeId: string) => void;
+  /** Centre the map on a point, where it is beside the page. */
+  onFocusPoint: (latitude: number, longitude: number) => void;
+  /** A point pressed on the map, whose row this page goes to. */
+  pointFocus: { placeId: string; pointId: string } | null;
+  onPointFocused: () => void;
 }) {
   const toast = useToast();
   const showOnMap = useShowOnMap();
@@ -1079,6 +1088,40 @@ function PlaceDetailPanel({
     ),
 
     route: () => pageRoute.section,
+
+    points: () =>
+      isOwnedPlace || (current.points?.length ?? 0) > 0 ? (
+        <PlacePointsSection
+          key={current.id}
+          place={current}
+          title={placeSectionTitle("points", copy.points, {
+            owned: isOwnedPlace,
+            shared: isShared,
+            filled: (current.points?.length ?? 0) > 0,
+          })}
+          hue={placeType?.color ?? "var(--color-accent)"}
+          onShow={({ latitude, longitude }) =>
+            showOnMap
+              ? showOnMap({ kind: "place", latitude, longitude })
+              : onFocusPoint(latitude, longitude)
+          }
+          focusId={
+            pointFocus?.placeId === current.id ? pointFocus.pointId : null
+          }
+          onFocused={onPointFocused}
+          editing={
+            isOwnedPlace
+              ? {
+                  onSaved: onRefetch,
+                  onPickCoords,
+                  pickingCoords,
+                  onCancelPickCoords,
+                  mapView: mapView ?? null,
+                }
+              : undefined
+          }
+        />
+      ) : null,
 
     // NAVIGATIONAL ONLY: a link grants no visibility (ADR 0019;
     // api/src/__tests__/placeLinks.test.ts), so this is the owner's own filing
