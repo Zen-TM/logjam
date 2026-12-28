@@ -68,12 +68,13 @@ const range = (bytes: Buffer, header: string) => {
 /** How the CDN answers for the index; each test may replace it. */
 let serveIndex: (signal?: AbortSignal | null) => Promise<Response>;
 let blockMissing = false;
+let blockHeights = BLOCK_HEIGHT;
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   if (url === `https://cdn.test/${LIDAR_INDEX_PATH}`)
     return serveIndex(init?.signal);
   const bytes =
     url === `https://cdn.test/${block.paths.heights}` && !blockMissing
-      ? BLOCK_HEIGHT
+      ? blockHeights
       : url === `https://cdn.test/${NSW_REGION.terrain.heights.archivePath}`
         ? fixture("nsw-5m-z15-katoomba.pmtiles")
         : null;
@@ -118,6 +119,7 @@ beforeEach(() => {
   serveIndex = async () =>
     new Response(new Uint8Array(fixture("lidar-index.json")));
   blockMissing = false;
+  blockHeights = BLOCK_HEIGHT;
   s3Send.mockImplementation(
     async (command: { input: Record<string, string> }) => {
       const bytes = range(AREA_HEIGHT, command.input.Range!);
@@ -157,6 +159,16 @@ describe("heights with public LiDAR blocks", () => {
     expect(res.body.demSourceIds).toEqual(
       expect.arrayContaining([BLOCK_ID, NSW_REGION.terrain.heights.id]),
     );
+  });
+
+  // Mutation: read the blocks at their deepest zoom however long the line.
+  it("reads a long line from the block's z15 level", async () => {
+    blockHeights = archive(15, 130);
+    const res = await request(app)
+      .post("/elevation/profile")
+      .send({ points: [POINT, [151.3, -33.7]] });
+    expect(res.status).toBe(200);
+    expect(res.body.demSourceIds).toContain(BLOCK_ID);
   });
 
   // Mutation: rank the blocks over every area, or never over one.
