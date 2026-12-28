@@ -49,8 +49,6 @@ let shelved: unknown[][] = [];
 /** Per-op rejections the fake server answers with, by opId. */
 let rejections = new Map<string, { code: number; message: string }>();
 let mediaRuns: number[] = [];
-/** Which place each file with a queued delete is on. */
-let deletedFrom = new Map<string, string>();
 
 function mediaRow(seq: number, extra: Partial<Row> = {}): Row {
   return {
@@ -178,16 +176,6 @@ const db = {
         ).length,
       });
     }
-    if (sql.includes("op = 'delete'")) {
-      return Promise.resolve({
-        n: rows.filter(
-          (row) =>
-            row.op === "delete" &&
-            ["queued", "inflight"].includes(row.state) &&
-            deletedFrom.get(row.entity_id) === args[0],
-        ).length,
-      });
-    }
     return Promise.resolve({
       n: sql.includes("'retrying'")
         ? rows.filter((row) => row.state === "retrying").length
@@ -273,7 +261,6 @@ const { flushOutbox } = await import("./flush");
 
 beforeEach(() => {
   rows = [];
-  deletedFrom = new Map();
   poison = new Set();
   pushCalls = [];
   deadMedia = new Set();

@@ -635,4 +635,34 @@ describe("PlaceDialog, adding a way to a new place", () => {
     await waitFor(() => expect(deletePlace).toHaveBeenCalled());
     expect(deleteRoute).not.toHaveBeenCalled();
   });
+
+  // Mutation: delete every route the dialog made, unlinked or not.
+  it("keeps a file's route that was unlinked before Discard", async () => {
+    vi.mocked(deleteRoute).mockClear();
+    vi.mocked(createRoute).mockClear();
+    vi.mocked(deletePlace).mockClear();
+    render(dialog(null));
+    fireEvent.change(nameBox(), { target: { value: "Delta Slot" } });
+    fireEvent.change(box(/^Position/), {
+      target: { value: "-33.6290, 150.3156" },
+    });
+    fireEvent.click(addWay());
+    const gpx =
+      '<gpx version="1.1" creator="t"><trk><trkseg><trkpt lat="-33" lon="150"/><trkpt lat="-33.1" lon="150.1"/></trkseg></trk></gpx>';
+    // As the list reads after Unlink.
+    WAYS.routes.push({ ...WAYS.routes[0], id: "made", placeId: null });
+    try {
+      fireEvent.change(
+        document.querySelector('input[type="file"][accept*="gpx"]')!,
+        { target: { files: [new File([gpx], "in.gpx")] } },
+      );
+      await waitFor(() => expect(createRoute).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      fireEvent.click(await screen.findByRole("button", { name: /discard/i }));
+      await waitFor(() => expect(deletePlace).toHaveBeenCalled());
+      expect(deleteRoute).not.toHaveBeenCalled();
+    } finally {
+      WAYS.routes.pop();
+    }
+  });
 });

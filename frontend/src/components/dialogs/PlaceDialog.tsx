@@ -446,9 +446,15 @@ function PlaceDialog({
     if (saving) return;
     if (!isEdit && draftPlaceId && !committedRef.current) {
       try {
-        // Already gone is fine: a refused batch takes its own routes back.
+        // Best effort: a route left behind shows in Ways. One the user took
+        // off the draft is theirs to keep.
         await Promise.allSettled(
-          madeRouteIds.current.map((id) => deleteRoute(id)),
+          madeRouteIds.current
+            .filter(
+              (id) =>
+                newPlaceWays?.routes.find((r) => r.id === id)?.placeId !== null,
+            )
+            .map((id) => deleteRoute(id)),
         );
         // An existing route added to it survives, unlinked.
         await deletePlace(draftPlaceId);

@@ -802,23 +802,18 @@ describe("what Add a place or way offers", () => {
       { id: "r2", ownerId: "me", placeId: "p1" },
       { id: "r3", ownerId: "friend", placeId: null },
     ],
-    files: [
-      { id: "f1", linkedPlaceId: null },
-      { id: "f2", linkedPlaceId: "p1" },
-    ],
+    files: [{ id: "f1" }],
   };
   const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
 
-  // Mutation: offer a ticked place's route or file again, and the plan gets
-  // the same line twice; stop offering them while the place is unticked, and
-  // they can't be added alone.
-  it("offers a place's route and file only while they would not come with it", () => {
+  // Mutation: offer a ticked place's route again, and the plan gets the same
+  // line twice; stop offering it while the place is unticked, and it can't be
+  // added alone.
+  it("offers a place's route only while it would not come with it", () => {
     const none = { me: "me", tickedPlaceIds: [] };
     expect(ids(tripPlanAddable(own, none).routes)).toEqual(["r1", "r2"]);
-    expect(ids(tripPlanAddable(own, none).files)).toEqual(["f1", "f2"]);
     const ticked = { me: "me", tickedPlaceIds: ["p1"] };
     expect(ids(tripPlanAddable(own, ticked).routes)).toEqual(["r1"]);
-    expect(ids(tripPlanAddable(own, ticked).files)).toEqual(["f1"]);
   });
 
   // Mutation: count the zero, and Add a place or way opens on "Add 0 copies"; size

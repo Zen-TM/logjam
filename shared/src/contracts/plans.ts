@@ -1525,7 +1525,7 @@ export function tripPlanInPlanIds(
 export function tripPlanAddable<
   P extends { id: string },
   R extends { ownerId: string; placeId: string | null },
-  F extends { linkedPlaceId: string | null },
+  F,
 >(
   own: { places: P[]; routes: R[]; files: F[] },
   state: { me: string | null; tickedPlaceIds: string[] },
@@ -1537,7 +1537,7 @@ export function tripPlanAddable<
     routes: own.routes.filter(
       (route) => route.ownerId === state.me && !ticked(route.placeId),
     ),
-    files: own.files.filter((file) => !ticked(file.linkedPlaceId)),
+    files: own.files,
   };
 }
 
