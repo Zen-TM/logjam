@@ -565,7 +565,7 @@ const ALICE_PLACES: SeedPlace[] = [
   {
     id: PLACE_IDS[0],
     ownerId: ALICE_ID,
-    name: "Grand Canyon",
+    name: SEED_NAMES.grandCanyon,
     latitude: -33.6563,
     longitude: 150.3179,
     numAbseils: 1,
