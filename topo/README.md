@@ -594,9 +594,15 @@ skipped, a half-built one (`*.tmp/`) is started again.
 blocks its ground reaches get a new `rev` and are built. Then `check`,
 `surveys` and `index`.
 
+**GDA94 and GDA2020.** NSW numbers some surveys' grids in one and others in
+the other, about 1.5 m apart, and the label in the file does not say which.
+`catalogue` fits the offset between every overlapping pair of surveys, moves the
+GDA94 ones and prints which; where no overlap tells, a survey flown before 2017
+is taken as GDA94. `check` fails if two overlapping surveys are still apart.
+
 **What is in a block.** Where surveys overlap, the finest wins, then the newest.
 Each pixel's slope comes from its own survey, so a step between two surveys is
-not a cliff; heights are published as surveyed, with no blending. A block is z17
+not a cliff; heights are not blended, so a join may step. A block is z17
 where it holds any 1 m ground, else z16. `index.json` is
 `{v, built, credit, surveys, blocks: [{x, y, rev, zmax, captured, contours}]}`,
 where `captured` is the oldest month among a block's surveys, null where more

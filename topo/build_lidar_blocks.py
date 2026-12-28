@@ -38,6 +38,7 @@ Logs still name blocks by count, not by path.
 """
 
 import argparse
+import contextlib
 import functools
 import hashlib
 import html
@@ -804,6 +805,8 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
                 shape(feature["geometry"])
             )
     polygons = {k: unary_union(v) for k, v in polygons.items()}
+    # Once: a boundary made at every point is most of the check's time.
+    boundaries = {k: v.boundary for k, v in polygons.items()}
     to_lonlat = lonlat_transform(sharpen.mercator_wkt())
     lonlats = to_lonlat.TransformPoints(points)
 
@@ -837,7 +840,7 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
         here = Point(lonlats[i][:2])
         key = (res, surveys[winner]["captured"])
         polygon = polygons.get(key)
-        if polygon is None or polygon.boundary.distance(here) > 10 / 111_000:
+        if polygon is None or boundaries[key].distance(here) > 10 / 111_000:
             outline_checked += 1
             wrong_outline += polygon is None or not polygon.contains(here)
 
@@ -968,18 +971,26 @@ def survey_pairs(cat: dict, vrts: dict, box=None, windows: int = 3) -> list:
     return found
 
 
-def check(cat: dict, heights: str, out: Path, box=None) -> dict:
+def check_job(job: tuple) -> tuple:
+    info, cat, vrts, heights, out = job
+    figures = check_block(info, cat, vrts, Tiles(Path(heights)), Path(out))
+    return block_name(info), figures
+
+
+def check(cat: dict, heights: str, out: Path, box=None, jobs: int = 1) -> dict:
     vrts = build_vrts(cat, out)
-    fill = Tiles(heights)
     blocks = [
         b
         for b in built_blocks(out)
         if not box or meets(tile_box(BLOCK_ZOOM, b["x"], b["y"]), box)
     ]
+    args = [(b, cat, vrts, heights, str(out)) for b in blocks]
     results = {}
-    for n, b in enumerate(blocks, 1):
-        results[block_name(b)] = check_block(b, cat, vrts, fill, out)
-        print(f"[{n}/{len(blocks)}] {results[block_name(b)]['problems']}", flush=True)
+    with ProcessPoolExecutor(jobs) if jobs > 1 else contextlib.nullcontext() as pool:
+        done = pool.map(check_job, args) if pool else map(check_job, args)
+        for n, (name, figures) in enumerate(done, 1):
+            results[name] = figures
+            print(f"[{n}/{len(blocks)}] {figures['problems']}", flush=True)
     pairs = survey_pairs(cat, vrts, box)
     edges = edge_steps(blocks, out)
     offset = [
@@ -1018,9 +1029,10 @@ def main() -> None:
             p.add_argument("--catalogue", type=Path, required=True)
             p.add_argument("--heights", required=True, help="the 5 m heights")
             p.add_argument("--box", type=parse_box, help="w,s,e,n: only these blocks")
+        if command in ("build", "check"):
+            p.add_argument("--jobs", type=int, default=4)
         if command == "build":
             p.add_argument("--slope", required=True, help="the 5 m slope")
-            p.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
     if args.command == "catalogue":
         found = catalogue(args.zips)
@@ -1050,7 +1062,7 @@ def main() -> None:
     if args.command == "build":
         failed = build(cat, args.heights, args.slope, args.out, args.jobs, box=args.box)
         sys.exit(1 if failed else 0)
-    report = check(cat, args.heights, args.out, box=args.box)
+    report = check(cat, args.heights, args.out, box=args.box, jobs=args.jobs)
     print(json.dumps({k: report[k] for k in ("ok", "edges", "offset_pairs")}))
     sys.exit(0 if report["ok"] else 1)
 
