@@ -24,13 +24,16 @@ import {
   needsImportChoice,
   importFailureMessage,
   planImport,
+  PLACES_ADD,
   PLACES_LIST,
   plural,
+  ROPEWIKI_OFFER,
   SYSTEM_PLACE_TYPE_IDS,
   t,
   WAY_IMPORT,
   type ImportChoice,
   type ImportOptions,
+  type Region,
   type ToastAction,
   type WaypointsChoice,
   type WaysChoice,
@@ -69,6 +72,7 @@ import {
   type ReviewChoice,
 } from "./saveImport";
 import type { VectorImport } from "./importsDb";
+import { fetchCanyonList } from "./canyonList";
 import { routePickedFile } from "./pickedRoute";
 import {
   pickVectorFile,
@@ -82,6 +86,8 @@ type Session = {
   /** Which import this is: a late answer for another one is dropped. */
   id: number;
   preview: ImportPreview;
+  /** The region whose RopeWiki list this is; null for a file. */
+  canyonsOf: Region | null;
   options: ImportOptions;
   choice: ImportChoice;
   placeTypeId: string;
@@ -92,6 +98,31 @@ type Session = {
   saving: boolean;
   error: string | null;
 };
+
+/** The sheet as it opens; `canyonsOf` for a region's RopeWiki list. */
+function newSession(
+  id: number,
+  preview: ImportPreview,
+  pointsAsPlaces: boolean,
+  canyonsOf: Region | null,
+): Session {
+  const options = importOptions(preview.contents);
+  return {
+    id,
+    preview,
+    canyonsOf,
+    options,
+    choice: defaultImportChoice(options, pointsAsPlaces),
+    placeTypeId: canyonsOf
+      ? SYSTEM_PLACE_TYPE_IDS.canyon
+      : SYSTEM_PLACE_TYPE_IDS.marker,
+    mode: "choose",
+    decisions: [],
+    answers: {},
+    saving: false,
+    error: null,
+  };
+}
 
 export function useImportFlow({
   report,
@@ -116,6 +147,8 @@ export function useImportFlow({
    * `begin` throws.
    */
   pick: (onVector?: () => void) => Promise<"geoPdf" | "vector" | null>;
+  /** Fetch a region's RopeWiki list and offer it as Canyons. Throws when it can't be had. */
+  beginCanyons: (region: Region) => Promise<void>;
   sheet: ReactNode;
 } {
   const styles = useStyles();
@@ -166,9 +199,11 @@ export function useImportFlow({
       }
       try {
         const preview = await readImportPreview(uri, name);
-        const options = importOptions(preview.contents);
-        const choice = defaultImportChoice(options, fromPlaces);
         if (!needsImportChoice(preview.contents)) {
+          const choice = defaultImportChoice(
+            importOptions(preview.contents),
+            fromPlaces,
+          );
           const plan = planImport(preview.contents, choice, preview.baseName);
           const result = await saveImport({
             preview,
@@ -181,24 +216,31 @@ export function useImportFlow({
           announce(result);
           return;
         }
-        setSession({
-          id,
-          preview,
-          options,
-          choice,
-          placeTypeId: SYSTEM_PLACE_TYPE_IDS.marker,
-          mode: "choose",
-          decisions: [],
-          answers: {},
-          saving: false,
-          error: null,
-        });
+        setSession(newSession(id, preview, fromPlaces, null));
       } catch (err) {
         live.release();
         throw err;
       }
     },
     [announce, fromPlaces, live, report],
+  );
+
+  const beginCanyons = useCallback(
+    async (region: Region) => {
+      const id = live.tryClaim();
+      if (id === null) {
+        report(t`Finish the import that is open first.`, "error");
+        return;
+      }
+      try {
+        const preview = await fetchCanyonList(region);
+        setSession(newSession(id, preview, true, region));
+      } catch (err) {
+        live.release();
+        throw err;
+      }
+    },
+    [live, report],
   );
 
   // Held from the tap until the file is read: the OS picker rejects a second
@@ -261,7 +303,7 @@ export function useImportFlow({
     onAdded: (type) => update({ placeTypeId: type.id, mode: "choose" }),
   });
 
-  if (!session) return { begin, pick, sheet: closedSheet };
+  if (!session) return { begin, pick, beginCanyons, sheet: closedSheet };
   const { preview, options, choice, mode, saving } = session;
 
   const plan = planImport(preview.contents, choice, preview.baseName);
@@ -406,6 +448,13 @@ export function useImportFlow({
         )}
       </FormStack>
     );
+  } else if (session.canyonsOf) {
+    title = PLACES_ADD.copy.importRopewiki;
+    body = (
+      <Text style={styles.hint}>
+        {ROPEWIKI_OFFER.confirmBodyGps(session.canyonsOf)}
+      </Text>
+    );
   } else {
     body = (
       <FormStack>
@@ -469,6 +518,7 @@ export function useImportFlow({
   return {
     begin,
     pick,
+    beginCanyons,
     sheet: (
       <BottomSheet
         visible

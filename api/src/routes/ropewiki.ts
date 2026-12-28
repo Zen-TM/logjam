@@ -1,4 +1,4 @@
-import { Router, Response } from "express";
+import { Router, Request, Response } from "express";
 import { requireAuth, AuthenticatedRequest } from "../middleware/auth";
 import prisma from "../services/prisma";
 import { malformed, fault } from "../middleware/errorHandler";
@@ -48,7 +48,7 @@ const UPDATE_CHUNK_SIZE = 200;
  * default region's when it names none (every build before regions sends
  * none), with the grade system that region's canyons are parsed into.
  */
-function canyonSource(req: AuthenticatedRequest): {
+function canyonSource(req: Request): {
   source: RopeWikiSource;
   grades: CanyonGradeSystem;
 } {
@@ -167,6 +167,41 @@ async function applyAutoLinkAndCreate(
     review,
   };
 }
+
+// GET /ropewiki/canyons: a region's canyon list as the GeoJSON Logjam exports,
+// for a guest on Logjam GPS, who has no account to import into: the phone reads
+// it as it reads any file and saves the places itself (ADR 0007).
+// Deliberately unauthenticated: the list is public, the same for everyone, and
+// only the region is asked for. It never takes `fresh`, so nobody can make us
+// fetch from RopeWiki. Guard: ropewikiCanyons.unit.test.ts.
+router.get(
+  "/canyons",
+  ropeWikiHeavyLimiter,
+  async (req: Request, res: Response) => {
+    const { source, grades } = canyonSource(req);
+    const { places } = await getRopeWikiCanyons(source, grades);
+    res.json({
+      type: "FeatureCollection",
+      features: places.map((parsed) => {
+        const c = withExtraLinks(source, parsed);
+        const { [SOURCES_FIELD_KEY]: _sources, ...fields } =
+          ropeWikiFieldValues(c);
+        const sources = (c.attributes.sources ?? []).map(([label, url]) => ({
+          label,
+          url,
+        }));
+        return {
+          type: "Feature",
+          geometry: {
+            type: "Point",
+            coordinates: [c.longitude, c.latitude],
+          },
+          properties: { name: c.name, sources, fields },
+        };
+      }),
+    });
+  },
+);
 
 // POST /ropewiki/import — first-pass import. Auto-links high-confidence
 // matches against the user's existing places, inserts no-match rows, and

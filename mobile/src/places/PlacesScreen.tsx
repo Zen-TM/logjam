@@ -47,8 +47,11 @@ import {
   type PlaceSortKey,
   type RegionBbox,
   abandonConfirm,
+  canyonRegionsOf,
   PLACES_ADD,
   PLACES_ADD_ICON,
+  ROPEWIKI_OFFER,
+  type Region,
   PLACES_FILTER_SHEET,
   PLACES_LIST,
   importFailureMessage,
@@ -88,7 +91,7 @@ import type { MirrorPlace } from "../sync/mirrorStore";
 import { useConnectivity } from "../map/connectivity";
 import { readLastMapCamera } from "../map/lastCamera";
 import { homeView } from "../map/mapChrome";
-import { readRegions } from "../regionsPreference";
+import { readRegions, useRegions } from "../regionsPreference";
 import {
   useMirrorPlaces,
   useMirrorPlaceTypes,
@@ -337,6 +340,39 @@ export function PlacesScreen({
       toastQueue.retract(reading);
     }
   }, [fail, info, pickImport]);
+
+  // A guest's alone: signed in, sync brings the list Logjam Web imported.
+  const isGuest = useAccountState().accountState === "guest";
+  const regionIds = useRegions();
+  const canyonOffers = useMemo(
+    () => (isGuest ? canyonRegionsOf(regionIds) : []),
+    [isGuest, regionIds],
+  );
+  const beginCanyons = importFlow.beginCanyons;
+  const importCanyons = useCallback(
+    async (region: Region) => {
+      const fetching: ToastMessage = {
+        text: PLACES_ADD.copy.fetchingRopewiki,
+        tone: "done",
+        informs: true,
+        nonce: Date.now(),
+      };
+      toastQueue.publish({
+        owner: readingToastOwner,
+        message: fetching,
+        onDismissed: () => {},
+      });
+      try {
+        await beginCanyons(region);
+      } catch (err) {
+        console.error(err);
+        fail(importFailureMessage(err, PLACES_ADD.copy.ropewikiFailed));
+      } finally {
+        toastQueue.retract(fetching);
+      }
+    },
+    [beginCanyons, fail],
+  );
 
   // Sheets don't outlive the tab (DESIGN.md) — with ONE exception, and it is
   // the same focus effect because the two must not race: arriving back from a
@@ -746,8 +782,8 @@ export function PlacesScreen({
                     setSheet("filters");
                   }}
                 />
-                {/* Two ways in, so two buttons and no menu. With no places the
-                  empty state carries both. */}
+                {/* Few ways in, so a button each and no menu. With no places the
+                  empty state carries them. */}
                 {places.length > 0 &&
                   contractSectionKeys(PLACES_ADD, "gps").map((key) =>
                     key === "add" ? (
@@ -758,6 +794,19 @@ export function PlacesScreen({
                         compact={compact}
                         onPress={() => startEditing(null)}
                       />
+                    ) : key === "importRopewiki" ? (
+                      canyonOffers.map((region) => (
+                        <IconButton
+                          key={region.id}
+                          icon={PLACES_ADD_ICON[key]}
+                          accessibilityLabel={ROPEWIKI_OFFER.menu(
+                            region,
+                            canyonOffers.length,
+                          )}
+                          color={theme.textMuted}
+                          onPress={() => void importCanyons(region)}
+                        />
+                      ))
                     ) : (
                       <IconButton
                         key={key}
@@ -898,6 +947,8 @@ export function PlacesScreen({
             kind={placesEmptyKind({ total: places.length })}
             onAdd={() => startEditing(null)}
             onImport={() => void importFile()}
+            canyonOffers={canyonOffers}
+            onImportCanyons={(region) => void importCanyons(region)}
             onClear={() => {
               // "Show me everything" — the ONE place the type tab clears too,
               // because the user is looking at nothing and asking why.
@@ -1141,11 +1192,15 @@ function EmptyPanel({
   kind,
   onAdd,
   onImport,
+  canyonOffers,
+  onImportCanyons,
   onClear,
 }: {
   kind: PlacesEmptyKind;
   onAdd: () => void;
   onImport: () => void;
+  canyonOffers: readonly Region[];
+  onImportCanyons: (region: Region) => void;
   onClear: () => void;
 }) {
   // A guest imports a file on the phone as anyone does, but nothing of theirs
@@ -1173,12 +1228,20 @@ function EmptyPanel({
       secondary={
         state.action === "clear"
           ? undefined
-          : {
-              label: PLACES_ADD.copy.importFile,
-              icon: PLACES_ADD_ICON.importFile,
-              variant: "outlineAccent",
-              onPress: onImport,
-            }
+          : [
+              {
+                label: PLACES_ADD.copy.importFile,
+                icon: PLACES_ADD_ICON.importFile,
+                variant: "outlineAccent",
+                onPress: onImport,
+              },
+              ...canyonOffers.map((region) => ({
+                label: ROPEWIKI_OFFER.menu(region, canyonOffers.length),
+                icon: PLACES_ADD_ICON.importRopewiki,
+                variant: "outlineAccent" as const,
+                onPress: () => onImportCanyons(region),
+              })),
+            ]
       }
     />
   );

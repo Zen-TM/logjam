@@ -80,6 +80,7 @@ const READ_PATHS: Record<string, [string, ...string[]]> = {
 // own rows; no index is missing.
 const LEFT_OUT: Record<string, string> = {
   "/meta": "server constants; no database",
+  "/ropewiki/canyons": "a public file from S3; no database",
   "/meta/min-mobile-version": "server constants; no database",
   "/ota/manifest": "reads one S3 object; no database",
   "/vector-style": "reads only the caller's user row, as every GET does",

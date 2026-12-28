@@ -7,7 +7,7 @@
   one it neither EXPLAINs nor leaves out for a reason. Guard for the `index.ts`
   half: `src/routes/mounts.unit.test.ts`.
 - **Every route but `/health`, `/ready`, `/meta`, `/ota/manifest`,
-  `/places/search` and `/users/username-available`** runs
+  `/places/search`, `/ropewiki/canyons` and `/users/username-available`** runs
   `requireAuth`, then `resolveUser(req.user!.sub)` (`lib/resolveUser.ts`) for
   the internal user; never look a user up by `subject` inline. `/ready`, like
   `/health`, is the platform's own probe: no user data, no auth. `/meta` is
@@ -17,6 +17,9 @@
   stored (`placeSearch.ts`). `/ota/manifest` is the update check a phone makes
   before it signs in: a signed update description from the OTA bucket, no user
   data, relayed unsigned (`ota.ts`, [0057](../docs/decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md)).
+  `/ropewiki/canyons` is RopeWiki's public canyon list for a guest on Logjam
+  GPS: no user data, and it has its own limiter
+  (`src/routes/ropewikiCanyons.unit.test.ts`).
   `/users/username-available` answers yes or no for
   the sign-up form: usernames are public to anyone with an account, which anyone
   can make (`GET /friends/search`), and it has its own limiter. `/meta`,

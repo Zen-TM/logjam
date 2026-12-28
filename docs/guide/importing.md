@@ -58,6 +58,8 @@ A merge never changes your place's name or position, or clears a value with an e
 
 On Logjam Web, **Places**, **Add**, **Import from RopeWiki** adds the public canyon list for your region. It won't overwrite anything you've edited, and it sets likely doubles aside for you to review.
 
+Using Logjam GPS without an account? Press **Import from RopeWiki** at the top of **Places** (the download button once you have places). You need a connection for the import, and the canyons are then saved on your phone. If you're signed in, import them on Logjam Web and they sync to your phone.
+
 ## Download your data
 
 On Logjam Web, open **Account** and press **Download my data**. You get a JSON file with your places, trips, routes, shares and more, including the recording positions Logjam rejected as inaccurate. Other people appear by username only.
