@@ -1224,9 +1224,6 @@ export const UPDATE_TARGETS: Record<SyncPushEntity, UpdateTarget | null> = {
   place: { table: "places", columns: PLACE_UPDATE_COLUMNS },
   placeType: { table: "place_types", columns: PLACE_TYPE_UPDATE_COLUMNS },
   tripLog: { table: "trip_logs", columns: TRIP_UPDATE_COLUMNS },
-  // A link has no fields, so there is no update op to discard and nothing to
-  // put back. Null, not an empty column map: the difference is "cannot be
-  // updated" versus "updatable, with no columns declared yet".
   route: { table: "routes", columns: ROUTE_UPDATE_COLUMNS },
   customFieldDef: {
     table: "custom_field_defs",
