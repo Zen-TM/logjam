@@ -602,7 +602,9 @@ is taken as GDA94. `check` fails if two overlapping surveys are still apart.
 
 **What is in a block.** Where surveys overlap, the finest wins, then the newest.
 Each pixel's slope comes from its own survey, so a step between two surveys is
-not a cliff; heights are not blended, so a join may step. A block is z17
+not a cliff. A survey's outermost three cells are often metres out, so they are
+not taken and the narrow gap left at a join is interpolated; heights are not
+otherwise blended, so a join may still step. A block is z17
 where it holds any 1 m ground, else z16. `index.json` is
 `{v, built, credit, surveys, blocks: [{x, y, rev, zmax, captured, contours}]}`,
 where `captured` is the oldest month among a block's surveys, null where more

@@ -140,10 +140,10 @@ class TestDatum(unittest.TestCase):
 class TestSlivers(unittest.TestCase):
     def test_only_narrow_gaps_are_closed(self):
         nan = np.nan
-        row = np.array([[1, nan, 3, nan, nan, 6, nan, nan, nan, 10, nan]])
-        np.testing.assert_array_equal(
-            lb.close_slivers(row),
-            [[1, 2, 3, 4.5, 4.5, 6, nan, nan, nan, 10, nan]],
+        wide = [nan] * (lb.SLIVER_PX + 1)
+        row = np.array([[1, nan, 3, nan, nan, 6, *wide, 10, nan]])
+        np.testing.assert_allclose(
+            lb.close_slivers(row), [[1, 2, 3, 4, 5, 6, *wide, 10, nan]]
         )
 
 
@@ -457,6 +457,34 @@ class TestRealMoved(Real):
         box = lb.tile_box(14, BX, BY, -0.001)
         self.assertEqual(lb.build(cat, *fill, self.out, 1, box=box), 0)
         heights = self.layer("heights")[20:-20, 20:-20]
+        self.assertAlmostEqual(float(heights.min()), 100, delta=0.1)
+
+
+# Mutation: take a survey's outermost cells (`TRIM_CELLS` = 0).
+class TestRealBadRim(Real):
+    def test_a_bad_rim_at_a_join_is_not_published(self):
+        middle = round(mercator_to(28356, [(WEST + WIDE / 2, SOUTH)])[0][0])
+
+        def rim(x, y):
+            east = np.array(mercator_to(28356, np.c_[x, y].tolist()))[:, 0]
+            return np.where(east > middle - 2, 108, 100).astype(np.float32)
+
+        cat = lb.catalogue(
+            [
+                make_zip(
+                    self.dir,
+                    [
+                        ("West", "202107", 56, 1, 0.0, middle, rim),
+                        ("East", "202107", 56, 1, middle, 1.0, flat(100)),
+                    ],
+                )
+            ]
+        )
+        fill = make_fill(self.dir)
+        box = lb.tile_box(14, BX, BY, -0.001)
+        self.assertEqual(lb.build(cat, *fill, self.out, 1, box=box), 0)
+        heights = self.layer("heights")[20:-20, 20:-20]
+        self.assertAlmostEqual(float(heights.max()), 100, delta=0.1)
         self.assertAlmostEqual(float(heights.min()), 100, delta=0.1)
 
 

@@ -76,7 +76,11 @@ MARGIN_DEG = 0.0005
 DATUM_SHIFT = (0.48, 1.43)
 # The widest sliver between two surveys that is closed, in pixels at zmax: a
 # moved grid stops DATUM_SHIFT short of its unmoved neighbour.
-SLIVER_PX = 2
+# A survey's grid ramps up to 8 m off the ground in its outermost two or three
+# cells (seen where two Blue Mountains deliveries abut), so this many are not
+# taken, and a gap this many pixels wide is bridged from the ground either side.
+TRIM_CELLS = 3
+SLIVER_PX = 12
 # Where no overlap tells, a survey flown before this month is numbered in
 # GDA94: every one that could be tested was (Blue Mountains, 34 surveys).
 GDA2020_FROM = "201701"
@@ -377,24 +381,37 @@ def build_vrts(cat: dict, out: Path) -> dict:
 
 def close_slivers(grid: np.ndarray) -> np.ndarray:
     """`grid` with each NaN gap up to SLIVER_PX wide, in a row or a column,
-    filled with the mean of the values either side of it."""
+    interpolated between the values either side of it."""
     out = grid.copy()
     for axis in (0, 1):
-        g = np.moveaxis(grid, axis, 0)
-        filled = np.moveaxis(out, axis, 0)
-        for before in range(1, SLIVER_PX + 1):
-            for after in range(1, SLIVER_PX + 2 - before):
-                low, high = g[: -(before + after)], g[before + after :]
-                mid = filled[before : before + len(low)]
-                gap = np.isnan(mid) & ~np.isnan(low) & ~np.isnan(high)
-                mid[gap] = ((low + high) / 2)[gap]
+        g, filled = np.moveaxis(grid, axis, 0), np.moveaxis(out, axis, 0)
+        n = len(g)
+        row = np.arange(n)[:, None]
+        known = ~np.isnan(g)
+        before = np.maximum.accumulate(np.where(known, row, -1), axis=0)
+        after = np.minimum.accumulate(np.where(known, row, n)[::-1], axis=0)[::-1]
+        gap = np.isnan(filled) & (before >= 0) & (after < n)
+        r, c = np.nonzero(gap & (after - before - 1 <= SLIVER_PX))
+        low, high = before[r, c], after[r, c]
+        rise = (g[high, c] - g[low, c]) * (r - low) / (high - low)
+        filled[r, c] = g[low, c] + rise
     return out
 
 
-# ── build ────────────────────────────────────────────────────────────────────
+def trim(ground: np.ndarray, pixels: int) -> np.ndarray:
+    """`ground` without the `pixels` next to its no-data."""
+    void = np.isnan(ground)
+    for _ in range(pixels):
+        void[1:] |= void[:-1].copy()
+        void[:-1] |= void[1:].copy()
+        void[:, 1:] |= void[:, :-1].copy()
+        void[:, :-1] |= void[:, 1:].copy()
+    return np.where(void, np.nan, ground)
 
 
-def composite(order: list, vrts: dict, boxes: dict, bx: int, by: int, zmax: int):
+def composite(
+    order: list, vrts: dict, boxes: dict, surveys: dict, bx: int, by: int, zmax: int
+):
     """A z14 unit's ground (with margin), its slope, and which survey of
     `order` (1 up, 0 none) gave each pixel."""
     size, outer = sharpen.block_extent(bx, by, zmax)
@@ -410,6 +427,8 @@ def composite(order: list, vrts: dict, boxes: dict, bx: int, by: int, zmax: int)
         if not any(meets(box, unit) for box in boxes[key]):
             continue
         own = sharpen._warp(vrts[key], outer, wide, "bilinear")
+        cells = TRIM_CELLS * surveys[key]["res"] / float(np.mean(cell))
+        own = trim(own, round(cells))
         hole = np.isnan(ground)
         take = hole[inner, inner] & ~np.isnan(own[inner, inner])
         if take.any():
@@ -419,14 +438,15 @@ def composite(order: list, vrts: dict, boxes: dict, bx: int, by: int, zmax: int)
         if not np.isnan(ground).any():
             break
     closed = close_slivers(ground)
-    new = np.isnan(ground[inner, inner]) & ~np.isnan(closed[inner, inner])
-    if new.any():
-        slope[new] = close_slivers(slope)[new]
-        # The survey of a neighbour: ids are at least 1, and 0 is no survey.
+    valid = ~np.isnan(closed[inner, inner])
+    # Horn has no answer beside a trimmed edge.
+    slope = np.where(valid, close_slivers(slope), np.nan).astype(np.float32)
+    # A bridged pixel takes a neighbour's survey: ids are at least 1.
+    for _ in range(SLIVER_PX // 2 + 1):
         for axis in (0, 1):
-            for step in (1, -1, 2, -2):
-                near = np.roll(won, step, axis)
-                won[new & (won == 0)] = near[new & (won == 0)]
+            for step in (1, -1):
+                new = valid & (won == 0)
+                won[new] = np.roll(won, step, axis)[new]
     return closed, slope, won
 
 
@@ -502,7 +522,9 @@ def build_block(job: tuple) -> dict:
     for i in range(units * units):
         row, col = divmod(i, units)
         bx, by = x * units + col, y * units + row
-        ground, ground_slope, won = composite(order, vrts, boxes, bx, by, zmax)
+        ground, ground_slope, won = composite(
+            order, vrts, boxes, cat["surveys"], bx, by, zmax
+        )
         sharpen.cut_block((i, bx, by), ground, ground_slope)
         won15[row * side : (row + 1) * side, col * side : (col + 1) * side] = won[
             step // 2 :: step, step // 2 :: step
