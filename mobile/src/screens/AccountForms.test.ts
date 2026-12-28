@@ -61,6 +61,7 @@ describe("AccountForms", () => {
     );
     // Those two, and nowhere else: a third call is a rule of this client's own.
     expect(source.match(/clearPasswords\(\)/g)).toHaveLength(2);
+    expect(source.match(/set(Confirm)?Password\(/g)).toHaveLength(2);
   });
 
   // Mutation: console.error the password, or write it to a store.
