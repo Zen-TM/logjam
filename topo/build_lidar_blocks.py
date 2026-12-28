@@ -9,7 +9,7 @@ blocks, one z12 tile each, holding the three archives a sharpened area has
     build_lidar_blocks.py catalogue ZIP... --out CATALOGUE.json
     build_lidar_blocks.py build   --catalogue C --heights H --slope S --out DIR [--jobs 4] [--box w,s,e,n]
     build_lidar_blocks.py surveys --out DIR
-    build_lidar_blocks.py index   --out DIR
+    build_lidar_blocks.py index   --out DIR [--partial]
     build_lidar_blocks.py check   --catalogue C --heights H --out DIR [--box w,s,e,n]
 
 DIR is what is published as `master/lidar/v1/` (topo/README.md, "Public LiDAR
@@ -21,7 +21,8 @@ blocks"). H and S are the region's 5 m height and slope archives as built.
     DIR/check.json                 `check`'s figures; "ok" gates a publish
 
 `rev` names everything a block is made from, so a rerun skips what is built
-and a changed input gets a new path. A block is built in `<name>.tmp/` and
+and a changed input gets a new path; only the extraction month in the credit is
+left out, so that a later ZIP does not rebuild the state. A block is built in `<name>.tmp/` and
 renamed when whole, so a run may be killed at any moment and run again.
 
 Several surveys meet in a block: each unit takes, per pixel, the finest and
@@ -74,13 +75,13 @@ SURVEY_ZOOM = 12
 MARGIN_DEG = 0.0005
 # What a GDA94 grid is moved by (metres east, north) to lie on a GDA2020 one.
 DATUM_SHIFT = (0.48, 1.43)
-# The widest sliver between two surveys that is closed, in pixels at zmax: a
-# moved grid stops DATUM_SHIFT short of its unmoved neighbour.
 # A survey's grid ramps up to 8 m off the ground in its outermost two or three
 # cells (seen where two Blue Mountains deliveries abut), so this many are not
-# taken, and a gap this many pixels wide is bridged from the ground either side.
+# taken, and `composite` bridges the gap that leaves from the ground either side.
 TRIM_CELLS = 3
-SLIVER_PX = 12
+# The context a unit is composed with: more than sharpen's, so the data either
+# side of the widest gap, and the void that trims it, are in hand.
+CONTEXT_PX = 2 * sharpen.MARGIN_PX
 # Where no overlap tells, a survey flown before this month is numbered in
 # GDA94: every one that could be tested was (Blue Mountains, 34 surveys).
 GDA2020_FROM = "201701"
@@ -321,11 +322,14 @@ def plan(cat: dict, fill_id: list) -> dict:
             for n in names
         )
         zmax = 17 if fine else 16
-        offset = {n: cat["surveys"][cat["tiles"][n]["survey"]] for n in names}
+        surveys = {n: cat["surveys"][cat["tiles"][n]["survey"]] for n in names}
         made_of = [
             FORMAT,
             zmax,
-            sorted((n, cat["tiles"][n]["crc"], offset[n].get("offset")) for n in names),
+            sorted(
+                (n, cat["tiles"][n]["crc"], s.get("offset"), s["licence"])
+                for n, s in ((n, surveys[n]) for n in names)
+            ),
             fill_id,
         ]
         blocks[(x, y)] = {
@@ -379,8 +383,8 @@ def build_vrts(cat: dict, out: Path) -> dict:
     return paths
 
 
-def close_slivers(grid: np.ndarray) -> np.ndarray:
-    """`grid` with each NaN gap up to SLIVER_PX wide, in a row or a column,
+def close_slivers(grid: np.ndarray, width: int) -> np.ndarray:
+    """`grid` with each NaN gap up to `width` wide, in a row or a column,
     interpolated between the values either side of it."""
     out = grid.copy()
     for axis in (0, 1):
@@ -391,7 +395,7 @@ def close_slivers(grid: np.ndarray) -> np.ndarray:
         before = np.maximum.accumulate(np.where(known, row, -1), axis=0)
         after = np.minimum.accumulate(np.where(known, row, n)[::-1], axis=0)[::-1]
         gap = np.isnan(filled) & (before >= 0) & (after < n)
-        r, c = np.nonzero(gap & (after - before - 1 <= SLIVER_PX))
+        r, c = np.nonzero(gap & (after - before - 1 <= width))
         low, high = before[r, c], after[r, c]
         rise = (g[high, c] - g[low, c]) * (r - low) / (high - low)
         filled[r, c] = g[low, c] + rise
@@ -399,55 +403,71 @@ def close_slivers(grid: np.ndarray) -> np.ndarray:
 
 
 def trim(ground: np.ndarray, pixels: int) -> np.ndarray:
-    """`ground` without the `pixels` next to its no-data."""
+    """`ground` without what is within `pixels` steps along rows and columns of
+    its no-data: a diamond, so an edge at any angle loses `pixels` across."""
     void = np.isnan(ground)
     for _ in range(pixels):
-        void[1:] |= void[:-1].copy()
-        void[:-1] |= void[1:].copy()
-        void[:, 1:] |= void[:, :-1].copy()
-        void[:, :-1] |= void[:, 1:].copy()
+        grown = void.copy()
+        grown[1:] |= void[:-1]
+        grown[:-1] |= void[1:]
+        grown[:, 1:] |= void[:, :-1]
+        grown[:, :-1] |= void[:, 1:]
+        void = grown
     return np.where(void, np.nan, ground)
 
 
 def composite(
     order: list, vrts: dict, boxes: dict, surveys: dict, bx: int, by: int, zmax: int
 ):
-    """A z14 unit's ground (with margin), its slope, and which survey of
-    `order` (1 up, 0 none) gave each pixel."""
-    size, outer = sharpen.block_extent(bx, by, zmax)
-    m = sharpen.MARGIN_PX
-    wide = size + 2 * m
+    """A z14 unit's ground (with sharpen's margin), its slope, and which survey
+    of `order` (1 up, 0 none) gave each pixel."""
+    size, (west, south, east, north) = sharpen.block_extent(bx, by, zmax)
+    extra = CONTEXT_PX - sharpen.MARGIN_PX
+    grow = extra * (east - west) / (size + 2 * sharpen.MARGIN_PX)
+    outer = (west - grow, south - grow, east + grow, north + grow)
+    wide = size + 2 * CONTEXT_PX
     ground = np.full((wide, wide), np.nan, np.float32)
-    slope = np.full((size, size), np.nan, np.float32)
-    won = np.zeros((size, size), np.uint8)
-    inner, ring = slice(m, -m), slice(m - 1, -(m - 1))
-    cell = dem.pixel_size_m(by * size, size, zmax)
+    slope = np.full((wide - 2, wide - 2), np.nan, np.float32)
+    won = np.zeros((wide, wide), np.uint8)
+    cell = dem.pixel_size_m(by * size - CONTEXT_PX + 1, wide - 2, zmax)
+    metres = float(np.mean(cell))
     unit = tile_box(UNIT_ZOOM, bx, by, MARGIN_DEG)
+    widest = 0
     for i, key in enumerate(order, 1):
         if not any(meets(box, unit) for box in boxes[key]):
             continue
         own = sharpen._warp(vrts[key], outer, wide, "bilinear")
-        cells = TRIM_CELLS * surveys[key]["res"] / float(np.mean(cell))
-        own = trim(own, round(cells))
-        hole = np.isnan(ground)
-        take = hole[inner, inner] & ~np.isnan(own[inner, inner])
-        if take.any():
-            slope[take] = dem.horn_slope(own[ring, ring], cell)[take]
+        rim = round(TRIM_CELLS * surveys[key]["res"] / metres)
+        widest = max(widest, rim)
+        own = trim(own, rim)
+        take = np.isnan(ground) & ~np.isnan(own)
+        inside = take[1:-1, 1:-1]
+        if inside.any():
+            slope[inside] = dem.horn_slope(own, cell)[inside]
             won[take] = i
-        ground[hole] = own[hole]
+        ground[take] = own[take]
         if not np.isnan(ground).any():
             break
-    closed = close_slivers(ground)
-    valid = ~np.isnan(closed[inner, inner])
+    # Both rims of a join, a moved grid's shift, and a pixel of rounding each.
+    width = 2 * widest + math.ceil(math.hypot(*DATUM_SHIFT) / metres) + 2
+    closed = close_slivers(ground, width)
+    valid = ~np.isnan(closed)
     # Horn has no answer beside a trimmed edge.
-    slope = np.where(valid, close_slivers(slope), np.nan).astype(np.float32)
-    # A bridged pixel takes a neighbour's survey: ids are at least 1.
-    for _ in range(SLIVER_PX // 2 + 1):
+    slope = np.where(valid[1:-1, 1:-1], close_slivers(slope, width + 2), np.nan)
+    # A bridged pixel takes a neighbour's survey: ids are at least 1. The roll
+    # wraps, but only into context that is cut off below.
+    for _ in range(width // 2 + 1):
         for axis in (0, 1):
             for step in (1, -1):
                 new = valid & (won == 0)
                 won[new] = np.roll(won, step, axis)[new]
-    return closed, slope, won
+    crop = slice(extra, -extra)
+    inner = slice(CONTEXT_PX - 1, -(CONTEXT_PX - 1))
+    return (
+        closed[crop, crop],
+        slope[inner, inner].astype(np.float32),
+        won[CONTEXT_PX:-CONTEXT_PX, CONTEXT_PX:-CONTEXT_PX],
+    )
 
 
 def outlines(won: np.ndarray, bounds, order: list, surveys: dict) -> list:
@@ -678,10 +698,16 @@ def build_surveys(out: Path) -> Path:
     return target
 
 
-def build_index(out: Path, built: Optional[str] = None) -> dict:
-    """index.json of the built blocks (its shape is in topo/README.md; the clients'
-    parser is shared/src/lidarBlocks.ts)."""
+def build_index(out: Path, built: Optional[str] = None, partial=False) -> dict:
+    """index.json of the built blocks (its shape is in topo/README.md). Refuses
+    while a planned block is neither built nor empty, unless `partial`."""
     blocks = built_blocks(out)
+    planned = json.loads((out / "plan.json").read_text())
+    done = {block_name(b) for b in blocks}
+    missing = [n for n in planned if n not in done]
+    missing = [n for n in missing if not (out / f"{n}.empty").exists()]
+    if missing and not partial:
+        sys.exit(f"{len(missing)} of {len(planned)} planned blocks are not built")
     if not blocks:
         sys.exit("no built blocks")
     name = surveys_name(blocks)
@@ -738,6 +764,18 @@ class Source:
         self.to_native = lonlat_transform(
             sharpen.mercator_wkt(), self.ds.GetProjection()
         )
+
+    def deep(self, point, cells: int) -> bool:
+        """Whether there is data `cells` all round a web mercator point: ground
+        a block has, whatever was trimmed off the survey's rim."""
+        x, y, *_ = self.to_native.TransformPoint(*point)
+        i = int((x - self.gt[0]) / self.gt[1]) - cells
+        j = int((y - self.gt[3]) / self.gt[5]) - cells
+        side = 2 * cells + 1
+        ds = self.ds
+        if not (0 <= i <= ds.RasterXSize - side and 0 <= j <= ds.RasterYSize - side):
+            return False
+        return bool((ds.ReadAsArray(i, j, side, side) > -9998).all())
 
     def at(self, points):
         """For each point: "none", "edge" (partly no-data) or (height, slope)."""
@@ -802,8 +840,8 @@ def spread(values: list) -> Optional[dict]:
 
 
 def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> dict:
-    """Section 8's figures for one block: its tiles against each survey's own
-    grid and the 5 m fill, its completeness and its outlines."""
+    """One block's tiles against each survey's own grid and the 5 m fill: their
+    errors, its completeness, its holes and its outlines."""
     from shapely.geometry import Point, shape
     from shapely.ops import unary_union
 
@@ -852,7 +890,7 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
     lonlats = to_lonlat.TransformPoints(points)
 
     height_errors, gentle, slope_errors, edges, fill_errors = [], [], [], [], []
-    wrong_outline = outline_checked = 0
+    wrong_outline = outline_checked = holes = 0
     for i, (col, row) in enumerate(zip(cols.tolist(), rows.tolist())):
         winner = None
         for key in order:
@@ -860,19 +898,26 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
             if got != "none":
                 winner = key if got != "edge" else "edge"
                 break
-        if winner == "edge":
-            continue
         value = heights.pixel(zmax, col, row)
-        if winner is None:
-            want = fill.at(sharpen.ZMIN, *points[i])
-            if not math.isnan(want):
-                fill_errors.append(value - want)
+        filled = fill.at(sharpen.ZMIN, *points[i]) if winner in (None, "edge") else None
+        if winner in (None, "edge"):
+            if not math.isnan(filled):
+                holes += math.isnan(value)
+                if winner is None and not math.isnan(value):
+                    fill_errors.append(value - filled)
             continue
         want, want_slope = seen[winner][i]
+        slope = slopes.pixel(zmax, col, row)
+        if math.isnan(value) or math.isnan(slope):
+            # A trimmed rim with no fill behind it (the coast) is no hole.
+            holes += sources[winner].deep(points[i], TRIM_CELLS + 1) or not math.isnan(
+                fill.at(sharpen.ZMIN, *points[i])
+            )
+            continue
         height_errors.append(value - want)
         if want_slope < 30:
             gentle.append(value - want)
-        slope_errors.append(slopes.pixel(zmax, col, row) - want_slope)
+        slope_errors.append(slope - want_slope)
         # Within 3 px of a source tile's edge.
         res = surveys[winner]["res"]
         nx, ny = sources[winner].to_native.TransformPoint(*points[i])[:2]
@@ -893,6 +938,7 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
         "tile_edges": spread(edges),
         "fill": spread(fill_errors),
         "outlines": {"n": outline_checked, "wrong": int(wrong_outline)},
+        "holes": int(holes),
     }
     g, s, f = figures["height_gentle"], figures["slope"], figures["fill"]
     if g and (
@@ -907,15 +953,19 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
         problems.append("fill")
     if wrong_outline:
         problems.append("outlines")
+    if holes:
+        problems.append("holes")
     return figures | {"problems": problems}
 
 
 def edge_steps(blocks: list, out: Path) -> dict:
     """Across each edge two built blocks of one zoom share: the step between
-    the facing pixels against the p99 step between neighbours inside."""
+    the facing pixels against the p99 step between neighbours inside, and how
+    many edges have ground on one side only at more than 1 % of samples (a
+    coast may cross one here and there)."""
     at = {(b["x"], b["y"]): b for b in blocks}
     worst = 0.0
-    edges = 0
+    edges = one_sided = 0
     for (x, y), a in at.items():
         for other, axis in (((x + 1, y), 1), ((x, y + 1), 0)):
             b = at.get(other)
@@ -939,11 +989,17 @@ def edge_steps(blocks: list, out: Path) -> dict:
                     w = right.pixel(zmax, col, edge)
                 across.append(abs(w - v[1]))
                 inside.append(abs(v[1] - v[0]))
-            limit = float(np.percentile(inside, 99))
-            ratio = float(np.percentile(across, 99)) / max(limit, 0.1)
-            worst = max(worst, ratio)
+            across, inside = np.array(across), np.array(inside)
+            lone = np.isnan(across) & ~np.isnan(inside)
+            one_sided += lone.sum() > len(across) / 100
+            across = across[np.isfinite(across)]
+            inside = inside[np.isfinite(inside)]
+            if across.size and inside.size:
+                limit = float(np.percentile(inside, 99))
+                worst = max(worst, float(np.percentile(across, 99)) / max(limit, 0.1))
             edges += 1
-    return {"edges": edges, "worst_p99_ratio": round(worst, 2)}
+    ratio = round(worst, 2)
+    return {"edges": edges, "worst_p99_ratio": ratio, "one_sided": int(one_sided)}
 
 
 def fit_offset(new: np.ndarray, old: np.ndarray, cell_m: float) -> Optional[tuple]:
@@ -1045,6 +1101,7 @@ def check(cat: dict, heights: str, out: Path, box=None, jobs: int = 1) -> dict:
         and not any(r["problems"] for r in results.values())
         and not offset
         and edges["worst_p99_ratio"] <= 1.5
+        and not edges["one_sided"]
     )
     report = {
         "ok": ok,
@@ -1075,6 +1132,8 @@ def main() -> None:
             p.add_argument("--jobs", type=int, default=4)
         if command == "build":
             p.add_argument("--slope", required=True, help="the 5 m slope")
+        if command == "index":
+            p.add_argument("--partial", action="store_true", help="leave unbuilt out")
     args = parser.parse_args()
     if args.command == "catalogue":
         found = catalogue(args.zips)
@@ -1098,7 +1157,8 @@ def main() -> None:
         if args.command == "surveys":
             print(build_surveys(args.out).name)
         else:
-            print(f"{len(build_index(args.out)['blocks'])} blocks indexed")
+            index = build_index(args.out, partial=args.partial)
+            print(f"{len(index['blocks'])} blocks indexed")
         return
     cat = json.loads(args.catalogue.read_text())
     if args.command == "build":

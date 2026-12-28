@@ -54,7 +54,7 @@ def cat_of(*tiles):
     }
 
 
-# Mutations: leave the tile list or the CRC out of `made_of` in `plan` (a
+# Mutations: leave the tile list, the CRC or the licence out of `made_of` in `plan` (a
 # changed input keeps its old path, which is served as immutable), hash every
 # tile of the catalogue (one new tile rebuilds the state), or sort surveys by
 # date before cell size in `survey_order`.
@@ -74,6 +74,9 @@ class TestPlan(unittest.TestCase):
         away = dem.lonlat_to_tile(151.51, -31.99, 12)
         self.assertNotEqual(before[near], after[near])
         self.assertEqual(before[away], after[away])
+        relicensed = cat_of(self.here, self.far)
+        relicensed["surveys"]["A"]["licence"] = "cc-by-3-au"
+        self.assertNotEqual(before[near], lb.plan(relicensed, [1])[near]["rev"])
         repacked = self.here[:-1] + (9,)
         self.assertNotEqual(before[near], self.revs(repacked, self.far)[near])
         filled = lb.plan(cat_of(self.here, self.far), [2])
@@ -140,11 +143,36 @@ class TestDatum(unittest.TestCase):
 class TestSlivers(unittest.TestCase):
     def test_only_narrow_gaps_are_closed(self):
         nan = np.nan
-        wide = [nan] * (lb.SLIVER_PX + 1)
+        wide = [nan] * 13
         row = np.array([[1, nan, 3, nan, nan, 6, *wide, 10, nan]])
         np.testing.assert_allclose(
-            lb.close_slivers(row), [[1, 2, 3, 4, 5, 6, *wide, 10, nan]]
+            lb.close_slivers(row, 12), [[1, 2, 3, 4, 5, 6, *wide, 10, nan]]
         )
+
+
+# Mutation: take ids from `np.roll` on the unit alone: it wraps, and the west
+# edge is credited to the survey on the east one, 2 km off.
+class TestBridgedSurvey(unittest.TestCase):
+    def test_a_bridged_pixel_takes_a_neighbours_survey(self):
+        def warp(path, bounds, wide, resampling):
+            grid = np.full((wide, wide), np.nan, np.float32)
+            m = (wide - 2048) // 2
+            columns = {
+                "a": slice(0, m),  # the margin west of the unit only
+                "b": slice(m + 2, m + 100),
+                "c": slice(wide - m - 8, wide),
+            }[path]
+            grid[:, columns] = 100
+            return grid
+
+        keys = ["a", "b", "c"]
+        boxes = {k: [(-180, -90, 180, 90)] for k in keys}
+        with mock.patch.object(sharpen, "_warp", warp):
+            _, _, won = lb.composite(
+                keys, dict(zip(keys, keys)), boxes, {k: {"res": 1} for k in keys},
+                *(15000, 9800, 17),
+            )  # fmt: skip
+        self.assertEqual(int(won[1000, 0]), 1)
 
 
 # Mutation: default a licence in `parse_metadata` when the page names none, or
@@ -164,9 +192,9 @@ class TestMetadata(unittest.TestCase):
         self.assertNotIn("licence", lb.parse_metadata("<p>no terms</p>"))
 
 
-# The shape shared/src/lidarBlocks.ts parses (its fixture is
-# shared/src/__fixtures__/lidar-index.json). Mutations: add, drop or rename a
-# key in `build_index`, or list a block that is not in plan.json or lacks a file.
+# The shape the clients parse (topo/README.md). Mutations: add, drop or rename a
+# key in `build_index`, list a block that is not in plan.json or lacks a file, or
+# index without `partial` while a planned block is neither built nor empty.
 class TestIndex(unittest.TestCase):
     def block(self, out, x, rev, files, planned):
         info = {
@@ -199,7 +227,9 @@ class TestIndex(unittest.TestCase):
             (out / "plan.json").write_text(json.dumps(self.plan))
             surveys = lb.surveys_name([whole])
             (out / surveys).touch()
-            index = lb.build_index(out, built="2026-12-30T04:00:00Z")
+            with self.assertRaisesRegex(SystemExit, "1 of 2 planned"):
+                lb.build_index(out)
+            index = lb.build_index(out, built="2026-12-30T04:00:00Z", partial=True)
             self.assertEqual(index, json.loads((out / "index.json").read_text()))
         self.assertEqual(
             index,
@@ -224,8 +254,7 @@ class TestIndex(unittest.TestCase):
         )
 
 
-# Mutation: drop the `+ gn * solved[1]` term's sign in `fit_offset`, or fit the
-# height step alone.
+# Mutation: take `gn = gy` in `fit_offset` (north is up the rows).
 class TestFitOffset(unittest.TestCase):
     def test_recovers_a_shift(self):
         def surface(e, n):
@@ -404,6 +433,16 @@ class TestRealOrder(Real):
             for f in json.loads((folder / "surveys.geojson").read_text())["features"]
         }
         self.assertEqual(names, {"Fine", "Newer", "Older"})
+        # "Older" reaches 0.4 but only won east of "Newer", from 0.6.
+        older = next(
+            f["geometry"]
+            for f in json.loads((folder / "surveys.geojson").read_text())["features"]
+            if f["properties"]["name"] == "Older"
+        )
+        from shapely.geometry import shape
+
+        west = shape(older).bounds[0]
+        self.assertGreater(west, math.degrees((WEST + 0.55 * WIDE) / 6378137))
         report = lb.check(
             lb.catalogue([self.dir / "DATA_1.zip"]), self.fill[0], self.out
         )
@@ -411,7 +450,9 @@ class TestRealOrder(Real):
             [r["problems"] for r in report["blocks"].values()], [[]], report
         )
         lb.build_surveys(self.out)
-        self.assertEqual(len(lb.build_index(self.out)["blocks"]), 1)
+        # The neighbours the tiles reach were left out by the box.
+        index = lb.build_index(self.out, partial=True)
+        self.assertEqual(len(index["blocks"]), 1)
 
 
 # Mutation: pass `cut_block` no `ground_slope`, so Horn runs over the composite
@@ -488,6 +529,87 @@ class TestRealBadRim(Real):
         self.assertAlmostEqual(float(heights.min()), 100, delta=0.1)
 
 
+# Two 2 m surveys that meet in a z17 block: 6 px of each is trimmed there.
+# Mutations: close a fixed 12 px, or trim by a square (a diagonal edge then
+# loses twice as much along a row).
+class TestRealWideJoins(Real):
+    def meet(self, side, offset):
+        """Two surveys over the block, "Old" where `side(east, north)` < 0 and
+        "New" elsewhere, "Old" moved by `offset`."""
+        east, north = mercator_to(28356, [(WEST + WIDE / 2, (SOUTH + NORTH) / 2)])[0][
+            :2
+        ]
+
+        def half(sign):
+            def value(x, y):
+                at = np.array(mercator_to(28356, np.c_[x, y].tolist()))
+                s = side(at[:, 0] - east, at[:, 1] - north)
+                return np.where((s < 0) == sign, 100, -9999).astype(np.float32)
+
+            return value
+
+        cat = lb.catalogue(
+            [
+                make_zip(
+                    self.dir,
+                    [
+                        ("Old", "201501", 56, 2, -0.1, 1.1, half(True)),
+                        ("New", "202107", 56, 2, -0.1, 1.1, half(False)),
+                        # Makes the block z17.
+                        ("Fine", "202107", 56, 1, -0.1, 0.05, flat(100)),
+                    ],
+                )
+            ]
+        )
+        next(s for s in cat["surveys"].values() if s["name"] == "Old")["offset"] = (
+            offset
+        )
+        fill = make_fill(self.dir)
+        box = lb.tile_box(14, BX, BY, -0.001)
+        self.assertEqual(lb.build(cat, *fill, self.out, 1, box=box), 0)
+        heights = self.layer("heights")[40:-40, 200:-40]
+        self.assertAlmostEqual(float(heights.min()), 100, delta=0.1)
+
+    def test_a_moved_join_is_bridged(self):
+        self.meet(lambda e, n: e, [-1.5, 0])
+
+    def test_a_diagonal_join_is_bridged(self):
+        self.meet(lambda e, n: e - n, [-1.0, 1.0])
+
+
+# Mutations: leave a NaN out of the figures without counting it in `holes`, or
+# let `edge_steps` take `max` over a NaN ratio.
+class TestRealHoles(Real):
+    def test_check_fails_a_block_with_holes(self):
+        cat = self.build([("A", "201804", 56, 1, -0.1, 1.1, flat(50))])
+        pixel = lb.Tiles.pixel
+
+        def holed(tiles, z, col, row):
+            return np.nan if z == 17 and col % 2 else pixel(tiles, z, col, row)
+
+        with mock.patch.object(lb.Tiles, "pixel", holed):
+            report = lb.check(cat, self.fill[0], self.out)
+        self.assertFalse(report["ok"])
+        self.assertIn("holes", next(iter(report["blocks"].values()))["problems"])
+
+
+class TestEdgeSteps(unittest.TestCase):
+    def test_a_hole_on_one_side_of_an_edge_is_counted(self):
+        class Holed:
+            def __init__(self, path):
+                self.holed = "1-0-b" in str(path)
+
+            def pixel(self, z, col, row):
+                return np.nan if self.holed else 100.0
+
+        blocks = [
+            {"x": x, "y": 0, "rev": r, "zmax": 16} for x, r in ((0, "a"), (1, "b"))
+        ]
+        with mock.patch.object(lb, "Tiles", Holed):
+            got = lb.edge_steps(blocks, Path("."))
+        self.assertEqual(got["one_sided"], 1)
+
+
 def plane(x, y):
     return (100 + 0.2 * (x - WEST) + 0.1 * (y - SOUTH)).astype(np.float32)
 
@@ -499,8 +621,8 @@ class TestRealEdges(Real):
     def test_zones_and_neighbouring_blocks_meet(self):
         cat = self.build(
             [
-                ("West", "201804", 55, 1, -0.1, 0.55, plane),
-                ("East", "201804", 56, 1, 0.45, 1.25, plane),
+                ("Both", "201804", 55, 1, -0.1, 0.55, plane),
+                ("Both", "201804", 56, 1, 0.45, 1.25, plane),
             ],
             box=False,
         )

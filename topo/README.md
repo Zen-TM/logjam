@@ -562,8 +562,9 @@ simulated build); the worker reads them from `as-built/` in the topo bucket
 public LiDAR heights every signed-in user reads: one block per z12 map tile
 (about 8 km square), each with the `heights`, `slope` and `contours` archives a
 sharpened area has, filled with the 5 m heights where the LiDAR stops. It needs
-the 5 m height and slope archives of the ground it covers, as built (the two
-sections above). It is run by hand, in the worker image with `topo/` mounted
+the 5 m height and slope archives of the ground it covers, as built (["Building
+the NSW 5 m DEM archive"](#building-the-nsw-5-m-dem-archive) and its slope
+archive). It is run by hand, in the worker image with `topo/` mounted
 over `/app`. With the ZIPs and the 5 m archives under one directory:
 
 ```bash
@@ -584,6 +585,10 @@ lidar check --catalogue /w/catalogue.json --heights /w/nsw-5m.pmtiles --out /w/l
 lidar surveys --out /w/lidar/v1
 lidar index --out /w/lidar/v1
 ```
+
+`index` refuses while a planned block is not built, so a build that was stopped
+or partly failed is not published with holes in it; `--partial` indexes what
+there is, as after a `--box` build.
 
 **Stopping and resuming.** `build` may be stopped at any moment: run it with
 `docker run -d --name lidar-build ...` for a long one, stop it with
@@ -620,8 +625,14 @@ last.
 B=s3://logjam-topo-jobs/master/lidar/v1
 IMM="public, max-age=31536000, immutable"
 
-# 0. The check passed for this set
-python3 -c "import json;assert json.load(open('lidar/v1/check.json'))['ok']"
+# 0. The check passed, and it checked every block the index names
+python3 - <<'PY'
+import json
+c = json.load(open("lidar/v1/check.json"))
+i = json.load(open("lidar/v1/index.json"))
+assert c["ok"]
+assert all(f"{b['x']}-{b['y']}-{b['rev']}" in c["blocks"] for b in i["blocks"])
+PY
 
 # 1. Archives first. Look at the dry run, then run it again without --dryrun.
 aws s3 sync lidar/v1 $B --exclude '*' --include '*.pmtiles' --exclude '*.tmp/*' \

@@ -186,6 +186,7 @@ self_test() {
   check "topo_e2e: worker source"                         topo_e2e true  0 'topo/pipeline.py'
   check "topo_e2e: worker image Dockerfile"               topo_e2e true  0 'topo/Dockerfile'
   check "topo_e2e: its stub and checks"                   topo_e2e true  0 'topo/tests/e2e/check.py'
+  check "topo_e2e: the LiDAR block builder"               topo_e2e true  0 'topo/build_lidar_blocks.py'
   check "topo_e2e: the sample manifest"                   topo_e2e true  0 'scripts/sample-data.sha256'
   check "topo_e2e: the task definition"                   topo_e2e true  0 'infra/terraform/envs/prod/ecs.tf'
   check "topo_e2e: the settings it sends"                 topo_e2e true  0 'shared/src/topoSettings.ts'
