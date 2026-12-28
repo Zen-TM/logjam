@@ -426,7 +426,7 @@ class TestRealCatalogue(Real):
         tiles = [("A", "201804", 56, 2, 0.0, 0.2, flat(1))]
         cat = lb.catalogue([make_zip(self.dir, tiles, licence="9.9")])
         self.assertEqual(cat["tiles"], {})
-        self.assertEqual(cat["refused"], ["A 201804 2m 28356"])
+        self.assertEqual(cat["refused"], ["A 201804 2m GDA94 z56"])
 
 
 if __name__ == "__main__":

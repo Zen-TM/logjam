@@ -153,8 +153,11 @@ def catalogue(zips: list) -> dict:
                     [(x, y) for x in xs for y in ys]
                 )
                 lons, lats = [c[0] for c in corners], [c[1] for c in corners]
-                code = sharpen.pipeline.osr.SpatialReference(wkt).GetAuthorityCode(None)
-                key = f"{match[1]} {match[2]} {match[4]}m {code}"
+                # One VRT takes one CRS. Not the EPSG code: the older tiles
+                # carry an unnamed one with none.
+                srs = sharpen.pipeline.osr.SpatialReference(wkt)
+                datum, zone = srs.GetAttrValue("GEOGCS"), abs(srs.GetUTMZone())
+                key = f"{match[1]} {match[2]} {match[4]}m {datum} z{zone}"
                 tiles[name] = {
                     "path": source,
                     "zip": path.name,
