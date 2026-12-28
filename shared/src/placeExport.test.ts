@@ -74,8 +74,6 @@ describe("buildPlaceExport", () => {
   });
 });
 
-// Mutation: write the grade as `Grade:` (a user field labelled "Grade" would
-// then collide), stop skipping the three keys, or drop the partial case.
 // Mutation that turns it red: drop a format's points.
 describe("a place's points in an export", () => {
   const withPoints = {
@@ -100,6 +98,8 @@ describe("a place's points in an export", () => {
   });
 });
 
+// Mutation: write the grade as `Grade:` (a user field labelled "Grade" would
+// then collide), stop skipping the three keys, or drop the partial case.
 describe.each([["gpx"], ["kml"]] as const)("%s description", (format) => {
   it.each([
     [{ v_grade: 3, a_grade: 4, commitment: 3 }, "Canyon grade: v3a4III"],

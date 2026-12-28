@@ -10,6 +10,8 @@ const id = (i: number) =>
   `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
 const point = { id: id(1), name: "Abseil 1", latitude: -33.5, longitude: 150 };
 
+// Mutation that turns it red: drop the trim, an input check or the length cap
+// from parsePlacePoints, or raise PLACE_POINT_NOTE_MAX.
 describe("parsePlacePoints", () => {
   it("trims, rounds and drops an empty note", () => {
     expect(

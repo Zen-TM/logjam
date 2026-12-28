@@ -9,7 +9,7 @@
 People mark the abseils, exits and water drops in a canyon. Each had to be a
 place of its own, so "Abseil 1" to "Abseil 8" filled the Places list and the
 map. Linking places together (`PlaceLink`,
-[0019](0019-a-place-link-grants-no-visibility.md)) did not help: a link doesn't
+[0019](0019-place-links-grant-no-visibility.md)) did not help: a link doesn't
 say whether the other end is the carpark, the exit or the canyon next door.
 
 ## Decision
@@ -37,7 +37,9 @@ say whether the other end is the carpark, the exit or the canyon next door.
   point can't be shared between two places, searched for or counted. A friend
   the place is shared with sees every point, so the share wording names them
   (`sharePromise`, `shared/src/contracts/share.ts`), and anything secret has to
-  be a separate, unshared place.
+  be a separate, unshared place. A place export doesn't import back with its
+  points: GeoJSON's `points` property is ignored, GPX and KML points come back
+  as waypoints, and the CSV (the import template) has no points.
 - **Neutral:** the list is capped (`MAX_PLACE_POINTS`) to fit one sync push
   operation.
 

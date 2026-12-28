@@ -76,8 +76,8 @@ export type DeltaEntityKey = (typeof DELTA_ENTITY_ORDER)[number];
  * Per-page row cap for routes specifically, well under
  * SYNC_DELTA_DEFAULT_LIMIT. A route carries its whole geometry inline (up to
  * MAX_ROUTE_POINTS ≈ 20 KB), so the default 500-row budget would build a
- * ~10 MB page. Every other delta entity is a fixed-size row and keeps the
- * default.
+ * ~10 MB page. Every other delta entity keeps the default: a place's points can
+ * make its row as large, but few places carry many.
  */
 export const SYNC_DELTA_ROUTE_LIMIT = 50;
 

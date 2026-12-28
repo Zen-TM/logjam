@@ -81,7 +81,8 @@ export function validatePlaceTextFields(payload: {
   if (points !== undefined) {
     const parsed = parsePlacePoints(points);
     if ("error" in parsed)
-      // Both clients run the same check before they send.
+      // No client sends points yet; a screen that does runs `parsePlacePoints`
+      // first, so only a broken request gets here.
       return parsed.tooMany
         ? new AppError(
             413,

@@ -137,6 +137,8 @@ describe("writing a place's points", () => {
     expect((await deltaPlace(ALICE_SUB, id))?.points).toEqual(points);
   });
 
+  // Mutation that turns it red: drop the points check from
+  // validatePlaceTextFields.
   it("refuses a bad list on both paths", async () => {
     const id = await createPlace();
     const tooMany = Array.from({ length: 51 }, () => point());
