@@ -36,7 +36,6 @@ Logs still name blocks by count, not by path.
 """
 
 import argparse
-import contextlib
 import functools
 import hashlib
 import html
@@ -45,7 +44,6 @@ import math
 import os
 import re
 import shutil
-import sqlite3
 import sys
 import time
 import zipfile
@@ -125,7 +123,7 @@ def catalogue(zips: list) -> dict:
     """Every 1 m and 2 m DEM tile of the ZIPs, once, and what each survey's
     metadata says. A survey with no readable licence or capture date is left
     out and named. The same tile name with other bytes stops the run."""
-    tiles, surveys, pages, months, unread = {}, {}, {}, set(), 0
+    tiles, surveys, months, unread = {}, {}, set(), 0
     for path in (Path(z).resolve() for z in zips):
         month = sharpen.extraction_month(str(path))
         if month:
@@ -277,8 +275,8 @@ def build_vrts(cat: dict, out: Path) -> dict:
     for i, key in enumerate(sorted(cat["surveys"])):
         sources = [t["path"] for t in cat["tiles"].values() if t["survey"] == key]
         path = str(folder / f"{i}.vrt")
-        vrt = gdal().BuildVRT(path, sources, srcNodata=-9999, VRTNodata=-9999)
-        vrt = None  # written on close
+        # Unreferenced, so written and closed before it is read back.
+        gdal().BuildVRT(path, sources, srcNodata=-9999, VRTNodata=-9999)
         listed = Path(path).read_text().count("<SourceFilename")
         # BuildVRT drops a source it can't take with only a warning.
         if listed != len(sources):
