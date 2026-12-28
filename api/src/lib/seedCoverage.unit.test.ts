@@ -36,7 +36,6 @@ const WRITTEN_NESTED: Record<string, RegExp> = {
 
 /** Deliberately empty, with the reason. */
 const NOT_SEEDED: Record<string, string> = {
-  PlaceLink: "linked places, which were removed: the table is to be dropped",
   ImportSnapshot:
     "written only by an import that merges into an existing row; the seed makes no import batch",
   EgressLogCursor:

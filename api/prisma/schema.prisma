@@ -47,7 +47,6 @@ model User {
   tripLogs                TripLog[]
   topoTemplates           TopoTemplate[]
   deviceTokens            DeviceToken[]
-  placeLinks              PlaceLink[]
   routes                  Route[]             @relation("RouteOwner")
   syncTombstones          SyncTombstone[]
   directSharesSent        Share[]             @relation("directSharedBy")
@@ -259,8 +258,6 @@ model Place {
   plan             TripPlan?        @relation(fields: [planId], references: [id], onDelete: Cascade)
   addedBy          User?            @relation("PlaceAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
   tripLogLinks     TripLogPlace[]
-  linksA           PlaceLink[]      @relation("PlaceLinkA")
-  linksB           PlaceLink[]      @relation("PlaceLinkB")
   routes           Route[]
   importSnapshots  ImportSnapshot[]
 
@@ -698,38 +695,6 @@ model TopoTemplate {
 
   @@index([userId])
   @@map("topo_templates")
-}
-
-/// Linked places, which nothing reads or writes. The table outlives the code by
-/// one release, so the image still serving through that deploy can read it
-/// (ADR 0003); the next migration drops it, and this model and its relations.
-model PlaceLink {
-  /// Its own id: create and delete are sync ops, and a tombstone needs one.
-  id        String   @id @default(uuid())
-  /// REQUIRED, for three reasons: SyncTombstone.userId needs it on a delete;
-  /// the visibility filter would otherwise need a two-hop join through
-  /// `places` on every delta page; and without it nothing stops an offline
-  /// client minting a link naming a place id it does not own.
-  ownerId   String   @map("owner_id")
-  /// Lexicographically LOWER id. Canonical ordering is what makes "stored
-  /// once" enforceable by the unique index rather than by convention.
-  aPlaceId  String   @map("a_place_id")
-  bPlaceId  String   @map("b_place_id")
-  /// REQUIRED: every delta entity is paged by keyset on a timestamp
-  /// (keysetWhere("updatedAt", ...)). A link with no timestamp cannot be a
-  /// delta entity at all.
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  owner  User  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  aPlace Place @relation("PlaceLinkA", fields: [aPlaceId], references: [id], onDelete: Cascade)
-  bPlace Place @relation("PlaceLinkB", fields: [bPlaceId], references: [id], onDelete: Cascade)
-
-  @@unique([ownerId, aPlaceId, bPlaceId])
-  @@index([ownerId, updatedAt])
-  @@index([aPlaceId])
-  @@index([bPlaceId])
-  @@map("place_links")
 }
 
 // User-authored routes: the line the user drew, imported, or derived from a
