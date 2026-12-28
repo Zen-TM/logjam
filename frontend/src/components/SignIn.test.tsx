@@ -333,8 +333,8 @@ describe("SignIn, after a password reset", () => {
     expect(screen.getByLabelText<HTMLInputElement>(/^Email/).value).toBe(EMAIL);
   });
 
-  // Mutation: delete the `key`s on the forms, and "Confirm new password" becomes
-  // the Email box, which a password manager may still take for a password's.
+  // Mutation: delete the `key`s on the forms, and "New password" becomes the
+  // Email box, which a password manager may still take for a password's.
   it("gives each screen its own inputs", async () => {
     await resetAfterWrongPassword();
     const before = [...document.querySelectorAll("input")];
