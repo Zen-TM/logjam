@@ -76,6 +76,9 @@ DATUM_SHIFT = (0.48, 1.43)
 # The widest sliver between two surveys that is closed, in pixels at zmax: a
 # moved grid stops DATUM_SHIFT short of its unmoved neighbour.
 SLIVER_PX = 2
+# Where no overlap tells, a survey flown before this month is numbered in
+# GDA94: every one that could be tested was (Blue Mountains, 34 surveys).
+GDA2020_FROM = "201701"
 
 # <name><YYYYMM>-LID<category>-AHD_<easting km><northing km>_<zone>_..._<res>m.tif
 TILE_NAME = re.compile(r"([^/]+?)(\d{6})-LID\d-AHD_\d+_(\d\d)_\w*?_(\d+)m\.tif$")
@@ -195,12 +198,12 @@ def catalogue(zips: list) -> dict:
     }
 
 
-def datum_offsets(pairs: list) -> dict:
-    """{survey: (east, north)} for the surveys numbered in GDA94, from
-    `survey_pairs`' offsets. A pair says its two are alike or DATUM_SHIFT
-    apart, so a group of overlapping surveys that holds both fixes which is
-    which; one that holds only one is left where it is. The pairs with the
-    most windows are believed first."""
+def datum_offsets(pairs: list, surveys: dict) -> dict:
+    """{survey: (east, north)} for the surveys numbered in GDA94. A pair of
+    `survey_pairs` says its two are alike or DATUM_SHIFT apart, so a group of
+    overlapping surveys that holds both fixes which is which; the pairs with
+    the most windows are believed first. A group that shows no step (or a
+    survey alone) is GDA94 when it holds one flown before GDA2020_FROM."""
     shift = np.array(DATUM_SHIFT)
     edges = []
     for p in pairs:
@@ -210,7 +213,7 @@ def datum_offsets(pairs: list) -> dict:
         edges.append((p["windows"], p["a"], p["b"], max(-1, min(1, round(apart)))))
     edges.sort(key=lambda e: (-e[0], e[1], e[2]))
     # survey -> (its group, its frame relative to the others in it)
-    group = {k: [k] for _, a, b, _ in edges for k in (a, b)}
+    group = {k: [k] for k in surveys}
     frame = dict.fromkeys(group, 0)
     for _, a, b, apart in edges:
         if group[a] is group[b]:
@@ -224,7 +227,11 @@ def datum_offsets(pairs: list) -> dict:
     found = {}
     for key, members in group.items():
         frames = [frame[k] for k in members]
-        if max(frames) > min(frames) and frame[key] == min(frames):
+        if max(frames) > min(frames):
+            old = frame[key] == min(frames)
+        else:
+            old = any(surveys[k]["captured"] < GDA2020_FROM for k in members)
+        if old:
             found[key] = DATUM_SHIFT
     return found
 
@@ -235,7 +242,7 @@ def apply_datum(cat: dict, work: Path) -> list:
     for survey in cat["surveys"].values():
         survey.pop("offset", None)
     pairs = survey_pairs(cat, build_vrts(cat, work), windows=8)
-    for key, offset in datum_offsets(pairs).items():
+    for key, offset in datum_offsets(pairs, cat["surveys"]).items():
         cat["surveys"][key]["offset"] = list(offset)
     return pairs
 

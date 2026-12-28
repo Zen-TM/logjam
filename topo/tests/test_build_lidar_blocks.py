@@ -97,9 +97,9 @@ class TestPlan(unittest.TestCase):
         )
 
 
-# Mutations: move the survey the fit says is ahead (flip `apart`'s sign), move
-# a group that shows no step, or let a one-window pair outrank an eight-window
-# one (drop the sort).
+# Mutations: move the survey the fit says is ahead (flip `apart`'s sign), let a
+# one-window pair outrank an eight-window one (drop the sort), or ignore the
+# capture month where nothing shows a step.
 class TestDatum(unittest.TestCase):
     def pair(self, a, b, north, windows=8):
         return {
@@ -110,19 +110,30 @@ class TestDatum(unittest.TestCase):
             "windows": windows,
         }
 
-    def test_only_the_older_frame_moves(self):
-        got = lb.datum_offsets(
-            [
-                self.pair("new", "old", 1.43),
-                self.pair("older", "new", -1.4),
-                self.pair("new", "also_new", 0.2),
-                self.pair("also_new", "old", 0.0, windows=1),  # outvoted
-                self.pair("lone", "friend", 0.3),
-                {"a": "lone", "b": "new", "step_m": 0.1},  # nothing to fit
-            ]
+    def offsets(self, captured, *pairs):
+        surveys = {k: {"captured": v} for k, v in captured.items()}
+        got = lb.datum_offsets(list(pairs), surveys)
+        self.assertTrue(all(v == lb.DATUM_SHIFT for v in got.values()))
+        return sorted(got)
+
+    def test_a_step_says_which_is_older_whatever_the_dates(self):
+        got = self.offsets(
+            {"new": "201904", "late": "201907", "mid": "201705", "too": "201804"},
+            self.pair("new", "late", 1.43),
+            self.pair("mid", "new", -1.4),
+            self.pair("new", "too", 0.2),
+            self.pair("too", "late", 0.0, windows=1),  # outvoted
         )
-        self.assertEqual(sorted(got), ["old", "older"])
-        self.assertEqual(got["old"], lb.DATUM_SHIFT)
+        self.assertEqual(got, ["late", "mid"])
+
+    def test_with_no_step_the_capture_month_decides(self):
+        got = self.offsets(
+            {"a": "201510", "b": "201704", "c": "201804", "d": "201901", "e": "201108"},
+            self.pair("a", "b", 0.1),
+            self.pair("c", "d", 0.3),
+            {"a": "e", "b": "c", "step_m": 0.1},  # nothing to fit
+        )
+        self.assertEqual(got, ["a", "b", "e"])
 
 
 # Mutation: close a gap of any width (the 5 m fill would be drawn over).
