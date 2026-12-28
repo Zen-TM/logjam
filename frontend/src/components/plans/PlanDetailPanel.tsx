@@ -70,6 +70,7 @@ import {
   Row,
   StatusPill,
   useEscape,
+  SelectionHint,
 } from "../../ui";
 import { useToast } from "../feedback/ToastProvider";
 import { messageFromError } from "../../errors/messageFromError";
@@ -884,6 +885,8 @@ export default function PlanDetailPanel({
           (key) => <Fragment key={key}>{sections[key]}</Fragment>,
         )
       )}
+
+      {selecting && <SelectionHint />}
 
       {pickingTripPlaces && (
         <PlanTripLogPlacesDialog

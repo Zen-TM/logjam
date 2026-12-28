@@ -67,6 +67,7 @@ import {
   SearchField,
   SectionHeader,
   SelectionBar,
+  SelectionHint,
   SelectionVerb,
   TileCheckbox,
   type MenuEntry,
@@ -768,6 +769,7 @@ function TripLogsPanel({
           {contractSectionKeys(TRIPS_LIST, "web").map((key) => (
             <Fragment key={key}>{sections[key]}</Fragment>
           ))}
+          {selecting && <SelectionHint />}
           {!isNarrow && sheet}
         </>
       )}

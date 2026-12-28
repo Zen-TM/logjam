@@ -4,6 +4,7 @@ import {
   useId,
   type CSSProperties,
   type HTMLAttributes,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { avatarInitials, friendAvatarHue, t } from "@logjam/shared";
@@ -219,7 +220,8 @@ export function Row({
    *  INSIDE the card, under the text. Below the card they read as a caption
    *  for the next row down. */
   footer?: ReactNode;
-  onOpen?: () => void;
+  /** Told the click, for a row whose press ticks it (Shift takes a range). */
+  onOpen?: (event: MouseEvent<HTMLButtonElement>) => void;
   /**
    * A press on the card, anywhere but a control inside it (a ?, a >, the
    * switch itself), runs this: the whole card is the target of the switch in
