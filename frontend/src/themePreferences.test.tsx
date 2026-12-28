@@ -1,3 +1,4 @@
+import { THEME_SCHEMES } from "@logjam/shared";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -52,4 +53,15 @@ describe("the scheme before the user has picked one", () => {
     osIs("light");
     expect(await hydrated({ themeSchemeId: "basalt" })).toBe("basalt");
   });
+});
+
+// Mutation: drop the `theme-color` lines from `applyScheme`.
+it("tints the bar above the page to the scheme in use", async () => {
+  const tag = document.createElement("meta");
+  tag.name = "theme-color";
+  document.head.append(tag);
+  osIs("light");
+  await hydrated({ themeSchemeId: "basalt" });
+  expect(tag.content).toBe(THEME_SCHEMES.basalt.tokens.page);
+  tag.remove();
 });

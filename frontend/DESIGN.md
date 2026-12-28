@@ -74,6 +74,9 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
 - **A phone is portrait only.** Held sideways, `PortraitNotice` stands in for
   the page, which stays mounted; never lay a page out for it. A tablet turns
   freely.
+- **Installed, the bar above the page follows the theme** (`applyScheme`). On
+  Android the bar below it takes one colour from the manifest's `theme_color`
+  and can't change live, so that is black, which suits every theme.
 - **Chrome over the map is placed from `--map-inset-left`** (CSS, from
   `data-panel-open` and `data-sheet-open`). Never pass a width from JS.
 - **An armed map tool is a page in the panel**, never a card over the map.

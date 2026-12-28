@@ -4,7 +4,7 @@
   "description": "Private map and logbook for off-track trips",
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#4e4944",
+  "theme_color": "#000000",
   "background_color": "#4e4944",
   "icons": [
     {
