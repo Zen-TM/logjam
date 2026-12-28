@@ -718,9 +718,9 @@ LIMITS = {
     # off metre-scale roughness: on 1 m ground p95 ran 2.0 to 2.8 on Katoomba.
     "slope_p95_deg": 3.0,
     "fill_p95_m": 0.25,
-    # The surveys' own stated horizontal accuracy (95 %): pairs that agree on
-    # a datum were still up to 0.6 m apart. A wrong datum is 1.5 m.
-    "offset_m": 0.8,
+    # Two surveys each at their stated horizontal accuracy (0.8 m, 95 %) can
+    # differ by this; the worst of 93 surveys was 1.02 m. A wrong datum is 1.5 m.
+    "offset_m": 1.1,
 }
 
 
