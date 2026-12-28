@@ -791,7 +791,9 @@ export function PlacesScreen({
                         key={key}
                         label={PLACES_ADD.copy[key]}
                         icon={PLACES_ADD_ICON[key]}
-                        compact={compact}
+                        // A guest's extra button leaves the count no room beside
+                        // a labelled add.
+                        compact={compact || canyonOffers.length > 0}
                         onPress={() => startEditing(null)}
                       />
                     ) : key === "importRopewiki" ? (

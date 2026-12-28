@@ -21,6 +21,8 @@ import type {
 import {
   isKnownSyncEntityType,
   readMediaMetadata,
+  SYSTEM_FIELD_DEFS,
+  SYSTEM_PLACE_TYPE_IDS,
   SYSTEM_PLACE_TYPES,
   withLivePlaceNames,
   isSystemPlaceTypeId,
@@ -856,7 +858,10 @@ type CustomFieldDefRow = Omit<
 };
 
 /** Every definition on this device, both entities. The ORDER BY matches the
- *  server's so a locally-created row sits where the pull will put it. */
+ *  server's so a locally-created row sits where the pull will put it. With no
+ *  built-in mirrored (a guest, or before the first pull) the compiled-in ones
+ *  answer, as in `listMirrorPlaceTypes`: without them a guest's canyon has no
+ *  grades and an import drops them. Guard: placeTypeCreate.test.ts. */
 export async function listMirrorCustomFieldDefs(): Promise<
   MirrorCustomFieldDef[]
 > {
@@ -866,7 +871,7 @@ export async function listMirrorCustomFieldDefs(): Promise<
             applies_to_all_types, place_type_ids_json, trip_types_json
        FROM custom_field_defs ORDER BY position ASC, key ASC`,
   );
-  return rows.map(
+  const defs = rows.map(
     ({
       place_type_ids_json,
       trip_types_json,
@@ -881,6 +886,25 @@ export async function listMirrorCustomFieldDefs(): Promise<
       appliesToAllTypes: applies_to_all_types === 1,
     }),
   );
+  if (defs.some(({ id }) => SYSTEM_FIELD_DEFS.some((def) => def.id === id)))
+    return defs;
+  const builtIn = SYSTEM_FIELD_DEFS.map(
+    (def, position): MirrorCustomFieldDef => ({
+      id: def.id,
+      ownerId: null,
+      entity: "place",
+      key: def.key,
+      label: def.label,
+      type: def.type,
+      min: def.min,
+      max: def.max,
+      position,
+      placeTypeIds: def.placeTypes.map((key) => SYSTEM_PLACE_TYPE_IDS[key]),
+      tripTypes: [],
+      appliesToAllTypes: false,
+    }),
+  );
+  return [...builtIn, ...defs];
 }
 
 /**
