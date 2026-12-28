@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 // shared/DESIGN.md §10: abandoning a form that holds work confirms it, and
 // `BottomSheet` does the asking when it is given `discard`. A form sheet is a
 // file that renders `<BottomSheet` and a typed input: `<FormStack`,
-// `<TextField` or `<TextInput` itself, or a component or hook of another file
+// `<TextField`, `<PasswordField` or `<TextInput` itself, or a component or hook of another file
 // that draws one (`PlanFormFields`, `usePlaceTypeForm`), however deep. It
 // passes `discard=` to each sheet it draws. A sheet with nothing typed to
 // lose says so where it is drawn: `discard={null}`. A `SearchField` is not typed work and does not make
@@ -34,7 +34,7 @@ const typesInto = (code: string) =>
 
 // Components and hooks that draw a form in their own body, in a file that is
 // not itself a sheet: one that draws a `<FormStack`, or a `*Form` that draws a
-// `<TextField` (`PlanFormFields`, `usePlaceTypeForm`, `RenameForm`), then the
+// `<TextField` or `<PasswordField` (`PlanFormFields`, `usePlaceTypeForm`, `RenameForm`), then the
 // hooks that use one of those (`useTypeAttributesStep`). A search box, a filter
 // or a table with an input is not a form, so a bare `<TextField` elsewhere
 // does not count. Each exported function's body runs to the next one.
@@ -50,7 +50,7 @@ const formParts = new Set(
     .filter(
       ({ name, body }) =>
         /<FormStack\b/.test(body) ||
-        (/Form/.test(name) && /<TextField\b/.test(body)),
+        (/Form/.test(name) && /<(TextField|PasswordField)\b/.test(body)),
     )
     .map(({ name }) => name),
 );

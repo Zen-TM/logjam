@@ -159,6 +159,9 @@ export function PasswordField(
       secureTextEntry={!shown}
       autoCapitalize="none"
       autoCorrect={false}
+      // Not `keyboardType="visible-password"` while shown: React Native's
+      // `secureTextEntry` clears its flags, and Android is left with an input
+      // type that is no text at all. This one is text with suggestions off.
       accessory={
         <IconButton
           icon={shown ? "hide" : "show"}

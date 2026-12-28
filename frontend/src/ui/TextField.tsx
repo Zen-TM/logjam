@@ -228,13 +228,13 @@ export function TextField({
   id,
   className,
   ref,
-  trailing,
+  accessory,
   ...inputProps
 }: InputHTMLAttributes<HTMLInputElement> &
   FieldLabelling & {
     ref?: Ref<HTMLInputElement>;
     /** One `IconButton`, drawn inside the input at its end. */
-    trailing?: ReactNode;
+    accessory?: ReactNode;
   }) {
   const autoId = useId();
   const inputId = id ?? autoId;
@@ -261,10 +261,10 @@ export function TextField({
       reserveError={reserveError}
       className={className}
     >
-      {trailing ? (
+      {accessory ? (
         <div className={classes.inputBox}>
           {input}
-          {trailing}
+          {accessory}
         </div>
       ) : (
         input
@@ -275,7 +275,7 @@ export function TextField({
 
 /** A password, hidden until its button is pressed. */
 export function PasswordField(
-  props: Omit<ComponentProps<typeof TextField>, "type" | "trailing">,
+  props: Omit<ComponentProps<typeof TextField>, "type" | "accessory">,
 ) {
   const [shown, setShown] = useState(false);
   return (
@@ -285,7 +285,7 @@ export function PasswordField(
       spellCheck={false}
       {...props}
       type={shown ? "text" : "password"}
-      trailing={
+      accessory={
         <IconButton
           icon={shown ? "hide" : "show"}
           label={shown ? SIGN_IN_COPY.hidePassword : SIGN_IN_COPY.showPassword}
