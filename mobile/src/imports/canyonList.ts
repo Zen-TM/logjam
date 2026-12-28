@@ -1,10 +1,9 @@
 // A region's RopeWiki canyon list, read as the GeoJSON file it arrives as, for
 // a guest: signed in, Logjam Web imports it and sync brings it here.
 //
-// PRIVACY: a public route. The request says which region and nothing else: no
-// session, no position. and beside it only the language
-// to answer in. Guard: canyonList.test.ts ("sends the region and the language,
-// nothing else").
+// PRIVACY: a public route. The request says which region and which language to
+// answer in, and nothing else: no session, no position. Guard:
+// canyonList.test.ts ("sends the region and the language, nothing else").
 import {
   ApiError,
   importContents,
