@@ -667,13 +667,13 @@ class TestRealSlopeRim(Real):
 # Mutations: count ground missing only from the right block, or drop the
 # `np.isfinite` filters (a NaN hides the step).
 class TestEdgeSteps(unittest.TestCase):
-    def steps(self, value):
+    def steps(self, value, rough=0):
         class Drawn:
             def __init__(self, path):
                 self.right = "1-0-b" in str(path)
 
             def pixel(self, z, col, row):
-                return value(self.right, row)
+                return value(self.right, row) + rough * self.right * (col % 2)
 
         blocks = [
             {"x": x, "y": 0, "rev": r, "zmax": 16} for x, r in ((0, "a"), (1, "b"))
@@ -692,6 +692,11 @@ class TestEdgeSteps(unittest.TestCase):
             lambda right, row: np.nan if row < 100 else 105.0 if right else 100.0
         )
         self.assertEqual(got, {"edges": 1, "worst_p99_ratio": 50.0, "one_sided": 0})
+
+    # Mutation: take `inside` from the first block alone.
+    def test_a_cliff_that_starts_at_the_edge_is_not_a_step(self):
+        got = self.steps(lambda right, row: 105.0 if right else 100.0, rough=5)
+        self.assertEqual(got["worst_p99_ratio"], 1.0)
 
 
 def plane(x, y):

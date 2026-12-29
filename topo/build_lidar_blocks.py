@@ -989,7 +989,8 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
 
 def edge_steps(blocks: list, out: Path) -> dict:
     """Across each edge two built blocks of one zoom share: the step between
-    the facing pixels against the p99 step between neighbours inside, and how
+    the facing pixels against the p99 step between neighbours inside the rougher
+    of the two (a cliff may start at an edge), and how
     many edges have ground on one side only at more than 1 % of samples (a
     coast may cross one here and there)."""
     at = {(b["x"], b["y"]): b for b in blocks}
@@ -1010,21 +1011,21 @@ def edge_steps(blocks: list, out: Path) -> dict:
                     row = y * size + t
                     edge = (x + 1) * size
                     v = [left.pixel(zmax, edge - k, row) for k in (2, 1)]
-                    w = right.pixel(zmax, edge, row)
+                    w = [right.pixel(zmax, edge + k, row) for k in (0, 1)]
                 else:
                     col = x * size + t
                     edge = (y + 1) * size
                     v = [left.pixel(zmax, col, edge - k) for k in (2, 1)]
-                    w = right.pixel(zmax, col, edge)
-                across.append(abs(w - v[1]))
-                inside.append(abs(v[1] - v[0]))
-                lone += math.isnan(w) != math.isnan(v[1])
+                    w = [right.pixel(zmax, col, edge + k) for k in (0, 1)]
+                across.append(abs(w[0] - v[1]))
+                inside.append((abs(v[1] - v[0]), abs(w[1] - w[0])))
+                lone += math.isnan(w[0]) != math.isnan(v[1])
             across, inside = np.array(across), np.array(inside)
             one_sided += lone > len(across) / 100
             across = across[np.isfinite(across)]
-            inside = inside[np.isfinite(inside)]
-            if across.size and inside.size:
-                limit = float(np.percentile(inside, 99))
+            sides = [side[np.isfinite(side)] for side in inside.T]
+            if across.size and any(side.size for side in sides):
+                limit = max(float(np.percentile(s, 99)) for s in sides if s.size)
                 worst = max(worst, float(np.percentile(across, 99)) / max(limit, 0.1))
             edges += 1
     ratio = round(worst, 2)
