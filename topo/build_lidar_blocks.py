@@ -743,8 +743,10 @@ LIMITS = {
     "height_p95_m": 0.5,  # on ground under 30 degrees
     "height_bias_m": 0.05,
     # The tiles take Horn over heights resampled to web mercator, which rounds
-    # off metre-scale roughness: on 1 m ground p95 ran 2.0 to 2.8 on Katoomba.
-    "slope_p95_deg": 3.0,
+    # off metre-scale roughness: over the 644 blocks of December 2026 p95 is up
+    # to 3.3, on 1 m ground with no bias, where the tiles are within 1 of the
+    # slope of their own heights.
+    "slope_p95_deg": 3.5,
     "fill_p95_m": 0.25,
     # The worst of 110 surveys, Armidale 2015, is 1.31 m off a newer one (their
     # stated accuracy is 0.8 m each, 95 %). A wrong datum is 1.5 m.
