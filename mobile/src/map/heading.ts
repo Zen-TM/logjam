@@ -115,7 +115,8 @@ export function startHeadingClock(tick: () => void): () => void {
     // so this one runs after it (heading.test.ts).
     queueMicrotask(() => {
       if (stopped) return;
-      const spent = Date.now() - started;
+      // At least 0: the wall clock can be set back mid-render.
+      const spent = Math.max(0, Date.now() - started);
       timer = setTimeout(
         run,
         Math.max(HEADING_MIN_IDLE_MS, HEADING_TICK_MS - spent),

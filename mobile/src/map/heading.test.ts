@@ -827,6 +827,8 @@ describe("startHeadingClock", () => {
   it.each([
     [3, HEADING_TICK_MS - 3],
     [50, HEADING_MIN_IDLE_MS],
+    // The phone's clock set back an hour mid-render.
+    [-3_600_000, HEADING_TICK_MS],
   ])("after a %i ms render waits %i ms", async (renderMs, wait) => {
     vi.useFakeTimers();
     const armed = vi.spyOn(globalThis, "setTimeout");
@@ -842,6 +844,18 @@ describe("startHeadingClock", () => {
     stop();
     expect(vi.getTimerCount()).toBe(0);
     armed.mockRestore();
+    vi.useRealTimers();
+  });
+
+  // Mutation: drop the `stopped` check, and a compass that settles during a
+  // tick goes on ticking with nothing left to stop it.
+  it("stays stopped when the tick itself stops it", async () => {
+    vi.useFakeTimers();
+    const tick = vi.fn(() => stop());
+    const stop = startHeadingClock(tick);
+    await vi.advanceTimersByTimeAsync(10 * HEADING_TICK_MS);
+    expect(tick).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
   });
 });

@@ -510,7 +510,11 @@ describe("the inventory of timers and sensors", () => {
       const rel = relative(SRC, path);
       const text = readFileSync(path, "utf8");
       // Cheap pre-filter: parsing 400 files twice is the slow part.
-      if (!/setInterval|watch|addListener|startLocationUpdatesAsync/.test(text))
+      if (
+        !/setInterval|startHeadingClock|watch|addListener|startLocationUpdatesAsync/.test(
+          text,
+        )
+      )
         continue;
       const calls = callsIn(path, want, gateFor(rel));
       if (calls.length) {
