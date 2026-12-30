@@ -76,7 +76,7 @@ describe("GET /trips (global trip list, fake auth = alice)", () => {
     }
   });
 
-  it("search filter narrows to the matching linked place name and X-Total-Count tracks the filtered set", async () => {
+  it("search filter narrows to the matching place name and X-Total-Count tracks the filtered set", async () => {
     const uniqueName = `${TAG}-search`;
     const placeId = await createPlace(uniqueName);
     const trip = await createTrip({ placeIds: [placeId], date: "2024-03-15" });
@@ -96,7 +96,7 @@ describe("GET /trips (global trip list, fake auth = alice)", () => {
     }
   });
 
-  it("search filter also matches by displayName (not just linked place name)", async () => {
+  it("search filter also matches by displayName (not just place name)", async () => {
     const uniqueName = `${TAG}-search-displayname`;
     const trip = await createTrip({
       date: "2024-03-17",
@@ -339,7 +339,7 @@ describe("PATCH /trips/:id (acting as carol — spreads the per-user rate-limit 
     }
   });
 
-  it("replacing placeIds with a disjoint set fully replaces the linked places", async () => {
+  it("replacing placeIds with a disjoint set fully replaces the places", async () => {
     const a = await createPlace(`${TAG}-replace-A`, CAROL);
     const b = await createPlace(`${TAG}-replace-B`, CAROL);
     const trip = await createTrip({ placeIds: [a], date: "2026-06-14" }, CAROL);
@@ -359,7 +359,7 @@ describe("PATCH /trips/:id (acting as carol — spreads the per-user rate-limit 
     }
   });
 
-  it("placeIds: [] clears the linked places", async () => {
+  it("placeIds: [] clears the places", async () => {
     const placeId = await createPlace(`${TAG}-clear-places`, CAROL);
     const trip = await createTrip(
       { placeIds: [placeId], date: "2026-06-15" },

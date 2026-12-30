@@ -7,8 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 // forward when the incoming row lacks the field.
 //
 // Routes are the only rows this applies to now: a place is shared through
-// PlaceShare rather than the Share table, and a place LINK is owner-private
-// and has no fan-out at all.
+// PlaceShare rather than the Share table.
 //
 // getSyncDb reaches for expo-sqlite (no native runtime here), so the database
 // is a recording stand-in — same pattern as tombstone.test.ts.

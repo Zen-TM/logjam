@@ -121,10 +121,6 @@ describe("opTitle", () => {
         parked({ entity: "place", op: "create", entityName: "Car park" }),
       ),
     ).toBe("Couldn't add place “Car park”");
-    // A link has no name of its own, so it names what it is instead.
-    expect(
-      opTitle(parked({ entity: "placeLink", op: "delete", fields: null })),
-    ).toBe("Couldn't delete a link between places");
   });
 
   it("names a media op by its filename and its own verb", () => {
@@ -587,7 +583,6 @@ describe("opTarget", () => {
 
   it("offers nothing where a tap would go nowhere", () => {
     // No screen to push, or — for a delete — nothing left to open.
-    expect(opTarget(parked({ entity: "placeLink" }))).toBeNull();
     expect(opTarget(parked({ entity: "media" }))).toBeNull();
     expect(opTarget(parked({ entity: "place", op: "delete" }))).toBeNull();
   });
@@ -635,13 +630,6 @@ describe("canRecreate", () => {
           state: "deadRemote",
           fields: { notes: "x" },
         }),
-      ),
-    ).toBe(false);
-    // A LINK carries no payload of its own and its endpoints may be gone, so
-    // there is nothing to rebuild from at all.
-    expect(
-      canRecreate(
-        parked({ entity: "placeLink", state: "deadRemote", fields: null }),
       ),
     ).toBe(false);
     // Only a DEAD remote op can be recreated; a blocked one still has a server

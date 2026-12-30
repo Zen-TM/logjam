@@ -14,7 +14,6 @@ import type {
   SyncDeltaTombstone,
   SyncEntityType,
   SyncDeltaTripRow,
-  SyncDeltaPlaceLinkRow,
   SyncDeltaRouteRow,
   MediaMetadata,
 } from "@logjam/shared";
@@ -90,15 +89,6 @@ const TRIP_KNOWN = [
   "notes",
   "customFields",
   "places",
-  "createdAt",
-  "updatedAt",
-] as const;
-
-const PLACE_LINK_KNOWN = [
-  "id",
-  "ownerId",
-  "aPlaceId",
-  "bPlaceId",
   "createdAt",
   "updatedAt",
 ] as const;
@@ -286,30 +276,6 @@ export async function rebasePendingPlaceLinks(
       name === "placeIds" ? "places" : name,
     ),
   };
-}
-
-export async function upsertPlaceLink(
-  db: SQLiteDatabase,
-  row: SyncDeltaPlaceLinkRow,
-  dirtyFieldNames: string[],
-): Promise<void> {
-  // No sharedCount carry-forward here (unlike routes): a link is owner-private,
-  // so there is no fan-out to report and no field the write-path response could
-  // omit.
-  await db.runAsync(
-    `INSERT OR REPLACE INTO place_links
-       (id, owner_id, a_place_id, b_place_id, created_at, updated_at,
-        extra_json, dirty_fields_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    row.id,
-    row.ownerId,
-    row.aPlaceId,
-    row.bPlaceId,
-    row.createdAt,
-    row.updatedAt,
-    splitExtras(row, PLACE_LINK_KNOWN),
-    dirtyFieldNames.length ? JSON.stringify(dirtyFieldNames) : null,
-  );
 }
 
 export async function upsertRoute(
@@ -505,14 +471,13 @@ export async function upsertFriendship(
   );
 }
 
-// ── place link cascade ──────────────────────────────────────────────────────
+// ── trip place cascade ──────────────────────────────────────────────────────
 
 /**
  * Take a dead place out of the mirror's JSON link columns.
  *
- * Only trips carry one: place↔place links are stored in `place_links` (deleted
- * by the cascade above), while a trip still carries its places with their
- * names because the derived title is built offline.
+ * Only trips carry one: a trip holds its places with their names because the
+ * derived title is built offline.
  *
  * Both the server tombstone and the local delete route through here so the two
  * cannot differ.
@@ -593,14 +558,6 @@ export async function cascadePlaceDelete(
   );
   await db.runAsync("DELETE FROM places WHERE id = ?", placeId);
   await db.runAsync("DELETE FROM place_shares WHERE place_id = ?", placeId);
-  // The links touching it go with it — server-side they cascade, and their
-  // tombstones arrive too, but the local cascade must not depend on delivery
-  // order. The place at the OTHER end survives: a link is not a container.
-  await db.runAsync(
-    "DELETE FROM place_links WHERE a_place_id = ? OR b_place_id = ?",
-    placeId,
-    placeId,
-  );
   // Route place links are SetNull server-side; mirror matches.
   await db.runAsync(
     "UPDATE routes SET place_id = NULL WHERE place_id = ?",
@@ -657,11 +614,6 @@ export async function applyTombstone(
       break;
     case "friendship":
       await db.runAsync("DELETE FROM friendships WHERE id = ?", tombstone.id);
-      break;
-    case "placeLink":
-      // Just the link. Both places survive — deleting one because it lost a
-      // link would be the "a link is a container" mistake this model rejects.
-      await db.runAsync("DELETE FROM place_links WHERE id = ?", tombstone.id);
       break;
     case "route":
       // Also the signal for "unlinked from a place you can see" — the route
@@ -1300,59 +1252,6 @@ export async function listLinkedTrackMedia(
     ...trackMimeTypes,
   );
   return rows.map(rowToMirrorMedia);
-}
-
-type PlaceLinkRow = {
-  id: string;
-  owner_id: string | null;
-  a_place_id: string;
-  b_place_id: string;
-  created_at: string | null;
-  updated_at: string | null;
-};
-
-/** One link, as stored. Symmetric: `aPlaceId` is simply the lower id, and a
- *  screen renders it from whichever end the user is standing on. */
-export type MirrorPlaceLink = {
-  id: string;
-  ownerId: string | null;
-  aPlaceId: string;
-  bPlaceId: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
-function rowToPlaceLink(row: PlaceLinkRow): MirrorPlaceLink {
-  return {
-    id: row.id,
-    ownerId: row.owner_id,
-    aPlaceId: row.a_place_id,
-    bPlaceId: row.b_place_id,
-    createdAt: row.created_at ?? "",
-    updatedAt: row.updated_at ?? "",
-  };
-}
-
-export async function listMirrorPlaceLinks(): Promise<MirrorPlaceLink[]> {
-  const db = await getSyncDb();
-  const rows = await db.getAllAsync<PlaceLinkRow>(
-    "SELECT * FROM place_links ORDER BY created_at DESC",
-  );
-  return rows.map(rowToPlaceLink);
-}
-
-/** The other end of every link touching `placeId` — what the detail screen's
- *  "Linked places" section reads. */
-export async function linkedPlaceIdsFor(placeId: string): Promise<string[]> {
-  const db = await getSyncDb();
-  const rows = await db.getAllAsync<{ a_place_id: string; b_place_id: string }>(
-    "SELECT a_place_id, b_place_id FROM place_links WHERE a_place_id = ? OR b_place_id = ?",
-    placeId,
-    placeId,
-  );
-  return rows.map((row) =>
-    row.a_place_id === placeId ? row.b_place_id : row.a_place_id,
-  );
 }
 
 type RouteRow = {

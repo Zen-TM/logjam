@@ -68,13 +68,8 @@ vi.mock("../ui", () => ({
   },
 }));
 
-const {
-  createPlaceLinkLocal,
-  createPlaceLocal,
-  createRouteLocal,
-  createTripLocal,
-  loadOutboxRows,
-} = await import("./outbox");
+const { createPlaceLocal, createRouteLocal, createTripLocal, loadOutboxRows } =
+  await import("./outbox");
 const { getMirrorPlace, listMirrorPlaces, upsertPlace } = await import(
   "./mirrorStore"
 );
@@ -254,7 +249,6 @@ describe("combineGuestPlaces", () => {
       ],
       placeId: guest,
     });
-    const joined = await createPlaceLinkLocal(guest, other);
     sqlite
       .prepare(
         "INSERT INTO media (id, linked_type, linked_id, media_type) VALUES ('photo', 'place', ?, 'image/jpeg')",
@@ -275,9 +269,6 @@ describe("combineGuestPlaces", () => {
     expect(fieldsOf(trip).placeIds).toEqual([ACCOUNT_ID, other]);
     expect(fieldsOf(route).placeId).toBe(ACCOUNT_ID);
     expect(fieldsOf("photo").linkedId).toBe(ACCOUNT_ID);
-    expect(Object.values(fieldsOf(joined)).sort()).toEqual(
-      [ACCOUNT_ID, other].sort(),
-    );
 
     const one = (sql: string) => sqlite.prepare(sql).get();
     expect(one("SELECT places_json AS v FROM trip_logs")).toEqual({
@@ -288,12 +279,6 @@ describe("combineGuestPlaces", () => {
     });
     expect(one("SELECT place_id AS v FROM routes")).toEqual({ v: ACCOUNT_ID });
     expect(one("SELECT linked_id AS v FROM media")).toEqual({ v: ACCOUNT_ID });
-    expect(
-      one("SELECT a_place_id AS a, b_place_id AS b FROM place_links"),
-    ).toEqual({
-      a: [ACCOUNT_ID, other].sort()[0],
-      b: [ACCOUNT_ID, other].sort()[1],
-    });
   });
 
   // Mutation: skip `freeTheWay`: the API would take the account's route off.

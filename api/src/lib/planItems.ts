@@ -523,7 +523,7 @@ async function addPlace(
   });
   const routes = await prisma.route.findMany({
     where: { placeId: place.id },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
 
   const planPlace = await prisma.$transaction(async (tx) => {
@@ -552,9 +552,13 @@ async function addPlace(
         ropeWikiId: place.ropeWikiId,
       },
     });
-    for (const route of routes)
+    // Stamped a millisecond apart: written in one transaction they can share a
+    // creation time, and a plan's routes are listed by it (planItems.test.ts).
+    const now = Date.now();
+    for (const [index, route] of routes.entries())
       await tx.route.create({
         data: {
+          createdAt: new Date(now + index),
           planId,
           addedById: user.id,
           placeId: row.id,

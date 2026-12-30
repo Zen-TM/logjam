@@ -47,7 +47,6 @@ model User {
   tripLogs                TripLog[]
   topoTemplates           TopoTemplate[]
   deviceTokens            DeviceToken[]
-  placeLinks              PlaceLink[]
   routes                  Route[]             @relation("RouteOwner")
   syncTombstones          SyncTombstone[]
   directSharesSent        Share[]             @relation("directSharedBy")
@@ -259,8 +258,6 @@ model Place {
   plan             TripPlan?        @relation(fields: [planId], references: [id], onDelete: Cascade)
   addedBy          User?            @relation("PlaceAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
   tripLogLinks     TripLogPlace[]
-  linksA           PlaceLink[]      @relation("PlaceLinkA")
-  linksB           PlaceLink[]      @relation("PlaceLinkB")
   routes           Route[]
   importSnapshots  ImportSnapshot[]
 
@@ -698,72 +695,6 @@ model TopoTemplate {
 
   @@index([userId])
   @@map("topo_templates")
-}
-
-// Field waypoints (Stage 7 mobile capture; web read/edit later). Owner-private:
-// NEVER visible through place shares — sharing a place shares the place
-// record, not your marked anchors/exits (privacy default; revisit only as an
-// explicit per-waypoint opt-in feature).
-// A marked point: a carpark, a campsite, an anchor, an exit. Authored on the
-// phone, synced like places and trips.
-//
-// Visibility follows place-level MEDIA, exactly as a linked Route does: an
-// UNLINKED waypoint is owner-private, and a waypoint linked to a shared place
-// is part of that shared record (sharees may view and export, never edit).
-// Unlike a route, the link is MANY-TO-MANY — one carpark legitimately serves
-// several places off the same trailhead — which makes revocation the trap:
-// a sharee can reach one waypoint through two shared places, so unlinking one
-// of them must NOT revoke sight of it. Every visibility change therefore goes
-// through lib/waypointLink.ts, never through an inline tombstone write.
-// CONTRACT PENDING: `placeId` below is DEAD to this code — every link now
-// lives in PlaceWaypoint — but the column still exists so the previously
-// deployed image keeps working through the deploy swap window (expand/contract,
-// ADR 0003). Once a release carrying this comment is live, delete the
-// field, the `place` relation, and Place.legacyWaypoints in a follow-up
-// migration that drops the column.
-// Waypoint ↔ place, many-to-many. Cascade both ways deletes the LINK only:
-// deleting a place leaves its waypoints alive and standalone (what the old
-// SetNull place_id did), and deleting a waypoint leaves the place alone.
-// No `position` — unlike TripLogPlace nothing derives from the order here.
-/// Place <-> place, symmetric, STORED ONCE under a canonical low-id/high-id
-/// ordering and rendered in both directions.
-///
-/// A link is NAVIGATIONAL ONLY and grants NO VISIBILITY. That is what lets
-/// lib/waypointLink.ts die: a waypoint used to inherit visibility through the
-/// canyons it was linked to, reachable through two of them, which made
-/// revocation a 219-line problem. Sharing is explicit per place now.
-///
-/// DO NOT read "a link grants no visibility" as a blanket rule — a route still
-/// reaches a sharee through `Route.placeId`, a foreign key, and that is
-/// deliberate (the route is part of the shared record). Only LINKS grant
-/// nothing.
-model PlaceLink {
-  /// Its own id: create and delete are sync ops, and a tombstone needs one.
-  id        String   @id @default(uuid())
-  /// REQUIRED, for three reasons: SyncTombstone.userId needs it on a delete;
-  /// the visibility filter would otherwise need a two-hop join through
-  /// `places` on every delta page; and without it nothing stops an offline
-  /// client minting a link naming a place id it does not own.
-  ownerId   String   @map("owner_id")
-  /// Lexicographically LOWER id. Canonical ordering is what makes "stored
-  /// once" enforceable by the unique index rather than by convention.
-  aPlaceId  String   @map("a_place_id")
-  bPlaceId  String   @map("b_place_id")
-  /// REQUIRED: every delta entity is paged by keyset on a timestamp
-  /// (keysetWhere("updatedAt", ...)). A link with no timestamp cannot be a
-  /// delta entity at all.
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  owner  User  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  aPlace Place @relation("PlaceLinkA", fields: [aPlaceId], references: [id], onDelete: Cascade)
-  bPlace Place @relation("PlaceLinkB", fields: [bPlaceId], references: [id], onDelete: Cascade)
-
-  @@unique([ownerId, aPlaceId, bPlaceId])
-  @@index([ownerId, updatedAt])
-  @@index([aPlaceId])
-  @@index([bPlaceId])
-  @@map("place_links")
 }
 
 // User-authored routes: the line the user drew, imported, or derived from a

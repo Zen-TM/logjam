@@ -32,6 +32,10 @@ const ROOTS = [
 // Paths an ADR names BECAUSE they are gone, or that are not repo paths (a
 // Terraform state key).
 const NAMED_AS_DELETED: Record<string, string[]> = {
+  // Linked places, removed; 0019 is superseded.
+  "0019-place-links-grant-no-visibility.md": [
+    "api/src/__tests__/placeLinks.test.ts",
+  ],
   "0016-share-versus-send-a-copy.md": ["screens/ReceivedFilesScreen.tsx"],
   "0025-github-settings-in-terraform.md": [
     "scripts/github-settings.sh",

@@ -92,7 +92,7 @@ describe("hand-minted seed ids", () => {
   // literal `data: [...]`, the literal `data: {...}`, or, for a row built by a
   // function or a `.map`, the builder (one shape, so one check).
   // Mutation that turns it red: delete the `id:` line of any one row in a
-  // `createMany` of a synced model in seed.ts (placeLink, route, media).
+  // `createMany` of a synced model in seed.ts (route, media).
   it("every seeded row of a synced entity is created with a pinned id", () => {
     const source = readFileSync(
       join(__dirname, "../../prisma/seed.ts"),

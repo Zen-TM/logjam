@@ -22,9 +22,9 @@ import { SYNC_ENTITY_TYPES } from "@logjam/shared";
 // tripLogsGlobal.test.ts), `place_shares` in lib/severPair.ts
 // (friendPair.test.ts) and `shares` in lib/shareAccess.ts (directShare.test.ts).
 //
-// Mutation that turns it red: add a `tx.placeLink.delete(...)` to any function
+// Mutation that turns it red: add a `tx.route.delete(...)` to any function
 // with no tombstone write, or remove the `writeTombstones` call beside an
-// existing delete (lib/placeLinks.ts, routes/media.ts).
+// existing delete (routes/media.ts).
 
 const SRC = __dirname;
 const DELEGATES = new Set<string>([...SYNC_ENTITY_TYPES, "share"]);

@@ -75,7 +75,7 @@ export function usePlacePicker({
   );
   const hint = truncationHint(matches.length, hiddenCount);
 
-  const linkedPlace = (places.data ?? []).find(
+  const currentPlace = (places.data ?? []).find(
     (place) => place.id === currentPlaceId,
   );
 
@@ -128,9 +128,9 @@ export function usePlacePicker({
     ),
     body: (
       <View style={styles.body}>
-        {linkedPlace && onUnlink ? (
+        {currentPlace && onUnlink ? (
           <Row
-            title={t`Unlink from ${linkedPlace.name}`}
+            title={t`Unlink from ${currentPlace.name}`}
             icon="link"
             hue={theme.warning}
             disabled={busy}

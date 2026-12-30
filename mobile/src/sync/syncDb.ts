@@ -106,6 +106,7 @@ export async function getSyncDb(): Promise<SQLite.SQLiteDatabase> {
       if (await dropStaleMirror(db)) await purgeDeadVocabularyOps(db);
       await db.execAsync(createSchemaSql("mirror"));
       await addPlacePointsColumn(db);
+      await dropPlaceLinks(db);
       await stampMirrorSchemaVersion(db);
       return db;
     })();
@@ -166,6 +167,20 @@ async function addPlacePointsColumn(db: SQLite.SQLiteDatabase): Promise<void> {
     await db.execAsync(
       "UPDATE places SET points_json = json_extract(extra_json, '$.points')",
     );
+  });
+}
+
+/**
+ * Linked places are gone. Their table, and any change to one still queued or
+ * parked, are dropped in place: a version bump would take a guest's places with
+ * the mirror (see above). Guard: syncDbUpgrade.test.ts ("drops linked places").
+ */
+async function dropPlaceLinks(db: SQLite.SQLiteDatabase): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    await db.execAsync("DROP TABLE IF EXISTS place_links");
+    for (const table of ["outbox", "conflict_shelf"]) {
+      await db.runAsync(`DELETE FROM ${table} WHERE entity = 'placeLink'`);
+    }
   });
 }
 
