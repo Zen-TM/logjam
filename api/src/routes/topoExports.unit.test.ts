@@ -1,7 +1,12 @@
 import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { lat2tileY, lon2tileX, type SharpenedArea } from "@logjam/shared";
+import {
+  lat2tileY,
+  lidarBlockAreas,
+  lon2tileX,
+  type SharpenedArea,
+} from "@logjam/shared";
 
 vi.mock("../lib/env", () => ({ getEnv: () => process.env }));
 vi.mock("../lib/resolveUser", () => ({
@@ -19,6 +24,9 @@ const visible = vi.hoisted(() => vi.fn());
 vi.mock("../services/sharpenedAreas", () => ({
   visibleSharpenedAreas: visible,
 }));
+
+const blocks = vi.hoisted(() => vi.fn());
+vi.mock("../services/elevation", () => ({ lidarBlocks: blocks }));
 
 import { errorHandler } from "../middleware/errorHandler";
 import topoExportsRouter from "./topoExports";
@@ -48,11 +56,13 @@ const ORIGINAL_AUTH_MODE = process.env.AUTH_MODE;
 beforeEach(() => {
   process.env.AUTH_MODE = "fake";
   launch.mockResolvedValue("export-1");
+  blocks.mockResolvedValue([]);
 });
 afterEach(() => {
   process.env.AUTH_MODE = ORIGINAL_AUTH_MODE;
   launch.mockReset();
   visible.mockReset();
+  blocks.mockReset();
 });
 
 describe("POST /topo-exports and sharpened areas", () => {
@@ -74,6 +84,48 @@ describe("POST /topo-exports and sharpened areas", () => {
     expect(res.status).toBe(201);
     expect(visible).toHaveBeenCalledWith("user-1");
     expect(launch.mock.calls[0]![0].sourceJobIds).toEqual(["fine", "coarse"]);
+  });
+});
+
+describe("POST /topo-exports and public LiDAR blocks", () => {
+  // The worker reads the blocks itself and puts them where this list marks
+  // them, so the marker's place is the clients' rule (withLidarBlocks). A
+  // block's id names a tile, so none is stored. Mutations: leave the blocks
+  // out of the ranking, or store their ids.
+  it("marks where the blocks rank among the areas", async () => {
+    visible.mockResolvedValue([
+      area("older", { zmax: 17, captured: "201501" }),
+      area("newer", { captured: "202501" }),
+    ]);
+    const entry = { rev: "0a1b2c3d", zmax: 16, contours: false };
+    blocks.mockResolvedValue(
+      lidarBlockAreas({
+        v: 1,
+        built: "2026-12-30T04:00:00Z",
+        credit: "Elevation: made up.",
+        surveysPath: "master/lidar/v1/surveys-1a2b.pmtiles",
+        blocks: [0, 1].map((i) => ({
+          ...entry,
+          zmax: 16 as const,
+          x: (x >> 3) + i,
+          y: y >> 3,
+          captured: "202001",
+        })),
+      }),
+    );
+    const res = await request(app)
+      .post("/topo-exports")
+      .send({
+        bbox: { ...BOX, east: BOX.west + 0.1 },
+        layers: ["heights"],
+        format: "geotiff",
+      });
+    expect(res.status).toBe(201);
+    expect(launch.mock.calls[0]![0].sourceJobIds).toEqual([
+      "newer",
+      "lidar",
+      "older",
+    ]);
   });
 });
 

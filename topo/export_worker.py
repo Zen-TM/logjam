@@ -30,6 +30,7 @@ Optional env:
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
@@ -53,11 +54,14 @@ from renderers import (
 )
 from area_export import (
     FETCH_THREADS,
+    LIDAR_INDEX_KEY,
+    LIDAR_MARKER,
     Area,
     AreaExportError,
     AreaOutsideTerrain,
     area_from,
     filled_borders,
+    lidar_blocks,
     margin_credit,
     region_top_zoom,
     render_area,
@@ -292,16 +296,38 @@ def get_sharpened_areas(conn, ids: list[str]) -> list[Area]:
     return [a for a in areas if a is not None]
 
 
+def get_lidar_blocks() -> list[Area]:
+    """The public LiDAR blocks. No index, or one this build cannot read, means
+    none: the file is made at 5 m."""
+    try:
+        body = s3.get_object(Bucket=BUCKET, Key=LIDAR_INDEX_KEY)["Body"].read()
+        blocks = lidar_blocks(json.loads(body))
+    except Exception as e:
+        log.warning(f"No LiDAR block index ({type(e).__name__})")
+        return []
+    if blocks is None:
+        log.warning("LiDAR block index is not one this build reads")
+    return blocks or []
+
+
 def render_area_export(conn, export_job: dict, work: Path) -> Path:
     """An export of an area: the terrain of the region the box is in over it,
-    and the sharpened areas in it the API chose (area_export.py)."""
+    the public LiDAR blocks, and the sharpened areas in it the API chose
+    (area_export.py). The API ranked those above or below the blocks
+    (`LIDAR_MARKER`); with no marker they stay above."""
     bbox = export_job["bbox"]
     region = regions.export_region(
         (bbox["west"], bbox["south"], bbox["east"], bbox["north"])
     )
     if region is None:
         raise AreaOutsideTerrain("no region with heights touches the box")
-    areas = get_sharpened_areas(conn, list(export_job["source_job_ids"]))
+    ids = list(export_job["source_job_ids"])
+    at = ids.index(LIDAR_MARKER) if LIDAR_MARKER in ids else len(ids)
+    areas = [
+        *get_sharpened_areas(conn, ids[:at]),
+        *get_lidar_blocks(),
+        *get_sharpened_areas(conn, ids[at + 1 :]),
+    ]
     log.info(
         f"Rendering area format={export_job['format']} "
         f"layers={list(export_job['layers'])}"

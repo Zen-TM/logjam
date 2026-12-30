@@ -173,7 +173,7 @@ async function refreshBlocks(base: string): Promise<void> {
  * The public LiDAR blocks. Only the first call waits for the index; after
  * that a stale copy answers while it is read again.
  */
-async function lidarBlocks(): Promise<LidarBlock[]> {
+export async function lidarBlocks(): Promise<LidarBlock[]> {
   const base = getEnv().TOPO_CDN_BASE_URL;
   if (!base) return [];
   if (!refreshing && (!held || Date.now() - held.at >= INDEX_TTL_MS))
