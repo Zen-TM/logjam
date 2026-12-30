@@ -162,6 +162,16 @@ found three problems:
   pair could rank three archives in a circle. Who may read an area is unchanged,
   and a block is public. Guard: `shared/src/lidarBlocks.test.ts`
   ("withLidarBlocks"). Everything else above stands.
+- **Update 2026-12-31: an area export reads the public LiDAR blocks too.** So
+  where blocks lie, a region whose archives end at z15 is no longer read at 5 m
+  for every box, as the 2026-11-16 update above has it: the same cell cap
+  (`export_zoom`) picks 1 m or 2 m for a smaller box, and an MBTiles reads
+  blocks, and ends, at z17 where it picks 1 m, not at z16. The API ranks blocks among
+  the areas with `withLidarBlocks` when the export is asked for, and stores them
+  as one `lidar` marker in `sourceJobIds`, so the row names no tile; the worker
+  reads the block index itself, and makes the file at 5 m without one. Guard:
+  `topo/tests/test_area_export.py` (`LidarBlocksInAnExport`). Everything else
+  above stands.
 
 Guards:
 - `shared/src/sharpen.test.ts`: the precedence, the routing at each edge of
