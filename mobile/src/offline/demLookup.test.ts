@@ -302,7 +302,7 @@ describe("with the public blocks held", () => {
     expect(done?.sourceIds).toEqual(["nsw-5m"]);
   });
 
-  // Mutation: leave `isReachableNow` out of `finerOnline`.
+  // Mutation: leave `isReachableNow` out of `finestFirst`.
   it("asks for nothing and waits for nothing offline", async () => {
     savedClips.push(NSW_CLIP);
     const asked = await withBlocks(notThere);
@@ -346,6 +346,8 @@ describe("with the public blocks held", () => {
     vi.stubGlobal("fetch", fetch);
     net.online = false;
     await sampleElevations([HERE], { allowNetwork: true });
+    // No saved slope answers, so this one gets as far as `sourcesFor`.
+    await slopeAt(HERE.lon, HERE.lat, { allowNetwork: true });
     await heightDetailAt("lidar-b-3758-2455-9f8e7d6c", HERE.lon, HERE.lat, {
       allowNetwork: true,
     });
