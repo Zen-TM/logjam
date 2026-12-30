@@ -437,7 +437,7 @@ const INTERVALS: Declared[] = [
     file: "map/MapScreen.tsx",
     count: 3,
     gated: { ident: "sensorsActive", count: 1 },
-    why: "the GPS-quality tick is gated on sensorsActive (above); the heading ticker is started by a heading sample and stops once settled, so it only runs while the gated heading effect delivers; the third is the rename form's focus retry, capped at 12 attempts",
+    why: "the GPS-quality tick is gated on sensorsActive (above); the heading ticker (`startHeadingClock`, a self-arming timeout) is started by a heading sample and stops once settled, so it only runs while the gated heading effect delivers; the third is the rename form's focus retry, capped at 12 attempts",
   },
   {
     file: "map/SpeedElevationChip.tsx",
@@ -510,7 +510,11 @@ describe("the inventory of timers and sensors", () => {
       const rel = relative(SRC, path);
       const text = readFileSync(path, "utf8");
       // Cheap pre-filter: parsing 400 files twice is the slow part.
-      if (!/setInterval|watch|addListener|startLocationUpdatesAsync/.test(text))
+      if (
+        !/setInterval|startHeadingClock|watch|addListener|startLocationUpdatesAsync/.test(
+          text,
+        )
+      )
         continue;
       const calls = callsIn(path, want, gateFor(rel));
       if (calls.length) {
@@ -547,7 +551,8 @@ describe("the inventory of timers and sensors", () => {
 
   it("lists every setInterval", () => {
     const found = scan(
-      (c) => calleeText(c) === "setInterval",
+      // startHeadingClock repeats like an interval, so it is one here.
+      (c) => /^(setInterval|startHeadingClock)$/.test(calleeText(c)),
       (rel) => (rel === "map/MapScreen.tsx" ? "sensorsActive" : "active"),
     );
     // Real counts today are 9 files; a scan that matches nothing cannot pass.
