@@ -148,11 +148,7 @@ export function TrackOptionsSheet({
   const trackId = track?.id ?? null;
   useEffect(() => {
     if (trackId == null || !showingStats) return;
-    void storeTrackClimb(
-      trackId,
-      climbFromProfile(demProfile),
-      demProfile?.demSourceIds,
-    ).catch(() => {});
+    void storeTrackClimb(trackId, climbFromProfile(demProfile)).catch(() => {});
   }, [trackId, showingStats, demProfile]);
 
   const recorded = recordedLabel(track?.startedAt);

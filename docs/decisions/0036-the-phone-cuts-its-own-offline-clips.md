@@ -281,6 +281,21 @@ Nothing new calls it.
   its full depth is fixed as the vector clip's is. What holds the decision up
   still holds: nothing about the area goes to the API. Everything else above
   stands.
+- **Update 2026-12-31: every save also clips the public LiDAR blocks it
+  meets**, a guest's too: the heights, slope and contours of each
+  ([0028](0028-a-height-comes-from-the-finest-dem-source-that-has-it.md)) and the
+  survey outlines, cut as a sharpened area's clips are and at the block's full
+  depth. A block's path names a square about 8 km wide, where every other public
+  clip names a statewide file, so the CDN's logs now show roughly where an
+  address saved a map, as viewing the map there already does. The request still
+  has no header but `range`. A save waits for the block index and never skips
+  the blocks quietly: when the index can't be read it warns, with an explicit
+  "Save without them". About 0.34 MB a km² on 2 m ground and 1.1 MB on 1 m,
+  bounded by the area cap and the free-space check. Rejected: saving the 5 m
+  alone, which leaves the finest heights out where there is no signal. What holds
+  the decision up still holds: the phone cuts every clip and the bbox never
+  reaches Logjam's API. Guards: `mobile/src/offline/sharpenedClips.test.ts`,
+  `mobile/src/offline/regionDownloads.test.ts`. Everything else above stands.
 
 ## Consequences
 

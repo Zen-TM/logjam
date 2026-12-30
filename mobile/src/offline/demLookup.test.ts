@@ -14,7 +14,6 @@ import {
   clearOfflineDemCache,
   heightDetailAt,
   sampleElevations,
-  sampleElevationsOffline,
   slopeAt,
 } from "./demLookup";
 import { clearDemTileCache } from "./demTileCache";
@@ -314,13 +313,6 @@ describe("with the public blocks held", () => {
     ).not.toBeNull();
     expect(asked).toEqual([]);
     net.online = true;
-  });
-
-  // Mutation: let `sampleElevationsOffline`, the climb's read, see the blocks.
-  it("reads a climb's heights without the blocks", async () => {
-    savedClips.push(NSW_CLIP, BLOCK_CLIP);
-    const dem = await sampleElevationsOffline([HERE]);
-    expect(dem.sourceIds).toEqual(["nsw-5m"]);
   });
 
   // Mutation: read an archive over the network with no timeout.

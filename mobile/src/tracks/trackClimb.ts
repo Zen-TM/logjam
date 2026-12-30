@@ -33,6 +33,7 @@ import {
 
 import { apiFetch } from "../api/apiFetch";
 import { sampleElevationsOffline } from "../offline/demLookup";
+import { lidarIndexState, refreshLidarBlocks } from "../map/lidarFeed";
 import { savedSharpenedAreas } from "../offline/sharpenedAreaStore";
 import { canRunNow } from "../offline/networkPolicy";
 import { reclimbStandaloneMediaLocal } from "../sync/mediaUpload";
@@ -52,7 +53,8 @@ import {
  *
  * The upgrade pass keys on `demSourcesFor` the account's kept sharpened
  * areas, so a new area, or one grown, re-asks the tracks (ADR 0028's update
- * of 2026-10-23).
+ * of 2026-10-23). The public LiDAR blocks count as one entry, by the date
+ * their index was built: hundreds of boxes would be stored on every track.
  *
  * ponytail: the declaration, not what is behind it. One change it cannot
  * see: an archive rebuilt to fill holes inside an unchanged `coverage`. Have
@@ -113,24 +115,12 @@ export async function climbFromSavedTerrain(
 export async function storeTrackClimb(
   trackId: string,
   climb: TrackClimb | null,
-  /** The sources the climb was summed from (`ElevationProfile.demSourceIds`). */
-  sourceIds: readonly string[] = [],
 ): Promise<boolean> {
   if (!climb) return false;
   const track = await getTrack(trackId);
   // A live recording's figures are the recorder's until it finishes.
   if (!track || track.state !== "done") return false;
   if (!isFinerClimbSource(climb.elevationSource, track.elevationSource))
-    return false;
-  // A climb summed from a regional DEM is not replaced by one from the public
-  // LiDAR blocks: beside cliffs, a noisy GPS line reads up to a quarter more
-  // climb off the finer ground. A GPS or worldwide figure still is.
-  if (
-    sourceIds.some((id) => id.startsWith("lidar-b-")) &&
-    DEM_SOURCES.some(
-      (source) => source.coverage && source.id === track.elevationSource,
-    )
-  )
     return false;
   await updateTrack(trackId, { climb });
   if (track.mediaId) await reclimbStandaloneMediaLocal(track.mediaId, climb);
@@ -157,9 +147,15 @@ export async function storeTrackClimb(
 export async function upgradeTrackClimbs(): Promise<number> {
   if (AppState.currentState === "background") return 0;
   if (!(await canRunNow("sync"))) return 0;
-  const sources = demSourcesFor(await savedSharpenedAreas());
+  const [block] = await refreshLidarBlocks({ retry: true });
+  // Unread is not "none": the key would change back and forth.
+  if (lidarIndexState() !== "ready") return 0;
+  const sources: Pick<DemSource, "id" | "coverage">[] = [
+    ...(block ? [{ id: `lidar-b-${block.createdAt}`, coverage: null }] : []),
+    ...demSourcesFor(await savedSharpenedAreas()),
+  ];
   const key = climbSourcesKey(sources);
-  // Finest first: the order is the precedence. With an area, `lidar`.
+  // Finest first: the order is the precedence. With an area or blocks, `lidar`.
   const finest = climbSourceOf(sources[0]!.id);
   const due = await listTracksDueClimbUpgrade(finest, key, TRACKS_PER_PASS);
   let replaced = 0;
@@ -169,22 +165,20 @@ export async function upgradeTrackClimbs(): Promise<number> {
     // Unreachable, rate limited or too old to have the route: true of every
     // track left, so the pass stops and this one stays unmarked for next time.
     let linkFailed = false;
-    let sourceIds: readonly string[] = [];
     if (segments.length > 0 && climb?.elevationSource !== finest) {
       try {
-        const profile = await apiFetch<ElevationProfile>("/elevation/profile", {
-          method: "POST",
-          body: { segments, maxSamples: ELEVATION_TRACK_MAX_SAMPLES },
-        });
-        const answered = climbFromProfile(profile);
+        const answered = climbFromProfile(
+          await apiFetch<ElevationProfile>("/elevation/profile", {
+            method: "POST",
+            body: { segments, maxSamples: ELEVATION_TRACK_MAX_SAMPLES },
+          }),
+        );
         if (
           answered &&
           (!climb ||
             isFinerClimbSource(answered.elevationSource, climb.elevationSource))
-        ) {
+        )
           climb = answered;
-          sourceIds = profile.demSourceIds ?? [];
-        }
       } catch (err) {
         // A 400 is about THIS line and will be the same answer next time; it
         // is marked like any other track the network had nothing for, or it
@@ -193,7 +187,7 @@ export async function upgradeTrackClimbs(): Promise<number> {
       }
     }
     // What the saved terrain gave is kept even when the request failed.
-    if (await storeTrackClimb(track.id, climb, sourceIds)) replaced += 1;
+    if (await storeTrackClimb(track.id, climb)) replaced += 1;
     if (linkFailed) break;
     // Marked whether or not anything changed: a track still short of the
     // finest source (outside its footprint, say) must not be read again on

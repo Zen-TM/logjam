@@ -46,6 +46,14 @@ vi.mock("../offline/sharpenedAreaStore", () => ({
   savedSharpenedAreas: async () => keptAreas,
 }));
 
+// The public LiDAR blocks' index (map/lidarFeed.ts).
+let blocks: { createdAt: string }[] = [];
+let indexState = "ready";
+vi.mock("../map/lidarFeed", () => ({
+  refreshLidarBlocks: async () => blocks,
+  lidarIndexState: () => indexState,
+}));
+
 const canRunNow = vi.fn(async (_job: string) => true);
 vi.mock("../offline/networkPolicy", () => ({
   canRunNow: (job: string) => canRunNow(job),
@@ -141,6 +149,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   rows = [];
   saved = { heightM: null, sourceId: null };
+  blocks = [];
+  indexState = "ready";
   appState.currentState = "active";
   canRunNow.mockResolvedValue(true);
 });
@@ -213,18 +223,6 @@ describe("storing a climb on a finished track", () => {
     expect(await storeTrackClimb("track-1", null)).toBe(false);
     expect(updateTrack).not.toHaveBeenCalled();
     expect(reclimbStandaloneMediaLocal).not.toHaveBeenCalled();
-  });
-
-  // Mutation: drop the block rule in `storeTrackClimb`, and opening a track's
-  // sheet online replaces its 5 m climb with the blocks', up to a quarter more.
-  it("keeps a 5 m climb over one summed from the LiDAR blocks", async () => {
-    const blocks = ["lidar-b-1-2-0a0a0a0a"];
-    rows = [track({ elevationSource: "nsw-5m" })];
-    expect(await storeTrackClimb("track-1", climb("lidar"), blocks)).toBe(
-      false,
-    );
-    rows = [track({ elevationSource: "gps" })];
-    expect(await storeTrackClimb("track-1", climb("lidar"), blocks)).toBe(true);
   });
 
   it("leaves a live recording's figures to the recorder", async () => {
@@ -310,6 +308,25 @@ describe("the upgrade pass", () => {
     await upgradeTrackClimbs();
     expect(listTracksDueClimbUpgrade.mock.calls[2]![1]).not.toBe(withArea);
     keptAreas = [];
+  });
+
+  // Mutations: leave the blocks out of the key, and a 5 m climb is never asked
+  // about again; drop the index check, and a failed read changes the key.
+  it("asks again once for each build of the LiDAR blocks", async () => {
+    rows = [track({ elevationSource: "nsw-5m" })];
+    saved = { heightM: 600, sourceId: "nsw-5m" };
+    blocks = [{ createdAt: "2026-12-29T02:24:17Z" }];
+    apiFetch.mockResolvedValue(apiProfile(["lidar-b-1-2-0a0a0a0a"]));
+    expect(await upgradeTrackClimbs()).toBe(1);
+    expect(rows[0]!.elevationSource).toBe("lidar");
+    blocks = [{ createdAt: "2027-12-29T02:24:17Z" }];
+    await upgradeTrackClimbs();
+    const [first, second] = listTracksDueClimbUpgrade.mock.calls;
+    expect(first![0]).toBe("lidar");
+    expect(second![1]).not.toBe(first![1]);
+    indexState = "failed";
+    await upgradeTrackClimbs();
+    expect(listTracksDueClimbUpgrade).toHaveBeenCalledTimes(2);
   });
 
   it("takes the saved terrain's answer without a request", async () => {

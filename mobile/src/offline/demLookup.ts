@@ -285,14 +285,14 @@ const MAX_BLOCK_TILES = MAX_TILES_PER_FETCH_Z13 * 4;
  * the saved sharpened areas, the LiDAR blocks saved with a map, and with
  * `index` the published blocks there too, ranked together (`withLidarBlocks`),
  * over the regional and worldwide heights. Each source is read from the phone
- * first (`readTiles`). `blocks: false` leaves every block out.
+ * first (`readTiles`).
  */
 async function sourcesFor(
   positions: readonly SamplePosition[],
-  { index = false, blocks = true } = {},
+  { index = false } = {},
 ): Promise<readonly DemSource[]> {
   const areas = await savedSharpenedAreas();
-  if (!blocks || positions.length === 0) return demSourcesFor(areas);
+  if (positions.length === 0) return demSourcesFor(areas);
   const byId = new Map(
     [
       ...(index ? lidarBlocks() : []),
@@ -418,16 +418,13 @@ export async function heightDetailAt(
  */
 export async function sampleElevations(
   positions: readonly SamplePosition[],
-  {
-    allowNetwork = false,
-    blocks = true,
-  }: { allowNetwork?: boolean; blocks?: boolean } = {},
+  { allowNetwork = false }: { allowNetwork?: boolean } = {},
 ): Promise<DemSamples> {
   const read = async (network: boolean) =>
     sampleDem(
       positions,
       (source, wanted) => readTiles(source, wanted, network),
-      await sourcesFor(positions, { index: network, blocks }),
+      await sourcesFor(positions, { index: network }),
     );
   const local = await read(false);
   if (!allowNetwork) return local;
@@ -473,14 +470,12 @@ export async function slopeAt(
 
 /**
  * Saved regions only — the guaranteed-no-network read, and what a track's
- * climb is read from at the finish. Without the LiDAR blocks: finer heights
- * sum a noisy GPS line beside cliffs to a climb up to a quarter larger than
- * the 5 m gives, so climbs stay on the 5 m (tracks/trackClimb.ts).
+ * climb is read from at the finish.
  */
 export async function sampleElevationsOffline(
   positions: readonly SamplePosition[],
 ): Promise<DemSamples> {
-  return sampleElevations(positions, { blocks: false });
+  return sampleElevations(positions);
 }
 
 /** Dropped on wipe/sign-out: the cache holds terrain around the user's area. */
