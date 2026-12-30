@@ -54,8 +54,14 @@ const overlays = vi.hoisted(() => ({
     coverage: string | null;
   },
   asked: [] as unknown[],
+  detail: { value: null as string | null, pending: false },
+  detailAsked: [] as unknown[],
 }));
 vi.mock("./terrainPointFacts", () => ({
+  useHeightDetail: (_point: unknown, sourceId: unknown) => {
+    overlays.detailAsked.push(sourceId);
+    return overlays.detail;
+  },
   useTerrainPointFacts: (...args: unknown[]) => {
     overlays.asked.push(args);
     return overlays.facts;
@@ -147,6 +153,8 @@ afterEach(() => {
   weatherMap.source = null;
   overlays.facts = { land: null, fire: null, coverage: null };
   overlays.asked = [];
+  overlays.detail = { value: null, pending: false };
+  overlays.detailAsked = [];
   mapElement.remove();
   terrain.checking = false;
   terrain.reading = { elevationM: 1013, slopeDegrees: null, demSourceIds: [] };
@@ -290,6 +298,29 @@ describe("MapPointPopover weather, keyboard and height", () => {
     expect((show as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(show);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("the point popover's Detail row", () => {
+  // Mutation: pass the hook the whole id list's last entry, or drop `detail`
+  // from mapPointFacts' call, and the row is wrong or missing.
+  it("asks about the source that answered, and shows the answer", () => {
+    terrain.reading = { ...terrain.reading!, demSourceIds: ["nsw-5m", "x"] };
+    overlays.detail = { value: "5 m NSW elevation model", pending: false };
+    mount();
+    expect(overlays.detailAsked).toContain("nsw-5m");
+    expect(overlays.detailAsked).not.toContain("x");
+    expect(document.body.textContent).toContain(
+      "Detail5 m NSW elevation model",
+    );
+  });
+
+  // Mutation: drop `loading ||` from `detailPending`, and the panel grows when
+  // the height arrives.
+  it("holds the row's place while the height is read", () => {
+    terrain.checking = true;
+    mount();
+    expect(document.body.textContent).toContain("DetailChecking…");
   });
 });
 

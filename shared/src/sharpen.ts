@@ -176,6 +176,8 @@ export type LidarBlock = SharpenedArea & {
   captured: string | null;
   /** Each archive's path on the CDN; contours is null where it has none. */
   paths: { heights: string; slope: string; contours: string | null };
+  /** The survey outlines, one archive for every block, as `paths`. */
+  surveysPath: string;
 };
 
 export function isLidarBlock(area: object): area is LidarBlock {

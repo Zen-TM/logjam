@@ -23,14 +23,26 @@ import {
   coverageNameOf,
   polygonHolds,
 } from "./coverage.js";
-import { demArchive, forgetDemArchive } from "./demSources.js";
+import {
+  demArchive,
+  forgetDemArchive,
+  SHARPENED_SOURCE_PREFIX,
+  worldwideSource,
+} from "./demSources.js";
 import { demTileCoordinates } from "./demTiles.js";
 import { fireNameOf } from "./fireHistory.js";
+import { t } from "./i18n.js";
 import { landNameOf } from "./land.js";
 import { wrapLon } from "./placeGeo.js";
 import {
+  isLidarBlock,
+  type LidarBlock,
+  type SharpenedArea,
+} from "./sharpen.js";
+import {
   layerIn,
   regionAt,
+  REGIONS,
   type CoverageArchive,
   type FireArchive,
   type LandArchive,
@@ -140,6 +152,63 @@ export async function coverageAtPoint(
     carrier,
     at,
   );
+}
+
+/** Whole sentences, so no unit is spliced into one (`figureUnits.test.ts`). */
+function lidarDetail(res: unknown, captured: unknown): string {
+  const year = typeof captured === "string" ? captured.slice(0, 4) : "";
+  if (res === 1) return year ? t`1 m LiDAR, surveyed ${year}` : t`1 m LiDAR`;
+  return year ? t`2 m LiDAR, surveyed ${year}` : t`2 m LiDAR`;
+}
+
+/**
+ * How detailed the height at `at` ([lng, lat]) is, from `sourceId`, the DEM
+ * source that answered there (`demSourceIds[0]`). `areas` is what that reader
+ * ranked: the caller's sharpened areas and the public LiDAR blocks. A block
+ * holds several surveys and, past them, the region's heights, so its answer is
+ * read from the survey outlines; `archiveOf` says where those are.
+ *
+ * Null, and so no row, for a source this build does not know, an area or block
+ * not in `areas`, or outlines that cannot be read: a guess would overstate the
+ * height. Nothing is logged. Guard: terrainPoint.test.ts ("heightDetail").
+ */
+export async function heightDetail(
+  sourceId: string,
+  areas: readonly (SharpenedArea | LidarBlock)[],
+  archiveOf: (path: string) => TerrainPointArchive,
+  at: readonly [number, number],
+): Promise<string | null> {
+  const worldwide = t`About 30 m, worldwide data`;
+  if (sourceId === worldwideSource().id) return worldwide;
+  for (const region of REGIONS) {
+    const heights = layerIn(region, "heights");
+    if (heights?.id === sourceId) return heights.detail;
+  }
+  const area = areas.find(
+    (a) => `${SHARPENED_SOURCE_PREFIX}${a.id}` === sourceId,
+  );
+  if (!area) return null;
+  // A sharpened area: one upload, 1 m where its archives go to z17.
+  if (!isLidarBlock(area))
+    return lidarDetail(area.zmax === 17 ? 1 : 2, area.captured);
+  const here: [number, number] = [wrapLon(at[0]), at[1]];
+  let survey: Found | undefined;
+  try {
+    // The outlines are one tile a block, at z12 (topo/build_lidar_blocks.py).
+    [survey] = await featuresAt(
+      archiveOf(area.surveysPath),
+      12,
+      "surveys",
+      here,
+    );
+  } catch {
+    return null;
+  }
+  if (survey)
+    return lidarDetail(survey.properties.res, survey.properties.captured);
+  // No survey here: the block's fill. Past a region's border that is the
+  // world's heights.
+  return layerIn(regionAt(...here), "heights")?.detail ?? worldwide;
 }
 
 export type TerrainPointFacts = {

@@ -5,12 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NSW_REGION, terrainPointZoom } from "@logjam/shared";
 
 const lookup = vi.hoisted(() => vi.fn());
+const detailLookup = vi.hoisted(() => vi.fn());
 vi.mock("@logjam/shared", async (orig) => ({
   ...(await orig<typeof import("@logjam/shared")>()),
   terrainPointFacts: lookup,
+  heightDetail: detailLookup,
 }));
 
-import { useTerrainPointFacts } from "./terrainPointFacts";
+import { useHeightDetail, useTerrainPointFacts } from "./terrainPointFacts";
 
 const { land, coverage } = NSW_REGION.terrain;
 // Made up, inside NSW.
@@ -95,6 +97,34 @@ describe("useTerrainPointFacts", () => {
     );
     rerender({ carrier: "telstra" });
     expect(result.current.coverage).toBeNull();
+  });
+});
+
+describe("useHeightDetail", () => {
+  // Mutation: report a new source as settled with the old source's answer, or
+  // point the outlines anywhere but our own origin.
+  it("is pending until the source asked about is answered, from our own origin", async () => {
+    detailLookup.mockResolvedValueOnce("1 m LiDAR, surveyed 2018");
+    detailLookup.mockReturnValue(new Promise(() => undefined));
+    const { result, rerender } = renderHook(
+      ({ id }) => useHeightDetail(point, id),
+      { initialProps: { id: null as string | null } },
+    );
+    expect(result.current).toEqual({ value: null, pending: false });
+    rerender({ id: "lidar-b-1" });
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        value: "1 m LiDAR, surveyed 2018",
+        pending: false,
+      }),
+    );
+    const [, , archiveOf, at] = detailLookup.mock.calls[0]!;
+    expect(archiveOf("master/a.pmtiles")).toBe(
+      `${window.location.origin}/master/a.pmtiles`,
+    );
+    expect(at).toEqual([150.3, -33.7]);
+    rerender({ id: "nsw-5m" });
+    expect(result.current).toEqual({ value: null, pending: true });
   });
 });
 

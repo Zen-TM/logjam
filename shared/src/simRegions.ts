@@ -107,6 +107,7 @@ function simTerrain(
   const heights = {
     id: `${id}-heights`,
     name: t`${name} (simulated)`,
+    detail: t`${name} (simulated)`,
     sampleZoom: topZoom,
     urlTemplate: null,
     archivePath: `master/dem/${id}-heights.pmtiles`,
@@ -115,6 +116,7 @@ function simTerrain(
     ...credit(t`Elevation`),
   } as const satisfies DemSource & {
     name: string;
+    detail: string;
     tileBytes: TileBytes;
     margin?: true;
   };
