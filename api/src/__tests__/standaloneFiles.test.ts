@@ -169,62 +169,7 @@ describe("a standalone file belongs to its owner and to nobody else", () => {
   });
 });
 
-describe("linking a standalone file as a place's way", () => {
-  it("grants the place's sharee sight of it, and unlinking takes it back", async () => {
-    const placeId = SHARED_PLACE_ID;
-    const mediaId = await createStandaloneImport(ALICE_SUB);
-    try {
-      // Before linking: owner-private. Bob sees the place but not the file.
-      const before = await request(API_URL)
-        .get(`/places/${placeId}`)
-        .set(as(BOB_SUB));
-      expect(before.status).toBe(200);
-      expect(
-        before.body.media.some((m: { id: string }) => m.id === mediaId),
-      ).toBe(false);
-
-      const link = await request(API_URL)
-        .patch(`/media/${mediaId}/link`)
-        .set(as(ALICE_SUB))
-        .send({ linkedType: "place", linkedId: placeId });
-      expect(link.status).toBe(200);
-      expect(link.body.linkedId).toBe(placeId);
-
-      const after = await request(API_URL)
-        .get(`/places/${placeId}`)
-        .set(as(BOB_SUB));
-      expect(
-        after.body.media.some((m: { id: string }) => m.id === mediaId),
-      ).toBe(true);
-
-      const unlink = await request(API_URL)
-        .patch(`/media/${mediaId}/link`)
-        .set(as(ALICE_SUB))
-        .send({ linkedType: "none" });
-      expect(unlink.status).toBe(200);
-      expect(unlink.body.linkedType).toBe("none");
-      expect(unlink.body.linkedId).toBeNull();
-
-      // Revoked for the sharee...
-      const revoked = await request(API_URL)
-        .get(`/places/${placeId}`)
-        .set(as(BOB_SUB));
-      expect(
-        revoked.body.media.some((m: { id: string }) => m.id === mediaId),
-      ).toBe(false);
-      // ...and still the owner's: displacing a place's way unlinks rather
-      // than deleting the file.
-      const mine = await request(API_URL)
-        .get("/media/standalone")
-        .set(as(ALICE_SUB));
-      expect(
-        mine.body.some((file: { id: string }) => file.id === mediaId),
-      ).toBe(true);
-    } finally {
-      await deleteMedia(ALICE_SUB, mediaId);
-    }
-  });
-
+describe("linking a standalone file", () => {
   it("refuses a foreign file with 404, never 403 — the status is not an oracle", async () => {
     const mediaId = await createStandaloneImport(ALICE_SUB);
     try {
@@ -245,21 +190,11 @@ describe("linking a standalone file as a place's way", () => {
     }
   });
 
-  // The place page's "Add a way" offers a way to the place's owner only. The API
-  // is what holds that: a sharee sees the place and may own ways of their own,
-  // but neither a file nor a drawn route of theirs can be put on it.
-  // Mutation: drop `requirePlaceOwnerAccess` from `assertOwnsTarget`, or
-  // `resolveRoutePlaceId`'s owner count, and the matching call here turns 200.
-  it("refuses a sharee's own file (403) or route (400) onto the owner's place", async () => {
-    const mediaId = await createStandaloneImport(BOB_SUB);
+  // Mutation: drop `resolveRoutePlaceId`'s owner count, and the route call
+  // turns 200.
+  it("refuses a sharee's own route onto the owner's place", async () => {
     let routeId: string | undefined;
     try {
-      const file = await request(API_URL)
-        .patch(`/media/${mediaId}/link`)
-        .set(as(BOB_SUB))
-        .send({ linkedType: "place", linkedId: SHARED_PLACE_ID });
-      expect(file.status).toBe(403);
-
       const created = await request(API_URL)
         .post("/routes")
         .set(as(BOB_SUB))
@@ -278,39 +213,8 @@ describe("linking a standalone file as a place's way", () => {
         .send({ placeId: SHARED_PLACE_ID });
       expect(route.status).toBe(400);
     } finally {
-      await deleteMedia(BOB_SUB, mediaId);
       if (routeId)
         await request(API_URL).delete(`/routes/${routeId}`).set(as(BOB_SUB));
-    }
-  });
-
-  it("refuses to link onto a place whose way is already taken", async () => {
-    const placeId = SHARED_PLACE_ID;
-    const first = await createStandaloneImport(ALICE_SUB);
-    const second = await createStandaloneImport(ALICE_SUB);
-    try {
-      const linkFirst = await request(API_URL)
-        .patch(`/media/${first}/link`)
-        .set(as(ALICE_SUB))
-        .send({ linkedType: "place", linkedId: placeId });
-      expect(linkFirst.status).toBe(200);
-
-      const linkSecond = await request(API_URL)
-        .patch(`/media/${second}/link`)
-        .set(as(ALICE_SUB))
-        .send({ linkedType: "place", linkedId: placeId });
-      expect(linkSecond.status).toBe(409);
-
-      // Re-linking the INCUMBENT to the same place is a no-op, not a
-      // self-conflict: it is its own occupant.
-      const relink = await request(API_URL)
-        .patch(`/media/${first}/link`)
-        .set(as(ALICE_SUB))
-        .send({ linkedType: "place", linkedId: placeId });
-      expect(relink.status).toBe(200);
-    } finally {
-      await deleteMedia(ALICE_SUB, first);
-      await deleteMedia(ALICE_SUB, second);
     }
   });
 
@@ -393,8 +297,7 @@ describe("the delta pull carries standalone files", () => {
     }
   }
 
-  it("delivers the owner's own, and re-delivers one whose parent moved", async () => {
-    const placeId = SHARED_PLACE_ID;
+  it("delivers the owner's own, and re-delivers one that changed", async () => {
     const mediaId = await createStandaloneImport(ALICE_SUB);
     try {
       const first = await drainMedia(ALICE_SUB);
@@ -408,14 +311,14 @@ describe("the delta pull carries standalone files", () => {
       expect(row.origin).toBe("import");
       expect(row.metadata).toEqual(IMPORT_METADATA);
 
-      // A cursor from AFTER the upload, then a link: the row must come back.
-      // Keyset paging on updatedAt ensures the other device does not keep
-      // a stale parent forever.
+      // A cursor from AFTER the upload, then a change: the row must come back.
+      // Keyset paging on updatedAt ensures the other device does not keep a
+      // stale row forever.
       const cursor = first.cursor;
       await request(API_URL)
-        .patch(`/media/${mediaId}/link`)
+        .patch(`/media/${mediaId}`)
         .set(as(ALICE_SUB))
-        .send({ linkedType: "place", linkedId: placeId });
+        .send({ displayName: "Renamed" });
 
       const second = await request(API_URL)
         .get("/sync/delta")
@@ -427,7 +330,7 @@ describe("the delta pull carries standalone files", () => {
         (m: { id: string }) => m.id === mediaId,
       );
       expect(moved).toBeDefined();
-      expect(moved.linkedId).toBe(placeId);
+      expect(moved.displayName).toBe("Renamed");
     } finally {
       await deleteMedia(ALICE_SUB, mediaId);
     }

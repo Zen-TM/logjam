@@ -1,22 +1,16 @@
 // Route ↔ place linking: the one rule in the routes feature that isn't a
-// straight copy of the waypoint CRUD shape.
-//
-// A place holds AT MOST ONE route (Route.placeId is @unique). Linking a
-// route to an occupied place therefore has to displace the incumbent — and it
-// does so by UNLINKING it, never deleting it. The displaced route survives as
-// a standalone route. Nothing a user drew is destroyed by a link; the UI warns
-// first and names what will move.
+// straight copy of the waypoint CRUD shape. A place holds several routes, up to
+// MAX_ROUTES_PER_PLACE, and linking one never moves another off.
 //
 // The visibility consequence is the part that is easy to miss: a linked route
 // is visible to everyone the place is shared with (it follows place-level
 // MEDIA, not the owner-private waypoint rule). So an unlink silently REVOKES
 // sharee visibility with no delete anywhere, and must emit tombstones for the
-// displaced route exactly as a delete would. Both this and the delete path
-// live here so the rule has one home; PATCH /routes/:id and the sync push
-// handler both call it.
+// route exactly as a delete would. PATCH /routes/:id and the sync push handler
+// both call this.
 
 import { Prisma } from "@prisma/client";
-import { say, parseRouteAnchors } from "@logjam/shared";
+import { say, parseRouteAnchors, MAX_ROUTES_PER_PLACE } from "@logjam/shared";
 import prisma from "../services/prisma";
 import { AppError, malformed } from "../middleware/errorHandler";
 import { writeTombstones, routeUnlinkTombstones } from "./syncTombstones";
@@ -58,15 +52,9 @@ export async function placeShareeIds(
   return shares.map((share) => share.sharedWithId);
 }
 
-export type RouteLinkResult = {
-  /** The route that was pushed out of the slot, if any — so the caller can
-   * tell the user which one moved. */
-  displacedRoute: { id: string; name: string } | null;
-};
-
 /**
- * Apply a placeId change for `routeId` inside `tx`, displacing any incumbent
- * and writing the tombstones the visibility change requires.
+ * Apply a placeId change for `routeId` inside `tx`, writing the tombstones the
+ * visibility change requires.
  *
  * `placeId === null` unlinks. The caller must already have verified that the
  * route is owned by the caller and that the place (when non-null) is too —
@@ -81,10 +69,22 @@ export async function applyRoutePlaceLink(
     /** Current placeId of the route being moved, to detect a no-op. */
     currentPlaceId: string | null;
   },
-): Promise<RouteLinkResult> {
+): Promise<void> {
   const { routeId, placeId, currentPlaceId } = args;
 
-  if (placeId === currentPlaceId) return { displacedRoute: null };
+  if (placeId === currentPlaceId) return;
+
+  if (placeId !== null) {
+    // ponytail: count then write, so two writes at the same instant can leave
+    // one over the cap; lock the place row if that ever matters.
+    const held = await tx.route.count({ where: { placeId } });
+    if (held >= MAX_ROUTES_PER_PLACE) {
+      throw new AppError(
+        409,
+        say`A place can have up to ${MAX_ROUTES_PER_PLACE} routes. Take one off first.`,
+      );
+    }
+  }
 
   // Leaving a place: its sharees lose this route.
   if (currentPlaceId !== null) {
@@ -92,32 +92,7 @@ export async function applyRoutePlaceLink(
     await writeTombstones(tx, routeUnlinkTombstones({ routeId, shareeIds }));
   }
 
-  let displacedRoute: { id: string; name: string } | null = null;
-  if (placeId !== null) {
-    // Displace the incumbent BEFORE claiming the slot — the unique index would
-    // otherwise reject the update. Scoped to the caller's own routes: a place
-    // they own can only hold a route they own, so a row here is always theirs.
-    const incumbent = await tx.route.findUnique({
-      where: { placeId },
-      select: { id: true, name: true, ownerId: true },
-    });
-    if (incumbent && incumbent.id !== routeId) {
-      await tx.route.update({
-        where: { id: incumbent.id },
-        data: { placeId: null },
-      });
-      // The incumbent leaves the same place, so the same sharees lose it.
-      const shareeIds = await placeShareeIds(tx, placeId);
-      await writeTombstones(
-        tx,
-        routeUnlinkTombstones({ routeId: incumbent.id, shareeIds }),
-      );
-      displacedRoute = { id: incumbent.id, name: incumbent.name };
-    }
-  }
-
   await tx.route.update({ where: { id: routeId }, data: { placeId } });
-  return { displacedRoute };
 }
 
 /**

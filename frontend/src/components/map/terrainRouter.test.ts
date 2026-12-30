@@ -1,5 +1,6 @@
 import {
   lat2tileY,
+  lidarBlockAreas,
   lon2tileX,
   NSW_REGION,
   REGIONS,
@@ -9,6 +10,7 @@ import {
   SIM_WORLD,
   terrainTileArchive,
   WORLD,
+  withLidarBlocks,
 } from "@logjam/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -461,5 +463,52 @@ describe("the world tier under a region", () => {
         }
     }
     expect(checked).toBe(2 * 7 * 3);
+  });
+});
+
+describe("the terrain router over public LiDAR blocks", () => {
+  // The z12 block the made-up area sits in, and its neighbour to the east.
+  const blocks = lidarBlockAreas({
+    v: 1,
+    built: "2026-12-30T00:00:00Z",
+    credit: "made up",
+    surveysPath: "",
+    blocks: [3762, 3763].map((x) => ({
+      x,
+      y: 2456,
+      rev: "0a1b2c3d",
+      zmax: 16,
+      captured: "201804",
+      contours: true,
+    })),
+  }).map((b) => ({
+    ...b,
+    heightsUrl: statewide(b.paths.heights),
+    slopeUrl: statewide(b.paths.slope),
+    contoursUrl: statewide(b.paths.contours!),
+  }));
+
+  // Mutations: route from `areas` without the blocks, or rank a block over the
+  // user's area.
+  it("reads a block's ground from the block, under the user's own area", async () => {
+    const all = withLidarBlocks([area], blocks);
+    route(all);
+    for (const url of [area, ...blocks]) held.set(url.slopeUrl, new Set([16]));
+    const tile = (x15: number) =>
+      read("slope", 16, x15 * 2, 19654 * 2, NSW_REGION, all);
+    expect(await tile(30100)).toBe(`${area.slopeUrl}@16`);
+    expect(await tile(30096)).toBe(`${blocks[0]!.slopeUrl}@16`);
+    expect(await tile(30104)).toBe(`${blocks[1]!.slopeUrl}@16`);
+  });
+
+  // Mutation: keep the list `areasInRegion` gave before `setRoutedAreas`.
+  it("forgets the last set's blocks when the set changes", async () => {
+    route(blocks);
+    held.set(blocks[0]!.slopeUrl, new Set([16]));
+    const tile = () =>
+      read("slope", 16, 30096 * 2, 19654 * 2, NSW_REGION, blocks);
+    expect(await tile()).toBe(`${blocks[0]!.slopeUrl}@16`);
+    route([]);
+    await expect(tile()).rejects.toSatisfy(isAbsentTerrainTile);
   });
 });

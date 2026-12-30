@@ -6,7 +6,7 @@ Many canyons have no signal at all. Save your maps and get your files onto the p
 
 1. [Save an offline map](#save-an-offline-map) of the whole area, including the walk in and out.
 2. Going with a [plan](#download-a-plan)? Download it.
-3. Open Logjam GPS with signal and let it sync. Route files on your places and trips keep downloading after that, and only while Logjam GPS is on screen, so give it a few minutes.
+3. Open Logjam GPS with signal and let it sync. Route files on your trips keep downloading after that, and only while Logjam GPS is on screen, so give it a few minutes.
 4. Turn on aeroplane mode, look over your ground on the map and check the routes you need are there.
 
 With no signal you can still read and edit your places and trips, record a track, draw and measure, use the compass and your position dot, and search what's yours. Sharing, friends, changing a plan, new forecasts and river readings, and saving maps all wait for signal. Searching place names works offline only if the phone has its own copy of them.
@@ -55,7 +55,7 @@ If you see **Points aren't being saved**, finish the recording and free some spa
 
 Where Logjam loses your position for 3 minutes or more while you move at least 100 m, the line is dotted. That is a straight join across the gap, not the way you walked. Don't follow it back.
 
-Finished tracks are in **Saved**, under **Tracks**. A track's **⋮** button lets you view its stats, continue recording, turn it into a route, or **Link to a place** as that place's route.
+Finished tracks are in **Saved**, under **Tracks**. A track's **⋮** button lets you view its stats, continue recording, turn it into a route, or **Link to a place** to add it to that place as a route.
 
 With an account, a copy of each recording uploads once you're on Wi-Fi, or over mobile data if you allow [uploads](#mobile-data). So do the positions Logjam GPS left out, such as inaccurate ones. Only you can see those, and they are never part of the track file. With no account everything stays on the phone.
 

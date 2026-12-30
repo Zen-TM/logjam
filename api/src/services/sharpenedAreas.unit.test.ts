@@ -39,8 +39,19 @@ describe("sharpenedAreaFrom", () => {
       contours: true,
       credit: result.credit,
       createdAt: "2026-10-24T00:00:00.000Z",
+      captured: result.captured,
       keys: result.keys,
     });
+  });
+
+  // Mutation: reject an area with no capture month (every older job would
+  // vanish), or pass on a month that does not sort as one.
+  it("keeps an area with no readable capture month, without one", () => {
+    for (const captured of [undefined, null, "2018", "July 2018"]) {
+      const area = sharpenedAreaFrom(row({ ...result, captured }));
+      expect(area).not.toBeNull();
+      expect(area).not.toHaveProperty("captured");
+    }
   });
 
   it("knows an area with no contour archive", () => {

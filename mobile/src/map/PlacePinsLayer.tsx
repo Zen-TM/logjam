@@ -12,6 +12,7 @@
 // mirror, and are NEVER baked into a tile (root AGENTS.md). Both sources here
 // are client-side GeoJSON handed straight to MapLibre; nothing about them is
 // logged or sent anywhere.
+import { sharedPinBeforeIds } from "./layerOrder";
 import { PLAN_DIM } from "../plans/planMap";
 import { memo } from "react";
 import type { NativeSyntheticEvent } from "react-native";
@@ -141,6 +142,7 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
    */
   idPrefix?: string;
 }) {
+  const sharedBefore = sharedPinBeforeIds(idPrefix);
   return (
     <>
       <Images images={BADGE_IMAGES} />
@@ -153,12 +155,14 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
           key={`${idPrefix}shared-place-halo`}
           type="circle"
           id={`${idPrefix}shared-place-halo`}
+          beforeId={sharedBefore[`${idPrefix}shared-place-halo`]}
           style={HALO_STYLE}
         />
         <Layer
           key={`${idPrefix}shared-place-circles`}
           type="circle"
           id={`${idPrefix}shared-place-circles`}
+          beforeId={sharedBefore[`${idPrefix}shared-place-circles`]}
           // Identical to an owned pin, deliberately: the badge says what is
           // different about this place, so the dot does not have to.
           style={{
@@ -174,12 +178,14 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
           type="symbol"
           key={`${idPrefix}shared-place-badges`}
           id={`${idPrefix}shared-place-badges`}
+          beforeId={sharedBefore[`${idPrefix}shared-place-badges`]}
           style={{ ...BADGE_STYLE, iconImage: PLACE_BADGE_SHARED_IMAGE }}
         />
         <Layer
           key={`${idPrefix}shared-place-labels`}
           type="symbol"
           id={`${idPrefix}shared-place-labels`}
+          beforeId={sharedBefore[`${idPrefix}shared-place-labels`]}
           minzoom={MAP_LABEL_MIN_ZOOM}
           // Pushed clear of an owned label, and exempt from collision, for the
           // same reason the badge exists: stacked on one coordinate the two

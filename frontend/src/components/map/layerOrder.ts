@@ -16,7 +16,7 @@ import {
  * Lowest track, route or pin layer: the first `Map.tsx` adds on load, and
  * every other one goes on above it. Guard: `layerOrder.test.ts`.
  */
-export const TOPO_CEILING = "place-tracks-hit";
+export const TOPO_CEILING = "standalone-tracks-hit";
 
 /**
  * The gauge drops go over the topo band and under every pin, so a pin on a
@@ -52,12 +52,23 @@ export const PLACE_HIT_RADIUS = TOUCH_TARGET_MIN / 2;
 /** Every layer a press on a place lands on. */
 export const PLACE_PRESS_LAYERS = [...PLACE_MARK_LAYERS, ...PLACE_HIT_LAYERS];
 
+/** A place's points: every place's layers, then the open place's
+ *  (`placePointLayers.ts`). */
+const pointLayers = (kind: string) => [
+  `place-points${kind}`,
+  `open-points${kind}`,
+];
+export const PLACE_POINT_DOT_LAYERS = pointLayers("");
+export const PLACE_POINT_HALO_LAYERS = pointLayers("-halo");
+export const PLACE_POINT_HIT_LAYERS = pointLayers("-hit");
+export const PLACE_POINT_LABEL_LAYERS = pointLayers("-labels");
+
 /** Everything else on the map with a press of its own. A gauge drop under one
  *  of these is not the thing pressed. */
 export const PRESSABLE_LAYERS = [
   ...PLACE_PRESS_LAYERS,
+  ...PLACE_POINT_HIT_LAYERS,
   "routes-hit",
-  "place-tracks-hit",
   "standalone-tracks-hit",
 ];
 

@@ -17,9 +17,10 @@
 // (ADR 0007). Guard: guestMerge.test.ts ("combines a place the account shares
 // with friends").
 import {
-  canonicalLinkPair,
   mediaCategory,
   mergeAdditions,
+  parsePlacePoints,
+  type PlacePoint,
   PLACE_MAX_ALT_NAMES,
   plural,
   ropeWikiIdOf,
@@ -135,7 +136,9 @@ async function foldGuestPlaces(): Promise<number> {
         if (
           !kept ||
           // Its values belong to another type's attributes (ADR 0056).
-          kept.placeTypeId !== guest.placeTypeId
+          kept.placeTypeId !== guest.placeTypeId ||
+          // Together they are over the cap: both places stay, with their points.
+          "error" in parsePlacePoints(bothPoints(kept, guest))
         )
           continue;
         await freeTheWay(db, guest.id, kept.id);
@@ -243,10 +246,9 @@ async function fold(
       trip.id,
     );
   }
-  await movePlaceLinks(db, guest.id, kept.id);
 
   // …and in what is waiting to go up. An id is a UUID, so wherever its text
-  // appears in an op (a trip's places, a link's ends, a photo's place) it is
+  // appears in an op (a trip's places, a photo's place) it is
   // this place.
   await db.runAsync(
     `UPDATE outbox SET fields_json = replace(fields_json, ?1, ?2),
@@ -255,6 +257,15 @@ async function fold(
     guest.id,
     kept.id,
   );
+}
+
+/** The account's points, then the guest's that it doesn't have. */
+function bothPoints(kept: MirrorPlace, guest: MirrorPlace): PlacePoint[] {
+  const have = kept.points ?? [];
+  const key = (p: PlacePoint) =>
+    JSON.stringify([p.name, p.latitude, p.longitude, p.note ?? ""]);
+  const keys = new Set(have.map(key));
+  return [...have, ...(guest.points ?? []).filter((p) => !keys.has(key(p)))];
 }
 
 /** The account's values stand, and the guest's fill what is empty. */
@@ -274,46 +285,8 @@ function additionsTo(
       guest.gaugeId != null && { gaugeId: guest.gaugeId }),
     ...(kept.elevation == null &&
       guest.elevation != null && { elevation: guest.elevation }),
+    ...(bothPoints(kept, guest).length > (kept.points?.length ?? 0) && {
+      points: bothPoints(kept, guest),
+    }),
   };
-}
-
-/** Move a place's links to `keptId`, dropping one the account already has. */
-async function movePlaceLinks(
-  db: Db,
-  guestId: string,
-  keptId: string,
-): Promise<void> {
-  const links = await db.getAllAsync<{
-    id: string;
-    a_place_id: string;
-    b_place_id: string;
-  }>(
-    "SELECT id, a_place_id, b_place_id FROM place_links WHERE a_place_id = ? OR b_place_id = ?",
-    guestId,
-    guestId,
-  );
-  for (const link of links) {
-    const other =
-      link.a_place_id === guestId ? link.b_place_id : link.a_place_id;
-    const { aPlaceId, bPlaceId } = canonicalLinkPair(keptId, other);
-    const twin = await db.getFirstAsync<{ id: string }>(
-      "SELECT id FROM place_links WHERE a_place_id = ? AND b_place_id = ?",
-      aPlaceId,
-      bPlaceId,
-    );
-    if (twin || other === keptId) {
-      await db.runAsync("DELETE FROM place_links WHERE id = ?", link.id);
-      await db.runAsync(
-        "DELETE FROM outbox WHERE entity = 'placeLink' AND entity_id = ?",
-        link.id,
-      );
-      continue;
-    }
-    await db.runAsync(
-      "UPDATE place_links SET a_place_id = ?, b_place_id = ? WHERE id = ?",
-      aPlaceId,
-      bPlaceId,
-      link.id,
-    );
-  }
 }

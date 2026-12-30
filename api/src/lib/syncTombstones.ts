@@ -101,19 +101,19 @@ export function placeDeleteTombstones(args: {
    * The owner forgets these as well as the sharees. */
   mediaIds: string[];
   shares: { id: string; sharedWithId: string }[];
-  /** The place's linked route, if it had one. The ROUTE ITSELF SURVIVES —
-   * Route.placeId is SetNull, so deleting a place unlinks its route rather
-   * than destroying it. Only the sharees lose sight of it; the owner keeps it
-   * as a standalone route and gets no tombstone. */
-  routeId?: string | null;
+  /** The place's linked routes. THE ROUTES THEMSELVES SURVIVE —
+   * Route.placeId is SetNull, so deleting a place unlinks its routes rather
+   * than destroying them. Only the sharees lose sight of them; the owner keeps
+   * each as a standalone route and gets no tombstone. */
+  routeIds?: string[];
   /** Standalone files (an import, a recorded track) that were linked as this
-   * place's way. Same shape of survival as `routeId`: the file lives on in
+   * place's way. Same shape of survival as `routeIds`: the file lives on in
    * the owner's Saved list, so the OWNER GETS NO TOMBSTONE — one here would
    * make every device delete the user's own file — and only the sharees, who
    * could see it solely through this place, are told to forget it. */
   unlinkedMediaIds?: string[];
 }): TombstoneRow[] {
-  const { ownerId, placeId, mediaIds, shares, routeId } = args;
+  const { ownerId, placeId, mediaIds, shares, routeIds = [] } = args;
   const unlinkedMediaIds = args.unlinkedMediaIds ?? [];
   const rows: TombstoneRow[] = [
     { userId: ownerId, entityType: "place", entityId: placeId },
@@ -145,11 +145,11 @@ export function placeDeleteTombstones(args: {
         entityId: id,
       });
     }
-    if (routeId) {
+    for (const id of routeIds) {
       rows.push({
         userId: share.sharedWithId,
         entityType: "route",
-        entityId: routeId,
+        entityId: id,
       });
     }
     for (const id of unlinkedMediaIds) {
@@ -213,12 +213,11 @@ export function shareRevokeTombstones(args: {
   shareId: string;
   placeId: string;
   placeMediaIds: string[];
-  /** The place's linked route, if any — the sharee loses it along with the
-   * place record. Owner-side nothing changes; the route is still linked. */
-  routeId?: string | null;
+  /** The place's linked routes — the sharee loses them along with the place
+   * record. Owner-side nothing changes; the routes are still linked. */
+  routeIds?: string[];
 }): TombstoneRow[] {
-  const { placeOwnerId, shareeId, shareId, placeId, placeMediaIds, routeId } =
-    args;
+  const { placeOwnerId, shareeId, shareId, placeId, placeMediaIds } = args;
   return [
     { userId: shareeId, entityType: "place", entityId: placeId },
     ...placeMediaIds.map(
@@ -228,9 +227,13 @@ export function shareRevokeTombstones(args: {
         entityId: id,
       }),
     ),
-    ...(routeId
-      ? [{ userId: shareeId, entityType: "route" as const, entityId: routeId }]
-      : []),
+    ...(args.routeIds ?? []).map(
+      (id): TombstoneRow => ({
+        userId: shareeId,
+        entityType: "route",
+        entityId: id,
+      }),
+    ),
     { userId: placeOwnerId, entityType: "placeShare", entityId: shareId },
   ];
 }
@@ -293,26 +296,6 @@ export function routeUnlinkTombstones(args: {
   );
 }
 
-/** Links of a place that is being deleted. A PlaceLink is OWNER-PRIVATE — both
- * endpoints belong to `ownerId` and a link grants no visibility to anyone — so
- * the fan-out is one row per link for the owner alone, and no sharee ever
- * appears here. Without them the owner's mirror keeps link rows pointing at a
- * place that no longer exists, because the cascade that removes them writes
- * nothing to the delta. */
-export function placeLinkDeleteTombstones(args: {
-  ownerId: string;
-  linkIds: string[];
-}): TombstoneRow[] {
-  const { ownerId, linkIds } = args;
-  return linkIds.map(
-    (linkId): TombstoneRow => ({
-      userId: ownerId,
-      entityType: "placeLink",
-      entityId: linkId,
-    }),
-  );
-}
-
 /** A DIRECT share revoked (DELETE /shares/...), or the entity it pointed at
  * hard-deleted: the named users lose sight of it, the owner keeps it. The
  * sibling of routeUnlinkTombstones for the sharing path that does not run
@@ -346,9 +329,7 @@ export function directShareRevokeTombstones(args: {
  * last two are the ones a cascade silently drops: the Share rows vanish with
  * the user and the route rows are hard-deleted, but neither writes a
  * tombstone, so without these the recipient's mirror keeps the item forever.
- *
- * PlaceLinks need no group of their own: they are owner-private, and the owner
- * is the account going away. */
+ */
 export function accountDeleteTombstones(args: {
   userId: string;
   /** Place-level media ids, keyed by place id. */

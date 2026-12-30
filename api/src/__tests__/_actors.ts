@@ -90,6 +90,7 @@ export const SHAREE_PLACE_KEYS = [
   "notes",
   "ownerId",
   "placeTypeId",
+  "points",
   "ropeWikiId",
   "ropeWikiSnapshot",
   "updatedAt",

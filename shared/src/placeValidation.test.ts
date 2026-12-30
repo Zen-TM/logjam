@@ -7,8 +7,6 @@ import {
   validatePlacePayload,
   constraintFromDef,
   validateFieldValues,
-  canonicalLinkPair,
-  normalizeLinkedPlaceIds,
 } from "./placeValidation.js";
 import { SYSTEM_FIELD_DEFS } from "./placeTypes.js";
 
@@ -286,38 +284,5 @@ describe("validateFieldValues", () => {
     expect(
       validateFieldValues({ v_grade: null }, SYSTEM_FIELD_DEFS),
     ).toBeNull();
-  });
-});
-
-describe("canonicalLinkPair", () => {
-  // A symmetric link is stored ONCE. The ordering is arbitrary but total, and
-  // both ends agreeing is the whole requirement — it is what lets the unique
-  // index enforce "stored once" instead of application code remembering to.
-  it("orders a pair the same way whichever end asks", () => {
-    expect(canonicalLinkPair("a", "b")).toEqual({
-      aPlaceId: "a",
-      bPlaceId: "b",
-    });
-    expect(canonicalLinkPair("b", "a")).toEqual({
-      aPlaceId: "a",
-      bPlaceId: "b",
-    });
-  });
-
-  it("is stable for a pair of real uuids", () => {
-    const x = "10000000-0000-4000-8000-000000000001";
-    const y = "b0000000-0000-4000-8000-000000000003";
-    expect(canonicalLinkPair(x, y)).toEqual(canonicalLinkPair(y, x));
-  });
-});
-
-describe("normalizeLinkedPlaceIds", () => {
-  it("dedupes and caps", () => {
-    expect(normalizeLinkedPlaceIds(["a", "a", "b"])).toEqual({
-      placeIds: ["a", "b"],
-    });
-    expect(
-      normalizeLinkedPlaceIds(Array.from({ length: 21 }, (_, i) => `p${i}`)),
-    ).toEqual({ error: expect.stringMatching(/At most 20/) });
   });
 });

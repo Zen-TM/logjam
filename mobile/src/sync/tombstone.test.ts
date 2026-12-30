@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The place tombstone cascade. Waypoint→place links are many-to-many
-// via place_links; the tombstone cascade must not reference dropped columns
+// The place tombstone cascade: it must not reference dropped columns
 // so delta transactions apply cleanly.
 //
 // getSyncDb reaches for expo-sqlite (no native runtime here), so the database
@@ -10,7 +9,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Call = { sql: string; args: unknown[] };
 const calls: Call[] = [];
-let linkRows: { id: string; a_place_id: string; b_place_id: string }[] = [];
 let tripRows: { id: string; places_json: string | null }[] = [];
 
 const DEAD = "dead-place";
@@ -23,7 +21,6 @@ const db = {
   getFirstAsync: () => Promise.resolve(null),
   getAllAsync: (sql: string) => {
     calls.push({ sql, args: [] });
-    if (sql.includes("FROM place_links")) return Promise.resolve(linkRows);
     if (sql.includes("FROM trip_logs")) return Promise.resolve(tripRows);
     return Promise.resolve([]);
   },
@@ -72,15 +69,14 @@ describe("a tombstone type this build does not know", () => {
   });
 
   it("still cascades a type it DOES know", async () => {
-    await applyTombstone(db as never, { type: "placeLink", id: "link-1" });
-    expect(sqlText()).toMatch(/DELETE FROM place_links WHERE id = \?/);
+    await applyTombstone(db as never, { type: "placeShare", id: "share-1" });
+    expect(sqlText()).toMatch(/DELETE FROM place_shares WHERE id = \?/);
   });
 });
 
 describe("place tombstone cascade", () => {
   beforeEach(() => {
     calls.length = 0;
-    linkRows = [{ id: "link-1", a_place_id: DEAD, b_place_id: "other" }];
     tripRows = [
       { id: "trip-1", places_json: JSON.stringify([{ id: DEAD, name: "X" }]) },
     ];
@@ -89,19 +85,6 @@ describe("place tombstone cascade", () => {
   it("never writes a table the schema no longer declares", async () => {
     await applyTombstone(db as never, { type: "place", id: DEAD });
     expect(sqlText()).not.toMatch(/waypoints/);
-  });
-
-  it("deletes the links touching it, from BOTH ends", async () => {
-    await applyTombstone(db as never, { type: "place", id: DEAD });
-    const del = calls.find((call) =>
-      call.sql.includes(
-        "DELETE FROM place_links WHERE a_place_id = ? OR b_place_id = ?",
-      ),
-    );
-    expect(del).toBeDefined();
-    // The place at the other end is NOT deleted — a link is not a container.
-    expect(del!.args).toEqual([DEAD, DEAD]);
-    expect(sqlText()).not.toMatch(/DELETE FROM places WHERE id = \?\n.*other/);
   });
 
   it("scrubs the trip link list in its own {id,name} shape", async () => {
@@ -136,7 +119,6 @@ describe("deletePlaceLocal runs the SAME cascade as the tombstone", () => {
   // immediately so un-synced or guest data does not leak.
   beforeEach(() => {
     calls.length = 0;
-    linkRows = [];
     tripRows = [];
   });
 

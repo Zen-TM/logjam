@@ -518,6 +518,13 @@ export function terrainCreditLines(
     ...drawn,
     ...[...areas.values()].flatMap((l) => [...l]),
   ]);
+  // By credit, not by area: every LiDAR block carries the same one.
+  const bySurvey = new Map<string, Set<TerrainLayerKey>>();
+  for (const [area, layers] of areas)
+    bySurvey.set(
+      area.credit,
+      new Set([...(bySurvey.get(area.credit) ?? []), ...layers]),
+    );
   const lines = [
     credit && terrainCredit(every, credit),
     worldCredit &&
@@ -525,7 +532,7 @@ export function terrainCreditLines(
         [...every].filter((key) => key === "hillshade" || key === "slope"),
         worldCredit,
       ),
-    ...[...areas].map(([area, layers]) => terrainCredit(layers, area.credit)),
+    ...[...bySurvey].map(([survey, layers]) => terrainCredit(layers, survey)),
   ].filter((line): line is string => !!line);
   return [...new Set(lines)];
 }

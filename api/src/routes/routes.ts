@@ -77,7 +77,7 @@ async function requireOwnedRoute(userId: string, id: string) {
 
 // ── GET /routes ───────────────────────────────────────────────
 // Owned routes, plus routes linked to places shared with the caller. Derived
-// purely from the caller's own access set (same shape as GET /places/tracks),
+// purely from the caller's own access set (same shape as GET /places),
 // so it never accepts an arbitrary id.
 router.get(
   "/",
@@ -153,7 +153,7 @@ router.post(
 
     try {
       // Create unlinked, then route the link through applyRoutePlaceLink so the
-      // displacement rule and its tombstones have exactly one implementation.
+      // cap has exactly one implementation.
       const created = await prisma.$transaction(async (tx) => {
         let assignedColor = parseRouteColor(body.color);
         if (!assignedColor) {
@@ -183,20 +183,15 @@ router.post(
             anchors: parseAnchorsOrNull(body.anchors, parsed.points.length),
           },
         });
-        if (placeId === null) return { route, displacedRoute: null };
-        const { displacedRoute } = await applyRoutePlaceLink(tx, {
+        if (placeId === null) return route;
+        await applyRoutePlaceLink(tx, {
           routeId: route.id,
           placeId,
           currentPlaceId: null,
         });
-        const linked = await tx.route.findUniqueOrThrow({
-          where: { id: route.id },
-        });
-        return { route: linked, displacedRoute };
+        return tx.route.findUniqueOrThrow({ where: { id: route.id } });
       });
-      res
-        .status(201)
-        .json({ ...created.route, displacedRoute: created.displacedRoute });
+      res.status(201).json(created);
     } catch (err) {
       // Concurrent replay of the same client id — return the winner's row,
       // mirroring media-confirm and waypoints.
@@ -227,10 +222,9 @@ router.post(
 // requireShareAccess (404 for no access) and never reaches the 403 branch —
 // the owner may copy their own route too, which is an ordinary duplicate.
 //
-// THE COPY IS UNLINKED, always. `Route.placeId` is a @unique slot on the
-// OWNER's place; pointing a copy at it would displace the original out of the
-// place it belongs to. A sharee who wants the route attached to a place copies
-// the PLACE, which brings this route with it (routes/places.ts).
+// THE COPY IS UNLINKED, always: the source's place is the OWNER's. A sharee who
+// wants the route attached to a place copies the PLACE, which brings its routes
+// with it (routes/places.ts).
 router.post(
   "/:id/copy",
   requireAuth,
@@ -291,19 +285,17 @@ router.patch(
           },
         });
       }
-      let displacedRoute: { id: string; name: string } | null = null;
       if (resolvedPlaceId !== undefined) {
-        ({ displacedRoute } = await applyRoutePlaceLink(tx, {
+        await applyRoutePlaceLink(tx, {
           routeId: id,
           placeId: resolvedPlaceId,
           currentPlaceId: route.placeId,
-        }));
+        });
       }
-      const updated = await tx.route.findUniqueOrThrow({ where: { id } });
-      return { updated, displacedRoute };
+      return tx.route.findUniqueOrThrow({ where: { id } });
     });
 
-    res.json({ ...result.updated, displacedRoute: result.displacedRoute });
+    res.json(result);
   },
 );
 

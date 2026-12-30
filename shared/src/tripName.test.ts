@@ -45,7 +45,7 @@ describe("TRIP_TYPE_SUGGESTIONS", () => {
 });
 
 describe("linksCanyon", () => {
-  it("is true when any linked place is a canyon", () => {
+  it("is true when any of its places is a canyon", () => {
     expect(
       linksCanyon([
         SYSTEM_PLACE_TYPE_IDS.campsite,
@@ -240,7 +240,7 @@ describe("tripTitle", () => {
 
 describe("withLivePlaceNames", () => {
   // Mutation: drop the lookup and keep the row's own name.
-  it("names a linked place as it is now, keeping one not loaded", () => {
+  it("names a trip's place as it is now, keeping one not loaded", () => {
     const trips = [
       {
         places: [

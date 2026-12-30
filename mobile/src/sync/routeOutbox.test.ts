@@ -246,8 +246,8 @@ describe("UPDATE_TARGETS column maps vs the schema declaration", () => {
     const mapped = Object.values(UPDATE_TARGETS).filter(
       (target) => target !== null,
     );
-    // place, placeType, tripLog, route, customFieldDef — `notification` and
-    // `placeLink` are the nulls (a markRead materialises nothing).
+    // place, placeType, tripLog, route, customFieldDef — `notification` is
+    // the null (a markRead materialises nothing).
     expect(mapped).toHaveLength(5);
     for (const target of mapped) {
       expect(Object.keys(target!.columns).length).toBeGreaterThan(0);

@@ -13,12 +13,11 @@ import {
 import { WAY_SHARE_VERB } from "@logjam/shared";
 import { updateTrack, type Track } from "../tracks/tracksDb";
 import {
-  linkStandaloneMediaLocal,
   recolourStandaloneMediaLocal,
   renameStandaloneMediaLocal,
 } from "../sync/mediaUpload";
 import { exportRecordingFile } from "../tracks/recordingFile";
-import type { MirrorMedia, MirrorRoute } from "../sync/mirrorStore";
+import type { MirrorRoute } from "../sync/mirrorStore";
 import type { VectorImport } from "../imports/importsDb";
 import type { GeoPdfImport } from "../geopdf/geoPdfImportsDb";
 
@@ -47,7 +46,6 @@ vi.mock("../tracks/recordingFile", () => ({ exportRecordingFile: vi.fn() }));
 vi.mock("../sync/mediaUpload", () => ({
   attachMediaLocal: vi.fn(),
   deleteMediaLocal: vi.fn(),
-  linkStandaloneMediaLocal: vi.fn(),
   recolourStandaloneMediaLocal: vi.fn(),
   renameStandaloneMediaLocal: vi.fn(),
 }));
@@ -284,37 +282,17 @@ describe("the share / send-a-copy verb matrix", () => {
     ).toBeUndefined();
   });
 
-  // A place's route slot takes TRACK media and nothing else, so this verb has
-  // a narrower gate than Send a copy over the very same file — the row that can
-  // only fail is absent, not offered (DESIGN.md).
-  it("gives EVERY import Link to a place — attaching links the row", () => {
-    for (const sourcePath of [
-      "/imports/i1-source.gpx",
-      "/imports/i1-source.kml",
-      // GeoJSON is an accepted track format: a place's way may be any format
-      // an import may be.
-      "/imports/i1-source.geojson",
-      // No bytes on this phone at all: a file that synced from another device
-      // and has not been downloaded here. Linking is a row change, so there is
-      // nothing for it to need locally.
-      null,
-    ]) {
-      expect(
-        vectorImportActions(importRow({ sourcePath })).attachToPlace,
-      ).toBeDefined();
-    }
-  });
-
-  it("never offers Link to a place on the kinds that are not files", () => {
-    expect(routeActions(route("owner")).attachToPlace).toBeUndefined();
-  });
-
-  // Mutation: withhold it from a recording, and TrackOptionsSheet loses "Link
-  // to a place".
-  it("offers it on a recording with a line, beside Create route from this", () => {
-    expect(trackActions(track(3)).attachToPlace).toBeDefined();
+  // Mutation: withhold it from a recording or an import, and its sheet loses
+  // "Link to a place".
+  it("offers routes for a place from a file and a recording with a line", () => {
+    expect(vectorImportActions(importRow()).placeRoutes).toBeDefined();
+    expect(
+      vectorImportActions(importRow({ sourcePath: null })).placeRoutes,
+    ).toBeDefined();
+    expect(routeActions(route("owner")).placeRoutes).toBeUndefined();
+    expect(trackActions(track(3)).placeRoutes).toBeDefined();
     expect(trackActions(track(3)).createRouteFrom).toBeDefined();
-    expect(trackActions(track(1)).attachToPlace).toBeUndefined();
+    expect(trackActions(track(1)).placeRoutes).toBeUndefined();
   });
 
   // "Log a trip" attaches the recording as a GPX, which needs a line to write.
@@ -383,25 +361,17 @@ describe("the share / send-a-copy verb matrix", () => {
     ).toBe(false);
   });
 
-  // Its file is already in the account, so no download and no prepare step.
-  // Mutation: drop `attachToPlace` from `remoteTrackActions`, or its
+  // Mutation: drop `placeRoutes` from `remoteTrackActions`, or its
   // point-count floor.
-  it("links a recording made elsewhere to a place, if it has a line", async () => {
+  it("offers a place a recording made elsewhere, if it has a line", () => {
     const file = (pointCount: number) =>
       ({
         id: "m1",
         metadata: { pointCount },
         localDisplayPath: null,
       }) as unknown as Parameters<typeof remoteTrackActions>[0];
-    const actions = remoteTrackActions(file(2));
-    expect(actions.prepareAttach).toBeUndefined();
-    await actions.attachToPlace?.("p1", "old");
-    expect(linkStandaloneMediaLocal).toHaveBeenCalledExactlyOnceWith(
-      "m1",
-      "p1",
-      "old",
-    );
-    expect(remoteTrackActions(file(1)).attachToPlace).toBeUndefined();
+    expect(remoteTrackActions(file(2)).placeRoutes).toBeDefined();
+    expect(remoteTrackActions(file(1)).placeRoutes).toBeUndefined();
   });
 
   // Mutation: drop `setColor` or `exports` from `remoteTrackActions`.
@@ -640,42 +610,21 @@ describe("renaming or recolouring a recording", () => {
 
 describe("a delete that takes a place's route", () => {
   const places = [{ id: "c1", name: "Ranon" }];
-  const file = (linkedId: string | null) =>
-    ({
-      id: "m1",
-      displayName: "Creek",
-      filename: "Creek.gpx",
-      linkedType: linkedId ? "place" : null,
-      linkedId,
-      metadata: {},
-    }) as unknown as MirrorMedia;
-  const imported = (linkedPlaceId: string | null) =>
-    ({
-      id: "i1",
-      name: "Creek",
-      sourcePath: null,
-      linkedPlaceId,
-    }) as unknown as VectorImport;
-  const recorded = { ...track(3), mediaId: "m1" } as Track;
-  const deletes = (placeId: string | null, seen = places) => [
-    routeActions(route("owner", placeId), seen).delete!,
-    vectorImportActions(imported(placeId), seen).delete!,
-    remoteTrackActions(file(placeId), undefined, seen).delete!,
-    trackActions(recorded, undefined, seen, [file(placeId)]).delete!,
-  ];
 
-  // Mutation: drop `losingRouteOf` from any one of the four descriptors.
-  it("names the place, for every kind of way", () => {
-    for (const removal of deletes("c1")) {
-      expect(removal.confirmBody).toMatch(/ Ranon will have no route\.$/);
-      expect(removal.routeOf).toBe("Ranon");
-    }
+  // Mutation: drop `losingRouteOf` from the route descriptor.
+  it("names the place", () => {
+    const removal = routeActions(route("owner", "c1"), places).delete!;
+    expect(removal.confirmBody).toMatch(/ Ranon will lose this route\.$/);
+    expect(removal.routeOf).toBe("Ranon");
   });
 
   // Mutation: fall back to a generic noun when the name is not at hand.
-  it("says nothing for a way on no place, or on one this phone cannot see", () => {
-    for (const removal of [...deletes(null), ...deletes("c1", [])]) {
-      expect(removal.confirmBody).not.toContain("will have no route");
+  it("says nothing for a route on no place, or on one this phone cannot see", () => {
+    for (const removal of [
+      routeActions(route("owner"), places).delete!,
+      routeActions(route("owner", "c1"), []).delete!,
+    ]) {
+      expect(removal.confirmBody).not.toContain("will lose this route");
       expect(removal.routeOf).toBeUndefined();
     }
   });

@@ -23,8 +23,9 @@ import { ToastProvider } from "../feedback/ToastProvider";
 import {
   createPlace,
   deleteMedia,
+  createRoute,
   deletePlace,
-  getPlaceDetail,
+  deleteRoute,
   updatePlace,
   updateRoute,
 } from "../../placeUtils";
@@ -39,6 +40,8 @@ vi.mock("../../placeUtils", async (importOriginal) => ({
   updatePlace: vi.fn(async () => ({})),
   deletePlace: vi.fn(async () => {}),
   updateRoute: vi.fn(async () => ({})),
+  createRoute: vi.fn(async () => ({ id: "made" })),
+  deleteRoute: vi.fn(async () => {}),
   useStandaloneFiles: () => ({ files: [], loaded: true, error: null }),
 }));
 // The real one needs a file chooser: this one "uploads" (m1, m2, ...) on a
@@ -132,12 +135,16 @@ const WAYS = {
 
 const OVER_SYDNEY = { west: 151, south: -34, east: 151.4, north: -33.6 };
 
-function dialog(p: TPlace | null, mapView: typeof OVER_SYDNEY | null = null) {
+function dialog(
+  p: TPlace | null,
+  mapView: typeof OVER_SYDNEY | null = null,
+  open = true,
+) {
   return (
     <ToastProvider>
       <PlaceDialog
         place={p}
-        open
+        open={open}
         onClose={() => {}}
         onSaved={() => {}}
         onPickCoords={() => {}}
@@ -253,12 +260,12 @@ describe("PlaceDialog, the Position field", () => {
 // The form names its route section with the words the place page uses.
 // Mutation: write it back as a literal ("Track", "No track yet.").
 describe("PlaceDialog, route section", () => {
-  it("says route where the place page does", async () => {
+  it("says routes where the place page does", async () => {
     render(dialog(null));
     expect(
       (await screen.findByRole("heading", { name: PLACE_FORM.copy.route }))
         .textContent,
-    ).toBe("Route");
+    ).toBe("Routes");
     expect(await screen.findByText(PLACE_PAGE.copy.routeEmpty)).toBeTruthy();
   });
 
@@ -559,25 +566,61 @@ describe("PlaceDialog, adding a way to a new place", () => {
     await waitFor(() => expect(deletePlace).toHaveBeenCalledWith("new"));
   });
 
-  // An uploaded route has no other copy. Mutation: hand the section a delete
-  // that calls `deleteMedia` itself.
-  it("asks before deleting an uploaded route file", async () => {
-    vi.mocked(deleteMedia).mockClear();
-    vi.mocked(getPlaceDetail).mockResolvedValue({
-      media: [
-        {
-          id: "f1",
-          filename: "approach.gpx",
-          mediaType: "application/gpx+xml",
-          linkedType: "place",
-          linkedId: "new",
-          origin: null,
-          displayUrl: "blob:x",
-        },
-      ],
-    } as never);
+  // Mutation: drop the deletes from `handleRequestClose`.
+  it("takes back the routes a file made for a discarded draft", async () => {
     render(dialog(null));
     fireEvent.change(nameBox(), { target: { value: "Delta Slot" } });
+    fireEvent.change(box(/^Position/), {
+      target: { value: "-33.6290, 150.3156" },
+    });
+    fireEvent.click(addWay());
+    const file = new File(
+      [
+        '<gpx version="1.1" creator="t"><trk><trkseg><trkpt lat="-33" lon="150"/><trkpt lat="-33.1" lon="150.1"/></trkseg></trk></gpx>',
+      ],
+      "in.gpx",
+    );
+    fireEvent.change(
+      document.querySelector('input[type="file"][accept*="gpx"]')!,
+      { target: { files: [file] } },
+    );
+    await waitFor(() => expect(createRoute).toHaveBeenCalled());
+    await waitFor(() => expect(WAYS.onRoutesChanged).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: /discard/i }));
+    await waitFor(() => expect(deleteRoute).toHaveBeenCalledWith("made"));
+  });
+
+  // Mutation: keep `madeRouteIds` across opens.
+  it("leaves a saved place's routes alone when a later draft is discarded", async () => {
+    vi.mocked(deleteRoute).mockClear();
+    vi.mocked(createRoute).mockClear();
+    const view = render(dialog(null));
+    const pick = async () => {
+      fireEvent.change(nameBox(), { target: { value: "Delta Slot" } });
+      fireEvent.change(box(/^Position/), {
+        target: { value: "-33.6290, 150.3156" },
+      });
+      fireEvent.click(addWay());
+      const gpx =
+        '<gpx version="1.1" creator="t"><trk><trkseg><trkpt lat="-33" lon="150"/><trkpt lat="-33.1" lon="150.1"/></trkseg></trk></gpx>';
+      fireEvent.change(
+        document.querySelector('input[type="file"][accept*="gpx"]')!,
+        { target: { files: [new File([gpx], "in.gpx")] } },
+      );
+      await waitFor(() => expect(createRoute).toHaveBeenCalled());
+    };
+    await pick();
+    vi.mocked(updatePlace).mockClear();
+    fireEvent.click(
+      await screen.findByRole("button", { name: PLACE_FORM.copy.addSubmit }),
+    );
+    await waitFor(() => expect(updatePlace).toHaveBeenCalled());
+
+    view.rerender(dialog(null, null, false));
+    view.rerender(dialog(null));
+    fireEvent.change(nameBox(), { target: { value: "Echo Slot" } });
     fireEvent.change(box(/^Position/), {
       target: { value: "-33.6290, 150.3156" },
     });
@@ -586,12 +629,40 @@ describe("PlaceDialog, adding a way to a new place", () => {
       screen.getByRole("button", { name: ADD_WAY.copy.routeTitle }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Synthetic approach" }));
+    await waitFor(() => expect(updateRoute).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: /discard/i }));
+    await waitFor(() => expect(deletePlace).toHaveBeenCalled());
+    expect(deleteRoute).not.toHaveBeenCalled();
+  });
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: /^Delete the track / }),
-    );
-    expect(deleteMedia).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(deleteMedia).toHaveBeenCalledWith("f1"));
+  // Mutation: delete every route the dialog made, unlinked or not.
+  it("keeps a file's route that was unlinked before Discard", async () => {
+    vi.mocked(deleteRoute).mockClear();
+    vi.mocked(createRoute).mockClear();
+    vi.mocked(deletePlace).mockClear();
+    render(dialog(null));
+    fireEvent.change(nameBox(), { target: { value: "Delta Slot" } });
+    fireEvent.change(box(/^Position/), {
+      target: { value: "-33.6290, 150.3156" },
+    });
+    fireEvent.click(addWay());
+    const gpx =
+      '<gpx version="1.1" creator="t"><trk><trkseg><trkpt lat="-33" lon="150"/><trkpt lat="-33.1" lon="150.1"/></trkseg></trk></gpx>';
+    // As the list reads after Unlink.
+    WAYS.routes.push({ ...WAYS.routes[0], id: "made", placeId: null });
+    try {
+      fireEvent.change(
+        document.querySelector('input[type="file"][accept*="gpx"]')!,
+        { target: { files: [new File([gpx], "in.gpx")] } },
+      );
+      await waitFor(() => expect(createRoute).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      fireEvent.click(await screen.findByRole("button", { name: /discard/i }));
+      await waitFor(() => expect(deletePlace).toHaveBeenCalled());
+      expect(deleteRoute).not.toHaveBeenCalled();
+    } finally {
+      WAYS.routes.pop();
+    }
   });
 });

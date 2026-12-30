@@ -207,6 +207,11 @@ const RAW_FETCH: Entry[] = [
     why: "GET /ropewiki/canyons, when the user asks for it: no auth, no user data, only the region's id",
   },
   {
+    file: "map/lidarFeed.ts",
+    gate: "public",
+    why: "the LiDAR block index on the public CDN",
+  },
+  {
     file: "offline/demLookup.ts",
     gate: "public",
     why: "public elevation tiles",

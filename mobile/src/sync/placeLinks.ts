@@ -6,9 +6,6 @@
 // rewrite, in two places (the server tombstone and the local delete) that must
 // not diverge.
 //
-// Place↔place links are NOT here: they are rows of their own
-// (`place_links`), so the cascade deletes them outright.
-//
 // Pure and mobile-local: this is the shape of the MIRROR's columns, not
 // business logic the web client shares.
 

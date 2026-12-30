@@ -24,11 +24,7 @@ import {
 
 export type PickSheet = "photos" | "way";
 
-export function useStagedMedia(
-  onPickFailed: () => void,
-  /** A trip takes any number of ways; a place's one slot is replaced. */
-  { manyWays = false } = {},
-) {
+export function useStagedMedia(onPickFailed: () => void) {
   const [staged, setStaged] = useState<StagedMedia>(NO_STAGED_MEDIA);
   const [pickSheet, setPickSheet] = useState<PickSheet | null>(null);
   // Outlasts the picking sheet: it clears on that sheet's `onClosed`, after any
@@ -48,12 +44,16 @@ export function useStagedMedia(
   return {
     staged,
     setStaged,
-    /** Stage a way. Where only one is held, it frees the one it replaces. */
+    /** Stage a way; the same drawn route picked again is not staged twice. */
     stageWay(way: StagedWay) {
-      if (!manyWays) for (const old of staged.ways) void old.discard?.();
       setStaged((current) => ({
         ...current,
-        ways: manyWays ? [...current.ways, way] : [way],
+        ways: [
+          ...current.ways.filter(
+            (held) => way.routeId === undefined || held.routeId !== way.routeId,
+          ),
+          way,
+        ],
       }));
     },
     /** Take a staged way out, freeing what it holds. */

@@ -8,7 +8,6 @@ import type {
   NotificationPreferences,
   MediaItem,
   MediaLinkedType,
-  MediaMetadata,
   MediaOrigin,
   PlaceMergePolicy,
   SlopeBand,
@@ -390,76 +389,6 @@ export function getPlaceDetail(id: string): Promise<TPlaceDetail> {
   return apiFetch<TPlaceDetail>(`/places/${id}`);
 }
 
-// A place's track (GPX/KML) for the map track layer: a presigned download URL
-// plus its assigned colour. Only places the user can access are returned.
-export type PlaceTrack = {
-  placeId: string;
-  mediaId: string;
-  color: string | null;
-  displayUrl: string;
-  /**
-   * What the file is: whether it is a recording or an import, and its
-   * display name.
-   */
-  filename: string;
-  displayName: string | null;
-  origin: MediaOrigin | null;
-  fileSizeBytes: number;
-  metadata: MediaMetadata;
-};
-
-export function getPlaceTracks(): Promise<PlaceTrack[]> {
-  return apiFetch<PlaceTrack[]>("/places/tracks");
-}
-
-// Fetches place tracks only while the map layer is enabled. Bumping the
-// returned `refetch` re-pulls (e.g. after a track upload).
-export function usePlaceTracks(enabled: boolean) {
-  const [tracks, setTracks] = useState<PlaceTrack[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  // True once the first fetch settles. An empty list before then is not "no
-  // tracks" (shared/DESIGN.md §11), and Ways says so rather than flashing its
-  // first-run screen at every user.
-  const [loaded, setLoaded] = useState(false);
-  const [fetchCount, setFetchCount] = useState(0);
-
-  useEffect(() => {
-    if (!enabled) return;
-    // Guards against an earlier in-flight request landing after a newer one
-    // (e.g. a write bumps refetch mid-request) and overwriting fresh state
-    // with stale data — mirrors useTopoExports.
-    let cancelled = false;
-    getPlaceTracks()
-      .then((data) => {
-        if (!cancelled) setTracks(data);
-      })
-      .catch((err) => {
-        console.error(err);
-        if (!cancelled)
-          setError(messageFromError(err, t`Couldn't load place tracks.`));
-      })
-      .finally(() => {
-        if (!cancelled) setLoaded(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, fetchCount]);
-
-  const refetch = useCallback(() => setFetchCount((n) => n + 1), []);
-
-  /** Shows a new name at once; the refetch after the write confirms it. */
-  const rename = useCallback((id: string, name: string) => {
-    setTracks((rows) =>
-      rows.map((row) =>
-        row.mediaId === id ? { ...row, displayName: name } : row,
-      ),
-    );
-  }, []);
-
-  return { tracks, loaded, error, refetch, rename };
-}
-
 // ── Routes ───────────────────────────────────────────────────────────────
 // User-authored lines. Unlike tracks, geometry arrives INLINE (no presigned
 // blob to fetch and parse) — see the Route model in the API schema.
@@ -481,11 +410,6 @@ export type TRoute = {
   updatedAt: string;
 };
 
-/** A PATCH/POST that changed a place link reports which route it displaced. */
-export type RouteWriteResult = TRoute & {
-  displacedRoute: { id: string; name: string } | null;
-};
-
 export function getRoutes(): Promise<TRoute[]> {
   return apiFetch<TRoute[]>("/routes");
 }
@@ -496,8 +420,8 @@ export function createRoute(data: {
   anchors?: number[] | null;
   placeId?: string | null;
   color?: string;
-}): Promise<RouteWriteResult> {
-  return apiFetch<RouteWriteResult>("/routes", { method: "POST", body: data });
+}): Promise<TRoute> {
+  return apiFetch<TRoute>("/routes", { method: "POST", body: data });
 }
 
 export function updateRoute(
@@ -509,8 +433,8 @@ export function updateRoute(
     placeId: string | null;
     color: string;
   }>,
-): Promise<RouteWriteResult> {
-  return apiFetch<RouteWriteResult>(`/routes/${id}`, {
+): Promise<TRoute> {
+  return apiFetch<TRoute>(`/routes/${id}`, {
     method: "PATCH",
     body: data,
   });
@@ -661,11 +585,11 @@ export function useElevationProfile(points: ProfiledLine | null) {
 }
 
 /** Fetches routes only while the map layer is enabled, mirroring
- * usePlaceTracks. Bump `refetch` after any route write. */
+ * useStandaloneFiles. Bump `refetch` after any route write. */
 export function useRoutes(enabled: boolean) {
   const [routes, setRoutes] = useState<TRoute[]>([]);
   const [error, setError] = useState<string | null>(null);
-  /** True once the first fetch settles — see `usePlaceTracks`. */
+  /** True once the first fetch settles — see `useRoutes`. */
   const [loaded, setLoaded] = useState(false);
   const [fetchCount, setFetchCount] = useState(0);
 
@@ -1202,7 +1126,7 @@ export function updateTripLog(
     endDate?: string | null;
     notes?: string | null;
     customFields?: Record<string, unknown>;
-    // Replaces the full linked-place set when present.
+    // Replaces the trip's full place set when present.
     placeIds?: string[];
     displayName?: string | null;
     types?: string[] | null;
@@ -1489,8 +1413,6 @@ type MediaUploadMeta = {
   mediaType: string;
   /** A trip's copy of a recorded track: the recording it came from. */
   sourceMediaId?: string;
-  /** A track this one takes over from, deleted with it at confirm. */
-  replaces?: string;
 };
 
 type PresignMediaResponse = {
@@ -1562,9 +1484,6 @@ export async function uploadMedia(params: {
   mediaType: string;
   thumbnail: Blob | null;
   sourceMediaId?: string;
-  /** The uploaded track on this place that this one replaces. The API swaps
-   *  them when the upload is confirmed, so a failed upload keeps the old one. */
-  replaces?: string;
 }): Promise<MediaItem> {
   const body =
     mediaCategory(params.mediaType) === "image"
@@ -1581,7 +1500,6 @@ export async function uploadMedia(params: {
     filename: params.file.name,
     mediaType: params.mediaType,
     ...(params.sourceMediaId && { sourceMediaId: params.sourceMediaId }),
-    replaces: params.replaces,
   };
   // Declared sizes are signed into the presigned PUT's Content-Length, so the
   // uploaded bytes must match what's declared here (server caps per category).
@@ -1611,28 +1529,6 @@ export function deleteMedia(id: string): Promise<void> {
   return apiFetch<void>(`/media/${id}`, { method: "DELETE" });
 }
 
-/**
- * Move a standalone file (an import or a recording) onto a place as its route,
- * or off it with null. The same row changes parent, so the file survives being
- * replaced; a photo or an upload has no life apart from its parent and the API
- * refuses to move one.
- */
-export function linkMediaToPlace(
-  id: string,
-  placeId: string | null,
-  /** The uploaded track on that place this one takes over from; the API
-   *  deletes it in the same step as the move. */
-  replaces?: string,
-): Promise<MediaItem> {
-  return apiFetch<MediaItem>(`/media/${id}/link`, {
-    method: "PATCH",
-    body:
-      placeId === null
-        ? { linkedType: "none" }
-        : { linkedType: "place", linkedId: placeId, replaces },
-  });
-}
-
 // ── Standalone files ──────────────────────────────────────────
 // A file that belongs to nobody but the user: a GPX/KML/GeoJSON they imported,
 // or a track Logjam GPS recorded. The list is metadata only — blob content
@@ -1646,7 +1542,7 @@ export function getStandaloneFiles(): Promise<StandaloneFile[]> {
 export function useStandaloneFiles(enabled: boolean) {
   const [files, setFiles] = useState<StandaloneFile[]>([]);
   const [error, setError] = useState<string | null>(null);
-  /** True once the first fetch settles — see `usePlaceTracks`. */
+  /** True once the first fetch settles — see `useRoutes`. */
   const [loaded, setLoaded] = useState(false);
   const [fetchCount, setFetchCount] = useState(0);
 
@@ -1733,11 +1629,6 @@ export type StandaloneTrack = {
  * Presigned URLs for the standalone files currently toggled onto the map.
  * Ids the server won't serve (egress cap, deleted row) are simply absent from
  * the response — they drop off the map rather than erroring the whole layer.
- *
- * A file LINKED to a place is excluded: it is that place's way, and the
- * place-tracks layer already draws it. Without this the same geometry is
- * fetched twice, presigned twice against the egress meter, and stacked on
- * itself — invisible until two colours disagree.
  */
 export function useStandaloneTracks(
   files: StandaloneFile[],
@@ -1748,15 +1639,11 @@ export function useStandaloneTracks(
 
   // Nothing shown, nothing drawn: the last answer is dropped during render.
   // (No request is in flight to overwrite it: the effect cancels its own.)
-  const showsAny = files.some(
-    (file) => file.linkedPlaceId === null && shownIds.includes(file.id),
-  );
+  const showsAny = files.some((file) => shownIds.includes(file.id));
   if (!showsAny && tracks.length > 0) setTracks([]);
 
   useEffect(() => {
-    const shown = files.filter(
-      (file) => file.linkedPlaceId === null && shownIds.includes(file.id),
-    );
+    const shown = files.filter((file) => shownIds.includes(file.id));
     if (shown.length === 0) return;
     let cancelled = false;
     getMediaDownloadUrls(shown.map((file) => file.id))

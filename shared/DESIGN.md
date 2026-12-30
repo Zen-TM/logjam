@@ -218,8 +218,8 @@ renumber.
   user lacks, or for type-to-confirm.
 - **Never disable the way in** (sign in, create an account).
 - **A control that is saving disables itself, not its neighbours.**
-- **A limit the server enforces is shown, not discovered**: a place holds one
-  route, so "Add" becomes "Replace" once one is there.
+- **A limit the server enforces is shown, not discovered**: a place holds 20
+  routes, so once it is full the rows that add one are disabled and say why.
 
 ## 6. One idea, one icon
 
@@ -294,8 +294,8 @@ renumber.
 - **A thing offers the same verbs on its row, its page and its pin**, minus
   Open on the page. Verbs and their confirm copy are declared once per kind;
   a verb the API refuses is absent from the declaration.
-- **A property is changed in place; a verb is in the menu.** Colour and the
-  linked place are controls on the page; Edit, Share, Export, Delete are menu
+- **A property is changed in place; a verb is in the menu.** Colour and a
+  route's place are controls on the page; Edit, Share, Export, Delete are menu
   items.
 - **A destructive confirm says what goes and what stays, and counts it**:
   "Their photos and tracks go too. Trips that link to them stay, unlinked."

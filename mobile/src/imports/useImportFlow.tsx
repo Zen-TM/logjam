@@ -12,11 +12,13 @@
 // they stay one Way (`importVectorSource`).
 //
 // PRIVACY: names and coordinates are the user's own. Nothing here logs one.
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
+import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import {
   abandonConfirm,
+  appendPoints,
   chooseImport,
   defaultImportChoice,
   importOptions,
@@ -24,12 +26,14 @@ import {
   needsImportChoice,
   importFailureMessage,
   planImport,
+  PLACE_POINTS_COPY,
   PLACES_ADD,
   PLACES_LIST,
   plural,
   ROPEWIKI_OFFER,
   SYSTEM_PLACE_TYPE_IDS,
   t,
+  truncationHint,
   WAY_IMPORT,
   type ImportChoice,
   type ImportOptions,
@@ -42,10 +46,12 @@ import {
 
 import { importGeoPdfFile } from "../geopdf/importPipeline";
 import { isGeoPdfImportRunning, runGeoPdfImport } from "../geopdf/importRunner";
-import { makeStyles, muted, spacing } from "../theme";
+import { makeStyles, muted, spacing, useTheme } from "../theme";
+import { linkablePlaces } from "../places/linkablePlaces";
+import type { MirrorPlace } from "../sync/mirrorStore";
 import { placeTypeGlyph } from "../places/placeTypeIcon";
 import { usePlaceTypeForm } from "../places/PlaceTypesEditor";
-import { useMirrorPlaceTypes } from "../sync/useSyncQueries";
+import { useMirrorPlaces, useMirrorPlaceTypes } from "../sync/useSyncQueries";
 import {
   BottomSheet,
   Button,
@@ -55,6 +61,8 @@ import {
   ErrorBanner,
   Field,
   FormStack,
+  Row,
+  TextField,
   type ChipOption,
 } from "../ui";
 import {
@@ -91,6 +99,9 @@ type Session = {
   options: ImportOptions;
   choice: ImportChoice;
   placeTypeId: string;
+  /** The place the points go on, and what was typed to find it. */
+  target: string | null;
+  query: string;
   mode: Mode;
   /** The waypoints' decisions, once the review step has been reached. */
   decisions: PlaceDecision[];
@@ -105,8 +116,12 @@ function newSession(
   preview: ImportPreview,
   pointsAsPlaces: boolean,
   canyonsOf: Region | null,
+  onPlace: boolean,
 ): Session {
-  const options = importOptions(preview.contents);
+  const options = importOptions(preview.contents, {
+    // A region's list is of canyons: it makes places.
+    onPlace: onPlace && !canyonsOf,
+  });
   return {
     id,
     preview,
@@ -116,6 +131,8 @@ function newSession(
     placeTypeId: canyonsOf
       ? SYSTEM_PLACE_TYPE_IDS.canyon
       : SYSTEM_PLACE_TYPE_IDS.marker,
+    target: null,
+    query: "",
     mode: "choose",
     decisions: [],
     answers: {},
@@ -157,13 +174,23 @@ export function useImportFlow({
 } {
   const styles = useStyles();
   const types = useMirrorPlaceTypes();
+  // Points can only go on a place of the user's own.
+  const places = useMirrorPlaces();
+  const owned = useMemo(
+    () => (places.data ?? []).filter((place) => place.syncRole === "owner"),
+    [places.data],
+  );
+  const hasPlaces = owned.length > 0;
   const [session, setSession] = useState<Session | null>(null);
 
   const announce = useCallback(
     (result: ImportResult) => {
       const first = result.ways[0];
       let action: ToastAction | undefined;
-      if (result.placeIds.length + result.restores.length > 0) {
+      if (
+        result.points ||
+        result.placeIds.length + result.restores.length > 0
+      ) {
         action = {
           label: t`Undo`,
           onPress: () => {
@@ -220,13 +247,13 @@ export function useImportFlow({
           announce(result);
           return;
         }
-        setSession(newSession(id, preview, fromPlaces, null));
+        setSession(newSession(id, preview, fromPlaces, null, hasPlaces));
       } catch (err) {
         live.release();
         throw err;
       }
     },
-    [announce, fromPlaces, live, report],
+    [announce, fromPlaces, hasPlaces, live, report],
   );
 
   const fetching = useRef(false);
@@ -241,7 +268,7 @@ export function useImportFlow({
       fetching.current = true;
       try {
         const preview = await fetchCanyonList(region);
-        if (wanted()) setSession(newSession(id, preview, true, region));
+        if (wanted()) setSession(newSession(id, preview, true, region, false));
         else live.release();
       } catch (err) {
         live.release();
@@ -318,6 +345,7 @@ export function useImportFlow({
 
   const plan = planImport(preview.contents, choice, preview.baseName);
   const resolved = resolvePlaces(session.decisions, session.answers);
+  const target = owned.find((place) => place.id === session.target) ?? null;
 
   const failed = (err: unknown) => {
     console.error(err);
@@ -337,6 +365,7 @@ export function useImportFlow({
         placeTypeId: session.placeTypeId,
         create,
         same,
+        onto: target?.id,
       });
       if (live.isLive(session.id)) close();
       announce(result);
@@ -349,6 +378,13 @@ export function useImportFlow({
   // out of with nothing made. Everything on the sheet is locked while it runs
   // (`saving`), and an answer for a sheet that has since closed is dropped.
   const submit = async () => {
+    if (choice.waypoints === "onPlace") {
+      // Said here, before anything is written.
+      const fits = target
+        ? appendPoints(target.points ?? [], plan.points, Crypto.randomUUID)
+        : { error: PLACE_POINTS_COPY.choosePlace };
+      if ("error" in fits) return update({ error: fits.error });
+    }
     if (plan.places.length === 0) return save([]);
     update({ saving: true, error: null });
     try {
@@ -373,7 +409,11 @@ export function useImportFlow({
   const choose = <F extends keyof ImportChoice>(
     field: F,
     value: ImportChoice[F],
-  ) => update({ choice: chooseImport(options, choice, field, value) });
+  ) =>
+    update({
+      choice: chooseImport(options, choice, field, value),
+      error: null,
+    });
 
   const waysOptions: ChipOption<WaysChoice>[] = options.ways.map((value) => ({
     value,
@@ -401,6 +441,7 @@ export function useImportFlow({
   const importLabel = IMPORT_PREVIEW.button(
     plan.ways.length,
     mode === "review" ? resolved.create.length : plan.places.length,
+    plan.points.length,
   );
   const importButton = (onPress: () => void) => (
     <View style={styles.footer}>
@@ -521,6 +562,16 @@ export function useImportFlow({
             />
           </Field>
         ) : null}
+        {choice.waypoints === "onPlace" ? (
+          <PlaceChoice
+            places={owned}
+            target={target}
+            query={session.query}
+            onQuery={(query) => update({ query })}
+            onPick={(id) => update({ target: id, error: null })}
+            disabled={saving}
+          />
+        ) : null}
       </FormStack>
     );
   }
@@ -548,6 +599,58 @@ export function useImportFlow({
       </BottomSheet>
     ),
   };
+}
+
+/** Which place the points go on: a search over the user's own. */
+function PlaceChoice({
+  places,
+  target,
+  query,
+  onQuery,
+  onPick,
+  disabled,
+}: {
+  places: MirrorPlace[];
+  target: MirrorPlace | null;
+  query: string;
+  onQuery: (query: string) => void;
+  onPick: (placeId: string) => void;
+  disabled: boolean;
+}) {
+  const theme = useTheme();
+  const styles = useStyles();
+  const { visible, hiddenCount } = linkablePlaces(places, query);
+  const hint = truncationHint(visible.length, hiddenCount);
+  return (
+    <>
+      <TextField
+        label={PLACE_POINTS_COPY.pickPlace}
+        value={query}
+        onChangeText={onQuery}
+        autoCapitalize="none"
+      />
+      {target ? (
+        <Text style={styles.hint} accessibilityLiveRegion="polite">
+          {PLACE_POINTS_COPY.pointsGoOn(target.name)}
+        </Text>
+      ) : null}
+      {visible.map((place) => (
+        <Row
+          key={place.id}
+          icon={place.id === target?.id ? "done" : "place"}
+          hue={theme.accent}
+          title={place.name}
+          selected={place.id === target?.id}
+          disabled={disabled}
+          onPress={() => onPick(place.id)}
+        />
+      ))}
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+      {visible.length === 0 ? (
+        <Text style={styles.hint}>{t`No place of yours matches that.`}</Text>
+      ) : null}
+    </>
+  );
 }
 
 const useStyles = makeStyles((theme, textRole) => ({

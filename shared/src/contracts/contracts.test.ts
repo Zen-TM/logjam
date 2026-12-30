@@ -480,7 +480,7 @@ describe("placeDeleteConfirm", () => {
 describe("a place's page", () => {
   it("keeps the owner's sections off a place someone shared", () => {
     const shared = contractSectionsFor(PLACE_PAGE, "web", false);
-    for (const key of ["doesntFit", "linkedPlaces", "sharedWith"])
+    for (const key of ["doesntFit", "sharedWith"])
       expect(shared).not.toContain(key);
     expect(contractSectionsFor(PLACE_PAGE, "web", true)).toContain(
       "sharedWith",
@@ -502,13 +502,13 @@ describe("a place's page", () => {
       "sources",
       "photos",
       "route",
+      "points",
       "weather",
       "gauge",
-      "linkedPlaces",
       "trips",
       "sharedWith",
     ];
-    const ownerOnly = ["doesntFit", "linkedPlaces", "sharedWith"];
+    const ownerOnly = ["doesntFit", "sharedWith"];
     expect(contractSectionsFor(PLACE_PAGE, "gps", true)).toEqual(order);
     expect(contractSectionsFor(PLACE_PAGE, "web", true)).toEqual(
       order.filter((key) => key !== "navigate"),

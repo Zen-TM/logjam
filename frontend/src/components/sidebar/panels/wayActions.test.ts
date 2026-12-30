@@ -10,20 +10,13 @@ import type { WayItem } from "./waysModel";
 
 type Subject = Pick<
   WayItem,
-  | "kind"
-  | "shared"
-  | "placeId"
-  | "viaPlace"
-  | "hasOrigin"
-  | "hasTrip"
-  | "bounds"
+  "kind" | "shared" | "placeId" | "viaPlace" | "hasTrip" | "bounds"
 >;
 
 const route = (over: Partial<Subject> = {}): Subject => ({
   kind: "route",
   shared: false,
   viaPlace: false,
-  hasOrigin: true,
   placeId: null,
   hasTrip: false,
   bounds: [150, -34, 151, -33],
@@ -33,7 +26,6 @@ const importFile = (over: Partial<Subject> = {}): Subject => ({
   kind: "import",
   shared: false,
   viaPlace: false,
-  hasOrigin: true,
   placeId: null,
   hasTrip: false,
   bounds: [150, -34, 151, -33],
@@ -46,20 +38,6 @@ const ids = (
 ) => wayVerbs(subject, surface, coversMap).map((verb) => verb.id);
 
 describe("wayVerbs", () => {
-  // `PATCH /media/:id` and `POST /file-sends/from-media` take only a file that
-  // says what it is; one attached in a place's form has no origin. Red when
-  // the `hasOrigin` gate is dropped from `wayVerbs` or `wayProperties`.
-  it("offers a file with no origin only Download and Delete among the file verbs", () => {
-    const subject = importFile({ hasOrigin: false, placeId: "p1" });
-    const offered = ids(subject);
-    expect(offered).toEqual(
-      expect.arrayContaining(["download", "delete", "openPlace"]),
-    );
-    expect(offered).not.toContain("rename");
-    expect(offered).not.toContain("sendCopy");
-    expect(wayProperties(subject).colour).toBe(false);
-  });
-
   // The rule the three surfaces were drifting away from.
   it("gives a row and a detail page the same verbs but for Open", () => {
     const subject = route({ placeId: "p1" });
@@ -207,25 +185,23 @@ describe("wayVerbs", () => {
     }
   });
 
-  // Mutation: drop the `hasOrigin` or `shared` test from wayShareCandidate.
+  // Mutation: drop the `shared` test from wayShareCandidate.
   it("goes in a bulk share by the verb its own menu offers", () => {
     for (const kind of ["route", "track", "import"] as const) {
       for (const shared of [false, true]) {
-        for (const hasOrigin of kind === "route" ? [true] : [true, false]) {
-          const way = { ...importFile(), kind, shared, hasOrigin };
-          const candidate = wayShareCandidate({
-            ...way,
-            key: "k",
-            id: "x",
-            title: "Walk",
-          });
-          const verbs = ids(way);
-          const what = JSON.stringify({ kind, shared, hasOrigin });
-          expect(candidate.share != null, what).toBe(verbs.includes("share"));
-          expect(candidate.sendCopy != null, what).toBe(
-            verbs.includes("sendCopy"),
-          );
-        }
+        const way = { ...importFile(), kind, shared };
+        const candidate = wayShareCandidate({
+          ...way,
+          key: "k",
+          id: "x",
+          title: "Walk",
+        });
+        const verbs = ids(way);
+        const what = JSON.stringify({ kind, shared });
+        expect(candidate.share != null, what).toBe(verbs.includes("share"));
+        expect(candidate.sendCopy != null, what).toBe(
+          verbs.includes("sendCopy"),
+        );
       }
     }
   });

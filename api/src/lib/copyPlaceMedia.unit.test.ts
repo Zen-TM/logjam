@@ -59,17 +59,6 @@ function photo(id: string, bytes: bigint) {
   };
 }
 
-/** A GPX attached to a place: one object, no thumbnail, and a track colour. */
-function trackFile(id: string, bytes: bigint) {
-  return {
-    ...photo(id, bytes),
-    s3KeyThumbnail: null,
-    mediaType: "application/gpx+xml",
-    filename: "Exit.gpx",
-    color: "#4BB4D9",
-  };
-}
-
 const ARGS = {
   sourcePlaceId: "source-place",
   targetPlaceId: "target-place",
@@ -113,17 +102,14 @@ describe("copyPlaceMedia", () => {
     expect(rows[0].linkedId).toBe("target-place");
   });
 
-  it("copies a track file's single object and keeps its colour", async () => {
-    mediaFindMany.mockResolvedValue([trackFile("m1", 100n)]);
-
-    expect(await copyPlaceMedia(ARGS)).toEqual({ copied: 1, skipped: 0 });
-
-    // One object, because there is no thumbnail — and no row pointing at a
-    // thumbnail key that was never written.
-    expect(s3Send).toHaveBeenCalledTimes(1);
-    const rows = mediaCreateMany.mock.calls[0][0].data;
-    expect(rows[0].s3KeyThumbnail).toBeNull();
-    expect(rows[0].color).toBe("#4BB4D9");
+  // A track file carries the times its owner was there; the API refuses new
+  // ones, but an old row must not travel. Mutation: drop the `notIn`.
+  it("never asks for a track file", async () => {
+    mediaFindMany.mockResolvedValue([]);
+    await copyPlaceMedia(ARGS);
+    expect(mediaFindMany.mock.calls[0][0].where.mediaType).toEqual({
+      notIn: expect.arrayContaining(["application/gpx+xml"]),
+    });
   });
 
   it("charges the copier for exactly the bytes that landed", async () => {

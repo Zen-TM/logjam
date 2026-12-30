@@ -102,6 +102,7 @@ import {
   weatherFieldLayer,
   PLACE_HIT_LAYERS,
   PLACE_HIT_RADIUS,
+  PLACE_POINT_HIT_LAYERS,
   PLACE_PRESS_LAYERS,
   PRESSABLE_LAYERS,
   pressClosedGauge,
@@ -112,6 +113,15 @@ import {
   terrainKeyOf,
 } from "./layerOrder";
 import type { PlaceHighlight } from "./placeHighlight";
+import {
+  addPlacePointDots,
+  addPlacePointLabels,
+  PLACE_POINT_LAYERS,
+  PLACE_POINT_SOURCE,
+  placePointFeatures,
+  pressedPoint,
+  setOpenPointsPlace,
+} from "./placePointLayers";
 import type { RouteHoverChannel } from "./routeHover";
 import {
   initialVectorArchive,
@@ -223,7 +233,6 @@ import { collapseCreditsOnce } from "./collapseCredits";
 import type {
   TPlace,
   TFilters,
-  PlaceTrack,
   StandaloneTrack,
   TRoute,
 } from "../../placeUtils";
@@ -609,6 +618,8 @@ function Map({
   places,
   sharedPlaces,
   selectPlace,
+  selectPoint,
+  openPlaceId,
   pickingCoords,
   onCoordsPicked,
   onCancelPickCoords,
@@ -617,7 +628,6 @@ function Map({
   showGauges,
   onShowGauges,
   showMgaGrid,
-  placeTracks,
   standaloneTracks,
   routeFile,
   routes,
@@ -647,7 +657,7 @@ function Map({
   onFilterAreaSelected,
   topoLayers,
   region,
-  sharpenedAreas,
+  terrainAreas,
   onBasemapHealth,
   slopeBands,
   coverageCarrier = null,
@@ -690,6 +700,10 @@ function Map({
   places: TPlace[];
   sharedPlaces: TPlace[];
   selectPlace: (id: string | null) => void;
+  /** A point pressed: its place opens at it. */
+  selectPoint: (placeId: string, pointId: string) => void;
+  /** The place whose page is open: its points show at any zoom. */
+  openPlaceId: string | null;
   pickingCoords: boolean;
   onCoordsPicked: (lat: number, lng: number) => void;
   onCancelPickCoords: () => void;
@@ -705,13 +719,12 @@ function Map({
   showGauges: boolean;
   onShowGauges: () => void;
   showMgaGrid: boolean;
-  placeTracks: PlaceTrack[];
   // Standalone files (the user's own imports and recorded tracks), already
-  // resolved to a presigned URL. Same fetch-and-parse treatment as placeTracks.
+  // resolved to a presigned URL, fetched and parsed here.
   standaloneTracks: StandaloneTrack[];
-  /** The route file asked onto the map from a trip's or a place's page, drawn whatever the Ways layer says. */
+  /** The route file asked onto the map from a trip's page, drawn whatever the Ways layer says. */
   routeFile: GeoJSON.FeatureCollection | null;
-  // User-authored routes. Geometry arrives inline, so unlike placeTracks
+  // User-authored routes. Geometry arrives inline, so unlike track files
   // there is nothing to fetch and parse per feature.
   routes: TRoute[];
   selectRoute: (id: string, at: [number, number]) => void;
@@ -784,8 +797,9 @@ function Map({
   }[];
   /** The region whose Terrain group `topoLayers` holds: its overlays are styled and answer a tap from its archives. */
   region: Region | null;
-  /** The sharpened areas the user can see: 3D terrain reads them too. */
-  sharpenedAreas?: readonly SharpenedOverlay[];
+  /** The sharpened areas the user can see and the public LiDAR blocks: 3D
+   *  terrain reads them too. */
+  terrainAreas?: readonly SharpenedOverlay[];
   /** A basemap's tiles keep failing on a server fault (`down`), or load again. */
   onBasemapHealth?: (id: string, down: boolean) => void;
   /** The bands every `slope` entry is coloured in. */
@@ -943,6 +957,10 @@ function Map({
   useEffect(() => {
     selectPlaceRef.current = selectPlace;
   }, [selectPlace]);
+  const selectPointRef = useRef(selectPoint);
+  useEffect(() => {
+    selectPointRef.current = selectPoint;
+  }, [selectPoint]);
 
   // True whenever any coord-pick mode is active — read by once-on-load layer
   // handlers to suppress marker selection during picking.
@@ -1349,74 +1367,11 @@ function Map({
         data: { type: "FeatureCollection", features: [] },
       });
 
-      // Place track (GPX/KML) line source + layer. Added before the place
-      // circle markers so the markers paint on top and stay clickable. Hidden
-      // until the "Place Tracks" layer is toggled on.
-      map.addSource("place-tracks", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-      });
-      // Invisible click/hover target, as `routes-hit` is for a route: a track
-      // line opens its page, with the same verbs as its row.
-      map.addLayer({
-        id: "place-tracks-hit",
-        type: "line",
-        source: "place-tracks",
-        layout: {
-          visibility: "none",
-          "line-cap": "round",
-          "line-join": "round",
-        },
-        paint: { "line-color": "#000000", "line-opacity": 0, "line-width": 18 },
-      });
-      map.addLayer({
-        id: "place-tracks-lines",
-        type: "line",
-        source: "place-tracks",
-        filter: ["!", ["to-boolean", ["get", "gap"]]],
-        layout: {
-          visibility: "none",
-          "line-cap": "round",
-          "line-join": "round",
-        },
-        paint: {
-          "line-color": [
-            "coalesce",
-            ["get", "color"],
-            readCssVar("--color-accent", "#3b82f6"),
-          ],
-          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
-          "line-opacity": dimmed(0.9),
-        },
-      });
-      // No points here though the phone moved (shared trackGaps.ts).
-      map.addLayer({
-        id: "place-tracks-gaps",
-        type: "line",
-        source: "place-tracks",
-        filter: ["to-boolean", ["get", "gap"]],
-        layout: {
-          visibility: "none",
-          "line-cap": "round",
-          "line-join": "round",
-        },
-        paint: {
-          "line-dasharray": [...TRACK_GAP_DASH],
-          "line-color": [
-            "coalesce",
-            ["get", "color"],
-            readCssVar("--color-accent", "#3b82f6"),
-          ],
-          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 2, 14, 4],
-          "line-opacity": dimmed(0.9),
-        },
-      });
-
       // Standalone files: the user's own imports and the tracks Logjam GPS
-      // recorded. Same source/layer shape as place-tracks — a different origin
-      // for the list, the same line on the map. No zoom floor, for the same
-      // reason place tracks have none: a track file is the thing you came to
-      // look at, not incidental detail. Visibility is the list itself (an
+      // recorded. Added before the place markers so they paint on top and stay
+      // clickable. The hit layer is invisible, as `routes-hit` is for a route:
+      // a track line opens its page. No zoom floor: a track file is the thing
+      // you came to look at, not incidental detail. Visibility is the list itself (an
       // untoggled file is not in the source), so this layer stays visible.
       map.addSource("standalone-tracks", {
         type: "geojson",
@@ -1463,7 +1418,7 @@ function Map({
         },
       });
 
-      // One route file, asked for from its trip's or place's page: not part of "Ways", so
+      // One route file, asked for from its trip's page: not part of "Ways", so
       // no switch hides it, and it opens nothing when pressed.
       map.addSource("route-file", {
         type: "geojson",
@@ -1503,7 +1458,7 @@ function Map({
         },
       });
 
-      // User-authored routes. Same treatment as place-tracks (below the
+      // User-authored routes. Same treatment as the track files (below the
       // markers so pins stay clickable), but the geometry is already in hand —
       // no per-feature fetch. Hidden until the "Ways" layer is toggled on.
       map.addSource("routes", {
@@ -1718,6 +1673,8 @@ function Map({
         });
       }
 
+      addPlacePointDots(map);
+
       // The white halo round each pin's casing, under both pins so a shared
       // pin's halo never cuts into your own (mapPin.ts).
       for (const [id, source] of [
@@ -1814,6 +1771,8 @@ function Map({
             id === "visited-place-badges" ? { "icon-opacity": dimmed(1) } : {},
         });
       }
+
+      addPlacePointLabels(map);
 
       map.addLayer({
         id: "place-labels",
@@ -1978,8 +1937,22 @@ function Map({
       // in several of them selects once, the place pressedPlaceId picks.
       map.on("click", PLACE_PRESS_LAYERS, (e) => {
         if (pickModeRef.current || drawingRouteRef.current) return;
+        if (pressedPoint(map, [e.point.x, e.point.y])) return;
         const id = pressedPlaceId(map, [e.point.x, e.point.y]);
         if (id) selectPlaceRef.current(id);
+      });
+      map.on("click", PLACE_POINT_HIT_LAYERS, (e) => {
+        if (pickModeRef.current || drawingRouteRef.current) return;
+        const hit = pressedPoint(map, [e.point.x, e.point.y]);
+        if (hit) selectPointRef.current(hit.placeId, hit.pointId);
+      });
+      map.on("mouseenter", PLACE_POINT_HIT_LAYERS, () => {
+        if (pickModeRef.current || drawingRouteRef.current) return;
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", PLACE_POINT_HIT_LAYERS, () => {
+        if (pickModeRef.current || drawingRouteRef.current) return;
+        map.getCanvas().style.cursor = "";
       });
       map.on("mouseenter", PLACE_PRESS_LAYERS, () => {
         if (pickModeRef.current || drawingRouteRef.current) return;
@@ -2088,6 +2061,19 @@ function Map({
       );
     }
 
+    mapRef.current
+      .getSource<maplibregl.GeoJSONSource>(PLACE_POINT_SOURCE)
+      ?.setData(
+        placePointFeatures(
+          [
+            ...places.filter((c) => passesFilters(c, filters, true)),
+            ...sharedPlaces.filter((c) => passesFilters(c, filters, false)),
+          ],
+          typeColor,
+          mutedIds,
+        ),
+      );
+
     const sharedSource = mapRef.current.getSource(
       "shared-places",
     ) as maplibregl.GeoJSONSource;
@@ -2102,6 +2088,11 @@ function Map({
   }, [places, sharedPlaces, filters, mapLoaded, placeTypes, mutedIds]);
 
   useEffect(() => {
+    if (mapLoaded && mapRef.current)
+      setOpenPointsPlace(mapRef.current, openPlaceId);
+  }, [openPlaceId, mapLoaded]);
+
+  useEffect(() => {
     const map = mapRef.current;
     if (!mapLoaded || !map) return;
     return placeHighlight.subscribe((id) => {
@@ -2111,7 +2102,7 @@ function Map({
     });
   }, [placeHighlight, mapLoaded]);
 
-  // Fetch + parse place track files into the line layer when enabled. Parsing
+  // Fetch + parse track files into their line layers. Parsing
   // is client-side (the API never echoes track contents — privacy rule); parsed
   // GeoJSON is cached by mediaId so toggling/re-renders don't refetch.
   // Keyed by mediaId. Plain object (not a JS Map) — `Map` is this component's name.
@@ -2202,33 +2193,6 @@ function Map({
     }),
     [mutedIds],
   );
-
-  useEffect(() => {
-    if (!mapLoaded || !mapRef.current || !showWays) return;
-    let cancelled = false;
-    void (async () => {
-      const features = await loadTrackSource(
-        placeTracks.map((track) => ({
-          mediaId: track.mediaId,
-          color: track.color,
-          displayUrl: track.displayUrl,
-          stamp: { placeId: track.placeId, mediaId: track.mediaId },
-        })),
-        t`Couldn't load a place track file.`,
-      );
-      if (cancelled) return;
-      const source = mapRef.current?.getSource("place-tracks") as
-        | maplibregl.GeoJSONSource
-        | undefined;
-      source?.setData({
-        type: "FeatureCollection",
-        features: features.map((feature) => muteBy(feature, "placeId")),
-      });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [showWays, placeTracks, mapLoaded, loadTrackSource, muteBy]);
 
   // Standalone files. The list is the visibility: whatever the user has toggled
   // on is what gets fetched and drawn.
@@ -2385,6 +2349,8 @@ function Map({
       mapRef.current.setLayoutProperty(id, "visibility", vis(showPlaces));
     for (const id of PLACE_HIT_LAYERS)
       mapRef.current.setLayoutProperty(id, "visibility", vis(showPlaces));
+    for (const id of PLACE_POINT_LAYERS)
+      mapRef.current.setLayoutProperty(id, "visibility", vis(showPlaces));
     mapRef.current.setLayoutProperty(
       "place-circles",
       "visibility",
@@ -2423,9 +2389,6 @@ function Map({
     // The route being drawn stays visible even with the layer off — hiding your
     // own in-progress work would read as the tool being broken.
     for (const id of [
-      "place-tracks-hit",
-      "place-tracks-lines",
-      "place-tracks-gaps",
       "routes-hit",
       "routes-lines",
       "routes-direction",
@@ -2837,6 +2800,7 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
+      if (pressedPoint(map, [e.point.x, e.point.y])) return;
       const id = ownLast(e.features ?? [])[0]?.properties?.id;
       if (typeof id === "string")
         selectRouteRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
@@ -2857,6 +2821,7 @@ function Map({
     ) => {
       if (pickModeRef.current || drawingRouteRef.current) return;
       if (pressedPlaceId(map, [e.point.x, e.point.y])) return;
+      if (pressedPoint(map, [e.point.x, e.point.y])) return;
       if (
         yieldsToPlanLine(
           e.features?.[0],
@@ -2868,11 +2833,7 @@ function Map({
       if (typeof id === "string")
         selectTrackRef.current(id, [e.lngLat.lng, e.lngLat.lat]);
     };
-    const hitLayers = [
-      "routes-hit",
-      "place-tracks-hit",
-      "standalone-tracks-hit",
-    ];
+    const hitLayers = ["routes-hit", "standalone-tracks-hit"];
     for (const layer of hitLayers) {
       map.on(
         "click",
@@ -3919,10 +3880,10 @@ function Map({
   // then on again looks the same to a flag, and an answer from the first "on"
   // would replace the terrain the second one chose somewhere else.
   const terrainToggleRef = useRef(0);
-  const sharpenedAreasRef = useRef(sharpenedAreas ?? []);
+  const terrainAreasRef = useRef(terrainAreas ?? []);
   useEffect(() => {
-    sharpenedAreasRef.current = sharpenedAreas ?? [];
-  }, [sharpenedAreas]);
+    terrainAreasRef.current = terrainAreas ?? [];
+  }, [terrainAreas]);
   // Set on switching 3D on, cleared when the tilt runs, so a change of areas
   // before the map goes idle still tilts.
   const pendingTiltRef = useRef(false);
@@ -3935,7 +3896,7 @@ function Map({
       : undefined;
     void applyTerrain(
       map,
-      sharpenedAreasRef.current,
+      terrainAreasRef.current,
       async (url) => {
         const archive = new PMTiles(url);
         await archive.getHeader();
@@ -3952,14 +3913,10 @@ function Map({
   // terrain again from the new set: `useTerrainReapply.test.ts` (the trigger)
   // and `terrainSource.test.ts` ("applyTerrain": the new source, the old one
   // removed).
-  useTerrainReapply(
-    terrainReapplyKey(region, sharpenedAreas ?? []),
-    is3D,
-    () => {
-      const map = mapRef.current;
-      if (map) applyTerrainNow(map, ++terrainToggleRef.current);
-    },
-  );
+  useTerrainReapply(terrainReapplyKey(region, terrainAreas ?? []), is3D, () => {
+    const map = mapRef.current;
+    if (map) applyTerrainNow(map, ++terrainToggleRef.current);
+  });
   const toggleTerrain = () => setTerrainOn(!is3D);
   const setTerrainOn = (on: boolean, quiet = false) => {
     const map = mapRef.current;

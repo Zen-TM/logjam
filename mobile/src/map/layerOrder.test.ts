@@ -20,6 +20,7 @@ import {
   chainBeforeIds,
   PIN_FLOOR,
   ROUTES_FLOOR,
+  sharedPinBeforeIds,
   savedClipBeforeIds,
   terrainBandMarker,
 } from "./layerOrder";
@@ -225,6 +226,59 @@ describe("the shade of unsaved ground", () => {
   );
 });
 
+// A basemap switch re-adds the pin sources in no set order. An anchored layer
+// waits for its anchor; an unanchored one goes on top.
+// Mutation: drop a `beforeId` from a shared-places layer in PlacePinsLayer, or
+// end `sharedPinBeforeIds` anywhere but the owned halo, and after a switch the
+// place points and routes draw over the user's own pins and take their taps.
+describe("shared pins stay under owned pins", () => {
+  const shared = [
+    "shared-place-halo",
+    "shared-place-circles",
+    "shared-place-badges",
+    "shared-place-labels",
+  ];
+  const owned = [
+    "place-halo",
+    "place-circles",
+    "visited-place-badges",
+    "place-labels",
+  ];
+  const anchors = sharedPinBeforeIds("");
+
+  it.each([
+    ["shared first", [...shared, ...owned]],
+    ["owned first", [...owned, ...shared]],
+  ])("whichever source is added first: %s", (_, order) => {
+    const style: string[] = [];
+    const waiting = new Map<string, (() => void)[]>();
+    const add = (id: string, beforeId?: string) => {
+      if (beforeId !== undefined && !style.includes(beforeId)) {
+        waiting.set(beforeId, [
+          ...(waiting.get(beforeId) ?? []),
+          () => add(id, beforeId),
+        ]);
+        return;
+      }
+      style.splice(
+        beforeId === undefined ? style.length : style.indexOf(beforeId),
+        0,
+        id,
+      );
+      waiting.get(id)?.forEach((resume) => resume());
+      waiting.delete(id);
+    };
+    for (const id of order) add(id, anchors[id]);
+    expect(style).toEqual([...shared, ...owned]);
+    expect(style[0]).toBe(PIN_FLOOR);
+  });
+
+  it("is what PlacePinsLayer mounts them with", () => {
+    const src = readFileSync(join(SRC, "map/PlacePinsLayer.tsx"), "utf8");
+    expect(src.match(/beforeId=\{sharedBefore\[/g)).toHaveLength(shared.length);
+  });
+});
+
 // The floors are ids hard-coded in layer files; renaming one there would make
 // every anchored layer wait forever for a layer that never appears.
 describe("the floor layers exist", () => {
@@ -260,7 +314,7 @@ describe("no unanchored layer can bury the place pins", () => {
     .filter((rel) => /<Layer\b/.test(readFileSync(join(SRC, rel), "utf8")));
 
   it("finds the layer files at all", () => {
-    expect(files).toContain("map/PlaceRoutesLayer.tsx");
+    expect(files).toContain("map/TripRoutesLayer.tsx");
   });
 
   it.each(files)("%s", (rel) => {

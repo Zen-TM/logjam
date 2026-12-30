@@ -204,6 +204,18 @@ describe("POST /plans/:id/items (Add a place or way)", () => {
         ],
       });
     expect(route.status, JSON.stringify(route.body)).toBe(201);
+    const exit = await request(API_URL)
+      .post("/routes")
+      .set(as(ALICE_SUB))
+      .send({
+        name: "Test exit",
+        placeId,
+        points: [
+          [150.31, -33.61],
+          [150.32, -33.62],
+        ],
+      });
+    expect(exit.status, JSON.stringify(exit.body)).toBe(201);
 
     const res = await add(ALICE_SUB, { kind: "place", id: placeId });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -225,11 +237,23 @@ describe("POST /plans/:id/items (Add a place or way)", () => {
     // Mutation: create the plan route with the source's placeId, or none.
     expect(view.body.routes).toMatchObject([
       { kind: "route", name: "Test way", placeId: res.body.item.id },
+      { kind: "route", name: "Test exit", placeId: res.body.item.id },
     ]);
     const planRoute = await prisma.route.findUniqueOrThrow({
       where: { id: view.body.routes[0].id },
     });
     expect(planRoute).toMatchObject({ ownerId: null, planId });
+    // Mutation: create the copies with no `createdAt` of their own: the
+    // database's clock can give both one millisecond, and they list in either
+    // order.
+    const stamps = (
+      await prisma.route.findMany({
+        where: { placeId: res.body.item.id },
+        orderBy: { name: "desc" },
+        select: { createdAt: true },
+      })
+    ).map((r) => r.createdAt.getTime());
+    expect(stamps[1] - stamps[0]).toBe(1);
 
     // The route added on its own comes in unlinked: its place is alice's.
     // Mutation: copy the source's placeId onto a plan route.

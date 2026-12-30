@@ -6,6 +6,8 @@
 export const SEED_NAMES = {
   /** Alice's canyon; the exact-name button in every list. */
   claustral: "Claustral Canyon",
+  /** Carries the seed's points. */
+  grandCanyon: "Grand Canyon",
   /** Alice's place with no way (route) attached. */
   hiddenSlot: "Hidden Slot",
   /** Alice's drawn route that is on no place. */

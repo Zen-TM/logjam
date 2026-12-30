@@ -68,13 +68,8 @@ vi.mock("../ui", () => ({
   },
 }));
 
-const {
-  createPlaceLinkLocal,
-  createPlaceLocal,
-  createRouteLocal,
-  createTripLocal,
-  loadOutboxRows,
-} = await import("./outbox");
+const { createPlaceLocal, createRouteLocal, createTripLocal, loadOutboxRows } =
+  await import("./outbox");
 const { getMirrorPlace, listMirrorPlaces, upsertPlace } = await import(
   "./mirrorStore"
 );
@@ -186,6 +181,35 @@ describe("combineGuestPlaces", () => {
     ]);
   });
 
+  const point = (n: number) => ({
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    name: `Abseil ${n}`,
+    latitude: -33.5,
+    longitude: 150.4,
+  });
+
+  // Mutation: leave `points` out of `additionsTo`, or take the guest's list.
+  it("puts the guest's points after the account's", async () => {
+    pull = () => accountCanyon({ points: [point(1)] });
+    await guestCanyon({ points: [point(2)] });
+    await signIn();
+    expect((await getMirrorPlace(ACCOUNT_ID))?.points).toEqual([
+      point(1),
+      point(2),
+    ]);
+  });
+
+  // Mutation: drop the cap check, and the fold throws or loses points.
+  it("leaves both places when their points are over the cap", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => point(i));
+    pull = () => accountCanyon({ points: many });
+    const guest = await guestCanyon({
+      points: many.map((_, i) => point(i + 100)),
+    });
+    await signIn();
+    expect((await placeIds()).sort()).toEqual([ACCOUNT_ID, guest].sort());
+  });
+
   // Mutation: skip a place the account shares, and the user finds it twice.
   // What a guest adds to it is shared like any later edit (ADR 0007).
   it("combines a place the account shares with friends", async () => {
@@ -225,7 +249,6 @@ describe("combineGuestPlaces", () => {
       ],
       placeId: guest,
     });
-    const joined = await createPlaceLinkLocal(guest, other);
     sqlite
       .prepare(
         "INSERT INTO media (id, linked_type, linked_id, media_type) VALUES ('photo', 'place', ?, 'image/jpeg')",
@@ -246,9 +269,6 @@ describe("combineGuestPlaces", () => {
     expect(fieldsOf(trip).placeIds).toEqual([ACCOUNT_ID, other]);
     expect(fieldsOf(route).placeId).toBe(ACCOUNT_ID);
     expect(fieldsOf("photo").linkedId).toBe(ACCOUNT_ID);
-    expect(Object.values(fieldsOf(joined)).sort()).toEqual(
-      [ACCOUNT_ID, other].sort(),
-    );
 
     const one = (sql: string) => sqlite.prepare(sql).get();
     expect(one("SELECT places_json AS v FROM trip_logs")).toEqual({
@@ -259,12 +279,6 @@ describe("combineGuestPlaces", () => {
     });
     expect(one("SELECT place_id AS v FROM routes")).toEqual({ v: ACCOUNT_ID });
     expect(one("SELECT linked_id AS v FROM media")).toEqual({ v: ACCOUNT_ID });
-    expect(
-      one("SELECT a_place_id AS a, b_place_id AS b FROM place_links"),
-    ).toEqual({
-      a: [ACCOUNT_ID, other].sort()[0],
-      b: [ACCOUNT_ID, other].sort()[1],
-    });
   });
 
   // Mutation: skip `freeTheWay`: the API would take the account's route off.

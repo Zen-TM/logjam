@@ -8,13 +8,11 @@ import {
   isTransientSyncError,
   parseSyncDeltaPlaceRow,
   parseSyncDeltaTripRow,
-  parseSyncDeltaPlaceLinkRow,
   selectFlushBatch,
   shouldGiveUpOnSyncOp,
   SYNC_PROTOCOL,
   SYNC_PUSH_MAX_OPS,
   tallySyncFailure,
-  TRACK_MIME_TYPES,
   type OutboxEntry,
   type SyncPushOpResult,
   type SyncPushResponse,
@@ -38,7 +36,7 @@ import {
   type MediaOpRow,
   type MediaOpOutcome,
 } from "./mediaUpload";
-import { upsertPlace, upsertPlaceLink, upsertTrip } from "./mirrorStore";
+import { upsertPlace, upsertTrip } from "./mirrorStore";
 import { getSyncDb, notifyMirrorChanged } from "./syncDb";
 import type { SyncErrorCode } from "./parkedError";
 
@@ -368,12 +366,6 @@ async function applyConfirmedRow(
       await upsertTrip(db, effective, dirtyNames);
       break;
     }
-    case "placeLink": {
-      // No rebase: a link has no updatable field, so there is never a pending
-      // local edit to lay over the server's row.
-      await upsertPlaceLink(db, parseSyncDeltaPlaceLinkRow(serverRow), []);
-      break;
-    }
     case "notification":
       break;
   }
@@ -555,20 +547,6 @@ async function isLinkPending(
     if ((upload?.n ?? 0) > 0) return true;
   }
   if (!targetId) return false;
-  // A place holds one track, so a link also waits for an owed delete of the
-  // file it takes over from: sent first, it is refused (409) and parks.
-  if (row.op === "link") {
-    const owed = await db.getFirstAsync<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM outbox o JOIN media m ON m.id = o.entity_id
-        WHERE o.entity = 'media' AND o.op = 'delete'
-          AND o.state IN ('queued', 'inflight')
-          AND m.linked_type = 'place' AND m.linked_id = ?
-          AND m.media_type IN (${TRACK_MIME_TYPES.map(() => "?").join(", ")})`,
-      targetId,
-      ...TRACK_MIME_TYPES,
-    );
-    if ((owed?.n ?? 0) > 0) return true;
-  }
   const pending = await db.getFirstAsync<{ n: number }>(
     `SELECT COUNT(*) AS n FROM outbox
       WHERE entity_id = ? AND entity != 'media'

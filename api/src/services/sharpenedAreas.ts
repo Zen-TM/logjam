@@ -32,7 +32,7 @@ export function sharpenedAreaFrom(row: {
 }): VisibleSharpenedArea | null {
   const r = row.sharpen as Record<string, unknown> | null;
   if (!r || typeof r !== "object" || r.v !== 1) return null;
-  const { zmax, tiles15, coverage, credit } = r;
+  const { zmax, tiles15, coverage, credit, captured } = r;
   const keys = r.keys as Record<string, unknown> | undefined;
   const own = (key: unknown): key is string =>
     typeof key === "string" && key.startsWith(`outputs/${row.id}/`);
@@ -59,6 +59,10 @@ export function sharpenedAreaFrom(row: {
     contours: keys.contours != null,
     credit,
     createdAt: row.createdAt.toISOString(),
+    // Jobs run before the worker recorded it have none, and stay on top of
+    // the public blocks.
+    ...(typeof captured === "string" &&
+      /^\d{4}(0[1-9]|1[0-2])$/.test(captured) && { captured }),
     keys: {
       heights: keys.heights,
       slope: keys.slope,

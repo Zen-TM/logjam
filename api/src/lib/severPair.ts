@@ -57,7 +57,7 @@ export async function severPair(
     list.push(m.id);
     mediaIdsByPlace.set(placeId, list);
   }
-  // A linked route rides with the shared place record, so it goes too.
+  // Linked routes ride with the shared place record, so they go too.
   const revokedRoutes =
     revokedPlaceIds.length > 0
       ? await tx.route.findMany({
@@ -65,9 +65,6 @@ export async function severPair(
           select: { id: true, placeId: true },
         })
       : [];
-  const routeIdByPlace = new Map(
-    revokedRoutes.map((route) => [route.placeId!, route.id]),
-  );
   await writeTombstones(tx, [
     ...(friendship
       ? friendshipDeleteTombstones({
@@ -82,7 +79,9 @@ export async function severPair(
         shareId: s.id,
         placeId: s.placeId,
         placeMediaIds: mediaIdsByPlace.get(s.placeId) ?? [],
-        routeId: routeIdByPlace.get(s.placeId) ?? null,
+        routeIds: revokedRoutes
+          .filter((route) => route.placeId === s.placeId)
+          .map((route) => route.id),
       }),
     ),
   ]);

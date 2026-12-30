@@ -29,12 +29,19 @@ export default function PlacePicker({
   places,
   onSelect,
   disabled = false,
+  inFlow = false,
+  unavailable,
 }: {
   /** The field's accessible name and its placeholder. */
   label: string;
   places: TPlace[];
   onSelect: (place: TPlace) => void;
   disabled?: boolean;
+  /** The matches push what follows down: in a dialog, which clips a list that
+   *  floats past its foot. */
+  inFlow?: boolean;
+  /** Why a place can't be chosen: its row stays, saying so. */
+  unavailable?: (place: TPlace) => string | undefined;
 }): React.JSX.Element {
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
@@ -56,6 +63,7 @@ export default function PlacePicker({
   const open = focused && trimmed !== "";
 
   const choose = (place: TPlace) => {
+    if (unavailable?.(place)) return;
     onSelect(place);
     setQuery("");
     setActiveIndex(-1);
@@ -111,7 +119,11 @@ export default function PlacePicker({
         }}
       />
       {open && (
-        <div className={classes.results}>
+        <div
+          className={
+            inFlow ? `${classes.results} ${classes.inFlow}` : classes.results
+          }
+        >
           <ul
             id={listId}
             role="listbox"
@@ -120,6 +132,7 @@ export default function PlacePicker({
           >
             {matches.map((place, index) => (
               <li
+                aria-disabled={unavailable?.(place) ? true : undefined}
                 key={place.id}
                 id={`${listId}-${place.id}`}
                 role="option"
@@ -139,6 +152,7 @@ export default function PlacePicker({
                   className={classes.glyph}
                 />
                 <span className={classes.name}>{place.name}</span>
+                {unavailable?.(place) && <span>{unavailable(place)}</span>}
               </li>
             ))}
           </ul>

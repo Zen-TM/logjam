@@ -19,9 +19,8 @@
 //
 // WHAT THE LIST CANNOT SHOW, stated on the screen because it decides whether a
 // user believes the list: a shared place carries its place-level notes, its
-// place-level media and its linked route, and a waypoint linked to it inherits
-// visibility with no share row of its own. Those are not rows here. Unsharing
-// the PLACE is what takes them back.
+// points, its place-level media and its routes, with no share row of their own.
+// Those are not rows here. Unsharing the PLACE is what takes them back.
 //
 // PRIVACY: row titles are user text and routinely name places. They reach the
 // screen and the confirms — a user cannot act on "3 things" without knowing
@@ -178,8 +177,8 @@ export function unshareAllConfirm(args: {
       args.includesPlace
         ? plural(
             count,
-            "{0} loses access to # item, and a place takes its notes, its photos and its route with it.",
-            "{0} loses access to # items, and a place takes its notes, its photos and its route with it.",
+            "{0} loses access to # item, and a place takes its notes, its photos, its points and its route with it.",
+            "{0} loses access to # items, and a place takes its notes, its photos, its points and its route with it.",
             friendName,
           )
         : plural(

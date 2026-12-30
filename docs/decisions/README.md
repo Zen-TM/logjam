@@ -123,7 +123,7 @@ supersede instead.
 | [0016](0016-share-versus-send-a-copy.md) | Share and Send a copy are two verbs, answered in one panel and the inbox | 2026-08-22 | Accepted |
 | [0017](0017-inbox-edits-are-outbox-ops.md) | Inbox read state and deletion are outbox ops; a refetch replays the queue | 2026-08-30 | Accepted |
 | [0018](0018-foreign-fields.md) | foreignFields for values whose definition the recipient lacks | 2026-09-06 | Accepted |
-| [0019](0019-place-links-grant-no-visibility.md) | A PlaceLink grants no visibility | 2026-09-06 | Accepted |
+| [0019](0019-place-links-grant-no-visibility.md) | A PlaceLink grants no visibility | 2026-09-06 | Superseded by [0059](0059-a-place-carries-its-own-points-shared-with-it.md) |
 | [0020](0020-share-the-decision-not-the-drawing.md) | Share the decision, not the drawing: shared declarations + parity tests, no generated cross-platform UI | 2026-09-25 | Accepted |
 | [0021](0021-agpl-and-dco.md) | AGPL-3.0 only; DCO sign-off, not a CLA | 2026-09-25 | Accepted |
 | [0022](0022-mobile-builds-supported-three-months.md) | A Logjam GPS build is supported until three months after its successor's release; SYNC_PROTOCOL keeps N−1 until then | 2026-09-28 | Accepted |
@@ -163,3 +163,4 @@ supersede instead.
 | [0056](0056-a-split-import-writes-each-ways-own-file-and-matches-places-of-its-own-type.md) | A split import writes each Way its own file, and an import matches only Places of its own type | 2026-12-17 | Accepted |
 | [0057](0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md) | OTA updates are served from our own bucket and API and signed at publish time | 2026-12-20 | Accepted |
 | [0058](0058-a-trip-is-one-car-to-car-outing-by-default.md) | A trip is one car-to-car outing, by default and never enforced | 2026-12-27 | Accepted |
+| [0059](0059-a-place-carries-its-own-points-shared-with-it.md) | A place carries its own points, shared with it | 2026-12-28 | Accepted |

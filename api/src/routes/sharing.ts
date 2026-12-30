@@ -108,6 +108,11 @@ router.post(
         where: { id: placeId },
         data: { updatedAt: new Date() },
       });
+      // Its routes too: the recipient has seen none of them.
+      await tx.route.updateMany({
+        where: { placeId },
+        data: { updatedAt: new Date() },
+      });
       if (notifyRecipient) {
         // Store only reference IDs — never denormalise plaintext place names
         // or usernames into the payload. Display strings are resolved
@@ -187,16 +192,12 @@ router.delete(
         where: { linkedType: "place", linkedId: placeId },
         select: { id: true },
       });
-      // A linked route is part of the shared place record, so the sharee
-      // loses it alongside the place-level media.
-      const linkedRoute = await tx.route.findUnique({
+      // Linked routes are part of the shared place record, so the sharee
+      // loses them alongside the place-level media.
+      const linkedRoutes = await tx.route.findMany({
         where: { placeId },
         select: { id: true },
       });
-      // Places LINKED to this one do NOT go: a PlaceLink grants no visibility,
-      // so the recipient never had them through this share and there is
-      // nothing to revoke. (A route does, through Route.placeId — a foreign
-      // key, not a link. The distinction is lib/shareAccess.ts's.)
       await tx.placeShare.deleteMany({
         where: { placeId, sharedWithId: targetUserId },
       });
@@ -215,7 +216,7 @@ router.delete(
           shareId: shares[0].id,
           placeId,
           placeMediaIds: placeMedia.map((m) => m.id),
-          routeId: linkedRoute?.id ?? null,
+          routeIds: linkedRoutes.map((route) => route.id),
         }).concat(
           shares.slice(1).map((extra) => ({
             userId: placeOwnerId,

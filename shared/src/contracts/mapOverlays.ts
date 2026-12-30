@@ -96,6 +96,8 @@ export const MAP_OVERLAY_REFINEMENTS = {
     // One per place type, from the user's own vocabulary, then the one axis
     // that crosses every type.
     sharedWithMe: t`Shared with me`,
+    // Each place's points, from a zoom: Logjam Web draws them with Places.
+    points: t`Place points`,
   },
   ways: {
     routes: t`My routes`,

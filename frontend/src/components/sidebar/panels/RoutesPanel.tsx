@@ -28,7 +28,7 @@ import {
   WAY_KINDS,
   t,
 } from "@logjam/shared";
-import type { TFriend, TPlace, TRoute, PlaceTrack } from "../../../placeUtils";
+import type { TFriend, TPlace, TRoute } from "../../../placeUtils";
 import {
   bulkShare,
   deleteMedia,
@@ -101,7 +101,6 @@ export default function RoutesPanel({
   waysLoaded,
   currentUserId,
   friends,
-  placeTracks,
   standaloneFiles,
   standaloneFilesError,
   onRetryStandaloneFiles,
@@ -120,7 +119,6 @@ export default function RoutesPanel({
   currentUserId: string | null;
   /** To name the owner of something shared with the user. */
   friends: TFriend[];
-  placeTracks: PlaceTrack[];
   standaloneFiles: StandaloneFile[];
   standaloneFilesError: string | null;
   onRetryStandaloneFiles: () => void;
@@ -172,30 +170,15 @@ export default function RoutesPanel({
 
   // `places` is owned plus shared: what is not shared is owned, and a shared
   // list still loading leaves those places out of both.
-  const ownPlaceIds = useMemo(
-    () =>
-      new Set(places.filter((p) => !sharedPlaceIds.has(p.id)).map((p) => p.id)),
-    [places, sharedPlaceIds],
-  );
-
   const ways = useMemo(
     () =>
       buildWays({
         routes,
         standaloneFiles,
-        placeTracks,
         currentUserId,
         sharedPlaceIds,
-        ownPlaceIds,
       }),
-    [
-      routes,
-      standaloneFiles,
-      placeTracks,
-      currentUserId,
-      sharedPlaceIds,
-      ownPlaceIds,
-    ],
+    [routes, standaloneFiles, currentUserId, sharedPlaceIds],
   );
 
   const searched = useMemo(
@@ -297,10 +280,10 @@ export default function RoutesPanel({
     onWaysChanged();
   }
 
-  /** The places these ways are the route of, once each. */
+  /** The place of each of these ways that is on one (`routesLost`). */
   const placesLosingRoute = (targets: WayItem[]): string[] =>
-    [...new Set(targets.map((way) => way.placeId))].flatMap(
-      (id) => (id && placeById.get(id)?.name) || [],
+    targets.flatMap(
+      (way) => (way.placeId && placeById.get(way.placeId)?.name) || [],
     );
 
   /** What a row says under its title: how long it is, then where it lives. */
