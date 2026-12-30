@@ -138,6 +138,13 @@ class TestDatum(unittest.TestCase):
         )
         self.assertEqual(got, ["a", "b", "e"])
 
+    # Mutation: judge a pair by its distance alone: a datum left wrong between
+    # two surveys that are 0.2 m apart the other way passes.
+    def test_a_wrong_datum_fails_the_check_though_it_is_near(self):
+        self.assertTrue(lb.misplaced({"east": 0.42, "north": 1.24}))
+        self.assertFalse(lb.misplaced({"east": 0.58, "north": -1.16}))
+        self.assertTrue(lb.misplaced({"east": 1.5, "north": -0.5}))
+
     def test_a_survey_whose_tiles_say_gda2020_is_never_moved(self):
         new = "New 202507 1m GDA2020 z56"
         got = self.offsets({new: "202507", "a": "201505"}, self.pair(new, "a", 0.3))
@@ -667,13 +674,15 @@ class TestRealSlopeRim(Real):
 # Mutations: count ground missing only from the right block, or drop the
 # `np.isfinite` filters (a NaN hides the step).
 class TestEdgeSteps(unittest.TestCase):
-    def steps(self, value, rough=0):
+    def steps(self, value, rough=0, rim=lambda right: 0):
         class Drawn:
             def __init__(self, path):
                 self.right = "1-0-b" in str(path)
 
             def pixel(self, z, col, row):
-                return value(self.right, row) + rough * self.right * (col % 2)
+                edge = col == (4096 if self.right else 4095)
+                bump = rough * self.right * (col % 2) + rim(self.right) * edge
+                return value(self.right, row) + bump
 
         blocks = [
             {"x": x, "y": 0, "rev": r, "zmax": 16} for x, r in ((0, "a"), (1, "b"))
@@ -697,6 +706,15 @@ class TestEdgeSteps(unittest.TestCase):
     def test_a_cliff_that_starts_at_the_edge_is_not_a_step(self):
         got = self.steps(lambda right, row: 105.0 if right else 100.0, rough=5)
         self.assertEqual(got["worst_p99_ratio"], 1.0)
+
+    # Mutation: count the facing pixels among the steps inside.
+    def test_a_bad_rim_does_not_raise_its_own_limit(self):
+        for side in (False, True):
+            with self.subTest(right=side):
+                got = self.steps(
+                    lambda right, row: 100.0, rim=lambda right: 5 * (right == side)
+                )
+                self.assertEqual(got["worst_p99_ratio"], 50.0)
 
 
 def plane(x, y):

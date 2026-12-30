@@ -31,8 +31,9 @@ survey alone, so a step between two surveys never paints a cliff. Nothing is
 blended.
 
 NSW numbers some surveys' grids in GDA94 and others in GDA2020, about 1.5 m
-apart, and the label in the file does not say which. `catalogue` fits the
-offset of every overlapping pair and moves the GDA94 ones (`datum_offsets`).
+apart. A file marked GDA2020 is; one marked GDA94 may be either. `catalogue`
+fits the offset of every overlapping pair and moves the GDA94 ones
+(`datum_offsets`).
 
 The data are public surveys, so unlike sharpen.py nothing here is private.
 Logs still name blocks by count, not by path.
@@ -222,6 +223,20 @@ def catalogue(zips: list) -> dict:
     }
 
 
+def in_shifts(pair: dict) -> float:
+    """How far apart a pair of `survey_pairs` is along DATUM_SHIFT, in shifts."""
+    apart = (pair.get("east", 0), pair.get("north", 0))
+    return float(np.dot(apart, DATUM_SHIFT) / np.dot(DATUM_SHIFT, DATUM_SHIFT))
+
+
+def misplaced(pair: dict) -> bool:
+    """Whether two surveys as built are too far apart: a wrong datum, or worse
+    than their accuracy."""
+    apart = math.hypot(pair.get("east", 0), pair.get("north", 0))
+    along = abs(in_shifts(pair))
+    return apart > LIMITS["offset_m"] or along > LIMITS["offset_shifts"]
+
+
 def datum_offsets(pairs: list, surveys: dict) -> dict:
     """{survey: (east, north)} for the surveys numbered in GDA94. A pair of
     `survey_pairs` says its two are alike or DATUM_SHIFT apart, so a group of
@@ -229,13 +244,12 @@ def datum_offsets(pairs: list, surveys: dict) -> dict:
     the most windows are believed first. A group that shows no step (or a
     survey alone) is GDA94 when it holds one flown before GDA2020_FROM. Tiles
     that say GDA2020 themselves (the survey's key has their datum) are."""
-    shift = np.array(DATUM_SHIFT)
     edges = []
     for p in pairs:
         if "east" not in p:
             continue
-        apart = float(np.dot((p["east"], p["north"]), shift) / np.dot(shift, shift))
-        edges.append((p["windows"], p["a"], p["b"], max(-1, min(1, round(apart)))))
+        apart = max(-1, min(1, round(in_shifts(p))))
+        edges.append((p["windows"], p["a"], p["b"], apart))
     edges.sort(key=lambda e: (-e[0], e[1], e[2]))
     # survey -> (its group, its frame relative to the others in it)
     group = {k: [k] for k in surveys}
@@ -747,10 +761,14 @@ LIMITS = {
     # to 3.3, on 1 m ground with no bias, where the tiles are within 1 of the
     # slope of their own heights.
     "slope_p95_deg": 3.5,
+    "slope_bias_deg": 0.5,
     "fill_p95_m": 0.25,
     # The worst of 110 surveys, Armidale 2015, is 1.31 m off a newer one (their
-    # stated accuracy is 0.8 m each, 95 %). A wrong datum is 1.5 m.
+    # stated accuracy is 0.8 m each, 95 %), 0.61 of DATUM_SHIFT along it. The 17
+    # other pairs of a survey from before 2017 and a GDA2020 one are 0.75 to 1.27
+    # shifts apart unmoved, so a wrong datum shows along the shift.
     "offset_m": 1.4,
+    "offset_shifts": 0.75,
 }
 
 
@@ -978,7 +996,9 @@ def check_block(info: dict, cat: dict, vrts: dict, fill: Tiles, out: Path) -> di
         or abs(g["bias"]) > LIMITS["height_bias_m"]
     ):
         problems.append("heights")
-    if s and s["p95"] > LIMITS["slope_p95_deg"]:
+    if s and (
+        s["p95"] > LIMITS["slope_p95_deg"] or abs(s["bias"]) > LIMITS["slope_bias_deg"]
+    ):
         problems.append("slope")
     if f and f["p95"] > LIMITS["fill_p95_m"]:
         problems.append("fill")
@@ -1012,16 +1032,17 @@ def edge_steps(blocks: list, out: Path) -> dict:
                 if axis:
                     row = y * size + t
                     edge = (x + 1) * size
-                    v = [left.pixel(zmax, edge - k, row) for k in (2, 1)]
-                    w = [right.pixel(zmax, edge + k, row) for k in (0, 1)]
+                    v = [left.pixel(zmax, edge - k, row) for k in (3, 2, 1)]
+                    w = [right.pixel(zmax, edge + k, row) for k in (0, 1, 2)]
                 else:
                     col = x * size + t
                     edge = (y + 1) * size
-                    v = [left.pixel(zmax, col, edge - k) for k in (2, 1)]
-                    w = [right.pixel(zmax, col, edge + k) for k in (0, 1)]
-                across.append(abs(w[0] - v[1]))
-                inside.append((abs(v[1] - v[0]), abs(w[1] - w[0])))
-                lone += math.isnan(w[0]) != math.isnan(v[1])
+                    v = [left.pixel(zmax, col, edge - k) for k in (3, 2, 1)]
+                    w = [right.pixel(zmax, col, edge + k) for k in (0, 1, 2)]
+                across.append(abs(w[0] - v[2]))
+                # Not the facing pixels: a bad rim would raise its own limit.
+                inside.append((abs(v[1] - v[0]), abs(w[2] - w[1])))
+                lone += math.isnan(w[0]) != math.isnan(v[2])
             across, inside = np.array(across), np.array(inside)
             one_sided += lone > len(across) / 100
             across = across[np.isfinite(across)]
@@ -1127,11 +1148,7 @@ def check(cat: dict, heights: str, out: Path, box=None, jobs: int = 1) -> dict:
             print(f"[{n}/{len(blocks)}] {figures['problems']}", flush=True)
     pairs = survey_pairs(cat, vrts, box)
     edges = edge_steps(blocks, out)
-    offset = [
-        p
-        for p in pairs
-        if math.hypot(p.get("east", 0), p.get("north", 0)) > LIMITS["offset_m"]
-    ]
+    offset = [p for p in pairs if misplaced(p)]
     ok = (
         bool(blocks)
         and not any(r["problems"] for r in results.values())
