@@ -898,7 +898,13 @@ class LidarIndex(unittest.TestCase):
         ]
         for row in bad:
             self.assertIsNone(lidar_blocks({**self.index, "blocks": [good[1], row]}))
-        for over in ({"v": 2}, {"credit": ""}, {"surveys": "a/b"}, {"blocks": None}):
+        for over in (
+            {"v": 2},
+            {"built": "x"},
+            {"credit": ""},
+            {"surveys": "a/b"},
+            {"blocks": None},
+        ):
             self.assertIsNone(lidar_blocks({**self.index, **over}))
         self.assertIsNone(lidar_blocks([]))
 

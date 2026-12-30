@@ -165,7 +165,8 @@ found three problems:
 - **Update 2026-12-31: an area export reads the public LiDAR blocks too.** So
   where blocks lie, a region whose archives end at z15 is no longer read at 5 m
   for every box, as the 2026-11-16 update above has it: the same cell cap
-  (`export_zoom`) picks 1 m or 2 m for a smaller box. The API ranks blocks among
+  (`export_zoom`) picks 1 m or 2 m for a smaller box, and an MBTiles reads
+  blocks, and ends, at z17 where it picks 1 m, not at z16. The API ranks blocks among
   the areas with `withLidarBlocks` when the export is asked for, and stores them
   as one `lidar` marker in `sourceJobIds`, so the row names no tile; the worker
   reads the block index itself, and makes the file at 5 m without one. Guard:

@@ -21,9 +21,9 @@ archives are the ones of the region the box is exported from
 
 Rasters are warped once into the grid of that region (the API names its EPSG
 on the job: MGA in NSW, NZTM in New Zealand, a UTM zone where no region is), at
-the cell `export_zoom` picks, 5 m wherever the archive ends at z15: in web
-mercator a GIS computing slope from the heights would be off by
-1/cos(latitude). The tiles are first written into one tiled GeoTIFF on disk,
+the cell `export_zoom` picks, 5 m where neither the archive nor a public LiDAR
+block goes past z15: in web mercator a GIS computing slope from the heights
+would be off by 1/cos(latitude). The tiles are first written into one tiled GeoTIFF on disk,
 so memory stays flat however large the box: GDAL warps it in chunks.
 
 Inside a sharpened area the user may read (ADR 0040), the API names the area
@@ -58,6 +58,7 @@ import subprocess
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from pathlib import Path
@@ -297,9 +298,12 @@ def lidar_blocks(index: object) -> Optional[List[Area]]:
         return None
     built, credit = index.get("built"), index.get("credit")
     surveys, rows = index.get("surveys"), index.get("blocks")
+    try:
+        datetime.fromisoformat(built)
+    except (TypeError, ValueError):
+        return None
     if not (
-        isinstance(built, str)
-        and isinstance(credit, str)
+        isinstance(credit, str)
         and credit
         and isinstance(surveys, str)
         and re.fullmatch(r"surveys-[0-9a-f]+\.pmtiles", surveys)
@@ -436,9 +440,14 @@ def grid_extent(bbox: Bbox, epsg: int, cell: int = CELL_M) -> Tuple[Bbox, Bbox]:
 
 def s3_ranges(s3, bucket: str, key: str) -> GetBytes:
     def get_bytes(offset: int, length: int) -> bytes:
-        return s3.get_object(
-            Bucket=bucket, Key=key, Range=f"bytes={offset}-{offset + length - 1}"
-        )["Body"].read()
+        try:
+            return s3.get_object(
+                Bucket=bucket, Key=key, Range=f"bytes={offset}-{offset + length - 1}"
+            )["Body"].read()
+        except Exception as e:
+            # botocore's text holds the URL, and a block's key is its tile. The
+            # worker logs this error with its traceback, hence `from None`.
+            raise AreaExportError(f"archive read: {type(e).__name__}") from None
 
     return get_bytes
 
@@ -1067,8 +1076,9 @@ def render_mbtiles(
     tile reads the one archive the map would (`tile_archive`): the region's,
     or an area down to its zmax, with z17 tiles inside a 1 m area. `top_zoom`
     is the deepest zoom of the region's archives; the mosaics under the tiles
-    are read at the zoom `export_zoom` picks from it, to z16 at most. The
-    contour lines are drawn at `spec`'s heights, in its unit."""
+    are read at the zoom `export_zoom` picks from it, to z16 at most, or z17
+    where a public 1 m block meets a small enough box. The contour lines are
+    drawn at `spec`'s heights, in its unit."""
     heights_reader = Archive(archives["heights"])
     attribution = heights_reader.metadata().get("attribution")
     if not attribution:

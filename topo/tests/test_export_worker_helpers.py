@@ -12,6 +12,7 @@ the email, and it never holds the exception's text.
 Mutation that turns this red: return `str(error)` from `failure_sentence`.
 """
 
+import logging
 import os
 import re
 import sys
@@ -30,6 +31,7 @@ os.environ.setdefault("DB_USER", "test")
 os.environ.setdefault("DB_PASSWORD", "test")
 os.environ.setdefault("EXPORT_JOB_ID", "export-123")
 
+import area_export  # noqa: E402
 import export_worker  # noqa: E402
 import regions  # noqa: E402
 from area_export import AreaOutsideTerrain  # noqa: E402
@@ -180,6 +182,21 @@ class TestLidarBlocksInAnExport(unittest.TestCase):
             }
             self.assertEqual(export_worker.get_lidar_blocks(), [])
         self.assertNotIn("150.3", " ".join(logs.output))
+
+    # Mutation: drop `from None` in `s3_ranges`, or put the error's own text in
+    # the one it raises, and the log names the block, so the tile.
+    def test_a_failed_read_does_not_name_the_block(self):
+        key = "lidar/v1/3758-2455-9f8e7d6c/heights.pmtiles"
+        s3 = mock.Mock()
+        s3.get_object.side_effect = TimeoutError(f"https://b/{key}")
+        log = logging.getLogger("export_worker")
+        with self.assertLogs(log, "ERROR") as logs:
+            try:
+                area_export.s3_ranges(s3, "b", key)(0, 1)
+            except area_export.AreaExportError as e:
+                log.error(f"Unexpected failure: {e}", exc_info=True)
+        self.assertIn("TimeoutError", logs.output[0])
+        self.assertNotIn("3758", logging.Formatter().format(logs.records[0]))
 
     # Mutation: append the blocks after every area whatever the marker says,
     # or before, and an area the clients rank under a newer block draws over it
