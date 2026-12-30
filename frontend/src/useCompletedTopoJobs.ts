@@ -6,8 +6,8 @@
 // sign in shares the tab with the last one's state. Signing out forgets the
 // list, and a list asked for before then is dropped when it arrives, so no
 // one is drawn another user's areas. The elevation profile cache is scoped
-// here too, to who is signed in and which areas they can see: a profile
-// reads those areas (elevationCache.ts). Guard: useCompletedTopoJobs.test.ts.
+// here too, to who is signed in, which areas they can see and which public
+// LiDAR blocks there are: a profile reads those areas (elevationCache.ts). Guard: useCompletedTopoJobs.test.ts.
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { profileCacheScope, scopeProfileCache } from "./elevationCache";
@@ -25,6 +25,8 @@ import type {
 export function useCompletedTopoJobs(
   loadsUserData: boolean,
   authenticated: boolean,
+  /** When the public LiDAR index was built: a profile reads its blocks too. */
+  lidarBuilt: string | null = null,
 ) {
   const [jobs, setJobs] = useState<CompletedTopoJob[]>([]);
   // True once the first fetch settles, either way: an empty list before then
@@ -44,10 +46,10 @@ export function useCompletedTopoJobs(
 
   // During render too: a profile hook reads the cache as it renders.
   scopeProfileCache(
-    profileCacheScope(
-      authenticated,
-      jobs.flatMap((job) => (job.sharpened ? [job.sharpened.id] : [])),
-    ),
+    profileCacheScope(authenticated, [
+      ...jobs.flatMap((job) => (job.sharpened ? [job.sharpened.id] : [])),
+      ...(lidarBuilt ? [`lidar ${lidarBuilt}`] : []),
+    ]),
   );
 
   // One per signed-in stretch, aborted when it ends: a list asked for in a

@@ -5,7 +5,8 @@
 // single source of truth — a stored profile would go stale the instant a
 // vertex moved. See shared/src/elevation.ts. The one read is which sharpened
 // areas the caller may see (`visibleSharpenedAreas`, ADR 0040): their heights
-// are finer than any public source's, and a stranger's never answer.
+// rank with the public LiDAR blocks (`routedAreas`), and a stranger's never
+// answer.
 //
 // Auth is required even though the endpoint owns no user data, because the
 // REQUEST is the sensitive part: the body is a wilderness route line, or a spot
@@ -31,7 +32,11 @@ import {
   type RoutePoint,
 } from "@logjam/shared";
 import { resolveUser } from "../lib/resolveUser";
-import { sampleElevations, sampleSlope } from "../services/elevation";
+import {
+  routedAreas,
+  sampleElevations,
+  sampleSlope,
+} from "../services/elevation";
 import { visibleSharpenedAreas } from "../services/sharpenedAreas";
 
 const router = Router();
@@ -84,8 +89,11 @@ router.post(
         ? Math.min(asked, ELEVATION_TRACK_MAX_SAMPLES)
         : ELEVATION_PROFILE_MAX_SAMPLES;
     const user = await resolveUser(req.user!.sub);
-    const areas = await visibleSharpenedAreas(user.id);
     const positions = densifyLineSegments(segments, maxSamples);
+    const areas = await routedAreas(
+      await visibleSharpenedAreas(user.id),
+      positions,
+    );
     const profile = buildElevationProfile(
       positions,
       await sampleElevations(positions, areas),
@@ -114,8 +122,11 @@ router.post(
     const { lon, lat } = parsed;
 
     const user = await resolveUser(req.user!.sub);
-    const areas = await visibleSharpenedAreas(user.id);
-    const heights = await sampleElevations([{ lon, lat, distanceM: 0 }], areas);
+    const position = { lon, lat, distanceM: 0 };
+    const areas = await routedAreas(await visibleSharpenedAreas(user.id), [
+      position,
+    ]);
+    const heights = await sampleElevations([position], areas);
     // The height was read; a slope that could not be (its window reaches tiles
     // the height never touched) must not take it down. Nothing of the error is
     // logged; the line says only that a slope failed.

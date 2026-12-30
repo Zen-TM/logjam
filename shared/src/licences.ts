@@ -18,7 +18,7 @@ import { t } from "./i18n.js";
 import { TERRARIUM, worldwideSource } from "./demSources.js";
 import { BASEMAP_CATALOG } from "./geoPdfBaseLayers.js";
 import { REGIONS, WORLD, type Region } from "./regions.js";
-import { SHARPENED_LICENCE } from "./sharpen.js";
+import { LIDAR_BLOCK_LICENCE, SHARPENED_LICENCE } from "./sharpen.js";
 import { WEATHER_LICENCE } from "./weather.js";
 import { WEATHER_MAP } from "./weatherMap.js";
 
@@ -158,7 +158,7 @@ function unlicensed(
  * worldwide height tiles (while the world has no archive of its own), the
  * geocoder, the forecast and the Weather overlay's files, the sharpened heights
  * of a user's own survey (one
- * entry for the kind), then each region's (and the world entry's) own. A height source that is also a Terrain archive counts
+ * entry for the kind), the public LiDAR blocks (likewise), then each region's (and the world entry's) own. A height source that is also a Terrain archive counts
  * once. Throws for a region with a gauge feed or place registry and no licence
  * for it, which the type allows. Guard: `licences.test.ts` ("refuses a feed or
  * a registry with no licence").
@@ -183,6 +183,7 @@ export function dataSources(
   add("weather", WEATHER_LICENCE);
   add("weatherMap", WEATHER_MAP.licence, WEATHER_MAP.credit);
   add("dem:sharpened", SHARPENED_LICENCE);
+  add("dem:lidar-blocks", LIDAR_BLOCK_LICENCE);
 
   for (const region of [...regions, world]) {
     for (const dem of region.dem) add(`dem:${dem.id}`, dem.licence, dem.credit);

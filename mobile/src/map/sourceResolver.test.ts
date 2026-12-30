@@ -1,8 +1,11 @@
+import lidarIndex from "../../../shared/src/__fixtures__/lidar-index.json";
 import { describe, it, expect, vi } from "vitest";
 import {
   claimAt,
   layerIn,
+  lidarBlockAreas,
   lonLatToTile,
+  parseLidarIndex,
   NSW_REGION,
   SIM_NZ,
   SIM_REGIONS,
@@ -2559,6 +2562,39 @@ describe("draws the region the map shows", () => {
         ctx(),
       ),
     );
+  });
+});
+
+describe("routes the public LiDAR blocks", () => {
+  const blocks = lidarBlockAreas(parseLidarIndex(lidarIndex)!);
+  const slope = (overrides: Partial<ResolveContext>) =>
+    resolveMapSource(
+      { kind: "terrain", layer: "slope", region: NSW_REGION },
+      ctx(overrides),
+    ).flatMap((s) => (s.status === "ok" ? [s] : []));
+
+  // Mutation: add `ctx.lidarBlocks` to the offline branch of `routeTerrain`,
+  // or leave it out of the online one.
+  it("draws each block from its own path online and none offline", () => {
+    const tiles = (sources: ReturnType<typeof slope>) =>
+      sources.flatMap((s) => s.tileJson?.tiles ?? []);
+    expect(tiles(slope({ lidarBlocks: blocks }))).toContain(
+      `pmtiles://${CDN}/${blocks[0]!.paths.slope}`,
+    );
+    const saved = artifact({
+      kind: "slope-region",
+      logicalKey: NSW_REGION.terrain.slope!.id,
+      bbox: blocks[0]!.coverage as [number, number, number, number],
+    });
+    expect(
+      JSON.stringify(
+        slope({
+          connectivity: "offline",
+          artifacts: [saved],
+          lidarBlocks: blocks,
+        }),
+      ),
+    ).not.toContain("master/lidar");
   });
 });
 

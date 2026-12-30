@@ -32,7 +32,8 @@ found three problems:
 - **A sharpened area is a DEM source.** `sharpenedDemSource` in
   `shared/src/sharpen.ts` declares it with id `lidar-<job id>`, its zmax as
   the sample zoom, and its `coverage`. It ranks above every public source
-  ([0028](0028-a-height-comes-from-the-finest-dem-source-that-has-it.md)).
+  ([0028](0028-a-height-comes-from-the-finest-dem-source-that-has-it.md))
+  but a newer LiDAR block (updated 2026-12-31).
   Among areas, the finer one wins, then the newer, then the lower id
   (`compareSharpenedAreas`). `demSourcesFor` gives the sampler that order,
   and the tile router uses the same one. They share the precedence, not the
@@ -150,6 +151,17 @@ found three problems:
   box, as before. Guards: `topo/tests/test_area_export.py` (`ExportZoom`,
   `TileArchive`, `NswExportUnchanged`, `RegionExportFiles`). Everything else
   above stands.
+- **Update 2026-12-31: a newer public LiDAR block ranks above an area.** Public
+  blocks ([0028](0028-a-height-comes-from-the-finest-dem-source-that-has-it.md))
+  cover the published 1 and 2 m surveys, and are routed and sampled as areas are.
+  An area stays above them unless its own capture month is known and every block
+  it meets is known to have been captured later; then it ranks under them, even
+  where it is the finer, because an account's area comes from the same published
+  surveys and the newer one shows the ground as it is (`withLidarBlocks` in
+  `shared/src/lidarBlocks.ts`). It is decided for the whole area: a rule for each
+  pair could rank three archives in a circle. Who may read an area is unchanged,
+  and a block is public. Guard: `shared/src/lidarBlocks.test.ts`
+  ("withLidarBlocks"). Everything else above stands.
 
 Guards:
 - `shared/src/sharpen.test.ts`: the precedence, the routing at each edge of

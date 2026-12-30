@@ -110,6 +110,7 @@ import {
   NSW_STYLE,
   WAY_IMPORT,
   wayFailureMessage,
+  withLidarBlocks,
   ADD_WAY,
   MAX_ROUTES_PER_PLACE,
   WayRefusedError,
@@ -435,6 +436,8 @@ import { GroundBandLayers, groundBandIds, groundMounts } from "./GroundBand";
 import { ResolvedSource, sourceIdFor } from "./ResolvedSource";
 import { getCompletedOverlays } from "./completedOverlays";
 import { serveSharpenedArchives, sharpenedAreasOf } from "./sharpenedArchives";
+import { blocksInWindow, lidarWindow } from "./lidarFeed";
+import { useLidarBlocks } from "./useLidarBlocks";
 import {
   rememberSharpenedAreas,
   savedSharpenedAreas,
@@ -1619,6 +1622,22 @@ export function MapScreen({
   // Deferred with `renderedBasemapId`, or the old basemap is resolved once
   // under the new answer: a style rebuild thrown away at once.
   const renderedNswFromSave = useDeferredValue(nswFromSave);
+  // Public LiDAR blocks near the view. The user's areas are ranked against
+  // every block; only those near the view are drawn (lidarFeed.ts).
+  const allBlocks = useLidarBlocks(connectivity === "online");
+  const blockWindow = lidarWindow(viewportBbox);
+  const rankedAreas = useMemo(
+    () =>
+      withLidarBlocks(sharpenedAreas, allBlocks).slice(
+        0,
+        sharpenedAreas.length,
+      ) as typeof sharpenedAreas,
+    [sharpenedAreas, allBlocks],
+  );
+  const lidarBlocks = useMemo(
+    () => blocksInWindow(allBlocks, blockWindow),
+    [allBlocks, blockWindow],
+  );
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,
@@ -1626,7 +1645,8 @@ export function MapScreen({
       cdnBaseUrl: config.topoCdnBaseUrl,
       nswStore,
       nswFromSave: renderedNswFromSave,
-      sharpenedAreas,
+      sharpenedAreas: rankedAreas,
+      lidarBlocks,
       keptSharpenedAreas: isGuest ? [] : keptAreas,
     }),
     [
@@ -1634,7 +1654,8 @@ export function MapScreen({
       artifacts,
       nswStore,
       renderedNswFromSave,
-      sharpenedAreas,
+      rankedAreas,
+      lidarBlocks,
       isGuest,
       keptAreas,
     ],
@@ -6316,7 +6337,12 @@ export function MapScreen({
             is drawn — every height in Logjam GPS (point readout, route profile,
             gain/loss) comes from it, online or off, so its credit is
             unconditional rather than tied to the active layer. */}
-        {demCredits().map((line) => (
+        {[
+          ...new Set([
+            ...demCredits(),
+            ...allBlocks.slice(0, 1).map((block) => block.credit),
+          ]),
+        ].map((line) => (
           <Text key={line} style={styles.attributionText}>
             {line}
           </Text>

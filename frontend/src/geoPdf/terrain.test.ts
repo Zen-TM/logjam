@@ -5,6 +5,7 @@ import {
   RASTER_TEMPLATE_DEFAULTS,
   SIM_NZ,
   type SharpenedArea,
+  type TerrainLayerKey,
   type TileCoord,
   tileY2lat,
   DEM_NO_DATA_BELOW,
@@ -428,6 +429,20 @@ describe("terrainCreditLines", () => {
 
   // Mutations: word an area's line from every layer the page drew; build the
   // region's heights line from `drawn` alone, leaving an area's layers out of it.
+  // Mutation: word one line per area rather than per credit.
+  it("gives areas that share a credit, as LiDAR blocks do, one line", () => {
+    expect(
+      terrainCreditLines(
+        new Set(),
+        new Map<SharpenedArea, ReadonlySet<TerrainLayerKey>>([
+          [area(16), new Set(["slope"] as const)],
+          [area(17, "another"), new Set(["hillshade"] as const)],
+        ]),
+        null,
+      ),
+    ).toEqual([`Slope and hillshade: ${SURVEY}`]);
+  });
+
   it("credits each area's survey for the layers it supplied, beside the region's own heights", () => {
     const drawn = new Set(["contours", "slope"] as const);
     expect(terrainCreditLines(drawn, new Map(), HEIGHTS_CREDIT)).toEqual([

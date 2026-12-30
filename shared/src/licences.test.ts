@@ -62,6 +62,7 @@ describe("dataSources", () => {
       "weather",
       "weatherMap",
       "dem:sharpened",
+      "dem:lidar-blocks",
       "dem:nsw-5m",
       "terrain:nsw-5m-slope",
       "terrain:nsw-5m-hillshade",

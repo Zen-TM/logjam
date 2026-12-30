@@ -161,6 +161,20 @@ Proposal: #359.
   region's survey. Guard: `shared/src/demSources.test.ts` (the describe "a
   region's source answers inside the region's borders"). Everything else above
   stands.
+- **Update 2026-12-31: public LiDAR blocks are sources too, listed at run time
+  by one public index.** The heights of the published 1 and 2 m surveys are cut
+  into blocks, one z12 tile each. `parseLidarIndex` in
+  `shared/src/lidarBlocks.ts` reads the index and builds each block's path from
+  its parts, so a block's zoom, credit and address come from there and not from
+  `DEM_SOURCES`, the exception a sharpened area already has. `withLidarBlocks`
+  puts the blocks in one list with the caller's areas, and `demSourcesFor` ranks
+  that list above `DEM_SOURCES`. An index that is missing, malformed or of an
+  unknown version means no blocks, so the 5 m answers. The edge between two
+  blocks is not a seam, because the build joins the surveys before it cuts them:
+  `sampleDem` counts the step across it like any other. The one sampler and the
+  seam rule against every other source still hold. Guards:
+  `shared/src/lidarBlocks.test.ts`, `shared/src/demSources.test.ts` ("counts the
+  step where one public block meets the next"). Everything else above stands.
 
 Guards: `shared/src/demSources.test.ts` holds each seam case and fails when a
 file outside the declaration names a source's URL. The API and Logjam GPS

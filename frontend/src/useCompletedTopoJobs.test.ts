@@ -111,6 +111,21 @@ describe("useCompletedTopoJobs and the profile cache", () => {
   });
 });
 
+// Mutation: leave `lidarBuilt` out of the scope.
+describe("useCompletedTopoJobs and public LiDAR", () => {
+  it("empties the profile cache when a new LiDAR index is read", async () => {
+    fetchOverlays.mockResolvedValue(answer([]));
+    const { rerender } = renderHook(
+      ({ built }) => useCompletedTopoJobs(true, true, built),
+      { initialProps: { built: null as string | null } },
+    );
+    await act(async () => {});
+    cacheProfile("line", profile, profileCacheGeneration());
+    rerender({ built: "2026-12-30T00:00:00Z" });
+    expect(cachedProfile("line")).toBeNull();
+  });
+});
+
 // Mutation: scope the cache on whether user data loads rather than on
 // whether anyone is signed in. Before /me settles (or if it fails) that is
 // false for the whole session, so an expiry changes nothing: the next user,

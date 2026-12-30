@@ -489,11 +489,28 @@ class TestResult(unittest.TestCase):
             # The example is an area in NSW: its credit is NSW's, as it has
             # read since before a region declared it.
             credit(NSW, stored["extracted"]),
+            stored["captured"],
         )
         added_by_the_worker = {"keys", "vegetation", "vegetationLeftOut"}
         self.assertEqual(
             reported, {k: v for k, v in stored.items() if k not in added_by_the_worker}
         )
+
+
+class TestCaptureMonth(unittest.TestCase):
+    """Mutations that turn it red: the oldest month taken, or a name with no
+    survey month read as one."""
+
+    def test_the_newest_month_the_file_names_say(self):
+        names = [
+            "/z/Katoomba201804-LID2-C3-AHD_2506258_56_0002_0002.laz",
+            "/z/Katoomba202107-LID1-AHD_2506258_56_0002_0002_1m.tif",
+            "/z/NSW_5m_DEM_56.tif",
+        ]
+        self.assertEqual(sharpen_module.capture_month(names), "202107")
+        self.assertIsNone(sharpen_module.capture_month(names[2:]))
+        names.append("/z/Picton_202412_LID1_AHD_1m_1km_56_2786220.tif")
+        self.assertEqual(sharpen_module.capture_month(names), "202412")
 
 
 class TestGround(unittest.TestCase):

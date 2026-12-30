@@ -206,7 +206,7 @@ export function demTileUrl(
 
 /**
  * The credit lines for the sources a result was read from, each once. A
- * sharpened area's carries the heights credit of the region it was filled
+ * sharpened area's, and a public LiDAR block's, carries the heights credit of the region it was filled
  * from too (`regionOfArea`): where its survey has no ground, its archive holds
  * that region's heights. A region's heights, and an area filled from them,
  * carry the world's heights credit too where the world declares heights: past
@@ -227,14 +227,17 @@ export function demCredits(
   const lines = sources
     .filter((source) => sourceIds.includes(source.id))
     .flatMap((source) => {
-      const { areaId, coverage } = source;
+      const { id, coverage } = source;
+      // An area or a block: filled from the region's heights where its
+      // survey has no ground.
+      const filled = id.startsWith(SHARPENED_SOURCE_PREFIX);
       const region =
-        areaId && coverage
+        filled && coverage
           ? regionOfArea(coverage, regions)
           : (regions.find((r) => r.dem.includes(source)) ?? null);
       return [
         source.credit,
-        areaId && coverage
+        filled && coverage
           ? (layerIn(region, "heights")?.credit ?? null)
           : null,
         worldFillCredit(region, world)?.credit ?? null,
@@ -242,6 +245,34 @@ export function demCredits(
     })
     .filter((line): line is string => line !== null);
   return [...new Set(lines)];
+}
+
+/** Every public block has its heights from this zoom down to its `zmax`. */
+const BLOCK_MIN_ZOOM = 15;
+
+const isBlock = (source: DemSource) =>
+  source.archivePath != null && source.id.startsWith(SHARPENED_SOURCE_PREFIX);
+
+/**
+ * A long line reads the public blocks at z15 (4 m pixels). At their deepest
+ * zoom a tile is 250 m across, so nearly every sample decodes, and on a phone
+ * downloads, a tile of its own. `maxTiles` is how many the reader will take at
+ * that depth.
+ */
+export function blocksAtLineDetail(
+  sources: readonly DemSource[],
+  positions: readonly SamplePosition[],
+  maxTiles: number,
+): readonly DemSource[] {
+  const deepest = Math.max(
+    0,
+    ...sources.filter(isBlock).map((source) => source.sampleZoom),
+  );
+  const tiles = new Set(resolveDemSamples(positions, deepest).map(demTileKey));
+  if (tiles.size <= maxTiles) return sources;
+  return sources.map((source) =>
+    isBlock(source) ? { ...source, sampleZoom: BLOCK_MIN_ZOOM } : source,
+  );
 }
 
 export type DemTileAddress = { tileX: number; tileY: number };
@@ -384,7 +415,8 @@ export function demSourceCovers(
  *
  * Nor is the step between two samples on different segments of the line (a
  * pause gap): that ground was not walked, whatever any source says of it, so
- * it is never read as a seam. `demSources.test.ts` holds each case.
+ * it is never read as a seam. Nor is the edge between two public blocks, which
+ * are one build of the same surveys. `demSources.test.ts` holds each case.
  */
 export async function sampleDem(
   positions: readonly SamplePosition[],
@@ -427,6 +459,10 @@ export async function sampleDem(
     open = open.filter((i) => !found.has(i));
   }
 
+  const oneSurface = (a: number, b: number) =>
+    sources[a]!.id === sources[b]!.id ||
+    (isBlock(sources[a]!) && isBlock(sources[b]!));
+
   const levelled = heights.slice();
   let previous = -1;
   let offset = 0;
@@ -435,7 +471,7 @@ export async function sampleDem(
     if (height == null) continue;
     const gap =
       previous >= 0 && positions[i]!.segment !== positions[previous]!.segment;
-    if (previous >= 0 && (gap || ranks[i] !== ranks[previous])) {
+    if (previous >= 0 && (gap || !oneSurface(ranks[i]!, ranks[previous]!))) {
       let step = 0;
       const coarser = Math.max(ranks[i]!, ranks[previous]!);
       for (let rank = coarser; !gap && rank < sources.length; rank++) {

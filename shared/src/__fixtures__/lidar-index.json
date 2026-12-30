@@ -1,0 +1,33 @@
+{
+  "_comment": "A made-up index of public LiDAR blocks, as topo/build_lidar_blocks.py writes it. Read by shared/src/lidarBlocks.test.ts, the API's elevation tests and the topo tests, so the writer and the readers cannot drift apart.",
+  "v": 1,
+  "built": "2026-12-30T04:00:00Z",
+  "credit": "Elevation: derived from LiDAR surveys, © Department of Customer Service (NSW Spatial Services) and its predecessors, extracted December 2026. CC BY 3.0 AU and CC BY 4.0.",
+  "surveys": "surveys-1a2b3c4d.pmtiles",
+  "blocks": [
+    {
+      "x": 3758,
+      "y": 2455,
+      "rev": "9f8e7d6c",
+      "zmax": 17,
+      "captured": "201804",
+      "contours": true
+    },
+    {
+      "x": 3759,
+      "y": 2455,
+      "rev": "0a1b2c3d",
+      "zmax": 16,
+      "captured": "202107",
+      "contours": true
+    },
+    {
+      "x": 3758,
+      "y": 2456,
+      "rev": "5e6f7a8b",
+      "zmax": 16,
+      "captured": null,
+      "contours": false
+    }
+  ]
+}

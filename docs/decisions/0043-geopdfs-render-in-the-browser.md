@@ -81,11 +81,19 @@ and a copy of the user's print on our side.
 - **Update 2026-10-29: Logjam Web keeps the statewide archive tiles a print
   read in the browser's Cache API, so a repeat print starts warm.** That is an
   on-device record of which areas were printed, so it holds same-origin
-  statewide archives only, never a presigned or third-party URL, and is cleared
+  public archives only (updated 2026-12-31), never a presigned or third-party URL, and is cleared
   at sign-out and at sign-in. Nothing leaves the device, so "stored or sent to
   the API" still holds for the GeoPDF itself. Guards:
   `frontend/src/geoPdf/tiles.test.ts`, `frontend/src/useAuth.test.tsx`.
   Everything else above stands.
+- **Update 2026-12-31: that cache holds public LiDAR blocks too.** They are
+  same-origin public archives, so `cacheableArchive` in
+  `frontend/src/geoPdf/tiles.ts` admits them. A block's address names a square
+  about 8 km wide, so the on-device record of printed areas is finer than a
+  statewide archive's name. It is cleared at the same times, and a presigned or
+  third-party URL is still never kept. Guard:
+  `frontend/src/geoPdf/tiles.test.ts` ("cacheableArchive"). Everything else above
+  stands.
 
 ## Consequences
 

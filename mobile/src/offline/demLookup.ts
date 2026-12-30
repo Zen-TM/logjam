@@ -1,5 +1,5 @@
-// Elevation from the DEM: the tiles saved on this phone first, then the public
-// tile set over the network.
+// Elevation from the DEM: the sharpened areas and regional clips saved on this
+// phone first, then the network.
 //
 // Every "Save an offline map" run writes a `dem-region` MBTiles of a DEM
 // source's tiles at its `sampleZoom` (regionTileDownload.ts), filed under the
@@ -14,7 +14,8 @@
 // online over the same line. This file is only the tile I/O it is handed.
 //
 // PRIVACY. The positions are precise wilderness coordinates and the tile
-// indices are a coarse location (a z13 tile is ~4.9 km across). Nothing here
+// indices are a coarse location (a z13 tile is ~4.9 km across, and a public
+// LiDAR block's address on our CDN names a ~8 km square). Nothing here
 // logs either — an unreadable region or a failed fetch is reported as "no
 // height", by returning nulls, and a fetch failure is deliberately NOT logged
 // because the URL carries the tile indices. Guard: mobile/src/sentry/scrubEvent.test.ts.
@@ -27,29 +28,37 @@
 // side). This path exists for a guest, who cannot authenticate that call, and
 // for a deployed API too old to have the route.
 //
-// What it reveals when it does run: WHEN you looked, and a ~4.9 km cell.
+// What it reveals when it does run: WHEN you looked, and a ~4.9 km cell; to
+// our own CDN, the ~8 km block asked for.
 // Accepted deliberately (operator decision) in exchange for
 // elevation outside saved regions; the local hit is tried first and tiles are
 // cached, so a session in one area is one request.
 import * as SQLite from "expo-sqlite";
 import {
+  areasInBox,
+  blocksAtLineDetail,
   clearDemArchives,
   demArchive,
   demSlopeAt,
   demSourcesFor,
   demTileKey,
   demTileUrl,
+  forgetDemArchive,
+  isLidarBlock,
   readDemArchive,
   sampleDem,
+  withLidarBlocks,
   xyzToTmsRow,
   type DemSamples,
   type DemSource,
   type DemTileAddress,
+  type DemTileReader,
   type SamplePosition,
 } from "@logjam/shared";
 
 import { config } from "../config";
 import { fileSource } from "../map/snapLines";
+import { lidarBlocks } from "../map/lidarFeed";
 import type { MapArtifact } from "../map/sourceResolver";
 import { decodeDemPng } from "./demPng";
 import { cacheTile, cachedTile, clearDemTileCache } from "./demTileCache";
@@ -147,8 +156,27 @@ async function fetchDemTiles(
     if (archivePath != null) {
       // Byte ranges of our own file: nothing in the request names a tile.
       const archive = demArchive(`${config.topoCdnBaseUrl}/${archivePath}`);
-      for (const [key, png] of await readDemArchive(archive, source, batch))
-        found.set(key, decodeDemPng(png));
+      // A stalled signal falls through to the next source. The tiles of a long
+      // line share the link, so it gets longer than a tap: a slow signal is not
+      // a stalled one. The archive is dropped with it, or the next lookup would
+      // wait on the same stalled read.
+      const patience =
+        TILE_FETCH_TIMEOUT_MS *
+        Math.ceil(batch.length / MAX_TILES_PER_FETCH_Z13);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stalled = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          forgetDemArchive(archive);
+          reject(new Error("timeout"));
+        }, patience);
+      });
+      try {
+        const read = readDemArchive(archive, source, batch);
+        for (const [key, png] of await Promise.race([read, stalled]))
+          found.set(key, decodeDemPng(png));
+      } finally {
+        clearTimeout(timer);
+      }
     } else if (urlTemplate != null) {
       await Promise.all(
         batch.map(async (address) => {
@@ -243,6 +271,47 @@ async function readTiles(
   return tiles;
 }
 
+/** A drawn line's blocks are read at z15 past this many of their tiles, the
+ *  most a fetch takes of a 5 m archive. */
+const MAX_BLOCK_TILES = MAX_TILES_PER_FETCH_Z13 * 4;
+
+/**
+ * The sources for these positions and how each is read: the saved sharpened
+ * areas, and with the network the public LiDAR blocks there, ranked together
+ * (`withLidarBlocks`). What is saved on the phone answers before any block: the
+ * areas and regional clips are listed once more above them, read from disk
+ * only. Not the worldwide tiles, which every finer source outranks.
+ */
+async function sourcesFor(
+  positions: readonly SamplePosition[],
+  allowNetwork: boolean,
+): Promise<{ sources: readonly DemSource[]; read: DemTileReader }> {
+  const savedOnly = new Set<DemSource>();
+  const read: DemTileReader = (source, wanted) =>
+    readTiles(source, wanted, allowNetwork && !savedOnly.has(source));
+  const areas = await savedSharpenedAreas();
+  const onDisk = demSourcesFor(areas);
+  if (!allowNetwork || positions.length === 0) return { sources: onDisk, read };
+  const lons = positions.map((p) => p.lon);
+  const lats = positions.map((p) => p.lat);
+  const near = areasInBox(withLidarBlocks(areas, lidarBlocks()), {
+    west: Math.min(...lons),
+    south: Math.min(...lats),
+    east: Math.max(...lons),
+    north: Math.max(...lats),
+  });
+  if (!near.some(isLidarBlock)) return { sources: onDisk, read };
+  for (const source of onDisk)
+    if (source.coverage) savedOnly.add({ ...source });
+  return {
+    sources: [
+      ...savedOnly,
+      ...blocksAtLineDetail(demSourcesFor(near), positions, MAX_BLOCK_TILES),
+    ],
+    read,
+  };
+}
+
 /**
  * Read the DEM at each position. Null where neither the phone nor (when
  * `allowNetwork`) the public tiles can answer — the same answer the server's
@@ -252,13 +321,10 @@ export async function sampleElevations(
   positions: readonly SamplePosition[],
   { allowNetwork = false }: { allowNetwork?: boolean } = {},
 ): Promise<DemSamples> {
-  return sampleDem(
-    positions,
-    (source, wanted) => readTiles(source, wanted, allowNetwork),
-    // The account's sharpened areas first: a saved clip of one answers before
-    // the statewide clip (ADR 0040).
-    demSourcesFor(await savedSharpenedAreas()),
-  );
+  // The account's sharpened areas first: a saved clip of one answers before
+  // the statewide clip (ADR 0040).
+  const { sources, read } = await sourcesFor(positions, allowNetwork);
+  return sampleDem(positions, read, sources);
 }
 
 /**
@@ -276,12 +342,11 @@ export async function slopeAt(
   lat: number,
   { allowNetwork = false }: { allowNetwork?: boolean } = {},
 ): Promise<number | null> {
-  return demSlopeAt(
-    lon,
-    lat,
-    (source, wanted) => readTiles(source, wanted, allowNetwork),
-    demSourcesFor(await savedSharpenedAreas()),
+  const { sources, read } = await sourcesFor(
+    [{ lon, lat, distanceM: 0 }],
+    allowNetwork,
   );
+  return demSlopeAt(lon, lat, read, sources);
 }
 
 /** Saved regions only — the guaranteed-no-network read. */

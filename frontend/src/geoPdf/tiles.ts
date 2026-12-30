@@ -279,8 +279,8 @@ export const MAX_MERGED_BYTES = 4 * 1024 * 1024;
 
 /**
  * The archive's path (`master/dem/…`) where `url` may be kept in the
- * persistent cache, else null. Only a statewide archive on our own origin
- * qualifies: a presigned URL is a bearer credential for one user's data and a
+ * persistent cache, else null. Only a public archive on our own origin
+ * (statewide, or a LiDAR block) qualifies: a presigned URL is a bearer credential for one user's data and a
  * third-party tile is not ours to keep. Guard: tiles.test.ts ("never cached").
  */
 export function cacheableArchive(url: string, origin: string): string | null {

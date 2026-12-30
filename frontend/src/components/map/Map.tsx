@@ -657,7 +657,7 @@ function Map({
   onFilterAreaSelected,
   topoLayers,
   region,
-  sharpenedAreas,
+  terrainAreas,
   onBasemapHealth,
   slopeBands,
   coverageCarrier = null,
@@ -797,8 +797,9 @@ function Map({
   }[];
   /** The region whose Terrain group `topoLayers` holds: its overlays are styled and answer a tap from its archives. */
   region: Region | null;
-  /** The sharpened areas the user can see: 3D terrain reads them too. */
-  sharpenedAreas?: readonly SharpenedOverlay[];
+  /** The sharpened areas the user can see and the public LiDAR blocks: 3D
+   *  terrain reads them too. */
+  terrainAreas?: readonly SharpenedOverlay[];
   /** A basemap's tiles keep failing on a server fault (`down`), or load again. */
   onBasemapHealth?: (id: string, down: boolean) => void;
   /** The bands every `slope` entry is coloured in. */
@@ -3879,10 +3880,10 @@ function Map({
   // then on again looks the same to a flag, and an answer from the first "on"
   // would replace the terrain the second one chose somewhere else.
   const terrainToggleRef = useRef(0);
-  const sharpenedAreasRef = useRef(sharpenedAreas ?? []);
+  const terrainAreasRef = useRef(terrainAreas ?? []);
   useEffect(() => {
-    sharpenedAreasRef.current = sharpenedAreas ?? [];
-  }, [sharpenedAreas]);
+    terrainAreasRef.current = terrainAreas ?? [];
+  }, [terrainAreas]);
   // Set on switching 3D on, cleared when the tilt runs, so a change of areas
   // before the map goes idle still tilts.
   const pendingTiltRef = useRef(false);
@@ -3895,7 +3896,7 @@ function Map({
       : undefined;
     void applyTerrain(
       map,
-      sharpenedAreasRef.current,
+      terrainAreasRef.current,
       async (url) => {
         const archive = new PMTiles(url);
         await archive.getHeader();
@@ -3912,14 +3913,10 @@ function Map({
   // terrain again from the new set: `useTerrainReapply.test.ts` (the trigger)
   // and `terrainSource.test.ts` ("applyTerrain": the new source, the old one
   // removed).
-  useTerrainReapply(
-    terrainReapplyKey(region, sharpenedAreas ?? []),
-    is3D,
-    () => {
-      const map = mapRef.current;
-      if (map) applyTerrainNow(map, ++terrainToggleRef.current);
-    },
-  );
+  useTerrainReapply(terrainReapplyKey(region, terrainAreas ?? []), is3D, () => {
+    const map = mapRef.current;
+    if (map) applyTerrainNow(map, ++terrainToggleRef.current);
+  });
   const toggleTerrain = () => setTerrainOn(!is3D);
   const setTerrainOn = (on: boolean, quiet = false) => {
     const map = mapRef.current;

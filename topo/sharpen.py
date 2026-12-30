@@ -303,6 +303,18 @@ def extraction_month(zip_path: str) -> Optional[str]:
     return max(dated).strftime("%B %Y") if dated else None
 
 
+# "Katoomba201804-LID2-…", and from 2023 "Picton_202412_LID1_…".
+_CAPTURE_MONTH_RE = re.compile(r"(\d{6})[-_]LID\d")
+
+
+def capture_month(paths) -> Optional[str]:
+    """The newest capture month, "YYYYMM", that ELVIS's file names say, or None
+    where none does. Public LiDAR blocks captured later rank above the area
+    (`withLidarBlocks` in shared/src/lidarBlocks.ts)."""
+    found = (_CAPTURE_MONTH_RE.search(os.path.basename(p)) for p in paths)
+    return max((m.group(1) for m in found if m), default=None)
+
+
 def upload_region(coverage: Tuple[float, float, float, float]) -> dict:
     """The region a survey's ground is filled from and credited to: the one
     holding the centre of its box, when that region takes uploads. Any other
@@ -1181,7 +1193,9 @@ def footprint_bbox(path: Path) -> Tuple[float, float, float, float]:
     return tuple(round(v, 6) for v in shape(geometry).bounds)
 
 
-def sharpen_result(zmax, tiles15, coverage, kind, extracted, attribution) -> dict:
+def sharpen_result(
+    zmax, tiles15, coverage, kind, extracted, attribution, captured
+) -> dict:
     """What the job reports. topo/worker.py stores it with the archive keys,
     and the API reads it (api/src/services/sharpenedAreas.ts): the example in
     shared/src/__fixtures__/sharpen-result.json holds all three to one shape
@@ -1194,6 +1208,7 @@ def sharpen_result(zmax, tiles15, coverage, kind, extracted, attribution) -> dic
         "coverage": list(coverage),
         "ground": kind,
         "extracted": extracted,
+        "captured": captured,
         "credit": attribution,
     }
 
@@ -1337,7 +1352,10 @@ def sharpen(args) -> dict:
             if not contour_archive(blocks_dir, out, attribution, region["contourSpec"]):
                 log.info("No contour level crosses the area: no contour archive")
 
-    result = sharpen_result(zmax, tiles15, coverage, kind, extracted, attribution)
+    captured = capture_month(contents.dem_files + contents.las_files)
+    result = sharpen_result(
+        zmax, tiles15, coverage, kind, extracted, attribution, captured
+    )
     (out / "sharpen.json").write_text(json.dumps(result))
     if args.metrics_json:
         bench.set_tile_counts(len(contents.las_files or contents.dem_files), tile_count)
