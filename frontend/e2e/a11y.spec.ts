@@ -1588,11 +1588,10 @@ test.describe("desktop", () => {
       await open.press("Enter");
       const back = page.getByRole("button", { name: "Back to overlays" });
       await expect(back).toBeFocused();
-      await expectNoViolations(
-        page,
-        "[role='dialog'][aria-label='Map layers']",
-      );
-      await back.press("Enter");
+      const title = row === "places" ? "Places" : "Ways";
+      await expectNoViolations(page, `[role='dialog'][aria-label='${title}']`);
+      // Back and Escape each undo the one step in.
+      await back.press(row === "places" ? "Enter" : "Escape");
       await expect(open).toBeFocused();
     }
 

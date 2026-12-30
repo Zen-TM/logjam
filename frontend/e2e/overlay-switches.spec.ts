@@ -33,7 +33,7 @@ async function openSub(page: Page, row: "places" | "ways") {
   await layers
     .getByRole("button", { name: `Choose which ${row} show` })
     .click();
-  return layers;
+  return page.getByRole("dialog", { name: new RegExp(`^${row}$`, "i") });
 }
 
 // Mutation: hand the map every place or route whatever the sub-switches say, or

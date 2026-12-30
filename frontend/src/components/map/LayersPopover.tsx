@@ -230,9 +230,16 @@ export default function LayersPopover({
   // sheet is (in memory, not persisted). A sub-view falls back to the tab it
   // opened from. A start request made in the same render wins.
   const [wasOpen, setWasOpen] = useState(open);
+  // The row whose sub-view was just left: its button takes focus back as it
+  // mounts, and never after another view has been up.
+  const [leftView, setLeftView] = useState<OverlayView | null>(null);
+  if (leftView && view !== "overlays") setLeftView(null);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (!open) setView(tabOf);
+    if (!open) {
+      setView(tabOf);
+      setLeftView(null);
+    }
   }
   const [seenStartView, setSeenStartView] = useState(startView);
   if (seenStartView !== startView) {
@@ -251,15 +258,13 @@ export default function LayersPopover({
 
   const placeCount = places.length + sharedPlaces.length;
   const wayCount = allWays?.length ?? null;
-  // The row whose sub-view was just left: its button takes focus back.
-  const [leftView, setLeftView] = useState<OverlayView | null>(null);
-  const openSub = (next: OverlayView) => {
-    setLeftView(null);
-    setView(next);
+  const subView = view === "places" || view === "ways" ? view : null;
+  const backToOverlays = () => {
+    setLeftView(subView);
+    setView("overlays");
   };
 
   const close = () => {
-    setLeftView(null);
     setView(tabOf);
     onClose();
   };
@@ -269,12 +274,16 @@ export default function LayersPopover({
       open={open}
       onClose={close}
       anchorRef={anchorRef}
+      // Escape undoes one layer (shared/DESIGN.md §3).
+      onEscape={subView ? backToOverlays : undefined}
       label={
-        view === "slopeBands"
-          ? terrainCopy.slopeBands
-          : view === "sharpened"
-            ? terrainCopy.sharpenedAreas
-            : t`Map layers`
+        subView
+          ? copy[subView]
+          : view === "slopeBands"
+            ? terrainCopy.slopeBands
+            : view === "sharpened"
+              ? terrainCopy.sharpenedAreas
+              : t`Map layers`
       }
       className={classes.popover}
       // Panning or pressing the map closes it; the Layers button toggles.
@@ -304,16 +313,13 @@ export default function LayersPopover({
           onDismissActiveJob={onDismissActiveJob}
           onQuotaChanged={onQuotaChanged}
         />
-      ) : view === "places" || view === "ways" ? (
+      ) : subView ? (
         <OverlaySubView
-          title={copy[view]}
-          onBack={() => {
-            setLeftView(view);
-            setView("overlays");
-          }}
+          title={copy[subView]}
+          onBack={backToOverlays}
           onClose={close}
           rows={
-            view === "places"
+            subView === "places"
               ? placeRows(switches, placeTypes, places, sharedPlaces)
               : wayRows(switches, allWays)
           }
@@ -400,7 +406,8 @@ export default function LayersPopover({
                     toggleLabel={t`Show places`}
                     checked={switches.places}
                     onToggle={switches.setPlaces}
-                    onOpen={() => openSub("places")}
+                    // With no place there is nothing under it.
+                    onOpen={placeCount ? () => setView("places") : undefined}
                     openLabel={t`Choose which places show`}
                     autoFocusOpen={leftView === "places"}
                   />
@@ -421,7 +428,7 @@ export default function LayersPopover({
                     toggleLabel={t`Show ways`}
                     checked={switches.ways}
                     onToggle={switches.setWays}
-                    onOpen={() => openSub("ways")}
+                    onOpen={() => setView("ways")}
                     openLabel={t`Choose which ways show`}
                     autoFocusOpen={leftView === "ways"}
                   />
@@ -809,7 +816,7 @@ function placeRows(
           under({
             key: "shared",
             icon: "place",
-            hue: "var(--color-accent)",
+            hue: "var(--hue-shared)",
             title: MAP_OVERLAY_REFINEMENTS.places.sharedWithMe,
             count: sharedPlaces.length,
             checked: switches.shared,
@@ -889,7 +896,13 @@ function OverlaySubView({
               icon={row.icon}
               hue={row.hue}
               title={row.title}
-              subtitle={row.count === null ? undefined : String(row.count)}
+              subtitle={
+                row.disabled
+                  ? t`Places are hidden`
+                  : row.count === null
+                    ? undefined
+                    : String(row.count)
+              }
               toggleLabel={t`Show ${row.title}`}
               checked={row.checked}
               disabled={row.disabled}

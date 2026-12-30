@@ -1157,8 +1157,10 @@ describe("the map's overlays list", () => {
   });
 
   it("refines only rows that exist", () => {
-    for (const row of Object.keys(MAP_OVERLAY_REFINEMENTS))
+    for (const row of Object.keys(MAP_OVERLAY_REFINEMENTS)) {
+      expect(contractSectionKeys(MAP_OVERLAYS, "web")).toContain(row);
       expect(contractSectionKeys(MAP_OVERLAYS, "gps")).toContain(row);
+    }
   });
 });
 

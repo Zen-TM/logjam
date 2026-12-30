@@ -1,7 +1,5 @@
 // The map's Overlays list: the rows of the layers sheet's (Logjam GPS) and
-// popover's (Logjam Web) Overlays tab, in order. Logjam Web's rows are the
-// list; Logjam GPS draws the same ones and may refine a row with sub-switches
-// under it, declared below, each saying what it refines.
+// popover's (Logjam Web) Overlays tab, in order.
 //
 // A row's switch draws or hides that kind of thing on the map. Whose a thing is
 // never splits a row: "mine" and "shared with me" are the same kind of thing

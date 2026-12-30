@@ -383,7 +383,12 @@ function App() {
   //
   // Each has sub-switches (`overlaySwitches.ts`).
   const overlaySwitches = useOverlaySwitches();
-  const { places: showPlaces, ways: showWays, hiddenWays } = overlaySwitches;
+  const {
+    places: showPlaces,
+    ways: showWays,
+    wayShown,
+    hiddenWays,
+  } = overlaySwitches;
   // Off until asked for: the layer fetches a public file only while it is on.
   const [showGauges, setShowGauges] = useStoredState(
     "logjam.showGauges",
@@ -1127,9 +1132,12 @@ function App() {
         activePanel === "plan-detail" ||
         showWays),
   );
+  // All of them or none: following each sub-switch would sign every URL again
+  // at each press.
+  const drawsFiles = wayShown("importedWays") || wayShown("tracks");
   const shownStandaloneIds = useMemo(
-    () => (showWays ? standaloneFiles.map((file) => file.id) : []),
-    [showWays, standaloneFiles],
+    () => (drawsFiles ? standaloneFiles.map((file) => file.id) : []),
+    [drawsFiles, standaloneFiles],
   );
   const { tracks: standaloneTracks } = useStandaloneTracks(
     standaloneFiles,
