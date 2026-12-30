@@ -27,7 +27,12 @@ Every saved area also includes heights, so elevation profiles and climb figures 
 
 - **OSM Vector**, an OpenStreetMap map
 - the terrain layers, such as contours, slope and fire history
-- your sharpened areas inside the frame, if you're signed in. If Logjam GPS can't load the list, **Save without sharpened areas** leaves them out.
+- more detailed heights, slope and contours where public LiDAR has been published for the ground, with or without an account. They can make the download several times bigger, and the size shown includes them.
+- your sharpened areas inside the frame, if you're signed in
+
+Logjam GPS checks for the last two before it saves. If it can't, **Try again**, or save without what it names: **Save without sharpened areas** or **Save without them**.
+
+With no signal, a height, its slope and the profile of a line come from the finest heights on the phone. With signal, finer published heights you haven't saved are used if they arrive within a few seconds.
 
 You can't save an area that's entirely outside NSW, because there's no map there that can be kept offline. Take a [GeoPDF](exports.md#bring-a-geopdf-into-logjam-gps) instead.
 
@@ -35,7 +40,7 @@ One area can be up to about 40 km by 40 km (1,600 km²), with no side over 50 km
 
 ### Check and update what you saved
 
-In **Saved**, press the **Offline maps** filter. Each area's **⋮** button has **Update**, **Rename** and **Delete**. Saved maps are as they were on the day you saved them, so press **Update** if the ground may have changed. Do it too if a card says **Needs update** or **Update to save the NSW Base Map**.
+In **Saved**, press the **Offline maps** filter. Each area's **⋮** button has **Update**, **Rename** and **Delete**. Saved maps are as they were on the day you saved them, so press **Update** if the ground may have changed. It also fetches any more detailed heights published since. Do it too if a card says **Needs update** or **Update to save the NSW Base Map**.
 
 With no signal, ground you haven't saved is washed out, with a line around what you have. A rough overview map is all you'll get out there. If it says **No saved map here.** or asks you to switch maps, press the layers button (stacked squares) and pick a map you saved.
 

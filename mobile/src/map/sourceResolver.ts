@@ -52,6 +52,7 @@ import {
   type TopoLayerFormat,
   type TopoLayerKey,
   vectorIn,
+  withLidarBlocks,
   worldFillCredit,
 } from "@logjam/shared";
 
@@ -191,6 +192,8 @@ export interface MapArtifact {
     | "fire-region"
     /** A clip of the Coverage overlay, saved the same way. */
     | "coverage-region"
+    /** A clip of the public LiDAR survey outlines, read by the Detail row. */
+    | "surveys-region"
     | "topo-overlay"
     | "geopdf-import"
     | "vector-import";
@@ -235,6 +238,13 @@ export interface MapArtifact {
    * `outOfDateSave`). Null on every other artifact.
    */
   styleVersion?: string | null;
+  /**
+   * The public LiDAR block a saved clip was cut from, as the index listed it:
+   * what the offline map and sampler rank and draw it by, with no index. Kept
+   * on the file's own row, so it goes when the file does. Null on every other
+   * artifact.
+   */
+  block?: LidarBlock | null;
 }
 
 export interface ResolveContext {
@@ -258,7 +268,8 @@ export interface ResolveContext {
    */
   sharpenedAreas?: readonly SharpenedOverlay[];
   /**
-   * The public LiDAR blocks near the view (lidarFeed.ts), drawn online only.
+   * The public LiDAR blocks near the view (lidarFeed.ts), drawn from the CDN
+   * online only; offline the saved clips of blocks are drawn (`savedBlocks`).
    * `sharpenedAreas` is then already ranked against all of them
    * (`withLidarBlocks`).
    */
@@ -618,6 +629,15 @@ export const AREA_CLIP_KIND: Record<TerrainArchiveLayer, MapArtifact["kind"]> =
     contours: "contours-region",
   };
 
+/** The public LiDAR blocks saved clips were cut from, one per block and rev. */
+export function savedBlocks(
+  artifacts: readonly Pick<MapArtifact, "block">[],
+): LidarBlock[] {
+  const byId = new Map<string, LidarBlock>();
+  for (const { block } of artifacts) if (block) byId.set(block.id, block);
+  return [...byId.values()];
+}
+
 /**
  * The areas saved on this phone: each clip of one of the account's kept
  * areas, its range read back from its bounds. A clip of an area no longer
@@ -627,7 +647,11 @@ function savedAreaClips(
   ctx: ResolveContext,
   layer: TerrainArchiveLayer,
 ): RoutedArea[] {
-  const kept = ctx.keptSharpenedAreas ?? [];
+  // The account's areas, and the public blocks the saved clips carry.
+  const kept = withLidarBlocks(
+    ctx.keptSharpenedAreas ?? [],
+    savedBlocks(ctx.artifacts),
+  );
   return ctx.artifacts.flatMap((clip) => {
     if (clip.kind !== AREA_CLIP_KIND[layer] || !clip.bbox) return [];
     const area = kept.find(
@@ -668,6 +692,8 @@ function savedStatewideClips(
             contours: false,
             credit,
             createdAt: "",
+            // Under everything saved: an area, a block, a superseded area.
+            tier: 3 as const,
             tiles: `pmtiles://file://${clip.path}`,
           },
         ]

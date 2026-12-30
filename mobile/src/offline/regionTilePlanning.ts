@@ -129,9 +129,10 @@ export function regionClipSpecs(
 
 /** What a saved clip is filed as in the registry. */
 export function regionClipKind(
-  spec: Pick<RegionClipSpec, "archiveId" | "area">,
+  spec: Pick<RegionClipSpec, "archiveId" | "area" | "surveysPath">,
 ): MapArtifact["kind"] {
   if (spec.area) return AREA_CLIP_KIND[spec.area.layer];
+  if (spec.surveysPath) return "surveys-region";
   // `dem-region` is the kind the sampler filters saved files on
   // (offline/demLookup.ts).
   const kind = spec.archiveId && saveClipArchive(spec.archiveId)?.kind;

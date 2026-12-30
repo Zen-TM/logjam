@@ -257,6 +257,8 @@ function regionMemberName(artifact: MapArtifact): string {
   // A sharpened area's clip, labelled when saved (offline/sharpenedClips.ts).
   if (artifact.logicalKey.startsWith(SHARPENED_SOURCE_PREFIX))
     return artifact.label ?? t`Sharpened area`;
+  if (artifact.kind === "surveys-region")
+    return artifact.label ?? t`LiDAR survey outlines`;
   if (artifact.kind === "contours-region") return t`Contours`;
   if (artifact.kind === "slope-region") return t`Slope`;
   if (artifact.kind === "land-region") return MAP_TERRAIN.copy.land;

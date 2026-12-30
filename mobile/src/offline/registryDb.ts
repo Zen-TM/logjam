@@ -83,6 +83,7 @@ type ArtifactRow = {
   firstSavedAt: string | null;
   archivePath: string | null;
   styleVersion: string | null;
+  block: string | null;
 };
 
 function rowToArtifact(row: ArtifactRow): MapArtifact {
@@ -110,6 +111,7 @@ function rowToArtifact(row: ArtifactRow): MapArtifact {
     firstSavedAt: row.firstSavedAt,
     archivePath: row.archivePath,
     styleVersion: row.styleVersion,
+    block: row.block ? (JSON.parse(row.block) as MapArtifact["block"]) : null,
   };
 }
 
@@ -133,8 +135,8 @@ export async function insertArtifact(
        (id, kind, logicalKey, format, sourceType, path,
         west, south, east, north, minzoom, maxzoom,
         sizeBytes, downloadedAt, label, groupId, groupLabel, firstSavedAt,
-        archivePath, styleVersion)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        archivePath, styleVersion, block)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     artifact.id,
     artifact.kind,
     artifact.logicalKey,
@@ -155,6 +157,7 @@ export async function insertArtifact(
     artifact.firstSavedAt ?? null,
     artifact.archivePath ?? null,
     artifact.styleVersion ?? null,
+    artifact.block ? JSON.stringify(artifact.block) : null,
   );
   if (announce) notifyChanged();
 }

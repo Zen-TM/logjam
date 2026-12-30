@@ -33,6 +33,7 @@ import {
 
 import { apiFetch } from "../api/apiFetch";
 import { sampleElevationsOffline } from "../offline/demLookup";
+import { lidarIndexState, refreshLidarBlocks } from "../map/lidarFeed";
 import { savedSharpenedAreas } from "../offline/sharpenedAreaStore";
 import { canRunNow } from "../offline/networkPolicy";
 import { reclimbStandaloneMediaLocal } from "../sync/mediaUpload";
@@ -52,7 +53,8 @@ import {
  *
  * The upgrade pass keys on `demSourcesFor` the account's kept sharpened
  * areas, so a new area, or one grown, re-asks the tracks (ADR 0028's update
- * of 2026-10-23).
+ * of 2026-10-23). The public LiDAR blocks count as one entry, by the date
+ * their index was built: hundreds of boxes would be stored on every track.
  *
  * ponytail: the declaration, not what is behind it. One change it cannot
  * see: an archive rebuilt to fill holes inside an unchanged `coverage`. Have
@@ -145,9 +147,15 @@ export async function storeTrackClimb(
 export async function upgradeTrackClimbs(): Promise<number> {
   if (AppState.currentState === "background") return 0;
   if (!(await canRunNow("sync"))) return 0;
-  const sources = demSourcesFor(await savedSharpenedAreas());
+  const [block] = await refreshLidarBlocks({ retry: true });
+  // Unread is not "none": the key would change back and forth.
+  if (lidarIndexState() !== "ready") return 0;
+  const sources: Pick<DemSource, "id" | "coverage">[] = [
+    ...(block ? [{ id: `lidar-b-${block.createdAt}`, coverage: null }] : []),
+    ...demSourcesFor(await savedSharpenedAreas()),
+  ];
   const key = climbSourcesKey(sources);
-  // Finest first: the order is the precedence. With an area, `lidar`.
+  // Finest first: the order is the precedence. With an area or blocks, `lidar`.
   const finest = climbSourceOf(sources[0]!.id);
   const due = await listTracksDueClimbUpgrade(finest, key, TRACKS_PER_PASS);
   let replaced = 0;

@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   blocksInWindow,
   lidarBlocks,
+  lidarIndexState,
   lidarWindow,
   refreshLidarBlocks,
   resetLidarFeed,
+  subscribeLidar,
 } from "./lidarFeed";
 
 vi.mock("../config", () => ({
@@ -25,7 +27,7 @@ const serve = vi.fn(
 
 beforeEach(() => {
   resetLidarFeed();
-  serve.mockClear();
+  serve.mockReset();
   vi.stubGlobal("fetch", serve);
   vi.useFakeTimers();
 });
@@ -46,6 +48,45 @@ describe("the LiDAR block feed", () => {
     expect(Object.keys(serve.mock.calls[0]![1])).toEqual(["signal"]);
     expect(await refreshLidarBlocks({ retry: true })).toBe(first);
     expect(serve).toHaveBeenCalledTimes(1);
+  });
+
+  // Mutation: reset the hourly wait on `retry` whatever the CDN answered.
+  it("keeps an answer that none is published", async () => {
+    serve.mockResolvedValueOnce(new Response("", { status: 404 }));
+    await refreshLidarBlocks();
+    serve.mockRejectedValueOnce(new Error("offline"));
+    await refreshLidarBlocks({ retry: true });
+    expect(serve).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+    serve.mockRejectedValueOnce(new Error("offline"));
+    await refreshLidarBlocks();
+    expect(lidarIndexState()).toBe("ready");
+  });
+
+  // Mutation: report "failed" while the next read runs, or tell no subscriber.
+  it("is loading while a failed read is tried again, and says each change", async () => {
+    const seen: string[] = [];
+    const stop = subscribeLidar(() => seen.push(lidarIndexState()));
+    serve.mockRejectedValueOnce(new Error("offline"));
+    await refreshLidarBlocks();
+    await refreshLidarBlocks({ retry: true });
+    stop();
+    expect(seen).toEqual(["loading", "failed", "loading", "ready"]);
+  });
+
+  // Mutation: count an index that could not be read as none published, and a
+  // save goes ahead with 5 m heights without a word.
+  it("tells no index published from one that could not be read", async () => {
+    expect(lidarIndexState()).toBe("loading");
+    serve.mockRejectedValueOnce(new Error("offline"));
+    await refreshLidarBlocks();
+    expect(lidarIndexState()).toBe("failed");
+    serve.mockResolvedValueOnce(new Response("", { status: 503 }));
+    await refreshLidarBlocks({ retry: true });
+    expect(lidarIndexState()).toBe("failed");
+    serve.mockResolvedValueOnce(new Response("", { status: 404 }));
+    await refreshLidarBlocks({ retry: true });
+    expect(lidarIndexState()).toBe("ready");
   });
 
   // Mutation: replace the held list with nothing on a bad or missing file, or

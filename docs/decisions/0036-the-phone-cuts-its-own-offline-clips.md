@@ -133,7 +133,9 @@ bounds what the public clips cost the phone: about 160 MB and 185 requests for
 the four clips of 40 km of mountains (updated 2026-10-23: the three above, plus
 the slope clip below). A signed-in save's sharpened-area clips add to that,
 bounded by the box and the free-space check only: about 0.4 MB a km² of a 2 m
-area and 1.4 MB a km² of a 1 m area (updated 2026-10-24).
+area and 1.4 MB a km² of a 1 m area (updated 2026-10-24). Every save's public
+LiDAR blocks add about 0.34 MB a km² of 2 m ground and 1.1 MB of 1 m, under
+the same bounds (updated 2026-12-31).
 
 **A clip that fails never fails the region.** The rest saves and the card
 reports one map that did not finish. A DEM or contour archive the CDN does not
@@ -281,6 +283,21 @@ Nothing new calls it.
   its full depth is fixed as the vector clip's is. What holds the decision up
   still holds: nothing about the area goes to the API. Everything else above
   stands.
+- **Update 2026-12-31: every save also clips the public LiDAR blocks it
+  meets**, a guest's too: the heights, slope and contours of each
+  ([0028](0028-a-height-comes-from-the-finest-dem-source-that-has-it.md)) and the
+  survey outlines, cut as a sharpened area's clips are and at the block's full
+  depth. A block's path names a square about 8 km wide, where every other public
+  clip names a statewide file, so the CDN's logs now show roughly where an
+  address saved a map, as viewing the map there already does. The request still
+  has no header but `range`. A save waits for the block index and never skips
+  the blocks quietly: when the index can't be read it warns, with an explicit
+  "Save without them". About 0.34 MB a km² on 2 m ground and 1.1 MB on 1 m,
+  bounded by the area cap and the free-space check. Rejected: saving the 5 m
+  alone, which leaves the finest heights out where there is no signal. What holds
+  the decision up still holds: the phone cuts every clip and the bbox never
+  reaches Logjam's API. Guards: `mobile/src/offline/sharpenedClips.test.ts`,
+  `mobile/src/offline/regionDownloads.test.ts`. Everything else above stands.
 
 ## Consequences
 
@@ -311,7 +328,8 @@ Nothing new calls it.
   the endpoint went. It is removed (#510), with the API image's `pmtiles`
   binary and `PROTOMAPS_ARCHIVE_URI`, so there is one way now.
 - **Negative:** a guest now downloads the DEM, contour and slope clips too, up
-  to about 150 MB more per mountain area than before (updated 2026-10-23).
+  to about 150 MB more per mountain area than before (updated 2026-10-23), and
+  the public LiDAR blocks over it on top (updated 2026-12-31).
 - **Neutral:** an area saved before this change keeps what it was saved with.
   Nothing backfills the clips.
 
