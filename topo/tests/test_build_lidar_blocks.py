@@ -207,15 +207,19 @@ class TestMetadata(unittest.TestCase):
 # The shape the clients parse (topo/README.md). Mutations: add, drop or rename a
 # key in `build_index`, list a block that is not in plan.json or lacks a file, or
 # index without `partial` while a planned block is neither built nor empty.
+# What the clients read (shared/src/lidarBlocks.test.ts).
+INDEX = json.loads(
+    (
+        Path(__file__).resolve().parents[2] / "shared/src/__fixtures__/lidar-index.json"
+    ).read_text()
+)
+
+
+# Mutation: rename any key `build_index` writes.
 class TestIndex(unittest.TestCase):
-    def block(self, out, x, rev, files, planned):
+    def block(self, out, entry, files=("heights", "slope", "contours")):
         info = {
-            "x": x,
-            "y": 2455,
-            "rev": rev,
-            "zmax": 17,
-            "captured": "201804",
-            "contours": True,
+            **entry,
             "extracted": ["December 2026"],
             "licences": ["cc-by-3-au", "cc-by-4"],
         }
@@ -224,46 +228,29 @@ class TestIndex(unittest.TestCase):
         (folder / "block.json").write_text(json.dumps(info))
         for name in files:
             (folder / f"{name}.pmtiles").touch()
-        if planned:
-            self.plan.append(folder.name)
-        return info
+        return folder.name
 
     def test_index_lists_only_whole_current_blocks(self):
-        self.plan = []
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
-            all3 = ["heights", "slope", "contours"]
-            whole = self.block(out, 3758, "9f8e7d6c", all3, True)
-            self.block(out, 3759, "11111111", ["heights", "slope"], True)
-            self.block(out, 3758, "00000000", all3, False)  # an older rev
-            (out / "plan.json").write_text(json.dumps(self.plan))
-            surveys = lb.surveys_name([whole])
+            plan = [self.block(out, e) for e in INDEX["blocks"]]
+            half = {**INDEX["blocks"][0], "x": 3760}
+            plan.append(self.block(out, half, ["heights", "slope"]))
+            self.block(out, {**INDEX["blocks"][0], "rev": "00000000"})  # an older rev
+            (out / "plan.json").write_text(json.dumps(plan))
+            surveys = lb.surveys_name(lb.built_blocks(out))
             (out / surveys).touch()
-            with self.assertRaisesRegex(SystemExit, "1 of 2 planned"):
+            with self.assertRaisesRegex(SystemExit, "1 of 4 planned"):
                 lb.build_index(out)
-            index = lb.build_index(out, built="2026-12-30T04:00:00Z", partial=True)
+            index = lb.build_index(out, built=INDEX["built"], partial=True)
             self.assertEqual(index, json.loads((out / "index.json").read_text()))
-        self.assertEqual(
-            index,
-            {
-                "v": 1,
-                "built": "2026-12-30T04:00:00Z",
-                "credit": "Elevation: derived from LiDAR surveys, © Department of"
-                " Customer Service (NSW Spatial Services) and its predecessors,"
-                " extracted December 2026. CC BY 3.0 AU and CC BY 4.0.",
-                "surveys": surveys,
-                "blocks": [
-                    {
-                        "x": 3758,
-                        "y": 2455,
-                        "rev": "9f8e7d6c",
-                        "zmax": 17,
-                        "captured": "201804",
-                        "contours": True,
-                    }
-                ],
-            },
-        )
+        self.assertRegex(index["surveys"], r"^surveys-[0-9a-f]{8}\.pmtiles$")
+
+        def comparable(i):
+            blocks = sorted(i["blocks"], key=lambda b: (b["x"], b["y"]))
+            return {**i, "blocks": blocks, "surveys": "", "_comment": ""}
+
+        self.assertEqual(comparable(index), comparable(INDEX))
 
 
 # Mutation: take `gn = gy` in `fit_offset` (north is up the rows).
