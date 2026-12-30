@@ -193,7 +193,6 @@ describe("the wipe derives from the schema", () => {
     // through places — on the phone for the next user's map.
     const names = MIRROR_TABLES.map((table) => table.name);
     expect(names).toContain("routes");
-    expect(names).toContain("place_links");
     expect(names).toContain("places");
   });
 

@@ -48,7 +48,7 @@ export const ADD_WAY = {
     noRouteMatch: t`No route of yours matches that.`,
     // A row already on the place is shown, not hidden, so it reads as done.
     alreadyHere: t`Already on this place`,
-    // The drawn-route sources, once the place holds as many as it can.
+    // Every source, once the place holds as many routes as it can.
     routesFull: t`This place has ${MAX_ROUTES_PER_PLACE} routes, the most it can hold.`,
     // A trip holds several ways, but the same one only once.
     alreadyOnTrip: t`Already on this trip`,

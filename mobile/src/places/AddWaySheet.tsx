@@ -543,23 +543,31 @@ export function AddWaySheet({
             icon="track"
             hue={assetHue.track}
             title={ADD_WAY.copy.trackTitle}
-            subtitle={ADD_WAY.copy.trackSubtitle}
-            disabled={busy}
+            subtitle={
+              routesFull ? ADD_WAY.copy.routesFull : ADD_WAY.copy.trackSubtitle
+            }
+            disabled={busy || routesFull}
             onPress={() => setMode("tracks")}
           />
           <Row
             icon="importedFile"
             hue={assetHue.import}
             title={ADD_WAY.copy.importTitle}
-            subtitle={addWayImportSubtitle("gps")}
-            disabled={busy}
+            subtitle={
+              routesFull ? ADD_WAY.copy.routesFull : addWayImportSubtitle("gps")
+            }
+            disabled={busy || routesFull}
             onPress={() => setMode("imports")}
           />
           <Row
             icon="importedFile"
             hue={assetHue.import}
             title={addWayFileRow("gps").title}
-            subtitle={addWayFileRow("gps").subtitle}
+            subtitle={
+              routesFull
+                ? ADD_WAY.copy.routesFull
+                : addWayFileRow("gps").subtitle
+            }
             disabled={busy || routesFull}
             onPress={() => runAfterSheet(pickFile)}
           />

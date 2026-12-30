@@ -198,10 +198,6 @@ router.delete(
         where: { placeId },
         select: { id: true },
       });
-      // Places LINKED to this one do NOT go: a PlaceLink grants no visibility,
-      // so the recipient never had them through this share and there is
-      // nothing to revoke. (A route does, through Route.placeId — a foreign
-      // key, not a link. The distinction is lib/shareAccess.ts's.)
       await tx.placeShare.deleteMany({
         where: { placeId, sharedWithId: targetUserId },
       });

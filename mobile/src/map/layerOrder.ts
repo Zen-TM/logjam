@@ -17,6 +17,21 @@ import { TERRAIN_BASEMAP_ANCHORS } from "@logjam/shared";
 /** Lowest place-pin layer, always mounted: everything but the pins goes below it. Guard: mobile/src/map/layerOrder.test.ts. */
 export const PIN_FLOOR = "shared-place-halo";
 
+/**
+ * `beforeId` for the shared-places layers of a `PlacePinsLayer`: all under the
+ * owned halo. A basemap switch re-adds sources in no set order, and unanchored
+ * shared pins would then land over the user's own, carrying `PIN_FLOOR` and all
+ * that sits below it with them. Guard: mobile/src/map/layerOrder.test.ts.
+ */
+export function sharedPinBeforeIds(idPrefix: string): Record<string, string> {
+  return chainBeforeIds(
+    ["halo", "circles", "badges", "labels"].map(
+      (part) => `${idPrefix}shared-place-${part}`,
+    ),
+    `${idPrefix}place-halo`,
+  );
+}
+
 /** The map grid, drawn at the gauges' height: over the ground band, under every pin. Agrees with frontend/src/components/map/layerOrder.ts (GRID_LINES, GRID_LABELS); guard: layerOrder.test.ts. */
 export const GRID_LINES = "mga-grid-lines";
 export const GRID_LABELS = "mga-grid-labels";

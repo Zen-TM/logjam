@@ -14,7 +14,6 @@ import {
   listMirrorPlaces,
   listMirrorPlaceTypes,
   listMirrorTrips,
-  listMirrorPlaceLinks,
   listLoggedTrackIds,
   listMirrorRoutes,
   getMirrorPlace,
@@ -23,7 +22,6 @@ import {
   type MirrorPlaceType,
   type MirrorMedia,
   type MirrorTrip,
-  type MirrorPlaceLink,
   type MirrorRoute,
 } from "./mirrorStore";
 import { mirrorQueryError } from "./mirrorQueryError";
@@ -120,7 +118,6 @@ function useMirrorQuery<T>(read: () => Promise<T>): MirrorQueryState<T> {
 const readPlaces = () => listMirrorPlaces();
 const readPlaceTypes = () => listMirrorPlaceTypes();
 const readTrips = () => listMirrorTrips();
-const readPlaceLinks = () => listMirrorPlaceLinks();
 const readShareCounts = () => countOutgoingSharesByPlace();
 const readIncomingShareOwners = () => incomingShareOwnerByPlace();
 
@@ -151,10 +148,6 @@ export function useMirrorPlace(
 export function useMirrorTrip(id: string): MirrorQueryState<MirrorTrip | null> {
   const read = useCallback(() => getMirrorTrip(id), [id]);
   return useMirrorQuery(read);
-}
-
-export function useMirrorPlaceLinks(): MirrorQueryState<MirrorPlaceLink[]> {
-  return useMirrorQuery(readPlaceLinks);
 }
 
 /** Every route the account can see (own + through a place share). */

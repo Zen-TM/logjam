@@ -380,8 +380,7 @@ describe("sync delta — every row the server sends parses on the client", () =>
   it("parses each row of a full pull through the shared spec", async () => {
     for (const sub of [ALICE_SUB, BOB_SUB]) {
       const { changes, tombstones } = await fullPull(sub);
-      // `placeLinks` has no exported parser — the mirror stores it whole — so
-      // the map is checked against the delta's own entity list rather than
+      // The map is checked against the delta's own entity list rather than
       // assumed complete.
       for (const key of Object.keys(changes)) {
         expect(

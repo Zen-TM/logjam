@@ -25,7 +25,6 @@ import {
   isReservedFieldKey,
   PLACE_PAGE,
   PLACE_PAGE_PRIMARY_VERBS,
-  placeLinkedToast,
   gaugeFeedAt,
   placeAttributesTitle,
   placeSectionTitle,
@@ -45,7 +44,6 @@ import {
   messageFromError,
   placeStatus,
   attributeRows,
-  truncationHint,
   tripTitle,
   t,
 } from "@logjam/shared";
@@ -71,22 +69,16 @@ import { PlacePointsSection } from "./PlacePointsSection";
 import { NoteBody } from "../plans/WriteUpBody";
 import { spacing, makeStyles, useTheme, muted } from "../theme";
 import type { MirrorPlace, MirrorTrip } from "../sync/mirrorStore";
-import {
-  createPlaceLinkLocal,
-  deletePlaceLinkLocal,
-  updatePlaceLocal,
-} from "../sync/outbox";
+import { updatePlaceLocal } from "../sync/outbox";
 import {
   resolveForeignField,
   type ForeignFieldAction,
 } from "../api/foreignFields";
-import { linkablePlaces } from "./linkablePlaces";
 import {
   useMirrorPlace,
   useMirrorPlaces,
   useMirrorMedia,
   useMirrorRoutes,
-  useMirrorPlaceLinks,
   useMirrorIncomingShareOwners,
   useMirrorShareCounts,
   useMirrorPlaceTypes,
@@ -104,7 +96,6 @@ import {
   Row,
   SectionHeader,
   StatusPill,
-  TextField,
   Toast,
   confirm,
   type ToastMessage,
@@ -184,7 +175,6 @@ export function PlaceDetailScreen({
   const media = useMirrorMedia("place", placeId);
   const trips = useMirrorTrips();
   const routes = useMirrorRoutes();
-  const placeLinks = useMirrorPlaceLinks();
   const placeTypes = useMirrorPlaceTypes();
   const placesQuery = useMirrorPlaces();
   const online = useConnectivity() === "online";
@@ -212,11 +202,6 @@ export function PlaceDetailScreen({
 
   // Above the early returns — hooks cannot be conditional.
   const [addingWay, setAddingWay] = useState(false);
-  /** The link picker, and the text narrowing it. */
-  const [linking, setLinking] = useState(false);
-  const [linkQuery, setLinkQuery] = useState("");
-  /** A linked place whose row was tapped — the sheet that offers to unlink it. */
-  const [linkMenuId, setLinkMenuId] = useState<string | null>(null);
   /** The parked value whose three actions are open, and whether one is running.
    *  The KEY rather than the item: the item is re-read from the place, so the
    *  sheet cannot go on showing a value the server has already moved. */
@@ -258,19 +243,6 @@ export function PlaceDetailScreen({
   const hasRoute = (routes.data ?? []).some(
     (route) => route.placeId === placeId,
   );
-  // Symmetric and many-to-many, unlike a route: a carpark serving three
-  // canyons off one trailhead is linked from all three, and the link is stored
-  // once with this place at either end.
-  const linkedPlaceIds = new Set(
-    (placeLinks.data ?? [])
-      .filter((link) => link.aPlaceId === placeId || link.bPlaceId === placeId)
-      .map((link) =>
-        link.aPlaceId === placeId ? link.bPlaceId : link.aPlaceId,
-      ),
-  );
-  const linkedPlaces = (placesQuery.data ?? [])
-    .filter((row) => linkedPlaceIds.has(row.id))
-    .sort((a, b) => a.name.localeCompare(b.name));
   /** Values that arrived on a COPY, keyed by definitions this account does not
    *  have. Owner-private — the server never sends them on a shared row,
    *  so a sharee's place has none and this section does not render. */
@@ -600,50 +572,6 @@ export function PlaceDetailScreen({
       />
     ),
 
-    // Editable from the phone: linking is an outbox op like everything else,
-    // so it works standing at the carpark with no signal, which is where you
-    // find out the two belong together. NAVIGATIONAL ONLY: a link grants no
-    // visibility, and a recipient is sent no links at all.
-    linkedPlaces: () => (
-      <>
-        <SectionHeader
-          title={copy.linkedPlaces}
-          count={linkedPlaces.length > 0 ? linkedPlaces.length : undefined}
-        />
-        {linkedPlaces.length === 0 ? (
-          <Text style={styles.muted}>{copy.linkedPlacesEmpty}</Text>
-        ) : (
-          linkedPlaces.map((linked) => (
-            <Row
-              key={linked.id}
-              icon="place"
-              title={linked.name}
-              onPress={() => onShowPlaceOnMap?.(linked)}
-              // The row's own action is "show me where that is"; the verb that
-              // CHANGES something sits behind its own control, so a thumb
-              // reaching for the map cannot unlink instead.
-              right={
-                <IconButton
-                  icon="overflow"
-                  accessibilityLabel={t`Options for ${linked.name}`}
-                  onPress={() => setLinkMenuId(linked.id)}
-                />
-              }
-            />
-          ))
-        )}
-        <Row
-          icon="link"
-          title={copy.linkAPlace}
-          subtitle={copy.linkAPlaceHint}
-          onPress={() => {
-            setLinkQuery("");
-            setLinking(true);
-          }}
-        />
-      </>
-    ),
-
     // Your own history here — the half a "visited" badge can't tell you. Only
     // ever your own trips: another person's visits to a place they shared with
     // you are theirs, and never reach this device.
@@ -755,106 +683,6 @@ export function PlaceDetailScreen({
       {/* Changing one of the place's ways, from the place it belongs to —
           the same two verbs the route's own options offer, where the user is
           looking at the place rather than at the route. */}
-      {/* The link picker: this account's own places, narrowed by typing. A
-          shared place is not offered — the server refuses a link to one, so
-          offering it would be a 400 waiting to happen (`linkablePlaces`). */}
-      <BottomSheet
-        visible={linking}
-        // Search only: nothing typed to lose.
-        discard={null}
-        onClose={() => setLinking(false)}
-        title={t`Link a place`}
-      >
-        <View style={styles.sheetBody}>
-          <TextField
-            label={t`Find a place`}
-            value={linkQuery}
-            onChangeText={setLinkQuery}
-            autoCapitalize="none"
-          />
-          {(() => {
-            const candidates = (placesQuery.data ?? []).filter(
-              (row) => row.id !== placeId && !linkedPlaceIds.has(row.id),
-            );
-            const { visible, hiddenCount } = linkablePlaces(
-              candidates,
-              linkQuery,
-            );
-            const hint = truncationHint(visible.length, hiddenCount);
-            if (visible.length === 0) {
-              return (
-                <Text style={styles.muted}>
-                  {(placesQuery.data ?? []).length <= 1
-                    ? t`This is the only place you have.`
-                    : candidates.length === 0
-                      ? t`Every other place is already linked to this one.`
-                      : t`No place matches that.`}
-                </Text>
-              );
-            }
-            return (
-              <>
-                {visible.map((row) => (
-                  <Row
-                    key={row.id}
-                    icon="place"
-                    title={row.name}
-                    onPress={() => {
-                      setLinking(false);
-                      createPlaceLinkLocal(placeId, row.id)
-                        .then(() => notify(placeLinkedToast(row.name), "done"))
-                        .catch((err: unknown) => {
-                          console.error(err);
-                          notify(copy.linkFailed, "error");
-                        });
-                    }}
-                  />
-                ))}
-                {hint ? <Text style={styles.muted}>{hint}</Text> : null}
-              </>
-            );
-          })()}
-        </View>
-      </BottomSheet>
-
-      {/* Unlinking, from the linked row's own sheet. A link grants no
-          visibility either way, so removing one takes nothing from anybody —
-          which is why it asks nothing and is not styled as destructive. */}
-      <BottomSheet
-        visible={linkMenuId !== null}
-        // Choices only: nothing typed to lose.
-        discard={null}
-        onClose={() => setLinkMenuId(null)}
-        title={
-          linkedPlaces.find((row) => row.id === linkMenuId)?.name ??
-          t`Linked place`
-        }
-      >
-        <View style={styles.sheetBody}>
-          <Row
-            icon="link"
-            hue={theme.warning}
-            title={copy.unlinkFromPlace}
-            subtitle={copy.unlinkHint}
-            onPress={() => {
-              const target = (placeLinks.data ?? []).find(
-                (link) =>
-                  (link.aPlaceId === placeId && link.bPlaceId === linkMenuId) ||
-                  (link.bPlaceId === placeId && link.aPlaceId === linkMenuId),
-              );
-              setLinkMenuId(null);
-              if (!target) return;
-              deletePlaceLinkLocal(target.id)
-                .then(() => notify(copy.unlinked, "done"))
-                .catch((err: unknown) => {
-                  console.error(err);
-                  notify(copy.unlinkFailed, "error");
-                });
-            }}
-          />
-        </View>
-      </BottomSheet>
-
       {/* The three actions on one parked value. ONLINE-ONLY: `foreignFields` is
           not client-writable by design, so there is no op to queue — the rows
           say "Needs a connection" rather than failing at the tap, the same rule

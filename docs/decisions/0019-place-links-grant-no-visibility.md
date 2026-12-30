@@ -1,7 +1,7 @@
 # 0019. A PlaceLink grants no visibility
 
 - **Date:** 2026-09-06
-- **Status:** Accepted
+- **Status:** Superseded by [0059](0059-a-place-carries-its-own-points-shared-with-it.md)
 - **Supersedes:** —
 
 ## Context

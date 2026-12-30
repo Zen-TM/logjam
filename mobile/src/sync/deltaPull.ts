@@ -17,7 +17,6 @@ import {
   parseSyncDeltaShareRow,
   parseSyncDeltaTombstone,
   parseSyncDeltaTripRow,
-  parseSyncDeltaPlaceLinkRow,
   DELTA_ENTITY_ORDER,
   SYNC_PROTOCOL,
   SyncRowError,
@@ -41,7 +40,6 @@ import {
   upsertShare,
   rebasePendingPlaceLinks,
   upsertTrip,
-  upsertPlaceLink,
   upsertRoute,
 } from "./mirrorStore";
 import {
@@ -193,11 +191,6 @@ export async function runDeltaPull(
       ),
       places: parsedRows(raw.places ?? [], parseSyncDeltaPlaceRow, skipped),
       tripLogs: parsedRows(raw.tripLogs ?? [], parseSyncDeltaTripRow, skipped),
-      placeLinks: parsedRows(
-        raw.placeLinks ?? [],
-        parseSyncDeltaPlaceLinkRow,
-        skipped,
-      ),
       routes: parsedRows(raw.routes ?? [], parseSyncDeltaRouteRow, skipped),
       media: parsedRows(raw.media ?? [], parseSyncDeltaMediaRow, skipped),
       placeShares: parsedRows(
@@ -260,12 +253,6 @@ export async function runDeltaPull(
         );
         await upsertTrip(db, effective, dirtyNames);
       }
-      // Links after the places they join: a link whose endpoints land on a
-      // later page renders as nothing until they do, which is the same
-      // ordering rule the trip links follow.
-      for (const row of changes.placeLinks) {
-        await upsertPlaceLink(db, row, []);
-      }
       for (const row of changes.routes) {
         const { effective, dirtyNames } = rebase(row, "route", outbox);
         await upsertRoute(db, effective, dirtyNames);
@@ -288,7 +275,6 @@ export async function runDeltaPull(
         changes.customFieldDefs.length +
         changes.places.length +
         changes.tripLogs.length +
-        changes.placeLinks.length +
         changes.routes.length +
         changes.media.length +
         changes.placeShares.length +

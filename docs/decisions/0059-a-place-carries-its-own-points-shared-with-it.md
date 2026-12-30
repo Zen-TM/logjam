@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-28
 - **Status:** Accepted
-- **Supersedes:** —
+- **Supersedes:** [0019](0019-place-links-grant-no-visibility.md)
 
 ## Context
 
@@ -27,7 +27,7 @@ say whether the other end is the carpark, the exit or the canyon next door.
   that leaves `points` out keeps what is stored, so a build that doesn't know
   the column can't empty it. Guard: `api/src/__tests__/placePoints.test.ts`.
 - **Place-to-place links get no successor.** A carpark or an exit is a point on
-  the place. `PlaceLink` is to be removed; until it is, 0019 stands for it.
+  the place. `PlaceLink` is removed (updated 2026-12-29).
 
 ## Consequences
 
