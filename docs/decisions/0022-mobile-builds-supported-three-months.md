@@ -39,7 +39,8 @@ not logs.
 
 1. **Supported window.** A Logjam GPS build is supported until three months
    after the release of the next build: no change to the API may break a
-   request it makes while it is supported. The newest build has no successor,
+   request it makes while it is supported (0.1.1 has two exceptions, updated
+   2026-12-30). The newest build has no successor,
    so it is always supported. A release date is the date of the build's
    `mobile-vX.Y.Z` tag, or of its Play Store release for a build published
    before tags existed.
@@ -72,6 +73,13 @@ logged.
   traffic threshold's second reason for rejection under Alternatives; its
   first, that the counts are requests rather than people, still holds.
   Everything else above stands.
+- **Update 2026-12-30: 0.1.1 loses two requests while it is supported.** The
+  API answers its change to a linked place as done and writes nothing
+  ([0059](0059-a-place-carries-its-own-points-shared-with-it.md)), and refuses
+  its track file on a place with a 400. Neither stops the rest of its sync.
+  Only one phone had Logjam GPS installed, so the window protected nobody
+  else. The exception is for 0.1.1 alone: every later build gets the full
+  window. Everything else above stands.
 
 ## Consequences
 
@@ -121,3 +129,7 @@ logged.
   2026-10-01) in `frontend/public/privacy.html`.
 - **A fixed transition period for protocol N−1:** rejected for a second
   number that could disagree with rule 2.
+- **Keeping linked places, and track files on places, working for 0.1.1**
+  until its window closed: rejected 2026-12-30, as it kept a table and its
+  code for one phone, and left a shared place's track files, with the times
+  their owner was there, visible to its sharees.
