@@ -1581,6 +1581,20 @@ test.describe("desktop", () => {
       .getByRole("radio", { name: /^Overlays/ })
       .click();
     await expectNoViolations(page, "[role='dialog'][aria-label='Map layers']");
+    for (const row of ["places", "ways"]) {
+      const open = page.getByRole("button", {
+        name: `Choose which ${row} show`,
+      });
+      await open.press("Enter");
+      const back = page.getByRole("button", { name: "Back to overlays" });
+      await expect(back).toBeFocused();
+      await expectNoViolations(
+        page,
+        "[role='dialog'][aria-label='Map layers']",
+      );
+      await back.press("Enter");
+      await expect(open).toBeFocused();
+    }
 
     // Escape closes it and puts focus back on the button that opened it.
     await page.keyboard.press("Escape");

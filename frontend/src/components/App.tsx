@@ -9,6 +9,7 @@ import {
 } from "react";
 import { CurrentUserIdContext } from "../CurrentUserIdContext";
 import { useIsMobile } from "../useIsMobile";
+import { hiddenPlaces, useOverlaySwitches } from "./map/overlaySwitches";
 import { useBackLayer } from "../ui/backLayers";
 import { useLeaveGuard } from "../ui/leaveGuard";
 import NavRail from "./sidebar/NavRail";
@@ -182,6 +183,7 @@ import {
   weatherTotalsNow,
   type TerrainSwitchKey,
   MAP_OVERLAY_DEFAULTS,
+  wayOverlayOf,
   canyonOffersFor,
   opensPreview,
   TRIP_PLAN_PAGE,
@@ -379,14 +381,9 @@ function App() {
   // what a thing IS — a pin is a place, a line is a way — so nothing belongs to
   // both and no toggle overlaps another (LayersPopover carries the reasoning).
   //
-  // NEW KEYS, not the old four reused: those answered different questions, and
-  // a stored `false` for "shared ways" arriving as "hide every line I have"
-  // would silently empty the map of someone who had only ever hidden a friend's.
-  const [showPlaces, setShowPlaces] = useStoredState(
-    "logjam.showPlaces",
-    MAP_OVERLAY_DEFAULTS.places,
-  );
-  const [showWays, setShowWays] = useStoredState("logjam.showWays", true);
+  // Each has sub-switches (`overlaySwitches.ts`).
+  const overlaySwitches = useOverlaySwitches();
+  const { places: showPlaces, ways: showWays, hiddenWays } = overlaySwitches;
   // Off until asked for: the layer fetches a public file only while it is on.
   const [showGauges, setShowGauges] = useStoredState(
     "logjam.showGauges",
@@ -1155,6 +1152,40 @@ function App() {
         activePanel === "plan-detail"),
   );
   const runFileVerb = useWayFileVerbs(routes);
+  // What the sub-switches leave on the map. A route being drawn or edited
+  // draws the routes whatever they say, as the Ways switch does.
+  const drawnRoutes = useMemo(
+    () =>
+      drawingRoute
+        ? routes
+        : routes.filter(
+            (route) =>
+              !hiddenWays.includes(wayOverlayOf("route", route.placeId)),
+          ),
+    [drawingRoute, routes, hiddenWays],
+  );
+  const drawnTracks = useMemo(() => {
+    const hiddenIds = new Set(
+      standaloneFiles
+        .filter((file) =>
+          hiddenWays.includes(
+            wayOverlayOf(file.origin === "track" ? "track" : "import", null),
+          ),
+        )
+        .map((file) => file.id),
+    );
+    return standaloneTracks.filter((track) => !hiddenIds.has(track.mediaId));
+  }, [standaloneFiles, standaloneTracks, hiddenWays]);
+  const { hiddenTypes, shared: showShared, points } = overlaySwitches;
+  const hidden = useMemo(
+    () =>
+      hiddenPlaces(places, sharedPlaces, {
+        hiddenTypes,
+        shared: showShared,
+        points,
+      }),
+    [places, sharedPlaces, hiddenTypes, showShared, points],
+  );
   // Beside a plan the user's own are drawn as the layer switches allow, all
   // dimmed beside the plan's.
   const mineShown = {
@@ -1206,7 +1237,6 @@ function App() {
       }),
     [routes, standaloneFiles, currentUser?.id, sharedPlaceIds],
   );
-  const wayCount = allWays.length;
 
   const {
     friends,
@@ -2699,19 +2729,19 @@ function App() {
             }
             sharedPlaces={!planOnMap || mineShown.places ? sharedPlaces : []}
             showPlaces={showPlaces || !!planOnMap}
+            hiddenPlaceIds={hidden.hidden}
+            pointlessPlaceIds={hidden.pointless}
             // One overlay for every line, so nothing has to be partitioned by
             // ownership on the way to the map any more.
             showWays={showWays || !!planOnMap}
             showGauges={showGauges && gaugesHere}
             onShowGauges={() => setShowGauges(true)}
             showMgaGrid={showMgaGrid}
-            standaloneTracks={
-              !planOnMap || mineShown.ways ? standaloneTracks : []
-            }
+            standaloneTracks={!planOnMap || mineShown.ways ? drawnTracks : []}
             routes={
               planOnMap
-                ? [...planMapRoutes, ...(mineShown.ways ? routes : [])]
-                : routes
+                ? [...planMapRoutes, ...(mineShown.ways ? drawnRoutes : [])]
+                : drawnRoutes
             }
             mutedIds={mutedIds}
             searchSelects={!planOnMap && !mapFlowActive}
@@ -2786,15 +2816,6 @@ function App() {
               setSelectedPlaceIDRaw(placeId);
               setActivePanel("place-detail");
             }}
-            // A place's page, or a place opened inside a plan.
-            openPlaceId={
-              routePage?.panel === "place-detail"
-                ? routePage.placeId
-                : routePage?.panel === "plan-detail" &&
-                    routePage.planViewing?.kind === "place"
-                  ? routePage.planViewing.id
-                  : null
-            }
             pickingCoords={pickingCoords}
             onCoordsPicked={handleCoordsPicked}
             onCancelPickCoords={cancelPickingCoords}
@@ -2902,17 +2923,16 @@ function App() {
           onRefetchCompletedTopoJobs={refetchCompletedTopoJobs}
           onDismissActiveJob={handleDismissActiveTopoJob}
           onQuotaChanged={refetchCurrentUser}
-          showPlaces={showPlaces}
-          setShowPlaces={setShowPlaces}
-          showWays={showWays}
-          setShowWays={setShowWays}
+          switches={overlaySwitches}
+          placeTypes={placeTypes}
+          places={places}
+          sharedPlaces={sharedPlaces}
+          allWays={showWays ? allWays : null}
           showGauges={showGauges}
           gaugesHere={gaugesHere}
           setShowGauges={setShowGauges}
           showMgaGrid={showMgaGrid}
           setShowMgaGrid={setShowMgaGrid}
-          placeCount={places.length + sharedPlaces.length}
-          wayCount={showWays ? wayCount : null}
           completedTopoJobs={completedTopoJobs}
           baseLayers={baseLayers}
           activeLayerId={activeLayerId}

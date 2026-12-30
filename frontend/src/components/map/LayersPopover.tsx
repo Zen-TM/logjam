@@ -1,4 +1,10 @@
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  Fragment,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   contractSectionKeys,
   isOverlayTerrainKey,
@@ -24,6 +30,10 @@ import {
   type LonLatBox,
   type Region,
   PLACE_TYPE_COLORS,
+  MAP_OVERLAY_REFINEMENTS,
+  WAY_OVERLAYS,
+  wayOverlayOf,
+  type WayOverlay,
   slopeLegendRows,
   contourSpecOf,
   takesContours,
@@ -39,7 +49,9 @@ import {
 } from "@logjam/shared";
 import type { CompletedTopoJob } from "../../topoLayerTypes";
 import type { GeoJsonPolygonal, TopoJob } from "../dialogs/TopoDialog";
-import type { TFriend } from "../../placeUtils";
+import type { TFriend, TPlace, TPlaceType } from "../../placeUtils";
+import type { WayItem } from "../sidebar/panels/waysModel";
+import type { OverlaySwitches } from "./overlaySwitches";
 import SharpenedAreasView from "./SharpenedAreasView";
 import BasemapGallery, { type BaseLayer } from "./BasemapGallery";
 import SlopeSettings from "../dialogs/topoSettings/SlopeSettings";
@@ -58,15 +70,25 @@ import {
 import classes from "./LayersPopover.module.css";
 
 type View =
-  SectionKeysOn<typeof MAP_LAYERS, "web"> | "slopeBands" | "sharpened";
+  | SectionKeysOn<typeof MAP_LAYERS, "web">
+  | "slopeBands"
+  | "sharpened"
+  | OverlayView;
+
+/** The sub-views of the Places and Ways rows. */
+type OverlayView = "places" | "ways";
 
 /** A request to open Layers on a view the button does not: Logjam Web's own
  *  `openLayers` in `App` makes one. */
 export type LayersStart = { view: "sharpened" | "weather" };
 
-/** The tab a view belongs to: a sub-view is Terrain's. */
+/** The tab a view belongs to. */
 const tabOf = (view: View): View =>
-  view === "sharpened" || view === "slopeBands" ? "terrain" : view;
+  view === "sharpened" || view === "slopeBands"
+    ? "terrain"
+    : view === "places" || view === "ways"
+      ? "overlays"
+      : view;
 
 const copy = MAP_LAYERS.copy;
 const terrainCopy = MAP_TERRAIN.copy;
@@ -105,17 +127,16 @@ export default function LayersPopover({
   open,
   onClose,
   anchorRef,
-  showPlaces,
-  setShowPlaces,
-  showWays,
-  setShowWays,
+  switches,
+  placeTypes,
+  places,
+  sharedPlaces,
+  allWays,
   showGauges,
   gaugesHere,
   setShowGauges,
   showMgaGrid,
   setShowMgaGrid,
-  placeCount,
-  wayCount,
   completedTopoJobs,
   baseLayers,
   activeLayerId,
@@ -149,20 +170,18 @@ export default function LayersPopover({
   open: boolean;
   onClose: () => void;
   anchorRef: RefObject<HTMLElement | null>;
-  showPlaces: boolean;
-  setShowPlaces: (v: boolean) => void;
-  showWays: boolean;
-  setShowWays: (v: boolean) => void;
+  switches: OverlaySwitches;
+  placeTypes: readonly TPlaceType[];
+  places: readonly TPlace[];
+  sharedPlaces: readonly TPlace[];
+  /** Null while the lines are not loaded (they load with their layer). */
+  allWays: readonly WayItem[] | null;
   showGauges: boolean;
   /** Whether the region the map shows has a gauge feed: without one the row reads "Not available here" and is off. */
   gaugesHere: boolean;
   setShowGauges: (v: boolean) => void;
   showMgaGrid: boolean;
   setShowMgaGrid: (v: boolean) => void;
-  /** Every place drawn: the user's own and the ones shared with them. */
-  placeCount: number;
-  /** Null while the lines are not loaded (they load with their layer). */
-  wayCount: number | null;
   completedTopoJobs: CompletedTopoJob[];
   baseLayers: readonly BaseLayer[];
   activeLayerId: string;
@@ -230,7 +249,17 @@ export default function LayersPopover({
   // does not list it the row asks again, as if none were picked.
   const carrierHere = coverageCarrierHere(region, coverageCarrier);
 
+  const placeCount = places.length + sharedPlaces.length;
+  const wayCount = allWays?.length ?? null;
+  // The row whose sub-view was just left: its button takes focus back.
+  const [leftView, setLeftView] = useState<OverlayView | null>(null);
+  const openSub = (next: OverlayView) => {
+    setLeftView(null);
+    setView(next);
+  };
+
   const close = () => {
+    setLeftView(null);
     setView(tabOf);
     onClose();
   };
@@ -274,6 +303,20 @@ export default function LayersPopover({
           onRefetchCompletedTopoJobs={onRefetchCompletedTopoJobs}
           onDismissActiveJob={onDismissActiveJob}
           onQuotaChanged={onQuotaChanged}
+        />
+      ) : view === "places" || view === "ways" ? (
+        <OverlaySubView
+          title={copy[view]}
+          onBack={() => {
+            setLeftView(view);
+            setView("overlays");
+          }}
+          onClose={close}
+          rows={
+            view === "places"
+              ? placeRows(switches, placeTypes, places, sharedPlaces)
+              : wayRows(switches, allWays)
+          }
         />
       ) : view === "slopeBands" ? (
         <SlopeBandsView
@@ -355,8 +398,11 @@ export default function LayersPopover({
                     title={copy.places}
                     subtitle={plural(placeCount, "# place", "# places")}
                     toggleLabel={t`Show places`}
-                    checked={showPlaces}
-                    onToggle={setShowPlaces}
+                    checked={switches.places}
+                    onToggle={switches.setPlaces}
+                    onOpen={() => openSub("places")}
+                    openLabel={t`Choose which places show`}
+                    autoFocusOpen={leftView === "places"}
                   />
                   {/* "Ways" rather than "Routes": it draws every line there is —
                             routes drawn here, files imported or recorded, and the tracks
@@ -373,8 +419,11 @@ export default function LayersPopover({
                         : plural(wayCount, "# way", "# ways")
                     }
                     toggleLabel={t`Show ways`}
-                    checked={showWays}
-                    onToggle={setShowWays}
+                    checked={switches.ways}
+                    onToggle={switches.setWays}
+                    onOpen={() => openSub("ways")}
+                    openLabel={t`Choose which ways show`}
+                    autoFocusOpen={leftView === "ways"}
                   />
                   {contractSectionKeys(MAP_OVERLAYS, "web")
                     // Weather has a tab, so the list holds the other three.
@@ -686,6 +735,175 @@ function SlopeBandsView({
   );
 }
 
+type SwitchRowSpec = {
+  key: string;
+  icon: Glyph;
+  hue: string;
+  title: string;
+  count: number | null;
+  checked: boolean;
+  disabled?: boolean;
+  onToggle: (next: boolean) => void;
+};
+
+/** The Places row and under it one per type that has places, then the points
+ *  and the one axis that crosses every type, as on Logjam GPS. */
+function placeRows(
+  switches: OverlaySwitches,
+  placeTypes: readonly TPlaceType[],
+  places: readonly TPlace[],
+  sharedPlaces: readonly TPlace[],
+): SwitchRowSpec[] {
+  const all = [...places, ...sharedPlaces];
+  const pointCount = all.reduce(
+    (n, place) => n + (place.points?.length ?? 0),
+    0,
+  );
+  // Under a Places switch that is off, nothing is drawn whatever these say.
+  const under = (row: Omit<SwitchRowSpec, "disabled">): SwitchRowSpec => ({
+    ...row,
+    checked: switches.places && row.checked,
+    disabled: !switches.places,
+  });
+  return [
+    {
+      key: "places",
+      icon: "place",
+      hue: PLACE_TYPE_COLORS[0],
+      title: copy.places,
+      count: all.length,
+      checked: switches.places,
+      onToggle: switches.setPlaces,
+    },
+    ...placeTypes.flatMap((type) => {
+      const count = all.filter((place) => place.placeTypeId === type.id).length;
+      return count
+        ? [
+            under({
+              key: type.id,
+              icon: "place",
+              hue: type.color,
+              title: type.name,
+              count,
+              checked: !switches.hiddenTypes.includes(type.id),
+              onToggle: (on) => switches.setTypeShown(type.id, on),
+            }),
+          ]
+        : [];
+    }),
+    ...(pointCount
+      ? [
+          under({
+            key: "points",
+            icon: "place",
+            hue: PLACE_TYPE_COLORS[0],
+            title: MAP_OVERLAY_REFINEMENTS.places.points,
+            count: pointCount,
+            checked: switches.points,
+            onToggle: switches.setPoints,
+          }),
+        ]
+      : []),
+    ...(sharedPlaces.length
+      ? [
+          under({
+            key: "shared",
+            icon: "place",
+            hue: "var(--color-accent)",
+            title: MAP_OVERLAY_REFINEMENTS.places.sharedWithMe,
+            count: sharedPlaces.length,
+            checked: switches.shared,
+            onToggle: switches.setShared,
+          }),
+        ]
+      : []),
+  ];
+}
+
+const WAY_ROW_LOOK: Record<WayOverlay, { icon: Glyph; hue: string }> = {
+  routes: { icon: "route", hue: "var(--hue-route)" },
+  placeRoutes: { icon: "route", hue: PLACE_TYPE_COLORS[0] },
+  importedWays: { icon: "importedFile", hue: "var(--hue-import)" },
+  tracks: { icon: "track", hue: "var(--hue-track)" },
+};
+
+/** The Ways row and under it one per kind of line. */
+function wayRows(
+  switches: OverlaySwitches,
+  allWays: readonly WayItem[] | null,
+): SwitchRowSpec[] {
+  return [
+    {
+      key: "ways",
+      icon: "route",
+      hue: "var(--hue-route)",
+      title: copy.ways,
+      count: allWays?.length ?? null,
+      checked: switches.ways,
+      onToggle: switches.setWays,
+    },
+    ...WAY_OVERLAYS.map((kind) => ({
+      key: kind,
+      ...WAY_ROW_LOOK[kind],
+      title: MAP_OVERLAY_REFINEMENTS.ways[kind],
+      count:
+        allWays?.filter((way) => wayOverlayOf(way.kind, way.placeId) === kind)
+          .length ?? null,
+      checked: switches.wayShown(kind),
+      onToggle: (on: boolean) => switches.setWayShown(kind, on),
+    })),
+  ];
+}
+
+/** A row's sub-switches, its own switch first. */
+function OverlaySubView({
+  title,
+  rows,
+  onBack,
+  onClose,
+}: {
+  title: string;
+  rows: SwitchRowSpec[];
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <div className={classes.head}>
+        <IconButton
+          icon="back"
+          label={t`Back to overlays`}
+          onClick={onBack}
+          // eslint-disable-next-line jsx-a11y/no-autofocus
+          autoFocus
+        />
+        <div className={classes.titleBlock}>
+          <span className={classes.title}>{title}</span>
+        </div>
+        <IconButton icon="close" label={t`Close`} onClick={onClose} />
+      </div>
+      <div className={classes.body}>
+        {rows.map((row, index) => (
+          <Fragment key={row.key}>
+            <OverlayRow
+              icon={row.icon}
+              hue={row.hue}
+              title={row.title}
+              subtitle={row.count === null ? undefined : String(row.count)}
+              toggleLabel={t`Show ${row.title}`}
+              checked={row.checked}
+              disabled={row.disabled}
+              onToggle={row.onToggle}
+            />
+            {/* The first is the whole layer's, set apart from its parts. */}
+            {index === 0 && <hr className={classes.divider} />}
+          </Fragment>
+        ))}
+      </div>
+    </>
+  );
+}
+
 /**
  * A statewide overlay's row, with the legend its help button opens: what the
  * colours mean, the key, the source's caveat and its credit
@@ -891,6 +1109,7 @@ function OverlayRow({
   help,
   helpRef,
   disabled,
+  autoFocusOpen,
 }: {
   icon: Glyph;
   hue: string;
@@ -901,6 +1120,7 @@ function OverlayRow({
   onToggle: (next: boolean) => void;
   onOpen?: () => void;
   openLabel?: string;
+  autoFocusOpen?: boolean;
   help?: { label: string; onClick: () => void };
   helpRef?: RefObject<HTMLButtonElement | null>;
   /** The switch is off and does nothing; `subtitle` says why. */
@@ -927,6 +1147,8 @@ function OverlayRow({
               icon="disclosure"
               label={openLabel ?? title}
               onClick={onOpen}
+              // eslint-disable-next-line jsx-a11y/no-autofocus
+              autoFocus={autoFocusOpen}
             />
           )}
           <Toggle

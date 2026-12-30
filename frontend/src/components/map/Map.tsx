@@ -102,7 +102,7 @@ import {
   weatherFieldLayer,
   PLACE_HIT_LAYERS,
   PLACE_HIT_RADIUS,
-  PLACE_POINT_HIT_LAYERS,
+  PLACE_POINT_HIT_LAYER,
   PLACE_PRESS_LAYERS,
   PRESSABLE_LAYERS,
   pressClosedGauge,
@@ -120,7 +120,6 @@ import {
   PLACE_POINT_SOURCE,
   placePointFeatures,
   pressedPoint,
-  setOpenPointsPlace,
 } from "./placePointLayers";
 import type { RouteHoverChannel } from "./routeHover";
 import {
@@ -619,11 +618,12 @@ function Map({
   sharedPlaces,
   selectPlace,
   selectPoint,
-  openPlaceId,
   pickingCoords,
   onCoordsPicked,
   onCancelPickCoords,
   showPlaces,
+  hiddenPlaceIds,
+  pointlessPlaceIds,
   showWays,
   showGauges,
   onShowGauges,
@@ -702,8 +702,6 @@ function Map({
   selectPlace: (id: string | null) => void;
   /** A point pressed: its place opens at it. */
   selectPoint: (placeId: string, pointId: string) => void;
-  /** The place whose page is open: its points show at any zoom. */
-  openPlaceId: string | null;
   pickingCoords: boolean;
   onCoordsPicked: (lat: number, lng: number) => void;
   onCancelPickCoords: () => void;
@@ -712,6 +710,10 @@ function Map({
   // already on the thing itself (fill is the type, ring is sharing), and
   // splitting by it made a shared place answer to two toggles (LayersPopover).
   showPlaces: boolean;
+  /** Places the sub-switches take off the map, pin and points. */
+  hiddenPlaceIds: ReadonlySet<string>;
+  /** Places whose points they take off. */
+  pointlessPlaceIds: ReadonlySet<string>;
   /** Every line: routes, imported and recorded files, and the tracks on places
    *  friends shared. */
   showWays: boolean;
@@ -1941,16 +1943,16 @@ function Map({
         const id = pressedPlaceId(map, [e.point.x, e.point.y]);
         if (id) selectPlaceRef.current(id);
       });
-      map.on("click", PLACE_POINT_HIT_LAYERS, (e) => {
+      map.on("click", PLACE_POINT_HIT_LAYER, (e) => {
         if (pickModeRef.current || drawingRouteRef.current) return;
         const hit = pressedPoint(map, [e.point.x, e.point.y]);
         if (hit) selectPointRef.current(hit.placeId, hit.pointId);
       });
-      map.on("mouseenter", PLACE_POINT_HIT_LAYERS, () => {
+      map.on("mouseenter", PLACE_POINT_HIT_LAYER, () => {
         if (pickModeRef.current || drawingRouteRef.current) return;
         map.getCanvas().style.cursor = "pointer";
       });
-      map.on("mouseleave", PLACE_POINT_HIT_LAYERS, () => {
+      map.on("mouseleave", PLACE_POINT_HIT_LAYER, () => {
         if (pickModeRef.current || drawingRouteRef.current) return;
         map.getCanvas().style.cursor = "";
       });
@@ -2055,7 +2057,9 @@ function Map({
     if (ownedSource) {
       ownedSource.setData(
         toFeatureCollection(
-          places.filter((c) => passesFilters(c, filters, true)),
+          places.filter(
+            (c) => !hiddenPlaceIds.has(c.id) && passesFilters(c, filters, true),
+          ),
           true,
         ),
       );
@@ -2068,7 +2072,7 @@ function Map({
           [
             ...places.filter((c) => passesFilters(c, filters, true)),
             ...sharedPlaces.filter((c) => passesFilters(c, filters, false)),
-          ],
+          ].filter((c) => !pointlessPlaceIds.has(c.id)),
           typeColor,
           mutedIds,
         ),
@@ -2080,17 +2084,24 @@ function Map({
     if (sharedSource) {
       sharedSource.setData(
         toFeatureCollection(
-          sharedPlaces.filter((c) => passesFilters(c, filters, false)),
+          sharedPlaces.filter(
+            (c) =>
+              !hiddenPlaceIds.has(c.id) && passesFilters(c, filters, false),
+          ),
           false,
         ),
       );
     }
-  }, [places, sharedPlaces, filters, mapLoaded, placeTypes, mutedIds]);
-
-  useEffect(() => {
-    if (mapLoaded && mapRef.current)
-      setOpenPointsPlace(mapRef.current, openPlaceId);
-  }, [openPlaceId, mapLoaded]);
+  }, [
+    places,
+    sharedPlaces,
+    filters,
+    mapLoaded,
+    placeTypes,
+    mutedIds,
+    hiddenPlaceIds,
+    pointlessPlaceIds,
+  ]);
 
   useEffect(() => {
     const map = mapRef.current;
