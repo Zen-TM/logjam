@@ -294,8 +294,8 @@ renumber.
 - **A thing offers the same verbs on its row, its page and its pin**, minus
   Open on the page. Verbs and their confirm copy are declared once per kind;
   a verb the API refuses is absent from the declaration.
-- **A property is changed in place; a verb is in the menu.** Colour and the
-  linked place are controls on the page; Edit, Share, Export, Delete are menu
+- **A property is changed in place; a verb is in the menu.** Colour and a
+  route's place are controls on the page; Edit, Share, Export, Delete are menu
   items.
 - **A destructive confirm says what goes and what stays, and counts it**:
   "Their photos and tracks go too. Trips that link to them stay, unlinked."

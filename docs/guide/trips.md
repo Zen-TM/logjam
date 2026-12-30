@@ -46,7 +46,7 @@ For the line you walked, press **Add a way** under **Routes**. You can use a rou
 
 A trip that links a place, dated today or earlier, has a **Weather** section. Press **Show the weather that day** to see that day's figures and the rain in the week before. These are modelled by Open-Meteo, not measured. It needs a connection, and nothing is sent until you press.
 
-If a linked place has a river gauge, the trip's page shows its readings too.
+If one of its places has a river gauge, the trip's page shows its readings too.
 
 ## Log a trip from a track
 

@@ -287,7 +287,10 @@ export default function AddWayDialog({
                 leading={<IconTile icon="track" hue="var(--hue-track)" />}
                 title={ADD_WAY.copy.trackTitle}
                 subtitle={ADD_WAY.copy.trackSubtitle}
-                disabled={busy}
+                disabled={busy || routesFull}
+                disabledReason={
+                  routesFull ? ADD_WAY.copy.routesFull : undefined
+                }
                 onOpen={() => setMode("tracks")}
               />
               <Row
@@ -296,14 +299,20 @@ export default function AddWayDialog({
                 }
                 title={ADD_WAY.copy.importTitle}
                 subtitle={addWayImportSubtitle("web")}
-                disabled={busy}
+                disabled={busy || routesFull}
+                disabledReason={
+                  routesFull ? ADD_WAY.copy.routesFull : undefined
+                }
                 onOpen={() => setMode("imports")}
               />
               <Row
                 leading={<IconTile icon="upload" hue="var(--hue-import)" />}
                 title={fileRow.title}
                 subtitle={fileRow.subtitle}
-                disabled={busy}
+                disabled={busy || routesFull}
+                disabledReason={
+                  routesFull ? ADD_WAY.copy.routesFull : undefined
+                }
                 onOpen={() => fileInput.current?.click()}
               />
               <input

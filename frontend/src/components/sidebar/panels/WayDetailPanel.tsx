@@ -234,7 +234,7 @@ export default function WayDetailPanel({
   const live = { ...way, placeId };
   const showOnMap = useShowOnMap();
   const properties = wayProperties(live);
-  const linkedPlace = ownedPlaces.find((place) => place.id === placeId) ?? null;
+  const wayPlace = ownedPlaces.find((place) => place.id === placeId) ?? null;
   /** The shared place this way arrived through, where it arrived through one.
    *  Whether it DID is `way.viaPlace`, decided once in `waysModel` — this is
    *  only how to name it. */
@@ -390,7 +390,7 @@ export default function WayDetailPanel({
             startedAt: file.metadata.startedAt ?? null,
             endedAt: file.metadata.endedAt ?? null,
             // Only a place the user owns: a trip links nobody else's.
-            placeId: linkedPlace?.id ?? null,
+            placeId: wayPlace?.id ?? null,
           });
         }
         return;
@@ -470,7 +470,7 @@ export default function WayDetailPanel({
 
   const handleUnlink = () => {
     if (!route) return;
-    const from = linkedPlace?.name;
+    const from = wayPlace?.name;
     void run(async () => {
       await updateRoute(route.id, { placeId: null });
       toast.done(from ? t`Unlinked from ${from}.` : t`Unlinked.`);
@@ -628,9 +628,9 @@ export default function WayDetailPanel({
         {!file && (
           <section className={classes.section}>
             <SectionHeader title={t`Place`} />
-            {linkedPlace ? (
+            {wayPlace ? (
               <div className={classes.linkRow}>
-                <span className={classes.linkName}>{linkedPlace.name}</span>
+                <span className={classes.linkName}>{wayPlace.name}</span>
                 {owned && route && (
                   <Button
                     compact

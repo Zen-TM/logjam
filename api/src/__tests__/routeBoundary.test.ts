@@ -20,8 +20,7 @@ import prisma from "../services/prisma";
 // baseline: alice owns SHARED_PLACE_ID and shares it with bob; carol is
 // shared nothing.
 //
-// The rule under test: a route follows place-level MEDIA visibility, not the
-// owner-private rule a place LINK follows.
+// The rule under test: a route follows place-level MEDIA visibility.
 //   - unlinked route            → owner-private, invisible to everyone else;
 //   - linked to a shared place → visible to the sharee, READ-ONLY;
 //   - unlinked again            → sharee visibility is revoked with NO delete
@@ -99,7 +98,7 @@ describe("route visibility — linked to a shared place", () => {
     expect(list.body.some((r: { id: string }) => r.id === routeId)).toBe(true);
     expect(Number(list.headers["x-total-count"])).toBe(list.body.length);
 
-    // Carol is shared nothing — the place link must not leak to her, by id or
+    // Carol is shared nothing — the route's place must not leak to her, by id or
     // in her list.
     const carol = await request(API_URL)
       .get(`/routes/${routeId}`)

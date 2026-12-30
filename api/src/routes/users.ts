@@ -703,9 +703,6 @@ router.delete(
       // through `Route.placeId`. The place tombstone does NOT imply them — the
       // single-place delete path fans them out explicitly — so they need their
       // own rows or the sharee's mirror keeps the geometry forever.
-      //
-      // PlaceLinks need no equivalent: they are owner-private, and the owner is
-      // the account going away.
       prisma.route.findMany({
         where: { ownerId: user.id, placeId: { not: null } },
         select: {
@@ -899,9 +896,6 @@ router.delete(
       // No S3 objects involved; explicit per convention even though the
       // cascade covers the rows.
       prisma.route.deleteMany({ where: { ownerId: user.id } }),
-      // Links between this account's places. Owner-private, no S3 leg, no
-      // tombstone fan-out — the only viewer is the account being deleted.
-      prisma.placeLink.deleteMany({ where: { ownerId: user.id } }),
       // Custom field definitions: user-authored labels, no S3 leg, and never
       // shared — so no tombstone fan-out either, the only viewer is the
       // account being deleted. Explicit per convention even though the FK

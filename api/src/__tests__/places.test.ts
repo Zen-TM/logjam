@@ -88,8 +88,8 @@ describe("places routes (fake auth = alice)", () => {
     expect([403, 404]).toContain(tripsAfter.status);
 
     // But the trip itself SURVIVES, detached: it appears in the global trip
-    // list with no linked places and the deleted place's name backfilled
-    // onto displayName (it was null and this was its only linked place) so
+    // list with no places and the deleted place's name backfilled
+    // onto displayName (it was null and this was its only place) so
     // it still carries a label.
     const survivorRes = await request(API_URL)
       .get(`/trips/${tripId}`)
@@ -102,7 +102,7 @@ describe("places routes (fake auth = alice)", () => {
     await request(API_URL).delete(`/trips/${tripId}`).set(AUTH);
   });
 
-  it("DELETE /places/:id on one of a trip's TWO linked places keeps the trip AND the survivor; displayName stays null", async () => {
+  it("DELETE /places/:id on one of a trip's TWO places keeps the trip AND the survivor; displayName stays null", async () => {
     const placeAName = "CH-003 detach-partial A";
     const placeBName = "CH-003 detach-partial B";
     const placeAId = await createPlace(placeAName);

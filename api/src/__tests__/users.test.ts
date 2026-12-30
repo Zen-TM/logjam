@@ -368,7 +368,6 @@ describe("users routes (fake auth = alice)", () => {
     for (const section of [
       "placeTypes",
       "customFieldDefs",
-      "placeLinks",
       "routes",
       "friendships",
       "blocks",

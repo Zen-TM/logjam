@@ -12,7 +12,6 @@ export const SYNC_ENTITY_TYPES = [
   "tripLog",
   "media",
   "placeShare",
-  "placeLink",
   "friendship",
   "route",
   "customFieldDef",
@@ -62,7 +61,6 @@ export const DELTA_ENTITY_ORDER = [
   "placeTypes",
   "customFieldDefs",
   "places",
-  "placeLinks",
   "tripLogs",
   "routes",
   "media",
@@ -100,13 +98,6 @@ export const SYNC_PUSH_OPS_BY_ENTITY = {
   // a phone can only reach the rows in its own mirror, so anything stripped
   // client-side would resurface the moment a later type slugged to the same id.
   placeType: ["create", "update", "delete"],
-  // A place<->place LINK. Create and delete only, and NO UPDATE — a link has
-  // no fields to change.
-  //
-  // A first-class entity rather than a `linkedPlaceIds` array on the place row.
-  // A symmetric link edited from both ends with a whole-list field would mean
-  // two devices clobber each other; per-row link records allow concurrent additions.
-  placeLink: ["create", "delete"],
   tripLog: ["create", "update", "delete"],
   route: ["create", "update", "delete"],
   notification: ["markRead", "markUnread", "delete"],
@@ -177,14 +168,6 @@ export function pushOpDependencies(op: SyncPushOp): string[] {
   }
   const placeId = op.fields?.placeId;
   if (typeof placeId === "string") deps.push(placeId);
-  // A LINK depends on BOTH its endpoints. Without this, a link created offline
-  // in the same batch as the places it joins would be pushed before them and
-  // rejected — and the client's own flush engine reads this same function, so
-  // the two ends would disagree about the order.
-  for (const key of ["aPlaceId", "bPlaceId"] as const) {
-    const value = op.fields?.[key];
-    if (typeof value === "string") deps.push(value);
-  }
   return deps;
 }
 
@@ -277,17 +260,6 @@ export type SyncDeltaTripRow = {
   customFields: Record<string, unknown>;
   /** Ordered — order drives the derived title (shared/src/tripName.ts). */
   places: { id: string; name: string }[];
-  createdAt: string;
-  updatedAt: string;
-};
-
-export type SyncDeltaPlaceLinkRow = {
-  id: string;
-  ownerId: string;
-  /** Lexicographically LOWER id. Symmetric and stored once; a client renders
-   *  the link from whichever end it is looking at. */
-  aPlaceId: string;
-  bPlaceId: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -430,7 +402,6 @@ export type SyncDeltaResponse = {
     placeTypes: SyncDeltaPlaceTypeRow[];
     customFieldDefs: SyncDeltaCustomFieldDefRow[];
     places: SyncDeltaPlaceRow[];
-    placeLinks: SyncDeltaPlaceLinkRow[];
     tripLogs: SyncDeltaTripRow[];
     routes: SyncDeltaRouteRow[];
     media: SyncDeltaMediaRow[];
@@ -530,15 +501,6 @@ const TRIP_ROW_SPEC: Record<string, FieldCheck> = {
   notes: nullable(isString),
   customFields: isPlainObject,
   places: arrayOf(isPlaceRef),
-  createdAt: isString,
-  updatedAt: isString,
-};
-
-const PLACE_LINK_ROW_SPEC: Record<string, FieldCheck> = {
-  id: isString,
-  ownerId: isString,
-  aPlaceId: isString,
-  bPlaceId: isString,
   createdAt: isString,
   updatedAt: isString,
 };
@@ -664,16 +626,6 @@ export function parseSyncDeltaPlaceTypeRow(
 
 export function parseSyncDeltaTripRow(value: unknown): SyncDeltaTripRow {
   return parseRow<SyncDeltaTripRow>("tripLog", value, TRIP_ROW_SPEC);
-}
-
-export function parseSyncDeltaPlaceLinkRow(
-  value: unknown,
-): SyncDeltaPlaceLinkRow {
-  return parseRow<SyncDeltaPlaceLinkRow>(
-    "placeLink",
-    value,
-    PLACE_LINK_ROW_SPEC,
-  );
 }
 
 export function parseSyncDeltaRouteRow(value: unknown): SyncDeltaRouteRow {

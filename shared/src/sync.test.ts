@@ -9,7 +9,6 @@ import {
   parseSyncDeltaPlaceTypeRow,
   parseSyncDeltaTombstone,
   parseSyncDeltaTripRow,
-  parseSyncDeltaPlaceLinkRow,
   SYNC_ENTITY_TYPES,
   SyncRowError,
 } from "./sync";
@@ -104,7 +103,7 @@ describe("sync cursor codec", () => {
 });
 
 describe("SYNC_ENTITY_TYPES", () => {
-  it("covers the nine synced entities", () => {
+  it("covers the eight synced entities", () => {
     expect(SYNC_ENTITY_TYPES).toEqual([
       "place",
       // A place TYPE is a synced entity of its own: it is created, renamed and
@@ -115,10 +114,6 @@ describe("SYNC_ENTITY_TYPES", () => {
       "tripLog",
       "media",
       "placeShare",
-      // A place<->place LINK. Its own entity rather than an array on the place
-      // row: a SYMMETRIC relationship edited from both ends means two devices
-      // clobber each other if stored as a whole-list field.
-      "placeLink",
       "friendship",
       "route",
       "customFieldDef",
@@ -194,15 +189,6 @@ describe("delta row parsers", () => {
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   };
-  const placeLink = {
-    id: "l1",
-    ownerId: "u1",
-    aPlaceId: "c1",
-    bPlaceId: "c2",
-    createdAt: "2026-01-01T00:00:00.000Z",
-    updatedAt: "2026-01-01T00:00:00.000Z",
-  };
-
   // A SYSTEM row belongs to no account, and there are two kinds of them: the
   // three place types and the nine field definitions. Both arrive with null
   // ownerId so that system definitions and types are not dropped.
@@ -243,7 +229,6 @@ describe("delta row parsers", () => {
       futureField: 1,
     });
     expect(parseSyncDeltaTripRow(trip).id).toBe("t1");
-    expect(parseSyncDeltaPlaceLinkRow(placeLink).id).toBe("l1");
   });
 
   it("rejects non-objects", () => {
@@ -265,14 +250,6 @@ describe("delta row parsers", () => {
     expect(() =>
       parseSyncDeltaTripRow({ ...trip, places: [{ id: "c1" }] }),
     ).toThrow(/places/);
-    // A link's endpoints are the whole row — a malformed one must not reach
-    // the mirror, where it would render as an edge to nowhere.
-    expect(() =>
-      parseSyncDeltaPlaceLinkRow({ ...placeLink, aPlaceId: 7 }),
-    ).toThrow(/aPlaceId/);
-    expect(() =>
-      parseSyncDeltaPlaceLinkRow({ ...placeLink, bPlaceId: null }),
-    ).toThrow(/bPlaceId/);
   });
 
   it("never puts field VALUES in the message (they are names and coords)", () => {

@@ -59,7 +59,7 @@ const FIELD_LABEL: Record<string, { lower: string; capital: string }> = {
   displayName: { lower: t`title`, capital: t`Title` },
   types: { lower: t`trip type`, capital: t`Trip type` },
   customFields: { lower: t`attributes`, capital: t`Attributes` },
-  placeIds: { lower: t`linked places`, capital: t`Linked places` },
+  placeIds: { lower: t`places`, capital: t`Places` },
   elevation: { lower: t`elevation`, capital: t`Elevation` },
   symbol: { lower: t`symbol`, capital: t`Symbol` },
   color: { lower: t`colour`, capital: t`Colour` },
@@ -100,8 +100,6 @@ function addNamedTitle(entity: OutboxEntity, name: string): string {
       return t`Couldn't add place type “${name}”`;
     case "tripLog":
       return t`Couldn't add trip “${name}”`;
-    case "placeLink":
-      return t`Couldn't add link between places “${name}”`;
     case "route":
       return t`Couldn't add route “${name}”`;
     case "customFieldDef":
@@ -123,8 +121,6 @@ function addUnnamedTitle(entity: OutboxEntity): string {
       return t`Couldn't add a new place type`;
     case "tripLog":
       return t`Couldn't add a new trip`;
-    case "placeLink":
-      return t`Couldn't add a new link between places`;
     case "route":
       return t`Couldn't add a new route`;
     case "customFieldDef":
@@ -146,8 +142,6 @@ function updateUnnamedTitle(entity: OutboxEntity): string {
       return t`Couldn't save your changes to a place type`;
     case "tripLog":
       return t`Couldn't save your changes to a trip`;
-    case "placeLink":
-      return t`Couldn't save your changes to a link between places`;
     case "route":
       return t`Couldn't save your changes to a route`;
     case "customFieldDef":
@@ -169,8 +163,6 @@ function deleteUnnamedTitle(entity: OutboxEntity): string {
       return t`Couldn't delete a place type`;
     case "tripLog":
       return t`Couldn't delete a trip`;
-    case "placeLink":
-      return t`Couldn't delete a link between places`;
     case "route":
       return t`Couldn't delete a route`;
     case "customFieldDef":
@@ -192,8 +184,6 @@ function syncUnnamedTitle(entity: OutboxEntity): string {
       return t`Couldn't sync a place type`;
     case "tripLog":
       return t`Couldn't sync a trip`;
-    case "placeLink":
-      return t`Couldn't sync a link between places`;
     case "route":
       return t`Couldn't sync a route`;
     case "customFieldDef":
@@ -267,8 +257,6 @@ function deadRemoteLine(entity: OutboxEntity): string {
       return t`This place type was deleted on another device while you were editing it.`;
     case "tripLog":
       return t`This trip was deleted on another device while you were editing it.`;
-    case "placeLink":
-      return t`This link between places was deleted on another device while you were editing it.`;
     case "route":
       return t`This route was deleted on another device while you were editing it.`;
     case "customFieldDef":
@@ -544,8 +532,6 @@ function shelfTitleWithoutName(capitalLabel: string, entity: string): string {
       return t`${capitalLabel} on a place type changed on two devices`;
     case "tripLog":
       return t`${capitalLabel} on a trip changed on two devices`;
-    case "placeLink":
-      return t`${capitalLabel} on a link between places changed on two devices`;
     case "route":
       return t`${capitalLabel} on a route changed on two devices`;
     case "customFieldDef":
@@ -608,8 +594,6 @@ function restoreGoneReason(entity: string): string {
       return t`The place type this belonged to has been deleted, so there's nothing to restore it into.`;
     case "tripLog":
       return t`The trip this belonged to has been deleted, so there's nothing to restore it into.`;
-    case "placeLink":
-      return t`The link between places this belonged to has been deleted, so there's nothing to restore it into.`;
     case "route":
       return t`The route this belonged to has been deleted, so there's nothing to restore it into.`;
     case "customFieldDef":

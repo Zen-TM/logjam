@@ -1278,7 +1278,7 @@ test.describe("desktop", () => {
     await expectNoViolations(page, "aside");
     await aside.getByRole("button", { name: /^Back/ }).click();
 
-    // A route's own page: its stats, its colour picker and its place link.
+    // A route's own page: its stats, its colour picker and its place.
     // Opened through the row's own menu: `Row`'s stretched open button is named
     // after the row's title, which is a route name we cannot know here.
     await aside

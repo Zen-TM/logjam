@@ -35,10 +35,6 @@ export const EXPORT_SECTIONS = {
         include: { placeTypes: true },
       }),
   },
-  placeLinks: {
-    models: ["PlaceLink"],
-    load: (userId) => prisma.placeLink.findMany({ where: { ownerId: userId } }),
-  },
   routes: {
     models: ["Route"],
     load: (userId) => prisma.route.findMany({ where: { ownerId: userId } }),

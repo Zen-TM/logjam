@@ -222,33 +222,6 @@ export const SYNC_TABLES: readonly TableSchema[] = [
     ],
   },
   {
-    // Links between two places, symmetric and stored once (a_place_id is the
-    // lexicographically lower id). OWNER-PRIVATE: a link grants no visibility,
-    // so every row here belongs to this account and there is no sync_role or
-    // shared_count to carry.
-    //
-    // A row per link rather than a `place_ids_json` column on `places`,
-    // matching the server: the link has its own id, so create and delete are
-    // ops in their own right and two phones linking from opposite ends collide
-    // on one row instead of clobbering each other's whole list.
-    name: "place_links",
-    kind: "mirror",
-    columns: {
-      id: "TEXT PRIMARY KEY",
-      owner_id: "TEXT",
-      a_place_id: "TEXT NOT NULL",
-      b_place_id: "TEXT NOT NULL",
-      created_at: "TEXT",
-      updated_at: "TEXT",
-      extra_json: "TEXT",
-      dirty_fields_json: "TEXT",
-    },
-    indexes: [
-      { name: "place_links_a", on: "place_links(a_place_id)" },
-      { name: "place_links_b", on: "place_links(b_place_id)" },
-    ],
-  },
-  {
     // Drawn/imported routes. points_json holds the whole geometry
     // ([[lon, lat], ...]) because the server stores it on the row too — there
     // is no blob to cache, so a route works offline the moment the delta lands.

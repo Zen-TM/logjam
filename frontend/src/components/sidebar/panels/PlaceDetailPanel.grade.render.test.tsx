@@ -58,7 +58,6 @@ const placeWith = (fieldValues: Record<string, unknown>) =>
     notes: null,
     fieldValues,
     media: [],
-    linkedPlaceIds: [],
     sharedWith: [],
   }) as unknown as TPlace;
 

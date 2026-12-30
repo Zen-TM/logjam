@@ -8,7 +8,7 @@ import { truncateDisplayName } from "./bulkDelete";
 import { TRIP_NAME_MAX_LENGTH, formatTripPlaceNames } from "@logjam/shared";
 
 // Deleting places backfills a derived title onto trips that lose
-// their last linked place. User-typed titles are capped at
+// their last place. User-typed titles are capped at
 // TRIP_NAME_MAX_LENGTH (parseDisplayName); derived titles must obey the
 // same cap so PATCH /trips/:id can save them.
 describe("truncateDisplayName", () => {

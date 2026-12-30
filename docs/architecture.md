@@ -394,10 +394,8 @@ repeat it.
 - **404, not 403.** A resource the caller cannot see gets the same 404 as one
   that does not exist, so status codes never confirm that something exists
   ([0002](decisions/0002-place-share-visibility.md)).
-- **Share visibility.** What a sharee may see of a place, and what a place
-  link does not grant: [0002](decisions/0002-place-share-visibility.md),
-  [0016](decisions/0016-share-versus-send-a-copy.md),
-  [0019](decisions/0019-place-links-grant-no-visibility.md).
+- **Share visibility.** What a sharee may see of a place: [0002](decisions/0002-place-share-visibility.md),
+  [0016](decisions/0016-share-versus-send-a-copy.md).
 - **Expand/contract migrations**, run by a gated task before the release:
   [0003](decisions/0003-pre-deploy-migrations-expand-contract.md).
 - **The sync protocol** and how long the server supports old Logjam GPS

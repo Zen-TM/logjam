@@ -31,7 +31,6 @@ import {
   mediaCategory,
   primaryTripType,
   placeDeleteConfirm,
-  placeLinkedToast,
   placeDeleteDone,
   removeShareConfirm,
   contractSectionsFor,
@@ -110,7 +109,6 @@ import {
 } from "../../../placeUtils";
 import PlaceSlideshow from "../../media/PlaceSlideshow";
 import MediaUpload from "../../media/MediaUpload";
-import PlacePicker from "../../common/PlacePicker";
 import { placeTypeLucideIcon } from "./placeTypeIcon";
 import { tripTypeLook } from "./tripTypeIcon";
 import { useShowOnMap } from "../showOnMap";
@@ -345,16 +343,6 @@ function PlaceDetailPanel({
   const [foreignKey, setForeignKey] = useState<string | null>(null);
   const [foreignFieldBusy, setForeignFieldBusy] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-
-  // The other end of every link touching this place. The list arrives on the
-  // OWNED place rows (`linkedPlaceIds`, owner-private), so the names come from
-  // the places already loaded rather than another fetch.
-  const linkedPlaces = useMemo(() => {
-    const ids = new Set(place?.linkedPlaceIds ?? []);
-    return places
-      .filter((row) => ids.has(row.id))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [place?.linkedPlaceIds, places]);
 
   const foreignFields = useMemo(
     () => asForeignFields(place?.foreignFields),
@@ -720,18 +708,6 @@ function PlaceDetailPanel({
   }
 
   const busy = copying || deleting || removing;
-
-  // The API takes the WHOLE list of links on a place PATCH.
-  async function writeLinks(ids: string[], done: string, failed: string) {
-    try {
-      await updatePlace(current.id, { linkedPlaceIds: ids });
-      toast.done(done);
-      onRefetch();
-    } catch (err) {
-      console.error(err);
-      toast.error(messageFromError(err, failed));
-    }
-  }
 
   async function setGauge(gaugeId: string | null) {
     try {
@@ -1102,85 +1078,6 @@ function PlaceDetailPanel({
           }
         />
       ) : null,
-
-    // NAVIGATIONAL ONLY: a link grants no visibility (ADR 0019;
-    // api/src/__tests__/placeLinks.test.ts), so this is the owner's own filing
-    // and a recipient is sent no links at all.
-    linkedPlaces: () => (
-      <section className={classes.section}>
-        <SectionHeader
-          title={copy.linkedPlaces}
-          count={linkedPlaces.length > 0 ? linkedPlaces.length : undefined}
-        />
-        {linkedPlaces.length === 0 ? (
-          <p className={classes.muted}>{copy.linkedPlacesEmpty}</p>
-        ) : (
-          linkedPlaces.map((linked) => {
-            const linkedType = placeTypes.find(
-              (type) => type.id === linked.placeTypeId,
-            );
-            return (
-              <Row
-                key={linked.id}
-                leading={
-                  <IconTile
-                    icon={placeTypeLucideIcon(linkedType?.iconKey ?? "map-pin")}
-                    hue={linkedType?.color ?? "var(--color-accent)"}
-                  />
-                }
-                title={linked.name}
-                onOpen={() => setSelectedPlaceID(linked.id)}
-                trailing={
-                  <Menu
-                    label={t`Options for ${linked.name}`}
-                    title={linked.name}
-                    placement="bottom-end"
-                    entries={[
-                      {
-                        id: "unlink",
-                        label: copy.unlinkFromPlace,
-                        icon: "unlink",
-                        onSelect: () =>
-                          void writeLinks(
-                            linkedPlaces
-                              .filter((row) => row.id !== linked.id)
-                              .map((row) => row.id),
-                            copy.unlinked,
-                            copy.unlinkFailed,
-                          ),
-                      },
-                    ]}
-                    trigger={(props) => (
-                      <IconButton
-                        {...props}
-                        icon="overflow"
-                        label={t`Options for ${linked.name}`}
-                      />
-                    )}
-                  />
-                }
-              />
-            );
-          })
-        )}
-        <PlacePicker
-          label={copy.linkAPlace}
-          places={places.filter(
-            (row) =>
-              row.id !== current.id &&
-              !linkedPlaces.some((l) => l.id === row.id),
-          )}
-          onSelect={(picked) =>
-            void writeLinks(
-              [...linkedPlaces.map((row) => row.id), picked.id],
-              placeLinkedToast(picked.name),
-              copy.linkFailed,
-            )
-          }
-        />
-        <p className={classes.muted}>{copy.linkAPlaceHint}</p>
-      </section>
-    ),
 
     trips: () => (
       <section className={classes.section}>
