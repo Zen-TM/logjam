@@ -92,6 +92,8 @@ import {
   areaClipBytes,
   areaClipSpecs,
   areasForSave,
+  blockClipSpecs,
+  blockOverlays,
   saveGate,
 } from "../offline/sharpenedClips";
 import { rememberSharpenedAreas } from "../offline/sharpenedAreaStore";
@@ -101,6 +103,7 @@ import { capabilityStatus } from "../auth/capabilities";
 import { getCompletedOverlays } from "./completedOverlays";
 import { useConnectivity } from "./connectivity";
 import { serveSharpenedArchives, sharpenedAreasOf } from "./sharpenedArchives";
+import { useLidarForSave } from "./useLidarBlocks";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
 import { useBasemapAssets } from "./basemap/basemapAssets";
 import { ProtomapsLayers } from "./basemap/ProtomapsLayers";
@@ -473,7 +476,20 @@ export function RegionDownloadScreen({
   // says, from the live connectivity", "asks for a connection at the tap by
   // the gate's reading").
   const online = useConnectivity() === "online";
-  const gate = saveGate(areasState, online);
+  // The public LiDAR blocks the box reaches go in too, guests included: a
+  // save waits for their index as for the area list, or says it could not be
+  // read. Guard: map/sharpenedWiring.test.ts ("waits for the LiDAR index").
+  const lidar = useLidarForSave(online);
+  const lidarState = areasForSave(true, lidar);
+  const waiting = [areasState, lidarState];
+  const gate = saveGate(
+    waiting.includes("failed")
+      ? "failed"
+      : waiting.includes("loading")
+        ? "loading"
+        : "ready",
+    online,
+  );
   const { sharpenedAreas, areasEpoch } = useMemo(
     () => sharpenedAreasOf(overlays.data, loadsAreas),
     [loadsAreas, overlays.data],
@@ -486,6 +502,9 @@ export function RegionDownloadScreen({
       void rememberSharpenedAreas(sharpenedAreas, areasEpoch);
   }, [overlays.data, loadsAreas, sharpenedAreas, areasEpoch]);
   const areaBytes = bbox ? areaClipBytes(sharpenedAreas, bbox) : 0;
+  const blockBytes = bbox
+    ? areaClipBytes(blockOverlays(lidar.data ?? [], ""), bbox)
+    : 0;
 
   // What the map shows, over the preview (see the top of this file). Read
   // once: the map's switches can't change while this screen is open.
@@ -597,8 +616,12 @@ export function RegionDownloadScreen({
         : overCap
           ? TOO_LARGE
           : gate.warning === "failed"
-            ? t`Couldn't check your sharpened areas`
-            : t`Checking your sharpened areas…`;
+            ? areasState === "failed"
+              ? t`Couldn't check your sharpened areas`
+              : t`Couldn't check for more detailed heights`
+            : areasState === "loading"
+              ? t`Checking your sharpened areas…`
+              : t`Checking for more detailed heights…`;
 
   const startDownloads = useCallback(
     (
@@ -615,6 +638,12 @@ export function RegionDownloadScreen({
           { bbox, groupId, groupLabel, allowCellular },
           withAreas ? sharpenedAreas : [],
           uuid,
+        ),
+        ...blockClipSpecs(
+          { bbox, groupId, groupLabel, allowCellular },
+          lidar.data ?? [],
+          uuid,
+          config.topoCdnBaseUrl,
         ),
         ...job.perSource.map((source) => ({
           taskKind: "tile-pyramid" as const,
@@ -638,7 +667,7 @@ export function RegionDownloadScreen({
       // The first region brings the place names for search (ADR 0034).
       placeRegistryWithRegion(allowCellular, bbox);
     },
-    [bbox, job, sharpenedAreas],
+    [bbox, job, sharpenedAreas, lidar.data],
   );
 
   // `withAreas` false only from the failed-list warning's "Save without
@@ -665,7 +694,9 @@ export function RegionDownloadScreen({
           // `p90Bytes` has no entry for the vector clip, whose size is known
           // once its directories are read. That one is checked inside
           // `runRegionClip`, through the same helper.
-          await assertSpaceFor(job.p90Bytes + (withAreas ? areaBytes : 0));
+          await assertSpaceFor(
+            job.p90Bytes + (withAreas ? areaBytes : 0) + blockBytes,
+          );
           // One id for the whole run: every map chosen here covers the SAME area,
           // so Saved shows them as one card (see MapArtifact.groupId).
           //
@@ -692,6 +723,7 @@ export function RegionDownloadScreen({
       bbox,
       job,
       areaBytes,
+      blockBytes,
       defaultName,
       startDownloads,
       gate.noConnection,
@@ -739,7 +771,7 @@ export function RegionDownloadScreen({
         // dragging.
         value={
           job && job.totalTiles > 0
-            ? `≈ ${formatBytes(job.meanBytes + areaBytes)}`
+            ? `≈ ${formatBytes(job.meanBytes + areaBytes + blockBytes)}`
             : "—"
         }
         secondaryValue={
@@ -860,12 +892,20 @@ export function RegionDownloadScreen({
                   <Button
                     label={t`Try again`}
                     variant="outlineAccent"
-                    onPress={overlays.refetch}
+                    onPress={() => {
+                      if (areasState === "failed") overlays.refetch();
+                      if (lidarState === "failed") lidar.refetch();
+                    }}
                   />
                   <Button
-                    label={t`Save without sharpened areas`}
+                    label={
+                      areasState === "failed"
+                        ? t`Save without sharpened areas`
+                        : t`Save without them`
+                    }
                     variant="outlineAccent"
-                    onPress={() => handleSave(false)}
+                    // A list still loading is dropped with the one that failed.
+                    onPress={() => handleSave(areasState !== "failed")}
                     disabled={bbox == null || caps?.ok !== true || busy}
                     disabledReason={
                       busy
@@ -878,12 +918,16 @@ export function RegionDownloadScreen({
                 </View>
               }
             >
-              {overlays.error ?? ""}
+              {(areasState === "failed" ? overlays.error : lidar.error) ?? ""}
             </Notice>
           </View>
         ) : gate.warning === "loading" ? (
           <View style={styles.mapWarning} pointerEvents="none">
-            <Notice>{t`Checking for your sharpened areas…`}</Notice>
+            <Notice>
+              {areasState === "loading"
+                ? t`Checking for your sharpened areas…`
+                : t`Checking for more detailed heights…`}
+            </Notice>
           </View>
         ) : null}
         <View style={styles.mapHint} pointerEvents="none">

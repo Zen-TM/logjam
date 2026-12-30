@@ -4,7 +4,8 @@
 // written into app-private storage as it arrives, then registered. The
 // resolver picks it up from the registry with no map code changes. A
 // sharpened area's archives are cut the same way, from the bucket through
-// the presigned URL the account's list gave (`area`, sharpenedClips.ts).
+// the presigned URL the account's list gave (`area`, sharpenedClips.ts), and
+// a public LiDAR block's from the CDN.
 //
 // PRIVACY: nothing here talks to Logjam's API, so the area never reaches it
 // (docs/decisions/0036-the-phone-cuts-its-own-offline-clips.md). A request
@@ -73,6 +74,8 @@ export type RegionClipSpec = {
   archiveId?: string;
   /** Set when the clip is of a sharpened area's archive (sharpenedClips.ts). */
   area?: AreaClip;
+  /** Set when the clip is of the public LiDAR survey outlines: their CDN path. */
+  surveysPath?: string;
   label: string;
   /** Set on an update of a saved area: its finish toast says so. */
   update?: true;
@@ -124,8 +127,9 @@ function clipArchiveFor(spec: RegionClipSpec): {
     if (!clip) throw new Error("Unknown map archive");
     return cdn({ archivePath: clip.archive.archivePath, ...clip.zooms });
   }
-  if (!spec.vectorPath) throw new Error("Unknown map archive");
-  return cdn({ archivePath: spec.vectorPath });
+  const path = spec.surveysPath ?? spec.vectorPath;
+  if (!path) throw new Error("Unknown map archive");
+  return cdn({ archivePath: path });
 }
 
 /** The CDN answered, and not with the bytes asked for. */
@@ -322,7 +326,8 @@ export async function runRegionClip(
   // A region archive that is not on the CDN (not built yet) is not this run's
   // failure: the area keeps its worldwide heights and its basemap, and the job
   // leaves the queue as if it had never been planned.
-  const optional = spec.archiveId != null;
+  // Nor are the survey outlines: without them the Detail row is left out.
+  const optional = spec.archiveId != null || spec.surveysPath != null;
   let handle: FileHandle | null = null;
   const settle = async (stop: {
     stop: RegionRunOutcome;
@@ -341,7 +346,9 @@ export async function runRegionClip(
       // A sharpened area's URL has expired (403), or the area was deleted
       // (404): its own line (sourceUnavailableLine). A host refusing ranges
       // (200, 416) is the same fault as for any archive.
-      return spec.area && [403, 404].includes(stop.error.status)
+      return spec.area &&
+        !spec.area.block &&
+        [403, 404].includes(stop.error.status)
         ? {
             status: "failed",
             code: "source-unavailable",
@@ -466,15 +473,16 @@ export async function runRegionClip(
 
     const artifact: MapArtifact = {
       id: spec.id,
-      kind: regionClipKind(spec),
+      kind: spec.surveysPath ? "surveys-region" : regionClipKind(spec),
       // A region archive's clip is filed under the archive's id, which is what
       // the sampler looks a saved height file up by (offline/demLookup.ts) and
       // what the resolver matches the shown region's archive against; each of
       // an area's clips under the area's source id (`lidar-<id>`).
       logicalKey: spec.area
         ? `${SHARPENED_SOURCE_PREFIX}${spec.area.id}`
-        : (spec.archiveId ?? "protomaps"),
+        : (spec.surveysPath ?? spec.archiveId ?? "protomaps"),
       archivePath: spec.vectorPath ?? null,
+      block: spec.area?.block ?? null,
       format: "pmtiles",
       sourceType: clipSourceType(spec),
       // Registry stores the scheme-less absolute path; the resolver prefixes

@@ -14,6 +14,7 @@ import {
   clearOfflineDemCache,
   heightDetailAt,
   sampleElevations,
+  sampleElevationsOffline,
   slopeAt,
 } from "./demLookup";
 import { clearDemTileCache } from "./demTileCache";
@@ -45,6 +46,15 @@ vi.mock("@logjam/shared", async (importOriginal) => {
     },
   };
 });
+const net = vi.hoisted(() => ({ online: true }));
+vi.mock("@react-native-community/netinfo", () => ({
+  default: {
+    fetch: async () => ({
+      isConnected: net.online,
+      isInternetReachable: net.online,
+    }),
+  },
+}));
 vi.mock("./sharpenedAreaStore", () => ({
   savedSharpenedAreas: async () => savedAreas,
 }));
@@ -224,17 +234,93 @@ describe("with the public blocks held", () => {
     vi.unstubAllGlobals();
   });
 
-  // Mutation: leave the saved sources out from above the blocks in
-  // `sourcesFor`, and a block is asked for before the clip on the phone.
-  it("answers from a saved 5 m clip without asking for a block", async () => {
+  // A block saved with a map, made up: one flat z16 tile (128.5 m) at HERE.
+  const SAVED_BLOCK = {
+    id: "b-3758-2455-0000aaaa",
+    zmax: 16,
+    tiles15: [30064, 19640, 30071, 19647],
+    coverage: [150.29, -33.71, 150.38, -33.68],
+    contours: false,
+    credit: "Elevation: a made-up survey.",
+    createdAt: "2026-10-01T00:00:00Z",
+    captured: "201804",
+    tier: 1,
+    surveysPath: "master/lidar/v1/surveys-0000.pmtiles",
+    paths: {
+      heights: "master/lidar/v1/x/heights.pmtiles",
+      slope: "master/lidar/v1/x/slope.pmtiles",
+      contours: null,
+    },
+  };
+  const BLOCK_CLIP = {
+    id: "block-clip",
+    kind: "dem-region",
+    logicalKey: `lidar-${SAVED_BLOCK.id}`,
+    format: "pmtiles",
+    path: join(FIXTURES, "sharpened-z16-flat.pmtiles"),
+    bbox: SAVED_BLOCK.coverage,
+    block: SAVED_BLOCK,
+  };
+
+  // Mutation: leave `savedBlocks` out of `sourcesFor`, or count only areas as
+  // saved in `finerOnline`, and the block on the phone is asked for again.
+  it("answers from a saved block with no request, Detail included", async () => {
+    savedClips.push(NSW_CLIP, BLOCK_CLIP, {
+      id: "outlines",
+      kind: "surveys-region",
+      logicalKey: SAVED_BLOCK.surveysPath,
+      path: join(FIXTURES, "nsw-5m-z15-katoomba.pmtiles"),
+      bbox: SAVED_BLOCK.coverage,
+    });
+    const asked = await withBlocks(notThere);
+    const dem = await sampleElevations([HERE], { allowNetwork: true });
+    expect(dem.sourceIds).toEqual([`lidar-${SAVED_BLOCK.id}`]);
+    expect(dem.heights[0]).toBeCloseTo(128.5, 1);
+    // The saved outlines are read (they hold no survey here: the block's fill).
+    expect(
+      await heightDetailAt(`lidar-${SAVED_BLOCK.id}`, HERE.lon, HERE.lat),
+    ).toBe("5 m NSW elevation model");
+    expect(asked).toEqual([]);
+  });
+
+  // Mutation: let the saved 5 m answer before an unsaved block, or wait for
+  // the block as long as for a tile with nothing behind it.
+  it("asks for an unsaved block, and after a short wait answers from the saved 5 m", async () => {
+    savedClips.push(NSW_CLIP);
+    const asked = await withBlocks(() => new Promise<Response>(() => {}));
+    // Read the saved clip first: unpacking it is not on the faked clock.
+    await sampleElevations([HERE]);
+    vi.useFakeTimers();
+    let done: Awaited<ReturnType<typeof sampleElevations>> | undefined;
+    void sampleElevations([HERE], { allowNetwork: true }).then(
+      (dem) => (done = dem),
+    );
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(asked[0]).toContain("/heights.pmtiles");
+    expect(done).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done?.sourceIds).toEqual(["nsw-5m"]);
+  });
+
+  // Mutation: leave `isReachableNow` out of `finerOnline`.
+  it("asks for nothing and waits for nothing offline", async () => {
     savedClips.push(NSW_CLIP);
     const asked = await withBlocks(notThere);
+    net.online = false;
     const dem = await sampleElevations([HERE], { allowNetwork: true });
     expect(dem.sourceIds).toEqual(["nsw-5m"]);
     expect(
       await slopeAt(HERE.lon, HERE.lat, { allowNetwork: true }),
     ).not.toBeNull();
     expect(asked).toEqual([]);
+    net.online = true;
+  });
+
+  // Mutation: let `sampleElevationsOffline`, the climb's read, see the blocks.
+  it("reads a climb's heights without the blocks", async () => {
+    savedClips.push(NSW_CLIP, BLOCK_CLIP);
+    const dem = await sampleElevationsOffline([HERE]);
+    expect(dem.sourceIds).toEqual(["nsw-5m"]);
   });
 
   // Mutation: read an archive over the network with no timeout.

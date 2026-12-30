@@ -1,7 +1,10 @@
-// Elevation from the DEM: the sharpened areas and regional clips saved on this
-// phone first, then the network.
+// Elevation from the DEM: the finest heights there are, whether they are saved
+// on this phone (sharpened areas, LiDAR blocks, regional clips) or on the
+// network. What is saved answers alone where nothing finer is online, and after
+// a short wait where the network stalls (`finestFirst`).
 //
-// Every "Save an offline map" run writes a `dem-region` MBTiles of a DEM
+// Every "Save an offline map" run cuts the public LiDAR blocks over its box, and
+// writes a `dem-region` MBTiles of a DEM
 // source's tiles at its `sampleZoom` (regionTileDownload.ts), filed under the
 // source's id; the nsw-5m clip also holds z8-14 for the hillshade
 // (`demClipMinZoom`), which this never reads. This reads them back, so a
@@ -32,7 +35,8 @@
 // our own CDN, the ~8 km block asked for.
 // Accepted deliberately (operator decision) in exchange for
 // elevation outside saved regions; the local hit is tried first and tiles are
-// cached, so a session in one area is one request.
+// cached, so a session in one area is one request. Saving a map also names each
+// block it cuts to our CDN (offline/sharpenedClips.ts `blockClipSpecs`).
 import * as SQLite from "expo-sqlite";
 import {
   areasInBox,
@@ -44,23 +48,23 @@ import {
   demTileKey,
   demTileUrl,
   forgetDemArchive,
-  isLidarBlock,
   heightDetail,
   readDemArchive,
   sampleDem,
   withLidarBlocks,
   xyzToTmsRow,
   type DemSamples,
+  worldwideSource,
   type DemSource,
   type DemTileAddress,
-  type DemTileReader,
   type SamplePosition,
 } from "@logjam/shared";
 
 import { config } from "../config";
+import { isReachableNow } from "../map/connectivity";
 import { fileSource } from "../map/snapLines";
 import { lidarBlocks } from "../map/lidarFeed";
-import type { MapArtifact } from "../map/sourceResolver";
+import { savedBlocks, type MapArtifact } from "../map/sourceResolver";
 import { decodeDemPng } from "./demPng";
 import { cacheTile, cachedTile, clearDemTileCache } from "./demTileCache";
 import { REGION_DIR } from "./localStores";
@@ -277,45 +281,103 @@ async function readTiles(
 const MAX_BLOCK_TILES = MAX_TILES_PER_FETCH_Z13 * 4;
 
 /**
- * The sources for these positions and how each is read: the saved sharpened
- * areas, and with the network the public LiDAR blocks there, ranked together
- * (`withLidarBlocks`). What is saved on the phone answers before any block: the
- * areas and regional clips are listed once more above them, read from disk
- * only. Not the worldwide tiles, which every finer source outranks.
+ * The sources for these positions, finest first whatever each is stored on:
+ * the saved sharpened areas, the LiDAR blocks saved with a map, and with
+ * `index` the published blocks there too, ranked together (`withLidarBlocks`),
+ * over the regional and worldwide heights. Each source is read from the phone
+ * first (`readTiles`). `blocks: false` leaves every block out.
  */
 async function sourcesFor(
   positions: readonly SamplePosition[],
-  allowNetwork: boolean,
-): Promise<{ sources: readonly DemSource[]; read: DemTileReader }> {
-  const savedOnly = new Set<DemSource>();
-  const read: DemTileReader = (source, wanted) =>
-    readTiles(source, wanted, allowNetwork && !savedOnly.has(source));
+  { index = false, blocks = true } = {},
+): Promise<readonly DemSource[]> {
   const areas = await savedSharpenedAreas();
-  const onDisk = demSourcesFor(areas);
-  if (!allowNetwork || positions.length === 0) return { sources: onDisk, read };
+  if (!blocks || positions.length === 0) return demSourcesFor(areas);
+  const byId = new Map(
+    [
+      ...(index ? lidarBlocks() : []),
+      // Last, so a saved block's own entry stands.
+      ...savedBlocks(await listArtifacts()),
+    ].map((block) => [block.id, block]),
+  );
   const lons = positions.map((p) => p.lon);
   const lats = positions.map((p) => p.lat);
-  const near = areasInBox(withLidarBlocks(areas, lidarBlocks()), {
+  const near = areasInBox(withLidarBlocks(areas, [...byId.values()]), {
     west: Math.min(...lons),
     south: Math.min(...lats),
     east: Math.max(...lons),
     north: Math.max(...lats),
   });
-  if (!near.some(isLidarBlock)) return { sources: onDisk, read };
-  for (const source of onDisk)
-    if (source.coverage) savedOnly.add({ ...source });
-  return {
-    sources: [
-      ...savedOnly,
-      ...blocksAtLineDetail(demSourcesFor(near), positions, MAX_BLOCK_TILES),
-    ],
-    read,
-  };
+  return blocksAtLineDetail(demSourcesFor(near), positions, MAX_BLOCK_TILES);
 }
 
 /**
- * The Detail row for a height `sourceId` gave at a point (`heightDetail`): what
- * the reader above ranked, so blocks only with the network.
+ * How long the network is given when the phone can already answer, more
+ * coarsely: a tap on a point, and a line. A stalled signal must not hold
+ * either for the 10 s a tile with nothing behind it gets.
+ */
+const POINT_WAIT_MS = 2_500;
+const LINE_WAIT_MS = 6_000;
+
+const within = (
+  [west, south, east, north]: readonly number[],
+  { lon, lat }: SamplePosition,
+) => lon >= west! && lon <= east! && lat >= south! && lat <= north!;
+
+/** Whether the index has a block at any position nothing saved covers there. */
+async function finerOnline(
+  positions: readonly SamplePosition[],
+): Promise<boolean> {
+  const blocks = lidarBlocks();
+  if (blocks.length === 0 || !(await isReachableNow())) return false;
+  const artifacts = await listArtifacts();
+  const saved = [
+    ...artifacts.flatMap((a) =>
+      a.kind === "dem-region" && a.block && a.bbox ? [a.bbox] : [],
+    ),
+    // An area a newer block supersedes (tier 2) does not hold the block off.
+    ...withLidarBlocks(await savedSharpenedAreas(), blocks).flatMap((a) =>
+      (a.tier ?? 0) === 0 ? [a.coverage] : [],
+    ),
+  ];
+  return positions.some(
+    (p) =>
+      blocks.some((b) => within(b.coverage, p)) &&
+      !saved.some((box) => within(box, p)),
+  );
+}
+
+/**
+ * The finest answer there is. `local` is what the phone holds: it stands when
+ * the network has nothing finer, and otherwise after a short wait for the
+ * network. With no local answer the network is simply asked.
+ */
+export async function finestFirst<T>(
+  positions: readonly SamplePosition[],
+  local: { value: T; sourceIds: readonly (string | null)[] } | null,
+  network: () => Promise<T>,
+): Promise<T> {
+  if (!local) return network();
+  const coarse = local.sourceIds.includes(worldwideSource().id);
+  if (!coarse && !(await finerOnline(positions))) return local.value;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<T>((resolve) => {
+    timer = setTimeout(
+      () => resolve(local.value),
+      positions.length > 1 ? LINE_WAIT_MS : POINT_WAIT_MS,
+    );
+  });
+  try {
+    return await Promise.race([network().catch(() => local.value), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The Detail row for a height `sourceId` gave at a point (`heightDetail`). A
+ * block's survey outlines are read from the copy saved with a map, else, with
+ * `allowNetwork`, from the CDN.
  */
 export async function heightDetailAt(
   sourceId: string,
@@ -323,11 +385,28 @@ export async function heightDetailAt(
   lat: number,
   { allowNetwork = false }: { allowNetwork?: boolean } = {},
 ): Promise<string | null> {
-  const areas = await savedSharpenedAreas();
+  const artifacts = await listArtifacts();
+  const outlines = artifacts.filter(
+    (a) =>
+      a.kind === "surveys-region" &&
+      a.bbox &&
+      within(a.bbox, { lon, lat, distanceM: 0 }),
+  );
   return heightDetail(
     sourceId,
-    allowNetwork ? [...areas, ...lidarBlocks()] : areas,
-    (path) => `${config.topoCdnBaseUrl}/${path}`,
+    [
+      ...(await savedSharpenedAreas()),
+      ...(allowNetwork ? lidarBlocks() : []),
+      ...savedBlocks(artifacts),
+    ],
+    (path) => {
+      // A rebuild renames the file; any saved copy covers the same blocks.
+      const saved = outlines.find((a) => a.logicalKey === path) ?? outlines[0];
+      if (saved) return fileSource(saved.path);
+      // Thrown, so `heightDetail` leaves the row out.
+      if (!allowNetwork) throw new Error("not saved");
+      return `${config.topoCdnBaseUrl}/${path}`;
+    },
     [lon, lat],
   );
 }
@@ -339,12 +418,25 @@ export async function heightDetailAt(
  */
 export async function sampleElevations(
   positions: readonly SamplePosition[],
-  { allowNetwork = false }: { allowNetwork?: boolean } = {},
+  {
+    allowNetwork = false,
+    blocks = true,
+  }: { allowNetwork?: boolean; blocks?: boolean } = {},
 ): Promise<DemSamples> {
-  // The account's sharpened areas first: a saved clip of one answers before
-  // the statewide clip (ADR 0040).
-  const { sources, read } = await sourcesFor(positions, allowNetwork);
-  return sampleDem(positions, read, sources);
+  const read = async (network: boolean) =>
+    sampleDem(
+      positions,
+      (source, wanted) => readTiles(source, wanted, network),
+      await sourcesFor(positions, { index: network, blocks }),
+    );
+  const local = await read(false);
+  if (!allowNetwork) return local;
+  const complete = local.heights.every((height) => height != null);
+  return finestFirst(
+    positions,
+    complete ? { value: local, sourceIds: local.sourceIds } : null,
+    () => read(true),
+  );
 }
 
 /**
@@ -362,18 +454,33 @@ export async function slopeAt(
   lat: number,
   { allowNetwork = false }: { allowNetwork?: boolean } = {},
 ): Promise<number | null> {
-  const { sources, read } = await sourcesFor(
-    [{ lon, lat, distanceM: 0 }],
-    allowNetwork,
+  const positions = [{ lon, lat, distanceM: 0 }];
+  const read = async (network: boolean) =>
+    demSlopeAt(
+      lon,
+      lat,
+      (source, wanted) => readTiles(source, wanted, network),
+      await sourcesFor(positions, { index: network }),
+    );
+  const local = await read(false);
+  if (!allowNetwork) return local;
+  return finestFirst(
+    positions,
+    local == null ? null : { value: local, sourceIds: [] },
+    () => read(true),
   );
-  return demSlopeAt(lon, lat, read, sources);
 }
 
-/** Saved regions only — the guaranteed-no-network read. */
+/**
+ * Saved regions only — the guaranteed-no-network read, and what a track's
+ * climb is read from at the finish. Without the LiDAR blocks: finer heights
+ * sum a noisy GPS line beside cliffs to a climb up to a quarter larger than
+ * the 5 m gives, so climbs stay on the 5 m (tracks/trackClimb.ts).
+ */
 export async function sampleElevationsOffline(
   positions: readonly SamplePosition[],
 ): Promise<DemSamples> {
-  return sampleElevations(positions);
+  return sampleElevations(positions, { blocks: false });
 }
 
 /** Dropped on wipe/sign-out: the cache holds terrain around the user's area. */

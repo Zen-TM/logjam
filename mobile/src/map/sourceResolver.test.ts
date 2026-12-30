@@ -2199,6 +2199,37 @@ describe("routes saved areas offline", () => {
   const ok = (sources: ReturnType<typeof resolveMapSource>) =>
     sources.flatMap((s) => (s.status === "ok" ? [s] : []));
 
+  // Mutation: rank only the account's kept areas offline, and a saved LiDAR
+  // block, which no list holds (a guest has none), is not drawn.
+  it("draws a saved LiDAR block's clip from the entry it carries", () => {
+    const block = {
+      ...kept,
+      id: "b-1-2-0a0a0a0a",
+      tier: 1 as const,
+      captured: null,
+      surveysPath: "s",
+      paths: { heights: "h", slope: "s", contours: null },
+    };
+    const routed = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "slope", region: NSW_REGION },
+        offline(
+          [
+            clip("s", "slope-region", "nsw-5m-slope"),
+            {
+              ...clip("b", "slope-region", `lidar-${block.id}`, areaBounds),
+              block,
+            },
+          ],
+          [],
+        ),
+      ),
+    );
+    expect(routed.flatMap((s) => s.tileJson?.tiles ?? [])).toContain(
+      "pmtiles://file:///maps/b.pmtiles",
+    );
+  });
+
   // Red if offline routing reads the list's fixed addresses, or the
   // statewide clip still draws past z15 under the area.
   it("reads the area's saved clip inside it and the statewide clip around it", () => {

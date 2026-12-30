@@ -2,6 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { MapArtifact } from "../map/sourceResolver";
 
+vi.mock("../config", () => ({
+  config: { topoCdnBaseUrl: "https://cdn.test" },
+}));
+const lidar = vi.hoisted(() => ({ state: "ready" }));
+vi.mock("../map/lidarFeed", () => ({
+  heldLidarBlocks: () => [],
+  lidarIndexState: () => lidar.state,
+  refreshLidarBlocks: async () => [],
+}));
 vi.mock("expo-crypto", () => ({ randomUUID: () => "id" }));
 vi.mock("@react-native-community/netinfo", () => ({
   default: { fetch: vi.fn() },
@@ -37,6 +46,44 @@ const member = (extra: Partial<MapArtifact> & { id: string }): MapArtifact => ({
   groupId: "run-1",
   groupLabel: "Claustral",
   ...extra,
+});
+
+// Mutation: leave the blocks out of an update, or add them to a card with
+// nothing of its own to update.
+it("cuts the LiDAR blocks over an updated area", () => {
+  const block = {
+    id: "b-3758-2455-0a0a0a0a",
+    zmax: 17 as const,
+    tiles15: [30064, 19640, 30071, 19647] as const,
+    coverage: BOX,
+    contours: false,
+    credit: "Made-up credit",
+    createdAt: "2026-10-01T00:00:00Z",
+    captured: null,
+    tier: 1 as const,
+    surveysPath: "v1/surveys-0a.pmtiles",
+    paths: { heights: "h", slope: "s", contours: null },
+  };
+  // The z15 tiles are Katoomba's; so is this card's box.
+  const here = member({
+    id: "a",
+    bbox: [150.3, -33.71, 150.31, -33.7],
+  });
+  const specs = regionUpdateSpecs(
+    [here],
+    "Claustral",
+    false,
+    () => "id",
+    false,
+    [block],
+  );
+  expect(specs!.map((s) => s.basemapId)).toEqual([
+    "six-topo",
+    `lidar-${block.id}`,
+    `lidar-${block.id}`,
+    block.surveysPath,
+  ]);
+  expect(specs!.every((s) => "update" in s && s.update)).toBe(true);
 });
 
 describe("regionUpdateSpecs", () => {

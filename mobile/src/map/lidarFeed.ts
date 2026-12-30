@@ -1,7 +1,9 @@
-// The public LiDAR blocks Logjam GPS draws and reads while online, from the one
-// public index (`parseLidarIndex`, shared/src/lidarBlocks.ts). Kept in memory
-// only: nothing of a block is drawn offline or saved. Foreground only (ADR
-// 0013): the callers are the map (useLidarBlocks.ts) and a height lookup.
+// The public LiDAR blocks Logjam GPS draws and reads while online, and cuts
+// from when a map is saved, listed by the one public index (`parseLidarIndex`,
+// shared/src/lidarBlocks.ts). The list is kept in memory only: a saved clip
+// carries its own block (`MapArtifact.block`). Foreground only (ADR 0013):
+// the callers are the map and the save screen (useLidarBlocks.ts), an update
+// of a saved map and a height lookup.
 //
 // PRIVACY: the request carries no headers and no query, only the public file's
 // path, so every phone sends the same thing. A failure is a state, never a log
@@ -28,9 +30,19 @@ const NONE: readonly LidarBlock[] = [];
 let held: readonly LidarBlock[] = NONE;
 let heldBuilt: string | null = null;
 let nextAt = 0;
+let lastRead: "none" | "ok" | "failed" = "none";
 let running: Promise<readonly LidarBlock[]> | null = null;
 
 export const heldLidarBlocks = (): readonly LidarBlock[] => held;
+
+/**
+ * Whether a save knows which blocks there are: an index held, or an answer
+ * that none is published. `failed` is neither, and a save says so.
+ */
+export function lidarIndexState(): "loading" | "ready" | "failed" {
+  if (heldBuilt !== null || lastRead === "ok") return "ready";
+  return lastRead === "failed" ? "failed" : "loading";
+}
 
 /** The blocks after any read that is due. A failed or unreadable read keeps the
  *  last good ones. `retry` asks at once where nothing is held (the map opening,
@@ -64,12 +76,15 @@ async function read(): Promise<readonly LidarBlock[]> {
     );
     nextAt = Date.now() + REFRESH_MS;
     const index = response.ok ? parseLidarIndex(await response.json()) : null;
+    // 403 and 404 are the CDN saying there is no index: nothing to save.
+    lastRead = index || [403, 404].includes(response.status) ? "ok" : "failed";
     // The same build keeps the same list, so nothing is recut.
     if (index && index.built !== heldBuilt) {
       held = lidarBlockAreas(index);
       heldBuilt = index.built;
     }
   } catch {
+    lastRead = "failed";
     if (nextAt <= Date.now()) nextAt = Date.now() + RETRY_MS;
   } finally {
     clearTimeout(timer);
@@ -115,5 +130,6 @@ export const resetLidarFeed = (): void => {
   held = NONE;
   heldBuilt = null;
   nextAt = 0;
+  lastRead = "none";
   running = null;
 };

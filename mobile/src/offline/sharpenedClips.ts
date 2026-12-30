@@ -11,6 +11,8 @@ import {
   SHARPENED_ARCHIVE_URL,
   SHARPENED_SOURCE_PREFIX,
   TERRAIN_ARCHIVE_LAYERS,
+  isLidarBlock,
+  type LidarBlock,
   type RegionBbox,
   type SharpenedOverlay,
   type TerrainArchiveLayer,
@@ -28,6 +30,8 @@ export type AreaClip = {
   zmax: 16 | 17;
   /** The z15 tiles saved, inclusive: whole z14 tiles, inside `tiles15`. */
   tiles: TileRect;
+  /** Set for a public LiDAR block: kept on the saved file's row. */
+  block?: LidarBlock;
 };
 
 /**
@@ -60,6 +64,70 @@ const LABEL: Record<TerrainArchiveLayer, string> = {
   slope: t`Sharpened slope`,
   contours: t`Sharpened contours`,
 };
+const BLOCK_LABEL: Record<TerrainArchiveLayer, string> = {
+  heights: t`LiDAR heights`,
+  slope: t`LiDAR slope`,
+  contours: t`LiDAR contours`,
+};
+
+/** A block without the URLs `blockOverlays` gave it: what a saved file keeps. */
+function publicBlock({
+  heightsUrl: _h,
+  slopeUrl: _s,
+  contoursUrl: _c,
+  ...block
+}: LidarBlock & Partial<SharpenedOverlay>): LidarBlock {
+  return block;
+}
+
+/**
+ * Public LiDAR blocks as `areaClipSpecs` and `areaClipBytes` take areas: their
+ * archives are public files on the CDN, so the URLs need no account and do not
+ * expire.
+ */
+export function blockOverlays(
+  blocks: readonly LidarBlock[],
+  cdnBaseUrl: string,
+): (LidarBlock & SharpenedOverlay)[] {
+  return blocks.map((block) => ({
+    ...block,
+    heightsUrl: `${cdnBaseUrl}/${block.paths.heights}`,
+    slopeUrl: `${cdnBaseUrl}/${block.paths.slope}`,
+    contoursUrl: block.paths.contours
+      ? `${cdnBaseUrl}/${block.paths.contours}`
+      : null,
+  }));
+}
+
+/**
+ * What a save takes of the public LiDAR blocks `run.bbox` reaches: each one's
+ * heights, slope and contours, cut as an area's are, and the survey outlines
+ * there, which the Detail row reads offline. None where no block reaches.
+ */
+export function blockClipSpecs(
+  run: Pick<
+    RegionClipSpec,
+    "bbox" | "groupId" | "groupLabel" | "allowCellular"
+  >,
+  blocks: readonly LidarBlock[],
+  newId: () => string,
+  cdnBaseUrl: string,
+): ({ taskKind: "clip" } & RegionClipSpec)[] {
+  const specs = areaClipSpecs(run, blockOverlays(blocks, cdnBaseUrl), newId);
+  const surveys = specs[0]?.area?.block?.surveysPath;
+  if (!surveys) return [];
+  return [
+    ...specs,
+    {
+      taskKind: "clip",
+      id: newId(),
+      basemapId: surveys,
+      label: t`LiDAR survey outlines`,
+      ...run,
+      surveysPath: surveys,
+    },
+  ];
+}
 
 /** The clips of every area `bbox` reaches; none for an area it misses. */
 export function areaClipSpecs(
@@ -73,6 +141,7 @@ export function areaClipSpecs(
   return areas.flatMap((area) => {
     const tiles = areaRangeIn(area, run.bbox);
     if (!tiles) return [];
+    const block = isLidarBlock(area) ? publicBlock(area) : undefined;
     return TERRAIN_ARCHIVE_LAYERS.flatMap((layer) => {
       const url = area[SHARPENED_ARCHIVE_URL[layer]];
       if (!url) return [];
@@ -81,9 +150,16 @@ export function areaClipSpecs(
           taskKind: "clip" as const,
           id: newId(),
           basemapId: `${SHARPENED_SOURCE_PREFIX}${area.id}`,
-          label: LABEL[layer],
+          label: (block ? BLOCK_LABEL : LABEL)[layer],
           ...run,
-          area: { id: area.id, layer, url, zmax: area.zmax, tiles },
+          area: {
+            id: area.id,
+            layer,
+            url,
+            zmax: area.zmax,
+            tiles,
+            ...(block && { block }),
+          },
         },
       ];
     });

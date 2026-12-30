@@ -226,6 +226,29 @@ describe("supersededBy", () => {
     expect(supersededBy(fresh, all).map((a) => a.id)).toEqual(["old"]);
   });
 
+  // Mutation: key on the whole logicalKey, and an update after a rebuild keeps
+  // the old rev of a block and the old outlines beside the new.
+  it("takes the place of an older rev of the same LiDAR block", () => {
+    const clip = (id: string, logicalKey: string, kind: MapArtifact["kind"]) =>
+      saved(id, { logicalKey, kind });
+    const all = [
+      clip("old", "lidar-b-1-2-aaaaaaaa", "dem-region"),
+      clip("next-block", "lidar-b-1-3-aaaaaaaa", "dem-region"),
+      clip("old-outlines", "v1/surveys-aa.pmtiles", "surveys-region"),
+    ];
+    expect(
+      supersededBy(clip("new", "lidar-b-1-2-bbbbbbbb", "dem-region"), all).map(
+        (a) => a.id,
+      ),
+    ).toEqual(["old"]);
+    expect(
+      supersededBy(
+        clip("new", "v1/surveys-bb.pmtiles", "surveys-region"),
+        all,
+      ).map((a) => a.id),
+    ).toEqual(["old-outlines"]);
+  });
+
   // Mutation: drop the `archivePath` test, and updating the vector clip of one
   // region in a card deletes the clip of the other region it holds.
   it("names the vector clip of the same archive, not the card's other vector clip", () => {

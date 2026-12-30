@@ -215,6 +215,18 @@ describe("storing a climb on a finished track", () => {
     expect(reclimbStandaloneMediaLocal).not.toHaveBeenCalled();
   });
 
+  // Mutation: drop the block rule in `storeTrackClimb`, and opening a track's
+  // sheet online replaces its 5 m climb with the blocks', up to a quarter more.
+  it("keeps a 5 m climb over one summed from the LiDAR blocks", async () => {
+    const blocks = ["lidar-b-1-2-0a0a0a0a"];
+    rows = [track({ elevationSource: "nsw-5m" })];
+    expect(await storeTrackClimb("track-1", climb("lidar"), blocks)).toBe(
+      false,
+    );
+    rows = [track({ elevationSource: "gps" })];
+    expect(await storeTrackClimb("track-1", climb("lidar"), blocks)).toBe(true);
+  });
+
   it("leaves a live recording's figures to the recorder", async () => {
     rows = [track({ state: "recording" })];
     expect(await storeTrackClimb("track-1", climb("nsw-5m"))).toBe(false);

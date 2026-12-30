@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   blocksInWindow,
   lidarBlocks,
+  lidarIndexState,
   lidarWindow,
   refreshLidarBlocks,
   resetLidarFeed,
@@ -46,6 +47,21 @@ describe("the LiDAR block feed", () => {
     expect(Object.keys(serve.mock.calls[0]![1])).toEqual(["signal"]);
     expect(await refreshLidarBlocks({ retry: true })).toBe(first);
     expect(serve).toHaveBeenCalledTimes(1);
+  });
+
+  // Mutation: count an index that could not be read as none published, and a
+  // save goes ahead with 5 m heights without a word.
+  it("tells no index published from one that could not be read", async () => {
+    expect(lidarIndexState()).toBe("loading");
+    serve.mockRejectedValueOnce(new Error("offline"));
+    await refreshLidarBlocks();
+    expect(lidarIndexState()).toBe("failed");
+    serve.mockResolvedValueOnce(new Response("", { status: 503 }));
+    await refreshLidarBlocks({ retry: true });
+    expect(lidarIndexState()).toBe("failed");
+    serve.mockResolvedValueOnce(new Response("", { status: 404 }));
+    await refreshLidarBlocks({ retry: true });
+    expect(lidarIndexState()).toBe("ready");
   });
 
   // Mutation: replace the held list with nothing on a bad or missing file, or
