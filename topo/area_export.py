@@ -1321,12 +1321,10 @@ def render_area(
     epsg = epsg or mga_epsg((bbox[0] + bbox[2]) / 2)
     # The grid's rectangle reaches past the box at its corners, where the
     # blocks are read too; only those in the box choose the cell.
-    around = grid_extent(bbox, epsg)[1]
-    blocks = [
-        (a, arch)
-        for a, arch in areas
-        if a.public and intersect(around, tiles15_bounds(a))
-    ]
+    blocks = [(a, arch) for a, arch in areas if a.public]
+    if blocks:
+        around = grid_extent(bbox, epsg)[1]
+        blocks = [b for b in blocks if intersect(around, tiles15_bounds(b[0]))]
     deepest = [a.zmax for a, _ in blocks if intersect(bbox, tiles15_bounds(a))]
     zoom, cell = export_zoom(max([top_zoom, *deepest]), bbox)
     statewide = make_layers(
