@@ -185,7 +185,9 @@ class TestLidarBlocksInAnExport(unittest.TestCase):
     # or before, and an area the clients rank under a newer block draws over it
     # (or one they rank over it, under).
     def test_the_blocks_go_where_the_api_ranked_them(self):
-        area = lambda i: mock.Mock(id=i, keys={})
+        def area(i):
+            return mock.Mock(id=i, keys={})
+
         for ids, order in (
             (["a", "lidar", "old"], ["a", "block", "old"]),
             (["a"], ["a", "block"]),
