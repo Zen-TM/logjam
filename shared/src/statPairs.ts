@@ -71,15 +71,20 @@ export function pairedStatLayout<T extends { label: string; span?: boolean }>(
 }
 
 /**
- * Whether a two-column grid's last stat is alone in its row (an odd count of
- * single cells since the last full-width one), so the grid gives it the whole
- * row rather than leaving half of it empty. Both clients' `StatGrid` ask this
- * of every grid. Guard: statPairs.test.ts ("lastStatIsAlone").
+ * Whether each stat of a two-column grid takes the whole row: it asks to, or
+ * it would sit alone in its row (the last one, or one before a full-width
+ * one), leaving half of it empty. Both clients' `StatGrid` ask this of every
+ * grid. Guard: statPairs.test.ts ("wideStats").
  */
-export function lastStatIsAlone(
+export function wideStats(
   stats: readonly ({ span?: boolean } & Record<string, unknown>)[],
-): boolean {
+): boolean[] {
   let column = 0;
-  for (const stat of stats) column = stat.span ? 0 : (column + 1) % 2;
-  return column === 1;
+  return stats.map((stat, index) => {
+    column = stat.span ? 0 : (column + 1) % 2;
+    const next = stats[index + 1];
+    return (
+      Boolean(stat.span) || (column === 1 && (!next || Boolean(next.span)))
+    );
+  });
 }

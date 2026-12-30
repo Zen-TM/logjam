@@ -11,6 +11,7 @@ import {
   type CarrierId,
   type MapPointCoord,
   type MapPointVerbId,
+  type SharpenedArea,
   t,
   type WeatherPointSource,
 } from "@logjam/shared";
@@ -27,7 +28,7 @@ import {
   type Stat,
 } from "../../ui";
 import { PointAnchor } from "./PointAnchor";
-import { useTerrainPointFacts } from "./terrainPointFacts";
+import { useHeightDetail, useTerrainPointFacts } from "./terrainPointFacts";
 import { useKeepPointClear } from "./useKeepPointClear";
 import { useFactStat } from "./useFactStat";
 import { useWeatherPoint } from "./weatherPoint";
@@ -50,6 +51,7 @@ export default function MapPointPopover({
   map,
   point,
   from,
+  terrainAreas,
   coverageCarrier,
   weatherPoint,
   startAt,
@@ -62,6 +64,9 @@ export default function MapPointPopover({
   point: MapPointCoord;
   /** The viewer's fix if the browser already has one, else null. */
   from: MapPointCoord | null;
+  /** What the map's terrain is routed to: the user's sharpened areas and the
+   *  public LiDAR blocks, for the height's Detail row. */
+  terrainAreas?: readonly SharpenedArea[];
   /** The user's carrier pick, or null before one is picked; it counts where
    *  the region holding the point lists it. */
   coverageCarrier: CarrierId | null;
@@ -90,6 +95,11 @@ export default function MapPointPopover({
     point.latitude,
   );
   const metres = reading?.elevationM ?? null;
+  const detail = useHeightDetail(
+    point,
+    metres == null ? null : (reading?.demSourceIds[0] ?? null),
+    terrainAreas,
+  );
   const { reading: weatherMap, pending: weatherMapPending } = useWeatherPoint(
     weatherPoint,
     point,
@@ -134,6 +144,8 @@ export default function MapPointPopover({
           ? { state: "checking" }
           : { state: "unavailable" },
     from,
+    detail: detail.value,
+    detailPending: loading || detail.pending,
     slopeDegrees: reading?.slopeDegrees ?? null,
     // The panel is drawn before these arrive: their rows hold their place so
     // it does not grow under the pointer (Popover also keeps its side).

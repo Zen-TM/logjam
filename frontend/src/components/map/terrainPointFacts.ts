@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import {
+  heightDetail,
   terrainPointFacts,
   terrainPointZoom,
   type CarrierId,
   type MapPointCoord,
+  type SharpenedArea,
   type TerrainPointFacts,
 } from "@logjam/shared";
 
+const NO_AREAS: readonly SharpenedArea[] = [];
 const NONE: TerrainPointFacts = { land: null, fire: null, coverage: null };
 
 /**
@@ -51,4 +54,40 @@ export function useTerrainPointFacts(
     };
   }, [latitude, longitude, storedCarrier, key]);
   return read.key === key ? read.facts : NONE;
+}
+
+/**
+ * The Detail row under the height (`heightDetail` in `shared/`), for the
+ * source that answered it; null `sourceId` while there is none.
+ */
+export function useHeightDetail(
+  point: MapPointCoord,
+  sourceId: string | null,
+  areas: readonly SharpenedArea[] = NO_AREAS,
+): { value: string | null; pending: boolean } {
+  const { latitude, longitude } = point;
+  const key = `${latitude},${longitude},${sourceId}`;
+  const [read, setRead] = useState<{ key: string; value: string | null }>();
+  useEffect(() => {
+    if (!sourceId) return;
+    let live = true;
+    void heightDetail(
+      sourceId,
+      areas,
+      (path) => `${window.location.origin}/${path}`,
+      [longitude, latitude],
+    )
+      .catch(() => null)
+      .then((value) => {
+        if (live) setRead({ key, value });
+      });
+    return () => {
+      live = false;
+    };
+  }, [latitude, longitude, sourceId, areas, key]);
+  const settled = read?.key === key;
+  return {
+    value: settled ? read.value : null,
+    pending: sourceId !== null && !settled,
+  };
 }

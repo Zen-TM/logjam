@@ -4061,6 +4061,7 @@ function Map({
       />
       {asked && drawableMap && (
         <MapPointPopover
+          terrainAreas={terrainAreas}
           key={`${asked.point.latitude},${asked.point.longitude},${asked.startAt ?? ""}`}
           map={drawableMap}
           point={asked.point}
