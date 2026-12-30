@@ -31,12 +31,16 @@ import {
   type ExportBundling,
   type TopoExportJobView,
   type TopoLayerKey,
+  isLidarBlock,
+  LIDAR_SOURCE_MARKER,
+  withLidarBlocks,
 } from "@logjam/shared";
 import { getEnv } from "../lib/env";
 import { getParam } from "../lib/getParam";
 import { createAndLaunchTopoExport } from "../lib/topoExportLauncher";
 import { assertHasEgressQuota } from "../lib/egressQuota";
 import { resolveUser as getUser } from "../lib/resolveUser";
+import { lidarBlocks } from "../services/elevation";
 import { visibleSharpenedAreas } from "../services/sharpenedAreas";
 
 // An export of an area: the terrain of the box's region over it (topo/area_export.py).
@@ -135,14 +139,24 @@ router.post(
     }
     // The sharpened areas in the box this user may read (ADR 0040), in the
     // router's order: the worker reads only these, so a stranger's area never
-    // reaches a file. Decided now, at submit.
+    // reaches a file. Decided now, at submit. The public LiDAR blocks are
+    // ranked among them and stored as one marker, so the row names no tile.
     const areas = areasInBox(
-      await visibleSharpenedAreas(user.id),
+      withLidarBlocks(
+        await visibleSharpenedAreas(user.id),
+        await lidarBlocks(),
+      ),
       area.data.bbox,
     );
     const exportJobId = await createAndLaunchTopoExport({
       userId: user.id,
-      sourceJobIds: areas.map((each) => each.id),
+      sourceJobIds: [
+        ...new Set(
+          areas.map((each) =>
+            isLidarBlock(each) ? LIDAR_SOURCE_MARKER : each.id,
+          ),
+        ),
+      ],
       layers: area.data.layers,
       format: area.data.format,
       // A GeoTIFF is a file per layer; a GeoPackage or MBTiles holds them all.

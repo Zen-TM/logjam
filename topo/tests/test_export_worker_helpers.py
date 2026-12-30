@@ -37,6 +37,19 @@ from export_worker import GENERIC_FAILURE, failure_sentence  # noqa: E402
 from renderers.context import ExportTooLarge, RenderError  # noqa: E402
 
 
+# An area export reads the block index from S3; no test here may reach AWS,
+# whatever credentials the machine holds.
+_NO_AWS = mock.patch.object(export_worker, "s3")
+
+
+def setUpModule():
+    _NO_AWS.start()
+
+
+def tearDownModule():
+    _NO_AWS.stop()
+
+
 class TestFailureSentence(unittest.TestCase):
     def test_a_render_failure_shows_none_of_its_stderr(self):
         error = RenderError(
@@ -142,6 +155,56 @@ class TestSharpenedAreasInTheApisOrder(unittest.TestCase):
         conn.cursor.return_value.__enter__.return_value = cursor
         areas = export_worker.get_sharpened_areas(conn, ["a", "c", "b", "gone"])
         self.assertEqual([a.id for a in areas], ["a", "b"])
+
+
+class TestLidarBlocksInAnExport(unittest.TestCase):
+    ROW = {
+        "bbox": {"west": 150.3, "south": -33.71, "east": 150.31, "north": -33.7},
+        "layers": ["heights"],
+        "format": "geotiff",
+        "vector_style_snapshot": {},
+    }
+
+    # Mutation: let the read's error through, or log its text (which names the
+    # key), and an export fails, or the log says more than the error's kind.
+    def test_no_index_means_no_blocks(self):
+        with (
+            mock.patch.object(export_worker, "s3") as s3,
+            self.assertLogs("export_worker", "WARNING") as logs,
+        ):
+            s3.get_object.side_effect = RuntimeError("150.3,-33.7")
+            self.assertEqual(export_worker.get_lidar_blocks(), [])
+            s3.get_object.side_effect = None
+            s3.get_object.return_value = {
+                "Body": mock.Mock(read=mock.Mock(return_value=b'{"v": 2}'))
+            }
+            self.assertEqual(export_worker.get_lidar_blocks(), [])
+        self.assertNotIn("150.3", " ".join(logs.output))
+
+    # Mutation: append the blocks after every area whatever the marker says,
+    # or before, and an area the clients rank under a newer block draws over it
+    # (or one they rank over it, under).
+    def test_the_blocks_go_where_the_api_ranked_them(self):
+        area = lambda i: mock.Mock(id=i, keys={})
+        for ids, order in (
+            (["a", "lidar", "old"], ["a", "block", "old"]),
+            (["a"], ["a", "block"]),
+        ):
+            with (
+                mock.patch.object(
+                    export_worker,
+                    "get_sharpened_areas",
+                    lambda _conn, wanted: [area(i) for i in wanted],
+                ),
+                mock.patch.object(
+                    export_worker, "get_lidar_blocks", return_value=[area("block")]
+                ),
+                mock.patch.object(export_worker, "render_area") as render,
+            ):
+                export_worker.render_area_export(
+                    mock.Mock(), {**self.ROW, "source_job_ids": ids}, Path("/work")
+                )
+            self.assertEqual([a.id for a, _ in render.call_args.args[6]], order, ids)
 
 
 class TestAreaExportGrid(unittest.TestCase):

@@ -13,6 +13,11 @@ import type { LidarBlock, RoutedTerrain } from "./sharpen.js";
 const LIDAR_DIR = "master/lidar/v1";
 export const LIDAR_INDEX_PATH = `${LIDAR_DIR}/index.json`;
 
+/** Stands for the blocks in an area export's `sourceJobIds`: the user's areas
+ *  listed before it rank above them, the rest below (topo/export_worker.py,
+ *  which reads the blocks itself; `test_area_export.py` `SyncWithShared`). */
+export const LIDAR_SOURCE_MARKER = "lidar";
+
 export type LidarIndexEntry = {
   x: number;
   y: number;
