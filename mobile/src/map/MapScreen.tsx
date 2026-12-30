@@ -228,6 +228,7 @@ import {
   povCameraCenter,
   povStopDurationMs,
   publishHeading,
+  startHeadingClock,
   resolveTrueHeading,
   shortestAngleDelta,
   stepHeadingFilter,
@@ -1530,7 +1531,7 @@ export function MapScreen({
   // display comes out of a fixed-rate ticker; both live in refs because both
   // run outside React's render cycle.
   const headingFilter = useRef(createHeadingFilter());
-  const headingTicker = useRef<ReturnType<typeof setInterval> | null>(null);
+  const headingTicker = useRef<(() => void) | null>(null);
   /** The double-tap-to-zoom ramp (see `zoomRampValue`) — a short-lived
    *  requestAnimationFrame loop, one-shot per double tap. A FRAME loop rather
    *  than an interval because the ramp jumps the camera per frame instead of
@@ -3935,8 +3936,7 @@ export function MapScreen({
    * the same frame so the two agree.
    */
   const stopHeadingTicker = useCallback(() => {
-    if (headingTicker.current == null) return;
-    clearInterval(headingTicker.current);
+    headingTicker.current?.();
     headingTicker.current = null;
   }, []);
   const tickHeading = useCallback(() => {
@@ -3991,7 +3991,7 @@ export function MapScreen({
     // now, not a tick from now.
     tickHeading();
     if (headingSettled(headingFilter.current)) return;
-    headingTicker.current = setInterval(tickHeading, HEADING_TICK_MS);
+    headingTicker.current = startHeadingClock(tickHeading);
   }, [tickHeading]);
 
   /**

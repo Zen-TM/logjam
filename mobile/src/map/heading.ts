@@ -93,6 +93,43 @@ import { metersPerPixel, t } from "@logjam/shared";
 export const HEADING_TICK_MS = 32;
 
 /**
+ * The least the JS thread is left alone between one tick's render and the next.
+ * Expo hands an async result (every expo-sqlite call) to the JS message queue,
+ * where it waits behind all of React Native's queued work. A compass tick that
+ * takes longer to draw than HEADING_TICK_MS, on a `setInterval`, leaves no
+ * gap: on a slow phone the reads never came back.
+ */
+export const HEADING_MIN_IDLE_MS = 16;
+
+/**
+ * Run `tick` about every HEADING_TICK_MS until the returned stop is called,
+ * each wait counted from after the render `tick` asked for.
+ */
+export function startHeadingClock(tick: () => void): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout>;
+  const run = () => {
+    const started = Date.now();
+    tick();
+    // React renders a published heading in a microtask queued during `tick`,
+    // so this one runs after it (heading.test.ts).
+    queueMicrotask(() => {
+      if (stopped) return;
+      const spent = Date.now() - started;
+      timer = setTimeout(
+        run,
+        Math.max(HEADING_MIN_IDLE_MS, HEADING_TICK_MS - spent),
+      );
+    });
+  };
+  timer = setTimeout(run, HEADING_TICK_MS);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
+/**
  * How often `DeviceMotion` is asked to DISPATCH, in ms. It is not the rate the
  * orientation actually changes at, and the difference matters.
  *
