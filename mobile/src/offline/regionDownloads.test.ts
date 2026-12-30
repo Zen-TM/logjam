@@ -137,6 +137,7 @@ const {
   planExtract,
   planRegionForBasemaps,
 } = await import("@logjam/shared");
+const { tileRectCovering } = await import("../map/terrainRoutes");
 const { regionClipSpecs } = await import("./regionTilePlanning");
 const {
   deleteDownloadedArtifact,
@@ -706,6 +707,53 @@ describe("runRegionClip", () => {
       status: "cancelled",
     });
     expect(disk.size).toBe(0);
+  });
+});
+
+describe("a public LiDAR block's clips", () => {
+  const block = { id: "b-1-2-0a0a0a0a", tier: 1 };
+
+  // Mutation: leave the block off the artifact, file the outlines as a
+  // basemap, or tell a removed block's file as an expired area link.
+  it("files the block with its clip, and the outlines under their path", async () => {
+    const area = {
+      id: block.id,
+      // Contours: z14, which the fixture archive holds.
+      layer: "contours",
+      url: `${CDN}/a/contours.pmtiles`,
+      zmax: 16,
+      tiles: tileRectCovering(15, [
+        BBOX.west,
+        BBOX.south,
+        BBOX.east,
+        BBOX.north,
+      ]),
+      block,
+    };
+    await settled(run({ area, vectorPath: undefined }));
+    expect(insertArtifact.mock.calls[0]![0]).toMatchObject({
+      kind: "contours-region",
+      logicalKey: `lidar-${block.id}`,
+      block,
+    });
+    insertArtifact.mockClear();
+    disk.clear();
+    await settled(
+      run({ vectorPath: undefined, surveysPath: "a/surveys.pmtiles" }),
+    );
+    expect(insertArtifact.mock.calls[0]![0]).toMatchObject({
+      kind: "surveys-region",
+      logicalKey: "a/surveys.pmtiles",
+      block: null,
+    });
+    disk.clear();
+    cdn.calls = [];
+    cdn.failFrom = 0;
+    cdn.status = 404;
+    expect(await settled(run({ area, vectorPath: undefined }))).toEqual({
+      status: "failed",
+      code: "source-unavailable",
+    });
   });
 });
 

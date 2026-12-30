@@ -67,8 +67,9 @@ Proposal: #359.
   chart still shows the jump. `upgradeTrackClimbs` in
   `mobile/src/tracks/trackClimb.ts` asks again on the first sync cycle after
   the finish, and after that only when the ids or `coverage` of the
-  sources it reads change: `DEM_SOURCES` and the account's kept sharpened
-  areas (updated 2026-10-24); nothing polls. It reads saved terrain and
+  sources it reads change: `DEM_SOURCES`, the account's kept sharpened
+  areas (updated 2026-10-24) and the build date of the LiDAR block index
+  (updated 2026-12-31); nothing polls. It reads saved terrain and
   `POST /elevation/profile`, never a public tile host, because nobody opened
   the track. Guards: `shared/src/elevation.test.ts`,
   `shared/src/gpsFill.test.ts`, `mobile/src/tracks/trackClimb.test.ts`. Cost: a stored figure can be older
@@ -172,7 +173,11 @@ Proposal: #359.
   unknown version means no blocks, so the 5 m answers. The edge between two
   blocks is not a seam, because the build joins the surveys before it cuts them:
   `sampleDem` counts the step across it like any other. The one sampler and the
-  seam rule against every other source still hold. Guards:
+  seam rule against every other source still hold. A track's climb is summed
+  from them too. On seven published tracks beside Katoomba's cliffs, given 5 m of
+  sideways noise, that moved the total by 1 %, but single tracks by 14 % down to
+  25 % up. Keeping climbs on the 5 m was rejected: it would be a second source
+  list, and a region whose own heights are finer would not follow it. Guards:
   `shared/src/lidarBlocks.test.ts`, `shared/src/demSources.test.ts` ("counts the
   step where one public block meets the next"). Everything else above stands.
 

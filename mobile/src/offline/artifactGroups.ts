@@ -27,6 +27,7 @@ export const REGION_ARTIFACT_KINDS: readonly MapArtifact["kind"][] = [
   "land-region",
   "fire-region",
   "coverage-region",
+  "surveys-region",
 ];
 
 export function isRegionArtifact(artifact: Pick<MapArtifact, "kind">): boolean {
@@ -49,6 +50,16 @@ export function isBundledRegionMember(
 }
 
 /**
+ * Which map a file is, for `supersededBy`: a LiDAR block's clips and the survey
+ * outlines are the same map at any rebuild, so their revs are left out, or an
+ * update would keep the old copy beside the new.
+ */
+const mapKey = ({ kind, logicalKey }: MapArtifact): string =>
+  kind === "surveys-region"
+    ? kind
+    : logicalKey.replace(/^(lidar-b-\d+-\d+)-[0-9a-f]+$/, "$1");
+
+/**
  * The files of a saved area that `fresh` replaces: a group holds one file per
  * kind and source (and, for the vector map, per archive: a box over two regions
  * has a clip of each), so a newer download of the same map in the same card (an
@@ -66,7 +77,7 @@ export function supersededBy(
       isRegionArtifact(other) &&
       regionGroupKey(other) === key &&
       other.kind === fresh.kind &&
-      other.logicalKey === fresh.logicalKey &&
+      mapKey(other) === mapKey(fresh) &&
       (other.archivePath ?? null) === (fresh.archivePath ?? null),
   );
 }

@@ -163,7 +163,7 @@ export type SharpenedArea = {
    * 0 (or absent) a user's area, 1 a block, 2 a user's area that blocks
    * supersede. Set by `withLidarBlocks` (lidarBlocks.ts).
    */
-  tier?: 0 | 1 | 2;
+  tier?: 0 | 1 | 2 | 3;
 };
 
 /**
