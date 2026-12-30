@@ -10,6 +10,7 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ADD_WAY,
+  addWayFileRow,
   MAX_ROUTES_PER_PLACE,
   IMPORT_SENTENCES,
   MAP_POINT,
@@ -353,8 +354,8 @@ describe("adding a route from the place page", () => {
     expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
   });
 
-  // Mutation: drop `routesFull` from the dialog's two route rows.
-  it("disables the drawn-route rows on a full place", async () => {
+  // Mutation: drop `routesFull` from any of the dialog's five source rows.
+  it("disables every source row on a full place", async () => {
     renderPanel({
       routes: Array.from({ length: MAX_ROUTES_PER_PLACE }, (_, i) =>
         route({ id: `r${i}`, name: `Line ${i}`, placeId: "p1" }),
@@ -363,7 +364,13 @@ describe("adding a route from the place page", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: ADD_WAY.copy.title }),
     );
-    for (const title of [ADD_WAY.copy.routeTitle, ADD_WAY.copy.drawTitle]) {
+    for (const title of [
+      ADD_WAY.copy.routeTitle,
+      ADD_WAY.copy.drawTitle,
+      ADD_WAY.copy.trackTitle,
+      ADD_WAY.copy.importTitle,
+      addWayFileRow("web").title,
+    ]) {
       const row = await screen.findByRole("button", {
         name: new RegExp(title),
       });
