@@ -92,6 +92,7 @@ import {
   areaClipBytes,
   areaClipSpecs,
   areasForSave,
+  listsForSave,
   blockClipSpecs,
   blockOverlays,
   saveGate,
@@ -481,15 +482,9 @@ export function RegionDownloadScreen({
   // read. Guard: map/sharpenedWiring.test.ts ("waits for the LiDAR index").
   const lidar = useLidarForSave(online);
   const lidarState = areasForSave(true, lidar);
-  const waiting = [areasState, lidarState];
-  const gate = saveGate(
-    waiting.includes("failed")
-      ? "failed"
-      : waiting.includes("loading")
-        ? "loading"
-        : "ready",
-    online,
-  );
+  const lists = listsForSave(areasState, lidarState);
+  const gate = saveGate(lists.state, online);
+  const missing = lists.state === "failed" ? lists.missing : null;
   const { sharpenedAreas, areasEpoch } = useMemo(
     () => sharpenedAreasOf(overlays.data, loadsAreas),
     [loadsAreas, overlays.data],
@@ -616,9 +611,11 @@ export function RegionDownloadScreen({
         : overCap
           ? TOO_LARGE
           : gate.warning === "failed"
-            ? areasState === "failed"
+            ? missing === "areas"
               ? t`Couldn't check your sharpened areas`
-              : t`Couldn't check for more detailed heights`
+              : missing === "heights"
+                ? t`Couldn't check for more detailed heights`
+                : t`Couldn't check your sharpened areas or more detailed heights`
             : areasState === "loading"
               ? t`Checking your sharpened areas…`
               : t`Checking for more detailed heights…`;
@@ -899,12 +896,11 @@ export function RegionDownloadScreen({
                   />
                   <Button
                     label={
-                      areasState === "failed"
+                      missing === "areas"
                         ? t`Save without sharpened areas`
                         : t`Save without them`
                     }
                     variant="outlineAccent"
-                    // A list still loading is dropped with the one that failed.
                     onPress={() => handleSave(areasState !== "failed")}
                     disabled={bbox == null || caps?.ok !== true || busy}
                     disabledReason={
@@ -918,7 +914,9 @@ export function RegionDownloadScreen({
                 </View>
               }
             >
-              {(areasState === "failed" ? overlays.error : lidar.error) ?? ""}
+              {missing === "both"
+                ? t`Couldn't load your sharpened areas or check for more detailed heights.`
+                : ((missing === "areas" ? overlays.error : lidar.error) ?? "")}
             </Notice>
           </View>
         ) : gate.warning === "loading" ? (

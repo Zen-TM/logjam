@@ -76,8 +76,9 @@ area's card and deleting the area takes it — which the resolver never draws.
 Without it, elevation profiles, point heights and route gain/loss die the moment
 the phone loses signal, which is the trip the download exists for. The reader is
 `offline/demLookup.ts` (MBTiles → `demPng.ts` → the shared pixel maths), wired
-into `useElevationProfile` LOCAL FIRST: saved regions answer, and only a line
-nothing on disk covers goes to the API. That also gives a guest elevation, which
+into `useElevationProfile`: saved regions answer, and the API is asked for a
+line nothing on disk covers, or one with finer heights online (updated
+2026-12-31). That also gives a guest elevation, which
 the API path never could.
 
 - **Update 2026-10-11: a signed-in run also saves one clip of each DEM archive
@@ -129,6 +130,13 @@ the API path never could.
   ("asks only for the tiles the index has, and cuts the rest from them"),
   `sourceResolver.test.ts` ("an out of date NSW save is one made for another
   style"). Everything else above stands.
+- **Update 2026-12-31: heights are read finest first, saved or not.** Online,
+  where a public LiDAR block or a regional DEM is finer than what the phone
+  holds, the network is asked, and the saved heights answer after a short wait
+  or a failure ([0028](0028-a-height-comes-from-the-finest-dem-source-that-has-it.md)).
+  Offline asks for nothing. The DEM is still saved with every area, and it is
+  what answers with no signal, which is what holds this decision up. Guard:
+  `mobile/src/offline/demLookup.test.ts`. Everything else above stands.
 
 **Size estimates are measured, not guessed.** Each downloadable provider map's entry
 (updated 2026-12-24) in
@@ -149,6 +157,8 @@ test asserts the range still brackets a real 34-tile download.
 
 ## Alternatives considered
 
+- **Always answer from the saved heights first.** No request where the phone
+  can answer. Rejected: a saved 5 m would hide the 1 m the map is drawing.
 - A progress screen with a Done gate: `RegionDownloadProgressScreen.tsx` was
   deleted (2026-08-16) with its Done gate: a run outlives the screen that
   started it, and a screen whose only job is to be waited on is one the user

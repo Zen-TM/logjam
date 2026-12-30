@@ -9,7 +9,8 @@
 //
 // PRIVACY: nothing here talks to Logjam's API, so the area never reaches it
 // (docs/decisions/0036-the-phone-cuts-its-own-offline-clips.md). A request
-// names the archive and a byte range, never a tile. Nothing here logs (a
+// names the archive and a byte range, never a tile; a public LiDAR block's
+// archive path does name the ~8 km square it covers. Nothing here logs (a
 // presigned URL is a bearer credential), and a failure reports a code, never
 // a status's text, a URL or an offset. Guard:
 // regionDownloads.test.ts ("cuts the clip from the CDN, asking for nothing
@@ -473,7 +474,7 @@ export async function runRegionClip(
 
     const artifact: MapArtifact = {
       id: spec.id,
-      kind: spec.surveysPath ? "surveys-region" : regionClipKind(spec),
+      kind: regionClipKind(spec),
       // A region archive's clip is filed under the archive's id, which is what
       // the sampler looks a saved height file up by (offline/demLookup.ts) and
       // what the resolver matches the shown region's archive against; each of

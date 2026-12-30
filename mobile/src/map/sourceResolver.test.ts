@@ -16,6 +16,7 @@ import {
   type Region,
   type SharpenedOverlay,
   NSW_STYLE,
+  type LidarBlock,
 } from "@logjam/shared";
 import { tileRectBounds, tileRectCovering } from "./terrainRoutes";
 import {
@@ -2318,6 +2319,41 @@ describe("routes saved areas offline", () => {
     ).filter((r) => r.tileJson);
     expect(routed.map((r) => r.tileJson!.tiles)).toEqual([
       ["pmtiles://file:///maps/a.pmtiles"],
+    ]);
+  });
+
+  // Mutation: rank a saved statewide clip level with a saved block, and two
+  // saved maps draw 5 m shading over the 1 m they hold.
+  it("reads a saved block's clip over two saved statewide clips", () => {
+    const block: LidarBlock = {
+      id: "b-3758-2455-0000aaaa",
+      zmax: 17,
+      tiles15: tileRectCovering(15, areaBounds),
+      // In New South Wales; the clips are cut along `tiles15` alone.
+      coverage: [150.29, -33.71, 150.38, -33.68],
+      contours: false,
+      credit: "Made-up credit",
+      createdAt: "2026-10-01T00:00:00Z",
+      captured: null,
+      tier: 1,
+      surveysPath: "master/lidar/v1/surveys-0000.pmtiles",
+      paths: { heights: "h", slope: "s", contours: null },
+    };
+    const routed = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: NSW_REGION },
+        offline([
+          clip("s1", "dem-region", "nsw-5m", areaBounds),
+          clip("s2", "dem-region", "nsw-5m", areaBounds),
+          {
+            ...clip("b", "dem-region", `lidar-${block.id}`, areaBounds),
+            block,
+          },
+        ]),
+      ),
+    ).filter((r) => r.tileJson);
+    expect(routed.map((r) => r.tileJson!.tiles)).toEqual([
+      ["pmtiles://file:///maps/b.pmtiles"],
     ]);
   });
 

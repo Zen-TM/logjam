@@ -133,7 +133,9 @@ bounds what the public clips cost the phone: about 160 MB and 185 requests for
 the four clips of 40 km of mountains (updated 2026-10-23: the three above, plus
 the slope clip below). A signed-in save's sharpened-area clips add to that,
 bounded by the box and the free-space check only: about 0.4 MB a km² of a 2 m
-area and 1.4 MB a km² of a 1 m area (updated 2026-10-24).
+area and 1.4 MB a km² of a 1 m area (updated 2026-10-24). Every save's public
+LiDAR blocks add about 0.34 MB a km² of 2 m ground and 1.1 MB of 1 m, under
+the same bounds (updated 2026-12-31).
 
 **A clip that fails never fails the region.** The rest saves and the card
 reports one map that did not finish. A DEM or contour archive the CDN does not
@@ -326,7 +328,8 @@ Nothing new calls it.
   the endpoint went. It is removed (#510), with the API image's `pmtiles`
   binary and `PROTOMAPS_ARCHIVE_URI`, so there is one way now.
 - **Negative:** a guest now downloads the DEM, contour and slope clips too, up
-  to about 150 MB more per mountain area than before (updated 2026-10-23).
+  to about 150 MB more per mountain area than before (updated 2026-10-23), and
+  the public LiDAR blocks over it on top (updated 2026-12-31).
 - **Neutral:** an area saved before this change keeps what it was saved with.
   Nothing backfills the clips.
 

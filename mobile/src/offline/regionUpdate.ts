@@ -127,13 +127,6 @@ export function regionUpdateSpecs(
     if (!archiveId) return [];
     return [{ taskKind: "clip", ...base, basemapId: a.logicalKey, archiveId }];
   });
-  if (specs.length > 0) {
-    specs.push(
-      ...blockClipSpecs(run, blocks, newId, config.topoCdnBaseUrl).map(
-        (spec) => ({ ...spec, update: true as const }),
-      ),
-    );
-  }
   if (addBaseMap) {
     const { zMin, zMax } = baseMapPlan(bbox);
     specs.push({
@@ -146,6 +139,13 @@ export function regionUpdateSpecs(
       zMin,
       zMax,
     });
+  }
+  if (specs.length > 0) {
+    specs.push(
+      ...blockClipSpecs(run, blocks, newId, config.topoCdnBaseUrl).map(
+        (spec) => ({ ...spec, update: true as const }),
+      ),
+    );
   }
   return specs.length > 0 ? specs : null;
 }

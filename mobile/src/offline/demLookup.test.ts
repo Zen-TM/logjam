@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearOfflineDemCache,
+  finestFirst,
   heightDetailAt,
   sampleElevations,
   slopeAt,
@@ -313,6 +314,112 @@ describe("with the public blocks held", () => {
     ).not.toBeNull();
     expect(asked).toEqual([]);
     net.online = true;
+  });
+
+  // Mutation: check the connection only in `finerOnline`, and a phone holding
+  // the worldwide tiles alone asks, and waits, offline.
+  it("asks for nothing offline where only the worldwide tiles are saved", async () => {
+    const network = vi.fn(async () => "network");
+    const local = { value: "saved", sourceIds: ["terrarium"] };
+    net.online = false;
+    expect(await finestFirst([HERE], local, network)).toBe("saved");
+    net.online = true;
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  // Mutation: ask the network for anything the worldwide tiles answered.
+  it("keeps the saved worldwide height where nothing finer covers the point", async () => {
+    await withBlocks(notThere);
+    const network = vi.fn(async () => "network");
+    const local = { value: "saved", sourceIds: ["terrarium"] };
+    const abroad = [{ lon: 10, lat: 45, distanceM: 0 }];
+    expect(await finestFirst(abroad, local, network)).toBe("saved");
+    expect(await finestFirst([HERE], local, network)).toBe("network");
+  });
+
+  // Mutation: let `sourcesFor` call `lidarBlocks` whatever the connection.
+  it("reads no index offline, with nothing saved", async () => {
+    const { resetLidarFeed } = await import("../map/lidarFeed");
+    resetLidarFeed();
+    clearOfflineDemCache();
+    const fetch = vi.fn(notThere);
+    vi.stubGlobal("fetch", fetch);
+    net.online = false;
+    await sampleElevations([HERE], { allowNetwork: true });
+    await heightDetailAt("lidar-b-3758-2455-9f8e7d6c", HERE.lon, HERE.lat, {
+      allowNetwork: true,
+    });
+    net.online = true;
+    expect(fetch.mock.calls.map(String).join()).not.toContain("index.json");
+  });
+
+  // Mutation: count every area the account holds as saved on this phone.
+  it("asks for a block inside an area that is not downloaded", async () => {
+    savedClips.push(NSW_CLIP);
+    savedAreas.push({
+      id: "job",
+      zmax: 16,
+      tiles15: SAVED_BLOCK.tiles15,
+      coverage: SAVED_BLOCK.coverage,
+      contours: false,
+      credit: "Elevation: a made-up survey.",
+      createdAt: "2027-01-01T00:00:00Z",
+    });
+    const asked = await withBlocks(notThere);
+    await sampleElevations([HERE], { allowNetwork: true });
+    savedAreas.length = 0;
+    expect(asked.join()).toContain("/lidar/");
+  });
+
+  // Mutation: give the map sheet's two-point stub a line's wait.
+  it("waits for a point's time on a stub a metre long", async () => {
+    savedClips.push(NSW_CLIP);
+    await withBlocks(() => new Promise<Response>(() => {}));
+    const stub = [HERE, { ...HERE, lon: HERE.lon + 0.00001, distanceM: 1 }];
+    await sampleElevations(stub);
+    vi.useFakeTimers();
+    let done = false;
+    void sampleElevations(stub, { allowNetwork: true }).then(
+      () => (done = true),
+    );
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(done).toBe(true);
+  });
+
+  // Mutation: match the saved outlines by the save box, not the z12 tiles its
+  // archive holds.
+  it("reads saved outlines just past the save box", async () => {
+    const box = [150.29, -33.71, 150.305, -33.68];
+    savedClips.push(
+      { ...BLOCK_CLIP, bbox: box },
+      {
+        id: "outlines",
+        kind: "surveys-region",
+        logicalKey: SAVED_BLOCK.surveysPath,
+        path: join(FIXTURES, "nsw-5m-z15-katoomba.pmtiles"),
+        bbox: box,
+      },
+    );
+    await withBlocks(notThere);
+    expect(
+      await heightDetailAt(`lidar-${SAVED_BLOCK.id}`, HERE.lon, HERE.lat),
+    ).toBe("5 m NSW elevation model");
+  });
+
+  // Mutation: fall back to any saved outlines while online.
+  it("asks the CDN for outlines a saved map does not hold", async () => {
+    savedClips.push({
+      id: "outlines",
+      kind: "surveys-region",
+      logicalKey: "master/lidar/v1/surveys-old.pmtiles",
+      path: join(FIXTURES, "nsw-5m-z15-katoomba.pmtiles"),
+      bbox: SAVED_BLOCK.coverage,
+    });
+    const asked = await withBlocks(notThere);
+    await heightDetailAt("lidar-b-3758-2455-9f8e7d6c", HERE.lon, HERE.lat, {
+      allowNetwork: true,
+    });
+    expect(asked.join()).toContain("surveys-1a2b3c4d.pmtiles");
   });
 
   // Mutation: read an archive over the network with no timeout.

@@ -210,6 +210,27 @@ export function areasForSave(
 }
 
 /**
+ * The area list and the LiDAR index together, as Save waits for them: loading
+ * while either is, so a failure is never reported while the other could still
+ * be dropped unnamed, then failed with what is missing.
+ */
+export function listsForSave(
+  areas: ReturnType<typeof areasForSave>,
+  heights: ReturnType<typeof areasForSave>,
+):
+  | { state: "ready" | "loading" }
+  | { state: "failed"; missing: "areas" | "heights" | "both" } {
+  const both = [areas, heights];
+  if (both.includes("loading")) return { state: "loading" };
+  if (!both.includes("failed")) return { state: "ready" };
+  return {
+    state: "failed",
+    missing:
+      areas !== "failed" ? "heights" : heights !== "failed" ? "areas" : "both",
+  };
+}
+
+/**
  * What the save screen does with the area list's state, from the one
  * connectivity reading both the Save button and its tap use. Offline, Save
  * stays enabled and its tap asks for a connection (`noConnection`). Online,

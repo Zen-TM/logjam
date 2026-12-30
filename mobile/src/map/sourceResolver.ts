@@ -692,6 +692,8 @@ function savedStatewideClips(
             contours: false,
             credit,
             createdAt: "",
+            // Under everything saved: an area, a block, a superseded area.
+            tier: 3 as const,
             tiles: `pmtiles://file://${clip.path}`,
           },
         ]

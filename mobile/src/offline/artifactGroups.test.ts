@@ -1,5 +1,11 @@
-import { planRegionForBasemaps } from "@logjam/shared";
+import {
+  lidarBlockAreas,
+  parseLidarIndex,
+  planRegionForBasemaps,
+} from "@logjam/shared";
 import { describe, expect, it } from "vitest";
+
+import LIDAR_INDEX from "../../../shared/src/__fixtures__/lidar-index.json";
 
 import {
   groupArtifacts,
@@ -16,6 +22,7 @@ import {
 } from "./artifactGroups";
 import type { MapArtifact } from "../map/sourceResolver";
 import { regionClipKind, regionClipSpecs } from "./regionTilePlanning";
+import { blockClipSpecs } from "./sharpenedClips";
 
 function artifact(
   overrides: Partial<MapArtifact> & { id: string },
@@ -170,7 +177,13 @@ describe("REGION_ARTIFACT_KINDS", () => {
       planRegionForBasemaps(bbox, [], 15, () => 16).vectors,
       (id) => ({ id, label: id }),
     );
-    const kinds = specs.map(regionClipKind);
+    const block = blockClipSpecs(
+      { bbox, groupId: "g", groupLabel: "Katoomba", allowCellular: false },
+      lidarBlockAreas(parseLidarIndex(LIDAR_INDEX)!),
+      () => "id",
+      "https://cdn.test",
+    );
+    const kinds = [...specs, ...block].map(regionClipKind);
     expect(new Set(kinds)).toEqual(
       new Set([
         "dem-region",
@@ -180,6 +193,7 @@ describe("REGION_ARTIFACT_KINDS", () => {
         "fire-region",
         "coverage-region",
         "basemap-region",
+        "surveys-region",
       ]),
     );
     for (const kind of kinds) expect(isRegionArtifact({ kind })).toBe(true);

@@ -44,13 +44,16 @@ import {
   clearDemArchives,
   demArchive,
   demSlopeAt,
+  demSourceCovers,
   demSourcesFor,
+  DEM_SOURCES,
   demTileKey,
   demTileUrl,
   forgetDemArchive,
   heightDetail,
   readDemArchive,
   sampleDem,
+  SHARPENED_SOURCE_PREFIX,
   withLidarBlocks,
   xyzToTmsRow,
   type DemSamples,
@@ -65,6 +68,7 @@ import { isReachableNow } from "../map/connectivity";
 import { fileSource } from "../map/snapLines";
 import { lidarBlocks } from "../map/lidarFeed";
 import { savedBlocks, type MapArtifact } from "../map/sourceResolver";
+import { tileRectBounds, tileRectCovering } from "../map/terrainRoutes";
 import { decodeDemPng } from "./demPng";
 import { cacheTile, cachedTile, clearDemTileCache } from "./demTileCache";
 import { REGION_DIR } from "./localStores";
@@ -295,7 +299,7 @@ async function sourcesFor(
   if (positions.length === 0) return demSourcesFor(areas);
   const byId = new Map(
     [
-      ...(index ? lidarBlocks() : []),
+      ...(index && (await isReachableNow()) ? lidarBlocks() : []),
       // Last, so a saved block's own entry stands.
       ...savedBlocks(await listArtifacts()),
     ].map((block) => [block.id, block]),
@@ -318,6 +322,8 @@ async function sourcesFor(
  */
 const POINT_WAIT_MS = 2_500;
 const LINE_WAIT_MS = 6_000;
+/** A line this short is a point: the map sheet asks with a stub a metre long. */
+const POINT_SPAN_M = 10;
 
 const within = (
   [west, south, east, north]: readonly number[],
@@ -329,28 +335,34 @@ async function finerOnline(
   positions: readonly SamplePosition[],
 ): Promise<boolean> {
   const blocks = lidarBlocks();
-  if (blocks.length === 0 || !(await isReachableNow())) return false;
+  if (blocks.length === 0) return false;
   const artifacts = await listArtifacts();
-  const saved = [
-    ...artifacts.flatMap((a) =>
-      a.kind === "dem-region" && a.block && a.bbox ? [a.bbox] : [],
-    ),
+  const areas = new Map<string, DemSource["coverage"]>(
     // An area a newer block supersedes (tier 2) does not hold the block off.
-    ...withLidarBlocks(await savedSharpenedAreas(), blocks).flatMap((a) =>
-      (a.tier ?? 0) === 0 ? [a.coverage] : [],
+    withLidarBlocks(await savedSharpenedAreas(), blocks).flatMap((a) =>
+      (a.tier ?? 0) === 0
+        ? [[`${SHARPENED_SOURCE_PREFIX}${a.id}`, a.coverage] as const]
+        : [],
     ),
-  ];
+  );
+  // What is on this phone: a saved block's clip, or an area's inside the area.
+  const saved = artifacts.flatMap((a) => {
+    if (a.kind !== "dem-region" || !a.bbox) return [];
+    if (a.block) return [[a.bbox]];
+    const area = areas.get(a.logicalKey);
+    return area ? [[a.bbox, area]] : [];
+  });
   return positions.some(
     (p) =>
       blocks.some((b) => within(b.coverage, p)) &&
-      !saved.some((box) => within(box, p)),
+      !saved.some((boxes) => boxes.every((box) => within(box, p))),
   );
 }
 
 /**
- * The finest answer there is. `local` is what the phone holds: it stands when
- * the network has nothing finer, and otherwise after a short wait for the
- * network. With no local answer the network is simply asked.
+ * The finest answer there is. `local` is what the phone holds: it stands
+ * offline and where the network has nothing finer, and otherwise after a short
+ * wait for the network. With no local answer the network is simply asked.
  */
 export async function finestFirst<T>(
   positions: readonly SamplePosition[],
@@ -358,13 +370,20 @@ export async function finestFirst<T>(
   network: () => Promise<T>,
 ): Promise<T> {
   if (!local) return network();
-  const coarse = local.sourceIds.includes(worldwideSource().id);
+  if (!(await isReachableNow())) return local.value;
+  // The worldwide heights are bettered by a region's own, where one reaches.
+  const coarse =
+    local.sourceIds.includes(worldwideSource().id) &&
+    DEM_SOURCES.some(
+      (s) => s.coverage && positions.some((p) => demSourceCovers(s, p)),
+    );
   if (!coarse && !(await finerOnline(positions))) return local.value;
+  const line = (positions.at(-1)?.distanceM ?? 0) > POINT_SPAN_M;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<T>((resolve) => {
     timer = setTimeout(
       () => resolve(local.value),
-      positions.length > 1 ? LINE_WAIT_MS : POINT_WAIT_MS,
+      line ? LINE_WAIT_MS : POINT_WAIT_MS,
     );
   });
   try {
@@ -386,25 +405,34 @@ export async function heightDetailAt(
   { allowNetwork = false }: { allowNetwork?: boolean } = {},
 ): Promise<string | null> {
   const artifacts = await listArtifacts();
+  const online = allowNetwork && (await isReachableNow());
+  // An outlines clip holds the whole z12 tiles its save box touches.
   const outlines = artifacts.filter(
     (a) =>
       a.kind === "surveys-region" &&
       a.bbox &&
-      within(a.bbox, { lon, lat, distanceM: 0 }),
+      within(tileRectBounds(12, tileRectCovering(12, a.bbox)), {
+        lon,
+        lat,
+        distanceM: 0,
+      }),
   );
   return heightDetail(
     sourceId,
     [
       ...(await savedSharpenedAreas()),
-      ...(allowNetwork ? lidarBlocks() : []),
+      ...(online ? lidarBlocks() : []),
       ...savedBlocks(artifacts),
     ],
     (path) => {
-      // A rebuild renames the file; any saved copy covers the same blocks.
-      const saved = outlines.find((a) => a.logicalKey === path) ?? outlines[0];
+      // A rebuild renames the file, and offline an older copy covers the same
+      // blocks. Online, a block newer than the copy is not in it.
+      const saved =
+        outlines.find((a) => a.logicalKey === path) ??
+        (online ? undefined : outlines[0]);
       if (saved) return fileSource(saved.path);
       // Thrown, so `heightDetail` leaves the row out.
-      if (!allowNetwork) throw new Error("not saved");
+      if (!online) throw new Error("not saved");
       return `${config.topoCdnBaseUrl}/${path}`;
     },
     [lon, lat],

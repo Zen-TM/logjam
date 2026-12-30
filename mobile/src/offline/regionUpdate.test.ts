@@ -5,9 +5,12 @@ import type { MapArtifact } from "../map/sourceResolver";
 vi.mock("../config", () => ({
   config: { topoCdnBaseUrl: "https://cdn.test" },
 }));
-const lidar = vi.hoisted(() => ({ state: "ready" }));
+const lidar = vi.hoisted(() => ({
+  state: "ready",
+  blocks: [] as object[],
+}));
 vi.mock("../map/lidarFeed", () => ({
-  heldLidarBlocks: () => [],
+  heldLidarBlocks: () => lidar.blocks,
   lidarIndexState: () => lidar.state,
   refreshLidarBlocks: async () => [],
 }));
@@ -48,26 +51,32 @@ const member = (extra: Partial<MapArtifact> & { id: string }): MapArtifact => ({
   ...extra,
 });
 
+const BLOCK = {
+  id: "b-3758-2455-0a0a0a0a",
+  zmax: 17 as const,
+  tiles15: [30064, 19640, 30071, 19647] as const,
+  coverage: BOX,
+  contours: false,
+  credit: "Made-up credit",
+  createdAt: "2026-10-01T00:00:00Z",
+  captured: null,
+  tier: 1 as const,
+  surveysPath: "v1/surveys-0a.pmtiles",
+  paths: { heights: "h", slope: "s", contours: null },
+};
+
+/** A card whose box the block's z15 tiles (Katoomba) reach. */
+const IN_BLOCK: [number, number, number, number] = [
+  150.3, -33.71, 150.31, -33.7,
+];
+
 // Mutation: leave the blocks out of an update, or add them to a card with
 // nothing of its own to update.
 it("cuts the LiDAR blocks over an updated area", () => {
-  const block = {
-    id: "b-3758-2455-0a0a0a0a",
-    zmax: 17 as const,
-    tiles15: [30064, 19640, 30071, 19647] as const,
-    coverage: BOX,
-    contours: false,
-    credit: "Made-up credit",
-    createdAt: "2026-10-01T00:00:00Z",
-    captured: null,
-    tier: 1 as const,
-    surveysPath: "v1/surveys-0a.pmtiles",
-    paths: { heights: "h", slope: "s", contours: null },
-  };
   // The z15 tiles are Katoomba's; so is this card's box.
   const here = member({
     id: "a",
-    bbox: [150.3, -33.71, 150.31, -33.7],
+    bbox: IN_BLOCK,
   });
   const specs = regionUpdateSpecs(
     [here],
@@ -75,15 +84,31 @@ it("cuts the LiDAR blocks over an updated area", () => {
     false,
     () => "id",
     false,
-    [block],
+    [BLOCK],
   );
   expect(specs!.map((s) => s.basemapId)).toEqual([
     "six-topo",
-    `lidar-${block.id}`,
-    `lidar-${block.id}`,
-    block.surveysPath,
+    `lidar-${BLOCK.id}`,
+    `lidar-${BLOCK.id}`,
+    BLOCK.surveysPath,
   ]);
   expect(specs!.every((s) => "update" in s && s.update)).toBe(true);
+  // Nothing of its own to cut again: no blocks, unless the base map is added.
+  const stale = member({
+    id: "v",
+    logicalKey: "protomaps",
+    format: "pmtiles",
+    bbox: IN_BLOCK,
+  });
+  const update = (addBaseMap: boolean) =>
+    regionUpdateSpecs([stale], "A", false, () => "id", addBaseMap, [BLOCK]);
+  expect(update(false)).toBeNull();
+  expect(update(true)!.map((s) => s.basemapId)).toEqual([
+    "nsw-base",
+    `lidar-${BLOCK.id}`,
+    `lidar-${BLOCK.id}`,
+    BLOCK.surveysPath,
+  ]);
 });
 
 describe("regionUpdateSpecs", () => {
@@ -256,6 +281,33 @@ describe("a card that cannot be updated", () => {
     await startRegionUpdate([legacy], "A");
     expect(NetInfo.fetch).not.toHaveBeenCalled();
     expect(askAllowCellular).not.toHaveBeenCalled();
+  });
+
+  // Mutation: update without the finer heights where the index was not read.
+  it("says so where the LiDAR index could not be read", async () => {
+    lidar.state = "failed";
+    vi.mocked(NetInfo.fetch).mockResolvedValueOnce({
+      isConnected: true,
+    } as never);
+    expect(await startRegionUpdate([member({ id: "z" })], "A")).toMatch(
+      /more detailed heights/,
+    );
+    lidar.state = "ready";
+    expect(askAllowCellular).not.toHaveBeenCalled();
+  });
+
+  // Mutation: leave the blocks out of the space an update asks for.
+  it("counts the blocks in the space it asks for", async () => {
+    vi.mocked(NetInfo.fetch).mockResolvedValueOnce({
+      isConnected: true,
+    } as never);
+    vi.mocked(askAllowCellular).mockResolvedValueOnce(false);
+    lidar.blocks = [BLOCK];
+    await startRegionUpdate([member({ id: "z", bbox: IN_BLOCK })], "A");
+    lidar.blocks = [];
+    expect(vi.mocked(assertSpaceFor).mock.lastCall![0]).toBeGreaterThan(
+      100_000,
+    );
   });
 
   // Mutation: queue the update without the connection check and an offline tap

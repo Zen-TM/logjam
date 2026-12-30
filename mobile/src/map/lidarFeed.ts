@@ -35,26 +35,46 @@ let running: Promise<readonly LidarBlock[]> | null = null;
 
 export const heldLidarBlocks = (): readonly LidarBlock[] => held;
 
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((listener) => listener());
+
+/** Told when a read starts and ends: `useSyncExternalStore`'s half. */
+export function subscribeLidar(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 /**
- * Whether a save knows which blocks there are: an index held, or an answer
- * that none is published. `failed` is neither, and a save says so.
+ * Whether a save knows which blocks there are: an index was read, or an answer
+ * that none is published. `failed` is neither with no read under way, and a
+ * save says so.
  */
 export function lidarIndexState(): "loading" | "ready" | "failed" {
-  if (heldBuilt !== null || lastRead === "ok") return "ready";
-  return lastRead === "failed" ? "failed" : "loading";
+  if (lastRead === "ok") return "ready";
+  return lastRead === "failed" && !running ? "failed" : "loading";
 }
 
 /** The blocks after any read that is due. A failed or unreadable read keeps the
- *  last good ones. `retry` asks at once where nothing is held (the map opening,
- *  or the signal returning). */
+ *  last good ones. `retry` asks at once where the CDN has never answered (the
+ *  map opening, or the signal returning). */
 export function refreshLidarBlocks({
   retry = false,
 } = {}): Promise<readonly LidarBlock[]> {
-  if (retry && heldBuilt === null) nextAt = 0;
-  if (!running && Date.now() >= nextAt)
-    running = read().finally(() => (running = null));
+  if (retry && lastRead !== "ok") nextAt = 0;
+  if (!running && Date.now() >= nextAt) {
+    running = read().finally(() => {
+      running = null;
+      changed();
+    });
+    changed();
+  }
   return running ?? Promise.resolve(held);
 }
+
+/** A later failure never unsays an answer the CDN has given. */
+const failed = () => {
+  if (lastRead !== "ok") lastRead = "failed";
+};
 
 /**
  * What a height lookup asks: the held blocks, refreshed behind it. It never
@@ -77,14 +97,15 @@ async function read(): Promise<readonly LidarBlock[]> {
     nextAt = Date.now() + REFRESH_MS;
     const index = response.ok ? parseLidarIndex(await response.json()) : null;
     // 403 and 404 are the CDN saying there is no index: nothing to save.
-    lastRead = index || [403, 404].includes(response.status) ? "ok" : "failed";
+    if (index || [403, 404].includes(response.status)) lastRead = "ok";
+    else failed();
     // The same build keeps the same list, so nothing is recut.
     if (index && index.built !== heldBuilt) {
       held = lidarBlockAreas(index);
       heldBuilt = index.built;
     }
   } catch {
-    lastRead = "failed";
+    failed();
     if (nextAt <= Date.now()) nextAt = Date.now() + RETRY_MS;
   } finally {
     clearTimeout(timer);

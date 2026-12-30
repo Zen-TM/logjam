@@ -192,6 +192,30 @@ describe("saveGate", () => {
   });
 });
 
+describe("listsForSave", () => {
+  // Mutation: report a failure while the other list still loads, or name one
+  // list where both failed, and a save drops the other without a word.
+  it("waits for both lists, then names what is missing", async () => {
+    const { listsForSave } = await import("./sharpenedClips");
+    expect(listsForSave("failed", "loading").state).toBe("loading");
+    expect(listsForSave("loading", "failed").state).toBe("loading");
+    expect(listsForSave("none", "ready").state).toBe("ready");
+    expect(listsForSave("ready", "ready").state).toBe("ready");
+    expect(listsForSave("failed", "ready")).toEqual({
+      state: "failed",
+      missing: "areas",
+    });
+    expect(listsForSave("none", "failed")).toEqual({
+      state: "failed",
+      missing: "heights",
+    });
+    expect(listsForSave("failed", "failed")).toEqual({
+      state: "failed",
+      missing: "both",
+    });
+  });
+});
+
 describe("blockClipSpecs", () => {
   // A made-up public block of 8 × 8 z15 tiles.
   const block = {

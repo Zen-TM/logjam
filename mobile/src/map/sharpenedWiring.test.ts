@@ -35,9 +35,7 @@ describe("the save screen", () => {
   // and without a word.
   it("lets Save go ahead only as the gate says, from the live connectivity", () => {
     expect(source).toMatch(/const online = useConnectivity\(\) === "online";/);
-    expect(source).toMatch(
-      /saveGate\(\s*waiting\.includes\("failed"\)[\s\S]{0,120}online,\s*\)/,
-    );
+    expect(source).toMatch(/saveGate\(lists\.state, online\)/);
     expect(source).toMatch(/const canDownload =[^;]*gate\.canSave/);
   });
 
@@ -45,7 +43,9 @@ describe("the save screen", () => {
   // block clips, and a save keeps only the 5 m heights without a word.
   it("waits for the LiDAR index, and cuts the blocks it lists", () => {
     expect(source).toMatch(/const lidarState = areasForSave\(true, lidar\);/);
-    expect(source).toMatch(/const waiting = \[areasState, lidarState\];/);
+    expect(source).toMatch(
+      /const lists = listsForSave\(areasState, lidarState\);/,
+    );
     expect(source).toMatch(/\.\.\.blockClipSpecs\(/);
   });
 
