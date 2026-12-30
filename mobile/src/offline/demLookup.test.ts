@@ -10,7 +10,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { clearOfflineDemCache, sampleElevations, slopeAt } from "./demLookup";
+import {
+  clearOfflineDemCache,
+  heightDetailAt,
+  sampleElevations,
+  slopeAt,
+} from "./demLookup";
 import { clearDemTileCache } from "./demTileCache";
 
 const FIXTURES = join(__dirname, "../../../shared/src/__fixtures__");
@@ -303,6 +308,23 @@ describe("with the public blocks held", () => {
       { allowNetwork: true },
     );
     expect(zooms()).toEqual([15]);
+  });
+
+  // Mutation: look the outlines' block up whatever `allowNetwork` says, or
+  // leave the blocks or the saved areas out of the list `heightDetail` is given.
+  it("says the detail of what it can read", async () => {
+    const asked = await withBlocks(notThere);
+    const detail = (id: string, allowNetwork = false) =>
+      heightDetailAt(id, HERE.lon, HERE.lat, { allowNetwork });
+    savedAreas.push({ id: "job", zmax: 17, captured: "201903" });
+    expect(await detail("lidar-job")).toBe("1 m LiDAR, surveyed 2019");
+    savedAreas.length = 0;
+    expect(await detail("nsw-5m")).toBe("5 m NSW elevation model");
+    expect(await detail("lidar-b-3758-2455-9f8e7d6c")).toBeNull();
+    expect(asked).toEqual([]);
+    // Its outlines are looked up, and are not there.
+    expect(await detail("lidar-b-3758-2455-9f8e7d6c", true)).toBeNull();
+    expect(asked.join()).toContain("surveys-1a2b3c4d.pmtiles");
   });
 });
 

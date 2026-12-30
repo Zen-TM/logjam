@@ -23,10 +23,13 @@ vi.mock("./demSources.js", async (orig) => ({
 }));
 
 import { demTileCoordinates } from "./demTiles.js";
+import { parseLidarIndex, lidarBlockAreas } from "./lidarBlocks.js";
+import lidarIndex from "./__fixtures__/lidar-index.json" with { type: "json" };
 import { NSW_REGION } from "./regions.js";
 import {
   coverageAtPoint,
   fireAtPoint,
+  heightDetail,
   landAtPoint,
   terrainPointFacts,
   terrainPointZoom,
@@ -391,5 +394,71 @@ describe("terrainPointFacts", () => {
     expect(
       await terrainPointFacts([AT[0] + 360, AT[1]], null, sources()).land,
     ).toBe(there);
+  });
+});
+
+describe("heightDetail", () => {
+  const [block] = lidarBlockAreas(parseLidarIndex(lidarIndex)!);
+  const user = {
+    id: "job",
+    zmax: 17 as const,
+    tiles15: [0, 0, 1, 1] as const,
+    coverage: [150, -34, 151, -33] as const,
+    contours: false,
+    credit: "x",
+    createdAt: "2026-01-01",
+  };
+  const areas = [
+    block!,
+    user,
+    { ...user, id: "old", zmax: 16 as const, captured: "201106" },
+  ];
+  const asked: string[] = [];
+  const read = (sourceId: string, at = AT) =>
+    heightDetail(sourceId, areas, (path) => (asked.push(path), path), at);
+  const survey = (props: Record<string, Prop>, rings = [WHOLE]) =>
+    tile("surveys", [{ props, rings }]);
+
+  // Mutation: name the block's zoom instead of the survey at the point, and
+  // 2 m ground in a z17 block is called 1 m.
+  it("names the survey a block has at the point", async () => {
+    archive.tile = survey({ res: 2, captured: "201804" });
+    expect(await read(`lidar-${block!.id}`, middleOf(12))).toBe(
+      "2 m LiDAR, surveyed 2018",
+    );
+    expect(asked).toContain(block!.surveysPath);
+    expect(archive.asked.at(-1)).toMatch(/^12\//);
+    archive.tile = survey({ res: 1, captured: "202107" });
+    expect(await read(`lidar-${block!.id}`, middleOf(12))).toBe(
+      "1 m LiDAR, surveyed 2021",
+    );
+  });
+
+  // Mutation: answer a block's fill with its survey figure, or an unreadable
+  // archive with the region's: either states a detail nobody read.
+  it("is the region's 5 m where no survey is, and nothing when unreadable", async () => {
+    archive.tile = survey({ res: 1, captured: "201804" }, [LEFT_QUARTER]);
+    expect(await read(`lidar-${block!.id}`, middleOf(12))).toBe(
+      "5 m NSW elevation model",
+    );
+    archive.tile = undefined;
+    expect(await read(`lidar-${block!.id}`)).toBe("5 m NSW elevation model");
+    // Past the region's border the fill is the world's.
+    expect(await read(`lidar-${block!.id}`, [-30, 0])).toBe(
+      "About 30 m, worldwide data",
+    );
+    archive.fail = true;
+    expect(await read(`lidar-${block!.id}`)).toBeNull();
+  });
+
+  // Mutation: drop a branch, and that source reads as another's detail.
+  it("answers the other sources without reading anything", async () => {
+    expect(await read("lidar-job")).toBe("1 m LiDAR");
+    expect(await read("lidar-old")).toBe("2 m LiDAR, surveyed 2011");
+    expect(await read("nsw-5m")).toBe("5 m NSW elevation model");
+    expect(await read("terrarium")).toBe("About 30 m, worldwide data");
+    expect(await read("lidar-gone")).toBeNull();
+    expect(await read("from-a-newer-build")).toBeNull();
+    expect(archive.asked).toEqual([]);
   });
 });

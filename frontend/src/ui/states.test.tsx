@@ -164,8 +164,8 @@ describe("StatGrid gives a lone last stat the whole row", () => {
     );
   };
 
-  // Mutation: drop the `loneLast` term from `data-span`, and the last stat of
-  // an odd grid hangs off half a row.
+  // Mutation: draw `data-span` from `stat.span` alone, and the last stat of an
+  // odd grid hangs off half a row.
   it("spans only the last stat of an odd count", () => {
     expect(spans(["a", "b", "c"])).toEqual([false, false, true]);
     expect(spans(["a", "b"])).toEqual([false, false]);

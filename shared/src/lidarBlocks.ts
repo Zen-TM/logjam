@@ -112,6 +112,7 @@ export function lidarBlockAreas(index: LidarIndex): LidarBlock[] {
       createdAt: index.built,
       captured,
       tier: 1,
+      surveysPath: index.surveysPath,
       paths: {
         heights: `${dir}/heights.pmtiles`,
         slope: `${dir}/slope.pmtiles`,
