@@ -105,7 +105,7 @@ describe("terrainSourceFor", () => {
     );
     expect(map.addSource).toHaveBeenCalledTimes(1);
     expect(map.addSource.mock.calls[0]![1]).toMatchObject({
-      url: "pmtiles://https://web.test/master/dem/nsw-5m.pmtiles",
+      tiles: [expect.stringMatching(/^logjam-terrain-3d:\/\/nsw\//)],
       encoding: "terrarium",
     });
   });
@@ -194,8 +194,10 @@ describe("terrainSourceFor", () => {
       expect(await ask(map, [], open)).toBe(`${REGION_TERRAIN_SOURCE}simnz`);
       expect(open).toHaveBeenCalledWith(NZ_ARCHIVE);
       expect(map.addSource.mock.calls[0]![1]).toMatchObject({
-        url: `pmtiles://${NZ_ARCHIVE}`,
-        attribution: SIM_NZ.terrain.heights!.creditHtml,
+        tiles: [expect.stringMatching(/^logjam-terrain-3d:\/\/simnz\//)],
+        attribution: expect.stringContaining(
+          SIM_NZ.terrain.heights!.creditHtml,
+        ),
       });
     });
 
@@ -276,19 +278,35 @@ describe("terrainSourceFor", () => {
       }
     });
 
-    // Mutation: take `shade` whatever the world declares (drop `held.length
-    // || under`), and prod's 3D source over NSW is the router's, not the
-    // archive's it has always been.
-    it("reads NSW's archive whole where the world declares nothing, as prod's does", async () => {
+    // Mutations: read the archive whole (drop the `blend` source), and 3D
+    // drops to the no-data depth along the border; bound it by the region's
+    // coverage or its zooms, and it stops there; leave out the public tiles'
+    // credit, and they are drawn uncredited.
+    it("carries on past NSW with the public tiles where the world declares nothing, as prod's does", async () => {
       const map = fakeMap(...KATOOMBA);
       expect(await terrainSourceFor(map, [], opens, "https://web.test")).toBe(
         NSW_TERRAIN_SOURCE,
       );
       const spec = map.addSource.mock.calls[0]![1] as Record<string, unknown>;
-      expect(spec.tiles).toBeUndefined();
-      expect(spec.url).toBe(
-        "pmtiles://https://web.test/master/dem/nsw-5m.pmtiles",
-      );
+      expect(spec).toMatchObject({
+        tiles: [expect.stringMatching(/^logjam-terrain-3d:\/\/nsw\//)],
+        bounds: [-180, -85.051129, 180, 85.051129],
+        minzoom: 0,
+        maxzoom: 15,
+      });
+      expect(spec.url).toBeUndefined();
+      expect(spec.attribution).toContain(NSW_REGION.terrain.heights.creditHtml);
+      expect(spec.attribution).toContain(TERRARIUM.creditHtml);
+    });
+
+    // Mutation: blend whatever the world declares, and the public tiles are
+    // drawn and credited over a world tier's own heights.
+    it("blends no public tiles in where the world declares heights", async () => {
+      const map = fakeMap(...MAKARORA);
+      await ask(map, [], opens, SIM_WORLD);
+      const spec = map.addSource.mock.calls[0]![1] as Record<string, unknown>;
+      expect(JSON.stringify(spec.tiles)).not.toContain("logjam-terrain-3d");
+      expect(spec.attribution).not.toContain(TERRARIUM.creditHtml);
     });
 
     // Mutation: drop the `region.id === world.id` test, and a map over no
@@ -307,8 +325,8 @@ describe("terrainSourceFor", () => {
       const map = fakeMap(...MAKARORA);
       expect(await ask(map, [area])).toBe(`${REGION_TERRAIN_SOURCE}simnz`);
       const spec = map.addSource.mock.calls[0]![1] as Record<string, unknown>;
-      expect(spec.url).toBe(`pmtiles://${NZ_ARCHIVE}`);
-      expect(spec.tiles).toBeUndefined();
+      expect(spec.maxzoom).toBe(SIM_NZ.terrain.hillshade!.maxzoom);
+      expect(spec.attribution).not.toContain("a made-up survey");
     });
 
     // Mutation: build the template with NSW's region in place of `region`,
@@ -318,16 +336,12 @@ describe("terrainSourceFor", () => {
       const id = await ask(map, [nzArea]);
       expect(id).toMatch(/^3d-terrain-dem-simnz-./);
       expect(map.addSource.mock.calls[0]![1]).toMatchObject({
-        tiles: [
-          expect.stringMatching(/^logjam-terrain:\/\/simnz\/hillshade\//),
-        ],
-        bounds: [...SIM_NZ.terrain.heights!.coverage],
-        minzoom: SIM_NZ.terrain.hillshade!.minzoom,
+        tiles: [expect.stringMatching(/^logjam-terrain-3d:\/\/simnz\//)],
       });
     });
 
     // Mutation: take the areas' deepest zmax alone for the source's maxzoom
-    // (drop `shade.maxzoom`), and a region whose archive holds z17 beside an
+    // (drop `own?.maxzoom`), and a region whose archive holds z17 beside an
     // area that stops at z16 is never asked for its z17 tiles.
     it("reaches the region's own top zoom where an area stops shallower", async () => {
       const map = fakeMap(...MAKARORA);
@@ -363,13 +377,13 @@ describe("terrainSourceFor", () => {
   describe("with sharpened areas", () => {
     // Mutation: keep the archive's own URL when areas exist and 3D ignores
     // them, as it did before the router.
-    it("reads the router, to the deepest zmax, with the area's credit", async () => {
+    it("reads the areas, to the deepest zmax, with the area's credit", async () => {
       const map = fakeMap(...KATOOMBA);
       const id = await terrainSourceFor(map, [area], opens, "https://web.test");
       expect(id).not.toBe(NSW_TERRAIN_SOURCE);
       const spec = map.addSource.mock.calls[0]![1] as Record<string, unknown>;
       expect(spec).toMatchObject({
-        tiles: [expect.stringMatching(/^logjam-terrain:\/\/nsw\/hillshade\//)],
+        tiles: [expect.stringMatching(/^logjam-terrain-3d:\/\/nsw\//)],
         maxzoom: 16,
         encoding: "terrarium",
       });

@@ -73,7 +73,7 @@ export function setRoutedAreas(
 /** `areasInRegion` of the routed areas, worked out once a region: with public
  *  LiDAR blocks listed it costs milliseconds, too much for every tile. */
 let heldIn = new Map<Region | null, readonly SharpenedOverlay[]>();
-function heldBy(region: Region | null): readonly SharpenedOverlay[] {
+export function heldBy(region: Region | null): readonly SharpenedOverlay[] {
   let held = heldIn.get(region);
   if (!held) heldIn.set(region, (held = areasInRegion(region, routedAreas)));
   return held;
@@ -95,7 +95,7 @@ export function isAbsentTerrainTile(error: unknown): boolean {
 }
 
 const archives = new Map<string, PMTiles>();
-function archiveAt(url: string): PMTiles {
+export function archiveAt(url: string): PMTiles {
   let archive = archives.get(url);
   if (!archive) archives.set(url, (archive = new PMTiles(url)));
   return archive;
