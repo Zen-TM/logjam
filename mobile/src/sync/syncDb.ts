@@ -10,16 +10,23 @@
 // unsynced changes" confirmation — see wipeAllSyncData).
 import * as SQLite from "expo-sqlite";
 
-import { MIRROR_TABLES, SYNC_TABLES, createSchemaSql } from "./mirrorSchema";
+import {
+  MIRROR_TABLES,
+  SYNC_TABLES,
+  createSchemaSql,
+  createTableSql,
+  type TableSchema,
+} from "./mirrorSchema";
 import { OUTBOX_ENTITIES } from "./outboxTables";
 
 /**
  * Bump whenever the mirror's shape changes. On a mismatch the mirror tables
- * are DROPPED and rebuilt empty, and the cursor is cleared so the next pull
- * refetches everything from zero.
+ * are DROPPED and rebuilt, and the cursor is cleared so the next pull refetches
+ * everything from zero.
  *
- * The mirror is a rebuildable cache of the server; recreating it is always
- * available and always correct, and it cannot half-apply.
+ * The mirror is a rebuildable cache of the server, but for the rows the server
+ * has never seen (`UNSENT_ROWS`): everything a guest has, and a signed-in user's
+ * unsent work. `dropStaleMirror` carries those across.
  *
  * The `local` tables (outbox, conflict_shelf, sync_state) are NOT rebuildable
  * — the outbox holds writes the server has never seen — so they survive the
@@ -30,6 +37,10 @@ import { OUTBOX_ENTITIES } from "./outboxTables";
  * it cannot re-request, the wipe-and-refill is the mechanism.
  */
 export const MIRROR_SCHEMA_VERSION = 14;
+
+/** The ids of rows that exist only on this phone: their create, in any state,
+ *  is still in the outbox. Ids are UUIDv4, so one set serves every table. */
+const UNSENT_ROWS = "SELECT entity_id FROM outbox WHERE op = 'create'";
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -151,11 +162,11 @@ async function ensureLocalColumns(db: SQLite.SQLiteDatabase): Promise<void> {
 }
 
 /**
- * `places.points_json`, added in place rather than by a version bump: a bump
- * drops the mirror, which holds the only copy of a guest's places. A row pulled
- * before this column held its points in `extra_json`, and a delta doesn't send
- * an unchanged row again, so they are moved across. Guard:
- * syncDbUpgrade.test.ts ("moves points already pulled").
+ * `places.points_json`, added in place rather than by a version bump, which
+ * would have every phone pull its whole mirror again. A row pulled before this
+ * column held its points in `extra_json`, and a delta doesn't send an unchanged
+ * row again, so they are moved across. Guard: syncDbUpgrade.test.ts ("moves
+ * points already pulled").
  */
 async function addPlacePointsColumn(db: SQLite.SQLiteDatabase): Promise<void> {
   const columns = await db.getAllAsync<{ name: string }>(
@@ -172,8 +183,8 @@ async function addPlacePointsColumn(db: SQLite.SQLiteDatabase): Promise<void> {
 
 /**
  * Linked places are gone. Their table, and any change to one still queued or
- * parked, are dropped in place: a version bump would take a guest's places with
- * the mirror (see above). Guard: syncDbUpgrade.test.ts ("drops linked places").
+ * parked, are dropped in place, for the same reason. Guard:
+ * syncDbUpgrade.test.ts ("drops linked places").
  */
 async function dropPlaceLinks(db: SQLite.SQLiteDatabase): Promise<void> {
   await db.withTransactionAsync(async () => {
@@ -189,8 +200,10 @@ async function dropPlaceLinks(db: SQLite.SQLiteDatabase): Promise<void> {
  * at the current shape. A fresh install takes the same path — the tables it
  * drops are empty, and one code path is worth more than the microsecond.
  *
- * This only DESTROYS. Creating is the caller's next statement, and the two are
- * deliberately separate: see the ordering note in `getSyncDb`.
+ * A table holding `UNSENT_ROWS` is recreated here and gets them back, in the
+ * columns both shapes have, all in one transaction: a kill part-way leaves the
+ * old mirror whole. The rest are the caller's next statement (the ordering note
+ * in `getSyncDb`). Guard: syncDbUpgrade.test.ts ("keeps the rows no server has").
  */
 async function dropStaleMirror(db: SQLite.SQLiteDatabase): Promise<boolean> {
   const row = await db.getFirstAsync<{ value: string }>(
@@ -202,7 +215,20 @@ async function dropStaleMirror(db: SQLite.SQLiteDatabase): Promise<boolean> {
   await db.withTransactionAsync(async () => {
     for (const table of MIRROR_TABLES) {
       if (table.keepOnReset) continue;
+      const kept = await unsentRowsOf(db, table);
       await db.runAsync(`DROP TABLE IF EXISTS ${table.name}`);
+      if (kept.length === 0) continue;
+      await db.execAsync(createTableSql(table));
+      for (const row of kept) {
+        const columns = Object.keys(row).filter(
+          (name) => name in table.columns,
+        );
+        await db.runAsync(
+          `INSERT INTO ${table.name} (${columns.join(", ")})
+           VALUES (${columns.map(() => "?").join(", ")})`,
+          ...columns.map((name) => row[name]),
+        );
+      }
     }
     // The cursor acknowledges rows that no longer exist here; the next pull
     // must start from zero. lastSyncAt goes with it — it would claim the
@@ -212,6 +238,29 @@ async function dropStaleMirror(db: SQLite.SQLiteDatabase): Promise<boolean> {
     );
   });
   return true;
+}
+
+/**
+ * A stale table's `UNSENT_ROWS`, as they stand. None from a table too old to
+ * have a column the current shape requires: they could not go back in, and
+ * failing the open would cost the user the whole database.
+ */
+async function unsentRowsOf(
+  db: SQLite.SQLiteDatabase,
+  table: TableSchema,
+): Promise<Record<string, SQLite.SQLiteBindValue>[]> {
+  const present = new Set(
+    (
+      await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table.name})`)
+    ).map((column) => column.name),
+  );
+  const fits = Object.entries(table.columns).every(
+    ([name, decl]) => present.has(name) || !/NOT NULL(?!.*DEFAULT)/.test(decl),
+  );
+  if (!present.has("id") || !fits) return [];
+  return db.getAllAsync(
+    `SELECT * FROM ${table.name} WHERE id IN (${UNSENT_ROWS})`,
+  );
 }
 
 /**
@@ -361,12 +410,9 @@ export async function wipeMirror(): Promise<void> {
   await withSyncTransaction(db, async () => {
     for (const table of MIRROR_TABLES) {
       if (table.keepOnReset) continue;
-      // Entity ids are UUIDv4, so one global id set needs no entity→table map.
       // `notifications_cache` is keyless (and server-derived) — it just goes.
       const keep =
-        "id" in table.columns
-          ? " WHERE id NOT IN (SELECT entity_id FROM outbox WHERE op = 'create')"
-          : "";
+        "id" in table.columns ? ` WHERE id NOT IN (${UNSENT_ROWS})` : "";
       await db.runAsync(`DELETE FROM ${table.name}${keep}`);
     }
     await db.runAsync(
