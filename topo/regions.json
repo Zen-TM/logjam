@@ -332,8 +332,8 @@
      "id": "terrarium",
      "archivePath": null,
      "coverage": [-180, -85.06, 180, 85.06],
-     "credit": "Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
-     "creditHtml": "Terrain data: <a href=\"https://registry.opendata.aws/terrain-tiles\">Terrain Tiles</a> (Mapzen / Tilezen).",
+     "credit": "Elevation: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
+     "creditHtml": "Elevation: <a href=\"https://registry.opendata.aws/terrain-tiles\">Terrain Tiles</a> (Mapzen / Tilezen).",
      "urlTemplate": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
      "sampleZoom": 13
     },
@@ -341,8 +341,8 @@
      "id": "terrarium-hillshade",
      "archivePath": null,
      "coverage": [-180, -85.06, 180, 85.06],
-     "credit": "Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
-     "creditHtml": "Terrain data: <a href=\"https://registry.opendata.aws/terrain-tiles\">Terrain Tiles</a> (Mapzen / Tilezen).",
+     "credit": "Hillshade: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
+     "creditHtml": "Hillshade: <a href=\"https://registry.opendata.aws/terrain-tiles\">Terrain Tiles</a> (Mapzen / Tilezen).",
      "urlTemplate": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
      "minzoom": 0,
      "maxzoom": 13

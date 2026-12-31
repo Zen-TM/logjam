@@ -39,6 +39,10 @@ const WORLD_COVERAGE = [-180, -85.06, 180, 85.06] as const;
 
 const heights = {
   ...TERRARIUM,
+  // A layer cut from heights words its credit by replacing a leading
+  // "Elevation" (`terrainCredit`), as NSW's does.
+  credit: TERRARIUM.credit.replace(/^Terrain data/, "Elevation"),
+  creditHtml: TERRARIUM.creditHtml.replace(/^Terrain data/, "Elevation"),
   name: t`30 m`,
   detail: t`About 30 m, worldwide data`,
   coverage: WORLD_COVERAGE,
@@ -61,8 +65,8 @@ export const TERRARIUM_TERRAIN = {
     maxzoom: TERRARIUM.sampleZoom,
     coverage: WORLD_COVERAGE,
     licence: TERRARIUM.licence,
-    credit: TERRARIUM.credit,
-    creditHtml: TERRARIUM.creditHtml,
+    credit: TERRARIUM.credit.replace(/^Terrain data/, "Hillshade"),
+    creditHtml: TERRARIUM.creditHtml.replace(/^Terrain data/, "Hillshade"),
     tileBytes: TILE_BYTES,
   },
 } as const satisfies RegionTerrain;

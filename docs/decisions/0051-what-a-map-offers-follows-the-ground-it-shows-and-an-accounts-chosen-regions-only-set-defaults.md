@@ -257,7 +257,7 @@ read, none of them a location.)
   null `archivePath` and Terrarium's `urlTemplate`, heights under the source id
   `terrarium`, the hillshade to z13 (`TERRARIUM_TERRAIN`,
   `shared/src/terrarium.ts`), and `SIM_WORLD` is that shape. Logjam hosts no
-  archive of either ([0054](0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-and-hosted.md)
+  archive of either ([0054](0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md)
   says why). Both clients read the tiles straight from AWS; a tile that fails is
   one tile missing, drawn from its parent, never the region's layer gone. An
   area saved outside a region keeps the tiles from z8 to z13, one set for the

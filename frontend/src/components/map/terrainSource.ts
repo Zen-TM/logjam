@@ -71,7 +71,7 @@ export function worldwideTerrainSpec(
         type: "raster-dem",
         tiles: [TERRARIUM.urlTemplate],
         encoding: "terrarium",
-        attribution: TERRARIUM.creditHtml,
+        attribution: heights?.creditHtml ?? TERRARIUM.creditHtml,
       };
 }
 /**

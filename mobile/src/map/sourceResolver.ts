@@ -42,7 +42,6 @@ import {
   CLAIM_ZOOM,
   regionClaim,
   TIER_OF_ARCHIVE_LAYER,
-  type TerrainArchive,
   type TileLayer,
   type TileRange,
   type LidarBlock,
