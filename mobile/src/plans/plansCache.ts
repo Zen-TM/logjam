@@ -481,7 +481,7 @@ async function autoDownload(
       complete = false;
       if (alive()) console.error(err);
     }
-    if (!alive()) return;
+    if (!alive()) break;
   }
   if (complete) await stampDownloaded(planId, alive);
   else if (done > 0) notifyMirrorChanged();

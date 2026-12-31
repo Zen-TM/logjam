@@ -87,9 +87,8 @@ vi.mock("./planFiles", () => files);
 const space = vi.hoisted(() => ({ assertSpaceFor: vi.fn(async () => {}) }));
 vi.mock("../offline/freeSpace", () => space);
 
-const { clearMirror, wipeAllSyncData, wipeMirror } = await import(
-  "../sync/syncDb"
-);
+const { clearMirror, onMirrorChanged, wipeAllSyncData, wipeMirror } =
+  await import("../sync/syncDb");
 const {
   afterPlanWrite,
   downloadPlan,
@@ -776,6 +775,33 @@ describe("plans that come to the phone unasked", () => {
     await settle();
     expect(files.downloadPlanFiles).not.toHaveBeenCalled();
     off();
+  });
+
+  // Mutation: return instead of break once `alive` says stop. An open plan
+  // page goes on calling the files that did land missing.
+  it("says which files landed when it is cut short", async () => {
+    files.planFiles.mockReturnValue([
+      { id: "one", url: "u", filename: "1.jpg", sizeBytes: 1 },
+      { id: "two", url: "u", filename: "2.mp4", sizeBytes: 2 },
+    ]);
+    const second = held<boolean>();
+    files.downloadPlanFiles
+      .mockResolvedValueOnce(true)
+      .mockReturnValueOnce(second.promise);
+    trip("a", day(3));
+    const off = registerPlansPoll();
+    await vi.waitFor(() =>
+      expect(files.downloadPlanFiles).toHaveBeenCalledTimes(2),
+    );
+    await settle();
+    const told = vi.fn();
+    const unsubscribe = onMirrorChanged(told);
+    for (const listener of app.listeners) listener("background");
+    second.land(false);
+    await settle();
+    unsubscribe();
+    off();
+    expect(told).toHaveBeenCalled();
   });
 
   // Mutation: drop the autoRuns wait from runDownload. Two loops write one
