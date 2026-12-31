@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { basemapToShow, pointBox, serverIsDown } from "@logjam/shared";
+import { basemapToShow, pointBox, serverVerdict } from "@logjam/shared";
 
 import type { BasemapId, MapArtifact } from "./sourceResolver";
 import {
@@ -15,7 +15,7 @@ import {
 
 vi.mock("@logjam/shared", async (original) => ({
   ...(await original<typeof import("@logjam/shared")>()),
-  serverIsDown: vi.fn(),
+  serverVerdict: vi.fn(),
 }));
 
 vi.mock("../config", () => ({
@@ -182,16 +182,16 @@ describe("probing the basemaps when the Layers sheet opens", () => {
   // verdict.current` check) and each open re-renders MapScreen once per
   // server, in the frames the sheet is sliding up.
   it("sets state only when a server's verdict changes", async () => {
-    const isDown = vi.mocked(serverIsDown);
+    const verdict = vi.mocked(serverVerdict);
     const { probe } = useDownBasemaps(true, NSW);
 
-    isDown.mockResolvedValue(false);
+    verdict.mockResolvedValue("up");
     probe();
     probe();
     await settle();
     expect(setState).not.toHaveBeenCalled();
 
-    isDown.mockResolvedValue(true);
+    verdict.mockResolvedValue("down");
     probe();
     await settle();
     expect(setState).toHaveBeenCalledTimes(PROBED_BASEMAPS.length);
@@ -200,13 +200,40 @@ describe("probing the basemaps when the Layers sheet opens", () => {
     await settle();
     expect(setState).toHaveBeenCalledTimes(PROBED_BASEMAPS.length);
   });
+
+  // Mutation: read no verdict as up (a retry on a weak signal clears a real
+  // outage), or have `reprobe` ask every server on offer.
+  it("keeps an outage through a silence, and asks again only what is down", async () => {
+    const verdict = vi.mocked(serverVerdict);
+    const { probe, reprobe } = useDownBasemaps(true, NSW);
+    const isSix = (url: string) => url.includes("six.nsw.gov.au");
+    verdict.mockImplementation(async (url) => (isSix(url) ? "down" : "up"));
+    probe();
+    await settle();
+    setState.mockClear();
+    verdict.mockClear();
+
+    verdict.mockResolvedValue(null);
+    reprobe();
+    await settle();
+    expect(verdict.mock.calls.length).toBeGreaterThan(0);
+    expect(verdict.mock.calls.every(([url]) => isSix(url))).toBe(true);
+    expect(setState).not.toHaveBeenCalled();
+
+    const asked = verdict.mock.calls.length;
+    verdict.mockResolvedValue("up");
+    reprobe();
+    await settle();
+    expect(setState).toHaveBeenCalledTimes(asked);
+  });
 });
 
 describe("re-arming the probe", () => {
   const useDepsFor = (view: Parameters<typeof useDownBasemaps>[1]) => {
     callbackDeps.length = 0;
     useDownBasemaps(true, view);
-    return callbackDeps[0];
+    // Less its last, the request itself: the stubbed useCallback keeps nothing.
+    return callbackDeps[1]!.slice(0, -1);
   };
 
   // Mutation: put the view itself in the probe's dependencies

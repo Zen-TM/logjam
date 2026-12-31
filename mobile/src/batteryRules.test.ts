@@ -357,6 +357,20 @@ describe("the map's sensors and timers", () => {
     ).toEqual([]);
   });
 
+  // Mutation: in MapScreen, drop `sensorsActive &&` from the `useReprobe`
+  // call, and a server that is down wakes the radio behind a dark screen.
+  it("asks a down tile server again only under the same gate", () => {
+    const calls = callsIn(
+      mapScreen,
+      (c) => calleeText(c) === "useReprobe",
+      "sensorsActive",
+    );
+    expect(calls).toHaveLength(1);
+    expect(readFileSync(mapScreen, "utf8")).toContain(
+      "useReprobe(sensorsActive && ",
+    );
+  });
+
   it("defines sensorsActive as focused and in front", () => {
     let init = "";
     walk(parse(mapScreen), (n) => {

@@ -1105,10 +1105,12 @@ export function MapScreen({
   // The pick can outlive its ground: the map panned somewhere that does not
   // offer it.
   const basemapId = effectiveBasemap(pickedBasemapId, basemapView);
-  const { down: downBasemaps, probe: probeBasemaps } = useDownBasemaps(
-    connectivity === "online",
-    basemapView,
-  );
+  const {
+    down: downBasemaps,
+    probe: probeBasemaps,
+    reprobe: reprobeBasemaps,
+    downHere: basemapDownHere,
+  } = useDownBasemaps(connectivity === "online", basemapView);
   // Inside up-to-date NSW saves the saved file is drawn, whatever the signal
   // or the server, so nothing stands in for the pick there.
   const viewInSaves = useViewInSavedNsw(drawnArtifacts, viewportBbox);
@@ -4076,7 +4078,7 @@ export function MapScreen({
     return () => subscription.remove();
   }, []);
   const sensorsActive = mapFocused && appActive;
-  useReprobe(sensorsActive && downBasemaps.size > 0, probeBasemaps);
+  useReprobe(sensorsActive && basemapDownHere, reprobeBasemaps);
 
   // Re-read on every return to the map: the permission can be granted from
   // Settings, the recording sheet or system settings.

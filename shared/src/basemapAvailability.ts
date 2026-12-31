@@ -43,18 +43,21 @@ export async function serverAnswers(url: string): Promise<boolean> {
   return (await ask(url)) === "answer";
 }
 
-/** Whether the server at `url` is down, as against the connection being too
- *  weak to say. A server fault is its own word for it. Silence counts only when
- *  `referenceUrl`, a server of ours, answers after it and the server is silent
- *  again: on a weak signal both are silent and nothing is marked down. */
-export async function serverIsDown(
+/** Whether the server at `url` is up or down, or null where the connection is
+ *  too weak to say: the caller keeps what it knew. A server fault is its own
+ *  word for it. Silence is an outage only when `referenceUrl`, a server of
+ *  ours, answers after it and the server is silent again. `wanted` is asked
+ *  before each further request, so a check nobody waits for stops. */
+export async function serverVerdict(
   url: string,
   referenceUrl: string,
-): Promise<boolean> {
+  wanted: () => boolean = () => true,
+): Promise<"up" | "down" | null> {
   const first = await ask(url);
-  if (first !== "silence") return first === "fault";
-  if ((await ask(referenceUrl)) === "silence") return false;
-  return (await ask(url)) !== "answer";
+  if (first !== "silence") return first === "answer" ? "up" : "down";
+  if (!wanted() || (await ask(referenceUrl)) === "silence") return null;
+  if (!wanted()) return null;
+  return (await ask(url)) === "answer" ? "up" : "down";
 }
 
 // The Katoomba tile the bundled swatches are cut from.
