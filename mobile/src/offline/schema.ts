@@ -90,6 +90,7 @@ export const SCHEMA_SQL = `
           elevationGainM REAL NOT NULL DEFAULT 0,
           elevationLossM REAL NOT NULL DEFAULT 0,
           elevationSource TEXT,
+          elevationMethod INTEGER,
           elevationCheckedFor TEXT,
           rejectedSentFor TEXT,
           pointCount     INTEGER NOT NULL DEFAULT 0,
@@ -230,6 +231,9 @@ export const ADDED_COLUMNS: {
   // shared/src/demSources.ts). NULL is GPS heights: every row written before
   // this, a live recording, and a finish no DEM could answer the whole of.
   { table: "track", column: "elevationSource", definition: "TEXT" },
+  // How they were summed (`RECORDED_CLIMB_METHOD` in
+  // shared/src/recordedClimb.ts). NULL is from the heights as read.
+  { table: "track", column: "elevationMethod", definition: "INTEGER" },
   // The DEM source list the network was last asked for a finer climb under,
   // and had none: the upgrade pass asks again only when the list changes
   // (`tracks/trackClimb.ts`).

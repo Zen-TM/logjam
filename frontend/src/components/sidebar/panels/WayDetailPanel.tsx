@@ -552,6 +552,7 @@ export default function WayDetailPanel({
               file?.origin === "track"
                 ? {
                     source: file.metadata.elevationSource,
+                    method: file.metadata.elevationMethod,
                     // Quiet either way: nobody asked for this, and a reading
                     // that could not be stored is offered again next time.
                     save: (read) =>

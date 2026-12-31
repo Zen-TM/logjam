@@ -682,7 +682,7 @@ router.get(
 // (parseRouteColor).
 //
 // The climb (`elevationGainM`, `elevationLossM`, `elevationSource`, all three
-// or none) is the one part of a track's stats that can improve after the
+// or none, with `elevationMethod` from a client that has one) is the one part of a track's stats that can improve after the
 // recording: the phone that holds the line reads it again when a finer DEM
 // can answer. Every other stat on the row is the recorder's and stays.
 router.patch(
@@ -725,10 +725,13 @@ router.patch(
       if (media.origin !== "track") {
         throw malformed("Only a recorded track has a climb");
       }
-      data.metadata = {
-        ...readMediaMetadata(media.origin, media.metadata),
-        ...climb,
-      };
+      // A client that names no method summed the climb the old way, so the
+      // replaced climb's method must not stay beside its figures.
+      const { elevationMethod: _replaced, ...stats } = readMediaMetadata(
+        media.origin,
+        media.metadata,
+      );
+      data.metadata = { ...stats, ...climb };
     }
 
     const updated = await prisma.media.update({

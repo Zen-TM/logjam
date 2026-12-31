@@ -103,7 +103,11 @@ export function ImportOptionsSheet({
   );
   const { profile: demProfile, loading: demLoading } = useElevationProfile(
     line,
-    { maxSamples: ELEVATION_TRACK_MAX_SAMPLES },
+    {
+      maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
+      // Times on its points are what tells a recording from a planned route.
+      recorded: detail?.movingMs != null,
+    },
   );
 
   const shareRowProps = useShareRowProps(online);
