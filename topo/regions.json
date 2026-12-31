@@ -346,6 +346,15 @@
      "urlTemplate": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
      "minzoom": 0,
      "maxzoom": 13
+    },
+    "contours": {
+     "id": "simworld-contours",
+     "archivePath": "master/contours/simworld-10m.pmtiles",
+     "coverage": [-180, -60, 180, 72],
+     "credit": "Contours derived from: Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
+     "creditHtml": "Contours derived from: Terrain data: <a href=\"https://registry.opendata.aws/terrain-tiles\">Terrain Tiles</a> (Mapzen / Tilezen).",
+     "minzoom": 12,
+     "maxzoom": 12
     }
    },
    "placeSearch": null,

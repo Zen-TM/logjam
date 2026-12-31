@@ -129,6 +129,12 @@ describe("terrainSwitch", () => {
   });
 });
 
+// A worldwide tier with no contours, as before an archive of them.
+const NO_LINES: Region = {
+  ...SIM_WORLD,
+  terrain: { ...SIM_WORLD.terrain, contours: undefined },
+};
+
 describe("terrainSwitch where the region lacks the layer", () => {
   // Mutation: drop the `layerIn(region, key) === null` test, and every switch
   // is live over a region with no archive for it, drawing nothing.
@@ -158,14 +164,14 @@ describe("terrainSwitch where the region lacks the layer", () => {
   it("outranks the basemap's reason and the connection's", () => {
     const here = { checked: false, disabled: true, reason: copy.notHere };
     expect(
-      terrainSwitch("contours", true, "six-topo", true, [], SIM_WORLD),
+      terrainSwitch("contours", true, "six-topo", true, [], NO_LINES),
     ).toEqual(here);
     expect(
-      terrainSwitch("contours", true, "protomaps", false, [], SIM_WORLD),
+      terrainSwitch("contours", true, "protomaps", false, [], NO_LINES),
     ).toEqual(here);
     // The world tier has hillshade: that switch falls through to the rest.
     expect(
-      terrainSwitch("hillshade", true, "protomaps", true, [], SIM_WORLD),
+      terrainSwitch("hillshade", true, "protomaps", true, [], NO_LINES),
     ).toEqual({ checked: true, disabled: false });
   });
 
@@ -183,7 +189,7 @@ describe("terrainSwitch where the region lacks the layer", () => {
   // makes the switch live over a region the clip does not cover.
   it("is not lifted by a saved clip of the layer", () => {
     expect(
-      terrainSwitch("contours", true, "protomaps", false, saved, SIM_WORLD)
+      terrainSwitch("contours", true, "protomaps", false, saved, NO_LINES)
         .reason,
     ).toBe(copy.notHere);
   });

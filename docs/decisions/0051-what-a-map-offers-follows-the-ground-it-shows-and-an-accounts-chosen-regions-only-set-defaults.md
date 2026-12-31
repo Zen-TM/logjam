@@ -219,7 +219,9 @@ read, none of them a location.)
   covers the one region in view over the world tier: a second region in the
   same view draws from the world until the centre moves into it. The contours,
   Land, Fire history, Coverage and the vector basemap still come from the one
-  region in view, and what a switch offers is still `regionInView`'s. (Updated
+  region in view, and what a switch offers is still `regionInView`'s (updated
+  2026-12-31: where the world declares contours they are drawn past the
+  region's claim too; see the last Update). (Updated
   2026-11-30: along a region's border a strip up to one z15 tile wide stayed
   blank where the region's tile held no heights beyond its edge, and on Logjam
   GPS, where the world stops below z15, up to one world tile round a region at
@@ -271,6 +273,26 @@ read, none of them a location.)
   layer"), `frontend/src/components/map/terrainRouter.test.ts` and
   `shared/src/mapRegionEstimate.test.ts` ("saves the Terrarium tiles from the
   shallow zooms outside a region"). Everything else above stands.
+- **Update 2026-12-31: where the world declares contours, they are drawn past
+  a region's claim, from a source of their own.** The world entry's contours
+  are one archive Logjam hosts, at zoom 12 alone (`WORLD_CONTOURS`,
+  `shared/src/terrarium.ts`), drawn larger past it. A contour tile that meets
+  the region's claim, made of whole tiles of that zoom (`contourClaim`,
+  `shared/src/terrainTiers.ts`), is the region's, and any other the world's:
+  the hillshade's rule. The two are two map sources, each empty or bounded
+  where the other draws, not one routed source, because a layer is styled by
+  one `contourSpec` and a region in feet sits beside a metric world. Logjam Web
+  answers each side in its terrain router, Logjam GPS bounds each source's
+  TileJSON, and a print reads each at its own zoom. A second region in the same
+  view draws the world's lines until the centre moves into it, as with the
+  hillshade. A save cuts the world's contours as well as each region's. With no
+  region in view the world's are the layer, so the Contours switch is offered
+  there; prod's world declares none, and nothing changes there. Guards:
+  `shared/src/terrainTiers.test.ts` ("contourClaim"),
+  `frontend/src/components/map/terrainRouter.test.ts` ("contours beside a
+  region's"), `mobile/src/map/sourceResolver.test.ts` ("the world's contours
+  beside a region's") and `frontend/src/geoPdf/terrain.test.ts`
+  ("contourPlans"). Everything else above stands.
 
 ## Consequences
 

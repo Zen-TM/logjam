@@ -5,6 +5,7 @@ import {
   NSW_REGION,
   REGIONS,
   type Region,
+  SIM_UTAH,
   type SharpenedOverlay,
   SIM_NZ,
   SIM_WORLD,
@@ -553,5 +554,32 @@ describe("the terrain router over public LiDAR blocks", () => {
     expect(await tile()).toBe(`${blocks[0]!.slopeUrl}@16`);
     route([]);
     await expect(tile()).rejects.toSatisfy(isAbsentTerrainTile);
+  });
+});
+
+describe("contours beside a region's", () => {
+  const OWN = statewide(SIM_UTAH.terrain.contours!.archivePath);
+  const WORLD_LINES = statewide(SIM_WORLD.terrain.contours!.archivePath);
+  const INSIDE = [-112.945, 37.285] as const;
+  const OUTSIDE = [-112.5, 37.285] as const;
+  const at = async (
+    key: string,
+    [lon, lat]: readonly [number, number],
+    z: number,
+  ) => read(key, z, lon2tileX(lon, z), lat2tileY(lat, z), SIM_UTAH, []);
+
+  // Mutations: drop the `claimed` test from the `beside` branch of
+  // `terrainTile` (the world's lines draw over the region's), or the one on
+  // the region's answer (the region's draw past its claim over the world's).
+  it("draws each tile from one of the two, by the claim", async () => {
+    setRoutedAreas([], [SIM_UTAH, SIM_WORLD]);
+    held.set(OWN, new Set([12, 13]));
+    held.set(WORLD_LINES, new Set([12]));
+    expect(await at("contours", INSIDE, 12)).toBe(`${OWN}@12`);
+    expect(await at("contours", INSIDE, 13)).toBe(`${OWN}@13`);
+    expect(await at("worldcontours", INSIDE, 12)).toBe("");
+    expect(await at("contours", OUTSIDE, 12)).toBe("");
+    expect(await at("contours", OUTSIDE, 13)).toBe("");
+    expect(await at("worldcontours", OUTSIDE, 12)).toBe(`${WORLD_LINES}@12`);
   });
 });

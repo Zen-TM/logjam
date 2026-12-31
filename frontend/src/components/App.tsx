@@ -894,7 +894,9 @@ function App() {
             ? entries.weather
               ? [{ ...entries.weather, pmtilesUrl: weatherUrl }]
               : []
-            : (entries[key] ?? []),
+            : entries[key]
+              ? [entries[key].beside, entries[key]].filter((e) => !!e)
+              : [],
         ),
       ...vegetationLayers,
     ];

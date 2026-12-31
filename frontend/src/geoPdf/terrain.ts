@@ -19,6 +19,8 @@
 // PRIVACY: an area's id and tile range say where its owner surveyed. Nothing
 // in this file logs.
 import {
+  claimMeets,
+  computeTileToMapTransform,
   DEM_NO_DATA_BELOW,
   drawsNswContours,
   drawsNswHillshade,
@@ -32,10 +34,13 @@ import {
   terrainTileArchive,
   TILE_SIZE,
   tileY2lat,
+  type ContourSpec,
   type SharpenedArea,
   type SlopeBand,
+  type TerrainArchive,
   type TerrainLayerKey,
   type TileCoord,
+  type TileToMapTransform,
 } from "@logjam/shared";
 import type { SheetTerrain } from "./sheetTerrain";
 
@@ -492,6 +497,86 @@ export function contourTilesBySource(
     bySource.set(source, group);
   }
   return bySource;
+}
+
+/** One archive a print reads contour lines from, with the tiles it reads. */
+export type ContourPlan = {
+  archive: TerrainArchive;
+  /** How its lines read. */
+  spec: ContourSpec;
+  /** Whether it is the world's printed beside a region's. */
+  beside: boolean;
+  transform: TileToMapTransform;
+  bySource: Map<string, TileCoord[]>;
+};
+
+/**
+ * What a print reads its contour lines from: the sheet's archive (a region's,
+ * or the world's over no region), and past a region's claim the world's
+ * (`SheetTerrain.worldContours`), so no line prints twice. The world's holds one
+ * zoom, so it is read wherever the region's is. Guard: `terrain.test.ts`
+ * ("contourPlans").
+ */
+export function contourPlans(
+  terrain: Pick<SheetTerrain, "contours" | "contourSpec" | "worldContours">,
+  areas: readonly SharpenedArea[],
+  page: {
+    extent: { north: number; south: number; east: number; west: number };
+    scale: number;
+    centreLat: number;
+    overlayZoom: number;
+    width: number;
+    height: number;
+  },
+): ContourPlan[] {
+  const { north, south, east, west } = page.extent;
+  const at = (zoom: number) =>
+    computeTileToMapTransform(
+      zoom,
+      north,
+      south,
+      east,
+      west,
+      page.width,
+      page.height,
+    );
+  const zoomOf = (archive: TerrainArchive | null) =>
+    vectorReadZoom(archive, page.scale, page.centreLat, page.overlayZoom);
+  const plans: ContourPlan[] = [];
+  const zoom = zoomOf(terrain.contours);
+  const world = terrain.worldContours;
+  const claimed = ({ z, x, y }: TileCoord) => claimMeets(world!.claim, z, x, y);
+  const worldZoom = world
+    ? zoom !== null
+      ? world.archive.maxzoom
+      : zoomOf(world.archive)
+    : null;
+  if (world && worldZoom !== null) {
+    const transform = at(worldZoom);
+    plans.push({
+      archive: world.archive,
+      spec: world.spec,
+      beside: true,
+      transform,
+      bySource: new Map([
+        [STATEWIDE, transform.tiles.filter((tile) => !claimed(tile))],
+      ]),
+    });
+  }
+  if (terrain.contours && zoom !== null) {
+    const transform = at(zoom);
+    const bySource = contourTilesBySource(areas, transform.tiles);
+    if (world)
+      bySource.set(STATEWIDE, (bySource.get(STATEWIDE) ?? []).filter(claimed));
+    plans.push({
+      archive: terrain.contours,
+      spec: terrain.contourSpec,
+      beside: false,
+      transform,
+      bySource,
+    });
+  }
+  return plans;
 }
 
 /**

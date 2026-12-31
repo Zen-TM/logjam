@@ -12,7 +12,7 @@
 import type { DemSource } from "./demSources.js";
 import { t } from "./i18n.js";
 import type { LicenceId } from "./licences.js";
-import { TERRARIUM_TERRAIN } from "./terrarium.js";
+import { TERRARIUM_TERRAIN, WORLD_CONTOURS } from "./terrarium.js";
 import type {
   ContourSpec,
   CoverageArchive,
@@ -366,9 +366,17 @@ export const SIM_WORLD: Region = {
     licence: "odbl",
   },
   // The everywhere tier draws heights and hillshade, straight from the public
-  // Terrarium tiles.
+  // Terrarium tiles, and contours from an archive.
   dem: [TERRARIUM_TERRAIN.heights],
-  terrain: TERRARIUM_TERRAIN,
+  terrain: {
+    ...TERRARIUM_TERRAIN,
+    // As prod's will be, under the simulated world's own name.
+    contours: {
+      ...WORLD_CONTOURS,
+      id: "simworld-contours",
+      archivePath: "master/contours/simworld-10m.pmtiles",
+    },
+  },
   placeSearch: null,
   placeSearchLicence: null,
   gauges: null,
@@ -376,8 +384,7 @@ export const SIM_WORLD: Region = {
   grid: "utm",
   canyonGrades: "french",
   units: "metric",
-  // The everywhere tier draws no contours; the spec is what a lookup with no
-  // region falls back to.
+  // The world's lines, and what a lookup with no region falls back to.
   contourSpec: METRIC_CONTOURS,
   sharpen: { mode: "off", reason: "no-lidar" },
   canyons: null,

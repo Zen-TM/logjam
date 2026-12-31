@@ -114,6 +114,7 @@ describe("sheetTerrain", () => {
       slope: null,
       contours: null,
       contourSpec: WORLD.contourSpec,
+      worldContours: null,
       land: null,
       vector: null,
       credit: null,

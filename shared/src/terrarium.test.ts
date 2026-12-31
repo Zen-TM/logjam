@@ -5,14 +5,14 @@ import { describe, expect, it } from "vitest";
 import { TERRARIUM } from "./demSources.js";
 import { layerIn, WORLDS_WITH_SIMULATED } from "./regions.js";
 import { SIM_WORLD } from "./simRegions.js";
-import { TERRARIUM_TERRAIN } from "./terrarium.js";
+import { TERRARIUM_TERRAIN, WORLD_CONTOURS } from "./terrarium.js";
 
 describe("the world tier's heights", () => {
   // Mutation: give the hillshade an `archivePath`, a slope, or a maxzoom of 15
   // in terrarium.ts, or point SIM_WORLD back at an archive.
   it("are the public Terrarium tiles, hillshade to z13 and no slope", () => {
     const { heights, hillshade } = TERRARIUM_TERRAIN;
-    expect(SIM_WORLD.terrain).toBe(TERRARIUM_TERRAIN);
+    expect(SIM_WORLD.terrain).toMatchObject(TERRARIUM_TERRAIN);
     expect(SIM_WORLD.dem).toEqual([heights]);
     // A stored climb label names this id (ADR 0028).
     expect(heights.id).toBe(TERRARIUM.id);
@@ -22,6 +22,17 @@ describe("the world tier's heights", () => {
     }
     expect([hillshade.minzoom, hillshade.maxzoom]).toEqual([0, 13]);
     expect(layerIn(SIM_WORLD, "slope")).toBeNull();
+  });
+
+  // Mutation: give `WORLD_CONTOURS` a maxzoom of 14, or leave contours off
+  // SIM_WORLD, or declare them on `EMPTY_WORLD`.
+  it("has contours in the simulated world, one zoom of them, and none in prod's", () => {
+    const contours = layerIn(SIM_WORLD, "contours")!;
+    expect([contours.minzoom, contours.maxzoom]).toEqual([12, 12]);
+    expect(WORLD_CONTOURS.archivePath).toBe(
+      "master/contours/world-10m.pmtiles",
+    );
+    expect(layerIn(WORLDS_WITH_SIMULATED[0], "contours")).toBeNull();
   });
 
   // The page is static, so it cannot read the declaration: this holds the two

@@ -65,7 +65,10 @@ describe("terrainEntries", () => {
       "land",
       "slope",
     ]);
-    expect(Object.keys(terrainEntries(SIM_WORLD, []))).toEqual(["hillshade"]);
+    expect(Object.keys(terrainEntries(SIM_WORLD, []))).toEqual([
+      "contours",
+      "hillshade",
+    ]);
     expect(terrainEntries(null, [area])).toEqual({});
   });
 
@@ -298,8 +301,11 @@ describe("the world tier under a region", () => {
 
   // Mutation: drop the `key === "hillshade" || key === "slope"` test, and a
   // region's contour lines are routed with the world's hillshade under them.
-  it("leaves the contours and the overlays with the region", () => {
-    const over = terrainEntries(SIM_NZ, [], SIM_WORLD);
+  it("leaves the overlays, and contours with no world lines, with the region", () => {
+    const over = terrainEntries(SIM_NZ, [], {
+      ...SIM_WORLD,
+      terrain: { ...SIM_WORLD.terrain, contours: undefined },
+    });
     const alone = terrainEntries(SIM_NZ, [], bare);
     for (const key of ["contours", "land", "fire", "coverage"] as const)
       expect(over[key]).toEqual(alone[key]);
@@ -366,5 +372,37 @@ describe("routedAttribution", () => {
     ]);
     expect(credit.split("credited.").length - 1).toBe(1);
     expect(credit).toContain("another survey.");
+  });
+});
+
+describe("the world's contours beside a region's", () => {
+  // Mutations: leave `beside` off the entry, take `contourSpec` from the region
+  // (feet on metric lines), or add it where the world declares no contours.
+  it("is an entry of its own, read by the world's spec, only where the world has lines", () => {
+    const { contours } = terrainEntries(SIM_UTAH, [], SIM_WORLD);
+    expect(contours?.tiles?.template).toMatch(/\/simutah\/contours\//);
+    const beside = contours!.beside!;
+    expect(beside.contourSpec).toEqual(SIM_WORLD.contourSpec);
+    expect(beside.contourSpec).not.toEqual(SIM_UTAH.contourSpec);
+    expect(beside.tiles).toMatchObject({
+      template: expect.stringMatching(/\/simutah\/worldcontours\//),
+      minzoom: 12,
+      maxzoom: 12,
+    });
+    expect(terrainKeyOf(beside.id)).toBe("contours");
+    expect(beside.id).not.toBe(contours!.id);
+
+    const prod = terrainEntries(NSW_REGION, [], WORLD).contours!;
+    expect(prod.beside).toBeUndefined();
+    expect(prod.tiles).toBeUndefined();
+    expect(prod.pmtilesUrl).toBe(
+      `${origin}/${NSW_REGION.terrain.contours.archivePath}`,
+    );
+    // Over no region, the world's own entry and nothing beside it.
+    const alone = terrainEntries(SIM_WORLD, [], SIM_WORLD).contours!;
+    expect(alone.beside).toBeUndefined();
+    expect(alone.pmtilesUrl).toBe(
+      `${origin}/${SIM_WORLD.terrain.contours!.archivePath}`,
+    );
   });
 });
