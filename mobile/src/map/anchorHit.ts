@@ -114,7 +114,7 @@ export function anchorIndexAtPress(
  * sheet for the fix instead of asking about the ground beside it. The arrow is
  * drawn at `drawn` (it moves only after the 5 m filter), so that is what is
  * tested, never the latest raw fix; null when no arrow is on the map. A tool
- * that is armed owns every press, and so does the second tap of a double tap.
+ * that is armed owns every press.
  */
 export function pressIsOnFix(
   drawn: RoutePoint | null,

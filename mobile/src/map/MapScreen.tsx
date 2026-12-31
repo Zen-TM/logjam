@@ -336,11 +336,7 @@ import { BASEMAP_THUMB_CREDIT } from "./BasemapThumb";
 import { TripRoutesLayer, type TripRoutesStatus } from "./TripRoutesLayer";
 import { PlacePointsLayer } from "./PlacePointsLayer";
 import { toPointFeatures } from "./placeFeatures";
-import {
-  readFocusedPlace,
-  setFocusedPlace,
-  useFocusedPlace,
-} from "../places/focusedPlace";
+import { setFocusedPlace, useFocusedPlace } from "../places/focusedPlace";
 import { MapLayersSheetHost, type LayerToggleEntry } from "./MapLayersSheet";
 import { createLayersOpen } from "./layersOpen";
 import { MapHoldSheet, type MapHoldRun } from "./MapHoldSheet";
@@ -2574,9 +2570,6 @@ export function MapScreen({
   );
 
   const lastTap = useRef<TapSample | null>(null);
-  /** Set when the SECOND tap of a double tap is still to arrive at
-   *  `handleMapPress` — see the retroactive dismissal below. */
-  const swallowNextPress = useRef(false);
 
   /**
    * Opens the point sheet at `tapped` and asks the layers' archives what is
@@ -2594,22 +2587,11 @@ export function MapScreen({
     [askTerrainAt],
   );
 
-  /** The focus as the first of two taps landed, for a double tap to give back. */
-  const focusBeforeTap = useRef<string | null>(null);
-
   const handleMapPress = useCallback(
     (event: NativeSyntheticEvent<PressEvent>) => {
       if (ignoreMapPress.current) return;
       const [lon, lat] = event.nativeEvent.lngLat;
       setSearchPin(searchPinAfter("tap"));
-      // The second tap of a double tap already did its work (it zoomed); it
-      // must not also ask what is under the finger. Cleared here rather than on
-      // a timer, so exactly one press is swallowed however long MapLibre takes
-      // to deliver it.
-      if (swallowNextPress.current) {
-        swallowNextPress.current = false;
-        return;
-      }
       // A tool armed owns every tap; nothing else on this handler runs.
       if (collectingPoints) {
         // A tap that lands ON an existing anchor SELECTS it rather than
@@ -2936,26 +2918,16 @@ export function MapScreen({
         !latestFix.current
       ) {
         lastTap.current = tap;
-        focusBeforeTap.current = readFocusedPlace();
         return;
       }
       if (!isDoubleTap(lastTap.current, tap)) {
         lastTap.current = tap;
-        focusBeforeTap.current = readFocusedPlace();
         return;
       }
       // A third tap must start a fresh pair, not extend this one.
       lastTap.current = null;
-      // The first tap already opened the point sheet (a tap-up fires
-      // `onPress` well inside the 300 ms window), so the double tap has to
-      // take it back — the alternative, holding every single tap for 300 ms to
-      // see whether a second arrives, puts a visible lag on the commonest
-      // gesture on the screen to pay for the rarer one. The sheet closes with
-      // its own animation, which is what the user reads as "no, the other
-      // thing".
-      setTappedPoint(null);
-      setFocusedPlace(focusBeforeTap.current);
-      swallowNextPress.current = true;
+      // Nothing to take back: MapLibre reports a press only once no second tap
+      // can follow, so neither of these two reaches `handleMapPress`.
       // One level, about the followed position — ramped rather than a single
       // animated stop (see `startZoomRamp`), which is what keeps the marker
       // still in course-up while the zoom changes.
@@ -3896,7 +3868,7 @@ export function MapScreen({
           dotWanted ? userCoord : null,
           [lon, lat],
           degreesPerDp(camera.zoom),
-          collectingPoints || swallowNextPress.current,
+          collectingPoints,
         )
       ) {
         setSearchPin(searchPinAfter("tap"));

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -78,5 +79,26 @@ describe("zoomRampValue", () => {
     expect(zoomRampValue(15, 15, 0, 200)).toBe(15);
     expect(zoomRampValue(15, 15, 100, 200)).toBe(15);
     expect(zoomRampValue(15, 15, 200, 200)).toBe(15);
+  });
+});
+
+// MapLibre reports a press only once no second tap can follow, so a double tap
+// delivers none, and anything it leaves armed for "its" press lands on the
+// user's next one. Mutation: set a flag in `observeDoubleTap` for
+// `handleMapPress` to read, and this goes red.
+describe("MapScreen's double tap", () => {
+  it("leaves nothing behind for the next press", () => {
+    const source = readFileSync(
+      new URL("./MapScreen.tsx", import.meta.url),
+      "utf8",
+    );
+    const body = source
+      .split("const observeDoubleTap = useCallback(")[1]
+      ?.split("\n  );\n")[0];
+    const written = [...(body ?? "").matchAll(/(\w+)\.current = /g)].map(
+      (match) => match[1],
+    );
+    expect(written.length).toBeGreaterThan(0);
+    expect(new Set(written)).toEqual(new Set(["lastTap"]));
   });
 });
