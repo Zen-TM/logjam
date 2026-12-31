@@ -296,8 +296,11 @@ function pointOn(
   z: number,
 ): [number, number] | null {
   const geometry = feature.toGeoJSON(x, y, z).geometry;
-  const middle = (line: number[][]) =>
-    line[Math.floor(line.length / 2)] as [number, number];
+  // The decoder drops rings with no area, so a polygon can come out empty.
+  const middle = (line: number[][] | undefined) =>
+    line?.length
+      ? (line[Math.floor(line.length / 2)] as [number, number])
+      : null;
   switch (geometry.type) {
     case "Point":
       return geometry.coordinates as [number, number];
@@ -308,7 +311,7 @@ function pointOn(
     case "Polygon":
       return middle(geometry.coordinates[0]);
     case "MultiPolygon":
-      return middle(geometry.coordinates[0][0]);
+      return middle(geometry.coordinates[0]?.[0]);
     default:
       return null;
   }

@@ -20,9 +20,14 @@ const BOTH = [
   latOf(Y) - 1e-6,
 ] as const;
 
-type Feature = [layer: string, properties: Record<string, string>];
+type Feature = [
+  layer: string,
+  properties: Record<string, string>,
+  /** MVT polygon commands; a point in the middle of the tile without them. */
+  polygon?: number[],
+];
 
-/** An MVT of point features, each in the middle of the tile. */
+/** An MVT of the features. */
 function tileOf(features: Feature[]): Uint8Array {
   const tile = new PbfWriter();
   for (const name of new Set(features.map(([layer]) => layer))) {
@@ -36,15 +41,15 @@ function tileOf(features: Feature[]): Uint8Array {
       (_, layer) => {
         layer.writeStringField(1, name);
         let next = 0;
-        for (const [, properties] of inLayer) {
+        for (const [, properties, polygon] of inLayer) {
           const tags = Object.keys(properties).flatMap(() => [next, next++]);
           layer.writeMessage(
             2,
             (__, feature) => {
               feature.writePackedVarint(2, tags);
-              feature.writeVarintField(3, 1);
+              feature.writeVarintField(3, polygon ? 3 : 1);
               // MoveTo (2048, 2048).
-              feature.writePackedVarint(4, [9, 4096, 4096]);
+              feature.writePackedVarint(4, polygon ?? [9, 4096, 4096]);
             },
             null,
           );
@@ -168,6 +173,25 @@ describe("readAreaNames", () => {
     expect((await read(BOTH, regionTo(X + 1.75)))!.names).toEqual([]);
     const west = [BOTH[0], BOTH[1], lonOf(X + 1) - 1e-6, BOTH[3]] as const;
     expect(await read(west, WESTERN)).toBeNull();
+  });
+
+  // Mutation: read `coordinates[0][0]` in `pointOn` without the `?.`.
+  it("skips a polygon whose rings have no area, and keeps the other names", async () => {
+    // Two rings of three points in a line each: the decoder drops both.
+    const flat = [9, 20, 20, 18, 2, 0, 2, 0, 15, 9, 2, 2, 18, 2, 0, 2, 0, 15];
+    const file = await readAreaNames(
+      archiveOf(
+        [
+          ["water", { name: "Flat Tarn", kind: "lake" }, flat],
+          ["places", { name: "Tasman Hut", kind: "locality" }],
+        ],
+        [],
+      ),
+      BOTH,
+      async () => {},
+      [],
+    );
+    expect(file?.names).toEqual(["Tasman Hut"]);
   });
 
   // Mutation: swallow `pause`'s rejection, and a wipe cannot stop a build.
