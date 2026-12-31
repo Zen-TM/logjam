@@ -4,10 +4,9 @@
 // applies at the NEXT LAUNCH and says so: a type role's size is a module
 // constant every style reads (DESIGN.md).
 //
-// The theme and the units are the preferences here with an account copy: each is
-// a single scalar with no merge hazard, and a scheme picked in a browser is what
-// this phone should open in. The text size is device-only — it answers "how well can
-// I read THIS screen in THIS light", which is not a fact about the user.
+// The units and the language have an account copy. The theme and the text size
+// are device-only: they answer "how well can I read THIS screen in
+// THIS light", which is not a fact about the user.
 //
 // The units row is drawn only once a region uses feet (`unitsSettingRow`). Like
 // the regions, a guest's choice stays on the phone and a linked account's goes
@@ -30,7 +29,6 @@ import {
   t,
 } from "@logjam/shared";
 
-import { apiFetch } from "../../api/apiFetch";
 import { useAccountState } from "../../auth/AccountStateContext";
 import {
   TEXT_SCALES,
@@ -46,7 +44,6 @@ import {
   useTheme,
   wash,
 } from "../../theme";
-import type { TUser } from "../../api/types";
 import { chooseLanguage, languageRow } from "../../languageSetting";
 import { useTracks } from "../../tracks/useTracks";
 import {
@@ -91,33 +88,14 @@ export function DisplaySettingsScreen() {
 
   const chooseScheme = useCallback(
     (id: ThemeSchemeId) => {
-      // Device first: this repaints the app and is what makes it open in the
-      // right colours with no signal, and it must not depend on the request
-      // below.
       if (!setThemeSchemeId(id)) {
         notify(
           t`This phone wouldn't store that theme, so it lasts until Logjam GPS closes.`,
           "error",
         );
-        return;
       }
-      // A guest has no account copy to mirror it to, and the device copy above
-      // is the one that paints the app. Attempting the PATCH would toast a
-      // failure for a preference that in fact saved perfectly.
-      if (accountState === "guest") return;
-      apiFetch<TUser>("/users/me", {
-        method: "PATCH",
-        body: { themeSchemeId: id },
-      }).catch((err: unknown) => {
-        console.error(err);
-        // True, and specific: the phone kept it, the account didn't get it.
-        notify(
-          t`Saved on this phone, but it didn't reach your account.`,
-          "error",
-        );
-      });
     },
-    [notify, accountState],
+    [notify],
   );
 
   const [textScale, setTextScale] = useState<TextScale>(chosenTextScale);

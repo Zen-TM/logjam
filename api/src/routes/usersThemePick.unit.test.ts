@@ -1,9 +1,10 @@
-// An account that never picked a scheme has no `themeSchemeId` on the wire, so
-// a client can tell it from a pick and follow the OS; saving another preference
-// must not store the default as a pick either.
+// A theme is per device: the account neither serves nor stores one. A Logjam GPS
+// build from before that still PATCHes `themeSchemeId` alone and must get a 200
+// (ADR 0022).
 //
-// Mutation: switch users.ts back to `normalizeUserUiPreferences`: the GET and
-// the PATCH cases go red.
+// Mutation: carry `themeSchemeId` through `normalizeUserUiPreferences` and the
+// GET and stored-pick cases go red; drop `themeSchemeId !== undefined` from the
+// PATCH's condition in users.ts and the old build's case is a 400.
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -72,41 +73,30 @@ beforeEach(() => {
   }));
 });
 
-describe("GET /users/me", () => {
-  it("leaves themeSchemeId out when the account never picked one", async () => {
+describe("the theme on /users/me", () => {
+  it("is not served, even when an account stored one", async () => {
+    stored.uiPreferences = { themeSchemeId: "basalt" };
     const res = await request(app).get("/users/me");
     expect(res.status).toBe(200);
     expect(res.body.uiPreferences).not.toHaveProperty("themeSchemeId");
     expect(res.body.uiPreferences.notifications).toBeTruthy();
   });
 
-  it("returns a stored pick", async () => {
-    stored.uiPreferences = { themeSchemeId: "basalt" };
-    const res = await request(app).get("/users/me");
-    expect(res.body.uiPreferences.themeSchemeId).toBe("basalt");
-  });
-});
-
-describe("PATCH /users/me", () => {
-  it("does not store the default scheme when another preference changes", async () => {
+  it("is accepted from an old build and not stored", async () => {
     const res = await request(app)
       .patch("/users/me")
-      .send({ leaderboardOptIn: true });
+      .send({ themeSchemeId: "ghostGum" });
     expect(res.status).toBe(200);
-    const written = update.mock.calls[0][0].data.uiPreferences;
-    expect(written).not.toHaveProperty("themeSchemeId");
-    expect(res.body.uiPreferences).not.toHaveProperty("themeSchemeId");
+    expect(update.mock.calls[0][0].data.uiPreferences).not.toHaveProperty(
+      "themeSchemeId",
+    );
   });
 
-  it("stores a pick, and keeps one through another change", async () => {
-    await request(app).patch("/users/me").send({ themeSchemeId: "ghostGum" });
-    expect(update.mock.calls[0][0].data.uiPreferences.themeSchemeId).toBe(
-      "ghostGum",
-    );
-    stored.uiPreferences = { themeSchemeId: "ghostGum" };
+  it("leaves the account when another preference is saved", async () => {
+    stored.uiPreferences = { themeSchemeId: "basalt" };
     await request(app).patch("/users/me").send({ leaderboardOptIn: true });
-    expect(update.mock.calls[1][0].data.uiPreferences.themeSchemeId).toBe(
-      "ghostGum",
+    expect(update.mock.calls[0][0].data.uiPreferences).not.toHaveProperty(
+      "themeSchemeId",
     );
   });
 });

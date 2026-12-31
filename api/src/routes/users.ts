@@ -6,8 +6,7 @@ import { Prisma, User } from "@prisma/client";
 import { z } from "zod";
 import {
   say,
-  normalizeThemeSchemeId,
-  normalizeUserUiPreferencesKeepingNoPick,
+  normalizeUserUiPreferences,
   MAX_SLOPE_BANDS,
   isUnits,
   normalizeRegionIds,
@@ -211,7 +210,7 @@ async function serializeUserForResponse(
     storageUsedBytes: Number(user.storageUsedBytes),
     storageQuotaBytes: Number(user.storageQuotaBytes),
     uiPreferences: {
-      ...normalizeUserUiPreferencesKeepingNoPick(user.uiPreferences),
+      ...normalizeUserUiPreferences(user.uiPreferences),
       ...(await defsForUserResponse(user.id)),
     },
   };
@@ -439,6 +438,9 @@ router.patch(
     }
 
     if (
+      // Themes are per device now, but a Logjam GPS build that still sends one
+      // alone must get a 200 (ADR 0022). Its value is dropped. Guard:
+      // usersThemePick.unit.test.ts.
       themeSchemeId !== undefined ||
       notifications !== undefined ||
       importMergePolicy !== undefined ||
@@ -449,15 +451,6 @@ router.patch(
       language !== undefined ||
       units !== undefined
     ) {
-      // An older client may still send a retired id; it is stored as the
-      // scheme it became.
-      const nextThemeSchemeId =
-        themeSchemeId === undefined
-          ? undefined
-          : normalizeThemeSchemeId(themeSchemeId);
-      if (themeSchemeId !== undefined && nextThemeSchemeId == null) {
-        throw malformed("Invalid themeSchemeId");
-      }
       if (
         notifications !== undefined &&
         !isNotificationPreferences(notifications)
@@ -515,14 +508,13 @@ router.patch(
       }
 
       mergePreferences = (stored) => {
-        const current = normalizeUserUiPreferencesKeepingNoPick(stored);
+        const current = normalizeUserUiPreferences(stored);
         return {
           ...current,
           // The projection this object was built from carries the two custom
           // field keys; drop them so they are never written back to storage.
           tripLogCustomFields: undefined,
           placeCustomFields: undefined,
-          ...(nextThemeSchemeId ? { themeSchemeId: nextThemeSchemeId } : {}),
           ...(notifications !== undefined
             ? {
                 notifications: {

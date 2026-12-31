@@ -74,7 +74,7 @@ export default defineConfig({
     channel: "chrome",
   },
   projects: [
-    // An account with no scheme pick follows the OS, so the OS is part of the
+    // A browser with no scheme pick follows the OS, so the OS is part of the
     // test: dark opens Sandstone (the whole suite), light opens Ghost Gum (the
     // accessibility audit again, where a pair that only fails on a light page
     // shows up).

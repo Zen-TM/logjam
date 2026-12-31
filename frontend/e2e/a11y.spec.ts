@@ -2253,26 +2253,16 @@ test.describe("keyboard", () => {
 
 /**
  * Ghost Gum, the one light scheme, on the surfaces most used outdoors. It is
- * reached the way a user's choice is: `/users/me` says so (rewriting only the
- * field the decision reads), and the generated `[data-scheme]` block repaints.
+ * reached the way a user's choice is: this browser holds it.
  * Its text pairs are held to 7:1 by `scripts/wcag-contrast.mjs`; this is what
  * catches a surface drawing a pair that script never heard of.
  */
 // It sets its own scheme, so the light project would run the same page again.
 test.describe("ghost gum", { tag: SCHEME_FREE }, () => {
   test.beforeEach(async ({ page }) => {
-    await page.route("**/users/me", async (route) => {
-      if (route.request().method() !== "GET") return route.continue();
-      const response = await route.fetch();
-      const user = await response.json();
-      await route.fulfill({
-        response,
-        json: {
-          ...user,
-          uiPreferences: { ...user.uiPreferences, themeSchemeId: "ghostGum" },
-        },
-      });
-    });
+    await page.addInitScript(() =>
+      localStorage.setItem("logjam.theme", "ghostGum"),
+    );
   });
 
   test("Places, a place, Settings and the Inbox", async ({ page }) => {
