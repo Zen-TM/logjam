@@ -32,6 +32,7 @@ import {
   lonWidth,
   NSW_STYLE,
   REGIONS,
+  REGION_MIN_ZOOM,
   WORLD,
   wrapLon,
   type BasemapCatalogEntry,
@@ -41,7 +42,7 @@ import {
   CLAIM_ZOOM,
   regionClaim,
   TIER_OF_ARCHIVE_LAYER,
-  type TerrainArchive,
+  type TileLayer,
   type TileRange,
   type LidarBlock,
   type RoutedTerrain,
@@ -747,7 +748,8 @@ function savedStatewideClips(
 
 /**
  * The Terrain group where the user can see a sharpened area, or where the
- * world tier is read (online, for the hillshade and slope): the statewide
+ * world tier is read (online for the hillshade and slope; offline for the
+ * hillshade, from the saved `worldClip`): the statewide
  * source up to the zoom routing starts at, then one source per
  * `terrainRoutes` rectangle, each kept to its tiles by its TileJSON's bounds
  * and read from one archive. Online, the areas are the list's, each read at
@@ -765,21 +767,31 @@ function savedStatewideClips(
 function routeTerrain(
   statewide: ResolvedTileSource[],
   archive: Pick<
-    TerrainArchive,
+    TileLayer,
     "id" | "minzoom" | "maxzoom" | "credit" | "coverage"
   >,
   layer: TerrainArchiveLayer,
   ctx: ResolveContext,
   holds: ((clip: MapArtifact) => boolean) | undefined,
   region: Region,
+  /** The saved clip of the world's heights the hillshade reads offline. */
+  worldClip?: MapArtifact,
 ): ResolvedTileSource[] {
-  const drawn = statewide.flatMap((s) =>
-    s.status === "ok" && s.url ? [s] : [],
-  );
+  // `uri` is what a routed TileJSON reads: an archive's, or a tile template.
+  const drawn = statewide.flatMap((s) => {
+    if (s.status !== "ok") return [];
+    const uri = s.url ?? s.tiles?.[0];
+    return uri ? [{ ...s, uri }] : [];
+  });
   const online = drawn.some((s) => s.origin === "remote");
   if (online && drawn.length !== 1) return statewide;
+  // The world's own clips stop short of where routing starts: over ground no
+  // region covers, the one clip chosen is drawn.
+  const world = ctx.world ?? WORLD;
   const clips =
-    !online && holds ? savedStatewideClips(ctx, holds, archive.credit) : [];
+    !online && holds && region.id !== world.id
+      ? savedStatewideClips(ctx, holds, archive.credit)
+      : [];
   const areas: RoutedArea[] = online
     ? areasInRegion(region, [
         ...(ctx.sharpenedAreas ?? []).map((area) => ({
@@ -797,13 +809,24 @@ function routeTerrain(
         ...areasInRegion(region, savedAreaClips(ctx, layer)),
         ...(clips.length > 1 ? clips : []),
       ];
-  // The world tier under the region's hillshade and slope, online: offline
-  // a save holds the region's archives and not the world's, so a tile of it
-  // is then absent. Contours stay with the region.
-  const world = ctx.world ?? WORLD;
-  const under =
-    online && layer !== "contours" && region.id !== world.id
+  // The world tier under the region's hillshade and slope. Offline it is read
+  // from a saved clip of the world's heights, which only the hillshade is
+  // given, at the zooms the clip holds. Contours stay with the region.
+  // Guard: `sourceResolver.test.ts` ("shades the saved ground outside a
+  // region's claim offline, the region's inside").
+  const tier =
+    layer !== "contours" && region.id !== world.id
       ? layerIn(world, TIER_OF_ARCHIVE_LAYER[layer])
+      : null;
+  const under = online
+    ? tier
+    : tier && worldClip
+      ? {
+          ...tier,
+          urlTemplate: localArtifactUri(worldClip),
+          minzoom: Math.max(tier.minzoom, worldClip.minzoom ?? tier.minzoom),
+          maxzoom: Math.min(tier.maxzoom, worldClip.maxzoom ?? tier.maxzoom),
+        }
       : null;
   if (areas.length === 0 && !under) return statewide;
   const z = TERRAIN_ROUTED_FROM[layer];
@@ -878,7 +901,7 @@ function routeTerrain(
             return tilesMeeting(zz, claim).map((rect) =>
               sourceOf(
                 archive.id,
-                s.url!,
+                s.uri,
                 { min: zz, max: zz },
                 zz,
                 rect,
@@ -888,8 +911,25 @@ function routeTerrain(
             );
           }).flat(),
         ),
-        ...worldBands(under!, archive, claim, areas, ctx.cdnBaseUrl, sourceOf),
-        ...drawn.map((s) => ({ ...s, fallbackOnly: true as const })),
+        // A saved clip only where it reaches.
+        ...worldBands(
+          under!,
+          archive,
+          claim,
+          areas,
+          ctx.cdnBaseUrl,
+          sourceOf,
+        ).filter(
+          (s) =>
+            online ||
+            !worldClip?.bbox ||
+            (s.status === "ok" &&
+              boxesMeet(worldClip.bbox, s.tileJson!.bounds!)),
+        ),
+        ...drawn.map(({ uri: _, ...s }) => ({
+          ...s,
+          fallbackOnly: true as const,
+        })),
       ]
     : statewide.map((s) => (s.status === "ok" ? { ...s, layerMaxZoom: z } : s));
   return [
@@ -906,7 +946,7 @@ function routeTerrain(
             )
             .map((s) =>
               bounded(
-                s.url!,
+                s.uri,
                 s.maxZoom ?? archive.maxzoom,
                 route.tiles,
                 archive.credit,
@@ -950,7 +990,7 @@ function routeTerrain(
  * Guard: `sourceResolver.test.ts` ("puts the world tier round a region").
  */
 function worldBands(
-  under: TerrainArchive,
+  under: TileLayer,
   region: { minzoom: number },
   claim: readonly TileRange[],
   areas: readonly RoutedArea[],
@@ -965,7 +1005,8 @@ function worldBands(
     layerZoom: { min: number; max?: number },
   ) => ResolvedTileSource,
 ): ResolvedTileSource[] {
-  const tiles = `pmtiles://${cdnBaseUrl}/${under.archivePath}`;
+  const tiles =
+    under.urlTemplate ?? `pmtiles://${cdnBaseUrl}/${under.archivePath}`;
   const top = Math.min(under.maxzoom, CLAIM_ZOOM);
   const band = (
     z: number,
@@ -986,7 +1027,27 @@ function worldBands(
   const held = (z: number) => (z >= region.minzoom ? claim : []);
   const areaTiles = areas.map((a) => a.tiles15 as TileRange);
   const bands: ResolvedTileSource[] = [];
-  for (let z = under.minzoom; z <= top; z++) {
+  // Below the region's first zoom the world has every tile, so one source
+  // holds all of those zooms.
+  let first = under.minzoom;
+  if (region.minzoom - under.minzoom > 1) {
+    const last = region.minzoom - 1;
+    bands.push(
+      ...tilesOutside(last, []).map((rect) =>
+        sourceOf(
+          under.id,
+          tiles,
+          { min: under.minzoom, max: last },
+          last,
+          rect,
+          under.credit,
+          { min: under.minzoom, max: region.minzoom },
+        ),
+      ),
+    );
+    first = region.minzoom;
+  }
+  for (let z = first; z <= top; z++) {
     if (z < top) bands.push(...band(z, held(z), { min: z, max: z + 1 }));
     else if (top < CLAIM_ZOOM) {
       bands.push(...band(z, held(z), { min: z, max: CLAIM_ZOOM }));
@@ -1003,7 +1064,10 @@ function worldBands(
  * archive online, the clips saved of it (`clips`) offline.
  */
 function resolveStatewide(
-  archive: { id: string; archivePath: string; credit: string },
+  archive: Pick<
+    TileLayer,
+    "id" | "archivePath" | "urlTemplate" | "credit" | "minzoom" | "maxzoom"
+  >,
   sourceType: "vector" | "raster-dem",
   clips: MapArtifact["kind"] | null,
   ctx: ResolveContext,
@@ -1013,6 +1077,21 @@ function resolveStatewide(
 ): ResolvedTileSource[] {
   const logicalId = archive.id;
   if (ctx.connectivity === "online") {
+    // A public tile set is read by its template: there is no archive of it.
+    if (archive.urlTemplate) {
+      return [
+        {
+          status: "ok",
+          key: `${logicalId}:remote:${hashKey(archive.urlTemplate)}`,
+          sourceType,
+          tiles: [archive.urlTemplate],
+          minZoom: archive.minzoom,
+          maxZoom: archive.maxzoom,
+          attribution: archive.credit,
+          origin: "remote",
+        },
+      ];
+    }
     const url = `pmtiles://${ctx.cdnBaseUrl}/${archive.archivePath}`;
     return [
       {
@@ -1065,7 +1144,8 @@ export function holdsHillshade(
         heights !== undefined &&
         hillshade !== undefined &&
         artifact.logicalKey === heights.id &&
-        artifact.minzoom! <= hillshade.minzoom,
+        // A save keeps nothing shallower than `REGION_MIN_ZOOM`.
+        artifact.minzoom! <= Math.max(hillshade.minzoom, REGION_MIN_ZOOM),
     )
   );
 }
@@ -1350,6 +1430,11 @@ function resolveTerrain(
         ctx,
         shown.hillshade,
         region,
+        // ponytail: one saved world clip, the one in view, as where no region
+        // is; route them all if two saves must shade one screen.
+        main(
+          ctx.artifacts.filter((a) => holdsHillshade(a, [ctx.world ?? WORLD])),
+        )[0],
       );
   }
 }

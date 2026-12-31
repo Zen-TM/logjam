@@ -102,8 +102,8 @@ class TestHeightsParts(unittest.TestCase):
 
 
 class TestMargin(unittest.TestCase):
-    """A region with a margin has its slope and contours cut from its archive as
-    built, and the filled one written at the final path."""
+    """A region with a margin has its slope and contours cut from its heights as
+    built, and the filled heights written at the final path."""
 
     CFG = {
         "heights": {"path": "master/dem/simnz-heights.pmtiles"},
@@ -157,22 +157,15 @@ class TestMargin(unittest.TestCase):
             str(out / "work/simnz-raw/simnz-heights.pmtiles"),
         )
 
-    # Mutation: drop the `fill` call from `slope`, and the slope archive has
-    # no margin where the heights do.
-    def test_the_slope_is_filled_into_its_final_directory_from_the_world(self):
+    # Mutation: call `fill` from `slope` again, and margin_fill.py stops the
+    # build: no region declares its slope filled, the world having none.
+    def test_the_slope_is_not_filled(self):
         commands, out = self.commands("slope")
-        fill = next(c for c in commands if any(a.endswith("margin_fill.py") for a in c))
+        self.assertFalse(any(a.endswith("margin_fill.py") for c in commands for a in c))
         self.assertEqual(
-            fill[fill.index("--world") + 1],
-            str(out / "master/dem/simworld-heights.pmtiles"),
+            build.as_built("slope", "simnz", self.CFG, out, out / "work"),
+            out / "master/dem/simnz-slope.pmtiles",
         )
-        self.assertEqual(fill[fill.index("--out") + 1], str(out / "master/dem"))
-        self.assertEqual(
-            fill[fill.index("--slope") + 1],
-            str(out / "work/simnz-raw/simnz-slope.pmtiles"),
-        )
-        self.assertEqual(fill[fill.index("--region") + 1], "simnz")
-        self.assertEqual(fill[:2], ["env", "SIM_REGIONS=1"])
 
     # Mutation: give the world a margin in boxes.json, or test `"margin"` as a
     # truthy key, and the world, which has nothing under it, is filled from itself.

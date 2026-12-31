@@ -119,7 +119,7 @@ class TestMarginCredit(unittest.TestCase):
 
     REGION = {
         "borders": [[[0, 0], [2, 0], [2, 2], [0, 2]]],
-        "terrain": {"heights": {"margin": True}},
+        "terrain": {"heights": {"margin": True}, "slope": {"margin": True}},
     }
     WORLD = {"terrain": {"heights": {"credit": "Elevation: the world's DEM, CC0."}}}
 
@@ -135,6 +135,19 @@ class TestMarginCredit(unittest.TestCase):
             self.credit(("heights", "slope", "hillshade")),
             "Heights, slope and hillshade: the world's DEM, CC0.",
         )
+
+    # Mutation: ask `world_fill_credit` for the heights' declaration for the
+    # slope too, and a slope nobody filled names the world.
+    def test_a_slope_not_filled_is_not_credited_to_the_world(self):
+        region = {
+            "borders": self.REGION["borders"],
+            "terrain": {"heights": {"margin": True}, "slope": {}},
+        }
+        self.assertEqual(
+            self.credit(("heights", "slope", "hillshade"), region=region),
+            "Heights and hillshade: the world's DEM, CC0.",
+        )
+        self.assertIsNone(self.credit(("slope",), region=region))
 
     # Mutation: list `contours` with the layers the world's heights can be in,
     # or credit a contours-only export, and a file whose lines are cut from the

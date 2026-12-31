@@ -127,7 +127,7 @@ describe("Make a map, for GIS, over a simulated region", () => {
     fireEvent.click(screen.getByRole("radio", { name: "GeoTIFF" }));
     expect(
       screen.getByText(
-        /What comes out is drawn from the simulated New Zealand survey and the Copernicus model, and/,
+        /What comes out is drawn from the simulated New Zealand survey and public terrain data, and/,
       ),
     ).toBeTruthy();
   });

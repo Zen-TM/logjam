@@ -125,8 +125,10 @@ function clipArchiveFor(spec: RegionClipSpec): {
   }
   if (spec.archiveId) {
     const clip = saveClipArchive(spec.archiveId);
-    if (!clip) throw new Error("Unknown map archive");
-    return cdn({ archivePath: clip.archive.archivePath, ...clip.zooms });
+    // Heights with no archive are never a clip (`saveClipArchive`).
+    const archivePath = clip?.archive.archivePath;
+    if (!clip || !archivePath) throw new Error("Unknown map archive");
+    return cdn({ archivePath, ...clip.zooms });
   }
   const path = spec.surveysPath ?? spec.vectorPath;
   if (!path) throw new Error("Unknown map archive");

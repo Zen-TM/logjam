@@ -317,7 +317,7 @@ export async function blendTile(
   const region = REGIONS.find(({ id }) => id === match[1]) ?? null;
   // The heights archive with the zooms it holds (`terrainSource.ts`).
   const heights = layerIn(region, "hillshade");
-  if (!region || !heights) throw new AbsentTerrainTile();
+  if (!region || !heights?.archivePath) throw new AbsentTerrainTile();
   const { signal } = abort;
   // A sharpened area's tile, and one deeper than the public tiles go, are the
   // router's. It can have holes as well: a survey at the coast or the border is

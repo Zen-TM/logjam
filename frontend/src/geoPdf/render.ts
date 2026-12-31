@@ -57,6 +57,8 @@ import {
   hostedBasemap,
   isVectorBase,
   planTerrainBlocks,
+  openHeights,
+  readSheetTile,
   printGeometry,
   rasterBaseTiles,
   vectorBasemap,
@@ -454,7 +456,11 @@ async function renderInner(
     vectorBaseUrl
       ? fetcher.open(archiveAt(vectorBaseUrl), vectorBaseUrl)
       : false,
-    heights ? openStatewide("heights", heights.archivePath) : null,
+    openHeights(
+      heights,
+      (path) => openStatewide("heights", path),
+      (template) => (statewide.heights = template),
+    ),
     slope ? openStatewide("slope", slope.archivePath) : null,
     wantContours && sheet.contours
       ? openStatewide("contours", sheet.contours.archivePath)
@@ -633,15 +639,14 @@ async function renderInner(
           decoded: null,
         };
         if (src) {
+          const priority = first * PER_STRIP + RANK[key];
           entry.promise = track(
             key,
-            fetcher.archive(
-              src[1],
+            readSheetTile(
               src[0],
-              r.z,
-              r.x,
-              r.y,
-              first * PER_STRIP + RANK[key],
+              r,
+              (address) => fetcher.http(address, priority),
+              () => fetcher.archive(src[1], src[0], r.z, r.x, r.y, priority),
             ),
           ).then((b) => {
             entry.bytes = b;
@@ -903,6 +908,7 @@ async function renderInner(
         areas,
         sheet.credit,
         sheet.worldCredit,
+        sheet.slopeFilled,
       ),
       wantVegetation ? ["vegetation"] : [],
       landReads.length > 0 ? (landArchive?.credit ?? null) : null,
@@ -1295,6 +1301,7 @@ async function renderInner(
               drawnAreas,
               sheet.credit,
               sheet.worldCredit,
+              sheet.slopeFilled,
             ),
             renderedOverlays,
             land.length > 0 ? (landArchive?.credit ?? null) : null,

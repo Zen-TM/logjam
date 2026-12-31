@@ -585,9 +585,9 @@ after `run`: the worker takes the switch from its own environment only, and
 refuses it where it sees a prod runtime. A worker the dev stack starts does not
 get the switch, so a job over simulated ground made through the stack is refused.
 
-A simulated region's archives are filled past their own data with the world's
-heights ([margin fill](#filling-a-regions-margin-with-the-worlds-heights)); the
-area's heights and slope may be the world's there, but its contours are not drawn
+A simulated region's heights archive is filled past its own data with the
+world's heights ([margin fill](#filling-a-regions-margin-with-the-worlds-heights));
+the area's heights may be the world's there, but its contours are not drawn
 over ground the region has no data for. Name the heights as they were built with
 `--contour-heights` (`out/work/simutah-raw/simutah-heights.pmtiles` in the
 simulated build); the worker reads them from `as-built/` in the topo bucket

@@ -12,7 +12,7 @@ import {
   WORLD,
   withLidarBlocks,
 } from "@logjam/shared";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Each archive the router opens answers from this table: url → zoom → tile.
 // One in `failing` rejects instead, as an expired or deleted URL does.
@@ -335,8 +335,8 @@ describe("a region whose archive goes deeper than z15", () => {
 });
 
 describe("the world tier under a region", () => {
-  const NZ = statewide(SIM_NZ.terrain.hillshade!.archivePath);
-  const WORLD_URL = statewide(SIM_WORLD.terrain.hillshade!.archivePath);
+  const NZ = statewide(SIM_NZ.terrain.hillshade!.archivePath!);
+  const WORLD_URL = SIM_WORLD.terrain.hillshade!.urlTemplate!;
   const tile = (lon: number, lat: number, z: number) => ({
     x: lon2tileX(lon, z),
     y: lat2tileY(lat, z),
@@ -345,6 +345,22 @@ describe("the world tier under a region", () => {
     const { x, y } = tile(lon, lat, z);
     return read("hillshade", z, x, y, SIM_NZ, areas);
   };
+  // The world's tiles are a public set, fetched by their own address: answered
+  // from the same tables, under the template.
+  const asked: string[] = [];
+  beforeEach(() => {
+    asked.length = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      const failure = failing.get(WORLD_URL);
+      if (failure) throw failure;
+      const z = Number(url.split("/terrarium/")[1]!.split("/")[0]);
+      return held.get(WORLD_URL)?.has(z)
+        ? new Response(new TextEncoder().encode(`${WORLD_URL}@${z}`))
+        : new Response(null, { status: 404 });
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
   // The Makarora box, and the sea between New Zealand's two islands.
   const INSIDE = [169.25, -44.05] as const;
   const OUTSIDE = [172.5, -40.5] as const;
@@ -431,6 +447,27 @@ describe("the world tier under a region", () => {
     await expect(at(...OUTSIDE, 9)).rejects.toSatisfy(isAbsentTerrainTile);
     failing.set(NZ, new Error("Bad response code: 404"));
     await expect(at(...INSIDE, 12)).rejects.toThrow("Bad response code: 404");
+  });
+
+  // Mutations: take `!template` out of the rethrow test in `terrainTile`, or
+  // hand a refused response's body back as a tile: a public tile that fails
+  // over ground no region covers then drops the world's hillshade, or draws
+  // the refusal.
+  it("leaves a public tile that fails or is missing to its parent", async () => {
+    setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
+    const { x, y } = tile(...OUTSIDE, 9);
+    const world = () => read("hillshade", 9, x, y, SIM_WORLD, []);
+    held.set(WORLD_URL, new Set([9]));
+    expect(await world()).toBe(`${WORLD_URL}@9`);
+    expect(asked[asked.length - 1]).toBe(
+      WORLD_URL.replace("{z}", "9")
+        .replace("{x}", `${x}`)
+        .replace("{y}", `${y}`),
+    );
+    held.set(WORLD_URL, new Set());
+    await expect(world()).rejects.toSatisfy(isAbsentTerrainTile);
+    failing.set(WORLD_URL, new TypeError("Failed to fetch"));
+    await expect(world()).rejects.toSatisfy(isAbsentTerrainTile);
   });
 
   // Mutation: take the claim path of `terrainTileSource` whenever a world is

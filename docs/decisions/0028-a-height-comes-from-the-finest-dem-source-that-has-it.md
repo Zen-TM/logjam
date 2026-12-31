@@ -27,7 +27,8 @@ Proposal: #359.
 - **One declaration.** `DEM_SOURCES` in `shared/src/demSources.ts` lists every
   source, finest first; the order is the precedence. It is derived: each
   region's sources (`shared/src/regions.ts`), then the worldwide one. No file
-  but those two and the simulated regions' declaration
+  but `shared/src/regions.ts`, the worldwide source's declaration
+  (`shared/src/terrarium.ts`) and the simulated regions' declaration
   (`shared/src/simRegions.ts`) names a source's URL, zoom or credit (updated
   2026-11-14). Guard: `shared/src/demSources.test.ts`.
 - **One sampler.** `sampleDem` in the same file decides which source answers.

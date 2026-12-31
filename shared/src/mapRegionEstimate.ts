@@ -20,6 +20,7 @@ import {
   REGIONS,
   regionsTouching,
   vectorsTouching,
+  regionHolds,
   WORLD,
   type HeightsArchive,
   type LonLatBox,
@@ -29,6 +30,8 @@ import {
   type TileBytes,
   type VectorArchive,
 } from "./regions.js";
+import { wrapLon } from "./placeGeo.js";
+import { TERRARIUM_TERRAIN } from "./terrarium.js";
 
 export type RegionBbox = {
   west: number;
@@ -192,19 +195,11 @@ export type OfflineBasemapId = string;
  */
 export const DEM_SOURCE_ID = worldwideSource().id;
 
-/** The only zoom the public Terrarium tiles are saved at: the one the sampler reads. */
-const DEM_ZOOM = TERRARIUM.sampleZoom;
-
 /**
- * MEASURED bytes of one public worldwide DEM tile, by the same script as the SIX
- * basemaps' (`shared/scripts/calibrate-basemap-tile-sizes.mjs`), 14 tiles over
- * the same two bboxes. ONE zoom, because a source's `sampleZoom` is the only
- * level anything reads (shared/src/demSources.ts): terrarium PNGs are noise-like
- * height fields, so town and bush cost the same and the spread is narrow.
+ * The deepest zoom the public Terrarium tiles are saved at, the one the sampler
+ * reads, and the only one unless the save shades a hillshade from them.
  */
-const TERRARIUM_TILE_BYTES: TileBytes = {
-  13: { meanBytes: 34_495, p90Bytes: 38_109 },
-};
+const DEM_ZOOM = TERRARIUM.sampleZoom;
 
 /**
  * The basemaps a save of the ground in `view` offers as a tile pyramid: the
@@ -244,7 +239,7 @@ const CONTAINER_OVERHEAD = 1.071;
 
 /** The tile sizes of a downloadable source, or an error: never a guess. */
 function pyramidTileBytes(sourceId: DownloadableTileSourceId): TileBytes {
-  if (sourceId === TERRARIUM.id) return TERRARIUM_TILE_BYTES;
+  if (sourceId === TERRARIUM.id) return TERRARIUM_TERRAIN.heights.tileBytes;
   const entry = BASEMAP_CATALOG.find((e) => e.id === sourceId);
   if (!entry?.offlineCapable || entry.kind === "vector")
     throw new Error(`Unknown offline tile source id: ${sourceId}`);
@@ -388,7 +383,8 @@ function clipArchivesOf(
       zooms: { minzoom: zooms.minzoom, maxzoom: zooms.maxzoom },
     });
   const { heights, slope, contours, land, fire, coverage } = terrain;
-  if (heights)
+  // Heights with no archive are saved as a tile pyramid, not clipped.
+  if (heights && heights.archivePath != null)
     clips.push({
       kind: "heights",
       archive: heights,
@@ -481,6 +477,22 @@ function saveClipsFor(
   );
 }
 
+/** Whether all four corners of a box are one region's: its own clips cover it. */
+function insideOneRegion(
+  bbox: RegionBbox,
+  regions: readonly Region[],
+): boolean {
+  const corners = [
+    [bbox.west, bbox.south],
+    [bbox.east, bbox.south],
+    [bbox.east, bbox.north],
+    [bbox.west, bbox.north],
+  ] as const;
+  return regions.some((region) =>
+    corners.every(([lon, lat]) => regionHolds(region, wrapLon(lon), lat)),
+  );
+}
+
 export interface MultiSourceRegionPlan {
   /** The archives of every region the area touches, which the save clips. */
   clips: SaveClip[];
@@ -533,7 +545,15 @@ export function planRegionForBasemaps(
   world: Region = WORLD,
 ): MultiSourceRegionPlan {
   const clips = saveClipsFor(bbox, regions, world);
-  const demPlan = planRegionTiles(bbox, DEM_ZOOM, DEM_ZOOM);
+  // Where the world shades a hillshade from the public tiles, an area outside
+  // every region keeps them from the shallow zooms too: one pyramid serves the
+  // hillshade and the height readings.
+  const shaded = layerIn(world, "hillshade");
+  const demZMin =
+    shaded?.urlTemplate && !insideOneRegion(bbox, regions)
+      ? Math.max(REGION_MIN_ZOOM, shaded.minzoom)
+      : DEM_ZOOM;
+  const demPlan = planRegionTiles(bbox, demZMin, DEM_ZOOM);
 
   const perSource = [
     ...basemapIds.map((basemapId) => {
@@ -552,12 +572,12 @@ export function planRegionForBasemaps(
         size: estimateRegionSize(plan, basemapId),
       };
     }),
-    ...(layerIn(world, "heights")
+    ...(layerIn(world, "heights")?.archivePath != null
       ? []
       : [
           {
             basemapId: TERRARIUM.id,
-            zMin: DEM_ZOOM,
+            zMin: demZMin,
             zMax: DEM_ZOOM,
             plan: demPlan,
             size: estimateRegionSize(demPlan, TERRARIUM.id),

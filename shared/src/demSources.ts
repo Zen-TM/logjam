@@ -24,6 +24,7 @@ import {
 import type { SamplePosition } from "./elevation.js";
 import type { LicenceId } from "./licences.js";
 import { lonWithin, wrapLon } from "./placeGeo.js";
+import { TERRARIUM } from "./terrarium.js";
 import {
   groundAround,
   RECORDED_CLIMB_METHOD,
@@ -39,6 +40,8 @@ import {
   worldFillCredit,
   type Region,
 } from "./regions.js";
+
+export { TERRARIUM };
 
 export type DemSource = {
   /** Recorded on a saved `dem-region` file and on every result read from it. */
@@ -82,24 +85,6 @@ export type DemSource = {
   /** The same credit for MapLibre, which renders HTML in `attribution`. */
   creditHtml: string;
 };
-
-/**
- * AWS Open Data terrain tiles: ~30 m SRTM over Australia. A z13 tile is
- * ~4.9 km across at this latitude, so its 256 px grid lands near 19 m/px: a
- * little finer than the data, and deeper zooms only interpolate.
- */
-export const TERRARIUM = {
-  id: "terrarium",
-  sampleZoom: 13,
-  coverage: null,
-  archivePath: null,
-  urlTemplate:
-    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
-  licence: "terrain-tiles",
-  credit: "Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
-  creditHtml:
-    'Terrain data: <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).',
-} as const satisfies DemSource;
 
 /**
  * The source that answers anywhere the finer ones do not: the world entry's

@@ -49,6 +49,8 @@ const boxes = JSON.parse(
   ),
 ).regions as Record<string, Built>;
 
+const WORLD_HEIGHTS = "master/dem/simworld-heights.pmtiles";
+
 const DECLARED: Record<
   string,
   Record<string, string | undefined>
@@ -56,7 +58,12 @@ const DECLARED: Record<
   [...SIM_REGIONS, SIM_WORLD].map((r) => [
     r.id,
     {
-      heights: r.terrain.heights?.archivePath,
+      // The world's heights are built only for the regions' margins: clients
+      // read the public tiles (terrarium.ts).
+      heights:
+        r.id === "world"
+          ? WORLD_HEIGHTS
+          : (r.terrain.heights?.archivePath ?? undefined),
       ...(r.id !== "world" && {
         slope: r.terrain.slope?.archivePath,
         contours: r.terrain.contours?.archivePath,
@@ -133,9 +140,7 @@ describe("scripts/sim-regions/boxes.json", () => {
   it.each(SIM_REGIONS.map((r) => [r.id, r] as const))(
     "fills %s's margin from the world's heights, which cover all of it",
     (id, region) => {
-      expect(boxes[id].margin?.from).toBe(
-        SIM_WORLD.terrain.heights?.archivePath,
-      );
+      expect(boxes[id].margin?.from).toBe(WORLD_HEIGHTS);
       const top = SIM_WORLD.terrain.hillshade!.maxzoom;
       const n = 2 ** CLAIM_ZOOM;
       const lon = (x: number) => (x / n) * 360 - 180;
@@ -171,17 +176,15 @@ describe("scripts/sim-regions/boxes.json", () => {
       const { heights, slope } = region.terrain;
       const built = boxes[region.id].margin !== undefined;
       expect(heights?.margin === true, `${region.id} heights`).toBe(built);
-      if (slope)
-        expect(slope.margin === true, `${region.id} slope`).toBe(built);
+      // The world has no slope, so no slope is filled.
+      if (slope) expect(slope.margin, `${region.id} slope`).toBeUndefined();
       if (built)
-        expect(boxes[region.id].margin?.from, region.id).toBe(
-          SIM_WORLD.terrain.heights?.archivePath,
-        );
+        expect(boxes[region.id].margin?.from, region.id).toBe(WORLD_HEIGHTS);
     }
   });
 
   it("reads the world's heights to the zoom it builds", () => {
-    // Mutation: set the `topZoom` that `simTerrain` gets for "simworld" to 15.
+    // Mutation: set boxes.json's world `zmax` to 15.
     expect(SIM_WORLD.terrain.heights?.sampleZoom).toBe(
       boxes.world.heights.zmax,
     );

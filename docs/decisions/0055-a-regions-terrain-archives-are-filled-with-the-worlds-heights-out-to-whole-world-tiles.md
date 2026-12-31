@@ -82,8 +82,9 @@ own ground first, so the seam is not read as a cliff.
   archive whole where the world declares nothing").
 - **What is filled is declared, and the fill refuses what was not declared.** A
   region's heights and slope say `margin: true` (`TerrainArchive.margin`) in the
-  same change that declares the world's heights. `regions.test.ts` ("declares a
-  region's heights and slope filled exactly where its world declares heights")
+  same change that declares the world's heights (updated 2026-12-31: the slope
+  only where the world declares slope). `regions.test.ts` ("declares a
+  region's heights and slope filled exactly where its world declares that layer")
   fails when one is not, `margin_fill.py` writes an archive only where it is
   (`test_an_archive_not_declared_filled_is_refused`), and exits unless the world's
   archive stops at the zoom the declaration says the clients cut the claim at

@@ -1,0 +1,72 @@
+// AWS's public Terrarium tiles, and the world tier's heights and hillshade drawn
+// straight from them: Logjam hosts no archive of its own for either (ADR 0054).
+// A leaf module, because regions.ts and simRegions.ts read these values as they
+// load and demSources.ts loads after them.
+import type { DemSource } from "./demSources.js";
+import { t } from "./i18n.js";
+import type { RegionTerrain, TileBytes } from "./regions.js";
+
+/**
+ * AWS Open Data terrain tiles: ~30 m SRTM over Australia. A z13 tile is
+ * ~4.9 km across at this latitude, so its 256 px grid lands near 19 m/px: a
+ * little finer than the data, and deeper zooms only interpolate.
+ */
+export const TERRARIUM = {
+  id: "terrarium",
+  sampleZoom: 13,
+  coverage: null,
+  archivePath: null,
+  urlTemplate:
+    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+  licence: "terrain-tiles",
+  credit: "Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
+  creditHtml:
+    'Terrain data: <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).',
+} as const satisfies DemSource;
+
+/**
+ * MEASURED bytes of one Terrarium tile at z13, the figure every shallower zoom
+ * a save keeps is priced by: terrarium PNGs are noise-like height fields, so
+ * town and bush cost the same and the spread is narrow. From
+ * `shared/scripts/calibrate-basemap-tile-sizes.mjs`, 14 tiles.
+ */
+const Z13_BYTES = { meanBytes: 34_495, p90Bytes: 38_109 };
+const TILE_BYTES: TileBytes = Object.fromEntries(
+  [8, 9, 10, 11, 12, 13].map((z) => [z, Z13_BYTES]),
+);
+
+const WORLD_COVERAGE = [-180, -85.06, 180, 85.06] as const;
+
+const heights = {
+  ...TERRARIUM,
+  // A layer cut from heights words its credit by replacing a leading
+  // "Elevation" (`terrainCredit`), as NSW's does.
+  credit: TERRARIUM.credit.replace(/^Terrain data/, "Elevation"),
+  creditHtml: TERRARIUM.creditHtml.replace(/^Terrain data/, "Elevation"),
+  name: t`30 m`,
+  detail: t`About 30 m, worldwide data`,
+  coverage: WORLD_COVERAGE,
+  tileBytes: TILE_BYTES,
+} as const;
+
+/**
+ * The world entry's Terrain group. Its heights keep the source id `terrarium`,
+ * so stored climb labels and ranks do not change. No slope: 30 m heights are
+ * too coarse for one. Guard: `terrarium.test.ts`.
+ */
+export const TERRARIUM_TERRAIN = {
+  heights,
+  hillshade: {
+    id: "terrarium-hillshade",
+    archivePath: null,
+    urlTemplate: TERRARIUM.urlTemplate,
+    minzoom: 0,
+    // The data is 30 m: no deeper zoom has more detail.
+    maxzoom: TERRARIUM.sampleZoom,
+    coverage: WORLD_COVERAGE,
+    licence: TERRARIUM.licence,
+    credit: TERRARIUM.credit.replace(/^Terrain data/, "Hillshade"),
+    creditHtml: TERRARIUM.creditHtml.replace(/^Terrain data/, "Hillshade"),
+    tileBytes: TILE_BYTES,
+  },
+} as const satisfies RegionTerrain;

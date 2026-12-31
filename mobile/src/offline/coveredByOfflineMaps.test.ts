@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NSW_REGION, NSW_STYLE, type SharpenedOverlay } from "@logjam/shared";
 
 import {
@@ -542,5 +542,50 @@ describe("savedTerrainOver", () => {
     ).toMatchObject([
       { origin: "local", url: "pmtiles://file:///files/s.pmtiles" },
     ]);
+  });
+});
+
+describe("the world's clip under a saved hillshade", () => {
+  // Mutations: drop the world's clips with the others in `savedTerrainCtx`,
+  // and a hillshade drawn from a region's save is blank past the region's
+  // claim; keep them where the held clip is the world's own, and another
+  // save's pyramid can be drawn in its place.
+  it("stays in the context beside the region's held clip, and only there", async () => {
+    const flag = globalThis as { LOGJAM_SIM_REGIONS?: unknown };
+    const clip = (id: string, logicalKey: string): MapArtifact => ({
+      id,
+      kind: "dem-region",
+      logicalKey,
+      format: "mbtiles",
+      sourceType: "raster",
+      path: `/files/${id}`,
+      bbox: [169, -45, 170, -44],
+      minzoom: 8,
+      maxzoom: 13,
+      sizeBytes: 1,
+      downloadedAt: "2026-07-23T00:00:00Z",
+    });
+    const ctx: ResolveContext = {
+      connectivity: "online",
+      cdnBaseUrl: "https://cdn.example",
+      artifacts: [
+        clip("r", "nsw-5m"),
+        clip("r2", "nsw-5m"),
+        clip("w", "terrarium"),
+        clip("w2", "terrarium"),
+      ],
+    };
+    vi.resetModules();
+    flag.LOGJAM_SIM_REGIONS = true;
+    try {
+      const on = await import("./coveredByOfflineMaps");
+      const held = (id: string) =>
+        on.savedTerrainCtx(ctx, "hillshade", id).artifacts.map((a) => a.id);
+      expect(held("r")).toEqual(["r", "w", "w2"]);
+      expect(held("w")).toEqual(["w"]);
+    } finally {
+      delete flag.LOGJAM_SIM_REGIONS;
+      vi.resetModules();
+    }
   });
 });

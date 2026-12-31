@@ -693,12 +693,14 @@ describe("the simulated regions", () => {
     let checked = 0;
     for (const sim of [...SIM_REGIONS, SIM_WORLD])
       for (const archive of terrainArchives(sim)) {
+        // A public tile set has no path to keep apart.
+        if (archive.archivePath === null) continue;
         checked++;
         expect(archive.archivePath).toContain(
           sim === SIM_WORLD ? "simworld" : sim.id,
         );
       }
-    expect(checked).toBeGreaterThanOrEqual(15);
+    expect(checked).toBeGreaterThanOrEqual(13);
   });
 
   // Mutation: duplicate a `source` or `name` in a simulated region's land
@@ -1097,7 +1099,8 @@ describe("worldFillCredit", () => {
       credit: heights.credit,
       creditHtml: heights.creditHtml,
     });
-    expect(worldFillCredit(SIM_NZ, SIM_WORLD, "slope")).not.toBeNull();
+    // The world has no slope, so no region's is filled.
+    expect(worldFillCredit(SIM_NZ, SIM_WORLD, "slope")).toBeNull();
     expect(worldFillCredit(NSW_REGION, SIM_WORLD)).toBeNull();
     expect(worldFillCredit(SIM_WORLD, SIM_WORLD)).toBeNull();
     expect(worldFillCredit(null, SIM_WORLD)).toBeNull();
@@ -1111,35 +1114,29 @@ describe("worldFillCredit", () => {
   // for `layer` in `worldFillCredit`), and a region whose slope alone is not
   // filled is credited for it.
   it("asks the archive of the layer it credits", () => {
-    const unfilled: Region = {
-      ...SIM_NZ,
-      terrain: {
-        ...SIM_NZ.terrain,
-        slope: { ...SIM_NZ.terrain.slope!, margin: undefined },
-      },
-    };
-    expect(worldFillCredit(unfilled, SIM_WORLD, "heights")).not.toBeNull();
-    expect(worldFillCredit(unfilled, SIM_WORLD, "slope")).toBeNull();
+    expect(worldFillCredit(SIM_NZ, SIM_WORLD, "heights")).not.toBeNull();
+    expect(worldFillCredit(SIM_NZ, SIM_WORLD, "slope")).toBeNull();
   });
 });
 
 describe("the fill state", () => {
   // Mutations: drop `margin` from a simulated region's heights in
-  // `simTerrain`, or declare heights in prod's world (`EMPTY_WORLD`) and leave
-  // NSW's archives as they are: the clients then read a claim of filled tiles
-  // that nobody wrote.
-  it("declares a region's heights and slope filled exactly where its world declares heights", () => {
+  // `simTerrain`, add it to a simulated region's slope, or declare heights in
+  // prod's world (`EMPTY_WORLD`) and leave NSW's archive as it is: the clients
+  // then read a claim of filled tiles that nobody wrote, or none of one that
+  // was.
+  it("declares a region's heights and slope filled exactly where its world declares that layer", () => {
     const [prod, simulated] = WORLDS_WITH_SIMULATED;
     let checked = 0;
     for (const region of REGIONS_WITH_SIMULATED) {
       const world = SIM_REGIONS.includes(region) ? simulated : prod;
-      const filled = layerIn(world, "heights") !== null;
       for (const key of ["heights", "slope"] as const) {
+        const filled = layerIn(world, key) !== null;
         const archive = layerIn(region, key);
         if (!archive) continue;
         expect(
           archive.margin === true,
-          `${region.id} ${key} beside ${world.id}${filled ? "'s heights" : ", which has none"}: declare \`margin: true\` on it in the same change that declares the world's heights, and refill it (topo/margin_fill.py, ADR 0055)`,
+          `${region.id} ${key} beside ${world.id}${filled ? `'s ${key}` : `, which has no ${key}`}: declare \`margin: true\` on it in the same change that declares the world's, and refill it (topo/margin_fill.py, ADR 0055)`,
         ).toBe(filled);
         checked++;
       }

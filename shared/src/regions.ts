@@ -73,11 +73,20 @@ export type TerrainArchive = {
    * True where the archive holds the world's heights past the region's own
    * data, written there by `topo/margin_fill.py` (ADR 0055). Declared, not
    * inferred from the world: `regions.test.ts` ("declares a region's heights
-   * and slope filled exactly where its world declares heights") fails when the
-   * world gains heights and this is not set, and `margin_fill.py` writes an
+   * and slope filled exactly where its world declares that layer") fails when the
+   * world gains heights (or slope, for a slope archive) and this is not set, and `margin_fill.py` writes an
    * archive only where it is.
    */
   margin?: true;
+};
+
+/**
+ * A layer that is either an archive (`TerrainArchive`) or, with a null
+ * `archivePath`, tiles read straight from a public set (terrarium.ts).
+ */
+export type TileLayer = Omit<TerrainArchive, "archivePath"> & {
+  archivePath: string | null;
+  urlTemplate?: string | null;
 };
 
 /** The height source the other archives are cut from; one of the region's `dem`. */
@@ -86,7 +95,6 @@ export type HeightsArchive = DemSource & {
   name: string;
   /** How detailed a height read from it is, as the map point panel says it. */
   detail: string;
-  archivePath: string;
   coverage: TerrainArchive["coverage"];
   tileBytes: TileBytes;
   /** As `TerrainArchive.margin`. */
@@ -147,7 +155,7 @@ export type WeatherFeed = {
 export type RegionTerrain = {
   heights?: HeightsArchive;
   slope?: TerrainArchive;
-  hillshade?: TerrainArchive;
+  hillshade?: TileLayer;
   contours?: TerrainArchive;
   land?: LandArchive;
   fire?: FireArchive;
@@ -723,7 +731,7 @@ const EMPTY_WORLD: Region = {
   id: "world",
   name: t`The world`,
   fullName: t`The world`,
-  heightsSource: t`the Copernicus model`,
+  heightsSource: t`public terrain data`,
   view: { center: [0, 0], zoom: 2 },
   timeZone: "UTC",
   borders: [],
@@ -751,7 +759,7 @@ export const WORLD: Region = simRegionsOn() ? SIM_WORLD : EMPTY_WORLD;
  * Prod's world and the simulated one, whatever the switch says: the pair
  * topo/regions.json is written from (topoRegions.ts), and the worlds a region
  * is held against by `regions.test.ts` ("declares a region's heights and
- * slope filled exactly where its world declares heights"). `WORLD` is the one
+ * slope filled exactly where its world declares that layer"). `WORLD` is the one
  * the switch picks.
  */
 export const WORLDS_WITH_SIMULATED: readonly [prod: Region, simulated: Region] =

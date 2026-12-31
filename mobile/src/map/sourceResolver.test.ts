@@ -37,17 +37,19 @@ import {
   type ResolvedTileSource,
   type Viewport,
 } from "./sourceResolver";
+import { ARCHIVE_WORLD } from "../../../shared/src/archiveWorld.testHelper";
 
 const CDN = "https://logjam.earth";
 
-// The simulated world draws heights and hillshade only: this one also has
-// slope, as a world built for it would. EMPTY declares nothing, as prod's.
+// The simulated world reads public tiles and declares no slope. The band
+// geometry is held over a world with archives of its own, and slope with them.
+// EMPTY declares nothing, as prod's.
 const WORLD_WITH_SLOPE: Region = {
-  ...SIM_WORLD,
+  ...ARCHIVE_WORLD,
   terrain: {
-    ...SIM_WORLD.terrain,
+    ...ARCHIVE_WORLD.terrain,
     slope: {
-      ...SIM_WORLD.terrain.hillshade!,
+      ...ARCHIVE_WORLD.terrain.hillshade!,
       id: "simworld-slope",
       archivePath: "master/dem/simworld-slope.pmtiles",
     },
@@ -1101,7 +1103,7 @@ describe("statewide slope and hillshade", () => {
     const flag = globalThis as { LOGJAM_SIM_REGIONS?: unknown };
     const clip = {
       kind: "dem-region",
-      logicalKey: "simworld-heights",
+      logicalKey: "terrarium",
       minzoom: 8,
     } as const;
     expect(holdsHillshade(clip)).toBe(false);
@@ -2085,12 +2087,14 @@ describe("puts the world tier round a region", () => {
             .filter((s) => !s.fallbackOnly)
             .map((s) => s.attribution);
         const label = `${layer} ${online ? "online" : "offline"}`;
-        expect(credits(heightsOnly), label).toContain(`${own[layer]} ${world}`);
-        expect(credits(heightsOnly), label).not.toContain(own[layer]);
-        if (online)
-          expect(credits(WORLD_WITH_SLOPE), label).toContain(
+        // The slope is filled only where the world has one, so only then does
+        // its archive hold the world's heights.
+        if (layer === "hillshade") {
+          expect(credits(heightsOnly), label).toContain(
             `${own[layer]} ${world}`,
           );
+          expect(credits(heightsOnly), label).not.toContain(own[layer]);
+        } else expect(credits(heightsOnly), label).toEqual([own[layer]]);
         // Where the world declares no heights nothing is added (prod).
         expect(credits(EMPTY), label).toEqual([own[layer]]);
         checked++;
@@ -2172,13 +2176,178 @@ describe("puts the world tier round a region", () => {
     expect(sources[0].tileJson).toBeUndefined();
   });
 
+  // Mutations: give `resolveStatewide` or `worldBands` a `pmtiles://` address
+  // whatever the layer declares, and the world's hillshade asks the CDN for an
+  // archive that is not there.
+  it("reads the world's public tiles by their template, alone and round a region", () => {
+    const template = SIM_WORLD.terrain.hillshade!.urlTemplate!;
+    const alone = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
+        ctx({ world: SIM_WORLD }),
+      ),
+    );
+    expect(alone).toHaveLength(1);
+    expect(alone[0]).toMatchObject({
+      tiles: [template],
+      minZoom: 0,
+      maxZoom: 13,
+    });
+    const round = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: SIM_NZ },
+        ctx({ world: SIM_WORLD }),
+      ),
+    ).filter((s) => !s.fallbackOnly);
+    for (const z of [3, 9, 14]) {
+      const { x, y } = lonLatToTile(172.5, -40.5, z);
+      expect(
+        round.filter((s) => drawsTile(s, z, x, y)).map(archiveOf),
+        `z${z}`,
+      ).toEqual([template]);
+    }
+  });
+
+  // Mutation: in `holdsHillshade`, match the clip against the hillshade's own
+  // id (`terrarium-hillshade`) and not the heights', and a saved area outside
+  // every region has no shading offline.
+  it("shades a saved area outside every region from its Terrarium tiles", () => {
+    const sources = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
+        ctx({
+          world: SIM_WORLD,
+          connectivity: "offline",
+          // As a phone holds them: MBTiles pyramids, filed as plain rasters.
+          artifacts: ["a", "b"].map((id, i) =>
+            artifact({
+              id,
+              kind: "dem-region",
+              logicalKey: "terrarium",
+              format: "mbtiles",
+              sourceType: "raster",
+              path: `/maps/${id}.mbtiles`,
+              bbox: [20 + i, 10, 21 + i, 11],
+              minzoom: 8,
+              maxzoom: 13,
+            }),
+          ),
+        }),
+      ),
+    );
+    // One save is chosen, drawn from its own file: not routed, not an archive.
+    for (const s of sources) {
+      expect(s).toMatchObject({
+        origin: "local",
+        sourceType: "raster-dem",
+        tiles: [expect.stringMatching(/^mbtiles:\/\//)],
+      });
+      expect(s.tileJson).toBeUndefined();
+    }
+    expect(sources).toHaveLength(1);
+  });
+
+  // Mutation: hand `sourceOf` `s.url!` in `routeTerrain`, and a region read by
+  // a template serialises `"tiles":[null]` into its routed sources.
+  it("routes a region whose hillshade is read by a template", () => {
+    const template = "https://tiles.invalid/{z}/{x}/{y}.png";
+    const region: Region = {
+      ...SIM_NZ,
+      terrain: {
+        ...SIM_NZ.terrain,
+        hillshade: {
+          ...SIM_NZ.terrain.hillshade!,
+          archivePath: null,
+          urlTemplate: template,
+        },
+      },
+    };
+    const routed = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region },
+        ctx({ world: WORLD_WITH_SLOPE }),
+      ),
+    ).flatMap((s) => (s.tileJson ? [s.tileJson.tiles[0]] : []));
+    expect(routed).toContain(template);
+    expect(routed.every((tiles) => typeof tiles === "string")).toBe(true);
+  });
+
+  // As a phone holds them, over made-up ground: the Terrarium pyramid of an
+  // area reaching past the simulated region, and the region's own clip.
+  const worldSave = artifact({
+    id: "w",
+    kind: "dem-region",
+    logicalKey: "terrarium",
+    format: "mbtiles",
+    sourceType: "raster",
+    path: "/maps/w.mbtiles",
+    bbox: [169, -44.5, 173, -40],
+    minzoom: 8,
+    maxzoom: 13,
+  });
+  const regionSave = artifact({
+    id: "r",
+    kind: "dem-region",
+    logicalKey: "simnz-heights",
+    sourceType: "raster",
+    path: "/maps/r.pmtiles",
+    bbox: [169.2, -44.1, 169.3, -44.01],
+    minzoom: 8,
+    maxzoom: 15,
+  });
+
+  // Mutations: make `under` online only again in `routeTerrain`, and an area
+  // saved outside a region loses its shading as soon as the view touches one;
+  // leave the claim out offline, and the region's ground is shaded from the
+  // world too.
+  it("shades the saved ground outside a region's claim offline, the region's inside", () => {
+    for (const artifacts of [[worldSave], [worldSave, regionSave]]) {
+      const sources = ok(
+        resolveMapSource(
+          { kind: "terrain", layer: "hillshade", region: SIM_NZ },
+          ctx({ world: SIM_WORLD, connectivity: "offline", artifacts }),
+        ),
+      ).filter((s) => !s.fallbackOnly);
+      const at = (lon: number, lat: number, z: number) => {
+        const { x, y } = lonLatToTile(lon, lat, z);
+        return sources.filter((s) => drawsTile(s, z, x, y)).map(archiveOf);
+      };
+      for (const z of [9, 13, 15]) {
+        expect(at(172.5, -40.5, z), `outside z${z}`).toEqual([
+          "mbtiles:///maps/w.mbtiles",
+        ]);
+        expect(at(MAKARORA[0], MAKARORA[1], z), `inside z${z}`).toEqual(
+          artifacts.length > 1 ? ["pmtiles://file:///maps/r.pmtiles"] : [],
+        );
+      }
+      // Only where the save reaches.
+      expect(at(160, -40.5, 9)).toEqual([]);
+    }
+  });
+
+  // Mutation: declare the Terrarium heights and hillshade in prod's world
+  // (`EMPTY_WORLD` in regions.ts), and a phone there draws a saved pyramid it
+  // never drew.
+  it("draws the same offline where the world declares nothing, whatever is saved", () => {
+    const own = { ...regionSave, logicalKey: "nsw-5m", bbox: null };
+    for (const world of [EMPTY, undefined]) {
+      const resolve = (artifacts: MapArtifact[]) =>
+        resolveMapSource(
+          { kind: "terrain", layer: "hillshade", region: NSW_REGION },
+          ctx({ world, connectivity: "offline", artifacts }),
+        );
+      expect(resolve([worldSave, own])).toEqual(resolve([own]));
+      expect(resolve([worldSave, own])).toHaveLength(1);
+    }
+  });
+
   // Mutation: drop `region.id !== world.id` from `under`, and the world's
   // own entry, which claims no ground, is cut from itself.
   it("draws the world's own archive whole where no region is in view", () => {
     const sources = ok(
       resolveMapSource(
-        { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
-        ctx({ world: SIM_WORLD }),
+        { kind: "terrain", layer: "hillshade", region: ARCHIVE_WORLD },
+        ctx({ world: ARCHIVE_WORLD }),
       ),
     );
     expect(sources).toHaveLength(1);

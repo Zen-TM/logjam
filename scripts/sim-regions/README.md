@@ -34,11 +34,12 @@ and renamed when whole); `--force` redoes everything, fetches included. Never ru
 from CI: the heights come from Mapterhorn's download host, which states no
 terms for ranged reads, and the build is the only thing that should make them.
 
-A simulated region's heights and slope are filled past its own data with the
+A simulated region's heights are filled past its own data with the
 world's heights (`topo/margin_fill.py`, [ADR 0055](../../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)),
-so the world is built first whatever `--only` names, and the archives as built
+so the world is built first whatever `--only` names, and the heights as built
 stay in `out/work/<id>-raw/`: the slope and the contours are cut from those, and
-the final paths hold the filled ones. A step whose final archive exists is
+the final path holds the filled ones. The world's heights file is only that
+fill's input: the clients read the public Terrarium tiles outside a region. A step whose final archive exists is
 skipped like any other, so rebuilding the world does not refill a region on its
 own: `--force` (which clears `out/work/` and rebuilds in order) after a new world. Keep `out/work/` until the build is done.
 

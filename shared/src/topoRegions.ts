@@ -14,7 +14,8 @@ import {
 
 type TopoArchive = {
   id: string;
-  archivePath: string;
+  archivePath: string | null;
+  urlTemplate?: string | null;
   minzoom?: number;
   maxzoom?: number;
   sampleZoom?: number;
@@ -36,6 +37,7 @@ function archive(a: TopoArchive): TopoArchive {
     credit: a.credit,
     creditHtml: a.creditHtml,
   };
+  if (a.urlTemplate) out.urlTemplate = a.urlTemplate;
   if (a.minzoom !== undefined) out.minzoom = a.minzoom;
   if (a.maxzoom !== undefined) out.maxzoom = a.maxzoom;
   if (a.sampleZoom !== undefined) out.sampleZoom = a.sampleZoom;
