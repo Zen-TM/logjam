@@ -4,8 +4,8 @@
 // applies at the NEXT LAUNCH and says so: a type role's size is a module
 // constant every style reads (DESIGN.md).
 //
-// The units are the one preference here with an account copy. The theme and the
-// text size are device-only: they answer "how well can I read THIS screen in
+// The units and the language have an account copy. The theme and the text size
+// are device-only: they answer "how well can I read THIS screen in
 // THIS light", which is not a fact about the user.
 //
 // The units row is drawn only once a region uses feet (`unitsSettingRow`). Like

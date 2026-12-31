@@ -197,7 +197,8 @@ export const DEFAULT_THEME_SCHEME_ID: ThemeSchemeId = "sandstone";
 /**
  * The scheme Logjam Web opens in before this browser holds a pick: it follows
  * the OS, dark to Sandstone and light to Ghost Gum. A stored pick always wins.
- * A pick is per device on both clients and never reaches the account.
+ * A pick is per device on both clients and never reaches the account. Guards:
+ * `mobile/src/themePick.test.ts`, `api/src/routes/usersThemePick.unit.test.ts`.
  */
 export function schemeForOs(prefersDark: boolean): ThemeSchemeId {
   return prefersDark ? DEFAULT_THEME_SCHEME_ID : "ghostGum";

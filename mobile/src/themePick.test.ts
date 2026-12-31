@@ -45,11 +45,14 @@ describe("the scheme Logjam GPS opens in", () => {
 // Mutation: put back the PATCH in DisplaySettingsScreen's `chooseScheme`, or
 // the effect in AppShell that repainted the phone in the account's scheme.
 it("neither sends a pick to the account nor takes one from it", () => {
-  for (const file of [
-    "screens/settings/DisplaySettingsScreen.tsx",
-    "AppShell.tsx",
-  ])
-    expect(readFileSync(join(__dirname, file), "utf8")).not.toMatch(
-      /themeSchemeId\b/,
-    );
+  // The second entry is the floor: what shows the file is still the one where
+  // a pick is made, or where the account's preferences are read.
+  for (const [file, holds] of [
+    ["screens/settings/DisplaySettingsScreen.tsx", "setThemeSchemeId(id)"],
+    ["AppShell.tsx", "userQuery.data?.uiPreferences"],
+  ]) {
+    const source = readFileSync(join(__dirname, file), "utf8");
+    expect(source).toContain(holds);
+    expect(source).not.toMatch(/themeSchemeId\b/);
+  }
 });
