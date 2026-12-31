@@ -39,7 +39,7 @@ class TestTheTiles(unittest.TestCase):
         self.assertIn(f'"{world.TERRARIUM_URL}"', block[1])
         credit = world.TERRARIUM_CONTOURS_CREDIT
         self.assertIn(credit.removeprefix("Contours derived from "), block[1])
-        if own.exists():
+        if "export const WORLD_CONTOURS" in source:
             self.assertIn(f'"{credit}"', source)
 
 
