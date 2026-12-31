@@ -520,7 +520,7 @@ not measured on a whole run:
 |---|---|
 | Heights | about 10 core-hours: 1.5 to 2 hours on 8 cores |
 | Contours | 3 to 6 hours more, one process |
-| World tiles fetched | under 100,000, about 2 GB, kept in `out/world-tiles` |
+| World tiles fetched | under 100,000, up to about 6 GB, kept in `out/world-tiles` |
 | Result | heights about 26 GB (17 GB as built), contours about 2 GB (1.6 GB) |
 | Disk | archives, the tile cache and the writers' spool: allow 100 GB |
 

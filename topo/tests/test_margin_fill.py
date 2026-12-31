@@ -822,6 +822,55 @@ class TestFillArchive(unittest.TestCase):
         np.testing.assert_array_equal(got[:, :100], self.half[:, :100])
         self.assertFalse(np.isnan(got).any())
 
+    def deeper_world(self):
+        """The world read to z10 for heights while its claim is cut at z9: the
+        two zooms of a `TemplateWorld`. Its z10 is 50 m above the plane."""
+        world = mock.Mock()
+        world.header.return_value = {"max_zoom": self.TOP, "detail_zoom": self.ZR}
+        world.get = lambda z, x, y: png(ramp(z, x, y) + 50.0 * (z == self.ZR), z=z)
+        return mock.patch.object(fill, "open_world", return_value=world)
+
+    # Mutations: read the heights at the claim's zoom (`header()["max_zoom"]`
+    # for `detail_zoom` in `_open`), and the margin is the plane, coarser than
+    # what a map draws beside it; cut the claim at `detail_zoom` in
+    # `fill_archive`, and the margin stops at the region's own z10 tile.
+    def test_the_heights_are_read_deeper_than_the_claim_is_cut(self):
+        with self.deeper_world():
+            self.run_fill()
+        _, found = self.tiles()
+        x, y = self.TILE
+        self.assertEqual(
+            {k for k in found if k[0] == 10},
+            {(10, a, b) for a in (x, x + 1) for b in (y, y + 1)},
+        )
+        # The row furthest from the region's data, past the blend.
+        np.testing.assert_array_equal(
+            decode(found[(10, x, y + 1)])[-1], snap(ramp(10, x, y + 1) + 50.0)[-1]
+        )
+
+    # Mutation: hand `StripHeights` the claim's zoom in `fill_contours`, and
+    # the strip's lines are cut from coarser heights than the margin's.
+    def test_the_contour_strip_reads_the_same_zoom(self):
+        class Made(Exception):
+            pass
+
+        region = str(self.region)
+        with self.deeper_world():
+            with mock.patch.object(fill, "StripHeights", side_effect=Made) as strip:
+                with self.assertRaises(Made):
+                    fill.fill_contours(
+                        region,
+                        region,
+                        region,
+                        "world",
+                        self.out,
+                        self.borders,
+                        self.coverage,
+                        {},
+                        self.TOP,
+                    )
+        self.assertEqual(strip.call_args.args[3], self.ZR)
+
     # Mutation: fill from anything but the world's archive, and a margin pixel
     # is not the world's height there.
     def test_a_margin_pixel_is_the_worlds_height_there(self):

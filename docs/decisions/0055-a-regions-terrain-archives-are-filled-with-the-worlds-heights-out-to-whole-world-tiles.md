@@ -31,8 +31,8 @@ own ground first, so the seam is not read as a cliff.
   `topo/margin_fill.py` writes, at every zoom the archive has, every tile the
   region's claim meets, where a pixel the region has no height for is the
   world's height there (the world's tile at that zoom, or below the world's
-  deepest zoom its deepest tile read bilinearly: a smooth surface, no new
-  detail), in a heights archive eased into the region's near its data (updated
+  deepest zoom its deepest tile read bilinearly (updated 2027-01-01, below): a smooth
+  surface, no new detail), in a heights archive eased into the region's near its data (updated
   2026-12-31, below). A tile with no such pixel is copied byte for byte, and so is every
   tile of the archive outside the claim. The slope archive keeps the region's
   own slope, and a pixel it has none for is, where the world declares slope
@@ -167,7 +167,7 @@ own ground first, so the seam is not read as a cliff.
   offset alone in the update above. It is also 0 by the outer edge
   of the claim, past which a client draws the plain world tile. The region's own
   pixels are still byte for byte. The world may be Terrarium's URL template,
-  read to z13; a tile that cannot be had stops the run rather than leave a hole.
+  read to z13 (updated 2027-01-01, below); a tile that cannot be had stops the run rather than leave a hole.
   Slope is filled, unblended, only where the world declares slope. Guards, in
   `topo/tests/test_margin_fill.py`: `TestBlend` (with
   `shared/src/__fixtures__/terrain-blend.json`, which `terrainBlend.test.ts`
@@ -198,7 +198,9 @@ own ground first, so the seam is not read as a cliff.
   Within a pixel of ground the world lacks it is still bilinear, and the claim is
   still cut at z13. Guards, in `topo/tests/test_margin_fill.py`:
   `TestWorldWindow` (`test_the_slope_has_no_step_at_the_worlds_pixels`) and
-  `TestTemplateWorld` (`test_the_zooms_are_the_ones_the_world_declares`).
+  `TestTemplateWorld` (`test_the_zooms_are_the_ones_the_world_declares`) and
+  `TestFillArchive` (`test_the_heights_are_read_deeper_than_the_claim_is_cut`).
+  Everything else above stands.
 
 ## Consequences
 
@@ -245,7 +247,7 @@ own ground first, so the seam is not read as a cliff.
   margin's slope is Horn's over the world's heights at each
   zoom the archive has, which is gentler than the region's own slope at the
   coarse zooms, where the region's slope is a maximum over its pyramid; and a z16
-  or z17 tile of the margin is filled from a z13 world, a smooth surface with no
+  or z17 tile of the margin is filled from a z14 world (updated 2027-01-01), a smooth surface with no
   detail.
 - **Negative:** the credit names the world wherever it is attached to an
   archive's pixels, including over ground wholly inside the region's data,
