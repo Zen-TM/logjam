@@ -219,7 +219,9 @@ read, none of them a location.)
   covers the one region in view over the world tier: a second region in the
   same view draws from the world until the centre moves into it. The contours,
   Land, Fire history, Coverage and the vector basemap still come from the one
-  region in view, and what a switch offers is still `regionInView`'s. (Updated
+  region in view, and what a switch offers is still `regionInView`'s (updated
+  2026-12-31: where the world declares contours they are drawn past the
+  region's claim too; see the last Update). (Updated
   2026-11-30: along a region's border a strip up to one z15 tile wide stayed
   blank where the region's tile held no heights beyond its edge, and on Logjam
   GPS, where the world stops below z15, up to one world tile round a region at
@@ -238,7 +240,7 @@ read, none of them a location.)
   heights out to whole world tiles, and the claim is those tiles.** Where the
   world declares heights, `topo/margin_fill.py` writes each region's heights and
   slope archives (updated 2026-12-31: the slope only where the world declares
-  slope; see the last Update) with every pixel the region has no height for set to the
+  slope; see the first 2026-12-31 Update) with every pixel the region has no height for set to the
   world's height there, for every tile the claim meets, and `regionClaim` makes
   the claim whole tiles of the world's deepest zoom along each border ring, in at
   most four rectangles. The claim then names exactly the tiles the region's
@@ -246,7 +248,8 @@ read, none of them a location.)
   it meets the claim, the world's coarser tile is left out only where the claim
   is, and no strip is blank and no tile shaded twice. What the region's data is stays the borders':
   the offer, `regionInView`, the export region, the sharpen region, the
-  contours (not filled) and the licence list read borders or the declaration,
+  contours (not filled; updated 2026-12-31: filled where the world declares
+  contours, see the last Update) and the licence list read borders or the declaration,
   never the archive's coverage, and every reader that shows an archive's pixels
   credits the world's heights beside the region's. The rule, its guards and its
   alternatives are
@@ -271,6 +274,30 @@ read, none of them a location.)
   layer"), `frontend/src/components/map/terrainRouter.test.ts` and
   `shared/src/mapRegionEstimate.test.ts` ("saves the Terrarium tiles from the
   shallow zooms outside a region"). Everything else above stands.
+- **Update 2026-12-31: where the world declares contours, they are drawn past
+  a region's claim, from a source of their own.** The world entry's contours
+  are one archive Logjam hosts, at zoom 12 alone (`WORLD_CONTOURS`,
+  `shared/src/terrarium.ts`), drawn larger past it. A contour tile that meets
+  the region's claim, made of whole tiles of that zoom (`contourClaim`,
+  `shared/src/terrainTiers.ts`), is the region's, and any other the world's:
+  the hillshade's rule. The two are two map sources, each empty or bounded
+  where the other draws, not one routed source, because a layer is styled by
+  one `contourSpec` and a region in feet sits beside a metric world. Logjam Web
+  answers each side in its terrain router, Logjam GPS bounds each source's
+  TileJSON, and a print reads each at its own zoom. A second region in the same
+  view draws the world's lines until the centre moves into it, as with the
+  hillshade. A save cuts the world's contours as well as each region's. With no
+  region in view the world's are the layer, so the Contours switch is offered
+  there; prod's world declares none, and nothing changes there. Guards:
+  `shared/src/terrainTiers.test.ts` ("contourClaim"),
+  `frontend/src/components/map/terrainRouter.test.ts` ("contours beside a
+  region's"), `mobile/src/map/sourceResolver.test.ts` ("the world's contours
+  beside a region's") and `frontend/src/geoPdf/terrain.test.ts`
+  ("contourPlans"). A region's contours are declared filled (`margin`)
+  exactly where the world declares contours, and every client then credits the
+  world's heights on them (`worldFillCredit`; guard: `shared/src/regions.test.ts`,
+  "declares a region's archives filled exactly where its world declares that
+  layer"). Everything else above stands.
 
 ## Consequences
 

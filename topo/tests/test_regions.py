@@ -148,7 +148,7 @@ class TestWorldFillCredit(unittest.TestCase):
         self.assertEqual(self.worlds(DEV)["terrain"], {})
         self.assertEqual(
             sorted(self.worlds({**DEV, "SIM_REGIONS": "1"})["terrain"]),
-            ["heights", "hillshade"],
+            ["contours", "heights", "hillshade"],
         )
 
     # Mutation: drop the `margin` test in `world_fill_credit`, or the world's

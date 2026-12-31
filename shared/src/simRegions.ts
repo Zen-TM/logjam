@@ -12,7 +12,7 @@
 import type { DemSource } from "./demSources.js";
 import { t } from "./i18n.js";
 import type { LicenceId } from "./licences.js";
-import { TERRARIUM_TERRAIN } from "./terrarium.js";
+import { TERRARIUM_TERRAIN, WORLD_CONTOURS } from "./terrarium.js";
 import type {
   ContourSpec,
   CoverageArchive,
@@ -87,9 +87,9 @@ function placeholderTileBytes(minzoom: number, maxzoom: number): TileBytes {
  * `licence`: the real publisher's, because the archives are cut from published
  * elevation models (`licences.test.ts`, "tags each simulated archive by where
  * its ground comes from"). The credit text is a placeholder until they are built.
- * With `margin` the heights are declared filled with the world's heights past
- * the region's own data (`TerrainArchive.margin`); the slope is not, because the
- * world declares none.
+ * With `margin` the heights and contours are declared filled past the region's
+ * own data (`TerrainArchive.margin`); the slope is not, because the world
+ * declares none.
  */
 function simTerrain(
   id: string,
@@ -146,6 +146,7 @@ function simTerrain(
       minzoom: 11,
       maxzoom: 14,
       tileBytes: placeholderTileBytes(11, 14),
+      ...(margin && { margin: true as const }),
       ...credit(t`Contours`),
     },
   };
@@ -366,9 +367,17 @@ export const SIM_WORLD: Region = {
     licence: "odbl",
   },
   // The everywhere tier draws heights and hillshade, straight from the public
-  // Terrarium tiles.
+  // Terrarium tiles, and contours from an archive.
   dem: [TERRARIUM_TERRAIN.heights],
-  terrain: TERRARIUM_TERRAIN,
+  terrain: {
+    ...TERRARIUM_TERRAIN,
+    // As prod's will be, under the simulated world's own name.
+    contours: {
+      ...WORLD_CONTOURS,
+      id: "simworld-contours",
+      archivePath: "master/contours/simworld-10m.pmtiles",
+    },
+  },
   placeSearch: null,
   placeSearchLicence: null,
   gauges: null,
@@ -376,8 +385,7 @@ export const SIM_WORLD: Region = {
   grid: "utm",
   canyonGrades: "french",
   units: "metric",
-  // The everywhere tier draws no contours; the spec is what a lookup with no
-  // region falls back to.
+  // The world's lines, and what a lookup with no region falls back to.
   contourSpec: METRIC_CONTOURS,
   sharpen: { mode: "off", reason: "no-lidar" },
   canyons: null,

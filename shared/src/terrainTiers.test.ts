@@ -16,6 +16,7 @@ import { ARCHIVE_WORLD } from "./archiveWorld.testHelper.js";
 import {
   CLAIM_STRIPS,
   CLAIM_ZOOM,
+  contourClaim,
   claimAt,
   claimMeets,
   regionClaim,
@@ -559,5 +560,25 @@ describe("every region's hillshade", () => {
           pairs++;
         }
     expect(pairs).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("contourClaim", () => {
+  const archive = SIM_UTAH.terrain.contours!;
+
+  // Mutation: grow the claim to z15 tiles (drop `theirs.maxzoom` from the
+  // `regionClaim` call), and a z12 world tile is half the region's; or answer
+  // it for a world with no contours, and prod's region sources are cut.
+  it("is whole tiles of the world's zoom, and null with one set of lines", () => {
+    const claim = contourClaim(SIM_UTAH, SIM_WORLD)!;
+    expect(claim.length).toBeGreaterThan(0);
+    for (const [x0, y0, x1, y1] of claim)
+      expect([x0 % 8, y0 % 8, (x1 + 1) % 8, (y1 + 1) % 8]).toEqual([
+        0, 0, 0, 0,
+      ]);
+    expect(claim).toEqual(regionClaim(SIM_UTAH, archive, 12));
+    expect(contourClaim(SIM_UTAH, { ...SIM_WORLD, terrain: {} })).toBeNull();
+    expect(contourClaim(SIM_WORLD, SIM_WORLD)).toBeNull();
+    expect(contourClaim(null, SIM_WORLD)).toBeNull();
   });
 });
