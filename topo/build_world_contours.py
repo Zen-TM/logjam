@@ -67,7 +67,7 @@ SPEC = {"unit": "m", "interval": 10, "majorEvery": 50}
 # block changes, and a ring this short lies wholly inside the margin.
 MIN_RING_M = 600
 # Line simplification, in web mercator metres: under a sixth of a zoom-12
-# pixel, and it takes about half off a hilly tile. Two blocks simplify a line
+# pixel, and it takes about 40% off a hilly block. Two blocks simplify a line
 # they share on their own, so at a block edge its halves can be up to twice
 # this apart.
 SIMPLIFY_M = 5
