@@ -57,9 +57,17 @@ therefore also ran the map's handler and opened the "This point" sheet on top of
 the one the user asked for — and with a point tool armed it placed a point at
 the same tap. Every pressable source handler calls `stopSourcePress(event)`
 (`src/map/sourcePress.ts`) FIRST, before any early return: a handler that bails
-without calling it still leaks the tap. Not enforced by a test — the handlers
-are passed by reference, so a source scan cannot see them — so it is a
-convention to check when adding a pressable source.
+without calling it still leaks the tap. Not enforced by a test for sources
+(updated 2026-12-31) — the handlers are passed by reference, so a source scan
+cannot see them — so it is a convention to check when adding a pressable source.
+
+- **Update 2026-12-31: a `Marker`'s and a `ViewAnnotation`'s press bubbles to
+  the `Map` too**, in JS, even where the native map click is consumed. The
+  draft point's delete button (a `Marker` in `src/map/MapScreen.tsx`) removed
+  its point and the armed tool then added one under the button. Their handlers
+  call `stopSourcePress(event)` first as well. Guard, for that button and the
+  point handles in `src/map/RouteDraftLayer.tsx`:
+  `src/map/sourcePress.test.ts`. Everything else above stands.
 
 **A tap on an anchor is `ViewAnnotation`'s `onPress`, plus a map-press hit test
 for the ring outside the handle.** (Corrected 2026-08-24 — the earlier version
@@ -117,7 +125,7 @@ jump. A camera call that bypasses that helper must pass `easing` itself.
   interop layer.
 - **Negative:** the `style` prop is deprecated and goes in MLRN v12, taking the
   generator and both `Layer` call sites with it; `stopSourcePress` is a
-  convention with no executable check.
+  convention with no executable check for sources (updated 2026-12-31).
 - **Neutral:** MLRN 10 examples need translating to the GL-JS-shaped API.
 
 ## Alternatives considered

@@ -215,9 +215,14 @@ def margin_credit(
     archive is not filled, the world declares no heights, or only unfilled
     contours are asked (tests/test_area_export.py `TestMarginCredit`)."""
     line = regions.world_fill_credit(region, world_region)
-    # Its contours hold the world's only where they are declared filled.
-    filled_lines = region["terrain"].get("contours", {}).get("margin")
-    held = [l for l in layers if l != "contours" or filled_lines]
+    # Each layer by its own archive's declaration; a hillshade is the heights'.
+    held = [
+        l
+        for l in layers
+        if regions.world_fill_credit(
+            region, world_region, "heights" if l == "hillshade" else l
+        )
+    ]
     return area_credit_line(held, line) if line and held else None
 
 

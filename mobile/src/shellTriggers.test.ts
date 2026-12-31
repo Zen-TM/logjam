@@ -13,6 +13,7 @@ function registrars() {
     sync: arm("sync"),
     topoAutoDownload: arm("topoAutoDownload"),
     placeRegistryRefresh: arm("placeRegistryRefresh"),
+    areaNames: arm("areaNames"),
     plansPoll: arm("plansPoll"),
     inboxRefresh: arm("inboxRefresh"),
     gaugeHistoryRefresh: arm("gaugeHistoryRefresh"),
@@ -40,12 +41,14 @@ describe("registerShellTriggers", () => {
     registerShellTriggers("guest", guest.fns);
     expect(guest.calls).toEqual([
       "placeRegistryRefresh",
+      "areaNames",
       "gaugeHistoryRefresh",
     ]);
 
     const linked = registrars();
     registerShellTriggers("linked", linked.fns);
     expect([...linked.calls].sort()).toEqual([
+      "areaNames",
       "gaugeHistoryRefresh",
       "inboxRefresh",
       "placeRegistryRefresh",
@@ -58,6 +61,6 @@ describe("registerShellTriggers", () => {
   it("tears down everything it armed", () => {
     const { fns, cleanup } = registrars();
     registerShellTriggers("linked", fns)();
-    expect(cleanup).toHaveBeenCalledTimes(6);
+    expect(cleanup).toHaveBeenCalledTimes(7);
   });
 });

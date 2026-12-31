@@ -1,4 +1,5 @@
 import {
+  contourClaim,
   layerIn,
   NSW_REGION,
   TERRAIN_LAYER_KEYS,
@@ -407,5 +408,37 @@ describe("the world's contours beside a region's", () => {
     expect(alone.pmtilesUrl).toBe(
       `${origin}/${SIM_WORLD.terrain.contours!.archivePath}`,
     );
+  });
+
+  // Mutation: leave `worldLines` out of the bounds' condition in
+  // `terrainEntries` (the region's coverage), and MapLibre never asks the region
+  // for the claimed ground past it, where the world's source answers empty.
+  it("lets the region's source be asked for every tile of its claim", () => {
+    // Web mercator degrees of a z15 tile corner.
+    const lonOf = (x: number) => (x / 2 ** 15) * 360 - 180;
+    const latOf = (y: number) =>
+      (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** 15))) * 180) / Math.PI;
+    const [west, south, east, north] = terrainEntries(SIM_UTAH, [], SIM_WORLD)
+      .contours!.tiles!.bounds;
+    let past = 0;
+    for (const [x0, y0, x1, y1] of contourClaim(SIM_UTAH, SIM_WORLD)!) {
+      expect(lonOf(x0)).toBeGreaterThanOrEqual(west);
+      expect(lonOf(x1 + 1)).toBeLessThanOrEqual(east);
+      expect(latOf(y1 + 1)).toBeGreaterThanOrEqual(south);
+      expect(latOf(y0)).toBeLessThanOrEqual(north);
+      if (lonOf(x1 + 1) > SIM_UTAH.terrain.contours!.coverage[2]) past++;
+    }
+    // The premise: this claim passes the archive's coverage.
+    expect(past).toBeGreaterThan(0);
+
+    // Where the world has no lines, as prod's, the source keeps the coverage.
+    const held = terrainEntries(NSW_REGION, [area], WORLD).contours!.tiles!;
+    expect(held.bounds).toEqual(NSW_REGION.terrain.heights.coverage);
+    // A simulated region with no area is not even routed there.
+    const bare = terrainEntries(SIM_UTAH, [], {
+      ...SIM_WORLD,
+      terrain: { ...SIM_WORLD.terrain, contours: undefined },
+    });
+    expect(bare.contours!.tiles).toBeUndefined();
   });
 });

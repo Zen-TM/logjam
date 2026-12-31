@@ -46,11 +46,19 @@ describe("the world tier's heights", () => {
       join(import.meta.dirname, "../../frontend/public/privacy.html"),
       "utf8",
     ).replace(/\s+/g, " ");
-    const said =
-      "Over ground outside the regions Logjam covers, the hillshade and heights of the live map come from the same tile set";
-    expect(
-      page.includes(said),
-      `privacy.html and the declaration disagree: with the world tier on, the "Terrain and elevation" item must say "${said}, so the host receives your IP address and the tile coordinates of the areas you view." and the page needs a new date (shared/src/consent.ts); with it off, the page must not say it`,
-    ).toBe(layerIn(prod, "hillshade") !== null);
+    // The sentence each item must gain, and only with the tier on: the live
+    // map's ("Terrain and elevation") and a print's ("GeoPDFs").
+    const said = {
+      "Terrain and elevation":
+        "Over ground outside the regions Logjam covers, the hillshade and heights of the live map come from the same tile set, so the host receives your IP address and the tile coordinates of the areas you view.",
+      GeoPDFs:
+        "Over ground outside the regions Logjam covers, the hillshade of a GeoPDF comes from the same tile set, so the host receives your IP address and the tile coordinates of the export area.",
+    };
+    const on = layerIn(prod, "hillshade")?.urlTemplate != null;
+    for (const [item, sentence] of Object.entries(said))
+      expect(
+        page.includes(sentence),
+        `privacy.html and the declaration disagree: with the world tier on, the "${item}" item must say "${sentence}" and the page needs a new date (shared/src/consent.ts); with it off, the page must not say it`,
+      ).toBe(on);
   });
 });

@@ -282,9 +282,9 @@ export const DATA_LITERALS: Readonly<
       CREDIT,
     'Terrain data: <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).':
       CREDIT,
-    "Contours derived from: Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.":
+    "Contours derived from Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.":
       CREDIT,
-    'Contours derived from: Terrain data: <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).':
+    'Contours derived from <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).':
       CREDIT,
   },
   "shared/src/geoPdfBaseLayers.ts": {

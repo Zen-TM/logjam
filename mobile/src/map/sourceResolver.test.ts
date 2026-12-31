@@ -2,6 +2,7 @@ import lidarIndex from "../../../shared/src/__fixtures__/lidar-index.json";
 import { describe, it, expect, vi } from "vitest";
 import {
   claimAt,
+  contourClaim,
   layerIn,
   lidarBlockAreas,
   lonLatToTile,
@@ -2217,25 +2218,64 @@ describe("puts the world tier round a region", () => {
   // id (`terrarium-hillshade`) and not the heights', and a saved area outside
   // every region has no shading offline.
   it("shades a saved area outside every region from its Terrarium tiles", () => {
-    const [source] = ok(
+    const sources = ok(
       resolveMapSource(
         { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
         ctx({
           world: SIM_WORLD,
           connectivity: "offline",
-          artifacts: [
+          // As a phone holds them: MBTiles pyramids, filed as plain rasters.
+          artifacts: ["a", "b"].map((id, i) =>
             artifact({
+              id,
               kind: "dem-region",
               logicalKey: "terrarium",
-              sourceType: "raster-dem",
+              format: "mbtiles",
+              sourceType: "raster",
+              path: `/maps/${id}.mbtiles`,
+              bbox: [20 + i, 10, 21 + i, 11],
               minzoom: 8,
               maxzoom: 13,
             }),
-          ],
+          ),
         }),
       ),
     );
-    expect(source).toMatchObject({ origin: "local", sourceType: "raster-dem" });
+    // One save is chosen, drawn from its own file: not routed, not an archive.
+    for (const s of sources) {
+      expect(s).toMatchObject({
+        origin: "local",
+        sourceType: "raster-dem",
+        tiles: [expect.stringMatching(/^mbtiles:\/\//)],
+      });
+      expect(s.tileJson).toBeUndefined();
+    }
+    expect(sources).toHaveLength(1);
+  });
+
+  // Mutation: hand `sourceOf` `s.url!` in `routeTerrain`, and a region read by
+  // a template serialises `"tiles":[null]` into its routed sources.
+  it("routes a region whose hillshade is read by a template", () => {
+    const template = "https://tiles.invalid/{z}/{x}/{y}.png";
+    const region: Region = {
+      ...SIM_NZ,
+      terrain: {
+        ...SIM_NZ.terrain,
+        hillshade: {
+          ...SIM_NZ.terrain.hillshade!,
+          archivePath: null,
+          urlTemplate: template,
+        },
+      },
+    };
+    const routed = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region },
+        ctx({ world: WORLD_WITH_SLOPE }),
+      ),
+    ).flatMap((s) => (s.tileJson ? [s.tileJson.tiles[0]] : []));
+    expect(routed).toContain(template);
+    expect(routed.every((tiles) => typeof tiles === "string")).toBe(true);
   });
 
   // Mutation: drop `region.id !== world.id` from `under`, and the world's
@@ -2826,6 +2866,87 @@ describe("the world's contours beside a region's", () => {
         }
   });
 
+  // Held to the bounds themselves, not to the tiles they touch: MapLibre GL JS
+  // cuts overzoomed lines to a source's bounds, and Native may come to.
+  // Mutation: cut the bounds in `routeTerrain`'s `sourceOf` to the archive's
+  // coverage, and the claimed ground past it has no lines, the world's being
+  // cut away there.
+  it("draws every tile of the claim past the archive's coverage, online and saved", () => {
+    const [, , east] = SIM_UTAH.terrain.contours!.coverage;
+    const clip = artifact({
+      id: "lines",
+      kind: "contours-region",
+      logicalKey: SIM_UTAH.terrain.contours!.id,
+      sourceType: "vector",
+      bbox: [-113.3, 37.0, -112.7, 37.6],
+    });
+    const claim = contourClaim(SIM_UTAH, SIM_WORLD)!;
+    for (const over of [
+      {},
+      { connectivity: "offline" as const, artifacts: [clip] },
+    ]) {
+      const own = sources({ region: SIM_UTAH }, over);
+      let past = 0;
+      for (const [x0, y0, x1, y1] of claim)
+        for (const [x, y] of [
+          [x0, y0],
+          [x1, y0],
+          [x0, y1],
+          [x1, y1],
+        ] as const) {
+          const [w, s, e, n] = tileRectBounds(15, [x, y, x, y]);
+          const at = [(w + e) / 2, (s + n) / 2] as const;
+          if (at[0] > east) past++;
+          for (const zoom of [11, 14, 15, 16])
+            expect(
+              own.some((source) => {
+                const [bw, bs, be, bn] = source.tileJson!.bounds!;
+                return (
+                  draws(source, ...at, zoom) &&
+                  at[0] >= bw &&
+                  at[0] <= be &&
+                  at[1] >= bs &&
+                  at[1] <= bn
+                );
+              }),
+              `${at} z${zoom}`,
+            ).toBe(true);
+        }
+      expect(past).toBeGreaterThan(0);
+    }
+  });
+
+  // Mutations: start `worldContours`' sources at 11 (both the TileJSON's
+  // `minzoom` and `layerMinZoom`), or start the
+  // region's sources below its claim at 12 (`zz = 12 + i`).
+  it("draws the region's own lines at z11, and none of the world's", () => {
+    const own = sources({ region: SIM_UTAH });
+    const world = sources({ region: SIM_WORLD, beside: SIM_UTAH });
+    expect(own.some((s) => draws(s, -112.945, 37.285, 11))).toBe(true);
+    for (const lon of [-113.3, -112.945, -112.5])
+      expect(world.some((s) => draws(s, lon, 37.285, 11))).toBe(false);
+  });
+
+  // Mutations: give the world's lines no saved clip offline (resolve them from
+  // no file), or cut them at no hole.
+  it("draws the world's lines beside a region from a saved clip offline", () => {
+    const clip = artifact({
+      id: "world-lines",
+      kind: "contours-region",
+      logicalKey: SIM_WORLD.terrain.contours!.id,
+      sourceType: "vector",
+      bbox: [-113.3, 37.0, -112.5, 37.6],
+    });
+    const world = sources(
+      { region: SIM_WORLD, beside: SIM_UTAH },
+      { connectivity: "offline", artifacts: [clip] },
+    );
+    expect(world.length).toBeGreaterThan(0);
+    for (const s of world) expect(s.origin).toBe("local");
+    expect(world.some((s) => draws(s, -112.6, 37.285, 14))).toBe(true);
+    expect(world.some((s) => draws(s, -112.945, 37.285, 14))).toBe(false);
+  });
+
   // Mutations: pass `archive` for `credited` as `routeTerrain`'s archive in the
   // contours case, or leave `contours` out of the `filledBy` condition, and a
   // filled strip is drawn with no credit to the world.
@@ -2848,8 +2969,9 @@ describe("the world's contours beside a region's", () => {
     }
   });
 
-  // Mutation: hand back the region's plain archive where the world declares no
-  // contours too (drop the `!lines` from the early return).
+  // Mutation: claim the region's ground whether or not the world has lines
+  // (`regionClaim(region, archive, 12)` for `lines` in `routeTerrain`), and
+  // NSW's archive is cut up in prod.
   it("leaves a region's source as it is where the world has no lines", () => {
     const plain = resolveMapSource(
       { kind: "terrain", layer: "contours", region: NSW_REGION },

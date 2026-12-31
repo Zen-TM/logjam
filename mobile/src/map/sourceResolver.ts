@@ -781,9 +781,12 @@ function routeTerrain(
   holds: ((clip: MapArtifact) => boolean) | undefined,
   region: Region,
 ): ResolvedTileSource[] {
-  const drawn = statewide.flatMap((s) =>
-    s.status === "ok" && (s.url || s.tiles) ? [s] : [],
-  );
+  // `uri` is what a routed TileJSON reads: an archive's, or a tile template.
+  const drawn = statewide.flatMap((s) => {
+    if (s.status !== "ok") return [];
+    const uri = s.url ?? s.tiles?.[0];
+    return uri ? [{ ...s, uri }] : [];
+  });
   const online = drawn.some((s) => s.origin === "remote");
   if (online && drawn.length !== 1) return statewide;
   // The world's own clips stop short of where routing starts: over ground no
@@ -901,7 +904,7 @@ function routeTerrain(
               .map((rect) =>
                 sourceOf(
                   archive.id,
-                  s.url!,
+                  s.uri,
                   { min: zz, max: zz },
                   zz,
                   rect,
@@ -914,7 +917,10 @@ function routeTerrain(
         ...(under
           ? worldBands(under, archive, claim, areas, ctx.cdnBaseUrl, sourceOf)
           : []),
-        ...drawn.map((s) => ({ ...s, fallbackOnly: true as const })),
+        ...drawn.map(({ uri: _, ...s }) => ({
+          ...s,
+          fallbackOnly: true as const,
+        })),
       ]
     : statewide.map((s) => (s.status === "ok" ? { ...s, layerMaxZoom: z } : s));
   return [
@@ -931,7 +937,7 @@ function routeTerrain(
             )
             .map((s) =>
               bounded(
-                s.url!,
+                s.uri,
                 s.maxZoom ?? archive.maxzoom,
                 route.tiles,
                 archive.credit,

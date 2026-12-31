@@ -22,16 +22,35 @@ import {
   claimAt,
   claimMeets,
   hillshadeExaggeration,
+  layerIn,
   lonLatToTile,
   terrainTileArchive,
+  type Region,
   type RoutedTerrain,
   type TerrainArchiveLayer,
   type TileRange,
 } from "@logjam/shared";
 
 /**
+ * The zoom the group's one hillshade fade starts at: the region's first, or the
+ * world's where the world tier is drawn round the region, or its bands below the
+ * region's first zoom would draw at an exaggeration of 0. Guard:
+ * `terrainRoutes.test.ts` ("hillshadeFadeFrom").
+ */
+export function hillshadeFadeFrom(
+  region: Region | null,
+  world: Region,
+  worldDrawn: boolean,
+): number {
+  const zooms = [region, worldDrawn ? world : null].flatMap(
+    (r) => layerIn(r, "hillshade")?.minzoom ?? [],
+  );
+  return zooms.length > 0 ? Math.min(...zooms) : 0;
+}
+
+/**
  * The hillshade's intensity for every source of the group: faded in once from
- * the region's first zoom, not from the zoom a source's own tiles start at, or
+ * `hillshadeFadeFrom`, not from the zoom a source's own tiles start at, or
  * each band of the world tier (visible for one zoom) would fade 0 to 0.5 and
  * reset at every zoom. Guard: `terrainRoutes.test.ts` ("hillshadeShading": "is
  * the one fade from the region's first zoom, for every hillshade source").
@@ -154,7 +173,12 @@ export function terrainRoutes<A extends RoutedTerrain>(
       const answer = terrainTileArchive(areas, layer, z, x, y, z);
       // At the zoom routing starts a tile is never absent.
       if (answer === "absent") return null;
-      return claim && answer === "statewide" && !claimMeets(claim, z, x, y)
+      // Past a claim the ground is the world's, though an area's surface still
+      // stands there. Its contour lines do not: the world's are cut at the
+      // claim alone.
+      return claim &&
+        (layer === "contours" || answer === "statewide") &&
+        !claimMeets(claim, z, x, y)
         ? null
         : answer;
     },

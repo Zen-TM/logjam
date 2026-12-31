@@ -35,7 +35,8 @@ own ground first, so the seam is not read as a cliff.
   detail), in a heights archive eased into the region's near its data (updated
   2026-12-31, below). A tile with no such pixel is copied byte for byte, and so is every
   tile of the archive outside the claim. The slope archive keeps the region's
-  own slope, and a pixel it has none for is Horn's slope over the world's
+  own slope, and a pixel it has none for is, where the world declares slope
+  (updated 2026-12-31), Horn's slope over the world's
   heights, as `sharpen.block_grids` does for an area. Guards, in
   `topo/tests/test_margin_fill.py`: `TestFillTile`
   (`test_a_height_the_region_has_stands_and_the_rest_is_the_worlds`,
@@ -81,8 +82,10 @@ own ground first, so the seam is not read as a cliff.
   archive whole where the world declares nothing").
 - **What is filled is declared, and the fill refuses what was not declared.** A
   region's heights and slope say `margin: true` (`TerrainArchive.margin`) in the
-  same change that declares the world's heights. `regions.test.ts` ("declares a
-  region's heights and slope filled exactly where its world declares heights")
+  same change that declares the world's heights (updated 2026-12-31: the slope
+  only where the world declares slope; and contours where the world declares
+  contours). `regions.test.ts` ("declares a
+  region's archives filled exactly where its world declares that layer")
   fails when one is not, `margin_fill.py` writes an archive only where it is
   (`test_an_archive_not_declared_filled_is_refused`), and exits unless the world's
   archive stops at the zoom the declaration says the clients cut the claim at
@@ -116,7 +119,8 @@ own ground first, so the seam is not read as a cliff.
   it alone (`area_export.margin_credit`, `filled_borders`;
   `test_area_export.py` `TestMarginCredit`, `ContoursInTheirUnit`
   `test_contours_stop_at_the_borders_of_a_filled_region`).
-- **A filled archive is never cut from, filled again, or read for contours.**
+- **A filled archive is never cut from or filled again, and is read for
+  contours only past the as-built data (updated 2026-12-31, below).**
   The slope and the contours are cut from the archive as it was built, and a
   fill is made from it: `build_nsw_dem.refuse_filled` stops each on an archive
   that carries the `margin` metadata (`TestFillArchive`:
@@ -137,8 +141,8 @@ own ground first, so the seam is not read as a cliff.
   until a world is declared was worse than the cost. `blendTile` in
   `frontend/src/components/map/terrainBlend.ts` answers a region's 3D tiles: a
   pixel the region has no height for is the public Terrarium tiles' height
-  (`TERRARIUM`), plus what the two differ by at the region's nearest pixel, faded
-  out over `BLEND_METRES`. The world stays undeclared, no archive changes, and
+  (`TERRARIUM`), plus what the two differ by along the region's edge (updated
+  2026-12-31, below), faded out over `BLEND_METRES`. The world stays undeclared, no archive changes, and
   the credit names the public tiles. The hillshade, slope, Logjam GPS and every
   height reading still stop at the region's data. Where the world does declare
   heights this is not used, and the filled archives are what 3D reads. Guards:
@@ -191,7 +195,8 @@ own ground first, so the seam is not read as a cliff.
 - **Positive:** no blank along a border and no world tile left out on Logjam GPS,
   with no new hook in either client: the routing already asked the claim, and the
   claim now says what the archive holds. Neither client decodes a tile. The margin
-  holds the world's heights, so the step in detail is at the region's real edge
+  holds the world's heights, so the change in detail begins at the region's real
+  edge, where a heights archive eases the two together (updated 2026-12-31)
   (Logjam Web also shows a step in tone at the claim's edge, below).
 - **Negative:** (2026-12-31) within 500 m of the region's data a margin height
   is neither surface's, and a hole inside the borders (a lake) is eased and, in
@@ -226,7 +231,8 @@ own ground first, so the seam is not read as a cliff.
   the world's heights and `margin: true` and refill every region as one change,
   and to refill again whenever the world's archive changes; the dev stack's NSW,
   beside the simulated world, is not refilled and shows that blank.
-- **Negative:** the margin's slope is Horn's over the world's heights at each
+- **Negative:** where the world declares slope (updated 2026-12-31), the
+  margin's slope is Horn's over the world's heights at each
   zoom the archive has, which is gentler than the region's own slope at the
   coarse zooms, where the region's slope is a maximum over its pyramid; and a z16
   or z17 tile of the margin is filled from a z13 world, a smooth surface with no

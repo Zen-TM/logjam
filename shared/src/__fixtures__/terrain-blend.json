@@ -1,5 +1,6 @@
 {
   "note": "The border blend (ADR 0055), read by frontend/src/components/map/terrainBlend.test.ts and topo/tests/test_margin_fill.py. Pixel (x, y) is of a 256 tile, `pad` the fade's length in pixels; a height is height + kx*x + ky*y; the region's rectangles are cut to the grid, which is `pad` wider than the tile all round.",
+  "blendMetres": 500,
   "cases": [
     {
       "name": "a straight edge",

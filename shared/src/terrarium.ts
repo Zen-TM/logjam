@@ -86,11 +86,11 @@ export const WORLD_CONTOURS = {
   coverage: [-180, -60, 180, 72],
   licence: TERRARIUM.licence,
   credit:
-    "Contours derived from: Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
+    "Contours derived from Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
   creditHtml:
-    'Contours derived from: Terrain data: <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).',
-  // ESTIMATE from six sample blocks of the build (topo/README.md, "Size and
-  // time of the world"): about 17 kB over all land, up to 55 kB in mountains,
-  // which is what people save. No archive is published yet.
-  tileBytes: { 12: { meanBytes: 17_000, p90Bytes: 55_000 } },
+    'Contours derived from <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).',
+  // ESTIMATE, the top of what the build's sample boxes of rugged ground
+  // measured gzipped at z12: mean 30-45 kB, p90 64-91 kB. Flat ground is
+  // 1-3 kB and left out: people save the rugged. No archive is published yet.
+  tileBytes: { 12: { meanBytes: 45_000, p90Bytes: 91_000 } },
 } as const satisfies TerrainArchive;

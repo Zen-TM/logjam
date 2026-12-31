@@ -141,8 +141,10 @@ describe("blendHeights", () => {
 
 describe("blendHeights and topo/margin_fill.py", () => {
   type Plane = { height: number; kx: number; ky: number };
-  // Mutation: change the rule here or in `blend` (topo/margin_fill.py) alone.
+  // Mutation: change the rule or `BLEND_METRES` here or in topo/margin_fill.py
+  // alone.
   it("are the same rule (the shared cases)", () => {
+    expect(BLEND_METRES).toBe(shared.blendMetres);
     expect(shared.cases.length).toBeGreaterThanOrEqual(3);
     for (const { name, pad, region, world, expect: points } of shared.cases) {
       const at = (p: Plane, x: number, y: number) =>

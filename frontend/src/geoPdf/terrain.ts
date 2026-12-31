@@ -546,11 +546,10 @@ export function contourPlans(
   const zoom = zoomOf(terrain.contours);
   const world = terrain.worldContours;
   const claimed = ({ z, x, y }: TileCoord) => claimMeets(world!.claim, z, x, y);
-  const worldZoom = world
-    ? zoom !== null
-      ? world.archive.maxzoom
-      : zoomOf(world.archive)
-    : null;
+  // The world's archive has one zoom, so a sheet coarser than it draws none of
+  // its lines, and one finer reads that zoom whatever `overlayZoom` says.
+  const worldZoom =
+    world && zoomOf(world.archive) !== null ? world.archive.maxzoom : null;
   if (world && worldZoom !== null) {
     const transform = at(worldZoom);
     plans.push({
@@ -566,8 +565,10 @@ export function contourPlans(
   if (terrain.contours && zoom !== null) {
     const transform = at(zoom);
     const bySource = contourTilesBySource(areas, transform.tiles);
+    // Past the claim the lines are the world's, an area's ground included.
     if (world)
-      bySource.set(STATEWIDE, (bySource.get(STATEWIDE) ?? []).filter(claimed));
+      for (const [source, tiles] of bySource)
+        bySource.set(source, tiles.filter(claimed));
     plans.push({
       archive: terrain.contours,
       spec: terrain.contourSpec,
@@ -587,8 +588,9 @@ export function contourPlans(
  * (`demCredits`), because its edge tiles hold the region's heights, so it names
  * every layer an area supplied as well as `drawn`. Where the world's heights
  * fill the region's archives past its own data, the world's credit
- * (`SheetTerrain.worldCredit`) follows for the hillshade and slope, the layers
- * shaded from them, and for the contours where they are declared filled.
+ * (`SheetTerrain.worldCredit`) follows for the hillshade, and for the slope
+ * and the contours where their archives are declared filled
+ * (`SheetTerrain.slopeFilled`, `contoursFilled`).
  * Guard: terrain.test.ts ("credits each area's survey for the layers it
  * supplied, beside the region's own heights", "credits the world's heights
  * beside the region's for the layers shaded from them").
@@ -598,6 +600,7 @@ export function terrainCreditLines(
   areas: ReadonlyMap<SharpenedArea, ReadonlySet<TerrainLayerKey>>,
   credit: string | null,
   worldCredit: string | null = null,
+  slopeFilled = false,
   contoursFilled = false,
 ): string[] {
   const every = new Set([
@@ -618,7 +621,7 @@ export function terrainCreditLines(
         [...every].filter(
           (key) =>
             key === "hillshade" ||
-            key === "slope" ||
+            (slopeFilled && key === "slope") ||
             (contoursFilled && key === "contours"),
         ),
         worldCredit,

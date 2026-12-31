@@ -975,8 +975,10 @@ def fill_region(
             sys.exit("contours are filled beside heights: give --heights too")
         if not world_region["terrain"].get("contours"):
             sys.exit("the world declares no contours, so there is no gap to fill")
-    # Contours last: they read the filled heights.
-    for kind, source in sorted(given.items(), key=lambda g: g[0] == "contours"):
+        # Asked now: the strip is packed hours in, after every heights tile.
+        dem.need_pmtiles("--contours")
+    # `main` names contours last: they read the filled heights.
+    for kind, source in given.items():
         archive = region["terrain"].get(kind)
         if not archive:
             sys.exit(f"{region_id} declares no {kind} archive")

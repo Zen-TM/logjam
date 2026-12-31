@@ -161,7 +161,7 @@ export function terrainEntries(
             ? archive.maxzoom
             : Math.max(archive.maxzoom, under?.maxzoom ?? 0, deepest),
         bounds:
-          under || archive.urlTemplate
+          under || worldLines || archive.urlTemplate
             ? WORLD_BOUNDS
             : (layerIn(region, "heights")?.coverage ?? archive.coverage),
       },
