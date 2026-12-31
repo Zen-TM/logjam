@@ -13,7 +13,8 @@
 
 /**
  * `mirror` — server-authoritative rows this device caches. Rebuildable from a
- * delta pull, so both wipes and the schema reset may drop them freely.
+ * delta pull, except a row whose create is still in the outbox, which `wipeMirror`
+ * and the schema reset keep (`UNSENT_ROWS`, syncDb.ts).
  * `local` — data that exists ONLY here: unsent writes (outbox), values the
  * user has not resolved (conflict_shelf), and sync bookkeeping. Never dropped
  * by a mirror reset; only an explicit sign-out clears them.
@@ -374,7 +375,7 @@ export function createSchemaSql(kind?: TableKind): string {
     .join("\n");
 }
 
-function createTableSql(table: TableSchema): string {
+export function createTableSql(table: TableSchema): string {
   const columns = Object.entries(table.columns)
     .map(([name, decl]) => `  ${name} ${decl}`)
     .join(",\n");
