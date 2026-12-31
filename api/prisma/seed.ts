@@ -140,8 +140,7 @@ async function uploadPlaceRegistry(): Promise<void> {
 /**
  * When the two seeded recordings ran: stated once, for the row and the file.
  * Short on purpose. Both lines are about a kilometre, and a longer span is a
- * pace under `MOVING_SPEED_THRESHOLD_MPS`, which the stats engine reads as
- * standing still: the speed chart would be a flat zero.
+ * crawl: the speed chart would sit near zero.
  */
 const WOLLANGAMBE_RECORDED = {
   startedAt: "2026-08-02T22:05:00.000Z",

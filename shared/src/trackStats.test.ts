@@ -680,6 +680,97 @@ describe("computeTrackDetail", () => {
     expect(detail.movingSpeedMps!).toBeGreaterThan(1.1);
   });
 
+  // Slow going, as the recorder stores it: a step every `everyMs`, the fixes
+  // before it refused for as long as they stayed inside the 5 m radius.
+  function slowSteps(
+    steps: readonly { northM: number; everyMs: number }[],
+  ): RecordedTrackPoint[] {
+    let northM = 0;
+    let atMs = 0;
+    const out = [point({ timestampMs: 0, accuracyM: 5 })];
+    for (const step of steps) {
+      out[out.length - 1]!.stationaryMs = step.everyMs - 3_000;
+      northM += step.northM;
+      atMs += step.everyMs;
+      out.push(
+        point({
+          lat: BASE_LAT + northM / M_PER_DEG_LAT,
+          timestampMs: atMs,
+          accuracyM: 5,
+        }),
+      );
+    }
+    return out;
+  }
+  const slowly = (count: number, everyMs = 90_000) =>
+    Array.from({ length: count }, () => ({ northM: 6, everyMs }));
+
+  it("counts slow steps that keep heading one way as moving", () => {
+    // 6 m every 90 s is 240 m/h: wading, scrambling, waiting on nothing.
+    const detail = computeTrackDetail(slowSteps(slowly(20)));
+    expect(detail.movingMs).toBe(20 * 90_000);
+    expect(detail.stoppedMs).toBe(0);
+  });
+
+  it("keeps drift around one spot as stopped", () => {
+    // Red if straightness is not asked for: the same steps, back and forth.
+    const drift = slowSteps(
+      slowly(20).map((s, i) => ({ ...s, northM: i % 2 ? -12 : 12 })),
+    ).map((p) => ({ ...p, stationaryMs: null }));
+    const detail = computeTrackDetail(drift);
+    expect(detail.movingMs! / detail.durationMs).toBeLessThan(0.1);
+  });
+
+  it("keeps a short rest on a walk as stopped", () => {
+    // Red without SLOW_REST_MS: the walk either side of a 2-minute rest is as
+    // straight as slow going is.
+    const walking = slowly(10, 10_000);
+    const detail = computeTrackDetail(
+      slowSteps([...walking, { northM: 6, everyMs: 126_000 }, ...walking]),
+    );
+    expect(detail.stoppedMs).toBe(123_000);
+  });
+
+  it("keeps a pause of under a minute on an ordinary walk as stopped", () => {
+    // Red without WALKING_SPEED_MPS: too short for SLOW_REST_MS to catch.
+    const walking = slowly(10, 5_000);
+    const detail = computeTrackDetail(
+      slowSteps([...walking, { northM: 6, everyMs: 43_000 }, ...walking]),
+    );
+    expect(detail.stoppedMs).toBe(40_000);
+  });
+
+  it("keeps a proven stop that a quick move followed", () => {
+    // Red without the 2-radius limit on the step: 77 s inside a 5 m radius,
+    // then 20 m away. A slow walker is stored just past the radius.
+    const walking = slowly(10, 10_000);
+    const detail = computeTrackDetail(
+      slowSteps([...walking, { northM: 20, everyMs: 80_000 }, ...walking]),
+    );
+    expect(detail.stoppedMs).toBe(77_000);
+  });
+
+  it("keeps a crawl under 72 m an hour as stopped", () => {
+    // Red with SLOW_SPEED_THRESHOLD_MPS at 0: 6 m every 400 s, dead straight.
+    const crawl = slowSteps(slowly(20, 400_000)).map((p) => ({
+      ...p,
+      stationaryMs: null,
+    }));
+    expect(computeTrackDetail(crawl).movingMs).toBe(0);
+  });
+
+  it("does not read a creeping position at rest as slow going", () => {
+    // Red without the MIN_POINT_DISTANCE_M floor on the path: an imported
+    // file has no movement gate, so a resting watch can drift dead straight.
+    const creep = Array.from({ length: 60 }, (_, i) =>
+      point({
+        lat: BASE_LAT + (i * 0.05) / M_PER_DEG_LAT,
+        timestampMs: i * 1000,
+      }),
+    );
+    expect(computeTrackDetail(creep).movingMs).toBe(0);
+  });
+
   // Suppressed-fix evidence. Two points 111 m and 90 s apart imply 1.24 m/s —
   // well over the moving threshold, so the average-speed fallback books the
   // whole interval as moving and every case below is a departure from that.
