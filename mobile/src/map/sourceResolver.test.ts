@@ -420,7 +420,7 @@ describe("basemap resolution", () => {
     // Mutation: take the clips from `basemapId` and not `clipsOf` (a down
     // pick's saved ground goes blank under its fallback), draw the fallback's
     // own clips, or sit the clips under the fallback (the pick's download then
-    // loses to a different basemap).
+    // loses to a different basemap); or let a shallow clip give way to it.
     it("down: the fallback's remote with the pick's clips over it", () => {
       const ref = {
         basemapId: "six-topo",
@@ -429,7 +429,10 @@ describe("basemap resolution", () => {
       } as const;
       expect(
         drawn(ref, {
-          artifacts: [saved("six-imagery"), saved("six-topo", "c2")],
+          artifacts: [
+            { ...saved("six-imagery"), maxzoom: 12 },
+            saved("six-topo", "c2"),
+          ],
         }),
       ).toEqual(["remote:six-topo", "local:six-imagery:above"]);
     });
@@ -466,14 +469,14 @@ describe("basemap resolution", () => {
     });
 
     // Mutation: change the offline branch (the clips alone) to include the
-    // remote, or give an offline clip a placement.
-    it("offline: the clips alone, with no placement", () => {
+    // remote, or leave an offline clip without its placement.
+    it("offline: the clips alone, in the band they take online", () => {
       expect(
         drawn(
           { basemapId: "six-topo", region: null, clipsOf: "six-topo" },
           { connectivity: "offline", artifacts: [saved("six-topo")] },
         ),
-      ).toEqual(["local:six-topo"]);
+      ).toEqual(["local:six-topo:above"]);
     });
 
     // Mutation: key a clip by the basemap shown, and a fallback flip remounts
@@ -489,7 +492,7 @@ describe("basemap resolution", () => {
       } as const;
       const steps = [
         [pick, "online", ["remote:six-imagery", "local:six-imagery:above"]],
-        [pick, "offline", ["local:six-imagery"]],
+        [pick, "offline", ["local:six-imagery:above"]],
         [pick, "online", ["remote:six-imagery", "local:six-imagery:above"]],
         [fallback, "online", ["remote:six-topo", "local:six-imagery:above"]],
         [pick, "online", ["remote:six-imagery", "local:six-imagery:above"]],

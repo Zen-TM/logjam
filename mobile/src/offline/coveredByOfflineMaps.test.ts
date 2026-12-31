@@ -449,6 +449,62 @@ describe("savedTerrainOver", () => {
     ).toBe("s");
   });
 
+  // Mutation: count an area as saved when any part of it is: the rest of it,
+  // on screen, is hidden under the older save.
+  it("stays online while an area on screen is saved only in part", () => {
+    const part = (bbox: [number, number, number, number]) => ({
+      ...slope,
+      id: "m",
+      logicalKey: "lidar-mine",
+      bbox,
+    });
+    expect(over([slope, part([150.44, -33.56, 150.47, -33.49])], [area])).toBe(
+      null,
+    );
+    expect(over([slope, part([150.44, -33.56, 150.51, -33.49])], [area])).toBe(
+      "s",
+    );
+  });
+
+  // Mutation: ask an area with no contours for its contour clip (the contours
+  // never come from the save near it), or swap a layer's row of TERRAIN_SAVES.
+  it("asks each layer for its own clips", () => {
+    const at = (
+      layer: "contours" | "hillshade",
+      artifacts: MapArtifact[],
+      areas: SharpenedOverlay[] = [],
+    ) =>
+      savedTerrainOver(
+        layer,
+        NSW_REGION,
+        { artifacts, sharpenedAreas: areas },
+        view,
+        null,
+      );
+    const contours = {
+      ...slope,
+      id: "c",
+      kind: "contours-region" as const,
+      logicalKey: NSW_REGION.terrain.contours!.id,
+    };
+    expect(at("contours", [slope, contours])).toBe("c");
+    expect(at("contours", [contours], [area])).toBe("c");
+    expect(
+      at("contours", [contours], [{ ...area, contours: true }]),
+    ).toBeNull();
+    const heights = {
+      ...slope,
+      id: "h",
+      kind: "dem-region" as const,
+      logicalKey: NSW_REGION.terrain.heights!.id,
+      minzoom: NSW_REGION.terrain.hillshade!.minzoom,
+    };
+    const areaHeights = { ...heights, id: "m", logicalKey: "lidar-mine" };
+    expect(at("hillshade", [slope, heights])).toBe("h");
+    expect(at("hillshade", [heights], [area])).toBeNull();
+    expect(at("hillshade", [heights, areaHeights], [area])).toBe("h");
+  });
+
   // Mutation: leave `connectivity` online (the CDN is drawn), keep the region's
   // other clips (a pan then swaps between them), or drop the area clips.
   it("draws the layer from that save alone, with the areas saved", () => {
@@ -460,6 +516,8 @@ describe("savedTerrainOver", () => {
       artifacts: [other, slope, mine],
     };
     expect(savedTerrainCtx(ctx, "slope", null)).toBe(ctx);
+    const offline = { ...ctx, connectivity: "offline" as const };
+    expect(savedTerrainCtx(offline, "slope", "s")).toBe(offline);
     const saved = savedTerrainCtx(ctx, "slope", "s");
     expect(saved.artifacts.map((a) => a.id)).toEqual(["s", "m"]);
     expect(

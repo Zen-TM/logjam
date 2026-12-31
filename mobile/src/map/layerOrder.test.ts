@@ -2,6 +2,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { resolveMapSource, type MapArtifact } from "./sourceResolver";
+
 import {
   DEFAULT_THEME_SCHEME_ID,
   drawsOverTerrain,
@@ -396,6 +398,65 @@ describe("saved clips and the remote basemap", () => {
     },
   );
 
+  // Mutation: leave offline clips out of the "above" chain. A layer is moved when
+  // its anchor changes, each in turn, so on the way back online every clip but
+  // the newest would stay under the remote.
+  it("keeps every clip over the remote when the signal returns", () => {
+    const layerId = (key: string) => key;
+    const clip = (id: string) =>
+      ({
+        id,
+        kind: "basemap-region",
+        logicalKey: "six-topo",
+        format: "pmtiles",
+        sourceType: "raster",
+        path: `/files/${id}.pmtiles`,
+        bbox: [1, 2, 3, 4],
+        minzoom: null,
+        maxzoom: 16,
+      }) as MapArtifact;
+    const at = (connectivity: "online" | "offline") => {
+      const resolved = resolveMapSource(
+        { kind: "basemap", basemapId: "six-topo", region: null },
+        {
+          connectivity,
+          artifacts: [clip("c"), clip("b"), clip("a")],
+          cdnBaseUrl: "https://cdn.example",
+        },
+      );
+      const before = savedClipBeforeIds(resolved, layerId);
+      return resolved.map(({ key }) => ({
+        key,
+        before: before[key] ?? BAND_MARKERS.land,
+      }));
+    };
+    const style = shell();
+    const anchors = new Map<string, string>();
+    for (const step of ["offline", "online", "offline", "online"] as const) {
+      const layers = at(step);
+      for (const key of [...anchors.keys()])
+        if (!layers.some((l) => l.key === key)) {
+          style.splice(style.indexOf(key), 1);
+          anchors.delete(key);
+        }
+      // Mounts first, then the anchors that changed, as React commits them.
+      for (const { key, before } of [...layers].reverse())
+        if (!anchors.has(key)) under(style, key, before);
+      for (const { key, before } of layers)
+        if (anchors.has(key) && anchors.get(key) !== before) {
+          style.splice(style.indexOf(key), 1);
+          under(style, key, before);
+        }
+      for (const { key, before } of layers) anchors.set(key, before);
+      const clips = layers.filter((l) => l.key.includes(":local:"));
+      expect(clips).toHaveLength(3);
+      const remote = layers.find((l) => l.key.includes(":remote:"));
+      const floor = style.indexOf(remote?.key ?? BAND_MARKERS.land);
+      for (const { key } of clips)
+        expect(style.indexOf(key), step).toBeGreaterThan(floor);
+    }
+  });
+
   // Mutation: send a below clip to `savedAbove` (or the reverse), include the
   // remote or an offline clip (no placement), or leave an older clip out of the
   // chain, and a clip sits on the wrong side of the remote.
@@ -438,6 +499,7 @@ describe("saved clips and the remote basemap", () => {
       "map/PickPointScreen.tsx",
     ]) {
       expect(read(file)).toMatch(/savedClipBeforeIds\(\s*basemapResolved/);
+      expect(read(file)).toContain("minzoom={resolved.layerMinZoom ?? 0}");
       expect(read(file)).toContain(
         "maxzoom={resolved.layerMaxZoom ?? MAX_LAYER_ZOOM}",
       );

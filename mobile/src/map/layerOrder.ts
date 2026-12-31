@@ -94,9 +94,9 @@ export function terrainBandMarker(anchor: string): string {
 /**
  * `beforeId` of each raster basemap layer that is a saved clip drawn with a
  * remote source (`placement`, from the resolver), by layer id (`layerId` maps a
- * source key to it): oldest to newest under `BAND_MARKERS.savedAbove`, or
- * under `BAND_MARKERS.savedBelow` past its own detail. Any other layer (the remote,
- * an offline clip) is absent: it takes the land band. Used by the map and both
+ * source key to it), offline as online: oldest to newest under `BAND_MARKERS.savedAbove`, or
+ * under `BAND_MARKERS.savedBelow` past its own detail. Any other layer (the
+ * remote) is absent: it takes the land band. Used by the map and both
  * pickers. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
  */
 export function savedClipBeforeIds(

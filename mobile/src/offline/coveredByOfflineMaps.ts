@@ -159,8 +159,8 @@ const TERRAIN_SAVES = {
 
 /**
  * The saved clip a terrain layer is drawn from online (`savedClipOver`), or
- * null for the CDN. Null too while a sharpened area of the user's is in view and
- * not saved: they made it, and the save would hide it (one that blocks
+ * null for the CDN. Null too while part of a sharpened area of the user's is in
+ * view and not saved: they made it, and the save would hide it (one that blocks
  * supersede, tier 2, is not drawn over them). A public LiDAR block the
  * save lacks does not count; Update fetches it. Guard:
  * `coveredByOfflineMaps.test.ts` ("savedTerrainOver").
@@ -181,17 +181,37 @@ export function savedTerrainOver(
     was,
   );
   if (clip === null) return null;
-  const hidden = (ctx.sharpenedAreas ?? []).some(
-    (area) =>
-      area.tier !== 2 &&
-      (layer !== "contours" || area.contours) &&
-      bboxOnScreen([...area.coverage], view) &&
-      !ctx.artifacts.some(
-        (a) =>
-          a.kind === AREA_CLIP_KIND[archive] &&
-          a.logicalKey === `${SHARPENED_SOURCE_PREFIX}${area.id}`,
-      ),
-  );
+  const screens = withinTheWorld([
+    view.west,
+    view.south,
+    view.east,
+    view.north,
+  ]);
+  const hidden = (ctx.sharpenedAreas ?? []).some((area) => {
+    if (area.tier === 2 || (layer === "contours" && !area.contours))
+      return false;
+    // A save clips an area to its own frame, so the part in view is asked for.
+    const clips = ctx.artifacts.flatMap((a) =>
+      a.kind === AREA_CLIP_KIND[archive] &&
+      a.logicalKey === `${SHARPENED_SOURCE_PREFIX}${area.id}`
+        ? [{ kind: "basemap-region" as const, bbox: a.bbox }]
+        : [],
+    );
+    const [west, south, east, north] = area.coverage;
+    return screens.some(([w, s, e, n]) => {
+      const seen: Bbox = [
+        Math.max(west, w),
+        Math.max(south, s),
+        Math.min(east, e),
+        Math.min(north, n),
+      ];
+      return (
+        seen[0] < seen[2] &&
+        seen[1] < seen[3] &&
+        !coveredByOfflineMaps(seen, clips)
+      );
+    });
+  });
   return hidden ? null : clip;
 }
 
@@ -205,7 +225,7 @@ export function savedTerrainCtx(
   layer: SavedTerrainLayer,
   clip: string | null,
 ): ResolveContext {
-  if (clip === null) return ctx;
+  if (clip === null || ctx.connectivity !== "online") return ctx;
   const { holds } = TERRAIN_SAVES[layer];
   return {
     ...ctx,

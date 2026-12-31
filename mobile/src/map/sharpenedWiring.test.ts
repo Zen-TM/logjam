@@ -69,6 +69,23 @@ describe("the map", () => {
 });
 
 describe("the Terrain group", () => {
+  // Mutation: resolve one of the three with plain `ctx` (a weak signal leaves
+  // saved ground without it), or give land, fire or coverage a saved clip.
+  it("draws the contours, slope and hillshade from a save, and no other layer", () => {
+    const source = read("map/TerrainGroup.tsx");
+    const memo = (layer: string) => {
+      const start = source.indexOf(`const ${layer}Resolved = useMemo(`);
+      expect(start, layer).toBeGreaterThan(-1);
+      return source.slice(start).split("\n  );")[0];
+    };
+    for (const layer of ["contours", "slope", "hillshade"])
+      expect(memo(layer), layer).toContain(
+        `savedTerrainCtx(ctx, "${layer}", ${layer}Clip)`,
+      );
+    for (const layer of ["land", "fire", "coverage"])
+      expect(memo(layer), layer).not.toContain("savedTerrainCtx");
+  });
+
   // Mutation: pass `viewportBbox` to the hillshade or slope source again
   // (`viewport: viewportBbox` and its dependency), and every pan online
   // routes the layer over the world tier and writes its TileJSONs again.

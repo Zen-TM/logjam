@@ -103,27 +103,27 @@ export function useTerrainGroup({
   const coverageArchive = layerIn(terrainRegion, "coverage");
   // Online, each of these three is drawn from a saved clip that holds the view,
   // else from the CDN (`savedTerrainOver`).
-  const first = savedFirst && connectivity === "online";
+  // Followed offline too, so a flap at a save's edge does not swap the source.
   const contoursClip = useTerrainFromSave(
     "contours",
     terrainRegion,
     ctx,
     viewportBbox,
-    first,
+    savedFirst,
   );
   const slopeClip = useTerrainFromSave(
     "slope",
     terrainRegion,
     ctx,
     viewportBbox,
-    first,
+    savedFirst,
   );
   const hillshadeClip = useTerrainFromSave(
     "hillshade",
     terrainRegion,
     ctx,
     viewportBbox,
-    first,
+    savedFirst,
   );
   const contoursResolved = useMemo(
     () =>

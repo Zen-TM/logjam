@@ -79,7 +79,8 @@ export type BasemapId = BasemapCatalogEntry["id"];
 export type LogicalLayerRef =
   /**
    * `region` is the one the map shows (`regionShown`): the vector basemap is
-   * read from its archive, online, and from the clips saved of it, offline.
+   * read from its archive, online outside a save (`vectorFromSave`), and from
+   * the clips saved of it.
    * Any other basemap ignores it. Required, so that a caller cannot leave the
    * vector map with no archive by leaving it out.
    */
@@ -151,10 +152,9 @@ export type ResolvedTileSource =
       attribution?: string;
       origin: "remote" | "local";
       /**
-       * Online only, on a saved clip of a raster basemap: `above` the remote
-       * source (the pick's own, or the fallback that stands in for it), or
-       * `below` it at the zooms past the clip's own detail. Offline there is
-       * no remote and it is left out.
+       * On a saved clip of a raster basemap: `above` the remote source (the
+       * pick's own, or the fallback that stands in for it), offline too, or,
+       * online, `below` it at the zooms past the clip's own detail.
        */
       placement?: "below" | "above";
       /** A saved NSW vector map's areas: its one source has no `bounds`. */
@@ -461,7 +461,8 @@ function resolveBasemap(
 
   if (basemapId === "protomaps") {
     // Self-hosted vector basemap, read from the archive of the region the map
-    // shows: remote online, and offline the clips saved from that archive. A
+    // shows: remote online, or the one saved clip the view lies inside
+    // (`vectorFromSave`), and offline the clips saved from that archive. A
     // clip of another region's archive is never drawn here, nor one saved
     // before clips named their archive (`holdsBasemap`). Guard:
     // `sourceResolver.test.ts` ("offline: draws only the clips cut from the
@@ -569,9 +570,14 @@ function resolveBasemap(
     ];
   }
   if (regions.length > 0) {
-    return regions.map((r) =>
-      localArtifactSource(r, logicalId, entry.attribution),
-    );
+    // In the band they take online: MapLibre RN moves a layer when its anchor
+    // changes, one at a time, so clips anchored to each other would be left
+    // under the remote when the signal returns. Guard: `layerOrder.test.ts`
+    // ("keeps every clip over the remote when the signal returns").
+    return regions.map((r) => ({
+      ...localArtifactSource(r, logicalId, entry.attribution),
+      placement: "above" as const,
+    }));
   }
   return [
     { status: "unavailable", key: logicalId, reason: "offline-not-downloaded" },
