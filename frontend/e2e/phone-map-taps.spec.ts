@@ -262,9 +262,7 @@ test.describe("on a touch screen", () => {
     });
 
   // Mutation: drop `lockRotationWhilePinching(map)` from Map.tsx.
-  test("a pinch that has started zooming never turns the map", async ({
-    page,
-  }) => {
+  test("a pinch that drifts round does not turn the map", async ({ page }) => {
     await loaded(page);
     const before = await camera(page);
     await twoFingers(page, [
@@ -275,6 +273,35 @@ test.describe("on a touch screen", () => {
     const after = await camera(page);
     expect(after.zoom).toBeGreaterThan(before.zoom + 0.5);
     expect(after.bearing).toBe(before.bearing);
+  });
+
+  // Mutation: compare the turn with the fingers' spread now, not its peak.
+  test("a pinch out and back does not turn the map either", async ({
+    page,
+  }) => {
+    await loaded(page);
+    const before = await camera(page);
+    await twoFingers(page, [
+      [60, 0],
+      [140, 0],
+      [62, 35],
+    ]);
+    expect((await camera(page)).bearing).toBe(before.bearing);
+  });
+
+  // Mutation: hold the turn whenever `_touchZoom.isActive()`.
+  test("a twist whose fingers drift apart first still turns it", async ({
+    page,
+  }) => {
+    await loaded(page);
+    const before = await camera(page);
+    await twoFingers(page, [
+      [75, 0],
+      [85, 8],
+      [80, 60],
+    ]);
+    const after = await camera(page);
+    expect(Math.abs(after.bearing - before.bearing)).toBeGreaterThan(20);
   });
 
   // Mutation: call `disableRotation()` on the map instead.
