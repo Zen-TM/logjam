@@ -120,6 +120,15 @@ const drawn = (page: Page, layer: string) =>
     layer,
   );
 
+/** Everything drawn from the points' source, whatever the layer. */
+const fromPoints = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __map: MapLibreMap }).__map
+        .queryRenderedFeatures()
+        .filter((f) => f.source === "place-points").length,
+  );
+
 /** The seed's first point of Grand Canyon, in the middle of the map. */
 async function look(page: Page, zoom: number) {
   await page.evaluate((zoom) => {
@@ -131,9 +140,9 @@ async function look(page: Page, zoom: number) {
   await mapSettled(page);
 }
 
-// Mutation: drop the layers' minzoom or the open place's filter, or have a
-// point's press open the place without lighting its row.
-test("points show from the zoom, at any zoom for the open place, and open it", async ({
+// Mutation: drop the layers' minzoom, or have a point's press open the place
+// without lighting its row.
+test("points show from the zoom only, open place or not, and open it", async ({
   page,
 }) => {
   await loadedMap(page);
@@ -154,9 +163,24 @@ test("points show from the zoom, at any zoom for the open place, and open it", a
     aside.locator("[data-point-id]").filter({ hasText: "Abseil 1" }),
   ).toHaveAttribute("data-selected", "true");
 
+  // The place is open now, and that changes nothing.
   await look(page, PLACE_POINTS_MIN_ZOOM - 2);
-  await expect.poll(() => drawn(page, "open-points")).toBeGreaterThan(0);
-  await expect.poll(() => drawn(page, "place-points")).toBe(0);
+  await expect.poll(() => fromPoints(page)).toBe(0);
+});
+
+// A phone's "Show on map" keeps the place's page on the stack under the map.
+// Mutation: show the open place's points at any zoom.
+test("no point outlives the zoom after Show on map on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loadedMap(page);
+  await openPlace(page, SEED_NAMES.grandCanyon);
+  await page.getByRole("button", { name: "Show on map" }).click();
+  await look(page, PLACE_POINTS_MIN_ZOOM + 1);
+  await expect.poll(() => fromPoints(page)).toBeGreaterThan(0);
+  await look(page, PLACE_POINTS_MIN_ZOOM - 2);
+  await expect.poll(() => fromPoints(page)).toBe(0);
 });
 
 // Mutation: give the section its edit controls on a place a friend shared.
