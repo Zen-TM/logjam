@@ -360,15 +360,15 @@ describe("the map's sensors and timers", () => {
   // Mutation: in MapScreen, drop `sensorsActive &&` from the `useReprobe`
   // call, and a server that is down wakes the radio behind a dark screen.
   it("asks a down tile server again only under the same gate", () => {
-    const calls = callsIn(
-      mapScreen,
-      (c) => calleeText(c) === "useReprobe",
-      "sensorsActive",
-    );
-    expect(calls).toHaveLength(1);
-    expect(readFileSync(mapScreen, "utf8")).toContain(
-      "useReprobe(sensorsActive && ",
-    );
+    const gates: string[] = [];
+    walk(parse(mapScreen), (n) => {
+      if (ts.isCallExpression(n) && calleeText(n) === "useReprobe")
+        gates.push(n.arguments[0]?.getText() ?? "none");
+    });
+    expect(
+      gates,
+      "useReprobe asks a server on a timer: its first argument must need `sensorsActive` (ADR 0013).",
+    ).toEqual(["sensorsActive && basemapDownHere"]);
   });
 
   it("defines sensorsActive as focused and in front", () => {
