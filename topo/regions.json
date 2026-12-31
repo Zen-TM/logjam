@@ -172,7 +172,8 @@
      "credit": "Contours: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Contours: simulated data for New Zealand, not a real survey.",
      "minzoom": 11,
-     "maxzoom": 14
+     "maxzoom": 14,
+     "margin": true
     },
     "land": {
      "id": "simnz-land",
@@ -262,7 +263,8 @@
      "credit": "Contours: simulated data for Utah, not a real survey.",
      "creditHtml": "Contours: simulated data for Utah, not a real survey.",
      "minzoom": 11,
-     "maxzoom": 14
+     "maxzoom": 14,
+     "margin": true
     },
     "land": {
      "id": "simutah-land",

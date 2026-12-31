@@ -89,7 +89,8 @@ export const WORLD_CONTOURS = {
     "Contours derived from: Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
   creditHtml:
     'Contours derived from: Terrain data: <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).',
-  // ESTIMATE, not measured: no archive is built yet. Replace with the build's
-  // own figures (stored bytes of its z12 land tiles) before prod declares it.
-  tileBytes: { 12: { meanBytes: 40_000, p90Bytes: 90_000 } },
+  // ESTIMATE from six sample blocks of the build (topo/README.md, "Size and
+  // time of the world"): about 17 kB over all land, up to 55 kB in mountains,
+  // which is what people save. No archive is published yet.
+  tileBytes: { 12: { meanBytes: 17_000, p90Bytes: 55_000 } },
 } as const satisfies TerrainArchive;

@@ -306,8 +306,12 @@ describe("the world tier under a region", () => {
       terrain: { ...SIM_WORLD.terrain, contours: undefined },
     });
     const alone = terrainEntries(SIM_NZ, [], bare);
-    for (const key of ["contours", "land", "fire", "coverage"] as const)
+    for (const key of ["land", "fire", "coverage"] as const)
       expect(over[key]).toEqual(alone[key]);
+    // Credited for the filled strip, and otherwise the region's plain archive.
+    expect(over.contours?.pmtilesUrl).toBe(alone.contours?.pmtilesUrl);
+    expect(over.contours?.tiles).toBeUndefined();
+    expect(over.contours?.beside).toBeUndefined();
   });
 
   // Mutation: fall back to the region's own archive where the world has none

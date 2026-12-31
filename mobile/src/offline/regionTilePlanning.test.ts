@@ -261,6 +261,7 @@ describe("regionClipSpecs", () => {
   it("queues no heights clip for a world that reads public tiles", () => {
     const sea = { west: 160, south: -30, east: 160.1, north: -29.9 };
     expect(archives(specsFor(sea, [NSW_REGION], SIM_WORLD))).toEqual([
+      ["simworld-contours", "simworld-contours"],
       ["protomaps", undefined],
     ]);
   });

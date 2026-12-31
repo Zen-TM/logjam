@@ -214,7 +214,8 @@ class TestContourSchema(unittest.TestCase):
     # Mutation: write `NSW_REGION.contourSpec` or `contourSpecOf(null)` at a
     # wiring site, or any other argument to `contourSpecOf(` (`undefined`,
     # `NSW_REGION`), or drop `contourSpecOf(region)` from Map.tsx or from
-    # sheetTerrain.ts (or `sheet.contourSpec` from render.ts, or
+    # sheetTerrain.ts (or `plan.spec` from render.ts, `terrain.contourSpec`
+    # from terrain.ts, or
     # `contourSpecOf(terrainRegion)` from TerrainGroup.tsx): a foot region's lines
     # are drawn on NSW's heights, and no other test sees it, because every
     # parameter defaults to NSW's.
@@ -222,7 +223,8 @@ class TestContourSchema(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         wanted = {
             "frontend/src/components/map/Map.tsx": "contourSpecOf(region)",
-            "frontend/src/geoPdf/render.ts": "sheet.contourSpec",
+            "frontend/src/geoPdf/render.ts": "plan.spec",
+            "frontend/src/geoPdf/terrain.ts": "terrain.contourSpec",
             "mobile/src/map/TerrainGroup.tsx": "contourSpecOf(terrainRegion)",
             "frontend/src/geoPdf/sheetTerrain.ts": "contourSpecOf(region)",
         }

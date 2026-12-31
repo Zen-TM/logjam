@@ -240,7 +240,7 @@ read, none of them a location.)
   heights out to whole world tiles, and the claim is those tiles.** Where the
   world declares heights, `topo/margin_fill.py` writes each region's heights and
   slope archives (updated 2026-12-31: the slope only where the world declares
-  slope; see the last Update) with every pixel the region has no height for set to the
+  slope; see the first 2026-12-31 Update) with every pixel the region has no height for set to the
   world's height there, for every tile the claim meets, and `regionClaim` makes
   the claim whole tiles of the world's deepest zoom along each border ring, in at
   most four rectangles. The claim then names exactly the tiles the region's
@@ -248,7 +248,8 @@ read, none of them a location.)
   it meets the claim, the world's coarser tile is left out only where the claim
   is, and no strip is blank and no tile shaded twice. What the region's data is stays the borders':
   the offer, `regionInView`, the export region, the sharpen region, the
-  contours (not filled) and the licence list read borders or the declaration,
+  contours (not filled; updated 2026-12-31: filled where the world declares
+  contours, see the last Update) and the licence list read borders or the declaration,
   never the archive's coverage, and every reader that shows an archive's pixels
   credits the world's heights beside the region's. The rule, its guards and its
   alternatives are
@@ -292,7 +293,11 @@ read, none of them a location.)
   `frontend/src/components/map/terrainRouter.test.ts` ("contours beside a
   region's"), `mobile/src/map/sourceResolver.test.ts` ("the world's contours
   beside a region's") and `frontend/src/geoPdf/terrain.test.ts`
-  ("contourPlans"). Everything else above stands.
+  ("contourPlans"). A region's contours are declared filled (`margin`)
+  exactly where the world declares contours, and every client then credits the
+  world's heights on them (`worldFillCredit`; guard: `shared/src/regions.test.ts`,
+  "declares a region's archives filled exactly where its world declares that
+  layer"). Everything else above stands.
 
 ## Consequences
 

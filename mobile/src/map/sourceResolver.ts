@@ -49,6 +49,7 @@ import {
   type RoutedTerrain,
   type SharpenedArea,
   type SharpenedOverlay,
+  type TerrainArchive,
   type TerrainArchiveLayer,
   type TerrainLayerKey,
   type TopoLayerFormat,
