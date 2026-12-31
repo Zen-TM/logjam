@@ -79,6 +79,7 @@ function finishedTrack(overrides: Partial<Track> = {}): Track {
     elevationGainM: 310,
     elevationLossM: 295,
     elevationSource: null,
+    elevationMethod: null,
     pointCount: 2,
     startedAt: STARTED,
     endedAt: ENDED,
@@ -140,10 +141,10 @@ describe("the stats a backed-up recording carries", () => {
   it("says where the climb came from when the row knows", () => {
     expect(
       trackBackupMetadata(
-        finishedTrack({ elevationSource: "nsw-5m" }),
+        finishedTrack({ elevationSource: "nsw-5m", elevationMethod: 2 }),
         points(),
-      ).elevationSource,
-    ).toBe("nsw-5m");
+      ),
+    ).toMatchObject({ elevationSource: "nsw-5m", elevationMethod: 2 });
   });
 
   // Every field is required server-side and a negative one is a 400, which

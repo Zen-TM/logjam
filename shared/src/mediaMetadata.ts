@@ -75,6 +75,8 @@ export type TrackMetadata = {
    * GPS heights.
    */
   elevationSource?: string;
+  /** How they were summed (`RECORDED_CLIMB_METHOD`). Absent = as read. */
+  elevationMethod?: number;
   pointCount: number;
   /** ISO 8601. */
   startedAt: string;
@@ -170,6 +172,15 @@ function requireBbox(source: Record<string, unknown>): MediaBbox {
   return [west, south, east, north] as MediaBbox;
 }
 
+/** The climb's method, or nothing: a value that is not one reads as the oldest. */
+function climbMethodOf({
+  elevationMethod,
+}: Record<string, unknown>): Pick<TrackClimb, "elevationMethod"> {
+  return Number.isInteger(elevationMethod) && (elevationMethod as number) > 0
+    ? { elevationMethod: elevationMethod as number }
+    : {};
+}
+
 /**
  * A replacement climb for a recorded track: both figures and their source,
  * together, because a figure from one source labelled with another is the
@@ -186,6 +197,7 @@ export function parseTrackClimb(value: unknown): TrackClimb {
     elevationGainM: requireNonNegative(source, "elevationGainM"),
     elevationLossM: requireNonNegative(source, "elevationLossM"),
     elevationSource: source.elevationSource,
+    ...climbMethodOf(source),
   };
 }
 
@@ -225,7 +237,7 @@ export function parseMediaMetadata(
     // Optional, and an id this build does not know is dropped like an unknown
     // key: the figures then read as GPS, the coarsest claim there is.
     ...(isClimbSource(source.elevationSource)
-      ? { elevationSource: source.elevationSource }
+      ? { elevationSource: source.elevationSource, ...climbMethodOf(source) }
       : {}),
     pointCount: requireNonNegative(source, "pointCount"),
     startedAt: requireIsoTimestamp(source, "startedAt"),

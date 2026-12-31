@@ -396,6 +396,7 @@ export async function startTrackRecording(): Promise<Track> {
     elevationGainM: 0,
     elevationLossM: 0,
     elevationSource: null,
+    elevationMethod: null,
     pointCount: 0,
     startedAt: now.toISOString(),
     endedAt: null,

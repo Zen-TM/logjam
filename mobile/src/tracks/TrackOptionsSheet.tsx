@@ -139,6 +139,7 @@ export function TrackOptionsSheet({
     {
       gpsFixes,
       maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
+      recorded: true,
     },
   );
 
