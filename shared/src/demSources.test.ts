@@ -26,6 +26,7 @@ import {
 import { demSlopeAt, demSlopeReading } from "./demSlope.js";
 import { DEM_TILE_SIZE } from "./demTiles.js";
 import { buildElevationProfile, densifyLineSegments } from "./elevation.js";
+import { RECORDED_CLIMB_METHOD } from "./recordedClimb.js";
 import { sharpenedDemSource } from "./sharpen.js";
 import { layerIn, NSW_REGION, regionHolds, WORLD } from "./regions.js";
 import { SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
@@ -682,6 +683,47 @@ describe("sampleDem", () => {
   it("leaves heights untouched when one source answers throughout", async () => {
     const dem = await sampleDem([at(1), at(2)], reader, [coarse]);
     expect(dem.levelled).toEqual(dem.heights);
+  });
+
+  describe("a recorded line", () => {
+    /** Two flats, 1000 m and 1040 m, meeting in a cliff at column 100. */
+    const cliff = {
+      ...source("cliff", 0, 0, null),
+      tile: new Float32Array(DEM_TILE_SIZE * DEM_TILE_SIZE).map((_, i) =>
+        i % DEM_TILE_SIZE < 100 ? 1000 : 1040,
+      ),
+    };
+    // A walk along the foot of the cliff, one fix in three a few metres up it.
+    const alongside = [99.6, 99.6, 100, 99.6, 99.6, 100, 99.6].map(at);
+
+    // Mutation: pass `recorded` nowhere in `sampleDem`, and the second climb
+    // is the first's.
+    it("does not climb the wall it runs beside", async () => {
+      const drawn = await sampleDem(alongside, reader, [cliff]);
+      const recorded = await sampleDem(alongside, reader, [cliff], {
+        recorded: true,
+      });
+      expect(buildElevationProfile(alongside, drawn).gainM).toBeGreaterThan(20);
+      expect(drawn.climbMethod).toBeUndefined();
+      const profile = buildElevationProfile(alongside, recorded);
+      expect(profile.gainM).toBe(0);
+      expect(profile.climbMethod).toBe(RECORDED_CLIMB_METHOD);
+      // The chart still shows the heights as read.
+      expect(recorded.heights).toEqual(drawn.heights);
+    });
+
+    // Mutation: leave the ranges in their own source's heights at a seam, and
+    // the 10 m canopy offset past column 100 is climbed.
+    it("reads the ground around a position in the surface its climb is in", async () => {
+      const positions = Array.from({ length: 12 }, (_, i) => at(94 + i));
+      const flat = source("flat", 1000, 0, [0, 100]);
+      const canopy = source("canopy", 1010, 0, null);
+      const dem = await sampleDem(positions, reader, [flat, canopy], {
+        recorded: true,
+      });
+      expect(new Set(dem.sourceIds)).toEqual(new Set(["flat", "canopy"]));
+      expect(new Set(dem.levelled)).toEqual(new Set([1000]));
+    });
   });
 
   describe("a pause gap", () => {

@@ -1019,6 +1019,7 @@ export function fillDemFromGps(
     levelled: [] as (number | null)[],
     climbSeries: [] as number[],
     sourceIds: [] as (string | null)[],
+    climbMethod: dem.climbMethod,
   };
   let level: number | null = null; // where the climb series has got to
   for (let start = 0, end = 0; start < positions.length; start = end) {

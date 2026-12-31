@@ -454,6 +454,25 @@ describe("replacing a recorded track's climb", () => {
     }
   });
 
+  // Mutation: spread the new climb over the old metadata, and a client that
+  // names no method leaves the replaced climb's method beside its own figures.
+  it("drops the old climb's method with its figures", async () => {
+    const mediaId = await createTrack(ALICE_SUB);
+    const send = (climb: object) =>
+      request(API_URL)
+        .patch(`/media/${mediaId}`)
+        .set(as(ALICE_SUB))
+        .send(climb);
+    try {
+      const first = await send({ ...CLIMB, elevationMethod: 2 });
+      expect(first.body.metadata.elevationMethod).toBe(2);
+      const second = await send(CLIMB);
+      expect(second.body.metadata).toEqual({ ...TRACK_METADATA, ...CLIMB });
+    } finally {
+      await deleteMedia(ALICE_SUB, mediaId);
+    }
+  });
+
   it("refuses figures without a source, and a source it does not know", async () => {
     const mediaId = await createTrack(ALICE_SUB);
     try {

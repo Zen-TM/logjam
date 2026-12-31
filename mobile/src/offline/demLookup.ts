@@ -446,13 +446,17 @@ export async function heightDetailAt(
  */
 export async function sampleElevations(
   positions: readonly SamplePosition[],
-  { allowNetwork = false }: { allowNetwork?: boolean } = {},
+  {
+    allowNetwork = false,
+    recorded = false,
+  }: { allowNetwork?: boolean; recorded?: boolean } = {},
 ): Promise<DemSamples> {
   const read = async (network: boolean) =>
     sampleDem(
       positions,
       (source, wanted) => readTiles(source, wanted, network),
       await sourcesFor(positions, { index: network }),
+      { recorded },
     );
   const local = await read(false);
   if (!allowNetwork) return local;
@@ -502,8 +506,9 @@ export async function slopeAt(
  */
 export async function sampleElevationsOffline(
   positions: readonly SamplePosition[],
+  options: { recorded?: boolean } = {},
 ): Promise<DemSamples> {
-  return sampleElevations(positions);
+  return sampleElevations(positions, options);
 }
 
 /** Dropped on wipe/sign-out: the cache holds terrain around the user's area. */

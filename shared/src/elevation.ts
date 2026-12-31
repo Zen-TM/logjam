@@ -21,6 +21,7 @@ import {
   climbSourceOf,
   DEM_SOURCES,
   GPS_CLIMB_SOURCE,
+  isFinerClimbSource,
   SHARPENED_SOURCE_PREFIX,
   type DemSamples,
 } from "./demSources.js";
@@ -101,6 +102,11 @@ export type ElevationProfile = {
    * one (`fillDemFromGps` in trackStats.ts). Its climb is then stored as GPS.
    */
   filledFromGps?: boolean;
+  /**
+   * How gain and loss were summed (`RECORDED_CLIMB_METHOD`). Absent on a drawn
+   * line, and on any profile from an API that predates it.
+   */
+  climbMethod?: number;
 };
 
 /**
@@ -484,6 +490,9 @@ export function buildElevationProfile(
       ...DEM_SOURCES.map((source) => source.id).filter((id) => used.has(id)),
     ],
     ...(used.has(GPS_CLIMB_SOURCE) ? { filledFromGps: true } : {}),
+    ...("climbMethod" in dem && dem.climbMethod
+      ? { climbMethod: dem.climbMethod }
+      : {}),
   };
 }
 
@@ -493,7 +502,31 @@ export type TrackClimb = {
   elevationLossM: number;
   /** One of `CLIMB_SOURCES`. */
   elevationSource: string;
+  /** How they were summed (`RECORDED_CLIMB_METHOD`); absent = as read. */
+  elevationMethod?: number;
 };
+
+/**
+ * Whether a climb just read should replace the stored one: from a finer
+ * source, or from the same one summed a newer way. Never one summed an older
+ * way, as an API or a build behind this one would, and never one from a
+ * coarser source. Nothing stored beside the figures means GPS heights, as read.
+ */
+export function isBetterClimb(
+  read: Pick<TrackClimb, "elevationSource" | "elevationMethod">,
+  stored: {
+    elevationSource?: string | null;
+    elevationMethod?: number | null;
+  },
+): boolean {
+  const storedSource = stored.elevationSource ?? GPS_CLIMB_SOURCE;
+  const newer = (read.elevationMethod ?? 1) - (stored.elevationMethod ?? 1);
+  if (newer < 0) return false;
+  if (isFinerClimbSource(read.elevationSource, storedSource)) return true;
+  return (
+    newer > 0 && climbRank(read.elevationSource) === climbRank(storedSource)
+  );
+}
 
 /**
  * The climb a DEM profile gives a track, or null when it cannot give one.
@@ -524,5 +557,6 @@ export function climbFromProfile(
       : ranks.length > 0
         ? CLIMB_SOURCES[Math.max(...ranks)]!
         : coarsestDem,
+    ...(profile.climbMethod ? { elevationMethod: profile.climbMethod } : {}),
   };
 }

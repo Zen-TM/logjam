@@ -120,6 +120,15 @@ describe("fillDemFromGps", () => {
     expect(fillDemFromGps(left, at, [])).toBe(left);
   });
 
+  // Mutation: build the filled samples without `climbMethod`, and a recorded
+  // track with a gap is offered a new reading for ever.
+  it("keeps the method the DEM's own stretches were summed by", () => {
+    const filled = fillDemFromGps({ ...left, climbMethod: 2 }, at, gps);
+    expect(climbFromProfile(buildElevationProfile(at, filled))).toMatchObject({
+      elevationMethod: 2,
+    });
+  });
+
   // Mutation: label a filled climb with its DEM and the upgrade pass never
   // replaces the stretch that came from GPS.
   it("makes a climb that is stored as GPS", () => {

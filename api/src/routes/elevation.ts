@@ -45,7 +45,9 @@ const router = Router();
 // Body: { points: [[lon, lat], ...] }        — a single line (routes, web)
 //   or  { segments: [[[lon, lat], ...], ...] } — a multi-segment track
 //   and optionally { maxSamples } — a track asks for a higher sample ceiling
-//   than a drawn line gets, capped at ELEVATION_TRACK_MAX_SAMPLES.
+//   than a drawn line gets, capped at ELEVATION_TRACK_MAX_SAMPLES,
+//   and optionally { recorded: true } — the line is one a phone recorded, so
+//   its climb is summed the way `walkedHeights` says.
 // Returns evenly spaced samples along the line(s) plus gain/loss.
 router.post(
   "/profile",
@@ -96,7 +98,9 @@ router.post(
     );
     const profile = buildElevationProfile(
       positions,
-      await sampleElevations(positions, areas),
+      await sampleElevations(positions, areas, {
+        recorded: req.body?.recorded === true,
+      }),
     );
 
     res.json({

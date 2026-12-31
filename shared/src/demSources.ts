@@ -25,6 +25,12 @@ import type { SamplePosition } from "./elevation.js";
 import type { LicenceId } from "./licences.js";
 import { lonWithin, wrapLon } from "./placeGeo.js";
 import {
+  groundAround,
+  RECORDED_CLIMB_METHOD,
+  walkedHeights,
+  type GroundRange,
+} from "./recordedClimb.js";
+import {
   layerIn,
   regionHolds,
   regionOfArea,
@@ -363,7 +369,8 @@ export type DemSamples = {
    * `heights` with the offset between two sources taken out at each seam and
    * the jump taken out at each pause gap, so climb and descent are summed
    * from this and count neither. Equal to `heights` when one source answered
-   * throughout a line in one piece.
+   * throughout a line in one piece. For a recorded line it is the height
+   * walked at instead (`walkedHeights`), which differs beside any steep ground.
    */
   levelled: (number | null)[];
   /**
@@ -372,6 +379,8 @@ export type DemSamples = {
    * (`fillDemFromGps` in trackStats.ts). Absent means `levelled`.
    */
   climbSeries?: number[];
+  /** `RECORDED_CLIMB_METHOD`, on a line read as recorded. */
+  climbMethod?: number;
 };
 
 /**
@@ -417,41 +426,61 @@ export function demSourceCovers(
  * pause gap): that ground was not walked, whatever any source says of it, so
  * it is never read as a seam. Nor is the edge between two public blocks, which
  * are one build of the same surveys. `demSources.test.ts` holds each case.
+ *
+ * `recorded` is for a line a phone recorded, never one drawn on the map: its
+ * climb is summed over the ground around each position (`walkedHeights`). That
+ * ground is read from the source that answered the position itself.
  */
 export async function sampleDem(
   positions: readonly SamplePosition[],
   readTiles: DemTileReader,
   sources: readonly DemSource[] = DEM_SOURCES,
+  { recorded = false }: { recorded?: boolean } = {},
 ): Promise<DemSamples> {
+  const ranges: (GroundRange | null)[] = positions.map(() => null);
   const heights: (number | null)[] = positions.map(() => null);
   const ranks: number[] = positions.map(() => -1);
 
   /** The heights `sources[rank]` has for these positions, by position index. */
-  async function read(rank: number, indices: readonly number[]) {
+  async function read(
+    rank: number,
+    indices: readonly number[],
+    { around = false } = {},
+  ) {
     const source = sources[rank]!;
     const inside = indices.filter((i) =>
       demSourceCovers(source, positions[i]!),
     );
     const found = new Map<number, number>();
     if (inside.length === 0) return found;
-    const addresses = resolveDemSamples(
-      inside.map((i) => positions[i]!),
-      source.sampleZoom,
-    );
+    // Each position, followed by the ground around it where that is wanted.
+    const spots = inside.map((i) => [
+      positions[i]!,
+      ...(around ? groundAround(positions[i]!) : []),
+    ]);
+    const addresses = resolveDemSamples(spots.flat(), source.sampleZoom);
     const wanted = new Map<string, DemSampleAddress>();
     for (const address of addresses) wanted.set(demTileKey(address), address);
     const tiles = await readTiles(source, [...wanted.values()]);
+    const heightAt = (address: DemSampleAddress) =>
+      demSampleHeight(tiles.get(demTileKey(address)), address);
+    let next = 0;
     inside.forEach((i, k) => {
-      const address = addresses[k]!;
-      const height = demSampleHeight(tiles.get(demTileKey(address)), address);
-      if (height != null) found.set(i, height);
+      const [height, ...near] = addresses
+        .slice(next, (next += spots[k]!.length))
+        .map(heightAt);
+      if (height == null) return;
+      found.set(i, height);
+      if (!around) return;
+      const ground = [height, ...near.filter((value) => value != null)];
+      ranges[i] = { lowM: Math.min(...ground), highM: Math.max(...ground) };
     });
     return found;
   }
 
   let open = positions.map((_, i) => i);
   for (let rank = 0; rank < sources.length && open.length > 0; rank++) {
-    const found = await read(rank, open);
+    const found = await read(rank, open, { around: recorded });
     for (const [i, height] of found) {
       heights[i] = height;
       ranks[i] = rank;
@@ -484,12 +513,20 @@ export async function sampleDem(
       offset = levelled[previous]! + step - height;
     }
     levelled[i] = height + offset;
+    const range = ranges[i];
+    if (range)
+      ranges[i] = { lowM: range.lowM + offset, highM: range.highM + offset };
     previous = i;
   }
 
   return {
     heights,
     sourceIds: ranks.map((rank) => sources[rank]?.id ?? null),
-    levelled,
+    ...(recorded
+      ? {
+          levelled: walkedHeights(levelled, ranges),
+          climbMethod: RECORDED_CLIMB_METHOD,
+        }
+      : { levelled }),
   };
 }

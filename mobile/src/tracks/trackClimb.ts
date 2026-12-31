@@ -19,12 +19,13 @@ import { AppState } from "react-native";
 import {
   DEM_SOURCES,
   ELEVATION_TRACK_MAX_SAMPLES,
+  RECORDED_CLIMB_METHOD,
   buildTrackElevationProfile,
   climbFromProfile,
   climbSourceOf,
   demSourcesFor,
   densifyLineSegments,
-  isFinerClimbSource,
+  isBetterClimb,
   type DemSource,
   type ElevationProfile,
   type GpsFix,
@@ -48,8 +49,8 @@ import {
 
 /**
  * What a "nothing finer" answer was true of. A track the network had no finer
- * climb for is asked about again only when this changes: a source added, or
- * one whose footprint grew. Nothing polls.
+ * climb for is asked about again only when this changes: a source added, one
+ * whose footprint grew, or a new way of summing a climb. Nothing polls.
  *
  * The upgrade pass keys on `demSourcesFor` the account's kept sharpened
  * areas, so a new area, or one grown, re-asks the tracks (ADR 0028's update
@@ -64,7 +65,10 @@ import {
 export function climbSourcesKey(
   sources: readonly Pick<DemSource, "id" | "coverage">[] = DEM_SOURCES,
 ): string {
-  return JSON.stringify(sources.map((source) => [source.id, source.coverage]));
+  return JSON.stringify([
+    RECORDED_CLIMB_METHOD,
+    ...sources.map((source) => [source.id, source.coverage]),
+  ]);
 }
 
 /**
@@ -97,7 +101,7 @@ export async function climbFromSavedTerrain(
         segments,
         gpsFixes,
         positions,
-        await sampleElevationsOffline(positions),
+        await sampleElevationsOffline(positions, { recorded: true }),
       ),
     );
   } catch {
@@ -106,8 +110,8 @@ export async function climbFromSavedTerrain(
 }
 
 /**
- * Store a climb on a finished track if it came from a finer source than the
- * one stored, and send it to the account's copy. Returns whether it did.
+ * Store a climb on a finished track if it beats the one stored
+ * (`isBetterClimb`), and send it to the account's copy. Returns whether it did.
  *
  * Reads the row itself rather than trusting the caller's copy: a sheet can
  * hold a track object older than the last upgrade.
@@ -120,8 +124,7 @@ export async function storeTrackClimb(
   const track = await getTrack(trackId);
   // A live recording's figures are the recorder's until it finishes.
   if (!track || track.state !== "done") return false;
-  if (!isFinerClimbSource(climb.elevationSource, track.elevationSource))
-    return false;
+  if (!isBetterClimb(climb, track)) return false;
   await updateTrack(trackId, { climb });
   if (track.mediaId) await reclimbStandaloneMediaLocal(track.mediaId, climb);
   return true;
@@ -130,7 +133,7 @@ export async function storeTrackClimb(
 /**
  * Replace stored climbs that a finer source can now answer: a track finished
  * out of range on GPS heights, and every track recorded before climbs came
- * from the DEM.
+ * from the DEM, or were summed the way they are now.
  *
  * Called from the sync cycle, so it runs only for a signed-in account and
  * only when a cycle does. On top of that it does NOTHING, not even a read,
@@ -170,14 +173,14 @@ export async function upgradeTrackClimbs(): Promise<number> {
         const answered = climbFromProfile(
           await apiFetch<ElevationProfile>("/elevation/profile", {
             method: "POST",
-            body: { segments, maxSamples: ELEVATION_TRACK_MAX_SAMPLES },
+            body: {
+              segments,
+              maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
+              recorded: true,
+            },
           }),
         );
-        if (
-          answered &&
-          (!climb ||
-            isFinerClimbSource(answered.elevationSource, climb.elevationSource))
-        )
+        if (answered && (!climb || isBetterClimb(answered, climb)))
           climb = answered;
       } catch (err) {
         // A 400 is about THIS line and will be the same answer next time; it

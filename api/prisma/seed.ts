@@ -49,6 +49,7 @@ import {
   TRIP_NAME_MAX_LENGTH,
   parseTripPlanFormCreate,
   parseTripPlanAnswers,
+  RECORDED_CLIMB_METHOD,
 } from "@logjam/shared";
 import { placeImportKey } from "../src/lib/importKeys";
 import { s3 } from "../src/services/awsClients";
@@ -2163,10 +2164,11 @@ async function main() {
           durationMs: 1_500_000,
           elevationGainM: 95,
           elevationLossM: 130,
-          // The finest source, so opening the page finds nothing finer and
+          // The finest source and today's method, so opening the page finds nothing better and
           // writes nothing: the a11y e2e cases (frontend/e2e/a11y.spec.ts) must
           // not change the account.
           elevationSource: "nsw-5m",
+          elevationMethod: RECORDED_CLIMB_METHOD,
           pointCount: wollangambeFile.positionCount,
           ...WOLLANGAMBE_RECORDED,
         },
@@ -2241,10 +2243,11 @@ async function main() {
           durationMs: 1_500_000,
           elevationGainM: 70,
           elevationLossM: 95,
-          // The finest source, so opening the page finds nothing finer and
+          // The finest source and today's method, so opening the page finds nothing better and
           // writes nothing: the a11y e2e cases (frontend/e2e/a11y.spec.ts) must
           // not change the account.
           elevationSource: "nsw-5m",
+          elevationMethod: RECORDED_CLIMB_METHOD,
           pointCount: bellCreekFile.positionCount,
           ...BELL_CREEK_RECORDED,
         },
@@ -3070,6 +3073,7 @@ async function main() {
           distanceM: bellCreekFile.distanceM,
           durationMs: 1_500_000,
           elevationSource: "nsw-5m",
+          elevationMethod: RECORDED_CLIMB_METHOD,
           pointCount: bellCreekFile.positionCount,
           ...BELL_CREEK_RECORDED,
         },

@@ -23,7 +23,10 @@ let saved: { heightM: number | null; sourceId: string | null } = {
   sourceId: null,
 };
 const sampleElevationsOffline = vi.fn(
-  async (positions: readonly unknown[]): Promise<DemSamples> => {
+  async (
+    positions: readonly unknown[],
+    options?: { recorded?: boolean },
+  ): Promise<DemSamples> => {
     // Rising 1 m a sample, so a covered line has a climb to report.
     const heights = positions.map((_, i) =>
       saved.heightM == null ? null : saved.heightM + i,
@@ -32,12 +35,15 @@ const sampleElevationsOffline = vi.fn(
       heights,
       levelled: heights,
       sourceIds: positions.map(() => saved.sourceId),
+      ...(options?.recorded ? { climbMethod: 2 } : {}),
     };
   },
 );
 vi.mock("../offline/demLookup", () => ({
-  sampleElevationsOffline: (positions: readonly unknown[]) =>
-    sampleElevationsOffline(positions),
+  sampleElevationsOffline: (
+    positions: readonly unknown[],
+    options?: { recorded?: boolean },
+  ) => sampleElevationsOffline(positions, options),
 }));
 
 // The account's kept sharpened areas (offline/sharpenedAreaStore.ts).
@@ -74,6 +80,7 @@ type Row = {
   id: string;
   state: string;
   elevationSource: string | null;
+  elevationMethod?: number | null;
   mediaId: string | null;
 };
 let rows: Row[] = [];
@@ -161,6 +168,9 @@ describe("the climb from the terrain saved on the phone", () => {
     const read = await climbFromSavedTerrain(LINE);
     expect(read?.elevationSource).toBe("nsw-5m");
     expect(read?.elevationGainM).toBeGreaterThan(0);
+    // Mutation: read the terrain without `recorded`, and the climb is summed
+    // the way a drawn line's is.
+    expect(read?.elevationMethod).toBe(2);
   });
 
   // Mutation: return the partial profile's figures and a track finished at
@@ -214,7 +224,7 @@ describe("storing a climb on a finished track", () => {
     );
   });
 
-  // Mutation: drop the `isFinerClimbSource` check and opening a track's sheet
+  // Mutation: drop the `isBetterClimb` check and opening a track's sheet
   // out of range overwrites its 5 m climb with a 30 m one.
   it("keeps what is stored against the same source or a coarser one", async () => {
     rows = [track({ elevationSource: "nsw-5m" })];
@@ -223,6 +233,13 @@ describe("storing a climb on a finished track", () => {
     expect(await storeTrackClimb("track-1", null)).toBe(false);
     expect(updateTrack).not.toHaveBeenCalled();
     expect(reclimbStandaloneMediaLocal).not.toHaveBeenCalled();
+  });
+
+  it("replaces one from the same source that was summed an older way", async () => {
+    rows = [track({ elevationSource: "nsw-5m" })];
+    const newer = { ...climb("nsw-5m"), elevationMethod: 2 };
+    expect(await storeTrackClimb("track-1", newer)).toBe(true);
+    expect(updateTrack).toHaveBeenCalledWith("track-1", { climb: newer });
   });
 
   it("leaves a live recording's figures to the recorder", async () => {
@@ -316,7 +333,10 @@ describe("the upgrade pass", () => {
     rows = [track({ elevationSource: "nsw-5m" })];
     saved = { heightM: 600, sourceId: "nsw-5m" };
     blocks = [{ createdAt: "2026-12-29T02:24:17Z" }];
-    apiFetch.mockResolvedValue(apiProfile(["lidar-b-1-2-0a0a0a0a"]));
+    apiFetch.mockResolvedValue({
+      ...apiProfile(["lidar-b-1-2-0a0a0a0a"]),
+      climbMethod: 2,
+    });
     expect(await upgradeTrackClimbs()).toBe(1);
     expect(rows[0]!.elevationSource).toBe("lidar");
     blocks = [{ createdAt: "2027-12-29T02:24:17Z" }];
@@ -340,17 +360,24 @@ describe("the upgrade pass", () => {
   it("asks our API when the saved terrain cannot beat what is stored", async () => {
     rows = [track({ elevationSource: "terrarium" })];
     saved = { heightM: 600, sourceId: "terrarium" };
-    apiFetch.mockResolvedValueOnce(apiProfile(["nsw-5m"]));
+    apiFetch.mockResolvedValueOnce({
+      ...apiProfile(["nsw-5m"]),
+      climbMethod: 2,
+    });
     expect(await upgradeTrackClimbs()).toBe(1);
     expect(apiFetch).toHaveBeenCalledWith(
       "/elevation/profile",
-      expect.objectContaining({ method: "POST" }),
+      expect.objectContaining({
+        method: "POST",
+        body: expect.objectContaining({ recorded: true }),
+      }),
     );
     expect(updateTrack).toHaveBeenCalledWith("track-1", {
       climb: {
         elevationGainM: 50,
         elevationLossM: 0,
         elevationSource: "nsw-5m",
+        elevationMethod: 2,
       },
     });
   });
