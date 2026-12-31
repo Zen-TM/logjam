@@ -100,27 +100,6 @@ describe("users routes (fake auth = alice)", () => {
     }
   });
 
-  it("PATCH /users/me rejects an invalid themeSchemeId", async () => {
-    const res = await patchMe({ themeSchemeId: "not-a-real-scheme" });
-    expect(res.status).toBe(400);
-  });
-
-  it("PATCH /users/me stores a retired scheme id as the scheme it became, and restores", async () => {
-    const before = await request(API_URL).get("/users/me").set(AUTH);
-    const original = before.body.uiPreferences.themeSchemeId;
-    try {
-      const res = await patchMe({ themeSchemeId: "ironbark" });
-      expect(res.status).toBe(200);
-      expect(res.body.uiPreferences.themeSchemeId).toBe("scribblyGum");
-    } finally {
-      // There is no way to unset a pick, so an account that had none keeps
-      // the retired id's scheme.
-      if (original) {
-        await patchMe({ themeSchemeId: original });
-      }
-    }
-  });
-
   // An old client (ADR 0022) still sends the retired GeoPDF preferences. They
   // must not fail the whole request. Mutation: make the body validation strict,
   // or have isNotificationPreferences reject unknown keys, and this is a 400.

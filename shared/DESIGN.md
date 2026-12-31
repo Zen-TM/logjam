@@ -501,6 +501,16 @@ renumber.
   `frontend/src/components/map/mapMarks.test.ts`.
 - **Map label sizes are `MAP_LABEL_SIZE`**, read by both clients. Logjam GPS's pin
   names follow the text size up to 1.5x. Guards: the same two tests.
+- **One place at most is in focus**: the last one picked (its pin, one of its
+  points, or opening it any way), until another is picked or empty map is
+  pressed; it outlives the page or sheet, and memory is all that holds it. Its
+  pin wears `FOCUS_RING` at every zoom, a white line with a casing, so it is
+  never the hovered row's lit disc. Where points show, its own are full size,
+  named and on top, and every other place's are smaller, quieter and unnamed,
+  still pressed at the full touch radius (`pointStyle`). With no points drawn
+  for it, nothing is quietened. Focus never changes what zoom shows points.
+  Guards: `shared/src/contracts/placePoints.test.ts`,
+  `frontend/e2e/place-points.spec.ts`.
 - **Offline, the map shows what the phone holds and marks the rest**: saved
   ground at full detail inside an outline, everything else washed with the page
   colour over whatever the basemap can still draw (the bundled overview, a cached

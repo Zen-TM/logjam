@@ -725,6 +725,7 @@ function PlaceDetailPanel({
     show: () =>
       showOnMap?.({
         kind: "place",
+        id: current.id,
         latitude: current.latitude,
         longitude: current.longitude,
       }),
@@ -1058,7 +1059,12 @@ function PlaceDetailPanel({
           hue={placeType?.color ?? "var(--color-accent)"}
           onShow={({ latitude, longitude }) =>
             showOnMap
-              ? showOnMap({ kind: "place", latitude, longitude })
+              ? showOnMap({
+                  kind: "place",
+                  id: current.id,
+                  latitude,
+                  longitude,
+                })
               : onFocusPoint(latitude, longitude)
           }
           focusId={

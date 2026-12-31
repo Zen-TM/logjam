@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readShownLayers, rememberShownLayers } from "../map/shownLayers";
 import { SYNC_TABLES } from "../sync/mirrorSchema";
 import { wipeAllLocalData } from "./wipeLocalData";
+import { readFocusedPlace, setFocusedPlace } from "../places/focusedPlace";
 
 // wipeAllLocalData is the privacy boundary between two users of one phone;
 // localStores.test.ts only guards that the stores are declared. These tests
@@ -177,6 +178,13 @@ beforeEach(() => {
 });
 
 describe("wipeAllLocalData", () => {
+  // Mutation: leave the focused place held after a sign-out.
+  it("forgets the place in focus", async () => {
+    setFocusedPlace("made-up-place");
+    await wipeAllLocalData();
+    expect(readFocusedPlace()).toBeNull();
+  });
+
   // Red if a directory is dropped from the loop (or from WIPED_DIRS' use).
   // Mutation: drop clearRecentSearches() from wipeAllLocalData.
   it("forgets the recent map searches", async () => {
