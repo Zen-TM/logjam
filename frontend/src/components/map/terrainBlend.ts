@@ -43,6 +43,10 @@ export const BLEND_PROTOCOL = "logjam-terrain-3d";
  */
 export const BLEND_METRES = 500;
 
+/** Pixels past the join over which the offset passes from the nearest pixel's
+ *  to the average along the edge. */
+const NEAR_PIXELS = 3;
+
 /** The deepest zoom the public tiles have. */
 export const BLEND_MAX_ZOOM = 15;
 
@@ -61,13 +65,49 @@ const URL_PATTERN = new RegExp(
 
 const known = (metres: number) => metres > DEM_NO_DATA_BELOW;
 
+/** Running sums twice along each axis of a square grid, from which a tent
+ *  weighted sum of any radius is nine reads (`tent`). */
+function summed(grid: Float64Array, wide: number): Float64Array {
+  for (let y = 0; y < wide; y++) {
+    let once = 0;
+    let twice = 0;
+    for (let i = y * wide; i < (y + 1) * wide; i++) {
+      once += grid[i]!;
+      twice += once;
+      grid[i] = twice;
+    }
+  }
+  const once = new Float64Array(wide);
+  const twice = new Float64Array(wide);
+  for (let y = 0; y < wide; y++)
+    for (let x = 0, i = y * wide; x < wide; x++, i++) {
+      once[x]! += grid[i]!;
+      twice[x]! += once[x]!;
+      grid[i] = twice[x]!;
+    }
+  return grid;
+}
+
+/** The sum round pixel `i` weighted by `(r - |dx|) * (r - |dy|)`. */
+function tent(sums: Float64Array, wide: number, i: number, r: number): number {
+  const row = (j: number) =>
+    sums[j + r - 1]! - 2 * sums[j - 1]! + sums[j - r - 1]!;
+  return row(i + (r - 1) * wide) - 2 * row(i - wide) + row(i - (r + 1) * wide);
+}
+
 /**
  * `own` with its missing heights filled from `world`, for the `SIZE` square
  * `pad` pixels into two grids `SIZE + 2 * pad` wide (row-major metres, no-data
  * at or below `DEM_NO_DATA_BELOW`). A filled pixel is the world's height plus
- * what the two differ by at the nearest pixel of the region's, fading to
- * nothing `pad` pixels away. A pixel the region has is never changed. Where the
- * world has no height either, the nearest one the region has is held.
+ * an offset, what the two differ by along the region's edge: at the join the
+ * nearest pixel's, and from `NEAR_PIXELS` out the mean of the edge pixels
+ * round it, under a tent whose radius is twice its distance from the data (to
+ * `pad`, as far as the grids go). So detail along the edge dies out within a
+ * few pixels and a cliff the two place differently is not drawn out across the
+ * margin, while the broad difference fades to nothing `pad` pixels away. A
+ * pixel the region has is never changed. Where the world has no height either,
+ * the nearest one the region has is held. `blend` in topo/margin_fill.py is
+ * the same rule.
  */
 export function blendHeights(
   own: Float32Array,
@@ -107,6 +147,25 @@ export function blendHeights(
     }
   }
 
+  // The offsets along the region's edge, and where it is.
+  const weights = new Float64Array(wide * wide);
+  const offsets = new Float64Array(wide * wide);
+  for (let y = 1; y < wide - 1; y++)
+    for (let x = 1; x < wide - 1; x++) {
+      const i = y * wide + x;
+      if (!known(own[i]!) || !known(world[i]!)) continue;
+      if (
+        known(own[i - 1]!) &&
+        known(own[i + 1]!) &&
+        known(own[i - wide]!) &&
+        known(own[i + wide]!)
+      )
+        continue;
+      weights[i] = 1;
+      offsets[i] = own[i]! - world[i]!;
+    }
+  summed(weights, wide);
+  summed(offsets, wide);
   const out = new Float32Array(SIZE * SIZE);
   for (let row = 0; row < SIZE; row++)
     for (let col = 0; col < SIZE; col++) {
@@ -118,10 +177,21 @@ export function blendHeights(
         if (from >= 0) {
           if (!known(height)) height = own[from]!;
           else if (known(world[from]!)) {
-            const near =
-              pad > 0 ? Math.max(0, 1 - Math.sqrt(squared(i, from)) / pad) : 0;
-            height +=
-              (own[from]! - world[from]!) * near * near * (3 - 2 * near);
+            const distance = Math.sqrt(squared(i, from));
+            const near = pad > 0 ? Math.max(0, 1 - distance / pad) : 0;
+            if (near > 0) {
+              let offset = own[from]! - world[from]!;
+              const share = Math.min(1, (distance - 1) / NEAR_PIXELS);
+              if (share > 0) {
+                const r = Math.min(Math.round(2 * distance), pad - 1);
+                const weight = tent(weights, wide, i, r);
+                if (weight > 0.5) {
+                  const broad = tent(offsets, wide, i, r) / weight;
+                  offset += (broad - offset) * share;
+                }
+              }
+              height += offset * near * near * (3 - 2 * near);
+            }
           }
         }
       }

@@ -462,41 +462,77 @@ slope and contour builds after it, for the simulated regions.
 ## Filling a region's margin with the world's heights
 
 Where the world declares heights (`terrain.heights` of `WORLD` in
-`shared/src/regions.ts`), a region's heights and slope archives hold the world's
-heights past the region's own data, out to whole tiles of the world's deepest
-zoom along the region's borders, so a map that draws the world under a region
-has no blank ground where the data ends. `margin_fill.py` writes them from the
-archives as built. Why, and what stays the region's: [ADR 0055](../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
-Prod's world declares none, so nothing here has run for NSW.
+`shared/src/regions.ts`), a region's heights archive holds the world's heights
+past the region's own data, out to whole tiles of the world's deepest zoom along
+the region's borders, so a map that draws the world under a region has no blank
+ground where the data ends. Within 500 m of the data the world is eased into the
+region's height, so there is no step. Slope is filled only where the world
+declares slope, and contours only where the region declares them filled
+(`margin`): lines cut past the region's data are merged into its contour
+archive, over whole tiles of the world contours' deepest zoom. `margin_fill.py`
+writes all of them from the archives as built. Why, and what stays the region's:
+[ADR 0055](../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
+Prod's world declares nothing, so none of this has run for NSW.
 
 Keep every archive as it was built: the slope and the contours are cut from
-those (both refuse a filled archive, `build_nsw_dem.refuse_filled`, and a slope
-cut from filled heights reads a cliff where the two surfaces meet), a sharpened
+those (both refuse a filled archive, `build_nsw_dem.refuse_filled`), a sharpened
 area's contours are filled from them (`regions.as_built_path`, in the topo
-bucket), and so is every refill, because a filled archive is refused as a source.
-A region must declare its archives filled (`margin: true` in
+bucket), and every refill starts from them, because a filled archive is refused
+as a source. A region must declare its archives filled (`margin: true` in
 `shared/src/regions.ts`, then `npm run topo-regions`) before the fill writes
-them. Then, in the worker image, one command fills every region that declares
-it (`--world` is the world's heights archive, which must stop at the zoom the
-world's declaration says; a simulated region needs `SIM_REGIONS=1`):
+them. `--world` is a `{z}/{x}/{y}` URL template of terrarium tiles (read to z13,
+kept in `--cache`, by default `world-tiles` in `--out`) or a heights archive;
+either way its deepest zoom must be the one the world's declaration says. A
+simulated region needs `SIM_REGIONS=1`.
+
+### NSW, when the global tier is turned on
+
+Not yet run. Do it in the same change that declares the world's heights and sets
+`margin: true` on NSW's heights and contours.
+
+1. A machine with 8 cores, 16 GB of RAM and 100 GB free. Build the worker image
+   (`docker build -t logjam-topo-worker:latest topo`) and put the
+   [`pmtiles`](https://github.com/protomaps/go-pmtiles) binary beside it: the
+   image has none, and the contours need it.
+2. Put the published archives in `in/`: `nsw-5m.pmtiles` and `nsw-10m.pmtiles`.
+3. Run:
 
 ```bash
-docker run --rm -v "$PWD/in:/in:ro" -v "$PWD/out:/out" logjam-topo-worker:latest \
-  python3 /app/margin_fill.py --all --world /in/world-heights.pmtiles \
-  --in /in --out /out --jobs 3
+docker run --rm -v "$PWD/in:/in:ro" -v "$PWD/out:/out" \
+  -v "$(command -v pmtiles):/usr/local/bin/pmtiles:ro" \
+  --entrypoint python3 logjam-topo-worker:latest \
+  /app/margin_fill.py --all --in /in --out /out --jobs 8 \
+  --world 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
 ```
 
-`--in` holds each archive under the file name its `archivePath` ends in. For one
-region, `--region nsw --heights /in/nsw-5m.pmtiles --slope /in/nsw-5m-slope.pmtiles`
-fills just those. Every archive and the world may be a local file or an
-`s3://bucket/key`. Each archive is written to `--out` under its own file name,
-whole or not at all, and the same command fills any region again when the
-world's archive changes. Its contours are not filled: they follow the region's own
-data. The claim it fills is the tiles of the world's deepest zoom that each border
-ring meets, cut to the archive's coverage, in at most four rectangles per ring;
-for NSW that is 0.84 of the box round its border, which still takes in sea and
-the neighbouring states' edge, because the border is drawn a little outside the
-real one. A tile of the region's own past the claim is copied as it is.
+4. Check `pmtiles show out/nsw-5m.pmtiles` (zoom 8 to 15) and look along the
+   border on a dev stack before publishing. Publishing is the maintainer's, to
+   the paths `shared/src/regions.ts` names; keep the as-built archives.
+
+Estimated from about 200 tiles round Springbrook, the Cobberas and the Murray,
+not measured on a whole run:
+
+| | |
+|---|---|
+| Heights | about 10 core-hours: 1.5 to 2 hours on 8 cores |
+| Contours | 3 to 6 hours more, one process |
+| World tiles fetched | under 100,000, about 2 GB, kept in `out/world-tiles` |
+| Result | heights about 26 GB (17 GB as built), contours about 2 GB (1.6 GB) |
+| Disk | archives, the tile cache and the writers' spool: allow 100 GB |
+
+A stopped heights run starts again from the beginning, with the tiles it had
+fetched. A stopped contour run keeps its finished blocks in
+`out/nsw-10m.strip-work/`; delete that directory if the world or either input
+changed.
+
+For one region, `--region nsw --heights /in/nsw-5m.pmtiles --contours
+/in/nsw-10m.pmtiles` does the same (`--contours` needs `--heights`). Every
+archive may be a local file or an `s3://bucket/key`; contours are slow from S3.
+The claim it fills is the tiles of the world's deepest zoom that each
+border ring meets, cut to the archive's coverage, in at most four rectangles per
+ring; for NSW that is 0.84 of the box round its border, which still takes in sea
+and the neighbouring states' edge. A tile of the region's own past the claim is
+copied as it is.
 
 ---
 

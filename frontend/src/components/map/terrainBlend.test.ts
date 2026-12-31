@@ -4,6 +4,7 @@ import {
   type SharpenedOverlay,
 } from "@logjam/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import shared from "../../../../shared/src/__fixtures__/terrain-blend.json";
 
 // A tile here is one height for the whole square, `hole` for none, written as
 // text: jsdom decodes no image. The archives answer by url, then `x/y`.
@@ -135,6 +136,37 @@ describe("blendHeights", () => {
         0,
       )[50],
     ).toBe(100);
+  });
+});
+
+describe("blendHeights and topo/margin_fill.py", () => {
+  type Plane = { height: number; kx: number; ky: number };
+  // Mutation: change the rule or `BLEND_METRES` here or in topo/margin_fill.py
+  // alone.
+  it("are the same rule (the shared cases)", () => {
+    expect(BLEND_METRES).toBe(shared.blendMetres);
+    expect(shared.cases.length).toBeGreaterThanOrEqual(3);
+    for (const { name, pad, region, world, expect: points } of shared.cases) {
+      const at = (p: Plane, x: number, y: number) =>
+        p.height + p.kx * x + p.ky * y;
+      const own = grid(pad, (x, y) => {
+        const r = region.find(
+          (r) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1,
+        );
+        return r ? at(r, x, y) : NONE;
+      });
+      const out = blendHeights(
+        own,
+        grid(pad, (x, y) => at(world, x, y)),
+        pad,
+      );
+      expect(points.length).toBeGreaterThanOrEqual(6);
+      for (const [x, y, want] of points)
+        expect(out[y! * SIZE + x!], `${name} at ${x},${y}`).toBeCloseTo(
+          want!,
+          2,
+        );
+    }
   });
 });
 
