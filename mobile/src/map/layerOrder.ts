@@ -18,16 +18,25 @@ import { TERRAIN_BASEMAP_ANCHORS } from "@logjam/shared";
 export const PIN_FLOOR = "shared-place-halo";
 
 /**
- * `beforeId` for the shared-places layers of a `PlacePinsLayer`: all under the
- * owned halo. A basemap switch re-adds sources in no set order, and unanchored
- * shared pins would then land over the user's own, carrying `PIN_FLOOR` and all
- * that sits below it with them. Guard: mobile/src/map/layerOrder.test.ts.
+ * `beforeId` for the shared-places layers of a `PlacePinsLayer` and for the
+ * focused pin's ring: all under the owned halo. A basemap switch re-adds sources
+ * in no set order, and unanchored shared pins would then land over the user's
+ * own, carrying `PIN_FLOOR` and all that sits below it with them. The ring sits
+ * just above `PIN_FLOOR`, so every point and line stays under it, its line over
+ * its casing. Guard: mobile/src/map/layerOrder.test.ts.
  */
 export function sharedPinBeforeIds(idPrefix: string): Record<string, string> {
   return chainBeforeIds(
-    ["halo", "circles", "badges", "labels"].map(
-      (part) => `${idPrefix}shared-place-${part}`,
-    ),
+    [
+      "shared-place-halo",
+      "owned-focus-edge",
+      "owned-focus-line",
+      "shared-focus-edge",
+      "shared-focus-line",
+      "shared-place-circles",
+      "shared-place-badges",
+      "shared-place-labels",
+    ].map((id) => idPrefix + id),
     `${idPrefix}place-halo`,
   );
 }

@@ -2563,7 +2563,7 @@ export function MapScreen({
     [askTerrainAt],
   );
 
-  /** The focus the last empty-map tap ended, for a double tap to give back. */
+  /** The focus as the first of two taps landed, for a double tap to give back. */
   const focusBeforeTap = useRef<string | null>(null);
 
   const handleMapPress = useCallback(
@@ -2600,7 +2600,6 @@ export function MapScreen({
       }
       setTappedFix(null);
       // A press on empty map ends a place's focus.
-      focusBeforeTap.current = readFocusedPlace();
       setFocusedPlace(null);
       // A tap is not a pan, so it does not stop follow mode — looking at a
       // spot on the map or opening the point panel should not drop follow mode.
@@ -2906,10 +2905,12 @@ export function MapScreen({
         !latestFix.current
       ) {
         lastTap.current = tap;
+        focusBeforeTap.current = readFocusedPlace();
         return;
       }
       if (!isDoubleTap(lastTap.current, tap)) {
         lastTap.current = tap;
+        focusBeforeTap.current = readFocusedPlace();
         return;
       }
       // A third tap must start a fresh pair, not extend this one.

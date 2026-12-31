@@ -158,7 +158,8 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
   /** Absent where a tap on a pin means nothing (the point picker). */
   onPress?: (event: NativeSyntheticEvent<PressEventWithFeatures>) => void;
   /** The place in focus, whose pin is ringed; absent where there is no focus
-   *  (the point picker). */
+   *  (the point picker). The ring's layers mount either way: the shared pins'
+   *  chain runs through them. */
   focus?: string | null;
   /**
    * Distinguishes two mounted copies. MLRN freezes a layer's id on first
@@ -172,18 +173,16 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
   // Under every pin, on whichever source holds the place: a pin that is not
   // drawn has no ring. A filter, so a change of focus rebuilds no source.
   const ring = (source: "owned" | "shared") =>
-    focus === undefined
-      ? null
-      : RING_PARTS.map(([part, style]) => (
-          <Layer
-            key={`${idPrefix}${source}-focus-${part}`}
-            id={`${idPrefix}${source}-focus-${part}`}
-            type="circle"
-            beforeId={`${idPrefix}shared-place-halo`}
-            filter={["==", ["get", "id"], focus ?? ""]}
-            style={style}
-          />
-        ));
+    RING_PARTS.map(([part, style]) => (
+      <Layer
+        key={`${idPrefix}${source}-focus-${part}`}
+        id={`${idPrefix}${source}-focus-${part}`}
+        type="circle"
+        beforeId={sharedBefore[`${idPrefix}${source}-focus-${part}`]}
+        filter={["==", ["get", "id"], focus ?? ""]}
+        style={style}
+      />
+    ));
   return (
     <>
       <Images images={BADGE_IMAGES} />
