@@ -12,8 +12,11 @@ import type { NativeSyntheticEvent } from "react-native";
  * This is worse than cosmetic while a point tool is armed: the map's handler
  * places a point on the same tap that selected a feature.
  *
- * Every pressable source handler calls this FIRST, before any early return —
- * an `onPress` that bails without calling it still leaks the tap to the map.
+ * A `Marker` and a `ViewAnnotation` bubble the same way.
+ *
+ * Every pressable source, marker and annotation handler calls this FIRST,
+ * before any early return: an `onPress` that bails without calling it still
+ * leaks the tap to the map.
  * Guard: mobile/src/map/sourcePress.test.ts.
  */
 export function stopSourcePress(event: NativeSyntheticEvent<unknown>): void {
