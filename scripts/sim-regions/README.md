@@ -131,7 +131,7 @@ known to lie wholly inside its survey.
 | New Zealand heights | LINZ 1 m DEM through Mapterhorn | CC BY 4.0 | © Toitū Te Whenua Land Information New Zealand |
 | Utah heights | USGS 3D Elevation Program 1 m DEMs through Mapterhorn | public domain, U.S. Government work | U.S. Geological Survey 3D Elevation Program |
 | Heights outside a survey | COPERNICUS GLO-30 through Mapterhorn | COPERNICUS full, free and open licence | © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved |
-| The world's heights: margins and world contours | Terrain Tiles (Mapzen / Tilezen), AWS Open Data | each source's own | `TERRARIUM.credit` in `shared/src/demSources.ts` |
+| The world's heights: margins and world contours | Terrain Tiles (Mapzen / Tilezen), AWS Open Data | each source's own | `TERRARIUM.credit` in `shared/src/terrarium.ts` |
 | Vector basemap, places | OpenStreetMap, as the Protomaps daily build and as Overpass answers | ODbL | © OpenStreetMap contributors |
 | Point cloud | `USGS_LPC_UT_Zion_2015_12SUG225265.laz`, USGS 3DEP | public domain | U.S. Geological Survey 3D Elevation Program |
 | Slope, contours | derived from the heights above | as the heights | the archive's credit (a region's contours: its `description`; the world's: its `attribution`) names the heights it derives from |

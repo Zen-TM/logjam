@@ -21,7 +21,7 @@ import { describe, expect, it } from "vitest";
 import { layerIn, regionAt } from "./regions.js";
 import { RING_MARGIN, SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
 import { CLAIM_ZOOM, regionClaim } from "./terrainTiers.js";
-import { TERRARIUM } from "./demSources.js";
+import { TERRARIUM } from "./terrarium.js";
 
 type Box = [number, number, number, number];
 type Shape = { path: string; fixtureZooms: [number, number] };
