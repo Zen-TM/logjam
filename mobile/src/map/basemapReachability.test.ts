@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { basemapToShow, pointBox, serverAnswers } from "@logjam/shared";
+import { basemapToShow, pointBox, serverIsDown } from "@logjam/shared";
 
 import type { BasemapId, MapArtifact } from "./sourceResolver";
 import {
@@ -8,18 +8,25 @@ import {
   basemapRowState,
   shownBasemap,
   probedBasemaps,
+  REPROBE_MS,
   useDownBasemaps,
+  useReprobe,
 } from "./basemapReachability";
 
 vi.mock("@logjam/shared", async (original) => ({
   ...(await original<typeof import("@logjam/shared")>()),
-  serverAnswers: vi.fn(),
+  serverIsDown: vi.fn(),
+}));
+
+vi.mock("../config", () => ({
+  config: { topoCdnBaseUrl: "https://cdn.example" },
 }));
 
 // Just enough React to run the hook once and see what it hands setState.
 const setState = vi.fn();
 // What the hook handed `useCallback` as its dependencies, call by call.
 const callbackDeps = vi.hoisted(() => [] as (readonly unknown[])[]);
+const effects = vi.hoisted(() => [] as (() => void | (() => void))[]);
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   useState: (init: () => unknown) => [init(), setState],
@@ -28,7 +35,9 @@ vi.mock("react", async (original) => ({
     callbackDeps.push(deps);
     return fn;
   },
-  useEffect: () => {},
+  useEffect: (fn: () => void | (() => void)) => {
+    effects.push(fn);
+  },
 }));
 
 const NSW = pointBox(150.3, -33.7);
@@ -173,16 +182,16 @@ describe("probing the basemaps when the Layers sheet opens", () => {
   // verdict.current` check) and each open re-renders MapScreen once per
   // server, in the frames the sheet is sliding up.
   it("sets state only when a server's verdict changes", async () => {
-    const answers = vi.mocked(serverAnswers);
+    const isDown = vi.mocked(serverIsDown);
     const { probe } = useDownBasemaps(true, NSW);
 
-    answers.mockResolvedValue(true);
+    isDown.mockResolvedValue(false);
     probe();
     probe();
     await settle();
     expect(setState).not.toHaveBeenCalled();
 
-    answers.mockResolvedValue(false);
+    isDown.mockResolvedValue(true);
     probe();
     await settle();
     expect(setState).toHaveBeenCalledTimes(PROBED_BASEMAPS.length);
@@ -213,5 +222,29 @@ describe("re-arming the probe", () => {
   // from NSW to the sea never probes the servers it now lists.
   it("changes them when the offered basemaps change", () => {
     expect(useDepsFor(AT_SEA)).not.toEqual(useDepsFor(NSW));
+  });
+});
+
+describe("asking a down server again", () => {
+  // Mutation: drop the interval (one bad moment sticks until Layers is
+  // opened), or arm it whatever `active` says.
+  it("probes on a timer while active, and stops with it", () => {
+    vi.useFakeTimers();
+    const probe = vi.fn();
+    const useMount = (active: boolean) => {
+      effects.length = 0;
+      useReprobe(active, probe);
+      return effects[0]!();
+    };
+    useMount(false);
+    vi.advanceTimersByTime(REPROBE_MS * 3);
+    expect(probe).not.toHaveBeenCalled();
+    const stop = useMount(true) as () => void;
+    vi.advanceTimersByTime(REPROBE_MS * 2);
+    expect(probe).toHaveBeenCalledTimes(2);
+    stop();
+    vi.advanceTimersByTime(REPROBE_MS * 2);
+    expect(probe).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
   });
 });

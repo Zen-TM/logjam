@@ -305,7 +305,11 @@ import {
   gaugeFeedOf,
   FLY_TO_ZOOM,
 } from "@logjam/shared";
-import { shownBasemap, useDownBasemaps } from "./basemapReachability";
+import {
+  shownBasemap,
+  useDownBasemaps,
+  useReprobe,
+} from "./basemapReachability";
 import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
 import type { MirrorPlace, MirrorRoute } from "../sync/mirrorStore";
 import { onMirrorChanged } from "../sync/syncDb";
@@ -4072,6 +4076,7 @@ export function MapScreen({
     return () => subscription.remove();
   }, []);
   const sensorsActive = mapFocused && appActive;
+  useReprobe(sensorsActive && downBasemaps.size > 0, probeBasemaps);
 
   // Re-read on every return to the map: the permission can be granted from
   // Settings, the recording sheet or system settings.

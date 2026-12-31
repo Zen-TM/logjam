@@ -4,6 +4,7 @@ import {
   basemapToShow,
   isServerFault,
   serverAnswers,
+  serverIsDown,
   withBasemapDown,
 } from "./basemapAvailability.js";
 
@@ -68,5 +69,37 @@ describe("serverAnswers", () => {
     }
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("net")));
     expect(await serverAnswers("https://x.example/t.png")).toBe(false);
+  });
+});
+
+describe("serverIsDown", () => {
+  const TILE = "https://tiles.example/t.png";
+  const OURS = "https://ours.example/";
+  /** Answers each server's requests from its list; null is no answer. */
+  const net = (tile: (number | null)[], ours: (number | null)[] = []) => {
+    const left = { [TILE]: [...tile], [OURS]: [...ours] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const status = left[url]!.shift();
+        if (status === undefined) throw new Error(`Not expected: ${url}`);
+        if (status === null) throw new TypeError("net");
+        return { status };
+      }),
+    );
+  };
+
+  // Mutation: return `first !== "answer"` (a slow signal marks SIX Maps down),
+  // skip the second ask (one dropped request does), or read a fault as silence.
+  it.each([
+    ["it answers", [200], [], false],
+    ["it answers with a fault", [503], [], true],
+    ["nothing answers, ours neither", [null], [null], false],
+    ["it is silent once, on a patchy signal", [null, 200], [200], false],
+    ["it is silent twice and ours answers", [null, null], [200], true],
+    ["ours answers with a refusal", [null, null], [403], true],
+  ])("%s", async (_, tile, ours, down) => {
+    net(tile, ours);
+    expect(await serverIsDown(TILE, OURS)).toBe(down);
   });
 });

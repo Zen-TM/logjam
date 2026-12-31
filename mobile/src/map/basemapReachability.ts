@@ -1,8 +1,9 @@
 // Whether each online basemap's tile server answers. Logjam GPS's swatches are
 // bundled pictures (BasemapThumb), so a swatch load proves nothing; instead
 // the Basemap tab asks each server for one tile when it opens. MapLibre RN
-// does not hand tile errors to JS, so the open of the tab is the only moment
-// an outage is found.
+// does not hand tile errors to JS, so an outage is found only by asking. A weak
+// signal is not one: our own server has to answer where theirs does not
+// (`serverIsDown`).
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   basemapHere,
@@ -10,12 +11,13 @@ import {
   BASEMAP_CATALOG,
   basemapProbeUrl,
   NSW_STYLE,
-  serverAnswers,
+  serverIsDown,
   vectorBasemapIn,
   withBasemapDown,
   type LonLatBox,
 } from "@logjam/shared";
 
+import { config } from "../config";
 import { mobileBasemaps } from "./basemapMeta";
 import {
   holdsBasemap,
@@ -119,13 +121,15 @@ export function useDownBasemaps(
     if (!online) return;
     const mine = ++latest.current;
     for (const id of probing === "" ? [] : probing.split(",")) {
-      void serverAnswers(basemapProbeUrl(id)).then((ok) => {
-        if (latest.current !== mine) return;
-        const next = withBasemapDown(verdict.current, id, !ok);
-        if (next === verdict.current) return;
-        verdict.current = next;
-        setDown(next);
-      });
+      void serverIsDown(basemapProbeUrl(id), config.topoCdnBaseUrl).then(
+        (isDown) => {
+          if (latest.current !== mine) return;
+          const next = withBasemapDown(verdict.current, id, isDown);
+          if (next === verdict.current) return;
+          verdict.current = next;
+          setDown(next);
+        },
+      );
     }
   }, [online, probing]);
   useEffect(() => {
@@ -138,3 +142,17 @@ export function useDownBasemaps(
 }
 
 const EMPTY: ReadonlySet<BasemapId> = new Set();
+
+/** How often a server marked down is asked again. */
+export const REPROBE_MS = 30_000;
+
+/** Asks again while `active`: a server is marked down, and the map is on
+ *  screen. Guards: `basemapReachability.test.ts` ("asking a down server
+ *  again"), `batteryRules.test.ts` (the gate). */
+export function useReprobe(active: boolean, probe: () => void): void {
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(probe, REPROBE_MS);
+    return () => clearInterval(timer);
+  }, [active, probe]);
+}

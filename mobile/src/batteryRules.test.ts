@@ -446,6 +446,12 @@ const INTERVALS: Declared[] = [
     why: "ticks only while its `active` prop (MapScreen's sensorsActive) is true",
   },
   {
+    file: "map/basemapReachability.ts",
+    count: 1,
+    gated: { ident: "active", count: 1 },
+    why: "asks a tile server marked down again: its `active` is MapScreen's sensorsActive and a server being down",
+  },
+  {
     file: "ui/NavReadout.tsx",
     count: 1,
     gated: { ident: "active", count: 1 },
