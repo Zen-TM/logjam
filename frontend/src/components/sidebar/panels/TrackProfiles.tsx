@@ -13,7 +13,7 @@ import {
   climbFromProfile,
   densifyLineSegments,
   ELEVATION_TRACK_MAX_SAMPLES,
-  isFinerClimbSource,
+  isBetterClimb,
   elevationSeries,
   formatDistanceM,
   formatElevationM,
@@ -54,11 +54,12 @@ export default function TrackProfiles({
   stored: Stat[];
   /**
    * Set for the viewer's OWN recording, whose stored climb can improve: the
-   * source it was last read from (absent = GPS), and how to store a better
-   * one. Null for an import or anyone else's track, which are never written.
+   * source it was last read from (absent = GPS), how it was summed then, and
+   * how to store a better one. Null for an import or anyone else's track, which are never written.
    */
   climb: {
     source: string | undefined;
+    method: number | undefined;
     save: (climb: TrackClimb) => void;
   } | null;
   /** The track's map colour, so the charts and the line agree on identity. */
@@ -69,25 +70,34 @@ export default function TrackProfiles({
   const { detail, line, series, loading, error } = useTrackFileDetail(source);
   const { profile: demProfile, loading: demLoading } = useElevationProfile(
     line.length > 0 ? line : null,
+    // Times on its points are what tells a recording from a planned route.
+    { recorded: detail?.movingMs != null },
   );
 
-  // The stored climb is the one figure every screen shows, so a finer reading
+  // The stored climb is the one figure every screen shows, so a better reading
   // is not shown beside it: it REPLACES it, here as on the phone that holds
   // the line (`storeTrackClimb` in Logjam GPS). Offered once per reading; the
-  // stored source then matches and nothing is finer.
+  // stored source and method then match and nothing beats them.
   const offered = useRef<string | null>(null);
   const saveClimb = useEffectEvent((read: TrackClimb) => climb?.save(read));
   const storedSource = climb?.source;
+  const storedMethod = climb?.method;
   const canUpgrade = climb !== null;
   useEffect(() => {
     const read = canUpgrade ? climbFromProfile(demProfile) : null;
-    if (!read || !isFinerClimbSource(read.elevationSource, storedSource))
+    if (
+      !read ||
+      !isBetterClimb(read, {
+        elevationSource: storedSource,
+        elevationMethod: storedMethod,
+      })
+    )
       return;
     const key = `${source.mediaId}:${read.elevationSource}`;
     if (offered.current === key) return;
     offered.current = key;
     saveClimb(read);
-  }, [canUpgrade, demProfile, storedSource, source.mediaId]);
+  }, [canUpgrade, demProfile, storedSource, storedMethod, source.mediaId]);
 
   const heights = useMemo(
     () => (detail ? trackHeights(detail, demProfile, demLoading) : null),

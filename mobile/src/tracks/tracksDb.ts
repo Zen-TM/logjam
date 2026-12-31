@@ -8,11 +8,12 @@
 // telemetry or crash reports. Logging around this module is state transitions
 // and counts only.
 import type * as SQLite from "expo-sqlite";
-import type {
-  RecordedTrackPoint,
-  RejectedFix,
-  TrackClimb,
-  TrackStats,
+import {
+  RECORDED_CLIMB_METHOD,
+  type RecordedTrackPoint,
+  type RejectedFix,
+  type TrackClimb,
+  type TrackStats,
 } from "@logjam/shared";
 
 import { getOfflineDb } from "../offline/registryDb";
@@ -40,6 +41,8 @@ export type Track = {
    * heights. Written only WITH the figures, so it cannot describe other ones.
    */
   elevationSource: string | null;
+  /** How they were summed (`RECORDED_CLIMB_METHOD`); null is as read. */
+  elevationMethod: number | null;
   /** Rows in `track_point`. Written ONLY by `appendTrackPoints`. */
   pointCount: number;
   startedAt: string;
@@ -95,6 +98,7 @@ type TrackRow = {
   elevationGainM: number;
   elevationLossM: number;
   elevationSource: string | null;
+  elevationMethod: number | null;
   pointCount: number;
   startedAt: string;
   endedAt: string | null;
@@ -117,6 +121,7 @@ function rowToTrack(row: TrackRow): Track {
     elevationGainM: row.elevationGainM,
     elevationLossM: row.elevationLossM,
     elevationSource: row.elevationSource,
+    elevationMethod: row.elevationMethod,
     pointCount: row.pointCount,
     startedAt: row.startedAt,
     endedAt: row.endedAt,
@@ -157,9 +162,9 @@ export async function listTracksNeedingBackup(): Promise<Track[]> {
 
 /**
  * Finished recordings whose climb could come from a finer source than the one
- * stored, newest first — what the upgrade pass works through
- * (`tracks/trackClimb.ts`). A track already on `finestSource` is never
- * selected, nor one the network had nothing finer for under `sourcesKey`.
+ * stored, or was summed an older way, newest first — what the upgrade pass
+ * works through (`tracks/trackClimb.ts`). A track already on `finestSource`
+ * by `RECORDED_CLIMB_METHOD` is never selected, nor one the network had nothing finer for under `sourcesKey`.
  */
 export async function listTracksDueClimbUpgrade(
   finestSource: string,
@@ -170,11 +175,13 @@ export async function listTracksDueClimbUpgrade(
   const rows = await db.getAllAsync<TrackRow>(
     `SELECT * FROM track
      WHERE state = 'done' AND pointCount > 1
-       AND (elevationSource IS NULL OR elevationSource != ?)
+       AND (elevationSource IS NULL OR elevationSource != ?
+            OR COALESCE(elevationMethod, 1) < ?)
        AND elevationCheckedFor IS NOT ?
      ORDER BY endedAt DESC
      LIMIT ?`,
     finestSource,
+    RECORDED_CLIMB_METHOD,
     sourcesKey,
     limit,
   );
@@ -265,8 +272,11 @@ export async function updateTrack(
      * is written with them every time: stats without one are the recorder's
      * own GPS figures, so the column goes back to null.
      */
-    stats?: TrackStats & { elevationSource?: string | null };
-    /** A climb read again from a finer source; every other stat stays. */
+    stats?: TrackStats & {
+      elevationSource?: string | null;
+      elevationMethod?: number | null;
+    };
+    /** A climb read again, better than the stored one; every other stat stays. */
     climb?: TrackClimb;
   },
 ): Promise<void> {
@@ -320,7 +330,7 @@ export async function updateTrack(
     // The check mark goes with the figures it was about: a recording
     // continued and finished again is a longer line nobody has asked about.
     sets.push(
-      "distanceM = ?, durationMs = ?, elevationGainM = ?, elevationLossM = ?, elevationSource = ?, elevationCheckedFor = NULL",
+      "distanceM = ?, durationMs = ?, elevationGainM = ?, elevationLossM = ?, elevationSource = ?, elevationMethod = ?, elevationCheckedFor = NULL",
     );
     args.push(
       patch.stats.distanceM,
@@ -328,14 +338,18 @@ export async function updateTrack(
       patch.stats.elevationGainM,
       patch.stats.elevationLossM,
       patch.stats.elevationSource ?? null,
+      patch.stats.elevationMethod ?? null,
     );
   }
   if (patch.climb !== undefined) {
-    sets.push("elevationGainM = ?, elevationLossM = ?, elevationSource = ?");
+    sets.push(
+      "elevationGainM = ?, elevationLossM = ?, elevationSource = ?, elevationMethod = ?",
+    );
     args.push(
       patch.climb.elevationGainM,
       patch.climb.elevationLossM,
       patch.climb.elevationSource,
+      patch.climb.elevationMethod ?? null,
     );
   }
   await db.runAsync(

@@ -82,7 +82,10 @@ export function trackBackupMetadata(
     elevationGainM: track.elevationGainM,
     elevationLossM: track.elevationLossM,
     ...(track.elevationSource
-      ? { elevationSource: track.elevationSource }
+      ? {
+          elevationSource: track.elevationSource,
+          elevationMethod: track.elevationMethod,
+        }
       : {}),
     pointCount: points.length,
     startedAt: track.startedAt,

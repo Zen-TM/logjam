@@ -74,6 +74,8 @@ export type ElevationState = {
  *
  * `maxSamples` is the ceiling a track asks for (`ELEVATION_TRACK_MAX_SAMPLES`).
  * An API older than the field ignores it and answers at the default.
+ * `recorded` says the line is one a phone recorded, whose climb is summed
+ * differently (`RECORDED_CLIMB_METHOD`).
  */
 async function profileFromDem(
   segments: readonly (readonly [number, number][])[],
@@ -81,9 +83,11 @@ async function profileFromDem(
   {
     gpsFixes,
     maxSamples,
+    recorded = false,
   }: {
     gpsFixes?: readonly (readonly GpsFix[])[] | null;
     maxSamples?: number;
+    recorded?: boolean;
   } = {},
 ): Promise<ElevationProfile | null> {
   const positions = densifyLineSegments(segments, maxSamples);
@@ -93,7 +97,7 @@ async function profileFromDem(
   ): ElevationProfile =>
     buildTrackElevationProfile(segments, gpsFixes, at, dem);
 
-  const saved = await sampleElevations(positions);
+  const saved = await sampleElevations(positions, { recorded });
   const complete = saved.heights.every((value) => value != null);
   const partial = saved.heights.some((value) => value != null)
     ? buildElevationProfile(positions, saved)
@@ -104,7 +108,11 @@ async function profileFromDem(
       try {
         return await apiFetch<ElevationProfile>("/elevation/profile", {
           method: "POST",
-          body: { segments, ...(maxSamples ? { maxSamples } : {}) },
+          body: {
+            segments,
+            ...(maxSamples ? { maxSamples } : {}),
+            recorded,
+          },
         });
       } catch {
         // A deployed API older than Logjam GPS has no such route, and a flaky
@@ -115,7 +123,10 @@ async function profileFromDem(
     }
 
     if (!sources.tiles) return partial;
-    const fetched = await sampleElevations(positions, { allowNetwork: true });
+    const fetched = await sampleElevations(positions, {
+      allowNetwork: true,
+      recorded,
+    });
     if (fetched.heights.every((value) => value == null)) return partial;
     return buildElevationProfile(positions, fetched);
   };
@@ -132,11 +143,14 @@ export function useElevationProfile(
   {
     gpsFixes = null,
     maxSamples,
+    recorded = false,
   }: {
     /** A recorded track's GPS heights along `segments`, to fill gaps. */
     gpsFixes?: readonly (readonly GpsFix[])[] | null;
     /** A track's higher sample ceiling; a drawn line leaves it out. */
     maxSamples?: number;
+    /** The line is a recording, not one drawn on the map. */
+    recorded?: boolean;
   } = {},
 ): ElevationState {
   const [profile, setProfile] = useState<ElevationProfile | null>(null);
@@ -184,7 +198,7 @@ export function useElevationProfile(
           const built = await profileFromDem(
             segments,
             planElevationSources({ isGuest }),
-            { gpsFixes: latestGpsFixes.current, maxSamples },
+            { gpsFixes: latestGpsFixes.current, maxSamples, recorded },
           );
           if (latestKey.current === geometryKey) setProfile(built);
         } catch {
@@ -200,7 +214,7 @@ export function useElevationProfile(
     }, ELEVATION_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [geometryKey, isGuest, maxSamples]);
+  }, [geometryKey, isGuest, maxSamples, recorded]);
 
   return { profile, loading };
 }

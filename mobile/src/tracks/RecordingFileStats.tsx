@@ -66,6 +66,7 @@ export function RecordingFileStats({
   const { profile, loading } = useElevationProfile(line, {
     gpsFixes,
     maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
+    recorded: true,
   });
   return (
     <TrackStatsBody
