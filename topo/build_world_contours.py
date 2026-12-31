@@ -32,6 +32,7 @@ import functools
 import gzip
 import http.client
 import io
+import json
 import sqlite3
 import subprocess
 import sys
@@ -54,7 +55,10 @@ from worker_common import written_whole
 TERRARIUM_URL = (
     "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 )
-TERRARIUM_CREDIT = "Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data."
+# As the clients word it (shared's `WORLD_CONTOURS`; same guard).
+TERRARIUM_CONTOURS_CREDIT = (
+    "Contours derived from Terrain Tiles (Mapzen / Tilezen), via AWS Open Data."
+)
 ZOOM = 12
 BLOCK_ZOOM = 8
 SPAN = 2 ** (ZOOM - BLOCK_ZOOM)  # tiles along a block edge
@@ -404,6 +408,36 @@ def jaxa_block(bx: int, by: int):
 # ── Blocks, then the archive ─────────────────────────────────────────────────
 
 
+def settings(args: argparse.Namespace) -> dict:
+    """What a block's content depends on, besides its position."""
+    if args.command == "jaxa":
+        stat = args.src.stat()
+        return {
+            "source": str(args.src.resolve()),
+            "size": stat.st_size,
+            "modified": stat.st_mtime_ns,
+        }
+    return {
+        "source": TERRARIUM_URL,
+        "min_ring": args.min_ring,
+        "simplify": SIMPLIFY_M,
+        "sea": SEA_M,
+        "interval": SPEC["interval"],
+    }
+
+
+def claim_work(work: Path, kind: str, wanted: dict) -> None:
+    """Block files are named by position alone, so `work` records what made them
+    and takes nothing else."""
+    record = work / f"{kind}-settings.json"
+    if record.exists() and json.loads(record.read_text()) != wanted:
+        sys.exit(
+            f"{work} holds blocks made from {record.read_text()}, not {json.dumps(wanted)}:"
+            " use an empty work directory"
+        )
+    record.write_text(json.dumps(wanted))
+
+
 def block_file(work: Path, kind: str, bx: int, by: int) -> Path:
     return work / f"{kind}-{bx}-{by}.sqlite"
 
@@ -477,11 +511,13 @@ def build(args: argparse.Namespace) -> None:
         sys.exit("--bbox is W,S,E,N in degrees, west of east and south of north")
     args.work.mkdir(parents=True, exist_ok=True)
     if args.command == "jaxa":
-        dem_credit, opener = args.credit, (open_source, (args.src,))
+        credit = dem.derived_credit("Contours", args.credit)
+        opener = (open_source, (args.src,))
         open_source(args.src)  # a bad path stops here, with its own message
         _source.header()
     else:
-        dem_credit, opener = TERRARIUM_CREDIT, (None, ())
+        credit, opener = TERRARIUM_CONTOURS_CREDIT, (None, ())
+    claim_work(args.work, args.command, settings(args))
     blocks = blocks_in(bbox)
     todo = [
         (args.command, bx, by, args.work, args.min_ring)
@@ -507,7 +543,7 @@ def build(args: argparse.Namespace) -> None:
         blocks,
         bbox,
         args.out,
-        dem.derived_credit("Contours", dem_credit),
+        credit,
     )
     print(f"{count} tiles, {args.out.stat().st_size} bytes")
 

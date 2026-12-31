@@ -27,7 +27,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 class TestTheTiles(unittest.TestCase):
-    # Mutation: change TERRARIUM_URL's host.
+    # Mutation: change TERRARIUM_URL's host, or the provider in the credit.
     def test_the_tiles_are_the_ones_the_clients_read(self):
         # The declaration has a module of its own once there is one.
         own = REPO / "shared/src/terrarium.ts"
@@ -37,7 +37,10 @@ class TestTheTiles(unittest.TestCase):
         block = re.search(r"export const TERRARIUM = \{(.*?)\n\}", source, re.DOTALL)
         self.assertIsNotNone(block, "TERRARIUM declaration not found")
         self.assertIn(f'"{world.TERRARIUM_URL}"', block[1])
-        self.assertIn(f'"{world.TERRARIUM_CREDIT}"', block[1])
+        credit = world.TERRARIUM_CONTOURS_CREDIT
+        self.assertIn(credit.removeprefix("Contours derived from "), block[1])
+        if own.exists():
+            self.assertIn(f'"{credit}"', source)
 
 
 def value(number: int, payload) -> bytes:
@@ -119,10 +122,36 @@ class TestConvert(unittest.TestCase):
 
 
 class TestArchive(unittest.TestCase):
+    # Mutation: drop the `claim_work` call in `build`.
+    def test_a_work_directory_takes_one_source_and_one_set_of_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "jaxa.pmtiles"
+            src.write_bytes(b"one")
+            args = argparse.Namespace(command="jaxa", src=src, min_ring=600.0)
+            first = world.settings(args)
+            src.write_bytes(b"another")
+            self.assertNotEqual(world.settings(args), first)
+
+            args = argparse.Namespace(
+                command="terrarium",
+                work=Path(tmp) / "work",
+                out=Path(tmp) / "out.pmtiles",
+                bbox="0,0,1,1",
+                jobs=1,
+                min_ring=600.0,
+            )
+            args.work.mkdir()
+            world.claim_work(args.work, "terrarium", world.settings(args))
+            args.min_ring = 300.0
+            with mock.patch.object(world, "blocks_in", return_value=[]):
+                with self.assertRaisesRegex(SystemExit, "empty work directory"):
+                    world.build(args)
+
+    # Mutation: sort `blocks_in` by (x, y), or `block_members` by (x, y).
     def test_a_block_is_one_unbroken_run_of_tile_ids(self):
         blocks = world.blocks_in((-10, -10, 10, 10))
         ids = [t for b in blocks for t, _, _ in world.block_members(*b)]
-        self.assertEqual(ids, sorted(ids))
+        self.assertTrue(ids == sorted(ids), "tile ids out of order")
         for block in blocks[:4]:
             run = [t for t, _, _ in world.block_members(*block)]
             self.assertEqual(run, list(range(run[0], run[0] + 256)))
