@@ -1763,6 +1763,7 @@ export function MapScreen({
   });
   const {
     contoursResolved,
+    worldContoursResolved,
     slopeResolved,
     landResolved,
     fireResolved,
@@ -5499,7 +5500,7 @@ export function MapScreen({
   const attributionText = mapDataAttribution(
     overviewResolved ? [...basemapResolved, overviewResolved] : basemapResolved,
     {
-      contours: contoursResolved,
+      contours: [...worldContoursResolved, ...contoursResolved],
       slope: slopeResolved,
       land: landResolved,
       fire: fireResolved,

@@ -219,8 +219,9 @@ export async function terrainTile(
       ? terrainTileArchive(held, layer, z, x, y, archive.maxzoom)
       : terrainTileSource(region, world, held, key, z, x, y);
   if (answer === "absent") throw new AbsentTerrainTile();
-  if (claim && !claimed && answer === "statewide")
-    return { data: new Uint8Array() };
+  // An area's lines too: past the claim the world's are drawn, whatever is
+  // held there.
+  if (claim && !claimed && !beside) return { data: new Uint8Array() };
   const own = answer === "statewide";
   const under: TileLayer | null =
     answer === "world" ? layerIn(world, key as TierKey) : null;

@@ -18,7 +18,7 @@ import { NSW_STYLE } from "./nswStyle.js";
 import {
   layerIn,
   REGIONS,
-  regionsTouching,
+  regionTouchesBox,
   vectorsTouching,
   regionHolds,
   WORLD,
@@ -31,6 +31,7 @@ import {
   type VectorArchive,
 } from "./regions.js";
 import { wrapLon } from "./placeGeo.js";
+import { regionClaim } from "./terrainTiers.js";
 import { TERRARIUM_TERRAIN } from "./terrarium.js";
 
 export type RegionBbox = {
@@ -444,15 +445,46 @@ function estimateClip(
 }
 
 /**
+ * Whether `bbox` meets the ground a region's archive is filled over, past its
+ * borders: the claim a map with the region in view draws from that archive
+ * (`regionClaim`), at the zoom of the world's layer it gives way to.
+ */
+function meetsFill(
+  bbox: RegionBbox,
+  region: Region,
+  world: Region,
+  { kind, archive }: SaveClipArchive,
+): boolean {
+  if (kind !== "heights" && kind !== "slope" && kind !== "contours") {
+    return false;
+  }
+  const theirs = layerIn(world, kind === "heights" ? "hillshade" : kind);
+  if (!("margin" in archive && archive.margin) || !theirs) return false;
+  // A claim is z15 tiles.
+  const nw = lonLatToTile(wrapLon(bbox.west), bbox.north, 15);
+  const se = lonLatToTile(wrapLon(bbox.east), bbox.south, 15);
+  return regionClaim(region, archive, theirs.maxzoom).some(
+    ([x0, y0, x1, y1]) =>
+      y0 <= se.y &&
+      y1 >= nw.y &&
+      // A box over the date line is two runs of columns.
+      (nw.x <= se.x ? x0 <= se.x && x1 >= nw.x : x1 >= nw.x || x0 <= se.x),
+  );
+}
+
+/**
  * The clips a save of `bbox` cuts: for each region whose border touches it, the
  * archives of that region's Terrain group, in the order of `SaveClipKind`, then
- * the world entry's, which has no border and so is cut for every box. A box
- * outside every region cuts only the world's, which is none where it declares
- * no archive. A height archive is left out where the box is outside its
- * coverage (`planDemDownload`); the others are priced for any box the border
- * touches, inside their coverage or not. Guards: `mapRegionEstimate.test.ts`
- * ("what a save costs, by the archives that cover its box", "clips the world's
- * heights with every save, after the regions' own").
+ * the world entry's, which has no border and so is cut for every box. A region
+ * whose border the box misses still has its filled archives cut where the box
+ * meets their claim (`meetsFill`): offline with the region in view, the world is
+ * not drawn there. A box outside every region and claim cuts only the world's,
+ * which is none where it declares no archive. A height archive is left out where
+ * the box is outside its coverage (`planDemDownload`) and its claim; the others
+ * are priced for any box the border touches, inside their coverage or not.
+ * Guards: `mapRegionEstimate.test.ts` ("what a save costs, by the archives that
+ * cover its box", "clips the world's heights with every save, after the regions'
+ * own", "cuts a region's filled archives wherever a box meets its claim").
  */
 function saveClipsFor(
   bbox: RegionBbox,
@@ -460,21 +492,22 @@ function saveClipsFor(
   world: Region,
 ): SaveClip[] {
   const owners = [...regions, world];
-  return [
-    ...regionsTouching(bbox, regions).map(({ terrain }) => terrain),
-    world.terrain,
-  ].flatMap((terrain) =>
-    clipArchivesOf(terrain, owners)
-      .filter(
-        ({ kind, archive }) =>
-          kind !== "heights" || planDemDownload(bbox, [archive]).length > 0,
-      )
-      .map(({ kind, archive, zooms }) => ({
-        kind,
-        archive,
-        size: estimateClip(bbox, zooms, archive.tileBytes),
-      })),
-  );
+  return owners.flatMap((region) => {
+    const touches = region === world || regionTouchesBox(region, bbox);
+    return clipArchivesOf(region.terrain, owners).flatMap((clip) => {
+      const filled = region !== world && meetsFill(bbox, region, world, clip);
+      const { kind, archive, zooms } = clip;
+      if (!filled) {
+        if (!touches) return [];
+        if (kind === "heights" && !planDemDownload(bbox, [archive]).length) {
+          return [];
+        }
+      }
+      return [
+        { kind, archive, size: estimateClip(bbox, zooms, archive.tileBytes) },
+      ];
+    });
+  });
 }
 
 /** Whether all four corners of a box are one region's: its own clips cover it. */

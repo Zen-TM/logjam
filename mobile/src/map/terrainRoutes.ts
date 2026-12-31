@@ -173,7 +173,12 @@ export function terrainRoutes<A extends RoutedTerrain>(
       const answer = terrainTileArchive(areas, layer, z, x, y, z);
       // At the zoom routing starts a tile is never absent.
       if (answer === "absent") return null;
-      return claim && answer === "statewide" && !claimMeets(claim, z, x, y)
+      // Past a claim the ground is the world's, though an area's surface still
+      // stands there. Its contour lines do not: the world's are cut at the
+      // claim alone.
+      return claim &&
+        (layer === "contours" || answer === "statewide") &&
+        !claimMeets(claim, z, x, y)
         ? null
         : answer;
     },

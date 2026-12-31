@@ -582,4 +582,23 @@ describe("contours beside a region's", () => {
     expect(await at("contours", OUTSIDE, 13)).toBe("");
     expect(await at("worldcontours", OUTSIDE, 12)).toBe(`${WORLD_LINES}@12`);
   });
+
+  // Mutation: empty only the region's own answer past the claim
+  // (`answer === "statewide"`), and an area's lines draw over the world's.
+  it("draws no area's lines past the claim, where the world's are", async () => {
+    // A survey box from inside simulated Utah out to ground past its claim.
+    const [lon, lat] = OUTSIDE;
+    const x15 = lon2tileX(lon, 15) & ~1;
+    const y15 = lat2tileY(lat, 15) & ~1;
+    const over: SharpenedOverlay = {
+      ...area,
+      coverage: [INSIDE[0], lat - 0.01, lon, lat + 0.01],
+      tiles15: [x15, y15, x15 + 1, y15 + 1],
+    };
+    setRoutedAreas([over], [SIM_UTAH, SIM_WORLD]);
+    held.set(over.contoursUrl!, new Set([14]));
+    expect(
+      await read("contours", 14, x15 >> 1, y15 >> 1, SIM_UTAH, [over]),
+    ).toBe("");
+  });
 });

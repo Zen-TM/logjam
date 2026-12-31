@@ -565,8 +565,10 @@ export function contourPlans(
   if (terrain.contours && zoom !== null) {
     const transform = at(zoom);
     const bySource = contourTilesBySource(areas, transform.tiles);
+    // Past the claim the lines are the world's, an area's ground included.
     if (world)
-      bySource.set(STATEWIDE, (bySource.get(STATEWIDE) ?? []).filter(claimed));
+      for (const [source, tiles] of bySource)
+        bySource.set(source, tiles.filter(claimed));
     plans.push({
       archive: terrain.contours,
       spec: terrain.contourSpec,

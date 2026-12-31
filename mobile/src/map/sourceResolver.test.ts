@@ -2927,6 +2927,26 @@ describe("the world's contours beside a region's", () => {
       expect(world.some((s) => draws(s, lon, 37.285, 11))).toBe(false);
   });
 
+  // Mutations: give the world's lines no saved clip offline (resolve them from
+  // no file), or cut them at no hole.
+  it("draws the world's lines beside a region from a saved clip offline", () => {
+    const clip = artifact({
+      id: "world-lines",
+      kind: "contours-region",
+      logicalKey: SIM_WORLD.terrain.contours!.id,
+      sourceType: "vector",
+      bbox: [-113.3, 37.0, -112.5, 37.6],
+    });
+    const world = sources(
+      { region: SIM_WORLD, beside: SIM_UTAH },
+      { connectivity: "offline", artifacts: [clip] },
+    );
+    expect(world.length).toBeGreaterThan(0);
+    for (const s of world) expect(s.origin).toBe("local");
+    expect(world.some((s) => draws(s, -112.6, 37.285, 14))).toBe(true);
+    expect(world.some((s) => draws(s, -112.945, 37.285, 14))).toBe(false);
+  });
+
   // Mutations: pass `archive` for `credited` as `routeTerrain`'s archive in the
   // contours case, or leave `contours` out of the `filledBy` condition, and a
   // filled strip is drawn with no credit to the world.
@@ -2949,8 +2969,9 @@ describe("the world's contours beside a region's", () => {
     }
   });
 
-  // Mutation: hand back the region's plain archive where the world declares no
-  // contours too (drop the `!lines` from the early return).
+  // Mutation: claim the region's ground whether or not the world has lines
+  // (`regionClaim(region, archive, 12)` for `lines` in `routeTerrain`), and
+  // NSW's archive is cut up in prod.
   it("leaves a region's source as it is where the world has no lines", () => {
     const plain = resolveMapSource(
       { kind: "terrain", layer: "contours", region: NSW_REGION },

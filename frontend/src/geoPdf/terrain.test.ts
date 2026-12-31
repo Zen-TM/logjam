@@ -966,6 +966,27 @@ describe("contourPlans", () => {
     ]);
   });
 
+  // Mutation: filter only the statewide tiles by the claim, and an area past it
+  // prints its lines over the world's.
+  it("reads no area for ground past the claim", () => {
+    const extent = { west: -112.5, south: 37.28, east: -112.48, north: 37.29 };
+    const own = contourPlans(sheet, [], { ...page, extent })[1]!;
+    const every = own.transform.tiles;
+    const x15 = (tile: TileCoord) => Math.floor(tile.x * 2 ** (15 - tile.z));
+    const y15 = (tile: TileCoord) => Math.floor(tile.y * 2 ** (15 - tile.z));
+    const over: SharpenedArea = {
+      ...area(16),
+      tiles15: [
+        Math.min(...every.map(x15)),
+        Math.min(...every.map(y15)),
+        Math.max(...every.map(x15)) + 1,
+        Math.max(...every.map(y15)) + 1,
+      ],
+    };
+    const lines = contourPlans(sheet, [over], { ...page, extent })[1]!;
+    expect([...lines.bySource.values()].flat()).toEqual([]);
+  });
+
   // Mutation: read the world at its zoom whenever the region's lines are drawn
   // (`zoom !== null ? world.archive.maxzoom : …`), and a sheet between z11 and
   // z12 prints world lines no map shows there.

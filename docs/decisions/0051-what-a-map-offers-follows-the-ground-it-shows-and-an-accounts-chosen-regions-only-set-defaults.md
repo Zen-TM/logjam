@@ -52,12 +52,16 @@ read, none of them a location.)
 - **The declaration's shape.** A region's border is a list of rings; the
   worldwide entry `WORLD` sits outside `REGIONS`; and a map draws one region
   at a time (updated 2026-11-30: except the hillshade, slope and 3D heights,
-  drawn tile by tile; see the 2026-11-30 Update).
+  drawn tile by tile; see the 2026-11-30 Update) (updated 2026-12-31: and the
+  world's contours, drawn beside a region's where the world declares them;
+  see the last 2026-12-31 Update).
 - **Update 2026-11-15: a printed sheet's Terrain comes from one region.** A
   GeoPDF takes its hillshade, slope, contours and Land from the one region
   `regionInView` picks for the sheet's box (`sheetTerrain` in
   `frontend/src/geoPdf/sheetTerrain.ts`), the way a map does, not from every
-  region in `regionsTouching(box)`. A sheet straddling two regions prints the
+  region in `regionsTouching(box)` (updated 2026-12-31: where the world
+  declares contours, a sheet also takes the world's past the region's claim;
+  see the last 2026-12-31 Update). A sheet straddling two regions prints the
   far side from the wrong archives, or none. It is held to one region
   because the renderer plans each strip's tiles, credits and Land legend
   from a single archive per layer, and no planned region is adjacent to
@@ -286,14 +290,20 @@ read, none of them a location.)
   answers each side in its terrain router, Logjam GPS bounds each source's
   TileJSON, and a print reads each at its own zoom. A second region in the same
   view draws the world's lines until the centre moves into it, as with the
-  hillshade. A save cuts the world's contours as well as each region's. With no
+  hillshade. A sharpened area's or LiDAR block's lines are cut at the claim
+  too. A save cuts the world's contours as well as each region's, and a
+  region's filled archives wherever its box meets their claim, since a map
+  with that region in view does not draw the world there. With no
   region in view the world's are the layer, so the Contours switch is offered
   there; prod's world declares none, and nothing changes there. Guards:
   `shared/src/terrainTiers.test.ts` ("contourClaim"),
   `frontend/src/components/map/terrainRouter.test.ts` ("contours beside a
   region's"), `mobile/src/map/sourceResolver.test.ts` ("the world's contours
   beside a region's") and `frontend/src/geoPdf/terrain.test.ts`
-  ("contourPlans"). A region's contours are declared filled (`margin`)
+  ("contourPlans"), `mobile/src/map/terrainRoutes.test.ts` ("routes no
+  contours of an area past the claim") and
+  `shared/src/mapRegionEstimate.test.ts` ("cuts a region's filled archives
+  wherever a box meets its claim"). A region's contours are declared filled (`margin`)
   exactly where the world declares contours, and every client then credits the
   world's heights on them (`worldFillCredit`; guard: `shared/src/regions.test.ts`,
   "declares a region's archives filled exactly where its world declares that
