@@ -33,7 +33,9 @@ Measured on Geofabrik's NSW extract of 2026-10-15 (269 MB) with
 ## Decision
 
 **Location search as you type reads a registry of every named OpenStreetMap
-feature in NSW, never a geocoding service.**
+feature in NSW, never a geocoding service.** (updated 2026-12-31: over ground
+no registry covers, Logjam GPS searches the names in its saved areas; see the
+last Update.)
 
 - **One ranking.** `searchPlaces` in `shared/src/placeRegistry.ts` is the only
   ranking. The API runs it for Logjam Web and for a phone without the file;
@@ -100,7 +102,8 @@ feature in NSW, never a geocoding service.**
   region's when absent, for a build that predates regions). Both clients name
   the region the map shows (`placeRegistryIn`) and, over ground no registry
   covers, offer no registry rows and ask nothing, so the geocoder row alone
-  remains (what a map offers at a location follows its view, as
+  remains (updated 2026-12-31: bar Logjam GPS's saved-area names, the last
+  Update) (what a map offers at a location follows its view, as
   [0051](0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md)
   says; online search does too). Logjam GPS keeps one copy for each region the
   account chose or saved a map over (a save still queued, downloading or paused
@@ -145,6 +148,19 @@ feature in NSW, never a geocoding service.**
   `frontend/src/components/map/MapSearchBox.test.tsx` ("asks no registry over
   ground none covers, and shows no answer from the ground it left"). Everything
   else above stands.
+- **Update 2026-12-31: over ground no registry covers, Logjam GPS searches the
+  names in its saved areas.** They are read on the phone from each saved vector
+  basemap clip's deepest tiles (z15), kept beside the clip in the registry's
+  file shape, deleted with it, and ranked by `searchPlaces`, all areas
+  together. Only names outside every region that declares a registry go in, and
+  nothing is read until the world declares a vector basemap. A feature that
+  crosses tiles is listed once, a trailhead, waterfall, dam or weir apart from
+  the track or creek of its name, and a long creek or road may be listed once
+  for each overlapping area. The tiles hold no waterfalls, gorges, valleys or
+  ridges. Guards: `shared/src/areaNames.test.ts` and
+  `mobile/src/offline/areaNames.test.ts`. Inside a region the registry answers,
+  and nothing typed leaves the phone or reaches a geocoding service as the user
+  types. Everything else above stands.
 
 ## Consequences
 
@@ -169,6 +185,8 @@ feature in NSW, never a geocoding service.**
 ## Alternatives considered
 
 - **Nominatim as you type:** forbidden by its usage policy.
+- **Over ground no registry covers, only the explicit Nominatim row:** it needs
+  a signal, where a saved area is for having none.
 - **The file behind the authenticated API:** a guest could never fetch it, and
   the ODbL offer would need another public copy anyway.
 - **A GitHub Actions cron for the build:** simpler to run, but the right to

@@ -82,8 +82,9 @@ def world_fill_credit(
     region: dict, world_region=None, layer: str = "heights"
 ) -> "str | None":
     """The credit of the world's heights where `region`'s `layer` archive
-    ("heights" or "slope") holds them past its own data: set where the region declares its archive filled
-    (`margin`) and the world declares heights, else None. `worldFillCredit` in
+    ("heights", "slope" or "contours") holds them past its own data: set where
+    the region declares that archive filled (`margin`) and the world declares
+    heights, else None. `worldFillCredit` in
     shared/src/regions.ts is the same rule (tests/test_regions.py
     `TestWorldFillCredit`)."""
     theirs = (world_region or world())["terrain"].get("heights")

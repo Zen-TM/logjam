@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { NativeSyntheticEvent } from "react-native";
 
@@ -12,5 +13,22 @@ describe("stopSourcePress", () => {
       stopPropagation,
     } as unknown as NativeSyntheticEvent<unknown>);
     expect(stopPropagation).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a press on a view drawn on the map", () => {
+  const read = (file: string) =>
+    readFileSync(new URL(file, import.meta.url), "utf8");
+
+  // Mutation: drop `stopSourcePress(event)` from either handler. The press then
+  // reaches the map: the delete button adds a point under itself, and a handle
+  // is selected again straight after a drop (`ANCHOR_DROP_SELECT_MS`).
+  it("stops first on the delete button and on a point's handle", () => {
+    expect(read("./MapScreen.tsx")).toMatch(
+      /id="anchor-delete"[^>]*onPress=\{\(event\) => \{\s*stopSourcePress\(event\);\s*removeSelectedAnchor\(\);/,
+    );
+    expect(read("./RouteDraftLayer.tsx")).toMatch(
+      /onPress=\{\(event: NativeSyntheticEvent<ViewAnnotationEvent>\) => \{\s*stopSourcePress\(event\);/,
+    );
   });
 });

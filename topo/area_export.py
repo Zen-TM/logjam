@@ -210,18 +210,17 @@ def margin_credit(
     """The world's heights credit, for every layer drawn from the heights, slope
     or hillshade of a region whose archives are filled (ADR 0055): whatever the
     box, since filled water and holes lie inside the borders too and the export
-    cannot tell which of its pixels were filled. Contours are never credited to
-    the world (`filled_borders` cuts their lines at the borders). None where
-    the archive is not filled, the world declares no heights, or only contours
-    are asked (tests/test_area_export.py `TestMarginCredit`)."""
+    cannot tell which of its pixels were filled. Contours are credited to the
+    world only where the region declares its contours filled. None where the
+    archive is not filled, the world declares no heights, or only unfilled
+    contours are asked (tests/test_area_export.py `TestMarginCredit`)."""
     line = regions.world_fill_credit(region, world_region)
-    # A hillshade is the heights' pixels; a slope is filled only if declared.
+    # Each layer by its own archive's declaration; a hillshade is the heights'.
     held = [
         l
         for l in layers
-        if l != "contours"
-        and regions.world_fill_credit(
-            region, world_region, "slope" if l == "slope" else "heights"
+        if regions.world_fill_credit(
+            region, world_region, "heights" if l == "hillshade" else l
         )
     ]
     return area_credit_line(held, line) if line and held else None
