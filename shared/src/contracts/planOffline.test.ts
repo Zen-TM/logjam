@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TripPlanSummary } from "../tripPlans.js";
-import { tripPlansMoreSubtitle } from "./index.js";
+import { tripPlansMoreSubtitle, tripPlanStartsSoon } from "./index.js";
 
 const TODAY = "2026-10-19";
 const summary = (over: Partial<TripPlanSummary>): TripPlanSummary => ({
@@ -77,5 +77,23 @@ describe("the More hub's Plans row", () => {
       summary({ archivedAt: "2026-10-01T00:00:00.000Z" }),
     ];
     expect(tripPlansMoreSubtitle(plans, TODAY)).toBe("Nothing planned");
+  });
+});
+
+describe("tripPlanStartsSoon", () => {
+  // Mutation: `<` for `<=`, drop the bucket check, or count an undated plan.
+  it.each([
+    ["14 days ahead", { startDate: "2026-11-02" }, true],
+    ["15 days ahead", { startDate: "2026-11-03" }, false],
+    ["under way", { startDate: "2026-10-17", endDate: "2026-10-19" }, true],
+    ["over", { startDate: "2026-10-17", endDate: "2026-10-18" }, false],
+    ["undated", {}, false],
+    [
+      "archived",
+      { startDate: "2026-10-20", archivedAt: "2026-10-18T00:00:00.000Z" },
+      false,
+    ],
+  ])("%s", (_name, over, soon) => {
+    expect(tripPlanStartsSoon(summary(over), TODAY)).toBe(soon);
   });
 });

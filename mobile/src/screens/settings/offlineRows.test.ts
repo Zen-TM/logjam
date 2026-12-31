@@ -6,6 +6,7 @@ const ROWS: OfflineRow[] = [
   "autoTopo",
   "topoDownload",
   "placeNames",
+  "planFiles",
   "sync",
   "mediaUpload",
 ];

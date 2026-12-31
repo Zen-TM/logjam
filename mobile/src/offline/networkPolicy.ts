@@ -6,6 +6,9 @@
 // - TOPO overlay auto-download: same order or larger, Wi-Fi by default.
 // - PLACE NAMES refresh: one build a month for each region kept,
 //   PLACE_REGISTRY_DOWNLOAD_ESTIMATE in placeRegistry.ts, Wi-Fi by default.
+// - PLAN FILES: the photos, videos and documents of a plan that starts soon or
+//   was downloaded before, up to 500 MB a video, Wi-Fi by default. The Download
+//   button asks nothing here: it shows the size, and the press is the answer.
 // - SYNC: a few kilobytes of JSON, route files the phone lacks (usually under
 //   a megabyte each, 20 MB at most, once), and the river gauge feed (about 300
 //   KB gzipped, at most every 5 minutes in the foreground), ALLOWED on mobile
@@ -24,11 +27,13 @@ import NetInfo from "@react-native-community/netinfo";
 import { readPref, writePref } from "../prefsDb";
 
 /** The jobs whose data cost the user can govern. */
-export type MeteredJob = "topoDownload" | "placeNames" | "sync" | "mediaUpload";
+export type MeteredJob =
+  "topoDownload" | "placeNames" | "planFiles" | "sync" | "mediaUpload";
 
 const KEYS: Record<MeteredJob, string> = {
   topoDownload: "meteredTopoDownload",
   placeNames: "meteredPlaceNames",
+  planFiles: "meteredPlanFiles",
   sync: "meteredSync",
   // Media PUTs ride this op, not `sync` — up to 30 MB an image, 500 MB a video,
   // nothing like the kilobytes of JSON (and gauge file) `sync` was sized for.
@@ -39,6 +44,7 @@ const KEYS: Record<MeteredJob, string> = {
 const DEFAULTS: Record<MeteredJob, boolean> = {
   topoDownload: false,
   placeNames: false,
+  planFiles: false,
   sync: true,
   mediaUpload: false,
 };

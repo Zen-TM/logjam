@@ -37,7 +37,7 @@ const media = (id: string) => ({
   sizeBytes: "10",
 });
 
-describe("what Download for the trip fetches", () => {
+describe("what a plan's download fetches", () => {
   it("takes place photos and files", () => {
     const plan = {
       places: [{ ...base, media: [media("p1")] }],

@@ -1,4 +1,4 @@
-// Download for the trip: a plan's photos and files into its own
+// Download files and media: a plan's photos and files into its own
 // app-private folder (`PLAN_DIR/<planId>/`), so they are on the phone in a
 // canyon, where the plan's rows open them (`planFileSource`). The plan's JSON
 // is the cache's (`plansCache.ts`); these are the bytes it points at. A file
@@ -26,7 +26,7 @@ export type PlanFile = {
   sizeBytes: number;
 };
 
-/** Every file Download for the trip fetches: place photos and standalone files. */
+/** Every file a plan's download fetches: place photos and standalone files. */
 export function planFiles(plan: TripPlanView): PlanFile[] {
   return [
     ...plan.places.flatMap(placeFiles),
@@ -112,13 +112,15 @@ export async function missingPlanFiles(
  * not a CDN benchmark), reporting bytes done. A failed file throws and leaves
  * the ones already fetched for the next try; its partial goes. `alive` is
  * asked before anything is written: false (the sign-out wipe) stops the run
- * with nothing more on disk, and it returns false.
+ * with nothing more on disk, and it returns false. `signal` cancels the file
+ * under way, which throws.
  */
 export async function downloadPlanFiles(
   planId: string,
   files: readonly PlanFile[],
   onProgress: (doneBytes: number) => void,
   alive: () => boolean,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   if (!alive()) return false;
   await FileSystem.makeDirectoryAsync(folder(planId), { intermediates: true });
@@ -131,8 +133,11 @@ export async function downloadPlanFiles(
       FileSystem.deleteAsync(partial, { idempotent: true }).catch(() => {});
     let status: number;
     try {
-      ({ status } = await downloadFromPresignedUrl(file.url, partial, (n) =>
-        onProgress(done + Math.min(n, file.sizeBytes)),
+      ({ status } = await downloadFromPresignedUrl(
+        file.url,
+        partial,
+        (n) => onProgress(done + Math.min(n, file.sizeBytes)),
+        signal,
       ));
     } catch (err) {
       await dropPartial();
@@ -156,7 +161,7 @@ export async function downloadPlanFiles(
 
 /**
  * Fetch one file on its own, for opening or saving it: through the scratch
- * store, so a Download for the trip running beside it never shares its
+ * store, so the plan's download running beside it never shares its
  * partial. False when `alive` said to stop; nothing is kept then.
  */
 export async function fetchPlanFile(
