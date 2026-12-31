@@ -46,9 +46,11 @@ With no signal, ground you haven't saved is washed out, with a line around what 
 
 ### Download a plan
 
-A plan you've opened with signal can be read without it, but its files need downloading. Open the plan, press **⋮**, then **Download for the trip**, and keep Logjam GPS open until it finishes. The plan then shows **Downloaded**.
+Plans you've joined are kept on your phone, ready to read without signal, unless the trip is over. Open Logjam GPS with signal after you join or a plan changes.
 
-Its maps are a separate step: press **⋮** again, then **Save an offline map of this area**. See [Plans](plans.md).
+A plan's photos, videos and documents download by themselves on Wi-Fi once the trip starts within 2 weeks. That happens only while Logjam GPS is open. To get them sooner or over mobile data, open the plan, press **⋮**, then **Download files and media**, and keep Logjam GPS open until it finishes. The plan shows **Downloaded** once everything is on the phone, so check for that before you leave.
+
+Its maps never download by themselves: press **⋮**, then **Save an offline map of this area**. See [Plans](plans.md).
 
 ## Record a track
 
@@ -115,6 +117,7 @@ Under **More**, **Settings**, **Offline and storage**, **Allow on mobile data** 
 | **Syncing trips and places**, including route files | On |
 | **Uploading photos and videos**, which also covers your track recordings and imported files | Off |
 | **Place names for search** (about 4 MB a month) | Off |
+| **Plan files and media**, for trips in the next 2 weeks and plans you've already downloaded (up to 500 MB a video) | Off |
 | **LiDAR map auto-downloads** (tens of megabytes each) | Off |
 
 To have sharpened areas download by themselves when they finish on Logjam Web, turn on **Sharpened areas** under **Fetch automatically** on the same screen.

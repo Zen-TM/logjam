@@ -5,7 +5,7 @@
 // to still be standing there when the job landed (DESIGN.md, the corollary).
 //
 // Seven sources, one component: a GeoPDF import, a region download run, a
-// plan's Download for the trip, a finished recording, a refused permission and
+// plan's file download, a finished recording, a refused permission and
 // a blocked leave from route editing or from the point picker. A second mounted toast would let two of
 // them overlap, and the user does not care which subsystem is talking.
 //

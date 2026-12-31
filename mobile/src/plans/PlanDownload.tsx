@@ -1,20 +1,24 @@
-// Download for the trip, in a plan's hero: priced before it runs ("14 files,
+// Download files and media, in a plan's hero: priced before it runs ("14 files,
 // 230 MB"), a progress row while it runs (mobile/DESIGN.md §4: long work is a
 // progress card), and Downloaded, beside "Updated …", once every file the plan points
 // at is on the phone. A plan that gained files since keeps its stamp but
 // offers the rest. The run is `planDownloads.ts`'s, so it outlives this row.
-// Once downloaded, the map for the plan's area is offered: the region
-// download.
+// The same files come unasked before a trip (`plansCache.ts`), quietly; until
+// they are here, a plan starting soon says so. The map for the plan's area is
+// never fetched unasked: it is offered, as the region download.
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import {
   formatBytes,
   planCountsLabel,
   t,
+  todayDateKey,
   TRIP_PLAN_OFFLINE,
+  tripPlanStartsSoon,
 } from "@logjam/shared";
 
 import { unavailableReasonText } from "../auth/capabilities";
+import { spacing } from "../theme";
 import { Row, StatusPill } from "../ui";
 import { startPlanDownload, usePlanDownload } from "./planDownloads";
 import {
@@ -55,7 +59,7 @@ function useMissingFiles(plan: CachedPlan["plan"], running: boolean) {
 }
 
 /** The state of the download, in the plan's hero: the progress row while it
- *  runs, and Downloaded with when. Starting one is `PlanDownloadRows`, on the
+ *  runs, then Downloaded, or for a trip starting soon that it isn't. Starting one is `PlanDownloadRows`, on the
  *  plan's ⋯. */
 export function PlanDownload({ cached }: { cached: CachedPlan }) {
   const { plan } = cached;
@@ -78,7 +82,12 @@ export function PlanDownload({ cached }: { cached: CachedPlan }) {
         />
       </View>
     );
-  if (!missing || !cached.downloadedAt || missing.length > 0) return null;
+  if (!missing) return null;
+  if (missing.length > 0)
+    return tripPlanStartsSoon(plan, todayDateKey()) ? (
+      <StatusPill label={TRIP_PLAN_OFFLINE.filesMissing} tone="outline" />
+    ) : null;
+  if (!cached.downloadedAt) return null;
   const bbox = planBbox(plan);
   const mapSaved = bbox !== null && planMapSaved(bbox, drawnArtifacts);
   return (
@@ -101,9 +110,47 @@ export function PlanDownload({ cached }: { cached: CachedPlan }) {
   );
 }
 
-/** The plan's ⋯ rows that start work: Download for this trip, priced before it
- *  runs ("14 files, 230 MB"), or what a downloaded plan lacks (a plan that
- *  gained files since offers the rest), and then the map for its area. Draws
+/** On the page of a plan starting soon: its area has no saved offline map, and
+ *  a press saves one. Nothing until the phone's saves are read, so it can't
+ *  flash. */
+export function PlanMapPrompt({
+  plan,
+  online,
+  onDownloadMap,
+}: {
+  plan: CachedPlan["plan"];
+  online: boolean;
+  onDownloadMap: (bbox: [number, number, number, number]) => void;
+}) {
+  const { drawnArtifacts, loaded } = useMapArtifacts();
+  const bbox = planBbox(plan);
+  if (
+    !loaded ||
+    !bbox ||
+    !tripPlanStartsSoon(plan, todayDateKey()) ||
+    planMapSaved(bbox, drawnArtifacts)
+  )
+    return null;
+  return (
+    <View style={{ paddingTop: spacing(1) }}>
+      <Row
+        icon="map"
+        title={TRIP_PLAN_OFFLINE.mapMissing}
+        subtitle={
+          online
+            ? TRIP_PLAN_OFFLINE.downloadMap
+            : unavailableReasonText("needs-connection")
+        }
+        disabled={!online}
+        onPress={() => onDownloadMap(bbox)}
+      />
+    </View>
+  );
+}
+
+/** The plan's ⋯ rows that start work: Download files and media, priced before
+ *  it runs ("14 files, 230 MB"), or what a downloaded plan lacks (a plan that
+ *  gained files since offers the rest), and the map for its area. Draws
  *  nothing while a run is going: the hero shows that. */
 export function PlanDownloadRows({
   cached,
@@ -124,39 +171,39 @@ export function PlanDownloadRows({
   if (running || missing === null) return null;
   const reason = online ? undefined : unavailableReasonText("needs-connection");
 
-  if (cached.downloadedAt && missing.length === 0) {
-    const bbox = planBbox(plan);
-    if (!bbox || planMapSaved(bbox, drawnArtifacts)) return null;
-    return (
-      <Row
-        icon="map"
-        title={TRIP_PLAN_OFFLINE.downloadMap}
-        subtitle={reason}
-        disabled={!online}
-        onPress={() => {
-          onStarted();
-          onDownloadMap(bbox);
-        }}
-      />
-    );
-  }
-
+  const bbox = planBbox(plan);
   const bytes = missing.reduce((sum, file) => sum + file.sizeBytes, 0);
   const price = planCountsLabel(
     { files: missing.length },
     missing.length > 0 ? formatBytes(bytes) : undefined,
   );
   return (
-    <Row
-      icon="saveOffline"
-      title={TRIP_PLAN_OFFLINE.download}
-      subtitle={reason ?? (price || undefined)}
-      disabled={!online}
-      onPress={() => {
-        onStarted();
-        void startPlanDownload(plan.id);
-      }}
-    />
+    <>
+      {cached.downloadedAt && missing.length === 0 ? null : (
+        <Row
+          icon="saveOffline"
+          title={TRIP_PLAN_OFFLINE.download}
+          subtitle={reason ?? (price || undefined)}
+          disabled={!online}
+          onPress={() => {
+            onStarted();
+            void startPlanDownload(plan.id);
+          }}
+        />
+      )}
+      {!bbox || planMapSaved(bbox, drawnArtifacts) ? null : (
+        <Row
+          icon="map"
+          title={TRIP_PLAN_OFFLINE.downloadMap}
+          subtitle={reason}
+          disabled={!online}
+          onPress={() => {
+            onStarted();
+            onDownloadMap(bbox);
+          }}
+        />
+      )}
+    </>
   );
 }
 

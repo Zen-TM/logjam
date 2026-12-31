@@ -1,6 +1,6 @@
 // Which rows of Settings → Offline and storage a guest can use. The tab opens
 // for everyone: most switches are device preferences, but each one that governs
-// an account-backed job (finished topos, syncing, media uploads) is
+// an account-backed job (finished topos, syncing, plan files, media uploads) is
 // dead for a guest and says "Needs an account" in place of its subtitle
 // (shared/DESIGN.md §5: disabled when it could apply once an account is linked).
 //
@@ -17,6 +17,7 @@ const NEEDS_ACCOUNT: Record<OfflineRow, boolean> = {
   topoDownload: true,
   // The registry is a public file a guest fetches too (ADR 0034).
   placeNames: false,
+  planFiles: true,
   sync: true,
   mediaUpload: true,
 };

@@ -3,6 +3,7 @@
 // age, mark changed or download (shared/DESIGN.md §14).
 import type { DateOnly, TripPlanSummary } from "../tripPlans.js";
 import {
+  daysUntilTripPlan,
   sortTripPlans,
   tripPlanBucket,
   tripPlanDatesLabel,
@@ -19,17 +20,36 @@ export const TRIP_PLAN_OFFLINE = {
   // The plan went while this phone held it, or a stale row or push opened it.
   gone: t`You're no longer in this plan, or it was deleted.`,
   noPlansOffline: t`Open Plans once with signal to read them here.`,
-  download: t`Download for the trip`,
+  download: t`Download files and media`,
+  filesMissing: t`Files not downloaded`,
   downloading: t`Downloading the plan's files…`,
   downloadFailed: t`Couldn't download the plan's files.`,
-  downloadDone: t`Downloaded for the trip.`,
+  downloadDone: t`Files and media downloaded.`,
   // It runs only while Logjam GPS is on screen (ADR 0013).
   downloadKeepOpen: t`Keep Logjam GPS open until it finishes.`,
   // Map data is the offline-map save, framed on the plan's items.
   downloadMap: t`Save an offline map of this area`,
+  mapMissing: t`No offline map saved`,
   // Once a saved offline map holds the plan's whole area.
   mapDownloaded: t`Offline map saved`,
 } as const;
+
+/** How many days before a trip its files and media download by themselves. */
+export const TRIP_PLAN_AUTO_DOWNLOAD_DAYS = 14;
+
+/** Whether a plan is under way or starts within TRIP_PLAN_AUTO_DOWNLOAD_DAYS:
+ *  its files download by themselves, and its page says what the phone lacks. */
+export function tripPlanStartsSoon(
+  plan: Pick<TripPlanSummary, "startDate" | "endDate" | "archivedAt">,
+  today: DateOnly,
+): boolean {
+  const days = daysUntilTripPlan(plan, today);
+  return (
+    days != null &&
+    days <= TRIP_PLAN_AUTO_DOWNLOAD_DAYS &&
+    tripPlanBucket(plan, today) === "upcoming"
+  );
+}
 
 /**
  * The More hub's Plans row, both clients: the soonest dated plan still ahead
