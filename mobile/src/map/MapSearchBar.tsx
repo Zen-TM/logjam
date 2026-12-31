@@ -10,9 +10,10 @@
 // Locations come as the user types from the OpenStreetMap place registry of
 // the region the map shows (`placeSearch.ts`): the phone's own copy when it
 // has one, or our API for a signed-in phone without it; over ground no
-// registry covers, only from the names in saved areas (`offline/areaNames.ts`). Nominatim answers only when asked: the last row
-// is "Search locations for …" (or the keyboard's Search key), as on Logjam
-// Web, for the street addresses the registry leaves out. Its usage policy
+// registry covers, only from the names in saved areas
+// (`offline/areaNames.ts`). Nominatim answers only when asked: the last row is
+// "Search locations for …" (or the keyboard's Search key), as on Logjam Web,
+// for the street addresses the registry leaves out. Its usage policy
 // forbids search as you type, and a box that geocoded every keystroke would
 // send every canyon name typed to a third party. Tap a result to recentre.
 //
