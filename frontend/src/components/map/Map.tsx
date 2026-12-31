@@ -101,6 +101,7 @@ import {
   GAUGE_LAYER,
   GRID_LABELS,
   GRID_LINES,
+  NO_MAP_DATA_LAYER,
   coverageFillLayer,
   landEdgeLayer,
   weatherFieldLayer,
@@ -157,6 +158,8 @@ import {
   WIND_ARROW_IMAGE,
   WIND_ARROW_SDF_URI,
   SAVED_ROUTE_MIN_ZOOM,
+  NO_MAP_DATA_OPACITY,
+  noMapDataShade,
   displayUnits,
   type LonLatBox,
   type RouteDraft,
@@ -335,6 +338,13 @@ function applyPlaceThemePaint(map: maplibregl.Map) {
   const accent = readCssVar("--color-accent", "#deb188");
   const label = MAP_INK.label;
   const halo = MAP_INK.casing;
+
+  if (map.getLayer(NO_MAP_DATA_LAYER))
+    map.setPaintProperty(
+      NO_MAP_DATA_LAYER,
+      "fill-color",
+      readCssVar("--color-page", "#4e4944"),
+    );
 
   // FILL is the place's type; the RING says someone shared it with you — the
   // same two axes Logjam GPS draws (mobile/src/map/PlacePinsLayer.tsx).
@@ -1379,6 +1389,22 @@ function Map({
         WORLDWIDE_TERRAIN_SOURCE,
         worldwideTerrainSpec(window.location.origin),
       );
+
+      const noMapData = noMapDataShade();
+      if (noMapData) {
+        map.addSource(NO_MAP_DATA_LAYER, { type: "geojson", data: noMapData });
+        // Its colour is `applyPlaceThemePaint`'s, which follows the scheme.
+        map.addLayer({
+          id: NO_MAP_DATA_LAYER,
+          type: "fill",
+          source: NO_MAP_DATA_LAYER,
+          paint: {
+            "fill-opacity": NO_MAP_DATA_OPACITY,
+            // Antialiased edges would draw a faint seam where two pieces meet.
+            "fill-antialias": false,
+          },
+        });
+      }
 
       map.addSource("places", {
         type: "geojson",

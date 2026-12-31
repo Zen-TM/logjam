@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { GAUGE_PREFIX, MAP_TERRAIN, gaugeLatestPath } from "@logjam/shared";
+import {
+  GAUGE_PREFIX,
+  MAP_TERRAIN,
+  gaugeLatestPath,
+  noMapDataNotice,
+} from "@logjam/shared";
 import { stubMaster } from "./__fixtures__/stubMaster";
 
 // With the map over ground no region declares, every layer that draws a
@@ -75,6 +80,8 @@ test("a layer with no data here says so, and the choices return over NSW", async
     timeout: 30_000,
   });
   expect(gaugeReads).toEqual([]);
+  // Mutation: drop the `viewRegion === null` notice from App.tsx.
+  await expect(page.getByText(noMapDataNotice())).toBeVisible();
 
   const away = await openLayers(page, "Terrain");
   await expect(away.getByText(MAP_TERRAIN.copy.notHere)).toHaveCount(3);
@@ -101,6 +108,7 @@ test("a layer with no data here says so, and the choices return over NSW", async
     timeout: 30_000,
   });
   await expect.poll(() => gaugeReads.length).toBeGreaterThan(0);
+  await expect(page.getByText(noMapDataNotice())).toHaveCount(0);
   const home = await openLayers(page, "Terrain");
   await expect(home.getByText(MAP_TERRAIN.copy.notHere)).toHaveCount(0);
   for (const name of SWITCHES.slice(0, 3))

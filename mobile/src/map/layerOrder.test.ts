@@ -218,9 +218,20 @@ describe("the shade of unsaved ground", () => {
     expect(shade).toBeGreaterThanOrEqual(0);
     expect(shade).toBeLessThan(outline);
     expect(outline).toBeLessThan(overlays);
+    const noData = list.indexOf("NO_MAP_DATA_LAYER");
+    expect(noData).toBeGreaterThanOrEqual(0);
+    expect(noData).toBeLessThan(overlays);
   });
 
-  it.each(["UNSAVED_SHADE_LAYER", "SAVED_OUTLINE_LAYER"])(
+  // Mutation: draw the no-map-data wash offline too, and unsaved ground outside
+  // every region is washed twice, hiding the map under it.
+  it("gives way to one wash at a time", () => {
+    expect(mapScreen).toContain(
+      'noMapDataShown = connectivity === "online" ? NO_MAP_DATA_SHADE : null',
+    );
+  });
+
+  it.each(["UNSAVED_SHADE_LAYER", "SAVED_OUTLINE_LAYER", "NO_MAP_DATA_LAYER"])(
     "mounts %s anchored through the ground chain",
     (id) => {
       expect(mapScreen).toContain(`beforeId={groundBefore[${id}]}`);
