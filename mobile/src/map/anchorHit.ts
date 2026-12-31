@@ -128,3 +128,19 @@ export function pressIsOnFix(
     anchorIndexAtPress([drawn], press, degreesPerDp) !== null
   );
 }
+
+/**
+ * Where a press that PICKS a location lands: on the user's own marker when it
+ * is within reach of it, else where the finger was. Every way of choosing a
+ * point goes through this, with the same reach as a tap that opens the marker.
+ * `drawn` is the marker as drawn, or null when there is none.
+ */
+export function snapToFix(
+  drawn: RoutePoint | null,
+  press: RoutePoint,
+  degreesPerDp: number,
+): RoutePoint {
+  return drawn && pressIsOnFix(drawn, press, degreesPerDp, false)
+    ? drawn
+    : press;
+}
