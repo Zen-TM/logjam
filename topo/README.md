@@ -713,7 +713,8 @@ northern Greenland into more tiles than the rest of the land has.
 
 3. Inside `tmux`, build. A killed run carries on where it stopped when the same
    command is run again: a finished block is a file in `~/world/work`. A changed
-   `--min-ring`, or a changed script, needs an empty work directory.
+   source or setting (`--min-ring`) is refused until the work directory is
+   empty; after a changed script, empty it yourself.
 
    ```bash
    sudo docker run --rm -v "$HOME/world:/world" logjam-topo-worker \
@@ -721,12 +722,28 @@ northern Greenland into more tiles than the rest of the land has.
      --jobs 32
    ```
 
-4. Copy `~/world/world-10m.pmtiles` to where you publish from (or publish from
-   the instance, see below), then **terminate the instance**.
+4. Publish from the instance. Give it temporary credentials by running
+   `aws configure export-credentials --format env` on your own machine and
+   pasting the output into the instance's shell; they must outlast the upload.
+   Then, still in that shell:
 
-For the JAXA set, on any machine that holds the file (no download, no Terrarium):
+   ```bash
+   curl -fsSL https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz |
+     sudo tar -xz -C /usr/local/bin pmtiles
+   export AWS_DEFAULT_REGION=ap-southeast-2   # the bucket's, not the instance's
+   F=~/world/world-10m.pmtiles
+   ```
+
+   and follow [Publishing the contours](#publishing-the-contours), leaving out its
+   `F=` line. **Terminate the instance** only once its last check prints
+   `size ok`.
+
+For the JAXA set, on any machine that holds the file (no download, no Terrarium),
+from `topo/`:
 
 ```bash
+docker build -t logjam-topo-worker .
+mkdir -p output                       # else Docker makes it, owned by root
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/output:/output" -v "/path/to/jaxa:/jaxa:ro" \
   logjam-topo-worker python3 /app/build_world_contours.py jaxa /jaxa/contours.pmtiles \
   /output/jaxa-work /output/world-10m.pmtiles --credit "the credit JAXA's licence asks for"
@@ -791,7 +808,15 @@ aws s3 cp $F s3://logjam-topo-jobs/$KEY --content-type application/vnd.pmtiles \
   --cache-control "public, max-age=31536000, immutable" --dryrun
 ```
 
-Look at the dry run, run the `aws s3 cp` again without `--dryrun`, then follow
+Look at the dry run and run the `aws s3 cp` again without `--dryrun`. Confirm
+the upload:
+
+```bash
+[ "$(aws s3api head-object --bucket logjam-topo-jobs --key $KEY --query ContentLength --output text)" = "$(stat -c %s $F)" ] && echo "size ok"
+```
+
+An upload that died leaves parts behind: see
+[Unfinished uploads](#unfinished-uploads). Then follow
 [A new build of a world file](#a-new-build-of-a-world-file).
 
 ---
@@ -812,9 +837,9 @@ EC2 Instance Connect, inside `tmux`. Give it temporary credentials by running
 the output into the instance's shell; they must outlast the copy. Terminate it
 afterwards.
 
-1. **Pick a build.** <https://maps.protomaps.com/builds/> lists them. Its major
-   version must be the one the clients' styles read, 4
-   (`@protomaps/basemaps` in `frontend/package.json`).
+1. **Pick a build.** <https://maps.protomaps.com/builds/> lists them. Its tileset
+   version (`version` in `builds.json`, printed below) must be 4.x, which the
+   clients' styles read.
 
    ```bash
    BUILD=20261230                      # the date of the build
@@ -861,7 +886,8 @@ afterwards.
    [ "$(aws s3api head-object --bucket logjam-topo-jobs --key staging/protomaps-world-$BUILD.pmtiles --query ContentLength --output text)" = "$SIZE" ] && echo "size ok"
    ```
 
-   If either prints nothing, delete the staging object and stream it again.
+   If either prints nothing, delete the staging object, clear any
+   [unfinished uploads](#unfinished-uploads) and stream it again.
 
 5. **Publish it** under its dated name, a copy inside S3:
 
@@ -882,6 +908,27 @@ afterwards.
    pmtiles tile https://logjam.earth/$KEY 15 30065 19646 | wc -c
    aws s3 rm $STAGING --dryrun         # then without --dryrun
    ```
+
+### Unfinished uploads
+
+A stream or copy that dies can leave a multipart upload of up to 141 GB: no
+listing of objects shows it, S3 bills for it, and the bucket aborts them by
+itself only under `inputs/`. After publishing either world file, or after a
+failed upload, list them:
+
+```bash
+for P in staging/ master/; do
+  aws s3api list-multipart-uploads --bucket logjam-topo-jobs --prefix $P \
+    --query 'Uploads[].[Key,UploadId,Initiated]' --output text
+done
+```
+
+`None` means there are none. Abort each dead one, and none that is still
+uploading:
+
+```bash
+aws s3api abort-multipart-upload --bucket logjam-topo-jobs --key <Key> --upload-id <UploadId>
+```
 
 ## A new build of a world file
 

@@ -119,10 +119,36 @@ class TestConvert(unittest.TestCase):
 
 
 class TestArchive(unittest.TestCase):
+    # Mutation: drop the `claim_work` call in `build`.
+    def test_a_work_directory_takes_one_source_and_one_set_of_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "jaxa.pmtiles"
+            src.write_bytes(b"one")
+            args = argparse.Namespace(command="jaxa", src=src, min_ring=600.0)
+            first = world.settings(args)
+            src.write_bytes(b"another")
+            self.assertNotEqual(world.settings(args), first)
+
+            args = argparse.Namespace(
+                command="terrarium",
+                work=Path(tmp) / "work",
+                out=Path(tmp) / "out.pmtiles",
+                bbox="0,0,1,1",
+                jobs=1,
+                min_ring=600.0,
+            )
+            args.work.mkdir()
+            world.claim_work(args.work, "terrarium", world.settings(args))
+            args.min_ring = 300.0
+            with mock.patch.object(world, "blocks_in", return_value=[]):
+                with self.assertRaisesRegex(SystemExit, "empty work directory"):
+                    world.build(args)
+
+    # Mutation: sort `blocks_in` by (x, y), or `block_members` by (x, y).
     def test_a_block_is_one_unbroken_run_of_tile_ids(self):
         blocks = world.blocks_in((-10, -10, 10, 10))
         ids = [t for b in blocks for t, _, _ in world.block_members(*b)]
-        self.assertEqual(ids, sorted(ids))
+        self.assertTrue(ids == sorted(ids), "tile ids out of order")
         for block in blocks[:4]:
             run = [t for t, _, _ in world.block_members(*block)]
             self.assertEqual(run, list(range(run[0], run[0] + 256)))

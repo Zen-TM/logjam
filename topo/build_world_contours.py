@@ -32,6 +32,7 @@ import functools
 import gzip
 import http.client
 import io
+import json
 import sqlite3
 import subprocess
 import sys
@@ -404,6 +405,36 @@ def jaxa_block(bx: int, by: int):
 # ── Blocks, then the archive ─────────────────────────────────────────────────
 
 
+def settings(args: argparse.Namespace) -> dict:
+    """What a block's content depends on, besides its position."""
+    if args.command == "jaxa":
+        stat = args.src.stat()
+        return {
+            "source": str(args.src.resolve()),
+            "size": stat.st_size,
+            "modified": stat.st_mtime_ns,
+        }
+    return {
+        "source": TERRARIUM_URL,
+        "min_ring": args.min_ring,
+        "simplify": SIMPLIFY_M,
+        "sea": SEA_M,
+        "interval": SPEC["interval"],
+    }
+
+
+def claim_work(work: Path, kind: str, wanted: dict) -> None:
+    """Block files are named by position alone, so `work` records what made them
+    and takes nothing else."""
+    record = work / f"{kind}-settings.json"
+    if record.exists() and json.loads(record.read_text()) != wanted:
+        sys.exit(
+            f"{work} holds blocks made from {record.read_text()}, not {json.dumps(wanted)}:"
+            " use an empty work directory"
+        )
+    record.write_text(json.dumps(wanted))
+
+
 def block_file(work: Path, kind: str, bx: int, by: int) -> Path:
     return work / f"{kind}-{bx}-{by}.sqlite"
 
@@ -482,6 +513,7 @@ def build(args: argparse.Namespace) -> None:
         _source.header()
     else:
         dem_credit, opener = TERRARIUM_CREDIT, (None, ())
+    claim_work(args.work, args.command, settings(args))
     blocks = blocks_in(bbox)
     todo = [
         (args.command, bx, by, args.work, args.min_ring)
