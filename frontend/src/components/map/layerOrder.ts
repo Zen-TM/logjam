@@ -64,6 +64,12 @@ export const PLACE_POINT_HALO_LAYER = "place-points-halo";
 export const PLACE_POINT_HIT_LAYER = "place-points-hit";
 export const PLACE_POINT_LABEL_LAYER = "place-points-labels";
 
+/** The focused place's ring, edge under line, on each pin source. */
+export const FOCUS_RING_LAYERS = {
+  own: ["place-focus-edge", "place-focus-line"],
+  shared: ["shared-place-focus-edge", "shared-place-focus-line"],
+} as const;
+
 /** Everything else on the map with a press of its own. A gauge drop under one
  *  of these is not the thing pressed. */
 export const PRESSABLE_LAYERS = [

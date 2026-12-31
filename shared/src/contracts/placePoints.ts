@@ -9,12 +9,69 @@ import {
   parsePlacePoints,
   type PlacePoint,
 } from "../placePoints.js";
+import { pinHaloRadius } from "../mapPin.js";
 import { plural, t } from "../i18n.js";
 
 /** Points show on the map from this zoom in, the open place's as any other's. */
 export const PLACE_POINTS_MIN_ZOOM = 14;
 /** The dot's radius: well under a pin's at that zoom (10). */
 export const PLACE_POINT_RADIUS = 4;
+
+// ── Focus: the place the user last picked, on either client. Its pin wears a
+// ring at every zoom, and from PLACE_POINTS_MIN_ZOOM its points stand out from
+// every other place's. Held in memory only. ─────────────────────────────────
+
+/** Another place's dot while one place's points stand out: smaller and
+ *  quieter, and still pressable at the full touch radius. */
+const QUIET_POINT_RADIUS = 3;
+const QUIET_POINT_OPACITY = 0.75;
+
+/** The ring round the focused pin: a white line edged in `MAP_INK.casing`, so
+ *  it reads on any basemap and in every scheme. It stands `gap` clear of the
+ *  pin's own outline, being no part of the pin. */
+export const FOCUS_RING = { gap: 2, width: 2, edge: 1.5 } as const;
+
+/** The radii of the ring's two hollow circles round a pin of fill radius `r`:
+ *  the edge's stroke, then the line's, `edge` further out. */
+export function focusRingRadius(r: number): { edge: number; line: number } {
+  const edge = pinHaloRadius(r) + FOCUS_RING.gap;
+  return { edge, line: edge + FOCUS_RING.edge };
+}
+
+/** Whose points stand out: the focused place's, if the map holds any of them.
+ *  Otherwise (nothing in focus, or a focused place that is filtered out,
+ *  hidden, gone or has no points) every point is drawn as ever. */
+export function focusedPoints(
+  focus: string | null,
+  drawn: {
+    features: readonly { properties: Record<string, unknown> | null }[];
+  },
+): string | null {
+  return drawn.features.some((f) => f.properties?.placeId === focus)
+    ? focus
+    : null;
+}
+
+/** MapLibre's values for the points' layers, as both clients draw them.
+ *  `focus` is `focusedPoints`' answer; `dim` is the opacity a point has anyway
+ *  (faint beside a plan's). Features carry `placeId` and `name`. */
+export function pointStyle(focus: string | null, dim: unknown) {
+  const pick = (own: unknown, other: unknown): unknown =>
+    focus === null
+      ? own
+      : ["case", ["==", ["get", "placeId"], focus], own, other];
+  return {
+    radius: pick(PLACE_POINT_RADIUS, QUIET_POINT_RADIUS),
+    haloRadius: pick(
+      pinHaloRadius(PLACE_POINT_RADIUS),
+      pinHaloRadius(QUIET_POINT_RADIUS),
+    ),
+    opacity: focus === null ? dim : ["*", dim, pick(1, QUIET_POINT_OPACITY)],
+    /** Higher draws above. */
+    sortKey: pick(1, 0),
+    label: pick(["get", "name"], ""),
+  };
+}
 
 export const PLACE_POINTS_COPY = {
   empty: t`No points yet.`,

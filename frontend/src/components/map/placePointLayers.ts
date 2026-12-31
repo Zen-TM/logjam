@@ -3,12 +3,11 @@
 import {
   MAP_INK,
   MAP_LABEL_SIZE,
-  PLACE_POINT_RADIUS,
   PLACE_POINTS_MIN_ZOOM,
+  pointStyle,
   PLACE_TYPE_COLORS,
   PIN_CASING_WIDTH,
   PIN_HALO_COLOR,
-  pinHaloRadius,
   type PlacePoint,
 } from "@logjam/shared";
 import type * as maplibregl from "maplibre-gl";
@@ -61,12 +60,45 @@ export function placePointFeatures(
   };
 }
 
-const opacity: maplibregl.ExpressionSpecification = [
+const muted: maplibregl.ExpressionSpecification = [
   "case",
   ["boolean", ["get", "muted"], false],
   0.4,
   1,
 ];
+
+type Value = maplibregl.ExpressionSpecification;
+
+/** Stands `focus`'s points out from the rest (`focusedPoints`), or with null
+ *  draws every point alike. */
+export function focusPlacePoints(
+  map: maplibregl.Map,
+  focus: string | null,
+): void {
+  const style = pointStyle(focus, muted);
+  const opacity = style.opacity as Value;
+  map.setPaintProperty(
+    PLACE_POINT_HALO_LAYER,
+    "circle-radius",
+    style.haloRadius as Value,
+  );
+  map.setPaintProperty(PLACE_POINT_HALO_LAYER, "circle-opacity", opacity);
+  map.setPaintProperty(
+    PLACE_POINT_DOT_LAYER,
+    "circle-radius",
+    style.radius as Value,
+  );
+  map.setPaintProperty(PLACE_POINT_DOT_LAYER, "circle-opacity", opacity);
+  map.setPaintProperty(PLACE_POINT_DOT_LAYER, "circle-stroke-opacity", opacity);
+  map.setPaintProperty(PLACE_POINT_LABEL_LAYER, "text-opacity", opacity);
+  map.setLayoutProperty(
+    PLACE_POINT_LABEL_LAYER,
+    "text-field",
+    style.label as Value,
+  );
+  for (const id of [PLACE_POINT_HALO_LAYER, PLACE_POINT_DOT_LAYER])
+    map.setLayoutProperty(id, "circle-sort-key", style.sortKey as Value);
+}
 
 /** Adds the source, dots and press targets: call before the first pin layer. */
 export function addPlacePointDots(map: maplibregl.Map): void {
@@ -84,13 +116,15 @@ export function addPlacePointDots(map: maplibregl.Map): void {
     type: "circle",
     paint: { "circle-radius": PLACE_HIT_RADIUS, "circle-opacity": 0 },
   });
+  const style = pointStyle(null, muted);
+  const opacity = style.opacity as Value;
   // The pins' white halo, so a dot reads on satellite (shared/DESIGN.md §15).
   map.addLayer({
     ...from,
     id: PLACE_POINT_HALO_LAYER,
     type: "circle",
     paint: {
-      "circle-radius": pinHaloRadius(PLACE_POINT_RADIUS),
+      "circle-radius": style.haloRadius as number,
       "circle-color": PIN_HALO_COLOR,
       "circle-opacity": opacity,
     },
@@ -100,7 +134,7 @@ export function addPlacePointDots(map: maplibregl.Map): void {
     id: PLACE_POINT_DOT_LAYER,
     type: "circle",
     paint: {
-      "circle-radius": PLACE_POINT_RADIUS,
+      "circle-radius": style.radius as number,
       "circle-color": ["get", "color"],
       "circle-stroke-color": MAP_INK.casing,
       "circle-stroke-width": PIN_CASING_WIDTH,
@@ -129,7 +163,7 @@ export function addPlacePointLabels(map: maplibregl.Map): void {
       "text-color": MAP_INK.label,
       "text-halo-color": MAP_INK.casing,
       "text-halo-width": 1.5,
-      "text-opacity": opacity,
+      "text-opacity": muted,
     },
   });
 }

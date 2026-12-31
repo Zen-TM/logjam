@@ -5,7 +5,7 @@ import type { MediaItem, TripPlanPageView } from "@logjam/shared";
  *  plan (whose bounds App holds, with the plan drawn), and the view its page
  *  was on, which Back returns to. */
 export type ShowOnMapTarget =
-  | { kind: "place"; latitude: number; longitude: number }
+  | { kind: "place"; id: string; latitude: number; longitude: number }
   | { kind: "bounds"; bounds: [number, number, number, number] }
   | { kind: "plan"; view: TripPlanPageView };
 

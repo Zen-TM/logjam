@@ -11,7 +11,14 @@
 // answer to its own question and the user asked for this place by name. It
 // stays here — never on a list row (shared/DESIGN.md §13). Sharing is owner-only and
 // username-only; recipients never see this section at all.
-import { Fragment, useCallback, useState, type ReactNode } from "react";
+import { setFocusedPlace } from "./focusedPlace";
+import {
+  Fragment,
+  useCallback,
+  useState,
+  type ReactNode,
+  useEffect,
+} from "react";
 import {
   Linking,
   Platform,
@@ -171,6 +178,9 @@ export function PlaceDetailScreen({
   const theme = useTheme();
   const styles = useStyles();
 
+  // Opening a place's page puts it in focus on the map. On mount, not on each
+  // return to its tab, which picks nothing.
+  useEffect(() => setFocusedPlace(placeId), [placeId]);
   const query = useMirrorPlace(placeId);
   const media = useMirrorMedia("place", placeId);
   const trips = useMirrorTrips();
