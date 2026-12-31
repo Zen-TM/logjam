@@ -6,6 +6,7 @@ import {
   wrapTileX,
   type Region,
   NSW_REGION,
+  SIM_WORLD,
   RASTER_TEMPLATE_DEFAULTS,
   SIM_NZ,
   SIM_REGIONS,
@@ -16,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import {
   planTerrainBlocks,
   printGeometry,
+  publicTileAddress,
   rasterBaseTiles,
   statewideReads,
   vectorBasemap,
@@ -85,6 +87,31 @@ describe("statewideReads", () => {
     // The map is a few tiles across at z15, with the halo row each side.
     expect(reads.length).toBeGreaterThan(20);
     expect(reads.every((r) => r.z === 15)).toBe(true);
+  });
+
+  // Mutation: push a template layer's reads into the plan, and a save tries to
+  // open `undefined` as an archive.
+  it("plans nothing ahead for heights read from public tiles", () => {
+    const ocean = input({ overlays: ["hillshade"] }, [], { lat: 0, lon: 20 });
+    const terrain = sheetTerrain(ocean.config.extent, [], SIM_WORLD);
+    expect(terrain.heights?.urlTemplate).toBeTruthy();
+    expect(statewideReads(ocean, terrain)).toEqual([]);
+    // The premise: from an archive, the same print does plan them.
+    const archived = {
+      ...terrain,
+      heights: { ...terrain.heights!, archivePath: "master/dem/w.pmtiles" },
+    };
+    expect(paths(statewideReads(ocean, archived))).toEqual([
+      "master/dem/w.pmtiles",
+    ]);
+  });
+
+  // Mutation: drop `wrapTileX`, and a sheet across the date line asks for a
+  // column the tile set does not have.
+  it("fills a public tile's address, wrapping past the date line", () => {
+    expect(publicTileAddress("t/{z}/{x}/{y}.png", { z: 2, x: 5, y: 1 })).toBe(
+      "t/2/1/1.png",
+    );
   });
 
   // Mutation: read the layer list from the wrong flag, and a print with no

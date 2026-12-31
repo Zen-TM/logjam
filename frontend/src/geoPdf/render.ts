@@ -57,6 +57,7 @@ import {
   hostedBasemap,
   isVectorBase,
   planTerrainBlocks,
+  publicTileAddress,
   printGeometry,
   rasterBaseTiles,
   vectorBasemap,
@@ -643,13 +644,7 @@ async function renderInner(
             key,
             // A public tile set's address is a template, not an archive's.
             src[0].includes("{z}")
-              ? fetcher.http(
-                  src[0]
-                    .replace("{z}", `${r.z}`)
-                    .replace("{x}", `${wrapTileX(r.x, r.z)}`)
-                    .replace("{y}", `${r.y}`),
-                  priority,
-                )
+              ? fetcher.http(publicTileAddress(src[0], r), priority)
               : fetcher.archive(src[1], src[0], r.z, r.x, r.y, priority),
           ).then((b) => {
             entry.bytes = b;
@@ -911,6 +906,7 @@ async function renderInner(
         areas,
         sheet.credit,
         sheet.worldCredit,
+        sheet.slopeFilled,
       ),
       wantVegetation ? ["vegetation"] : [],
       landReads.length > 0 ? (landArchive?.credit ?? null) : null,
@@ -1303,6 +1299,7 @@ async function renderInner(
               drawnAreas,
               sheet.credit,
               sheet.worldCredit,
+              sheet.slopeFilled,
             ),
             renderedOverlays,
             land.length > 0 ? (landArchive?.credit ?? null) : null,

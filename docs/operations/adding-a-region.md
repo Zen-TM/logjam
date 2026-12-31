@@ -286,9 +286,9 @@ public Terrarium tiles. It has two optional parts:
   that declaration, and `SIM_WORLD` uses it: set `EMPTY_WORLD`'s `terrain` to it
   and `dem` to `[TERRARIUM_TERRAIN.heights]`. Both are the public Terrarium
   tiles, read straight from AWS, so there is no archive to build or host, and
-  there is no slope. The privacy policy's "Terrain and elevation" paragraph
-  must change in the same PR (section 9); `shared/src/terrarium.test.ts` fails
-  with the sentence it needs until it does. `dataSources` takes the world's
+  there is no slope. The privacy policy's "Terrain and elevation" and "GeoPDFs"
+  items must change in the same PR (section 9); `shared/src/terrarium.test.ts`
+  fails with the sentence each needs until they do. `dataSources` takes the world's
   height licence from `dem`, and `regions.test.ts` ("cuts each region's terrain
   from one of its own height sources") fails without it.
 - **A margin in every region's heights.** The world's heights fill each

@@ -73,7 +73,7 @@ export type TerrainArchive = {
    * True where the archive holds the world's heights past the region's own
    * data, written there by `topo/margin_fill.py` (ADR 0055). Declared, not
    * inferred from the world: `regions.test.ts` ("declares a region's heights
-   * and slope filled exactly where its world declares heights") fails when the
+   * and slope filled exactly where its world declares that layer") fails when the
    * world gains heights (or slope, for a slope archive) and this is not set, and `margin_fill.py` writes an
    * archive only where it is.
    */
@@ -759,7 +759,7 @@ export const WORLD: Region = simRegionsOn() ? SIM_WORLD : EMPTY_WORLD;
  * Prod's world and the simulated one, whatever the switch says: the pair
  * topo/regions.json is written from (topoRegions.ts), and the worlds a region
  * is held against by `regions.test.ts` ("declares a region's heights and
- * slope filled exactly where its world declares heights"). `WORLD` is the one
+ * slope filled exactly where its world declares that layer"). `WORLD` is the one
  * the switch picks.
  */
 export const WORLDS_WITH_SIMULATED: readonly [prod: Region, simulated: Region] =

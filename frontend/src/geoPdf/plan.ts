@@ -11,6 +11,7 @@ import {
   geoPdfMaxNativeZoom,
   NSW_STYLE,
   TARGET_DPI,
+  wrapTileX,
   type SharpenedOverlay,
   type TerrainArchive,
   type TileLayer,
@@ -230,6 +231,14 @@ export type StatewideRead = {
   x: number;
   y: number;
 };
+
+/** The address of one tile of a public set's `{z}/{x}/{y}` template; a column past the date line wraps. */
+export function publicTileAddress(template: string, r: TileCoord): string {
+  return template
+    .replace("{z}", `${r.z}`)
+    .replace("{x}", `${wrapTileX(r.x, r.z)}`)
+    .replace("{y}", `${r.y}`);
+}
 
 /**
  * Every statewide tile a render of this config reads, each once: the vector

@@ -2212,25 +2212,64 @@ describe("puts the world tier round a region", () => {
   // id (`terrarium-hillshade`) and not the heights', and a saved area outside
   // every region has no shading offline.
   it("shades a saved area outside every region from its Terrarium tiles", () => {
-    const [source] = ok(
+    const sources = ok(
       resolveMapSource(
         { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
         ctx({
           world: SIM_WORLD,
           connectivity: "offline",
-          artifacts: [
+          // As a phone holds them: MBTiles pyramids, filed as plain rasters.
+          artifacts: ["a", "b"].map((id, i) =>
             artifact({
+              id,
               kind: "dem-region",
               logicalKey: "terrarium",
-              sourceType: "raster-dem",
+              format: "mbtiles",
+              sourceType: "raster",
+              path: `/maps/${id}.mbtiles`,
+              bbox: [20 + i, 10, 21 + i, 11],
               minzoom: 8,
               maxzoom: 13,
             }),
-          ],
+          ),
         }),
       ),
     );
-    expect(source).toMatchObject({ origin: "local", sourceType: "raster-dem" });
+    // One per save, each its own file: not routed, not read as an archive.
+    for (const s of sources) {
+      expect(s).toMatchObject({
+        origin: "local",
+        sourceType: "raster-dem",
+        tiles: [expect.stringMatching(/^mbtiles:\/\//)],
+      });
+      expect(s.tileJson).toBeUndefined();
+    }
+    expect(sources.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // Mutation: hand `sourceOf` `s.url!` in `routeTerrain`, and a region read by
+  // a template serialises `"tiles":[null]` into its routed sources.
+  it("routes a region whose hillshade is read by a template", () => {
+    const template = "https://tiles.invalid/{z}/{x}/{y}.png";
+    const region: Region = {
+      ...SIM_NZ,
+      terrain: {
+        ...SIM_NZ.terrain,
+        hillshade: {
+          ...SIM_NZ.terrain.hillshade!,
+          archivePath: null,
+          urlTemplate: template,
+        },
+      },
+    };
+    const routed = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region },
+        ctx({ world: WORLD_WITH_SLOPE }),
+      ),
+    ).flatMap((s) => (s.tileJson ? [s.tileJson.tiles[0]] : []));
+    expect(routed).toContain(template);
+    expect(routed.every((tiles) => typeof tiles === "string")).toBe(true);
   });
 
   // Mutation: drop `region.id !== world.id` from `under`, and the world's

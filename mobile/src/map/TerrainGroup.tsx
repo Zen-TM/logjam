@@ -28,6 +28,7 @@ import {
   type Region,
   type TerrainLayerKey,
   type TerrainSwitchKey,
+  WORLD,
 } from "@logjam/shared";
 
 import {
@@ -48,7 +49,7 @@ import {
   type ResolveContext,
   type Viewport,
 } from "./sourceResolver";
-import { hillshadeShading } from "./terrainRoutes";
+import { hillshadeFadeFrom, hillshadeShading } from "./terrainRoutes";
 import { writeTileJsons } from "./tileJsonFile";
 import { TopoVectorOverlay, topoVectorLayerIds } from "./TopoVectorOverlay";
 
@@ -90,16 +91,6 @@ export function useTerrainGroup({
   const connectivity = ctx.connectivity;
   const landArchive = layerIn(terrainRegion, "land");
   const fireArchive = layerIn(terrainRegion, "fire");
-  const hillshadeMinZoom = layerIn(terrainRegion, "hillshade")?.minzoom ?? 0;
-  // Lit from the map, not the default viewport: MapLibre Native uploads a
-  // viewport light once (hillshade_layer_tweaker.cpp), so the shading would
-  // depend on the bearing the layer mounted at. One paint for every source.
-  // Guard: `terrainRoutes.test.ts` ("hillshadeShading": "is the one fade from
-  // the region's first zoom, for every hillshade source").
-  const hillshadePaint = {
-    "hillshade-illumination-anchor": "map",
-    "hillshade-exaggeration": hillshadeShading(hillshadeMinZoom),
-  } as const;
   const coverageArchive = layerIn(terrainRegion, "coverage");
   // Online, each of these three is drawn from a saved clip that holds the view,
   // else from the CDN (`savedTerrainOver`).
@@ -125,6 +116,21 @@ export function useTerrainGroup({
     viewportBbox,
     savedFirst,
   );
+  // The world is drawn round a region only online, and not under a save.
+  const hillshadeMinZoom = hillshadeFadeFrom(
+    terrainRegion,
+    ctx.world ?? WORLD,
+    connectivity === "online" && hillshadeClip === null,
+  );
+  // Lit from the map, not the default viewport: MapLibre Native uploads a
+  // viewport light once (hillshade_layer_tweaker.cpp), so the shading would
+  // depend on the bearing the layer mounted at. One paint for every source.
+  // Guard: `terrainRoutes.test.ts` ("hillshadeShading": "is the one fade from
+  // the region's first zoom, for every hillshade source").
+  const hillshadePaint = {
+    "hillshade-illumination-anchor": "map",
+    "hillshade-exaggeration": hillshadeShading(hillshadeMinZoom),
+  } as const;
   const contoursResolved = useMemo(
     () =>
       drawsNswContours(basemapId, terrainLayers.contours)

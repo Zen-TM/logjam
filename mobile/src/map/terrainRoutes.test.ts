@@ -7,6 +7,7 @@ import {
   hillshadeExaggeration,
   layerIn,
   NSW_REGION,
+  SIM_WORLD,
   TERRAIN_ROUTED_FROM,
   terrainTileArchive,
   type SharpenedArea,
@@ -14,6 +15,7 @@ import {
 } from "@logjam/shared";
 
 import {
+  hillshadeFadeFrom,
   hillshadeShading,
   terrainRoutes,
   tilesMeeting,
@@ -240,6 +242,22 @@ describe("tilesMeeting and tilesOutside", () => {
   it("covers the whole zoom with no hole", () => {
     expect(tilesOutside(9, [])).toEqual([[0, 0, 511, 511]]);
     expect(tilesMeeting(9, [])).toEqual([]);
+  });
+});
+
+describe("hillshadeFadeFrom", () => {
+  // Mutation: return the region's `minzoom` alone, and the world's hillshade
+  // below z8, drawn round a region, has an exaggeration of 0: invisible.
+  it("starts the fade at the world's first zoom where the world is drawn round a region", () => {
+    expect(hillshadeFadeFrom(NSW_REGION, SIM_WORLD, true)).toBe(0);
+    // Offline or from a save the world is not drawn: the region's own fade.
+    expect(hillshadeFadeFrom(NSW_REGION, SIM_WORLD, false)).toBe(8);
+    // Prod's world declares none.
+    expect(
+      hillshadeFadeFrom(NSW_REGION, { ...SIM_WORLD, terrain: {} }, true),
+    ).toBe(8);
+    const screen = readFileSync(join(__dirname, "TerrainGroup.tsx"), "utf8");
+    expect(screen).toContain("hillshadeMinZoom = hillshadeFadeFrom(");
   });
 });
 

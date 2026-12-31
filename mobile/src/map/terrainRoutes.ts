@@ -22,16 +22,35 @@ import {
   claimAt,
   claimMeets,
   hillshadeExaggeration,
+  layerIn,
   lonLatToTile,
   terrainTileArchive,
+  type Region,
   type RoutedTerrain,
   type TerrainArchiveLayer,
   type TileRange,
 } from "@logjam/shared";
 
 /**
+ * The zoom the group's one hillshade fade starts at: the region's first, or the
+ * world's where the world tier is drawn round the region, or its bands below the
+ * region's first zoom would draw at an exaggeration of 0. Guard:
+ * `terrainRoutes.test.ts` ("hillshadeFadeFrom").
+ */
+export function hillshadeFadeFrom(
+  region: Region | null,
+  world: Region,
+  worldDrawn: boolean,
+): number {
+  const zooms = [region, worldDrawn ? world : null].flatMap(
+    (r) => layerIn(r, "hillshade")?.minzoom ?? [],
+  );
+  return zooms.length > 0 ? Math.min(...zooms) : 0;
+}
+
+/**
  * The hillshade's intensity for every source of the group: faded in once from
- * the region's first zoom, not from the zoom a source's own tiles start at, or
+ * `hillshadeFadeFrom`, not from the zoom a source's own tiles start at, or
  * each band of the world tier (visible for one zoom) would fade 0 to 0.5 and
  * reset at every zoom. Guard: `terrainRoutes.test.ts` ("hillshadeShading": "is
  * the one fade from the region's first zoom, for every hillshade source").

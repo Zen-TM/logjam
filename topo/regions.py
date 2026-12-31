@@ -78,14 +78,16 @@ def world() -> dict:
     return _load("worlds")[-1]
 
 
-def world_fill_credit(region: dict, world_region=None) -> "str | None":
-    """The credit of the world's heights where `region`'s heights archive holds
-    them past its own data: set where the region declares its archive filled
+def world_fill_credit(
+    region: dict, world_region=None, layer: str = "heights"
+) -> "str | None":
+    """The credit of the world's heights where `region`'s `layer` archive
+    ("heights" or "slope") holds them past its own data: set where the region declares its archive filled
     (`margin`) and the world declares heights, else None. `worldFillCredit` in
     shared/src/regions.ts is the same rule (tests/test_regions.py
     `TestWorldFillCredit`)."""
     theirs = (world_region or world())["terrain"].get("heights")
-    mine = region["terrain"].get("heights")
+    mine = region["terrain"].get(layer)
     if not theirs or not mine or not mine.get("margin"):
         return None
     return theirs["credit"]

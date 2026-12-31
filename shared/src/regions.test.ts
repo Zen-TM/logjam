@@ -693,14 +693,14 @@ describe("the simulated regions", () => {
     let checked = 0;
     for (const sim of [...SIM_REGIONS, SIM_WORLD])
       for (const archive of terrainArchives(sim)) {
-        checked++;
         // A public tile set has no path to keep apart.
         if (archive.archivePath === null) continue;
+        checked++;
         expect(archive.archivePath).toContain(
           sim === SIM_WORLD ? "simworld" : sim.id,
         );
       }
-    expect(checked).toBeGreaterThanOrEqual(15);
+    expect(checked).toBeGreaterThanOrEqual(13);
   });
 
   // Mutation: duplicate a `source` or `name` in a simulated region's land

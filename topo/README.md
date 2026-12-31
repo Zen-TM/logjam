@@ -462,8 +462,9 @@ slope and contour builds after it, for the simulated regions.
 ## Filling a region's margin with the world's heights
 
 Where the world declares heights (`terrain.heights` of `WORLD` in
-`shared/src/regions.ts`), a region's heights and slope archives hold the world's
-heights past the region's own data, out to whole tiles of the world's deepest
+`shared/src/regions.ts`), a region's heights archive (and its slope archive,
+where the world declares slope) holds the world's heights past the region's own
+data, out to whole tiles of the world's deepest
 zoom along the region's borders, so a map that draws the world under a region
 has no blank ground where the data ends. `margin_fill.py` writes them from the
 archives as built. Why, and what stays the region's: [ADR 0055](../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
@@ -546,9 +547,9 @@ after `run`: the worker takes the switch from its own environment only, and
 refuses it where it sees a prod runtime. A worker the dev stack starts does not
 get the switch, so a job over simulated ground made through the stack is refused.
 
-A simulated region's archives are filled past their own data with the world's
-heights ([margin fill](#filling-a-regions-margin-with-the-worlds-heights)); the
-area's heights and slope may be the world's there, but its contours are not drawn
+A simulated region's heights archive is filled past its own data with the
+world's heights ([margin fill](#filling-a-regions-margin-with-the-worlds-heights));
+the area's heights may be the world's there, but its contours are not drawn
 over ground the region has no data for. Name the heights as they were built with
 `--contour-heights` (`out/work/simutah-raw/simutah-heights.pmtiles` in the
 simulated build); the worker reads them from `as-built/` in the topo bucket

@@ -14,9 +14,16 @@ export function upperBoundTerrainLines(
   areas: readonly SharpenedArea[],
   credit: string | null,
   worldCredit: string | null = null,
+  slopeFilled = false,
 ): string[] {
   const upperAreas = new Map(
     areas.map((a) => [a, new Set(requested)] as const),
   );
-  return terrainCreditLines(requested, upperAreas, credit, worldCredit);
+  return terrainCreditLines(
+    requested,
+    upperAreas,
+    credit,
+    worldCredit,
+    slopeFilled,
+  );
 }

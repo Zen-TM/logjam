@@ -68,11 +68,14 @@ the mask under one of them and it renders half the screen.
 **Every region download also saves the DEM, and that is not optional.** The plan
 in `shared/src/mapRegionEstimate.ts` appends a `terrarium` source
 (`DEM_SOURCE_ID`; updated 2026-11-16: where the world declares an archive, see
-the update of that date below) to every run: one flat level at `TERRARIUM.sampleZoom`, priced
+the update of that date below) to every run: one flat level at `TERRARIUM.sampleZoom` (updated 2026-12-31: more levels outside the regions where the
+world shades from these tiles, see the update of that date below), priced
 into the same size estimate, tile cap and free-space check as the basemaps, and
-enqueued as an ordinary `tile-pyramid` job whose `zMin === zMax`. It lands as a
+enqueued as an ordinary `tile-pyramid` job whose `zMin === zMax` (updated
+2026-12-31). It lands as a
 `dem-region` artifact — same group id as the run, so Saved shows it inside the
-area's card and deleting the area takes it — which the resolver never draws.
+area's card and deleting the area takes it — which the resolver never draws
+(updated 2026-12-31: it shades the hillshade where the world declares one).
 Without it, elevation profiles, point heights and route gain/loss die the moment
 the phone loses signal, which is the trip the download exists for. The reader is
 `offline/demLookup.ts` (MBTiles → `demPng.ts` → the shared pixel maths), wired
@@ -98,7 +101,8 @@ the API path never could.
   worldwide DEM is saved as a clip, not a tile pyramid.** `planRegionForBasemaps`
   adds the world entry's clips (`WORLD.terrain`, `shared/src/regions.ts`) after
   the regions' for every area, and leaves out the `terrarium` pyramid job when
-  the world declares `terrain.heights`; `DEM_SOURCE_ID` is then that archive's
+  the world declares `terrain.heights` (updated 2026-12-31: heights with an
+  archive of its own); `DEM_SOURCE_ID` is then that archive's
   id, so the card's missing-elevation line reads its clip. Prod declares none,
   so it still saves the Terrarium tiles. The DEM is still saved with every
   area. Guard: `shared/src/mapRegionEstimate.test.ts` ("clips the world's
@@ -156,6 +160,19 @@ the API path never could.
   `layerOrder.test.ts` ("keeps every clip over the remote when the signal
   returns"), `coveredByOfflineMaps.test.ts` ("savedClipOver",
   "savedTerrainOver"). Everything else above stands.
+- **Update 2026-12-31: where the world shades its hillshade from the public
+  Terrarium tiles, an area not inside one region keeps them from the shallow
+  zooms.** That world has no archive to clip
+  ([0051](0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md),
+  [0054](0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md)),
+  so the one `terrarium` pyramid serves height readings and the offline
+  hillshade, from z8 to `TERRARIUM.sampleZoom`, priced like any other. Inside
+  one region, and while the world declares nothing (prod), it is the one level
+  as above. The DEM is still saved with every area, which holds this decision
+  up. Guards: `shared/src/mapRegionEstimate.test.ts` ("saves the Terrarium
+  tiles from the shallow zooms outside a region"),
+  `mobile/src/map/sourceResolver.test.ts` ("shades a saved area outside every
+  region from its Terrarium tiles"). Everything else above stands.
 
 **Size estimates are measured, not guessed.** Each downloadable provider map's entry
 (updated 2026-12-24) in

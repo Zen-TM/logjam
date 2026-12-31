@@ -489,6 +489,10 @@ describe("terrainCreditLines", () => {
         HEIGHTS_CREDIT,
         WORLD_CREDIT,
       );
+    // A region whose slope is not filled holds none of the world's in it.
+    expect(heights(["slope"])).toEqual([
+      HEIGHTS_CREDIT.replace(/^Elevation/, "Slope"),
+    ]);
     expect(heights(["hillshade", "contours"])).toEqual([
       HEIGHTS_CREDIT.replace(/^Elevation/, "Contours and hillshade"),
       "Hillshade: made-up world heights.",
@@ -504,6 +508,7 @@ describe("terrainCreditLines", () => {
         new Map([[area(16), new Set(["slope"] as const)]]),
         HEIGHTS_CREDIT,
         WORLD_CREDIT,
+        true,
       ),
     ).toContain("Slope: made-up world heights.");
     // No world credit (prod's): the lines are what they were.

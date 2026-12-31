@@ -41,6 +41,8 @@ export type SheetTerrain = {
    * for the layers shaded from those archives.
    */
   worldCredit: string | null;
+  /** Whether the region's slope archive is declared filled, so `worldCredit` names the slope too. */
+  slopeFilled: boolean;
 };
 
 /**
@@ -70,5 +72,6 @@ export function sheetTerrain(
     vector: vectorIn(region),
     credit: layerIn(region, "heights")?.credit ?? null,
     worldCredit: worldFillCredit(region, world)?.credit ?? null,
+    slopeFilled: worldFillCredit(region, world, "slope") !== null,
   };
 }
