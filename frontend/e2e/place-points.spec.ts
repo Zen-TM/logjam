@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { PLACE_POINTS_MIN_ZOOM } from "@logjam/shared";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
-import { loadedMap, mapSettled } from "./__fixtures__/mapPress";
+import { bring, loadedMap, mapSettled } from "./__fixtures__/mapPress";
 
 // A place's points: added, edited and reordered on its page, and drawn on the
 // map from PLACE_POINTS_MIN_ZOOM. The writing case uses the seed's place with
@@ -162,6 +162,8 @@ test("points show from the zoom only, open place or not, and open it", async ({
   await expect(
     aside.locator("[data-point-id]").filter({ hasText: "Abseil 1" }),
   ).toHaveAttribute("data-selected", "true");
+  // The press on a point put its place in focus.
+  await expect.poll(() => ringed(page)).not.toBe("");
 
   // The place is open now, and that changes nothing.
   await look(page, PLACE_POINTS_MIN_ZOOM - 2);
@@ -221,3 +223,66 @@ test("a place a friend shared lists its points read only", async ({ page }) => {
     aside.getByRole("button", { name: "Options for Made-up shared point" }),
   ).toHaveCount(0);
 });
+
+/** The id the focused pin's ring is filtered to, "" with nothing in focus. */
+const ringed = (page: Page) =>
+  page.evaluate(
+    () =>
+      (
+        (window as unknown as { __map: MapLibreMap }).__map.getFilter(
+          "place-focus-line",
+        ) as unknown as [string, unknown, string]
+      )[2],
+  );
+
+/** The names the points' labels are drawing. */
+const pointNames = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __map: MapLibreMap }).__map.queryRenderedFeatures(
+        { layers: ["place-points-labels"] },
+      ).length,
+  );
+
+// Mutation: clear the focus as its panel closes, keep it through a press on
+// empty map, or leave a press on a pin out of it.
+for (const [device, viewport] of [
+  ["desktop", { width: 1440, height: 900 }],
+  ["phone", { width: 390, height: 844 }],
+] as const)
+  test(`a pressed pin stays in focus until empty map is pressed, ${device}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await loadedMap(page);
+    await expect.poll(() => ringed(page)).toBe("");
+    const at = await bring(
+      page,
+      ["place-circles"],
+      SEED_NAMES.grandCanyon,
+      viewport.height / 3,
+    );
+    await page.mouse.click(at.x, at.y);
+    await expect.poll(() => ringed(page)).not.toBe("");
+    const focused = await ringed(page);
+
+    // A phone's sheet, a desktop's page: closing either keeps the focus.
+    await page.getByRole("button", { name: "Close" }).first().click();
+    await expect.poll(() => ringed(page)).toBe(focused);
+    await look(page, PLACE_POINTS_MIN_ZOOM + 1);
+    await expect.poll(() => ringed(page)).toBe(focused);
+    await expect.poll(() => pointNames(page)).toBeGreaterThan(0);
+
+    // Empty map: well clear of every pin, point, line and control.
+    await look(page, PLACE_POINTS_MIN_ZOOM + 3);
+    const empty = [viewport.width * 0.6, viewport.height * 0.25] as const;
+    // A press that is a tool's leaves the focus alone.
+    await page.getByRole("button", { name: "Tools", exact: true }).click();
+    await page.getByRole("button", { name: "Measure distance" }).click();
+    await page.mouse.click(...empty);
+    await expect.poll(() => ringed(page)).toBe(focused);
+    await page.getByRole("button", { name: "Close" }).first().click();
+    await page.mouse.click(...empty);
+    await expect.poll(() => ringed(page)).toBe("");
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });

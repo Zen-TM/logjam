@@ -115,6 +115,7 @@ import {
   ADD_WAY,
   MAX_ROUTES_PER_PLACE,
   WayRefusedError,
+  focusedPoints,
 } from "@logjam/shared";
 import {
   isPlanPin,
@@ -335,6 +336,11 @@ import { BASEMAP_THUMB_CREDIT } from "./BasemapThumb";
 import { TripRoutesLayer, type TripRoutesStatus } from "./TripRoutesLayer";
 import { PlacePointsLayer } from "./PlacePointsLayer";
 import { toPointFeatures } from "./placeFeatures";
+import {
+  readFocusedPlace,
+  setFocusedPlace,
+  useFocusedPlace,
+} from "../places/focusedPlace";
 import { MapLayersSheetHost, type LayerToggleEntry } from "./MapLayersSheet";
 import { createLayersOpen } from "./layersOpen";
 import { MapHoldSheet, type MapHoldRun } from "./MapHoldSheet";
@@ -925,6 +931,8 @@ export function MapScreen({
   // makes a repeat request for the same asset refocus instead of no-op.
   // Coordinates stay in navigation params + component state — never logged.
   focus?: {
+    /** The place this shows, which it puts in focus. */
+    placeId?: string;
     bbox: [number, number, number, number];
     nonce: number;
     /**
@@ -2070,6 +2078,8 @@ export function MapScreen({
       showPlacePoints,
     ],
   );
+  const focusedPlaceId = useFocusedPlace();
+  const pointFocus = focusedPoints(focusedPlaceId, placePoints);
   // The places the layer draws from, a plan's own among them, each once.
   const placePointCount = Object.values(
     Object.fromEntries(
@@ -2570,6 +2580,9 @@ export function MapScreen({
     [askTerrainAt],
   );
 
+  /** The focus as the first of two taps landed, for a double tap to give back. */
+  const focusBeforeTap = useRef<string | null>(null);
+
   const handleMapPress = useCallback(
     (event: NativeSyntheticEvent<PressEvent>) => {
       if (ignoreMapPress.current) return;
@@ -2603,6 +2616,8 @@ export function MapScreen({
         return;
       }
       setTappedFix(null);
+      // A press on empty map ends a place's focus.
+      setFocusedPlace(null);
       // A tap is not a pan, so it does not stop follow mode — looking at a
       // spot on the map or opening the point panel should not drop follow mode.
       askAbout({ latitude: lat, longitude: lon }, [lon, lat]);
@@ -2669,6 +2684,7 @@ export function MapScreen({
       // a stale copy.
       const id = pressedPinId(planOnMap, event.nativeEvent.features);
       if (!id) return;
+      setFocusedPlace(id);
       if (isPlanPin(planOnMap, id)) setPlanPlaceId(id);
       else setOptionsPlaceId(id);
     },
@@ -2692,6 +2708,7 @@ export function MapScreen({
           return;
         }
         if (typeof placeId !== "string") return;
+        setFocusedPlace(placeId);
         setTappedPoint(null);
         setGaugeId(null);
         setOptionsRouteId(null);
@@ -2905,10 +2922,12 @@ export function MapScreen({
         !latestFix.current
       ) {
         lastTap.current = tap;
+        focusBeforeTap.current = readFocusedPlace();
         return;
       }
       if (!isDoubleTap(lastTap.current, tap)) {
         lastTap.current = tap;
+        focusBeforeTap.current = readFocusedPlace();
         return;
       }
       // A third tap must start a fresh pair, not extend this one.
@@ -2921,6 +2940,7 @@ export function MapScreen({
       // its own animation, which is what the user reads as "no, the other
       // thing".
       setTappedPoint(null);
+      setFocusedPlace(focusBeforeTap.current);
       swallowNextPress.current = true;
       // One level, about the followed position — ramped rather than a single
       // animated stop (see `startZoomRamp`), which is what keeps the marker
@@ -3406,6 +3426,8 @@ export function MapScreen({
     if (!focus) return;
     if (handledFocusNonce.current === focus.nonce) return;
     handledFocusNonce.current = focus.nonce;
+    // "Show on map" of a place is a pick of it.
+    if (focus.placeId) setFocusedPlace(focus.placeId);
     // Basemap first, camera second: they commit in the same render either way,
     // and the ordering says which one is the correction.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a navigation param consumed once by nonce; the same pass writes the DB and flies the camera, which need the committed map
@@ -5038,6 +5060,7 @@ export function MapScreen({
         key: `place:${place.id}`,
         icon: "place" as const,
         hue: OWNED_PLACE_COLOR,
+        placeId: place.id,
         title: place.name,
         kindLabel: t`Place`,
         alternates: place.altNames,
@@ -5048,6 +5071,7 @@ export function MapScreen({
         key: `place:${place.id}`,
         icon: "friends" as const,
         hue: SHARED_PLACE_COLOR,
+        placeId: place.id,
         title: place.name,
         kindLabel: t`Shared place`,
         alternates: place.altNames,
@@ -5807,9 +5831,14 @@ export function MapScreen({
         <PlacePinsLayer
           ownedFc={pinsOwned}
           sharedFc={pinsShared}
+          focus={focusedPlaceId}
           onPress={handlePlacePress}
         />
-        <PlacePointsLayer points={placePoints} onPress={handlePointPress} />
+        <PlacePointsLayer
+          points={placePoints}
+          focus={pointFocus}
+          onPress={handlePointPress}
+        />
 
         {/* The route being drawn — solid. */}
         {drawingRoute ? (
@@ -5988,6 +6017,7 @@ export function MapScreen({
           onSearchPin={setSearchPin}
           view={viewportBbox}
           onSelectSaved={(item) => {
+            if (item.placeId) setFocusedPlace(item.placeId);
             if (item.gaugeId) {
               setShowGauges(true);
               setTappedPoint(null);

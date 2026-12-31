@@ -234,8 +234,14 @@ describe("the shade of unsaved ground", () => {
 // end `sharedPinBeforeIds` anywhere but the owned halo, and after a switch the
 // place points and routes draw over the user's own pins and take their taps.
 describe("shared pins stay under owned pins", () => {
+  // The focused pin's ring is in the chain: over the floor the points and lines
+  // anchor to, under the pins, each line over its casing.
   const shared = [
     "shared-place-halo",
+    "owned-focus-edge",
+    "owned-focus-line",
+    "shared-focus-edge",
+    "shared-focus-line",
     "shared-place-circles",
     "shared-place-badges",
     "shared-place-labels",
@@ -277,7 +283,8 @@ describe("shared pins stay under owned pins", () => {
 
   it("is what PlacePinsLayer mounts them with", () => {
     const src = readFileSync(join(SRC, "map/PlacePinsLayer.tsx"), "utf8");
-    expect(src.match(/beforeId=\{sharedBefore\[/g)).toHaveLength(shared.length);
+    // The four pin layers, and the one that mounts each of the ring's four.
+    expect(src.match(/beforeId=\{sharedBefore\[/g)).toHaveLength(5);
   });
 });
 

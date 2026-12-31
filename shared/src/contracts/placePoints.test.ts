@@ -7,7 +7,13 @@ import {
   placePointVerbs,
   withoutPoints,
   withPoint,
+  FOCUS_RING,
+  focusedPoints,
+  focusRingRadius,
+  PLACE_POINT_RADIUS,
+  pointStyle,
 } from "./placePoints.js";
+import { pinHaloRadius } from "../mapPin.js";
 import { IMPORT_PREVIEW } from "./ways.js";
 
 const id = (n: number) =>
@@ -59,5 +65,54 @@ describe("the points list's edits", () => {
     expect(IMPORT_PREVIEW.button(1, 0, 2)).toBe("Import 1 Way and 2 points");
     expect(IMPORT_PREVIEW.button(0, 0, 1)).toBe("Import 1 point");
     expect(IMPORT_PREVIEW.button(0, 0, 0)).toBe("Done");
+  });
+});
+
+describe("focus", () => {
+  const drawn = {
+    features: [{ properties: { placeId: "a" } }, { properties: null }],
+  };
+  const opacity = ["case", ["get", "muted"], 0.4, 1];
+
+  // Mutation: return `focus` whatever the map holds, and a focused place with
+  // no drawn points fades everyone else's.
+  it("stands out only a focused place whose points are drawn", () => {
+    expect(focusedPoints("a", drawn)).toBe("a");
+    expect(focusedPoints("b", drawn)).toBeNull();
+    expect(focusedPoints(null, drawn)).toBeNull();
+  });
+
+  // Mutation: quieten, rename or re-order anything with nothing in focus.
+  it("draws every point as ever with nothing in focus", () => {
+    expect(pointStyle(null, opacity)).toEqual({
+      radius: PLACE_POINT_RADIUS,
+      haloRadius: pinHaloRadius(PLACE_POINT_RADIUS),
+      opacity,
+      sortKey: 1,
+      label: ["get", "name"],
+    });
+  });
+
+  // Mutation: give another place's points a name, the full size or the upper
+  // hand, or lose the plan's dimming under the quiet.
+  it("shrinks, fades, unnames and lowers the other places' points", () => {
+    const style = pointStyle("a", opacity);
+    const other = (value: unknown) => (value as unknown[]).at(-1);
+    const own = (value: unknown) => (value as unknown[]).at(-2);
+    expect(other(style.radius)).toBeLessThan(own(style.radius) as number);
+    expect(other(style.label)).toBe("");
+    expect(other(style.sortKey)).toBeLessThan(own(style.sortKey) as number);
+    const [times, dim, quiet] = style.opacity as unknown[];
+    expect([times, dim]).toEqual(["*", opacity]);
+    expect(other(quiet)).toBeLessThan(1);
+  });
+
+  // Mutation: draw the ring on the pin's own outline.
+  it("holds the ring clear of the pin, its line inside its edge", () => {
+    const { edge, line } = focusRingRadius(10);
+    expect(edge).toBeGreaterThan(pinHaloRadius(10));
+    expect(line + FOCUS_RING.width).toBeLessThan(
+      edge + FOCUS_RING.width + 2 * FOCUS_RING.edge,
+    );
   });
 });

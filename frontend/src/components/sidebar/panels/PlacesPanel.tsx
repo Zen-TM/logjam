@@ -460,6 +460,7 @@ function PlacesPanel({
       show: () =>
         showOnMap?.({
           kind: "place",
+          id: place.id,
           latitude: place.latitude,
           longitude: place.longitude,
         }),
