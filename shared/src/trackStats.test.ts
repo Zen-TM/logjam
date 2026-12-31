@@ -714,9 +714,10 @@ describe("computeTrackDetail", () => {
 
   it("keeps drift around one spot as stopped", () => {
     // Red if straightness is not asked for: the same steps, back and forth.
-    const detail = computeTrackDetail(
-      slowSteps(slowly(20).map((s, i) => ({ ...s, northM: i % 2 ? -12 : 12 }))),
-    );
+    const drift = slowSteps(
+      slowly(20).map((s, i) => ({ ...s, northM: i % 2 ? -12 : 12 })),
+    ).map((p) => ({ ...p, stationaryMs: null }));
+    const detail = computeTrackDetail(drift);
     expect(detail.movingMs! / detail.durationMs).toBeLessThan(0.1);
   });
 

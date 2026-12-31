@@ -331,8 +331,9 @@ const WALKING_SPEED_MPS = 0.9;
  *
  * ponytail: the constants were picked on three recorded canyon days. Known
  * limits: zig-zags with legs under about 40 m, and slow going in an imported
- * file with a fix every second, still read mostly as stopped; a rest under
- * 90 s in the middle of slow going reads as moving.
+ * file with a fix every second, still read mostly as stopped; a rest of up to
+ * about four minutes, no more than three times as long as the slow steps
+ * around it, reads as moving.
  */
 function isSlowTravel(
   segment: readonly TrackSeriesPoint[],
@@ -367,7 +368,13 @@ function isSlowTravel(
     segment[i - 1]!.accuracyM ?? 0,
     segment[i]!.accuracyM ?? 0,
   );
-  if (segment[i - 1]!.stationaryMs && ownStepM > 2 * radiusM) return false;
+  const provenStop =
+    demonstratedStoppedMs(
+      segment[i - 1]!,
+      stepMs,
+      MOVING_SPEED_THRESHOLD_MPS,
+    ) != null;
+  if (provenStop && ownStepM > 2 * radiusM) return false;
   if (
     stepMs > middle(neighbourMs) * LONG_INTERVAL_FACTOR &&
     (stepMs >= SLOW_REST_MS || middle(neighbourMps) >= WALKING_SPEED_MPS)
