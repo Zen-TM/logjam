@@ -11,12 +11,15 @@ finished one: a step whose output exists is skipped, and a run that stopped
 carries on. --force redoes everything, including the files fetched from the
 network.
 
-A region with a `margin` in boxes.json has its heights filled past its own data
-with the world's heights (topo/margin_fill.py, ADR 0055). Its slope is not: the
-world has none. The heights as built stay in /out/work/<id>-raw, because the
-slope and the contours are cut from them and never from the filled ones; the
-final path holds the filled ones.
-The world's heights are built first, whatever order --only names.
+A region with a `margin` in boxes.json has its heights and contours filled past
+its own data with the world's heights (topo/margin_fill.py, ADR 0055), read from
+the tiles `margin.world` names, the ones clients draw outside a region. Its
+slope is not: the world has none. The archives as built stay in
+/out/work/<id>-raw, because everything is cut from those and never from the
+filled ones; the final paths hold the filled ones.
+
+The world has no heights to build (clients read the public tiles): its contours
+are cut by topo/build_world_contours.py, over its boxes.
 """
 
 import argparse
@@ -211,18 +214,12 @@ def fit_metadata(archive: Path, scratch: Path) -> None:
 
 def as_built(kind: str, rid: str, cfg: dict, out: Path, work: Path) -> Path:
     """The `kind` archive before its margin is filled: a file of its own under
-    `work` for the heights of a region with a margin, else the archive itself.
-    The slope and the contours are cut from this one (guard:
-    topo/tests/test_sim_regions_build.py `TestMargin`)."""
-    final = out / cfg[kind]["path"]
-    filled = kind == "heights" and "margin" in cfg
-    return work / f"{rid}-raw" / final.name if filled else final
-
-
-def world_first(ids: list[str]) -> list[str]:
-    """`ids` with the world first: its heights fill every other region's margin
+    `work` for the heights and contours of a region with a margin, else the
+    archive itself. The slope and the contours are cut from the heights as built
     (guard: topo/tests/test_sim_regions_build.py `TestMargin`)."""
-    return sorted(ids, key=lambda rid: rid != "world")
+    final = out / cfg[kind]["path"]
+    filled = kind in ("heights", "contours") and "margin" in cfg
+    return work / f"{rid}-raw" / final.name if filled else final
 
 
 def need(path: Path) -> Path:
@@ -234,18 +231,29 @@ def need(path: Path) -> Path:
     return path
 
 
-def fill(kind: str, rid: str, cfg: dict, out: Path, work: Path) -> None:
-    """The world's heights past the region's own data, written at the archive's
-    final path. A region with no margin is already final."""
+def fill(rid: str, cfg: dict, out: Path, work: Path, kinds: list[str]) -> None:
+    """The world's heights past the region's own data, in each of `kinds`,
+    written at the final paths. A region with no margin is already final."""
     if "margin" not in cfg:
         return
-    final = out / cfg[kind]["path"]
+    # Emptied first: margin_fill.py keeps the contour strip's blocks beside its
+    # output, and keeps them whatever they were cut from.
+    filled = work / f"{rid}-filled"
+    shutil.rmtree(filled, ignore_errors=True)
+    given = []
+    for kind in kinds:
+        given += [f"--{kind}", str(need(as_built(kind, rid, cfg, out, work)))]
     run(
         *["env", "SIM_REGIONS=1", "python3", str(TOPO / "margin_fill.py")],
-        *["--region", rid, "--world", str(need(out / cfg["margin"]["from"]))],
-        *[f"--{kind}", str(need(as_built(kind, rid, cfg, out, work)))],
-        *["--out", str(final.parent), "--jobs", "3"],
+        *["--region", rid, "--world", cfg["margin"]["world"]],
+        *["--cache", str(work / "world-tiles")],
+        *given,
+        *["--out", str(filled), "--jobs", "3"],
     )
+    for kind in kinds:
+        final = out / cfg[kind]["path"]
+        final.parent.mkdir(parents=True, exist_ok=True)
+        (filled / final.name).replace(final)
 
 
 def heights(rid: str, cfg: dict, out: Path, work: Path) -> None:
@@ -271,7 +279,7 @@ def heights(rid: str, cfg: dict, out: Path, work: Path) -> None:
             )
         parts.append(part)
     merged(parts, as_built("heights", rid, cfg, out, work))
-    fill("heights", rid, cfg, out, work)
+    fill(rid, cfg, out, work, ["heights"])
 
 
 def slope(rid: str, cfg: dict, out: Path, work: Path) -> None:
@@ -299,8 +307,30 @@ def contours_command(rid: str, heights: Path, blocks: Path, tmp: Path) -> list[s
     ]
 
 
+def world_contours(rid: str, cfg: dict, out: Path, work: Path) -> None:
+    """The world's contours over its boxes, from the public tiles. The builder
+    takes one box a run; a box is built in whole zoom-8 blocks, so the boxes
+    must not share one, or `pmtiles merge` meets the same tile twice (guard:
+    shared/src/simRegionsBuild.test.ts, "share no zoom-8 block")."""
+    parts = []
+    for box in cfg["boxes"]:
+        part = work / f"{rid}-contours-{'_'.join(map(str, box))}.pmtiles"
+        if not part.exists():
+            run(
+                *["python3", str(TOPO / "build_world_contours.py"), "terrarium"],
+                *[str(work / f"{rid}-contour-blocks"), str(part), bbox_arg(box)],
+                *["--jobs", "3"],
+            )
+        parts.append(part)
+    merged(parts, out / cfg["contours"]["path"])
+
+
 def contours(rid: str, cfg: dict, out: Path, work: Path) -> None:
-    archive = out / cfg["contours"]["path"]
+    # No heights of its own: the world.
+    if "heights" not in cfg:
+        world_contours(rid, cfg, out, work)
+        return
+    archive = as_built("contours", rid, cfg, out, work)
     # The blocks are kept under the archive's own name, which carries its
     # spacing: blocks left by an archive cut in another spec are never reused.
     blocks = work / f"{archive.stem}-blocks"
@@ -312,6 +342,7 @@ def contours(rid: str, cfg: dict, out: Path, work: Path) -> None:
             )
         ),
     )
+    fill(rid, cfg, out, work, ["heights", "contours"])
 
 
 def latest_build() -> str:
@@ -407,7 +438,6 @@ def main() -> None:
 
     regions = json.loads((HERE / "boxes.json").read_text())["regions"]
     only = args.only.split(",") if args.only else list(regions)
-    only = world_first(only)
     steps = args.step.split(",") if args.step else list(STEPS)
     unknown = [r for r in only if r not in regions] + [
         s for s in steps if s not in STEPS

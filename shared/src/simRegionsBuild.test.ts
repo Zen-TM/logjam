@@ -18,16 +18,18 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { PMTiles, type Source } from "pmtiles";
 import { describe, expect, it } from "vitest";
-import { layerIn, regionAt } from "./regions.js";
+import { lonLatToTile } from "./mapRegionEstimate.js";
+import { regionAt } from "./regions.js";
 import { RING_MARGIN, SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
-import { CLAIM_ZOOM, regionClaim } from "./terrainTiers.js";
+import { CLAIM_ZOOM, contourClaim } from "./terrainTiers.js";
+import { TERRARIUM } from "./terrarium.js";
 
 type Box = [number, number, number, number];
 type Shape = { path: string; fixtureZooms: [number, number] };
 interface Built {
   boxes: Box[];
-  heights: Shape & { zmax: number; zmin: number; credit: string };
-  margin?: { from: string };
+  heights?: Shape & { zmax: number; zmin: number; credit: string };
+  margin?: { world: string };
   slope?: Shape;
   contours?: Shape;
   vector: Shape & { maxzoom: number; margin: number };
@@ -49,8 +51,6 @@ const boxes = JSON.parse(
   ),
 ).regions as Record<string, Built>;
 
-const WORLD_HEIGHTS = "master/dem/simworld-heights.pmtiles";
-
 const DECLARED: Record<
   string,
   Record<string, string | undefined>
@@ -58,16 +58,13 @@ const DECLARED: Record<
   [...SIM_REGIONS, SIM_WORLD].map((r) => [
     r.id,
     {
-      // The world's heights are built only for the regions' margins: clients
-      // read the public tiles (terrarium.ts).
-      heights:
-        r.id === "world"
-          ? WORLD_HEIGHTS
-          : (r.terrain.heights?.archivePath ?? undefined),
+      // The world's heights are not built: clients read the public tiles
+      // (terrarium.ts), and it has no slope.
       ...(r.id !== "world" && {
+        heights: r.terrain.heights?.archivePath ?? undefined,
         slope: r.terrain.slope?.archivePath,
-        contours: r.terrain.contours?.archivePath,
       }),
+      contours: r.terrain.contours?.archivePath,
       vector: r.vector?.archivePath,
     },
   ]),
@@ -128,25 +125,24 @@ describe("scripts/sim-regions/boxes.json", () => {
           expect(got[k], `${id} border ${i}`).toBeCloseTo(v, 6),
         );
       });
-      expect(region.terrain.heights?.sampleZoom).toBe(heights.zmax);
+      expect(region.terrain.heights?.sampleZoom).toBe(heights!.zmax);
       expect(regionAt(...region.view.center, [region])).toBe(region);
     },
   );
 
   // Mutations: drop the world's box round the north island from boxes.json (a
-  // simulated region's margin then runs past the world's heights, and the fill
-  // leaves the rest of it blank), point a region's `margin` `from` at another archive, or
-  // drop a region's `margin` (its slope and heights keep no margin).
+  // simulated region's margin then runs past the world's contours, and its
+  // strip meets no lines), point a region's `margin` `world` at other tiles, or
+  // drop a region's `margin` (its heights and contours keep no margin).
   it.each(SIM_REGIONS.map((r) => [r.id, r] as const))(
-    "fills %s's margin from the world's heights, which cover all of it",
+    "fills %s's margin from the tiles clients draw, inside the world's boxes",
     (id, region) => {
-      expect(boxes[id].margin?.from).toBe(WORLD_HEIGHTS);
-      const top = SIM_WORLD.terrain.hillshade!.maxzoom;
+      expect(boxes[id].margin?.world).toBe(TERRARIUM.urlTemplate);
       const n = 2 ** CLAIM_ZOOM;
       const lon = (x: number) => (x / n) * 360 - 180;
       const lat = (y: number) =>
         (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
-      const claim = regionClaim(region, layerIn(region, "hillshade")!, top);
+      const claim = contourClaim(region, SIM_WORLD) ?? [];
       expect(claim.length).toBeGreaterThanOrEqual(1);
       for (const [x0, y0, x1, y1] of claim) {
         const [west, north, east, south] = [
@@ -166,28 +162,38 @@ describe("scripts/sim-regions/boxes.json", () => {
     },
   );
 
-  // Mutation: drop `margin: true` from one simulated region's slope or heights
+  // Mutation: add [-112.4, 36.8, -112.0, 37.8] to the world's boxes.
+  it("cuts the world's contours from boxes that share no zoom-8 block", () => {
+    const blocks = boxes.world.boxes.flatMap(([w, s, e, n]) => {
+      const nw = lonLatToTile(w, n, 8);
+      const se = lonLatToTile(e, s, 8);
+      const found = new Set<string>();
+      for (let x = nw.x; x <= se.x; x++)
+        for (let y = nw.y; y <= se.y; y++) found.add(`${x}/${y}`);
+      return [...found];
+    });
+    expect(blocks.length).toBeGreaterThanOrEqual(boxes.world.boxes.length);
+    expect(new Set(blocks).size).toBe(blocks.length);
+  });
+
+  // Mutation: drop `margin: true` from one simulated region's heights or contours
   // in simRegions.ts (the clients then read its margin as blank), or the
   // `margin` from one box in boxes.json (the build then leaves it unfilled).
   it("declares a margin where boxes.json builds one, and only there", () => {
     // A floor: a loop over nothing checks nothing.
     expect(SIM_REGIONS.length).toBeGreaterThanOrEqual(2);
     for (const region of [...SIM_REGIONS, SIM_WORLD]) {
-      const { heights, slope } = region.terrain;
+      const { heights, slope, contours } = region.terrain;
       const built = boxes[region.id].margin !== undefined;
       expect(heights?.margin === true, `${region.id} heights`).toBe(built);
+      expect(contours?.margin === true, `${region.id} contours`).toBe(built);
       // The world has no slope, so no slope is filled.
       if (slope) expect(slope.margin, `${region.id} slope`).toBeUndefined();
       if (built)
-        expect(boxes[region.id].margin?.from, region.id).toBe(WORLD_HEIGHTS);
+        expect(boxes[region.id].margin?.world, region.id).toBe(
+          TERRARIUM.urlTemplate,
+        );
     }
-  });
-
-  it("reads the world's heights to the zoom it builds", () => {
-    // Mutation: set boxes.json's world `zmax` to 15.
-    expect(SIM_WORLD.terrain.heights?.sampleZoom).toBe(
-      boxes.world.heights.zmax,
-    );
   });
 
   it.each(Object.keys(DECLARED))("has well-formed boxes for %s", (id) => {
@@ -201,7 +207,6 @@ describe("scripts/sim-regions/boxes.json", () => {
       expect(Math.abs(west)).toBeLessThanOrEqual(180);
       expect(Math.abs(south)).toBeLessThanOrEqual(85);
     }
-    expect(heights.zmax).toBeGreaterThan(heights.zmin);
     // The fixture box lies inside one of the boxes it is cut from.
     const [fw, fs, fe, fn] = boxes[id].fixture.bbox;
     expect(
@@ -225,6 +230,10 @@ describe("scripts/sim-regions/boxes.json", () => {
     expect(tileAt(fw, fn), `${id} fixture box corners`).toEqual(tileAt(fe, fs));
     for (const [kind, { fixtureZooms: zooms }] of archivesOf(boxes[id]))
       expect(zooms[0], `${id} ${kind}`).toBeLessThanOrEqual(zooms[1]);
+    // The world builds no heights.
+    expect(heights === undefined).toBe(id === "world");
+    if (!heights) return;
+    expect(heights.zmax).toBeGreaterThan(heights.zmin);
     expect(heights.fixtureZooms[1]).toBeLessThanOrEqual(heights.zmax);
     expect(heights.fixtureZooms[0]).toBeGreaterThanOrEqual(heights.zmin);
     expect(heights.credit.length).toBeGreaterThan(40);
@@ -266,10 +275,9 @@ describe("scripts/sim-regions/boxes.json", () => {
     // Mutation: `pmtiles edit` a fixture's metadata to maxzoom 17 (its header
     // says 15), or to a description that is empty, or that names no source.
     const dir = join(import.meta.dirname, "__fixtures__/sim-regions");
+    // A region's contours, not the world's, whose builder is another.
     const contours = new Set(
-      Object.values(boxes).flatMap((r) =>
-        r.contours ? [r.contours.path.split("/").pop()] : [],
-      ),
+      SIM_REGIONS.map((r) => boxes[r.id].contours?.path.split("/").pop()),
     );
     const files = readdirSync(dir);
     expect(files.length).toBeGreaterThanOrEqual(10);
@@ -297,11 +305,11 @@ describe("scripts/sim-regions/boxes.json", () => {
         expect(bounds[i], `${name} bounds`).toBeCloseTo(v, 5),
       );
       // The credit travels with the fixture: contours keep it in `description`
-      // (as the contours builder writes it), every other archive in
+      // (as the region contours builder writes it), every other archive in
       // `attribution`, and it names where the data is from.
       const credit = contours.has(name) ? meta.description : meta.attribution;
       expect(credit, `${name} credit`).toMatch(
-        /OpenStreetMap|Land Information New Zealand|Geological Survey|COPERNICUS/,
+        /OpenStreetMap|Land Information New Zealand|Geological Survey|COPERNICUS|Terrain Tiles/,
       );
     }
   });
@@ -383,7 +391,7 @@ describe("scripts/sim-regions/build.sh up", () => {
     expect(result.ok).toBe(true);
     expect(result.got).toEqual([
       "PUT /logjam-topo-local/master/dem/simnz-heights.pmtiles bytes of master/dem/simnz-heights.pmtiles",
-      `PUT /logjam-topo-local/as-built/${boxes.simnz.heights.path} bytes of work/simnz-raw/simnz-heights.pmtiles`,
+      `PUT /logjam-topo-local/as-built/${boxes.simnz.heights!.path} bytes of work/simnz-raw/simnz-heights.pmtiles`,
     ]);
   });
 
