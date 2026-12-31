@@ -13,18 +13,9 @@
 //
 // both from `savedGroundBoxes`, so a glance at any zoom says saved or not.
 //
-// The shade is built as DISJOINT RECTANGLES of the complement, not as a world
-// polygon with a hole per box. Holes are the obvious encoding and they do not
-// survive contact with reality: two saved areas that overlap (the same ground
-// saved at two depths, which is a normal thing to do) give earcut two
-// overlapping holes, and it triangulates them into a wedge of unshaded map
-// that looks saved. Rectangles of the complement cannot overlap by
-// construction. They are also cut into pieces no bigger than `SHADE_PIECE`: a
-// single fill polygon spanning 360° of longitude is carried into every tile
-// MapLibre builds and failed to render on device. Guard:
-// mobile/src/map/savedEdges.test.ts.
+// Guard: mobile/src/map/savedEdges.test.ts.
 
-import { lonTurn, type Region } from "@logjam/shared";
+import { lonTurn, type Region, shadeOutside } from "@logjam/shared";
 
 import {
   drawsTerrain,
@@ -36,99 +27,20 @@ import {
 /** [west, south, east, north] */
 export type SavedBox = [number, number, number, number];
 
-// Web Mercator's own latitude limit.
-const MERCATOR_LIMIT = 85.06;
-
-/** The widest or tallest one shade polygon is, in degrees. */
-const SHADE_PIECE = 30;
-
-function rectangle(
-  west: number,
-  south: number,
-  east: number,
-  north: number,
-): GeoJSON.Position[][] {
-  return [
-    [
+/**
+ * Everywhere the given boxes do NOT cover, over the whole world. With no boxes
+ * it is the whole world: offline with nothing saved here, nothing is saved
+ * anywhere on screen. In rectangles, as `whollyCovered` reads them.
+ */
+export function unsavedShade(boxes: SavedBox[]): GeoJSON.Feature {
+  return shadeOutside(
+    boxes.map(([west, south, east, north]) => [
       [west, south],
       [east, south],
       [east, north],
       [west, north],
-      [west, south],
-    ],
-  ];
-}
-
-/** `[from, to]` cut into pieces of at most SHADE_PIECE, as the cut points. */
-function pieces(from: number, to: number): number[] {
-  const count = Math.ceil((to - from) / SHADE_PIECE);
-  return Array.from({ length: count + 1 }, (_, i) =>
-    i === count ? to : from + ((to - from) * i) / count,
+    ]),
   );
-}
-
-/**
- * Everywhere the given boxes do NOT cover, over the whole world, as a
- * MultiPolygon. With no boxes it is the whole world: offline with nothing saved
- * here, nothing is saved anywhere on screen.
- *
- * Method: cut the world into vertical bands at every box edge. Inside one band
- * each box either spans it fully or not at all, so the covered latitudes are
- * just a set of intervals — merge them, and the gaps are the band's share of
- * the complement.
- */
-export function unsavedShade(boxes: SavedBox[]): GeoJSON.Feature {
-  const cuts = [-180, 180];
-  for (const [west, , east] of boxes) {
-    if (west > -180 && west < 180) cuts.push(west);
-    if (east > -180 && east < 180) cuts.push(east);
-  }
-  const edges = [...new Set(cuts)].sort((a, b) => a - b);
-
-  const polygons: GeoJSON.Position[][][] = [];
-  const add = (west: number, south: number, east: number, north: number) => {
-    const xs = pieces(west, east);
-    const ys = pieces(south, north);
-    for (let i = 0; i < xs.length - 1; i++) {
-      for (let j = 0; j < ys.length - 1; j++) {
-        polygons.push(rectangle(xs[i], ys[j], xs[i + 1], ys[j + 1]));
-      }
-    }
-  };
-
-  for (let i = 0; i < edges.length - 1; i++) {
-    const bandWest = edges[i];
-    const bandEast = edges[i + 1];
-
-    // Boxes spanning this whole band, as latitude intervals, merged.
-    const spans = boxes
-      .filter(([west, , east]) => west <= bandWest && east >= bandEast)
-      .map(([, south, , north]): [number, number] => [south, north])
-      .sort((a, b) => a[0] - b[0]);
-    const covered: [number, number][] = [];
-    for (const [south, north] of spans) {
-      const last = covered[covered.length - 1];
-      if (last && south <= last[1]) last[1] = Math.max(last[1], north);
-      else covered.push([south, north]);
-    }
-
-    // The gaps between (and around) those intervals are unsaved ground.
-    let cursor = -MERCATOR_LIMIT;
-    for (const [south, north] of covered) {
-      if (south > cursor) {
-        add(bandWest, cursor, bandEast, Math.min(south, MERCATOR_LIMIT));
-      }
-      cursor = Math.max(cursor, north);
-    }
-    if (cursor < MERCATOR_LIMIT)
-      add(bandWest, cursor, bandEast, MERCATOR_LIMIT);
-  }
-
-  return {
-    type: "Feature",
-    properties: {},
-    geometry: { type: "MultiPolygon", coordinates: polygons },
-  };
 }
 
 /**

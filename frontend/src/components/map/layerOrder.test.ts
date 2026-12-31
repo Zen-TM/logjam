@@ -216,6 +216,18 @@ describe("TOPO_CEILING", () => {
   });
 });
 
+// Mutation: add the wash after the ceiling, or before the basemaps, and it
+// washes over the user's tracks, or is hidden under the map.
+describe("NO_MAP_DATA_LAYER", () => {
+  it("is added over the basemaps and under the topo ceiling", () => {
+    const source = readFileSync(join(__dirname, "Map.tsx"), "utf8");
+    const wash = source.indexOf("id: NO_MAP_DATA_LAYER");
+    expect(wash).toBeGreaterThan(source.indexOf("BASE_LAYERS.forEach"));
+    expect(source.indexOf("BASE_LAYERS.forEach")).toBeGreaterThan(-1);
+    expect(wash).toBeLessThan(source.indexOf(`id: "${TOPO_CEILING}"`));
+  });
+});
+
 // Mutation: rename an anchor, or pick one the roads or labels sit under, and
 // the Terrain group lands nowhere, or over them.
 describe("TERRAIN_BASEMAP_ANCHORS in the vector basemap Logjam Web draws", () => {

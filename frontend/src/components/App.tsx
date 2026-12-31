@@ -203,6 +203,7 @@ import {
   type LonLatBox,
   t,
   withLivePlaceNames,
+  noMapDataNotice,
 } from "@logjam/shared";
 import type {
   MapPointCoord,
@@ -2152,7 +2153,14 @@ function App() {
       />
     </>
   ) : (
-    mapNotice
+    <>
+      {mapNotice}
+      {/* No region on screen, so no weather bar either. Quiet while a pick's
+          own banner talks. */}
+      {viewRegion === null && !mapFlowActive ? (
+        <Notice icon="map">{noMapDataNotice()}</Notice>
+      ) : null}
+    </>
   );
 
   // Opening Make a map anew: no stale form, and no pick result from last time.

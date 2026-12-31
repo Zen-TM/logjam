@@ -143,8 +143,8 @@ describe("pressIsOnFix", () => {
 
   // Mutation: test the latest raw fix instead of the arrow as drawn, or drop
   // the `suppressed` / `drawn !== null` checks: a press beside the arrow opens
-  // "Your position", a drawn tool or a double tap's second tap is hijacked, or
-  // a press with no arrow on the map reads as being on one.
+  // "Your position", a drawn tool's press is hijacked, or a press with no
+  // arrow on the map reads as being on one.
   it("is true on the drawn arrow only, with no tool armed", () => {
     expect(pressIsOnFix(drawn, near, DEGREES_PER_PIXEL, false)).toBe(true);
     expect(pressIsOnFix(drawn, far, DEGREES_PER_PIXEL, false)).toBe(false);

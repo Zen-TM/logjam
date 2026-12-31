@@ -515,3 +515,6 @@ renumber.
   ground at full detail inside an outline, everything else washed with the page
   colour over whatever the basemap can still draw (the bundled overview, a cached
   tile). Nothing is hidden and nothing unsaved looks saved.
+- **Ground Logjam has no map data for is washed lightly** (`noMapData.ts`), and
+  with no region on screen a notice says so. Both go once `WORLD` declares data.
+  Guard: `shared/src/noMapData.test.ts`.
