@@ -19,9 +19,10 @@ export function isServerFault(status: number | null | undefined): boolean {
 
 const PROBE_TIMEOUT_MS = 6_000;
 
-/** True when the server gave any answer short of a server fault. HEAD, so no
+/** What one request says of a server: any answer short of a server fault, a
+ *  fault, or nothing at all, which may be the connection's doing. HEAD, so no
  *  image is downloaded; a server that refuses HEAD still answers. */
-export async function serverAnswers(url: string): Promise<boolean> {
+async function ask(url: string): Promise<"answer" | "fault" | "silence"> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), PROBE_TIMEOUT_MS);
   try {
@@ -29,12 +30,34 @@ export async function serverAnswers(url: string): Promise<boolean> {
       method: "HEAD",
       signal: abort.signal,
     });
-    return !isServerFault(response.status);
+    return isServerFault(response.status) ? "fault" : "answer";
   } catch {
-    return false;
+    return "silence";
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** True when the server gave any answer short of a server fault. */
+export async function serverAnswers(url: string): Promise<boolean> {
+  return (await ask(url)) === "answer";
+}
+
+/** Whether the server at `url` is up or down, or null where the connection is
+ *  too weak to say: the caller keeps what it knew. A server fault is its own
+ *  word for it. Silence is an outage only when `referenceUrl`, a server of
+ *  ours, answers after it and the server is silent again. `wanted` is asked
+ *  before each further request, so a check nobody waits for stops. */
+export async function serverVerdict(
+  url: string,
+  referenceUrl: string,
+  wanted: () => boolean = () => true,
+): Promise<"up" | "down" | null> {
+  const first = await ask(url);
+  if (first !== "silence") return first === "answer" ? "up" : "down";
+  if (!wanted() || (await ask(referenceUrl)) === "silence") return null;
+  if (!wanted()) return null;
+  return (await ask(url)) === "answer" ? "up" : "down";
 }
 
 // The Katoomba tile the bundled swatches are cut from.
