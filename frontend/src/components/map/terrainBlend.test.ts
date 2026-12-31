@@ -276,6 +276,25 @@ describe("blendTile", () => {
     for (const call of world.mock.calls) expect(call).toHaveLength(1);
   });
 
+  // Mutation: drop the check after the middle public tile, and a tile no
+  // longer wanted still asks AWS for its neighbours.
+  it("asks for no neighbours once cancelled", async () => {
+    region({ [`${X}/${Y}`]: "hole", [`${X - 1}/${Y}`]: "120" });
+    const cancelled = new AbortController();
+    world.mockImplementation(async () => {
+      cancelled.abort();
+      return new Response("100");
+    });
+    const url = blendTileTemplate(NSW_REGION, []).replace(
+      "{z}/{x}/{y}",
+      `15/${X}/${Y}`,
+    );
+    await expect(blendTile({ url }, cancelled)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(world).toHaveBeenCalledTimes(1);
+  });
+
   // Mutation: keep a failed read, and a tile that failed once stays absent.
   it("asks again for a public tile that failed", async () => {
     region({});
@@ -319,6 +338,16 @@ describe("blendTile", () => {
       survey("hole");
       region({});
       expect(await ask(15, [area])).toBe(100);
+      await expect(ask(16, [area])).rejects.toSatisfy(isAbsentTerrainTile);
+    });
+
+    // Mutation: let the absent tile through at z15, and its coarser parent is
+    // drawn beside blended tiles.
+    it("reads a tile the area does not keep as outside it", async () => {
+      survey("125");
+      held.delete(area.heightsUrl);
+      region({});
+      expect(await ask(15, [area])).toBe("100");
       await expect(ask(16, [area])).rejects.toSatisfy(isAbsentTerrainTile);
     });
   });

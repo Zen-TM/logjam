@@ -28,6 +28,7 @@ import {
   archiveAt,
   areasKey,
   heldBy,
+  isAbsentTerrainTile,
   terrainTile,
   terrainTileTemplate,
 } from "./terrainRouter";
@@ -258,7 +259,7 @@ export async function blendTile(
     terrainTileArchive(areas, "heights", z, x, y, heights.maxzoom) !==
       "statewide"
   ) {
-    const { data } = await terrainTile(
+    const answer = await terrainTile(
       {
         url: terrainTileTemplate(region, "hillshade", areas).replace(
           "{z}/{x}/{y}",
@@ -266,13 +267,19 @@ export async function blendTile(
         ),
       },
       abort,
-    );
-    const bytes = data.slice().buffer;
-    routed = { bytes, metres: await decode(bytes) };
-    signal.throwIfAborted();
+    ).catch((error: unknown) => {
+      // A survey keeps no tile it has nothing in: read as outside it.
+      if (z <= BLEND_MAX_ZOOM && isAbsentTerrainTile(error)) return null;
+      throw error;
+    });
+    if (answer) {
+      const bytes = answer.data.slice().buffer;
+      routed = { bytes, metres: await decode(bytes) };
+      signal.throwIfAborted();
+    }
     // Deeper than the public tiles, holes are left to the parent, which has
     // them filled.
-    if (z > BLEND_MAX_ZOOM && !routed.metres.every(known))
+    if (z > BLEND_MAX_ZOOM && !routed?.metres.every(known))
       throw new AbsentTerrainTile();
   }
   const across = 2 ** z;
