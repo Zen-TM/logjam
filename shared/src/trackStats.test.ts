@@ -723,11 +723,39 @@ describe("computeTrackDetail", () => {
   it("keeps a short rest on a walk as stopped", () => {
     // Red without SLOW_REST_MS: the walk either side of a 2-minute rest is as
     // straight as slow going is.
-    const walking = slowly(10, 6_000);
+    const walking = slowly(10, 10_000);
     const detail = computeTrackDetail(
       slowSteps([...walking, { northM: 6, everyMs: 126_000 }, ...walking]),
     );
     expect(detail.stoppedMs).toBe(123_000);
+  });
+
+  it("keeps a pause of under a minute on an ordinary walk as stopped", () => {
+    // Red without WALKING_SPEED_MPS: too short for SLOW_REST_MS to catch.
+    const walking = slowly(10, 5_000);
+    const detail = computeTrackDetail(
+      slowSteps([...walking, { northM: 6, everyMs: 43_000 }, ...walking]),
+    );
+    expect(detail.stoppedMs).toBe(40_000);
+  });
+
+  it("keeps a proven stop that a quick move followed", () => {
+    // Red without the 2-radius limit on the step: 77 s inside a 5 m radius,
+    // then 20 m away. A slow walker is stored just past the radius.
+    const walking = slowly(10, 10_000);
+    const detail = computeTrackDetail(
+      slowSteps([...walking, { northM: 20, everyMs: 80_000 }, ...walking]),
+    );
+    expect(detail.stoppedMs).toBe(77_000);
+  });
+
+  it("keeps a crawl under 72 m an hour as stopped", () => {
+    // Red with SLOW_SPEED_THRESHOLD_MPS at 0: 6 m every 400 s, dead straight.
+    const crawl = slowSteps(slowly(20, 400_000)).map((p) => ({
+      ...p,
+      stationaryMs: null,
+    }));
+    expect(computeTrackDetail(crawl).movingMs).toBe(0);
   });
 
   it("does not read a creeping position at rest as slow going", () => {

@@ -67,8 +67,8 @@ export type CandidateFix = {
  * after this point: `suppressedCount` fixes arrived too close to it to be
  * progress, and the last of them landed `stationaryMs` after it. That is
  * positive evidence of standing still — see `demonstratedStoppedMs`, which is
- * the only thing that can tell a stop from slow travel once the gap between
- * accepted points is long.
+ * the best evidence of a stop there is once the gap between accepted points is
+ * long.
  *
  * Null means NOT MEASURED, never "nothing was suppressed": rows without
  * stationary tracking have null, and an imported series has no field at all.
@@ -281,7 +281,8 @@ export type TrackSeriesPoint = {
 };
 
 /**
- * Below this, an interval is time spent STOPPED rather than travelling.
+ * Below this, an interval is time spent STOPPED rather than travelling, unless
+ * `isSlowTravel` finds it part of slow, steady going.
  *
  * Read it against the acceptance filter, not on its own: `rejectTrackFix`
  * DROPS a fix that moved less than the drift radius, so standing still does
@@ -300,11 +301,11 @@ export type TrackSeriesPoint = {
  * ponytail: 0.3 m/s (1.1 km/h) is a judgement, not a measurement — faster than
  * a drift-radius hop. A party wading or scrambling IS slower than this, and
  * lowering it for them books a resting phone's drift as travel, so slow going
- * is told apart by its direction instead: see `steadySlowGoing`.
+ * is told apart by its direction instead: see `isSlowTravel`.
  */
 export const MOVING_SPEED_THRESHOLD_MPS = 0.3;
 
-/** The slowest pace `steadySlowGoing` can still call moving: 72 m an hour. */
+/** The slowest pace `isSlowTravel` can still call moving: 72 m an hour. */
 const SLOW_SPEED_THRESHOLD_MPS = 0.02;
 /** Points looked at each side of an interval to see whether it heads one way. */
 const SLOW_WINDOW_POINTS = 3;
@@ -312,55 +313,72 @@ const SLOW_WINDOW_POINTS = 3;
 const SLOW_STRAIGHTNESS = 0.5;
 /** Shorter than this, a long interval among slow ones is a slow step, not a rest. */
 const SLOW_REST_MS = 90_000;
+/** Ordinary walking: a long interval among steps this fast is a pause at any length. */
+const WALKING_SPEED_MPS = 0.9;
 
 /**
- * Per interval of one segment (`[i]` is point i to i + 1): do the points around
- * it keep heading one way, so that going slower than
- * MOVING_SPEED_THRESHOLD_MPS is slow travel and not a resting phone's drift?
+ * Whether the interval from point `i - 1` to point `i` of one segment, slower
+ * than MOVING_SPEED_THRESHOLD_MPS, is slow travel and not a resting phone's
+ * drift: do the points around it keep heading one way?
  *
  * Drift doubles back on itself, so its net distance is a small part of its
  * path. The path is taken as at least MIN_POINT_DISTANCE_M a step, which every
  * recorded step already is: an imported file has no movement gate, and a watch
  * lying still can creep a few centimetres a second dead straight.
  *
- * A rest on a walk sits in a straight line too. It shows as one interval far
- * longer than its neighbours, and is left to the ordinary rule.
+ * A rest sits on a straight line too. It shows as one interval far longer than
+ * its neighbours, and is left to the ordinary rule.
  *
- * ponytail: the four constants were picked on three canyon days against a
- * written log and a step counter. Zig-zags with legs under about 40 m still
- * read mostly as stopped.
+ * ponytail: the constants were picked on three recorded canyon days. Known
+ * limits: zig-zags with legs under about 40 m, and slow going in an imported
+ * file with a fix every second, still read mostly as stopped; a rest under
+ * 90 s in the middle of slow going reads as moving.
  */
-function steadySlowGoing(segment: readonly TrackSeriesPoint[]): boolean[] {
-  const steps = segment.slice(1).map((point, i) => {
-    const from = segment[i]!;
-    return {
-      pathM: Math.max(
-        MIN_POINT_DISTANCE_M,
-        haversineMeters(from.lat, from.lon, point.lat, point.lon),
-      ),
-      ms: point.timestampMs! - from.timestampMs!,
-    };
-  });
-  return steps.map((step, i) => {
-    const first = Math.max(0, i - SLOW_WINDOW_POINTS);
-    const around = steps.slice(first, i + SLOW_WINDOW_POINTS + 1);
-    // Two or three points always look straight.
-    if (around.length <= SLOW_WINDOW_POINTS) return false;
-    const neighbourMs = around
-      .filter((other) => other !== step)
-      .map((other) => other.ms)
-      .sort((a, b) => a - b);
-    const typicalMs = neighbourMs[neighbourMs.length >> 1]!;
-    if (step.ms >= SLOW_REST_MS && step.ms > typicalMs * LONG_INTERVAL_FACTOR)
-      return false;
-    const from = segment[first]!;
-    const to = segment[first + around.length]!;
-    const pathM = around.reduce((sum, other) => sum + other.pathM, 0);
-    return (
-      haversineMeters(from.lat, from.lon, to.lat, to.lon) >=
-      pathM * SLOW_STRAIGHTNESS
-    );
-  });
+function isSlowTravel(
+  segment: readonly TrackSeriesPoint[],
+  i: number,
+): boolean {
+  const first = Math.max(1, i - SLOW_WINDOW_POINTS);
+  const last = Math.min(segment.length - 1, i + SLOW_WINDOW_POINTS);
+  // Too few steps to tell travel from drift.
+  if (last - first < SLOW_WINDOW_POINTS) return false;
+  let pathM = 0;
+  let ownStepM = 0;
+  const neighbourMs: number[] = [];
+  const neighbourMps: number[] = [];
+  for (let k = first; k <= last; k++) {
+    const from = segment[k - 1]!;
+    const to = segment[k]!;
+    const stepM = haversineMeters(from.lat, from.lon, to.lat, to.lon);
+    pathM += Math.max(MIN_POINT_DISTANCE_M, stepM);
+    const ms = to.timestampMs! - from.timestampMs!;
+    if (k === i) ownStepM = stepM;
+    if (k === i || ms <= 0) continue;
+    neighbourMs.push(ms);
+    neighbourMps.push(stepM / (ms / 1000));
+  }
+  const middle = (values: number[]) =>
+    values.sort((a, b) => a - b)[values.length >> 1] ?? 0;
+  const stepMs = segment[i]!.timestampMs! - segment[i - 1]!.timestampMs!;
+  // In slow travel the next point is stored just past the drift radius. One
+  // well past it, after a proven stop, is a rest and then a quick move.
+  const radiusM = Math.max(
+    MIN_POINT_DISTANCE_M,
+    segment[i - 1]!.accuracyM ?? 0,
+    segment[i]!.accuracyM ?? 0,
+  );
+  if (segment[i - 1]!.stationaryMs && ownStepM > 2 * radiusM) return false;
+  if (
+    stepMs > middle(neighbourMs) * LONG_INTERVAL_FACTOR &&
+    (stepMs >= SLOW_REST_MS || middle(neighbourMps) >= WALKING_SPEED_MPS)
+  )
+    return false;
+  const from = segment[first - 1]!;
+  const to = segment[last]!;
+  return (
+    haversineMeters(from.lat, from.lon, to.lat, to.lon) >=
+    pathM * SLOW_STRAIGHTNESS
+  );
 }
 
 /**
@@ -376,7 +394,8 @@ function steadySlowGoing(segment: readonly TrackSeriesPoint[]): boolean[] {
  * At the finest rate a 5 km/h walker covers 4.2 m in 3 s and is suppressed too,
  * but that suppression only spans one interval, and 5 m over 3 s bounds nothing
  * (1.7 m/s). Evidence has to accumulate for ~17 s at a 5 m radius before it
- * says anything, which is also the shortest stop this can see.
+ * says anything, which is also the shortest stop this can see; in slow travel
+ * (`isSlowTravel`) it is ~250 s.
  */
 function demonstratedStoppedMs(
   point: TrackSeriesPoint,
@@ -396,7 +415,8 @@ function demonstratedStoppedMs(
  * of error, so the unsmoothed series is spiky enough to be unreadable.
  *
  * Moving and stopped time are classified BEFORE this window is applied, from
- * each interval's own speed: smoothing across the moment someone stops is
+ * each interval's own speed (and, for a slow one, the points around it):
+ * smoothing across the moment someone stops is
  * exactly what would blur the boundary being measured. Note what that speed
  * already is, though — the step between two POSITION-smoothed points
  * (DISTANCE_SMOOTHING_WINDOW), the same steps the distance total is built from,
@@ -696,7 +716,6 @@ export function computeTrackDetail(
     // The part of each interval that was PROVEN standing still, so the chart
     // can draw the same answer the stats give rather than a near-zero average.
     const segmentStopped: number[] = [];
-    const slowGoing = timed ? steadySlowGoing(segment) : [];
     distanceAt[start] = distanceM;
     if (timed) {
       clock.push({ atMs: durationMs, timestampMs: segment[0]!.timestampMs! });
@@ -723,7 +742,7 @@ export function computeTrackDetail(
       // Proven-stationary time first, the interval's average speed only where
       // there is nothing to prove it with.
       const thresholdMps =
-        slowGoing[i - 1] && speedMps >= SLOW_SPEED_THRESHOLD_MPS
+        speedMps < MOVING_SPEED_THRESHOLD_MPS && isSlowTravel(segment, i)
           ? SLOW_SPEED_THRESHOLD_MPS
           : MOVING_SPEED_THRESHOLD_MPS;
       const demonstrated = demonstratedStoppedMs(
