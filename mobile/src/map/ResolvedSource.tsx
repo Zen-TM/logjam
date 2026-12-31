@@ -11,6 +11,14 @@ import {
 
 import type { ResolvedTileSource } from "./sourceResolver";
 
+/**
+ * MapLibre's deepest zoom, the `maxzoom` of a layer that draws at every zoom.
+ * Set rather than left out, so a layer whose limit is lifted (routing falling
+ * back to statewide, a saved clip going offline) gets this one and not a stale
+ * value.
+ */
+export const MAX_LAYER_ZOOM = 24;
+
 export function sourceIdFor(key: string): string {
   return `src-${key}`;
 }

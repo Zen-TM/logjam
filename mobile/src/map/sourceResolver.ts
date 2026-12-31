@@ -7,16 +7,16 @@
 //  - Full-coverage artifacts (topo overlays, imports): local-first ALWAYS once
 //    downloaded — connectivity flaps never remount a mid-place overlay.
 //  - Subset-coverage artifacts (basemap regions): offline, the local region(s)
-//    alone. Online, the picked raster basemap's saved clips are always mounted
-//    (no probe is asked) UNDER its remote source, so a remote tile that loads is
-//    current and covers a possibly outdated download, and a tile that is
-//    missing or slow shows the download. While its server is down and another
-//    basemap stands in, the clips sit OVER that fallback (`resolveBasemap`).
-//    A vector basemap is never stacked on its own saves: its labels would draw
-//    twice. Ours is remote alone online. NSW's is one source or the other:
-//    the saved file while the view lies wholly inside up-to-date saves
-//    (`viewInSavedNsw`), so a weak signal or a down server leaves them drawn,
-//    and the service elsewhere.
+//    alone. Online, saved ground is drawn from the phone whatever the signal:
+//    MapLibre stretches a coarse remote tile over one that is still loading, so
+//    a remote source on top blurs a sharp saved tile on a weak signal, and it
+//    never tells JS that a tile is slow. A raster basemap's saved clips sit
+//    OVER its remote source up to the detail they were saved at, and under it
+//    past that (`resolveBasemap`). A vector basemap is never stacked on its own
+//    saves (its labels would draw twice): it is one source or the other, saved
+//    while the view lies wholly inside a save (`savedClipOver` for ours,
+//    `viewInSavedNsw` for NSW's) and remote elsewhere. The contours, hillshade
+//    and slope follow the same rule (`savedTerrainOver`).
 //  - OSM-family basemaps are online-only by policy; offline they resolve to
 //    "unavailable" and the picker greys them out.
 //
@@ -79,7 +79,8 @@ export type BasemapId = BasemapCatalogEntry["id"];
 export type LogicalLayerRef =
   /**
    * `region` is the one the map shows (`regionShown`): the vector basemap is
-   * read from its archive, online, and from the clips saved of it, offline.
+   * read from its archive, online outside a save (`vectorFromSave`), and from
+   * the clips saved of it.
    * Any other basemap ignores it. Required, so that a caller cannot leave the
    * vector map with no archive by leaving it out.
    */
@@ -151,9 +152,9 @@ export type ResolvedTileSource =
       attribution?: string;
       origin: "remote" | "local";
       /**
-       * Online only, on a saved clip of a raster basemap: `below` the remote
-       * source of the same basemap, or `above` the remote of the fallback that
-       * stands in for it. Offline there is no remote and it is left out.
+       * On a saved clip of a raster basemap: `above` the remote source (the
+       * pick's own, or the fallback that stands in for it), offline too, or,
+       * online, `below` it at the zooms past the clip's own detail.
        */
       placement?: "below" | "above";
       /** A saved NSW vector map's areas: its one source has no `bounds`. */
@@ -258,6 +259,11 @@ export interface ResolveContext {
    * up-to-date saves (`viewInSavedNsw`).
    */
   nswFromSave?: boolean;
+  /**
+   * Online, draw our vector map from this saved clip (an artifact id) alone:
+   * the view lies wholly inside it (`savedClipOver`).
+   */
+  vectorFromSave?: string | null;
   connectivity: "online" | "offline";
   artifacts: MapArtifact[];
   /** e.g. TOPO_CDN_BASE_URL — protomaps archive + glyph/sprite host. */
@@ -314,9 +320,7 @@ function localArtifactSource(
   artifact: MapArtifact,
   logicalId: string,
   attribution?: string,
-  /** Online only: which side of the remote source the clip sits (`ResolvedTileSource.placement`). */
-  placement?: "below" | "above",
-): ResolvedTileSource {
+): Extract<ResolvedTileSource, { status: "ok" }> {
   const uri = localArtifactUri(artifact);
   const key = `${logicalId}:local:${hashKey(uri)}`;
   return {
@@ -343,7 +347,6 @@ function localArtifactSource(
       artifact.bbox[2] <= 180 && { bounds: artifact.bbox }),
     ...(attribution && { attribution }),
     origin: "local",
-    ...(placement && { placement }),
   };
 }
 
@@ -384,6 +387,20 @@ export function outOfDateSave(
   );
 }
 
+/**
+ * The map zoom a saved raster clip's detail runs out at, or null where the
+ * remote goes no deeper than the clip. MapLibre draws a 256 px tile of zoom z
+ * from map zoom z - 1.5 (it rounds), so tiles past `savedMaxZoom` start at
+ * `savedMaxZoom - 0.5`. Guard: `sourceResolver.test.ts` ("gives way to the
+ * remote past the detail it was saved at").
+ */
+function savedDetailEnd(
+  savedMaxZoom: number,
+  remoteMaxZoom: number,
+): number | null {
+  return remoteMaxZoom > savedMaxZoom ? savedMaxZoom - 0.5 : null;
+}
+
 function resolveBasemap(
   basemapId: BasemapId,
   ctx: ResolveContext,
@@ -400,36 +417,52 @@ function resolveBasemap(
     .reverse();
 
   /**
-   * Online, bottom to top: the saved clips of `clipsOf` then `remote` (the
-   * pick's own, so a tile that loads is current and covers an outdated
-   * download), or `remote` then the clips when another basemap stands in for
-   * a pick whose server is down. No probe is needed for the first: on poor
-   * reception the probe often passes while tiles do not. Never the vector
-   * map's clips (`protomaps`): stacked, its labels would draw twice. The side
-   * is `placement`, which MapScreen turns into a named band, not mount order.
+   * Online, `remote` then the saved clips of `clipsOf` over it, whether it is
+   * the pick's own or another basemap standing in for a pick whose server is
+   * down. Where the pick's own remote goes deeper than a clip, the clip gives
+   * way past its detail (`savedDetailEnd`) and a second source of it lies under
+   * the remote there, for tiles that do not load. Never the vector map's clips
+   * (`protomaps`): stacked, its labels would draw twice. The side is
+   * `placement`, which MapScreen turns into a named band, not mount order.
    * Guard: `sourceResolver.test.ts` ("saved clips and the remote source").
    */
   const withSavedClips = (remote: ResolvedTileSource): ResolvedTileSource[] => {
     const entry = catalogEntry(clipsOf);
     if (entry?.kind !== "raster") return [remote];
-    const placement = clipsOf === basemapId ? "below" : "above";
-    const clips = ctx.artifacts
+    const under: ResolvedTileSource[] = [];
+    const over: ResolvedTileSource[] = [];
+    for (const a of ctx.artifacts
       .filter((a) => holdsBasemap(a, clipsOf, null))
-      .reverse()
-      .map((a) =>
-        localArtifactSource(
-          a,
-          `basemap:${clipsOf}`,
-          entry.attribution,
-          placement,
-        ),
+      .reverse()) {
+      const clip = localArtifactSource(
+        a,
+        `basemap:${clipsOf}`,
+        entry.attribution,
       );
-    return placement === "below" ? [...clips, remote] : [remote, ...clips];
+      const end =
+        clipsOf === basemapId && a.maxzoom != null
+          ? savedDetailEnd(a.maxzoom, entry.displayMaxZoom)
+          : null;
+      over.push({
+        ...clip,
+        placement: "above",
+        ...(end !== null && { layerMaxZoom: end }),
+      });
+      if (end !== null)
+        under.push({
+          ...clip,
+          key: `${clip.key}:past`,
+          placement: "below",
+          layerMinZoom: end,
+        });
+    }
+    return [...under, remote, ...over];
   };
 
   if (basemapId === "protomaps") {
     // Self-hosted vector basemap, read from the archive of the region the map
-    // shows: remote online, and offline the clips saved from that archive. A
+    // shows: remote online, or the one saved clip the view lies inside
+    // (`vectorFromSave`), and offline the clips saved from that archive. A
     // clip of another region's archive is never drawn here, nor one saved
     // before clips named their archive (`holdsBasemap`). Guard:
     // `sourceResolver.test.ts` ("offline: draws only the clips cut from the
@@ -443,6 +476,12 @@ function resolveBasemap(
       return [
         { status: "unavailable", key: logicalId, reason: "not-available-here" },
       ];
+    }
+    const inView = regions.find((r) => r.id === ctx.vectorFromSave);
+    if (online && inView) {
+      return withSavedClips(
+        localArtifactSource(inView, logicalId, protomapsEntry.attribution),
+      );
     }
     if (online) {
       const url = `pmtiles://${ctx.cdnBaseUrl}/${archive.archivePath}`;
@@ -531,9 +570,14 @@ function resolveBasemap(
     ];
   }
   if (regions.length > 0) {
-    return regions.map((r) =>
-      localArtifactSource(r, logicalId, entry.attribution),
-    );
+    // In the band they take online: MapLibre RN moves a layer when its anchor
+    // changes, one at a time, so clips anchored to each other would be left
+    // under the remote when the signal returns. Guard: `layerOrder.test.ts`
+    // ("keeps every clip over the remote when the signal returns").
+    return regions.map((r) => ({
+      ...localArtifactSource(r, logicalId, entry.attribution),
+      placement: "above" as const,
+    }));
   }
   return [
     { status: "unavailable", key: logicalId, reason: "offline-not-downloaded" },

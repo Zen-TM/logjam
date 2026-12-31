@@ -51,7 +51,10 @@ import { spacing, makeStyles } from "../theme";
 import { Button, Notice } from "../ui";
 import { useMirrorPlaces, useMirrorPlaceTypes } from "../sync/useSyncQueries";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
-import { useViewInSavedNsw } from "../offline/useViewInSavedNsw";
+import {
+  useVectorFromSave,
+  useViewInSavedNsw,
+} from "../offline/useSavedInView";
 import { useConnectivity } from "./connectivity";
 import { readEffectiveBasemap } from "./basemapPreference";
 import { useBasemapAssets } from "./basemap/basemapAssets";
@@ -63,7 +66,7 @@ import { PlacePinsLayer, toPlaceFeatureCollection } from "./PlacePinsLayer";
 import { readLastMapCamera } from "./lastCamera";
 import { readRegions } from "../regionsPreference";
 import { homeView } from "./mapChrome";
-import { ResolvedSource, sourceIdFor } from "./ResolvedSource";
+import { MAX_LAYER_ZOOM, ResolvedSource, sourceIdFor } from "./ResolvedSource";
 import { MAP_BACK_SPACE, MapBackButton } from "./MapBackButton";
 import { SelectionFrame } from "./SelectionFrame";
 import {
@@ -135,16 +138,6 @@ export function PickAreaScreen({
   const { artifacts, drawnArtifacts, nswStore } = useMapArtifacts();
   const connectivity = useConnectivity();
   const nswFromSave = useViewInSavedNsw(drawnArtifacts, viewport);
-  const ctx: ResolveContext = useMemo(
-    () => ({
-      connectivity,
-      artifacts,
-      nswStore,
-      nswFromSave,
-      cdnBaseUrl: config.topoCdnBaseUrl,
-    }),
-    [connectivity, artifacts, nswStore, nswFromSave],
-  );
   // The vector basemap is read from the archive of the region the map shows:
   // what the camera opened on until the map first reports its bounds.
   const [openLon, openLat] = initialArea
@@ -157,6 +150,18 @@ export function PickAreaScreen({
     () => regionInView(viewport ?? pointBox(openLon!, openLat!)),
     [viewport, openLon, openLat],
   );
+  const vectorFromSave = useVectorFromSave(artifacts, region, viewport);
+  const ctx: ResolveContext = useMemo(
+    () => ({
+      connectivity,
+      artifacts,
+      nswStore,
+      nswFromSave,
+      vectorFromSave,
+      cdnBaseUrl: config.topoCdnBaseUrl,
+    }),
+    [connectivity, artifacts, nswStore, nswFromSave, vectorFromSave],
+  );
   const basemapResolved = useMemo(
     () => resolveMapSource({ kind: "basemap", basemapId, region }, ctx),
     [basemapId, region, ctx],
@@ -166,7 +171,7 @@ export function PickAreaScreen({
     PROTOMAPS_FLAVOR,
     drawnNsw(basemapResolved),
   );
-  // The pick's saved clips sit under its remote source, as on the map.
+  // Which side of the remote source the pick's saved clips sit, as on the map.
   const savedClipBefore = useMemo(
     () =>
       savedClipBeforeIds(basemapResolved, (key) => `pick-area-basemap-${key}`),
@@ -307,6 +312,8 @@ export function PickAreaScreen({
                   <Layer
                     key={`pick-area-basemap-${resolved.key}`}
                     type="raster"
+                    minzoom={resolved.layerMinZoom ?? 0}
+                    maxzoom={resolved.layerMaxZoom ?? MAX_LAYER_ZOOM}
                     id={`pick-area-basemap-${resolved.key}`}
                     beforeId={
                       savedClipBefore[`pick-area-basemap-${resolved.key}`] ??
