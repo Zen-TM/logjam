@@ -120,10 +120,10 @@ export function slopePixels(
 
 // MapLibre's hillshade paint defaults: exaggeration 0.5, light from 335°,
 // black shadow and accent, white highlight. Logjam Web's hillshade layer sets
-// no paint today, so it draws with these. Nothing ties the two: a paint
-// property set in Map.tsx, or a maplibre-gl release that changes the defaults
-// or the shaders, makes the print differ from the screen with no test going
-// red. The print is north up, so the viewport anchor turns the light by nothing.
+// only the zoom fade and the map anchor, so it draws with these. Nothing ties
+// the two: another paint property set in Map.tsx, or a maplibre-gl release that
+// changes the defaults or the shaders, makes the print differ from the screen
+// with no test going red. The print is north up, as the map anchor's light is.
 const ILLUMINATION_RAD = (335 * Math.PI) / 180;
 const DEG_TO_RAD = Math.PI / 180;
 

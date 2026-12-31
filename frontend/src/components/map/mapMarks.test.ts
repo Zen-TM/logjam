@@ -9,6 +9,17 @@ const control = readFileSync(
 );
 
 describe("the map's marks and chrome", () => {
+  // Mutation: delete `"hillshade-illumination-anchor"` from the hillshade
+  // layer's paint, and the light turns with the screen as the map is rotated.
+  it("lights the hillshade from the map, not the screen", () => {
+    const layers = map.split('type: "hillshade"').slice(1);
+    expect(layers.length).toBeGreaterThanOrEqual(1);
+    for (const layer of layers)
+      expect(layer.slice(0, layer.indexOf("},"))).toContain(
+        '"hillshade-illumination-anchor": "map"',
+      );
+  });
+
   // Mutation: type `"text-size": 12` into any label layer in Map.tsx, and the
   // two clients' label sizes can drift apart again.
   it("takes a label's size from MAP_LABEL_SIZE", () => {
