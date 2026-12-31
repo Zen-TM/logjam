@@ -395,8 +395,13 @@ const Tabs = createBottomTabNavigator();
  * is what `MapView`'s `focus` param takes. Built at navigation time and never
  * stored: a region of interest stays off the server (mobile/AGENTS.md, Privacy and battery).
  */
-function placeFocus(place: { latitude: number; longitude: number }) {
+function placeFocus(place: {
+  id?: string;
+  latitude: number;
+  longitude: number;
+}) {
   return {
+    placeId: place.id,
     bbox: [
       place.longitude - PLACE_FOCUS_DEGREES,
       place.latitude - PLACE_FOCUS_DEGREES,

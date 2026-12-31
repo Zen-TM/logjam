@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   useCallback,
+  useMemo,
 } from "react";
 import * as maplibregl from "maplibre-gl";
 import { setWorkerUrl } from "maplibre-gl";
@@ -76,6 +77,9 @@ import {
   type SharpenedOverlay,
   type TerrainLayerKey,
   t,
+  FOCUS_RING,
+  focusRingRadius,
+  focusedPoints,
 } from "@logjam/shared";
 import {
   WORLDWIDE_TERRAIN_SOURCE,
@@ -103,6 +107,7 @@ import {
   PLACE_HIT_LAYERS,
   PLACE_HIT_RADIUS,
   PLACE_POINT_HIT_LAYER,
+  FOCUS_RING_LAYERS,
   PLACE_PRESS_LAYERS,
   PRESSABLE_LAYERS,
   pressClosedGauge,
@@ -116,6 +121,7 @@ import type { PlaceHighlight } from "./placeHighlight";
 import {
   addPlacePointDots,
   addPlacePointLabels,
+  focusPlacePoints,
   PLACE_POINT_LAYERS,
   PLACE_POINT_SOURCE,
   placePointFeatures,
@@ -624,6 +630,8 @@ function Map({
   showPlaces,
   hiddenPlaceIds,
   pointlessPlaceIds,
+  focusedPlaceId,
+  onFocusPlace,
   showWays,
   showGauges,
   onShowGauges,
@@ -714,6 +722,10 @@ function Map({
   hiddenPlaceIds: ReadonlySet<string>;
   /** Places whose points they take off. */
   pointlessPlaceIds: ReadonlySet<string>;
+  /** The place last picked (`focusedPoints`), or null. */
+  focusedPlaceId: string | null;
+  /** A place picked from the map's search, or with null a press on empty map. */
+  onFocusPlace: (id: string | null) => void;
   /** Every line: routes, imported and recorded files, and the tracks on places
    *  friends shared. */
   showWays: boolean;
@@ -959,6 +971,10 @@ function Map({
   useEffect(() => {
     selectPlaceRef.current = selectPlace;
   }, [selectPlace]);
+  const onFocusPlaceRef = useRef(onFocusPlace);
+  useEffect(() => {
+    onFocusPlaceRef.current = onFocusPlace;
+  }, [onFocusPlace]);
   const selectPointRef = useRef(selectPoint);
   useEffect(() => {
     selectPointRef.current = selectPoint;
@@ -1677,6 +1693,35 @@ function Map({
 
       addPlacePointDots(map);
 
+      // The focused place's ring, over the points and under every pin: hollow,
+      // so it is never taken for the lit disc of a hovered row.
+      const ringColor = [MAP_INK.casing, MAP_INK.ring] as const;
+      const ringWidth = [
+        FOCUS_RING.width + 2 * FOCUS_RING.edge,
+        FOCUS_RING.width,
+      ] as const;
+      for (const [source, layers] of [
+        ["places", FOCUS_RING_LAYERS.own],
+        ["shared-places", FOCUS_RING_LAYERS.shared],
+      ] as const) {
+        layers.forEach((id, part) =>
+          map.addLayer({
+            id,
+            type: "circle",
+            source,
+            filter: ["==", ["get", "id"], ""],
+            paint: {
+              "circle-radius": pinRadius(
+                (r) => focusRingRadius(r)[part === 0 ? "edge" : "line"],
+              ),
+              "circle-opacity": 0,
+              "circle-stroke-color": ringColor[part],
+              "circle-stroke-width": ringWidth[part],
+            },
+          }),
+        );
+      }
+
       // The white halo round each pin's casing, under both pins so a shared
       // pin's halo never cuts into your own (mapPin.ts).
       for (const [id, source] of [
@@ -2026,13 +2071,27 @@ function Map({
     };
   }, [mapLoaded]);
 
+  const typeColor = useMemo(
+    () => new globalThis.Map(placeTypes.map((type) => [type.id, type.color])),
+    [placeTypes],
+  );
+  const pointFeatures = useMemo(
+    () =>
+      placePointFeatures(
+        [
+          ...places.filter((c) => passesFilters(c, filters, true)),
+          ...sharedPlaces.filter((c) => passesFilters(c, filters, false)),
+        ].filter((c) => !pointlessPlaceIds.has(c.id)),
+        typeColor,
+        mutedIds,
+      ),
+    [places, sharedPlaces, filters, typeColor, mutedIds, pointlessPlaceIds],
+  );
+
   // Update place GeoJSON when data or filters change
   useEffect(() => {
     if (!mapLoaded || !mapRef.current) return;
 
-    const typeColor = new globalThis.Map(
-      placeTypes.map((type) => [type.id, type.color]),
-    );
     const toFeatureCollection = (list: TPlace[], isOwned: boolean) => ({
       type: "FeatureCollection" as const,
       features: list.map((c) => ({
@@ -2067,16 +2126,7 @@ function Map({
 
     mapRef.current
       .getSource<maplibregl.GeoJSONSource>(PLACE_POINT_SOURCE)
-      ?.setData(
-        placePointFeatures(
-          [
-            ...places.filter((c) => passesFilters(c, filters, true)),
-            ...sharedPlaces.filter((c) => passesFilters(c, filters, false)),
-          ].filter((c) => !pointlessPlaceIds.has(c.id)),
-          typeColor,
-          mutedIds,
-        ),
-      );
+      ?.setData(pointFeatures);
 
     const sharedSource = mapRef.current.getSource(
       "shared-places",
@@ -2097,10 +2147,10 @@ function Map({
     sharedPlaces,
     filters,
     mapLoaded,
-    placeTypes,
+    typeColor,
     mutedIds,
     hiddenPlaceIds,
-    pointlessPlaceIds,
+    pointFeatures,
   ]);
 
   useEffect(() => {
@@ -2112,6 +2162,17 @@ function Map({
       }
     });
   }, [placeHighlight, mapLoaded]);
+
+  // The place in focus: its pin's ring, and its points over everyone else's.
+  // Filters and feature expressions only, so no source is rebuilt for it. The
+  // ring follows the pins' sources, so a place not drawn has none.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapLoaded || !map) return;
+    for (const id of [...FOCUS_RING_LAYERS.own, ...FOCUS_RING_LAYERS.shared])
+      map.setFilter(id, ["==", ["get", "id"], focusedPlaceId ?? ""]);
+    focusPlacePoints(map, focusedPoints(focusedPlaceId, pointFeatures));
+  }, [focusedPlaceId, pointFeatures, mapLoaded]);
 
   // Fetch + parse track files into their line layers. Parsing
   // is client-side (the API never echoes track contents — privacy rule); parsed
@@ -2280,6 +2341,7 @@ function Map({
       const { lat, lng } = e.lngLat;
       pending = setTimeout(() => {
         pending = null;
+        onFocusPlaceRef.current(null);
         ask(lat, lng);
       }, SINGLE_PRESS_MS);
     };
@@ -2311,7 +2373,10 @@ function Map({
         box.height / 2,
       ]);
       if (drawingRouteRef.current) placeDrawPointRef.current(centre);
-      else ask(centre.lat, centre.lng);
+      else {
+        onFocusPlaceRef.current(null);
+        ask(centre.lat, centre.lng);
+      }
     };
     const canvas = map.getCanvas();
     map.on("click", onClick);
@@ -2360,7 +2425,11 @@ function Map({
       mapRef.current.setLayoutProperty(id, "visibility", vis(showPlaces));
     for (const id of PLACE_HIT_LAYERS)
       mapRef.current.setLayoutProperty(id, "visibility", vis(showPlaces));
-    for (const id of PLACE_POINT_LAYERS)
+    for (const id of [
+      ...PLACE_POINT_LAYERS,
+      ...FOCUS_RING_LAYERS.own,
+      ...FOCUS_RING_LAYERS.shared,
+    ])
       mapRef.current.setLayoutProperty(id, "visibility", vis(showPlaces));
     mapRef.current.setLayoutProperty(
       "place-circles",
@@ -4022,6 +4091,7 @@ function Map({
             places={places}
             sharedPlaces={sharedPlaces}
             onSelectPlace={(place) => {
+              onFocusPlaceRef.current(place.id);
               if (searchSelects && !narrow) {
                 selectPlaceRef.current(place.id);
                 return;

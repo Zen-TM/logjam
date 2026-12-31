@@ -84,6 +84,8 @@ Under **Points**, press **Add a point**. Type its position, or press **Select on
 
 On the map, points appear once you zoom in close. They follow your filters and the **Places** switches in **Overlays**, where **Place points** turns them off by themselves. Click or tap one to open its place. Search doesn't find points.
 
+The place you last picked has a ring round its pin. Its points stand out, named, over smaller dots for everyone else's. Picking another place moves the ring, and pressing an empty spot on the map ends it.
+
 Friends you share the place with can see its points, including ones you add later. So can everyone in a plan the place is added to.
 
 ## Find a place

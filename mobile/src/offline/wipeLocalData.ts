@@ -42,6 +42,7 @@ import { forgetRegions } from "../regionsPreference";
 import { forgetUnits } from "../unitsPreference";
 import { stopPendingNotificationDeletesForWipe } from "../notifications/pendingNotificationDeletes";
 import { stopPlansForWipe } from "../plans/plansCache";
+import { setFocusedPlace } from "../places/focusedPlace";
 import {
   resumeMediaDownloadsAfterWipe,
   stopMediaDownloadsForWipe,
@@ -147,6 +148,8 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     // a minute to stop eight screens re-fetching it; a minute is long enough for
     // the next account to read the departing one's name off a settings screen.
     invalidateCurrentUser();
+    // The departing user's last picked place.
+    setFocusedPlace(null);
 
     // A slope-band edit not yet sent belongs to the account that made it.
     forgetSlopeBandsEdit();

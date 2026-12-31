@@ -11,6 +11,8 @@
 // answer to its own question and the user asked for this place by name. It
 // stays here — never on a list row (shared/DESIGN.md §13). Sharing is owner-only and
 // username-only; recipients never see this section at all.
+import { useFocusEffect } from "@react-navigation/native";
+import { setFocusedPlace } from "./focusedPlace";
 import { Fragment, useCallback, useState, type ReactNode } from "react";
 import {
   Linking,
@@ -171,6 +173,8 @@ export function PlaceDetailScreen({
   const theme = useTheme();
   const styles = useStyles();
 
+  // Opening a place's page, or coming back to it, puts it in focus on the map.
+  useFocusEffect(useCallback(() => setFocusedPlace(placeId), [placeId]));
   const query = useMirrorPlace(placeId);
   const media = useMirrorMedia("place", placeId);
   const trips = useMirrorTrips();

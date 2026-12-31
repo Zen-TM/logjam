@@ -118,6 +118,8 @@ const MAX_LOCAL_RESULTS = 6;
  * candidate on every keystroke would be a file read per row per letter.
  */
 export type SavedSearchItem = {
+  /** A place's id: picking the row puts it in focus. */
+  placeId?: string;
   key: string;
   icon: Glyph;
   hue: string;

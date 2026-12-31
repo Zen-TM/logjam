@@ -281,6 +281,10 @@ function App() {
   const [selectedPlaceID, setSelectedPlaceIDRaw] = useState<string | null>(
     null,
   );
+  // The place in focus: the last one picked, which outlives its page or panel.
+  // The map rings its pin and stands its points out (`focusedPoints`). Memory
+  // only, so a reload or sign-out ends it.
+  const [focusedPlaceId, setFocusedPlaceId] = useState<string | null>(null);
   // The trip whose page is open. A trip is READ on a page like a place and a
   // way (DESIGN.md), so it needs the same one piece of state.
   const [selectedTripLogId, setSelectedTripLogIdRaw] = useState<string | null>(
@@ -517,6 +521,8 @@ function App() {
     setShownOnMap(page.shownOnMap);
     setActivePanelRaw(page.panel);
     setSelectedPlaceIDRaw(page.placeId);
+    if (page.panel === "place-detail" && page.placeId)
+      setFocusedPlaceId(page.placeId);
     setSelectedTripLogIdRaw(page.tripId);
     setSelectedWay(page.way);
     setSelectedPlanId(page.planId);
@@ -753,6 +759,7 @@ function App() {
   const allPlacesRef = useRef<TPlace[]>([]);
   const setSelectedPlaceID = useCallback((id: string | null) => {
     setSelectedPlaceIDRaw(id);
+    if (id) setFocusedPlaceId(id);
     const target = id && allPlacesRef.current.find((p) => p.id === id);
     if (target) setFlyToPlace({ lat: target.latitude, lng: target.longitude });
   }, []);
@@ -1063,9 +1070,10 @@ function App() {
   // on opening; this fits again, as the user may have panned since. A plan stays
   // drawn: `planUnder` keeps its fetch and its notice up.
   const showOnMap = (target: ShowOnMapTarget) => {
-    if (target.kind === "place")
+    if (target.kind === "place") {
+      setFocusedPlaceId(target.id);
       setFlyToPlace({ lat: target.latitude, lng: target.longitude });
-    else if (target.kind === "bounds") setFlyToBounds(target.bounds);
+    } else if (target.kind === "bounds") setFlyToBounds(target.bounds);
     else {
       const bounds = planOnMap && planBounds(planOnMap);
       if (bounds) setFlyToBounds(bounds);
@@ -2417,7 +2425,11 @@ function App() {
                 onLogsViewChange={setLogsView}
                 onStartDrawingRoute={() => startDrawingRoute()}
                 onDrawRouteForPlace={startDrawingRouteForPlace}
-                onFocusPoint={(lat, lng) => setFlyToPlace({ lat, lng })}
+                onFocusPoint={(lat, lng) => {
+                  // A point of the open place: a pick of it.
+                  setFocusedPlaceId(selectedPlaceID);
+                  setFlyToPlace({ lat, lng });
+                }}
                 pointFocus={pointFocus}
                 onPointFocused={clearPointFocus}
                 waysLoaded={waysLoaded}
@@ -2559,12 +2571,13 @@ function App() {
                         refetchCurrentUser();
                       }}
                       onOpenItem={(item) => {
-                        if (item.kind === "place")
+                        if (item.kind === "place") {
+                          setFocusedPlaceId(item.id);
                           setFlyToPlace({
                             lat: item.latitude,
                             lng: item.longitude,
                           });
-                        else if (item.kind === "route") {
+                        } else if (item.kind === "route") {
                           const bounds = boundsOfPoints(item.points);
                           if (bounds) setFlyToBounds(bounds);
                         }
@@ -2739,6 +2752,8 @@ function App() {
             showPlaces={showPlaces || !!planOnMap}
             hiddenPlaceIds={hidden.hidden}
             pointlessPlaceIds={hidden.pointless}
+            focusedPlaceId={focusedPlaceId}
+            onFocusPlace={setFocusedPlaceId}
             // One overlay for every line, so nothing has to be partitioned by
             // ownership on the way to the map any more.
             showWays={showWays || !!planOnMap}
@@ -2800,6 +2815,7 @@ function App() {
             onDrawPointDelete={routeDraft.deleteAnchorAt}
             onDrawPointInsert={routeDraft.insertAnchorAt}
             selectPlace={(id) => {
+              setFocusedPlaceId(id);
               const planPlace = planPressed(planOnMap, "place", id);
               if (planPlace) return openPlanItem(planPlace);
               const pin = allPlaces.find((each) => each.id === id);
@@ -2816,6 +2832,7 @@ function App() {
               setActivePanel("place-detail");
             }}
             selectPoint={(placeId, pointId) => {
+              setFocusedPlaceId(placeId);
               const planPlace = planPressed(planOnMap, "place", placeId);
               if (planPlace) return openPlanItem(planPlace);
               closePressed();

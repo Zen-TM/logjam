@@ -30,6 +30,8 @@ import {
   PIN_CASING_WIDTH,
   PIN_HALO_COLOR,
   pinHaloRadius,
+  FOCUS_RING,
+  focusRingRadius,
   PLACE_BADGE_OFFSET,
   PLACE_BADGE_SHARED_IMAGE,
   PLACE_BADGE_SIZE,
@@ -94,6 +96,26 @@ const HALO_STYLE = {
   circleOpacity: MUTED_OPACITY,
 };
 
+// The focused place's ring (shared `focusRingRadius`): two hollow circles.
+const RING = focusRingRadius(PIN_RADIUS);
+const ringStyle = (radius: number, color: string, width: number) => ({
+  circleRadius: radius,
+  circleOpacity: 0,
+  circleStrokeColor: color,
+  circleStrokeWidth: width,
+});
+const RING_PARTS = [
+  [
+    "edge",
+    ringStyle(
+      RING.edge,
+      MAP_INK.casing,
+      FOCUS_RING.width + 2 * FOCUS_RING.edge,
+    ),
+  ],
+  ["line", ringStyle(RING.line, MAP_INK.ring, FOCUS_RING.width)],
+] as const;
+
 // Bitmaps, not SDFs: a badge is a coloured disc with a white glyph and rim.
 const BADGE_IMAGES = Object.fromEntries(
   Object.entries(PLACE_BADGE_URIS).map(([name, uri]) => [
@@ -128,12 +150,16 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
   ownedFc,
   sharedFc,
   onPress,
+  focus,
   idPrefix = "",
 }: {
   ownedFc: PlaceFeatureCollection;
   sharedFc: PlaceFeatureCollection;
   /** Absent where a tap on a pin means nothing (the point picker). */
   onPress?: (event: NativeSyntheticEvent<PressEventWithFeatures>) => void;
+  /** The place in focus, whose pin is ringed; absent where there is no focus
+   *  (the point picker). */
+  focus?: string | null;
   /**
    * Distinguishes two mounted copies. MLRN freezes a layer's id on first
    * render and throws if a fiber is later rendered with a different one — two
@@ -143,6 +169,21 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
   idPrefix?: string;
 }) {
   const sharedBefore = sharedPinBeforeIds(idPrefix);
+  // Under every pin, on whichever source holds the place: a pin that is not
+  // drawn has no ring. A filter, so a change of focus rebuilds no source.
+  const ring = (source: "owned" | "shared") =>
+    focus === undefined
+      ? null
+      : RING_PARTS.map(([part, style]) => (
+          <Layer
+            key={`${idPrefix}${source}-focus-${part}`}
+            id={`${idPrefix}${source}-focus-${part}`}
+            type="circle"
+            beforeId={`${idPrefix}shared-place-halo`}
+            filter={["==", ["get", "id"], focus ?? ""]}
+            style={style}
+          />
+        ));
   return (
     <>
       <Images images={BADGE_IMAGES} />
@@ -151,6 +192,7 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
         data={sharedFc}
         onPress={onPress}
       >
+        {ring("shared")}
         <Layer
           key={`${idPrefix}shared-place-halo`}
           type="circle"
@@ -209,6 +251,7 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
         data={ownedFc}
         onPress={onPress}
       >
+        {ring("owned")}
         <Layer
           key={`${idPrefix}place-halo`}
           type="circle"
