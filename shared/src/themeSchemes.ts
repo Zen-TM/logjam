@@ -89,7 +89,6 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
 };
 
 export type UserUiPreferences = {
-  themeSchemeId: ThemeSchemeId;
   tripLogCustomFields?: import("./tripLogFields.js").TripLogCustomFieldDef[];
   placeCustomFields?: import("./tripLogFields.js").TripLogCustomFieldDef[];
   notifications: NotificationPreferences;
@@ -196,12 +195,18 @@ function normalizeNotificationPreferences(
 export const DEFAULT_THEME_SCHEME_ID: ThemeSchemeId = "sandstone";
 
 /**
- * The scheme a client opens in before the user has picked one: it follows the
- * OS, dark to Sandstone and light to Ghost Gum. A stored pick always wins.
+ * The scheme Logjam Web opens in before this browser holds a pick: it follows
+ * the OS, dark to Sandstone and light to Ghost Gum. A stored pick always wins.
+ * A pick is per device on both clients and never reaches the account. Guards:
+ * `mobile/src/themePick.test.ts`, `api/src/routes/usersThemePick.unit.test.ts`.
  */
 export function schemeForOs(prefersDark: boolean): ThemeSchemeId {
   return prefersDark ? DEFAULT_THEME_SCHEME_ID : "ghostGum";
 }
+
+/** The scheme Logjam GPS opens in before this phone holds a pick, whatever the
+ *  OS says: it is read outdoors, and Ghost Gum is the scheme for full sun. */
+export const GPS_DEFAULT_THEME_SCHEME_ID: ThemeSchemeId = "ghostGum";
 
 // In the dark schemes, `field` provides input background contrast against
 // `page` (calculated as `color-mix(in srgb, black 12%, page)` resolved to hex),
@@ -322,7 +327,7 @@ export function isThemeSchemeId(value: unknown): value is ThemeSchemeId {
 
 /**
  * Ids that were schemes once and are not now, with the scheme a stored one
- * becomes. Ironbark shipped (prod accounts may hold it) and its cool grey is
+ * becomes. Ironbark shipped (a phone may hold it) and its cool grey is
  * Scribbly Gum's now; Daylight was never released, but is mapped anyway so a
  * dev database cannot hold a scheme that does not exist.
  */
@@ -394,39 +399,9 @@ export function normalizeImportMergePolicy(
   return result as unknown as import("./mergePlace.js").PlaceMergePolicy;
 }
 
-/**
- * The scheme the user picked, or null when none is stored. A missing or
- * unreadable value is not a pick: `normalizeUserUiPreferences` fills it with
- * the default, which would hide from a client that the account has no
- * preference and the OS should decide.
- */
-export function storedThemeSchemeId(value: unknown): ThemeSchemeId | null {
-  return typeof value === "object" && value !== null
-    ? normalizeThemeSchemeId((value as Record<string, unknown>).themeSchemeId)
-    : null;
-}
-
-/**
- * `normalizeUserUiPreferences` for the wire and for writing back: the scheme is
- * present only when the user picked one, so "no pick" survives a round trip and
- * saving any other preference does not store the default as a pick.
- */
-export function normalizeUserUiPreferencesKeepingNoPick(value: unknown): Omit<
-  UserUiPreferences,
-  "themeSchemeId"
-> & {
-  themeSchemeId?: ThemeSchemeId;
-} {
-  const { themeSchemeId: _filled, ...rest } = normalizeUserUiPreferences(value);
-  const picked = storedThemeSchemeId(value);
-  return picked ? { ...rest, themeSchemeId: picked } : rest;
-}
-
 export function normalizeUserUiPreferences(value: unknown): UserUiPreferences {
   if (typeof value === "object" && value !== null) {
     const prefs = value as Record<string, unknown>;
-    const themeSchemeId =
-      normalizeThemeSchemeId(prefs.themeSchemeId) ?? DEFAULT_THEME_SCHEME_ID;
     const tripLogCustomFields = normalizeCustomFieldDefs(
       prefs.tripLogCustomFields,
     );
@@ -440,7 +415,6 @@ export function normalizeUserUiPreferences(value: unknown): UserUiPreferences {
     const copyPlaceMedia =
       typeof prefs.copyPlaceMedia === "boolean" ? prefs.copyPlaceMedia : true;
     const result: UserUiPreferences = {
-      themeSchemeId,
       tripLogCustomFields,
       placeCustomFields,
       notifications,
@@ -456,7 +430,6 @@ export function normalizeUserUiPreferences(value: unknown): UserUiPreferences {
   }
 
   return {
-    themeSchemeId: DEFAULT_THEME_SCHEME_ID,
     tripLogCustomFields: [],
     placeCustomFields: [],
     notifications: { ...DEFAULT_NOTIFICATION_PREFERENCES },

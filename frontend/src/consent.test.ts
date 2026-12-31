@@ -211,7 +211,7 @@ describe("App hands user-data hooks the gate's settled, not authenticated", () =
     // Hydrating preferences from the user row, and the export snapshot: both
     // read what useCurrentUser already fetched.
     "if (!authenticated) return;",
-    "}, [authenticated, hydrateFromUser, toast]);",
+    "}, [authenticated, toast]);",
     "if (!authenticated) {",
     "}, [authenticated, topoExports, topoExportsLoading]);",
     // The signed-out screen.

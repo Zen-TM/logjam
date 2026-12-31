@@ -536,6 +536,7 @@ export function RegionDownloadScreen({
     ctx: overlayCtx,
     areasEpoch,
     coverageCarrier: shown.coverageCarrier,
+    savedFirst: false,
   });
   const overlayRefs = useMemo(
     () =>

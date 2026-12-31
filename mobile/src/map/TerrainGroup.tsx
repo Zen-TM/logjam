@@ -38,7 +38,9 @@ import {
   coverageMinZoom,
 } from "./coverageLayers";
 import { fireLayerIds, fireLayerPaints, fireMinZoom } from "./fireLayers";
-import { ResolvedSource, sourceIdFor } from "./ResolvedSource";
+import { MAX_LAYER_ZOOM, ResolvedSource, sourceIdFor } from "./ResolvedSource";
+import { savedTerrainCtx } from "../offline/coveredByOfflineMaps";
+import { useTerrainFromSave } from "../offline/useSavedInView";
 import { useSlopeBands } from "./slopeBandsPreference";
 import {
   resolveMapSource,
@@ -61,13 +63,6 @@ type ColorReliefColor = NonNullable<
   NonNullable<ColorReliefLayerSpecification["paint"]>["color-relief-color"]
 >;
 
-/**
- * MapLibre's deepest zoom, the `maxzoom` of a Terrain layer that draws at
- * every zoom. Set rather than left out, so a layer whose limit is lifted
- * (routing falling back to statewide) gets this one and not a stale value.
- */
-const MAX_LAYER_ZOOM = 24;
-
 export type TerrainGroup = ReturnType<typeof useTerrainGroup>;
 
 export function useTerrainGroup({
@@ -78,6 +73,7 @@ export function useTerrainGroup({
   ctx,
   areasEpoch,
   coverageCarrier,
+  savedFirst,
 }: {
   terrainLayers: Record<TerrainSwitchKey, boolean>;
   /** The basemap drawn: the contours and hillshade draw only where it takes them. */
@@ -87,6 +83,9 @@ export function useTerrainGroup({
   ctx: ResolveContext;
   areasEpoch: number;
   coverageCarrier: CarrierId | null;
+  /** Online too, draw the contours, hillshade and slope from a save that holds
+   *  the view. Off for a preview of what a save would fetch. */
+  savedFirst: boolean;
 }) {
   const connectivity = ctx.connectivity;
   const landArchive = layerIn(terrainRegion, "land");
@@ -102,18 +101,49 @@ export function useTerrainGroup({
     "hillshade-exaggeration": hillshadeShading(hillshadeMinZoom),
   } as const;
   const coverageArchive = layerIn(terrainRegion, "coverage");
+  // Online, each of these three is drawn from a saved clip that holds the view,
+  // else from the CDN (`savedTerrainOver`).
+  // Followed offline too, so a flap at a save's edge does not swap the source.
+  const contoursClip = useTerrainFromSave(
+    "contours",
+    terrainRegion,
+    ctx,
+    viewportBbox,
+    savedFirst,
+  );
+  const slopeClip = useTerrainFromSave(
+    "slope",
+    terrainRegion,
+    ctx,
+    viewportBbox,
+    savedFirst,
+  );
+  const hillshadeClip = useTerrainFromSave(
+    "hillshade",
+    terrainRegion,
+    ctx,
+    viewportBbox,
+    savedFirst,
+  );
   const contoursResolved = useMemo(
     () =>
       drawsNswContours(basemapId, terrainLayers.contours)
         ? writeTileJsons(
             resolveMapSource(
               { kind: "terrain", layer: "contours", region: terrainRegion },
-              ctx,
+              savedTerrainCtx(ctx, "contours", contoursClip),
             ).filter((r) => r.status === "ok"),
             areasEpoch,
           )
         : [],
-    [basemapId, terrainLayers.contours, terrainRegion, ctx, areasEpoch],
+    [
+      basemapId,
+      terrainLayers.contours,
+      terrainRegion,
+      ctx,
+      contoursClip,
+      areasEpoch,
+    ],
   );
   const landResolved = useMemo(
     () =>
@@ -207,12 +237,19 @@ export function useTerrainGroup({
                 region: terrainRegion,
                 viewport: terrainViewport,
               },
-              ctx,
+              savedTerrainCtx(ctx, "slope", slopeClip),
             ).filter((r) => r.status === "ok"),
             areasEpoch,
           )
         : [],
-    [terrainLayers.slope, terrainRegion, terrainViewport, ctx, areasEpoch],
+    [
+      terrainLayers.slope,
+      terrainRegion,
+      terrainViewport,
+      ctx,
+      slopeClip,
+      areasEpoch,
+    ],
   );
   const hillshadeResolved = useMemo(
     () =>
@@ -225,7 +262,7 @@ export function useTerrainGroup({
                 region: terrainRegion,
                 viewport: terrainViewport,
               },
-              ctx,
+              savedTerrainCtx(ctx, "hillshade", hillshadeClip),
             ).filter((r) => r.status === "ok"),
             areasEpoch,
           )
@@ -236,6 +273,7 @@ export function useTerrainGroup({
       terrainRegion,
       terrainViewport,
       ctx,
+      hillshadeClip,
       areasEpoch,
     ],
   );

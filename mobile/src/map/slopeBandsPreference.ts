@@ -52,7 +52,7 @@ function keep(bands: SlopeBand[]): void {
 
 // ── Sending the user's edits to the account ────────────────────────────────
 //
-// There is no outbox for account preferences (the theme and the other settings
+// There is no outbox for account preferences (the other settings
 // are plain `PATCH /users/me` writes), so this is the whole of it: the latest
 // edit the account has not acknowledged (`dirty`), one send in flight at a
 // time, and a pause so a number typed in steps is one request. It lives here,

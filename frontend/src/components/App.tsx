@@ -214,7 +214,6 @@ import { useStoredState } from "../useStoredState";
 import { applyDisplayUnits } from "../displayUnits";
 import { useSlopeBands } from "../slopeBandsPreference";
 import { useRecordLanguage } from "../languageSetting";
-import { useThemePreferences } from "../themePreferences";
 import { useToast } from "./feedback/ToastProvider";
 import { useWayFileVerbs } from "./sidebar/panels/downloadWayFile";
 import { useToastOnce } from "./feedback/useToastOnce";
@@ -643,7 +642,6 @@ function App() {
   );
   const auth = useAuth();
   const authenticated = auth.state === "authenticated";
-  const { hydrateFromUser } = useThemePreferences();
   const {
     currentUser,
     error: currentUserError,
@@ -1394,16 +1392,13 @@ function App() {
   );
   useEffect(() => {
     if (!authenticated) return;
-    // hydrateFromUser stays here: it only re-reads /users/me (the gate's own
-    // request) for the theme, and the gate itself is themed by it.
     // Best-effort: hydration prefetch for the map/sidebar; UI degrades
     // gracefully (panels show their own empty/error states) if this fails.
-    hydrateFromUser().catch(console.error);
     fetchCurrentUser().catch((err) => {
       console.error(err);
       toast.error(messageFromError(err, t`Couldn't load your preferences.`));
     });
-  }, [authenticated, hydrateFromUser, toast]);
+  }, [authenticated, toast]);
 
   // Resume tracking any jobs that were pending/processing before page load
   useEffect(() => {

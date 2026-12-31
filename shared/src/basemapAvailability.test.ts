@@ -4,6 +4,7 @@ import {
   basemapToShow,
   isServerFault,
   serverAnswers,
+  serverVerdict,
   withBasemapDown,
 } from "./basemapAvailability.js";
 
@@ -68,5 +69,80 @@ describe("serverAnswers", () => {
     }
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("net")));
     expect(await serverAnswers("https://x.example/t.png")).toBe(false);
+  });
+});
+
+describe("serverVerdict", () => {
+  const TILE = "https://tiles.example/t.png";
+  const OURS = "https://ours.example/";
+  /** Answers each request from the script in order; null is no answer. */
+  const net = (script: [url: string, status: number | null][]) => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const status = script[asked.length]?.[1] ?? null;
+        asked.push(url);
+        if (status === null) throw new TypeError("net");
+        return { status };
+      }),
+    );
+    return asked;
+  };
+
+  // Mutation: read the first silence as down (a slow signal marks SIX Maps
+  // down), skip the second ask (one dropped request does), or read two silent
+  // servers as up (a retry on a weak signal clears a real outage).
+  it.each([
+    ["up: it answers", [[TILE, 200]], "up"],
+    ["down: it answers with a fault", [[TILE, 503]], "down"],
+    [
+      "no verdict: ours is silent too",
+      [
+        [TILE, null],
+        [OURS, null],
+      ],
+      null,
+    ],
+    [
+      "up: silent once, on a patchy signal",
+      [
+        [TILE, null],
+        [OURS, 200],
+        [TILE, 200],
+      ],
+      "up",
+    ],
+    [
+      "down: silent twice while ours answers",
+      [
+        [TILE, null],
+        [OURS, 403],
+        [TILE, null],
+      ],
+      "down",
+    ],
+  ] as [string, [string, number | null][], "up" | "down" | null][])(
+    "%s",
+    async (_, script, verdict) => {
+      const asked = net(script);
+      expect(await serverVerdict(TILE, OURS)).toBe(verdict);
+      expect(asked).toEqual(script.map(([url]) => url));
+    },
+  );
+
+  // Mutation: drop either `wanted` check, and a check that was replaced keeps
+  // sending requests on a weak signal.
+  it("asks nothing more once it is not wanted", async () => {
+    for (const requests of [1, 2]) {
+      const asked = net([
+        [TILE, null],
+        [OURS, 200],
+        [TILE, null],
+      ]);
+      const wanted = () => asked.length < requests;
+      expect(await serverVerdict(TILE, OURS, wanted)).toBeNull();
+      expect(asked).toHaveLength(requests);
+    }
   });
 });

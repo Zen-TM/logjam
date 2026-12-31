@@ -357,6 +357,20 @@ describe("the map's sensors and timers", () => {
     ).toEqual([]);
   });
 
+  // Mutation: in MapScreen, drop `sensorsActive &&` from the `useReprobe`
+  // call, and a server that is down wakes the radio behind a dark screen.
+  it("asks a down tile server again only under the same gate", () => {
+    const gates: string[] = [];
+    walk(parse(mapScreen), (n) => {
+      if (ts.isCallExpression(n) && calleeText(n) === "useReprobe")
+        gates.push(n.arguments[0]?.getText() ?? "none");
+    });
+    expect(
+      gates,
+      "useReprobe asks a server on a timer: its first argument must need `sensorsActive` (ADR 0013).",
+    ).toEqual(["sensorsActive && basemapDownHere"]);
+  });
+
   it("defines sensorsActive as focused and in front", () => {
     let init = "";
     walk(parse(mapScreen), (n) => {
@@ -444,6 +458,12 @@ const INTERVALS: Declared[] = [
     count: 1,
     gated: { ident: "active", count: 1 },
     why: "ticks only while its `active` prop (MapScreen's sensorsActive) is true",
+  },
+  {
+    file: "map/basemapReachability.ts",
+    count: 1,
+    gated: { ident: "active", count: 1 },
+    why: "asks a tile server marked down again: its `active` is MapScreen's sensorsActive and a server being down",
   },
   {
     file: "ui/NavReadout.tsx",

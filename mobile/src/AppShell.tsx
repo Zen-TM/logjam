@@ -39,7 +39,6 @@ import {
   NAV_MAP,
   NAV_MORE,
   navLabel,
-  isThemeSchemeId,
   language,
   needsReconsent,
   SETTINGS,
@@ -65,7 +64,7 @@ import {
 import { onMirrorChanged } from "./sync/syncDb";
 import { registerShellTriggers } from "./shellTriggers";
 import { registerSyncTriggers } from "./sync/syncEngine";
-import { makeThemed, setThemeSchemeId, useTheme, useThemeMode } from "./theme";
+import { makeThemed, useTheme, useThemeMode } from "./theme";
 import { MapScreen } from "./map/MapScreen";
 import { RegionDownloadScreen } from "./map/RegionDownloadScreen";
 import type { BasemapId } from "./map/sourceResolver";
@@ -1172,15 +1171,6 @@ export function AppShell({
       }),
     [accountState],
   );
-
-  // Take the account's theme choice, so a scheme picked in the browser (or on
-  // another phone) is the one Logjam GPS is painted in. Keyed on the ACCOUNT's
-  // value only: a scheme just picked on this phone must not be undone by the
-  // copy this query fetched before the pick.
-  useEffect(() => {
-    const accountScheme = userQuery.data?.uiPreferences?.themeSchemeId;
-    if (isThemeSchemeId(accountScheme)) setThemeSchemeId(accountScheme);
-  }, [userQuery.data?.uiPreferences?.themeSchemeId]);
 
   // The account's slope bands, kept on the phone so the map has them offline.
   // The same account is where an edit made in the layers sheet is sent.

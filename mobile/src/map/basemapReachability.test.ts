@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { basemapToShow, pointBox, serverAnswers } from "@logjam/shared";
+import { basemapToShow, pointBox, serverVerdict } from "@logjam/shared";
 
 import type { BasemapId, MapArtifact } from "./sourceResolver";
 import {
@@ -8,18 +8,25 @@ import {
   basemapRowState,
   shownBasemap,
   probedBasemaps,
+  REPROBE_MS,
   useDownBasemaps,
+  useReprobe,
 } from "./basemapReachability";
 
 vi.mock("@logjam/shared", async (original) => ({
   ...(await original<typeof import("@logjam/shared")>()),
-  serverAnswers: vi.fn(),
+  serverVerdict: vi.fn(),
+}));
+
+vi.mock("../config", () => ({
+  config: { topoCdnBaseUrl: "https://cdn.example" },
 }));
 
 // Just enough React to run the hook once and see what it hands setState.
 const setState = vi.fn();
 // What the hook handed `useCallback` as its dependencies, call by call.
 const callbackDeps = vi.hoisted(() => [] as (readonly unknown[])[]);
+const effects = vi.hoisted(() => [] as (() => void | (() => void))[]);
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   useState: (init: () => unknown) => [init(), setState],
@@ -28,7 +35,9 @@ vi.mock("react", async (original) => ({
     callbackDeps.push(deps);
     return fn;
   },
-  useEffect: () => {},
+  useEffect: (fn: () => void | (() => void)) => {
+    effects.push(fn);
+  },
 }));
 
 const NSW = pointBox(150.3, -33.7);
@@ -173,16 +182,16 @@ describe("probing the basemaps when the Layers sheet opens", () => {
   // verdict.current` check) and each open re-renders MapScreen once per
   // server, in the frames the sheet is sliding up.
   it("sets state only when a server's verdict changes", async () => {
-    const answers = vi.mocked(serverAnswers);
+    const verdict = vi.mocked(serverVerdict);
     const { probe } = useDownBasemaps(true, NSW);
 
-    answers.mockResolvedValue(true);
+    verdict.mockResolvedValue("up");
     probe();
     probe();
     await settle();
     expect(setState).not.toHaveBeenCalled();
 
-    answers.mockResolvedValue(false);
+    verdict.mockResolvedValue("down");
     probe();
     await settle();
     expect(setState).toHaveBeenCalledTimes(PROBED_BASEMAPS.length);
@@ -191,13 +200,40 @@ describe("probing the basemaps when the Layers sheet opens", () => {
     await settle();
     expect(setState).toHaveBeenCalledTimes(PROBED_BASEMAPS.length);
   });
+
+  // Mutation: read no verdict as up (a retry on a weak signal clears a real
+  // outage), or have `reprobe` ask every server on offer.
+  it("keeps an outage through a silence, and asks again only what is down", async () => {
+    const verdict = vi.mocked(serverVerdict);
+    const { probe, reprobe } = useDownBasemaps(true, NSW);
+    const isSix = (url: string) => url.includes("six.nsw.gov.au");
+    verdict.mockImplementation(async (url) => (isSix(url) ? "down" : "up"));
+    probe();
+    await settle();
+    setState.mockClear();
+    verdict.mockClear();
+
+    verdict.mockResolvedValue(null);
+    reprobe();
+    await settle();
+    expect(verdict.mock.calls.length).toBeGreaterThan(0);
+    expect(verdict.mock.calls.every(([url]) => isSix(url))).toBe(true);
+    expect(setState).not.toHaveBeenCalled();
+
+    const asked = verdict.mock.calls.length;
+    verdict.mockResolvedValue("up");
+    reprobe();
+    await settle();
+    expect(setState).toHaveBeenCalledTimes(asked);
+  });
 });
 
 describe("re-arming the probe", () => {
   const useDepsFor = (view: Parameters<typeof useDownBasemaps>[1]) => {
     callbackDeps.length = 0;
     useDownBasemaps(true, view);
-    return callbackDeps[0];
+    // Less its last, the request itself: the stubbed useCallback keeps nothing.
+    return callbackDeps[1]!.slice(0, -1);
   };
 
   // Mutation: put the view itself in the probe's dependencies
@@ -213,5 +249,29 @@ describe("re-arming the probe", () => {
   // from NSW to the sea never probes the servers it now lists.
   it("changes them when the offered basemaps change", () => {
     expect(useDepsFor(AT_SEA)).not.toEqual(useDepsFor(NSW));
+  });
+});
+
+describe("asking a down server again", () => {
+  // Mutation: drop the interval (one bad moment sticks until Layers is
+  // opened), or arm it whatever `active` says.
+  it("probes on a timer while active, and stops with it", () => {
+    vi.useFakeTimers();
+    const probe = vi.fn();
+    const useMount = (active: boolean) => {
+      effects.length = 0;
+      useReprobe(active, probe);
+      return effects[0]!();
+    };
+    useMount(false);
+    vi.advanceTimersByTime(REPROBE_MS * 3);
+    expect(probe).not.toHaveBeenCalled();
+    const stop = useMount(true) as () => void;
+    vi.advanceTimersByTime(REPROBE_MS * 2);
+    expect(probe).toHaveBeenCalledTimes(2);
+    stop();
+    vi.advanceTimersByTime(REPROBE_MS * 2);
+    expect(probe).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
   });
 });
