@@ -270,7 +270,7 @@ read, none of them a location.)
   declares nothing, and the privacy page does not yet say what turning the tier
   on sends to AWS. Guards: `shared/src/terrarium.test.ts` (the shape, and the
   privacy page once prod declares it), `shared/src/regions.test.ts` ("declares
-  a region's heights and slope filled exactly where its world declares that
+  a region's archives filled exactly where its world declares that
   layer"), `frontend/src/components/map/terrainRouter.test.ts` and
   `shared/src/mapRegionEstimate.test.ts` ("saves the Terrarium tiles from the
   shallow zooms outside a region"). Everything else above stands.
