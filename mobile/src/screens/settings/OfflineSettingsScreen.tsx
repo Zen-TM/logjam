@@ -75,6 +75,12 @@ const METERED_ROWS: {
     title: t`Place names for search`,
     subtitle: t`${PLACE_REGISTRY_DOWNLOAD_ESTIMATE} a month.`,
   },
+  // No `needs`: plans fetch themselves with no switch, only this allowance.
+  {
+    job: "planFiles",
+    title: t`Plan files and media`,
+    subtitle: t`For trips in the next 2 weeks. Up to 500 MB per video.`,
+  },
   {
     job: "sync",
     title: t`Syncing trips and places`,
@@ -111,11 +117,12 @@ export function OfflineSettingsScreen({
   const [topoAutoDownload, setTopoAutoDownload] = useState(
     isTopoAutoDownloadEnabled,
   );
-  // One object rather than five booleans: the rows are data (METERED_ROWS), so
+  // One object rather than a boolean each: the rows are data (METERED_ROWS), so
   // their state has to be indexable by the same key.
   const [metered, setMetered] = useState<Record<MeteredJob, boolean>>(() => ({
     topoDownload: isMeteredAllowed("topoDownload"),
     placeNames: isMeteredAllowed("placeNames"),
+    planFiles: isMeteredAllowed("planFiles"),
     sync: isMeteredAllowed("sync"),
     mediaUpload: isMeteredAllowed("mediaUpload"),
   }));

@@ -37,7 +37,7 @@ import { useWeatherPlay } from "./weatherMap/useWeatherPlay";
 //    `active={sensorsActive}` from `<WeatherBar>`.
 //  - Add a `setInterval` or `Accelerometer.addListener` to any file, or a second
 //    one to a declared file (layer 3).
-//  - `topoAutoDownload.ts`, `placeRegistry.ts` or `useGauges.ts`: drop the
+//  - `topoAutoDownload.ts`, `placeRegistry.ts`, `plansCache.ts` or `useGauges.ts`: drop the
 //    `AppState.currentState === "background"` return from the reconnect
 //    callback, or add an undeclared `subscribeReconnect(` caller (layer 3).
 
@@ -629,6 +629,7 @@ const RECONNECTS: Reconnect[] = [
   { file: "gauges/useGauges.ts" },
   { file: "offline/placeRegistry.ts" },
   { file: "offline/topoAutoDownload.ts" },
+  { file: "plans/plansCache.ts" },
   {
     file: "sync/syncEngine.ts",
     exempt:

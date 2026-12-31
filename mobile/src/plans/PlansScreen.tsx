@@ -40,6 +40,7 @@ import {
   tripPlansEmpty,
   tripPlansHeroTitle,
   TRIP_PLAN_OFFLINE,
+  tripPlanStartsSoon,
   TRIP_PLANS_LIST,
   type SectionKeysOn,
   type TripPlanBucket,
@@ -432,6 +433,10 @@ export function PlansScreen({
   const renderItem = useCallback(
     ({ item }: { item: TripPlanSummary }) => {
       const stamp = stamps.get(item.id);
+      const filesMissing =
+        item.status === "active" &&
+        !stamp?.downloadedAt &&
+        tripPlanStartsSoon(item, today);
       const pill = tripPlanRowPill(item);
       // Under the name with the other marks: beside it, at a large text size,
       // the pill left the title a sliver and broke it mid-word.
@@ -496,6 +501,7 @@ export function PlansScreen({
             (pill ||
               planChanged(item, stamp) ||
               stamp?.downloadedAt ||
+              filesMissing ||
               item.unansweredForms > 0) ? (
               <View style={styles.pills}>
                 {pillMark}
@@ -519,6 +525,11 @@ export function PlansScreen({
                     label={TRIP_PLAN_OFFLINE.downloaded}
                     tone="muted"
                     icon="saveOffline"
+                  />
+                ) : filesMissing ? (
+                  <StatusPill
+                    label={TRIP_PLAN_OFFLINE.filesMissing}
+                    tone="outline"
                   />
                 ) : null}
               </View>

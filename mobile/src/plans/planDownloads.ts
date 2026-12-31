@@ -1,4 +1,4 @@
-// Download for the trip, as the app runs it: one run per plan, outliving the
+// Download files and media, as the app runs it: one run per plan, outliving the
 // plan screen that started it. A second press, or the screen reopened, joins
 // the run; its progress is read here (a remounted row shows it); its outcome
 // is a toast at the shell (`BackgroundToast.tsx`), wherever the user has got

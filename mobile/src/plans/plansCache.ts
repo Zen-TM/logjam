@@ -12,6 +12,9 @@
 import {
   ApiError,
   opensPreview,
+  todayDateKey,
+  tripPlanBucket,
+  tripPlanStartsSoon,
   type TripPlanSummary,
   type TripPlanView,
 } from "@logjam/shared";
@@ -19,6 +22,7 @@ import { AppState } from "react-native";
 
 import { assertSpaceFor } from "../offline/freeSpace";
 import { canRunNow } from "../offline/networkPolicy";
+import { subscribeReconnect } from "../map/connectivity";
 import {
   getSyncDb,
   notifyMirrorChanged,
@@ -31,6 +35,7 @@ import {
   missingPlanFiles,
   planFileUri,
   planFiles,
+  type PlanFile,
   prunePlanFiles,
   sweepPlanFolders,
 } from "./planFiles";
@@ -162,11 +167,12 @@ const dropped = new Set<string>();
 export async function stopPlansForWipe(): Promise<void> {
   epoch += 1;
   dropped.clear();
+  for (const run of autoRuns.values()) run.stop.abort();
   // A download stops before its next file (`downloadPlanFiles`' `alive`).
   await Promise.allSettled([...downloads]);
 }
 
-// Download for the trip runs, so the wipe can wait for them to stop.
+// Downloads under way, so the wipe can wait for them to stop.
 const downloads = new Set<Promise<unknown>>();
 
 /**
@@ -216,16 +222,67 @@ export async function pollPlans(): Promise<PlansList> {
   const stamps = await readCachedPlanStamps();
   await sweepPlanFolders(new Set(stamps.keys()));
   notifyMirrorChanged();
-  // The poll is how Logjam GPS learns a downloaded plan changed.
-  if (began === epoch)
-    for (const summary of plans) {
-      const stamp = stamps.get(summary.id);
-      if (stamp?.downloadedAt && planChanged(summary, stamp))
-        void fetchPlan(summary.id).catch(() => {
-          // Offline wording is for the user who opens it; the old copy stays.
-        });
-    }
+  if (began === epoch) void bringPlansToPhone(plans, stamps, began);
   return { plans, fetchedAt, etag };
+}
+
+/** Plans being fetched by `bringPlansToPhone`, so polls close together don't
+ *  fetch one twice. */
+const bringing = new Set<string>();
+
+/**
+ * After a poll, what each plan the caller is in still needs on this phone,
+ * unasked: the plan itself while its trip is ahead or once downloaded, and
+ * then its files, by `wantsFiles`. One plan at a time; the files run beside
+ * it, so a long video holds up no other plan's write-up.
+ */
+async function bringPlansToPhone(
+  plans: readonly TripPlanSummary[],
+  stamps: ReadonlyMap<string, CachedPlanStamp>,
+  began: number,
+): Promise<void> {
+  const today = todayDateKey();
+  for (const summary of plans) {
+    if (began !== epoch || AppState.currentState === "background") return;
+    if (summary.status !== "active" || bringing.has(summary.id)) continue;
+    const stamp = stamps.get(summary.id);
+    if (!stamp?.downloadedAt && tripPlanBucket(summary, today) !== "upcoming")
+      continue;
+    bringing.add(summary.id);
+    try {
+      const moved = !stamp || planChanged(summary, stamp);
+      // A fetch brings the files too (`fetchPlan`), with URLs that still load.
+      if (moved ? await canRunNow("sync") : await lacksFiles(summary.id, today))
+        await fetchPlan(summary.id);
+    } catch {
+      // Offline wording is for the user who opens it; the old copy stays.
+    } finally {
+      bringing.delete(summary.id);
+    }
+  }
+}
+
+/** Files download unasked for a trip starting soon, and for a plan already
+ *  downloaded, which keeps itself current. */
+function wantsFiles(
+  plan: TripPlanView,
+  downloadedAt: string | null,
+  today: string,
+): boolean {
+  return downloadedAt !== null || tripPlanStartsSoon(plan, today);
+}
+
+/** An unchanged plan whose files are wanted, not all here, and may come over
+ *  this connection: an earlier run was cut short, was on mobile data, or came
+ *  before the trip was near. */
+async function lacksFiles(planId: string, today: string): Promise<boolean> {
+  if (autoRuns.has(planId)) return false;
+  const cached = await readCachedPlan(planId);
+  if (!cached || !wantsFiles(cached.plan, cached.downloadedAt, today))
+    return false;
+  const missing = await missingPlanFiles(planId, planFiles(cached.plan));
+  if (missing.length === 0) return cached.downloadedAt === null;
+  return canRunNow("planFiles");
 }
 
 /**
@@ -268,7 +325,7 @@ export async function planForUrls(planId: string): Promise<TripPlanView> {
  */
 export async function fetchPlan(
   planId: string,
-  keepDownloaded = true,
+  bringFiles = true,
 ): Promise<CachedPlan> {
   const began = epoch;
   let plan: TripPlanView;
@@ -309,34 +366,101 @@ export async function fetchPlan(
   // An item gone from the plan takes its downloaded file with it.
   if (began === epoch)
     void prunePlanFiles(planId, planFiles(plan)).catch(console.error);
-  // A downloaded plan keeps itself current: whatever fetched it (the poll
-  // saying it moved, a push, opening it), its new files follow. Quiet; the
-  // map area is the user's choice and is never re-fetched.
-  if (keepDownloaded && downloadedAt && began === epoch)
-    void keepDownloadCurrent(planId, plan, began);
+  // Whatever fetched the plan (the poll, a push, opening it), its files
+  // follow. Quiet; the map area is the user's choice and is never fetched.
+  if (
+    bringFiles &&
+    began === epoch &&
+    !dropped.has(planId) &&
+    wantsFiles(plan, downloadedAt, todayDateKey())
+  )
+    startAutoRun(planId, plan, began);
   return { plan, fetchedAt, downloadedAt };
 }
 
-const keeping = new Set<string>();
+type Progress = (doneBytes: number, totalBytes: number) => void;
 
-/** The files a downloaded plan gained, fetched without a word. A failure
- *  leaves the stamp and the files as they were: the page then offers the rest
- *  from its ⋯, and says why only if the user opens one. Guard: plansCache.test.ts. */
-async function keepDownloadCurrent(
+/** One plan's files coming unasked. Pressing Download while it runs takes it
+ *  over (`asked`): two loops would write the same partials. */
+type AutoRun = {
+  asked: boolean;
+  onProgress: Progress;
+  stop: AbortController;
+  ended: Promise<void>;
+};
+const autoRuns = new Map<string, AutoRun>();
+/** Plans whose Download the user pressed: no unasked run starts beside it. */
+const askedFor = new Set<string>();
+
+function startAutoRun(planId: string, plan: TripPlanView, began: number) {
+  if (autoRuns.has(planId) || askedFor.has(planId)) return;
+  const run: AutoRun = {
+    asked: false,
+    onProgress: () => {},
+    stop: new AbortController(),
+    ended: Promise.resolve(),
+  };
+  autoRuns.set(planId, run);
+  run.ended = autoDownload(planId, plan, began, run)
+    .catch(console.error)
+    .finally(() => autoRuns.delete(planId));
+  downloads.add(run.ended);
+  void run.ended.finally(() => downloads.delete(run.ended));
+}
+
+/**
+ * A plan's missing files, fetched without a word, smallest first so a permit
+ * lands before a video. The connection, the space and the app being in front
+ * (ADR 0013) are asked again before each file. One that fails is left for the
+ * next poll and holds up no other; the plan is stamped downloaded only once
+ * all are here. Guard: plansCache.test.ts.
+ */
+async function autoDownload(
   planId: string,
   plan: TripPlanView,
   began: number,
+  run: AutoRun,
 ): Promise<void> {
-  if (keeping.has(planId)) return;
-  keeping.add(planId);
-  try {
-    await downloadFiles(planId, plan, began, () => {});
-  } catch (err) {
-    console.error(err);
-  } finally {
-    keeping.delete(planId);
+  const alive = () => began === epoch && !dropped.has(planId);
+  const missing = smallestFirst(
+    await missingPlanFiles(planId, planFiles(plan)),
+  );
+  const total = missing.reduce((sum, file) => sum + file.sizeBytes, 0);
+  let done = 0;
+  let complete = true;
+  for (const file of missing) {
+    if (!alive()) return;
+    if (
+      !run.asked &&
+      (AppState.currentState === "background" ||
+        !(await canRunNow("planFiles")))
+    ) {
+      complete = false;
+      break;
+    }
+    try {
+      await assertSpaceFor(file.sizeBytes);
+      const landed = await downloadPlanFiles(
+        planId,
+        [file],
+        (bytes) => run.onProgress(done + bytes, total),
+        alive,
+        run.stop.signal,
+      );
+      if (!landed) return;
+      done += file.sizeBytes;
+    } catch (err) {
+      complete = false;
+      if (run.stop.signal.aborted) break;
+      console.error(err);
+    }
   }
+  if (complete) await stampDownloaded(planId, alive);
+  else if (done > 0) notifyMirrorChanged();
 }
+
+const smallestFirst = (files: readonly PlanFile[]) =>
+  [...files].sort((a, b) => a.sizeBytes - b.sizeBytes);
 
 /** Refetch a plan only if this phone already holds it: a push about it. */
 export async function refreshCachedPlan(planId: string): Promise<void> {
@@ -345,20 +469,32 @@ export async function refreshCachedPlan(planId: string): Promise<void> {
 }
 
 /**
- * The poll on return to the foreground, and once at sign-in, through the
- * sync job's connection rule: a few kilobytes of JSON (ADR 0013: never a
- * timer). The Plans screen polls on its own when it opens.
+ * The poll on return to the foreground, on regained signal and once at
+ * sign-in, through the sync job's connection rule: a few kilobytes of JSON
+ * (ADR 0013: never a timer). The Plans screen polls on its own when it opens.
  */
 export function registerPlansPoll(): () => void {
-  const run = () =>
+  const pollInFront = () => {
+    // A regained signal reaches a process kept alive in the background (a
+    // track recording). Guard: src/batteryRules.test.ts.
+    if (AppState.currentState === "background") return;
     void canRunNow("sync").then((allowed) => {
       if (allowed) pollPlans().catch(console.error);
     });
+  };
   const subscription = AppState.addEventListener("change", (state) => {
-    if (state === "active") run();
+    if (state === "active") pollInFront();
+    // Nothing unasked runs behind a dark screen (ADR 0013): the file under
+    // way is dropped, and the poll on return starts it again.
+    if (state === "background")
+      for (const each of autoRuns.values()) if (!each.asked) each.stop.abort();
   });
-  run();
-  return () => subscription.remove();
+  const unsubscribe = subscribeReconnect(pollInFront);
+  pollInFront();
+  return () => {
+    subscription.remove();
+    unsubscribe();
+  };
 }
 
 /**
@@ -385,18 +521,24 @@ export async function afterPlanWrite(
 }
 
 /**
- * Download for the trip: the plan fetched again (fresh presigned URLs), then
- * every file it points at that is not on the phone yet, then stamped
+ * Download files and media: the plan fetched again (fresh presigned URLs),
+ * then every file it points at that is not on the phone yet, then stamped
  * downloaded. A failure leaves what was fetched and no stamp. False when the
  * sign-out wipe stopped it: nothing was downloaded to report.
  */
 export function downloadPlan(
   planId: string,
-  onProgress: (doneBytes: number, totalBytes: number) => void,
+  onProgress: Progress,
 ): Promise<boolean> {
+  askedFor.add(planId);
   const run = runDownload(planId, onProgress);
   downloads.add(run);
-  void run.catch(() => {}).finally(() => downloads.delete(run));
+  void run
+    .catch(() => {})
+    .finally(() => {
+      askedFor.delete(planId);
+      downloads.delete(run);
+    });
   return run;
 }
 
@@ -438,10 +580,17 @@ async function fetchOne(
 
 async function runDownload(
   planId: string,
-  onProgress: (doneBytes: number, totalBytes: number) => void,
+  onProgress: Progress,
 ): Promise<boolean> {
   const began = epoch;
   const alive = () => began === epoch;
+  const auto = autoRuns.get(planId);
+  if (auto) {
+    auto.asked = true;
+    auto.onProgress = onProgress;
+    await auto.ended;
+    if (!alive()) return false;
+  }
   const { plan } = await fetchPlan(planId, false);
   if (!alive()) return false;
   return downloadFiles(planId, plan, began, onProgress);
@@ -451,10 +600,12 @@ async function downloadFiles(
   planId: string,
   plan: TripPlanView,
   began: number,
-  onProgress: (doneBytes: number, totalBytes: number) => void,
+  onProgress: Progress,
 ): Promise<boolean> {
   const alive = () => began === epoch;
-  const missing = await missingPlanFiles(planId, planFiles(plan));
+  const missing = smallestFirst(
+    await missingPlanFiles(planId, planFiles(plan)),
+  );
   const total = missing.reduce((sum, file) => sum + file.sizeBytes, 0);
   // ADR 0005: nothing large is written without asking whether it fits.
   await assertSpaceFor(total);
@@ -465,7 +616,13 @@ async function downloadFiles(
     (done) => onProgress(done, total),
     alive,
   );
-  if (!complete) return false;
+  return complete && stampDownloaded(planId, alive);
+}
+
+async function stampDownloaded(
+  planId: string,
+  alive: () => boolean,
+): Promise<boolean> {
   const db = await getSyncDb();
   let stamped = false;
   await withSyncTransaction(db, async () => {

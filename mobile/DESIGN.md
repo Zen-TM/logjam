@@ -250,6 +250,8 @@ Reads come from the on-device mirror and writes queue in the outbox.
 - **Unasked work runs only at app start, on return to the foreground and on
   regained signal**, never on a timer, and goes through
   `offline/networkPolicy.ts`. Sync now always runs.
+- **A plan's files come unasked on Wi-Fi within 2 weeks of its trip**
+  (`plans/plansCache.ts`); its map area is only ever offered.
 - **Route files follow each sync** (`sync/mediaCache.ts`), in the foreground,
   under the sync row's mobile-data setting. Photos and videos at full size
   wait to be opened.
