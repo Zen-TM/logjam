@@ -84,6 +84,9 @@ ATTEMPTS = 5
 # `BLEND_METRES` in frontend/src/components/map/terrainBlend.ts, the same rule
 # at draw time; shared/src/__fixtures__/terrain-blend.json holds the two equal.
 BLEND_METRES = 500
+# Pixels past the join over which the offset passes from the nearest pixel's to
+# the average along the edge (`NEAR_PIXELS` in terrainBlend.ts).
+NEAR_PIXELS = 3
 # Pixels of the region's data a strip's contour grid keeps beside the missing
 # ones, so its lines run into the region's and leave no gap between.
 OVERLAP_PX = 4
@@ -297,6 +300,38 @@ def nearest(source: np.ndarray, pad: int) -> Tuple[np.ndarray, np.ndarray]:
     return best, index
 
 
+def edge_average(
+    offset: np.ndarray, edge: np.ndarray, pad: int, distance: np.ndarray
+) -> Tuple[np.ndarray, np.ndarray]:
+    """For each pixel of the `TILE` square `pad` pixels into the grids: the
+    mean `offset` of the `edge` pixels round it, weighted by a tent
+    `(r - |dx|) * (r - |dy|)` of radius r twice its `distance` from the data
+    (to `pad`, as far as the grids go), and whether there was one. The window widens with the distance, so detail
+    along the edge dies out within a few pixels of it and only the broad
+    difference reaches far. Summed from running sums, so its cost is the same
+    at any radius."""
+
+    def summed(values):
+        for axis in (1, 1, 0, 0):
+            values = np.cumsum(values, axis=axis, dtype=np.float64)
+        return values
+
+    weights, sums = summed(edge), summed(np.where(edge, offset, 0.0))
+    at = np.arange(pad, pad + dem.TILE)
+    # Whole pixels, halves up, as JavaScript rounds.
+    radius = np.clip(np.floor(2 * distance + 0.5), 1, max(pad - 1, 1)).astype(np.int64)
+
+    def tent(table):
+        total = 0.0
+        for dy, wy in ((radius - 1, 1), (-1, -2), (-radius - 1, 1)):
+            for dx, wx in ((radius - 1, 1), (-1, -2), (-radius - 1, 1)):
+                total = total + wy * wx * table[at[:, None] + dy, at[None, :] + dx]
+        return total
+
+    weight = tent(weights)
+    return tent(sums) / np.maximum(weight, 1), weight > 0.5
+
+
 def blend(
     own: np.ndarray,
     world: np.ndarray,
@@ -305,12 +340,16 @@ def blend(
     outside: Optional[np.ndarray] = None,
 ) -> np.ndarray:
     """`own` with its missing heights (NaN) filled from `world`, for the `TILE`
-    square `pad` pixels into both. A filled pixel is the world's height plus
-    what the two differ by at the region's nearest pixel, faded by a smoothstep
-    that is 0 `reach` pixels away (a number, or one for each row; `pad` if not
-    given). `outside` marks the pixels past the margin's outer edge, where a map
-    draws the plain world: the fade also reaches 0 there. A pixel the region has
-    is not changed. `blendHeights` in terrainBlend.ts is the same rule."""
+    square `pad` pixels into both. A filled pixel is the world's
+    height plus an offset, what the two differ by along the region's edge: at
+    the join the nearest pixel's, and from `NEAR_PIXELS` out the average of the
+    edge round it (`edge_average`), so a cliff the two place differently is not
+    drawn out across the margin. The offset is faded by a smoothstep that is 0
+    `reach` pixels away (a number, or one for each row; `pad` if not given).
+    `outside` marks the pixels of the `TILE` square and `pad` round it that are
+    past the margin's outer edge, where a map draws the plain world: the fade
+    also reaches 0 there. A pixel the region has is not changed. `blendHeights`
+    in terrainBlend.ts is the same rule."""
     middle = slice(pad, pad + dem.TILE)
     mine, under = own[middle, middle], world[middle, middle]
     out = np.where(np.isnan(mine), under, mine)
@@ -326,7 +365,18 @@ def blend(
         edge = np.sqrt(nearest(outside, pad)[0])
         length = np.minimum(length, distance + np.maximum(edge - 1, 0))
     near = np.clip(1 - distance / np.maximum(length, 1e-9), 0, 1)
-    offset = own.ravel()[index] - world.ravel()[index]
+
+    differs = own.astype(np.float64) - world
+    missing = np.pad(~valid, 1)
+    # A pixel of the region's with one it lacks beside it.
+    beside = missing[:-2, 1:-1] | missing[2:, 1:-1]
+    beside |= missing[1:-1, :-2] | missing[1:-1, 2:]
+    broad, held = edge_average(
+        differs, valid & beside & ~np.isnan(differs), pad, distance
+    )
+    offset = differs.ravel()[index]
+    share = np.clip((distance - 1) / NEAR_PIXELS, 0, 1)
+    offset = np.where(held, offset + (broad - offset) * share, offset)
     eased = under + offset * near * near * (3 - 2 * near)
     fill = found & np.isnan(mine) & ~np.isnan(eased)
     return np.where(fill, eased, out).astype(np.float32)

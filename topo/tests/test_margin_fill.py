@@ -457,6 +457,23 @@ class TestBlend(unittest.TestCase):
         )
         np.testing.assert_array_equal(one, two)
 
+    # Mutation: give a filled pixel the offset of its nearest region pixel
+    # alone (`share = 0` in `blend`), and the step the region has and the world
+    # does not is carried out across the margin, a cliff 100 px long.
+    def test_a_cliff_meeting_the_edge_is_not_drawn_out_from_it(self):
+        pad = 120
+        at = np.arange(T + 2 * pad) - pad
+        x, y = np.meshgrid(at, at)
+        # The region steps 60 m up at row 128 where the world does not.
+        own = np.where(x < 80, np.where(y < 128, 100.0, 160.0), np.nan)
+        got = fill.blend(own, np.full(x.shape, 100.0), pad)
+        steps = np.abs(np.diff(got, axis=0))
+        # At the join it is the region's step, so the two surfaces meet.
+        self.assertGreater(steps[127, 80], 55)
+        # Ten pixels out, and farther, hardly any of it is left.
+        self.assertLess(steps[:, 90].max(), 4.0)
+        self.assertLess(steps[:, 100:].max(), 2.0)
+
     # Mutation: change the rule here or in `blendHeights`
     # (frontend/src/components/map/terrainBlend.ts) alone.
     def test_it_is_the_rule_logjam_webs_3d_terrain_draws(self):

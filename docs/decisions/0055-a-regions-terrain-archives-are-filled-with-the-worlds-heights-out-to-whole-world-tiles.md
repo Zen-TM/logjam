@@ -150,10 +150,17 @@ own ground first, so the seam is not read as a cliff.
 - **Update 2026-12-31: a filled heights archive eases the world into the
   region, by the rule 3D draws by.** The two surfaces differ by tens of metres
   in forest, so a bare fill leaves a step at the region's data edge that the
-  hillshade and contours show. A filled pixel is the world's height plus what
-  the two differ by at the region's nearest pixel, times a smoothstep that is 0
-  `BLEND_METRES` (500 m) away, in metres on each row of pixels, so tiles and
-  zooms agree (`blend` in `topo/margin_fill.py`). It is also 0 by the outer edge
+  hillshade and contours show. A filled pixel is the world's height plus an
+  offset, what the two differ by along the region's edge, times a smoothstep
+  that is 0 `BLEND_METRES` (500 m) away, in metres on each row of pixels, so
+  tiles and zooms agree (`blend` in `topo/margin_fill.py`). At the join the
+  offset is the nearest region pixel's; from `NEAR_PIXELS` (3) pixels out it is
+  the mean of the edge pixels under a tent whose radius is twice the distance
+  from the data (to the fade's length). So detail along the edge dies out
+  within a few pixels and only the broad difference reaches far: a cliff the two
+  surveys place differently is not drawn out from the edge. The same rule draws
+  Logjam Web's 3D terrain (`blendHeights`), in place of the nearest pixel's
+  offset alone in the update above. It is also 0 by the outer edge
   of the claim, past which a client draws the plain world tile. The region's own
   pixels are still byte for byte. The world may be Terrarium's URL template,
   read to z13; a tile that cannot be had stops the run rather than leave a hole.
@@ -188,7 +195,9 @@ own ground first, so the seam is not read as a cliff.
   (Logjam Web also shows a step in tone at the claim's edge, below).
 - **Negative:** (2026-12-31) within 500 m of the region's data a margin height
   is neither surface's, and a hole inside the borders (a lake) is eased and, in
-  the contour strip, can be contoured from the world's heights.
+  the contour strip, can be contoured from the world's heights. In the first few
+  pixels past the data a cliff placed differently still shows as a short
+  step, because the join has to match.
 - **Negative:** a region's archives are bigger. Each holds the claim at every
   zoom the archive has, with the world's heights resampled to the region's
   deepest zoom: a smooth surface that adds bytes and no information. The claim
@@ -261,6 +270,15 @@ own ground first, so the seam is not read as a cliff.
 - **Draw the world's contours inside the claim too, and let them overlap the
   region's** (2026-12-31). Rejected: two sets of lines over the same ground,
   apart by tens of metres of canopy.
+- **Give a filled pixel its nearest region pixel's offset** (2026-12-31, what
+  3D first did). The least code, and exact at the join. Rejected: where a cliff
+  meets the data's edge the offset jumps along it, and the jump is carried
+  straight out for hundreds of metres, a cliff that is not there, with a crease
+  at each inside corner of the data.
+- **Weight the edge pixels by inverse distance** (2026-12-31). Smoother than a
+  tent. Rejected: every filled pixel sums every edge pixel within reach, too
+  slow to do as a 3D tile is drawn; a tent is read from running sums at the
+  same cost whatever its radius.
 - **Fill with the world's heights unblended** (2026-12-31). Rejected: a step
   along the data's edge.
 
