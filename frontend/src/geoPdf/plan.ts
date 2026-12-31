@@ -240,6 +240,27 @@ export function publicTileAddress(template: string, r: TileCoord): string {
     .replace("{y}", `${r.y}`);
 }
 
+/** Heights with an archive are opened ahead; a public tile set has nothing to open, only its template to use. */
+export function openHeights<T>(
+  heights: Pick<TileLayer, "archivePath" | "urlTemplate"> | null,
+  open: (path: string) => T,
+  take: (template: string) => void,
+): T | null {
+  if (heights?.archivePath) return open(heights.archivePath);
+  if (heights?.urlTemplate) take(heights.urlTemplate);
+  return null;
+}
+
+/** One height or slope tile: over HTTP where `url` is a public set's template, else from the archive at it. */
+export function readSheetTile<T>(
+  url: string,
+  r: TileCoord,
+  http: (address: string) => T,
+  archive: () => T,
+): T {
+  return url.includes("{z}") ? http(publicTileAddress(url, r)) : archive();
+}
+
 /**
  * Every statewide tile a render of this config reads, each once: the vector
  * base, the heights for the hillshade, the slope, the contours. Reads an area serves are left
