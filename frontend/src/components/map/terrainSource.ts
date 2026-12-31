@@ -5,8 +5,10 @@
 // when 3D is switched on, and again when the user's sharpened areas change:
 // the heights of the region the map shows (the one `regionInView`
 // names, as for the Terrain group) when it has them and the archive opens,
-// otherwise the worldwide source (`worldwideTerrainSpec`). With sharpened
-// areas, or where the world tier declares heights, the region's source reads
+// otherwise the worldwide source (`worldwideTerrainSpec`). While the world tier
+// declares no heights, a region's source carries on past its data with the
+// public tiles, blended at the join (terrainBlend.ts). With sharpened areas, or
+// where the world tier declares heights, the region's source reads
 // the terrain router (terrainRouter.ts), so a tile inside an area comes from
 // that area, one in the region's ground from the region's own archive and the
 // rest from the world's, with one precedence for 2D and 3D.
@@ -25,6 +27,7 @@ import {
   WORLD,
   worldFillCredit,
 } from "@logjam/shared";
+import { BLEND_MAX_ZOOM, blendTileTemplate } from "./terrainBlend";
 import {
   areasKey,
   routedAttribution,
@@ -137,7 +140,11 @@ export async function terrainSourceFor(
   // the ground round the region.
   const held = areasInRegion(region, areas);
   const under = region.id === world.id ? null : layerIn(world, "hillshade");
-  const shade = held.length || under ? layerIn(region, "hillshade") : null;
+  // With no world tier under it, a region's heights stop at its data: past it
+  // they are the public tiles', blended in per tile (terrainBlend.ts).
+  const own = layerIn(region, "hillshade");
+  const blend = own && region.id !== world.id && !layerIn(world, "heights");
+  const shade = held.length || under ? own : null;
   // One source per set of areas, as the 2D layers have: a new set has a new
   // zmax and no tile cached from the old one.
   const id = shade
@@ -154,27 +161,34 @@ export async function terrainSourceFor(
   }
   // Asked again: a second call may have added it while this one waited.
   if (map.getSource(id)) return id;
+  // An absent tile (past an area's zmax, or past the region's archive outside
+  // every area) is overzoomed from its parent by MapLibre, as in 2D.
+  const deepest = Math.max(own?.maxzoom ?? 0, ...held.map((a) => a.zmax));
   map.addSource(
     id,
-    shade
+    blend
       ? {
           type: "raster-dem",
-          tiles: [terrainTileTemplate(region, "hillshade", held)],
-          // An absent tile (past an area's zmax, or past the region's archive
-          // outside every area) is overzoomed from its parent by MapLibre, as
-          // in 2D.
-          minzoom: Math.min(shade.minzoom, under?.minzoom ?? shade.minzoom),
-          maxzoom: Math.max(
-            shade.maxzoom,
-            under?.maxzoom ?? 0,
-            ...held.map((a) => a.zmax),
-          ),
-          bounds: under ? [...WORLD_BOUNDS] : [...heights.coverage],
+          tiles: [blendTileTemplate(region, held)],
+          minzoom: 0,
+          maxzoom: Math.max(BLEND_MAX_ZOOM, deepest),
+          bounds: [...WORLD_BOUNDS],
           tileSize: 256,
           encoding: "terrarium",
-          attribution: routedAttribution(credit, held, under?.creditHtml),
+          attribution: routedAttribution(credit, held, TERRARIUM.creditHtml),
         }
-      : archiveTerrainSource(url, credit),
+      : shade
+        ? {
+            type: "raster-dem",
+            tiles: [terrainTileTemplate(region, "hillshade", held)],
+            minzoom: Math.min(shade.minzoom, under?.minzoom ?? shade.minzoom),
+            maxzoom: Math.max(deepest, under?.maxzoom ?? 0),
+            bounds: under ? [...WORLD_BOUNDS] : [...heights.coverage],
+            tileSize: 256,
+            encoding: "terrarium",
+            attribution: routedAttribution(credit, held, under?.creditHtml),
+          }
+        : archiveTerrainSource(url, credit),
   );
   return id;
 }

@@ -213,7 +213,9 @@ read, none of them a location.)
   no `judgedAt`). Logjam Web asks
   it in its terrain router; Logjam GPS cuts its sources along the same claim
   (`mobile/src/map/terrainRoutes.ts`). Prod's world declares no heights, so
-  over New South Wales every source and request is what it was. The tile fill
+  over New South Wales every source and request is what it was, but for Logjam
+  Web's 3D terrain, which the public tiles fill past the border (updated
+  2026-12-31; [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)). The tile fill
   covers the one region in view over the world tier: a second region in the
   same view draws from the world until the centre moves into it. The contours,
   Land, Fire history, Coverage and the vector basemap still come from the one
@@ -298,7 +300,9 @@ read, none of them a location.)
   handler, and Logjam GPS, which has no such hook, would decode PNGs by hand
   (`mobile/src/offline/demPng.ts`), for a strip no one has seen on a real
   border. Revisit when it shows. (Updated 2026-11-30: the fill is built, at
-  build time, which needs neither decoder; at draw time it stays rejected. See
+  build time, which needs neither decoder; at draw time it stays
+  rejected, but for Logjam Web's 3D terrain while the world declares no heights
+  (updated 2026-12-31). See
   [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).)
 - **Every region touching the printed sheet** (the rule above, without its
   exception). A sheet over two regions would print both sides from their own

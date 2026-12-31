@@ -81,6 +81,7 @@ import {
   focusRingRadius,
   focusedPoints,
 } from "@logjam/shared";
+import { BLEND_PROTOCOL, blendTile } from "./terrainBlend";
 import {
   WORLDWIDE_TERRAIN_SOURCE,
   worldwideTerrainSpec,
@@ -175,6 +176,7 @@ export type { SnapMode };
 maplibregl.addProtocol("pmtiles", pmtilesProtocol.tile.bind(pmtilesProtocol));
 // The Terrain group's tiles once the user can see a sharpened area.
 maplibregl.addProtocol(TERRAIN_PROTOCOL, terrainTile);
+maplibregl.addProtocol(BLEND_PROTOCOL, blendTile);
 maplibregl.addProtocol(NSW_PROTOCOL, nswTile);
 
 /** MapLibre's bounds as the shared box. Longitudes are raw: past ±180 after a pan round the world. */

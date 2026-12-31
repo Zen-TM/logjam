@@ -71,8 +71,9 @@ own ground first, so the seam is not read as a cliff.
   ("leaves no ground between the region's z15 source and the world's top
   tiles", "keeps NSW's hillshade to a bounded number of map sources").
 - **Where the world declares no heights nothing is filled.** Prod's world
-  declares none, so nothing is filled and every archive and tile source of New
-  South Wales is what it was. A height read past NSW's ring is answered by the
+  declares none, so nothing is filled and every archive of New South Wales is
+  what it was, and so is every tile source but Logjam Web's 3D terrain (updated
+  2026-12-31). A height read past NSW's ring is answered by the
   next source under its own id, which the ring's extent (it holds all of NSW's
   extract) means it already was. Guards: `terrainTiers.test.ts` ("answers as terrainTileArchive
   does where the world has no archive"), `sourceResolver.test.ts` ("draws NSW's
@@ -127,6 +128,22 @@ own ground first, so the seam is not read as a cliff.
   (`test_sharpen.py` `TestBlockGrids.test_contours_never_follow_the_worlds_heights_past_the_regions_data`,
   `TestContourSource`). Contours are not filled and follow the region's own data
   and contour spec.
+- **Update 2026-12-31: while the world declares no heights, Logjam Web's 3D
+  terrain is filled at draw time.** MapLibre has no notion of a missing height,
+  so in 3D a no-data pixel is not a blank but a drop to -32768 m, and leaving it
+  until a world is declared was worse than the cost. `blendTile` in
+  `frontend/src/components/map/terrainBlend.ts` answers a region's 3D tiles: a
+  pixel the region has no height for is the public Terrarium tiles' height
+  (`TERRARIUM`), plus what the two differ by at the region's nearest pixel, faded
+  out over `BLEND_METRES`. The world stays undeclared, no archive changes, and
+  the credit names the public tiles. The hillshade, slope, Logjam GPS and every
+  height reading still stop at the region's data. Where the world does declare
+  heights this is not used, and the filled archives are what 3D reads. Guards:
+  `terrainSource.test.ts` ("carries on past NSW with the public tiles where the
+  world declares nothing, as prod's does", "blends no public tiles in where the
+  world declares heights") and `terrainBlend.test.ts` ("eases from the region's
+  heights to the world's across the band", "hands a tile the region fills back as
+  it is, asking nobody else"). Everything else above stands.
 
 ## Consequences
 
@@ -204,7 +221,11 @@ own ground first, so the seam is not read as a cliff.
   same result with nothing rebuilt. Rejected: Logjam Web would decode both tiles
   in its protocol handler, and Logjam GPS, which has no per-tile hook, would
   decode PNGs by hand (`mobile/src/offline/demPng.ts`), fill and re-encode them
-  in JavaScript, for a ring of tiles at every zoom.
+  in JavaScript, for a ring of tiles at every zoom. Logjam Web's 3D terrain
+  alone does it while the world declares no heights (updated 2026-12-31).
+- **Fill NSW's archive from the Terrarium tiles for the 3D border alone.**
+  Rejected 2026-12-31: a rebuild and republish of the archive every client reads,
+  to be done again from the world's own heights once one is declared.
 - **Round the world's holes inward** (the world's tile is left out only where the
   claim wholly holds it). Rejected: the world's coarser tile is then drawn under
   the region's z15 tiles over the strip between, two shadings.
