@@ -665,7 +665,7 @@ Old revs may be deleted a day after the switch.
 ## Building the world contours
 
 `build_world_contours.py` writes the contours the global tier hosts,
-`master/contours/world-10m.pmtiles`: vector tiles at zoom 12 only, layer
+`master/contours/world-10m-YYYYMMDD.pmtiles` (the date of the build): vector tiles at zoom 12 only, layer
 `contours`, one integer attribute `elev` in metres, 10 m apart. Both clients draw
 contours from zoom 12 and overzoom the deepest tile, so no other zoom would be
 drawn. It reads one of two sources and writes the same shape from both:
@@ -739,7 +739,7 @@ Check the dataset's terms and give their exact credit line to `--credit`.
 - **A line at 0 m or below is dropped**, from both sources. Terrarium carries the
   sea floor, and nothing in a tile says which negative height is land, so land
   below sea level (Death Valley's floor, Dutch polders, the Dead Sea's shore) has
-  no contours.
+  no contours. That is accepted rather than adding a land mask.
 - **Open sea is not read.** A tile is skipped when the zoom-8 heights over it are
   all below -50 m. An islet that zoom 8 averages into deep water is lost.
 - **Specks are dropped** (`terrarium` only): a closed line under 600 m long on the
@@ -783,14 +783,16 @@ Only the maintainer runs these, with prod credentials.
 
 ```bash
 F=output/world-10m.pmtiles
+BUILT=20261231                        # today: it names this build for good
+KEY=master/contours/world-10m-$BUILT.pmtiles
 pmtiles show $F                       # zoom 12 to 12, the bounds asked for
-aws s3 cp $F s3://logjam-topo-jobs/master/contours/world-10m.pmtiles \
-  --content-type application/vnd.pmtiles --dryrun
+aws s3api head-object --bucket logjam-topo-jobs --key $KEY   # must be "Not Found"
+aws s3 cp $F s3://logjam-topo-jobs/$KEY --content-type application/vnd.pmtiles \
+  --cache-control "public, max-age=31536000, immutable" --dryrun
 ```
 
 Look at the dry run, run the `aws s3 cp` again without `--dryrun`, then follow
-[Replacing a published world file](#replacing-a-published-world-file) if one was
-there before.
+[A new build of a world file](#a-new-build-of-a-world-file).
 
 ---
 
@@ -798,7 +800,8 @@ there before.
 
 The global tier's vector basemap is a [Protomaps](https://docs.protomaps.com/basemaps/downloads)
 daily planet build (OpenStreetMap, ODbL, about 141 GB, zoom 0 to 15), copied
-unchanged to `master/basemap/protomaps-world.pmtiles`. There is nothing to
+unchanged to `master/basemap/protomaps-world-YYYYMMDD.pmtiles` (the date of the
+build). There is nothing to
 build. The file is streamed from Protomaps into S3, so it needs no disk. Only
 the maintainer runs these, with prod credentials.
 
@@ -860,49 +863,53 @@ afterwards.
 
    If either prints nothing, delete the staging object and stream it again.
 
-5. **Put it live**, a copy inside S3:
+5. **Publish it** under its dated name, a copy inside S3:
 
    ```bash
-   LIVE=s3://logjam-topo-jobs/master/basemap/protomaps-world.pmtiles
-   aws s3 cp $STAGING $LIVE --content-type application/vnd.pmtiles \
-     --metadata-directive REPLACE --dryrun
+   KEY=master/basemap/protomaps-world-$BUILD.pmtiles
+   aws s3api head-object --bucket logjam-topo-jobs --key $KEY   # must be "Not Found"
+   aws s3 cp $STAGING s3://logjam-topo-jobs/$KEY --content-type application/vnd.pmtiles \
+     --cache-control "public, max-age=31536000, immutable" --metadata-directive REPLACE --dryrun
    ```
 
-   Run it again without `--dryrun`, then follow
-   [Replacing a published world file](#replacing-a-published-world-file) if one
-   was there before.
+   Run the `aws s3 cp` again without `--dryrun`.
 
-6. **Check the live file and clean up:**
+6. **Check the published file and clean up**, then follow
+   [A new build of a world file](#a-new-build-of-a-world-file):
 
    ```bash
-   pmtiles show https://logjam.earth/master/basemap/protomaps-world.pmtiles
-   pmtiles tile https://logjam.earth/master/basemap/protomaps-world.pmtiles 15 30065 19646 | wc -c
+   pmtiles show https://logjam.earth/$KEY
+   pmtiles tile https://logjam.earth/$KEY 15 30065 19646 | wc -c
    aws s3 rm $STAGING --dryrun         # then without --dryrun
    ```
 
-## Replacing a published world file
+## A new build of a world file
 
-A PMTiles reader reads the header, then byte ranges it points at, so a file that
-changes underneath a reader hands it bytes its header does not describe. S3 swaps
-an object whole, but CloudFront keeps ranges of the old one, so after replacing
-either world file drop them at once:
+**Never write over a published world file.** A PMTiles reader reads the header,
+then byte ranges it points at, so a file that changes underneath it hands it
+bytes its header does not describe. Each build gets its own dated name, so there
+is nothing to invalidate and no reader sees half a swap.
 
-```bash
-aws cloudfront create-invalidation --distribution-id \
-  "$(aws cloudfront list-distributions --query "DistributionList.Items[?contains(Aliases.Items,'logjam.earth')].Id | [0]" --output text)" \
-  --paths /master/contours/world-10m.pmtiles /master/basemap/protomaps-world.pmtiles
-```
+Publishing changes nothing by itself. Clients read the name their region
+declaration (`shared/src/regions.ts`) gives, so:
 
-What that covers, and what it does not:
+1. Publish the new file, as above.
+2. Change the path in the declaration, and ship Logjam Web and Logjam GPS.
+3. Keep the old file while any supported Logjam GPS build still names it
+   ([ADR 0022](../docs/decisions/0022-mobile-builds-supported-three-months.md)). Then
+   delete it: `aws s3 rm s3://logjam-topo-jobs/<old key> --dryrun`, then without
+   `--dryrun`.
 
-- Logjam Web's map and both clients' saves notice the new ETag. The map reads the
-  header again; a save in progress stops with an error and can be retried
-  (`etag` in `shared/src/pmtilesExtract.ts`). Saved areas are copies and do not
-  change.
-- Logjam GPS's online map is read by MapLibre Native, which is not known to check.
-  Expect missing or wrong tiles until the app restarts.
+**Saved vector maps.** Logjam GPS draws a saved vector map only when the archive
+it was cut from is the one declared now (`holdsBasemap` in
+`mobile/src/map/sourceResolver.ts`), and offers no update for one whose archive
+is not declared. Before the basemap's name changes for the first time, the
+clients must accept the earlier names for areas already saved; without that,
+every saved world vector map stops drawing when the new declaration arrives.
 
-So replace them rarely, and at a quiet hour.
+**What the overlap costs**, at S3 Standard in Sydney (about $0.025 per GB a
+month): each old basemap kept is about 141 GB, so about $3.50 a month, and each
+old contour file about 50 GB, about $1.25 a month.
 
 ---
 
