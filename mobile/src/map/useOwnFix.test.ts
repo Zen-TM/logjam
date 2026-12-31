@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
 import { nextOwnFix } from "./useOwnFix";
@@ -44,5 +47,15 @@ describe("nextOwnFix", () => {
   it("takes a new quality without moving", () => {
     const stale = { ...first, quality: "stale" as const };
     expect(nextOwnFix(stale, at(150.4033), NOW, false)).toEqual(first);
+  });
+});
+
+describe("useOwnFix", () => {
+  // Mutation: swap in `requestForegroundPermissionsAsync`, and opening the
+  // picker raises the system's location prompt.
+  it("reads the location permission and never asks for it", () => {
+    const source = readFileSync(join(__dirname, "useOwnFix.ts"), "utf8");
+    expect(source).toContain("Location.getForegroundPermissionsAsync()");
+    expect(source).not.toMatch(/request\w*Permission|ensure\w*Permission/);
   });
 });

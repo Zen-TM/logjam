@@ -134,6 +134,7 @@ export function pressIsOnFix(
  * is within reach of it, else where the finger was. Every way of choosing a
  * point goes through this, with the same reach as a tap that opens the marker.
  * `drawn` is the marker as drawn, or null when there is none.
+ * Guard: snapWiring.test.ts.
  */
 export function snapToFix(
   drawn: RoutePoint | null,

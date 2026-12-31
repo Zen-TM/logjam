@@ -3,7 +3,7 @@
 // tied to its camera, recorder and compass, so it cannot be borrowed.
 //
 // Never asks for the permission: without it there is no marker and the map
-// works as before.
+// works as before. Guard: useOwnFix.test.ts.
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
