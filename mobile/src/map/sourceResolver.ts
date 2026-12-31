@@ -32,6 +32,7 @@ import {
   lonWidth,
   NSW_STYLE,
   REGIONS,
+  REGION_MIN_ZOOM,
   WORLD,
   wrapLon,
   type BasemapCatalogEntry,
@@ -42,6 +43,7 @@ import {
   regionClaim,
   TIER_OF_ARCHIVE_LAYER,
   type TerrainArchive,
+  type TileLayer,
   type TileRange,
   type LidarBlock,
   type RoutedTerrain,
@@ -765,7 +767,7 @@ function savedStatewideClips(
 function routeTerrain(
   statewide: ResolvedTileSource[],
   archive: Pick<
-    TerrainArchive,
+    TileLayer,
     "id" | "minzoom" | "maxzoom" | "credit" | "coverage"
   >,
   layer: TerrainArchiveLayer,
@@ -774,12 +776,17 @@ function routeTerrain(
   region: Region,
 ): ResolvedTileSource[] {
   const drawn = statewide.flatMap((s) =>
-    s.status === "ok" && s.url ? [s] : [],
+    s.status === "ok" && (s.url || s.tiles) ? [s] : [],
   );
   const online = drawn.some((s) => s.origin === "remote");
   if (online && drawn.length !== 1) return statewide;
+  // The world's own clips stop short of where routing starts: over ground no
+  // region covers, the one clip chosen is drawn.
+  const world = ctx.world ?? WORLD;
   const clips =
-    !online && holds ? savedStatewideClips(ctx, holds, archive.credit) : [];
+    !online && holds && region.id !== world.id
+      ? savedStatewideClips(ctx, holds, archive.credit)
+      : [];
   const areas: RoutedArea[] = online
     ? areasInRegion(region, [
         ...(ctx.sharpenedAreas ?? []).map((area) => ({
@@ -800,7 +807,6 @@ function routeTerrain(
   // The world tier under the region's hillshade and slope, online: offline
   // a save holds the region's archives and not the world's, so a tile of it
   // is then absent. Contours stay with the region.
-  const world = ctx.world ?? WORLD;
   const under =
     online && layer !== "contours" && region.id !== world.id
       ? layerIn(world, TIER_OF_ARCHIVE_LAYER[layer])
@@ -950,7 +956,7 @@ function routeTerrain(
  * Guard: `sourceResolver.test.ts` ("puts the world tier round a region").
  */
 function worldBands(
-  under: TerrainArchive,
+  under: TileLayer,
   region: { minzoom: number },
   claim: readonly TileRange[],
   areas: readonly RoutedArea[],
@@ -965,7 +971,8 @@ function worldBands(
     layerZoom: { min: number; max?: number },
   ) => ResolvedTileSource,
 ): ResolvedTileSource[] {
-  const tiles = `pmtiles://${cdnBaseUrl}/${under.archivePath}`;
+  const tiles =
+    under.urlTemplate ?? `pmtiles://${cdnBaseUrl}/${under.archivePath}`;
   const top = Math.min(under.maxzoom, CLAIM_ZOOM);
   const band = (
     z: number,
@@ -986,7 +993,27 @@ function worldBands(
   const held = (z: number) => (z >= region.minzoom ? claim : []);
   const areaTiles = areas.map((a) => a.tiles15 as TileRange);
   const bands: ResolvedTileSource[] = [];
-  for (let z = under.minzoom; z <= top; z++) {
+  // Below the region's first zoom the world has every tile, so one source
+  // holds all of those zooms.
+  let first = under.minzoom;
+  if (region.minzoom - under.minzoom > 1) {
+    const last = region.minzoom - 1;
+    bands.push(
+      ...tilesOutside(last, []).map((rect) =>
+        sourceOf(
+          under.id,
+          tiles,
+          { min: under.minzoom, max: last },
+          last,
+          rect,
+          under.credit,
+          { min: under.minzoom, max: region.minzoom },
+        ),
+      ),
+    );
+    first = region.minzoom;
+  }
+  for (let z = first; z <= top; z++) {
     if (z < top) bands.push(...band(z, held(z), { min: z, max: z + 1 }));
     else if (top < CLAIM_ZOOM) {
       bands.push(...band(z, held(z), { min: z, max: CLAIM_ZOOM }));
@@ -1003,7 +1030,10 @@ function worldBands(
  * archive online, the clips saved of it (`clips`) offline.
  */
 function resolveStatewide(
-  archive: { id: string; archivePath: string; credit: string },
+  archive: Pick<
+    TileLayer,
+    "id" | "archivePath" | "urlTemplate" | "credit" | "minzoom" | "maxzoom"
+  >,
   sourceType: "vector" | "raster-dem",
   clips: MapArtifact["kind"] | null,
   ctx: ResolveContext,
@@ -1013,6 +1043,21 @@ function resolveStatewide(
 ): ResolvedTileSource[] {
   const logicalId = archive.id;
   if (ctx.connectivity === "online") {
+    // A public tile set is read by its template: there is no archive of it.
+    if (archive.urlTemplate) {
+      return [
+        {
+          status: "ok",
+          key: `${logicalId}:remote:${hashKey(archive.urlTemplate)}`,
+          sourceType,
+          tiles: [archive.urlTemplate],
+          minZoom: archive.minzoom,
+          maxZoom: archive.maxzoom,
+          attribution: archive.credit,
+          origin: "remote",
+        },
+      ];
+    }
     const url = `pmtiles://${ctx.cdnBaseUrl}/${archive.archivePath}`;
     return [
       {
@@ -1065,7 +1110,8 @@ export function holdsHillshade(
         heights !== undefined &&
         hillshade !== undefined &&
         artifact.logicalKey === heights.id &&
-        artifact.minzoom! <= hillshade.minzoom,
+        // A save keeps nothing shallower than `REGION_MIN_ZOOM`.
+        artifact.minzoom! <= Math.max(hillshade.minzoom, REGION_MIN_ZOOM),
     )
   );
 }

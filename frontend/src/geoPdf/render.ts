@@ -454,7 +454,12 @@ async function renderInner(
     vectorBaseUrl
       ? fetcher.open(archiveAt(vectorBaseUrl), vectorBaseUrl)
       : false,
-    heights ? openStatewide("heights", heights.archivePath) : null,
+    // Heights with no archive are a public tile set: nothing to open.
+    heights?.archivePath
+      ? openStatewide("heights", heights.archivePath)
+      : heights?.urlTemplate
+        ? (statewide.heights = heights.urlTemplate)
+        : null,
     slope ? openStatewide("slope", slope.archivePath) : null,
     wantContours && sheet.contours
       ? openStatewide("contours", sheet.contours.archivePath)
@@ -633,16 +638,19 @@ async function renderInner(
           decoded: null,
         };
         if (src) {
+          const priority = first * PER_STRIP + RANK[key];
           entry.promise = track(
             key,
-            fetcher.archive(
-              src[1],
-              src[0],
-              r.z,
-              r.x,
-              r.y,
-              first * PER_STRIP + RANK[key],
-            ),
+            // A public tile set's address is a template, not an archive's.
+            src[0].includes("{z}")
+              ? fetcher.http(
+                  src[0]
+                    .replace("{z}", `${r.z}`)
+                    .replace("{x}", `${wrapTileX(r.x, r.z)}`)
+                    .replace("{y}", `${r.y}`),
+                  priority,
+                )
+              : fetcher.archive(src[1], src[0], r.z, r.x, r.y, priority),
           ).then((b) => {
             entry.bytes = b;
           });

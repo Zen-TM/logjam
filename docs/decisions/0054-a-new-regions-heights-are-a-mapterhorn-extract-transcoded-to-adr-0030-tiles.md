@@ -65,7 +65,17 @@ and Logjam GPS inflates PNG by hand with `fflate`
   filled one ([0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md);
   guard: `topo/tests/test_margin_fill.py`,
   `TestFillArchive.test_a_filled_archive_is_not_cut_from`). Everything else above
-  stands.
+  stands. (updated 2026-12-31: a slope archive is filled only where `WORLD`
+  declares slope, which the public tiles below do not.)
+- **Update 2026-12-31: the world tier's heights and hillshade are AWS's public
+  Terrarium tiles, which Logjam does not host.** This ADR's rule is for a
+  region. The ground outside every region is read from the tiles Logjam already
+  falls back to for heights (`TERRARIUM`, `shared/src/terrarium.ts`), by both
+  clients, straight from AWS: no conversion, no build and nothing to store or
+  serve. Turning the tier on is a declaration change. The host then sees the IP
+  address and tile coordinates of what a user views outside a region, and the
+  data dates from 2017. Guard: `shared/src/terrarium.test.ts`. Everything else
+  above stands.
 - **Guards.** `topo/tests/test_region_dem.py` decodes what the builder writes
   (with `decode_terrarium`, which `test_nsw_dem.py` holds equal to the clients'
   formula), and checks the quarter addressing, the rounding per zoom, the
@@ -125,6 +135,11 @@ and Logjam GPS inflates PNG by hand with `fflate`
 - **A national pipeline per country, as NSW has.** Finer where an agency has
   a model Mapterhorn lacks, as in NSW. A fetcher and a warp for each, and none of
   the regions planned with this was known to have such a source.
+- **A hosted copy of Mapterhorn for the world tier** (the Update of
+  2026-12-31). Fresher data than Terrarium's 2017, and no view of the map would
+  reach a third party. Rejected for now: the planet at z13 is about 500 GB as
+  PNG (the estimate under Consequences), a large one-off conversion, then
+  storage and CloudFront traffic for a tier that draws 30 m relief.
 - **Copernicus GLO-30 alone.** One source worldwide, with no surveys. Rejected
   for the reason 0031 rejected it for NSW: 30 m with canopy, where a region's
   own LiDAR is 1 m.

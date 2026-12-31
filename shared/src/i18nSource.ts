@@ -277,7 +277,7 @@ export const DATA_LITERALS: Readonly<
   "shared/src/apiErrors.ts": {
     "Logjam is not taking new accounts this month": LAMBDA,
   },
-  "shared/src/demSources.ts": {
+  "shared/src/terrarium.ts": {
     "Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.":
       CREDIT,
     'Terrain data: <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).':

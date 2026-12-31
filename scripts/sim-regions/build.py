@@ -11,10 +11,11 @@ finished one: a step whose output exists is skipped, and a run that stopped
 carries on. --force redoes everything, including the files fetched from the
 network.
 
-A region with a `margin` in boxes.json has its heights and slope filled past its
-own data with the world's heights (topo/margin_fill.py, ADR 0055). The archives
-as built stay in /out/work/<id>-raw, because the slope and the contours are cut
-from them and never from the filled ones; the final paths hold the filled ones.
+A region with a `margin` in boxes.json has its heights filled past its own data
+with the world's heights (topo/margin_fill.py, ADR 0055). Its slope is not: the
+world has none. The heights as built stay in /out/work/<id>-raw, because the
+slope and the contours are cut from them and never from the filled ones; the
+final path holds the filled ones.
 The world's heights are built first, whatever order --only names.
 """
 
@@ -210,11 +211,12 @@ def fit_metadata(archive: Path, scratch: Path) -> None:
 
 def as_built(kind: str, rid: str, cfg: dict, out: Path, work: Path) -> Path:
     """The `kind` archive before its margin is filled: a file of its own under
-    `work` for a region with a margin, else the archive itself. The slope and
-    the contours are cut from this one (guard:
+    `work` for the heights of a region with a margin, else the archive itself.
+    The slope and the contours are cut from this one (guard:
     topo/tests/test_sim_regions_build.py `TestMargin`)."""
     final = out / cfg[kind]["path"]
-    return work / f"{rid}-raw" / final.name if "margin" in cfg else final
+    filled = kind == "heights" and "margin" in cfg
+    return work / f"{rid}-raw" / final.name if filled else final
 
 
 def world_first(ids: list[str]) -> list[str]:
@@ -284,7 +286,6 @@ def slope(rid: str, cfg: dict, out: Path, work: Path) -> None:
             *["--work", str(work / f"{rid}-slope"), "--jobs", "3"],
         ),
     )
-    fill("slope", rid, cfg, out, work)
 
 
 def contours_command(rid: str, heights: Path, blocks: Path, tmp: Path) -> list[str]:

@@ -28,6 +28,7 @@ import {
   type TerrainArchiveLayer,
   type OverlayTerrainKey,
   type TerrainLayerKey,
+  type TileLayer,
   WORLD,
 } from "@logjam/shared";
 import { PMTiles } from "pmtiles";
@@ -146,6 +147,32 @@ const URL_PATTERN = new RegExp(
   `^${TERRAIN_PROTOCOL}://([a-z0-9]+)/(contours|slope|hillshade)/[^/]*/(\\d+)/(\\d+)/(\\d+)$`,
 );
 
+/** Where a layer's tiles are read: the public set's template, or the archive on this origin. */
+export function terrainAddress(layer: {
+  archivePath: string | null;
+  urlTemplate?: string | null;
+}): string {
+  return layer.urlTemplate ?? `${window.location.origin}/${layer.archivePath}`;
+}
+
+/** A tile of a public set, or null where it has none to give. */
+async function publicTile(
+  template: string,
+  z: number,
+  x: number,
+  y: number,
+  signal: AbortSignal,
+): Promise<{ data: ArrayBuffer } | null> {
+  const response = await fetch(
+    template
+      .replace("{z}", `${z}`)
+      .replace("{x}", `${x}`)
+      .replace("{y}", `${y}`),
+    { signal },
+  );
+  return response.ok ? { data: await response.arrayBuffer() } : null;
+}
+
 /** MapLibre's protocol handler for `logjam-terrain://`. */
 export async function terrainTile(
   params: { url: string },
@@ -161,7 +188,7 @@ export async function terrainTile(
     number,
   ];
   const region = routedRegions.find(({ id }) => id === match[1]) ?? null;
-  const archive = layerIn(region, key);
+  const archive: TileLayer | null = layerIn(region, key);
   if (!archive) throw new AbsentTerrainTile();
   const held = heldBy(region);
   // A tile is the region's or the world's whole. The region's archive holds the
@@ -176,24 +203,34 @@ export async function terrainTile(
       : terrainTileSource(region, world, held, key, z, x, y);
   if (answer === "absent") throw new AbsentTerrainTile();
   const own = answer === "statewide";
-  const url =
-    answer === "world"
-      ? `${window.location.origin}/${layerIn(world, key as TierKey)!.archivePath}`
-      : own
-        ? `${window.location.origin}/${archive.archivePath}`
+  const under: TileLayer | null =
+    answer === "world" ? layerIn(world, key as TierKey) : null;
+  const url = under
+    ? terrainAddress(under)
+    : own
+      ? terrainAddress(archive)
+      : answer === "world"
+        ? undefined
         : answer[SHARPENED_ARCHIVE_URL[layer]];
+  const template = (under ?? (own ? archive : null))?.urlTemplate;
   // The router hands contours only to an area that has them.
   if (!url) throw new AbsentTerrainTile();
   let tile;
   try {
-    tile = await archiveAt(url).getZxy(z, x, y, abort.signal);
+    tile = template
+      ? await publicTile(template, z, x, y, abort.signal)
+      : await archiveAt(url).getZxy(z, x, y, abort.signal);
   } catch (error) {
     // An area's URL can expire, or its job be deleted, while the map holds
     // it, and the world's file can be missing: the tile is then absent, so
     // the parent draws. Thrown on, the failure would read as the shared source
     // being gone, and the map would drop the region's layer with it. An abort
     // is MapLibre's own, and the region's archive failures are the source's.
-    if (own || (error as { name?: unknown })?.name === "AbortError")
+    // A public tile that fails is one tile's failure, never the source's.
+    if (
+      (own && !template) ||
+      (error as { name?: unknown })?.name === "AbortError"
+    )
       throw error;
     throw new AbsentTerrainTile();
   }

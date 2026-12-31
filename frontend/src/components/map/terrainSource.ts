@@ -62,7 +62,7 @@ export function worldwideTerrainSpec(
   world: Region = WORLD,
 ): RasterDEMSourceSpecification {
   const heights = layerIn(world, "heights");
-  return heights
+  return heights?.archivePath
     ? archiveTerrainSource(
         `${origin}/${heights.archivePath}`,
         heights.creditHtml,
@@ -125,7 +125,8 @@ export async function terrainSourceFor(
     world,
   );
   const heights = layerIn(region, "heights");
-  if (!region || !heights) return WORLDWIDE_TERRAIN_SOURCE;
+  // Heights with no archive are the public tiles the worldwide source reads.
+  if (!region || !heights?.archivePath) return WORLDWIDE_TERRAIN_SOURCE;
   // The heights archive holds the world's past the region's own data: credited
   // beside the region's (`worldFillCredit`).
   const fill = worldFillCredit(region, world);

@@ -13,14 +13,15 @@ import {
   type LonLatBox,
   type Region,
   type TerrainArchive,
+  type TileLayer,
   type VectorArchive,
   worldFillCredit,
 } from "@logjam/shared";
 
 /** A member is null where the region has no such archive: the layer is not available here. */
 export type SheetTerrain = {
-  /** The archive a hillshade is shaded from: the region's heights. */
-  heights: TerrainArchive | null;
+  /** What a hillshade is shaded from: the region's heights archive, or the world's public tiles. */
+  heights: TileLayer | null;
   slope: TerrainArchive | null;
   contours: TerrainArchive | null;
   /** How the contour archive's lines read: major on a multiple of `majorEvery`, labelled in `unit`. */

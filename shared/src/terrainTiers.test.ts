@@ -12,6 +12,7 @@ import {
 } from "./regions.js";
 import { terrainTileArchive, type SharpenedArea } from "./sharpen.js";
 import { SIM_NZ, SIM_REGIONS, SIM_UTAH, SIM_WORLD } from "./simRegions.js";
+import { ARCHIVE_WORLD } from "./archiveWorld.testHelper.js";
 import {
   CLAIM_STRIPS,
   CLAIM_ZOOM,
@@ -30,12 +31,16 @@ const BETWEEN = [172.5, -40.5] as const;
 const KAUAERANGA = [175.63, -37.1] as const;
 
 // The simulated world draws heights and hillshade only: this one also has
-// slope, as a world that was built for it would.
+// slope, from an archive, as a world that was built for it would.
 const WORLD_WITH_SLOPE: Region = {
   ...SIM_WORLD,
   terrain: {
     ...SIM_WORLD.terrain,
-    slope: { ...SIM_WORLD.terrain.hillshade!, id: "simworld-slope" },
+    slope: {
+      ...ARCHIVE_WORLD.terrain.hillshade!,
+      id: "simworld-slope",
+      archivePath: "master/dem/simworld-slope.pmtiles",
+    },
   },
 };
 
@@ -522,10 +527,8 @@ describe("every region's hillshade", () => {
   // at z14 (`routeTerrain`'s `below`); declare the simulated world's hillshade
   // maxzoom below a region's `minzoom`, and the world's bands end before the
   // region's source starts, so the region is drawn under the world's last
-  // tile; declare the simulated world's hillshade `minzoom` below the
-  // region's, and a world band is drawn where the one fade from the region's
-  // first zoom (`hillshadeShading`) leaves it invisible.
-  it("reaches z14, and the world's starts where the region's does and reaches the region's first zoom", () => {
+  // tile.
+  it("reaches z14, and the world's starts no deeper than the region's and reaches the region's first zoom", () => {
     let archives = 0;
     for (const region of [...REGIONS, ...SIM_REGIONS])
       for (const key of ["hillshade", "slope"] as const) {
@@ -549,10 +552,10 @@ describe("every region's hillshade", () => {
           expect(theirs.maxzoom, `${region.id} ${key}`).toBeGreaterThanOrEqual(
             mine.minzoom,
           );
+          // Logjam GPS draws the zooms below the region's first from one
+          // world source (`worldBands`).
           if (key === "hillshade")
-            expect(theirs.minzoom, region.id).toBeGreaterThanOrEqual(
-              mine.minzoom,
-            );
+            expect(theirs.minzoom, region.id).toBeLessThanOrEqual(mine.minzoom);
           pairs++;
         }
     expect(pairs).toBeGreaterThanOrEqual(2);

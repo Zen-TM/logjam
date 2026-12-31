@@ -237,7 +237,8 @@ read, none of them a location.)
 - **Update 2026-11-30: a region's heights and slope archives hold the world's
   heights out to whole world tiles, and the claim is those tiles.** Where the
   world declares heights, `topo/margin_fill.py` writes each region's heights and
-  slope archives with every pixel the region has no height for set to the
+  slope archives (updated 2026-12-31: the slope only where the world declares
+  slope; see the last Update) with every pixel the region has no height for set to the
   world's height there, for every tile the claim meets, and `regionClaim` makes
   the claim whole tiles of the world's deepest zoom along each border ring, in at
   most four rectangles. The claim then names exactly the tiles the region's
@@ -251,6 +252,25 @@ read, none of them a location.)
   alternatives are
   [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
   Everything else above stands.
+- **Update 2026-12-31: the world tier's heights and hillshade are the public
+  Terrarium tiles, and it has no slope.** The world entry declares them with a
+  null `archivePath` and Terrarium's `urlTemplate`, heights under the source id
+  `terrarium`, the hillshade to z13 (`TERRARIUM_TERRAIN`,
+  `shared/src/terrarium.ts`), and `SIM_WORLD` is that shape. Logjam hosts no
+  archive of either ([0054](0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-and-hosted.md)
+  says why). Both clients read the tiles straight from AWS; a tile that fails is
+  one tile missing, drawn from its parent, never the region's layer gone. An
+  area saved outside a region keeps the tiles from z8 to z13, one set for the
+  hillshade and the height readings. The world declares no slope, so no
+  region's slope archive is filled past its data: an archive is declared filled
+  (`margin`) only where the world declares that layer. Prod's world still
+  declares nothing, and the privacy page does not yet say what turning the tier
+  on sends to AWS. Guards: `shared/src/terrarium.test.ts` (the shape, and the
+  privacy page once prod declares it), `shared/src/regions.test.ts` ("declares
+  a region's heights and slope filled exactly where its world declares that
+  layer"), `frontend/src/components/map/terrainRouter.test.ts` and
+  `shared/src/mapRegionEstimate.test.ts` ("saves the Terrarium tiles from the
+  shallow zooms outside a region"). Everything else above stands.
 
 ## Consequences
 

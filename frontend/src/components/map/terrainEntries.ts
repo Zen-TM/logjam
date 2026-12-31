@@ -5,6 +5,7 @@ import {
   WEATHER_MAP,
   type SharpenedOverlay,
   type TerrainLayerKey,
+  type TileLayer,
   WORLD,
   worldFillCredit,
 } from "@logjam/shared";
@@ -14,6 +15,7 @@ import { WEATHER_CREDIT_HTML } from "./weatherLayers";
 import {
   isRouted,
   routedAttribution,
+  terrainAddress,
   terrainTileTemplate,
   WORLD_BOUNDS,
 } from "./terrainRouter";
@@ -78,7 +80,7 @@ export function terrainEntries(
     key: Exclude<TerrainLayerKey, "weather">,
     format: TerrainEntry["format"],
   ): TerrainEntry | null => {
-    const archive = layerIn(region, key);
+    const archive: TileLayer | null = layerIn(region, key);
     if (!archive) return null;
     // The region's archive holds the world's heights past its own data
     // whether or not the world has a tier of its own for this layer, so the
@@ -94,7 +96,7 @@ export function terrainEntries(
       : archive.creditHtml;
     const plain = {
       id: terrainEntryId(region, key),
-      pmtilesUrl: `${window.location.origin}/${archive.archivePath}`,
+      pmtilesUrl: terrainAddress(archive),
       format,
       attribution: credit,
       minzoom: archive.minzoom,
@@ -105,7 +107,11 @@ export function terrainEntries(
       (key === "hillshade" || key === "slope") && region.id !== world.id
         ? layerIn(world, key)
         : null;
-    if ((held.length === 0 && !under) || !isRouted(key)) return plain;
+    // A public tile set is read through the router even alone, which turns a
+    // tile that fails into "draw the parent" where the map would otherwise drop
+    // the whole layer.
+    if ((held.length === 0 && !under && !archive.urlTemplate) || !isRouted(key))
+      return plain;
     const template = terrainTileTemplate(region, key, held);
     return {
       ...plain,
@@ -120,9 +126,10 @@ export function terrainEntries(
           key === "contours"
             ? archive.maxzoom
             : Math.max(archive.maxzoom, under?.maxzoom ?? 0, deepest),
-        bounds: under
-          ? WORLD_BOUNDS
-          : (layerIn(region, "heights")?.coverage ?? archive.coverage),
+        bounds:
+          under || archive.urlTemplate
+            ? WORLD_BOUNDS
+            : (layerIn(region, "heights")?.coverage ?? archive.coverage),
       },
     };
   };
