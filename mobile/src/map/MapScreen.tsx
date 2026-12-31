@@ -98,6 +98,9 @@ import {
   type OverlayTerrainKey,
   type WeatherLayerKey,
   layerIn,
+  NO_MAP_DATA_OPACITY,
+  noMapDataNotice,
+  noMapDataShade,
   terrainBeforeIds,
   type TerrainLayerKey,
   type CarrierId,
@@ -650,6 +653,8 @@ const LOCATE_LABEL: Record<FollowMode, string> = {
 
 const UNSAVED_SHADE_LAYER = "unsaved-shade-fill";
 const SAVED_OUTLINE_LAYER = "saved-outline-line";
+const NO_MAP_DATA_LAYER = "no-map-data-fill";
+const NO_MAP_DATA_SHADE = noMapDataShade();
 
 /**
  * How much of the page colour the unsaved ground is washed with: enough that
@@ -1898,12 +1903,15 @@ export function MapScreen({
 
   // Offline, the map shows what it can, and marks what is not saved: a wash
   // over everywhere outside the saved ground and a line round the ground itself
-  // (savedEdges.ts). Online the basemap is drawn whole and nothing is marked.
+  // (savedEdges.ts). Online the basemap is drawn whole, and only ground Logjam
+  // has no data for is washed (shared noMapData.ts): offline that is unsaved
+  // ground already, and two washes would hide it.
   const savedEdges = useMemo(() => {
     if (connectivity === "online") return null;
     const boxes = savedGroundBoxes(basemapResolved, artifacts);
     return { shade: unsavedShade(boxes), outline: savedOutline(boxes) };
   }, [connectivity, basemapResolved, artifacts]);
+  const noMapDataShown = connectivity === "online" ? NO_MAP_DATA_SHADE : null;
 
   // The overview map under every basemap, offline (resolveOverview).
   const overviewUri = useOverviewUri();
@@ -5436,7 +5444,9 @@ export function MapScreen({
     if (connectivity === "online") {
       return basemapResolved.every((r) => r.status !== "ok")
         ? t`This map is unavailable.`
-        : null;
+        : terrainRegion === null
+          ? noMapDataNotice()
+          : null;
     }
     if (coverageHere.current) {
       return renderedBasemapId === NSW_STYLE.sourceId &&
@@ -5447,7 +5457,9 @@ export function MapScreen({
     }
     return coverageHere.others.length > 0
       ? t`No saved version of this map here — switch to one you saved.`
-      : t`No saved map here.`;
+      : terrainRegion === null
+        ? noMapDataNotice()
+        : t`No saved map here.`;
   })();
 
   const compassWarning = visibleCompassWarning({
@@ -5510,6 +5522,7 @@ export function MapScreen({
           ...(savedEdges.outline ? [SAVED_OUTLINE_LAYER] : []),
         ]
       : []),
+    ...(noMapDataShown ? [NO_MAP_DATA_LAYER] : []),
     ...groundBandIds(ground, visibleImports),
   ];
   const groundBefore = {
@@ -5713,6 +5726,22 @@ export function MapScreen({
                 lineColor: MAP_INK.casing,
                 lineWidth: 2,
                 lineCap: "square",
+              }}
+            />
+          </GeoJSONSource>
+        ) : null}
+
+        {noMapDataShown ? (
+          <GeoJSONSource id="no-map-data" data={noMapDataShown}>
+            <Layer
+              key="no-map-data-fill"
+              type="fill"
+              id={NO_MAP_DATA_LAYER}
+              beforeId={groundBefore[NO_MAP_DATA_LAYER]}
+              style={{
+                fillColor: theme.page,
+                fillOpacity: NO_MAP_DATA_OPACITY,
+                fillAntialias: false,
               }}
             />
           </GeoJSONSource>
@@ -6114,7 +6143,11 @@ export function MapScreen({
             A plain banner, not a button: the layers sheet is one tap away, so a
             button shortcut on the banner would add clutter, risk wrapping onto
             a second line, and open unexpectedly when panning. */}
-        {noticeText ? <Notice icon="offline">{noticeText}</Notice> : null}
+        {noticeText ? (
+          <Notice icon={noticeText === noMapDataNotice() ? "map" : "offline"}>
+            {noticeText}
+          </Notice>
+        ) : null}
 
         {/* A GeoPDF whose control points disagree is drawn off the ground it
             shows, so the dot over it is read wrong. Said while one is on

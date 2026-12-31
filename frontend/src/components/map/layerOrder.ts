@@ -19,6 +19,12 @@ import {
 export const TOPO_CEILING = "standalone-tracks-hit";
 
 /**
+ * The wash over ground Logjam has no map data for: over every basemap, under the
+ * topo band and all a user draws. Guard: `layerOrder.test.ts`.
+ */
+export const NO_MAP_DATA_LAYER = "no-map-data";
+
+/**
  * The gauge drops go over the topo band and under every pin, so a pin on a
  * gauge is the one pressed. Guard: `layerOrder.test.ts`.
  */

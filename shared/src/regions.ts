@@ -1039,7 +1039,7 @@ export function regionsTouching(
 }
 
 /** Whether a region declares a vector basemap or any Terrain archive. */
-function declaresAnything(region: Region): boolean {
+export function declaresAnything(region: Region): boolean {
   return (
     region.vector !== null ||
     Object.values(region.terrain).some((archive) => archive !== undefined)
