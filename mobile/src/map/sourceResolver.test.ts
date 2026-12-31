@@ -2826,8 +2826,9 @@ describe("the world's contours beside a region's", () => {
         }
   });
 
-  // Mutation: resolve the region's contours from `archive` instead of
-  // `credited`, and a filled strip is drawn with no credit to the world.
+  // Mutations: pass `archive` for `credited` as `routeTerrain`'s archive in the
+  // contours case, or leave `contours` out of the `filledBy` condition, and a
+  // filled strip is drawn with no credit to the world.
   it("credits the world's heights on filled contours, online and offline", () => {
     const world = SIM_WORLD.terrain.heights!.credit;
     const clip = artifact({

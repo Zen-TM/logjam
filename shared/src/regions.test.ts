@@ -1122,8 +1122,8 @@ describe("worldFillCredit", () => {
 });
 
 describe("the fill state", () => {
-  // Mutations: drop `margin` from a simulated region's heights or contours in
-  // `simTerrain`, add it to a simulated region's slope, or declare heights in
+  // Mutations: drop `margin` from a simulated region's heights in `simTerrain`,
+  // or from its contours there, add it to a simulated region's slope, or declare heights in
   // prod's world (`EMPTY_WORLD`) and leave NSW's archive as it is: the clients
   // then read a claim of filled tiles that nobody wrote, or none of one that
   // was.
