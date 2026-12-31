@@ -35,23 +35,22 @@ const RELEASE_M = 5;
 /** The lowest and highest ground within `RECORDED_GROUND_RADIUS_M`. */
 export type GroundRange = { lowM: number; highM: number };
 
-const RING_POINTS = 12;
+/** More, or a second ring inside it, reads the same climb and costs a phone more. */
+const RING_POINTS = 8;
 
-/** The positions a `GroundRange` is read at: rings at half and full radius. */
+/** The positions a `GroundRange` is read at, besides the position itself. */
 export function groundAround(position: SamplePosition): SamplePosition[] {
   const { lon, lat, distanceM } = position;
   const radiusLat = RECORDED_GROUND_RADIUS_M / 111_320;
   const radiusLon = radiusLat / Math.cos((lat * Math.PI) / 180);
-  return [0.5, 1].flatMap((share) =>
-    Array.from({ length: RING_POINTS }, (_, i) => {
-      const angle = (i * 2 * Math.PI) / RING_POINTS;
-      return {
-        lon: lon + share * radiusLon * Math.cos(angle),
-        lat: lat + share * radiusLat * Math.sin(angle),
-        distanceM,
-      };
-    }),
-  );
+  return Array.from({ length: RING_POINTS }, (_, i) => {
+    const angle = (i * 2 * Math.PI) / RING_POINTS;
+    return {
+      lon: lon + radiusLon * Math.cos(angle),
+      lat: lat + radiusLat * Math.sin(angle),
+      distanceM,
+    };
+  });
 }
 
 function median(values: number[]): number {
@@ -71,8 +70,8 @@ function median(values: number[]): number {
  * around it are both over `RELEASE_M` to the same side, the height follows to
  * within `RELEASE_M` of the nearer.
  *
- * `heights` and `ranges` are in one surface (`DemSamples.levelled`). A null
- * height stays null and moves nothing.
+ * `heights` and `ranges` are one unbroken stretch, in one surface
+ * (`DemSamples.levelled`). A null height stays null and moves nothing.
  */
 export function walkedHeights(
   heights: readonly (number | null)[],
@@ -82,15 +81,46 @@ export function walkedHeights(
   return heights.map((height, i) => {
     const range = ranges[i];
     if (height == null || !range) return height;
-    carried ??= height;
-    carried = Math.min(Math.max(carried, range.lowM), range.highM);
     const typical = median(
       heights
         .slice(Math.max(0, i - RELEASE_SAMPLES), i + RELEASE_SAMPLES + 1)
         .filter((value) => value != null),
     );
+    // Not from `height`: a phone's first fix is often its worst.
+    carried ??= typical;
+    carried = Math.min(Math.max(carried, range.lowM), range.highM);
     carried = Math.max(carried, Math.min(height, typical) - RELEASE_M);
     carried = Math.min(carried, Math.max(height, typical) + RELEASE_M);
     return carried;
   });
+}
+
+/**
+ * `walkedHeights` over a line with pause gaps. Each segment is walked on its
+ * own, then moved to start at the height the one before it ended on: the
+ * carried height lags the ground, and that lag is not climb.
+ */
+export function walkedSegments(
+  heights: readonly (number | null)[],
+  ranges: readonly (GroundRange | null)[],
+  segments: readonly (number | undefined)[],
+): (number | null)[] {
+  const out: (number | null)[] = [];
+  let end: number | null = null;
+  while (out.length < heights.length) {
+    const from = out.length;
+    let to = from + 1;
+    while (to < heights.length && segments[to] === segments[from]) to++;
+    const walked = walkedHeights(
+      heights.slice(from, to),
+      ranges.slice(from, to),
+    );
+    const start = walked.find((height) => height != null);
+    const shift: number = end == null || start == null ? 0 : end - start;
+    for (const height of walked) {
+      out.push(height == null ? null : height + shift);
+      if (height != null) end = height + shift;
+    }
+  }
+  return out;
 }

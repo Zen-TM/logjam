@@ -712,6 +712,39 @@ describe("sampleDem", () => {
       expect(recorded.heights).toEqual(drawn.heights);
     });
 
+    // Mutation: call `walkedHeights` on the whole line, and the wall the last
+    // fix before the pause landed on is climbed in the first one after it.
+    it("counts nothing across a pause gap", async () => {
+      const before = [90, 91, 92, 99.6].map((column) => ({
+        ...at(column),
+        segment: 0,
+      }));
+      const after = [50, 51, 52, 53].map((column) => ({
+        ...at(column),
+        segment: 1,
+      }));
+      const gain = async (positions: typeof before) =>
+        buildElevationProfile(
+          positions,
+          await sampleDem(positions, reader, [cliff], { recorded: true }),
+        ).gainM;
+      expect(await gain([...before, ...after])).toBeCloseTo(await gain(before));
+    });
+
+    // Mutation: list the tiles in the order they are read, and the ring's
+    // come before the second position's own.
+    it("asks for the tiles under the line before those beside it", async () => {
+      const spy = vi.fn(reader);
+      const edge = [
+        { ...at(-0.4), distanceM: 0 },
+        { ...at(1000), distanceM: 5000 },
+      ];
+      await sampleDem(edge, spy, [coarse], { recorded: true });
+      const columns = spy.mock.calls[0]![1].map((address) => address.tileX);
+      expect(columns).toHaveLength(3);
+      expect(columns[2]).toBe(columns[0]! - 1);
+    });
+
     // Mutation: leave the ranges in their own source's heights at a seam, and
     // the 10 m canopy offset past column 100 is climbed.
     it("reads the ground around a position in the surface its climb is in", async () => {

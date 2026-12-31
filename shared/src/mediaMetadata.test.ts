@@ -127,6 +127,7 @@ describe("parseTrackClimb", () => {
     expect(parseTrackClimb({ ...CLIMB, distanceM: 1 })).toEqual(CLIMB);
   });
 
+  // Mutation: drop `climbMethodOf`, and a client can store any value here.
   it("keeps the method, and drops one that is not a method", () => {
     const climb = { ...CLIMB, elevationMethod: 2 };
     expect(parseTrackClimb(climb)).toEqual(climb);

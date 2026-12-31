@@ -1,13 +1,13 @@
 // A finished track's stored climb and descent: read from the best DEM at each
 // point of the line, with the track's own GPS heights where no DEM answers,
-// kept with the source it came from, and replaced later when a finer source
-// can answer.
+// kept with the source and method it came from, and replaced later when a finer
+// source or a newer method can answer.
 //
 // STORED, NOT DERIVED ON READ. The Saved list, the Stats totals, the track
 // sheet and Logjam Web all show the row's two figures, so they agree by
 // construction and none of them reads terrain to draw a number. The cost is
 // that a figure can be older than the best terrain available, which is what
-// the source beside it and `upgradeTrackClimbs` are for.
+// those two and `upgradeTrackClimbs` are for.
 //
 // The arithmetic is the track sheet's (`useElevationProfile`): the same line,
 // the same densifying, the same profile builder.
@@ -170,16 +170,17 @@ export async function upgradeTrackClimbs(): Promise<number> {
     let linkFailed = false;
     if (segments.length > 0 && climb?.elevationSource !== finest) {
       try {
-        const answered = climbFromProfile(
-          await apiFetch<ElevationProfile>("/elevation/profile", {
-            method: "POST",
-            body: {
-              segments,
-              maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
-              recorded: true,
-            },
-          }),
-        );
+        const profile = await apiFetch<ElevationProfile>("/elevation/profile", {
+          method: "POST",
+          body: {
+            segments,
+            maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
+            recorded: true,
+          },
+        });
+        const answered = climbFromProfile(profile);
+        // An API older than this build sums it the old way: ask again later.
+        linkFailed = answered != null && !answered.elevationMethod;
         if (answered && (!climb || isBetterClimb(answered, climb)))
           climb = answered;
       } catch (err) {

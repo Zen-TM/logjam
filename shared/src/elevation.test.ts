@@ -358,6 +358,7 @@ describe("isBetterClimb", () => {
       true,
     ],
     ["the first of either", climb("terrarium", 2), climb(null), true],
+    ["GPS over GPS, a newer method", climb("gps", 2), climb(null), false],
     ["the same again", climb("nsw-5m", 2), climb("nsw-5m", 2), false],
     [
       "a coarser source, a newer method",

@@ -27,7 +27,7 @@ import { lonWithin, wrapLon } from "./placeGeo.js";
 import {
   groundAround,
   RECORDED_CLIMB_METHOD,
-  walkedHeights,
+  walkedSegments,
   type GroundRange,
 } from "./recordedClimb.js";
 import {
@@ -179,8 +179,9 @@ export function isClimbSource(value: unknown): value is string {
 }
 
 /**
- * Whether a climb read from `candidate` should replace one stored from
- * `stored`. Nothing stored means GPS. An id this build does not know was
+ * Whether `candidate` is a finer source than the one a climb was stored from.
+ * Whether to replace that climb is `isBetterClimb`'s call. Nothing stored means
+ * GPS. An id this build does not know was
  * written by a newer one from a source it cannot read, so it is never
  * replaced.
  */
@@ -428,7 +429,7 @@ export function demSourceCovers(
  * are one build of the same surveys. `demSources.test.ts` holds each case.
  *
  * `recorded` is for a line a phone recorded, never one drawn on the map: its
- * climb is summed over the ground around each position (`walkedHeights`). That
+ * climb is summed over the ground around each position (`walkedSegments`). That
  * ground is read from the source that answered the position itself.
  */
 export async function sampleDem(
@@ -460,14 +461,18 @@ export async function sampleDem(
     ]);
     const addresses = resolveDemSamples(spots.flat(), source.sampleZoom);
     const wanted = new Map<string, DemSampleAddress>();
-    for (const address of addresses) wanted.set(demTileKey(address), address);
+    // The positions' own tiles first: a reader that caps how many it fetches
+    // must not spend the cap on ground beside the line.
+    const perSpot = spots[0]!.length;
+    const own = addresses.filter((_, k) => k % perSpot === 0);
+    for (const address of [...own, ...addresses])
+      wanted.set(demTileKey(address), address);
     const tiles = await readTiles(source, [...wanted.values()]);
     const heightAt = (address: DemSampleAddress) =>
       demSampleHeight(tiles.get(demTileKey(address)), address);
-    let next = 0;
     inside.forEach((i, k) => {
       const [height, ...near] = addresses
-        .slice(next, (next += spots[k]!.length))
+        .slice(k * perSpot, (k + 1) * perSpot)
         .map(heightAt);
       if (height == null) return;
       found.set(i, height);
@@ -524,7 +529,11 @@ export async function sampleDem(
     sourceIds: ranks.map((rank) => sources[rank]?.id ?? null),
     ...(recorded
       ? {
-          levelled: walkedHeights(levelled, ranges),
+          levelled: walkedSegments(
+            levelled,
+            ranges,
+            positions.map((position) => position.segment),
+          ),
           climbMethod: RECORDED_CLIMB_METHOD,
         }
       : { levelled }),

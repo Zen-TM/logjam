@@ -510,7 +510,8 @@ export type TrackClimb = {
  * Whether a climb just read should replace the stored one: from a finer
  * source, or from the same one summed a newer way. Never one summed an older
  * way, as an API or a build behind this one would, and never one from a
- * coarser source. Nothing stored beside the figures means GPS heights, as read.
+ * coarser source. Nothing stored beside the figures means GPS heights, which
+ * only a terrain source replaces: no method here ever summed them.
  */
 export function isBetterClimb(
   read: Pick<TrackClimb, "elevationSource" | "elevationMethod">,
@@ -524,7 +525,9 @@ export function isBetterClimb(
   if (newer < 0) return false;
   if (isFinerClimbSource(read.elevationSource, storedSource)) return true;
   return (
-    newer > 0 && climbRank(read.elevationSource) === climbRank(storedSource)
+    newer > 0 &&
+    storedSource !== GPS_CLIMB_SOURCE &&
+    climbRank(read.elevationSource) === climbRank(storedSource)
   );
 }
 

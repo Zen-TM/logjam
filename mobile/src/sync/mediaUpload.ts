@@ -450,7 +450,7 @@ export async function reclimbStandaloneMediaLocal(
   climb: TrackClimb,
 ): Promise<void> {
   const db = await getSyncDb();
-  // `json_patch` merges the three keys into the object and leaves the rest.
+  // `json_patch` merges the climb's keys into the object and leaves the rest.
   const patch = JSON.stringify(climb satisfies ClimbFields);
   await withSyncTransaction(db, async () => {
     await db.runAsync(

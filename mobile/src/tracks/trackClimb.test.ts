@@ -235,6 +235,7 @@ describe("storing a climb on a finished track", () => {
     expect(reclimbStandaloneMediaLocal).not.toHaveBeenCalled();
   });
 
+  // Mutation: compare the sources alone and it is refused.
   it("replaces one from the same source that was summed an older way", async () => {
     rows = [track({ elevationSource: "nsw-5m" })];
     const newer = { ...climb("nsw-5m"), elevationMethod: 2 };
@@ -382,11 +383,24 @@ describe("the upgrade pass", () => {
     });
   });
 
+  // Mutation: mark it anyway, and a phone ahead of its API is never told the
+  // climb the API reads once it catches up.
+  it("asks again later when the API still sums it the old way", async () => {
+    rows = [track({ elevationSource: "nsw-5m" })];
+    apiFetch.mockResolvedValueOnce(apiProfile(["nsw-5m"]));
+    expect(await upgradeTrackClimbs()).toBe(0);
+    expect(updateTrack).not.toHaveBeenCalled();
+    expect(markTrackClimbChecked).not.toHaveBeenCalled();
+  });
+
   // A track outside the fine DEM's footprint stays on the coarse one for good.
   // Mutation: stop marking it and every sync cycle reads its whole series.
   it("marks a track the network had nothing finer for, and stores nothing", async () => {
-    rows = [track({ elevationSource: "terrarium" })];
-    apiFetch.mockResolvedValueOnce(apiProfile(["terrarium"]));
+    rows = [track({ elevationSource: "terrarium", elevationMethod: 2 })];
+    apiFetch.mockResolvedValueOnce({
+      ...apiProfile(["terrarium"]),
+      climbMethod: 2,
+    });
     expect(await upgradeTrackClimbs()).toBe(0);
     expect(updateTrack).not.toHaveBeenCalled();
     // Marked with the key the list was asked under, so the same sources never

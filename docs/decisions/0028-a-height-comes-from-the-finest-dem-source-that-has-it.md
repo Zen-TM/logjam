@@ -42,12 +42,14 @@ Proposal: #359.
   source that has a height at both, found by walking the list from the coarser
   of the two. If no source has both, the step is not counted.
 - **The chart shows heights as read.** Gain and loss are summed from
-  `DemSamples.levelled`, which has the offset at each seam taken out.
+  `DemSamples.levelled`, which has the offset at each seam taken out and, on a
+  recorded line, holds the height walked at (updated 2027-01-01).
 - **A result names its sources.** `sampleDem` returns a source id per sample,
   a profile carries `demSourceIds`, and a saved `dem-region` file is filed
   under its source's id and read back only for that source.
 - **Update 2026-10-12: a track's climb is stored with one source id, and
-  replaced only by a finer one.** A finished track's climb and descent are
+  replaced only by a finer one** (updated 2027-01-01: or by a newer method
+  from the same source)**.** A finished track's climb and descent are
   the sums above, written once to the track and to its file's metadata
   (`elevationSource` in `shared/src/mediaMetadata.ts`) so every screen shows
   the same figure without reading terrain. The figure is still finest per
@@ -69,7 +71,7 @@ Proposal: #359.
   the finish, and after that only when the ids or `coverage` of the
   sources it reads change: `DEM_SOURCES`, the account's kept sharpened
   areas (updated 2026-10-24) and the build date of the LiDAR block index
-  (updated 2026-12-31); nothing polls. It reads saved terrain and
+  (updated 2026-12-31), or the method (updated 2027-01-01); nothing polls. It reads saved terrain and
   `POST /elevation/profile`, never a public tile host, because nobody opened
   the track. Guards: `shared/src/elevation.test.ts`,
   `shared/src/gpsFill.test.ts`, `mobile/src/tracks/trackClimb.test.ts`. Cost: a stored figure can be older
@@ -84,7 +86,7 @@ Proposal: #359.
   reading beside them. A track's page on Logjam Web
   (`frontend/src/components/sidebar/panels/TrackProfiles.tsx`) reads the
   terrain for its chart anyway, so when that reading is complete and
-  `isFinerClimbSource` says its source beats the stored one, the page sends
+  `isBetterClimb` (updated 2027-01-01) says it beats the stored one, the page sends
   it (`reclimbMedia` in `frontend/src/placeUtils.ts`), for the viewer's own
   recording only: never an import, never a shared track. It builds the
   request as `upgradeTrackClimbs` does (`toElevationLine` in
@@ -98,7 +100,7 @@ Proposal: #359.
   climb read from a finer source"), `shared/src/profileSeries.test.ts`
   ("names every source a climb can be stored from"). Cost: opening a page
   can write; `PATCH /media/:id` accepts any valid climb from the owner, so
-  "finer only" is held by each client and not by the API; and the phone that
+  what may replace what (updated 2027-01-01) is held by each client and not by the API; and the phone that
   recorded the track shows its own row, which learns of the web's write only
   when its own pass reaches the same answer. A climb stored before the
   arithmetic changed is replaced too (updated 2027-01-01, below). Everything
@@ -113,7 +115,8 @@ Proposal: #359.
   hold, and no file names an area's archive by URL or path. Each area
   declares its `coverage`, so the key `upgradeTrackClimbs` uses sees a new
   area: Logjam GPS keys it on `demSourcesFor` the account's kept areas, and
-  then counts a track short of `lidar` as due (updated 2026-10-24; guard
+  then counts a track short of `lidar`, or of the current method, as due
+  (updated 2027-01-01; guard
   `mobile/src/tracks/trackClimb.test.ts`). Every area's
   heights are stored under one climb id, `lidar`, first in `CLIMB_SOURCES`,
   so a track's label names no job. Guard: `shared/src/sharpen.test.ts`.
@@ -187,15 +190,17 @@ Proposal: #359.
   `recorded` also reads the lowest and highest ground within
   `RECORDED_GROUND_RADIUS_M` of each position, from the source that answered
   it, and `walkedHeights` in `shared/src/recordedClimb.ts` carries a height
-  along that moves only as far as that ground makes it. `levelled` holds the
-  result, so seams, pause gaps and GPS fill work as above, and the chart still
-  shows heights as read. A drawn line is summed as read: its owner put it where
+  along that moves only as far as that ground makes it, each segment on its
+  own. `levelled` holds the result, so seams, pause gaps and GPS fill work as
+  above, and the chart still shows heights as read. A drawn line is summed as read: its owner put it where
   it is. A line counts as recorded when its points carry times. The method
   (`RECORDED_CLIMB_METHOD`) is stored beside the source as `elevationMethod`;
   `isBetterClimb` in `shared/src/elevation.ts` replaces a climb with one from a
-  finer source or, from the same source, a newer method, and never with an
-  older method, and `climbSourcesKey` holds the method, so a change of method
-  re-asks every track once. Cost: simulated walks read 10 to 15% low, a slot
+  finer source or, from the same terrain source, a newer method, and never
+  with an older method. Only a build that has it holds that: an older one can
+  still store a climb summed the old way, which the next newer client to read
+  the track replaces. `climbSourcesKey` holds the method, so a change of
+  method re-asks every track once. Cost: simulated walks read 10 to 15% low, a slot
   narrower than the ring loses part of its depth, and account totals mix the
   two methods until each track is read again. Guards:
   `shared/src/recordedClimb.test.ts`, `shared/src/elevation.test.ts` (the

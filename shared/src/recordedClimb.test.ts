@@ -16,14 +16,13 @@ const climb = (heights: number[], ranges: GroundRange[]) =>
   elevationGainLoss(walkedHeights(heights, ranges), 5);
 
 describe("groundAround", () => {
-  it("rings the position at half and full radius, in metres on the ground", () => {
+  // Mutation: leave out the longitude scale and the ring is an ellipse.
+  it("rings the position at the radius, in metres on the ground", () => {
     const at = { lon: 150.2, lat: -33.6, distanceM: 40 };
     const metres = groundAround(at).map((p) =>
       Math.round(haversineMeters(at.lat, at.lon, p.lat, p.lon)),
     );
-    expect(new Set(metres)).toEqual(
-      new Set([RECORDED_GROUND_RADIUS_M / 2, RECORDED_GROUND_RADIUS_M]),
-    );
+    expect(new Set(metres)).toEqual(new Set([RECORDED_GROUND_RADIUS_M]));
   });
 });
 
@@ -35,10 +34,11 @@ describe("walkedHeights", () => {
     expect(climb(heights, ranges)).toEqual({ gainM: 0, lossM: 0 });
   });
 
+  // Mutation: carry the first height unmoved by the ranges and a hill is flat.
   it("climbs a hill, short of it by no more than the slope within reach", () => {
     const heights = Array.from({ length: 21 }, (_, i) => 500 + i * 10);
     const ranges = heights.map((height) => range(height - 3, height + 3));
-    expect(climb(heights, ranges)).toEqual({ gainM: 197, lossM: 0 });
+    expect(climb(heights, ranges)).toEqual({ gainM: 194, lossM: 0 });
   });
 
   // Mutation: drop the release (the two `RELEASE_M` lines) and the way down
@@ -59,6 +59,15 @@ describe("walkedHeights", () => {
     expect(climb(heights, ranges)).toEqual({ gainM: 0, lossM: 0 });
   });
 
+  // Mutation: carry on from the first height as read, and one bad first fix is
+  // a 35 m descent.
+  it("does not start on a wall the first position landed on", () => {
+    const heights = [540, 500, 500, 500, 500];
+    const ranges = heights.map(() => range(500, 540));
+    expect(climb(heights, ranges)).toEqual({ gainM: 0, lossM: 0 });
+  });
+
+  // Mutation: count a null as a height and the sample after it drops to 0.
   it("leaves a sample with no height out", () => {
     expect(
       walkedHeights([500, null, 510], [range(500, 500), null, range(510, 510)]),
