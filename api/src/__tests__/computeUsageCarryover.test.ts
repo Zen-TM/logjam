@@ -38,13 +38,16 @@ function topoJob(userId: string, startedAt: Date | null = new Date()) {
   });
 }
 
-/** An export that ran 10 minutes: 4 vCPU x 10 = 40 credits. It starts no
- * earlier than this month, or in the month's first 10 minutes it would count
- * toward the last one and the tests' arithmetic would not move. */
+/** `ms` ago, but no earlier than this month: a job counts toward the month it
+ * started in, so early in a month one from last month would not move the tests'
+ * arithmetic. */
+function agoThisMonth(ms: number): Date {
+  return new Date(Math.max(Date.now() - ms, currentMonthStart().getTime()));
+}
+
+/** An export that ran 10 minutes: 4 vCPU x 10 = 40 credits. */
 function exportJob(userId: string) {
-  const startedAt = new Date(
-    Math.max(Date.now() - MINUTES * 60_000, currentMonthStart().getTime()),
-  );
+  const startedAt = agoThisMonth(MINUTES * 60_000);
   return prisma.topoExportJob.create({
     data: {
       userId,
@@ -168,7 +171,7 @@ describe("only a job in flight accrues against the clock", () => {
         bundling: "composite",
         vectorStyleSnapshot: {},
         status: "failed",
-        startedAt: new Date(Date.now() - 60 * 60_000),
+        startedAt: agoThisMonth(60 * 60_000),
       },
     });
     expect(await bobUsed()).toBe(before);
@@ -239,14 +242,16 @@ describe("a finished job's charge stops growing", () => {
   it("is the same after a later write moves updated_at, whoever ended the job", async () => {
     for (const status of ["failed", "complete"]) {
       const before = await bobUsed();
-      const id = await finish(undefined, { to: { status } });
+      const startedAt = agoThisMonth(HOUR);
+      const minutes = (Date.now() - startedAt.getTime()) / 60_000;
+      const id = await finish(undefined, { startedAt, to: { status } });
       const charged = await bobUsed();
-      // An hour of 8 vCPUs, rounded up (the job is a few ms past the hour).
+      // 8 vCPUs for as long as it ran, rounded up (a few ms more by now).
       expect(charged - before, status).toBeGreaterThanOrEqual(
-        WORKER_SPECS.topo.vcpus * 60,
+        WORKER_SPECS.topo.vcpus * minutes,
       );
       expect(charged - before, status).toBeLessThanOrEqual(
-        WORKER_SPECS.topo.vcpus * 60 + 2,
+        WORKER_SPECS.topo.vcpus * minutes + 2,
       );
 
       // A rename a week later.
