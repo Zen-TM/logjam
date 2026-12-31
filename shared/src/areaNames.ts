@@ -12,6 +12,7 @@ import {
   PLACE_REGISTRY_FORMAT,
   type PlaceRegistryFile,
 } from "./placeRegistry.js";
+import { lonLatToTile } from "./mapRegionEstimate.js";
 import { wrapLon } from "./placeGeo.js";
 import { regionAt, regionsWithRegistry, type Region } from "./regions.js";
 import type { SnapArchive } from "./snapTiles.js";
@@ -48,6 +49,14 @@ const SETTLEMENT_TIERS: Record<string, number> = {
 // is residential then tertiary, a creek that becomes a river, a lake's label
 // beside its point), so they merge by key.
 const MERGED_BY_KEY = new Set(["highway", "waterway", "water"]);
+// Places on such a line, often with its name, and not a piece of it: they stay
+// their own row, as the registry's builder keeps a node apart from a line.
+const POINT_KINDS = new Set([
+  "highway=trailhead",
+  "waterway=waterfall",
+  "waterway=dam",
+  "waterway=weir",
+]);
 
 type Row = {
   name: string;
@@ -78,7 +87,7 @@ export class NameRows {
     alternate: string | null = null,
   ): void {
     const [key] = kind.split("=");
-    const group = `${name}\n${MERGED_BY_KEY.has(key) ? key : kind}`;
+    const group = `${name}\n${MERGED_BY_KEY.has(key) && !POINT_KINDS.has(kind) ? key : kind}`;
     const same = this.byName.get(group);
     const found = same?.find(
       (r) =>
@@ -298,19 +307,12 @@ function pointOn(
     case "MultiLineString":
     case "Polygon":
       return middle(geometry.coordinates[0]);
+    case "MultiPolygon":
+      return middle(geometry.coordinates[0][0]);
     default:
       return null;
   }
 }
-
-const tileX = (lon: number, z: number) =>
-  Math.floor(((lon + 180) / 360) * 2 ** z);
-const tileY = (lat: number, z: number) => {
-  const rad = (lat * Math.PI) / 180;
-  return Math.floor(
-    ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * 2 ** z,
-  );
-};
 
 /**
  * The names of a saved clip of a vector basemap, `bbox` being the saved box,
@@ -337,9 +339,11 @@ export async function readAreaNames(
   const rows = new NameRows();
   let uncovered = false;
   let skipped = 0;
-  const lastX = tileX(east < west ? east + 360 : east, z);
-  for (let x = tileX(west, z); x <= lastX; x++) {
-    for (let y = tileY(north, z); y <= tileY(south, z); y++) {
+  // The tiles the clip was cut to (planExtract's), none past the date line.
+  const first = lonLatToTile(west, north, z);
+  const last = lonLatToTile(east, south, z);
+  for (let x = first.x; x <= last.x; x++) {
+    for (let y = first.y; y <= last.y; y++) {
       // ponytail: a tile with four covered corners is skipped, so a notch of
       // border narrower than a tile (~1 km) loses its names.
       if (
@@ -354,7 +358,7 @@ export async function readAreaNames(
       }
       uncovered = true;
       await pause();
-      const result = await archive.getZxy(z, x % n, y);
+      const result = await archive.getZxy(z, x, y);
       if (!result) continue;
       const tile = new VectorTile(new PbfReader(new Uint8Array(result.data)));
       for (const [layerName, layer] of Object.entries(tile.layers)) {
@@ -363,7 +367,7 @@ export async function readAreaNames(
           const { name, "name:en": english } = feature.properties;
           if (typeof name !== "string" || !name.trim()) continue;
           const kind = osmKind(layerName, feature.properties);
-          const point = kind && pointOn(feature, x % n, y, z);
+          const point = kind && pointOn(feature, x, y, z);
           if (!point || covered(point[0], point[1])) continue;
           rows.add(
             name.trim(),

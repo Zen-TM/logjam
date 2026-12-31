@@ -185,6 +185,21 @@ describe("readAreaNames", () => {
 });
 
 describe("NameRows", () => {
+  // Mutation: drop `!POINT_KINDS.has(kind)` in `add`, and the trailhead is
+  // taken for a piece of its track and the falls for a piece of their creek.
+  it("keeps a place on a line apart from it, and a lake's label with it", async () => {
+    const rows = new NameRows();
+    rows.add("Invented Track", "highway=track", 160, -37);
+    rows.add("Invented Track", "highway=trailhead", 160, -37);
+    rows.add("Invented Creek", "waterway=stream", 160, -37);
+    rows.add("Invented Creek", "waterway=waterfall", 160, -37);
+    rows.add("Imagined Pool", "water=lake", 160, -37);
+    rows.add("Imagined Pool", "water=water", 160, -37);
+    const combined = new NameRows();
+    combined.addFile(await rows.file(now));
+    expect(combined.size).toBe(5);
+  });
+
   // Mutation: drop the MERGE_GAP_DEG test in `add`, and two creeks of a name
   // in different places become one.
   it("keeps namesakes further apart than the gap", async () => {

@@ -15,11 +15,19 @@ const files = new Map<string, string>();
 const rows: ReturnType<typeof clip>[] = [];
 const app = { state: "active" };
 const reader = vi.hoisted(() => vi.fn());
+/** Whether the world declares no vector basemap, as prod's does. */
+const prodWorld = { on: false };
 
-vi.mock("@logjam/shared", async (original) => ({
-  ...(await original<typeof import("@logjam/shared")>()),
-  readAreaNames: reader,
-}));
+vi.mock("@logjam/shared", async (original) => {
+  const real = await original<typeof import("@logjam/shared")>();
+  return {
+    ...real,
+    readAreaNames: reader,
+    get WORLD() {
+      return prodWorld.on ? { ...real.WORLD, vector: null } : real.WORLD;
+    },
+  };
+});
 vi.mock("react-native", () => ({
   AppState: {
     get currentState() {
@@ -92,6 +100,7 @@ beforeEach(() => {
   files.clear();
   rows.length = 0;
   app.state = "active";
+  prodWorld.on = false;
   reader.mockReset().mockImplementation(async () => namesFile("Mount Pretend"));
   vi.restoreAllMocks();
 });
@@ -139,6 +148,7 @@ describe("the saved areas' names", () => {
     expect(files.has(uriOf("a"))).toBe(false);
   });
 
+  // Mutation: drop `if (!built) return 0;` in `ensureIndex`.
   it("writes nothing for an area a registry covers", async () => {
     rows.push(clip("a"));
     reader.mockResolvedValue(null);
@@ -146,6 +156,29 @@ describe("the saved areas' names", () => {
     await names.refreshAreaNames();
     expect(files.size).toBe(0);
     expect(names.areaNames().any).toBe(false);
+  });
+
+  // Mutation: drop the `WORLD.vector === null` return in `pass`.
+  it("reads nothing where the world declares no vector basemap", async () => {
+    rows.push(clip("a"));
+    prodWorld.on = true;
+    const names = await load();
+    await names.refreshAreaNames();
+    expect(reader).not.toHaveBeenCalled();
+    expect(files.size).toBe(0);
+  });
+
+  // Mutation: drop `stale = true` from `loadAreaNamesIndex`.
+  it("forgets an area a load finds deleted", async () => {
+    rows.push(clip("a"));
+    const names = await load();
+    await names.refreshAreaNames();
+    rows.length = 0;
+    files.clear();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await names.loadAreaNamesIndex();
+    await names.refreshAreaNames();
+    expect(names.areaNames()).toMatchObject({ any: false, loadFailed: false });
   });
 
   // Mutation: drop the AppState test in `pause`.

@@ -62,6 +62,8 @@ let revision = 0;
 let loading: number | null = null;
 let running: Promise<void> | null = null;
 let again = false;
+/** A load found an index gone: the next pass publishes even if it finds no change. */
+let stale = false;
 let wiping = false;
 
 function publish(next: AreaNames): void {
@@ -132,7 +134,8 @@ async function pass(): Promise<void> {
       a.format === "pmtiles" &&
       a.bbox,
   );
-  let changed = false;
+  let changed = stale;
+  stale = false;
   for (const id of counts.keys()) {
     if (clips.some((clip) => clip.id === id)) continue;
     changed = counts.get(id)! > 0 || changed;
@@ -177,9 +180,9 @@ export function refreshAreaNames(): Promise<void> {
 }
 
 /**
- * Index every area's names together, for the search box: one ranking over
- * them all, and a feature two areas hold shown once. Built on the first
- * search, not at startup.
+ * Index every area's names together, for the search box, with one ranking over
+ * them all. Built on the first search, not at startup. A place two areas hold
+ * is shown once; a long creek or road in both may show once for each.
  */
 export async function loadAreaNamesIndex(): Promise<void> {
   const of = revision;
@@ -194,6 +197,7 @@ export async function loadAreaNamesIndex(): Promise<void> {
       if (!file) {
         // Built again by the next pass.
         counts.delete(id);
+        stale = true;
         throw new Error("Missing area names");
       }
       rows.addFile(file);
