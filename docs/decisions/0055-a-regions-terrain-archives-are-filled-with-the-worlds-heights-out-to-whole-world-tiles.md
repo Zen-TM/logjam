@@ -32,7 +32,8 @@ own ground first, so the seam is not read as a cliff.
   region's claim meets, where a pixel the region has no height for is the
   world's height there (the world's tile at that zoom, or below the world's
   deepest zoom its deepest tile read bilinearly: a smooth surface, no new
-  detail). A tile with no such pixel is copied byte for byte, and so is every
+  detail), in a heights archive eased into the region's near its data (updated
+  2026-12-31, below). A tile with no such pixel is copied byte for byte, and so is every
   tile of the archive outside the claim. The slope archive keeps the region's
   own slope, and a pixel it has none for is Horn's slope over the world's
   heights, as `sharpen.block_grids` does for an area. Guards, in
@@ -110,7 +111,8 @@ own ground first, so the seam is not read as a cliff.
   world quality, heights, slope and hillshade, and from an archive declared
   filled names both sources in its credit whatever the box, since the export
   cannot tell which pixels were filled. A GeoPackage's contours are cut at the
-  region's borders, so they come from the region's own data and are credited to
+  region's borders, so they come from the region's own data and, unless the
+  region's contours are declared filled (updated 2026-12-31), are credited to
   it alone (`area_export.margin_credit`, `filled_borders`;
   `test_area_export.py` `TestMarginCredit`, `ContoursInTheirUnit`
   `test_contours_stop_at_the_borders_of_a_filled_region`).
@@ -126,8 +128,9 @@ own ground first, so the seam is not read as a cliff.
   but its contour grid is filled from the as-built heights, so no contour is drawn
   over ground the region has no data for
   (`test_sharpen.py` `TestBlockGrids.test_contours_never_follow_the_worlds_heights_past_the_regions_data`,
-  `TestContourSource`). Contours are not filled and follow the region's own data
-  and contour spec.
+  `TestContourSource`). A region's own contour lines are not recut and follow
+  its own data and contour spec; lines past its data are added beside them
+  where its contours are declared filled (updated 2026-12-31, below).
 - **Update 2026-12-31: while the world declares no heights, Logjam Web's 3D
   terrain is filled at draw time.** MapLibre has no notion of a missing height,
   so in 3D a no-data pixel is not a blank but a drop to -32768 m, and leaving it
@@ -144,6 +147,37 @@ own ground first, so the seam is not read as a cliff.
   world declares heights") and `terrainBlend.test.ts` ("eases from the region's
   heights to the world's across the band", "hands a tile the region fills back as
   it is, asking nobody else"). Everything else above stands.
+- **Update 2026-12-31: a filled heights archive eases the world into the
+  region, by the rule 3D draws by.** The two surfaces differ by tens of metres
+  in forest, so a bare fill leaves a step at the region's data edge that the
+  hillshade and contours show. A filled pixel is the world's height plus what
+  the two differ by at the region's nearest pixel, times a smoothstep that is 0
+  `BLEND_METRES` (500 m) away, in metres on each row of pixels, so tiles and
+  zooms agree (`blend` in `topo/margin_fill.py`). It is also 0 by the outer edge
+  of the claim, past which a client draws the plain world tile. The region's own
+  pixels are still byte for byte. The world may be Terrarium's URL template,
+  read to z13; a tile that cannot be had stops the run rather than leave a hole.
+  Slope is filled, unblended, only where the world declares slope. Guards, in
+  `topo/tests/test_margin_fill.py`: `TestBlend` (with
+  `shared/src/__fixtures__/terrain-blend.json`, which `terrainBlend.test.ts`
+  also reads) and `TestTemplateWorld`. Everything else above stands.
+- **Update 2026-12-31: a margin's contour strip is cut from the filled heights,
+  only where the as-built archive has no height.** A map draws the world's
+  contours outside the claim of the world contours' deepest zoom, and the
+  region's archive stops at its data, so the ground between would have none.
+  Where a region's contours declare `margin`, `fill_contours` cuts lines from
+  the filled heights (the world's past the filled claim) at the heights'
+  deepest zoom, over that claim, where the as-built heights have none, plus
+  `OVERLAP_PX` into where they have, so the lines run into the region's. Those
+  lines are merged into the region's contour tiles; the region's own are not
+  recut, moved or removed. Nothing at 0 m or below is drawn. This is the one
+  case a contour is read from a filled archive: `build_nsw_dem.contours_archive`
+  and the slope build still refuse one, the fill refuses a filled contour
+  archive or a filled mask, and sharpened areas are unchanged. No region
+  declares it yet. Guards: `TestStripHeights`, `TestMergeTiles` and
+  `TestMain.test_the_contours_follow_the_heights_they_are_cut_from`;
+  `test_area_export.py` `TestMarginCredit` holds the credit. Everything else
+  above stands.
 
 ## Consequences
 
@@ -152,6 +186,9 @@ own ground first, so the seam is not read as a cliff.
   claim now says what the archive holds. Neither client decodes a tile. The margin
   holds the world's heights, so the step in detail is at the region's real edge
   (Logjam Web also shows a step in tone at the claim's edge, below).
+- **Negative:** (2026-12-31) within 500 m of the region's data a margin height
+  is neither surface's, and a hole inside the borders (a lake) is eased and, in
+  the contour strip, can be contoured from the world's heights.
 - **Negative:** a region's archives are bigger. Each holds the claim at every
   zoom the archive has, with the world's heights resampled to the region's
   deepest zoom: a smooth surface that adds bytes and no information. The claim
@@ -216,6 +253,16 @@ own ground first, so the seam is not read as a cliff.
   changes, outside the border. The fixes considered are under Alternatives.
 
 ## Alternatives considered
+
+- **Cut the region's contours again from the filled archive** (2026-12-31). One
+  build and no merging of tiles. Rejected: it redraws every line of the region
+  from heights that are not its survey's where they meet the fill, and moves
+  lines that are published.
+- **Draw the world's contours inside the claim too, and let them overlap the
+  region's** (2026-12-31). Rejected: two sets of lines over the same ground,
+  apart by tens of metres of canopy.
+- **Fill with the world's heights unblended** (2026-12-31). Rejected: a step
+  along the data's edge.
 
 - **Fill a region tile's no-data pixels from the world's tile at draw time.** The
   same result with nothing rebuilt. Rejected: Logjam Web would decode both tiles
