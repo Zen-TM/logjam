@@ -97,16 +97,17 @@ function tent(sums: Float64Array, wide: number, i: number, r: number): number {
 
 /**
  * `own` with its missing heights filled from `world`, for the `SIZE` square
- * `pad` pixels into two grids `SIZE + 2 * pad` wide (row-major metres, no-data at or below `DEM_NO_DATA_BELOW`). A filled pixel
- * is the world's height plus an offset, what the two differ by along the
- * region's edge: at the join the nearest pixel's, and from `NEAR_PIXELS` out
- * the mean of the edge pixels round it, under a tent whose radius is twice its
- * distance from the data (to `pad`, as far as the grids go). So detail along the edge dies out within a few pixels
- * and a cliff the two place differently is not drawn out across the margin,
- * while the broad difference fades to nothing `pad` pixels away. A pixel the
- * region has is never changed. Where the world has no height either, the
- * nearest one the region has is held. `blend` in topo/margin_fill.py is the
- * same rule.
+ * `pad` pixels into two grids `SIZE + 2 * pad` wide (row-major metres, no-data
+ * at or below `DEM_NO_DATA_BELOW`). A filled pixel is the world's height plus
+ * an offset, what the two differ by along the region's edge: at the join the
+ * nearest pixel's, and from `NEAR_PIXELS` out the mean of the edge pixels
+ * round it, under a tent whose radius is twice its distance from the data (to
+ * `pad`, as far as the grids go). So detail along the edge dies out within a
+ * few pixels and a cliff the two place differently is not drawn out across the
+ * margin, while the broad difference fades to nothing `pad` pixels away. A
+ * pixel the region has is never changed. Where the world has no height either,
+ * the nearest one the region has is held. `blend` in topo/margin_fill.py is
+ * the same rule.
  */
 export function blendHeights(
   own: Float32Array,
@@ -114,8 +115,8 @@ export function blendHeights(
   pad: number,
 ): Float32Array {
   const wide = SIZE + 2 * pad;
-  // The nearest known pixel of the region's, as an index, by two sweeps that each hand a pixel its neighbours' nearest: near
-  // enough to exact here.
+  // The nearest known pixel of the region's, as an index, by two sweeps that
+  // each hand a pixel its neighbours' nearest: near enough to exact here.
   const nearest = new Int32Array(wide * wide).fill(-1);
   for (let i = 0; i < own.length; i++) if (known(own[i]!)) nearest[i] = i;
   const squared = (i: number, from: number) => {

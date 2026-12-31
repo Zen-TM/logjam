@@ -474,10 +474,12 @@ class TestBlend(unittest.TestCase):
         self.assertLess(steps[:, 90].max(), 4.0)
         self.assertLess(steps[:, 100:].max(), 2.0)
 
-    # Mutation: change the rule here or in `blendHeights`
+    # Mutation: change the rule or `BLEND_METRES` here or in `blendHeights`
     # (frontend/src/components/map/terrainBlend.ts) alone.
     def test_it_is_the_rule_logjam_webs_3d_terrain_draws(self):
-        cases = json.loads(BLEND_CASES.read_text())["cases"]
+        shared = json.loads(BLEND_CASES.read_text())
+        self.assertEqual(fill.BLEND_METRES, shared["blendMetres"])
+        cases = shared["cases"]
         self.assertGreaterEqual(len(cases), 3)
         for case in cases:
             pad = case["pad"]
@@ -1232,8 +1234,8 @@ class TestMain(unittest.TestCase):
                 self.run_main(base + argv, region=region, world=world)
             self.assertIn(why, str(stop.exception))
 
-    # Mutation: fill the contours before the heights, or from the as-built
-    # heights, and there is no filled archive to cut the strip from.
+    # Mutation: name contours first in `main`'s given archives, or cut the strip
+    # from the as-built heights, and there is no filled archive to cut it from.
     def test_the_contours_follow_the_heights_they_are_cut_from(self):
         contours = {**self.ARCHIVE, "archivePath": "m/contours.pmtiles"}
         region = {
@@ -1253,6 +1255,7 @@ class TestMain(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(fill, "fill_contours", fake),
+            mock.patch.object(dem, "need_pmtiles"),
         ):
             calls = self.run_main(
                 [
@@ -1283,6 +1286,40 @@ class TestMain(unittest.TestCase):
                 )
             ],
         )
+
+    # Mutation: drop the `need_pmtiles` call in `fill_region`, and a machine
+    # without the binary finds out after every heights tile is written.
+    def test_a_missing_pmtiles_binary_stops_it_before_any_fill(self):
+        contours = {**self.ARCHIVE, "archivePath": "m/contours.pmtiles"}
+        region = {
+            **self.REGION,
+            "contourSpec": {},
+            "terrain": {**self.REGION["terrain"], "contours": contours},
+        }
+        world = {"terrain": {**self.WORLD["terrain"], "contours": {"maxzoom": 12}}}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(dem.shutil, "which", lambda _: None),
+        ):
+            with self.assertRaises(SystemExit) as stop:
+                self.run_main(
+                    [
+                        "--region",
+                        "simnz",
+                        "--world",
+                        "w/{z}/{x}/{y}",
+                        "--out",
+                        tmp,
+                        "--heights",
+                        "a/h.pmtiles",
+                        "--contours",
+                        "a/c.pmtiles",
+                    ],
+                    region=region,
+                    world=world,
+                )
+            self.assertIn("pmtiles", str(stop.exception))
+            self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
 if __name__ == "__main__":
