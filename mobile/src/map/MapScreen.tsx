@@ -306,7 +306,11 @@ import {
   gaugeFeedOf,
   FLY_TO_ZOOM,
 } from "@logjam/shared";
-import { shownBasemap, useDownBasemaps } from "./basemapReachability";
+import {
+  shownBasemap,
+  useDownBasemaps,
+  useReprobe,
+} from "./basemapReachability";
 import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
 import type { MirrorPlace, MirrorRoute } from "../sync/mirrorStore";
 import { onMirrorChanged } from "../sync/syncDb";
@@ -409,7 +413,10 @@ import { useRegionDownloads } from "../offline/regionDownloadQueue";
 import { groupRegionJobs } from "../offline/regionDownloadGroups";
 import { staleNswInView } from "../offline/coveredByOfflineMaps";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
-import { useViewInSavedNsw } from "../offline/useViewInSavedNsw";
+import {
+  useVectorFromSave,
+  useViewInSavedNsw,
+} from "../offline/useSavedInView";
 import { useBasemapAssets } from "./basemap/basemapAssets";
 import { useOverviewUri } from "./basemap/overviewAsset";
 import { OVERVIEW_MAX_ZOOM } from "./basemap/overviewVersion";
@@ -435,7 +442,7 @@ import {
   useTerrainGroup,
 } from "./TerrainGroup";
 import { GroundBandLayers, groundBandIds, groundMounts } from "./GroundBand";
-import { ResolvedSource, sourceIdFor } from "./ResolvedSource";
+import { MAX_LAYER_ZOOM, ResolvedSource, sourceIdFor } from "./ResolvedSource";
 import { getCompletedOverlays } from "./completedOverlays";
 import { serveSharpenedArchives, sharpenedAreasOf } from "./sharpenedArchives";
 import { blocksInWindow, lidarWindow } from "./lidarFeed";
@@ -1102,10 +1109,12 @@ export function MapScreen({
   // The pick can outlive its ground: the map panned somewhere that does not
   // offer it.
   const basemapId = effectiveBasemap(pickedBasemapId, basemapView);
-  const { down: downBasemaps, probe: probeBasemaps } = useDownBasemaps(
-    connectivity === "online",
-    basemapView,
-  );
+  const {
+    down: downBasemaps,
+    probe: probeBasemaps,
+    reprobe: reprobeBasemaps,
+    downHere: basemapDownHere,
+  } = useDownBasemaps(connectivity === "online", basemapView);
   // Inside up-to-date NSW saves the saved file is drawn, whatever the signal
   // or the server, so nothing stands in for the pick there.
   const viewInSaves = useViewInSavedNsw(drawnArtifacts, viewportBbox);
@@ -1640,6 +1649,19 @@ export function MapScreen({
     () => blocksInWindow(allBlocks, blockWindow),
     [allBlocks, blockWindow],
   );
+  // The one region the map draws from (terrainRegion.ts): the vector basemap
+  // and the Terrain group (shared terrain.ts) read its archives, and a layer
+  // that region lacks draws nothing. The contours only where this basemap takes
+  // them; offline, each is whatever clips were saved of it.
+  const terrainRegion = useMemo(
+    () => regionShown(viewportBbox, camera),
+    [viewportBbox, camera],
+  );
+  const vectorFromSave = useVectorFromSave(
+    artifacts,
+    terrainRegion,
+    viewportBbox,
+  );
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,
@@ -1647,6 +1669,7 @@ export function MapScreen({
       cdnBaseUrl: config.topoCdnBaseUrl,
       nswStore,
       nswFromSave: renderedNswFromSave,
+      vectorFromSave,
       sharpenedAreas: rankedAreas,
       lidarBlocks,
       keptSharpenedAreas: isGuest ? [] : keptAreas,
@@ -1656,6 +1679,7 @@ export function MapScreen({
       artifacts,
       nswStore,
       renderedNswFromSave,
+      vectorFromSave,
       rankedAreas,
       lidarBlocks,
       isGuest,
@@ -1685,14 +1709,6 @@ export function MapScreen({
   /** The pick, deferred with `renderedBasemapId`: its saved clips draw over a fallback. */
   const renderedPickId = useDeferredValue(basemapId);
 
-  // The one region the map draws from (terrainRegion.ts): the vector basemap
-  // and the Terrain group (shared terrain.ts) read its archives, and a layer
-  // that region lacks draws nothing. The contours only where this basemap takes
-  // them; offline, each is whatever clips were saved of it.
-  const terrainRegion = useMemo(
-    () => regionShown(viewportBbox, camera),
-    [viewportBbox, camera],
-  );
   const basemapResolved = useMemo(
     () =>
       resolveMapSource(
@@ -1733,6 +1749,7 @@ export function MapScreen({
     ctx,
     areasEpoch,
     coverageCarrier,
+    savedFirst: true,
   });
   const {
     contoursResolved,
@@ -4070,6 +4087,7 @@ export function MapScreen({
     return () => subscription.remove();
   }, []);
   const sensorsActive = mapFocused && appActive;
+  useReprobe(sensorsActive && basemapDownHere, reprobeBasemaps);
 
   // Re-read on every return to the map: the permission can be granted from
   // Settings, the recording sheet or system settings.
@@ -5636,6 +5654,8 @@ export function MapScreen({
                 <Layer
                   key={`basemap-layer-${resolved.key}`}
                   type="raster"
+                  minzoom={resolved.layerMinZoom ?? 0}
+                  maxzoom={resolved.layerMaxZoom ?? MAX_LAYER_ZOOM}
                   id={`basemap-layer-${resolved.key}`}
                   beforeId={
                     savedClipBefore[`basemap-layer-${resolved.key}`] ??

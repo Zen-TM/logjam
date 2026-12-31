@@ -342,25 +342,6 @@ describe("basemap resolution", () => {
     }
   });
 
-  it("online: subset-coverage basemaps draw remote on top even when a region is downloaded", () => {
-    const resolved = resolveMapSource(
-      { kind: "basemap", basemapId: "six-topo", region: null },
-      ctx({
-        artifacts: [
-          artifact({
-            kind: "basemap-region",
-            logicalKey: "six-topo",
-            bbox: [1, 2, 3, 4],
-          }),
-        ],
-      }),
-    );
-    const top = resolved.at(-1)!;
-    expect(top.status).toBe("ok");
-    if (top.status !== "ok") return;
-    expect(top.origin).toBe("remote");
-  });
-
   describe("saved clips and the remote source", () => {
     const saved = (logicalKey: string, id = "c1") =>
       artifact({
@@ -384,22 +365,62 @@ describe("basemap resolution", () => {
           : `unavailable:${r.reason}`,
       );
 
-    // Mutation: return the remote alone online (the clips are hidden whenever
-    // the probe passes while the tiles do not), or list the clips after the
-    // remote (an outdated download then covers the current tiles).
-    it("online, a picked basemap's clips sit under its remote, with no probe asked", () => {
+    // Mutation: put the clips under the remote (its coarse tiles, stretched
+    // while the finer load, blur the saved ones), or return the remote alone.
+    it("online, a picked basemap's clips sit over its remote, with no probe asked", () => {
       expect(
         drawn(
           { basemapId: "six-topo", region: null },
-          { artifacts: [saved("six-topo")] },
+          { artifacts: [{ ...saved("six-topo"), maxzoom: 16 }] },
         ),
-      ).toEqual(["local:six-topo:below", "remote:six-topo"]);
+      ).toEqual(["remote:six-topo", "local:six-topo:above"]);
+    });
+
+    // Mutation: leave the limit off the clip over the remote (zoomed in on a
+    // good signal, a stretched save hides the sharper map), cap one that
+    // is as deep as the remote, or drop the source under the remote (a tile
+    // that does not load is a hole).
+    it("gives way to the remote past the detail it was saved at", () => {
+      const at = (maxzoom: number) =>
+        resolve(
+          { basemapId: "six-topo", region: null },
+          { artifacts: [{ ...saved("six-topo"), maxzoom }] },
+        );
+      const shallow = at(14);
+      expect(shallow).toMatchObject([
+        { origin: "local", placement: "below", layerMinZoom: 13.5 },
+        { origin: "remote" },
+        { origin: "local", placement: "above", layerMaxZoom: 13.5 },
+      ]);
+      expect(new Set(shallow.map((r) => r.key)).size).toBe(3);
+      const full = at(16);
+      expect(full).toHaveLength(2);
+      expect(full[1]).not.toHaveProperty("layerMaxZoom");
+    });
+
+    // Mutation: ignore `vectorFromSave` (a weak signal leaves saved ground
+    // without its detail), draw every clip (overlapping ones label twice), or
+    // honour the id of a clip that is gone.
+    it("draws our vector map online from the one save the view is inside", () => {
+      const clip = (id: string) => ({
+        ...saved("protomaps", id),
+        sourceType: "vector" as const,
+        archivePath: NSW_REGION.vector!.archivePath,
+      });
+      const ref = { basemapId: "protomaps", region: NSW_REGION } as const;
+      const artifacts = [clip("a"), clip("b")];
+      expect(resolve(ref, { artifacts, vectorFromSave: "b" })).toMatchObject([
+        { origin: "local", url: "pmtiles://file:///files/b.pmtiles" },
+      ]);
+      expect(drawn(ref, { artifacts, vectorFromSave: "gone" })).toEqual([
+        "remote:protomaps",
+      ]);
     });
 
     // Mutation: take the clips from `basemapId` and not `clipsOf` (a down
     // pick's saved ground goes blank under its fallback), draw the fallback's
     // own clips, or sit the clips under the fallback (the pick's download then
-    // loses to a different basemap).
+    // loses to a different basemap); or let a shallow clip give way to it.
     it("down: the fallback's remote with the pick's clips over it", () => {
       const ref = {
         basemapId: "six-topo",
@@ -408,7 +429,10 @@ describe("basemap resolution", () => {
       } as const;
       expect(
         drawn(ref, {
-          artifacts: [saved("six-imagery"), saved("six-topo", "c2")],
+          artifacts: [
+            { ...saved("six-imagery"), maxzoom: 12 },
+            saved("six-topo", "c2"),
+          ],
         }),
       ).toEqual(["remote:six-topo", "local:six-imagery:above"]);
     });
@@ -445,14 +469,14 @@ describe("basemap resolution", () => {
     });
 
     // Mutation: change the offline branch (the clips alone) to include the
-    // remote, or give an offline clip a placement.
-    it("offline: the clips alone, with no placement", () => {
+    // remote, or leave an offline clip without its placement.
+    it("offline: the clips alone, in the band they take online", () => {
       expect(
         drawn(
           { basemapId: "six-topo", region: null, clipsOf: "six-topo" },
           { connectivity: "offline", artifacts: [saved("six-topo")] },
         ),
-      ).toEqual(["local:six-topo"]);
+      ).toEqual(["local:six-topo:above"]);
     });
 
     // Mutation: key a clip by the basemap shown, and a fallback flip remounts
@@ -467,11 +491,11 @@ describe("basemap resolution", () => {
         clipsOf: "six-imagery",
       } as const;
       const steps = [
-        [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
-        [pick, "offline", ["local:six-imagery"]],
-        [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
+        [pick, "online", ["remote:six-imagery", "local:six-imagery:above"]],
+        [pick, "offline", ["local:six-imagery:above"]],
+        [pick, "online", ["remote:six-imagery", "local:six-imagery:above"]],
         [fallback, "online", ["remote:six-topo", "local:six-imagery:above"]],
-        [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
+        [pick, "online", ["remote:six-imagery", "local:six-imagery:above"]],
       ] as const;
       const clipKeys = new Set<string>();
       for (const [ref, connectivity, order] of steps) {

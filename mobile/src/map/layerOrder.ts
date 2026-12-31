@@ -55,19 +55,19 @@ export const BAND_MARKERS = {
   /** The bundled overview map, under every basemap: drawn only where nothing better is. */
   overview: "band-overview",
   /**
-   * The saved clips of the basemap the user picked, online: UNDER that
-   * basemap's own remote source. Where a remote tile loads it is current and
-   * covers the clip; where it is missing, slow or failed the clip shows
-   * through. Named, not left to mount order, so it holds however connectivity
-   * flaps. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
+   * The saved clips of the basemap the user picked, online, at the zooms past
+   * the detail they were saved at: UNDER that basemap's own remote source,
+   * which is sharper there, and seen where a remote tile is missing. Named,
+   * not left to mount order, so it holds however connectivity flaps. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
    */
   savedBelow: "band-saved-below",
   /** A raster basemap, or a vector stack's land fills. */
   land: "band-land",
   /**
-   * The pick's saved clips while its server is down and another basemap stands
-   * in for it: OVER that fallback, so the downloaded version of the pick wins
-   * over a different basemap. Under the hillshade.
+   * The pick's saved clips, online and offline: OVER its remote source, whose
+   * coarse tiles MapLibre stretches over sharp saved ones while the finer
+   * load, and over the basemap that stands in while its server is down. Under
+   * the hillshade.
    */
   savedAbove: "band-saved-above",
   /** The hillshade. */
@@ -92,11 +92,11 @@ export function terrainBandMarker(anchor: string): string {
 }
 
 /**
- * `beforeId` of each raster basemap layer that is a saved clip drawn with a
- * remote source (`placement`, from the resolver), by layer id (`layerId` maps a
- * source key to it): oldest to newest under `BAND_MARKERS.savedBelow`, or
- * under `BAND_MARKERS.savedAbove` over a fallback. Any other layer (the remote,
- * an offline clip) is absent: it takes the land band. Used by the map and both
+ * `beforeId` of each raster basemap layer that is a saved clip (`placement`,
+ * from the resolver), by layer id (`layerId` maps a source key to it), offline
+ * as online: oldest to newest under `BAND_MARKERS.savedAbove`, or under
+ * `BAND_MARKERS.savedBelow` past its own detail. Any other layer (the remote)
+ * is absent: it takes the land band. Used by the map and both
  * pickers. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
  */
 export function savedClipBeforeIds(
