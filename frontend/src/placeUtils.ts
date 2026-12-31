@@ -3,7 +3,6 @@ import { loadSession } from "./auth/oidc";
 import type {
   ScopedCustomFieldDef,
   StandaloneFile,
-  ThemeSchemeId,
   TripLogCustomFieldDef,
   NotificationPreferences,
   MediaItem,
@@ -825,18 +824,8 @@ export function useCurrentUser(enabled: boolean) {
   };
 }
 
-export function updateCurrentUserThemeScheme(
-  themeSchemeId: ThemeSchemeId,
-): Promise<TUser> {
-  return apiFetch<TUser>("/users/me", {
-    method: "PATCH",
-    body: { themeSchemeId },
-  });
-}
-
 export function updateUserPreferences(
   prefs: Partial<{
-    themeSchemeId: ThemeSchemeId;
     // NOTE: no `tripLogCustomFields` / `placeCustomFields` here. Definitions
     // are rows, written through the row-grain calls below; sending them here
     // is a 400 naming the replacement rather than a silent no-op.

@@ -123,11 +123,6 @@ const API_CLIENT_USERS: Entry[] = [
     why: "`lidarOverlays`, checked in this file",
   },
   {
-    file: "screens/settings/DisplaySettingsScreen.tsx",
-    gate: "guest check",
-    why: 'returns early when `accountState === "guest"`',
-  },
-  {
     file: "screens/settings/NotificationSettingsScreen.tsx",
     gate: "capability",
     why: "`serverPrefs`, checked in this file",

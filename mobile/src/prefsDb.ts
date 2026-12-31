@@ -9,7 +9,7 @@
 // for the sake of one string.
 //
 // Read failure is not an error: every caller has a correct default (the
-// Sandstone scheme), so a missing store just means "no choice recorded".
+// Ghost Gum scheme), so a missing store just means "no choice recorded".
 // WRITE failure is an error, and `lastWriteError` is how the surface that asked
 // for the write tells the user their preference didn't stick.
 //

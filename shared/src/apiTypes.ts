@@ -8,7 +8,7 @@
  */
 import type { PlaceMergePolicy } from "./mergePlace.js";
 import type { MediaItem } from "./media.js";
-import type { NotificationPreferences, ThemeSchemeId } from "./themeSchemes.js";
+import type { NotificationPreferences } from "./themeSchemes.js";
 import type { Language } from "./i18n.js";
 import type { ForeignFieldValue } from "./fieldValues.js";
 import type { PlacePoint } from "./placePoints.js";
@@ -80,7 +80,6 @@ export type TUser = {
    * predates the field. */
   currentConsentVersion?: string;
   uiPreferences?: {
-    themeSchemeId?: ThemeSchemeId;
     tripLogCustomFields?: TripLogCustomFieldDef[];
     placeCustomFields?: TripLogCustomFieldDef[];
     notifications?: NotificationPreferences;

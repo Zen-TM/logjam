@@ -1,17 +1,11 @@
 import { THEME_SCHEMES } from "@logjam/shared";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import {
   ThemePreferencesProvider,
   useThemePreferences,
 } from "./themePreferences";
-
-const api = vi.hoisted(() => ({ fetchUser: vi.fn() }));
-vi.mock("./placeUtils", () => ({
-  fetchCurrentUser: api.fetchUser,
-  updateCurrentUserThemeScheme: vi.fn(),
-}));
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <ThemePreferencesProvider>{children}</ThemePreferencesProvider>
@@ -23,45 +17,44 @@ function osIs(mode: "light" | "dark") {
   }));
 }
 
-async function hydrated(uiPreferences: unknown) {
-  api.fetchUser.mockResolvedValue({ uiPreferences });
-  const hook = renderHook(() => useThemePreferences(), { wrapper });
-  await act(() => hook.result.current.hydrateFromUser());
-  return hook.result.current.schemeId;
-}
+const open = () => renderHook(() => useThemePreferences(), { wrapper }).result;
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
-  vi.clearAllMocks();
 });
 
-// Mutation: have `hydrateFromUser` read `normalizeUserUiPreferences(...)
-// .themeSchemeId` again and the first case goes red.
-describe("the scheme before the user has picked one", () => {
-  it("follows a light OS when the account holds no pick", async () => {
-    osIs("light");
-    expect(await hydrated({ notifications: {} })).toBe("ghostGum");
-  });
+// Mutation: replace `schemeForOs(...)` in `initialScheme` with a constant, or
+// store the scheme on mount (the last assertion).
+it.each([
+  ["light", "ghostGum"],
+  ["dark", "sandstone"],
+] as const)("follows a %s OS until this browser holds a pick", (os, scheme) => {
+  osIs(os);
+  expect(open().current.schemeId).toBe(scheme);
+  expect(localStorage.length).toBe(0);
+});
 
-  it("follows a dark OS when the account holds no pick", async () => {
-    osIs("dark");
-    expect(await hydrated({})).toBe("sandstone");
-  });
-
-  it("keeps the pick whatever the OS says", async () => {
-    osIs("light");
-    expect(await hydrated({ themeSchemeId: "basalt" })).toBe("basalt");
-  });
+// Mutation: drop the `setItem` in `setThemeScheme`, or the `getItem` in
+// `initialScheme`.
+it("keeps a pick in this browser, whatever the OS says", () => {
+  osIs("light");
+  const first = open();
+  act(() => first.current.setThemeScheme("basalt"));
+  expect(first.current.schemeId).toBe("basalt");
+  cleanup();
+  expect(open().current.schemeId).toBe("basalt");
 });
 
 // Mutation: drop the `theme-color` lines from `applyScheme`.
-it("tints the bar above the page to the scheme in use", async () => {
+it("tints the bar above the page to the scheme in use", () => {
   const tag = document.createElement("meta");
   tag.name = "theme-color";
   document.head.append(tag);
   osIs("light");
-  await hydrated({ themeSchemeId: "basalt" });
+  const theme = open();
+  act(() => theme.current.setThemeScheme("basalt"));
   expect(tag.content).toBe(THEME_SCHEMES.basalt.tokens.page);
   tag.remove();
 });
