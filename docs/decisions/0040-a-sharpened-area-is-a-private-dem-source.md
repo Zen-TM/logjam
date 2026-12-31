@@ -57,7 +57,8 @@ found three problems:
   routes heights and slope from z15 to the first area whose z15 range holds
   the tile, down to that area's zmax. Past it, or past the region's own
   archive's deepest zoom (z15 for New South Wales's) outside every area, the
-  tile is absent and the renderer draws its parent (updated 2026-11-15).
+  tile is absent and the renderer draws its parent (updated 2026-11-15; Logjam
+  Web's 3D terrain fills a tile's holes, updated 2026-12-31).
   Contours route
   at z14, the statewide archive's deepest zoom, and are never absent. To make
   that hold, an area's archives hold every tile of the range: the footprint's
@@ -188,6 +189,15 @@ Guards:
   - `TestBlockGrids`: the survey first, then the 5 m fill;
   - `TestCredit`.
 - `topo/tests/e2e/check.py`: the job's result carries the survey's credit.
+- **Update 2026-12-31: Logjam Web's 3D terrain fills the holes in an area's
+  tile.** While the world declares no heights, a z15 tile with a missing height
+  is filled from the public tiles, and a deeper one is absent, so its filled
+  parent is drawn
+  ([0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md),
+  Update 2026-12-31). A tile with no hole, every 2D layer and Logjam GPS still
+  read one archive. Guard: `frontend/src/components/map/terrainBlend.test.ts`
+  ("fills a hole in the area's tile, and leaves a deeper one to its parent").
+  Everything else above stands.
 
 ## Consequences
 

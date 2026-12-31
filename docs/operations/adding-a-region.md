@@ -306,7 +306,8 @@ public Terrarium tiles. It has two optional parts:
   region's slope and contours from those (both refuse a filled archive), and fill
   from them with
   `python3 topo/margin_fill.py --all --world <world heights> --in <dir of the archives as built> --out <dir>`
-  in the worker image ([README](../../topo/README.md#filling-a-regions-margin-with-the-worlds-heights)),
+  in the worker image ([README](../../topo/README.md#filling-a-regions-margin-with-the-worlds-heights),
+  which also covers `margin: true` on its contours and the `pmtiles` binary they need),
   or `--region <id> --heights … --slope …` for one. Publish the results over the
   originals, and keep the archives as built at `as-built/` under the same key in
   the topo bucket (`regions.as_built_path`): a sharpened area's contours are

@@ -1,0 +1,135 @@
+{
+  "note": "The border blend (ADR 0055), read by frontend/src/components/map/terrainBlend.test.ts and topo/tests/test_margin_fill.py. Pixel (x, y) is of a 256 tile, `pad` the fade's length in pixels; a height is height + kx*x + ky*y; the region's rectangles are cut to the grid, which is `pad` wider than the tile all round.",
+  "blendMetres": 500,
+  "cases": [
+    {
+      "name": "a straight edge",
+      "pad": 40,
+      "region": [
+        {
+          "x0": -80,
+          "y0": -80,
+          "x1": 100,
+          "y1": 336,
+          "height": 130,
+          "kx": 0,
+          "ky": 0
+        }
+      ],
+      "world": {
+        "height": 100,
+        "kx": 0,
+        "ky": 0
+      },
+      "expect": [
+        [0, 0, 130.0],
+        [99, 128, 130.0],
+        [100, 128, 129.9447],
+        [110, 128, 124.4416],
+        [120, 128, 113.8759],
+        [139, 128, 100.0],
+        [140, 128, 100.0],
+        [255, 255, 100.0]
+      ]
+    },
+    {
+      "name": "a corner, with both surfaces sloping",
+      "pad": 64,
+      "region": [
+        {
+          "x0": -128,
+          "y0": -128,
+          "x1": 120,
+          "y1": 90,
+          "height": 800,
+          "kx": 0.25,
+          "ky": 0.5
+        }
+      ],
+      "world": {
+        "height": 790,
+        "kx": 0.1,
+        "ky": -0.2
+      },
+      "expect": [
+        [50, 50, 837.5],
+        [119, 89, 874.25],
+        [130, 50, 850.9183],
+        [50, 100, 848.5382],
+        [130, 100, 857.3541],
+        [150, 120, 801.1339],
+        [200, 200, 770.0],
+        [183, 89, 790.5]
+      ]
+    },
+    {
+      "name": "data only in the tile beside",
+      "pad": 50,
+      "region": [
+        {
+          "x0": -100,
+          "y0": -100,
+          "x1": -10,
+          "y1": 356,
+          "height": 60,
+          "kx": 0,
+          "ky": 0
+        }
+      ],
+      "world": {
+        "height": 100,
+        "kx": 0.5,
+        "ky": 0
+      },
+      "expect": [
+        [0, 0, 69.7747],
+        [0, 200, 69.7747],
+        [10, 128, 83.6453],
+        [25, 128, 105.9003],
+        [39, 128, 119.5],
+        [41, 128, 120.5]
+      ]
+    },
+    {
+      "name": "a cliff meeting the edge",
+      "pad": 60,
+      "region": [
+        {
+          "x0": -120,
+          "y0": -120,
+          "x1": 80,
+          "y1": 128,
+          "height": 100,
+          "kx": 0,
+          "ky": 0
+        },
+        {
+          "x0": -120,
+          "y0": 128,
+          "x1": 80,
+          "y1": 376,
+          "height": 180,
+          "kx": 0,
+          "ky": 0
+        }
+      ],
+      "world": {
+        "height": 90,
+        "kx": 0,
+        "ky": 0
+      },
+      "expect": [
+        [80, 100, 99.9918],
+        [80, 127, 99.9918],
+        [80, 128, 179.9258],
+        [81, 128, 169.7393],
+        [83, 126, 125.7881],
+        [90, 127, 133.9173],
+        [90, 128, 137.2318],
+        [110, 128, 114.0725],
+        [125, 100, 92.9515],
+        [135, 160, 91.0439]
+      ]
+    }
+  ]
+}
