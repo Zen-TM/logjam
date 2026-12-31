@@ -330,8 +330,8 @@ describe("no unanchored layer can bury the place pins", () => {
 });
 
 // Mutation: put `savedBelow` after `land` in BAND_MARKERS, `savedAbove` before
-// it, or hand a clip the wrong marker in `savedClipBefore`, and an outdated
-// download covers current tiles online, or a down pick's download sinks under
+// it, or hand a clip the wrong marker in `savedClipBefore`, and a stretched
+// remote tile blurs a sharp saved one, or a down pick's download sinks under
 // the fallback. Mount order must not matter: both orders are tried.
 describe("saved clips and the remote basemap", () => {
   const under = (style: string[], id: string, beforeId: string) =>
@@ -354,19 +354,22 @@ describe("saved clips and the remote basemap", () => {
   it.each([
     ["the clips mount first", ["clip", "remote"]],
     ["the remote mounts first", ["remote", "clip"]],
-  ])("online, the pick's clips draw under its remote: %s", (_, order) => {
-    const style = shell();
-    for (const what of order)
-      under(
-        style,
-        what,
-        what === "clip" ? BAND_MARKERS.savedBelow : BAND_MARKERS.land,
+  ])(
+    "past a clip's detail, it draws under the pick's remote: %s",
+    (_, order) => {
+      const style = shell();
+      for (const what of order)
+        under(
+          style,
+          what,
+          what === "clip" ? BAND_MARKERS.savedBelow : BAND_MARKERS.land,
+        );
+      expect(style.indexOf("clip")).toBeLessThan(style.indexOf("remote"));
+      expect(style.indexOf("remote")).toBeLessThan(
+        style.indexOf(BAND_MARKERS.shading),
       );
-    expect(style.indexOf("clip")).toBeLessThan(style.indexOf("remote"));
-    expect(style.indexOf("remote")).toBeLessThan(
-      style.indexOf(BAND_MARKERS.shading),
-    );
-  });
+    },
+  );
 
   it.each([
     ["the clips mount first", ["clip", "fallback", "vector"]],
@@ -395,7 +398,7 @@ describe("saved clips and the remote basemap", () => {
 
   // Mutation: send a below clip to `savedAbove` (or the reverse), include the
   // remote or an offline clip (no placement), or leave an older clip out of the
-  // chain, and an outdated download draws over current tiles.
+  // chain, and a clip sits on the wrong side of the remote.
   it("gives a below clip savedBelow, an above clip savedAbove, and the rest the land band", () => {
     const raster = (key: string, placement?: "below" | "above") => ({
       status: "ok",
@@ -424,7 +427,8 @@ describe("saved clips and the remote basemap", () => {
 
   // Mutation: mount a raster basemap layer with a plain `BAND_MARKERS.land` in
   // the map or either picker, feed `clipsOf` the shown basemap instead of the
-  // pick, or give the sheet its own idea of which basemaps hold clips.
+  // pick, give the sheet its own idea of which basemaps hold clips, drop a
+  // layer's zoom limit, or swap `savedFirst` between the map and the preview.
   it("is wired from the resolver's placement into named bands", () => {
     const read = (file: string) => readFileSync(join(SRC, file), "utf8");
     const screen = read("map/MapScreen.tsx");
@@ -432,8 +436,18 @@ describe("saved clips and the remote basemap", () => {
       "map/MapScreen.tsx",
       "map/PickAreaScreen.tsx",
       "map/PickPointScreen.tsx",
-    ])
+    ]) {
       expect(read(file)).toMatch(/savedClipBeforeIds\(\s*basemapResolved/);
+      expect(read(file)).toContain(
+        "maxzoom={resolved.layerMaxZoom ?? MAX_LAYER_ZOOM}",
+      );
+      expect(read(file)).toMatch(/nswFromSave[^}]*\n\s+vectorFromSave,/);
+    }
+    // The map draws saved terrain first; the save screen previews the CDN's.
+    expect(screen).toContain("savedFirst: true,");
+    expect(read("map/RegionDownloadScreen.tsx")).toContain(
+      "savedFirst: false,",
+    );
     expect(screen).toContain("clipsOf: renderedPickId");
     expect(screen).toContain("useDeferredValue(basemapId)");
     expect(screen).toMatch(/shownBasemap\(\s*basemapId,\s*downBasemaps,/);

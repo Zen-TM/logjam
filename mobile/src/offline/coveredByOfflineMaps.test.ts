@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { NSW_REGION, NSW_STYLE } from "@logjam/shared";
+import { NSW_REGION, NSW_STYLE, type SharpenedOverlay } from "@logjam/shared";
 
-import type { MapArtifact } from "../map/sourceResolver";
+import {
+  resolveMapSource,
+  type MapArtifact,
+  type ResolveContext,
+} from "../map/sourceResolver";
 import {
   coveredByOfflineMaps,
   heldBasemapIn,
   routeCoveredByOfflineMaps,
   staleNswInView,
+  savedClipOver,
+  savedTerrainCtx,
+  savedTerrainOver,
   viewInSavedNsw,
 } from "./coveredByOfflineMaps";
 
@@ -364,5 +371,104 @@ describe("staleNswInView", () => {
     expect(staleNswInView([stale, nsw([150, -34, 151, -33])], view)).toBe(
       false,
     );
+  });
+});
+
+describe("savedClipOver", () => {
+  const clip = (id: string, bbox: [number, number, number, number]) =>
+    ({ ...nsw(bbox), id }) as MapArtifact;
+  const all = () => true;
+  const view = box(150.4, -33.6, 150.6, -33.4);
+
+  // Mutation: accept saves that hold the view only together (two vector clips
+  // label their overlap twice), or ignore `holds`.
+  it("is one save that wholly holds the view", () => {
+    const halves = [
+      clip("west", [150, -34, 150.5, -33]),
+      clip("east", [150.5, -34, 151, -33]),
+    ];
+    expect(savedClipOver(halves, all, view, null)).toBeNull();
+    const whole = clip("whole", [150, -34, 151, -33]);
+    expect(savedClipOver([...halves, whole], all, view, null)).toBe("whole");
+    expect(savedClipOver([whole], () => false, view, null)).toBeNull();
+  });
+
+  // Mutation: drop the margin, or ask it of staying; or take the newest each
+  // time, and a pan inside two saves swaps the source for the same ground.
+  it("takes a margin to enter, and keeps the one drawn while it holds the view", () => {
+    const edge = box(150.79, -33.6, 150.99, -33.4);
+    const a = clip("a", [150, -34, 151, -33]);
+    expect(savedClipOver([a], all, edge, null)).toBeNull();
+    expect(savedClipOver([a], all, edge, "a")).toBe("a");
+    expect(savedClipOver([a], all, box(150.9, -33.6, 151.1, -33.4), "a")).toBe(
+      null,
+    );
+    expect(savedClipOver([clip("new", a.bbox!), a], all, view, "a")).toBe("a");
+  });
+});
+
+describe("savedTerrainOver", () => {
+  const view = box(150.4, -33.6, 150.6, -33.4);
+  const slope = {
+    id: "s",
+    kind: "slope-region",
+    logicalKey: NSW_REGION.terrain.slope!.id,
+    bbox: [150, -34, 151, -33],
+    path: "/files/s.pmtiles",
+    format: "pmtiles",
+    sourceType: "raster",
+  } as unknown as MapArtifact;
+  const area = {
+    id: "mine",
+    coverage: [150.45, -33.55, 150.5, -33.5],
+    contours: false,
+  } as unknown as SharpenedOverlay;
+  const over = (
+    artifacts: MapArtifact[],
+    sharpenedAreas: SharpenedOverlay[] = [],
+  ) =>
+    savedTerrainOver(
+      "slope",
+      NSW_REGION,
+      { artifacts, sharpenedAreas },
+      view,
+      null,
+    );
+
+  // Mutation: read another layer's clips, or skip the sharpened areas: one the
+  // user has just made is hidden under an older save.
+  it("is the layer's save, unless it would hide a sharpened area not saved", () => {
+    expect(over([slope])).toBe("s");
+    expect(over([{ ...slope, kind: "contours-region" }])).toBeNull();
+    expect(over([slope], [area])).toBeNull();
+    const saved = { ...slope, id: "m", logicalKey: "lidar-mine" };
+    expect(over([slope, saved], [area])).toBe("s");
+    expect(over([slope], [{ ...area, tier: 2 }])).toBe("s");
+    expect(
+      over([slope], [{ ...area, coverage: [148, -33.5, 148.1, -33.4] }]),
+    ).toBe("s");
+  });
+
+  // Mutation: leave `connectivity` online (the CDN is drawn), keep the region's
+  // other clips (a pan then swaps between them), or drop the area clips.
+  it("draws the layer from that save alone, with the areas saved", () => {
+    const other = { ...slope, id: "other" };
+    const mine = { ...slope, id: "m", logicalKey: "lidar-mine" };
+    const ctx: ResolveContext = {
+      connectivity: "online",
+      cdnBaseUrl: "https://cdn.example",
+      artifacts: [other, slope, mine],
+    };
+    expect(savedTerrainCtx(ctx, "slope", null)).toBe(ctx);
+    const saved = savedTerrainCtx(ctx, "slope", "s");
+    expect(saved.artifacts.map((a) => a.id)).toEqual(["s", "m"]);
+    expect(
+      resolveMapSource(
+        { kind: "terrain", layer: "slope", region: NSW_REGION },
+        saved,
+      ),
+    ).toMatchObject([
+      { origin: "local", url: "pmtiles://file:///files/s.pmtiles" },
+    ]);
   });
 });

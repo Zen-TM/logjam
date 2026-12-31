@@ -7,16 +7,23 @@ import {
   lonWithin,
   NSW_STYLE,
   regionInView,
+  SHARPENED_SOURCE_PREFIX,
   type LonLatBox,
+  type Region as MapRegion,
 } from "@logjam/shared";
 
 import { boundsView } from "../map/basemapMeta";
 import { unsavedShade, withinTheWorld, type SavedBox } from "../map/savedEdges";
 import {
+  AREA_CLIP_KIND,
   bboxOnScreen,
   holdsBasemap,
+  holdsContours,
+  holdsHillshade,
+  holdsSlope,
   outOfDateSave,
   type MapArtifact,
+  type ResolveContext,
 } from "../map/sourceResolver";
 
 type Bbox = [number, number, number, number];
@@ -62,15 +69,7 @@ export function coveredByOfflineMaps(
 ): boolean {
   const [west, south, east, north] = bbox;
   const boxes = savedBoxes(regions);
-  if (
-    boxes.some(
-      (box) =>
-        lonBoxWithin(box[0], box[2], west, east) &&
-        box[1] <= south &&
-        box[3] >= north,
-    )
-  )
-    return true;
+  if (boxes.some((box) => boxHolds(box, bbox))) return true;
   const samples: Point[] = [
     [west, south],
     [west, north],
@@ -115,6 +114,106 @@ export function routeCoveredByOfflineMaps(
  *  the source back and forth. */
 const SWITCH_MARGIN = 0.15;
 
+/** The ground asked for: the view, and `SWITCH_MARGIN` past it to switch to a
+ *  save it is not drawn from yet (`staying` false). */
+function askedOf(view: LonLatBox, staying: boolean): Bbox {
+  const margin = staying ? 0 : SWITCH_MARGIN;
+  const dx = (view.east - view.west) * margin;
+  const dy = (view.north - view.south) * margin;
+  return [view.west - dx, view.south - dy, view.east + dx, view.north + dy];
+}
+
+const boxHolds = (box: Bbox, [west, south, east, north]: Bbox) =>
+  lonBoxWithin(box[0], box[2], west, east) &&
+  box[1] <= south &&
+  box[3] >= north;
+
+/**
+ * The one saved file, of those `holds` accepts, that wholly holds the view, by
+ * its id: what our vector map and the terrain layers are drawn from online. One,
+ * not several that hold it together: overlapping clips of a vector map draw
+ * their labels twice. The one drawn now (`was`) is kept while it holds the
+ * view. Guard: `coveredByOfflineMaps.test.ts` ("savedClipOver").
+ */
+export function savedClipOver(
+  artifacts: readonly MapArtifact[],
+  holds: (artifact: MapArtifact) => boolean,
+  view: LonLatBox,
+  was: string | null,
+): string | null {
+  const covers = (a: MapArtifact) =>
+    a.bbox != null && holds(a) && boxHolds(a.bbox, askedOf(view, a.id === was));
+  const kept = artifacts.find((a) => a.id === was);
+  if (kept && covers(kept)) return kept.id;
+  return artifacts.find(covers)?.id ?? null;
+}
+
+/** The terrain layers drawn from a save online. */
+export type SavedTerrainLayer = "contours" | "hillshade" | "slope";
+
+const TERRAIN_SAVES = {
+  contours: { holds: holdsContours, archive: "contours" },
+  hillshade: { holds: holdsHillshade, archive: "heights" },
+  slope: { holds: holdsSlope, archive: "slope" },
+} as const;
+
+/**
+ * The saved clip a terrain layer is drawn from online (`savedClipOver`), or
+ * null for the CDN. Null too while a sharpened area of the user's is in view and
+ * not saved: they made it, and the save would hide it (one that blocks
+ * supersede, tier 2, is not drawn over them). A public LiDAR block the
+ * save lacks does not count; Update fetches it. Guard:
+ * `coveredByOfflineMaps.test.ts` ("savedTerrainOver").
+ */
+export function savedTerrainOver(
+  layer: SavedTerrainLayer,
+  region: MapRegion | null,
+  ctx: Pick<ResolveContext, "artifacts" | "sharpenedAreas">,
+  view: LonLatBox | null,
+  was: string | null,
+): string | null {
+  if (!region || !view) return null;
+  const { holds, archive } = TERRAIN_SAVES[layer];
+  const clip = savedClipOver(
+    ctx.artifacts,
+    (a) => holds(a, [region]),
+    view,
+    was,
+  );
+  if (clip === null) return null;
+  const hidden = (ctx.sharpenedAreas ?? []).some(
+    (area) =>
+      area.tier !== 2 &&
+      (layer !== "contours" || area.contours) &&
+      bboxOnScreen([...area.coverage], view) &&
+      !ctx.artifacts.some(
+        (a) =>
+          a.kind === AREA_CLIP_KIND[archive] &&
+          a.logicalKey === `${SHARPENED_SOURCE_PREFIX}${area.id}`,
+      ),
+  );
+  return hidden ? null : clip;
+}
+
+/**
+ * `ctx` as a terrain layer drawn from the saved `clip` reads it: offline, with
+ * no other clip of a region's own archive, so the layer's sources do not
+ * change as the view moves inside it.
+ */
+export function savedTerrainCtx(
+  ctx: ResolveContext,
+  layer: SavedTerrainLayer,
+  clip: string | null,
+): ResolveContext {
+  if (clip === null) return ctx;
+  const { holds } = TERRAIN_SAVES[layer];
+  return {
+    ...ctx,
+    connectivity: "offline",
+    artifacts: ctx.artifacts.filter((a) => a.id === clip || !holds(a)),
+  };
+}
+
 /**
  * Whether the view lies wholly inside ground covered by up-to-date NSW saves,
  * where the NSW vector map is drawn from the phone even online
@@ -133,15 +232,7 @@ export function viewInSavedNsw(
       a.logicalKey === NSW_STYLE.sourceId &&
       !outOfDateSave(a),
   );
-  const margin = wasSaved ? 0 : SWITCH_MARGIN;
-  const dx = (view.east - view.west) * margin;
-  const dy = (view.north - view.south) * margin;
-  const [west, south, east, north]: SavedBox = [
-    view.west - dx,
-    view.south - dy,
-    view.east + dx,
-    view.north + dy,
-  ];
+  const [west, south, east, north]: SavedBox = askedOf(view, wasSaved);
   // The samples answer across the 180° line; the unsaved rectangles find the
   // hole between saves that the samples miss. Both sides of that comparison in
   // [-180, 180], whichever turn of the world the view is on.
