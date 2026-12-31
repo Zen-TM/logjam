@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./__fixtures__/test";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { PLACE_POINTS_MIN_ZOOM } from "@logjam/shared";
 import { SEED_NAMES } from "../../api/prisma/seedNames";

@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "./__fixtures__/test";
 
 // The CSV import end to end: choose a file in the import dialog → column map →
 // (match review) → confirm → result → Undo. The parsing and row preparation are

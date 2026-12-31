@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./__fixtures__/test";
 import { MAP_TERRAIN, SHARPEN_OFF_REASON } from "@logjam/shared";
 import { stubMaster } from "./__fixtures__/stubMaster";
 

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./__fixtures__/test";
 
 // A rail that swaps the form under it must not move when it does: the next
 // chip would be somewhere else each time. Local only: it needs fake auth.

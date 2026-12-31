@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./__fixtures__/test";
 import { stubMaster } from "./__fixtures__/stubMaster";
 
 // Make a map offers the base layers of the ground the map is over (ADR 0051):

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./__fixtures__/test";
 import {
   GAUGE_PREFIX,
   MAP_TERRAIN,

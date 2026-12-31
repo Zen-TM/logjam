@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./__fixtures__/test";
 import { stubMaster } from "./__fixtures__/stubMaster";
 
 // Logjam Web reads the public LiDAR index and draws a block's ground from the

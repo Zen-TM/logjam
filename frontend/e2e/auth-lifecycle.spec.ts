@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./__fixtures__/test";
 
 // Real-provider auth-lifecycle coverage.
 //
