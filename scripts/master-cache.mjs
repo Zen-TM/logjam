@@ -99,8 +99,11 @@ export function masterCache({
         return value === null ? [] : [[name, value]];
       }),
     );
-    if (found.status === 206 && headers.etag) {
+    // fetch has unzipped the body, so the length it came with is wrong.
+    if (found.headers.has("content-encoding")) delete headers["content-length"];
+    if (req.method === "GET" && range && found.status === 206 && headers.etag) {
       const body = Buffer.from(await found.arrayBuffer());
+      headers["content-length"] = String(body.length);
       etags.set(pathname, { etag: headers.etag, at: Date.now() });
       res.writeHead(206, headers);
       res.end(body);

@@ -159,6 +159,8 @@ self_test() {
   check "api_integration: Logjam Web (Playwright smoke)"  api_integration true  0 'frontend/src/main.tsx'
   check "api_integration: the Expo push stub it starts"   api_integration true  0 'infra/scripts/expo-push-stub.mjs'
   check "api_integration: the simulated regions' boxes the e2e stub reads" api_integration true 0 'scripts/sim-regions/boxes.json'
+  check "api_integration: the map cache vite.config.ts imports" api_integration true 0 'scripts/master-cache.mjs'
+  check "api_integration: the map cache's types" api_integration true 0 'scripts/master-cache.d.mts'
   check "api_integration: topo module the guard imports"  api_integration true  0 'topo/worker.py'
   check "api_integration: the guard test"                 api_integration true  0 'topo/tests/test_status_guard_db.py'
   check "api_integration: topo requirements"              api_integration true  0 'topo/requirements.txt'

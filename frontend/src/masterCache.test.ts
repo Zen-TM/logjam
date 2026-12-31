@@ -13,25 +13,30 @@ const CDN = "https://cdn.test";
 /** One read through a server running `handler`. Node's client: the suite's
  *  setup refuses every `fetch`, and the CDN here is a stub of that. */
 async function read(
-  handler: http.RequestListener,
+  handler: ReturnType<typeof masterCache>,
   url: string,
   range?: string,
+  method = "GET",
 ): Promise<{
   status?: number;
   headers: http.IncomingHttpHeaders;
   body: string;
 }> {
-  const server = http.createServer(handler);
+  let handled: Promise<void> | undefined;
+  const server = http.createServer((req, res) => {
+    handled = handler(req, res);
+  });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const { port } = server.address() as AddressInfo;
   try {
     return await new Promise((done, fail) => {
       http
-        .get(
+        .request(
           {
             host: "127.0.0.1",
             port,
             path: url,
+            method,
             headers: range ? { range } : {},
           },
           (res) => {
@@ -42,9 +47,12 @@ async function read(
             );
           },
         )
-        .on("error", fail);
+        .on("error", fail)
+        .end();
     });
   } finally {
+    // The answer goes out before the copy is written.
+    await handled;
     server.close();
   }
 }
@@ -87,7 +95,6 @@ describe("masterCache", () => {
   it("fetches a range once, for this server and the next", async () => {
     const dev = cache();
     expect((await read(dev, TILES, "bytes=0-3")).body).toBe("one:bytes=0-3");
-    await vi.waitFor(() => expect(builds()).toHaveLength(1));
     for (const server of [dev, cache()]) {
       const again = await read(server, TILES, "bytes=0-3");
       expect(again.status).toBe(206);
@@ -104,15 +111,12 @@ describe("masterCache", () => {
   it("drops an archive's ranges once it is republished", async () => {
     const dev = cache();
     await read(dev, TILES, "bytes=0-3");
-    await vi.waitFor(() => expect(builds()).toHaveLength(1));
     const [old] = builds();
     build = "two";
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 11 * 60 * 1000 });
     expect((await read(dev, TILES, "bytes=0-3")).body).toBe("two:bytes=0-3");
-    await vi.waitFor(() => {
-      expect(builds()).toHaveLength(1);
-      expect(builds()).not.toContain(old);
-    });
+    expect(builds()).toHaveLength(1);
+    expect(builds()).not.toContain(old);
   });
 
   // Mutation: keep a 200 as well as a 206 → a folder appears for the weather.
@@ -123,6 +127,28 @@ describe("masterCache", () => {
     expect(gets).toHaveLength(2);
     expect((await read(dev, "/master/missing", "bytes=0-3")).status).toBe(404);
     expect(readdirSync(dir)).toEqual([]);
+  });
+
+  // Mutation: drop the method check on the write → the GET reads an empty copy.
+  it("keeps nothing from a HEAD", async () => {
+    const dev = cache();
+    await read(dev, TILES, "bytes=0-3", "HEAD");
+    expect((await read(dev, TILES, "bytes=0-3")).body).toBe("one:bytes=0-3");
+  });
+
+  // The weather, gauges and place registry are stored gzipped, and fetch unzips
+  // them but still reports the zipped length. Mutation: pass that length on →
+  // the client gets the first bytes only.
+  it("answers a gzipped file whole", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response('{"unzipped":"longer than it was"}', {
+          headers: { "content-encoding": "gzip", "content-length": "5" },
+        }),
+    );
+    const { body } = await read(cache(), "/master/weather/v1/latest.json");
+    expect(body).toBe('{"unzipped":"longer than it was"}');
   });
 
   it("answers 502 with no network, and stays up", async () => {

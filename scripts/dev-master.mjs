@@ -15,6 +15,12 @@ http
     // Closed: on a reused connection through `adb reverse`, the phone's
     // PMTiles reader got a garbled status line.
     res.setHeader("connection", "close");
+    let handedOver = false;
+    const askCdn = () => {
+      if (handedOver) return;
+      handedOver = true;
+      fromCdn(req, res);
+    };
     const headers = req.headers.range ? { range: req.headers.range } : {};
     const local = http.request(
       LOCAL + req.url,
@@ -22,7 +28,7 @@ http
       (found) => {
         if (found.statusCode === 404) {
           found.resume();
-          fromCdn(req, res);
+          askCdn();
           return;
         }
         res.writeHead(found.statusCode, {
@@ -33,9 +39,10 @@ http
       },
     );
     // No MiniStack: the CDN has everything it would have fallen back to.
-    local.on("error", () =>
-      res.headersSent ? res.destroy() : fromCdn(req, res),
-    );
+    local.on("error", () => {
+      if (!handedOver && res.headersSent) res.destroy();
+      else askCdn();
+    });
     local.end();
   })
   .listen(PORT, "127.0.0.1");

@@ -78,7 +78,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["e2e/*.spec.ts"],
+    files: ["e2e/**/*.{spec,test}.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -87,7 +87,7 @@ export default tseslint.config(
             {
               name: "@playwright/test",
               message:
-                'Import from "./__fixtures__/test": its `test` keeps a run off the prod CDN.',
+                "Import from e2e/__fixtures__/test.ts: its `test` keeps a run off the prod CDN.",
             },
           ],
         },
