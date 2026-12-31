@@ -21,7 +21,8 @@ describe("a press on a view drawn on the map", () => {
     readFileSync(new URL(file, import.meta.url), "utf8");
 
   // Mutation: drop `stopSourcePress(event)` from either handler. The press then
-  // reaches the map, and the armed draw or measure tool adds a point under it.
+  // reaches the map: the delete button adds a point under itself, and a handle
+  // is selected again straight after a drop (`ANCHOR_DROP_SELECT_MS`).
   it("stops first on the delete button and on a point's handle", () => {
     expect(read("./MapScreen.tsx")).toMatch(
       /id="anchor-delete"[^>]*onPress=\{\(event\) => \{\s*stopSourcePress\(event\);\s*removeSelectedAnchor\(\);/,

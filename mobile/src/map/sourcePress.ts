@@ -17,7 +17,8 @@ import type { NativeSyntheticEvent } from "react-native";
  * Every pressable source, marker and annotation handler calls this FIRST,
  * before any early return: an `onPress` that bails without calling it still
  * leaks the tap to the map.
- * Guard: mobile/src/map/sourcePress.test.ts.
+ * Guard: mobile/src/map/sourcePress.test.ts, for the delete button and the
+ * point handles; a source's handler is checked in review (the ADR says why).
  */
 export function stopSourcePress(event: NativeSyntheticEvent<unknown>): void {
   event.stopPropagation();
