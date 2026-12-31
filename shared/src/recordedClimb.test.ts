@@ -67,7 +67,7 @@ describe("walkedHeights", () => {
     expect(climb(heights, ranges)).toEqual({ gainM: 0, lossM: 0 });
   });
 
-  // Mutation: count a null as a height and the sample after it drops to 0.
+  // Mutation: return 0 for a sample with no height, and the null is lost.
   it("leaves a sample with no height out", () => {
     expect(
       walkedHeights([500, null, 510], [range(500, 500), null, range(510, 510)]),

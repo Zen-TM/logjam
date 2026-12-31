@@ -180,7 +180,9 @@ export async function upgradeTrackClimbs(): Promise<number> {
         });
         const answered = climbFromProfile(profile);
         // An API older than this build sums it the old way: ask again later.
-        linkFailed = answered != null && !answered.elevationMethod;
+        linkFailed =
+          answered != null &&
+          (answered.elevationMethod ?? 1) < RECORDED_CLIMB_METHOD;
         if (answered && (!climb || isBetterClimb(answered, climb)))
           climb = answered;
       } catch (err) {
