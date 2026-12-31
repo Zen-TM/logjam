@@ -5,6 +5,7 @@ import {
   NSW_REGION,
   REGIONS,
   type Region,
+  SIM_UTAH,
   type SharpenedOverlay,
   SIM_NZ,
   SIM_WORLD,
@@ -553,5 +554,51 @@ describe("the terrain router over public LiDAR blocks", () => {
     expect(await tile()).toBe(`${blocks[0]!.slopeUrl}@16`);
     route([]);
     await expect(tile()).rejects.toSatisfy(isAbsentTerrainTile);
+  });
+});
+
+describe("contours beside a region's", () => {
+  const OWN = statewide(SIM_UTAH.terrain.contours!.archivePath);
+  const WORLD_LINES = statewide(SIM_WORLD.terrain.contours!.archivePath);
+  const INSIDE = [-112.945, 37.285] as const;
+  const OUTSIDE = [-112.5, 37.285] as const;
+  const at = async (
+    key: string,
+    [lon, lat]: readonly [number, number],
+    z: number,
+  ) => read(key, z, lon2tileX(lon, z), lat2tileY(lat, z), SIM_UTAH, []);
+
+  // Mutations: drop the `claimed` test from the `beside` branch of
+  // `terrainTile` (the world's lines draw over the region's), or the one on
+  // the region's answer (the region's draw past its claim over the world's).
+  it("draws each tile from one of the two, by the claim", async () => {
+    setRoutedAreas([], [SIM_UTAH, SIM_WORLD]);
+    held.set(OWN, new Set([12, 13]));
+    held.set(WORLD_LINES, new Set([12]));
+    expect(await at("contours", INSIDE, 12)).toBe(`${OWN}@12`);
+    expect(await at("contours", INSIDE, 13)).toBe(`${OWN}@13`);
+    expect(await at("worldcontours", INSIDE, 12)).toBe("");
+    expect(await at("contours", OUTSIDE, 12)).toBe("");
+    expect(await at("contours", OUTSIDE, 13)).toBe("");
+    expect(await at("worldcontours", OUTSIDE, 12)).toBe(`${WORLD_LINES}@12`);
+  });
+
+  // Mutation: empty only the region's own answer past the claim
+  // (`answer === "statewide"`), and an area's lines draw over the world's.
+  it("draws no area's lines past the claim, where the world's are", async () => {
+    // A survey box from inside simulated Utah out to ground past its claim.
+    const [lon, lat] = OUTSIDE;
+    const x15 = lon2tileX(lon, 15) & ~1;
+    const y15 = lat2tileY(lat, 15) & ~1;
+    const over: SharpenedOverlay = {
+      ...area,
+      coverage: [INSIDE[0], lat - 0.01, lon, lat + 0.01],
+      tiles15: [x15, y15, x15 + 1, y15 + 1],
+    };
+    setRoutedAreas([over], [SIM_UTAH, SIM_WORLD]);
+    held.set(over.contoursUrl!, new Set([14]));
+    expect(
+      await read("contours", 14, x15 >> 1, y15 >> 1, SIM_UTAH, [over]),
+    ).toBe("");
   });
 });

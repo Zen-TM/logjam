@@ -177,6 +177,15 @@ describe("terrainRoutes with a claim", () => {
     expect(routes.some((r) => r.archive === FINE)).toBe(true);
     expect(routes.some((r) => r.archive === BARE)).toBe(true);
   });
+
+  // Mutation: let an area's answer past the claim for contours too, and its
+  // lines draw over the world's, which are cut at the claim alone.
+  it("routes no contours of an area past the claim", () => {
+    const far = area("far", 16, [300, 300, 301, 301]);
+    const routes = terrainRoutes([far, FINE], "contours", CLAIM);
+    expect(routes.some((r) => r.archive === FINE)).toBe(true);
+    expect(routes.some((r) => r.archive === far)).toBe(false);
+  });
 });
 
 // The tiles of zoom `z` that meet a range of CLAIM, one by one.

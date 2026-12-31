@@ -21,7 +21,7 @@ import {
 } from "@logjam/shared";
 import {
   areasOnPage,
-  contourTilesBySource,
+  contourPlans,
   demBlockRows,
   overlaysDrawn,
   STATEWIDE,
@@ -301,26 +301,19 @@ export function statewideReads(
     ).blocks[0]!.reads)
       if (r.source === STATEWIDE) add(path, r);
   }
-  const contourZoom = vectorReadZoom(
-    terrain.contours,
-    config.scale,
-    g.centreLat,
-    g.overlayZoom,
-  );
-  if (terrain.contours && contourZoom !== null && drawn.contours) {
-    const { north, south, east, west } = config.extent;
-    const t = computeTileToMapTransform(
-      contourZoom,
-      north,
-      south,
-      east,
-      west,
-      g.nativeW,
-      g.nativeH,
-    );
-    const tiles = contourTilesBySource(areas, t.tiles).get(STATEWIDE) ?? [];
-    for (const tile of tiles) add(terrain.contours.archivePath, tile);
-  }
+  const lines = drawn.contours
+    ? contourPlans(terrain, areas, {
+        extent: config.extent,
+        scale: config.scale,
+        centreLat: g.centreLat,
+        overlayZoom: g.overlayZoom,
+        width: g.nativeW,
+        height: g.nativeH,
+      })
+    : [];
+  for (const { archive, bySource } of lines)
+    for (const tile of bySource.get(STATEWIDE) ?? [])
+      add(archive.archivePath, tile);
   const landZoom = vectorReadZoom(
     terrain.land,
     config.scale,

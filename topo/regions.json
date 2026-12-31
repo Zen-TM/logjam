@@ -172,7 +172,8 @@
      "credit": "Contours: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Contours: simulated data for New Zealand, not a real survey.",
      "minzoom": 11,
-     "maxzoom": 14
+     "maxzoom": 14,
+     "margin": true
     },
     "land": {
      "id": "simnz-land",
@@ -262,7 +263,8 @@
      "credit": "Contours: simulated data for Utah, not a real survey.",
      "creditHtml": "Contours: simulated data for Utah, not a real survey.",
      "minzoom": 11,
-     "maxzoom": 14
+     "maxzoom": 14,
+     "margin": true
     },
     "land": {
      "id": "simutah-land",
@@ -346,6 +348,15 @@
      "urlTemplate": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
      "minzoom": 0,
      "maxzoom": 13
+    },
+    "contours": {
+     "id": "simworld-contours",
+     "archivePath": "master/contours/simworld-10m.pmtiles",
+     "coverage": [-180, -60, 180, 72],
+     "credit": "Contours derived from Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
+     "creditHtml": "Contours derived from <a href=\"https://registry.opendata.aws/terrain-tiles\">Terrain Tiles</a> (Mapzen / Tilezen).",
+     "minzoom": 12,
+     "maxzoom": 12
     }
    },
    "placeSearch": null,

@@ -91,7 +91,8 @@ const CLIP_ORDER: Record<SaveClipKind, number> = {
 
 /**
  * The clips every saved area carries, whoever saves it: one of each archive of
- * the Terrain group of every region the area touches (`clips`, which
+ * the Terrain group of every region the area touches, a region's filled ones
+ * also where it only meets their claim (`clips`, which
  * `planRegionForBasemaps` prices), and of each vector archive the area needs
  * (`vectors`: that of each region it touches, else the world's). They cost a few to a
  * few tens of megabytes, and without them the Vector map is blank out

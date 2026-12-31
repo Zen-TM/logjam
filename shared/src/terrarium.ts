@@ -4,7 +4,7 @@
 // load and demSources.ts loads after them.
 import type { DemSource } from "./demSources.js";
 import { t } from "./i18n.js";
-import type { RegionTerrain, TileBytes } from "./regions.js";
+import type { RegionTerrain, TerrainArchive, TileBytes } from "./regions.js";
 
 /**
  * AWS Open Data terrain tiles: ~30 m SRTM over Australia. A z13 tile is
@@ -70,3 +70,27 @@ export const TERRARIUM_TERRAIN = {
     tileBytes: TILE_BYTES,
   },
 } as const satisfies RegionTerrain;
+
+/**
+ * The world's 10 m contours: the one archive of the world tier Logjam hosts
+ * (topo/build_world_contours.py). Zoom 12 alone, drawn larger past it, which is
+ * where both clients start drawing contours (overlayZoom.ts). Not in
+ * `TERRARIUM_TERRAIN`: a world declares it once the file is published.
+ */
+export const WORLD_CONTOURS = {
+  id: "world-contours",
+  archivePath: "master/contours/world-10m.pmtiles",
+  minzoom: 12,
+  maxzoom: 12,
+  // The build leaves out the polar ground web mercator stretches.
+  coverage: [-180, -60, 180, 72],
+  licence: TERRARIUM.licence,
+  credit:
+    "Contours derived from Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
+  creditHtml:
+    'Contours derived from <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).',
+  // ESTIMATE, the top of what the build's sample boxes of rugged ground
+  // measured gzipped at z12: mean 30-45 kB, p90 64-91 kB. Flat ground is
+  // 1-3 kB and left out: people save the rugged. No archive is published yet.
+  tileBytes: { 12: { meanBytes: 45_000, p90Bytes: 91_000 } },
+} as const satisfies TerrainArchive;

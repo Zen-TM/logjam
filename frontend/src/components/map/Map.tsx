@@ -60,6 +60,7 @@ import {
   contourMajorFilter,
   contourMinorFilter,
   contourSpecOf,
+  type ContourSpec,
   nswContourStyle,
   nswTerrainAnchor,
   layerIn,
@@ -820,6 +821,8 @@ function Map({
     minzoom?: number;
     /** Read through the terrain router instead of `pmtilesUrl`'s archive. */
     tiles?: RoutedTiles;
+    /** The spec of its contour lines, where it is not `region`'s. */
+    contourSpec?: ContourSpec;
   }[];
   /** The region whose Terrain group `topoLayers` holds: its overlays are styled and answer a tap from its archives. */
   region: Region | null;
@@ -3239,7 +3242,15 @@ function Map({
 
     // Add sources + layers for new entries
     layers.forEach(
-      ({ id, pmtilesUrl, format, attribution, tiles, minzoom }) => {
+      ({
+        id,
+        pmtilesUrl,
+        format,
+        attribution,
+        tiles,
+        minzoom,
+        contourSpec,
+      }) => {
         // Known-missing source (PMTiles load already failed this session) — do
         // not re-add it on layer toggles, or the 404 retry spam returns.
         if (failedTopoSourcesRef.current.has(id)) return;
@@ -3420,9 +3431,10 @@ function Map({
             });
           }
         } else {
-          // The only vector entry is the statewide contours: lines at the
-          // region's spec, major on a multiple of its `majorEvery`.
-          const spec = contourSpecOf(region);
+          // The only vector entries are contours: the region's lines at its
+          // spec, and the world's beside them at its own; major on a multiple
+          // of the spec's `majorEvery`.
+          const spec = contourSpec ?? contourSpecOf(region);
           // Minor contours: elevation not divisible by `majorEvery`
           const minorId = `topo-${id}-minor`;
           if (!map.getLayer(minorId)) {

@@ -240,7 +240,8 @@ Nothing new calls it.
   Land, Fire history, Coverage) of each region whose border touches the box,
   the ones `planRegionForBasemaps` prices (`clips`, found again by id with
   `saveClipArchive` in `shared/src/mapRegionEstimate.ts`), each filed under its
-  archive's id. A box outside every region cuts none of them, and a box in two
+  archive's id (updated 2026-12-31: and of a region whose claim the box
+  meets, for its filled archives; see the last Update). A box outside every region cuts none of them, and a box in two
   regions cuts both regions' archives. A save over NSW is the clips above, cut
   and filed as they were. The vector map's clip is not part of this (updated
   2026-11-16: it is, see the Update below). The raster maps a save offers are
@@ -298,6 +299,15 @@ Nothing new calls it.
   the decision up still holds: the phone cuts every clip and the bbox never
   reaches Logjam's API. Guards: `mobile/src/offline/sharpenedClips.test.ts`,
   `mobile/src/offline/regionDownloads.test.ts`. Everything else above stands.
+- **Update 2026-12-31: a save also cuts a region's filled archives wherever
+  its box meets their claim.** Where the world declares a layer, a region's
+  archive of it is filled out to whole tiles past the border (ADR 0055), and a
+  map with that region in view draws the claim from it, not from the world. A
+  box just outside the border therefore needs that clip, or the ground is
+  blank offline (`meetsFill` in `shared/src/mapRegionEstimate.ts`). Prod
+  declares nothing filled, so its saves are unchanged. Guard:
+  `mapRegionEstimate.test.ts` ("cuts a region's filled archives wherever a box
+  meets its claim"). Everything else above stands.
 
 ## Consequences
 

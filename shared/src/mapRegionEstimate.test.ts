@@ -352,6 +352,41 @@ describe("planRegionForBasemaps", () => {
     }
   });
 
+  // Mutations: cut a region's clips by its borders alone (set `filled` to false
+  // in `saveClipsFor`), and a save just outside them has no clip of the ground the
+  // region's map draws from its own archive once it is in view; or leave the
+  // heights' coverage test to veto a filled claim.
+  it("cuts a region's filled archives wherever a box meets its claim", () => {
+    // East of simulated Utah's border and its coverage, inside its claim.
+    const box = { west: -112.865, south: 37.28, east: -112.857, north: 37.29 };
+    expect(box.west).toBeGreaterThan(SIM_UTAH.terrain.contours!.coverage[2]);
+    const cut = (of: typeof box, world: Region) =>
+      planRegionForBasemaps(of, [], 15, maxZoomFor, [SIM_UTAH], world)
+        .clips.map((c) => c.archive.id)
+        .filter((id) => id.startsWith("simutah"));
+    expect(cut(box, SIM_WORLD)).toEqual([
+      SIM_UTAH.terrain.heights!.id,
+      SIM_UTAH.terrain.contours!.id,
+    ]);
+    // Past the claim, and where the world declares nothing to fill with.
+    expect(cut({ ...box, west: -112.84, east: -112.83 }, SIM_WORLD)).toEqual(
+      [],
+    );
+    const unfilled: Region = {
+      ...SIM_UTAH,
+      terrain: {
+        ...SIM_UTAH.terrain,
+        heights: { ...SIM_UTAH.terrain.heights!, margin: undefined },
+        contours: { ...SIM_UTAH.terrain.contours!, margin: undefined },
+      },
+    };
+    expect(
+      planRegionForBasemaps(box, [], 15, maxZoomFor, [unfilled], SIM_WORLD)
+        .clips.map((c) => c.archive.id)
+        .filter((id) => id.startsWith("simutah")),
+    ).toEqual([]);
+  });
+
   // Mutation: keep adding the Terrarium pyramid when the world declares an
   // archive, and a save fetches the public tiles it has no use for.
   it("saves no Terrarium pyramid where the world declares an archive of its own", () => {

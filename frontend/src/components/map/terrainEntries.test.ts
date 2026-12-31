@@ -1,4 +1,5 @@
 import {
+  contourClaim,
   layerIn,
   NSW_REGION,
   TERRAIN_LAYER_KEYS,
@@ -65,7 +66,10 @@ describe("terrainEntries", () => {
       "land",
       "slope",
     ]);
-    expect(Object.keys(terrainEntries(SIM_WORLD, []))).toEqual(["hillshade"]);
+    expect(Object.keys(terrainEntries(SIM_WORLD, []))).toEqual([
+      "contours",
+      "hillshade",
+    ]);
     expect(terrainEntries(null, [area])).toEqual({});
   });
 
@@ -231,7 +235,7 @@ describe("the world tier under a region", () => {
   // alone; ask the heights' declaration for the slope's, and a slope not
   // refilled is credited a margin; leave it off the plain entry, and a map
   // that reads the archive whole (no router) does not credit it either.
-  it("credits the world's heights on the hillshade and the slope, whatever tiers the world declares", () => {
+  it("credits the world's heights on each layer declared filled, whatever tiers the world declares", () => {
     const heightsOnly: Region = {
       ...SIM_WORLD,
       terrain: { heights: SIM_WORLD.terrain.heights },
@@ -265,10 +269,9 @@ describe("the world tier under a region", () => {
     const entries = terrainEntries(SIM_NZ, [], heightsOnly);
     expect(entries.slope!.attribution).not.toContain(world);
     expect(entries.hillshade!.attribution).toContain(world);
-    // Contours are cut from the region's own data alone.
     expect(
       terrainEntries(SIM_NZ, [], heightsOnly).contours!.attribution,
-    ).not.toContain(world);
+    ).toContain(world);
     // Prod's world declares none, and NSW is not declared filled.
     expect(terrainEntries(NSW_REGION, [], WORLD).slope!.attribution).toBe(
       NSW_REGION.terrain.slope!.creditHtml,
@@ -298,11 +301,18 @@ describe("the world tier under a region", () => {
 
   // Mutation: drop the `key === "hillshade" || key === "slope"` test, and a
   // region's contour lines are routed with the world's hillshade under them.
-  it("leaves the contours and the overlays with the region", () => {
-    const over = terrainEntries(SIM_NZ, [], SIM_WORLD);
+  it("leaves the overlays, and contours with no world lines, with the region", () => {
+    const over = terrainEntries(SIM_NZ, [], {
+      ...SIM_WORLD,
+      terrain: { ...SIM_WORLD.terrain, contours: undefined },
+    });
     const alone = terrainEntries(SIM_NZ, [], bare);
-    for (const key of ["contours", "land", "fire", "coverage"] as const)
+    for (const key of ["land", "fire", "coverage"] as const)
       expect(over[key]).toEqual(alone[key]);
+    // Credited for the filled strip, and otherwise the region's plain archive.
+    expect(over.contours?.pmtilesUrl).toBe(alone.contours?.pmtilesUrl);
+    expect(over.contours?.tiles).toBeUndefined();
+    expect(over.contours?.beside).toBeUndefined();
   });
 
   // Mutation: fall back to the region's own archive where the world has none
@@ -366,5 +376,69 @@ describe("routedAttribution", () => {
     ]);
     expect(credit.split("credited.").length - 1).toBe(1);
     expect(credit).toContain("another survey.");
+  });
+});
+
+describe("the world's contours beside a region's", () => {
+  // Mutations: leave `beside` off the entry, take `contourSpec` from the region
+  // (feet on metric lines), or add it where the world declares no contours.
+  it("is an entry of its own, read by the world's spec, only where the world has lines", () => {
+    const { contours } = terrainEntries(SIM_UTAH, [], SIM_WORLD);
+    expect(contours?.tiles?.template).toMatch(/\/simutah\/contours\//);
+    const beside = contours!.beside!;
+    expect(beside.contourSpec).toEqual(SIM_WORLD.contourSpec);
+    expect(beside.contourSpec).not.toEqual(SIM_UTAH.contourSpec);
+    expect(beside.tiles).toMatchObject({
+      template: expect.stringMatching(/\/simutah\/worldcontours\//),
+      minzoom: 12,
+      maxzoom: 12,
+    });
+    expect(terrainKeyOf(beside.id)).toBe("contours");
+    expect(beside.id).not.toBe(contours!.id);
+
+    const prod = terrainEntries(NSW_REGION, [], WORLD).contours!;
+    expect(prod.beside).toBeUndefined();
+    expect(prod.tiles).toBeUndefined();
+    expect(prod.pmtilesUrl).toBe(
+      `${origin}/${NSW_REGION.terrain.contours.archivePath}`,
+    );
+    // Over no region, the world's own entry and nothing beside it.
+    const alone = terrainEntries(SIM_WORLD, [], SIM_WORLD).contours!;
+    expect(alone.beside).toBeUndefined();
+    expect(alone.pmtilesUrl).toBe(
+      `${origin}/${SIM_WORLD.terrain.contours!.archivePath}`,
+    );
+  });
+
+  // Mutation: leave `worldLines` out of the bounds' condition in
+  // `terrainEntries` (the region's coverage), and MapLibre never asks the region
+  // for the claimed ground past it, where the world's source answers empty.
+  it("lets the region's source be asked for every tile of its claim", () => {
+    // Web mercator degrees of a z15 tile corner.
+    const lonOf = (x: number) => (x / 2 ** 15) * 360 - 180;
+    const latOf = (y: number) =>
+      (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 2 ** 15))) * 180) / Math.PI;
+    const [west, south, east, north] = terrainEntries(SIM_UTAH, [], SIM_WORLD)
+      .contours!.tiles!.bounds;
+    let past = 0;
+    for (const [x0, y0, x1, y1] of contourClaim(SIM_UTAH, SIM_WORLD)!) {
+      expect(lonOf(x0)).toBeGreaterThanOrEqual(west);
+      expect(lonOf(x1 + 1)).toBeLessThanOrEqual(east);
+      expect(latOf(y1 + 1)).toBeGreaterThanOrEqual(south);
+      expect(latOf(y0)).toBeLessThanOrEqual(north);
+      if (lonOf(x1 + 1) > SIM_UTAH.terrain.contours!.coverage[2]) past++;
+    }
+    // The premise: this claim passes the archive's coverage.
+    expect(past).toBeGreaterThan(0);
+
+    // Where the world has no lines, as prod's, the source keeps the coverage.
+    const held = terrainEntries(NSW_REGION, [area], WORLD).contours!.tiles!;
+    expect(held.bounds).toEqual(NSW_REGION.terrain.heights.coverage);
+    // A simulated region with no area is not even routed there.
+    const bare = terrainEntries(SIM_UTAH, [], {
+      ...SIM_WORLD,
+      terrain: { ...SIM_WORLD.terrain, contours: undefined },
+    });
+    expect(bare.contours!.tiles).toBeUndefined();
   });
 });

@@ -15,6 +15,7 @@ export function upperBoundTerrainLines(
   credit: string | null,
   worldCredit: string | null = null,
   slopeFilled = false,
+  contoursFilled = false,
 ): string[] {
   const upperAreas = new Map(
     areas.map((a) => [a, new Set(requested)] as const),
@@ -25,5 +26,6 @@ export function upperBoundTerrainLines(
     credit,
     worldCredit,
     slopeFilled,
+    contoursFilled,
   );
 }

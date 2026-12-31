@@ -1,5 +1,7 @@
 import {
   areasInRegion,
+  contourClaim,
+  type ContourSpec,
   layerIn,
   type Region,
   WEATHER_MAP,
@@ -18,6 +20,7 @@ import {
   terrainAddress,
   terrainTileTemplate,
   WORLD_BOUNDS,
+  WORLD_CONTOURS_KEY,
 } from "./terrainRouter";
 
 /** A tile source the router answers, in place of an archive's own URL. */
@@ -44,6 +47,10 @@ export type TerrainEntry = {
   /** The archive's first zoom, which the hillshade fades in from. */
   minzoom?: number;
   tiles?: RoutedTiles;
+  /** The spec of its contour lines, where it is not the drawn region's. */
+  contourSpec?: ContourSpec;
+  /** The world's contour lines round the region's, drawn with them. */
+  beside?: TerrainEntry;
 };
 
 /**
@@ -59,7 +66,9 @@ export type TerrainEntry = {
  * For a user who can see sharpened `areas` that `region` holds, the surfaces
  * a sharpened area replaces are read through the router (terrainRouter.ts), to
  * the deeper of the region archive's top zoom and the deepest zoom an area
- * holds. Contours stop at z14 either way, and deeper zooms overzoom it. The
+ * holds. Contours stop at z14 either way, and deeper zooms overzoom it. Where
+ * `world` declares contours too, the region's entry carries the world's lines
+ * `beside` it, each source cut to its side of the claim (`contourClaim`). The
  * hillshade and slope are routed too wherever `world` declares that layer, to
  * put the world tier round the region's ground, over the whole world's
  * extent; with none (prod) they read the region's archive as they always have.
@@ -84,12 +93,13 @@ export function terrainEntries(
     if (!archive) return null;
     // The region's archive holds the world's heights past its own data
     // whether or not the world has a tier of its own for this layer, so the
-    // world's heights are credited beside the region's on the hillshade and the
-    // slope. Guard: `terrainEntries.test.ts` ("credits the world's heights on
-    // the hillshade and the slope, whatever tiers the world declares").
+    // world's heights are credited beside the region's on the hillshade, the
+    // slope and the contours. Guard: `terrainEntries.test.ts` ("credits the
+    // world's heights on each layer declared filled, whatever tiers the world
+    // declares").
     const fill =
-      key === "hillshade" || key === "slope"
-        ? worldFillCredit(region, world, key === "slope" ? "slope" : "heights")
+      key === "hillshade" || key === "slope" || key === "contours"
+        ? worldFillCredit(region, world, key === "hillshade" ? "heights" : key)
         : null;
     const credit = fill
       ? `${archive.creditHtml} ${fill.creditHtml}`
@@ -101,8 +111,8 @@ export function terrainEntries(
       attribution: credit,
       minzoom: archive.minzoom,
     };
-    // The world tier under the region's hillshade and slope: contours follow
-    // the region alone.
+    // The world tier under the region's hillshade and slope: its contours are
+    // a source of their own, beside the region's (`beside`, below).
     const under =
       (key === "hillshade" || key === "slope") && region.id !== world.id
         ? layerIn(world, key)
@@ -110,11 +120,35 @@ export function terrainEntries(
     // A public tile set is read through the router even alone, which turns a
     // tile that fails into "draw the parent" where the map would otherwise drop
     // the whole layer.
-    if ((held.length === 0 && !under && !archive.urlTemplate) || !isRouted(key))
-      return plain;
+    const worldLines =
+      key === "contours" && contourClaim(region, world)
+        ? layerIn(world, key)
+        : null;
+    const alone =
+      held.length === 0 && !under && !worldLines && !archive.urlTemplate;
+    if (alone || !isRouted(key)) return plain;
     const template = terrainTileTemplate(region, key, held);
+    let beside: TerrainEntry | undefined;
+    if (worldLines) {
+      const lines = terrainTileTemplate(region, WORLD_CONTOURS_KEY, held);
+      beside = {
+        id: terrainEntryId(world, key),
+        pmtilesUrl: lines,
+        format,
+        attribution: worldLines.creditHtml,
+        minzoom: worldLines.minzoom,
+        contourSpec: world.contourSpec,
+        tiles: {
+          template: lines,
+          minzoom: worldLines.minzoom,
+          maxzoom: worldLines.maxzoom,
+          bounds: WORLD_BOUNDS,
+        },
+      };
+    }
     return {
       ...plain,
+      ...(beside && { beside }),
       // In the source key, so a new set of areas gets a new source.
       pmtilesUrl: template,
       minzoom: Math.min(archive.minzoom, under?.minzoom ?? archive.minzoom),
@@ -127,7 +161,7 @@ export function terrainEntries(
             ? archive.maxzoom
             : Math.max(archive.maxzoom, under?.maxzoom ?? 0, deepest),
         bounds:
-          under || archive.urlTemplate
+          under || worldLines || archive.urlTemplate
             ? WORLD_BOUNDS
             : (layerIn(region, "heights")?.coverage ?? archive.coverage),
       },

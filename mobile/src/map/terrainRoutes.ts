@@ -146,8 +146,8 @@ function cut<K>(
  * (and, with a `claim`, the region's) into rectangles each read from one
  * archive. Every tile is in exactly one, and its archive is the one
  * `terrainTileArchive` picks for the tile and for every descendant it has.
- * With a `claim`, the ground it does not meet and no area holds is the world
- * tier's, left out here: `tilesOutside` cuts that.
+ * With a `claim`, the ground it does not meet and no area holds (for contours,
+ * held or not) is the world tier's, left out here: `tilesOutside` cuts that.
  */
 export function terrainRoutes<A extends RoutedTerrain>(
   areas: readonly A[],
@@ -173,7 +173,12 @@ export function terrainRoutes<A extends RoutedTerrain>(
       const answer = terrainTileArchive(areas, layer, z, x, y, z);
       // At the zoom routing starts a tile is never absent.
       if (answer === "absent") return null;
-      return claim && answer === "statewide" && !claimMeets(claim, z, x, y)
+      // Past a claim the ground is the world's, though an area's surface still
+      // stands there. Its contour lines do not: the world's are cut at the
+      // claim alone.
+      return claim &&
+        (layer === "contours" || answer === "statewide") &&
+        !claimMeets(claim, z, x, y)
         ? null
         : answer;
     },

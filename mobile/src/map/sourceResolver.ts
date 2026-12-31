@@ -34,6 +34,7 @@ import {
   REGIONS,
   REGION_MIN_ZOOM,
   WORLD,
+  contourClaim,
   wrapLon,
   type BasemapCatalogEntry,
   type Region,
@@ -48,6 +49,7 @@ import {
   type RoutedTerrain,
   type SharpenedArea,
   type SharpenedOverlay,
+  type TerrainArchive,
   type TerrainArchiveLayer,
   type TerrainLayerKey,
   type TopoLayerFormat,
@@ -118,6 +120,11 @@ export type LogicalLayerRef =
       layer: Exclude<TerrainLayerKey, "weather">;
       region: Region | null;
       viewport?: Viewport | null;
+      /**
+       * Contours of the world entry only: the region whose lines are drawn over
+       * it, so the world's are read outside that region's claim alone.
+       */
+      beside?: Region | null;
     }
   | { kind: "geopdf-import"; importId: string }
   | { kind: "vector-import"; importId: string };
@@ -809,9 +816,13 @@ function routeTerrain(
         ...areasInRegion(region, savedAreaClips(ctx, layer)),
         ...(clips.length > 1 ? clips : []),
       ];
+  // The world's contours are sources of their own (`worldContours`); here the
+  // region's are only cut to its claim, online and offline, so no line is drawn
+  // twice.
+  const lines = layer === "contours" ? contourClaim(region, world) : null;
   // The world tier under the region's hillshade and slope. Offline it is read
   // from a saved clip of the world's heights, which only the hillshade is
-  // given, at the zooms the clip holds. Contours stay with the region.
+  // given, at the zooms the clip holds.
   // Guard: `sourceResolver.test.ts` ("shades the saved ground outside a
   // region's claim offline, the region's inside").
   const tier =
@@ -828,7 +839,7 @@ function routeTerrain(
           maxzoom: Math.min(tier.maxzoom, worldClip.maxzoom ?? tier.maxzoom),
         }
       : null;
-  if (areas.length === 0 && !under) return statewide;
+  if (areas.length === 0 && !under && !lines) return statewide;
   const z = TERRAIN_ROUTED_FROM[layer];
   const sourceType = layer === "contours" ? "vector" : "raster-dem";
   // A tile is the region's or the world's whole. The region's archive holds
@@ -838,7 +849,9 @@ function routeTerrain(
   // than its tile zoom and the world stops below z15 here. Guard:
   // `sourceResolver.test.ts` ("leaves no ground between the region's z15 source
   // and the world's top tiles").
-  const claim = under ? regionClaim(region, archive, under.maxzoom) : undefined;
+  const claim = under
+    ? regionClaim(region, archive, under.maxzoom)
+    : (lines ?? undefined);
   const sourceOf = (
     id: string,
     tiles: string,
@@ -898,34 +911,42 @@ function routeTerrain(
         ...drawn.flatMap((s) =>
           Array.from({ length: z - archive.minzoom }, (_, i) => {
             const zz = archive.minzoom + i;
-            return tilesMeeting(zz, claim).map((rect) =>
-              sourceOf(
-                archive.id,
-                s.uri,
-                { min: zz, max: zz },
-                zz,
-                rect,
-                archive.credit,
-                { min: zz, max: zz + 1 },
-              ),
-            );
+            return tilesMeeting(zz, claim)
+              .filter(
+                // A saved clip only where it reaches, as past the routed zoom.
+                (rect) =>
+                  !s.bounds || boxesMeet(s.bounds, tileRectBounds(zz, rect)),
+              )
+              .map((rect) =>
+                sourceOf(
+                  archive.id,
+                  s.uri,
+                  { min: zz, max: zz },
+                  zz,
+                  rect,
+                  archive.credit,
+                  { min: zz, max: zz + 1 },
+                ),
+              );
           }).flat(),
         ),
         // A saved clip only where it reaches.
-        ...worldBands(
-          under!,
-          archive,
-          claim,
-          areas,
-          ctx.cdnBaseUrl,
-          sourceOf,
-        ).filter(
-          (s) =>
-            online ||
-            !worldClip?.bbox ||
-            (s.status === "ok" &&
-              boxesMeet(worldClip.bbox, s.tileJson!.bounds!)),
-        ),
+        ...(under
+          ? worldBands(
+              under,
+              archive,
+              claim,
+              areas,
+              ctx.cdnBaseUrl,
+              sourceOf,
+            ).filter(
+              (s) =>
+                online ||
+                !worldClip?.bbox ||
+                (s.status === "ok" &&
+                  boxesMeet(worldClip.bbox, s.tileJson!.bounds!)),
+            )
+          : []),
         ...drawn.map(({ uri: _, ...s }) => ({
           ...s,
           fallbackOnly: true as const,
@@ -1120,6 +1141,43 @@ function resolveStatewide(
 }
 
 /**
+ * The world's contour lines beside a region's: its statewide source cut to the
+ * tiles outside the region's claim (`contourClaim`), one source per rectangle,
+ * at its own zooms and drawn larger past them. Guard: `sourceResolver.test.ts`
+ * ("the world's contours beside a region's").
+ */
+function worldContours(
+  statewide: ResolvedTileSource[],
+  archive: TerrainArchive,
+  claim: readonly TileRange[],
+): ResolvedTileSource[] {
+  const z = archive.maxzoom;
+  return statewide.flatMap((s) => {
+    if (s.status !== "ok" || !s.url) return [];
+    return tilesOutside(z, claim)
+      .map((rect) => tileRectBounds(z, rect))
+      .filter((bounds) => !s.bounds || boxesMeet(s.bounds, bounds))
+      .map((bounds): ResolvedTileSource => {
+        const tileJson: TileJson = {
+          tiles: [s.url!],
+          minzoom: archive.minzoom,
+          maxzoom: z,
+          bounds,
+        };
+        return {
+          status: "ok",
+          key: `${archive.id}:beside:${hashKey(JSON.stringify(tileJson))}`,
+          sourceType: "vector",
+          tileJson,
+          layerMinZoom: archive.minzoom,
+          attribution: archive.credit,
+          origin: s.origin,
+        };
+      });
+  });
+}
+
+/**
  * Whether a saved file can shade the Terrain group's hillshade offline: a
  * region's height clip, and only one that holds the shallow zooms. A clip saved
  * before `demClipMinZoom` is z15 alone, and draws nothing where the map is
@@ -1158,7 +1216,7 @@ export function holdsHillshade(
  */
 export const holdsContours = (
   artifact: Pick<MapArtifact, "kind" | "logicalKey">,
-  regions: readonly Region[] = REGIONS,
+  regions: readonly Region[] = [...REGIONS, WORLD],
 ): boolean =>
   artifact.kind === "contours-region" &&
   regions.some((r) => r.terrain.contours?.id === artifact.logicalKey);
@@ -1320,23 +1378,28 @@ export function bboxOnScreen(
  * draws only the clips of the region the map shows").
  */
 function resolveTerrain(
-  { layer, region, viewport }: Extract<LogicalLayerRef, { kind: "terrain" }>,
+  {
+    layer,
+    region,
+    viewport,
+    beside,
+  }: Extract<LogicalLayerRef, { kind: "terrain" }>,
   ctx: ResolveContext,
 ): ResolvedTileSource[] {
   const archive = region && layerIn(region, layer);
   if (!region || !archive) return [];
-  // A hillshade or slope archive holds the world's heights past the region's
+  // A hillshade, slope or contours archive holds the world's heights past the region's
   // own data (`worldFillCredit`), whether it is drawn online or from a saved
   // clip, and whether or not the world declares a tier of its own for the
   // layer: a world that declares heights only has no source to carry its
   // credit. Guard: `sourceResolver.test.ts` ("credits the world's heights on
   // the region's hillshade and slope, online and offline").
   const filledBy =
-    layer === "hillshade" || layer === "slope"
+    layer === "hillshade" || layer === "slope" || layer === "contours"
       ? worldFillCredit(
           region,
           ctx.world ?? WORLD,
-          layer === "slope" ? "slope" : "heights",
+          layer === "hillshade" ? "heights" : layer,
         )
       : null;
   const credited = filledBy
@@ -1353,22 +1416,40 @@ function resolveTerrain(
     hillshade: (a: MapArtifact) => holdsHillshade(a, [region]),
   };
   switch (layer) {
-    case "contours":
+    case "contours": {
+      if (beside) {
+        const claim = contourClaim(beside, region);
+        return claim
+          ? worldContours(
+              resolveStatewide(
+                archive,
+                "vector",
+                "contours-region",
+                ctx,
+                undefined,
+                shown.contours,
+              ),
+              archive as TerrainArchive,
+              claim,
+            )
+          : [];
+      }
       return routeTerrain(
         resolveStatewide(
-          archive,
+          credited,
           "vector",
           "contours-region",
           ctx,
           undefined,
           shown.contours,
         ),
-        archive,
+        credited,
         "contours",
         ctx,
         undefined,
         region,
       );
+    }
     case "land":
       return resolveStatewide(
         archive,
