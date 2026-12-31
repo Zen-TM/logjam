@@ -2826,6 +2826,27 @@ describe("the world's contours beside a region's", () => {
         }
   });
 
+  // Mutation: resolve the region's contours from `archive` instead of
+  // `credited`, and a filled strip is drawn with no credit to the world.
+  it("credits the world's heights on filled contours, online and offline", () => {
+    const world = SIM_WORLD.terrain.heights!.credit;
+    const clip = artifact({
+      id: "lines",
+      kind: "contours-region",
+      logicalKey: SIM_UTAH.terrain.contours!.id,
+      sourceType: "vector",
+      bbox: [-113.2, 37.1, -112.7, 37.5],
+    });
+    for (const over of [
+      {},
+      { connectivity: "offline" as const, artifacts: [clip] },
+    ]) {
+      const own = sources({ region: SIM_UTAH }, over);
+      expect(own.length).toBeGreaterThan(0);
+      for (const s of own) expect(s.attribution).toContain(world);
+    }
+  });
+
   // Mutation: hand back the region's plain archive where the world declares no
   // contours too (drop the `!lines` from the early return).
   it("leaves a region's source as it is where the world has no lines", () => {

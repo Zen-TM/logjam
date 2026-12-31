@@ -119,6 +119,7 @@ describe("sheetTerrain", () => {
       vector: null,
       credit: null,
       worldCredit: null,
+      contoursFilled: false,
     });
   });
 

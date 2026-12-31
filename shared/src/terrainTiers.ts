@@ -269,7 +269,8 @@ export function claimMeets(
 /**
  * The claim that splits contour lines between `region` and `world`: a tile that
  * meets it is the region's, any other the world's (`claimMeets`), the rule the
- * hillshade goes by. Null where the two do not both declare contours, as in
+ * hillshade goes by, and the tiles `topo/margin_fill.py` writes the region's
+ * contour strip over (ADR 0055). Null where the two do not both declare contours, as in
  * prod: the region's archive then draws as it is. The two are read as separate
  * sources, not one, so each is styled by its own `contourSpec` (a region in
  * feet beside the metric world). Guard: `terrainTiers.test.ts`

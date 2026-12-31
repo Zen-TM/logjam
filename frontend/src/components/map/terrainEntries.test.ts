@@ -234,7 +234,7 @@ describe("the world tier under a region", () => {
   // alone; ask the heights' declaration for the slope's, and a slope not
   // refilled is credited a margin; leave it off the plain entry, and a map
   // that reads the archive whole (no router) does not credit it either.
-  it("credits the world's heights on the hillshade and the slope, whatever tiers the world declares", () => {
+  it("credits the world's heights on each layer declared filled, whatever tiers the world declares", () => {
     const heightsOnly: Region = {
       ...SIM_WORLD,
       terrain: { heights: SIM_WORLD.terrain.heights },
@@ -268,10 +268,9 @@ describe("the world tier under a region", () => {
     const entries = terrainEntries(SIM_NZ, [], heightsOnly);
     expect(entries.slope!.attribution).not.toContain(world);
     expect(entries.hillshade!.attribution).toContain(world);
-    // Contours are cut from the region's own data alone.
     expect(
       terrainEntries(SIM_NZ, [], heightsOnly).contours!.attribution,
-    ).not.toContain(world);
+    ).toContain(world);
     // Prod's world declares none, and NSW is not declared filled.
     expect(terrainEntries(NSW_REGION, [], WORLD).slope!.attribution).toBe(
       NSW_REGION.terrain.slope!.creditHtml,

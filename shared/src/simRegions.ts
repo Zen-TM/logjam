@@ -87,9 +87,9 @@ function placeholderTileBytes(minzoom: number, maxzoom: number): TileBytes {
  * `licence`: the real publisher's, because the archives are cut from published
  * elevation models (`licences.test.ts`, "tags each simulated archive by where
  * its ground comes from"). The credit text is a placeholder until they are built.
- * With `margin` the heights are declared filled with the world's heights past
- * the region's own data (`TerrainArchive.margin`); the slope is not, because the
- * world declares none.
+ * With `margin` the heights and contours are declared filled past the region's
+ * own data (`TerrainArchive.margin`); the slope is not, because the world
+ * declares none.
  */
 function simTerrain(
   id: string,
@@ -146,6 +146,7 @@ function simTerrain(
       minzoom: 11,
       maxzoom: 14,
       tileBytes: placeholderTileBytes(11, 14),
+      ...(margin && { margin: true as const }),
       ...credit(t`Contours`),
     },
   };

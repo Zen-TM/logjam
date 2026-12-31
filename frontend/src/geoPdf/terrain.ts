@@ -588,7 +588,7 @@ export function contourPlans(
  * every layer an area supplied as well as `drawn`. Where the world's heights
  * fill the region's archives past its own data, the world's credit
  * (`SheetTerrain.worldCredit`) follows for the hillshade and slope, the layers
- * shaded from them; contours are cut from the region's own data alone.
+ * shaded from them, and for the contours where they are declared filled.
  * Guard: terrain.test.ts ("credits each area's survey for the layers it
  * supplied, beside the region's own heights", "credits the world's heights
  * beside the region's for the layers shaded from them").
@@ -598,6 +598,7 @@ export function terrainCreditLines(
   areas: ReadonlyMap<SharpenedArea, ReadonlySet<TerrainLayerKey>>,
   credit: string | null,
   worldCredit: string | null = null,
+  contoursFilled = false,
 ): string[] {
   const every = new Set([
     ...drawn,
@@ -614,7 +615,12 @@ export function terrainCreditLines(
     credit && terrainCredit(every, credit),
     worldCredit &&
       terrainCredit(
-        [...every].filter((key) => key === "hillshade" || key === "slope"),
+        [...every].filter(
+          (key) =>
+            key === "hillshade" ||
+            key === "slope" ||
+            (contoursFilled && key === "contours"),
+        ),
         worldCredit,
       ),
     ...[...bySurvey].map(([survey, layers]) => terrainCredit(layers, survey)),

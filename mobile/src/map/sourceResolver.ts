@@ -1351,18 +1351,18 @@ function resolveTerrain(
 ): ResolvedTileSource[] {
   const archive = region && layerIn(region, layer);
   if (!region || !archive) return [];
-  // A hillshade or slope archive holds the world's heights past the region's
+  // A hillshade, slope or contours archive holds the world's heights past the region's
   // own data (`worldFillCredit`), whether it is drawn online or from a saved
   // clip, and whether or not the world declares a tier of its own for the
   // layer: a world that declares heights only has no source to carry its
   // credit. Guard: `sourceResolver.test.ts` ("credits the world's heights on
   // the region's hillshade and slope, online and offline").
   const filledBy =
-    layer === "hillshade" || layer === "slope"
+    layer === "hillshade" || layer === "slope" || layer === "contours"
       ? worldFillCredit(
           region,
           ctx.world ?? WORLD,
-          layer === "slope" ? "slope" : "heights",
+          layer === "hillshade" ? "heights" : layer,
         )
       : null;
   const credited = filledBy
@@ -1399,14 +1399,14 @@ function resolveTerrain(
       }
       return routeTerrain(
         resolveStatewide(
-          archive,
+          credited,
           "vector",
           "contours-region",
           ctx,
           undefined,
           shown.contours,
         ),
-        archive,
+        credited,
         "contours",
         ctx,
         undefined,

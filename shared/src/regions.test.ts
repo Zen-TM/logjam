@@ -1101,6 +1101,8 @@ describe("worldFillCredit", () => {
     });
     // The world has no slope, so no region's is filled.
     expect(worldFillCredit(SIM_NZ, SIM_WORLD, "slope")).toBeNull();
+    expect(worldFillCredit(SIM_NZ, SIM_WORLD, "contours")).not.toBeNull();
+    expect(worldFillCredit(NSW_REGION, SIM_WORLD, "contours")).toBeNull();
     expect(worldFillCredit(NSW_REGION, SIM_WORLD)).toBeNull();
     expect(worldFillCredit(SIM_WORLD, SIM_WORLD)).toBeNull();
     expect(worldFillCredit(null, SIM_WORLD)).toBeNull();
@@ -1120,17 +1122,17 @@ describe("worldFillCredit", () => {
 });
 
 describe("the fill state", () => {
-  // Mutations: drop `margin` from a simulated region's heights in
+  // Mutations: drop `margin` from a simulated region's heights or contours in
   // `simTerrain`, add it to a simulated region's slope, or declare heights in
   // prod's world (`EMPTY_WORLD`) and leave NSW's archive as it is: the clients
   // then read a claim of filled tiles that nobody wrote, or none of one that
   // was.
-  it("declares a region's heights and slope filled exactly where its world declares that layer", () => {
+  it("declares a region's archives filled exactly where its world declares that layer", () => {
     const [prod, simulated] = WORLDS_WITH_SIMULATED;
     let checked = 0;
     for (const region of REGIONS_WITH_SIMULATED) {
       const world = SIM_REGIONS.includes(region) ? simulated : prod;
-      for (const key of ["heights", "slope"] as const) {
+      for (const key of ["heights", "slope", "contours"] as const) {
         const filled = layerIn(world, key) !== null;
         const archive = layerIn(region, key);
         if (!archive) continue;
@@ -1142,7 +1144,7 @@ describe("the fill state", () => {
       }
     }
     // Floors: both worlds were met, and a region of each kind in them.
-    expect(checked).toBeGreaterThanOrEqual(6);
+    expect(checked).toBeGreaterThanOrEqual(9);
     expect(layerIn(prod, "heights")).toBeNull();
     expect(layerIn(simulated, "heights")).not.toBeNull();
   });

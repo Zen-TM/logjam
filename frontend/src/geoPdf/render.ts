@@ -921,6 +921,7 @@ async function renderInner(
           areas,
           sheet.credit,
           sheet.worldCredit,
+          sheet.contoursFilled,
         ),
         ...contourReads
           .filter((c) => c.plan.beside && c.reads.length > 0)
@@ -1318,6 +1319,7 @@ async function renderInner(
                 drawnAreas,
                 sheet.credit,
                 sheet.worldCredit,
+                sheet.contoursFilled,
               ),
               ...(worldLinesCredit ? [worldLinesCredit] : []),
             ],

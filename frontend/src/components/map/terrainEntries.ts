@@ -93,12 +93,13 @@ export function terrainEntries(
     if (!archive) return null;
     // The region's archive holds the world's heights past its own data
     // whether or not the world has a tier of its own for this layer, so the
-    // world's heights are credited beside the region's on the hillshade and the
-    // slope. Guard: `terrainEntries.test.ts` ("credits the world's heights on
-    // the hillshade and the slope, whatever tiers the world declares").
+    // world's heights are credited beside the region's on the hillshade, the
+    // slope and the contours. Guard: `terrainEntries.test.ts` ("credits the
+    // world's heights on each layer declared filled, whatever tiers the world
+    // declares").
     const fill =
-      key === "hillshade" || key === "slope"
-        ? worldFillCredit(region, world, key === "slope" ? "slope" : "heights")
+      key === "hillshade" || key === "slope" || key === "contours"
+        ? worldFillCredit(region, world, key === "hillshade" ? "heights" : key)
         : null;
     const credit = fill
       ? `${archive.creditHtml} ${fill.creditHtml}`

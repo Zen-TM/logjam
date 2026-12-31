@@ -70,11 +70,12 @@ export type TerrainArchive = {
   licence: LicenceId;
   tileBytes: TileBytes;
   /**
-   * True where the archive holds the world's heights past the region's own
-   * data, written there by `topo/margin_fill.py` (ADR 0055). Declared, not
-   * inferred from the world: `regions.test.ts` ("declares a region's heights
-   * and slope filled exactly where its world declares heights") fails when the
-   * world gains heights (or slope, for a slope archive) and this is not set, and `margin_fill.py` writes an
+   * True where the archive holds the world's heights (or, for contours, lines
+   * cut from them) past the region's own data, written there by
+   * `topo/margin_fill.py` (ADR 0055). Declared, not inferred from the world:
+   * `regions.test.ts` ("declares a region's archives filled exactly where its
+   * world declares that layer") fails when the world gains heights, slope or
+   * contours and the region's does not set this, and `margin_fill.py` writes an
    * archive only where it is.
    */
   margin?: true;
@@ -1177,7 +1178,7 @@ export function layerIn<K extends keyof RegionTerrain>(
  * The credit of the world's heights where a region's archives hold them: past
  * the region's own data its heights and slope archives (and the hillshade, which
  * is its heights) are the world's heights, written there by
- * `topo/margin_fill.py` (ADR 0055). Every reader that credits what a region's
+ * `topo/margin_fill.py`, and its contours there are cut from them (ADR 0055). Every reader that credits what a region's
  * archive shows adds this line to the region's, for the archive `layer` it
  * shows. Null where the world declares no heights (prod's, so nothing is
  * filled and nothing is added), where the region's archive is not declared
@@ -1187,7 +1188,7 @@ export function layerIn<K extends keyof RegionTerrain>(
 export function worldFillCredit(
   region: Region | null,
   world: Region = WORLD,
-  layer: "heights" | "slope" = "heights",
+  layer: "heights" | "slope" | "contours" = "heights",
 ): { credit: string; creditHtml: string } | null {
   const heights = layerIn(world, "heights");
   if (!region || !heights) return null;

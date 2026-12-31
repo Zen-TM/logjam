@@ -939,3 +939,15 @@ describe("contourPlans", () => {
     expect(world!.transform.tiles[0]!.z).toBe(12);
   });
 });
+
+describe("the world's credit on contours", () => {
+  // Mutation: drop `contoursFilled` from the filter in `terrainCreditLines`,
+  // and a print of filled lines credits the region alone.
+  it("names the world's heights where the contours are declared filled", () => {
+    const drawn = new Set<TerrainLayerKey>(["contours"]);
+    const lines = (filled: boolean) =>
+      terrainCreditLines(drawn, new Map(), "Elevation: ours", "World", filled);
+    expect(lines(true)).toEqual(["Contours: ours", "World"]);
+    expect(lines(false)).toEqual(["Contours: ours"]);
+  });
+});
