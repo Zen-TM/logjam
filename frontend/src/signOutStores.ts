@@ -15,6 +15,8 @@ export const CLEARED_ON_SIGN_OUT: readonly string[] = [
   // it would open on for the next user.
   "logjam.geoPdf.showOwnedPlaces",
   "logjam.geoPdf.showSharedPlaces",
+  // The place types hidden on the map: this account's types.
+  "logjam.hiddenPlaceTypes",
   // Session filters and search boxes: place names the user typed, and the
   // filters that hide the next user's places.
   "logjam.filters",

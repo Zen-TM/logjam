@@ -11,8 +11,7 @@ import {
 } from "../placePoints.js";
 import { plural, t } from "../i18n.js";
 
-/** Points show for every place on the map from this zoom; the open place's at
- *  any zoom. */
+/** Points show on the map from this zoom in, the open place's as any other's. */
 export const PLACE_POINTS_MIN_ZOOM = 14;
 /** The dot's radius: well under a pin's at that zoom (10). */
 export const PLACE_POINT_RADIUS = 4;

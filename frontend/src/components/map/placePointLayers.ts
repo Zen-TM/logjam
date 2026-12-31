@@ -1,6 +1,5 @@
-// A place's points on the map: a small dot and, where it fits, its name. Every
-// place shown has them from PLACE_POINTS_MIN_ZOOM; the open one at any zoom,
-// which is a second set of the same layers, filtered to it.
+// A place's points on the map: a small dot and, where it fits, its name, from
+// PLACE_POINTS_MIN_ZOOM.
 import {
   MAP_INK,
   MAP_LABEL_SIZE,
@@ -17,28 +16,20 @@ import {
   PLACE_MARK_LAYERS,
   PLACE_HIT_LAYERS,
   PLACE_HIT_RADIUS,
-  PLACE_POINT_DOT_LAYERS,
-  PLACE_POINT_HALO_LAYERS,
-  PLACE_POINT_HIT_LAYERS,
-  PLACE_POINT_LABEL_LAYERS,
+  PLACE_POINT_DOT_LAYER,
+  PLACE_POINT_HALO_LAYER,
+  PLACE_POINT_HIT_LAYER,
+  PLACE_POINT_LABEL_LAYER,
 } from "./layerOrder";
 
 export const PLACE_POINT_SOURCE = "place-points";
 
 export const PLACE_POINT_LAYERS = [
-  ...PLACE_POINT_HALO_LAYERS,
-  ...PLACE_POINT_DOT_LAYERS,
-  ...PLACE_POINT_HIT_LAYERS,
-  ...PLACE_POINT_LABEL_LAYERS,
+  PLACE_POINT_HALO_LAYER,
+  PLACE_POINT_DOT_LAYER,
+  PLACE_POINT_HIT_LAYER,
+  PLACE_POINT_LABEL_LAYER,
 ];
-/** The filter of each of a pair: every place but the open one, and it alone. */
-function filters(openId: string | null): maplibregl.ExpressionSpecification[] {
-  const id = openId ?? "";
-  return [
-    ["!=", ["get", "placeId"], id],
-    ["==", ["get", "placeId"], id],
-  ];
-}
 
 export function placePointFeatures(
   places: readonly {
@@ -83,87 +74,64 @@ export function addPlacePointDots(map: maplibregl.Map): void {
     type: "geojson",
     data: { type: "FeatureCollection", features: [] },
   });
-  filters(null).forEach((filter, i) => {
-    const zoom = i === 0 ? { minzoom: PLACE_POINTS_MIN_ZOOM } : {};
-    map.addLayer({
-      id: PLACE_POINT_HIT_LAYERS[i],
-      type: "circle",
-      source: PLACE_POINT_SOURCE,
-      ...zoom,
-      filter,
-      paint: { "circle-radius": PLACE_HIT_RADIUS, "circle-opacity": 0 },
-    });
-    // The pins' white halo, so a dot reads on satellite (shared/DESIGN.md §15).
-    map.addLayer({
-      id: PLACE_POINT_HALO_LAYERS[i],
-      type: "circle",
-      source: PLACE_POINT_SOURCE,
-      ...zoom,
-      filter,
-      paint: {
-        "circle-radius": pinHaloRadius(PLACE_POINT_RADIUS),
-        "circle-color": PIN_HALO_COLOR,
-        "circle-opacity": opacity,
-      },
-    });
-    map.addLayer({
-      id: PLACE_POINT_DOT_LAYERS[i],
-      type: "circle",
-      source: PLACE_POINT_SOURCE,
-      ...zoom,
-      filter,
-      paint: {
-        "circle-radius": PLACE_POINT_RADIUS,
-        "circle-color": ["get", "color"],
-        "circle-stroke-color": MAP_INK.casing,
-        "circle-stroke-width": PIN_CASING_WIDTH,
-        "circle-opacity": opacity,
-        "circle-stroke-opacity": opacity,
-      },
-    });
+  const from = {
+    source: PLACE_POINT_SOURCE,
+    minzoom: PLACE_POINTS_MIN_ZOOM,
+  };
+  map.addLayer({
+    ...from,
+    id: PLACE_POINT_HIT_LAYER,
+    type: "circle",
+    paint: { "circle-radius": PLACE_HIT_RADIUS, "circle-opacity": 0 },
+  });
+  // The pins' white halo, so a dot reads on satellite (shared/DESIGN.md §15).
+  map.addLayer({
+    ...from,
+    id: PLACE_POINT_HALO_LAYER,
+    type: "circle",
+    paint: {
+      "circle-radius": pinHaloRadius(PLACE_POINT_RADIUS),
+      "circle-color": PIN_HALO_COLOR,
+      "circle-opacity": opacity,
+    },
+  });
+  map.addLayer({
+    ...from,
+    id: PLACE_POINT_DOT_LAYER,
+    type: "circle",
+    paint: {
+      "circle-radius": PLACE_POINT_RADIUS,
+      "circle-color": ["get", "color"],
+      "circle-stroke-color": MAP_INK.casing,
+      "circle-stroke-width": PIN_CASING_WIDTH,
+      "circle-opacity": opacity,
+      "circle-stroke-opacity": opacity,
+    },
   });
 }
 
 /** The names, drawn only where they fit: call before the pins' own labels, which
  *  then take the room first. */
 export function addPlacePointLabels(map: maplibregl.Map): void {
-  filters(null).forEach((filter, i) => {
-    map.addLayer({
-      id: PLACE_POINT_LABEL_LAYERS[i],
-      type: "symbol",
-      source: PLACE_POINT_SOURCE,
-      ...(i === 0 ? { minzoom: PLACE_POINTS_MIN_ZOOM } : {}),
-      filter,
-      layout: {
-        "text-field": ["get", "name"],
-        "text-font": ["Noto Sans Medium"],
-        "text-size": MAP_LABEL_SIZE.point,
-        "text-offset": [0, 0.7],
-        "text-anchor": "top",
-      },
-      paint: {
-        "text-color": MAP_INK.label,
-        "text-halo-color": MAP_INK.casing,
-        "text-halo-width": 1.5,
-        "text-opacity": opacity,
-      },
-    });
+  map.addLayer({
+    id: PLACE_POINT_LABEL_LAYER,
+    type: "symbol",
+    source: PLACE_POINT_SOURCE,
+    minzoom: PLACE_POINTS_MIN_ZOOM,
+    layout: {
+      "text-field": ["get", "name"],
+      "text-font": ["Noto Sans Medium"],
+      "text-size": MAP_LABEL_SIZE.point,
+      "text-offset": [0, 0.7],
+      "text-anchor": "top",
+    },
+    paint: {
+      "text-color": MAP_INK.label,
+      "text-halo-color": MAP_INK.casing,
+      "text-halo-width": 1.5,
+      "text-opacity": opacity,
+    },
   });
-}
-
-/** Which place's points show at any zoom: the open one, or none. */
-export function setOpenPointsPlace(
-  map: maplibregl.Map,
-  openId: string | null,
-): void {
-  const pair = filters(openId);
-  for (const ids of [
-    PLACE_POINT_HALO_LAYERS,
-    PLACE_POINT_DOT_LAYERS,
-    PLACE_POINT_HIT_LAYERS,
-    PLACE_POINT_LABEL_LAYERS,
-  ])
-    ids.forEach((id, i) => map.setFilter(id, pair[i]));
 }
 
 type Hit = {
@@ -204,10 +172,10 @@ export function pressedPoint(
     ]);
     return Math.hypot(on.x - at[0], on.y - at[1]);
   };
-  const drawn = query(PLACE_POINT_DOT_LAYERS)[0];
+  const drawn = query([PLACE_POINT_DOT_LAYER])[0];
   const hit =
     drawn ??
-    [...query(PLACE_POINT_HIT_LAYERS), ...query(PLACE_HIT_LAYERS)].sort(
+    [...query([PLACE_POINT_HIT_LAYER]), ...query(PLACE_HIT_LAYERS)].sort(
       (a, b) => distance(a) - distance(b),
     )[0];
   const { placeId, pointId } = hit?.properties ?? {};

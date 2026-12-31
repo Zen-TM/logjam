@@ -73,6 +73,7 @@ import {
   haversineMeters,
   initialBearingDegrees,
   MAP_OVERLAY_REFINEMENTS,
+  wayOverlayOf,
   GAUGES,
   GAUGE_UNITS_DEFAULT,
   boxCentre,
@@ -305,7 +306,11 @@ import {
   gaugeFeedOf,
   FLY_TO_ZOOM,
 } from "@logjam/shared";
-import { shownBasemap, useDownBasemaps } from "./basemapReachability";
+import {
+  shownBasemap,
+  useDownBasemaps,
+  useReprobe,
+} from "./basemapReachability";
 import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
 import type { MirrorPlace, MirrorRoute } from "../sync/mirrorStore";
 import { onMirrorChanged } from "../sync/syncDb";
@@ -1104,10 +1109,12 @@ export function MapScreen({
   // The pick can outlive its ground: the map panned somewhere that does not
   // offer it.
   const basemapId = effectiveBasemap(pickedBasemapId, basemapView);
-  const { down: downBasemaps, probe: probeBasemaps } = useDownBasemaps(
-    connectivity === "online",
-    basemapView,
-  );
+  const {
+    down: downBasemaps,
+    probe: probeBasemaps,
+    reprobe: reprobeBasemaps,
+    downHere: basemapDownHere,
+  } = useDownBasemaps(connectivity === "online", basemapView);
   // Inside up-to-date NSW saves the saved file is drawn, whatever the signal
   // or the server, so nothing stands in for the pick there.
   const viewInSaves = useViewInSavedNsw(drawnArtifacts, viewportBbox);
@@ -2984,21 +2991,18 @@ export function MapScreen({
     ? (tripRoutesStatus?.unavailable ?? 0)
     : 0;
 
-  /**
-   * The two route toggles split by WHAT THE ROUTE BELONGS TO, not by how it
-   * was made.
-   *
-   * "Place routes" is every route carrying a `placeId`. "My routes"
-   * is what is attached to nothing. Splitting it the other way (drawn vs
-   * imported) put a place's own line under a switch labelled for loose
-   * routes, so turning place routes off still drew half of them.
-   */
   const standaloneRoutes = useMemo(
-    () => (routes.data ?? []).filter((route) => route.placeId == null),
+    () =>
+      (routes.data ?? []).filter(
+        (route) => wayOverlayOf("route", route.placeId) === "routes",
+      ),
     [routes.data],
   );
   const placeLinkedRoutes = useMemo(
-    () => (routes.data ?? []).filter((route) => route.placeId != null),
+    () =>
+      (routes.data ?? []).filter(
+        (route) => wayOverlayOf("route", route.placeId) === "placeRoutes",
+      ),
     [routes.data],
   );
   // One list for one layer: RoutesLayer draws whatever it is handed, and which
@@ -4083,6 +4087,7 @@ export function MapScreen({
     return () => subscription.remove();
   }, []);
   const sensorsActive = mapFocused && appActive;
+  useReprobe(sensorsActive && basemapDownHere, reprobeBasemaps);
 
   // Re-read on every return to the map: the permission can be granted from
   // Settings, the recording sheet or system settings.
@@ -5154,9 +5159,8 @@ export function MapScreen({
       ],
     },
     {
-      // ONE row for every line there is, as on Logjam Web. Logjam GPS refines it
-      // by what the line IS (`MAP_OVERLAY_REFINEMENTS.ways`): the lines this
-      // phone holds are the ones a hiker wants to hide one kind of.
+      // ONE row for every line there is, as on Logjam Web, refined by what the
+      // line IS (`MAP_OVERLAY_REFINEMENTS.ways`).
       key: "ways",
       icon: "route",
       hue: assetHue.route,
@@ -5805,11 +5809,7 @@ export function MapScreen({
           sharedFc={pinsShared}
           onPress={handlePlacePress}
         />
-        <PlacePointsLayer
-          points={placePoints}
-          openPlaceId={optionsPlaceId ?? planPlaceId}
-          onPress={handlePointPress}
-        />
+        <PlacePointsLayer points={placePoints} onPress={handlePointPress} />
 
         {/* The route being drawn — solid. */}
         {drawingRoute ? (
