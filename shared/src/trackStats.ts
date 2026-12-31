@@ -297,12 +297,71 @@ export type TrackSeriesPoint = {
  * much of the interval was PROVEN stationary, and this threshold is the
  * fallback for intervals with no such evidence.
  *
- * ponytail: 0.3 m/s (1.1 km/h) is a judgement, not a measurement — slower than
- * any party that is actually walking, faster than a drift-radius hop. It is
- * the knob to turn if moving time reads long (raise it) or short (lower it)
- * against a trip you remember.
+ * ponytail: 0.3 m/s (1.1 km/h) is a judgement, not a measurement — faster than
+ * a drift-radius hop. A party wading or scrambling IS slower than this, and
+ * lowering it for them books a resting phone's drift as travel, so slow going
+ * is told apart by its direction instead: see `steadySlowGoing`.
  */
 export const MOVING_SPEED_THRESHOLD_MPS = 0.3;
+
+/** The slowest pace `steadySlowGoing` can still call moving: 72 m an hour. */
+const SLOW_SPEED_THRESHOLD_MPS = 0.02;
+/** Points looked at each side of an interval to see whether it heads one way. */
+const SLOW_WINDOW_POINTS = 3;
+/** Least net distance over path length that counts as heading one way. */
+const SLOW_STRAIGHTNESS = 0.5;
+/** Shorter than this, a long interval among slow ones is a slow step, not a rest. */
+const SLOW_REST_MS = 90_000;
+
+/**
+ * Per interval of one segment (`[i]` is point i to i + 1): do the points around
+ * it keep heading one way, so that going slower than
+ * MOVING_SPEED_THRESHOLD_MPS is slow travel and not a resting phone's drift?
+ *
+ * Drift doubles back on itself, so its net distance is a small part of its
+ * path. The path is taken as at least MIN_POINT_DISTANCE_M a step, which every
+ * recorded step already is: an imported file has no movement gate, and a watch
+ * lying still can creep a few centimetres a second dead straight.
+ *
+ * A rest on a walk sits in a straight line too. It shows as one interval far
+ * longer than its neighbours, and is left to the ordinary rule.
+ *
+ * ponytail: the four constants were picked on three canyon days against a
+ * written log and a step counter. Zig-zags with legs under about 40 m still
+ * read mostly as stopped.
+ */
+function steadySlowGoing(segment: readonly TrackSeriesPoint[]): boolean[] {
+  const steps = segment.slice(1).map((point, i) => {
+    const from = segment[i]!;
+    return {
+      pathM: Math.max(
+        MIN_POINT_DISTANCE_M,
+        haversineMeters(from.lat, from.lon, point.lat, point.lon),
+      ),
+      ms: point.timestampMs! - from.timestampMs!,
+    };
+  });
+  return steps.map((step, i) => {
+    const first = Math.max(0, i - SLOW_WINDOW_POINTS);
+    const around = steps.slice(first, i + SLOW_WINDOW_POINTS + 1);
+    // Two or three points always look straight.
+    if (around.length <= SLOW_WINDOW_POINTS) return false;
+    const neighbourMs = around
+      .filter((other) => other !== step)
+      .map((other) => other.ms)
+      .sort((a, b) => a - b);
+    const typicalMs = neighbourMs[neighbourMs.length >> 1]!;
+    if (step.ms >= SLOW_REST_MS && step.ms > typicalMs * LONG_INTERVAL_FACTOR)
+      return false;
+    const from = segment[first]!;
+    const to = segment[first + around.length]!;
+    const pathM = around.reduce((sum, other) => sum + other.pathM, 0);
+    return (
+      haversineMeters(from.lat, from.lon, to.lat, to.lon) >=
+      pathM * SLOW_STRAIGHTNESS
+    );
+  });
+}
 
 /**
  * Time after `point` that the recorder can DEMONSTRATE was spent standing
@@ -312,7 +371,7 @@ export const MOVING_SPEED_THRESHOLD_MPS = 0.3;
  *
  * The evidence is `stationaryMs`: the recorder saw fixes keep arriving inside
  * `point`'s drift radius for that long. Staying inside a radius R for a span S
- * bounds the average speed at R/S, and only a bound BELOW the moving threshold
+ * bounds the average speed at R/S, and only a bound BELOW `thresholdMps`
  * proves a stop — which is what stops this from booking slow walking as rest.
  * At the finest rate a 5 km/h walker covers 4.2 m in 3 s and is suppressed too,
  * but that suppression only spans one interval, and 5 m over 3 s bounds nothing
@@ -322,12 +381,12 @@ export const MOVING_SPEED_THRESHOLD_MPS = 0.3;
 function demonstratedStoppedMs(
   point: TrackSeriesPoint,
   stepMs: number,
+  thresholdMps: number,
 ): number | null {
   const stationaryMs = point.stationaryMs;
   if (stationaryMs == null || stationaryMs <= 0) return null;
   const radiusM = Math.max(MIN_POINT_DISTANCE_M, point.accuracyM ?? 0);
-  if (radiusM / (stationaryMs / 1000) >= MOVING_SPEED_THRESHOLD_MPS)
-    return null;
+  if (radiusM / (stationaryMs / 1000) >= thresholdMps) return null;
   return Math.min(stationaryMs, stepMs);
 }
 
@@ -454,7 +513,7 @@ export function speedClockMs(profile: SpeedProfile, atMs: number): number {
  * honest speed. A caller must render the null as absent, never as zero.
  */
 export type TrackDetail = TrackStats & {
-  /** Time spent above MOVING_SPEED_THRESHOLD_MPS. */
+  /** Time spent travelling: at walking pace, or slowly but steadily one way. */
   movingMs: number | null;
   /** Recording time that was not moving time. */
   stoppedMs: number | null;
@@ -637,6 +696,7 @@ export function computeTrackDetail(
     // The part of each interval that was PROVEN standing still, so the chart
     // can draw the same answer the stats give rather than a near-zero average.
     const segmentStopped: number[] = [];
+    const slowGoing = timed ? steadySlowGoing(segment) : [];
     distanceAt[start] = distanceM;
     if (timed) {
       clock.push({ atMs: durationMs, timestampMs: segment[0]!.timestampMs! });
@@ -662,11 +722,19 @@ export function computeTrackDetail(
       const speedMps = stepM / (stepMs / 1000);
       // Proven-stationary time first, the interval's average speed only where
       // there is nothing to prove it with.
-      const demonstrated = demonstratedStoppedMs(segment[i - 1]!, stepMs);
+      const thresholdMps =
+        slowGoing[i - 1] && speedMps >= SLOW_SPEED_THRESHOLD_MPS
+          ? SLOW_SPEED_THRESHOLD_MPS
+          : MOVING_SPEED_THRESHOLD_MPS;
+      const demonstrated = demonstratedStoppedMs(
+        segment[i - 1]!,
+        stepMs,
+        thresholdMps,
+      );
       let stoppedStepMs = demonstrated ?? 0;
       if (demonstrated != null) {
         movingMs += stepMs - demonstrated;
-      } else if (speedMps >= MOVING_SPEED_THRESHOLD_MPS) {
+      } else if (speedMps >= thresholdMps) {
         movingMs += stepMs;
       } else {
         // Classified stopped by its average speed rather than by evidence.
