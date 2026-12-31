@@ -22,6 +22,7 @@ export * from "./placeGeo.js";
 export * from "./geocode.js";
 export * from "./mapSearch.js";
 export * from "./weather.js";
+export * from "./areaNames.js";
 export * from "./placeRegistry.js";
 export * from "./gauges.js";
 export * from "./gaugeFeeds.js";
