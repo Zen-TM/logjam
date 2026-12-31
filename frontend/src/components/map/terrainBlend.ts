@@ -90,22 +90,21 @@ export function blendHeights(
     if (nearest[i]! < 0 || squared(i, from) < squared(i, nearest[i]!))
       nearest[i] = from;
   };
-  if (pad > 0)
-    for (const step of [1, -1]) {
-      const start = step === 1 ? 0 : wide - 1;
-      for (let y = start; y >= 0 && y < wide; y += step) {
-        for (let x = start; x >= 0 && x < wide; x += step) {
-          const i = y * wide + x;
-          if (nearest[i] === i) continue;
-          take(i, x - step, y);
-          for (const dx of [-1, 0, 1]) take(i, x + dx, y - step);
-        }
-        for (let x = wide - 1 - start; x >= 0 && x < wide; x -= step) {
-          const i = y * wide + x;
-          if (nearest[i] !== i) take(i, x + step, y);
-        }
+  for (const step of [1, -1]) {
+    const start = step === 1 ? 0 : wide - 1;
+    for (let y = start; y >= 0 && y < wide; y += step) {
+      for (let x = start; x >= 0 && x < wide; x += step) {
+        const i = y * wide + x;
+        if (nearest[i] === i) continue;
+        take(i, x - step, y);
+        for (const dx of [-1, 0, 1]) take(i, x + dx, y - step);
+      }
+      for (let x = wide - 1 - start; x >= 0 && x < wide; x -= step) {
+        const i = y * wide + x;
+        if (nearest[i] !== i) take(i, x + step, y);
       }
     }
+  }
 
   const out = new Float32Array(SIZE * SIZE);
   for (let row = 0; row < SIZE; row++)
@@ -118,7 +117,8 @@ export function blendHeights(
         if (from >= 0) {
           if (!known(height)) height = own[from]!;
           else if (known(world[from]!)) {
-            const near = Math.max(0, 1 - Math.sqrt(squared(i, from)) / pad);
+            const near =
+              pad > 0 ? Math.max(0, 1 - Math.sqrt(squared(i, from)) / pad) : 0;
             height +=
               (own[from]! - world[from]!) * near * near * (3 - 2 * near);
           }
@@ -247,14 +247,18 @@ export async function blendTile(
   // The heights archive with the zooms it holds (`terrainSource.ts`).
   const heights = layerIn(region, "hillshade");
   if (!region || !heights) throw new AbsentTerrainTile();
-  // A sharpened area's tile, and one deeper than the region's, are the
-  // router's to answer.
+  const { signal } = abort;
+  // A sharpened area's tile, and one deeper than the public tiles go, are the
+  // router's. It can have holes as well: a survey at the coast or the border is
+  // filled from the region's heights, which stop there too.
   const areas = heldBy(region);
+  let routed: Tile | null = null;
   if (
+    z > BLEND_MAX_ZOOM ||
     terrainTileArchive(areas, "heights", z, x, y, heights.maxzoom) !==
-    "statewide"
-  )
-    return terrainTile(
+      "statewide"
+  ) {
+    const { data } = await terrainTile(
       {
         url: terrainTileTemplate(region, "hillshade", areas).replace(
           "{z}/{x}/{y}",
@@ -263,8 +267,14 @@ export async function blendTile(
       },
       abort,
     );
-
-  const { signal } = abort;
+    const bytes = data.slice().buffer;
+    routed = { bytes, metres: await decode(bytes) };
+    signal.throwIfAborted();
+    // Deeper than the public tiles, holes are left to the parent, which has
+    // them filled.
+    if (z > BLEND_MAX_ZOOM && !routed.metres.every(known))
+      throw new AbsentTerrainTile();
+  }
   const across = 2 ** z;
   const url = `${window.location.origin}/${heights.archivePath}`;
   const at = (dx: number, dy: number) =>
@@ -295,7 +305,7 @@ export async function blendTile(
   };
   const served = ({ bytes }: Tile) => ({ data: new Uint8Array(bytes.slice()) });
 
-  const own = await readOwn(0, 0);
+  const own = routed ?? (await readOwn(0, 0));
   signal.throwIfAborted();
   if (own?.metres.every(known)) return served(own);
 
@@ -310,6 +320,7 @@ export async function blendTile(
   );
   signal.throwIfAborted();
   const middle = await readWorld(0, 0);
+  signal.throwIfAborted();
   if (!middle && !own) throw new AbsentTerrainTile();
   // Nowhere near the region's data: the public tile as it is.
   if (middle && owns.every((tile) => !tile)) return served(middle);

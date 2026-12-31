@@ -114,6 +114,28 @@ describe("blendHeights", () => {
     );
     expect(Math.min(...out)).toBe(120);
   });
+
+  // Mutation: look for the nearest pixel only where there is a band, and a
+  // tile zoomed out too far for one keeps its holes when the public tile fails.
+  it("holds it with no band as well, and is the bare world where it can be", () => {
+    const own = grid(0, (x) => (x < 50 ? 120 : NONE));
+    expect(
+      Math.min(
+        ...blendHeights(
+          own,
+          grid(0, () => NONE),
+          0,
+        ),
+      ),
+    ).toBe(120);
+    expect(
+      blendHeights(
+        own,
+        grid(0, () => 100),
+        0,
+      )[50],
+    ).toBe(100);
+  });
 });
 
 describe("blendPixels", () => {
@@ -262,13 +284,12 @@ describe("blendTile", () => {
     expect(await ask()).toBe("100");
   });
 
-  // Mutation: read the region's archive whatever the areas, and 3D ignores a
-  // sharpened area.
-  it("leaves a sharpened area's tile to the router", async () => {
+  describe("in a sharpened area", () => {
     const area: SharpenedOverlay = {
       id: "a1",
       zmax: 16,
-      tiles15: [X, Y, X, Y],
+      // The z15 tile asked for, and the one the same address is under at z16.
+      tiles15: [X >> 1, Y >> 1, X, Y],
       coverage: [149.59, -33.3, 149.6, -33.29],
       contours: false,
       credit: "Elevation: a made-up survey.",
@@ -277,11 +298,29 @@ describe("blendTile", () => {
       slopeUrl: "https://bucket.test/s?sig",
       contoursUrl: null,
     };
-    setRoutedAreas([area]);
-    held.set(area.heightsUrl, new Map([[`${X}/${Y}`, "125"]]));
-    region({ [`${X}/${Y}`]: "120" });
-    expect(await ask(15, [area])).toBe("125");
-    expect(world).not.toHaveBeenCalled();
+    const survey = (tile: string) => {
+      setRoutedAreas([area]);
+      held.set(area.heightsUrl, new Map([[`${X}/${Y}`, tile]]));
+    };
+
+    // Mutation: read the region's archive whatever the areas, and 3D ignores a
+    // sharpened area.
+    it("hands a whole tile of the area's back as it is", async () => {
+      survey("125");
+      region({ [`${X}/${Y}`]: "120" });
+      expect(await ask(15, [area])).toBe("125");
+      expect(await ask(16, [area])).toBe("125");
+      expect(world).not.toHaveBeenCalled();
+    });
+
+    // Mutation: hand the area's tile back whatever it holds, and a survey at
+    // the coast or the border drops 32 km from z15 on.
+    it("fills a hole in the area's tile, and leaves a deeper one to its parent", async () => {
+      survey("hole");
+      region({});
+      expect(await ask(15, [area])).toBe(100);
+      await expect(ask(16, [area])).rejects.toSatisfy(isAbsentTerrainTile);
+    });
   });
 
   // Mutation: log the tile's address on a failure.
