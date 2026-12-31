@@ -19,10 +19,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const held = vi.hoisted(() => new Map<string, Set<number>>());
 const failing = vi.hoisted(() => new Map<string, Error>());
 vi.mock("pmtiles", () => ({
-  PMTiles: class {
+  FetchSource: class {
     url: string;
     constructor(url: string) {
       this.url = url;
+    }
+  },
+  PMTiles: class {
+    url: string;
+    constructor(source: { url: string }) {
+      this.url = source.url;
     }
     async getZxy(z: number) {
       const failure = failing.get(this.url);

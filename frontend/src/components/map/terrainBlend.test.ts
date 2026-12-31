@@ -10,10 +10,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const held = vi.hoisted(() => new Map<string, Map<string, string>>());
 const reads = vi.hoisted(() => [] as string[]);
 vi.mock("pmtiles", () => ({
-  PMTiles: class {
+  FetchSource: class {
     url: string;
     constructor(url: string) {
       this.url = url;
+    }
+  },
+  PMTiles: class {
+    url: string;
+    constructor(source: { url: string }) {
+      this.url = source.url;
     }
     async getZxy(_z: number, x: number, y: number, signal?: AbortSignal) {
       reads.push(signal ? "cancellable" : `${x}/${y}`);
@@ -228,8 +234,8 @@ describe("blendTile", () => {
     await expect(ask()).rejects.toSatisfy(isAbsentTerrainTile);
   });
 
-  // Mutations: hand the abort signal to the reads (Chrome then gives the next
-  // reader of the range a cut-off tile), or keep no cache.
+  // Mutations: hand the abort signal to the reads (one cancelled tile fails
+  // the others that wait on the same read), or keep no cache.
   it("reads a tile once for all that need it, whichever is cancelled", async () => {
     region({ [`${X}/${Y}`]: "hole", [`${X - 1}/${Y}`]: "120" });
     const cancelled = new AbortController();

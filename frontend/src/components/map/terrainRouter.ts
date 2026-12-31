@@ -31,6 +31,7 @@ import {
   WORLD,
 } from "@logjam/shared";
 import { PMTiles } from "pmtiles";
+import { WholeRangeSource } from "./wholeRangeSource";
 
 export const TERRAIN_PROTOCOL = "logjam-terrain";
 
@@ -97,7 +98,8 @@ export function isAbsentTerrainTile(error: unknown): boolean {
 const archives = new Map<string, PMTiles>();
 export function archiveAt(url: string): PMTiles {
   let archive = archives.get(url);
-  if (!archive) archives.set(url, (archive = new PMTiles(url)));
+  if (!archive)
+    archives.set(url, (archive = new PMTiles(new WholeRangeSource(url))));
   return archive;
 }
 

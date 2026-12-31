@@ -164,9 +164,7 @@ type Tile = { bytes: ArrayBuffer; metres: Float32Array };
  * its eight neighbours. At about 350 KB each, `CACHE_TILES` of them are some
  * 35 MB.
  *
- * A read takes no abort signal. Several map tiles wait on one read, and Chrome
- * answered a read of the same byte range as a cancelled one with the part that
- * had arrived, which does not decode.
+ * A read takes no abort signal: several map tiles wait on one read.
  */
 const cache = new Map<string, Promise<Tile | null>>();
 const CACHE_TILES = 100;
