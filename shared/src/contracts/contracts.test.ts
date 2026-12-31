@@ -72,6 +72,8 @@ import {
   MAP_OVERLAYS,
   MAP_OVERLAY_DEFAULTS,
   MAP_OVERLAY_REFINEMENTS,
+  wayOverlayOf,
+  WAY_OVERLAYS,
   MAP_TERRAIN,
   terrainHint,
   attributeDeleteConfirm,
@@ -154,6 +156,23 @@ import {
 const whyOneClient = (verb: object) =>
   (verb as { reason?: string; gap?: string }).reason ??
   (verb as { reason?: string; gap?: string }).gap;
+
+// Mutation: split routes by anything but whether they are on a place, or add a
+// Ways sub-switch without saying what goes under it.
+describe("which Ways switch draws a way", () => {
+  it("splits routes by their place and files by their kind", () => {
+    expect([
+      wayOverlayOf("route", null),
+      wayOverlayOf("route", "a-place"),
+      wayOverlayOf("import", "a-place"),
+      wayOverlayOf("track", null),
+    ]).toEqual(["routes", "placeRoutes", "importedWays", "tracks"]);
+    // "Trip routes" is Logjam GPS's alone.
+    expect([...WAY_OVERLAYS, "tripRoutes"].sort()).toEqual(
+      Object.keys(MAP_OVERLAY_REFINEMENTS.ways).sort(),
+    );
+  });
+});
 
 describe("every screen contract", () => {
   it("has an id of its own", () => {
@@ -1138,8 +1157,10 @@ describe("the map's overlays list", () => {
   });
 
   it("refines only rows that exist", () => {
-    for (const row of Object.keys(MAP_OVERLAY_REFINEMENTS))
+    for (const row of Object.keys(MAP_OVERLAY_REFINEMENTS)) {
+      expect(contractSectionKeys(MAP_OVERLAYS, "web")).toContain(row);
       expect(contractSectionKeys(MAP_OVERLAYS, "gps")).toContain(row);
+    }
   });
 });
 

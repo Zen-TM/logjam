@@ -11,9 +11,8 @@ import {
 } from "./placePointLayers";
 
 describe("the places' points on the map", () => {
-  // Mutation: drop the minzoom from every place's layers, or give the open
-  // place's one.
-  it("holds every place's points to one zoom and the open place's to none", () => {
+  // Mutation: drop a layer's minzoom.
+  it("holds every layer of the points to one zoom", () => {
     const added: maplibregl.LayerSpecification[] = [];
     const map = {
       addSource: () => {},
@@ -25,9 +24,7 @@ describe("the places' points on the map", () => {
       [...PLACE_POINT_LAYERS].sort(),
     );
     for (const layer of added)
-      expect(layer.minzoom).toBe(
-        layer.id.startsWith("open-") ? undefined : PLACE_POINTS_MIN_ZOOM,
-      );
+      expect(layer.minzoom).toBe(PLACE_POINTS_MIN_ZOOM);
   });
 
   // Mutation: take the point's id for the place's.
