@@ -64,10 +64,10 @@ export const BAND_MARKERS = {
   /** A raster basemap, or a vector stack's land fills. */
   land: "band-land",
   /**
-   * The pick's saved clips online: OVER its own remote source, whose coarse
-   * tiles MapLibre stretches over sharp saved ones while the finer load, and
-   * over the basemap that stands in while its server is down. Under the
-   * hillshade.
+   * The pick's saved clips, online and offline: OVER its remote source, whose
+   * coarse tiles MapLibre stretches over sharp saved ones while the finer
+   * load, and over the basemap that stands in while its server is down. Under
+   * the hillshade.
    */
   savedAbove: "band-saved-above",
   /** The hillshade. */
@@ -92,11 +92,11 @@ export function terrainBandMarker(anchor: string): string {
 }
 
 /**
- * `beforeId` of each raster basemap layer that is a saved clip drawn with a
- * remote source (`placement`, from the resolver), by layer id (`layerId` maps a
- * source key to it), offline as online: oldest to newest under `BAND_MARKERS.savedAbove`, or
- * under `BAND_MARKERS.savedBelow` past its own detail. Any other layer (the
- * remote) is absent: it takes the land band. Used by the map and both
+ * `beforeId` of each raster basemap layer that is a saved clip (`placement`,
+ * from the resolver), by layer id (`layerId` maps a source key to it), offline
+ * as online: oldest to newest under `BAND_MARKERS.savedAbove`, or under
+ * `BAND_MARKERS.savedBelow` past its own detail. Any other layer (the remote)
+ * is absent: it takes the land band. Used by the map and both
  * pickers. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
  */
 export function savedClipBeforeIds(

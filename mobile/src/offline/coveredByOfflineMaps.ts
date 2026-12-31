@@ -13,7 +13,7 @@ import {
 } from "@logjam/shared";
 
 import { boundsView } from "../map/basemapMeta";
-import { unsavedShade, withinTheWorld, type SavedBox } from "../map/savedEdges";
+import { unsavedShade, withinTheWorld } from "../map/savedEdges";
 import {
   AREA_CLIP_KIND,
   bboxOnScreen,
@@ -148,6 +148,37 @@ export function savedClipOver(
   return artifacts.find(covers)?.id ?? null;
 }
 
+/**
+ * Whether saves together hold all of `box`. The samples answer across the 180°
+ * line; the unsaved rectangles find the hole between saves that the samples
+ * miss. Both sides of that comparison in [-180, 180], whichever turn of the
+ * world the view is on.
+ */
+function whollyCovered(
+  box: Bbox,
+  saves: readonly Pick<MapArtifact, "bbox">[],
+): boolean {
+  const boxes = saves.flatMap(({ bbox }) => (bbox ? [bbox] : []));
+  const regions = boxes.map((bbox) => ({
+    kind: "basemap-region" as const,
+    bbox,
+  }));
+  if (!coveredByOfflineMaps(box, regions)) return false;
+  const rings = (
+    unsavedShade(boxes.flatMap((b) => withinTheWorld(b)))
+      .geometry as GeoJSON.MultiPolygon
+  ).coordinates;
+  return withinTheWorld(box).every(([w, s, e, n]) =>
+    rings.every(
+      ([ring]) =>
+        ring![0]![0]! >= e ||
+        ring![2]![0]! <= w ||
+        ring![0]![1]! >= n ||
+        ring![2]![1]! <= s,
+    ),
+  );
+}
+
 /** The terrain layers drawn from a save online. */
 export type SavedTerrainLayer = "contours" | "hillshade" | "slope";
 
@@ -191,11 +222,10 @@ export function savedTerrainOver(
     if (area.tier === 2 || (layer === "contours" && !area.contours))
       return false;
     // A save clips an area to its own frame, so the part in view is asked for.
-    const clips = ctx.artifacts.flatMap((a) =>
-      a.kind === AREA_CLIP_KIND[archive] &&
-      a.logicalKey === `${SHARPENED_SOURCE_PREFIX}${area.id}`
-        ? [{ kind: "basemap-region" as const, bbox: a.bbox }]
-        : [],
+    const clips = ctx.artifacts.filter(
+      (a) =>
+        a.kind === AREA_CLIP_KIND[archive] &&
+        a.logicalKey === `${SHARPENED_SOURCE_PREFIX}${area.id}`,
     );
     const [west, south, east, north] = area.coverage;
     return screens.some(([w, s, e, n]) => {
@@ -206,9 +236,7 @@ export function savedTerrainOver(
         Math.min(north, n),
       ];
       return (
-        seen[0] < seen[2] &&
-        seen[1] < seen[3] &&
-        !coveredByOfflineMaps(seen, clips)
+        seen[0] < seen[2] && seen[1] < seen[3] && !whollyCovered(seen, clips)
       );
     });
   });
@@ -252,24 +280,7 @@ export function viewInSavedNsw(
       a.logicalKey === NSW_STYLE.sourceId &&
       !outOfDateSave(a),
   );
-  const [west, south, east, north]: SavedBox = askedOf(view, wasSaved);
-  // The samples answer across the 180° line; the unsaved rectangles find the
-  // hole between saves that the samples miss. Both sides of that comparison in
-  // [-180, 180], whichever turn of the world the view is on.
-  if (!coveredByOfflineMaps([west, south, east, north], saves)) return false;
-  const rings = (
-    unsavedShade(saves.flatMap((a) => (a.bbox ? withinTheWorld(a.bbox) : [])))
-      .geometry as GeoJSON.MultiPolygon
-  ).coordinates;
-  return withinTheWorld([west, south, east, north]).every(([w, s, e, n]) =>
-    rings.every(
-      ([ring]) =>
-        ring![0]![0]! >= e ||
-        ring![2]![0]! <= w ||
-        ring![0]![1]! >= n ||
-        ring![2]![1]! <= s,
-    ),
-  );
+  return whollyCovered(askedOf(view, wasSaved), saves);
 }
 
 /** Whether an out-of-date NSW save shows in the view: one on screen, where the

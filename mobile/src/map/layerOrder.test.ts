@@ -458,7 +458,7 @@ describe("saved clips and the remote basemap", () => {
   });
 
   // Mutation: send a below clip to `savedAbove` (or the reverse), include the
-  // remote or an offline clip (no placement), or leave an older clip out of the
+  // remote (no placement), or leave an older clip out of the
   // chain, and a clip sits on the wrong side of the remote.
   it("gives a below clip savedBelow, an above clip savedAbove, and the rest the land band", () => {
     const raster = (key: string, placement?: "below" | "above") => ({

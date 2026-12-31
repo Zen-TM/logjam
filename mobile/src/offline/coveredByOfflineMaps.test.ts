@@ -466,6 +466,20 @@ describe("savedTerrainOver", () => {
     );
   });
 
+  // Mutation: ask only the five sample points, and a strip between two clips
+  // of the area that misses them is hidden.
+  it("stays online where a gap between an area's clips misses the samples", () => {
+    const clip = (id: string, west: number, east: number) => ({
+      ...slope,
+      id,
+      logicalKey: "lidar-mine",
+      bbox: [west, -33.56, east, -33.49] as [number, number, number, number],
+    });
+    const west = clip("w", 150.44, 150.465);
+    expect(over([slope, west, clip("e", 150.47, 150.51)], [area])).toBeNull();
+    expect(over([slope, west, clip("e", 150.465, 150.51)], [area])).toBe("s");
+  });
+
   // Mutation: ask an area with no contours for its contour clip (the contours
   // never come from the save near it), or swap a layer's row of TERRAIN_SAVES.
   it("asks each layer for its own clips", () => {
