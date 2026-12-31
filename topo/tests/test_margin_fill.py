@@ -54,7 +54,7 @@ def plane(u9, v9, kx=0.25, ky=0.5, base=1000.0):
 
 def ramp(z, x, y):
     """Tile (z, x, y) of the one plane at every zoom (a pixel at zoom z + 1 is
-    half a pixel at zoom z, centre to centre), so the bilinear read of a
+    half a pixel at zoom z, centre to centre), so a smooth read of a
     coarser tile of it is exactly the finer tile."""
     s = 2.0 ** (z - 9)
     gx = x * T + np.arange(T)[None, :]
@@ -222,15 +222,39 @@ class TestWorldWindow(unittest.TestCase):
 
     # Mutations: take the pixel centres without the half pixel (drop the
     # `+ 0.5 ... - 0.5` in `axis`), or the nearest pixel in place of a weighted
-    # four (set `frac` to 0): the plane is no longer reproduced at the zooms
+    # sixteen (set `frac` to 0): the plane is no longer reproduced at the zooms
     # below the world's deepest.
-    def test_a_deeper_zoom_is_the_worlds_tile_read_bilinearly(self):
+    def test_a_deeper_zoom_is_the_worlds_tiles_read_smoothly(self):
         get, asked = self.world()
         for z, x, y in ((10, 1000, 620), (12, 4003, 2481), (14, 16012, 9926)):
             window = fill.world_window(get, 9, z, x, y)
             np.testing.assert_allclose(window, ramp(z, x, y), atol=2e-2)
         # Only the world's own zoom was asked for.
         self.assertEqual({a[0] for a in asked}, {9})
+
+    # Mutation: read with the straight-line weights alone (`(0, 1)`), and the
+    # slope steps at every world pixel: the shading draws a grid.
+    def test_the_slope_has_no_step_at_the_worlds_pixels(self):
+        bumps = np.sin(np.arange(T) * 1.1)[None, :] * 20 + np.zeros((T, 1))
+
+        def get(z, x, y):
+            return bumps.astype(np.float32)
+
+        window = fill.world_window(get, 9, 11, 2001, 1241)
+        bend = np.abs(np.diff(window[100, 8:-8].astype(np.float64), 2)).max()
+        # The straight lines bend by 5.6 m at a world pixel and nowhere else.
+        self.assertLess(bend, 2.0)
+
+    # Mutation: drop the bilinear read of what the spline leaves NaN, and a
+    # strip beside ground the world lacks has no height though the world has.
+    def test_beside_ground_the_world_lacks_it_is_still_filled(self):
+        get, _ = self.world(missing={(9, 501, 310)})
+        window = fill.world_window(get, 9, 10, 1001, 620)
+        # Half a pixel from the missing tile's edge has no second neighbour.
+        self.assertFalse(np.isnan(window[:, :-1]).any())
+        np.testing.assert_allclose(
+            window[:, :-1], ramp(10, 1001, 620)[:, :-1], atol=2e-2
+        )
 
     # Mutation: start the mosaic at 0 in place of NaN, and ground the world has
     # no tile for is read as sea level.
@@ -529,6 +553,15 @@ class TestTemplateWorld(unittest.TestCase):
             self.assertEqual(self.world.get(13, 7, 5), self.PNG)
         self.assertEqual(self.asked, ["https://world.test/13/7/5.png"] * 2)
         self.assertEqual(self.world.header()["max_zoom"], 13)
+
+    # Mutations: cut the claim at the detail zoom, and it is not the clients'
+    # any more; read the heights at the claim's, and the margin is coarser than
+    # the tiles a map draws beside it.
+    def test_the_zooms_are_the_ones_the_world_declares(self):
+        with mock.patch.dict(os.environ, {"SIM_REGIONS": "1"}):
+            shade = regions.world()["terrain"]["hillshade"]
+        self.assertEqual(self.world.header()["max_zoom"], shade["maxzoom"])
+        self.assertEqual(fill.detail_zoom(self.world), shade["onlineMaxzoom"])
 
     # Mutations: return None once the attempts are spent, and the archive has
     # a hole where the tile was; keep whatever answered, and an error page is

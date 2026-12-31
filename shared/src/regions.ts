@@ -70,6 +70,12 @@ export type TerrainArchive = {
   licence: LicenceId;
   tileBytes: TileBytes;
   /**
+   * The deepest zoom a map reads online, where the set has one past `maxzoom`,
+   * which stays what a save keeps and what a region's claim is cut at
+   * (`regionClaim`). Read it through `drawnMaxzoom`.
+   */
+  onlineMaxzoom?: number;
+  /**
    * True where the archive holds the world's heights (or, for contours, lines
    * cut from them) past the region's own data, written there by
    * `topo/margin_fill.py` (ADR 0055). Declared, not inferred from the world:
@@ -89,6 +95,13 @@ export type TileLayer = Omit<TerrainArchive, "archivePath"> & {
   archivePath: string | null;
   urlTemplate?: string | null;
 };
+
+/** The deepest zoom of `layer` a map draws online. */
+export function drawnMaxzoom(
+  layer: Pick<TileLayer, "maxzoom" | "onlineMaxzoom">,
+): number {
+  return Math.max(layer.maxzoom, layer.onlineMaxzoom ?? 0);
+}
 
 /** The height source the other archives are cut from; one of the region's `dem`. */
 export type HeightsArchive = DemSource & {

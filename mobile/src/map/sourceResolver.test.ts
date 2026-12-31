@@ -2197,7 +2197,7 @@ describe("puts the world tier round a region", () => {
     expect(alone[0]).toMatchObject({
       tiles: [template],
       minZoom: 0,
-      maxZoom: 13,
+      maxZoom: 14,
     });
     const round = ok(
       resolveMapSource(
@@ -2212,6 +2212,14 @@ describe("puts the world tier round a region", () => {
         `z${z}`,
       ).toEqual([template]);
     }
+    // Read to the zoom past the one a save keeps. Mutation: hand `worldBands`
+    // the tier as declared, and the world is z13 drawn larger beside z15.
+    const { x, y } = lonLatToTile(172.5, -40.5, 15);
+    expect(
+      round.flatMap((s) =>
+        drawsTile(s, 15, x, y) ? [s.tileJson!.maxzoom] : [],
+      ),
+    ).toEqual([14]);
   });
 
   // Mutation: in `holdsHillshade`, match the clip against the hillshade's own

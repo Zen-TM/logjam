@@ -5,12 +5,13 @@ import { describe, expect, it } from "vitest";
 import { TERRARIUM } from "./demSources.js";
 import { layerIn, WORLDS_WITH_SIMULATED } from "./regions.js";
 import { SIM_WORLD } from "./simRegions.js";
+import { drawnMaxzoom } from "./regions.js";
 import { TERRARIUM_TERRAIN, WORLD_CONTOURS } from "./terrarium.js";
 
 describe("the world tier's heights", () => {
   // Mutation: give the hillshade an `archivePath`, a slope, or a maxzoom of 15
   // in terrarium.ts, or point SIM_WORLD back at an archive.
-  it("are the public Terrarium tiles, hillshade to z13 and no slope", () => {
+  it("are the public Terrarium tiles, hillshade to z14 online, z13 saved, and no slope", () => {
     const { heights, hillshade } = TERRARIUM_TERRAIN;
     expect(SIM_WORLD.terrain).toMatchObject(TERRARIUM_TERRAIN);
     expect(SIM_WORLD.dem).toEqual([heights]);
@@ -21,6 +22,7 @@ describe("the world tier's heights", () => {
       expect(layer.urlTemplate).toBe(TERRARIUM.urlTemplate);
     }
     expect([hillshade.minzoom, hillshade.maxzoom]).toEqual([0, 13]);
+    expect(drawnMaxzoom(hillshade)).toBe(14);
     expect(layerIn(SIM_WORLD, "slope")).toBeNull();
   });
 

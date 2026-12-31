@@ -189,6 +189,16 @@ own ground first, so the seam is not read as a cliff.
   `TestMain.test_the_contours_follow_the_heights_they_are_cut_from`;
   `test_area_export.py` `TestMarginCredit` holds the credit. Everything else
   above stands.
+- **Update 2027-01-01: past the world's deepest zoom a margin height is read
+  through a cubic B-spline, from z14 for Terrarium, not bilinearly from z13.**
+  Shading is the heights' slope, and heights joined by straight lines have a
+  slope that steps at every world pixel, so the margin drew as a grid beside the
+  smooth world tile. z14 is the zoom a map draws beside it
+  ([0051](0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md)).
+  Within a pixel of ground the world lacks it is still bilinear, and the claim is
+  still cut at z13. Guards, in `topo/tests/test_margin_fill.py`:
+  `TestWorldWindow` (`test_the_slope_has_no_step_at_the_worlds_pixels`) and
+  `TestTemplateWorld` (`test_the_zooms_are_the_ones_the_world_declares`).
 
 ## Consequences
 
@@ -266,6 +276,8 @@ own ground first, so the seam is not read as a cliff.
   so the shading should match there; it was not measured (a faint seam was seen
   on a Galaxy S9 at the same edge). Accepted: the step sits where the resolution
   changes, outside the border. The fixes considered are under Alternatives.
+  Since 2027-01-01 the world is drawn to z14, where the public tiles exist, so
+  the step beside z15 is that of one zoom, not two.
 
 ## Alternatives considered
 
