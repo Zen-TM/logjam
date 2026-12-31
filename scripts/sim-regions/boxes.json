@@ -18,7 +18,7 @@
         "path": "master/dem/simnz-slope.pmtiles",
         "fixtureZooms": [16, 17]
       },
-      "margin": { "from": "master/dem/simworld-heights.pmtiles" },
+      "margin": { "world": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png" },
       "contours": {
         "path": "master/contours/simnz-10m.pmtiles",
         "fixtureZooms": [13, 14]
@@ -50,7 +50,7 @@
         "path": "master/dem/simutah-slope.pmtiles",
         "fixtureZooms": [14, 15]
       },
-      "margin": { "from": "master/dem/simworld-heights.pmtiles" },
+      "margin": { "world": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png" },
       "contours": {
         "path": "master/contours/simutah-40ft.pmtiles",
         "fixtureZooms": [13, 14]
@@ -76,13 +76,9 @@
         [175.2, -37.6, 176.0, -36.6],
         [-113.5, 36.8, -112.5, 37.8]
       ],
-      "heights": {
-        "path": "master/dem/simworld-heights.pmtiles",
-        "name": "Simulated worldwide heights",
-        "zmax": 13,
-        "zmin": 8,
-        "credit": "Elevation: simulated data for the world, not a real survey. Heights are Mapterhorn's worldwide tiles, which are COPERNICUS GLO-30 (30 m; © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved) merged with finer surveys where they exist, here New Zealand LiDAR (© Toitū Te Whenua Land Information New Zealand, CC BY 4.0) and the U.S. Geological Survey 3D Elevation Program (public domain).",
-        "fixtureZooms": [12, 13]
+      "contours": {
+        "path": "master/contours/simworld-10m.pmtiles",
+        "fixtureZooms": [12, 12]
       },
       "vector": {
         "path": "master/basemap/protomaps-simworld.pmtiles",

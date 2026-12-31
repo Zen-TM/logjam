@@ -2,7 +2,7 @@
 
 The simulated regions in `shared/src/simRegions.ts` (a made-up New Zealand
 whose border is two separate rings, a made-up Utah, and the world tier: the
-heights and basemap drawn outside every region, as in
+heights, contours and basemap drawn outside every region, as in
 [ADR 0051](../../docs/decisions/0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md))
 draw real, published ground, so every place-aware path can be run end to end with
 no real second region. This folder builds that ground's archives: heights,
@@ -31,17 +31,21 @@ scripts/sim-regions/build.sh --fixtures               # also cut the committed c
 `contours`, `vector`, `places`, `lidar`. A step whose output exists is skipped,
 so a run that stopped carries on (an archive is written under a `.part` name
 and renamed when whole); `--force` redoes everything, fetches included. Never run it
-from CI: the heights come from Mapterhorn's download host, which states no
-terms for ranged reads, and the build is the only thing that should make them.
+from CI: the regions' heights come from Mapterhorn's download host, which states
+no terms for ranged reads, and the build is the only thing that should make them.
 
-A simulated region's heights are filled past its own data with the
-world's heights (`topo/margin_fill.py`, [ADR 0055](../../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)),
-so the world is built first whatever `--only` names, and the heights as built
-stay in `out/work/<id>-raw/`: the slope and the contours are cut from those, and
-the final path holds the filled ones. The world's heights file is only that
-fill's input: the clients read the public Terrarium tiles outside a region. A step whose final archive exists is
-skipped like any other, so rebuilding the world does not refill a region on its
-own: `--force` (which clears `out/work/` and rebuilds in order) after a new world. Keep `out/work/` until the build is done.
+A simulated region's heights and contours are filled past its own data with the
+world's (`topo/margin_fill.py`, [ADR 0055](../../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)),
+read from the public Terrarium tiles that the clients draw outside a region
+(`margin.world` in `boxes.json`). The archives as built stay in
+`out/work/<id>-raw/`: everything is cut from those, and the final paths hold the
+filled ones. Keep `out/work/` until the build is done.
+
+The world has no heights to build. Its contours are cut from the same tiles over
+its boxes (`topo/build_world_contours.py`, [the world
+contours](../../topo/README.md#building-the-world-contours)), in whole zoom-8
+blocks, so they reach past each box. A step whose final archive exists is skipped
+like any other; `--force` clears `out/work/` and rebuilds.
 
 `out/master/` has the layout the CDN serves (`master/dem/…`, `master/contours/…`,
 `master/basemap/…`); `out/places/` the OpenStreetMap files and the registries
@@ -49,7 +53,9 @@ built from them; `out/lidar/` the point cloud; `out/work/` scratch, safe to dele
 The archives are large and never committed.
 
 Hosts read, each by a plain client with nothing that names the project or its
-maintainer: `download.mapterhorn.com` (heights, by byte range),
+maintainer: `download.mapterhorn.com` (the regions' heights, by byte range),
+`s3.amazonaws.com/elevation-tiles-prod` (the world's heights, for the margins
+and the world's contours),
 `build.protomaps.com` (vector, `pmtiles extract`),
 `build-metadata.protomaps.dev` (the list of Protomaps builds, to find the
 latest unless `--protomaps-build` names one), `overpass-api.de` (places),
@@ -124,10 +130,11 @@ known to lie wholly inside its survey.
 |---|---|---|---|
 | New Zealand heights | LINZ 1 m DEM through Mapterhorn | CC BY 4.0 | © Toitū Te Whenua Land Information New Zealand |
 | Utah heights | USGS 3D Elevation Program 1 m DEMs through Mapterhorn | public domain, U.S. Government work | U.S. Geological Survey 3D Elevation Program |
-| Heights outside a survey, and the world patches | COPERNICUS GLO-30 through Mapterhorn | COPERNICUS full, free and open licence | © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved |
+| Heights outside a survey | COPERNICUS GLO-30 through Mapterhorn | COPERNICUS full, free and open licence | © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved |
+| The world's heights: margins and world contours | Terrain Tiles (Mapzen / Tilezen), AWS Open Data | each source's own | `TERRARIUM.credit` in `shared/src/demSources.ts` |
 | Vector basemap, places | OpenStreetMap, as the Protomaps daily build and as Overpass answers | ODbL | © OpenStreetMap contributors |
 | Point cloud | `USGS_LPC_UT_Zion_2015_12SUG225265.laz`, USGS 3DEP | public domain | U.S. Geological Survey 3D Elevation Program |
-| Slope, contours | derived from the heights above | as the heights | the archive's credit (the contours': its `description`) names the heights it derives from |
+| Slope, contours | derived from the heights above | as the heights | the archive's credit (a region's contours: its `description`; the world's: its `attribution`) names the heights it derives from |
 
 Everything is published data, none a user's, so the Privacy rule on committed
 examples holds for the fixtures below.
