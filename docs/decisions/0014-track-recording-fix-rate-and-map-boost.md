@@ -67,9 +67,10 @@ effects in [0010](0010-map-sensors-only-while-focused.md)).
 nothing (it is ANDed with the interval, so it only discarded fixes the GNSS
 engine had already been woken to produce) and it threw away the most
 informative fixes in the batch: a fix refused for being too close to the last
-one is the recorder WATCHING SOMEONE STAND STILL, and it is the only thing that
-separates a two-minute rest from two minutes of very slow walking once the gap
-between accepted points is long. Those refusals are now counted against the
+one is the recorder WATCHING SOMEONE STAND STILL, and it is the best evidence
+that separates a two-minute rest from two minutes of very slow walking once the
+gap between accepted points is long (updated 2027-01-01: `isSlowTravel` in the
+same file weighs it against whether the points around it keep heading one way). Those refusals are now counted against the
 point they were measured against (`track_point.suppressedCount` /
 `stationaryMs`) and spent by `demonstratedStoppedMs` in
 `shared/src/trackStats.ts`. The same movement gate still runs in
