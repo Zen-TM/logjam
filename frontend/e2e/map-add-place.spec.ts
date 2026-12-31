@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "./__fixtures__/test";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
 
 // Adding a place from the map's tools asks where first: the map is armed to

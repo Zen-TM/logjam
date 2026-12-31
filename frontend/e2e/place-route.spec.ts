@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./__fixtures__/test";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
 
 // A place's route is added from its own page, or from the same section in its

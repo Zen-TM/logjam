@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./__fixtures__/test";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
 import { loadedMap } from "./__fixtures__/mapPress";

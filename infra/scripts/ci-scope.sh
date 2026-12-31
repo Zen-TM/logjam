@@ -42,9 +42,9 @@ paths_for() {
   case "$1" in
     # The live-API suite, the topo status guard against its Postgres (it
     # imports topo's top-level modules), the Playwright smoke spec and the Expo
-    # push stub the job starts, and the simulated regions' boxes the master stub
-    # reads.
-    api_integration) echo '^(api/|shared/|frontend/|infra/scripts/expo-push-stub\.mjs$|scripts/sim-regions/boxes\.json$|topo/([^/]+\.py|requirements[^/]*\.txt|tests/(test_status_guard_db|_native_stub)\.py)$)' ;;
+    # push stub the job starts, the simulated regions' boxes the master stub
+    # reads, and the map cache vite.config.ts imports.
+    api_integration) echo '^(api/|shared/|frontend/|infra/scripts/expo-push-stub\.mjs$|scripts/(sim-regions/boxes\.json|master-cache\.(mjs|d\.mts))$|topo/([^/]+\.py|requirements[^/]*\.txt|tests/(test_status_guard_db|_native_stub)\.py)$)' ;;
     # legalLinks.test.ts checks the documents the consent screen links to, and
     # otaHotfix.test.ts reads the four OTA workflows. The emulator smoke check
     # (mobile-emulator.yml) and the action that builds its APK are part of the

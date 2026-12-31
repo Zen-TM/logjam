@@ -5,7 +5,7 @@ import {
   type Page,
   type Request,
   type TestInfo,
-} from "@playwright/test";
+} from "./__fixtures__/test";
 import { pseudo } from "@logjam/shared";
 import { stubMaster } from "./__fixtures__/stubMaster";
 import { isWrite } from "./__fixtures__/writes";
