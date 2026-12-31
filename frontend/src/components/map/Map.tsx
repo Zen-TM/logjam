@@ -3336,6 +3336,7 @@ function Map({
                     type: "hillshade",
                     source: srcId,
                     paint: {
+                      "hillshade-illumination-anchor": "map",
                       "hillshade-exaggeration": hillshadeExaggeration(
                         minzoom ?? 0,
                       ) as maplibregl.ExpressionSpecification,
