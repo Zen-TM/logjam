@@ -87,6 +87,9 @@ handler or a camera write, read
 - **A tap drops a cursor and opens what the map knows about the spot; a hold
   offers what can go there.** The hold sheet and the Settings → Map
   long-press preference are one vocabulary.
+- **A point picked beside your own location lands on it**, by any tap or hold,
+  within the arrow's own 22 dp reach (`snapToFix`). Dragging a point does not
+  snap. Guard: `src/map/snapWiring.test.ts`.
 - **Only a one-finger drag stops following you.**
 - **A figure from your position reads `fixQuality`** (`gpsSignal.ts`): the
   arrow, the navigation readout, speed, anything new. Stale, it greys and says

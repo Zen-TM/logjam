@@ -435,6 +435,7 @@ import {
   anchorIndexAtPress,
   pressIsOnFix,
   pressIsOnAnchor,
+  snapToFix,
 } from "./anchorHit";
 import { degreesPerDp } from "./scaleBarUtils";
 import { stopSourcePress } from "./sourcePress";
@@ -2491,18 +2492,31 @@ export function MapScreen({
     ],
   );
 
+  /** A picked point, on the user's own arrow when the press was beside it.
+   *  Refs, so a new fix does not rebuild every press handler. */
+  const snapToOwnFix = useCallback(
+    (press: [number, number]) =>
+      snapToFix(latestFix.current, press, degreesPerDp(zoomRef.current)),
+    [latestFix, zoomRef],
+  );
+
   /** One entry point for both point-collecting tools, so every tap surface
    *  (map, place pin, waypoint pin) only has to know "a tool wants this".
    *
    *  Snapping happens here rather than in each tool, so both behave the same.
-   *  The tapped point lands where the finger did, and a snap that finds a way
+   *  The tapped point lands where the finger did (or on the user's own arrow,
+   *  if that is what was tapped), and a snap that finds a way
    *  then moves it (and the previous vertex) onto that way, so a snap the user
    *  dislikes costs one Undo rather than a guess at what they meant. */
   const addToolPoint = useCallback(
     async (longitude: number, latitude: number) => {
       if (!activeDraft) return;
-      const tapped: [number, number] = [longitude, latitude];
+      const tapped = snapToOwnFix([longitude, latitude]);
       const previousPoint = activeDraft.anchors.at(-1) ?? null;
+      // A line or pin under the arrow takes the press before the anchor hit
+      // test, so a second tap there would stack a point on the first.
+      if (previousPoint?.[0] === tapped[0] && previousPoint[1] === tapped[1])
+        return;
 
       // The tapped point lands FIRST and always: reading the archive is a
       // network round trip on a cold tile, and making every tap wait on it
@@ -2512,7 +2526,7 @@ export function MapScreen({
       if (!previousPoint) return;
       await snapBetween(activeDraft, previousPoint, tapped);
     },
-    [activeDraft, snapBetween],
+    [activeDraft, snapBetween, snapToOwnFix],
   );
 
   /** Long-press near the drawn line adds a point there.
@@ -2538,10 +2552,10 @@ export function MapScreen({
       const near = nearestSegment(activeDraft.draft, [lon, lat]);
       if (!near) return false;
       if (near.distanceDegrees > perDp * LINE_GRAB_DP) return false;
-      activeDraft.insertAnchorAt(near.index, [lon, lat]);
+      activeDraft.insertAnchorAt(near.index, snapToOwnFix([lon, lat]));
       return true;
     },
-    [activeDraft, camera.zoom],
+    [activeDraft, camera.zoom, snapToOwnFix],
   );
 
   /** Which anchor of the armed draft a press landed on, if any. Shares the
@@ -4875,7 +4889,8 @@ export function MapScreen({
       // press-and-hold off the line does nothing while a tool is armed.
       if (collectingPoints) return;
       holdTick();
-      const point = { latitude: lat, longitude: lon };
+      const [longitude, latitude] = snapToOwnFix([lon, lat]);
+      const point = { latitude, longitude };
       switch (longPressAction) {
         case "waypoint":
           dropMarkerAt(point);
@@ -4905,6 +4920,7 @@ export function MapScreen({
       insertAnchorNear,
       longPressAction,
       navigateToPoint,
+      snapToOwnFix,
       startMeasureAt,
       startRouteDrawAt,
     ],

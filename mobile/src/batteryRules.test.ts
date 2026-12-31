@@ -384,6 +384,14 @@ describe("the map's sensors and timers", () => {
     ).toBe("mapFocused && appActive");
   });
 
+  // Mutation: in useOwnFix, drop `focused &&`, and the picker left open on
+  // another tab keeps the GPS on.
+  it("defines the picker's sensorsActive the same way", () => {
+    expect(readFileSync(join(SRC, "map", "useOwnFix.ts"), "utf8")).toContain(
+      "const sensorsActive = focused && appActive;",
+    );
+  });
+
   // Mutation: in MapScreen, drop `active={sensorsActive}` from `<WeatherBar>`
   // (or any chip), and Play ticks behind another tab.
   it("hands the readout chips and Weather's bar the same gate", () => {
@@ -494,6 +502,12 @@ const SENSORS: Declared[] = [
     count: 5,
     gated: { ident: "sensorsActive", count: 5 },
     why: "GPS marker, rotation-vector compass, its legacy fallback and the calibration probe: all under sensorsActive (ADR 0010)",
+  },
+  {
+    file: "map/useOwnFix.ts",
+    count: 1,
+    gated: { ident: "sensorsActive", count: 1 },
+    why: "the point picker's own-location dot: only while the picker is focused and in front (ADR 0010)",
   },
   {
     file: "tracks/trackRecorder.ts",
