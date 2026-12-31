@@ -146,8 +146,8 @@ function cut<K>(
  * (and, with a `claim`, the region's) into rectangles each read from one
  * archive. Every tile is in exactly one, and its archive is the one
  * `terrainTileArchive` picks for the tile and for every descendant it has.
- * With a `claim`, the ground it does not meet and no area holds is the world
- * tier's, left out here: `tilesOutside` cuts that.
+ * With a `claim`, the ground it does not meet and no area holds (for contours,
+ * held or not) is the world tier's, left out here: `tilesOutside` cuts that.
  */
 export function terrainRoutes<A extends RoutedTerrain>(
   areas: readonly A[],

@@ -352,8 +352,8 @@ describe("planRegionForBasemaps", () => {
     }
   });
 
-  // Mutations: cut a region's clips by its borders alone (drop `filled ||` in
-  // `saveClipsFor`), and a save just outside them has no clip of the ground the
+  // Mutations: cut a region's clips by its borders alone (set `filled` to false
+  // in `saveClipsFor`), and a save just outside them has no clip of the ground the
   // region's map draws from its own archive once it is in view; or leave the
   // heights' coverage test to veto a filled claim.
   it("cuts a region's filled archives wherever a box meets its claim", () => {

@@ -565,9 +565,9 @@ export interface MultiSourceRegionPlan {
  * the phone goes offline — which is the trip the download exists for. Costing
  * it into these totals (rather than adding it silently later) is what keeps
  * the size estimate, the tile cap and the free-space check honest. So are the
- * clips of the archives of each region the area touches, which every area
- * saves too: an area outside every region costs only its basemaps and the
- * worldwide DEM.
+ * clips of the archives of each region the area touches, or whose claim it
+ * meets (`saveClipsFor`), which every area saves too: an area outside all of
+ * them costs only its basemaps and the worldwide DEM.
  */
 export function planRegionForBasemaps(
   bbox: RegionBbox,
