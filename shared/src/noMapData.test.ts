@@ -68,8 +68,8 @@ describe("shadeOutside", () => {
     [w, n],
   ];
 
-  // Mutation: skip the merge of a band's spans, and ground both rings hold is
-  // washed.
+  // Mutation: set `cursor = north` whatever it was, and the ground of a ring
+  // above a smaller one inside it is washed.
   it("leaves out ground two overlapping rings share", () => {
     const shade = shadeOutside([box(10, 10, 20, 20), box(15, 12, 25, 30)]);
     for (const [lon, lat] of [
@@ -80,6 +80,8 @@ describe("shadeOutside", () => {
     ] as const)
       expect(pieces(shade, lon, lat)).toBe(0);
     expect(pieces(shade, 12, 25)).toBe(1);
+    const nested = shadeOutside([box(10, 10, 20, 20), box(12, 12, 14, 14)]);
+    expect(pieces(nested, 13, 17)).toBe(0);
   });
 
   // Mutation: raise SHADE_PIECE to 360, and the fill fails to render on a phone.
