@@ -104,6 +104,7 @@ const {
   readCachedPlan,
   readCachedPlanStamps,
   readPlansList,
+  readPlansOnPhone,
   registerPlansPoll,
   stopPlansForWipe,
 } = await import("./plansCache");
@@ -813,5 +814,90 @@ describe("plans that come to the phone unasked", () => {
     expect(files.downloadPlanFiles).toHaveBeenCalledTimes(1);
     await stopPlansForWipe();
     expect((await readCachedPlan("a"))?.downloadedAt).toBeNull();
+  });
+
+  // Mutation: read `downloadedAt` alone in readPlansOnPhone. The list says
+  // Downloaded while a file added since waits for Wi-Fi.
+  it("does not call a plan downloaded while a file of it waits", async () => {
+    await downloadedCopy();
+    files.missingPlanFiles.mockResolvedValue([]);
+    expect(await readPlansOnPhone()).toEqual(new Set(["a"]));
+    files.missingPlanFiles.mockImplementation(async (_id, all) => all);
+    expect(await readPlansOnPhone()).toEqual(new Set());
+  });
+
+  // Mutation: drop `began === epoch` beside `due` in bringPlansToPhone. The
+  // departing user's plan is fetched and kept after the wipe.
+  it("fetches nothing once a sign-out wipe came while it asked", async () => {
+    const asked = held<boolean>();
+    network.canRunNow.mockReturnValueOnce(asked.promise);
+    trip("a", day(3));
+    await pollPlans();
+    await stopPlansForWipe();
+    await wipeAllSyncData();
+    asked.land(true);
+    await settle();
+    expect(api.getPlan).not.toHaveBeenCalled();
+    expect(await readCachedPlan("a")).toBeNull();
+  });
+
+  // Mutation: drop the stopAutoRun loop from pollPlans, or its call from the
+  // 404 path or afterPlanWrite. Files of a plan the caller was removed from
+  // keep landing after its folder went.
+  it.each([
+    [
+      "the poll drops the plan",
+      async () => {
+        // The row is dropped only when older than the poll.
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        api.getPlans.mockResolvedValue({ plans: [] });
+        await pollPlans();
+      },
+    ],
+    [
+      "the plan answers 404",
+      async () => {
+        api.getPlan.mockRejectedValue(new ApiError(404, "/plans/a", "GET"));
+        await fetchPlan("a").catch(() => {});
+      },
+    ],
+    [
+      "the caller leaves",
+      async () => {
+        api.getPlans.mockResolvedValue({ plans: [] });
+        await afterPlanWrite("a", true);
+      },
+    ],
+  ])("stops when %s", async (_name, drop) => {
+    files.planFiles.mockReturnValue([
+      { id: "one", url: "u", filename: "1.jpg", sizeBytes: 1 },
+      { id: "two", url: "u", filename: "2.jpg", sizeBytes: 2 },
+    ]);
+    const landing = held<boolean>();
+    files.downloadPlanFiles.mockReturnValueOnce(landing.promise);
+    trip("a", day(3));
+    await poll();
+    expect(files.downloadPlanFiles).toHaveBeenCalledTimes(1);
+    await drop();
+    const signal = (files.downloadPlanFiles.mock.calls[0] as unknown[])[4];
+    expect((signal as AbortSignal).aborted).toBe(true);
+    landing.land(true);
+    await settle();
+    expect(files.downloadPlanFiles).toHaveBeenCalledTimes(1);
+  });
+
+  // Mutation: drop the askedFor check from startAutoRun. A poll or a push
+  // during a pressed Download starts a second writer of the same partial.
+  it("starts nothing beside a pressed Download", async () => {
+    const landing = held<boolean>();
+    files.downloadPlanFiles.mockReturnValueOnce(landing.promise);
+    trip("a", day(3));
+    const pressed = downloadPlan("a", () => {});
+    await vi.waitFor(() => expect(files.downloadPlanFiles).toHaveBeenCalled());
+    await fetchPlan("a");
+    await settle();
+    expect(files.downloadPlanFiles).toHaveBeenCalledTimes(1);
+    landing.land(true);
+    await pressed;
   });
 });

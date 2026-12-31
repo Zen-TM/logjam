@@ -102,6 +102,7 @@ import {
   pollPlans,
   readCachedPlan,
   readCachedPlanStamps,
+  readPlansOnPhone,
   readPlansList,
   type CachedPlanStamp,
 } from "./plansCache";
@@ -124,16 +125,19 @@ const BUCKET_LABEL: Record<TripPlanBucket, string> = {
 export function usePlansList(blocked: boolean) {
   const [plans, setPlans] = useState<TripPlanSummary[] | null>(null);
   const [stamps, setStamps] = useState<Map<string, CachedPlanStamp>>(new Map());
+  const [onPhone, setOnPhone] = useState<ReadonlySet<string>>(new Set());
   const [failure, setFailure] = useState<string | null>(null);
   const [settled, setSettled] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const reread = useCallback(async () => {
-    const [list, nextStamps] = await Promise.all([
+    const [list, nextStamps, nextOnPhone] = await Promise.all([
       readPlansList(),
       readCachedPlanStamps(),
+      readPlansOnPhone(),
     ]);
     setStamps(nextStamps);
+    setOnPhone(nextOnPhone);
     // An emptied cache (a wipe) takes the list off screen with it.
     setPlans(list ? list.plans : null);
     if (list) setFailure(null);
@@ -162,7 +166,7 @@ export function usePlansList(blocked: boolean) {
     return onMirrorChanged(() => void reread().catch(console.error));
   }, [blocked, poll, reread]);
 
-  return { plans, stamps, failure, settled, refreshing, poll };
+  return { plans, stamps, onPhone, failure, settled, refreshing, poll };
 }
 
 export function PlansScreen({
@@ -186,9 +190,8 @@ export function PlansScreen({
   const { accountState } = useAccountState();
   const block = capabilityScreenBlock("plans", accountState);
   const online = useConnectivity() === "online";
-  const { plans, stamps, failure, settled, refreshing, poll } = usePlansList(
-    block !== null,
-  );
+  const { plans, stamps, onPhone, failure, settled, refreshing, poll } =
+    usePlansList(block !== null);
   const shown = plansListView({ plans, failure, settled, online });
   const [bucket, setBucket] = useState<TripPlanBucket>("upcoming");
   const [newOpen, setNewOpen] = useState(false);
@@ -435,8 +438,15 @@ export function PlansScreen({
       const stamp = stamps.get(item.id);
       const filesMissing =
         item.status === "active" &&
-        !stamp?.downloadedAt &&
+        !onPhone.has(item.id) &&
         tripPlanStartsSoon(item, today);
+      const phoneMark = planChanged(item, stamp)
+        ? TRIP_PLAN_OFFLINE.changed
+        : onPhone.has(item.id)
+          ? TRIP_PLAN_OFFLINE.downloaded
+          : filesMissing
+            ? TRIP_PLAN_OFFLINE.filesMissing
+            : undefined;
       const pill = tripPlanRowPill(item);
       // Under the name with the other marks: beside it, at a large text size,
       // the pill left the title a sliver and broke it mid-word.
@@ -462,7 +472,7 @@ export function PlansScreen({
             item.unansweredForms > 0
               ? tripPlanFormsToAnswerLine(item.unansweredForms)
               : undefined,
-            planChanged(item, stamp) ? TRIP_PLAN_OFFLINE.changed : undefined,
+            phoneMark,
           ]
             .filter(Boolean)
             .join(", ")}
@@ -498,11 +508,7 @@ export function PlansScreen({
           // can't squeeze the name and dates.
           footer={
             item.status !== "invited" &&
-            (pill ||
-              planChanged(item, stamp) ||
-              stamp?.downloadedAt ||
-              filesMissing ||
-              item.unansweredForms > 0) ? (
+            (pill || phoneMark || item.unansweredForms > 0) ? (
               <View style={styles.pills}>
                 {pillMark}
                 {item.unansweredForms > 0 ? (
@@ -515,21 +521,21 @@ export function PlansScreen({
                     }
                   />
                 ) : null}
-                {planChanged(item, stamp) ? (
+                {phoneMark ? (
                   <StatusPill
-                    label={TRIP_PLAN_OFFLINE.changed}
-                    tone="warning"
-                  />
-                ) : stamp?.downloadedAt ? (
-                  <StatusPill
-                    label={TRIP_PLAN_OFFLINE.downloaded}
-                    tone="muted"
-                    icon="saveOffline"
-                  />
-                ) : filesMissing ? (
-                  <StatusPill
-                    label={TRIP_PLAN_OFFLINE.filesMissing}
-                    tone="outline"
+                    label={phoneMark}
+                    tone={
+                      phoneMark === TRIP_PLAN_OFFLINE.changed
+                        ? "warning"
+                        : phoneMark === TRIP_PLAN_OFFLINE.downloaded
+                          ? "muted"
+                          : "outline"
+                    }
+                    icon={
+                      phoneMark === TRIP_PLAN_OFFLINE.downloaded
+                        ? "saveOffline"
+                        : undefined
+                    }
                   />
                 ) : null}
               </View>
@@ -589,6 +595,7 @@ export function PlansScreen({
       selecting,
       setMenuFor,
       stamps,
+      onPhone,
       styles,
       theme.textMuted,
       today,

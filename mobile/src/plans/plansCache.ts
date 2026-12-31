@@ -122,6 +122,22 @@ export async function readCachedPlanStamps(): Promise<
   );
 }
 
+/** The plans whose every file is on this phone: what the list may call
+ *  Downloaded. `downloaded_at` alone can't say it, since a plan keeps that
+ *  stamp when it gains a file that waits for Wi-Fi. */
+export async function readPlansOnPhone(): Promise<Set<string>> {
+  const onPhone = new Set<string>();
+  for (const [id, { downloadedAt }] of await readCachedPlanStamps()) {
+    const cached = downloadedAt ? await readCachedPlan(id) : null;
+    if (
+      cached &&
+      (await missingPlanFiles(id, planFiles(cached.plan))).length === 0
+    )
+      onPhone.add(id);
+  }
+  return onPhone;
+}
+
 /** Opening a plan online always fetches it: the list's stamp only moves when
  *  the list is polled, so "the list says nothing moved" can be a copy the API
  *  has already left behind. (Only a plan being left or deleted skips it.)
@@ -218,8 +234,9 @@ export async function pollPlans(): Promise<PlansList> {
         );
     }
   });
-  // A dropped plan's files go with it.
+  // A dropped plan's files go with it, and none may land after.
   const stamps = await readCachedPlanStamps();
+  for (const id of autoRuns.keys()) if (!stamps.has(id)) stopAutoRun(id);
   await sweepPlanFolders(new Set(stamps.keys()));
   notifyMirrorChanged();
   if (began === epoch) void bringPlansToPhone(plans, stamps, began);
@@ -251,9 +268,13 @@ async function bringPlansToPhone(
     bringing.add(summary.id);
     try {
       const moved = !stamp || planChanged(summary, stamp);
-      // A fetch brings the files too (`fetchPlan`), with URLs that still load.
-      if (moved ? await canRunNow("sync") : await lacksFiles(summary.id, today))
-        await fetchPlan(summary.id);
+      const due = moved
+        ? await canRunNow("sync")
+        : await lacksFiles(summary.id, today);
+      // Asked again after the wait: a fetch begun after the sign-out wipe
+      // would keep the departing user's plan (ADR 0006, plansCache.test.ts).
+      // It brings the files too, with URLs that still load.
+      if (due && began === epoch) await fetchPlan(summary.id);
     } catch {
       // Offline wording is for the user who opens it; the old copy stays.
     } finally {
@@ -335,6 +356,7 @@ export async function fetchPlan(
     if (err instanceof ApiError && err.status === 404) {
       const db = await getSyncDb();
       await db.runAsync("DELETE FROM plans_cache WHERE plan_id = ?", planId);
+      stopAutoRun(planId);
       await deletePlanFolder(planId);
       notifyMirrorChanged();
     }
@@ -389,8 +411,14 @@ type AutoRun = {
   ended: Promise<void>;
 };
 const autoRuns = new Map<string, AutoRun>();
-/** Plans whose Download the user pressed: no unasked run starts beside it. */
+/** Plans whose Download the user pressed: no unasked run starts beside it.
+ *  Guard: plansCache.test.ts ("starts nothing beside a pressed Download"). */
 const askedFor = new Set<string>();
+
+/** The plan left this phone: its run writes nothing more. */
+function stopAutoRun(planId: string) {
+  autoRuns.get(planId)?.stop.abort();
+}
 
 function startAutoRun(planId: string, plan: TripPlanView, began: number) {
   if (autoRuns.has(planId) || askedFor.has(planId)) return;
@@ -421,7 +449,8 @@ async function autoDownload(
   began: number,
   run: AutoRun,
 ): Promise<void> {
-  const alive = () => began === epoch && !dropped.has(planId);
+  const alive = () =>
+    began === epoch && !dropped.has(planId) && !run.stop.signal.aborted;
   const missing = smallestFirst(
     await missingPlanFiles(planId, planFiles(plan)),
   );
@@ -429,7 +458,6 @@ async function autoDownload(
   let done = 0;
   let complete = true;
   for (const file of missing) {
-    if (!alive()) return;
     if (
       !run.asked &&
       (AppState.currentState === "background" ||
@@ -447,13 +475,13 @@ async function autoDownload(
         alive,
         run.stop.signal,
       );
-      if (!landed) return;
-      done += file.sizeBytes;
+      if (landed) done += file.sizeBytes;
+      else complete = false;
     } catch (err) {
       complete = false;
-      if (run.stop.signal.aborted) break;
-      console.error(err);
+      if (alive()) console.error(err);
     }
+    if (!alive()) return;
   }
   if (complete) await stampDownloaded(planId, alive);
   else if (done > 0) notifyMirrorChanged();
@@ -510,6 +538,7 @@ export async function afterPlanWrite(
 ): Promise<void> {
   if (gone) {
     dropped.add(planId);
+    stopAutoRun(planId);
     const db = await getSyncDb();
     await db.runAsync("DELETE FROM plans_cache WHERE plan_id = ?", planId);
     await deletePlanFolder(planId);

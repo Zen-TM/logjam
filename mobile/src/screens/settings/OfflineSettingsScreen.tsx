@@ -49,7 +49,7 @@ import {
 import { Hint, PreferenceRow } from "./settingsKit";
 import { spacing } from "../../theme";
 import { PLACE_REGISTRY_DOWNLOAD_ESTIMATE } from "../../offline/placeRegistry";
-import { t } from "@logjam/shared";
+import { t, TRIP_PLAN_AUTO_DOWNLOAD_DAYS } from "@logjam/shared";
 
 /**
  * `needs` names the auto-download switch a row is meaningless without: a data
@@ -79,7 +79,7 @@ const METERED_ROWS: {
   {
     job: "planFiles",
     title: t`Plan files and media`,
-    subtitle: t`For trips in the next 2 weeks. Up to 500 MB per video.`,
+    subtitle: t`For trips in the next ${TRIP_PLAN_AUTO_DOWNLOAD_DAYS} days and plans already downloaded. Up to 500 MB per video.`,
   },
   {
     job: "sync",
