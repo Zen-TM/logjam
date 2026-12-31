@@ -102,6 +102,7 @@ export * from "./planExtent.js";
 export * from "./routeValidation.js";
 export * from "./elevation.js";
 export * from "./demSources.js";
+export { TERRARIUM_TERRAIN } from "./terrarium.js";
 export * from "./contourRules.js";
 export * from "./overlayZoom.js";
 export * from "./dateNames.js";

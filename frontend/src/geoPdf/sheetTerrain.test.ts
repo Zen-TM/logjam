@@ -114,10 +114,12 @@ describe("sheetTerrain", () => {
       slope: null,
       contours: null,
       contourSpec: WORLD.contourSpec,
+      worldContours: null,
       land: null,
       vector: null,
       credit: null,
       worldCredit: null,
+      contoursFilled: false,
     });
   });
 
@@ -133,6 +135,14 @@ describe("sheetTerrain", () => {
     expect(sheetTerrain(KATOOMBA, ALL).worldCredit).toBeNull();
     // A sheet in no region is drawn from the world's own archive: no second line.
     expect(sheetTerrain(OCEAN, ALL, SIM_WORLD).worldCredit).toBeNull();
+  });
+
+  // Mutation: set `contoursFilled` to false in sheetTerrain, and a print of a
+  // region's filled contour lines credits the region alone.
+  it("says where the region's contours are filled", () => {
+    expect(sheetTerrain(NZ, ALL, SIM_WORLD).contoursFilled).toBe(true);
+    expect(sheetTerrain(NZ, ALL).contoursFilled).toBe(false);
+    expect(sheetTerrain(KATOOMBA, ALL, SIM_WORLD).contoursFilled).toBe(false);
   });
 
   // Mutation: drop the `world` argument from the `regionInView` call in

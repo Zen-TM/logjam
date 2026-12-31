@@ -36,6 +36,7 @@ import {
   regionBounds,
   type Region,
 } from "./regions.js";
+import { ARCHIVE_WORLD } from "./archiveWorld.testHelper.js";
 import { SIM_NZ, SIM_REGIONS, SIM_UTAH, SIM_WORLD } from "./simRegions.js";
 
 describe("lonLatToTile", () => {
@@ -326,7 +327,7 @@ describe("planRegionForBasemaps", () => {
   // Mutation: leave `world.terrain` out of the list `saveClipsFor` clips, and
   // a save outside every region has no worldwide heights at all.
   it("clips the world's heights with every save, after the regions' own", () => {
-    const heights = layerIn(SIM_WORLD, "heights")!;
+    const heights = layerIn(ARCHIVE_WORLD, "heights")!;
     for (const box of [TEN_KM, PERTH]) {
       const job = planRegionForBasemaps(
         box,
@@ -334,7 +335,7 @@ describe("planRegionForBasemaps", () => {
         15,
         maxZoomFor,
         [NSW_REGION],
-        SIM_WORLD,
+        ARCHIVE_WORLD,
       );
       const ids = job.clips
         .filter((c) => c.kind === "heights")
@@ -360,7 +361,7 @@ describe("planRegionForBasemaps", () => {
       15,
       maxZoomFor,
       [NSW_REGION],
-      SIM_WORLD,
+      ARCHIVE_WORLD,
     );
     expect(job.perSource.map((s) => s.basemapId)).toEqual(["six-topo"]);
     expect(job.totalTiles).toBe(job.perSource[0]!.plan.totalTiles);
@@ -373,18 +374,48 @@ describe("planRegionForBasemaps", () => {
     const flag = globalThis as { LOGJAM_SIM_REGIONS?: unknown };
     vi.resetModules();
     flag.LOGJAM_SIM_REGIONS = true;
+    vi.doMock("./simRegions.js", async () => ({
+      ...(await vi.importActual("./simRegions.js")),
+      SIM_WORLD: ARCHIVE_WORLD,
+    }));
     try {
       const on = await import("./mapRegionEstimate.js");
-      const world = worldwideSource(SIM_WORLD).id;
+      const world = worldwideSource(ARCHIVE_WORLD).id;
       expect(world).not.toBe(TERRARIUM.id);
       expect(on.DEM_SOURCE_ID).toBe(world);
       const job = on.planRegionForBasemaps(PERTH, [], 15, maxZoomFor);
       expect(job.perSource).toEqual([]);
       expect(job.clips.map((c) => c.archive.id)).toEqual([world]);
     } finally {
+      vi.doUnmock("./simRegions.js");
       delete flag.LOGJAM_SIM_REGIONS;
       vi.resetModules();
     }
+  });
+
+  // Mutation: keep the pyramid at z13 alone where the world shades a hillshade
+  // from the public tiles (`demZMin`), and an area saved outside a region has
+  // no hillshade offline when zoomed out; or keep the shallow zooms inside one
+  // region, whose own clips cover it.
+  it("saves the Terrarium tiles from the shallow zooms outside a region", () => {
+    const dem = (box: typeof PERTH, world?: Region) => {
+      const job = planRegionForBasemaps(
+        box,
+        [],
+        15,
+        maxZoomFor,
+        [NSW_REGION],
+        world,
+      );
+      expect(job.clips.map((c) => c.archive.id)).not.toContain(TERRARIUM.id);
+      const [pyramid, ...rest] = job.perSource;
+      expect(rest).toEqual([]);
+      return [pyramid!.basemapId, pyramid!.zMin, pyramid!.zMax];
+    };
+    expect(dem(PERTH, SIM_WORLD)).toEqual([TERRARIUM.id, 8, 13]);
+    expect(dem(TEN_KM, SIM_WORLD)).toEqual([TERRARIUM.id, 13, 13]);
+    // Prod's world shades nothing: a save is what it was.
+    expect(dem(PERTH)).toEqual([TERRARIUM.id, 13, 13]);
   });
 
   // Mutation: declare a heights archive on the empty world in regions.ts, and
@@ -506,11 +537,13 @@ describe("planRegionForBasemaps", () => {
       NSW_REGION,
       ...SIM_REGIONS,
       SIM_WORLD,
+      ARCHIVE_WORLD,
       WORLD,
     ])) {
       const { heights, slope, contours, land, fire, coverage } = region.terrain;
       const zooms = [
-        heights && [
+        // Heights with no archive are saved as a tile pyramid, not clipped.
+        heights?.archivePath && [
           demClipMinZoom(heights, [region]),
           heights.sampleZoom,
           heights,
@@ -528,7 +561,7 @@ describe("planRegionForBasemaps", () => {
       }
     }
     // Six of NSW, six of simulated New Zealand, five of simulated Utah (no
-    // coverage), the world's heights.
+    // coverage), an archived world's heights.
     expect(archives).toBeGreaterThanOrEqual(6 + 6 + 5 + 1);
   });
 
@@ -764,14 +797,14 @@ describe("planRegionForBasemaps", () => {
   // Mutation: search `regions` alone in `saveClipArchive`, and a saved world
   // clip is "an unknown map archive" the phone cannot update or label.
   it("finds the world's heights clip under its id, with the zooms it is cut at", () => {
-    const heights = layerIn(SIM_WORLD, "heights")!;
-    const clip = saveClipArchive(heights.id, [NSW_REGION], SIM_WORLD);
+    const heights = layerIn(ARCHIVE_WORLD, "heights")!;
+    const clip = saveClipArchive(heights.id, [NSW_REGION], ARCHIVE_WORLD);
     expect(clip && [clip.kind, clip.archive.archivePath, clip.zooms]).toEqual([
       "heights",
       "master/dem/simworld-heights.pmtiles",
       { minzoom: 8, maxzoom: 13 },
     ]);
-    expect(demClipMinZoom(heights, [NSW_REGION, SIM_WORLD])).toBe(8);
+    expect(demClipMinZoom(heights, [NSW_REGION, ARCHIVE_WORLD])).toBe(8);
     // Where the world declares nothing the id is nobody's.
     expect(saveClipArchive(heights.id, [NSW_REGION])).toBeNull();
   });

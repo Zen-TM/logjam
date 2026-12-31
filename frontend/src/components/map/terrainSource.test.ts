@@ -82,13 +82,22 @@ describe("worldwideTerrainSpec", () => {
   // the world declares, and a world hillshade and its 3D terrain draw from
   // different heights.
   it("is the world's archive, same-origin, where the world declares one", () => {
-    const heights = layerIn(SIM_WORLD, "heights")!;
-    expect(worldwideTerrainSpec("https://web.test", SIM_WORLD)).toEqual({
+    const archived = {
+      ...SIM_WORLD.terrain.heights!,
+      urlTemplate: null,
+      archivePath: "master/dem/world.pmtiles",
+    };
+    expect(
+      worldwideTerrainSpec("https://web.test", {
+        ...SIM_WORLD,
+        terrain: { heights: archived },
+      }),
+    ).toEqual({
       type: "raster-dem",
-      url: `pmtiles://https://web.test/${heights.archivePath}`,
+      url: "pmtiles://https://web.test/master/dem/world.pmtiles",
       tileSize: 256,
       encoding: "terrarium",
-      attribution: heights.creditHtml,
+      attribution: archived.creditHtml,
     });
   });
 });
@@ -231,12 +240,12 @@ describe("terrainSourceFor", () => {
     // no heights of the everywhere tier.
     it("falls back to the everywhere tier outside every region, when there is one", async () => {
       const map = fakeMap(0, 20);
+      // The world's heights are the public tiles, which the worldwide source
+      // already reads: nothing is added.
       expect(await ask(map, [], opens, SIM_WORLD)).toBe(
-        `${REGION_TERRAIN_SOURCE}world`,
+        WORLDWIDE_TERRAIN_SOURCE,
       );
-      expect(map.addSource.mock.calls[0]![1]).toMatchObject({
-        url: `pmtiles://https://web.test/${SIM_WORLD.terrain.heights!.archivePath}`,
-      });
+      expect(map.addSource).not.toHaveBeenCalled();
     });
 
     // Mutations: leave `under` out of the `shade` test in `terrainSourceFor`
@@ -307,15 +316,6 @@ describe("terrainSourceFor", () => {
       const spec = map.addSource.mock.calls[0]![1] as Record<string, unknown>;
       expect(JSON.stringify(spec.tiles)).not.toContain("logjam-terrain-3d");
       expect(spec.attribution).not.toContain(TERRARIUM.creditHtml);
-    });
-
-    // Mutation: drop the `region.id === world.id` test, and a map over no
-    // region reads the everywhere tier through the router.
-    it("reads the world's own heights plain where no region is in view", async () => {
-      const map = fakeMap(0, 20);
-      await ask(map, [], opens, SIM_WORLD);
-      const spec = map.addSource.mock.calls[0]![1] as Record<string, unknown>;
-      expect(spec.tiles).toBeUndefined();
     });
 
     // Mutation: hand the router every area (`areas` in place of `held`), and

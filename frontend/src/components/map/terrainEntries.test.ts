@@ -65,7 +65,10 @@ describe("terrainEntries", () => {
       "land",
       "slope",
     ]);
-    expect(Object.keys(terrainEntries(SIM_WORLD, []))).toEqual(["hillshade"]);
+    expect(Object.keys(terrainEntries(SIM_WORLD, []))).toEqual([
+      "contours",
+      "hillshade",
+    ]);
     expect(terrainEntries(null, [area])).toEqual({});
   });
 
@@ -231,7 +234,7 @@ describe("the world tier under a region", () => {
   // alone; ask the heights' declaration for the slope's, and a slope not
   // refilled is credited a margin; leave it off the plain entry, and a map
   // that reads the archive whole (no router) does not credit it either.
-  it("credits the world's heights on the hillshade and the slope, whatever tiers the world declares", () => {
+  it("credits the world's heights on each layer declared filled, whatever tiers the world declares", () => {
     const heightsOnly: Region = {
       ...SIM_WORLD,
       terrain: { heights: SIM_WORLD.terrain.heights },
@@ -243,26 +246,31 @@ describe("the world tier under a region", () => {
         expect(entry.attribution, key).toContain(
           SIM_NZ.terrain[key]!.creditHtml,
         );
-        expect(entry.attribution, key).toContain(world);
+        // The world has no slope, so no slope archive is filled.
+        if (key === "slope") expect(entry.attribution).not.toContain(world);
+        else expect(entry.attribution).toContain(world);
       }
     // The heights-only world routes neither layer: the plain entry carries it.
     expect(
       terrainEntries(SIM_NZ, [], heightsOnly).slope?.tiles,
     ).toBeUndefined();
-    const slopeUnfilled: Region = {
+    // As a world with a slope of its own would declare it.
+    const slopeFilled: Region = {
       ...SIM_NZ,
       terrain: {
         ...SIM_NZ.terrain,
-        slope: { ...SIM_NZ.terrain.slope!, margin: undefined },
+        slope: { ...SIM_NZ.terrain.slope!, margin: true },
       },
     };
-    const entries = terrainEntries(slopeUnfilled, [], heightsOnly);
+    expect(
+      terrainEntries(slopeFilled, [], heightsOnly).slope!.attribution,
+    ).toContain(world);
+    const entries = terrainEntries(SIM_NZ, [], heightsOnly);
     expect(entries.slope!.attribution).not.toContain(world);
     expect(entries.hillshade!.attribution).toContain(world);
-    // Contours are cut from the region's own data alone.
     expect(
       terrainEntries(SIM_NZ, [], heightsOnly).contours!.attribution,
-    ).not.toContain(world);
+    ).toContain(world);
     // Prod's world declares none, and NSW is not declared filled.
     expect(terrainEntries(NSW_REGION, [], WORLD).slope!.attribution).toBe(
       NSW_REGION.terrain.slope!.creditHtml,
@@ -278,7 +286,11 @@ describe("the world tier under a region", () => {
       ...SIM_WORLD,
       terrain: {
         ...SIM_WORLD.terrain,
-        slope: { ...worldShade, id: "simworld-slope" },
+        slope: {
+          ...worldShade,
+          id: "simworld-slope",
+          archivePath: "master/dem/simworld-slope.pmtiles",
+        },
       },
     };
     expect(terrainEntries(SIM_NZ, [], withSlope).slope?.tiles?.bounds).toEqual(
@@ -288,11 +300,18 @@ describe("the world tier under a region", () => {
 
   // Mutation: drop the `key === "hillshade" || key === "slope"` test, and a
   // region's contour lines are routed with the world's hillshade under them.
-  it("leaves the contours and the overlays with the region", () => {
-    const over = terrainEntries(SIM_NZ, [], SIM_WORLD);
+  it("leaves the overlays, and contours with no world lines, with the region", () => {
+    const over = terrainEntries(SIM_NZ, [], {
+      ...SIM_WORLD,
+      terrain: { ...SIM_WORLD.terrain, contours: undefined },
+    });
     const alone = terrainEntries(SIM_NZ, [], bare);
-    for (const key of ["contours", "land", "fire", "coverage"] as const)
+    for (const key of ["land", "fire", "coverage"] as const)
       expect(over[key]).toEqual(alone[key]);
+    // Credited for the filled strip, and otherwise the region's plain archive.
+    expect(over.contours?.pmtilesUrl).toBe(alone.contours?.pmtilesUrl);
+    expect(over.contours?.tiles).toBeUndefined();
+    expect(over.contours?.beside).toBeUndefined();
   });
 
   // Mutation: fall back to the region's own archive where the world has none
@@ -316,12 +335,15 @@ describe("the world tier under a region", () => {
     }
   });
 
-  // Mutation: drop the `region.id !== world.id` test, and the world's own
-  // hillshade is read through the router.
-  it("draws the world's own hillshade plain", () => {
-    expect(terrainEntries(SIM_WORLD, [], SIM_WORLD).hillshade?.tiles).toBe(
-      undefined,
-    );
+  // Mutation: drop `!archive.urlTemplate` from the `return plain` test, and a
+  // public tile that fails takes the world's whole hillshade off the map.
+  it("reads the world's own public tiles through the router", () => {
+    expect(terrainEntries(SIM_WORLD, [], SIM_WORLD).hillshade?.tiles).toEqual({
+      template: expect.stringMatching(/^logjam-terrain:\/\/world\/hillshade\//),
+      minzoom: 0,
+      maxzoom: 13,
+      bounds: WORLD_BOUNDS,
+    });
   });
 
   // Mutations: take the world's `minzoom` or its `maxzoom` out of the
@@ -353,5 +375,37 @@ describe("routedAttribution", () => {
     ]);
     expect(credit.split("credited.").length - 1).toBe(1);
     expect(credit).toContain("another survey.");
+  });
+});
+
+describe("the world's contours beside a region's", () => {
+  // Mutations: leave `beside` off the entry, take `contourSpec` from the region
+  // (feet on metric lines), or add it where the world declares no contours.
+  it("is an entry of its own, read by the world's spec, only where the world has lines", () => {
+    const { contours } = terrainEntries(SIM_UTAH, [], SIM_WORLD);
+    expect(contours?.tiles?.template).toMatch(/\/simutah\/contours\//);
+    const beside = contours!.beside!;
+    expect(beside.contourSpec).toEqual(SIM_WORLD.contourSpec);
+    expect(beside.contourSpec).not.toEqual(SIM_UTAH.contourSpec);
+    expect(beside.tiles).toMatchObject({
+      template: expect.stringMatching(/\/simutah\/worldcontours\//),
+      minzoom: 12,
+      maxzoom: 12,
+    });
+    expect(terrainKeyOf(beside.id)).toBe("contours");
+    expect(beside.id).not.toBe(contours!.id);
+
+    const prod = terrainEntries(NSW_REGION, [], WORLD).contours!;
+    expect(prod.beside).toBeUndefined();
+    expect(prod.tiles).toBeUndefined();
+    expect(prod.pmtilesUrl).toBe(
+      `${origin}/${NSW_REGION.terrain.contours.archivePath}`,
+    );
+    // Over no region, the world's own entry and nothing beside it.
+    const alone = terrainEntries(SIM_WORLD, [], SIM_WORLD).contours!;
+    expect(alone.beside).toBeUndefined();
+    expect(alone.pmtilesUrl).toBe(
+      `${origin}/${SIM_WORLD.terrain.contours!.archivePath}`,
+    );
   });
 });

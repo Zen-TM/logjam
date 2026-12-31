@@ -24,6 +24,7 @@ import {
   settledStop,
   tileUrlFrom,
 } from "./regionTilePlanning";
+import { ARCHIVE_WORLD } from "../../../shared/src/archiveWorld.testHelper";
 
 const BBOX = { west: 150.26, south: -33.745, east: 150.368, north: -33.655 };
 
@@ -219,13 +220,13 @@ describe("regionClipSpecs", () => {
   // build that declares a planet vector archive never saves one.
   it("gives an area outside every region the world's vector map, where it has one", () => {
     const sea = { west: 160, south: -30, east: 160.1, north: -29.9 };
-    const specs = specsFor(sea, [NSW_REGION, ...SIM_REGIONS], SIM_WORLD);
+    const specs = specsFor(sea, [NSW_REGION, ...SIM_REGIONS], ARCHIVE_WORLD);
     // The world's heights clip is cut here too, ahead of the vector map.
     expect(archives(specs)).toEqual([
       ["simworld-heights", "simworld-heights"],
       ["protomaps", undefined],
     ]);
-    expect(vectorPaths(specs)).toEqual([SIM_WORLD.vector!.archivePath]);
+    expect(vectorPaths(specs)).toEqual([ARCHIVE_WORLD.vector!.archivePath]);
   });
 
   // Mutation: queue one vector clip for the first region a box touches, and a
@@ -244,15 +245,25 @@ describe("regionClipSpecs", () => {
   // regions' own, and a save in the sea has no heights at all.
   it("gives every area the world's heights clip too, where the world declares an archive", () => {
     const sea = { west: 160, south: -30, east: 160.1, north: -29.9 };
-    expect(archives(specsFor(sea, [NSW_REGION], SIM_WORLD))).toEqual([
+    expect(archives(specsFor(sea, [NSW_REGION], ARCHIVE_WORLD))).toEqual([
       ["simworld-heights", "simworld-heights"],
       ["protomaps", undefined],
     ]);
     expect(
-      archives(specsFor(BBOX, [NSW_REGION], SIM_WORLD))
+      archives(specsFor(BBOX, [NSW_REGION], ARCHIVE_WORLD))
         .map(([id]) => id)
         .slice(0, 3),
     ).toEqual(["nsw-5m", "simworld-heights", "nsw-contours"]);
+  });
+
+  // Mutation: queue a clip for a world layer that has no archive, and a save
+  // fetches the public tiles twice, or asks the CDN for nothing it has.
+  it("queues no heights clip for a world that reads public tiles", () => {
+    const sea = { west: 160, south: -30, east: 160.1, north: -29.9 };
+    expect(archives(specsFor(sea, [NSW_REGION], SIM_WORLD))).toEqual([
+      ["simworld-contours", "simworld-contours"],
+      ["protomaps", undefined],
+    ]);
   });
 
   // Mutation: stop at the first region a box touches, and the second region's

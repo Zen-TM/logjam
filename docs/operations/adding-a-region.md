@@ -281,24 +281,24 @@ Ground outside every region is answered by `WORLD` (`EMPTY_WORLD` in
 `Region` with no border, and prod's declares nothing, so heights there are the
 public Terrarium tiles. It has two optional parts:
 
-- **`terrain.heights`** (and `hillshade`): an archive of Logjam's own for the
-  rest of the world. `worldwideSource` then reads it, with no `coverage`, in
-  place of Terrarium, and a save clips it. Declare it in `EMPTY_WORLD`, and list
-  the same source in `dem: [heights]`, as `SIM_WORLD` does: `dataSources` takes
-  the world's height licence from `dem`, and `regions.test.ts` ("cuts each
-  region's terrain from one of its own height sources") fails without it. The
-  public tiles drop out of `dataSources`, and the privacy policy's "Terrain and
-  elevation" paragraph, which names them, must change with it (section 9).
-  Guards: `demSources.test.ts` (the describe "the worldwide source") and
-  `licences.test.ts` ("lists the public worldwide height tiles only while the
-  world has no archive of its own").
-- **A margin in every region's heights and slope.** The world's heights fill each
-  region's heights and slope archives past the region's own data, out to whole
+- **`terrain.heights`** (and `hillshade`): what the ground outside every region
+  is read and shaded from. `TERRARIUM_TERRAIN` (`shared/src/terrarium.ts`) is
+  that declaration, and `SIM_WORLD` uses it: set `EMPTY_WORLD`'s `terrain` to it
+  and `dem` to `[TERRARIUM_TERRAIN.heights]`. Both are the public Terrarium
+  tiles, read straight from AWS, so there is no archive to build or host, and
+  there is no slope. The privacy policy's "Terrain and elevation" paragraph
+  must change in the same PR (section 9); `shared/src/terrarium.test.ts` fails
+  with the sentence it needs until it does. `dataSources` takes the world's
+  height licence from `dem`, and `regions.test.ts` ("cuts each region's terrain
+  from one of its own height sources") fails without it.
+- **A margin in every region's heights.** The world's heights fill each
+  region's heights archive (and its slope archive, only where the world declares
+  slope) past the region's own data, out to whole
   tiles of the world's deepest zoom along the region's borders, so the world tier
   meets the region with no blank between
   ([ADR 0055](../decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)).
-  When a world archive exists, declare it, set `margin: true` on each region's
-  `heights` and `slope` (`regions.test.ts` fails until you do), run
+  When the world declares heights, set `margin: true` on each region's
+  `heights` (`regions.test.ts` fails until you do), run
   `npm run topo-regions` in `shared/`, and fill every region with it as one change,
   NSW's included: the clients read each region's claim as the filled tiles the
   moment the world declares heights, so a region not yet filled and published

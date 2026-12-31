@@ -28,6 +28,7 @@ import {
   type Region,
   type TerrainLayerKey,
   type TerrainSwitchKey,
+  WORLD,
 } from "@logjam/shared";
 
 import {
@@ -142,6 +143,41 @@ export function useTerrainGroup({
       terrainRegion,
       ctx,
       contoursClip,
+      areasEpoch,
+    ],
+  );
+  // The world's lines round the region's, a list of their own for their own
+  // spec; drawn from their own saved clip where one holds the view.
+  const linesBeside = terrainRegion?.id === WORLD.id ? null : terrainRegion;
+  const worldClip = useTerrainFromSave(
+    "contours",
+    linesBeside && WORLD,
+    ctx,
+    viewportBbox,
+    savedFirst,
+  );
+  const worldContoursResolved = useMemo(
+    () =>
+      linesBeside && drawsNswContours(basemapId, terrainLayers.contours)
+        ? writeTileJsons(
+            resolveMapSource(
+              {
+                kind: "terrain",
+                layer: "contours",
+                region: WORLD,
+                beside: linesBeside,
+              },
+              savedTerrainCtx(ctx, "contours", worldClip),
+            ).filter((r) => r.status === "ok"),
+            areasEpoch,
+          )
+        : [],
+    [
+      basemapId,
+      terrainLayers.contours,
+      linesBeside,
+      ctx,
+      worldClip,
       areasEpoch,
     ],
   );
@@ -283,6 +319,7 @@ export function useTerrainGroup({
 
   return {
     contoursResolved,
+    worldContoursResolved,
     slopeResolved,
     landResolved,
     fireResolved,
@@ -300,16 +337,25 @@ export function useTerrainGroup({
   };
 }
 
+/** The contour sources, each with the spec its lines read by: the world's, then the region's over them. */
+const contourSources = (group: TerrainGroup) => [
+  ...group.worldContoursResolved.map((r) => ({
+    r,
+    spec: WORLD.contourSpec,
+  })),
+  ...group.contoursResolved.map((r) => ({ r, spec: group.contourSpec })),
+];
+
 /** Every layer id the group draws, by Terrain key, for `terrainBeforeIds`. */
 export function terrainGroupLayerIds(
   group: TerrainGroup,
 ): Omit<Record<TerrainLayerKey, string[]>, "weather"> {
   return {
-    contours: group.contoursResolved.flatMap((r) =>
+    contours: contourSources(group).flatMap(({ r, spec }) =>
       topoVectorLayerIds(
         `terrain-contours-${r.key}`,
         group.contoursStyle,
-        group.contourSpec,
+        spec,
       ),
     ),
     slope: group.slopeResolved.map((r) => `terrain-slope-${r.key}`),
@@ -454,14 +500,14 @@ export function TerrainGroupLayers({
 
       {/* The statewide contours: a topo area's contour layers, on the
           statewide archive (or the clips saved from it). */}
-      {group.contoursResolved.map((r) => (
+      {contourSources(group).map(({ r, spec }) => (
         <ResolvedSource key={r.key} resolved={r}>
           <TopoVectorOverlay
             idPrefix={`terrain-contours-${r.key}`}
             sourceID={sourceIdFor(r.key)}
             beforeIds={beforeIds}
             vectorStyle={group.contoursStyle}
-            spec={group.contourSpec}
+            spec={spec}
             minzoom={r.layerMinZoom ?? 0}
             maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
           />

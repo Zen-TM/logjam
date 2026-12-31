@@ -4,6 +4,10 @@ import {
   NSW_REGION,
   RASTER_TEMPLATE_DEFAULTS,
   SIM_NZ,
+  SIM_UTAH,
+  SIM_WORLD,
+  claimMeets,
+  contourClaim,
   type SharpenedArea,
   type TerrainLayerKey,
   type TileCoord,
@@ -17,6 +21,7 @@ import {
 } from "@logjam/shared";
 import {
   areasOnPage,
+  contourPlans,
   contourTilesBySource,
   decodeTerrarium,
   hillshadePixels,
@@ -896,5 +901,53 @@ describe("demBlockRows", () => {
     expect(
       demBlockRows(0, 100, { scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 3 }, 2),
     ).toEqual({ r0: 0, r1: 1 });
+  });
+});
+
+describe("contourPlans", () => {
+  const sheet = sheetTerrain(
+    { west: -113.1, south: 37.2, east: -112.8, north: 37.4 },
+    [SIM_UTAH],
+    SIM_WORLD,
+  );
+  const page = {
+    extent: { west: -113.1, south: 37.2, east: -112.8, north: 37.4 },
+    scale: 25_000,
+    centreLat: 37.3,
+    overlayZoom: 14,
+    width: 2000,
+    height: 2000,
+  };
+
+  // Mutations: leave the claim filter off either plan (a line prints twice), or
+  // hand the world's plan the region's spec (metric lines labelled in feet).
+  it("splits a sheet's tiles between the region and the world by the claim", () => {
+    const [world, own] = contourPlans(sheet, [], page);
+    expect([world!.beside, own!.beside]).toEqual([true, false]);
+    expect(world!.spec).toEqual(SIM_WORLD.contourSpec);
+    expect(own!.spec).toEqual(SIM_UTAH.contourSpec);
+    const claim = contourClaim(SIM_UTAH, SIM_WORLD)!;
+    for (const [plan, inside] of [
+      [world!, false],
+      [own!, true],
+    ] as const) {
+      const tiles = plan.bySource.get(STATEWIDE)!;
+      expect(tiles.length).toBeGreaterThan(0);
+      for (const { z, x, y } of tiles)
+        expect(claimMeets(claim, z, x, y)).toBe(inside);
+    }
+    expect(world!.transform.tiles[0]!.z).toBe(12);
+  });
+});
+
+describe("the world's credit on contours", () => {
+  // Mutation: drop `contoursFilled` from the filter in `terrainCreditLines`,
+  // and a print of filled lines credits the region alone.
+  it("names the world's heights where the contours are declared filled", () => {
+    const drawn = new Set<TerrainLayerKey>(["contours"]);
+    const lines = (filled: boolean) =>
+      terrainCreditLines(drawn, new Map(), "Elevation: ours", "World", filled);
+    expect(lines(true)).toEqual(["Contours: ours", "World"]);
+    expect(lines(false)).toEqual(["Contours: ours"]);
   });
 });

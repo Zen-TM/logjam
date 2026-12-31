@@ -29,6 +29,7 @@ import { buildElevationProfile, densifyLineSegments } from "./elevation.js";
 import { sharpenedDemSource } from "./sharpen.js";
 import { layerIn, NSW_REGION, regionHolds, WORLD } from "./regions.js";
 import { SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
+import { ARCHIVE_WORLD } from "./archiveWorld.testHelper.js";
 
 describe("demTileUrl", () => {
   // The decode fixture is a REAL terrarium tile named for its address: z13,
@@ -205,7 +206,7 @@ describe("the declaration", () => {
         if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file)) continue;
         if (
           pkg === "shared" &&
-          ["demSources.ts", "regions.ts", "simRegions.ts"].includes(file)
+          ["terrarium.ts", "regions.ts", "simRegions.ts"].includes(file)
         )
           continue;
         const text = readFileSync(join(root, file), "utf8");
@@ -273,10 +274,9 @@ describe("the worldwide source", () => {
   // Mutation: return the archive as it is declared (a box) and its coverage is
   // not null: the slope reading then takes the 30 m worldwide heights.
   it("is the world's archive, read with no coverage box, where the world declares one", async () => {
-    const { simRegions } = await withSimulatedRegions();
-    const heights = layerIn(simRegions.SIM_WORLD, "heights")!;
+    const heights = layerIn(ARCHIVE_WORLD, "heights")!;
     expect(heights.coverage).not.toBeNull();
-    const source = worldwideSource(simRegions.SIM_WORLD);
+    const source = worldwideSource(ARCHIVE_WORLD);
     expect(source).toMatchObject({
       id: heights.id,
       archivePath: heights.archivePath,
@@ -298,8 +298,14 @@ describe("the worldwide source", () => {
   // Mutation: build `DEM_SOURCES` from `REGIONS` and `TERRARIUM` as before,
   // and a world hillshade draws from an archive the height sampler never reads.
   it("replaces the Terrarium tiles in DEM_SOURCES, last, when the world declares an archive", async () => {
-    const { demSources, simRegions } = await withSimulatedRegions();
-    const world = layerIn(simRegions.SIM_WORLD, "heights")!;
+    // The simulated declaration with its world swapped for one with an archive.
+    vi.doMock("./simRegions.js", async () => ({
+      ...(await vi.importActual("./simRegions.js")),
+      SIM_WORLD: ARCHIVE_WORLD,
+    }));
+    const { demSources } = await withSimulatedRegions();
+    vi.doUnmock("./simRegions.js");
+    const world = layerIn(ARCHIVE_WORLD, "heights")!;
     expect(demSources.DEM_SOURCES.at(-1)).toMatchObject({
       id: world.id,
       coverage: null,
@@ -464,6 +470,10 @@ describe("climb sources", () => {
     const flag = globalThis as { LOGJAM_SIM_REGIONS?: unknown };
     vi.resetModules();
     flag.LOGJAM_SIM_REGIONS = true;
+    vi.doMock("./simRegions.js", async () => ({
+      ...(await vi.importActual("./simRegions.js")),
+      SIM_WORLD: ARCHIVE_WORLD,
+    }));
     try {
       const sources = await import("./demSources.js");
       const elevation = await import("./elevation.js");
@@ -498,6 +508,7 @@ describe("climb sources", () => {
       } as Parameters<typeof elevation.climbFromProfile>[0];
       expect(elevation.climbFromProfile(profile)?.elevationSource).toBe(world);
     } finally {
+      vi.doUnmock("./simRegions.js");
       delete flag.LOGJAM_SIM_REGIONS;
       vi.resetModules();
     }

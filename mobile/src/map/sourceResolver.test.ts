@@ -37,17 +37,19 @@ import {
   type ResolvedTileSource,
   type Viewport,
 } from "./sourceResolver";
+import { ARCHIVE_WORLD } from "../../../shared/src/archiveWorld.testHelper";
 
 const CDN = "https://logjam.earth";
 
-// The simulated world draws heights and hillshade only: this one also has
-// slope, as a world built for it would. EMPTY declares nothing, as prod's.
+// The simulated world reads public tiles and declares no slope. The band
+// geometry is held over a world with archives of its own, and slope with them.
+// EMPTY declares nothing, as prod's.
 const WORLD_WITH_SLOPE: Region = {
-  ...SIM_WORLD,
+  ...ARCHIVE_WORLD,
   terrain: {
-    ...SIM_WORLD.terrain,
+    ...ARCHIVE_WORLD.terrain,
     slope: {
-      ...SIM_WORLD.terrain.hillshade!,
+      ...ARCHIVE_WORLD.terrain.hillshade!,
       id: "simworld-slope",
       archivePath: "master/dem/simworld-slope.pmtiles",
     },
@@ -1101,7 +1103,7 @@ describe("statewide slope and hillshade", () => {
     const flag = globalThis as { LOGJAM_SIM_REGIONS?: unknown };
     const clip = {
       kind: "dem-region",
-      logicalKey: "simworld-heights",
+      logicalKey: "terrarium",
       minzoom: 8,
     } as const;
     expect(holdsHillshade(clip)).toBe(false);
@@ -2085,12 +2087,14 @@ describe("puts the world tier round a region", () => {
             .filter((s) => !s.fallbackOnly)
             .map((s) => s.attribution);
         const label = `${layer} ${online ? "online" : "offline"}`;
-        expect(credits(heightsOnly), label).toContain(`${own[layer]} ${world}`);
-        expect(credits(heightsOnly), label).not.toContain(own[layer]);
-        if (online)
-          expect(credits(WORLD_WITH_SLOPE), label).toContain(
+        // The slope is filled only where the world has one, so only then does
+        // its archive hold the world's heights.
+        if (layer === "hillshade") {
+          expect(credits(heightsOnly), label).toContain(
             `${own[layer]} ${world}`,
           );
+          expect(credits(heightsOnly), label).not.toContain(own[layer]);
+        } else expect(credits(heightsOnly), label).toEqual([own[layer]]);
         // Where the world declares no heights nothing is added (prod).
         expect(credits(EMPTY), label).toEqual([own[layer]]);
         checked++;
@@ -2161,15 +2165,77 @@ describe("puts the world tier round a region", () => {
   // Mutation: drop `layer !== "contours"` from `under`, and the contours are
   // routed with the world's hillshade under them (they follow the region
   // alone).
-  it("leaves the contours to the region", () => {
+  it("leaves the contours to the region where the world has no lines", () => {
     const sources = ok(
       resolveMapSource(
         { kind: "terrain", layer: "contours", region: SIM_NZ },
-        ctx({ world: WORLD_WITH_SLOPE }),
+        ctx({
+          world: {
+            ...WORLD_WITH_SLOPE,
+            terrain: { ...WORLD_WITH_SLOPE.terrain, contours: undefined },
+          },
+        }),
       ),
     );
     expect(sources).toHaveLength(1);
     expect(sources[0].tileJson).toBeUndefined();
+  });
+
+  // Mutations: give `resolveStatewide` or `worldBands` a `pmtiles://` address
+  // whatever the layer declares, and the world's hillshade asks the CDN for an
+  // archive that is not there.
+  it("reads the world's public tiles by their template, alone and round a region", () => {
+    const template = SIM_WORLD.terrain.hillshade!.urlTemplate!;
+    const alone = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
+        ctx({ world: SIM_WORLD }),
+      ),
+    );
+    expect(alone).toHaveLength(1);
+    expect(alone[0]).toMatchObject({
+      tiles: [template],
+      minZoom: 0,
+      maxZoom: 13,
+    });
+    const round = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: SIM_NZ },
+        ctx({ world: SIM_WORLD }),
+      ),
+    ).filter((s) => !s.fallbackOnly);
+    for (const z of [3, 9, 14]) {
+      const { x, y } = lonLatToTile(172.5, -40.5, z);
+      expect(
+        round.filter((s) => drawsTile(s, z, x, y)).map(archiveOf),
+        `z${z}`,
+      ).toEqual([template]);
+    }
+  });
+
+  // Mutation: in `holdsHillshade`, match the clip against the hillshade's own
+  // id (`terrarium-hillshade`) and not the heights', and a saved area outside
+  // every region has no shading offline.
+  it("shades a saved area outside every region from its Terrarium tiles", () => {
+    const [source] = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
+        ctx({
+          world: SIM_WORLD,
+          connectivity: "offline",
+          artifacts: [
+            artifact({
+              kind: "dem-region",
+              logicalKey: "terrarium",
+              sourceType: "raster-dem",
+              minzoom: 8,
+              maxzoom: 13,
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(source).toMatchObject({ origin: "local", sourceType: "raster-dem" });
   });
 
   // Mutation: drop `region.id !== world.id` from `under`, and the world's
@@ -2177,8 +2243,8 @@ describe("puts the world tier round a region", () => {
   it("draws the world's own archive whole where no region is in view", () => {
     const sources = ok(
       resolveMapSource(
-        { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
-        ctx({ world: SIM_WORLD }),
+        { kind: "terrain", layer: "hillshade", region: ARCHIVE_WORLD },
+        ctx({ world: ARCHIVE_WORLD }),
       ),
     );
     expect(sources).toHaveLength(1);
@@ -2714,5 +2780,84 @@ describe("the overview map", () => {
   it("credits the vector basemap's data", () => {
     const overview = resolveOverview(uri, "offline", 3);
     expect(overview?.attribution).toMatch(/OpenStreetMap/);
+  });
+});
+
+describe("the world's contours beside a region's", () => {
+  const OWN = `pmtiles://${CDN}/${SIM_UTAH.terrain.contours!.archivePath}`;
+  const LINES = `pmtiles://${CDN}/${SIM_WORLD.terrain.contours!.archivePath}`;
+  const sources = (ref: Partial<LogicalLayerRef>, over = {}) =>
+    resolveMapSource(
+      { kind: "terrain", layer: "contours", ...ref } as LogicalLayerRef,
+      ctx({ world: SIM_WORLD, ...over }),
+    ).flatMap((s) => (s.status === "ok" && !s.fallbackOnly ? [s] : []));
+  // MapLibre's rule for one source, as far as these need it: its own zooms,
+  // drawn larger past them, where the tile of that zoom touches its bounds.
+  const draws = (
+    s: ReturnType<typeof sources>[number],
+    lon: number,
+    lat: number,
+    zoom: number,
+  ) => {
+    const { minzoom, maxzoom, bounds } = s.tileJson!;
+    if (zoom < minzoom || zoom < (s.layerMinZoom ?? 0)) return false;
+    if (s.layerMaxZoom !== undefined && zoom >= s.layerMaxZoom) return false;
+    const z = Math.min(zoom, maxzoom);
+    const { x, y } = lonLatToTile(lon, lat, z);
+    const rect = tileRectCovering(z, bounds!);
+    return x >= rect[0] && x <= rect[2] && y >= rect[1] && y <= rect[3];
+  };
+
+  // Mutations: resolve the region's contours with no claim (`lines` null in
+  // `routeTerrain`), or cut the world's at no hole (`tilesOutside(z, [])`).
+  it("draws each place from one of the two, at every zoom from 12", () => {
+    const own = sources({ region: SIM_UTAH });
+    const world = sources({ region: SIM_WORLD, beside: SIM_UTAH });
+    expect(own.every((s) => s.tileJson!.tiles![0] === OWN)).toBe(true);
+    expect(world.length).toBeGreaterThan(0);
+    expect(world.every((s) => s.tileJson!.tiles![0] === LINES)).toBe(true);
+    for (const lon of [-113.3, -113.05, -112.945, -112.8, -112.5])
+      for (const lat of [37.1, 37.285, 37.5])
+        for (const zoom of [12, 13, 14, 16]) {
+          const drawing = [...own, ...world].filter((s) =>
+            draws(s, lon, lat, zoom),
+          );
+          expect(drawing.length, `${lon},${lat} z${zoom}`).toBe(1);
+        }
+  });
+
+  // Mutations: pass `archive` for `credited` as `routeTerrain`'s archive in the
+  // contours case, or leave `contours` out of the `filledBy` condition, and a
+  // filled strip is drawn with no credit to the world.
+  it("credits the world's heights on filled contours, online and offline", () => {
+    const world = SIM_WORLD.terrain.heights!.credit;
+    const clip = artifact({
+      id: "lines",
+      kind: "contours-region",
+      logicalKey: SIM_UTAH.terrain.contours!.id,
+      sourceType: "vector",
+      bbox: [-113.2, 37.1, -112.7, 37.5],
+    });
+    for (const over of [
+      {},
+      { connectivity: "offline" as const, artifacts: [clip] },
+    ]) {
+      const own = sources({ region: SIM_UTAH }, over);
+      expect(own.length).toBeGreaterThan(0);
+      for (const s of own) expect(s.attribution).toContain(world);
+    }
+  });
+
+  // Mutation: hand back the region's plain archive where the world declares no
+  // contours too (drop the `!lines` from the early return).
+  it("leaves a region's source as it is where the world has no lines", () => {
+    const plain = resolveMapSource(
+      { kind: "terrain", layer: "contours", region: NSW_REGION },
+      ctx({ world: EMPTY }),
+    );
+    expect(plain).toHaveLength(1);
+    expect(plain[0]).toMatchObject({ status: "ok", origin: "remote" });
+    expect(plain[0]).not.toHaveProperty("tileJson");
+    expect(sources({ region: EMPTY, beside: NSW_REGION })).toEqual([]);
   });
 });
