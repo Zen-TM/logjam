@@ -18,9 +18,10 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { PMTiles, type Source } from "pmtiles";
 import { describe, expect, it } from "vitest";
-import { layerIn, regionAt } from "./regions.js";
+import { lonLatToTile } from "./mapRegionEstimate.js";
+import { regionAt } from "./regions.js";
 import { RING_MARGIN, SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
-import { CLAIM_ZOOM, regionClaim } from "./terrainTiers.js";
+import { CLAIM_ZOOM, contourClaim } from "./terrainTiers.js";
 import { TERRARIUM } from "./terrarium.js";
 
 type Box = [number, number, number, number];
@@ -137,12 +138,11 @@ describe("scripts/sim-regions/boxes.json", () => {
     "fills %s's margin from the tiles clients draw, inside the world's boxes",
     (id, region) => {
       expect(boxes[id].margin?.world).toBe(TERRARIUM.urlTemplate);
-      const top = SIM_WORLD.terrain.hillshade!.maxzoom;
       const n = 2 ** CLAIM_ZOOM;
       const lon = (x: number) => (x / n) * 360 - 180;
       const lat = (y: number) =>
         (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
-      const claim = regionClaim(region, layerIn(region, "hillshade")!, top);
+      const claim = contourClaim(region, SIM_WORLD) ?? [];
       expect(claim.length).toBeGreaterThanOrEqual(1);
       for (const [x0, y0, x1, y1] of claim) {
         const [west, north, east, south] = [
@@ -162,16 +162,31 @@ describe("scripts/sim-regions/boxes.json", () => {
     },
   );
 
-  // Mutation: drop `margin: true` from one simulated region's slope or heights
+  // Mutation: add [-112.4, 36.8, -112.0, 37.8] to the world's boxes.
+  it("cuts the world's contours from boxes that share no zoom-8 block", () => {
+    const blocks = boxes.world.boxes.flatMap(([w, s, e, n]) => {
+      const nw = lonLatToTile(w, n, 8);
+      const se = lonLatToTile(e, s, 8);
+      const found = new Set<string>();
+      for (let x = nw.x; x <= se.x; x++)
+        for (let y = nw.y; y <= se.y; y++) found.add(`${x}/${y}`);
+      return [...found];
+    });
+    expect(blocks.length).toBeGreaterThanOrEqual(boxes.world.boxes.length);
+    expect(new Set(blocks).size).toBe(blocks.length);
+  });
+
+  // Mutation: drop `margin: true` from one simulated region's heights or contours
   // in simRegions.ts (the clients then read its margin as blank), or the
   // `margin` from one box in boxes.json (the build then leaves it unfilled).
   it("declares a margin where boxes.json builds one, and only there", () => {
     // A floor: a loop over nothing checks nothing.
     expect(SIM_REGIONS.length).toBeGreaterThanOrEqual(2);
     for (const region of [...SIM_REGIONS, SIM_WORLD]) {
-      const { heights, slope } = region.terrain;
+      const { heights, slope, contours } = region.terrain;
       const built = boxes[region.id].margin !== undefined;
       expect(heights?.margin === true, `${region.id} heights`).toBe(built);
+      expect(contours?.margin === true, `${region.id} contours`).toBe(built);
       // The world has no slope, so no slope is filled.
       if (slope) expect(slope.margin, `${region.id} slope`).toBeUndefined();
       if (built)
@@ -376,7 +391,7 @@ describe("scripts/sim-regions/build.sh up", () => {
     expect(result.ok).toBe(true);
     expect(result.got).toEqual([
       "PUT /logjam-topo-local/master/dem/simnz-heights.pmtiles bytes of master/dem/simnz-heights.pmtiles",
-      `PUT /logjam-topo-local/as-built/${boxes.simnz.heights.path} bytes of work/simnz-raw/simnz-heights.pmtiles`,
+      `PUT /logjam-topo-local/as-built/${boxes.simnz.heights!.path} bytes of work/simnz-raw/simnz-heights.pmtiles`,
     ]);
   });
 

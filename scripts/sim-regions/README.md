@@ -147,5 +147,5 @@ examples holds for the fixtures below.
 recut one with `git add -f`. Tests hold the folder to exactly one fixture per
 archive built, each a PMTiles file under 300 KB whose metadata says what its
 header does, and the box to lie inside one tile of the deepest zoom. The credit
-travels with each: in its `attribution` metadata, except the contours', whose
-builder writes it in `description` ("Contours derived from: …").
+travels with each: in its `attribution` metadata, except a region's contours,
+whose builder writes it in `description` ("Contours derived from: …").

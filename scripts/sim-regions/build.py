@@ -310,7 +310,8 @@ def contours_command(rid: str, heights: Path, blocks: Path, tmp: Path) -> list[s
 def world_contours(rid: str, cfg: dict, out: Path, work: Path) -> None:
     """The world's contours over its boxes, from the public tiles. The builder
     takes one box a run; a box is built in whole zoom-8 blocks, so the boxes
-    must not share one, or `pmtiles merge` meets the same tile twice."""
+    must not share one, or `pmtiles merge` meets the same tile twice (guard:
+    shared/src/simRegionsBuild.test.ts, "share no zoom-8 block")."""
     parts = []
     for box in cfg["boxes"]:
         part = work / f"{rid}-contours-{'_'.join(map(str, box))}.pmtiles"
