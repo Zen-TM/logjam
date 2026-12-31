@@ -29,9 +29,13 @@ REPO = Path(__file__).resolve().parents[2]
 class TestTheTiles(unittest.TestCase):
     # Mutation: change TERRARIUM_URL's host.
     def test_the_tiles_are_the_ones_the_clients_read(self):
-        source = (REPO / "shared/src/demSources.ts").read_text()
+        # The declaration has a module of its own once there is one.
+        own = REPO / "shared/src/terrarium.ts"
+        source = (
+            own if own.exists() else REPO / "shared/src/demSources.ts"
+        ).read_text()
         block = re.search(r"export const TERRARIUM = \{(.*?)\n\}", source, re.DOTALL)
-        self.assertIsNotNone(block, "TERRARIUM not found in demSources.ts")
+        self.assertIsNotNone(block, "TERRARIUM declaration not found")
         self.assertIn(f'"{world.TERRARIUM_URL}"', block[1])
         self.assertIn(f'"{world.TERRARIUM_CREDIT}"', block[1])
 
