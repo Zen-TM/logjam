@@ -9,6 +9,7 @@ import {
   elevationGainLoss,
   parseElevationPoint,
   climbFromProfile,
+  isBetterClimb,
 } from "./elevation.js";
 import type { RoutePoint } from "./routeValidation.js";
 
@@ -333,5 +334,52 @@ describe("parseElevationPoint", () => {
       { lon: 150.3, lat: -33.7 },
     ])
       expect(parseElevationPoint(value)).toHaveProperty("error");
+  });
+});
+
+describe("isBetterClimb", () => {
+  const climb = (
+    elevationSource?: string | null,
+    elevationMethod?: number,
+  ) => ({
+    elevationSource: elevationSource as string,
+    elevationMethod,
+  });
+
+  // Mutations: compare the sources alone, and no climb stored before a change
+  // of method is ever replaced; compare the methods alone, and a phone with
+  // only coarse terrain saved overwrites a fine one.
+  it.each([
+    ["a finer source", climb("nsw-5m", 2), climb("terrarium", 2), true],
+    [
+      "the same source, a newer method",
+      climb("nsw-5m", 2),
+      climb("nsw-5m"),
+      true,
+    ],
+    ["the first of either", climb("terrarium", 2), climb(null), true],
+    ["GPS over GPS, a newer method", climb("gps", 2), climb(null), false],
+    ["the same again", climb("nsw-5m", 2), climb("nsw-5m", 2), false],
+    [
+      "a coarser source, a newer method",
+      climb("terrarium", 2),
+      climb("nsw-5m"),
+      false,
+    ],
+    [
+      "a finer source, an older method",
+      climb("lidar"),
+      climb("nsw-5m", 2),
+      false,
+    ],
+    ["a source it does not know", climb("nsw-1m", 2), climb("nsw-5m"), false],
+    [
+      "one stored from a source it does not know",
+      climb("lidar", 2),
+      climb("nsw-1m"),
+      false,
+    ],
+  ])("%s: %#", (_what, read, stored, better) => {
+    expect(isBetterClimb(read, stored)).toBe(better);
   });
 });

@@ -576,9 +576,10 @@ export const DATA_LITERALS: Readonly<
     label: "a column name in the table the update is built from",
   },
   "mobile/src/tracks/tracksDb.ts": {
-    "distanceM = ?, durationMs = ?, elevationGainM = ?, elevationLossM = ?, elevationSource = ?, elevationCheckedFor = NULL":
+    "distanceM = ?, durationMs = ?, elevationGainM = ?, elevationLossM = ?, elevationSource = ?, elevationMethod = ?, elevationCheckedFor = NULL":
       SQL_TEXT,
-    "elevationGainM = ?, elevationLossM = ?, elevationSource = ?": SQL_TEXT,
+    "elevationGainM = ?, elevationLossM = ?, elevationSource = ?, elevationMethod = ?":
+      SQL_TEXT,
   },
   "mobile/src/ui/AttributeFilter.tsx": {
     "Less than": "a stored operator of a number filter",

@@ -268,7 +268,11 @@ read, none of them a location.)
   says why). Both clients read the tiles straight from AWS; a tile that fails is
   one tile missing, drawn from its parent, never the region's layer gone. An
   area saved outside a region keeps the tiles from z8 to z13, one set for the
-  hillshade and the height readings. The world declares no slope, so no
+  hillshade and the height readings. Offline, Logjam GPS shades the ground
+  outside a region's claim from that set and the region's inside it
+  (`mobile/src/map/sourceResolver.test.ts`, "shades the saved ground outside a
+  region's claim offline, the region's inside"; updated 2026-12-31). The world
+  declares no slope, so no
   region's slope archive is filled past its data: an archive is declared filled
   (`margin`) only where the world declares that layer. Prod's world still
   declares nothing, and the privacy page does not yet say what turning the tier

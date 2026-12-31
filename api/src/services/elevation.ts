@@ -371,11 +371,13 @@ async function readTiles(
 export function sampleElevations(
   positions: readonly SamplePosition[],
   areas: readonly ReadableArea[] = [],
+  options: { recorded?: boolean } = {},
 ): Promise<DemSamples> {
   return sampleDem(
     positions,
     (source, wanted) => readTiles(source, wanted, areas),
     blocksAtLineDetail(demSourcesFor(areas), positions, MAX_CACHED_TILES),
+    options,
   );
 }
 

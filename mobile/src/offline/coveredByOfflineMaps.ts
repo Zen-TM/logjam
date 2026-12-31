@@ -8,6 +8,7 @@ import {
   NSW_STYLE,
   regionInView,
   SHARPENED_SOURCE_PREFIX,
+  WORLD,
   type LonLatBox,
   type Region as MapRegion,
 } from "@logjam/shared";
@@ -246,7 +247,9 @@ export function savedTerrainOver(
 /**
  * `ctx` as a terrain layer drawn from the saved `clip` reads it: offline, with
  * no other clip of a region's own archive, so the layer's sources do not
- * change as the view moves inside it.
+ * change as the view moves inside it. The world's clips stay beside a
+ * region's held hillshade, which they shade round (`routeTerrain`). Guard:
+ * `coveredByOfflineMaps.test.ts` ("the world's clip under a saved hillshade").
  */
 export function savedTerrainCtx(
   ctx: ResolveContext,
@@ -255,10 +258,16 @@ export function savedTerrainCtx(
 ): ResolveContext {
   if (clip === null || ctx.connectivity !== "online") return ctx;
   const { holds } = TERRAIN_SAVES[layer];
+  const ofWorld = (a: MapArtifact) => holdsHillshade(a, [ctx.world ?? WORLD]);
+  const beside =
+    layer === "hillshade" &&
+    !ctx.artifacts.some((a) => a.id === clip && ofWorld(a));
   return {
     ...ctx,
     connectivity: "offline",
-    artifacts: ctx.artifacts.filter((a) => a.id === clip || !holds(a)),
+    artifacts: ctx.artifacts.filter(
+      (a) => a.id === clip || !holds(a) || (beside && ofWorld(a)),
+    ),
   };
 }
 

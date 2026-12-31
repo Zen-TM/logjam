@@ -451,6 +451,7 @@ export function deleteRoute(id: string): Promise<void> {
  */
 export function getElevationProfile(
   line: ProfiledLine,
+  recorded = false,
 ): Promise<ElevationProfile & { attribution: string }> {
   return apiFetch<ElevationProfile & { attribution: string }>(
     "/elevation/profile",
@@ -459,7 +460,11 @@ export function getElevationProfile(
       // A track asks for the sample ceiling Logjam GPS asks for, so the two
       // clients read the same climb off the same line.
       body: Array.isArray(line[0]?.[0])
-        ? { segments: line, maxSamples: ELEVATION_TRACK_MAX_SAMPLES }
+        ? {
+            segments: line,
+            maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
+            recorded,
+          }
         : { points: line },
     },
   );
@@ -524,8 +529,15 @@ export type ProfiledLine = [number, number][] | [number, number][][];
  * the first paint, so a line that has already been sampled draws its chart
  * immediately rather than flashing "Reading the terrain…" at someone who was
  * just looking at it.
+ *
+ * `recorded` says the line is a track a phone recorded, whose climb is summed
+ * differently (`RECORDED_CLIMB_METHOD`). A line is always one or the other, so
+ * the geometry alone still names the answer.
  */
-export function useElevationProfile(points: ProfiledLine | null) {
+export function useElevationProfile(
+  points: ProfiledLine | null,
+  { recorded = false }: { recorded?: boolean } = {},
+) {
   const geometryKey = points ? JSON.stringify(points) : null;
   const [profile, setProfile] = useState<
     (ElevationProfile & { attribution: string }) | null
@@ -559,7 +571,7 @@ export function useElevationProfile(points: ProfiledLine | null) {
     // A late response from a previous line must not overwrite this one's.
     let current = true;
     const askedIn = profileCacheGeneration();
-    getElevationProfile(JSON.parse(fetchKey) as ProfiledLine)
+    getElevationProfile(JSON.parse(fetchKey) as ProfiledLine, recorded)
       .then((result) => {
         // Cached even if this hook has moved on to another line, but not if
         // the user or their areas changed meanwhile: the answer read what
@@ -578,7 +590,7 @@ export function useElevationProfile(points: ProfiledLine | null) {
     return () => {
       current = false;
     };
-  }, [fetchKey]);
+  }, [fetchKey, recorded]);
 
   return { profile, loading, error };
 }
@@ -1582,8 +1594,7 @@ export function renameMedia(
 
 /**
  * Replaces a recorded track's stored climb. The API takes any valid climb:
- * the caller sends only one read from a finer source than the stored one
- * (`isFinerClimbSource`).
+ * the caller sends only one that beats the stored one (`isBetterClimb`).
  */
 export function reclimbMedia(
   id: string,

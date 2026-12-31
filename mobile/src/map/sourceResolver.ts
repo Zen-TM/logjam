@@ -755,7 +755,8 @@ function savedStatewideClips(
 
 /**
  * The Terrain group where the user can see a sharpened area, or where the
- * world tier is read (online, for the hillshade and slope): the statewide
+ * world tier is read (online for the hillshade and slope; offline for the
+ * hillshade, from the saved `worldClip`): the statewide
  * source up to the zoom routing starts at, then one source per
  * `terrainRoutes` rectangle, each kept to its tiles by its TileJSON's bounds
  * and read from one archive. Online, the areas are the list's, each read at
@@ -780,6 +781,8 @@ function routeTerrain(
   ctx: ResolveContext,
   holds: ((clip: MapArtifact) => boolean) | undefined,
   region: Region,
+  /** The saved clip of the world's heights the hillshade reads offline. */
+  worldClip?: MapArtifact,
 ): ResolvedTileSource[] {
   // `uri` is what a routed TileJSON reads: an archive's, or a tile template.
   const drawn = statewide.flatMap((s) => {
@@ -813,15 +816,28 @@ function routeTerrain(
         ...areasInRegion(region, savedAreaClips(ctx, layer)),
         ...(clips.length > 1 ? clips : []),
       ];
-  // The world tier under the region's hillshade and slope, online: offline
-  // a save holds the region's archives and not the world's, so a tile of it
-  // is then absent. The world's contours are sources of their own
-  // (`worldContours`); here the region's are only cut to its claim, online and
-  // offline, so no line is drawn twice.
+  // The world's contours are sources of their own (`worldContours`); here the
+  // region's are only cut to its claim, online and offline, so no line is drawn
+  // twice.
   const lines = layer === "contours" ? contourClaim(region, world) : null;
-  const under =
-    online && layer !== "contours" && region.id !== world.id
+  // The world tier under the region's hillshade and slope. Offline it is read
+  // from a saved clip of the world's heights, which only the hillshade is
+  // given, at the zooms the clip holds.
+  // Guard: `sourceResolver.test.ts` ("shades the saved ground outside a
+  // region's claim offline, the region's inside").
+  const tier =
+    layer !== "contours" && region.id !== world.id
       ? layerIn(world, TIER_OF_ARCHIVE_LAYER[layer])
+      : null;
+  const under = online
+    ? tier
+    : tier && worldClip
+      ? {
+          ...tier,
+          urlTemplate: localArtifactUri(worldClip),
+          minzoom: Math.max(tier.minzoom, worldClip.minzoom ?? tier.minzoom),
+          maxzoom: Math.min(tier.maxzoom, worldClip.maxzoom ?? tier.maxzoom),
+        }
       : null;
   if (areas.length === 0 && !under && !lines) return statewide;
   const z = TERRAIN_ROUTED_FROM[layer];
@@ -914,8 +930,22 @@ function routeTerrain(
               );
           }).flat(),
         ),
+        // A saved clip only where it reaches.
         ...(under
-          ? worldBands(under, archive, claim, areas, ctx.cdnBaseUrl, sourceOf)
+          ? worldBands(
+              under,
+              archive,
+              claim,
+              areas,
+              ctx.cdnBaseUrl,
+              sourceOf,
+            ).filter(
+              (s) =>
+                online ||
+                !worldClip?.bbox ||
+                (s.status === "ok" &&
+                  boxesMeet(worldClip.bbox, s.tileJson!.bounds!)),
+            )
           : []),
         ...drawn.map(({ uri: _, ...s }) => ({
           ...s,
@@ -1481,6 +1511,11 @@ function resolveTerrain(
         ctx,
         shown.hillshade,
         region,
+        // ponytail: one saved world clip, the one in view, as where no region
+        // is; route them all if two saves must shade one screen.
+        main(
+          ctx.artifacts.filter((a) => holdsHillshade(a, [ctx.world ?? WORLD])),
+        )[0],
       );
   }
 }

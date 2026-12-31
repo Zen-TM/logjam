@@ -2278,6 +2278,75 @@ describe("puts the world tier round a region", () => {
     expect(routed.every((tiles) => typeof tiles === "string")).toBe(true);
   });
 
+  // As a phone holds them, over made-up ground: the Terrarium pyramid of an
+  // area reaching past the simulated region, and the region's own clip.
+  const worldSave = artifact({
+    id: "w",
+    kind: "dem-region",
+    logicalKey: "terrarium",
+    format: "mbtiles",
+    sourceType: "raster",
+    path: "/maps/w.mbtiles",
+    bbox: [169, -44.5, 173, -40],
+    minzoom: 8,
+    maxzoom: 13,
+  });
+  const regionSave = artifact({
+    id: "r",
+    kind: "dem-region",
+    logicalKey: "simnz-heights",
+    sourceType: "raster",
+    path: "/maps/r.pmtiles",
+    bbox: [169.2, -44.1, 169.3, -44.01],
+    minzoom: 8,
+    maxzoom: 15,
+  });
+
+  // Mutations: make `under` online only again in `routeTerrain`, and an area
+  // saved outside a region loses its shading as soon as the view touches one;
+  // leave the claim out offline, and the region's ground is shaded from the
+  // world too.
+  it("shades the saved ground outside a region's claim offline, the region's inside", () => {
+    for (const artifacts of [[worldSave], [worldSave, regionSave]]) {
+      const sources = ok(
+        resolveMapSource(
+          { kind: "terrain", layer: "hillshade", region: SIM_NZ },
+          ctx({ world: SIM_WORLD, connectivity: "offline", artifacts }),
+        ),
+      ).filter((s) => !s.fallbackOnly);
+      const at = (lon: number, lat: number, z: number) => {
+        const { x, y } = lonLatToTile(lon, lat, z);
+        return sources.filter((s) => drawsTile(s, z, x, y)).map(archiveOf);
+      };
+      for (const z of [9, 13, 15]) {
+        expect(at(172.5, -40.5, z), `outside z${z}`).toEqual([
+          "mbtiles:///maps/w.mbtiles",
+        ]);
+        expect(at(MAKARORA[0], MAKARORA[1], z), `inside z${z}`).toEqual(
+          artifacts.length > 1 ? ["pmtiles://file:///maps/r.pmtiles"] : [],
+        );
+      }
+      // Only where the save reaches.
+      expect(at(160, -40.5, 9)).toEqual([]);
+    }
+  });
+
+  // Mutation: declare the Terrarium heights and hillshade in prod's world
+  // (`EMPTY_WORLD` in regions.ts), and a phone there draws a saved pyramid it
+  // never drew.
+  it("draws the same offline where the world declares nothing, whatever is saved", () => {
+    const own = { ...regionSave, logicalKey: "nsw-5m", bbox: null };
+    for (const world of [EMPTY, undefined]) {
+      const resolve = (artifacts: MapArtifact[]) =>
+        resolveMapSource(
+          { kind: "terrain", layer: "hillshade", region: NSW_REGION },
+          ctx({ world, connectivity: "offline", artifacts }),
+        );
+      expect(resolve([worldSave, own])).toEqual(resolve([own]));
+      expect(resolve([worldSave, own])).toHaveLength(1);
+    }
+  });
+
   // Mutation: drop `region.id !== world.id` from `under`, and the world's
   // own entry, which claims no ground, is cut from itself.
   it("draws the world's own archive whole where no region is in view", () => {
