@@ -7,7 +7,8 @@
 // phone (ADR 0034). A signed-in phone without it asks our API, which runs the
 // same `searchPlaces` over that region's registry; a guest has no API (ADR
 // 0007), so it gets only its own places and the explicit Nominatim row. Over
-// ground no registry covers there is no registry source at all.
+// ground no registry covers there is no registry source at all; the search box
+// reads the names of saved areas there instead (offline/areaNames.ts).
 //
 // PRIVACY: the typed text goes in a POST body, never a URL, and never into a
 // log line. Guards: placeSearch.test.ts ("sends the query and the region in the

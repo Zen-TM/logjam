@@ -98,6 +98,13 @@ vi.mock("../regionsPreference", () => ({
 }));
 const forgetUnits = vi.hoisted(() => vi.fn());
 vi.mock("../unitsPreference", () => ({ forgetUnits }));
+vi.mock("./areaNames", () => ({
+  stopAreaNamesForWipe: () => {
+    record("stop:areanames");
+    return Promise.resolve();
+  },
+  resumeAreaNamesAfterWipe: () => record("resume:areanames"),
+}));
 vi.mock("./placeRegistry", () => ({
   stopPlaceRegistryForWipe: () => {
     record("stop:placeregistry");
@@ -260,6 +267,17 @@ describe("wipeAllLocalData", () => {
     failOn = (e) => e === "lapse:registries";
     await wipeAllLocalData();
     expect(events).toContain("resume:registries");
+  });
+
+  // Mutation: drop `stopAreaNamesForWipe()` from the wipe, and a pass still
+  // reading a clip writes the departing account's place names after the delete;
+  // drop the resume, and no area is indexed until a restart.
+  it("stops the saved areas' names before the files go, then lets them run again", async () => {
+    await wipeAllLocalData();
+    const gone = events.indexOf("delete:file:///docs/offline/regions/");
+    expect(events.indexOf("stop:areanames")).toBeGreaterThanOrEqual(0);
+    expect(events.indexOf("stop:areanames")).toBeLessThan(gone);
+    expect(events.indexOf("resume:areanames")).toBeGreaterThan(gone);
   });
 
   // A step between the stop and the lapse that throws must not leave the

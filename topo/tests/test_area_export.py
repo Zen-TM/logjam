@@ -158,6 +158,18 @@ class TestMarginCredit(unittest.TestCase):
         )
         self.assertIsNone(self.credit(("contours",)))
 
+    # Mutation: leave `contours` out whatever the declaration says, and lines
+    # cut from the world's heights (margin_fill.py's strip) go uncredited.
+    def test_filled_contours_are_credited_to_the_world(self):
+        region = {
+            "borders": self.REGION["borders"],
+            "terrain": {"heights": {"margin": True}, "contours": {"margin": True}},
+        }
+        self.assertEqual(
+            self.credit(("contours",), region=region),
+            "Contours: the world's DEM, CC0.",
+        )
+
     # Mutation: drop the `mine.get("margin")` test in `world_fill_credit`, and
     # a region whose archive is not filled (prod's NSW) credits a world that
     # put no pixel in it; drop the world's heights test, and prod's world,

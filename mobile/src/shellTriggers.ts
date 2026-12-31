@@ -3,7 +3,8 @@
 // the inbox refresh): they could only 401, and sync not running is what makes
 // guest mode "don't sync yet" (ADR 0007). The place registry refresh is armed
 // for everyone: the file is public and comes from the CDN, not our API (ADR
-// 0034); so are the river gauge histories (ADR 0044).
+// 0034); so are the river gauge histories (ADR 0044) and the saved areas' place
+// names, which fetch nothing (offline/areaNames.ts).
 //
 // The registrars are passed in so a test needs none of the native modules they
 // pull. Guard: `shellTriggers.test.ts`.
@@ -17,6 +18,7 @@ export function registerShellTriggers(
     sync: Register;
     topoAutoDownload: Register;
     placeRegistryRefresh: Register;
+    areaNames: Register;
     plansPoll: Register;
     inboxRefresh: Register;
     gaugeHistoryRefresh: Register;
@@ -24,6 +26,7 @@ export function registerShellTriggers(
 ): () => void {
   const cleanups = [
     registrars.placeRegistryRefresh(),
+    registrars.areaNames(),
     registrars.gaugeHistoryRefresh(),
   ];
   if (accountState !== "guest") {

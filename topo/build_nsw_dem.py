@@ -1033,6 +1033,67 @@ def centre_box(
     return west, south, east, north
 
 
+def contour_blocks(
+    reader,
+    blocks: List[Tuple[int, int]],
+    bzoom: int,
+    zmax: int,
+    cell_m: float,
+    attribution: str,
+    work: Path,
+    spec: dict,
+) -> None:
+    """The lines of each of `blocks` (tiles of zoom `bzoom`), from the zoom
+    `zmax` height tiles `reader.get` answers, averaged to `cell_m` mercator
+    metres, one `*.lines.gpkg` a block in `work`. A block with no tile in it or
+    beside it writes none. `contours_archive`, and `margin_fill.py`'s strip."""
+    tiles = 2 ** (zmax - bzoom)
+    print(f"{len(blocks)} blocks", flush=True)
+    cell = str(cell_m)
+    for n, (bx, by) in enumerate(blocks, 1):
+        lines = work / f"{bx}-{by}.lines.gpkg"
+        if lines.exists():
+            continue
+        tag = work / f"{bx}-{by}"
+        mosaic = Path(f"{tag}.mosaic.tif")
+        smooth = Path(f"{tag}.smooth.tif")
+        raw = Path(f"{tag}.raw.gpkg")
+        part = Path(f"{tag}.part.gpkg")
+        raw.unlink(missing_ok=True)
+        part.unlink(missing_ok=True)
+        # One tile of margin, so a line is not cut short at the block's edge.
+        last = 2**zmax - 1
+        mx0, my0 = max(bx * tiles - 1, 0), max(by * tiles - 1, 0)
+        mx1, my1 = min((bx + 1) * tiles, last), min((by + 1) * tiles, last)
+        found = write_mosaic(
+            reader,
+            centre_box(mx0, my0, mx1, my1, zmax),
+            mosaic,
+            "heights",
+            attribution,
+            zmax,
+        )
+        if found == 0:
+            mosaic.unlink()
+            continue
+        west, _, _, north = tile_bounds_3857(zmax, mx0, my0)
+        _, _, east, _ = tile_bounds_3857(zmax, mx1, my1)
+        _, south, _, _ = tile_bounds_3857(zmax, mx0, my1)
+        run(
+            *["gdalwarp", "-q", "-overwrite", "-tr", cell, cell, "-r", "average"],
+            *["-te", *map(str, (west, south, east, north))],
+            *["-srcnodata", str(NODATA), "-dstnodata", str(NODATA)],
+            *["-co", "COMPRESS=ZSTD", str(mosaic), str(smooth)],
+        )
+        w, nw_lat = tile_lonlat(bx, by, bzoom)
+        e, s_lat = tile_lonlat(bx + 1, by + 1, bzoom)
+        print(f"[{n}/{len(blocks)}]", flush=True)
+        contour_lines(smooth, raw, part, spec=spec, clip=(w, s_lat, e, nw_lat))
+        for done in (mosaic, smooth, raw):
+            done.unlink(missing_ok=True)
+        part.rename(lines)
+
+
 def contours_archive(
     heights: Path, work: Path, out: Path, spec: dict = NSW_CONTOURS
 ) -> None:
@@ -1056,48 +1117,8 @@ def contours_archive(
     metadata = reader.metadata()
     header = reader.header()
     zmax, _, bzoom, todo = archive_blocks(reader)
-    tiles = 2 ** (zmax - bzoom)
-    print(f"{len(todo)} blocks", flush=True)
-    cell = str(archive_smoothing(header, zmax) * 2 * HALF_WORLD_M / (2**zmax * TILE))
-    for n, (bx, by) in enumerate(todo, 1):
-        lines = work / f"{bx}-{by}.lines.gpkg"
-        if lines.exists():
-            continue
-        tag = work / f"{bx}-{by}"
-        mosaic = Path(f"{tag}.mosaic.tif")
-        smooth = Path(f"{tag}.smooth.tif")
-        raw = Path(f"{tag}.raw.gpkg")
-        part = Path(f"{tag}.part.gpkg")
-        raw.unlink(missing_ok=True)
-        part.unlink(missing_ok=True)
-        # One tile of margin, so a line is not cut short at the block's edge.
-        last = 2**zmax - 1
-        mx0, my0 = max(bx * tiles - 1, 0), max(by * tiles - 1, 0)
-        mx1, my1 = min((bx + 1) * tiles, last), min((by + 1) * tiles, last)
-        write_mosaic(
-            reader,
-            centre_box(mx0, my0, mx1, my1, zmax),
-            mosaic,
-            "heights",
-            metadata["attribution"],
-            zmax,
-        )
-        west, _, _, north = tile_bounds_3857(zmax, mx0, my0)
-        _, _, east, _ = tile_bounds_3857(zmax, mx1, my1)
-        _, south, _, _ = tile_bounds_3857(zmax, mx0, my1)
-        run(
-            *["gdalwarp", "-q", "-overwrite", "-tr", cell, cell, "-r", "average"],
-            *["-te", *map(str, (west, south, east, north))],
-            *["-srcnodata", str(NODATA), "-dstnodata", str(NODATA)],
-            *["-co", "COMPRESS=ZSTD", str(mosaic), str(smooth)],
-        )
-        w, nw_lat = tile_lonlat(bx, by, bzoom)
-        e, s_lat = tile_lonlat(bx + 1, by + 1, bzoom)
-        print(f"[{n}/{len(todo)}]", flush=True)
-        contour_lines(smooth, raw, part, spec=spec, clip=(w, s_lat, e, nw_lat))
-        for done in (mosaic, smooth, raw):
-            done.unlink(missing_ok=True)
-        part.rename(lines)
+    cell = archive_smoothing(header, zmax) * 2 * HALF_WORLD_M / (2**zmax * TILE)
+    contour_blocks(reader, todo, bzoom, zmax, cell, metadata["attribution"], work, spec)
     pack_contours(
         work,
         out,

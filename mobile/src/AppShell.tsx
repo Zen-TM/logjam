@@ -70,6 +70,7 @@ import { RegionDownloadScreen } from "./map/RegionDownloadScreen";
 import type { BasemapId } from "./map/sourceResolver";
 import { registerTopoAutoDownload } from "./offline/topoAutoDownload";
 import { registerSavedGaugeHistoryRefresh } from "./gauges/savedPlaceHistories";
+import { registerAreaNames } from "./offline/areaNames";
 import { registerPlaceRegistryRefresh } from "./offline/placeRegistry";
 import { canRunNow } from "./offline/networkPolicy";
 import { BackgroundToast } from "./BackgroundToast";
@@ -1165,6 +1166,7 @@ export function AppShell({
         sync: registerSyncTriggers,
         topoAutoDownload: registerTopoAutoDownload,
         placeRegistryRefresh: registerPlaceRegistryRefresh,
+        areaNames: registerAreaNames,
         plansPoll: registerPlansPoll,
         inboxRefresh: registerInboxRefresh,
         gaugeHistoryRefresh: registerSavedGaugeHistoryRefresh,
