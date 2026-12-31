@@ -27,6 +27,9 @@ Attribution strings are centralised in `shared/src/geoPdfBaseLayers.ts`
 | **OpenStreetMap** | the place registry Logjam searches | ODbL | "© OpenStreetMap contributors" |
 | **SIX Maps** (NSW DCS Spatial Services) | basemap | CC BY | "© Department of Customer Service (NSW) — SIX Maps, [year]" |
 | **Mapterhorn** elevation tiles (a new region's heights, `build_region_dem.py`) | heights | each source's own, in Mapterhorn's `attribution.json` | the sources the box draws on, written into the build's `--credit` |
+| **Terrain Tiles** (Mapzen / Tilezen, AWS Open Data; `build_world_contours.py`) | the global tier's contours | each source's own, listed by the project | `TERRARIUM.credit` in `shared/src/demSources.ts`, written into the archive |
+| **JAXA AW3D30** (a contour set made from it; `build_world_contours.py jaxa`) | the same | JAXA's terms of use | the line passed to `--credit` |
+| **Protomaps** daily planet build | the global tier's vector basemap | ODbL (OpenStreetMap) | "© OpenStreetMap contributors" |
 
 > **SVTM licence — unconfirmed.** NSW open data on the SEED portal
 > (<https://datasets.seed.nsw.gov.au/>) is typically CC BY 4.0, but the exact
@@ -694,6 +697,304 @@ aws s3 cp lidar/v1/index.json $B/index.json \
 To roll back, upload `index.previous.json` the same way; to switch the blocks
 off, upload an index with `"blocks": []`. Readers refetch within about an hour.
 Old revs may be deleted a day after the switch.
+
+## Building the world contours
+
+`build_world_contours.py` writes the contours the global tier hosts,
+`master/contours/world-10m-YYYYMMDD.pmtiles` (the date of the build): vector tiles at zoom 12 only, layer
+`contours`, one integer attribute `elev` in metres, 10 m apart. Both clients draw
+contours from zoom 12 and overzoom the deepest tile, so no other zoom would be
+drawn. It reads one of two sources and writes the same shape from both:
+
+- `terrarium`: AWS's public [Terrarium tiles](https://registry.opendata.aws/terrain-tiles),
+  the heights the global tier shades and reads.
+- `jaxa`: a local PMTiles file of JAXA AW3D30 contours (layer `contours`, field
+  `ele`). The zoom 12 lines are copied byte for byte, `ele` becomes `elev`, and
+  everything else is dropped.
+
+The global tier is off in prod: publishing this file turns nothing on.
+
+### Trying a small box
+
+From `topo/`, with Docker. A box is built in whole blocks of one zoom-8 tile
+(about 150 km across), so the output covers more than the box. One block takes
+a few minutes and about 350 downloads.
+
+```bash
+docker build -t logjam-topo-worker .
+mkdir -p output
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/output:/output" logjam-topo-worker \
+  python3 /app/build_world_contours.py terrarium /output/contours-work /output/zion.pmtiles \
+  --bbox=-113.05,37.15,-112.85,37.35
+```
+
+### The whole world
+
+Run it on an EC2 instance in `us-east-1`, where the Terrarium bucket is: about
+3 million tiles of land are read, and a run is hours long. The default box is
+60° S to 72° N (`--bbox` overrides it): web mercator stretches Antarctica and
+northern Greenland into more tiles than the rest of the land has.
+
+1. In the EC2 console, start a `c7a.8xlarge` (32 vCPU, 64 GB) with Amazon Linux
+   2023 and a 300 GB gp3 disk in `us-east-1`, and connect to it with EC2 Instance
+   Connect.
+2. On the instance:
+
+   ```bash
+   sudo dnf install -y docker git tmux && sudo systemctl start docker
+   git clone https://github.com/Zen-TM/logjam.git && cd logjam/topo
+   sudo docker build -t logjam-topo-worker .
+   mkdir -p ~/world && tmux new -s contours
+   ```
+
+3. Inside `tmux`, build. A killed run carries on where it stopped when the same
+   command is run again: a finished block is a file in `~/world/work`. A changed
+   source or setting (`--min-ring`) is refused until the work directory is
+   empty; after a changed script, empty it yourself.
+
+   ```bash
+   sudo docker run --rm -v "$HOME/world:/world" logjam-topo-worker \
+     python3 /app/build_world_contours.py terrarium /world/work /world/world-10m.pmtiles \
+     --jobs 32
+   ```
+
+4. Publish from the instance. Give it temporary credentials by running
+   `aws configure export-credentials --format env` on your own machine and
+   pasting the output into the instance's shell; they must outlast the upload.
+   Then, still in that shell:
+
+   ```bash
+   curl -fsSL https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz |
+     sudo tar -xz -C /usr/local/bin pmtiles
+   export AWS_DEFAULT_REGION=ap-southeast-2   # the bucket's, not the instance's
+   F=~/world/world-10m.pmtiles
+   ```
+
+   and follow [Publishing the contours](#publishing-the-contours), leaving out its
+   `F=` line. **Terminate the instance** only once its last check prints
+   `size ok`.
+
+For the JAXA set, on any machine that holds the file (no download, no Terrarium),
+from `topo/`:
+
+```bash
+docker build -t logjam-topo-worker .
+mkdir -p output                       # else Docker makes it, owned by root
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/output:/output" -v "/path/to/jaxa:/jaxa:ro" \
+  logjam-topo-worker python3 /app/build_world_contours.py jaxa /jaxa/contours.pmtiles \
+  /output/jaxa-work /output/world-10m.pmtiles --credit "the credit JAXA's licence asks for"
+```
+
+Check the dataset's terms and give their exact credit line to `--credit`.
+
+### What it does to the data
+
+- **A line at 0 m or below is dropped**, from both sources. Terrarium carries the
+  sea floor, and nothing in a tile says which negative height is land, so land
+  below sea level (Death Valley's floor, Dutch polders, the Dead Sea's shore) has
+  no contours. That is accepted rather than adding a land mask.
+- **Open sea is not read.** A tile is skipped when the zoom-8 heights over it are
+  all below -50 m. An islet that zoom 8 averages into deep water is lost.
+- **Specks are dropped** (`terrarium` only): a closed line under 600 m long on the
+  ground (`--min-ring`). No other line moves. A Gaussian blur of the heights
+  (sigma one pixel) was tried instead and moved lines on steep ground by 5 m at
+  the median and 19 m at the 95th percentile.
+- **Lines are simplified** by 5 m in web mercator (`terrarium` only). Two blocks
+  simplify a line they share separately, so at a block edge its halves can be up
+  to 10 m apart.
+
+Measured on one block (about 150 km square) each. "Specks" counts closed lines
+under the length:
+
+| Block | Lines | Under 300 m / 600 m | Tiles, MB: as contoured | Ring rule | Ring rule and simplified |
+|-------|------:|--------------------:|------:|------:|------:|
+| Hay plain (NSW) | 135,615 | 57,308 / 104,659 | 1.9 | 0.9 | 0.9 |
+| Netherlands | 2,557 | 382 / 913 | 0.21 | 0.17 | 0.10 |
+| Zion | 67,813 | 31,567 / 42,436 | 17.0 | 16.2 | 9.9 |
+| Queensland, on NSW's border | 79,265 | 33,395 / 51,494 | 10.9 | 10.2 | 7.0 |
+| Innsbruck | | | | | 13.8 |
+| Makarora (NZ) | 41,602 | 8,447 / 14,283 | 25.3 | 24.9 | 14.0 |
+
+(The "under" counts are in web mercator metres, the rule in metres on the
+ground.) On the Hay plain the specks go and larger shapes of noise remain: 10 m
+lines over ground this flat follow the sensor, and only moving lines would hide
+that.
+
+### Size and time of the world
+
+A rough estimate from six blocks, so read it as within a factor of two. There are
+about 2.9 million land tiles and 13,600 blocks with land between 60° S and
+72° N. A land tile is 1 kB (the Netherlands) to 55 kB (alpine): **about 50 GB**,
+perhaps 25 to 100 GB. A block takes one core 5 seconds (flat) to 3 minutes
+(mountains), so **4 to 14 hours** on 32 vCPU, and about 300 GB is downloaded.
+The disk holds the blocks and the archive twice over while it packs. A job holds
+under 1 GB, and packing keeps an index of every tile, about 1 GB more.
+
+### Publishing the contours
+
+Only the maintainer runs these, with prod credentials.
+
+```bash
+F=output/world-10m.pmtiles
+BUILT=20261231                        # today: it names this build for good
+KEY=master/contours/world-10m-$BUILT.pmtiles
+pmtiles show $F                       # zoom 12 to 12, the bounds asked for
+aws s3api head-object --bucket logjam-topo-jobs --key $KEY   # must be "Not Found"
+aws s3 cp $F s3://logjam-topo-jobs/$KEY --content-type application/vnd.pmtiles \
+  --cache-control "public, max-age=31536000, immutable" --dryrun
+```
+
+Look at the dry run and run the `aws s3 cp` again without `--dryrun`. Confirm
+the upload:
+
+```bash
+[ "$(aws s3api head-object --bucket logjam-topo-jobs --key $KEY --query ContentLength --output text)" = "$(stat -c %s $F)" ] && echo "size ok"
+```
+
+An upload that died leaves parts behind: see
+[Unfinished uploads](#unfinished-uploads). Then follow
+[A new build of a world file](#a-new-build-of-a-world-file).
+
+---
+
+## Publishing the world vector basemap
+
+The global tier's vector basemap is a [Protomaps](https://docs.protomaps.com/basemaps/downloads)
+daily planet build (OpenStreetMap, ODbL, about 141 GB, zoom 0 to 15), copied
+unchanged to `master/basemap/protomaps-world-YYYYMMDD.pmtiles` (the date of the
+build). There is nothing to
+build. The file is streamed from Protomaps into S3, so it needs no disk. Only
+the maintainer runs these, with prod credentials.
+
+The stream takes hours over a home connection. Run it on a short-lived EC2
+instance in `ap-southeast-2` (an `m7g.large`, Amazon Linux 2023), connected with
+EC2 Instance Connect, inside `tmux`. Give it temporary credentials by running
+`aws configure export-credentials --format env` on your own machine and pasting
+the output into the instance's shell; they must outlast the copy. Terminate it
+afterwards.
+
+1. **Pick a build.** <https://maps.protomaps.com/builds/> lists them. Its tileset
+   version (`version` in `builds.json`, printed below) must be 4.x, which the
+   clients' styles read.
+
+   ```bash
+   BUILD=20261230                      # the date of the build
+   SRC=https://build.protomaps.com/$BUILD.pmtiles
+   META=$(curl -sf https://build-metadata.protomaps.dev/builds.json |
+     python3 -c "import json,sys; print(next(f\"{b['size']} {b['md5sum']} {b['version']}\" for b in json.load(sys.stdin) if b['key']=='$BUILD.pmtiles'))")
+   read -r SIZE MD5 VERSION <<<"$META"
+   echo "$SIZE bytes, md5 $MD5, version $VERSION"
+   ```
+
+2. **Check the source** before copying 141 GB of it. These read a few ranges, not
+   the file. `pmtiles` is [go-pmtiles](https://github.com/protomaps/go-pmtiles/releases).
+
+   ```bash
+   pmtiles show $SRC                   # mvt, gzip, zoom 0 to 15, the whole world
+   for t in "0 0 0" "15 30065 19646" "15 6103 12725" "15 31788 20882"; do
+     echo "$t: $(pmtiles tile $SRC $t | wc -c) bytes"   # the world, Katoomba, Zion, Makarora: none is 0
+   done
+   ```
+
+3. **Stream it into a staging key**, outside `master/` so nothing serves it.
+
+   ```bash
+   STAGING=s3://logjam-topo-jobs/staging/protomaps-world-$BUILD.pmtiles
+   aws s3 cp - $STAGING --expected-size "$SIZE" \
+     --content-type application/vnd.pmtiles --dryrun </dev/null
+   ```
+
+   Then the copy. `--expected-size` sets the size of the upload's parts: without
+   it a stream this big fails near the end.
+
+   ```bash
+   set -o pipefail
+   curl -fsS $SRC | tee >(openssl md5 -binary | base64 >md5.txt) |
+     aws s3 cp - $STAGING --expected-size "$SIZE" --content-type application/vnd.pmtiles
+   echo "curl and aws: $?"; wait $!
+   ```
+
+4. **Check what landed.** A dropped download ends the stream early and S3 keeps
+   what it got, so both must match:
+
+   ```bash
+   [ "$(cat md5.txt)" = "$MD5" ] && echo "md5 ok"
+   [ "$(aws s3api head-object --bucket logjam-topo-jobs --key staging/protomaps-world-$BUILD.pmtiles --query ContentLength --output text)" = "$SIZE" ] && echo "size ok"
+   ```
+
+   If either prints nothing, delete the staging object, clear any
+   [unfinished uploads](#unfinished-uploads) and stream it again.
+
+5. **Publish it** under its dated name, a copy inside S3:
+
+   ```bash
+   KEY=master/basemap/protomaps-world-$BUILD.pmtiles
+   aws s3api head-object --bucket logjam-topo-jobs --key $KEY   # must be "Not Found"
+   aws s3 cp $STAGING s3://logjam-topo-jobs/$KEY --content-type application/vnd.pmtiles \
+     --cache-control "public, max-age=31536000, immutable" --metadata-directive REPLACE --dryrun
+   ```
+
+   Run the `aws s3 cp` again without `--dryrun`.
+
+6. **Check the published file and clean up**, then follow
+   [A new build of a world file](#a-new-build-of-a-world-file):
+
+   ```bash
+   pmtiles show https://logjam.earth/$KEY
+   pmtiles tile https://logjam.earth/$KEY 15 30065 19646 | wc -c
+   aws s3 rm $STAGING --dryrun         # then without --dryrun
+   ```
+
+### Unfinished uploads
+
+A stream or copy that dies can leave a multipart upload of up to 141 GB: no
+listing of objects shows it, S3 bills for it, and the bucket aborts them by
+itself only under `inputs/`. After publishing either world file, or after a
+failed upload, list them:
+
+```bash
+for P in staging/ master/; do
+  aws s3api list-multipart-uploads --bucket logjam-topo-jobs --prefix $P \
+    --query 'Uploads[].[Key,UploadId,Initiated]' --output text
+done
+```
+
+`None` means there are none. Abort each dead one, and none that is still
+uploading:
+
+```bash
+aws s3api abort-multipart-upload --bucket logjam-topo-jobs --key <Key> --upload-id <UploadId>
+```
+
+## A new build of a world file
+
+**Never write over a published world file.** A PMTiles reader reads the header,
+then byte ranges it points at, so a file that changes underneath it hands it
+bytes its header does not describe. Each build gets its own dated name, so there
+is nothing to invalidate and no reader sees half a swap.
+
+Publishing changes nothing by itself. Clients read the name their region
+declaration (`shared/src/regions.ts`) gives, so:
+
+1. Publish the new file, as above.
+2. Change the path in the declaration, and ship Logjam Web and Logjam GPS.
+3. Keep the old file while any supported Logjam GPS build still names it
+   ([ADR 0022](../docs/decisions/0022-mobile-builds-supported-three-months.md)). Then
+   delete it: `aws s3 rm s3://logjam-topo-jobs/<old key> --dryrun`, then without
+   `--dryrun`.
+
+**Saved vector maps.** Logjam GPS draws a saved vector map only when the archive
+it was cut from is the one declared now (`holdsBasemap` in
+`mobile/src/map/sourceResolver.ts`), and offers no update for one whose archive
+is not declared. Before the basemap's name changes for the first time, the
+clients must accept the earlier names for areas already saved; without that,
+every saved world vector map stops drawing when the new declaration arrives.
+
+**What the overlap costs**, at S3 Standard in Sydney (about $0.025 per GB a
+month): each old basemap kept is about 141 GB, so about $3.50 a month, and each
+old contour file about 50 GB, about $1.25 a month.
+
+---
 
 ## Building the place registry
 
