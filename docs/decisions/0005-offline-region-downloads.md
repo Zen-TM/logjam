@@ -137,6 +137,25 @@ the API path never could.
   Offline asks for nothing. The DEM is still saved with every area, and it is
   what answers with no signal, which is what holds this decision up. Guard:
   `mobile/src/offline/demLookup.test.ts`. Everything else above stands.
+- **Update 2026-12-31: saved ground is drawn from the phone online too,
+  whatever the signal.** On a weak signal the phone still reads as online, and
+  MapLibre stretches a coarse remote tile over one that is still loading, so a
+  remote source on top blurs a sharp saved map. A raster basemap's saved clips
+  sit over its remote source up to the detail they were saved at, and under it
+  past that (`resolveBasemap` in `mobile/src/map/sourceResolver.ts`). Our
+  vector map, the contours, the hillshade and the slope are drawn from one
+  saved clip while it holds the whole view (`savedClipOver` and
+  `savedTerrainOver` in `mobile/src/offline/coveredByOfflineMaps.ts`), as the
+  NSW vector map already was, and from the network otherwise. A sharpened area
+  in view that is not saved keeps its terrain layer online, or the save would
+  hide it. The cost: on a good signal saved ground shows the saved version,
+  coarser heights included, until Update in Saved; and with the view only
+  partly inside a save, a weak signal can still leave the vector map blank.
+  This changes what is drawn, not how a height is read (the update above).
+  Guards: `sourceResolver.test.ts` ("saved clips and the remote source"),
+  `layerOrder.test.ts` ("keeps every clip over the remote when the signal
+  returns"), `coveredByOfflineMaps.test.ts` ("savedClipOver",
+  "savedTerrainOver"). Everything else above stands.
 
 **Size estimates are measured, not guessed.** Each downloadable provider map's entry
 (updated 2026-12-24) in
@@ -158,7 +177,14 @@ test asserts the range still brackets a real 34-tile download.
 ## Alternatives considered
 
 - **Always answer from the saved heights first.** No request where the phone
-  can answer. Rejected: a saved 5 m would hide the 1 m the map is drawing.
+  can answer. Rejected: a saved 5 m would hide the 1 m the network has (updated
+  2026-12-31).
+- **Online tiles over the saved ones,** so a current tile wins and the save
+  only fills gaps. Built in December 2026 and removed: the coarse tile MapLibre
+  stretches while a finer one loads is not a gap, and it covered the save.
+- **Switching to the saves when reception is poor.** MapLibre RN hands JS no
+  tile timing or errors, so it would be a guess, and the map would flip back
+  and forth as the signal changes.
 - A progress screen with a Done gate: `RegionDownloadProgressScreen.tsx` was
   deleted (2026-08-16) with its Done gate: a run outlives the screen that
   started it, and a screen whose only job is to be waited on is one the user
