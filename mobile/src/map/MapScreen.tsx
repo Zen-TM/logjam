@@ -5970,7 +5970,10 @@ export function MapScreen({
                   ? [-ANCHOR_DELETE_GAP_DP, 0]
                   : [ANCHOR_DELETE_GAP_DP, 0]
               }
-              onPress={removeSelectedAnchor}
+              onPress={(event) => {
+                stopSourcePress(event);
+                removeSelectedAnchor();
+              }}
             >
               <View
                 accessible

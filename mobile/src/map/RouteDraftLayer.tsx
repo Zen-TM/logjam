@@ -34,6 +34,7 @@ import {
   arrowSegmentFeatures,
   routeArrowStyle,
 } from "./routeArrowStyle";
+import { stopSourcePress } from "./sourcePress";
 import { touchTargetMin, useTheme, withAlpha, veil } from "../theme";
 
 /**
@@ -351,9 +352,10 @@ export function RouteDraftLayer({
           // anchor would fire nothing at all (leaving the delete verb
           // unreachable). onPress fires on every tap
           // (MLRNPointAnnotation.kt).
-          onPress={(event: NativeSyntheticEvent<ViewAnnotationEvent>) =>
-            onAnchorPress(index, event.nativeEvent.point?.[0] ?? null)
-          }
+          onPress={(event: NativeSyntheticEvent<ViewAnnotationEvent>) => {
+            stopSourcePress(event);
+            onAnchorPress(index, event.nativeEvent.point?.[0] ?? null);
+          }}
         >
           <View style={styles.handle} />
         </ViewAnnotation>
