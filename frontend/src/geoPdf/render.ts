@@ -57,7 +57,8 @@ import {
   hostedBasemap,
   isVectorBase,
   planTerrainBlocks,
-  publicTileAddress,
+  openHeights,
+  readSheetTile,
   printGeometry,
   rasterBaseTiles,
   vectorBasemap,
@@ -459,12 +460,11 @@ async function renderInner(
     vectorBaseUrl
       ? fetcher.open(archiveAt(vectorBaseUrl), vectorBaseUrl)
       : false,
-    // Heights with no archive are a public tile set: nothing to open.
-    heights?.archivePath
-      ? openStatewide("heights", heights.archivePath)
-      : heights?.urlTemplate
-        ? (statewide.heights = heights.urlTemplate)
-        : null,
+    openHeights(
+      heights,
+      (path) => openStatewide("heights", path),
+      (template) => (statewide.heights = template),
+    ),
     slope ? openStatewide("slope", slope.archivePath) : null,
     ...contourLayers.map(({ archive, beside }) =>
       openStatewide(beside ? "worldContours" : "contours", archive.archivePath),
@@ -646,10 +646,12 @@ async function renderInner(
           const priority = first * PER_STRIP + RANK[key];
           entry.promise = track(
             key,
-            // A public tile set's address is a template, not an archive's.
-            src[0].includes("{z}")
-              ? fetcher.http(publicTileAddress(src[0], r), priority)
-              : fetcher.archive(src[1], src[0], r.z, r.x, r.y, priority),
+            readSheetTile(
+              src[0],
+              r,
+              (address) => fetcher.http(address, priority),
+              () => fetcher.archive(src[1], src[0], r.z, r.x, r.y, priority),
+            ),
           ).then((b) => {
             entry.bytes = b;
           });

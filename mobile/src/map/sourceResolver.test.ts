@@ -2241,7 +2241,7 @@ describe("puts the world tier round a region", () => {
         }),
       ),
     );
-    // One per save, each its own file: not routed, not read as an archive.
+    // One save is chosen, drawn from its own file: not routed, not an archive.
     for (const s of sources) {
       expect(s).toMatchObject({
         origin: "local",
@@ -2250,7 +2250,7 @@ describe("puts the world tier round a region", () => {
       });
       expect(s.tileJson).toBeUndefined();
     }
-    expect(sources.length).toBeGreaterThanOrEqual(1);
+    expect(sources).toHaveLength(1);
   });
 
   // Mutation: hand `sourceOf` `s.url!` in `routeTerrain`, and a region read by

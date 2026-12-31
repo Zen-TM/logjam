@@ -13,11 +13,13 @@ import {
   type GeoPdfConfig,
   type SharpenedOverlay,
 } from "@logjam/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   planTerrainBlocks,
   printGeometry,
+  openHeights,
   publicTileAddress,
+  readSheetTile,
   rasterBaseTiles,
   statewideReads,
   vectorBasemap,
@@ -112,6 +114,27 @@ describe("statewideReads", () => {
     expect(publicTileAddress("t/{z}/{x}/{y}.png", { z: 2, x: 5, y: 1 })).toBe(
       "t/2/1/1.png",
     );
+  });
+
+  // Mutation: drop either branch of `openHeights` or of `readSheetTile`, and a
+  // print over public tiles opens a template as an archive, or has no heights.
+  it("opens no archive for public tiles, and reads them over HTTP", () => {
+    const template = "t/{z}/{x}/{y}.png";
+    const world = SIM_WORLD.terrain.heights!;
+    const open = vi.fn((path: string) => path);
+    const use = vi.fn();
+    openHeights({ ...world, urlTemplate: template }, open, use);
+    expect(open).not.toHaveBeenCalled();
+    expect(use).toHaveBeenCalledWith(template);
+    openHeights({ ...world, archivePath: "w.pmtiles" }, open, use);
+    expect(open).toHaveBeenCalledWith("w.pmtiles");
+
+    const tile = { z: 2, x: 1, y: 1 };
+    const http = vi.fn((address: string) => address);
+    const archive = vi.fn(() => "archive");
+    expect(readSheetTile(template, tile, http, archive)).toBe("t/2/1/1.png");
+    expect(archive).not.toHaveBeenCalled();
+    expect(readSheetTile("w.pmtiles", tile, http, archive)).toBe("archive");
   });
 
   // Mutation: read the layer list from the wrong flag, and a print with no
