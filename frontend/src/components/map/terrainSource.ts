@@ -18,6 +18,7 @@ import type {
 } from "maplibre-gl";
 import {
   areasInRegion,
+  drawnMaxzoom,
   layerIn,
   regionInView,
   REGIONS,
@@ -183,7 +184,7 @@ export async function terrainSourceFor(
             type: "raster-dem",
             tiles: [terrainTileTemplate(region, "hillshade", held)],
             minzoom: Math.min(shade.minzoom, under?.minzoom ?? shade.minzoom),
-            maxzoom: Math.max(deepest, under?.maxzoom ?? 0),
+            maxzoom: Math.max(deepest, under ? drawnMaxzoom(under) : 0),
             bounds: under ? [...WORLD_BOUNDS] : [...heights.coverage],
             tileSize: 256,
             encoding: "terrarium",

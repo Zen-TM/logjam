@@ -61,8 +61,13 @@ export const TERRARIUM_TERRAIN = {
     archivePath: null,
     urlTemplate: TERRARIUM.urlTemplate,
     minzoom: 0,
-    // The data is 30 m: no deeper zoom has more detail.
+    // What a save keeps: the data is 30 m over most of the world.
     maxzoom: TERRARIUM.sampleZoom,
+    // MapLibre steepens a tile's shading by its zoom below z15, so z13 beside a
+    // region's z15 is 1.5 times as strong. z14 halves that and is sharper where
+    // the data is finer (the US). z15 is left out: over 30 m data it draws the
+    // source's scan lines (seen along NSW's border).
+    onlineMaxzoom: 14,
     coverage: WORLD_COVERAGE,
     licence: TERRARIUM.licence,
     credit: TERRARIUM.credit.replace(/^Terrain data/, "Hillshade"),

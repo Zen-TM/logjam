@@ -54,7 +54,7 @@ def plane(u9, v9, kx=0.25, ky=0.5, base=1000.0):
 
 def ramp(z, x, y):
     """Tile (z, x, y) of the one plane at every zoom (a pixel at zoom z + 1 is
-    half a pixel at zoom z, centre to centre), so the bilinear read of a
+    half a pixel at zoom z, centre to centre), so a smooth read of a
     coarser tile of it is exactly the finer tile."""
     s = 2.0 ** (z - 9)
     gx = x * T + np.arange(T)[None, :]
@@ -222,15 +222,39 @@ class TestWorldWindow(unittest.TestCase):
 
     # Mutations: take the pixel centres without the half pixel (drop the
     # `+ 0.5 ... - 0.5` in `axis`), or the nearest pixel in place of a weighted
-    # four (set `frac` to 0): the plane is no longer reproduced at the zooms
+    # sixteen (set `frac` to 0): the plane is no longer reproduced at the zooms
     # below the world's deepest.
-    def test_a_deeper_zoom_is_the_worlds_tile_read_bilinearly(self):
+    def test_a_deeper_zoom_is_the_worlds_tiles_read_smoothly(self):
         get, asked = self.world()
         for z, x, y in ((10, 1000, 620), (12, 4003, 2481), (14, 16012, 9926)):
             window = fill.world_window(get, 9, z, x, y)
             np.testing.assert_allclose(window, ramp(z, x, y), atol=2e-2)
         # Only the world's own zoom was asked for.
         self.assertEqual({a[0] for a in asked}, {9})
+
+    # Mutation: read with the straight-line weights alone (`(0, 1)`), and the
+    # slope steps at every world pixel: the shading draws a grid.
+    def test_the_slope_has_no_step_at_the_worlds_pixels(self):
+        bumps = np.sin(np.arange(T) * 1.1)[None, :] * 20 + np.zeros((T, 1))
+
+        def get(z, x, y):
+            return bumps.astype(np.float32)
+
+        window = fill.world_window(get, 9, 11, 2001, 1241)
+        bend = np.abs(np.diff(window[100, 8:-8].astype(np.float64), 2)).max()
+        # The straight lines bend by 5.6 m at a world pixel and nowhere else.
+        self.assertLess(bend, 2.0)
+
+    # Mutation: drop the bilinear read of what the spline leaves NaN, and a
+    # strip beside ground the world lacks has no height though the world has.
+    def test_beside_ground_the_world_lacks_it_is_still_filled(self):
+        get, _ = self.world(missing={(9, 501, 310)})
+        window = fill.world_window(get, 9, 10, 1001, 620)
+        # Half a pixel from the missing tile's edge has no second neighbour.
+        self.assertFalse(np.isnan(window[:, :-1]).any())
+        np.testing.assert_allclose(
+            window[:, :-1], ramp(10, 1001, 620)[:, :-1], atol=2e-2
+        )
 
     # Mutation: start the mosaic at 0 in place of NaN, and ground the world has
     # no tile for is read as sea level.
@@ -530,6 +554,15 @@ class TestTemplateWorld(unittest.TestCase):
         self.assertEqual(self.asked, ["https://world.test/13/7/5.png"] * 2)
         self.assertEqual(self.world.header()["max_zoom"], 13)
 
+    # Mutations: cut the claim at the detail zoom, and it is not the clients'
+    # any more; read the heights at the claim's, and the margin is coarser than
+    # the tiles a map draws beside it.
+    def test_the_zooms_are_the_ones_the_world_declares(self):
+        with mock.patch.dict(os.environ, {"SIM_REGIONS": "1"}):
+            shade = regions.world()["terrain"]["hillshade"]
+        self.assertEqual(self.world.header()["max_zoom"], shade["maxzoom"])
+        self.assertEqual(fill.detail_zoom(self.world), shade["onlineMaxzoom"])
+
     # Mutations: return None once the attempts are spent, and the archive has
     # a hole where the tile was; keep whatever answered, and an error page is
     # read as a tile from then on.
@@ -788,6 +821,55 @@ class TestFillArchive(unittest.TestCase):
         got = decode(found[(10, x + 1, y)])
         np.testing.assert_array_equal(got[:, :100], self.half[:, :100])
         self.assertFalse(np.isnan(got).any())
+
+    def deeper_world(self):
+        """The world read to z10 for heights while its claim is cut at z9: the
+        two zooms of a `TemplateWorld`. Its z10 is 50 m above the plane."""
+        world = mock.Mock()
+        world.header.return_value = {"max_zoom": self.TOP, "detail_zoom": self.ZR}
+        world.get = lambda z, x, y: png(ramp(z, x, y) + 50.0 * (z == self.ZR), z=z)
+        return mock.patch.object(fill, "open_world", return_value=world)
+
+    # Mutations: read the heights at the claim's zoom (`header()["max_zoom"]`
+    # for `detail_zoom` in `_open`), and the margin is the plane, coarser than
+    # what a map draws beside it; cut the claim at `detail_zoom` in
+    # `fill_archive`, and the margin stops at the region's own z10 tile.
+    def test_the_heights_are_read_deeper_than_the_claim_is_cut(self):
+        with self.deeper_world():
+            self.run_fill()
+        _, found = self.tiles()
+        x, y = self.TILE
+        self.assertEqual(
+            {k for k in found if k[0] == 10},
+            {(10, a, b) for a in (x, x + 1) for b in (y, y + 1)},
+        )
+        # The row furthest from the region's data, past the blend.
+        np.testing.assert_array_equal(
+            decode(found[(10, x, y + 1)])[-1], snap(ramp(10, x, y + 1) + 50.0)[-1]
+        )
+
+    # Mutation: hand `StripHeights` the claim's zoom in `fill_contours`, and
+    # the strip's lines are cut from coarser heights than the margin's.
+    def test_the_contour_strip_reads_the_same_zoom(self):
+        class Made(Exception):
+            pass
+
+        region = str(self.region)
+        with self.deeper_world():
+            with mock.patch.object(fill, "StripHeights", side_effect=Made) as strip:
+                with self.assertRaises(Made):
+                    fill.fill_contours(
+                        region,
+                        region,
+                        region,
+                        "world",
+                        self.out,
+                        self.borders,
+                        self.coverage,
+                        {},
+                        self.TOP,
+                    )
+        self.assertEqual(strip.call_args.args[3], self.ZR)
 
     # Mutation: fill from anything but the world's archive, and a margin pixel
     # is not the world's height there.

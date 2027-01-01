@@ -40,8 +40,9 @@ aws logs tail /logjam/brain/postgres --since 14d --format short > postgres.log
 aws s3 sync "s3://$(terraform -chdir=infra/terraform/envs/prod output -raw s3_bucket_access_logs)" access-logs/
 ```
 
-In the AWS console, save the WAF's sampled requests for both web ACLs too: they
-hold IP addresses, and AWS keeps them for about three hours.
+In the AWS console, save the WAF's sampled requests for the web ACL of every
+CloudFront distribution too: they hold IP addresses, and AWS keeps them for
+about three hours.
 
 The write-once audit bucket needs no saving. Nobody can delete from it for 365
 days.

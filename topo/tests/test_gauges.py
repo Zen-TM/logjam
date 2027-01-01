@@ -201,8 +201,8 @@ class TestReadings(unittest.TestCase):
 class TestQuota(unittest.TestCase):
     def test_hot_and_cold_fit_the_daily_quota(self):
         # Mutation: raise MAX_HOT or MAX_GAUGES past the ceiling of 20 hot and
-        # 279 gauges (25 calls a day at the ceiling, 26 with 7 hot), past what
-        # 29 calls cover, or run the job more often than the schedule → red.
+        # 300 gauges (26 calls a day), past what 29 calls cover, or run the job
+        # more often than the schedule → red.
         self.assertLessEqual(g.calls_per_day(g.MAX_HOT, g.MAX_GAUGES), g.CALLS_PER_DAY)
         gauges = g.load_gauges()
         self.assertLessEqual(
@@ -210,7 +210,7 @@ class TestQuota(unittest.TestCase):
         )
 
     def test_the_registry_never_exceeds_the_limits(self):
-        # Mutation: mark a 21st gauge hot, or list a 280th → red.
+        # Mutation: mark a 21st gauge hot, or list a 301st → red.
         gauges = g.load_gauges()
         self.assertLessEqual(sum(x["hot"] for x in gauges), g.MAX_HOT)
         self.assertLessEqual(len(gauges), g.MAX_GAUGES)
@@ -228,6 +228,52 @@ class TestQuota(unittest.TestCase):
         # Mutation: name a hot id that is not listed → red.
         hot = {x["id"] for x in g.load_gauges() if x["hot"]}
         self.assertEqual(hot, set(g.HOT))
+
+    def _registry(self, ids, listed, stations):
+        """`registry(ids)` over a made-up list and made-up BoM answers."""
+        asked = []
+
+        def bom(**kw):
+            want = set(kw["station_no"].split(","))
+            asked.extend(want)
+            return [s for s in stations if s["station_no"] in want]
+
+        with (
+            mock.patch.object(g, "HOT", {}),
+            mock.patch.object(g, "load_gauges", lambda: listed),
+            mock.patch.object(g, "bom_list", bom),
+        ):
+            return g.registry(ids), set(asked)
+
+    STATION = {
+        "station_no": "900009",
+        "ts_id": "1",
+        "to": "2999-01-01",
+        "station_longname": "MADE UP RIVER",
+        "station_latitude": "-33",
+        "station_longitude": "150",
+        "DATA_OWNER_NAME": "NSW - Water NSW",
+    }
+
+    def test_registry_adds_only_the_gauges_it_is_given(self):
+        # Mutation: ask BoM for whole basins again, or return only what was
+        # found → red: the hand-picked list would be lost.
+        rows, asked = self._registry(["900009"], FIXTURE_GAUGES, [self.STATION])
+        self.assertEqual(asked, {"900009"})
+        self.assertEqual(
+            {r["id"] for r in rows}, {x["id"] for x in FIXTURE_GAUGES} | {"900009"}
+        )
+
+    def test_registry_marks_every_gauge_by_the_hot_list(self):
+        # Mutation: keep a listed gauge's own `hot` → red. HOT is empty here.
+        rows, _ = self._registry(["900009"], FIXTURE_GAUGES, [self.STATION])
+        self.assertTrue(any(x["hot"] for x in FIXTURE_GAUGES))
+        self.assertFalse(any(r["hot"] for r in rows))
+
+    def test_registry_refuses_a_gauge_bom_does_not_have(self):
+        # Mutation: skip a gauge that is not found → red.
+        with self.assertRaises(SystemExit):
+            self._registry(["900009"], FIXTURE_GAUGES, [])
 
 
 class TestRequests(unittest.TestCase):

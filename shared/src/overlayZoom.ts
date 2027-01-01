@@ -48,7 +48,7 @@ export const CONTOUR_LABELS_MIN_ZOOM = 13;
 export const CONTOURS_MINOR_MIN_ZOOM = 14;
 
 /**
- * The river gauge drops. About 280 gauges lie across NSW: below z8 a screen
+ * The river gauge drops. About 300 gauges lie across NSW: below z8 a screen
  * holds a state's worth of them and the drops are a speckle that hides the
  * pins; from z8 a screen holds tens, which is a choice.
  */
