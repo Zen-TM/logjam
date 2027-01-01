@@ -321,8 +321,9 @@ Nothing new calls it.
 - **Negative:** the CDN sees which byte ranges a phone reads, and anyone with
   the archive can map ranges back to an area. That was already true of the
   Vector map, snapping and heights online, the requests carry no account, and
-  the web distribution keeps no access logs (`cloudfront.tf` has no
-  `logging_config`). An operator who turns those logs on starts recording it.
+  neither distribution that serves the archives, *tiles* nor *web*, keeps
+  access logs (`tiles.tf` and `cloudfront.tf` have no `logging_config`)
+  (updated 2027-01-01). An operator who turns those logs on starts recording it.
 - **Negative:** a save is about 10 to 60 requests per clip where it was two,
   and reads up to 12 % more bytes than it keeps. The web distribution's WAF
   (`web_acl_id` in `cloudfront.tf`, not managed in Terraform) has no rate
@@ -330,7 +331,9 @@ Nothing new calls it.
   added later would have to allow a save's burst. Its common rule set refuses
   a request with no User-Agent, so the range requests keep the platform's
   default (OkHttp's on Android): a header removed there would fail every
-  clip. No guard: only the device check shows it.
+  clip. Builds after 0.1.1 read from *tiles*, whose web ACL let a request
+  with no User-Agent through on 2027-01-01; its rules are set in the console
+  and can change, so the header stays (updated 2027-01-01). No guard: only the device check shows it.
 - **Negative:** the `/master/*` behaviour caches nothing (`max_ttl = 0`), so
   every range is an S3 GET. At about 185 per save (updated 2026-10-23) that is
   a fraction of a cent.

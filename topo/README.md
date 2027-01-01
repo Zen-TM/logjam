@@ -941,8 +941,8 @@ afterwards.
    [A new build of a world file](#a-new-build-of-a-world-file):
 
    ```bash
-   pmtiles show https://logjam.earth/$KEY
-   pmtiles tile https://logjam.earth/$KEY 15 30065 19646 | wc -c
+   pmtiles show https://tiles.logjam.earth/$KEY
+   pmtiles tile https://tiles.logjam.earth/$KEY 15 30065 19646 | wc -c
    aws s3 rm $STAGING --dryrun         # then without --dryrun
    ```
 
