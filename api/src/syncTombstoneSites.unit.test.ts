@@ -18,13 +18,14 @@ import { SYNC_ENTITY_TYPES } from "@logjam/shared";
 // see is whether the tombstone names the right rows: the integration tests in
 // `__tests__` pull the delta after a delete for that. Raw `$queryRaw` /
 // `$executeRaw` deletes are not scanned; those delta assertions hold them:
-// `DELETE FROM media` in lib/bulkDelete.ts (syncBoundary.test.ts,
-// tripLogsGlobal.test.ts), `place_shares` in lib/severPair.ts
+// `DELETE FROM media` in lib/deleteMedia.ts, for its callers lib/bulkDelete.ts
+// (syncBoundary.test.ts, tripLogsGlobal.test.ts) and routes/media.ts
+// (media.test.ts), `place_shares` in lib/severPair.ts
 // (friendPair.test.ts) and `shares` in lib/shareAccess.ts (directShare.test.ts).
 //
 // Mutation that turns it red: add a `tx.route.delete(...)` to any function
 // with no tombstone write, or remove the `writeTombstones` call beside an
-// existing delete (routes/media.ts).
+// existing delete (routes/routes.ts).
 
 const SRC = __dirname;
 const DELEGATES = new Set<string>([...SYNC_ENTITY_TYPES, "share"]);

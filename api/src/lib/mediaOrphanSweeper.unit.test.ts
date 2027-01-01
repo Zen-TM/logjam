@@ -124,19 +124,53 @@ describe("sweepOrphanedMediaUploads", () => {
       })
       // DeleteObjectsCommand from deleteS3Keys
       .mockResolvedValueOnce({});
-    mediaFindMany.mockResolvedValueOnce([{ id: "confirmed" }]);
+    mediaFindMany.mockResolvedValueOnce([
+      { s3KeyDisplay: "media/o1/confirmed/display.jpg" },
+    ]);
 
     const deleted = await sweepOrphanedMediaUploads(NOW);
 
     expect(deleted).toBe(1);
     expect(mediaFindMany).toHaveBeenCalledWith({
-      where: { id: { in: ["confirmed", "orphan"] } },
-      select: { id: true },
+      where: {
+        s3KeyDisplay: {
+          in: ["media/o1/confirmed/display.jpg", "media/o1/orphan/display.jpg"],
+        },
+      },
+      select: { s3KeyDisplay: true },
     });
     const deleteCall = s3Send.mock.calls[1][0];
     expect(deleteCall.input.Delete.Objects).toEqual([
       { Key: "media/o1/orphan/display.jpg" },
     ]);
+  });
+
+  // Mutation: ask for rows by the id in the key, and the photo another place
+  // still shows is deleted.
+  it("keeps a file whose first row is gone while another row holds it", async () => {
+    const rows = [{ id: "second", s3KeyDisplay: "media/o1/first/display.jpg" }];
+    s3Send.mockResolvedValueOnce({
+      Contents: [
+        { Key: "media/o1/first/display.jpg", LastModified: OLD },
+        { Key: "media/o1/first/thumb.jpg", LastModified: OLD },
+      ],
+      IsTruncated: false,
+    });
+    mediaFindMany.mockImplementationOnce(
+      async ({
+        where,
+      }: {
+        where: Record<string, { in: string[] } | undefined>;
+      }) =>
+        rows.filter(
+          (row) =>
+            where.id?.in.includes(row.id) ||
+            where.s3KeyDisplay?.in.includes(row.s3KeyDisplay),
+        ),
+    );
+
+    expect(await sweepOrphanedMediaUploads(NOW)).toBe(0);
+    expect(s3Send).toHaveBeenCalledTimes(1);
   });
 
   it("follows continuation tokens across pages", async () => {
