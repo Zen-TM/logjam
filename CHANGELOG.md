@@ -13,10 +13,11 @@ tag without its section here. How a release is cut: [docs/operations/mobile-rele
 ## [0.2.0] - 2027-01-01
 
 **Before your next trip, update your saved areas on Wi-Fi.** In Saved, open
-**Offline maps** and press **Update** on each area. SIX Maps Base Map is gone
-and its saved copies are deleted; the update saves NSW Base Map in its place,
-and more detailed heights where they exist, which can make an area several
-times bigger.
+**Offline maps** and press **Update** on each area. It fetches more detailed
+heights where they exist, which can make an area several times bigger. SIX Maps
+Base Map is gone and its saved copies are deleted. If it was the only map you
+picked for an area, **Update** saves NSW Base Map in its place. To have NSW Base
+Map beside another map, save the area again with it picked.
 
 ### Added
 
