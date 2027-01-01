@@ -38,7 +38,11 @@ env:
       visible: "Not now"
     commands:
       - tapOn: "Not now"
-- assertVisible: "Places"
+# Not assertVisible: reading the screen over the live map, whose compass keeps
+# moving, can take longer than its timeout on a slow phone.
+- extendedWaitUntil:
+    visible: "Places"
+    timeout: 30000
 - tapOn: "More"
 - tapOn: "Account"
 - assertVisible: "Sign out"
