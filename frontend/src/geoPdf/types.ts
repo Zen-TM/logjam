@@ -15,7 +15,8 @@ export type GeoPdfRenderInput = {
   areas: readonly SharpenedOverlay[];
   /** Presigned vegetation archives of the user's own jobs overlapping the extent, oldest first. */
   vegetationUrls: readonly string[];
-  /** For the statewide archives, which are same-origin. */
+  /** Logjam Web's own, for its sprite; the statewide archives are read from
+   *  `masterBase(origin)`. */
   origin: string;
   /** The name the user typed for the file; absent, the title names it. */
   fileName?: string;

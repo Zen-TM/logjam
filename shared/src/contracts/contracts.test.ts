@@ -116,7 +116,6 @@ import {
   withFieldUnit,
   withRowUnit,
   ACCOUNT_FOOTER_LINKS,
-  BUG_REPORT_URL,
   PLACE_VERBS,
   placeDeleteConfirm,
   placeDeleteDone,
@@ -357,7 +356,6 @@ describe("the account footer", () => {
       "Privacy",
       "Report a bug",
     ]);
-    expect(BUG_REPORT_URL).toMatch(/\/issues\/new\?template=bug\.yml$/);
   });
 });
 

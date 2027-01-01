@@ -18,6 +18,26 @@ export const REPORT = {
   noteTooLong: t`That note is too long.`,
 } as const;
 
+/** Report a bug, for a signed-in user (POST /bug-reports). The question labels
+ *  are the ones the public form asks, `.github/ISSUE_TEMPLATE/bug.yml`. Guard:
+ *  bugReportForm.test.ts. */
+export const BUG_REPORT = {
+  title: t`Report a bug`,
+  intro: t`This goes to the maintainer privately, on GitHub. It may be published as a public issue, after anything that identifies you or a place is taken out.`,
+  whatLabel: t`What happened, and what you expected`,
+  stepsLabel: t`Steps to reproduce`,
+  stepsPlaceholder: t`Open a trip, then choose Edit`,
+  whatMissing: t`Say what happened.`,
+  send: t`Send report`,
+  thanks: t`Thanks, your report was sent.`,
+  failed: t`Couldn't send your report.`,
+} as const;
+
+/** What the form adds to the report by itself. */
+export function bugReportSends(version: string): string {
+  return t`Sent with it: your username and ${version}.`;
+}
+
 /** Where a name is not known (a place's owner on Logjam GPS, which mirrors an
  *  id and no username), the copy says "this person". Never starts a sentence. */
 const whoever = (username: string | null) => username ?? t`this person`;

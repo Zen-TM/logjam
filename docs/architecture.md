@@ -42,6 +42,8 @@ flowchart LR
   web -- "sign in" --> cognito
   gps -- "sign in" --> cognito
   web --> cfweb
+  web --> cftiles
+  gps --> cftiles
   cfweb -- "the SPA" --> frontend
   cfweb -- "/master/* basemap tiles" --> data
   cftiles -- "/master/* basemap tiles" --> data
@@ -86,12 +88,14 @@ UI ([0020](decisions/0020-share-the-decision-not-the-drawing.md)).
 **Edge.** Three CloudFront distributions, each behind a WAF web ACL:
 
 - *web* serves `logjam.earth` (and `www.`). The default behaviour serves the
-  SPA from the frontend bucket; `/master/*` serves the shared basemap tiles
-  from the topo-jobs bucket. That is why the apps' topo CDN base URL
-  (`terraform output topo_cdn_base_url`) is the site itself.
+  SPA from the frontend bucket; `/master/*` serves the shared map data from the
+  topo-jobs bucket, only for the Logjam GPS builds that still ask
+  `logjam.earth` for it.
 - *tiles* serves `tiles.logjam.earth`: the same `/master/*` files and nothing
   else, so that map traffic, which grows with use, has a plan allowance of its
-  own. Logjam GPS builds that ask `logjam.earth` keep being served by *web*
+  own. Logjam Web, Logjam GPS and the API read map data here
+  (`terraform output topo_cdn_base_url`). *web* keeps its copy of the path
+  while a build that asks it is supported
   ([0022](decisions/0022-mobile-builds-supported-three-months.md)).
 - *api* serves `api.logjam.earth` and forwards everything, uncached, to the
   brain, except `/ota/assets/*`: Logjam GPS's OTA update assets, served from
@@ -181,7 +185,10 @@ the provider is config; pushes go through Expo's push service
 (`api/src/services/push.ts`, `topo/push_send.py`). Both are best-effort. The
 in-app notification row is the record. A report to the maintainer is the
 exception: `POST /reports` answers 503 if the email is not accepted, and
-nothing is stored (`api/src/routes/reports.ts`).
+nothing is stored (`api/src/routes/reports.ts`). A bug report
+(`POST /bug-reports`) becomes an issue in a private GitHub repository, or an
+email when GitHub does not take it
+([operations/bug-reports.md](operations/bug-reports.md)).
 
 **Monitoring.** CloudWatch alarms in `envs/prod/monitoring.tf` all publish to
 one SNS topic, which emails the maintainer. The brain also has an outside

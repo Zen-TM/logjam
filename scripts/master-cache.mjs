@@ -9,7 +9,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-const CDN = "https://logjam.earth";
+const CDN = "https://tiles.logjam.earth";
 /** How long an archive's ETag is trusted before the CDN is asked again. */
 const ETAG_TTL_MS = 10 * 60 * 1000;
 const PASSED_ON = [

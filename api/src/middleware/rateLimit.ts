@@ -157,6 +157,16 @@ export const reportLimiter = rateLimit({
   keyGenerator: userOrIpKey,
 });
 
+// Each bug report is an issue (or an email) for the maintainer to read. Its own
+// bucket: a person reporting bugs can still report another user.
+export const bugReportLimiter = rateLimit({
+  windowMs: 60 * 60_000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userOrIpKey,
+});
+
 export const ropeWikiHeavyLimiter = rateLimit({
   windowMs: 5 * 60_000,
   max: 5,
