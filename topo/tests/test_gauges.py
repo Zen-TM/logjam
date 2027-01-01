@@ -229,6 +229,46 @@ class TestQuota(unittest.TestCase):
         hot = {x["id"] for x in g.load_gauges() if x["hot"]}
         self.assertEqual(hot, set(g.HOT))
 
+    def _registry(self, ids, listed, stations):
+        """`registry(ids)` over a made-up list and made-up BoM answers."""
+        asked = []
+
+        def bom(**kw):
+            want = set(kw["station_no"].split(","))
+            asked.extend(want)
+            return [s for s in stations if s["station_no"] in want]
+
+        with (
+            mock.patch.object(g, "HOT", {}),
+            mock.patch.object(g, "load_gauges", lambda: listed),
+            mock.patch.object(g, "bom_list", bom),
+        ):
+            return g.registry(ids), set(asked)
+
+    STATION = {
+        "station_no": "900009",
+        "ts_id": "1",
+        "to": "2999-01-01",
+        "station_longname": "MADE UP RIVER",
+        "station_latitude": "-33",
+        "station_longitude": "150",
+        "DATA_OWNER_NAME": "NSW - Water NSW",
+    }
+
+    def test_registry_adds_only_the_gauges_it_is_given(self):
+        # Mutation: ask BoM for whole basins again, or return only what was
+        # found → red: the hand-picked list would be lost.
+        rows, asked = self._registry(["900009"], FIXTURE_GAUGES, [self.STATION])
+        self.assertEqual(asked, {"900009"})
+        self.assertEqual(
+            {r["id"] for r in rows}, {x["id"] for x in FIXTURE_GAUGES} | {"900009"}
+        )
+
+    def test_registry_refuses_a_gauge_bom_does_not_have(self):
+        # Mutation: skip a gauge that is not found → red.
+        with self.assertRaises(SystemExit):
+            self._registry(["900009"], FIXTURE_GAUGES, [])
+
 
 class TestRequests(unittest.TestCase):
     def test_urls_hold_only_gauge_ids_and_constants(self):

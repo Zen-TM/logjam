@@ -3,11 +3,11 @@
 build_gauges.py
 ---------------
 Publishes the river gauge files Logjam's map reads: the latest readings of
-about 280 NSW gauges, and each gauge's daily history. Why they are public
+300 NSW gauges, and each gauge's daily history. Why they are public
 files and where each number comes from: ADR 0044.
 
     python3 build_gauges.py run --bucket B   # what the 2-hourly ECS task runs
-    python3 build_gauges.py registry         # regenerate gauges.json
+    python3 build_gauges.py registry [ID...] # add or refresh gauges in gauges.json
     python3 build_gauges.py rain-registry    # regenerate rain_gauges.json
 
 `run` reads gauges.json (the committed list), asks WaterNSW's Water Data API
@@ -113,11 +113,14 @@ HOT = {
     "208031": "Barrington at Relfs Road",
     "222026": "Snowy at Dalgety Weir",
 }
-# Coastal basins first, then the inland NSW basins, until MAX_GAUGES.
-BASINS = [str(n) for n in range(201, 223)] + [str(n) for n in range(410, 423)]
 # Water NSW's owner string in BoM's custom attributes.
 OWNER = "Water NSW"
 NSW_BOX = (-38.0, -27.0, 140.0, 154.0)  # BoM has stations with wrong coordinates
+# Where WaterNSW's site table puts a gauge BoM places in Antarctica.
+COORDS = {
+    "212270": (-34.22632, 150.25412),  # Wollondilly at Jooriland
+    "215240": (-35.00894, 149.93279),  # Nerrimunga Creek at Minshull Trig
+}
 
 
 def http_get(url: str, headers: Optional[dict] = None, timeout: int = 60):
@@ -689,66 +692,66 @@ def bom_list(**params) -> list:
     return [dict(zip(rows[0], r)) for r in rows[1:]]
 
 
-def live_series(prefix: str, parameter: str, since: str) -> Dict[str, str]:
-    """{station_no: ts_id} of the daily-mean series reaching `since`.
-    Numeric ids only: `212213.1` is a sub-station."""
+def live_series(ids: List[str], parameter: str, since: str) -> Dict[str, str]:
+    """{station_no: ts_id} of the daily-mean series reaching `since`."""
     rows = bom_list(
         request="getTimeseriesList",
-        station_no=prefix + "*",
+        station_no=",".join(ids),
         ts_name=BOM_SERIES,
         parametertype_name=parameter,
         returnfields="station_no,ts_id,coverage",
     )
-    return {
-        r["station_no"]: r["ts_id"]
-        for r in rows
-        if r["station_no"].isdigit() and r["to"][:10] >= since
-    }
+    return {r["station_no"]: r["ts_id"] for r in rows if r["to"][:10] >= since}
 
 
-def registry() -> List[dict]:
+def registry(ids: List[str]) -> List[dict]:
+    """The committed list with `ids` added or refreshed from BoM, or every
+    gauge on it refreshed when none are named. The list is chosen by hand
+    (ADR 0044), so a gauge joins only by being named here."""
     since = (datetime.now(AEST) - timedelta(10)).strftime("%Y-%m-%d")
-    out: List[dict] = []
-    # The hot gauges first: some sit outside the basins, and the cap must
-    # never cut one.
-    for prefix in [*HOT, *BASINS]:
-        level = live_series(prefix, "Water Course Level", since)
-        flow = live_series(prefix, "Water Course Discharge", "")
-        ids = sorted(level)
-        for i in range(0, len(ids), 10):  # a long reply is cut at 16 KB
-            for st in bom_list(
-                request="getStationList",
-                station_no=",".join(ids[i : i + 10]),
-                returnfields="station_no,station_longname,station_latitude,station_longitude,custom_attributes",
-            ):
-                lat, lon = (
-                    float(st["station_latitude"] or 0),
-                    float(st["station_longitude"] or 0),
-                )
-                inside = NSW_BOX[0] < lat < NSW_BOX[1] and NSW_BOX[2] < lon < NSW_BOX[3]
-                if OWNER not in st["DATA_OWNER_NAME"] or not inside:
-                    continue
-                no = st["station_no"]
-                out.append(
-                    {
-                        "id": no,
-                        "name": st["station_longname"],
-                        "lat": round(lat, 5),
-                        "lon": round(lon, 5),
-                        "hot": no in HOT,
-                        "hasFlow": no in flow,
-                        "bomLevelTs": level[no],
-                        "bomFlowTs": flow.get(no),
-                    }
-                )
-        print(f"basin {prefix}: {len(out)} gauges so far", flush=True)
-        if len({x["id"] for x in out}) >= MAX_GAUGES:
-            break
-    out = list({g["id"]: g for g in out}.values())[:MAX_GAUGES]
-    missing = set(HOT) - {g["id"] for g in out}
+    listed = {g["id"]: g for g in load_gauges()}
+    wanted = list(ids or listed)
+    found: Dict[str, dict] = {}
+    for i in range(0, len(wanted), 10):  # a long reply is cut at 16 KB
+        chunk = wanted[i : i + 10]
+        level = live_series(chunk, "Water Course Level", since)
+        if not level:
+            continue
+        flow = live_series(chunk, "Water Course Discharge", "")
+        for st in bom_list(
+            request="getStationList",
+            station_no=",".join(sorted(level)),
+            returnfields="station_no,station_longname,station_latitude,station_longitude,custom_attributes",
+        ):
+            no = st["station_no"]
+            lat, lon = COORDS.get(no) or (
+                float(st["station_latitude"] or 0),
+                float(st["station_longitude"] or 0),
+            )
+            inside = NSW_BOX[0] < lat < NSW_BOX[1] and NSW_BOX[2] < lon < NSW_BOX[3]
+            if OWNER not in st["DATA_OWNER_NAME"] or not inside:
+                continue
+            found[no] = {
+                "id": no,
+                "name": st["station_longname"],
+                "lat": round(lat, 5),
+                "lon": round(lon, 5),
+                "hot": no in HOT,
+                "hasFlow": no in flow,
+                "bomLevelTs": level[no],
+                "bomFlowTs": flow.get(no),
+            }
+        print(f"{len(found)} of {len(wanted)} gauges found", flush=True)
+    gone = [no for no in wanted if no not in found]
+    if gone:
+        raise SystemExit(f"no live WaterNSW level series at BoM for: {gone}")
+    out = {**listed, **found}
+    if len(out) > MAX_GAUGES:
+        raise SystemExit(f"{len(out)} gauges is over the limit of {MAX_GAUGES}")
+    missing = set(HOT) - set(out)
     if missing:
         raise SystemExit(f"hot gauges not in the registry: {sorted(missing)}")
-    return out
+    return sorted(out.values(), key=lambda g: (not g["hot"], g["id"]))
 
 
 def main(argv: List[str]) -> int:
@@ -756,7 +759,8 @@ def main(argv: List[str]) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     r = sub.add_parser("run", help="fetch readings and publish to S3")
     r.add_argument("--bucket", default=os.environ.get("S3_BUCKET_TOPO"))
-    sub.add_parser("registry", help="regenerate gauges.json from BoM")
+    reg = sub.add_parser("registry", help="add or refresh gauges in gauges.json")
+    reg.add_argument("ids", nargs="*", metavar="ID")
     sub.add_parser("rain-registry", help="regenerate rain_gauges.json from BoM")
     args = parser.parse_args(argv)
     if args.command == "run":
@@ -765,7 +769,7 @@ def main(argv: List[str]) -> int:
         run(args.bucket)
         return 0
     target, rows = (
-        (GAUGES_FILE, registry())
+        (GAUGES_FILE, registry(args.ids))
         if args.command == "registry"
         else (RAIN_GAUGES_FILE, rain_registry())
     )
