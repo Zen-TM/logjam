@@ -141,7 +141,7 @@ export function deleteFileConfirm(
   return {
     confirmTitle: t`Delete ${filename}?`,
     confirmBody: withRouteLost(
-      t`The file is deleted from here and can't be brought back. If you added it somewhere else too, it stays there.`,
+      t`The file is deleted and can't be brought back.`,
       routeOf,
     ),
     confirmLabel: t`Delete`,
