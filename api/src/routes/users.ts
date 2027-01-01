@@ -796,6 +796,8 @@ router.delete(
       }),
       // Then the account, before any media row, the order a file's delete
       // takes them in (lib/deleteMedia.ts); the other order deadlocks with one.
+      // Guard: usersDelete.unit.test.ts ("locks the account before any media
+      // row").
       lockAccount(prisma, user.id),
       ...(accountTombstones.length > 0
         ? [prisma.syncTombstone.createMany({ data: accountTombstones })]

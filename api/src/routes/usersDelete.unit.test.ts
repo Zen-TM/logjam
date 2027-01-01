@@ -9,6 +9,8 @@ import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const order = vi.hoisted(() => [] as string[]);
+/** What the delete's transaction lists, in order: the lock and the media. */
+const statements = vi.hoisted(() => [] as string[]);
 const deleteUser = vi.hoisted(() => vi.fn());
 const warn = vi.hoisted(() => vi.fn());
 
@@ -44,7 +46,16 @@ vi.mock("../services/prisma", () => {
   return {
     default: new Proxy(
       {
-        $queryRaw: async () => [],
+        $queryRaw: async (sql: TemplateStringsArray) => {
+          statements.push(sql.join("?"));
+          return [];
+        },
+        media: {
+          findMany: async () => [],
+          deleteMany: async () => {
+            statements.push("media deleted");
+          },
+        },
         $transaction: async () => {
           order.push("data deleted");
         },
@@ -63,6 +74,7 @@ app.use(errorHandler);
 
 beforeEach(() => {
   order.length = 0;
+  statements.length = 0;
   deleteUser.mockReset().mockImplementation(async () => {
     order.push("identity deleted");
   });
@@ -75,6 +87,16 @@ describe("DELETE /users/me", () => {
     expect(res.status).toBe(204);
     expect(order).toEqual(["data deleted", "identity deleted"]);
     expect(deleteUser).toHaveBeenCalledWith("sub-1");
+  });
+
+  // Mutation that turns it red: list lockAccount after media.deleteMany, or
+  // drop it.
+  it("locks the account before any media row", async () => {
+    await request(app).delete("/users/me");
+    expect(statements).toEqual([
+      expect.stringMatching(/FROM users .* FOR NO KEY UPDATE/),
+      "media deleted",
+    ]);
   });
 
   it("still answers 204, with the data gone, when the adapter throws", async () => {
