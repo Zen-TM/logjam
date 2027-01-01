@@ -1863,10 +1863,11 @@ test.describe("desktop", () => {
     await expect(tray).toHaveCount(0);
     await expect(tools).toBeFocused();
 
-    // Closing fades EVERY pill: each one's own animation, put at its last
-    // moment, leaves it all but clear. Set by hand, because a busy machine may
+    // Closing fades EVERY pill: each one's own animation, put at the
+    // last moment the tray is drawn (`TRAY_CLOSE_MS`, 100 ms), leaves it all but
+    // clear. Set by hand, because a busy machine may
     // not have drawn a frame of a 100 ms fade when a timer reads it. Mutation:
-    // put the fade back on the tray's container, or drop it.
+    // put the fade back on the tray's container, drop it, or delay it.
     await tools.click();
     await expect(tray).toBeVisible();
     const faded = await page.evaluate(async () => {
@@ -1882,8 +1883,7 @@ test.describe("desktop", () => {
       ].map((item) => {
         for (const animation of item.getAnimations()) {
           animation.pause();
-          animation.currentTime =
-            Number(animation.effect!.getComputedTiming().endTime) - 1;
+          animation.currentTime = 99;
         }
         return Number(getComputedStyle(item).opacity);
       });
