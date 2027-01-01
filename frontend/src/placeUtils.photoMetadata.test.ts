@@ -14,16 +14,21 @@ const PHOTO = Uint8Array.from([
 const STRIPPED = [0xff, 0xd8, 0xff, 0xda, 0, 2, 7, 0xff, 0xd9];
 
 const puts: Blob[] = [];
-const sent: { sizeBytes?: number }[] = [];
+const putHeaders: Record<string, string>[] = [];
+const sent: { sizeBytes?: number; contentHash?: string }[] = [];
 class FakeXhr {
   upload = {};
   status = 200;
   onload?: () => void;
   onloadend?: () => void;
+  headers: Record<string, string> = {};
   open() {}
-  setRequestHeader() {}
+  setRequestHeader(name: string, value: string) {
+    this.headers[name] = value;
+  }
   send(body: Blob) {
     puts.push(body);
+    putHeaders.push(this.headers);
     this.onload?.();
     this.onloadend?.();
   }
@@ -93,5 +98,57 @@ describe.each([
     expect([...new Uint8Array(await puts[0].arrayBuffer())]).toEqual([
       ...track,
     ]);
+  });
+});
+
+// A photo the account already stores is attached, not uploaded again.
+describe("uploadMedia and a photo's hash", () => {
+  const answer = (body: object) => {
+    vi.stubEnv("VITE_AUTH_MODE", "fake");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string }) => {
+        sent.push(JSON.parse(init.body));
+        return new Response(JSON.stringify(body));
+      }),
+    );
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+  };
+  beforeEach(() => {
+    puts.length = 0;
+    putHeaders.length = 0;
+    sent.length = 0;
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  // Mutation: hash params.file, whose metadata changes the hash, or leave the
+  // header off the PUT, which S3 then refuses.
+  it("sends the stripped photo's hash to presign and to S3", async () => {
+    answer({
+      mediaId: "m",
+      displayUploadUrl: "u?X-Amz-SignedHeaders=host%3Bx-amz-checksum-sha256",
+      thumbnailUploadUrl: null,
+    });
+    await upload(PHOTO, "image/jpeg");
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      Uint8Array.from(STRIPPED),
+    );
+    const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
+    expect(sent[0].contentHash).toBe(hash);
+    expect(putHeaders[0]["x-amz-checksum-sha256"]).toBe(hash);
+  });
+
+  // Mutation: drop the early return, and it uploads to `undefined`.
+  it("uploads nothing when presign answers with the finished item", async () => {
+    answer({ id: "m2", displayUrl: "d" });
+    await expect(upload(PHOTO, "image/jpeg")).resolves.toMatchObject({
+      id: "m2",
+    });
+    expect(puts).toEqual([]);
+    expect(sent).toHaveLength(1);
   });
 });
