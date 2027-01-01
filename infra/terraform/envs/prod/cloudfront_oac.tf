@@ -1,5 +1,6 @@
-# CloudFront Origin Access Controls — let the web distribution's origins read
-# from the private S3 buckets (referenced by id in cloudfront.tf's origin blocks).
+# CloudFront Origin Access Controls — let distributions read from the private S3
+# buckets: the frontend one for `web`, topo_jobs for `web` and `tiles`
+# (cloudfront.tf, tiles.tf).
 # NOTE: a third OAC "logjam-frontend-oac" (E319QVNMQMF9JU) exists but is unused
 # by any distribution — left unmanaged; delete it separately if desired.
 

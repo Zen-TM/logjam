@@ -2742,13 +2742,15 @@ run "tiles_reads_only_master" {
     error_message = "The tiles distribution reads only the topo-jobs bucket, read-only over HTTPS, with the managed policies that key and forward Origin."
   }
 
-  # Mutation: dropping an origin, GET or HEAD, or an exposed header stops
+  # Mutation: dropping an origin, GET or HEAD, an allowed header (`allowed_headers
+  # = []` fails every preflight that names one) or an exposed header stops
   # Logjam Web reading the map files from tiles.logjam.earth.
   assert {
     condition = alltrue([
       for r in local.topo_jobs_cors_rules :
       contains(r.allowed_origins, "https://logjam.earth") && contains(r.allowed_origins, "https://www.logjam.earth") &&
       contains(r.allowed_methods, "GET") && contains(r.allowed_methods, "HEAD") &&
+      contains(r.allowed_headers, "*") &&
       length(setsubtract(["ETag", "Content-Range", "Accept-Ranges", "Content-Length"], r.expose_headers)) == 0
     ]) && length(local.topo_jobs_cors_rules) == 1
     error_message = "The topo-jobs bucket's CORS must let Logjam Web GET and HEAD the map files and read their range headers."
