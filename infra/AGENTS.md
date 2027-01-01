@@ -80,7 +80,7 @@ dev's MiniStack resources and `.env.local` (`terraform/envs/local`, which
   retag. Guard: `brain_postgres_image_is_immutable`.
 - **The brain's instance role** (`logjam-brain`) holds only the grants in
   `brain_iam.tf`: no audit bucket, no secret beyond the app database,
-  origin-verify and Resend, no write to `release.json`, and no AWS-managed
+  origin-verify, the bug reports App and Resend, no write to `release.json`, and no AWS-managed
   broad policy. Its inline policies are managed exclusively; its managed
   attachments are not, because AWS Budgets attaches the cost-ceiling deny to
   it and an exclusive resource would detach that at the next apply. Guard:

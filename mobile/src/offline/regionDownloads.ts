@@ -154,8 +154,8 @@ const MAX_ATTEMPTS = 3;
  * area's archive through its presigned URL, a bearer credential that is
  * never logged. No headers but the range either way, so nothing else
  * identifies the user or the app. The platform's default User-Agent still
- * goes, and must: the web distribution's WAF refuses a request without one
- * (docs/decisions/0036).
+ * goes, and should: AWS's common WAF rules, which the map host's web ACL can
+ * turn on, refuse a request without one (docs/decisions/0036).
  */
 function rangeSource(
   url: string,

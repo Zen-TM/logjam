@@ -16,6 +16,7 @@ import friendsRouter from "./friends";
 import friendInvitesRouter from "./friendInvites";
 import blocksRouter from "./blocks";
 import reportsRouter from "./reports";
+import bugReportsRouter from "./bugReports";
 import plansRouter from "./plans";
 import planItemsRouter from "./planItems";
 import planSectionsRouter from "./planSections";
@@ -77,6 +78,7 @@ export const ROUTER_MOUNTS: [string, Router][] = [
   ["/friends", friendsRouter],
   ["/blocks", blocksRouter],
   ["/reports", reportsRouter],
+  ["/bug-reports", bugReportsRouter],
   ["/notifications", notificationsRouter],
   ["/devices", devicesRouter],
   ["/ropewiki", ropewikiRouter],

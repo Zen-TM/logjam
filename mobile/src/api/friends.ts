@@ -11,6 +11,7 @@ import type {
   BulkShareItem,
   FriendShares,
   LeaderboardResponse,
+  BugReportRequest,
   ReportRequest,
 } from "@logjam/shared";
 
@@ -206,4 +207,9 @@ export function unblockUser(userId: string): Promise<void> {
 
 export function reportUser(report: ReportRequest): Promise<void> {
   return apiFetch<void>("/reports", { method: "POST", body: report });
+}
+
+/** Sends a bug report. Linked accounts only: a guest emails one (LegalLinks). */
+export function reportBug(report: BugReportRequest): Promise<void> {
+  return apiFetch<void>("/bug-reports", { method: "POST", body: report });
 }

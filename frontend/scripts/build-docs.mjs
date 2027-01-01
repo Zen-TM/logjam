@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  BUG_REPORT_URL,
+  BUG_REPORT_MAILTO,
   SOURCE_URL,
   THEME_SCHEMES,
   t,
@@ -275,7 +275,7 @@ ${onThisPage}
 <a href="/tos.html">${t`Terms`}</a><span aria-hidden="true">·</span>
 <a href="/privacy.html">${t`Privacy`}</a><span aria-hidden="true">·</span>
 <a href="${SOURCE_URL}">${t`Source`}</a><span aria-hidden="true">·</span>
-<a href="${BUG_REPORT_URL}">${t`Report a bug`}</a>
+<a href="${BUG_REPORT_MAILTO}">${t`Report a bug`}</a>
 </footer>
 <script type="application/json" id="search-strings">${JSON.stringify({
     zero_results: t`Nothing matches [SEARCH_TERM]`,

@@ -36,6 +36,7 @@ import {
 } from "@logjam/shared";
 import { PMTiles } from "pmtiles";
 import { WholeRangeSource } from "./wholeRangeSource";
+import { masterBase } from "../../masterBase";
 
 export const TERRAIN_PROTOCOL = "logjam-terrain";
 
@@ -153,12 +154,12 @@ const URL_PATTERN = new RegExp(
   `^${TERRAIN_PROTOCOL}://([a-z0-9]+)/(contours|worldcontours|slope|hillshade)/[^/]*/(\\d+)/(\\d+)/(\\d+)$`,
 );
 
-/** Where a layer's tiles are read: the public set's template, or the archive on this origin. */
+/** Where a layer's tiles are read: the public set's template, or the archive on our map host. */
 export function terrainAddress(layer: {
   archivePath: string | null;
   urlTemplate?: string | null;
 }): string {
-  return layer.urlTemplate ?? `${window.location.origin}/${layer.archivePath}`;
+  return layer.urlTemplate ?? `${masterBase()}/${layer.archivePath}`;
 }
 
 /** A tile of a public set, or null where it has none to give. */

@@ -1,7 +1,8 @@
 # CloudFront distributions (config pinned to live via -generate-config-out).
 #   web (E22J79PHZM2K): logjam.earth + www — multi-origin, serves the frontend
 #     SPA bucket (default behavior) AND topo tiles from logjam-topo-jobs under
-#     /master/* (ordered behavior). This is TOPO_CDN_BASE_URL (https://logjam.earth).
+#     /master/* (ordered behavior), for the Logjam GPS builds that ask it there
+#     (ADR 0022). TOPO_CDN_BASE_URL is the tiles distribution.
 #   api (E29GLTTDM6CXX4): api.logjam.earth — fronts the API on the brain, and
 #     serves Logjam GPS's OTA assets from the OTA bucket under /ota/assets/*
 #     (ota.tf). A flat-rate plan's allowance is per distribution, and the Free

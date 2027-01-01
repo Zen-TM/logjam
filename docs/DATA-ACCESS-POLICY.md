@@ -117,12 +117,12 @@ _deliberate, recorded, and impossible-to-hide_:
   traffic. The host's own scheduled jobs (a health check and the backup) connect as a third role that
   cannot connect to the application's database at all. One exception runs the
   application's own code, as the application role, in a one-off task I launch:
-  sending a message to every user
+  sending a message to every user, or to one user to answer them
   ([`operations/announcements.md`](operations/announcements.md)).
   Each launch, with its command and the message, is a CloudTrail
   management event in the WORM log. The announcement task reads only account
-  ids and push device tokens, and its writes (the announcement, one inbox row
-  per user, and pruning dead push tokens) are logged like any other.
+  ids, push device tokens and, for one user, their username, and its writes (the
+  announcement, one inbox row per recipient, and pruning dead push tokens) are logged like any other.
 - **Data minimisation.** No third-party analytics or telemetry. Short retention on
   topo/LiDAR artifacts. Operational logs are scrubbed so canyon names and
   coordinates never appear in plain text — and the audit logs above record SQL

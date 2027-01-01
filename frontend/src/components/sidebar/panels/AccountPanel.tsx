@@ -19,6 +19,7 @@ import {
 } from "../../../placeUtils";
 import { signOut, signOutEverywhere } from "../../../useAuth";
 import { hasCognitoAccount } from "../../../auth/oidc";
+import BugReportDialog from "../../dialogs/BugReportDialog";
 import DeleteAccountDialog from "../../dialogs/DeleteAccountDialog";
 import ChangeEmailDialog from "../../dialogs/ChangeEmailDialog";
 import { useToast } from "../../feedback/ToastProvider";
@@ -86,6 +87,7 @@ function AccountPanel({
   const [email, setEmail] = useState<string | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [reportingBug, setReportingBug] = useState(false);
   const [changeEmailOpen, setChangeEmailOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [signOutEverywhereOpen, setSignOutEverywhereOpen] = useState(false);
@@ -279,7 +281,7 @@ function AccountPanel({
           />
         </>
       ) : null,
-    footer: () => <Footer />,
+    footer: () => <Footer onReportBug={() => setReportingBug(true)} />,
   };
   const keys = contractSectionKeys(ACCOUNT, "web");
 
@@ -346,6 +348,10 @@ function AccountPanel({
       >
         {SIGN_OUT_EVERYWHERE_BODY}
       </Dialog>
+      <BugReportDialog
+        open={reportingBug}
+        onClose={() => setReportingBug(false)}
+      />
       <ChangeEmailDialog
         open={changeEmailOpen}
         onClose={() => setChangeEmailOpen(false)}

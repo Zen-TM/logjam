@@ -23,6 +23,7 @@ import {
   WORLD_BOUNDS,
   WORLD_CONTOURS_KEY,
 } from "./terrainRouter";
+import { masterBase } from "../../masterBase";
 
 /** A tile source the router answers, in place of an archive's own URL. */
 export type RoutedTiles = {
@@ -57,8 +58,8 @@ export type TerrainEntry = {
 /**
  * The Terrain group's layers of `region` as entries of `topoLayers`, beside the
  * topo areas' layers. A layer the region has no archive for has no entry, and
- * a map over no region has none at all. Same origin, like the vector basemap:
- * `/master/*` is served by the web distribution and proxied in dev. An id is
+ * a map over no region has none at all. Read from
+ * `masterBase`, like the vector basemap. An id is
  * `terrainEntryId`'s, with no dash, and the contours' ends in "contours":
  * Map.tsx splits a layer id at its first dash and styles an entry as contours
  * by that word. Guard: `terrainEntries.test.ts` ("names each entry so its
@@ -178,7 +179,7 @@ export function terrainEntries(
   const weather: TerrainEntry | null = layerIn(region, "weather")
     ? {
         id: terrainEntryId(region, "weather"),
-        pmtilesUrl: `${window.location.origin}/${WEATHER_MAP.prefix}`,
+        pmtilesUrl: `${masterBase()}/${WEATHER_MAP.prefix}`,
         format: "weather",
         attribution: WEATHER_CREDIT_HTML,
       }

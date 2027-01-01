@@ -1,9 +1,16 @@
 import { describe, it, expect, afterAll, vi } from "vitest";
 import request from "supertest";
+import { randomUUID } from "node:crypto";
 import prisma from "../services/prisma";
 import { sendPushToUser } from "../services/push";
 import { retract, send } from "../scripts/announce";
-import { ALICE_ID, BOB_ID, NONEXISTENT_ID, CANYON_TYPE_ID } from "./_actors";
+import {
+  ALICE_ID,
+  as,
+  BOB_ID,
+  NONEXISTENT_ID,
+  CANYON_TYPE_ID,
+} from "./_actors";
 
 // The announce script runs in this process; its pushes would reach the
 // seeded device tokens.
@@ -218,6 +225,65 @@ describe("GET /notifications — announcements (fake auth = alice)", () => {
     } finally {
       await prisma.notification.deleteMany({ where: where(announcement.id) });
       await prisma.announcement.deleteMany({ where: { id: announcement.id } });
+    }
+  });
+
+  // Mutation: drop `where` from the findMany in announce.ts's transaction, and
+  // a reply to one person reaches everyone.
+  it("sends to one named user, and to nobody when there is no such user", async () => {
+    const title = "Made-up reply";
+    const message = `# ${title}\n\nMade-up body.`;
+    expect(await send(message, true, "no-such-user")).toBe(1);
+    expect(await prisma.announcement.count({ where: { title } })).toBe(0);
+
+    const { username } = await prisma.user.findUniqueOrThrow({
+      where: { id: ALICE_ID },
+    });
+    expect(await send(message, true, username)).toBe(0);
+    const { id } = await prisma.announcement.findFirstOrThrow({
+      where: { title },
+    });
+    try {
+      const rows = await prisma.notification.findMany({
+        where: { payload: { path: ["announcementId"], equals: id } },
+      });
+      expect(rows.map((row) => row.userId)).toEqual([ALICE_ID]);
+    } finally {
+      await retract(id);
+    }
+  });
+
+  // Mutation: drop the raw DELETE FROM announcements from the purge in
+  // routes/users.ts, or its NOT EXISTS (the second message then goes too).
+  it("deletes a message sent to one person with their account, and no other", async () => {
+    const tag = randomUUID();
+    const user = await prisma.user.create({
+      data: {
+        subject: `reply-${tag}`,
+        username: `re-${tag.slice(0, 8)}`,
+        email: `re-${tag}@example.invalid`,
+      },
+    });
+    const alice = await prisma.user.findUniqueOrThrow({
+      where: { id: ALICE_ID },
+    });
+    const sent = async (title: string, username: string) => {
+      expect(await send(`# ${title}\n\nMade up.`, true, username)).toBe(0);
+      return prisma.announcement.findFirstOrThrow({ where: { title } });
+    };
+    const theirs = await sent(`Reply ${tag}`, user.username);
+    const alices = await sent(`Other ${tag}`, alice.username);
+    try {
+      const res = await request(API_URL)
+        .delete("/users/me")
+        .set(as(user.subject));
+      expect(res.status).toBe(204);
+      const left = await prisma.announcement.findMany({
+        where: { id: { in: [theirs.id, alices.id] } },
+      });
+      expect(left.map((row) => row.id)).toEqual([alices.id]);
+    } finally {
+      await retract(alices.id);
     }
   });
 

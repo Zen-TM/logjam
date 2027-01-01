@@ -129,7 +129,7 @@ the topo bucket at the path `NSW_REGION.terrain.land.archivePath` names, and nee
 ```bash
 aws s3 cp output/nsw-tenure.pmtiles s3://logjam-topo-jobs/master/land/nsw-tenure.pmtiles \
   --content-type application/vnd.pmtiles
-curl -s -o /dev/null -w '%{http_code}\n' -r 0-6 https://logjam.earth/master/land/nsw-tenure.pmtiles   # 206
+curl -s -o /dev/null -w '%{http_code}\n' -r 0-6 https://tiles.logjam.earth/master/land/nsw-tenure.pmtiles   # 206
 ```
 
 ---
@@ -207,7 +207,7 @@ the topo bucket at the path `NSW_REGION.terrain.heights.archivePath` names in
 ```bash
 aws s3 cp dem/nsw-5m.pmtiles s3://logjam-topo-jobs/master/dem/nsw-5m.pmtiles \
   --content-type application/vnd.pmtiles
-curl -s -o /dev/null -w '%{http_code}\n' -r 0-6 https://logjam.earth/master/dem/nsw-5m.pmtiles   # 206
+curl -s -o /dev/null -w '%{http_code}\n' -r 0-6 https://tiles.logjam.earth/master/dem/nsw-5m.pmtiles   # 206
 ```
 
 No deploy is needed. The API looks for the archive every five minutes and
@@ -397,7 +397,7 @@ there is no resuming across tasks. Check the result as for the height archive;
 it should print `206`:
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' -r 0-6 https://logjam.earth/master/dem/nsw-5m-slope.pmtiles
+curl -s -o /dev/null -w '%{http_code}\n' -r 0-6 https://tiles.logjam.earth/master/dem/nsw-5m-slope.pmtiles
 ```
 
 ---
@@ -680,7 +680,7 @@ aws s3 sync lidar/v1 $B --exclude '*' --include '*.pmtiles' --exclude '*.tmp/*' 
   --size-only --content-type application/vnd.pmtiles --cache-control "$IMM" --dryrun
 
 # 2. Every file the index names answers a range request (expect no output)
-python3 - <<'PY' | while read p; do c=$(curl -s -o /dev/null -w '%{http_code}' -r 0-6 https://logjam.earth/master/lidar/v1/$p); [ "$c" = 206 ] || echo "$c $p"; done
+python3 - <<'PY' | while read p; do c=$(curl -s -o /dev/null -w '%{http_code}' -r 0-6 https://tiles.logjam.earth/master/lidar/v1/$p); [ "$c" = 206 ] || echo "$c $p"; done
 import json
 i = json.load(open("lidar/v1/index.json"))
 print(i["surveys"])
@@ -941,8 +941,8 @@ afterwards.
    [A new build of a world file](#a-new-build-of-a-world-file):
 
    ```bash
-   pmtiles show https://logjam.earth/$KEY
-   pmtiles tile https://logjam.earth/$KEY 15 30065 19646 | wc -c
+   pmtiles show https://tiles.logjam.earth/$KEY
+   pmtiles tile https://tiles.logjam.earth/$KEY 15 30065 19646 | wc -c
    aws s3 rm $STAGING --dryrun         # then without --dryrun
    ```
 
@@ -1031,7 +1031,7 @@ the one it replaces. Publishing is a prod change and the maintainer's to make:
 
 ```bash
 python3 build_place_registry.py publish --bucket logjam-topo-jobs
-curl -s https://logjam.earth/master/places/v1/latest.json
+curl -s https://tiles.logjam.earth/master/places/v1/latest.json
 ```
 
 After changing the file's shape, regenerate the fixture both sides test

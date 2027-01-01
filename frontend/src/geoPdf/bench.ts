@@ -27,6 +27,7 @@ import { PMTiles } from "pmtiles";
 import { prefetchGeoPdf, runGeoPdfRender } from "./client";
 import { planStrips } from "./strips";
 import type { RenderDebug, RenderPixels, RenderTimings } from "./types";
+import { masterBase } from "../masterBase";
 
 // An obviously generic point inside the NSW coverage; no place is named.
 const CENTRE = { lat: -30, lon: 150 };
@@ -112,7 +113,7 @@ async function a3Scenario(scale = 25000): Promise<GeoPdfConfig> {
   const heights = layerIn(REGIONS[0] ?? null, "hillshade");
   if (!heights) throw new Error("The first region has no heights to time");
   const header = await new PMTiles(
-    `${location.origin}/${heights.archivePath}`,
+    `${masterBase(location.origin)}/${heights.archivePath}`,
   ).getHeader();
   return config(
     { baseLayer: "six-topo", overlays: ["hillshade", "slope"] },
