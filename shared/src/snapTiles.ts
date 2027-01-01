@@ -15,7 +15,7 @@
 // WHY NOT OVERPASS: real OSM would give true topology (shared node ids) rather
 // than geometry we have to re-stitch. But every query would ship a place-area
 // bounding box to a third-party server, which is exactly what this project's
-// privacy rules forbid. The archive is our own, and on web it is same-origin.
+// privacy rules forbid. The archive is our own, and on our own map host.
 //
 // PRIVACY: the bbox is derived from where the user is drawing. It never leaves
 // as a query — it only selects which tiles to range-request from our own CDN,

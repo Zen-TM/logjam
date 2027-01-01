@@ -32,6 +32,7 @@ import {
   terrainTile,
   terrainTileTemplate,
 } from "./terrainRouter";
+import { masterBase } from "../../masterBase";
 
 export const BLEND_PROTOCOL = "logjam-terrain-3d";
 
@@ -353,7 +354,7 @@ export async function blendTile(
       throw new AbsentTerrainTile();
   }
   const across = 2 ** z;
-  const url = `${window.location.origin}/${heights.archivePath}`;
+  const url = `${masterBase()}/${heights.archivePath}`;
   const at = (dx: number, dy: number) =>
     y + dy < 0 || y + dy >= across
       ? null

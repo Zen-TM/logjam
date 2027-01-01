@@ -15,7 +15,8 @@ import {
   decrementStorageUsed,
   getStorageUsage,
 } from "../lib/storageQuota";
-import { deleteS3Keys, deleteS3KeysBestEffort } from "../lib/s3Cleanup";
+import { deleteOwnedMedia } from "../lib/deleteMedia";
+import { deleteS3KeysBestEffort } from "../lib/s3Cleanup";
 import { validateUploadSizes } from "../lib/mediaUploadValidation";
 import { toMediaItem } from "../lib/mediaPresign";
 import {
@@ -876,17 +877,9 @@ router.delete(
     });
     if (!media) throw new AppError(404, say`Couldn't find that file.`);
 
-    // S3-first: blobs go before the row, so an S3 failure leaves
-    // the row (and therefore the keys) intact for a retried DELETE. The row
-    // delete and the quota decrement then share one transaction so a crash
-    // between them can't leave the quota over-counted.
-    await deleteS3Keys(
-      MEDIA_BUCKET,
-      [media.s3KeyDisplay, media.s3KeyThumbnail].filter((k): k is string =>
-        Boolean(k),
-      ),
-    );
-    await prisma.$transaction(async (tx) => {
+    // The rows, the quota and the tombstones commit together; the file goes
+    // after, and only when no other place or trip holds it.
+    const freedKeys = await prisma.$transaction(async (tx) => {
       // Place-level media is visible to the place's sharees (hybrid model),
       // so they must be told to forget it too. Trip media is owner-private —
       // no fan-out (sync tombstone rule, same transaction as the delete).
@@ -898,8 +891,10 @@ router.delete(
               select: { sharedWithId: true },
             })
           : [];
-      await tx.media.delete({ where: { id } });
-      await decrementStorageUsed(user.id, media.fileSizeBytes, tx);
+      const freed = await deleteOwnedMedia(tx, user.id, Prisma.sql`id = ${id}`);
+      // A racing delete of the same row won, and wrote the tombstones.
+      if (freed.count === 0) return [];
+      await decrementStorageUsed(user.id, freed.freedBytes, tx);
       await writeTombstones(
         tx,
         mediaDeleteTombstones({
@@ -908,7 +903,9 @@ router.delete(
           shareeIds: sharees.map((s) => s.sharedWithId),
         }),
       );
+      return freed.freedKeys;
     });
+    await deleteS3KeysBestEffort(MEDIA_BUCKET, freedKeys);
 
     res.status(204).send();
   },

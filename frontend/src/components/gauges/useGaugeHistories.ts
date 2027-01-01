@@ -4,6 +4,7 @@ import {
   parseGaugeHistory,
   type GaugeHistoryFile,
 } from "@logjam/shared";
+import { masterPrefix } from "../../masterBase";
 
 /**
  * The daily history of some gauges of the feed at `feed` (a region's `gauges`
@@ -25,7 +26,7 @@ export function useGaugeHistories(
     const controller = new AbortController();
     Promise.all(
       key.split(",").map(async (id) => {
-        const url = gaugeHistoryUrl("", feed, id);
+        const url = gaugeHistoryUrl(masterPrefix(), feed, id);
         try {
           const res = url && (await fetch(url, { signal: controller.signal }));
           return [
