@@ -59,11 +59,17 @@ vi.mock("expo-image-manipulator", () => ({
   manipulateAsync: () => Promise.resolve({ uri: "file:///tmp/thumb.jpg" }),
   SaveFormat: {},
 }));
-vi.mock("expo-video-thumbnails", () => ({ getThumbnailAsync: () => {} }));
+vi.mock("expo-video-thumbnails", () => ({
+  getThumbnailAsync: () => Promise.resolve({ uri: "file:///tmp/still.jpg" }),
+}));
 vi.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digest: (algorithm: string, bytes: Uint8Array<ArrayBuffer>) =>
+    crypto.subtle.digest(algorithm, bytes),
   randomUUID: () => "00000000-0000-4000-8000-000000000000",
 }));
 const uploaded: string[] = [];
+const uploadHeaders: (Record<string, string> | undefined)[] = [];
 /** What the next upload task does instead of succeeding. */
 let uploadOutcome: { status: number } | Error | null = null;
 const written: { uri: string; bytes: Uint8Array }[] = [];
@@ -72,6 +78,7 @@ vi.mock("expo-file-system", () => ({
   File: class {
     constructor(private uri: string) {}
     bytes = () => Promise.resolve(photoBytes);
+    digest = () => Promise.resolve(`00ff${"0a".repeat(30)}`);
     write = (bytes: Uint8Array) => {
       written.push({ uri: this.uri, bytes });
       return Promise.resolve();
@@ -97,7 +104,7 @@ vi.mock("expo-file-system/legacy", () => ({
   createUploadTask: (
     _url: string,
     fileUri: string,
-    _options: unknown,
+    options: { headers?: Record<string, string> },
     onProgress?: (p: { totalBytesSent: number }) => void,
   ) => ({
     uploadAsync: () => {
@@ -105,6 +112,7 @@ vi.mock("expo-file-system/legacy", () => ({
       if (uploadOutcome instanceof Error) return Promise.reject(uploadOutcome);
       if (uploadOutcome) return Promise.resolve(uploadOutcome);
       uploaded.push(fileUri);
+      uploadHeaders.push(options.headers);
       return Promise.resolve({ status: 200 });
     },
     cancelAsync: () => Promise.resolve(),
@@ -211,6 +219,70 @@ describe("a photo's embedded metadata", () => {
     expect(unlinked.some((path) => path.endsWith(".display"))).toBe(true);
     expect(unlinked).not.toContain("file:///picker/a.jpg");
   });
+});
+
+// The API answers presign with a finished row when the account already stores
+// the photo (api/src/__tests__/sharedPhotos.test.ts).
+describe("a photo's hash", () => {
+  const STRIPPED = [0xff, 0xd8, 0xff, 0xda, 0, 2, 7, 0xff, 0xd9];
+  const queued = async () => {
+    photoBytes = Uint8Array.from(STRIPPED);
+    calls.length = 0;
+    await attachMediaLocal("place", "place-1", {
+      uri: "file:///picker/a.jpg",
+      mimeType: "image/jpeg",
+      fileName: "a.jpg",
+    });
+    const op = calls.find((c) => c.sql.includes("INSERT INTO outbox"));
+    return op?.args[2] as string;
+  };
+  const run = (fields_json: string) =>
+    runMediaCreateOp({
+      seq: 1,
+      entity_id: "media-1",
+      fields_json,
+      attempts: 0,
+    } as Parameters<typeof runMediaCreateOp>[0]);
+
+  // Mutation: leave contentHash out of the outbox fields, the presign body or
+  // the PUT's headers.
+  it("goes to presign and to S3", async () => {
+    uploadHeaders.length = 0;
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      Uint8Array.from(STRIPPED),
+    );
+    const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
+    canRunNow.mockReset().mockResolvedValue(true);
+    apiFetch.mockReset().mockResolvedValue({
+      mediaId: "media-1",
+      displayUploadUrl:
+        "https://s3.example/display?X-Amz-SignedHeaders=host%3Bx-amz-checksum-sha256",
+      thumbnailUploadUrl: "https://s3.example/thumb",
+    });
+    await run(await queued());
+    expect(apiFetch.mock.calls[0][1]).toMatchObject({
+      body: { contentHash: hash },
+    });
+    expect(uploadHeaders).toEqual([
+      { "Content-Type": "image/jpeg", "x-amz-checksum-sha256": hash },
+      { "Content-Type": "image/jpeg" },
+    ]);
+  });
+});
+
+// Mutation: hash only photos, or send the hex the file system answers with.
+it("queues a video's hash in the form presign takes", async () => {
+  calls.length = 0;
+  await attachMediaLocal("place", "place-1", {
+    uri: "file:///picker/a.mp4",
+    mimeType: "video/mp4",
+    fileName: "a.mp4",
+  });
+  const op = calls.find((c) => c.sql.includes("INSERT INTO outbox"));
+  expect(JSON.parse(op?.args[2] as string).contentHash).toBe(
+    Buffer.from([0, 255, ...Array(30).fill(10)]).toString("base64"),
+  );
 });
 
 // A trip's copy of a recording names it. Mutation: drop `sourceMediaId` from the

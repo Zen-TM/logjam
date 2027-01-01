@@ -1,3 +1,4 @@
+import { sha256 } from "@noble/hashes/sha2.js";
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { loadSession } from "./auth/oidc";
 import type {
@@ -17,6 +18,7 @@ import type {
   SharableEntityType,
   Language,
   BlockedUser,
+  BugReportRequest,
   ReportRequest,
 } from "@logjam/shared";
 import {
@@ -60,6 +62,9 @@ import type { TPlace, TNotification, TTripLog, TUser } from "@logjam/shared";
 import {
   mediaCategory,
   stripPhotoMetadata,
+  contentHashHeaders,
+  MEDIA_SIZE_CAPS,
+  contentHashOf,
   usernameAvailable as sharedUsernameAvailable,
 } from "@logjam/shared";
 
@@ -1416,11 +1421,14 @@ type MediaUploadMeta = {
   sourceMediaId?: string;
 };
 
-type PresignMediaResponse = {
-  mediaId: string;
-  displayUploadUrl: string;
-  thumbnailUploadUrl: string | null;
-};
+// The finished item instead, when the account already stores this photo or video.
+type PresignMediaResponse =
+  | MediaItem
+  | {
+      mediaId: string;
+      displayUploadUrl: string;
+      thumbnailUploadUrl: string | null;
+    };
 
 // Direct PUT to a presigned S3 URL. Intentionally raw (not apiFetch): the target
 // is S3, not our API, and it must NOT carry the Authorization header. The
@@ -1437,11 +1445,17 @@ export function putToPresignedUrl(
   contentType: string | null,
   onProgress?: (loaded: number, total: number) => void,
   stallMs?: number,
+  /** The file's hash, when the presign was given one. */
+  contentHash?: string,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
     if (contentType) xhr.setRequestHeader("Content-Type", contentType);
+    for (const [name, value] of Object.entries(
+      contentHashHeaders(url, contentHash),
+    ))
+      xhr.setRequestHeader(name, value);
     let stall: ReturnType<typeof setTimeout> | undefined;
     let stalled = false;
     const arm = () => {
@@ -1470,6 +1484,18 @@ export function putToPresignedUrl(
   });
 }
 
+// crypto.subtle takes the whole file in memory, and a video can be 500 MB. Each
+// piece holds the page up while it hashes, so it is small.
+const HASH_PIECE_BYTES = 1024 * 1024;
+async function hashInPieces(body: Blob): Promise<string> {
+  const hash = sha256.create();
+  for (let at = 0; at < body.size; at += HASH_PIECE_BYTES) {
+    const piece = body.slice(at, at + HASH_PIECE_BYTES);
+    hash.update(new Uint8Array(await piece.arrayBuffer()));
+  }
+  return contentHashOf(hash.digest());
+}
+
 // Orchestrates the two-phase upload: presign → PUT display (+ thumbnail) → confirm.
 // A photo loses its embedded metadata first, coordinates included; one that
 // can't be read is refused rather than sent as it is.
@@ -1486,12 +1512,19 @@ export async function uploadMedia(params: {
   thumbnail: Blob | null;
   sourceMediaId?: string;
 }): Promise<MediaItem> {
-  const body =
-    mediaCategory(params.mediaType) === "image"
-      ? new Blob([
-          stripPhotoMetadata(new Uint8Array(await params.file.arrayBuffer())),
-        ])
-      : params.file;
+  let body: Blob = params.file;
+  const category = mediaCategory(params.mediaType);
+  if (category === "image") {
+    const bytes = stripPhotoMetadata(
+      new Uint8Array(await params.file.arrayBuffer()),
+    );
+    body = new Blob([bytes]);
+  }
+  // One over the limit isn't hashed, so presign refuses it at once.
+  const contentHash =
+    category && category !== "track" && body.size <= MEDIA_SIZE_CAPS[category]
+      ? await hashInPieces(body)
+      : undefined;
   const meta: MediaUploadMeta = {
     linkedType: params.linkedType,
     linkedId: params.linkedId,
@@ -1510,9 +1543,18 @@ export async function uploadMedia(params: {
       ...meta,
       sizeBytes: body.size,
       thumbnailSizeBytes: params.thumbnail ? params.thumbnail.size : undefined,
+      contentHash,
     },
   });
-  await putToPresignedUrl(presigned.displayUploadUrl, body, params.mediaType);
+  if (!("displayUploadUrl" in presigned)) return presigned;
+  await putToPresignedUrl(
+    presigned.displayUploadUrl,
+    body,
+    params.mediaType,
+    undefined,
+    undefined,
+    contentHash,
+  );
   if (presigned.thumbnailUploadUrl && params.thumbnail) {
     await putToPresignedUrl(
       presigned.thumbnailUploadUrl,
@@ -1741,6 +1783,10 @@ export function unblockUser(userId: string): Promise<void> {
 
 export function reportUser(report: ReportRequest): Promise<void> {
   return apiFetch<void>("/reports", { method: "POST", body: report });
+}
+
+export function reportBug(report: BugReportRequest): Promise<void> {
+  return apiFetch<void>("/bug-reports", { method: "POST", body: report });
 }
 
 export function getLeaderboard(): Promise<LeaderboardResponse> {

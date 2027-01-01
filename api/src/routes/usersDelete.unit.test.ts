@@ -59,6 +59,7 @@ vi.mock("../services/prisma", () => {
         $transaction: async () => {
           order.push("data deleted");
         },
+        $executeRaw: async () => 0,
       },
       { get: (t, k) => (k in t ? t[k as keyof typeof t] : model) },
     ),

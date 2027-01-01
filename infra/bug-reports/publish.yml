@@ -1,0 +1,44 @@
+# Copies a reviewed bug report to the public repository. It runs in the private
+# reports repository, not here: docs/operations/bug-reports.md says how it gets
+# there. Label an open report `publish` to run it.
+name: Publish a bug report
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  issues: write
+
+jobs:
+  publish:
+    # Only a label the repository's owner put on: the App that files reports can
+    # label them too, so its key alone could otherwise publish.
+    if: >-
+      github.event.label.name == 'publish' &&
+      github.event.issue.state == 'open' &&
+      github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Copy what is below the marker, then close the report
+        env:
+          # The API writes this line. Guard: api/src/lib/bugReportText.unit.test.ts
+          MARKER: "=== Published from here down ==="
+          PUBLIC_REPO: Zen-TM/logjam
+          PUBLIC_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
+          PRIVATE_TOKEN: ${{ github.token }}
+          PRIVATE_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          set -euo pipefail
+          if [[ "$BODY" != *"$MARKER"* ]]; then
+            echo "The line '$MARKER' is missing, so nothing was published." >&2
+            exit 1
+          fi
+          url=$(GH_TOKEN=$PUBLIC_TOKEN gh issue create --repo "$PUBLIC_REPO" \
+            --title "$TITLE" --body "${BODY#*"$MARKER"}" --label bug --label triage)
+          GH_TOKEN=$PRIVATE_TOKEN gh issue close "$NUMBER" --repo "$PRIVATE_REPO" \
+            --comment "Published as $url"

@@ -38,6 +38,10 @@ Limits:
   code reads. Before going back further, read `api/prisma/migrations/`
   between the target sha and the live one
   (`git diff --stat <sha> <live sha> -- api/prisma/migrations`).
+- **API, never to a release without `api/src/lib/deleteMedia.ts`**
+  (`git cat-file -e <sha>:api/src/lib/deleteMedia.ts` fails): its deletes take
+  away a photo or video that another place or trip still shows
+  ([ADR 0060](../decisions/0060-one-stored-file-per-account-however-many-places-hold-it.md)).
 - **API, releases built before `/meta` reported a sha** return `"sha": null`.
   Rolling back to one works, but its smoke test fails: check `/health` by
   hand.

@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   areaExportFailed,
   areaExportTooLargeSentence,
+  BUG_REPORT,
   INBOX,
   pseudo,
   WAY_IMPORT,
@@ -324,18 +325,11 @@ describe("NotificationsPanel: a failed export", () => {
     createdAt: new Date().toISOString(),
   };
 
-  // Mutation: drop the failed-export branch of `rowFooter`, or open anything
-  // but the bug form.
+  // Mutation: drop the failed-export branch of `rowFooter`, or its onClick.
   it("offers Report a bug, since there is no support to contact", () => {
-    const open = vi.spyOn(window, "open").mockImplementation(() => null);
     renderPanel([failed]);
     fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
-    expect(open).toHaveBeenCalledWith(
-      expect.stringContaining("/issues/new?template=bug.yml"),
-      "_blank",
-      "noopener,noreferrer",
-    );
-    open.mockRestore();
+    expect(screen.getByLabelText(BUG_REPORT.whatLabel)).toBeTruthy();
   });
 
   // The worker stores its sentence in English, so it is recognised whatever

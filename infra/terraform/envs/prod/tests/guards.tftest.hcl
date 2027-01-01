@@ -1114,6 +1114,11 @@ run "brain_role_has_only_its_grants" {
     override_during = plan
   }
   override_resource {
+    target          = aws_secretsmanager_secret.bug_reports_app
+    values          = { arn = "arn:aws:secretsmanager:ap-southeast-2:620853681701:secret:logjam/bug-reports-app-mock" }
+    override_during = plan
+  }
+  override_resource {
     target          = aws_iam_role.topo_worker
     values          = { arn = "arn:aws:iam::620853681701:role/logjam-topo-worker-role" }
     override_during = plan
@@ -1206,6 +1211,7 @@ run "brain_role_has_only_its_grants" {
         ])) == toset([
         "arn:aws:secretsmanager:ap-southeast-2:620853681701:secret:logjam/app-db-password-mock",
         "arn:aws:secretsmanager:ap-southeast-2:620853681701:secret:logjam/origin-verify-mock",
+        "arn:aws:secretsmanager:ap-southeast-2:620853681701:secret:logjam/bug-reports-app-mock",
         "arn:aws:secretsmanager:ap-southeast-2:620853681701:secret:logjam/resend-api-key-59egrs*",
       ]) &&
       alltrue([
@@ -1214,7 +1220,7 @@ run "brain_role_has_only_its_grants" {
         if anytrue([for a in flatten([st.Action]) : startswith(a, "secretsmanager:")])
       ])
     )
-    error_message = "The brain's role may read only the app database, origin-verify and Resend secrets."
+    error_message = "The brain's role may read only the app database, origin-verify, bug reports App and Resend secrets."
   }
 
   # Mutation: giving the signals read statement Put/Delete, widening

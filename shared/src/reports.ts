@@ -31,6 +31,21 @@ export type ReportRequest = {
   note?: string;
 };
 
+/** The longest answer to each question of a bug report, in characters. */
+export const BUG_REPORT_MAX_CHARS = 4000;
+/** The longest version string one carries: a browser's user agent. */
+export const BUG_REPORT_VERSION_MAX_CHARS = 400;
+
+/** POST /bug-reports: the fields of .github/ISSUE_TEMPLATE/bug.yml. */
+export type BugReportRequest = {
+  surface: "web" | "gps";
+  /** What happened, and what the reporter expected. */
+  what: string;
+  steps?: string;
+  /** Filled in by the client: the browser, or the installed Logjam GPS. */
+  version: string;
+};
+
 /** One row of GET /blocks, and the answer to POST /blocks. */
 export type BlockedUser = {
   id: string;

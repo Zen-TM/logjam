@@ -12,21 +12,28 @@ export const MEDIA_BUCKET = getEnv().S3_BUCKET_MEDIA ?? "";
 export const UPLOAD_URL_TTL_SECONDS = 900; // 15 minutes
 
 /**
- * The size of the object at `key`: 400 when it was never uploaded, and 413,
+ * The size of the object at `key`, and the SHA-256 S3 checked it against if the
+ * PUT carried one: 400 when it was never uploaded, and 413,
  * after removing `cleanupKeys` (best effort: the 413 is the answer, a failed
  * cleanup must not mask it), when it is over `cap`.
  */
-export async function uploadedSize(
+export async function uploadedObject(
   key: string,
   cap: number,
   cleanupKeys: string[],
-): Promise<number> {
+): Promise<{ bytes: number; contentHash: string | null }> {
   let bytes: number;
+  let contentHash: string | null;
   try {
     const head = await s3.send(
-      new HeadObjectCommand({ Bucket: MEDIA_BUCKET, Key: key }),
+      new HeadObjectCommand({
+        Bucket: MEDIA_BUCKET,
+        Key: key,
+        ChecksumMode: "ENABLED",
+      }),
     );
     bytes = head.ContentLength ?? 0;
+    contentHash = head.ChecksumSHA256 ?? null;
   } catch {
     throw new AppError(400, say`That file didn't finish uploading. Try again.`);
   }
@@ -38,5 +45,5 @@ export async function uploadedSize(
       say`That file is too big. The limit is ${limitMb} MB.`,
     );
   }
-  return bytes;
+  return { bytes, contentHash };
 }

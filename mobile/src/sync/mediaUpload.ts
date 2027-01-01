@@ -15,6 +15,8 @@ import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { getThumbnailAsync } from "expo-video-thumbnails";
 import {
   categoryHasThumbnail,
+  contentHashHeaders,
+  contentHashOf,
   isUuidV4,
   mediaCategory,
   MEDIA_EXTENSION_BY_MIME,
@@ -149,6 +151,7 @@ export async function attachMediaLocal(
 
   const displayPath = `${CACHE_DIR}${mediaId}.display`;
   let thumbPath: string | null = null;
+  let contentHash: string | undefined;
   try {
     await FileSystem.copyAsync({ from: file.uri, to: displayPath });
     // Before the size is read below: it is what the upload declares. A photo
@@ -156,7 +159,17 @@ export async function attachMediaLocal(
     // Guard: mediaUpload.test.ts ("a photo's embedded metadata").
     if (category === "image") {
       const copy = new File(displayPath);
-      await copy.write(stripPhotoMetadata(await copy.bytes()));
+      const bytes = stripPhotoMetadata(await copy.bytes());
+      await copy.write(bytes);
+      contentHash = contentHashOf(
+        await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes),
+      );
+    } else if (category === "video") {
+      // Hashed in pieces natively: a video can be 500 MB, too much to read here.
+      const hex = await new File(displayPath).digest("SHA-256");
+      contentHash = contentHashOf(
+        Uint8Array.from(hex.match(/../g) ?? [], (byte) => parseInt(byte, 16)),
+      );
     }
 
     if (categoryHasThumbnail(category)) {
@@ -238,6 +251,7 @@ export async function attachMediaLocal(
           mediaType,
           sizeBytes,
           ...(thumbnailSizeBytes != null && { thumbnailSizeBytes }),
+          ...(contentHash && { contentHash }),
           localDisplayPath: displayPath,
           localThumbPath: thumbPath,
         }),
@@ -513,6 +527,8 @@ type MediaFields = {
   mediaType: string;
   sizeBytes: number;
   thumbnailSizeBytes?: number;
+  /** A photo's or video's; absent on an op queued by a build older than the hash. */
+  contentHash?: string;
   localDisplayPath: string;
   localThumbPath: string | null;
   /** Standalone files only: what kind it is, and its row-level stats. */
@@ -549,6 +565,7 @@ async function putFile(
   url: string,
   fileUri: string,
   contentType: string,
+  contentHash?: string,
 ): Promise<void> {
   // Guarded, not bare: `uploadAsync` has no timeout, so without one the
   // Pixel-9 connect()-hang would park a media op forever with the sync pump
@@ -561,6 +578,7 @@ async function putFile(
   // an answer carries its status so the flush can classify it like the API's.
   const result = await uploadToPresignedUrl(url, fileUri, {
     "Content-Type": contentType,
+    ...contentHashHeaders(url, contentHash),
   }).catch((err: unknown) => {
     throw markTransferCut(err);
   });
@@ -664,6 +682,7 @@ export async function runMediaCreateOp(
           mediaType: fields.mediaType,
           sizeBytes: fields.sizeBytes,
           thumbnailSizeBytes: fields.thumbnailSizeBytes,
+          contentHash: fields.contentHash,
         },
       }),
     );
@@ -685,7 +704,8 @@ export async function runMediaCreateOp(
     throw err;
   }
 
-  // Replay: presign returned the confirmed row (200) — the flow already ran.
+  // Presign returned a finished row (200): this flow already ran, or the
+  // account already stores this file and nothing needs to upload.
   if (!("displayUploadUrl" in presign)) {
     await finalizeConfirmed(db, row.seq, row.entity_id, presign);
     return "done";
@@ -711,6 +731,7 @@ export async function runMediaCreateOp(
     presign.displayUploadUrl,
     fields.localDisplayPath,
     fields.mediaType,
+    fields.contentHash,
   );
   if (presign.thumbnailUploadUrl && fields.localThumbPath) {
     await putFile(

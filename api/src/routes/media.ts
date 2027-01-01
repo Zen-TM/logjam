@@ -15,14 +15,14 @@ import {
   decrementStorageUsed,
   getStorageUsage,
 } from "../lib/storageQuota";
-import { deleteOwnedMedia } from "../lib/deleteMedia";
+import { deleteOwnedMedia, lockAccount } from "../lib/deleteMedia";
 import { deleteS3KeysBestEffort } from "../lib/s3Cleanup";
 import { validateUploadSizes } from "../lib/mediaUploadValidation";
 import { toMediaItem } from "../lib/mediaPresign";
 import {
   MEDIA_BUCKET,
   UPLOAD_URL_TTL_SECONDS,
-  uploadedSize,
+  uploadedObject,
 } from "../lib/uploadedFile";
 import { mediaKeys } from "../lib/mediaKeys";
 import { exhaustedEgressOwnerIds } from "../lib/egressQuota";
@@ -39,6 +39,8 @@ import {
 } from "../lib/clientSuppliedId";
 import {
   say,
+  CONTENT_HASH_HEADER,
+  isContentHash,
   mediaCategory,
   categoryHasThumbnail,
   isMediaOrigin,
@@ -272,8 +274,61 @@ export function validateMediaType(
   return { category, mediaType, filename };
 }
 
+/** Optional: an older client, or one uploading a track, sends none. */
+function parseContentHash(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (!isContentHash(value))
+    throw malformed("contentHash must be a base64 SHA-256");
+  return value;
+}
+
+/**
+ * A second row on a photo or video this account already stores, or null if it has none.
+ * Only ever the caller's own: a match across accounts would tell one user what
+ * another has. Guard: __tests__/sharedPhotos.test.ts ("never matches another
+ * account's photo").
+ */
+function attachStoredFile(
+  ownerId: string,
+  row: {
+    id: string;
+    linkedType: string;
+    linkedId: string | null;
+    mediaType: string;
+    filename: string;
+    contentHash: string;
+  },
+) {
+  return prisma.$transaction(async (tx) => {
+    // The file's last row can't go while this adds one. Guard:
+    // __tests__/sharedPhotos.test.ts ("never points at a file a delete took").
+    await lockAccount(tx, ownerId);
+    // A presign sent twice at once: the first one's row is the answer.
+    const mine = await tx.media.findFirst({ where: { id: row.id, ownerId } });
+    if (mine) return mine;
+    const stored = await tx.media.findFirst({
+      where: {
+        ownerId,
+        contentHash: row.contentHash,
+        mediaType: row.mediaType,
+      },
+    });
+    if (!stored) return null;
+    return tx.media.create({
+      data: {
+        ...row,
+        ownerId,
+        s3KeyDisplay: stored.s3KeyDisplay,
+        s3KeyThumbnail: stored.s3KeyThumbnail,
+        fileSizeBytes: stored.fileSizeBytes,
+      },
+    });
+  });
+}
+
 // POST /media/presign — validate ownership + type, return presigned PUT URL(s).
-// No DB row is created until the upload is confirmed.
+// The row is created once the upload is confirmed, or here when the account
+// already stores the photo or video and nothing needs uploading.
 router.post(
   "/presign",
   requireAuth,
@@ -283,7 +338,7 @@ router.post(
     const { sizeBytes, thumbnailSizeBytes } = body;
     const { linkedType, linkedId, origin, sourceMediaId } =
       parseLinkTarget(body);
-    const { category, mediaType } = validateMediaType(
+    const { category, mediaType, filename } = validateMediaType(
       body.mediaType,
       body.filename,
     );
@@ -326,6 +381,23 @@ router.post(
     // tripTrackLink.test.ts).
     await assertOwnsSourceTrack(user.id, sourceMediaId);
     refuseFileOnPlace(linkedType, category);
+    // Before the quota check: what the account already stores costs nothing.
+    // Answered like a replay, so a client treats both as already uploaded.
+    const contentHash = parseContentHash(body.contentHash);
+    if (contentHash && category !== "track" && linkedType !== "none") {
+      const again = await attachStoredFile(user.id, {
+        id: clientMediaId ?? randomUUID(),
+        linkedType,
+        linkedId,
+        mediaType,
+        filename,
+        contentHash,
+      });
+      if (again) {
+        res.status(200).json(await toMediaItem(again));
+        return;
+      }
+    }
     // Headroom pre-check including the declared upload; the authoritative
     // quota charge still happens on confirm against the real S3 size.
     await assertHasStorageQuota(
@@ -343,8 +415,14 @@ router.post(
         Key: displayKey,
         ContentType: mediaType,
         ContentLength: sizes.sizeBytes,
+        ...(contentHash && { ChecksumSHA256: contentHash }),
       }),
-      { expiresIn: UPLOAD_URL_TTL_SECONDS },
+      {
+        expiresIn: UPLOAD_URL_TTL_SECONDS,
+        // A signed header, not a query parameter: S3 checks the bytes against
+        // the header, and only a hash it checked is stored (at confirm).
+        unhoistableHeaders: new Set([CONTENT_HASH_HEADER]),
+      },
     );
 
     let thumbnailUploadUrl: string | null = null;
@@ -409,7 +487,7 @@ router.post(
     const expectThumb = categoryHasThumbnail(category);
 
     // Authoritative size from S3 — never trust the client's declared size.
-    const displayBytes = await uploadedSize(
+    const { bytes: displayBytes, contentHash } = await uploadedObject(
       displayKey,
       MEDIA_SIZE_CAPS[category],
       [displayKey, thumbnailKey],
@@ -482,6 +560,7 @@ router.post(
             mediaType,
             filename,
             fileSizeBytes: totalBytes,
+            contentHash: category === "track" ? null : contentHash,
             // Tracks get a deterministic next colour avoiding collisions;
             // image/video media carry none.
             color: assignedColor,

@@ -164,3 +164,4 @@ supersede instead.
 | [0057](0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md) | OTA updates are served from our own bucket and API and signed at publish time | 2026-12-20 | Accepted |
 | [0058](0058-a-trip-is-one-car-to-car-outing-by-default.md) | A trip is one car-to-car outing, by default and never enforced | 2026-12-27 | Accepted |
 | [0059](0059-a-place-carries-its-own-points-shared-with-it.md) | A place carries its own points, shared with it | 2026-12-28 | Accepted |
+| [0060](0060-one-stored-file-per-account-however-many-places-hold-it.md) | An account stores a photo or video once, however many places hold it | 2027-01-01 | Accepted |

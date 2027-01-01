@@ -104,6 +104,12 @@ const baseSchema = z.object({
   // Where POST /reports sends a user's report (routes/reports.ts). Unset: the
   // route answers 503 rather than say a report went that did not.
   SUPPORT_EMAIL: z.string().optional(),
+  // Where POST /bug-reports files an issue: a PRIVATE "owner/repo", and the
+  // Secrets Manager id of the GitHub App that writes there, a JSON object of
+  // `appId` and `privateKey` (services/bugReportIssue.ts). Either unset, a
+  // report is emailed to SUPPORT_EMAIL instead.
+  BUG_REPORTS_REPO: z.string().optional(),
+  BUG_REPORTS_APP_SECRET_ID: z.string().optional(),
   FRONTEND_URL: z.string().url().optional(),
 
   // Where services/push.ts POSTs. CI points it at infra/scripts/expo-push-stub.mjs
