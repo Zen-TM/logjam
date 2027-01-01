@@ -15,7 +15,7 @@ import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { getThumbnailAsync } from "expo-video-thumbnails";
 import {
   categoryHasThumbnail,
-  CONTENT_HASH_HEADER,
+  contentHashHeaders,
   contentHashOf,
   isUuidV4,
   mediaCategory,
@@ -572,7 +572,7 @@ async function putFile(
   // an answer carries its status so the flush can classify it like the API's.
   const result = await uploadToPresignedUrl(url, fileUri, {
     "Content-Type": contentType,
-    ...(contentHash && { [CONTENT_HASH_HEADER]: contentHash }),
+    ...contentHashHeaders(url, contentHash),
   }).catch((err: unknown) => {
     throw markTransferCut(err);
   });

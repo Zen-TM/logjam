@@ -5,7 +5,9 @@ import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 
 import prisma from "../services/prisma";
 import { s3 } from "../services/awsClients";
-import { ALICE_ID, as, BOB_SHARED_PLACE_ID, BOB_SUB } from "./_actors";
+import { lockAccount } from "../lib/deleteMedia";
+import { ALICE_ID, as, BOB_ID, BOB_SHARED_PLACE_ID, BOB_SUB } from "./_actors";
+import { waitForLockWaiter } from "./_waitForLock";
 
 // One stored photo held by several rows: the same picture on a trip and on a
 // place. Requires a running local API with AUTH_MODE=fake (alice).
@@ -271,6 +273,68 @@ describe("uploading a photo the account already stores", () => {
     expect(replies.map((r) => [r.status, r.body.id])).toEqual(
       Array(3).fill([200, mediaId]),
     );
+  });
+
+  // Mutation: drop lockAccount from attachStoredPhoto. The add then doesn't
+  // wait its turn, and can keep a file that is about to go.
+  it.each([
+    ["the add is first", true],
+    ["the delete is first", false],
+  ])("never points at a file a delete took: %s", async (_name, addFirst) => {
+    const { trip, place } = await tripAndPlace();
+    const bytes = randomBytes(64);
+    const only = await upload(bytes, trip);
+    // Both requests queue behind this lock, in the order they are sent.
+    const sent = await prisma.$transaction(
+      async (tx) => {
+        await lockAccount(tx, ALICE_ID);
+        const add = () => presign(bytes, place).then((res) => res);
+        const remove = () => del(`/media/${only}`);
+        const first = addFirst ? add() : remove();
+        await waitForLockWaiter(1, "FOR NO KEY UPDATE");
+        const second = addFirst ? remove() : add();
+        await waitForLockWaiter(2, "FOR NO KEY UPDATE");
+        return { first, second };
+      },
+      { timeout: 25_000 },
+    );
+    const [first, second] = await Promise.all([sent.first, sent.second]);
+    const added = (addFirst ? first : second) as request.Response;
+    expect(added.status).toBe(addFirst ? 200 : 201);
+    if (!addFirst) return;
+    made.media.push(added.body.id);
+    expect((await fetch(added.body.displayUrl)).status).toBe(200);
+  });
+
+  // Mutation: leave contentHash off the rows copyPlaceMedia writes.
+  it("matches a photo that came with a copied place", async () => {
+    const { place } = await tripAndPlace();
+    const bytes = randomBytes(64);
+    await upload(bytes, place);
+    await prisma.placeShare.create({
+      data: {
+        placeId: place.linkedId,
+        sharedById: ALICE_ID,
+        sharedWithId: BOB_ID,
+      },
+    });
+    const copy = await request(API_URL)
+      .post(`/places/${place.linkedId}/copy`)
+      .set(as(BOB_SUB))
+      .send({ copyMedia: true });
+    expect(copy.status).toBe(201);
+    const copied = await prisma.media.findFirstOrThrow({
+      where: { ownerId: BOB_ID, contentHash: sha256(bytes) },
+    });
+    made.media.push(copied.id);
+    made.places.push(copied.linkedId as string);
+    const again = await presign(
+      bytes,
+      { linkedType: "place", linkedId: BOB_SHARED_PLACE_ID },
+      as(BOB_SUB),
+    );
+    expect(again.status).toBe(200);
+    made.media.push(again.body.id);
   });
 
   // Mutation: skip parseContentHash's shape check.

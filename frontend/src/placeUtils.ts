@@ -60,7 +60,7 @@ import type { TPlace, TNotification, TTripLog, TUser } from "@logjam/shared";
 import {
   mediaCategory,
   stripPhotoMetadata,
-  CONTENT_HASH_HEADER,
+  contentHashHeaders,
   contentHashOf,
   usernameAvailable as sharedUsernameAvailable,
 } from "@logjam/shared";
@@ -1442,14 +1442,17 @@ export function putToPresignedUrl(
   contentType: string | null,
   onProgress?: (loaded: number, total: number) => void,
   stallMs?: number,
-  /** The photo's hash, when the presign was given one: the URL signs it. */
+  /** The photo's hash, when the presign was given one. */
   contentHash?: string,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
     if (contentType) xhr.setRequestHeader("Content-Type", contentType);
-    if (contentHash) xhr.setRequestHeader(CONTENT_HASH_HEADER, contentHash);
+    for (const [name, value] of Object.entries(
+      contentHashHeaders(url, contentHash),
+    ))
+      xhr.setRequestHeader(name, value);
     let stall: ReturnType<typeof setTimeout> | undefined;
     let stalled = false;
     const arm = () => {

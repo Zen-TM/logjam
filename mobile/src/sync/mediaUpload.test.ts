@@ -253,7 +253,8 @@ describe("a photo's hash", () => {
     canRunNow.mockReset().mockResolvedValue(true);
     apiFetch.mockReset().mockResolvedValue({
       mediaId: "media-1",
-      displayUploadUrl: "https://s3.example/display",
+      displayUploadUrl:
+        "https://s3.example/display?X-Amz-SignedHeaders=host%3Bx-amz-checksum-sha256",
       thumbnailUploadUrl: "https://s3.example/thumb",
     });
     await run(await queued());

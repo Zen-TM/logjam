@@ -3,9 +3,22 @@
 // against. Both clients send it at presign so a photo the account already has is
 // attached again rather than uploaded again.
 
-/** Sent on the PUT of a photo whose hash went to presign. The URL signs it, so
- *  S3 refuses bytes that don't match. */
+/** Signed into the URL a presign answers a hash with, so S3 refuses bytes that
+ *  don't match. */
 export const CONTENT_HASH_HEADER = "x-amz-checksum-sha256";
+
+/**
+ * What a PUT to `url` sends beside its Content-Type. Nothing unless the URL
+ * signed the hash: an API older than the hash signs none, and S3 refuses a
+ * header the URL didn't sign, which would fail every photo.
+ */
+export const contentHashHeaders = (
+  url: string,
+  contentHash: string | undefined,
+): Record<string, string> =>
+  contentHash && /[?&]X-Amz-SignedHeaders=[^&]*x-amz-checksum-sha256/.test(url)
+    ? { [CONTENT_HASH_HEADER]: contentHash }
+    : {};
 
 export const contentHashOf = (sha256: ArrayBuffer): string =>
   btoa(String.fromCharCode(...new Uint8Array(sha256)));

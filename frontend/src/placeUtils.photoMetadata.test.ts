@@ -127,7 +127,11 @@ describe("uploadMedia and a photo's hash", () => {
   // Mutation: hash params.file, whose metadata changes the hash, or leave the
   // header off the PUT, which S3 then refuses.
   it("sends the stripped photo's hash to presign and to S3", async () => {
-    answer({ mediaId: "m", displayUploadUrl: "u", thumbnailUploadUrl: null });
+    answer({
+      mediaId: "m",
+      displayUploadUrl: "u?X-Amz-SignedHeaders=host%3Bx-amz-checksum-sha256",
+      thumbnailUploadUrl: null,
+    });
     await upload(PHOTO, "image/jpeg");
     const digest = await crypto.subtle.digest(
       "SHA-256",

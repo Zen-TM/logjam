@@ -407,8 +407,8 @@ model Media {
   fileSizeBytes  BigInt    @map("file_size_bytes")
   // An owned photo's SHA-256 as S3 verified it (shared/src/contentHash.ts).
   // Rows of one owner with the same hash can share the S3 keys above, charged
-  // to the quota once: drop a row only through lib/deleteMedia.ts. Null for
-  // everything but photos, and for a photo from a client that sent no hash.
+  // to the quota once, so a row goes only where that is accounted for (guard:
+  // src/lib/deleteMedia.unit.test.ts). Null for everything but photos, and for a photo from a client that sent no hash.
   contentHash    String?   @map("content_hash")
   // Assigned only for track (GPX/KML/GeoJSON) media from the shared TRACK_COLORS
   // palette; null for image/video. Drives the track card icon tint and map track layer.

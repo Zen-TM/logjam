@@ -300,7 +300,8 @@ function attachStoredPhoto(
   },
 ) {
   return prisma.$transaction(async (tx) => {
-    // The photo's last row can't go while this adds one.
+    // The photo's last row can't go while this adds one. Guard:
+    // __tests__/sharedPhotos.test.ts ("never points at a file a delete took").
     await lockAccount(tx, ownerId);
     // A presign sent twice at once: the first one's row is the answer.
     const mine = await tx.media.findFirst({ where: { id: row.id, ownerId } });
@@ -326,7 +327,8 @@ function attachStoredPhoto(
 }
 
 // POST /media/presign — validate ownership + type, return presigned PUT URL(s).
-// No DB row is created until the upload is confirmed.
+// The row is created once the upload is confirmed, or here when the account
+// already stores the photo and nothing needs uploading.
 router.post(
   "/presign",
   requireAuth,

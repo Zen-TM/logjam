@@ -121,6 +121,8 @@ export async function copyPlaceMedia(args: {
       mediaType: row.mediaType,
       filename: row.filename,
       fileSizeBytes: row.fileSizeBytes,
+      // The same bytes, so adding the photo again finds this copy.
+      contentHash: args.planId ? null : row.contentHash,
       // A place attachment carries no origin and no displayName (those belong
       // to standalone files).
       color: row.color,
