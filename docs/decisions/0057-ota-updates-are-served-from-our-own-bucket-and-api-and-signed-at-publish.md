@@ -202,6 +202,15 @@ by `eas update`.
   otherwise. Guards: `mobile/src/otaHotfix.test.ts`, "refuses while the
   newest release has no publisher (0.1.0)", and `mobile/src/otaPublish.test.ts`,
   "refuses to overwrite a newer update or a rollback, unless forced".
+- **Update 2027-01-01: the hotfix lane refuses a database schema change.**
+  After a rollback, old code would open the newer database. `ota-plan`, and
+  the publish that re-runs it, compare the release tree with and without the
+  fix: any change to `mobile/src/sync/mirrorSchema.ts` or
+  `mobile/src/offline/schema.ts`, or to a schema statement or schema version
+  line elsewhere. It does not see a changed format of what is stored. Guards:
+  `mobile/src/otaHotfix.test.ts`, "refuses a change to the phone's database
+  schema" and "sees the schema each database declares". Everything else above
+  stands.
 
 ## Consequences
 

@@ -40,6 +40,35 @@ function latestRelease(tags) {
   return versions.at(-1).join(".");
 }
 
+// Where the phone's SQLite tables declare their columns: any change to one of
+// these is a schema change. Elsewhere only a changed schema statement or
+// version line counts, so a sync fix in syncDb.ts can still go out.
+const SCHEMA_FILES = [
+  "mobile/src/sync/mirrorSchema.ts",
+  "mobile/src/offline/schema.ts",
+];
+const SCHEMA_STATEMENT =
+  /\b(CREATE|ALTER|DROP)\s+((UNIQUE|VIRTUAL|TEMP)\s+)?(TABLE|INDEX|TRIGGER|VIEW)\b|\bADD COLUMN\b|\buser_version\b|SCHEMA_VERSION\s*=/;
+
+function schemaLines(source) {
+  return source
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => SCHEMA_STATEMENT.test(line) && !/^(\/[/*]|\*)/.test(line))
+    .join("\n");
+}
+
+// Which of the `changed` paths alter the schema. `before` and `after` give a
+// path's text in the release tree without and with the fix ("" when absent).
+function schemaChanges(changed, before, after) {
+  return changed.filter(
+    (f) =>
+      SCHEMA_FILES.includes(f) ||
+      (/^(mobile|shared)\/(?!scripts\/).*(?<!\.test)\.[jt]sx?$/.test(f) &&
+        schemaLines(before(f)) !== schemaLines(after(f))),
+  );
+}
+
 // `pick` is the cherry-pick's outcome: "ok", "empty" or the conflicted paths.
 // `publisher` is whether the release's tree has scripts/ota-publish.js.
 function planRefusal({
@@ -49,6 +78,8 @@ function planRefusal({
   baseRuntime,
   patchedRuntime,
   publisher = true,
+  unread = /** @type {string[]} */ ([]),
+  schema = /** @type {string[]} */ ([]),
 }) {
   if (!version)
     return "No mobile-vX.Y.Z tag exists, so there is no build to hotfix.";
@@ -64,6 +95,10 @@ function planRefusal({
     return `release/mobile-v${version} already has this change.`;
   if (pick !== "ok")
     return `It does not apply cleanly to release/mobile-v${version}: ${oneLine(pick.join(", "))} conflict.`;
+  if (unread.length > 0)
+    return `release/mobile-v${version} has no ${unread.join(", ")}, so its database schema can't be checked: update SCHEMA_FILES in mobile/scripts/ota-hotfix.js.`;
+  if (schema.length > 0)
+    return `It changes the phone's database schema (${oneLine(schema.join(", "))}): after a rollback, old code would open the newer database, so this needs a release.`;
   if (baseRuntime !== patchedRuntime)
     return `It changes the native fingerprint (${baseRuntime} to ${patchedRuntime}): a native change needs a release, not an update.`;
   return null;
@@ -193,9 +228,39 @@ function plan(dir, commit) {
   }
   const patchedRuntime =
     pick === "ok" ? resolveRuntime(join(dir, "mobile")) : baseRuntime;
+  // Against the release tree, not main: what this update changes on a phone.
+  const show = (rev) => (file) => {
+    const r = spawnSync("git", ["-C", dir, "show", `${rev}:${file}`], {
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+    });
+    return r.status === 0 ? r.stdout : "";
+  };
+  const unread = SCHEMA_FILES.filter((f) => !show(out.base)(f));
+  const patched = paths(
+    git(
+      "-C",
+      dir,
+      "diff",
+      "-z",
+      "--no-renames",
+      "--name-only",
+      out.base,
+      "HEAD",
+    ),
+  );
+  const schema = schemaChanges(patched, show(out.base), show("HEAD"));
   out.runtime = patchedRuntime;
   out.refusal =
-    planRefusal({ version, changed, pick, baseRuntime, patchedRuntime }) ?? "";
+    planRefusal({
+      version,
+      changed,
+      pick,
+      unread,
+      schema,
+      baseRuntime,
+      patchedRuntime,
+    }) ?? "";
   return out;
 }
 
@@ -235,4 +300,6 @@ module.exports = {
   planCheckRefusal,
   planComment,
   planRefusal,
+  SCHEMA_FILES,
+  schemaLines,
 };
