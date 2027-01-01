@@ -1863,24 +1863,33 @@ test.describe("desktop", () => {
     await expect(tray).toHaveCount(0);
     await expect(tools).toBeFocused();
 
-    // Closing fades EVERY pill (100 ms): sampled mid-way, none is at full
-    // opacity. Mutation: put the fade back on the tray's container, or drop it.
+    // Closing fades EVERY pill: each one's own animation, put at its last
+    // moment, leaves it all but clear. Set by hand, because a busy machine may
+    // not have drawn a frame of a 100 ms fade when a timer reads it. Mutation:
+    // put the fade back on the tray's container, or drop it.
     await tools.click();
     await expect(tray).toBeVisible();
-    await page.waitForTimeout(400);
-    const midFade = await page.evaluate(async () => {
+    const faded = await page.evaluate(async () => {
       (
         document.querySelector("button[aria-label='Tools']") as HTMLElement
       ).click();
-      await new Promise((resolve) => setTimeout(resolve, 45));
+      // React renders a click's update in a microtask, before any timer.
+      await Promise.resolve();
       return [
         ...document.querySelectorAll(
           "[role='group'][aria-label='Tools'] > button",
         ),
-      ].map((item) => Number(getComputedStyle(item).opacity));
+      ].map((item) => {
+        for (const animation of item.getAnimations()) {
+          animation.pause();
+          animation.currentTime =
+            Number(animation.effect!.getComputedTiming().endTime) - 1;
+        }
+        return Number(getComputedStyle(item).opacity);
+      });
     });
-    expect(midFade).toHaveLength(5);
-    expect(midFade.every((opacity) => opacity < 0.95)).toBe(true);
+    expect(faded).toHaveLength(5);
+    expect(Math.max(...faded)).toBeLessThan(0.1);
     await expect(tray).toHaveCount(0);
 
     // A press on the map closes the tray and asks about no point.
