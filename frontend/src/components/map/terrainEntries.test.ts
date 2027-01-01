@@ -342,7 +342,7 @@ describe("the world tier under a region", () => {
     expect(terrainEntries(SIM_WORLD, [], SIM_WORLD).hillshade?.tiles).toEqual({
       template: expect.stringMatching(/^logjam-terrain:\/\/world\/hillshade\//),
       minzoom: 0,
-      maxzoom: 13,
+      maxzoom: 14,
       bounds: WORLD_BOUNDS,
     });
   });

@@ -1,4 +1,5 @@
 import {
+  drawnMaxzoom,
   lat2tileY,
   lidarBlockAreas,
   lon2tileX,
@@ -431,7 +432,7 @@ describe("the world tier under a region", () => {
   // region's archive, not left to its parent.
   it("leaves a tile past the world's zooms to its parent outside the region", async () => {
     setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
-    const top = SIM_WORLD.terrain.hillshade!.maxzoom;
+    const top = drawnMaxzoom(SIM_WORLD.terrain.hillshade!);
     held.set(WORLD_URL, new Set([top, top + 1]));
     expect(await at(...OUTSIDE, top)).toBe(`${WORLD_URL}@${top}`);
     await expect(at(...OUTSIDE, top + 1)).rejects.toSatisfy(

@@ -347,7 +347,8 @@
      "creditHtml": "Hillshade: <a href=\"https://registry.opendata.aws/terrain-tiles\">Terrain Tiles</a> (Mapzen / Tilezen).",
      "urlTemplate": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
      "minzoom": 0,
-     "maxzoom": 13
+     "maxzoom": 13,
+     "onlineMaxzoom": 14
     },
     "contours": {
      "id": "simworld-contours",
