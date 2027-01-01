@@ -121,6 +121,44 @@ describe("CSP connect-src and the deployed API address", () => {
   });
 });
 
+// The map host (`/master/*`) is written by hand in each reader's config, and in
+// CSP_PROD, where a missing entry blocks the map in production only.
+//
+// Mutation that turns it red: change the address in any one of these files, or
+// drop it from CSP_PROD's connect-src.
+describe("the map host", () => {
+  const read = (file: string) =>
+    fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+  const declared = read(".github/workflows/deploy-frontend.yml").match(
+    /VITE_TILES_URL: (\S+)/,
+  )?.[1];
+
+  it("is allowed by connect-src", () => {
+    expect(declared, "VITE_TILES_URL not in deploy-frontend.yml").toBeTruthy();
+    const connect = CSP_PROD.split("; ").find((d) =>
+      d.startsWith("connect-src "),
+    );
+    expect(connect?.split(" ")).toContain(declared);
+  });
+
+  it.each([
+    ["mobile/eas.json", /"EXPO_PUBLIC_TOPO_CDN_BASE_URL": "([^"]+)"/],
+    ["mobile/src/config.ts", /EXPO_PUBLIC_TOPO_CDN_BASE_URL \?\? "([^"]+)"/],
+    ["infra/brain/api.env", /^TOPO_CDN_BASE_URL=(\S+)$/m],
+    [
+      "infra/terraform/envs/prod/ecs.tf",
+      /"TOPO_CDN_BASE_URL"\s+value = "([^"]+)"/,
+    ],
+    [
+      "infra/terraform/envs/prod/outputs.tf",
+      /TOPO_CDN_BASE_URL[^\n]*\n\s+value\s+= "([^"]+)"/,
+    ],
+    ["scripts/master-cache.mjs", /const CDN = "([^"]+)"/],
+  ])("is what %s points at", (file, pattern) => {
+    expect(read(file).match(pattern)?.[1]).toBe(declared);
+  });
+});
+
 // The origins the code names against CSP_PROD. A host the code fetches from
 // but CSP_PROD lacks is blocked in a production build and nowhere else: the
 // dev server sets no CSP. So every https host in non-test source in this

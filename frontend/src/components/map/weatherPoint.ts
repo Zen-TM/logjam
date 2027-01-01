@@ -25,7 +25,7 @@ export async function decodeWeatherTile(
   return values;
 }
 
-/** Byte ranges of the archive the map draws, from our own origin. */
+/** Byte ranges of the archive the map draws, from our own map host. */
 export const readWeatherPoint = (
   source: WeatherPointSource,
   point: MapPointCoord,

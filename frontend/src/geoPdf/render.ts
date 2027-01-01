@@ -129,6 +129,7 @@ import type {
   RenderDebug,
   RenderTimings,
 } from "./types";
+import { masterBase } from "../masterBase";
 
 /** The map cannot be drawn in this browser (or is past the cap): a refusal, not a failure. */
 export class TooLarge extends Error {}
@@ -361,7 +362,9 @@ async function renderInner(
   let finished = 0;
   let lastFraction = 0;
   let lastPosted = 0;
-  const fetcher = new TileFetcher(signal, input.origin);
+  // `input.origin` is Logjam Web's own (the sprite); the archives' may differ.
+  const tiles = masterBase(input.origin);
+  const fetcher = new TileFetcher(signal, tiles);
   const report = (force = false) => {
     const now = performance.now();
     if (!force && now - lastPosted < 100) return;
@@ -407,7 +410,7 @@ async function renderInner(
   const wantLand = landZoom !== null && landArchive !== null;
   const baseExtractedAt = new Date();
 
-  const statewideUrl = (path: string) => `${input.origin}/${path}`;
+  const statewideUrl = (path: string) => `${tiles}/${path}`;
   const areaUrl = (a: SharpenedOverlay, layer: TerrainArchiveLayer) =>
     layer === "heights"
       ? a.heightsUrl
@@ -422,7 +425,7 @@ async function renderInner(
     if (!a) {
       a = openArchive(url, signal, {
         store: env.cache ?? null,
-        origin: input.origin,
+        origin: tiles,
       });
       archives.set(url, a);
     }

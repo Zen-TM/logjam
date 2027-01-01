@@ -293,6 +293,7 @@ import {
   metersPerPixel,
   FLY_TO_ZOOM,
 } from "@logjam/shared";
+import { masterBase } from "../../masterBase";
 
 // How long after touching a vertex handle the map ignores its own click. Long
 // enough to cover the press-release of a deliberate click, short enough that a
@@ -428,7 +429,7 @@ function addProtomapsBasemap(
 
   map.addSource(PROTOMAPS_SOURCE_ID, {
     type: "vector",
-    url: vectorSourceUrl(archive, window.location.origin),
+    url: vectorSourceUrl(archive, masterBase()),
     attribution: entry.attributionHtml,
   });
 
@@ -1123,7 +1124,7 @@ function Map({
     if (snapModeRef.current === "off") return;
     // The archive is read directly, independent of which basemap is showing or
     // how far the map is zoomed.
-    const archiveUrl = snapUrlFor(from, to, window.location.origin);
+    const archiveUrl = snapUrlFor(from, to, masterBase());
     if (!archiveUrl) return;
     const reachM = snapReachM(to[1], mapRef.current?.getZoom() ?? 0);
     void fetchSnapLines(archiveUrl, snapModeRef.current, from, to)
@@ -1362,10 +1363,7 @@ function Map({
           layer.id === activeLayerIdRef.current ? "visible" : "none";
         if (layer.kind === "vector") {
           const archive = initialVectorArchive(boxOf(map.getBounds()));
-          vectorUrlRef.current = vectorSourceUrl(
-            archive,
-            window.location.origin,
-          );
+          vectorUrlRef.current = vectorSourceUrl(archive, masterBase());
           addProtomapsBasemap(map, visibility, archive);
           return;
         }
@@ -1392,7 +1390,7 @@ function Map({
       // added when 3D is switched on over it: see terrainSource.ts.
       map.addSource(
         WORLDWIDE_TERRAIN_SOURCE,
-        worldwideTerrainSpec(window.location.origin),
+        worldwideTerrainSpec(masterBase()),
       );
 
       const noMapData = noMapDataShade();
@@ -3038,7 +3036,7 @@ function Map({
     const archive = vectorIn(region);
     const map = mapRef.current;
     if (!mapLoaded || !map || !archive) return;
-    const url = vectorSourceUrl(archive, window.location.origin);
+    const url = vectorSourceUrl(archive, masterBase());
     if (url === vectorUrlRef.current) return;
     vectorUrlRef.current = url;
     (
@@ -4024,7 +4022,7 @@ function Map({
         // Hand the opened archive to the protocol, so it is not opened twice.
         pmtilesProtocol.add(archive);
       },
-      window.location.origin,
+      masterBase(),
       // The map may have been removed, or 3D toggled, while this waited.
       () => toggle === terrainToggleRef.current && mapRef.current === map,
       tilt,

@@ -38,7 +38,7 @@ import {
 
 export const WORLDWIDE_TERRAIN_SOURCE = "3d-terrain-dem";
 
-/** A heights archive read whole, at `url` (same-origin, like the vector basemap). */
+/** A heights archive read whole, at `url` (on our map host, like the vector basemap). */
 function archiveTerrainSource(
   url: string,
   creditHtml: string,
@@ -54,7 +54,7 @@ function archiveTerrainSource(
 
 /**
  * The worldwide raster-dem source `WORLDWIDE_TERRAIN_SOURCE` holds: the world
- * entry's heights archive where it declares one (same-origin, like a region's
+ * entry's heights archive where it declares one (on our map host, like a region's
  * below), else the public Terrarium tiles. Guard: `terrainSource.test.ts`
  * ("worldwideTerrainSpec").
  */
@@ -153,8 +153,6 @@ export async function terrainSourceFor(
     ? `${REGION_TERRAIN_SOURCE}${region.id}-${areasKey(held)}`
     : `${REGION_TERRAIN_SOURCE}${region.id}`;
   if (map.getSource(id)) return id;
-  // Same-origin, like the vector basemap: prod serves /master/* from the web
-  // distribution and the dev server proxies it (vite.config.ts).
   const url = `${origin}/${heights.archivePath}`;
   try {
     await openArchive(url);

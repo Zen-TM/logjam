@@ -18,6 +18,7 @@ import {
   type WeatherModelId,
 } from "@logjam/shared";
 import { useStoredState } from "../../useStoredState";
+import { masterPrefix } from "../../masterBase";
 
 const MODEL_KEY = "logjam.weatherModel";
 
@@ -45,7 +46,7 @@ function fetchRain(signal: AbortSignal) {
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), RAIN_WAIT_MS);
   });
-  const file = fetch(`/${RAIN_PATH}`, { signal })
+  const file = fetch(`${masterPrefix()}/${RAIN_PATH}`, { signal })
     .then((res) => (res.ok ? res.json() : null))
     .then(parseRainFile, () => null);
   return Promise.race([file, late]).finally(() => clearTimeout(timer));

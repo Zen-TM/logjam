@@ -3,7 +3,7 @@
 // often starts warm. Runs in its own worker, at low concurrency, and ends the
 // moment it is told to: it must never slow the render it is meant to help.
 //
-// PRIVACY: statewide archives on our own origin only (`openArchive` keeps no
+// PRIVACY: statewide archives on our own map host only (`openArchive` keeps no
 // other kind, and `statewideReads` plans no other). A third-party base tile is
 // never fetched here: a provider's terms are the limit, and a prefetch is
 // bulk. Nothing here logs; a tile index is a coarse location.
@@ -11,6 +11,7 @@ import { tileCache } from "./cache";
 import { statewideReads } from "./plan";
 import { openArchive, TileFetcher } from "./tiles";
 import type { GeoPdfRenderInput } from "./types";
+import { masterBase } from "../masterBase";
 
 /** Reads in flight at once: a prefetch yields the link to anything else. */
 export const PREFETCH_CONCURRENCY = 4;
@@ -26,18 +27,15 @@ export async function prefetchTiles(
   if (!store) return;
   const reads = statewideReads(input);
   if (reads.length === 0 || reads.length > MAX_PREFETCH_READS) return;
-  const fetcher = new TileFetcher(
-    signal,
-    input.origin,
-    () => PREFETCH_CONCURRENCY,
-  );
+  const tiles = masterBase(input.origin);
+  const fetcher = new TileFetcher(signal, tiles, () => PREFETCH_CONCURRENCY);
   const archives = new Map<string, ReturnType<typeof openArchive>>();
   const opened = new Map<string, Promise<boolean>>();
   const archiveAt = (path: string) => {
-    const url = `${input.origin}/${path}`;
+    const url = `${tiles}/${path}`;
     let a = archives.get(path);
     if (!a) {
-      a = openArchive(url, signal, { store, origin: input.origin });
+      a = openArchive(url, signal, { store, origin: tiles });
       archives.set(path, a);
       opened.set(path, fetcher.open(a, url));
     }

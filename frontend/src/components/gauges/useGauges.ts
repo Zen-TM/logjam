@@ -4,6 +4,7 @@ import {
   parseGaugeLatest,
   type GaugeLatestFile,
 } from "@logjam/shared";
+import { masterPrefix } from "../../masterBase";
 
 export const GAUGE_REFRESH_MS = 5 * 60_000;
 
@@ -39,7 +40,9 @@ export function useGauges(feed: string | null): {
       const abort = (controller = new AbortController());
       lastAt = Date.now();
       setNow(lastAt);
-      fetch(`/${gaugeLatestPath(feed)}`, { signal: abort.signal })
+      fetch(`${masterPrefix()}/${gaugeLatestPath(feed)}`, {
+        signal: abort.signal,
+      })
         .then((res) => (res.ok ? res.json() : null))
         .then((json) => {
           if (abort.signal.aborted) return;

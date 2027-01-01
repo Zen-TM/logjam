@@ -48,8 +48,8 @@ output "cognito_region" {
 }
 
 output "topo_cdn_base_url" {
-  description = "TOPO_CDN_BASE_URL — the web distribution serves topo tiles under /master/*."
-  value       = "https://logjam.earth"
+  description = "TOPO_CDN_BASE_URL — the map host, which serves the shared map data under /master/*."
+  value       = "https://tiles.logjam.earth"
 }
 
 output "web_cloudfront_distribution_id" {

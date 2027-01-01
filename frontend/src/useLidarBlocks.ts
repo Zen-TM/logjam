@@ -14,6 +14,7 @@ import {
   type SharpenedOverlay,
 } from "@logjam/shared";
 import { useEffect, useMemo, useState } from "react";
+import { masterBase } from "./masterBase";
 
 /** A block with its archives' URLs, as the tile router and a print read one. */
 export type LidarOverlay = LidarBlock & SharpenedOverlay;
@@ -30,7 +31,7 @@ export function useLidarBlocks(enabled: boolean) {
     let readAt = 0;
     const read = () => {
       readAt = Date.now();
-      fetch(`${window.location.origin}/${LIDAR_INDEX_PATH}`, {
+      fetch(`${masterBase()}/${LIDAR_INDEX_PATH}`, {
         credentials: "omit",
         signal: controller.signal,
       })
@@ -61,7 +62,7 @@ export function useLidarBlocks(enabled: boolean) {
 
   const blocks = useMemo(() => {
     if (!index) return NONE;
-    const url = (path: string) => `${window.location.origin}/${path}`;
+    const url = (path: string) => `${masterBase()}/${path}`;
     return lidarBlockAreas(index).map((block) => ({
       ...block,
       heightsUrl: url(block.paths.heights),

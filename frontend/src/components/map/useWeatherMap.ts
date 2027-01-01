@@ -16,9 +16,10 @@ import {
   type WeatherMapState,
   type WeatherPick,
 } from "./weatherView";
+import { masterBase } from "../../masterBase";
 
-/** Every user reads the same files from our own origin (ADR 0049). */
-const BASE = window.location.origin;
+/** Every user reads the same files from our own map host (ADR 0049). */
+const BASE = masterBase();
 
 /**
  * The Weather overlay's files while it is on: the manifest, fetched when it is
