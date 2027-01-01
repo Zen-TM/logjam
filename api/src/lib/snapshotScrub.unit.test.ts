@@ -70,6 +70,7 @@ const SCRUBBED = [
   "trip_logs.custom_fields",
   "media.filename",
   "media.display_name",
+  "media.content_hash",
   "routes.name",
   "topo_jobs.name",
   "topo_templates.name",

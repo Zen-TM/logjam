@@ -109,7 +109,7 @@ UPDATE custom_field_defs SET key = 'field-' || id WHERE owner_id IS NOT NULL;
 UPDATE import_snapshots SET before = '{}', after = '{}';
 
 UPDATE routes SET name = 'route-' || substring(id::text, 1, 8);
-UPDATE media SET display_name = NULL, filename = 'file-' || substring(id::text, 1, 8);
+UPDATE media SET display_name = NULL, content_hash = NULL, filename = 'file-' || substring(id::text, 1, 8);
 
 -- User-owned place types are named by their owner ("Slot with a sting"); the
 -- shared system types (owner_id NULL: Canyon, Waypoint ...) are app copy and

@@ -46,7 +46,7 @@ import { mediaKeys } from "../lib/mediaKeys";
 import {
   MEDIA_BUCKET,
   UPLOAD_URL_TTL_SECONDS,
-  uploadedSize,
+  uploadedObject,
 } from "../lib/uploadedFile";
 import { validateUploadSize } from "../lib/mediaUploadValidation";
 import { assertHasStorageQuota } from "../lib/storageQuota";
@@ -248,7 +248,9 @@ router.post(
     let existing = await landed();
     if (!existing) {
       const { displayKey } = mediaKeys(user.id, mediaId, mediaType);
-      const bytes = await uploadedSize(displayKey, maxBytes, [displayKey]);
+      const { bytes } = await uploadedObject(displayKey, maxBytes, [
+        displayKey,
+      ]);
       try {
         await createPlanFile(user, access.plan.id, {
           mediaId,

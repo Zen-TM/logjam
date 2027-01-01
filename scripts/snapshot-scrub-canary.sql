@@ -51,7 +51,8 @@ SET display_name = 'CANARY-trip_logs-display_name',
 
 UPDATE media
 SET filename = 'CANARY-media-filename',
-    display_name = 'CANARY-media-display_name';
+    display_name = 'CANARY-media-display_name',
+    content_hash = 'CANARY-media-content_hash';
 
 UPDATE routes SET name = 'CANARY-routes-name';
 UPDATE topo_jobs SET name = 'CANARY-topo_jobs-name';

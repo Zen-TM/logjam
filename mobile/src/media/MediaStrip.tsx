@@ -169,7 +169,7 @@ export function MediaStrip({
     if (
       await confirm({
         confirmTitle: t`Delete this attachment?`,
-        confirmBody: t`It goes from your account and your other devices. This can't be undone.`,
+        confirmBody: t`It goes from here and your other devices, and this can't be undone. If you added it somewhere else too, it stays there.`,
         confirmLabel: t`Delete`,
         tone: "destructive",
       })

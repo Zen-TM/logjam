@@ -60,6 +60,8 @@ import type { TPlace, TNotification, TTripLog, TUser } from "@logjam/shared";
 import {
   mediaCategory,
   stripPhotoMetadata,
+  CONTENT_HASH_HEADER,
+  contentHashOf,
   usernameAvailable as sharedUsernameAvailable,
 } from "@logjam/shared";
 
@@ -1416,11 +1418,14 @@ type MediaUploadMeta = {
   sourceMediaId?: string;
 };
 
-type PresignMediaResponse = {
-  mediaId: string;
-  displayUploadUrl: string;
-  thumbnailUploadUrl: string | null;
-};
+// The finished item instead, when the account already stores this photo.
+type PresignMediaResponse =
+  | MediaItem
+  | {
+      mediaId: string;
+      displayUploadUrl: string;
+      thumbnailUploadUrl: string | null;
+    };
 
 // Direct PUT to a presigned S3 URL. Intentionally raw (not apiFetch): the target
 // is S3, not our API, and it must NOT carry the Authorization header. The
@@ -1437,11 +1442,14 @@ export function putToPresignedUrl(
   contentType: string | null,
   onProgress?: (loaded: number, total: number) => void,
   stallMs?: number,
+  /** The photo's hash, when the presign was given one: the URL signs it. */
+  contentHash?: string,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
     if (contentType) xhr.setRequestHeader("Content-Type", contentType);
+    if (contentHash) xhr.setRequestHeader(CONTENT_HASH_HEADER, contentHash);
     let stall: ReturnType<typeof setTimeout> | undefined;
     let stalled = false;
     const arm = () => {
@@ -1486,12 +1494,15 @@ export async function uploadMedia(params: {
   thumbnail: Blob | null;
   sourceMediaId?: string;
 }): Promise<MediaItem> {
-  const body =
-    mediaCategory(params.mediaType) === "image"
-      ? new Blob([
-          stripPhotoMetadata(new Uint8Array(await params.file.arrayBuffer())),
-        ])
-      : params.file;
+  let body: Blob = params.file;
+  let contentHash: string | undefined;
+  if (mediaCategory(params.mediaType) === "image") {
+    const bytes = stripPhotoMetadata(
+      new Uint8Array(await params.file.arrayBuffer()),
+    );
+    body = new Blob([bytes]);
+    contentHash = contentHashOf(await crypto.subtle.digest("SHA-256", bytes));
+  }
   const meta: MediaUploadMeta = {
     linkedType: params.linkedType,
     linkedId: params.linkedId,
@@ -1510,9 +1521,18 @@ export async function uploadMedia(params: {
       ...meta,
       sizeBytes: body.size,
       thumbnailSizeBytes: params.thumbnail ? params.thumbnail.size : undefined,
+      contentHash,
     },
   });
-  await putToPresignedUrl(presigned.displayUploadUrl, body, params.mediaType);
+  if (!("displayUploadUrl" in presigned)) return presigned;
+  await putToPresignedUrl(
+    presigned.displayUploadUrl,
+    body,
+    params.mediaType,
+    undefined,
+    undefined,
+    contentHash,
+  );
   if (presigned.thumbnailUploadUrl && params.thumbnail) {
     await putToPresignedUrl(
       presigned.thumbnailUploadUrl,
