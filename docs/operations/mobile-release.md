@@ -125,6 +125,47 @@ Submissions go to the internal track as a **draft**
 while the Play app itself is still a draft, and it means nothing reaches a
 tester until you roll it out.
 
+## When to release
+
+There is no fixed schedule.
+
+- **Urgently,** for a serious bug an [OTA hotfix](#ota-hotfixes) can't fix.
+- **Otherwise,** when what has merged since the last tag is worth it to the
+  people using Logjam GPS: something new they'd want, or a handful of fixes.
+- **Always before** unreleased work drifts so far that hotfixes stop applying
+  cleanly to the release branch.
+
+Prefer early in the week, so Google's review is done and problems show before
+a weekend trip. Don't release while a feature is half merged or a known
+data-loss bug is open.
+
+## Versions
+
+- A **patch** release holds fixes only.
+- A **minor** release has anything new, changed or removed that users would
+  notice.
+- An OTA hotfix never changes the version.
+- **1.0.0** is the maintainer's call. It is not tied to the first public
+  release.
+
+A release is not declared public in advance. Any release that has held up in
+closed testing can be promoted to production as the same build, whatever its
+number: a new number means a new, untested build.
+
+## Changelog
+
+Write it in the release PR, from the titles of the PRs merged since the last
+tag. PRs don't edit it one by one, which would conflict.
+
+- Say what a Logjam GPS user would notice, one plain sentence each, under
+  `Added`, `Changed`, `Fixed` and `Removed`. Include what already went out by
+  OTA.
+- Leave out Logjam Web, the API, refactors, tests and dependencies.
+- Put first anything people must do, such as updating saved areas before a
+  trip.
+- The Play release notes are the top three to five items, within Google's 500
+  characters.
+
 ## Cutting a release
 
 1. **Release PR** from a branch off `origin/main`:
@@ -132,13 +173,13 @@ tester until you roll it out.
      `package.json` and `package-lock.json`; `package.json` is the one
      declaration of the version, guarded by `src/versionAgreement.test.ts`).
    - In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`
-     and start a new empty `## [Unreleased]` above it.
+     and start a new empty `## [Unreleased]` above it. Write the new section
+     as in [Changelog](#changelog).
 
-   Pick the version by what users see: a patch for fixes only, a minor for
-   anything new. The required `expo-doctor` check runs on this PR, and only on
-   a PR that changes the version: if Expo has published a patch release since
-   the last one, run `cd mobile && npx expo install --fix` and commit the
-   result here. Merge it.
+   Pick the version as in [Versions](#versions). The required `expo-doctor`
+   check runs on this PR, and only on a PR that changes the version: if Expo
+   has published a patch release since the last one, run
+   `cd mobile && npx expo install --fix` and commit the result here. Merge it.
 2. **Qualify** the merge commit ([below](#release-qualification)).
 3. **Optional release candidate:** `git tag mobile-vX.Y.Z-rc.1 <sha>` and
    `git push origin mobile-vX.Y.Z-rc.1`. The APK installs over a `preview`
@@ -160,7 +201,7 @@ tester until you roll it out.
    slice of a few users is nobody.
 
 A binary cannot be taken back off phones. A bad release is fixed forward: the
-next release, or an OTA hotfix if the fix is JavaScript only.
+next release, or an [OTA hotfix](#ota-hotfixes) if the fix meets its rules.
 
 ## Release qualification
 
@@ -186,11 +227,21 @@ GitHub-hosted runners have no reliable hardware acceleration for one.
 
 ## OTA hotfixes
 
-The exception, not a release path. Use one only when a released build has a
-JavaScript-only bug bad enough that waiting for the next release is worse: a
-crash, lost or unsynced data, a broken sign-in. Everything else waits for a
-release. The rules are [0023](../decisions/0023-ota-runtime-is-the-native-fingerprint.md)
-and [0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md).
+The exception, not a release path. A fix goes out this way only when all of
+these hold, and then it normally always does, unless there is a stated reason
+not to:
+
+- it fixes something broken now in the released build: a crash, lost data,
+  sign-in, sync, or a main feature that doesn't work. Never a feature, polish
+  or wording;
+- it can't wait for the next release;
+- it is small and JavaScript only;
+- it doesn't change the schema of the phone's local database: after a
+  rollback, old code would open the newer database.
+
+Everything else waits for a release. The design is recorded in
+[0023](../decisions/0023-ota-runtime-is-the-native-fingerprint.md) and
+[0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md).
 
 **How an update reaches a phone.** `mobile/scripts/ota-publish.js` bundles
 the JavaScript, signs a manifest with the key in `mobile-ota`, and writes it
@@ -214,8 +265,10 @@ stays X.Y.Z: the update must match the build.
    first, in its own PR.
 2. **Read the `ota-plan` check and its comment.** It applies the PR's diff to
    `release/mobile-vX.Y.Z` (or the tag, before the first hotfix), refuses a
-   conflict or a change to the native fingerprint, and runs Logjam GPS's lint,
-   typecheck, unit tests and the emulator smoke on the result
+   conflict, a change to the native fingerprint or a change to the phone's
+   database schema (it doesn't see a changed format of what is stored in a
+   column, a preference or a file: check that yourself), and runs Logjam GPS's
+   lint, typecheck, unit tests and the emulator smoke on the result
    (`.github/workflows/ota-plan.yml`, `mobile/scripts/ota-hotfix.js`). It
    runs again on each push, and each change of labels, while the label is on,
    and it is a required check: a red, running or cancelled plan stops the
@@ -369,11 +422,12 @@ maintainer's machine, after the fix has merged to `main`:
 
 ## Backports
 
-When a released build needs a fix that is **not** JavaScript only, and `main`
-holds work that should not ship yet: branch `release/mobile-vX.Y.Z` from the
-tag as in [OTA hotfixes, By hand](#by-hand), step 1, cherry-pick, bump to X.Y.(Z+1) and add its
-`CHANGELOG.md` section on the branch (and the same section on `main`), then
-tag `mobile-vX.Y.(Z+1)` on the branch and release as usual. The bump is an
+When a released build needs a fix that can't be an [OTA hotfix](#ota-hotfixes)
+(such as a native or database schema change), and `main` holds work that
+should not ship yet: branch `release/mobile-vX.Y.Z` from the tag as in
+[OTA hotfixes, By hand](#by-hand), step 1, cherry-pick, bump to X.Y.(Z+1) and
+add its `CHANGELOG.md` section on the branch (and the same section on `main`),
+then tag `mobile-vX.Y.(Z+1)` on the branch and release as usual. The bump is an
 admin push, not a PR, so the required `expo-doctor` check does not run on it:
 the branch keeps the pins of the build it came from. Delete the branch once
 the release is published. If `main` has nothing unready, release from
