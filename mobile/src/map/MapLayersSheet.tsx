@@ -121,7 +121,7 @@ export type LayerToggleEntry = {
   hue: string;
   title: string;
   /** How many of this kind exist — NOT how many are visible. Left out where
-   *  the number is no one's: the same 279 river gauges for everybody. */
+   *  the number is no one's: the same river gauges for everybody. */
   count?: number;
   /**
    * Live state worth a second line, and ONLY that: "2 not downloaded yet" on a
