@@ -62,6 +62,7 @@ import {
   mediaCategory,
   stripPhotoMetadata,
   contentHashHeaders,
+  MEDIA_SIZE_CAPS,
   contentHashOf,
   usernameAvailable as sharedUsernameAvailable,
 } from "@logjam/shared";
@@ -1518,8 +1519,11 @@ export async function uploadMedia(params: {
     );
     body = new Blob([bytes]);
   }
+  // One over the limit isn't hashed, so presign refuses it at once.
   const contentHash =
-    category === "track" ? undefined : await hashInPieces(body);
+    category && category !== "track" && body.size <= MEDIA_SIZE_CAPS[category]
+      ? await hashInPieces(body)
+      : undefined;
   const meta: MediaUploadMeta = {
     linkedType: params.linkedType,
     linkedId: params.linkedId,

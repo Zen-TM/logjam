@@ -527,7 +527,7 @@ type MediaFields = {
   mediaType: string;
   sizeBytes: number;
   thumbnailSizeBytes?: number;
-  /** A photo's; absent on an op queued by a build older than the hash. */
+  /** A photo's or video's; absent on an op queued by a build older than the hash. */
   contentHash?: string;
   localDisplayPath: string;
   localThumbPath: string | null;
@@ -705,7 +705,7 @@ export async function runMediaCreateOp(
   }
 
   // Presign returned a finished row (200): this flow already ran, or the
-  // account already stores this photo and nothing needs to upload.
+  // account already stores this file and nothing needs to upload.
   if (!("displayUploadUrl" in presign)) {
     await finalizeConfirmed(db, row.seq, row.entity_id, presign);
     return "done";

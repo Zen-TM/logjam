@@ -16,11 +16,19 @@ the most.
 - **A `Media` row points at a stored file, and several rows of one account can
   point at the same one.** They carry the same `s3KeyDisplay` and
   `s3KeyThumbnail`. The quota is charged once, when the file is stored.
+  `attachStoredFile` in `api/src/routes/media.ts` adds the second row. Guard:
+  `api/src/__tests__/sharedPhotos.test.ts` ("adds $mediaType to a second place,
+  uncharged").
 - **The match is by SHA-256** of the bytes that upload, a photo's after
   `stripPhotoMetadata` (`shared/src/contentHash.ts`). A client sends it to
   `POST /media/presign`, which answers with the finished item when the account
   already stores the file. The hash kept is the one S3 reports for the stored
-  file, never the client's word alone. Tracks are not matched.
+  file, never the client's word alone, and `api/src/lib/copyPlaceMedia.ts` keeps
+  it on a copied place's files. Tracks are not matched. Logjam Web hashes in
+  `frontend/src/placeUtils.ts`, Logjam GPS in `mobile/src/sync/mediaUpload.ts`.
+  Guards: `frontend/src/placeUtils.photoMetadata.test.ts` and
+  `mobile/src/sync/mediaUpload.test.ts` for what each sends. No test holds that
+  the kept hash is S3's or that tracks are left out.
 - **Only ever within one account.** A match across accounts would tell one
   person what another has stored. Guard:
   `api/src/__tests__/sharedPhotos.test.ts` ("never matches another account's
@@ -46,7 +54,9 @@ the most.
   Logjam Web gains a dependency, `@noble/hashes`, because a browser's own
   hashing takes the whole file in memory.
 - **Neutral:** only identical bytes match. An edited or re-encoded copy is
-  another file, and so is anything stored before the hash was kept. Changing
+  another file, and so is anything stored before the hash was kept. Saving a
+  copy of a place, and what a plan holds, are stored and charged separately.
+  Changing
   what `stripPhotoMetadata` removes, or stripping videos too, changes the
   hashes: files added before then no longer match.
 
