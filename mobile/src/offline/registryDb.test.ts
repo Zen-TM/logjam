@@ -61,10 +61,10 @@ describe("the archive a vector clip was cut from", () => {
     await insertArtifact({ ...clip, archivePath: "master/basemap/a.pmtiles" });
     const insert = runs.find((r) => r.sql.includes("INSERT"))!;
     expect(insert.sql).toContain("archivePath");
-    expect(insert.args.at(-2)).toBe("master/basemap/a.pmtiles");
+    expect(insert.args.at(-3)).toBe("master/basemap/a.pmtiles");
     runs.length = 0;
     await insertArtifact(clip);
-    expect(runs[0]!.args.at(-2)).toBeNull();
+    expect(runs[0]!.args.at(-3)).toBeNull();
   });
 
   // Mutation: leave `styleVersion` out of the INSERT's values, and every saved
@@ -74,7 +74,20 @@ describe("the archive a vector clip was cut from", () => {
     await insertArtifact({ ...clip, styleVersion: "abc" });
     const insert = runs.find((r) => r.sql.includes("INSERT"))!;
     expect(insert.sql).toContain("styleVersion");
-    expect(insert.args.at(-1)).toBe("abc");
+    expect(insert.args.at(-2)).toBe("abc");
+  });
+
+  // Mutation: leave `block` out of the INSERT's values or of `rowToArtifact`,
+  // and a saved LiDAR block is neither drawn nor read offline.
+  it("keeps a saved clip's LiDAR block on its row", async () => {
+    const block = { id: "b-1-2-0a", tier: 1 };
+    runs.length = 0;
+    await insertArtifact({ ...clip, block: block as never });
+    const insert = runs.find((r) => r.sql.includes("INSERT"))!;
+    expect(insert.args.at(-1)).toBe(JSON.stringify(block));
+    artifactRows.length = 0;
+    artifactRows.push({ ...clip, block: JSON.stringify(block) });
+    expect((await listArtifacts())[0]!.block).toEqual(block);
   });
 
   // Mutation: leave `archivePath` or `styleVersion` out of `rowToArtifact`, and

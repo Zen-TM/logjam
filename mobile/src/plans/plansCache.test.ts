@@ -1,7 +1,7 @@
 // The plans cache against a real SQLite (node:sqlite), so each assertion is
 // about the rows a plan screen will read, not a statement being issued.
 import { DatabaseSync } from "node:sqlite";
-import { ApiError } from "@logjam/shared";
+import { ApiError, todayDateKey } from "@logjam/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const sqlite = new DatabaseSync(":memory:");
@@ -32,10 +32,26 @@ const adapter = {
 vi.mock("expo-sqlite", () => ({
   openDatabaseAsync: () => Promise.resolve(adapter),
 }));
-vi.mock("react-native", () => ({
-  AppState: { addEventListener: () => ({ remove() {} }) },
+const app = vi.hoisted(() => ({
+  currentState: "active",
+  listeners: new Set<(state: string) => void>(),
 }));
-vi.mock("../offline/networkPolicy", () => ({ canRunNow: async () => true }));
+vi.mock("react-native", () => ({
+  AppState: {
+    get currentState() {
+      return app.currentState;
+    },
+    addEventListener: (_: string, listener: (state: string) => void) => {
+      app.listeners.add(listener);
+      return { remove: () => app.listeners.delete(listener) };
+    },
+  },
+}));
+vi.mock("../map/connectivity", () => ({ subscribeReconnect: () => () => {} }));
+const network = vi.hoisted(() => ({
+  canRunNow: vi.fn(async (_job: string) => true),
+}));
+vi.mock("../offline/networkPolicy", () => network);
 const api = vi.hoisted(() => ({ getPlans: vi.fn(), getPlan: vi.fn() }));
 // A test answers `{ plans, etag? }` for a 200, or null for a 304; the wire
 // shape (`apiFetchIfChanged`'s) is put on here.
@@ -71,9 +87,8 @@ vi.mock("./planFiles", () => files);
 const space = vi.hoisted(() => ({ assertSpaceFor: vi.fn(async () => {}) }));
 vi.mock("../offline/freeSpace", () => space);
 
-const { clearMirror, wipeAllSyncData, wipeMirror } = await import(
-  "../sync/syncDb"
-);
+const { clearMirror, onMirrorChanged, wipeAllSyncData, wipeMirror } =
+  await import("../sync/syncDb");
 const {
   afterPlanWrite,
   downloadPlan,
@@ -88,6 +103,8 @@ const {
   readCachedPlan,
   readCachedPlanStamps,
   readPlansList,
+  readPlansOnPhone,
+  registerPlansPoll,
   stopPlansForWipe,
 } = await import("./plansCache");
 
@@ -131,6 +148,12 @@ beforeEach(async () => {
   await stopPlansForWipe();
   await wipeAllSyncData();
   vi.clearAllMocks();
+  app.currentState = "active";
+  network.canRunNow.mockResolvedValue(true);
+  files.planFiles.mockReturnValue([
+    { id: "f", url: "u", filename: "f.jpg", sizeBytes: 5 },
+  ]);
+  files.missingPlanFiles.mockImplementation(async (_id, all) => all);
 });
 
 describe("the plans poll", () => {
@@ -178,7 +201,7 @@ describe("the plans poll", () => {
     api.getPlans.mockResolvedValueOnce(null);
     await pollPlans();
     expect(api.getPlans).toHaveBeenLastCalledWith('W/"1"');
-    expect([...(await readCachedPlanStamps()).keys()]).toEqual([]);
+    expect((await readCachedPlanStamps()).has("left")).toBe(false);
     expect(await readPlansList()).toMatchObject({
       plans: [{ id: "kept" }],
       etag: 'W/"1"',
@@ -201,6 +224,16 @@ describe("fetching one plan", () => {
     expect((await readCachedPlan("a"))?.plan.updatedAt).toBe(
       "2026-10-03T00:00:00.000Z",
     );
+  });
+
+  // Mutation: return the stored payload as it is. A copy downloaded before
+  // the API sent points crashes the place sheet, offline.
+  it("gives a place in an older copy an empty list of points", async () => {
+    api.getPlan.mockResolvedValue({ ...view("a"), places: [{ id: "p" }] });
+    await fetchPlan("a");
+    expect((await readCachedPlan("a"))?.plan.places).toEqual([
+      { id: "p", points: [] },
+    ]);
   });
 
   // Mutation: drop the 404 branch. A plan deleted or left elsewhere would
@@ -436,9 +469,9 @@ describe("a downloaded plan keeps itself current", () => {
     );
   });
 
-  // Mutation: drop the downloadedAt test. Every plan opened once would pull
-  // its photos onto the phone.
-  it("leaves a plan that was never downloaded alone", async () => {
+  // Mutation: have wantsFiles say yes to every plan. Each one ever opened
+  // would pull its photos onto the phone.
+  it("brings no files for a plan with no dates that was never downloaded", async () => {
     api.getPlan.mockResolvedValue(view("b"));
     await fetchPlan("b");
     api.getPlan.mockClear();
@@ -447,7 +480,7 @@ describe("a downloaded plan keeps itself current", () => {
     });
     await pollPlans();
     await settle();
-    expect(api.getPlan).not.toHaveBeenCalled();
+    expect(api.getPlan).toHaveBeenCalledTimes(1);
     expect(files.downloadPlanFiles).not.toHaveBeenCalled();
   });
 
@@ -622,5 +655,275 @@ describe("one file brought to the phone to open or save", () => {
     landing.land();
     await wipe;
     expect(await opening).toBeNull();
+  });
+});
+
+describe("plans that come to the phone unasked", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const day = (offset: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() + offset);
+    return todayDateKey(date);
+  };
+  const trip = (id: string, startDate: string | null) => {
+    api.getPlan.mockResolvedValue({ ...view(id), startDate });
+    api.getPlans.mockResolvedValue({ plans: [{ ...summary(id), startDate }] });
+  };
+  const poll = async () => {
+    await pollPlans();
+    await settle();
+    await settle();
+  };
+
+  // Mutation: fetch only plans that have a stamp. A plan joined and never
+  // opened has no write-up in the canyon.
+  it("keeps a plan ahead readable, though it was never opened", async () => {
+    trip("a", day(60));
+    await poll();
+    expect(await readCachedPlan("a")).not.toBeNull();
+    expect(files.downloadPlanFiles).not.toHaveBeenCalled();
+  });
+
+  // Mutation: drop the bucket check, or the status check: every old trip's
+  // plan, or one the caller is only invited to, is fetched.
+  it("leaves a past plan and an invite alone", async () => {
+    api.getPlans.mockResolvedValue({
+      plans: [
+        { ...summary("past"), startDate: day(-3) },
+        { ...summary("asked", "invited"), startDate: day(3) },
+      ],
+    });
+    await poll();
+    expect(api.getPlan).not.toHaveBeenCalled();
+  });
+
+  // Mutation: drop tripPlanStartsSoon from wantsFiles.
+  it("downloads the files of a trip starting soon", async () => {
+    trip("a", day(3));
+    await poll();
+    expect(files.downloadPlanFiles).toHaveBeenCalledTimes(1);
+    expect((await readCachedPlan("a"))?.downloadedAt).not.toBeNull();
+  });
+
+  // Mutation: drop canRunNow("planFiles") from autoDownload (a video comes
+  // over mobile data), or lacksFiles from the poll (Wi-Fi later brings
+  // nothing, since the plan itself has not changed).
+  it("waits for Wi-Fi, then fetches what is missing", async () => {
+    network.canRunNow.mockImplementation(async (job) => job === "sync");
+    trip("a", day(3));
+    await poll();
+    expect(await readCachedPlan("a")).not.toBeNull();
+    expect(files.downloadPlanFiles).not.toHaveBeenCalled();
+    expect((await readCachedPlan("a"))?.downloadedAt).toBeNull();
+    network.canRunNow.mockResolvedValue(true);
+    await poll();
+    expect(files.downloadPlanFiles).toHaveBeenCalledTimes(1);
+  });
+
+  // Mutation: drop canRunNow("planFiles"): a file added to a downloaded plan
+  // comes over mobile data.
+  it("holds a downloaded plan's new files to Wi-Fi too", async () => {
+    await downloadedCopy();
+    files.downloadPlanFiles.mockClear();
+    network.canRunNow.mockImplementation(async (job) => job === "sync");
+    await fetchPlan("a");
+    await settle();
+    expect(files.downloadPlanFiles).not.toHaveBeenCalled();
+  });
+
+  // Mutation: fetch in the plan's order, or stop at the first failure: a
+  // broken or oversized video keeps a permit off the phone.
+  it("goes smallest first, and past a file that fails", async () => {
+    files.planFiles.mockReturnValue([
+      { id: "video", url: "u", filename: "v.mp4", sizeBytes: 500 },
+      { id: "bad", url: "u", filename: "b.jpg", sizeBytes: 1 },
+      { id: "permit", url: "u", filename: "p.pdf", sizeBytes: 5 },
+    ]);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    files.downloadPlanFiles.mockRejectedValueOnce(new Error("signal"));
+    trip("a", day(3));
+    await poll();
+    expect(
+      files.downloadPlanFiles.mock.calls.map(
+        (call) => (call as unknown as [string, { id: string }[]])[1][0]?.id,
+      ),
+    ).toEqual(["bad", "permit", "video"]);
+    expect((await readCachedPlan("a"))?.downloadedAt).toBeNull();
+  });
+
+  // Mutation: drop the background check from autoDownload or the abort from
+  // registerPlansPoll (ADR 0013).
+  it("stops when Logjam GPS leaves the screen", async () => {
+    let signal: AbortSignal | undefined;
+    files.downloadPlanFiles.mockImplementationOnce((...args: unknown[]) => {
+      signal = args[4] as AbortSignal;
+      return new Promise((_resolve, reject) =>
+        signal?.addEventListener("abort", () => reject(new Error("stopped"))),
+      );
+    });
+    trip("a", day(3));
+    const off = registerPlansPoll();
+    await vi.waitFor(() => expect(files.downloadPlanFiles).toHaveBeenCalled());
+    expect(signal?.aborted).toBe(false);
+    app.currentState = "background";
+    for (const listener of app.listeners) listener("background");
+    expect(signal?.aborted).toBe(true);
+    await settle();
+    expect((await readCachedPlan("a"))?.downloadedAt).toBeNull();
+    files.downloadPlanFiles.mockClear();
+    await fetchPlan("a");
+    await settle();
+    expect(files.downloadPlanFiles).not.toHaveBeenCalled();
+    off();
+  });
+
+  // Mutation: return instead of break once `alive` says stop. An open plan
+  // page goes on calling the files that did land missing.
+  it("says which files landed when it is cut short", async () => {
+    files.planFiles.mockReturnValue([
+      { id: "one", url: "u", filename: "1.jpg", sizeBytes: 1 },
+      { id: "two", url: "u", filename: "2.mp4", sizeBytes: 2 },
+    ]);
+    const second = held<boolean>();
+    files.downloadPlanFiles
+      .mockResolvedValueOnce(true)
+      .mockReturnValueOnce(second.promise);
+    trip("a", day(3));
+    const off = registerPlansPoll();
+    await vi.waitFor(() =>
+      expect(files.downloadPlanFiles).toHaveBeenCalledTimes(2),
+    );
+    await settle();
+    const told = vi.fn();
+    const unsubscribe = onMirrorChanged(told);
+    for (const listener of app.listeners) listener("background");
+    second.land(false);
+    await settle();
+    unsubscribe();
+    off();
+    expect(told).toHaveBeenCalled();
+  });
+
+  // Mutation: drop the autoRuns wait from runDownload. Two loops write one
+  // partial, and leaving the screen would stop what the user asked for.
+  it("is taken over by a press on Download", async () => {
+    const landing = held<boolean>();
+    files.downloadPlanFiles.mockReturnValueOnce(landing.promise);
+    trip("a", day(3));
+    const off = registerPlansPoll();
+    await vi.waitFor(() => expect(files.downloadPlanFiles).toHaveBeenCalled());
+    const pressed = downloadPlan("a", () => {});
+    await settle();
+    expect(files.downloadPlanFiles).toHaveBeenCalledTimes(1);
+    for (const listener of app.listeners) listener("background");
+    const signal = (files.downloadPlanFiles.mock.calls[0] as unknown[])[4];
+    expect((signal as AbortSignal).aborted).toBe(false);
+    files.missingPlanFiles.mockResolvedValue([]);
+    landing.land(true);
+    expect(await pressed).toBe(true);
+    off();
+  });
+
+  // Mutation: drop the abort from stopPlansForWipe. Sign-out waits for a
+  // whole video nobody asked for.
+  it("is cancelled by the sign-out wipe", async () => {
+    files.downloadPlanFiles.mockImplementationOnce(
+      (...args: unknown[]) =>
+        new Promise((_resolve, reject) =>
+          (args[4] as AbortSignal).addEventListener("abort", () =>
+            reject(new Error("stopped")),
+          ),
+        ),
+    );
+    trip("a", day(3));
+    await poll();
+    expect(files.downloadPlanFiles).toHaveBeenCalledTimes(1);
+    await stopPlansForWipe();
+    expect((await readCachedPlan("a"))?.downloadedAt).toBeNull();
+  });
+
+  // Mutation: read `downloadedAt` alone in readPlansOnPhone. The list says
+  // Downloaded while a file added since waits for Wi-Fi.
+  it("does not call a plan downloaded while a file of it waits", async () => {
+    await downloadedCopy();
+    files.missingPlanFiles.mockResolvedValue([]);
+    expect(await readPlansOnPhone()).toEqual(new Set(["a"]));
+    files.missingPlanFiles.mockImplementation(async (_id, all) => all);
+    expect(await readPlansOnPhone()).toEqual(new Set());
+  });
+
+  // Mutation: drop `began === epoch` beside `due` in bringPlansToPhone. The
+  // departing user's plan is fetched and kept after the wipe.
+  it("fetches nothing once a sign-out wipe came while it asked", async () => {
+    const asked = held<boolean>();
+    network.canRunNow.mockReturnValueOnce(asked.promise);
+    trip("a", day(3));
+    await pollPlans();
+    await stopPlansForWipe();
+    await wipeAllSyncData();
+    asked.land(true);
+    await settle();
+    expect(api.getPlan).not.toHaveBeenCalled();
+    expect(await readCachedPlan("a")).toBeNull();
+  });
+
+  // Mutation: drop the stopAutoRun loop from pollPlans, or its call from the
+  // 404 path or afterPlanWrite. Files of a plan the caller was removed from
+  // keep landing after its folder went.
+  it.each([
+    [
+      "the poll drops the plan",
+      async () => {
+        // The row is dropped only when older than the poll.
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        api.getPlans.mockResolvedValue({ plans: [] });
+        await pollPlans();
+      },
+    ],
+    [
+      "the plan answers 404",
+      async () => {
+        api.getPlan.mockRejectedValue(new ApiError(404, "/plans/a", "GET"));
+        await fetchPlan("a").catch(() => {});
+      },
+    ],
+    [
+      "the caller leaves",
+      async () => {
+        api.getPlans.mockResolvedValue({ plans: [] });
+        await afterPlanWrite("a", true);
+      },
+    ],
+  ])("stops when %s", async (_name, drop) => {
+    files.planFiles.mockReturnValue([
+      { id: "one", url: "u", filename: "1.jpg", sizeBytes: 1 },
+      { id: "two", url: "u", filename: "2.jpg", sizeBytes: 2 },
+    ]);
+    const landing = held<boolean>();
+    files.downloadPlanFiles.mockReturnValueOnce(landing.promise);
+    trip("a", day(3));
+    await poll();
+    expect(files.downloadPlanFiles).toHaveBeenCalledTimes(1);
+    await drop();
+    const signal = (files.downloadPlanFiles.mock.calls[0] as unknown[])[4];
+    expect((signal as AbortSignal).aborted).toBe(true);
+    landing.land(true);
+    await settle();
+    expect(files.downloadPlanFiles).toHaveBeenCalledTimes(1);
+  });
+
+  // Mutation: drop the askedFor check from startAutoRun. A poll or a push
+  // during a pressed Download starts a second writer of the same partial.
+  it("starts nothing beside a pressed Download", async () => {
+    const landing = held<boolean>();
+    files.downloadPlanFiles.mockReturnValueOnce(landing.promise);
+    trip("a", day(3));
+    const pressed = downloadPlan("a", () => {});
+    await vi.waitFor(() => expect(files.downloadPlanFiles).toHaveBeenCalled());
+    await fetchPlan("a");
+    await settle();
+    expect(files.downloadPlanFiles).toHaveBeenCalledTimes(1);
+    landing.land(true);
+    await pressed;
   });
 });

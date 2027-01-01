@@ -4,11 +4,13 @@
 // written into app-private storage as it arrives, then registered. The
 // resolver picks it up from the registry with no map code changes. A
 // sharpened area's archives are cut the same way, from the bucket through
-// the presigned URL the account's list gave (`area`, sharpenedClips.ts).
+// the presigned URL the account's list gave (`area`, sharpenedClips.ts), and
+// a public LiDAR block's from the CDN.
 //
 // PRIVACY: nothing here talks to Logjam's API, so the area never reaches it
 // (docs/decisions/0036-the-phone-cuts-its-own-offline-clips.md). A request
-// names the archive and a byte range, never a tile. Nothing here logs (a
+// names the archive and a byte range, never a tile; a public LiDAR block's
+// archive path does name the ~8 km square it covers. Nothing here logs (a
 // presigned URL is a bearer credential), and a failure reports a code, never
 // a status's text, a URL or an offset. Guard:
 // regionDownloads.test.ts ("cuts the clip from the CDN, asking for nothing
@@ -73,6 +75,8 @@ export type RegionClipSpec = {
   archiveId?: string;
   /** Set when the clip is of a sharpened area's archive (sharpenedClips.ts). */
   area?: AreaClip;
+  /** Set when the clip is of the public LiDAR survey outlines: their CDN path. */
+  surveysPath?: string;
   label: string;
   /** Set on an update of a saved area: its finish toast says so. */
   update?: true;
@@ -121,11 +125,14 @@ function clipArchiveFor(spec: RegionClipSpec): {
   }
   if (spec.archiveId) {
     const clip = saveClipArchive(spec.archiveId);
-    if (!clip) throw new Error("Unknown map archive");
-    return cdn({ archivePath: clip.archive.archivePath, ...clip.zooms });
+    // Heights with no archive are never a clip (`saveClipArchive`).
+    const archivePath = clip?.archive.archivePath;
+    if (!clip || !archivePath) throw new Error("Unknown map archive");
+    return cdn({ archivePath, ...clip.zooms });
   }
-  if (!spec.vectorPath) throw new Error("Unknown map archive");
-  return cdn({ archivePath: spec.vectorPath });
+  const path = spec.surveysPath ?? spec.vectorPath;
+  if (!path) throw new Error("Unknown map archive");
+  return cdn({ archivePath: path });
 }
 
 /** The CDN answered, and not with the bytes asked for. */
@@ -322,7 +329,8 @@ export async function runRegionClip(
   // A region archive that is not on the CDN (not built yet) is not this run's
   // failure: the area keeps its worldwide heights and its basemap, and the job
   // leaves the queue as if it had never been planned.
-  const optional = spec.archiveId != null;
+  // Nor are the survey outlines: without them the Detail row is left out.
+  const optional = spec.archiveId != null || spec.surveysPath != null;
   let handle: FileHandle | null = null;
   const settle = async (stop: {
     stop: RegionRunOutcome;
@@ -341,7 +349,9 @@ export async function runRegionClip(
       // A sharpened area's URL has expired (403), or the area was deleted
       // (404): its own line (sourceUnavailableLine). A host refusing ranges
       // (200, 416) is the same fault as for any archive.
-      return spec.area && [403, 404].includes(stop.error.status)
+      return spec.area &&
+        !spec.area.block &&
+        [403, 404].includes(stop.error.status)
         ? {
             status: "failed",
             code: "source-unavailable",
@@ -473,8 +483,9 @@ export async function runRegionClip(
       // an area's clips under the area's source id (`lidar-<id>`).
       logicalKey: spec.area
         ? `${SHARPENED_SOURCE_PREFIX}${spec.area.id}`
-        : (spec.archiveId ?? "protomaps"),
+        : (spec.surveysPath ?? spec.archiveId ?? "protomaps"),
       archivePath: spec.vectorPath ?? null,
+      block: spec.area?.block ?? null,
       format: "pmtiles",
       sourceType: clipSourceType(spec),
       // Registry stores the scheme-less absolute path; the resolver prefixes

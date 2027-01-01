@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { SharpenedOverlay } from "@logjam/shared";
 
 import { tileRectBounds } from "../map/terrainRoutes";
-import { areaClipBytes, areaClipSpecs, areaRangeIn } from "./sharpenedClips";
+import {
+  areaClipBytes,
+  areaClipSpecs,
+  areaRangeIn,
+  blockClipSpecs,
+} from "./sharpenedClips";
 
 // A made-up area of 4 × 4 z15 tiles.
 const area = (contoursUrl: string | null = "https://b.example/c?sig=c") =>
@@ -184,5 +189,73 @@ describe("saveGate", () => {
         if (gate.canSave && !gate.noConnection)
           expect(["none", "ready"]).toContain(areas);
       }
+  });
+});
+
+describe("listsForSave", () => {
+  // Mutation: report a failure while the other list still loads, or name one
+  // list where both failed, and a save drops the other without a word.
+  it("waits for both lists, then names what is missing", async () => {
+    const { listsForSave } = await import("./sharpenedClips");
+    expect(listsForSave("failed", "loading").state).toBe("loading");
+    expect(listsForSave("loading", "failed").state).toBe("loading");
+    expect(listsForSave("none", "ready").state).toBe("ready");
+    expect(listsForSave("ready", "ready").state).toBe("ready");
+    expect(listsForSave("failed", "ready")).toEqual({
+      state: "failed",
+      missing: "areas",
+    });
+    expect(listsForSave("none", "failed")).toEqual({
+      state: "failed",
+      missing: "heights",
+    });
+    expect(listsForSave("failed", "failed")).toEqual({
+      state: "failed",
+      missing: "both",
+    });
+  });
+});
+
+describe("blockClipSpecs", () => {
+  // A made-up public block of 8 × 8 z15 tiles.
+  const block = {
+    id: "b-13-25-0a0a0a0a",
+    zmax: 16 as const,
+    tiles15: [104, 200, 111, 207] as const,
+    coverage: [0, 0, 0, 0] as const,
+    contours: false,
+    credit: "Made-up credit",
+    createdAt: "2026-10-01T00:00:00Z",
+    captured: "201804",
+    tier: 1 as const,
+    surveysPath: "master/lidar/v1/surveys-0a.pmtiles",
+    paths: { heights: "a/h.pmtiles", slope: "a/s.pmtiles", contours: null },
+  };
+
+  // Mutation: drop the outlines, keep the built URLs on the block, or cut
+  // blocks a box misses.
+  it("cuts each block reached from the CDN, and the survey outlines", () => {
+    const specs = blockClipSpecs(
+      { ...run, bbox: bboxOf([105, 201, 105, 201]) },
+      [block],
+      () => "x",
+      "https://cdn.test",
+    );
+    expect(specs.map((s) => [s.basemapId, s.area?.url, s.surveysPath])).toEqual(
+      [
+        [`lidar-${block.id}`, "https://cdn.test/a/h.pmtiles", undefined],
+        [`lidar-${block.id}`, "https://cdn.test/a/s.pmtiles", undefined],
+        [block.surveysPath, undefined, block.surveysPath],
+      ],
+    );
+    expect(specs[0]!.area?.block).toEqual(block);
+    expect(
+      blockClipSpecs(
+        { ...run, bbox: bboxOf([10, 10, 11, 11]) },
+        [block],
+        () => "x",
+        "https://cdn.test",
+      ),
+    ).toEqual([]);
   });
 });

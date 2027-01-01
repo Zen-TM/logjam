@@ -39,7 +39,6 @@ import {
   NAV_MAP,
   NAV_MORE,
   navLabel,
-  isThemeSchemeId,
   language,
   needsReconsent,
   SETTINGS,
@@ -65,12 +64,13 @@ import {
 import { onMirrorChanged } from "./sync/syncDb";
 import { registerShellTriggers } from "./shellTriggers";
 import { registerSyncTriggers } from "./sync/syncEngine";
-import { makeThemed, setThemeSchemeId, useTheme, useThemeMode } from "./theme";
+import { makeThemed, useTheme, useThemeMode } from "./theme";
 import { MapScreen } from "./map/MapScreen";
 import { RegionDownloadScreen } from "./map/RegionDownloadScreen";
 import type { BasemapId } from "./map/sourceResolver";
 import { registerTopoAutoDownload } from "./offline/topoAutoDownload";
 import { registerSavedGaugeHistoryRefresh } from "./gauges/savedPlaceHistories";
+import { registerAreaNames } from "./offline/areaNames";
 import { registerPlaceRegistryRefresh } from "./offline/placeRegistry";
 import { canRunNow } from "./offline/networkPolicy";
 import { BackgroundToast } from "./BackgroundToast";
@@ -178,7 +178,7 @@ type MapStackParams = {
         // from the mirror it already has.
         editRoute?: { routeId: string; nonce: number };
         // `drawRouteFor` = "Draw one on the map": arm the pen. From a place
-        // page it carries that place's id and saves into its route slot;
+        // page it carries that place's id and saves onto it;
         // from Saved's add sheet the id is null and the route stands alone.
         drawRouteFor?: {
           placeId: string | null;
@@ -274,7 +274,6 @@ function PickPointRoute({
           ? { latitude: params.latitude, longitude: params.longitude }
           : null
       }
-      subject="place"
       hidePlaceId={params?.placeId ?? null}
       onCancel={() => navigation.goBack()}
       onConfirm={(point) => {
@@ -396,8 +395,13 @@ const Tabs = createBottomTabNavigator();
  * is what `MapView`'s `focus` param takes. Built at navigation time and never
  * stored: a region of interest stays off the server (mobile/AGENTS.md, Privacy and battery).
  */
-function placeFocus(place: { latitude: number; longitude: number }) {
+function placeFocus(place: {
+  id?: string;
+  latitude: number;
+  longitude: number;
+}) {
   return {
+    placeId: place.id,
     bbox: [
       place.longitude - PLACE_FOCUS_DEGREES,
       place.latitude - PLACE_FOCUS_DEGREES,
@@ -1162,21 +1166,13 @@ export function AppShell({
         sync: registerSyncTriggers,
         topoAutoDownload: registerTopoAutoDownload,
         placeRegistryRefresh: registerPlaceRegistryRefresh,
+        areaNames: registerAreaNames,
         plansPoll: registerPlansPoll,
         inboxRefresh: registerInboxRefresh,
         gaugeHistoryRefresh: registerSavedGaugeHistoryRefresh,
       }),
     [accountState],
   );
-
-  // Take the account's theme choice, so a scheme picked in the browser (or on
-  // another phone) is the one Logjam GPS is painted in. Keyed on the ACCOUNT's
-  // value only: a scheme just picked on this phone must not be undone by the
-  // copy this query fetched before the pick.
-  useEffect(() => {
-    const accountScheme = userQuery.data?.uiPreferences?.themeSchemeId;
-    if (isThemeSchemeId(accountScheme)) setThemeSchemeId(accountScheme);
-  }, [userQuery.data?.uiPreferences?.themeSchemeId]);
 
   // The account's slope bands, kept on the phone so the map has them offline.
   // The same account is where an edit made in the layers sheet is sent.

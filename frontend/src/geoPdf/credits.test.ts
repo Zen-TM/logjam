@@ -140,6 +140,7 @@ describe("the credit block's upper bound", () => {
             AREAS,
             HEIGHTS,
             WORLD_CREDIT,
+            true,
           ),
           ["vegetation"],
         ),
@@ -154,6 +155,7 @@ describe("the credit block's upper bound", () => {
             areas,
             HEIGHTS,
             WORLD_CREDIT,
+            true,
           );
           const real = attributionLines(
             ctx,

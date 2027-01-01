@@ -11,6 +11,7 @@ import {
 } from "@logjam/shared";
 import { ToastProvider } from "../feedback/ToastProvider";
 import LayersPopover, { type LayersStart } from "./LayersPopover";
+import type { OverlaySwitches } from "./overlaySwitches";
 
 vi.stubGlobal(
   "ResizeObserver",
@@ -51,17 +52,16 @@ function popover(
         open={open}
         onClose={onClose}
         anchorRef={createRef<HTMLElement>()}
-        showPlaces
-        setShowPlaces={noop}
-        showWays
-        setShowWays={noop}
+        switches={{} as OverlaySwitches}
+        placeTypes={[]}
+        places={[]}
+        sharedPlaces={[]}
+        allWays={[]}
         showGauges={shown.showGauges ?? false}
         gaugesHere={shown.gaugesHere ?? false}
         setShowGauges={noop}
         showMgaGrid={false}
         setShowMgaGrid={noop}
-        placeCount={0}
-        wayCount={0}
         completedTopoJobs={[]}
         baseLayers={[]}
         activeLayerId="protomaps"

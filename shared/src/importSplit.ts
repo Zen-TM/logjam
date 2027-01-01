@@ -12,6 +12,12 @@ import { setFieldValues } from "./fieldValues.js";
 import { SOURCES_FIELD_KEY } from "./placeTypes.js";
 import { invalidFieldValueKeys } from "./placeValidation.js";
 import { MEDIA_DISPLAY_NAME_MAX } from "./media.js";
+import {
+  MAX_PLACE_POINTS,
+  PLACE_POINT_NAME_MAX,
+  PLACE_POINT_NOTE_MAX,
+  type PlacePoint,
+} from "./placePoints.js";
 import type {
   ImportedFeature,
   ImportedPointDetails,
@@ -58,7 +64,7 @@ export function importContents(parsed: VectorImportResult): ImportContents {
 // ── The choices ──────────────────────────────────────────────────────────────
 
 export type WaysChoice = "one" | "perTrack" | "none";
-export type WaypointsChoice = "places" | "onWay" | "none";
+export type WaypointsChoice = "places" | "onWay" | "onPlace" | "none";
 export type ImportChoice = { ways: WaysChoice; waypoints: WaypointsChoice };
 
 /** What the preview offers. A list of one or none is a section the preview leaves out: there is nothing to choose. */
@@ -67,7 +73,14 @@ export type ImportOptions = {
   waypoints: WaypointsChoice[];
 };
 
-export function importOptions(contents: ImportContents): ImportOptions {
+/**
+ * `onPlace`: the preview can put the points on a place the user picks. Off, as
+ * a preview that can't would offer a choice that saves nothing.
+ */
+export function importOptions(
+  contents: ImportContents,
+  { onPlace = false }: { onPlace?: boolean } = {},
+): ImportOptions {
   const hasWays = contents.tracks.length > 0;
   const hasWaypoints = contents.waypoints.length > 0;
   const ways: WaysChoice[] = [];
@@ -77,11 +90,15 @@ export function importOptions(contents: ImportContents): ImportOptions {
     // Dropping the lines only makes sense when something else is left.
     if (hasWaypoints) ways.push("none");
   }
+  const fitsOnPlace = onPlace && contents.waypoints.length <= MAX_PLACE_POINTS;
   const waypoints: WaypointsChoice[] = !hasWaypoints
     ? []
-    : hasWays
-      ? ["places", "onWay", "none"]
-      : ["places"];
+    : [
+        "places",
+        ...(hasWays ? (["onWay"] as const) : []),
+        ...(fitsOnPlace ? (["onPlace"] as const) : []),
+        ...(hasWays ? (["none"] as const) : []),
+      ];
   return { ways, waypoints };
 }
 
@@ -165,10 +182,17 @@ export type PlannedPlace = {
   longitude: number;
 } & ImportedPointDetails;
 
-export type ImportPlan = { ways: PlannedWay[]; places: PlannedPlace[] };
+/** A point to put on a place; the saver gives it its id. */
+export type PlannedPoint = Omit<PlacePoint, "id">;
+
+export type ImportPlan = {
+  ways: PlannedWay[];
+  places: PlannedPlace[];
+  points: PlannedPoint[];
+};
 
 /**
- * The Ways and Places to save. `baseName` is what the file goes by as one Way
+ * The Ways, Places and points on a place to save. `baseName` is what the file goes by as one Way
  * (`importDisplayName`); a track with no name of its own is numbered from it.
  */
 export function planImport(
@@ -208,7 +232,21 @@ export function planImport(
           longitude: position[0],
           ...details,
         }));
-  return { ways, places };
+  const points: PlannedPoint[] =
+    choice.waypoints !== "onPlace"
+      ? []
+      : contents.waypoints.map(({ name, position, details }) => {
+          const note = details?.notes?.trim().slice(0, PLACE_POINT_NOTE_MAX);
+          return {
+            name:
+              name?.trim().slice(0, PLACE_POINT_NAME_MAX) ||
+              t`Point ${++untitled}`,
+            latitude: position[1],
+            longitude: position[0],
+            ...(note && { note }),
+          };
+        });
+  return { ways, places, points };
 }
 
 /**

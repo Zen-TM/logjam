@@ -118,6 +118,7 @@ function dialog({
   pendingScale?: number | null;
   mapCenter?: { lat: number; lng: number; zoom: number } | null;
   completedTopoJobs?: CompletedTopoJob[];
+  lidarBlocks?: Parameters<typeof GeoPdfDialog>[0]["lidarBlocks"];
   topoJobsLoaded?: boolean;
   onClose?: () => void;
   areaSeed?: TBbox | null;
@@ -1550,6 +1551,20 @@ describe("GeoPdfDialog, rendering in this tab", () => {
     expect(input.areas.map((a) => (a as { id: string }).id)).toEqual([
       "mine-area",
       "theirs-area",
+    ]);
+  });
+
+  // Mutation: pass the render the jobs' areas alone, without `lidarBlocks`.
+  it("reads the public LiDAR blocks beside the user's areas", async () => {
+    make({
+      open: true,
+      completedTopoJobs: [jobOf("mine", "owner", "2026-01-01")],
+      lidarBlocks: [{ id: "b-1-2-0a1b2c3d", tier: 1 } as never],
+    });
+    await vi.waitFor(() => expect(rendered()).toHaveLength(1));
+    expect(rendered()[0]!.areas.map((a) => (a as { id: string }).id)).toEqual([
+      "mine-area",
+      "b-1-2-0a1b2c3d",
     ]);
   });
 

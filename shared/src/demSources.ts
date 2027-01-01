@@ -24,6 +24,13 @@ import {
 import type { SamplePosition } from "./elevation.js";
 import type { LicenceId } from "./licences.js";
 import { lonWithin, wrapLon } from "./placeGeo.js";
+import { TERRARIUM } from "./terrarium.js";
+import {
+  groundAround,
+  RECORDED_CLIMB_METHOD,
+  walkedSegments,
+  type GroundRange,
+} from "./recordedClimb.js";
 import {
   layerIn,
   regionHolds,
@@ -33,6 +40,8 @@ import {
   worldFillCredit,
   type Region,
 } from "./regions.js";
+
+export { TERRARIUM };
 
 export type DemSource = {
   /** Recorded on a saved `dem-region` file and on every result read from it. */
@@ -76,24 +85,6 @@ export type DemSource = {
   /** The same credit for MapLibre, which renders HTML in `attribution`. */
   creditHtml: string;
 };
-
-/**
- * AWS Open Data terrain tiles: ~30 m SRTM over Australia. A z13 tile is
- * ~4.9 km across at this latitude, so its 256 px grid lands near 19 m/px: a
- * little finer than the data, and deeper zooms only interpolate.
- */
-export const TERRARIUM = {
-  id: "terrarium",
-  sampleZoom: 13,
-  coverage: null,
-  archivePath: null,
-  urlTemplate:
-    "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
-  licence: "terrain-tiles",
-  credit: "Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
-  creditHtml:
-    'Terrain data: <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).',
-} as const satisfies DemSource;
 
 /**
  * The source that answers anywhere the finer ones do not: the world entry's
@@ -173,8 +164,9 @@ export function isClimbSource(value: unknown): value is string {
 }
 
 /**
- * Whether a climb read from `candidate` should replace one stored from
- * `stored`. Nothing stored means GPS. An id this build does not know was
+ * Whether `candidate` is a finer source than the one a climb was stored from.
+ * Whether to replace that climb is `isBetterClimb`'s call. Nothing stored means
+ * GPS. An id this build does not know was
  * written by a newer one from a source it cannot read, so it is never
  * replaced.
  */
@@ -206,7 +198,7 @@ export function demTileUrl(
 
 /**
  * The credit lines for the sources a result was read from, each once. A
- * sharpened area's carries the heights credit of the region it was filled
+ * sharpened area's, and a public LiDAR block's, carries the heights credit of the region it was filled
  * from too (`regionOfArea`): where its survey has no ground, its archive holds
  * that region's heights. A region's heights, and an area filled from them,
  * carry the world's heights credit too where the world declares heights: past
@@ -227,14 +219,17 @@ export function demCredits(
   const lines = sources
     .filter((source) => sourceIds.includes(source.id))
     .flatMap((source) => {
-      const { areaId, coverage } = source;
+      const { id, coverage } = source;
+      // An area or a block: filled from the region's heights where its
+      // survey has no ground.
+      const filled = id.startsWith(SHARPENED_SOURCE_PREFIX);
       const region =
-        areaId && coverage
+        filled && coverage
           ? regionOfArea(coverage, regions)
           : (regions.find((r) => r.dem.includes(source)) ?? null);
       return [
         source.credit,
-        areaId && coverage
+        filled && coverage
           ? (layerIn(region, "heights")?.credit ?? null)
           : null,
         worldFillCredit(region, world)?.credit ?? null,
@@ -242,6 +237,34 @@ export function demCredits(
     })
     .filter((line): line is string => line !== null);
   return [...new Set(lines)];
+}
+
+/** Every public block has its heights from this zoom down to its `zmax`. */
+const BLOCK_MIN_ZOOM = 15;
+
+const isBlock = (source: DemSource) =>
+  source.archivePath != null && source.id.startsWith(SHARPENED_SOURCE_PREFIX);
+
+/**
+ * A long line reads the public blocks at z15 (4 m pixels). At their deepest
+ * zoom a tile is 250 m across, so nearly every sample decodes, and on a phone
+ * downloads, a tile of its own. `maxTiles` is how many the reader will take at
+ * that depth.
+ */
+export function blocksAtLineDetail(
+  sources: readonly DemSource[],
+  positions: readonly SamplePosition[],
+  maxTiles: number,
+): readonly DemSource[] {
+  const deepest = Math.max(
+    0,
+    ...sources.filter(isBlock).map((source) => source.sampleZoom),
+  );
+  const tiles = new Set(resolveDemSamples(positions, deepest).map(demTileKey));
+  if (tiles.size <= maxTiles) return sources;
+  return sources.map((source) =>
+    isBlock(source) ? { ...source, sampleZoom: BLOCK_MIN_ZOOM } : source,
+  );
 }
 
 export type DemTileAddress = { tileX: number; tileY: number };
@@ -332,7 +355,8 @@ export type DemSamples = {
    * `heights` with the offset between two sources taken out at each seam and
    * the jump taken out at each pause gap, so climb and descent are summed
    * from this and count neither. Equal to `heights` when one source answered
-   * throughout a line in one piece.
+   * throughout a line in one piece. For a recorded line it is the height
+   * walked at instead (`walkedHeights`), which differs beside any steep ground.
    */
   levelled: (number | null)[];
   /**
@@ -341,6 +365,8 @@ export type DemSamples = {
    * (`fillDemFromGps` in trackStats.ts). Absent means `levelled`.
    */
   climbSeries?: number[];
+  /** `RECORDED_CLIMB_METHOD`, on a line read as recorded. */
+  climbMethod?: number;
 };
 
 /**
@@ -384,48 +410,77 @@ export function demSourceCovers(
  *
  * Nor is the step between two samples on different segments of the line (a
  * pause gap): that ground was not walked, whatever any source says of it, so
- * it is never read as a seam. `demSources.test.ts` holds each case.
+ * it is never read as a seam. Nor is the edge between two public blocks, which
+ * are one build of the same surveys. `demSources.test.ts` holds each case.
+ *
+ * `recorded` is for a line a phone recorded, never one drawn on the map: its
+ * climb is summed over the ground around each position (`walkedSegments`). That
+ * ground is read from the source that answered the position itself.
  */
 export async function sampleDem(
   positions: readonly SamplePosition[],
   readTiles: DemTileReader,
   sources: readonly DemSource[] = DEM_SOURCES,
+  { recorded = false }: { recorded?: boolean } = {},
 ): Promise<DemSamples> {
+  const ranges: (GroundRange | null)[] = positions.map(() => null);
   const heights: (number | null)[] = positions.map(() => null);
   const ranks: number[] = positions.map(() => -1);
 
   /** The heights `sources[rank]` has for these positions, by position index. */
-  async function read(rank: number, indices: readonly number[]) {
+  async function read(
+    rank: number,
+    indices: readonly number[],
+    { around = false } = {},
+  ) {
     const source = sources[rank]!;
     const inside = indices.filter((i) =>
       demSourceCovers(source, positions[i]!),
     );
     const found = new Map<number, number>();
     if (inside.length === 0) return found;
-    const addresses = resolveDemSamples(
-      inside.map((i) => positions[i]!),
-      source.sampleZoom,
-    );
+    // Each position, followed by the ground around it where that is wanted.
+    const spots = inside.map((i) => [
+      positions[i]!,
+      ...(around ? groundAround(positions[i]!) : []),
+    ]);
+    const addresses = resolveDemSamples(spots.flat(), source.sampleZoom);
     const wanted = new Map<string, DemSampleAddress>();
-    for (const address of addresses) wanted.set(demTileKey(address), address);
+    // The positions' own tiles first: a reader that caps how many it fetches
+    // must not spend the cap on ground beside the line.
+    const perSpot = spots[0]!.length;
+    const own = addresses.filter((_, k) => k % perSpot === 0);
+    for (const address of [...own, ...addresses])
+      wanted.set(demTileKey(address), address);
     const tiles = await readTiles(source, [...wanted.values()]);
+    const heightAt = (address: DemSampleAddress) =>
+      demSampleHeight(tiles.get(demTileKey(address)), address);
     inside.forEach((i, k) => {
-      const address = addresses[k]!;
-      const height = demSampleHeight(tiles.get(demTileKey(address)), address);
-      if (height != null) found.set(i, height);
+      const [height, ...near] = addresses
+        .slice(k * perSpot, (k + 1) * perSpot)
+        .map(heightAt);
+      if (height == null) return;
+      found.set(i, height);
+      if (!around) return;
+      const ground = [height, ...near.filter((value) => value != null)];
+      ranges[i] = { lowM: Math.min(...ground), highM: Math.max(...ground) };
     });
     return found;
   }
 
   let open = positions.map((_, i) => i);
   for (let rank = 0; rank < sources.length && open.length > 0; rank++) {
-    const found = await read(rank, open);
+    const found = await read(rank, open, { around: recorded });
     for (const [i, height] of found) {
       heights[i] = height;
       ranks[i] = rank;
     }
     open = open.filter((i) => !found.has(i));
   }
+
+  const oneSurface = (a: number, b: number) =>
+    sources[a]!.id === sources[b]!.id ||
+    (isBlock(sources[a]!) && isBlock(sources[b]!));
 
   const levelled = heights.slice();
   let previous = -1;
@@ -435,7 +490,7 @@ export async function sampleDem(
     if (height == null) continue;
     const gap =
       previous >= 0 && positions[i]!.segment !== positions[previous]!.segment;
-    if (previous >= 0 && (gap || ranks[i] !== ranks[previous])) {
+    if (previous >= 0 && (gap || !oneSurface(ranks[i]!, ranks[previous]!))) {
       let step = 0;
       const coarser = Math.max(ranks[i]!, ranks[previous]!);
       for (let rank = coarser; !gap && rank < sources.length; rank++) {
@@ -448,12 +503,24 @@ export async function sampleDem(
       offset = levelled[previous]! + step - height;
     }
     levelled[i] = height + offset;
+    const range = ranges[i];
+    if (range)
+      ranges[i] = { lowM: range.lowM + offset, highM: range.highM + offset };
     previous = i;
   }
 
   return {
     heights,
     sourceIds: ranks.map((rank) => sources[rank]?.id ?? null),
-    levelled,
+    ...(recorded
+      ? {
+          levelled: walkedSegments(
+            levelled,
+            ranges,
+            positions.map((position) => position.segment),
+          ),
+          climbMethod: RECORDED_CLIMB_METHOD,
+        }
+      : { levelled }),
   };
 }

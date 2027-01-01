@@ -1,6 +1,9 @@
 // Elevation for the measure and route-draw tools, read from the DEM.
 //
-// THREE SOURCES, IN THIS ORDER, AND THE ORDER IS A PRIVACY DECISION.
+// THREE SOURCES, IN THIS ORDER, AND THE ORDER IS A PRIVACY DECISION. Where the
+// network has finer heights than the phone holds (a LiDAR block not saved), it
+// is asked even so, and the saved answer stands after a short wait
+// (`finestFirst`).
 //
 // 1. The tiles saved on this phone (`offline/demLookup.ts`) — no request, no
 //    signal, nothing observable by anyone.
@@ -42,7 +45,7 @@ import {
 
 import { apiFetch } from "../api/apiFetch";
 import { useAccountState } from "../auth/AccountStateContext";
-import { sampleElevations } from "../offline/demLookup";
+import { finestFirst, sampleElevations } from "../offline/demLookup";
 import { planElevationSources } from "./elevationSources";
 
 /** Settle time after the last point change before asking for a profile. */
@@ -58,7 +61,7 @@ export type ElevationState = {
  *
  * "Covers" is decided by the heights themselves rather than by bbox arithmetic:
  * a line can start inside a saved area and run out of it. A COMPLETE local
- * answer wins outright and costs no request; a PARTIAL one is held as the
+ * answer with nothing finer online wins outright and costs no request; a PARTIAL one is held as the
  * fallback while the network is still asked, because a caller that needs a
  * whole surface (`TrackStatsBody` falls back to GPS heights the moment one
  * sample is missing) would otherwise throw away a partial answer AND never
@@ -71,6 +74,8 @@ export type ElevationState = {
  *
  * `maxSamples` is the ceiling a track asks for (`ELEVATION_TRACK_MAX_SAMPLES`).
  * An API older than the field ignores it and answers at the default.
+ * `recorded` says the line is one a phone recorded, whose climb is summed
+ * differently (`RECORDED_CLIMB_METHOD`).
  */
 async function profileFromDem(
   segments: readonly (readonly [number, number][])[],
@@ -78,9 +83,11 @@ async function profileFromDem(
   {
     gpsFixes,
     maxSamples,
+    recorded = false,
   }: {
     gpsFixes?: readonly (readonly GpsFix[])[] | null;
     maxSamples?: number;
+    recorded?: boolean;
   } = {},
 ): Promise<ElevationProfile | null> {
   const positions = densifyLineSegments(segments, maxSamples);
@@ -90,32 +97,45 @@ async function profileFromDem(
   ): ElevationProfile =>
     buildTrackElevationProfile(segments, gpsFixes, at, dem);
 
-  const saved = await sampleElevations(positions);
-  if (saved.heights.every((value) => value != null)) {
-    return buildElevationProfile(positions, saved);
-  }
+  const saved = await sampleElevations(positions, { recorded });
+  const complete = saved.heights.every((value) => value != null);
   const partial = saved.heights.some((value) => value != null)
     ? buildElevationProfile(positions, saved)
     : null;
 
-  if (sources.api) {
-    try {
-      return await apiFetch<ElevationProfile>("/elevation/profile", {
-        method: "POST",
-        body: { segments, ...(maxSamples ? { maxSamples } : {}) },
-      });
-    } catch {
-      // A deployed API older than Logjam GPS has no such route, and a flaky link
-      // is a flaky link. Either way the tiles below can still answer, so this
-      // is a fall-through rather than a failure. Not logged: the error could
-      // carry the line.
+  const network = async (): Promise<ElevationProfile | null> => {
+    if (sources.api) {
+      try {
+        return await apiFetch<ElevationProfile>("/elevation/profile", {
+          method: "POST",
+          body: {
+            segments,
+            ...(maxSamples ? { maxSamples } : {}),
+            recorded,
+          },
+        });
+      } catch {
+        // A deployed API older than Logjam GPS has no such route, and a flaky
+        // link is a flaky link. Either way the tiles below can still answer,
+        // so this is a fall-through rather than a failure. Not logged: the
+        // error could carry the line.
+      }
     }
-  }
 
-  if (!sources.tiles) return partial;
-  const fetched = await sampleElevations(positions, { allowNetwork: true });
-  if (fetched.heights.every((value) => value == null)) return partial;
-  return buildElevationProfile(positions, fetched);
+    if (!sources.tiles) return partial;
+    const fetched = await sampleElevations(positions, {
+      allowNetwork: true,
+      recorded,
+    });
+    if (fetched.heights.every((value) => value == null)) return partial;
+    return buildElevationProfile(positions, fetched);
+  };
+
+  return finestFirst(
+    positions,
+    complete && partial ? { value: partial, sourceIds: saved.sourceIds } : null,
+    network,
+  );
 }
 
 export function useElevationProfile(
@@ -123,11 +143,14 @@ export function useElevationProfile(
   {
     gpsFixes = null,
     maxSamples,
+    recorded = false,
   }: {
     /** A recorded track's GPS heights along `segments`, to fill gaps. */
     gpsFixes?: readonly (readonly GpsFix[])[] | null;
     /** A track's higher sample ceiling; a drawn line leaves it out. */
     maxSamples?: number;
+    /** The line is a recording, not one drawn on the map. */
+    recorded?: boolean;
   } = {},
 ): ElevationState {
   const [profile, setProfile] = useState<ElevationProfile | null>(null);
@@ -175,7 +198,7 @@ export function useElevationProfile(
           const built = await profileFromDem(
             segments,
             planElevationSources({ isGuest }),
-            { gpsFixes: latestGpsFixes.current, maxSamples },
+            { gpsFixes: latestGpsFixes.current, maxSamples, recorded },
           );
           if (latestKey.current === geometryKey) setProfile(built);
         } catch {
@@ -191,7 +214,7 @@ export function useElevationProfile(
     }, ELEVATION_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [geometryKey, isGuest, maxSamples]);
+  }, [geometryKey, isGuest, maxSamples, recorded]);
 
   return { profile, loading };
 }

@@ -42,6 +42,7 @@ import { forgetRegions } from "../regionsPreference";
 import { forgetUnits } from "../unitsPreference";
 import { stopPendingNotificationDeletesForWipe } from "../notifications/pendingNotificationDeletes";
 import { stopPlansForWipe } from "../plans/plansCache";
+import { setFocusedPlace } from "../places/focusedPlace";
 import {
   resumeMediaDownloadsAfterWipe,
   stopMediaDownloadsForWipe,
@@ -56,6 +57,7 @@ import { CACHE_ROOT, WIPED_DIRS } from "./localStores";
 import { clearOfflineDemCache } from "./demLookup";
 import { resumeNswStoreAfterWipe, stopNswStoreForWipe } from "./nswStore";
 import { cancelAllRegionDownloads } from "./regionDownloadQueue";
+import { resumeAreaNamesAfterWipe, stopAreaNamesForWipe } from "./areaNames";
 import { forgetSharpenedAreas } from "./sharpenedAreaStore";
 import { getOfflineDb, notifyRegistryChanged } from "./registryDb";
 import {
@@ -128,6 +130,8 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     // lapse below has finished (nothing fetched, nothing installed), or a copy
     // of the departing account's region landing after the lapse would outlive it.
     stoppedInTime(stopPlaceRegistryForWipe()),
+    // Writes beside the saved clips, and holds their names in memory.
+    stoppedInTime(stopAreaNamesForWipe()),
   ]);
   if (stopped.some((ok) => !ok)) failed.push(t`an active download`);
 
@@ -147,6 +151,8 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     // a minute to stop eight screens re-fetching it; a minute is long enough for
     // the next account to read the departing one's name off a settings screen.
     invalidateCurrentUser();
+    // The departing user's last picked place.
+    setFocusedPlace(null);
 
     // A slope-band edit not yet sent belongs to the account that made it.
     forgetSlopeBandsEdit();
@@ -266,6 +272,7 @@ export async function wipeAllLocalData(): Promise<WipeResult> {
     resumeMediaDownloadsAfterWipe();
     resumePlaceRegistryAfterWipe();
     resumeNswStoreAfterWipe();
+    resumeAreaNamesAfterWipe();
   }
 }
 

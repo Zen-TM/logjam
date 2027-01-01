@@ -22,7 +22,6 @@ import type {
   TTripLog,
   TUser,
   TRoute,
-  PlaceTrack,
   TPlaceType,
 } from "../../placeUtils";
 import type {
@@ -148,7 +147,6 @@ function SidebarPanel({
   placeVerbRequest,
   setPlaceVerbRequest,
   allRoutes,
-  placeTracks,
   standaloneFiles,
   standaloneFilesError,
   onRetryStandaloneFiles,
@@ -158,6 +156,9 @@ function SidebarPanel({
   onRoutesChanged,
   onOpenRouteById,
   onDrawRouteForPlace,
+  onFocusPoint,
+  pointFocus,
+  onPointFocused,
   wayDetail,
   morePanel,
   plansPanel,
@@ -267,7 +268,6 @@ function SidebarPanel({
   setPlaceVerbRequest: (request: { id: WebPlaceVerbId } | null) => void;
   // Ways
   allRoutes: TRoute[];
-  placeTracks: PlaceTrack[];
   standaloneFiles: StandaloneFile[];
   standaloneFilesError: string | null;
   onRetryStandaloneFiles: () => void;
@@ -280,6 +280,9 @@ function SidebarPanel({
   /** Open a route's page by id (an Inbox row); false when it is gone. */
   onOpenRouteById: (routeId: string) => Promise<boolean>;
   onDrawRouteForPlace: (placeId: string) => void;
+  onFocusPoint: (latitude: number, longitude: number) => void;
+  pointFocus: { placeId: string; pointId: string } | null;
+  onPointFocused: () => void;
   /**
    * The open way's page and the route tool, built by App because App owns the
    * draft and the selection. Passed as nodes rather than as the fourteen props
@@ -595,6 +598,9 @@ function SidebarPanel({
               onOpenRoute={onOpenRoute}
               onRoutesChanged={onRoutesChanged}
               onDrawRoute={onDrawRouteForPlace}
+              onFocusPoint={onFocusPoint}
+              pointFocus={pointFocus}
+              onPointFocused={onPointFocused}
             />
           )}
           {!accountFailed && activePanel === "trip-detail" && (
@@ -630,7 +636,6 @@ function SidebarPanel({
               waysLoaded={waysLoaded}
               currentUserId={currentUserId}
               friends={friends}
-              placeTracks={placeTracks}
               standaloneFiles={standaloneFiles}
               standaloneFilesError={standaloneFilesError}
               onRetryStandaloneFiles={onRetryStandaloneFiles}

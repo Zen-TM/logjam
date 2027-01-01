@@ -12,6 +12,7 @@
 import type { DemSource } from "./demSources.js";
 import { t } from "./i18n.js";
 import type { LicenceId } from "./licences.js";
+import { TERRARIUM_TERRAIN, WORLD_CONTOURS } from "./terrarium.js";
 import type {
   ContourSpec,
   CoverageArchive,
@@ -86,8 +87,9 @@ function placeholderTileBytes(minzoom: number, maxzoom: number): TileBytes {
  * `licence`: the real publisher's, because the archives are cut from published
  * elevation models (`licences.test.ts`, "tags each simulated archive by where
  * its ground comes from"). The credit text is a placeholder until they are built.
- * With `margin` the heights and slope are declared filled with the world's
- * heights past the region's own data (`TerrainArchive.margin`).
+ * With `margin` the heights and contours are declared filled past the region's
+ * own data (`TerrainArchive.margin`); the slope is not, because the world
+ * declares none.
  */
 function simTerrain(
   id: string,
@@ -107,6 +109,7 @@ function simTerrain(
   const heights = {
     id: `${id}-heights`,
     name: t`${name} (simulated)`,
+    detail: t`${name} (simulated)`,
     sampleZoom: topZoom,
     urlTemplate: null,
     archivePath: `master/dem/${id}-heights.pmtiles`,
@@ -115,6 +118,7 @@ function simTerrain(
     ...credit(t`Elevation`),
   } as const satisfies DemSource & {
     name: string;
+    detail: string;
     tileBytes: TileBytes;
     margin?: true;
   };
@@ -126,7 +130,6 @@ function simTerrain(
       minzoom: 8,
       maxzoom: topZoom,
       tileBytes: placeholderTileBytes(8, topZoom),
-      ...(margin && { margin: true as const }),
       ...credit(t`Slope`),
     },
     hillshade: {
@@ -143,6 +146,7 @@ function simTerrain(
       minzoom: 11,
       maxzoom: 14,
       tileBytes: placeholderTileBytes(11, 14),
+      ...(margin && { margin: true as const }),
       ...credit(t`Contours`),
     },
   };
@@ -347,22 +351,11 @@ export const SIM_UTAH: Region = {
   canyons: null,
 };
 
-// The everywhere tier: whole-world coverage, where a tile the build did not
-// make is absent. Its heights stop at z13, as the planet file does.
-const WORLD_TERRAIN = simTerrain(
-  "simworld",
-  t`the world`,
-  [-180, -85.06, 180, 85.06],
-  13,
-  "copernicus-dem",
-  METRIC_CONTOURS,
-);
-
 export const SIM_WORLD: Region = {
   id: "world",
   name: t`The world`,
   fullName: t`The world`,
-  heightsSource: t`the Copernicus model`,
+  heightsSource: t`public terrain data`,
   view: { center: [0, 0], zoom: 2 },
   timeZone: "UTC",
   borders: [],
@@ -373,11 +366,17 @@ export const SIM_WORLD: Region = {
     maxzoom: 15,
     licence: "odbl",
   },
-  dem: [WORLD_TERRAIN.heights!],
-  // The everywhere tier draws heights and hillshade only.
+  // The everywhere tier draws heights and hillshade, straight from the public
+  // Terrarium tiles, and contours from an archive.
+  dem: [TERRARIUM_TERRAIN.heights],
   terrain: {
-    heights: WORLD_TERRAIN.heights,
-    hillshade: WORLD_TERRAIN.hillshade,
+    ...TERRARIUM_TERRAIN,
+    // As prod's will be, under the simulated world's own name.
+    contours: {
+      ...WORLD_CONTOURS,
+      id: "simworld-contours",
+      archivePath: "master/contours/simworld-10m.pmtiles",
+    },
   },
   placeSearch: null,
   placeSearchLicence: null,
@@ -386,8 +385,7 @@ export const SIM_WORLD: Region = {
   grid: "utm",
   canyonGrades: "french",
   units: "metric",
-  // The everywhere tier draws no contours; the spec is what a lookup with no
-  // region falls back to.
+  // The world's lines, and what a lookup with no region falls back to.
   contourSpec: METRIC_CONTOURS,
   sharpen: { mode: "off", reason: "no-lidar" },
   canyons: null,

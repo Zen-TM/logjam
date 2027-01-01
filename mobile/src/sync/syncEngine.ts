@@ -17,6 +17,7 @@ import { fetchCurrentUser } from "../api/queries";
 import { canRunNow } from "../offline/networkPolicy";
 import { runDeltaPull, SyncApplyError } from "./deltaPull";
 import { flushOutbox } from "./flush";
+import { combineGuestPlaces, noteGuestPlaces } from "./guestMerge";
 import { syncRouteFiles, syncThumbnailCache } from "./mediaCache";
 import { sendRejectedFixes } from "../tracks/rejectedFixes";
 import { sweepTrackBackups } from "../tracks/trackBackup";
@@ -116,6 +117,9 @@ async function resolveCurrentUserId(): Promise<string> {
       );
       await clearMirror();
     }
+    // The first cycle after a sign-in. Before the id, so a crash between the
+    // two leaves the note to be written again.
+    else await noteGuestPlaces();
     await setSyncStateValue("userId", current);
   }
   return current;
@@ -128,6 +132,12 @@ let followUpRequested = false;
 
 async function runCycleOnce(): Promise<void> {
   const userId = await resolveCurrentUserId();
+  try {
+    await combineGuestPlaces(userId);
+  } catch (err) {
+    if (isNoResponse(err)) await noteUnanswered();
+    throw err;
+  }
   // Cycle order (DESIGN.md): push then pull, so the pull's rebase sees post-flush
   // server state and just-created rows come back confirmed.
   //

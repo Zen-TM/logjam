@@ -32,7 +32,8 @@ found three problems:
 - **A sharpened area is a DEM source.** `sharpenedDemSource` in
   `shared/src/sharpen.ts` declares it with id `lidar-<job id>`, its zmax as
   the sample zoom, and its `coverage`. It ranks above every public source
-  ([0028](0028-a-height-comes-from-the-finest-dem-source-that-has-it.md)).
+  ([0028](0028-a-height-comes-from-the-finest-dem-source-that-has-it.md))
+  but a newer LiDAR block (updated 2026-12-31).
   Among areas, the finer one wins, then the newer, then the lower id
   (`compareSharpenedAreas`). `demSourcesFor` gives the sampler that order,
   and the tile router uses the same one. They share the precedence, not the
@@ -56,7 +57,8 @@ found three problems:
   routes heights and slope from z15 to the first area whose z15 range holds
   the tile, down to that area's zmax. Past it, or past the region's own
   archive's deepest zoom (z15 for New South Wales's) outside every area, the
-  tile is absent and the renderer draws its parent (updated 2026-11-15).
+  tile is absent and the renderer draws its parent (updated 2026-11-15; Logjam
+  Web's 3D terrain fills a tile's holes, updated 2026-12-31).
   Contours route
   at z14, the statewide archive's deepest zoom, and are never absent. To make
   that hold, an area's archives hold every tile of the range: the footprint's
@@ -150,6 +152,27 @@ found three problems:
   box, as before. Guards: `topo/tests/test_area_export.py` (`ExportZoom`,
   `TileArchive`, `NswExportUnchanged`, `RegionExportFiles`). Everything else
   above stands.
+- **Update 2026-12-31: a newer public LiDAR block ranks above an area.** Public
+  blocks ([0028](0028-a-height-comes-from-the-finest-dem-source-that-has-it.md))
+  cover the published 1 and 2 m surveys, and are routed and sampled as areas are.
+  An area stays above them unless its own capture month is known and every block
+  it meets is known to have been captured later; then it ranks under them, even
+  where it is the finer, because an account's area comes from the same published
+  surveys and the newer one shows the ground as it is (`withLidarBlocks` in
+  `shared/src/lidarBlocks.ts`). It is decided for the whole area: a rule for each
+  pair could rank three archives in a circle. Who may read an area is unchanged,
+  and a block is public. Guard: `shared/src/lidarBlocks.test.ts`
+  ("withLidarBlocks"). Everything else above stands.
+- **Update 2026-12-31: an area export reads the public LiDAR blocks too.** So
+  where blocks lie, a region whose archives end at z15 is no longer read at 5 m
+  for every box, as the 2026-11-16 update above has it: the same cell cap
+  (`export_zoom`) picks 1 m or 2 m for a smaller box, and an MBTiles reads
+  blocks, and ends, at z17 where it picks 1 m, not at z16. The API ranks blocks among
+  the areas with `withLidarBlocks` when the export is asked for, and stores them
+  as one `lidar` marker in `sourceJobIds`, so the row names no tile; the worker
+  reads the block index itself, and makes the file at 5 m without one. Guard:
+  `topo/tests/test_area_export.py` (`LidarBlocksInAnExport`). Everything else
+  above stands.
 
 Guards:
 - `shared/src/sharpen.test.ts`: the precedence, the routing at each edge of
@@ -166,6 +189,15 @@ Guards:
   - `TestBlockGrids`: the survey first, then the 5 m fill;
   - `TestCredit`.
 - `topo/tests/e2e/check.py`: the job's result carries the survey's credit.
+- **Update 2026-12-31: Logjam Web's 3D terrain fills the holes in an area's
+  tile.** While the world declares no heights, a z15 tile with a missing height
+  is filled from the public tiles, and a deeper one is absent, so its filled
+  parent is drawn
+  ([0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md),
+  Update 2026-12-31). A tile with no hole, every 2D layer and Logjam GPS still
+  read one archive. Guard: `frontend/src/components/map/terrainBlend.test.ts`
+  ("fills a hole in the area's tile, and leaves a deeper one to its parent").
+  Everything else above stands.
 
 ## Consequences
 

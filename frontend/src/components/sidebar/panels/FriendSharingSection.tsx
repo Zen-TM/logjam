@@ -72,6 +72,7 @@ import {
   IconTile,
   Row,
   SelectionBar,
+  SelectionHint,
   TileCheckbox,
   type ChipOption,
   type Glyph,
@@ -387,9 +388,7 @@ function FriendSharingSection({
     ),
     note: () => (
       <p className={classes.noteRow}>
-        {selecting
-          ? t`Shift-click to select a range · Ctrl+A selects all`
-          : friendSharesNote(direction, friend.username)}
+        {friendSharesNote(direction, friend.username)}
       </p>
     ),
     list: () => (
@@ -501,6 +500,7 @@ function FriendSharingSection({
       {contractSectionKeys(FRIEND_SHARES, "web").map((key) => (
         <Fragment key={key}>{page[key]()}</Fragment>
       ))}
+      {selecting && <SelectionHint />}
 
       {/* Impact-aware confirmations, from the one place that words them. */}
       <ConfirmDialog

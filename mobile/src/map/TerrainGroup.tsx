@@ -28,6 +28,7 @@ import {
   type Region,
   type TerrainLayerKey,
   type TerrainSwitchKey,
+  WORLD,
 } from "@logjam/shared";
 
 import {
@@ -38,7 +39,9 @@ import {
   coverageMinZoom,
 } from "./coverageLayers";
 import { fireLayerIds, fireLayerPaints, fireMinZoom } from "./fireLayers";
-import { ResolvedSource, sourceIdFor } from "./ResolvedSource";
+import { MAX_LAYER_ZOOM, ResolvedSource, sourceIdFor } from "./ResolvedSource";
+import { savedTerrainCtx } from "../offline/coveredByOfflineMaps";
+import { useTerrainFromSave } from "../offline/useSavedInView";
 import { useSlopeBands } from "./slopeBandsPreference";
 import {
   resolveMapSource,
@@ -46,7 +49,7 @@ import {
   type ResolveContext,
   type Viewport,
 } from "./sourceResolver";
-import { hillshadeShading } from "./terrainRoutes";
+import { hillshadeFadeFrom, hillshadeShading } from "./terrainRoutes";
 import { writeTileJsons } from "./tileJsonFile";
 import { TopoVectorOverlay, topoVectorLayerIds } from "./TopoVectorOverlay";
 
@@ -61,13 +64,6 @@ type ColorReliefColor = NonNullable<
   NonNullable<ColorReliefLayerSpecification["paint"]>["color-relief-color"]
 >;
 
-/**
- * MapLibre's deepest zoom, the `maxzoom` of a Terrain layer that draws at
- * every zoom. Set rather than left out, so a layer whose limit is lifted
- * (routing falling back to statewide) gets this one and not a stale value.
- */
-const MAX_LAYER_ZOOM = 24;
-
 export type TerrainGroup = ReturnType<typeof useTerrainGroup>;
 
 export function useTerrainGroup({
@@ -78,6 +74,7 @@ export function useTerrainGroup({
   ctx,
   areasEpoch,
   coverageCarrier,
+  savedFirst,
 }: {
   terrainLayers: Record<TerrainSwitchKey, boolean>;
   /** The basemap drawn: the contours and hillshade draw only where it takes them. */
@@ -87,11 +84,44 @@ export function useTerrainGroup({
   ctx: ResolveContext;
   areasEpoch: number;
   coverageCarrier: CarrierId | null;
+  /** Online too, draw the contours, hillshade and slope from a save that holds
+   *  the view. Off for a preview of what a save would fetch. */
+  savedFirst: boolean;
 }) {
   const connectivity = ctx.connectivity;
   const landArchive = layerIn(terrainRegion, "land");
   const fireArchive = layerIn(terrainRegion, "fire");
-  const hillshadeMinZoom = layerIn(terrainRegion, "hillshade")?.minzoom ?? 0;
+  const coverageArchive = layerIn(terrainRegion, "coverage");
+  // Online, each of these three is drawn from a saved clip that holds the view,
+  // else from the CDN (`savedTerrainOver`).
+  // Followed offline too, so a flap at a save's edge does not swap the source.
+  const contoursClip = useTerrainFromSave(
+    "contours",
+    terrainRegion,
+    ctx,
+    viewportBbox,
+    savedFirst,
+  );
+  const slopeClip = useTerrainFromSave(
+    "slope",
+    terrainRegion,
+    ctx,
+    viewportBbox,
+    savedFirst,
+  );
+  const hillshadeClip = useTerrainFromSave(
+    "hillshade",
+    terrainRegion,
+    ctx,
+    viewportBbox,
+    savedFirst,
+  );
+  // The world is drawn round a region only online, and not under a save.
+  const hillshadeMinZoom = hillshadeFadeFrom(
+    terrainRegion,
+    ctx.world ?? WORLD,
+    connectivity === "online" && hillshadeClip === null,
+  );
   // Lit from the map, not the default viewport: MapLibre Native uploads a
   // viewport light once (hillshade_layer_tweaker.cpp), so the shading would
   // depend on the bearing the layer mounted at. One paint for every source.
@@ -101,19 +131,60 @@ export function useTerrainGroup({
     "hillshade-illumination-anchor": "map",
     "hillshade-exaggeration": hillshadeShading(hillshadeMinZoom),
   } as const;
-  const coverageArchive = layerIn(terrainRegion, "coverage");
   const contoursResolved = useMemo(
     () =>
       drawsNswContours(basemapId, terrainLayers.contours)
         ? writeTileJsons(
             resolveMapSource(
               { kind: "terrain", layer: "contours", region: terrainRegion },
-              ctx,
+              savedTerrainCtx(ctx, "contours", contoursClip),
             ).filter((r) => r.status === "ok"),
             areasEpoch,
           )
         : [],
-    [basemapId, terrainLayers.contours, terrainRegion, ctx, areasEpoch],
+    [
+      basemapId,
+      terrainLayers.contours,
+      terrainRegion,
+      ctx,
+      contoursClip,
+      areasEpoch,
+    ],
+  );
+  // The world's lines round the region's, a list of their own for their own
+  // spec; drawn from their own saved clip where one holds the view.
+  const linesBeside = terrainRegion?.id === WORLD.id ? null : terrainRegion;
+  const worldClip = useTerrainFromSave(
+    "contours",
+    linesBeside && WORLD,
+    ctx,
+    viewportBbox,
+    savedFirst,
+  );
+  const worldContoursResolved = useMemo(
+    () =>
+      linesBeside && drawsNswContours(basemapId, terrainLayers.contours)
+        ? writeTileJsons(
+            resolveMapSource(
+              {
+                kind: "terrain",
+                layer: "contours",
+                region: WORLD,
+                beside: linesBeside,
+              },
+              savedTerrainCtx(ctx, "contours", worldClip),
+            ).filter((r) => r.status === "ok"),
+            areasEpoch,
+          )
+        : [],
+    [
+      basemapId,
+      terrainLayers.contours,
+      linesBeside,
+      ctx,
+      worldClip,
+      areasEpoch,
+    ],
   );
   const landResolved = useMemo(
     () =>
@@ -207,12 +278,19 @@ export function useTerrainGroup({
                 region: terrainRegion,
                 viewport: terrainViewport,
               },
-              ctx,
+              savedTerrainCtx(ctx, "slope", slopeClip),
             ).filter((r) => r.status === "ok"),
             areasEpoch,
           )
         : [],
-    [terrainLayers.slope, terrainRegion, terrainViewport, ctx, areasEpoch],
+    [
+      terrainLayers.slope,
+      terrainRegion,
+      terrainViewport,
+      ctx,
+      slopeClip,
+      areasEpoch,
+    ],
   );
   const hillshadeResolved = useMemo(
     () =>
@@ -225,7 +303,7 @@ export function useTerrainGroup({
                 region: terrainRegion,
                 viewport: terrainViewport,
               },
-              ctx,
+              savedTerrainCtx(ctx, "hillshade", hillshadeClip),
             ).filter((r) => r.status === "ok"),
             areasEpoch,
           )
@@ -236,6 +314,7 @@ export function useTerrainGroup({
       terrainRegion,
       terrainViewport,
       ctx,
+      hillshadeClip,
       areasEpoch,
     ],
   );
@@ -245,6 +324,7 @@ export function useTerrainGroup({
 
   return {
     contoursResolved,
+    worldContoursResolved,
     slopeResolved,
     landResolved,
     fireResolved,
@@ -262,16 +342,25 @@ export function useTerrainGroup({
   };
 }
 
+/** The contour sources, each with the spec its lines read by: the world's, then the region's over them. */
+const contourSources = (group: TerrainGroup) => [
+  ...group.worldContoursResolved.map((r) => ({
+    r,
+    spec: WORLD.contourSpec,
+  })),
+  ...group.contoursResolved.map((r) => ({ r, spec: group.contourSpec })),
+];
+
 /** Every layer id the group draws, by Terrain key, for `terrainBeforeIds`. */
 export function terrainGroupLayerIds(
   group: TerrainGroup,
 ): Omit<Record<TerrainLayerKey, string[]>, "weather"> {
   return {
-    contours: group.contoursResolved.flatMap((r) =>
+    contours: contourSources(group).flatMap(({ r, spec }) =>
       topoVectorLayerIds(
         `terrain-contours-${r.key}`,
         group.contoursStyle,
-        group.contourSpec,
+        spec,
       ),
     ),
     slope: group.slopeResolved.map((r) => `terrain-slope-${r.key}`),
@@ -416,14 +505,14 @@ export function TerrainGroupLayers({
 
       {/* The statewide contours: a topo area's contour layers, on the
           statewide archive (or the clips saved from it). */}
-      {group.contoursResolved.map((r) => (
+      {contourSources(group).map(({ r, spec }) => (
         <ResolvedSource key={r.key} resolved={r}>
           <TopoVectorOverlay
             idPrefix={`terrain-contours-${r.key}`}
             sourceID={sourceIdFor(r.key)}
             beforeIds={beforeIds}
             vectorStyle={group.contoursStyle}
-            spec={group.contourSpec}
+            spec={spec}
             minzoom={r.layerMinZoom ?? 0}
             maxzoom={r.layerMaxZoom ?? MAX_LAYER_ZOOM}
           />

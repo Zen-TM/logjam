@@ -14,13 +14,14 @@ import type {
   SyncDeltaTombstone,
   SyncEntityType,
   SyncDeltaTripRow,
-  SyncDeltaPlaceLinkRow,
   SyncDeltaRouteRow,
   MediaMetadata,
 } from "@logjam/shared";
 import {
   isKnownSyncEntityType,
   readMediaMetadata,
+  SYSTEM_FIELD_DEFS,
+  SYSTEM_PLACE_TYPE_IDS,
   SYSTEM_PLACE_TYPES,
   withLivePlaceNames,
   isSystemPlaceTypeId,
@@ -59,6 +60,7 @@ const PLACE_KNOWN = [
   "notes",
   "gaugeId",
   "elevation",
+  "points",
   "fieldValues",
   "fieldDefsSnapshot",
   "foreignFields",
@@ -87,15 +89,6 @@ const TRIP_KNOWN = [
   "notes",
   "customFields",
   "places",
-  "createdAt",
-  "updatedAt",
-] as const;
-
-const PLACE_LINK_KNOWN = [
-  "id",
-  "ownerId",
-  "aPlaceId",
-  "bPlaceId",
   "createdAt",
   "updatedAt",
 ] as const;
@@ -164,10 +157,10 @@ export async function upsertPlace(
   await db.runAsync(
     `INSERT OR REPLACE INTO places
        (id, sync_role, name, latitude, longitude, alt_names_json,
-        place_type_id, notes, gauge_id, elevation, field_values_json,
+        place_type_id, notes, gauge_id, elevation, points_json, field_values_json,
         field_defs_snapshot_json, foreign_fields_json, forked_from_id,
         created_at, updated_at, extra_json, dirty_fields_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     row.id,
     row.syncRole,
     row.name,
@@ -178,6 +171,7 @@ export async function upsertPlace(
     row.notes,
     row.gaugeId ?? null,
     row.elevation ?? null,
+    JSON.stringify(row.points ?? []),
     JSON.stringify(row.fieldValues ?? {}),
     // Present only on a place of a type this account does not own — a shared
     // place of the sender's own type. Otherwise the viewer holds the
@@ -282,30 +276,6 @@ export async function rebasePendingPlaceLinks(
       name === "placeIds" ? "places" : name,
     ),
   };
-}
-
-export async function upsertPlaceLink(
-  db: SQLiteDatabase,
-  row: SyncDeltaPlaceLinkRow,
-  dirtyFieldNames: string[],
-): Promise<void> {
-  // No sharedCount carry-forward here (unlike routes): a link is owner-private,
-  // so there is no fan-out to report and no field the write-path response could
-  // omit.
-  await db.runAsync(
-    `INSERT OR REPLACE INTO place_links
-       (id, owner_id, a_place_id, b_place_id, created_at, updated_at,
-        extra_json, dirty_fields_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    row.id,
-    row.ownerId,
-    row.aPlaceId,
-    row.bPlaceId,
-    row.createdAt,
-    row.updatedAt,
-    splitExtras(row, PLACE_LINK_KNOWN),
-    dirtyFieldNames.length ? JSON.stringify(dirtyFieldNames) : null,
-  );
 }
 
 export async function upsertRoute(
@@ -501,14 +471,13 @@ export async function upsertFriendship(
   );
 }
 
-// ── place link cascade ──────────────────────────────────────────────────────
+// ── trip place cascade ──────────────────────────────────────────────────────
 
 /**
  * Take a dead place out of the mirror's JSON link columns.
  *
- * Only trips carry one: place↔place links are stored in `place_links` (deleted
- * by the cascade above), while a trip still carries its places with their
- * names because the derived title is built offline.
+ * Only trips carry one: a trip holds its places with their names because the
+ * derived title is built offline.
  *
  * Both the server tombstone and the local delete route through here so the two
  * cannot differ.
@@ -589,14 +558,6 @@ export async function cascadePlaceDelete(
   );
   await db.runAsync("DELETE FROM places WHERE id = ?", placeId);
   await db.runAsync("DELETE FROM place_shares WHERE place_id = ?", placeId);
-  // The links touching it go with it — server-side they cascade, and their
-  // tombstones arrive too, but the local cascade must not depend on delivery
-  // order. The place at the OTHER end survives: a link is not a container.
-  await db.runAsync(
-    "DELETE FROM place_links WHERE a_place_id = ? OR b_place_id = ?",
-    placeId,
-    placeId,
-  );
   // Route place links are SetNull server-side; mirror matches.
   await db.runAsync(
     "UPDATE routes SET place_id = NULL WHERE place_id = ?",
@@ -653,11 +614,6 @@ export async function applyTombstone(
       break;
     case "friendship":
       await db.runAsync("DELETE FROM friendships WHERE id = ?", tombstone.id);
-      break;
-    case "placeLink":
-      // Just the link. Both places survive — deleting one because it lost a
-      // link would be the "a link is a container" mistake this model rejects.
-      await db.runAsync("DELETE FROM place_links WHERE id = ?", tombstone.id);
       break;
     case "route":
       // Also the signal for "unlinked from a place you can see" — the route
@@ -730,6 +686,7 @@ type PlaceRow = {
   notes: string | null;
   gauge_id: string | null;
   elevation: number | null;
+  points_json: string | null;
   field_values_json: string | null;
   field_defs_snapshot_json: string | null;
   foreign_fields_json: string | null;
@@ -809,6 +766,7 @@ function rowToPlace(row: PlaceRow): MirrorPlace {
     notes: row.notes,
     gaugeId: row.gauge_id,
     elevation: row.elevation,
+    points: parseJson(row.points_json, []),
     fieldValues: parseJson(row.field_values_json, {}),
     fieldDefsSnapshot: row.field_defs_snapshot_json
       ? parseJson(row.field_defs_snapshot_json, [])
@@ -856,7 +814,10 @@ type CustomFieldDefRow = Omit<
 };
 
 /** Every definition on this device, both entities. The ORDER BY matches the
- *  server's so a locally-created row sits where the pull will put it. */
+ *  server's so a locally-created row sits where the pull will put it. With no
+ *  built-in mirrored (a guest, or before the first pull) the compiled-in ones
+ *  answer, as in `listMirrorPlaceTypes`: without them a guest's canyon has no
+ *  grades and an import drops them. Guard: placeTypeCreate.test.ts. */
 export async function listMirrorCustomFieldDefs(): Promise<
   MirrorCustomFieldDef[]
 > {
@@ -866,7 +827,7 @@ export async function listMirrorCustomFieldDefs(): Promise<
             applies_to_all_types, place_type_ids_json, trip_types_json
        FROM custom_field_defs ORDER BY position ASC, key ASC`,
   );
-  return rows.map(
+  const defs = rows.map(
     ({
       place_type_ids_json,
       trip_types_json,
@@ -881,6 +842,25 @@ export async function listMirrorCustomFieldDefs(): Promise<
       appliesToAllTypes: applies_to_all_types === 1,
     }),
   );
+  if (defs.some(({ id }) => SYSTEM_FIELD_DEFS.some((def) => def.id === id)))
+    return defs;
+  const builtIn = SYSTEM_FIELD_DEFS.map(
+    (def, position): MirrorCustomFieldDef => ({
+      id: def.id,
+      ownerId: null,
+      entity: "place",
+      key: def.key,
+      label: def.label,
+      type: def.type,
+      min: def.min,
+      max: def.max,
+      position,
+      placeTypeIds: def.placeTypes.map((key) => SYSTEM_PLACE_TYPE_IDS[key]),
+      tripTypes: [],
+      appliesToAllTypes: false,
+    }),
+  );
+  return [...builtIn, ...defs];
 }
 
 /**
@@ -1250,13 +1230,11 @@ export async function getMediaById(id: string): Promise<MirrorMedia | null> {
 }
 
 /**
- * Every route file attached to a place or to a trip, for the map's
- * "Place routes" and "Trip routes" layers.
+ * Every route file attached to a trip, for the map's "Trip routes" layer.
  *
- * Read from the MIRROR rather than `GET /places/tracks` (which is what the web
- * map uses): the rows and, for anything the user has looked at, the files are
- * already on the device, so the layer draws in a place with no signal. It also
- * means the feature adds no new server call and no new coordinate traffic.
+ * Read from the mirror: the rows and, for anything the user has looked at, the
+ * files are already on the device, so the layer draws with no signal and adds
+ * no server call or coordinate traffic.
  */
 export async function listLinkedTrackMedia(
   linkedType: "place" | "tripLog",
@@ -1274,59 +1252,6 @@ export async function listLinkedTrackMedia(
     ...trackMimeTypes,
   );
   return rows.map(rowToMirrorMedia);
-}
-
-type PlaceLinkRow = {
-  id: string;
-  owner_id: string | null;
-  a_place_id: string;
-  b_place_id: string;
-  created_at: string | null;
-  updated_at: string | null;
-};
-
-/** One link, as stored. Symmetric: `aPlaceId` is simply the lower id, and a
- *  screen renders it from whichever end the user is standing on. */
-export type MirrorPlaceLink = {
-  id: string;
-  ownerId: string | null;
-  aPlaceId: string;
-  bPlaceId: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
-function rowToPlaceLink(row: PlaceLinkRow): MirrorPlaceLink {
-  return {
-    id: row.id,
-    ownerId: row.owner_id,
-    aPlaceId: row.a_place_id,
-    bPlaceId: row.b_place_id,
-    createdAt: row.created_at ?? "",
-    updatedAt: row.updated_at ?? "",
-  };
-}
-
-export async function listMirrorPlaceLinks(): Promise<MirrorPlaceLink[]> {
-  const db = await getSyncDb();
-  const rows = await db.getAllAsync<PlaceLinkRow>(
-    "SELECT * FROM place_links ORDER BY created_at DESC",
-  );
-  return rows.map(rowToPlaceLink);
-}
-
-/** The other end of every link touching `placeId` — what the detail screen's
- *  "Linked places" section reads. */
-export async function linkedPlaceIdsFor(placeId: string): Promise<string[]> {
-  const db = await getSyncDb();
-  const rows = await db.getAllAsync<{ a_place_id: string; b_place_id: string }>(
-    "SELECT a_place_id, b_place_id FROM place_links WHERE a_place_id = ? OR b_place_id = ?",
-    placeId,
-    placeId,
-  );
-  return rows.map((row) =>
-    row.a_place_id === placeId ? row.b_place_id : row.a_place_id,
-  );
 }
 
 type RouteRow = {

@@ -7,6 +7,7 @@ import {
   dragIsTap,
   pressIsOnAnchor,
   pressIsOnFix,
+  snapToFix,
 } from "./anchorHit";
 import { degreesPerDp } from "./scaleBarUtils";
 
@@ -142,12 +143,29 @@ describe("pressIsOnFix", () => {
 
   // Mutation: test the latest raw fix instead of the arrow as drawn, or drop
   // the `suppressed` / `drawn !== null` checks: a press beside the arrow opens
-  // "Your position", a drawn tool or a double tap's second tap is hijacked, or
-  // a press with no arrow on the map reads as being on one.
+  // "Your position", a drawn tool's press is hijacked, or a press with no
+  // arrow on the map reads as being on one.
   it("is true on the drawn arrow only, with no tool armed", () => {
     expect(pressIsOnFix(drawn, near, DEGREES_PER_PIXEL, false)).toBe(true);
     expect(pressIsOnFix(drawn, far, DEGREES_PER_PIXEL, false)).toBe(false);
     expect(pressIsOnFix(drawn, near, DEGREES_PER_PIXEL, true)).toBe(false);
     expect(pressIsOnFix(null, near, DEGREES_PER_PIXEL, false)).toBe(false);
+  });
+});
+
+describe("snapToFix", () => {
+  const drawn: [number, number] = [150.4033, -33.5603];
+  const near: [number, number] = [150.4033 + TOLERANCE * 0.9, -33.5603];
+  const past: [number, number] = [150.4033 + TOLERANCE * 1.1, -33.5603];
+
+  // Mutation: return `press` for a near one, or drop `degreesPerDp` for a
+  // fixed distance: a point picked beside the marker misses it, or the reach
+  // stops following the zoom.
+  it("takes the marker within reach at this zoom, else the press", () => {
+    expect(snapToFix(drawn, near, DEGREES_PER_PIXEL)).toEqual(drawn);
+    expect(snapToFix(drawn, past, DEGREES_PER_PIXEL)).toEqual(past);
+    expect(snapToFix(drawn, past, DEGREES_PER_PIXEL * 2)).toEqual(drawn);
+    expect(snapToFix(drawn, near, DEGREES_PER_PIXEL / 2)).toEqual(near);
+    expect(snapToFix(null, near, DEGREES_PER_PIXEL)).toEqual(near);
   });
 });

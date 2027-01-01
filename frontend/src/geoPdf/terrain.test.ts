@@ -4,7 +4,12 @@ import {
   NSW_REGION,
   RASTER_TEMPLATE_DEFAULTS,
   SIM_NZ,
+  SIM_UTAH,
+  SIM_WORLD,
+  claimMeets,
+  contourClaim,
   type SharpenedArea,
+  type TerrainLayerKey,
   type TileCoord,
   tileY2lat,
   DEM_NO_DATA_BELOW,
@@ -16,6 +21,7 @@ import {
 } from "@logjam/shared";
 import {
   areasOnPage,
+  contourPlans,
   contourTilesBySource,
   decodeTerrarium,
   hillshadePixels,
@@ -428,6 +434,20 @@ describe("terrainCreditLines", () => {
 
   // Mutations: word an area's line from every layer the page drew; build the
   // region's heights line from `drawn` alone, leaving an area's layers out of it.
+  // Mutation: word one line per area rather than per credit.
+  it("gives areas that share a credit, as LiDAR blocks do, one line", () => {
+    expect(
+      terrainCreditLines(
+        new Set(),
+        new Map<SharpenedArea, ReadonlySet<TerrainLayerKey>>([
+          [area(16), new Set(["slope"] as const)],
+          [area(17, "another"), new Set(["hillshade"] as const)],
+        ]),
+        null,
+      ),
+    ).toEqual([`Slope and hillshade: ${SURVEY}`]);
+  });
+
   it("credits each area's survey for the layers it supplied, beside the region's own heights", () => {
     const drawn = new Set(["contours", "slope"] as const);
     expect(terrainCreditLines(drawn, new Map(), HEIGHTS_CREDIT)).toEqual([
@@ -474,6 +494,10 @@ describe("terrainCreditLines", () => {
         HEIGHTS_CREDIT,
         WORLD_CREDIT,
       );
+    // A region whose slope is not filled holds none of the world's in it.
+    expect(heights(["slope"])).toEqual([
+      HEIGHTS_CREDIT.replace(/^Elevation/, "Slope"),
+    ]);
     expect(heights(["hillshade", "contours"])).toEqual([
       HEIGHTS_CREDIT.replace(/^Elevation/, "Contours and hillshade"),
       "Hillshade: made-up world heights.",
@@ -489,6 +513,7 @@ describe("terrainCreditLines", () => {
         new Map([[area(16), new Set(["slope"] as const)]]),
         HEIGHTS_CREDIT,
         WORLD_CREDIT,
+        true,
       ),
     ).toContain("Slope: made-up world heights.");
     // No world credit (prod's): the lines are what they were.
@@ -881,5 +906,111 @@ describe("demBlockRows", () => {
     expect(
       demBlockRows(0, 100, { scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 3 }, 2),
     ).toEqual({ r0: 0, r1: 1 });
+  });
+});
+
+describe("contourPlans", () => {
+  const sheet = sheetTerrain(
+    { west: -113.1, south: 37.2, east: -112.8, north: 37.4 },
+    [SIM_UTAH],
+    SIM_WORLD,
+  );
+  const page = {
+    extent: { west: -113.1, south: 37.2, east: -112.8, north: 37.4 },
+    scale: 25_000,
+    centreLat: 37.3,
+    overlayZoom: 14,
+    width: 2000,
+    height: 2000,
+  };
+
+  // Mutations: leave the claim filter off either plan (a line prints twice), or
+  // hand the world's plan the region's spec (metric lines labelled in feet).
+  it("splits a sheet's tiles between the region and the world by the claim", () => {
+    const [world, own] = contourPlans(sheet, [], page);
+    expect([world!.beside, own!.beside]).toEqual([true, false]);
+    expect(world!.spec).toEqual(SIM_WORLD.contourSpec);
+    expect(own!.spec).toEqual(SIM_UTAH.contourSpec);
+    const claim = contourClaim(SIM_UTAH, SIM_WORLD)!;
+    for (const [plan, inside] of [
+      [world!, false],
+      [own!, true],
+    ] as const) {
+      const tiles = plan.bySource.get(STATEWIDE)!;
+      expect(tiles.length).toBeGreaterThan(0);
+      for (const { z, x, y } of tiles)
+        expect(claimMeets(claim, z, x, y)).toBe(inside);
+    }
+    expect(world!.transform.tiles[0]!.z).toBe(12);
+  });
+
+  // Mutation: drop the region's tiles that lie past its archive's coverage in
+  // `contourPlans`, and a sheet of that ground prints no lines at all.
+  it("reads the region's archive for claimed ground past its coverage", () => {
+    const [, , east] = SIM_UTAH.terrain.contours!.coverage;
+    // Between the coverage's east edge and the claim's (z12 tile) edge.
+    const extent = {
+      west: east + 0.003,
+      south: 37.28,
+      east: east + 0.012,
+      north: 37.29,
+    };
+    const plans = contourPlans(sheet, [], { ...page, extent });
+    const lines = plans.map(
+      (plan) =>
+        [plan.beside, plan.bySource.get(STATEWIDE)!.length > 0] as const,
+    );
+    expect(lines).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+  });
+
+  // Mutation: filter only the statewide tiles by the claim, and an area past it
+  // prints its lines over the world's.
+  it("reads no area for ground past the claim", () => {
+    const extent = { west: -112.5, south: 37.28, east: -112.48, north: 37.29 };
+    const own = contourPlans(sheet, [], { ...page, extent })[1]!;
+    const every = own.transform.tiles;
+    const x15 = (tile: TileCoord) => Math.floor(tile.x * 2 ** (15 - tile.z));
+    const y15 = (tile: TileCoord) => Math.floor(tile.y * 2 ** (15 - tile.z));
+    const over: SharpenedArea = {
+      ...area(16),
+      tiles15: [
+        Math.min(...every.map(x15)),
+        Math.min(...every.map(y15)),
+        Math.max(...every.map(x15)) + 1,
+        Math.max(...every.map(y15)) + 1,
+      ],
+    };
+    const lines = contourPlans(sheet, [over], { ...page, extent })[1]!;
+    expect([...lines.bySource.values()].flat()).toEqual([]);
+  });
+
+  // Mutation: read the world at its zoom whenever the region's lines are drawn
+  // (`zoom !== null ? world.archive.maxzoom : …`), and a sheet between z11 and
+  // z12 prints world lines no map shows there.
+  it("draws the region's lines alone on a sheet coarser than the world's zoom", () => {
+    const plans = contourPlans(sheet, [], { ...page, scale: 75_000 });
+    expect(plans.map((plan) => plan.beside)).toEqual([false]);
+  });
+});
+
+describe("the world's credit on contours", () => {
+  // Mutation: drop `contoursFilled` from the filter in `terrainCreditLines`,
+  // and a print of filled lines credits the region alone.
+  it("names the world's heights where the contours are declared filled", () => {
+    const drawn = new Set<TerrainLayerKey>(["contours"]);
+    const lines = (filled: boolean) =>
+      terrainCreditLines(
+        drawn,
+        new Map(),
+        "Elevation: ours",
+        "World",
+        false,
+        filled,
+      );
+    expect(lines(true)).toEqual(["Contours: ours", "World"]);
+    expect(lines(false)).toEqual(["Contours: ours"]);
   });
 });

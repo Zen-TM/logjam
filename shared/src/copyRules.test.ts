@@ -249,7 +249,7 @@ describe("shared copy outside contracts/", () => {
   // `i18nSource.ts`, which lists them (`DATA_LITERALS`) to leave them as written.
   const PROVIDER_TEXT = new Set([
     "geoPdfBaseLayers.ts",
-    "demSources.ts",
+    "terrarium.ts",
     "i18nSource.ts",
   ]);
   const sentences = (path: string): { line: number; text: string }[] => {

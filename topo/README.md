@@ -27,6 +27,9 @@ Attribution strings are centralised in `shared/src/geoPdfBaseLayers.ts`
 | **OpenStreetMap** | the place registry Logjam searches | ODbL | "© OpenStreetMap contributors" |
 | **SIX Maps** (NSW DCS Spatial Services) | basemap | CC BY | "© Department of Customer Service (NSW) — SIX Maps, [year]" |
 | **Mapterhorn** elevation tiles (a new region's heights, `build_region_dem.py`) | heights | each source's own, in Mapterhorn's `attribution.json` | the sources the box draws on, written into the build's `--credit` |
+| **Terrain Tiles** (Mapzen / Tilezen, AWS Open Data; `build_world_contours.py`) | the global tier's contours | each source's own, listed by the project | `TERRARIUM.credit` in `shared/src/demSources.ts`, written into the archive |
+| **JAXA AW3D30** (a contour set made from it; `build_world_contours.py jaxa`) | the same | JAXA's terms of use | the line passed to `--credit` |
+| **Protomaps** daily planet build | the global tier's vector basemap | ODbL (OpenStreetMap) | "© OpenStreetMap contributors" |
 
 > **SVTM licence — unconfirmed.** NSW open data on the SEED portal
 > (<https://datasets.seed.nsw.gov.au/>) is typically CC BY 4.0, but the exact
@@ -462,41 +465,78 @@ slope and contour builds after it, for the simulated regions.
 ## Filling a region's margin with the world's heights
 
 Where the world declares heights (`terrain.heights` of `WORLD` in
-`shared/src/regions.ts`), a region's heights and slope archives hold the world's
-heights past the region's own data, out to whole tiles of the world's deepest
-zoom along the region's borders, so a map that draws the world under a region
-has no blank ground where the data ends. `margin_fill.py` writes them from the
-archives as built. Why, and what stays the region's: [ADR 0055](../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
-Prod's world declares none, so nothing here has run for NSW.
+`shared/src/regions.ts`), a region's heights archive holds the world's heights
+past the region's own data, out to whole tiles of the world's deepest zoom along
+the region's borders, so a map that draws the world under a region has no blank
+ground where the data ends. Within 500 m of the data the world is eased into the
+region's height, so there is no step. Slope is filled only where the world
+declares slope, and contours only where the region declares them filled
+(`margin`): lines cut past the region's data are merged into its contour
+archive, over whole tiles of the world contours' deepest zoom. `margin_fill.py`
+writes all of them from the archives as built. Why, and what stays the region's:
+[ADR 0055](../docs/decisions/0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
+Prod's world declares nothing, so none of this has run for NSW.
 
 Keep every archive as it was built: the slope and the contours are cut from
-those (both refuse a filled archive, `build_nsw_dem.refuse_filled`, and a slope
-cut from filled heights reads a cliff where the two surfaces meet), a sharpened
+those (both refuse a filled archive, `build_nsw_dem.refuse_filled`), a sharpened
 area's contours are filled from them (`regions.as_built_path`, in the topo
-bucket), and so is every refill, because a filled archive is refused as a source.
-A region must declare its archives filled (`margin: true` in
+bucket), and every refill starts from them, because a filled archive is refused
+as a source. A region must declare its archives filled (`margin: true` in
 `shared/src/regions.ts`, then `npm run topo-regions`) before the fill writes
-them. Then, in the worker image, one command fills every region that declares
-it (`--world` is the world's heights archive, which must stop at the zoom the
-world's declaration says; a simulated region needs `SIM_REGIONS=1`):
+them. `--world` is a `{z}/{x}/{y}` URL template of terrarium tiles (the claim
+is cut at z13 and the heights are read to z14; kept in `--cache`, by default
+`world-tiles` in `--out`) or a heights archive;
+either way its deepest zoom must be the one the world's declaration says. A
+simulated region needs `SIM_REGIONS=1`.
+
+### NSW, when the global tier is turned on
+
+Not yet run. Do it in the same change that declares the world's heights and sets
+`margin: true` on NSW's heights and contours.
+
+1. A machine with 8 cores, 16 GB of RAM and 100 GB free. Build the worker image
+   (`docker build -t logjam-topo-worker:latest topo`) and put the
+   [`pmtiles`](https://github.com/protomaps/go-pmtiles) binary beside it: the
+   image has none, and the contours need it.
+2. Put the published archives in `in/`: `nsw-5m.pmtiles` and `nsw-10m.pmtiles`.
+3. Run:
 
 ```bash
-docker run --rm -v "$PWD/in:/in:ro" -v "$PWD/out:/out" logjam-topo-worker:latest \
-  python3 /app/margin_fill.py --all --world /in/world-heights.pmtiles \
-  --in /in --out /out --jobs 3
+docker run --rm -v "$PWD/in:/in:ro" -v "$PWD/out:/out" \
+  -v "$(command -v pmtiles):/usr/local/bin/pmtiles:ro" \
+  --entrypoint python3 logjam-topo-worker:latest \
+  /app/margin_fill.py --all --in /in --out /out --jobs 8 \
+  --world 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
 ```
 
-`--in` holds each archive under the file name its `archivePath` ends in. For one
-region, `--region nsw --heights /in/nsw-5m.pmtiles --slope /in/nsw-5m-slope.pmtiles`
-fills just those. Every archive and the world may be a local file or an
-`s3://bucket/key`. Each archive is written to `--out` under its own file name,
-whole or not at all, and the same command fills any region again when the
-world's archive changes. Its contours are not filled: they follow the region's own
-data. The claim it fills is the tiles of the world's deepest zoom that each border
-ring meets, cut to the archive's coverage, in at most four rectangles per ring;
-for NSW that is 0.84 of the box round its border, which still takes in sea and
-the neighbouring states' edge, because the border is drawn a little outside the
-real one. A tile of the region's own past the claim is copied as it is.
+4. Check `pmtiles show out/nsw-5m.pmtiles` (zoom 8 to 15) and look along the
+   border on a dev stack before publishing. Publishing is the maintainer's, to
+   the paths `shared/src/regions.ts` names; keep the as-built archives.
+
+Estimated from about 200 tiles round Springbrook, the Cobberas and the Murray,
+not measured on a whole run:
+
+| | |
+|---|---|
+| Heights | about 10 core-hours: 1.5 to 2 hours on 8 cores |
+| Contours | 3 to 6 hours more, one process |
+| World tiles fetched | under 100,000, up to about 6 GB, kept in `out/world-tiles` |
+| Result | heights about 26 GB (17 GB as built), contours about 2 GB (1.6 GB) |
+| Disk | archives, the tile cache and the writers' spool: allow 100 GB |
+
+A stopped heights run starts again from the beginning, with the tiles it had
+fetched. A stopped contour run keeps its finished blocks in
+`out/nsw-10m.strip-work/`; delete that directory if the world or either input
+changed.
+
+For one region, `--region nsw --heights /in/nsw-5m.pmtiles --contours
+/in/nsw-10m.pmtiles` does the same (`--contours` needs `--heights`). Every
+archive may be a local file or an `s3://bucket/key`; contours are slow from S3.
+The claim it fills is the tiles of the world's deepest zoom that each
+border ring meets, cut to the archive's coverage, in at most four rectangles per
+ring; for NSW that is 0.84 of the box round its border, which still takes in sea
+and the neighbouring states' edge. A tile of the region's own past the claim is
+copied as it is.
 
 ---
 
@@ -546,13 +586,414 @@ after `run`: the worker takes the switch from its own environment only, and
 refuses it where it sees a prod runtime. A worker the dev stack starts does not
 get the switch, so a job over simulated ground made through the stack is refused.
 
-A simulated region's archives are filled past their own data with the world's
-heights ([margin fill](#filling-a-regions-margin-with-the-worlds-heights)); the
-area's heights and slope may be the world's there, but its contours are not drawn
+A simulated region's heights archive is filled past its own data with the
+world's heights ([margin fill](#filling-a-regions-margin-with-the-worlds-heights));
+the area's heights may be the world's there, but its contours are not drawn
 over ground the region has no data for. Name the heights as they were built with
 `--contour-heights` (`out/work/simutah-raw/simutah-heights.pmtiles` in the
 simulated build); the worker reads them from `as-built/` in the topo bucket
 (`regions.as_built_path`).
+
+---
+
+## Public LiDAR blocks
+
+`build_lidar_blocks.py` turns ELVIS ZIPs of NSW 1 m and 2 m DEMs into the
+public LiDAR heights every signed-in user reads: one block per z12 map tile
+(about 8 km square), each with the `heights`, `slope` and `contours` archives a
+sharpened area has, filled with the 5 m heights where the LiDAR stops. It needs
+the 5 m height and slope archives of the ground it covers, as built (["Building
+the NSW 5 m DEM archive"](#building-the-nsw-5-m-dem-archive) and its slope
+archive). It is run by hand, in the worker image with `topo/` mounted
+over `/app`. With the ZIPs and the 5 m archives under one directory:
+
+```bash
+IMAGE=logjam-topo-worker:latest   # make build-workers
+DATA=$HOME/lidar                  # zips/, nsw-5m.pmtiles, nsw-5m-slope.pmtiles
+lidar() { docker run --rm --init -u "$(id -u):$(id -g)" -v "$DATA:/w" \
+  -v "$PWD/topo:/app:ro" --entrypoint python3 "$IMAGE" /app/build_lidar_blocks.py "$@"; }
+
+# 1. Read the ZIPs: prints each survey's tiles, capture dates and licence, and
+#    every survey it will not build for want of a licence or a date.
+lidar catalogue $(cd "$DATA" && ls zips/*.zip | sed 's|^|/w/|') --out /w/catalogue.json
+FILL="--heights /w/nsw-5m.pmtiles --slope /w/nsw-5m-slope.pmtiles"
+# 2. Build (--box w,s,e,n for some of it), 4 blocks at once in about 2 GB.
+lidar build --catalogue /w/catalogue.json $FILL --out /w/lidar/v1 --jobs 4
+# 3. Compare the blocks with their sources; exits 1 on a failure.
+lidar check --catalogue /w/catalogue.json --heights /w/nsw-5m.pmtiles --out /w/lidar/v1
+# 4. Which survey is where, then the index the clients read.
+lidar surveys --out /w/lidar/v1
+lidar index --out /w/lidar/v1
+```
+
+`index` refuses while a planned block is not built, so a build that was stopped
+or partly failed is not published with holes in it; `--partial` indexes what
+there is, as after a `--box` build.
+
+**Stopping and resuming.** `build` may be stopped at any moment: run it with
+`docker run -d --name lidar-build ...` for a long one, stop it with
+`docker stop lidar-build`, and run the same command again. Finished blocks are
+skipped, a half-built one (`*.tmp/`) is started again.
+
+**Adding a survey.** Add its ZIP, run `catalogue` again and `build`: only the
+blocks its ground reaches get a new `rev` and are built. Then `check`,
+`surveys` and `index`.
+
+**GDA94 and GDA2020.** NSW numbers some surveys' grids in one and others in
+the other, about 1.5 m apart. A file marked GDA2020 is; one marked GDA94 may be
+either.
+`catalogue` fits the offset between every overlapping pair of surveys, moves the
+GDA94 ones and prints which; where no overlap tells, a survey flown before 2017
+is taken as GDA94. `check` fails if two overlapping surveys are still apart.
+
+**What is in a block.** Where surveys overlap, the finest wins, then the newest.
+Each pixel's slope comes from its own survey, so a step between two surveys is
+not a cliff. A survey's outermost three cells are often metres out, so they are
+not taken and the narrow gap left at a join is interpolated; heights are not
+otherwise blended, so a join may still step. A block is z17
+where it holds any 1 m ground, else z16. `index.json` is
+`{v, built, credit, surveys, blocks: [{x, y, rev, zmax, captured, contours}]}`,
+where `captured` is the oldest month among a block's surveys, null where more
+than 1 % of it is 5 m fill.
+
+### Publishing
+
+Only the maintainer runs these, with prod credentials, from the directory that
+holds `lidar/v1`. Blocks are immutable and only `index.json` changes, so it goes
+last.
+
+```bash
+B=s3://logjam-topo-jobs/master/lidar/v1
+IMM="public, max-age=31536000, immutable"
+
+# 0. The check passed, and it checked every block the index names
+python3 - <<'PY'
+import json
+c = json.load(open("lidar/v1/check.json"))
+i = json.load(open("lidar/v1/index.json"))
+assert c["ok"]
+assert all(f"{b['x']}-{b['y']}-{b['rev']}" in c["blocks"] for b in i["blocks"])
+PY
+
+# 1. Archives first. Look at the dry run, then run it again without --dryrun.
+aws s3 sync lidar/v1 $B --exclude '*' --include '*.pmtiles' --exclude '*.tmp/*' \
+  --size-only --content-type application/vnd.pmtiles --cache-control "$IMM" --dryrun
+
+# 2. Every file the index names answers a range request (expect no output)
+python3 - <<'PY' | while read p; do c=$(curl -s -o /dev/null -w '%{http_code}' -r 0-6 https://logjam.earth/master/lidar/v1/$p); [ "$c" = 206 ] || echo "$c $p"; done
+import json
+i = json.load(open("lidar/v1/index.json"))
+print(i["surveys"])
+for b in i["blocks"]:
+    for f in ["heights", "slope"] + (["contours"] if b["contours"] else []):
+        print(f"{b['x']}-{b['y']}-{b['rev']}/{f}.pmtiles")
+PY
+
+# 3. Keep the live index for rollback (a 404 the first time is fine), then switch
+aws s3 cp $B/index.json index.previous.json
+aws s3 cp lidar/v1/index.json $B/index.json \
+  --content-type application/json --cache-control "public, max-age=300"
+```
+
+To roll back, upload `index.previous.json` the same way; to switch the blocks
+off, upload an index with `"blocks": []`. Readers refetch within about an hour.
+Old revs may be deleted a day after the switch.
+
+## Building the world contours
+
+`build_world_contours.py` writes the contours the global tier hosts,
+`master/contours/world-10m-YYYYMMDD.pmtiles` (the date of the build): vector tiles at zoom 12 only, layer
+`contours`, one integer attribute `elev` in metres, 10 m apart. Both clients draw
+contours from zoom 12 and overzoom the deepest tile, so no other zoom would be
+drawn. It reads one of two sources and writes the same shape from both:
+
+- `terrarium`: AWS's public [Terrarium tiles](https://registry.opendata.aws/terrain-tiles),
+  the heights the global tier shades and reads.
+- `jaxa`: a local PMTiles file of JAXA AW3D30 contours (layer `contours`, field
+  `ele`). The zoom 12 lines are copied byte for byte, `ele` becomes `elev`, and
+  everything else is dropped.
+
+The global tier is off in prod: publishing this file turns nothing on.
+
+### Trying a small box
+
+From `topo/`, with Docker. A box is built in whole blocks of one zoom-8 tile
+(about 150 km across), so the output covers more than the box. One block takes
+a few minutes and about 350 downloads.
+
+```bash
+docker build -t logjam-topo-worker .
+mkdir -p output
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/output:/output" logjam-topo-worker \
+  python3 /app/build_world_contours.py terrarium /output/contours-work /output/zion.pmtiles \
+  --bbox=-113.05,37.15,-112.85,37.35
+```
+
+### The whole world
+
+Run it on an EC2 instance in `us-east-1`, where the Terrarium bucket is: about
+3 million tiles of land are read, and a run is hours long. The default box is
+60° S to 72° N (`--bbox` overrides it): web mercator stretches Antarctica and
+northern Greenland into more tiles than the rest of the land has.
+
+1. In the EC2 console, start a `c7a.8xlarge` (32 vCPU, 64 GB) with Amazon Linux
+   2023 and a 300 GB gp3 disk in `us-east-1`, and connect to it with EC2 Instance
+   Connect.
+2. On the instance:
+
+   ```bash
+   sudo dnf install -y docker git tmux && sudo systemctl start docker
+   git clone https://github.com/Zen-TM/logjam.git && cd logjam/topo
+   sudo docker build -t logjam-topo-worker .
+   mkdir -p ~/world && tmux new -s contours
+   ```
+
+3. Inside `tmux`, build. A killed run carries on where it stopped when the same
+   command is run again: a finished block is a file in `~/world/work`. A changed
+   source or setting (`--min-ring`) is refused until the work directory is
+   empty; after a changed script, empty it yourself.
+
+   ```bash
+   sudo docker run --rm -v "$HOME/world:/world" logjam-topo-worker \
+     python3 /app/build_world_contours.py terrarium /world/work /world/world-10m.pmtiles \
+     --jobs 32
+   ```
+
+4. Publish from the instance. Give it temporary credentials by running
+   `aws configure export-credentials --format env` on your own machine and
+   pasting the output into the instance's shell; they must outlast the upload.
+   Then, still in that shell:
+
+   ```bash
+   curl -fsSL https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz |
+     sudo tar -xz -C /usr/local/bin pmtiles
+   export AWS_DEFAULT_REGION=ap-southeast-2   # the bucket's, not the instance's
+   F=~/world/world-10m.pmtiles
+   ```
+
+   and follow [Publishing the contours](#publishing-the-contours), leaving out its
+   `F=` line. **Terminate the instance** only once its last check prints
+   `size ok`.
+
+For the JAXA set, on any machine that holds the file (no download, no Terrarium),
+from `topo/`:
+
+```bash
+docker build -t logjam-topo-worker .
+mkdir -p output                       # else Docker makes it, owned by root
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/output:/output" -v "/path/to/jaxa:/jaxa:ro" \
+  logjam-topo-worker python3 /app/build_world_contours.py jaxa /jaxa/contours.pmtiles \
+  /output/jaxa-work /output/world-10m.pmtiles --credit "the credit JAXA's licence asks for"
+```
+
+Check the dataset's terms and give their exact credit line to `--credit`.
+
+### What it does to the data
+
+- **A line at 0 m or below is dropped**, from both sources. Terrarium carries the
+  sea floor, and nothing in a tile says which negative height is land, so land
+  below sea level (Death Valley's floor, Dutch polders, the Dead Sea's shore) has
+  no contours. That is accepted rather than adding a land mask.
+- **Open sea is not read.** A tile is skipped when the zoom-8 heights over it are
+  all below -50 m. An islet that zoom 8 averages into deep water is lost.
+- **Specks are dropped** (`terrarium` only): a closed line under 600 m long on the
+  ground (`--min-ring`). No other line moves. A Gaussian blur of the heights
+  (sigma one pixel) was tried instead and moved lines on steep ground by 5 m at
+  the median and 19 m at the 95th percentile.
+- **Lines are simplified** by 5 m in web mercator (`terrarium` only). Two blocks
+  simplify a line they share separately, so at a block edge its halves can be up
+  to 10 m apart.
+
+Measured on one block (about 150 km square) each. "Specks" counts closed lines
+under the length:
+
+| Block | Lines | Under 300 m / 600 m | Tiles, MB: as contoured | Ring rule | Ring rule and simplified |
+|-------|------:|--------------------:|------:|------:|------:|
+| Hay plain (NSW) | 135,615 | 57,308 / 104,659 | 1.9 | 0.9 | 0.9 |
+| Netherlands | 2,557 | 382 / 913 | 0.21 | 0.17 | 0.10 |
+| Zion | 67,813 | 31,567 / 42,436 | 17.0 | 16.2 | 9.9 |
+| Queensland, on NSW's border | 79,265 | 33,395 / 51,494 | 10.9 | 10.2 | 7.0 |
+| Innsbruck | | | | | 13.8 |
+| Makarora (NZ) | 41,602 | 8,447 / 14,283 | 25.3 | 24.9 | 14.0 |
+
+(The "under" counts are in web mercator metres, the rule in metres on the
+ground.) On the Hay plain the specks go and larger shapes of noise remain: 10 m
+lines over ground this flat follow the sensor, and only moving lines would hide
+that.
+
+### Size and time of the world
+
+A rough estimate from six blocks, so read it as within a factor of two. There are
+about 2.9 million land tiles and 13,600 blocks with land between 60° S and
+72° N. A land tile is 1 kB (the Netherlands) to 55 kB (alpine): **about 50 GB**,
+perhaps 25 to 100 GB. A block takes one core 5 seconds (flat) to 3 minutes
+(mountains), so **4 to 14 hours** on 32 vCPU, and about 300 GB is downloaded.
+The disk holds the blocks and the archive twice over while it packs. A job holds
+under 1 GB, and packing keeps an index of every tile, about 1 GB more.
+
+### Publishing the contours
+
+Only the maintainer runs these, with prod credentials.
+
+```bash
+F=output/world-10m.pmtiles
+BUILT=20261231                        # today: it names this build for good
+KEY=master/contours/world-10m-$BUILT.pmtiles
+pmtiles show $F                       # zoom 12 to 12, the bounds asked for
+aws s3api head-object --bucket logjam-topo-jobs --key $KEY   # must be "Not Found"
+aws s3 cp $F s3://logjam-topo-jobs/$KEY --content-type application/vnd.pmtiles \
+  --cache-control "public, max-age=31536000, immutable" --dryrun
+```
+
+Look at the dry run and run the `aws s3 cp` again without `--dryrun`. Confirm
+the upload:
+
+```bash
+[ "$(aws s3api head-object --bucket logjam-topo-jobs --key $KEY --query ContentLength --output text)" = "$(stat -c %s $F)" ] && echo "size ok"
+```
+
+An upload that died leaves parts behind: see
+[Unfinished uploads](#unfinished-uploads). Then follow
+[A new build of a world file](#a-new-build-of-a-world-file).
+
+---
+
+## Publishing the world vector basemap
+
+The global tier's vector basemap is a [Protomaps](https://docs.protomaps.com/basemaps/downloads)
+daily planet build (OpenStreetMap, ODbL, about 141 GB, zoom 0 to 15), copied
+unchanged to `master/basemap/protomaps-world-YYYYMMDD.pmtiles` (the date of the
+build). There is nothing to
+build. The file is streamed from Protomaps into S3, so it needs no disk. Only
+the maintainer runs these, with prod credentials.
+
+The stream takes hours over a home connection. Run it on a short-lived EC2
+instance in `ap-southeast-2` (an `m7g.large`, Amazon Linux 2023), connected with
+EC2 Instance Connect, inside `tmux`. Give it temporary credentials by running
+`aws configure export-credentials --format env` on your own machine and pasting
+the output into the instance's shell; they must outlast the copy. Terminate it
+afterwards.
+
+1. **Pick a build.** <https://maps.protomaps.com/builds/> lists them. Its tileset
+   version (`version` in `builds.json`, printed below) must be 4.x, which the
+   clients' styles read.
+
+   ```bash
+   BUILD=20261230                      # the date of the build
+   SRC=https://build.protomaps.com/$BUILD.pmtiles
+   META=$(curl -sf https://build-metadata.protomaps.dev/builds.json |
+     python3 -c "import json,sys; print(next(f\"{b['size']} {b['md5sum']} {b['version']}\" for b in json.load(sys.stdin) if b['key']=='$BUILD.pmtiles'))")
+   read -r SIZE MD5 VERSION <<<"$META"
+   echo "$SIZE bytes, md5 $MD5, version $VERSION"
+   ```
+
+2. **Check the source** before copying 141 GB of it. These read a few ranges, not
+   the file. `pmtiles` is [go-pmtiles](https://github.com/protomaps/go-pmtiles/releases).
+
+   ```bash
+   pmtiles show $SRC                   # mvt, gzip, zoom 0 to 15, the whole world
+   for t in "0 0 0" "15 30065 19646" "15 6103 12725" "15 31788 20882"; do
+     echo "$t: $(pmtiles tile $SRC $t | wc -c) bytes"   # the world, Katoomba, Zion, Makarora: none is 0
+   done
+   ```
+
+3. **Stream it into a staging key**, outside `master/` so nothing serves it.
+
+   ```bash
+   STAGING=s3://logjam-topo-jobs/staging/protomaps-world-$BUILD.pmtiles
+   aws s3 cp - $STAGING --expected-size "$SIZE" \
+     --content-type application/vnd.pmtiles --dryrun </dev/null
+   ```
+
+   Then the copy. `--expected-size` sets the size of the upload's parts: without
+   it a stream this big fails near the end.
+
+   ```bash
+   set -o pipefail
+   curl -fsS $SRC | tee >(openssl md5 -binary | base64 >md5.txt) |
+     aws s3 cp - $STAGING --expected-size "$SIZE" --content-type application/vnd.pmtiles
+   echo "curl and aws: $?"; wait $!
+   ```
+
+4. **Check what landed.** A dropped download ends the stream early and S3 keeps
+   what it got, so both must match:
+
+   ```bash
+   [ "$(cat md5.txt)" = "$MD5" ] && echo "md5 ok"
+   [ "$(aws s3api head-object --bucket logjam-topo-jobs --key staging/protomaps-world-$BUILD.pmtiles --query ContentLength --output text)" = "$SIZE" ] && echo "size ok"
+   ```
+
+   If either prints nothing, delete the staging object, clear any
+   [unfinished uploads](#unfinished-uploads) and stream it again.
+
+5. **Publish it** under its dated name, a copy inside S3:
+
+   ```bash
+   KEY=master/basemap/protomaps-world-$BUILD.pmtiles
+   aws s3api head-object --bucket logjam-topo-jobs --key $KEY   # must be "Not Found"
+   aws s3 cp $STAGING s3://logjam-topo-jobs/$KEY --content-type application/vnd.pmtiles \
+     --cache-control "public, max-age=31536000, immutable" --metadata-directive REPLACE --dryrun
+   ```
+
+   Run the `aws s3 cp` again without `--dryrun`.
+
+6. **Check the published file and clean up**, then follow
+   [A new build of a world file](#a-new-build-of-a-world-file):
+
+   ```bash
+   pmtiles show https://logjam.earth/$KEY
+   pmtiles tile https://logjam.earth/$KEY 15 30065 19646 | wc -c
+   aws s3 rm $STAGING --dryrun         # then without --dryrun
+   ```
+
+### Unfinished uploads
+
+A stream or copy that dies can leave a multipart upload of up to 141 GB: no
+listing of objects shows it, S3 bills for it, and the bucket aborts them by
+itself only under `inputs/`. After publishing either world file, or after a
+failed upload, list them:
+
+```bash
+for P in staging/ master/; do
+  aws s3api list-multipart-uploads --bucket logjam-topo-jobs --prefix $P \
+    --query 'Uploads[].[Key,UploadId,Initiated]' --output text
+done
+```
+
+`None` means there are none. Abort each dead one, and none that is still
+uploading:
+
+```bash
+aws s3api abort-multipart-upload --bucket logjam-topo-jobs --key <Key> --upload-id <UploadId>
+```
+
+## A new build of a world file
+
+**Never write over a published world file.** A PMTiles reader reads the header,
+then byte ranges it points at, so a file that changes underneath it hands it
+bytes its header does not describe. Each build gets its own dated name, so there
+is nothing to invalidate and no reader sees half a swap.
+
+Publishing changes nothing by itself. Clients read the name their region
+declaration (`shared/src/regions.ts`) gives, so:
+
+1. Publish the new file, as above.
+2. Change the path in the declaration, and ship Logjam Web and Logjam GPS.
+3. Keep the old file while any supported Logjam GPS build still names it
+   ([ADR 0022](../docs/decisions/0022-mobile-builds-supported-three-months.md)). Then
+   delete it: `aws s3 rm s3://logjam-topo-jobs/<old key> --dryrun`, then without
+   `--dryrun`.
+
+**Saved vector maps.** Logjam GPS draws a saved vector map only when the archive
+it was cut from is the one declared now (`holdsBasemap` in
+`mobile/src/map/sourceResolver.ts`), and offers no update for one whose archive
+is not declared. Before the basemap's name changes for the first time, the
+clients must accept the earlier names for areas already saved; without that,
+every saved world vector map stops drawing when the new declaration arrives.
+
+**What the overlap costs**, at S3 Standard in Sydney (about $0.025 per GB a
+month): each old basemap kept is about 141 GB, so about $3.50 a month, and each
+old contour file about 50 GB, about $1.25 a month.
 
 ---
 

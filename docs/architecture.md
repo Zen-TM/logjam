@@ -6,12 +6,12 @@ learn what talks to what. The rules for changing each package are in its
 the rules are the ADRs in [`decisions/`](decisions/README.md).
 
 All of production is one AWS account in `ap-southeast-2` (Sydney). The only
-exceptions are CloudFront, its WAF web ACLs and TLS certificate, which AWS
+exceptions are CloudFront, its WAF web ACLs and TLS certificates, which AWS
 keeps in `us-east-1`. Terraform in
 [`infra/terraform/envs/prod`](../infra/terraform/envs/prod) manages all of
-it except the VPC and its subnets, which predate it and which it only
-references. This page gives no ids: where you need one, it gives the
-`terraform output` that prints it ([list](#looking-up-ids)). Only the public
+it except the VPC, its subnets and the `logjam.earth` DNS zone, which predate
+it and which it only references. This page gives no ids: where you need one, it
+gives the `terraform output` that prints it ([list](#looking-up-ids)). Only the public
 product URLs appear literally: `logjam.earth` (Logjam Web) and
 `api.logjam.earth` (the API).
 
@@ -28,6 +28,7 @@ flowchart LR
   subgraph edge["CloudFront + WAF"]
     cfweb["web distribution<br/>logjam.earth"]
     cfapi["api distribution<br/>api.logjam.earth"]
+    cftiles["tiles distribution<br/>tiles.logjam.earth"]
   end
 
   subgraph vpc[VPC]
@@ -43,6 +44,7 @@ flowchart LR
   web --> cfweb
   cfweb -- "the SPA" --> frontend
   cfweb -- "/master/* basemap tiles" --> data
+  cftiles -- "/master/* basemap tiles" --> data
   web -- "JWT" --> cfapi
   gps -- "JWT" --> cfapi
   cfapi -- "/ota/assets/* OTA update assets" --> ota
@@ -81,12 +83,16 @@ Expo/React Native app in `mobile/`. Both sign in through OIDC (Cognito in prod) 
 JWT to the API. They share logic through `shared/`, not through generated
 UI ([0020](decisions/0020-share-the-decision-not-the-drawing.md)).
 
-**Edge.** Two CloudFront distributions, each behind a WAF web ACL:
+**Edge.** Three CloudFront distributions, each behind a WAF web ACL:
 
 - *web* serves `logjam.earth` (and `www.`). The default behaviour serves the
   SPA from the frontend bucket; `/master/*` serves the shared basemap tiles
   from the topo-jobs bucket. That is why the apps' topo CDN base URL
   (`terraform output topo_cdn_base_url`) is the site itself.
+- *tiles* serves `tiles.logjam.earth`: the same `/master/*` files and nothing
+  else, so that map traffic, which grows with use, has a plan allowance of its
+  own. Logjam GPS builds that ask `logjam.earth` keep being served by *web*
+  ([0022](decisions/0022-mobile-builds-supported-three-months.md)).
 - *api* serves `api.logjam.earth` and forwards everything, uncached, to the
   brain, except `/ota/assets/*`: Logjam GPS's OTA update assets, served from
   the OTA bucket and cached for as long as each file's Cache-Control says (a year)
@@ -197,7 +203,9 @@ it calls the REST routes directly. The wire types and constants
 `shared/src/sync.ts`.
 
 Local edits are queued as ops in an outbox. A sync cycle pushes the outbox,
-then pulls the changes made since the stored cursor:
+then pulls the changes made since the stored cursor. (The first cycle after a
+guest signs in pulls first too, to combine RopeWiki canyons the account already
+has: [0007](decisions/0007-guest-mode-is-dont-sync-yet.md).)
 
 ```mermaid
 sequenceDiagram
@@ -395,10 +403,8 @@ repeat it.
 - **404, not 403.** A resource the caller cannot see gets the same 404 as one
   that does not exist, so status codes never confirm that something exists
   ([0002](decisions/0002-place-share-visibility.md)).
-- **Share visibility.** What a sharee may see of a place, and what a place
-  link does not grant: [0002](decisions/0002-place-share-visibility.md),
-  [0016](decisions/0016-share-versus-send-a-copy.md),
-  [0019](decisions/0019-place-links-grant-no-visibility.md).
+- **Share visibility.** What a sharee may see of a place: [0002](decisions/0002-place-share-visibility.md),
+  [0016](decisions/0016-share-versus-send-a-copy.md).
 - **Expand/contract migrations**, run by a gated task before the release:
   [0003](decisions/0003-pre-deploy-migrations-expand-contract.md).
 - **The sync protocol** and how long the server supports old Logjam GPS
@@ -423,7 +429,7 @@ access (`terraform init` first). The output always beats any copy of a value.
 |---|---|
 | Media, topo-jobs, frontend, OTA, access-log buckets | `terraform output s3_bucket_media`, `s3_bucket_topo`, `s3_bucket_frontend`, `s3_bucket_ota`, `s3_bucket_access_logs` |
 | Audit bucket | `terraform output audit_bucket` |
-| CloudFront distributions | `terraform output web_cloudfront_distribution_id`, `api_cloudfront_distribution_id` |
+| CloudFront distributions | `terraform output web_cloudfront_distribution_id`, `api_cloudfront_distribution_id`, `tiles_cloudfront_distribution_id` |
 | Topo CDN base URL | `terraform output topo_cdn_base_url` |
 | The brain's stable name (the database's host name) | `terraform output brain_public_dns`; its instance id changes on every replacement, so find it by its `Name` tag (`operations/brain.md`) |
 | ECS cluster, worker subnets and security group | `terraform output ecs_cluster`, `ecs_subnets`, `ecs_security_groups` |

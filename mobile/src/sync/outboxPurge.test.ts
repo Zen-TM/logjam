@@ -65,7 +65,6 @@ beforeAll(async () => {
   // rejected by `parsePushOp` forever.
   queued("waypoint", "op-waypoint");
   queued("place", "op-place");
-  queued("placeLink", "op-link");
   sqlite
     .prepare(
       `INSERT INTO conflict_shelf (entity, entity_id, field, at)
@@ -92,7 +91,7 @@ describe("mirror version bump purges dead-vocabulary ops", () => {
       .prepare("SELECT entity FROM outbox ORDER BY entity")
       .all()
       .map((row) => (row as { entity: string }).entity);
-    expect(entities).toEqual(["place", "placeLink"]);
+    expect(entities).toEqual(["place"]);
   });
 
   it("clears the conflict shelf of the same dead entities", () => {

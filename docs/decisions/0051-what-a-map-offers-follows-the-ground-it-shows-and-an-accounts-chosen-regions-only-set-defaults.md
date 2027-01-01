@@ -52,12 +52,16 @@ read, none of them a location.)
 - **The declaration's shape.** A region's border is a list of rings; the
   worldwide entry `WORLD` sits outside `REGIONS`; and a map draws one region
   at a time (updated 2026-11-30: except the hillshade, slope and 3D heights,
-  drawn tile by tile; see the 2026-11-30 Update).
+  drawn tile by tile; see the 2026-11-30 Update) (updated 2026-12-31: and the
+  world's contours, drawn beside a region's where the world declares them;
+  see the last 2026-12-31 Update).
 - **Update 2026-11-15: a printed sheet's Terrain comes from one region.** A
   GeoPDF takes its hillshade, slope, contours and Land from the one region
   `regionInView` picks for the sheet's box (`sheetTerrain` in
   `frontend/src/geoPdf/sheetTerrain.ts`), the way a map does, not from every
-  region in `regionsTouching(box)`. A sheet straddling two regions prints the
+  region in `regionsTouching(box)` (updated 2026-12-31: where the world
+  declares contours, a sheet also takes the world's past the region's claim;
+  see the last 2026-12-31 Update). A sheet straddling two regions prints the
   far side from the wrong archives, or none. It is held to one region
   because the renderer plans each strip's tiles, credits and Land legend
   from a single archive per layer, and no planned region is adjacent to
@@ -213,11 +217,15 @@ read, none of them a location.)
   no `judgedAt`). Logjam Web asks
   it in its terrain router; Logjam GPS cuts its sources along the same claim
   (`mobile/src/map/terrainRoutes.ts`). Prod's world declares no heights, so
-  over New South Wales every source and request is what it was. The tile fill
+  over New South Wales every source and request is what it was, but for Logjam
+  Web's 3D terrain, which the public tiles fill past the border (updated
+  2026-12-31; [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md)). The tile fill
   covers the one region in view over the world tier: a second region in the
   same view draws from the world until the centre moves into it. The contours,
   Land, Fire history, Coverage and the vector basemap still come from the one
-  region in view, and what a switch offers is still `regionInView`'s. (Updated
+  region in view, and what a switch offers is still `regionInView`'s (updated
+  2026-12-31: where the world declares contours they are drawn past the
+  region's claim too; see the last Update). (Updated
   2026-11-30: along a region's border a strip up to one z15 tile wide stayed
   blank where the region's tile held no heights beyond its edge, and on Logjam
   GPS, where the world stops below z15, up to one world tile round a region at
@@ -235,7 +243,8 @@ read, none of them a location.)
 - **Update 2026-11-30: a region's heights and slope archives hold the world's
   heights out to whole world tiles, and the claim is those tiles.** Where the
   world declares heights, `topo/margin_fill.py` writes each region's heights and
-  slope archives with every pixel the region has no height for set to the
+  slope archives (updated 2026-12-31: the slope only where the world declares
+  slope; see the first 2026-12-31 Update) with every pixel the region has no height for set to the
   world's height there, for every tile the claim meets, and `regionClaim` makes
   the claim whole tiles of the world's deepest zoom along each border ring, in at
   most four rectangles. The claim then names exactly the tiles the region's
@@ -243,12 +252,75 @@ read, none of them a location.)
   it meets the claim, the world's coarser tile is left out only where the claim
   is, and no strip is blank and no tile shaded twice. What the region's data is stays the borders':
   the offer, `regionInView`, the export region, the sharpen region, the
-  contours (not filled) and the licence list read borders or the declaration,
+  contours (not filled; updated 2026-12-31: filled where the world declares
+  contours, see the last Update) and the licence list read borders or the declaration,
   never the archive's coverage, and every reader that shows an archive's pixels
   credits the world's heights beside the region's. The rule, its guards and its
   alternatives are
   [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).
   Everything else above stands.
+- **Update 2026-12-31: the world tier's heights and hillshade are the public
+  Terrarium tiles, and it has no slope.** The world entry declares them with a
+  null `archivePath` and Terrarium's `urlTemplate`, heights under the source id
+  `terrarium`, the hillshade to z13 (updated 2027-01-01, below) (`TERRARIUM_TERRAIN`,
+  `shared/src/terrarium.ts`), and `SIM_WORLD` is that shape. Logjam hosts no
+  archive of either ([0054](0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md)
+  says why). Both clients read the tiles straight from AWS; a tile that fails is
+  one tile missing, drawn from its parent, never the region's layer gone. An
+  area saved outside a region keeps the tiles from z8 to z13, one set for the
+  hillshade and the height readings. Offline, Logjam GPS shades the ground
+  outside a region's claim from that set and the region's inside it
+  (`mobile/src/map/sourceResolver.test.ts`, "shades the saved ground outside a
+  region's claim offline, the region's inside"; updated 2026-12-31). The world
+  declares no slope, so no
+  region's slope archive is filled past its data: an archive is declared filled
+  (`margin`) only where the world declares that layer. Prod's world still
+  declares nothing, and the privacy page does not yet say what turning the tier
+  on sends to AWS. Guards: `shared/src/terrarium.test.ts` (the shape, and the
+  privacy page once prod declares it), `shared/src/regions.test.ts` ("declares
+  a region's archives filled exactly where its world declares that
+  layer"), `frontend/src/components/map/terrainRouter.test.ts` and
+  `shared/src/mapRegionEstimate.test.ts` ("saves the Terrarium tiles from the
+  shallow zooms outside a region"). Everything else above stands.
+- **Update 2026-12-31: where the world declares contours, they are drawn past
+  a region's claim, from a source of their own.** The world entry's contours
+  are one archive Logjam hosts, at zoom 12 alone (`WORLD_CONTOURS`,
+  `shared/src/terrarium.ts`), drawn larger past it. A contour tile that meets
+  the region's claim, made of whole tiles of that zoom (`contourClaim`,
+  `shared/src/terrainTiers.ts`), is the region's, and any other the world's:
+  the hillshade's rule. The two are two map sources, each empty or bounded
+  where the other draws, not one routed source, because a layer is styled by
+  one `contourSpec` and a region in feet sits beside a metric world. Logjam Web
+  answers each side in its terrain router, Logjam GPS bounds each source's
+  TileJSON, and a print reads each at its own zoom. A second region in the same
+  view draws the world's lines until the centre moves into it, as with the
+  hillshade. A sharpened area's or LiDAR block's lines are cut at the claim
+  too. A save cuts the world's contours as well as each region's, and a
+  region's filled archives wherever its box meets their claim, since a map
+  with that region in view does not draw the world there. With no
+  region in view the world's are the layer, so the Contours switch is offered
+  there; prod's world declares none, and nothing changes there. Guards:
+  `shared/src/terrainTiers.test.ts` ("contourClaim"),
+  `frontend/src/components/map/terrainRouter.test.ts` ("contours beside a
+  region's"), `mobile/src/map/sourceResolver.test.ts` ("the world's contours
+  beside a region's") and `frontend/src/geoPdf/terrain.test.ts`
+  ("contourPlans"), `mobile/src/map/terrainRoutes.test.ts` ("routes no
+  contours of an area past the claim") and
+  `shared/src/mapRegionEstimate.test.ts` ("cuts a region's filled archives
+  wherever a box meets its claim"). A region's contours are declared filled (`margin`)
+  exactly where the world declares contours, and every client then credits the
+  world's heights on them (`worldFillCredit`; guard: `shared/src/regions.test.ts`,
+  "declares a region's archives filled exactly where its world declares that
+  layer"). Everything else above stands.
+- **Update 2027-01-01: online, both clients draw the world's hillshade to z14.**
+  `onlineMaxzoom` in `shared/src/terrarium.ts`, read through `drawnMaxzoom`; a
+  save still keeps z8 to z13, and a region's claim is still cut at z13. MapLibre
+  steepens a tile's shading by its zoom below z15, so z13 beside a region's z15
+  drew 1.5 times as strong. Not z15: over 30 m data those tiles draw the
+  source's scan lines. Guards: `shared/src/terrainTiers.test.ts` ("cuts the
+  hillshade claim at the saved zoom, however deep the world is drawn") and
+  `mobile/src/map/sourceResolver.test.ts` ("reads the world's public tiles by
+  their template, alone and round a region"). Everything else above stands.
 
 ## Consequences
 
@@ -298,7 +370,9 @@ read, none of them a location.)
   handler, and Logjam GPS, which has no such hook, would decode PNGs by hand
   (`mobile/src/offline/demPng.ts`), for a strip no one has seen on a real
   border. Revisit when it shows. (Updated 2026-11-30: the fill is built, at
-  build time, which needs neither decoder; at draw time it stays rejected. See
+  build time, which needs neither decoder; at draw time it stays
+  rejected, but for Logjam Web's 3D terrain while the world declares no heights
+  (updated 2026-12-31). See
   [0055](0055-a-regions-terrain-archives-are-filled-with-the-worlds-heights-out-to-whole-world-tiles.md).)
 - **Every region touching the printed sheet** (the rule above, without its
   exception). A sheet over two regions would print both sides from their own

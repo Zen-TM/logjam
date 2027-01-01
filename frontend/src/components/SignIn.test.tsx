@@ -25,7 +25,12 @@ vi.mock("./SignInTerrain", () => ({ default: () => null }));
 vi.mock("./useSignInArea", () => ({ default: () => null }));
 vi.mock("./Footer", () => ({ default: () => null }));
 
-import { SIGN_IN_COPY } from "@logjam/shared";
+vi.mock("@logjam/shared", async (original) => {
+  const shared = await original<typeof import("@logjam/shared")>();
+  return { ...shared, keepsTypedPassword: vi.fn(shared.keepsTypedPassword) };
+});
+
+import { keepsTypedPassword, SIGN_IN_COPY } from "@logjam/shared";
 import SignIn from "./SignIn";
 
 const onRedirect = vi.fn(async () => {});
@@ -100,6 +105,8 @@ describe("SignIn under Cognito", () => {
     expect(onRedirect).not.toHaveBeenCalled();
   });
 
+  // Mutation: clear the password in handleSignIn's catch, and a typo in it can't
+  // be corrected.
   it("keeps the form and shows what Cognito refused", async () => {
     const refused = new Error("Incorrect email or password.");
     refused.name = "NotAuthorizedException";
@@ -110,6 +117,9 @@ describe("SignIn under Cognito", () => {
     press("Sign in");
     await screen.findByText("Incorrect email or password.");
     expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(/^Password/).value).toBe(
+      PASSWORD,
+    );
   });
 
   // Mutation: drop the branch, and someone who closed the tab before entering
@@ -305,5 +315,71 @@ describe("SignIn, going from Sign in to Sign up", () => {
     for (const field of screen.getAllByLabelText(/password/i)) {
       expect((field as HTMLInputElement).value).toBe("");
     }
+  });
+});
+
+describe("SignIn, on every change of screen", () => {
+  // The rule itself is tested in `shared/src/signInForm.test.ts`. Mutation: write
+  // the comparison in `goTo` again, and the two clients can drift.
+  it("asks the shared rule whether to keep the password", () => {
+    draw();
+    press("Forgot password?");
+    expect(keepsTypedPassword).toHaveBeenLastCalledWith(
+      "signIn",
+      "forgotPassword",
+    );
+    press("Back to sign in");
+    expect(keepsTypedPassword).toHaveBeenLastCalledWith(
+      "forgotPassword",
+      "signIn",
+    );
+  });
+});
+
+describe("SignIn, after a password reset", () => {
+  async function resetAfterWrongPassword() {
+    onPasswordSignIn.mockRejectedValueOnce(new Error("refused"));
+    draw();
+    type("Email", EMAIL);
+    type("Password", "wrong-password");
+    press("Sign in");
+    await screen.findByText("Couldn't sign in. Try again.");
+    press("Forgot password?");
+    press("Send reset code");
+    await screen.findByLabelText(/^Reset code/);
+    type("Reset code", "123456");
+    type("New password", PASSWORD);
+    type("Confirm new password", PASSWORD);
+  }
+
+  // Mutation: delete the `setPassword("")` in `goTo`.
+  it("does not bring back the password refused before it", async () => {
+    await resetAfterWrongPassword();
+    press("Reset password");
+    await screen.findByText("Password reset. Sign in to continue.");
+    expect(screen.getByLabelText<HTMLInputElement>(/^Password/).value).toBe("");
+    expect(screen.getByLabelText<HTMLInputElement>(/^Email/).value).toBe(EMAIL);
+  });
+
+  // Mutation: delete the `key`s on the forms, and "New password" becomes the
+  // Email box, which a password manager may still take for a password's.
+  it("gives each screen its own inputs", async () => {
+    await resetAfterWrongPassword();
+    const before = [...document.querySelectorAll("input")];
+    press("Reset password");
+    await screen.findByText("Password reset. Sign in to continue.");
+    const after = [...document.querySelectorAll("input")];
+    expect(before.length).toBeGreaterThanOrEqual(3);
+    expect(after.length).toBeGreaterThanOrEqual(2);
+    for (const input of after) expect(before).not.toContain(input);
+  });
+
+  // Mutation: delete the hidden username input from the reset form.
+  it("tells a password manager whose password is being reset", async () => {
+    await resetAfterWrongPassword();
+    const username = document.querySelector<HTMLInputElement>(
+      'input[autocomplete="username"]',
+    );
+    expect(username?.value).toBe(EMAIL);
   });
 });

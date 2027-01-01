@@ -70,6 +70,26 @@ describe("MapScreen's tools tray and a touch outside it", () => {
   });
 });
 
+// The open tray's lower pills reach the instruments' corner on every phone.
+// Mutation: drop `toolsOpen && styles.instrumentsHidden` from the instruments
+// View (the pills then cover the speed and elevation chip), or `!toolsOpen`
+// from the map's `compass` prop (the needle is left alone under the tray).
+describe("the instruments under an open tools tray", () => {
+  it("hide while it is open", () => {
+    const source = readFileSync(
+      new URL("./MapScreen.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(source).toMatch(
+      /styles\.instruments,\s*instrumentsEdge,\s*toolsOpen && styles\.instrumentsHidden,/,
+    );
+    expect(source).toContain("instrumentsHidden: { opacity: 0 }");
+    expect(source).toContain(
+      'compass={followMode !== "course-up" && !toolsOpen}',
+    );
+  });
+});
+
 // Saving an offline map is a tool of the tray, not a tab of the layers sheet.
 // Mutation: call `onSaveMapsOffline` from a layers-sheet row again, drop the
 // `saveMap` branch of `handlePickTool`, or drop `unavailable` from the tray's

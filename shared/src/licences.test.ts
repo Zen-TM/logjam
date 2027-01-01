@@ -21,6 +21,7 @@ import {
   type SharpenedArea,
 } from "./sharpen.js";
 import { SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
+import { ARCHIVE_WORLD } from "./archiveWorld.testHelper.js";
 
 const NSW_ONLY = dataSources([NSW_REGION], WORLD);
 const WITH_SIM = dataSources([NSW_REGION, ...SIM_REGIONS], SIM_WORLD);
@@ -62,6 +63,7 @@ describe("dataSources", () => {
       "weather",
       "weatherMap",
       "dem:sharpened",
+      "dem:lidar-blocks",
       "dem:nsw-5m",
       "terrain:nsw-5m-slope",
       "terrain:nsw-5m-hillshade",
@@ -106,8 +108,12 @@ describe("dataSources", () => {
   // world with an archive of its own lists tiles the app no longer reads.
   it("lists the public worldwide height tiles only while the world has no archive of its own", () => {
     expect(ids(NSW_ONLY)).toContain("dem:terrarium");
-    expect(ids(WITH_SIM)).not.toContain("dem:terrarium");
-    expect(ids(WITH_SIM)).toContain("dem:simworld-heights");
+    expect(ids(WITH_SIM).filter((id) => id === "dem:terrarium")).toHaveLength(
+      1,
+    );
+    const archived = ids(dataSources([NSW_REGION], ARCHIVE_WORLD));
+    expect(archived).not.toContain("dem:terrarium");
+    expect(archived).toContain("dem:simworld-heights");
   });
 
   // Mutation: set NSW's `gaugesLicence` to null, or give a simulated region
@@ -155,8 +161,8 @@ describe("dataSources", () => {
   // Mutation: tag one simulated archive with another licence (Utah's heights
   // `cc0`, a vector cut `cc-by-4`), or leave an invented layer under a real
   // publisher's. The ground's licences are the publishers' (LINZ's CC BY 4.0
-  // model for New Zealand, USGS's public domain for Utah, Copernicus for the
-  // world's, OpenStreetMap's ODbL for every vector cut); the land, fire and
+  // model for New Zealand, USGS's public domain for Utah, the public Terrarium tiles for
+  // the world's, OpenStreetMap's ODbL for every vector cut); the land, fire and
   // coverage layers are invented, so `cc0`.
   it("tags each simulated archive by where its ground comes from", () => {
     const tagged = new Map(WITH_SIM.map((s) => [s.id, s.licence]));
@@ -176,8 +182,8 @@ describe("dataSources", () => {
       "vector:simutah": "odbl",
       "terrain:simutah-land": "cc0",
       "terrain:simutah-fire": "cc0",
-      "dem:simworld-heights": "copernicus-dem",
-      "terrain:simworld-hillshade": "copernicus-dem",
+      "dem:terrarium": "terrain-tiles",
+      "terrain:terrarium-hillshade": "terrain-tiles",
       "vector:world": "odbl",
     };
     expect(Object.keys(expected).length).toBe(18);

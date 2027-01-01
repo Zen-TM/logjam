@@ -10,7 +10,6 @@ import {
   routeUnlinkTombstones,
   shareRevokeTombstones,
   tripDeleteTombstones,
-  placeLinkDeleteTombstones,
   type TombstoneRow,
 } from "./syncTombstones";
 
@@ -143,7 +142,7 @@ describe("routeDeleteTombstones", () => {
     ]);
   });
 
-  it("fans out to every sharee of the linked place", () => {
+  it("fans out to every sharee of the place", () => {
     const rows = routeDeleteTombstones({
       ownerId: "alice",
       routeId: "r1",
@@ -254,7 +253,7 @@ describe("linked routes in place-delete and share-revoke", () => {
       placeId: "c1",
       mediaIds: [],
       shares: [{ id: "s1", sharedWithId: "bob" }],
-      routeId: "r1",
+      routeIds: ["r1", "r2"],
     });
     expect(
       has(rows, { userId: "bob", entityType: "route", entityId: "r1" }),
@@ -262,6 +261,9 @@ describe("linked routes in place-delete and share-revoke", () => {
     expect(
       has(rows, { userId: "alice", entityType: "route", entityId: "r1" }),
     ).toBe(false);
+    expect(
+      has(rows, { userId: "bob", entityType: "route", entityId: "r2" }),
+    ).toBe(true);
   });
 
   it("emits no route rows when the place had none", () => {
@@ -270,19 +272,20 @@ describe("linked routes in place-delete and share-revoke", () => {
       placeId: "c1",
       mediaIds: [],
       shares: [{ id: "s1", sharedWithId: "bob" }],
-      routeId: null,
+      routeIds: [],
     });
     expect(rows.some((r) => r.entityType === "route")).toBe(false);
   });
 
-  it("share revoke takes the linked route with the place record", () => {
+  // Mutation: tombstone only the first of `routeIds`.
+  it("share revoke takes every linked route with the place record", () => {
     const rows = shareRevokeTombstones({
       placeOwnerId: "alice",
       shareeId: "bob",
       shareId: "s1",
       placeId: "c1",
       placeMediaIds: [],
-      routeId: "r1",
+      routeIds: ["r1", "r2"],
     });
     expect(
       has(rows, { userId: "bob", entityType: "route", entityId: "r1" }),
@@ -290,6 +293,9 @@ describe("linked routes in place-delete and share-revoke", () => {
     expect(
       has(rows, { userId: "alice", entityType: "route", entityId: "r1" }),
     ).toBe(false);
+    expect(
+      has(rows, { userId: "bob", entityType: "route", entityId: "r2" }),
+    ).toBe(true);
   });
 });
 
@@ -306,26 +312,6 @@ describe("friendshipDeleteTombstones", () => {
   });
 });
 
-describe("placeLinkDeleteTombstones", () => {
-  it("is owner-only — a link grants no visibility, so no sharee holds one", () => {
-    expect(
-      placeLinkDeleteTombstones({ ownerId: "alice", linkIds: ["l1", "l2"] }),
-    ).toEqual([
-      { userId: "alice", entityType: "placeLink", entityId: "l1" },
-      { userId: "alice", entityType: "placeLink", entityId: "l2" },
-    ]);
-  });
-
-  it("is empty for a place that was linked to nothing", () => {
-    expect(
-      placeLinkDeleteTombstones({ ownerId: "alice", linkIds: [] }),
-    ).toEqual([]);
-  });
-});
-
-// Direct sharing's revocation fan-out. The trap this guards: revoking a direct
-// share deletes NOTHING the owner can see, so without these rows the
-// recipient's mirror keeps the route forever.
 describe("directShareRevokeTombstones", () => {
   it("tombstones each losing user, and never the owner", () => {
     expect(

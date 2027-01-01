@@ -68,16 +68,20 @@ the mask under one of them and it renders half the screen.
 **Every region download also saves the DEM, and that is not optional.** The plan
 in `shared/src/mapRegionEstimate.ts` appends a `terrarium` source
 (`DEM_SOURCE_ID`; updated 2026-11-16: where the world declares an archive, see
-the update of that date below) to every run: one flat level at `TERRARIUM.sampleZoom`, priced
+the update of that date below) to every run: one flat level at `TERRARIUM.sampleZoom` (updated 2026-12-31: more levels outside the regions where the
+world shades from these tiles, see the update of that date below), priced
 into the same size estimate, tile cap and free-space check as the basemaps, and
-enqueued as an ordinary `tile-pyramid` job whose `zMin === zMax`. It lands as a
+enqueued as an ordinary `tile-pyramid` job whose `zMin === zMax` (updated
+2026-12-31). It lands as a
 `dem-region` artifact — same group id as the run, so Saved shows it inside the
-area's card and deleting the area takes it — which the resolver never draws.
+area's card and deleting the area takes it — which the resolver never draws
+(updated 2026-12-31: it shades the hillshade where the world declares one).
 Without it, elevation profiles, point heights and route gain/loss die the moment
 the phone loses signal, which is the trip the download exists for. The reader is
 `offline/demLookup.ts` (MBTiles → `demPng.ts` → the shared pixel maths), wired
-into `useElevationProfile` LOCAL FIRST: saved regions answer, and only a line
-nothing on disk covers goes to the API. That also gives a guest elevation, which
+into `useElevationProfile`: saved regions answer, and the API is asked for a
+line nothing on disk covers, or one with finer heights online (updated
+2026-12-31). That also gives a guest elevation, which
 the API path never could.
 
 - **Update 2026-10-11: a signed-in run also saves one clip of each DEM archive
@@ -97,7 +101,8 @@ the API path never could.
   worldwide DEM is saved as a clip, not a tile pyramid.** `planRegionForBasemaps`
   adds the world entry's clips (`WORLD.terrain`, `shared/src/regions.ts`) after
   the regions' for every area, and leaves out the `terrarium` pyramid job when
-  the world declares `terrain.heights`; `DEM_SOURCE_ID` is then that archive's
+  the world declares `terrain.heights` (updated 2026-12-31: heights with an
+  archive of its own); `DEM_SOURCE_ID` is then that archive's
   id, so the card's missing-elevation line reads its clip. Prod declares none,
   so it still saves the Terrarium tiles. The DEM is still saved with every
   area. Guard: `shared/src/mapRegionEstimate.test.ts` ("clips the world's
@@ -129,6 +134,45 @@ the API path never could.
   ("asks only for the tiles the index has, and cuts the rest from them"),
   `sourceResolver.test.ts` ("an out of date NSW save is one made for another
   style"). Everything else above stands.
+- **Update 2026-12-31: heights are read finest first, saved or not.** Online,
+  where a public LiDAR block or a regional DEM is finer than what the phone
+  holds, the network is asked, and the saved heights answer after a short wait
+  or a failure ([0028](0028-a-height-comes-from-the-finest-dem-source-that-has-it.md)).
+  Offline asks for nothing. The DEM is still saved with every area, and it is
+  what answers with no signal, which is what holds this decision up. Guard:
+  `mobile/src/offline/demLookup.test.ts`. Everything else above stands.
+- **Update 2026-12-31: saved ground is drawn from the phone online too,
+  whatever the signal.** On a weak signal the phone still reads as online, and
+  MapLibre stretches a coarse remote tile over one that is still loading, so a
+  remote source on top blurs a sharp saved map. A raster basemap's saved clips
+  sit over its remote source up to the detail they were saved at, and under it
+  past that (`resolveBasemap` in `mobile/src/map/sourceResolver.ts`). Our
+  vector map, the contours, the hillshade and the slope are drawn from one
+  saved clip while it holds the whole view (`savedClipOver` and
+  `savedTerrainOver` in `mobile/src/offline/coveredByOfflineMaps.ts`), as the
+  NSW vector map already was, and from the network otherwise. A sharpened area
+  in view that is not saved keeps its terrain layer online, or the save would
+  hide it. The cost: on a good signal saved ground shows the saved version,
+  coarser heights included, until Update in Saved; and with the view only
+  partly inside a save, a weak signal can still leave the vector map blank.
+  This changes what is drawn, not how a height is read (the update above).
+  Guards: `sourceResolver.test.ts` ("saved clips and the remote source"),
+  `layerOrder.test.ts` ("keeps every clip over the remote when the signal
+  returns"), `coveredByOfflineMaps.test.ts` ("savedClipOver",
+  "savedTerrainOver"). Everything else above stands.
+- **Update 2026-12-31: where the world shades its hillshade from the public
+  Terrarium tiles, an area not inside one region keeps them from the shallow
+  zooms.** That world has no archive to clip
+  ([0051](0051-what-a-map-offers-follows-the-ground-it-shows-and-an-accounts-chosen-regions-only-set-defaults.md),
+  [0054](0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md)),
+  so the one `terrarium` pyramid serves height readings and the offline
+  hillshade, from z8 to `TERRARIUM.sampleZoom`, priced like any other. Inside
+  one region, and while the world declares nothing (prod), it is the one level
+  as above. The DEM is still saved with every area, which holds this decision
+  up. Guards: `shared/src/mapRegionEstimate.test.ts` ("saves the Terrarium
+  tiles from the shallow zooms outside a region"),
+  `mobile/src/map/sourceResolver.test.ts` ("shades a saved area outside every
+  region from its Terrarium tiles"). Everything else above stands.
 
 **Size estimates are measured, not guessed.** Each downloadable provider map's entry
 (updated 2026-12-24) in
@@ -149,6 +193,15 @@ test asserts the range still brackets a real 34-tile download.
 
 ## Alternatives considered
 
+- **Always answer from the saved heights first.** No request where the phone
+  can answer. Rejected: a saved 5 m would hide the 1 m the network has (updated
+  2026-12-31).
+- **Online tiles over the saved ones,** so a current tile wins and the save
+  only fills gaps. Built in December 2026 and removed: the coarse tile MapLibre
+  stretches while a finer one loads is not a gap, and it covered the save.
+- **Switching to the saves when reception is poor.** MapLibre RN hands JS no
+  tile timing or errors, so it would be a guess, and the map would flip back
+  and forth as the signal changes.
 - A progress screen with a Done gate: `RegionDownloadProgressScreen.tsx` was
   deleted (2026-08-16) with its Done gate: a run outlives the screen that
   started it, and a screen whose only job is to be waited on is one the user

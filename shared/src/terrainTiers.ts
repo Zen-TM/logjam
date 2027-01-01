@@ -22,6 +22,7 @@
 import { wrapTileX } from "./geoPdfTileMath.js";
 import { lonLatToTile } from "./mapRegionEstimate.js";
 import {
+  drawnMaxzoom,
   layerIn,
   type Region,
   type Ring,
@@ -266,6 +267,26 @@ export function claimMeets(
   });
 }
 
+/**
+ * The claim that splits contour lines between `region` and `world`: a tile that
+ * meets it is the region's, any other the world's (`claimMeets`), the rule the
+ * hillshade goes by, and the tiles `topo/margin_fill.py` writes the region's
+ * contour strip over (ADR 0055). Null where the two do not both declare contours, as in
+ * prod: the region's archive then draws as it is. The two are read as separate
+ * sources, not one, so each is styled by its own `contourSpec` (a region in
+ * feet beside the metric world). Guard: `terrainTiers.test.ts`
+ * ("contourClaim").
+ */
+export function contourClaim(
+  region: Region | null,
+  world: Region | null,
+): readonly TileRange[] | null {
+  const mine = layerIn(region, "contours");
+  const theirs = layerIn(world, "contours");
+  if (!region || !mine || !theirs || region.id === world!.id) return null;
+  return regionClaim(region, mine, theirs.maxzoom);
+}
+
 /** The world tier's answer on a tile: its own archive. */
 export type TierAnswer<A extends RoutedTerrain> =
   TerrainTileAnswer<A> | "world";
@@ -299,7 +320,8 @@ export function terrainTileSource<A extends RoutedTerrain>(
   if (!mine || !region) return "absent";
   const layer = TIER_ARCHIVE_LAYER[key];
   const theirs = world && world.id !== region.id ? layerIn(world, key) : null;
-  if (!theirs) return terrainTileArchive(areas, layer, z, x, y, mine.maxzoom);
+  if (!theirs)
+    return terrainTileArchive(areas, layer, z, x, y, drawnMaxzoom(mine));
   const area = areaHolding(areas, layer, z, x, y);
   if (area) return z <= area.zmax ? area : "absent";
   if (
@@ -307,5 +329,5 @@ export function terrainTileSource<A extends RoutedTerrain>(
     claimMeets(regionClaim(region, mine, theirs.maxzoom), z, x, y)
   )
     return terrainTileArchive([], layer, z, x, y, mine.maxzoom);
-  return z >= theirs.minzoom && z <= theirs.maxzoom ? "world" : "absent";
+  return z >= theirs.minzoom && z <= drawnMaxzoom(theirs) ? "world" : "absent";
 }

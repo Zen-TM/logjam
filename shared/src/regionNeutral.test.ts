@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
 
 const repo = join(import.meta.dirname, "..", "..");
 const PACKAGES = ["shared/src", "frontend/src", "mobile/src", "api/src"];
-const TEST_FILE = /\.test\.tsx?$|(^|\/)__(tests|fixtures|mocks)__\//;
+const TEST_FILE =
+  /\.(test|testHelper)\.tsx?$|(^|\/)__(tests|fixtures|mocks)__\//;
 
 // The declaration itself, and the simulated regions it takes in.
 const DECLARES = ["shared/src/regions.ts", "shared/src/simRegions.ts"];

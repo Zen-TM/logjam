@@ -4,6 +4,7 @@
 // not Postgres enums, so a new word needs no migration; this file is the
 // only list.
 
+import type { PlacePoint } from "./placePoints.js";
 import { say, type UserSentence } from "./userSentence.js";
 import type { MediaItem } from "./media.js";
 import type { ForeignFieldValue } from "./fieldValues.js";
@@ -159,6 +160,8 @@ export type TripPlanPlace = TripPlanItemBase & {
   latitude: number;
   longitude: number;
   elevation: number | null;
+  /** Copied in with the place; read-only in the plan. */
+  points: PlacePoint[];
   /** Always a system type. */
   placeTypeId: string;
   /** The adder's custom type, kept by name and icon key; null for a system

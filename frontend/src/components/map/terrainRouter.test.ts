@@ -1,26 +1,36 @@
 import {
+  drawnMaxzoom,
   lat2tileY,
+  lidarBlockAreas,
   lon2tileX,
   NSW_REGION,
   REGIONS,
   type Region,
+  SIM_UTAH,
   type SharpenedOverlay,
   SIM_NZ,
   SIM_WORLD,
   terrainTileArchive,
   WORLD,
+  withLidarBlocks,
 } from "@logjam/shared";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Each archive the router opens answers from this table: url → zoom → tile.
 // One in `failing` rejects instead, as an expired or deleted URL does.
 const held = vi.hoisted(() => new Map<string, Set<number>>());
 const failing = vi.hoisted(() => new Map<string, Error>());
 vi.mock("pmtiles", () => ({
-  PMTiles: class {
+  FetchSource: class {
     url: string;
     constructor(url: string) {
       this.url = url;
+    }
+  },
+  PMTiles: class {
+    url: string;
+    constructor(source: { url: string }) {
+      this.url = source.url;
     }
     async getZxy(z: number) {
       const failure = failing.get(this.url);
@@ -327,8 +337,8 @@ describe("a region whose archive goes deeper than z15", () => {
 });
 
 describe("the world tier under a region", () => {
-  const NZ = statewide(SIM_NZ.terrain.hillshade!.archivePath);
-  const WORLD_URL = statewide(SIM_WORLD.terrain.hillshade!.archivePath);
+  const NZ = statewide(SIM_NZ.terrain.hillshade!.archivePath!);
+  const WORLD_URL = SIM_WORLD.terrain.hillshade!.urlTemplate!;
   const tile = (lon: number, lat: number, z: number) => ({
     x: lon2tileX(lon, z),
     y: lat2tileY(lat, z),
@@ -337,6 +347,22 @@ describe("the world tier under a region", () => {
     const { x, y } = tile(lon, lat, z);
     return read("hillshade", z, x, y, SIM_NZ, areas);
   };
+  // The world's tiles are a public set, fetched by their own address: answered
+  // from the same tables, under the template.
+  const asked: string[] = [];
+  beforeEach(() => {
+    asked.length = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      const failure = failing.get(WORLD_URL);
+      if (failure) throw failure;
+      const z = Number(url.split("/terrarium/")[1]!.split("/")[0]);
+      return held.get(WORLD_URL)?.has(z)
+        ? new Response(new TextEncoder().encode(`${WORLD_URL}@${z}`))
+        : new Response(null, { status: 404 });
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
   // The Makarora box, and the sea between New Zealand's two islands.
   const INSIDE = [169.25, -44.05] as const;
   const OUTSIDE = [172.5, -40.5] as const;
@@ -406,7 +432,7 @@ describe("the world tier under a region", () => {
   // region's archive, not left to its parent.
   it("leaves a tile past the world's zooms to its parent outside the region", async () => {
     setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
-    const top = SIM_WORLD.terrain.hillshade!.maxzoom;
+    const top = drawnMaxzoom(SIM_WORLD.terrain.hillshade!);
     held.set(WORLD_URL, new Set([top, top + 1]));
     expect(await at(...OUTSIDE, top)).toBe(`${WORLD_URL}@${top}`);
     await expect(at(...OUTSIDE, top + 1)).rejects.toSatisfy(
@@ -423,6 +449,27 @@ describe("the world tier under a region", () => {
     await expect(at(...OUTSIDE, 9)).rejects.toSatisfy(isAbsentTerrainTile);
     failing.set(NZ, new Error("Bad response code: 404"));
     await expect(at(...INSIDE, 12)).rejects.toThrow("Bad response code: 404");
+  });
+
+  // Mutations: take `!template` out of the rethrow test in `terrainTile`, or
+  // hand a refused response's body back as a tile: a public tile that fails
+  // over ground no region covers then drops the world's hillshade, or draws
+  // the refusal.
+  it("leaves a public tile that fails or is missing to its parent", async () => {
+    setRoutedAreas([], [NSW_REGION, SIM_NZ, SIM_WORLD]);
+    const { x, y } = tile(...OUTSIDE, 9);
+    const world = () => read("hillshade", 9, x, y, SIM_WORLD, []);
+    held.set(WORLD_URL, new Set([9]));
+    expect(await world()).toBe(`${WORLD_URL}@9`);
+    expect(asked[asked.length - 1]).toBe(
+      WORLD_URL.replace("{z}", "9")
+        .replace("{x}", `${x}`)
+        .replace("{y}", `${y}`),
+    );
+    held.set(WORLD_URL, new Set());
+    await expect(world()).rejects.toSatisfy(isAbsentTerrainTile);
+    failing.set(WORLD_URL, new TypeError("Failed to fetch"));
+    await expect(world()).rejects.toSatisfy(isAbsentTerrainTile);
   });
 
   // Mutation: take the claim path of `terrainTileSource` whenever a world is
@@ -461,5 +508,98 @@ describe("the world tier under a region", () => {
         }
     }
     expect(checked).toBe(2 * 7 * 3);
+  });
+});
+
+describe("the terrain router over public LiDAR blocks", () => {
+  // The z12 block the made-up area sits in, and its neighbour to the east.
+  const blocks = lidarBlockAreas({
+    v: 1,
+    built: "2026-12-30T00:00:00Z",
+    credit: "made up",
+    surveysPath: "",
+    blocks: [3762, 3763].map((x) => ({
+      x,
+      y: 2456,
+      rev: "0a1b2c3d",
+      zmax: 16,
+      captured: "201804",
+      contours: true,
+    })),
+  }).map((b) => ({
+    ...b,
+    heightsUrl: statewide(b.paths.heights),
+    slopeUrl: statewide(b.paths.slope),
+    contoursUrl: statewide(b.paths.contours!),
+  }));
+
+  // Mutations: route from `areas` without the blocks, or rank a block over the
+  // user's area.
+  it("reads a block's ground from the block, under the user's own area", async () => {
+    const all = withLidarBlocks([area], blocks);
+    route(all);
+    for (const url of [area, ...blocks]) held.set(url.slopeUrl, new Set([16]));
+    const tile = (x15: number) =>
+      read("slope", 16, x15 * 2, 19654 * 2, NSW_REGION, all);
+    expect(await tile(30100)).toBe(`${area.slopeUrl}@16`);
+    expect(await tile(30096)).toBe(`${blocks[0]!.slopeUrl}@16`);
+    expect(await tile(30104)).toBe(`${blocks[1]!.slopeUrl}@16`);
+  });
+
+  // Mutation: keep the list `areasInRegion` gave before `setRoutedAreas`.
+  it("forgets the last set's blocks when the set changes", async () => {
+    route(blocks);
+    held.set(blocks[0]!.slopeUrl, new Set([16]));
+    const tile = () =>
+      read("slope", 16, 30096 * 2, 19654 * 2, NSW_REGION, blocks);
+    expect(await tile()).toBe(`${blocks[0]!.slopeUrl}@16`);
+    route([]);
+    await expect(tile()).rejects.toSatisfy(isAbsentTerrainTile);
+  });
+});
+
+describe("contours beside a region's", () => {
+  const OWN = statewide(SIM_UTAH.terrain.contours!.archivePath);
+  const WORLD_LINES = statewide(SIM_WORLD.terrain.contours!.archivePath);
+  const INSIDE = [-112.945, 37.285] as const;
+  const OUTSIDE = [-112.5, 37.285] as const;
+  const at = async (
+    key: string,
+    [lon, lat]: readonly [number, number],
+    z: number,
+  ) => read(key, z, lon2tileX(lon, z), lat2tileY(lat, z), SIM_UTAH, []);
+
+  // Mutations: drop the `claimed` test from the `beside` branch of
+  // `terrainTile` (the world's lines draw over the region's), or the one on
+  // the region's answer (the region's draw past its claim over the world's).
+  it("draws each tile from one of the two, by the claim", async () => {
+    setRoutedAreas([], [SIM_UTAH, SIM_WORLD]);
+    held.set(OWN, new Set([12, 13]));
+    held.set(WORLD_LINES, new Set([12]));
+    expect(await at("contours", INSIDE, 12)).toBe(`${OWN}@12`);
+    expect(await at("contours", INSIDE, 13)).toBe(`${OWN}@13`);
+    expect(await at("worldcontours", INSIDE, 12)).toBe("");
+    expect(await at("contours", OUTSIDE, 12)).toBe("");
+    expect(await at("contours", OUTSIDE, 13)).toBe("");
+    expect(await at("worldcontours", OUTSIDE, 12)).toBe(`${WORLD_LINES}@12`);
+  });
+
+  // Mutation: empty only the region's own answer past the claim
+  // (`answer === "statewide"`), and an area's lines draw over the world's.
+  it("draws no area's lines past the claim, where the world's are", async () => {
+    // A survey box from inside simulated Utah out to ground past its claim.
+    const [lon, lat] = OUTSIDE;
+    const x15 = lon2tileX(lon, 15) & ~1;
+    const y15 = lat2tileY(lat, 15) & ~1;
+    const over: SharpenedOverlay = {
+      ...area,
+      coverage: [INSIDE[0], lat - 0.01, lon, lat + 0.01],
+      tiles15: [x15, y15, x15 + 1, y15 + 1],
+    };
+    setRoutedAreas([over], [SIM_UTAH, SIM_WORLD]);
+    held.set(over.contoursUrl!, new Set([14]));
+    expect(
+      await read("contours", 14, x15 >> 1, y15 >> 1, SIM_UTAH, [over]),
+    ).toBe("");
   });
 });

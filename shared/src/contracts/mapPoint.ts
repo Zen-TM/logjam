@@ -65,6 +65,10 @@ export const MAP_POINT = {
     // From the API's point route on Logjam Web and from the DEM tiles on
     // Logjam GPS; both say nothing where the fine DEM cannot tell.
     { key: "slope" },
+    // How detailed the height is, from the source that gave it
+    // (`heightDetail`). A whole line below Elevation and Slope: beside
+    // Elevation its sentence widens Logjam Web's panel as it arrives.
+    { key: "detail" },
     // Read from the Land overlay's own archive at the point, whether or not
     // the overlay is on (`landAtPoint`): a byte range of our own archive or of
     // the clip saved on the phone, so no coordinate goes anywhere for this.
@@ -82,6 +86,7 @@ export const MAP_POINT = {
     position: t`Coordinates`,
     gridReference: t`Grid reference`,
     elevation: t`Elevation`,
+    detail: t`Detail`,
     distance: t`Distance`,
     bearing: t`Bearing`,
     slope: t`Slope`,
@@ -291,6 +296,7 @@ export type MapPointFact = {
     | "position"
     | "gridReference"
     | "elevation"
+    | "detail"
     | "accuracy"
     | "fixAge"
     | "distance"
@@ -391,7 +397,8 @@ export type MapPointFix = {
  * way, and `coverage` `coverageAtPoint`'s for the picked carrier. `weatherMap` is
  * what the Weather overlay draws at the point (`weatherPointReading`): absent
  * with the overlay off or no value there, and then there is no figure.
- * `slopePending` and `weatherMapPending` (the layer being read) hold the row's
+ * `detail` is `heightDetail`'s answer, given only beside a terrain height.
+ * `slopePending`, `detailPending` and `weatherMapPending` (the layer being read) hold the row's
  * place with "Checking…" while its figure is still on its way, so a panel
  * drawn before the answer is already the height it ends at (a row that then
  * finds nothing is dropped). Only Logjam Web passes them: it places its panel
@@ -403,6 +410,8 @@ export function mapPointFacts(input: {
   point: MapPointCoord;
   elevation: MapPointElevation;
   from: MapPointCoord | null;
+  detail?: string | null;
+  detailPending?: boolean;
   slopeDegrees?: number | null;
   slopePending?: boolean;
   weatherMapPending?: WeatherLayerKey | null;
@@ -424,6 +433,8 @@ export function mapPointFacts(input: {
     point,
     elevation,
     from,
+    detail,
+    detailPending,
     slopeDegrees,
     slopePending,
     weatherMapPending,
@@ -502,6 +513,21 @@ export function mapPointFacts(input: {
       key: "slope",
       label: copy.slope,
       value: copy.elevationChecking,
+    });
+  // Nothing to say of the receiver's own height, or of no height at all.
+  if (detailPending)
+    facts.push({
+      key: "detail",
+      label: copy.detail,
+      value: copy.elevationChecking,
+      span: true,
+    });
+  else if (detail && elevation.state === "known")
+    facts.push({
+      key: "detail",
+      label: copy.detail,
+      value: detail,
+      span: true,
     });
   if (land) facts.push({ key: "land", label: copy.land, value: land });
   if (fire) facts.push({ key: "fire", label: copy.fire, value: fire });

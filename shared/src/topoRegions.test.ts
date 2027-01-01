@@ -72,8 +72,8 @@ describe("topo/regions.json", () => {
     );
     expect(margins).toEqual({
       nsw: [false, false],
-      simnz: [true, true],
-      simutah: [true, true],
+      simnz: [true, false],
+      simutah: [true, false],
     });
   });
 

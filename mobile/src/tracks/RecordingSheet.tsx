@@ -128,6 +128,7 @@ export function RecordingSheet({
     {
       gpsFixes,
       maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
+      recorded: true,
     },
   );
 

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { CurrentUserIdContext } from "../CurrentUserIdContext";
 import { useIsMobile } from "../useIsMobile";
+import { hiddenPlaces, useOverlaySwitches } from "./map/overlaySwitches";
 import { useBackLayer } from "../ui/backLayers";
 import { useLeaveGuard } from "../ui/leaveGuard";
 import NavRail from "./sidebar/NavRail";
@@ -58,6 +59,7 @@ import type { TBbox } from "./map/Map";
 import { pressClosedGauge, terrainKeyOf } from "./map/layerOrder";
 import { terrainDrawn } from "./map/terrainDrawn";
 import { terrainEntries } from "./map/terrainEntries";
+import { useLidarBlocks } from "../useLidarBlocks";
 import { nextViewRegion, startingView } from "./map/viewRegion";
 import { setRoutedAreas } from "./map/terrainRouter";
 import { useBootDefinitions } from "../useBootDefinitions";
@@ -73,7 +75,6 @@ import {
 } from "./sidebar/panels";
 import {
   usePlaces,
-  usePlaceTracks,
   useStandaloneFiles,
   useStandaloneTracks,
   useRoutes,
@@ -96,15 +97,7 @@ import {
   getTopoExport,
   getPlaceDetail,
 } from "../placeUtils";
-import {
-  drawExitPanel,
-  drawTarget,
-  fillWaySlot,
-  placeIsGone,
-  planDrawnSave,
-  type SlotIncumbent,
-} from "./dialogs/addWayModel";
-import { useConfirm } from "./sidebar/panels/useConfirm";
+import { drawExitPanel, drawTarget, placeIsGone } from "./dialogs/addWayModel";
 import LayersPopover, { type LayersStart } from "./map/LayersPopover";
 import WeatherBar from "./map/WeatherBar";
 import { useWeatherMap } from "./map/useWeatherMap";
@@ -178,8 +171,8 @@ import {
   pickNextTrackColor,
   ADD_WAY,
   wayFailureMessage,
-  WayRemovalError,
   TERRAIN_LAYER_DEFAULTS,
+  withLidarBlocks,
   TERRAIN_LAYER_KEYS,
   normalizeTerrainLayers,
   normalizeCarrier,
@@ -190,6 +183,7 @@ import {
   weatherTotalsNow,
   type TerrainSwitchKey,
   MAP_OVERLAY_DEFAULTS,
+  wayOverlayOf,
   canyonOffersFor,
   opensPreview,
   TRIP_PLAN_PAGE,
@@ -209,6 +203,7 @@ import {
   type LonLatBox,
   t,
   withLivePlaceNames,
+  noMapDataNotice,
 } from "@logjam/shared";
 import type {
   MapPointCoord,
@@ -220,7 +215,6 @@ import { useStoredState } from "../useStoredState";
 import { applyDisplayUnits } from "../displayUnits";
 import { useSlopeBands } from "../slopeBandsPreference";
 import { useRecordLanguage } from "../languageSetting";
-import { useThemePreferences } from "../themePreferences";
 import { useToast } from "./feedback/ToastProvider";
 import { useWayFileVerbs } from "./sidebar/panels/downloadWayFile";
 import { useToastOnce } from "./feedback/useToastOnce";
@@ -273,6 +267,12 @@ function App() {
       ),
     [storedFilters, placeCustomFieldDefs],
   );
+  // A point pressed on the map, until its place's page has gone to it.
+  const [pointFocus, setPointFocus] = useState<{
+    placeId: string;
+    pointId: string;
+  } | null>(null);
+  const clearPointFocus = useCallback(() => setPointFocus(null), []);
   const [openFiltersRequested, setOpenFiltersRequested] = useState(false);
   const consumeOpenFilters = useCallback(
     () => setOpenFiltersRequested(false),
@@ -281,6 +281,10 @@ function App() {
   const [selectedPlaceID, setSelectedPlaceIDRaw] = useState<string | null>(
     null,
   );
+  // The place in focus: the last one picked, which outlives its page or panel.
+  // The map rings its pin and stands its points out (`focusedPoints`). Memory
+  // only, so a reload or sign-out ends it.
+  const [focusedPlaceId, setFocusedPlaceId] = useState<string | null>(null);
   // The trip whose page is open. A trip is READ on a page like a place and a
   // way (DESIGN.md), so it needs the same one piece of state.
   const [selectedTripLogId, setSelectedTripLogIdRaw] = useState<string | null>(
@@ -381,14 +385,14 @@ function App() {
   // what a thing IS — a pin is a place, a line is a way — so nothing belongs to
   // both and no toggle overlaps another (LayersPopover carries the reasoning).
   //
-  // NEW KEYS, not the old four reused: those answered different questions, and
-  // a stored `false` for "shared ways" arriving as "hide every line I have"
-  // would silently empty the map of someone who had only ever hidden a friend's.
-  const [showPlaces, setShowPlaces] = useStoredState(
-    "logjam.showPlaces",
-    MAP_OVERLAY_DEFAULTS.places,
-  );
-  const [showWays, setShowWays] = useStoredState("logjam.showWays", true);
+  // Each has sub-switches (`overlaySwitches.ts`).
+  const overlaySwitches = useOverlaySwitches();
+  const {
+    places: showPlaces,
+    ways: showWays,
+    wayShown,
+    hiddenWays,
+  } = overlaySwitches;
   // Off until asked for: the layer fetches a public file only while it is on.
   const [showGauges, setShowGauges] = useStoredState(
     "logjam.showGauges",
@@ -413,13 +417,12 @@ function App() {
   // what stands in the way (arming the measure tool over a draft with points).
   const afterRouteCancel = useRef<(() => void) | null>(null);
   const [editingRouteId, setEditingRouteId] = useState<string | null>(null);
-  // The place whose route slot a new drawing fills, when "Add a way" asked for
+  // The place a new drawing is added to, when "Add a way" asked for
   // the pen; the save links it and the way out comes back to that place.
   const [drawPlaceId, setDrawPlaceId] = useState<string | null>(null);
   // The plan a new drawing is for, when its page asked for the pen: the save
   // adds the way to that plan alone, and the way out comes back to its page.
   const [drawPlanId, setDrawPlanId] = useState<string | null>(null);
-  const displaceConfirm = useConfirm();
   const [savingRoute, setSavingRoute] = useState(false);
   const [namingRoute, setNamingRoute] = useState(false);
   // Persisted: a canyoner who wants creek-following wants it every session.
@@ -518,6 +521,8 @@ function App() {
     setShownOnMap(page.shownOnMap);
     setActivePanelRaw(page.panel);
     setSelectedPlaceIDRaw(page.placeId);
+    if (page.panel === "place-detail" && page.placeId)
+      setFocusedPlaceId(page.placeId);
     setSelectedTripLogIdRaw(page.tripId);
     setSelectedWay(page.way);
     setSelectedPlanId(page.planId);
@@ -638,7 +643,6 @@ function App() {
   );
   const auth = useAuth();
   const authenticated = auth.state === "authenticated";
-  const { hydrateFromUser } = useThemePreferences();
   const {
     currentUser,
     error: currentUserError,
@@ -692,13 +696,15 @@ function App() {
       signedUpNow: auth.newAccount,
     }),
   );
+  // The public LiDAR blocks: drawn like areas, listed for everyone.
+  const lidar = useLidarBlocks(loadsUserData);
   // All of the user's completed LiDAR jobs (with presigned URLs), forgotten
   // on signing out (useCompletedTopoJobs.ts).
   const {
     jobs: completedTopoJobs,
     loaded: completedTopoJobsLoaded,
     refetch: refetchCompletedTopoJobs,
-  } = useCompletedTopoJobs(loadsUserData, authenticated);
+  } = useCompletedTopoJobs(loadsUserData, authenticated, lidar.built);
   // One toast for the whole session, however many vegetation sources fail.
   const topoUnavailableToastShownRef = useRef(false);
 
@@ -752,6 +758,7 @@ function App() {
   const allPlacesRef = useRef<TPlace[]>([]);
   const setSelectedPlaceID = useCallback((id: string | null) => {
     setSelectedPlaceIDRaw(id);
+    if (id) setFocusedPlaceId(id);
     const target = id && allPlacesRef.current.find((p) => p.id === id);
     if (target) setFlyToPlace({ lat: target.latitude, lng: target.longitude });
   }, []);
@@ -828,6 +835,12 @@ function App() {
     () => completedTopoJobs.flatMap((job) => job.sharpened ?? []),
     [completedTopoJobs],
   );
+  // What the Terrain layers, 3D and a GeoPDF read: the user's areas and the
+  // public blocks, in the order they answer (`withLidarBlocks`).
+  const routedAreas = useMemo(
+    () => withLidarBlocks(sharpenedAreas, lidar.blocks),
+    [sharpenedAreas, lidar.blocks],
+  );
   // What sharpening offers for an action about `box`, else about the ground the
   // map shows (`sharpenOfferFor`).
   const sharpenFor = (box: LonLatBox | null) =>
@@ -870,8 +883,8 @@ function App() {
   const mapTopoLayers = useMemo(() => {
     // Here, not in an effect: the Map's effects run before this component's,
     // and its routed sources ask for tiles as soon as it adds them.
-    setRoutedAreas(sharpenedAreas);
-    const entries = terrainEntries(viewRegion, sharpenedAreas);
+    setRoutedAreas(routedAreas);
+    const entries = terrainEntries(viewRegion, routedAreas);
     return [
       ...[...TERRAIN_LAYER_KEYS]
         .reverse()
@@ -881,11 +894,13 @@ function App() {
             ? entries.weather
               ? [{ ...entries.weather, pmtilesUrl: weatherUrl }]
               : []
-            : (entries[key] ?? []),
+            : entries[key]
+              ? [entries[key].beside, entries[key]].filter((e) => !!e)
+              : [],
         ),
       ...vegetationLayers,
     ];
-  }, [shown, vegetationLayers, sharpenedAreas, viewRegion, weatherUrl]);
+  }, [shown, vegetationLayers, routedAreas, viewRegion, weatherUrl]);
 
   // A PMTiles source failed to load (Map already tore it down to stop the
   // retry spam). Tell the user once.
@@ -1056,9 +1071,10 @@ function App() {
   // on opening; this fits again, as the user may have panned since. A plan stays
   // drawn: `planUnder` keeps its fetch and its notice up.
   const showOnMap = (target: ShowOnMapTarget) => {
-    if (target.kind === "place")
+    if (target.kind === "place") {
+      setFocusedPlaceId(target.id);
       setFlyToPlace({ lat: target.latitude, lng: target.longitude });
-    else if (target.kind === "bounds") setFlyToBounds(target.bounds);
+    } else if (target.kind === "bounds") setFlyToBounds(target.bounds);
     else {
       const bounds = planOnMap && planBounds(planOnMap);
       if (bounds) setFlyToBounds(bounds);
@@ -1105,18 +1121,6 @@ function App() {
     error: sharedError,
     refetch: refetchShared,
   } = useSharedPlaces(loadsUserData);
-  // Also fetched for the Routes panel, which lists the same track files.
-  const {
-    tracks: placeTracks,
-    loaded: placeTracksLoaded,
-    refetch: refetchPlaceTracks,
-    rename: renamePlaceTrack,
-  } = usePlaceTracks(
-    // Every line is drawn by "Ways", wherever it came from — a friend's place's
-    // tracks included.
-    loadsUserData &&
-      (showWays || activePanel === "ways" || activePanel === "way-detail"),
-  );
   // Standalone files: the user's own imports and Logjam GPS recordings. They
   // hang off no place, so Ways is the only page they surface on.
   //
@@ -1137,9 +1141,12 @@ function App() {
         activePanel === "plan-detail" ||
         showWays),
   );
+  // All of them or none: following each sub-switch would sign every URL again
+  // at each press.
+  const drawsFiles = wayShown("importedWays") || wayShown("tracks");
   const shownStandaloneIds = useMemo(
-    () => (showWays ? standaloneFiles.map((file) => file.id) : []),
-    [showWays, standaloneFiles],
+    () => (drawsFiles ? standaloneFiles.map((file) => file.id) : []),
+    [drawsFiles, standaloneFiles],
   );
   const { tracks: standaloneTracks } = useStandaloneTracks(
     standaloneFiles,
@@ -1162,6 +1169,40 @@ function App() {
         activePanel === "plan-detail"),
   );
   const runFileVerb = useWayFileVerbs(routes);
+  // What the sub-switches leave on the map. A route being drawn or edited
+  // draws the routes whatever they say, as the Ways switch does.
+  const drawnRoutes = useMemo(
+    () =>
+      drawingRoute
+        ? routes
+        : routes.filter(
+            (route) =>
+              !hiddenWays.includes(wayOverlayOf("route", route.placeId)),
+          ),
+    [drawingRoute, routes, hiddenWays],
+  );
+  const drawnTracks = useMemo(() => {
+    const hiddenIds = new Set(
+      standaloneFiles
+        .filter((file) =>
+          hiddenWays.includes(
+            wayOverlayOf(file.origin === "track" ? "track" : "import", null),
+          ),
+        )
+        .map((file) => file.id),
+    );
+    return standaloneTracks.filter((track) => !hiddenIds.has(track.mediaId));
+  }, [standaloneFiles, standaloneTracks, hiddenWays]);
+  const { hiddenTypes, shared: showShared, points } = overlaySwitches;
+  const hidden = useMemo(
+    () =>
+      hiddenPlaces(places, sharedPlaces, {
+        hiddenTypes,
+        shared: showShared,
+        points,
+      }),
+    [places, sharedPlaces, hiddenTypes, showShared, points],
+  );
   // Beside a plan the user's own are drawn as the layer switches allow, all
   // dimmed beside the plan's.
   const mineShown = {
@@ -1188,10 +1229,10 @@ function App() {
       popPage(pageStack.findIndex((page) => page.panel === "plan-detail"));
   };
 
-  // Ways is built from three fetches, so it has nothing to say until all three
+  // Ways is built from two fetches, so it has nothing to say until both
   // have settled — one still in flight would show a short list as if it were
   // the whole list (shared/DESIGN.md §11).
-  const waysLoaded = routesLoaded && standaloneFilesLoaded && placeTracksLoaded;
+  const waysLoaded = routesLoaded && standaloneFilesLoaded;
 
   /** The places shared WITH the user. What tells a route shared on its own from
    *  one seen through somebody's place, which decides the verbs it offers. */
@@ -1200,40 +1241,20 @@ function App() {
     [sharedPlaces],
   );
 
-  const ownPlaceIds = useMemo(
-    () => new Set(places.map((place) => place.id)),
-    [places],
-  );
-
-  // The overlay's count is the SAME list the Ways page builds — including its
-  // de-duplication of a file that both endpoints return — so the number on the
-  // layer row and the number in the page's heading cannot drift. A line pressed
+  // The overlay's count is the SAME list the Ways page builds, so the number
+  // on the layer row and the number in the page's heading cannot drift. A line pressed
   // on the map is looked up in it too, so a line opens the page its row does.
   const allWays = useMemo(
     () =>
       buildWays({
         routes,
         standaloneFiles,
-        placeTracks,
         currentUserId: currentUser?.id ?? null,
         sharedPlaceIds,
-        ownPlaceIds,
       }),
-    [
-      routes,
-      standaloneFiles,
-      placeTracks,
-      currentUser?.id,
-      sharedPlaceIds,
-      ownPlaceIds,
-    ],
+    [routes, standaloneFiles, currentUser?.id, sharedPlaceIds],
   );
-  const wayCount = allWays.length;
 
-  // A place list change (e.g. after a track upload) should refresh the layer.
-  useEffect(() => {
-    if (showWays) refetchPlaceTracks();
-  }, [places, sharedPlaces, showWays, refetchPlaceTracks]);
   const {
     friends,
     requests: friendRequests,
@@ -1325,6 +1346,8 @@ function App() {
       placeDefs: placeCustomFieldDefs,
       onPlaceDefsChange: setPlaceCustomFieldDefs,
       uiPreferences: currentUser?.uiPreferences,
+      places,
+      onPointsChanged: refetch,
       onWaypoints: (places, placeTypeId, wayIds) =>
         setWaypointImport({ places, placeTypeId, wayIds }),
     },
@@ -1372,16 +1395,13 @@ function App() {
   );
   useEffect(() => {
     if (!authenticated) return;
-    // hydrateFromUser stays here: it only re-reads /users/me (the gate's own
-    // request) for the theme, and the gate itself is themed by it.
     // Best-effort: hydration prefetch for the map/sidebar; UI degrades
     // gracefully (panels show their own empty/error states) if this fails.
-    hydrateFromUser().catch(console.error);
     fetchCurrentUser().catch((err) => {
       console.error(err);
       toast.error(messageFromError(err, t`Couldn't load your preferences.`));
     });
-  }, [authenticated, hydrateFromUser, toast]);
+  }, [authenticated, toast]);
 
   // Resume tracking any jobs that were pending/processing before page load
   useEffect(() => {
@@ -1972,32 +1992,12 @@ function App() {
     setActivePanel("way-draw");
   };
 
-  const saveDrawnRoute = async (name: string) => {
-    const placeId = drawTarget(editingRouteId, drawPlaceId);
-    if (!placeId) return void writeDrawnRoute(name, null, null);
-    // Into a place's route slot, which may have filled since the pen was armed
-    // (or the place may be gone): ask at the moment of the write, as every
-    // other source does.
-    setSavingRoute(true);
-    try {
-      const plan = await planDrawnSave(placeId, routes, getPlaceDetail);
-      setSavingRoute(false);
-      if (plan.kind === "standalone")
-        return void writeDrawnRoute(name, null, null, true);
-      const go = async () => writeDrawnRoute(name, placeId, plan.incumbent);
-      if (plan.confirm) displaceConfirm.ask({ copy: plan.confirm, run: go });
-      else await go();
-    } catch (err) {
-      console.error(err);
-      setSavingRoute(false);
-      toast.error(wayFailureMessage(err));
-    }
-  };
+  const saveDrawnRoute = async (name: string) =>
+    writeDrawnRoute(name, drawTarget(editingRouteId, drawPlaceId));
 
   const writeDrawnRoute = async (
     name: string,
     placeId: string | null,
-    incumbent: SlotIncumbent | null,
     placeGone = false,
   ) => {
     setSavingRoute(true);
@@ -2018,28 +2018,11 @@ function App() {
         return;
       }
       if (editingRouteId) result = await updateRoute(editingRouteId, payload);
-      else if (placeId) {
-        try {
-          await fillWaySlot({
-            incumbent,
-            source: "draw",
-            write: async () => {
-              result = await createRoute({ ...payload, placeId });
-            },
-          });
-        } catch (err) {
-          // The route is in; only the old way stayed.
-          if (!(err instanceof WayRemovalError)) throw err;
-          toast.error(ADD_WAY.copy.removalFailed);
-        }
-      } else result = await createRoute(payload);
+      else result = await createRoute({ ...payload, placeId });
       setNamingRoute(false);
       cancelDrawingRoute();
       refetchRoutes();
       if (placeId) {
-        // A file the swap unlinked is drawn on the map from its own copy.
-        refetchStandaloneFiles();
-        refetchPlaceTracks();
         toast.done(ADD_WAY.copy.routeDone);
       } else {
         if (placeGone) toast.done(ADD_WAY.copy.placeGone);
@@ -2053,7 +2036,7 @@ function App() {
       if (placeId && (await placeStillGone(placeId))) {
         // Gone between the read and the write: keep the drawing on its own.
         setSavingRoute(false);
-        return void writeDrawnRoute(name, null, null, true);
+        return void writeDrawnRoute(name, null, true);
       }
       toast.error(
         placeId
@@ -2172,7 +2155,14 @@ function App() {
       />
     </>
   ) : (
-    mapNotice
+    <>
+      {mapNotice}
+      {/* No region on screen, so no weather bar either. Quiet while a pick's
+          own banner talks. */}
+      {viewRegion === null && !mapFlowActive ? (
+        <Notice icon="map">{noMapDataNotice()}</Notice>
+      ) : null}
+    </>
   );
 
   // Opening Make a map anew: no stale form, and no pick result from last time.
@@ -2410,6 +2400,7 @@ function App() {
           pendingArea={pendingExportBox}
           onExportQueued={refetchTopoExports}
           sharpenedAreas={sharpenedAreas}
+          lidarBlocks={lidar.blocks}
         />
         {/* Outside the dimming wrapper: an opacity there would put the fixed tab
             bar under the map; the bar dims itself when inert. */}
@@ -2439,9 +2430,15 @@ function App() {
                 onLogsViewChange={setLogsView}
                 onStartDrawingRoute={() => startDrawingRoute()}
                 onDrawRouteForPlace={startDrawingRouteForPlace}
+                onFocusPoint={(lat, lng) => {
+                  // A point of the open place: a pick of it.
+                  setFocusedPlaceId(selectedPlaceID);
+                  setFlyToPlace({ lat, lng });
+                }}
+                pointFocus={pointFocus}
+                onPointFocused={clearPointFocus}
                 waysLoaded={waysLoaded}
                 allRoutes={routes}
-                placeTracks={placeTracks}
                 standaloneFiles={standaloneFiles}
                 standaloneFilesError={standaloneFilesError}
                 onRetryStandaloneFiles={refetchStandaloneFiles}
@@ -2469,11 +2466,6 @@ function App() {
                           (each) => each.id === selectedWay.id,
                         ) ?? null
                       }
-                      placeTrack={
-                        placeTracks.find(
-                          (each) => each.mediaId === selectedWay.id,
-                        ) ?? null
-                      }
                       initialVerb={pendingWayVerb}
                       onVerbConsumed={() => setPendingWayVerb(null)}
                       friends={friends}
@@ -2492,14 +2484,10 @@ function App() {
                       onRenaming={(name) => {
                         renameRoute(selectedWay.id, name);
                         renameStandaloneFile(selectedWay.id, name);
-                        renamePlaceTrack(selectedWay.id, name);
                       }}
                       onChanged={() => {
                         refetchRoutes();
                         refetchStandaloneFiles();
-                        // A file linked to a place is drawn by the place-tracks layer
-                        // too, from its own copy of the colour.
-                        refetchPlaceTracks();
                       }}
                       onOpenPlace={(placeId) => {
                         setSelectedPlaceID(placeId);
@@ -2588,12 +2576,13 @@ function App() {
                         refetchCurrentUser();
                       }}
                       onOpenItem={(item) => {
-                        if (item.kind === "place")
+                        if (item.kind === "place") {
+                          setFocusedPlaceId(item.id);
                           setFlyToPlace({
                             lat: item.latitude,
                             lng: item.longitude,
                           });
-                        else if (item.kind === "route") {
+                        } else if (item.kind === "route") {
                           const bounds = boundsOfPoints(item.points);
                           if (bounds) setFlyToBounds(bounds);
                         }
@@ -2702,7 +2691,6 @@ function App() {
                 onQuotaChanged={refetchCurrentUser}
                 onWaysChanged={() => {
                   refetchStandaloneFiles();
-                  refetchPlaceTracks();
                 }}
                 mapCenter={mapCenter}
                 currentUser={currentUser}
@@ -2767,20 +2755,21 @@ function App() {
             }
             sharedPlaces={!planOnMap || mineShown.places ? sharedPlaces : []}
             showPlaces={showPlaces || !!planOnMap}
+            hiddenPlaceIds={hidden.hidden}
+            pointlessPlaceIds={hidden.pointless}
+            focusedPlaceId={focusedPlaceId}
+            onFocusPlace={setFocusedPlaceId}
             // One overlay for every line, so nothing has to be partitioned by
             // ownership on the way to the map any more.
             showWays={showWays || !!planOnMap}
             showGauges={showGauges && gaugesHere}
             onShowGauges={() => setShowGauges(true)}
             showMgaGrid={showMgaGrid}
-            placeTracks={!planOnMap || mineShown.ways ? placeTracks : []}
-            standaloneTracks={
-              !planOnMap || mineShown.ways ? standaloneTracks : []
-            }
+            standaloneTracks={!planOnMap || mineShown.ways ? drawnTracks : []}
             routes={
               planOnMap
-                ? [...planMapRoutes, ...(mineShown.ways ? routes : [])]
-                : routes
+                ? [...planMapRoutes, ...(mineShown.ways ? drawnRoutes : [])]
+                : drawnRoutes
             }
             mutedIds={mutedIds}
             searchSelects={!planOnMap && !mapFlowActive}
@@ -2831,6 +2820,7 @@ function App() {
             onDrawPointDelete={routeDraft.deleteAnchorAt}
             onDrawPointInsert={routeDraft.insertAnchorAt}
             selectPlace={(id) => {
+              setFocusedPlaceId(id);
               const planPlace = planPressed(planOnMap, "place", id);
               if (planPlace) return openPlanItem(planPlace);
               const pin = allPlaces.find((each) => each.id === id);
@@ -2844,6 +2834,16 @@ function App() {
               }
               // A pin opens the place, wherever you pressed it from.
               setSelectedPlaceID(id);
+              setActivePanel("place-detail");
+            }}
+            selectPoint={(placeId, pointId) => {
+              setFocusedPlaceId(placeId);
+              const planPlace = planPressed(planOnMap, "place", placeId);
+              if (planPlace) return openPlanItem(planPlace);
+              closePressed();
+              setPointFocus({ placeId, pointId });
+              // No fly to the place: the user is looking at the point.
+              setSelectedPlaceIDRaw(placeId);
               setActivePanel("place-detail");
             }}
             pickingCoords={pickingCoords}
@@ -2882,7 +2882,7 @@ function App() {
             onBasemapHealth={setBasemapHealth}
             topoLayers={mapTopoLayers}
             region={viewRegion}
-            sharpenedAreas={sharpenedAreas}
+            terrainAreas={routedAreas}
             slopeBands={slopeBands.drawn}
             coverageCarrier={carrierHere}
             storedCoverageCarrier={coverageCarrier}
@@ -2953,17 +2953,16 @@ function App() {
           onRefetchCompletedTopoJobs={refetchCompletedTopoJobs}
           onDismissActiveJob={handleDismissActiveTopoJob}
           onQuotaChanged={refetchCurrentUser}
-          showPlaces={showPlaces}
-          setShowPlaces={setShowPlaces}
-          showWays={showWays}
-          setShowWays={setShowWays}
+          switches={overlaySwitches}
+          placeTypes={placeTypes}
+          places={places}
+          sharedPlaces={sharedPlaces}
+          allWays={showWays ? allWays : null}
           showGauges={showGauges}
           gaugesHere={gaugesHere}
           setShowGauges={setShowGauges}
           showMgaGrid={showMgaGrid}
           setShowMgaGrid={setShowMgaGrid}
-          placeCount={places.length + sharedPlaces.length}
-          wayCount={showWays ? wayCount : null}
           completedTopoJobs={completedTopoJobs}
           baseLayers={baseLayers}
           activeLayerId={activeLayerId}
@@ -3022,8 +3021,6 @@ function App() {
             setRouteConfirm(null);
           }}
         />
-
-        {displaceConfirm.dialog}
 
         <RouteNameDialog
           open={namingRoute}

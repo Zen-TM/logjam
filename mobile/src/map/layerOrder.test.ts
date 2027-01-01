@@ -2,6 +2,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { resolveMapSource, type MapArtifact } from "./sourceResolver";
+
 import {
   DEFAULT_THEME_SCHEME_ID,
   drawsOverTerrain,
@@ -20,6 +22,7 @@ import {
   chainBeforeIds,
   PIN_FLOOR,
   ROUTES_FLOOR,
+  sharedPinBeforeIds,
   savedClipBeforeIds,
   terrainBandMarker,
 } from "./layerOrder";
@@ -215,14 +218,85 @@ describe("the shade of unsaved ground", () => {
     expect(shade).toBeGreaterThanOrEqual(0);
     expect(shade).toBeLessThan(outline);
     expect(outline).toBeLessThan(overlays);
+    const noData = list.indexOf("NO_MAP_DATA_LAYER");
+    expect(noData).toBeGreaterThanOrEqual(0);
+    expect(noData).toBeLessThan(overlays);
   });
 
-  it.each(["UNSAVED_SHADE_LAYER", "SAVED_OUTLINE_LAYER"])(
+  // Mutation: draw the no-map-data wash offline too, and unsaved ground outside
+  // every region is washed twice, hiding the map under it.
+  it("gives way to one wash at a time", () => {
+    expect(mapScreen).toContain(
+      'noMapDataShown = connectivity === "online" ? NO_MAP_DATA_SHADE : null',
+    );
+  });
+
+  it.each(["UNSAVED_SHADE_LAYER", "SAVED_OUTLINE_LAYER", "NO_MAP_DATA_LAYER"])(
     "mounts %s anchored through the ground chain",
     (id) => {
       expect(mapScreen).toContain(`beforeId={groundBefore[${id}]}`);
     },
   );
+});
+
+// A basemap switch re-adds the pin sources in no set order. An anchored layer
+// waits for its anchor; an unanchored one goes on top.
+// Mutation: drop a `beforeId` from a shared-places layer in PlacePinsLayer, or
+// end `sharedPinBeforeIds` anywhere but the owned halo, and after a switch the
+// place points and routes draw over the user's own pins and take their taps.
+describe("shared pins stay under owned pins", () => {
+  // The focused pin's ring is in the chain: over the floor the points and lines
+  // anchor to, under the pins, each line over its casing.
+  const shared = [
+    "shared-place-halo",
+    "owned-focus-edge",
+    "owned-focus-line",
+    "shared-focus-edge",
+    "shared-focus-line",
+    "shared-place-circles",
+    "shared-place-badges",
+    "shared-place-labels",
+  ];
+  const owned = [
+    "place-halo",
+    "place-circles",
+    "visited-place-badges",
+    "place-labels",
+  ];
+  const anchors = sharedPinBeforeIds("");
+
+  it.each([
+    ["shared first", [...shared, ...owned]],
+    ["owned first", [...owned, ...shared]],
+  ])("whichever source is added first: %s", (_, order) => {
+    const style: string[] = [];
+    const waiting = new Map<string, (() => void)[]>();
+    const add = (id: string, beforeId?: string) => {
+      if (beforeId !== undefined && !style.includes(beforeId)) {
+        waiting.set(beforeId, [
+          ...(waiting.get(beforeId) ?? []),
+          () => add(id, beforeId),
+        ]);
+        return;
+      }
+      style.splice(
+        beforeId === undefined ? style.length : style.indexOf(beforeId),
+        0,
+        id,
+      );
+      waiting.get(id)?.forEach((resume) => resume());
+      waiting.delete(id);
+    };
+    for (const id of order) add(id, anchors[id]);
+    expect(style).toEqual([...shared, ...owned]);
+    expect(style[0]).toBe(PIN_FLOOR);
+  });
+
+  it("is what PlacePinsLayer mounts them with", () => {
+    const src = readFileSync(join(SRC, "map/PlacePinsLayer.tsx"), "utf8");
+    // The four pin layers, and the one that mounts each of the ring's four.
+    expect(src.match(/beforeId=\{sharedBefore\[/g)).toHaveLength(5);
+  });
 });
 
 // The floors are ids hard-coded in layer files; renaming one there would make
@@ -260,7 +334,7 @@ describe("no unanchored layer can bury the place pins", () => {
     .filter((rel) => /<Layer\b/.test(readFileSync(join(SRC, rel), "utf8")));
 
   it("finds the layer files at all", () => {
-    expect(files).toContain("map/PlaceRoutesLayer.tsx");
+    expect(files).toContain("map/TripRoutesLayer.tsx");
   });
 
   it.each(files)("%s", (rel) => {
@@ -276,8 +350,8 @@ describe("no unanchored layer can bury the place pins", () => {
 });
 
 // Mutation: put `savedBelow` after `land` in BAND_MARKERS, `savedAbove` before
-// it, or hand a clip the wrong marker in `savedClipBefore`, and an outdated
-// download covers current tiles online, or a down pick's download sinks under
+// it, or hand a clip the wrong marker in `savedClipBefore`, and a stretched
+// remote tile blurs a sharp saved one, or a down pick's download sinks under
 // the fallback. Mount order must not matter: both orders are tried.
 describe("saved clips and the remote basemap", () => {
   const under = (style: string[], id: string, beforeId: string) =>
@@ -300,19 +374,22 @@ describe("saved clips and the remote basemap", () => {
   it.each([
     ["the clips mount first", ["clip", "remote"]],
     ["the remote mounts first", ["remote", "clip"]],
-  ])("online, the pick's clips draw under its remote: %s", (_, order) => {
-    const style = shell();
-    for (const what of order)
-      under(
-        style,
-        what,
-        what === "clip" ? BAND_MARKERS.savedBelow : BAND_MARKERS.land,
+  ])(
+    "past a clip's detail, it draws under the pick's remote: %s",
+    (_, order) => {
+      const style = shell();
+      for (const what of order)
+        under(
+          style,
+          what,
+          what === "clip" ? BAND_MARKERS.savedBelow : BAND_MARKERS.land,
+        );
+      expect(style.indexOf("clip")).toBeLessThan(style.indexOf("remote"));
+      expect(style.indexOf("remote")).toBeLessThan(
+        style.indexOf(BAND_MARKERS.shading),
       );
-    expect(style.indexOf("clip")).toBeLessThan(style.indexOf("remote"));
-    expect(style.indexOf("remote")).toBeLessThan(
-      style.indexOf(BAND_MARKERS.shading),
-    );
-  });
+    },
+  );
 
   it.each([
     ["the clips mount first", ["clip", "fallback", "vector"]],
@@ -339,9 +416,68 @@ describe("saved clips and the remote basemap", () => {
     },
   );
 
+  // Mutation: leave offline clips out of the "above" chain. A layer is moved when
+  // its anchor changes, each in turn, so on the way back online every clip but
+  // the newest would stay under the remote.
+  it("keeps every clip over the remote when the signal returns", () => {
+    const layerId = (key: string) => key;
+    const clip = (id: string) =>
+      ({
+        id,
+        kind: "basemap-region",
+        logicalKey: "six-topo",
+        format: "pmtiles",
+        sourceType: "raster",
+        path: `/files/${id}.pmtiles`,
+        bbox: [1, 2, 3, 4],
+        minzoom: null,
+        maxzoom: 16,
+      }) as MapArtifact;
+    const at = (connectivity: "online" | "offline") => {
+      const resolved = resolveMapSource(
+        { kind: "basemap", basemapId: "six-topo", region: null },
+        {
+          connectivity,
+          artifacts: [clip("c"), clip("b"), clip("a")],
+          cdnBaseUrl: "https://cdn.example",
+        },
+      );
+      const before = savedClipBeforeIds(resolved, layerId);
+      return resolved.map(({ key }) => ({
+        key,
+        before: before[key] ?? BAND_MARKERS.land,
+      }));
+    };
+    const style = shell();
+    const anchors = new Map<string, string>();
+    for (const step of ["offline", "online", "offline", "online"] as const) {
+      const layers = at(step);
+      for (const key of [...anchors.keys()])
+        if (!layers.some((l) => l.key === key)) {
+          style.splice(style.indexOf(key), 1);
+          anchors.delete(key);
+        }
+      // Mounts first, then the anchors that changed, as React commits them.
+      for (const { key, before } of [...layers].reverse())
+        if (!anchors.has(key)) under(style, key, before);
+      for (const { key, before } of layers)
+        if (anchors.has(key) && anchors.get(key) !== before) {
+          style.splice(style.indexOf(key), 1);
+          under(style, key, before);
+        }
+      for (const { key, before } of layers) anchors.set(key, before);
+      const clips = layers.filter((l) => l.key.includes(":local:"));
+      expect(clips).toHaveLength(3);
+      const remote = layers.find((l) => l.key.includes(":remote:"));
+      const floor = style.indexOf(remote?.key ?? BAND_MARKERS.land);
+      for (const { key } of clips)
+        expect(style.indexOf(key), step).toBeGreaterThan(floor);
+    }
+  });
+
   // Mutation: send a below clip to `savedAbove` (or the reverse), include the
-  // remote or an offline clip (no placement), or leave an older clip out of the
-  // chain, and an outdated download draws over current tiles.
+  // remote (no placement), or leave an older clip out of the
+  // chain, and a clip sits on the wrong side of the remote.
   it("gives a below clip savedBelow, an above clip savedAbove, and the rest the land band", () => {
     const raster = (key: string, placement?: "below" | "above") => ({
       status: "ok",
@@ -370,7 +506,8 @@ describe("saved clips and the remote basemap", () => {
 
   // Mutation: mount a raster basemap layer with a plain `BAND_MARKERS.land` in
   // the map or either picker, feed `clipsOf` the shown basemap instead of the
-  // pick, or give the sheet its own idea of which basemaps hold clips.
+  // pick, give the sheet its own idea of which basemaps hold clips, drop a
+  // layer's zoom limit, or swap `savedFirst` between the map and the preview.
   it("is wired from the resolver's placement into named bands", () => {
     const read = (file: string) => readFileSync(join(SRC, file), "utf8");
     const screen = read("map/MapScreen.tsx");
@@ -378,8 +515,19 @@ describe("saved clips and the remote basemap", () => {
       "map/MapScreen.tsx",
       "map/PickAreaScreen.tsx",
       "map/PickPointScreen.tsx",
-    ])
+    ]) {
       expect(read(file)).toMatch(/savedClipBeforeIds\(\s*basemapResolved/);
+      expect(read(file)).toContain("minzoom={resolved.layerMinZoom ?? 0}");
+      expect(read(file)).toContain(
+        "maxzoom={resolved.layerMaxZoom ?? MAX_LAYER_ZOOM}",
+      );
+      expect(read(file)).toMatch(/nswFromSave[^}]*\n\s+vectorFromSave,/);
+    }
+    // The map draws saved terrain first; the save screen previews the CDN's.
+    expect(screen).toContain("savedFirst: true,");
+    expect(read("map/RegionDownloadScreen.tsx")).toContain(
+      "savedFirst: false,",
+    );
     expect(screen).toContain("clipsOf: renderedPickId");
     expect(screen).toContain("useDeferredValue(basemapId)");
     expect(screen).toMatch(/shownBasemap\(\s*basemapId,\s*downBasemaps,/);

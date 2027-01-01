@@ -6,8 +6,7 @@ import { Prisma, User } from "@prisma/client";
 import { z } from "zod";
 import {
   say,
-  normalizeThemeSchemeId,
-  normalizeUserUiPreferencesKeepingNoPick,
+  normalizeUserUiPreferences,
   MAX_SLOPE_BANDS,
   isUnits,
   normalizeRegionIds,
@@ -211,7 +210,7 @@ async function serializeUserForResponse(
     storageUsedBytes: Number(user.storageUsedBytes),
     storageQuotaBytes: Number(user.storageQuotaBytes),
     uiPreferences: {
-      ...normalizeUserUiPreferencesKeepingNoPick(user.uiPreferences),
+      ...normalizeUserUiPreferences(user.uiPreferences),
       ...(await defsForUserResponse(user.id)),
     },
   };
@@ -439,6 +438,9 @@ router.patch(
     }
 
     if (
+      // Themes are per device now, but a Logjam GPS build that still sends one
+      // alone must get a 200 (ADR 0022). Its value is dropped. Guard:
+      // usersThemePick.unit.test.ts.
       themeSchemeId !== undefined ||
       notifications !== undefined ||
       importMergePolicy !== undefined ||
@@ -449,15 +451,6 @@ router.patch(
       language !== undefined ||
       units !== undefined
     ) {
-      // An older client may still send a retired id; it is stored as the
-      // scheme it became.
-      const nextThemeSchemeId =
-        themeSchemeId === undefined
-          ? undefined
-          : normalizeThemeSchemeId(themeSchemeId);
-      if (themeSchemeId !== undefined && nextThemeSchemeId == null) {
-        throw malformed("Invalid themeSchemeId");
-      }
       if (
         notifications !== undefined &&
         !isNotificationPreferences(notifications)
@@ -515,14 +508,13 @@ router.patch(
       }
 
       mergePreferences = (stored) => {
-        const current = normalizeUserUiPreferencesKeepingNoPick(stored);
+        const current = normalizeUserUiPreferences(stored);
         return {
           ...current,
           // The projection this object was built from carries the two custom
           // field keys; drop them so they are never written back to storage.
           tripLogCustomFields: undefined,
           placeCustomFields: undefined,
-          ...(nextThemeSchemeId ? { themeSchemeId: nextThemeSchemeId } : {}),
           ...(notifications !== undefined
             ? {
                 notifications: {
@@ -703,9 +695,6 @@ router.delete(
       // through `Route.placeId`. The place tombstone does NOT imply them — the
       // single-place delete path fans them out explicitly — so they need their
       // own rows or the sharee's mirror keeps the geometry forever.
-      //
-      // PlaceLinks need no equivalent: they are owner-private, and the owner is
-      // the account going away.
       prisma.route.findMany({
         where: { ownerId: user.id, placeId: { not: null } },
         select: {
@@ -899,9 +888,6 @@ router.delete(
       // No S3 objects involved; explicit per convention even though the
       // cascade covers the rows.
       prisma.route.deleteMany({ where: { ownerId: user.id } }),
-      // Links between this account's places. Owner-private, no S3 leg, no
-      // tombstone fan-out — the only viewer is the account being deleted.
-      prisma.placeLink.deleteMany({ where: { ownerId: user.id } }),
       // Custom field definitions: user-authored labels, no S3 leg, and never
       // shared — so no tombstone fan-out either, the only viewer is the
       // account being deleted. Explicit per convention even though the FK

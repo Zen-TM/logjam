@@ -12,6 +12,7 @@
 // mirror, and are NEVER baked into a tile (root AGENTS.md). Both sources here
 // are client-side GeoJSON handed straight to MapLibre; nothing about them is
 // logged or sent anywhere.
+import { sharedPinBeforeIds } from "./layerOrder";
 import { PLAN_DIM } from "../plans/planMap";
 import { memo } from "react";
 import type { NativeSyntheticEvent } from "react-native";
@@ -29,6 +30,8 @@ import {
   PIN_CASING_WIDTH,
   PIN_HALO_COLOR,
   pinHaloRadius,
+  FOCUS_RING,
+  focusRingRadius,
   PLACE_BADGE_OFFSET,
   PLACE_BADGE_SHARED_IMAGE,
   PLACE_BADGE_SIZE,
@@ -93,6 +96,26 @@ const HALO_STYLE = {
   circleOpacity: MUTED_OPACITY,
 };
 
+// The focused place's ring (shared `focusRingRadius`): two hollow circles.
+const RING = focusRingRadius(PIN_RADIUS);
+const ringStyle = (radius: number, color: string, width: number) => ({
+  circleRadius: radius,
+  circleOpacity: 0,
+  circleStrokeColor: color,
+  circleStrokeWidth: width,
+});
+const RING_PARTS = [
+  [
+    "edge",
+    ringStyle(
+      RING.edge,
+      MAP_INK.casing,
+      FOCUS_RING.width + 2 * FOCUS_RING.edge,
+    ),
+  ],
+  ["line", ringStyle(RING.line, MAP_INK.ring, FOCUS_RING.width)],
+] as const;
+
 // Bitmaps, not SDFs: a badge is a coloured disc with a white glyph and rim.
 const BADGE_IMAGES = Object.fromEntries(
   Object.entries(PLACE_BADGE_URIS).map(([name, uri]) => [
@@ -127,12 +150,17 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
   ownedFc,
   sharedFc,
   onPress,
+  focus,
   idPrefix = "",
 }: {
   ownedFc: PlaceFeatureCollection;
   sharedFc: PlaceFeatureCollection;
   /** Absent where a tap on a pin means nothing (the point picker). */
   onPress?: (event: NativeSyntheticEvent<PressEventWithFeatures>) => void;
+  /** The place in focus, whose pin is ringed; absent where there is no focus
+   *  (the point picker). The ring's layers mount either way: the shared pins'
+   *  chain runs through them. */
+  focus?: string | null;
   /**
    * Distinguishes two mounted copies. MLRN freezes a layer's id on first
    * render and throws if a fiber is later rendered with a different one — two
@@ -141,6 +169,20 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
    */
   idPrefix?: string;
 }) {
+  const sharedBefore = sharedPinBeforeIds(idPrefix);
+  // Under every pin, on whichever source holds the place: a pin that is not
+  // drawn has no ring. A filter, so a change of focus rebuilds no source.
+  const ring = (source: "owned" | "shared") =>
+    RING_PARTS.map(([part, style]) => (
+      <Layer
+        key={`${idPrefix}${source}-focus-${part}`}
+        id={`${idPrefix}${source}-focus-${part}`}
+        type="circle"
+        beforeId={sharedBefore[`${idPrefix}${source}-focus-${part}`]}
+        filter={["==", ["get", "id"], focus ?? ""]}
+        style={style}
+      />
+    ));
   return (
     <>
       <Images images={BADGE_IMAGES} />
@@ -149,16 +191,19 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
         data={sharedFc}
         onPress={onPress}
       >
+        {ring("shared")}
         <Layer
           key={`${idPrefix}shared-place-halo`}
           type="circle"
           id={`${idPrefix}shared-place-halo`}
+          beforeId={sharedBefore[`${idPrefix}shared-place-halo`]}
           style={HALO_STYLE}
         />
         <Layer
           key={`${idPrefix}shared-place-circles`}
           type="circle"
           id={`${idPrefix}shared-place-circles`}
+          beforeId={sharedBefore[`${idPrefix}shared-place-circles`]}
           // Identical to an owned pin, deliberately: the badge says what is
           // different about this place, so the dot does not have to.
           style={{
@@ -174,12 +219,14 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
           type="symbol"
           key={`${idPrefix}shared-place-badges`}
           id={`${idPrefix}shared-place-badges`}
+          beforeId={sharedBefore[`${idPrefix}shared-place-badges`]}
           style={{ ...BADGE_STYLE, iconImage: PLACE_BADGE_SHARED_IMAGE }}
         />
         <Layer
           key={`${idPrefix}shared-place-labels`}
           type="symbol"
           id={`${idPrefix}shared-place-labels`}
+          beforeId={sharedBefore[`${idPrefix}shared-place-labels`]}
           minzoom={MAP_LABEL_MIN_ZOOM}
           // Pushed clear of an owned label, and exempt from collision, for the
           // same reason the badge exists: stacked on one coordinate the two
@@ -203,6 +250,7 @@ export const PlacePinsLayer = memo(function PlacePinsLayer({
         data={ownedFc}
         onPress={onPress}
       >
+        {ring("owned")}
         <Layer
           key={`${idPrefix}place-halo`}
           type="circle"

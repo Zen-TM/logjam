@@ -91,7 +91,8 @@ const CLIP_ORDER: Record<SaveClipKind, number> = {
 
 /**
  * The clips every saved area carries, whoever saves it: one of each archive of
- * the Terrain group of every region the area touches (`clips`, which
+ * the Terrain group of every region the area touches, a region's filled ones
+ * also where it only meets their claim (`clips`, which
  * `planRegionForBasemaps` prices), and of each vector archive the area needs
  * (`vectors`: that of each region it touches, else the world's). They cost a few to a
  * few tens of megabytes, and without them the Vector map is blank out
@@ -129,9 +130,10 @@ export function regionClipSpecs(
 
 /** What a saved clip is filed as in the registry. */
 export function regionClipKind(
-  spec: Pick<RegionClipSpec, "archiveId" | "area">,
+  spec: Pick<RegionClipSpec, "archiveId" | "area" | "surveysPath">,
 ): MapArtifact["kind"] {
   if (spec.area) return AREA_CLIP_KIND[spec.area.layer];
+  if (spec.surveysPath) return "surveys-region";
   // `dem-region` is the kind the sampler filters saved files on
   // (offline/demLookup.ts).
   const kind = spec.archiveId && saveClipArchive(spec.archiveId)?.kind;

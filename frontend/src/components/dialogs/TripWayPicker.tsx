@@ -126,7 +126,7 @@ export default function TripWayPicker({
     }
   };
 
-  const fileRow = addWayFileRow("web", "trip");
+  const fileRow = addWayFileRow("web");
   const drawn = routesMatching(
     routes.filter((route) => route.ownerId === currentUserId),
     query,

@@ -42,7 +42,7 @@ import { checkPlan, probeCanvasLimits, type CanvasLimits } from "./probe";
 import { canvasRows, planStrips, type Strip } from "./strips";
 import {
   areasOnPage,
-  contourTilesBySource,
+  contourPlans,
   overlaysDrawn,
   STATEWIDE,
   terrainCreditLines,
@@ -57,6 +57,8 @@ import {
   hostedBasemap,
   isVectorBase,
   planTerrainBlocks,
+  openHeights,
+  readSheetTile,
   printGeometry,
   rasterBaseTiles,
   vectorBasemap,
@@ -95,6 +97,7 @@ import {
   buildContours,
   drawContourLabels,
   drawContourLines,
+  type ContourDrawing,
   type ContourTileInput,
 } from "./draw/contours";
 import {
@@ -384,13 +387,16 @@ async function renderInner(
     config.overlays.includes("vegetation") && input.vegetationUrls.length > 0;
   const areas = areasOnPage(input.areas, extent);
   const areaById = new Map(areas.map((a) => [a.id, a]));
-  const contourZoom = vectorReadZoom(
-    sheet.contours,
-    config.scale,
-    centreLat,
-    overlayZoom,
-  );
-  const wantContours = contourZoom !== null && drawn.contours;
+  const contourLayers = drawn.contours
+    ? contourPlans(sheet, areas, {
+        extent,
+        scale: config.scale,
+        centreLat,
+        overlayZoom,
+        width: nativeW,
+        height: nativeH,
+      })
+    : [];
   const landZoom = vectorReadZoom(
     sheet.land,
     config.scale,
@@ -423,7 +429,7 @@ async function renderInner(
     return a;
   };
   const statewide: Partial<
-    Record<TerrainArchiveLayer | "land", string | null>
+    Record<TerrainArchiveLayer | "land" | "worldContours", string | null>
   > = {};
 
   const vectorBase = vectorBasemap(config, geometry, sheet.vector);
@@ -443,7 +449,7 @@ async function renderInner(
   // A statewide archive that will not open leaves its layer off the map and
   // out of the credits; an area's archives are tried tile by tile.
   const openStatewide = async (
-    layer: TerrainArchiveLayer | "land",
+    layer: TerrainArchiveLayer | "land" | "worldContours",
     path: string,
   ) => {
     const url = statewideUrl(path);
@@ -454,11 +460,15 @@ async function renderInner(
     vectorBaseUrl
       ? fetcher.open(archiveAt(vectorBaseUrl), vectorBaseUrl)
       : false,
-    heights ? openStatewide("heights", heights.archivePath) : null,
+    openHeights(
+      heights,
+      (path) => openStatewide("heights", path),
+      (template) => (statewide.heights = template),
+    ),
     slope ? openStatewide("slope", slope.archivePath) : null,
-    wantContours && sheet.contours
-      ? openStatewide("contours", sheet.contours.archivePath)
-      : null,
+    ...contourLayers.map(({ archive, beside }) =>
+      openStatewide(beside ? "worldContours" : "contours", archive.archivePath),
+    ),
     wantLand ? openStatewide("land", landArchive.archivePath) : null,
   ]);
   check();
@@ -633,15 +643,14 @@ async function renderInner(
           decoded: null,
         };
         if (src) {
+          const priority = first * PER_STRIP + RANK[key];
           entry.promise = track(
             key,
-            fetcher.archive(
-              src[1],
+            readSheetTile(
               src[0],
-              r.z,
-              r.x,
-              r.y,
-              first * PER_STRIP + RANK[key],
+              r,
+              (address) => fetcher.http(address, priority),
+              () => fetcher.archive(src[1], src[0], r.z, r.x, r.y, priority),
             ),
           ).then((b) => {
             entry.bytes = b;
@@ -691,25 +700,15 @@ async function renderInner(
     tile: TileCoord;
     promise: Promise<TileBytes>;
   };
-  const contourReads: ContourRead[] = [];
-  const contourTransform =
-    wantContours && contourZoom !== null
-      ? computeTileToMapTransform(
-          contourZoom,
-          north,
-          south,
-          east,
-          west,
-          nativeW,
-          nativeH,
-        )
-      : null;
-  if (contourTransform) {
-    for (const [source, tiles] of contourTilesBySource(
-      areas,
-      contourTransform.tiles,
-    )) {
-      const src = sourceArchive("contours", source);
+  const contourReads = contourLayers.map((plan) => {
+    const reads: ContourRead[] = [];
+    for (const [source, tiles] of plan.bySource) {
+      const url = plan.beside ? statewide.worldContours : null;
+      const src = plan.beside
+        ? url
+          ? ([url, archiveAt(url)] as const)
+          : null
+        : sourceArchive("contours", source);
       if (!src) continue;
       for (const tile of tiles) {
         const promise = track(
@@ -723,11 +722,12 @@ async function renderInner(
             RANK.contours,
           ),
         );
-        contourReads.push({ source, tile, promise });
+        reads.push({ source, tile, promise });
         creditReads.push(promise.then(() => undefined));
       }
     }
-  }
+    return { plan, reads };
+  });
 
   // Land, like the contours, is read whole before the first strip.
   const landTransform =
@@ -785,29 +785,42 @@ async function renderInner(
   }
 
   // Everything is asked for; the contours, being small, come first.
-  const contourInputs: ContourTileInput[] = [];
-  for (const r of contourReads) {
-    const data = await r.promise;
-    if (data)
-      contourInputs.push({ source: r.source, x: r.tile.x, y: r.tile.y, data });
+  const drawings: ContourDrawing[] = [];
+  // The world's credit, where its lines printed beside a region's.
+  let worldLinesCredit: string | null = null;
+  for (const { plan, reads } of contourReads) {
+    const inputs: ContourTileInput[] = [];
+    for (const r of reads) {
+      const data = await r.promise;
+      if (data)
+        inputs.push({ source: r.source, x: r.tile.x, y: r.tile.y, data });
+    }
+    check();
+    if (inputs.length === 0) continue;
+    const built = buildContours(
+      inputs,
+      plan.transform,
+      styleZoom,
+      vectorPxScale,
+      nswContourStyle(config.baseLayer),
+      plan.spec,
+    );
+    if (built.sources.size === 0) continue;
+    drawings.push(built);
+    if (plan.beside) worldLinesCredit = plan.archive.credit;
+    else {
+      creditAreas("contours", built.sources);
+      drawnTerrain.add("contours");
+    }
   }
   check();
-  const contours =
-    contourTransform && contourInputs.length > 0
-      ? buildContours(
-          contourInputs,
-          contourTransform,
-          styleZoom,
-          vectorPxScale,
-          nswContourStyle(config.baseLayer),
-          sheet.contourSpec,
-        )
-      : null;
-  if (contours) {
-    for (const source of contours.sources) creditAreas("contours", [source]);
-    if (contours.sources.size > 0) drawnTerrain.add("contours");
-  }
-  contourInputs.length = 0;
+  const contours: ContourDrawing | null = drawings[0]
+    ? {
+        ...drawings[0],
+        lines: drawings.flatMap((d) => d.lines),
+        labels: drawings.flatMap((d) => d.labels),
+      }
+    : null;
   const landInputs: LandTileInput[] = [];
   for (const { tile, promise } of landReads) {
     const data = await promise;
@@ -881,7 +894,8 @@ async function renderInner(
   if (terrainPlans.some((p) => p.key === "hillshade"))
     upperTerrain.add("hillshade");
   if (terrainPlans.some((p) => p.key === "slope")) upperTerrain.add("slope");
-  if (contourReads.length > 0) upperTerrain.add("contours");
+  if (contourReads.some((c) => c.reads.length > 0))
+    upperTerrain.add("contours");
   const credit = (
     terrainLines: readonly string[],
     renderedOverlays: readonly TopoLayerName[],
@@ -898,12 +912,19 @@ async function renderInner(
     nativeW,
     elementDpi,
     credit(
-      upperBoundTerrainLines(
-        upperTerrain,
-        areas,
-        sheet.credit,
-        sheet.worldCredit,
-      ),
+      [
+        ...upperBoundTerrainLines(
+          upperTerrain,
+          areas,
+          sheet.credit,
+          sheet.worldCredit,
+          sheet.slopeFilled,
+          sheet.contoursFilled,
+        ),
+        ...contourReads
+          .filter((c) => c.plan.beside && c.reads.length > 0)
+          .map((c) => c.plan.archive.credit),
+      ],
       wantVegetation ? ["vegetation"] : [],
       landReads.length > 0 ? (landArchive?.credit ?? null) : null,
     ),
@@ -1290,12 +1311,17 @@ async function renderInner(
           margin,
           elementDpi,
           credit(
-            terrainCreditLines(
-              terrain,
-              drawnAreas,
-              sheet.credit,
-              sheet.worldCredit,
-            ),
+            [
+              ...terrainCreditLines(
+                terrain,
+                drawnAreas,
+                sheet.credit,
+                sheet.worldCredit,
+                sheet.slopeFilled,
+                sheet.contoursFilled,
+              ),
+              ...(worldLinesCredit ? [worldLinesCredit] : []),
+            ],
             renderedOverlays,
             land.length > 0 ? (landArchive?.credit ?? null) : null,
           ),

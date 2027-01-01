@@ -71,6 +71,12 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   goes back to More (`hasNoCloseOnPhone`, `PanelBackContext`).
   One breakpoint: `useIsMobile()` for behaviour, `@media` for layout. A narrow
   branch changes the furniture, never a thing's landmark, name, roles or keys.
+- **A phone is portrait only.** Held sideways, `PortraitNotice` stands in for
+  the page, which stays mounted; never lay a page out for it. A tablet turns
+  freely.
+- **Installed, the bar above the page follows the theme** (`applyScheme`). On
+  Android the bar below it takes one colour from the manifest's `theme_color`
+  and can't change live, so that is black, which suits every theme.
 - **Chrome over the map is placed from `--map-inset-left`** (CSS, from
   `data-panel-open` and `data-sheet-open`). Never pass a width from JS.
 - **An armed map tool is a page in the panel**, never a card over the map.
@@ -170,17 +176,19 @@ rail │ panel 380              │ sheet 380 (optional)  │ map
   field) or `useToast().error` (background).
 - **Selection starts from a row's tile**, which is its checkbox: Shift-click
   ranges, Ctrl/⌘+A selects all, Escape clears. Rows the verb cannot act on
-  dim. `SelectionBar` verbs are icon buttons, so it stays one line at 380.
+  dim. A `SelectionBar` verb is a short `SelectionVerb`, or an `IconButton`
+  where the glyph says it (a bin, ending a share). Every list with tiles shows
+  `SelectionHint`. Guard: `selectionHint.test.ts`.
 - **Export writes a file from geometry the page holds; Download fetches the
   stored bytes**. On a way's page it is the owner's alone; a route file on a
-  trip's or a place's page is for everyone who can see it. Never one word for
+  trip's page is for everyone who can see it. Never one word for
   both.
 - **A verb that edits geometry belongs to its tool**, not a menu.
 - **A verb that needs a form opens the page with that verb armed**
   (`onOpenWay(way, verb)`).
 - **A file to download or a page to open is a `Row` with an `href`**, a real
-  anchor, so middle-click works. A route file on a trip's or a
-  place's page is the exception: its row draws it on the map, and Download is a
+  anchor, so middle-click works. A route file on a trip's
+  page is the exception: its row draws it on the map, and Download is a
   verb of the row's.
 
 ## 4. Kit

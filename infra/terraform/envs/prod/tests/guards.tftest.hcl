@@ -2670,3 +2670,95 @@ run "cognito_pool_keeps_email_sender_and_has_pre_sign_up" {
     error_message = "The user pool must run the pre sign-up function that caps new accounts (cognito.tf)."
   }
 }
+
+run "tiles_reads_only_master" {
+  command = plan
+  plan_options {
+    target = [
+      module.topo_jobs,
+      aws_s3_bucket_policy.topo_jobs,
+      aws_cloudfront_distribution.tiles,
+      aws_cloudfront_distribution.web,
+    ]
+  }
+
+  override_resource {
+    target          = module.topo_jobs.aws_s3_bucket.this
+    values          = { arn = "arn:aws:s3:::logjam-topo-jobs" }
+    override_during = plan
+  }
+  override_resource {
+    target          = aws_cloudfront_distribution.tiles
+    values          = { arn = "arn:aws:cloudfront::620853681701:distribution/ETILESMOCK" }
+    override_during = plan
+  }
+  override_resource {
+    target          = aws_cloudfront_distribution.web
+    values          = { arn = "arn:aws:cloudfront::620853681701:distribution/EWEBMOCK" }
+    override_during = plan
+  }
+  override_resource {
+    target          = aws_cloudfront_origin_access_control.topo_jobs
+    values          = { id = "ETOPOOACMOCK" }
+    override_during = plan
+  }
+
+  # Mutation: widening either Allow's resource to the bucket's objects, adding
+  # an action or a statement, or naming another principal or distribution lets
+  # the public read job inputs and outputs.
+  assert {
+    condition = (
+      [for st in jsondecode(aws_s3_bucket_policy.topo_jobs.policy).Statement : st if st.Effect == "Allow"] == [
+        {
+          Sid       = "AllowCloudFrontOACMasterTiles"
+          Effect    = "Allow"
+          Principal = { Service = "cloudfront.amazonaws.com" }
+          Action    = "s3:GetObject"
+          Resource  = "arn:aws:s3:::logjam-topo-jobs/master/*"
+          Condition = { StringEquals = { "AWS:SourceArn" = "arn:aws:cloudfront::620853681701:distribution/EWEBMOCK" } }
+        },
+        {
+          Sid       = "AllowCloudFrontTilesMaster"
+          Effect    = "Allow"
+          Principal = { Service = "cloudfront.amazonaws.com" }
+          Action    = "s3:GetObject"
+          Resource  = "arn:aws:s3:::logjam-topo-jobs/master/*"
+          Condition = { StringEquals = { "AWS:SourceArn" = "arn:aws:cloudfront::620853681701:distribution/ETILESMOCK" } }
+        },
+      ]
+    )
+    error_message = "CloudFront may read only master/* of the topo-jobs bucket, as the web and tiles distributions."
+  }
+
+  # Mutation: another origin or behaviour, or a method that writes, serves more
+  # than the map files. A custom cache policy or a response headers policy
+  # of our own is refused by the Free plan; dropping Origin from the cache key
+  # or from the origin request breaks Logjam Web's cross-origin reads.
+  assert {
+    condition = (
+      [for o in aws_cloudfront_distribution.tiles.origin : [o.domain_name, o.origin_access_control_id]] == [["logjam-topo-jobs.s3.ap-southeast-2.amazonaws.com", "ETOPOOACMOCK"]] &&
+      length(aws_cloudfront_distribution.tiles.ordered_cache_behavior) == 0 &&
+      toset(aws_cloudfront_distribution.tiles.default_cache_behavior[0].allowed_methods) == toset(["GET", "HEAD", "OPTIONS"]) &&
+      toset(aws_cloudfront_distribution.tiles.default_cache_behavior[0].cached_methods) == toset(["GET", "HEAD"]) &&
+      aws_cloudfront_distribution.tiles.default_cache_behavior[0].viewer_protocol_policy == "redirect-to-https" &&
+      aws_cloudfront_distribution.tiles.default_cache_behavior[0].cache_policy_id == "08627262-05a9-4f76-9ded-b50ca2e3a84f" &&
+      aws_cloudfront_distribution.tiles.default_cache_behavior[0].origin_request_policy_id == "88a5eaf4-2fd4-4709-b370-b4c650ea3fcf" &&
+      aws_cloudfront_distribution.tiles.default_cache_behavior[0].response_headers_policy_id == null
+    )
+    error_message = "The tiles distribution reads only the topo-jobs bucket, read-only over HTTPS, with the managed policies that key and forward Origin."
+  }
+
+  # Mutation: dropping an origin, GET or HEAD, an allowed header (`allowed_headers
+  # = []` fails every preflight that names one) or an exposed header stops
+  # Logjam Web reading the map files from tiles.logjam.earth.
+  assert {
+    condition = alltrue([
+      for r in local.topo_jobs_cors_rules :
+      contains(r.allowed_origins, "https://logjam.earth") && contains(r.allowed_origins, "https://www.logjam.earth") &&
+      contains(r.allowed_methods, "GET") && contains(r.allowed_methods, "HEAD") &&
+      contains(r.allowed_headers, "*") &&
+      length(setsubtract(["ETag", "Content-Range", "Accept-Ranges", "Content-Length"], r.expose_headers)) == 0
+    ]) && length(local.topo_jobs_cors_rules) == 1
+    error_message = "The topo-jobs bucket's CORS must let Logjam Web GET and HEAD the map files and read their range headers."
+  }
+}

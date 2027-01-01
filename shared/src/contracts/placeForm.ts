@@ -68,7 +68,7 @@ export const PLACE_FORM = {
     sourceLinkInvalid: t`Source URLs must start with http:// or https://.`,
     addSource: t`Add a source`,
     photos: t`Photos & videos`,
-    route: ROUTE_NOUN.one,
+    route: ROUTE_NOUN.many,
   },
 } as const satisfies ScreenContract;
 

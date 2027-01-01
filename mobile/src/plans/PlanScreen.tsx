@@ -120,6 +120,7 @@ import { WriteUpBody } from "./WriteUpBody";
 import {
   openPlanMedia,
   PlanDownload,
+  PlanMapPrompt,
   usePlanFilesOnPhone,
 } from "./PlanDownload";
 import { planFiles } from "./planFiles";
@@ -559,57 +560,65 @@ function PlanPage({
         </View>
       </Hero>
     ),
-    notices:
-      // The Forms tab lists the same forms, each marked: no second list there.
-      notice || (toAnswer.forms.length > 0 && view !== "forms") ? (
-        <View style={styles.notice}>
-          {notice?.kind === "over" ? (
-            // A prompt that opens something is a pressable row, as every
-            // other thing here that opens something.
-            <Row
-              icon={notice.icon}
-              title={notice.text}
-              titleNumberOfLines={3}
-              subtitle={planVerbLabel("tripLog")}
-              onPress={() => setTripLogOpen(true)}
-            />
-          ) : notice ? (
-            <Notice icon={notice.icon}>{notice.text}</Notice>
-          ) : (
-            // Nothing gates on a form: this only nudges, in the warning tone
-            // from a week before the trip.
-            <Row
-              icon="form"
-              hue={toAnswer.urgent ? theme.warning : assetHue.plan}
-              // A card with its own controls fills like one (UX §4); a press
-              // on its body goes to the forms.
-              onPress={() => changeView("forms")}
-              title={tripPlanFormsToAnswerLine(toAnswer.forms.length)}
-              subtitle={online ? undefined : OFFLINE}
-              footer={
-                <CardActions>
-                  {toAnswer.forms.map((form) => (
-                    <Button
-                      key={form.id}
-                      label={form.title}
-                      variant="outlineAccent"
-                      disabled={!online}
-                      disabledReason={OFFLINE}
-                      onPress={() =>
-                        setFormSheet({
-                          formId: form.id,
-                          mode: "answer",
-                          direct: true,
-                        })
-                      }
-                    />
-                  ))}
-                </CardActions>
-              }
-            />
-          )}
-        </View>
-      ) : null,
+    notices: (
+      <>
+        {/* The Forms tab lists the same forms, each marked: no second list there. */}
+        {notice || (toAnswer.forms.length > 0 && view !== "forms") ? (
+          <View style={styles.notice}>
+            {notice?.kind === "over" ? (
+              // A prompt that opens something is a pressable row, as every
+              // other thing here that opens something.
+              <Row
+                icon={notice.icon}
+                title={notice.text}
+                titleNumberOfLines={3}
+                subtitle={planVerbLabel("tripLog")}
+                onPress={() => setTripLogOpen(true)}
+              />
+            ) : notice ? (
+              <Notice icon={notice.icon}>{notice.text}</Notice>
+            ) : (
+              // Nothing gates on a form: this only nudges, in the warning tone
+              // from a week before the trip.
+              <Row
+                icon="form"
+                hue={toAnswer.urgent ? theme.warning : assetHue.plan}
+                // A card with its own controls fills like one (UX §4); a press
+                // on its body goes to the forms.
+                onPress={() => changeView("forms")}
+                title={tripPlanFormsToAnswerLine(toAnswer.forms.length)}
+                subtitle={online ? undefined : OFFLINE}
+                footer={
+                  <CardActions>
+                    {toAnswer.forms.map((form) => (
+                      <Button
+                        key={form.id}
+                        label={form.title}
+                        variant="outlineAccent"
+                        disabled={!online}
+                        disabledReason={OFFLINE}
+                        onPress={() =>
+                          setFormSheet({
+                            formId: form.id,
+                            mode: "answer",
+                            direct: true,
+                          })
+                        }
+                      />
+                    ))}
+                  </CardActions>
+                }
+              />
+            )}
+          </View>
+        ) : null}
+        <PlanMapPrompt
+          plan={plan}
+          online={online}
+          onDownloadMap={onDownloadMap}
+        />
+      </>
+    ),
     views: (
       <View style={[styles.rail, selecting && styles.railPinned]}>
         {selecting ? (

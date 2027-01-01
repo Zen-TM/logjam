@@ -27,7 +27,7 @@ export const PLACES_LIST = {
     {
       key: "listHead",
       on: "web",
-      reason: t`It carries the keyboard's range-selection hint, which a touch screen can't use. Logjam GPS names a sort that is not the default in the filter note instead.`,
+      reason: t`The wide screen has room to name the sort and count the list. Logjam GPS names a sort that is not the default in the filter note instead.`,
     },
     {
       key: "truncated",
@@ -47,11 +47,12 @@ export const PLACES_LIST = {
     loading: t`Loading your places…`,
 
     firstRunTitle: t`No places yet`,
-    // The first-run body names the ways in, and they differ: Logjam Web also
-    // imports CSV and RopeWiki, and a guest's places stay on the phone.
+    // The first-run body names the ways in, and they differ: only Logjam Web
+    // imports CSV, only it and a guest's phone import RopeWiki, and a guest's
+    // places stay on the phone.
     firstRunBodyWeb: t`Add a place on the map, or bring your list in from a file or RopeWiki. Places you add here reach Logjam GPS for offline use.`,
     firstRunBodyGps: t`Add places, or import them from a GPX, KML or GeoJSON file. Once synced, they work offline.`,
-    firstRunBodyGuest: t`Add places, or import them from a GPX, KML or GeoJSON file. Everything is saved on this phone and works offline.`,
+    firstRunBodyGuest: t`Add places, or import them from RopeWiki or a GPX, KML or GeoJSON file. Everything is saved on this phone and works offline.`,
     filteredTitle: t`No places match`,
     filteredBody: t`Nothing matches your search and filters. Clear them to see the rest.`,
   },
@@ -59,25 +60,20 @@ export const PLACES_LIST = {
 
 /**
  * The ways to add a place, in menu order. Logjam Web draws a menu; Logjam GPS
- * has two ways in, so it draws each as its own button.
+ * has few enough to draw each as its own button. There `importRopewiki` is a
+ * guest's alone: signed in, the import is made on Logjam Web and sync brings it.
  */
 export const PLACES_ADD = {
   id: "places.list.add",
   title: t`Add`,
-  sections: [
-    { key: "add" },
-    { key: "importFile" },
-    {
-      key: "importRopewiki",
-      on: "web",
-      reason: t`Loading RopeWiki is a one-off set-up of the account, and sync brings its places to Logjam GPS.`,
-    },
-  ],
+  sections: [{ key: "add" }, { key: "importFile" }, { key: "importRopewiki" }],
   copy: {
     add: t`Add a place`,
     importFile: WAY_IMPORT.file,
     importRopewiki: t`Import from RopeWiki`,
     importingRopewiki: t`Importing from RopeWiki…`,
+    fetchingRopewiki: t`Getting the canyon list…`,
+    ropewikiFailed: t`Couldn't get the canyon list. Try again later.`,
     menu: t`Add places`,
   },
 } as const satisfies ScreenContract;
@@ -98,6 +94,9 @@ export const ROPEWIKI_OFFER = {
       : PLACES_ADD.copy.importRopewiki,
   confirmBody: (region: Region) =>
     t`This fetches the public ${region.name} canyon list from ropewiki.com and adds any canyons you don't already have, updating RopeWiki-sourced ones you haven't edited. Canyons that look like ones you already have are set aside for you to review before they're imported. Nothing you've edited is overwritten.`,
+  /** Logjam GPS saves the list itself, so it fills gaps and never updates. */
+  confirmBodyGps: (region: Region) =>
+    t`This adds the public ${region.name} canyon list from RopeWiki to this phone. Canyons you already have keep your details, and only empty fields are filled in.`,
 };
 
 /** The regions an account is offered a canyon import for, from its preferences. */

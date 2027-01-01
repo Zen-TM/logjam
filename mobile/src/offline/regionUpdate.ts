@@ -5,7 +5,8 @@
 // deleted (`needsBaseMap`) gets NSW Base Map with it: its card says to update.
 //
 // A sharpened area's clips are not re-cut: their download links come from the
-// account's list, which this does not ask for, and they stay as saved.
+// account's list, which this does not ask for, and they stay as saved. The
+// public LiDAR blocks over the area are cut again, or for the first time.
 //
 // PRIVACY: the bbox is read back from the card's own files and goes where a
 // first save sends it: byte ranges to the CDN, never to Logjam's API.
@@ -15,6 +16,7 @@ import {
   BASEMAP_CATALOG,
   NSW_STYLE,
   SHARPENED_SOURCE_PREFIX,
+  type LidarBlock,
   checkRegionCaps,
   planRegionForBasemaps,
   saveClipArchive,
@@ -31,6 +33,13 @@ import {
   type RegionTaskSpec,
 } from "./regionDownloadQueue";
 import { regionGroupKey } from "./artifactGroups";
+import { areaClipBytes, blockClipSpecs, blockOverlays } from "./sharpenedClips";
+import { config } from "../config";
+import {
+  heldLidarBlocks,
+  lidarIndexState,
+  refreshLidarBlocks,
+} from "../map/lidarFeed";
 import type { RegionJobSpec } from "./regionTileDownload";
 
 const ownFiles = (members: readonly MapArtifact[]) =>
@@ -68,6 +77,7 @@ export function regionUpdateSpecs(
   allowCellular: boolean,
   newId: () => string,
   addBaseMap = false,
+  blocks: readonly LidarBlock[] = [],
 ): RegionTaskSpec[] | null {
   const files = ownFiles(members);
   const bbox = updateBox(members);
@@ -130,6 +140,13 @@ export function regionUpdateSpecs(
       zMax,
     });
   }
+  if (specs.length > 0) {
+    specs.push(
+      ...blockClipSpecs(run, blocks, newId, config.topoCdnBaseUrl).map(
+        (spec) => ({ ...spec, update: true as const }),
+      ),
+    );
+  }
   return specs.length > 0 ? specs : null;
 }
 
@@ -156,31 +173,40 @@ export async function startRegionUpdate(
     baseMap !== null && checkRegionCaps(bbox!, baseMap.plan.totalTiles).ok;
   // Before any question: a card with nothing to update would answer them all
   // and then do nothing.
-  const specs = regionUpdateSpecs(
-    members,
-    groupLabel,
-    false,
-    randomUUID,
-    addBaseMap,
-  );
-  if (!specs) return null;
+  if (!canUpdateRegion(members, addBaseMap)) return null;
   const state = await NetInfo.fetch();
   if (state.isConnected === false) {
     return t`Updating a map needs a connection. Try again when you have one.`;
   }
+  // As a first save: never without the finer heights unless the index says
+  // there are none.
+  await refreshLidarBlocks({ retry: true });
+  if (lidarIndexState() === "failed") {
+    return t`Couldn't check for more detailed heights. Try again.`;
+  }
   const allowCellular = await askAllowCellular();
   if (allowCellular === null) return null;
+  const blocks = heldLidarBlocks();
+  const specs = regionUpdateSpecs(
+    members,
+    groupLabel,
+    allowCellular,
+    randomUUID,
+    addBaseMap,
+    blocks,
+  )!;
   try {
     // The new copy is whole beside the old one before the old one goes.
     await assertSpaceFor(
       ownFiles(members).reduce((sum, a) => sum + a.sizeBytes, 0) +
-        (addBaseMap ? baseMap.size.p90Bytes : 0),
+        (addBaseMap ? baseMap.size.p90Bytes : 0) +
+        areaClipBytes(blockOverlays(blocks, ""), bbox!),
     );
   } catch (err) {
     if (!(err instanceof NotEnoughSpaceError)) throw err;
     return [t`Not enough space.`, err.message].join(" ");
   }
-  enqueueRegionDownloads(specs.map((spec) => ({ ...spec, allowCellular })));
+  enqueueRegionDownloads(specs);
   return baseMap && !addBaseMap
     ? t`This area is too big for the ${baseMapName()}. Save it as smaller areas.`
     : null;

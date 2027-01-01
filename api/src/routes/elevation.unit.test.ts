@@ -9,6 +9,7 @@ const dem = vi.hoisted(() => ({ heights: vi.fn(), slope: vi.fn() }));
 vi.mock("../services/elevation", () => ({
   sampleElevations: dem.heights,
   sampleSlope: dem.slope,
+  routedAreas: async (areas: unknown) => areas,
 }));
 const visible = vi.hoisted(() => vi.fn());
 vi.mock("../lib/resolveUser", () => ({
@@ -157,5 +158,39 @@ describe("POST /elevation/profile inside a sharpened area", () => {
     expect(dem.heights.mock.calls[0]![1]).toEqual([area]);
     expect(res.body.demSourceIds).toEqual(["lidar-job-1"]);
     expect(res.body.attribution).toContain(area.credit);
+  });
+});
+
+describe("POST /elevation/profile for a recorded track", () => {
+  beforeEach(() => {
+    process.env.AUTH_MODE = "fake";
+  });
+
+  // Mutation: leave `recorded` out of the read, and the climb a client stores
+  // from here is summed the old way for good.
+  it("reads the line as recorded, and says how its climb was summed", async () => {
+    visible.mockResolvedValue([]);
+    dem.heights.mockImplementation(
+      async (
+        positions: unknown[],
+        _areas: unknown,
+        { recorded }: { recorded: boolean },
+      ) => ({
+        heights: positions.map(() => 400),
+        sourceIds: positions.map(() => "nsw-5m"),
+        levelled: positions.map(() => 400),
+        ...(recorded ? { climbMethod: 2 } : {}),
+      }),
+    );
+    const line = [
+      [150.31, -33.75],
+      [150.32, -33.76],
+    ];
+    const ask = (body: object) =>
+      request(app).post("/elevation/profile").send(body);
+    expect(
+      (await ask({ segments: [line], recorded: true })).body.climbMethod,
+    ).toBe(2);
+    expect((await ask({ segments: [line] })).body.climbMethod).toBeUndefined();
   });
 });

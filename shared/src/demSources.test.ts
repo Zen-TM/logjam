@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  blocksAtLineDetail,
   CLIMB_SOURCES,
   climbRank,
   DEM_SOURCES,
@@ -25,9 +26,11 @@ import {
 import { demSlopeAt, demSlopeReading } from "./demSlope.js";
 import { DEM_TILE_SIZE } from "./demTiles.js";
 import { buildElevationProfile, densifyLineSegments } from "./elevation.js";
+import { RECORDED_CLIMB_METHOD } from "./recordedClimb.js";
 import { sharpenedDemSource } from "./sharpen.js";
 import { layerIn, NSW_REGION, regionHolds, WORLD } from "./regions.js";
 import { SIM_REGIONS, SIM_WORLD } from "./simRegions.js";
+import { ARCHIVE_WORLD } from "./archiveWorld.testHelper.js";
 
 describe("demTileUrl", () => {
   // The decode fixture is a REAL terrarium tile named for its address: z13,
@@ -204,7 +207,7 @@ describe("the declaration", () => {
         if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file)) continue;
         if (
           pkg === "shared" &&
-          ["demSources.ts", "regions.ts", "simRegions.ts"].includes(file)
+          ["terrarium.ts", "regions.ts", "simRegions.ts"].includes(file)
         )
           continue;
         const text = readFileSync(join(root, file), "utf8");
@@ -272,10 +275,9 @@ describe("the worldwide source", () => {
   // Mutation: return the archive as it is declared (a box) and its coverage is
   // not null: the slope reading then takes the 30 m worldwide heights.
   it("is the world's archive, read with no coverage box, where the world declares one", async () => {
-    const { simRegions } = await withSimulatedRegions();
-    const heights = layerIn(simRegions.SIM_WORLD, "heights")!;
+    const heights = layerIn(ARCHIVE_WORLD, "heights")!;
     expect(heights.coverage).not.toBeNull();
-    const source = worldwideSource(simRegions.SIM_WORLD);
+    const source = worldwideSource(ARCHIVE_WORLD);
     expect(source).toMatchObject({
       id: heights.id,
       archivePath: heights.archivePath,
@@ -297,8 +299,14 @@ describe("the worldwide source", () => {
   // Mutation: build `DEM_SOURCES` from `REGIONS` and `TERRARIUM` as before,
   // and a world hillshade draws from an archive the height sampler never reads.
   it("replaces the Terrarium tiles in DEM_SOURCES, last, when the world declares an archive", async () => {
-    const { demSources, simRegions } = await withSimulatedRegions();
-    const world = layerIn(simRegions.SIM_WORLD, "heights")!;
+    // The simulated declaration with its world swapped for one with an archive.
+    vi.doMock("./simRegions.js", async () => ({
+      ...(await vi.importActual("./simRegions.js")),
+      SIM_WORLD: ARCHIVE_WORLD,
+    }));
+    const { demSources } = await withSimulatedRegions();
+    vi.doUnmock("./simRegions.js");
+    const world = layerIn(ARCHIVE_WORLD, "heights")!;
     expect(demSources.DEM_SOURCES.at(-1)).toMatchObject({
       id: world.id,
       coverage: null,
@@ -463,6 +471,10 @@ describe("climb sources", () => {
     const flag = globalThis as { LOGJAM_SIM_REGIONS?: unknown };
     vi.resetModules();
     flag.LOGJAM_SIM_REGIONS = true;
+    vi.doMock("./simRegions.js", async () => ({
+      ...(await vi.importActual("./simRegions.js")),
+      SIM_WORLD: ARCHIVE_WORLD,
+    }));
     try {
       const sources = await import("./demSources.js");
       const elevation = await import("./elevation.js");
@@ -497,6 +509,7 @@ describe("climb sources", () => {
       } as Parameters<typeof elevation.climbFromProfile>[0];
       expect(elevation.climbFromProfile(profile)?.elevationSource).toBe(world);
     } finally {
+      vi.doUnmock("./simRegions.js");
       delete flag.LOGJAM_SIM_REGIONS;
       vi.resetModules();
     }
@@ -559,6 +572,49 @@ describe("sampleDem", () => {
   const fine = source("fine", 1000, 1, [0, 100]);
   // 10 m higher everywhere: tree canopy against bare earth.
   const coarse = source("coarse", 1010, 1, null);
+
+  // Mutation: compare ranks alone in `sampleDem`, and the real step at a
+  // block edge is replaced by the coarser source's flat one.
+  it("counts the step where one public block meets the next", async () => {
+    const block = (s: ReturnType<typeof source>) => ({
+      ...s,
+      id: `lidar-${s.id}`,
+      archivePath: `${s.id}.pmtiles`,
+    });
+    const dem = await sampleDem([at(99), at(103)], reader, [
+      block(source("west", 1000, 0, [0, 100])),
+      block(source("east", 1005, 0, [101, 200])),
+      source("under", 500, 0, null),
+    ]);
+    expect(dem.levelled).toEqual([1000, 1005]);
+  });
+
+  // Mutation: drop the size check in `blocksAtLineDetail`, or lower every
+  // source rather than the blocks.
+  it("reads blocks at z15 only past the tile limit", () => {
+    const block = {
+      ...source("b", 0, 0, null),
+      id: "lidar-b",
+      sampleZoom: 17,
+      archivePath: "b.pmtiles",
+    };
+    const area = {
+      ...source("a", 0, 0, null),
+      id: "lidar-a",
+      sampleZoom: 17,
+    };
+    // Two z17 tiles.
+    const line = [
+      { lon: 150.3, lat: -33.7, distanceM: 0 },
+      { lon: 150.31, lat: -33.7, distanceM: 900 },
+    ];
+    const zooms = (maxTiles: number) =>
+      blocksAtLineDetail([block, area, coarse], line, maxTiles).map(
+        (s) => s.sampleZoom,
+      );
+    expect(zooms(2)).toEqual([17, 17, ZOOM]);
+    expect(zooms(1)).toEqual([15, 17, ZOOM]);
+  });
 
   it("gives every position the finest source that has it", async () => {
     const dem = await sampleDem([at(98), at(99), at(100)], reader, [
@@ -638,6 +694,80 @@ describe("sampleDem", () => {
   it("leaves heights untouched when one source answers throughout", async () => {
     const dem = await sampleDem([at(1), at(2)], reader, [coarse]);
     expect(dem.levelled).toEqual(dem.heights);
+  });
+
+  describe("a recorded line", () => {
+    /** Two flats, 1000 m and 1040 m, meeting in a cliff at column 100. */
+    const cliff = {
+      ...source("cliff", 0, 0, null),
+      tile: new Float32Array(DEM_TILE_SIZE * DEM_TILE_SIZE).map((_, i) =>
+        i % DEM_TILE_SIZE < 100 ? 1000 : 1040,
+      ),
+    };
+    // A walk along the foot of the cliff, one fix in three a few metres up it.
+    const alongside = [99.6, 99.6, 100, 99.6, 99.6, 100, 99.6].map(at);
+
+    // Mutation: pass `recorded` nowhere in `sampleDem`, and the second climb
+    // is the first's.
+    it("does not climb the wall it runs beside", async () => {
+      const drawn = await sampleDem(alongside, reader, [cliff]);
+      const recorded = await sampleDem(alongside, reader, [cliff], {
+        recorded: true,
+      });
+      expect(buildElevationProfile(alongside, drawn).gainM).toBeGreaterThan(20);
+      expect(drawn.climbMethod).toBeUndefined();
+      const profile = buildElevationProfile(alongside, recorded);
+      expect(profile.gainM).toBe(0);
+      expect(profile.climbMethod).toBe(RECORDED_CLIMB_METHOD);
+      // The chart still shows the heights as read.
+      expect(recorded.heights).toEqual(drawn.heights);
+    });
+
+    // Mutation: call `walkedHeights` on the whole line, and the wall the last
+    // fix before the pause landed on is climbed in the first one after it.
+    it("counts nothing across a pause gap", async () => {
+      const before = [90, 91, 92, 99.6].map((column) => ({
+        ...at(column),
+        segment: 0,
+      }));
+      const after = [50, 51, 52, 53].map((column) => ({
+        ...at(column),
+        segment: 1,
+      }));
+      const gain = async (positions: typeof before) =>
+        buildElevationProfile(
+          positions,
+          await sampleDem(positions, reader, [cliff], { recorded: true }),
+        ).gainM;
+      expect(await gain([...before, ...after])).toBeCloseTo(await gain(before));
+    });
+
+    // Mutation: list the tiles in the order they are read, and the ring's
+    // come before the second position's own.
+    it("asks for the tiles under the line before those beside it", async () => {
+      const spy = vi.fn(reader);
+      const edge = [
+        { ...at(-0.4), distanceM: 0 },
+        { ...at(1000), distanceM: 5000 },
+      ];
+      await sampleDem(edge, spy, [coarse], { recorded: true });
+      const columns = spy.mock.calls[0]![1].map((address) => address.tileX);
+      expect(columns).toHaveLength(3);
+      expect(columns[2]).toBe(columns[0]! - 1);
+    });
+
+    // Mutation: leave the ranges in their own source's heights at a seam, and
+    // the 10 m canopy offset past column 100 is climbed.
+    it("reads the ground around a position in the surface its climb is in", async () => {
+      const positions = Array.from({ length: 12 }, (_, i) => at(94 + i));
+      const flat = source("flat", 1000, 0, [0, 100]);
+      const canopy = source("canopy", 1010, 0, null);
+      const dem = await sampleDem(positions, reader, [flat, canopy], {
+        recorded: true,
+      });
+      expect(new Set(dem.sourceIds)).toEqual(new Set(["flat", "canopy"]));
+      expect(new Set(dem.levelled)).toEqual(new Set([1000]));
+    });
   });
 
   describe("a pause gap", () => {

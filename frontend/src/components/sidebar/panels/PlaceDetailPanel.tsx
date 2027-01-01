@@ -31,7 +31,6 @@ import {
   mediaCategory,
   primaryTripType,
   placeDeleteConfirm,
-  placeLinkedToast,
   placeDeleteDone,
   removeShareConfirm,
   contractSectionsFor,
@@ -83,6 +82,7 @@ import ConfirmDialog from "../../dialogs/ConfirmDialog";
 import { deleteFileConfirm } from "../../media/mediaFiles";
 import SourceRows from "./SourceRows";
 import PlaceRouteSection from "./PlaceRouteSection";
+import PlacePointsSection from "./PlacePointsSection";
 import AddWayDialog from "../../dialogs/AddWayDialog";
 import type {
   TPlace,
@@ -109,10 +109,9 @@ import {
 } from "../../../placeUtils";
 import PlaceSlideshow from "../../media/PlaceSlideshow";
 import MediaUpload from "../../media/MediaUpload";
-import PlacePicker from "../../common/PlacePicker";
 import { placeTypeLucideIcon } from "./placeTypeIcon";
 import { tripTypeLook } from "./tripTypeIcon";
-import { useRouteFile, useShowOnMap } from "../showOnMap";
+import { useShowOnMap } from "../showOnMap";
 import ReportDialog, { type ReportTarget } from "../../dialogs/ReportDialog";
 import { placeVerbEntries, type WebPlaceVerbId } from "./placeVerbMenu";
 import {
@@ -236,6 +235,9 @@ function PlaceDetailPanel({
   onOpenRoute,
   onRoutesChanged,
   onDrawRoute,
+  onFocusPoint,
+  pointFocus,
+  onPointFocused,
 }: {
   place: TPlace | undefined;
   places: TPlace[];
@@ -284,7 +286,7 @@ function PlaceDetailPanel({
   // Leave the (now-empty) place-detail panel after a delete so it doesn't
   // dead-end in "No place selected".
   onAfterDelete: () => void;
-  /** Every drawn route the user can see; one may fill this place's route slot. */
+  /** Every drawn route the user can see; some may be on this place. */
   routes: TRoute[];
   /** Whose routes are the user's own: only those can be attached here. */
   currentUserId: string | null;
@@ -294,12 +296,16 @@ function PlaceDetailPanel({
   onOpenRoute: (route: TRoute) => void;
   /** A route was changed here (unlinked); the Ways list must refetch. */
   onRoutesChanged: () => void;
-  /** Arm the map's pen for this place's route slot. */
+  /** Arm the map's pen to draw a route for this place. */
   onDrawRoute: (placeId: string) => void;
+  /** Centre the map on a point, where it is beside the page. */
+  onFocusPoint: (latitude: number, longitude: number) => void;
+  /** A point pressed on the map, whose row this page goes to. */
+  pointFocus: { placeId: string; pointId: string } | null;
+  onPointFocused: () => void;
 }) {
   const toast = useToast();
   const showOnMap = useShowOnMap();
-  const routeFile = useRouteFile();
   const factStat = useFactStat();
   const [showEdit, setShowEdit] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -337,16 +343,6 @@ function PlaceDetailPanel({
   const [foreignKey, setForeignKey] = useState<string | null>(null);
   const [foreignFieldBusy, setForeignFieldBusy] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-
-  // The other end of every link touching this place. The list arrives on the
-  // OWNED place rows (`linkedPlaceIds`, owner-private), so the names come from
-  // the places already loaded rather than another fetch.
-  const linkedPlaces = useMemo(() => {
-    const ids = new Set(place?.linkedPlaceIds ?? []);
-    return places
-      .filter((row) => ids.has(row.id))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [place?.linkedPlaceIds, places]);
 
   const foreignFields = useMemo(
     () => asForeignFields(place?.foreignFields),
@@ -492,15 +488,6 @@ function PlaceDetailPanel({
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.id, toast]);
-
-  // A route file that comes off the place leaves the map with it.
-  useEffect(() => {
-    if (placeId && !loadingTrips)
-      routeFile?.keepOnly(
-        placeId,
-        placeMedia.map((m) => m.id),
-      );
-  }, [placeId, loadingTrips, placeMedia]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!place) {
     return (
@@ -722,18 +709,6 @@ function PlaceDetailPanel({
 
   const busy = copying || deleting || removing;
 
-  // The API takes the WHOLE list of links on a place PATCH.
-  async function writeLinks(ids: string[], done: string, failed: string) {
-    try {
-      await updatePlace(current.id, { linkedPlaceIds: ids });
-      toast.done(done);
-      onRefetch();
-    } catch (err) {
-      console.error(err);
-      toast.error(messageFromError(err, failed));
-    }
-  }
-
   async function setGauge(gaugeId: string | null) {
     try {
       await updatePlace(current.id, { gaugeId });
@@ -750,6 +725,7 @@ function PlaceDetailPanel({
     show: () =>
       showOnMap?.({
         kind: "place",
+        id: current.id,
         latitude: current.latitude,
         longitude: current.longitude,
       }),
@@ -816,7 +792,6 @@ function PlaceDetailPanel({
   const routeSlot = (
     { leaveBlockedReason, addingWay, setAddingWay }: RouteSlotContext,
     draw: () => void,
-    onShowFile?: (file: MediaItem) => void,
   ): RouteSlot => ({
     section: (
       <PlaceRouteSection
@@ -824,13 +799,9 @@ function PlaceDetailPanel({
         owned={isOwnedPlace}
         shared={isShared}
         routes={routes}
-        media={placeMedia}
         onFocusBounds={onFocusBounds}
-        onShowFile={onShowFile}
         onOpenRoute={onOpenRoute}
         onRoutesChanged={onRoutesChanged}
-        onReloadMedia={reloadPlaceMedia}
-        onDeleteFile={setFileToDelete}
         onAddWay={() => setAddingWay(true)}
         leaveBlockedReason={leaveBlockedReason}
       />
@@ -839,25 +810,20 @@ function PlaceDetailPanel({
       <AddWayDialog
         open={addingWay}
         placeId={current.id}
-        placeName={current.name}
         routes={routes}
         currentUserId={currentUserId}
-        media={placeMedia}
         onClose={() => setAddingWay(false)}
         onDrawRoute={draw}
         drawBlockedReason={leaveBlockedReason}
         onFilled={() => {
-          reloadPlaceMedia();
           onRoutesChanged();
           onQuotaChanged();
         }}
       />
     ) : null,
   });
-  const pageRoute = routeSlot(
-    { addingWay, setAddingWay },
-    () => onDrawRoute(current.id),
-    routeFile ? (file) => routeFile.draw(current.id, file) : undefined,
+  const pageRoute = routeSlot({ addingWay, setAddingWay }, () =>
+    onDrawRoute(current.id),
   );
 
   const sections: Record<
@@ -1078,87 +1044,46 @@ function PlaceDetailPanel({
       </section>
     ),
 
-    // One route per place (the API enforces it).
     route: () => pageRoute.section,
 
-    // NAVIGATIONAL ONLY: a link grants no visibility (ADR 0019;
-    // api/src/__tests__/placeLinks.test.ts), so this is the owner's own filing
-    // and a recipient is sent no links at all.
-    linkedPlaces: () => (
-      <section className={classes.section}>
-        <SectionHeader
-          title={copy.linkedPlaces}
-          count={linkedPlaces.length > 0 ? linkedPlaces.length : undefined}
-        />
-        {linkedPlaces.length === 0 ? (
-          <p className={classes.muted}>{copy.linkedPlacesEmpty}</p>
-        ) : (
-          linkedPlaces.map((linked) => {
-            const linkedType = placeTypes.find(
-              (type) => type.id === linked.placeTypeId,
-            );
-            return (
-              <Row
-                key={linked.id}
-                leading={
-                  <IconTile
-                    icon={placeTypeLucideIcon(linkedType?.iconKey ?? "map-pin")}
-                    hue={linkedType?.color ?? "var(--color-accent)"}
-                  />
+    points: () =>
+      isOwnedPlace || (current.points?.length ?? 0) > 0 ? (
+        <PlacePointsSection
+          key={current.id}
+          place={current}
+          title={placeSectionTitle("points", copy.points, {
+            owned: isOwnedPlace,
+            shared: isShared,
+            filled: (current.points?.length ?? 0) > 0,
+          })}
+          hue={placeType?.color ?? "var(--color-accent)"}
+          onShow={({ latitude, longitude }) =>
+            showOnMap
+              ? showOnMap({
+                  kind: "place",
+                  id: current.id,
+                  latitude,
+                  longitude,
+                })
+              : onFocusPoint(latitude, longitude)
+          }
+          focusId={
+            pointFocus?.placeId === current.id ? pointFocus.pointId : null
+          }
+          onFocused={onPointFocused}
+          editing={
+            isOwnedPlace
+              ? {
+                  onSaved: onRefetch,
+                  onPickCoords,
+                  pickingCoords,
+                  onCancelPickCoords,
+                  mapView: mapView ?? null,
                 }
-                title={linked.name}
-                onOpen={() => setSelectedPlaceID(linked.id)}
-                trailing={
-                  <Menu
-                    label={t`Options for ${linked.name}`}
-                    title={linked.name}
-                    placement="bottom-end"
-                    entries={[
-                      {
-                        id: "unlink",
-                        label: copy.unlinkFromPlace,
-                        icon: "unlink",
-                        onSelect: () =>
-                          void writeLinks(
-                            linkedPlaces
-                              .filter((row) => row.id !== linked.id)
-                              .map((row) => row.id),
-                            copy.unlinked,
-                            copy.unlinkFailed,
-                          ),
-                      },
-                    ]}
-                    trigger={(props) => (
-                      <IconButton
-                        {...props}
-                        icon="overflow"
-                        label={t`Options for ${linked.name}`}
-                      />
-                    )}
-                  />
-                }
-              />
-            );
-          })
-        )}
-        <PlacePicker
-          label={copy.linkAPlace}
-          places={places.filter(
-            (row) =>
-              row.id !== current.id &&
-              !linkedPlaces.some((l) => l.id === row.id),
-          )}
-          onSelect={(picked) =>
-            void writeLinks(
-              [...linkedPlaces.map((row) => row.id), picked.id],
-              placeLinkedToast(picked.name),
-              copy.linkFailed,
-            )
+              : undefined
           }
         />
-        <p className={classes.muted}>{copy.linkAPlaceHint}</p>
-      </section>
-    ),
+      ) : null,
 
     trips: () => (
       <section className={classes.section}>
@@ -1335,16 +1260,7 @@ function PlaceDetailPanel({
 
       <ConfirmDialog
         open={fileToDelete != null}
-        copy={
-          fileToDelete &&
-          deleteFileConfirm(
-            fileToDelete.filename,
-            // Photos ask through here too; a track here is the route.
-            mediaCategory(fileToDelete.mediaType) === "track"
-              ? current.name
-              : undefined,
-          )
-        }
+        copy={fileToDelete && deleteFileConfirm(fileToDelete.filename)}
         busy={deletingFile}
         onConfirm={handleDeleteFile}
         onClose={() => setFileToDelete(null)}

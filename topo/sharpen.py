@@ -240,6 +240,7 @@ def block_grids(
     zoom: int,
     margin: int = MARGIN_PX,
     contour_heights: Optional[np.ndarray] = None,
+    ground_slope: Optional[np.ndarray] = None,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """A block's heights and slope at `zoom`, and its filled heights with the
     margin kept (for contours).
@@ -256,13 +257,20 @@ def block_grids(
     never drawn over ground the region has no data for (ADR 0055;
     tests/test_sharpen.py `TestBlockGrids`). With none given it is the same
     fill as the heights.
+
+    `ground_slope` (no margin, NaN where unknown) replaces Horn over `ground`
+    where `ground` is a composite of surveys: the public blocks take each
+    pixel's slope from its own survey (build_lidar_blocks.py).
     """
     filled = fill(ground, statewide_heights)
     contour = filled if contour_heights is None else fill(ground, contour_heights)
     inner = slice(margin, -margin)
     ring = slice(margin - 1, -(margin - 1))
     rows = ground.shape[0] - 2 * margin
-    slope = dem.horn_slope(ground[ring, ring], dem.pixel_size_m(first_row, rows, zoom))
+    slope = ground_slope
+    if slope is None:
+        cell = dem.pixel_size_m(first_row, rows, zoom)
+        slope = dem.horn_slope(ground[ring, ring], cell)
     slope = fill(slope, statewide_slope[inner, inner])
     return filled[inner, inner], slope, contour
 
@@ -301,6 +309,18 @@ def extraction_month(zip_path: str) -> Optional[str]:
             with contextlib.suppress(ValueError):
                 dated.append(datetime(*info.date_time))
     return max(dated).strftime("%B %Y") if dated else None
+
+
+# "Katoomba201804-LID2-…", and from 2023 "Picton_202412_LID1_…".
+_CAPTURE_MONTH_RE = re.compile(r"(\d{6})[-_]LID\d")
+
+
+def capture_month(paths) -> Optional[str]:
+    """The newest capture month, "YYYYMM", that ELVIS's file names say, or None
+    where none does. Public LiDAR blocks captured later rank above the area
+    (`withLidarBlocks` in shared/src/lidarBlocks.ts)."""
+    found = (_CAPTURE_MONTH_RE.search(os.path.basename(p)) for p in paths)
+    return max((m.group(1) for m in found if m), default=None)
 
 
 def upload_region(coverage: Tuple[float, float, float, float]) -> dict:
@@ -976,19 +996,37 @@ def statewide_tile(reader, x: int, y: int) -> Optional[np.ndarray]:
     return dem.height_tile(reader, ZMIN, x, y)
 
 
+def block_extent(bx: int, by: int, zmax: int):
+    """The pixels along a z14 block's edge at zmax, and its web mercator
+    bounds with MARGIN_PX of context all round."""
+    size = 2 * dem.TILE * 2 ** (zmax - ZMIN)
+    west, south, east, north = dem.tile_bounds_3857(CONTOUR_ZOOM, bx, by)
+    m = MARGIN_PX * (east - west) / size
+    return size, (west - m, south - m, east + m, north + m)
+
+
 def sharpen_block(block: Tuple[int, int, int]) -> int:
+    """`cut_block` of the i-th z14 block, (i, bx, by), over the job's ground."""
+    _, bx, by = block
+    size, outer = block_extent(bx, by, _ctx["zmax"])
+    ground = _warp(_ctx["ground"], outer, size + 2 * MARGIN_PX, "bilinear")
+    return cut_block(block, ground)
+
+
+def cut_block(
+    block: Tuple[int, int, int],
+    ground: np.ndarray,
+    ground_slope: Optional[np.ndarray] = None,
+) -> int:
     """Heights and slope tiles of the i-th z14 block, (i, bx, by), into its
-    own file, and its filled heights at the contour grid. Returns the tile
+    own file, and its filled heights at the contour grid, from `ground` over
+    `block_extent` (`ground_slope` as in `block_grids`). Returns the tile
     count. Files are named by i, never by the tile they hold."""
     i, bx, by = block
     zmax, work = _ctx["zmax"], _ctx["work"]
-    size = 2 * dem.TILE * 2 ** (zmax - ZMIN)
+    size, outer = block_extent(bx, by, zmax)
     m = MARGIN_PX
     west, south, east, north = dem.tile_bounds_3857(CONTOUR_ZOOM, bx, by)
-    px = (east - west) / size
-    outer = (west - m * px, south - m * px, east + m * px, north + m * px)
-
-    ground = _warp(_ctx["ground"], outer, size + 2 * m, "bilinear")
     span = east - west
     up = {}
     for name in ("heights", "slope"):
@@ -1006,7 +1044,13 @@ def sharpen_block(block: Tuple[int, int, int]) -> int:
 
     first_row = by * size
     heights, slope, filled = block_grids(
-        ground, up["heights"], up["slope"], first_row, zmax, contour_heights=built
+        ground,
+        up["heights"],
+        up["slope"],
+        first_row,
+        zmax,
+        contour_heights=built,
+        ground_slope=ground_slope,
     )
 
     done = work / f"block-{i}.sqlite"
@@ -1181,7 +1225,9 @@ def footprint_bbox(path: Path) -> Tuple[float, float, float, float]:
     return tuple(round(v, 6) for v in shape(geometry).bounds)
 
 
-def sharpen_result(zmax, tiles15, coverage, kind, extracted, attribution) -> dict:
+def sharpen_result(
+    zmax, tiles15, coverage, kind, extracted, attribution, captured
+) -> dict:
     """What the job reports. topo/worker.py stores it with the archive keys,
     and the API reads it (api/src/services/sharpenedAreas.ts): the example in
     shared/src/__fixtures__/sharpen-result.json holds all three to one shape
@@ -1194,6 +1240,7 @@ def sharpen_result(zmax, tiles15, coverage, kind, extracted, attribution) -> dic
         "coverage": list(coverage),
         "ground": kind,
         "extracted": extracted,
+        "captured": captured,
         "credit": attribution,
     }
 
@@ -1337,7 +1384,10 @@ def sharpen(args) -> dict:
             if not contour_archive(blocks_dir, out, attribution, region["contourSpec"]):
                 log.info("No contour level crosses the area: no contour archive")
 
-    result = sharpen_result(zmax, tiles15, coverage, kind, extracted, attribution)
+    captured = capture_month(contents.dem_files + contents.las_files)
+    result = sharpen_result(
+        zmax, tiles15, coverage, kind, extracted, attribution, captured
+    )
     (out / "sharpen.json").write_text(json.dumps(result))
     if args.metrics_json:
         bench.set_tile_counts(len(contents.las_files or contents.dem_files), tile_count)

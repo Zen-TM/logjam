@@ -73,6 +73,7 @@ import {
   haversineMeters,
   initialBearingDegrees,
   MAP_OVERLAY_REFINEMENTS,
+  wayOverlayOf,
   GAUGES,
   GAUGE_UNITS_DEFAULT,
   boxCentre,
@@ -97,6 +98,9 @@ import {
   type OverlayTerrainKey,
   type WeatherLayerKey,
   layerIn,
+  NO_MAP_DATA_OPACITY,
+  noMapDataNotice,
+  noMapDataShade,
   terrainBeforeIds,
   type TerrainLayerKey,
   type CarrierId,
@@ -109,6 +113,12 @@ import {
   t,
   NSW_STYLE,
   WAY_IMPORT,
+  wayFailureMessage,
+  withLidarBlocks,
+  ADD_WAY,
+  MAX_ROUTES_PER_PLACE,
+  WayRefusedError,
+  focusedPoints,
 } from "@logjam/shared";
 import {
   isPlanPin,
@@ -223,6 +233,7 @@ import {
   povCameraCenter,
   povStopDurationMs,
   publishHeading,
+  startHeadingClock,
   resolveTrueHeading,
   shortestAngleDelta,
   stepHeadingFilter,
@@ -279,6 +290,8 @@ import {
   readMgaGridLayer,
   setMgaGridLayer,
   setGaugesLayer,
+  readPlacePointsLayer,
+  setPlacePointsLayer,
 } from "./basemapPreference";
 import { useRegions } from "../regionsPreference";
 import { effectiveBasemap, mobileBasemaps } from "./basemapMeta";
@@ -297,7 +310,11 @@ import {
   gaugeFeedOf,
   FLY_TO_ZOOM,
 } from "@logjam/shared";
-import { shownBasemap, useDownBasemaps } from "./basemapReachability";
+import {
+  shownBasemap,
+  useDownBasemaps,
+  useReprobe,
+} from "./basemapReachability";
 import { ROUTE_ARROW_IMAGES } from "./routeArrowStyle";
 import type { MirrorPlace, MirrorRoute } from "../sync/mirrorStore";
 import { onMirrorChanged } from "../sync/syncDb";
@@ -319,7 +336,10 @@ import {
   type ToastMessage,
 } from "../ui";
 import { BASEMAP_THUMB_CREDIT } from "./BasemapThumb";
-import { PlaceRoutesLayer, type PlaceRoutesStatus } from "./PlaceRoutesLayer";
+import { TripRoutesLayer, type TripRoutesStatus } from "./TripRoutesLayer";
+import { PlacePointsLayer } from "./PlacePointsLayer";
+import { toPointFeatures } from "./placeFeatures";
+import { setFocusedPlace, useFocusedPlace } from "../places/focusedPlace";
 import { MapLayersSheetHost, type LayerToggleEntry } from "./MapLayersSheet";
 import { createLayersOpen } from "./layersOpen";
 import { MapHoldSheet, type MapHoldRun } from "./MapHoldSheet";
@@ -331,8 +351,6 @@ import { GridLayer } from "./GridLayer";
 import { useGauges } from "../gauges/useGauges";
 import type { OpenPointPicker } from "./useMapPick";
 import { PlaceEditSheet } from "../places/PlaceEditSheet";
-import { fillRouteSlot } from "../places/fillRouteSlot";
-import { routeSlotOccupant } from "../places/routeSlot";
 import { PlaceOptionsSheet } from "../places/PlaceOptionsSheet";
 import { liveNavTarget, MAP_POINT_ID } from "./navTarget";
 import { TripEditSheet } from "../logs/TripEditSheet";
@@ -400,7 +418,10 @@ import { useRegionDownloads } from "../offline/regionDownloadQueue";
 import { groupRegionJobs } from "../offline/regionDownloadGroups";
 import { staleNswInView } from "../offline/coveredByOfflineMaps";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
-import { useViewInSavedNsw } from "../offline/useViewInSavedNsw";
+import {
+  useVectorFromSave,
+  useViewInSavedNsw,
+} from "../offline/useSavedInView";
 import { useBasemapAssets } from "./basemap/basemapAssets";
 import { useOverviewUri } from "./basemap/overviewAsset";
 import { OVERVIEW_MAX_ZOOM } from "./basemap/overviewVersion";
@@ -413,6 +434,7 @@ import {
   anchorIndexAtPress,
   pressIsOnFix,
   pressIsOnAnchor,
+  snapToFix,
 } from "./anchorHit";
 import { degreesPerDp } from "./scaleBarUtils";
 import { stopSourcePress } from "./sourcePress";
@@ -426,9 +448,11 @@ import {
   useTerrainGroup,
 } from "./TerrainGroup";
 import { GroundBandLayers, groundBandIds, groundMounts } from "./GroundBand";
-import { ResolvedSource, sourceIdFor } from "./ResolvedSource";
+import { MAX_LAYER_ZOOM, ResolvedSource, sourceIdFor } from "./ResolvedSource";
 import { getCompletedOverlays } from "./completedOverlays";
 import { serveSharpenedArchives, sharpenedAreasOf } from "./sharpenedArchives";
+import { blocksInWindow, lidarWindow } from "./lidarFeed";
+import { useLidarBlocks } from "./useLidarBlocks";
 import {
   rememberSharpenedAreas,
   savedSharpenedAreas,
@@ -632,6 +656,8 @@ const LOCATE_LABEL: Record<FollowMode, string> = {
 
 const UNSAVED_SHADE_LAYER = "unsaved-shade-fill";
 const SAVED_OUTLINE_LAYER = "saved-outline-line";
+const NO_MAP_DATA_LAYER = "no-map-data-fill";
+const NO_MAP_DATA_SHADE = noMapDataShade();
 
 /**
  * How much of the page colour the unsaved ground is washed with: enough that
@@ -907,6 +933,8 @@ export function MapScreen({
   // makes a repeat request for the same asset refocus instead of no-op.
   // Coordinates stay in navigation params + component state — never logged.
   focus?: {
+    /** The place this shows, which it puts in focus. */
+    placeId?: string;
     bbox: [number, number, number, number];
     nonce: number;
     /**
@@ -928,7 +956,7 @@ export function MapScreen({
   // id only — the geometry comes from the mirror.
   editRoute?: { routeId: string; nonce: number } | null;
   // "Draw one on the map": arm the tool. From a place it carries that
-  // place's id and saves into its route slot; from the Saved tab's add sheet
+  // place's id and saves onto it; from the Saved tab's add sheet
   // `placeId` is null and the route belongs to nothing until the user links
   // it.
   drawRouteFor?: {
@@ -1091,10 +1119,12 @@ export function MapScreen({
   // The pick can outlive its ground: the map panned somewhere that does not
   // offer it.
   const basemapId = effectiveBasemap(pickedBasemapId, basemapView);
-  const { down: downBasemaps, probe: probeBasemaps } = useDownBasemaps(
-    connectivity === "online",
-    basemapView,
-  );
+  const {
+    down: downBasemaps,
+    probe: probeBasemaps,
+    reprobe: reprobeBasemaps,
+    downHere: basemapDownHere,
+  } = useDownBasemaps(connectivity === "online", basemapView);
   // Inside up-to-date NSW saves the saved file is drawn, whatever the signal
   // or the server, so nothing stands in for the pick there.
   const viewInSaves = useViewInSavedNsw(drawnArtifacts, viewportBbox);
@@ -1266,6 +1296,13 @@ export function MapScreen({
   // written from Saved now rather than from the map.
   const [showPlaces, setShowPlaces] = useState(MAP_OVERLAY_DEFAULTS.places);
   const [showSharedPlaces, setShowSharedPlaces] = useState(true);
+  // Remembered, unlike the masters round it: the Places one still hides points.
+  const [showPlacePoints, setShowPlacePointsState] =
+    useState(readPlacePointsLayer);
+  const setShowPlacePoints = useCallback((on: boolean) => {
+    setShowPlacePointsState(on);
+    setPlacePointsLayer(on);
+  }, []);
   // Types whose pins are OFF, held as the exceptions rather than as the
   // allowed set: types arrive from the server and one created on another
   // device would otherwise be invisible here until this screen learned about
@@ -1287,11 +1324,8 @@ export function MapScreen({
   const [gaugeId, setGaugeId] = useState<string | null>(null);
   const [gaugeNow, setGaugeNow] = useState(0);
   const [showVectorImports, setShowVectorImports] = useState(true);
-  const [routesStatus, setRoutesStatus] = useState<PlaceRoutesStatus | null>(
-    null,
-  );
   const [tripRoutesStatus, setTripRoutesStatus] =
-    useState<PlaceRoutesStatus | null>(null);
+    useState<TripRoutesStatus | null>(null);
   // Settled camera readout, used only to hand the offline-download screen the
   // ground the user is looking at. The scale bar does NOT read this: it follows
   // the camera continuously through its own ref (see scaleBarRef), because
@@ -1517,7 +1551,7 @@ export function MapScreen({
   // display comes out of a fixed-rate ticker; both live in refs because both
   // run outside React's render cycle.
   const headingFilter = useRef(createHeadingFilter());
-  const headingTicker = useRef<ReturnType<typeof setInterval> | null>(null);
+  const headingTicker = useRef<(() => void) | null>(null);
   /** The double-tap-to-zoom ramp (see `zoomRampValue`) — a short-lived
    *  requestAnimationFrame loop, one-shot per double tap. A FRAME loop rather
    *  than an interval because the ramp jumps the camera per frame instead of
@@ -1549,13 +1583,6 @@ export function MapScreen({
   // Place overlay reads the offline mirror: instant, and the map
   // keeps its pins in airplane mode.
   const places = useMirrorPlaces();
-  // Every place route ATTACHMENT on the account. Read here rather than beside
-  // its tally below, because the route tool's save consults it to see what it
-  // would displace (routeSlot.ts) and that runs earlier in this component.
-  const { data: placeTrackMedia } = useMirrorLinkedTracks(
-    "place",
-    TRACK_MIME_TYPES,
-  );
   // Only for the trip form a place pin can open — the type vocabulary is the
   // user's own history, and a form that offered fewer types here than on the
   // Logs tab would be the same drift this sheet exists to remove.
@@ -1616,6 +1643,35 @@ export function MapScreen({
   // Deferred with `renderedBasemapId`, or the old basemap is resolved once
   // under the new answer: a style rebuild thrown away at once.
   const renderedNswFromSave = useDeferredValue(nswFromSave);
+  // Public LiDAR blocks near the view. The user's areas are ranked against
+  // every block; only those near the view are drawn (lidarFeed.ts).
+  const allBlocks = useLidarBlocks(connectivity === "online");
+  const blockWindow = lidarWindow(viewportBbox);
+  const rankedAreas = useMemo(
+    () =>
+      withLidarBlocks(sharpenedAreas, allBlocks).slice(
+        0,
+        sharpenedAreas.length,
+      ) as typeof sharpenedAreas,
+    [sharpenedAreas, allBlocks],
+  );
+  const lidarBlocks = useMemo(
+    () => blocksInWindow(allBlocks, blockWindow),
+    [allBlocks, blockWindow],
+  );
+  // The one region the map draws from (terrainRegion.ts): the vector basemap
+  // and the Terrain group (shared terrain.ts) read its archives, and a layer
+  // that region lacks draws nothing. The contours only where this basemap takes
+  // them; offline, each is whatever clips were saved of it.
+  const terrainRegion = useMemo(
+    () => regionShown(viewportBbox, camera),
+    [viewportBbox, camera],
+  );
+  const vectorFromSave = useVectorFromSave(
+    artifacts,
+    terrainRegion,
+    viewportBbox,
+  );
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,
@@ -1623,7 +1679,9 @@ export function MapScreen({
       cdnBaseUrl: config.topoCdnBaseUrl,
       nswStore,
       nswFromSave: renderedNswFromSave,
-      sharpenedAreas,
+      vectorFromSave,
+      sharpenedAreas: rankedAreas,
+      lidarBlocks,
       keptSharpenedAreas: isGuest ? [] : keptAreas,
     }),
     [
@@ -1631,7 +1689,9 @@ export function MapScreen({
       artifacts,
       nswStore,
       renderedNswFromSave,
-      sharpenedAreas,
+      vectorFromSave,
+      rankedAreas,
+      lidarBlocks,
       isGuest,
       keptAreas,
     ],
@@ -1659,14 +1719,6 @@ export function MapScreen({
   /** The pick, deferred with `renderedBasemapId`: its saved clips draw over a fallback. */
   const renderedPickId = useDeferredValue(basemapId);
 
-  // The one region the map draws from (terrainRegion.ts): the vector basemap
-  // and the Terrain group (shared terrain.ts) read its archives, and a layer
-  // that region lacks draws nothing. The contours only where this basemap takes
-  // them; offline, each is whatever clips were saved of it.
-  const terrainRegion = useMemo(
-    () => regionShown(viewportBbox, camera),
-    [viewportBbox, camera],
-  );
   const basemapResolved = useMemo(
     () =>
       resolveMapSource(
@@ -1707,9 +1759,11 @@ export function MapScreen({
     ctx,
     areasEpoch,
     coverageCarrier,
+    savedFirst: true,
   });
   const {
     contoursResolved,
+    worldContoursResolved,
     slopeResolved,
     landResolved,
     fireResolved,
@@ -1855,12 +1909,15 @@ export function MapScreen({
 
   // Offline, the map shows what it can, and marks what is not saved: a wash
   // over everywhere outside the saved ground and a line round the ground itself
-  // (savedEdges.ts). Online the basemap is drawn whole and nothing is marked.
+  // (savedEdges.ts). Online the basemap is drawn whole, and only ground Logjam
+  // has no data for is washed (shared noMapData.ts): offline that is unsaved
+  // ground already, and two washes would hide it.
   const savedEdges = useMemo(() => {
     if (connectivity === "online") return null;
     const boxes = savedGroundBoxes(basemapResolved, artifacts);
     return { shade: unsavedShade(boxes), outline: savedOutline(boxes) };
   }, [connectivity, basemapResolved, artifacts]);
+  const noMapDataShown = connectivity === "online" ? NO_MAP_DATA_SHADE : null;
 
   // The overview map under every basemap, offline (resolveOverview).
   const overviewUri = useOverviewUri();
@@ -2010,6 +2067,33 @@ export function MapScreen({
     () => (planOnMap ? mutedFeatures(sharedFc) : sharedFc),
     [planOnMap, sharedFc],
   );
+  // Points follow the pins: what hides a place hides them.
+  const placePoints = useMemo(
+    () =>
+      toPointFeatures(showPlacePoints ? [pinsShared, pinsOwned] : [], [
+        ...ownedPlaces,
+        ...sharedPlaces,
+        ...(planOnMap?.places ?? []),
+      ]),
+    [
+      ownedPlaces,
+      pinsOwned,
+      pinsShared,
+      planOnMap,
+      sharedPlaces,
+      showPlacePoints,
+    ],
+  );
+  const focusedPlaceId = useFocusedPlace();
+  const pointFocus = focusedPoints(focusedPlaceId, placePoints);
+  // The places the layer draws from, a plan's own among them, each once.
+  const placePointCount = Object.values(
+    Object.fromEntries(
+      [...ownedPlaces, ...sharedPlaces, ...(planOnMap?.places ?? [])].map(
+        (place) => [place.id, place.points?.length ?? 0],
+      ),
+    ),
+  ).reduce((n, count) => n + count, 0);
   const planRoutes = planOnMap?.routes;
 
   /** Follow a track between two anchors, if snapping is on and finds one.
@@ -2293,33 +2377,20 @@ export function MapScreen({
             ...(draftColor ? { color: draftColor } : {}),
           });
         } else if (draftPlaceId) {
-          // Drawn INTO a place's route slot, which may have filled since the
-          // pen was armed (from another device, or from the place screen).
-          // The confirm and the swap order are routeSlot.ts's, exactly as they
-          // are for the four sources that write immediately — this one just
-          // asks at the moment it finally writes.
-          const filled = await fillRouteSlot({
-            placeName:
-              places.data?.find((place) => place.id === draftPlaceId)?.name ??
-              t`This place`,
-            source: "draw",
-            occupant: routeSlotOccupant(
-              draftPlaceId,
-              routes.data ?? [],
-              placeTrackMedia ?? [],
-            ),
-            write: () =>
-              createRouteLocal({
-                name,
-                points,
-                anchors,
-                ...(draftColor ? { color: draftColor } : {}),
-                placeId: draftPlaceId,
-              }),
+          // Drawn FOR a place, which may have filled since the pen was armed.
+          // Offline the API's refusal would come too late.
+          const held = (routes.data ?? []).filter(
+            (route) => route.placeId === draftPlaceId,
+          ).length;
+          if (held >= MAX_ROUTES_PER_PLACE)
+            throw new WayRefusedError(ADD_WAY.copy.routesFull);
+          await createRouteLocal({
+            name,
+            points,
+            anchors,
+            ...(draftColor ? { color: draftColor } : {}),
+            placeId: draftPlaceId,
           });
-          // Cancelled the displacement confirm: the draft stays exactly as it
-          // was, so the user can pick a different name or back out themselves.
-          if (!filled) return;
         } else {
           await createRouteLocal({
             name,
@@ -2336,15 +2407,13 @@ export function MapScreen({
         setDraftColor(null);
       } catch (err) {
         console.error(err);
-        notify(t`Couldn't save that route.`, "error");
+        notify(wayFailureMessage(err, t`Couldn't save that route.`), "error");
       } finally {
         setSavingRoute(false);
       }
     },
     [
       notify,
-      placeTrackMedia,
-      places.data,
       draftPlaceId,
       draftPlanId,
       onOpenPlan,
@@ -2428,18 +2497,31 @@ export function MapScreen({
     ],
   );
 
+  /** A picked point, on the user's own arrow when the press was beside it.
+   *  Refs, so a new fix does not rebuild every press handler. */
+  const snapToOwnFix = useCallback(
+    (press: [number, number]) =>
+      snapToFix(latestFix.current, press, degreesPerDp(zoomRef.current)),
+    [latestFix, zoomRef],
+  );
+
   /** One entry point for both point-collecting tools, so every tap surface
    *  (map, place pin, waypoint pin) only has to know "a tool wants this".
    *
    *  Snapping happens here rather than in each tool, so both behave the same.
-   *  The tapped point lands where the finger did, and a snap that finds a way
+   *  The tapped point lands where the finger did (or on the user's own arrow,
+   *  if that is what was tapped), and a snap that finds a way
    *  then moves it (and the previous vertex) onto that way, so a snap the user
    *  dislikes costs one Undo rather than a guess at what they meant. */
   const addToolPoint = useCallback(
     async (longitude: number, latitude: number) => {
       if (!activeDraft) return;
-      const tapped: [number, number] = [longitude, latitude];
+      const tapped = snapToOwnFix([longitude, latitude]);
       const previousPoint = activeDraft.anchors.at(-1) ?? null;
+      // A line or pin under the arrow takes the press before the anchor hit
+      // test, so a second tap there would stack a point on the first.
+      if (previousPoint?.[0] === tapped[0] && previousPoint[1] === tapped[1])
+        return;
 
       // The tapped point lands FIRST and always: reading the archive is a
       // network round trip on a cold tile, and making every tap wait on it
@@ -2449,7 +2531,7 @@ export function MapScreen({
       if (!previousPoint) return;
       await snapBetween(activeDraft, previousPoint, tapped);
     },
-    [activeDraft, snapBetween],
+    [activeDraft, snapBetween, snapToOwnFix],
   );
 
   /** Long-press near the drawn line adds a point there.
@@ -2475,10 +2557,10 @@ export function MapScreen({
       const near = nearestSegment(activeDraft.draft, [lon, lat]);
       if (!near) return false;
       if (near.distanceDegrees > perDp * LINE_GRAB_DP) return false;
-      activeDraft.insertAnchorAt(near.index, [lon, lat]);
+      activeDraft.insertAnchorAt(near.index, snapToOwnFix([lon, lat]));
       return true;
     },
-    [activeDraft, camera.zoom],
+    [activeDraft, camera.zoom, snapToOwnFix],
   );
 
   /** Which anchor of the armed draft a press landed on, if any. Shares the
@@ -2497,9 +2579,6 @@ export function MapScreen({
   );
 
   const lastTap = useRef<TapSample | null>(null);
-  /** Set when the SECOND tap of a double tap is still to arrive at
-   *  `handleMapPress` — see the retroactive dismissal below. */
-  const swallowNextPress = useRef(false);
 
   /**
    * Opens the point sheet at `tapped` and asks the layers' archives what is
@@ -2522,14 +2601,6 @@ export function MapScreen({
       if (ignoreMapPress.current) return;
       const [lon, lat] = event.nativeEvent.lngLat;
       setSearchPin(searchPinAfter("tap"));
-      // The second tap of a double tap already did its work (it zoomed); it
-      // must not also ask what is under the finger. Cleared here rather than on
-      // a timer, so exactly one press is swallowed however long MapLibre takes
-      // to deliver it.
-      if (swallowNextPress.current) {
-        swallowNextPress.current = false;
-        return;
-      }
       // A tool armed owns every tap; nothing else on this handler runs.
       if (collectingPoints) {
         // A tap that lands ON an existing anchor SELECTS it rather than
@@ -2550,6 +2621,8 @@ export function MapScreen({
         return;
       }
       setTappedFix(null);
+      // A press on empty map ends a place's focus.
+      setFocusedPlace(null);
       // A tap is not a pan, so it does not stop follow mode — looking at a
       // spot on the map or opening the point panel should not drop follow mode.
       askAbout({ latitude: lat, longitude: lon }, [lon, lat]);
@@ -2565,6 +2638,8 @@ export function MapScreen({
 
   /** When a place pin last took a press: a gauge under it yields. */
   const pinPressedAt = useRef(0);
+  /** When a point last took a press: a gauge under it yields. */
+  const pointPressedAt = useRef(0);
   const handleGaugePress = useCallback(
     (event: NativeSyntheticEvent<PressEventWithFeatures>) => {
       stopSourcePress(event);
@@ -2575,6 +2650,7 @@ export function MapScreen({
       // its turn, a gauge acts only if no pin took the press.
       setTimeout(() => {
         if (Date.now() - pinPressedAt.current < 250) return;
+        if (Date.now() - pointPressedAt.current < 250) return;
         if (collectingPoints) void addToolPoint(lon, lat);
         else if (typeof id === "string") {
           // Whichever press lands last wins: the gauge replaces what a
@@ -2613,10 +2689,46 @@ export function MapScreen({
       // a stale copy.
       const id = pressedPinId(planOnMap, event.nativeEvent.features);
       if (!id) return;
+      setFocusedPlace(id);
       if (isPlanPin(planOnMap, id)) setPlanPlaceId(id);
       else setOptionsPlaceId(id);
     },
     [addToolPoint, collectingPoints, planOnMap],
+  );
+
+  // A point opens its place. A pin under the same press wins; a point wins
+  // over a line, whose own sheet this closes again.
+  const handlePointPress = useCallback(
+    (event: NativeSyntheticEvent<PressEventWithFeatures>) => {
+      stopSourcePress(event);
+      if (ignoreMapPress.current) return;
+      pointPressedAt.current = Date.now();
+      const [lon, lat] = event.nativeEvent.lngLat;
+      const placeId = event.nativeEvent.features[0]?.properties?.placeId;
+      // Every source hears one press, in any order.
+      setTimeout(() => {
+        if (Date.now() - pinPressedAt.current < 250) return;
+        if (collectingPoints) {
+          void addToolPoint(lon, lat);
+          return;
+        }
+        if (typeof placeId !== "string") return;
+        setFocusedPlace(placeId);
+        setTappedPoint(null);
+        setGaugeId(null);
+        setOptionsRouteId(null);
+        setOptionsTrackId(null);
+        setOptionsImportId(null);
+        setPlanWayId(null);
+        if (isPlanPin(planOnMap, placeId)) {
+          setPlanPlaceId(placeId);
+          return;
+        }
+        const place = (places.data ?? []).find((row) => row.id === placeId);
+        if (place) onOpenPlace(place.id, place.name);
+      }, 0);
+    },
+    [addToolPoint, collectingPoints, onOpenPlace, places.data, planOnMap],
   );
 
   const optionsPlace =
@@ -2823,15 +2935,8 @@ export function MapScreen({
       }
       // A third tap must start a fresh pair, not extend this one.
       lastTap.current = null;
-      // The first tap already opened the point sheet (a tap-up fires
-      // `onPress` well inside the 300 ms window), so the double tap has to
-      // take it back — the alternative, holding every single tap for 300 ms to
-      // see whether a second arrives, puts a visible lag on the commonest
-      // gesture on the screen to pay for the rarer one. The sheet closes with
-      // its own animation, which is what the user reads as "no, the other
-      // thing".
-      setTappedPoint(null);
-      swallowNextPress.current = true;
+      // Nothing to take back: MapLibre reports a press only once no second tap
+      // can follow, so neither of these two reaches `handleMapPress`.
       // One level, about the followed position — ramped rather than a single
       // animated stop (see `startZoomRamp`), which is what keeps the marker
       // still in course-up while the zoom changes.
@@ -2892,36 +2997,27 @@ export function MapScreen({
     ) ?? null;
   /** Finished recordings — what the Tracks layer draws, and its tally. */
   const savedTracks = tracks.filter((track) => track.state === "done");
-  // How many places have a route file on this phone. Counted here rather than
-  // taken from `routesStatus`, which only exists while the layer is MOUNTED —
-  // the row has to state its tally with the switch off, which is exactly when
-  // someone is deciding whether to turn it on.
-  const placeRouteCount = placeTrackMedia?.length ?? 0;
   const { data: tripTrackMedia } = useMirrorLinkedTracks(
     "tripLog",
     TRACK_MIME_TYPES,
   );
   const tripRouteCount = tripTrackMedia?.length ?? 0;
-  const routesNotDownloaded =
-    (showPlaceRoutes ? (routesStatus?.unavailable ?? 0) : 0) +
-    (showTripRoutes ? (tripRoutesStatus?.unavailable ?? 0) : 0);
+  const routesNotDownloaded = showTripRoutes
+    ? (tripRoutesStatus?.unavailable ?? 0)
+    : 0;
 
-  /**
-   * The two route toggles split by WHAT THE ROUTE BELONGS TO, not by how it
-   * was made.
-   *
-   * "Place routes" is every route attached to a place — the GPX and KML
-   * files counted above, and drawn routes carrying a `placeId`. "My routes"
-   * is what is attached to nothing. Splitting it the other way (drawn vs
-   * imported) put a place's own line under a switch labelled for loose
-   * routes, so turning place routes off still drew half of them.
-   */
   const standaloneRoutes = useMemo(
-    () => (routes.data ?? []).filter((route) => route.placeId == null),
+    () =>
+      (routes.data ?? []).filter(
+        (route) => wayOverlayOf("route", route.placeId) === "routes",
+      ),
     [routes.data],
   );
   const placeLinkedRoutes = useMemo(
-    () => (routes.data ?? []).filter((route) => route.placeId != null),
+    () =>
+      (routes.data ?? []).filter(
+        (route) => wayOverlayOf("route", route.placeId) === "placeRoutes",
+      ),
     [routes.data],
   );
   // One list for one layer: RoutesLayer draws whatever it is handed, and which
@@ -3325,6 +3421,8 @@ export function MapScreen({
     if (!focus) return;
     if (handledFocusNonce.current === focus.nonce) return;
     handledFocusNonce.current = focus.nonce;
+    // "Show on map" of a place is a pick of it.
+    if (focus.placeId) setFocusedPlace(focus.placeId);
     // Basemap first, camera second: they commit in the same render either way,
     // and the ordering says which one is the correction.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a navigation param consumed once by nonce; the same pass writes the DB and flies the camera, which need the committed map
@@ -3779,7 +3877,7 @@ export function MapScreen({
           dotWanted ? userCoord : null,
           [lon, lat],
           degreesPerDp(camera.zoom),
-          collectingPoints || swallowNextPress.current,
+          collectingPoints,
         )
       ) {
         setSearchPin(searchPinAfter("tap"));
@@ -3870,8 +3968,7 @@ export function MapScreen({
    * the same frame so the two agree.
    */
   const stopHeadingTicker = useCallback(() => {
-    if (headingTicker.current == null) return;
-    clearInterval(headingTicker.current);
+    headingTicker.current?.();
     headingTicker.current = null;
   }, []);
   const tickHeading = useCallback(() => {
@@ -3926,7 +4023,7 @@ export function MapScreen({
     // now, not a tick from now.
     tickHeading();
     if (headingSettled(headingFilter.current)) return;
-    headingTicker.current = setInterval(tickHeading, HEADING_TICK_MS);
+    headingTicker.current = startHeadingClock(tickHeading);
   }, [tickHeading]);
 
   /**
@@ -4007,6 +4104,7 @@ export function MapScreen({
     return () => subscription.remove();
   }, []);
   const sensorsActive = mapFocused && appActive;
+  useReprobe(sensorsActive && basemapDownHere, reprobeBasemaps);
 
   // Re-read on every return to the map: the permission can be granted from
   // Settings, the recording sheet or system settings.
@@ -4772,7 +4870,8 @@ export function MapScreen({
       // press-and-hold off the line does nothing while a tool is armed.
       if (collectingPoints) return;
       holdTick();
-      const point = { latitude: lat, longitude: lon };
+      const [longitude, latitude] = snapToOwnFix([lon, lat]);
+      const point = { latitude, longitude };
       switch (longPressAction) {
         case "waypoint":
           dropMarkerAt(point);
@@ -4802,6 +4901,7 @@ export function MapScreen({
       insertAnchorNear,
       longPressAction,
       navigateToPoint,
+      snapToOwnFix,
       startMeasureAt,
       startRouteDrawAt,
     ],
@@ -4957,6 +5057,7 @@ export function MapScreen({
         key: `place:${place.id}`,
         icon: "place" as const,
         hue: OWNED_PLACE_COLOR,
+        placeId: place.id,
         title: place.name,
         kindLabel: t`Place`,
         alternates: place.altNames,
@@ -4967,6 +5068,7 @@ export function MapScreen({
         key: `place:${place.id}`,
         icon: "friends" as const,
         hue: SHARED_PLACE_COLOR,
+        placeId: place.id,
         title: place.name,
         kindLabel: t`Shared place`,
         alternates: place.altNames,
@@ -5050,6 +5152,18 @@ export function MapScreen({
                 return hidden;
               }),
           })),
+        ...(placePointCount > 0
+          ? [
+              {
+                key: "place-points",
+                title: MAP_OVERLAY_REFINEMENTS.places.points,
+                hue: OWNED_PLACE_COLOR,
+                count: placePointCount,
+                value: showPlacePoints && showPlaces,
+                onChange: setShowPlacePoints,
+              },
+            ]
+          : []),
         // The one axis that crosses every type: whose, not what kind.
         ...(sharedPlaces.length > 0
           ? [
@@ -5066,16 +5180,14 @@ export function MapScreen({
       ],
     },
     {
-      // ONE row for every line there is, as on Logjam Web. Logjam GPS refines it
-      // by what the line IS (`MAP_OVERLAY_REFINEMENTS.ways`): the lines this
-      // phone holds are the ones a hiker wants to hide one kind of.
+      // ONE row for every line there is, as on Logjam Web, refined by what the
+      // line IS (`MAP_OVERLAY_REFINEMENTS.ways`).
       key: "ways",
       icon: "route",
       hue: assetHue.route,
       title: MAP_OVERLAYS.copy.ways,
       count:
         standaloneRoutes.length +
-        placeRouteCount +
         placeLinkedRoutes.length +
         tripRouteCount +
         imports.length +
@@ -5107,7 +5219,7 @@ export function MapScreen({
           key: "place-routes",
           title: MAP_OVERLAY_REFINEMENTS.ways.placeRoutes,
           hue: OWNED_PLACE_COLOR,
-          count: placeRouteCount + placeLinkedRoutes.length,
+          count: placeLinkedRoutes.length,
           value: showPlaceRoutes,
           onChange: setShowPlaceRoutes,
         },
@@ -5345,7 +5457,9 @@ export function MapScreen({
     if (connectivity === "online") {
       return basemapResolved.every((r) => r.status !== "ok")
         ? t`This map is unavailable.`
-        : null;
+        : terrainRegion === null
+          ? noMapDataNotice()
+          : null;
     }
     if (coverageHere.current) {
       return renderedBasemapId === NSW_STYLE.sourceId &&
@@ -5356,7 +5470,9 @@ export function MapScreen({
     }
     return coverageHere.others.length > 0
       ? t`No saved version of this map here — switch to one you saved.`
-      : t`No saved map here.`;
+      : terrainRegion === null
+        ? noMapDataNotice()
+        : t`No saved map here.`;
   })();
 
   const compassWarning = visibleCompassWarning({
@@ -5384,7 +5500,7 @@ export function MapScreen({
   const attributionText = mapDataAttribution(
     overviewResolved ? [...basemapResolved, overviewResolved] : basemapResolved,
     {
-      contours: contoursResolved,
+      contours: [...worldContoursResolved, ...contoursResolved],
       slope: slopeResolved,
       land: landResolved,
       fire: fireResolved,
@@ -5419,6 +5535,7 @@ export function MapScreen({
           ...(savedEdges.outline ? [SAVED_OUTLINE_LAYER] : []),
         ]
       : []),
+    ...(noMapDataShown ? [NO_MAP_DATA_LAYER] : []),
     ...groundBandIds(ground, visibleImports),
   ];
   const groundBefore = {
@@ -5476,7 +5593,9 @@ export function MapScreen({
         // the active heading steering it. In that mode the map's heading is the
         // user's heading, which the compass tape along the bottom already
         // reports, so the ornament is redundant.
-        compass={followMode !== "course-up"}
+        // Also hidden under the tools tray, with the instruments it sits above.
+        // Guard: mapTools.test.ts.
+        compass={followMode !== "course-up" && !toolsOpen}
         // Follows the instruments to whichever edge they are on (see
         // `instrumentsEdge`) — the position IS the margin in MLRN 11, which
         // takes corner insets rather than a corner index plus an x/y pair.
@@ -5561,6 +5680,8 @@ export function MapScreen({
                 <Layer
                   key={`basemap-layer-${resolved.key}`}
                   type="raster"
+                  minzoom={resolved.layerMinZoom ?? 0}
+                  maxzoom={resolved.layerMaxZoom ?? MAX_LAYER_ZOOM}
                   id={`basemap-layer-${resolved.key}`}
                   beforeId={
                     savedClipBefore[`basemap-layer-${resolved.key}`] ??
@@ -5623,6 +5744,22 @@ export function MapScreen({
           </GeoJSONSource>
         ) : null}
 
+        {noMapDataShown ? (
+          <GeoJSONSource id="no-map-data" data={noMapDataShown}>
+            <Layer
+              key="no-map-data-fill"
+              type="fill"
+              id={NO_MAP_DATA_LAYER}
+              beforeId={groundBefore[NO_MAP_DATA_LAYER]}
+              style={{
+                fillColor: theme.page,
+                fillOpacity: NO_MAP_DATA_OPACITY,
+                fillAntialias: false,
+              }}
+            />
+          </GeoJSONSource>
+        ) : null}
+
         <TerrainGroupLayers group={terrain} beforeIds={groundBefore} />
         {weatherDrawn ? (
           <WeatherLayers
@@ -5642,20 +5779,8 @@ export function MapScreen({
           onImportPress={handleImportPress}
         />
 
-        {/* Every place route at once (layers sheet → Layers → Place routes).
-            Mirror-backed, so it draws with no signal for any file this phone
-            has fetched; mounted before the place pins so the pins stay on
-            top of their own lines. */}
-        {showPlaceRoutes ? (
-          <PlaceRoutesLayer
-            linkedType="place"
-            onStatus={setRoutesStatus}
-            dim={planOnMap != null}
-          />
-        ) : null}
         {showTripRoutes ? (
-          <PlaceRoutesLayer
-            linkedType="tripLog"
+          <TripRoutesLayer
             onStatus={setTripRoutesStatus}
             dim={planOnMap != null}
           />
@@ -5724,7 +5849,13 @@ export function MapScreen({
         <PlacePinsLayer
           ownedFc={pinsOwned}
           sharedFc={pinsShared}
+          focus={focusedPlaceId}
           onPress={handlePlacePress}
+        />
+        <PlacePointsLayer
+          points={placePoints}
+          focus={pointFocus}
+          onPress={handlePointPress}
         />
 
         {/* The route being drawn — solid. */}
@@ -5840,7 +5971,10 @@ export function MapScreen({
                   ? [-ANCHOR_DELETE_GAP_DP, 0]
                   : [ANCHOR_DELETE_GAP_DP, 0]
               }
-              onPress={removeSelectedAnchor}
+              onPress={(event) => {
+                stopSourcePress(event);
+                removeSelectedAnchor();
+              }}
             >
               <View
                 accessible
@@ -5904,6 +6038,7 @@ export function MapScreen({
           onSearchPin={setSearchPin}
           view={viewportBbox}
           onSelectSaved={(item) => {
+            if (item.placeId) setFocusedPlace(item.placeId);
             if (item.gaugeId) {
               setShowGauges(true);
               setTappedPoint(null);
@@ -6030,7 +6165,11 @@ export function MapScreen({
             A plain banner, not a button: the layers sheet is one tap away, so a
             button shortcut on the banner would add clutter, risk wrapping onto
             a second line, and open unexpectedly when panning. */}
-        {noticeText ? <Notice icon="offline">{noticeText}</Notice> : null}
+        {noticeText ? (
+          <Notice icon={noticeText === noMapDataNotice() ? "map" : "offline"}>
+            {noticeText}
+          </Notice>
+        ) : null}
 
         {/* A GeoPDF whose control points disagree is drawn off the ground it
             shows, so the dot over it is read wrong. Said while one is on
@@ -6109,9 +6248,9 @@ export function MapScreen({
       >
         {/* THE TOOL GROUP IS AT THE TOP OF THE COLUMN, and that is a layout
             constraint rather than a preference. Its tray opens SIDEWAYS, across
-            the map towards the opposite edge — which is where the instruments
-            live. Placed lower, the tray would collide with the speed/elevation
-            chip; from the top it clears the whole stack. It is also the
+            the map towards the opposite edge, where the instruments live: from
+            the top it covers the fewest of them, and the ones it would cover
+            hide while it is open (see the instruments below). It is also the
             least-reached button of the five, so the three that are reached
             (layers, locate, record) keep the thumb end of the column. */}
         <View onTouchStart={markToolsTouch}>
@@ -6176,8 +6315,20 @@ export function MapScreen({
       ) : null}
 
       {/* The map's own instruments, stacked along the bottom edge opposite the
-          buttons: which way the user is facing, then how far things are. */}
-      <View style={[styles.instruments, instrumentsEdge]} pointerEvents="none">
+          buttons: which way the user is facing, then how far things are.
+
+          Unseen while the tools tray is open: the tray's lower pills reach the
+          stack on every phone width, and further at a large text size. Opacity,
+          not an unmount: the stack keeps its measured height, which places the
+          native compass. Guard: mapTools.test.ts. */}
+      <View
+        style={[
+          styles.instruments,
+          instrumentsEdge,
+          toolsOpen && styles.instrumentsHidden,
+        ]}
+        pointerEvents="none"
+      >
         {/* Above the compass and the scale bar: the stack reads bottom-up from
             "how far" through "which way" to "how fast and how high", and the
             two that were here first must not move when this one is switched
@@ -6254,7 +6405,12 @@ export function MapScreen({
             is drawn — every height in Logjam GPS (point readout, route profile,
             gain/loss) comes from it, online or off, so its credit is
             unconditional rather than tied to the active layer. */}
-        {demCredits().map((line) => (
+        {[
+          ...new Set([
+            ...demCredits(),
+            ...allBlocks.slice(0, 1).map((block) => block.credit),
+          ]),
+        ].map((line) => (
           <Text key={line} style={styles.attributionText}>
             {line}
           </Text>
@@ -6673,5 +6829,6 @@ const useStyles = makeStyles((theme, textRole) => ({
     alignItems: "flex-start",
     gap: INSTRUMENT_GAP,
   },
+  instrumentsHidden: { opacity: 0 },
   attributionText: { ...muted(theme, textRole.detail) },
 }));

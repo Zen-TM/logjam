@@ -75,7 +75,6 @@ const draw = (props: Partial<ComponentProps<typeof RoutesPanel>> = {}) => {
       waysLoaded
       currentUserId="alice"
       friends={[]}
-      placeTracks={[]}
       standaloneFiles={[]}
       standaloneFilesError={null}
       onRetryStandaloneFiles={() => {}}
@@ -126,6 +125,7 @@ describe("a row's Download", () => {
           origin: "track",
           metadata: {},
           linkedPlaceId: null,
+          createdAt: "2026-01-01T00:00:00.000Z",
         } as never,
       ],
     });
@@ -152,6 +152,7 @@ describe("a route row's export", () => {
         {
           id: "r1",
           ownerId: "alice",
+          createdAt: "2026-01-01T00:00:00.000Z",
           name: "Ridge",
           points: [
             [150, -33],
@@ -180,11 +181,19 @@ describe("selecting ways", () => {
       {
         id: "r1",
         ownerId: "alice",
+        createdAt: "2026-01-01T00:00:00.000Z",
         name: "Ridge",
         points: line,
         placeId: "p1",
       },
-      { id: "r2", ownerId: "bob", name: "Bobs", points: line, placeId: null },
+      {
+        id: "r2",
+        ownerId: "bob",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        name: "Bobs",
+        points: line,
+        placeId: null,
+      },
     ] as never,
     standaloneFiles: [
       {
@@ -194,6 +203,7 @@ describe("selecting ways", () => {
         origin: "track",
         metadata: {},
         linkedPlaceId: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
       },
     ] as never,
     places: [{ id: "p1", name: "Made-up Gully", ownerId: "alice" }] as never,
@@ -220,7 +230,7 @@ describe("selecting ways", () => {
     pickBoth();
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(screen.getByText("Delete 2 ways?")).toBeTruthy();
-    expect(screen.getByText(/Made-up Gully will have no route/)).toBeTruthy();
+    expect(screen.getByText(/Made-up Gully will lose this route/)).toBeTruthy();
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
         name: "Delete",
@@ -238,7 +248,9 @@ describe("selecting ways", () => {
     draw(mixed);
     expect(screen.queryByRole("checkbox", { name: "Select Bobs" })).toBeNull();
     const ridge = screen.getByRole("checkbox", { name: "Select Ridge" });
+    expect(screen.queryByText(/^Shift-click to select/)).toBeNull();
     fireEvent.click(ridge);
+    expect(screen.getByText(/^Shift-click to select/)).toBeTruthy();
     fireEvent.keyDown(ridge.closest("[data-way-key]")!, {
       key: "a",
       ctrlKey: true,
@@ -288,6 +300,7 @@ describe("selecting ways", () => {
       routes: Array.from({ length: 3 }, (_, i) => ({
         id: `r${i}`,
         ownerId: "alice",
+        createdAt: "2026-01-01T00:00:00.000Z",
         name: `Line ${i}`,
         points: line,
         placeId: null,

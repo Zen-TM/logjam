@@ -82,6 +82,31 @@
   line-height: inherit;
 }
 
+/* An input with a button inside its end. The input keeps clear of the button
+   by the button's own width. */
+.inputBox {
+  position: relative;
+  display: flex;
+}
+
+.inputBox > .input {
+  flex: 1;
+  min-width: 0;
+  padding-right: calc(var(--control-md) + var(--space-0-5));
+}
+
+.inputBox > button {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  translate: 0 -50%;
+}
+
+/* Edge draws a reveal button of its own. */
+.inputBox > .input::-ms-reveal {
+  display: none;
+}
+
 .input::placeholder {
   color: var(--color-text-muted);
 }

@@ -27,12 +27,12 @@ describe("startPlanDownload", () => {
     expect(cache.downloadPlan).toHaveBeenCalledTimes(1);
     finish();
     await first;
-    expect(toasts).toEqual(["Downloaded for the trip."]);
+    expect(toasts).toEqual(["Files and media downloaded."]);
     off();
   });
 
   // Mutation: toast on any resolve, and a download the sign-out wipe stopped
-  // says "Downloaded for the trip." on the sign-in screen.
+  // says "Files and media downloaded." on the sign-in screen.
   it("says nothing when the wipe stopped the download", async () => {
     cache.downloadPlan.mockResolvedValueOnce(false);
     const toasts: string[] = [];

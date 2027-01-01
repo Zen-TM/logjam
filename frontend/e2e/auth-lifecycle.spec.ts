@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./__fixtures__/test";
 
 // Real-provider auth-lifecycle coverage.
 //
@@ -44,7 +44,7 @@ test.describe("real Cognito auth lifecycle", () => {
     await page.goto(AUTH_URL!);
 
     await page.getByLabel("Email").fill(EMAIL!);
-    await page.getByLabel("Password").fill(PASSWORD!);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD!);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
     // App.tsx blocks behind ConsentGate when needsReconsent() — agree if shown.

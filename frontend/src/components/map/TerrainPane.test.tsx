@@ -246,6 +246,11 @@ describe("the Terrain group on Logjam Web", () => {
   });
 });
 
+const NO_LINES: Region = {
+  ...SIM_WORLD,
+  terrain: { ...SIM_WORLD.terrain, contours: undefined },
+};
+
 describe("the Terrain group where the map's region lacks a layer", () => {
   const stored = { ...TERRAIN_LAYER_DEFAULTS, contours: true, slope: true };
   const row = (name: string) =>
@@ -254,8 +259,8 @@ describe("the Terrain group where the map's region lacks a layer", () => {
   // Mutation: set `absent` to false in the row, and a map over ground with no contours or slope
   // offers switches that draw nothing, on.
   it("says so on each layer the region has no archive for, and keeps the others", () => {
-    // The worldwide tier draws hillshade alone.
-    draw("protomaps", stored, false, SIM_WORLD);
+    // A worldwide tier with no contours, as before an archive of them.
+    draw("protomaps", stored, false, NO_LINES);
     for (const name of ["Show contours", "Show slope"]) {
       expect(row(name).disabled, name).toBe(true);
       expect(row(name).getAttribute("aria-checked"), name).toBe("false");
@@ -273,7 +278,7 @@ describe("the Terrain group where the map's region lacks a layer", () => {
   // reason, and over a topographic sheet with no contours here the row blames
   // the sheet, and the stored choice never says the region is the cause.
   it("puts the region's missing layer ahead of the basemap's reason", () => {
-    draw("six-topo", stored, false, SIM_WORLD);
+    draw("six-topo", stored, false, NO_LINES);
     expect(screen.queryByText(copy.contoursPrinted)).toBeNull();
     expect(screen.getAllByText(copy.notHere)).toHaveLength(2);
     cleanup();

@@ -112,13 +112,16 @@ hand (it's gitignored and overwritten on each `make dev`/`make reset`). To chang
 a dev value, edit `infra/terraform/envs/local/env-files.tf` (and add new vars to
 both `api/src/lib/env.ts` and `infra/terraform/templates/env.local.tftpl`).
 
-By default dev maps fetch the `master/*` archives from the prod CDN. To read
-them from MiniStack instead, upload the archives, then set `DEV_MASTER_URL` in
-`frontend/.env` and `EXPO_PUBLIC_TOPO_CDN_BASE_URL` in `mobile/.env` (values in
-the `.env.example` files). Build the 5 m DEM and the contours with
-`build_nsw_dem.py` ([topo/README.md](topo/README.md#building-the-nsw-5-m-dem-archive)),
-or use the committed Katoomba DEM slice, and upload each to its `master/` key
-with the stack up (`test`/`test` are MiniStack's dummy credentials):
+By default dev maps fetch the `master/*` archives from the prod CDN. Logjam Web
+keeps every piece it fetched in `~/.cache/logjam-master` (safe to delete), so it
+costs prod traffic once; Logjam GPS does too through `scripts/dev-master.mjs`
+(`mobile/.env.example`). To read them from MiniStack instead, upload the
+archives, then set `DEV_MASTER_URL` in `frontend/.env` and
+`EXPO_PUBLIC_TOPO_CDN_BASE_URL` in `mobile/.env` (values in the `.env.example`
+files). Build the 5 m DEM and the contours with `build_nsw_dem.py`
+([topo/README.md](topo/README.md#building-the-nsw-5-m-dem-archive)), or use the
+committed Katoomba DEM slice, and upload each to its `master/` key with the
+stack up (`test`/`test` are MiniStack's dummy credentials):
 
 ```bash
 curl -u test:test --upload-file shared/src/__fixtures__/nsw-5m-z15-katoomba.pmtiles \

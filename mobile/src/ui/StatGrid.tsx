@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 
 import { radius, spacing, makeStyles, useTheme, muted } from "../theme";
-import { lastStatIsAlone, type GridReferencePart } from "@logjam/shared";
+import { type GridReferencePart, wideStats } from "@logjam/shared";
 
 import { Icon } from "./Icon";
 import { t } from "@logjam/shared";
@@ -27,8 +27,8 @@ export type Stat = {
 
 // Two-column grid of labelled stats — the Place-detail Overview (Grade /
 // Length / Abseils / Longest drop / Water / Rating): an uppercase eyebrow label
-// above the value. A last stat that would sit alone in its row takes the whole
-// row (`lastStatIsAlone`), so no half-row is left empty.
+// above the value. A stat that would sit alone in its row takes the whole
+// row (`wideStats`), so no half-row is left empty.
 //
 // A cell is on the card colour only when it does something (`onCopy`): the
 // fill means "press me" (UX §4). A read-only cell sits on the page with the
@@ -36,12 +36,12 @@ export type Stat = {
 export function StatGrid({ stats }: { stats: Stat[] }) {
   const theme = useTheme();
   const styles = useStyles();
-  const loneLast = lastStatIsAlone(stats);
+  const wides = wideStats(stats);
 
   return (
     <View style={styles.grid}>
       {stats.map((stat, index) => {
-        const wide = stat.span || (loneLast && index === stats.length - 1);
+        const wide = wides[index];
         // The width is in the key: facts arrive one by one, and a cell that
         // was the lone last one kept its full width on Android once a later
         // fact joined it, when only its style changed.

@@ -107,8 +107,8 @@ KML extracted from it (`writeAsStringAsync` is UTF-8 and would corrupt a zip).
 polygons, and naming it for lines promised something the type does not
 guarantee. **"Way" is the umbrella term for route-or-track** in prose and labels
 only; the `Route` and `Track` types stay distinct everywhere. It names one panel:
-`places/AddWaySheet.tsx`, every way of filling a place's single route slot,
-opened from the empty slot and from the replace row alike.
+`places/AddWaySheet.tsx`, every way of adding one to a place (updated
+2026-12-28).
 
 **A received copy is labelled `Copy` with "from <sender>" in its subtitle, never
 the `Shared` pill.** On a route that word means live/revocable/read-only; a

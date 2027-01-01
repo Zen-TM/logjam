@@ -39,7 +39,7 @@ In **Map**, press **Add a place, way or file**. You can copy in your own places 
 
 Everyone in the plan, including people who join later, can see these and save their own copies. Keep that in mind before adding a spot you haven't told anyone about, especially a friend's.
 
-- A copied place brings its notes, attributes, sources, route, photos and files. Your trips don't come.
+- A copied place brings its notes, attributes, sources, routes, photos and videos. Your trips don't come.
 - Files count against your storage, including a place's photos.
 - To correct a position, edit the place in the plan and pick it on the map again.
 - Check a place's **Sources** on its page, or add links when you edit it.
@@ -76,9 +76,11 @@ For a plan of more than one day, the form opens on the first day with no name. O
 
 ## Take a plan offline
 
-Logjam Web needs a connection. On Logjam GPS, open the plan once with signal and you can read it later without. To get its files and maps too:
+Logjam Web needs a connection. Open Logjam GPS with signal and the plans you're in are kept on the phone. In the 2 weeks before a trip, its files and media download by themselves on Wi-Fi while Logjam GPS is open.
 
-1. Press **⋮**, then **Download for the trip**. Keep Logjam GPS open until the plan shows **Downloaded**.
-2. Press **⋮** again, then **Save an offline map of this area**.
+Before you lose signal:
 
-If it later says **Changed since you downloaded it**, download again for any new files. Editing, answering forms and saving copies all need signal. See [Offline use](offline.md#download-a-plan).
+1. Check the plan shows **Downloaded**. If not, press **⋮**, then **Download files and media**, and keep Logjam GPS open until it finishes.
+2. Press **⋮**, then **Save an offline map of this area**. Maps never download by themselves.
+
+If a plan says **Changed since you downloaded it**, open it with signal to get the changes. Editing, answering forms and saving copies all need signal. See [Offline use](offline.md#download-a-plan).

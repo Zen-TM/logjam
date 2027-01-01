@@ -1,8 +1,12 @@
+import lidarIndex from "../../../shared/src/__fixtures__/lidar-index.json";
 import { describe, it, expect, vi } from "vitest";
 import {
   claimAt,
+  contourClaim,
   layerIn,
+  lidarBlockAreas,
   lonLatToTile,
+  parseLidarIndex,
   NSW_REGION,
   SIM_NZ,
   SIM_REGIONS,
@@ -13,6 +17,7 @@ import {
   type Region,
   type SharpenedOverlay,
   NSW_STYLE,
+  type LidarBlock,
 } from "@logjam/shared";
 import { tileRectBounds, tileRectCovering } from "./terrainRoutes";
 import {
@@ -33,17 +38,19 @@ import {
   type ResolvedTileSource,
   type Viewport,
 } from "./sourceResolver";
+import { ARCHIVE_WORLD } from "../../../shared/src/archiveWorld.testHelper";
 
 const CDN = "https://logjam.earth";
 
-// The simulated world draws heights and hillshade only: this one also has
-// slope, as a world built for it would. EMPTY declares nothing, as prod's.
+// The simulated world reads public tiles and declares no slope. The band
+// geometry is held over a world with archives of its own, and slope with them.
+// EMPTY declares nothing, as prod's.
 const WORLD_WITH_SLOPE: Region = {
-  ...SIM_WORLD,
+  ...ARCHIVE_WORLD,
   terrain: {
-    ...SIM_WORLD.terrain,
+    ...ARCHIVE_WORLD.terrain,
     slope: {
-      ...SIM_WORLD.terrain.hillshade!,
+      ...ARCHIVE_WORLD.terrain.hillshade!,
       id: "simworld-slope",
       archivePath: "master/dem/simworld-slope.pmtiles",
     },
@@ -338,25 +345,6 @@ describe("basemap resolution", () => {
     }
   });
 
-  it("online: subset-coverage basemaps draw remote on top even when a region is downloaded", () => {
-    const resolved = resolveMapSource(
-      { kind: "basemap", basemapId: "six-topo", region: null },
-      ctx({
-        artifacts: [
-          artifact({
-            kind: "basemap-region",
-            logicalKey: "six-topo",
-            bbox: [1, 2, 3, 4],
-          }),
-        ],
-      }),
-    );
-    const top = resolved.at(-1)!;
-    expect(top.status).toBe("ok");
-    if (top.status !== "ok") return;
-    expect(top.origin).toBe("remote");
-  });
-
   describe("saved clips and the remote source", () => {
     const saved = (logicalKey: string, id = "c1") =>
       artifact({
@@ -380,22 +368,62 @@ describe("basemap resolution", () => {
           : `unavailable:${r.reason}`,
       );
 
-    // Mutation: return the remote alone online (the clips are hidden whenever
-    // the probe passes while the tiles do not), or list the clips after the
-    // remote (an outdated download then covers the current tiles).
-    it("online, a picked basemap's clips sit under its remote, with no probe asked", () => {
+    // Mutation: put the clips under the remote (its coarse tiles, stretched
+    // while the finer load, blur the saved ones), or return the remote alone.
+    it("online, a picked basemap's clips sit over its remote, with no probe asked", () => {
       expect(
         drawn(
           { basemapId: "six-topo", region: null },
-          { artifacts: [saved("six-topo")] },
+          { artifacts: [{ ...saved("six-topo"), maxzoom: 16 }] },
         ),
-      ).toEqual(["local:six-topo:below", "remote:six-topo"]);
+      ).toEqual(["remote:six-topo", "local:six-topo:above"]);
+    });
+
+    // Mutation: leave the limit off the clip over the remote (zoomed in on a
+    // good signal, a stretched save hides the sharper map), cap one that
+    // is as deep as the remote, or drop the source under the remote (a tile
+    // that does not load is a hole).
+    it("gives way to the remote past the detail it was saved at", () => {
+      const at = (maxzoom: number) =>
+        resolve(
+          { basemapId: "six-topo", region: null },
+          { artifacts: [{ ...saved("six-topo"), maxzoom }] },
+        );
+      const shallow = at(14);
+      expect(shallow).toMatchObject([
+        { origin: "local", placement: "below", layerMinZoom: 13.5 },
+        { origin: "remote" },
+        { origin: "local", placement: "above", layerMaxZoom: 13.5 },
+      ]);
+      expect(new Set(shallow.map((r) => r.key)).size).toBe(3);
+      const full = at(16);
+      expect(full).toHaveLength(2);
+      expect(full[1]).not.toHaveProperty("layerMaxZoom");
+    });
+
+    // Mutation: ignore `vectorFromSave` (a weak signal leaves saved ground
+    // without its detail), draw every clip (overlapping ones label twice), or
+    // honour the id of a clip that is gone.
+    it("draws our vector map online from the one save the view is inside", () => {
+      const clip = (id: string) => ({
+        ...saved("protomaps", id),
+        sourceType: "vector" as const,
+        archivePath: NSW_REGION.vector!.archivePath,
+      });
+      const ref = { basemapId: "protomaps", region: NSW_REGION } as const;
+      const artifacts = [clip("a"), clip("b")];
+      expect(resolve(ref, { artifacts, vectorFromSave: "b" })).toMatchObject([
+        { origin: "local", url: "pmtiles://file:///files/b.pmtiles" },
+      ]);
+      expect(drawn(ref, { artifacts, vectorFromSave: "gone" })).toEqual([
+        "remote:protomaps",
+      ]);
     });
 
     // Mutation: take the clips from `basemapId` and not `clipsOf` (a down
     // pick's saved ground goes blank under its fallback), draw the fallback's
     // own clips, or sit the clips under the fallback (the pick's download then
-    // loses to a different basemap).
+    // loses to a different basemap); or let a shallow clip give way to it.
     it("down: the fallback's remote with the pick's clips over it", () => {
       const ref = {
         basemapId: "six-topo",
@@ -404,7 +432,10 @@ describe("basemap resolution", () => {
       } as const;
       expect(
         drawn(ref, {
-          artifacts: [saved("six-imagery"), saved("six-topo", "c2")],
+          artifacts: [
+            { ...saved("six-imagery"), maxzoom: 12 },
+            saved("six-topo", "c2"),
+          ],
         }),
       ).toEqual(["remote:six-topo", "local:six-imagery:above"]);
     });
@@ -441,14 +472,14 @@ describe("basemap resolution", () => {
     });
 
     // Mutation: change the offline branch (the clips alone) to include the
-    // remote, or give an offline clip a placement.
-    it("offline: the clips alone, with no placement", () => {
+    // remote, or leave an offline clip without its placement.
+    it("offline: the clips alone, in the band they take online", () => {
       expect(
         drawn(
           { basemapId: "six-topo", region: null, clipsOf: "six-topo" },
           { connectivity: "offline", artifacts: [saved("six-topo")] },
         ),
-      ).toEqual(["local:six-topo"]);
+      ).toEqual(["local:six-topo:above"]);
     });
 
     // Mutation: key a clip by the basemap shown, and a fallback flip remounts
@@ -463,11 +494,11 @@ describe("basemap resolution", () => {
         clipsOf: "six-imagery",
       } as const;
       const steps = [
-        [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
-        [pick, "offline", ["local:six-imagery"]],
-        [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
+        [pick, "online", ["remote:six-imagery", "local:six-imagery:above"]],
+        [pick, "offline", ["local:six-imagery:above"]],
+        [pick, "online", ["remote:six-imagery", "local:six-imagery:above"]],
         [fallback, "online", ["remote:six-topo", "local:six-imagery:above"]],
-        [pick, "online", ["local:six-imagery:below", "remote:six-imagery"]],
+        [pick, "online", ["remote:six-imagery", "local:six-imagery:above"]],
       ] as const;
       const clipKeys = new Set<string>();
       for (const [ref, connectivity, order] of steps) {
@@ -1073,7 +1104,7 @@ describe("statewide slope and hillshade", () => {
     const flag = globalThis as { LOGJAM_SIM_REGIONS?: unknown };
     const clip = {
       kind: "dem-region",
-      logicalKey: "simworld-heights",
+      logicalKey: "terrarium",
       minzoom: 8,
     } as const;
     expect(holdsHillshade(clip)).toBe(false);
@@ -2057,12 +2088,14 @@ describe("puts the world tier round a region", () => {
             .filter((s) => !s.fallbackOnly)
             .map((s) => s.attribution);
         const label = `${layer} ${online ? "online" : "offline"}`;
-        expect(credits(heightsOnly), label).toContain(`${own[layer]} ${world}`);
-        expect(credits(heightsOnly), label).not.toContain(own[layer]);
-        if (online)
-          expect(credits(WORLD_WITH_SLOPE), label).toContain(
+        // The slope is filled only where the world has one, so only then does
+        // its archive hold the world's heights.
+        if (layer === "hillshade") {
+          expect(credits(heightsOnly), label).toContain(
             `${own[layer]} ${world}`,
           );
+          expect(credits(heightsOnly), label).not.toContain(own[layer]);
+        } else expect(credits(heightsOnly), label).toEqual([own[layer]]);
         // Where the world declares no heights nothing is added (prod).
         expect(credits(EMPTY), label).toEqual([own[layer]]);
         checked++;
@@ -2133,15 +2166,193 @@ describe("puts the world tier round a region", () => {
   // Mutation: drop `layer !== "contours"` from `under`, and the contours are
   // routed with the world's hillshade under them (they follow the region
   // alone).
-  it("leaves the contours to the region", () => {
+  it("leaves the contours to the region where the world has no lines", () => {
     const sources = ok(
       resolveMapSource(
         { kind: "terrain", layer: "contours", region: SIM_NZ },
-        ctx({ world: WORLD_WITH_SLOPE }),
+        ctx({
+          world: {
+            ...WORLD_WITH_SLOPE,
+            terrain: { ...WORLD_WITH_SLOPE.terrain, contours: undefined },
+          },
+        }),
       ),
     );
     expect(sources).toHaveLength(1);
     expect(sources[0].tileJson).toBeUndefined();
+  });
+
+  // Mutations: give `resolveStatewide` or `worldBands` a `pmtiles://` address
+  // whatever the layer declares, and the world's hillshade asks the CDN for an
+  // archive that is not there; hand `worldBands` the tier as declared in
+  // `routeTerrain`, and the world is z13 drawn larger beside the region's z15.
+  it("reads the world's public tiles by their template, alone and round a region", () => {
+    const template = SIM_WORLD.terrain.hillshade!.urlTemplate!;
+    const alone = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
+        ctx({ world: SIM_WORLD }),
+      ),
+    );
+    expect(alone).toHaveLength(1);
+    expect(alone[0]).toMatchObject({
+      tiles: [template],
+      minZoom: 0,
+      maxZoom: 14,
+    });
+    const round = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: SIM_NZ },
+        ctx({ world: SIM_WORLD }),
+      ),
+    ).filter((s) => !s.fallbackOnly);
+    for (const z of [3, 9, 14]) {
+      const { x, y } = lonLatToTile(172.5, -40.5, z);
+      expect(
+        round.filter((s) => drawsTile(s, z, x, y)).map(archiveOf),
+        `z${z}`,
+      ).toEqual([template]);
+    }
+    // Read to the zoom past the one a save keeps.
+    const { x, y } = lonLatToTile(172.5, -40.5, 15);
+    expect(
+      round.flatMap((s) =>
+        drawsTile(s, 15, x, y) ? [s.tileJson!.maxzoom] : [],
+      ),
+    ).toEqual([14]);
+  });
+
+  // Mutation: in `holdsHillshade`, match the clip against the hillshade's own
+  // id (`terrarium-hillshade`) and not the heights', and a saved area outside
+  // every region has no shading offline.
+  it("shades a saved area outside every region from its Terrarium tiles", () => {
+    const sources = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
+        ctx({
+          world: SIM_WORLD,
+          connectivity: "offline",
+          // As a phone holds them: MBTiles pyramids, filed as plain rasters.
+          artifacts: ["a", "b"].map((id, i) =>
+            artifact({
+              id,
+              kind: "dem-region",
+              logicalKey: "terrarium",
+              format: "mbtiles",
+              sourceType: "raster",
+              path: `/maps/${id}.mbtiles`,
+              bbox: [20 + i, 10, 21 + i, 11],
+              minzoom: 8,
+              maxzoom: 13,
+            }),
+          ),
+        }),
+      ),
+    );
+    // One save is chosen, drawn from its own file: not routed, not an archive.
+    for (const s of sources) {
+      expect(s).toMatchObject({
+        origin: "local",
+        sourceType: "raster-dem",
+        tiles: [expect.stringMatching(/^mbtiles:\/\//)],
+      });
+      expect(s.tileJson).toBeUndefined();
+    }
+    expect(sources).toHaveLength(1);
+  });
+
+  // Mutation: hand `sourceOf` `s.url!` in `routeTerrain`, and a region read by
+  // a template serialises `"tiles":[null]` into its routed sources.
+  it("routes a region whose hillshade is read by a template", () => {
+    const template = "https://tiles.invalid/{z}/{x}/{y}.png";
+    const region: Region = {
+      ...SIM_NZ,
+      terrain: {
+        ...SIM_NZ.terrain,
+        hillshade: {
+          ...SIM_NZ.terrain.hillshade!,
+          archivePath: null,
+          urlTemplate: template,
+        },
+      },
+    };
+    const routed = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region },
+        ctx({ world: WORLD_WITH_SLOPE }),
+      ),
+    ).flatMap((s) => (s.tileJson ? [s.tileJson.tiles[0]] : []));
+    expect(routed).toContain(template);
+    expect(routed.every((tiles) => typeof tiles === "string")).toBe(true);
+  });
+
+  // As a phone holds them, over made-up ground: the Terrarium pyramid of an
+  // area reaching past the simulated region, and the region's own clip.
+  const worldSave = artifact({
+    id: "w",
+    kind: "dem-region",
+    logicalKey: "terrarium",
+    format: "mbtiles",
+    sourceType: "raster",
+    path: "/maps/w.mbtiles",
+    bbox: [169, -44.5, 173, -40],
+    minzoom: 8,
+    maxzoom: 13,
+  });
+  const regionSave = artifact({
+    id: "r",
+    kind: "dem-region",
+    logicalKey: "simnz-heights",
+    sourceType: "raster",
+    path: "/maps/r.pmtiles",
+    bbox: [169.2, -44.1, 169.3, -44.01],
+    minzoom: 8,
+    maxzoom: 15,
+  });
+
+  // Mutations: make `under` online only again in `routeTerrain`, and an area
+  // saved outside a region loses its shading as soon as the view touches one;
+  // leave the claim out offline, and the region's ground is shaded from the
+  // world too.
+  it("shades the saved ground outside a region's claim offline, the region's inside", () => {
+    for (const artifacts of [[worldSave], [worldSave, regionSave]]) {
+      const sources = ok(
+        resolveMapSource(
+          { kind: "terrain", layer: "hillshade", region: SIM_NZ },
+          ctx({ world: SIM_WORLD, connectivity: "offline", artifacts }),
+        ),
+      ).filter((s) => !s.fallbackOnly);
+      const at = (lon: number, lat: number, z: number) => {
+        const { x, y } = lonLatToTile(lon, lat, z);
+        return sources.filter((s) => drawsTile(s, z, x, y)).map(archiveOf);
+      };
+      for (const z of [9, 13, 15]) {
+        expect(at(172.5, -40.5, z), `outside z${z}`).toEqual([
+          "mbtiles:///maps/w.mbtiles",
+        ]);
+        expect(at(MAKARORA[0], MAKARORA[1], z), `inside z${z}`).toEqual(
+          artifacts.length > 1 ? ["pmtiles://file:///maps/r.pmtiles"] : [],
+        );
+      }
+      // Only where the save reaches.
+      expect(at(160, -40.5, 9)).toEqual([]);
+    }
+  });
+
+  // Mutation: declare the Terrarium heights and hillshade in prod's world
+  // (`EMPTY_WORLD` in regions.ts), and a phone there draws a saved pyramid it
+  // never drew.
+  it("draws the same offline where the world declares nothing, whatever is saved", () => {
+    const own = { ...regionSave, logicalKey: "nsw-5m", bbox: null };
+    for (const world of [EMPTY, undefined]) {
+      const resolve = (artifacts: MapArtifact[]) =>
+        resolveMapSource(
+          { kind: "terrain", layer: "hillshade", region: NSW_REGION },
+          ctx({ world, connectivity: "offline", artifacts }),
+        );
+      expect(resolve([worldSave, own])).toEqual(resolve([own]));
+      expect(resolve([worldSave, own])).toHaveLength(1);
+    }
   });
 
   // Mutation: drop `region.id !== world.id` from `under`, and the world's
@@ -2149,8 +2360,8 @@ describe("puts the world tier round a region", () => {
   it("draws the world's own archive whole where no region is in view", () => {
     const sources = ok(
       resolveMapSource(
-        { kind: "terrain", layer: "hillshade", region: SIM_WORLD },
-        ctx({ world: SIM_WORLD }),
+        { kind: "terrain", layer: "hillshade", region: ARCHIVE_WORLD },
+        ctx({ world: ARCHIVE_WORLD }),
       ),
     );
     expect(sources).toHaveLength(1);
@@ -2195,6 +2406,37 @@ describe("routes saved areas offline", () => {
     });
   const ok = (sources: ReturnType<typeof resolveMapSource>) =>
     sources.flatMap((s) => (s.status === "ok" ? [s] : []));
+
+  // Mutation: rank only the account's kept areas offline, and a saved LiDAR
+  // block, which no list holds (a guest has none), is not drawn.
+  it("draws a saved LiDAR block's clip from the entry it carries", () => {
+    const block = {
+      ...kept,
+      id: "b-1-2-0a0a0a0a",
+      tier: 1 as const,
+      captured: null,
+      surveysPath: "s",
+      paths: { heights: "h", slope: "s", contours: null },
+    };
+    const routed = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "slope", region: NSW_REGION },
+        offline(
+          [
+            clip("s", "slope-region", "nsw-5m-slope"),
+            {
+              ...clip("b", "slope-region", `lidar-${block.id}`, areaBounds),
+              block,
+            },
+          ],
+          [],
+        ),
+      ),
+    );
+    expect(routed.flatMap((s) => s.tileJson?.tiles ?? [])).toContain(
+      "pmtiles://file:///maps/b.pmtiles",
+    );
+  });
 
   // Red if offline routing reads the list's fixed addresses, or the
   // statewide clip still draws past z15 under the area.
@@ -2284,6 +2526,41 @@ describe("routes saved areas offline", () => {
     ).filter((r) => r.tileJson);
     expect(routed.map((r) => r.tileJson!.tiles)).toEqual([
       ["pmtiles://file:///maps/a.pmtiles"],
+    ]);
+  });
+
+  // Mutation: rank a saved statewide clip level with a saved block, and two
+  // saved maps draw 5 m shading over the 1 m they hold.
+  it("reads a saved block's clip over two saved statewide clips", () => {
+    const block: LidarBlock = {
+      id: "b-3758-2455-0000aaaa",
+      zmax: 17,
+      tiles15: tileRectCovering(15, areaBounds),
+      // In New South Wales; the clips are cut along `tiles15` alone.
+      coverage: [150.29, -33.71, 150.38, -33.68],
+      contours: false,
+      credit: "Made-up credit",
+      createdAt: "2026-10-01T00:00:00Z",
+      captured: null,
+      tier: 1,
+      surveysPath: "master/lidar/v1/surveys-0000.pmtiles",
+      paths: { heights: "h", slope: "s", contours: null },
+    };
+    const routed = ok(
+      resolveMapSource(
+        { kind: "terrain", layer: "hillshade", region: NSW_REGION },
+        offline([
+          clip("s1", "dem-region", "nsw-5m", areaBounds),
+          clip("s2", "dem-region", "nsw-5m", areaBounds),
+          {
+            ...clip("b", "dem-region", `lidar-${block.id}`, areaBounds),
+            block,
+          },
+        ]),
+      ),
+    ).filter((r) => r.tileJson);
+    expect(routed.map((r) => r.tileJson!.tiles)).toEqual([
+      ["pmtiles://file:///maps/b.pmtiles"],
     ]);
   });
 
@@ -2562,6 +2839,39 @@ describe("draws the region the map shows", () => {
   });
 });
 
+describe("routes the public LiDAR blocks", () => {
+  const blocks = lidarBlockAreas(parseLidarIndex(lidarIndex)!);
+  const slope = (overrides: Partial<ResolveContext>) =>
+    resolveMapSource(
+      { kind: "terrain", layer: "slope", region: NSW_REGION },
+      ctx(overrides),
+    ).flatMap((s) => (s.status === "ok" ? [s] : []));
+
+  // Mutation: add `ctx.lidarBlocks` to the offline branch of `routeTerrain`,
+  // or leave it out of the online one.
+  it("draws each block from its own path online and none offline", () => {
+    const tiles = (sources: ReturnType<typeof slope>) =>
+      sources.flatMap((s) => s.tileJson?.tiles ?? []);
+    expect(tiles(slope({ lidarBlocks: blocks }))).toContain(
+      `pmtiles://${CDN}/${blocks[0]!.paths.slope}`,
+    );
+    const saved = artifact({
+      kind: "slope-region",
+      logicalKey: NSW_REGION.terrain.slope!.id,
+      bbox: blocks[0]!.coverage as [number, number, number, number],
+    });
+    expect(
+      JSON.stringify(
+        slope({
+          connectivity: "offline",
+          artifacts: [saved],
+          lidarBlocks: blocks,
+        }),
+      ),
+    ).not.toContain("master/lidar");
+  });
+});
+
 describe("the overview map", () => {
   const uri = "file:///data/basemap-assets/overview/overview.pmtiles";
 
@@ -2587,5 +2897,166 @@ describe("the overview map", () => {
   it("credits the vector basemap's data", () => {
     const overview = resolveOverview(uri, "offline", 3);
     expect(overview?.attribution).toMatch(/OpenStreetMap/);
+  });
+});
+
+describe("the world's contours beside a region's", () => {
+  const OWN = `pmtiles://${CDN}/${SIM_UTAH.terrain.contours!.archivePath}`;
+  const LINES = `pmtiles://${CDN}/${SIM_WORLD.terrain.contours!.archivePath}`;
+  const sources = (ref: Partial<LogicalLayerRef>, over = {}) =>
+    resolveMapSource(
+      { kind: "terrain", layer: "contours", ...ref } as LogicalLayerRef,
+      ctx({ world: SIM_WORLD, ...over }),
+    ).flatMap((s) => (s.status === "ok" && !s.fallbackOnly ? [s] : []));
+  // MapLibre's rule for one source, as far as these need it: its own zooms,
+  // drawn larger past them, where the tile of that zoom touches its bounds.
+  const draws = (
+    s: ReturnType<typeof sources>[number],
+    lon: number,
+    lat: number,
+    zoom: number,
+  ) => {
+    const { minzoom, maxzoom, bounds } = s.tileJson!;
+    if (zoom < minzoom || zoom < (s.layerMinZoom ?? 0)) return false;
+    if (s.layerMaxZoom !== undefined && zoom >= s.layerMaxZoom) return false;
+    const z = Math.min(zoom, maxzoom);
+    const { x, y } = lonLatToTile(lon, lat, z);
+    const rect = tileRectCovering(z, bounds!);
+    return x >= rect[0] && x <= rect[2] && y >= rect[1] && y <= rect[3];
+  };
+
+  // Mutations: resolve the region's contours with no claim (`lines` null in
+  // `routeTerrain`), or cut the world's at no hole (`tilesOutside(z, [])`).
+  it("draws each place from one of the two, at every zoom from 12", () => {
+    const own = sources({ region: SIM_UTAH });
+    const world = sources({ region: SIM_WORLD, beside: SIM_UTAH });
+    expect(own.every((s) => s.tileJson!.tiles![0] === OWN)).toBe(true);
+    expect(world.length).toBeGreaterThan(0);
+    expect(world.every((s) => s.tileJson!.tiles![0] === LINES)).toBe(true);
+    for (const lon of [-113.3, -113.05, -112.945, -112.8, -112.5])
+      for (const lat of [37.1, 37.285, 37.5])
+        for (const zoom of [12, 13, 14, 16]) {
+          const drawing = [...own, ...world].filter((s) =>
+            draws(s, lon, lat, zoom),
+          );
+          expect(drawing.length, `${lon},${lat} z${zoom}`).toBe(1);
+        }
+  });
+
+  // Held to the bounds themselves, not to the tiles they touch: MapLibre GL JS
+  // cuts overzoomed lines to a source's bounds, and Native may come to.
+  // Mutation: cut the bounds in `routeTerrain`'s `sourceOf` to the archive's
+  // coverage, and the claimed ground past it has no lines, the world's being
+  // cut away there.
+  it("draws every tile of the claim past the archive's coverage, online and saved", () => {
+    const [, , east] = SIM_UTAH.terrain.contours!.coverage;
+    const clip = artifact({
+      id: "lines",
+      kind: "contours-region",
+      logicalKey: SIM_UTAH.terrain.contours!.id,
+      sourceType: "vector",
+      bbox: [-113.3, 37.0, -112.7, 37.6],
+    });
+    const claim = contourClaim(SIM_UTAH, SIM_WORLD)!;
+    for (const over of [
+      {},
+      { connectivity: "offline" as const, artifacts: [clip] },
+    ]) {
+      const own = sources({ region: SIM_UTAH }, over);
+      let past = 0;
+      for (const [x0, y0, x1, y1] of claim)
+        for (const [x, y] of [
+          [x0, y0],
+          [x1, y0],
+          [x0, y1],
+          [x1, y1],
+        ] as const) {
+          const [w, s, e, n] = tileRectBounds(15, [x, y, x, y]);
+          const at = [(w + e) / 2, (s + n) / 2] as const;
+          if (at[0] > east) past++;
+          for (const zoom of [11, 14, 15, 16])
+            expect(
+              own.some((source) => {
+                const [bw, bs, be, bn] = source.tileJson!.bounds!;
+                return (
+                  draws(source, ...at, zoom) &&
+                  at[0] >= bw &&
+                  at[0] <= be &&
+                  at[1] >= bs &&
+                  at[1] <= bn
+                );
+              }),
+              `${at} z${zoom}`,
+            ).toBe(true);
+        }
+      expect(past).toBeGreaterThan(0);
+    }
+  });
+
+  // Mutations: start `worldContours`' sources at 11 (both the TileJSON's
+  // `minzoom` and `layerMinZoom`), or start the
+  // region's sources below its claim at 12 (`zz = 12 + i`).
+  it("draws the region's own lines at z11, and none of the world's", () => {
+    const own = sources({ region: SIM_UTAH });
+    const world = sources({ region: SIM_WORLD, beside: SIM_UTAH });
+    expect(own.some((s) => draws(s, -112.945, 37.285, 11))).toBe(true);
+    for (const lon of [-113.3, -112.945, -112.5])
+      expect(world.some((s) => draws(s, lon, 37.285, 11))).toBe(false);
+  });
+
+  // Mutations: give the world's lines no saved clip offline (resolve them from
+  // no file), or cut them at no hole.
+  it("draws the world's lines beside a region from a saved clip offline", () => {
+    const clip = artifact({
+      id: "world-lines",
+      kind: "contours-region",
+      logicalKey: SIM_WORLD.terrain.contours!.id,
+      sourceType: "vector",
+      bbox: [-113.3, 37.0, -112.5, 37.6],
+    });
+    const world = sources(
+      { region: SIM_WORLD, beside: SIM_UTAH },
+      { connectivity: "offline", artifacts: [clip] },
+    );
+    expect(world.length).toBeGreaterThan(0);
+    for (const s of world) expect(s.origin).toBe("local");
+    expect(world.some((s) => draws(s, -112.6, 37.285, 14))).toBe(true);
+    expect(world.some((s) => draws(s, -112.945, 37.285, 14))).toBe(false);
+  });
+
+  // Mutations: pass `archive` for `credited` as `routeTerrain`'s archive in the
+  // contours case, or leave `contours` out of the `filledBy` condition, and a
+  // filled strip is drawn with no credit to the world.
+  it("credits the world's heights on filled contours, online and offline", () => {
+    const world = SIM_WORLD.terrain.heights!.credit;
+    const clip = artifact({
+      id: "lines",
+      kind: "contours-region",
+      logicalKey: SIM_UTAH.terrain.contours!.id,
+      sourceType: "vector",
+      bbox: [-113.2, 37.1, -112.7, 37.5],
+    });
+    for (const over of [
+      {},
+      { connectivity: "offline" as const, artifacts: [clip] },
+    ]) {
+      const own = sources({ region: SIM_UTAH }, over);
+      expect(own.length).toBeGreaterThan(0);
+      for (const s of own) expect(s.attribution).toContain(world);
+    }
+  });
+
+  // Mutation: claim the region's ground whether or not the world has lines
+  // (`regionClaim(region, archive, 12)` for `lines` in `routeTerrain`), and
+  // NSW's archive is cut up in prod.
+  it("leaves a region's source as it is where the world has no lines", () => {
+    const plain = resolveMapSource(
+      { kind: "terrain", layer: "contours", region: NSW_REGION },
+      ctx({ world: EMPTY }),
+    );
+    expect(plain).toHaveLength(1);
+    expect(plain[0]).toMatchObject({ status: "ok", origin: "remote" });
+    expect(plain[0]).not.toHaveProperty("tileJson");
+    expect(sources({ region: EMPTY, beside: NSW_REGION })).toEqual([]);
   });
 });

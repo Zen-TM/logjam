@@ -39,6 +39,8 @@ from area_export import (  # noqa: E402
     credit_line,
     export_zoom,
     filled_borders,
+    lidar_blocks,
+    LIDAR_MARKER,
     margin_credit,
     HILLSHADE_FLAT,
     HILLSHADE_MAX_ALPHA,
@@ -117,7 +119,7 @@ class TestMarginCredit(unittest.TestCase):
 
     REGION = {
         "borders": [[[0, 0], [2, 0], [2, 2], [0, 2]]],
-        "terrain": {"heights": {"margin": True}},
+        "terrain": {"heights": {"margin": True}, "slope": {"margin": True}},
     }
     WORLD = {"terrain": {"heights": {"credit": "Elevation: the world's DEM, CC0."}}}
 
@@ -134,6 +136,19 @@ class TestMarginCredit(unittest.TestCase):
             "Heights, slope and hillshade: the world's DEM, CC0.",
         )
 
+    # Mutation: ask `world_fill_credit` for the heights' declaration for the
+    # slope too, and a slope nobody filled names the world.
+    def test_a_slope_not_filled_is_not_credited_to_the_world(self):
+        region = {
+            "borders": self.REGION["borders"],
+            "terrain": {"heights": {"margin": True}, "slope": {}},
+        }
+        self.assertEqual(
+            self.credit(("heights", "slope", "hillshade"), region=region),
+            "Heights and hillshade: the world's DEM, CC0.",
+        )
+        self.assertIsNone(self.credit(("slope",), region=region))
+
     # Mutation: list `contours` with the layers the world's heights can be in,
     # or credit a contours-only export, and a file whose lines are cut from the
     # region's own data names the world.
@@ -142,6 +157,18 @@ class TestMarginCredit(unittest.TestCase):
             self.credit(("heights", "contours")), "Heights: the world's DEM, CC0."
         )
         self.assertIsNone(self.credit(("contours",)))
+
+    # Mutation: leave `contours` out whatever the declaration says, and lines
+    # cut from the world's heights (margin_fill.py's strip) go uncredited.
+    def test_filled_contours_are_credited_to_the_world(self):
+        region = {
+            "borders": self.REGION["borders"],
+            "terrain": {"heights": {"margin": True}, "contours": {"margin": True}},
+        }
+        self.assertEqual(
+            self.credit(("contours",), region=region),
+            "Contours: the world's DEM, CC0.",
+        )
 
     # Mutation: drop the `mine.get("margin")` test in `world_fill_credit`, and
     # a region whose archive is not filled (prod's NSW) credits a world that
@@ -849,6 +876,184 @@ def terrarium_png(value: float) -> bytes:
     buf = io.BytesIO()
     Image.fromarray(rgb).save(buf, format="PNG")
     return buf.getvalue()
+
+
+_LIDAR_FIXTURE = os.path.join(
+    os.path.dirname(__file__),
+    "..", "..", "shared", "src", "__fixtures__", "lidar-index.json",
+)  # fmt: skip
+
+
+class LidarIndex(unittest.TestCase):
+    def setUp(self):
+        with open(_LIDAR_FIXTURE, encoding="utf-8") as fh:
+            self.index = json.load(fh)
+
+    # Mutation: build a block's keys, tile range or coverage other than
+    # `lidarBlockAreas` does, and the worker reads another block's ground.
+    def test_the_shared_example(self):
+        blocks = lidar_blocks(self.index)
+        self.assertEqual(
+            [b.id for b in blocks],
+            ["b-3758-2455-9f8e7d6c", "b-3759-2455-0a1b2c3d", "b-3758-2456-5e6f7a8b"],
+        )
+        first = blocks[0]
+        self.assertEqual(first.tiles15, (30064, 19640, 30071, 19647))
+        self.assertEqual(first.zmax, 17)
+        self.assertTrue(first.public)
+        self.assertEqual(
+            first.keys["heights"],
+            "master/lidar/v1/3758-2455-9f8e7d6c/heights.pmtiles",
+        )
+        self.assertIsNone(blocks[2].keys["contours"])
+        self.assertAlmostEqual(first.coverage[0], 3758 / 4096 * 360 - 180)
+
+    # Mutation: skip a bad entry instead of refusing the file, and the worker
+    # reads blocks the clients do not (parseLidarIndex refuses the whole file).
+    def test_one_bad_entry_refuses_the_file(self):
+        good = self.index["blocks"]
+        bad = [
+            {**good[0], "rev": "../x"},
+            {**good[0], "x": 4096},
+            {**good[0], "zmax": 18},
+            {**good[0], "captured": "2018"},
+            {k: v for k, v in good[0].items() if k != "captured"},
+            {**good[0], "contours": 1},
+            good[1],  # a tile twice
+        ]
+        for row in bad:
+            self.assertIsNone(lidar_blocks({**self.index, "blocks": [good[1], row]}))
+        for over in (
+            {"v": 2},
+            {"built": "x"},
+            {"credit": ""},
+            {"surveys": "a/b"},
+            {"blocks": None},
+        ):
+            self.assertIsNone(lidar_blocks({**self.index, **over}))
+        self.assertIsNone(lidar_blocks([]))
+
+
+@unittest.skipIf(
+    is_stubbed("osgeo") or is_stubbed("pmtiles") or is_stubbed("numpy"),
+    "needs real GDAL, pmtiles and numpy",
+)
+class LidarBlocksInAnExport(unittest.TestCase):
+    """A made-up box across the west edge of a made-up 1 m block: the region's
+    5 m ground at 900 m and 5°, the block's at 950 m and 40°."""
+
+    def setUp(self):
+        from build_nsw_dem import lonlat_to_tile
+        from pipeline import tile_to_bbox
+
+        bx, by = 3756, 2458  # near Katoomba
+        west, south, _, north = tile_to_bbox(bx, by, 12)
+        lat = (south + north) / 2
+        self.box = (west - 0.004, lat, west + 0.004, lat + 0.006)
+        self.edge = west
+
+        def tiles(zoom, value, inside):
+            x0, y0 = lonlat_to_tile(self.box[0] - 0.01, self.box[3] + 0.01, zoom)
+            x1, y1 = lonlat_to_tile(self.box[2] + 0.01, self.box[1] - 0.01, zoom)
+            png = terrarium_png(value)
+            return {
+                (zoom, x, y): png
+                for x in range(x0, x1 + 1)
+                for y in range(y0, y1 + 1)
+                if inside is None or x >> (zoom - 12) == inside
+            }
+
+        self.region = {
+            "heights": archive_of(tiles(15, 900.0, None), ATTRIBUTION),
+            "slope": archive_of(tiles(15, 5.0, None)),
+        }
+        heights, slope = {}, {}
+        for zoom in (15, 16, 17):
+            heights.update(tiles(zoom, 950.0, bx))
+            slope.update(tiles(zoom, 40.0, bx))
+        block = made_up_area(
+            id="b-3756-2458-00000000",
+            zmax=17,
+            tiles15=(8 * bx, 8 * by, 8 * bx + 7, 8 * by + 7),
+            coverage=tile_to_bbox(bx, by, 12),
+            credit="Elevation: derived from LiDAR surveys.",
+            public=True,
+        )
+        self.block = (
+            block,
+            {"heights": archive_of(heights), "slope": archive_of(slope)},
+        )
+
+    # Mutations: read the region's archives alone (no 950 m); warp the block's
+    # mosaic alone (no 900 m, holes); keep the region's cell (5 m, not 1 m);
+    # leave the block out of the credit.
+    def test_a_geotiff_holds_the_blocks_ground_over_the_regions(self):
+        files = RegionExportFiles()
+        _, credits, rasters = files.export(
+            self.box,
+            self.region,
+            ["heights", "slope"],
+            epsg=7856,
+            top_zoom=15,
+            areas=[self.block],
+        )
+        self.assertIn("derived from LiDAR surveys", credits)
+        for name, five, one in (("heights.tif", 900, 950), ("slope.tif", 5, 40)):
+            cell, _, grid = rasters[name]
+            self.assertEqual(cell, 1, name)
+            values = set(grid.round().ravel().tolist())
+            self.assertEqual(values, {five, one}, name)
+
+    # Mutations: route a block as a user's area (no raster of its own, a
+    # KeyError); end the file at z16; draw z17 from the region's mosaic.
+    def test_an_mbtiles_draws_the_block_to_z17(self):
+        import sqlite3
+        import tempfile
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest import mock
+
+        from PIL import Image
+
+        from area_export import render_area
+
+        bands = [
+            {"fromDeg": 30, "toDeg": 50, "colour": "#ff0000ff"},
+            {"fromDeg": 0, "toDeg": 10, "colour": "#0000ffff"},
+        ]
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch("area_export.ProcessPoolExecutor", ThreadPoolExecutor),
+        ):
+            out = render_area(
+                self.region,
+                self.box,
+                ["slope"],
+                "mbtiles",
+                Path(tmp),
+                {"slopeBands": bands},
+                [self.block],
+                spec=NSW_SPEC,
+            )
+            db = sqlite3.connect(out)
+            zooms = {z for (z,) in db.execute("SELECT zoom_level FROM tiles")}
+            credit = db.execute(
+                "SELECT value FROM metadata WHERE name = 'attribution'"
+            ).fetchone()[0]
+            colours = {}
+            for zoom in (16, 17):
+                colours[zoom] = set()
+                for (data,) in db.execute(
+                    "SELECT tile_data FROM tiles WHERE zoom_level = ?", (zoom,)
+                ):
+                    image = Image.open(__import__("io").BytesIO(data)).convert("RGBA")
+                    colours[zoom] |= {
+                        c[:3] for _, c in image.getcolors(70000) if c[3] == 255
+                    }
+            db.close()
+        self.assertEqual(max(zooms), 17)
+        self.assertEqual(colours[16], {(255, 0, 0), (0, 0, 255)})
+        self.assertIn((255, 0, 0), colours[17])
+        self.assertIn("LiDAR", credit)
 
 
 @unittest.skipIf(
@@ -1571,7 +1776,7 @@ class ExportGrid(unittest.TestCase):
         ):
             area_export.render_area(
                 {}, box, ["heights"], "geotiff", Path("/work"),
-                areas=[("an area", {})], spec=spec, **kwargs,
+                areas=[(made_up_area(), {})], spec=spec, **kwargs,
             )  # fmt: skip
         return layers, area
 
@@ -1694,6 +1899,15 @@ class SyncWithShared(unittest.TestCase):
             match, "areaExportOutsideTerrain() not found in areaExport.ts"
         )
         self.assertEqual(match.group(1), AreaOutsideTerrain.SENTENCE)
+
+    # Mutation: reword the marker on one side, and the worker ranks every
+    # area above the blocks, superseded ones too.
+    def test_the_blocks_marker_matches(self):
+        with open(
+            os.path.join(os.path.dirname(_AREA_EXPORT_TS), "lidarBlocks.ts"),
+            encoding="utf-8",
+        ) as fh:
+            self.assertIn(f'LIDAR_SOURCE_MARKER = "{LIDAR_MARKER}";', fh.read())
 
     # Mutation: change the limit on one side only, and a box the API admits is
     # sized for a cell count the worker's `export_zoom` does not expect.

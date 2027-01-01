@@ -72,6 +72,8 @@ import {
   MAP_OVERLAYS,
   MAP_OVERLAY_DEFAULTS,
   MAP_OVERLAY_REFINEMENTS,
+  wayOverlayOf,
+  WAY_OVERLAYS,
   MAP_TERRAIN,
   terrainHint,
   attributeDeleteConfirm,
@@ -154,6 +156,23 @@ const whyOneClient = (verb: object) =>
   (verb as { reason?: string; gap?: string }).reason ??
   (verb as { reason?: string; gap?: string }).gap;
 
+// Mutation: split routes by anything but whether they are on a place, or add a
+// Ways sub-switch without saying what goes under it.
+describe("which Ways switch draws a way", () => {
+  it("splits routes by their place and files by their kind", () => {
+    expect([
+      wayOverlayOf("route", null),
+      wayOverlayOf("route", "a-place"),
+      wayOverlayOf("import", "a-place"),
+      wayOverlayOf("track", null),
+    ]).toEqual(["routes", "placeRoutes", "importedWays", "tracks"]);
+    // "Trip routes" is Logjam GPS's alone.
+    expect([...WAY_OVERLAYS, "tripRoutes"].sort()).toEqual(
+      Object.keys(MAP_OVERLAY_REFINEMENTS.ways).sort(),
+    );
+  });
+});
+
 describe("every screen contract", () => {
   it("has an id of its own", () => {
     const ids = SCREEN_CONTRACTS.map((contract) => contract.id);
@@ -224,6 +243,7 @@ describe("every screen contract", () => {
     expect(contractSectionKeys(PLACES_ADD, "gps")).toEqual([
       "add",
       "importFile",
+      "importRopewiki",
     ]);
   });
 });
@@ -477,7 +497,7 @@ describe("placeDeleteConfirm", () => {
 describe("a place's page", () => {
   it("keeps the owner's sections off a place someone shared", () => {
     const shared = contractSectionsFor(PLACE_PAGE, "web", false);
-    for (const key of ["doesntFit", "linkedPlaces", "sharedWith"])
+    for (const key of ["doesntFit", "sharedWith"])
       expect(shared).not.toContain(key);
     expect(contractSectionsFor(PLACE_PAGE, "web", true)).toContain(
       "sharedWith",
@@ -499,13 +519,13 @@ describe("a place's page", () => {
       "sources",
       "photos",
       "route",
+      "points",
       "weather",
       "gauge",
-      "linkedPlaces",
       "trips",
       "sharedWith",
     ];
-    const ownerOnly = ["doesntFit", "linkedPlaces", "sharedWith"];
+    const ownerOnly = ["doesntFit", "sharedWith"];
     expect(contractSectionsFor(PLACE_PAGE, "gps", true)).toEqual(order);
     expect(contractSectionsFor(PLACE_PAGE, "web", true)).toEqual(
       order.filter((key) => key !== "navigate"),
@@ -1135,8 +1155,10 @@ describe("the map's overlays list", () => {
   });
 
   it("refines only rows that exist", () => {
-    for (const row of Object.keys(MAP_OVERLAY_REFINEMENTS))
+    for (const row of Object.keys(MAP_OVERLAY_REFINEMENTS)) {
+      expect(contractSectionKeys(MAP_OVERLAYS, "web")).toContain(row);
       expect(contractSectionKeys(MAP_OVERLAYS, "gps")).toContain(row);
+    }
   });
 });
 
@@ -1257,6 +1279,27 @@ describe("the map point panel", () => {
       },
     });
     expect(facts.slice(2).some((fact) => fact.copy)).toBe(false);
+  });
+
+  // Mutation: push the detail without asking the elevation's state, and the
+  // receiver's altitude, or no height at all, is given a map source's detail.
+  it("says the detail of a terrain height only, on its own line", () => {
+    const facts = (state: "known" | "receiver", pending = false) =>
+      mapPointFacts({
+        point,
+        elevation: { state, metres: 412 },
+        from: null,
+        detail: "5 m NSW elevation model",
+        detailPending: pending,
+      })
+        .slice(2)
+        .map((fact) => [fact.key, fact.value]);
+    expect(facts("known")).toEqual([
+      ["elevation", "412 m"],
+      ["detail", "5 m NSW elevation model"],
+    ]);
+    expect(facts("receiver")).toEqual([["elevation", "412 m"]]);
+    expect(facts("known", true)[1]).toEqual(["detail", "Checking…"]);
   });
 
   // The regions passed in decide the grid: a point in simulated New Zealand
@@ -1624,7 +1667,8 @@ describe("the map point panel", () => {
     const keys = MAP_POINT.sections.map((section) => section.key);
     const facts = mapPointFacts({
       point,
-      elevation: { state: "unavailable" },
+      elevation: { state: "known", metres: 412 },
+      detail: "5 m NSW elevation model",
       from: { latitude: -33.66, longitude: 150.34 },
       slopeDegrees: 12,
       land: "Private land",

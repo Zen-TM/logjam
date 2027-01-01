@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "./__fixtures__/test";
 import AxeBuilder from "@axe-core/playwright";
 import { SYSTEM_PLACE_TYPE_IDS } from "@logjam/shared";
 import { stubMaster } from "./__fixtures__/stubMaster";
@@ -989,6 +989,27 @@ test.describe("desktop", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("a place's points, a point's ⋯ and the point form", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Places", exact: true }).click();
+    const aside = page.locator("aside");
+    await aside
+      .getByRole("button", { name: SEED_NAMES.grandCanyon, exact: true })
+      .click();
+    await expect(
+      aside.getByRole("button", { name: "Exit track", exact: true }),
+    ).toBeVisible();
+    await expectNoViolations(page, "aside");
+    await aside.getByRole("button", { name: "Options for Abseil 1" }).click();
+    await expectNoViolations(page, "[role='menu']");
+    await page.getByRole("menuitem", { name: "Edit point" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Edit point" }),
+    ).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.keyboard.press("Escape");
+  });
+
   test("the photo viewer over a place's page", async ({ page }) => {
     const viewer = await openPhotoViewer(page);
     await expectNoViolations(page, "dialog");
@@ -1004,9 +1025,7 @@ test.describe("desktop", () => {
     await list
       .getByRole("button", { name: SEED_NAMES.claustral, exact: true })
       .click();
-    await list
-      .getByRole("button", { name: /^(Add a way|Replace this place's route)$/ })
-      .click();
+    await list.getByRole("button", { name: "Add a way", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Add a way" });
     await expectNoViolations(page, "dialog");
 
@@ -1283,7 +1302,7 @@ test.describe("desktop", () => {
     await expectNoViolations(page, "aside");
     await aside.getByRole("button", { name: /^Back/ }).click();
 
-    // A route's own page: its stats, its colour picker and its place link.
+    // A route's own page: its stats, its colour picker and its place.
     // Opened through the row's own menu: `Row`'s stretched open button is named
     // after the row's title, which is a route name we cannot know here.
     await aside
@@ -1586,6 +1605,19 @@ test.describe("desktop", () => {
       .getByRole("radio", { name: /^Overlays/ })
       .click();
     await expectNoViolations(page, "[role='dialog'][aria-label='Map layers']");
+    for (const row of ["places", "ways"]) {
+      const open = page.getByRole("button", {
+        name: `Choose which ${row} show`,
+      });
+      await open.press("Enter");
+      const back = page.getByRole("button", { name: "Back to overlays" });
+      await expect(back).toBeFocused();
+      const title = row === "places" ? "Places" : "Ways";
+      await expectNoViolations(page, `[role='dialog'][aria-label='${title}']`);
+      // Back and Escape each undo the one step in.
+      await back.press(row === "places" ? "Enter" : "Escape");
+      await expect(open).toBeFocused();
+    }
 
     // Escape closes it and puts focus back on the button that opened it.
     await page.keyboard.press("Escape");
@@ -1855,24 +1887,33 @@ test.describe("desktop", () => {
     await expect(tray).toHaveCount(0);
     await expect(tools).toBeFocused();
 
-    // Closing fades EVERY pill (100 ms): sampled mid-way, none is at full
-    // opacity. Mutation: put the fade back on the tray's container, or drop it.
+    // Closing fades EVERY pill: each one's own animation, put at the
+    // last moment the tray is drawn (`TRAY_CLOSE_MS`, 100 ms), leaves it all but
+    // clear. Set by hand, because a busy machine may
+    // not have drawn a frame of a 100 ms fade when a timer reads it. Mutation:
+    // put the fade back on the tray's container, drop it, or delay it.
     await tools.click();
     await expect(tray).toBeVisible();
-    await page.waitForTimeout(400);
-    const midFade = await page.evaluate(async () => {
+    const faded = await page.evaluate(async () => {
       (
         document.querySelector("button[aria-label='Tools']") as HTMLElement
       ).click();
-      await new Promise((resolve) => setTimeout(resolve, 45));
+      // React renders a click's update in a microtask, before any timer.
+      await Promise.resolve();
       return [
         ...document.querySelectorAll(
           "[role='group'][aria-label='Tools'] > button",
         ),
-      ].map((item) => Number(getComputedStyle(item).opacity));
+      ].map((item) => {
+        for (const animation of item.getAnimations()) {
+          animation.pause();
+          animation.currentTime = 99;
+        }
+        return Number(getComputedStyle(item).opacity);
+      });
     });
-    expect(midFade).toHaveLength(5);
-    expect(midFade.every((opacity) => opacity < 0.95)).toBe(true);
+    expect(faded).toHaveLength(5);
+    expect(Math.max(...faded)).toBeLessThan(0.1);
     await expect(tray).toHaveCount(0);
 
     // A press on the map closes the tray and asks about no point.
@@ -2138,6 +2179,29 @@ test.describe("keyboard", () => {
     });
   }
 
+  // Mutation: draw a place's points in a plain `div`, and each is two tab stops.
+  test("a place's points are a list with one tab stop", {
+    tag: SCHEME_FREE,
+  }, async ({ page }) => {
+    const aside = await openPlaces(page);
+    await aside
+      .getByRole("button", { name: SEED_NAMES.grandCanyon, exact: true })
+      .click();
+    const titles = aside.locator("[data-point-id] [data-row-open]");
+    await expect(titles).toHaveCount(2);
+    await expect(titles.nth(0)).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Shift+F10",
+    );
+    await expect(titles.nth(1)).toHaveAttribute("tabindex", "-1");
+    await titles.nth(0).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(titles.nth(1)).toBeFocused();
+    await page.keyboard.press("Shift+F10");
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
+
   // Mutation: drop `usePanelFocus` and focus is the page's body after Enter,
   // and Escape does nothing.
   test("a place: Enter lands on the back arrow, Escape returns to its row", {
@@ -2222,26 +2286,16 @@ test.describe("keyboard", () => {
 
 /**
  * Ghost Gum, the one light scheme, on the surfaces most used outdoors. It is
- * reached the way a user's choice is: `/users/me` says so (rewriting only the
- * field the decision reads), and the generated `[data-scheme]` block repaints.
+ * reached the way a user's choice is: this browser holds it.
  * Its text pairs are held to 7:1 by `scripts/wcag-contrast.mjs`; this is what
  * catches a surface drawing a pair that script never heard of.
  */
 // It sets its own scheme, so the light project would run the same page again.
 test.describe("ghost gum", { tag: SCHEME_FREE }, () => {
   test.beforeEach(async ({ page }) => {
-    await page.route("**/users/me", async (route) => {
-      if (route.request().method() !== "GET") return route.continue();
-      const response = await route.fetch();
-      const user = await response.json();
-      await route.fulfill({
-        response,
-        json: {
-          ...user,
-          uiPreferences: { ...user.uiPreferences, themeSchemeId: "ghostGum" },
-        },
-      });
-    });
+    await page.addInitScript(() =>
+      localStorage.setItem("logjam.theme", "ghostGum"),
+    );
   });
 
   test("Places, a place, Settings and the Inbox", async ({ page }) => {
@@ -2282,6 +2336,21 @@ test.describe("ghost gum", { tag: SCHEME_FREE }, () => {
 
 test.describe("narrow web", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a place's points and the point form, narrow", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Places", exact: true }).click();
+    await page
+      .getByRole("button", { name: SEED_NAMES.grandCanyon, exact: true })
+      .click();
+    await page.getByRole("button", { name: "Add a point" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Add a point" }),
+    ).toBeVisible();
+    await expectNoViolations(page, "dialog");
+    await page.keyboard.press("Escape");
+    await expectNoViolations(page, "aside");
+  });
 
   // Mutation: size the panel from `top`/`left` at the pin (drop `docked`): it
   // leaves the phone, or covers the tab bar, for a pin low on the screen.
@@ -2609,9 +2678,7 @@ test.describe("narrow web", () => {
       .getByRole("button", { name: SEED_NAMES.claustral, exact: true })
       .click();
     const place = page.locator("aside");
-    await place
-      .getByRole("button", { name: /^(Add a way|Replace this place's route)$/ })
-      .click();
+    await place.getByRole("button", { name: "Add a way", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Add a way" });
     await expect(dialog).toBeVisible();
     await expectNoViolations(page, "dialog");

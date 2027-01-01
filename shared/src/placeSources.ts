@@ -54,6 +54,27 @@ export function sourceRows(fieldValues: unknown): SourceRow[] {
 }
 
 /**
+ * The RopeWiki page a place came from: the API's own column, else the id in the
+ * source link every RopeWiki import writes. A guest's phone creates its places
+ * itself and has only the link. Guard: ropewikiCanyons.unit.test.ts (the link
+ * the API writes is the one read here).
+ */
+export function ropeWikiIdOf(place: {
+  ropeWikiId?: number | null;
+  fieldValues?: unknown;
+}): number | null {
+  if (place.ropeWikiId != null) return place.ropeWikiId;
+  for (const { url } of sourceRows(place.fieldValues)) {
+    const id =
+      /^https?:\/\/(?:www\.)?ropewiki\.com\/index\.php\?curid=(\d+)$/i.exec(
+        url,
+      );
+    if (id) return Number(id[1]);
+  }
+  return null;
+}
+
+/**
  * The form's rows as the value to store under `_sources`, or what refuses the
  * save (`sourceRowsError`). Of accepted rows, one with no label is dropped and
  * a link left empty is kept. The list is `null` when nothing is left, which

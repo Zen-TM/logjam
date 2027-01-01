@@ -256,6 +256,24 @@ describe("logger redaction", () => {
     expect(row.gaugeId).toBe("[redacted]");
   });
 
+  // Mutation that turns it red: delete any `points` path from redactPaths.
+  it("censors a place's points wherever a request carries them", () => {
+    const points = [{ name: "Abseil 1", note: "tree on the left" }];
+    const out = captureLog({
+      req: {
+        body: {
+          points,
+          place: { points },
+          places: [{ points }],
+          rows: [{ data: { points } }],
+          ops: [{ fields: { points } }],
+        },
+      },
+    });
+    const { body } = out.req as { body: Record<string, never> };
+    expect(JSON.stringify(body)).not.toMatch(/Abseil|tree/);
+  });
+
   // PLACE FIELD VALUES. A user-authored field label names the thing it
   // describes and its value is whatever they typed, so both are as sensitive as
   // notes — and NO existing wildcard reaches them: the `*.latitude` family

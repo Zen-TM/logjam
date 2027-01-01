@@ -25,6 +25,7 @@ import { useFactStat } from "../map/useFactStat";
 import { PlaceTypeIcon } from "../sidebar/panels/placeTypeIcon";
 import PlaceSlideshow from "../media/PlaceSlideshow";
 import SourceRows from "../sidebar/panels/SourceRows";
+import PlacePointsSection from "../sidebar/panels/PlacePointsSection";
 import { NoteBody } from "./WriteUpBody";
 import classes from "./plans.module.css";
 
@@ -76,6 +77,9 @@ export default function PlanPlacePage({
         {photos.length > 0 && <PlaceSlideshow media={photos} />}
         <SectionHeader title={copy.position} />
         <StatGrid stats={positionStats} />
+        {!!place.points?.length && (
+          <PlacePointsSection place={place} hue="var(--color-accent)" />
+        )}
         {attributes.length > 0 && (
           <dl className={classes.facts}>
             {attributes.map(([key, label, value, type]) => (

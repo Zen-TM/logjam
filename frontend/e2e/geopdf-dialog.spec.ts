@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page, type Route } from "./__fixtures__/test";
 import { NSW_REGION } from "@logjam/shared";
 import { baseTilePng, statewideArchives } from "./__fixtures__/geoPdfTiles";
 

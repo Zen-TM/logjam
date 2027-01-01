@@ -205,9 +205,7 @@ export function TripEditSheet({
   const [saveError, setSaveError] = useState<string | null>(null);
   // New trip only: the photos and the way picked so far, and the sheets that
   // pick them. A track logged from its options arrives as the way.
-  const media = useStagedMedia(() => setSaveError(TRIP_FORM.copy.pickFailed), {
-    manyWays: true,
-  });
+  const media = useStagedMedia(() => setSaveError(TRIP_FORM.copy.pickFailed));
   const { staged, setStaged } = media;
   const attachments = useMirrorMedia("tripLog", trip?.id ?? "").data ?? [];
   const existing = (kind: "media" | "track") =>
@@ -1012,7 +1010,6 @@ export function TripEditSheet({
       <PhotoSourceSheet media={media} />
       <AddWaySheet
         placeId={null}
-        placeName=""
         media={attachments}
         staged={staged.ways}
         forTrip

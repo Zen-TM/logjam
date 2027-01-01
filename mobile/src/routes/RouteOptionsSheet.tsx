@@ -212,7 +212,6 @@ export function RouteOptionsSheet({
     source: "route",
     active: linking,
     currentPlaceId: route?.placeId ?? null,
-    ignoreRouteId: route?.id ?? null,
     onUnlink: () =>
       updateRouteLocal(route!.id, { placeId: null }).then(() =>
         onInfo(t`Route unlinked.`),
@@ -328,7 +327,7 @@ export function RouteOptionsSheet({
             ? t`Rename route`
             : linking
               ? route.placeId
-                ? t`Change linked place`
+                ? t`Change place`
                 : t`Link to a place`
               : copyMode
                 ? copy.title
@@ -412,9 +411,7 @@ export function RouteOptionsSheet({
             <Row
               // No subtitle: the sheet it opens says the same thing, and saying
               // it twice makes the row taller for no new information.
-              title={
-                route.placeId ? t`Change linked place` : t`Link to a place`
-              }
+              title={route.placeId ? t`Change place` : t`Link to a place`}
               icon="link"
               hue={assetHue.route}
               disabled={busy}

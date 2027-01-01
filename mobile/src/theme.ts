@@ -1,8 +1,8 @@
 // Design tokens — sourced from the shared theme schemes (single source of
 // truth for both clients).
 //
-// The user's scheme (`uiPreferences.themeSchemeId`) is STATE: resolved here at
-// module evaluation from a synchronous on-device preference, so the first frame
+// This phone's scheme is STATE: resolved here at module evaluation from a
+// synchronous on-device preference (never the account), so the first frame
 // is already in the right colours, and changed by `setThemeSchemeId`, which
 // repaints the running Logjam GPS. Nothing scheme-dependent is a module constant: a
 // component reads colours with `useTheme()` and styles with a `makeStyles`
@@ -21,12 +21,12 @@ import {
   FONT,
   FONT_WEIGHT,
   FORM_RHYTHM,
+  GPS_DEFAULT_THEME_SCHEME_ID,
   MEDAL_HUES,
   normalizeThemeSchemeId,
   OPACITY,
   PLACE_STATUS_HUES,
   RADIUS,
-  schemeForOs,
   SPACE_UNIT,
   type SpaceStep,
   TEXT_ROLES,
@@ -46,22 +46,7 @@ function resolveSchemeId(): ThemeSchemeId {
   const stored = readPref(THEME_SCHEME_PREF_KEY);
   // An unrecognised id (downgraded Logjam GPS, hand-edited row) falls back rather than
   // crashing the whole style layer on a bad string.
-  return normalizeThemeSchemeId(stored) ?? schemeForOs(osPrefersDark());
-}
-
-/**
- * Whether the OS is in dark mode; true where there is no OS to ask, which is
- * Sandstone, the default. Required lazily for the reason `osFontScale` is.
- */
-function osPrefersDark(): boolean {
-  try {
-    const { Appearance } =
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require("react-native") as typeof import("react-native");
-    return Appearance.getColorScheme() !== "light";
-  } catch {
-    return true;
-  }
+  return normalizeThemeSchemeId(stored) ?? GPS_DEFAULT_THEME_SCHEME_ID;
 }
 
 let currentThemeSchemeId = resolveSchemeId();
@@ -75,10 +60,6 @@ const subscribeToScheme = (listener: () => void) => {
  * Repaint the running Logjam GPS in `id`, and record it for the next launch. Returns
  * false when the device refused to store it (the repaint still happened), so
  * the caller can say the choice will not survive a restart.
- *
- * The account-level copy (`PATCH /users/me`) is the caller's job — that one is
- * what makes the choice follow the user to the web and to another phone; this
- * one is what makes Logjam GPS open in the right colours with no network.
  */
 export function setThemeSchemeId(id: ThemeSchemeId): boolean {
   if (id !== currentThemeSchemeId) {

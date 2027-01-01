@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   HEADING_HYSTERESIS_DEG,
+  HEADING_MIN_IDLE_MS,
   HEADING_MAX_SLEW_DEG_PER_S,
   HEADING_SETTLED_DEG,
   HEADING_TICK_MS,
@@ -28,6 +29,7 @@ import {
   COMPASS_PROBE_URGENT_MS,
   COMPASS_URGENT_PROBES,
   headingSettled,
+  startHeadingClock,
   isDeclinationLearned,
   learnDeclination,
   fieldOffUt,
@@ -816,5 +818,44 @@ describe("povStopDurationMs", () => {
   it("clamps a stalled or bursting timer at both ends", () => {
     expect(povStopDurationMs(0)).toBe(POV_ANIMATION_MIN_MS);
     expect(povStopDurationMs(10_000)).toBe(POV_ANIMATION_MAX_MS);
+  });
+});
+
+describe("startHeadingClock", () => {
+  // Turns red if the next tick is timed from before the render: `setInterval`,
+  // or arming the timer without waiting for the microtask.
+  it.each([
+    [3, HEADING_TICK_MS - 3],
+    [50, HEADING_MIN_IDLE_MS],
+    // The phone's clock set back an hour mid-render.
+    [-3_600_000, HEADING_TICK_MS],
+  ])("after a %i ms render waits %i ms", async (renderMs, wait) => {
+    vi.useFakeTimers();
+    const armed = vi.spyOn(globalThis, "setTimeout");
+    const stop = startHeadingClock(() => {
+      // What React does with a published heading.
+      queueMicrotask(() => vi.setSystemTime(Date.now() + renderMs));
+    });
+    await vi.advanceTimersByTimeAsync(HEADING_TICK_MS);
+    expect(armed.mock.calls.map((call) => call[1])).toEqual([
+      HEADING_TICK_MS,
+      wait,
+    ]);
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+    armed.mockRestore();
+    vi.useRealTimers();
+  });
+
+  // Mutation: drop the `stopped` check, and a compass that settles during a
+  // tick goes on ticking with nothing left to stop it.
+  it("stays stopped when the tick itself stops it", async () => {
+    vi.useFakeTimers();
+    const tick = vi.fn(() => stop());
+    const stop = startHeadingClock(tick);
+    await vi.advanceTimersByTimeAsync(10 * HEADING_TICK_MS);
+    expect(tick).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 });

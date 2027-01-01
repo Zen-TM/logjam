@@ -32,6 +32,8 @@ appId: earth.logjam.gps.dev
 
 # A local write: create a place and confirm it comes back from the mirror.
 - tapOn: "Places"
+# A fresh guest is offered the public canyon list (its button in the empty list).
+- assertVisible: "Import from RopeWiki"
 # Empty list shows "Add a place"; a populated one shows the compact "Add" in
 # the hero. A fresh guest install is the former, but don't depend on it.
 - tapOn:

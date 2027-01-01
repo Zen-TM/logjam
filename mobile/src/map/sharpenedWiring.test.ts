@@ -35,8 +35,18 @@ describe("the save screen", () => {
   // and without a word.
   it("lets Save go ahead only as the gate says, from the live connectivity", () => {
     expect(source).toMatch(/const online = useConnectivity\(\) === "online";/);
-    expect(source).toMatch(/saveGate\(areasState, online\)/);
+    expect(source).toMatch(/saveGate\(lists\.state, online\)/);
     expect(source).toMatch(/const canDownload =[^;]*gate\.canSave/);
+  });
+
+  // Mutation: leave the LiDAR index out of what Save waits for, or cut no
+  // block clips, and a save keeps only the 5 m heights without a word.
+  it("waits for the LiDAR index, and cuts the blocks it lists", () => {
+    expect(source).toMatch(/const lidarState = areasForSave\(true, lidar\);/);
+    expect(source).toMatch(
+      /const lists = listsForSave\(areasState, lidarState\);/,
+    );
+    expect(source).toMatch(/\.\.\.blockClipSpecs\(/);
   });
 
   // Mutation: let the tap read its own connectivity (`isConnected`), and on
@@ -59,6 +69,23 @@ describe("the map", () => {
 });
 
 describe("the Terrain group", () => {
+  // Mutation: resolve one of the three with plain `ctx` (a weak signal leaves
+  // saved ground without it), or give land, fire or coverage a saved clip.
+  it("draws the contours, slope and hillshade from a save, and no other layer", () => {
+    const source = read("map/TerrainGroup.tsx");
+    const memo = (layer: string) => {
+      const start = source.indexOf(`const ${layer}Resolved = useMemo(`);
+      expect(start, layer).toBeGreaterThan(-1);
+      return source.slice(start).split("\n  );")[0];
+    };
+    for (const layer of ["contours", "slope", "hillshade"])
+      expect(memo(layer), layer).toContain(
+        `savedTerrainCtx(ctx, "${layer}", ${layer}Clip)`,
+      );
+    for (const layer of ["land", "fire", "coverage"])
+      expect(memo(layer), layer).not.toContain("savedTerrainCtx");
+  });
+
   // Mutation: pass `viewportBbox` to the hillshade or slope source again
   // (`viewport: viewportBbox` and its dependency), and every pan online
   // routes the layer over the world tier and writes its TileJSONs again.

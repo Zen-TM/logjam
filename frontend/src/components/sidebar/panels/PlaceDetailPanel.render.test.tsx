@@ -10,16 +10,16 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ADD_WAY,
+  addWayFileRow,
+  MAX_ROUTES_PER_PLACE,
   IMPORT_SENTENCES,
   MAP_POINT,
   NSW_REGION,
   PLACE_PAGE,
   SIM_NZ,
   sharpenOffer,
-  type MediaItem,
 } from "@logjam/shared";
 import type { TPlace, TRoute } from "../../../placeUtils";
-import { RouteFileContext } from "../showOnMap";
 import PlaceDetailPanel from "./PlaceDetailPanel";
 
 const toast = vi.hoisted(() => ({
@@ -35,9 +35,9 @@ vi.mock("../../feedback/ToastProvider", () => ({ useToast: () => toast }));
 const api = vi.hoisted(() => ({
   getPlaceDetail: vi.fn(),
   getPlaceShares: vi.fn(async () => []),
-  updateRoute: vi.fn(async () => ({ displacedRoute: null })),
-  linkMediaToPlace: vi.fn(async () => ({})),
-  uploadMedia: vi.fn(async () => ({})),
+  updateRoute: vi.fn(async () => ({})),
+  createRoute: vi.fn(async () => ({ id: "made" })),
+  deleteRoute: vi.fn(async () => {}),
   deleteMedia: vi.fn(async () => {}),
   blockUser: vi.fn(async () => ({})),
   reportUser: vi.fn(async () => {}),
@@ -93,7 +93,6 @@ const place = {
   notes: null,
   fieldValues: {},
   media: [],
-  linkedPlaceIds: [],
   sharedWith: [],
 } as unknown as TPlace;
 
@@ -134,6 +133,9 @@ const panelProps: ComponentProps<typeof PlaceDetailPanel> = {
   onOpenRoute: noop,
   onRoutesChanged: noop,
   onDrawRoute: noop,
+  onFocusPoint: vi.fn(),
+  pointFocus: null,
+  onPointFocused: vi.fn(),
 };
 
 function renderPanel(
@@ -248,14 +250,6 @@ const route = (over: Partial<TRoute>): TRoute => ({
   ...over,
 });
 
-const trackFile = {
-  id: "m1",
-  mediaType: "application/gpx+xml",
-  filename: "old.gpx",
-  displayName: null,
-  origin: "import",
-} as unknown as MediaItem;
-
 describe("adding a route from the place page", () => {
   // Mutation: render the button without `isOwnedPlace &&`, or drop the
   // `AddWayDialog` from the Route section, and this goes red.
@@ -272,7 +266,7 @@ describe("adding a route from the place page", () => {
       ADD_WAY.copy.drawTitle,
       ADD_WAY.copy.trackTitle,
       ADD_WAY.copy.importTitle,
-      "Upload a file",
+      "Choose a file",
     ])
       expect(
         within(dialog).getByRole("button", { name: new RegExp(title) }),
@@ -302,7 +296,7 @@ describe("adding a route from the place page", () => {
   // the API refuses.
   it("gives a sharee no button", async () => {
     renderPanel({ isOwnedPlace: false });
-    await screen.findByText("No route yet.");
+    await screen.findByText(PLACE_PAGE.copy.routeEmpty);
     expect(
       screen.queryByRole("button", { name: ADD_WAY.copy.title }),
     ).toBeNull();
@@ -335,66 +329,56 @@ describe("adding a route from the place page", () => {
     expect(onRoutesChanged).toHaveBeenCalled();
   });
 
-  // Mutation: skip the confirm, and a replaced route is unlinked unasked.
-  it("asks before replacing, then links the new way and unlinks the old", async () => {
+  // Mutation: list only the first route, or have the dialog treat a drawn
+  // route as an incumbent again.
+  it("lists every route and adds another without replacing one", async () => {
     renderPanel({
       routes: [
-        route({ id: "old", name: "Old line", placeId: "p1" }),
+        route({ id: "in", name: "Walk in", placeId: "p1" }),
+        route({ id: "out", name: "Long exit", placeId: "p1" }),
         route({ id: "new", name: "New line" }),
       ],
     });
-    fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
-    );
+    expect(await screen.findByText("Walk in")).toBeTruthy();
+    expect(screen.getByText("Long exit")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: ADD_WAY.copy.title }));
     fireEvent.click(
       await screen.findByRole("button", {
         name: new RegExp(ADD_WAY.copy.routeTitle),
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: /New line/ }));
-    expect(
-      await screen.findByText("Claustral already has a route"),
-    ).toBeTruthy();
-    expect(api.updateRoute).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
-    await waitFor(() => expect(api.updateRoute).toHaveBeenCalledTimes(2));
-    expect(api.updateRoute.mock.calls).toEqual([
-      ["new", { placeId: "p1" }],
-      ["old", { placeId: null }],
-    ]);
+    await waitFor(() =>
+      expect(api.updateRoute.mock.calls).toEqual([["new", { placeId: "p1" }]]),
+    );
+    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
   });
 
-  // Mutation: link the new file before unlinking the old, and the API's 409
-  // ("This place already has a track") lands the link nowhere.
-  it("unlinks a file in the slot before linking another", async () => {
-    api.getPlaceDetail.mockResolvedValue({ tripLogs: [], media: [trackFile] });
-    api.files = [
-      {
-        id: "m2",
-        mediaType: "application/gpx+xml",
-        filename: "walk.gpx",
-        displayName: null,
-        origin: "import",
-        metadata: {},
-        linkedPlaceId: null,
-      },
-    ];
-    renderPanel();
+  // Mutation: drop `routesFull` from any of the dialog's five source rows.
+  it("disables every source row on a full place", async () => {
+    renderPanel({
+      routes: Array.from({ length: MAX_ROUTES_PER_PLACE }, (_, i) =>
+        route({ id: `r${i}`, name: `Line ${i}`, placeId: "p1" }),
+      ),
+    });
     fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
+      await screen.findByRole("button", { name: ADD_WAY.copy.title }),
     );
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: new RegExp(ADD_WAY.copy.importTitle),
-      }),
-    );
-    fireEvent.click(await screen.findByRole("button", { name: /walk\.gpx/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
-    await waitFor(() => expect(api.linkMediaToPlace).toHaveBeenCalledTimes(2));
-    expect(api.linkMediaToPlace.mock.calls).toEqual([
-      ["m1", null],
-      ["m2", "p1", undefined],
-    ]);
+    for (const title of [
+      ADD_WAY.copy.routeTitle,
+      ADD_WAY.copy.drawTitle,
+      ADD_WAY.copy.trackTitle,
+      ADD_WAY.copy.importTitle,
+      addWayFileRow("web").title,
+    ]) {
+      const row = await screen.findByRole("button", {
+        name: new RegExp(title),
+      });
+      expect(
+        row.hasAttribute("disabled") ||
+          row.getAttribute("aria-disabled") === "true",
+      ).toBe(true);
+    }
   });
 
   /** A made-up line, padded to `size` bytes. */
@@ -405,266 +389,62 @@ describe("adding a route from the place page", () => {
     return new File([xml.padEnd(size)], name);
   };
 
-  // Mutation: skip the extension check, and a photo picked here is uploaded as
-  // the place's route.
-  it("uploads a GPX or KML onto the place, and refuses anything else", async () => {
-    renderPanel();
+  const pick = async (file: File) => {
     fireEvent.click(
       await screen.findByRole("button", { name: ADD_WAY.copy.title }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: ADD_WAY.copy.title,
     });
-    const input = dialog.querySelector('input[type="file"]')!;
-    fireEvent.change(input, {
-      target: { files: [new File(["x"], "pic.png", { type: "image/png" })] },
+    fireEvent.change(dialog.querySelector('input[type="file"]')!, {
+      target: { files: [file] },
     });
+    return dialog;
+  };
+
+  // Mutation: upload the picked file onto the place again, or skip the
+  // extension check.
+  it("makes a route from a picked GPX, and refuses anything else", async () => {
+    renderPanel();
+    const dialog = await pick(
+      new File(["x"], "pic.png", { type: "image/png" }),
+    );
     expect(
       await within(dialog).findByText(IMPORT_SENTENCES.unsupportedExtension),
     ).toBeTruthy();
-    expect(api.uploadMedia).not.toHaveBeenCalled();
+    expect(api.createRoute).not.toHaveBeenCalled();
 
-    fireEvent.change(input, {
-      target: { files: [gpxFile()] },
-    });
-    await waitFor(() => expect(api.uploadMedia).toHaveBeenCalledTimes(1));
-    expect(api.uploadMedia).toHaveBeenCalledWith(
-      expect.objectContaining({
-        linkedType: "place",
-        linkedId: "p1",
-        mediaType: "application/gpx+xml",
-      }),
-    );
-    expect(toast.done).toHaveBeenCalledWith(ADD_WAY.copy.fileDone);
-  });
-
-  // Mutation: route the confirm through the "kept" wording for every file, and
-  // an uploaded GPX is deleted on a promise that it is kept.
-  it("says an uploaded file in the slot will be deleted, and has the upload replace it", async () => {
-    api.getPlaceDetail.mockResolvedValue({
-      tripLogs: [],
-      media: [{ ...trackFile, origin: null }],
-    });
-    renderPanel();
-    fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
-    );
-    const dialog = await screen.findByRole("dialog", {
-      name: ADD_WAY.copy.title,
-    });
     fireEvent.change(dialog.querySelector('input[type="file"]')!, {
       target: { files: [gpxFile()] },
     });
-    expect(await screen.findByText(/will be deleted/)).toBeTruthy();
-    expect(api.uploadMedia).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
-    await waitFor(() => expect(api.uploadMedia).toHaveBeenCalledTimes(1));
-    // Mutation: delete it here before the upload again, and a rejected upload
-    // leaves the place with no route and the old file gone.
-    expect(api.uploadMedia).toHaveBeenCalledWith(
-      expect.objectContaining({ replaces: "m1" }),
+    await waitFor(() => expect(api.createRoute).toHaveBeenCalledTimes(1));
+    expect(api.createRoute).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "line", placeId: "p1" }),
     );
-    expect(api.deleteMedia).not.toHaveBeenCalled();
   });
 
-  it("keeps the uploaded file in the slot when the replacing upload fails", async () => {
-    api.getPlaceDetail.mockResolvedValue({
-      tripLogs: [],
-      media: [{ ...trackFile, origin: null }],
-    });
-    api.uploadMedia.mockRejectedValueOnce(new Error("quota"));
+  // Mutation: move the size check after the read.
+  it("refuses an oversize file", async () => {
     renderPanel();
-    fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
-    );
-    const dialog = await screen.findByRole("dialog", {
-      name: ADD_WAY.copy.title,
-    });
-    fireEvent.change(dialog.querySelector('input[type="file"]')!, {
-      target: { files: [gpxFile()] },
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
-    expect(await within(dialog).findByText(ADD_WAY.copy.failed)).toBeTruthy();
-    expect(api.deleteMedia).not.toHaveBeenCalled();
-    expect(api.linkMediaToPlace).not.toHaveBeenCalled();
-  });
-
-  // Mutation: move the size check after the upload, and an oversize pick is
-  // sent to the API only to be refused there.
-  it("refuses an oversize file before the upload in the slot is deleted", async () => {
-    api.getPlaceDetail.mockResolvedValue({
-      tripLogs: [],
-      media: [{ ...trackFile, origin: null }],
-    });
-    renderPanel();
-    fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
-    );
-    const dialog = await screen.findByRole("dialog", {
-      name: ADD_WAY.copy.title,
-    });
     const big = gpxFile("big.gpx");
     Object.defineProperty(big, "size", { value: 21 * 1024 * 1024 });
-    fireEvent.change(dialog.querySelector('input[type="file"]')!, {
-      target: { files: [big] },
-    });
-    // Refused at the pick, before anything is agreed to.
+    const dialog = await pick(big);
     expect(
       await within(dialog).findByText(IMPORT_SENTENCES.tooLarge),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
-    expect(api.deleteMedia).not.toHaveBeenCalled();
-    expect(api.uploadMedia).not.toHaveBeenCalled();
+    expect(api.createRoute).not.toHaveBeenCalled();
   });
 
-  // Mutation: drop `onFilled()` from the catch, and a write that failed after
-  // the old way was taken out leaves the page showing the old way.
-  it("keeps the dialog open with the banner, and refreshes the page, when the write fails", async () => {
-    api.uploadMedia.mockRejectedValueOnce(new Error("boom"));
-    renderPanel();
-    fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.title }),
-    );
-    const dialog = await screen.findByRole("dialog", {
-      name: ADD_WAY.copy.title,
-    });
-    const before = api.getPlaceDetail.mock.calls.length;
-    fireEvent.change(dialog.querySelector('input[type="file"]')!, {
-      target: { files: [gpxFile()] },
-    });
-    expect(await within(dialog).findByText(ADD_WAY.copy.failed)).toBeTruthy();
-    expect(api.getPlaceDetail.mock.calls.length).toBeGreaterThan(before);
-    expect(toast.done).not.toHaveBeenCalled();
-  });
-
-  // Mutation: show `failed` for a removal that follows a successful write.
-  it("says the new route is in place when only the old one could not be removed", async () => {
+  // Mutation: drop `onFilled()` from the catch, and routes written before the
+  // failure are not on the page.
+  it("keeps the dialog open with the banner, and refreshes, when the write fails", async () => {
+    api.createRoute.mockRejectedValueOnce(new Error("boom"));
     const onRoutesChanged = vi.fn();
-    api.updateRoute
-      .mockResolvedValueOnce({ displacedRoute: null })
-      .mockRejectedValueOnce(new Error("503"));
-    renderPanel({
-      routes: [
-        route({ id: "old", name: "Old line", placeId: "p1" }),
-        route({ id: "new", name: "New line" }),
-      ],
-      onRoutesChanged,
-    });
-    fireEvent.click(
-      await screen.findByRole("button", { name: ADD_WAY.copy.replaceTitle }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: new RegExp(ADD_WAY.copy.routeTitle),
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: /New line/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(ADD_WAY.copy.removalFailed),
-    );
+    renderPanel({ onRoutesChanged });
+    const dialog = await pick(gpxFile());
+    expect(await within(dialog).findByText(ADD_WAY.copy.failed)).toBeTruthy();
     expect(onRoutesChanged).toHaveBeenCalled();
-    expect(toast.error).not.toHaveBeenCalledWith(ADD_WAY.copy.failed);
-  });
-
-  // Mutation: show Delete for a linked import, and the only way off the place
-  // destroys the user's file.
-  it("unlinks a linked import from the page and only deletes an upload", async () => {
-    api.getPlaceDetail.mockResolvedValue({
-      tripLogs: [],
-      media: [trackFile],
-    });
-    const { unmount } = renderPanel();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Unlink from this place" }),
-    );
-    await waitFor(() =>
-      expect(api.linkMediaToPlace).toHaveBeenCalledWith("m1", null),
-    );
-    expect(
-      screen.queryByRole("button", { name: /^Delete the track/ }),
-    ).toBeNull();
-    unmount();
-
-    api.getPlaceDetail.mockResolvedValue({
-      tripLogs: [],
-      media: [{ ...trackFile, origin: null }],
-    });
-    renderPanel();
-    expect(
-      await screen.findByRole("button", { name: "Delete the track old.gpx" }),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Unlink from this place" }),
-    ).toBeNull();
-  });
-});
-
-describe("a route file on the place page", () => {
-  const routeFile = { draw: vi.fn(), keepOnly: vi.fn() };
-  const renderOnMap: typeof renderPanel = (props) => {
-    api.getPlaceDetail.mockResolvedValue({
-      tripLogs: [],
-      media: [{ ...trackFile, displayUrl: "https://files.test/old.gpx" }],
-    });
-    return render(
-      <RouteFileContext.Provider value={routeFile}>
-        <PlaceDetailPanel {...panelProps} {...props} />
-      </RouteFileContext.Provider>,
-    );
-  };
-  const inSection = async (root: HTMLElement = document.body) =>
-    within(root).findByText("old.gpx");
-
-  // Mutations: leave the row a link when it can draw, or show Download to the
-  // owner alone.
-  it.each([true, false])(
-    "draws on a press and still downloads (owner: %s)",
-    async (isOwnedPlace) => {
-      const saved: string[] = [];
-      const click = vi
-        .spyOn(HTMLAnchorElement.prototype, "click")
-        .mockImplementation(function (this: HTMLAnchorElement) {
-          saved.push(this.href);
-        });
-      renderOnMap({ isOwnedPlace });
-      fireEvent.click(await inSection());
-      expect(routeFile.draw).toHaveBeenCalledWith(
-        "p1",
-        expect.objectContaining({ id: "m1" }),
-      );
-      expect(saved).toEqual([]);
-      fireEvent.click(screen.getByRole("button", { name: "Download" }));
-      expect(saved).toEqual(["https://files.test/old.gpx"]);
-      click.mockRestore();
-    },
-  );
-
-  // Mutation: pass `onShowFile` to the edit dialog's section too. A press there
-  // would draw under the form or, on a phone, close it.
-  it("is a link to the file in the edit dialog", async () => {
-    renderOnMap({ verbRequest: { id: "edit" } });
-    const dialog = await screen.findByRole("dialog", { name: "Edit place" });
-    const link = (await inSection(dialog)).closest("a");
-    expect(link?.href).toBe("https://files.test/old.gpx");
-  });
-
-  // Mutation: drop the `loadingTrips` guard, and opening the page clears the
-  // line before its files are known; drop the effect, and an unlinked file
-  // stays drawn.
-  it("keeps only the place's files on the map, once they are known", async () => {
-    renderOnMap();
-    await inSection();
-    // The row shows a step before the loading flag clears and the effect runs.
-    await waitFor(() => expect(routeFile.keepOnly).toHaveBeenCalled());
-    expect(routeFile.keepOnly.mock.calls[0]).toEqual(["p1", ["m1"]]);
-    api.getPlaceDetail.mockResolvedValue({ tripLogs: [], media: [] });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Unlink from this place" }),
-    );
-    await waitFor(() =>
-      expect(routeFile.keepOnly).toHaveBeenLastCalledWith("p1", []),
-    );
+    expect(toast.done).not.toHaveBeenCalled();
   });
 });
 

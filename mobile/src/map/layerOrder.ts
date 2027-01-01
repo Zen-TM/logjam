@@ -17,6 +17,30 @@ import { TERRAIN_BASEMAP_ANCHORS } from "@logjam/shared";
 /** Lowest place-pin layer, always mounted: everything but the pins goes below it. Guard: mobile/src/map/layerOrder.test.ts. */
 export const PIN_FLOOR = "shared-place-halo";
 
+/**
+ * `beforeId` for the shared-places layers of a `PlacePinsLayer` and for the
+ * focused pin's ring: all under the owned halo. A basemap switch re-adds sources
+ * in no set order, and unanchored shared pins would then land over the user's
+ * own, carrying `PIN_FLOOR` and all that sits below it with them. The ring sits
+ * just above `PIN_FLOOR`, so every point and line stays under it, its line over
+ * its casing. Guard: mobile/src/map/layerOrder.test.ts.
+ */
+export function sharedPinBeforeIds(idPrefix: string): Record<string, string> {
+  return chainBeforeIds(
+    [
+      "shared-place-halo",
+      "owned-focus-edge",
+      "owned-focus-line",
+      "shared-focus-edge",
+      "shared-focus-line",
+      "shared-place-circles",
+      "shared-place-badges",
+      "shared-place-labels",
+    ].map((id) => idPrefix + id),
+    `${idPrefix}place-halo`,
+  );
+}
+
 /** The map grid, drawn at the gauges' height: over the ground band, under every pin. Agrees with frontend/src/components/map/layerOrder.ts (GRID_LINES, GRID_LABELS); guard: layerOrder.test.ts. */
 export const GRID_LINES = "mga-grid-lines";
 export const GRID_LABELS = "mga-grid-labels";
@@ -40,19 +64,19 @@ export const BAND_MARKERS = {
   /** The bundled overview map, under every basemap: drawn only where nothing better is. */
   overview: "band-overview",
   /**
-   * The saved clips of the basemap the user picked, online: UNDER that
-   * basemap's own remote source. Where a remote tile loads it is current and
-   * covers the clip; where it is missing, slow or failed the clip shows
-   * through. Named, not left to mount order, so it holds however connectivity
-   * flaps. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
+   * The saved clips of the basemap the user picked, online, at the zooms past
+   * the detail they were saved at: UNDER that basemap's own remote source,
+   * which is sharper there, and seen where a remote tile is missing. Named,
+   * not left to mount order, so it holds however connectivity flaps. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
    */
   savedBelow: "band-saved-below",
   /** A raster basemap, or a vector stack's land fills. */
   land: "band-land",
   /**
-   * The pick's saved clips while its server is down and another basemap stands
-   * in for it: OVER that fallback, so the downloaded version of the pick wins
-   * over a different basemap. Under the hillshade.
+   * The pick's saved clips, online and offline: OVER its remote source, whose
+   * coarse tiles MapLibre stretches over sharp saved ones while the finer
+   * load, and over the basemap that stands in while its server is down. Under
+   * the hillshade.
    */
   savedAbove: "band-saved-above",
   /** The hillshade. */
@@ -77,11 +101,11 @@ export function terrainBandMarker(anchor: string): string {
 }
 
 /**
- * `beforeId` of each raster basemap layer that is a saved clip drawn with a
- * remote source (`placement`, from the resolver), by layer id (`layerId` maps a
- * source key to it): oldest to newest under `BAND_MARKERS.savedBelow`, or
- * under `BAND_MARKERS.savedAbove` over a fallback. Any other layer (the remote,
- * an offline clip) is absent: it takes the land band. Used by the map and both
+ * `beforeId` of each raster basemap layer that is a saved clip (`placement`,
+ * from the resolver), by layer id (`layerId` maps a source key to it), offline
+ * as online: oldest to newest under `BAND_MARKERS.savedAbove`, or under
+ * `BAND_MARKERS.savedBelow` past its own detail. Any other layer (the remote)
+ * is absent: it takes the land band. Used by the map and both
  * pickers. Guard: layerOrder.test.ts ("saved clips and the remote basemap").
  */
 export function savedClipBeforeIds(

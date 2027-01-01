@@ -1194,6 +1194,20 @@ export function tripPlanFormsToAnswerLine(count: number): string {
 
 const DAY_MS = 86_400_000;
 
+/** Days from today to a plan's first day, below zero once it has begun; null
+ *  with no dates. */
+export function daysUntilTripPlan(
+  plan: { startDate: DateOnly | null; endDate: DateOnly | null },
+  today: DateOnly,
+): number | null {
+  const first = firstDay(plan);
+  if (first == null) return null;
+  return (
+    (Date.parse(`${first}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) /
+    DAY_MS
+  );
+}
+
 /** The nudge turns urgent when forms are waiting and the trip starts within
  *  TRIP_PLAN_FORMS_URGENT_DAYS: one rule for the plan page and the list card. */
 export function tripPlanFormsUrgent(
@@ -1201,14 +1215,8 @@ export function tripPlanFormsUrgent(
   plan: { startDate: DateOnly | null; endDate: DateOnly | null },
   today: DateOnly,
 ): boolean {
-  const first = firstDay(plan);
-  return (
-    count > 0 &&
-    first != null &&
-    (Date.parse(`${first}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) /
-      DAY_MS <=
-      TRIP_PLAN_FORMS_URGENT_DAYS
-  );
+  const days = daysUntilTripPlan(plan, today);
+  return count > 0 && days != null && days <= TRIP_PLAN_FORMS_URGENT_DAYS;
 }
 
 /**
@@ -1518,16 +1526,14 @@ export function tripPlanInPlanIds(
 
 /**
  * What of the caller's own Add a place or way offers: their places, routes and
- * files. A place brings its linked route always,
- * and its files with its photos (api/src/lib/planItems.ts `addPlace`), so a
- * route or file of a place that is ticked is not offered again while it
- * would come with it, and is offered while it would not. Guard: plans.test.ts
- * ("what Add a place or way offers").
+ * files. A place brings its routes always (api/src/lib/planItems.ts
+ * `addPlace`), so a route of a place that is ticked is not offered again.
+ * Guard: plans.test.ts ("what Add a place or way offers").
  */
 export function tripPlanAddable<
   P extends { id: string },
   R extends { ownerId: string; placeId: string | null },
-  F extends { linkedPlaceId: string | null },
+  F,
 >(
   own: { places: P[]; routes: R[]; files: F[] },
   state: { me: string | null; tickedPlaceIds: string[] },
@@ -1539,7 +1545,7 @@ export function tripPlanAddable<
     routes: own.routes.filter(
       (route) => route.ownerId === state.me && !ticked(route.placeId),
     ),
-    files: own.files.filter((file) => !ticked(file.linkedPlaceId)),
+    files: own.files,
   };
 }
 

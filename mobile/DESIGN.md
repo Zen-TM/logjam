@@ -87,6 +87,9 @@ handler or a camera write, read
 - **A tap drops a cursor and opens what the map knows about the spot; a hold
   offers what can go there.** The hold sheet and the Settings → Map
   long-press preference are one vocabulary.
+- **A point picked beside your own location lands on it**, by any tap or hold,
+  within the arrow's own 22 dp reach (`snapToFix`). Dragging a point does not
+  snap. Guard: `src/map/snapWiring.test.ts`.
 - **Only a one-finger drag stops following you.**
 - **A figure from your position reads `fixQuality`** (`gpsSignal.ts`): the
   arrow, the navigation readout, speed, anything new. Stale, it greys and says
@@ -172,8 +175,8 @@ handler or a camera write, read
 - **One picker for "which place?"** (`usePlacePicker`) **and one for
   people** (`useSharePanel`). Extend them.
 - **Share and Send a copy are dimmed offline, never withheld.**
-- **Filling a place's route slot goes through `fillRouteSlot.ts`**, which
-  confirms what displacing the incumbent costs.
+- **A place holds routes, never files**: a recording, import or file added to
+  one becomes routes through `places/placeRoutes.ts`, which holds the route cap.
 - **Multi-select starts with press-and-hold**; tap toggles, the last
   deselect ends it. The bar's last slot is the screen's one irreversible
   verb. A row the verb cannot act on is not selectable and says why on long
@@ -225,11 +228,12 @@ Reads come from the on-device mirror and writes queue in the outbox.
 - **Offline is one muted `StatusPill` in the hero**; a second counts what is
   waiting to sync (`SyncStatusPills`). The map has no hero and never says
   "Offline": Logjam GPS is built to be used so. Its stack says only that the
-  view has no saved map; the waiting count
-  is not on the map (a Saved row's up arrow says it). Never a banner on a hero screen.
+  view has no saved map, or that Logjam has no map data there
+  (`shared/DESIGN.md` §15); the waiting count is not on the map (a Saved row's up arrow says it). Never a banner on a hero screen.
   A Saved row is marked only when its create has not reached the account.
 - **A network-only action is disabled with "Needs a connection" as its
-  subtitle.** A map tool has no subtitle: it dims and a press says so. These need a connection: downloading offline maps and sharpened areas and a
+  subtitle.** A map tool has no subtitle: it dims and a press says so. These need a connection: a
+  guest's RopeWiki import; downloading offline maps and sharpened areas and a
   plan's files for the trip; sharing and reading who a place
   is shared with; adopting or discarding a value from a copy;
   full-resolution media not yet on the phone; notification preferences;
@@ -246,6 +250,8 @@ Reads come from the on-device mirror and writes queue in the outbox.
 - **Unasked work runs only at app start, on return to the foreground and on
   regained signal**, never on a timer, and goes through
   `offline/networkPolicy.ts`. Sync now always runs.
+- **A plan's files come unasked on Wi-Fi within 2 weeks of its trip**
+  (`plans/plansCache.ts`); its map area is only ever offered.
 - **Route files follow each sync** (`sync/mediaCache.ts`), in the foreground,
   under the sync row's mobile-data setting. Photos and videos at full size
   wait to be opened.

@@ -397,7 +397,7 @@ jobs:
         env:
           E2E_PREVIEW: "1"
           VITE_AUTH_MODE: fake
-        run: npx playwright test e2e/smoke.spec.ts e2e/a11y.spec.ts e2e/export-area.spec.ts e2e/geopdf-dialog.spec.ts e2e/confirms.spec.ts e2e/map-add-place.spec.ts e2e/phone-pages.spec.ts e2e/back.spec.ts e2e/map-flow-nav.spec.ts e2e/leaveGuard.spec.ts e2e/phone-map-taps.spec.ts e2e/weather.spec.ts e2e/sim-regions-stub.spec.ts e2e/not-available-here.spec.ts e2e/us-english.spec.ts e2e/sharpen-region.spec.ts e2e/makeamap-region.spec.ts e2e/steady-tabs.spec.ts --workers=2 --reporter=list,github,html
+        run: npx playwright test e2e/smoke.spec.ts e2e/a11y.spec.ts e2e/export-area.spec.ts e2e/geopdf-dialog.spec.ts e2e/confirms.spec.ts e2e/map-add-place.spec.ts e2e/phone-pages.spec.ts e2e/back.spec.ts e2e/map-flow-nav.spec.ts e2e/leaveGuard.spec.ts e2e/phone-map-taps.spec.ts e2e/weather.spec.ts e2e/sim-regions-stub.spec.ts e2e/not-available-here.spec.ts e2e/us-english.spec.ts e2e/sharpen-region.spec.ts e2e/makeamap-region.spec.ts e2e/steady-tabs.spec.ts e2e/lidar-blocks.spec.ts e2e/overlay-switches.spec.ts --workers=2 --reporter=list,github,html
       # These write to the seeded account and take it back, which leaves sync
       # tombstones (api/src/__tests__/_seedBaseline.ts says what that costs a
       # later integration run): after the integration suite, never before it.
@@ -407,7 +407,7 @@ jobs:
         env:
           E2E_PREVIEW: "1"
           VITE_AUTH_MODE: fake
-        run: npx playwright test e2e/csv-import.spec.ts e2e/ways-import.spec.ts e2e/discard.spec.ts e2e/place-verbs.spec.ts e2e/place-route.spec.ts --workers=1 --reporter=list,github,html
+        run: npx playwright test e2e/csv-import.spec.ts e2e/ways-import.spec.ts e2e/discard.spec.ts e2e/place-verbs.spec.ts e2e/place-route.spec.ts e2e/place-points.spec.ts --workers=1 --reporter=list,github,html
       - name: Upload Playwright artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
@@ -950,7 +950,8 @@ jobs:
       # The unit tests that skip in the `topo` job for want of GDAL (their
       # skip reason says so), run for real in the image GDAL comes from. The
       # image holds no tests: they are mounted, with the two shared/src files
-      # two of them read at their repo-relative path. A skip fails the step
+      # two of them read at their repo-relative path, and the one builder the
+      # image does not carry. A skip fails the step
       # (infra/scripts/check-required-checks.py names every such test file and
       # requires it here).
       # Mutation that turns it red: break reproject_raster_to_web_mercator's
@@ -961,10 +962,13 @@ jobs:
           docker run --rm \
             -v "$PWD/topo/tests:/app/tests:ro" \
             -v "$PWD/shared/src:/shared/src:ro" \
+            -v "$PWD/topo/build_lidar_blocks.py:/app/build_lidar_blocks.py:ro" \
             -w /app --entrypoint python3 "$IMAGE" -m unittest \
-            tests/test_area_export.py tests/test_coverage.py \
+            tests/test_area_export.py tests/test_build_lidar_blocks.py \
+            tests/test_coverage.py \
             tests/test_footprint_coverage.py tests/test_reprojection.py \
-            tests/test_sharpen_units.py tests/test_tile_compose.py 2>&1 | tee "$RUNNER_TEMP/gdal-tests.log"
+            tests/test_sharpen_units.py tests/test_tile_compose.py \
+            tests/test_world_contours.py 2>&1 | tee "$RUNNER_TEMP/gdal-tests.log"
           if grep -q 'skipped=' "$RUNNER_TEMP/gdal-tests.log"; then
             echo "::error::a test that needs GDAL skipped inside the worker image: it has nothing to skip for here"
             exit 1

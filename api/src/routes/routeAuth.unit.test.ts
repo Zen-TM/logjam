@@ -64,6 +64,8 @@ const OPEN_ROUTES: Record<string, string> = {
     "the same stale-build answer, as a bare version",
   "GET /ota/manifest":
     "a phone checks for an update before it signs in; a signed update description with no user data, relayed unsigned by us",
+  "GET /ropewiki/canyons":
+    "a guest on Logjam GPS has no account; RopeWiki's public canyon list, the same for everyone, with its own limiter",
   "GET /users/username-available":
     "the sign-up form asks before an account exists; a yes or no, with its own limiter",
 };

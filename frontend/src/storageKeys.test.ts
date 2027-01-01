@@ -33,6 +33,8 @@ const CLEARED_BY_OWN_MODULE = [
 const KEPT: Record<string, string> = {
   "logjam.language":
     "the language this browser runs in, read before anyone signs in: a device preference",
+  "logjam.theme":
+    "the colour theme picked in this browser: a device preference",
   "logjam.signInArea":
     "which sign-in picture was shown last; read while nobody is signed in",
   "logjam.activeLayerId":
@@ -45,6 +47,9 @@ const KEPT: Record<string, string> = {
     "which weather layer is drawn (rain, wind): a device preference, names no place",
   "logjam.showPlaces": "overlay toggle: a device preference",
   "logjam.showWays": "overlay toggle: a device preference",
+  "logjam.hiddenWays": "overlay toggles: a device preference",
+  "logjam.showPlacePoints": "overlay toggle: a device preference",
+  "logjam.showSharedPlaces": "overlay toggle: a device preference",
   "logjam.showGauges": "overlay toggle: a device preference",
   "logjam.showMgaGrid": "overlay toggle: a device preference",
   "logjam.snapMode": "route drawing mode: a device preference",

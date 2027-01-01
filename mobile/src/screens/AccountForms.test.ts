@@ -7,7 +7,9 @@ import { SIGN_IN_COPY } from "@logjam/shared";
 import { describe, expect, it } from "vitest";
 
 const source = readFileSync(join(__dirname, "AccountForms.tsx"), "utf8");
-const fields = [...source.matchAll(/<TextField\b[\s\S]*?\/>/g)].map(([m]) => m);
+const fields = [
+  ...source.matchAll(/<(?:Text|Password)Field\b[\s\S]*?\/>/g),
+].map(([m]) => m);
 const label = (field: string) => {
   const m = /label=(?:"([^"]+)"|\{t`([^`]+)`\})/.exec(field);
   return m?.[1] ?? m?.[2] ?? "";
@@ -18,14 +20,18 @@ describe("AccountForms", () => {
     expect(fields.length).toBeGreaterThanOrEqual(7);
   });
 
-  // Mutation: delete `secureTextEntry` from a password TextField.
+  // Mutation: draw a password as a TextField, or start `shown` true in PasswordField.
   it("hides every password as it is typed", () => {
     const passwords = fields.filter(
       (f) =>
         /password/i.test(label(f)) || /autoComplete="[a-z-]*password"/.test(f),
     );
     expect(passwords.length).toBeGreaterThanOrEqual(3);
-    for (const f of passwords) expect(f).toContain("secureTextEntry");
+    for (const f of passwords) expect(f).toMatch(/^<PasswordField/);
+    const kit = readFileSync(join(__dirname, "../ui/TextField.tsx"), "utf8");
+    const field = kit.slice(kit.indexOf("export function PasswordField"));
+    expect(field).toContain("const [shown, setShown] = useState(false);");
+    expect(field).toMatch(/\{\.\.\.props\}\s+secureTextEntry=\{!shown\}/);
   });
 
   // Mutation: set the sign-in field's autoComplete to "new-password".
@@ -41,14 +47,21 @@ describe("AccountForms", () => {
       expect(f).toContain('autoComplete="new-password"');
   });
 
-  // Mutation: drop `codeNeeded`: the code would be accepted, then an empty
-  // password sent. Or move the clear out of `finally`: a throw would keep it.
-  it("clears a sent password, unless an unconfirmed account's code is due", () => {
-    const signInWith = /const signInWith =[\s\S]*?\n {2}};/.exec(source)![0];
-    expect(signInWith).toMatch(/codeNeeded = true;\s+setSignedUpUsername/);
-    expect(signInWith).toMatch(
-      /finally \{[\s\S]*if \(!codeNeeded\) clearPasswords\(\);/,
+  // The rule itself is tested in `shared/src/signInForm.test.ts`. Mutations: write
+  // the comparison here again; or clear the password for any answer but "done",
+  // and a refused sign-in has to be typed again and an email code signs in blank.
+  it("clears the password by the shared rule, and once the sign-in is done", () => {
+    const goTo = /const goTo =[\s\S]*?\n {2}};/.exec(source)![0];
+    expect(goTo).toContain(
+      "if (!keepsTypedPassword(screen, next)) clearPasswords();",
     );
+    const signInWith = /const signInWith =[\s\S]*?\n {2}};/.exec(source)![0];
+    expect(signInWith).toMatch(
+      /if \(result\.type === "done"\) \{\s+clearPasswords\(\);\s+\}/,
+    );
+    // Those two, and nowhere else: a third call is a rule of this client's own.
+    expect(source.match(/clearPasswords\(\)/g)).toHaveLength(2);
+    expect(source.match(/set(Confirm)?Password\(/g)).toHaveLength(2);
   });
 
   // Mutation: console.error the password, or write it to a store.

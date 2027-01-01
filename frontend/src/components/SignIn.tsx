@@ -29,6 +29,7 @@ import useSignInArea from "./useSignInArea";
 import {
   FRIENDS,
   isValidPassword,
+  keepsTypedPassword,
   isValidUsername,
   PASSWORD_HINT,
   resendCodeWaiting,
@@ -36,6 +37,7 @@ import {
   SIGN_IN_COPY,
   TRIP_PLAN_JOIN,
   signUpFormProblem,
+  type SignInScreen,
   USERNAME_HINT,
   usernameTaken,
   verifyIntro,
@@ -45,7 +47,7 @@ import { usernameAvailable } from "../placeUtils";
 import { friendInvite, planInvite } from "../pendingInvite";
 import BrandMark from "./brand/BrandMark";
 import BrandWordmark from "./brand/BrandWordmark";
-import { Button, Checkbox, TextField, ErrorBanner } from "../ui";
+import { Button, Checkbox, ErrorBanner, PasswordField, TextField } from "../ui";
 
 function Brand() {
   return (
@@ -134,13 +136,6 @@ function RedirectCard({
   );
 }
 
-type Screen =
-  | "signIn"
-  | "signUp"
-  | "confirmSignUp"
-  | "forgotPassword"
-  | "confirmForgotPassword";
-
 function CognitoForms({
   error,
   onPasswordSignIn,
@@ -152,7 +147,7 @@ function CognitoForms({
     newAccountUsername?: string,
   ) => Promise<void>;
 }) {
-  const [screen, setScreen] = useState<Screen>(
+  const [screen, setScreen] = useState<SignInScreen>(
     // Someone opening a plan invite has usually never signed up.
     planInvite.pending() ? "signUp" : "signIn",
   );
@@ -200,11 +195,15 @@ function CognitoForms({
 
   const displayError = localError || error;
 
-  function goTo(next: Screen) {
+  function goTo(next: SignInScreen) {
     setLocalError(null);
     setCode("");
-    // A wrong password typed on Sign in is not carried into a new account's form.
-    if (next === "signUp" && screen === "signIn") setPassword("");
+    if (!keepsTypedPassword(screen, next)) {
+      setPassword("");
+      setConfirmPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+    }
     setScreen(next);
   }
 
@@ -366,10 +365,17 @@ function CognitoForms({
     setSubmitting(false);
   }
 
+  // Each form is keyed by its screen: without it React turns one screen's password
+  // input into the next one's Email, which confuses a password manager.
   if (screen === "confirmSignUp") {
     return (
       <Frame>
-        <form className={classes.form} noValidate onSubmit={handleConfirm}>
+        <form
+          key={screen}
+          className={classes.form}
+          noValidate
+          onSubmit={handleConfirm}
+        >
           <Brand />
           <p className={classes.subtitle}>{verifyIntro(email)}</p>
           <TextField
@@ -416,6 +422,7 @@ function CognitoForms({
     return (
       <Frame>
         <form
+          key={screen}
           className={classes.form}
           noValidate
           onSubmit={handleForgotPassword}
@@ -460,6 +467,7 @@ function CognitoForms({
     return (
       <Frame>
         <form
+          key={screen}
           className={classes.form}
           noValidate
           onSubmit={handleConfirmForgotPassword}
@@ -468,6 +476,14 @@ function CognitoForms({
           <p
             className={classes.subtitle}
           >{t`Check your email for a reset code, then choose a new password`}</p>
+          {/* Tells a password manager which saved login to update. */}
+          <input
+            type="text"
+            autoComplete="username"
+            value={email}
+            readOnly
+            hidden
+          />
           <TextField
             label={t`Reset code`}
             value={code}
@@ -477,18 +493,16 @@ function CognitoForms({
             autoComplete="one-time-code"
             inputMode="numeric"
           />
-          <TextField
+          <PasswordField
             label={t`New password`}
-            type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             required
             hint={PASSWORD_HINT}
             autoComplete="new-password"
           />
-          <TextField
+          <PasswordField
             label={t`Confirm new password`}
-            type="password"
             value={confirmNewPassword}
             onChange={(e) => setConfirmNewPassword(e.target.value)}
             required
@@ -518,7 +532,12 @@ function CognitoForms({
   if (screen === "signUp") {
     return (
       <Frame>
-        <form className={classes.form} noValidate onSubmit={handleSignUp}>
+        <form
+          key={screen}
+          className={classes.form}
+          noValidate
+          onSubmit={handleSignUp}
+        >
           <Brand />
           <Intro />
           <InviteNote />
@@ -558,18 +577,16 @@ function CognitoForms({
             hint={USERNAME_HINT}
             autoComplete="username"
           />
-          <TextField
+          <PasswordField
             label={t`Password`}
-            type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
             hint={PASSWORD_HINT}
             autoComplete="new-password"
           />
-          <TextField
+          <PasswordField
             label={t`Confirm password`}
-            type="password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             required
@@ -612,7 +629,12 @@ function CognitoForms({
   // Default: signIn
   return (
     <Frame>
-      <form className={classes.form} noValidate onSubmit={handleSignIn}>
+      <form
+        key={screen}
+        className={classes.form}
+        noValidate
+        onSubmit={handleSignIn}
+      >
         <Brand />
         <Intro />
         <InviteNote />
@@ -636,9 +658,8 @@ function CognitoForms({
           autoFocus
           autoComplete="email"
         />
-        <TextField
+        <PasswordField
           label={t`Password`}
-          type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required

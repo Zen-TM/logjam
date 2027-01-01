@@ -279,10 +279,14 @@ export const DATA_LITERALS: Readonly<
   "shared/src/apiErrors.ts": {
     "Logjam is not taking new accounts this month": LAMBDA,
   },
-  "shared/src/demSources.ts": {
+  "shared/src/terrarium.ts": {
     "Terrain data: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.":
       CREDIT,
     'Terrain data: <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).':
+      CREDIT,
+    "Contours derived from Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.":
+      CREDIT,
+    'Contours derived from <a href="https://registry.opendata.aws/terrain-tiles">Terrain Tiles</a> (Mapzen / Tilezen).':
       CREDIT,
   },
   "shared/src/geoPdfBaseLayers.ts": {
@@ -540,6 +544,10 @@ export const DATA_LITERALS: Readonly<
   "frontend/src/ui/Row.tsx": {
     "noopener noreferrer": "the rel of a link that opens a tab",
   },
+  "frontend/src/useIsMobile.ts": {
+    "(orientation: landscape) and (max-height: 500px) and (min-width: 500px) and (pointer: coarse)":
+      "a media query",
+  },
   "mobile/src/geopdf/geoPdfImportsDb.ts": {
     "west = ?, south = ?, east = ?, north = ?": SQL_TEXT,
   },
@@ -581,9 +589,10 @@ export const DATA_LITERALS: Readonly<
     label: "a column name in the table the update is built from",
   },
   "mobile/src/tracks/tracksDb.ts": {
-    "distanceM = ?, durationMs = ?, elevationGainM = ?, elevationLossM = ?, elevationSource = ?, elevationCheckedFor = NULL":
+    "distanceM = ?, durationMs = ?, elevationGainM = ?, elevationLossM = ?, elevationSource = ?, elevationMethod = ?, elevationCheckedFor = NULL":
       SQL_TEXT,
-    "elevationGainM = ?, elevationLossM = ?, elevationSource = ?": SQL_TEXT,
+    "elevationGainM = ?, elevationLossM = ?, elevationSource = ?, elevationMethod = ?":
+      SQL_TEXT,
   },
   "mobile/src/ui/AttributeFilter.tsx": {
     "Less than": "a stored operator of a number filter",
@@ -596,9 +605,6 @@ export const DATA_LITERALS: Readonly<
     "Invalid or expired token": DETAIL,
     "Invalid token type": DETAIL,
     "Token is missing required identity claims": DETAIL,
-  },
-  "api/src/routes/media.ts": {
-    "replaces must name your own uploaded track on this place": DETAIL,
   },
   "api/src/routes/ota.ts": {
     "private, max-age=0": HTTP_HEADER,

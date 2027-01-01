@@ -65,6 +65,7 @@ export const KIT_COMPONENTS = {
     "the checkbox a row shows during a multi-select; Logjam Web uses TileCheckbox",
   ),
   SelectionBar: both,
+  SelectionHint: web("the selection keys; Logjam GPS has no keyboard"),
   SelectionVerb: web(
     "a verb in the selection bar, in words; Logjam GPS's bar draws its own buttons",
   ),
@@ -107,6 +108,7 @@ export const KIT_COMPONENTS = {
 
   // — form controls —
   TextField: both,
+  PasswordField: both, // a TextField with a button that shows what was typed
   PositionField: both, // a place's one Position text, read as the search box reads it
   Field: gps(
     "a label, control, hint and error at the form rhythm; Logjam Web's TextField and Select share one inside TextField.tsx",

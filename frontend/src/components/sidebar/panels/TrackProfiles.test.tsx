@@ -22,10 +22,12 @@ import TrackProfiles from "./TrackProfiles";
 const dem = vi.hoisted(() => ({
   profile: null as (ElevationProfile & { attribution: string }) | null,
   asked: [] as unknown[],
+  recorded: undefined as boolean | undefined,
 }));
 vi.mock("../../../placeUtils", () => ({
-  useElevationProfile: (line: unknown) => {
+  useElevationProfile: (line: unknown, options?: { recorded?: boolean }) => {
     dem.asked.push(line);
+    dem.recorded = options?.recorded;
     return { profile: line ? dem.profile : null, loading: false, error: null };
   },
 }));
@@ -87,6 +89,7 @@ describe("TrackProfiles", () => {
     ).toBeTruthy();
     // The terrain is asked about the track as SEGMENTS, never one joined line.
     expect(dem.asked[dem.asked.length - 1]).toEqual([expect.any(Array)]);
+    expect(dem.recorded).toBe(true);
   });
 
   it("prefers the terrain when it answers the whole line", async () => {
@@ -113,6 +116,8 @@ describe("TrackProfiles", () => {
     show("untimed", gpx(false));
     await screen.findByText(TRACK_PROFILE_COPY.elevationTitle);
     expect(screen.queryByText(TRACK_PROFILE_COPY.speedTitle)).toBeNull();
+    // Nor is its climb summed as a recording's: it may be a planned route.
+    expect(dem.recorded).toBe(false);
   });
 
   it("lists the file's figures in Logjam GPS's order, the row's own kept", async () => {
@@ -179,7 +184,7 @@ describe("TrackProfiles", () => {
   // `not.toHaveBeenCalled` ones pass before the effect could have run. Unmounting
   // runs the pending effects first, so each `save` is read once the store has
   // had its turn.
-  // Mutation: drop the `isFinerClimbSource` check and the second case stores.
+  // Mutation: drop the `isBetterClimb` check and the second case stores.
   it("stores a climb read from a finer source than the stored one, and only then", async () => {
     dem.profile = {
       samples: [
@@ -200,6 +205,7 @@ describe("TrackProfiles", () => {
       [{ label: "Ascent", value: "↑ 70 m" }],
       {
         source: "terrarium",
+        method: undefined,
         save,
       },
     );
@@ -225,6 +231,7 @@ describe("TrackProfiles", () => {
     const same = vi.fn();
     const { view: sameView } = show("same", gpx(true), [], {
       source: "nsw-5m",
+      method: undefined,
       save: same,
     });
     await screen.findByText("Heights from NSW 5 m terrain data");
@@ -243,11 +250,45 @@ describe("TrackProfiles", () => {
     const holed = vi.fn();
     const { view: holedView } = show("holed", gpx(true), [], {
       source: undefined,
+      method: undefined,
       save: holed,
     });
     await screen.findByText("Terrain data incomplete — heights from GPS");
     holedView.unmount();
     expect(holed).not.toHaveBeenCalled();
+  });
+
+  // Mutation: leave `method` out of the comparison, and a climb stored before
+  // the arithmetic changed is never replaced.
+  it("stores a climb summed a newer way from the same source", async () => {
+    dem.profile = {
+      samples: [
+        { distanceM: 0, elevationM: 400 },
+        { distanceM: 600, elevationM: 480 },
+      ],
+      gainM: 60,
+      lossM: 0,
+      minM: 400,
+      maxM: 480,
+      demSourceIds: ["nsw-5m"],
+      climbMethod: 2,
+      attribution: "Terrain credit",
+    };
+    for (const [method, times] of [
+      [undefined, 1],
+      [2, 0],
+    ] as const) {
+      const save = vi.fn();
+      const { view } = show(`method-${method}`, gpx(true), [], {
+        source: "nsw-5m",
+        method,
+        save,
+      });
+      await screen.findByText("Heights from NSW 5 m terrain data");
+      view.unmount();
+      expect(save).toHaveBeenCalledTimes(times);
+      cleanup();
+    }
   });
 
   it("says so in our own words when the file cannot be read", async () => {

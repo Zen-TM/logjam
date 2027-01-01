@@ -64,7 +64,7 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "minimatch": "^11.0.10",
+    "minimatch": "^11.0.31",
     "lodash": "^4.18.1",
     "flatted": "^3.4.2",
     "picomatch": "^4.0.4",

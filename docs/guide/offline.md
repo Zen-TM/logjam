@@ -6,7 +6,7 @@ Many canyons have no signal at all. Save your maps and get your files onto the p
 
 1. [Save an offline map](#save-an-offline-map) of the whole area, including the walk in and out.
 2. Going with a [plan](#download-a-plan)? Download it.
-3. Open Logjam GPS with signal and let it sync. Route files on your places and trips keep downloading after that, and only while Logjam GPS is on screen, so give it a few minutes.
+3. Open Logjam GPS with signal and let it sync. Route files on your trips keep downloading after that, and only while Logjam GPS is on screen, so give it a few minutes.
 4. Turn on aeroplane mode, look over your ground on the map and check the routes you need are there.
 
 With no signal you can still read and edit your places and trips, record a track, draw and measure, use the compass and your position dot, and search what's yours. Sharing, friends, changing a plan, new forecasts and river readings, and saving maps all wait for signal. Searching place names works offline only if the phone has its own copy of them.
@@ -27,7 +27,12 @@ Every saved area also includes heights, so elevation profiles and climb figures 
 
 - **OSM Vector**, an OpenStreetMap map
 - the terrain layers, such as contours, slope and fire history
-- your sharpened areas inside the frame, if you're signed in. If Logjam GPS can't load the list, **Save without sharpened areas** leaves them out.
+- more detailed heights, slope and contours where public LiDAR has been published for the ground, with or without an account. They can make the download several times bigger, and the size shown includes them.
+- your sharpened areas inside the frame, if you're signed in
+
+Logjam GPS checks for the last two before it saves. If it can't, **Try again**, or save without what it names: **Save without sharpened areas** or **Save without them**.
+
+With no signal, a height, its slope and the profile of a line come from the finest heights on the phone. With signal, finer published heights you haven't saved are used if they arrive within a few seconds.
 
 You can't save an area that's entirely outside NSW, because there's no map there that can be kept offline. Take a [GeoPDF](exports.md#bring-a-geopdf-into-logjam-gps) instead.
 
@@ -35,15 +40,17 @@ One area can be up to about 40 km by 40 km (1,600 km²), with no side over 50 km
 
 ### Check and update what you saved
 
-In **Saved**, press the **Offline maps** filter. Each area's **⋮** button has **Update**, **Rename** and **Delete**. Saved maps are as they were on the day you saved them, so press **Update** if the ground may have changed. Do it too if a card says **Needs update** or **Update to save the NSW Base Map**.
+In **Saved**, press the **Offline maps** filter. Each area's **⋮** button has **Update**, **Rename** and **Delete**. Saved maps are as they were on the day you saved them, so press **Update** if the ground may have changed. It also fetches any more detailed heights published since. Do it too if a card says **Needs update** or **Update to save the NSW Base Map**.
 
 With no signal, ground you haven't saved is washed out, with a line around what you have. A rough overview map is all you'll get out there. If it says **No saved map here.** or asks you to switch maps, press the layers button (stacked squares) and pick a map you saved.
 
 ### Download a plan
 
-A plan you've opened with signal can be read without it, but its files need downloading. Open the plan, press **⋮**, then **Download for the trip**, and keep Logjam GPS open until it finishes. The plan then shows **Downloaded**.
+Plans you've joined are kept on your phone, ready to read without signal, unless the trip is over. Open Logjam GPS with signal after you join or a plan changes.
 
-Its maps are a separate step: press **⋮** again, then **Save an offline map of this area**. See [Plans](plans.md).
+A plan's photos, videos and documents download by themselves on Wi-Fi once the trip starts within 2 weeks. That happens only while Logjam GPS is open. To get them sooner or over mobile data, open the plan, press **⋮**, then **Download files and media**, and keep Logjam GPS open until it finishes. The plan shows **Downloaded** once everything is on the phone, so check for that before you leave.
+
+Its maps never download by themselves: press **⋮**, then **Save an offline map of this area**. See [Plans](plans.md).
 
 ## Record a track
 
@@ -55,7 +62,7 @@ If you see **Points aren't being saved**, finish the recording and free some spa
 
 Where Logjam loses your position for 3 minutes or more while you move at least 100 m, the line is dotted. That is a straight join across the gap, not the way you walked. Don't follow it back.
 
-Finished tracks are in **Saved**, under **Tracks**. A track's **⋮** button lets you view its stats, continue recording, turn it into a route, or **Link to a place** as that place's route.
+Finished tracks are in **Saved**, under **Tracks**. A track's **⋮** button lets you view its stats, continue recording, turn it into a route, or **Link to a place** to add it to that place as a route.
 
 With an account, a copy of each recording uploads once you're on Wi-Fi, or over mobile data if you allow [uploads](#mobile-data). So do the positions Logjam GPS left out, such as inaccurate ones. Only you can see those, and they are never part of the track file. With no account everything stays on the phone.
 
@@ -95,7 +102,7 @@ A flat phone is no use in a canyon, and the lit screen is the biggest drain.
 
 Press **Continue without an account** on the first screen, then **Continue anyway**. Everything you record stays on the phone and is never backed up. If you lose the phone, it's gone. Offline maps, recording, places, trips and GeoPDFs all work. Sharing, plans and sharpened areas from your account don't.
 
-To add an account later, open **More**, press **Sign in**, then **Sign in or create an account**. What's on the phone is added to that account, merging with anything already there, and that can't be undone.
+To add an account later, open **More**, press **Sign in**, then **Sign in or create an account**. What's on the phone is added to that account, merging with anything already there, and that can't be undone. A canyon you imported from RopeWiki on both is combined into one: where both have a detail, your account's is kept, and anything only on the phone is added. Notes from both are kept. If you share that canyon with friends, they see what was added.
 
 ## Syncing
 
@@ -110,6 +117,7 @@ Under **More**, **Settings**, **Offline and storage**, **Allow on mobile data** 
 | **Syncing trips and places**, including route files | On |
 | **Uploading photos and videos**, which also covers your track recordings and imported files | Off |
 | **Place names for search** (about 4 MB a month) | Off |
+| **Plan files and media**, for trips in the next 2 weeks and plans you've already downloaded (up to 500 MB a video) | Off |
 | **LiDAR map auto-downloads** (tens of megabytes each) | Off |
 
 To have sharpened areas download by themselves when they finish on Logjam Web, turn on **Sharpened areas** under **Fetch automatically** on the same screen.

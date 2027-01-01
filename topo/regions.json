@@ -154,8 +154,7 @@
      "credit": "Slope: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Slope: simulated data for New Zealand, not a real survey.",
      "minzoom": 8,
-     "maxzoom": 17,
-     "margin": true
+     "maxzoom": 17
     },
     "hillshade": {
      "id": "simnz-hillshade",
@@ -173,7 +172,8 @@
      "credit": "Contours: simulated data for New Zealand, not a real survey.",
      "creditHtml": "Contours: simulated data for New Zealand, not a real survey.",
      "minzoom": 11,
-     "maxzoom": 14
+     "maxzoom": 14,
+     "margin": true
     },
     "land": {
      "id": "simnz-land",
@@ -245,8 +245,7 @@
      "credit": "Slope: simulated data for Utah, not a real survey.",
      "creditHtml": "Slope: simulated data for Utah, not a real survey.",
      "minzoom": 8,
-     "maxzoom": 15,
-     "margin": true
+     "maxzoom": 15
     },
     "hillshade": {
      "id": "simutah-hillshade",
@@ -264,7 +263,8 @@
      "credit": "Contours: simulated data for Utah, not a real survey.",
      "creditHtml": "Contours: simulated data for Utah, not a real survey.",
      "minzoom": 11,
-     "maxzoom": 14
+     "maxzoom": 14,
+     "margin": true
     },
     "land": {
      "id": "simutah-land",
@@ -331,21 +331,33 @@
    "borders": [],
    "terrain": {
     "heights": {
-     "id": "simworld-heights",
-     "archivePath": "master/dem/simworld-heights.pmtiles",
+     "id": "terrarium",
+     "archivePath": null,
      "coverage": [-180, -85.06, 180, 85.06],
-     "credit": "Elevation: simulated data for the world, not a real survey.",
-     "creditHtml": "Elevation: simulated data for the world, not a real survey.",
+     "credit": "Elevation: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
+     "creditHtml": "Elevation: <a href=\"https://registry.opendata.aws/terrain-tiles\">Terrain Tiles</a> (Mapzen / Tilezen).",
+     "urlTemplate": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
      "sampleZoom": 13
     },
     "hillshade": {
-     "id": "simworld-hillshade",
-     "archivePath": "master/dem/simworld-heights.pmtiles",
+     "id": "terrarium-hillshade",
+     "archivePath": null,
      "coverage": [-180, -85.06, 180, 85.06],
-     "credit": "Hillshade: simulated data for the world, not a real survey.",
-     "creditHtml": "Hillshade: simulated data for the world, not a real survey.",
-     "minzoom": 8,
-     "maxzoom": 13
+     "credit": "Hillshade: Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
+     "creditHtml": "Hillshade: <a href=\"https://registry.opendata.aws/terrain-tiles\">Terrain Tiles</a> (Mapzen / Tilezen).",
+     "urlTemplate": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+     "minzoom": 0,
+     "maxzoom": 13,
+     "onlineMaxzoom": 14
+    },
+    "contours": {
+     "id": "simworld-contours",
+     "archivePath": "master/contours/simworld-10m.pmtiles",
+     "coverage": [-180, -60, 180, 72],
+     "credit": "Contours derived from Terrain Tiles (Mapzen / Tilezen), via AWS Open Data.",
+     "creditHtml": "Contours derived from <a href=\"https://registry.opendata.aws/terrain-tiles\">Terrain Tiles</a> (Mapzen / Tilezen).",
+     "minzoom": 12,
+     "maxzoom": 12
     }
    },
    "placeSearch": null,

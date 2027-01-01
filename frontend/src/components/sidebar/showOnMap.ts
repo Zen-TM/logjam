@@ -5,7 +5,7 @@ import type { MediaItem, TripPlanPageView } from "@logjam/shared";
  *  plan (whose bounds App holds, with the plan drawn), and the view its page
  *  was on, which Back returns to. */
 export type ShowOnMapTarget =
-  | { kind: "place"; latitude: number; longitude: number }
+  | { kind: "place"; id: string; latitude: number; longitude: number }
   | { kind: "bounds"; bounds: [number, number, number, number] }
   | { kind: "plan"; view: TripPlanPageView };
 
@@ -21,7 +21,7 @@ export const ShowOnMapContext = createContext<
 
 export const useShowOnMap = () => useContext(ShowOnMapContext);
 
-/** Draws a route file of the open trip or place on the map (`useRouteFileOnMap`). `null`
+/** Draws a route file of the open trip on the map (`useRouteFileOnMap`). `null`
  *  where no App provides it: the row is then a download link. */
 export const RouteFileContext = createContext<{
   draw: (pageId: string, file: MediaItem) => void;

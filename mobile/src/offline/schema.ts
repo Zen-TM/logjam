@@ -31,7 +31,8 @@ export const SCHEMA_SQL = `
           groupLabel   TEXT,
           firstSavedAt TEXT,
           archivePath  TEXT,
-          styleVersion TEXT
+          styleVersion TEXT,
+          block        TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_map_artifact_lookup
           ON map_artifact(kind, logicalKey);
@@ -89,6 +90,7 @@ export const SCHEMA_SQL = `
           elevationGainM REAL NOT NULL DEFAULT 0,
           elevationLossM REAL NOT NULL DEFAULT 0,
           elevationSource TEXT,
+          elevationMethod INTEGER,
           elevationCheckedFor TEXT,
           rejectedSentFor TEXT,
           pointCount     INTEGER NOT NULL DEFAULT 0,
@@ -203,6 +205,9 @@ export const ADDED_COLUMNS: {
   // The upstream style a saved NSW vector map's tiles belong to
   // (`NSW_STYLE.version`). NULL on every other artifact.
   { table: "map_artifact", column: "styleVersion", definition: "TEXT" },
+  // The public LiDAR block a saved clip was cut from, as JSON
+  // (`MapArtifact.block`). NULL on every other artifact.
+  { table: "map_artifact", column: "block", definition: "TEXT" },
   // Wall-clock recording time. Deriving elapsed time from the fix series alone
   // would omit time between the last accepted fix and the Finish tap. Pauses
   // are accumulated explicitly at pause/resume taps.
@@ -226,6 +231,9 @@ export const ADDED_COLUMNS: {
   // shared/src/demSources.ts). NULL is GPS heights: every row written before
   // this, a live recording, and a finish no DEM could answer the whole of.
   { table: "track", column: "elevationSource", definition: "TEXT" },
+  // How they were summed (`RECORDED_CLIMB_METHOD` in
+  // shared/src/recordedClimb.ts). NULL is from the heights as read.
+  { table: "track", column: "elevationMethod", definition: "INTEGER" },
   // The DEM source list the network was last asked for a finer climb under,
   // and had none: the upgrade pass asks again only when the list changes
   // (`tracks/trackClimb.ts`).
@@ -252,6 +260,6 @@ export const ADDED_COLUMNS: {
   { table: "track_point", column: "headingDeg", definition: "REAL" },
   { table: "track_point", column: "altitudeAccuracyM", definition: "REAL" },
   // The place a route being drawn is for, so a draft restored after a kill is
-  // still saved into that place's route slot.
+  // still saved onto that place.
   { table: "route_draft", column: "placeId", definition: "TEXT" },
 ];

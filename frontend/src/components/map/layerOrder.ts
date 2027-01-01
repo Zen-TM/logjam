@@ -16,7 +16,13 @@ import {
  * Lowest track, route or pin layer: the first `Map.tsx` adds on load, and
  * every other one goes on above it. Guard: `layerOrder.test.ts`.
  */
-export const TOPO_CEILING = "place-tracks-hit";
+export const TOPO_CEILING = "standalone-tracks-hit";
+
+/**
+ * The wash over ground Logjam has no map data for: over every basemap, under the
+ * topo band and all a user draws. Guard: `layerOrder.test.ts`.
+ */
+export const NO_MAP_DATA_LAYER = "no-map-data";
 
 /**
  * The gauge drops go over the topo band and under every pin, so a pin on a
@@ -52,12 +58,24 @@ export const PLACE_HIT_RADIUS = TOUCH_TARGET_MIN / 2;
 /** Every layer a press on a place lands on. */
 export const PLACE_PRESS_LAYERS = [...PLACE_MARK_LAYERS, ...PLACE_HIT_LAYERS];
 
+/** The places' points (`placePointLayers.ts`). */
+export const PLACE_POINT_DOT_LAYER = "place-points";
+export const PLACE_POINT_HALO_LAYER = "place-points-halo";
+export const PLACE_POINT_HIT_LAYER = "place-points-hit";
+export const PLACE_POINT_LABEL_LAYER = "place-points-labels";
+
+/** The focused place's ring, edge under line, on each pin source. */
+export const FOCUS_RING_LAYERS = {
+  own: ["place-focus-edge", "place-focus-line"],
+  shared: ["shared-place-focus-edge", "shared-place-focus-line"],
+} as const;
+
 /** Everything else on the map with a press of its own. A gauge drop under one
  *  of these is not the thing pressed. */
 export const PRESSABLE_LAYERS = [
   ...PLACE_PRESS_LAYERS,
+  PLACE_POINT_HIT_LAYER,
   "routes-hit",
-  "place-tracks-hit",
   "standalone-tracks-hit",
 ];
 

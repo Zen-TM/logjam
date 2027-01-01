@@ -49,7 +49,6 @@ import {
   SHARPENED_SOURCE_PREFIX,
   TOPO_LAYERS,
   formatDistanceM,
-  ADD_WAY,
   recordedFileLabel,
   recordedLabel,
   mediaDisplayName,
@@ -75,6 +74,7 @@ import {
   localDay,
   plural,
   t,
+  routesAdded,
 } from "@logjam/shared";
 
 import { apiFetch } from "../api/apiFetch";
@@ -229,6 +229,7 @@ import { useStandaloneTrackMedia } from "../tracks/useRemoteTracks";
 import { RecordingFileStats } from "../tracks/RecordingFileStats";
 import { ExportUnsupportedError, savedMessage } from "../fileExport";
 import { usePlacePicker } from "../places/usePlacePicker";
+import { addRoutesToPlace } from "../places/placeRoutes";
 import { BulkShareButton, BulkShareSheet } from "../sharing/BulkShareSheet";
 import { useTracks } from "../tracks/useTracks";
 import type { TripTrackSource } from "../tracks/tripTrackSource";
@@ -256,6 +257,8 @@ function regionMemberName(artifact: MapArtifact): string {
   // A sharpened area's clip, labelled when saved (offline/sharpenedClips.ts).
   if (artifact.logicalKey.startsWith(SHARPENED_SOURCE_PREFIX))
     return artifact.label ?? t`Sharpened area`;
+  if (artifact.kind === "surveys-region")
+    return artifact.label ?? t`LiDAR survey outlines`;
   if (artifact.kind === "contours-region") return t`Contours`;
   if (artifact.kind === "slope-region") return t`Slope`;
   if (artifact.kind === "land-region") return MAP_TERRAIN.copy.land;
@@ -510,9 +513,9 @@ type SavedItem = {
   sendCopy?: NonNullable<AssetActions["sendCopy"]>;
   /** A track that can go into a new trip — see `AssetActions.logTrip`. */
   logTrip?: AssetActions["logTrip"];
-  /** See `AssetActions.attachToPlace`. Only a recording made on another device
+  /** See `AssetActions.placeRoutes`. Only a recording made on another device
    *  shows it here: the other kinds that have it open their own sheets. */
-  attachToPlace?: AssetActions["attachToPlace"];
+  placeRoutes?: AssetActions["placeRoutes"];
   /** What the row's search matches against — lowercased, and wider than the
    *  visible title. */
   search?: { haystack: string };
@@ -1395,7 +1398,7 @@ export function SavedScreen({
         ...(imported.sentBy
           ? { pill: { label: t`Copy`, tone: "muted" as const } }
           : {}),
-        ...vectorImportActions(imported, places),
+        ...vectorImportActions(imported),
       });
     }
 
@@ -1416,7 +1419,7 @@ export function SavedScreen({
         // The recording's account copy is the GPX it was backed up as; null
         // until that upload is registered.
         syncEntityId: track.mediaId,
-        ...trackActions(track, loggedTrackIds, places, remoteTracks),
+        ...trackActions(track, loggedTrackIds),
       });
     }
 
@@ -1449,7 +1452,7 @@ export function SavedScreen({
             .filter(Boolean)
             .join(" · ") || t`Recorded on another device`,
         sizeBytes: file.fileSizeBytes ?? 0,
-        ...remoteTrackActions(file, loggedTrackIds, places),
+        ...remoteTrackActions(file, loggedTrackIds),
       });
     }
 
@@ -1868,15 +1871,13 @@ export function SavedScreen({
   // The place picker for a recording made on another device, as a sub-mode of
   // the inline sheet: the same panel the track sheet renders for one made here.
   const placePicker = usePlacePicker({
-    source: "track",
+    source: "file",
     active: menuMode === "link",
-    currentPlaceId:
-      menuRecording?.linkedType === "place" ? menuRecording.linkedId : null,
-    attach: async (placeId, _placeName, replaces) => {
-      if (!menuItem?.attachToPlace)
+    attach: async (placeId) => {
+      if (!menuItem?.placeRoutes)
         throw new Error("This recording has no line to link.");
-      await menuItem.attachToPlace(placeId, replaces);
-      info(ADD_WAY.copy.linkedDone);
+      const drafts = await menuItem.placeRoutes();
+      info(routesAdded(await addRoutesToPlace(placeId, drafts)));
     },
     onDone: closeItemSheet,
     onError: fail,
@@ -2631,10 +2632,10 @@ export function SavedScreen({
                   />
                 </>
               ) : null}
-              {menuItem.attachToPlace ? (
+              {menuItem.placeRoutes ? (
                 <Row
                   title={t`Link to a place`}
-                  subtitle={t`As that place's route`}
+                  subtitle={t`As a route on that place`}
                   icon="link"
                   hue={assetHue.route}
                   onPress={() => setMenuMode("link")}

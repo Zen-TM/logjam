@@ -7,13 +7,13 @@ import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import {
   isUuidV4,
-  canonicalLinkPair,
   SYSTEM_PLACE_TYPE_IDS,
   pickNextTrackColor,
   planOutboxEnqueue,
   setFieldValues,
   SYSTEM_FIELD_DEFS,
   validatePlacePayload,
+  type PlacePoint,
   type CustomFieldEntity,
   type OutboxEntry,
   type TripLogCustomFieldDef,
@@ -66,9 +66,7 @@ export function rowToEntry(row: OutboxRow): OutboxEntry {
 
 /**
  * Things the user made or changed that the server has not accepted yet: a place
- * created and renamed offline is one thing, not two ops. A place link is a
- * thing of its own (linking two existing places queues only that link). Drives
- * the "N waiting to sync" indicator; `countPendingOpRows` is the work behind it.
+ * created and renamed offline is one thing, not two ops. Drives the "N waiting to sync" indicator; `countPendingOpRows` is the work behind it.
  */
 export async function countPendingOps(): Promise<number> {
   const db = await getSyncDb();
@@ -147,81 +145,6 @@ function mintUuid(): string {
   const id = Crypto.randomUUID();
   if (!isUuidV4(id)) throw new Error("UUID mint produced a non-v4 id");
   return id;
-}
-
-// ── place link mutation surface ──────────────────────────────────────────────
-//
-// A link has no fields, so its vocabulary is `create` and `delete` and nothing
-// else — there is no update op and nothing for the conflict machinery to
-// merge. Two phones linking the same pair from opposite ends both send a
-// create; the server canonicalises the pair, the unique index collides, and the
-// second one comes back alreadyApplied with the row that won.
-//
-// The pair is canonicalised HERE as well, so the optimistic mirror row matches
-// the row the server will return rather than flipping its ends on the next
-// pull.
-
-export async function createPlaceLinkLocal(
-  firstPlaceId: string,
-  secondPlaceId: string,
-): Promise<string> {
-  if (firstPlaceId === secondPlaceId) {
-    throw new Error("A place cannot be linked to itself");
-  }
-  const { aPlaceId, bPlaceId } = canonicalLinkPair(firstPlaceId, secondPlaceId);
-  const id = mintUuid();
-  const now = new Date().toISOString();
-  const fields: Record<string, unknown> = { aPlaceId, bPlaceId };
-
-  const db = await getSyncDb();
-  // Already linked (from either end) is not an error: the goal state is
-  // reached, and enqueueing a second create would only earn an alreadyApplied.
-  const existing = await db.getFirstAsync<{ id: string }>(
-    "SELECT id FROM place_links WHERE a_place_id = ? AND b_place_id = ?",
-    aPlaceId,
-    bPlaceId,
-  );
-  if (existing) return existing.id;
-
-  await withSyncTransaction(db, async () => {
-    await db.runAsync(
-      `INSERT INTO place_links
-         (id, owner_id, a_place_id, b_place_id, created_at, updated_at,
-          extra_json, dirty_fields_json)
-       VALUES (?, NULL, ?, ?, ?, ?, NULL, ?)`,
-      id,
-      aPlaceId,
-      bPlaceId,
-      now,
-      now,
-      JSON.stringify(Object.keys(fields)),
-    );
-    await appendOp(db, {
-      opId: mintUuid(),
-      entity: "placeLink",
-      op: "create",
-      id,
-      fields,
-    });
-  });
-  notifyMirrorChanged();
-  scheduleMutationSync();
-  return id;
-}
-
-export async function deletePlaceLinkLocal(id: string): Promise<void> {
-  const db = await getSyncDb();
-  await withSyncTransaction(db, async () => {
-    await db.runAsync("DELETE FROM place_links WHERE id = ?", id);
-    await appendOp(db, {
-      opId: mintUuid(),
-      entity: "placeLink",
-      op: "delete",
-      id,
-    });
-  });
-  notifyMirrorChanged();
-  scheduleMutationSync();
 }
 
 // A string list: the mirror stores it as JSON text while the OUTBOX carries the
@@ -645,6 +568,12 @@ const PLACE_UPDATE_COLUMNS: Record<string, ColumnSpec> = {
   // Elevation is stored directly on places. `symbol` did not come: the icon
   // is the place TYPE's.
   elevation: "elevation",
+  // The whole list, as the server replaces it (ADR 0059).
+  points: {
+    column: "points_json",
+    encode: (value) => JSON.stringify(value ?? []),
+    decode: (raw) => JSON.parse((raw as string | null) ?? "[]"),
+  },
   altNames: {
     column: "alt_names_json",
     encode: (value) => JSON.stringify(value ?? []),
@@ -683,6 +612,14 @@ export async function updatePlaceLocal(
   await enqueueUpdate("place", "places", id, fields, PLACE_UPDATE_COLUMNS);
 }
 
+/** `updatePlaceLocal` inside the caller's transaction, which owns the notify. */
+export const updatePlaceWithin = (
+  db: Db,
+  id: string,
+  fields: Record<string, unknown>,
+): Promise<void> =>
+  applyUpdate(db, "place", "places", id, fields, PLACE_UPDATE_COLUMNS);
+
 /** The fields a place can be created with offline. Coordinates are required:
  * a place without a position isn't a place, and the server rejects it. */
 export type PlaceDraftFields = {
@@ -700,6 +637,7 @@ export type PlaceDraftFields = {
   gaugeId?: string | null;
   /** Metres. Optional on every place; a dropped marker usually has one. */
   elevation?: number | null;
+  points?: PlacePoint[];
   /** Type-specific values, keyed by definition key — the seven grades
    *  included. Nulls are dropped rather than stored. */
   fieldValues?: Record<string, unknown>;
@@ -730,6 +668,7 @@ export async function createPlaceLocal(
     ...(draft.notes != null && { notes: draft.notes }),
     ...(draft.gaugeId != null && { gaugeId: draft.gaugeId }),
     ...(draft.elevation != null && { elevation: draft.elevation }),
+    ...(draft.points?.length && { points: draft.points }),
     ...(Object.keys(fieldValues).length > 0 && { fieldValues }),
   };
 
@@ -747,10 +686,10 @@ export async function createPlaceLocal(
     await db.runAsync(
       `INSERT INTO places
          (id, sync_role, name, latitude, longitude, alt_names_json,
-          place_type_id, notes, gauge_id, elevation, field_values_json,
+          place_type_id, notes, gauge_id, elevation, points_json, field_values_json,
           field_defs_snapshot_json, foreign_fields_json, forked_from_id,
           created_at, updated_at, extra_json, dirty_fields_json)
-       VALUES (?, 'owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, NULL, ?)`,
+       VALUES (?, 'owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, NULL, ?)`,
       id,
       draft.name,
       draft.latitude,
@@ -760,6 +699,7 @@ export async function createPlaceLocal(
       draft.notes ?? null,
       draft.gaugeId ?? null,
       draft.elevation ?? null,
+      JSON.stringify(draft.points ?? []),
       JSON.stringify(fieldValues),
       now,
       now,
@@ -1126,74 +1066,86 @@ async function enqueueUpdate(
   columnByField: Record<string, ColumnSpec>,
 ): Promise<void> {
   const db = await getSyncDb();
-  await withSyncTransaction(db, async () => {
-    const current = await db.getFirstAsync<Record<string, unknown>>(
-      `SELECT * FROM ${table} WHERE id = ?`,
-      id,
-    );
-    if (!current) throw new Error(`${entity} row missing for local update`);
-
-    const dirtyNow = new Set(
-      JSON.parse((current.dirty_fields_json as string) ?? "[]") as string[],
-    );
-    const specFor = (field: string): ColumnSpec => {
-      const spec = columnByField[field];
-      if (!spec) throw new Error(`Unknown ${entity} field: ${field}`);
-      return spec;
-    };
-
-    // The base is the value the server will hold when this op arrives. For a
-    // field already dirty that is the earlier queued edit's value, which the
-    // column holds now: without it the server's receipt for that edit reads
-    // as another device's write and is shelved
-    // (updateConflictBase.test.ts). A merge into a queued op keeps that op's
-    // earlier base (appendOp).
-    const baseSnapshot: Record<string, unknown> = {};
-    for (const field of Object.keys(fields)) {
-      const spec = specFor(field);
-      baseSnapshot[field] =
-        typeof spec === "string"
-          ? (current[spec] ?? null)
-          : spec.decode(current[spec.column]);
-      dirtyNow.add(field);
-    }
-
-    // Materialize the effective values.
-    const assignments: string[] = [];
-    const values: unknown[] = [];
-    for (const [field, value] of Object.entries(fields)) {
-      const spec = specFor(field);
-      assignments.push(`${typeof spec === "string" ? spec : spec.column} = ?`);
-      values.push(
-        typeof spec === "string" ? (value ?? null) : spec.encode(value),
-      );
-    }
-    assignments.push("dirty_fields_json = ?");
-    values.push(JSON.stringify([...dirtyNow]));
-    await db.runAsync(
-      `UPDATE ${table} SET ${assignments.join(", ")} WHERE id = ?`,
-      ...(values as (string | number | null)[]),
-      id,
-    );
-
-    await appendOp(
-      db,
-      {
-        opId: mintUuid(),
-        entity,
-        op: "update",
-        id,
-        // Conflict DETECTION base (DESIGN.md): the server updatedAt this edit saw.
-        ...(typeof current.updated_at === "string" && {
-          baseUpdatedAt: current.updated_at,
-        }),
-        fields,
-      },
-      baseSnapshot,
-    );
-  });
+  await withSyncTransaction(db, () =>
+    applyUpdate(db, entity, table, id, fields, columnByField),
+  );
   notifyMirrorChanged();
   scheduleMutationSync();
+}
+
+/** `enqueueUpdate` inside the caller's transaction. */
+async function applyUpdate(
+  db: Db,
+  entity: SyncPushEntity,
+  table: string,
+  id: string,
+  fields: Record<string, unknown>,
+  columnByField: Record<string, ColumnSpec>,
+): Promise<void> {
+  const current = await db.getFirstAsync<Record<string, unknown>>(
+    `SELECT * FROM ${table} WHERE id = ?`,
+    id,
+  );
+  if (!current) throw new Error(`${entity} row missing for local update`);
+
+  const dirtyNow = new Set(
+    JSON.parse((current.dirty_fields_json as string) ?? "[]") as string[],
+  );
+  const specFor = (field: string): ColumnSpec => {
+    const spec = columnByField[field];
+    if (!spec) throw new Error(`Unknown ${entity} field: ${field}`);
+    return spec;
+  };
+
+  // The base is the value the server will hold when this op arrives. For a
+  // field already dirty that is the earlier queued edit's value, which the
+  // column holds now: without it the server's receipt for that edit reads
+  // as another device's write and is shelved
+  // (updateConflictBase.test.ts). A merge into a queued op keeps that op's
+  // earlier base (appendOp).
+  const baseSnapshot: Record<string, unknown> = {};
+  for (const field of Object.keys(fields)) {
+    const spec = specFor(field);
+    baseSnapshot[field] =
+      typeof spec === "string"
+        ? (current[spec] ?? null)
+        : spec.decode(current[spec.column]);
+    dirtyNow.add(field);
+  }
+
+  // Materialize the effective values.
+  const assignments: string[] = [];
+  const values: unknown[] = [];
+  for (const [field, value] of Object.entries(fields)) {
+    const spec = specFor(field);
+    assignments.push(`${typeof spec === "string" ? spec : spec.column} = ?`);
+    values.push(
+      typeof spec === "string" ? (value ?? null) : spec.encode(value),
+    );
+  }
+  assignments.push("dirty_fields_json = ?");
+  values.push(JSON.stringify([...dirtyNow]));
+  await db.runAsync(
+    `UPDATE ${table} SET ${assignments.join(", ")} WHERE id = ?`,
+    ...(values as (string | number | null)[]),
+    id,
+  );
+
+  await appendOp(
+    db,
+    {
+      opId: mintUuid(),
+      entity,
+      op: "update",
+      id,
+      // Conflict DETECTION base (DESIGN.md): the server updatedAt this edit saw.
+      ...(typeof current.updated_at === "string" && {
+        baseUpdatedAt: current.updated_at,
+      }),
+      fields,
+    },
+    baseSnapshot,
+  );
 }
 
 // ── Legacy waypoint migration ────────────────────────────────────────────────
@@ -1272,10 +1224,6 @@ export const UPDATE_TARGETS: Record<SyncPushEntity, UpdateTarget | null> = {
   place: { table: "places", columns: PLACE_UPDATE_COLUMNS },
   placeType: { table: "place_types", columns: PLACE_TYPE_UPDATE_COLUMNS },
   tripLog: { table: "trip_logs", columns: TRIP_UPDATE_COLUMNS },
-  // A link has no fields, so there is no update op to discard and nothing to
-  // put back. Null, not an empty column map: the difference is "cannot be
-  // updated" versus "updatable, with no columns declared yet".
-  placeLink: null,
   route: { table: "routes", columns: ROUTE_UPDATE_COLUMNS },
   customFieldDef: {
     table: "custom_field_defs",
@@ -1383,7 +1331,6 @@ const UPDATE_COLUMNS_BY_ENTITY: Record<
   place: PLACE_UPDATE_COLUMNS,
   placeType: PLACE_TYPE_UPDATE_COLUMNS,
   tripLog: TRIP_UPDATE_COLUMNS,
-  placeLink: null,
   route: ROUTE_UPDATE_COLUMNS,
   customFieldDef: CUSTOM_FIELD_DEF_UPDATE_COLUMNS,
   notification: null,

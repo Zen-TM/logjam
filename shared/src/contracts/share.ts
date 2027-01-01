@@ -77,7 +77,7 @@ export function sharePromise(
 ): string {
   switch (kind) {
     case "place":
-      return t`Friends you pick can see this place and its notes and photos, save a copy, export it, or add it to a trip plan, where everyone in the plan can see it. Your trips stay private. Stopping sharing doesn't remove copies they've already made.`;
+      return t`Friends you pick can see this place with its notes, photos and points, save a copy, export it, or add it to a trip plan, where everyone in the plan can see it. Your trips stay private. Stopping sharing doesn't remove copies they've already made.`;
     case "route":
       return t`Friends you pick can see this route on their map and export it, but can't change or delete it. ${STOP}`;
     case "topoJob":
@@ -139,7 +139,7 @@ export function bulkSharePromises(
 export const SHARE_SENTENCES = {
   notesHint: t`Visible to friends you share the place with. Per-trip notes stay private.`,
   linkedRoutes: t`Friends you share a place with can see its linked routes.`,
-  linkedFile: t`The file is linked to the place, so friends you share the place with can see it. It stays in Saved, and unlinking it later leaves it there.`,
+  fileRoutes: t`A route is made from it, with no times. Friends you share the place with see the route, never the file, which stays yours.`,
 } as const;
 
 /**

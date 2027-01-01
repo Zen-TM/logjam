@@ -13,6 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   isSystemPlaceTypeId,
+  SYSTEM_FIELD_DEFS,
   SYSTEM_PLACE_TYPES,
   type SyncDeltaPlaceTypeRow,
 } from "@logjam/shared";
@@ -52,7 +53,8 @@ vi.mock("expo-crypto", () => ({
 }));
 
 const { createPlaceTypeLocal } = await import("./outbox");
-const { listMirrorPlaceTypes, upsertPlaceType } = await import("./mirrorStore");
+const { listMirrorCustomFieldDefs, listMirrorPlaceTypes, upsertPlaceType } =
+  await import("./mirrorStore");
 
 const draft = (name: string) => ({
   name,
@@ -125,5 +127,36 @@ describe("a place type made on this phone, not yet synced", () => {
       "Marker",
       "Cave",
     ]);
+  });
+});
+
+describe("the built-in attributes", () => {
+  const own = (id: string, owner: string | null, key: string) =>
+    sqlite.exec(
+      `INSERT INTO custom_field_defs (id, owner_id, entity, key, label, type)
+       VALUES ('${id}', ${owner ? `'${owner}'` : "NULL"}, 'place', '${key}', '${key}', 'text')`,
+    );
+
+  // Mutation: return the mirrored rows alone, or fall back only when the table
+  // is empty, and a guest's canyon has no grades.
+  it("are there for an install that never pulled, beside its own", async () => {
+    own("mine", null, "access");
+    const defs = await listMirrorCustomFieldDefs();
+    expect(defs.map((def) => def.key)).toEqual([
+      ...SYSTEM_FIELD_DEFS.map((def) => def.key),
+      "access",
+    ]);
+    expect(defs.find((def) => def.key === "v_grade")).toMatchObject({
+      ownerId: null,
+      placeTypeIds: [SYSTEM_PLACE_TYPES[0].id],
+    });
+  });
+
+  // Mutation: always add the compiled-in ones, and each is listed twice.
+  it("are the mirror's own once pulled", async () => {
+    for (const def of SYSTEM_FIELD_DEFS) own(def.id, null, def.key);
+    expect(await listMirrorCustomFieldDefs()).toHaveLength(
+      SYSTEM_FIELD_DEFS.length,
+    );
   });
 });

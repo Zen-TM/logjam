@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./__fixtures__/test";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
 
 // A form with typing in it asks before any way out loses it: Escape, the close

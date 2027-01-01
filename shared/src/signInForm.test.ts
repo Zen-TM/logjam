@@ -3,10 +3,12 @@ import {
   failureStaysOnForm,
   isValidEmailFormat,
   isValidPassword,
+  keepsTypedPassword,
   resendCodeWaiting,
   SIGN_IN_COPY,
   signInIntro,
   signUpFormProblem,
+  type SignInScreen,
   usernameAvailable,
   verifyIntro,
 } from "./signInForm.js";
@@ -32,6 +34,36 @@ const good = {
 const named = (name: string) => Object.assign(new Error("x"), { name });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("keepsTypedPassword", () => {
+  // A Record, so a new screen does not compile until it is listed here.
+  const screens = Object.keys({
+    signIn: true,
+    signUp: true,
+    confirmSignUp: true,
+    forgotPassword: true,
+    confirmForgotPassword: true,
+  } satisfies Record<SignInScreen, true>) as SignInScreen[];
+
+  // Mutations: drop `from === to`, and a refused sign-in empties the field;
+  // drop `confirmSignUp`, and the email code signs in with a blank password;
+  // return true, and a refused password is back after a reset.
+  it("holds only while staying put, or on the way to the email code", () => {
+    const kept = screens.flatMap((from) =>
+      screens
+        .filter((to) => from !== to && keepsTypedPassword(from, to))
+        .map((to) => `${from} to ${to}`),
+    );
+    expect(kept).toEqual([
+      "signIn to confirmSignUp",
+      "signUp to confirmSignUp",
+      "forgotPassword to confirmSignUp",
+      "confirmForgotPassword to confirmSignUp",
+    ]);
+    for (const screen of screens)
+      expect(keepsTypedPassword(screen, screen)).toBe(true);
+  });
+});
 
 describe("signUpFormProblem", () => {
   it("accepts a complete form", () => {

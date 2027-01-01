@@ -13,7 +13,8 @@
 
 /**
  * `mirror` — server-authoritative rows this device caches. Rebuildable from a
- * delta pull, so both wipes and the schema reset may drop them freely.
+ * delta pull, except a row whose create is still in the outbox, which `wipeMirror`
+ * and the schema reset keep (`UNSENT_ROWS`, syncDb.ts).
  * `local` — data that exists ONLY here: unsent writes (outbox), values the
  * user has not resolved (conflict_shelf), and sync bookkeeping. Never dropped
  * by a mirror reset; only an explicit sign-out clears them.
@@ -113,6 +114,9 @@ export const SYNC_TABLES: readonly TableSchema[] = [
       gauge_id: "TEXT",
       // Elevation for the place. The icon belongs to the place type.
       elevation: "REAL",
+      // The place's points, a JSON array in the owner's order (ADR 0059).
+      // Added to an existing mirror by `addPlacePointsColumn` (syncDb.ts).
+      points_json: "TEXT",
       // JSON column keyed by custom field definition key: campsite and
       // canyon places share the same row structure differentiated by keys.
       field_values_json: "TEXT",
@@ -216,33 +220,6 @@ export const SYNC_TABLES: readonly TableSchema[] = [
         name: "custom_field_defs_entity",
         on: "custom_field_defs(entity, position)",
       },
-    ],
-  },
-  {
-    // Links between two places, symmetric and stored once (a_place_id is the
-    // lexicographically lower id). OWNER-PRIVATE: a link grants no visibility,
-    // so every row here belongs to this account and there is no sync_role or
-    // shared_count to carry.
-    //
-    // A row per link rather than a `place_ids_json` column on `places`,
-    // matching the server: the link has its own id, so create and delete are
-    // ops in their own right and two phones linking from opposite ends collide
-    // on one row instead of clobbering each other's whole list.
-    name: "place_links",
-    kind: "mirror",
-    columns: {
-      id: "TEXT PRIMARY KEY",
-      owner_id: "TEXT",
-      a_place_id: "TEXT NOT NULL",
-      b_place_id: "TEXT NOT NULL",
-      created_at: "TEXT",
-      updated_at: "TEXT",
-      extra_json: "TEXT",
-      dirty_fields_json: "TEXT",
-    },
-    indexes: [
-      { name: "place_links_a", on: "place_links(a_place_id)" },
-      { name: "place_links_b", on: "place_links(b_place_id)" },
     ],
   },
   {
@@ -398,7 +375,7 @@ export function createSchemaSql(kind?: TableKind): string {
     .join("\n");
 }
 
-function createTableSql(table: TableSchema): string {
+export function createTableSql(table: TableSchema): string {
   const columns = Object.entries(table.columns)
     .map(([name, decl]) => `  ${name} ${decl}`)
     .join(",\n");

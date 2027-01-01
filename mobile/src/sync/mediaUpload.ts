@@ -450,7 +450,7 @@ export async function reclimbStandaloneMediaLocal(
   climb: TrackClimb,
 ): Promise<void> {
   const db = await getSyncDb();
-  // `json_patch` merges the three keys into the object and leaves the rest.
+  // `json_patch` merges the climb's keys into the object and leaves the rest.
   const patch = JSON.stringify(climb satisfies ClimbFields);
   await withSyncTransaction(db, async () => {
     await db.runAsync(
@@ -484,67 +484,6 @@ export async function reclimbStandaloneMediaLocal(
   });
   notifyMirrorChanged();
   scheduleMutationSync();
-}
-
-/**
- * Link a standalone file to a place as its way, or unlink it (`placeId`
- * null). The mirror moves immediately; the op carries the move to the server.
- *
- * Supersedes a queued link for the same file for the same reason a rename does:
- * a file has one parent, and replaying the intermediate ones would make a
- * sharee's mirror flicker through places the user never left it on.
- */
-export async function linkStandaloneMediaLocal(
-  mediaId: string,
-  placeId: string | null,
-  /** The file uploaded onto that place that this one takes over from. The API
-   *  deletes it in the same step as the move, so a link that is refused leaves
-   *  it on the place. The mirror keeps showing it until the delta that follows
-   *  the swap drops it: hiding it here would strand it if the link never lands. */
-  replaces?: string,
-): Promise<void> {
-  const db = await getSyncDb();
-  await withSyncTransaction(db, async () => {
-    await db.runAsync(
-      "UPDATE media SET linked_type = ?, linked_id = ? WHERE id = ?",
-      placeId === null ? "none" : "place",
-      placeId,
-      mediaId,
-    );
-    await db.runAsync(
-      `DELETE FROM outbox
-       WHERE entity = 'media' AND op = 'link' AND entity_id = ?
-         AND state = 'queued'`,
-      mediaId,
-    );
-    await db.runAsync(
-      `INSERT INTO outbox
-         (op_id, entity, op, entity_id, fields_json, state, attempts, created_at)
-       VALUES (?, 'media', 'link', ?, ?, 'queued', 0, ?)`,
-      mintUuid(),
-      mediaId,
-      JSON.stringify({ placeId, replaces } satisfies LinkFields),
-      new Date().toISOString(),
-    );
-  });
-  notifyMirrorChanged();
-  scheduleMutationSync();
-}
-
-/** What a link of this file to `placeId`, not yet sent, is to replace. */
-export async function queuedLinkReplaces(
-  mediaId: string,
-  placeId: string,
-): Promise<string | undefined> {
-  const db = await getSyncDb();
-  const row = await db.getFirstAsync<{ fields_json: string | null }>(
-    `SELECT fields_json FROM outbox
-     WHERE entity = 'media' AND op = 'link' AND entity_id = ?
-     ORDER BY seq DESC LIMIT 1`,
-    mediaId,
-  );
-  const link = JSON.parse(row?.fields_json ?? "{}") as Partial<LinkFields>;
-  return link.placeId === placeId ? link.replaces : undefined;
 }
 
 // ── flush-side: the three-phase resumable flow ─────────────────────────────
@@ -594,7 +533,7 @@ type ClimbFields = TrackClimb;
 type RenameFields = { displayName: string | null };
 
 /** Fields of a link/unlink op (`op = 'link'`). */
-type LinkFields = { placeId: string | null; replaces?: string };
+type LinkFields = { placeId: string | null };
 
 /** The first of the op's local blobs that has gone missing, or null. */
 async function firstMissingFile(fields: MediaFields): Promise<string | null> {
@@ -668,7 +607,7 @@ async function finalizeConfirmed(
  * confirm is idempotent server-side. `media_phase` records progress for
  * observability, but every step is safe to re-run.
  */
-// Presign failures a retry can never fix: quota exhausted, track slot taken,
+// Presign failures a retry can never fix: quota exhausted, a track file for a place,
 // payload too large, and outright validation/authorisation refusals. Anything
 // else — 5xx, 429, 401, or a network error with no status at all — is
 // transient and belongs in the backoff, not in the user's Sync Issues list.
@@ -894,40 +833,22 @@ export async function runMediaReclimbOp(
 }
 
 /**
- * Link a standalone file to a place as its way, or unlink it.
- *
- * Links or unlinks a standalone file without uploading a duplicate copy. The local
- * mirror row has already moved (the UI showed the change immediately), so a
- * success needs no further write; a 404 means the file is gone and the op has
- * nothing left to do. A 409 is the place's track slot being taken by
- * something this device has not pulled yet — a real conflict the user has to
- * see, so it parks rather than retrying forever.
+ * Send a queued link or unlink of a standalone file. Nothing queues one now: a
+ * file goes on no place, and these are what an earlier build left in the
+ * outbox. A link to a place is refused (400) and parks for the user to see; a
+ * 404 means the file is gone and the op has nothing left to do.
  */
 export async function runMediaLinkOp(row: MediaOpRow): Promise<MediaOpOutcome> {
   const db = await getSyncDb();
   const fields = JSON.parse(row.fields_json ?? "{}") as LinkFields;
-  const send = (replaces: string | undefined) =>
-    apiFetch<ConfirmedMedia>(`/media/${row.entity_id}/link`, {
+  try {
+    await apiFetch<ConfirmedMedia>(`/media/${row.entity_id}/link`, {
       method: "PATCH",
       body:
         fields.placeId === null
           ? { linkedType: "none" }
-          : { linkedType: "place", linkedId: fields.placeId, replaces },
+          : { linkedType: "place", linkedId: fields.placeId },
     });
-  try {
-    try {
-      await send(fields.replaces);
-    } catch (err) {
-      // The file this one was to replace may have gone (deleted on another
-      // device), and the API refuses the name with a 400. Send the link once
-      // more without it, in memory only: the op keeps `replaces`, so if that
-      // fails too (the 400 had another cause) the op parks as it was and a
-      // manual retry can still swap. Guard: "keeps `replaces` on the op…" in
-      // mediaUpload.test.ts.
-      if ((err as { status?: number }).status !== 400 || !fields.replaces)
-        throw err;
-      await send(undefined);
-    }
   } catch (err) {
     const status = (err as { status?: number }).status;
     if (status === 404) {

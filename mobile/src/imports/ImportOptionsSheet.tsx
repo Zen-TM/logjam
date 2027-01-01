@@ -17,7 +17,6 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   abandonConfirm,
-  ADD_WAY,
   ELEVATION_TRACK_MAX_SAMPLES,
   messageFromError,
   TRACK_COLORS,
@@ -26,6 +25,7 @@ import {
   t,
   wayVerbIcon,
   wayVerbLabel,
+  routesAdded,
 } from "@logjam/shared";
 
 import { spacing, useTheme, useHues } from "../theme";
@@ -39,7 +39,7 @@ import {
 } from "../ui";
 import { deleteLabel, vectorImportActions } from "../saved/assetActions";
 import { usePlacePicker } from "../places/usePlacePicker";
-import { useMirrorPlaces } from "../sync/useSyncQueries";
+import { addRoutesToPlace } from "../places/placeRoutes";
 import type { Bbox } from "../saved/bboxOfPoints";
 import { ExportUnsupportedError, savedMessage } from "../fileExport";
 import { useSharePanel, useShareRowProps } from "../sharing/SharePanel";
@@ -103,12 +103,15 @@ export function ImportOptionsSheet({
   );
   const { profile: demProfile, loading: demLoading } = useElevationProfile(
     line,
-    { maxSamples: ELEVATION_TRACK_MAX_SAMPLES },
+    {
+      maxSamples: ELEVATION_TRACK_MAX_SAMPLES,
+      // Times on its points are what tells a recording from a planned route.
+      recorded: detail?.movingMs != null,
+    },
   );
 
   const shareRowProps = useShareRowProps(online);
-  const places = useMirrorPlaces().data ?? undefined;
-  const actions = imported ? vectorImportActions(imported, places) : null;
+  const actions = imported ? vectorImportActions(imported) : null;
   // THE sharing panel, in its "send a copy" mode — the same component every
   // other surface renders, with the wording the one non-revocable verb needs.
   const share = useSharePanel({
@@ -130,14 +133,12 @@ export function ImportOptionsSheet({
   // THE place picker, as a sub-mode of this sheet — the same panel the route
   // and track sheets render. Called unconditionally, like the share panel.
   const placePicker = usePlacePicker({
-    source: "import",
+    source: "file",
     active: attaching,
-    currentPlaceId: imported?.linkedPlaceId ?? null,
-    attach: async (placeId, _placeName, replaces) => {
-      if (!actions?.attachToPlace)
-        throw new Error("This import has no original file.");
-      await actions.attachToPlace(placeId, replaces);
-      onInfo(ADD_WAY.copy.linkedDone);
+    attach: async (placeId) => {
+      if (!actions?.placeRoutes) throw new Error("This import has no file.");
+      const drafts = await actions.placeRoutes();
+      onInfo(routesAdded(await addRoutesToPlace(placeId, drafts)));
     },
     onDone: () => {
       setAttaching(false);
@@ -300,10 +301,10 @@ export function ImportOptionsSheet({
           {/* Absent on a row with no retained original, and on a GeoJSON one:
               a place route attachment is track media, so there would be
               nothing legal to upload (assetActions.ts withholds the verb). */}
-          {actions.attachToPlace ? (
+          {actions.placeRoutes ? (
             <Row
               title={t`Link to a place`}
-              subtitle={t`As that place's route`}
+              subtitle={t`As a route on that place`}
               icon="link"
               hue={assetHue.route}
               disabled={busy}

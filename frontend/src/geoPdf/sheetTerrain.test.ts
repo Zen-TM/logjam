@@ -114,10 +114,13 @@ describe("sheetTerrain", () => {
       slope: null,
       contours: null,
       contourSpec: WORLD.contourSpec,
+      worldContours: null,
       land: null,
       vector: null,
       credit: null,
       worldCredit: null,
+      slopeFilled: false,
+      contoursFilled: false,
     });
   });
 
@@ -133,6 +136,28 @@ describe("sheetTerrain", () => {
     expect(sheetTerrain(KATOOMBA, ALL).worldCredit).toBeNull();
     // A sheet in no region is drawn from the world's own archive: no second line.
     expect(sheetTerrain(OCEAN, ALL, SIM_WORLD).worldCredit).toBeNull();
+  });
+
+  // Mutation: set `slopeFilled` from the heights' declaration, and a region
+  // whose slope is not filled is credited the world on its slope.
+  it("says the slope is filled only where its archive is", () => {
+    expect(sheetTerrain(NZ, ALL, SIM_WORLD).slopeFilled).toBe(false);
+    const filled: Region = {
+      ...SIM_NZ,
+      terrain: {
+        ...SIM_NZ.terrain,
+        slope: { ...SIM_NZ.terrain.slope!, margin: true },
+      },
+    };
+    expect(sheetTerrain(NZ, [filled], SIM_WORLD).slopeFilled).toBe(true);
+  });
+
+  // Mutation: set `contoursFilled` to false in sheetTerrain, and a print of a
+  // region's filled contour lines credits the region alone.
+  it("says where the region's contours are filled", () => {
+    expect(sheetTerrain(NZ, ALL, SIM_WORLD).contoursFilled).toBe(true);
+    expect(sheetTerrain(NZ, ALL).contoursFilled).toBe(false);
+    expect(sheetTerrain(KATOOMBA, ALL, SIM_WORLD).contoursFilled).toBe(false);
   });
 
   // Mutation: drop the `world` argument from the `regionInView` call in

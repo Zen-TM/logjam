@@ -19,6 +19,8 @@
 // PRIVACY: an area's id and tile range say where its owner surveyed. Nothing
 // in this file logs.
 import {
+  claimMeets,
+  computeTileToMapTransform,
   DEM_NO_DATA_BELOW,
   drawsNswContours,
   drawsNswHillshade,
@@ -32,10 +34,13 @@ import {
   terrainTileArchive,
   TILE_SIZE,
   tileY2lat,
+  type ContourSpec,
   type SharpenedArea,
   type SlopeBand,
+  type TerrainArchive,
   type TerrainLayerKey,
   type TileCoord,
+  type TileToMapTransform,
 } from "@logjam/shared";
 import type { SheetTerrain } from "./sheetTerrain";
 
@@ -120,10 +125,10 @@ export function slopePixels(
 
 // MapLibre's hillshade paint defaults: exaggeration 0.5, light from 335°,
 // black shadow and accent, white highlight. Logjam Web's hillshade layer sets
-// no paint today, so it draws with these. Nothing ties the two: a paint
-// property set in Map.tsx, or a maplibre-gl release that changes the defaults
-// or the shaders, makes the print differ from the screen with no test going
-// red. The print is north up, so the viewport anchor turns the light by nothing.
+// only the zoom fade and the map anchor, so it draws with these. Nothing ties
+// the two: another paint property set in Map.tsx, or a maplibre-gl release that
+// changes the defaults or the shaders, makes the print differ from the screen
+// with no test going red. The print is north up, as the map anchor's light is.
 const ILLUMINATION_RAD = (335 * Math.PI) / 180;
 const DEG_TO_RAD = Math.PI / 180;
 
@@ -494,6 +499,87 @@ export function contourTilesBySource(
   return bySource;
 }
 
+/** One archive a print reads contour lines from, with the tiles it reads. */
+export type ContourPlan = {
+  archive: TerrainArchive;
+  /** How its lines read. */
+  spec: ContourSpec;
+  /** Whether it is the world's printed beside a region's. */
+  beside: boolean;
+  transform: TileToMapTransform;
+  bySource: Map<string, TileCoord[]>;
+};
+
+/**
+ * What a print reads its contour lines from: the sheet's archive (a region's,
+ * or the world's over no region), and past a region's claim the world's
+ * (`SheetTerrain.worldContours`), so no line prints twice. The world's holds one
+ * zoom, so it is read wherever the region's is. Guard: `terrain.test.ts`
+ * ("contourPlans").
+ */
+export function contourPlans(
+  terrain: Pick<SheetTerrain, "contours" | "contourSpec" | "worldContours">,
+  areas: readonly SharpenedArea[],
+  page: {
+    extent: { north: number; south: number; east: number; west: number };
+    scale: number;
+    centreLat: number;
+    overlayZoom: number;
+    width: number;
+    height: number;
+  },
+): ContourPlan[] {
+  const { north, south, east, west } = page.extent;
+  const at = (zoom: number) =>
+    computeTileToMapTransform(
+      zoom,
+      north,
+      south,
+      east,
+      west,
+      page.width,
+      page.height,
+    );
+  const zoomOf = (archive: TerrainArchive | null) =>
+    vectorReadZoom(archive, page.scale, page.centreLat, page.overlayZoom);
+  const plans: ContourPlan[] = [];
+  const zoom = zoomOf(terrain.contours);
+  const world = terrain.worldContours;
+  const claimed = ({ z, x, y }: TileCoord) => claimMeets(world!.claim, z, x, y);
+  // The world's archive has one zoom, so a sheet coarser than it draws none of
+  // its lines, and one finer reads that zoom whatever `overlayZoom` says.
+  const worldZoom =
+    world && zoomOf(world.archive) !== null ? world.archive.maxzoom : null;
+  if (world && worldZoom !== null) {
+    const transform = at(worldZoom);
+    plans.push({
+      archive: world.archive,
+      spec: world.spec,
+      beside: true,
+      transform,
+      bySource: new Map([
+        [STATEWIDE, transform.tiles.filter((tile) => !claimed(tile))],
+      ]),
+    });
+  }
+  if (terrain.contours && zoom !== null) {
+    const transform = at(zoom);
+    const bySource = contourTilesBySource(areas, transform.tiles);
+    // Past the claim the lines are the world's, an area's ground included.
+    if (world)
+      for (const [source, tiles] of bySource)
+        bySource.set(source, tiles.filter(claimed));
+    plans.push({
+      archive: terrain.contours,
+      spec: terrain.contourSpec,
+      beside: false,
+      transform,
+      bySource,
+    });
+  }
+  return plans;
+}
+
 /**
  * The credit lines for the terrain a print drew: the statewide line for every
  * layer drawn, then each area's survey for the layers that area supplied,
@@ -502,8 +588,9 @@ export function contourTilesBySource(
  * (`demCredits`), because its edge tiles hold the region's heights, so it names
  * every layer an area supplied as well as `drawn`. Where the world's heights
  * fill the region's archives past its own data, the world's credit
- * (`SheetTerrain.worldCredit`) follows for the hillshade and slope, the layers
- * shaded from them; contours are cut from the region's own data alone.
+ * (`SheetTerrain.worldCredit`) follows for the hillshade, and for the slope
+ * and the contours where their archives are declared filled
+ * (`SheetTerrain.slopeFilled`, `contoursFilled`).
  * Guard: terrain.test.ts ("credits each area's survey for the layers it
  * supplied, beside the region's own heights", "credits the world's heights
  * beside the region's for the layers shaded from them").
@@ -513,19 +600,33 @@ export function terrainCreditLines(
   areas: ReadonlyMap<SharpenedArea, ReadonlySet<TerrainLayerKey>>,
   credit: string | null,
   worldCredit: string | null = null,
+  slopeFilled = false,
+  contoursFilled = false,
 ): string[] {
   const every = new Set([
     ...drawn,
     ...[...areas.values()].flatMap((l) => [...l]),
   ]);
+  // By credit, not by area: every LiDAR block carries the same one.
+  const bySurvey = new Map<string, Set<TerrainLayerKey>>();
+  for (const [area, layers] of areas)
+    bySurvey.set(
+      area.credit,
+      new Set([...(bySurvey.get(area.credit) ?? []), ...layers]),
+    );
   const lines = [
     credit && terrainCredit(every, credit),
     worldCredit &&
       terrainCredit(
-        [...every].filter((key) => key === "hillshade" || key === "slope"),
+        [...every].filter(
+          (key) =>
+            key === "hillshade" ||
+            (slopeFilled && key === "slope") ||
+            (contoursFilled && key === "contours"),
+        ),
         worldCredit,
       ),
-    ...[...areas].map(([area, layers]) => terrainCredit(layers, area.credit)),
+    ...[...bySurvey].map(([survey, layers]) => terrainCredit(layers, survey)),
   ].filter((line): line is string => !!line);
   return [...new Set(lines)];
 }

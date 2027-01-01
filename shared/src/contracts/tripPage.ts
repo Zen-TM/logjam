@@ -13,11 +13,11 @@ export const TRIP_PAGE = {
     // The date, the title and the trip's types.
     { key: "hero" },
     { key: "places" },
-    // The linked places' river gauges, as they read on this trip's date and
-    // now. Absent when no linked place has a gauge or no date has a value.
+    // The trip's places' river gauges, as they read on this trip's date and
+    // now. Absent when none of them has a gauge or no date has a value.
     { key: "gauge" },
-    // The weather on the trip's date at its linked places, behind a press
-    // (`tripWeatherView`). Absent with no linked place or a date after today.
+    // The weather on the trip's date at its places, behind a press
+    // (`tripWeatherView`). Absent with no place or a date after today.
     { key: "weather" },
     // After the places, the order of a place's page: what was recorded, the
     // notes, then the files.

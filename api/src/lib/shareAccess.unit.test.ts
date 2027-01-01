@@ -43,8 +43,7 @@ beforeEach(() => {
 // reasons a ROUTE can be visible (a Share row, or the place its `placeId`
 // points at being shared). Every test below pins one arm while the other is
 // absent, so a change that quietly drops an arm fails here rather than in the
-// field. A waypoint is a place, and a PlaceLink grants no visibility at
-// all — so there is one inheritance arm and it is the foreign key.
+// field. There is one inheritance arm: the foreign key.
 describe("getRouteRole", () => {
   it("grants 'shared' on a direct share of an UNLINKED route", async () => {
     mocked.share.findUnique.mockResolvedValue({ id: "share-1" });

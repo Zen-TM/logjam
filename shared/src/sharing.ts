@@ -204,12 +204,11 @@ export type BulkShareResult = {
 // what a shareable thing is.
 //
 // WHAT IT STILL DOES NOT SAY: a shared place carries its place-level notes,
-// its place-level media and its linked route with it, with no `Share` row of
+// its points, its place-level media and its linked route with it, with no `Share` row of
 // their own. Those are not rows here and cannot be revoked individually —
 // unsharing the PLACE is what takes them back. Every surface listing these
 // rows has to say so, or the user unshares three routes and believes the
-// friend is blind. (A place LINKED to a shared place carries nothing: a link
-// grants no visibility at all.)
+// friend is blind.
 
 /**
  * One thing one friend can see, in either direction.

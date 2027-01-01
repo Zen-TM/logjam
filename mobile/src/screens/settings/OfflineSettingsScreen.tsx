@@ -49,7 +49,7 @@ import {
 import { Hint, PreferenceRow } from "./settingsKit";
 import { spacing } from "../../theme";
 import { PLACE_REGISTRY_DOWNLOAD_ESTIMATE } from "../../offline/placeRegistry";
-import { t } from "@logjam/shared";
+import { t, TRIP_PLAN_AUTO_DOWNLOAD_DAYS } from "@logjam/shared";
 
 /**
  * `needs` names the auto-download switch a row is meaningless without: a data
@@ -74,6 +74,12 @@ const METERED_ROWS: {
     job: "placeNames",
     title: t`Place names for search`,
     subtitle: t`${PLACE_REGISTRY_DOWNLOAD_ESTIMATE} a month.`,
+  },
+  // No `needs`: plans fetch themselves with no switch, only this allowance.
+  {
+    job: "planFiles",
+    title: t`Plan files and media`,
+    subtitle: t`For trips in the next ${TRIP_PLAN_AUTO_DOWNLOAD_DAYS} days and plans already downloaded. Up to 500 MB per video.`,
   },
   {
     job: "sync",
@@ -111,11 +117,12 @@ export function OfflineSettingsScreen({
   const [topoAutoDownload, setTopoAutoDownload] = useState(
     isTopoAutoDownloadEnabled,
   );
-  // One object rather than five booleans: the rows are data (METERED_ROWS), so
+  // One object rather than a boolean each: the rows are data (METERED_ROWS), so
   // their state has to be indexable by the same key.
   const [metered, setMetered] = useState<Record<MeteredJob, boolean>>(() => ({
     topoDownload: isMeteredAllowed("topoDownload"),
     placeNames: isMeteredAllowed("placeNames"),
+    planFiles: isMeteredAllowed("planFiles"),
     sync: isMeteredAllowed("sync"),
     mediaUpload: isMeteredAllowed("mediaUpload"),
   }));

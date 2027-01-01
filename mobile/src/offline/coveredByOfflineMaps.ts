@@ -7,16 +7,24 @@ import {
   lonWithin,
   NSW_STYLE,
   regionInView,
+  SHARPENED_SOURCE_PREFIX,
+  WORLD,
   type LonLatBox,
+  type Region as MapRegion,
 } from "@logjam/shared";
 
 import { boundsView } from "../map/basemapMeta";
-import { unsavedShade, withinTheWorld, type SavedBox } from "../map/savedEdges";
+import { unsavedShade, withinTheWorld } from "../map/savedEdges";
 import {
+  AREA_CLIP_KIND,
   bboxOnScreen,
   holdsBasemap,
+  holdsContours,
+  holdsHillshade,
+  holdsSlope,
   outOfDateSave,
   type MapArtifact,
+  type ResolveContext,
 } from "../map/sourceResolver";
 
 type Bbox = [number, number, number, number];
@@ -62,15 +70,7 @@ export function coveredByOfflineMaps(
 ): boolean {
   const [west, south, east, north] = bbox;
   const boxes = savedBoxes(regions);
-  if (
-    boxes.some(
-      (box) =>
-        lonBoxWithin(box[0], box[2], west, east) &&
-        box[1] <= south &&
-        box[3] >= north,
-    )
-  )
-    return true;
+  if (boxes.some((box) => boxHolds(box, bbox))) return true;
   const samples: Point[] = [
     [west, south],
     [west, north],
@@ -115,6 +115,162 @@ export function routeCoveredByOfflineMaps(
  *  the source back and forth. */
 const SWITCH_MARGIN = 0.15;
 
+/** The ground asked for: the view, and `SWITCH_MARGIN` past it to switch to a
+ *  save it is not drawn from yet (`staying` false). */
+function askedOf(view: LonLatBox, staying: boolean): Bbox {
+  const margin = staying ? 0 : SWITCH_MARGIN;
+  const dx = (view.east - view.west) * margin;
+  const dy = (view.north - view.south) * margin;
+  return [view.west - dx, view.south - dy, view.east + dx, view.north + dy];
+}
+
+const boxHolds = (box: Bbox, [west, south, east, north]: Bbox) =>
+  lonBoxWithin(box[0], box[2], west, east) &&
+  box[1] <= south &&
+  box[3] >= north;
+
+/**
+ * The one saved file, of those `holds` accepts, that wholly holds the view, by
+ * its id: what our vector map and the terrain layers are drawn from online. One,
+ * not several that hold it together: overlapping clips of a vector map draw
+ * their labels twice. The one drawn now (`was`) is kept while it holds the
+ * view. Guard: `coveredByOfflineMaps.test.ts` ("savedClipOver").
+ */
+export function savedClipOver(
+  artifacts: readonly MapArtifact[],
+  holds: (artifact: MapArtifact) => boolean,
+  view: LonLatBox,
+  was: string | null,
+): string | null {
+  const covers = (a: MapArtifact) =>
+    a.bbox != null && holds(a) && boxHolds(a.bbox, askedOf(view, a.id === was));
+  const kept = artifacts.find((a) => a.id === was);
+  if (kept && covers(kept)) return kept.id;
+  return artifacts.find(covers)?.id ?? null;
+}
+
+/**
+ * Whether saves together hold all of `box`. The samples answer across the 180°
+ * line; the unsaved rectangles find the hole between saves that the samples
+ * miss. Both sides of that comparison in [-180, 180], whichever turn of the
+ * world the view is on.
+ */
+function whollyCovered(
+  box: Bbox,
+  saves: readonly Pick<MapArtifact, "bbox">[],
+): boolean {
+  const boxes = saves.flatMap(({ bbox }) => (bbox ? [bbox] : []));
+  const regions = boxes.map((bbox) => ({
+    kind: "basemap-region" as const,
+    bbox,
+  }));
+  if (!coveredByOfflineMaps(box, regions)) return false;
+  const rings = (
+    unsavedShade(boxes.flatMap((b) => withinTheWorld(b)))
+      .geometry as GeoJSON.MultiPolygon
+  ).coordinates;
+  return withinTheWorld(box).every(([w, s, e, n]) =>
+    rings.every(
+      ([ring]) =>
+        ring![0]![0]! >= e ||
+        ring![2]![0]! <= w ||
+        ring![0]![1]! >= n ||
+        ring![2]![1]! <= s,
+    ),
+  );
+}
+
+/** The terrain layers drawn from a save online. */
+export type SavedTerrainLayer = "contours" | "hillshade" | "slope";
+
+const TERRAIN_SAVES = {
+  contours: { holds: holdsContours, archive: "contours" },
+  hillshade: { holds: holdsHillshade, archive: "heights" },
+  slope: { holds: holdsSlope, archive: "slope" },
+} as const;
+
+/**
+ * The saved clip a terrain layer is drawn from online (`savedClipOver`), or
+ * null for the CDN. Null too while part of a sharpened area of the user's is in
+ * view and not saved: they made it, and the save would hide it (one that blocks
+ * supersede, tier 2, is not drawn over them). A public LiDAR block the
+ * save lacks does not count; Update fetches it. Guard:
+ * `coveredByOfflineMaps.test.ts` ("savedTerrainOver").
+ */
+export function savedTerrainOver(
+  layer: SavedTerrainLayer,
+  region: MapRegion | null,
+  ctx: Pick<ResolveContext, "artifacts" | "sharpenedAreas">,
+  view: LonLatBox | null,
+  was: string | null,
+): string | null {
+  if (!region || !view) return null;
+  const { holds, archive } = TERRAIN_SAVES[layer];
+  const clip = savedClipOver(
+    ctx.artifacts,
+    (a) => holds(a, [region]),
+    view,
+    was,
+  );
+  if (clip === null) return null;
+  const screens = withinTheWorld([
+    view.west,
+    view.south,
+    view.east,
+    view.north,
+  ]);
+  const hidden = (ctx.sharpenedAreas ?? []).some((area) => {
+    if (area.tier === 2 || (layer === "contours" && !area.contours))
+      return false;
+    // A save clips an area to its own frame, so the part in view is asked for.
+    const clips = ctx.artifacts.filter(
+      (a) =>
+        a.kind === AREA_CLIP_KIND[archive] &&
+        a.logicalKey === `${SHARPENED_SOURCE_PREFIX}${area.id}`,
+    );
+    const [west, south, east, north] = area.coverage;
+    return screens.some(([w, s, e, n]) => {
+      const seen: Bbox = [
+        Math.max(west, w),
+        Math.max(south, s),
+        Math.min(east, e),
+        Math.min(north, n),
+      ];
+      return (
+        seen[0] < seen[2] && seen[1] < seen[3] && !whollyCovered(seen, clips)
+      );
+    });
+  });
+  return hidden ? null : clip;
+}
+
+/**
+ * `ctx` as a terrain layer drawn from the saved `clip` reads it: offline, with
+ * no other clip of a region's own archive, so the layer's sources do not
+ * change as the view moves inside it. The world's clips stay beside a
+ * region's held hillshade, which they shade round (`routeTerrain`). Guard:
+ * `coveredByOfflineMaps.test.ts` ("the world's clip under a saved hillshade").
+ */
+export function savedTerrainCtx(
+  ctx: ResolveContext,
+  layer: SavedTerrainLayer,
+  clip: string | null,
+): ResolveContext {
+  if (clip === null || ctx.connectivity !== "online") return ctx;
+  const { holds } = TERRAIN_SAVES[layer];
+  const ofWorld = (a: MapArtifact) => holdsHillshade(a, [ctx.world ?? WORLD]);
+  const beside =
+    layer === "hillshade" &&
+    !ctx.artifacts.some((a) => a.id === clip && ofWorld(a));
+  return {
+    ...ctx,
+    connectivity: "offline",
+    artifacts: ctx.artifacts.filter(
+      (a) => a.id === clip || !holds(a) || (beside && ofWorld(a)),
+    ),
+  };
+}
+
 /**
  * Whether the view lies wholly inside ground covered by up-to-date NSW saves,
  * where the NSW vector map is drawn from the phone even online
@@ -133,32 +289,7 @@ export function viewInSavedNsw(
       a.logicalKey === NSW_STYLE.sourceId &&
       !outOfDateSave(a),
   );
-  const margin = wasSaved ? 0 : SWITCH_MARGIN;
-  const dx = (view.east - view.west) * margin;
-  const dy = (view.north - view.south) * margin;
-  const [west, south, east, north]: SavedBox = [
-    view.west - dx,
-    view.south - dy,
-    view.east + dx,
-    view.north + dy,
-  ];
-  // The samples answer across the 180° line; the unsaved rectangles find the
-  // hole between saves that the samples miss. Both sides of that comparison in
-  // [-180, 180], whichever turn of the world the view is on.
-  if (!coveredByOfflineMaps([west, south, east, north], saves)) return false;
-  const rings = (
-    unsavedShade(saves.flatMap((a) => (a.bbox ? withinTheWorld(a.bbox) : [])))
-      .geometry as GeoJSON.MultiPolygon
-  ).coordinates;
-  return withinTheWorld([west, south, east, north]).every(([w, s, e, n]) =>
-    rings.every(
-      ([ring]) =>
-        ring![0]![0]! >= e ||
-        ring![2]![0]! <= w ||
-        ring![0]![1]! >= n ||
-        ring![2]![1]! <= s,
-    ),
-  );
+  return whollyCovered(askedOf(view, wasSaved), saves);
 }
 
 /** Whether an out-of-date NSW save shows in the view: one on screen, where the

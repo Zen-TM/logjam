@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NSW_REGION, TERRAIN_LAYER_DEFAULTS } from "@logjam/shared";
 import { ToastProvider } from "../feedback/ToastProvider";
 import LayersPopover from "./LayersPopover";
+import type { OverlaySwitches } from "./overlaySwitches";
 
 // The simulated regions are read once, when @logjam/shared loads, so the
 // switch is set before the imports above run.
@@ -43,17 +44,16 @@ function popover(
         open
         onClose={noop}
         anchorRef={createRef<HTMLElement>()}
-        showPlaces
-        setShowPlaces={noop}
-        showWays
-        setShowWays={noop}
+        switches={{} as OverlaySwitches}
+        placeTypes={[]}
+        places={[]}
+        sharedPlaces={[]}
+        allWays={[]}
         showGauges={false}
         gaugesHere={false}
         setShowGauges={noop}
         showMgaGrid={false}
         setShowMgaGrid={noop}
-        placeCount={0}
-        wayCount={0}
         completedTopoJobs={[]}
         baseLayers={[]}
         activeLayerId="protomaps"

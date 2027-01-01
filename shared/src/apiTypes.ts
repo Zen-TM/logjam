@@ -8,9 +8,10 @@
  */
 import type { PlaceMergePolicy } from "./mergePlace.js";
 import type { MediaItem } from "./media.js";
-import type { NotificationPreferences, ThemeSchemeId } from "./themeSchemes.js";
+import type { NotificationPreferences } from "./themeSchemes.js";
 import type { Language } from "./i18n.js";
 import type { ForeignFieldValue } from "./fieldValues.js";
+import type { PlacePoint } from "./placePoints.js";
 import type { TripLogCustomFieldDef } from "./tripLogFields.js";
 import type { SlopeBand } from "./topoSettings.js";
 import type { Units } from "./units.js";
@@ -28,6 +29,8 @@ export type TPlace = {
   gaugeId?: string | null;
   /** Metres. A canyon does not carry one; a marker usually does. */
   elevation: number | null;
+  /** In the owner's order; absent from an older server. */
+  points?: PlacePoint[];
   /** Type-specific values, keyed by CustomFieldDef.key. Internal `_`-prefixed
    *  keys (`_sources` today) are not user fields. */
   fieldValues: Record<string, unknown>;
@@ -38,12 +41,6 @@ export type TPlace = {
   /** The place this one was copied from, or null. Says which of the two ways a
    *  value came to not fit this type. */
   forkedFromId?: string | null;
-  /** The other end of every link touching this place. OWNER-PRIVATE and
-   *  present on the OWNED list and the owner's detail response only: a link
-   *  grants no visibility, and a sharee must not learn which other places the
-   *  owner filed this one against. Absent means "not yours to know", never
-   *  "no links" — the same rule `_count` below follows. */
-  linkedPlaceIds?: string[];
   createdAt: string;
   updatedAt: string;
   // Populated only by the place-detail endpoint (GET /places/:id), not the list.
@@ -83,7 +80,6 @@ export type TUser = {
    * predates the field. */
   currentConsentVersion?: string;
   uiPreferences?: {
-    themeSchemeId?: ThemeSchemeId;
     tripLogCustomFields?: TripLogCustomFieldDef[];
     placeCustomFields?: TripLogCustomFieldDef[];
     notifications?: NotificationPreferences;

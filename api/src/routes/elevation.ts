@@ -5,7 +5,8 @@
 // single source of truth — a stored profile would go stale the instant a
 // vertex moved. See shared/src/elevation.ts. The one read is which sharpened
 // areas the caller may see (`visibleSharpenedAreas`, ADR 0040): their heights
-// are finer than any public source's, and a stranger's never answer.
+// rank with the public LiDAR blocks (`routedAreas`), and a stranger's never
+// answer.
 //
 // Auth is required even though the endpoint owns no user data, because the
 // REQUEST is the sensitive part: the body is a wilderness route line, or a spot
@@ -31,7 +32,11 @@ import {
   type RoutePoint,
 } from "@logjam/shared";
 import { resolveUser } from "../lib/resolveUser";
-import { sampleElevations, sampleSlope } from "../services/elevation";
+import {
+  routedAreas,
+  sampleElevations,
+  sampleSlope,
+} from "../services/elevation";
 import { visibleSharpenedAreas } from "../services/sharpenedAreas";
 
 const router = Router();
@@ -40,7 +45,9 @@ const router = Router();
 // Body: { points: [[lon, lat], ...] }        — a single line (routes, web)
 //   or  { segments: [[[lon, lat], ...], ...] } — a multi-segment track
 //   and optionally { maxSamples } — a track asks for a higher sample ceiling
-//   than a drawn line gets, capped at ELEVATION_TRACK_MAX_SAMPLES.
+//   than a drawn line gets, capped at ELEVATION_TRACK_MAX_SAMPLES,
+//   and optionally { recorded: true } — the line is one a phone recorded, so
+//   its climb is summed the way `walkedHeights` says.
 // Returns evenly spaced samples along the line(s) plus gain/loss.
 router.post(
   "/profile",
@@ -84,11 +91,16 @@ router.post(
         ? Math.min(asked, ELEVATION_TRACK_MAX_SAMPLES)
         : ELEVATION_PROFILE_MAX_SAMPLES;
     const user = await resolveUser(req.user!.sub);
-    const areas = await visibleSharpenedAreas(user.id);
     const positions = densifyLineSegments(segments, maxSamples);
+    const areas = await routedAreas(
+      await visibleSharpenedAreas(user.id),
+      positions,
+    );
     const profile = buildElevationProfile(
       positions,
-      await sampleElevations(positions, areas),
+      await sampleElevations(positions, areas, {
+        recorded: req.body?.recorded === true,
+      }),
     );
 
     res.json({
@@ -114,8 +126,11 @@ router.post(
     const { lon, lat } = parsed;
 
     const user = await resolveUser(req.user!.sub);
-    const areas = await visibleSharpenedAreas(user.id);
-    const heights = await sampleElevations([{ lon, lat, distanceM: 0 }], areas);
+    const position = { lon, lat, distanceM: 0 };
+    const areas = await routedAreas(await visibleSharpenedAreas(user.id), [
+      position,
+    ]);
+    const heights = await sampleElevations([position], areas);
     // The height was read; a slope that could not be (its window reaches tiles
     // the height never touched) must not take it down. Nothing of the error is
     // logged; the line says only that a slope failed.

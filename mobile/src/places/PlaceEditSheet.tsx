@@ -606,12 +606,9 @@ export function PlaceEditSheet({
         <SectionHeader title={PLACE_FORM.copy.route} />
         <PlaceRouteSlot
           placeId={place.id}
-          placeName={place.name}
           isOwner
           routes={routes}
-          attachments={attachments}
           emptyHint={PLACE_PAGE.copy.routeEmpty}
-          online={online}
           onAddWay={() => media.stepOutTo("way")}
           onDone={onSaved}
           onError={setFormError}
@@ -622,11 +619,7 @@ export function PlaceEditSheet({
         media={media}
         title={PLACE_FORM.copy.route}
         hint={PLACE_FORM.copy.stagedHint}
-        addLabel={
-          staged.ways.length > 0
-            ? ADD_WAY.copy.replaceTitle
-            : ADD_WAY.copy.title
-        }
+        addLabel={ADD_WAY.copy.title}
       />
     ),
     type: (
@@ -913,12 +906,11 @@ export function PlaceEditSheet({
       <PhotoSourceSheet media={media} />
       <AddWaySheet
         placeId={place?.id ?? null}
-        placeName={place?.name ?? draft.name}
-        media={attachments}
         visible={media.pickSheet === "way"}
         onClose={() => media.setPickSheet(null)}
         onClosed={() => media.setAway(false)}
         onStage={media.stageWay}
+        staged={media.staged.ways}
         // The pen leaves for the map, which would lose an unsaved form.
         onDrawRoute={
           place

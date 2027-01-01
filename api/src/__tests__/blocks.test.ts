@@ -26,10 +26,10 @@ import {
 } from "./_seedBaseline";
 import { seedId } from "../../prisma/seedIds";
 
-// alice's photo on the place she shares with bob, and bob's track on the one
-// he shares with alice (prisma/seed.ts).
+// alice's photo on the place she shares with bob, and bob's on the one he
+// shares with alice (prisma/seed.ts).
 const ALICE_SHARED_PLACE_MEDIA_ID = seedId("4", 1);
-const BOB_SHARED_PLACE_MEDIA_ID = seedId("4", 5);
+const BOB_SHARED_PLACE_MEDIA_ID = seedId("4", 8);
 
 // A block between two people, held against every way one of them sees the
 // other's data. The seed gives alice and bob a view of each other through
@@ -254,6 +254,19 @@ describe("POST /blocks", () => {
   // (lib/severPair.ts): the phone keeps the friend row; or drop the media ids
   // from the place-share tombstone: the phone keeps the shared place's files.
   it("tells both phones to forget what went", async () => {
+    // Mutation: tombstone only one of a place's routes (lib/severPair.ts).
+    const second = await request(API_URL)
+      .post("/routes")
+      .set(as(BOB_SUB))
+      .send({
+        name: "block-second-route",
+        placeId: BOB_SHARED_PLACE_ID,
+        points: [
+          [150.31, -33.31],
+          [150.32, -33.32],
+        ],
+      });
+    expect(second.status).toBe(201);
     await block(ALICE_SUB, BOB_ID);
     const pull = async (sub: string) => {
       const res = await get(sub, "/sync/delta?cursor=").set(CLIENT);
@@ -264,6 +277,7 @@ describe("POST /blocks", () => {
       expect.arrayContaining([
         BOB_SHARED_PLACE_ID,
         BOB_SHARED_ROUTE_ID,
+        second.body.id as string,
         BOB_SHARED_PLACE_MEDIA_ID,
       ]),
     );

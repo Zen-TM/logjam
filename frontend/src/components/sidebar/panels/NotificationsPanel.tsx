@@ -88,6 +88,7 @@ import {
   SearchField,
   SectionHeader,
   SelectionBar,
+  SelectionHint,
   SelectionVerb,
   TileCheckbox,
   type MenuEntry,
@@ -1089,6 +1090,7 @@ function NotificationsPanel({
       {contractSectionKeys(INBOX, "web").map((key) => (
         <Fragment key={key}>{page[key]()}</Fragment>
       ))}
+      {selecting && <SelectionHint />}
 
       <ConfirmDialog
         open={pendingConfirm != null}

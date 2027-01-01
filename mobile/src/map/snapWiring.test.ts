@@ -44,3 +44,24 @@ describe("the draw tool's snap wiring", () => {
     expect(source).toMatch(/snapSegment\(lines, from, to, reachM\)/);
   });
 });
+
+describe("picking a point beside your own location", () => {
+  // Mutation: use the finger's own position in any one of these, and that way
+  // of picking a point misses the marker it was aimed at.
+  it("snaps every way of picking a point to the marker", () => {
+    const map = read("MapScreen.tsx");
+    expect(map).toContain(
+      "const tapped = snapToOwnFix([longitude, latitude]);",
+    );
+    expect(map).toContain(
+      "insertAnchorAt(near.index, snapToOwnFix([lon, lat]))",
+    );
+    const hold = map.slice(map.indexOf("const handleMapLongPress"));
+    expect(hold.slice(0, hold.indexOf("switch (longPressAction)"))).toContain(
+      "snapToOwnFix([lon, lat])",
+    );
+    expect(read("PickPointScreen.tsx")).toMatch(
+      /snapToFix\(\s*ownCoord,\s*event\.nativeEvent\.lngLat,/,
+    );
+  });
+});

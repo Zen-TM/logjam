@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   PAIRED_STAT_LABELS as L,
-  lastStatIsAlone,
   pairedStatLayout,
   STAT_PAIRS,
+  wideStats,
 } from "./statPairs.js";
 
 const stat = (
@@ -75,23 +75,36 @@ describe("isLiveReadStat", () => {
   });
 });
 
-describe("lastStatIsAlone", () => {
+describe("wideStats", () => {
   const cell = { label: "x", value: "1" };
   const wide = { ...cell, span: true };
 
-  // Mutation: return `stats.length % 2 === 1`, and a full-width stat in the
-  // middle (which restarts the row) is miscounted.
-  it("is true when the last row holds one stat", () => {
-    expect(lastStatIsAlone([cell])).toBe(true);
-    expect(lastStatIsAlone([cell, cell, cell])).toBe(true);
-    expect(lastStatIsAlone([wide, cell, cell, cell])).toBe(true);
-    expect(lastStatIsAlone([cell, cell, wide, cell, cell, cell])).toBe(true);
-  });
-
-  it("is false when the last row is full, or is itself the full-width one", () => {
-    expect(lastStatIsAlone([])).toBe(false);
-    expect(lastStatIsAlone([cell, cell])).toBe(false);
-    expect(lastStatIsAlone([cell, wide])).toBe(false);
-    expect(lastStatIsAlone([cell, wide, cell, cell])).toBe(false);
+  // Mutations: count every stat, not those since the last full-width one; or
+  // widen only the grid's last stat.
+  it.each([
+    [[], []],
+    [[cell], [true]],
+    [
+      [cell, cell],
+      [false, false],
+    ],
+    [
+      [cell, cell, cell],
+      [false, false, true],
+    ],
+    [
+      [wide, cell, cell, cell],
+      [true, false, false, true],
+    ],
+    [
+      [cell, wide, cell, cell],
+      [true, true, false, false],
+    ],
+    [
+      [cell, cell, wide, cell, cell, cell],
+      [false, false, true, false, false, true],
+    ],
+  ])("gives a stat alone in its row the whole row: %#", (stats, expected) => {
+    expect(wideStats(stats)).toEqual(expected);
   });
 });

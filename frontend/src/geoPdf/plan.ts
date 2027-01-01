@@ -11,15 +11,17 @@ import {
   geoPdfMaxNativeZoom,
   NSW_STYLE,
   TARGET_DPI,
+  wrapTileX,
   type SharpenedOverlay,
   type TerrainArchive,
+  type TileLayer,
   type TileCoord,
   type TileToMapTransform,
   type VectorArchive,
 } from "@logjam/shared";
 import {
   areasOnPage,
-  contourTilesBySource,
+  contourPlans,
   demBlockRows,
   overlaysDrawn,
   STATEWIDE,
@@ -230,6 +232,35 @@ export type StatewideRead = {
   y: number;
 };
 
+/** The address of one tile of a public set's `{z}/{x}/{y}` template; a column past the date line wraps. */
+export function publicTileAddress(template: string, r: TileCoord): string {
+  return template
+    .replace("{z}", `${r.z}`)
+    .replace("{x}", `${wrapTileX(r.x, r.z)}`)
+    .replace("{y}", `${r.y}`);
+}
+
+/** Heights with an archive are opened ahead; a public tile set has nothing to open, only its template to use. */
+export function openHeights<T>(
+  heights: Pick<TileLayer, "archivePath" | "urlTemplate"> | null,
+  open: (path: string) => T,
+  take: (template: string) => void,
+): T | null {
+  if (heights?.archivePath) return open(heights.archivePath);
+  if (heights?.urlTemplate) take(heights.urlTemplate);
+  return null;
+}
+
+/** One height or slope tile: over HTTP where `url` is a public set's template, else from the archive at it. */
+export function readSheetTile<T>(
+  url: string,
+  r: TileCoord,
+  http: (address: string) => T,
+  archive: () => T,
+): T {
+  return url.includes("{z}") ? http(publicTileAddress(url, r)) : archive();
+}
+
 /**
  * Every statewide tile a render of this config reads, each once: the vector
  * base, the heights for the hillshade, the slope, the contours. Reads an area serves are left
@@ -252,42 +283,37 @@ export function statewideReads(
   if (basemap)
     for (const tile of basemap.transform.tiles) add(basemap.path, tile);
   const whole = [{ from: 0, to: g.nativeH }];
-  const layers: [TerrainArchive | null, "heights" | "slope"][] = [
+  const layers: [TileLayer | null, "heights" | "slope"][] = [
     [drawn.hillshade ? terrain.heights : null, "heights"],
     [config.overlays.includes("slope") ? terrain.slope : null, "slope"],
   ];
-  for (const [archive, archiveLayer] of layers) {
-    if (!archive) continue;
+  for (const [layer, archiveLayer] of layers) {
+    // A public tile set is read over HTTP as the sheet is drawn, not ahead.
+    const path = layer?.archivePath;
+    if (!layer || !path) continue;
     for (const r of planTerrainBlocks(
       config,
       g,
       areas,
       archiveLayer,
-      archive,
+      layer,
       whole,
     ).blocks[0]!.reads)
-      if (r.source === STATEWIDE) add(archive.archivePath, r);
+      if (r.source === STATEWIDE) add(path, r);
   }
-  const contourZoom = vectorReadZoom(
-    terrain.contours,
-    config.scale,
-    g.centreLat,
-    g.overlayZoom,
-  );
-  if (terrain.contours && contourZoom !== null && drawn.contours) {
-    const { north, south, east, west } = config.extent;
-    const t = computeTileToMapTransform(
-      contourZoom,
-      north,
-      south,
-      east,
-      west,
-      g.nativeW,
-      g.nativeH,
-    );
-    const tiles = contourTilesBySource(areas, t.tiles).get(STATEWIDE) ?? [];
-    for (const tile of tiles) add(terrain.contours.archivePath, tile);
-  }
+  const lines = drawn.contours
+    ? contourPlans(terrain, areas, {
+        extent: config.extent,
+        scale: config.scale,
+        centreLat: g.centreLat,
+        overlayZoom: g.overlayZoom,
+        width: g.nativeW,
+        height: g.nativeH,
+      })
+    : [];
+  for (const { archive, bySource } of lines)
+    for (const tile of bySource.get(STATEWIDE) ?? [])
+      add(archive.archivePath, tile);
   const landZoom = vectorReadZoom(
     terrain.land,
     config.scale,

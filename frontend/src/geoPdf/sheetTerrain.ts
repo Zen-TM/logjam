@@ -2,6 +2,7 @@
 // sheet is in. Imports only `@logjam/shared`, so the dialog can ask the same
 // question as the renderer without loading the render code.
 import {
+  contourClaim,
   contourSpecOf,
   layerIn,
   REGIONS,
@@ -13,18 +14,30 @@ import {
   type LonLatBox,
   type Region,
   type TerrainArchive,
+  type TileLayer,
+  type TileRange,
   type VectorArchive,
   worldFillCredit,
 } from "@logjam/shared";
 
 /** A member is null where the region has no such archive: the layer is not available here. */
 export type SheetTerrain = {
-  /** The archive a hillshade is shaded from: the region's heights. */
-  heights: TerrainArchive | null;
+  /** What a hillshade is shaded from: the region's heights archive, or the world's public tiles. */
+  heights: TileLayer | null;
   slope: TerrainArchive | null;
   contours: TerrainArchive | null;
   /** How the contour archive's lines read: major on a multiple of `majorEvery`, labelled in `unit`. */
   contourSpec: ContourSpec;
+  /**
+   * The world's contours, printed past the region's claim (`contourClaim`) with
+   * lines read by their own spec; null where the sheet's contours are one
+   * archive's (no region, or no world contours, as in prod).
+   */
+  worldContours: {
+    archive: TerrainArchive;
+    spec: ContourSpec;
+    claim: readonly TileRange[];
+  } | null;
   land: LandArchive | null;
   /** The archive the vector basemap is drawn from; null where the region has none. */
   vector: VectorArchive | null;
@@ -40,6 +53,10 @@ export type SheetTerrain = {
    * for the layers shaded from those archives.
    */
   worldCredit: string | null;
+  /** Whether the region's slope archive is declared filled, so `worldCredit` names the slope too. */
+  slopeFilled: boolean;
+  /** Whether the region's contour archive is declared filled, so `worldCredit` names its lines too. */
+  contoursFilled: boolean;
 };
 
 /**
@@ -60,14 +77,22 @@ export function sheetTerrain(
   world: Region = WORLD,
 ): SheetTerrain {
   const region = regionInView(extent, regions, world);
+  const claim = contourClaim(region, world);
   return {
     heights: layerIn(region, "hillshade"),
     slope: layerIn(region, "slope"),
     contours: layerIn(region, "contours"),
     contourSpec: contourSpecOf(region),
+    worldContours: claim && {
+      archive: layerIn(world, "contours")!,
+      spec: world.contourSpec,
+      claim,
+    },
     land: layerIn(region, "land"),
     vector: vectorIn(region),
     credit: layerIn(region, "heights")?.credit ?? null,
     worldCredit: worldFillCredit(region, world)?.credit ?? null,
+    slopeFilled: worldFillCredit(region, world, "slope") !== null,
+    contoursFilled: worldFillCredit(region, world, "contours") !== null,
   };
 }

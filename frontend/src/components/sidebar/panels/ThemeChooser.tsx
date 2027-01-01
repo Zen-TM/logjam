@@ -1,5 +1,5 @@
 import { useThemePreferences } from "../../../themePreferences";
-import { Icon, ErrorBanner, LoadingState } from "../../../ui";
+import { Icon } from "../../../ui";
 import classes from "./ThemeChooser.module.css";
 import { t } from "@logjam/shared";
 
@@ -18,65 +18,56 @@ import { t } from "@logjam/shared";
  * palette at launch.
  */
 function ThemeChooser() {
-  const { schemeId, schemes, isHydrating, isSaving, error, setThemeScheme } =
-    useThemePreferences();
+  const { schemeId, schemes, setThemeScheme } = useThemePreferences();
 
   return (
-    <>
-      {error && <ErrorBanner message={error} />}
-      {isHydrating ? (
-        <LoadingState label={t`Loading your saved theme…`} />
-      ) : (
-        <div className={classes.group} role="radiogroup" aria-label={t`Theme`}>
-          {schemes.map((scheme) => {
-            const selected = scheme.id === schemeId;
-            return (
-              <label
-                key={scheme.id}
-                className={classes.scheme}
-                data-selected={selected || undefined}
-              >
-                <input
-                  type="radio"
-                  name="theme-scheme"
-                  className="visually-hidden"
-                  value={scheme.id}
-                  checked={selected}
-                  disabled={isSaving}
-                  onChange={() => setThemeScheme(scheme.id)}
+    <div className={classes.group} role="radiogroup" aria-label={t`Theme`}>
+      {schemes.map((scheme) => {
+        const selected = scheme.id === schemeId;
+        return (
+          <label
+            key={scheme.id}
+            className={classes.scheme}
+            data-selected={selected || undefined}
+          >
+            <input
+              type="radio"
+              name="theme-scheme"
+              className="visually-hidden"
+              value={scheme.id}
+              checked={selected}
+              onChange={() => setThemeScheme(scheme.id)}
+            />
+            <span className={classes.swatches} aria-hidden>
+              {[
+                scheme.tokens.page,
+                scheme.tokens.card,
+                scheme.tokens.accent,
+              ].map((colour) => (
+                <span
+                  key={colour}
+                  className={classes.swatch}
+                  // eslint-disable-next-line no-restricted-syntax -- these are the OTHER schemes' colours, which no role of the scheme in force can name
+                  style={{ backgroundColor: colour }}
                 />
-                <span className={classes.swatches} aria-hidden>
-                  {[
-                    scheme.tokens.page,
-                    scheme.tokens.card,
-                    scheme.tokens.accent,
-                  ].map((colour) => (
-                    <span
-                      key={colour}
-                      className={classes.swatch}
-                      // eslint-disable-next-line no-restricted-syntax -- these are the OTHER schemes' colours, which no role of the scheme in force can name
-                      style={{ backgroundColor: colour }}
-                    />
-                  ))}
-                </span>
-                <span className={classes.label}>
-                  <span>{scheme.name}</span>
-                  <span className={classes.mode}>{scheme.mode}</span>
-                </span>
-                {selected && (
-                  <Icon
-                    idea="done"
-                    size={16}
-                    className={classes.tick}
-                    aria-hidden
-                  />
-                )}
-              </label>
-            );
-          })}
-        </div>
-      )}
-    </>
+              ))}
+            </span>
+            <span className={classes.label}>
+              <span>{scheme.name}</span>
+              <span className={classes.mode}>{scheme.mode}</span>
+            </span>
+            {selected && (
+              <Icon
+                idea="done"
+                size={16}
+                className={classes.tick}
+                aria-hidden
+              />
+            )}
+          </label>
+        );
+      })}
+    </div>
   );
 }
 

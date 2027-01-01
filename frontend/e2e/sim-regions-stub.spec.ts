@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./__fixtures__/test";
 import { simArchivePaths, stubMaster } from "./__fixtures__/stubMaster";
 
 // The simulated regions' archives are answered from the committed one-tile

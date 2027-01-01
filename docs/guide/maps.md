@@ -42,7 +42,7 @@ The **Overlays** tab has your **Places** and **Ways** (every line you've drawn, 
 - **River gauges** puts WaterNSW gauges on the map.
 - **MGA grid** draws grid lines.
 
-On Logjam GPS, **Places** and **Ways** also expand, so you can hide some kinds. Two of them, **Place routes** and **Trip routes** (route files attached to places and trips), start off. **GeoPDF maps** shows the [GeoPDFs you imported](exports.md#bring-a-geopdf-into-logjam-gps).
+You can also hide only some kinds: press the arrow beside **Places** or **Ways** on Logjam Web, or the row itself on Logjam GPS. Under **Places** are your place types, **Shared with me** and the [points on your places](places.md#points-on-a-place). Under **Ways** are your routes, the routes on your places, imported ways and tracks. Logjam GPS also has **Trip routes** (route files attached to trips), and there **Place routes** and **Trip routes** start off. **GeoPDF maps** shows the [GeoPDFs you imported](exports.md#bring-a-geopdf-into-logjam-gps).
 
 ## Search
 

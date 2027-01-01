@@ -18,8 +18,9 @@ import { NSW_STYLE } from "./nswStyle.js";
 import {
   layerIn,
   REGIONS,
-  regionsTouching,
+  regionTouchesBox,
   vectorsTouching,
+  regionHolds,
   WORLD,
   type HeightsArchive,
   type LonLatBox,
@@ -29,6 +30,9 @@ import {
   type TileBytes,
   type VectorArchive,
 } from "./regions.js";
+import { wrapLon } from "./placeGeo.js";
+import { regionClaim } from "./terrainTiers.js";
+import { TERRARIUM_TERRAIN } from "./terrarium.js";
 
 export type RegionBbox = {
   west: number;
@@ -192,19 +196,11 @@ export type OfflineBasemapId = string;
  */
 export const DEM_SOURCE_ID = worldwideSource().id;
 
-/** The only zoom the public Terrarium tiles are saved at: the one the sampler reads. */
-const DEM_ZOOM = TERRARIUM.sampleZoom;
-
 /**
- * MEASURED bytes of one public worldwide DEM tile, by the same script as the SIX
- * basemaps' (`shared/scripts/calibrate-basemap-tile-sizes.mjs`), 14 tiles over
- * the same two bboxes. ONE zoom, because a source's `sampleZoom` is the only
- * level anything reads (shared/src/demSources.ts): terrarium PNGs are noise-like
- * height fields, so town and bush cost the same and the spread is narrow.
+ * The deepest zoom the public Terrarium tiles are saved at, the one the sampler
+ * reads, and the only one unless the save shades a hillshade from them.
  */
-const TERRARIUM_TILE_BYTES: TileBytes = {
-  13: { meanBytes: 34_495, p90Bytes: 38_109 },
-};
+const DEM_ZOOM = TERRARIUM.sampleZoom;
 
 /**
  * The basemaps a save of the ground in `view` offers as a tile pyramid: the
@@ -244,7 +240,7 @@ const CONTAINER_OVERHEAD = 1.071;
 
 /** The tile sizes of a downloadable source, or an error: never a guess. */
 function pyramidTileBytes(sourceId: DownloadableTileSourceId): TileBytes {
-  if (sourceId === TERRARIUM.id) return TERRARIUM_TILE_BYTES;
+  if (sourceId === TERRARIUM.id) return TERRARIUM_TERRAIN.heights.tileBytes;
   const entry = BASEMAP_CATALOG.find((e) => e.id === sourceId);
   if (!entry?.offlineCapable || entry.kind === "vector")
     throw new Error(`Unknown offline tile source id: ${sourceId}`);
@@ -388,7 +384,8 @@ function clipArchivesOf(
       zooms: { minzoom: zooms.minzoom, maxzoom: zooms.maxzoom },
     });
   const { heights, slope, contours, land, fire, coverage } = terrain;
-  if (heights)
+  // Heights with no archive are saved as a tile pyramid, not clipped.
+  if (heights && heights.archivePath != null)
     clips.push({
       kind: "heights",
       archive: heights,
@@ -448,15 +445,46 @@ function estimateClip(
 }
 
 /**
+ * Whether `bbox` meets the ground a region's archive is filled over, past its
+ * borders: the claim a map with the region in view draws from that archive
+ * (`regionClaim`), at the zoom of the world's layer it gives way to.
+ */
+function meetsFill(
+  bbox: RegionBbox,
+  region: Region,
+  world: Region,
+  { kind, archive }: SaveClipArchive,
+): boolean {
+  if (kind !== "heights" && kind !== "slope" && kind !== "contours") {
+    return false;
+  }
+  const theirs = layerIn(world, kind === "heights" ? "hillshade" : kind);
+  if (!("margin" in archive && archive.margin) || !theirs) return false;
+  // A claim is z15 tiles.
+  const nw = lonLatToTile(wrapLon(bbox.west), bbox.north, 15);
+  const se = lonLatToTile(wrapLon(bbox.east), bbox.south, 15);
+  return regionClaim(region, archive, theirs.maxzoom).some(
+    ([x0, y0, x1, y1]) =>
+      y0 <= se.y &&
+      y1 >= nw.y &&
+      // A box over the date line is two runs of columns.
+      (nw.x <= se.x ? x0 <= se.x && x1 >= nw.x : x1 >= nw.x || x0 <= se.x),
+  );
+}
+
+/**
  * The clips a save of `bbox` cuts: for each region whose border touches it, the
  * archives of that region's Terrain group, in the order of `SaveClipKind`, then
- * the world entry's, which has no border and so is cut for every box. A box
- * outside every region cuts only the world's, which is none where it declares
- * no archive. A height archive is left out where the box is outside its
- * coverage (`planDemDownload`); the others are priced for any box the border
- * touches, inside their coverage or not. Guards: `mapRegionEstimate.test.ts`
- * ("what a save costs, by the archives that cover its box", "clips the world's
- * heights with every save, after the regions' own").
+ * the world entry's, which has no border and so is cut for every box. A region
+ * whose border the box misses still has its filled archives cut where the box
+ * meets their claim (`meetsFill`): offline with the region in view, the world is
+ * not drawn there. A box outside every region and claim cuts only the world's,
+ * which is none where it declares no archive. A height archive is left out where
+ * the box is outside its coverage (`planDemDownload`) and its claim; the others
+ * are priced for any box the border touches, inside their coverage or not.
+ * Guards: `mapRegionEstimate.test.ts` ("what a save costs, by the archives that
+ * cover its box", "clips the world's heights with every save, after the regions'
+ * own", "cuts a region's filled archives wherever a box meets its claim").
  */
 function saveClipsFor(
   bbox: RegionBbox,
@@ -464,20 +492,37 @@ function saveClipsFor(
   world: Region,
 ): SaveClip[] {
   const owners = [...regions, world];
-  return [
-    ...regionsTouching(bbox, regions).map(({ terrain }) => terrain),
-    world.terrain,
-  ].flatMap((terrain) =>
-    clipArchivesOf(terrain, owners)
-      .filter(
-        ({ kind, archive }) =>
-          kind !== "heights" || planDemDownload(bbox, [archive]).length > 0,
-      )
-      .map(({ kind, archive, zooms }) => ({
-        kind,
-        archive,
-        size: estimateClip(bbox, zooms, archive.tileBytes),
-      })),
+  return owners.flatMap((region) => {
+    const touches = region === world || regionTouchesBox(region, bbox);
+    return clipArchivesOf(region.terrain, owners).flatMap((clip) => {
+      const filled = region !== world && meetsFill(bbox, region, world, clip);
+      const { kind, archive, zooms } = clip;
+      if (!filled) {
+        if (!touches) return [];
+        if (kind === "heights" && !planDemDownload(bbox, [archive]).length) {
+          return [];
+        }
+      }
+      return [
+        { kind, archive, size: estimateClip(bbox, zooms, archive.tileBytes) },
+      ];
+    });
+  });
+}
+
+/** Whether all four corners of a box are one region's: its own clips cover it. */
+function insideOneRegion(
+  bbox: RegionBbox,
+  regions: readonly Region[],
+): boolean {
+  const corners = [
+    [bbox.west, bbox.south],
+    [bbox.east, bbox.south],
+    [bbox.east, bbox.north],
+    [bbox.west, bbox.north],
+  ] as const;
+  return regions.some((region) =>
+    corners.every(([lon, lat]) => regionHolds(region, wrapLon(lon), lat)),
   );
 }
 
@@ -520,9 +565,9 @@ export interface MultiSourceRegionPlan {
  * the phone goes offline — which is the trip the download exists for. Costing
  * it into these totals (rather than adding it silently later) is what keeps
  * the size estimate, the tile cap and the free-space check honest. So are the
- * clips of the archives of each region the area touches, which every area
- * saves too: an area outside every region costs only its basemaps and the
- * worldwide DEM.
+ * clips of the archives of each region the area touches, or whose claim it
+ * meets (`saveClipsFor`), which every area saves too: an area outside all of
+ * them costs only its basemaps and the worldwide DEM.
  */
 export function planRegionForBasemaps(
   bbox: RegionBbox,
@@ -533,7 +578,15 @@ export function planRegionForBasemaps(
   world: Region = WORLD,
 ): MultiSourceRegionPlan {
   const clips = saveClipsFor(bbox, regions, world);
-  const demPlan = planRegionTiles(bbox, DEM_ZOOM, DEM_ZOOM);
+  // Where the world shades a hillshade from the public tiles, an area outside
+  // every region keeps them from the shallow zooms too: one pyramid serves the
+  // hillshade and the height readings.
+  const shaded = layerIn(world, "hillshade");
+  const demZMin =
+    shaded?.urlTemplate && !insideOneRegion(bbox, regions)
+      ? Math.max(REGION_MIN_ZOOM, shaded.minzoom)
+      : DEM_ZOOM;
+  const demPlan = planRegionTiles(bbox, demZMin, DEM_ZOOM);
 
   const perSource = [
     ...basemapIds.map((basemapId) => {
@@ -552,12 +605,12 @@ export function planRegionForBasemaps(
         size: estimateRegionSize(plan, basemapId),
       };
     }),
-    ...(layerIn(world, "heights")
+    ...(layerIn(world, "heights")?.archivePath != null
       ? []
       : [
           {
             basemapId: TERRARIUM.id,
-            zMin: DEM_ZOOM,
+            zMin: demZMin,
             zMax: DEM_ZOOM,
             plan: demPlan,
             size: estimateRegionSize(demPlan, TERRARIUM.id),

@@ -5,13 +5,10 @@ import {
   isNotificationPreferences,
   normalizeUserUiPreferences,
   normalizeImportMergePolicy,
-  DEFAULT_THEME_SCHEME_ID,
   DEFAULT_NOTIFICATION_PREFERENCES,
   THEME_SCHEME_ORDER,
   THEME_SCHEMES,
   schemeForOs,
-  storedThemeSchemeId,
-  normalizeUserUiPreferencesKeepingNoPick,
 } from "./themeSchemes.js";
 
 describe("isThemeSchemeId", () => {
@@ -31,17 +28,11 @@ describe("isThemeSchemeId", () => {
 });
 
 describe("retired scheme ids", () => {
-  // Red when Ironbark's alias is dropped: an account that chose it would fall
+  // Red when Ironbark's alias is dropped: a phone that chose it would fall
   // back to Sandstone instead of the scheme its cool grey became.
   it("a stored ironbark becomes scribblyGum, and daylight becomes ghostGum", () => {
     expect(normalizeThemeSchemeId("ironbark")).toBe("scribblyGum");
     expect(normalizeThemeSchemeId("daylight")).toBe("ghostGum");
-    expect(
-      normalizeUserUiPreferences({ themeSchemeId: "ironbark" }).themeSchemeId,
-    ).toBe("scribblyGum");
-    expect(
-      normalizeUserUiPreferences({ themeSchemeId: "daylight" }).themeSchemeId,
-    ).toBe("ghostGum");
   });
   it("is not a scheme to pick", () => {
     expect(isThemeSchemeId("ironbark")).toBe(false);
@@ -87,7 +78,6 @@ describe("isNotificationPreferences", () => {
 describe("normalizeUserUiPreferences", () => {
   it("returns defaults for non-object input", () => {
     const result = normalizeUserUiPreferences(null);
-    expect(result.themeSchemeId).toBe(DEFAULT_THEME_SCHEME_ID);
     expect(result.tripLogCustomFields).toEqual([]);
     expect(result.notifications).toEqual(DEFAULT_NOTIFICATION_PREFERENCES);
   });
@@ -123,14 +113,12 @@ describe("normalizeUserUiPreferences", () => {
     );
   });
 
-  it("clamps an invalid themeSchemeId to the default", () => {
-    const result = normalizeUserUiPreferences({ themeSchemeId: "granite" });
-    expect(result.themeSchemeId).toBe(DEFAULT_THEME_SCHEME_ID);
-  });
-
-  it("keeps a valid themeSchemeId", () => {
-    const result = normalizeUserUiPreferences({ themeSchemeId: "basalt" });
-    expect(result.themeSchemeId).toBe("basalt");
+  // The theme is per device. Mutation: carry `prefs.themeSchemeId` into the
+  // result and an account's old pick is served and stored again.
+  it("drops a theme an account stored before themes were per device", () => {
+    expect(
+      normalizeUserUiPreferences({ themeSchemeId: "basalt" }),
+    ).not.toHaveProperty("themeSchemeId");
   });
 
   it('repairs the legacy type:"text" alias to "string"', () => {
@@ -180,7 +168,7 @@ describe("normalizeUserUiPreferences", () => {
   });
 
   it("uses all notification defaults when notifications missing", () => {
-    const result = normalizeUserUiPreferences({ themeSchemeId: "ironbark" });
+    const result = normalizeUserUiPreferences({ copyPlaceMedia: true });
     expect(result.notifications).toEqual(DEFAULT_NOTIFICATION_PREFERENCES);
   });
 });
@@ -247,32 +235,6 @@ describe("schemeForOs", () => {
   });
 });
 
-// Mutation: have `normalizeUserUiPreferencesKeepingNoPick` return
-// `normalizeUserUiPreferences` unchanged and the no-pick cases go red.
-describe("a scheme nobody picked", () => {
-  it("reads as no pick, not as the default", () => {
-    for (const none of [undefined, null, {}, { themeSchemeId: "nope" }]) {
-      expect(storedThemeSchemeId(none)).toBeNull();
-      expect(normalizeUserUiPreferencesKeepingNoPick(none)).not.toHaveProperty(
-        "themeSchemeId",
-      );
-    }
-    expect(normalizeUserUiPreferences({}).themeSchemeId).toBe(
-      DEFAULT_THEME_SCHEME_ID,
-    );
-  });
-
-  it("keeps a pick, and a retired id as the scheme it became", () => {
-    expect(
-      normalizeUserUiPreferencesKeepingNoPick({ themeSchemeId: "basalt" })
-        .themeSchemeId,
-    ).toBe("basalt");
-    expect(storedThemeSchemeId({ themeSchemeId: "ironbark" })).toBe(
-      "scribblyGum",
-    );
-  });
-});
-
 describe("the stored language", () => {
   // Mutation: copy `prefs.language` as it is, and an unknown language (or any
   // text) a client wrote reaches the code that writes a mail or a push title.
@@ -291,8 +253,8 @@ describe("the stored language", () => {
   // Mutation: delete the `if (isLanguage(prefs.language))` line, and saving any
   // other preference forgets the language the account last ran in.
   it("survives the round trip a PATCH makes", () => {
-    expect(
-      normalizeUserUiPreferencesKeepingNoPick({ language: "en-US" }).language,
-    ).toBe("en-US");
+    expect(normalizeUserUiPreferences({ language: "en-US" }).language).toBe(
+      "en-US",
+    );
   });
 });

@@ -1,9 +1,11 @@
-import { test, expect, type Locator } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "./__fixtures__/test";
+import type { Map as MapLibreMap } from "maplibre-gl";
 import {
   bring,
   fitPlace,
   fitWay,
   loadedMap as loaded,
+  mapSettled,
   whereIs,
 } from "./__fixtures__/mapPress";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
@@ -215,6 +217,139 @@ test.describe("at phone width", () => {
     await expect(sheet).toBeHidden();
     await page.getByRole("button", { name: "Map", exact: true }).click();
     await expect(sheet).toBeHidden();
+  });
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ viewport: PHONE, hasTouch: true, isMobile: true });
+
+  type Finger = { x: number; y: number };
+
+  /** Two fingers either side of the map's middle, taken through `steps` of
+   *  half their separation (px) and the angle between them (degrees). */
+  async function twoFingers(page: Page, steps: [number, number][]) {
+    const cdp = await page.context().newCDPSession(page);
+    const at = ([half, degrees]: [number, number]): Finger[] => {
+      const turn = (degrees * Math.PI) / 180;
+      const [dx, dy] = [half * Math.cos(turn), half * Math.sin(turn)];
+      return [
+        { x: 195 + dx, y: 400 + dy },
+        { x: 195 - dx, y: 400 - dy },
+      ];
+    };
+    const send = (type: "touchStart" | "touchMove", step: [number, number]) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at(step) });
+    await send("touchStart", steps[0]!);
+    for (let i = 1; i < steps.length; i++) {
+      const [from, to] = [steps[i - 1]!, steps[i]!];
+      for (let part = 1; part <= 10; part++)
+        await send("touchMove", [
+          from[0] + ((to[0] - from[0]) * part) / 10,
+          from[1] + ((to[1] - from[1]) * part) / 10,
+        ]);
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await mapSettled(page);
+  }
+
+  const camera = (page: Page) =>
+    page.evaluate(() => {
+      const map = (window as unknown as { __map: MapLibreMap }).__map;
+      return { zoom: map.getZoom(), bearing: map.getBearing() };
+    });
+
+  // Mutation: drop `lockRotationWhilePinching(map)` from Map.tsx.
+  test("a pinch that drifts round does not turn the map", async ({ page }) => {
+    await loaded(page);
+    const before = await camera(page);
+    await twoFingers(page, [
+      [60, 0],
+      [100, 0],
+      [140, 40],
+    ]);
+    const after = await camera(page);
+    expect(after.zoom).toBeGreaterThan(before.zoom + 0.5);
+    expect(after.bearing).toBe(before.bearing);
+  });
+
+  // Mutation: compare the turn with the fingers' spread now, not its peak.
+  test("a pinch out and back does not turn the map either", async ({
+    page,
+  }) => {
+    await loaded(page);
+    const before = await camera(page);
+    await twoFingers(page, [
+      [60, 0],
+      [140, 0],
+      [62, 35],
+    ]);
+    expect((await camera(page)).bearing).toBe(before.bearing);
+  });
+
+  // Mutation: hold the turn whenever `_touchZoom.isActive()`.
+  test("a twist whose fingers drift apart first still turns it", async ({
+    page,
+  }) => {
+    await loaded(page);
+    const before = await camera(page);
+    await twoFingers(page, [
+      [75, 0],
+      [85, 8],
+      [80, 60],
+    ]);
+    const after = await camera(page);
+    expect(Math.abs(after.bearing - before.bearing)).toBeGreaterThan(20);
+  });
+
+  // Mutation: call `disableRotation()` on the map instead.
+  test("a twist still turns it", async ({ page }) => {
+    await loaded(page);
+    const before = await camera(page);
+    await twoFingers(page, [
+      [100, 0],
+      [100, 60],
+    ]);
+    const after = await camera(page);
+    expect(Math.abs(after.bearing - before.bearing)).toBeGreaterThan(20);
+  });
+
+  // Mutation: drop `<PortraitNotice />` from main.tsx, or its stylesheet's
+  // `visibility: hidden` rule; or drop `:not(:has(:fullscreen))` there, and a
+  // video watched fullscreen goes black.
+  test("held sideways it asks to be turned, and keeps the page for when it is", async ({
+    page,
+  }) => {
+    await loaded(page);
+    await page.getByRole("button", { name: "Places", exact: true }).click();
+    const notice = page.getByText("Turn your phone upright to use Logjam Web.");
+    const panel = page.locator("aside#panel");
+    await expect(panel).toBeVisible();
+    await expect(notice).toBeHidden();
+    await panel.evaluate((el) => el.setAttribute("data-same", ""));
+    await page.setViewportSize({ width: PHONE.height, height: PHONE.width });
+    await expect(notice).toBeVisible();
+    await expect(panel).toBeHidden();
+    await expect(page.locator("canvas.maplibregl-canvas")).toBeHidden();
+    await panel.evaluate((el) => el.requestFullscreen());
+    await expect(panel).toBeVisible();
+    await page.evaluate(() => document.exitFullscreen());
+    await expect(panel).toBeHidden();
+    await page.setViewportSize(PHONE);
+    await expect(notice).toBeHidden();
+    await expect(page.locator("aside#panel[data-same]")).toBeVisible();
+  });
+
+  // Mutation: drop `max-height` from PHONE_LANDSCAPE.
+  test("a tablet held sideways is not asked to turn", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 650 });
+    await loaded(page);
+    await expect(
+      page.getByText("Turn your phone upright to use Logjam Web."),
+    ).toBeHidden();
+    await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible();
   });
 });
 

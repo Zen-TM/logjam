@@ -54,7 +54,7 @@ def plane(u9, v9, kx=0.25, ky=0.5, base=1000.0):
 
 def ramp(z, x, y):
     """Tile (z, x, y) of the one plane at every zoom (a pixel at zoom z + 1 is
-    half a pixel at zoom z, centre to centre), so the bilinear read of a
+    half a pixel at zoom z, centre to centre), so a smooth read of a
     coarser tile of it is exactly the finer tile."""
     s = 2.0 ** (z - 9)
     gx = x * T + np.arange(T)[None, :]
@@ -222,15 +222,39 @@ class TestWorldWindow(unittest.TestCase):
 
     # Mutations: take the pixel centres without the half pixel (drop the
     # `+ 0.5 ... - 0.5` in `axis`), or the nearest pixel in place of a weighted
-    # four (set `frac` to 0): the plane is no longer reproduced at the zooms
+    # sixteen (set `frac` to 0): the plane is no longer reproduced at the zooms
     # below the world's deepest.
-    def test_a_deeper_zoom_is_the_worlds_tile_read_bilinearly(self):
+    def test_a_deeper_zoom_is_the_worlds_tiles_read_smoothly(self):
         get, asked = self.world()
         for z, x, y in ((10, 1000, 620), (12, 4003, 2481), (14, 16012, 9926)):
             window = fill.world_window(get, 9, z, x, y)
             np.testing.assert_allclose(window, ramp(z, x, y), atol=2e-2)
         # Only the world's own zoom was asked for.
         self.assertEqual({a[0] for a in asked}, {9})
+
+    # Mutation: read with the straight-line weights alone (`(0, 1)`), and the
+    # slope steps at every world pixel: the shading draws a grid.
+    def test_the_slope_has_no_step_at_the_worlds_pixels(self):
+        bumps = np.sin(np.arange(T) * 1.1)[None, :] * 20 + np.zeros((T, 1))
+
+        def get(z, x, y):
+            return bumps.astype(np.float32)
+
+        window = fill.world_window(get, 9, 11, 2001, 1241)
+        bend = np.abs(np.diff(window[100, 8:-8].astype(np.float64), 2)).max()
+        # The straight lines bend by 5.6 m at a world pixel and nowhere else.
+        self.assertLess(bend, 2.0)
+
+    # Mutation: drop the bilinear read of what the spline leaves NaN, and a
+    # strip beside ground the world lacks has no height though the world has.
+    def test_beside_ground_the_world_lacks_it_is_still_filled(self):
+        get, _ = self.world(missing={(9, 501, 310)})
+        window = fill.world_window(get, 9, 10, 1001, 620)
+        # Half a pixel from the missing tile's edge has no second neighbour.
+        self.assertFalse(np.isnan(window[:, :-1]).any())
+        np.testing.assert_allclose(
+            window[:, :-1], ramp(10, 1001, 620)[:, :-1], atol=2e-2
+        )
 
     # Mutation: start the mosaic at 0 in place of NaN, and ground the world has
     # no tile for is read as sea level.
@@ -282,8 +306,11 @@ class TestFillTile(unittest.TestCase):
         mine[:, T // 2 :] = np.nan
         got = decode(fill.fill_tile("heights", png(mine), self.get, 9, 10, 1000, 620))
         np.testing.assert_array_equal(got[:, : T // 2], mine[:, : T // 2])
+        # Past the fade (a few pixels here) it is the world's alone.
         world = fill.world_window(self.get, 9, 10, 1000, 620)
-        np.testing.assert_array_equal(got[:, T // 2 :], snap(world)[:, T // 2 :])
+        np.testing.assert_array_equal(
+            got[:, T // 2 + 8 :], snap(world)[:, T // 2 + 8 :]
+        )
         self.assertFalse(np.isnan(got).any())
 
     # Mutation: return None for a tile the region has none of (drop the `grid
@@ -334,6 +361,327 @@ class TestFillTile(unittest.TestCase):
         self.assertGreater(cell, 3.0)
         want = np.degrees(np.arctan(0.25 / cell))
         self.assertAlmostEqual(float(got[100, 100]), round(want), delta=0.01)
+
+
+BLEND_CASES = CASES.with_name("terrain-blend.json")
+
+
+def reach_rows(z, y):
+    """The fade's length in pixels on each row of tile row `y`."""
+    return fill.BLEND_METRES / dem.pixel_size_m(y * T, T, z)
+
+
+def smooth(near):
+    near = np.clip(near, 0, 1)
+    return near * near * (3 - 2 * near)
+
+
+class TestBlend(unittest.TestCase):
+    """The region stands 30 m above a flat world as far as a global pixel
+    column (or row) of zoom 15, so the height every filled pixel must have is
+    known from its distance to that line."""
+
+    Z, X, Y = 15, 30000, 20000
+    WORLD, OFFSET = 100.0, 30.0
+
+    def world(self, z, x, y):
+        return np.full((T, T), self.WORLD, np.float32)
+
+    def own(self, end_u=None, end_v=None, zoom=15):
+        """The region's tiles: data west of global pixel column `end_u`, or
+        north of row `end_v`, both of zoom 15."""
+
+        def get(z, x, y):
+            s = 2 ** (15 - zoom)
+            u = x * T + np.arange(T)[None, :] + np.zeros((T, 1))
+            v = y * T + np.arange(T)[:, None] + np.zeros((1, T))
+            held = u * s < end_u if end_u is not None else v * s < end_v
+            if not held.any():
+                return None
+            return np.where(held, self.WORLD + self.OFFSET, np.nan).astype(np.float32)
+
+        return get
+
+    def filled(self, get_own, x, y, z=15, ranges=None, top=13):
+        return fill.blended_tile(
+            get_own, get_own(z, x, y), self.world, top, ranges, z, x, y
+        )
+
+    # Mutations: read the region's pixels of the tile alone (no `get_own`, or
+    # `nearest` over the middle square), and the tile past the data starts at
+    # the world's height, 30 m under the column beside it; drop the smoothstep
+    # or let the fade end elsewhere than `BLEND_METRES`, and a pixel in the
+    # band is not this height.
+    def test_the_fade_is_the_same_across_a_tile_edge(self):
+        end = self.X * T + T - 20  # the data ends 20 px short of the tile's edge
+        get = self.own(end_u=end)
+        reach = reach_rows(self.Z, self.Y)[:, None]
+        for x in (self.X, self.X + 1):
+            u = x * T + np.arange(T)[None, :]
+            distance = np.maximum(u - (end - 1), 0)
+            want = self.WORLD + self.OFFSET * smooth(1 - distance / reach)
+            np.testing.assert_allclose(self.filled(get, x, self.Y), want, atol=1e-3)
+        self.assertGreater(reach.min(), 60)  # so the band does cross the edge
+
+    # Mutation: read the region's tiles to the left and right alone (`for dy in
+    # (0,)` in `blended_tile`), and the tile below the data starts at the
+    # world's height.
+    def test_the_fade_is_the_same_across_a_row_of_tiles(self):
+        end = self.Y * T + T - 20
+        get = self.own(end_v=end)
+        for y in (self.Y, self.Y + 1):
+            v = y * T + np.arange(T)[:, None]
+            distance = np.maximum(v - (end - 1), 0)
+            want = self.WORLD + self.OFFSET * smooth(
+                1 - distance / reach_rows(self.Z, y)[:, None]
+            )
+            np.testing.assert_allclose(
+                self.filled(get, self.X, y)[:, 0:1], want, atol=1e-3
+            )
+
+    # Mutation: take `BLEND_METRES` as a number of pixels, and the fade is
+    # twice as long on the ground a zoom out.
+    def test_the_fade_is_the_same_at_every_zoom(self):
+        end = self.X * T + 40
+        fine = np.concatenate(
+            [self.filled(self.own(end_u=end), x, self.Y) for x in (self.X, self.X + 1)],
+            axis=1,
+        )
+        coarse = self.filled(
+            self.own(end_u=end, zoom=14), self.X // 2, self.Y // 2, z=14
+        )
+        # A z14 pixel against the mean of the two z15 pixels under it, along a
+        # row: the fade is 30 m over some 120 px, so a pixel is under 0.4 m.
+        pairs = (fine[0, 0::2] + fine[0, 1::2]) / 2
+        np.testing.assert_allclose(coarse[0], pairs, atol=0.4)
+
+    # Mutations: drop the `outside` term in `blend`, and the margin's last
+    # pixel is still metres above the plain world tile beside it; measure to
+    # the pixel rather than one short of it, and it is not exactly the world's.
+    def test_the_fade_is_nothing_by_the_margins_outer_edge(self):
+        end = self.X * T + 200
+        # The claim is this z15 tile and no other: its edge is 56 px past the data.
+        claim = [(self.X, self.Y, self.X, self.Y)]
+        got = self.filled(self.own(end_u=end), self.X, self.Y, ranges=claim)
+        row = got[128]
+        self.assertEqual(row[199], self.WORLD + self.OFFSET)
+        self.assertEqual(row[255], self.WORLD)
+        self.assertTrue((np.diff(row[199:]) <= 1e-4).all())
+        # And continuous where the data ends: no step of its own.
+        self.assertLess(row[199] - row[200], 2.0)
+
+    # Mutation: let each rectangle replace the claim so far (`inside =` for
+    # `inside |=`), and two strips side by side fade as though one were all.
+    def test_two_rectangles_side_by_side_have_no_edge_between_them(self):
+        end = self.X * T + 200
+        x, y = self.X, self.Y
+        one = self.filled(self.own(end_u=end), x, y, ranges=[(x, y, x + 1, y)])
+        two = self.filled(
+            self.own(end_u=end), x, y, ranges=[(x, y, x, y), (x + 1, y, x + 1, y)]
+        )
+        np.testing.assert_array_equal(one, two)
+
+    # Mutation: give a filled pixel the offset of its nearest region pixel
+    # alone (`share = 0` in `blend`), and the step the region has and the world
+    # does not is carried out across the margin, a cliff 100 px long.
+    def test_a_cliff_meeting_the_edge_is_not_drawn_out_from_it(self):
+        pad = 120
+        at = np.arange(T + 2 * pad) - pad
+        x, y = np.meshgrid(at, at)
+        # The region steps 60 m up at row 128 where the world does not.
+        own = np.where(x < 80, np.where(y < 128, 100.0, 160.0), np.nan)
+        got = fill.blend(own, np.full(x.shape, 100.0), pad)
+        steps = np.abs(np.diff(got, axis=0))
+        # At the join it is the region's step, so the two surfaces meet.
+        self.assertGreater(steps[127, 80], 55)
+        # Ten pixels out, and farther, hardly any of it is left.
+        self.assertLess(steps[:, 90].max(), 4.0)
+        self.assertLess(steps[:, 100:].max(), 2.0)
+
+    # Mutation: change the rule or `BLEND_METRES` here or in `blendHeights`
+    # (frontend/src/components/map/terrainBlend.ts) alone.
+    def test_it_is_the_rule_logjam_webs_3d_terrain_draws(self):
+        shared = json.loads(BLEND_CASES.read_text())
+        self.assertEqual(fill.BLEND_METRES, shared["blendMetres"])
+        cases = shared["cases"]
+        self.assertGreaterEqual(len(cases), 3)
+        for case in cases:
+            pad = case["pad"]
+            at = np.arange(T + 2 * pad) - pad
+            x, y = np.meshgrid(at, at)
+            own = np.full(x.shape, np.nan)
+            for r in case["region"]:
+                held = (x >= r["x0"]) & (x < r["x1"]) & (y >= r["y0"]) & (y < r["y1"])
+                own[held] = (r["height"] + r["kx"] * x + r["ky"] * y)[held]
+            w = case["world"]
+            got = fill.blend(own, w["height"] + w["kx"] * x + w["ky"] * y, pad)
+            self.assertGreaterEqual(len(case["expect"]), 6, case["name"])
+            for px, py, want in case["expect"]:
+                self.assertAlmostEqual(
+                    float(got[py, px]), want, 2, f"{case['name']} at {px},{py}"
+                )
+
+
+class TestTemplateWorld(unittest.TestCase):
+    URL = "https://world.test/{z}/{x}/{y}.png"
+    PNG = b"\x89PNG-a tile"
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.world = fill.open_world(self.URL, Path(self.dir.name))
+        self.asked = []
+
+    def answer(self, *replies):
+        replies = list(replies)
+
+        def get(url, timeout):
+            self.asked.append(url)
+            reply = replies.pop(0) if len(replies) > 1 else replies[0]
+            if isinstance(reply, Exception):
+                raise reply
+            return mock.Mock(content=reply)
+
+        return mock.patch.object(fill.requests, "get", get)
+
+    # Mutations: drop the retry loop, and one reset connection stops the run;
+    # never read the cache, and every tile is fetched again.
+    def test_a_tile_is_retried_then_kept(self):
+        with self.answer(fill.requests.ConnectionError("reset"), self.PNG):
+            with mock.patch.object(fill.time, "sleep"):
+                self.assertEqual(self.world.get(13, 7, 5), self.PNG)
+            self.assertEqual(self.world.get(13, 7, 5), self.PNG)
+        self.assertEqual(self.asked, ["https://world.test/13/7/5.png"] * 2)
+        self.assertEqual(self.world.header()["max_zoom"], 13)
+
+    # Mutations: cut the claim at the detail zoom, and it is not the clients'
+    # any more; read the heights at the claim's, and the margin is coarser than
+    # the tiles a map draws beside it.
+    def test_the_zooms_are_the_ones_the_world_declares(self):
+        with mock.patch.dict(os.environ, {"SIM_REGIONS": "1"}):
+            shade = regions.world()["terrain"]["hillshade"]
+        self.assertEqual(self.world.header()["max_zoom"], shade["maxzoom"])
+        self.assertEqual(fill.detail_zoom(self.world), shade["onlineMaxzoom"])
+
+    # Mutations: return None once the attempts are spent, and the archive has
+    # a hole where the tile was; keep whatever answered, and an error page is
+    # read as a tile from then on.
+    def test_a_tile_that_cannot_be_had_stops_the_run(self):
+        for reply in (fill.requests.ConnectionError("down"), b"<Error/>"):
+            with self.answer(reply), mock.patch.object(fill.time, "sleep"):
+                with self.assertRaises(RuntimeError) as stop:
+                    self.world.get(13, 1, 2)
+            self.assertIn("/13/1/2.png", str(stop.exception))
+        self.assertEqual(len(self.asked), 2 * fill.ATTEMPTS)
+        self.assertEqual(list(Path(self.dir.name).rglob("*.png")), [])
+
+
+def tile_of(features, values, extent=4096):
+    """A vector tile of one `contours` layer: (value index, geometry) features."""
+    f = fill._field
+    body = f(1, b"contours")
+    for index, geometry in features:
+        body += f(
+            2, f(2, fill._varint(0) + fill._varint(index)) + f(3, 2) + f(4, geometry)
+        )
+    body += f(3, b"elev") + b"".join(f(4, f(4, v)) for v in values)
+    return f(3, body + f(5, extent) + f(15, 2))
+
+
+def lines_of(tile):
+    """(elev, geometry) of each feature of a tile, in order."""
+    ((_, layer),) = list(fill._fields(tile))
+    parts = list(fill._fields(layer))
+    values = [dict(fill._fields(v))[4] for n, v in parts if n == 4]
+    out = []
+    for n, v in parts:
+        if n == 2:
+            f = dict(fill._fields(v))
+            out.append((values[f[2][1]], f[4]))
+    return out
+
+
+class TestMergeTiles(unittest.TestCase):
+    # Mutations: append the strip's features with their own value indexes, and
+    # they read the region's heights; join the two tiles' bytes, and there are
+    # two layers of one name, of which a client draws one.
+    def test_the_regions_lines_stand_and_the_strips_keep_their_heights(self):
+        region = tile_of([(0, b"aa"), (1, b"bb")], [710, 720])
+        strip = tile_of([(0, b"cc")], [650])
+        merged = fill.merge_tiles(region, strip)
+        self.assertEqual(lines_of(merged), [(710, b"aa"), (720, b"bb"), (650, b"cc")])
+        # The region's own layer is a prefix, byte for byte.
+        ((_, mine),) = list(fill._fields(region))
+        ((_, both),) = list(fill._fields(merged))
+        self.assertTrue(both.startswith(mine))
+
+    # Mutation: drop the extent test, and the strip's lines are drawn at the
+    # wrong scale in the region's tile.
+    def test_a_tile_of_another_shape_is_refused(self):
+        with self.assertRaises(ValueError):
+            fill.merge_tiles(tile_of([], [1]), tile_of([], [1], extent=512))
+
+
+class TestStripHeights(unittest.TestCase):
+    Z, X, Y = 15, 30000, 20000
+
+    def strip(self, built, filled=None, world=500.0, ranges=None):
+        def reader(tiles):
+            made = mock.Mock()
+            made.get = lambda z, x, y: (
+                png(tiles[(x, y)], z=z) if (x, y) in tiles else None
+            )
+            return made
+
+        claim = ranges or [(self.X - 1, self.Y, self.X + 1, self.Y)]
+        return fill.StripHeights(
+            reader(built),
+            reader(filled or {}),
+            lambda z, x, y: np.full((T, T), world, np.float32),
+            13,
+            claim,
+            15,
+        )
+
+    def read(self, strip, x=None):
+        data = strip.get(15, self.X if x is None else x, self.Y)
+        return None if data is None else decode(data)
+
+    # Mutations: keep the region's whole tile (no `keep`), and every line of
+    # the region is drawn twice; drop the overlap, and a gap is left between
+    # its lines and the strip's; look at the tile alone, and a tile whose data
+    # ends at its edge has no overlap.
+    def test_it_is_the_missing_ground_and_a_little_of_the_regions(self):
+        half = np.full((T, T), 800.0, np.float32)
+        half[:, 100:] = np.nan
+        eased = half.copy()
+        eased[:, 100:] = 650.0
+        full = np.full((T, T), 800.0, np.float32)
+        at = (self.X, self.Y)
+        got = self.read(self.strip({at: half}, {at: eased}))
+        m = fill.OVERLAP_PX
+        # A row away from the tile's top and bottom, past which there is no data.
+        self.assertTrue(np.isnan(got[128, m : 100 - m]).all())
+        self.assertTrue((got[128, 100 - m : 100] == 800).all())
+        self.assertTrue((got[128, 100:] == 650).all())
+        # A whole tile beside one with no data: its edge alone.
+        got = self.read(self.strip({at: full, (self.X - 1, self.Y): full}))
+        self.assertTrue(np.isnan(got[m:-m, : T - m]).all())
+        self.assertFalse(np.isnan(got[:, T - m :]).any())
+
+    # Mutations: read the filled archive alone, and ground past the heights'
+    # claim has no line; read the world first and always, and the strip does
+    # not follow the blend.
+    def test_it_is_the_filled_height_or_past_the_fill_the_worlds(self):
+        self.assertTrue((self.read(self.strip({})) == 500).all())
+
+    # Mutations: drop `grid > 0`, and the sea floor is contoured; answer any
+    # zoom or any tile, and lines are cut outside the contour claim.
+    def test_it_holds_no_sea_and_nothing_outside_the_claim(self):
+        self.assertIsNone(self.read(self.strip({}, world=-20.0)))
+        strip = self.strip({})
+        self.assertIsNone(self.read(strip, self.X + 2))
+        self.assertIsNone(strip.get(14, self.X // 2, self.Y // 2))
 
 
 class TestFillArchive(unittest.TestCase):
@@ -474,6 +822,55 @@ class TestFillArchive(unittest.TestCase):
         np.testing.assert_array_equal(got[:, :100], self.half[:, :100])
         self.assertFalse(np.isnan(got).any())
 
+    def deeper_world(self):
+        """The world read to z10 for heights while its claim is cut at z9: the
+        two zooms of a `TemplateWorld`. Its z10 is 50 m above the plane."""
+        world = mock.Mock()
+        world.header.return_value = {"max_zoom": self.TOP, "detail_zoom": self.ZR}
+        world.get = lambda z, x, y: png(ramp(z, x, y) + 50.0 * (z == self.ZR), z=z)
+        return mock.patch.object(fill, "open_world", return_value=world)
+
+    # Mutations: read the heights at the claim's zoom (`header()["max_zoom"]`
+    # for `detail_zoom` in `_open`), and the margin is the plane, coarser than
+    # what a map draws beside it; cut the claim at `detail_zoom` in
+    # `fill_archive`, and the margin stops at the region's own z10 tile.
+    def test_the_heights_are_read_deeper_than_the_claim_is_cut(self):
+        with self.deeper_world():
+            self.run_fill()
+        _, found = self.tiles()
+        x, y = self.TILE
+        self.assertEqual(
+            {k for k in found if k[0] == 10},
+            {(10, a, b) for a in (x, x + 1) for b in (y, y + 1)},
+        )
+        # The row furthest from the region's data, past the blend.
+        np.testing.assert_array_equal(
+            decode(found[(10, x, y + 1)])[-1], snap(ramp(10, x, y + 1) + 50.0)[-1]
+        )
+
+    # Mutation: hand `StripHeights` the claim's zoom in `fill_contours`, and
+    # the strip's lines are cut from coarser heights than the margin's.
+    def test_the_contour_strip_reads_the_same_zoom(self):
+        class Made(Exception):
+            pass
+
+        region = str(self.region)
+        with self.deeper_world():
+            with mock.patch.object(fill, "StripHeights", side_effect=Made) as strip:
+                with self.assertRaises(Made):
+                    fill.fill_contours(
+                        region,
+                        region,
+                        region,
+                        "world",
+                        self.out,
+                        self.borders,
+                        self.coverage,
+                        {},
+                        self.TOP,
+                    )
+        self.assertEqual(strip.call_args.args[3], self.ZR)
+
     # Mutation: fill from anything but the world's archive, and a margin pixel
     # is not the world's height there.
     def test_a_margin_pixel_is_the_worlds_height_there(self):
@@ -482,14 +879,16 @@ class TestFillArchive(unittest.TestCase):
         x, y = self.TILE
         # The tile below the region's, one the region has no tile for: the
         # world's plane at this zoom, to the archive's quarter metre.
+        # Its first rows are eased into the region's, 2 m higher (`blend`).
         got = decode(found[(10, x, y + 1)])
-        np.testing.assert_allclose(got, snap(ramp(10, x, y + 1)), atol=0.13)
+        np.testing.assert_allclose(got[8:], snap(ramp(10, x, y + 1))[8:], atol=0.13)
+        self.assertGreater((got[0] - ramp(10, x, y + 1)[0]).mean(), 1.0)
         # Where the region's coarse tile has a height it stands; elsewhere it
         # is the world's tile at the world's own zoom.
         coarse = decode(found[(9, x // 2, y // 2)])
         self.assertTrue((coarse[: T // 2, : T // 2] == 1123.0).all())
         np.testing.assert_array_equal(
-            coarse[T // 2 :, :], snap(ramp(9, x // 2, y // 2))[T // 2 :, :]
+            coarse[T // 2 + 8 :, :], snap(ramp(9, x // 2, y // 2))[T // 2 + 8 :, :]
         )
 
     # Mutation: drop the `margin` key from the metadata in `fill_archive`, and
@@ -534,6 +933,26 @@ class TestFillArchive(unittest.TestCase):
             self.run_fill(source=self.out, out=again)
         self.assertIn("as it was built", str(stop.exception))
         self.assertFalse(again.exists())
+
+    # Mutation: drop either `refuse_filled` call in `fill_contours`, and a strip
+    # is merged into an archive that has one, or masked by filled heights.
+    def test_a_strip_is_not_added_twice_or_masked_by_filled_heights(self):
+        self.run_fill()
+        d = Path(self.dir.name)
+        for source, built in ((self.out, self.region), (self.region, self.out)):
+            with self.assertRaises(SystemExit) as stop:
+                fill.fill_contours(
+                    str(source),
+                    str(built),
+                    str(self.out),
+                    str(self.world),
+                    d / "c.pmtiles",
+                    self.borders,
+                    self.coverage,
+                    {},
+                    self.TOP,
+                )
+            self.assertIn("as it was built", str(stop.exception))
 
     # Mutation: drop the `declared` comparison in `fill_archive`, and a fill
     # cut at the world archive's zoom is read by clients that cut the claim at
@@ -654,12 +1073,20 @@ class TestMain(unittest.TestCase):
             "slope": {**ARCHIVE, "archivePath": "m/slope.pmtiles"},
         },
     }
-    WORLD = {"terrain": {"heights": {"sampleZoom": 13}, "hillshade": {"maxzoom": 13}}}
+    WORLD = {
+        "terrain": {
+            "heights": {"sampleZoom": 13},
+            "hillshade": {"maxzoom": 13},
+            "slope": {"maxzoom": 13},
+        }
+    }
 
     def run_main(self, argv, region=None, world=None, every=None):
         calls = []
 
-        def fake(kind, source, world_path, target, borders, coverage, jobs, declared):
+        def fake(
+            kind, source, world_path, target, borders, coverage, jobs, declared, cache
+        ):
             calls.append((kind, source, world_path, target, declared))
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b"x")
@@ -805,7 +1232,7 @@ class TestMain(unittest.TestCase):
                     tmp,
                 ]
             )
-        self.assertEqual(calls[0][4], [13, 13])
+        self.assertEqual(calls[0][4], [13, 13, 13])
 
     # Mutation: read the archives from the wrong place or fill only the first
     # region in `--all`, and a refill after the world changes leaves a region's
@@ -868,6 +1295,113 @@ class TestMain(unittest.TestCase):
                 ("slope", "/built/slope.pmtiles"),
             ],
         )
+
+    # Mutations: fill the slope of a world that declares none, or contours
+    # without the heights they are cut from or a world that draws contours.
+    def test_it_fills_only_what_the_world_has(self):
+        contours = {**self.ARCHIVE, "archivePath": "m/contours.pmtiles"}
+        region = {
+            **self.REGION,
+            "contourSpec": {},
+            "terrain": {**self.REGION["terrain"], "contours": contours},
+        }
+        world = {"terrain": {**self.WORLD["terrain"], "slope": None}}
+        base = ["--region", "simnz", "--world", "w/{z}/{x}/{y}", "--out", "out"]
+        for argv, why in (
+            (["--slope", "a/s.pmtiles"], "no slope"),
+            (["--contours", "a/c.pmtiles"], "--heights too"),
+            (["--heights", "a/h.pmtiles", "--contours", "a/c.pmtiles"], "no contours"),
+        ):
+            with self.assertRaises(SystemExit) as stop:
+                self.run_main(base + argv, region=region, world=world)
+            self.assertIn(why, str(stop.exception))
+
+    # Mutation: name contours first in `main`'s given archives, or cut the strip
+    # from the as-built heights, and there is no filled archive to cut it from.
+    def test_the_contours_follow_the_heights_they_are_cut_from(self):
+        contours = {**self.ARCHIVE, "archivePath": "m/contours.pmtiles"}
+        region = {
+            **self.REGION,
+            "contourSpec": {},
+            "terrain": {**self.REGION["terrain"], "contours": contours},
+        }
+        world = {"terrain": {**self.WORLD["terrain"], "contours": {"maxzoom": 12}}}
+        cut = []
+
+        def fake(source, built, filled, _world, target, _b, _c, _spec, top, _cache):
+            self.assertTrue(Path(filled).exists(), "cut before the fill")
+            cut.append((source, built, filled, target, top))
+            target.write_bytes(b"x")
+            return 1
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(fill, "fill_contours", fake),
+            mock.patch.object(dem, "need_pmtiles"),
+        ):
+            calls = self.run_main(
+                [
+                    "--region",
+                    "simnz",
+                    "--world",
+                    "w/{z}/{x}/{y}",
+                    "--out",
+                    tmp,
+                    "--contours",
+                    "a/contours.pmtiles",
+                    "--heights",
+                    "a/h.pmtiles",
+                ],
+                region=region,
+                world=world,
+            )
+        self.assertEqual([c[0] for c in calls], ["heights"])
+        self.assertEqual(
+            cut,
+            [
+                (
+                    "a/contours.pmtiles",
+                    "a/h.pmtiles",
+                    f"{tmp}/h.pmtiles",
+                    Path(tmp) / "contours.pmtiles",
+                    12,
+                )
+            ],
+        )
+
+    # Mutation: drop the `need_pmtiles` call in `fill_region`, and a machine
+    # without the binary finds out after every heights tile is written.
+    def test_a_missing_pmtiles_binary_stops_it_before_any_fill(self):
+        contours = {**self.ARCHIVE, "archivePath": "m/contours.pmtiles"}
+        region = {
+            **self.REGION,
+            "contourSpec": {},
+            "terrain": {**self.REGION["terrain"], "contours": contours},
+        }
+        world = {"terrain": {**self.WORLD["terrain"], "contours": {"maxzoom": 12}}}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(dem.shutil, "which", lambda _: None),
+        ):
+            with self.assertRaises(SystemExit) as stop:
+                self.run_main(
+                    [
+                        "--region",
+                        "simnz",
+                        "--world",
+                        "w/{z}/{x}/{y}",
+                        "--out",
+                        tmp,
+                        "--heights",
+                        "a/h.pmtiles",
+                        "--contours",
+                        "a/c.pmtiles",
+                    ],
+                    region=region,
+                    world=world,
+                )
+            self.assertIn("pmtiles", str(stop.exception))
+            self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
 if __name__ == "__main__":

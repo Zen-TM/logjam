@@ -274,7 +274,7 @@ export function selectFlushBatch(
 // reorders keys, names are trimmed) reads as replaced.
 
 /** Serialised for comparison: key order and outer whitespace don't count. */
-function comparable(value: unknown): string {
+export function comparable(value: unknown): string {
   return JSON.stringify(value ?? null, (_key, inner: unknown) => {
     if (typeof inner === "string") return inner.trim();
     if (inner && typeof inner === "object" && !Array.isArray(inner)) {

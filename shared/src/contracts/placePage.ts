@@ -43,13 +43,13 @@ export const PLACE_PAGE = {
     { key: "sources", shareeSees: true },
     { key: "photos", shareeSees: true },
     { key: "route", shareeSees: true },
+    { key: "points", shareeSees: true },
     // "Show the weather here": WEATHER's words and figures.
     { key: "weather" },
     // The owner's pick of a river gauge, read-only to a sharee, who sees the
     // section only when one is set. The owner with none gets a quiet way to
     // choose; Logjam never picks for them.
     { key: "gauge", shareeSees: true },
-    { key: "linkedPlaces", ownerOnly: true },
     { key: "trips" },
     { key: "sharedWith", ownerOnly: true },
   ],
@@ -63,7 +63,7 @@ export const PLACE_PAGE = {
     alsoKnownAs: PLACE_FORM.copy.alsoKnownAs,
     photos: PLACE_FORM.copy.photos,
     route: PLACE_FORM.copy.route,
-    linkedPlaces: t`Linked places`,
+    points: t`Points`,
     trips: t`Your trips`,
     sharedWith: t`Shared with`,
 
@@ -82,31 +82,17 @@ export const PLACE_PAGE = {
     // An empty slot gets a short label, not a lesson (UX §11).
     notesEmpty: t`No notes yet.`,
     photosEmpty: t`No photos yet.`,
-    routeEmpty: t`No route yet.`,
-    linkedPlacesEmpty: t`No linked places.`,
+    routeEmpty: t`No routes yet.`,
     tripsEmpty: t`No trips logged here yet.`,
     // Trips are private to their owner, so a sharee sees only their own.
     tripsShared: t`None of your trips are linked to this place.`,
     sharedWithEmpty: t`Not shared with anyone yet.`,
     shareWithFriend: t`Share with a friend`,
-    linkAPlace: t`Link a place`,
-    linkAPlaceHint: t`A carpark, a campsite, the exit.`,
-    unlinkFromPlace: t`Unlink from this place`,
-    unlinkHint: t`Both places are kept.`,
-    unlinked: t`Unlinked.`,
-    linkFailed: t`Couldn't link that place.`,
-    unlinkFailed: t`Couldn't unlink that place.`,
-
     // Both clients open a parked value to decide what to do with it.
     doesntFitCopied: t`These came across when you copied this place. Open one to decide what to do with it.`,
     doesntFitTypeChange: t`These are left over from when you changed this place's type. Open one to decide what to do with it.`,
   },
 } as const satisfies ScreenContract;
-
-/** The done-toast for a new link, on both clients. */
-export function placeLinkedToast(name: string): string {
-  return t`Linked to ${name}.`;
-}
 
 /** The two verbs the page draws as buttons, in order; the ⋯ holds the rest. */
 export const PLACE_PAGE_PRIMARY_VERBS = [

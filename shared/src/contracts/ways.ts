@@ -98,6 +98,7 @@ export const IMPORT_PREVIEW = {
   pointsChoice: {
     places: t`As separate Places`,
     onWay: ON_WAY,
+    onPlace: t`As points on a place`,
     none: t`Don't import`,
   } satisfies Record<WaypointsChoice, string>,
   /** Why a disabled chip is disabled, said where the chips are. */
@@ -119,11 +120,14 @@ export const IMPORT_PREVIEW = {
       .join(" · "),
   /** The Import button, saying what it will make: "Import 3 Ways and 28 Places",
    *  or "Done" when every point is already a Place and nothing is left to make. */
-  button: (ways: number, places: number): string => {
-    if (ways === 0 && places === 0) return t`Done`;
+  button: (ways: number, places: number, points = 0): string => {
+    if (ways === 0 && places === 0 && points === 0) return t`Done`;
     const waysText = plural(ways, "# Way", "# Ways");
     const placesText = plural(places, "# Place", "# Places");
-    if (ways > 0 && places > 0) return t`Import ${waysText} and ${placesText}`;
-    return t`Import ${ways > 0 ? waysText : placesText}`;
+    const pointsText = plural(points, "# point", "# points");
+    // The points go to one place or to Places, never both.
+    const other = points > 0 ? pointsText : places > 0 ? placesText : null;
+    if (ways > 0 && other) return t`Import ${waysText} and ${other}`;
+    return t`Import ${ways > 0 ? waysText : (other ?? placesText)}`;
   },
 } as const;

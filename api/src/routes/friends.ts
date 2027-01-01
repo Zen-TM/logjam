@@ -567,7 +567,7 @@ router.delete(
 // arbitrary caller-supplied place id. These routes accept no place id: the
 // set is derived from the caller's own ownership via `place: { ownerId }`,
 // so a place the caller can't see is simply absent and there is no id to
-// vet. Same pattern (and same rationale) as GET /places/tracks and GET
+// vet. Same pattern (and same rationale) as GET
 // /places. Filtering on the place's `ownerId` rather than the share's
 // `sharedById` is deliberate: it derives from ownership directly instead of
 // trusting that `sharedById` still equals the owner.
@@ -935,14 +935,11 @@ router.delete(
         list.push(m.id);
         mediaIdsByPlace.set(placeId, list);
       }
-      // A linked route rides with the shared place record.
+      // Linked routes ride with the shared place record.
       const revokedRoutes = await prisma.route.findMany({
         where: { placeId: { in: revoked.map((r) => r.placeId) } },
         select: { id: true, placeId: true },
       });
-      const routeIdByPlace = new Map(
-        revokedRoutes.map((route) => [route.placeId!, route.id]),
-      );
       await prisma.$transaction(async (tx) => {
         await tx.syncTombstone.createMany({
           data: revoked.flatMap((r) =>
@@ -952,7 +949,9 @@ router.delete(
               shareId: r.id,
               placeId: r.placeId,
               placeMediaIds: mediaIdsByPlace.get(r.placeId) ?? [],
-              routeId: routeIdByPlace.get(r.placeId) ?? null,
+              routeIds: revokedRoutes
+                .filter((route) => route.placeId === r.placeId)
+                .map((route) => route.id),
             }),
           ),
         });

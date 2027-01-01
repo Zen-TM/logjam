@@ -70,21 +70,45 @@ export type TerrainArchive = {
   licence: LicenceId;
   tileBytes: TileBytes;
   /**
-   * True where the archive holds the world's heights past the region's own
-   * data, written there by `topo/margin_fill.py` (ADR 0055). Declared, not
-   * inferred from the world: `regions.test.ts` ("declares a region's heights
-   * and slope filled exactly where its world declares heights") fails when the
-   * world gains heights and this is not set, and `margin_fill.py` writes an
+   * The deepest zoom a map reads online, where the set has one past `maxzoom`,
+   * which stays what a save keeps and what a region's claim is cut at
+   * (`regionClaim`). Read it through `drawnMaxzoom`.
+   */
+  onlineMaxzoom?: number;
+  /**
+   * True where the archive holds the world's heights (or, for contours, lines
+   * cut from them) past the region's own data, written there by
+   * `topo/margin_fill.py` (ADR 0055). Declared, not inferred from the world:
+   * `regions.test.ts` ("declares a region's archives filled exactly where its
+   * world declares that layer") fails when the world gains heights, slope or
+   * contours and the region's does not set this, and `margin_fill.py` writes an
    * archive only where it is.
    */
   margin?: true;
 };
 
+/**
+ * A layer that is either an archive (`TerrainArchive`) or, with a null
+ * `archivePath`, tiles read straight from a public set (terrarium.ts).
+ */
+export type TileLayer = Omit<TerrainArchive, "archivePath"> & {
+  archivePath: string | null;
+  urlTemplate?: string | null;
+};
+
+/** The deepest zoom of `layer` a map draws online. */
+export function drawnMaxzoom(
+  layer: Pick<TileLayer, "maxzoom" | "onlineMaxzoom">,
+): number {
+  return Math.max(layer.maxzoom, layer.onlineMaxzoom ?? 0);
+}
+
 /** The height source the other archives are cut from; one of the region's `dem`. */
 export type HeightsArchive = DemSource & {
   /** What a save's list calls the clip, after "Elevation data,": "NSW 5 m". */
   name: string;
-  archivePath: string;
+  /** How detailed a height read from it is, as the map point panel says it. */
+  detail: string;
   coverage: TerrainArchive["coverage"];
   tileBytes: TileBytes;
   /** As `TerrainArchive.margin`. */
@@ -145,7 +169,7 @@ export type WeatherFeed = {
 export type RegionTerrain = {
   heights?: HeightsArchive;
   slope?: TerrainArchive;
-  hillshade?: TerrainArchive;
+  hillshade?: TileLayer;
   contours?: TerrainArchive;
   land?: LandArchive;
   fire?: FireArchive;
@@ -333,6 +357,7 @@ export type Region = {
 const NSW_HEIGHTS = {
   id: "nsw-5m",
   name: t`NSW 5 m`,
+  detail: t`5 m NSW elevation model`,
   sampleZoom: 15,
   // NSW and the ACT. Inside it a tile the build did not produce is simply
   // absent, and the position falls through.
@@ -364,7 +389,11 @@ const NSW_HEIGHTS = {
     "Elevation: derived from the NSW 5 m Digital Elevation Model, © State of New South Wales (Spatial Services), extracted October 2026. CC BY 3.0 AU.",
   creditHtml:
     'Elevation: derived from the NSW 5 m Digital Elevation Model, © State of New South Wales (<a href="https://www.spatial.nsw.gov.au">Spatial Services</a>), extracted October 2026. <a href="https://creativecommons.org/licenses/by/3.0/au/">CC BY 3.0 AU</a>.',
-} as const satisfies DemSource & { name: string; tileBytes: TileBytes };
+} as const satisfies DemSource & {
+  name: string;
+  detail: string;
+  tileBytes: TileBytes;
+};
 
 /** A layer cut from the heights carries their credit, under its own name. */
 const derived = (layer: string) => ({
@@ -716,7 +745,7 @@ const EMPTY_WORLD: Region = {
   id: "world",
   name: t`The world`,
   fullName: t`The world`,
-  heightsSource: t`the Copernicus model`,
+  heightsSource: t`public terrain data`,
   view: { center: [0, 0], zoom: 2 },
   timeZone: "UTC",
   borders: [],
@@ -743,8 +772,8 @@ export const WORLD: Region = simRegionsOn() ? SIM_WORLD : EMPTY_WORLD;
 /**
  * Prod's world and the simulated one, whatever the switch says: the pair
  * topo/regions.json is written from (topoRegions.ts), and the worlds a region
- * is held against by `regions.test.ts` ("declares a region's heights and
- * slope filled exactly where its world declares heights"). `WORLD` is the one
+ * is held against by `regions.test.ts` ("declares a region's archives filled
+ * exactly where its world declares that layer"). `WORLD` is the one
  * the switch picks.
  */
 export const WORLDS_WITH_SIMULATED: readonly [prod: Region, simulated: Region] =
@@ -1032,7 +1061,7 @@ export function regionsTouching(
 }
 
 /** Whether a region declares a vector basemap or any Terrain archive. */
-function declaresAnything(region: Region): boolean {
+export function declaresAnything(region: Region): boolean {
   return (
     region.vector !== null ||
     Object.values(region.terrain).some((archive) => archive !== undefined)
@@ -1162,7 +1191,7 @@ export function layerIn<K extends keyof RegionTerrain>(
  * The credit of the world's heights where a region's archives hold them: past
  * the region's own data its heights and slope archives (and the hillshade, which
  * is its heights) are the world's heights, written there by
- * `topo/margin_fill.py` (ADR 0055). Every reader that credits what a region's
+ * `topo/margin_fill.py`, and its contours there are cut from them (ADR 0055). Every reader that credits what a region's
  * archive shows adds this line to the region's, for the archive `layer` it
  * shows. Null where the world declares no heights (prod's, so nothing is
  * filled and nothing is added), where the region's archive is not declared
@@ -1172,7 +1201,7 @@ export function layerIn<K extends keyof RegionTerrain>(
 export function worldFillCredit(
   region: Region | null,
   world: Region = WORLD,
-  layer: "heights" | "slope" = "heights",
+  layer: "heights" | "slope" | "contours" = "heights",
 ): { credit: string; creditHtml: string } | null {
   const heights = layerIn(world, "heights");
   if (!region || !heights) return null;

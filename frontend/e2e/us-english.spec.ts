@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./__fixtures__/test";
 import { stubMaster } from "./__fixtures__/stubMaster";
 
 // Logjam Web started in US English: the words and the day order that differ

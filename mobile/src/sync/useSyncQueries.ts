@@ -14,7 +14,6 @@ import {
   listMirrorPlaces,
   listMirrorPlaceTypes,
   listMirrorTrips,
-  listMirrorPlaceLinks,
   listLoggedTrackIds,
   listMirrorRoutes,
   getMirrorPlace,
@@ -23,7 +22,6 @@ import {
   type MirrorPlaceType,
   type MirrorMedia,
   type MirrorTrip,
-  type MirrorPlaceLink,
   type MirrorRoute,
 } from "./mirrorStore";
 import { mirrorQueryError } from "./mirrorQueryError";
@@ -120,7 +118,6 @@ function useMirrorQuery<T>(read: () => Promise<T>): MirrorQueryState<T> {
 const readPlaces = () => listMirrorPlaces();
 const readPlaceTypes = () => listMirrorPlaceTypes();
 const readTrips = () => listMirrorTrips();
-const readPlaceLinks = () => listMirrorPlaceLinks();
 const readShareCounts = () => countOutgoingSharesByPlace();
 const readIncomingShareOwners = () => incomingShareOwnerByPlace();
 
@@ -153,18 +150,14 @@ export function useMirrorTrip(id: string): MirrorQueryState<MirrorTrip | null> {
   return useMirrorQuery(read);
 }
 
-export function useMirrorPlaceLinks(): MirrorQueryState<MirrorPlaceLink[]> {
-  return useMirrorQuery(readPlaceLinks);
-}
-
 /** Every route the account can see (own + through a place share). */
 export function useMirrorRoutes(): MirrorQueryState<MirrorRoute[]> {
   return useMirrorQuery(listMirrorRoutes);
 }
 
 /**
- * Every route file attached to this account's places or trips, for the map's
- * two route layers. Mirror-backed, so it works with no signal.
+ * Every route file attached to this account's trips, for the map's "Trip
+ * routes" layer. Mirror-backed, so it works with no signal.
  */
 export function useMirrorLinkedTracks(
   linkedType: "place" | "tripLog",

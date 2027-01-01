@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./__fixtures__/test";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
 
 // A place's route is added from its own page, or from the same section in its
@@ -23,13 +23,13 @@ async function openHiddenSlot(page: Page) {
     .filter({ hasText: SEED_NAMES.hiddenSlot })
     .first()
     .click();
-  await expect(aside.getByText("No route yet.")).toBeVisible({
+  await expect(aside.getByText("No routes yet.")).toBeVisible({
     timeout: 15_000,
   });
   return aside;
 }
 
-// Mutation: drop the owner-only "Add a way" button from the Route section, or
+// Mutation: drop the owner-only "Add a way" button from the Routes section, or
 // stop `updateRoute` writing the placeId.
 test("an owner adds a route from a way already in the app", async ({
   page,
@@ -47,10 +47,10 @@ test("an owner adds a route from a way already in the app", async ({
     .click();
 
   try {
-    await expect(page.getByText("Route linked to this place.")).toBeVisible();
+    await expect(page.getByText("Route added to this place.")).toBeVisible();
     await expect(aside.getByText(SEED_NAMES.duFaurApproach)).toBeVisible();
     await expect(
-      aside.getByRole("button", { name: "Replace this place's route" }),
+      aside.getByRole("button", { name: "Add a way" }),
     ).toBeVisible();
   } finally {
     // Put it back, even when an assertion failed: the cases share one place.
@@ -65,7 +65,7 @@ test("an owner adds a route from a way already in the app", async ({
 });
 
 // Mutation: give the edit dialog its own route uploader again, or drop the
-// Route section from it.
+// Routes section from it.
 test("the edit dialog adds a route through the same dialog", async ({
   page,
 }) => {
@@ -78,7 +78,7 @@ test("the edit dialog adds a route through the same dialog", async ({
     .click();
   await page.getByRole("menuitem", { name: "Edit place" }).click();
   const edit = page.getByRole("dialog", { name: "Edit place" });
-  await expect(edit.getByText("No route yet.")).toBeVisible();
+  await expect(edit.getByText("No routes yet.")).toBeVisible();
   await edit.getByRole("button", { name: "Add a way" }).click();
   await page
     .getByRole("dialog", { name: "Add a way" })
@@ -90,7 +90,7 @@ test("the edit dialog adds a route through the same dialog", async ({
     .click();
 
   try {
-    await expect(page.getByText("Route linked to this place.")).toBeVisible();
+    await expect(page.getByText("Route added to this place.")).toBeVisible();
     await expect(edit.getByText(SEED_NAMES.duFaurApproach)).toBeVisible();
     // The page under the dialog shows it too, without a Save.
     await expect(aside.getByText(SEED_NAMES.duFaurApproach)).toBeVisible();
@@ -118,22 +118,28 @@ test("an owner adds a route from a GPX file", async ({ page }) => {
   });
 
   try {
-    await expect(
-      page.getByText("Route file linked to this place."),
-    ).toBeVisible();
-    await expect(aside.getByText("e2e-line.gpx")).toBeVisible();
+    await expect(page.getByText("Route added to this place.")).toBeVisible();
+    await expect(aside.getByText("e2e-line", { exact: true })).toBeVisible();
   } finally {
     // Put it back, even when an assertion failed.
-    const remove = aside.getByRole("button", {
-      name: "Delete the track e2e-line.gpx",
+    const unlink = aside.getByRole("button", {
+      name: "Unlink from this place",
     });
-    if ((await remove.count()) > 0) {
-      await remove.click();
+    if ((await unlink.count()) > 0) {
+      await unlink.click();
+      await expect(page.getByText("Route unlinked.")).toBeVisible();
+    }
+    // The route made from the file stays in Ways: delete it there.
+    await page.getByRole("button", { name: "Ways", exact: true }).click();
+    const row = aside.getByRole("button", { name: "Actions for e2e-line" });
+    if ((await row.count()) > 0) {
+      await row.click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
       await page
         .getByRole("alertdialog")
         .getByRole("button", { name: "Delete", exact: true })
         .click();
-      await expect(aside.getByText("No route yet.")).toBeVisible();
+      await expect(row).toHaveCount(0);
     }
   }
 });

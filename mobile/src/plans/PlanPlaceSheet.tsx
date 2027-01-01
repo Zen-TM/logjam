@@ -2,7 +2,8 @@
 // and who added it. Opened from a place row on the plan's On the map and from its pin
 // in plan mode. Read-only here: a plan place is edited in the plan, not saved
 // over the caller's own, and works offline from the cached plan.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { setFocusedPlace } from "../places/focusedPlace";
 import { Text, View } from "react-native";
 import {
   attributeRows,
@@ -58,6 +59,11 @@ export function PlanPlaceSheet({
   const theme = useTheme();
   const styles = useStyles();
   const [viewing, setViewing] = useState<ViewerMedia[] | null>(null);
+  // Opening a plan's place, from whichever list or pin, puts it in focus.
+  const placeId = place?.id;
+  useEffect(() => {
+    if (placeId) setFocusedPlace(placeId);
+  }, [placeId]);
   // Save a copy is this sheet's sub-mode, reset for each place.
   const [saving, setSaving] = useState(false);
   const [savingFor, setSavingFor] = useState(place?.id ?? null);
@@ -142,6 +148,23 @@ export function PlanPlaceSheet({
             </Text>
           ) : null}
           {place.notes ? <NoteBody notes={place.notes} /> : null}
+          {/* Copied in with the place: read only in the plan. */}
+          {place.points.length > 0 ? (
+            <>
+              <SectionHeader
+                title={PLACE_PAGE.copy.points}
+                count={place.points.length}
+              />
+              {place.points.map((point) => (
+                <Row
+                  key={point.id}
+                  icon="place"
+                  title={point.name}
+                  subtitle={point.note}
+                />
+              ))}
+            </>
+          ) : null}
           <SectionHeader title={PLACE_PAGE.copy.position} />
           <PositionRows
             point={place}

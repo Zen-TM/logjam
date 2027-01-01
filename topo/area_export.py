@@ -21,9 +21,9 @@ archives are the ones of the region the box is exported from
 
 Rasters are warped once into the grid of that region (the API names its EPSG
 on the job: MGA in NSW, NZTM in New Zealand, a UTM zone where no region is), at
-the cell `export_zoom` picks, 5 m wherever the archive ends at z15: in web
-mercator a GIS computing slope from the heights would be off by
-1/cos(latitude). The tiles are first written into one tiled GeoTIFF on disk,
+the cell `export_zoom` picks, 5 m where neither the archive nor a public LiDAR
+block goes past z15: in web mercator a GIS computing slope from the heights
+would be off by 1/cos(latitude). The tiles are first written into one tiled GeoTIFF on disk,
 so memory stays flat however large the box: GDAL warps it in chunks.
 
 Inside a sharpened area the user may read (ADR 0040), the API names the area
@@ -32,6 +32,12 @@ GeoTIFF or GeoPackage adds the area's own rasters, at its own cell, cut to its
 survey's footprint: the 5 m files stay whole, and the area's sit beside them.
 An MBTiles draws each tile from the one archive the map would
 (`tile_archive`), down to the area's zmax.
+
+Public LiDAR blocks (`lidar_blocks`, shared/src/lidarBlocks.ts) are areas too,
+but public ones: they go into the region's own files, over its 5 m, so every
+layer drawn from heights or slope has the finer ground, at the cell a deeper
+region would get (`export_zoom`). Each block level is one mosaic, warped over
+the 5 m one, so a block's gap or edge shows the 5 m beneath, not a hole.
 
 An MBTiles stays in web mercator, where its tiles are. Its contours are the
 statewide contour archive's own lines, the ones the map draws, read a tile at
@@ -52,6 +58,7 @@ import subprocess
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from pathlib import Path
@@ -80,6 +87,7 @@ from build_nsw_dem import (
     ZMAX,
     contour_height,
     contour_step,
+    tile_bounds_3857,
     tile_range,
 )
 from build_nsw_dem import write_mosaic as _write_mosaic
@@ -132,6 +140,12 @@ MAX_SIDE_KM = 100
 MAX_CELLS = (MAX_SIDE_KM * 1000 // CELL_M) ** 2
 # shared/src/sharpen.ts TERRAIN_ROUTED_FROM (tests/test_area_export.py).
 ROUTED_FROM = {"heights": 15, "slope": 15, "contours": 14}
+# The list of public LiDAR blocks in the topo bucket, and what stands for them
+# in a job's `source_job_ids`, where the API ranked them among the user's areas
+# (shared/src/lidarBlocks.ts; tests/test_area_export.py `SyncWithShared`).
+LIDAR_DIR = "master/lidar/v1"
+LIDAR_INDEX_KEY = f"{LIDAR_DIR}/index.json"
+LIDAR_MARKER = "lidar"
 
 
 class AreaExportError(Exception):
@@ -196,12 +210,19 @@ def margin_credit(
     """The world's heights credit, for every layer drawn from the heights, slope
     or hillshade of a region whose archives are filled (ADR 0055): whatever the
     box, since filled water and holes lie inside the borders too and the export
-    cannot tell which of its pixels were filled. Contours are never credited to
-    the world (`filled_borders` cuts their lines at the borders). None where
-    the archive is not filled, the world declares no heights, or only contours
-    are asked (tests/test_area_export.py `TestMarginCredit`)."""
+    cannot tell which of its pixels were filled. Contours are credited to the
+    world only where the region declares its contours filled. None where the
+    archive is not filled, the world declares no heights, or only unfilled
+    contours are asked (tests/test_area_export.py `TestMarginCredit`)."""
     line = regions.world_fill_credit(region, world_region)
-    held = [l for l in layers if l != "contours"]
+    # Each layer by its own archive's declaration; a hillshade is the heights'.
+    held = [
+        l
+        for l in layers
+        if regions.world_fill_credit(
+            region, world_region, "heights" if l == "hillshade" else l
+        )
+    ]
     return area_credit_line(held, line) if line and held else None
 
 
@@ -225,6 +246,8 @@ class Area:
     credit: str
     keys: Dict[str, Optional[str]]
     footprint: Optional[dict]
+    # A public LiDAR block (`lidar_blocks`).
+    public: bool = False
 
     @property
     def contours(self) -> bool:
@@ -271,6 +294,70 @@ def area_from(row: dict) -> Optional[Area]:
         keys={k: keys.get(k) for k in ("heights", "slope", "contours")},
         footprint=footprint if isinstance(footprint, dict) else None,
     )
+
+
+def lidar_blocks(index: object) -> Optional[List[Area]]:
+    """The blocks of a parsed index, or None: `parseLidarIndex` and
+    `lidarBlockAreas` (shared/src/lidarBlocks.ts), as strict. Both sides read
+    shared/src/__fixtures__/lidar-index.json
+    (tests/test_area_export.py `LidarIndex`)."""
+    if not isinstance(index, dict) or index.get("v") != 1:
+        return None
+    built, credit = index.get("built"), index.get("credit")
+    surveys, rows = index.get("surveys"), index.get("blocks")
+    try:
+        datetime.fromisoformat(built)
+    except (TypeError, ValueError):
+        return None
+    if not (
+        isinstance(credit, str)
+        and credit
+        and isinstance(surveys, str)
+        and re.fullmatch(r"surveys-[0-9a-f]+\.pmtiles", surveys)
+        and isinstance(rows, list)
+    ):
+        return None
+    blocks: Dict[Tuple[int, int], Area] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            return None
+        x, y, rev = row.get("x"), row.get("y"), row.get("rev")
+        zmax, contours = row.get("zmax"), row.get("contours")
+        captured = row.get("captured", "")
+        if not (
+            all(type(n) is int and 0 <= n < 4096 for n in (x, y))
+            and isinstance(rev, str)
+            and re.fullmatch(r"[0-9a-f]{8}", rev)
+            and zmax in (16, 17)
+            and (
+                captured is None
+                or (
+                    isinstance(captured, str)
+                    and re.fullmatch(r"\d{4}(0[1-9]|1[0-2])", captured)
+                )
+            )
+            and isinstance(contours, bool)
+            and (x, y) not in blocks
+        ):
+            return None
+        key = f"{LIDAR_DIR}/{x}-{y}-{rev}"
+        tiles15 = (8 * x, 8 * y, 8 * x + 7, 8 * y + 7)
+        west, south, east, north = tile_to_bbox(x, y, 12)
+        blocks[(x, y)] = Area(
+            id=f"b-{x}-{y}-{rev}",
+            zmax=zmax,
+            tiles15=tiles15,
+            coverage=(west, south, east, north),
+            credit=credit,
+            keys={
+                "heights": f"{key}/heights.pmtiles",
+                "slope": f"{key}/slope.pmtiles",
+                "contours": f"{key}/contours.pmtiles" if contours else None,
+            },
+            footprint=None,
+            public=True,
+        )
+    return list(blocks.values())
 
 
 def tile_archive(
@@ -360,9 +447,14 @@ def grid_extent(bbox: Bbox, epsg: int, cell: int = CELL_M) -> Tuple[Bbox, Bbox]:
 
 def s3_ranges(s3, bucket: str, key: str) -> GetBytes:
     def get_bytes(offset: int, length: int) -> bytes:
-        return s3.get_object(
-            Bucket=bucket, Key=key, Range=f"bytes={offset}-{offset + length - 1}"
-        )["Body"].read()
+        try:
+            return s3.get_object(
+                Bucket=bucket, Key=key, Range=f"bytes={offset}-{offset + length - 1}"
+            )["Body"].read()
+        except Exception as e:
+            # botocore's text holds the URL, and a block's key is its tile. The
+            # worker logs this error with its traceback, hence `from None`.
+            raise AreaExportError(f"archive read: {type(e).__name__}") from None
 
     return get_bytes
 
@@ -413,6 +505,71 @@ def write_mosaic(
         raise AreaOutsideTerrain(f"no {kind} tiles in the box")
 
 
+class BlockTiles:
+    """One layer of several blocks as one archive: each tile from the block
+    whose z12 tile holds it."""
+
+    def __init__(self, blocks: Sequence["AreaSource"], layer: str):
+        self._at = {
+            (a.tiles15[0] >> 3, a.tiles15[1] >> 3): Archive(archives[layer])
+            for a, archives in blocks
+        }
+
+    def get(self, z: int, x: int, y: int) -> Optional[bytes]:
+        block = self._at.get((x >> (z - 12), y >> (z - 12)))
+        return block.get(z, x, y) if block else None
+
+
+def block_mosaics(
+    blocks: Sequence["AreaSource"],
+    layer: str,
+    bbox: Bbox,
+    work: Path,
+    attribution: str,
+    zoom: int,
+) -> List[Path]:
+    """The blocks' tiles over the box, as mosaics to warp over the region's:
+    one for each level they are read at (a 2 m block has no z17), the finest
+    last."""
+    paths = []
+    for level in sorted({min(a.zmax, zoom) for a, _ in blocks}):
+        at = [(a, arch) for a, arch in blocks if min(a.zmax, zoom) == level]
+        paths.append(work / f"{layer}-lidar-{level}.tif")
+        _write_mosaic(BlockTiles(at, layer), bbox, paths[-1], layer, attribution, level)
+    return paths
+
+
+def composite_3857(
+    base: Path,
+    over: Sequence[Path],
+    out: Path,
+    bbox: Bbox,
+    zoom: int,
+    resampling: str,
+) -> Path:
+    """`base` with `over` on it, as one web-mercator mosaic of the box's tiles
+    at `zoom`, for an MBTiles to be drawn from. `base` itself with nothing
+    over it."""
+    if not over:
+        return base
+    x0, y0, x1, y1 = tile_range(bbox, zoom)
+    west, south0, east0, north = tile_bounds_3857(zoom, x0, y0)
+    span = east0 - west
+    south = north - (y1 - y0 + 1) * span
+    east = west + (x1 - x0 + 1) * span
+    run(
+        "gdalwarp", "-q", "-overwrite",
+        "-te", str(west), str(south), str(east), str(north),
+        "-tr", str(span / 256), str(span / 256),
+        "-r", resampling, "-multi", "-wm", "512",
+        "-co", "TILED=YES", "-co", "COMPRESS=DEFLATE", "-co", "BIGTIFF=IF_SAFER",
+        str(base), *map(str, over), str(out),
+    )  # fmt: skip
+    for path in (base, *over):
+        path.unlink()
+    return out
+
+
 def run(*command: str, stderr_in_error: bool = True) -> None:
     """Raises with GDAL's stderr for the log. A warp with a cutline drops it
     (`warp_to_grid` passes `stderr_in_error=False`): GDAL quotes a bad
@@ -432,8 +589,9 @@ def warp_to_grid(
     resampling: str,
     cell: int = CELL_M,
     cutline: Optional[Path] = None,
+    over: Sequence[Path] = (),
 ) -> None:
-    """`cutline` clears what lies outside it: an area's 5 m fill around its
+    """`over` lies on `source`, each where it has a value. `cutline` clears what lies outside it: an area's 5 m fill around its
     survey."""
     cut = ("-cutline", str(cutline)) if cutline else ()
     run(
@@ -447,7 +605,7 @@ def warp_to_grid(
         "-of", "COG",
         "-co", "COMPRESS=DEFLATE", "-co", "PREDICTOR=YES",
         "-co", "BIGTIFF=IF_SAFER", "-co", "NUM_THREADS=ALL_CPUS",
-        str(source), str(out),
+        str(source), *map(str, over), str(out),
         stderr_in_error=cutline is None,
     )  # fmt: skip
 
@@ -487,6 +645,8 @@ def make_layers(
     credit: Optional[str] = None,
     world_credit: Optional[str] = None,
     borders: Optional[Sequence] = None,
+    blocks: Sequence["AreaSource"] = (),
+    block_zoom: int = ZMAX,
     spec: dict,
 ) -> Made:
     """Every requested layer as a file in the grid `epsg`, in `work`: the
@@ -494,7 +654,7 @@ def make_layers(
     own, cut to its survey. Contours are cut to `spec`, the region's
     `contourSpec`, and to `borders` when given (`filled_borders`): the heights
     past them are the world's (ADR 0055), and the lines come from the region's
-    own data alone."""
+    own data alone. `blocks` lie over the region's, read to `block_zoom`."""
     steps = plan(layers)
     if epsg is None:
         epsg = mga_epsg((bbox[0] + bbox[2]) / 2)
@@ -507,6 +667,7 @@ def make_layers(
             [
                 credit_line(layers, attribution),
                 *([world_credit] if world_credit else []),
+                *([area_credit_line(layers, blocks[0][0].credit)] if blocks else []),
             ]
         )
     rect, around = grid_extent(bbox, epsg, cell)
@@ -515,15 +676,21 @@ def make_layers(
     if steps["heights"]:
         mosaic = work / "heights-3857.tif"
         write_mosaic(heights_reader, around, mosaic, "heights", credit, zoom)
+        over = block_mosaics(blocks, "heights", around, work, credit, block_zoom)
         rasters["heights"] = work / "heights.tif"
-        warp_to_grid(mosaic, rasters["heights"], rect, epsg, "bilinear", cell, cutline)
-        mosaic.unlink()
+        warp_to_grid(
+            mosaic, rasters["heights"], rect, epsg, "bilinear", cell, cutline, over
+        )
+        for path in (mosaic, *over):
+            path.unlink()
     if steps["slope"]:
         mosaic = work / "slope-3857.tif"
         write_mosaic(Archive(archives["slope"]), around, mosaic, "slope", credit, zoom)
+        over = block_mosaics(blocks, "slope", around, work, credit, block_zoom)
         rasters["slope"] = work / "slope.tif"
-        warp_to_grid(mosaic, rasters["slope"], rect, epsg, "near", cell, cutline)
-        mosaic.unlink()
+        warp_to_grid(mosaic, rasters["slope"], rect, epsg, "near", cell, cutline, over)
+        for path in (mosaic, *over):
+            path.unlink()
     if steps["hillshade"]:
         shade = work / "hillshade-raw.tif"
         rasters["hillshade"] = work / "hillshade.tif"
@@ -916,19 +1083,26 @@ def render_mbtiles(
     tile reads the one archive the map would (`tile_archive`): the region's,
     or an area down to its zmax, with z17 tiles inside a 1 m area. `top_zoom`
     is the deepest zoom of the region's archives; the mosaics under the tiles
-    are read at the zoom `export_zoom` picks from it, to z16 at most. The
-    contour lines are drawn at `spec`'s heights, in its unit."""
+    are read at the zoom `export_zoom` picks from it, to z16 at most, or z17
+    where a public 1 m block meets a small enough box. The contour lines are
+    drawn at `spec`'s heights, in its unit."""
     heights_reader = Archive(archives["heights"])
     attribution = heights_reader.metadata().get("attribution")
     if not attribution:
         raise AreaExportError("the heights archive carries no attribution")
-    # The tiles end at MBTILES_ZOOMS[1], so a deeper mosaic is never drawn from.
-    zoom = min(export_zoom(top_zoom, bbox)[0], MBTILES_ZOOMS[1])
+    areas = [(a, arch) for a, arch in areas if intersect(bbox, tiles15_bounds(a))]
+    blocks = [(a, arch) for a, arch in areas if a.public]
+    # The region's own tiles end at MBTILES_ZOOMS[1], so a deeper mosaic of it
+    # is never drawn from. A 1 m block's z17 tiles are, in a box small enough
+    # for them (`export_zoom`).
+    deep = export_zoom(max([top_zoom, *(a.zmax for a, _ in blocks)]), bbox)[0]
+    zoom = deep if blocks else min(deep, MBTILES_ZOOMS[1])
+    base = min(zoom, top_zoom)
     # With slope or hillshade, write_mosaic finds a box outside the region.
     # With contours alone the heights decide, because flat ground has no
     # contour tiles either (tests/test_area_export.py `ContoursAlone`).
     if not {"slope", "hillshade"} & set(layers) and not covers(
-        heights_reader, bbox, zoom
+        heights_reader, bbox, base
     ):
         raise AreaOutsideTerrain("no heights tiles in the box")
     settings = mbtiles_settings(style, spec)
@@ -937,7 +1111,11 @@ def render_mbtiles(
     if "hillshade" in layers:
         mosaic = work / "heights-3857.tif"
         shade = work / "hillshade-3857.tif"
-        write_mosaic(heights_reader, bbox, mosaic, "heights", attribution, zoom)
+        write_mosaic(heights_reader, bbox, mosaic, "heights", attribution, base)
+        over = block_mosaics(blocks, "heights", bbox, work, attribution, zoom)
+        mosaic = composite_3857(
+            mosaic, over, work / "heights-lidar.tif", bbox, zoom, "bilinear"
+        )
         gdal.DEMProcessing(
             str(shade), str(mosaic), "hillshade",
             azimuth=HILLSHADE_DEFAULTS["azimuth"],
@@ -958,7 +1136,11 @@ def render_mbtiles(
     if "slope" in layers:
         mosaic = work / "slope-3857.tif"
         write_mosaic(
-            Archive(archives["slope"]), bbox, mosaic, "slope", attribution, zoom
+            Archive(archives["slope"]), bbox, mosaic, "slope", attribution, base
+        )
+        over = block_mosaics(blocks, "slope", bbox, work, attribution, zoom)
+        mosaic = composite_3857(
+            mosaic, over, work / "slope-lidar.tif", bbox, zoom, "near"
         )
         rasters["slope"] = (
             work / "slope.tif",
@@ -979,9 +1161,15 @@ def render_mbtiles(
     routed: List[Area] = []
     area_rasters: Dict[str, Dict[str, Tuple[Path, np.ndarray]]] = {}
     area_contours: Dict[str, Dict[Tuple[int, int, int], str]] = {}
-    in_box = [(a, arch) for a, arch in areas if intersect(bbox, tiles15_bounds(a))]
-    for i, (area, arch) in enumerate(in_box, 1):
+    for i, (area, arch) in enumerate(areas, 1):
         part = intersect(bbox, tiles15_bounds(area))
+        if area.public:  # its heights and slope are in the mosaics above
+            routed.append(area)
+            if "contours" in layers and area.contours:
+                area_contours[area.id] = fetch_contour_tiles(
+                    Archive(arch["contours"]), part, work / f"a{i}-contours"
+                )
+            continue
         own: Dict[str, Tuple[Path, np.ndarray]] = {}
         made = [work / f"a{i}-{n}.tif" for n in ("heights", "shade", "slope-3857")]
         try:
@@ -1054,10 +1242,10 @@ def render_mbtiles(
                 routed, "heights" if layer == "hillshade" else "slope", z, x, y,
                 top_zoom,
             )  # fmt: skip
-            if isinstance(answer, Area):
+            if isinstance(answer, Area) and not answer.public:
                 chosen[layer] = area_rasters[answer.id][layer]
                 drew[answer.id].add(layer)
-            elif z <= MBTILES_ZOOMS[1]:
+            elif z <= MBTILES_ZOOMS[1] or (isinstance(answer, Area) and z <= zoom):
                 chosen[layer] = cog
         return chosen
 
@@ -1066,7 +1254,7 @@ def render_mbtiles(
         (z, x, y) for z in range(zmin, zmax + 1) for x, y in tiles_for_bbox(*bbox, z)
     ]
     for area in routed:
-        if area.zmax > zmax:
+        if area.zmax > zmax and (not area.public or area.zmax <= zoom):
             tiles += [
                 (area.zmax, x, y)
                 for x, y in tiles_for_bbox(
@@ -1092,10 +1280,11 @@ def render_mbtiles(
         dict.fromkeys(
             [credit_line(layers, attribution)]
             + ([world_credit] if world_credit else [])
+            + ([area_credit_line(layers, blocks[0][0].credit)] if blocks else [])
             + [
                 area_credit_line(sorted(drew[area.id]), area.credit)
                 for area in routed
-                if drew[area.id]
+                if drew[area.id] and not area.public
             ]
         )
     )
@@ -1130,8 +1319,8 @@ def render_area(
     spec: dict,
 ) -> Path:
     """`style` is the export's style snapshot, which only an MBTiles draws.
-    `areas` are the sharpened areas the API chose, in the router's order,
-    each with its archives. `epsg` is the grid the API chose for the box
+    `areas` are the sharpened areas the API chose and the public LiDAR blocks,
+    in the router's order, each with its archives. `epsg` is the grid the API chose for the box
     (the MGA zone of its centre when a job has none: `mga_epsg`). `top_zoom`
     is the deepest zoom of the region's archives (`region_top_zoom`). `spec` is
     the region's `contourSpec`: a GeoPackage's lines and an MBTiles' are cut or
@@ -1147,13 +1336,21 @@ def render_area(
             world_credit=world_credit, spec=spec,
         )  # fmt: skip
     epsg = epsg or mga_epsg((bbox[0] + bbox[2]) / 2)
-    zoom, cell = export_zoom(top_zoom, bbox)
+    # The grid's rectangle reaches past the box at its corners, where the
+    # blocks are read too; only those in the box choose the cell.
+    blocks = [(a, arch) for a, arch in areas if a.public]
+    if blocks:
+        around = grid_extent(bbox, epsg)[1]
+        blocks = [b for b in blocks if intersect(around, tiles15_bounds(b[0]))]
+    deepest = [a.zmax for a, _ in blocks if intersect(bbox, tiles15_bounds(a))]
+    zoom, cell = export_zoom(max([top_zoom, *deepest]), bbox)
     statewide = make_layers(
-        archives, bbox, layers, work, epsg=epsg, zoom=zoom, cell=cell,
-        world_credit=world_credit, borders=borders, spec=spec,
+        archives, bbox, layers, work, epsg=epsg, zoom=min(zoom, top_zoom),
+        cell=cell, world_credit=world_credit, borders=borders, blocks=blocks,
+        block_zoom=zoom, spec=spec,
     )  # fmt: skip
     mades = [statewide]
-    for area, arch in areas:
+    for area, arch in [(a, arch) for a, arch in areas if not a.public]:
         made = area_made(
             area, arch, bbox, layers, work, epsg, statewide.credit,
             f"sharpened-{len(mades)}", spec,

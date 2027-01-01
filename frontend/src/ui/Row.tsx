@@ -4,6 +4,7 @@ import {
   useId,
   type CSSProperties,
   type HTMLAttributes,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { avatarInitials, friendAvatarHue, t } from "@logjam/shared";
@@ -129,21 +130,28 @@ const InRowList = createContext(false);
 export function RowList({
   children,
   className,
+  keys = "all",
 }: {
   children: ReactNode;
   className?: string;
+  /** What the rows answer to, for the hint: "arrows" with nothing to tick and
+   *  no actions, "none" for rows that don't open. */
+  keys?: "all" | "arrows" | "none";
 }) {
   const hintId = useId();
   return (
     <>
-      <span
-        id={hintId}
-        className="visually-hidden"
-      >{t`Arrow keys move between rows, Space selects, Shift+F10 opens actions.`}</span>
+      {keys !== "none" && (
+        <span id={hintId} className="visually-hidden">
+          {keys === "arrows"
+            ? t`Arrow keys move between rows.`
+            : t`Arrow keys move between rows, Space selects, Shift+F10 opens actions.`}
+        </span>
+      )}
       <div
         role="list"
         data-list=""
-        aria-describedby={hintId}
+        aria-describedby={keys === "none" ? undefined : hintId}
         className={[classes.rowList, className].filter(Boolean).join(" ")}
       >
         <InRowList.Provider value>{children}</InRowList.Provider>
@@ -219,7 +227,8 @@ export function Row({
    *  INSIDE the card, under the text. Below the card they read as a caption
    *  for the next row down. */
   footer?: ReactNode;
-  onOpen?: () => void;
+  /** Told the click, for a row whose press ticks it (Shift takes a range). */
+  onOpen?: (event: MouseEvent<HTMLButtonElement>) => void;
   /**
    * A press on the card, anywhere but a control inside it (a ?, a >, the
    * switch itself), runs this: the whole card is the target of the switch in

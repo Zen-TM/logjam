@@ -346,6 +346,8 @@ export const TOAST_MS = { done: 4000, error: 8000 } as const;
 /** MapLibre label sizes (px): a pin's name, and the topo label ramp by zoom. */
 export const MAP_LABEL_SIZE = {
   pin: 12,
+  /** A place's point: quieter than a pin's name. */
+  point: 11,
   rampFrom: [14, 9],
   rampTo: [18, 12],
 } as const;

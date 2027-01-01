@@ -1,249 +1,202 @@
 import { randomUUID } from "node:crypto";
-import { describe, it, expect } from "vitest";
+import { afterAll, describe, it, expect } from "vitest";
 import request from "supertest";
 import {
   API_URL,
   as,
   ALICE_SUB,
   BOB_SUB,
-  CAROL_SUB,
-  SHARED_PLACE_ID,
+  BOB_ID,
   CANYON_TYPE_ID,
 } from "./_actors";
 
 // Requires `make dev` (Postgres + MiniStack + API on :8080, AUTH_MODE=fake).
-// Covers the track-specific media behaviour: colour assignment, the place
-// 0/1-track guard, and the GET /places/tracks privacy boundary.
+// A place holds routes, never a track file: its times would tell a sharee when
+// the owner was there.
 
-const GPX_BYTES = Buffer.from(
+const GPX = Buffer.from(
   '<?xml version="1.0"?><gpx version="1.1" creator="test"><trk><trkseg>' +
     '<trkpt lat="-33.70" lon="150.30"></trkpt><trkpt lat="-33.71" lon="150.31"></trkpt>' +
     "</trkseg></trk></gpx>",
 );
+const GPX_TYPE = "application/gpx+xml";
+const CLIENT = { "x-logjam-client": "mobile/0.1.0-test" } as const;
+const REFUSAL =
+  "A place holds routes, not files. Add it to the place again to make a route from it.";
 
-async function putToPresignedUrl(
-  url: string,
-  body: Buffer,
-  contentType: string,
-) {
-  const res = await fetch(url, {
-    method: "PUT",
-    headers: { "Content-Type": contentType },
-    body,
-  });
-  if (!res.ok)
-    throw new Error(`presigned PUT failed ${res.status}: ${await res.text()}`);
-}
+const RECORDING = {
+  linkedType: "none",
+  origin: "track",
+  filename: "walk.gpx",
+  mediaType: GPX_TYPE,
+  metadata: {
+    bbox: [150.3, -33.71, 150.31, -33.7],
+    distanceM: 1500,
+    durationMs: 60_000,
+    elevationGainM: 0,
+    elevationLossM: 0,
+    pointCount: 2,
+    startedAt: "2026-03-14T20:30:00.000Z",
+    endedAt: "2026-03-14T20:31:00.000Z",
+  },
+};
 
-// Full presign → PUT → confirm for a place track as the given actor.
-async function uploadTrack(
-  placeId: string,
-  headers: Record<string, string>,
-  filename = "route.gpx",
-  /** Client-minted id, as Logjam GPS sends. */
-  mediaId?: string,
-) {
-  const presign = await request(API_URL)
-    .post("/media/presign")
-    .set(headers)
-    .send({
-      ...(mediaId && { mediaId }),
-      linkedType: "place",
-      linkedId: placeId,
-      filename,
-      mediaType: "application/gpx+xml",
-      sizeBytes: GPX_BYTES.length,
-    });
-  if (presign.status !== 201)
-    return { presign, confirm: null, mediaId: null as string | null };
-  await putToPresignedUrl(
-    presign.body.displayUploadUrl,
-    GPX_BYTES,
-    "application/gpx+xml",
-  );
-  const confirm = await request(API_URL)
-    .post(`/media/${presign.body.mediaId}/confirm`)
-    .set(headers)
-    .send({
-      linkedType: "place",
-      linkedId: placeId,
-      filename,
-      mediaType: "application/gpx+xml",
-    });
-  return { presign, confirm, mediaId: presign.body.mediaId as string };
-}
+const places: string[] = [];
+const files: string[] = [];
+afterAll(async () => {
+  for (const id of files) {
+    await request(API_URL).delete(`/media/${id}`).set(as(ALICE_SUB));
+  }
+  for (const id of places) {
+    await request(API_URL).delete(`/places/${id}`).set(as(ALICE_SUB));
+  }
+});
 
-async function createPlace(headers: Record<string, string>) {
-  const res = await request(API_URL).post("/places").set(headers).send({
+/** A place of alice's shared with bob. */
+async function sharedPlace(): Promise<string> {
+  const res = await request(API_URL).post("/places").set(as(ALICE_SUB)).send({
     placeTypeId: CANYON_TYPE_ID,
     name: "Track Test Place",
     latitude: -33.7,
     longitude: 150.3,
   });
   expect(res.status).toBe(201);
-  return res.body.id as string;
+  const id = res.body.id as string;
+  places.push(id);
+  const share = await request(API_URL)
+    .post(`/places/${id}/share`)
+    .set(as(ALICE_SUB))
+    .send({ sharedWithUserId: BOB_ID });
+  expect(share.status).toBe(201);
+  return id;
 }
 
-describe("place tracks (fake auth)", () => {
-  it("assigns a palette colour when a track is confirmed", async () => {
-    const placeId = await createPlace(as(ALICE_SUB));
-    try {
-      const { confirm } = await uploadTrack(placeId, as(ALICE_SUB));
-      expect(confirm!.status).toBe(201);
-      expect(confirm!.body.color).toMatch(/^#[0-9a-f]{6}$/);
-    } finally {
-      await request(API_URL).delete(`/places/${placeId}`).set(as(ALICE_SUB));
-    }
+/** A recording of alice's in the account, on no place or trip. */
+async function recording(): Promise<string> {
+  const presign = await request(API_URL)
+    .post("/media/presign")
+    .set(as(ALICE_SUB))
+    .send({ ...RECORDING, sizeBytes: GPX.length });
+  expect(presign.status, JSON.stringify(presign.body)).toBe(201);
+  const put = await fetch(presign.body.displayUploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": GPX_TYPE },
+    body: GPX,
+  });
+  expect(put.ok).toBe(true);
+  const id = presign.body.mediaId as string;
+  files.push(id);
+  const confirm = await request(API_URL)
+    .post(`/media/${id}/confirm`)
+    .set(as(ALICE_SUB))
+    .send(RECORDING);
+  expect(confirm.status).toBe(201);
+  expect(confirm.body.color).toMatch(/^#[0-9a-f]{6}$/);
+  return id;
+}
+
+/** Everything a sync of `sub`'s serves, as one string. */
+async function delta(sub: string): Promise<string> {
+  let served = "";
+  for (let cursor = "", more = true; more; ) {
+    const page = await request(API_URL)
+      .get("/sync/delta")
+      .query({ cursor })
+      .set(as(sub))
+      .set(CLIENT);
+    expect(page.status).toBe(200);
+    served += JSON.stringify(page.body.changes);
+    cursor = page.body.cursor;
+    more = page.body.hasMore;
+  }
+  return served;
+}
+
+describe("a place holds no track file", () => {
+  // Mutation: drop `refuseFileOnPlace` from POST /media/presign, for any one
+  // of the three types.
+  it.each([
+    ["a.gpx", GPX_TYPE],
+    ["a.kml", "application/vnd.google-earth.kml+xml"],
+    ["a.geojson", "application/geo+json"],
+  ])("refuses the upload of %s onto a place", async (filename, mediaType) => {
+    const res = await request(API_URL)
+      .post("/media/presign")
+      .set(as(ALICE_SUB))
+      .send({
+        linkedType: "place",
+        linkedId: await sharedPlace(),
+        filename,
+        mediaType,
+        sizeBytes: GPX.length,
+      });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe(REFUSAL);
   });
 
-  it("answers a replayed presign for the place's own track with the track, not a 409", async () => {
-    // Logjam GPS re-runs presign when the reply to its confirm was lost. The
-    // track it uploaded now fills the place's one slot, and being refused over
-    // its own file parked the upload as a sync issue. Mutation: check the
-    // track slot before the replay lookup in POST /media/presign.
-    const placeId = await createPlace(as(ALICE_SUB));
-    const mediaId = randomUUID();
-    try {
-      const first = await uploadTrack(
+  // Mutation: drop `refuseFileOnPlace` from POST /media/:id/confirm, and a
+  // presign for a trip is confirmed onto a place.
+  it("refuses the confirm onto a place", async () => {
+    const res = await request(API_URL)
+      .post(`/media/${randomUUID()}/confirm`)
+      .set(as(ALICE_SUB))
+      .send({
+        linkedType: "place",
+        linkedId: await sharedPlace(),
+        filename: "a.gpx",
+        mediaType: GPX_TYPE,
+      });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe(REFUSAL);
+  });
+
+  // Mutation: let PATCH /media/:id/link set a place again. Each of bob's three
+  // reads then serves the recording, start time and all.
+  it("keeps a recording put on a shared place from the sharee", async () => {
+    const placeId = await sharedPlace();
+    const id = await recording();
+
+    // What the older Logjam GPS sends.
+    const link = await request(API_URL)
+      .patch(`/media/${id}/link`)
+      .set(as(ALICE_SUB))
+      .send({ linkedType: "place", linkedId: placeId });
+    expect(link.status).toBe(400);
+    expect(link.body.error).toBe(REFUSAL);
+
+    // What a client does instead: a route made from it.
+    const route = await request(API_URL)
+      .post("/routes")
+      .set(as(ALICE_SUB))
+      .send({
+        name: "From a walk",
         placeId,
-        as(ALICE_SUB),
-        "route.gpx",
-        mediaId,
-      );
-      expect(first.confirm!.status).toBe(201);
+        points: [
+          [150.3, -33.7],
+          [150.31, -33.71],
+        ],
+      });
+    expect(route.status).toBe(201);
 
-      const replay = await request(API_URL)
-        .post("/media/presign")
-        .set(as(ALICE_SUB))
-        .send({
-          mediaId,
-          linkedType: "place",
-          linkedId: placeId,
-          filename: "route.gpx",
-          mediaType: "application/gpx+xml",
-          sizeBytes: GPX_BYTES.length,
-        });
-      expect(replay.status).toBe(200);
-      expect(replay.body.id).toBe(mediaId);
-    } finally {
-      await request(API_URL).delete(`/places/${placeId}`).set(as(ALICE_SUB));
-    }
-  });
+    const place = await request(API_URL)
+      .get(`/places/${placeId}`)
+      .set(as(BOB_SUB));
+    expect(place.status).toBe(200);
+    expect(JSON.stringify(place.body)).not.toContain(id);
 
-  it("allows at most one track per place (409 on the second)", async () => {
-    const placeId = await createPlace(as(ALICE_SUB));
-    try {
-      const first = await uploadTrack(placeId, as(ALICE_SUB));
-      expect(first.confirm!.status).toBe(201);
+    const download = await request(API_URL)
+      .post("/media/download-urls")
+      .set(as(BOB_SUB))
+      .send({ ids: [id] });
+    expect(JSON.stringify(download.body)).not.toContain("http");
 
-      // Second presign is rejected fast, before any S3 PUT.
-      const second = await request(API_URL)
-        .post("/media/presign")
-        .set(as(ALICE_SUB))
-        .send({
-          linkedType: "place",
-          linkedId: placeId,
-          filename: "second.gpx",
-          mediaType: "application/gpx+xml",
-          sizeBytes: GPX_BYTES.length,
-        });
-      expect(second.status).toBe(409);
-    } finally {
-      await request(API_URL).delete(`/places/${placeId}`).set(as(ALICE_SUB));
-    }
-  });
+    const served = await delta(BOB_SUB);
+    // The premise: bob syncs this place and the route made from the recording.
+    expect(served).toContain(route.body.id);
+    expect(served).not.toContain(id);
 
-  it("allows multiple tracks on a trip log", async () => {
-    const placeId = await createPlace(as(ALICE_SUB));
-    let tripId: string | undefined;
-    try {
-      const tripRes = await request(API_URL)
-        .post("/trips")
-        .set(as(ALICE_SUB))
-        .send({ placeIds: [placeId], date: "2026-06-01" });
-      expect(tripRes.status).toBe(201);
-      tripId = tripRes.body.id as string;
-
-      for (const filename of ["a.gpx", "b.gpx"]) {
-        const presign = await request(API_URL)
-          .post("/media/presign")
-          .set(as(ALICE_SUB))
-          .send({
-            linkedType: "tripLog",
-            linkedId: tripId,
-            filename,
-            mediaType: "application/gpx+xml",
-            sizeBytes: GPX_BYTES.length,
-          });
-        expect(presign.status).toBe(201);
-        await putToPresignedUrl(
-          presign.body.displayUploadUrl,
-          GPX_BYTES,
-          "application/gpx+xml",
-        );
-        const confirm = await request(API_URL)
-          .post(`/media/${presign.body.mediaId}/confirm`)
-          .set(as(ALICE_SUB))
-          .send({
-            linkedType: "tripLog",
-            linkedId: tripId,
-            filename,
-            mediaType: "application/gpx+xml",
-          });
-        expect(confirm.status).toBe(201);
-      }
-    } finally {
-      if (tripId)
-        await request(API_URL).delete(`/trips/${tripId}`).set(as(ALICE_SUB));
-      await request(API_URL).delete(`/places/${placeId}`).set(as(ALICE_SUB));
-    }
-  });
-
-  it("GET /places/tracks: owner and sharee see a shared place's track, stranger does not", async () => {
-    const upload = await uploadTrack(SHARED_PLACE_ID, as(ALICE_SUB));
-    expect(upload.confirm!.status).toBe(201);
-    const mediaId = upload.mediaId!;
-    try {
-      const ownerRes = await request(API_URL)
-        .get("/places/tracks")
-        .set(as(ALICE_SUB));
-      expect(ownerRes.status).toBe(200);
-      const ownerHit = ownerRes.body.find(
-        (t: { mediaId: string }) => t.mediaId === mediaId,
-      );
-      expect(ownerHit).toBeTruthy();
-      expect(ownerHit.placeId).toBe(SHARED_PLACE_ID);
-      expect(ownerHit.color).toMatch(/^#[0-9a-f]{6}$/);
-      expect(ownerHit.displayUrl).toContain("http");
-      // Enough to say WHAT the file is: a client lists a place's track beside
-      // the user's own files rather than as an unidentifiable kind of its own.
-      expect(ownerHit.filename).toBe("route.gpx");
-      expect(ownerHit).toHaveProperty("displayName");
-      expect(ownerHit).toHaveProperty("origin");
-      expect(ownerHit).toHaveProperty("metadata");
-      expect(typeof ownerHit.fileSizeBytes).toBe("number");
-
-      // Sharee (bob) sees place-level media → the track.
-      const shareeRes = await request(API_URL)
-        .get("/places/tracks")
-        .set(as(BOB_SUB));
-      expect(shareeRes.status).toBe(200);
-      expect(
-        shareeRes.body.some((t: { mediaId: string }) => t.mediaId === mediaId),
-      ).toBe(true);
-
-      // Stranger (carol) sees nothing for it (no leak, no oracle).
-      const strangerRes = await request(API_URL)
-        .get("/places/tracks")
-        .set(as(CAROL_SUB));
-      expect(strangerRes.status).toBe(200);
-      expect(
-        strangerRes.body.some(
-          (t: { mediaId: string }) => t.mediaId === mediaId,
-        ),
-      ).toBe(false);
-    } finally {
-      await request(API_URL).delete(`/media/${mediaId}`).set(as(ALICE_SUB));
-    }
+    await request(API_URL)
+      .delete(`/routes/${route.body.id}`)
+      .set(as(ALICE_SUB));
   });
 });

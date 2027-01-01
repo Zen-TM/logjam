@@ -1,5 +1,5 @@
 // The route layers' reading of their files, apart from the drawing
-// (PlaceRoutesLayer.tsx).
+// (TripRoutesLayer.tsx).
 import * as FileSystem from "expo-file-system/legacy";
 import { AppState } from "react-native";
 import { parseVectorImport, splitFeatureAtGaps } from "@logjam/shared";

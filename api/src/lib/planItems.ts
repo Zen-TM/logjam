@@ -32,6 +32,7 @@ import {
   type TripPlanNewRoute,
   type TripPlanItemKind,
   type TripPlanPlace,
+  type PlacePoint,
   type TripPlanRoute,
   type TripPlanView,
 } from "@logjam/shared";
@@ -39,7 +40,7 @@ import prisma from "../services/prisma";
 import { AppError, fault } from "../middleware/errorHandler";
 import { touchPlan, touchPlanAsMember } from "./planAccess";
 import { dropMembership, endPlanForOthers } from "./planMembership";
-import { reconcileCopiedPlace } from "./placeCopy";
+import { copiedPoints, reconcileCopiedPlace } from "./placeCopy";
 import {
   copyMediaObjects,
   copyPlaceMedia,
@@ -147,6 +148,7 @@ export async function loadPlanItems(
           latitude: row.latitude,
           longitude: row.longitude,
           elevation: row.elevation,
+          points: row.points as PlacePoint[],
           placeTypeId: row.placeTypeId,
           typeName: row.typeName,
           typeIconKey: row.typeIconKey,
@@ -519,7 +521,10 @@ async function addPlace(
     targetTypeId: placeTypeId,
     fieldValues: place.fieldValues,
   });
-  const route = await prisma.route.findUnique({ where: { placeId: place.id } });
+  const routes = await prisma.route.findMany({
+    where: { placeId: place.id },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
 
   const planPlace = await prisma.$transaction(async (tx) => {
     await touchPlanAsMember(tx, planId, user.id);
@@ -532,6 +537,7 @@ async function addPlace(
         latitude: place.latitude,
         longitude: place.longitude,
         elevation: place.elevation,
+        points: copiedPoints(place.points),
         placeTypeId,
         typeName: isSystem ? null : place.placeType.name,
         typeIconKey: isSystem ? null : place.placeType.iconKey,
@@ -546,9 +552,13 @@ async function addPlace(
         ropeWikiId: place.ropeWikiId,
       },
     });
-    if (route)
+    // Stamped a millisecond apart: written in one transaction they can share a
+    // creation time, and a plan's routes are listed by it (planItems.test.ts).
+    const now = Date.now();
+    for (const [index, route] of routes.entries())
       await tx.route.create({
         data: {
+          createdAt: new Date(now + index),
           planId,
           addedById: user.id,
           placeId: row.id,

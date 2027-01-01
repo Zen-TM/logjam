@@ -48,6 +48,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   BASEMAP_CATALOG,
   MAP_INK,
+  MARKER_COLORS,
   pointBox,
   regionInView,
   t,
@@ -69,9 +70,13 @@ import {
   useMirrorRoutes,
 } from "../sync/useSyncQueries";
 import { useMapArtifacts } from "../offline/useMapArtifacts";
-import { useViewInSavedNsw } from "../offline/useViewInSavedNsw";
+import {
+  useVectorFromSave,
+  useViewInSavedNsw,
+} from "../offline/useSavedInView";
 import { useConnectivity } from "./connectivity";
 import { useTracks } from "../tracks/useTracks";
+import { snapToFix } from "./anchorHit";
 import { BasemapThumb } from "./BasemapThumb";
 import { useRegions } from "../regionsPreference";
 import { effectiveBasemap, mobileBasemaps, settledView } from "./basemapMeta";
@@ -84,7 +89,10 @@ import { drawnNsw, useShellStyle } from "./basemap/shellStyle";
 import { PlacePinsLayer, toPlaceFeatureCollection } from "./PlacePinsLayer";
 import { readLastMapCamera } from "./lastCamera";
 import { homeView } from "./mapChrome";
-import { ResolvedSource, sourceIdFor } from "./ResolvedSource";
+import { readMarkerColorId } from "./mapPreferences";
+import { degreesPerDp } from "./scaleBarUtils";
+import { useOwnFix } from "./useOwnFix";
+import { MAX_LAYER_ZOOM, ResolvedSource, sourceIdFor } from "./ResolvedSource";
 import { RoutesLayer } from "./RoutesLayer";
 import { MAP_BACK_SPACE, MapBackButton } from "./MapBackButton";
 import {
@@ -109,8 +117,6 @@ export function PickPointScreen({
   /** A coordinate already in the form, if any — the picker opens on it with the
    *  marker already placed, so "nudge what I typed" is one drag. */
   initialPoint: PickedPoint | null;
-  /** What is being placed. The hint is the fixed "Tap where the place is". */
-  subject: "place";
   /**
    * The place being MOVED, which must not draw itself.
    *
@@ -169,18 +175,24 @@ export function PickPointScreen({
     drawnArtifacts,
     settledBounds ? view : null,
   );
+  // The vector basemap is read from the archive of the region the map shows.
+  const region = useMemo(() => regionInView(view), [view]);
+  const vectorFromSave = useVectorFromSave(
+    artifacts,
+    region,
+    settledBounds ? view : null,
+  );
   const ctx: ResolveContext = useMemo(
     () => ({
       connectivity,
       artifacts,
       nswStore,
       nswFromSave,
+      vectorFromSave,
       cdnBaseUrl: config.topoCdnBaseUrl,
     }),
-    [connectivity, artifacts, nswStore, nswFromSave],
+    [connectivity, artifacts, nswStore, nswFromSave, vectorFromSave],
   );
-  // The vector basemap is read from the archive of the region the map shows.
-  const region = useMemo(() => regionInView(view), [view]);
   const basemapResolved = useMemo(
     () => resolveMapSource({ kind: "basemap", basemapId, region }, ctx),
     [basemapId, region, ctx],
@@ -190,7 +202,7 @@ export function PickPointScreen({
     PROTOMAPS_FLAVOR,
     drawnNsw(basemapResolved),
   );
-  // The pick's saved clips sit under its remote source, as on the map.
+  // Which side of the remote source the pick's saved clips sit, as on the map.
   const savedClipBefore = useMemo(
     () => savedClipBeforeIds(basemapResolved, (key) => `pick-basemap-${key}`),
     [basemapResolved],
@@ -248,15 +260,39 @@ export function PickPointScreen({
     [picked],
   );
 
+  const ownFix = useOwnFix();
+  const ownCoord = ownFix?.coord ?? null;
+  const [markerColorId] = useState(readMarkerColorId);
+  const ownShape = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: "FeatureCollection",
+      features: ownCoord
+        ? [
+            {
+              type: "Feature",
+              properties: {},
+              geometry: { type: "Point", coordinates: ownCoord },
+            },
+          ]
+        : [],
+    }),
+    [ownCoord],
+  );
+  const zoomRef = useRef(startZoom);
+
   // A plain tap places the point. No press-and-hold: this screen does exactly
   // one thing, so making the gesture a deliberate one would be ceremony — and
   // the two buttons below are what makes a mis-tap free to correct.
   const handleMapPress = useCallback(
     (event: NativeSyntheticEvent<PressEvent>) => {
-      const [longitude, latitude] = event.nativeEvent.lngLat;
+      const [longitude, latitude] = snapToFix(
+        ownCoord,
+        event.nativeEvent.lngLat,
+        degreesPerDp(zoomRef.current),
+      );
       setPicked({ latitude, longitude });
     },
-    [],
+    [ownCoord],
   );
 
   return (
@@ -269,9 +305,10 @@ export function PickPointScreen({
         logo={false}
         compass={false}
         onPress={handleMapPress}
-        onRegionDidChange={(event) =>
-          setSettledBounds(event.nativeEvent.bounds)
-        }
+        onRegionDidChange={(event) => {
+          zoomRef.current = event.nativeEvent.zoom;
+          setSettledBounds(event.nativeEvent.bounds);
+        }}
       >
         <Camera initialViewState={{ center: startCenter, zoom: startZoom }} />
 
@@ -287,6 +324,8 @@ export function PickPointScreen({
                 <Layer
                   key={`pick-basemap-${resolved.key}`}
                   type="raster"
+                  minzoom={resolved.layerMinZoom ?? 0}
+                  maxzoom={resolved.layerMaxZoom ?? MAX_LAYER_ZOOM}
                   id={`pick-basemap-${resolved.key}`}
                   beforeId={
                     savedClipBefore[`pick-basemap-${resolved.key}`] ??
@@ -316,6 +355,28 @@ export function PickPointScreen({
           sharedFc={sharedFc}
           idPrefix="pick-"
         />
+
+        {/* Where the user is; a tap beside it lands on it. A dot, not the
+            map's arrow: no compass runs here, so it has no direction to
+            claim. Grey when the fix is old or coarse, as the arrow is.
+            Mounted before there is a fix, so the picked point is always
+            added after it and drawn over it. */}
+        <GeoJSONSource id="pick-user-location" data={ownShape}>
+          <Layer
+            key="pick-user-location-dot"
+            type="circle"
+            id="pick-user-location-dot"
+            style={{
+              circleRadius: 7,
+              circleColor:
+                ownFix?.quality === "live"
+                  ? MARKER_COLORS[markerColorId]
+                  : MAP_INK.grid,
+              circleStrokeColor: MAP_INK.casing,
+              circleStrokeWidth: 2,
+            }}
+          />
+        </GeoJSONSource>
 
         {/* The dropped point: a ringed dot in the accent — the same cursor the
             map draws for "here is where you pointed", not a place pin. Nothing
@@ -361,7 +422,7 @@ export function PickPointScreen({
         pointerEvents="none"
       >
         <Text style={styles.hintText}>
-          {picked ? t`Tap again to move the point` : t`Tap where the place is`}
+          {picked ? t`Tap again to move the point` : t`Tap the spot`}
         </Text>
       </View>
 

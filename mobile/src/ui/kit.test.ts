@@ -128,16 +128,16 @@ describe("ChipRail", () => {
   });
 });
 
-// Mutation: drop `lastStatIsAlone` from `StatGrid`, and a lone last stat sits
+// Mutation: drop `wideStats` from `StatGrid`, and a lone stat sits
 // in half the row again.
 describe("StatGrid", () => {
-  it("gives a lone last stat the whole row", () => {
+  it("gives a lone stat the whole row", () => {
     const source = readFileSync(
       new URL("./StatGrid.tsx", import.meta.url),
       "utf8",
     );
-    expect(source).toContain("lastStatIsAlone(stats)");
-    expect(source).toContain("loneLast && index === stats.length - 1");
+    expect(source).toContain("wideStats(stats)");
+    expect(source).toContain("const wide = wides[index]");
   });
 
   // Mutation: key a cell by its label alone, and a stat that was the lone last

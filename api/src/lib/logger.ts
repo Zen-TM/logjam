@@ -14,12 +14,16 @@ export const redactPaths = [
   "req.body.altNames",
   "req.body.notes",
   "req.body.gaugeId",
+  // A place's points: the names and notes of its abseils and exits, and where
+  // they are. The whole list is censored.
+  "req.body.points",
   "req.body.coords",
   "req.body.coordinates",
   "req.body.place.latitude",
   "req.body.place.longitude",
   "req.body.place.name",
   "req.body.place.notes",
+  "req.body.place.points",
   // FIELD VALUES. A user-authored field LABEL names the thing it describes
   // ("Which slot for the Ranon exit") and its VALUE is whatever they typed, so
   // both are as sensitive as `notes` — and no wildcard above reaches them: the
@@ -78,6 +82,7 @@ export const redactPaths = [
   "req.body.rows[*].data.altNames",
   "req.body.rows[*].data.notes",
   "req.body.rows[*].data.gaugeId",
+  "req.body.rows[*].data.points",
   "req.body.rows[*].data.latitude",
   "req.body.rows[*].data.longitude",
   "req.body.trips[*].name",
@@ -86,6 +91,7 @@ export const redactPaths = [
   "req.body.places[*].altNames",
   "req.body.places[*].notes",
   "req.body.places[*].gaugeId",
+  "req.body.places[*].points",
   "req.body.places[*].latitude",
   "req.body.places[*].longitude",
   "req.body.displayName",

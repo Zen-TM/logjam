@@ -19,9 +19,32 @@ export const SIGN_IN_COPY = {
   haveAccount: t`Have an account?`,
   signIn: t`Sign in`,
   resendCode: t`Send a new code`,
+  showPassword: t`Show password`,
+  hidePassword: t`Hide password`,
   ageConfirm: t`I am 18 or older`,
   resetIntro: t`Enter your email and we'll send you a reset code.`,
 } as const;
+
+/** The screens both clients' sign-in forms move between. */
+export type SignInScreen =
+  | "signIn"
+  | "signUp"
+  | "confirmSignUp"
+  | "forgotPassword"
+  | "confirmForgotPassword";
+
+/**
+ * Whether the typed passwords survive going from one screen to another. The
+ * sign-up's email code signs in with the password typed before it, and a
+ * refused sign-in stays put, so a typo can be corrected. Any other move drops
+ * them, so a refused password is not waiting after a reset.
+ */
+export function keepsTypedPassword(
+  from: SignInScreen,
+  to: SignInScreen,
+): boolean {
+  return from === to || to === "confirmSignUp";
+}
 
 /**
  * Logjam Web's sign-in card description, which names the region while there

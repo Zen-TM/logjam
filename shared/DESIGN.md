@@ -218,8 +218,8 @@ renumber.
   user lacks, or for type-to-confirm.
 - **Never disable the way in** (sign in, create an account).
 - **A control that is saving disables itself, not its neighbours.**
-- **A limit the server enforces is shown, not discovered**: a place holds one
-  route, so "Add" becomes "Replace" once one is there.
+- **A limit the server enforces is shown, not discovered**: a place holds 20
+  routes, so once it is full the rows that add one are disabled and say why.
 
 ## 6. One idea, one icon
 
@@ -294,8 +294,8 @@ renumber.
 - **A thing offers the same verbs on its row, its page and its pin**, minus
   Open on the page. Verbs and their confirm copy are declared once per kind;
   a verb the API refuses is absent from the declaration.
-- **A property is changed in place; a verb is in the menu.** Colour and the
-  linked place are controls on the page; Edit, Share, Export, Delete are menu
+- **A property is changed in place; a verb is in the menu.** Colour and a
+  route's place are controls on the page; Edit, Share, Export, Delete are menu
   items.
 - **A destructive confirm says what goes and what stays, and counts it**:
   "Their photos and tracks go too. Trips that link to them stay, unlinked."
@@ -501,7 +501,20 @@ renumber.
   `frontend/src/components/map/mapMarks.test.ts`.
 - **Map label sizes are `MAP_LABEL_SIZE`**, read by both clients. Logjam GPS's pin
   names follow the text size up to 1.5x. Guards: the same two tests.
+- **One place at most is in focus**: the last one picked (its pin, one of its
+  points, or opening it any way), until another is picked or empty map is
+  pressed; it outlives the page or sheet, and memory is all that holds it. Its
+  pin wears `FOCUS_RING` at every zoom, a white line with a casing, so it is
+  never the hovered row's lit disc. Where points show, its own are full size,
+  named and on top, and every other place's are smaller, quieter and unnamed,
+  still pressed at the full touch radius (`pointStyle`). With no points drawn
+  for it, nothing is quietened. Focus never changes what zoom shows points.
+  Guards: `shared/src/contracts/placePoints.test.ts`,
+  `frontend/e2e/place-points.spec.ts`.
 - **Offline, the map shows what the phone holds and marks the rest**: saved
   ground at full detail inside an outline, everything else washed with the page
   colour over whatever the basemap can still draw (the bundled overview, a cached
   tile). Nothing is hidden and nothing unsaved looks saved.
+- **Ground Logjam has no map data for is washed lightly** (`noMapData.ts`), and
+  with no region on screen a notice says so. Both go once `WORLD` declares data.
+  Guard: `shared/src/noMapData.test.ts`.

@@ -103,7 +103,10 @@ export function areaExportEpsg(
  * 20 GiB disk), a 100 km GeoPackage of all four layers took 10 min and made a
  * 2.8 GB file, with 4.3 GB of disk and 1.6 GB of memory at peak. 150 km fits
  * too (23 min, 9.6 GB of disk), but its 6.4 GB file is past the default 5 GiB
- * storage allowance on its own.
+ * storage allowance on its own. Public 1 m and 2 m LiDAR adds little to
+ * that: the worker's cell cap holds (`export_zoom`), and on 1 m ground a
+ * 20 km box was a 1.6 GB GeoPackage with 3.9 GB of memory at peak, the
+ * largest MBTiles change (80 MB to 500 MB).
  */
 export const AREA_EXPORT_MAX_SIDE_KM = 100;
 

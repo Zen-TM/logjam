@@ -5,7 +5,7 @@
 // it open beside the map — so it is a page like a place's and a way's, and the
 // form that edits it is the dialog this page raises. Reading a trip in a dialog
 // would put Logjam Web behind a modal and require closing the trip to open
-// linked places.
+// places.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ADD_WAY,
@@ -231,10 +231,10 @@ function TripDetailPanel({
   const trackCount = media.length - photoCount;
   const attributes = attributeRows(customFieldDefs, trip.customFields);
   const title = tripTitle(trip);
-  const linkedPlaces = trip.places.flatMap(
+  const tripPlaces = trip.places.flatMap(
     (p) => places.find((x) => x.id === p.id) ?? [],
   );
-  const gaugeFeeds = tripGaugeIdsByFeed(linkedPlaces);
+  const gaugeFeeds = tripGaugeIdsByFeed(tripPlaces);
   const tripDate = tripDateKey(trip.date);
 
   // A VERB is in the ⋯ (DESIGN.md), and which verbs, in what order and
@@ -330,9 +330,9 @@ function TripDetailPanel({
 
     weather: () => (
       <TripWeather
-        key={`${trip.id}:${tripDate}:${linkedPlaces.map((p) => `${p.latitude},${p.longitude},${p.elevation ?? ""}`).join(";")}`}
+        key={`${trip.id}:${tripDate}:${tripPlaces.map((p) => `${p.latitude},${p.longitude},${p.elevation ?? ""}`).join(";")}`}
         className={classes.section}
-        places={linkedPlaces}
+        places={tripPlaces}
         date={tripDate}
       />
     ),

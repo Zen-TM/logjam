@@ -37,7 +37,7 @@ import { useWeatherPlay } from "./weatherMap/useWeatherPlay";
 //    `active={sensorsActive}` from `<WeatherBar>`.
 //  - Add a `setInterval` or `Accelerometer.addListener` to any file, or a second
 //    one to a declared file (layer 3).
-//  - `topoAutoDownload.ts`, `placeRegistry.ts` or `useGauges.ts`: drop the
+//  - `topoAutoDownload.ts`, `placeRegistry.ts`, `plansCache.ts` or `useGauges.ts`: drop the
 //    `AppState.currentState === "background"` return from the reconnect
 //    callback, or add an undeclared `subscribeReconnect(` caller (layer 3).
 
@@ -357,6 +357,20 @@ describe("the map's sensors and timers", () => {
     ).toEqual([]);
   });
 
+  // Mutation: in MapScreen, drop `sensorsActive &&` from the `useReprobe`
+  // call, and a server that is down wakes the radio behind a dark screen.
+  it("asks a down tile server again only under the same gate", () => {
+    const gates: string[] = [];
+    walk(parse(mapScreen), (n) => {
+      if (ts.isCallExpression(n) && calleeText(n) === "useReprobe")
+        gates.push(n.arguments[0]?.getText() ?? "none");
+    });
+    expect(
+      gates,
+      "useReprobe asks a server on a timer: its first argument must need `sensorsActive` (ADR 0013).",
+    ).toEqual(["sensorsActive && basemapDownHere"]);
+  });
+
   it("defines sensorsActive as focused and in front", () => {
     let init = "";
     walk(parse(mapScreen), (n) => {
@@ -368,6 +382,14 @@ describe("the map's sensors and timers", () => {
       init,
       "`sensorsActive` must stay `mapFocused && appActive`: a sensor behind a dark screen or another tab is the drain ADR 0010 forbids.",
     ).toBe("mapFocused && appActive");
+  });
+
+  // Mutation: in useOwnFix, drop `focused &&`, and the picker left open on
+  // another tab keeps the GPS on.
+  it("defines the picker's sensorsActive the same way", () => {
+    expect(readFileSync(join(SRC, "map", "useOwnFix.ts"), "utf8")).toContain(
+      "const sensorsActive = focused && appActive;",
+    );
   });
 
   // Mutation: in MapScreen, drop `active={sensorsActive}` from `<WeatherBar>`
@@ -437,13 +459,19 @@ const INTERVALS: Declared[] = [
     file: "map/MapScreen.tsx",
     count: 3,
     gated: { ident: "sensorsActive", count: 1 },
-    why: "the GPS-quality tick is gated on sensorsActive (above); the heading ticker is started by a heading sample and stops once settled, so it only runs while the gated heading effect delivers; the third is the rename form's focus retry, capped at 12 attempts",
+    why: "the GPS-quality tick is gated on sensorsActive (above); the heading ticker (`startHeadingClock`, a self-arming timeout) is started by a heading sample and stops once settled, so it only runs while the gated heading effect delivers; the third is the rename form's focus retry, capped at 12 attempts",
   },
   {
     file: "map/SpeedElevationChip.tsx",
     count: 1,
     gated: { ident: "active", count: 1 },
     why: "ticks only while its `active` prop (MapScreen's sensorsActive) is true",
+  },
+  {
+    file: "map/basemapReachability.ts",
+    count: 1,
+    gated: { ident: "active", count: 1 },
+    why: "asks a tile server marked down again: its `active` is MapScreen's sensorsActive and a server being down",
   },
   {
     file: "ui/NavReadout.tsx",
@@ -474,6 +502,12 @@ const SENSORS: Declared[] = [
     count: 5,
     gated: { ident: "sensorsActive", count: 5 },
     why: "GPS marker, rotation-vector compass, its legacy fallback and the calibration probe: all under sensorsActive (ADR 0010)",
+  },
+  {
+    file: "map/useOwnFix.ts",
+    count: 1,
+    gated: { ident: "sensorsActive", count: 1 },
+    why: "the point picker's own-location dot: only while the picker is focused and in front (ADR 0010)",
   },
   {
     file: "tracks/trackRecorder.ts",
@@ -510,7 +544,11 @@ describe("the inventory of timers and sensors", () => {
       const rel = relative(SRC, path);
       const text = readFileSync(path, "utf8");
       // Cheap pre-filter: parsing 400 files twice is the slow part.
-      if (!/setInterval|watch|addListener|startLocationUpdatesAsync/.test(text))
+      if (
+        !/setInterval|startHeadingClock|watch|addListener|startLocationUpdatesAsync/.test(
+          text,
+        )
+      )
         continue;
       const calls = callsIn(path, want, gateFor(rel));
       if (calls.length) {
@@ -547,7 +585,8 @@ describe("the inventory of timers and sensors", () => {
 
   it("lists every setInterval", () => {
     const found = scan(
-      (c) => calleeText(c) === "setInterval",
+      // startHeadingClock repeats like an interval, so it is one here.
+      (c) => /^(setInterval|startHeadingClock)$/.test(calleeText(c)),
       (rel) => (rel === "map/MapScreen.tsx" ? "sensorsActive" : "active"),
     );
     // Real counts today are 9 files; a scan that matches nothing cannot pass.
@@ -590,6 +629,7 @@ const RECONNECTS: Reconnect[] = [
   { file: "gauges/useGauges.ts" },
   { file: "offline/placeRegistry.ts" },
   { file: "offline/topoAutoDownload.ts" },
+  { file: "plans/plansCache.ts" },
   {
     file: "sync/syncEngine.ts",
     exempt:

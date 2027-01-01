@@ -7,16 +7,16 @@
 //  - Full-coverage artifacts (topo overlays, imports): local-first ALWAYS once
 //    downloaded — connectivity flaps never remount a mid-place overlay.
 //  - Subset-coverage artifacts (basemap regions): offline, the local region(s)
-//    alone. Online, the picked raster basemap's saved clips are always mounted
-//    (no probe is asked) UNDER its remote source, so a remote tile that loads is
-//    current and covers a possibly outdated download, and a tile that is
-//    missing or slow shows the download. While its server is down and another
-//    basemap stands in, the clips sit OVER that fallback (`resolveBasemap`).
-//    A vector basemap is never stacked on its own saves: its labels would draw
-//    twice. Ours is remote alone online. NSW's is one source or the other:
-//    the saved file while the view lies wholly inside up-to-date saves
-//    (`viewInSavedNsw`), so a weak signal or a down server leaves them drawn,
-//    and the service elsewhere.
+//    alone. Online, saved ground is drawn from the phone whatever the signal:
+//    MapLibre stretches a coarse remote tile over one that is still loading, so
+//    a remote source on top blurs a sharp saved tile on a weak signal, and it
+//    never tells JS that a tile is slow. A raster basemap's saved clips sit
+//    OVER its remote source up to the detail they were saved at, and under it
+//    past that (`resolveBasemap`). A vector basemap is never stacked on its own
+//    saves (its labels would draw twice): it is one source or the other, saved
+//    while the view lies wholly inside a save (`savedClipOver` for ours,
+//    `viewInSavedNsw` for NSW's) and remote elsewhere. The contours, hillshade
+//    and slope follow the same rule (`savedTerrainOver`).
 //  - OSM-family basemaps are online-only by policy; offline they resolve to
 //    "unavailable" and the picker greys them out.
 //
@@ -32,7 +32,10 @@ import {
   lonWidth,
   NSW_STYLE,
   REGIONS,
+  REGION_MIN_ZOOM,
   WORLD,
+  contourClaim,
+  drawnMaxzoom,
   wrapLon,
   type BasemapCatalogEntry,
   type Region,
@@ -41,16 +44,19 @@ import {
   CLAIM_ZOOM,
   regionClaim,
   TIER_OF_ARCHIVE_LAYER,
-  type TerrainArchive,
+  type TileLayer,
   type TileRange,
+  type LidarBlock,
   type RoutedTerrain,
   type SharpenedArea,
   type SharpenedOverlay,
+  type TerrainArchive,
   type TerrainArchiveLayer,
   type TerrainLayerKey,
   type TopoLayerFormat,
   type TopoLayerKey,
   vectorIn,
+  withLidarBlocks,
   worldFillCredit,
 } from "@logjam/shared";
 
@@ -77,7 +83,8 @@ export type BasemapId = BasemapCatalogEntry["id"];
 export type LogicalLayerRef =
   /**
    * `region` is the one the map shows (`regionShown`): the vector basemap is
-   * read from its archive, online, and from the clips saved of it, offline.
+   * read from its archive, online outside a save (`vectorFromSave`), and from
+   * the clips saved of it.
    * Any other basemap ignores it. Required, so that a caller cannot leave the
    * vector map with no archive by leaving it out.
    */
@@ -114,6 +121,11 @@ export type LogicalLayerRef =
       layer: Exclude<TerrainLayerKey, "weather">;
       region: Region | null;
       viewport?: Viewport | null;
+      /**
+       * Contours of the world entry only: the region whose lines are drawn over
+       * it, so the world's are read outside that region's claim alone.
+       */
+      beside?: Region | null;
     }
   | { kind: "geopdf-import"; importId: string }
   | { kind: "vector-import"; importId: string };
@@ -149,9 +161,9 @@ export type ResolvedTileSource =
       attribution?: string;
       origin: "remote" | "local";
       /**
-       * Online only, on a saved clip of a raster basemap: `below` the remote
-       * source of the same basemap, or `above` the remote of the fallback that
-       * stands in for it. Offline there is no remote and it is left out.
+       * On a saved clip of a raster basemap: `above` the remote source (the
+       * pick's own, or the fallback that stands in for it), offline too, or,
+       * online, `below` it at the zooms past the clip's own detail.
        */
       placement?: "below" | "above";
       /** A saved NSW vector map's areas: its one source has no `bounds`. */
@@ -190,6 +202,8 @@ export interface MapArtifact {
     | "fire-region"
     /** A clip of the Coverage overlay, saved the same way. */
     | "coverage-region"
+    /** A clip of the public LiDAR survey outlines, read by the Detail row. */
+    | "surveys-region"
     | "topo-overlay"
     | "geopdf-import"
     | "vector-import";
@@ -234,6 +248,13 @@ export interface MapArtifact {
    * `outOfDateSave`). Null on every other artifact.
    */
   styleVersion?: string | null;
+  /**
+   * The public LiDAR block a saved clip was cut from, as the index listed it:
+   * what the offline map and sampler rank and draw it by, with no index. Kept
+   * on the file's own row, so it goes when the file does. Null on every other
+   * artifact.
+   */
+  block?: LidarBlock | null;
 }
 
 export interface ResolveContext {
@@ -247,6 +268,11 @@ export interface ResolveContext {
    * up-to-date saves (`viewInSavedNsw`).
    */
   nswFromSave?: boolean;
+  /**
+   * Online, draw our vector map from this saved clip (an artifact id) alone:
+   * the view lies wholly inside it (`savedClipOver`).
+   */
+  vectorFromSave?: string | null;
   connectivity: "online" | "offline";
   artifacts: MapArtifact[];
   /** e.g. TOPO_CDN_BASE_URL — protomaps archive + glyph/sprite host. */
@@ -256,6 +282,13 @@ export interface ResolveContext {
    * the Terrain group reads each one's own archive inside it.
    */
   sharpenedAreas?: readonly SharpenedOverlay[];
+  /**
+   * The public LiDAR blocks near the view (lidarFeed.ts), drawn from the CDN
+   * online only; offline the saved clips of blocks are drawn (`savedBlocks`).
+   * `sharpenedAreas` is then already ranked against all of them
+   * (`withLidarBlocks`).
+   */
+  lidarBlocks?: readonly LidarBlock[];
   /**
    * The account's kept areas (offline/sharpenedAreaStore.ts): offline, the
    * Terrain group reads the clips saved of them.
@@ -296,9 +329,7 @@ function localArtifactSource(
   artifact: MapArtifact,
   logicalId: string,
   attribution?: string,
-  /** Online only: which side of the remote source the clip sits (`ResolvedTileSource.placement`). */
-  placement?: "below" | "above",
-): ResolvedTileSource {
+): Extract<ResolvedTileSource, { status: "ok" }> {
   const uri = localArtifactUri(artifact);
   const key = `${logicalId}:local:${hashKey(uri)}`;
   return {
@@ -325,7 +356,6 @@ function localArtifactSource(
       artifact.bbox[2] <= 180 && { bounds: artifact.bbox }),
     ...(attribution && { attribution }),
     origin: "local",
-    ...(placement && { placement }),
   };
 }
 
@@ -366,6 +396,20 @@ export function outOfDateSave(
   );
 }
 
+/**
+ * The map zoom a saved raster clip's detail runs out at, or null where the
+ * remote goes no deeper than the clip. MapLibre draws a 256 px tile of zoom z
+ * from map zoom z - 1.5 (it rounds), so tiles past `savedMaxZoom` start at
+ * `savedMaxZoom - 0.5`. Guard: `sourceResolver.test.ts` ("gives way to the
+ * remote past the detail it was saved at").
+ */
+function savedDetailEnd(
+  savedMaxZoom: number,
+  remoteMaxZoom: number,
+): number | null {
+  return remoteMaxZoom > savedMaxZoom ? savedMaxZoom - 0.5 : null;
+}
+
 function resolveBasemap(
   basemapId: BasemapId,
   ctx: ResolveContext,
@@ -382,36 +426,52 @@ function resolveBasemap(
     .reverse();
 
   /**
-   * Online, bottom to top: the saved clips of `clipsOf` then `remote` (the
-   * pick's own, so a tile that loads is current and covers an outdated
-   * download), or `remote` then the clips when another basemap stands in for
-   * a pick whose server is down. No probe is needed for the first: on poor
-   * reception the probe often passes while tiles do not. Never the vector
-   * map's clips (`protomaps`): stacked, its labels would draw twice. The side
-   * is `placement`, which MapScreen turns into a named band, not mount order.
+   * Online, `remote` then the saved clips of `clipsOf` over it, whether it is
+   * the pick's own or another basemap standing in for a pick whose server is
+   * down. Where the pick's own remote goes deeper than a clip, the clip gives
+   * way past its detail (`savedDetailEnd`) and a second source of it lies under
+   * the remote there, for tiles that do not load. Never the vector map's clips
+   * (`protomaps`): stacked, its labels would draw twice. The side is
+   * `placement`, which MapScreen turns into a named band, not mount order.
    * Guard: `sourceResolver.test.ts` ("saved clips and the remote source").
    */
   const withSavedClips = (remote: ResolvedTileSource): ResolvedTileSource[] => {
     const entry = catalogEntry(clipsOf);
     if (entry?.kind !== "raster") return [remote];
-    const placement = clipsOf === basemapId ? "below" : "above";
-    const clips = ctx.artifacts
+    const under: ResolvedTileSource[] = [];
+    const over: ResolvedTileSource[] = [];
+    for (const a of ctx.artifacts
       .filter((a) => holdsBasemap(a, clipsOf, null))
-      .reverse()
-      .map((a) =>
-        localArtifactSource(
-          a,
-          `basemap:${clipsOf}`,
-          entry.attribution,
-          placement,
-        ),
+      .reverse()) {
+      const clip = localArtifactSource(
+        a,
+        `basemap:${clipsOf}`,
+        entry.attribution,
       );
-    return placement === "below" ? [...clips, remote] : [remote, ...clips];
+      const end =
+        clipsOf === basemapId && a.maxzoom != null
+          ? savedDetailEnd(a.maxzoom, entry.displayMaxZoom)
+          : null;
+      over.push({
+        ...clip,
+        placement: "above",
+        ...(end !== null && { layerMaxZoom: end }),
+      });
+      if (end !== null)
+        under.push({
+          ...clip,
+          key: `${clip.key}:past`,
+          placement: "below",
+          layerMinZoom: end,
+        });
+    }
+    return [...under, remote, ...over];
   };
 
   if (basemapId === "protomaps") {
     // Self-hosted vector basemap, read from the archive of the region the map
-    // shows: remote online, and offline the clips saved from that archive. A
+    // shows: remote online, or the one saved clip the view lies inside
+    // (`vectorFromSave`), and offline the clips saved from that archive. A
     // clip of another region's archive is never drawn here, nor one saved
     // before clips named their archive (`holdsBasemap`). Guard:
     // `sourceResolver.test.ts` ("offline: draws only the clips cut from the
@@ -425,6 +485,12 @@ function resolveBasemap(
       return [
         { status: "unavailable", key: logicalId, reason: "not-available-here" },
       ];
+    }
+    const inView = regions.find((r) => r.id === ctx.vectorFromSave);
+    if (online && inView) {
+      return withSavedClips(
+        localArtifactSource(inView, logicalId, protomapsEntry.attribution),
+      );
     }
     if (online) {
       const url = `pmtiles://${ctx.cdnBaseUrl}/${archive.archivePath}`;
@@ -513,9 +579,14 @@ function resolveBasemap(
     ];
   }
   if (regions.length > 0) {
-    return regions.map((r) =>
-      localArtifactSource(r, logicalId, entry.attribution),
-    );
+    // In the band they take online: MapLibre RN moves a layer when its anchor
+    // changes, one at a time, so clips anchored to each other would be left
+    // under the remote when the signal returns. Guard: `layerOrder.test.ts`
+    // ("keeps every clip over the remote when the signal returns").
+    return regions.map((r) => ({
+      ...localArtifactSource(r, logicalId, entry.attribution),
+      placement: "above" as const,
+    }));
   }
   return [
     { status: "unavailable", key: logicalId, reason: "offline-not-downloaded" },
@@ -611,6 +682,15 @@ export const AREA_CLIP_KIND: Record<TerrainArchiveLayer, MapArtifact["kind"]> =
     contours: "contours-region",
   };
 
+/** The public LiDAR blocks saved clips were cut from, one per block and rev. */
+export function savedBlocks(
+  artifacts: readonly Pick<MapArtifact, "block">[],
+): LidarBlock[] {
+  const byId = new Map<string, LidarBlock>();
+  for (const { block } of artifacts) if (block) byId.set(block.id, block);
+  return [...byId.values()];
+}
+
 /**
  * The areas saved on this phone: each clip of one of the account's kept
  * areas, its range read back from its bounds. A clip of an area no longer
@@ -620,7 +700,11 @@ function savedAreaClips(
   ctx: ResolveContext,
   layer: TerrainArchiveLayer,
 ): RoutedArea[] {
-  const kept = ctx.keptSharpenedAreas ?? [];
+  // The account's areas, and the public blocks the saved clips carry.
+  const kept = withLidarBlocks(
+    ctx.keptSharpenedAreas ?? [],
+    savedBlocks(ctx.artifacts),
+  );
   return ctx.artifacts.flatMap((clip) => {
     if (clip.kind !== AREA_CLIP_KIND[layer] || !clip.bbox) return [];
     const area = kept.find(
@@ -661,6 +745,8 @@ function savedStatewideClips(
             contours: false,
             credit,
             createdAt: "",
+            // Under everything saved: an area, a block, a superseded area.
+            tier: 3 as const,
             tiles: `pmtiles://file://${clip.path}`,
           },
         ]
@@ -670,7 +756,8 @@ function savedStatewideClips(
 
 /**
  * The Terrain group where the user can see a sharpened area, or where the
- * world tier is read (online, for the hillshade and slope): the statewide
+ * world tier is read (online for the hillshade and slope; offline for the
+ * hillshade, from the saved `worldClip`): the statewide
  * source up to the zoom routing starts at, then one source per
  * `terrainRoutes` rectangle, each kept to its tiles by its TileJSON's bounds
  * and read from one archive. Online, the areas are the list's, each read at
@@ -688,42 +775,72 @@ function savedStatewideClips(
 function routeTerrain(
   statewide: ResolvedTileSource[],
   archive: Pick<
-    TerrainArchive,
+    TileLayer,
     "id" | "minzoom" | "maxzoom" | "credit" | "coverage"
   >,
   layer: TerrainArchiveLayer,
   ctx: ResolveContext,
   holds: ((clip: MapArtifact) => boolean) | undefined,
   region: Region,
+  /** The saved clip of the world's heights the hillshade reads offline. */
+  worldClip?: MapArtifact,
 ): ResolvedTileSource[] {
-  const drawn = statewide.flatMap((s) =>
-    s.status === "ok" && s.url ? [s] : [],
-  );
+  // `uri` is what a routed TileJSON reads: an archive's, or a tile template.
+  const drawn = statewide.flatMap((s) => {
+    if (s.status !== "ok") return [];
+    const uri = s.url ?? s.tiles?.[0];
+    return uri ? [{ ...s, uri }] : [];
+  });
   const online = drawn.some((s) => s.origin === "remote");
   if (online && drawn.length !== 1) return statewide;
+  // The world's own clips stop short of where routing starts: over ground no
+  // region covers, the one clip chosen is drawn.
+  const world = ctx.world ?? WORLD;
   const clips =
-    !online && holds ? savedStatewideClips(ctx, holds, archive.credit) : [];
+    !online && holds && region.id !== world.id
+      ? savedStatewideClips(ctx, holds, archive.credit)
+      : [];
   const areas: RoutedArea[] = online
-    ? areasInRegion(
-        region,
-        (ctx.sharpenedAreas ?? []).map((area) => ({
+    ? areasInRegion(region, [
+        ...(ctx.sharpenedAreas ?? []).map((area) => ({
           ...area,
           tiles: `pmtiles://${sharpenedArchiveAddress(area.id, layer)}`,
         })),
-      )
+        // Public, at its own path on the CDN: no transform, unlike an area's.
+        // A block without contours has no path, and none is routed to it.
+        ...(ctx.lidarBlocks ?? []).map((block) => ({
+          ...block,
+          tiles: `pmtiles://${ctx.cdnBaseUrl}/${block.paths[layer]}`,
+        })),
+      ])
     : [
         ...areasInRegion(region, savedAreaClips(ctx, layer)),
         ...(clips.length > 1 ? clips : []),
       ];
-  // The world tier under the region's hillshade and slope, online: offline
-  // a save holds the region's archives and not the world's, so a tile of it
-  // is then absent. Contours stay with the region.
-  const world = ctx.world ?? WORLD;
-  const under =
-    online && layer !== "contours" && region.id !== world.id
+  // The world's contours are sources of their own (`worldContours`); here the
+  // region's are only cut to its claim, online and offline, so no line is drawn
+  // twice.
+  const lines = layer === "contours" ? contourClaim(region, world) : null;
+  // The world tier under the region's hillshade and slope. Offline it is read
+  // from a saved clip of the world's heights, which only the hillshade is
+  // given, at the zooms the clip holds.
+  // Guard: `sourceResolver.test.ts` ("shades the saved ground outside a
+  // region's claim offline, the region's inside").
+  const tier =
+    layer !== "contours" && region.id !== world.id
       ? layerIn(world, TIER_OF_ARCHIVE_LAYER[layer])
       : null;
-  if (areas.length === 0 && !under) return statewide;
+  const under = online
+    ? tier && { ...tier, maxzoom: drawnMaxzoom(tier) }
+    : tier && worldClip
+      ? {
+          ...tier,
+          urlTemplate: localArtifactUri(worldClip),
+          minzoom: Math.max(tier.minzoom, worldClip.minzoom ?? tier.minzoom),
+          maxzoom: Math.min(tier.maxzoom, worldClip.maxzoom ?? tier.maxzoom),
+        }
+      : null;
+  if (areas.length === 0 && !under && !lines) return statewide;
   const z = TERRAIN_ROUTED_FROM[layer];
   const sourceType = layer === "contours" ? "vector" : "raster-dem";
   // A tile is the region's or the world's whole. The region's archive holds
@@ -733,7 +850,10 @@ function routeTerrain(
   // than its tile zoom and the world stops below z15 here. Guard:
   // `sourceResolver.test.ts` ("leaves no ground between the region's z15 source
   // and the world's top tiles").
-  const claim = under ? regionClaim(region, archive, under.maxzoom) : undefined;
+  // Online the world is read past the zoom the claim is cut at (`onlineMaxzoom`).
+  const claim = under
+    ? regionClaim(region, archive, online ? tier!.maxzoom : under.maxzoom)
+    : (lines ?? undefined);
   const sourceOf = (
     id: string,
     tiles: string,
@@ -793,21 +913,46 @@ function routeTerrain(
         ...drawn.flatMap((s) =>
           Array.from({ length: z - archive.minzoom }, (_, i) => {
             const zz = archive.minzoom + i;
-            return tilesMeeting(zz, claim).map((rect) =>
-              sourceOf(
-                archive.id,
-                s.url!,
-                { min: zz, max: zz },
-                zz,
-                rect,
-                archive.credit,
-                { min: zz, max: zz + 1 },
-              ),
-            );
+            return tilesMeeting(zz, claim)
+              .filter(
+                // A saved clip only where it reaches, as past the routed zoom.
+                (rect) =>
+                  !s.bounds || boxesMeet(s.bounds, tileRectBounds(zz, rect)),
+              )
+              .map((rect) =>
+                sourceOf(
+                  archive.id,
+                  s.uri,
+                  { min: zz, max: zz },
+                  zz,
+                  rect,
+                  archive.credit,
+                  { min: zz, max: zz + 1 },
+                ),
+              );
           }).flat(),
         ),
-        ...worldBands(under!, archive, claim, areas, ctx.cdnBaseUrl, sourceOf),
-        ...drawn.map((s) => ({ ...s, fallbackOnly: true as const })),
+        // A saved clip only where it reaches.
+        ...(under
+          ? worldBands(
+              under,
+              archive,
+              claim,
+              areas,
+              ctx.cdnBaseUrl,
+              sourceOf,
+            ).filter(
+              (s) =>
+                online ||
+                !worldClip?.bbox ||
+                (s.status === "ok" &&
+                  boxesMeet(worldClip.bbox, s.tileJson!.bounds!)),
+            )
+          : []),
+        ...drawn.map(({ uri: _, ...s }) => ({
+          ...s,
+          fallbackOnly: true as const,
+        })),
       ]
     : statewide.map((s) => (s.status === "ok" ? { ...s, layerMaxZoom: z } : s));
   return [
@@ -824,7 +969,7 @@ function routeTerrain(
             )
             .map((s) =>
               bounded(
-                s.url!,
+                s.uri,
                 s.maxZoom ?? archive.maxzoom,
                 route.tiles,
                 archive.credit,
@@ -868,7 +1013,7 @@ function routeTerrain(
  * Guard: `sourceResolver.test.ts` ("puts the world tier round a region").
  */
 function worldBands(
-  under: TerrainArchive,
+  under: TileLayer,
   region: { minzoom: number },
   claim: readonly TileRange[],
   areas: readonly RoutedArea[],
@@ -883,7 +1028,8 @@ function worldBands(
     layerZoom: { min: number; max?: number },
   ) => ResolvedTileSource,
 ): ResolvedTileSource[] {
-  const tiles = `pmtiles://${cdnBaseUrl}/${under.archivePath}`;
+  const tiles =
+    under.urlTemplate ?? `pmtiles://${cdnBaseUrl}/${under.archivePath}`;
   const top = Math.min(under.maxzoom, CLAIM_ZOOM);
   const band = (
     z: number,
@@ -904,7 +1050,27 @@ function worldBands(
   const held = (z: number) => (z >= region.minzoom ? claim : []);
   const areaTiles = areas.map((a) => a.tiles15 as TileRange);
   const bands: ResolvedTileSource[] = [];
-  for (let z = under.minzoom; z <= top; z++) {
+  // Below the region's first zoom the world has every tile, so one source
+  // holds all of those zooms.
+  let first = under.minzoom;
+  if (region.minzoom - under.minzoom > 1) {
+    const last = region.minzoom - 1;
+    bands.push(
+      ...tilesOutside(last, []).map((rect) =>
+        sourceOf(
+          under.id,
+          tiles,
+          { min: under.minzoom, max: last },
+          last,
+          rect,
+          under.credit,
+          { min: under.minzoom, max: region.minzoom },
+        ),
+      ),
+    );
+    first = region.minzoom;
+  }
+  for (let z = first; z <= top; z++) {
     if (z < top) bands.push(...band(z, held(z), { min: z, max: z + 1 }));
     else if (top < CLAIM_ZOOM) {
       bands.push(...band(z, held(z), { min: z, max: CLAIM_ZOOM }));
@@ -921,7 +1087,16 @@ function worldBands(
  * archive online, the clips saved of it (`clips`) offline.
  */
 function resolveStatewide(
-  archive: { id: string; archivePath: string; credit: string },
+  archive: Pick<
+    TileLayer,
+    | "id"
+    | "archivePath"
+    | "urlTemplate"
+    | "credit"
+    | "minzoom"
+    | "maxzoom"
+    | "onlineMaxzoom"
+  >,
   sourceType: "vector" | "raster-dem",
   clips: MapArtifact["kind"] | null,
   ctx: ResolveContext,
@@ -931,6 +1106,21 @@ function resolveStatewide(
 ): ResolvedTileSource[] {
   const logicalId = archive.id;
   if (ctx.connectivity === "online") {
+    // A public tile set is read by its template: there is no archive of it.
+    if (archive.urlTemplate) {
+      return [
+        {
+          status: "ok",
+          key: `${logicalId}:remote:${hashKey(archive.urlTemplate)}`,
+          sourceType,
+          tiles: [archive.urlTemplate],
+          minZoom: archive.minzoom,
+          maxZoom: drawnMaxzoom(archive),
+          attribution: archive.credit,
+          origin: "remote",
+        },
+      ];
+    }
     const url = `pmtiles://${ctx.cdnBaseUrl}/${archive.archivePath}`;
     return [
       {
@@ -959,6 +1149,43 @@ function resolveStatewide(
 }
 
 /**
+ * The world's contour lines beside a region's: its statewide source cut to the
+ * tiles outside the region's claim (`contourClaim`), one source per rectangle,
+ * at its own zooms and drawn larger past them. Guard: `sourceResolver.test.ts`
+ * ("the world's contours beside a region's").
+ */
+function worldContours(
+  statewide: ResolvedTileSource[],
+  archive: TerrainArchive,
+  claim: readonly TileRange[],
+): ResolvedTileSource[] {
+  const z = archive.maxzoom;
+  return statewide.flatMap((s) => {
+    if (s.status !== "ok" || !s.url) return [];
+    return tilesOutside(z, claim)
+      .map((rect) => tileRectBounds(z, rect))
+      .filter((bounds) => !s.bounds || boxesMeet(s.bounds, bounds))
+      .map((bounds): ResolvedTileSource => {
+        const tileJson: TileJson = {
+          tiles: [s.url!],
+          minzoom: archive.minzoom,
+          maxzoom: z,
+          bounds,
+        };
+        return {
+          status: "ok",
+          key: `${archive.id}:beside:${hashKey(JSON.stringify(tileJson))}`,
+          sourceType: "vector",
+          tileJson,
+          layerMinZoom: archive.minzoom,
+          attribution: archive.credit,
+          origin: s.origin,
+        };
+      });
+  });
+}
+
+/**
  * Whether a saved file can shade the Terrain group's hillshade offline: a
  * region's height clip, and only one that holds the shallow zooms. A clip saved
  * before `demClipMinZoom` is z15 alone, and draws nothing where the map is
@@ -983,7 +1210,8 @@ export function holdsHillshade(
         heights !== undefined &&
         hillshade !== undefined &&
         artifact.logicalKey === heights.id &&
-        artifact.minzoom! <= hillshade.minzoom,
+        // A save keeps nothing shallower than `REGION_MIN_ZOOM`.
+        artifact.minzoom! <= Math.max(hillshade.minzoom, REGION_MIN_ZOOM),
     )
   );
 }
@@ -996,7 +1224,7 @@ export function holdsHillshade(
  */
 export const holdsContours = (
   artifact: Pick<MapArtifact, "kind" | "logicalKey">,
-  regions: readonly Region[] = REGIONS,
+  regions: readonly Region[] = [...REGIONS, WORLD],
 ): boolean =>
   artifact.kind === "contours-region" &&
   regions.some((r) => r.terrain.contours?.id === artifact.logicalKey);
@@ -1158,23 +1386,28 @@ export function bboxOnScreen(
  * draws only the clips of the region the map shows").
  */
 function resolveTerrain(
-  { layer, region, viewport }: Extract<LogicalLayerRef, { kind: "terrain" }>,
+  {
+    layer,
+    region,
+    viewport,
+    beside,
+  }: Extract<LogicalLayerRef, { kind: "terrain" }>,
   ctx: ResolveContext,
 ): ResolvedTileSource[] {
   const archive = region && layerIn(region, layer);
   if (!region || !archive) return [];
-  // A hillshade or slope archive holds the world's heights past the region's
+  // A hillshade, slope or contours archive holds the world's heights past the region's
   // own data (`worldFillCredit`), whether it is drawn online or from a saved
   // clip, and whether or not the world declares a tier of its own for the
   // layer: a world that declares heights only has no source to carry its
   // credit. Guard: `sourceResolver.test.ts` ("credits the world's heights on
   // the region's hillshade and slope, online and offline").
   const filledBy =
-    layer === "hillshade" || layer === "slope"
+    layer === "hillshade" || layer === "slope" || layer === "contours"
       ? worldFillCredit(
           region,
           ctx.world ?? WORLD,
-          layer === "slope" ? "slope" : "heights",
+          layer === "hillshade" ? "heights" : layer,
         )
       : null;
   const credited = filledBy
@@ -1191,22 +1424,40 @@ function resolveTerrain(
     hillshade: (a: MapArtifact) => holdsHillshade(a, [region]),
   };
   switch (layer) {
-    case "contours":
+    case "contours": {
+      if (beside) {
+        const claim = contourClaim(beside, region);
+        return claim
+          ? worldContours(
+              resolveStatewide(
+                archive,
+                "vector",
+                "contours-region",
+                ctx,
+                undefined,
+                shown.contours,
+              ),
+              archive as TerrainArchive,
+              claim,
+            )
+          : [];
+      }
       return routeTerrain(
         resolveStatewide(
-          archive,
+          credited,
           "vector",
           "contours-region",
           ctx,
           undefined,
           shown.contours,
         ),
-        archive,
+        credited,
         "contours",
         ctx,
         undefined,
         region,
       );
+    }
     case "land":
       return resolveStatewide(
         archive,
@@ -1268,6 +1519,11 @@ function resolveTerrain(
         ctx,
         shown.hillshade,
         region,
+        // ponytail: one saved world clip, the one in view, as where no region
+        // is; route them all if two saves must shade one screen.
+        main(
+          ctx.artifacts.filter((a) => holdsHillshade(a, [ctx.world ?? WORLD])),
+        )[0],
       );
   }
 }

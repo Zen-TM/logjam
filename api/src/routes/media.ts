@@ -26,7 +26,7 @@ import {
 import { mediaKeys } from "../lib/mediaKeys";
 import { exhaustedEgressOwnerIds } from "../lib/egressQuota";
 import { requirePlaceOwnerAccess } from "../lib/placeAccess";
-import { placeIdOfMedia } from "../lib/mediaLink";
+import { placeIdOfMedia, STANDALONE_LINK } from "../lib/mediaLink";
 import {
   mediaDeleteTombstones,
   mediaUnlinkTombstones,
@@ -61,7 +61,6 @@ import {
   type RejectedFixColumns,
   type StandaloneFile,
   MEDIA_EXTENSION_BY_MIME,
-  TRACK_MIME_TYPES,
   type MediaCategory,
 } from "@logjam/shared";
 
@@ -180,126 +179,20 @@ async function assertOwnsSourceTrack(
   }
 }
 
-// A place may have at most one track (GPX/KML). Trip logs are unconstrained.
-// Checked in both presign (fail fast) and confirm (authoritative — the presign
-// check can race; the orphan sweeper reclaims a blob whose confirm is rejected).
-async function assertPlaceTrackSlotFree(
-  linkedType: string,
-  linkedId: string | null,
-  category: MediaCategory,
-  /** The row being MOVED, on a re-link, and the one being REPLACED: each is
-   *  otherwise an incumbent that refuses the write. */
-  ignoreMediaIds: string[] = [],
-) {
-  if (linkedType !== "place" || linkedId === null || category !== "track")
-    return;
-  const existing = await prisma.media.count({
-    where: {
-      linkedType: "place",
-      linkedId,
-      mediaType: { in: TRACK_MIME_TYPES as unknown as string[] },
-      ...(ignoreMediaIds.length > 0 ? { id: { notIn: ignoreMediaIds } } : {}),
-    },
-  });
-  if (existing > 0)
-    throw new AppError(409, say`This place already has a track.`);
-}
-
-/**
- * `replaces`: the track a new one takes over from, swapped in the same
- * transaction that lands the new one (see `dropReplaced`). It must be the
- * caller's own file uploaded onto this same place (no origin: an import or a
- * recording lives on elsewhere and is unlinked, never deleted). A foreign id, a
- * missing one and one that is not that all answer the same 400, so the status
- * is no oracle for other people's media ids. Guard: "answers the same
- * 400…" in src/__tests__/replaceTrack.test.ts.
- */
-async function assertOwnsReplaced(
-  userId: string,
-  replaces: unknown,
-  linkedType: string,
-  linkedId: string | null,
-  category: MediaCategory,
-): Promise<{ id: string; sizeBytes: bigint } | null> {
-  if (replaces === undefined || replaces === null) return null;
-  const refusal = "replaces must name your own uploaded track on this place";
-  if (typeof replaces !== "string" || !replaces) throw malformed(refusal);
-  if (linkedType !== "place" || category !== "track") throw malformed(refusal);
-  const old = await prisma.media.findUnique({
-    where: { id: replaces },
-    select: {
-      ownerId: true,
-      linkedType: true,
-      linkedId: true,
-      origin: true,
-      mediaType: true,
-      fileSizeBytes: true,
-    },
-  });
-  if (
-    !old ||
-    old.ownerId !== userId ||
-    old.linkedType !== "place" ||
-    old.linkedId !== linkedId ||
-    old.origin !== null ||
-    mediaCategory(old.mediaType) !== "track"
-  ) {
-    throw malformed(refusal);
-  }
-  return { id: replaces, sizeBytes: old.fileSizeBytes };
-}
-
-/** The old file went between the check and the swap; the write is rolled back. */
-class ReplacedFileGone extends AppError {
-  constructor() {
-    super(400, say`The file you were replacing is no longer on this place.`);
+// A place holds routes, never a track file: the file carries the times its
+// owner was there, and a place's files reach its sharees. Guard:
+// src/__tests__/placeTracks.test.ts.
+function refuseFileOnPlace(linkedType: string, category: MediaCategory) {
+  if (linkedType === "place" && category === "track") {
+    throw routesNotFiles();
   }
 }
 
-/**
- * Delete the track a write replaces, inside that write's transaction: the row,
- * its quota and the tombstones (owner and the place's sharees), as for a
- * DELETE. A sharee's next delta therefore unlinks the old file and carries the
- * new one. Returns the blob keys to remove once the transaction has committed,
- * or throws `ReplacedFileGone` if another request took the old row first, which
- * rolls the write back.
- */
-async function dropReplaced(
-  tx: Prisma.TransactionClient,
-  userId: string,
-  replacesId: string,
-): Promise<string[]> {
-  const old = await tx.media.findFirst({
-    where: { id: replacesId, ownerId: userId },
-  });
-  if (!old) throw new ReplacedFileGone();
-  // deleteMany, not delete: of two requests naming the same old file the loser
-  // matches nothing, instead of throwing P2025 as a 500.
-  const { count } = await tx.media.deleteMany({
-    where: { id: replacesId, ownerId: userId },
-  });
-  if (count === 0) throw new ReplacedFileGone();
-  const placeId = placeIdOfMedia(old);
-  const sharees =
-    placeId !== null
-      ? await tx.placeShare.findMany({
-          where: { placeId },
-          select: { sharedWithId: true },
-        })
-      : [];
-  await decrementStorageUsed(userId, old.fileSizeBytes, tx);
-  await writeTombstones(
-    tx,
-    mediaDeleteTombstones({
-      ownerId: userId,
-      mediaId: replacesId,
-      shareeIds: sharees.map((s) => s.sharedWithId),
-    }),
+const routesNotFiles = () =>
+  new AppError(
+    400,
+    say`A place holds routes, not files. Add it to the place again to make a route from it.`,
   );
-  return [old.s3KeyDisplay, old.s3KeyThumbnail].filter((k): k is string =>
-    Boolean(k),
-  );
-}
 
 /**
  * A user-supplied label, or null. Capped like a trip title: an uncapped label
@@ -405,10 +298,10 @@ router.post(
     // return the existing item (200), never fresh upload URLs. Foreign id →
     // 404 (anti-oracle; see lib/clientSuppliedId.ts).
     //
-    // BEFORE the track-slot and quota checks, as in confirm below: a client
-    // replays presign when the reply to its confirm was lost, and by then its
-    // own file is what fills the place's track slot and the quota. Guard:
-    // "answers a replayed presign…" in src/__tests__/placeTracks.test.ts.
+    // BEFORE the quota check, as in confirm below: a client replays presign
+    // when the reply to its confirm was lost, and by then its own file is what
+    // fills the quota. A replay is also answered for a file since moved off a
+    // place, where a fresh one would be refused.
     const clientMediaId = parseClientSuppliedId(
       (req.body ?? {}).mediaId,
       "mediaId",
@@ -431,28 +324,12 @@ router.post(
     // its recording has since been deleted (guard: "answers a replay…" in
     // tripTrackLink.test.ts).
     await assertOwnsSourceTrack(user.id, sourceMediaId);
-    const replaces = await assertOwnsReplaced(
-      user.id,
-      body.replaces,
-      linkedType,
-      linkedId,
-      category,
-    );
-    await assertPlaceTrackSlotFree(
-      linkedType,
-      linkedId,
-      category,
-      replaces ? [replaces.id] : [],
-    );
+    refuseFileOnPlace(linkedType, category);
     // Headroom pre-check including the declared upload; the authoritative
-    // quota charge still happens on confirm against the real S3 size. The file
-    // being replaced is credited, as confirm credits it before charging: a user
-    // at their quota can swap a file for one no larger.
+    // quota charge still happens on confirm against the real S3 size.
     await assertHasStorageQuota(
       user.id,
       BigInt(sizes.sizeBytes + (sizes.thumbnailSizeBytes ?? 0)),
-      prisma,
-      replaces?.sizeBytes ?? 0n,
     );
 
     const mediaId = clientMediaId ?? randomUUID();
@@ -506,9 +383,8 @@ router.post(
     await assertOwnsTarget(user.id, linkedType, linkedId);
 
     // Idempotent confirm: if the row already exists, this confirm
-    // already succeeded — return it (handled below) before the track-slot guard
-    // so a retried confirm of the same row is a no-op, not a spurious 409,
-    // and without re-charging quota (client retries / double-clicks are benign).
+    // already succeeded — return it (handled below) before any refusal
+    // so a retried confirm of the same row is a no-op, without re-charging quota (client retries / double-clicks are benign).
     // A foreign-owned row is 404, not 403: with client-minted presign ids
     // a probed foreign mediaId is reachable here, and 403 would
     // confirm it exists (the anti-oracle rule).
@@ -523,23 +399,9 @@ router.post(
     // Authoritative: presign may not have carried the source at all. After the
     // replay above, for the reason given at presign.
     await assertOwnsSourceTrack(user.id, sourceMediaId);
-    // After the replay above: a swap that already landed has deleted the old
-    // file, and its retry must get the new one back, not a 400.
-    const replaces = await assertOwnsReplaced(
-      user.id,
-      body.replaces,
-      linkedType,
-      linkedId,
-      category,
-    );
-    await assertPlaceTrackSlotFree(
-      linkedType,
-      linkedId,
-      category,
-      replaces ? [replaces.id] : [],
-    );
+    refuseFileOnPlace(linkedType, category);
     // Before the transaction, so a bad name is a 400 with the blobs left for
-    // the client's retry, as it was before `replaces` existed.
+    // the client's retry.
     const displayName = parseMediaDisplayName(body.displayName);
 
     const { displayKey, thumbnailKey } = mediaKeys(user.id, mediaId, mediaType);
@@ -572,15 +434,8 @@ router.post(
     // together. No crash window can leave the quota charged without a row,
     // and an over-quota throw undoes the charge without a manual decrement.
     let media;
-    let replacedKeys: string[] = [];
     try {
       media = await prisma.$transaction(async (tx) => {
-        // The old file goes first so its bytes are freed before the new ones
-        // are charged: replacing a file near the quota must not need room for
-        // both.
-        replacedKeys = replaces
-          ? await dropReplaced(tx, user.id, replaces.id)
-          : [];
         await incrementStorageUsed(user.id, totalBytes, tx);
         const { used, quota } = await getStorageUsage(user.id, tx);
         if (used > quota) {
@@ -633,11 +488,8 @@ router.post(
         });
       });
     } catch (err) {
-      if (
-        err instanceof AppError &&
-        (err.statusCode === 507 || err instanceof ReplacedFileGone)
-      ) {
-        // Transaction rolled back (charge undone, the old file kept); remove the uploaded
+      if (err instanceof AppError && err.statusCode === 507) {
+        // Transaction rolled back (charge undone); remove the uploaded
         // objects best-effort so the 507 is not masked by a cleanup failure.
         // Unless a row already holds them: a concurrent confirm of the same
         // upload won, and its photo must stay. Guard: __tests__/media.test.ts
@@ -671,11 +523,6 @@ router.post(
       throw err;
     }
 
-    // The swap committed: the old blobs are unreachable now. Best-effort, as
-    // the orphan sweeper reclaims any this misses.
-    if (replacedKeys.length > 0) {
-      await deleteS3KeysBestEffort(MEDIA_BUCKET, replacedKeys);
-    }
     res.status(201).json(await toMediaItem(media));
   },
 );
@@ -835,7 +682,7 @@ router.get(
 // (parseRouteColor).
 //
 // The climb (`elevationGainM`, `elevationLossM`, `elevationSource`, all three
-// or none) is the one part of a track's stats that can improve after the
+// or none, with `elevationMethod` from a client that has one) is the one part of a track's stats that can improve after the
 // recording: the phone that holds the line reads it again when a finer DEM
 // can answer. Every other stat on the row is the recorder's and stays.
 router.patch(
@@ -878,10 +725,13 @@ router.patch(
       if (media.origin !== "track") {
         throw malformed("Only a recorded track has a climb");
       }
-      data.metadata = {
-        ...readMediaMetadata(media.origin, media.metadata),
-        ...climb,
-      };
+      // A client that names no method summed the climb the old way, so the
+      // replaced climb's method must not stay beside its figures.
+      const { elevationMethod: _replaced, ...stats } = readMediaMetadata(
+        media.origin,
+        media.metadata,
+      );
+      data.metadata = { ...stats, ...climb };
     }
 
     const updated = await prisma.media.update({
@@ -950,15 +800,11 @@ router.put(
   },
 );
 
-// PATCH /media/:id/link — move a standalone file between "nobody" and a place.
+// PATCH /media/:id/link — take a standalone file off a place.
 //
-// This is what makes a place's way a LINK rather than a copy: the same row
-// changes parent, and detaching leaves the file standing instead of
-// duplicating the upload.
-//
-// Only a standalone file (one with an `origin`) may be moved: a photo has no
-// existence apart from what it is attached to, and moving one is not a thing
-// any surface offers.
+// Nothing is put ON a place: it holds routes (`refuseFileOnPlace`). The route
+// stays for the link a shipped build has queued, which is refused, and for its
+// unlink.
 router.patch(
   "/:id/link",
   requireAuth,
@@ -969,17 +815,11 @@ router.patch(
 
     const { linkedType, linkedId } = body;
     if (linkedType !== "place" && linkedType !== "none") {
-      // Deliberately narrower than parseLinkTarget: a file is linked to a
-      // place or to nothing. Trip logs hold attachments, not ways.
       throw malformed('linkedType must be "place" or "none"');
-    }
-    if (linkedType === "place" && (typeof linkedId !== "string" || !linkedId)) {
-      throw malformed("linkedId is required");
     }
     if (linkedType === "none" && linkedId !== undefined && linkedId !== null) {
       throw malformed("Unlinking must not carry a linkedId");
     }
-    const nextLinkedId = linkedType === "place" ? (linkedId as string) : null;
 
     // Owner-scoped lookup, and a foreign id gets the SAME 404 a missing one
     // gets — a sharee sees place-level media ids in a shared place payload,
@@ -992,51 +832,15 @@ router.patch(
     if (media.origin === null) {
       throw malformed("Only an import or a recorded track can be linked");
     }
+    if (linkedType === "place") throw routesNotFiles();
 
-    const category = mediaCategory(media.mediaType);
-    if (!category) throw malformed("Unsupported media type");
-    await assertOwnsTarget(user.id, linkedType, nextLinkedId);
-    // Already on this place: a retry of a link whose reply was lost, after the
-    // swap deleted the old file. Answer the plain re-link, as presign and
-    // confirm answer a replay before looking at `replaces`.
-    const alreadyThere =
-      media.linkedType === "place" && media.linkedId === nextLinkedId;
-    const replaces =
-      linkedType === "place" && !alreadyThere
-        ? await assertOwnsReplaced(
-            user.id,
-            body.replaces,
-            linkedType,
-            nextLinkedId,
-            category,
-          )
-        : null;
-    if (linkedType === "none" && body.replaces != null) {
-      throw malformed("Unlinking must not carry replaces");
-    }
-    await assertPlaceTrackSlotFree(linkedType, nextLinkedId, category, [
-      id,
-      ...(replaces ? [replaces.id] : []),
-    ]);
-
-    // Whoever could see this file only through its OLD place must be told to
-    // forget it, in the same transaction as the move (the tombstone rule). A
-    // LINK needs no tombstone in the other direction: the new place's sharees
-    // simply gain the row on their next delta.
-    const previousPlaceId = placeIdOfMedia(media);
-    const losingPlaceId =
-      previousPlaceId !== null && previousPlaceId !== nextLinkedId
-        ? previousPlaceId
-        : null;
-
-    let replacedKeys: string[] = [];
+    // Whoever could see this file through its place must be told to forget it,
+    // in the same transaction as the move (the tombstone rule).
+    const losingPlaceId = placeIdOfMedia(media);
     const updated = await prisma.$transaction(async (tx) => {
-      replacedKeys = replaces
-        ? await dropReplaced(tx, user.id, replaces.id)
-        : [];
       const row = await tx.media.update({
         where: { id },
-        data: { linkedType, linkedId: nextLinkedId },
+        data: STANDALONE_LINK,
       });
       if (losingPlaceId !== null) {
         const sharees = await tx.placeShare.findMany({
@@ -1053,10 +857,6 @@ router.patch(
       }
       return row;
     });
-
-    if (replacedKeys.length > 0) {
-      await deleteS3KeysBestEffort(MEDIA_BUCKET, replacedKeys);
-    }
     res.json(await toMediaItem(updated));
   },
 );

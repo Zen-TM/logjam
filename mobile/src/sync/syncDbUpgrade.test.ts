@@ -81,6 +81,51 @@ const LEGACY_DDL = `
   INSERT INTO places (id, name) VALUES ('place-1', 'Made-up gully');
 `;
 
+// The mirror at schema 13, what 0.1.1 has on phones. Frozen like `LEGACY_DDL`.
+const V13_MIRROR_DDL = `
+  CREATE TABLE places (
+    id TEXT PRIMARY KEY, sync_role TEXT NOT NULL, name TEXT NOT NULL,
+    latitude REAL NOT NULL, longitude REAL NOT NULL, alt_names_json TEXT,
+    place_type_id TEXT NOT NULL DEFAULT '', notes TEXT, gauge_id TEXT,
+    elevation REAL, field_values_json TEXT, field_defs_snapshot_json TEXT,
+    foreign_fields_json TEXT, forked_from_id TEXT, created_at TEXT,
+    updated_at TEXT, extra_json TEXT, dirty_fields_json TEXT
+  );
+  CREATE TABLE trip_logs (
+    id TEXT PRIMARY KEY, date TEXT NOT NULL, display_name TEXT, types_json
+    TEXT, notes TEXT, custom_fields_json TEXT, places_json TEXT NOT NULL
+    DEFAULT '[]', created_at TEXT, updated_at TEXT, extra_json TEXT,
+    dirty_fields_json TEXT
+  );
+  CREATE TABLE place_types (
+    id TEXT PRIMARY KEY, owner_id TEXT, name TEXT NOT NULL, icon_key TEXT
+    NOT NULL, color TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT, updated_at TEXT, extra_json TEXT, dirty_fields_json
+    TEXT
+  );
+  CREATE TABLE custom_field_defs (
+    id TEXT PRIMARY KEY, owner_id TEXT, entity TEXT NOT NULL, key TEXT NOT
+    NULL, label TEXT NOT NULL, type TEXT NOT NULL, min REAL, max REAL,
+    position INTEGER NOT NULL DEFAULT 0, applies_to_all_types INTEGER NOT
+    NULL DEFAULT 0, place_type_ids_json TEXT, trip_types_json TEXT,
+    created_at TEXT, updated_at TEXT, extra_json TEXT, dirty_fields_json
+    TEXT
+  );
+  CREATE TABLE routes (
+    id TEXT PRIMARY KEY, owner_id TEXT, place_id TEXT, name TEXT NOT NULL,
+    color TEXT, points_json TEXT NOT NULL, anchors_json TEXT, sync_role
+    TEXT, shared_count INTEGER, created_at TEXT, updated_at TEXT, extra_json
+    TEXT, dirty_fields_json TEXT
+  );
+  CREATE TABLE media (
+    id TEXT PRIMARY KEY, linked_type TEXT NOT NULL, linked_id TEXT,
+    media_type TEXT NOT NULL, filename TEXT, display_name TEXT,
+    file_size_bytes TEXT, color TEXT, origin TEXT, metadata_json TEXT,
+    created_at TEXT, updated_at TEXT, extra_json TEXT, sync_state TEXT NOT
+    NULL DEFAULT 'synced', local_display_path TEXT, local_thumb_path TEXT
+  );
+`;
+
 let sqlite = new DatabaseSync(":memory:");
 
 /** The subset of expo-sqlite's surface syncDb.ts uses, over node:sqlite. */
@@ -152,7 +197,7 @@ describe("the mirror database upgrade", () => {
   it("has an upgrade case for the current schema version", () => {
     expect(
       MIRROR_SCHEMA_VERSION,
-      `MIRROR_SCHEMA_VERSION is ${MIRROR_SCHEMA_VERSION}: check what upgrading from ${MIRROR_SCHEMA_VERSION - 1} needs. If the bump changed a table that is never dropped (outbox, conflict_shelf, sync_state, a keepOnReset table), put its previous shape in LEGACY_DDL; then set REVIEWED_THROUGH in syncDbUpgrade.test.ts to ${MIRROR_SCHEMA_VERSION}`,
+      `MIRROR_SCHEMA_VERSION is ${MIRROR_SCHEMA_VERSION}: check what upgrading from ${MIRROR_SCHEMA_VERSION - 1} needs. If the bump gave a mirror table a NOT NULL column, declare its DEFAULT, or a guest's rows in that table are lost. If it changed a table that is never dropped (outbox, conflict_shelf, sync_state, a keepOnReset table), put its previous shape in LEGACY_DDL; then set REVIEWED_THROUGH in syncDbUpgrade.test.ts to ${MIRROR_SCHEMA_VERSION}`,
     ).toBe(REVIEWED_THROUGH);
     expect(EARLIER_VERSIONS.length).toBeGreaterThanOrEqual(1);
   });
@@ -193,7 +238,9 @@ describe("the mirror database upgrade", () => {
         sqlite.prepare("SELECT payload_json, etag FROM plans_list_cache").all(),
       ).toEqual([{ payload_json: "[]", etag: null }]);
 
-      // The rebuildable mirror was rebuilt empty and must refetch from zero.
+      // The rebuildable mirror was rebuilt empty and must refetch from zero. This
+      // place is unsent, but its table is too old to say where it is: the open
+      // must survive that, without the row.
       expect(sqlite.prepare("SELECT id FROM places").all()).toEqual([]);
       expect(
         sqlite
@@ -207,6 +254,129 @@ describe("the mirror database upgrade", () => {
       ).toEqual({ value: String(MIRROR_SCHEMA_VERSION) });
     },
   );
+
+  // A row the server has never seen exists only here: everything a guest has,
+  // and a signed-in user's unsent work with its photo's path. A bump must carry
+  // it across, whatever table it is in.
+  // Mutation: drop the re-insert from `dropStaleMirror`, or its `op = 'create'`
+  // (a row the server holds would then outlive the rebuild).
+  it("keeps the rows no server has, and only those", async () => {
+    sqlite.exec(createSchemaSql("local"));
+    sqlite.exec(V13_MIRROR_DDL);
+    sqlite.exec(`
+      INSERT INTO sync_state (key, value)
+        VALUES ('schemaVersion', '13'), ('cursor', 'old-cursor');
+      INSERT INTO places (id, sync_role, name, latitude, longitude, notes)
+        VALUES ('place-new', 'owner', 'Made-up gully', -33.5, 150.4, 'wet'),
+               ('place-sent', 'owner', 'Made-up slot', -33.6, 150.3, NULL);
+      INSERT INTO trip_logs (id, date, places_json)
+        VALUES ('trip-new', '2026-01-01', '["place-new"]');
+      INSERT INTO place_types (id, name, icon_key, color)
+        VALUES ('type-new', 'Cave', 'place', '#123456');
+      INSERT INTO custom_field_defs (id, entity, key, label, type)
+        VALUES ('def-new', 'place', 'depth', 'Depth', 'number');
+      INSERT INTO routes (id, place_id, name, points_json)
+        VALUES ('route-new', 'place-new', 'Way in', '[[150.4,-33.5]]');
+      INSERT INTO media
+          (id, linked_type, linked_id, media_type, sync_state, local_display_path)
+        VALUES ('media-new', 'place', 'place-new', 'photo', 'pendingUpload', 'file:///a.jpg');
+    `);
+    const queue = sqlite.prepare(
+      "INSERT INTO outbox (op_id, entity, op, entity_id, created_at) VALUES (?, 'any', ?, ?, '')",
+    );
+    const unsent = ["place", "trip", "type", "def", "route", "media"];
+    for (const kind of unsent) queue.run(`op-${kind}`, "create", `${kind}-new`);
+    queue.run("op-edit", "update", "place-sent");
+    const carried = [
+      "places",
+      "trip_logs",
+      "place_types",
+      "custom_field_defs",
+      "routes",
+      "media",
+    ];
+    const rowsOf = (table: string) =>
+      sqlite
+        .prepare(
+          `SELECT * FROM ${table} WHERE id IN (SELECT entity_id FROM outbox WHERE op = 'create')`,
+        )
+        .all();
+    const before = carried.map(rowsOf);
+    expect(before.map((rows) => rows.length)).toEqual(carried.map(() => 1));
+
+    vi.resetModules();
+    const { getSyncDb } = await import("./syncDb");
+    await getSyncDb();
+
+    carried.forEach((table, i) => {
+      expect(sqlite.prepare(`SELECT * FROM ${table}`).all(), table).toEqual([
+        expect.objectContaining(before[i][0] as object),
+      ]);
+    });
+    expect(shapeOf(sqlite)).toEqual(FRESH_SHAPE);
+    expect(
+      sqlite.prepare("SELECT value FROM sync_state WHERE key = 'cursor'").all(),
+    ).toEqual([]);
+  });
+
+  // `points_json` joins a current mirror without a version bump.
+  // Mutation: drop the UPDATE from `addPlacePointsColumn`.
+  it("moves points already pulled into their column, keeping the rows", async () => {
+    sqlite.exec(createSchemaSql());
+    sqlite.exec("ALTER TABLE places DROP COLUMN points_json");
+    sqlite
+      .prepare("INSERT INTO sync_state (key, value) VALUES (?, ?)")
+      .run("schemaVersion", String(MIRROR_SCHEMA_VERSION));
+    const insert = sqlite.prepare(
+      "INSERT INTO places (id, sync_role, name, latitude, longitude, extra_json) VALUES (?, 'owner', 'n', -33.5, 150.4, ?)",
+    );
+    insert.run("with", JSON.stringify({ points: [{ name: "Abseil 1" }] }));
+    insert.run("without", null);
+
+    vi.resetModules();
+    const { getSyncDb } = await import("./syncDb");
+    await getSyncDb();
+
+    expect(
+      sqlite.prepare("SELECT id, points_json FROM places ORDER BY id").all(),
+    ).toEqual([
+      { id: "with", points_json: '[{"name":"Abseil 1"}]' },
+      { id: "without", points_json: null },
+    ]);
+  });
+
+  // Mutation: drop either statement from `dropPlaceLinks`.
+  it("drops linked places and their queued changes, keeping the places", async () => {
+    sqlite.exec(createSchemaSql());
+    sqlite.exec("CREATE TABLE place_links (id TEXT PRIMARY KEY)");
+    sqlite
+      .prepare("INSERT INTO sync_state (key, value) VALUES (?, ?)")
+      .run("schemaVersion", String(MIRROR_SCHEMA_VERSION));
+    sqlite.exec(
+      "INSERT INTO places (id, sync_role, name, latitude, longitude) VALUES ('p', 'owner', 'n', -33.5, 150.4)",
+    );
+    const queue = sqlite.prepare(
+      "INSERT INTO outbox (op_id, entity, op, entity_id, created_at) VALUES (?, ?, 'create', ?, '')",
+    );
+    queue.run("op-place", "place", "p");
+    queue.run("op-link", "placeLink", "l");
+    sqlite.exec(
+      "INSERT INTO conflict_shelf (entity, entity_id, field, at) VALUES ('placeLink', 'l', 'f', '')",
+    );
+
+    vi.resetModules();
+    const { getSyncDb } = await import("./syncDb");
+    await getSyncDb();
+
+    expect(shapeOf(sqlite)).not.toHaveProperty("place_links");
+    expect(sqlite.prepare("SELECT op_id FROM outbox").all()).toEqual([
+      { op_id: "op-place" },
+    ]);
+    expect(sqlite.prepare("SELECT id FROM conflict_shelf").all()).toEqual([]);
+    expect(sqlite.prepare("SELECT id FROM places").all()).toEqual([
+      { id: "p" },
+    ]);
+  });
 
   // A later column with an index on it, on one never-dropped table of each
   // kind: `local` (indexed by the local exec) and `keepOnReset` (by the mirror

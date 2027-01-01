@@ -54,7 +54,7 @@ export const ICONS = {
   link: { web: "link", gps: "link" },
   unlink: { web: "link-2-off", gps: "mci:link-off" },
   openExternal: { web: "external-link", gps: "external-link" },
-  show: { web: "eye", gps: "eye" },
+  show: { web: "eye", gps: "eye" }, // show or hide a thing, a password as typed included
   hide: { web: "eye-off", gps: "eye-off" },
   refresh: { web: "refresh-cw", gps: "refresh-cw" },
   retry: { web: "rotate-ccw", gps: "rotate-ccw" },
