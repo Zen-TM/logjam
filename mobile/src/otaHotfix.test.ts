@@ -434,8 +434,12 @@ describe("ota-hotfix.js schema check", () => {
   it("lists every file whose CREATE TABLE runs over several lines", () => {
     const found = readdirSync(join(mobile, "src"), { recursive: true })
       .map((f) => `src/${String(f)}`)
-      .filter((f) => /(?<!\.test)\.tsx?$/.test(f))
-      .filter((f) => lines(f).some((l: string) => /CREATE TABLE[^)]*$/.test(l)))
+      .filter((f) => /(?<!\.test)\.[jt]sx?$/.test(f))
+      .filter((f) =>
+        lines(f).some((l: string) =>
+          /CREATE\s+((VIRTUAL|TEMP)\s+)?TABLE[^)]*$/.test(l),
+        ),
+      )
       .map((f) => `mobile/${f}`);
     expect(found).toContain("mobile/src/offline/schema.ts");
     expect(found.filter((f) => !SCHEMA_FILES.includes(f)).sort()).toEqual([
@@ -443,6 +447,20 @@ describe("ota-hotfix.js schema check", () => {
       "mobile/src/offline/regionMbtiles.ts",
     ]);
   });
+});
+
+// The plan reads no schema outside mobile/. i18nSource.ts is test tooling whose
+// SQL keyword pattern would read as one.
+// Mutation: add a CREATE TABLE to a file in shared/src.
+it("finds no database schema in shared/", () => {
+  const src = join(__dirname, "../../shared/src");
+  const files = readdirSync(src, { recursive: true })
+    .map(String)
+    .filter((f) => /(?<!\.test)\.[jt]sx?$/.test(f) && f !== "i18nSource.ts");
+  expect(files.length).toBeGreaterThan(20);
+  expect(
+    files.filter((f) => schemaLines(readFileSync(join(src, f), "utf8"))),
+  ).toEqual([]);
 });
 
 // The CLI against a real repository, with a stand-in for expo-updates whose
@@ -491,8 +509,9 @@ describe("ota-hotfix.js plan", () => {
     return result;
   };
 
+  // The filler keeps a change to one line out of the other's cherry-pick context.
   const syncDb = (version: number, body: string) =>
-    `export const MIRROR_SCHEMA_VERSION = ${version};\nexport const b = "${body}";\n`;
+    `export const MIRROR_SCHEMA_VERSION = ${version};\n${"//\n".repeat(8)}export const b = "${body}";\n`;
 
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), "ota-hotfix-"));
@@ -634,23 +653,23 @@ describe("ota-hotfix.js plan", () => {
   // carries what main has and the release lacks, instead of the patched HEAD.
   it("judges the schema by what the release gets, not what main holds", () => {
     fix("ahead", { "mobile/src/sync/syncDb.ts": syncDb(2, "a") });
-    write("mobile/src/a.ts", "export const a = 3;\n");
+    write("mobile/src/sync/syncDb.ts", syncDb(2, "b"));
     sh("git", ["commit", "-q", "-am", "fix on ahead"]);
     const result = plan("onmain", sh("git", ["rev-parse", "HEAD"]));
     expect(result.refusal).toBe("");
   }, 60_000);
 
-  // Mutation: drop the `unread` refusal in planRefusal.
+  // Mutation: drop the `unread` refusal in planRefusal, or its computation in
+  // `plan`.
   it("refuses when the release lacks a file it reads the schema from", () => {
-    expect(
-      planRefusal({
-        version: "1.0.0",
-        changed: ["mobile/src/a.ts"],
-        pick: "ok",
-        baseRuntime: "abc",
-        patchedRuntime: "abc",
-        unread: ["mobile/src/offline/schema.ts"],
-      }),
-    ).toMatch(/can't be checked/);
-  });
+    sh("git", ["switch", "-q", "-c", "unread", "mobile-v1.0.0"]);
+    sh("git", ["rm", "-q", "mobile/src/offline/schema.ts"]);
+    sh("git", ["commit", "-q", "-m", "before the schema file"]);
+    sh("git", ["tag", "mobile-v1.0.2"]);
+    write("mobile/src/a.ts", "export const a = 8;\n");
+    sh("git", ["commit", "-qam", "later fix"]);
+    const result = plan("unread", sh("git", ["rev-parse", "HEAD"]));
+    sh("git", ["tag", "-d", "mobile-v1.0.2"]);
+    expect(result.refusal).toMatch(/offline\/schema\.ts.*can't be checked/);
+  }, 60_000);
 });

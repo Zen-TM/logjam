@@ -4,9 +4,9 @@ Releases of **Logjam GPS**, the Android app in `mobile/`. Logjam Web and the
 API deploy on every merge to `main` and are not versioned here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and versions are numbered `X.Y.Z`. Each release is a `mobile-vX.Y.Z` tag whose version matches `mobile/package.json`; the
-release workflow refuses a tag without its section here. How a release is
-cut: [docs/operations/mobile-release.md](docs/operations/mobile-release.md).
+and versions are numbered `X.Y.Z`. Each release is a `mobile-vX.Y.Z` tag
+whose version matches `mobile/package.json`; the release workflow refuses a
+tag without its section here. How a release is cut: [docs/operations/mobile-release.md](docs/operations/mobile-release.md).
 
 ## [Unreleased]
 

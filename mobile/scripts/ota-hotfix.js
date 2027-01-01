@@ -42,7 +42,8 @@ function latestRelease(tags) {
 
 // Where the phone's SQLite tables declare their columns: any change to one of
 // these is a schema change. Elsewhere only a changed schema statement or
-// version line counts, so a sync fix in syncDb.ts can still go out.
+// version line counts, so a sync fix in syncDb.ts can still go out. shared/
+// holds no schema (src/otaHotfix.test.ts), so it isn't read.
 const SCHEMA_FILES = [
   "mobile/src/sync/mirrorSchema.ts",
   "mobile/src/offline/schema.ts",
@@ -64,7 +65,7 @@ function schemaChanges(changed, before, after) {
   return changed.filter(
     (f) =>
       SCHEMA_FILES.includes(f) ||
-      (/^(mobile|shared)\/(?!scripts\/).*(?<!\.test)\.[jt]sx?$/.test(f) &&
+      (/^mobile\/(?!scripts\/).*(?<!\.test)\.[jt]sx?$/.test(f) &&
         schemaLines(before(f)) !== schemaLines(after(f))),
   );
 }
@@ -96,7 +97,7 @@ function planRefusal({
   if (pick !== "ok")
     return `It does not apply cleanly to release/mobile-v${version}: ${oneLine(pick.join(", "))} conflict.`;
   if (unread.length > 0)
-    return `release/mobile-v${version} has no ${unread.join(", ")}, so its database schema can't be checked: update SCHEMA_FILES in mobile/scripts/ota-hotfix.js.`;
+    return `release/mobile-v${version} has no ${unread.join(", ")}, so its database schema can't be checked (moved or added on main since): cut a release, or check the schema yourself and publish by hand (docs/operations/mobile-release.md, OTA hotfixes, By hand).`;
   if (schema.length > 0)
     return `It changes the phone's database schema (${oneLine(schema.join(", "))}): after a rollback, old code would open the newer database, so this needs a release.`;
   if (baseRuntime !== patchedRuntime)

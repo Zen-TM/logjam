@@ -178,8 +178,8 @@ tag. PRs don't edit it one by one, which would conflict.
 
    Pick the version as in [Versions](#versions). The required `expo-doctor`
    check runs on this PR, and only on a PR that changes the version: if Expo
-   has published a patch release since the last one, run `cd mobile && npx expo install --fix` and commit the
-   result here. Merge it.
+   has published a patch release since the last one, run
+   `cd mobile && npx expo install --fix` and commit the result here. Merge it.
 2. **Qualify** the merge commit ([below](#release-qualification)).
 3. **Optional release candidate:** `git tag mobile-vX.Y.Z-rc.1 <sha>` and
    `git push origin mobile-vX.Y.Z-rc.1`. The APK installs over a `preview`
@@ -240,7 +240,8 @@ not to:
   rollback, old code would open the newer database.
 
 Everything else waits for a release. The design is recorded in
-[0023](../decisions/0023-ota-runtime-is-the-native-fingerprint.md) and [0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md).
+[0023](../decisions/0023-ota-runtime-is-the-native-fingerprint.md) and
+[0057](../decisions/0057-ota-updates-are-served-from-our-own-bucket-and-api-and-signed-at-publish.md).
 
 **How an update reaches a phone.** `mobile/scripts/ota-publish.js` bundles
 the JavaScript, signs a manifest with the key in `mobile-ota`, and writes it
@@ -423,9 +424,10 @@ maintainer's machine, after the fix has merged to `main`:
 
 When a released build needs a fix that can't be an [OTA hotfix](#ota-hotfixes)
 (such as a native or database schema change), and `main` holds work that
-should not ship yet: branch `release/mobile-vX.Y.Z` from the tag as in [OTA hotfixes, By hand](#by-hand), step 1, cherry-pick, bump to X.Y.(Z+1) and add its
-`CHANGELOG.md` section on the branch (and the same section on `main`), then
-tag `mobile-vX.Y.(Z+1)` on the branch and release as usual. The bump is an
+should not ship yet: branch `release/mobile-vX.Y.Z` from the tag as in
+[OTA hotfixes, By hand](#by-hand), step 1, cherry-pick, bump to X.Y.(Z+1) and
+add its `CHANGELOG.md` section on the branch (and the same section on `main`),
+then tag `mobile-vX.Y.(Z+1)` on the branch and release as usual. The bump is an
 admin push, not a PR, so the required `expo-doctor` check does not run on it:
 the branch keeps the pins of the build it came from. Delete the branch once
 the release is published. If `main` has nothing unready, release from

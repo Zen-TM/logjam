@@ -207,7 +207,7 @@ by `eas update`.
   the publish that re-runs it, compare the release tree with and without the
   fix: any change to `mobile/src/sync/mirrorSchema.ts` or
   `mobile/src/offline/schema.ts`, or to a schema statement or schema version
-  line elsewhere. It does not see a changed format of what is stored. Guards:
+  line elsewhere in `mobile/`. It does not see a changed format of what is stored. Guards:
   `mobile/src/otaHotfix.test.ts`, "refuses a change to the phone's database
   schema" and "sees the schema each database declares". Everything else above
   stands.
