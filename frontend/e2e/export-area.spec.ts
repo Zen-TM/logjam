@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./__fixtures__/test";
 
 // Make a map hides itself while a GIS format's box is drawn on the map,
 // and expects that box back. App holds the opening's own state (which format

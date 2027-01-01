@@ -1,8 +1,9 @@
-import { defineConfig, loadEnv, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import { createHash } from "node:crypto";
 import fs from "fs";
 import path from "path";
+import { masterCache } from "../scripts/master-cache.mjs";
 
 // CSP injected only on production build. Vite dev server uses inline scripts +
 // eval for HMR, both of which would be blocked by 'self' policies.
@@ -143,18 +144,35 @@ export function buildInputs(mode: string): Record<string, string> {
     : { main: page("index.html") };
 }
 
+/** /master/* on the dev and preview servers, from the prod CDN through a cache
+ *  on disk (scripts/master-cache.mjs). */
+function masterCachePlugin(): Plugin {
+  const serve = masterCache();
+  const use = (server: Pick<ViteDevServer, "middlewares">) => {
+    server.middlewares.use((req, res, next) => {
+      if (req.url?.startsWith("/master/")) void serve(req, res);
+      else next();
+    });
+  };
+  return {
+    name: "logjam-master-cache",
+    configureServer: use,
+    configurePreviewServer: use,
+  };
+}
+
 export default defineConfig(({ mode, command }) => {
   // DEV_MASTER_URL (frontend/.env) points the /master proxy at MiniStack's
-  // topo bucket, so dev maps read local archives. Unset, it stays the prod CDN:
-  // a fresh MiniStack has no archives to serve.
+  // topo bucket, so dev maps read local archives. Unset, they come from the prod
+  // CDN (a fresh MiniStack has no archives to serve), each piece only once.
   const devMaster = loadEnv(mode, import.meta.dirname, "").DEV_MASTER_URL;
   // CI's e2e runs must not read the prod CDN: their requests used up its
   // CloudFront allowance. Dropping DEV_MASTER_URL from a webServer in
   // playwright.config.ts stops the server starting, which turns the job red.
   if (command === "serve" && process.env.CI && !devMaster)
     throw new Error("CI must set DEV_MASTER_URL: unset, /master reads prod");
-  const master = new URL(devMaster || "https://logjam.earth");
-  const masterPrefix = master.pathname.replace(/\/$/, "");
+  const master = devMaster ? new URL(devMaster) : null;
+  const masterPrefix = master?.pathname.replace(/\/$/, "") ?? "";
   return {
     // Pin the dev port. strictPort makes Vite fail loudly if 5173 is taken
     // (e.g. an orphaned server from a prior session) instead of silently
@@ -164,27 +182,31 @@ export default defineConfig(({ mode, command }) => {
     server: {
       port: 5173,
       strictPort: true,
-      proxy: {
-        // The Protomaps PMTiles archive lives behind the web distribution's
-        // ordered /master/* behaviour, so in PROD it is same-origin and needs
-        // nothing. In dev the app is on localhost, and the CDN sends no
-        // Access-Control-Allow-Origin — CloudFront custom response-headers
-        // policies are gated behind the AWS Business plan, so CORS can't simply
-        // be switched on. Proxying keeps the archive same-origin in dev too,
-        // which also means the app never needs a CDN base URL: it always
-        // fetches /master/* from its own origin.
-        "/master": {
-          target: master.origin,
-          changeOrigin: true,
-          rewrite: (p: string) => masterPrefix + p,
-        },
-      },
+      // Not proxied when unset: masterCachePlugin answers it.
+      proxy: master
+        ? {
+            // The Protomaps PMTiles archive lives behind the web distribution's
+            // ordered /master/* behaviour, so in PROD it is same-origin and needs
+            // nothing. In dev the app is on localhost, and the CDN sends no
+            // Access-Control-Allow-Origin — CloudFront custom response-headers
+            // policies are gated behind the AWS Business plan, so CORS can't simply
+            // be switched on. Proxying keeps the archive same-origin in dev too,
+            // which also means the app never needs a CDN base URL: it always
+            // fetches /master/* from its own origin.
+            "/master": {
+              target: master.origin,
+              changeOrigin: true,
+              rewrite: (p: string) => masterPrefix + p,
+            },
+          }
+        : undefined,
     },
     plugins: [
       react(),
       cspMetaPlugin(),
       maplibreWorkerPlugin(),
       browserCheckPlugin(),
+      !master && masterCachePlugin(),
     ],
     build: {
       // The browser floor: docs/decisions/0042-logjam-web-needs-the-popover-api.md.

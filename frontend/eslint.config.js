@@ -78,6 +78,23 @@ export default tseslint.config(
     },
   },
   {
+    files: ["e2e/**/*.{spec,test}.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@playwright/test",
+              message:
+                "Import from e2e/__fixtures__/test.ts: its `test` keeps a run off the prod CDN.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Gotchas of Logjam Web that a selector can hold (frontend/DESIGN.md §3).
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}"],

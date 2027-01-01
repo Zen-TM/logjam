@@ -18,9 +18,10 @@ const isLocal = baseURL.startsWith("http://localhost");
 const SIGN_IN_URL = process.env.E2E_SIGN_IN_URL ?? "http://localhost:5199";
 
 /**
- * In CI the dev server's /master proxy points at MiniStack. Unset it falls
- * back to the prod CDN, and each run's map tiles count against that
- * distribution's monthly CloudFront request allowance.
+ * In CI the dev server's /master proxy points at MiniStack. Unset, Vite reads
+ * the prod CDN, whose monthly CloudFront allowance real maps share. The specs'
+ * own `test` (e2e/__fixtures__/test.ts) already answers /master/*, here and in a
+ * local run; this keeps the server itself off prod too.
  */
 const CI_MASTER = process.env.CI
   ? { DEV_MASTER_URL: "http://127.0.0.1:4566/logjam-topo-local" }

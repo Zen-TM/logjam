@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./__fixtures__/test";
 
 // A destructive confirm names its thing and wears the warning fill with a
 // glyph; Cancel keeps it. Red when the title goes generic or the verb loses

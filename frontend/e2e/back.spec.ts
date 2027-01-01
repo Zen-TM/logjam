@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./__fixtures__/test";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
 import { bring, loadedMap, whereIs } from "./__fixtures__/mapPress";
 import { expectNavDimmed } from "./__fixtures__/navDimmed";

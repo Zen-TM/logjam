@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./__fixtures__/test";
 import { crc32, deflateSync } from "node:zlib";
 
 // Weather's archives are pruned as runs age. Stubbed: the manifest is a public

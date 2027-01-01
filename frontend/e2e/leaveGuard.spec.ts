@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./__fixtures__/test";
 
 // Reload, closing the tab and Back off the site lose a form's typing, so while
 // one holds work the browser asks first (`useLeaveGuard`, the same signal as

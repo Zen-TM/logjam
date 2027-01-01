@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./__fixtures__/test";
 import { SEED_NAMES } from "../../api/prisma/seedNames";
 
 // A map flow on a phone hides the open page and brings it back: the page stays

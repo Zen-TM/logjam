@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./__fixtures__/test";
 
 // A GPX file imported from the Ways list, end to end: Add → the picker → the
 // stored import appears as a row, and the CSV importer is no longer offered
