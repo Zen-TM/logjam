@@ -24,37 +24,24 @@
 
 \set ON_ERROR_STOP on
 
--- 20261230000000_no_track_file_left_on_a_place: every track file on a place
--- comes off it (a file with no origin becomes an import) and the place's sharees
--- get a tombstone for it. Photos stay. Off once the base has it.
+-- 20270101000000_clear_dropped_gauge_links: a place linked to a gauge that left
+-- the list is unlinked, and no other place changes. Off once the base has it.
 SELECT NOT EXISTS (
   SELECT 1 FROM _prisma_migrations
-   WHERE migration_name = '20261230000000_no_track_file_left_on_a_place'
-) AS routes_apply \gset
-\if :routes_apply
+   WHERE migration_name = '20270101000000_clear_dropped_gauge_links'
+) AS gauges_apply \gset
+\if :gauges_apply
 \if :{?fixtures}
--- An owner's shared place holding an uploaded track, a linked recording and a
--- photo, and a plan's place holding a copied track.
+-- Places on the first and last dropped gauge, on a kept one, and on none.
 INSERT INTO users (id, subject, username, email) VALUES
-  ('upgrade-fixture-owner', 'upgrade-fixture-owner-sub', 'upgrade_owner', 'owner@upgrade.invalid'),
-  ('upgrade-fixture-sharee', 'upgrade-fixture-sharee-sub', 'upgrade_sharee', 'sharee@upgrade.invalid');
-INSERT INTO trip_plans (id, name, created_by_id, updated_at) VALUES
-  ('upgrade-fixture-plan', 'Fixture plan', 'upgrade-fixture-owner', CURRENT_TIMESTAMP);
-INSERT INTO places (id, owner_id, plan_id, place_type_id, name, latitude, longitude, updated_at) VALUES
-  ('upgrade-fixture-place', 'upgrade-fixture-owner', NULL, 'b0000000-0000-4000-8000-000000000001', 'Fixture canyon', -33.0, 150.0, CURRENT_TIMESTAMP),
-  ('upgrade-fixture-plan-place', NULL, 'upgrade-fixture-plan', 'b0000000-0000-4000-8000-000000000001', 'Fixture canyon', -33.0, 150.0, CURRENT_TIMESTAMP);
-INSERT INTO place_shares (id, place_id, shared_by_id, shared_with_id) VALUES
-  ('upgrade-fixture-share', 'upgrade-fixture-place', 'upgrade-fixture-owner', 'upgrade-fixture-sharee');
-INSERT INTO media (id, owner_id, plan_id, linked_type, linked_id, s3_key_display, media_type, filename, file_size_bytes, origin, updated_at) VALUES
-  ('upgrade-fixture-upload', 'upgrade-fixture-owner', NULL, 'place', 'upgrade-fixture-place', 'media/fixture/upload/display', 'application/gpx+xml', 'a.gpx', 10, NULL, '2026-01-01'),
-  ('upgrade-fixture-recording', 'upgrade-fixture-owner', NULL, 'place', 'upgrade-fixture-place', 'media/fixture/recording/display', 'application/geo+json', 'b.geojson', 10, 'track', '2026-01-01'),
-  ('upgrade-fixture-photo', 'upgrade-fixture-owner', NULL, 'place', 'upgrade-fixture-place', 'media/fixture/photo/display', 'image/jpeg', 'c.jpg', 10, NULL, '2026-01-01'),
-  ('upgrade-fixture-plan-track', NULL, 'upgrade-fixture-plan', 'place', 'upgrade-fixture-plan-place', 'media/fixture/plan/display', 'application/vnd.google-earth.kml+xml', 'd.kml', 10, NULL, '2026-01-01');
+  ('upgrade-fixture-owner', 'upgrade-fixture-owner-sub', 'upgrade_owner', 'owner@upgrade.invalid');
+INSERT INTO places (id, owner_id, place_type_id, name, latitude, longitude, gauge_id, updated_at) VALUES
+  ('upgrade-fixture-dropped-a', 'upgrade-fixture-owner', 'b0000000-0000-4000-8000-000000000001', 'Fixture canyon', -33.0, 150.0, '201012', '2026-01-01'),
+  ('upgrade-fixture-dropped-b', 'upgrade-fixture-owner', 'b0000000-0000-4000-8000-000000000001', 'Fixture canyon', -33.0, 150.0, '215019', '2026-01-01'),
+  ('upgrade-fixture-kept', 'upgrade-fixture-owner', 'b0000000-0000-4000-8000-000000000001', 'Fixture canyon', -33.0, 150.0, '212260', '2026-01-01'),
+  ('upgrade-fixture-none', 'upgrade-fixture-owner', 'b0000000-0000-4000-8000-000000000001', 'Fixture canyon', -33.0, 150.0, NULL, '2026-01-01');
 \endif
-CREATE SCHEMA IF NOT EXISTS upgrade_check_routes;
-CREATE TABLE upgrade_check_routes.media AS
-  SELECT id, linked_type, linked_id, origin, media_type, s3_key_display,
-         file_size_bytes, owner_id, plan_id, updated_at FROM media;
-CREATE TABLE upgrade_check_routes.shares AS
-  SELECT place_id, shared_with_id FROM place_shares;
+CREATE SCHEMA IF NOT EXISTS upgrade_check_gauges;
+CREATE TABLE upgrade_check_gauges.places AS
+  SELECT id, gauge_id, updated_at FROM places;
 \endif

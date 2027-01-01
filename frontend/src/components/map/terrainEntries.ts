@@ -2,6 +2,7 @@ import {
   areasInRegion,
   contourClaim,
   type ContourSpec,
+  drawnMaxzoom,
   layerIn,
   type Region,
   WEATHER_MAP,
@@ -159,7 +160,11 @@ export function terrainEntries(
         maxzoom:
           key === "contours"
             ? archive.maxzoom
-            : Math.max(archive.maxzoom, under?.maxzoom ?? 0, deepest),
+            : Math.max(
+                drawnMaxzoom(archive),
+                under ? drawnMaxzoom(under) : 0,
+                deepest,
+              ),
         bounds:
           under || worldLines || archive.urlTemplate
             ? WORLD_BOUNDS

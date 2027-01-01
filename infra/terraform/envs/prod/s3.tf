@@ -118,6 +118,19 @@ module "media" {
   lifecycle_rules = local.media_lifecycle_rules
 }
 
+# A local so the guard can read it. Logjam Web's cross-origin reads through the
+# tiles distribution (tiles.tf) are answered by this rule, and the pmtiles
+# library needs the ETag. Guard: tests/guards.tftest.hcl
+# (tiles_reads_only_master).
+locals {
+  topo_jobs_cors_rules = [{
+    allowed_headers = ["*"]
+    allowed_methods = ["GET", "PUT", "HEAD"]
+    allowed_origins = ["http://localhost:5173", "https://logjam.earth", "https://www.logjam.earth"]
+    expose_headers  = ["ETag", "Content-Range", "Accept-Ranges", "Content-Length"]
+  }]
+}
+
 # Topo job inputs/outputs + CDN-served master tiles. All four PAB flags true:
 # the CloudFront OAC bucket policy grants read to the cloudfront.amazonaws.com
 # SERVICE principal under an AWS:SourceArn condition — S3 does not classify that
@@ -141,12 +154,7 @@ module "topo_jobs" {
     restrict_public_buckets = true
   }
 
-  cors_rules = [{
-    allowed_headers = ["*"]
-    allowed_methods = ["GET", "PUT", "HEAD"]
-    allowed_origins = ["http://localhost:5173", "https://logjam.earth", "https://www.logjam.earth"]
-    expose_headers  = ["ETag", "Content-Range", "Accept-Ranges", "Content-Length"]
-  }]
+  cors_rules = local.topo_jobs_cors_rules
 
   # A LiDAR ZIP arrives as a multipart upload; one that never completes keeps
   # its parts (billed, invisible to a prefix delete) until aborted. The API

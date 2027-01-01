@@ -8,7 +8,7 @@
 
 Issue #682: a canyoner wants to see how much water is in the rivers around a
 canyon, and to set a trip's gauge reading beside the one now. Both clients need
-the same readings of about 280 NSW gauges, and neither can ask WaterNSW
+the same readings of some 300 NSW gauges (updated 2027-01-01), and neither can ask WaterNSW
 directly: its Water Data API needs a subscription key issued to a person, its
 Basic tier allows 29 calls a day and 5 a minute, and one call covers 20 sites.
 The public Hydstra service sends no CORS headers and shares a queue of 20
@@ -22,8 +22,9 @@ include the information in a product for sale, or to modify a document. The
 Bureau of Meteorology's Water Data Online lists WaterNSW as the owner of the
 same stations' history under CC BY, with the attribution "© WaterNSW".
 
-Measured on 2026-10-30: 279 of 884 sites in the 12 coastal basins reported
-level in the previous 7 days; BoM's daily means reach back to 1971 for the Colo
+About 880 WaterNSW sites across NSW report a river level, far more than the
+quota can fetch each day (updated 2027-01-01: this line gave 279, the cap on
+our own list, as the number reporting). BoM's daily means reach back to 1971 for the Colo
 at Upper Colo and run about two days behind.
 
 ## Decision
@@ -41,10 +42,10 @@ service.**
   `topo/tests/test_gauges.py` ("urls hold only gauge ids and constants"), and
   `shared/src/gauges.test.ts` against the fixtures the builder writes.
 - **Current readings come from WaterNSW's Water Data API,** fetched every two
-  hours with the key in Secrets Manager (`logjam/waternsw-api-key`). The 7 hot
+  hours with the key in Secrets Manager (`logjam/waternsw-api-key`). The 20 hot
   gauges named in the script are fetched on every run (12 calls a day), the
-  other 272 once a day in chunks of 20 (14 calls): 26 of the 29 used. The
-  ceiling is 20 hot and 279 gauges. Guard: `topo/tests/test_gauges.py` ("hot
+  other 280 once a day in chunks of 20 (14 calls): 26 of the 29 used. The
+  ceiling is 20 hot and 300 gauges (updated 2027-01-01). Guard: `topo/tests/test_gauges.py` ("hot
   and cold fit the daily quota"), which fails if either is exceeded or the
   quota is. A cold chunk that fails stops the sweep, the hot readings are
   still published, and the run exits non-zero so the alarm fires. A sweep
@@ -95,6 +96,16 @@ service.**
   `shared/src/gauges.test.ts` ("a feed that is not New South Wales's"),
   `topo/tests/test_gauges.py` ("the feed states the units and day it is cut
   in"). Everything else above stands.
+- **Update 2027-01-01: the gauges are chosen by hand.** `topo/gauges.json` is
+  the choice: the 300 of most use to someone planning a canyon, paddle or
+  walk, across the whole state. `registry` in `topo/build_gauges.py` adds or
+  refreshes the gauges it is given and never fills the list from BoM, which
+  took basins in number order and stopped at the cap partway down the coast,
+  with nothing from the south or inland. Guard: `topo/tests/test_gauges.py`
+  ("registry adds only the gauges it is given"). A change that drops a gauge
+  ships a migration that clears the places linked to it; no test guards that,
+  only review.
+  Everything else above stands.
 - **Update 2026-11-16: a client reads the feed of the region it shows.** A
   region's `gauges` (`shared/src/regions.ts`) is the CDN prefix of its feed,
   or null where it has none, and `latest.json` and `history/<id>.json` are

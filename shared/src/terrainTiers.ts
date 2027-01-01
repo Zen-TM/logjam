@@ -22,6 +22,7 @@
 import { wrapTileX } from "./geoPdfTileMath.js";
 import { lonLatToTile } from "./mapRegionEstimate.js";
 import {
+  drawnMaxzoom,
   layerIn,
   type Region,
   type Ring,
@@ -319,7 +320,8 @@ export function terrainTileSource<A extends RoutedTerrain>(
   if (!mine || !region) return "absent";
   const layer = TIER_ARCHIVE_LAYER[key];
   const theirs = world && world.id !== region.id ? layerIn(world, key) : null;
-  if (!theirs) return terrainTileArchive(areas, layer, z, x, y, mine.maxzoom);
+  if (!theirs)
+    return terrainTileArchive(areas, layer, z, x, y, drawnMaxzoom(mine));
   const area = areaHolding(areas, layer, z, x, y);
   if (area) return z <= area.zmax ? area : "absent";
   if (
@@ -327,5 +329,5 @@ export function terrainTileSource<A extends RoutedTerrain>(
     claimMeets(regionClaim(region, mine, theirs.maxzoom), z, x, y)
   )
     return terrainTileArchive([], layer, z, x, y, mine.maxzoom);
-  return z >= theirs.minzoom && z <= theirs.maxzoom ? "world" : "absent";
+  return z >= theirs.minzoom && z <= drawnMaxzoom(theirs) ? "world" : "absent";
 }
