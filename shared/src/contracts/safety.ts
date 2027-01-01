@@ -23,7 +23,7 @@ export const REPORT = {
  *  bugReportForm.test.ts. */
 export const BUG_REPORT = {
   title: t`Report a bug`,
-  intro: t`This goes to the maintainer privately. It may be published as a public issue, after anything that identifies you or a place is taken out.`,
+  intro: t`This goes to the maintainer privately, on GitHub. It may be published as a public issue, after anything that identifies you or a place is taken out.`,
   whatLabel: t`What happened, and what you expected`,
   stepsLabel: t`Steps to reproduce`,
   stepsPlaceholder: t`Open a trip, then choose Edit`,
