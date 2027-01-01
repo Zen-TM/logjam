@@ -11,7 +11,7 @@ import { logger } from "./logger";
  * A presigned PUT can succeed without /media/:id/confirm ever being called:
  * no Media row exists, no quota is charged, and the object would sit in the
  * media bucket forever (no lifecycle rule expires a current `media/` object). The sweep lists
- * `media/` objects, keeps anything whose mediaId has a confirmed Media row or
+ * `media/` objects, keeps anything a Media row still holds or that
  * shows activity newer than MEDIA_ORPHAN_TTL_MS, and deletes the rest. The
  * DB-row check makes deleting confirmed media impossible by construction,
  * which is why this is a sweep and not an S3 lifecycle rule (a tag-based rule
@@ -36,7 +36,7 @@ export function mediaIdFromKey(key: string): string | null {
 
 /**
  * Pure selection: returns the S3 keys safe to delete. A mediaId's objects are
- * orphans only when the id has no confirmed row AND every object in the group
+ * orphans only when no row holds them AND every object in the group
  * is older than the cutoff — one recent object marks the whole group as
  * possibly mid-upload and defers it to a later sweep.
  */
@@ -100,18 +100,19 @@ export async function sweepOrphanedMediaUploads(
 
   if (objects.length === 0) return 0;
 
-  const candidateIds = [
-    ...new Set(
-      objects
-        .map((obj) => mediaIdFromKey(obj.key))
-        .filter((id): id is string => id !== null),
-    ),
-  ];
-  const confirmedRows = await prisma.media.findMany({
-    where: { id: { in: candidateIds } },
-    select: { id: true },
+  // By the key a row holds, never by the row's own id: a photo added in two
+  // places is two rows on one file, and the row the file is named after can be
+  // the one that was deleted. Guard: mediaOrphanSweeper.unit.test.ts ("keeps a
+  // file whose first row is gone while another row holds it").
+  const heldRows = await prisma.media.findMany({
+    where: { s3KeyDisplay: { in: objects.map((obj) => obj.key) } },
+    select: { s3KeyDisplay: true },
   });
-  const confirmedIds = new Set(confirmedRows.map((row) => row.id));
+  const confirmedIds = new Set(
+    heldRows
+      .map((row) => mediaIdFromKey(row.s3KeyDisplay))
+      .filter((id): id is string => id !== null),
+  );
 
   const orphanKeys = selectOrphanedUploadKeys(objects, confirmedIds, cutoff);
   if (orphanKeys.length === 0) return 0;
