@@ -185,7 +185,10 @@ the provider is config; pushes go through Expo's push service
 (`api/src/services/push.ts`, `topo/push_send.py`). Both are best-effort. The
 in-app notification row is the record. A report to the maintainer is the
 exception: `POST /reports` answers 503 if the email is not accepted, and
-nothing is stored (`api/src/routes/reports.ts`).
+nothing is stored (`api/src/routes/reports.ts`). A bug report
+(`POST /bug-reports`) becomes an issue in a private GitHub repository, or an
+email when GitHub does not take it
+([operations/bug-reports.md](operations/bug-reports.md)).
 
 **Monitoring.** CloudWatch alarms in `envs/prod/monitoring.tf` all publish to
 one SNS topic, which emails the maintainer. The brain also has an outside

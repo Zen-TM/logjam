@@ -17,6 +17,7 @@ import type {
   SharableEntityType,
   Language,
   BlockedUser,
+  BugReportRequest,
   ReportRequest,
 } from "@logjam/shared";
 import {
@@ -1741,6 +1742,10 @@ export function unblockUser(userId: string): Promise<void> {
 
 export function reportUser(report: ReportRequest): Promise<void> {
   return apiFetch<void>("/reports", { method: "POST", body: report });
+}
+
+export function reportBug(report: BugReportRequest): Promise<void> {
+  return apiFetch<void>("/bug-reports", { method: "POST", body: report });
 }
 
 export function getLeaderboard(): Promise<LeaderboardResponse> {

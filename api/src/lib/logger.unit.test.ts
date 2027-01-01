@@ -107,6 +107,16 @@ describe("logger redaction", () => {
     expect(line).not.toContain("Hidden Gorge");
   });
 
+  // Mutation: delete "req.body.what" or "req.body.steps" from `redactPaths`.
+  it("censors what a bug report says", () => {
+    const line = JSON.stringify(
+      captureLog({
+        req: { body: { what: "Hidden Gorge", steps: "Open Hidden Gorge" } },
+      }).req,
+    );
+    expect(line).not.toContain("Hidden Gorge");
+  });
+
   it("masks authorization and cookie headers", () => {
     const out = captureLog({
       req: {

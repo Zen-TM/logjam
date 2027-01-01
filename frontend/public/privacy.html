@@ -155,7 +155,7 @@
       PostgreSQL, on a server we run in that region. Authentication is handled
       by Amazon Cognito within the same Australian region. A file you delete is kept for about 10 days,
       then gone (see &ldquo;Retention&rdquo;). Email, push notifications, app
-      updates and crash reports go through providers outside Australia (see
+      updates, crash reports and bug reports go through providers outside Australia (see
       &ldquo;Overseas disclosure&rdquo; below).
     </p>
 
@@ -163,7 +163,7 @@
     <p>
       Some data leaves Australia. All of Logjam's outbound email is delivered
       through <strong>Resend</strong>, whose email is processed in the United
-      States. This covers three kinds of message:
+      States. This covers four kinds of message:
     </p>
     <ul>
       <li>
@@ -186,18 +186,36 @@
         is stored in Logjam. The email stays in our support mailbox if either
         account is later deleted.
       </li>
+      <li>
+        <strong>Bug report emails:</strong> sent to our support address when
+        GitHub can&rsquo;t take a bug report. See &ldquo;Bug reports&rdquo;
+        below for what one contains.
+      </li>
     </ul>
     <p>
       Logjam puts no place names or coordinates in these emails. Sending them
       is a cross-border disclosure of your email address, and — for account
       emails — of a short-lived authentication code. A report email discloses
-      the usernames and ids and whatever you write in the note instead.
+      the usernames and ids and whatever you write in the note instead, and a
+      bug report email your username and whatever you write.
     </p>
     <p>
-      Email you send to us, and report emails, are forwarded to, read in and
-      kept in mailboxes run by mail providers outside Australia. They receive
+      Email you send to us, report emails and bug report emails are forwarded
+      to, read in and kept in mailboxes run by mail providers outside Australia. They receive
       what those emails contain: for email you send, your email address and
       whatever you write.
+    </p>
+    <p>
+      <strong>Bug reports:</strong> when you send a bug report from Logjam Web
+      or Logjam GPS, your username, what you wrote, and the version of your
+      browser or of Logjam GPS go to a private repository on
+      <strong>GitHub</strong> (United States) that only we can read, or to our
+      support address by email if GitHub can&rsquo;t take it. Logjam adds no
+      place names or coordinates to it, though it carries whatever you write.
+      We may publish a report as a public issue on GitHub, without your
+      username and after taking out anything that identifies you or a place. A
+      report is not stored in Logjam, and stays on GitHub or in our mailbox if
+      your account is later deleted, unless you ask us to delete it.
     </p>
     <p>
       Logjam GPS also relies on these services outside Australia:
@@ -282,8 +300,9 @@
       operator read and every database connection &mdash; which account connected
       and from where &mdash; is logged, so administrative access cannot quietly
       hide among normal app activity. The one exception is a message the
-      operator sends to every user: it runs as the application, reads only
-      account IDs and push tokens, and the operator&rsquo;s launching of it is
+      operator sends to every user, or to one user to answer them: it runs as
+      the application, reads only account IDs, push tokens and, for one user,
+      their username, and the operator&rsquo;s launching of it is
       recorded in the same write-once log. We keep as little as possible: no
       third-party analytics, crash reports only if you turn them on, short
       retention on logs and exported files, and you can export or permanently
