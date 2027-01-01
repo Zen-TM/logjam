@@ -745,7 +745,8 @@ def registry(ids: List[str]) -> List[dict]:
     gone = [no for no in wanted if no not in found]
     if gone:
         raise SystemExit(f"no live WaterNSW level series at BoM for: {gone}")
-    out = {**listed, **found}
+    # HOT decides every row, not only the ones fetched now.
+    out = {no: {**g, "hot": no in HOT} for no, g in {**listed, **found}.items()}
     if len(out) > MAX_GAUGES:
         raise SystemExit(f"{len(out)} gauges is over the limit of {MAX_GAUGES}")
     missing = set(HOT) - set(out)

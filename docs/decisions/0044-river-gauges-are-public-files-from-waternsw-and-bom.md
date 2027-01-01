@@ -8,7 +8,7 @@
 
 Issue #682: a canyoner wants to see how much water is in the rivers around a
 canyon, and to set a trip's gauge reading beside the one now. Both clients need
-the same readings of some 300 NSW gauges, and neither can ask WaterNSW
+the same readings of some 300 NSW gauges (updated 2027-01-01), and neither can ask WaterNSW
 directly: its Water Data API needs a subscription key issued to a person, its
 Basic tier allows 29 calls a day and 5 a minute, and one call covers 20 sites.
 The public Hydstra service sends no CORS headers and shares a queue of 20
@@ -101,9 +101,10 @@ service.**
   walk, across the whole state. `registry` in `topo/build_gauges.py` adds or
   refreshes the gauges it is given and never fills the list from BoM, which
   took basins in number order and stopped at the cap partway down the coast,
-  with nothing from the south or inland. A change that drops a gauge
-  ships a migration that clears the places linked to it. Guard:
-  `topo/tests/test_gauges.py` ("registry adds only the gauges it is given").
+  with nothing from the south or inland. Guard: `topo/tests/test_gauges.py`
+  ("registry adds only the gauges it is given"). A change that drops a gauge
+  ships a migration that clears the places linked to it; no test guards that,
+  only review.
   Everything else above stands.
 - **Update 2026-11-16: a client reads the feed of the region it shows.** A
   region's `gauges` (`shared/src/regions.ts`) is the CDN prefix of its feed,

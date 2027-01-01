@@ -264,6 +264,12 @@ class TestQuota(unittest.TestCase):
             {r["id"] for r in rows}, {x["id"] for x in FIXTURE_GAUGES} | {"900009"}
         )
 
+    def test_registry_marks_every_gauge_by_the_hot_list(self):
+        # Mutation: keep a listed gauge's own `hot` → red. HOT is empty here.
+        rows, _ = self._registry(["900009"], FIXTURE_GAUGES, [self.STATION])
+        self.assertTrue(any(x["hot"] for x in FIXTURE_GAUGES))
+        self.assertFalse(any(r["hot"] for r in rows))
+
     def test_registry_refuses_a_gauge_bom_does_not_have(self):
         # Mutation: skip a gauge that is not found → red.
         with self.assertRaises(SystemExit):
