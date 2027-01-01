@@ -64,7 +64,7 @@ CALLS_PER_DAY = 29
 CALL_SPACING_S = 13
 RUNS_PER_DAY = 12  # the schedule in infra/terraform/envs/prod/ecs.tf
 MAX_HOT = 20  # one call a run
-MAX_GAUGES = 279
+MAX_GAUGES = 300  # 20 hot and 14 sweep calls of 20: 26 a day, 3 spare
 # Guard for all four: tests/test_gauges.py ("fits the quota").
 
 READINGS_DAYS = 7
@@ -88,7 +88,8 @@ BOM_FROM = "1900-01-01"
 BOM_RECENT_DAYS = 14
 M3S_TO_MLD = 86.4
 
-# Sites hot by choice: the canyoning rivers the 2026-10-30 survey found live.
+# Sites hot by choice, up to MAX_HOT: rivers canyoners, paddlers and walkers
+# check before a trip. Kowmung stands in for the Kanangra canyons.
 # `registry` fails if one is missing from the list.
 HOT = {
     "212290": "Colo at Upper Colo",
@@ -98,6 +99,19 @@ HOT = {
     "212280": "Nattai at Smallwoods",
     "212018": "Capertee at Glen Davis",
     "215220": "Kangaroo at Hampden Bridge",
+    "212250": "Coxs at Kelpie Point",
+    "212045": "Coxs at Island Hill",
+    "212202": "Nepean at Wallacia",
+    "2122522": "Jamison Creek at Wentworth Falls",
+    "215207": "Shoalhaven at Fossickers Flat",
+    "215208": "Shoalhaven at Hillview",
+    "215014": "Bungonia Creek at Bungonia",
+    "215004": "Corang at Hockeys",
+    "204001": "Nymboida at Nymboida",
+    "204004": "Mann at Jackadgery",
+    "208001": "Barrington at Bobs Crossing",
+    "208031": "Barrington at Relfs Road",
+    "222026": "Snowy at Dalgety Weir",
 }
 # Coastal basins first, then the inland NSW basins, until MAX_GAUGES.
 BASINS = [str(n) for n in range(201, 223)] + [str(n) for n in range(410, 423)]

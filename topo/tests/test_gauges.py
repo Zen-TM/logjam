@@ -201,8 +201,8 @@ class TestReadings(unittest.TestCase):
 class TestQuota(unittest.TestCase):
     def test_hot_and_cold_fit_the_daily_quota(self):
         # Mutation: raise MAX_HOT or MAX_GAUGES past the ceiling of 20 hot and
-        # 279 gauges (25 calls a day at the ceiling, 26 with 7 hot), past what
-        # 29 calls cover, or run the job more often than the schedule → red.
+        # 300 gauges (26 calls a day), past what 29 calls cover, or run the job
+        # more often than the schedule → red.
         self.assertLessEqual(g.calls_per_day(g.MAX_HOT, g.MAX_GAUGES), g.CALLS_PER_DAY)
         gauges = g.load_gauges()
         self.assertLessEqual(
@@ -210,7 +210,7 @@ class TestQuota(unittest.TestCase):
         )
 
     def test_the_registry_never_exceeds_the_limits(self):
-        # Mutation: mark a 21st gauge hot, or list a 280th → red.
+        # Mutation: mark a 21st gauge hot, or list a 301st → red.
         gauges = g.load_gauges()
         self.assertLessEqual(sum(x["hot"] for x in gauges), g.MAX_HOT)
         self.assertLessEqual(len(gauges), g.MAX_GAUGES)
