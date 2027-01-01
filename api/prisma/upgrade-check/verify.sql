@@ -5,49 +5,34 @@
 
 \set ON_ERROR_STOP on
 
--- 20261230000000_no_track_file_left_on_a_place: no track file is left on a place, each
--- one that was is a file of the same owner or plan with its key and size, every
--- sharee of its place has a tombstone for it, and no other row changed.
--- Mutations, each seen red: drop the tombstone INSERT; drop `updated_at` from
--- the UPDATE; drop `origin` from it; drop the `media_type` test (the photo
--- comes off too).
-SELECT to_regclass('upgrade_check_routes.media') IS NOT NULL AS routes_apply \gset
-\if :routes_apply
+-- 20270101000000_clear_dropped_gauge_links: no place is lost, one that lost its
+-- gauge has a newer `updated_at` (phones pull by it), and no other place
+-- changed. The fixtures on a dropped gauge are unlinked.
+-- Mutations, each seen red: drop `updated_at` from the UPDATE; drop its WHERE;
+-- take the last id off its list.
+SELECT to_regclass('upgrade_check_gauges.places') IS NOT NULL AS gauges_apply \gset
+\if :gauges_apply
 DO $$
 DECLARE bad BIGINT;
 BEGIN
-  WITH was AS (
-    SELECT b.*, (b.linked_type = 'place' AND b.media_type IN
-      ('application/gpx+xml', 'application/vnd.google-earth.kml+xml', 'application/geo+json')) AS moved
-      FROM upgrade_check_routes.media b
-  )
   SELECT count(*) INTO bad
-    FROM was b LEFT JOIN media m ON m.id = b.id
-   WHERE m.id IS NULL
-      OR (m.s3_key_display, m.file_size_bytes, m.owner_id, m.plan_id)
-         IS DISTINCT FROM (b.s3_key_display, b.file_size_bytes, b.owner_id, b.plan_id)
-      OR CASE WHEN b.moved
-           THEN m.linked_type <> 'none' OR m.linked_id IS NOT NULL
-             OR m.origin IS DISTINCT FROM COALESCE(b.origin, 'import')
-             OR m.updated_at <= b.updated_at
-           ELSE (m.linked_type, m.linked_id, m.origin, m.updated_at)
-                IS DISTINCT FROM (b.linked_type, b.linked_id, b.origin, b.updated_at)
+    FROM upgrade_check_gauges.places b LEFT JOIN places p ON p.id = b.id
+   WHERE p.id IS NULL
+      OR CASE WHEN b.gauge_id IS NOT NULL AND p.gauge_id IS NULL
+           THEN p.updated_at <= b.updated_at
+           ELSE (p.gauge_id, p.updated_at) IS DISTINCT FROM (b.gauge_id, b.updated_at)
          END;
   IF bad > 0 THEN
-    RAISE EXCEPTION 'upgrade-check: % media row(s) not as expected', bad;
+    RAISE EXCEPTION 'upgrade-check: % place row(s) not as expected', bad;
   END IF;
 
   SELECT count(*) INTO bad
-    FROM upgrade_check_routes.media b
-    JOIN upgrade_check_routes.shares s ON s.place_id = b.linked_id
-    LEFT JOIN sync_tombstones t
-      ON t.user_id = s.shared_with_id AND t.entity_type = 'media' AND t.entity_id = b.id
-   WHERE b.linked_type = 'place' AND b.media_type IN
-     ('application/gpx+xml', 'application/vnd.google-earth.kml+xml', 'application/geo+json')
-     AND t.id IS NULL;
+    FROM places
+   WHERE (id LIKE 'upgrade-fixture-dropped-%' AND gauge_id IS NOT NULL)
+      OR (id = 'upgrade-fixture-kept' AND gauge_id IS NULL);
   IF bad > 0 THEN
-    RAISE EXCEPTION 'upgrade-check: % sharee tombstone(s) missing', bad;
+    RAISE EXCEPTION 'upgrade-check: % fixture place(s) with the wrong gauge link', bad;
   END IF;
 END $$;
-DROP SCHEMA upgrade_check_routes CASCADE;
+DROP SCHEMA upgrade_check_gauges CASCADE;
 \endif

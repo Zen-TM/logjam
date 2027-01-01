@@ -101,8 +101,8 @@ service.**
   walk, across the whole state. `registry` in `topo/build_gauges.py` adds or
   refreshes the gauges it is given and never fills the list from BoM, which
   took basins in number order and stopped at the cap partway down the coast,
-  with nothing from the south or inland. Dropping a gauge leaves a place
-  linked to it with no reading, so a swap is weighed against that. Guard:
+  with nothing from the south or inland. A change that drops a gauge
+  ships a migration that clears the places linked to it. Guard:
   `topo/tests/test_gauges.py` ("registry adds only the gauges it is given").
   Everything else above stands.
 - **Update 2026-11-16: a client reads the feed of the region it shows.** A
