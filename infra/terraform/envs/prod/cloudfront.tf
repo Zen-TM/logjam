@@ -9,7 +9,9 @@
 #     tiny responses and OTA files are few large ones, so they share one plan
 #     without either using it up. A sustained overage from OTA would slow the
 #     API's delivery too; the fix then is the Pro plan on this distribution.
-# Both are on CloudFront's Free pricing plan (set in the console, not here),
+#   tiles (tiles.tf): tiles.logjam.earth — /master/* only, for the map traffic
+#     that grows with use.
+# All three go on CloudFront's Free pricing plan (set in the console, not here),
 # which takes aliases from one root domain only: UpdateDistribution refused a
 # second on 2026-11-13 ("Aliases with different root domains"). On this plan a
 # distribution cannot answer for two root domains at once.

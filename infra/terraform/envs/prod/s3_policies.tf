@@ -1,6 +1,7 @@
-# S3 bucket policies granting the web CloudFront distribution (OAC) read access:
-# frontend bucket (whole SPA) and topo-jobs master/* tiles. These reference the
-# distribution by ARN, so they are managed alongside the CloudFront distribution.
+# S3 bucket policies granting CloudFront distributions (OAC) read access: the
+# frontend bucket (whole SPA, `web`), topo-jobs master/* (`web` and `tiles`) and
+# the OTA assets (`api`). These reference the distributions by ARN, so they are
+# managed alongside them.
 
 # Every bucket refuses plain-HTTP requests. A bucket policy is one document per
 # bucket, so each policy below (and audit's, in audit.tf) appends this statement.
@@ -60,6 +61,17 @@ resource "aws_s3_bucket_policy" "topo_jobs" {
       Condition = {
         StringEquals = {
           "AWS:SourceArn" = aws_cloudfront_distribution.web.arn
+        }
+      }
+      }, {
+      Sid       = "AllowCloudFrontTilesMaster"
+      Effect    = "Allow"
+      Principal = { Service = "cloudfront.amazonaws.com" }
+      Action    = "s3:GetObject"
+      Resource  = "${module.topo_jobs.bucket_arn}/master/*"
+      Condition = {
+        StringEquals = {
+          "AWS:SourceArn" = aws_cloudfront_distribution.tiles.arn
         }
       }
     }, local.deny_insecure_transport["topo_jobs"]]
