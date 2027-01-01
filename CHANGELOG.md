@@ -14,17 +14,17 @@ tag without its section here. How a release is cut: [docs/operations/mobile-rele
 
 **Before your next trip, update your saved areas on Wi-Fi.** In Saved, open
 **Offline maps** and press **Update** on each area. It fetches more detailed
-heights where they exist, which can make an area several times bigger. SIX Maps
-Base Map is gone and its saved copies are deleted. If it was the only map you
-picked for an area, **Update** saves NSW Base Map in its place. To have NSW Base
-Map beside another map, save the area again with it picked.
+heights where Logjam has them, which can make an area several times bigger. SIX
+Maps Base Map is gone and its saved copies are deleted. If it was the only map
+you picked for an area, **Update** saves NSW Base Map in its place. To have NSW
+Base Map beside another map, save the area again with it picked.
 
 ### Added
 
 - NSW Base Map, online and in saved areas.
-- Heights, slope and contours from public 1 m and 2 m LiDAR where it has been
-  published, online and in saved areas. A point on the map says how detailed
-  its height is.
+- Heights, slope and contours from public 1 m and 2 m LiDAR in key areas of
+  interest, online and in saved areas. A point on the map says how detailed its
+  height is.
 - A place can hold its own points, such as a car park or an abseil, drawn on
   the map.
 - A place can have several routes.
