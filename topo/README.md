@@ -483,8 +483,9 @@ area's contours are filled from them (`regions.as_built_path`, in the topo
 bucket), and every refill starts from them, because a filled archive is refused
 as a source. A region must declare its archives filled (`margin: true` in
 `shared/src/regions.ts`, then `npm run topo-regions`) before the fill writes
-them. `--world` is a `{z}/{x}/{y}` URL template of terrarium tiles (read to z13,
-kept in `--cache`, by default `world-tiles` in `--out`) or a heights archive;
+them. `--world` is a `{z}/{x}/{y}` URL template of terrarium tiles (the claim
+is cut at z13 and the heights are read to z14; kept in `--cache`, by default
+`world-tiles` in `--out`) or a heights archive;
 either way its deepest zoom must be the one the world's declaration says. A
 simulated region needs `SIM_REGIONS=1`.
 
@@ -519,7 +520,7 @@ not measured on a whole run:
 |---|---|
 | Heights | about 10 core-hours: 1.5 to 2 hours on 8 cores |
 | Contours | 3 to 6 hours more, one process |
-| World tiles fetched | under 100,000, about 2 GB, kept in `out/world-tiles` |
+| World tiles fetched | under 100,000, up to about 6 GB, kept in `out/world-tiles` |
 | Result | heights about 26 GB (17 GB as built), contours about 2 GB (1.6 GB) |
 | Disk | archives, the tile cache and the writers' spool: allow 100 GB |
 

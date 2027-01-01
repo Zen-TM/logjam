@@ -35,6 +35,7 @@ import {
   REGION_MIN_ZOOM,
   WORLD,
   contourClaim,
+  drawnMaxzoom,
   wrapLon,
   type BasemapCatalogEntry,
   type Region,
@@ -830,7 +831,7 @@ function routeTerrain(
       ? layerIn(world, TIER_OF_ARCHIVE_LAYER[layer])
       : null;
   const under = online
-    ? tier
+    ? tier && { ...tier, maxzoom: drawnMaxzoom(tier) }
     : tier && worldClip
       ? {
           ...tier,
@@ -849,8 +850,9 @@ function routeTerrain(
   // than its tile zoom and the world stops below z15 here. Guard:
   // `sourceResolver.test.ts` ("leaves no ground between the region's z15 source
   // and the world's top tiles").
+  // Online the world is read past the zoom the claim is cut at (`onlineMaxzoom`).
   const claim = under
-    ? regionClaim(region, archive, under.maxzoom)
+    ? regionClaim(region, archive, online ? tier!.maxzoom : under.maxzoom)
     : (lines ?? undefined);
   const sourceOf = (
     id: string,
@@ -1087,7 +1089,13 @@ function worldBands(
 function resolveStatewide(
   archive: Pick<
     TileLayer,
-    "id" | "archivePath" | "urlTemplate" | "credit" | "minzoom" | "maxzoom"
+    | "id"
+    | "archivePath"
+    | "urlTemplate"
+    | "credit"
+    | "minzoom"
+    | "maxzoom"
+    | "onlineMaxzoom"
   >,
   sourceType: "vector" | "raster-dem",
   clips: MapArtifact["kind"] | null,
@@ -1107,7 +1115,7 @@ function resolveStatewide(
           sourceType,
           tiles: [archive.urlTemplate],
           minZoom: archive.minzoom,
-          maxZoom: archive.maxzoom,
+          maxZoom: drawnMaxzoom(archive),
           attribution: archive.credit,
           origin: "remote",
         },
