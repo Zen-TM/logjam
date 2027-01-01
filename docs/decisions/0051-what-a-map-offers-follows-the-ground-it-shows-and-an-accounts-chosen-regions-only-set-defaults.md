@@ -262,7 +262,7 @@ read, none of them a location.)
 - **Update 2026-12-31: the world tier's heights and hillshade are the public
   Terrarium tiles, and it has no slope.** The world entry declares them with a
   null `archivePath` and Terrarium's `urlTemplate`, heights under the source id
-  `terrarium`, the hillshade to z13 (`TERRARIUM_TERRAIN`,
+  `terrarium`, the hillshade to z13 (updated 2027-01-01, below) (`TERRARIUM_TERRAIN`,
   `shared/src/terrarium.ts`), and `SIM_WORLD` is that shape. Logjam hosts no
   archive of either ([0054](0054-a-new-regions-heights-are-a-mapterhorn-extract-transcoded-to-adr-0030-tiles.md)
   says why). Both clients read the tiles straight from AWS; a tile that fails is
@@ -312,6 +312,15 @@ read, none of them a location.)
   world's heights on them (`worldFillCredit`; guard: `shared/src/regions.test.ts`,
   "declares a region's archives filled exactly where its world declares that
   layer"). Everything else above stands.
+- **Update 2027-01-01: online, both clients draw the world's hillshade to z14.**
+  `onlineMaxzoom` in `shared/src/terrarium.ts`, read through `drawnMaxzoom`; a
+  save still keeps z8 to z13, and a region's claim is still cut at z13. MapLibre
+  steepens a tile's shading by its zoom below z15, so z13 beside a region's z15
+  drew 1.5 times as strong. Not z15: over 30 m data those tiles draw the
+  source's scan lines. Guards: `shared/src/terrainTiers.test.ts` ("cuts the
+  hillshade claim at the saved zoom, however deep the world is drawn") and
+  `mobile/src/map/sourceResolver.test.ts` ("reads the world's public tiles by
+  their template, alone and round a region"). Everything else above stands.
 
 ## Consequences
 

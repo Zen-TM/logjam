@@ -28,8 +28,8 @@ written, and an archive that is already filled is refused: keep the archives as
 built, and fill from them again when the world changes.
 
 Heights: every tile of the claim, at every zoom the archive has, is written. A
-pixel the region has no height for is the world's (bilinear below the world's
-deepest zoom), eased into the region's (`blend`). A tile with no such pixel is
+pixel the region has no height for is the world's (a smooth curve through its
+deepest tiles below those, `world_window`), eased into the region's (`blend`). A tile with no such pixel is
 copied byte for byte, so the region's own pixels never change, and so is every
 tile of the archive outside the claim. Slope is filled only where the world
 declares slope: the region's own stands, and the pixels it has none for read
@@ -77,9 +77,12 @@ CLAIM_ZOOM = 15
 Range = Tuple[int, int, int, int]
 # Rows of tiles a worker is given ahead of the writer, for each worker.
 AHEAD = 4
-# The deepest zoom a world read from a URL template is read at: 30 m data has
-# no more detail past it (`TERRARIUM.sampleZoom` in shared/src/demSources.ts).
+# The zoom a claim is cut at for a world read from a URL template
+# (`TERRARIUM.sampleZoom` in shared/src/terrarium.ts).
 TEMPLATE_MAX_ZOOM = 13
+# The zoom its heights are read at past that (`onlineMaxzoom` in
+# shared/src/terrarium.ts): the tiles a map draws beside the margin.
+TEMPLATE_DETAIL_ZOOM = 14
 ATTEMPTS = 5
 # `BLEND_METRES` in frontend/src/components/map/terrainBlend.ts, the same rule
 # at draw time; shared/src/__fixtures__/terrain-blend.json holds the two equal.
@@ -226,7 +229,7 @@ class TemplateWorld:
         self.template, self.cache = template, cache
 
     def header(self) -> dict:
-        return {"max_zoom": TEMPLATE_MAX_ZOOM}
+        return {"max_zoom": TEMPLATE_MAX_ZOOM, "detail_zoom": TEMPLATE_DETAIL_ZOOM}
 
     def get(self, z: int, x: int, y: int) -> bytes:
         kept = self.cache / str(z) / str(x) / f"{y}.png"
@@ -261,6 +264,12 @@ def open_world(source: str, cache: Optional[Path]):
             sys.exit("a world read from a URL needs a cache directory")
         return TemplateWorld(source, cache)
     return sharpen.open_archive(source)
+
+
+def detail_zoom(world) -> int:
+    """The deepest zoom of the world's tiles that are read for heights."""
+    header = world.header()
+    return header.get("detail_zoom", header["max_zoom"])
 
 
 def tile_cache(
@@ -450,23 +459,30 @@ def world_window(
 ) -> np.ndarray:
     """The world's heights at the pixels of tile (z, x, y) and `ring` pixels
     all round it, NaN where it has none: the world's tile at `z` where it has
-    one, else its tile at `top` read bilinearly at the pixel centres. `get` is
-    a world tile's heights at (zoom, x, y), or None."""
+    one, else its tiles at `top` read at the pixel centres through a cubic
+    B-spline. Heights joined by straight lines shade as a grid of facets, because
+    the shading is their slope; the spline's slope has no step. Within a pixel of
+    ground the world lacks, where the spline has no value, it is bilinear. `get`
+    is a world tile's heights at (zoom, x, y), or None."""
     wz = min(z, top)
     scale = 2 ** (z - wz)
     size = 2**wz * dem.TILE
     n = dem.TILE + 2 * ring
 
     def axis(first: int):
+        """The world pixels each pixel lies between and how far past the first,
+        and the world tiles a read of them touches."""
         at = np.clip((first - ring + np.arange(n) + 0.5) / scale - 0.5, 0, size - 1)
         low = np.floor(at).astype(np.int64)
         frac = at - low
-        return low, np.where(frac > 0, np.minimum(low + 1, size - 1), low), frac
+        # The spline reads a pixel further each way, and only between pixels.
+        reach = 1 if scale > 1 else 0
+        t0 = max(low.min() - reach, 0) // dem.TILE
+        t1 = min(np.ceil(at).astype(np.int64).max() + reach, size - 1) // dem.TILE
+        return low, frac, t0, t1
 
-    cols0, cols1, fx = axis(x * dem.TILE)
-    rows0, rows1, fy = axis(y * dem.TILE)
-    tx0, tx1 = cols0.min() // dem.TILE, cols1.max() // dem.TILE
-    ty0, ty1 = rows0.min() // dem.TILE, rows1.max() // dem.TILE
+    low_x, fx, tx0, tx1 = axis(x * dem.TILE)
+    low_y, fy, ty0, ty1 = axis(y * dem.TILE)
     mosaic = np.full(
         ((ty1 - ty0 + 1) * dem.TILE, (tx1 - tx0 + 1) * dem.TILE), np.nan, np.float32
     )
@@ -476,20 +492,36 @@ def world_window(
             if tile is not None:
                 r, c = (ty - ty0) * dem.TILE, (tx - tx0) * dem.TILE
                 mosaic[r : r + dem.TILE, c : c + dem.TILE] = tile
-    ox, oy = tx0 * dem.TILE, ty0 * dem.TILE
 
-    def at(rows, cols):
-        return mosaic[np.ix_(rows - oy, cols - ox)].astype(np.float64)
+    def read(offsets: Sequence[int], weights) -> np.ndarray:
+        """The mosaic summed over the pixels `offsets` from each one's `low`, by
+        `weights(fraction)`, along the rows and then the columns."""
 
-    wx, wy = fx[None, :], fy[:, None]
-    # NaN where any pixel it is read from has none: a neighbour is only
-    # read where the pixel falls between two (`axis`).
-    out = (
-        (1 - wy) * (1 - wx) * at(rows0, cols0)
-        + (1 - wy) * wx * at(rows0, cols1)
-        + wy * (1 - wx) * at(rows1, cols0)
-        + wy * wx * at(rows1, cols1)
+        def pick(low, first, o):
+            return np.clip(low + o, 0, size - 1) - first * dem.TILE
+
+        rows = sum(
+            w[:, None] * mosaic[pick(low_y, ty0, o)].astype(np.float64)
+            for o, w in zip(offsets, weights(fy))
+        )
+        return sum(
+            w[None, :] * rows[:, pick(low_x, tx0, o)]
+            for o, w in zip(offsets, weights(fx))
+        )
+
+    if scale == 1:
+        return read((0,), lambda f: (np.ones_like(f),)).astype(np.float32)
+    out = read(
+        (-1, 0, 1, 2),
+        lambda f: (
+            (1 - f) ** 3 / 6,
+            (3 * f**3 - 6 * f**2 + 4) / 6,
+            (-3 * f**3 + 3 * f**2 + 3 * f + 1) / 6,
+            f**3 / 6,
+        ),
     )
+    if np.isnan(out).any():
+        out = np.where(np.isnan(out), read((0, 1), lambda f: (1 - f, f)), out)
     return out.astype(np.float32)
 
 
@@ -544,17 +576,17 @@ def _open(
     region_path: str,
     world_path: str,
     kind: str,
-    top: int,
     cache: Optional[Path],
     ranges: Sequence[Range],
 ) -> None:
     own = sharpen.open_archive(region_path)
+    world = open_world(world_path, cache)
     _ctx.update(
         own=own,
         get_own=tile_cache(own),
-        get=tile_cache(open_world(world_path, cache)),
+        get=tile_cache(world),
         kind=kind,
-        top=top,
+        top=detail_zoom(world),
         ranges=ranges,
     )
 
@@ -668,7 +700,7 @@ def fill_archive(
 
     def rows() -> Iterator[Tuple[int, int, int, bytes]]:
         nonlocal count
-        work = (source, world, kind, top, cache, ranges)
+        work = (source, world, kind, cache, ranges)
         if jobs <= 1:
             _open(*work)
             for job in _jobs(ranges, zmin, zmax):
@@ -903,7 +935,7 @@ def fill_contours(
     header = built_reader.header()
     zmax = header["max_zoom"]
     world_reader = open_world(world, cache)
-    world_top = world_reader.header()["max_zoom"]
+    world_top = detail_zoom(world_reader)
     ranges = claim_ranges(borders, coverage, top)
     if not ranges:
         sys.exit("the region's borders and the contours' coverage share no ground")

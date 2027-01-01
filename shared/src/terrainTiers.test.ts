@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { lonLatToTile } from "./mapRegionEstimate.js";
 import {
+  drawnMaxzoom,
   layerIn,
   NSW_REGION,
   REGIONS,
@@ -344,6 +345,29 @@ describe("terrainTileSource", () => {
       expect(answer(key, KAUAERANGA, 13)).toBe("statewide");
     });
 
+    // Mutation: cut the claim at `drawnMaxzoom(theirs)` in `terrainTileSource`,
+    // and it is no longer the ground margin_fill.py wrote: tiles along the
+    // border are the world's that the region's archive holds.
+    it(`cuts the ${key} claim at the saved zoom, however deep the world is drawn`, () => {
+      const deeper: Region = {
+        ...WORLD_WITH_SLOPE,
+        terrain: {
+          ...WORLD_WITH_SLOPE.terrain,
+          [key]: { ...layerIn(WORLD_WITH_SLOPE, key)!, onlineMaxzoom: 15 },
+        },
+      };
+      const claim = regionClaim(SIM_NZ, layerIn(SIM_NZ, key)!, 13);
+      for (const [x0, y0, x1, y1] of claim)
+        for (const [x, y] of [
+          [x0, y0],
+          [x1, y1],
+        ] as const)
+          expect(terrainTileSource(SIM_NZ, deeper, [], key, 15, x, y)).toBe(
+            "statewide",
+          );
+      expect(claim.length).toBeGreaterThan(0);
+    });
+
     // Mutation: hold a tile only where it lies wholly inside a range (the
     // inward rounding in `claimAt`), and a world tile only partly over a
     // region 0.1 degrees across replaces the region's, which holds that tile
@@ -406,8 +430,9 @@ describe("terrainTileSource", () => {
     // falls back to the parent over the ground the region leaves.
     it(`leaves a ${key} tile past the world's zooms to its parent outside the region`, () => {
       const world = layerIn(WORLD_WITH_SLOPE, key)!;
-      expect(answer(key, BETWEEN, world.maxzoom)).toBe("world");
-      expect(answer(key, BETWEEN, world.maxzoom + 1)).toBe("absent");
+      const top = drawnMaxzoom(world);
+      expect(answer(key, BETWEEN, top)).toBe("world");
+      expect(answer(key, BETWEEN, top + 1)).toBe("absent");
       expect(answer(key, BETWEEN, world.minzoom - 1)).toBe("absent");
     });
   }
