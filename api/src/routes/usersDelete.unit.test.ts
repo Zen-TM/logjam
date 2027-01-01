@@ -44,6 +44,7 @@ vi.mock("../services/prisma", () => {
   return {
     default: new Proxy(
       {
+        $queryRaw: async () => [],
         $transaction: async () => {
           order.push("data deleted");
         },

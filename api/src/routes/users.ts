@@ -43,6 +43,7 @@ import { getEgressUsage } from "../lib/egressQuota";
 import { CURRENT_CONSENT_VERSION } from "../constants/consent";
 import { getEnv } from "../lib/env";
 import { acceptedLanguages } from "../lib/requestLanguage";
+import { lockAccount } from "../lib/deleteMedia";
 import { deleteS3Keys, deleteS3Prefix } from "../lib/s3Cleanup";
 import { deleteTopoJobObjects } from "../lib/topoUpload";
 import { handOverPlans } from "../lib/planItems";
@@ -793,6 +794,9 @@ router.delete(
         where: { createdById: user.id },
         data: { createdById: null },
       }),
+      // Then the account, before any media row, the order a file's delete
+      // takes them in (lib/deleteMedia.ts); the other order deadlocks with one.
+      lockAccount(prisma, user.id),
       ...(accountTombstones.length > 0
         ? [prisma.syncTombstone.createMany({ data: accountTombstones })]
         : []),

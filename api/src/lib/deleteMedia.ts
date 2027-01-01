@@ -2,6 +2,7 @@
 // the same photo added to a trip and to a place is two rows with the same S3
 // keys, charged to the quota once.
 import { Prisma } from "@prisma/client";
+import type { DbClient } from "./storageQuota";
 
 /**
  * Hold the account's row until the transaction ends, so a photo can't gain a
@@ -9,9 +10,8 @@ import { Prisma } from "@prisma/client";
  * drops a row on a stored file takes it first. Guard:
  * __tests__/sharedPhotos.test.ts ("is freed once by two deletes at once").
  */
-export async function lockAccount(tx: Prisma.TransactionClient, id: string) {
-  await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${id} FOR NO KEY UPDATE`;
-}
+export const lockAccount = (tx: DbClient, id: string) =>
+  tx.$queryRaw`SELECT 1 FROM users WHERE id = ${id} FOR NO KEY UPDATE`;
 
 /**
  * Delete the rows `where` names and return what that freed: the bytes to take
