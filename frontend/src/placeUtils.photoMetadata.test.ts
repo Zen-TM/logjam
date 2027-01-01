@@ -142,6 +142,17 @@ describe("uploadMedia and a photo's hash", () => {
     expect(putHeaders[0]["x-amz-checksum-sha256"]).toBe(hash);
   });
 
+  // Mutation: hash only the first piece, or only photos.
+  it("sends a video's hash, read in pieces", async () => {
+    answer({ mediaId: "m", displayUploadUrl: "u", thumbnailUploadUrl: null });
+    const video = new Uint8Array(5 * 1024 * 1024).map((_, i) => i % 251);
+    await upload(video, "video/mp4");
+    const digest = await crypto.subtle.digest("SHA-256", video);
+    expect(sent[0].contentHash).toBe(
+      btoa(String.fromCharCode(...new Uint8Array(digest))),
+    );
+  });
+
   // Mutation: drop the early return, and it uploads to `undefined`.
   it("uploads nothing when presign answers with the finished item", async () => {
     answer({ id: "m2", displayUrl: "d" });

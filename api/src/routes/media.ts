@@ -274,7 +274,7 @@ export function validateMediaType(
   return { category, mediaType, filename };
 }
 
-/** Optional: an older client, or one uploading a video or track, sends none. */
+/** Optional: an older client, or one uploading a track, sends none. */
 function parseContentHash(value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (!isContentHash(value))
@@ -283,12 +283,12 @@ function parseContentHash(value: unknown): string | null {
 }
 
 /**
- * A second row on a photo this account already stores, or null if it has none.
+ * A second row on a photo or video this account already stores, or null if it has none.
  * Only ever the caller's own: a match across accounts would tell one user what
  * another has. Guard: __tests__/sharedPhotos.test.ts ("never matches another
  * account's photo").
  */
-function attachStoredPhoto(
+function attachStoredFile(
   ownerId: string,
   row: {
     id: string;
@@ -300,7 +300,7 @@ function attachStoredPhoto(
   },
 ) {
   return prisma.$transaction(async (tx) => {
-    // The photo's last row can't go while this adds one. Guard:
+    // The file's last row can't go while this adds one. Guard:
     // __tests__/sharedPhotos.test.ts ("never points at a file a delete took").
     await lockAccount(tx, ownerId);
     // A presign sent twice at once: the first one's row is the answer.
@@ -328,7 +328,7 @@ function attachStoredPhoto(
 
 // POST /media/presign — validate ownership + type, return presigned PUT URL(s).
 // The row is created once the upload is confirmed, or here when the account
-// already stores the photo and nothing needs uploading.
+// already stores the photo or video and nothing needs uploading.
 router.post(
   "/presign",
   requireAuth,
@@ -381,11 +381,11 @@ router.post(
     // tripTrackLink.test.ts).
     await assertOwnsSourceTrack(user.id, sourceMediaId);
     refuseFileOnPlace(linkedType, category);
-    // Before the quota check: a photo the account already stores costs nothing.
+    // Before the quota check: what the account already stores costs nothing.
     // Answered like a replay, so a client treats both as already uploaded.
     const contentHash = parseContentHash(body.contentHash);
-    if (contentHash && category === "image" && linkedType !== "none") {
-      const again = await attachStoredPhoto(user.id, {
+    if (contentHash && category !== "track" && linkedType !== "none") {
+      const again = await attachStoredFile(user.id, {
         id: clientMediaId ?? randomUUID(),
         linkedType,
         linkedId,
@@ -560,7 +560,7 @@ router.post(
             mediaType,
             filename,
             fileSizeBytes: totalBytes,
-            contentHash: category === "image" ? contentHash : null,
+            contentHash: category === "track" ? null : contentHash,
             // Tracks get a deterministic next colour avoiding collisions;
             // image/video media carry none.
             color: assignedColor,

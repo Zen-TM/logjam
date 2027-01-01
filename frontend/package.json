@@ -22,6 +22,7 @@
     "@logjam/shared": "file:../shared",
     "@mapbox/vector-tile": "^3.0.0",
     "@maplibre/maplibre-gl-style-spec": "^27.4.0",
+    "@noble/hashes": "^2.5.1",
     "@protomaps/basemaps": "5.7.2",
     "@tmcw/togeojson": "^7.1.4",
     "@types/papaparse": "^5.5.3",

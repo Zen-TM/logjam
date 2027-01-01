@@ -164,6 +164,12 @@ export async function attachMediaLocal(
       contentHash = contentHashOf(
         await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes),
       );
+    } else if (category === "video") {
+      // Hashed in pieces natively: a video can be 500 MB, too much to read here.
+      const hex = await new File(displayPath).digest("SHA-256");
+      contentHash = contentHashOf(
+        Uint8Array.from(hex.match(/../g) ?? [], (byte) => parseInt(byte, 16)),
+      );
     }
 
     if (categoryHasThumbnail(category)) {

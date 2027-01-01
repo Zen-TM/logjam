@@ -1,3 +1,4 @@
+import { sha256 } from "@noble/hashes/sha2.js";
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { loadSession } from "./auth/oidc";
 import type {
@@ -1418,7 +1419,7 @@ type MediaUploadMeta = {
   sourceMediaId?: string;
 };
 
-// The finished item instead, when the account already stores this photo.
+// The finished item instead, when the account already stores this photo or video.
 type PresignMediaResponse =
   | MediaItem
   | {
@@ -1442,7 +1443,7 @@ export function putToPresignedUrl(
   contentType: string | null,
   onProgress?: (loaded: number, total: number) => void,
   stallMs?: number,
-  /** The photo's hash, when the presign was given one. */
+  /** The file's hash, when the presign was given one. */
   contentHash?: string,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -1481,6 +1482,18 @@ export function putToPresignedUrl(
   });
 }
 
+// crypto.subtle takes the whole file in memory, and a video can be 500 MB. Each
+// piece holds the page up while it hashes, so it is small.
+const HASH_PIECE_BYTES = 1024 * 1024;
+async function hashInPieces(body: Blob): Promise<string> {
+  const hash = sha256.create();
+  for (let at = 0; at < body.size; at += HASH_PIECE_BYTES) {
+    const piece = body.slice(at, at + HASH_PIECE_BYTES);
+    hash.update(new Uint8Array(await piece.arrayBuffer()));
+  }
+  return contentHashOf(hash.digest());
+}
+
 // Orchestrates the two-phase upload: presign → PUT display (+ thumbnail) → confirm.
 // A photo loses its embedded metadata first, coordinates included; one that
 // can't be read is refused rather than sent as it is.
@@ -1498,14 +1511,15 @@ export async function uploadMedia(params: {
   sourceMediaId?: string;
 }): Promise<MediaItem> {
   let body: Blob = params.file;
-  let contentHash: string | undefined;
-  if (mediaCategory(params.mediaType) === "image") {
+  const category = mediaCategory(params.mediaType);
+  if (category === "image") {
     const bytes = stripPhotoMetadata(
       new Uint8Array(await params.file.arrayBuffer()),
     );
     body = new Blob([bytes]);
-    contentHash = contentHashOf(await crypto.subtle.digest("SHA-256", bytes));
   }
+  const contentHash =
+    category === "track" ? undefined : await hashInPieces(body);
   const meta: MediaUploadMeta = {
     linkedType: params.linkedType,
     linkedId: params.linkedId,

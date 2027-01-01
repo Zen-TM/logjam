@@ -59,7 +59,9 @@ vi.mock("expo-image-manipulator", () => ({
   manipulateAsync: () => Promise.resolve({ uri: "file:///tmp/thumb.jpg" }),
   SaveFormat: {},
 }));
-vi.mock("expo-video-thumbnails", () => ({ getThumbnailAsync: () => {} }));
+vi.mock("expo-video-thumbnails", () => ({
+  getThumbnailAsync: () => Promise.resolve({ uri: "file:///tmp/still.jpg" }),
+}));
 vi.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
   digest: (algorithm: string, bytes: Uint8Array<ArrayBuffer>) =>
@@ -76,6 +78,7 @@ vi.mock("expo-file-system", () => ({
   File: class {
     constructor(private uri: string) {}
     bytes = () => Promise.resolve(photoBytes);
+    digest = () => Promise.resolve(`00ff${"0a".repeat(30)}`);
     write = (bytes: Uint8Array) => {
       written.push({ uri: this.uri, bytes });
       return Promise.resolve();
@@ -266,6 +269,20 @@ describe("a photo's hash", () => {
       { "Content-Type": "image/jpeg" },
     ]);
   });
+});
+
+// Mutation: hash only photos, or send the hex the file system answers with.
+it("queues a video's hash in the form presign takes", async () => {
+  calls.length = 0;
+  await attachMediaLocal("place", "place-1", {
+    uri: "file:///picker/a.mp4",
+    mimeType: "video/mp4",
+    fileName: "a.mp4",
+  });
+  const op = calls.find((c) => c.sql.includes("INSERT INTO outbox"));
+  expect(JSON.parse(op?.args[2] as string).contentHash).toBe(
+    Buffer.from([0, 255, ...Array(30).fill(10)]).toString("base64"),
+  );
 });
 
 // A trip's copy of a recording names it. Mutation: drop `sourceMediaId` from the
