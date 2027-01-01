@@ -92,7 +92,7 @@ UI ([0020](decisions/0020-share-the-decision-not-the-drawing.md)).
 - *tiles* serves `tiles.logjam.earth`: the same `/master/*` files and nothing
   else, so that map traffic, which grows with use, has a plan allowance of its
   own. Logjam GPS builds that ask `logjam.earth` keep being served by *web*
-  ([0022](decisions/0022-old-logjam-gps-builds-keep-working-with-the-api.md)).
+  ([0022](decisions/0022-mobile-builds-supported-three-months.md)).
 - *api* serves `api.logjam.earth` and forwards everything, uncached, to the
   brain, except `/ota/assets/*`: Logjam GPS's OTA update assets, served from
   the OTA bucket and cached for as long as each file's Cache-Control says (a year)

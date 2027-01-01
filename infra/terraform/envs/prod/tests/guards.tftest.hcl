@@ -2703,14 +2703,22 @@ run "tiles_reads_only_master" {
   assert {
     condition = (
       [for st in jsondecode(aws_s3_bucket_policy.topo_jobs.policy).Statement : st if st.Effect == "Allow"] == [
-        for sid, arn in { AllowCloudFrontOACMasterTiles = "EWEBMOCK", AllowCloudFrontTilesMaster = "ETILESMOCK" } : {
-          Sid       = sid
+        {
+          Sid       = "AllowCloudFrontOACMasterTiles"
           Effect    = "Allow"
           Principal = { Service = "cloudfront.amazonaws.com" }
           Action    = "s3:GetObject"
           Resource  = "arn:aws:s3:::logjam-topo-jobs/master/*"
-          Condition = { StringEquals = { "AWS:SourceArn" = "arn:aws:cloudfront::620853681701:distribution/${arn}" } }
-        }
+          Condition = { StringEquals = { "AWS:SourceArn" = "arn:aws:cloudfront::620853681701:distribution/EWEBMOCK" } }
+        },
+        {
+          Sid       = "AllowCloudFrontTilesMaster"
+          Effect    = "Allow"
+          Principal = { Service = "cloudfront.amazonaws.com" }
+          Action    = "s3:GetObject"
+          Resource  = "arn:aws:s3:::logjam-topo-jobs/master/*"
+          Condition = { StringEquals = { "AWS:SourceArn" = "arn:aws:cloudfront::620853681701:distribution/ETILESMOCK" } }
+        },
       ]
     )
     error_message = "CloudFront may read only master/* of the topo-jobs bucket, as the web and tiles distributions."
