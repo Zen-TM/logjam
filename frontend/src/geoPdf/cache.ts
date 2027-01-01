@@ -2,7 +2,7 @@
 // repeat print of the same area starts warm.
 //
 // PRIVACY: what is cached is the tiles of the area a user printed, so it is
-// their data. It holds nothing but same-origin statewide archive ranges
+// their data. It holds nothing but statewide archive ranges from our own map host
 // (`cacheableArchive` in tiles.ts decides, and is the only way in), it is
 // cleared when someone is known to be signed out and at every sign-in
 // (`clearTileCache`, called from useAuth.ts and RootErrorBoundary.tsx; a session

@@ -29,7 +29,7 @@ const RETRY_DELAY_MS = 250;
 
 // Reads in flight at once, per host class. Declared once, here.
 export const HOST_LIMITS = {
-  // Same-origin statewide archives, behind CloudFront on HTTP/2: our own
+  // Statewide archives on our map host, behind CloudFront on HTTP/2: our own
   // distribution, and the live map already reads it like this. This counts
   // tile reads, and tiles stored side by side go out as one request
   // (`RangeSource`), so far fewer requests than this are ever in flight.
@@ -279,7 +279,7 @@ export const MAX_MERGED_BYTES = 4 * 1024 * 1024;
 
 /**
  * The archive's path (`master/dem/…`) where `url` may be kept in the
- * persistent cache, else null. Only a public archive on our own origin
+ * persistent cache, else null. Only a public archive on our own map host
  * (statewide, or a LiDAR block) qualifies: a presigned URL is a bearer credential for one user's data and a
  * third-party tile is not ours to keep. Guard: tiles.test.ts ("never cached").
  */

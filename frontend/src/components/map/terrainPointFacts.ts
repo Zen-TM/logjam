@@ -8,6 +8,7 @@ import {
   type SharpenedArea,
   type TerrainPointFacts,
 } from "@logjam/shared";
+import { masterBase } from "../../masterBase";
 
 const NO_AREAS: readonly SharpenedArea[] = [];
 const NONE: TerrainPointFacts = { land: null, fire: null, coverage: null };
@@ -15,7 +16,7 @@ const NONE: TerrainPointFacts = { land: null, fire: null, coverage: null };
 /**
  * What Land tenure, Fire history and Coverage say at the point, whichever
  * overlays are drawn: each is read from its own archive at the point
- * (`terrainPointFacts` in `shared/`, a byte range of our own origin, like the
+ * (`terrainPointFacts` in `shared/`, a byte range of our own map host, like the
  * map's tiles), not from a mounted layer. `storedCarrier` is the user's pick,
  * which counts where the region holding the point lists it. A figure that
  * cannot be had reads as null, never shown or logged as a failure: the point
@@ -35,7 +36,7 @@ export function useTerrainPointFacts(
       [longitude, latitude],
       storedCarrier,
       (_layer, archive) => ({
-        archive: `${window.location.origin}/${archive.archivePath}`,
+        archive: `${masterBase()}/${archive.archivePath}`,
         zoom: terrainPointZoom(archive),
       }),
     );
@@ -71,12 +72,10 @@ export function useHeightDetail(
   useEffect(() => {
     if (!sourceId) return;
     let live = true;
-    void heightDetail(
-      sourceId,
-      areas,
-      (path) => `${window.location.origin}/${path}`,
-      [longitude, latitude],
-    )
+    void heightDetail(sourceId, areas, (path) => `${masterBase()}/${path}`, [
+      longitude,
+      latitude,
+    ])
       .catch(() => null)
       .then((value) => {
         if (live) setRead({ key, value });

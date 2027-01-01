@@ -22,7 +22,7 @@ export const CSP_PROD = [
   "img-src 'self' data: blob: https://*.cloudfront.net https://*.s3.ap-southeast-2.amazonaws.com https://tile.openstreetmap.org https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://a.tile-cyclosm.openstreetmap.fr https://b.tile-cyclosm.openstreetmap.fr https://c.tile-cyclosm.openstreetmap.fr https://a.tile.opentopomap.org https://b.tile.opentopomap.org https://c.tile.opentopomap.org https://protomaps.github.io https://maps.six.nsw.gov.au https://elevation.fsdf.org.au https://s3.amazonaws.com",
   "font-src 'self' data:",
   "media-src 'self' blob: https://*.cloudfront.net https://*.s3.ap-southeast-2.amazonaws.com",
-  "connect-src 'self' https://api.logjam.earth https://cognito-idp.ap-southeast-2.amazonaws.com https://*.auth.ap-southeast-2.amazoncognito.com https://*.cloudfront.net https://*.s3.ap-southeast-2.amazonaws.com https://tile.openstreetmap.org https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://a.tile-cyclosm.openstreetmap.fr https://b.tile-cyclosm.openstreetmap.fr https://c.tile-cyclosm.openstreetmap.fr https://a.tile.opentopomap.org https://b.tile.opentopomap.org https://c.tile.opentopomap.org https://protomaps.github.io https://maps.six.nsw.gov.au https://portal.spatial.nsw.gov.au https://elevation.fsdf.org.au https://nominatim.openstreetmap.org https://api.open-meteo.com https://archive-api.open-meteo.com https://s3.amazonaws.com",
+  "connect-src 'self' https://api.logjam.earth https://tiles.logjam.earth https://cognito-idp.ap-southeast-2.amazonaws.com https://*.auth.ap-southeast-2.amazoncognito.com https://*.cloudfront.net https://*.s3.ap-southeast-2.amazonaws.com https://tile.openstreetmap.org https://a.tile.openstreetmap.org https://b.tile.openstreetmap.org https://c.tile.openstreetmap.org https://a.tile-cyclosm.openstreetmap.fr https://b.tile-cyclosm.openstreetmap.fr https://c.tile-cyclosm.openstreetmap.fr https://a.tile.opentopomap.org https://b.tile.opentopomap.org https://c.tile.opentopomap.org https://protomaps.github.io https://maps.six.nsw.gov.au https://portal.spatial.nsw.gov.au https://elevation.fsdf.org.au https://nominatim.openstreetmap.org https://api.open-meteo.com https://archive-api.open-meteo.com https://s3.amazonaws.com",
   "worker-src 'self'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -185,14 +185,9 @@ export default defineConfig(({ mode, command }) => {
       // Not proxied when unset: masterCachePlugin answers it.
       proxy: master
         ? {
-            // The Protomaps PMTiles archive lives behind the web distribution's
-            // ordered /master/* behaviour, so in PROD it is same-origin and needs
-            // nothing. In dev the app is on localhost, and the CDN sends no
-            // Access-Control-Allow-Origin — CloudFront custom response-headers
-            // policies are gated behind the AWS Business plan, so CORS can't simply
-            // be switched on. Proxying keeps the archive same-origin in dev too,
-            // which also means the app never needs a CDN base URL: it always
-            // fetches /master/* from its own origin.
+            // A deployed build reads /master/* from its own host
+            // (src/masterBase.ts). In dev it is read from the page's origin, so
+            // local runs stay off that host and need no CORS.
             "/master": {
               target: master.origin,
               changeOrigin: true,

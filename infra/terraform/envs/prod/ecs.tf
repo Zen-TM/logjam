@@ -112,7 +112,7 @@ resource "aws_ecs_task_definition" "api_script" {
       value = "logjam-topo-jobs"
       }, {
       name  = "TOPO_CDN_BASE_URL"
-      value = "https://logjam.earth"
+      value = "https://tiles.logjam.earth"
     }])
     essential = true
     # Floor only — CI re-registers this def pinned to a sha (see header).
