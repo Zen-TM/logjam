@@ -60,6 +60,10 @@ output "api_cloudfront_distribution_id" {
   value = aws_cloudfront_distribution.api.id
 }
 
+output "tiles_cloudfront_distribution_id" {
+  value = aws_cloudfront_distribution.tiles.id
+}
+
 output "ecr_api_repository_url" {
   value = aws_ecr_repository.api.repository_url
 }
