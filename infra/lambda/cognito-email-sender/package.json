@@ -11,13 +11,13 @@
   },
   "dependencies": {
     "@aws-crypto/client-node": "^5.0.2",
-    "resend": "^6.45.0"
+    "resend": "^6.51.2"
   },
   "devDependencies": {
-    "@aws-sdk/client-secrets-manager": "^3.1190.0",
-    "@types/aws-lambda": "^8.10.165",
+    "@aws-sdk/client-secrets-manager": "^3.1199.0",
+    "@types/aws-lambda": "^8.10.166",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
