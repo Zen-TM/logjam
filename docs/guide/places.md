@@ -66,7 +66,7 @@ Friends you share a place with can read its **Notes**. Notes on your [trips](tri
 
 On Logjam Web, drop files on the box under **Photos & videos**, or click it. On Logjam GPS, press the **+** button marked **Add** under the same heading. Press and hold a photo to delete it.
 
-Photos can be JPEG, PNG or WebP up to 30 MB. Videos can be MP4, MOV or WebM up to 500 MB. Both count against your storage, shown on **Account**, and deleting one can't be undone. Add the same photo to a trip and a place and it counts once. Deleting it from one leaves it on the other.
+Photos can be JPEG, PNG or WebP up to 30 MB. Videos can be MP4, MOV or WebM up to 500 MB. Both count against your storage, shown on **Account**, and deleting one can't be undone. Add the same photo or video to a trip and a place and it counts once. Deleting it from one leaves it on the other.
 
 Logjam strips location data out of photos before uploading them. Videos upload as they are, so they may still carry where they were filmed.
 

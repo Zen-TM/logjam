@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MEDIA_SIZE_CAPS } from "@logjam/shared";
+
 import { uploadMedia } from "./placeUtils";
 import { uploadPlanFile } from "./plansApi";
 
@@ -140,6 +142,36 @@ describe("uploadMedia and a photo's hash", () => {
     const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
     expect(sent[0].contentHash).toBe(hash);
     expect(putHeaders[0]["x-amz-checksum-sha256"]).toBe(hash);
+  });
+
+  // Mutation: hash only the first piece, or only photos.
+  it("sends a video's hash, read in pieces", async () => {
+    answer({ mediaId: "m", displayUploadUrl: "u", thumbnailUploadUrl: null });
+    const video = new Uint8Array(5 * 1024 * 1024).map((_, i) => i % 251);
+    await upload(video, "video/mp4");
+    const digest = await crypto.subtle.digest("SHA-256", video);
+    expect(sent[0].contentHash).toBe(
+      btoa(String.fromCharCode(...new Uint8Array(digest))),
+    );
+  });
+
+  // Mutation: drop the size check, and a file of gigabytes is read through
+  // before presign gets to refuse it.
+  it("reads nothing of a video over the limit", async () => {
+    answer({ mediaId: "m", displayUploadUrl: "u", thumbnailUploadUrl: null });
+    const file = new File(["a"], "a.mp4");
+    Object.defineProperty(file, "size", { value: MEDIA_SIZE_CAPS.video + 1 });
+    const slice = vi.spyOn(file, "slice").mockReturnValue(new Blob());
+    await uploadMedia({
+      linkedType: "place",
+      linkedId: "p",
+      file,
+      mediaType: "video/mp4",
+      thumbnail: null,
+    });
+    expect(slice).not.toHaveBeenCalled();
+    expect(sent[0].sizeBytes).toBe(MEDIA_SIZE_CAPS.video + 1);
+    expect(sent[0].contentHash).toBeUndefined();
   });
 
   // Mutation: drop the early return, and it uploads to `undefined`.

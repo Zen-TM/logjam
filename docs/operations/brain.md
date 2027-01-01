@@ -583,8 +583,8 @@ days. A sent file (`file-sends/`) is the exception: its bytes go a day after the
 are deleted (the reaper's day 7, or the day-8 rule if the reaper missed it), and
 it is not meant to be brought back.
 
-Keys are `media/<ownerId>/<mediaId>/<filename>`. A photo added in several places
-is one file, named after the media it was first added as: if nothing is under
+Keys are `media/<ownerId>/<mediaId>/<filename>`. A photo or video added in several
+places is one file, named after the media it was first added as: if nothing is under
 the id you have, take the key from `s3_key_display` in a database restore. Not
 yet run anywhere:
 

@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import type { DbClient } from "./storageQuota";
 
 /**
- * Hold the account's row until the transaction ends, so a photo can't gain a
+ * Hold the account's row until the transaction ends, so a file can't gain a
  * second row while its last one is being deleted. Every writer that adds or
  * drops a row on a stored file takes it first. Guard:
  * __tests__/sharedPhotos.test.ts ("is freed once by two deletes at once").

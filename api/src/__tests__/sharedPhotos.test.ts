@@ -142,7 +142,7 @@ describe("a stored photo held by two rows", () => {
 const sha256 = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("base64");
 
-describe("uploading a photo the account already stores", () => {
+describe("uploading a file the account already stores", () => {
   const presign = (
     bytes: Buffer,
     link: { linkedType: string; linkedId: string },
@@ -165,8 +165,9 @@ describe("uploading a photo the account already stores", () => {
   async function upload(
     bytes: Buffer,
     link: { linkedType: string; linkedId: string },
+    file = { filename: "a.jpg", mediaType: "image/jpeg" },
   ) {
-    const { status, body } = await presign(bytes, link);
+    const { status, body } = await presign(bytes, link, AUTH, file);
     expect(status).toBe(201);
     made.media.push(body.mediaId);
     const put = (url: string, headers: Record<string, string>) =>
@@ -176,14 +177,14 @@ describe("uploading a photo the account already stores", () => {
         body: new Uint8Array(bytes),
       }).then((res) => expect(res.status).toBe(200));
     await put(body.displayUploadUrl, {
-      "Content-Type": "image/jpeg",
+      "Content-Type": file.mediaType,
       "x-amz-checksum-sha256": sha256(bytes),
     });
     await put(body.thumbnailUploadUrl, { "Content-Type": "image/jpeg" });
     const confirm = await request(API_URL)
       .post(`/media/${body.mediaId}/confirm`)
       .set(AUTH)
-      .send({ ...link, filename: "a.jpg", mediaType: "image/jpeg" });
+      .send({ ...link, ...file });
     expect(confirm.status).toBe(201);
     return body.mediaId as string;
   }
@@ -199,15 +200,19 @@ describe("uploading a photo the account already stores", () => {
     };
   }
 
-  // Mutation: drop the attachStoredPhoto call from presign, or stop storing
-  // the hash at confirm, and the second add asks for a second upload.
-  it("adds it to a second place with no upload and no charge", async () => {
+  // Mutation: drop the attachStoredFile call from presign, or stop storing
+  // the hash at confirm, and the second add asks for a second upload. Limit
+  // either to photos and the video's does.
+  it.each([
+    { filename: "a.jpg", mediaType: "image/jpeg" },
+    { filename: "a.mp4", mediaType: "video/mp4" },
+  ])("adds $mediaType to a second place, uncharged", async (file) => {
     const { trip, place } = await tripAndPlace();
     const bytes = randomBytes(64);
-    const first = await upload(bytes, trip);
+    const first = await upload(bytes, trip, file);
     const before = await used();
 
-    const again = await presign(bytes, place);
+    const again = await presign(bytes, place, AUTH, file);
     expect(again.status).toBe(200);
     made.media.push(again.body.id);
     expect(again.body.id).not.toBe(first);
@@ -246,7 +251,7 @@ describe("uploading a photo the account already stores", () => {
     }
   });
 
-  // Mutation: drop `ownerId` from attachStoredPhoto's lookup.
+  // Mutation: drop `ownerId` from attachStoredFile's lookup.
   it("never matches another account's photo", async () => {
     const { trip } = await tripAndPlace();
     const bytes = randomBytes(64);
@@ -260,7 +265,7 @@ describe("uploading a photo the account already stores", () => {
     expect(bobs.body).toHaveProperty("displayUploadUrl");
   });
 
-  // Mutation: drop the lookup by id from attachStoredPhoto.
+  // Mutation: drop the lookup by id from attachStoredFile.
   it("answers a presign sent twice at once with one row", async () => {
     const { trip, place } = await tripAndPlace();
     const bytes = randomBytes(64);
@@ -275,7 +280,7 @@ describe("uploading a photo the account already stores", () => {
     );
   });
 
-  // Mutation: drop lockAccount from attachStoredPhoto. The add then doesn't
+  // Mutation: drop lockAccount from attachStoredFile. The add then doesn't
   // wait its turn, and can keep a file that is about to go.
   it.each([
     ["the add is first", true],
