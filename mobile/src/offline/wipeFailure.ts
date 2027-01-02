@@ -5,7 +5,8 @@
 // passed on but which of these it matches. Guard: wipeFailure.test.ts.
 const KNOWN_CAUSES: readonly (readonly [code: string, seen: RegExp])[] = [
   ["undeletable-file", /unable to delete file/i],
-  ["undeletable-directory", /unable to delete directory|isn't deletable/i],
+  ["undeletable-directory", /unable to delete directory/i],
+  ["not-deletable", /isn't deletable/i],
   ["directory-not-empty", /directory is not empty/i],
   ["unlistable-directory", /failed to list contents/i],
   ["missing-file", /no such file/i],

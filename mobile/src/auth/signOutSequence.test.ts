@@ -121,5 +121,9 @@ describe("an ordinary sign out", () => {
       "wipeAlert",
       "finish",
     ]);
+    expect(s.reportWipeIncomplete).toHaveBeenCalledWith({
+      failed: ["photos"],
+      reasons: ["media-cache: error"],
+    });
   });
 });

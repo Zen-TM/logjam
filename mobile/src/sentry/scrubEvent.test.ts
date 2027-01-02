@@ -352,8 +352,8 @@ describe("a file-system error from an export", () => {
     );
   });
 
-  // Mutation that turns it red: drop the bare-path pattern, or end it at the
-  // first space, and the file's name reaches Sentry.
+  // Mutation that turns it red: drop the bare-path pattern, end it at the
+  // first space, or move it below the `content|file` one, and the file's name reaches Sentry.
   it("reaches a report without a native error's bare path", () => {
     const message =
       "Unable to delete file: /data/user/0/earth.logjam.gps/cache/Secret Falls.gpx";
@@ -361,7 +361,6 @@ describe("a file-system error from an export", () => {
     expect(event.exception?.values?.[0]?.value).toBe(
       "Unable to delete file: [redacted-path]",
     );
-    // Mutation: move the bare-path pattern below the `content|file` one.
     expect(
       scrubBreadcrumb({
         message: "Can't read file:///data/user/0/cache/Secret Falls.gpx",
