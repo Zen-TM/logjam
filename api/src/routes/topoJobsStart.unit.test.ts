@@ -1,8 +1,15 @@
+import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../lib/env", () => ({ getEnv: () => process.env }));
+vi.mock("../lib/env", () => ({
+  getEnv: () => ({
+    ...process.env,
+    S3_BUCKET_TOPO: "topo",
+    ECS_SUBNETS_LIST: ["subnet-1"],
+  }),
+}));
 vi.mock("../lib/resolveUser", () => ({
   resolveUser: async () => ({ id: "user-1" }),
 }));
@@ -11,9 +18,23 @@ vi.mock("../lib/shareAccess", async (original) => ({
   getJobRole: async () => "owner",
 }));
 const findJob = vi.hoisted(() => vi.fn());
-vi.mock("../services/prisma", () => ({
-  default: { topoJob: { findUnique: findJob } },
+const updateJobs = vi.hoisted(() => vi.fn());
+vi.mock("../services/prisma", () => {
+  const prisma = {
+    topoJob: { findUnique: findJob, updateMany: updateJobs },
+    $executeRaw: vi.fn(),
+    $transaction: (work: (tx: unknown) => unknown) => work(prisma),
+  };
+  return { default: prisma };
+});
+vi.mock("../lib/runtimeEstimates", () => ({
+  estimateTopoSeconds: async () => 60,
 }));
+vi.mock("../lib/fargateCapacity", () => ({ assertGlobalCapacity: vi.fn() }));
+vi.mock("../lib/computeCredits", () => ({ assertHasCredits: vi.fn() }));
+vi.mock("../lib/storageQuota", () => ({ assertHasStorageQuota: vi.fn() }));
+const launch = vi.hoisted(() => vi.fn());
+vi.mock("../lib/ecsRunTask", () => ({ launchFargateTask: launch }));
 const s3Send = vi.hoisted(() => vi.fn());
 vi.mock("../services/awsClients", () => ({
   s3: { send: s3Send },
@@ -58,6 +79,8 @@ afterEach(() => {
   process.env.AUTH_MODE = ORIGINAL_AUTH_MODE;
   findJob.mockReset();
   s3Send.mockReset();
+  updateJobs.mockReset();
+  launch.mockReset();
 });
 
 /** S3 answers the size check (HeadObject); the directory read is mocked above. */
@@ -93,5 +116,49 @@ describe("POST /topo-jobs/:id/start refuses a ZIP over the caps", () => {
     expect(res.body.error).toBe(
       "That ZIP holds more data than Logjam can process. Choose a smaller area.",
     );
+  });
+});
+
+describe("POST /topo-jobs/:id/start when the worker cannot launch", () => {
+  const deletedKeys = () =>
+    s3Send.mock.calls
+      .map(([command]) => command)
+      .filter((command) => command instanceof DeleteObjectCommand)
+      .map((command) => command.input);
+
+  beforeEach(() => {
+    uploaded(1024);
+    declared.uncompressedBytes = 1024;
+    launch.mockRejectedValue(new Error("no capacity"));
+  });
+
+  // Mutation that turns it red: drop the delete in lib/failTopoJob.ts, or set
+  // the status in the route without it.
+  it("fails the job and deletes its ZIP", async () => {
+    updateJobs.mockResolvedValue({ count: 1 });
+    const res = await request(app).post("/topo-jobs/job-1/start");
+    expect(res.status).toBe(500);
+    expect(updateJobs).toHaveBeenLastCalledWith({
+      where: { id: "job-1", status: "pending" },
+      data: {
+        status: "failed",
+        errorMessage: "Couldn't start this LiDAR map. Try again.",
+      },
+    });
+    expect(deletedKeys()).toEqual([
+      { Bucket: "topo", Key: "inputs/job-1/upload.zip" },
+    ]);
+  });
+
+  // Saving the task's ARN can fail with the task running. Mutation that turns it
+  // red: delete whatever the flip's count says.
+  it("keeps the ZIP of a job a worker has already claimed", async () => {
+    updateJobs
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    const res = await request(app).post("/topo-jobs/job-1/start");
+    expect(res.status).toBe(500);
+    expect(updateJobs).toHaveBeenCalledTimes(2);
+    expect(deletedKeys()).toEqual([]);
   });
 });

@@ -28,6 +28,7 @@ import {
 import { getEnv } from "../lib/env";
 import { getParam } from "../lib/getParam";
 import { deleteTopoJob } from "../lib/deleteTopoJob";
+import { failTopoJob } from "../lib/failTopoJob";
 import { launchFargateTask } from "../lib/ecsRunTask";
 import { assertHasCredits } from "../lib/computeCredits";
 import { estimateTopoSeconds } from "../lib/runtimeEstimates";
@@ -442,13 +443,11 @@ router.post(
           { jobId, reason: String(launchErr) },
           "topo_runtask_failed",
         );
-        await prisma.topoJob.update({
-          where: { id: jobId },
-          data: {
-            status: "failed",
-            errorMessage: say`Couldn't start this LiDAR map. Try again.`,
-          },
-        });
+        await failTopoJob(
+          jobId,
+          "pending",
+          say`Couldn't start this LiDAR map. Try again.`,
+        );
         throw new AppError(500, say`Couldn't start that LiDAR map. Try again.`);
       }
     }

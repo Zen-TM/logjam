@@ -5,6 +5,7 @@ import prisma from "../services/prisma";
 import { sendPushToUser, type PushData } from "../services/push";
 import { sendEmail } from "../services/email";
 import { ecs, s3 } from "../services/awsClients";
+import { failTopoJob } from "./failTopoJob";
 import { deleteTopoJobObjects } from "./topoUpload";
 import { sweepOrphanedMediaUploads } from "./mediaOrphanSweeper";
 import { sweepExpiredFileSends } from "./fileSendReaper";
@@ -302,37 +303,6 @@ async function claimAndNotify<Row extends { id: string }>(
   return claimedRows.length;
 }
 
-/**
- * Status-guarded flip to `failed`, plus the input ZIP: the worker that would
- * have deleted it is the thing that died, and nothing retries from it (retry
- * is a new job and a new upload). Only the sweep that won the flip deletes.
- */
-async function failReapedTopoJob(
-  id: string,
-  from: "pending" | "processing",
-): Promise<{ count: number }> {
-  const claim = await prisma.topoJob.updateMany({
-    where: { id, status: from },
-    data: { status: "failed", errorMessage: reaperJobMessage() },
-  });
-  if (claim.count === 1) {
-    try {
-      await s3.send(
-        new DeleteObjectCommand({
-          Bucket: getEnv().S3_BUCKET_TOPO ?? "",
-          Key: `inputs/${id}/upload.zip`,
-        }),
-      );
-    } catch (err) {
-      logger.warn(
-        { err: safeErrorForLog(err), id },
-        "topo_reaper_input_delete_failed",
-      );
-    }
-  }
-  return claim;
-}
-
 // A browser PUT of even the 15 GB cap finishes well inside a day; an
 // `uploading` row older than this was abandoned (tab closed, network lost).
 const ABANDONED_UPLOAD_MS = 24 * 60 * 60 * 1000;
@@ -451,7 +421,7 @@ export async function reapStuckTopoJobs(
   });
   reaped += await claimAndNotify(
     pendingJobs,
-    (id) => failReapedTopoJob(id, "pending"),
+    (id) => failTopoJob(id, "pending", reaperJobMessage()),
     topoJobEntry,
   );
 
@@ -484,7 +454,7 @@ export async function reapStuckTopoJobs(
       overdueJobs,
       // status kept in the WHERE: a job that completed between the read and
       // this write must not be flipped back to failed.
-      (id) => failReapedTopoJob(id, "processing"),
+      (id) => failTopoJob(id, "processing", reaperJobMessage()),
       topoJobEntry,
     );
     // Best-effort even for rows another instance claimed: the task is dead
